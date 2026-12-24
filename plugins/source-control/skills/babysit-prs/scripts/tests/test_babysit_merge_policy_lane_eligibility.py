@@ -1,5 +1,4 @@
 # test-scope: plugins/source-control/lib/parse-concern-value.sh plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
-"""pr-merge lane eligibility, issue hold labels, and Refs issue tests."""
 
 from __future__ import annotations
 
@@ -76,15 +75,6 @@ class _LaneEligibilityMixin(fixtures.LaneEligibilityBaseMixin):
 
 
 class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
-    """The pr-merge lane's eligibility (merge-criterion plan, Design 1 and 2):
-    a pull request the lanes App opened, not a fork or a dependency
-    manager's, with exactly one closing issue in this repository and a diff
-    touching no denied path, is fixed class C2. No `work-class:` label is
-    read, on the issue or the pull request, but the trust hold
-    (`trust_refusal`) still refuses an issue carrying a label naming untrusted
-    work, or one a non-human removed; the verifier verdict, bound to that
-    closing issue, is the merge criterion."""
-
     def test_a_lane_pr_whose_issue_has_no_class_label_is_eligible_as_c2(self) -> None:
         gh = self.fake()
         result = self.eligibility()
@@ -318,10 +308,6 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
 
 
 class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
-    """#7783: the labels a lane pull request's linked issue holds it on are
-    resolve-issue's `labels-absent`, read through the merge config reader,
-    the hold role names and the tracker seam's hold labels."""
-
     def test_the_configured_list_joins_the_hold_set(self) -> None:
         text = (
             LANE_PIPELINE
@@ -592,10 +578,6 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
 
 
 class RefsIssueEligibility(_LaneEligibilityMixin, unittest.TestCase):
-    """Owner decision 2026-10-23: a pull request that closes no issue and
-    names one with a plain `Refs: #<n>` line is read as if that issue closed
-    it. The expected numbers are the ones each body names."""
-
     def refs_issue(self, label: str) -> dict[str, Any]:
         return {
             "number": ISSUE,

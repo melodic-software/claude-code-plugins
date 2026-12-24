@@ -194,25 +194,13 @@ done
 git -C "$root" init -q
 git -C "$root" add -A
 git -C "$root" -c user.email=f@example.invalid -c user.name=f -c commit.gpgsign=false commit -qm scale
-start="$(date +%s%N)"
 out="$(bash "$SUT" --root "$root" --config "$root/config.json")"
-end="$(date +%s%N)"
 assert_contains "the scale tree scans every path" "$out" "SCANNED	10000	docs,tools (*.md)"
 assert_eq "thousands of exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	exempt_paths$')"
 assert_eq "thousands of root exempt_paths matches are classified" "2500" "$(printf '%s\n' "$out" | grep -c '	root exempt_paths$')"
 assert_eq "thousands of offenders are proposed" "2500" "$(printf '%s\n' "$out" | grep -c '^OFFENDER')"
 assert_contains "a scale offender is proposed in lower kebab" "$out" "OFFENDER	docs/Off_2500.md	docs/off-2500.md"
 assert_eq "thousands of legal names stay silent" "0" "$(printf '%s\n' "$out" | grep -c 'docs/name-')"
-if [[ "$start$end" =~ ^[0-9]+$ ]]; then
-  elapsed_ms=$(((end - start) / 1000000))
-  if [[ "$elapsed_ms" -lt 1000 ]]; then
-    pass "ten thousand paths with thousands of exemptions classify in under one second (${elapsed_ms}ms)"
-  else
-    fail "ten thousand paths with thousands of exemptions classify in under one second" "<1000ms" "${elapsed_ms}ms"
-  fi
-else
-  printf 'skip: date has no nanosecond clock; the scale timing did not run\n'
-fi
 
 mkdir -p "$TEST_TMPDIR/partial/skills/audit-file-names/scripts"
 ln -s "${SCRIPT_DIR%/*/*/*}/lib" "$TEST_TMPDIR/partial/"

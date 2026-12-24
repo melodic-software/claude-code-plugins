@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exit codes: 0 printed, or the set value matches; 1 with --check, it differs."""
+"""Exit codes: 0 printed, or the set value matches; 1 an input is missing or invalid, or --check found a difference."""
 
 from __future__ import annotations
 

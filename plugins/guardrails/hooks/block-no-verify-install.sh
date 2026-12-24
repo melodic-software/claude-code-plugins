@@ -4,8 +4,8 @@
 [[ -n "${_BNV_INSTALL_LOADED:-}" ]] && return 0
 _BNV_INSTALL_LOADED=1
 
-# Built-in commands and aliases: https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias
-DEVNULL_OK_SUBS=" rev-parse check-ignore check-attr worktree checkout switch status show log diff ls-files ls-tree cat-file fetch clone for-each-ref merge-base rev-list show-ref describe grep blame config branch remote "
+# https://git-scm.com/docs/git-config#Documentation/git-config.txt-alias
+SUBS_RUNNING_NO_COMMIT_OR_PUSH_HOOK=" rev-parse check-ignore check-attr worktree checkout switch status show log diff ls-files ls-tree cat-file fetch clone for-each-ref merge-base rev-list show-ref describe grep blame config branch remote "
 CD_PREFIX="$PWD"
 CD_UNKNOWN=$'\x01unknown'
 REPO_HOOKS_REL=""
@@ -20,7 +20,7 @@ hook_config_key() {
   [[ "$k" == includeif.* && "$k" == *.path ]]
 }
 
-# Keys that name a command: https://git-scm.com/docs/git-config
+# https://git-scm.com/docs/git-config
 command_config_key() {
   case "$1" in
     core.sshcommand | core.pager | core.editor | core.askpass | core.gitproxy | core.alternaterefscommand | \
@@ -114,7 +114,7 @@ config_override_check() {
     kind="${kinds[i]:-inline}"
     if [[ "${key,,}" == core.hookspath ]]; then
       [[ ("$sub" == commit || "$sub" == push) && "$kind" != attached ]] && continue
-      [[ "$kind" == inline && "$val" == /dev/null && "$DEVNULL_OK_SUBS" == *" $sub "* ]] && continue
+      [[ "$kind" == inline && "$val" == /dev/null && "$SUBS_RUNNING_NO_COMMIT_OR_PUSH_HOOK" == *" $sub "* ]] && continue
       block "hooksPath" \
         "BLOCKED: a core.hooksPath override on git $HOOK_GITINV_SUB runs the hooks in another directory or skips the verification hooks. Only -c core.hooksPath=/dev/null on a read or checkout subcommand (rev-parse, worktree, checkout, status, ...) is allowed. $BYPASS_FIX"
     fi

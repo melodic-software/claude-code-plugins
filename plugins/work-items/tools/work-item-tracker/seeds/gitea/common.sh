@@ -17,16 +17,16 @@ wit_gitea_require_seam_lib() {
 }
 
 wit_gitea_require_seam_lib "$WIT_GITEA_SEAM_LIB/id.sh"
-# shellcheck source=../../lib/id.sh disable=SC1091
+# shellcheck source=../../lib/id.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_GITEA_SEAM_LIB/id.sh"
 wit_gitea_require_seam_lib "$WIT_GITEA_SEAM_LIB/json.sh"
-# shellcheck source=../../lib/json.sh disable=SC1091
+# shellcheck source=../../lib/json.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_GITEA_SEAM_LIB/json.sh"
 wit_gitea_require_seam_lib "$WIT_GITEA_SEAM_LIB/verb-cli.sh"
-# shellcheck source=../../lib/verb-cli.sh disable=SC1091
+# shellcheck source=../../lib/verb-cli.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_GITEA_SEAM_LIB/verb-cli.sh"
 wit_gitea_require_seam_lib "$WIT_GITEA_SEAM_LIB/binding.sh"
-# shellcheck source=../../lib/binding.sh disable=SC1091
+# shellcheck source=../../lib/binding.sh disable=SC1091 # outside-limit: a copied adapter does not have it beside it
 source "$WIT_GITEA_SEAM_LIB/binding.sh"
 
 readonly EX_INTERNAL=1
@@ -241,7 +241,7 @@ wit_gitea_require_ok() {
   esac
 }
 
-# shellcheck disable=SC2016,SC2034  # jq program — $sv/$bbc are jq args, not bash; used by verb scripts
+# shellcheck disable=SC2016,SC2034  # false-positive: jq program — $sv/$bbc are jq args, not bash; used by verb scripts
 readonly WIT_GITEA_NORMALIZE_PROGRAM="$WIT_JQ_DEF_UTC_TS"'
   def qualify(n): "gitea:" + (.repository.full_name // "") + "#" + (n | tostring);
   {

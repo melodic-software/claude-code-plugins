@@ -1,7 +1,4 @@
 # test-scope: plugins/session-flow/hooks/away-gate.mjs plugins/session-flow/hooks/hooks.json plugins/session-flow/hooks/exec-bash.mjs plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh
-"""The away hooks' node gate: no process after the gate for a session with no away state, and the
-unchanged away.py decisions for an away one. Every run uses test_away's temp HOME, config dir and
-plugin data root."""
 
 from __future__ import annotations
 

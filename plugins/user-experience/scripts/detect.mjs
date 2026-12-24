@@ -52,8 +52,6 @@ const at = (p) => join(opts.project, p);
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 const filesIn = (dir, re) => (isDir(at(dir)) ? readdirSync(at(dir)).filter((f) => re.test(f)).map((f) => (dir ? `${dir}/${f}` : f)) : []);
 
-/** Whole days since the last commit touching the project, or null outside a git work tree. git runs
- * from this plugin's root with -C, so a git binary planted in the project is never the one found. */
 function lastCommitDays() {
   const r = spawnSync("git", ["-C", opts.project, "log", "-1", "--format=%ct", "--", "."], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
   const seconds = Number.parseInt(r.stdout ?? "", 10);
@@ -81,9 +79,6 @@ const quote = (value) => {
 };
 const isMapping = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** `p` as a project-relative path when it resolves inside the project, else null. Every existing
- * symlink along the path must resolve inside the project; a dangling one counts as an escape, and
- * the part of the path that does not exist yet cannot leave the deepest existing ancestor. */
 function inside(p) {
   if (typeof p !== "string" || p === "" || isAbsolute(p) || /^[A-Za-z]:|\\/.test(p)) return null;
   const escapes = (rel) => rel === ".." || rel.startsWith(`..${sep}`) || isAbsolute(rel);
@@ -110,9 +105,6 @@ function inside(p) {
   return rel.split(sep).join("/") || ".";
 }
 
-/** Where the team file is: {path, home} or {path, cause}; {path, file, seam} for --team. The one
- * function that knows the team file's form, a file at <home>/user-experience.yaml; a later folder form
- * changes only this. The resolver gets --root, so CLAUDE_PROJECT_DIR never chooses the project. */
 function teamSurface() {
   if (opts.team) return { path: opts.team, file: resolve(opts.team), seam: true };
   const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });

@@ -174,7 +174,7 @@ else
   win_origin="${val_origins[win_idx]}"
   supplied_by="$win_origin"
   win_from_include=0
-  # shellcheck disable=SC2310  # pure predicate; both branches are handled
+  # shellcheck disable=SC2310  # false-positive: pure predicate; both branches are handled
   if is_include_file "$win_origin"; then
     supplied_by="includeIf \"${inc_conds[INC_IDX]}\" via $win_origin"
     win_from_include=1
@@ -184,7 +184,7 @@ else
   if ((nvals > 1)); then
     losing_include=0
     for ((idx = 0; idx < win_idx; idx++)); do
-      # shellcheck disable=SC2310  # pure predicate; both branches are handled
+      # shellcheck disable=SC2310  # false-positive: pure predicate; both branches are handled
       if is_include_file "${val_origins[idx]}"; then
         losing_include=1
         break

@@ -229,15 +229,12 @@ def _remediate_failures(
 
 
 def remediate(*args: Any, **kwargs: Any) -> dict[str, Any]:
-    """Act on the verdict's failures: turn off native auto-merge on every open
-    pull request the agent identity opened and armed, so GitHub enqueues none
-    of them, then dequeue every merge-queue entry the agent identity enqueued,
-    then file one demotion issue per (signal, merge SHA) or
-    failing run, or comment on the existing one, also found by its failing run (reopening it first when closed and the sighting
-    is new; only the filers' own comments count as a prior sighting), then
-    record the number of new issues as
-    `demotion_events`. Each step runs even when an earlier one failed; errors are
-    listed in the report. No failure, no write."""
+    """Disarm the agent's auto-merges, dequeue its entries, and file or update the demotion issues.
+
+    Quarantine issues are filed or updated first, even when the verdict has no failure;
+    without a failure nothing else is written. Each step runs even when an earlier one
+    failed, and the report lists the errors.
+    """
     req = _RemediateRequest(*args, **kwargs)
     report: dict[str, Any] = {
         "disarmed": [],

@@ -222,9 +222,9 @@ the parent's own name no longer names the sibling.
   for a `plugins` entry outside its containment root, in the "Run the plugin eval" step log of
   <https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524>; its refusal
   of a stub shared between cases, in the Fix section of
-  <https://github.com/melodic-software/claude-code-plugins/pull/13376>; the loader evidence for
-  entries outside the eval directory, in the `check_plugins` docstring of
-  `scripts/validate-cases.py`.
+  <https://github.com/melodic-software/claude-code-plugins/pull/13376>; for entries outside the
+  eval directory, the case loader of Claude Code 2.1.332, which refuses only entries under that
+  directory that do not sit in their own case subdirectory (read 2026-11-29).
 - **As of**: 2026-11-04
 - **Recheck trigger**: a Claude Code release that changes that refusal message or how the
   containment root is chosen.

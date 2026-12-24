@@ -206,7 +206,7 @@ pointer_paths() {
   case "$target" in
     \$\{CLAUDE_*\}/*)
       rest="${target#*\}/}"
-      # shellcheck disable=SC2310  # a missing root is not fatal
+      # shellcheck disable=SC2310  # false-positive: a missing root is not fatal
       case "$target" in
         '${CLAUDE_PLUGIN_ROOT}/'*) base="$(ancestor_with "$dir" .claude-plugin/plugin.json)" || : ;;
         '${CLAUDE_SKILL_DIR}/'*) base="$(ancestor_with "$dir" SKILL.md)" || : ;;

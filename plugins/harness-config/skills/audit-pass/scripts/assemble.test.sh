@@ -221,7 +221,7 @@ done
 for NAME in key value surface anchor check claim id group detail P1; do
   assert_contains "a row value or name is one line of code: $NAME" "$HOSTILE" "$(in_code "$NAME")"
 done
-# shellcheck disable=SC2001 # a pattern with a repeat, which ${var//} cannot match
+# shellcheck disable=SC2001  # false-positive: a pattern with a repeat, which ${var//} cannot match
 assert_eq "no value anywhere holds a live image" "0" "$(sed 's/`[^`]*`//g' <<<"$HOSTILE" | grep -cF '![')"
 assert_eq "nor adds a heading to a list item" "0" "$(grep -cE '^ *- #' <<<"$HOSTILE")"
 for MARK in '- - -' '_ _ _' '***' '> q' '* item' '--'; do

@@ -60,28 +60,7 @@ grep -q '"schema_version"[[:space:]]*:[[:space:]]*1' "$record" ||
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/architecture/lib/record-layout.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/record-layout.sh"
-layout_problem="$(
-  awk -f "$RECORD_OPEN_ARRAY_AWK" -f - "$record" <<'AWK'
-/"entry"[[:space:]]*:[[:space:]]*\{"name":/ { saw_entry = 1 }
-/"truncated"[[:space:]]*:/ { saw_trunc = 1 }
-open != "" {
-  if ($0 ~ /^[[:space:]]*\][[:space:]]*,?[[:space:]]*$/) { seen[open] = 1; open = ""; next }
-  if ($0 !~ /^[[:space:]]*[{]"from_role":/) { problem = "line " NR " is not one hops object"; exit }
-  next
-}
-{
-  open_array("hops")
-  if (problem != "") exit
-}
-END {
-  if (problem == "" && open != "") problem = "the hops array never closes"
-  if (problem == "" && !("hops" in seen)) problem = "no hops array was found"
-  if (problem == "" && !saw_entry) problem = "no entry object was found"
-  if (problem == "" && !saw_trunc) problem = "no truncated field was found"
-  print problem
-}
-AWK
-)"
+layout_problem="$(record_layout_problem "$record" hops:from_role 'entry{name' truncated)"
 [[ -z "$layout_problem" ]] ||
   die "record is not in the one-object-per-line layout collect-flow.sh writes ($layout_problem); regenerate it: $record" 1
 

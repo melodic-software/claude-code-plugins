@@ -85,5 +85,13 @@ from below it read `unknown`, with that file named in the remedy. Only
 `--installed` assesses this: a checkout is not an install, so a
 `--plugins-root` run reports reachability as `not-assessed` once for the run.
 
+Skills synced from claude.ai are counted from
+`<config>/skills/synced/<organizationUuid>_<accountUuid>/`, one folder per account that has signed
+in. Only the folder of the `oauthAccount` in `~/.claude.json` loads, and its skills list as
+`anthropic-skills:<name>`. With no readable signed-in account none are enumerated, and a listing
+capture is the only way to count them. As of Claude Code 2.1.289 no docs page states this layout: the prefix is
+in the shipped binary, and the signed-in account's folder matched the nine synced entries a session
+listed. Recheck trigger: a release note that names synced skills.
+
 `--render json` swaps the Markdown report for the machine-readable model, and
 `--now <RFC3339>` pins the clock the horizon is measured against.

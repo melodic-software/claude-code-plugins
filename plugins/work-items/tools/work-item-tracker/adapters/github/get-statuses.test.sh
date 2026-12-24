@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-ref-heads-main.json plugins/work-items/tools/work-item-tracker/adapters/github/fixtures/standards-trusted-actors.json
-# shellcheck disable=SC2154  # FAILED/CASE_NUM initialized by the sourced helper
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 

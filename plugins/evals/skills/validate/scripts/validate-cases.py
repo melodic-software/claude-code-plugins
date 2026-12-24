@@ -387,8 +387,6 @@ Unmirrored = UnmirroredError
 
 
 def _prepare(text):
-    """Indented lines with comments and blanks dropped, each block scalar
-    folded into its header line as the double-quoted scalar it reads as."""
     raw_lines = text.splitlines()
     prepared = []
     index = 0
@@ -416,8 +414,6 @@ def _prepare(text):
 
 
 def _block_header(indent, stripped):
-    """(text before the indicator, header match, parent indent) for a line
-    whose value is a block scalar, else None."""
     head, rest, parent = "", stripped, indent
     if stripped == "-" or stripped.startswith("- "):
         rest = stripped[1:].lstrip(" ")
@@ -478,8 +474,7 @@ def _format_block_scalar(texts: list[str | None], style: str, chomp: str) -> str
 
 
 def _read_block_scalar(lines, index, parent, header):
-    """The value of the block scalar whose content starts at lines[index], and
-    the index of the first line after it, per YAML 1.2.2 chapter 8.1."""
+    # https://yaml.org/spec/1.2.2/#81-block-scalar-styles
     digit = header.group("indent_a") or header.group("indent_b")
     chomp = header.group("chomp_a") or header.group("chomp_b") or ""
     initial_indent = parent + int(digit) if digit else None
@@ -568,12 +563,7 @@ def _read_quoted(text, start):
 
 
 def _is_key_separator(text, index):
-    """True when the colon at `index` ends a flow-mapping key.
-
-    A colon inside a plain scalar is content, not a delimiter: YAML makes it a
-    separator only where what follows ends the scalar, which is what keeps
-    `{ EVAL_URL: https://example.com }` and `{ EVAL_AT: 12:30 }` intact.
-    """
+    # https://yaml.org/spec/1.2.2/#733-plain-style
     return text[index + 1 : index + 2] in ("", " ", "\t", ",", "]", "}")
 
 
@@ -1070,16 +1060,7 @@ def sibling_root(eval_dir):
 
 
 def sibling_plugin(root, case_dir, entry):
-    """The resolved directory of the sibling plugin a `plugins` entry names, or
-    None. The binary loads a plugin beside the root (sibling_root) only when
-    the suite runs from their shared parent: claude plugin eval <parent>
-    --eval-dir <plugin>/<eval dir>. That parent often holds copies of the two
-    side by side, so the entry must still name the sibling there: a relative
-    path that, read from the case's directory, climbs to the parent and no
-    further through no symlink, ending in a plain directory name (letters,
-    digits, '_', '-') that holds .claude-plugin/plugin.json and reaches it
-    through no symlink. An absolute entry, a symlink, or a climb through the
-    parent's own name names the sibling only in this checkout."""
+    """The sibling plugin directory a `plugins` entry names, or None."""
     if root is None or PurePath(entry).anchor:
         return None
     real_root, real_case = Path(root).resolve(), Path(case_dir).resolve()
@@ -1166,17 +1147,11 @@ class RegexField(NamedTuple):
 
 
 def check_plugins(case_dir, suite: SuiteContext, value, case, path):
-    """FAIL a `plugins` entry the binary refuses at load: one outside the
-    containment root that is not a sibling plugin (sibling_plugin), or one
-    inside the eval directory or covering the case that is neither the root
-    itself nor a subdirectory of the case. An entry elsewhere under the root,
-    such as a nested plugin, loads. Containment
-    rule source: the "Run the plugin eval" step log of
+    """FAIL a `plugins` entry the binary refuses at load.
+
+    The "Run the plugin eval" log states the containment rule:
     https://github.com/melodic-software/claude-code-plugins/actions/runs/41894661524
-    (as of 2026-11-04), and the case loader of Claude Code 2.1.332, which
-    refuses only entries under the eval directory that do not sit in their
-    own case subdirectory (as of 2026-11-29); recheck when the CLI's
-    containment-root message changes."""
+    """
     if not isinstance(value, list):
         return
     real_root = Path(suite.containment).resolve()
@@ -1780,7 +1755,7 @@ def run_node_probe(jobs, engine="node"):
     if executable is None:
         return None, None
     try:
-        done = subprocess.run(  # noqa: S603  # trusted JS engine executable resolved via shutil.which
+        done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             [executable, "-e", NODE_PROBE],
             input=json.dumps(jobs),
             capture_output=True,
@@ -1981,12 +1956,7 @@ def judge_js_engines(jobs, runs, findings):
 
 
 def check_js_engine(jobs, findings):
-    """Compile each regex grader and tool_used `input_match` with JavaScript's
-    RegExp and grade its samples there, under node (V8) and bun
-    (JavaScriptCore, the engine of the Bun-built `claude` binary that runs
-    `claude plugin eval`), one process per engine for the whole suite. An
-    engine not on PATH is skipped; with bun absent the findings are node's
-    alone, worded as before."""
+    """Grade each regex and `input_match` sample under node and bun, skipping an absent engine."""
     runs = {}
     for engine in JS_ENGINES:
         results, problem = run_js_jobs(jobs, engine)

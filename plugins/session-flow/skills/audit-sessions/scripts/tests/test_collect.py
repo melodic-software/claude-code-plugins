@@ -85,7 +85,6 @@ def diag_path(data_dir: Path) -> str:
 
 
 def stored_path(path: Path) -> str:
-    """A path as a record stores it: the home-directory prefix folds to `~`, as on Windows temp dirs."""
     home, text = str(Path.home()), str(path)
     return "~" + text[len(home) :] if text.startswith(home + os.sep) else text
 
@@ -357,7 +356,6 @@ def test_collector_inputs_are_the_listed_files():
 
 
 def change_code(path: Path) -> None:
-    """A change to what the input does: a new statement, command or value, by the input's kind."""
     if path.suffix == ".json":
         data = json.loads(path.read_text(encoding="utf-8"))
         data["digest_probe"] = 1
@@ -634,7 +632,6 @@ def _normcase(value: str) -> str:
 
 
 def casefold(relative: str) -> str:
-    """A relative path as `unhashed_plugin_files` reports it: posix separators, platform case folding."""
     return Path(_normcase(relative)).as_posix()
 
 

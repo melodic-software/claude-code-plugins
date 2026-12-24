@@ -1,5 +1,4 @@
 #!/bin/sh
-# Run with sh, never bash by name: on Windows that can be System32's WSL launcher.
 # shellcheck shell=sh
 event=$1 job=$2 script=$3
 shift 3

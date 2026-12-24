@@ -75,7 +75,7 @@ read -r -a allowed <<<"$(sed -n 's/^Effective: rule_allowed_paths\[rule-em-dash\
 is_allowed() {
   local g
   for g in ${allowed[@]+"${allowed[@]}"}; do
-    # shellcheck disable=SC2053
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     [[ $1 == $g || ($g == /* && $2 == $g) || ($g == '**/'* && $1 == ${g#'**/'}) ]] && return 0
   done
   return 1

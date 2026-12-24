@@ -10,7 +10,6 @@ CLAUDE_BIN=""
 KEEP=0
 FILLER_SECTIONS=24
 EFFORT=""
-# Default effort: medium (calibrated in docs/conventions/effort-calibration.md).
 DEFAULT_EFFORT="medium"
 
 usage() {
