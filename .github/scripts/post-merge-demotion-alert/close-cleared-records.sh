@@ -59,9 +59,8 @@ green() {
 }
 declare -A seen=()
 for filer in "${filers[@]}"; do
-  # portability-ok: jq regex on ubuntu-24.04 runner
   if ! open="$(gh api --paginate "repos/$GITHUB_REPOSITORY/issues?state=open&creator=$filer&per_page=100" \
-    --jq '.[] | select(.pull_request == null) | [.number, .created_at, ((.body // "") | sub("^\\s+"; "") | split("\n")[0] | sub("\\s+$"; ""))] | @tsv')"; then
+    --jq '.[] | select(.pull_request == null) | [.number, .created_at, ((.body // "") | sub("^[[:space:]]+"; "") | split("\n")[0] | sub("[[:space:]]+$"; ""))] | @tsv')"; then
     echo "::warning::could not read $filer's open records: none of them closed"
     continue
   fi
