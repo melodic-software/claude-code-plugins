@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Copy contact sheets from temp session into slice `key-frames/contact-sheets/` for disaster recovery.
- *
- * Usage: node watch/snapshot-bootstrap.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";

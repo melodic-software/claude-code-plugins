@@ -15,9 +15,6 @@ import {
 
 const FIXTURES_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), "fixtures");
 
-/**
- * @param {string} name
- */
 function loadFixture(name) {
   const raw = fs.readFileSync(path.join(FIXTURES_DIR, name), "utf8");
   return parseVideoMetadata(JSON.parse(raw));

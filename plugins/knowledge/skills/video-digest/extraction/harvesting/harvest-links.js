@@ -7,8 +7,6 @@ const URL_ORIGIN_PATTERN = /^[^/?#]+\/\/[^/?#]+/;
 const TRAILING_URL_PUNCTUATION_PATTERN = /[),.;]+$/;
 
 /**
- * Extract unique URLs from free text.
- *
  * @param {string} text
  * @returns {string[]}
  */
@@ -19,8 +17,6 @@ export function extractUrlsFromText(text) {
 }
 
 /**
- * Build HarvestedLink entries from a text block.
- *
  * @param {string} text
  * @param {HarvestSource} source
  * @param {object} [meta]
@@ -40,8 +36,6 @@ export function linksFromText(text, source, { context = "", timestampSec = null 
 }
 
 /**
- * Optional heatmap context — null-tolerant, returns empty when absent.
- *
  * @param {object|null} heatmap
  * @returns {{ present: boolean, peakCount: number }}
  */
@@ -57,8 +51,6 @@ export function summarizeHeatmap(heatmap) {
 }
 
 /**
- * Deduplicate harvested links by normalized URL, keeping first occurrence.
- *
  * @param {HarvestedLink[]} links
  * @returns {HarvestedLink[]}
  */
@@ -78,8 +70,6 @@ export function deduplicateHarvestedLinks(links) {
 }
 
 /**
- * Merge metadata-harvested links with on-screen URLs from vision reads.
- *
  * @param {HarvestedLink[]} metadataLinks
  * @param {HarvestedLink[]} onScreenLinks
  * @returns {HarvestedLink[]}

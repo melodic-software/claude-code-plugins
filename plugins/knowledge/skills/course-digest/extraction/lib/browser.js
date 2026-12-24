@@ -8,7 +8,6 @@ import { injectSavedCookies } from "../utils.js";
 const DEFAULT_AUTH_WARN_DAYS = 6;
 
 /**
- * Check auth state freshness and warn if stale.
  * @param {string} storageStatePath
  * @param {import('./types.js').PlatformConfig} platformCfg
  */
@@ -27,12 +26,9 @@ export function checkAuthAge(storageStatePath, platformCfg) {
 }
 
 /**
- * Launch a Playwright browser.
- * Returns the browser, context, page, and injected cookie count.
- *
  * @param {object} options
  * @param {boolean} [options.headless=true]
- * @param {string} [options.storageStatePath] - path to .auth-state.json
+ * @param {string} [options.storageStatePath]
  * @returns {Promise<{browser: import('playwright').Browser, context: import('playwright').BrowserContext, page: import('playwright').Page, cookieCount: number}>}
  */
 export async function launchBrowser({ headless = true, storageStatePath } = {}) {
@@ -53,7 +49,6 @@ export async function launchBrowser({ headless = true, storageStatePath } = {}) 
 }
 
 /**
- * Close the browser context and the browser.
  * @param {import('playwright').BrowserContext} context
  * @param {import('playwright').Browser} [browser]
  */

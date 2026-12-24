@@ -13,8 +13,8 @@ import {
 import { createWatchState, readWatchState, writeWatchState } from "./watch-state.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  probedDurationSec: /** @type {number|null} */ (null),
+  stderr: ([]),
+  probedDurationSec: (null),
 }));
 
 vi.mock("@melodic/video-digestion/media/ffprobe-duration", () => ({
@@ -23,13 +23,12 @@ vi.mock("@melodic/video-digestion/media/ffprobe-duration", () => ({
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
   writeStdout: () => {},
 }));
 
-/** @type {string} */
 let sliceDir;
 
 describe("recovery source-URL resolution", () => {
@@ -110,7 +109,6 @@ describe("recovery maximum frame gap", () => {
     await fs.rm(sliceDir, { recursive: true, force: true });
   });
 
-  /** @param {string} lane @param {string} file */
   async function readSliceJson(lane, file) {
     return JSON.parse(await fs.readFile(path.join(sliceDir, lane, file), "utf8"));
   }
@@ -137,14 +135,6 @@ describe("recovery maximum frame gap", () => {
   });
 });
 
-/**
- * Seed `sliceDir` with a recorded watch.json and the temp work, frames and
- * contact-sheet dirs an interrupted run leaves behind, then run recovery.
- *
- * @param {{ maxFrameGapSec?: unknown, timeRange?: { fromSec: number, toSec: number|null } }} [recorded] - fields the original run recorded
- * @param {Record<string, unknown>} [info] - extra fields for the seeded info.json
- * @returns {Promise<number>} the recovery CLI's exit code
- */
 async function recoverSeededSlice(recorded = {}, info = {}) {
   const workDir = path.join(sliceDir, "work");
   const framesDir = path.join(sliceDir, "frames");

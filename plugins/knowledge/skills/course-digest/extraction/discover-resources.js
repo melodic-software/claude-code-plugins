@@ -1,19 +1,3 @@
-/**
- * Resource discovery tool for course-digest.
- *
- * Navigates lesson pages and reports available resource types per lesson.
- * Does NOT extract content — discovery and reporting only.
- * Uses the adapter pattern for platform-specific resource detection.
- *
- * Usage:
- *   node discover-resources.js --course-dir <path> [options]
- *
- * Options:
- *   --course-dir       Path to directory containing course.json (required)
- *   --sample           Check a representative sample per module (default: all lessons)
- *   --no-headless      Show the browser window (default: headless)
- */
-
 import { join } from "node:path";
 
 import { createLogger } from "@melodic/video-digestion/shared/logger";

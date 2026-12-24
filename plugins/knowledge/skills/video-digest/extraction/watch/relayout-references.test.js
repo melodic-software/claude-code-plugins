@@ -6,7 +6,6 @@ import { afterEach, describe, expect, it } from "vitest";
 
 import { checkLayoutLinks, rewriteReferences } from "./relayout-references.js";
 
-/** @type {string[]} */
 const scratch = [];
 
 function makeDir() {
@@ -15,7 +14,6 @@ function makeDir() {
   return dir;
 }
 
-/** @param {string} root @param {Record<string, string>} files */
 function writeTree(root, files) {
   for (const [rel, body] of Object.entries(files)) {
     fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });

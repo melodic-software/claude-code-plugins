@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { resetLegacyEnvWarnings, resolveEnvWithLegacy } from "./env-compat.js";
 
 describe("resolveEnvWithLegacy", () => {
-  /** @type {import('vitest').MockInstance} */
   let stderrSpy;
 
   beforeEach(() => {

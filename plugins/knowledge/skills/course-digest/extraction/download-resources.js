@@ -24,12 +24,7 @@ function bindCli() {
   log = createLogger(resolveLogLevel(args));
 }
 
-/**
- * A received client response always carries a status code, unlike the
- * server-side `IncomingMessage` where it is optional.
- *
- * @typedef {import('node:http').IncomingMessage & {statusCode: number}} ClientResponse
- */
+/** @typedef {import('node:http').IncomingMessage & {statusCode: number}} ClientResponse */
 
 /**
  * @typedef {Object} CollectedResource

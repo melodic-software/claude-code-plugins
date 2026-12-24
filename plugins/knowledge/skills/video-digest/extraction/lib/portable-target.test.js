@@ -9,7 +9,7 @@ import { CORPUS_ONLY_TARGET, parseTargetArgs, portableTargetName } from "./porta
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const checkout = (/** @type {string|null} */ origin) => ({
+const checkout = (origin) => ({
   checkoutOrigin: () => ({ origin }),
 });
 const absent = { checkoutOrigin: () => null };

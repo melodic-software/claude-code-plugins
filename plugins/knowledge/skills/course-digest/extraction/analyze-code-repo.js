@@ -59,10 +59,7 @@ function checkRepoSize(parsed) {
 }
 
 /**
- * Clone into `<tempRoot>/repo`, where `tempRoot` is a fresh owner-only
- * directory the caller removes.
- *
- * @returns {Promise<string | null>} the clone directory, or null when the clone failed
+ * @returns {Promise<string | null>}
  */
 async function cloneRepoToTemp(parsed, tempRoot) {
   const cloneDir = join(tempRoot, "repo");
@@ -178,9 +175,7 @@ async function main() {
 }
 
 /**
- * Analyze the clone and write `analysis.json` and `README.md` into `code/`.
- *
- * @returns {string} the analysis.json path
+ * @returns {string}
  */
 function writeAnalysis({ cloneDir, codeOutputDir, githubUrl, parsed }) {
   log.info("  Analyzing structure...");

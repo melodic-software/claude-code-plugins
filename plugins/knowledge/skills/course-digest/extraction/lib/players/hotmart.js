@@ -1,16 +1,3 @@
-/**
- * Hotmart HLS video player module.
- *
- * Extracts all Hotmart-specific player logic: network interception for HLS
- * master URLs and subtitle manifests, Video.js/hls.js player introspection,
- * subtitle segment fetching from cross-origin iframe context, and canvas-based
- * frame extraction.
- *
- * CRITICAL: All fetch() calls for subtitle segments MUST execute inside
- * hotmartFrame.evaluate() — Hotmart's CDN uses CORS restrictions that only
- * allow requests from the player.hotmart.com origin.
- */
-
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -26,11 +13,6 @@ import {
 
 import { hasPlayerElement } from "../player-presence.js";
 
-/**
- * Selector for the Hotmart player element as Teachable renders it by default.
- * Callers override it through `platformConfig.videoPlayerSelector`; this is the
- * fallback used when a caller supplies nothing.
- */
 export const DEFAULT_VIDEO_PLAYER_SELECTOR = ".hotmart_video_player";
 
 const VIDEO_ID_PREFIX = /^(\w+)-\d+-/;
@@ -40,13 +22,6 @@ const HLS_POLL_INTERVAL_MS = 500;
 const HLS_FIELDS = ["masterUrlFull", "subtitlePlaylistUrlFull", "hasVjs"];
 
 /**
- * Captured HLS master URL and subtitle manifest, keyed by Page.
- *
- * Keyed by Page rather than by URL: two Pages on the same lesson URL must not
- * overwrite each other's capture, and `preparePage` must not delete another
- * Page's entry. A WeakMap lets a closed Page be collected without a
- * deregistration step.
- *
  * @type {WeakMap<import('playwright').Page, {
  *   hlsMasterUrl: string|null,
  *   subtitleManifestBody: string|null,
@@ -54,16 +29,7 @@ const HLS_FIELDS = ["masterUrlFull", "subtitlePlaylistUrlFull", "hasVjs"];
  */
 let capturedData = new WeakMap();
 
-/**
- * Pages that already carry this module's request/response listeners.
- *
- * Keyed by Page rather than by module: the listeners are attached with
- * `page.on`, so the double-install hazard this guard exists to prevent is per
- * Page, and a second Page in the same process needs its own listeners. A
- * WeakSet lets a closed Page be collected without a deregistration step.
- *
- * @type {WeakSet<import('playwright').Page>}
- */
+/** @type {WeakSet<import('playwright').Page>} */
 let pagesWithInterceptors = new WeakSet();
 
 function getOrCreateEntry(page) {
@@ -136,11 +102,13 @@ async function captureCanvasFrame(hotmartFrame, seekTime, maxWidth) {
         v.currentTime = time;
         await /** @type {Promise<void>} */ (
           new Promise((resolve) => {
+            // outside-limit: the browser names this event: https://developer.mozilla.org/docs/Web/API/HTMLMediaElement/seeked_event
+            const seekDone = "seeked"; // spellchecker:disable-line
             const handler = () => {
-              v.removeEventListener("seeked", handler); // spellchecker:disable-line
+              v.removeEventListener(seekDone, handler);
               resolve();
             };
-            v.addEventListener("seeked", handler); // spellchecker:disable-line
+            v.addEventListener(seekDone, handler);
             setTimeout(resolve, 3000);
           })
         );
@@ -332,16 +300,8 @@ async function storeSubtitleManifest(hotmartFrame, hlsData, page) {
 }
 
 /**
- * Install page.on("request") and page.on("response") interceptors for
- * HLS master URL and subtitle manifest capture.
- *
- * Semantics are PER PAGE: repeat calls for the same Page are a no-op, and each
- * new Page in the process gets its own listeners. The listeners are registered
- * on the Page, so installing twice on one Page would double-handle every
- * request, while skipping a second Page would leave it capturing nothing.
- *
  * @param {import('playwright').Page} page
- * @param {string} subtitleLang — e.g. "eng"
+ * @param {string} subtitleLang
  */
 export function installInterceptors(page, subtitleLang) {
   if (pagesWithInterceptors.has(page)) return;
@@ -369,13 +329,10 @@ export function installInterceptors(page, subtitleLang) {
 }
 
 /**
- * Prepare a lesson page for extraction: find iframe, read HLS data from
- * Video.js/hls.js internals, fetch subtitle manifest.
- *
  * @param {import('playwright').Page} page
- * @param {string} subtitleLang — e.g. "eng"
- * @param {number} manifestTimeoutMs — how long to wait for the player to expose its HLS data
- * @param {string} [videoPlayerSelector] defaults to {@link DEFAULT_VIDEO_PLAYER_SELECTOR}
+ * @param {string} subtitleLang
+ * @param {number} manifestTimeoutMs
+ * @param {string} [videoPlayerSelector]
  * @returns {Promise<{ hasVideo: boolean, hotmartFrame?: import('playwright').Frame | null, hlsMasterUrl?: string, subtitleSegments?: number, warning?: string }>}
  */
 export async function preparePage(
@@ -459,11 +416,8 @@ export async function preparePage(
 }
 
 /**
- * Extract transcript from captured subtitle data.
- * CRITICAL: All fetch() calls execute inside hotmartFrame.evaluate() (CORS).
- *
  * @param {import('playwright').Page} page
- * @returns {Promise<string>} — formatted transcript text
+ * @returns {Promise<string>}
  */
 export async function getTranscript(page) {
   const captured = capturedData.get(page);
@@ -528,8 +482,6 @@ export async function getTranscript(page) {
 }
 
 /**
- * Get the captured HLS master URL for this Page.
- *
  * @param {import('playwright').Page} page
  * @returns {string}
  */
@@ -544,14 +496,9 @@ export function getHlsUrl(page) {
 }
 
 /**
- * Extract video frames via canvas drawImage within the Hotmart iframe.
- *
- * Required because Hotmart HLS CDN rejects external HTTP clients
- * (session-scoped tokens make ffmpeg fail with 403).
- *
  * @param {import('playwright').Page} page
- * @param {number} duration — video duration in seconds
- * @param {string} outputDir — directory to write frame PNG files
+ * @param {number} duration
+ * @param {string} outputDir
  * @param {object} [options]
  * @param {number} [options.intervalSec]
  * @param {string} [options.intervalFps]
@@ -578,7 +525,6 @@ export async function extractFrames(page, duration, outputDir, options = {}) {
 }
 
 /**
- * Clear captured data for a specific Page.
  * @param {import('playwright').Page} page
  */
 export function clearCapturedData(page) {
@@ -586,10 +532,8 @@ export function clearCapturedData(page) {
 }
 
 /**
- * Check if the video player element exists on the page.
- *
  * @param {import('playwright').Page} page
- * @param {string} [videoPlayerSelector] defaults to {@link DEFAULT_VIDEO_PLAYER_SELECTOR}
+ * @param {string} [videoPlayerSelector]
  * @returns {Promise<boolean>}
  */
 export async function hasHotmartPlayer(page, videoPlayerSelector = DEFAULT_VIDEO_PLAYER_SELECTOR) {
@@ -612,9 +556,6 @@ export function getCapturedData() {
   return capturedData;
 }
 
-/**
- * Reset module state — for tests only.
- */
 export function resetState() {
   capturedData = new WeakMap();
   pagesWithInterceptors = new WeakSet();

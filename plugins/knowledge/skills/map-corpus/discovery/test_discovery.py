@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for parse_discovery.py and check_linkmap.py.
-Stdlib unittest; run: python test_discovery.py"""
 
 import copy
 import json
@@ -60,7 +58,7 @@ def read_json(path):
 
 
 def run_script(script: str, *args: str, expect_code: int = 0):
-    proc = subprocess.run([sys.executable, script, *args], capture_output=True)  # noqa: S603  # trusted local script via sys.executable
+    proc = subprocess.run([sys.executable, script, *args], capture_output=True)
     if proc.returncode != expect_code:
         raise AssertionError(
             f"exit {proc.returncode}, expected {expect_code}; "
@@ -75,7 +73,9 @@ class Base(unittest.TestCase):
         cls.dir = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.dir, True)
 
-    def run_parser_raw(self, snapshot_path, rung, base_url, expect_code):
+    def run_parser_raw(
+        self, snapshot_path: str, rung: str, base_url: str, expect_code: int
+    ) -> subprocess.CompletedProcess[bytes]:
         args = [snapshot_path, "--rung", rung, "--base-url", base_url]
         return run_script(PARSER, *args, expect_code=expect_code)
 
@@ -184,6 +184,29 @@ class TestParserSitemap(Base):
         )
         proc = self.run_parser_raw(snap, "sitemap-xml", "https://x.org/", 2)
         self.assertIn(b"DOCTYPE", proc.stderr)
+
+    def test_doctype_rejected_in_utf16(self):
+        snap = write(
+            self.dir,
+            "xxe-utf16.xml",
+            (
+                '<?xml version="1.0" encoding="UTF-16"?>'
+                '<!DOCTYPE u [<!ENTITY e "https://evil.example/">]>'
+                "<urlset><url><loc>&e;</loc></url></urlset>"
+            ).encode("utf-16"),
+        )
+        proc = self.run_parser_raw(snap, "sitemap-xml", "https://x.org/", 2)
+        self.assertIn(b"DOCTYPE", proc.stderr)
+
+    def test_doctype_text_in_a_comment_is_no_declaration(self):
+        snap = write(
+            self.dir,
+            "commented.xml",
+            b"<urlset><!-- <!DOCTYPE x> -->"
+            b"<url><loc>https://x.org/a</loc></url></urlset>",
+        )
+        out = self.run_parser(snap, "sitemap-xml", "https://x.org/")
+        self.assertEqual(out["urls"], ["https://x.org/a"])
 
     def test_sitemap_md(self):
         snap = write(self.dir, "sitemap.md", b"# Sitemap\n- [A](/a)\n- [B](/b)\n")

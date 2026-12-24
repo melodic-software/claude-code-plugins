@@ -11,15 +11,15 @@ import { claimFilePath, claimRow, resolveEpicDir } from "./queue-claim.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: ([]),
+  stdout: ([]),
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -41,17 +41,10 @@ const YT_URL = "https://www.youtube.com/watch?v=7zZy1QTvokM";
 const TWID = "1720000000000000000";
 const X_URL = `https://x.com/someuser/status/${TWID}`;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 
-/**
- * @param {string} id
- * @param {string} title
- * @param {Record<string, unknown>} [extra]
- */
 function textOnlyEnvelope(id, title, extra = {}) {
   return createAcquisitionEnvelope({
     entries: [],

@@ -30,9 +30,6 @@ import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
 /** @typedef {import('./build-yt-dlp-args.js').AcquisitionMode} AcquisitionMode */
 
 /**
- * Adapter-declared acquisition declarations: yt-dlp arg flags plus spawn-level
- * classification. Closed by default — omitted fields declare the behavior off.
- *
  * @typedef {import('./build-yt-dlp-args.js').YtDlpSourceOptions &
  *   import('./spawn-yt-dlp-with-auth-fallback.js').SourceSpawnClassification & {
  *     captionClass?: import('./select-caption.js').CaptionClass
@@ -40,11 +37,6 @@ import { formatYtDlpFailureMessage } from "./yt-dlp-ejs.js";
  */
 
 /**
- * Map a source adapter's declared attributes onto the option bundle the shared
- * yt-dlp machinery consumes (arg flags + spawn classification + caption class).
- * The adapter declarations are the single source of truth; production never
- * re-states them in a side object.
- *
  * @param {import('../adapters/adapter-contract.js').SourceAdapter} adapter
  * @returns {SourceAcquisitionDeclarations}
  */
@@ -70,7 +62,7 @@ const LEGACY_ACQUIRE_PHASE_GAP_ENV = "YOUTUBE_ACQUIRE_PHASE_GAP_SEC";
  * @typedef {Object} AcquisitionResult
  * @property {MediaArtifacts} artifacts
  * @property {VideoMetadata} metadata
- * @property {import('./select-caption.js').CaptionSelection|null} caption - null only in full mode when the caption ladder is exhausted
+ * @property {import('./select-caption.js').CaptionSelection|null} caption
  * @property {string} workDir
  * @property {object} [acquireMetrics]
  */
@@ -82,7 +74,7 @@ const LEGACY_ACQUIRE_PHASE_GAP_ENV = "YOUTUBE_ACQUIRE_PHASE_GAP_SEC";
  * @property {(filePath: string) => Promise<string>} readFile
  * @property {(ms: number) => Promise<void>} sleep
  * @property {<T>(fn: () => Promise<T>) => Promise<T>} withThrottle
- * @property {() => number} now - epoch ms the caption wait is judged at
+ * @property {() => number} now
  */
 
 /** @type {AcquireDeps} */
@@ -96,9 +88,6 @@ const DEFAULT_DEPS = {
 };
 
 /**
- * The caption-wait decision for an exhausted ladder, from info.json's live fields.
- * No readable info.json means no wait.
- *
  * @param {string} metadataPath
  * @param {(filePath: string) => Promise<string>} readFile
  * @param {{ deadline: string|null, nowMs: number }} options
@@ -125,8 +114,6 @@ export function resolveAcquirePhaseGapMs() {
 }
 
 /**
- * List files recursively under a working directory.
- *
  * @param {string} dir
  * @returns {Promise<string[]>}
  */
@@ -221,9 +208,6 @@ async function runAcquirePass({ spawn, listFiles }, url, workDir, pass) {
 }
 
 /**
- * The `ERROR:` lines of a yt-dlp failure detail (its last line when none),
- * naming the track that failed and why.
- *
  * @param {string} detail
  * @returns {string}
  */
@@ -237,9 +221,6 @@ function captionErrorLine(detail) {
 }
 
 /**
- * Pass descriptor for the captions-only phase, shared by the staged driver and
- * the post-ladder caption retry.
- *
  * @param {SourceAcquisitionDeclarations} source
  * @returns {{mode: AcquisitionMode, source: SourceAcquisitionDeclarations, sleepSubtitlesSec: number}}
  */
@@ -303,13 +284,7 @@ async function acquireFullStaged(deps, { url, workDir, videoId, source, download
 
 /**
  * @param {string} url
- * @param {{workDir: string, mode?: AcquisitionMode, source?: SourceAcquisitionDeclarations, videoId?: string, captionWaitDeadline?: string|null, downloadSection?: string|null, skipCaptionWait?: boolean}} options -
- *   `videoId` is the URL-claim id the adapter derived (`matchUrl`); this driver
- *   never re-derives it. `captionWaitDeadline` is the deadline a held queue row
- *   recorded, so the caption wait stays bounded across runs. `downloadSection`
- *   (`*<from>-<to>`) bounds the media download to a time range; captions and
- *   info.json still cover the whole video. `skipCaptionWait` turns an open wait
- *   in full mode into a caption-less acquisition with a `captionWait` note.
+ * @param {{workDir: string, mode?: AcquisitionMode, source?: SourceAcquisitionDeclarations, videoId?: string, captionWaitDeadline?: string|null, downloadSection?: string|null, skipCaptionWait?: boolean}} options
  * @param {Partial<AcquireDeps>} [deps]
  */
 export async function acquireYouTubeMedia(

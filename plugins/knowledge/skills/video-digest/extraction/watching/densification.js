@@ -28,8 +28,6 @@ export const DENSIFICATION_SIGNALS = [
 ];
 
 /**
- * Find densification windows from transcript cues matching high-signal keywords.
- *
  * @param {TranscriptCue[]} cues
  * @returns {DensificationWindow[]}
  */
@@ -53,8 +51,6 @@ export function findDensificationWindows(cues) {
 }
 
 /**
- * Merge overlapping densification windows, keeping the highest multiplier.
- *
  * @param {DensificationWindow[]} windows
  * @returns {DensificationWindow[]}
  */
@@ -81,8 +77,6 @@ export function mergeOverlappingWindows(windows) {
 }
 
 /**
- * Density multiplier at a given timestamp (1 outside windows).
- *
  * @param {number} timestampSec
  * @param {DensificationWindow[]} windows
  * @returns {number}
@@ -98,9 +92,6 @@ export function densityAtTimestamp(timestampSec, windows) {
 }
 
 /**
- * Score a frame by densification windows and base scene priority. An untimed
- * frame is scored as outside every window.
- *
  * @param {import('@melodic/video-digestion/frames/models').FrameCandidate} frame
  * @param {DensificationWindow[]} windows
  * @returns {number}

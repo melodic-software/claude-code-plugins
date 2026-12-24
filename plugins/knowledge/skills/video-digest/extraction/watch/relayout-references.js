@@ -12,31 +12,28 @@ const NOT_RETAINED = "not retained in this copy";
 
 /**
  * @typedef {Object} MarkdownRef
- * @property {"link"|"code"} kind - link, image or definition destination; or code span
- * @property {string} value - the destination (escapes decoded) or code span text
- * @property {number|null} from - offset of `value` as written, null when it is written differently
+ * @property {"link"|"code"} kind
+ * @property {string} value
+ * @property {number|null} from
  * @property {number} to
- * @property {number} nodeStart - the whole link, image, definition or code span
+ * @property {number} nodeStart
  * @property {number} nodeEnd
- * @property {string} label - link text, image alt or definition label
- * @property {number|null} labelStart - a link's text span, null for other nodes
+ * @property {string} label
+ * @property {number|null} labelStart
  * @property {number|null} labelEnd
  * @property {boolean} definition
- *
  * @typedef {Object} PathMap
- * @property {Map<string, string>} files - slice file → target file
- * @property {Map<string, string>} dirs - slice directory → target directory, when its kept files moved together
- * @property {Set<string>} entries - every slice file and directory
- * @property {Map<string, string>} tempFrames - extracted frame name → target file
- *
+ * @property {Map<string, string>} files
+ * @property {Map<string, string>} dirs
+ * @property {Set<string>} entries
+ * @property {Map<string, string>} tempFrames
  * @typedef {{ target: string } | { retired: string, note: string } | { missing: true }} Lookup
  */
 
 /**
  * @param {string} dir
  * @param {string} [prefix]
- * @returns {string[]} posix paths of every regular file under dir, relative to
- *   it; symlinks are skipped so a copy never reads outside the slice
+ * @returns {string[]}
  */
 export function listFiles(dir, prefix = "") {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -47,10 +44,6 @@ export function listFiles(dir, prefix = "") {
 }
 
 /**
- * Every link, image and definition destination, and every path-like code span
- * (no whitespace, a `/` or a `.ext`), in a markdown text. Fenced code and raw
- * HTML hold none.
- *
  * @param {string} text
  * @returns {MarkdownRef[]}
  */
@@ -99,11 +92,6 @@ export function markdownReferences(text) {
 }
 
 /**
- * The ways to read a reference, as [path, suffix] pairs in order. A link's
- * `#` or `?` always starts its fragment or query; a code span is first read
- * whole (`notes#1.md`), then without a `:12` ending, then without a fragment.
- * Link paths are percent-decoded per segment.
- *
  * @param {MarkdownRef} ref
  * @returns {[string, string][]}
  */
@@ -132,11 +120,8 @@ function readings(ref) {
 }
 
 /**
- * What a reference path names: a copied path, a slice path the layout drops
- * (`retired`), a missing file in a slice directory, or null for anything else.
- *
  * @param {string} refPath
- * @param {string} sourceFile - slice-relative path of the naming file
+ * @param {string} sourceFile
  * @param {PathMap} map
  * @returns {Lookup|null}
  */
@@ -181,11 +166,9 @@ function lookUp(refPath, sourceFile, map) {
 }
 
 /**
- * Rewrite the slice-internal references in one markdown file for its new location.
- *
  * @param {string} text
- * @param {string} sourceFile - slice-relative path
- * @param {string} targetFile - target-relative path
+ * @param {string} sourceFile
+ * @param {string} targetFile
  * @param {PathMap} map
  * @returns {{ text: string, rewrites: number, missing: string[] }}
  */
@@ -249,12 +232,6 @@ export function rewriteReferences(text, sourceFile, targetFile, map) {
 }
 
 /**
- * Link check over a staged layout: every relative link, image or definition
- * that stays inside it, and every backticked path that looks like one of its
- * own (`./`, `../`, `SLICE/`, or a first segment that exists), must resolve.
- * URLs, absolute and home paths, placeholders, paths leaving the layout and
- * the allowed other-repository misses are skipped.
- *
  * @param {string} rootDir
  * @returns {{ file: string, ref: string }[]}
  */

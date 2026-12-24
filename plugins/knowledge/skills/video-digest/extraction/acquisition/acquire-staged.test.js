@@ -18,9 +18,6 @@ const INFO_JSON = JSON.stringify({
   comments: [],
 });
 
-/**
- * @param {string[]} modes
- */
 function createStagedSpawn(modes) {
   return async (_cmd, args) => {
     let mode = "video-only";
@@ -42,13 +39,12 @@ function createStagedSpawn(modes) {
 }
 
 const NO_THROTTLE = {
-  withThrottle: (/** @type {() => Promise<unknown>} */ fn) => fn(),
+  withThrottle: (fn) => fn(),
   sleep: async () => {},
 };
 
 describe("acquireYouTubeMedia staged full mode", () => {
   it("runs video-only then captions-only for full acquire", async () => {
-    /** @type {string[]} */
     const modes = [];
     const sleep = vi.fn(async () => {});
 

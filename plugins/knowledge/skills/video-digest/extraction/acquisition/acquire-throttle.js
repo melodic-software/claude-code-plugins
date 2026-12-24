@@ -27,10 +27,6 @@ export function resolveMaxConcurrentAcquires() {
 }
 
 /**
- * The directory keeps its pre-rename `youtube-` name: sessions on an old and a new plugin version
- * can run at once, and a renamed directory would give each version its own lock, so both would
- * acquire together.
- *
  * @param {NodeJS.ProcessEnv} [env]
  * @returns {string}
  */
@@ -102,7 +98,7 @@ async function releaseSlot(slotPath) {
 
 /**
  * @param {string} slotPath
- * @returns {Promise<number|null>} ms since the last mtime, or null when missing
+ * @returns {Promise<number|null>}
  */
 async function slotAgeMs(slotPath) {
   try {
@@ -114,8 +110,6 @@ async function slotAgeMs(slotPath) {
 }
 
 /**
- * Missing paths count as stale so a vanished slot is treated as free.
- *
  * @param {string} slotPath
  * @returns {Promise<boolean>}
  */
@@ -125,11 +119,6 @@ async function isStaleSlot(slotPath) {
 }
 
 /**
- * Exclusive create of `slotPath.reclaim`. A leftover lock older than the
- * slot TTL is stolen by renaming it to a unique tombstone (only one racer
- * can win that rename) so a crashed reclaimer cannot wedge the slot, and
- * two stealers cannot both believe they hold the lock.
- *
  * @param {string} reclaimPath
  * @returns {Promise<boolean>}
  */
@@ -151,17 +140,8 @@ async function tryAcquireReclaimLock(reclaimPath) {
 }
 
 /**
- * Remove a stale slot only after winning an exclusive reclaim lock and
- * re-statting. A bare rm between `isStaleSlot` and `releaseSlot` lets two
- * reclaimers both pass the stale check; the first rm frees the path, a peer
- * `mkdir`s a live holder, and the second rm evicts that holder so a third
- * acquire exceeds `maxSlots`.
- *
- * Rename-then-rm of the live path is unsafe: the original holder still
- * `releaseSlot(slot-N)` in `finally` and would delete the new occupant.
- *
  * @param {string} slotPath
- * @returns {Promise<boolean>} true when this caller removed the slot
+ * @returns {Promise<boolean>}
  */
 export async function reclaimStaleSlot(slotPath) {
   if (!(await isStaleSlot(slotPath))) {
@@ -186,10 +166,8 @@ export async function reclaimStaleSlot(slotPath) {
 }
 
 /**
- * Bump a held slot's modification time to "now" so peers see it as live.
- *
  * @param {string} slotPath
- * @returns {Promise<boolean>} true when the mtime was refreshed
+ * @returns {Promise<boolean>}
  */
 export async function refreshSlot(slotPath) {
   const now = new Date();
@@ -202,8 +180,6 @@ export async function refreshSlot(slotPath) {
 }
 
 /**
- * Start an interval that heartbeats a held slot's mtime until stopped.
- *
  * @param {string} slotPath
  * @param {number} intervalMs
  * @returns {{ stop: () => void }}
@@ -220,16 +196,14 @@ function startSlotHeartbeat(slotPath, intervalMs) {
 }
 
 /**
- * Run `fn` while holding one of `maxSlots` file-based acquire slots.
- *
  * @template T
  * @param {() => Promise<T>} fn
  * @param {object} [options]
  * @param {number} [options.maxSlots]
  * @param {typeof sleepMs} [options.sleep]
- * @param {number|null} [options.timeoutMs] - throw if total slot-wait exceeds this; null = wait forever
- * @param {number} [options.heartbeatMs] - interval to refresh the held slot's mtime
- * @param {string} [options.baseDir] - lock directory (seam for tests)
+ * @param {number|null} [options.timeoutMs]
+ * @param {number} [options.heartbeatMs]
+ * @param {string} [options.baseDir]
  * @returns {Promise<T>}
  */
 export async function withAcquireThrottle(
@@ -265,7 +239,6 @@ export async function withAcquireThrottle(
 
   let waitedMs = 0;
 
-  // biome-ignore lint/suspicious/noUnnecessaryConditions: intentional lock poll loop
   while (true) {
     for (const slotPath of slotPaths) {
       if (await tryAcquireSlot(slotPath)) {

@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-"""Tests for extract_nodes.py. Stdlib unittest; run: python test_extract_nodes.py"""
 
 import contextlib
 import hashlib
@@ -26,11 +25,6 @@ def run_cli(args, expect_code=0):
 
 @contextlib.contextmanager
 def temp_snapshot(data: bytes, suffix=".md"):
-    """Yield the path of a temp file holding `data`; delete it on exit.
-
-    The handle is CLOSED before the yield: on Windows an open handle blocks the
-    child process from reading the file.
-    """
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as fh:
         fh.write(data)
         path = fh.name

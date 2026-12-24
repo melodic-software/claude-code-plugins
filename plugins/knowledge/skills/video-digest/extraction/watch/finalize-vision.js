@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Orchestrate the deterministic post-vision sub-chains for a watch slice.
- *
- * Usage: node watch/finalize-vision.js [--dry-run] <slice-dir>
- *
- * Wraps ONLY the mechanical sub-chains that aggregate/render LLM-authored facts,
- * in order: merge → validate → render-triage-log, then render-quality-audit when the slice
- * carries an audit, then render-key-frames-manifest. Judgment steps (Pass-2 PNG detail reads, promotion
- * verdicts) stay inline in the skill session — they are NOT part of this orchestrator.
- */
 
 import fs from "node:fs";
 
@@ -23,12 +13,6 @@ import { renderTriageLog } from "./render-triage-log.js";
 import { runValidateTriageJson } from "./validate-triage-json.js";
 
 /**
- * The ordered, mechanical sub-chains. Each step is `{ name, run }` where `run`
- * throws on failure so the sequential driver can short-circuit uniformly.
- *
- * `runValidateTriageJson` returns a non-zero exit code instead of throwing, so it
- * is wrapped to normalize the mixed error model into one throw-on-failure contract.
- *
  * @param {string} sliceDir
  * @returns {{ name: string, run: () => void }[]}
  */
@@ -52,13 +36,11 @@ export function finalizeVisionSteps(sliceDir) {
 }
 
 /**
- * Run the post-vision sub-chains in order, short-circuiting on the first failure.
- *
  * @param {string} sliceDir
  * @param {object} [options]
- * @param {boolean} [options.dryRun] - list the sub-chains without running them
- * @param {{ name: string, run: () => void }[]} [options.steps] - injectable for tests
- * @returns {number} 0 on success (or dry-run), 1 on the first failing sub-chain
+ * @param {boolean} [options.dryRun]
+ * @param {{ name: string, run: () => void }[]} [options.steps]
+ * @returns {number}
  */
 export function finalizeVision(
   sliceDir,

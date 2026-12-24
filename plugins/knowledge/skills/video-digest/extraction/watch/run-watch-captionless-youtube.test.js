@@ -10,15 +10,15 @@ import { acquireMedia } from "../adapters/registry.js";
 import { runWatchCli } from "./run-watch.js";
 
 const captured = vi.hoisted(() => ({
-  stderr: /** @type {string[]} */ ([]),
-  stdout: /** @type {string[]} */ ([]),
+  stderr: ([]),
+  stdout: ([]),
 }));
 
 vi.mock("@melodic/video-digestion/shared/terminal", () => ({
-  writeStderr: (/** @type {unknown} */ text) => {
+  writeStderr: (text) => {
     captured.stderr.push(String(text));
   },
-  writeStdout: (/** @type {unknown} */ text) => {
+  writeStdout: (text) => {
     captured.stdout.push(String(text));
   },
 }));
@@ -69,9 +69,7 @@ import { detectAsrCapability, runAsrTranscription } from "../transcript/asr-tran
 const VIDEO_ID = "7zZy1QTvokM";
 const YOUTUBE_URL = `https://www.youtube.com/watch?v=${VIDEO_ID}`;
 
-/** @type {string} */
 let workRoot;
-/** @type {string} */
 let fixtureDir;
 let previousTmpdir;
 

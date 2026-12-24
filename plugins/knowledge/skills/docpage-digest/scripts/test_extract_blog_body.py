@@ -1,11 +1,4 @@
 #!/usr/bin/env python3
-"""Fixture suite for extract_blog_body.py.
-
-Runs the extractor as a subprocess over fixtures/blog-body.html, a hand-made
-page in the claude.dev blog layout, and checks the markdown it writes.
-
-Run: python test_extract_blog_body.py
-"""
 
 from __future__ import annotations
 

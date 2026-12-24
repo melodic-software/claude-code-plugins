@@ -21,10 +21,6 @@ export { liveCloneGroupCount, shallowCloneGitHubRepo } from "@melodic/repo-analy
  */
 
 /**
- * Sanitize an owner/repo segment for use as a filesystem path component.
- * GitHub disallows Windows-reserved chars (`: * ? " < > |`), but a crafted
- * deep link could smuggle them in and break `path.join`/`fs` on Windows.
- *
  * @param {string} segment
  * @returns {string}
  */
@@ -41,8 +37,6 @@ export function filterGitHubUrls(links) {
 }
 
 /**
- * Analyze GitHub repositories referenced in harvested links.
- *
  * @param {string} sliceDir
  * @param {object} [deps]
  * @param {typeof shallowCloneGitHubRepo} [deps.clone]

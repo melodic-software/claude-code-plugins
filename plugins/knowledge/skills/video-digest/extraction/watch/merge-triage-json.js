@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Merge key-frames/triage/batches/*.json into key-frames/triage/manifest.json
- *
- * Usage: node watch/merge-triage-json.js <slice-dir> [batch.json ...]
- */
 
 import fs from "node:fs";
 import path from "node:path";

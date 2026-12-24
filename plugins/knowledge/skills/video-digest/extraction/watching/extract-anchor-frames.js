@@ -36,8 +36,6 @@ export function formatElapsedMinutes(sec) {
 }
 
 /**
- * Extract PNG frames at explicit timestamps.
- *
  * @param {string} videoPath
  * @param {string} outputDir
  * @param {number[]} timestampsSec

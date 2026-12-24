@@ -1,10 +1,3 @@
-/**
- * Clerk authentication flow.
- *
- * Two-step Clerk login: identifier input → Continue → password input → Continue.
- * Used by Dometrain and any future platform using Clerk for auth.
- */
-
 import {
   CONTINUE_OR_SUBMIT_BUTTON,
   IDENTIFIER_INPUT_SELECTOR,
@@ -12,8 +5,6 @@ import {
 } from "../playwright-selectors.js";
 
 /**
- * Perform Clerk two-step login.
- *
  * @param {import('playwright').Page} page
  * @param {string} email
  * @param {string} password

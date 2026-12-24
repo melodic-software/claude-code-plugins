@@ -1,10 +1,3 @@
-/**
- * A watch that fails before its slice records `tempSession` in watch.json removes
- * the temp dirs it made: no slice points at them, so nothing would ever clean them.
- * Once watch.json records them, `--recover` depends on them and they stay.
- * os.tmpdir() is pointed at a sandbox dir (TMPDIR on POSIX, TEMP/TMP on Windows).
- */
-
 import { existsSync } from "node:fs";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -41,11 +34,8 @@ const URL = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
 const TEMP_PREFIXES = ["video-extraction-", "video-frames-", "video-sheets-"];
 const ENV_KEYS = ["TMPDIR", "TEMP", "TMP"];
 
-/** @type {string} */
 let sandbox;
-/** @type {string} */
 let fakeTmp;
-/** @type {Record<string, string|undefined>} */
 let savedEnv;
 
 async function watchTempDirs() {

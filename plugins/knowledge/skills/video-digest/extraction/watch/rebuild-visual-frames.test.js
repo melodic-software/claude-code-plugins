@@ -9,7 +9,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LANES, lanePath } from "../lib/slice-lanes.js";
 import { rebuildVisualFrames, resolveSourceFile } from "./rebuild-visual-frames.js";
 
-/** @type {string[]} */
 const tempDirs = [];
 
 afterEach(() => {

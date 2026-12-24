@@ -1,21 +1,4 @@
 #!/usr/bin/env node
-/**
- * CLI: acquire captions + write `.work/<watch-epic>/<video-slug>/source/transcript.txt`.
- *
- * Usage: node transcript/run-transcript.js <video-url> [--transcript-strategy <captions|captions+repair|asr>]
- *   [--caption-wait-deadline <iso>]
- *
- * A live-derived video whose captions are not published yet exits 3 with a
- * `captionsPending` report naming the next check time (`acquisition/caption-wait.js`);
- * `--caption-wait-deadline` carries the deadline a held queue row recorded.
- *
- * Acquisition dispatches through the source-adapter registry; an unknown host
- * fails closed (non-zero exit) listing the supported sources. The transcript
- * strategy defaults per source (adapter `transcriptStrategy`); the flag is the
- * explicit pipeline override. A degraded transcript (e.g. captions absent and
- * the optional ASR toolchain not available) still exits 0, with the reason in
- * the `transcriptDegradation` output field.
- */
 
 import fs from "node:fs/promises";
 import os from "node:os";

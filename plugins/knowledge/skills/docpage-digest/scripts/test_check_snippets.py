@@ -1,13 +1,4 @@
 #!/usr/bin/env python3
-"""Negative-control suite for check-snippets.py.
-
-The campaign quote gate never parsed Prompt snippets; five fabricated
-snippets shipped under a clean count. These cases are the evidence that
-this gate fails that class before its PASS is believed. The temp-dir fixture
-and the gate invocation come from gate_harness.py.
-
-Run: python test_check_snippets.py
-"""
 
 from __future__ import annotations
 
@@ -17,7 +8,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402
+from gate_harness import KEEP, GateTestCase, gate_path, write  # noqa: E402  # outside-limit: sys.dont_write_bytecode works only when it is set before the import
 
 GATE = gate_path("check-snippets.py")
 SOURCE = (
@@ -63,7 +54,7 @@ class TestCleanPass(GateHarness):
 
     def test_recognized_none_is_clean_zero(
         self,
-    ):  # identifier, not prose # spellchecker:disable-line
+    ):
         text = """## Prompt snippets (exact)
 
 none

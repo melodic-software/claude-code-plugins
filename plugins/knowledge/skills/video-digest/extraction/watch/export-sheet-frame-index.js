@@ -1,9 +1,4 @@
 #!/usr/bin/env node
-/**
- * Export contact-sheet cell → frame mapping for vision triage.
- *
- * Usage: node watch/export-sheet-frame-index.js <slice-dir>
- */
 
 import fs from "node:fs";
 import path from "node:path";

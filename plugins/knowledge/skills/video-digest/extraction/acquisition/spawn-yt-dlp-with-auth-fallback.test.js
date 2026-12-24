@@ -8,10 +8,6 @@ const BOT_ERROR = "ERROR: Sign in to confirm you're not a bot";
 
 const FALLBACK_SOURCE = adapterSourceDeclarations(youtubeAdapter);
 
-/**
- * @param {string} stderr
- * @returns {import('@melodic/video-digestion/shared/process').SpawnResult}
- */
 const failedSpawn = (stderr) => ({
   success: false,
   code: 1,
