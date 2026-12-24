@@ -22,12 +22,19 @@ DEFAULT_OPTIONS = CutHunkOptions()
 
 
 class Hunk:
-    def __init__(self, span: Span, may_cut: bool, skipped: bool) -> None:
+    def __init__(
+        self,
+        span: Span,
+        old_lines: list[str],
+        new_lines: list[str],
+        may_cut: bool,
+        skipped: bool,
+    ) -> None:
         self.span = span
+        self.old_lines = old_lines
+        self.new_lines = new_lines
         self.may_cut = may_cut
         self.skipped = skipped
-        self.old_lines: list[str] = []
-        self.new_lines: list[str] = []
 
     def is_cut(self) -> bool:
         if not self.may_cut:
@@ -62,7 +69,9 @@ def _words(lines: Sequence[str]) -> list[str]:
     return [word for line in lines for word in line.split()]
 
 
-def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
+def _new_hunk(
+    match: Any, old_lines: list[str], new_lines: list[str], options: CutHunkOptions
+) -> Hunk:
     old_start = int(match.group(1))
     old_count = 1 if match.group(2) is None else int(match.group(2))
     new_count = 1 if match.group(4) is None else int(match.group(4))
@@ -71,6 +80,8 @@ def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
     skipped = any(lo <= first and old_end <= hi for lo, hi in options.skip_old_ranges)
     return Hunk(
         (old_start, old_count, int(match.group(3)), new_count),
+        old_lines,
+        new_lines,
         old_count > 0 and old_end > options.skip_old_lines_upto and not skipped,
         skipped,
     )
@@ -82,27 +93,20 @@ def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
         return None
     hunks: list[Hunk] = []
     for header, old_lines, new_lines in raw_hunks:
-        hunk = _new_hunk(header, options)
-        hunk.old_lines, hunk.new_lines = old_lines, new_lines
-        hunks.append(hunk)
-    for hunk in hunks:
+        hunk = _new_hunk(header, old_lines, new_lines, options)
         if hunk.may_cut and (
             (
                 options.allow_heading_renames
-                and no_run_text.is_routing_heading_rename(
-                    hunk.old_lines, hunk.new_lines
-                )
+                and no_run_text.is_routing_heading_rename(old_lines, new_lines)
             )
             or no_run_text.hunk_is_no_run(
-                hunk.old_lines,
-                hunk.new_lines,
-                options.comment_style,
-                hunk.span[0],
+                old_lines, new_lines, options.comment_style, hunk.span[0]
             )
             or hunk.is_case_edit(options.literal_lines)
         ):
             hunk.may_cut = False
             hunk.skipped = True
+        hunks.append(hunk)
     return hunks
 
 

@@ -52,6 +52,10 @@ def _thread(
     }
 
 
+def _argv(*flags: str) -> list[str]:
+    return ["owner/repo#1", "--allowed-owners", "owner", *flags]
+
+
 def _main(
     argv: list[str], *patches: contextlib.AbstractContextManager[object]
 ) -> tuple[int, dict[str, Any]]:
@@ -62,6 +66,7 @@ def _main(
         stack.enter_context(
             mock.patch.object(sys, "argv", ["babysit_resolve_thread.py", *argv])
         )
+        stack.enter_context(mock.patch.object(rt, "append_resolve_thread_audit"))
         stack.enter_context(redirect_stdout(buffer))
         code = rt.main()
     return code, json.loads(buffer.getvalue())
@@ -69,7 +74,7 @@ def _main(
 
 def _run_by_another_author(
     argv: list[str], fetch: contextlib.AbstractContextManager[object]
-) -> dict[str, object]:
+) -> dict[str, Any]:
     patches = [fetch]
     if "--autonomous" in argv or "--independent-resolver" in argv:
         patches.append(
@@ -90,13 +95,13 @@ def _projected(
     )
 
 
-def _run(threads: list[dict[str, object]], argv: list[str]) -> dict[str, object]:
+def _run(threads: list[dict[str, object]], argv: list[str]) -> dict[str, Any]:
     return _run_by_another_author(
         argv, mock.patch.object(rt, "fetch_threads", return_value=threads)
     )
 
 
-def _raw_run(record: dict[str, object], argv: list[str]) -> dict[str, object]:
+def _raw_run(record: dict[str, object], argv: list[str]) -> dict[str, Any]:
     return _run_by_another_author(argv, _projected(record))
 
 
@@ -104,7 +109,7 @@ class HumanThreadsActedCounter(unittest.TestCase):
     def test_bot_opened_thread_with_human_reply_is_not_a_human_thread(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=False)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 0)
@@ -112,7 +117,7 @@ class HumanThreadsActedCounter(unittest.TestCase):
     def test_human_opened_thread_counts(self) -> None:
         result = _run(
             [_thread("T_human", "alice", "User", bot_only=False)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 1)
@@ -123,7 +128,7 @@ class HumanThreadsActedCounter(unittest.TestCase):
                 _thread("T_bot", "codex[bot]", "Bot", bot_only=False),
                 _thread("T_human", "alice", "User", bot_only=False),
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["eligibleCount"], 2)
         self.assertEqual(result["humanThreadsActed"], 1)
@@ -159,7 +164,7 @@ class HumanDeferralBulkGuard(unittest.TestCase):
                     human_deferred=True,
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--include-human"],
+            _argv("--include-human"),
         )
         self.assertEqual(result["threads"][0]["action"], "skipped-human-deferred")
         self.assertEqual(result["eligibleCount"], 0)
@@ -176,10 +181,7 @@ class HumanDeferralBulkGuard(unittest.TestCase):
                     last_updated="2026-07-20T00:00:00Z",
                 )
             ],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--include-human",
                 "--thread-id",
                 "T_deferred",
@@ -187,7 +189,7 @@ class HumanDeferralBulkGuard(unittest.TestCase):
                 "2",
                 "--expected-last-updated",
                 "2026-07-20T00:00:00Z",
-            ],
+            ),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
@@ -314,7 +316,7 @@ class SelfLoginsNeutralizeOwnReply(unittest.TestCase):
             isOutdated=False,
             comments_total_count=2,
         )
-        result = _raw_run(record, ["owner/repo#1", "--allowed-owners", "owner"])
+        result = _raw_run(record, _argv())
         self.assertEqual(result["threads"][0]["action"], "skipped-human-thread")
         self.assertEqual(result["eligibleCount"], 0)
 
@@ -330,13 +332,7 @@ class SelfLoginsNeutralizeOwnReply(unittest.TestCase):
         )
         result = _raw_run(
             record,
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-            ],
+            _argv("--self-logins", "worker-bot"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
         self.assertEqual(result["eligibleCount"], 1)
@@ -356,15 +352,7 @@ class SelfLoginsNeutralizeOwnReply(unittest.TestCase):
         )
         result = _raw_run(
             record,
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-                "--autonomous",
-                "--only-outdated",
-            ],
+            _argv("--self-logins", "worker-bot", "--autonomous", "--only-outdated"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
         self.assertEqual(result["eligibleCount"], 1)
@@ -416,15 +404,7 @@ class BotOnlyRequiresABotOpener(unittest.TestCase):
         )
         result = _raw_run(
             record,
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-                "--autonomous",
-                "--only-outdated",
-            ],
+            _argv("--self-logins", "worker-bot", "--autonomous", "--only-outdated"),
         )
         self.assertFalse(result["threads"][0]["botOnly"])
         self.assertEqual(result["threads"][0]["action"], "skipped-human-thread")
@@ -435,13 +415,7 @@ class HumanThreadsActedExtraBotLogins(unittest.TestCase):
     def test_configured_login_excluded_from_human_count(self) -> None:
         result = _run(
             [_thread("T1", "svc-account", "User", bot_only=True)],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--extra-bot-logins",
-                "svc-account",
-            ],
+            _argv("--extra-bot-logins", "svc-account"),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 0)
@@ -449,25 +423,17 @@ class HumanThreadsActedExtraBotLogins(unittest.TestCase):
     def test_unconfigured_login_counts_as_human(self) -> None:
         result = _run(
             [_thread("T1", "svc-account", "User", bot_only=True)],
-            ["owner/repo#1", "--allowed-owners", "owner"],
+            _argv(),
         )
         self.assertEqual(result["eligibleCount"], 1)
         self.assertEqual(result["humanThreadsActed"], 1)
 
 
 class AutonomousSeverityGuard(unittest.TestCase):
-    def _own_pr_refusal(self, *extra: str) -> tuple[int, dict[str, object]]:
+    def _own_pr_refusal(self, *extra: str) -> tuple[int, dict[str, Any]]:
         with mock.patch.object(rt, "fetch_threads") as fetch_threads:
             code, result = _main(
-                [
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--self-logins",
-                    "worker-bot",
-                    "--autonomous",
-                    *extra,
-                ],
+                _argv("--self-logins", "worker-bot", "--autonomous", *extra),
                 mock.patch.object(
                     rt, "fetch_pull_request_author", return_value="worker-bot"
                 ),
@@ -500,14 +466,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
     def test_non_self_pr_author_proceeds_in_autonomous_mode(self) -> None:
         result = _run(
             [_thread("T_ok", "codex[bot]", "Bot", bot_only=True, is_outdated=True)],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--self-logins",
-                "worker-bot",
-                "--autonomous",
-            ],
+            _argv("--self-logins", "worker-bot", "--autonomous"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
@@ -523,7 +482,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
                     severity_flagged=True,
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
         self.assertEqual(result["threads"][0]["action"], "skipped-severity-marked")
         self.assertEqual(result["skippedSeverityMarked"], 1)
@@ -532,7 +491,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
     def test_clean_outdated_bot_thread_stays_eligible_in_autonomous_mode(self) -> None:
         result = _run(
             [_thread("T_ok", "codex[bot]", "Bot", bot_only=True, is_outdated=True)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
         self.assertEqual(result["eligibleCount"], 1)
@@ -540,9 +499,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
     def test_missing_severity_signal_fails_closed_in_autonomous_mode(self) -> None:
         thread = _thread("T_na", "codex[bot]", "Bot", bot_only=True, is_outdated=True)
         del thread["severityFlagged"]
-        result = _run(
-            [thread], ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"]
-        )
+        result = _run([thread], _argv("--autonomous"))
         self.assertEqual(result["threads"][0]["action"], "skipped-severity-marked")
 
     def test_severity_marked_thread_stays_eligible_interactively(self) -> None:
@@ -552,7 +509,7 @@ class AutonomousSeverityGuard(unittest.TestCase):
                     "T_sev", "codex[bot]", "Bot", bot_only=True, severity_flagged=True
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner"],
+            _argv(),
         )
         self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
@@ -636,13 +593,7 @@ class NoAbbreviatedFlags(unittest.TestCase):
             mock.patch.object(
                 sys,
                 "argv",
-                [
-                    "babysit_resolve_thread.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--i",
-                ],
+                ["babysit_resolve_thread.py", *_argv("--i")],
             ),
             redirect_stdout(io.StringIO()),
             mock.patch("sys.stderr", new=io.StringIO()),
@@ -710,7 +661,7 @@ def _run_independent(
     *,
     gh_results: list[subprocess.CompletedProcess[str]] | None = None,
     pr_author: str = "someone-else",
-) -> tuple[int, dict[str, object]]:
+) -> tuple[int, dict[str, Any]]:
     return _main(
         argv,
         mock.patch.object(rt, "fetch_threads", return_value=threads),
@@ -720,21 +671,20 @@ def _run_independent(
     )
 
 
-def _independent_argv(*evidence: str) -> list[str]:
-    return [
-        "owner/repo#1",
-        "--allowed-owners",
-        "owner",
-        "--resolve",
+def _independent_argv(
+    *evidence: str, resolve: bool = True, comment_count: str = "2"
+) -> list[str]:
+    return _argv(
+        *(["--resolve"] if resolve else []),
         "--independent-resolver",
         "--thread-id",
         "T_bot",
         "--expected-comment-count",
-        "2",
+        comment_count,
         "--expected-last-updated",
         PINNED_UPDATED,
         *evidence,
-    ]
+    )
 
 
 def _bot_thread(**kwargs: Any) -> dict[str, object]:
@@ -753,95 +703,58 @@ class IndependentResolverUsageGates(unittest.TestCase):
         return payload
 
     def test_evidence_flag_without_the_mode_is_refused(self) -> None:
-        payload = self._usage(
-            ["owner/repo#1", "--allowed-owners", "owner", "--fix-commit", FIX_SHA]
-        )
+        payload = self._usage(_argv("--fix-commit", FIX_SHA))
         self.assertIn("--independent-resolver", str(payload["error"]))
 
     def test_disposition_without_the_mode_is_refused(self) -> None:
-        payload = self._usage(
-            ["owner/repo#1", "--allowed-owners", "owner", "--disposition", "fixed"]
-        )
+        payload = self._usage(_argv("--disposition", "fixed"))
         self.assertIn("--independent-resolver", str(payload["error"]))
 
     def test_autonomous_combination_is_refused(self) -> None:
-        payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--autonomous",
-            ]
-        )
+        payload = self._usage(_argv("--independent-resolver", "--autonomous"))
         self.assertIn("--autonomous", str(payload["error"]))
 
     def test_include_human_combination_is_refused(self) -> None:
-        payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--include-human",
-            ]
-        )
+        payload = self._usage(_argv("--independent-resolver", "--include-human"))
         self.assertIn("--include-human", str(payload["error"]))
 
     def test_allow_unpinned_thread_combination_is_refused(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--allow-unpinned-thread",
-            ]
+            _argv("--independent-resolver", "--allow-unpinned-thread")
         )
         self.assertIn("--allow-unpinned-thread", str(payload["error"]))
 
     def test_missing_disposition_is_refused(self) -> None:
-        payload = self._usage(
-            ["owner/repo#1", "--allowed-owners", "owner", "--independent-resolver"]
-        )
+        payload = self._usage(_argv("--independent-resolver"))
         self.assertIn("--disposition", str(payload["error"]))
 
     def test_bulk_is_refused_without_a_thread_id(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "incorrect",
                 "--counter-evidence",
                 "the anchor is wrong",
-            ]
+            )
         )
         self.assertIn("--thread-id", str(payload["error"]))
 
     def test_disposition_without_its_evidence_is_refused(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "fixed",
                 "--thread-id",
                 "T_bot",
-            ]
+            )
         )
         self.assertIn("--fix-commit", str(payload["error"]))
 
     def test_mismatched_evidence_flag_is_refused(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "fixed",
@@ -851,16 +764,13 @@ class IndependentResolverUsageGates(unittest.TestCase):
                 FIX_SHA,
                 "--tracker-item",
                 "#7",
-            ]
+            )
         )
         self.assertIn("--tracker-item", str(payload["error"]))
 
     def test_unparsable_sha_is_refused_before_any_lookup(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "fixed",
@@ -868,16 +778,13 @@ class IndependentResolverUsageGates(unittest.TestCase):
                 "T_bot",
                 "--fix-commit",
                 "not-a-sha",
-            ]
+            )
         )
         self.assertIn("--fix-commit", str(payload["error"]))
 
     def test_unparsable_tracker_item_is_refused_before_any_lookup(self) -> None:
         payload = self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "deferred",
@@ -885,23 +792,20 @@ class IndependentResolverUsageGates(unittest.TestCase):
                 "T_bot",
                 "--tracker-item",
                 "not/an/item",
-            ]
+            )
         )
         self.assertIn("--tracker-item", str(payload["error"]))
 
     def _linked_pr_usage(self, *evidence: str) -> dict[str, object]:
         return self._usage(
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--disposition",
                 "linked-pr",
                 "--thread-id",
                 "T_bot",
                 *evidence,
-            ]
+            )
         )
 
     def test_linked_pr_without_its_number_is_refused(self) -> None:
@@ -933,8 +837,7 @@ class IndependentResolverBrightLines(unittest.TestCase):
                 "--disposition", "incorrect", "--counter-evidence", "anything"
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-human-thread")
+        self.assertEqual(payload["threads"][0]["action"], "skipped-human-thread")
         self.assertEqual(payload["resolvedCount"], 0)
         self.assertEqual(code, 10)
 
@@ -945,8 +848,7 @@ class IndependentResolverBrightLines(unittest.TestCase):
                 "--disposition", "incorrect", "--counter-evidence", "anything"
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-severity-marked")
+        self.assertEqual(payload["threads"][0]["action"], "skipped-severity-marked")
         self.assertEqual(code, 10)
 
     def test_stale_pin_still_refuses_before_evidence_is_consulted(self) -> None:
@@ -954,8 +856,7 @@ class IndependentResolverBrightLines(unittest.TestCase):
             [_bot_thread(last_updated="2026-07-29T00:00:00Z")],
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(payload["threads"][0]["action"], "refused-stale-pin")
         self.assertEqual(code, 10)
 
 
@@ -969,9 +870,8 @@ class IndependentResolverEvidence(unittest.TestCase):
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "fixed")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "fixed")
         self.assertEqual(payload["mode"], "independent-resolver")
         self.assertEqual(payload["resolvedCount"], 1)
         self.assertEqual(code, 0)
@@ -985,8 +885,9 @@ class IndependentResolverEvidence(unittest.TestCase):
                 _proc(0, json.dumps({"status": "diverged", "behind_by": 3})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-fix-commit-not-on-head")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-fix-commit-not-on-head"
+        )
         self.assertEqual(payload["refusedEvidence"], 1)
         self.assertEqual(payload["resolvedCount"], 0)
         self.assertEqual(code, 10)
@@ -997,8 +898,9 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
             gh_results=[_proc(1)],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-evidence-unverifiable")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-evidence-unverifiable"
+        )
         self.assertEqual(code, 10)
 
     def test_deferred_resolves_for_an_open_tracker_item(self) -> None:
@@ -1007,9 +909,8 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
             gh_results=[_proc(0, json.dumps({"state": "open"}))],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "deferred")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "deferred")
         self.assertEqual(code, 0)
 
     def test_deferred_resolves_on_a_pr_a_self_login_authored(self) -> None:
@@ -1026,8 +927,7 @@ class IndependentResolverEvidence(unittest.TestCase):
             gh_results=[_proc(0, json.dumps({"state": "open"}))],
             pr_author="worker-bot",
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertTrue(payload["ownPr"])
         self.assertNotIn("skippedOwnPr", payload)
         self.assertEqual(code, 0)
@@ -1045,8 +945,7 @@ class IndependentResolverEvidence(unittest.TestCase):
             ),
             pr_author="worker-bot",
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-severity-marked")
+        self.assertEqual(payload["threads"][0]["action"], "skipped-severity-marked")
         self.assertEqual(payload["resolvedCount"], 0)
 
     def test_own_pr_still_verifies_the_evidence(self) -> None:
@@ -1063,8 +962,9 @@ class IndependentResolverEvidence(unittest.TestCase):
             gh_results=[_proc(0, json.dumps({"state": "closed"}))],
             pr_author="worker-bot",
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-open")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-tracker-item-not-open"
+        )
         self.assertEqual(code, 10)
 
     def test_deferred_refuses_a_closed_tracker_item(self) -> None:
@@ -1073,8 +973,9 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
             gh_results=[_proc(0, json.dumps({"state": "closed"}))],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-open")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-tracker-item-not-open"
+        )
         self.assertEqual(code, 10)
 
     def test_deferred_refuses_a_tracker_item_that_does_not_exist(self) -> None:
@@ -1083,13 +984,14 @@ class IndependentResolverEvidence(unittest.TestCase):
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
             gh_results=[_proc(1, stderr=GH_404)],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-tracker-item-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-tracker-item-not-found"
+        )
         self.assertEqual(code, 10)
 
     def _linked_pr(
         self, reply: str, *gh_results: subprocess.CompletedProcess[str]
-    ) -> tuple[int, dict[str, object]]:
+    ) -> tuple[int, dict[str, Any]]:
         return _run_independent(
             [_bot_thread(reply_bodies=[reply])],
             _independent_argv("--disposition", "linked-pr", "--linked-pr", "42"),
@@ -1101,9 +1003,8 @@ class IndependentResolverEvidence(unittest.TestCase):
             "Fixed in #42, outside this PR's files.",
             _linked_pr_payload(state="open", merged=False),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "linked-pr")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "linked-pr")
         self.assertEqual(payload["resolvedCount"], 1)
         self.assertEqual(code, 0)
 
@@ -1112,8 +1013,7 @@ class IndependentResolverEvidence(unittest.TestCase):
             "Fixed in https://github.com/owner/repo/pull/42",
             _linked_pr_payload(state="closed", merged=True),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertEqual(code, 0)
 
     def test_linked_pr_refuses_a_pr_closed_without_merging(self) -> None:
@@ -1121,29 +1021,25 @@ class IndependentResolverEvidence(unittest.TestCase):
             "Fixed in #42.",
             _proc(0, json.dumps({"state": "closed", "merged": False})),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-closed")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-closed")
         self.assertEqual(payload["refusedEvidence"], 1)
         self.assertEqual(code, 10)
 
     def test_linked_pr_refuses_when_no_reply_cites_it(self) -> None:
         code, payload = self._linked_pr("Fixed in #420.")
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-not-cited")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-not-cited")
         self.assertEqual(code, 10)
 
     def test_linked_pr_refuses_a_pr_from_a_fork(self) -> None:
         code, payload = self._linked_pr(
             "Fixed in #42.", _linked_pr_payload(head_repo="stranger/repo")
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-fork")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-fork")
         self.assertEqual(code, 10)
 
     def test_linked_pr_refuses_a_draft_pr(self) -> None:
         code, payload = self._linked_pr("Fixed in #42.", _linked_pr_payload(draft=True))
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-draft")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-draft")
         self.assertEqual(code, 10)
 
     def test_linked_pr_citation_needs_its_own_boundaries(self) -> None:
@@ -1156,26 +1052,26 @@ class IndependentResolverEvidence(unittest.TestCase):
         ):
             with self.subTest(reply=reply):
                 code, payload = self._linked_pr(reply)
-                threads = cast(list[dict[str, object]], payload["threads"])
-                self.assertEqual(threads[0]["action"], "refused-linked-pr-not-cited")
+                self.assertEqual(
+                    payload["threads"][0]["action"], "refused-linked-pr-not-cited"
+                )
                 self.assertEqual(code, 10)
 
     def test_linked_pr_resolves_for_a_repo_qualified_citation(self) -> None:
         code, payload = self._linked_pr("Fixed in owner/repo#42.", _linked_pr_payload())
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertEqual(code, 0)
 
     def test_linked_pr_refuses_a_pr_that_does_not_exist(self) -> None:
         code, payload = self._linked_pr("Fixed in #42.", _proc(1, stderr=GH_404))
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-linked-pr-not-found")
+        self.assertEqual(payload["threads"][0]["action"], "refused-linked-pr-not-found")
         self.assertEqual(code, 10)
 
     def test_linked_pr_outage_is_unverifiable_not_missing(self) -> None:
         code, payload = self._linked_pr("Fixed in #42.", _proc(1, stderr=GH_500))
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-evidence-unverifiable")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-evidence-unverifiable"
+        )
         self.assertEqual(code, 10)
 
     def test_incorrect_resolves_when_the_rebuttal_is_on_the_thread(self) -> None:
@@ -1188,9 +1084,8 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "anchor points at generated output",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
-        self.assertEqual(threads[0]["disposition"], "incorrect")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["disposition"], "incorrect")
         self.assertEqual(code, 0)
 
     def test_incorrect_refuses_when_the_rebuttal_is_only_asserted(self) -> None:
@@ -1203,8 +1098,9 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "anchor points at generated output",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
         self.assertEqual(code, 10)
 
     def test_incorrect_ignores_the_opening_comment(self) -> None:
@@ -1217,17 +1113,15 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "a.py",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
         self.assertEqual(code, 10)
 
     def test_list_mode_validates_evidence_too(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(reply_bodies=["Acknowledged."])],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--independent-resolver",
                 "--thread-id",
                 "T_bot",
@@ -1235,10 +1129,11 @@ class IndependentResolverEvidence(unittest.TestCase):
                 "incorrect",
                 "--counter-evidence",
                 "not present",
-            ],
+            ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
 
 
 class OutageIsNotARejection(unittest.TestCase):
@@ -1520,8 +1415,9 @@ class CounterEvidenceExcludesTheFindingsAuthor(unittest.TestCase):
                 "the anchor points at generated output",
             ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-counter-evidence-not-found")
+        self.assertEqual(
+            payload["threads"][0]["action"], "refused-counter-evidence-not-found"
+        )
         self.assertEqual(code, 10)
 
 
@@ -1531,8 +1427,9 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
             [_bot_thread(finding_count=2)],
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-multi-finding-thread")
+        self.assertEqual(
+            payload["threads"][0]["action"], "skipped-multi-finding-thread"
+        )
         self.assertEqual(payload["skippedMultiFinding"], 1)
         self.assertEqual(payload["resolvedCount"], 0)
         self.assertEqual(code, 10)
@@ -1542,16 +1439,18 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
             [_bot_thread(finding_count=3)],
             _independent_argv("--disposition", "deferred", "--tracker-item", "#42"),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-multi-finding-thread")
+        self.assertEqual(
+            payload["threads"][0]["action"], "skipped-multi-finding-thread"
+        )
 
     def test_an_unknown_count_fails_closed(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(finding_count=None)],
             _independent_argv("--disposition", "fixed", "--fix-commit", FIX_SHA),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-multi-finding-thread")
+        self.assertEqual(
+            payload["threads"][0]["action"], "skipped-multi-finding-thread"
+        )
 
     def test_a_single_finding_thread_is_still_eligible(self) -> None:
         code, payload = _run_independent(
@@ -1562,8 +1461,7 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "resolved")
+        self.assertEqual(payload["threads"][0]["action"], "resolved")
         self.assertEqual(code, 0)
 
     def test_an_unmarked_thread_stays_eligible(self) -> None:
@@ -1654,58 +1552,34 @@ class MultiFindingThreadsAreRefused(unittest.TestCase):
                     finding_count=4,
                 )
             ],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
-        threads = cast(list[dict[str, object]], result["threads"])
-        self.assertEqual(threads[0]["action"], "would-resolve")
+        self.assertEqual(result["threads"][0]["action"], "would-resolve")
 
 
 class ListModePredictsTheResolve(unittest.TestCase):
     def test_list_mode_reports_a_stale_pin_instead_of_would_resolve(self) -> None:
         _, payload = _run_independent(
             [_bot_thread(last_updated="2026-07-29T00:00:00Z")],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--thread-id",
-                "T_bot",
-                "--disposition",
-                "fixed",
-                "--fix-commit",
-                FIX_SHA,
-                "--expected-comment-count",
-                "2",
-                "--expected-last-updated",
-                PINNED_UPDATED,
-            ],
+            _independent_argv(
+                "--disposition", "fixed", "--fix-commit", FIX_SHA, resolve=False
+            ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(payload["threads"][0]["action"], "refused-stale-pin")
 
     def test_list_mode_reports_a_stale_comment_count(self) -> None:
         _, payload = _run_independent(
             [_bot_thread()],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--thread-id",
-                "T_bot",
+            _independent_argv(
                 "--disposition",
                 "fixed",
                 "--fix-commit",
                 FIX_SHA,
-                "--expected-comment-count",
-                "9",
-                "--expected-last-updated",
-                PINNED_UPDATED,
-            ],
+                resolve=False,
+                comment_count="9",
+            ),
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(payload["threads"][0]["action"], "refused-stale-pin")
 
     def test_autonomous_list_mode_reports_a_stale_pin_too(self) -> None:
         result = _run(
@@ -1719,10 +1593,7 @@ class ListModePredictsTheResolve(unittest.TestCase):
                     last_updated="2026-07-29T00:00:00Z",
                 )
             ],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
+            _argv(
                 "--autonomous",
                 "--thread-id",
                 "T_bot",
@@ -1730,37 +1601,22 @@ class ListModePredictsTheResolve(unittest.TestCase):
                 "2",
                 "--expected-last-updated",
                 PINNED_UPDATED,
-            ],
+            ),
         )
-        threads = cast(list[dict[str, object]], result["threads"])
-        self.assertEqual(threads[0]["action"], "refused-stale-pin")
+        self.assertEqual(result["threads"][0]["action"], "refused-stale-pin")
 
     def test_matching_pins_still_predict_the_resolve(self) -> None:
         _, payload = _run_independent(
             [_bot_thread()],
-            [
-                "owner/repo#1",
-                "--allowed-owners",
-                "owner",
-                "--independent-resolver",
-                "--thread-id",
-                "T_bot",
-                "--disposition",
-                "fixed",
-                "--fix-commit",
-                FIX_SHA,
-                "--expected-comment-count",
-                "2",
-                "--expected-last-updated",
-                PINNED_UPDATED,
-            ],
+            _independent_argv(
+                "--disposition", "fixed", "--fix-commit", FIX_SHA, resolve=False
+            ),
             gh_results=[
                 _pr_view_ok(),
                 _proc(0, json.dumps({"status": "ahead", "behind_by": 0})),
             ],
         )
-        threads = cast(list[dict[str, object]], payload["threads"])
-        self.assertEqual(threads[0]["action"], "would-resolve")
+        self.assertEqual(payload["threads"][0]["action"], "would-resolve")
 
 
 class DispositionDispatchIsExplicit(unittest.TestCase):
@@ -1787,16 +1643,15 @@ class ExistingModesUnchanged(unittest.TestCase):
     def test_autonomous_still_refuses_a_current_thread(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=True, is_outdated=False)],
-            ["owner/repo#1", "--allowed-owners", "owner", "--autonomous"],
+            _argv("--autonomous"),
         )
-        threads = cast(list[dict[str, object]], result["threads"])
-        self.assertEqual(threads[0]["action"], "skipped-not-outdated")
+        self.assertEqual(result["threads"][0]["action"], "skipped-not-outdated")
         self.assertEqual(result["mode"], "autonomous")
 
     def test_explicit_mode_reports_no_disposition(self) -> None:
         result = _run(
             [_thread("T_bot", "codex[bot]", "Bot", bot_only=True)],
-            ["owner/repo#1", "--allowed-owners", "owner"],
+            _argv(),
         )
         self.assertEqual(result["mode"], "explicit")
         self.assertIsNone(result["disposition"])
@@ -1821,16 +1676,8 @@ def _own_pr_run(
     *extra: str,
     resolve: bool = False,
     repo_identity: str | None = None,
-) -> tuple[int, dict[str, object], mock.MagicMock]:
-    argv = [
-        "owner/repo#1",
-        "--allowed-owners",
-        "owner",
-        "--self-logins",
-        OWNER,
-        "--autonomous",
-        *extra,
-    ]
+) -> tuple[int, dict[str, Any], mock.MagicMock]:
+    argv = _argv("--self-logins", OWNER, "--autonomous", *extra)
     if resolve:
         argv += [
             "--resolve",
@@ -1853,7 +1700,6 @@ def _own_pr_run(
                 "repo_lane_identity",
                 return_value=(repo_identity, "merge.agent-identity (test)"),
             ),
-            mock.patch.object(rt, "append_resolve_thread_audit"),
         )
     return code, result, resolver
 
@@ -2045,16 +1891,13 @@ class OwnPrLaneAnsweredException(unittest.TestCase):
         )
         with mock.patch.object(rt, "repo_lane_identity") as repo_read:
             _, result = _main(
-                [
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
+                _argv(
                     "--self-logins",
                     OWNER,
                     "--autonomous",
                     "--own-pr-lane-logins",
                     "other-lane[bot]",
-                ],
+                ),
                 _projected(record),
                 mock.patch.object(rt, "fetch_pull_request_author", return_value=OWNER),
             )
@@ -2065,9 +1908,7 @@ class OwnPrLaneAnsweredException(unittest.TestCase):
         )
 
     def test_flag_without_autonomous_is_refused(self) -> None:
-        code, result = _main(
-            ["owner/repo#1", "--allowed-owners", "owner", "--own-pr-lane-logins", LANE]
-        )
+        code, result = _main(_argv("--own-pr-lane-logins", LANE))
         self.assertEqual(code, 2)
         self.assertIn("requires --autonomous", result["error"])
 

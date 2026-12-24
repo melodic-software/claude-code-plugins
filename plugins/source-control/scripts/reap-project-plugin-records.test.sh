@@ -8,6 +8,8 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugin-records-test-fixtures.sh
+source "$SCRIPT_DIR/plugin-records-test-fixtures.sh" || exit 2
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
@@ -22,76 +24,7 @@ mkdir -p "$STUB_DIR"
 STATE="$TEST_TMPDIR/state.json"
 LOG="$TEST_TMPDIR/calls.log"
 
-cat >"$STUB_DIR/claude" <<'STUB'
-#!/usr/bin/env bash
-set -uo pipefail
-printf '%s\n' "$*" >>"$STUB_CALL_LOG"
-
-stub_native_pwd() {
-  local p
-  p="$(pwd -W 2>/dev/null)" || p=""
-  [[ -n "$p" ]] || p="$(pwd -P 2>/dev/null)" || p="$PWD"
-  printf '%s' "$p"
-}
-stub_key() {
-  local p="${1//\\//}"
-  while [[ "$p" == */ && ${#p} -gt 1 ]]; do p="${p%/}"; done
-  printf '%s' "$p" | tr '[:upper:]' '[:lower:]'
-}
-
-if [[ "${1:-}" == "plugin" && "${2:-}" == "list" ]]; then
-  [[ "${STUB_LIST_FAIL:-0}" == 1 ]] && exit 1
-  if [[ "${STUB_LIST_SHAPE:-object}" == "array" ]]; then
-    jq -c '.' "$STUB_STATE"
-  else
-    jq -c '{installed: .}' "$STUB_STATE"
-  fi
-  exit 0
-fi
-
-if [[ "${1:-}" == "plugin" && "${2:-}" == "uninstall" ]]; then
-  id="${3:-}"
-  scope=""
-  shift 3
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-    -s | --scope)
-      scope="${2:-}"
-      shift 2
-      ;;
-    *) shift ;;
-    esac
-  done
-  here="$(stub_key "$(stub_native_pwd)")"
-  hit="$(jq -r --arg id "$id" --arg here "$here" --arg scope "$scope" '
-    map(select(.id == $id and .scope == $scope
-      and ((.projectPath // "") | gsub("\\\\"; "/") | ascii_downcase | sub("/$"; "")) == $here))
-    | length' "$STUB_STATE")"
-  if [[ ( "$scope" == "project" || "$scope" == "local" ) && "$hit" -gt 0 ]]; then
-    tmp="$(mktemp)"
-    jq --arg id "$id" --arg here "$here" --arg scope "$scope" '
-      map(select((.id == $id and .scope == $scope
-        and ((.projectPath // "") | gsub("\\\\"; "/") | ascii_downcase | sub("/$"; "")) == $here) | not))
-    ' "$STUB_STATE" >"$tmp" && mv "$tmp" "$STUB_STATE"
-    # The reported side effect: a project-scope uninstall also rewrites the
-    # cwd's .claude/settings.json, dropping entries and unrelated settings.
-    if [[ "${STUB_REWRITE_SETTINGS:-0}" == 1 ]]; then
-      mkdir -p .claude
-      printf '{\n  "enabledPlugins": {}\n}\n' >.claude/settings.json
-    fi
-    printf 'Successfully uninstalled plugin: %s (scope: %s)\n' "$id" "$scope"
-    exit 0
-  fi
-  printf 'Failed to uninstall plugin "%s": Plugin "%s" is installed in user scope, not project. Use --scope user to uninstall.\n' "$id" "$id" >&2
-  exit 1
-fi
-
-printf 'stub: unhandled: %s\n' "$*" >&2
-exit 64
-STUB
-chmod +x "$STUB_DIR/claude"
-
-native_of() { (cd "$1" && { pwd -W 2>/dev/null || pwd -P; }); }
+write_claude_stub "$STUB_DIR"
 
 RC=0
 OUT=""
@@ -144,17 +77,6 @@ assert_not_contains "a refused run never calls the CLI" "$(cat "$LOG")" "plugin"
 run "$MAIN" --worktree-path "$MAIN"
 assert_exit "refuses a main working tree even when standing in it" 2 "$RC"
 assert_eq "a refused run from inside removes nothing" "1" "$(jq 'length' "$STATE")"
-
-SEPMAIN="$TEST_TMPDIR/sepmain"
-git init -q --separate-git-dir "$TEST_TMPDIR/sepmain.git" "$SEPMAIN"
-SEPMAIN_NATIVE="$(native_of "$SEPMAIN")"
-seed_state "$(jq -n --arg m "$SEPMAIN_NATIVE" '[{id:"a@m",scope:"project",projectPath:$m}]')"
-reset_log
-run "$OTHER" --worktree-path "$SEPMAIN"
-assert_exit "refuses a main working tree whose .git is a file" 2 "$RC"
-assert_contains "the .git-file refusal names the main working tree" "$OUT" "main working tree"
-assert_eq "a refused .git-file run removes nothing" "1" "$(jq 'length' "$STATE")"
-assert_not_contains "a refused .git-file run never calls the CLI" "$(cat "$LOG")" "plugin"
 
 LINKED="$TEST_TMPDIR/linked"
 mkdir -p "$LINKED"
@@ -223,6 +145,17 @@ assert_eq "the user record and the other path's local record are untouched" \
 assert_not_contains "never escalates to user scope" "$(cat "$LOG")" "-s user"
 
 if command -v git >/dev/null 2>&1; then
+  SEPMAIN="$TEST_TMPDIR/sepmain"
+  git init -q --separate-git-dir "$TEST_TMPDIR/sepmain.git" "$SEPMAIN"
+  SEPMAIN_NATIVE="$(native_of "$SEPMAIN")"
+  seed_state "$(jq -n --arg m "$SEPMAIN_NATIVE" '[{id:"a@m",scope:"project",projectPath:$m}]')"
+  reset_log
+  run "$OTHER" --worktree-path "$SEPMAIN"
+  assert_exit "refuses a main working tree whose .git is a file" 2 "$RC"
+  assert_contains "the .git-file refusal names the main working tree" "$OUT" "main working tree"
+  assert_eq "a refused .git-file run removes nothing" "1" "$(jq 'length' "$STATE")"
+  assert_not_contains "a refused .git-file run never calls the CLI" "$(cat "$LOG")" "plugin"
+
   REAL_GIT="$(command -v git)"
   GIT_SHIM="$TEST_TMPDIR/gitshim"
   mkdir -p "$GIT_SHIM"
@@ -253,14 +186,19 @@ SHIM
     git -C "$main" worktree add -q --detach "$1"
   }
   new_repo() { new_linked "$1" tracked; }
+  run_with_settings() {
+    local dir="$1"
+    shift
+    seed_state "$(jq -n --arg wt "$(native_of "$dir")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
+    reset_log
+    : >"$GIT_LOG"
+    STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$dir" --worktree-path "$dir" "$@"
+  }
 
   GWT="$TEST_TMPDIR/gwt-clean"
   new_repo "$GWT"
   cp "$GWT/.claude/settings.json" "$TEST_TMPDIR/settings.orig"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "a reap that rewrote a clean tracked settings file still exits 0" 0 "$RC"
   if cmp -s "$TEST_TMPDIR/settings.orig" "$GWT/.claude/settings.json"; then same=yes; else same=no; fi
   assert_eq "the tracked settings file is restored byte-for-byte" "yes" "$same"
@@ -272,10 +210,7 @@ SHIM
   GWT="$TEST_TMPDIR/gwt-modified"
   new_repo "$GWT"
   printf '{"edited": true}\n' >"$GWT/.claude/settings.json"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "a pre-modified settings file does not change the exit code" 0 "$RC"
   assert_contains "a pre-modified settings file is named in a warn: line" "$OUT" "warn: the uninstall CLI changed .claude/settings.json"
   assert_not_contains "a pre-modified settings file is not restored" "$OUT" "info: restored"
@@ -287,10 +222,7 @@ SHIM
   printf '{"staged": true}\n' >"$GWT/.claude/settings.json"
   git -C "$GWT" add .claude/settings.json
   printf '%s\n' "$ORIGINAL_SETTINGS" >"$GWT/.claude/settings.json"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "a staged-only change does not change the exit code" 0 "$RC"
   assert_contains "the staged change survives the pass" \
     "$(git -C "$GWT" show :.claude/settings.json 2>/dev/null)" '"staged": true'
@@ -302,10 +234,7 @@ SHIM
     new_repo "$GWT"
     git -C "$GWT" update-index "--$flag" .claude/settings.json
     printf '{"hidden": true}\n' >"$GWT/.claude/settings.json"
-    seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-    reset_log
-    : >"$GIT_LOG"
-    STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+    run_with_settings "$GWT"
     assert_exit "a $flag settings file does not change the exit code" 0 "$RC"
     assert_not_contains "a $flag settings file is not restored" "$OUT" "info: restored"
     assert_not_contains "no git restore runs over a $flag file" "$(cat "$GIT_LOG")" "restore"
@@ -316,10 +245,7 @@ SHIM
   new_linked "$GWT"
   mkdir -p "$GWT/.claude"
   printf '%s\n' "$ORIGINAL_SETTINGS" >"$GWT/.claude/settings.json"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT"
+  run_with_settings "$GWT"
   assert_exit "an untracked settings file does not change the exit code" 0 "$RC"
   assert_contains "an untracked settings file is warned about" "$OUT" "git does not track it here"
   assert_not_contains "no git restore runs on an untracked file" "$(cat "$GIT_LOG")" "restore"
@@ -330,10 +256,7 @@ SHIM
   if (cd "$NOGIT" && git rev-parse --is-inside-work-tree >/dev/null 2>&1); then
     skip_case "the test temp dir sits inside a git work tree — the no-git case is unpinned here"
   else
-    seed_state "$(jq -n --arg wt "$(native_of "$NOGIT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-    reset_log
-    : >"$GIT_LOG"
-    STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$NOGIT" --worktree-path "$NOGIT"
+    run_with_settings "$NOGIT"
     assert_exit "outside a git work tree the reap still exits 0" 0 "$RC"
     assert_not_contains "outside a git work tree no error is printed" "$OUT" "error:"
     assert_contains "outside a git work tree a changed file is warned about" "$OUT" "not inside a git work tree"
@@ -343,16 +266,13 @@ SHIM
 
   GWT="$TEST_TMPDIR/gwt-dry"
   new_repo "$GWT"
-  seed_state "$(jq -n --arg wt "$(native_of "$GWT")" '[{id:"a@m",scope:"project",projectPath:$wt}]')"
-  reset_log
-  : >"$GIT_LOG"
-  STUB_REWRITE_SETTINGS=1 EXTRA_PATH="$GIT_SHIM" run "$GWT" --worktree-path "$GWT" --dry-run
+  run_with_settings "$GWT" --dry-run
   assert_exit "--dry-run with a tracked settings file exits 0" 0 "$RC"
   assert_not_contains "--dry-run restores nothing" "$OUT" "restored"
   assert_eq "--dry-run makes no git call beyond the main-tree check" "" \
     "$(grep -v -- ' rev-parse --path-format=absolute --git-dir --git-common-dir$' "$GIT_LOG")"
 else
-  skip_case "git not available — the settings-restore cases are unpinned here"
+  skip_case "git not available — the .git-file and settings-restore cases are unpinned here"
 fi
 
 if [[ "$UNAME_S" == MINGW* || "$UNAME_S" == MSYS* || "$UNAME_S" == CYGWIN* ]]; then
@@ -444,42 +364,6 @@ assert_contains "the pass is called unverified" "$OUT" "UNVERIFIED"
 assert_contains "the survivor count is reported as unknown, not zero" "$OUT" "surviving UNKNOWN"
 assert_not_contains "never emits the clean-reap line" "$OUT" "ok: every project- and local-scope"
 assert_contains "the uninstall that did run is still reported" "$OUT" "reaped 1"
-
-LINKDIR="$TEST_TMPDIR/linkcase"
-mkdir -p "$LINKDIR/target"
-: >"$LINKDIR/target/busy.txt"
-MSYS=winsymlinks:nativestrict ln -s "$LINKDIR/target" "$LINKDIR/link" 2>/dev/null || true
-if [[ -L "$LINKDIR/link" ]]; then
-  raw="$LINKDIR/link/"
-  if [[ -L "$raw" ]]; then detected=yes; else detected=no; fi
-  assert_eq "a trailing separator defeats the raw symlink test" "no" "$detected"
-
-  normalized="${raw%/}"
-  if [[ -L "$normalized" ]]; then detected=yes; else detected=no; fi
-  assert_eq "stripping the trailing separator restores the symlink test" "yes" "$detected"
-
-  assert_eq "find does not descend a symlinked start point, so the link reads empty" \
-    "" "$(find "$LINKDIR/link" -mindepth 1 2>/dev/null | head -1)"
-else
-  skip_case "no real symlink on this platform — the trailing-separator rule is unpinned here"
-fi
-
-normalize_candidate() {
-  local path="$1"
-  case "$UNAME_S" in
-    MINGW* | MSYS* | CYGWIN*) while [[ "$path" == */ || "$path" == *\\ ]]; do path="${path%?}"; done ;;
-    *) while [[ "$path" == */ ]]; do path="${path%?}"; done ;;
-  esac
-  printf '%s' "$path"
-}
-assert_eq "normalization strips every trailing forward slash" "x/link" "$(normalize_candidate "x/link//")"
-if [[ "$UNAME_S" == MINGW* || "$UNAME_S" == MSYS* || "$UNAME_S" == CYGWIN* ]]; then
-  assert_eq "windows shell: a trailing backslash is a separator and strips" "x/link" "$(normalize_candidate "x/link\\")"
-  assert_eq "windows shell: mixed trailing separators all strip" "x/link" "$(normalize_candidate "x/link/\\")"
-else
-  assert_eq "posix: a trailing backslash is a filename byte and survives" "x/link\\" "$(normalize_candidate "x/link\\")"
-  assert_eq "posix: only the forward slash strips from a mixed tail" "x/link\\" "$(normalize_candidate "x/link\\/")"
-fi
 
 [[ $FAILED -eq 0 ]] || exit 1
 printf '\nAll %d cases passed.\n' "$CASE_NUM"

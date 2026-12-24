@@ -53,11 +53,10 @@ hook::_bps_find_shfmt() {
 hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
-  local __hb_re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:\?[^}]*)?\}$' __hb_n __hb_out __hb_sh
+  HOOK_BIND_IF_FAILED=()
+  local __hb_out __hb_sh __hb_x
   local -a __hb_to=()
-  [[ "$1" =~ $__hb_re ]] || return 1
-  __hb_n=${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}
-  [[ "$__hb_n" =~ $HOOK_BIND_SPECIAL_RE ]] && return 1
+  [[ "$1" == *'$'[A-Za-z_\{0-9]* ]] || return 1
   hook::_bps_find_shfmt || return 1
   hash jq 2>/dev/null || return 1
   __hb_sh=$(hash -t shfmt) || return 1
@@ -65,10 +64,16 @@ hook::bash_binding() {
   __hb_out=$(
     set -o pipefail
     printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
-      { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" -f hook-bash-bind.jq 2>/dev/null; }
+      { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${__hb_to[@]+"${__hb_to[@]}"} jq -r --arg w "$1" --arg tmp "${TMPDIR:-/tmp}" --arg special "$HOOK_BIND_SPECIAL_RE" -f hook-bash-bind.jq 2>/dev/null; }
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1
+  while IFS= read -r __hb_x; do
+    [[ "$__hb_x" != '!'* ]] || type -P -- "${__hb_x#!}" >/dev/null || return 1
+    HOOK_BIND_IF_FAILED+=("${__hb_x#=}")
+    [[ "$__hb_x" != '!'* ]] || unset 'HOOK_BIND_IF_FAILED[-1]'
+  done < <([[ "$__hb_out" != *$'\x02'$'\n'* ]] || printf '%s\n' "${__hb_out#*$'\x02'$'\n'}")
+  __hb_out=${__hb_out%%$'\n\x02'*}
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
   # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
@@ -84,98 +89,8 @@ hook::bash_parse_segments_uncached() {
   hook::bash_parse_segments_shfmt "$1" "$2"
 }
 
-HOOK_BPS_JQ='
-def q: @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027");
-def span: ["S", "\(.Pos.Offset):\(.End.Offset)"];
-def lit_text: gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)");
-def dq_text: gsub("\\\\\n"; "") | gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)");
-def pieces:
-  [.Parts[]? |
-    if .Type == "Lit" then ["L", (.Value | lit_text)]
-    elif .Type == "SglQuoted" then (if .Dollar then ["A", (.Value // "")] else ["L", (.Value // "")] end)
-    elif .Type == "DblQuoted" then
-      (.Parts[]? | if .Type == "Lit" then ["L", (.Value | dq_text)] else span end)
-    else span end];
-# shfmt drops a backslash-newline from Value, so a span longer than its text held one.
-def has_esc: any(.Parts[]?; .Type == "Lit" and ((.Value | contains("\\")) or (.End.Offset - .Pos.Offset) != (.Value | utf8bytelength)));
-def has_plain: any(.Parts[]?; .Type != "SglQuoted" and .Type != "DblQuoted");
-def has_quoted: any(.Parts[]?; .Type == "SglQuoted" or .Type == "DblQuoted");
-def prov: if (has_quoted or has_esc) then (if (has_quoted and (has_plain | not)) then 2 else 1 end) else 0 end;
-def emit($q; $ps): [$q, ($ps | length)] + ($ps | add // []);
-def word: emit(prov; pieces);
-def textword($s): emit(0; [["L", $s]]);
-def spanword: emit(0; [span]);
-def assign:
-  if .Array != null then spanword
-  elif .Naked then
-    (if .Name then textword(.Name.Value) elif .Value then (.Value | word) else spanword end)
-  else
-    (.Value // {Parts: []}) as $v
-    | emit(($v | prov); [["S", "\(.Pos.Offset):\((.Value.Pos.Offset // .End.Offset))"]] + ($v | pieces))
-  end;
-def closer:
-  {Block: "}", Subshell: ")", IfClause: "fi", WhileClause: "done", ForClause: "done", CaseClause: "esac"}[.Type] // ")";
-def argv:
-  if . == null then []
-  elif .Type == "CallExpr" then
-    [((.Assigns // [])[] | {o: .Pos.Offset, w: assign}), ((.Args // [])[] | {o: .Pos.Offset, w: word})]
-    | sort_by(.o) | map(.w)
-  elif .Type == "DeclClause" then [textword(.Variant.Value)] + [(.Args // [])[] | assign]
-  elif .Type == "LetClause" then [textword("let")] + [(.Exprs // [])[] | spanword]
-  elif .Type == "TestClause" then [textword("[["), (.X | spanword), textword("]]")]
-  elif .Type == "ForClause" and .Loop.Type == "WordIter" then
-    [textword("for"), textword(.Loop.Name.Value), textword("in")] + [(.Loop.Items // [])[] | word]
-  elif .Type == "CaseClause" then [textword("case"), (.Word | word), textword("in")]
-  else [] end;
-def op: if . == "&>" then ">" elif . == "&>>" then ">>" else . end;
-def opaque: if (.Parts | length) == 1 and .Parts[0].Type == "ProcSubst" then 1 else 0 end;
-def redir: [(.Op | op), (.N.Value // ""), (.Word | prov), (.Word | opaque)] + (.Word | word);
-def stmt:
-  (.Cmd | argv) as $a
-  | (.Redirs // []) as $r
-  | (if ($a | length) > 0 then $a
-     elif (.Cmd != null and ($r | length) > 0) then [textword(.Cmd | closer)]
-     else [] end) as $w
-  | if ($w | length) == 0 then empty
-    else {o: .Pos.Offset, t: (["G", ($w | length), ($r | length)] + ($w | add) + ([$r[] | redir] | add // []))} end;
-def strip_q: [.Parts[]? |
-    if .Type == "Lit" then (.Value | lit_text)
-    else (.Value // ([.Parts[]?.Value] | join(""))) end] | join("");
-def dq_esc: any(.Parts[]?; .Type == "DblQuoted" and any(.Parts[]?; .Type == "Lit" and (.Value | contains("\\"))));
-[.. | objects] as $all
-| [$all[] | select(.Hdoc.Pos? != null) | [.Hdoc.Pos.Offset, .Hdoc.End.Offset]] as $hb
-| [$all[] | select((.Type == "CmdSubst" and (.Backquotes | not)) or .Type == "ProcSubst")
-   | [.Pos.Offset, .End.Offset]] as $subs
-# Nodes that run onto a later line, less those that reach it only by holding a here-doc body or a command list.
-| [$all[] | select(.Pos.Line? != null and .End.Line? != null and .End.Line > .Pos.Line)
-   | select((((has("Cmd") or has("Redirs")) and (has("Type") | not))
-             or .Type == "BinaryCmd" or ((.Op == "<<" or .Op == "<<-") and .Word != null)
-             or (has("Patterns") and (has("Type") | not))
-             or (.Type | IN("Block", "Subshell", "IfClause", "WhileClause", "ForClause", "CaseClause",
-                  "FuncDecl", "TimeClause", "CoprocClause"))) | not)
-   | [.Pos.Offset, .Pos.Line]] as $multiline
-# A command inside a here-doc body comes after the top-level ones, so a callback
-# that reads the segment before (a pipe into a shell) still reads the top-level one.
-| ([$all[] | select(has("Cmd") or has("Redirs")) | select(has("Type") | not) | stmt
-    | .k = (.o as $o | if any($hb[]; $o >= .[0] and $o < .[1]) then 1 else 0 end)]
-   | sort_by([.k, .o]) | map(.t) | add // [])
-  + ([$all[] | select((.Op == "<<" or .Op == "<<-") and .Word != null)
-     | .OpPos.Offset as $op
-     | .OpPos.Line as $ln
-     | {o: $op,
-        t: ["H", (.Hdoc.Pos.Offset // -1), $op,
-            (if (.Word | has_quoted or has_esc) then 1 else 0 end),
-            (if .Op == "<<-" then 1 else 0 end), (.Word | strip_q),
-            ([$subs[] | select(.[0] < $op and $op < .[1]) | .[1]] | min // -1),
-            (if (.Word | dq_esc) then 1 else 0 end),
-            (if any($multiline[]; .[0] > $op and .[1] == $ln) then 1 else 0 end)]}]
-     | sort_by(.o) | map(.t) | add // [])
-  + (if any($all[]; .Type == "ExtGlob") then ["E"] else [] end)
-  + ([$all[] | select(.Array != null) | ["Y", .End.Offset]] | sort_by(.[1]) | add // [])
-  + ([$all[] | select(.Type == "CmdSubst" and .Backquotes)
-      | ["B", .Pos.Offset, .End.Offset,
-         (if any(.. | objects; .Op == "<<" or .Op == "<<-") then 1 else 0 end)]] | add // [])
-| map(tostring | q) | join(" ")'
+HOOK_BPS_JQ=""
+IFS= read -r -d '' HOOK_BPS_JQ 2>/dev/null <"$_HOOK_BASH_PARSE_DIR/hook-bash-parse.jq" || :
 
 HOOK_BPS_ZSH_RULE="${BASH_SOURCE[0]%/*}/hook-bash-parse-zsh.jq"
 
@@ -290,6 +205,10 @@ hook::_bps_shfmt_to() {
   }
   hash jq 2>/dev/null || {
     HOOK_BPS_FAIL="jq is not on PATH"
+    return 1
+  }
+  [[ -n "$HOOK_BPS_JQ" ]] || {
+    HOOK_BPS_FAIL="hook-bash-parse.jq is missing beside hook-bash-parse.sh; install the plugin again"
     return 1
   }
   __hu_bs_t0=${EPOCHREALTIME:-}

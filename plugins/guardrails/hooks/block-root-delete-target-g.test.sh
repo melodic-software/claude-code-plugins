@@ -76,12 +76,9 @@ mkdir -p "$RDT_JJ/job-fifo/tmp/x"
 if mkfifo "$RDT_JJ/job-fifo/state.json" 2>/dev/null && [[ -p "$RDT_JJ/job-fifo/state.json" ]]; then
   rdt_fpl=$(rdt_jpl Bash "rm -rf '$RDT_JJ/job-fifo/tmp/x'" "$RDT_TOP" "$RDT_SID")
   for rdt_via in direct dispatched; do
-    rdt_argv=(bash "$HOOK")
-    [[ "$rdt_via" == direct ]] || rdt_argv=(bash "$GUARD_DISPATCH" "$HOOK")
-    rdt_rc=0
-    timeout 20 env "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JJ/job-fifo" "${rdt_argv[@]}" <<<"$rdt_fpl" >/dev/null 2>&1 || rdt_rc=$?
-    ((rdt_rc != 124)) || : <>"$RDT_JJ/job-fifo/state.json"
-    assert_exit "job scratch: a state.json that is a FIFO grants nothing without blocking ($rdt_via)" 2 "$rdt_rc"
+    guard_invoke --via "$rdt_via" --payload "$rdt_fpl" -- "HOME=$RDT_JH" "CLAUDE_JOB_DIR=$RDT_JJ/job-fifo" timeout 20
+    ((GUARD_RC != 124)) || : <>"$RDT_JJ/job-fifo/state.json"
+    assert_exit "job scratch: a state.json that is a FIFO grants nothing without blocking ($rdt_via)" 2 "$GUARD_RC"
   done
 else
   rdt_skip "mkfifo makes no FIFO on this host (2 cases)"

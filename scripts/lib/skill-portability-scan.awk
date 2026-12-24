@@ -3,36 +3,30 @@ function is_comment(l) {
   return l ~ /^[[:space:]]*#/ ||
     l ~ /^[[:space:]]*((>|[-*+]|[0-9]+[.)])[[:space:]]+)*<!--/
 }
-function is_ecosystem_pattern(p) {
-  return index(p, "otnet") || index(p, "\\.NET") ||
-    index(p, "csproj") || index(p, "sln") || index(p, "razor") ||
-    index(p, "lazor") || index(p, "C#") || index(p, ".cs(") ||
-    index(p, "fast-check(") || index(p, "proptest(") || index(p, "jqwik(") ||
-    index(p, "Chakra(") || index(p, "Vue(") || index(p, "Svelte(") ||
-    index(p, "FluentAssertions(") || index(p, "AutoFixture(") ||
-    index(p, "Moq(") || index(p, "NSubstitute(") || index(p, "RSpec(") ||
-    index(p, "Dapper(")
-}
-function is_architecture_pattern(p) { return index(p, "Clean Arch") }
 function is_illustrated_placeholder(l) {
   return l ~ /<[a-z][a-z0-9-]*>/ && l ~ /(e\.g\.|for example|such as)/
 }
-function is_guarded(l, p) {
-  if (p ~ /origin\/\(main\|master\)/) {
+function is_guarded(l, class) {
+  if (class == "branch") {
     return l ~ /origin\/HEAD/ || l ~ /symbolic-ref/ || l ~ /merge-base/ ||
       l ~ /baseRefName/ || l ~ /-> *origin\//
   }
-  if (is_architecture_pattern(p)) {
+  if (class == "architecture") {
     return is_illustrated_placeholder(l)
   }
-  if (is_ecosystem_pattern(p)) {
+  if (class == "ecosystem") {
     if (is_shell || ecosystem_scoped) return 1
     return l ~ /[$]\{user_config\./ || is_illustrated_placeholder(l)
   }
   return 0
 }
 FNR == NR {
+  sub(/^[[:space:]]+/, "")
+  sub(/[[:space:]]+$/, "")
+  if (/^# token-class:/) class = $3
+  if (/^(#|$)/) next
   patterns[++np] = $0
+  classes[np] = class
   next
 }
 {
@@ -46,7 +40,7 @@ FNR == NR {
   for (i = 1; i <= np; i++) {
     if (line ~ patterns[i]) {
       if (is_annotated(line) || annotated_above) continue
-      if (is_guarded(line, patterns[i])) continue
+      if (is_guarded(line, classes[i])) continue
       printf "%d: %s -> %s\n", FNR, patterns[i], line
     }
   }

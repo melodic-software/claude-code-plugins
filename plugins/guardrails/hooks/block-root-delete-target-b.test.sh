@@ -154,7 +154,7 @@ rdt_arc 'bound mv "$D/docs" x blocks' 2 'D=../other-checkout; mv "$D/docs" x'
 rdt_arc 'unset key: bound "$D/a" under the root blocks' 2 'D=../root/child; rm -rf "$D/a"'
 rdt_arc 'bound "$D/a" under an allowed root allowed' 0 'D=../root/child; rm -rf "$D/a"' "$RDT_AR"
 rdt_arc 'bound "${D:?}/a" under an allowed root allowed like "$D/a"' 0 'D=../root/child; rm -rf "${D:?}/a"' "$RDT_AR"
-rdt_arc 'a "${D:?}" use does not bind the plain "$D" beside it' 2 'D=../root/child; rm -rf "${D:?}/a"; rm -rf "$D"' "$RDT_AR"
+rdt_arc 'a "${D:?}" use and the plain "$D" beside it are both allowed' 0 'D=../root/child; rm -rf "${D:?}/a"; rm -rf "$D"' "$RDT_AR"
 guard_invoke --cwd "$RDT_AC" --command 'D=../other-checkout; rm -rf "${D:?}/docs"' -- "HOME=$RDT_AH"
 assert_contains 'bound "${D:?}/docs": the refusal names the resolved operand' "$GUARD_ERR$GUARD_OUT" "'$RDT_OC/docs' (the operand '../other-checkout/docs')"
 for rdt_kw in eval set; do

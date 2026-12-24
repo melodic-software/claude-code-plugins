@@ -290,7 +290,7 @@ async function standardsSyncVerdict({ filenames, authorId = SYNC_BOT_ID, baseDir
   return { needed: !exempt, log: lines.join("\n") };
 }
 
-const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/contracts/check-placement/README.md"];
+const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/contracts/standards/README.md"];
 
 test("a standards sync pull request needs no verdict only when the sync App wrote it and every file is exempt", async () => {
   assert.deepEqual(await standardsSyncVerdict({ filenames: EXEMPT_FILES }), { needed: false, log: "" });

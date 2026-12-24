@@ -140,7 +140,7 @@ checks_remote_head() {
 
 checks_push_ranges() {
   local remote="${CHECKS_ARGS%% *}" zero='^0+$'
-  local lref lsha rsha head base seen=0
+  local lref lsha rsha head base seen=0 head_known=0
   [[ -n "$remote" ]] || remote=origin
   while read -r lref lsha _ rsha; do
     [[ -n "$lsha" ]] || continue
@@ -154,7 +154,10 @@ checks_push_ranges() {
       fi
       printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
     fi
-    head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
+    if ((! head_known)); then
+      head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
+      head_known=1
+    fi
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
     printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"
@@ -547,23 +550,19 @@ checks_nul_blobs() {
   return "$rc"
 }
 
-checks_has_nul() {
-  local LC_ALL=C chunk
-  IFS= read -r -d '' -n 8000 chunk < <(checks_file_text "$1" "${2:-}") && ((${#chunk} < 8000))
-}
-
 checks_filter_findings() {
   local rc
   awk -v ranges="${1:-$CHECKS_TMP/ranges}" '
     BEGIN {
-      while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); n++; p[n] = r[1]; s[n] = r[2] + 0; e[n] = r[3] + 0 }
+      while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); n = ++count[r[1]]; s[r[1], n] = r[2] + 0; e[r[1], n] = r[3] + 0 }
       if (got < 0) exit 2
     }
     {
       if (!match($0, /:[0-9]+: /)) next
       path = substr($0, 1, RSTART - 1)
       line = substr($0, RSTART + 1, RLENGTH - 3) + 0
-      for (i = 1; i <= n; i++) if (p[i] == path && line >= s[i] && line <= e[i]) { print; break }
+      n = count[path]
+      for (i = 1; i <= n; i++) if (line >= s[path, i] && line <= e[path, i]) { print; break }
     }'
   rc=$?
   ((rc == 0 || rc == 141)) || checks_tool_failed awk "$rc" 'filtering the findings to the changed lines'

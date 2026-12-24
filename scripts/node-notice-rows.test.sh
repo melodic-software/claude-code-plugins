@@ -18,12 +18,39 @@ fi
 MATCHER='startup|resume|clear|fork'
 HOOKS="$ROOT/plugins/plugin-diagnostics/hooks/hooks.json"
 
+skip_row() {
+  local a argv=""
+  for a in "$@"; do argv+=" \"$a\""; done
+  printf 'sh "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh"%s; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1"%s' "$argv" "$argv"
+}
+
 carriers=()
 probes=()
+exec_node=()
+skip_plugins=()
+skip_bad=()
+skip_rows=0
 for hooks in "$ROOT"/plugins/*/hooks/hooks.json; do
-  plugin="$(basename "$(dirname "$(dirname "$hooks")")")"
+  plugin="${hooks%/hooks/hooks.json}"
+  plugin="${plugin##*/}"
   jq -e '[.hooks.SessionStart[]?.hooks[]? | select((.command // "") | contains("prerequisites.sh"))] | length > 0' "$hooks" >/dev/null && carriers+=("$plugin")
   jq -e '[.hooks.SessionStart[]?.hooks[]? | select(((.args // [])[0] // "" | endswith("/lib/prerequisites.mjs")) and (.args[1] == "probe"))] | length > 0' "$hooks" >/dev/null && probes+=("$plugin")
+  jq -e '[.hooks.SessionStart[]?.hooks[]? | select(has("args") and ((.command // "") | test("(^|[/\\\\])node(\\.exe)?$")))] | length > 0' "$hooks" >/dev/null && exec_node+=("$plugin")
+  rows_before=$skip_rows
+  while IFS= read -r cmd; do
+    [[ -n "$cmd" ]] || continue
+    skip_rows=$((skip_rows + 1))
+    first="${cmd#sh \"\$\{CLAUDE_PLUGIN_ROOT\}/lib/node-or-skip.sh\"}"
+    first="${first%%; \$\{PPID:+exit\};*}"
+    args=()
+    while IFS= read -r a; do args+=("$a"); done < <(grep -o '"[^"]*"' <<<"$first" | sed 's/^"//; s/"$//')
+    if ((${#args[@]} == 0)) || [[ "$cmd" != "$(skip_row "${args[@]}")" ]]; then
+      skip_bad+=("$plugin")
+    else
+      [[ -f "$ROOT/plugins/$plugin/lib/node-or-skip.sh" && -f "$ROOT/plugins/$plugin/lib/node-or-skip.ps1" ]] || skip_bad+=("$plugin(no stubs)")
+    fi
+  done < <(jq -r '.hooks.SessionStart[]?.hooks[]? | select((.command // "") | contains("node-or-skip")) | .command' "$hooks")
+  ((skip_rows == rows_before)) || skip_plugins+=("$plugin")
 done
 if [[ "${carriers[*]}" == plugin-diagnostics ]]; then
   ok "only plugin-diagnostics carries a node-notice row"
@@ -43,11 +70,6 @@ if [[ "$row" == 1 ]]; then
 else
   bad "plugin-diagnostics: want one canonical node-notice row under $MATCHER" "found $row"
 fi
-skip_row() {
-  local a argv=""
-  for a in "$@"; do argv+=" \"$a\""; done
-  printf 'sh "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.sh"%s; ${PPID:+exit}; powershell -NoProfile -ExecutionPolicy Bypass -File "${CLAUDE_PLUGIN_ROOT}/lib/node-or-skip.ps1"%s' "$argv" "$argv"
-}
 want="$(skip_row '${CLAUDE_PLUGIN_ROOT}/hooks/prerequisites-fleet.mjs')"
 fleet="$(jq -r --arg want "$want" --arg m "$MATCHER" '[.hooks.SessionStart[] | select(.matcher == $m) | .hooks[] | select(.command == $want and (has("args") | not))] | length' "$HOOKS")"
 if [[ "$fleet" == 1 ]]; then
@@ -56,26 +78,6 @@ else
   bad "plugin-diagnostics: want one node-or-skip prerequisites-fleet.mjs row under $MATCHER" "found $fleet"
 fi
 
-exec_node=()
-skip_bad=()
-skip_rows=0
-for hooks in "$ROOT"/plugins/*/hooks/hooks.json; do
-  plugin="$(basename "$(dirname "$(dirname "$hooks")")")"
-  jq -e '[.hooks.SessionStart[]?.hooks[]? | select(has("args") and ((.command // "") | test("(^|[/\\\\])node(\\.exe)?$")))] | length > 0' "$hooks" >/dev/null && exec_node+=("$plugin")
-  while IFS= read -r cmd; do
-    [[ -n "$cmd" ]] || continue
-    skip_rows=$((skip_rows + 1))
-    first="${cmd#sh \"\$\{CLAUDE_PLUGIN_ROOT\}/lib/node-or-skip.sh\"}"
-    first="${first%%; \$\{PPID:+exit\};*}"
-    args=()
-    while IFS= read -r a; do args+=("$a"); done < <(grep -o '"[^"]*"' <<<"$first" | sed 's/^"//; s/"$//')
-    if ((${#args[@]} == 0)) || [[ "$cmd" != "$(skip_row "${args[@]}")" ]]; then
-      skip_bad+=("$plugin")
-    else
-      [[ -f "$ROOT/plugins/$plugin/lib/node-or-skip.sh" && -f "$ROOT/plugins/$plugin/lib/node-or-skip.ps1" ]] || skip_bad+=("$plugin(no stubs)")
-    fi
-  done < <(jq -r '.hooks.SessionStart[]?.hooks[]? | select((.command // "") | contains("node-or-skip")) | .command' "$hooks")
-done
 if ((${#exec_node[@]} == 0)); then
   ok "no plugin launches node in exec form from SessionStart"
 else
@@ -89,7 +91,8 @@ fi
 
 declared=0
 for manifest in "$ROOT"/plugins/*/prerequisites.json; do
-  plugin="$(basename "$(dirname "$manifest")")"
+  plugin="${manifest%/prerequisites.json}"
+  plugin="${plugin##*/}"
   jq -e 'has("session_probe")' "$manifest" >/dev/null || continue
   declared=$((declared + 1))
   [[ -f "$ROOT/plugins/$plugin/lib/prerequisites.mjs" ]] || bad "$plugin: declares session_probe but carries no lib/prerequisites.mjs"
@@ -115,17 +118,18 @@ node_absent_cases() {
   printf '#!/bin/sh\n: >"%s/powershell-ran"\n' "$WORK" >"$TOOLS/powershell"
   chmod +x "$TOOLS/powershell"
 
-  row_of() { jq -r '.hooks.SessionStart[].hooks[] | select((.command // "") | contains("prerequisites.sh")) | .command' "$ROOT/plugins/$1/hooks/hooks.json"; }
-  expand() {
+  expand_row() {
     local row
-    row="$(row_of "$1")"
-    printf '%s' "${row//\$\{CLAUDE_PLUGIN_ROOT\}/$ROOT/plugins/$1}"
+    row="$(jq -r --arg needle "$2" '.hooks.SessionStart[].hooks[] | select((.command // "") | contains($needle)) | .command' "$ROOT/plugins/$1/hooks/hooks.json")"
+    row="${row//\$\{CLAUDE_PLUGIN_ROOT\}/$ROOT/plugins/$1}"
+    printf '%s' "${row//\$\{CLAUDE_PLUGIN_DATA\}/$WORK/data dir}"
   }
+  notice_row="$(expand_row plugin-diagnostics prerequisites.sh)"
 
   session='{"session_id":"row-1","hook_event_name":"SessionStart"}'
-  out1="$(printf '%s' "$session" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$(command -v bash)" -c "$(expand plugin-diagnostics)" 2>/dev/null)"
+  out1="$(printf '%s' "$session" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$(command -v bash)" -c "$notice_row" 2>/dev/null)"
   rc1=$?
-  out2="$(printf '%s' "$session" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$(command -v bash)" -c "$(expand plugin-diagnostics)" 2>/dev/null)"
+  out2="$(printf '%s' "$session" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$(command -v bash)" -c "$notice_row" 2>/dev/null)"
   rc2=$?
   if ((rc1 == 0 && rc2 == 0)) && [[ "$out1" == *'"systemMessage":"plugin-diagnostics: node is not on PATH'*'then run /harness-ops:prerequisites when harness-ops is enabled."}' && -z "$out2" ]]; then
     ok "bash: the row prints one notice per session, naming /harness-ops:prerequisites, and exits 0"
@@ -139,7 +143,7 @@ node_absent_cases() {
   fi
 
   if DASH="$(command -v dash)"; then
-    out="$(printf '%s' '{"session_id":"row-dash","hook_event_name":"SessionStart"}' | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$DASH" -c "$(expand plugin-diagnostics)" 2>/dev/null)"
+    out="$(printf '%s' '{"session_id":"row-dash","hook_event_name":"SessionStart"}' | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$DASH" -c "$notice_row" 2>/dev/null)"
     rc=$?
     if ((rc == 0)) && [[ "$out" == *'"systemMessage":"plugin-diagnostics: node is not on PATH'* && ! -e "$WORK/powershell-ran" ]]; then
       ok "dash: the row prints the notice and leaves before the PowerShell half"
@@ -157,10 +161,10 @@ node_absent_cases() {
     PS_TOOLS="$WORK/ps-tools"
     mkdir -p "$PS_TOOLS" "$WORK/tmp-ps"
     ln -s "$PWSH" "$PS_TOOLS/powershell"
-    ps_row() { printf '%s' "$session" | PATH="$PS_TOOLS" TMPDIR="$WORK/tmp-ps" "$PWSH" -NoProfile -NonInteractive -Command "$(expand "$1")" 2>/dev/null; }
-    out1="$(ps_row plugin-diagnostics)"
+    ps_row() { printf '%s' "$session" | PATH="$PS_TOOLS" TMPDIR="$WORK/tmp-ps" "$PWSH" -NoProfile -NonInteractive -Command "$notice_row" 2>/dev/null; }
+    out1="$(ps_row)"
     rc1=$?
-    out2="$(ps_row plugin-diagnostics)"
+    out2="$(ps_row)"
     if ((rc1 == 0)) && [[ "$out1" == *'"systemMessage":"plugin-diagnostics: node is not on PATH'* && -z "$out2" ]]; then
       ok "powershell: with no sh, the row prints one notice per session and exits 0"
     else
@@ -170,24 +174,13 @@ node_absent_cases() {
     printf 'NOTE: pwsh is not on PATH; the PowerShell cases did not run.\n'
   fi
 
-  skip_plugins=()
-  for hooks in "$ROOT"/plugins/*/hooks/hooks.json; do
-    jq -e '[.hooks.SessionStart[]?.hooks[]? | select((.command // "") | contains("node-or-skip"))] | length > 0' "$hooks" >/dev/null &&
-      skip_plugins+=("$(basename "$(dirname "$(dirname "$hooks")")")")
-  done
-  skip_expand() {
-    local row
-    row="$(jq -r '.hooks.SessionStart[].hooks[] | select((.command // "") | contains("node-or-skip")) | .command' "$ROOT/plugins/$1/hooks/hooks.json")"
-    row="${row//\$\{CLAUDE_PLUGIN_ROOT\}/$ROOT/plugins/$1}"
-    printf '%s' "${row//\$\{CLAUDE_PLUGIN_DATA\}/$WORK/data dir}"
-  }
   shells=("$(command -v bash)")
   [[ -n "${DASH:-}" ]] && shells+=("$DASH")
   for shell in "${shells[@]}"; do
     failed=()
     for plugin in "${skip_plugins[@]}"; do
       rm -f "$WORK/powershell-ran"
-      out="$(printf '%s' "$session" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$shell" -c "$(skip_expand "$plugin")" 2>&1)"
+      out="$(printf '%s' "$session" | PATH="$TOOLS" TMPDIR="$WORK/tmp" "$shell" -c "$(expand_row "$plugin" node-or-skip)" 2>&1)"
       rc=$?
       ((rc == 0)) && [[ -z "$out" && ! -e "$WORK/powershell-ran" ]] || failed+=("$plugin(rc=$rc out=$out)")
     done
@@ -204,19 +197,21 @@ node_absent_cases() {
   printf '#!/bin/sh\nprintf "%%s\\n" "$@" >"%s/node-args"\ncat >"%s/node-stdin"\nexit 3\n' "$WORK" "$WORK" >"$NODE_TOOLS/node"
   chmod +x "$NODE_TOOLS/node"
   want_args="$(printf '%s\n' "$ROOT/plugins/disk-hygiene/hooks/resume-notice.mjs" --marker-root "$WORK/data dir")"
+  node_got_row() { [[ "$(cat "$WORK/node-args" 2>/dev/null)" == "$want_args" && "$(cat "$WORK/node-stdin" 2>/dev/null)" == "$session" ]]; }
+  node_seen() { printf 'args=%s stdin=%s' "$(cat "$WORK/node-args" 2>/dev/null)" "$(cat "$WORK/node-stdin" 2>/dev/null)"; }
   rm -f "$WORK/node-args" "$WORK/node-stdin"
-  printf '%s' "$session" | PATH="$NODE_TOOLS" "$(command -v bash)" -c "$(skip_expand disk-hygiene)" >/dev/null 2>&1
+  printf '%s' "$session" | PATH="$NODE_TOOLS" "$(command -v bash)" -c "$(expand_row disk-hygiene node-or-skip)" >/dev/null 2>&1
   rc=$?
-  if ((rc == 3)) && [[ "$(cat "$WORK/node-args" 2>/dev/null)" == "$want_args" && "$(cat "$WORK/node-stdin" 2>/dev/null)" == "$session" && ! -e "$WORK/powershell-ran" ]]; then
+  if ((rc == 3)) && node_got_row && [[ ! -e "$WORK/powershell-ran" ]]; then
     ok "bash, node present: the row runs node with the row's arguments and stdin, and keeps node's exit code"
   else
-    bad "bash, node present: want node's argv, stdin and exit code 3" "rc=$rc args=$(cat "$WORK/node-args" 2>/dev/null) stdin=$(cat "$WORK/node-stdin" 2>/dev/null)"
+    bad "bash, node present: want node's argv, stdin and exit code 3" "rc=$rc $(node_seen)"
   fi
 
   if [[ -n "${PS_TOOLS:-}" ]]; then
     failed=()
     for plugin in "${skip_plugins[@]}"; do
-      out="$(printf '%s' "$session" | PATH="$PS_TOOLS" "$PWSH" -NoProfile -NonInteractive -Command "$(skip_expand "$plugin")" 2>/dev/null)"
+      out="$(printf '%s' "$session" | PATH="$PS_TOOLS" "$PWSH" -NoProfile -NonInteractive -Command "$(expand_row "$plugin" node-or-skip)" 2>/dev/null)"
       rc=$?
       ((rc == 0)) && [[ -z "$out" ]] || failed+=("$plugin(rc=$rc out=$out)")
     done
@@ -231,12 +226,12 @@ node_absent_cases() {
     ln -s "$NODE_TOOLS/node" "$PS_NODE_TOOLS/node"
     ln -s "$(readlink "$TOOLS/cat")" "$PS_NODE_TOOLS/cat"
     rm -f "$WORK/node-args" "$WORK/node-stdin"
-    printf '%s' "$session" | PATH="$PS_NODE_TOOLS" "$PWSH" -NoProfile -NonInteractive -Command "$(skip_expand disk-hygiene)" >/dev/null 2>&1
+    printf '%s' "$session" | PATH="$PS_NODE_TOOLS" "$PWSH" -NoProfile -NonInteractive -Command "$(expand_row disk-hygiene node-or-skip)" >/dev/null 2>&1
     rc=$?
-    if ((rc != 0)) && [[ "$(cat "$WORK/node-args" 2>/dev/null)" == "$want_args" && "$(cat "$WORK/node-stdin" 2>/dev/null)" == "$session" ]]; then
+    if ((rc != 0)) && node_got_row; then
       ok "powershell, node present: the row runs node with the row's arguments and stdin, and fails when node fails"
     else
-      bad "powershell, node present: want node's argv and stdin, and a failing exit" "rc=$rc args=$(cat "$WORK/node-args" 2>/dev/null) stdin=$(cat "$WORK/node-stdin" 2>/dev/null)"
+      bad "powershell, node present: want node's argv and stdin, and a failing exit" "rc=$rc $(node_seen)"
     fi
   fi
 }

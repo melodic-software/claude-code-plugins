@@ -25,7 +25,7 @@ The goal of v1 is therefore narrowed to showing exact cited line ranges, multi-f
 
 ## Command trigger and citation grammar
 
-The mod registers its command at `session.start` (and re-registers on the first `prompt.submit` after `session.end`, matching `plugins/context-budget/hooks/register.tsx` and `plugins/plugin-profiles/hooks/register.tsx`) with `immediate: true` so the reader can inspect a citation while Claude is mid-turn ([`interface.md#open-a-pane-at-the-right-time`](https://code.claude.com/docs/en/plugins/mods/interface#open-a-pane-at-the-right-time)).
+The mod registers its command at `session.start` (and re-registers on the first `prompt.submit` after `session.end`, matching `plugins/context-budget/hooks/register.tsx`) with `immediate: true` so the reader can inspect a citation while Claude is mid-turn ([`interface.md#open-a-pane-at-the-right-time`](https://code.claude.com/docs/en/plugins/mods/interface#open-a-pane-at-the-right-time)).
 
 ### Accepted inputs
 

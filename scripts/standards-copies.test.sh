@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/standards-copies.txt lib/* lib/git-hooks/* plugins/guardrails/git-hooks/* plugins/guardrails/lib/* plugins/source-control/scripts/* plugins/source-control/scripts/lib/*
+# test-scope: scripts/standards-copies.txt lib/* lib/git-hooks/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -35,12 +35,19 @@ unrecorded_file_of() {
     awk -v blob="$2" -F '[ \t]' 'NR == FNR { recorded[$4]; next } $2 == blob && !($4 in recorded) && !found++ { print $4 }' "$3" -
 }
 
+is_synced() {
+  [[ -d "$UPSTREAM" ]] &&
+    git -C "$UPSTREAM" show origin/main:distribution/dest-paths.json |
+    jq -e --arg copy "$1" '.targets["melodic-software/claude-code-plugins"] | index($copy)' >/dev/null
+}
+
 dropped_rows() {
   local mode blob source copy
   while read -r mode blob source copy; do
     [[ "$mode" != commit ]] || continue
     grep -qE "^[0-7]{6} [0-9a-f]{40} [^ ]+ $copy\$" "$1" && continue
     [[ ! -d "$UPSTREAM" ]] || git -C "$UPSTREAM" cat-file -e "origin/main:$source" 2>/dev/null || continue
+    ! is_synced "$copy" || continue
     [[ -f "$3/$copy" ]] || copy="$(unrecorded_file_of "$3" "$blob" "$1")"
     [[ -n "$copy" ]] || continue
     printf '%s: it has no row for %s, whose content main records as a copy of %s in melodic-software/standards, so nobody would notice an edit. Fix: restore the row and the file from main. Not a fix: editing or renaming the copy\n' \
@@ -101,12 +108,12 @@ while read -r mode _ _ copy; do
   cp -p "$ROOT/$copy" "$WORK/$copy"
 done <"$ROOT/$RECORD"
 printf '\n' >>"$WORK/lib/standards-checkout.sh"
-printf '\n' >>"$WORK/plugins/guardrails/git-hooks/content-scan.sh"
+printf '\n' >>"$WORK/lib/git-hooks/missing-tool.sh"
 printf '# shellcheck source=elsewhere.sh\n' >>"$WORK/lib/hook-git.sh"
-rm "$WORK/plugins/source-control/scripts/lib/worktree-live-targets.pl"
-chmod -x "$WORK/plugins/source-control/scripts/worktree-reap-engine.sh"
+rm "$WORK/lib/automation-conventions-query.jq"
+chmod -x "$WORK/lib/worktree-root-resolve.sh"
 check 'an edited, a missing and a non-executable copy are each named' \
-  $'lib/hook-git.sh: has\nlib/standards-checkout.sh: has\nplugins/guardrails/git-hooks/content-scan.sh: has\nplugins/source-control/scripts/lib/worktree-live-targets.pl: is\nplugins/source-control/scripts/worktree-reap-engine.sh: is' \
+  $'lib/automation-conventions-query.jq: is\nlib/git-hooks/missing-tool.sh: has\nlib/hook-git.sh: has\nlib/standards-checkout.sh: has\nlib/worktree-root-resolve.sh: is' \
   "$(drift "$WORK" | cut -d ' ' -f 1,2 | sort)"
 
 sed '/ lib\/hook-git\.sh$/d; s/ lib\/hook-json\.sh$/&.renamed/' "$ROOT/$RECORD" >"$WORK/short-record"

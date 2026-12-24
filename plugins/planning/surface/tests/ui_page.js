@@ -1,46 +1,12 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text()); });
-  page.on("pageerror", e => errors.push(String(e)));
+  const {R, ok, errors, base, state, events, post, until, trackIo, settle, waitSaved, untilCurrent, untilPicked, pickWith} = prelude(page);
   const PHASE = __PHASE__;
-  const base = "http://127.0.0.1:__PORT__/";
   const text = async s => ((await page.textContent(s).catch(() => "")) || "").replace(/\s+/g, " ").trim();
-  const until = (fn, arg, timeout = 8000) => page.waitForFunction(fn, arg, {timeout, polling: 50}).then(() => true).catch(() => false);
-  const settle = async (ms = 6000) => {
-    const end = Date.now() + ms, left = () => Math.max(1, end - Date.now());
-    await page.evaluate(t => new Promise(r => { requestAnimationFrame(() => requestAnimationFrame(r)); setTimeout(r, t); }), Math.min(ms, 80)).catch(() => {});
-    if (!(await until(() => { const io = window.__io; return !!io && io.pending === 0 && performance.now() - io.done > 120; }, null, left()))) return;
-    const want = await page.evaluate(() => window.__io.fetch("/api/state?probe=1", {cache: "no-store"}).then(r => r.json()).then(window.__io.sig)).catch(() => null);
-    if (want !== null) await until(w => window.__io.applied === w && window.__io.pending === 0, want, left());
-  };
-  const waitSaved = () => until(() => { const t = document.getElementById("toast")?.textContent || ""; return !!t && t !== "Saving." && (!window.__io || window.__io.pending === 0); }, null, 10000);
   const reloadReady = async () => { await page.reload(); await page.waitForSelector(".qbtn", {state: "attached"}); await settle(6000); };
   const showAll = async () => { await page.selectOption("#filter", "all"); await page.waitForTimeout(100); };
   const resize = async (width, height, wait = 250) => { await page.setViewportSize({width, height}); await page.waitForTimeout(wait); };
   const current = () => page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || null);
-  const untilCurrent = id => until(want => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q === want, id, 4000);
-  const pick = async id => {
-    const q = '.qbtn[data-q="' + id + '"]', b = ".rail-list " + q;
-    await until(s => !!document.querySelector(s), b, 8000);
-    const settled = async () => {
-      await untilCurrent(id);
-      await until(() => !(document.getElementById("dscroll")?.getAnimations?.() || []).some(a => a.playState === "running"), null, 1500);
-    };
-    for (let i = 0; i < 4; i++) {
-      if (!(await page.isVisible(b))) await page.click('.sec[data-collapsed="true"]:has(' + q + ") .sec-h", {timeout: 2000}).catch(() => {});
-      if (await page.click(b, {timeout: 2000}).then(() => true, () => false)) {
-        await settled();
-        return;
-      }
-    }
-    await page.click(b);
-    await settled();
-  };
-  const token = async () => page.$eval('meta[name="interview-token"]', m => m.content);
-  const post = async body => page.request.post(base + "api/answer", {headers: {"Content-Type": "application/json", "X-Interview-Token": await token()}, data: body});
-  const state = async () => (await page.request.get(base + "api/state")).json();
-  const events = async () => (await state()).responses.events;
+  const pick = pickWith(untilPicked);
   const question = async id => (await state()).questions.questions.find(q => q.id === id) || {};
   const controls = () => page.evaluate(() => { const on = s => { const e = document.querySelector(s); return e ? !e.disabled : null; }; return {save: on("[data-save]"), ask: on('#talkRow [data-act="ask"]'), rephrase: on('#talkRow [data-act="rephrase"]'), research: on('#talkRow [data-research="research"]'), hint: document.getElementById("saveHint").textContent}; });
   const QS_MOD = "Ctrl", QS_HINT = verb => QS_MOD + " + Enter to " + verb;
@@ -48,13 +14,7 @@ async page => {
   try {
   if (PHASE === 1) {
     await page.setViewportSize({width: 1440, height: 900});
-    await page.addInitScript(() => {
-      const io = window.__io = {pending: 0, done: 0, applied: null, fetch: window.fetch.bind(window),
-        sig: s => JSON.stringify([s.questions, s.responses, s.theme, s.settings, s.watchSeq, s.instance, s.listener && [s.listener.state, s.listener.waiters > 0, !!s.listener.lease, s.listener.lastDeliverAt]])};
-      window.fetch = function () { io.pending++; const end = () => setTimeout(() => { io.pending--; io.done = performance.now(); }, 0); const p = io.fetch.apply(null, arguments); p.then(r => r.clone().text()).then(end, end); return p; };
-      const ES = window.EventSource;
-      if (ES) window.EventSource = class extends ES { constructor(...a) { super(...a); io.es = this; this.addEventListener("state", e => setTimeout(() => { try { io.applied = io.sig(JSON.parse(e.data)); } catch { io.applied = null; } }, 0)); } };
-    });
+    await page.addInitScript(trackIo);
     await page.goto(base);
     await page.waitForSelector(".qbtn", {state: "attached"});
     await page.evaluate(() => localStorage.clear());

@@ -27,6 +27,7 @@ NOW = datetime(2026, 7, 26, 21, 48, 40, tzinfo=UTC)
 SETTLE = merge.ReviewSettleConfig(
     reviewer_logins=frozenset({REVIEWER}), settle_seconds=600
 )
+SETTLE_FLAGS = ("--review-bot-logins", REVIEWER, "--review-settle-minutes", "10")
 
 RULES = [{"type": "pull_request", "parameters": {"required_approving_review_count": 1}}]
 
@@ -71,6 +72,27 @@ def _commit_payload(committed_at: str) -> dict[str, Any]:
     return {"commit": {"committer": {"date": committed_at}}}
 
 
+def _main(*flags: str, evaluate: mock.Mock | None = None) -> tuple[int, str]:
+    argv = ["babysit_merge.py", "owner/repo#1", "--allowed-owners", "owner", *flags]
+    out = io.StringIO()
+    with (
+        mock.patch.object(sys, "argv", argv),
+        mock.patch.object(merge, "evaluate", evaluate or merge.evaluate),
+        contextlib.redirect_stdout(out),
+        contextlib.redirect_stderr(io.StringIO()),
+    ):
+        code = merge.main()
+    return code, out.getvalue()
+
+
+def _settle_given(*flags: str) -> Any:
+    evaluate = mock.Mock(
+        return_value={"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
+    )
+    _main(*flags, evaluate=evaluate)
+    return evaluate.call_args.kwargs["settle"]
+
+
 @dataclass(frozen=True)
 class _EvaluateSpec:
     settle: merge.ReviewSettleConfig | None = SETTLE
@@ -81,6 +103,7 @@ class _EvaluateSpec:
     check_starts: list[str] | None = None
     check_name: str = "ci-gate"
     pr: dict[str, Any] | None = None
+    tier: merge.AutopilotMergeTierConfig | None = None
 
 
 class SettleHarness(unittest.TestCase):
@@ -143,11 +166,13 @@ class SettleHarness(unittest.TestCase):
                 frozenset(),
                 False,
                 False,
-                None,
+                spec.tier,
                 settle=spec.settle,
             )
         result["_reviews_called"] = reviews_mock.called
         result["_review_comments_called"] = review_comments_mock.called
+        result["_reviews_call_count"] = reviews_mock.call_count
+        result["_review_comments_call_count"] = review_comments_mock.call_count
         result["_commit_reads"] = [
             a for a in calls if a[0] == "api" and "/commits/" in a[1]
         ]
@@ -383,7 +408,7 @@ class UnreadableClockHolds(SettleHarness):
         self.assertEqual(result["reviewSettle"]["state"], "head-age-unreadable")
 
 
-class ReviewCorpusIsFetchedOnce(unittest.TestCase):
+class ReviewCorpusIsFetchedOnce(SettleHarness):
     def test_settle_and_tier_share_one_reviews_fetch(self) -> None:
         tier = merge.AutopilotMergeTierConfig(
             lane_logins=frozenset({"lane-bot"}),
@@ -394,48 +419,14 @@ class ReviewCorpusIsFetchedOnce(unittest.TestCase):
             author={"login": "lane-bot"},
             closingIssuesReferences=[{"number": 4242}],
         )
-
-        def gh_json(args: list[str]) -> Any:
-            if args[0] == "api" and "/compare/" in args[1]:
-                return UP_TO_DATE
-            if args[:2] == ["pr", "view"]:
-                return pr
-            if args[0] == "api" and "/rules/branches/" in args[1]:
-                return RULES
-            if args[0] == "api" and "/commits/" in args[1]:
-                return _commit_payload("2026-07-26T21:00:00Z")
-            raise AssertionError(f"unexpected gh_json call: {args}")
-
-        with (
-            mock.patch.object(merge, "gh_json", side_effect=gh_json),
-            mock.patch.object(merge, "fetch_review_threads", return_value=[]),
-            mock.patch.object(
-                merge,
-                "fetch_pull_request_reviews",
-                return_value=[_review(HEAD, login="approver-bot", state="APPROVED")],
-            ) as reviews_mock,
-            mock.patch.object(merge, "fetch_issue_comments", return_value=[]),
-            mock.patch.object(
-                merge,
-                "fetch_pull_request_review_comments",
-                return_value=[],
-            ) as review_comments_mock,
-            mock.patch.object(merge, "datetime", wraps=datetime) as clock,
-        ):
-            clock.now.return_value = NOW
-            result = merge.evaluate(
-                "owner/repo",
-                PR_NUMBER,
-                HEAD,
-                {"owner"},
-                frozenset(),
-                False,
-                False,
-                tier,
-                settle=SETTLE,
-            )
-        self.assertEqual(reviews_mock.call_count, 1)
-        self.assertEqual(review_comments_mock.call_count, 1)
+        result = self._evaluate(
+            tier=tier,
+            pr=pr,
+            reviews=[_review(HEAD, login="approver-bot", state="APPROVED")],
+            head_committed_at="2026-07-26T21:00:00Z",
+        )
+        self.assertEqual(result["_reviews_call_count"], 1)
+        self.assertEqual(result["_review_comments_call_count"], 1)
         self.assertEqual(
             result["autopilotMergeTier"]["distinctBotApproval"]["author"],
             "approver-bot",
@@ -447,38 +438,18 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
     def setUp(self) -> None:
         RepoConfigFake().install(self)
 
-    def _run(self, *extra: str) -> tuple[int, str]:
-        out = io.StringIO()
-        with (
-            mock.patch.object(
-                sys,
-                "argv",
-                [
-                    "babysit_merge.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    *extra,
-                ],
-            ),
-            contextlib.redirect_stdout(out),
-            mock.patch("sys.stderr", new=io.StringIO()),
-        ):
-            code = merge.main()
-        return code, out.getvalue()
-
     def test_logins_without_window_is_a_usage_error(self) -> None:
-        code, out = self._run("--review-bot-logins", REVIEWER)
+        code, out = _main("--review-bot-logins", REVIEWER)
         self.assertEqual(code, 2)
         self.assertIn("--review-settle-minutes", out)
 
     def test_window_without_logins_is_a_usage_error(self) -> None:
-        code, out = self._run("--review-settle-minutes", "10")
+        code, out = _main("--review-settle-minutes", "10")
         self.assertEqual(code, 2)
         self.assertIn("--review-bot-logins", out)
 
     def test_empty_login_set_is_refused(self) -> None:
-        code, out = self._run(
+        code, out = _main(
             "--review-bot-logins",
             " , ",
             "--review-settle-minutes",
@@ -490,7 +461,7 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
     def test_nonpositive_and_nonnumeric_windows_are_refused(self) -> None:
         for value in ("0", "-5", "abc", "nan", "inf"):
             with self.subTest(value=value):
-                code, out = self._run(
+                code, out = _main(
                     "--review-bot-logins",
                     REVIEWER,
                     "--review-settle-minutes",
@@ -499,7 +470,7 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
                 self.assertEqual(code, 2)
                 self.assertIn("at least one second", out)
 
-        code, out = self._run(
+        code, out = _main(
             "--review-bot-logins",
             REVIEWER,
             "--review-settle-minutes=-inf",
@@ -510,7 +481,7 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
     def test_sub_second_windows_are_refused_rather_than_truncated_to_zero(self) -> None:
         for value in ("0.008", "1e-9"):
             with self.subTest(value=value):
-                code, out = self._run(
+                code, out = _main(
                     "--review-bot-logins",
                     REVIEWER,
                     "--review-settle-minutes",
@@ -520,56 +491,16 @@ class PairedConfigurationIsFailClosed(unittest.TestCase):
                 self.assertIn("at least one second", out)
 
     def test_a_valid_pair_reaches_evaluate_as_seconds(self) -> None:
-        captured: dict[str, Any] = {}
-
-        def fake_evaluate(*_args: Any, **kwargs: Any) -> dict[str, Any]:
-            captured.update(kwargs)
-            return {"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
-
-        with (
-            mock.patch.object(merge, "evaluate", side_effect=fake_evaluate),
-            mock.patch.object(
-                sys,
-                "argv",
-                [
-                    "babysit_merge.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    "--review-bot-logins",
-                    f"{REVIEWER}[bot]",
-                    "--review-settle-minutes",
-                    "10",
-                ],
-            ),
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            merge.main()
-        self.assertEqual(
-            captured["settle"],
-            merge.ReviewSettleConfig(
-                reviewer_logins=frozenset({REVIEWER}), settle_seconds=600
-            ),
+        settle = _settle_given(
+            "--review-bot-logins",
+            f"{REVIEWER}[bot]",
+            "--review-settle-minutes",
+            "10",
         )
+        self.assertEqual(settle, SETTLE)
 
     def test_neither_flag_leaves_evaluate_unconfigured(self) -> None:
-        captured: dict[str, Any] = {}
-
-        def fake_evaluate(*_args: Any, **kwargs: Any) -> dict[str, Any]:
-            captured.update(kwargs)
-            return {"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
-
-        with (
-            mock.patch.object(merge, "evaluate", side_effect=fake_evaluate),
-            mock.patch.object(
-                sys,
-                "argv",
-                ["babysit_merge.py", "owner/repo#1", "--allowed-owners", "owner"],
-            ),
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            merge.main()
-        self.assertIsNone(captured["settle"])
+        self.assertIsNone(_settle_given())
 
 
 class RepoSettlePairReachesEvaluate(SettleHarness):
@@ -578,59 +509,25 @@ class RepoSettlePairReachesEvaluate(SettleHarness):
         "babysit_review_settle_minutes: 5\n"
     )
 
-    def _run(self, files: dict[str, str | int], *flags: str) -> tuple[int, Any]:
+    def _settle(self, files: dict[str, str | int], *flags: str) -> Any:
         RepoConfigFake(files).install(self)
-        captured: dict[str, Any] = {}
-
-        def fake_evaluate(*_args: Any, **kwargs: Any) -> dict[str, Any]:
-            captured.update(kwargs)
-            return {"ready": False, "blockers": ["stop"], "pr": "owner/repo#1"}
-
-        with (
-            mock.patch.object(merge, "evaluate", side_effect=fake_evaluate),
-            mock.patch.object(
-                sys,
-                "argv",
-                [
-                    "babysit_merge.py",
-                    "owner/repo#1",
-                    "--allowed-owners",
-                    "owner",
-                    *flags,
-                ],
-            ),
-            contextlib.redirect_stdout(io.StringIO()),
-            mock.patch("sys.stderr", new=io.StringIO()),
-        ):
-            code = merge.main()
-        return code, captured.get("settle")
+        return _settle_given(*flags)
 
     def test_repo_pair_does_not_arm_the_hold_with_no_flags(self) -> None:
-        _, settle = self._run({"owner/repo": self.REPO_PAIR})
+        settle = self._settle({"owner/repo": self.REPO_PAIR})
         self.assertIsNone(settle)
 
     def test_repo_pair_leaves_the_flag_pair_in_force(self) -> None:
-        _, settle = self._run(
+        settle = self._settle(
             {"owner/repo": self.REPO_PAIR},
-            "--review-bot-logins",
-            REVIEWER,
-            "--review-settle-minutes",
-            "10",
+            *SETTLE_FLAGS,
         )
-        self.assertEqual(
-            settle,
-            merge.ReviewSettleConfig(
-                reviewer_logins=frozenset({REVIEWER}), settle_seconds=600
-            ),
-        )
+        self.assertEqual(settle, SETTLE)
 
     def test_repo_reviewer_reviewing_the_head_does_not_clear_the_hold(self) -> None:
-        _, settle = self._run(
+        settle = self._settle(
             {"owner/repo": self.REPO_PAIR},
-            "--review-bot-logins",
-            REVIEWER,
-            "--review-settle-minutes",
-            "10",
+            *SETTLE_FLAGS,
         )
         for review in (
             _review(HEAD, login="github-actions"),
@@ -651,73 +548,36 @@ class RepoSettlePairReachesEvaluate(SettleHarness):
         self.assertEqual(result["reviewSettle"]["state"], "settling")
 
     def test_half_declared_repo_pair_leaves_the_flag_pair_in_force(self) -> None:
-        _, settle = self._run(
+        settle = self._settle(
             {"owner/repo": "babysit_review_settle_minutes: 1\n"},
-            "--review-bot-logins",
-            REVIEWER,
-            "--review-settle-minutes",
-            "10",
+            *SETTLE_FLAGS,
         )
-        self.assertEqual(
-            settle,
-            merge.ReviewSettleConfig(
-                reviewer_logins=frozenset({REVIEWER}), settle_seconds=600
-            ),
-        )
+        self.assertEqual(settle, SETTLE)
 
     def test_unreadable_repo_config_refuses_and_never_evaluates(self) -> None:
         RepoConfigFake({"owner/repo": 503}).install(self)
         evaluate = mock.Mock()
-        out = io.StringIO()
-        with (
-            mock.patch.object(merge, "evaluate", evaluate),
-            mock.patch.object(
-                sys,
-                "argv",
-                ["babysit_merge.py", "owner/repo#1", "--allowed-owners", "owner"],
-            ),
-            contextlib.redirect_stdout(out),
-        ):
-            code = merge.main()
+        code, out = _main(evaluate=evaluate)
         self.assertEqual(code, 2)
-        self.assertIn("repository policy unreadable", out.getvalue())
+        self.assertIn("repository policy unreadable", out)
         evaluate.assert_not_called()
 
 
 class SettleConfigUnit(unittest.TestCase):
-    def test_head_age_boundary_is_exclusive(self) -> None:
-        committed = NOW - timedelta(seconds=SETTLE.settle_seconds)
-        with mock.patch.object(
-            merge,
-            "head_appeared_at",
-            return_value=(committed, "check-start"),
-        ):
-            blockers, result = merge.evaluate_review_settle(
-                "owner/repo",
-                HEAD,
-                SETTLE,
-                [],
-                [],
-                now=NOW,
+    def _settle_at_age(self, seconds: int) -> tuple[list[str], dict[str, Any]]:
+        appeared = (NOW - timedelta(seconds=seconds), "check-start")
+        with mock.patch.object(merge, "head_appeared_at", return_value=appeared):
+            return merge.evaluate_review_settle(
+                "owner/repo", HEAD, SETTLE, [], [], now=NOW
             )
+
+    def test_head_age_boundary_is_exclusive(self) -> None:
+        blockers, result = self._settle_at_age(SETTLE.settle_seconds)
         self.assertEqual(blockers, [])
         self.assertEqual(result["state"], "settled")
 
     def test_one_second_inside_the_window_holds(self) -> None:
-        committed = NOW - timedelta(seconds=SETTLE.settle_seconds - 1)
-        with mock.patch.object(
-            merge,
-            "head_appeared_at",
-            return_value=(committed, "check-start"),
-        ):
-            blockers, result = merge.evaluate_review_settle(
-                "owner/repo",
-                HEAD,
-                SETTLE,
-                [],
-                [],
-                now=NOW,
-            )
+        blockers, result = self._settle_at_age(SETTLE.settle_seconds - 1)
         self.assertEqual(len(blockers), 1)
         self.assertEqual(result["state"], "settling")
 

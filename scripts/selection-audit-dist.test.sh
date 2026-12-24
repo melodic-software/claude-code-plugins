@@ -167,11 +167,11 @@ else
   fail "run-node-package-step.sh wiped node_modules between calls: got [$sentinel_out]"
 fi
 
-dup_count="$(cd "$REPO_ROOT" && bash scripts/affected-tests.sh --print-fanout lib/check-retirements.sh | sort | uniq -d | wc -l)"
-if ((dup_count == 0)); then
+if dup_count="$(cd "$REPO_ROOT" && bash scripts/affected-tests.sh --print-fanout lib/check-retirements.sh | sort | uniq -d | wc -l)" &&
+  ((dup_count == 0)); then
   ok "affected-tests.sh deduplicates manifest fan-out while both sync-shared-copies.sh and assemble-plugins.sh exist"
 else
-  fail "affected-tests.sh emitted duplicate fan-out lines ($dup_count)"
+  fail "affected-tests.sh failed or emitted duplicate fan-out lines ($dup_count)"
 fi
 
 test_harness::report

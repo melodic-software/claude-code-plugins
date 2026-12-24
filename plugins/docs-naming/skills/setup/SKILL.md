@@ -61,7 +61,9 @@ Rows, each PASS, FAIL, WARN, or INFO:
    **old team file** and **old personal override file**: WARN per unread JSON
    file under `.claude/`, naming the next step (`apply` seeds an absent team
    YAML, else copy by hand; then delete).
-3. **key shape**: every key carries the type the contract declares.
+3. **key shape**: every key is one the schema declares, and carries the type the
+   contract declares. An undeclared key in any layer is FAIL, because it is
+   ignored.
 4. **rule**, **regex**, **regex quoting**: the casing rule is one this version
    implements, the regex compiles under `grep -E`, and it carries no single
    quote. The quote matters because the gate emitter inlines this value.

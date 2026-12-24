@@ -11,6 +11,7 @@ import sys
 import tempfile
 import unittest
 from datetime import UTC, datetime, timedelta
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -38,7 +39,7 @@ BASE = "b" * 40
 MAIN = dict.fromkeys(skip.MAIN_PATHS, "c" * 40)
 
 
-def _node(number: int = 7, head: str = HEAD) -> dict:
+def _node(number: int = 7, head: str = HEAD) -> dict[str, Any]:
     return {
         "number": number,
         "headRefOid": head,
@@ -99,7 +100,17 @@ def _node(number: int = 7, head: str = HEAD) -> dict:
     }
 
 
-def _candidate(number: int = 7, head: str = HEAD) -> dict:
+def _contexts(node: dict[str, Any]) -> dict[str, Any]:
+    return node["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"]
+
+
+def _with_context(index: int, **fields: Any) -> dict[str, Any]:
+    node = _node()
+    _contexts(node)["nodes"][index].update(fields)
+    return node
+
+
+def _candidate(number: int = 7, head: str = HEAD) -> dict[str, Any]:
     return {"number": number, "head": head, "updatedAt": "2026-10-19T10:00:00Z"}
 
 
@@ -109,7 +120,7 @@ ARTIFACTS = [
 ]
 
 
-def _key(node: dict | None = None, **over) -> str:
+def _key(node: dict[str, Any] | None = None, **over) -> str:
     state = skip.pr_state(node or _node())
     assert state is not None
     args = {
@@ -163,8 +174,9 @@ def _select(
     key: str | None = None,
     in_queue: bool = False,
     pass_at_head: bool = False,
-    candidates=None,
+    with_other: bool = False,
 ):
+    candidates = [_candidate()]
     keys = {
         7: {
             "key": key or _key(),
@@ -173,7 +185,8 @@ def _select(
             "passAtHead": pass_at_head,
         }
     }
-    if candidates is not None:
+    if with_other:
+        candidates.append(_candidate(8))
         keys[8] = {
             "key": "f" * 64,
             "head": HEAD,
@@ -181,7 +194,7 @@ def _select(
             "passAtHead": False,
         }
     return skip.select(
-        candidates or [_candidate()],
+        candidates,
         keys,
         store,
         window=skip.SkipWindow(at=NOW, max_minutes=60, max_skips=3),
@@ -201,15 +214,6 @@ class TheKeyCoversEveryInput(unittest.TestCase):
             target[path[-1]] = value
             return node
 
-        rollup = (
-            "commits",
-            "nodes",
-            0,
-            "commit",
-            "statusCheckRollup",
-            "contexts",
-            "nodes",
-        )
         changed = {
             "base": node_with(("baseRefOid",), "e" * 40),
             "updatedAt": node_with(("updatedAt",), "2026-10-19T11:00:00Z"),
@@ -227,25 +231,10 @@ class TheKeyCoversEveryInput(unittest.TestCase):
                 ("closingIssuesReferences", "nodes", 0, "lastEditedAt"),
                 "2026-10-19T11:00:00Z",
             ),
+            "check re-run": _with_context(0, databaseId=101),
+            "check conclusion": _with_context(0, conclusion="FAILURE"),
+            "status state": _with_context(1, state="FAILURE"),
         }
-        rerun = _node()
-        nodes = rerun["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"][
-            "nodes"
-        ]
-        nodes[0] = {**nodes[0], "databaseId": 101}
-        changed["check re-run"] = rerun
-        concluded = _node()
-        target = concluded
-        for part in rollup:
-            target = target[part]
-        target[0] = {**target[0], "conclusion": "FAILURE"}
-        changed["check conclusion"] = concluded
-        status = _node()
-        target = status
-        for part in rollup:
-            target = target[part]
-        target[1] = {**target[1], "state": "FAILURE"}
-        changed["status state"] = status
         baseline = _key()
         for name, node in changed.items():
             with self.subTest(name):
@@ -295,9 +284,7 @@ class TheKeyCoversEveryInput(unittest.TestCase):
 
     def test_a_cut_short_or_mismatched_read_gives_no_state(self) -> None:
         cut = _node()
-        cut["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"][
-            "totalCount"
-        ] = 101
+        _contexts(cut)["totalCount"] = 101
         threads = _node()
         threads["reviewThreads"]["totalCount"] = 2
         moved = _node()
@@ -335,7 +322,7 @@ class ASkipRepeatsOnlyAnUnchangedAllowedRefusal(unittest.TestCase):
 
     def test_a_skipped_row_reports_the_earlier_refusal_as_carried(self) -> None:
         store = {"7": _stored(_key())}
-        kept, rows, carried = _select(store, candidates=[_candidate(), _candidate(8)])
+        kept, rows, carried = _select(store, with_other=True)
         self.assertEqual(kept, [_candidate(8)])
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]["reason"], "risk:MED")
@@ -379,9 +366,7 @@ class ASkipRepeatsOnlyAnUnchangedAllowedRefusal(unittest.TestCase):
         }
         for name, (store, over) in cases.items():
             with self.subTest(name):
-                kept, rows, _ = _select(
-                    store, candidates=[_candidate(), _candidate(8)], **over
-                )
+                kept, rows, _ = _select(store, with_other=True, **over)
                 self.assertIn(_candidate(), kept)
                 self.assertEqual(rows, [])
 
@@ -396,9 +381,7 @@ class ASkipRepeatsOnlyAnUnchangedAllowedRefusal(unittest.TestCase):
             "verify fail": _stored(key, reason="verify:fail"),
         }.items():
             with self.subTest(name):
-                kept, rows, _ = _select(
-                    {"7": stored}, candidates=[_candidate(), _candidate(8)]
-                )
+                kept, rows, _ = _select({"7": stored}, with_other=True)
                 self.assertEqual(kept, [_candidate(8)])
                 self.assertEqual([r["pr"] for r in rows], [7])
 
@@ -412,7 +395,7 @@ class ASkipRepeatsOnlyAnUnchangedAllowedRefusal(unittest.TestCase):
             "dispatched": True,
             "blockers": ["x" * 400, *["y"] * 30],
         }
-        _, rows, _ = _select({"7": forged}, candidates=[_candidate(), _candidate(8)])
+        _, rows, _ = _select({"7": forged}, with_other=True)
         self.assertEqual(
             [
                 (r["ready"], r["enqueued"], r["merged"], r["dispatched"], r["exit"])
@@ -584,7 +567,15 @@ class TheRecordKeepsOnlyRefusalsTheNextGateWouldRepeat(unittest.TestCase):
 def _git(root: pathlib.Path, *args: str) -> None:
     git_bin = shutil.which("git")
     assert git_bin is not None
-    subprocess.run([git_bin, "-C", str(root), *args], check=True, capture_output=True)
+    identity = ("-c", "user.email=t@t", "-c", "user.name=t")
+    subprocess.run(
+        [git_bin, "-C", str(root), *identity, *args], check=True, capture_output=True
+    )
+
+
+def _commit_all(root: pathlib.Path) -> None:
+    _git(root, "add", ".")
+    _git(root, "commit", "-qm", "c")
 
 
 class FilterThenRecordEndToEnd(unittest.TestCase):
@@ -594,8 +585,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
         (base / "docs/conventions").mkdir(parents=True)
         (base / "docs/conventions/pr-pipeline.yaml").write_text("merge: {}\n")
         _git(base.parent, "init", "-q", str(base))
-        _git(base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-        _git(base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c")
+        _commit_all(base)
         self.base = base
         self.store = self.dir / "carried.json"
         self.candidates = self.dir / "candidates.json"
@@ -603,6 +593,28 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
     def test_cleanup_removes_the_temporary_git_repository(self) -> None:
         self.assertTrue(self.doCleanups())
         self.assertFalse(self.dir.exists())
+
+    def _commit_team_yaml(self, text: str) -> None:
+        (self.base / "docs/conventions/source-control.yaml").write_text(text)
+        _commit_all(self.base)
+
+    def _filter_main(self, *extra: str) -> int:
+        return skip.main(
+            [
+                "filter",
+                "--repo",
+                "o/r",
+                "--base",
+                str(self.base),
+                "--candidates",
+                str(self.candidates),
+                "--out-keys",
+                str(self.dir / "keys.json"),
+                "--out-skipped",
+                str(self.dir / "skipped.json"),
+                *extra,
+            ]
+        )
 
     def _graphql(self, nodes):
         def fake(args):
@@ -623,23 +635,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             ),
             mock.patch.object(skip, "now", lambda: at),
         ):
-            code = skip.main(
-                [
-                    "filter",
-                    "--repo",
-                    "o/r",
-                    "--base",
-                    str(self.base),
-                    "--store",
-                    str(self.store),
-                    "--candidates",
-                    str(self.candidates),
-                    "--out-keys",
-                    str(self.dir / "keys.json"),
-                    "--out-skipped",
-                    str(self.dir / "skipped.json"),
-                ]
-            )
+            code = self._filter_main("--store", str(self.store))
         self.assertEqual(code, 0)
         return (
             json.loads(self.candidates.read_text()),
@@ -690,10 +686,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             [(7, "risk:MED", 1)],
         )
 
-        rerun = _node(7)
-        rerun["commits"]["nodes"][0]["commit"]["statusCheckRollup"]["contexts"][
-            "nodes"
-        ][0]["databaseId"] = 101
+        rerun = _with_context(0, databaseId=101)
         self.store.write_text(json.dumps(stored))
         kept, skipped = self._filter([rerun, _node(8)], at=NOW + timedelta(minutes=15))
         self.assertEqual([c["number"] for c in kept], [7, 8])
@@ -706,21 +699,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             raise RuntimeError("repository artifacts: HTTP 502")
 
         with mock.patch.object(verify_evidence.Reader, "listing", fail):
-            code = skip.main(
-                [
-                    "filter",
-                    "--repo",
-                    "o/r",
-                    "--base",
-                    str(self.base),
-                    "--candidates",
-                    str(self.candidates),
-                    "--out-keys",
-                    str(self.dir / "keys.json"),
-                    "--out-skipped",
-                    str(self.dir / "skipped.json"),
-                ]
-            )
+            code = self._filter_main()
         self.assertNotEqual(code, 0)
         self.assertEqual(json.loads(self.candidates.read_text()), [_candidate(7)])
         self.assertFalse((self.dir / "skipped.json").exists())
@@ -737,23 +716,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
                     mock.patch.object(verify_evidence.Reader, "listing", unread),
                     mock.patch.object(skip, "main_inputs", unread),
                 ):
-                    code = skip.main(
-                        [
-                            "filter",
-                            "--repo",
-                            "o/r",
-                            "--base",
-                            str(self.base),
-                            "--candidates",
-                            str(self.candidates),
-                            "--out-keys",
-                            str(self.dir / "keys.json"),
-                            "--out-skipped",
-                            str(self.dir / "skipped.json"),
-                            flag,
-                            "0",
-                        ]
-                    )
+                    code = self._filter_main(flag, "0")
                 self.assertEqual(code, 0)
                 self.assertEqual(
                     json.loads(self.candidates.read_text()),
@@ -771,23 +734,15 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
 
     def test_an_unreadable_team_yaml_raises(self) -> None:
         path = "docs/conventions/source-control.yaml"
-        (self.base / path).write_text("trusted_actors_source: repository\n")
-        _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-        _git(
-            self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c"
-        )
+        self._commit_team_yaml("trusted_actors_source: repository\n")
         blob = skip.main_inputs(self.base)[path]
         (self.base / ".git/objects" / blob[:2] / blob[2:]).unlink()
         with self.assertRaisesRegex(RuntimeError, "git cat-file"):
             skip.main_inputs(self.base)
 
     def test_an_opted_in_clone_keys_on_the_standards_list(self) -> None:
-        (self.base / "docs/conventions/source-control.yaml").write_text(
+        self._commit_team_yaml(
             "trusted_actors_source: standards\nstandards_repository: example-org/standards\n"
-        )
-        _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-        _git(
-            self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c"
         )
         read = skip.merge_policy
         seen = []
@@ -807,13 +762,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             self.assertRaisesRegex(RuntimeError, "standards main"),
         ):
             skip.main_inputs(self.base)
-        (self.base / "docs/conventions/source-control.yaml").write_text(
-            "trusted_actors_source: standards\n"
-        )
-        _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-        _git(
-            self.base, "-c", "user.email=t@t", "-c", "user.name=t", "commit", "-qm", "c"
-        )
+        self._commit_team_yaml("trusted_actors_source: standards\n")
         with self.assertRaisesRegex(RuntimeError, "standards_repository"):
             skip.main_inputs(self.base)
 
@@ -825,18 +774,7 @@ class FilterThenRecordEndToEnd(unittest.TestCase):
             ("trusted_actors_source: [standards]\n", None),
         ):
             with self.subTest(team=team):
-                (self.base / "docs/conventions/source-control.yaml").write_text(team)
-                _git(self.base, "-c", "user.email=t@t", "-c", "user.name=t", "add", ".")
-                _git(
-                    self.base,
-                    "-c",
-                    "user.email=t@t",
-                    "-c",
-                    "user.name=t",
-                    "commit",
-                    "-qm",
-                    "c",
-                )
+                self._commit_team_yaml(team)
                 read = skip.merge_policy
                 with mock.patch.object(read, "standards_file") as standards:
                     if expected is None:

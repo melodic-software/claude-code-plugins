@@ -12,6 +12,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/merge-guard-fixtures.sh"
 CAPTURED="$HOOK_DIR/fixtures"
 FLAG_FIRST="$CAPTURED/merge-guard-flag-first.cases.jsonl"
 CHECKS_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status")'
+HUMAN_JQ='all(.[]; .bucket=="pass" or .bucket=="skipping" or .name=="CI Status" or .name=="ci-status" or .name=="PR Check Contract" or .name=="Review Pull Request / Publish Pipeline Verdict")'
 GATE="gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true"
 
 cases_valid() {
@@ -307,6 +308,11 @@ for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widg
   "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"CI Status\" or .name==\"other\")' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr checks 42 -R acme/widgets --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"Tests\")' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "gh pr checks 41 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-session" \
+  "gh pr checks 42 -R acme/widgets --required --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
+  "gh pr checks 42 -R acme/widgets --required --json name,bucket --jq 'true' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --required --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE || gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human --add-label ok" \
   "$GATE && gh pr edit 42 -R other/repo --remove-label needs-human" \
@@ -398,6 +404,8 @@ run "lift label from an expansion beside a hold name" 'L=do-not-merge; gh pr edi
 assert_contains "lift label from an expansion -> asks for a literal" "$ERR" "write the label literally"
 
 for c in "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
+  "gh pr checks 42 --json name,bucket --jq 'all(.[]; .bucket==\"pass\" or .bucket==\"skipping\" or .name==\"PR Check Contract\")' | grep -qx true && gh pr edit 42 --remove-label needs-human" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-session" \
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label do-not-merge" \
   "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/needs-human" \
@@ -559,8 +567,18 @@ assert_contains "needs-human off two pull requests -> names the label once" "$ER
 
 scenario none none green green
 run "a lone lift prints both guarded forms" 'gh pr edit 42 -R acme/widgets --remove-label needs-human' 2
-assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label <label>"
+assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human"
 assert_contains "a lone lift -> prints the merged-state lift" "$ERR" "gh pr view <M> -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+run "a lift beside a hold that only the owner lifts" "gh pr edit 42 -R acme/widgets --remove-label 'security: outside-actor' --remove-label do-not-merge" 2
+assert_contains "a lift beside an owner hold -> prints the label an agent may lift" "$ERR" "--jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+assert_eq "needs-human jq passes when the escalated review verdict is red" "true" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"Review Pull Request / Publish Pipeline Verdict","bucket":"fail"}]')"
+assert_eq "needs-human jq waits for a pending check" "false" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pending"},{"name":"PR Check Contract","bucket":"fail"}]')"
+assert_eq "needs-human jq passes when only the check that the label fails is red" "true" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"PR Check Contract","bucket":"fail"},{"name":"CI Status","bucket":"fail"}]')"
+assert_eq "needs-human jq stops at another failed check" "false" \
+  "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"fail"},{"name":"PR Check Contract","bucket":"fail"}]')"
 assert_eq "checks jq passes when only CI Status fails" "true" \
   "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"Lint","bucket":"skipping"},{"name":"CI Status","bucket":"fail"}]')"
 assert_eq "checks jq passes when only ci-status fails" "true" \

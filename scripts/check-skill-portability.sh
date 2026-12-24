@@ -16,6 +16,7 @@ TOKENS_SRC="${SKILL_PORTABILITY_TOKENS:-scripts/skill-portability-tokens.txt}"
 # shellcheck disable=SC2034 # false-positive: TOKENS_ACTIVE is set by load_active and read by its EXIT trap
 TOKENS_ACTIVE='' TOKENS=''
 token_scan::load_active "$TOKENS_SRC" TOKENS_ACTIVE TOKENS || exit 2
+TOKENS_OPERAND="$(token_scan::awk_operand "$TOKENS_SRC")"
 
 usage() {
   printf 'usage: check-skill-portability.sh <base-ref> | --all | --paths FILE...\n' >&2
@@ -92,7 +93,7 @@ scan_file() {
   # awk reads an operand shaped name=value as an assignment, not a file:
   # https://pubs.opengroup.org/onlinepubs/9799919799/utilities/awk.html
   awk_file="$(token_scan::awk_operand "$file")"
-  awk -v is_shell="$is_shell" -v ecosystem_scoped="$ecosystem_scoped" -f "$SCRIPT_DIR/lib/skill-portability-scan.awk" "$TOKENS" "$awk_file"
+  awk -v is_shell="$is_shell" -v ecosystem_scoped="$ecosystem_scoped" -f "$SCRIPT_DIR/lib/skill-portability-scan.awk" "$TOKENS_OPERAND" "$awk_file"
 }
 
 violations=0

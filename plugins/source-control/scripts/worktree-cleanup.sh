@@ -812,7 +812,7 @@ for repo in "${repo_list[@]}"; do
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}"
           local res_file="$rm_res_dir/r.$idx"
           local rec_slug="" guard_reason="" pre_fp=""
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
             rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
@@ -856,7 +856,7 @@ for repo in "${repo_list[@]}"; do
             rm_result keep lock-went-live kept
             return 0
           fi
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
             rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
@@ -866,7 +866,7 @@ for repo in "${repo_list[@]}"; do
           fi
           if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
             cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
-            if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
+            if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
               rm_result keep tree-touched-after-scan kept
               return 0
             fi

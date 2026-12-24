@@ -1,20 +1,20 @@
 # Counted org-repo-token exceptions for plugin `source-control` (scripts/check-org-repo-tokens.sh).
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
+plugins/source-control/lefthook/lib/automation-conventions.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/lib/automation-conventions.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/lib/resolve-convention-pattern.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/lib/resolve-convention-pattern.sh	melodic-software/standards.	2	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/lib/standards-checkout.sh	melodic-software/standards	2	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
-plugins/source-control/scripts/lib/worktree-verdicts.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
-plugins/source-control/reference/config-resolution-policy.md	melodic-software/claude-code-plugins	5	raw link to this marketplace's own published doc
-plugins/source-control/reference/config-resolution.md	melodic-software/claude-code-plugins	6	raw link to this marketplace's own published doc
+plugins/source-control/reference/config-resolution-policy.md	melodic-software/claude-code-plugins	4	raw link to this marketplace's own published doc
+plugins/source-control/reference/config-resolution.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/source-control/reference/providers/github/babysit-prs/safety.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
-plugins/source-control/reference/providers/github/pull-request/merge.md	melodic-software/claude-code-plugins	2	names this marketplace's own repository (install, issue target or example)
+plugins/source-control/reference/providers/github/pull-request/merge.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
 plugins/source-control/reference/providers/github/pull-request/merge.md	melodic-software/github-iac	2	link to another repository of the publishing organization, cited for a reader
 plugins/source-control/reference/providers/github/pull-request/review-venue.md	melodic-software/ci-workflows	1	link to another repository of the publishing organization, cited for a reader
 plugins/source-control/reference/providers/github/pull-request/review-venue.md	melodic-software/standards	1	names another repository of the publishing organization in prose or an example
 plugins/source-control/schemas/source-control.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
-plugins/source-control/lefthook/lib/automation-conventions.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
+plugins/source-control/scripts/lib/worktree-verdicts.sh	melodic-software/standards	1	byte copy of the standards file (scripts/standards-copies.txt); it names its source repository
 plugins/source-control/skills/babysit-loop/SKILL.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
 plugins/source-control/skills/babysit-loop/reference/escalation.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/babysit-loop/reference/no-progress-detector.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
@@ -24,14 +24,10 @@ plugins/source-control/skills/babysit-prs/reference/orchestration-workers.md	mel
 plugins/source-control/skills/babysit-prs/reference/safety-merge-lanes.md	melodic-software/ci-workflows	4	link to another repository of the publishing organization, cited for a reader
 plugins/source-control/skills/babysit-prs/reference/safety-unattended.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/babysit-prs/reference/safety-wrappers.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
-plugins/source-control/skills/babysit-prs/reference/safety.md	melodic-software/ci-workflows	4	link to another repository of the publishing organization, cited for a reader
-plugins/source-control/skills/babysit-prs/reference/safety.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
-plugins/source-control/skills/pull-request/reference/create-body-and-gate.md	melodic-software/claude-code-plugins	3	raw link to this marketplace's own published doc
+plugins/source-control/skills/pull-request/reference/create-body-and-gate.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/create.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/merge.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/ready-for-review-publish.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/source-control/skills/pull-request/reference/reviewer-shapes.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
-plugins/source-control/skills/setup/reference/apply-convention.md	melodic-software/claude-code-plugins	2	raw link to this marketplace's own published doc
 plugins/source-control/skills/worktree/context/create.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
 plugins/source-control/skills/worktree/reference/gather-block.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
-plugins/source-control/skills/worktree/reference/nesting-invariant.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc

@@ -1619,10 +1619,9 @@ conv_rejected=true
 run_convention_git -C "$TMP/conform-canon" config --get melodic.worktreeroot >/dev/null 2>&1 && conv_rejected=false
 run_convention_git -C "$TMP/conform-canon" config --get-all user.name >/dev/null 2>&1 && conv_rejected=false
 if [[ "$conv_ok" != "true" || "$conv_rejected" != "true" ]]; then
-  printf 'FAIL: convention git allowlist admitted a forbidden probe or rejected the gate\n' >&2
-  failures=$((failures + 1))
+  fail_case "convention git allowlist admitted a forbidden probe or rejected the gate"
 else
-  printf 'PASS: convention git allowlist admits gate+worktree-root read and rejects other config\n'
+  pass_case "convention git allowlist admits gate+worktree-root read and rejects other config"
 fi
 if grep -Fq "$TMP/conform-root" < <(MOCK_MELODIC_WORKTREE_ROOT="$TMP/conform-root" \
   run_convention_git -C "$TMP/conform-canon" config --get-all --show-origin --type=path melodic.worktreeroot); then
@@ -2106,35 +2105,30 @@ run_ls_remote_probe "$TMP/canonical-a" --upload-pack=x refs/heads/feature/shared
   ls_remote_rejected=false
 run_ls_remote_probe "$TMP/canonical-a" origin HEAD >/dev/null 2>&1 && ls_remote_rejected=false
 if [[ "$forbidden_rejected" != "true" || "$calls_before" != "$calls_after" ]]; then
-  printf 'FAIL: exact command allowlist admitted a forbidden Git/gh vector\n' >&2
-  failures=$((failures + 1))
+  fail_case "exact command allowlist admitted a forbidden Git/gh vector"
 else
-  printf 'PASS: exact command allowlist rejected Git/gh mutation and config-injection vectors\n'
+  pass_case "exact command allowlist rejected Git/gh mutation and config-injection vectors"
 fi
 if [[ "$status_rejected" != "true" ]]; then
-  printf 'FAIL: retired git status probe was still admitted by the Git allowlist\n' >&2
-  failures=$((failures + 1))
+  fail_case "retired git status probe was still admitted by the Git allowlist"
 else
-  printf 'PASS: retired git status probe is rejected by the Git allowlist\n'
+  pass_case "retired git status probe is rejected by the Git allowlist"
 fi
 if [[ "$allowed_log" != "true" ]]; then
-  printf 'FAIL: log probe was not admitted by the Git allowlist\n' >&2
-  failures=$((failures + 1))
+  fail_case "log probe was not admitted by the Git allowlist"
 else
-  printf 'PASS: log probe is admitted by the Git allowlist\n'
+  pass_case "log probe is admitted by the Git allowlist"
 fi
 
 if [[ "$allowed_ls_remote" != "true" ]]; then
-  printf 'FAIL: ls-remote --heads probe was not admitted by the Git allowlist\n' >&2
-  failures=$((failures + 1))
+  fail_case "ls-remote --heads probe was not admitted by the Git allowlist"
 else
-  printf 'PASS: ls-remote --heads probe is admitted by the Git allowlist\n'
+  pass_case "ls-remote --heads probe is admitted by the Git allowlist"
 fi
 if [[ "$ls_remote_rejected" != "true" ]]; then
-  printf 'FAIL: run_ls_remote_probe admitted a non-allowlisted remote or ref\n' >&2
-  failures=$((failures + 1))
+  fail_case "run_ls_remote_probe admitted a non-allowlisted remote or ref"
 else
-  printf 'PASS: run_ls_remote_probe rejects a non-allowlisted remote or ref\n'
+  pass_case "run_ls_remote_probe rejects a non-allowlisted remote or ref"
 fi
 
 any_q() {
@@ -2155,10 +2149,9 @@ any_admitted "$(any_q 'first:100,states:[OPEN,CLOSED,MERGED]')" && admission_lab
 any_admitted "$(any_q "$shape_b" 's:search(query:"repo:acme/repo-a is:pr head:feature/x",type:ISSUE,first:100){issueCount}')" &&
   admission_label="prefix search"
 if [[ -z "$admission_label" ]]; then
-  printf 'PASS: any-state GraphQL admission is paired with its jq and rejects mutation, missing headRefName, and prefix search\n'
+  pass_case "any-state GraphQL admission is paired with its jq and rejects mutation, missing headRefName, and prefix search"
 else
-  printf 'FAIL: any-state GraphQL admission: %s\n' "$admission_label" >&2
-  failures=$((failures + 1))
+  fail_case "any-state GraphQL admission: $admission_label"
 fi
 
 if ! host_makes_symlinks; then
@@ -2409,10 +2402,9 @@ skip_rejected "empty fleet.skip hard-fails with a named error" \
 eval "$(sed -n '/^graphql_string_escape() {/,/^}/p' "$SCRIPT")"
 gql_escaped="$(graphql_string_escape $'feat"}){x}\\')"
 if [[ "$gql_escaped" == $'feat\\"}){x}\\\\' ]]; then
-  printf 'PASS: a quote or backslash in a GraphQL string value cannot close the literal\n'
+  pass_case "a quote or backslash in a GraphQL string value cannot close the literal"
 else
-  printf 'FAIL: graphql_string_escape left a quote or backslash unescaped: %s\n' "$gql_escaped" >&2
-  failures=$((failures + 1))
+  fail_case "graphql_string_escape left a quote or backslash unescaped: $gql_escaped"
 fi
 
 mkdir -p "$TMP/winhome/.claude"

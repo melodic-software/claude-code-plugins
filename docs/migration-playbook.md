@@ -538,12 +538,12 @@ can read afterward. A final version bump is pointless: there is no artifact left
 
 Consumer guidance to state in that PR body:
 
-- Installed copies keep working. The install is a version-keyed local snapshot, the same property
-  "Same-version commit drift" documents above, so a consumer who already installed the plugin
-  keeps it until they uninstall; retirement removes future installs and updates, not the copy on
-  disk.
-- Consumers should drop the plugin's `enabledPlugins` entry, which now names a plugin the
-  marketplace no longer publishes.
+- Installed copies stop loading once the consumer's copy of the catalog refreshes. The files stay
+  in the plugin cache, but `claude plugin list` shows `failed to load` with
+  `Plugin <name> not found in marketplace <marketplace>` (measured on Claude Code 2.1.358 with a
+  Git-hosted marketplace and a `git-subdir` entry).
+- Consumers should run `claude plugin uninstall <name>@<marketplace>`, which also drops the
+  plugin's `enabledPlugins` entry.
 - No tombstone and no `renames` entry (see "Version pinning and update delivery" above). If the
   capability moved into another plugin, say which one in the PR body and in the surviving plugin's
   changelog.
@@ -862,9 +862,9 @@ interpolation, or what a plugin may bundle.
 7. **Main-thread and PATH surfaces.** A plugin `settings.json` `agent` entry takes over the
    consumer's main thread, and is prohibited by default per the component stance table in
    [plugin-philosophy.md](plugin-philosophy.md); an exception requires the documented justification
-   the stance demands, reviewed here. A top-level `bin/` is not accepted (the component stance table and
-   `scripts/check-plugin-manifest-presence.sh` carry the reason); executables live under
-   `scripts/`, and each one's provenance is reviewed like any hook script.
+   the stance demands, reviewed here. No plugin but `external-agents` may have a top-level `bin/`
+   (the component stance table and `scripts/check-plugin-manifest-presence.sh` carry the reason);
+   executables live under `scripts/`, and each one's provenance is reviewed like any hook script.
 
 Record accept/deny + rationale for any plugin touching surfaces 2, 5, 6, or 7; a later version bump
 that introduces a new surface re-triggers this review. Each record is a dated section in the
@@ -887,7 +887,7 @@ authority.
 | `command` plugin source | reject | None in this catalog. Claude Code shows the user the command and runs it only once they accept it, then runs it at every install and update and once per session; an administrator blocks the source with `disableCommandPluginSources`. Source: [command plugin source](https://code.claude.com/docs/en/plugins/marketplace-reference#command-plugin-source) and, for accepting the command, [install from your shell](https://code.claude.com/docs/en/plugins/install#install-from-your-shell), as of 2026-10-30; recheck when either section changes how the command is accepted or when it runs. |
 | `headersHelper` | reject | Requires `strict: false` on the entry and takes effect only on an `archive` source. Background auto-update skips it. This catalog is relative-path, not archive. Sources, as of 2026-10-30: [add a headersHelper to a plugin entry](https://code.claude.com/docs/en/plugins/host-marketplace#add-a-headershelper-to-a-plugin-entry) for `strict: false`, [validation messages](https://code.claude.com/docs/en/plugins/marketplace-reference#validation-messages) for the `archive`-only effect, and [which marketplaces and plugins auto-update](https://code.claude.com/docs/en/plugins/loading#which-marketplaces-and-plugins-auto-update) for the skip. Recheck when one of those sections changes the fact cited from it. |
 | Version computation | adopt as constraint | Rung order: `plugin.json` `version`, then the entry `version`, then source-type (git SHA, archive digest, or unknown). This catalog pins `version` in every `plugin.json` so updates are explicit. Do not omit it to track SHA. Source: [how Claude Code computes the version](https://code.claude.com/docs/en/plugins/loading#how-claude-code-computes-the-version). |
-| `bin/` under org-managed distribution | adopt as constraint: no plugin ships a top-level `bin/` | Documented constraint ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings), fetched 2026-09-29; repeated on [sync your organization's plugins](https://claude.com/docs/plugins/org-sync#keep-executables-out-of-the-top-level-bin-directory)): "**Top-level `bin/` directory**: claude.ai rejects a plugin that has one and syncs the rest of the marketplace. The error message starts with `Plugin contains a top-level bin/ directory`. Keep executables in another directory, such as `scripts/`, and reference them as `${CLAUDE_PLUGIN_ROOT}/scripts/<name>` from your hooks or MCP server configs". The `source-control` wrappers live under `plugins/source-control/scripts/` and `babysit-prs` invokes them by their `${CLAUDE_PLUGIN_ROOT}/scripts/` paths, so no divergence remains, and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds a `bin/`. |
+| `bin/` under org-managed distribution | adopt as constraint: no plugin but `external-agents` ships a top-level `bin/` | Documented constraint ([host a marketplace](https://code.claude.com/docs/en/plugins/host-marketplace#distribute-through-organization-settings), fetched 2026-09-29; repeated on [sync your organization's plugins](https://claude.com/docs/plugins/org-sync#keep-executables-out-of-the-top-level-bin-directory)): "**Top-level `bin/` directory**: claude.ai rejects a plugin that has one and syncs the rest of the marketplace. The error message starts with `Plugin contains a top-level bin/ directory`. Keep executables in another directory, such as `scripts/`, and reference them as `${CLAUDE_PLUGIN_ROOT}/scripts/<name>` from your hooks or MCP server configs". The `source-control` wrappers live under `plugins/source-control/scripts/` and `babysit-prs` invokes them by their `${CLAUDE_PLUGIN_ROOT}/scripts/` paths, and `scripts/check-plugin-manifest-presence.sh` fails any other plugin that adds a `bin/`. `external-agents` ships its public command there, so organization sync skips it: see the `bin/` row of [Component stances](plugin-philosophy.md#component-stances). |
 | Submit plugins to `claude-community` | reject | This repository is the distribution channel. `claude-community` is Anthropic's third-party catalog with a separate submission bar. Forks may list there; this fleet does not. This is a decision, not a permanent ban: revisit it if a specific plugin gets outside demand. Source: [Anthropic's marketplaces](https://code.claude.com/docs/en/plugins/anthropic-marketplaces#anthropic%E2%80%99s-marketplaces). |
 
 - **Claim:** the table records the marketplace's stance on each named schema feature and gotcha.

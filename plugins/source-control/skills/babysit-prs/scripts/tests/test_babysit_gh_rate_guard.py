@@ -17,11 +17,12 @@ from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
 import babysit_gh as gh
 import babysit_gh_rate_stops as gh_rate_stops
-import babysit_gh_transport as gh_transport
 import babysit_verify_evidence as verify_evidence
+from gh_transport_fake import GhTransportCase, head
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
 REPO_ROOT = SCRIPTS.parents[4]
@@ -33,12 +34,6 @@ RATE_LIMITS = REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limit
 
 def file_default(field: str, pool: str = "lanes-app") -> float:
     return json.loads(RATE_LIMITS.read_text(encoding="utf-8"))[pool][field]
-
-
-def head(status: int, **headers: str) -> str:
-    lines = [f"HTTP/2.0 {status} X", "Content-Type: application/json"]
-    lines += [f"{name.replace('_', '-')}: {value}" for name, value in headers.items()]
-    return "\r\n".join(lines) + "\r\n\r\n"
 
 
 def core(remaining: int, limit: int = 5000, **extra: str) -> dict[str, str]:
@@ -114,38 +109,10 @@ class SharedStopCauses(unittest.TestCase):
                 self.assertEqual(got, vector["server"])
 
 
-class GuardCase(unittest.TestCase):
+class GuardCase(GhTransportCase):
     def setUp(self) -> None:
-        gh.reset_rate_guard()
-        self.addCleanup(gh.reset_rate_guard)
-        self.sent: list[list[str]] = []
-        self.answers: list[tuple[int, str, str]] = []
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.runner_temp = temp.name
-        self.stop_file = pathlib.Path(temp.name, "api-budget", "stop")
-
-        def fake(argv: list[str], _options: Any) -> subprocess.CompletedProcess[str]:
-            self.sent.append(argv)
-            code, stdout, stderr = self.answers.pop(0)
-            return subprocess.CompletedProcess(argv, code, stdout, stderr)
-
-        for patcher in (
-            mock.patch.object(gh_transport, "run_command", fake),
-            mock.patch.dict(
-                os.environ,
-                {
-                    "API_BUDGET_TOKEN": "",
-                    "GITHUB_ACTIONS": "true",
-                    "RUNNER_TEMP": self.runner_temp,
-                },
-            ),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
-
-    def answer(self, code: int, stdout: str, stderr: str = "") -> None:
-        self.answers.append((code, stdout, stderr))
+        super().setUp()
+        self.stop_file = pathlib.Path(os.environ["RUNNER_TEMP"], "api-budget", "stop")
 
     def answer_primary_403(self) -> None:
         message = "API rate limit exceeded for user ID 1."
@@ -576,11 +543,9 @@ class NoRepoConfig(GuardCase):
     def setUp(self) -> None:
         super().setUp()
         for name in ("LIMITS_CONFIG", "LIMITS_DEFAULTS"):
-            patcher = mock.patch.object(
-                gh_rate_stops, name, REPO_ROOT / f"no-such-{name}"
+            self.start(
+                mock.patch.object(gh_rate_stops, name, REPO_ROOT / f"no-such-{name}")
             )
-            patcher.start()
-            self.addCleanup(patcher.stop)
 
     def test_calls_go_through_with_no_margins(self) -> None:
         self.answer(0, head(200, **core(1)) + "{}")
@@ -920,10 +885,12 @@ class TheJobStopFile(GuardCase):
         )
 
     def test_the_stop_and_cause_lines_end_in_lf_alone(self) -> None:
-        def crlf_open(*args: Any, **kwargs: Any) -> Any:
-            return pathlib.Path(args[0]).open(
-                *args[1:], **({"newline": "\r\n"} | kwargs)
-            )
+        real_open: Any = pathlib.Path.open
+
+        def crlf_open(path: pathlib.Path, mode: str = "r", **kwargs: Any) -> Any:
+            if mode == "a":
+                kwargs.setdefault("newline", "\r\n")
+            return real_open(path, mode, **kwargs)
 
         self.answer(
             1,
@@ -931,7 +898,7 @@ class TheJobStopFile(GuardCase):
             "gh: (HTTP 503)",
         )
         with (
-            mock.patch.object(gh, "open", crlf_open, create=True),
+            mock.patch.object(gh_rate_stops.Path, "open", crlf_open),
             mock.patch("sys.stderr", new_callable=io.StringIO),
             self.assertRaises(gh.RateLimitExhausted) as raised,
         ):

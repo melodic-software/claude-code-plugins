@@ -53,6 +53,8 @@ expect() {
   fi
 }
 
+expect_no_warning() { expect "$1" 0 "$2" "" "::warning::"; }
+
 MARK='Pre-existing (advisory):'
 
 expect "an unmarked bullet is reported" 0 "Closes #1
@@ -99,21 +101,21 @@ expect "after prose ends the list, an indented bullet is top level again" 0 "## 
 Some prose.
 
   - b" "line 6"
-expect "a lazy continuation keeps the list, so its nested bullet is skipped" 0 "## Follow-ups
+expect_no_warning "a lazy continuation keeps the list, so its nested bullet is skipped" "## Follow-ups
 - $MARK a
 lazy continuation
-  - nested" "" "::warning::"
-expect "a nested bullet under a marked item is skipped" 0 "## Follow-ups
+  - nested"
+expect_no_warning "a nested bullet under a marked item is skipped" "## Follow-ups
 
 - $MARK a
 
-  - nested point" "" "::warning::"
-expect "a nested item under a numbered entry is skipped" 0 "## Follow-ups
+  - nested point"
+expect_no_warning "a nested item under a numbered entry is skipped" "## Follow-ups
 1. $MARK a
-   - nested" "" "::warning::"
-expect "a bullet indented four spaces with no item above is not an item" 0 "## Follow-ups
+   - nested"
+expect_no_warning "a bullet indented four spaces with no item above is not an item" "## Follow-ups
 
-    - code, not a list" "" "::warning::"
+    - code, not a list"
 expect "a % in the bullet is escaped for the annotation" 0 "## Follow-ups
 - 50% done" "50%25 done"
 expect "report-only: a finding is a warning, not an error" 0 "## Follow-ups
@@ -146,62 +148,62 @@ expect "with the blocking switch on, a marked body passes" 0 "## Follow-ups
 - $MARK x" "" "::error::"
 BLOCKING=false
 
-expect "marked bullets pass" 0 "Closes #1
+expect_no_warning "marked bullets pass" "Closes #1
 
 ## Follow-ups
 
 - $MARK \`lib/hook-utils.sh\` already fails shfmt at base.
 - $MARK two ADRs share number 0025.
 
-🤖 Generated with [Claude Code](https://claude.com/claude-code)" "" "::warning::"
-expect "the address-feedback lane's bullet passes" 0 "## Follow-ups
+🤖 Generated with [Claude Code](https://claude.com/claude-code)"
+expect_no_warning "the address-feedback lane's bullet passes" "## Follow-ups
 
-- $MARK \`finding 100\` ([thread](https://github.com/o/r/pull/1#discussion_r1))" "" "::warning::"
-expect "continuation lines and nested bullets of a marked entry pass" 0 "## Follow-ups
+- $MARK \`finding 100\` ([thread](https://github.com/o/r/pull/1#discussion_r1))"
+expect_no_warning "continuation lines and nested bullets of a marked entry pass" "## Follow-ups
 
 - $MARK the first line
   runs on here,
   - and a nested point.
-- $MARK second" "" "::warning::"
-expect "a prose line in the section passes" 0 "## Follow-ups
+- $MARK second"
+expect_no_warning "a prose line in the section passes" "## Follow-ups
 
 Owner design decisions; neither changes anything here.
 
-- $MARK x" "" "::warning::"
-expect "the section ends at the next ## heading" 0 "## Follow-ups
+- $MARK x"
+expect_no_warning "the section ends at the next ## heading" "## Follow-ups
 - $MARK x
 
 ## Related
-- not a follow-up" "" "::warning::"
-expect "the section ends at a # heading" 0 "## Follow-ups
+- not a follow-up"
+expect_no_warning "the section ends at a # heading" "## Follow-ups
 - $MARK x
 # Notes
-- y" "" "::warning::"
-expect "a bullet in a fenced block inside the section passes" 0 "## Follow-ups
+- y"
+expect_no_warning "a bullet in a fenced block inside the section passes" "## Follow-ups
 - $MARK x
 \`\`\`
 - y
-\`\`\`" "" "::warning::"
-expect "a heading inside a fenced block opens no section" 0 "\`\`\`
+\`\`\`"
+expect_no_warning "a heading inside a fenced block opens no section" "\`\`\`
 ## Follow-ups
 \`\`\`
-- y" "" "::warning::"
-expect "a heading inside a ~~~ block opens no section" 0 "~~~
+- y"
+expect_no_warning "a heading inside a ~~~ block opens no section" "~~~
 ## Follow-ups
 ~~~
-- y" "" "::warning::"
-expect "an indented heading is not the heading" 0 "    ## Follow-ups
-- y" "" "::warning::"
-expect "a differently named heading is not checked" 0 "## Follow-ups left open
-- y" "" "::warning::"
-expect "bullets outside the section pass" 0 "## Fix
+- y"
+expect_no_warning "an indented heading is not the heading" "    ## Follow-ups
+- y"
+expect_no_warning "a differently named heading is not checked" "## Follow-ups left open
+- y"
+expect_no_warning "bullets outside the section pass" "## Fix
 
-- y" "" "::warning::"
-expect "a body without the heading passes" 0 "Closes #1
+- y"
+expect_no_warning "a body without the heading passes" "Closes #1
 
 ## Summary
 
-Text." "" "::warning::"
+Text."
 expect "an empty body passes" 0 ""
 
 test_harness::report

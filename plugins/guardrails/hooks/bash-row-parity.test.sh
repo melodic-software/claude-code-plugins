@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/block-pr-poller.sh
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/exec-bash.mjs plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/block-pr-poller.sh
 # test-scope: plugins/guardrails/hooks/fixtures/bash-row-parity.expected.linux.jsonl plugins/guardrails/hooks/fixtures/bash-row-parity.expected.win32.jsonl
 # test-scope: plugins/guardrails/hooks/block-body-format-violation.sh plugins/guardrails/hooks/block-cd-prefix.sh plugins/guardrails/hooks/block-convention-violation.sh plugins/guardrails/hooks/block-credential-read.sh
 # test-scope: plugins/guardrails/hooks/block-cross-domain.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-semicolon-chain.sh plugins/guardrails/hooks/block-remote-exec.sh plugins/guardrails/hooks/block-exported-msys-pathconv.sh plugins/guardrails/hooks/block-fix-request-post.sh

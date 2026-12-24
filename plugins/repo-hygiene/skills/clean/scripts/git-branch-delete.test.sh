@@ -95,10 +95,6 @@ assert_branch() {
   if [[ "$got" == "$want" ]]; then pass "$label"; else fail "$label" "$want" "$got"; fi
 }
 
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
-
 out="$(run_delete feat/safe1 2>&1)"
 rc=$?
 assert_exit "no --capture exits 3" 3 "$rc"
@@ -409,71 +405,60 @@ drain_fd3() {
   while IFS= read -r -t 1 line <&3; do printf '%s\n' "$line"; done
 }
 
-if command -v mkfifo >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
-  CAP_B="$(audit_capture --capture-file "$TEST_TMPDIR/race-b.tsv")"
-  FIFO_B="$TEST_TMPDIR/race-b.deleted.tsv"
-  mkfifo "$FIFO_B"
-  winb_tip="$(git -C "$REPO" rev-parse refs/heads/feat/win-b)"
-  (cd "$REPO" && exec bash "$DELETE" --capture "$CAP_B" --apply feat/win-b) >"$TEST_TMPDIR/race-b.out" 2>&1 &
+race_delete() {
+  local window="$1" moved="$2" pinned="$3" base cap fifo pid
+  shift 2
+  base="$TEST_TMPDIR/race-$window"
+  cap="$(audit_capture --capture-file "$base.tsv")"
+  fifo="$base.deleted.tsv"
+  mkfifo "$fifo"
+  captured_tip="$(git -C "$REPO" rev-parse "refs/heads/$moved")"
+  (cd "$REPO" && exec bash "$DELETE" --capture "$cap" --apply "$@") >"$base.out" 2>&1 &
   pid=$!
-  if wait_for_ref refs/repo-hygiene/deleted/feat/win-b; then
-    winb_moved="$(new_commit_on feat/win-b)"
-    git -C "$REPO" update-ref refs/heads/feat/win-b "$winb_moved" "$winb_tip"
-    timeout 30 cat "$FIFO_B" >"$TEST_TMPDIR/race-b.row"
-    exec 3<>"$FIFO_B"
-    wait_pid "$pid"
-    rc=$?
-    ledger_b="$(cat "$TEST_TMPDIR/race-b.row" && drain_fd3)"
-    exec 3<&-
-    out="$(cat "$TEST_TMPDIR/race-b.out")"
+  if ! wait_for_ref "refs/repo-hygiene/deleted/$pinned"; then
+    kill "$pid" 2>/dev/null
+    wait "$pid" 2>/dev/null
+    fail "window $window: script pins $pinned before opening the ledger" "pin present" "no pin within 10s: $(cat "$base.out")"
+    return 1
+  fi
+  moved_tip="$(new_commit_on "$moved")"
+  git -C "$REPO" update-ref "refs/heads/$moved" "$moved_tip" "$captured_tip"
+  timeout 30 cat "$fifo" >"$base.row"
+  exec 3<>"$fifo"
+  wait_pid "$pid"
+  rc=$?
+  ledger="$(cat "$base.row" && drain_fd3)"
+  exec 3<&-
+  out="$(cat "$base.out")"
+}
+
+if command -v mkfifo >/dev/null 2>&1 && command -v timeout >/dev/null 2>&1; then
+  if race_delete B feat/win-b feat/win-b; then
     assert_exit "window B: tip moved between pin and delete exits 1" 1 "$rc"
-    assert_contains "window B: the delete itself refuses the moved tip" "$out" "Aborted: feat/win-b (tip moved between pin and delete: captured $winb_tip, now $winb_moved"
+    assert_contains "window B: the delete itself refuses the moved tip" "$out" "Aborted: feat/win-b (tip moved between pin and delete: captured $captured_tip, now $moved_tip"
     assert_not_contains "window B: nothing reported deleted" "$out" "Deleted:"
     assert_branch "window B: feat/win-b intact" present feat/win-b
-    assert_eq "window B: feat/win-b still at the moved tip" "$winb_moved" "$(git -C "$REPO" rev-parse refs/heads/feat/win-b)"
-    assert_eq "window B: pin records the captured tip" "$winb_tip" "$(pin_of feat/win-b)"
-    assert_contains "window B: ledger notes the branch was not deleted" "$ledger_b" "# not deleted: feat/win-b (tip moved between pin and delete"
+    assert_eq "window B: feat/win-b still at the moved tip" "$moved_tip" "$(git -C "$REPO" rev-parse refs/heads/feat/win-b)"
+    assert_eq "window B: pin records the captured tip" "$captured_tip" "$(pin_of feat/win-b)"
+    assert_contains "window B: ledger notes the branch was not deleted" "$ledger" "# not deleted: feat/win-b (tip moved between pin and delete"
     git -C "$REPO" reflog expire --expire=now --all
     git -C "$REPO" gc -q --prune=now 2>/dev/null
     moved_state="pruned"
-    if git -C "$REPO" cat-file -e "$winb_moved" 2>/dev/null; then moved_state="present"; fi
+    if git -C "$REPO" cat-file -e "$moved_tip" 2>/dev/null; then moved_state="present"; fi
     assert_eq "window B: the moved commit survives gc --prune=now" "present" "$moved_state"
-  else
-    kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    fail "window B: script pins feat/win-b before opening the ledger" "pin present" "no pin within 10s: $(cat "$TEST_TMPDIR/race-b.out")"
   fi
 
-  CAP_A="$(audit_capture --capture-file "$TEST_TMPDIR/race-a.tsv")"
-  FIFO_A="$TEST_TMPDIR/race-a.deleted.tsv"
-  mkfifo "$FIFO_A"
   wina1_tip="$(git -C "$REPO" rev-parse refs/heads/feat/win-a1)"
-  wina2_tip="$(git -C "$REPO" rev-parse refs/heads/feat/win-a2)"
-  (cd "$REPO" && exec bash "$DELETE" --capture "$CAP_A" --apply feat/win-a1 feat/win-a2) >"$TEST_TMPDIR/race-a.out" 2>&1 &
-  pid=$!
-  if wait_for_ref refs/repo-hygiene/deleted/feat/win-a1; then
-    wina2_moved="$(new_commit_on feat/win-a2)"
-    git -C "$REPO" update-ref refs/heads/feat/win-a2 "$wina2_moved" "$wina2_tip"
-    timeout 30 cat "$FIFO_A" >"$TEST_TMPDIR/race-a.row"
-    exec 3<>"$FIFO_A"
-    wait_pid "$pid"
-    rc=$?
-    ledger_a="$(cat "$TEST_TMPDIR/race-a.row" && drain_fd3)"
-    exec 3<&-
-    out="$(cat "$TEST_TMPDIR/race-a.out")"
+  if race_delete A feat/win-a2 feat/win-a1 feat/win-a2; then
     assert_exit "window A: tip moved before the re-check exits 1" 1 "$rc"
     assert_contains "window A: the parked branch was deleted" "$out" "Deleted: feat/win-a1 $wina1_tip"
-    assert_contains "window A: the re-check stops the moved branch before the pin" "$out" "Aborted: feat/win-a2 (tip moved between check and delete: captured $wina2_tip, now $wina2_moved"
+    assert_contains "window A: the re-check stops the moved branch before the pin" "$out" "Aborted: feat/win-a2 (tip moved between check and delete: captured $captured_tip, now $moved_tip"
     assert_contains "window A: summary" "$out" "deleted=1 failed=0 aborted=1 untouched=1"
     assert_branch "window A: feat/win-a2 intact" present feat/win-a2
-    assert_eq "window A: feat/win-a2 still at the moved tip" "$wina2_moved" "$(git -C "$REPO" rev-parse refs/heads/feat/win-a2)"
+    assert_eq "window A: feat/win-a2 still at the moved tip" "$moved_tip" "$(git -C "$REPO" rev-parse refs/heads/feat/win-a2)"
     assert_eq "window A: no pin written for the moved branch" "none" "$(pin_of feat/win-a2)"
-    assert_contains "window A: ledger row for the deleted branch" "$ledger_a" "feat/win-a1	$wina1_tip	"
-    assert_not_contains "window A: no ledger row for the moved branch" "$ledger_a" "feat/win-a2	"
-  else
-    kill "$pid" 2>/dev/null
-    wait "$pid" 2>/dev/null
-    fail "window A: script pins feat/win-a1 before opening the ledger" "pin present" "no pin within 10s: $(cat "$TEST_TMPDIR/race-a.out")"
+    assert_contains "window A: ledger row for the deleted branch" "$ledger" "feat/win-a1	$wina1_tip	"
+    assert_not_contains "window A: no ledger row for the moved branch" "$ledger" "feat/win-a2	"
   fi
 else
   skip_case "tip-move window cases need mkfifo and timeout"

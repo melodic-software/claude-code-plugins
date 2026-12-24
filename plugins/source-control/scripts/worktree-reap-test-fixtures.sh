@@ -40,24 +40,6 @@ lock_fd8() {
   fi
 }
 
-assert_dir_exists() {
-  local label="$1" path="$2"
-  if [[ -d "$path" ]]; then
-    pass "$label"
-  else
-    _fail_with "$label" "expected directory $path"
-  fi
-}
-
-assert_dir_absent() {
-  local label="$1" path="$2"
-  if [[ ! -e "$path" ]]; then
-    pass "$label"
-  else
-    _fail_with "$label" "expected absent, found $path"
-  fi
-}
-
 mkrepo_with_origin() {
   local origin work
   origin="$(mktemp -d "$TEST_TMPDIR/originXXXXXX")" || exit 2

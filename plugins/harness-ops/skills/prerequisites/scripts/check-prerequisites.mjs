@@ -21,7 +21,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-const { rootsFromListing, rootsFromSettings, sessionSettingsFile } = await import(_pluginUrl("lib/enabled-plugin-roots.mjs").href);
+const { rootsFromListing, rootsFromSettings } = await import(_pluginUrl("lib/enabled-plugin-roots.mjs").href);
 const { managedSettingsFiles } = await import(_pluginUrl("lib/plugin-options.mjs").href);
 const { report, which } = await import(_pluginUrl("lib/prerequisites.mjs").href);
 
@@ -91,7 +91,7 @@ export function run(argv, ctx = {}, io = {}) {
   const env = ctx.env ?? process.env;
   const platform = ctx.platform ?? process.platform;
   const cwd = ctx.cwd ?? process.cwd();
-  const out = io.stdout ?? ((s) => console.log(s));
+  const out = io.stdout ?? ((s) => process.stdout.write(`${s}\n`));
   const err = io.stderr ?? ((s) => console.error(s));
   let args;
   try {
@@ -110,7 +110,7 @@ export function run(argv, ctx = {}, io = {}) {
   if (roots.length === 0) {
     const config = env.CLAUDE_CONFIG_DIR || path.join(env.HOME || homedir(), ".claude");
     const project = env.CLAUDE_PROJECT_DIR || gitToplevel(cwd);
-    const listing = sessionSettingsFile(env) ? "" : claudeListing(env, platform);
+    const listing = claudeListing(env, platform);
     if (listing.trim()) {
       let rows;
       let detail = "not a JSON list";
@@ -126,7 +126,7 @@ export function run(argv, ctx = {}, io = {}) {
       stateRead = true;
       roots = rootsFromListing(rows, project);
     } else {
-      const found = rootsFromSettings(config, project, ctx.managed ?? managedFiles(), env);
+      const found = rootsFromSettings(config, project, ctx.managed ?? managedFiles());
       stateRead = found.read;
       roots = found.roots;
     }

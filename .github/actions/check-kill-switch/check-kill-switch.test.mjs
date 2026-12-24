@@ -578,7 +578,7 @@ const GATES = {
     "verify-env-scrub": "switch",
   },
   "_upstream-apply-changelog-native.yml": {
-    "check-claude-function-flags": "switch",
+    "read-release-models": "switch",
   },
 };
 
@@ -588,10 +588,6 @@ test("bespoke workflows gate entry triggers via verify-trigger.yml@main", () => 
     assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/, file);
   }
 });
-
-const DEFER_INPUTS = {};
-const FIRST_CALL = /^ {10}budget: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
-const FIRST_CALL_PROJECT = /^ {10}project: \$\{\{ \(inputs\.leg-gate \|\| inputs\.start-gate && \(inputs\.fallback == '' \|\| inputs\.fallback == 'credit-stop' \|\| inputs\.fallback == 'no-key'\)\) && 'true' \|\| 'false' \}\}$/m;
 
 const PREPARE_MAINTENANCE_WRITE = path.resolve(WORKFLOWS, "../actions/setup-maintenance-write/action.yml");
 
@@ -646,26 +642,10 @@ function gateInputs(step) {
 
 const unquote = (value) => String(value ?? "").replace(/^["']|["']$/g, "");
 
-const assertClassifiedGate = ({ file, job, kind, step, inputs }) => {
+const assertClassifiedGate = ({ file, job, kind, inputs }) => {
   if (kind === "start") {
     assert.equal(unquote(inputs.budget), "true", `${file} ${job} starts new work`);
     assert.equal(inputs.project, undefined, `${file} ${job}: the projection gate is the issue lane's alone`);
-  } else if (kind === "admission") {
-    assert.equal(unquote(inputs.budget), "true", `${file} ${job} stops a budget-short run before its first API call`);
-    assert.equal(unquote(inputs.project), "true", `${file} ${job} projects the window before its first API call`);
-    assert.equal(inputs.defer, undefined, `${file} ${job} reads the budget once and never waits`);
-    assert.equal(inputs["wait-seconds"], undefined, `${file} ${job} reads the budget once and never waits`);
-    assert.equal(inputs.lane, undefined, `${file} ${job} reads the budget once and never waits`);
-  } else if (kind === "first-call") {
-    assert.match(step, FIRST_CALL, `${file} ${job} starts new work on a starting caller's first call only`);
-    assert.match(step, FIRST_CALL_PROJECT, `${file} ${job} projects the window on a starting caller's first call only`);
-  } else if (kind === "defer") {
-    assert.match(step, DEFER_INPUTS[file], `${file} ${job} defers only the runs a later run recovers`);
-    assert.equal(unquote(inputs["resolved-config"]), "${{ runner.temp }}/defer-config.json", `${file} ${job} reads the repository's override`);
-    assert.match(unquote(inputs["defer-job"]), /^[a-z0-9-]+$/, `${file} ${job} names its horizon key`);
-    assert.equal(inputs["defer-minutes"], undefined, `${file} ${job} reads its horizon from the config`);
-    assert.equal(inputs.budget, undefined, `${file} ${job} reads no start-gate floor`);
-    assert.equal(inputs.project, undefined, `${file} ${job} reads no start-gate floor`);
   } else {
     assert.equal(inputs.budget, undefined, `${file} ${job} checks the switches only`);
     assert.equal(inputs.project, undefined, `${file} ${job} checks the switches only`);
@@ -680,17 +660,19 @@ test("every gate in the workflows is classified, and only start gates read the b
       const kind = kindOf(file, job, index);
       assert.ok(kind, `${file} ${job}: a gate this test does not classify as start or switch`);
       seen.add(`${file} ${job} ${index}`);
-      assertClassifiedGate({ file, job, kind, step, inputs: gateInputs(step) });
+      assertClassifiedGate({ file, job, kind, inputs: gateInputs(step) });
     }
   }
   for (const [file, jobs] of Object.entries(GATES)) {
     for (const [job, kind] of Object.entries(jobs)) {
-      kindsOf(kind).forEach((_, index) => assert.ok(seen.has(`${file} ${job} ${index}`), `${file} ${job}: classified gate ${index + 1} has no step`));
+      kindsOf(kind).forEach((_, index) => {
+        assert.ok(seen.has(`${file} ${job} ${index}`), `${file} ${job}: classified gate ${index + 1} has no step`);
+      });
     }
   }
 });
 
-test("only defer gates defer, and no CI Status gate does", () => {
+test("no gate defers, and pr-require-checks.yml names no defer input", () => {
   const deferring = [];
   for (const file of readdirSync(WORKFLOWS).filter((name) => name.endsWith(".yml"))) {
     for (const { job, step } of gatesIn(file)) {
@@ -698,8 +680,7 @@ test("only defer gates defer, and no CI Status gate does", () => {
       if (inputs.defer !== undefined || inputs["defer-minutes"] !== undefined) deferring.push(`${file} ${job}`);
     }
   }
-  const expected = Object.entries(GATES).flatMap(([file, jobs]) => Object.entries(jobs).filter(([, kind]) => kindsOf(kind).includes("defer")).map(([job]) => `${file} ${job}`));
-  assert.deepEqual(deferring.sort(), expected.sort());
+  assert.deepEqual(deferring, []);
   assert.doesNotMatch(readFileSync(path.join(WORKFLOWS, "pr-require-checks.yml"), "utf8"), /^\s+defer(?:-minutes)?:/m, "pr-require-checks.yml is never paced");
 });
 
@@ -734,8 +715,8 @@ const budgetJobs = () =>
       const steps = stepsByJob(file)[job];
       const gates = (steps ?? []).flatMap((step, at) => (KILL_STEP.test(step) ? [at] : []));
       return kindsOf(kind)
-        .map((each, index) => ({ file, job, cause: each === "defer" ? "defer" : "budget", steps, at: gates[index] ?? gates[0], each }))
-        .filter(({ each }) => each === "start" || each === "admission" || each === "first-call" || each === "defer");
+        .map((each, index) => ({ file, job, steps, at: gates[index] ?? gates[0], each }))
+        .filter(({ each }) => each === "start");
     }),
   );
 
@@ -762,10 +743,10 @@ function splitTop(text, separator) {
   return parts.map((part) => part.trim());
 }
 
-function falseOnBudget(condition, skipped, cause = "budget", gate = "kill") {
+function falseOnBudget(condition, skipped, gate = "kill") {
   const falseAtom = (atom) => {
-    if (/^\(.*\)$/.test(atom)) return falseOnBudget(atom.slice(1, -1), skipped, cause, gate);
-    if (atom === `steps.${gate}.outputs.proceed == 'true'` || atom === `steps.${gate}.outputs.cause != '${cause}'`) return true;
+    if (/^\(.*\)$/.test(atom)) return falseOnBudget(atom.slice(1, -1), skipped, gate);
+    if (atom === `steps.${gate}.outputs.proceed == 'true'` || atom === `steps.${gate}.outputs.cause != 'budget'`) return true;
     const ref = /^steps\.([a-z0-9-]+)\.(?:(?:outcome|conclusion) (?:== 'success'|!= 'skipped')|outputs\.[a-z0-9-]+ (?:== '[^']+'|!= ''))$/.exec(atom);
     return Boolean(ref && skipped.has(ref[1]));
   };
@@ -774,13 +755,13 @@ function falseOnBudget(condition, skipped, cause = "budget", gate = "kill") {
 }
 
 test("a budget stop ends neutral: no step it runs fails the job or writes ::error", () => {
-  for (const { file, job, cause, steps, at } of budgetJobs()) {
+  for (const { file, job, steps, at } of budgetJobs()) {
     const skipped = new Set();
     const gate = /^ {8}id: ([a-z0-9-]+)$/m.exec(steps[at])?.[1];
     assert.ok(gate, `${file} ${job}: its budget gate has a step id`);
     for (const step of steps.slice(at + 1)) {
       const condition = /^ {8}if: (?:>-\n)?([\s\S]*?)\n {8}[a-z-]+:/m.exec(`${step}\n        end:`)?.[1] ?? "";
-      if (falseOnBudget(condition, skipped, cause, gate)) {
+      if (falseOnBudget(condition, skipped, gate)) {
         const id = /^ {8}id: ([a-z0-9-]+)$/m.exec(step)?.[1];
         if (id) skipped.add(id);
         continue;
@@ -795,8 +776,6 @@ test("the budget-stop reading of a step condition", () => {
   const skipped = new Set(["broker"]);
   assert.equal(falseOnBudget("steps.kill.outputs.proceed == 'true'", skipped), true);
   assert.equal(falseOnBudget("steps.kill.outputs.cause != 'budget'", skipped), true);
-  assert.equal(falseOnBudget("steps.kill.outputs.cause != 'budget'", skipped, "defer"), false, "a defer stop's cause is defer");
-  assert.equal(falseOnBudget("steps.kill.outputs.cause != 'defer'", skipped, "defer"), true);
   assert.equal(falseOnBudget("steps.broker.outcome == 'success' && inputs.x != ''", skipped), true, "a skipped step's success");
   assert.equal(falseOnBudget("steps.other.outcome == 'success'", skipped), false, "a step that ran");
   assert.equal(falseOnBudget("always() && steps.broker.outputs.pid != ''", skipped), true, "a skipped step's output is empty");

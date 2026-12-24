@@ -179,6 +179,7 @@ stage a.ts 'export const a=1\n'
 out="$(CLAUDECODE=1 check_without_biome)"
 expect "missing biome: an agent fails with the install command and the skip key" \
   "1|FAIL: biome missing. Install: $INSTALL_HINT
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while biome is missing: git -c checks.skipmissing=biome commit ..." "$?|$out"
 out="$(check_without_biome)"
 expect "missing biome: a person gets a notice and exit 0" "0|NOTICE: biome missing, so this check did not run. Install: $INSTALL_HINT" "$?|$out"

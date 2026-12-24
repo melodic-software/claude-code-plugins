@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-pr-contract-local.sh scripts/ci-squash-header-lines.sh scripts/ci-follow-ups-marker.sh scripts/lib/standards-cache.sh plugins/source-control/skills/pull-request/scripts/check-body-sections.sh plugins/source-control/hooks/pr-linkage-validator.sh docs/conventions/source-control.yaml
+# test-scope: scripts/check-pr-contract-local.sh scripts/ci-squash-header-lines.sh scripts/ci-follow-ups-marker.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk plugins/source-control/skills/pull-request/scripts/check-body-sections.sh plugins/source-control/hooks/pr-linkage-validator.sh docs/conventions/source-control.yaml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

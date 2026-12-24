@@ -48,70 +48,48 @@ make_repo "$r1"
 cat >"$r1/plugins/demo/skills/alpha/context/ok.md" <<'EOF'
 See [sub](../SKILL.md#sub-anchor) and `../SKILL.md` "Real heading".
 EOF
-out="$(run_check "$r1")" && rc=0 || rc=$?
-if ((rc == 0)); then ok "valid anchor and heading cites pass"; else bad "valid cites" "rc=$rc out=$out"; fi
+test_harness::expect_run 0 "valid anchor and heading cites pass" -- run_check "$r1"
 
 r2="$TMP_ROOT/r2"
 make_repo "$r2"
 cat >"$r2/plugins/demo/skills/alpha/context/bad-anchor.md" <<'EOF'
 See [gone](../SKILL.md#missing-anchor).
 EOF
-out="$(run_check "$r2")" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"#missing-anchor"* ]]; then ok "broken ../SKILL.md#anchor cite fails"; else bad "broken anchor" "rc=$rc out=$out"; fi
+test_harness::expect_run 1 "broken ../SKILL.md#anchor cite fails" \
+  "#missing-anchor" -- run_check "$r2"
 
 r3="$TMP_ROOT/r3"
 make_repo "$r3"
 cat >"$r3/plugins/demo/skills/alpha/context/bad-heading.md" <<'EOF'
 Per SKILL.md "Renamed section".
 EOF
-out="$(run_check "$r3")" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *'"Renamed section"'* ]]; then ok "broken SKILL.md heading cite fails"; else bad "broken heading" "rc=$rc out=$out"; fi
+test_harness::expect_run 1 "broken SKILL.md heading cite fails" \
+  '"Renamed section"' -- run_check "$r3"
 
 printf 'plugins/demo/skills/alpha/context/bad-heading.md 1\n' >"$r3/scripts/spoke-heading-cites-baselines/demo.txt"
-out="$(run_check "$r3")" && rc=0 || rc=$?
-if ((rc == 0)); then ok "exact baseline match passes"; else bad "baseline match" "rc=$rc out=$out"; fi
+test_harness::expect_run 0 "exact baseline match passes" -- run_check "$r3"
 
 printf '\nAlso SKILL.md "Another missing".\n' >>"$r3/plugins/demo/skills/alpha/context/bad-heading.md"
-out="$(run_check "$r3")" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"baseline allows 1"* ]]; then ok "count above baseline fails"; else bad "above baseline" "rc=$rc out=$out"; fi
+test_harness::expect_run 1 "count above baseline fails" \
+  "baseline allows 1" -- run_check "$r3"
 
 printf 'plugins/demo/skills/alpha/context/bad-heading.md 3\n' >"$r3/scripts/spoke-heading-cites-baselines/demo.txt"
-out="$(run_check "$r3")" && rc=0 || rc=$?
-if ((rc == 0)) && [[ "$out" == *"warning:"* ]] && [[ "$out" == *"lower the baseline count to 2"* ]]; then
-  ok "stale higher baseline warns without failing default --check"
-else
-  bad "stale higher baseline warning" "rc=$rc out=$out"
-fi
-out="$(run_check "$r3" --check --strict-stale)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"lower the baseline count to 2"* ]]; then
-  ok "stale higher baseline fails under --strict-stale"
-else
-  bad "stale higher baseline strict" "rc=$rc out=$out"
-fi
+test_harness::expect_run 0 "stale higher baseline warns without failing default --check" \
+  "warning:" "lower the baseline count to 2" -- run_check "$r3"
+test_harness::expect_run 1 "stale higher baseline fails under --strict-stale" \
+  "lower the baseline count to 2" -- run_check "$r3" --check --strict-stale
 
 printf 'plugins/demo/skills/alpha/context/ok.md 1\n' >"$r1/scripts/spoke-heading-cites-baselines/demo.txt"
-out="$(run_check "$r1")" && rc=0 || rc=$?
-if ((rc == 0)) && [[ "$out" == *"warning:"* ]] && [[ "$out" == *"remove the stale entry"* ]]; then
-  ok "stale 0-miss baseline entry warns without failing default --check"
-else
-  bad "stale 0-miss warning" "rc=$rc out=$out"
-fi
-out="$(run_check "$r1" --check --strict-stale)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"remove the stale entry"* ]]; then
-  ok "stale 0-miss baseline entry fails under --strict-stale"
-else
-  bad "stale 0-miss strict" "rc=$rc out=$out"
-fi
+test_harness::expect_run 0 "stale 0-miss baseline entry warns without failing default --check" \
+  "warning:" "remove the stale entry" -- run_check "$r1"
+test_harness::expect_run 1 "stale 0-miss baseline entry fails under --strict-stale" \
+  "remove the stale entry" -- run_check "$r1" --check --strict-stale
 
 cat >"$r1/plugins/demo/skills/alpha/context/new-broken.md" <<'EOF'
 Per SKILL.md "Brand new broken cite".
 EOF
-out="$(run_check "$r1")" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *'"Brand new broken cite"'* ]]; then
-  ok "new regression still fails strictly even when stale warning is also present"
-else
-  bad "regression alongside stale" "rc=$rc out=$out"
-fi
+test_harness::expect_run 1 "new regression still fails strictly even when stale warning is also present" \
+  '"Brand new broken cite"' -- run_check "$r1"
 rm -f "$r1/plugins/demo/skills/alpha/context/new-broken.md"
 
 r4="$TMP_ROOT/r4"
@@ -119,14 +97,13 @@ make_repo "$r4"
 cat >"$r4/plugins/demo/skills/alpha/context/anchors.md" <<'EOF'
 See [dir](../SKILL.md#output_dir), [ab](../SKILL.md#a--b), and cross-skill `skills/other/SKILL.md` "Other heading".
 EOF
-out="$(run_check "$r4")" && rc=0 || rc=$?
-if ((rc == 0)); then ok "underscore, double-hyphen, and cross-skill cites pass"; else bad "underscore/double-hyphen/cross-skill" "rc=$rc out=$out"; fi
+test_harness::expect_run 0 "underscore, double-hyphen, and cross-skill cites pass" -- run_check "$r4"
 
 cat >"$r4/plugins/demo/skills/alpha/context/typo.md" <<'EOF'
 See [typo](../SKILL.md#real-heading_typo) and SKILL.md "Fenced comment not a heading".
 EOF
-out="$(run_check "$r4")" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"#real-heading_typo"* ]] && [[ "$out" == *'"Fenced comment not a heading"'* ]]; then ok "underscore typo and fenced code comment cites fail"; else bad "typo/fenced" "rc=$rc out=$out"; fi
+test_harness::expect_run 1 "underscore typo and fenced code comment cites fail" \
+  "#real-heading_typo" '"Fenced comment not a heading"' -- run_check "$r4"
 
 r5="$TMP_ROOT/r5"
 make_repo "$r5"
@@ -192,38 +169,22 @@ if ((rc == 0)) && [[ ! -e "$r5/scripts/spoke-heading-cites-baselines/demo.txt" ]
 else
   bad "tighten no-add no-raise" "rc=$rc out=$out"
 fi
-out="$(run_check "$r5" --check)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *'"Unbaselined miss"'* ]] && [[ "$out" == *"baseline allows 1"* ]]; then
-  ok "--check still fails strictly on regressions after --tighten-baseline"
-else
-  bad "check after no-add no-raise" "rc=$rc out=$out"
-fi
+test_harness::expect_run 1 "--check still fails strictly on regressions after --tighten-baseline" \
+  '"Unbaselined miss"' "baseline allows 1" -- run_check "$r5" --check
 
 r6="$TMP_ROOT/r6"
 make_repo "$r6"
 printf 'plugins/demo/skills/alpha/context/bad.md 1\n' >"$r6/scripts/spoke-heading-cites-baselines/wrong-plugin.txt"
-out="$(run_check "$r6")" && rc=0 || rc=$?
-if ((rc == 2)) && [[ "$out" == *"demo.txt"* ]]; then
-  ok "row placed in mismatched plugin baseline file exits 2"
-else
-  bad "misplaced plugin row" "rc=$rc out=$out"
-fi
+test_harness::expect_run 2 "row placed in mismatched plugin baseline file exits 2" \
+  "demo.txt" -- run_check "$r6"
 
 r6b="$TMP_ROOT/r6b"
 make_repo "$r6b"
 printf '# empty\n' >"$r6b/scripts/spoke-heading-cites-baselines/demo.txt"
-out="$(run_check "$r6b")" && rc=0 || rc=$?
-if ((rc == 0)) && [[ "$out" == *"warning:"* ]] && [[ "$out" == *"empty baseline file"* ]]; then
-  ok "empty plugin baseline file warns without failing default --check"
-else
-  bad "empty plugin baseline warning" "rc=$rc out=$out"
-fi
-out="$(run_check "$r6b" --check --strict-stale)" && rc=0 || rc=$?
-if ((rc == 1)) && [[ "$out" == *"empty baseline file"* ]]; then
-  ok "empty plugin baseline file fails under --strict-stale"
-else
-  bad "empty plugin baseline strict" "rc=$rc out=$out"
-fi
+test_harness::expect_run 0 "empty plugin baseline file warns without failing default --check" \
+  "warning:" "empty baseline file" -- run_check "$r6b"
+test_harness::expect_run 1 "empty plugin baseline file fails under --strict-stale" \
+  "empty baseline file" -- run_check "$r6b" --check --strict-stale
 out="$(run_check "$r6b" --tighten-baseline)" && rc=0 || rc=$?
 if ((rc == 0)) && [[ ! -e "$r6b/scripts/spoke-heading-cites-baselines/demo.txt" ]]; then
   ok "--tighten-baseline removes empty plugin baseline file"
@@ -234,12 +195,8 @@ fi
 r7="$TMP_ROOT/r7"
 make_repo "$r7"
 : >"$r7/scripts/spoke-heading-cites-baseline.txt"
-out="$(run_check "$r7")" && rc=0 || rc=$?
-if ((rc == 2)) && [[ "$out" == *"spoke-heading-cites-baseline.txt"* ]]; then
-  ok "coexisting legacy flat baseline file and baseline directory exits 2"
-else
-  bad "legacy flat file coexistence" "rc=$rc out=$out"
-fi
+test_harness::expect_run 2 "coexisting legacy flat baseline file and baseline directory exits 2" \
+  "spoke-heading-cites-baseline.txt" -- run_check "$r7"
 
 r8="$TMP_ROOT/r8"
 make_repo "$r8"
@@ -247,11 +204,6 @@ cat >"$r8/plugins/demo/skills/alpha/context/bad-heading.md" <<'EOF'
 Per SKILL.md "Renamed section".
 EOF
 printf 'plugins/demo/skills/alpha/context/bad-heading.md 1\n' >"$r8/custom-baseline.txt"
-out="$(SPOKE_HEADING_CITES_BASELINE="$r8/custom-baseline.txt" run_check "$r8")" && rc=0 || rc=$?
-if ((rc == 0)); then
-  ok "explicit single-file SPOKE_HEADING_CITES_BASELINE env override stays supported"
-else
-  bad "single-file env override" "rc=$rc out=$out"
-fi
+SPOKE_HEADING_CITES_BASELINE="$r8/custom-baseline.txt" test_harness::expect_run 0 "explicit single-file SPOKE_HEADING_CITES_BASELINE env override stays supported" -- run_check "$r8"
 
 test_harness::report

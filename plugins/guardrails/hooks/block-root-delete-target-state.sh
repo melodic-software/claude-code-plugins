@@ -115,6 +115,7 @@ rdt_init_state() {
   RDT_TREE=()
   RDT_FW=()
   RDT_FQ=()
+  RDT_FSRC=()
   rdt_seg_feed=none
   rdt_feed_in=none
   rdt_prev=""

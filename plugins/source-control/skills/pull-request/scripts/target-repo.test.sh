@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO GITHUB_ACTIONS
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+unset GH_REPO GITHUB_ACTIONS
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 RESOLVER="${SCRIPT_DIR}/target-repo.sh"
 
-PASS=0
-FAIL=0
 WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
+
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 mkdir -p "$WORKDIR/bin"
 cat >"$WORKDIR/bin/gh" <<'STUB'
@@ -60,15 +60,8 @@ check() {
   err=$(env PATH="$WORKDIR/bin:$PATH" "$@" bash "$RESOLVER" --dir "$repo" "${extra[@]}" 2>&1 >"$WORKDIR/out")
   rc=$?
   out=$(<"$WORKDIR/out")
-  if [[ "$out" == "$want_out" && $rc -eq $want_rc && "$err" == *"$want_err"* ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc"
-    echo "       got     out='$out' exit=$rc err='$err'"
-    echo "       wanted  out='$want_out' exit=$want_rc err contains '$want_err'"
-    FAIL=$((FAIL + 1))
-  fi
+  assert_eq "$desc: exit status and stdout" "$want_rc:$want_out" "$rc:$out"
+  assert_contains "$desc: stderr" "$err" "$want_err"
 }
 
 FORK=$(make_repo fork origin=https://github.com/me/tool.git upstream=git@github.com:acme/tool.git)
@@ -124,13 +117,7 @@ checkw "a write inside GitHub Actions skips the push check" "$SINGLE" \
 check "a read of a repository the caller cannot push to still resolves" "$SINGLE" \
   "acme/tool" 0 "target repository: acme/tool" "STUB_VIEW_ERR=$NO_DEFAULT" STUB_NOPUSH=acme/tool
 usage_err=$(bash "$RESOLVER" --bogus 2>&1)
-if [[ $? -eq 2 && "$usage_err" == *"usage: target-repo.sh"* ]]; then
-  echo "PASS: an unknown argument is a usage error"
-  PASS=$((PASS + 1))
-else
-  echo "FAIL: an unknown argument is a usage error (got '$usage_err')"
-  FAIL=$((FAIL + 1))
-fi
+assert_exit "an unknown argument is refused" 2 "$?"
+assert_contains "an unknown argument prints the usage" "$usage_err" "usage: target-repo.sh"
 
-echo "target-repo.sh: ${PASS} passed, ${FAIL} failed"
-[[ $FAIL -eq 0 ]]
+[[ $FAILED -eq 0 ]] || exit 1

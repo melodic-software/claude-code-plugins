@@ -227,11 +227,11 @@ deny "gh issue artifact create with home path in body" "gh issue artifact create
 deny "gh discussion create with secret in body" "gh discussion create --title t --body 'leaked $TOK'" secret
 deny "gh_pr_artifact_publish helper with secret in body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file secret.md" secret
 deny "gh_pr_artifact_publish helper with home path in body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file path.md" path
-deny "gh_pr_artifact_publish helper with token in attach alt" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md --attach '$AHP/a.png#alt $TOK'" secret
+deny "gh_pr_artifact_publish helper with token in attach alt" "gh_pr_artifact_publish --pr 42 --name verdict --body-file plain.md --attach '$AHP/a.png#alt $TOK'" secret
 deny "gh_issue_artifact_publish helper with secret in body-file" "gh_issue_artifact_publish --issue 10 --name report --body-file secret.md" secret
 quiet "gh pr-artifact publish clean body" "gh pr-artifact publish 42 --name verdict --body 'all checks passed'"
 quiet "gh issue artifact create clean body" "gh issue artifact create 42 --name report --body 'mutation summary'"
-quiet "gh_pr_artifact_publish helper clean body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file clean.md"
+quiet "gh_pr_artifact_publish helper clean body-file" "gh_pr_artifact_publish --pr 42 --name verdict --body-file plain.md"
 
 printf '## Summary\n\n## suspectedBugs\n- race in cache\n' >"$WD/triage.md"
 printf 'Refers to org/my-private-repo#42 in notes.\n' >"$WD/priv.md"
@@ -383,16 +383,7 @@ rc=0
 bash "$HOOK" </dev/null >/dev/null 2>&1 || rc=$?
 assert_exit "empty stdin is a skip" 0 "$rc"
 expect "text that is not JSON fails closed" 2 --hook "$HOOK" --payload "not json"
-guard_invoke --hook "$HOOK" --payload '{"tool_name":"Bash","tool_input":"gh pr comment 1"}'
-assert_exit "a payload whose fields jq cannot read fails closed" 2 "$GUARD_RC"
-assert_eq "unreadable fields: the refusal says why" \
-  "BLOCKED: the hook payload could not be parsed." "$GUARD_ERR"
-assert_eq "unreadable fields: nothing on stdout" "" "$GUARD_OUT"
-guard_invoke --hook "$HOOK" --payload "$(jq -n '{tool_name:"Bash",tool_input:{command:"ls\u0000 -la"}}')"
-assert_exit "a NUL byte in a harmless command fails closed" 2 "$GUARD_RC"
-assert_eq "NUL byte: the refusal says why" \
-  "BLOCKED: the payload carries a NUL byte. Reissue the call without it." "$GUARD_ERR"
-assert_eq "NUL byte: nothing on stdout" "" "$GUARD_OUT"
+assert_payload_refusals '{"tool_name":"Bash","tool_input":"gh pr comment 1"}' --hook "$HOOK"
 expect "an over-length post holding a secret is refused" 2 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 1 --body '$TOK' $(printf 'x%.0s' {1..17000})")"
 
 mkdir -p "$TEST_TMPDIR/stub"

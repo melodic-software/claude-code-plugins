@@ -219,8 +219,7 @@ value outside the set is named and its layer dropped.
 A `pre-commit` git-hook entry, `comment-lint`, fails a comment a change adds outside the comment
 posture, or one a change leaves in place after removing the link or directive that let it pass. It
 detects and never edits; `/code-tidying:remove-comments` is the fix. Its files are byte copies of an
-engine that the publisher's CI runs too, so both judge a comment alike;
-[`git-hooks/engine-source.txt`](git-hooks/engine-source.txt) records the commit they come from.
+engine that the publisher's CI runs too, so both judge a comment alike.
 Pointer: the engine's source is [`melodic-software/standards`](https://github.com/melodic-software/standards/tree/main/components/lefthook/comment-lint).
 
 Seven team-file settings drive it, all read from `<home>/comment-policy.yaml`, or `conventions.commentPolicy`

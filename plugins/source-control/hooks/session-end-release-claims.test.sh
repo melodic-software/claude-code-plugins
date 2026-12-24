@@ -23,9 +23,6 @@ git config --file "$GLOBAL_CFG" worktreeroot.path "$ROOT"
 reason() {
   printf 'worktree-claim.sh: lane active on testhost session %s since 2026-11-01T00:00:00Z; unlock when the owning lane is done' "$1"
 }
-stanza() {
-  git -C "$1" worktree list --porcelain | awk -v RS= -v p="$2" 'index($0, p)'
-}
 claim_wt() {
   git -C "$1" worktree add -q "$2" -b "feat/${2##*/}" || exit 2
   git -C "$1" worktree lock --reason "$(reason "$3")" "$2" || exit 2
@@ -65,24 +62,24 @@ git -C "$OTHER_REPO" worktree lock "$ROOT/manual"
   source "$SCRIPT_DIR/../scripts/lib/worktree-facts.sh"
   worktree_claim_guard "$CWD_REPO" || exit 1
   run "$CWD_REPO" sess-end 8>&-
-  [[ "$(stanza "$CWD_REPO" mine-cwd)" == *"session sess-end since"* ]]
+  [[ "$(wt_stanza "$CWD_REPO" mine-cwd)" == *"session sess-end since"* ]]
 )
 assert_exit "a concurrent claim change keeps the ending session from unlocking the tree" 0 "$?"
 
 run "$CWD_REPO" sess-end
 assert_exit "the hook exits 0" 0 "$RC"
 assert_silent "a clean release prints nothing" "$OUT"
-assert_not_contains "the session's claim in the cwd repository is released" "$(stanza "$CWD_REPO" mine-cwd)" "locked"
-assert_not_contains "the session's claim under a configured root is released" "$(stanza "$OTHER_REPO" mine-root)" "locked"
-assert_not_contains "the session's claim on a worktree whose directory is gone is released" "$(stanza "$OTHER_REPO" mine-gone)" "locked"
-assert_contains "another session's claim stays" "$(stanza "$OTHER_REPO" foreign)" "session sess-other since"
-assert_contains "a session id sharing the prefix keeps its claim" "$(stanza "$OTHER_REPO" prefix)" "session sess-end-2 since"
-assert_contains "a manual reasonless lock stays" "$(stanza "$OTHER_REPO" manual)" "locked"
+assert_not_contains "the session's claim in the cwd repository is released" "$(wt_stanza "$CWD_REPO" mine-cwd)" "locked"
+assert_not_contains "the session's claim under a configured root is released" "$(wt_stanza "$OTHER_REPO" mine-root)" "locked"
+assert_not_contains "the session's claim on a worktree whose directory is gone is released" "$(wt_stanza "$OTHER_REPO" mine-gone)" "locked"
+assert_contains "another session's claim stays" "$(wt_stanza "$OTHER_REPO" foreign)" "session sess-other since"
+assert_contains "a session id sharing the prefix keeps its claim" "$(wt_stanza "$OTHER_REPO" prefix)" "session sess-end-2 since"
+assert_contains "a manual reasonless lock stays" "$(wt_stanza "$OTHER_REPO" manual)" "locked"
 
 git -C "$OTHER_REPO" worktree lock --reason "$(reason sess-end)" "$ROOT/mine-root"
 run "$CWD_REPO" 'bad id;rm'
 assert_exit "an invalid session id is a no-op" 0 "$RC"
-assert_contains "an invalid session id releases nothing" "$(stanza "$OTHER_REPO" mine-root)" "session sess-end since"
+assert_contains "an invalid session id releases nothing" "$(wt_stanza "$OTHER_REPO" mine-root)" "session sess-end since"
 
 OPTION_ROOT="$TEST_TMPDIR/option-root"
 DATA_DIR="$TEST_TMPDIR/plugin-data"
@@ -93,19 +90,19 @@ DATA_REPO="$(mkrepo)" || exit 2
 claim_wt "$DATA_REPO" "$DATA_DIR/worktrees/mine-data" sess-roots
 
 run "$CWD_REPO" sess-roots
-assert_contains "without the plugin root sources the option-root claim is out of reach" "$(stanza "$OPT_REPO" mine-option)" "session sess-roots since"
+assert_contains "without the plugin root sources the option-root claim is out of reach" "$(wt_stanza "$OPT_REPO" mine-option)" "session sess-roots since"
 run "$CWD_REPO" sess-roots CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT="$OPTION_ROOT" CLAUDE_PLUGIN_DATA="$DATA_DIR"
 assert_exit "the hook exits 0 with plugin root sources" 0 "$RC"
-assert_not_contains "the claim under the worktree_root plugin option is released" "$(stanza "$OPT_REPO" mine-option)" "locked"
-assert_not_contains "the claim under the plugin-data default root is released" "$(stanza "$DATA_REPO" mine-data)" "locked"
+assert_not_contains "the claim under the worktree_root plugin option is released" "$(wt_stanza "$OPT_REPO" mine-option)" "locked"
+assert_not_contains "the claim under the plugin-data default root is released" "$(wt_stanza "$DATA_REPO" mine-data)" "locked"
 
 git -C "$OPT_REPO" worktree lock --reason "$(reason sess-roots)" "$OPTION_ROOT/mine-option"
 run "$CWD_REPO" sess-roots CLAUDE_PLUGIN_OPTION_WORKTREE_ROOT='${user_config.worktree_root}'
-assert_contains "an unexpanded worktree_root placeholder scans nothing" "$(stanza "$OPT_REPO" mine-option)" "session sess-roots since"
+assert_contains "an unexpanded worktree_root placeholder scans nothing" "$(wt_stanza "$OPT_REPO" mine-option)" "session sess-roots since"
 
 run "$CWD_REPO" sess-end CLAUDE_PLUGIN_OPTION_SESSION_END_RELEASE_CLAIMS_ENABLED=false
 assert_exit "the disabled hook exits 0" 0 "$RC"
-assert_contains "the disabled hook releases nothing" "$(stanza "$OTHER_REPO" mine-root)" "session sess-end since"
+assert_contains "the disabled hook releases nothing" "$(wt_stanza "$OTHER_REPO" mine-root)" "session sess-end since"
 
 for name in 'quote"and\Xdir' $'tab\there'; do
   ESC_DIR="$TEST_TMPDIR/$name"
@@ -115,7 +112,7 @@ for name in 'quote"and\Xdir' $'tab\there'; do
   ESC_WT="$OUTSIDE/esc-${#name}"
   claim_wt "$ESC_DIR" "$ESC_WT" sess-esc
   run "$ESC_DIR" sess-esc
-  assert_not_contains "a claim in a cwd whose JSON escapes the path ($(printf '%q' "$name")) is released" "$(stanza "$ESC_DIR" "esc-${#name}")" "locked"
+  assert_not_contains "a claim in a cwd whose JSON escapes the path ($(printf '%q' "$name")) is released" "$(wt_stanza "$ESC_DIR" "esc-${#name}")" "locked"
 done
 
 WALK_REPO="$(mkrepo)" || exit 2
@@ -123,7 +120,7 @@ git -C "$WALK_REPO" worktree add -q "$OUTSIDE/walk-cwd" -b feat/walk-cwd
 claim_wt "$WALK_REPO" "$OUTSIDE/walk-claimed" sess-walk
 mkdir -p "$OUTSIDE/walk-cwd/deep/dir"
 run "$OUTSIDE/walk-cwd/deep/dir" sess-walk
-assert_not_contains "a claim reached only through a linked worktree's cwd subdirectory is released" "$(stanza "$WALK_REPO" walk-claimed)" "locked"
+assert_not_contains "a claim reached only through a linked worktree's cwd subdirectory is released" "$(wt_stanza "$WALK_REPO" walk-claimed)" "locked"
 
 TILDE_ROOT="$FAKE_HOME/tilde-root"
 LEGACY_ROOT="$TEST_TMPDIR/legacy-root"
@@ -136,8 +133,8 @@ INC_REPO="$(mkrepo)" || exit 2
 claim_wt "$INC_REPO" "$TILDE_ROOT/mine-tilde" sess-inc
 claim_wt "$INC_REPO" "$LEGACY_ROOT/mine-legacy" sess-inc
 run "$CWD_REPO" sess-inc
-assert_not_contains "a claim under a ~ root from an included file is released" "$(stanza "$INC_REPO" mine-tilde)" "locked"
-assert_not_contains "a claim under a legacy-key root from an included file is released" "$(stanza "$INC_REPO" mine-legacy)" "locked"
+assert_not_contains "a claim under a ~ root from an included file is released" "$(wt_stanza "$INC_REPO" mine-tilde)" "locked"
+assert_not_contains "a claim under a legacy-key root from an included file is released" "$(wt_stanza "$INC_REPO" mine-legacy)" "locked"
 
 ORDER_A="$TEST_TMPDIR/order-a" ORDER_B="$TEST_TMPDIR/order-b" OPT_ROOT="$TEST_TMPDIR/opt-root"
 mkdir -p "$ORDER_A" "$ORDER_B" "$OPT_ROOT"
@@ -153,15 +150,15 @@ for wt in "$ORDER_B/mine-b" "$OPT_ROOT/mine-opt"; do
   claim_wt "$ORDER_REPO" "$wt" sess-order
 done
 run "$CWD_REPO" sess-order
-assert_not_contains "a root an included file sets after its own include is honored" "$(stanza "$ORDER_REPO" mine-b)" "locked"
-assert_not_contains "a :(optional) root value is honored" "$(stanza "$ORDER_REPO" mine-opt)" "locked"
+assert_not_contains "a root an included file sets after its own include is honored" "$(wt_stanza "$ORDER_REPO" mine-b)" "locked"
+assert_not_contains "a :(optional) root value is honored" "$(wt_stanza "$ORDER_REPO" mine-opt)" "locked"
 
 BARE="$TEST_TMPDIR/bare.git"
 BARE_SEED="$(mkrepo)" || exit 2
 git clone -q --bare "$BARE_SEED" "$BARE"
 claim_wt "$BARE" "$OUTSIDE/bare-claimed" sess-bare
 run "$BARE" sess-bare
-assert_not_contains "a claim in a bare repository that is the cwd is released" "$(stanza "$BARE" bare-claimed)" "locked"
+assert_not_contains "a claim in a bare repository that is the cwd is released" "$(wt_stanza "$BARE" bare-claimed)" "locked"
 
 SHIM="$TEST_TMPDIR/shim"
 mkdir -p "$SHIM"
@@ -242,13 +239,13 @@ touch -t 200001010000 "$CACHE_FILE"
 git config --file "$FAKE_HOME/new.inc" worktreeroot.path "$NEW_ROOT"
 git config --file "$GLOBAL_CFG" --add include.path new.inc
 run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
-assert_not_contains "a config edit after the cache was written invalidates it, so the new root's claim is released" "$(stanza "$NEW_REPO" mine-new)" "locked"
+assert_not_contains "a config edit after the cache was written invalidates it, so the new root's claim is released" "$(wt_stanza "$NEW_REPO" mine-new)" "locked"
 
 git -C "$NEW_REPO" worktree lock --reason "$(reason sess-cache)" "$NEW_ROOT/mine-new"
 grep -v '^E$' "$CACHE_FILE" | grep -v "^R" >"$CACHE_FILE.cut"
 mv "$CACHE_FILE.cut" "$CACHE_FILE"
 run "$CWD_REPO" sess-cache CLAUDE_PLUGIN_DATA="$CACHE_DATA"
-assert_not_contains "a cache without its end marker is ignored and the roots are resolved again" "$(stanza "$NEW_REPO" mine-new)" "locked"
+assert_not_contains "a cache without its end marker is ignored and the roots are resolved again" "$(wt_stanza "$NEW_REPO" mine-new)" "locked"
 
 LINK_A="$TEST_TMPDIR/link-a" LINK_B="$TEST_TMPDIR/link-b"
 mkdir -p "$LINK_A" "$LINK_B"
@@ -261,7 +258,7 @@ LINK_REPO="$(mkrepo)" || exit 2
 claim_wt "$LINK_REPO" "$LINK_B/mine-link" sess-link
 ln -sfn b-target.inc "$FAKE_HOME/active.inc"
 run "$CWD_REPO" sess-link CLAUDE_PLUGIN_DATA="$CACHE_DATA"
-assert_not_contains "retargeting a symlinked include invalidates the cache, so the new root's claim is released" "$(stanza "$LINK_REPO" mine-link)" "locked"
+assert_not_contains "retargeting a symlinked include invalidates the cache, so the new root's claim is released" "$(wt_stanza "$LINK_REPO" mine-link)" "locked"
 
 WARM_DATA="$TEST_TMPDIR/warm-data"
 mkdir -p "$WARM_DATA/worktrees"
@@ -271,11 +268,11 @@ counted_run "$CWD_REPO" sess-warm CLAUDE_PLUGIN_DATA="$WARM_DATA" -- --warm-root
 assert_exit "--warm-roots exits 0" 0 "$RC"
 assert_file_exists "--warm-roots writes the roots cache" \
   "$WARM_DATA/$CACHE_NAME.cache"
-assert_contains "--warm-roots releases no claim" "$(stanza "$WARM_REPO" mine-warm)" "session sess-warm since"
+assert_contains "--warm-roots releases no claim" "$(wt_stanza "$WARM_REPO" mine-warm)" "session sess-warm since"
 counted_run "$CWD_REPO" sess-none CLAUDE_PLUGIN_DATA="$WARM_DATA"
 assert_eq "a no-claim exit after --warm-roots runs no git or realpath" "0" "$SPAWNS"
 run "$CWD_REPO" sess-warm CLAUDE_PLUGIN_DATA="$WARM_DATA"
-assert_not_contains "the exit after --warm-roots releases the session's claim" "$(stanza "$WARM_REPO" mine-warm)" "locked"
+assert_not_contains "the exit after --warm-roots releases the session's claim" "$(wt_stanza "$WARM_REPO" mine-warm)" "locked"
 counted_run "$CWD_REPO" sess-warm -- --warm-roots
 assert_exit "--warm-roots without a plugin data dir exits 0" 0 "$RC"
 assert_eq "--warm-roots without a plugin data dir runs no git or realpath" "0" "$SPAWNS"

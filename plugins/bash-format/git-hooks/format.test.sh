@@ -192,6 +192,7 @@ new_repo
 printf '%s\n' "$TABBED" >"$REPO/a.sh"
 git -C "$REPO" add a.sh
 expect "missing shfmt where a section opts in: an agent fails with the install command" "1|FAIL: shfmt missing. Install: $SF_INSTALL
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while shfmt is missing: git -c checks.skipmissing=shfmt commit ..." "$(CLAUDECODE=1 check_on_path "$WORK/no-shfmt")"
 expect "missing shfmt: a person gets a notice and exit 0" "0|NOTICE: shfmt missing, so this check did not run. Install: $SF_INSTALL" "$(check_on_path "$WORK/no-shfmt")"
 git -C "$REPO" config checks.skipmissing shfmt

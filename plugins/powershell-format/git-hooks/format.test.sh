@@ -225,12 +225,10 @@ function Invoke-Formatter {
     $ScriptDefinition
 }
 EOF
-moddir="$WORK/mods$n"
-command -v cygpath >/dev/null 2>&1 && moddir="$(cygpath -m "$moddir")"
 printf 'Get-Date\nGet-Stuck\n' >"$REPO/stuck.ps1"
 printf 'Get-Date\nGet-Host\n' >"$REPO/tidy.ps1"
 git -C "$REPO" add -A
-fake_first="$moddir$sep$(pwsh -NoProfile -NonInteractive -Command '$env:PSModulePath' | tr -d '\r')"
+fake_first="$(module_path_with "$WORK/mods$n")"
 NOTICE="NOTICE: stuck.ps1: PSScriptAnalyzer failed on PSUseConsistentWhitespace for lines this commit adds, so that rule did not finish there."
 expect "a skipped rule gives one notice, for its own file, and exit 0" "0||$NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
 printf 'Get-Date\nGet-Other\n' >"$REPO/other.ps1"
@@ -238,7 +236,8 @@ git -C "$REPO" add -A
 expect "any other error from the formatter still fails the commit, beside a skipped rule" \
   "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
 other.ps1: fake OTHER_ERROR
-$NOTICE" "$(PSModulePath="$fake_first" check "$REPO")"
+$NOTICE
+$BROKEN_FIX" "$(PSModulePath="$fake_first" check "$REPO")"
 
 new_repo
 printf "@{ IncludeRules = @('PSUseConsistentWhitespace') }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
@@ -249,13 +248,15 @@ printf 'Get-Date\nGet-Stuck\n' >"$REPO/stuck.ps1"
 git -C "$REPO" add -A
 expect "a throwing rule enabled only through IncludeRules still fails instead of skipping silently" \
   "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
-stuck.ps1: fake FIX_ERROR" "$(PSModulePath="$fake_first" check "$REPO")"
+stuck.ps1: fake FIX_ERROR
+$BROKEN_FIX" "$(PSModulePath="$fake_first" check "$REPO")"
 
 printf "@{ IncludeRules = @('PSUseConsistentWhitespace', 'PSAvoidUsingCmdletAliases'); Rules = @{ PSAvoidUsingCmdletAliases = @{ Enable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
 git -C "$REPO" add -A
 expect "a throwing IncludeRules rule beside another Rules entry still fails instead of skipping silently" \
   "1||powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
-stuck.ps1: fake FIX_ERROR" "$(PSModulePath="$fake_first" check "$REPO")"
+stuck.ps1: fake FIX_ERROR
+$BROKEN_FIX" "$(PSModulePath="$fake_first" check "$REPO")"
 
 new_repo
 printf "@{ Rules = @{ PSAlignAssignmentStatement = @{ Enable = \$true; CheckHashtable = \$true } } }\n" >"$REPO/PSScriptAnalyzerSettings.psd1"
@@ -419,6 +420,7 @@ git -C "$REPO" add a.ps1
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOPWSH" bash "$CHECK" 2>&1)"
 expect "missing pwsh: an agent fails with the install command and the skip key" \
   "1|FAIL: pwsh missing. Install: $INSTALL_HINT
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while pwsh is missing: git -c checks.skipmissing=pwsh commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$NOPWSH" bash "$CHECK" 2>&1)"
 expect "missing pwsh: a person gets a notice and exit 0" "0|NOTICE: pwsh missing, so this check did not run. Install: $INSTALL_HINT" "$?|$out"
@@ -436,6 +438,7 @@ INSTALL_MOD='pwsh -Command Install-Module PSScriptAnalyzer -Scope CurrentUser'
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "missing module: an agent fails with the install command" \
   "1|FAIL: PSScriptAnalyzer missing. Install: $INSTALL_MOD
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while PSScriptAnalyzer is missing: git -c checks.skipmissing=PSScriptAnalyzer commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "missing module: a person gets a notice and exit 0" "0|NOTICE: PSScriptAnalyzer missing, so this check did not run. Install: $INSTALL_MOD" "$?|$out"
@@ -449,7 +452,8 @@ expect "missing module: the file is untouched" "get-childitem ." "$(cat "$REPO/a
 printf '#!/usr/bin/env bash\necho "PSSA_ERROR a.ps1: boom"\nexit 4\n' >"$STUB/pwsh"
 out="$(cd "$REPO" && PATH="$STUB:$PATH" bash "$CHECK" 2>&1)"
 expect "a formatter error fails the entry and shows the error" "1|powershell-format: Invoke-Formatter failed under PSScriptAnalyzerSettings.psd1:
-a.ps1: boom" "$?|$out"
+a.ps1: boom
+$BROKEN_FIX" "$?|$out"
 
 cat >"$STUB/pwsh" <<EOF
 #!/usr/bin/env bash

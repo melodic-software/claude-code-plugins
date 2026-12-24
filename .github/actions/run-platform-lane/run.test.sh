@@ -19,12 +19,13 @@ trap 'rm -rf "$part_tmp"' EXIT
 mkdir "$part_tmp/dry"
 for lane in $lanes; do
   expected="$(awk -v l="$lane" '!/^[[:blank:]]*(#|$)/ && $1 == l { n++ } END { print n + 0 }' "$PLAN")"
-  out="$(cd "$ROOT" && LANE="$lane" STEPS_JSON="$all_steps" RUN_PLATFORM_LANE_DRY_RUN=1 bash "$RUNNER" 2>&1)"
+  rc=0
+  out="$(cd "$ROOT" && LANE="$lane" STEPS_JSON="$all_steps" RUN_PLATFORM_LANE_DRY_RUN=1 bash "$RUNNER" 2>&1)" || rc=$?
   printf '%s\n' "$out" >"$part_tmp/dry/$lane"
-  if [[ "$out" == *"run-platform-lane: executed ${expected} step(s) in ${lane}"* ]]; then
+  if [[ "$rc" -eq 0 && "$out" == *"run-platform-lane: executed ${expected} step(s) in ${lane}"* ]]; then
     ok "$lane dispatches all $expected planned step(s) cleanly"
   else
-    fail "$lane dispatch mismatch (expected $expected): $out"
+    fail "$lane dispatch mismatch (expected $expected, exit $rc): $out"
   fi
 done
 

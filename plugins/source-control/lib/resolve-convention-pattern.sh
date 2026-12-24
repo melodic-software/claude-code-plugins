@@ -173,22 +173,33 @@ automation_key_path() {
   esac
 }
 
+AUTOMATION_READ=" "
+AUTOMATION_RECORDS=""
+
 automation_lookup() {
   HAS=0
   VAL=""
   [ "$AUTOMATION_ACTIVE" -eq 1 ] || return 0
+  case "$AUTOMATION_READ" in
+    *" $1 "*)
+      lookup "$AUTOMATION_RECORDS" "$1"
+      return 0
+      ;;
+    *) ;;
+  esac
   automation_key_path "$1"
   [ -n "$AK_PATH" ] || return 0
   al_rc=0
   VAL="$(automation_conventions_get_line "$repo_root/$AUTOMATION_JSON_REL" "$AK_PATH")" || al_rc=$?
   case "$al_rc" in
-    0) HAS=1 ;;
-    1)
-      VAL=""
-      HAS=0
+    0)
+      HAS=1
+      AUTOMATION_RECORDS="$AUTOMATION_RECORDS$1$tab$VAL$nl"
       ;;
+    1) ;;
     *) disable "enforcement disabled: $AUTOMATION_JSON_REL $(automation_conventions_unread_reason "$al_rc" "$AK_PATH")." ;;
   esac
+  AUTOMATION_READ="$AUTOMATION_READ$1 "
 }
 
 if tracked_file "$TEAM_YAML_REL"; then
@@ -288,23 +299,20 @@ is_non_ere() {
   esac
 }
 
-automation_lookup "$key"
+lookup_in_team() {
+  automation_lookup "$1"
+  [ "$HAS" -eq 0 ] || return 0
+  check_yaml_key "$1"
+  lookup "$YAML_RECORDS" "$1"
+}
+
+lookup_in_team "$key"
 key_in_team="$HAS"
-if [ "$key_in_team" -eq 0 ]; then
-  check_yaml_key "$key"
-  lookup "$YAML_RECORDS" "$key"
-  key_in_team="$HAS"
-fi
 subject_in_team=1
 if [ "$key" = "pr_title_pattern" ] &&
   { [ "$key_in_team" -eq 0 ] || [ "$VAL" = "$PR_DEFERRAL" ]; }; then
-  automation_lookup subject_pattern
+  lookup_in_team subject_pattern
   subject_in_team="$HAS"
-  if [ "$subject_in_team" -eq 0 ]; then
-    check_yaml_key subject_pattern
-    lookup "$YAML_RECORDS" subject_pattern
-    subject_in_team="$HAS"
-  fi
 fi
 if [ "$key_in_team" -eq 0 ] || [ "$subject_in_team" -eq 0 ]; then
   resolve_neutral

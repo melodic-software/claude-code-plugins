@@ -3,22 +3,21 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-TEST_TMPDIR="$(mktemp -d)"
+# shellcheck source=../scripts/test-helpers.sh
+source "$SCRIPT_DIR/../scripts/test-helpers.sh"
+command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
+
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=gh-artifacts.sh
 source "$SCRIPT_DIR/gh-artifacts.sh"
 
-PASS=0
-FAIL=0
-assert_eq() {
-  local label="$1" want="$2" got="$3"
-  if [[ "$want" == "$got" ]]; then
-    ((++PASS))
-  else
-    printf 'FAIL: %s\n  want: %s\n   got: %s\n' "$label" "$want" "$got" >&2
-    ((++FAIL))
-  fi
+rejects() {
+  local label="$1"
+  shift
+  "$@" >/dev/null 2>&1
+  assert_exit "$1 rejects $label (rc 2)" 2 "$?"
 }
 
 mkdir -p "$TEST_TMPDIR/bin"
@@ -52,10 +51,6 @@ chmod +x "$TEST_TMPDIR/bin/gh"
 export GHX_BIN="$TEST_TMPDIR/bin/gh"
 export FAKE_GH_CALLS="$CALLS"
 CAPTURED_LIST="$SCRIPT_DIR/fixtures/gh-issue-artifact-list.json"
-command -v jq >/dev/null 2>&1 || {
-  printf 'gh-artifacts.test.sh: jq not on PATH; skipping\n' >&2
-  exit 0
-}
 
 : >"$CALLS"
 gh_pr_artifact_publish --pr 42 --name verification-evidence --type embedded_html --commit abc123 --body-file /tmp/e.md --repo o/r --attach /tmp/a.png
@@ -112,33 +107,20 @@ FAKE_GH_EXIT=1 gh_pr_artifact_publish --pr 42 --name v --body-file /tmp/e.md 2>/
 rc=$?
 assert_eq "preview publish failure degrades gracefully (exit 0)" "0" "$rc"
 
-gh_pr_artifact_publish --pr >/dev/null 2>&1
-rc=$?
-assert_eq "gh_pr_artifact_publish rejects missing operand without looping (rc 2)" "2" "$rc"
+rejects "missing operand without looping" \
+  gh_pr_artifact_publish --pr
+rejects "unsupported type plan" \
+  gh_pr_artifact_publish --pr 42 --name v --type plan --body-file /tmp/e.md
+rejects "trailing --attach without operand" \
+  gh_pr_artifact_publish --pr 42 --name v --body-file /tmp/e.md --attach
+rejects "missing operand without looping" \
+  gh_issue_artifact_publish --issue
+rejects "missing --name" \
+  gh_issue_artifact_publish --issue 10 --body-file /tmp/m.md
+rejects "invalid --type" \
+  gh_issue_artifact_publish --issue 10 --name report --type bogus --body-file /tmp/m.md
+rejects "unknown flag" \
+  gh_issue_artifact_publish --issue 10 --name report --body-file /tmp/m.md --unknown
 
-gh_pr_artifact_publish --pr 42 --name v --type plan --body-file /tmp/e.md >/dev/null 2>&1
-rc=$?
-assert_eq "gh_pr_artifact_publish rejects unsupported type plan (rc 2)" "2" "$rc"
-
-gh_pr_artifact_publish --pr 42 --name v --body-file /tmp/e.md --attach >/dev/null 2>&1
-rc=$?
-assert_eq "gh_pr_artifact_publish rejects trailing --attach without operand (rc 2)" "2" "$rc"
-
-gh_issue_artifact_publish --issue >/dev/null 2>&1
-rc=$?
-assert_eq "gh_issue_artifact_publish rejects missing operand without looping (rc 2)" "2" "$rc"
-
-gh_issue_artifact_publish --issue 10 --body-file /tmp/m.md >/dev/null 2>&1
-rc=$?
-assert_eq "gh_issue_artifact_publish rejects missing --name (rc 2)" "2" "$rc"
-
-gh_issue_artifact_publish --issue 10 --name report --type bogus --body-file /tmp/m.md >/dev/null 2>&1
-rc=$?
-assert_eq "gh_issue_artifact_publish rejects invalid --type (rc 2)" "2" "$rc"
-
-gh_issue_artifact_publish --issue 10 --name report --body-file /tmp/m.md --unknown >/dev/null 2>&1
-rc=$?
-assert_eq "gh_issue_artifact_publish rejects unknown flag (rc 2)" "2" "$rc"
-
-printf 'gh-artifacts.test.sh: %d passed, %d failed\n' "$PASS" "$FAIL"
-[[ $FAIL -eq 0 ]]
+printf '\n%d case(s), %d failure(s)\n' "$CASE_NUM" "$FAILED"
+[[ $FAILED -eq 0 ]]

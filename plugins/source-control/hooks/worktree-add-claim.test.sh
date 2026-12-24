@@ -16,10 +16,6 @@ TEST_TMPDIR="$(mktemp -d)" || exit 2
 UNRELATED="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR" "$UNRELATED"' EXIT
 
-wt_stanza() {
-  git -C "$1" worktree list --porcelain | awk -v RS= -v p="$2" 'index($0, p)'
-}
-
 REPO="$(mkrepo)" || exit 2
 EXT="$TEST_TMPDIR/external"
 mkdir -p "$EXT"
