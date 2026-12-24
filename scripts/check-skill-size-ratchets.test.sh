@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-skill-size-ratchets.sh scripts/check-skill-size-ratchets.py scripts/lib/sharded_baseline.py scripts/skill-size-ratchet-baselines/* scripts/spoke-size-exemptions.txt
+# test-scope: scripts/check-skill-size-ratchets.sh scripts/check-skill-size-ratchets.py scripts/lib/sharded_baseline.py scripts/skill-size-ratchet-baselines/* scripts/spoke-size-exemptions.txt scripts/lib/python-probe.sh pyproject.toml
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
