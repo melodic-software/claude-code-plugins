@@ -865,8 +865,14 @@ def read_config_at(
         return _models.PipelineConfig(base_sha, "off", None, None, None, (), loop_merge)
     values = _yaml._concern_values(text, list(_CONFIG_CONCERN_KEYS))
     if values is None:
+        refused = repo_config.subset_text(
+            _yaml.yaml_refusal(text, list(_CONFIG_CONCERN_KEYS)),
+            then=_THEN_UPDATE,
+            path=_types.CONFIG_PATH,
+        )
+        error = f"{_types.CONFIG_PARSE_ERROR}: {refused}"
         return _models.PipelineConfig(
-            base_sha, "off", None, None, None, (), loop_merge, "config-parse-error"
+            base_sha, "off", None, None, None, (), loop_merge, error
         )
     parser = _ConfigParser(text, values, notes)
     if parser.scalar(RETIRED_C2_KEY) not in (None, "false"):

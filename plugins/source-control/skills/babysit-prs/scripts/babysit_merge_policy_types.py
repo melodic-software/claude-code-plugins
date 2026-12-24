@@ -18,6 +18,7 @@ NOT_ASSESSED = "not-assessed"
 
 
 CONFIG_PATH = "docs/conventions/pr-pipeline.yaml"
+CONFIG_PARSE_ERROR = "config-parse-error"
 
 
 FLOOR_PATHS_KEY = "merge.diff-check.floor-paths"
