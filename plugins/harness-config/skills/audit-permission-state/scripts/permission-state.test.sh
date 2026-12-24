@@ -21,7 +21,7 @@ FX="$TEST_TMPDIR/fx"
 mkdir -p "$FX/proj/.claude" "$FX/home/.claude" "$FX/policy/managed-settings.d" "$FX/startdir/.claude"
 jq -n '{permissions:{allow:["Bash(git status)"],deny:["WebFetch"]}}' >"$FX/proj/.claude/settings.json"
 jq -n '{permissions:{allow:["Bash(npm test)"]}}' >"$FX/proj/.claude/settings.local.json"
-jq -n '{permissions:{allow:["Bash(python*)"]}}' >"$FX/home/.claude/settings.json"
+jq -n '{permissions:{allow:["Bash(python*)"],defaultMode:"plan"}}' >"$FX/home/.claude/settings.json"
 jq -n '{permissions:{deny:["Read(./.env)"]}}' >"$FX/policy/managed-settings.json"
 jq -n '{permissions:{ask:["Bash(rm *)"]}}' >"$FX/policy/managed-settings.d/20-second.json"
 jq -n '{permissions:{ask:["Bash(dd *)"]}}' >"$FX/policy/managed-settings.d/10-first.json"
@@ -168,7 +168,7 @@ assert_contains "and the skip is announced" "$OUT_NOREG" "'reg' is not on PATH"
 assert_contains "portable core still read: base file" "$OUT_NOREG" "managed file present"
 assert_contains "portable core still read: drop-in dir" "$OUT_NOREG" "managed dropin-dir present"
 assert_contains "other scopes unaffected" "$OUT_NOREG" "rule user settings allow Bash(python*)"
-assert_contains "configuration keys are still read" "$OUT_NOREG" "$(fx_env bash "$SCRIPT" | grep -m1 '^conf ')"
+assert_contains "configuration keys are still read" "$OUT_NOREG" 'conf user settings defaultMode "plan"'
 
 cp "$SCRIPT" "$TEST_TMPDIR/permission-state.sh"
 rc=0
