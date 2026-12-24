@@ -10,7 +10,7 @@ import sys
 import tarfile
 import time
 from concurrent.futures import ThreadPoolExecutor
-from itertools import repeat
+from itertools import count, repeat
 from pathlib import Path
 from typing import Any
 
@@ -23,6 +23,7 @@ SEED = {
     "src/a.js": "a\n",
     "sub/a.txt": "a\n",
 }
+UNCHECKED = re.compile(r"did not run|\bunchecked\b|\bnot checked\b|without that check")
 IGNORED = (".work/notes.md", "node_modules/a/index.js", "dist/a.js", "build/a.o")
 
 
@@ -109,20 +110,22 @@ def verdict(code: int, out: str, err: str) -> str | None:
         return "REFUSED " + (err.strip() or "exit 2")
     if re.search(r'"permissionDecision"\s*:\s*"(deny|ask)"', out):
         return f"REFUSED {json.loads(out)['hookSpecificOutput']['permissionDecisionReason']}"
-    if code or "did not run" in out + err:
+    if code or UNCHECKED.search(out + err):
         return f"NOT RUN exit {code}: {(err + out).strip()}"
     return None
 
 
 def judge(
-    call: dict[str, Any], rows: list[dict[str, Any]], root: str, home: str
+    index: int, call: dict[str, Any], rows: list[dict[str, Any]], root: str, home: str
 ) -> tuple[str | None, float]:
-    cwd = call["cwd"] if Path(call["cwd"]).is_dir() else TMP
+    cwd = call["cwd"]
+    if call.get("lost") or not Path(cwd).is_dir():
+        return "NOT RUN the container does not hold the folder of this call", 0.0
     payload = {
         "hook_event_name": "PreToolUse",
-        "session_id": "replay",
+        "session_id": f"replay-{index}",
         "permission_mode": "auto",
-        "cwd": call["cwd"],
+        "cwd": cwd,
         "tool_name": call["tool"],
         "tool_input": call["input"],
     }
@@ -172,8 +175,8 @@ def judge_all(
     hooks = json.loads(Path(root, "hooks/hooks.json").read_text(encoding="utf-8"))
     rows, home = hooks["hooks"]["PreToolUse"], setting["home"]
     with ThreadPoolExecutor(jobs) as pool:
-        calls = setting["calls"]
-        return list(pool.map(judge, calls, repeat(rows), repeat(root), repeat(home)))
+        same = (repeat(rows), repeat(root), repeat(home))
+        return list(pool.map(judge, count(), setting["calls"], *same))
 
 
 def main() -> None:

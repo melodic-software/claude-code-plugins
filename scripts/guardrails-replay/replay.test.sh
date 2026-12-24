@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# test-scope: scripts/guardrails-replay/*
+# test-scope: scripts/guardrails-replay/* scripts/assemble-plugins.sh scripts/plugin-bundles/* scripts/*.txt
+# test-scope: lib/* docs/contracts/* plugins/guardrails/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GIT_INDEX_FILE
 

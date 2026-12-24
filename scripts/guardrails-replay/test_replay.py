@@ -13,6 +13,7 @@ import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -29,6 +30,15 @@ PERSON = re.compile(r"(?:/(?:home|Users)/|\bUsers\\+)([^/\\\s'\"]+)")
 OWNER = re.compile(
     r"(?:\brepos/(?:github\.com/)?|\bgithub\.com[/:](?!repos/)|\bworktrees/"
     r"|(?:-R|--repo)[ =]['\"]?)([\w.-]+)"
+)
+
+MERGE_NOTICE = (
+    "guardrails merge-guard: could not check o/r#5 for unresolved review threads"
+    " (gh is not on PATH), so this merge will run unchecked."
+)
+DISABLE_NOTICE = (
+    "guardrails block-lane-pr-disable-auto: gh is not on PATH, so the author of the"
+    " pull request this auto-merge disable targets was not checked."
 )
 
 
@@ -84,6 +94,8 @@ class TranscriptTest(unittest.TestCase):
             entry("2026-01-02T00:00:00Z", "Bash", "new"),
             entry("2026-01-02T00:00:01Z", "Bash", "new"),
             entry("2026-01-02T00:00:02Z", "Read", "other tool"),
+            entry("2026-01-02T00:00:03Z", "Monitor", "watch"),
+            entry("2026-01-02T00:00:04Z", "mcp__github__push_files", "push"),
             '{"message": {"content": "tool_use"}}',
             '{"type": "tool_use" cut off',
         ]
@@ -92,7 +104,14 @@ class TranscriptTest(unittest.TestCase):
             path = Path(folder, "project/session.jsonl")
             path.write_text("\n".join(lines), encoding="utf-8")
             calls = replay.read_transcripts(Path(folder), "2026-01-02")
-        self.assertEqual(calls, [bash("new")])
+        self.assertEqual(
+            calls,
+            [
+                bash("new"),
+                {**bash("watch"), "tool": "Monitor"},
+                {**bash("push"), "tool": "mcp__github__push_files"},
+            ],
+        )
 
 
 class SettingTest(unittest.TestCase):
@@ -130,6 +149,29 @@ class SettingTest(unittest.TestCase):
             self.assertTrue(Path(demo, ".work/notes.md").exists())
             self.assertTrue(Path(demo, "docs/notes.md").exists())
 
+    def test_a_call_in_a_repository_outside_the_home_folder_is_lost(self) -> None:
+        with tempfile.TemporaryDirectory() as folder, patch.object(replay, "TMP", "/x"):
+            home, repo = f"{folder}/home", f"{folder}/workspace/demo"
+            Path(repo, ".git").mkdir(parents=True)
+            Path(repo, "docs").mkdir()
+            edit = {"tool": "Edit", "cwd": home, "input": {"file_path": f"{repo}/a"}}
+            for call, wanted in (
+                (edit, True),
+                (bash("ls", f"{repo}/docs"), True),
+                (bash(f"cd {repo} && ls", home), True),
+                (bash("ls", f"{folder}/gone"), True),
+                (bash("ls", folder), False),
+                (bash("ls", home), False),
+                (bash("ls", f"{home}/gone"), False),
+            ):
+                with self.subTest(call):
+                    setting = replay.make_setting([call], {"home": home})
+                    self.assertEqual(setting["calls"], [{**call, "lost": wanted}])
+
+    def test_reads_only_text_as_a_command(self) -> None:
+        call = {"tool": "mcp__x__run", "cwd": "/tmp", "input": {"command": ["ls"]}}
+        self.assertEqual(replay.make_setting([call], {"home": "/x"})["trees"], {})
+
 
 class JudgeTest(unittest.TestCase):
     def judge_with(self, hook: str, call: dict[str, Any]) -> tuple[str | None, str]:
@@ -158,12 +200,34 @@ class JudgeTest(unittest.TestCase):
             (f"echo '{said}'", "REFUSED no", "refuse"),
             ("echo broken >&2; exit 1", "NOT RUN exit 1: broken", "not run"),
             ("echo the check did not run", None, "not run"),
+            (f"echo '{MERGE_NOTICE}'", "gh is not on PATH", "not run"),
+            (f"echo '{DISABLE_NOTICE}'", "was not checked", "not run"),
             ("exec sleep 9", "NOT RUN timeout", "not run"),
         ):
             with self.subTest(hook):
                 found, _ = self.judge_with(hook, bash("ls"))
                 self.assertEqual(replay.state(found), state)
                 self.assertIn(reason or "NOT RUN", found or "")
+
+    def test_a_call_without_its_folder_is_not_judged(self) -> None:
+        for call in ({**bash("ls"), "lost": True}, bash("ls", "/no/such/folder")):
+            with self.subTest(call):
+                reason, seen = self.judge_with("exit 2", call)
+                self.assertEqual(replay.state(reason), "not run")
+                self.assertEqual(seen, "")
+
+    def test_each_call_has_its_own_session(self) -> None:
+        with tempfile.TemporaryDirectory() as root:
+            Path(root, "hooks").mkdir()
+            row = {"hooks": [{"command": "cat >&2; exit 2"}]}
+            hooks = json.dumps({"hooks": {"PreToolUse": [row]}})
+            Path(root, "hooks/hooks.json").write_text(hooks, encoding="utf-8")
+            setting = {"home": root, "calls": [bash("ls"), bash("ls")]}
+            found = judge.judge_all(setting, root, 2)
+        said = [
+            json.loads((reason or "").removeprefix("REFUSED ")) for reason, _ in found
+        ]
+        self.assertEqual(len({payload["session_id"] for payload in said}), 2)
 
     def test_a_row_for_another_tool_stays_out(self) -> None:
         reason, _ = self.judge_with("exit 2", {**bash("ls"), "tool": "Monitor"})
@@ -176,6 +240,7 @@ class BoxTest(unittest.TestCase):
         line = " ".join(argv[: argv.index(replay.IMAGE)])
         for sealed in (
             "--network none",
+            "--log-driver none",
             "--read-only",
             "--cap-drop ALL",
             "--security-opt no-new-privileges",

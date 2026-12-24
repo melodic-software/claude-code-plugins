@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Judge tool calls with one or two builds of the guardrails plugin. No judged call is ever run.
 
-The hooks run in a container without network, host folders or credentials.
+The hooks run in a container without network, host folders or credentials. This checkout's own
+assembler puts a build together on the host; of the build itself it only copies files.
 Recorded calls are private: results go only to the ignored folder .work/guardrails-replay.
-pwsh is not in the image because no hook starts it. GitHub cannot be reached, so a guard that
-asks it (a merge, for example) refuses the call.
+pwsh is not in the image because no hook starts it. GitHub cannot be reached, so a call that a
+guard must ask it about (a merge, for example) counts as "did not run", unless the guard refuses it.
+So does a call in a repository outside the home folder, which the container does not rebuild.
 """
 
 from __future__ import annotations
@@ -22,7 +24,7 @@ from collections import Counter
 from datetime import UTC, datetime
 from functools import cache
 from pathlib import Path
-from posixpath import normpath
+from posixpath import join, normpath
 from typing import Any
 
 HERE = Path(__file__).resolve().parent
@@ -30,8 +32,10 @@ REPO = HERE.parents[1]
 OUT = REPO / ".work/guardrails-replay"
 MADE_UP = HERE / "made-up-calls.jsonl"
 IMAGE = "guardrails-replay-box"
-SOURCES = ("lib", "scripts", "docs/contracts", "plugins/guardrails")
-TOOLS = ("Bash", "PowerShell", "Write", "Edit")
+SOURCES = ("lib", "scripts/*.txt", "docs/contracts", "plugins/guardrails")
+TOOLS = re.compile(
+    "Bash|PowerShell|Write|Edit|NotebookEdit|Monitor|Artifact|mcp__.+", re.DOTALL
+)
 TMP = "/tmp"  # noqa: S108  # false-positive: names a folder inside the container, never a file made here
 SPLIT = "{+}"
 WARNING = (
@@ -68,7 +72,7 @@ def build_folder(build: str, work: Path) -> Path:
         )
     with tarfile.open(fileobj=io.BytesIO(source)) as tar:
         tar.extractall(work, filter="data")
-    assemble = ["bash", work / "scripts/assemble-plugins.sh", "--plugin", "guardrails"]
+    assemble = ["bash", REPO / "scripts/assemble-plugins.sh", "--plugin", "guardrails"]
     output(*assemble, "--out-dir", "out", "--root", work)
     return work / "out/plugins/guardrails"
 
@@ -109,8 +113,14 @@ def calls_in(line: str, since: str) -> list[Call]:
             "input": block.get("input") or {},
         }
         for block in blocks
-        if block.get("type") == "tool_use" and block.get("name") in TOOLS
+        if block.get("type") == "tool_use" and TOOLS.fullmatch(block.get("name") or "")
     ]
+
+
+def subject(call: Call) -> str:
+    keys = ("command", "file_path", "notebook_path")
+    found = (call["input"].get(key) for key in keys)
+    return next((text for text in found if text and isinstance(text, str)), "")
 
 
 def words(text: str, home: str) -> list[str]:
@@ -128,7 +138,7 @@ def inside(paths: set[str], home: str) -> set[str]:
 
 def bases(call: Call, home: str) -> list[str]:
     found = [call["cwd"]]
-    command = call["input"].get("command") or ""
+    command = subject(call)
     for target in re.findall(r"\b(?:cd|git -C) ([^\s;&|)]+)", command):
         for folder in words(target, home)[:1]:
             found.append(folder if folder[0] == "/" else f"{found[-1]}/{folder}")
@@ -136,19 +146,33 @@ def bases(call: Call, home: str) -> list[str]:
 
 
 def folders(call: Call, home: str) -> set[str]:
-    text = call["input"].get("command") or call["input"].get("file_path") or ""
+    text = subject(call)
     full = {word for word in words(text, home) if word[0] == "/"}
     return inside(full | set(bases(call, home)), home)
 
 
 def mentioned(call: Call, home: str, part: str = "") -> set[str]:
-    text = part or call["input"].get("command") or call["input"].get("file_path") or ""
+    text = part or subject(call)
     relative = [f"{base}/" for base in bases(call, home)]
     found: set[str] = set()
     for word in words(text, home):
         starts = [""] if word[0] == "/" else relative
         found |= {f"{start}{word}" for start in starts}
     return inside(found, home)
+
+
+def lost(call: Call, home: str) -> bool:
+    """Whether the call depends on a folder that the container does not rebuild."""
+    named = [] if "command" in call["input"] else [join(call["cwd"], subject(call))]
+    outside = [
+        Path(path)
+        for path in map(normpath, bases(call, home) + named)
+        if not f"{path}/".startswith((f"{home}/", f"{TMP}/"))
+    ]
+    if any(Path(f, ".git").exists() for p in outside for f in (p, *p.parents)):
+        return True
+    cwd = Path(normpath(call["cwd"]))
+    return cwd in outside and not cwd.is_dir()
 
 
 @cache
@@ -160,8 +184,12 @@ def names_in(folder: str) -> frozenset[str]:
 
 
 def present(call: Call, home: str) -> set[str]:
-    files = mentioned(call, home) if call["tool"] == "Edit" else set[str]()
-    command = call["input"].get("command") or ""
+    files = (
+        mentioned(call, home)
+        if call["tool"] in ("Edit", "NotebookEdit")
+        else set[str]()
+    )
+    command = subject(call)
     for moved in re.findall(r"\bmv\s+(?:-\S+\s+)*((?:[^\s;|&]+\s+)+)[^\s;|&]", command):
         files |= {p for p in mentioned(call, home, moved) if Path(p).suffix}
     for path in mentioned(call, home):
@@ -233,7 +261,13 @@ def make_setting(calls: list[Call], given: dict[str, Any]) -> dict[str, Any]:
         "files": sorted(files),
         "directories": directories,
         "dirty": given.get("dirty", []),
-        "calls": [{k: call[k] for k in ("tool", "cwd", "input")} for call in calls],
+        "calls": [
+            {
+                **{k: call[k] for k in ("tool", "cwd", "input")},
+                "lost": lost(call, home),
+            }
+            for call in calls
+        ],
     }
 
 
@@ -244,6 +278,7 @@ def box(home: str, jobs: int) -> list[str]:
         "/opt:size=512m,mode=1777",
     ]
     argv = ["docker", "run", "--rm", "--interactive", "--init", "--network", "none"]
+    argv += ["--log-driver", "none"]
     argv += ["--read-only", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"]
     argv += ["--user", "1000:1000", "--pids-limit", "2048", "--memory", "6g"]
     argv += ["--cpus", str(jobs), *(word for t in tmpfs for word in ("--tmpfs", t))]
