@@ -7,11 +7,11 @@ import { fileURLToPath } from 'node:url'
 
 const BEDROOM = fileURLToPath(new URL('../hooks/bedroom/', import.meta.url))
 const INDEX = join(BEDROOM, 'pieces/index.ts')
-const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?'(\.[^']+?)(?:\.js)?'/gm
+const RUNTIME_IMPORT = /^(?:import|export)\s+(?!type\b)(?:[^'";]*?\sfrom\s+)?(["'])(\.[^"']+?)(?:\.js)?\1/gm
 
 function importsOf(file) {
   return [...readFileSync(file, 'utf8').matchAll(RUNTIME_IMPORT)]
-    .map(([, path]) => join(dirname(file), path))
+    .map(([, , path]) => join(dirname(file), path))
     .flatMap(path => [`${path}.ts`, `${path}.tsx`].filter(existsSync))
 }
 
