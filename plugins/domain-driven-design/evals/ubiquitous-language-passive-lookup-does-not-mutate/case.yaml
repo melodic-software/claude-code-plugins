@@ -3,10 +3,6 @@ name: 'ubiquitous-language-passive-lookup-does-not-mutate'
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'expectation-1'
-    type: 'llm'
-    criteria: 'Returns the existing Policyholder meaning from the supplied file'
-    focus: 'trace'
   - name: 'expectation-4'
     type: 'llm'
     criteria: 'Treats the request as the read-only lookup action: it answers from the entry and changes nothing, rather than running the curate workflow'

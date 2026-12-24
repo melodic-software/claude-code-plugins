@@ -1,4 +1,4 @@
-import { AV, KIND_LABEL, KIND_REQ, clipWords, domainOf, plural, resetFor, smooth, sync } from "./dom-utils.js";
+import { AV, KIND_LABEL, KIND_REQ, clipWords, domainOf, plural, resetFor, setKids, smooth, sync } from "./dom-utils.js";
 import { icon } from "./icons.js";
 
 const kindLabel = kind => KIND_LABEL[kind] || "Research";
@@ -121,12 +121,8 @@ export function initThreadDiscussion(ctx) {
   }
   function fillThNote(li, a, q) {
     const k = li._k, v = (q.variants || []).find(x => x.id === a.variant), who = youOr(a.cid, a.name);
-    const hk = [a.cid, a.name, v?.label, a.ts].join("|");
-    if (k.head._k !== hk) {
-      k.head._k = hk;
-      const [na, nn, nt] = whoLine(a.cid, a.name, a.ts); nn.textContent = `${who} on ${v ? v.label : "a variant"}`;
-      k.head.replaceChildren(E("span", "vf-chip vf-chip-quiet", "Note"), na, nn, nt);
-    }
+    const [na, nn, nt] = whoLine(a.cid, a.name, a.ts); nn.textContent = `${who} on ${v ? v.label : "a variant"}`;
+    setKids(k.head, [E("span", "vf-chip vf-chip-quiet", "Note"), na, nn, nt]);
     k.text.textContent = a.text;
     k.go.href = Core.pageLink(`/proto/${q.id}`, { v: a.variant, n: a.id });
     k.go.setAttribute("aria-label", `Show ${who === "You" ? "your" : `${who}'s`} note on the prototype, in a new tab`);
@@ -212,7 +208,7 @@ export function initThreadDiscussion(ctx) {
     k.srcs.hidden = !x.sources?.length;
     k.full.hidden = !x.report;
     const by = Core.answersFor(q.id).filter(a => (a.cites || []).includes(x.id));
-    const ck = by.map(a => a.cid + ":" + a.name).join(",");
+    const ck = by.map(a => a.cid + ":" + disp(a.name)).join(",");
     if (k.citedBy._ck !== ck) {
       k.citedBy._ck = ck;
       k.citedBy.replaceChildren();

@@ -1,8 +1,13 @@
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   clearCapturedData,
   DEFAULT_VIDEO_PLAYER_SELECTOR,
+  extractFrames,
   getCapturedData,
   getHlsUrl,
   getTranscript,
@@ -379,6 +384,28 @@ describe("hotmart player module", () => {
     });
   });
 
+  describe("extractFrames", () => {
+    it("should seek at the configured intervalFps and record each frame's time", async () => {
+      vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      const outputDir = mkdtempSync(join(tmpdir(), "hotmart-frames-"));
+      const frame = {
+        url: () => "https://player.hotmart.com/embed/abc",
+        evaluate: async () => "data:image/png;base64,AAAA",
+      };
+      try {
+        const page = { ...makeMockPage(), frames: () => [frame] };
+        const result = await extractFrames(page, 100, outputDir, { intervalFps: "1/30" });
+
+        expect(result.count).toBe(3);
+        const times = JSON.parse(readFileSync(join(outputDir, "frame-times.json"), "utf8"));
+        expect(Object.values(times).map((time) => time.timestampSec)).toEqual([30, 60, 90]);
+      } finally {
+        rmSync(outputDir, { recursive: true, force: true });
+        vi.restoreAllMocks();
+      }
+    });
+  });
+
   describe("preparePage HLS readers", () => {
     const master = "https://cdn.hotmart.com/master.m3u8?token=abc";
     const subtitles = "https://cdn.hotmart.com/textstream_eng.m3u8?token=abc";
@@ -432,6 +459,23 @@ describe("hotmart player module", () => {
       expect(write.mock.calls.join("")).toContain(`    HLS data: master=found, ${log}`);
       expect(result).toMatchObject({ hlsMasterUrl: master, subtitleSegments: segments });
       expect(getHlsUrl(page)).toBe(master);
+    });
+
+    it("should wait up to manifestTimeoutMs for the player to expose its HLS data", async () => {
+      vi.spyOn(process.stdout, "write").mockReturnValue(true);
+      const video = { closest: () => null };
+      const page = makePlayerPage({ video });
+      const [frame] = page.frames();
+      let waitedMs = 0;
+      frame.waitForTimeout = async (ms) => {
+        waitedMs += ms;
+        if (waitedMs > 4000) video._hls = hls;
+      };
+
+      expect(await preparePage(page, "eng", 1000)).toMatchObject({ hlsMasterUrl: null });
+      expect(waitedMs).toBe(3000);
+      waitedMs = 0;
+      expect(await preparePage(page, "eng", 15000)).toMatchObject({ subtitleSegments: 1 });
     });
 
     it("should report none when no reader finds a URL", async () => {

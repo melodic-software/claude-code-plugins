@@ -236,7 +236,7 @@ def _issue_status_config(text: str) -> IssueStatusConfig | None:
     """The `models.issue-status` block of a pipeline document, read once per
     document from its `yaml_records`: None when it has none, and an
     `IssueStatusConfig` whose `error` names the fault when the block or the
-    document cannot be read whole."""
+    document cannot be read whole. A failed read of the document is not kept."""
     if "issue-status" not in text:
         return None
     if text not in _ISSUE_STATUS:
@@ -244,7 +244,7 @@ def _issue_status_config(text: str) -> IssueStatusConfig | None:
             rows = _records_below(text, _models.ISSUE_STATUS_KEY)
             _ISSUE_STATUS[text] = _issue_status_rows(rows) if rows else None
         except _types.PolicyReadError as exc:
-            _ISSUE_STATUS[text] = _models.IssueStatusConfig(0, (), (), (), str(exc))
+            return _models.IssueStatusConfig(0, (), (), (), str(exc))
     return _ISSUE_STATUS[text]
 
 

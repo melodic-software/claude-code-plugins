@@ -139,6 +139,13 @@ test("a sync.yaml entry without seeded_break fails", () => {
   assert.match(r.fails.join("\n"), /seeded_break: missing/);
 });
 
+test("a sync.yaml entry whose keys are null reports each key once, as missing", () => {
+  const keys = ["id", "covers", "commit", "command", "seeded_break"];
+  const r = check(repo({ sync: `checks:\n  - ${keys.map((k) => `${k}: null`).join("\n    ")}\n` }).root);
+  assert.equal(r.code, 1, r.out);
+  assert.deepEqual(r.fails, keys.map((k) => `FAIL "formal-lock": sync.yaml: checks[0]: ${k}: missing`));
+});
+
 test("a sync.yaml commit that is not a full commit id fails", () => {
   const r = check(repo({ sync: { commit: "abc123" } }).root);
   assert.equal(r.code, 1, r.out);
@@ -458,6 +465,15 @@ test("frontmatter without a description fails", () => {
   const r = check(repo({ skill: { description: false } }).root);
   assert.equal(r.code, 1, r.out);
   assert.deepEqual(r.fails, ['FAIL "formal-lock": frontmatter: description: missing']);
+});
+
+test("a sync commit whose files git cannot read fails instead of passing as unchanged", () => {
+  const { root, commit } = repo();
+  const tree = git(root, "rev-parse", `${commit}^{tree}`);
+  rmSync(join(root, ".git", "objects", tree.slice(0, 2), tree.slice(2)), { force: true });
+  const r = check(root);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.fails.join("\n"), /git could not compare sync commit/);
 });
 
 test("git runs with lazy fetching off", () => {

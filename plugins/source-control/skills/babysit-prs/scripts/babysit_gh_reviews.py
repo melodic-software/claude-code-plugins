@@ -319,15 +319,15 @@ def fetch_review_threads(
             "graphql",
             "-f",
             f"query={query}",
-            "-F",
+            "-f",
             f"o={owner}",
-            "-F",
+            "-f",
             f"r={name}",
             "-F",
             f"n={number}",
         ]
         if cursor:
-            args.extend(["-F", f"cursor={cursor}"])
+            args.extend(["-f", f"cursor={cursor}"])
         data = _transport.gh_json_graphql(args, label=f"{repo}#{number} review threads")
         if not is_json_object(data) or data.get("errors"):
             raise RuntimeError(f"Incomplete review-thread response for {repo}#{number}")

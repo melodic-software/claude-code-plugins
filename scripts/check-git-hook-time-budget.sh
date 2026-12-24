@@ -47,7 +47,9 @@ A plugin's entry excluded here is judged on its own: repositories that pull
 lefthook-remote.yml run it on every commit, so it fails the gate when it alone takes longer
 than its hook's scaled budget twice: over it once, it is timed again after the hook's other
 entries, since one slow stretch of a runner can put a fast entry over. A second timing
-that exits non-zero fails too. The root's scripts/git-hook-over-budget.txt lists the entries
+that exits non-zero fails too. A hook whose total is over its scaled budget has its counted
+entries timed again once, and each counts at the lower of its two times, or at its first
+when the second run did not end the same way. The root's scripts/git-hook-over-budget.txt lists the entries
 known to run over (<entry> <linux|windows> <lines>, # comments): a listed entry prints at that
 --sizes size and every larger one, and is still judged at every smaller one.
 A plugin entry the root's scripts/plugin-hook-ci-jobs.txt names, or any plugin entry when the
@@ -558,6 +560,8 @@ run_entry() {
 
 log_head() { grep -v -E "^pre-push-branch-checks\.sh: this push's checks took [0-9]+ ms.* report it so the slow check" "$1" | head -n 5; }
 
+left_to_ci() { awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$1"; }
+
 speed_up="make it read only the staged files (pre-commit) or the pushed range (pre-push), start fewer processes, and pass its tool every file in one call."
 still_over="If it is still over, report the measured times: moving a check to CI is the owner's decision."
 not_a_fix="Not a fix: a name in lefthook.yml exclude_tags, a row in scripts/git-hook-budget-exempt.txt or $over_list, a higher --budget-ms, or smaller --sizes."
@@ -593,7 +597,7 @@ judge_entry() {
     log_head "$log" | sed 's/^/    | /' >&2
     over=1
     return
-  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || awk -v win="$platform" '/left to CI|was not checked/ && !(win == "windows" && /^pre-push-branch-checks\.sh: on Windows the pre-push checks are left to CI /) { f = 1 } END { exit !f }' "$log"; }; then
+  elif [[ "$ev" == pre-push ]] && { ((rc != 0)) || left_to_ci "$log"; }; then
     if [[ "$ci" == true ]]; then
       echo "FAIL: $name did not run every check on the pushed range (exit $rc). Fix what it reports below: an error, or a check too slow for its deadline. Not a fix: a longer deadline." >&2
       { grep -m 5 -E 'left to CI|was not checked' "$log" || log_head "$log"; } | sed 's/^/    | /' >&2
@@ -656,6 +660,44 @@ time_again() {
   done
 }
 
+unit_time() {
+  local parallel=$1 k us
+  local -a files=()
+  shift
+  for k in "$@"; do files+=("$fx/.git/m$k.us"); done
+  if ! us="$(paste "${files[@]}" | awk -v parallel="$parallel" '{ s = 0; m = 0; for (f = 1; f <= NF; f++) { s += $f; if ($f + 0 > m) m = $f + 0 } print (parallel ? m : s) }' | median)" ||
+    [[ ! "$us" =~ ^[1-9][0-9]*$ ]]; then
+    echo "GIT HOOK TIME BUDGET: could not read the recorded times in ${files[*]}, so the hook's time is unknown." >&2
+    return 2
+  fi
+  printf '%s' "$us"
+}
+
+unit_outcome() {
+  local c
+  for ((c = $1; c < $2; c++)); do
+    tr '\n' , <"$fx/.git/m$c.rc"
+    left_to_ci "$fx/.git/m$c.log" && printf 'left to CI'
+    printf ';'
+  done
+}
+
+time_total_again() {
+  local row a b parallel first at outcome counted_rows name us parts
+  echo "  the total of $(secs "$total") is over the $(secs "$limit_us") budget: counted entries timed again, each judged on its lower time"
+  total=0 slow_us=0
+  for row in "${units[@]}"; do
+    IFS=$'\037' read -r a b parallel first at outcome counted_rows name <<<"$row"
+    time_rows "$a" "$b" "$@"
+    IFS=' ' read -r -a parts <<<"$counted_rows"
+    us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
+    echo "  $name timed again: $(secs "$us")"
+    if ((us > first)) || [[ "$(unit_outcome "$a" "$b")" != "$outcome" ]]; then us=$first; fi
+    total=$((total + us))
+    ((us > slow_us)) && slow_us=$us && slow=$name && slow_at=$at
+  done
+}
+
 entry_file() {
   local cfg=$1 ev=$2 kind=$3 val=$4
   if [[ "$kind" == run ]]; then
@@ -669,11 +711,11 @@ entry_file() {
 
 time_hook() {
   local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
-  local i j k n us unit_us unit_name unit_at part_us ex shipped lenient limit_us
+  local i j k n us unit_us unit_name unit_at part_us ex shipped lenient limit_us parallel
   local desk_ms=$desk_commit_ms ratio=$ratio_commit
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
   limit_us="$(limit_of "$ratio")"
-  local -a rows=() again=() parts
+  local -a rows=() again=() units=() parts
   shift 3
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
   push_ref="refs/heads/hook-budget-check $(git -C "$repo" rev-parse HEAD) refs/heads/hook-budget-check $zero"
@@ -728,7 +770,7 @@ time_hook() {
       elif [[ -n "${exempt[$name]:-}" && "$size_now" == "$size_max" ]]; then
         ((counted)) && echo "    outside the total: exempt from the hook budget (scripts/git-hook-budget-exempt.txt)"
       elif ((counted)); then
-        parts+=("$fx/.git/m$k.us")
+        parts+=("$k")
         us="$(median <"$fx/.git/m$k.us")"
         if ((us > part_us)); then
           part_us=$us unit_at=$(entry_file "$cfg" "$ev" "$kind" "$val")
@@ -736,11 +778,8 @@ time_hook() {
       fi
     done
     if ((${#parts[@]})); then
-      if ((gpar == 1 && j - i > 1)); then
-        unit_us="$(paste "${parts[@]}" | awk '{ m = 0; for (f = 1; f <= NF; f++) if ($f + 0 > m) m = $f + 0; print m }' | median)"
-      else
-        unit_us="$(paste "${parts[@]}" | awk '{ s = 0; for (f = 1; f <= NF; f++) s += $f; print s }' | median)"
-      fi
+      parallel=$((gpar == 1 && j - i > 1))
+      unit_us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
       unit_name=$name
       if ((j - i > 1)); then
         unit_name="group ${grp##*:}"
@@ -748,6 +787,7 @@ time_hook() {
       fi
       total=$((total + unit_us))
       ((unit_us > slow_us)) && slow_us=$unit_us && slow=$unit_name && slow_at=$unit_at
+      units+=("$i"$'\037'"$j"$'\037'"$parallel"$'\037'"$unit_us"$'\037'"$unit_at"$'\037'"$(unit_outcome "$i" "$j")"$'\037'"${parts[*]}"$'\037'"$unit_name")
     fi
     i=$j
   done
@@ -755,6 +795,9 @@ time_hook() {
   if [[ -z "$slow" ]]; then
     echo "  no entry ran"
     return
+  fi
+  if ((total > limit_us)) && [[ -z "$tracer" || "$tracer" == 0 ]]; then
+    time_total_again "$@"
   fi
   printf '  %-48s %9s  %7s\n' total "$(secs "$total")" "$(in_s "$total")"
   awk -v t="$total" -v d="$desk_ms" -v ref="$ratio" -v l="$limit_us" -v ev="$ev" -v ci="${GITHUB_ACTIONS:-}" 'BEGIN {

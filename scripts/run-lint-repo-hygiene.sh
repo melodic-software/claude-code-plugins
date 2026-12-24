@@ -8,6 +8,7 @@ UNCONDITIONAL_GATES=(
   test-plan-corpus
   selector-live
   lint-ratchets
+  ratchet-raises
   vocabulary
   contract-clause-coverage
   convention-yaml-schema
@@ -85,6 +86,15 @@ gate_reference_verify() {
     return 0
   fi
   sh plugins/guardrails/git-hooks/reference-verify.sh --base "$DIFF_BASE"
+}
+
+gate_ratchet_raises() {
+  if [[ -z "${DIFF_BASE:-}" ]]; then
+    echo "::notice::No lane base, so ratchet-raises has nothing to compare with."
+    return 0
+  fi
+  mg_gate ratchet-raises '^scripts/(run-lint-repo-hygiene\.sh|check-ratchet-raises\.py)$|^\.github/(lint-ratchets\.json|approved-ceiling-raises\.txt)$' \
+    python3 -I scripts/check-ratchet-raises.py "$DIFF_BASE"
 }
 
 gate_stale_base_overlap() {
@@ -327,6 +337,7 @@ run_one_gate() {
       mg_diff::run_gate "$gate" "Python/JS/TS file or lint-ratchet config" '^scripts/(run-lint-repo-hygiene\.sh|lint-ratchet\.py)$|^lib/ratchet\.py$|^\.github/lint-ratchets\.json$|^(ruff\.toml|pyproject\.toml|biome\.json|pyrightconfig\.json|package\.json|package-lock\.json|\.python-version|\.node-version)$|\.(py|js|mjs|cjs|ts|tsx|jsx)$' \
         python3 lib/ratchet.py check --file .github/lint-ratchets.json
       ;;
+    ratchet-raises) gate_ratchet_raises ;;
     context-budget)
       mg_gate "$gate" '^scripts/run-lint-repo-hygiene\.sh$|^(AGENTS|CLAUDE)\.md$|^prompts/|^plugins/.*/(AGENTS|CLAUDE|SKILL)\.md$|^docs/|^automation\.json$' \
         node "${STANDARDS_DIR:-}/components/context-budget/check-context-budget.mjs" --root .

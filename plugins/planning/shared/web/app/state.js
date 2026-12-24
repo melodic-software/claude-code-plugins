@@ -1,4 +1,4 @@
-import { AV, CONFIRM_OTHER, isSentStatus, plural } from "./dom-utils.js";
+import { AV, CONFIRM_OTHER, isSentStatus, plural, setKids } from "./dom-utils.js";
 
 export function createState(ctx) {
   const { Core, E, OTHER, btn, root } = ctx;
@@ -138,7 +138,7 @@ export function createState(ctx) {
     el._k = key;
     const parts = whoLine(cid, name, ts);
     if (tail) parts[cid ? 1 : 0].append(tail);
-    el.replaceChildren(...parts);
+    setKids(el, parts);
   };
   function names(list) {
     const n = list.map(p => disp(p.name));
