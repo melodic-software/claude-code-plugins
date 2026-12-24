@@ -37,13 +37,13 @@ check "spoke-plugin-root passes a clean tree CHECK_DATA_ROOT names" '[[ $RC == 0
 
 opts_bad="$tmp/opts-bad"
 opts_ok="$tmp/opts-ok"
-for root in "$opts_bad" "$opts_ok"; do
-  mkdir -p "$root/plugins/p/.claude-plugin"
-  printf '# p\n' >"$root/plugins/p/README.md"
-done
-printf '{"name":"p","userConfig":{"k":{"type":"string","title":"K","description":"A key."}}}\n' \
-  >"$opts_bad/plugins/p/.claude-plugin/plugin.json"
-printf '{"name":"p"}\n' >"$opts_ok/plugins/p/.claude-plugin/plugin.json"
+mk_options_plugin() {
+  mkdir -p "$1/plugins/p/.claude-plugin"
+  printf '# p\n' >"$1/plugins/p/README.md"
+  printf '%s\n' "$2" >"$1/plugins/p/.claude-plugin/plugin.json"
+}
+mk_options_plugin "$opts_bad" '{"name":"p","userConfig":{"k":{"type":"string","title":"K","description":"A key."}}}'
+mk_options_plugin "$opts_ok" '{"name":"p"}'
 run_in "$opts_bad" python3 "$SELF_DIR/sync-plugin-options-docs.py" --check
 check "plugin-options-docs reads the tree CHECK_DATA_ROOT names" \
   '[[ $RC == 1 && $OUT == *"STALE options docs in 1 plugin(s): p"* ]]'
@@ -53,10 +53,7 @@ run_in "$opts_ok" python3 "$SELF_DIR/sync-plugin-options-docs.py" --check
 check "plugin-options-docs passes a clean tree CHECK_DATA_ROOT names" '[[ $RC == 0 ]]'
 
 opts_gen="$tmp/opts-gen"
-mkdir -p "$opts_gen/plugins/p/.claude-plugin"
-printf '# p\n' >"$opts_gen/plugins/p/README.md"
-printf '{"name":"p","userConfig":{"k":{"type":"string"},"tok":{"type":"string","sensitive":true}}}\n' \
-  >"$opts_gen/plugins/p/.claude-plugin/plugin.json"
+mk_options_plugin "$opts_gen" '{"name":"p","userConfig":{"k":{"type":"string"},"tok":{"type":"string","sensitive":true}}}'
 run_in "$opts_gen" python3 "$SELF_DIR/sync-plugin-options-docs.py"
 # shellcheck disable=SC2034 # read inside the check conditions, which run through eval
 block="$(cat "$opts_gen/plugins/p/README.md")"
@@ -72,10 +69,7 @@ check "plugin-options-docs block keeps its local decisions and pointers" \
   '[[ $block == *"Do **not** uninstall the plugin to reconfigure it"* && $block == *"#what-an-uninstall-deletes-and-keeps"* && $block == *"#plugin-configure"* && $block == *"#pluginconfigs"* && $block == *"**By hand:**"*"**user** settings"* ]]'
 
 opts_sens="$tmp/opts-sens"
-mkdir -p "$opts_sens/plugins/p/.claude-plugin"
-printf '# p\n' >"$opts_sens/plugins/p/README.md"
-printf '{"name":"p","userConfig":{"tok":{"type":"string","sensitive":true}}}\n' \
-  >"$opts_sens/plugins/p/.claude-plugin/plugin.json"
+mk_options_plugin "$opts_sens" '{"name":"p","userConfig":{"tok":{"type":"string","sensitive":true}}}'
 run_in "$opts_sens" python3 "$SELF_DIR/sync-plugin-options-docs.py"
 # shellcheck disable=SC2034 # read inside the check condition, which runs through eval
 block="$(cat "$opts_sens/plugins/p/README.md")"
@@ -96,8 +90,7 @@ check "changelog-parity reads the tree CHECK_DATA_ROOT names" \
   '[[ $RC == 1 && $OUT == *"plugins/p/CHANGELOG.md"* ]]'
 run_in "$parity_ok" bash "$SELF_DIR/check-changelog-parity.sh" --check
 check "changelog-parity passes a clean tree CHECK_DATA_ROOT names" '[[ $RC == 0 ]]'
-RC=0
-OUT="$(cd "$tmp" && CHECK_DATA_ROOT="$parity_bad" CHANGELOG_PARITY_ROOT="$parity_ok" bash "$SELF_DIR/check-changelog-parity.sh" --check 2>&1)" || RC=$?
+run_in "$parity_bad" env CHANGELOG_PARITY_ROOT="$parity_ok" bash "$SELF_DIR/check-changelog-parity.sh" --check
 check "changelog-parity still prefers CHANGELOG_PARITY_ROOT when both are set" '[[ $RC == 0 ]]'
 
 drift_bad="$tmp/drift-bad"

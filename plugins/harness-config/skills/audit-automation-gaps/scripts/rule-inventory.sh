@@ -280,7 +280,7 @@ case "$(read_status "$settings")" in
       while IFS=$'\t' read -r ev m cond; do
         emit "$ev $m${cond:+ if $cond}" "$settings hooks" action-guard "$m${cond:+ $cond}"
       done < <(jq -r '(.hooks // {}) | to_entries[] | select(.key == "PreToolUse" or .key == "PermissionRequest")
-        | .key as $ev | (.value // [])[] | (.matcher // "*") as $m | (.hooks // [])[]
+        | .key as $ev | (.value // [])[] | ((.matcher // "*") | if . == "" then "*" else . end) as $m | (.hooks // [])[]
         | [$ev, $m, (.if // "")] | map(tostring | gsub("[\t\r\n]"; " ")) | join("\t")' "$settings")
       note "settings: $settings read"
     fi

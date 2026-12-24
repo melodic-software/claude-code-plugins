@@ -3,7 +3,6 @@
 const { loadPlaywright, suite, recorder, until, settled, snap, joinAs, png } = require("./browser_harness");
 
 const DIAGRAM_ALT = "Checkout flow: cart, then address, then payment, then review.";
-const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64");
 const SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 40"><rect x="2" y="2" width="60" height="36" fill="none" stroke="black"/><text x="10" y="25">Cart</text></svg>';
 const q = (id, text, format, extra = {}) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format, ...extra });
 
@@ -15,7 +14,7 @@ async function main() {
   const s = suite("ui_formats"), { ok } = s, rec = recorder(browser);
   try {
     const A = await s.start("formats");
-    const shot = s.asset(A.dir, "shot.png", PNG), svg = s.asset(A.dir, "flow.svg", SVG);
+    const shot = s.asset(A.dir, "shot.png", png(1, 1)), svg = s.asset(A.dir, "flow.svg", SVG);
     const v1 = s.asset(A.dir, "v1.html", "<!doctype html><html><body><p>One</p></body></html>");
     const v2 = s.asset(A.dir, "v2.html", "<!doctype html><html><body><p>Two</p></body></html>");
     s.apply(A.dir, [{ op: "set-title", title: "Checkout formats" }, { op: "open-round", questions: [q("Q20", "Which browsers do your customers use?", { kind: "text" })] }]);
@@ -42,10 +41,10 @@ async function main() {
     const picks = { gus: 0 };
     gus.on("request", r => { if (new URL(r.url()).pathname === "/api/pick") picks.gus++; });
 
-    const isPhone = p => p === pia;
-    const press = (p, loc) => (isPhone(p) ? loc.tap({ timeout: 5000 }) : loc.click());
-    async function go(p, qid, text) {
-      if (isPhone(p)) await p.locator(".vf-tab", { hasText: "Questions" }).tap();
+    const phones = new Set([pia]);
+    const press = (p, loc) => (phones.has(p) ? loc.tap({ timeout: 5000 }) : loc.click());
+    async function go(p, text) {
+      if (phones.has(p)) await p.locator(".vf-tab", { hasText: "Questions" }).tap();
       await press(p, p.locator(".vf-q", { hasText: text }).first());
       return until(p, t => document.querySelector(".vf-qtext")?.textContent === t, text);
     }
@@ -58,7 +57,7 @@ async function main() {
     const t2 = await tapped(pia.locator(".vf-q", { hasText: "Which browsers do your customers use?" }));
     ok("phone, two rounds: a round 1 question in the list takes the tap and opens",
       Object.is(t2, true) && await until(pia, () => document.querySelector(".vf-qtext")?.textContent === "Which browsers do your customers use?"), t2);
-    ok("phone, two rounds: a round 2 question opens from the Questions tab", await go(pia, "Q5", "Where should the order summary sit?"));
+    ok("phone, two rounds: a round 2 question opens from the Questions tab", await go(pia, "Where should the order summary sit?"));
     const cardOf = async (page, qid, ref) => (await snap(page))?.cards?.[qid]?.find(c => c.ref === ref);
     const server = (fn, arg, t) => until(owner, fn, arg, t);
 
@@ -69,7 +68,7 @@ async function main() {
     ok("confirm, prototype and scale questions carry no Something else option",
       !qs.find(x => x.id === "Q7").format.options && qs.find(x => x.id === "Q8").format.variants.every(v => !v.other) && !qs.find(x => x.id === "Q3").format.options);
 
-    await go(gus, "Q1", "Which default payment method?");
+    await go(gus, "Which default payment method?");
     const other = gus.locator(".vf-opt.vf-opt-other");
     ok("the choice question shows a Something else… card", (await other.count()) === 1 && /Something else…/.test(await other.textContent()));
     await other.locator(".vf-optchoose").click();
@@ -81,17 +80,19 @@ async function main() {
     ok("submitting sends the own option: a person card with pick other and that text",
       await server(p => { const c = (window.Core.snapshot()?.cards?.Q1 || []).find(x => x.ref === "p:" + p); return c?.pick === "other" && c?.text === "Pay on delivery"; }, gusPid), JSON.stringify(await cardOf(owner, "Q1", `p:${gusPid}`)));
 
+    const cardShows = (page, text) => until(page, t => [...document.querySelectorAll(".vf-alist .vf-card")].some(c => c.textContent.includes(t)), text);
+    const chipIs = (page, text, want) => until(page, ([t, w]) => [...document.querySelectorAll(".vf-alist .vf-card")].find(c => c.textContent.includes(t))?.querySelector(".vf-pickchip-t")?.textContent === w, [text, want]);
     const chipOn = (page, text) => page.evaluate(t => [...document.querySelectorAll(".vf-alist .vf-card")].find(c => c.textContent.includes(t))?.querySelector(".vf-pickchip-t")?.textContent, text);
-    ok("Gus's own option card tells Gus it is his", await until(gus, () => [...document.querySelectorAll(".vf-alist .vf-card")].find(c => c.textContent.includes("Pay on delivery"))?.querySelector(".vf-pickchip-t")?.textContent === "Your own option"),
+    ok("Gus's own option card tells Gus it is his", await chipIs(gus, "Pay on delivery", "Your own option"),
       await chipOn(gus, "Pay on delivery"));
 
-    await go(owner, "Q1", "Which default payment method?");
-    ok("the owner sees it as Gus's own option", await until(owner, () => [...document.querySelectorAll(".vf-alist .vf-card")].find(c => c.textContent.includes("Pay on delivery"))?.querySelector(".vf-pickchip-t")?.textContent === "Their own option"),
+    await go(owner, "Which default payment method?");
+    ok("the owner sees it as Gus's own option", await chipIs(owner, "Pay on delivery", "Their own option"),
       await chipOn(owner, "Pay on delivery"));
     ok("the owner gets no Lock this one on Something else…, but does on a real option",
       await until(owner, () => { const o = document.querySelector(".vf-opt.vf-opt-other .vf-optlock"), r = document.querySelector(".vf-opt:not(.vf-opt-other) .vf-optlock"); return !!o && o.hidden && !!r && !r.hidden; }));
 
-    await go(pia, "Q1", "Which default payment method?");
+    await go(pia, "Which default payment method?");
     await pia.locator(".vf-opt", { hasText: "Card" }).locator(".vf-optchoose").tap();
     ok("the phone guest picks Card by touch", await server(p => (window.Core.snapshot()?.cards?.Q1?.find(c => c.ref === "o:opt-1")?.votes || []).includes(p), piaPid));
     const gusOwn = pia.locator(".vf-alist .vf-card", { hasText: "Pay on delivery" });
@@ -106,12 +107,12 @@ async function main() {
     await ownCardOwner.locator(".vf-btn-brass-ghost", { hasText: "Lock this one" }).click();
     ok("Lock this one on the own option locks that person card", await server(g => window.Core.snapshot()?.locks?.Q1?.source?.card === "p:" + g, gusPid));
 
-    await go(gus, "Q2", "Which payment methods should checkout offer?");
+    await go(gus, "Which payment methods should checkout offer?");
     for (const label of ["Card", "PayPal"]) await gus.locator(".vf-check-row", { hasText: label }).locator("input").check();
     await gus.click(".vf-fmt-save");
     ok("multi: a desktop guest saves a subset", await server(g => JSON.stringify((window.Core.snapshot().cards.Q2 || []).find(c => c.ref === "p:" + g)?.picks) === '["opt-1","opt-2"]', gusPid));
 
-    await go(pia, "Q2", "Which payment methods should checkout offer?");
+    await go(pia, "Which payment methods should checkout offer?");
     await pia.locator(".vf-check-row", { hasText: "PayPal" }).locator("label").tap();
     await pia.locator(".vf-check-row", { hasText: "Something else…" }).locator("label").tap();
     ok("multi: ticking Something else… opens the own-option box", await until(pia, () => !!document.getElementById("vf-other")?.offsetParent));
@@ -120,11 +121,11 @@ async function main() {
     ok("multi: the phone guest's picks hold PayPal and her own option, by touch",
       await server(p => { const c = (window.Core.snapshot().cards.Q2 || []).find(x => x.ref === "p:" + p); return JSON.stringify(c?.picks) === '["opt-2","other"]' && c?.text === "Gift cards"; }, piaPid), JSON.stringify(await cardOf(owner, "Q2", `p:${piaPid}`)));
 
-    await go(owner, "Q2", "Which payment methods should checkout offer?");
+    await go(owner, "Which payment methods should checkout offer?");
     await owner.locator(".vf-check-row", { hasText: "Apple Pay" }).locator("input").check();
     await owner.click(".vf-fmt-save");
     ok("multi: the owner saves one pick", await server(() => JSON.stringify((window.Core.snapshot().cards.Q2 || []).find(c => c.ref === "p:host")?.picks) === '["opt-3"]'));
-    await until(owner, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(x => /Gift cards/.test(x.textContent)));
+    await cardShows(owner, "Gift cards");
     await owner.locator(".vf-alist .vf-card", { hasText: "Gift cards" }).locator(".vf-vote").click();
     ok("multi: backing Pia's own option is a separate vote; the owner's picks stay",
       await server(p => { const s2 = window.Core.snapshot(); return (s2.cards.Q2.find(c => c.ref === "p:" + p)?.votes || []).includes("host") && JSON.stringify(s2.cards.Q2.find(c => c.ref === "p:host")?.picks) === '["opt-3"]'; }, piaPid));
@@ -134,7 +135,7 @@ async function main() {
       return t("opt-1") === "1 picked" && t("opt-2") === "2 picked" && t("opt-3") === "1 picked" && t("opt-4") === "0 picked" && document.querySelector(".vf-fmtres-sum")?.textContent === "3 people picked.";
     }), JSON.stringify(await Promise.all(["opt-1", "opt-2", "opt-3", "opt-4"].map(k => res(owner, k)))));
 
-    await go(gus, "Q3", "How urgent is the checkout redesign?");
+    await go(gus, "How urgent is the checkout redesign?");
     ok("scale shows its end and middle labels", await until(gus, () => /1: Not urgent/.test(document.querySelector(".vf-scale-ends")?.textContent) && /3: Somewhat/.test(document.querySelector(".vf-scale-ends")?.textContent) && /5: Very urgent/.test(document.querySelector(".vf-scale-ends")?.textContent)));
     const before = picks.gus;
     await gus.locator('.vf-scale-btn[tabindex="0"]').focus();
@@ -144,19 +145,19 @@ async function main() {
     await gus.waitForTimeout(1500);
     ok("scale by keyboard: five arrow presses send one pick", picks.gus - before === 1, `${picks.gus - before} picks`);
 
-    await go(pia, "Q3", "How urgent is the checkout redesign?");
+    await go(pia, "How urgent is the checkout redesign?");
     const two = pia.locator(".vf-scale-btn", { hasText: "2" });
     const box = await two.boundingBox();
     ok("scale on the phone: each value is a 44 px touch target", box && box.height >= 44, JSON.stringify(box));
     await two.tap();
     ok("scale by touch: the phone guest chooses 2", await server(p => (window.Core.snapshot().cards.Q3 || []).find(c => c.ref === "p:" + p)?.value === 2, piaPid));
-    await go(owner, "Q3", "How urgent is the checkout redesign?");
+    await go(owner, "How urgent is the checkout redesign?");
     await owner.locator(".vf-scale-btn", { hasText: "5" }).click();
     ok("scale results: mean and median where results show", await until(owner, () => document.querySelector(".vf-fmtres-sum")?.textContent === "Mean 3.67, median 4, from 3 people."),
       await owner.evaluate(() => document.querySelector(".vf-fmtres-sum")?.textContent));
     ok("scale results: the count per value", await until(owner, () => document.querySelector('.vf-fmtres-row[data-k="4"] .vf-fmtres-n')?.textContent === "1 person" && document.querySelector('.vf-fmtres-row[data-k="1"] .vf-fmtres-n')?.textContent === "0 people"));
 
-    await go(gus, "Q4", "Rank the checkout steps by importance");
+    await go(gus, "Rank the checkout steps by importance");
     const item = (p, label) => p.locator(".vf-rank-item", { hasText: label });
     await item(gus, "Payment").locator(".vf-rank-grip").focus();
     await gus.keyboard.press("ArrowUp");
@@ -171,7 +172,7 @@ async function main() {
     ok("rank: the full order and the own option reach the server", await server(g => { const c = (window.Core.snapshot().cards.Q4 || []).find(x => x.ref === "p:" + g); return JSON.stringify(c?.order) === '["opt-3","opt-1","opt-2","opt-4","other"]' && c?.text === "Delivery date"; }, gusPid),
       JSON.stringify(await cardOf(owner, "Q4", `p:${gusPid}`)));
 
-    await go(pia, "Q4", "Rank the checkout steps by importance");
+    await go(pia, "Rank the checkout steps by importance");
     ok("rank by touch: the phone shows Gus on the question before the drag", await until(pia, () => [...document.querySelectorAll(":is(.vf-onit, .vf-qonit) .core-avatar")].some(a => a.offsetParent && a.dataset.name === "Gus")));
     const grip = item(pia, "Review").locator(".vf-rank-grip");
     await grip.scrollIntoViewIfNeeded();
@@ -189,11 +190,11 @@ async function main() {
       await pia.evaluate(() => [...document.querySelectorAll(".vf-rank-item .vf-rank-l")].map(x => x.textContent).join(",")));
     await pia.locator(".vf-fmt-save").tap();
     ok("rank by touch: the phone guest's order is saved", await server(p => JSON.stringify((window.Core.snapshot().cards.Q4 || []).find(c => c.ref === "p:" + p)?.order) === '["opt-4","opt-1","opt-2","opt-3"]', piaPid));
-    await until(pia, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(x => /Delivery date/.test(x.textContent)));
+    await cardShows(pia, "Delivery date");
     await pia.locator(".vf-alist .vf-card", { hasText: "Delivery date" }).locator(".vf-vote").tap();
     ok("rank: backing Gus's own option is a vote outside the order", await server((gp) => (window.Core.snapshot().cards.Q4.find(c => c.ref === "p:" + gp)?.votes || []).length === 1, gusPid));
 
-    await go(owner, "Q4", "Rank the checkout steps by importance");
+    await go(owner, "Rank the checkout steps by importance");
     await owner.click(".vf-fmt-save");
     ok("rank: the owner saves the order as given", await server(() => JSON.stringify((window.Core.snapshot().cards.Q4 || []).find(c => c.ref === "p:host")?.order) === '["opt-1","opt-2","opt-3","opt-4"]'));
     const rankRows = () => owner.evaluate(() => [...document.querySelectorAll(".vf-fmtres-row")].map(r => `${r.dataset.k}:${r.querySelector(".vf-fmtres-n").textContent}`).join(","));
@@ -201,11 +202,11 @@ async function main() {
       === "opt-1:7 points,opt-2:4 points,opt-3:4 points,opt-4:3 points"), await rankRows());
     ok("rank results: the summary names the rule", await until(owner, () => document.querySelector(".vf-fmtres-sum")?.textContent === "Borda points from 3 rankings: first place gets 3, last gets 0."));
 
-    await go(owner, "Q5", "Where should the order summary sit?");
+    await go(owner, "Where should the order summary sit?");
     await owner.fill("#vf-answer", "Below the total, collapsed.");
     await owner.press("#vf-answer", "Control+Enter");
-    await go(gus, "Q5", "Where should the order summary sit?");
-    await until(gus, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(x => /Below the total/.test(x.textContent)));
+    await go(gus, "Where should the order summary sit?");
+    await cardShows(gus, "Below the total");
     const ownerCard = gus.locator(".vf-alist .vf-card", { hasText: "Below the total" });
     let disagrees = 0;
     gus.on("request", r => { if (new URL(r.url()).pathname === "/api/disagree") disagrees++; });
@@ -228,17 +229,17 @@ async function main() {
     ok("the diagram opens in the viewer with its alt text", await until(gus, a => { const i = document.querySelector(".vf-lb-img"); return !!i?.offsetParent && i.alt === a; }, DIAGRAM_ALT));
     await gus.keyboard.press("Escape");
 
-    await go(owner, "Q6", "What worries you about the new checkout?");
+    await go(owner, "What worries you about the new checkout?");
     await owner.fill("#vf-answer", "Losing the saved card.");
     await owner.press("#vf-answer", "Control+Enter");
-    await go(gus, "Q6", "What worries you about the new checkout?");
-    await until(gus, () => [...document.querySelectorAll(".vf-alist .vf-card")].some(x => /Losing the saved card/.test(x.textContent)));
+    await go(gus, "What worries you about the new checkout?");
+    await cardShows(gus, "Losing the saved card");
     const gatherCard = gus.locator(".vf-alist .vf-card", { hasText: "Losing the saved card" });
     ok("a gather answer offers 👍 👎 ❤\ufe0f 💡", (await gatherCard.locator(".vf-react .vf-react-g").allTextContents()).join(" ") === "👍 👎 ❤\ufe0f 💡");
     await gatherCard.locator('.vf-react[data-r="down"]').click();
     ok("👎 reaches the server", await server(() => window.Core.snapshot()?.cards?.Q6?.find(c => c.ref === "p:host")?.reactions?.down === 1));
 
-    await go(gus, "Q7", "Did you mean this button?");
+    await go(gus, "Did you mean this button?");
     const shown = sel => `[...document.querySelectorAll("${sel}")].filter(e => e.offsetParent)`;
     ok("a confirm question shows no Something else… option or own-option box", await until(gus, new Function(`return !document.querySelector(".vf-fmt").hidden
       && ${shown(".vf-opt-other, .vf-check-other, .vf-rank-own")}.length === 0 && !/Something else…/.test(document.querySelector(".vf-fmt").innerText) && !document.getElementById("vf-other").offsetParent`)));
@@ -252,7 +253,7 @@ async function main() {
     ok("after picking, the picture viewer shows the counts (owner Yes, guest No)",
       await until(gus, () => document.querySelector(".vf-lb-picks")?.textContent === "Yes 1, No 1"));
     await gus.keyboard.press("Escape");
-    await go(gus, "Q8", "Which checkout layout?");
+    await go(gus, "Which checkout layout?");
     ok("a prototype question shows its variants and no Something else…", await until(gus, new Function(`return ${shown(".vf-opts .vf-opt")}.length === 2
       && ${shown(".vf-opt-other")}.length === 0 && !/Something else…/.test(document.querySelector(".vf-fmt").innerText)`)));
 
@@ -268,6 +269,7 @@ async function main() {
     ] }]);
     const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
     const nia = await rec.open(B.localUrl, { context: PHONE });
+    phones.add(nia);
     const niaPid = await joinAs(nia, "Nia");
     const tabTop = () => nia.evaluate(() => document.querySelector(".vf-tabs")?.getBoundingClientRect().top ?? innerHeight);
     await until(nia, () => document.querySelector(".vf-qtext")?.textContent === "Which checkout layout looks right?");
@@ -283,25 +285,21 @@ async function main() {
       const drawn = !f.querySelector(".vf-confirm-mark").hidden && m.width > 0 && m.height > 0 && inside(m, img);
       return { ok: drawn && inside(m, box), seen: drawn && m.top < box.bottom && m.bottom > box.top, box: [box.width, box.height].map(Math.round), m: [m.left, m.top, m.width, m.height].map(Math.round), img: [img.top, img.height].map(Math.round), col: Math.round(r(f).width) };
     }); return { ...m, still, ok: still && m.ok, seen: still && m.seen }; };
-    await nia.locator(".vf-tab", { hasText: "Questions" }).tap();
-    await nia.locator(".vf-q", { hasText: "Did you mean this button?" }).first().tap();
+    await go(nia, "Did you mean this button?");
     await until(nia, () => document.querySelector(".vf-confirm-img")?.naturalWidth > 0 && !document.querySelector(".vf-confirm-fig").hidden);
     let mk = await markIn(nia);
     ok("confirm on a phone: the marked area is drawn inside the picture and on screen", mk.ok, JSON.stringify(mk));
     ok("confirm on a phone: the picture spans the column (at least 90% of it), not a 115 px strip", mk.box[0] >= 0.9 * mk.col, JSON.stringify(mk));
     ok("confirm on a phone: the marked band is big enough to see (at least 40 px tall)", mk.m[3] >= 40, JSON.stringify(mk));
-    await nia.locator(".vf-tab", { hasText: "Questions" }).tap();
-    await nia.locator(".vf-q", { hasText: "Which default payment method?" }).first().tap();
-    await until(nia, () => document.querySelector(".vf-qtext")?.textContent === "Which default payment method?");
+    await go(nia, "Which default payment method?");
     await nia.locator(".vf-opt .vf-optlabel", { hasText: "Saved method" }).tap();
     ok("tapping an option's name picks that option", await until(nia, p => (window.Core.snapshot()?.cards?.Q3?.find(c => c.ref === "o:opt-2")?.votes || []).includes(p), niaPid));
     await nia.evaluate(() => window.Core.pick("Q4", "other", undefined, { other: "Next day" }));
     const bOwner = await rec.open(B.ownerUrl);
     await until(bOwner, () => window.Core.snapshot()?.me?.role === "owner");
     await bOwner.evaluate(() => window.Core.pick("Q4", "opt-1"));
-    await bOwner.locator(".vf-q", { hasText: "Which shipping speed should be the default?" }).first().click();
-    await until(bOwner, () => document.querySelector(".vf-qtext")?.textContent === "Which shipping speed should be the default?"
-      && [...document.querySelectorAll(".vf-alist .vf-card")].some(c => /Next day/.test(c.textContent)));
+    await go(bOwner, "Which shipping speed should be the default?");
+    await cardShows(bOwner, "Next day");
     const pollLocks = () => bOwner.evaluate(() => [...document.querySelectorAll("button")].filter(b => b.offsetParent && b.textContent.trim() === "Lock this one").length);
     const closePoll = bOwner.locator("button", { hasText: "Close poll" });
     ok("poll, as the owner: Close poll shows and no Lock this one shows on any option or answer card",
@@ -314,8 +312,7 @@ async function main() {
 
     const q5 = (await snap(bOwner)).questions.find(x => x.id === "Q5").format.options;
     ok("multi with none: the server adds None of these after Something else…", JSON.stringify(q5.slice(-2).map(o => [o.id, o.label, !!o.other, !!o.none])) === '[["other","Something else…",true,false],["none","None of these",false,true]]', JSON.stringify(q5));
-    await bOwner.locator(".vf-q", { hasText: "Which wallets do you already use?" }).first().click();
-    await until(bOwner, () => document.querySelector(".vf-qtext")?.textContent === "Which wallets do you already use?");
+    await go(bOwner, "Which wallets do you already use?");
     const row5 = label => bOwner.locator(".vf-check-row", { hasText: label });
     const picks5 = () => bOwner.evaluate(() => JSON.stringify((window.Core.snapshot().cards.Q5 || []).find(c => c.ref === "p:host")?.picks));
     const saved5 = want => until(bOwner, w => JSON.stringify((window.Core.snapshot().cards.Q5 || []).find(c => c.ref === "p:host")?.picks) === w, want);
@@ -340,14 +337,14 @@ async function main() {
     fsx.writeFileSync(statePath, JSON.stringify(doc));
     s.share(B.dir, "ensure-running", "--guest-port", new URL(B.localUrl).port);
     const ola = await rec.open(B.localUrl, { context: PHONE });
+    phones.add(ola);
     await joinAs(ola, "Ola");
-    await ola.locator(".vf-tab", { hasText: "Questions" }).tap();
-    await ola.locator(".vf-q", { hasText: "Did you mean this button?" }).first().tap();
+    await go(ola, "Did you mean this button?");
     await until(ola, () => document.querySelector(".vf-confirm-img")?.naturalWidth > 0 && !document.querySelector(".vf-confirm-fig").hidden);
     ok("a pixel-sized rect from an earlier build loads and the page clamps its mark into the picture",
       (await snap(ola)).questions.find(x => x.id === "Q2").format.rect?.y === 700 && (mk = await markIn(ola)).seen, JSON.stringify(mk));
 
-    await go(pia, "Q2", "Which payment methods should checkout offer?");
+    await go(pia, "Which payment methods should checkout offer?");
     ok("on the phone the options fit the width", await pia.evaluate(() => { const f = document.querySelector(".vf-fmt"); return f.scrollWidth <= f.clientWidth + 1; }));
     ok("no request was answered 429 (slow down)", rec.too.length === 0, rec.too.slice(0, 5).join(", "));
     const csp = await rec.cspViolations();

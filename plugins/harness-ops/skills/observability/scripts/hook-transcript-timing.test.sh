@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/observability/scripts/redact.jq
+# test-scope: plugins/harness-ops/skills/observability/scripts/*.jq
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh
 # test-scope: docs/contracts/candidate-handoff/candidate-handoff.schema.json
 set -uo pipefail
@@ -24,10 +24,12 @@ fi
 
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
+mkdir "$TMP/planted" && cd "$TMP/planted" || exit 2
+for module in "$SCRIPT_DIR"/*.jq; do echo planted >"${module##*/}"; done
 printf 'Stop\tbash a.sh\n# a comment\nPreToolUse\tbash guard.sh\nPostToolUse\tbash fmt.sh\n\nSessionStart\tbash never.sh\n' >"$TMP/enabled.tsv"
 
 run() {
-  out="$(cd "$TMP" && bash "$SCRIPT" "$@" 2>&1)"
+  out="$(bash "$SCRIPT" "$@" 2>&1)"
   rc=$?
 }
 
@@ -52,7 +54,7 @@ assert_not_contains "a quoted record in message text is not read" "$out" "99999"
 for field in FIXTURE-STDOUT FIXTURE-STDERR FIXTURE-CONTENT; do
   assert_not_contains "hook output $field is never emitted" "$out" "$field"
 done
-assert_eq "no hook was executed" "absent" "$([[ -e "$TMP/hook-ran" ]] && echo present || echo absent)"
+assert_eq "no hook was executed" "absent" "$([[ -e hook-ran ]] && echo present || echo absent)"
 
 run --latency "$FIXTURE"
 assert_eq "latency within the default Stop budget exits 0" 0 "$rc"
@@ -112,21 +114,8 @@ assert_not_contains "an attachment without toolUseID is no latency firing" "$out
 run
 assert_eq "no transcript exits 2" 2 "$rc"
 
-REPO_ROOT="${SCRIPT_DIR%/*/*/*/*/*}"
-SCHEMA="$REPO_ROOT/docs/contracts/candidate-handoff/candidate-handoff.schema.json"
-validate_schema() {
-  local label="$1" payload="$2"
-  if ! command -v check-jsonschema >/dev/null 2>&1 || [[ ! -f "$SCHEMA" ]]; then
-    return 0
-  fi
-  local tf="$TMP/schema-check.json"
-  printf '%s\n' "$payload" >"$tf"
-  if check-jsonschema --schemafile "$SCHEMA" "$tf" >/dev/null 2>&1; then
-    pass "$label (candidate-handoff/v1 schema valid)"
-  else
-    fail "$label (candidate-handoff/v1 schema valid)" "schema valid" "$(check-jsonschema --schemafile "$SCHEMA" "$tf" 2>&1)"
-  fi
-}
+# shellcheck source=plugins/harness-ops/skills/observability/scripts/handoff-schema-test-helpers.sh
+source "$SCRIPT_DIR/handoff-schema-test-helpers.sh"
 
 REPO_FIX="$TMP/repo-fix"
 mkdir -p "$REPO_FIX"

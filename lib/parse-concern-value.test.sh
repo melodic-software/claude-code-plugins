@@ -197,8 +197,7 @@ for f in unclosed tab; do
   assert_exit "$f: default mode exits 0" 0 "$rc"
   assert_eq "$f: default mode prints the fallback" ".fb" "$out"
   assert_eq "$f: default mode writes one stderr line" "1" "$(wc -l <"$TEST_TMPDIR/err" | tr -d ' ')"
-  rc=0
-  out=$(bash "$SCRIPT" "$TEST_TMPDIR/$f.yaml" memory_dir 2>/dev/null) || rc=$?
+  out=$(bash "$SCRIPT" "$TEST_TMPDIR/$f.yaml" memory_dir 2>/dev/null)
   assert_eq "$f: default mode with no fallback prints nothing" "" "$out"
   rc=0
   bash "$SCRIPT" --strict "$TEST_TMPDIR/$f.yaml" memory_dir .fb >/dev/null 2>&1 || rc=$?
@@ -210,7 +209,7 @@ out=$(bash "$SCRIPT" "$TEST_TMPDIR/dup.yaml" merge.rung .fb 2>/dev/null) || rc=$
 assert_exit 'duplicate key: default mode exits 0' 0 "$rc"
 assert_eq 'duplicate key: default mode takes the fallback' ".fb" "$out"
 rc=0
-out=$(bash "$SCRIPT" --strict "$TEST_TMPDIR/dup.yaml" merge.rung .fb 2>"$TEST_TMPDIR/err") || rc=$?
+bash "$SCRIPT" --strict "$TEST_TMPDIR/dup.yaml" merge.rung .fb >/dev/null 2>"$TEST_TMPDIR/err" || rc=$?
 assert_exit 'duplicate key: --strict exits 3' 3 "$rc"
 assert_eq 'duplicate key: --strict names the second line' "parse-concern-value: $TEST_TMPDIR/dup.yaml: line 3: duplicate key \`merge.rung\` (first at line 2)" "$(cat "$TEST_TMPDIR/err")"
 rc=0

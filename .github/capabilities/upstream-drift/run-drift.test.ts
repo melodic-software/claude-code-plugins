@@ -1,11 +1,11 @@
-// test-scope: .github/scripts/lib/step-runtime.mjs scripts/upstream-drift-vendored-report.sh
+// test-scope: .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-test-helpers.mjs .github/scripts/lib/github-repo-root.mjs lib/test-tmp.mjs scripts/upstream-drift-vendored-report.sh
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import {
   checkBrokenContracts,
   checkUnreachableUpstreams,
@@ -24,7 +24,7 @@ const PINNED_UNREACHABLE_ROW =
   "page repo=owner/example pin=0123456789ab head=unknown status=unreachable path=docs/upstreams/example.md\n";
 
 test("runPinnedDriftReport treats exit 0 and 1 as success and fails on exit >= 2", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-test-"));
+  const temp = tempDir("drift-test-");
   const summary = path.join(temp, "summary.md");
   const rc1 = runPinnedDriftReport(
     { RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summary },
@@ -41,7 +41,7 @@ test("runPinnedDriftReport treats exit 0 and 1 as success and fails on exit >= 2
 });
 
 test("runVendoredDriftReport forwards producer stdout annotations and writes summary", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-vendored-"));
+  const temp = tempDir("drift-vendored-");
   const summary = path.join(temp, "summary.md");
   const forwarded: string[] = [];
   const warningLine =
@@ -68,7 +68,7 @@ test("runVendoredDriftReport forwards producer stdout annotations and writes sum
 });
 
 test("fileCombinedDriftIssues and guards match real upstream-drift-vendored-report.sh producer output", () => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-file-"));
+  const temp = tempDir("drift-file-");
   const dir = path.join(temp, "drift");
   fs.mkdirSync(dir, { recursive: true });
   const okScript = path.join(temp, "ok-check.sh");
@@ -83,24 +83,27 @@ test("fileCombinedDriftIssues and guards match real upstream-drift-vendored-repo
     repoRoot,
     "scripts/upstream-drift-vendored-report.sh",
   );
-  const cleanTable = path.join(temp, "clean-table.txt");
-  fs.writeFileSync(cleanTable, `owner/vendored-ok|${okScript}|\n`, "utf8");
   const vendoredPath = path.join(dir, "vendored.txt");
   const brokenPath = path.join(dir, "broken-contract.txt");
-  const cleanRun = spawnSync(
-    "bash",
-    [
-      vendoredScript,
-      "--output",
-      vendoredPath,
-      "--broken-contract",
-      brokenPath,
-      "--table",
-      cleanTable,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(cleanRun.status, 0, cleanRun.stderr);
+  const runVendoredReport = (tableName: string, row: string) => {
+    const table = path.join(temp, tableName);
+    fs.writeFileSync(table, row, "utf8");
+    const run = spawnSync(
+      "bash",
+      [
+        vendoredScript,
+        "--output",
+        vendoredPath,
+        "--broken-contract",
+        brokenPath,
+        "--table",
+        table,
+      ],
+      { encoding: "utf8" },
+    );
+    assert.equal(run.status, 0, run.stderr);
+  };
+  runVendoredReport("clean-table.txt", `owner/vendored-ok|${okScript}|\n`);
 
   fs.writeFileSync(path.join(dir, "records.txt"), PINNED_CLEAN_ROW, "utf8");
 
@@ -117,22 +120,7 @@ test("fileCombinedDriftIssues and guards match real upstream-drift-vendored-repo
   assert.equal(checkUnreachableUpstreams({ RUNNER_TEMP: temp }).ok, true);
   assert.equal(checkBrokenContracts({ RUNNER_TEMP: temp }).ok, true);
 
-  const brokenTable = path.join(temp, "broken-table.txt");
-  fs.writeFileSync(brokenTable, `owner/vendored-bad|${brokenScript}|\n`, "utf8");
-  const brokenRun = spawnSync(
-    "bash",
-    [
-      vendoredScript,
-      "--output",
-      vendoredPath,
-      "--broken-contract",
-      brokenPath,
-      "--table",
-      brokenTable,
-    ],
-    { encoding: "utf8" },
-  );
-  assert.equal(brokenRun.status, 0, brokenRun.stderr);
+  runVendoredReport("broken-table.txt", `owner/vendored-bad|${brokenScript}|\n`);
   assert.equal(checkBrokenContracts({ RUNNER_TEMP: temp }).ok, false);
 
   fs.writeFileSync(
@@ -143,9 +131,8 @@ test("fileCombinedDriftIssues and guards match real upstream-drift-vendored-repo
   assert.equal(checkUnreachableUpstreams({ RUNNER_TEMP: temp }).ok, false);
 });
 
-test("the check modes print the finding and exit 1, and exit 0 silently when clean", (t) => {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), "drift-cli-"));
-  t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
+test("the check modes print the finding and exit 1, and exit 0 silently when clean", () => {
+  const temp = tempDir("drift-cli-");
   const dir = path.join(temp, "drift");
   fs.mkdirSync(dir);
   const runMode = (mode: string) => {

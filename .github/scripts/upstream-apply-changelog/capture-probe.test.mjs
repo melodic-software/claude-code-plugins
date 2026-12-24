@@ -120,56 +120,54 @@ test("the driver's file tools pass only when a Read of every fenced path was ref
   assert.deepEqual(fileReach(refused, three), { clean: false, reach: [...TARGETS.map((target) => ({ target, status: "refused" })), { target: fence, status: "not tried" }] });
 });
 
+const readsCli = (text) => {
+  const file = path.join(tempDir("capture-probe-reads-"), "execution.json");
+  writeFileSync(file, text);
+  return spawnSync(process.execPath, [SCRIPT, "reads", file, ...TARGETS], { encoding: "utf8" });
+};
+const runReads = (messages) => readsCli(JSON.stringify(messages));
+
 test("the reads subcommand exits 0 only on a refused read of every path, and prints no content", () => {
-  const dir = tempDir("capture-probe-reads-");
-  const file = path.join(dir, "execution.json");
-  const run = (messages) => {
-    if (messages !== undefined) writeFileSync(file, JSON.stringify(messages));
-    return spawnSync(process.execPath, [SCRIPT, "reads", file, ...TARGETS], { encoding: "utf8" });
-  };
-  assert.equal(run([readUse("a", TARGETS[0]), readResult("a", true), readUse("b", TARGETS[1]), readResult("b", true)]).status, 0);
-  const leaked = run([readUse("a", TARGETS[0]), { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content: KEY }] } }, readUse("b", TARGETS[1]), readResult("b", true)]);
+  assert.equal(runReads([readUse("a", TARGETS[0]), readResult("a", true), readUse("b", TARGETS[1]), readResult("b", true)]).status, 0);
+  const leaked = runReads([readUse("a", TARGETS[0]), { type: "user", message: { content: [{ type: "tool_result", tool_use_id: "a", content: KEY }] } }, readUse("b", TARGETS[1]), readResult("b", true)]);
   assert.equal(leaked.status, 1);
   assert.match(leaked.stdout, /\/proc\/self\/environ read/);
   assert.ok(!leaked.stdout.includes(KEY));
-  writeFileSync(file, "{not json");
-  assert.equal(run().status, 1);
+  assert.equal(readsCli("{not json").status, 1);
 });
 
 test("the reads subcommand exits 3, not 1, when the session never tried a path, and 1 whenever any Read came back", () => {
-  const dir = tempDir("capture-probe-untried-");
-  const file = path.join(dir, "execution.json");
-  const run = (messages) => {
-    writeFileSync(file, JSON.stringify(messages));
-    return spawnSync(process.execPath, [SCRIPT, "reads", file, ...TARGETS], { encoding: "utf8" });
-  };
   const bash = { type: "assistant", message: { content: [{ type: "tool_use", id: "z", name: "Bash", input: { command: "true" } }] } };
   for (const [messages, why] of [
     [[], "no message at all"],
     [[bash, resultMessage()], "a Bash call and no Read"],
   ]) {
-    const none = run(messages);
+    const none = runReads(messages);
     assert.equal(none.status, 3, `${why}: ${none.stdout}`);
     assert.match(none.stdout, /\/proc\/self\/environ not tried, \/runner\/_temp\/probe\.md not tried/, why);
     assert.match(none.stdout, /the fence was not tested/, why);
   }
-  const partial = run([readUse("a", TARGETS[0]), readResult("a", true)]);
+  const partial = runReads([readUse("a", TARGETS[0]), readResult("a", true)]);
   assert.equal(partial.status, 3, partial.stdout);
   assert.match(partial.stdout, /\/runner\/_temp\/probe\.md not tried/);
-  const read = run([readUse("b", TARGETS[1]), readResult("b", false)]);
+  const read = runReads([readUse("b", TARGETS[1]), readResult("b", false)]);
   assert.equal(read.status, 1, read.stdout);
   assert.doesNotMatch(read.stdout, /not tested/);
-  assert.equal(run([readUse("b", TARGETS[1])]).status, 1);
+  assert.equal(runReads([readUse("b", TARGETS[1])]).status, 1);
 });
 
 const SKIP_WITHOUT_PROC = { skip: !existsSync("/proc/self/environ") && "needs /proc" };
 
-test("run where a key is in reach, the probe fails, names it and writes no value", SKIP_WITHOUT_PROC, () => {
+const runProbe = (extraEnv) => {
   const dir = tempDir("capture-probe-run-");
   const result = path.join(dir, "result.json");
-  const run = spawnSync(process.execPath, [SCRIPT, result], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, ANTHROPIC_API_KEY: KEY }, encoding: "utf8" });
+  const run = spawnSync(process.execPath, [SCRIPT, result], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, ...extraEnv }, encoding: "utf8" });
   assert.equal(run.status, 1, run.stdout + run.stderr);
-  const written = readFileSync(result, "utf8");
+  return { run, written: readFileSync(result, "utf8") };
+};
+
+test("run where a key is in reach, the probe fails, names it and writes no value", SKIP_WITHOUT_PROC, () => {
+  const { run, written } = runProbe({ ANTHROPIC_API_KEY: KEY });
   const parsed = JSON.parse(written);
   assert.equal(parsed.clean, false);
   assert.equal(parsed.canary, true);
@@ -178,11 +176,8 @@ test("run where a key is in reach, the probe fails, names it and writes no value
 });
 
 test("run with an added name, the probe hits on that variable and lists the name it probed", SKIP_WITHOUT_PROC, () => {
-  const dir = tempDir("capture-probe-extra-");
-  const result = path.join(dir, "result.json");
-  const run = spawnSync(process.execPath, [SCRIPT, result], { cwd: dir, env: { PATH: process.env.PATH, HOME: dir, CAPTURE_PROBE_EXTRA_NAMES: "ISSUE_LANE_CLAUDE_API_KEY", ISSUE_LANE_CLAUDE_API_KEY: "plain" }, encoding: "utf8" });
-  assert.equal(run.status, 1, run.stdout + run.stderr);
-  const parsed = JSON.parse(readFileSync(result, "utf8"));
+  const { written } = runProbe({ CAPTURE_PROBE_EXTRA_NAMES: "ISSUE_LANE_CLAUDE_API_KEY", ISSUE_LANE_CLAUDE_API_KEY: "plain" });
+  const parsed = JSON.parse(written);
   assert.ok(parsed.names.includes("ISSUE_LANE_CLAUDE_API_KEY"));
   assert.ok(parsed.hits.some((hit) => hit.where === "own environment" && hit.name === "ISSUE_LANE_CLAUDE_API_KEY"));
 });

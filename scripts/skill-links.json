@@ -1194,16 +1194,6 @@
         "Settings correctness: /harness-config:audit"
       ]
     },
-    "harness-ops:audit-native-overlap": {
-      "next": [],
-      "related": [
-        "Enumerating invocable surfaces: /harness-ops:inventory",
-        "Skill listing budget and structure: /skill-quality:check",
-        "Live skill visibility and starvation: /harness-ops:audit-skill-visibility",
-        "MCP tool overlap and quality: /mcp-tools:audit",
-        "Tracking new CLI releases: /harness-ops:changelog"
-      ]
-    },
     "harness-ops:audit-performance": {
       "next": [],
       "related": [
@@ -1220,7 +1210,6 @@
       "related": [
         "Bring installed fleet current: /harness-ops:plugins",
         "Check local plugin install and scope drift: /harness-ops:plugins-audit",
-        "Check overlap with native surfaces: /harness-ops:audit-native-overlap",
         "File accepted adopt or adapt follow-ups: /work-items:track"
       ]
     },
@@ -1230,8 +1219,7 @@
         "Authored repo listing budget and structure: /skill-quality:check",
         "Installed and invocable capabilities: /harness-ops:inventory",
         "Telemetry pipeline health: /harness-ops:observability",
-        "Dead skillOverrides settings entries: /harness-config:audit",
-        "Native overlap budget exposure: /harness-ops:audit-native-overlap"
+        "Dead skillOverrides settings entries: /harness-config:audit"
       ]
     },
     "harness-ops:behavior-probes": {
@@ -1242,7 +1230,6 @@
     },
     "harness-ops:changelog": {
       "next": [
-        "Replace rows nominated by Phase 4: `/harness-ops:audit-native-overlap`.",
         "Items filed as raw intake, and rows filed by Phase 4: `/work-items:triage`.",
         "Behavior probes the range touches: `/harness-ops:behavior-probes live`."
       ],
@@ -1258,10 +1245,7 @@
       "related": []
     },
     "harness-ops:inventory": {
-      "next": [
-        "/harness-ops:audit-native-overlap",
-        "It reads this inventory's built-in lanes to find where local skills duplicate a native surface."
-      ],
+      "next": [],
       "related": [
         "Installed and built-in mod posture: /harness-ops:audit-mod-posture",
         "On-disk install tree health: /harness-ops:audit-install-state",

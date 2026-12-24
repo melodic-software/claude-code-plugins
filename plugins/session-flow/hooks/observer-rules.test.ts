@@ -12,15 +12,14 @@ const card = (extra: Partial<Card> = {}): Card => ({ id: 1, finding: F, ledger: 
 const req = (extra: Partial<CheckRequest> = {}): CheckRequest => ({ trigger: 'step', turnId: 't1', step: 6, gen: 1, open: null, ...extra })
 const on = (extra: Partial<State> = {}): State => ({ ...initial(), on: true, ...extra })
 const answered = (text: string) => ({ isAnswered: true as const, text })
+const ask = { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 } as const
 
 
 test('check-requested does nothing while a check is in flight', () => {
-  const r = step(on({ inFlight: true }), { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 }, opts())
+  const r = step(on({ inFlight: true }), ask, opts())
   expect(r.effects).toEqual([])
   expect(r.state.inFlight).toBe(true)
 })
-
-const ask = { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 0 } as const
 
 test('check-requested counts each trigger dropped while a check is in flight and hands the count to the next check that forks', () => {
   let s = step(on({ inFlight: true }), ask, opts()).state
@@ -46,20 +45,20 @@ test('session-changed drops the busy count, so the next session\'s first check r
 })
 
 test('check-requested does nothing while paused', () => {
-  const r = step(on(), { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: true, skip: 0 }, opts())
+  const r = step(on(), { ...ask, paused: true }, opts())
   expect(r.effects).toEqual([])
   expect(r.state.inFlight).toBe(false)
 })
 
 test('check-requested with skip above zero stores skip minus one and forks nothing', () => {
-  const r = step(on(), { kind: 'check-requested', trigger: 'step', turnId: 't1', step: 6, paused: false, skip: 3 }, opts())
+  const r = step(on(), { ...ask, skip: 3 }, opts())
   expect(r.effects).toEqual([{ kind: 'store', key: 'skip', value: 2 }])
   expect(r.state.inFlight).toBe(false)
 })
 
 test('check-requested forks with the current gen and open card and marks the check in flight', () => {
   const c = card()
-  const r = step(on({ gen: 4, card: c }), { kind: 'check-requested', trigger: 'change', turnId: 't9', step: 2, paused: false, skip: 0 }, opts())
+  const r = step(on({ gen: 4, card: c }), { ...ask, trigger: 'change', turnId: 't9', step: 2 }, opts())
   expect(r.state.inFlight).toBe(true)
   expect(r.effects).toEqual([{ kind: 'fork', req: { trigger: 'change', turnId: 't9', step: 2, gen: 4, open: c } }])
 })
@@ -142,7 +141,7 @@ test('/observer off and a session change drop a carried finding', () => {
 test('a check forked before a session change carries nothing into the new session', () => {
   const switched = step(on({ gen: 1, inFlight: true }), { kind: 'session-changed' }, opts()).state
   expect(replied({ ...switched, gen: 2 }, answered(FINDING_REPLY)).state.carried).toBeNull()
-  const next = step({ ...switched, inFlight: false, gen: 2 }, { kind: 'check-requested', trigger: 'step', turnId: 't2', step: 6, paused: false, skip: 0 }, opts()).state
+  const next = step({ ...switched, inFlight: false, gen: 2 }, { ...ask, turnId: 't2' }, opts()).state
   expect(replied({ ...next, gen: 3 }, answered(FINDING_REPLY), { req: req({ gen: 2 }) }).state.carried).toEqual(F)
 })
 
@@ -307,7 +306,9 @@ test('with no follow-up turns, finding-accepted queues right after an observer t
 })
 
 const NEXT_CARD = card({ id: 2, finding: { ...F, category: 'request' }, route: 'next' })
-const ended = (s: State, o: Record<string, unknown> = {}) => step(s, { kind: 'turn-completed', main: true, turnId: 't1', isAborted: false }, opts({ observer_auto_send: true, ...o }))
+const completed = (s: State, o: Record<string, unknown>, extra: { isAborted?: boolean; main?: boolean } = {}) =>
+  step(s, { kind: 'turn-completed', main: extra.main ?? true, turnId: 't1', isAborted: extra.isAborted ?? false }, opts(o))
+const ended = (s: State, o: Record<string, unknown> = {}) => completed(s, { observer_auto_send: true, ...o })
 const delivered = (r: { effects: readonly { kind: string }[] }) => r.effects.filter(fx => fx.kind === 'deliver')
 
 test('a turn-end batch without a now card queues on any turn, even with a check in flight', () => {
@@ -662,12 +663,14 @@ test('gate-requested does nothing when paused, gate check off, observer off or t
 
 const gateReplied = (s: State, reply: Extract<Event, { kind: 'gate-replied' }>['reply'], o: Record<string, unknown> = {}) =>
   step(s, { kind: 'gate-replied', command: 'git push', reply, latencyMs: 700 }, opts(o))
+const gateRow = (extra: object) => ({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, ...extra } })
+const GATE_FINDING = { ...F, urgency: 'missing', command: 'git push' }
 
 test('gate-replied with a finding below the refusal cap refuses the command and counts it', () => {
   const r = gateReplied(on(), answered(FINDING_REPLY), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({ 'git push': 1 })
   expect(r.effects).toHaveLength(2)
-  expect(r.effects[0]).toEqual({ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'refused', finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first', urgency: 'missing', command: 'git push' } })
+  expect(r.effects[0]).toEqual(gateRow({ outcome: 'refused', ...GATE_FINDING }))
   const deny = r.effects[1]
   expect(deny?.kind).toBe('deny')
   expect(deny?.kind === 'deny' && deny.text.startsWith(AUTO_NOTE)).toBe(true)
@@ -677,30 +680,30 @@ test('gate-replied with a finding below the refusal cap refuses the command and 
 test('gate-replied with a repeat finding after the cap lets the command run and marks the row repeat', () => {
   const r = gateReplied(on({ refused: { 'git push': 1 } }), answered(FINDING_REPLY), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({ 'git push': 1 })
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, repeat: true, outcome: 'allowed_after_refusals' } }])
+  expect(r.effects).toEqual([gateRow({ repeat: true, outcome: 'allowed_after_refusals' })])
 })
 
 test('gate-replied with default refusal cap of 0 never denies and records observed', () => {
   const r = gateReplied(on(), answered(FINDING_REPLY))
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'observed', finding: 'Merged without the verdict.', category: 'verification', rule: 'R6', evidence: 'gh pr merge ran first', urgency: 'missing', command: 'git push' } }])
+  expect(r.effects).toEqual([gateRow({ outcome: 'observed', ...GATE_FINDING })])
 })
 
 test('gate-replied with "finding: none" records none', () => {
-  expect(gateReplied(on(), answered('finding: none')).effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'none' } }])
+  expect(gateReplied(on(), answered('finding: none')).effects).toEqual([gateRow({ outcome: 'none' })])
 })
 
 test('gate-replied with an unparsable reply records parse_failed', () => {
-  expect(gateReplied(on(), answered('hmm')).effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'parse_failed', reason: 'no_finding' } }])
+  expect(gateReplied(on(), answered('hmm')).effects).toEqual([gateRow({ outcome: 'parse_failed', reason: 'no_finding' })])
 })
 
 test('gate-replied with a finding but no evidence never refuses and records no_evidence', () => {
   const r = gateReplied(on(), answered('finding: x\ncategory: process\nrule: r'), { observer_gate_refusals: 1 })
   expect(r.state.refused).toEqual({})
-  expect(r.effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'parse_failed', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } } }])
+  expect(r.effects).toEqual([gateRow({ outcome: 'parse_failed', reason: 'no_evidence', lengths: { finding: 1, rule: 1, evidence: 0 } })])
 })
 
 test('gate-replied after a timeout records timeout', () => {
-  expect(gateReplied(on(), { isAnswered: false, reason: 'timeout' }).effects).toEqual([{ kind: 'record', row: { trigger: 'gate', latencyMs: 700, usage: undefined, outcome: 'timeout' } }])
+  expect(gateReplied(on(), { isAnswered: false, reason: 'timeout' }).effects).toEqual([gateRow({ outcome: 'timeout' })])
 })
 
 
@@ -750,9 +753,6 @@ test('with the observer off a main step clears changed without a check', () => {
   expect(r.effects).toEqual([])
 })
 
-
-const completed = (s: State, o: Record<string, unknown>, extra: { isAborted?: boolean; main?: boolean } = {}) =>
-  step(s, { kind: 'turn-completed', main: extra.main ?? true, turnId: 't1', isAborted: extra.isAborted ?? false }, opts(o))
 
 test('turn-completed emits a turn-end check with turnEndCheck on, tools used, not aborted, observer on', () => {
   const r = completed(on({ tools: 2, turnRunning: true }), { observer_turn_end_check: true })

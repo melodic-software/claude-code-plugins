@@ -52,12 +52,12 @@ const batchWorkStatus = (rows) => (rows.some((h) => routeOf(h) === "nomination")
 const FIELD_API_VERSION = "2026-03-10";
 const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
 export const NOMINATION_HOLD =
-  "Hold: a replace nomination from the upstream-apply-changelog lane. A native-overlap verdict is written by a person, " +
-  "or a session acting on the owner's recorded direction (/harness-ops:audit-native-overlap, \"Never auto-verdict\"), " +
-  "so this issue has no agent-ready path. Run /harness-ops:audit-native-overlap on the owner surface to record a keep or replace verdict; removing this line lifts the hold.";
+  "Hold: a replace nomination from the upstream-apply-changelog lane. Keeping or replacing a component is decided by a person, " +
+  "or a session acting on the owner's recorded direction, so this issue has no agent-ready path. " +
+  "docs/contracts/seam-phrasing/README.md, \"Keep or retire an overlapping component\", lists the tests; removing this line lifts the hold.";
 const ROUTE = {
   issue: "Route: an ordinary issue; intake and review decide any hold.",
-  nomination: "Route: a nomination for /harness-ops:audit-native-overlap, never lane work.",
+  nomination: "Route: an owner decision to keep or replace the component, never lane work.",
 };
 const lensOf = (key) => key.split(":")[2];
 const kindOf = (h) => (KIND.test(h.kind ?? "") ? h.kind : "handoff");
@@ -167,7 +167,7 @@ export function rowIssue(h) {
     "## Acceptance criteria",
     "",
     route === "nomination"
-      ? `- [ ] Record a keep or replace verdict via \`/harness-ops:audit-native-overlap\` for \`${surface}\`.`
+      ? `- [ ] Record the decision to keep or replace \`${surface}\`.`
       : `- [ ] Resolve the \`${lensOf(h.key)}\` handoff for \`${surface}\` and close this issue.`,
     "",
     "## References",
@@ -209,7 +209,7 @@ export function batchIssue(release, rows, broken = []) {
     "## Acceptance criteria",
     "",
     hasNomination
-      ? `- [ ] Record keep or replace verdicts for nomination items and resolve every handoff item from Claude Code \`v${release}\`.`
+      ? `- [ ] Record the keep or replace decision for each nomination and resolve every handoff item from Claude Code \`v${release}\`.`
       : `- [ ] Resolve every handoff item listed under Proposed work for Claude Code \`v${release}\`.`,
     "",
     "## References",

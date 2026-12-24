@@ -9,18 +9,8 @@ source "$SCRIPT_DIR/tool-free-path.sh"
 
 FAILED=0
 CASE_NUM=0
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_eq() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
@@ -57,10 +47,7 @@ case " $bins " in
 esac
 
 EMPTY="$WORK/empty"
-cm_fill_tool_free_path "$EMPTY"
-leftover="$(cm_resolvable_ladder_collectors "$EMPTY" | sort -u | tr '\n' ' ')"
-leftover="${leftover% }"
-assert_eq "no ladder collector is resolvable on the tool-free PATH" "" "$leftover"
+cm_assert_tool_free_path "$EMPTY"
 
 mkdir -p "$WORK/leak"
 cp -a "$EMPTY/." "$WORK/leak/"

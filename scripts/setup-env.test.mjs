@@ -2,6 +2,7 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -23,13 +24,27 @@ let root;
 let stubs;
 let log;
 
+const PIP_INSTALL =
+  "venv-python -I -m pip install --quiet --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt";
+const HOST_TOOLS = ["bash", "cat", "cut", "tr", "sha256sum", "mkdir", "chmod"];
+
+function writeExecutable(file, body) {
+  writeFileSync(file, body);
+  chmodSync(file, 0o755);
+}
+
 function stub(name, body) {
-  const file = join(stubs, name);
-  writeFileSync(
-    file,
+  writeExecutable(
+    join(stubs, name),
     `#!/usr/bin/env bash\necho "${name} $*" >>"${log}"\n${body}\n`,
   );
-  chmodSync(file, 0o755);
+}
+
+function restrictedPath(names) {
+  const tools = join(dir, "tools");
+  mkdirSync(tools);
+  for (const tool of names) symlinkSync(which(tool), join(tools, tool));
+  return `${stubs}:${tools}`;
 }
 
 function run(args = [], env = {}) {
@@ -87,12 +102,11 @@ fi`,
   shellcheck("0.11.0");
 });
 
-function shellcheck(version) {
-  writeFileSync(
-    join(stubs, "shellcheck"),
+function shellcheck(version, folder = stubs) {
+  writeExecutable(
+    join(folder, "shellcheck"),
     `#!/usr/bin/env bash\necho "version: ${version}"\n`,
   );
-  chmodSync(join(stubs, "shellcheck"), 0o755);
 }
 
 const pin = readFileSync(script, "utf8").match(
@@ -102,11 +116,7 @@ const pin = readFileSync(script, "utf8").match(
 function release(version) {
   const src = join(dir, "release", `shellcheck-v${version}`);
   mkdirSync(src, { recursive: true });
-  writeFileSync(
-    join(src, "shellcheck"),
-    `#!/usr/bin/env bash\necho "version: ${version}"\n`,
-  );
-  chmodSync(join(src, "shellcheck"), 0o755);
+  shellcheck(version, src);
   const tarball = join(dir, "release.tar.gz");
   spawnSync("tar", [
     "-czf",
@@ -125,7 +135,7 @@ test("a first run installs the pinned wheels into a venv and runs npm ci in both
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(r.calls, [
     `python3.99 -I -m venv --clear ${root}/.work/venv`,
-    "venv-python -I -m pip install --quiet --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt",
+    PIP_INSTALL,
     "npm ci --no-audit --no-fund --prefix .",
     "npm ci --no-audit --no-fund --prefix scripts/ci-deps",
   ]);
@@ -200,11 +210,9 @@ test("under Actions the venv and node_modules/.bin go on GITHUB_PATH", () => {
 
 test("no matching Python and no uv fails without installing", () => {
   rmSync(join(stubs, "python3.99"));
-  const tools = join(dir, "tools");
-  mkdirSync(tools);
-  for (const tool of ["cat", "cut", "tr", "sha256sum"])
-    symlinkSync(which(tool), join(tools, tool));
-  const r = run([], { PATH: `${stubs}:${tools}` });
+  const r = run([], {
+    PATH: restrictedPath(["cat", "cut", "tr", "sha256sum"]),
+  });
   assert.equal(r.status, 1);
   assert.match(r.stderr, /no Python 3\.99/);
   assert.deepEqual(r.calls, []);
@@ -225,7 +233,7 @@ test("a changed requirements file rebuilds the venv", () => {
   const r = run();
   assert.deepEqual(r.calls, [
     `python3.99 -I -m venv --clear ${root}/.work/venv`,
-    "venv-python -I -m pip install --quiet --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt",
+    PIP_INSTALL,
   ]);
 });
 
@@ -244,27 +252,12 @@ test("with no matching Python, uv makes the venv", () => {
 printf '#!/usr/bin/env bash\\necho "venv-python $*" >>"${log}"\\n' >"\${@: -1}/bin/python"
 chmod +x "\${@: -1}/bin/python"`,
   );
-  const tools = join(dir, "tools");
-  mkdirSync(tools);
-  for (const tool of [
-    "bash",
-    "cat",
-    "cut",
-    "tr",
-    "sha256sum",
-    "mkdir",
-    "chmod",
-  ])
-    symlinkSync(which(tool), join(tools, tool));
-  const r = run([], { PATH: `${stubs}:${tools}` });
+  const r = run([], { PATH: restrictedPath(HOST_TOOLS) });
   assert.equal(
     r.calls[0],
     `uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`,
   );
-  assert.equal(
-    r.calls[1],
-    "venv-python -I -m pip install --quiet --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt",
-  );
+  assert.equal(r.calls[1], PIP_INSTALL);
 });
 
 test("a relative --root resolves against the caller's directory", () => {
@@ -323,10 +316,7 @@ test("a shellcheck download that fails its checksum installs nothing", () => {
   const r = run();
   assert.equal(r.status, 1);
   assert.match(r.stderr, /checksum/);
-  assert.equal(
-    spawnSync("test", ["-e", join(root, ".work/venv/bin/shellcheck")]).status,
-    1,
-  );
+  assert.equal(existsSync(join(root, ".work/venv/bin/shellcheck")), false);
 });
 
 test("off Linux x86_64 an older shellcheck is reported, not replaced", () => {
@@ -348,7 +338,7 @@ test("falls back to hostedtoolcache newest patch with LD_LIBRARY_PATH recorded a
     mkdirSync(binDir, { recursive: true });
     mkdirSync(libDir, { recursive: true });
     const pyPath = join(binDir, "python3.99");
-    writeFileSync(
+    writeExecutable(
       pyPath,
       `#!/usr/bin/env bash
 if [[ ":\${LD_LIBRARY_PATH:-}:" != *":${libDir}:"* ]]; then
@@ -369,93 +359,52 @@ PY
 fi
 `,
     );
-    chmodSync(pyPath, 0o755);
   }
-  const tools = join(dir, "tools");
-  mkdirSync(tools);
-  for (const tool of ["bash", "cat", "cut", "tr", "sha256sum", "mkdir", "chmod", "rm", "nice"])
-    symlinkSync(which(tool), join(tools, tool));
+  const PATH = restrictedPath([...HOST_TOOLS, "rm", "nice"]);
   const envFile = join(dir, "github-env");
-  writeFileSync(envFile, "");
   const wantLib = join(tc, "Python", "3.99.10", "x64", "lib");
+  const runCached = (ldLibraryPath = "") => {
+    writeFileSync(envFile, "");
+    const r = run([], {
+      PATH,
+      SETUP_ENV_TOOL_CACHE: tc,
+      GITHUB_ENV: envFile,
+      LD_LIBRARY_PATH: ldLibraryPath,
+    });
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(
+      readFileSync(envFile, "utf8").trim(),
+      `LD_LIBRARY_PATH=${wantLib}`,
+    );
+    return r;
+  };
+  const assertRecordedLib = () =>
+    assert.equal(
+      readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
+      wantLib,
+    );
 
-  const r = run([], {
-    PATH: `${stubs}:${tools}`,
-    SETUP_ENV_TOOL_CACHE: tc,
-    GITHUB_ENV: envFile,
-    LD_LIBRARY_PATH: "",
-  });
-  assert.equal(r.status, 0, r.stderr);
+  const r = runCached();
   const nonUname = r.calls.filter((c) => !c.startsWith("uname "));
   assert.equal(
     nonUname[0],
     `tc-3.99.10 -I -m venv --clear ${root}/.work/venv`,
   );
-  assert.equal(
-    nonUname[1],
-    "venv-python -I -m pip install --quiet --only-binary=:all: --require-hashes --requirement .github/requirements-ci.txt",
-  );
-  assert.equal(
-    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
-    wantLib,
-  );
-  assert.equal(
-    readFileSync(envFile, "utf8").trim(),
-    `LD_LIBRARY_PATH=${wantLib}`,
-  );
+  assert.equal(nonUname[1], PIP_INSTALL);
+  assertRecordedLib();
 
-  writeFileSync(envFile, "");
-  const r2 = run([], {
-    PATH: `${stubs}:${tools}`,
-    SETUP_ENV_TOOL_CACHE: tc,
-    GITHUB_ENV: envFile,
-    LD_LIBRARY_PATH: "",
-  });
-  assert.equal(r2.status, 0, r2.stderr);
-  assert.deepEqual(r2.calls, []);
-  assert.equal(
-    readFileSync(envFile, "utf8").trim(),
-    `LD_LIBRARY_PATH=${wantLib}`,
-  );
+  assert.deepEqual(runCached().calls, []);
 
   writeFileSync(
     join(root, ".github/requirements-ci.txt"),
     "pytest==9.1.2 --hash=sha256:bb\n",
   );
-  writeFileSync(envFile, "");
-  const r3 = run([], {
-    PATH: `${stubs}:${tools}`,
-    SETUP_ENV_TOOL_CACHE: tc,
-    GITHUB_ENV: envFile,
-    LD_LIBRARY_PATH: "",
-  });
-  assert.equal(r3.status, 0, r3.stderr);
-  assert.equal(
-    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
-    wantLib,
-  );
-  assert.equal(
-    readFileSync(envFile, "utf8").trim(),
-    `LD_LIBRARY_PATH=${wantLib}`,
-  );
+  runCached();
+  assertRecordedLib();
 
   rmSync(join(root, ".work"), { recursive: true, force: true });
-  writeFileSync(envFile, "");
-  const r4 = run([], {
-    PATH: `${stubs}:${tools}`,
-    SETUP_ENV_TOOL_CACHE: tc,
-    GITHUB_ENV: envFile,
-    LD_LIBRARY_PATH: wantLib,
-  });
-  assert.equal(r4.status, 0, r4.stderr);
-  assert.equal(
-    readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
-    wantLib,
-  );
-  assert.equal(
-    readFileSync(envFile, "utf8").trim(),
-    `LD_LIBRARY_PATH=${wantLib}`,
-  );
+  runCached(wantLib);
+  assertRecordedLib();
 });
 
 test("falls back to ~/.local/bin/uv when uv is not on PATH", () => {
@@ -463,7 +412,7 @@ test("falls back to ~/.local/bin/uv when uv is not on PATH", () => {
   const home = join(dir, "home");
   mkdirSync(join(home, ".local/bin"), { recursive: true });
   const uvPath = join(home, ".local/bin/uv");
-  writeFileSync(
+  writeExecutable(
     uvPath,
     `#!/usr/bin/env bash
 echo "home-uv $*" >>"${log}"
@@ -472,12 +421,10 @@ printf '#!/usr/bin/env bash\\necho "venv-python $*" >>"${log}"\\n' >"\${@: -1}/b
 chmod +x "\${@: -1}/bin/python"
 `,
   );
-  chmodSync(uvPath, 0o755);
-  const tools = join(dir, "tools");
-  mkdirSync(tools);
-  for (const tool of ["bash", "cat", "cut", "tr", "sha256sum", "mkdir", "chmod", "rm", "nice"])
-    symlinkSync(which(tool), join(tools, tool));
-  const r = run([], { PATH: `${stubs}:${tools}`, HOME: home });
+  const r = run([], {
+    PATH: restrictedPath([...HOST_TOOLS, "rm", "nice"]),
+    HOME: home,
+  });
   assert.equal(r.status, 0, r.stderr);
   assert.equal(
     r.calls[0],

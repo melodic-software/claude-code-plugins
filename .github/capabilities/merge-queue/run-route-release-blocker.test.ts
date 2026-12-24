@@ -1,36 +1,15 @@
-// test-scope: .github/capabilities/merge-queue/run-route-release-blocker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs
+// test-scope: .github/capabilities/merge-queue/run-route-release-blocker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
-import { dirname, join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 
+import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import type { BlockerIssuePort } from "./blocker-issue-publisher.ts";
 import { parseRoutePayload, runRouteReleaseBlockerCli } from "./run-route-release-blocker.ts";
 
 type PublishRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
 type BlockerPolicy = Parameters<BlockerIssuePort["publishBlocker"]>[1];
 
-function findRepoRoot(startUrl: string): string {
-  let dir = dirname(fileURLToPath(startUrl));
-  while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
-      return dir;
-    }
-    const parent = dirname(dir);
-    if (parent === dir) {
-      throw new Error(`Could not locate repository root from ${startUrl}`);
-    }
-    dir = parent;
-  }
-}
-
-const PIPELINE_YAML_PATH = join(
-  findRepoRoot(import.meta.url),
-  "docs",
-  "conventions",
-  "pr-pipeline.yaml",
-);
+const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
 
 test("dispatches release-publish-plugins.yml with action=merge for release/plugins ejections", async () => {
   const calls: { method: string; path: string; body: unknown }[] = [];

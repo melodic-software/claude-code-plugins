@@ -380,9 +380,10 @@ machine's median is reported. Used by: `/performance:verify` `Not covered:`.
 - **Pointer**: when you want slow-hardware and worst-case results reported, fetch the post's [An 8-millisecond budget section][budget] live; no docs page covers this reporting practice.
 
 **Per-row results, not only the aggregate.** Report each platform and product row alongside the
-aggregate, and combine speedup ratios with a **geometric mean**, not an arithmetic mean. When: a
-report covers several measurements. Counter: none. Fails when: one large row dominates an arithmetic
-mean. Used by: `/performance:verify` §5 (the geometric-mean rule).
+aggregate, and combine speedup ratios with a **geometric mean**, not an arithmetic mean. Sources
+disagree: [Eeckhout](https://doi.org/10.1109/LCA.2024.3361925) argues for the harmonic mean, so
+always show the rows. When: a report covers several measurements. Counter: none. Fails when: one
+large row dominates an arithmetic mean. Used by: `/performance:verify` §5 (the geometric-mean rule).
 
 - **Pointer**: when you want a per-row table with a geometric-mean aggregate, fetch the post's [opening section][post] live; no docs page covers this reporting practice.
 

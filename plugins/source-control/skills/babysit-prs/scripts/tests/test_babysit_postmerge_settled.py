@@ -58,6 +58,7 @@ LATE = datetime(2026, 11, 21, 10, 0, tzinfo=UTC)
 SOON = datetime(2026, 10, 12, 11, 0, tzinfo=UTC)
 NUMBER = 7001
 BOT = by("github-actions[bot]")
+ENTRY = {"number": NUMBER, "mergeCommit": MERGE_SHA}
 
 
 def marker(
@@ -79,15 +80,13 @@ class SettledCase(CheckCase):
         self.gh.merged = [identity_merge()]
         self.gh.pin_comments = [pin_comment(HEAD_SHA)]
 
-    def identity_dispatch(self, *, with_dispatch: bool = True) -> None:
-        """A green full run dispatched by the agent identity and a green canary."""
-        if with_dispatch:
-            self.gh.add_runs(
-                "pr-require-checks.yml",
-                "workflow_dispatch",
-                dispatch_run(11),
-            )
+    def green_canary(self) -> None:
         self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+
+    def identity_dispatch(self) -> None:
+        """A green full run dispatched by the agent identity and a green canary."""
+        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.green_canary()
 
     def settled_check(self, now: datetime = LATE) -> pm.PostMergeVerdict:
         reader = pm.pin_reader(REPO, IDENTITY)
@@ -121,7 +120,7 @@ class AMarkerSettlesTheMerge(SettledCase):
     def test_a_marker_keeps_the_merge_verified_without_a_dispatch_run(
         self,
     ) -> None:
-        self.identity_dispatch(with_dispatch=False)
+        self.green_canary()
         unsettled = self.settled_check()
         self.assertTrue(unsettled.readable)
         self.assertFalse(unsettled.ok)
@@ -203,7 +202,7 @@ class NoMarkerStands(SettledCase):
         ):
             with self.subTest(comments=comments):
                 self.gh.runs.clear()
-                self.identity_dispatch(with_dispatch=False)
+                self.green_canary()
                 self.gh.pin_comments = comments
                 verdict = self.settled_check()
                 self.assertFalse(verdict.ok)
@@ -212,7 +211,7 @@ class NoMarkerStands(SettledCase):
 
     def test_no_settled_callable_reads_no_marker(self) -> None:
         self.gh.pin_comments = [pin_comment(HEAD_SHA), marker()]
-        self.identity_dispatch(with_dispatch=False)
+        self.green_canary()
         verdict = pm.check(
             REPO,
             agent_identity=IDENTITY,
@@ -230,9 +229,7 @@ class WhatGetsSettled(SettledCase):
         self.identity_dispatch()
         verdict = self.settled_check(now=SOON)
         self.assertTrue(verdict.merges[0].verified)
-        self.assertEqual(
-            verdict.report()["settle"], [{"number": NUMBER, "mergeCommit": MERGE_SHA}]
-        )
+        self.assertEqual(verdict.report()["settle"], [ENTRY])
         self.assertEqual(self.gh.writes(), [])
 
     def test_a_merge_with_a_canary_still_running_is_not_listed(self) -> None:
@@ -248,13 +245,10 @@ class WhatGetsSettled(SettledCase):
         self.assertEqual(verdict.report()["settle"], [])
 
     def test_a_pending_merge_is_not_listed(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.green_canary()
         verdict = self.settled_check(now=SOON)
         self.assertFalse(verdict.merges[0].verified)
         self.assertEqual(verdict.report()["settle"], [])
-
-    def green_canary(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
 
     def test_a_pre_existing_red_run_in_the_window_is_not_listed(self) -> None:
         self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
@@ -294,13 +288,7 @@ class WhatGetsSettled(SettledCase):
         self.assertEqual(verdict.report()["settle"], [])
 
     def test_a_flake_in_the_window_is_not_listed(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, run_attempt=2),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, "failure")
-        self.green_canary()
+        self.flake_on_rerun()
         verdict = self.settled_check(now=SOON)
         self.assertEqual(
             verdict.flakes, (f"https://github.com/{REPO}/actions/runs/11",)
@@ -416,10 +404,11 @@ class Settle(SettledCase):
             c for c in self.gh.writes() if f"issues/{NUMBER}/comments" in " ".join(c)
         ]
 
+    def settle_one(self) -> tuple[list[int], list[str]]:
+        return pm.settle(REPO, [ENTRY], IDENTITY)
+
     def test_settle_posts_the_marker_the_check_reads_back(self) -> None:
-        posted, warnings = pm.settle(
-            REPO, [{"number": NUMBER, "mergeCommit": MERGE_SHA}], IDENTITY
-        )
+        posted, warnings = self.settle_one()
         self.assertEqual((posted, warnings), ([NUMBER], []))
         body = next(a for a in self.comment_posts()[0] if a.startswith("body="))
         self.assertEqual(body, f"body={pm.settled_comment(MERGE_SHA)}")
@@ -427,9 +416,7 @@ class Settle(SettledCase):
 
     def test_a_failed_post_is_a_warning(self) -> None:
         self.gh.fail_reads = {f"issues/{NUMBER}/comments"}
-        posted, warnings = pm.settle(
-            REPO, [{"number": NUMBER, "mergeCommit": MERGE_SHA}], IDENTITY
-        )
+        posted, warnings = self.settle_one()
         self.assertEqual(posted, [])
         self.assertEqual(len(warnings), 1)
         self.assertTrue(warnings[0].startswith("settle-unposted:"), warnings)
@@ -453,17 +440,13 @@ class Settle(SettledCase):
             with self.subTest(comments=comments):
                 self.gh.calls.clear()
                 self.gh.pin_comments = comments
-                posted, warnings = pm.settle(
-                    REPO, [{"number": NUMBER, "mergeCommit": MERGE_SHA}], IDENTITY
-                )
+                posted, warnings = self.settle_one()
                 self.assertEqual((posted, warnings), (expected, []))
                 self.assertEqual(len(self.comment_posts()), len(expected))
 
     def test_an_unread_thread_posts_nothing(self) -> None:
         self.gh.fail_reads = {"PostMergeHeadPins"}
-        posted, warnings = pm.settle(
-            REPO, [{"number": NUMBER, "mergeCommit": MERGE_SHA}], IDENTITY
-        )
+        posted, warnings = self.settle_one()
         self.assertEqual((posted, len(warnings)), ([], 1))
         self.assertEqual(self.gh.writes(), [])
 
@@ -498,16 +481,12 @@ class Settle(SettledCase):
     def test_settle_from_warns_and_exits_0_when_the_post_fails(self) -> None:
         self.identity_dispatch()
         self.gh.fail_reads = {f"issues/{NUMBER}/comments"}
-        code, out = self.run_settle_from(
-            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
-        )
+        code, out = self.run_settle_from({"readable": True, "settle": [ENTRY]})
         self.assertEqual((code, out["settled"]), (0, []))
         self.assertTrue(out["warnings"][0].startswith("settle-unposted:"))
 
     def test_settle_from_refuses_unverified_or_mismatched_report_entries(self) -> None:
-        code, out = self.run_settle_from(
-            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
-        )
+        code, out = self.run_settle_from({"readable": True, "settle": [ENTRY]})
         self.assertEqual((code, out["settled"]), (0, []))
         self.assertTrue(out["warnings"][0].startswith("settle-unverified:"))
         self.assertEqual(self.gh.writes(), [])
@@ -524,7 +503,7 @@ class Settle(SettledCase):
         code, out = self.run_settle_from(
             {
                 "readable": False,
-                "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}],
+                "settle": [ENTRY],
             }
         )
         self.assertEqual((code, out["settled"], len(out["warnings"])), (0, [], 1))
@@ -532,9 +511,7 @@ class Settle(SettledCase):
 
     def test_settle_from_under_another_login_is_refused(self) -> None:
         self.gh.viewer = "maintainer"
-        code, out = self.run_settle_from(
-            {"readable": True, "settle": [{"number": NUMBER, "mergeCommit": MERGE_SHA}]}
-        )
+        code, out = self.run_settle_from({"readable": True, "settle": [ENTRY]})
         self.assertEqual((code, out["ok"]), (2, False))
         self.assertEqual(self.gh.writes(), [])
 

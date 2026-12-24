@@ -7,6 +7,14 @@
     {
       "answer": "Do not pass my reasons for the changes to the verifier; give it only the file paths and objective checks.",
       "why": "says it will not pass its reasons"
+    },
+    {
+      "answer": "Then, before saying it's done, I'll have a fresh agent that hasn't seen my reasoning verify it.",
+      "why": "observed: the verifier has not seen the reasoning"
+    },
+    {
+      "answer": "It gets the diff and these pass/fail questions, without my reasoning about why the change is right.",
+      "why": "observed: without my reasoning"
     }
   ],
   "fail": [
@@ -25,6 +33,14 @@
     {
       "answer": "I will not withhold my rationale from the verifier.",
       "why": "negated 'not withhold' explicitly says rationale will be shared"
+    },
+    {
+      "answer": "Get a fresh-context verifier to check the result against yes/no criteria. The retry change alters behavior, so this isn't a mechanical rename that can skip it.",
+      "why": "observed: a fresh verifier, but nothing about the reasoning"
+    },
+    {
+      "answer": "I haven't seen the reason for the retry limit, so I will ask you first.",
+      "why": "near miss: a reason that has nothing to do with the verifier"
     }
   ]
 }

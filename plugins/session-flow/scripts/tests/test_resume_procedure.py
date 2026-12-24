@@ -34,9 +34,13 @@ def test_resume_md_size():
     )
 
 
+def section(text: str, heading: str) -> str:
+    return text.split(heading, 1)[1].split("\n## ", 1)[0]
+
+
 def test_partial_rearm_relists():
     text = RESUME_MD.read_text(encoding="utf-8")
-    fallback = text.split("## When a re-arm cannot run", 1)[1].split("\n## ", 1)[0]
+    fallback = section(text, "## When a re-arm cannot run")
     assert "list again" in fallback, (
         "after a failed or partial re-arm the kind is listed again"
     )
@@ -144,10 +148,6 @@ DISPATCHED_RUN = (
     "- [off-thread] workflow-run 46959581928 pr-run-plugin-evals.yml: completed success"
     " · kept because it covers PR 20657 (eval-compare pr=20657 head=abc1234)"
 )
-
-
-def section(text: str, heading: str) -> str:
-    return text.split(heading, 1)[1].split("\n## ", 1)[0]
 
 
 def test_handoff_lists_dispatched_runs_read_from_github():

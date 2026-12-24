@@ -18,6 +18,8 @@ on:
         value: ${{ jobs.run-eval.outputs.artifact-id }}
       manifest-sha256:
         value: ${{ jobs.run-eval.outputs.manifest-sha256 }}
+      decides:
+        value: ${{ jobs.run-eval.outputs.decides }}
       allow-subscription:
         value: ${{ jobs.run-eval.outputs.allow-subscription }}
       next-leg:
@@ -43,6 +45,7 @@ jobs:
     outputs:
       artifact-id: ${{ steps.finalize.outputs.artifact-id }}
       manifest-sha256: ${{ steps.finalize.outputs.manifest-sha256 }}
+      decides: ${{ steps.finalize.outputs.decides }}
       allow-subscription: ${{ steps.opts.outputs.allow-subscription }}
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
@@ -334,6 +337,7 @@ jobs:
           TAGS: ${{ steps.opts.outputs.tags }}
           CASE: ${{ steps.opts.outputs.case }}
           MAX_COST: ${{ steps.opts.outputs.max-cost-usd }}
+          RUNS: ${{ steps.opts.outputs.runs }}
           ABLATION: ${{ steps.opts.outputs.ablation }}
           PROBES: ${{ steps.opts.outputs.probes }}
           OUT: ${{ runner.temp }}/pass

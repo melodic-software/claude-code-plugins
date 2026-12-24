@@ -26,7 +26,7 @@
     {"id": "neg-train-02", "split": "train", "expect_trigger": false, "request": "arm this session with Fable 5.2 operating doctrine"},
     {"id": "neg-train-03", "split": "train", "expect_trigger": false, "request": "run the next hygiene step in our repo sweep PR"},
     {"id": "neg-train-04", "split": "train", "expect_trigger": false, "request": "check if the vendored playbooks packs drifted from upstream"},
-    {"id": "neg-train-05", "split": "train", "expect_trigger": false, "request": "load the Opus 5.5 model adaptation chapter"},
+    {"id": "neg-train-05", "split": "train", "expect_trigger": false, "request": "load the playbook's guide to the Opus model"},
     {"id": "neg-train-06", "split": "train", "expect_trigger": false, "request": "run the unit test suite for this TypeScript package"},
     {"id": "neg-val-01", "split": "validation", "expect_trigger": false, "request": "share Boris's Claude Code tips on worktrees and daily routines"},
     {"id": "neg-val-02", "split": "validation", "expect_trigger": false, "request": "load Fable's verification and calibration chapters"},

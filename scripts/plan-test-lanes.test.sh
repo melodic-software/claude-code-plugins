@@ -92,6 +92,9 @@ printf '%s\n' "# job key [pattern...]" \
 git_test_config "$repo" add -A >/dev/null
 git_test_config "$repo" commit -qm base >/dev/null
 
+cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
+restore_seconds() { cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"; }
+
 OUT="" RC=0
 plan() {
   OUT="$(cd "$repo" && bash scripts/plan-test-lanes.sh "$@" 2>"$ERR")" && RC=0 || RC=$?
@@ -128,7 +131,6 @@ plan -- plugins/a/a.sh plugins/d/d.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.
 is "$(key bash_plan)" '{"a":["plugins/a/a.test.sh","plugins/d/d.test.sh","plugins/f/f.test.sh","plugins/g/g.test.sh","plugins/h/h.test.sh"]}'
 check "a short suite rides on the longest suite's partition when that partition still ends with it" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 many=()
 for i in $(seq -w 1 79); do
   mk "plugins/n/n$i.test.sh" "true"
@@ -137,7 +139,7 @@ for i in $(seq -w 1 79); do
 done
 plan -- plugins/a/a.test.sh "${many[@]}"
 rm -rf "${repo:?}/plugins/n"
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 p80_count="$(key bash_partitions | jq 'length')"
 p80_max="$(awk '/^bash: 80 suite\(s\), 3260 suite-seconds,/ { max = 0; for (i = 1; i <= NF; i++) if ($i ~ /=[0-9]+s\/[0-9]+$/) { s = $i; sub(/^.*=/, "", s); sub(/s\/.*$/, "", s); if (s + 0 > max) max = s + 0 } print max }' "$ERR")"
 p80_a_part="$(key bash_plan | jq -r 'to_entries[] | select(.value | index("plugins/a/a.test.sh")) | .key')"
@@ -181,10 +183,9 @@ plan -- plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh pl
 is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation duckdb"]'
 check "a partition's needs name the optional toolchains of its own suites only" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 awk '$1 ~ /inv[.]test[.]sh$/ { $2 = 95 } $1 ~ /anim[.]test[.]sh$/ { $2 = 10 } 1' "$scratch/suite-seconds.txt" >"$repo/scripts/suite-seconds.txt"
 plan -- plugins/a/a.sh plugins/c/c.sh plugins/animation/anim.sh plugins/harness-ops/skills/inventory/inv.sh
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 is "$(key bash_partitions | jq 'length')" 3 &&
   is "$(key bash_needs | jq -c 'to_entries | map(.value) | sort')" '["","animation","duckdb"]'
 check "a toolchain adds 5 s to its partition and keeps optional toolchains isolated from pure base" $?
@@ -200,22 +201,21 @@ is "$(key bash_needs)" '{"testing-visual":"visualcheck"}'
 check "a check-visual-parity suite gets the visual-compare packages" $?
 rm -rf "$repo/plugins/testing"
 
-for part in a b c; do
-  mk "plugins/planning/shared/tests/ui-$part.test.sh"
-  plan -- "plugins/planning/shared/tests/ui-$part.test.sh"
-  is "$(key bash_needs)" '{"planning-browser":"browser"}'
-  check "the shared-page UI suite's part $part gets Chromium on its planning-browser partition" $?
-done
+planning_browser_case() {
+  local part
+  for part in a b c; do
+    mk "plugins/planning/shared/tests/$1-$part.test.sh"
+    plan -- "plugins/planning/shared/tests/$1-$part.test.sh"
+    is "$(key bash_needs)" '{"planning-browser":"browser"}'
+    check "the shared-page $2 suite's part $part gets Chromium on its planning-browser partition" $?
+  done
+}
+planning_browser_case ui UI
 mk plugins/planning/shared/tests/ui-require-browser.test.sh
 plan -- plugins/planning/shared/tests/ui-require-browser.test.sh
 is "$(key bash_needs)" '{"planning":""}'
 check "the UI runner's own suite, which runs stubs, gets no Chromium" $?
-for part in a b c; do
-  mk "plugins/planning/shared/tests/align-$part.test.sh"
-  plan -- "plugins/planning/shared/tests/align-$part.test.sh"
-  is "$(key bash_needs)" '{"planning-browser":"browser"}'
-  check "the shared-page alignment suite's part $part gets Chromium on its planning-browser partition" $?
-done
+planning_browser_case align alignment
 rm -rf "$repo/plugins/planning"
 
 for plugin in guardrails code-tidying; do
@@ -296,7 +296,6 @@ plan -- plugins/p/p.py plugins/q/test_q.py plugins/u/test_u.py
 grep -q 'python: 3 suite(s), 450 suite-seconds, 1 partition(s)' "$ERR"
 check "an unlisted Python suite counts the mean of the listed ones, so 200 + 100 + 150 fit 1 partition with 3 workers" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for i in $(seq 1 20); do printf 'plugins/one/test_one%s.py 1\n' "$i"; done >>"$repo/scripts/suite-seconds.txt"
 plan -- plugins/u/test_u.py
 grep -q 'python: 1 suite(s), 15 suite-seconds, 1 partition(s)' "$ERR"
@@ -306,17 +305,16 @@ cp "$scratch/light.txt" "$repo/scripts/suite-seconds.txt"
 plan -- plugins/u/test_u.py
 grep -q 'python: 1 suite(s), 5 suite-seconds, 1 partition(s)' "$ERR"
 check "an unlisted Python suite never weighs less than the 5 s default" $?
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 rm -f "$repo/plugins/u/test_u.py"
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 for s in r s t u v w x y m; do mk "plugins/$s/test_$s.py" "assert True"; done
 printf '%s\n' "plugins/r/test_r.py 190" "plugins/s/test_s.py 180" "plugins/t/test_t.py 170" \
   "plugins/u/test_u.py 160" "plugins/v/test_v.py 150" "plugins/w/test_w.py 140" \
   "plugins/x/test_x.py 130" "plugins/y/test_y.py 120" "plugins/m/test_m.py 110" >>"$repo/scripts/suite-seconds.txt"
 plan -- .python-version
 for s in r s t u v w x y m; do rm -rf "${repo:?}/plugins/$s"; done
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 is "$(key python_partitions | jq 'length')" 4 &&
   grep -q 'python: 11 suite(s), 1650 suite-seconds, 4 partition(s):' "$ERR"
 check "test-python packs by suite-seconds onto at most 4 semantic partitions with 3 workers" $?
@@ -399,14 +397,13 @@ is "$(suites node)" "$(key node_packages | tr ' ' '\n' | LC_ALL=C sort)" &&
   is "$(key node_partitions | jq 'length')" 1 && grep -q 'node: 11 suite(s), 55 suite-seconds, 1 partition(s)' "$ERR"
 check "unlisted Node packages count the 5 s default, so 11 of them share one partition, each once" $?
 
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 printf '%s\n' ".github/scripts/pr-merge 90" ".github/scripts/upstream-apply-changelog 80" \
   ".github/scripts/lib 60" "plugins/ai-briefing/skills/generate/output/build 101" \
   "plugins/knowledge/skills/video-digest/extraction 1" "plugins/knowledge/skills/course-digest/extraction 1" \
   "plugins/knowledge/vendor/repo-analysis 1" ".github/actions/request-lane-token 1" ".github/actions/setup-runner-isolation 1" \
   ".github/actions/log-api-budget 1" "scripts/lane-transcripts 1" >>"$repo/scripts/suite-seconds.txt"
 plan -- .node-version
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 is "$(key node_partitions | jq 'length')" 3 &&
   is "$(key node_plan | jq -r '[.[][]] | length')" 11 &&
   grep -q 'node: 11 suite(s), 338 suite-seconds, 3 partition(s):' "$ERR"
@@ -502,7 +499,6 @@ mk plugins/p/tests/m1.py "x = 1"
 mk plugins/p/tests/test_m1.py "pass"
 mk plugins/p/tests/m2.py "y = 2"
 mk plugins/p/tests/test_m2.py "pass"
-cp "$repo/scripts/suite-seconds.txt" "$scratch/suite-seconds.txt"
 printf 'plugins/p/h.test.sh 60\n' >>"$repo/scripts/suite-seconds.txt"
 printf 'hybrid plugins/p/h.test.sh plugins/p/tests/test_*.py\n' >"$repo/scripts/python-in-bash-wrappers.txt"
 plan --skip-covered-python-wrappers -- plugins/p/style.css plugins/p/tests/m1.py
@@ -518,7 +514,7 @@ grep -qx plugins/p/h.test.sh <<<"$(suites bash)" &&
   grep -qx plugins/p/tests/test_m2.py <<<"$(suites python)" &&
   grep -Fq 'bash: 2 suite(s), 41 suite-seconds,' "$ERR"
 check "hybrid glob wrapper budgets 1s and sets bash_hybrid_skip_py when every glob module is selected" $?
-cp "$scratch/suite-seconds.txt" "$repo/scripts/suite-seconds.txt"
+restore_seconds
 rm -rf "$repo/plugins/p/p.test.sh" "$repo/plugins/p/h.test.sh" "$repo/plugins/p/tests" "$repo/plugins/p/style.css" "$repo/scripts/python-in-bash-wrappers.txt"
 
 mk tools/outside/outside.test.sh "true"

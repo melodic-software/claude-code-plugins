@@ -22,6 +22,7 @@ import unittest
 from typing import Any, ClassVar
 from unittest import mock
 
+import compare_reports as cr
 import inventory as inv
 from inventory_lib import disk_instructions, disk_plugins, report
 
@@ -29,6 +30,44 @@ for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
 os.environ.setdefault("GIT_CONFIG_GLOBAL", os.devnull)
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
+
+
+def write_files(root: pathlib.Path, files: dict[str, str]) -> None:
+    for rel, text in files.items():
+        path = root / rel
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+
+def inv_args(**over: object) -> argparse.Namespace:
+    ns = argparse.Namespace(
+        config_dir=None,
+        project_dir=None,
+        builtins_only=False,
+        disk_only=True,
+        docs_file=None,
+        tools_docs_file=None,
+        agents_docs_file=None,
+        changelog_file=None,
+        sources_file="",
+        diagnostics_dir=None,
+        argv=[],
+    )
+    for key, value in over.items():
+        setattr(ns, key, value)
+    return ns
+
+
+def build_disk_report(**over: object) -> dict[str, Any]:
+    with mock.patch.object(report, "managed_policy_dir", return_value=None):
+        return report.build_report(inv_args(**over))
+
+
+class TempDirCase(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.base = pathlib.Path(tmp.name)
 
 
 class TestManifestComponentPaths(unittest.TestCase):
@@ -55,10 +94,7 @@ class TestManifestComponentPaths(unittest.TestCase):
     def test_declared_dir_replaces_default(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             root = pathlib.Path(td)
-            (root / "agents").mkdir()
-            (root / "agents" / "default.md").write_text("x", encoding="utf-8")
-            (root / "custom").mkdir()
-            (root / "custom" / "declared.md").write_text("x", encoding="utf-8")
+            write_files(root, {"agents/default.md": "x", "custom/declared.md": "x"})
             spec = {"dir": "agents", "manifest": "agents", "kind": "dir-of-files"}
             self.assertEqual(
                 disk_plugins._scan_component(root, spec, {"agents": ["./custom/"]}),
@@ -92,10 +128,8 @@ class TestUnusableJson(unittest.TestCase):
         for location in (["x"], {"a": 1}, 1, True):
             with self.subTest(location), tempfile.TemporaryDirectory() as td:
                 root = pathlib.Path(td)
-                (root / "plugins").mkdir()
-                (root / "plugins" / "known_marketplaces.json").write_text(
-                    json.dumps({"mkt": {"installLocation": location}}), encoding="utf-8"
-                )
+                known = json.dumps({"mkt": {"installLocation": location}})
+                write_files(root, {"plugins/known_marketplaces.json": known})
                 got = disk_plugins.scan_disk(root)
                 self.assertEqual(got["marketplaces"]["mkt"]["plugins"], {})
 
@@ -120,7 +154,7 @@ class TestOutFailure(unittest.TestCase):
         self.assertIn("cannot write --out", err.getvalue())
 
 
-class TestCliHalves(unittest.TestCase):
+class TestCliHalves(TempDirCase):
     """`--builtins-only` and `--disk-only` each run one half of the report."""
 
     PAGES: ClassVar[dict[str, str]] = {
@@ -133,11 +167,6 @@ class TestCliHalves(unittest.TestCase):
         "| Agent | Model | Use |\n| :- | :- | :- |\n| claude | Any | Other work |\n",
         "--changelog-file": "## 9.9.9\n\n- Added `/add-dir`\n",
     }
-
-    def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.base = pathlib.Path(tmp.name)
 
     def run_main(self, *argv: str) -> dict[str, Any]:
         out = io.StringIO()
@@ -215,7 +244,7 @@ class TestCliHalves(unittest.TestCase):
         )
 
 
-class TestInstructionFiles(unittest.TestCase):
+class TestInstructionFiles(TempDirCase):
     """Instruction files Claude Code loads, per the memory page's file table:
     user CLAUDE.md and rules, project CLAUDE.md and rules, CLAUDE.local.md,
     AGENTS.md, and the subdirectory files that load on demand."""
@@ -236,21 +265,12 @@ class TestInstructionFiles(unittest.TestCase):
     }
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.base = pathlib.Path(tmp.name)
+        super().setUp()
         self.repo = self.base / "repo"
         self.make_repo(self.repo, self.REPO_FILES)
 
-    @staticmethod
-    def write(root: pathlib.Path, files: dict[str, str]) -> None:
-        for rel, text in files.items():
-            path = root / rel
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(text, encoding="utf-8")
-
     def make_repo(self, root: pathlib.Path, files: dict[str, str]) -> None:
-        self.write(root, files)
+        write_files(root, files)
         git_exe = shutil.which("git") or "git"
         subprocess.run(  # noqa: S603  # trusted git executable resolved via shutil.which
             [git_exe, "init", "-q", str(root)], check=True
@@ -258,18 +278,28 @@ class TestInstructionFiles(unittest.TestCase):
 
     def make_home(self, name: str) -> pathlib.Path:
         home = self.base / name
-        self.write(home, self.USER_FILES)
+        write_files(home, self.USER_FILES)
+        return home
+
+    def empty_home(self) -> pathlib.Path:
+        home = self.base / "empty-home"
+        home.mkdir()
         return home
 
     def run_from(
         self, cwd: pathlib.Path, home: pathlib.Path, managed: str = "no-managed"
-    ) -> list[dict]:
+    ) -> list[dict[str, Any]]:
         return disk_instructions.instruction_files(
             disk_instructions.git_toplevel(cwd),
             home / ".claude",
             home,
             self.base / managed,
         )
+
+    def listed(
+        self, home: str = "home-a", managed: str = "no-managed"
+    ) -> list[dict[str, Any]]:
+        return self.run_from(self.repo, self.make_home(home), managed)
 
     EXPECTED: ClassVar[list[tuple[str, str, str, str, int, str]]] = [
         ("~/.claude/CLAUDE.md", "user", "claude-md", "launch", 22,
@@ -292,13 +322,13 @@ class TestInstructionFiles(unittest.TestCase):
     FIELDS = ("path", "scope", "kind", "loads", "bytes", "sha256")
 
     def test_every_documented_kind_is_listed_with_its_scope_and_loading(self) -> None:
-        got = self.run_from(self.repo, self.make_home("home-a"))
+        got = self.listed()
         self.assertEqual(
             got, [dict(zip(self.FIELDS, row, strict=True)) for row in self.EXPECTED]
         )
 
     def test_an_ignored_tree_is_not_listed(self) -> None:
-        self.write(
+        write_files(
             self.repo,
             {
                 ".gitignore": "CLAUDE.local.md\nnode_modules/\n",
@@ -306,7 +336,7 @@ class TestInstructionFiles(unittest.TestCase):
                 "node_modules/pkg/AGENTS.md": "Vendored agents.\n",
             },
         )
-        paths = [e["path"] for e in self.run_from(self.repo, self.make_home("home-a"))]
+        paths = [e["path"] for e in self.listed()]
         self.assertNotIn("node_modules/pkg/CLAUDE.md", paths)
         self.assertNotIn("node_modules/pkg/AGENTS.md", paths)
         self.assertIn("CLAUDE.local.md", paths)
@@ -316,9 +346,7 @@ class TestInstructionFiles(unittest.TestCase):
         self.make_repo(
             repo, {"a/CLAUDE.md": "Area notes.\n", "a/b/AGENTS.md": "Deep rules.\n"}
         )
-        empty_home = self.base / "empty-home"
-        empty_home.mkdir()
-        got = {e["path"]: e["loads"] for e in self.run_from(repo, empty_home)}
+        got = {e["path"]: e["loads"] for e in self.run_from(repo, self.empty_home())}
         self.assertEqual(
             got, {"a/CLAUDE.md": "on-demand", "a/b/AGENTS.md": "not-by-default"}
         )
@@ -332,16 +360,16 @@ class TestInstructionFiles(unittest.TestCase):
             self.skipTest(f"filesystem refuses a non-UTF-8 name: {exc}")
         with (odd / "CLAUDE.md").open("wb") as fh:
             fh.write(b"Latin-1 folder.\n")
-        paths = [e["path"] for e in self.run_from(self.repo, self.make_home("home-a"))]
+        paths = [e["path"] for e in self.listed()]
         self.assertIn("billing/CLAUDE.md", paths)
         self.assertIn(".claude/rules/api.md", paths)
         self.assertFalse(any(p.startswith("latin1-") for p in paths), paths)
 
     def test_managed_policy_claude_md_is_listed_under_a_symbolic_prefix(self) -> None:
-        self.write(
+        write_files(
             self.base, {"managed/CLAUDE.md": "Follow the org security policy.\n"}
         )
-        got = self.run_from(self.repo, self.make_home("home-a"), managed="managed")
+        got = self.listed(managed="managed")
         self.assertEqual(
             got[0],
             {
@@ -355,7 +383,7 @@ class TestInstructionFiles(unittest.TestCase):
         )
 
     def test_no_path_is_absolute(self) -> None:
-        got = self.run_from(self.repo, self.make_home("home-a"))
+        got = self.listed()
         for item in got:
             self.assertFalse(pathlib.PurePath(item["path"]).is_absolute(), item)
         self.assertNotIn(str(self.base), json.dumps(got))
@@ -367,14 +395,8 @@ class TestInstructionFiles(unittest.TestCase):
         )
 
     def test_two_homes_over_one_repository_produce_no_diff(self) -> None:
-        import compare_reports as cr
-
-        first = {
-            "instruction_files": self.run_from(self.repo, self.make_home("home-a"))
-        }
-        second = {
-            "instruction_files": self.run_from(self.repo, self.make_home("home-b"))
-        }
+        first = {"instruction_files": self.listed("home-a")}
+        second = {"instruction_files": self.listed("home-b")}
         result = cr.compare(first, second)
         self.assertEqual(result["changes"], [])
         self.assertFalse(result["failed"])
@@ -384,9 +406,7 @@ class TestInstructionFiles(unittest.TestCase):
         self.make_repo(
             repo, {"AGENTS.md": "Use tabs.\n", "docs/AGENTS.md": "Docs rules.\n"}
         )
-        empty_home = self.base / "empty-home"
-        empty_home.mkdir()
-        got = self.run_from(repo, empty_home)
+        got = self.run_from(repo, self.empty_home())
         self.assertEqual(
             [(e["path"], e["loads"]) for e in got],
             [("AGENTS.md", "launch"), ("docs/AGENTS.md", "on-demand")],
@@ -394,12 +414,9 @@ class TestInstructionFiles(unittest.TestCase):
 
     def test_report_carries_the_array_on_a_disk_run(self) -> None:
         home = self.make_home("home-a")
-        with (
-            mock.patch.object(pathlib.Path, "home", return_value=home),
-            mock.patch.object(report, "managed_policy_dir", return_value=None),
-        ):
-            built = report.build_report(
-                inv_args(config_dir=str(home / ".claude"), project_dir=str(self.repo))
+        with mock.patch.object(pathlib.Path, "home", return_value=home):
+            built = build_disk_report(
+                config_dir=str(home / ".claude"), project_dir=str(self.repo)
             )
         self.assertEqual(
             [e["path"] for e in built["instruction_files"]][:2],
@@ -407,37 +424,17 @@ class TestInstructionFiles(unittest.TestCase):
         )
 
 
-def inv_args(**over: object) -> argparse.Namespace:
-    ns = argparse.Namespace(
-        config_dir=None,
-        project_dir=None,
-        builtins_only=False,
-        disk_only=True,
-        docs_file=None,
-        tools_docs_file=None,
-        agents_docs_file=None,
-        changelog_file=None,
-        sources_file="",
-        diagnostics_dir=None,
-        argv=[],
-    )
-    for key, value in over.items():
-        setattr(ns, key, value)
-    return ns
-
-
-class CollectionHeaderTest(unittest.TestCase):
+class CollectionHeaderTest(TempDirCase):
     """The resolver-backed root and the report header's lookup gap, with invented hosts."""
 
     def setUp(self) -> None:
-        self.tmp = pathlib.Path(tempfile.mkdtemp(prefix="header-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
-        (self.tmp / "wsl" / "projects").mkdir(parents=True)
-        (self.tmp / "windows").mkdir()
-        (self.tmp / "windows" / "projects").write_text(
+        super().setUp()
+        (self.base / "wsl" / "projects").mkdir(parents=True)
+        (self.base / "windows").mkdir()
+        (self.base / "windows" / "projects").write_text(
             "not a directory", encoding="utf-8"
         )
-        self.sources = self.tmp / "sources.json"
+        self.sources = self.base / "sources.json"
         self.sources.write_text(
             json.dumps(
                 {
@@ -454,13 +451,13 @@ class CollectionHeaderTest(unittest.TestCase):
                             "name": "host-a-wsl",
                             "host": "host-a",
                             "platform": "wsl",
-                            "config_dir": str(self.tmp / "wsl"),
+                            "config_dir": str(self.base / "wsl"),
                         },
                         {
                             "name": "host-a-windows",
                             "host": "host-a",
                             "platform": "windows",
-                            "config_dir": str(self.tmp / "windows"),
+                            "config_dir": str(self.base / "windows"),
                         },
                     ],
                 }
@@ -471,11 +468,11 @@ class CollectionHeaderTest(unittest.TestCase):
             "--sources-file",
             str(self.sources),
             "--diagnostics-dir",
-            str(self.tmp / "diag"),
+            str(self.base / "diag"),
         ]
 
     def expected_header(self) -> list[str]:
-        (record,) = (self.tmp / "diag").glob("*.json")
+        (record,) = (self.base / "diag").glob("*.json")
         script = pathlib.Path(inv.__file__).resolve()
         return [
             "Gap: host-a-windows unreadable: its projects directory could not be listed (NotADirectoryError). "
@@ -484,30 +481,22 @@ class CollectionHeaderTest(unittest.TestCase):
         ]
 
     def test_header_lookup_gap(self) -> None:
-        with mock.patch.object(report, "managed_policy_dir", return_value=None):
-            built = report.build_report(
-                inv_args(
-                    project_dir=str(self.tmp),
-                    sources_file=str(self.sources),
-                    diagnostics_dir=str(self.tmp / "diag"),
-                    argv=self.argv,
-                )
-            )
-        self.assertEqual(built["disk"]["config_dir"], str(self.tmp / "wsl"))
+        built = build_disk_report(
+            project_dir=str(self.base),
+            sources_file=str(self.sources),
+            diagnostics_dir=str(self.base / "diag"),
+            argv=self.argv,
+        )
+        self.assertEqual(built["disk"]["config_dir"], str(self.base / "wsl"))
         self.assertEqual(built["header"], self.expected_header())
 
     def test_a_missing_sources_file_warns_on_stderr(self) -> None:
         err = io.StringIO()
-        with (
-            mock.patch.object(report, "managed_policy_dir", return_value=None),
-            contextlib.redirect_stderr(err),
-        ):
-            built = report.build_report(
-                inv_args(
-                    config_dir=str(self.tmp / "wsl"),
-                    project_dir=str(self.tmp),
-                    sources_file=str(self.tmp / "absent.json"),
-                )
+        with contextlib.redirect_stderr(err):
+            built = build_disk_report(
+                config_dir=str(self.base / "wsl"),
+                project_dir=str(self.base),
+                sources_file=str(self.base / "absent.json"),
             )
         self.assertEqual((err.getvalue().count("not found"), built["header"]), (1, []))
 

@@ -57,20 +57,22 @@ SH
 chmod +x "$BIN/git"
 
 gh_out="$TMP_ROOT/out"
-: >"$gh_out"
-out="$(PATH="$BIN:$PATH" REAL_GIT="$real_git" FAKE_REMOTE_URL="$REMOTE" TIP_BRANCH=main TIP_TOKEN=secret-tok \
-  GITHUB_REPOSITORY=o/r RUNNER_TEMP="$RUNNER" GITHUB_OUTPUT="$gh_out" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_tip() {
+  : >"$gh_out"
+  out="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
+    PATH="$BIN:$PATH" REAL_GIT="$real_git" FAKE_REMOTE_URL="$1" TIP_BRANCH=main TIP_TOKEN=secret-tok \
+    GITHUB_REPOSITORY=o/r RUNNER_TEMP="$RUNNER" GITHUB_OUTPUT="$gh_out" bash "$SCRIPT" 2>&1)"
+  rc=$?
+}
+
+run_tip "$REMOTE"
 if [[ $rc -eq 0 && "$(cat "$gh_out")" == "sha=$main_sha" && "$out" == *"::add-mask::"* ]]; then
   ok "resolves exact refs/heads/main SHA from real git ls-remote and masks authorization header"
 else
   fail "exact tip resolution failed: rc=$rc out='$out' gh_out='$(cat "$gh_out")'"
 fi
 
-: >"$gh_out"
-out="$(PATH="$BIN:$PATH" REAL_GIT="$real_git" FAKE_REMOTE_URL="$EMPTY_REMOTE" TIP_BRANCH=main TIP_TOKEN=secret-tok \
-  GITHUB_REPOSITORY=o/r RUNNER_TEMP="$RUNNER" GITHUB_OUTPUT="$gh_out" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_tip "$EMPTY_REMOTE"
 if [[ $rc -ne 0 && "$out" == *"::error::o/r has no branch main"* ]]; then
   ok "fails closed when branch is missing from real git ls-remote output"
 else
@@ -100,11 +102,7 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 port="$(cat "$port_file")"
 
-: >"$gh_out"
-out="$(env -u http_proxy -u https_proxy -u HTTP_PROXY -u HTTPS_PROXY -u all_proxy -u ALL_PROXY \
-  PATH="$BIN:$PATH" REAL_GIT="$real_git" FAKE_REMOTE_URL="http://127.0.0.1:$port/o/r.git" TIP_BRANCH=main TIP_TOKEN=secret-tok \
-  GITHUB_REPOSITORY=o/r RUNNER_TEMP="$RUNNER" GITHUB_OUTPUT="$gh_out" bash "$SCRIPT" 2>&1)"
-rc=$?
+run_tip "http://127.0.0.1:$port/o/r.git"
 kill "$http_pid" 2>/dev/null || true
 wait "$http_pid" 2>/dev/null || true
 http_pid=""
