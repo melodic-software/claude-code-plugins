@@ -159,7 +159,8 @@ step 8) states it as provisional and names the prototype still to run.
   Work mode step 7.
 - **Closure (whole map):** frontier empty ∧ every decision item closed ∧ Not-yet-specified empty
   ⟹ the destination is coherent. Each fog bullet left at closure is charted, moved into a mop-up
-  Post a closing comment that states every resolved decision in full, close the map,
+  interview item closure offers, or ruled out of scope by the user (moved to Out-of-scope with the
+  reason). Post a closing comment that states every resolved decision in full, close the map,
   and hand those decisions to the destination's skill in a source form it accepts
   (`/planning:prd`, `/planning:plan` then `/work-items:decompose` (or
   `/work-items:decompose #<map-number>` when the decisions already read as slices),

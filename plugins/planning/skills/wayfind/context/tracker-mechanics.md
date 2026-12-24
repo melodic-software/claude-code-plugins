@@ -139,9 +139,11 @@ After `/discovery:research` returns for a research item:
 
 1. Publish the findings file (`RESEARCH.md`) and any sidecar documents as native issue artifacts on
    the research item via `/work-items:track artifact put <item-id> --body-file <path> --name <name> --type generic`
-   (invoked via the Skill tool; SKILL.md "Shared files"). When the adapter reports issue artifacts
-   unavailable (exit `6`), or a `work-items` release predates the `artifact` action (showing the
-   action table or calling it unknown), fall back to summarizing in the resolution comment.
+   (invoked via the Skill tool; SKILL.md "Shared files"). That action runs the repository's secrets
+   and machine-data check before uploading and publishes nothing if the check fails. When the
+   adapter reports issue artifacts unavailable (exit `6`), or a `work-items` release predates the
+   `artifact` action (showing the action table or calling it unknown), fall back to summarizing in
+   the resolution comment.
 2. Post the resolution comment in the research shape ([`map-anatomy.md`](map-anatomy.md)
    "Resolution comments"), linking the published artifact URL(s).
 3. Add the Decisions-so-far pointer and close the item, steps 2 and 3 of "In scope" above.
