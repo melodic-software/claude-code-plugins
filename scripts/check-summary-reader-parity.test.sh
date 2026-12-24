@@ -76,7 +76,6 @@ yaml_verdicts() {
   "${reader_cmd[@]}" - "$CASES" <<'PY'
 import json, sys, yaml
 
-# On Windows a pipe defaults to the ANSI code page: https://docs.python.org/3/library/sys.html#sys.stdout
 sys.stdout.reconfigure(encoding="utf-8", newline="\n")
 
 with open(sys.argv[1], encoding="utf-8") as fh:
