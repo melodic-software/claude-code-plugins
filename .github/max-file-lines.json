@@ -396,10 +396,6 @@
       "maxLines": 2386,
       "reason": "Legacy oversize test suite pending split"
     },
-    "plugins/guardrails/hooks/block-noncanonical-commit.test.sh": {
-      "maxLines": 1147,
-      "reason": "Legacy oversize test suite pending split"
-    },
     "plugins/guardrails/hooks/block-root-delete-target.test.sh": {
       "maxLines": 1212,
       "reason": "Legacy oversize test suite pending split"
