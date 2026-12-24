@@ -67,6 +67,11 @@ write_slice_index() {
   } >"$dir/INDEX.md"
 }
 
+write_own_index() {
+  mkdir -p "$1"
+  printf '%s\n' '---' "${@:2}" 'children:' '---' "$BEGIN_MARKER" "$END_MARKER" >"$1/INDEX.md"
+}
+
 write_child_index() {
   local dir="$1" abstract_raw="$2"
   mkdir -p "$dir"
@@ -102,6 +107,12 @@ run_script() {
   bash "$SCRIPT" "$@" 2>&1
 }
 
+expect_run() {
+  local rc=0
+  OUT=$(run_script "${@:3}") || rc=$?
+  assert_exit "$1" "$2" "$rc"
+}
+
 rc=0
 OUT=$(bash "$SCRIPT" --help) || rc=$?
 assert_exit "--help exits 0" 0 "$rc"
@@ -112,20 +123,14 @@ assert_contains "--help documents exit 3" "$OUT" "size cap"
 assert_contains "--help documents the cap env var" "$OUT" "INDEX_REGEN_MAX_BYTES"
 assert_contains "--help documents the precedence chain" "$OUT" "EXPLORE.md > RESEARCH.md > INTENT.md"
 
-rc=0
-run_script >/dev/null || rc=$?
-assert_exit "no args exits 2" 2 "$rc"
-rc=0
-run_script "$TEST_TMPDIR/absent-dir" >/dev/null || rc=$?
-assert_exit "nonexistent slice dir exits 2" 2 "$rc"
+expect_run "no args exits 2" 2
+expect_run "nonexistent slice dir exits 2" 2 "$TEST_TMPDIR/absent-dir"
 
 S="$TEST_TMPDIR/happy"
 write_slice_index "$S" alpha beta
 write_child_index "$S/alpha" '"Alpha child one-liner"'
 write_child_index "$S/beta" 'Beta child one-liner'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "happy regen exits 0" 0 "$rc"
+expect_run "happy regen exits 0" 0 "$S"
 assert_contains "happy regen reports regeneration" "$OUT" "regenerated: $S/INDEX.md (2 children)"
 assert_contains "happy regen reports parity ok" "$OUT" "parity: ok (2 declared, 2 on disk)"
 BODY=$(generated_body "$S")
@@ -135,9 +140,7 @@ assert_not_contains "stale body was replaced" "$BODY" "STALE BODY LINE"
 FULL=$(cat "$S/INDEX.md")
 assert_contains "frontmatter is preserved" "$FULL" 'abstract: "Fixture slice one-liner"'
 assert_contains "prose outside the markers is preserved" "$FULL" "Tail prose stays put."
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "idempotent second run exits 0" 0 "$rc"
+expect_run "idempotent second run exits 0" 0 "$S"
 assert_contains "idempotent second run reports unchanged" "$OUT" "unchanged: $S/INDEX.md"
 
 S="$TEST_TMPDIR/order"
@@ -158,9 +161,7 @@ assert_contains "abstract is mirrored verbatim" "$BODY" 'Keeps  spacing, a # mar
 
 S="$TEST_TMPDIR/zero"
 write_slice_index "$S"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "zero-children slice exits 0" 0 "$rc"
+expect_run "zero-children slice exits 0" 0 "$S"
 assert_contains "zero-children parity ok" "$OUT" "parity: ok (0 declared, 0 on disk)"
 BODY=$(generated_body "$S")
 assert_eq "zero-children body is the explicit placeholder" "(no child slices)" "$BODY"
@@ -169,9 +170,7 @@ S="$TEST_TMPDIR/leaf"
 write_slice_index "$S" explored planned
 write_leaf_artifact "$S/explored" EXPLORE.md 'Explore-derived abstract'
 write_leaf_artifact "$S/planned" PLAN.md 'Plan-derived abstract'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "index-less leaves regenerate cleanly" 0 "$rc"
+expect_run "index-less leaves regenerate cleanly" 0 "$S"
 BODY=$(generated_body "$S")
 assert_contains "EXPLORE.md leaf links its sole artifact" "$BODY" "[explored](explored/EXPLORE.md) — Explore-derived abstract"
 assert_contains "PLAN.md leaf links its sole artifact" "$BODY" "[planned](planned/PLAN.md) — Plan-derived abstract"
@@ -187,9 +186,7 @@ S="$TEST_TMPDIR/multifam"
 write_slice_index "$S" messy
 write_leaf_artifact "$S/messy" EXPLORE.md 'Explore abstract'
 write_leaf_artifact "$S/messy" RESEARCH.md 'Research abstract'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "multi-family leaf exits 1" 1 "$rc"
+expect_run "multi-family leaf exits 1" 1 "$S"
 assert_contains "multi-family error names the child" "$OUT" "child 'messy'"
 assert_contains "multi-family error names the families" "$OUT" "EXPLORE.md RESEARCH.md"
 assert_contains "multi-family error demands an index" "$OUT" "requires an index"
@@ -200,9 +197,7 @@ S="$TEST_TMPDIR/orphan-disk"
 write_slice_index "$S" alpha
 write_child_index "$S/alpha" 'Alpha abstract'
 write_child_index "$S/undeclared" 'Undeclared abstract'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "on-disk orphan exits 1" 1 "$rc"
+expect_run "on-disk orphan exits 1" 1 "$S"
 assert_contains "on-disk orphan is named" "$OUT" "on-disk child slice 'undeclared' is not in"
 BODY=$(generated_body "$S")
 assert_eq "on-disk orphan leaves the body untouched" "STALE BODY LINE" "$BODY"
@@ -210,9 +205,7 @@ assert_eq "on-disk orphan leaves the body untouched" "STALE BODY LINE" "$BODY"
 S="$TEST_TMPDIR/dup-children"
 write_slice_index "$S" alpha alpha
 write_child_index "$S/alpha" 'Alpha abstract'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "duplicate declared child exits 1" 1 "$rc"
+expect_run "duplicate declared child exits 1" 1 "$S"
 assert_contains "duplicate declared child is named" "$OUT" "child 'alpha' appears more than once"
 BODY=$(generated_body "$S")
 assert_eq "duplicate declared child leaves the body untouched" "STALE BODY LINE" "$BODY"
@@ -220,18 +213,14 @@ assert_eq "duplicate declared child leaves the body untouched" "STALE BODY LINE"
 S="$TEST_TMPDIR/orphan-declared"
 write_slice_index "$S" alpha ghost
 write_child_index "$S/alpha" 'Alpha abstract'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "declared-but-missing orphan exits 1" 1 "$rc"
+expect_run "declared-but-missing orphan exits 1" 1 "$S"
 assert_contains "declared orphan is named" "$OUT" "declared child 'ghost' has no child-slice directory"
 
 S="$TEST_TMPDIR/orphan-empty-dir"
 write_slice_index "$S" hollow
 mkdir -p "$S/hollow"
 printf '%s\n' 'not an index artifact' >"$S/hollow/notes.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "declared dir without index artifacts exits 1" 1 "$rc"
+expect_run "declared dir without index artifacts exits 1" 1 "$S"
 assert_contains "predicate failure is named" "$OUT" "declared child 'hollow'"
 
 S="$TEST_TMPDIR/interior"
@@ -242,16 +231,12 @@ printf '%s\n' 'design notes' >"$S/design/design-threads.md"
 printf '%s\n' 'baseline blob' >"$S/baselines/run-1.txt"
 printf '%s\n' 'scratch' >"$S/scratch-x/junk.md"
 printf '%s\n' 'asset' >"$S/resources/diagram.svg"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "interior noun-dirs do not break parity" 0 "$rc"
+expect_run "interior noun-dirs do not break parity" 0 "$S"
 assert_contains "interior noun-dirs: parity counts only the child slice" "$OUT" "parity: ok (1 declared, 1 on disk)"
 
 S="$TEST_TMPDIR/no-index"
 mkdir -p "$S"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "slice without INDEX.md exits 0" 0 "$rc"
+expect_run "slice without INDEX.md exits 0" 0 "$S"
 assert_contains "parity reported not-applicable, never silently passed" "$OUT" "parity: not-applicable"
 
 S="$TEST_TMPDIR/no-markers"
@@ -263,9 +248,7 @@ mkdir -p "$S"
   printf '%s\n' '---'
   printf '%s\n' 'body with no markers'
 } >"$S/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "missing markers exit 2" 2 "$rc"
+expect_run "missing markers exit 2" 2 "$S"
 assert_contains "missing markers name the counts" "$OUT" "found 0 BEGIN, 0 END"
 
 S="$TEST_TMPDIR/dup-markers"
@@ -274,42 +257,27 @@ write_slice_index "$S"
   printf '%s\n' "$BEGIN_MARKER"
   printf '%s\n' "$END_MARKER"
 } >>"$S/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "duplicated markers exit 2" 2 "$rc"
+expect_run "duplicated markers exit 2" 2 "$S"
 assert_contains "duplicated markers name the counts" "$OUT" "found 2 BEGIN, 2 END"
 
 S="$TEST_TMPDIR/cap"
 write_slice_index "$S" alpha
 write_child_index "$S/alpha" 'A long enough abstract that the tiny cap below is exceeded'
-rc=0
-OUT=$(INDEX_REGEN_MAX_BYTES=64 bash "$SCRIPT" "$S" 2>&1) || rc=$?
-assert_exit "size cap exits 3" 3 "$rc"
+INDEX_REGEN_MAX_BYTES=64 expect_run "size cap exits 3" 3 "$S"
 assert_contains "cap failure names the cap" "$OUT" "64-byte cap"
 assert_contains "cap hint offers the decompose lever" "$OUT" "decompose this slice"
 assert_contains "cap hint offers the abstract lever" "$OUT" "shorten child abstracts"
 assert_contains "cap hint names the override env var" "$OUT" "INDEX_REGEN_MAX_BYTES"
 BODY=$(generated_body "$S")
 assert_eq "cap failure preserves the pre-existing body" "STALE BODY LINE" "$BODY"
-rc=0
-OUT=$(INDEX_REGEN_MAX_BYTES=banana bash "$SCRIPT" "$S" 2>&1) || rc=$?
-assert_exit "invalid cap value falls back to the default" 0 "$rc"
+INDEX_REGEN_MAX_BYTES=banana expect_run "invalid cap value falls back to the default" 0 "$S"
 assert_contains "invalid cap value is called out" "$OUT" "not a positive integer"
 
 S="$TEST_TMPDIR/wrapped-own"
-mkdir -p "$S"
-{
-  printf '%s\n' '---'
-  printf '%s\n' 'abstract: first half of a wrapped abstract'
-  printf '%s\n' '  that continues on a second line'
-  printf '%s\n' 'children:'
-  printf '%s\n' '---'
-  printf '%s\n' "$BEGIN_MARKER"
-  printf '%s\n' "$END_MARKER"
-} >"$S/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "wrapped abstract in the slice index exits 2" 2 "$rc"
+write_own_index "$S" \
+  'abstract: first half of a wrapped abstract' \
+  '  that continues on a second line'
+expect_run "wrapped abstract in the slice index exits 2" 2 "$S"
 assert_contains "wrapped abstract is diagnosed" "$OUT" "ONE unwrapped line"
 
 S="$TEST_TMPDIR/wrapped-child"
@@ -321,9 +289,7 @@ mkdir -p "$S/kid"
   printf '%s\n' '  a folded block scalar abstract'
   printf '%s\n' '---'
 } >"$S/kid/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "block-scalar child abstract exits 2" 2 "$rc"
+expect_run "block-scalar child abstract exits 2" 2 "$S"
 assert_contains "block scalar is diagnosed" "$OUT" "block scalar"
 
 S="$TEST_TMPDIR/no-abstract"
@@ -334,89 +300,52 @@ mkdir -p "$S/kid"
   printf '%s\n' 'status: active'
   printf '%s\n' '---'
 } >"$S/kid/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "child with no abstract exits 2" 2 "$rc"
+expect_run "child with no abstract exits 2" 2 "$S"
 assert_contains "missing child abstract is diagnosed" "$OUT" "no one-line abstract"
 
 S="$TEST_TMPDIR/emphasis-child"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"An abstract with _emphasis_ in it"'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "underscore emphasis in a child abstract exits 2" 2 "$rc"
+expect_run "underscore emphasis in a child abstract exits 2" 2 "$S"
 assert_contains "underscore emphasis is diagnosed with the formatter rationale" "$OUT" "formatter rewrites"
 
 S="$TEST_TMPDIR/emphasis-strong"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"An abstract with __strong__ text"'
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "double-underscore strong in a child abstract exits 2" 2 "$rc"
+expect_run "double-underscore strong in a child abstract exits 2" 2 "$S"
 
 S="$TEST_TMPDIR/emphasis-own"
-mkdir -p "$S"
-{
-  printf '%s\n' '---'
-  printf '%s\n' 'abstract: a slice abstract using _emphasis_ too'
-  printf '%s\n' 'children:'
-  printf '%s\n' '---'
-  printf '%s\n' "$BEGIN_MARKER"
-  printf '%s\n' "$END_MARKER"
-} >"$S/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "underscore emphasis in the slice's own abstract exits 2" 2 "$rc"
+write_own_index "$S" \
+  'abstract: a slice abstract using _emphasis_ too'
+expect_run "underscore emphasis in the slice's own abstract exits 2" 2 "$S"
 
 S="$TEST_TMPDIR/emphasis-snake"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"Keeps snake_case_names and https://example.com/a_b_page intact"'
-rc=0
-run_script "$S" >/dev/null || rc=$?
-assert_exit "snake_case and underscored URLs stay legal" 0 "$rc"
+expect_run "snake_case and underscored URLs stay legal" 0 "$S"
 BODY=$(generated_body "$S")
 assert_contains "intraword underscores are mirrored verbatim" "$BODY" "snake_case_names and https://example.com/a_b_page"
 
 S="$TEST_TMPDIR/plus-regression"
 write_slice_index "$S" kid
 write_child_index "$S/kid" '"Adds the new gate + keeps the old one running until the flip"'
-rc=0
-run_script "$S" >/dev/null || rc=$?
-assert_exit "abstract containing ' + ' regenerates cleanly" 0 "$rc"
+expect_run "abstract containing ' + ' regenerates cleanly" 0 "$S"
 BODY=$(generated_body "$S")
 assert_eq "generated body is exactly one line per child" 1 "$(printf '%s\n' "$BODY" | wc -l | tr -d '[:space:]')"
 assert_contains "the + survives verbatim on the single line" "$BODY" "Adds the new gate + keeps the old one running until the flip"
 FIRSTCHARS=$(printf '%s' "$BODY" | cut -c1-2)
 assert_eq "the line is a child entry, not a bare continuation" "- " "$FIRSTCHARS"
 S="$TEST_TMPDIR/plus-wrapped-input"
-mkdir -p "$S"
-{
-  printf '%s\n' '---'
-  printf '%s\n' 'abstract: a would-be one-liner'
-  printf '%s\n' '  + a continuation the formatter would rewrite to a list'
-  printf '%s\n' 'children:'
-  printf '%s\n' '---'
-  printf '%s\n' "$BEGIN_MARKER"
-  printf '%s\n' "$END_MARKER"
-} >"$S/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "a '+'-leading wrapped continuation exits 2" 2 "$rc"
+write_own_index "$S" \
+  'abstract: a would-be one-liner' \
+  '  + a continuation the formatter would rewrite to a list'
+expect_run "a '+'-leading wrapped continuation exits 2" 2 "$S"
 assert_contains "the '+' continuation is diagnosed as a wrap" "$OUT" "ONE unwrapped line"
 S="$TEST_TMPDIR/dash-wrapped-input"
-mkdir -p "$S"
-{
-  printf '%s\n' '---'
-  printf '%s\n' 'abstract: a would-be one-liner'
-  printf '%s\n' '- the corrupted continuation the formatter produced'
-  printf '%s\n' 'children:'
-  printf '%s\n' '---'
-  printf '%s\n' "$BEGIN_MARKER"
-  printf '%s\n' "$END_MARKER"
-} >"$S/INDEX.md"
-rc=0
-OUT=$(run_script "$S") || rc=$?
-assert_exit "a column-0 '-' continuation after abstract exits 2" 2 "$rc"
+write_own_index "$S" \
+  'abstract: a would-be one-liner' \
+  '- the corrupted continuation the formatter produced'
+expect_run "a column-0 '-' continuation after abstract exits 2" 2 "$S"
 assert_contains "the '-' continuation hits the list-item guard" "$OUT" "list item after abstract"
 
 if [[ "$FAILED" -eq 0 ]]; then
