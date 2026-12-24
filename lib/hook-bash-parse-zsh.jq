@@ -44,6 +44,12 @@ def expansion:
   (if .NestedParam and (.NestedParam | (if .Type == "DblQuoted" and (.Parts | length) == 1 then .Parts[0] else . end)
       | .Type == "CmdSubst" or .Type == "ParamExp" | not) then "a nested expansion of this shape" else empty end),
   (if any((.Exp, .Repl, .Slice) | own | objects; .Type == "SglQuoted" or .Type == "DblQuoted") then "quotes inside ${...}" else empty end);
+def lead: .Parts[0] // {} | if .Type == "DblQuoted" then lead elif .Type == "Lit" or .Type == "SglQuoted" then .Value // "" else "" end;
+def operand: lead | test("^[^-\\\\*?\\[{~=<(^$]");
+def optsafe($opts): (map(onelit // "" | test($opts)) | index(false)) as $i | $i == null or (.[$i] | onelit == "--" or onelit == "-" or operand);
+def fds: (.N.Value // null) as $n | if $n then [$n] elif (.Op | IN("<", "<>", "<&", "<<<")) then ["0"] elif (.Op | IN("&>", "&>>")) then ["1", "2"] else ["1"] end;
+def stage: if .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then .Cmd.Y else . end;
+def quiet: (.Op | IN("<", "<<<")) and .N == null or (.Word | onelit // "" | test("^(/dev/null|[0-9]|-)$"));
 def callname: (.Args // [])[0] // null | if . then onelit else null end;
 def call($arrays):
   ((.Args // [])[0] // null) as $c | callname as $n | (.Args // [])[1:] as $a
@@ -52,17 +58,27 @@ def call($arrays):
     (if $n and ($n | reads | not) and any($a[].Parts[]; .Type == "Lit" and (.Value | contains("**/"))) then "a recursive **/ glob" else empty end),
     (if $c and ($n // "" | test("^(\\[|:|(~/)?[A-Za-z0-9_./][A-Za-z0-9_./+-]*)$") | not) then "a command name that is not a plain word" else empty end),
     (if $n and ($n | zshword) then "the command word \($n)" else empty end),
-    (if $n == "command" and ([$a[] | select(optlike | not) | onelit // ""][0] // "" | zshword) then "a builtin run through command" else empty end),
+    (if $n == "command" and ($a | any(.[]; optlike | not)) and ([$a[] | select(optlike | not)][0] | onelit // "" | test("^[A-Za-z0-9_./-]+$") and (zshword | not) | not)
+      then "a builtin or a computed name run through command" else empty end),
     (if $n and any($a[]; zonly) and ($n | reads | not) then "a zsh-only word as an argument of \($n)" else empty end),
     (if $c and any((.Assigns // [])[]; zonly) then "a zsh-only word in the environment of a command" else empty end),
-    (if $n == "print" and any($a[]; optlike and (onelit // "" | test("^-[lnrNaCc0-9-]*$") | not)) then "this print option" else empty end),
-    (if $n == "printf" and (any($a[]; optlike) or ($a[0] // {} | zonly)) then "a printf option or a computed format" else empty end),
+    (if $n == "print" and ($a | optsafe("^-[lnrNc]+$") | not) then "a print word that is or can become an option (put -- before an operand)" else empty end),
+    (if $n == "printf" and (any($a[]; optlike) or ($a | optsafe("(?!)") | not) or ($a[0] // {} | zonly)) then "a printf option or a format that zsh can read as one" else empty end),
     (if $n == "read" and (all($a[]; onelit // "" | . == "-r" or (test("^[A-Za-z_][A-Za-z0-9_]*$") and (special | not))) | not)
       then "this read option or name" else empty end);
 def redirect:
   (if (.Op | IN(">", ">>", "<", "<>", ">&", "<&", ">|", "&>", "&>>", "<<<") | not) or (.N and (.N.Value | test("^[0-9]+$") | not))
     then "the redirect \(.Op)" else empty end),
-  (if .Word | zonly then "a zsh-only word as a redirect target" else empty end);
+  (if .Word | zonly then "a zsh-only word as a redirect target" else empty end),
+  (if any(.Word.Parts[]; .Type == "Lit" and (.Value | gsub("(?s)\\\\."; "") | test("[*?\\[]"))) then "a glob as a redirect target" else empty end),
+  (if (.Op | IN("<", "<<<") | not) and any(.Word.Parts[]; .Type == "ProcSubst") then "output into a process substitution" else empty end);
+def statement:
+  ([.Redirs[]? | fds[]] | if length > (unique | length) then "two redirects of one descriptor, which zsh joins" else empty end),
+  (if any(.Redirs[]?; quiet | not) and any(.Cmd | .. | objects; .Type == "CallExpr" and callname == "print") then "the output of print" else empty end),
+  (if .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then
+      (if any(.Cmd.X | stage | .Redirs[]? | fds[]; . == "1") or (.Cmd.Op == "|&" and any(.Cmd.X | stage | .Redirs[]? | fds[]; . == "2"))
+          or any(.Cmd.Y.Redirs[]? | fds[]; . == "0") then "a redirect of a piped descriptor, which zsh joins" else empty end)
+    else empty end);
 def problems($arrays):
   (if .Type != null and (.Type | IN("File", "Word", "Lit", "SglQuoted", "DblQuoted", "ParamExp", "CmdSubst", "ProcSubst", "ArithmExp",
       "ArithmCmd", "BinaryArithm", "UnaryArithm", "ParenArithm", "CallExpr", "DeclClause", "BinaryCmd", "Block", "Subshell", "IfClause",
@@ -80,6 +96,9 @@ def problems($arrays):
   (if .Type == "ParamExp" then expansion elif .Type == "CallExpr" then call($arrays) else empty end),
   (if (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) then .X elif .Type == "CmdSubst" or .Type == "ProcSubst" then .Stmts else null end)
       | any(.. | objects; .Type == "CallExpr" and callname == "print") then "the output of print" else empty end),
+  (if (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) then .X elif .Type == "CmdSubst" or .Type == "ProcSubst" then .Stmts else null end)
+      | any(.. | objects; .Type == "CallExpr" and callname == "echo" and any(.Args[1:] | .. | objects; (.Type | IN("Lit", "SglQuoted")) and (.Value // "" | contains("\\"))))
+    then "the output of echo with a backslash, which zsh decodes" else empty end),
   (if .Type == "SglQuoted" and .Dollar == true and (.Value // "" | test("^([^\\\\]|\\\\[ntr0])*$") | not) then "an escape in $'...'" else empty end),
   (if .Type == "ProcSubst" and (.Op | IN("<(", ">(") | not) then "=(COMMAND), a temp-file substitution" else empty end),
   (if .Type == "DeclClause" and ((.Variant.Value | IN("local", "export", "typeset", "declare", "readonly") | not)
@@ -87,7 +106,8 @@ def problems($arrays):
   (if .Type == "ForClause" and .Loop.Type != "WordIter" then "a loop of this shape" else empty end),
   (if (.Name | type) == "object" and (.Name.Value | special) then "a change to \(.Name.Value), which zsh gives a meaning" else empty end),
   (if (.Name | type) == "object" and .Index then "an assignment to a subscript" else empty end),
-  (if .Type == null and .Word != null and has("OpPos") then redirect else empty end);
+  (if .Type == null and .Word != null and has("OpPos") then redirect else empty end),
+  (if has("Cmd") then statement else empty end);
 def edits:
   if qualified then .Parts[-1] | [.Pos.Offset, .End.Offset, ""]
   elif zexp | not then empty

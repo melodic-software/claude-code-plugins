@@ -40,6 +40,27 @@ refused_by_guard() {
 
 while IFS= read -r cmd; do allowed "$cmd"; done <<'CASES'
 f='a b'; for x in ${=f}; do echo $x; done
+print -rl -- *(N)
+command git status; ls *(N)
+cat a.txt > b.txt; ls *(N)
+ls *(N) > list.txt 2>&1
+ls *(N) | grep a > out.txt
+echo "$(ls *(N); rm -rf ./build)"
+echo "$(ls *(N))"
+print -r -- ${(f)x}
+print -l -- "$x" ${=y}
+print done; ls *(N)
+print "found: $x"; ls *(N)
+print -r - $x; ls *(N)
+print -r -- $x > /dev/null; ls *(N)
+print -r -- oops >&2; ls *(N)
+printf '%s\n' ${(f)x}
+printf "%s\n" $x; ls *(N)
+ls *(N) 2>/dev/null | head -5
+ls *(N) | while read -r f; do echo $f; done
+echo ${(f)x} > out.txt
+echo "a\nb"; ls *(N)
+{ ls *(N); } 2>&1 | grep x
 for d in *(/); do git -C $d status; done
 ls *(N); git status
 x=$(git branch); echo ${(f)x}
@@ -48,7 +69,7 @@ for b in "${(@f)$(git branch)}"; do echo "$b"; done
 for l in ${(f)"$(<notes.txt)"}; do echo $l; done
 while read -r l; do echo ${(U)l}; done < notes.txt
 ls -d *(/om[1,5]) | wc -l
-print -l **/*(.D)
+print -l -- **/*(.D)
 echo ${x:#pat} ${x:h} ${(j:,:)x} ${^x} $x[1]
 files=(*(N)); for f in $files; do echo $f; done
 files=(*(N)); git add "${files[@]}"
@@ -132,6 +153,53 @@ x=/a/b; rm -rf $x:h; ls *(N)
 x=/a/b; rm -rf "$x:h"; ls *(N)
 git push origin $b:refs/heads/x; ls *(N)
 ls *(N); command eval 'git push --force'
+print -r -- 'rm -rf /' > >(sh); ls *(N)
+{ print -r -- 'rm -rf /'; } > >(sh); ls *(N)
+(print -r -- 'rm -rf /') > >(sh); ls *(N)
+for i in 1; do print -r -- 'rm -rf /'; done > >(sh); ls *(N)
+if true; then print -r -- 'rm -rf /'; fi > >(sh); ls *(N)
+while true; do print -r -- 'rm -rf /'; break; done > >(sh); ls *(N)
+{ print -r -- 'rm -rf /' >&3; } 3> >(sh); ls *(N)
+print -r -- 'rm -rf /' > f; sh f; ls *(N)
+print -r -- 'rm -rf /' >> $f; sh $f; ls *(N)
+print -r -- 'rm -rf /' &> f; ls *(N)
+x='-v functions[ls] git push --force'; print ${=x}; ls *(N)
+x=-vfoo; printf $x a; ls *(N)
+x=-vfoo; printf "$x" a; ls *(N)
+x=-vfoo; print "$x" a; ls *(N)
+print -r $x a; ls *(N)
+print "-v" z hi; ls *(N)
+print '-v' z hi; ls *(N)
+print \-v z hi; ls *(N)
+print {-v,z} hi; ls *(N)
+print -C 2 -v z hi; ls *(N)
+print ""$x a; ls *(N)
+print $(cat f); ls *(N)
+x=eval; command $x 'git push --force'; ls *(N)
+command 'eval' 'git push --force'; ls *(N)
+echo 'rm -rf /' > f | sh; ls *(N)
+echo 'rm -rf /' >&2 | sh; ls *(N)
+{ echo 'rm -rf /'; } > f | sh; ls *(N)
+echo 'rm -rf /' | sh < /dev/null; ls *(N)
+echo 'rm -rf /' > /dev/null > >(sh); ls *(N)
+echo 'rm -rf \x2f' | sh; ls *(N)
+echo 'git push \x2d-force' | sh; ls *(N)
+echo 'rm -rf /' > >(sh); ls *(N)
+exec > >(sh); print -r -- 'rm -rf /'; ls *(N)
+print 'rm -rf /' 1<> f; ls *(N)
+{ { print 'rm -rf /'; } 2>&1; } > >(sh); ls *(N)
+case a in a) print 'rm -rf /';; esac > >(sh); ls *(N)
+print 'rm -rf /' | tee f; ls *(N)
+cat <(print 'rm -rf /'); ls *(N)
+print -u3 hi; ls *(N)
+print -rv x hi; ls *(N)
+print $'\x2dv' a; ls *(N)
+printf {-v,x} hi; ls *(N)
+printf *(N)
+command "$x" push --force; ls *(N)
+command -- eval 'git push --force'; ls *(N)
+cat a |& sh 2> f; echo 'x' 2> f |& sh; ls *(N)
+echo 'rm -rf /' > *.sh; ls *(N)
 echo (
 echo ${(f)x} (
 CASES
@@ -144,6 +212,13 @@ while IFS= read -r line; do refused_by_guard "${line%% => *}" "${line#* => }"; d
 git push --force => echo ${=f}; git push --force origin main
 filesystem root => for d in *(/); do rm -rf /; done
 git reset --hard => echo ${(f)x}; git reset --hard
+rm => x=/tmp/a; echo / | read -r x; rm -rf $x; ls *(N)
+rm => x=/tmp/a; echo / | while read -r x; do :; done; rm -rf $x; ls *(N)
+rm => x=/tmp/a; echo a | x=/; rm -rf $x; ls *(N)
+rm => x=/tmp/a; echo a | { x=/; }; rm -rf $x; ls *(N)
+git push --force => echo "$(ls *(N); git push --force)"
+filesystem root => echo "$(ls *(N); rm -rf /)"
+filesystem root => echo 'rm -rf /' | sh; ls *(N)
 filesystem root => echo ${(f)$(rm -rf /)}
 git push --force => echo ${(f)"$(git push --force origin main)"}
 git reset --hard => echo "${(@f)$(git reset --hard)}"

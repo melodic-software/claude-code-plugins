@@ -53,7 +53,12 @@ alias, PowerShell) is never read this way.
 | An assignment to a name zsh gives a meaning, such as `path`, `functions[x]` or `aliases[x]` | | refused |
 | `$name` of an array in an argument of a command that does more than read | bash gives the first element, zsh all of them | refused |
 | `$x:h` and other modifiers after a name without braces | bash reads plain text, zsh changes the value | refused |
-| `print` into a pipe or a substitution | the guards do not know its output | refused |
+| `print` whose output goes anywhere but the terminal or `/dev/null`: a pipe, a substitution, a file, `>(cmd)`, on the command or on a block around it | the guards do not know its output | refused |
+| `echo` with a backslash into a pipe or a substitution | bash prints the backslash, zsh decodes the escape | refused |
+| `print $x`, `printf $x`, `print "-v" a`: a word that is or can become an option | `-v` writes to a variable. Put `--` before the word | refused |
+| `command $x`, `command eval` | a computed or hidden command name | refused |
+| `cmd > a > b`, `cmd > a \| sh`, `cmd \| sh < a` | bash uses the last redirect, zsh joins them | refused |
+| `cmd > >(sh)`, `cmd > *.txt` | | refused |
 
 The refusals in this table apply to a command that needs the zsh reading. A command that parses as bash
 is judged as bash, in one parse.

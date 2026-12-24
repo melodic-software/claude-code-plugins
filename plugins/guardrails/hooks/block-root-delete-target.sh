@@ -179,8 +179,13 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   rdt_ps_walk "$COMMAND"
 else
   rdt_load_bash_core
+  rdt_text=$COMMAND
+  if [[ -n "$HOOK_BPS_ZSH_FOR" && "$COMMAND" == *'$('* ]]; then
+    hook::bash_parse_segments "$COMMAND" :
+    [[ -n "$HOOK_BPS_ZSH_AS" ]] && rdt_text=$HOOK_BPS_ZSH_AS
+  fi
   rdt_in_subst=1
-  rdt_scan_substitutions "$COMMAND"
+  rdt_scan_substitutions "$rdt_text"
   rdt_in_subst=0
   rdt_parse "$COMMAND"
 fi
