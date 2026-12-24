@@ -533,6 +533,35 @@ rdt_enum_links() {
   return 0
 }
 
+rdt_fixed_start() {
+  local p="${1//\[^/[}"
+  [[ "$1" != [.*?[]* && "$p" != *[\(\)\|\{\}\<\>^\#\~\$\!\`\'\"\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped operators, not a GNU grep word boundary
+  [[ "$1" != *'['* ]] || { [[ "$TOOL_NAME" != PowerShell ]] && (($2 == 0)); }
+}
+
+rdt_named_temp_root() {
+  local t hit=1
+  [[ "$1" != "$RDT_SPC" && "$1" != "${RDT_JSPC:-}" ]] || return 1
+  for t in ${RDT_TEMPC[@]+"${RDT_TEMPC[@]}"}; do
+    [[ "$1" == "$t" ]] && hit=0 && break
+  done
+  ((hit == 0)) || return 1
+  for t in ${RDT_CLAUDEC[@]+"${RDT_CLAUDEC[@]}"}; do
+    [[ "$1" == "$t" || ("$1" == "$t"/* && "${1#"$t"/}" != */*/*) ]] && return 1
+  done
+  return 0
+}
+
+# shellcheck disable=SC2206 # false-positive: the pattern is meant to glob; IFS is empty so it cannot split
+rdt_enum_entries() {
+  local IFS=
+  rdt_glob_on
+  RDT_LINKS=("${1%/}"/$2)
+  rdt_glob_off
+  ((${#RDT_LINKS[@]} > MAX_GLOB)) && rdt_block "too-many-glob-entries"
+  return 0
+}
+
 rdt_compared_to() {
   rdt_canon_to "$1" "${RDT_WMAP[${RDT_RES[$2]}]}"
 }

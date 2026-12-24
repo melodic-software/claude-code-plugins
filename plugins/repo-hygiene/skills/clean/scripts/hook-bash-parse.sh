@@ -4,6 +4,9 @@
 
 [[ -n "${_HOOK_UTILS_LOADED:-}" || -n "${_HOOK_BASH_PARSE_LOADED:-}" ]] && return 0
 readonly _HOOK_BASH_PARSE_LOADED=1
+_HOOK_BASH_PARSE_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$_HOOK_BASH_PARSE_DIR" == "${BASH_SOURCE[0]}" ]] && _HOOK_BASH_PARSE_DIR=.
+[[ "$_HOOK_BASH_PARSE_DIR" == /* || "$_HOOK_BASH_PARSE_DIR" =~ ^[A-Za-z]: ]] || _HOOK_BASH_PARSE_DIR="$PWD/$_HOOK_BASH_PARSE_DIR"
 
 if ! declare -F hook::_c_locale >/dev/null 2>&1; then
   hook::_c_locale() {
@@ -42,56 +45,6 @@ hook::_bps_chars() {
 }
 
 HOOK_BIND_SPECIAL_RE='^(_.*|.*PATH|BASH.*|COMP.*|READLINE.*|HIST.*|IFS|HOME|PWD|OLDPWD|ENV|SHELL.*|SHLVL|TMPDIR|DIRSTACK|FUNCNAME|GROUPS|UID|EUID|PPID|RANDOM|SRANDOM|SECONDS|LINENO|EPOCHSECONDS|EPOCHREALTIME|OPTARG|OPTIND|REPLY|MAPFILE|PIPESTATUS|GLOBIGNORE|POSIXLY_CORRECT|LANG|LC_.*|TERM|TMOUT)$'
-HOOK_BIND_JQ='
-def plain: ((.Parts // []) | length == 1) and .Parts[0].Type == "Lit" and (.Parts[0].Value | test("^[A-Za-z0-9_./:@%+,=#-]+$"));
-def lit: .Parts[0].Value;
-def sure: select(.Background | not) | ., (.Cmd | if .Type == "Block" then (.Stmts[]? | sure)
-  elif .Type == "BinaryCmd" and (.Op == "&&" or .Op == "||") then (.X | sure) else empty end);
-def mk($tmp):
-  (.Cmd.Args | map(lit)) as $a
-  | select($a[0] == "mktemp" and all($a[1:][]; IN("-d", "--directory", "-q", "--quiet", "-t")
-      or ((startswith("-") | not) and contains("XXX") and (contains("/") | not))))
-  | [$a[1:][] | select(startswith("-") | not)] as $t
-  | select(($t | length) <= 1)
-  | if ($t | length) == 0 or ($a | index("-t")) then "\($tmp)/\($t[0] // "tmp.XXXXXXXXXX")" else $t[0] end;
-def risky:
-  ((.Type | type) == "string" and (.Type | IN("File", "Word", "Lit", "SglQuoted", "DblQuoted", "ParamExp", "CallExpr",
-    "BinaryCmd", "Block", "ForClause", "WordIter", "CmdSubst") | not))
-  or (.Type == "ForClause" and .Select)
-  or (.Hdoc? != null)
-  or (.Type == "ParamExp" and .Param.Value == $n and (.Exp.Op? // "" | IN("=", ":=")))
-  or ((.Assigns? // []) | any(.[]; .Name.Value | IN("IFS", "PATH", "TMPDIR", "BASH_ENV", "ENV")))
-  or (.Type == "CallExpr" and ((.Args // []) | length) > 0 and (.Args[0] as $w
-    | ($w | plain | not)
-      or ($w | lit | IN("eval", "source", ".", "read", "mapfile", "readarray", "getopts", "unset", "let", "declare", "typeset",
-        "local", "export", "readonly", "alias", "hash", "enable", "builtin", "command", "trap", "wait", "shopt", "compgen", "exec",
-        "cd", "pushd", "popd"))
-      or (($w | lit) == "printf" and any(.Args[1:][]; (plain | not) or (lit | startswith("-v"))))));
-def bind:
-  if .Cmd.Type == "ForClause" and .Cmd.Loop.Type == "WordIter" and .Cmd.Loop.Name.Value == $n
-    and ((.Cmd.Loop.Items // []) | length > 0 and all(.[]; plain))
-  then {k: "for", at: .Pos.Offset, v: [.Cmd.Loop.Items[] | lit]}
-  elif .Cmd.Type == "CallExpr" and ((.Cmd.Args // []) | length) == 0 and ((.Redirs // []) | length) == 0
-    and ((.Cmd.Assigns // []) | length) == 1
-    and (.Cmd.Assigns[0] | .Name.Value == $n and (.Append | not) and (.Naked | not) and .Index == null and .Array == null
-      and ((.Value.Parts // []) | length) == 1 and .Value.Parts[0].Type == "CmdSubst" and (.Value.Parts[0].Stmts | length) == 1)
-    and (.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | (.Background | not) and (.Negated | not)
-      and ((.Redirs // []) | length) == 0 and .Cmd.Type == "CallExpr" and ((.Cmd.Assigns // []) | length) == 0
-      and (.Cmd.Args | all(.[]; plain)))
-  then .Pos.Offset as $at | [.Cmd.Assigns[0].Value.Parts[0].Stmts[0] | mk($tmp)] | select(length == 1) | {k: "mktemp", at: $at, v: .}
-  else empty end;
-[.. | objects] as $all
-| ("(^|[^A-Za-z0-9_])" + $n + "([^A-Za-z0-9_]|$)") as $tok
-| ([paths(objects and .Type? == "Lit") as $p | select(($p[-1] | IN("Param", "Name")) | not)
-    | select(($p | length) >= 5 and $p[-4] == "Args" and ($p[-3] | IN(1, 2)) and $p[-2] == "Parts" and $p[-1] == 0
-        and (getpath($p[:-2]) | plain) and (getpath($p[:-4]) | .Args[0] | plain and lit == "gh") | not)
-    | getpath($p).Value | select(test($tok))] | length) as $nlit
-| ([$all[] | .Assigns? // empty | .[] | select(.Name.Value == $n)] | length) as $na
-| ([$all[] | select(.Type == "ForClause" and .Loop.Name.Value? == $n)] | length) as $nf
-| [$all[] | select(.Type == "ParamExp" and .Param.Value == $n) | .Pos.Offset] as $uses
-| [.Stmts[]? | sure | bind] as $b
-| if any($all[]; risky) or $nlit > 0 or ($na + $nf) != 1 or ($b | length) != 1 or any($uses[]; . <= $b[0].at) then empty
-  else ($b[0].k, $b[0].v[]) end'
 
 hook::_bps_find_shfmt() {
   hash shfmt 2>/dev/null || { [[ -x "${HOME:-}/.local/bin/shfmt" ]] && hash -p "$HOME/.local/bin/shfmt" shfmt; }
@@ -112,7 +65,7 @@ hook::bash_binding() {
   __hb_out=$(
     set -o pipefail
     printf '%s' "$2" | ${__hb_to[@]+"${__hb_to[@]}"} "$__hb_sh" -ln bash --to-json 2>/dev/null |
-      MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" "$HOOK_BIND_JQ" 2>/dev/null
+      { cd "$_HOOK_BASH_PARSE_DIR" && MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg n "$__hb_n" --arg tmp "${TMPDIR:-/tmp}" -f hook-bash-bind.jq 2>/dev/null; }
   ) || return 1
   __hb_out=${__hb_out//$'\r'/}
   [[ -n "$__hb_out" ]] || return 1

@@ -10141,9 +10141,9 @@ class GuardTests(unittest.TestCase):
             with self.subTest(plan=plan.name):
                 command = self._apply_command(snapshot, plan)
                 self.assertEqual(
-                    f"{guard._APPLY_GENERIC_REASON} "
-                    + "Do not retry it another way. If it is still needed, ask the "
-                    + "owner to run it themselves with the ! prefix:\n! "
+                    f"{guard._APPLY_GENERIC_REASON} Do not retry it another way. "
+                    + "A fix this message names is allowed. If it is still needed, "
+                    + "ask the owner to run it themselves with the ! prefix:\n! "
                     + command,
                     self._apply_reason(snapshot, plan),
                 )

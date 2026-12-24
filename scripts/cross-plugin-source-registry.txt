@@ -460,6 +460,10 @@ lib/hook-shell-words.sh -> plugins/*/hooks/hook-shell-words.sh plugins/repo-hygi
 hooks/hook-bash-parse.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/hook-bash-parse.sh -> plugins/*/hooks/hook-bash-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-bash-parse.sh
+# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-bash-bind.jq.
+hooks/hook-bash-bind.jq
+# Dedicated check: scripts/sync-shared-copies.sh --check.
+lib/hook-bash-bind.jq -> plugins/*/hooks/hook-bash-bind.jq plugins/repo-hygiene/skills/clean/scripts/hook-bash-bind.jq
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-bash-parse-zsh.jq.
 hooks/hook-bash-parse-zsh.jq
 # Dedicated check: scripts/sync-shared-copies.sh --check.
