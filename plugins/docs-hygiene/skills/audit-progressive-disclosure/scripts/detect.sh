@@ -308,8 +308,8 @@ for hub in "${HUB_ROOTS[@]:-}"; do
     while IFS=$'\t' read -r cand kind; do
       [[ -z "$cand" ]] && continue
       while IFS= read -r raw; do
-        # shellcheck disable=SC2310  # lexical_resolve failure = unresolvable ref; skip is the handling
-        t="$(lexical_resolve "$raw")" || continue
+        # shellcheck disable=SC2310  # lexical_resolve_to failure = unresolvable ref; skip is the handling
+        lexical_resolve_to t "$raw" || continue
         [[ -f "$t" ]] || continue
         case "$t" in
           "$hub"/*) ;;

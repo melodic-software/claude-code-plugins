@@ -100,6 +100,26 @@ Describe 'Restart-StoppedService -- -ServiceName parameter' -Tag 'remediation' {
     }
 }
 
+Describe 'Restart-StoppedService -- output' -Tag 'remediation' {
+    It 'reports a service that does not exist with -Human' {
+        Mock Get-Service { throw 'Cannot find any service with service name' }
+
+        $lines = & { Set-StrictMode -Version 3.0; & $script:ScriptPath -ServiceName 'NoSuchService' -Human }
+        $lines[0] | Should -Be '[FAIL] restart-stopped-service NoSuchService -- before= after='
+        $lines[1] | Should -Match 'does not exist'
+    }
+
+    It 'writes a JSON array for <Count> service(s)' -ForEach @(
+        @{ Count = 0; Names = @(); Pattern = '^\[\]$' }
+        @{ Count = 1; Names = @('svc-a'); Pattern = '^\[\{.*\}\]$' }
+    ) {
+        Mock Get-Service { [pscustomobject]@{ Name = $Name; Status = 'Running'; StartType = 'Automatic' } }
+
+        $services = @($Names | ForEach-Object { @{ name = $_ } })
+        & $script:ScriptPath -Finding @{ detail = @{ stopped_auto_services = $services } } | Should -Match $Pattern
+    }
+}
+
 Describe 'Restart-StoppedService -- -Finding parameter contract' -Tag 'remediation' {
     BeforeEach {
         Mock Start-Service {}

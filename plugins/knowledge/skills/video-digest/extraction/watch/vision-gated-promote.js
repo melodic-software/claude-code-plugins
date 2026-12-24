@@ -158,13 +158,14 @@ export async function visionGatedPromote(sliceDir, { dryRun = false } = {}) {
       return copyCheckedFrame(source, String(dest), expected);
     },
   });
-  dedupeSynthesisDir(lanePath(absSlice, LANES.keyFrames, "frames"));
+  const { removed } = dedupeSynthesisDir(lanePath(absSlice, LANES.keyFrames, "frames"));
+  for (const name of removed) delete promotionMap[name];
 
   const mapPath = lanePath(absSlice, LANES.keyFrames, "promotion-map.json");
   writeJsonFile(mapPath, promotionMap);
 
   return {
-    promoted: promotedPaths.map((p) => path.basename(p)),
+    promoted: promotedPaths.map((p) => path.basename(p)).filter((name) => !removed.includes(name)),
     skipped,
   };
 }

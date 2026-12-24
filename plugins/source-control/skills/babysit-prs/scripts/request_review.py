@@ -10,7 +10,7 @@ import sys
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any
 
 import babysit_repo_config as repo_policy
 from babysit_delta import compute_branch_freshness, head_repository_scope
@@ -41,6 +41,7 @@ from guarded_mutation import (
     add_head_pin_arguments,
     add_worker_arguments,
     begin_guarded_mutation,
+    ledger_entry_for,
     require_worker_lease,
     run_under_state_lock,
 )
@@ -196,12 +197,6 @@ def _known_comment_ids(review_trigger: dict[str, Any]) -> set[str]:
     return known
 
 
-def _ledger_entry(state: dict[str, Any], key: str) -> dict[str, Any]:
-    return cast(
-        dict[str, Any], state.setdefault("mutation_ledger", {}).setdefault(key, {})
-    )
-
-
 def record_request(
     target: ReviewStateTarget,
     comment: dict[str, Any],
@@ -244,7 +239,7 @@ def record_request(
         }
     )
     pr_state["review_trigger"] = review_trigger
-    ledger_entry = _ledger_entry(state, key)
+    ledger_entry = ledger_entry_for(state, key)
     ledger_entry["review_request_history"] = history
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = confirmed_at
@@ -292,7 +287,7 @@ def record_attempt_problem(
         }
     )
     pr_state["review_trigger"] = review_trigger
-    ledger_entry = _ledger_entry(state, key)
+    ledger_entry = ledger_entry_for(state, key)
     ledger_entry["review_attempt_history"] = attempt_history
     state["updated_at"] = recorded_at
     write_state(state_path, state)
@@ -482,7 +477,7 @@ def run_locked(
         raise RuntimeError("snapshot has an active human review stop")
     allowed_owners = allowed_owners_from_policy(mutation_policy)
 
-    ledger_entry = _ledger_entry(state, key)
+    ledger_entry = ledger_entry_for(state, key)
     review_trigger = _validate_trigger_preconditions(
         pr_state, ledger_entry, expected_head_sha
     )

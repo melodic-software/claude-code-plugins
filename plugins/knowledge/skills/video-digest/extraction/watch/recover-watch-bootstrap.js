@@ -361,12 +361,16 @@ export async function recoverWatchBootstrapCli(argv) {
     videoSlug: path.basename(sliceDir),
     sourceUrl,
     title: metadata.title,
+    target: recordedState?.target,
+    targets: recordedState?.targets,
+    sourceMetadata: recordedState?.sourceMetadata,
     maxFrameGapSec: coveragePlan.maxFrameGapSec,
     timeRange,
   });
   if (state.timeRange) state.timeRange = { ...state.timeRange, offsetErrorSec };
   state.tempSession = tempSession;
   state.status = "vision";
+  if (recordedState?.skipResearch !== undefined) state.skipResearch = recordedState.skipResearch;
   state = markPhaseComplete(state, "acquire", { videoDownloaded: true, recovered: true });
   state = markPhaseComplete(state, "transcript", { recovered: true });
   const recorded = await recordWatchingPhase(state, sliceDir, {
@@ -385,6 +389,7 @@ export async function recoverWatchBootstrapCli(argv) {
     { recovered: true },
   );
   state = harvest.state;
+  if (state.skipResearch) state = markPhaseComplete(state, "research", { skipped: true });
 
   await writeWatchState(sliceDir, state);
   await writeContinuationPrompt(sliceDir, state);

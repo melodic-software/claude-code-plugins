@@ -12,6 +12,7 @@ from __future__ import annotations
 import contextlib
 import io
 import json
+import os
 import pathlib
 import tempfile
 import unittest
@@ -198,6 +199,23 @@ class TestSkillsIndex(unittest.TestCase):
         self.assertEqual(
             (got["version"], got["components"]), ("1.0.0", {"skills": ["go"]})
         )
+
+    def test_several_installed_versions_report_the_user_scope_one(self) -> None:
+        cache = self.root / "plugins" / "cache" / "mkt" / "on"
+        records: list[dict[str, str]] = []
+        for scope, version, mtime in (("user", "2.0.0", 1), ("project", "1.0.0", 2)):
+            self.write(
+                cache / version / ".claude-plugin" / "plugin.json",
+                {"name": "on", "version": version},
+            )
+            os.utime(cache / version, (mtime, mtime))
+            records.append({"scope": scope, "installPath": str(cache / version)})
+        self.write(
+            self.root / "plugins" / "installed_plugins.json",
+            {"version": 2, "plugins": {"on@mkt": records}},
+        )
+        got = disk_plugins.scan_installed(self.root)["mkt"]["on"]
+        self.assertEqual(got["version"], "2.0.0")
 
     def test_cached_copy_wins_over_checkout_copy(self) -> None:
         self.add_entry({"name": "on", "source": "./plugins/on"})

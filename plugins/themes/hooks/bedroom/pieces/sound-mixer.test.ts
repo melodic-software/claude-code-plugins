@@ -291,6 +291,51 @@ if (BUILT.includes('sound')) {
     await quiet(s)
   })
 
+  test('a window going while the sound reads the clock ends the mixer, and the next window starts one', async () => {
+    const on = soundHooks()
+    const s = await stand()
+    onWindows(s)
+    Object.assign(sky, { sun: 0, weather: 0 })
+    await engineCommand(s.$, await s.ctx(), 'sound', ['on'])
+    await s.settle()
+    const clock = s.$.clock as unknown as { now: () => Promise<number> }
+    const now = clock.now
+    clock.now = async () => {
+      clock.now = now
+      on.get('session.detach')!(s.$, { surface: 'desktop', clientId: 'c1', reason: 'closed' }, e => e)
+      return now()
+    }
+    await follow(s.$)
+    expect(s.mixers.length).toBe(1)
+    on.get('session.attach')!(s.$, { surface: 'desktop', clientId: 'c2' }, e => e)
+    await s.advance(WATCH_MS)
+    expect(s.mixers.length).toBe(2)
+    await quiet(s)
+  })
+
+  test('one failed read of the session state does not stop the sound following the room', async () => {
+    const s = await stand()
+    onWindows(s)
+    Object.assign(sky, { sun: 0, weather: 0 })
+    s.state.set('bedroom-chain', 1)
+    await engineCommand(s.$, await s.ctx(), 'sound', ['on'])
+    await engineTick(s.$, await s.ctx())
+    await s.settle()
+    const state = s.$.state as unknown as { get: (key: { key: string }) => Promise<unknown> }
+    const get = state.get
+    state.get = async key => {
+      if (key.key !== 'bedroom-chain') return get(key)
+      state.get = get
+      throw new Error('gone')
+    }
+    await s.advance(WATCH_MS)
+    expect(state.get).toBe(get)
+    Object.assign(sky, { sun: 0, weather: 2 })
+    await s.advance(2 * WATCH_MS)
+    expect(ranBy(s).at(-1)).toMatch(/^bed rain\//)
+    await quiet(s)
+  })
+
   test('after a window goes and another attaches, the bed again follows a change no hook hears', async () => {
     const on = soundHooks()
     const s = await stand()

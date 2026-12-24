@@ -286,6 +286,58 @@ function checkPerClassEnums(perClass, tokens, where) {
 }
 
 
+function objectSection(binding, key, requirement) {
+  if (!Object.hasOwn(binding, key)) return null;
+  if (isPlainObject(binding[key])) return binding[key];
+  findings.push(`${key}: ${requirement}`);
+  return null;
+}
+
+function validateIsolationLevel(entry, level, where) {
+  checkAllowedKeys(
+    entry,
+    ["substrate", "substrate_class", "host_interop", "component_reachable_hosts", "base_egress_allowlist", "probe_evidence", "runtime_markers"],
+    where,
+  );
+  if (Object.hasOwn(entry, "host_interop")) {
+    checkEnum(entry.host_interop, HOST_INTEROP_TOKENS, `${where}.host_interop`);
+  }
+  if (Object.hasOwn(entry, "base_egress_allowlist") && !isArrayOfNonEmptyStrings(entry.base_egress_allowlist)) {
+    findings.push(`${where}.base_egress_allowlist: must be an array of non-empty strings (the empty array is allowed); it records the base allowlist for the reviewing human and is never probe coverage`);
+  }
+  if (Object.hasOwn(entry, "component_reachable_hosts") && !isArrayOfNonEmptyStrings(entry.component_reachable_hosts)) {
+    findings.push(`${where}.component_reachable_hosts: must be an array of non-empty host strings — the empty array is the explicit claim that this surface installs nothing carrying policy rules of its own`);
+  }
+  if (!isNonEmptyString(entry.substrate)) {
+    findings.push(`${where}.substrate: missing or empty — the bound substrate instance id is required`);
+  }
+  if (!SUBSTRATE_CLASSES.has(entry.substrate_class)) {
+    findings.push(
+      `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} — the human-ratified substrate-class assertion is required on every level binding, one of ${[...SUBSTRATE_CLASSES].join(" | ")}`,
+    );
+  } else if (level === "L3" && !L3_SUBSTRATE_CLASSES.has(entry.substrate_class)) {
+    findings.push(
+      `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} ratified for an L3 entry — L3 requires kernel separation, which only the kernel-separated substrate classes (${[...L3_SUBSTRATE_CLASSES].map((token) => JSON.stringify(token)).join(", ")}) provide; ratify a kernel-separated class, or bind this substrate at the level its class can reach`,
+    );
+  }
+  if (!isNonEmptyString(entry.probe_evidence)) {
+    findings.push(
+      `${where}.probe_evidence: missing or empty — every bound isolation level carries the probe transcript reference that proved the boundary`,
+    );
+  }
+  if (Object.hasOwn(entry, "runtime_markers")) {
+    if (!isPlainObject(entry.runtime_markers)) {
+      findings.push(`${where}.runtime_markers: must be an object of string key/value markers`);
+    } else {
+      for (const [marker, markerValue] of Object.entries(entry.runtime_markers)) {
+        if (!isNonEmptyString(markerValue)) {
+          findings.push(`${where}.runtime_markers.${marker}: marker value must be a non-empty string`);
+        }
+      }
+    }
+  }
+}
+
 function validateStructure(binding) {
   if (!isPlainObject(binding)) {
     findings.push("binding: document root must be an object");
@@ -330,228 +382,160 @@ function validateStructure(binding) {
     checkEnum(binding.dispatch_posture, ["autonomous-enabled", "human-gated-only"], "dispatch_posture");
   }
 
-  if (Object.hasOwn(binding, "isolation_bindings")) {
-    if (!isPlainObject(binding.isolation_bindings)) {
-      findings.push("isolation_bindings: must be an object keyed by execution-surface id");
-    } else {
-      for (const [surfaceId, levels] of Object.entries(binding.isolation_bindings)) {
-        const surfaceWhere = `isolation_bindings.${surfaceId}`;
-        if (!isPlainObject(levels)) {
-          findings.push(`${surfaceWhere}: must be an object keyed by level token (L0-L3)`);
+  const isolationBindings = objectSection(binding, "isolation_bindings", "must be an object keyed by execution-surface id");
+  if (isolationBindings !== null) {
+    for (const [surfaceId, levels] of Object.entries(isolationBindings)) {
+      const surfaceWhere = `isolation_bindings.${surfaceId}`;
+      if (!isPlainObject(levels)) {
+        findings.push(`${surfaceWhere}: must be an object keyed by level token (L0-L3)`);
+        continue;
+      }
+      for (const [level, entry] of Object.entries(levels)) {
+        const where = `${surfaceWhere}.${level}`;
+        if (!LEVEL_TOKEN.test(level)) {
+          findings.push(`${where}: ${JSON.stringify(level)} is not a level token (L0-L3)`);
           continue;
         }
-        for (const [level, entry] of Object.entries(levels)) {
-          const where = `${surfaceWhere}.${level}`;
-          if (!LEVEL_TOKEN.test(level)) {
-            findings.push(`${where}: ${JSON.stringify(level)} is not a level token (L0-L3)`);
-            continue;
-          }
-          if (!isPlainObject(entry)) {
-            findings.push(`${where}: must be an object`);
-            continue;
-          }
-          checkAllowedKeys(
-            entry,
-            ["substrate", "substrate_class", "host_interop", "component_reachable_hosts", "base_egress_allowlist", "probe_evidence", "runtime_markers"],
-            where,
-          );
-          if (Object.hasOwn(entry, "host_interop")) {
-            checkEnum(entry.host_interop, HOST_INTEROP_TOKENS, `${where}.host_interop`);
-          }
-          if (Object.hasOwn(entry, "base_egress_allowlist") && !isArrayOfNonEmptyStrings(entry.base_egress_allowlist)) {
-            findings.push(`${where}.base_egress_allowlist: must be an array of non-empty strings (the empty array is allowed); it records the base allowlist for the reviewing human and is never probe coverage`);
-          }
-          if (Object.hasOwn(entry, "component_reachable_hosts") && !isArrayOfNonEmptyStrings(entry.component_reachable_hosts)) {
-            findings.push(`${where}.component_reachable_hosts: must be an array of non-empty host strings — the empty array is the explicit claim that this surface installs nothing carrying policy rules of its own`);
-          }
-          if (!isNonEmptyString(entry.substrate)) {
-            findings.push(`${where}.substrate: missing or empty — the bound substrate instance id is required`);
-          }
-          if (!SUBSTRATE_CLASSES.has(entry.substrate_class)) {
-            findings.push(
-              `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} — the human-ratified substrate-class assertion is required on every level binding, one of ${[...SUBSTRATE_CLASSES].join(" | ")}`,
-            );
-          } else if (level === "L3" && !L3_SUBSTRATE_CLASSES.has(entry.substrate_class)) {
-            findings.push(
-              `${where}.substrate_class: ${JSON.stringify(entry.substrate_class)} ratified for an L3 entry — L3 requires kernel separation, which only the kernel-separated substrate classes (${[...L3_SUBSTRATE_CLASSES].map((token) => JSON.stringify(token)).join(", ")}) provide; ratify a kernel-separated class, or bind this substrate at the level its class can reach`,
-            );
-          }
-          if (!isNonEmptyString(entry.probe_evidence)) {
-            findings.push(
-              `${where}.probe_evidence: missing or empty — every bound isolation level carries the probe transcript reference that proved the boundary`,
-            );
-          }
-          if (Object.hasOwn(entry, "runtime_markers")) {
-            if (!isPlainObject(entry.runtime_markers)) {
-              findings.push(`${where}.runtime_markers: must be an object of string key/value markers`);
-            } else {
-              for (const [marker, markerValue] of Object.entries(entry.runtime_markers)) {
-                if (!isNonEmptyString(markerValue)) {
-                  findings.push(`${where}.runtime_markers.${marker}: marker value must be a non-empty string`);
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
-
-  if (Object.hasOwn(binding, "merge_policy")) {
-    if (!isPlainObject(binding.merge_policy)) {
-      findings.push("merge_policy: must be an object keyed by work class");
-    } else {
-      checkAllowedKeys(binding.merge_policy, WORK_CLASSES, "merge_policy");
-      checkPerClassEnums(binding.merge_policy, MERGE_TOKENS, "merge_policy");
-    }
-  }
-
-  if (Object.hasOwn(binding, "verification_blocking")) {
-    if (!isPlainObject(binding.verification_blocking)) {
-      findings.push("verification_blocking: must be an object keyed by layer");
-    } else {
-      checkAllowedKeys(binding.verification_blocking, LAYERS, "verification_blocking");
-      for (const layer of LAYERS) {
-        const where = `verification_blocking.${layer}`;
-        const perClass = binding.verification_blocking[layer];
-        if (!isPlainObject(perClass)) {
-          findings.push(`${where}: required per-class knob object missing`);
-          continue;
-        }
-        checkAllowedKeys(perClass, WORK_CLASSES, where);
-        checkPerClassEnums(perClass, VERIFICATION_TOKENS, where);
-      }
-    }
-  }
-
-  if (Object.hasOwn(binding, "verification_topology")) {
-    if (!isPlainObject(binding.verification_topology)) {
-      findings.push("verification_topology: must be an object keyed by work class");
-    } else {
-      checkAllowedKeys(binding.verification_topology, WORK_CLASSES, "verification_topology");
-      for (const workClass of WORK_CLASSES) {
-        if (!Object.hasOwn(binding.verification_topology, workClass)) continue;
-        validateClassTopologyStructure(binding.verification_topology[workClass], `verification_topology.${workClass}`);
-      }
-    }
-  }
-
-  if (Object.hasOwn(binding, "promotion_state")) {
-    if (!isPlainObject(binding.promotion_state)) {
-      findings.push("promotion_state: must be an object keyed by promotable cell id");
-    } else {
-      for (const [cell, entry] of Object.entries(binding.promotion_state)) {
-        const where = `promotion_state.${cell}`;
         if (!isPlainObject(entry)) {
           findings.push(`${where}: must be an object`);
           continue;
         }
-        checkAllowedKeys(entry, ["state", "ratified_by_change", "evidence_window", "ratified_at"], where);
-        if (!Object.hasOwn(entry, "state") || !checkEnum(entry.state, ["promoted", "unpromoted"], `${where}.state`)) continue;
-        if (!isNonEmptyString(entry.ratified_by_change)) {
-          findings.push(`${where}.ratified_by_change: missing or empty — the flip is a reviewable change on the governance surface`);
-        }
-        if (!isNonEmptyString(entry.evidence_window)) {
-          findings.push(`${where}.evidence_window: missing or empty — the telemetry window the evidence predicate was satisfied over`);
-        }
-        if (Number.isNaN(parseIsoStrict(entry.ratified_at))) {
-          findings.push(
-            `${where}.ratified_at: missing, not strict ISO 8601 with explicit offset (Z or +/-hh:mm), or not a calendar-valid instant — the ratification instant anchors the promotion epoch contrary evidence is scoped to, so its interpretation must depend on neither the evaluator's timezone nor silent date normalization`,
-          );
-        }
+        validateIsolationLevel(entry, level, where);
       }
     }
   }
 
-  if (Object.hasOwn(binding, "escalation_routes")) {
-    if (!isPlainObject(binding.escalation_routes)) {
-      findings.push("escalation_routes: must be an object keyed by escalation event class");
-    } else {
-      checkAllowedKeys(binding.escalation_routes, ESCALATION_EVENT_CLASSES, "escalation_routes");
-      for (const eventClass of EVENT_CLASSES) {
-        if (!isNonEmptyString(binding.escalation_routes[eventClass])) {
-          findings.push(`escalation_routes.${eventClass}: missing or empty — every event class has an org-bound route`);
-        }
+  const mergePolicy = objectSection(binding, "merge_policy", "must be an object keyed by work class");
+  if (mergePolicy !== null) {
+    checkAllowedKeys(mergePolicy, WORK_CLASSES, "merge_policy");
+    checkPerClassEnums(mergePolicy, MERGE_TOKENS, "merge_policy");
+  }
+
+  const verificationBlocking = objectSection(binding, "verification_blocking", "must be an object keyed by layer");
+  if (verificationBlocking !== null) {
+    checkAllowedKeys(verificationBlocking, LAYERS, "verification_blocking");
+    for (const layer of LAYERS) {
+      const where = `verification_blocking.${layer}`;
+      const perClass = verificationBlocking[layer];
+      if (!isPlainObject(perClass)) {
+        findings.push(`${where}: required per-class knob object missing`);
+        continue;
       }
-      for (const eventClass of RUNNER_EVENT_CLASSES) {
-        if (Object.hasOwn(binding.escalation_routes, eventClass) && !isNonEmptyString(binding.escalation_routes[eventClass])) {
-          findings.push(`escalation_routes.${eventClass}: present but empty — a bound runner event-class route carries an org-bound route like any other`);
-        }
-      }
+      checkAllowedKeys(perClass, WORK_CLASSES, where);
+      checkPerClassEnums(perClass, VERIFICATION_TOKENS, where);
     }
   }
 
-  if (Object.hasOwn(binding, "escalation_severity")) {
-    if (!isPlainObject(binding.escalation_severity)) {
-      findings.push("escalation_severity: must be an object mapping escalation event class to severity token");
-    } else {
-      const eventRoutes = isPlainObject(binding.escalation_routes) ? binding.escalation_routes : {};
-      for (const [eventClass, severity] of Object.entries(binding.escalation_severity)) {
-        const where = `escalation_severity.${eventClass}`;
-        if (!checkEnum(eventClass, ESCALATION_EVENT_CLASSES, `escalation_severity key ${JSON.stringify(eventClass)}`)) {
-          continue;
-        }
-        checkEnum(severity, SEVERITY_TOKENS, where);
-        if (RUNNER_EVENT_CLASSES.includes(eventClass) && !isNonEmptyString(eventRoutes[eventClass])) {
-          findings.push(
-            `${where}: severity is bound for a runner event class with no escalation_routes.${eventClass} entry — severity only selects notification fan-out on the filed item, so without a queue destination the class's human-gated handoff has nowhere to file (fail-closed); bind escalation_routes.${eventClass}`,
-          );
-        }
-      }
+  const verificationTopology = objectSection(binding, "verification_topology", "must be an object keyed by work class");
+  if (verificationTopology !== null) {
+    checkAllowedKeys(verificationTopology, WORK_CLASSES, "verification_topology");
+    for (const workClass of WORK_CLASSES) {
+      if (!Object.hasOwn(verificationTopology, workClass)) continue;
+      validateClassTopologyStructure(verificationTopology[workClass], `verification_topology.${workClass}`);
     }
   }
 
-  if (Object.hasOwn(binding, "escalation_severity_routes")) {
-    if (!isPlainObject(binding.escalation_severity_routes)) {
-      findings.push("escalation_severity_routes: must be an object mapping severity token to notification legs");
-    } else {
-      for (const [severity, legs] of Object.entries(binding.escalation_severity_routes)) {
-        if (!checkEnum(severity, SEVERITY_TOKENS, `escalation_severity_routes key ${JSON.stringify(severity)}`)) {
-          continue;
-        }
-        if (!isPlainObject(legs)) {
-          findings.push(
-            `escalation_severity_routes.${severity}: must be an object binding the notification legs separately ({channel, push}, at least one) — a bare route cannot say which leg it is, and an urgent fan-out carries both`,
-          );
-          continue;
-        }
-        checkAllowedKeys(legs, ["channel", "push"], `escalation_severity_routes.${severity}`);
-        if (Object.keys(legs).length === 0) {
-          findings.push(
-            `escalation_severity_routes.${severity}: empty — a bound severity entry carries at least one notification leg (channel or push)`,
-          );
-        }
-        for (const leg of ["channel", "push"]) {
-          if (Object.hasOwn(legs, leg) && !isNonEmptyString(legs[leg])) {
-            findings.push(`escalation_severity_routes.${severity}.${leg}: missing or empty — a bound leg carries an org-bound route`);
-          }
-        }
-        if (isNonEmptyString(legs.push) && !isNonEmptyString(legs.channel)) {
-          findings.push(
-            `escalation_severity_routes.${severity}: binds a push leg with no channel leg — the fan-out ladder is cumulative (tracker item, then channel notification, then the personal-push tier), so a push-only entry leaves the channel notification the contract requires at this tier unbound; bind the channel leg too`,
-          );
-        }
+  const promotionState = objectSection(binding, "promotion_state", "must be an object keyed by promotable cell id");
+  if (promotionState !== null) {
+    for (const [cell, entry] of Object.entries(promotionState)) {
+      const where = `promotion_state.${cell}`;
+      if (!isPlainObject(entry)) {
+        findings.push(`${where}: must be an object`);
+        continue;
       }
-    }
-  }
-
-  if (Object.hasOwn(binding, "escalation_ack")) {
-    if (!isPlainObject(binding.escalation_ack)) {
-      findings.push("escalation_ack: must be an object");
-    } else {
-      checkAllowedKeys(binding.escalation_ack, ["staleness_window", "reescalation_cap"], "escalation_ack");
-      for (const knob of ["staleness_window", "reescalation_cap"]) {
-        if (Object.hasOwn(binding.escalation_ack, knob) && (!Number.isInteger(binding.escalation_ack[knob]) || binding.escalation_ack[knob] < 1)) {
-          findings.push(
-            `escalation_ack.${knob}: must be a positive integer (>= 1) — a non-positive acknowledgment window or re-escalation cap is meaningless; contract defaults (72h staleness window, one re-escalation) live in the runner escalation contract, not here`,
-          );
-        }
+      checkAllowedKeys(entry, ["state", "ratified_by_change", "evidence_window", "ratified_at"], where);
+      if (!Object.hasOwn(entry, "state") || !checkEnum(entry.state, ["promoted", "unpromoted"], `${where}.state`)) continue;
+      if (!isNonEmptyString(entry.ratified_by_change)) {
+        findings.push(`${where}.ratified_by_change: missing or empty — the flip is a reviewable change on the governance surface`);
       }
-      if (Number.isInteger(binding.escalation_ack.reescalation_cap) && binding.escalation_ack.reescalation_cap > 1) {
+      if (!isNonEmptyString(entry.evidence_window)) {
+        findings.push(`${where}.evidence_window: missing or empty — the telemetry window the evidence predicate was satisfied over`);
+      }
+      if (Number.isNaN(parseIsoStrict(entry.ratified_at))) {
         findings.push(
-          `escalation_ack.reescalation_cap: ${binding.escalation_ack.reescalation_cap} exceeds the contract cap — the runner escalation contract allows a single stale-unacked re-escalation (one severity bump, never a loop), so 1 is the only bindable value`,
+          `${where}.ratified_at: missing, not strict ISO 8601 with explicit offset (Z or +/-hh:mm), or not a calendar-valid instant — the ratification instant anchors the promotion epoch contrary evidence is scoped to, so its interpretation must depend on neither the evaluator's timezone nor silent date normalization`,
         );
       }
+    }
+  }
+
+  const escalationRoutes = objectSection(binding, "escalation_routes", "must be an object keyed by escalation event class");
+  if (escalationRoutes !== null) {
+    checkAllowedKeys(escalationRoutes, ESCALATION_EVENT_CLASSES, "escalation_routes");
+    for (const eventClass of EVENT_CLASSES) {
+      if (!isNonEmptyString(escalationRoutes[eventClass])) {
+        findings.push(`escalation_routes.${eventClass}: missing or empty — every event class has an org-bound route`);
+      }
+    }
+    for (const eventClass of RUNNER_EVENT_CLASSES) {
+      if (Object.hasOwn(escalationRoutes, eventClass) && !isNonEmptyString(escalationRoutes[eventClass])) {
+        findings.push(`escalation_routes.${eventClass}: present but empty — a bound runner event-class route carries an org-bound route like any other`);
+      }
+    }
+  }
+
+  const escalationSeverity = objectSection(binding, "escalation_severity", "must be an object mapping escalation event class to severity token");
+  if (escalationSeverity !== null) {
+    const eventRoutes = isPlainObject(binding.escalation_routes) ? binding.escalation_routes : {};
+    for (const [eventClass, severity] of Object.entries(escalationSeverity)) {
+      const where = `escalation_severity.${eventClass}`;
+      if (!checkEnum(eventClass, ESCALATION_EVENT_CLASSES, `escalation_severity key ${JSON.stringify(eventClass)}`)) {
+        continue;
+      }
+      checkEnum(severity, SEVERITY_TOKENS, where);
+      if (RUNNER_EVENT_CLASSES.includes(eventClass) && !isNonEmptyString(eventRoutes[eventClass])) {
+        findings.push(
+          `${where}: severity is bound for a runner event class with no escalation_routes.${eventClass} entry — severity only selects notification fan-out on the filed item, so without a queue destination the class's human-gated handoff has nowhere to file (fail-closed); bind escalation_routes.${eventClass}`,
+        );
+      }
+    }
+  }
+
+  const severityRoutes = objectSection(binding, "escalation_severity_routes", "must be an object mapping severity token to notification legs");
+  if (severityRoutes !== null) {
+    for (const [severity, legs] of Object.entries(severityRoutes)) {
+      if (!checkEnum(severity, SEVERITY_TOKENS, `escalation_severity_routes key ${JSON.stringify(severity)}`)) {
+        continue;
+      }
+      if (!isPlainObject(legs)) {
+        findings.push(
+          `escalation_severity_routes.${severity}: must be an object binding the notification legs separately ({channel, push}, at least one) — a bare route cannot say which leg it is, and an urgent fan-out carries both`,
+        );
+        continue;
+      }
+      checkAllowedKeys(legs, ["channel", "push"], `escalation_severity_routes.${severity}`);
+      if (Object.keys(legs).length === 0) {
+        findings.push(
+          `escalation_severity_routes.${severity}: empty — a bound severity entry carries at least one notification leg (channel or push)`,
+        );
+      }
+      for (const leg of ["channel", "push"]) {
+        if (Object.hasOwn(legs, leg) && !isNonEmptyString(legs[leg])) {
+          findings.push(`escalation_severity_routes.${severity}.${leg}: missing or empty — a bound leg carries an org-bound route`);
+        }
+      }
+      if (isNonEmptyString(legs.push) && !isNonEmptyString(legs.channel)) {
+        findings.push(
+          `escalation_severity_routes.${severity}: binds a push leg with no channel leg — the fan-out ladder is cumulative (tracker item, then channel notification, then the personal-push tier), so a push-only entry leaves the channel notification the contract requires at this tier unbound; bind the channel leg too`,
+        );
+      }
+    }
+  }
+
+  const escalationAck = objectSection(binding, "escalation_ack", "must be an object");
+  if (escalationAck !== null) {
+    checkAllowedKeys(escalationAck, ["staleness_window", "reescalation_cap"], "escalation_ack");
+    for (const knob of ["staleness_window", "reescalation_cap"]) {
+      if (Object.hasOwn(escalationAck, knob) && (!Number.isInteger(escalationAck[knob]) || escalationAck[knob] < 1)) {
+        findings.push(
+          `escalation_ack.${knob}: must be a positive integer (>= 1) — a non-positive acknowledgment window or re-escalation cap is meaningless; contract defaults (72h staleness window, one re-escalation) live in the runner escalation contract, not here`,
+        );
+      }
+    }
+    if (Number.isInteger(escalationAck.reescalation_cap) && escalationAck.reescalation_cap > 1) {
+      findings.push(
+        `escalation_ack.reescalation_cap: ${escalationAck.reescalation_cap} exceeds the contract cap — the runner escalation contract allows a single stale-unacked re-escalation (one severity bump, never a loop), so 1 is the only bindable value`,
+      );
     }
   }
 

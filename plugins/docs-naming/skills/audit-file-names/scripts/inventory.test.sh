@@ -174,6 +174,13 @@ assert_handoff_valid "a not-a-repository envelope validates" "$json"
 assert_eq "a --json run outside a git repository is a gap" "gap not-a-repository" "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$json")"
 assert_exits "an unreadable --repo is a usage error" 2 bash "$SUT" --repo "$TEST_TMPDIR/missing" --json
 
+root="$(new_fixture)"
+printf 'x\n' >"$root/docs/é_A.md"
+git -C "$root" add -A
+crlf_jq="$(crlf_jq_dir "$TEST_TMPDIR")" || exit 2
+out="$(PATH="$crlf_jq:$PATH" bash "$SUT" --root "$root" 2>&1)"
+assert_contains "a non-ASCII name is reported as written, with a CRLF jq" "$out" "OFFENDER	docs/é_A.md	docs/é-a.md"
+
 root="$TEST_TMPDIR/scale"
 mkdir -p "$root/docs/frozen" "$root/tools/kept"
 jq '.file_names.roots = ["docs", {"path": "tools", "extensions": ["md"], "exempt_paths": ["tools/kept/**"]}]' \

@@ -36,7 +36,6 @@ class CutHunkOptions(NamedTuple):
     skip_old_lines_upto: int = 0
     skip_old_ranges: Sequence[tuple[int, int]] = ()
     allow_heading_renames: bool = False
-    pairs: Sequence[tuple[str, str]] = ()
     comment_style: str | None = None
     literal_lines: frozenset[int] | None = None
 
@@ -109,17 +108,14 @@ def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
 
 def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
     """Each `-U0` hunk, or None for a binary diff."""
+    raw_hunks = no_run_text._raw_hunks(diff_text)
+    if raw_hunks is None:
+        return None
     hunks: list[Hunk] = []
-    for line in diff_text.splitlines():
-        if line.startswith("Binary files "):
-            return None
-        match = no_run_text.HUNK_HEADER_RE.match(line)
-        if match:
-            hunks.append(_new_hunk(match, options))
-        elif hunks and line.startswith("-") and not line.startswith("---"):
-            hunks[-1].old_lines.append(line[1:])
-        elif hunks and line.startswith("+") and not line.startswith("+++"):
-            hunks[-1].new_lines.append(line[1:])
+    for header, old_lines, new_lines in raw_hunks:
+        hunk = _new_hunk(header, options)
+        hunk.old_lines, hunk.new_lines = old_lines, new_lines
+        hunks.append(hunk)
     for hunk in hunks:
         if hunk.may_cut and (
             (
@@ -131,7 +127,6 @@ def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
             or no_run_text._hunk_is_no_run(
                 hunk.old_lines,
                 hunk.new_lines,
-                options.pairs,
                 options.comment_style,
                 hunk.span[0],
             )
@@ -150,10 +145,9 @@ def cut_hunks(
     A hunk that edits an existing line is a cut unless every old word survives, in order, in
     its new lines and no inserted word flips their meaning: a re-wrap or a pure insertion. A hunk
     whose old lines all sit inside one of `options.skip_old_ranges` (inclusive line pairs) is not a
-    cut, nor one that only swaps glossary-decided terms (`options.pairs`), only changes letter
-    case or emphasis outside `options.literal_lines`, or only deletes whole comment lines
-    (`options.comment_style`), nor, with `options.allow_heading_renames`, one that only renames
-    routing headings."""
+    cut, nor one that only changes letter case or emphasis outside `options.literal_lines`, or only
+    deletes whole comment lines (`options.comment_style`), nor, with
+    `options.allow_heading_renames`, one that only renames routing headings."""
     hunks = _parse_hunks(diff_text, options)
     return None if hunks is None else [hunk.span for hunk in hunks if hunk.is_cut()]
 

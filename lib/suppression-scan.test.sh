@@ -619,6 +619,13 @@ printf '%s\n' 'fn f() {}' >"$UR/new.rs"
 printf '%s\n' 'y = 2  # noqa: E741' >"$UR/b.py"
 ug add -A
 ug commit -q -m topic
+printf 'a = 1\rb = 2\n' >"$UR/lone-cr.py"
+ug add -A
+ug commit -q -m cr
+printf 'import os  # noqa: F401\n' >>"$UR/lone-cr.py"
+ug commit -q -am topic
+out="$(cd "$UR" && "$PY" "$SCANNER" --diff HEAD~1 | summarize)"
+assert_eq "--diff reports an added line after a lone CR" "lone-cr.py:3 noqa F401 no" "$out"
 (cd "$UR" && "$PY" "$SCANNER" --diff main --unread-to "$TEST_TMPDIR/unread-diff.txt" >/dev/null)
 assert_eq "--diff names only the changed files with no kind" "new.rs" "$(cat "$TEST_TMPDIR/unread-diff.txt")"
 
@@ -670,6 +677,24 @@ chmod 644 "$TREE/a.js"
 assert_eq "--help exits 0" 0 "$?"
 grep -q -- '--correctness-rules' "$TEST_TMPDIR/help"
 assert_eq "--help names --correctness-rules" 0 "$?"
+
+lookup_setting() {
+  { env -u NODEFAULTCURRENTDIRECTORYINEXEPATH "$PY" -c '
+import os, runpy, shutil, sys
+find, seen = shutil.which, set()
+def which(name):
+    seen.add(os.environ.get("NODEFAULTCURRENTDIRECTORYINEXEPATH"))
+    return find(name)
+shutil.which = which
+sys.argv = sys.argv[1:]
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+try:
+    runpy.run_path(sys.argv[0], run_name="__main__")
+finally:
+    print(seen, file=sys.stderr)
+' "$@" >/dev/null; } 2>&1
+}
+assert_eq "the Windows git lookup skips the working directory" "{'1'}" "$(cd "$REPO" && lookup_setting "$SCANNER" --count)"
 
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

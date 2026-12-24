@@ -631,7 +631,7 @@ for (const f of candidates) {
   else if (f.area && !have.areas.includes(f.area)) have.areas.push(f.area)
 }
 const deduped = [...byKey.values()].map((f, i) => ({ id: 'f' + (i + 1), ...f }))
-log('Find: ' + candidates.length + ' findings, ' + deduped.length + ' after dedup, from ' + (units.length - nulls.length) + '/' + units.length + ' finders')
+log('Find: ' + candidates.length + ' findings, ' + deduped.length + ' after dedup, from ' + found.filter(r => r != null).length + '/' + units.length + ' finders')
 
 const verifiable = []
 for (const f of deduped) {

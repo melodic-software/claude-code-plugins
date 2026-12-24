@@ -12,7 +12,7 @@ readonly DIFFERENTIAL
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
 
-WORK="$(mktemp -d)"
+WORK="$(mktemp -d)" || exit 2
 readonly WORK
 trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/base" "$WORK/cand"
@@ -166,6 +166,18 @@ TYPEDCONFIG
 compare typed.py typed-config.json
 assert_eq "numeric corpus items keep their JSON type" "0" "$RUN_RC"
 assert_contains "numeric corpus items report parity" "PARITY:" "$RUN_OUT"
+
+printf '{"argv": ["./no-such-command", "{{subject}}"], "corpus": ["x"]}\n' >"$WORK/absent-config.json"
+run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
+  --config "$WORK/absent-config.json"
+assert_eq "a command that cannot start is a harness failure" "2" "$RUN_RC"
+assert_contains "the refusal names the command" "'./no-such-command' could not be launched" "$RUN_OUT"
+
+printf '{"argv": ["sleep", "5", "{{subject}}"], "corpus": ["x"], "timeout": 0}\n' >"$WORK/slow-config.json"
+run_differential --baseline "$WORK/base/subject.py" --candidate "$WORK/cand/subject.py" \
+  --config "$WORK/slow-config.json"
+assert_eq "a timeout is a harness failure" "2" "$RUN_RC"
+assert_contains "the refusal says it timed out" "timed out" "$RUN_OUT"
 
 [[ "${FAILED:-0}" -eq 0 ]] || exit 1
 echo "OK: differential parity and refusals"

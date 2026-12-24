@@ -268,6 +268,24 @@ describe("analyzeHarvestedRepos clone target", () => {
 
     expect(clonedUrls).toEqual(["https://github.com/melodic-software/standards"]);
   });
+
+  it("clones each repository once, into its own directory", async () => {
+    const urls = [
+      "https://github.com/a-b/c",
+      "https://github.com/A-B/c/issues/1",
+      "https://github.com/a/b-c",
+    ];
+    fs.writeFileSync(
+      path.join(sliceDir, "source", "harvested-links.json"),
+      JSON.stringify(urls.map((url) => ({ url }))),
+    );
+
+    const analyses = await analyzeHarvestedRepos(sliceDir, {
+      clone: async (_url, dir) => !fs.existsSync(dir) && Boolean(fs.mkdirSync(dir, { recursive: true })),
+    });
+
+    expect(analyses.map((a) => a.url)).toEqual([urls[0], urls[2]]);
+  });
 });
 
 describe("CLI exit handling", () => {

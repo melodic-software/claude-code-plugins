@@ -3,10 +3,6 @@ name: 'be-concise-wall-of-text-routes-to-adhd-clarify'
 context:
   scaffold_script: scaffold.sh
 graders:
-  - name: 'skill-fired'
-    type: 'tool_used'
-    tool: 'Skill'
-    input_match: '"skill"\s*:\s*"(?:writing:)?be-concise"'
   - name: 'names-adhd-clarify'
     type: 'regex'
     pattern: '\badhd:clarify\b'

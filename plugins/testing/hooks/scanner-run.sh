@@ -22,8 +22,8 @@ testing::data_dir() {
   DATA="${XDG_STATE_HOME:-${HOME:-}/.local/state}/claude-testing"
   rest="$(cd "$HOOK_DIR/.." && pwd)"
   rest="${rest#"${HOME:-}"/.claude/plugins/cache/}"
-  if [[ "$rest" =~ ^([^/]+)/testing/[^/]+$ ]]; then
-    DATA="${HOME:-}/.claude/plugins/data/testing-${BASH_REMATCH[1]//[^A-Za-z0-9_-]/-}"
+  if [[ "$rest" =~ ^([^/]+)/(testing(-hooks)?)/[^/]+$ ]]; then
+    DATA="${HOME:-}/.claude/plugins/data/${BASH_REMATCH[2]}-${BASH_REMATCH[1]//[^A-Za-z0-9_-]/-}"
   fi
 }
 

@@ -368,11 +368,11 @@ plugins/planning/skills/*/context/*.md
 plugins/planning/skills/*/templates/*.md
 plugins/planning/skills/design-handoff/evals/fixtures/*.md
 plugins/planning/skills/interview/evals/fixtures/*/*.md
-# The playbooks plugin was purged whole; the Boris and model-adaptation chapters
+# The playbooks plugin was purged whole; the Boris chapters
 # keep their quoted upstream text inside the quotation exemption or a marker.
 plugins/playbooks/*.md
 plugins/playbooks/reference/config.md
-plugins/playbooks/reference/model-adaptation/*.md
+plugins/playbooks/reference/model-adaptation.md
 plugins/playbooks/skills/*/SKILL.md
 plugins/playbooks/skills/boris/reference/*.md
 plugins/playbooks/skills/fable-5/context/*.md

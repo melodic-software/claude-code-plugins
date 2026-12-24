@@ -135,7 +135,7 @@ export function deriveSemanticNameFromGapNote(gapNote, reserved = new Set()) {
 
   let candidate = `${slug}.png`;
   let suffix = 2;
-  const stem = slug.slice(0, Math.max(8, MAX_SYNTHESIS_NAME_CHARS - 4));
+  const stem = capSlug(slug, MAX_SYNTHESIS_NAME_CHARS - 4);
   while (reserved.has(candidate)) {
     candidate = `${stem}-${suffix}.png`;
     suffix += 1;

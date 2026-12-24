@@ -389,7 +389,7 @@ managed_policy_row() {
   fi
 
   if [[ "$read_any" -eq 0 ]]; then
-    row managed-policy "$base_status" standing "$probed" - - "$base"
+    row managed-policy "${floor:-$base_status}" standing "$probed" - - "$base"
     return
   fi
 
@@ -418,7 +418,7 @@ plugin_hook_row() {
     row plugin-hooks-json skipped standing "$scanned" - - "$scanned hooks.json, jq unavailable"
     return
   fi
-  for m in "${manifests[@]}"; do
+  for m in ${manifests[@]+"${manifests[@]}"}; do
     status="$(json_status "$m")"
     if [[ "$status" != "present" ]]; then
       note "plugin hooks manifest $m is $status; its handlers are missing from the plugin-hooks-json row, which is therefore a floor rather than a total."

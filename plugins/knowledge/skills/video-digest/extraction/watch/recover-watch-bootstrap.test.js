@@ -10,7 +10,7 @@ import {
   recoverWatchBootstrapCli,
   resolveRecoverySourceUrl,
 } from "./recover-watch-bootstrap.js";
-import { createWatchState, writeWatchState } from "./watch-state.js";
+import { createWatchState, readWatchState, writeWatchState } from "./watch-state.js";
 
 const captured = vi.hoisted(() => ({
   stderr: /** @type {string[]} */ ([]),
@@ -153,13 +153,16 @@ async function recoverSeededSlice(recorded = {}, info = {}) {
 
   await writeWatchState(
     sliceDir,
-    createWatchState({
-      videoId: "abc123",
-      videoSlug: "slug",
-      sourceUrl: "https://www.youtube.com/watch?v=abc123",
-      title: "T",
-      ...recorded,
-    }),
+    {
+      ...createWatchState({
+        videoId: "abc123",
+        videoSlug: "slug",
+        sourceUrl: "https://www.youtube.com/watch?v=abc123",
+        title: "T",
+        ...recorded,
+      }),
+      ...("skipResearch" in recorded ? { skipResearch: recorded.skipResearch } : {}),
+    },
   );
   await fs.writeFile(path.join(workDir, "abc123.mp4"), "");
   await fs.writeFile(
@@ -244,6 +247,29 @@ describe("recovered watch.json", () => {
     expect(
       await fs.readFile(path.join(sliceDir, "source", "harvested-links.json"), "utf8"),
     ).toBe("[]\n");
+  });
+});
+
+describe("recovery keeps the run's own settings", () => {
+  beforeEach(async () => {
+    sliceDir = await fs.mkdtemp(path.join(os.tmpdir(), "recover-settings-"));
+  });
+
+  afterEach(async () => {
+    await fs.rm(sliceDir, { recursive: true, force: true });
+  });
+
+  it("carries targets, source metadata and the research skip into the new watch.json", async () => {
+    const recorded = {
+      targets: ["repo-a", "repo-b"],
+      sourceMetadata: { "source:kind": "clip" },
+      skipResearch: true,
+    };
+    expect(await recoverSeededSlice(recorded)).toBe(0);
+
+    const state = await readWatchState(sliceDir);
+    expect(state).toMatchObject(recorded);
+    expect(state?.phases.research?.metrics).toEqual({ skipped: true });
   });
 });
 

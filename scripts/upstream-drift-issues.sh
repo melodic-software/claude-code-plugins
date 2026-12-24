@@ -149,14 +149,15 @@ fi
 ISSUES="$(jq -s --arg bot "$BOT" 'add // [] | map(select(.pull_request == null and .user.login == $bot)
   | select(((.body // "") | split("\n")) as $l
     | ($l[0] // "" | startswith("<!-- automation-monitor key=")) or ($l | map(select(test("[^[:space:]]"))) | last // "" | test("^<!-- lane-sweep:fp=[0-9a-f]{16} -->[[:space:]]*$"))
-    | not))' <<<"$listed")" || {
+    | not)
+  | {number, state, state_reason, drift_repo: ((.body // "") | split("\n")[0] // "" | sub("\r$"; "")
+      | [capture("^<!-- upstream-drift: (?<repo>[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+) -->$").repo] | first)})' <<<"$listed")" || {
   printf '%s: unreadable issue list\n' "$SELF" >&2
   exit 1
 }
 
 bot_issue() {
-  local marker="<!-- upstream-drift: $1 -->"
-  jq -r --arg m "$marker" '[.[] | select((((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) == $m)]
+  jq -r --arg repo "$1" 'map(select(.drift_repo == $repo))
     | (map(select(.state == "open")) + sort_by(-.number))
     | first // empty | "\(.number) \(.state) \(.state_reason // "none")"' <<<"$ISSUES"
 }
@@ -243,10 +244,8 @@ for i in "${!REPOS[@]}"; do
   esac
 done
 
-rows="$(jq -r '.[] | select(.state == "open")
-  | (((.body // "") | split("\n")[0] // "") | sub("\r$"; "")) as $first
-  | select($first | test("^<!-- upstream-drift: [A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+ -->$"))
-  | [.number, ($first | sub("^<!-- upstream-drift: "; "") | sub(" -->$"; ""))] | @tsv' <<<"$ISSUES")" || {
+rows="$(jq -r '.[] | select(.state == "open" and .drift_repo != null)
+  | [.number, .drift_repo] | @tsv' <<<"$ISSUES")" || {
   printf '%s: unreadable issue list for the sweep\n' "$SELF" >&2
   exit 1
 }

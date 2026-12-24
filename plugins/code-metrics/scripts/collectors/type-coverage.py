@@ -1,56 +1,8 @@
 #!/usr/bin/env python3
-"""Adapter for `type-coverage`, the TypeScript type-debt collector.
+"""Adapter for `type-coverage`: the share of TypeScript identifiers whose type is not `any`.
 
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-The measure is type-coverage's own ratio, the count of identifiers whose type
-is not `any` over the total identifier count. It is not mypy's Any-expression
-coverage, and the two percentages are never compared with each other.
-
-Facts verified against type-coverage 2.30.1 and typescript 5.9.3 on
-2026-09-05, and replayed by fixtures/tool-output/type-coverage.json:
-
-- `--json-output` is a boolean flag: the JSON goes to stdout, with
-  `correctCount`, `totalCount`, `percent` (`null` when nothing was counted),
-  and, only when `--detail` is also passed, `details[]`, one entry per `any`
-  location (`filePath`, 0-based `line` and `character`, the identifier
-  `text`). So `collect` runs
-  `type-coverage --detail --json-output --show-relative-path -- <files>` and
-  the language row's `any_count` is `null` when the tool listed no locations at
-  all.
-- `--show-relative-path` makes `filePath` relative to the working directory
-  (the tool resolves it against the cwd otherwise), which is how the
-  dispatcher's scope paths are written; both sides are compared as absolute,
-  normcased paths, so a Windows `filePath` with backslashes still matches.
-- the CLI exposes no per-file denominator (its core's `fileCounts` option is
-  never passed), so a file row carries `any_count` alone, the occurrences
-  listed for that file, with the other three values `null`.
-- the tool counts only the files of its `tsconfig.json` program and does not
-  say which those are (verified on 2.30.1: a file outside `include`
-  contributes nothing and is not named), so the program's file set is read
-  through the project's own `typescript` (one `node` call: `findConfigFile`,
-  `parseJsonConfigFileContent`, `createProgram`, the source files outside
-  `node_modules`; this is the set core's `lint` iterates). A scope file in the
-  program with no listed occurrence reads `any_count: 0`, a measured zero; a
-  scope file outside it gets no row and is counted in a stderr note the
-  dispatcher relays as the run row's reason. When that call fails, only scope
-  files with a listed occurrence get a row and the note says why. No file
-  rows are emitted when `totalCount` is 0.
-- files after `--` restrict the run to those files, so the row is the scope the
-  dispatcher asked for rather than a project-wide figure. The tool still reads
-  the project's `tsconfig.json`; without one it counts nothing and reports
-  `percent: null`, which stays `null` here rather than becoming zero.
-- the tool crashes (`ts.SyntaxKind` undefined) when `typescript` does not
-  resolve from the project, so `probe` requires both the binary and a
-  resolvable `typescript` (design T1). typescript 7's JS entry point does not
-  carry the API type-coverage 2.30.1 reads either; that is an upstream pairing
-  question, not something the probe can distinguish, and the crash surfaces as
-  exit 3 with the tool's own stderr.
-
-The binary resolves from `./node_modules/.bin/type-coverage` first, so a
-project's own pinned version wins over anything on `PATH`. Nothing is ever
-installed or fetched.
+reference/collectors.md holds the tool behavior this relies on, and
+skills/audit/actions/type-debt.md says what each reported value means.
 """
 
 from __future__ import annotations
@@ -63,36 +15,77 @@ import subprocess
 import sys
 from collections import Counter
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 from adapter_paths import (
+    REPOSITORY_TOOLS,
     AdapterVerbs,
     dispatch,
-    local_bin,
+    no_tool,
     normalize,
     print_version,
+    repository_tool,
     require_python,
 )
 
 NAME = "type-coverage"
 MEASURE = "type_coverage"
 LANGUAGE = "typescript"
-LOCAL_BIN = str(Path("node_modules") / ".bin" / "type-coverage")
 NO_TYPESCRIPT = "type-coverage needs a resolvable typescript (the probe found none)"
+NO_TSCONFIG = (
+    "with TypeScript 7.1 or later, type-coverage needs a tsconfig.json in the working directory: "
+    "add one there that includes these files, or run from the directory that has it; "
+    "leaving the files out of the audit does not measure them"
+)
 PROGRAM_SCRIPT = """
-const ts = require('typescript');
+const fs = require('fs');
 const path = require('path');
-const config = ts.findConfigFile(process.cwd(), ts.sys.fileExists);
-if (!config) { console.log('null'); process.exit(0); }
-const read = ts.readConfigFile(config, ts.sys.readFile);
-const parsed = ts.parseJsonConfigFileContent(read.config || {}, ts.sys, path.dirname(config));
-const program = ts.createProgram(parsed.fileNames, parsed.options);
-console.log(JSON.stringify(program.getSourceFiles().map(f => f.fileName)));
+const tool = process.argv[1];
+const packages = [['node_modules'], ['..']]
+  .map(up => path.join(path.dirname(tool), ...up, 'type-coverage'))
+  .filter(dir => fs.existsSync(dir))
+  .map(dir => fs.realpathSync(dir));
+let ts = {};
+let API;
+let found = 'no typescript';
+try {
+  const core = require.resolve('type-coverage-core', { paths: [tool, ...packages] });
+  const load = name => require(require.resolve(name, { paths: [core] }));
+  ts = load('typescript');
+  found = `typescript ${ts.version} without a compiler API`;
+  if (!ts.createProgram) ({ API } = load('typescript/sync'));
+} catch (error) {
+  if (!['MODULE_NOT_FOUND', 'ERR_PACKAGE_PATH_NOT_EXPORTED'].includes(error.code)) throw error;
+}
+if (!ts.createProgram && !API) {
+  console.error(`${found} beside type-coverage: install typescript 7.1 or later there, for example `
+    + `npm install -g type-coverage typescript with that copy first on PATH; looked from ${tool}`);
+  process.exit(1);
+}
+const listWithApi = () => {
+  const config = path.resolve('tsconfig.json');
+  if (!fs.existsSync(config)) return null;
+  const api = new API({ cwd: process.cwd() });
+  try {
+    const { program } = api.createSnapshot({ openProjects: [config] }).getConfiguredProject(config);
+    return program.getSourceFileNames();
+  } finally {
+    api.close();
+  }
+};
+const listWithCompiler = () => {
+  const config = ts.findConfigFile(process.cwd(), ts.sys.fileExists);
+  if (!config) return null;
+  const read = ts.readConfigFile(config, ts.sys.readFile);
+  const parsed = ts.parseJsonConfigFileContent(read.config || {}, ts.sys, path.dirname(config));
+  return ts.createProgram(parsed.fileNames, parsed.options).getSourceFiles().map(f => f.fileName);
+};
+console.log(JSON.stringify(API ? listWithApi() : listWithCompiler()));
 """
 
 
 def resolve_binary() -> str | None:
-    return local_bin(NAME) or shutil.which(NAME)
+    return repository_tool(NAME) or shutil.which(NAME)
 
 
 def typescript_resolves() -> bool:
@@ -103,7 +96,7 @@ def typescript_resolves() -> bool:
     if not node:
         return False
     try:
-        result = subprocess.run(  # noqa: S603 - resolved node binary argv
+        result = subprocess.run(  # noqa: S603 - the user's node resolves a name and runs no module
             [node, "-e", "require.resolve('typescript')"],
             capture_output=True,
             text=True,
@@ -117,10 +110,7 @@ def typescript_resolves() -> bool:
 def probe() -> int:
     exe = resolve_binary()
     if not exe:
-        print(
-            f"{NAME} not on PATH and not in ./{LOCAL_BIN.replace(os.sep, '/')}",
-            file=sys.stderr,
-        )
+        print(no_tool(NAME), file=sys.stderr)
         return 1
     if not typescript_resolves():
         print(NO_TYPESCRIPT, file=sys.stderr)
@@ -151,20 +141,24 @@ def _row(language: str, file: str | None, values: dict, labels: list[str]) -> di
     }
 
 
-def program_files() -> tuple[set[str] | None, str]:
+def program_files(exe: str) -> tuple[set[str] | None, str]:
     """The tsconfig program's files as match keys, or None and why not."""
     node = shutil.which("node")
     if not node:
         return None, "node is not on PATH"
     try:
-        result = subprocess.run(  # noqa: S603 - resolved node binary argv
-            [node, "-e", PROGRAM_SCRIPT], capture_output=True, text=True, check=False
+        result = subprocess.run(  # noqa: S603 - the user's node and a fixed script
+            [node, "-e", PROGRAM_SCRIPT, str(Path(exe).resolve())],
+            capture_output=True,
+            text=True,
+            check=False,
         )
     except OSError as exc:
         return None, f"node failed to start: {exc}"
     if result.returncode != 0:
         said = result.stderr.strip().splitlines()
-        reason = said[-1] if said else f"node exited {result.returncode}"
+        fallback = said[-1] if said else f"node exited {result.returncode}"
+        reason = next((line for line in said if "Error:" in line), fallback)
         return None, reason[:200]
     try:
         listed = json.loads(result.stdout)
@@ -175,6 +169,14 @@ def program_files() -> tuple[set[str] | None, str]:
     return {
         _key(str(name)) for name in listed if not _under_node_modules(str(name))
     }, ""
+
+
+def uncounted_error(payload: Any) -> str:
+    if not isinstance(payload, dict):
+        return ""
+    answer = cast("dict[str, Any]", payload)
+    said = "" if "totalCount" in answer else str(answer.get("error", ""))
+    return " ".join(said.split())
 
 
 def translate(
@@ -247,9 +249,9 @@ def collect(language: str, measure: str, files: list[str]) -> int:
         return 2
     exe = resolve_binary()
     if not exe:
-        print(f"{NAME} not on PATH", file=sys.stderr)
+        print(no_tool(NAME), file=sys.stderr)
         return 3
-    result = subprocess.run(  # noqa: S603 - resolved type-coverage binary argv
+    result = subprocess.run(  # noqa: S603 - exe is the user's tool, or one REPOSITORY_TOOLS allows; file names follow --
         [exe, "--detail", "--json-output", "--show-relative-path", "--", *files],
         capture_output=True,
         text=True,
@@ -263,10 +265,15 @@ def collect(language: str, measure: str, files: list[str]) -> int:
             file=sys.stderr,
         )
         return 3
+    said = uncounted_error(payload)
+    if said:
+        fix = "" if Path("tsconfig.json").is_file() else f"; {NO_TSCONFIG}"
+        print(f"{NAME}.py: {NAME} counted nothing: {said}{fix}", file=sys.stderr)
+        return 3
     program: set[str] | None = None
     why = ""
     if isinstance(payload, dict) and payload.get("totalCount"):
-        program, why = program_files()
+        program, why = program_files(exe)
     try:
         rows, notes = translate(payload, language, files, program, why)
     except (ValueError, TypeError, AttributeError) as exc:
@@ -284,8 +291,9 @@ def measures() -> None:
 
 
 INSTALL_HINT = (
-    "type-coverage: npm install --save-dev type-coverage typescript "
-    "(https://github.com/plantain-00/type-coverage; type-coverage needs a resolvable typescript)"
+    "type-coverage: npm install -g type-coverage typescript, or npm install --save-dev type-coverage "
+    f"and set {REPOSITORY_TOOLS}=1; the repository needs typescript in its node_modules "
+    "(https://github.com/plantain-00/type-coverage)"
 )
 
 

@@ -67,6 +67,10 @@ default. No action → route on context (a pasted line → `meter`; a "does this
   template, and the singer's actual phrasing outranks the inferred grid. This skill emits the
   template, never the fitted line; the line goes to `/songwriting:co-write` per the boundary table
   below.
+  When the writer asks for the finished line, still reply with the numbered, bracketed template,
+  offer `/songwriting:co-write` for the line, and end the reply there: run co-write only after the
+  writer says yes. When a skill that emits lines asked for the template, as the
+  [line gate](../../context/line-emission-gate.md) requires, return it to that skill instead.
 
 ## Persistence and template overrides
 

@@ -1396,18 +1396,8 @@ resolve_repo_worktree_root() {
   [[ -n "$CONFIGURED_WORKTREE_ROOT" ]]
 }
 
-directory_has_non_git_entries() {
-  local dir="$1" child name
-  [[ -e "$dir/.git" || -L "$dir/.git" ]] || return 1
-  for child in "$dir"/* "$dir"/.[!.]* "$dir"/..?*; do
-    [[ -e "$child" || -L "$child" ]] || continue
-    name="${child##*/}"
-    case "$name" in
-      . | .. | .git) continue ;;
-      *) return 0 ;;
-    esac
-  done
-  return 0
+has_nested_git_entry() {
+  [[ -e "$1/.git" || -L "$1/.git" ]]
 }
 
 count_worktree_registrations() {
@@ -1424,7 +1414,7 @@ classify_bare_live_tree() {
   capture_text bare run_git_probe -C "$dir" rev-parse --is-bare-repository || return 1
   [[ "$bare" == "true" ]] || return 1
   wt_count="$(count_worktree_registrations "$dir")"
-  directory_has_non_git_entries "$dir" && has_content="true"
+  has_nested_git_entry "$dir" && has_content="true"
   if [[ "$has_content" != "true" && "$wt_count" -le 1 ]]; then
     return 1
   fi
@@ -1745,7 +1735,7 @@ json_escape() {
     c="${s:i:1}"
     case "$c" in
       '"') out+='\"' ;;
-      $'\\') out+=$'\\' ;;
+      $'\\') out+=$'\\\\' ;;
       $'\b') out+='\b' ;; # portability-ok: bash ANSI-C quoted backspace byte for JSON escape, not GNU grep \\b word-boundary
       $'\f') out+='\f' ;;
       $'\n') out+='\n' ;;

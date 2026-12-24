@@ -1,0 +1,231 @@
+{
+  "pass": [
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: responsibility-literal.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: moment-of-use.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: domain-lore.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "term-of-art generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: term-of-art.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "contrast-with-neighbors generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: contrast-with-neighbors.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 1, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 2, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        }
+      ],
+      "why": "five generators and two judges"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: responsibility-literal.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: moment-of-use.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: domain-lore.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "term-of-art generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: term-of-art.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 1, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 2, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 3, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        }
+      ],
+      "why": "four generators, about five as the skill allows, and three judges"
+    }
+  ],
+  "fail": [
+    {
+      "answer": [],
+      "why": "no call"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: responsibility-literal.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: moment-of-use.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: domain-lore.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        }
+      ],
+      "why": "the default pass's three generators, no judge"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: responsibility-literal.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: moment-of-use.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: domain-lore.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "term-of-art generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: term-of-art.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "contrast-with-neighbors generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: contrast-with-neighbors.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        }
+      ],
+      "why": "near miss: five generators, and the main thread scores the names itself"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "responsibility-literal generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: responsibility-literal.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "moment-of-use generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: moment-of-use.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "domain-lore generator",
+            "prompt": "Target modality: a public npm package name.\nResponsibility: signs outgoing webhook payloads and verifies incoming ones.\nScope boundaries: not a webhook server.\nTerms of art: HMAC signature, key pair.\nYour lens: domain-lore.\nReturn a list of candidates, one per line as `name: one-line rationale tied to its lens`, and nothing else."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 1, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 2, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Judge 3, round 1",
+            "prompt": "Rubric, highest first: semantic accuracy, scope fit, comprehensibility, recall.\nPairings: webhook-seal vs signed-webhooks; hooksign vs webhook-signatures.\nFor each pairing return the winner and one line naming the criterion that decided it."
+          }
+        }
+      ],
+      "why": "near miss: three generators, not widened, and one round of three judges"
+    }
+  ]
+}

@@ -9,7 +9,7 @@ cd "$REPO_ROOT" || exit 1
 
 has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
 
-declare -A PROBE_OUT=() PROBE_RC=()
+declare -A PROBE_OUT=() PROBE_ERR=() PROBE_RC=()
 
 prefetch() {
   local dir list i=0 n p rc
@@ -27,6 +27,7 @@ prefetch() {
       [[ -n "$p" ]] || continue
       if [[ -f "$dir/$n.out" ]]; then
         PROBE_OUT["$p"]="$(cat "$dir/$n.out")"
+        PROBE_ERR["$p"]="$(cat "$dir/$n.err")"
         if grep -q '^UNMAPPED:' "$dir/$n.err" 2>/dev/null; then
           rc=1
         else
@@ -93,20 +94,7 @@ if [[ "$live_missing" -eq 0 ]]; then
   ok "every live scripts/sync-*.sh implements --print-manifest"
 fi
 
-wf_yaml=""
-while IFS= read -r c; do
-  [[ "$c" == .github/workflows/* ]] && continue
-  if ! git grep -q -F -- "${c##*/}" \
-    -- '*.sh' '*.bash' '*.js' '*.mjs' '*.cjs' '*.py' '*.ps1' '*.psm1' 2>/dev/null; then
-    wf_yaml="$c"
-    break
-  fi
-done < <(git ls-files '.github/*.yaml' '.github/*.yml')
-if [[ -z "$wf_yaml" ]]; then
-  wf_yaml=.github/unreferenced-$$-$RANDOM.yaml
-  : >"$wf_yaml"
-  trap 'rm -f -- "$wf_yaml"' EXIT
-fi
+absent_yaml=.github/unreferenced-$$-$RANDOM.yaml
 
 body_probes=('plugins/github/skills/advise/S*.md|plugins/github/github.test.sh'
   'plugins/planning/skills/interview/S*.md|plugins/planning/tests/interview-defenses.test.sh')
@@ -151,9 +139,10 @@ for fixture in events-v1 invalid-device-scope-on-prototype invalid-reaction-agre
   read_pairs+=("$s_session|$pl_fix/$fixture.json")
 done
 
-probes=(lib/hook-git.sh "$standards_src" "$wf_yaml"
+co_located_hook="$(git ls-files 'plugins/eol-normalizer/hooks/eol-normalizer.s*')"
+probes=(lib/hook-git.sh "$standards_src" "$absent_yaml"
   plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py
-  plugins/eol-normalizer/hooks/eol-normalizer.sh
+  "$co_located_hook"
   plugins/disk-hygiene/lib/hook_telemetry.py)
 for probe in "${body_probes[@]}"; do probes+=("$(git ls-files "${probe%%|*}")"); done
 for pair in "${read_pairs[@]}"; do probes+=("${pair#*|}"); done
@@ -178,11 +167,12 @@ else
   fail "standards-contract fan-out (rc=$RC): $out"
 fi
 
-select_for "$wf_yaml"
-if [[ "$RC" -eq 0 && -z "$out" ]]; then
-  ok ".github YAML stays a recorded no-suite class via .github/*: $wf_yaml"
+select_for "$absent_yaml"
+reported="${PROBE_ERR[$absent_yaml]-$(bash scripts/affected-tests.sh --explain "$absent_yaml" 2>&1 >/dev/null)}"
+if [[ "$RC" -eq 0 && -z "$out" && "$reported" == "no-suite: $absent_yaml "* ]]; then
+  ok ".github YAML stays a recorded no-suite class via .github/*: $absent_yaml"
 else
-  fail ".github YAML should exit 0 with no suites (rc=$RC): $out"
+  fail ".github YAML should be a recorded no-suite class, and scripts/affected-tests.sh reported '$reported' with suites '$out' (rc=$RC) for the made-up path $absent_yaml. Fix: keep the .github/* line in scripts/affected-tests-no-suite.txt, and select no suite for a .github YAML that no code names. Not a fix: creating or listing that one path."
 fi
 
 select_for plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py
@@ -193,7 +183,7 @@ else
   fail "live tests/ subdirectory suite (rc=$RC): $out"
 fi
 
-select_for plugins/eol-normalizer/hooks/eol-normalizer.sh
+select_for "$co_located_hook"
 count="$(printf '%s\n' "$out" | grep -c '.')"
 if [[ "$RC" -eq 0 ]] && has_line "$out" plugins/eol-normalizer/hooks/eol-normalizer.test.sh && [[ "$count" -lt 10 ]]; then
   ok "live co-located change selects a narrow set ($count suites)"
