@@ -15,6 +15,7 @@ import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url));
 const WORKFLOWS = fileURLToPath(new URL("../../workflows/", import.meta.url));
+const SHIPPED_LIMITS = fileURLToPath(new URL("../log-api-budget/rate-limits.json", import.meta.url));
 
 const NOW_MS = Date.parse("2026-11-11T12:00:00Z");
 const NOW_S = NOW_MS / 1000;
@@ -207,13 +208,19 @@ async function runMain(env, answer, { rateLimits, resolved, nowMs = NOW_MS } = {
       resolvedPath = path.join(dir, "resolved.json");
       writeFileSync(resolvedPath, JSON.stringify(resolved));
     }
+    let clock = nowMs;
     const lines = [];
+    const sleeps = [];
+    const sleep = async (ms) => {
+      sleeps.push(ms);
+      clock += ms;
+    };
     const { calls, fetchImpl } = recordingFetch(answer);
     await main(
       { GITHUB_OUTPUT: outputPath, BUDGET_TOKEN: "t", ...(resolvedPath && { RESOLVED_CONFIG: resolvedPath }), ...env },
-      { fetchImpl, now: () => nowMs, log: (line) => lines.push(line), ...(limitsPath && { rateLimits: limitsPath }) },
+      { fetchImpl, now: () => clock, sleep, log: (line) => lines.push(line), ...(limitsPath && { rateLimits: limitsPath }) },
     );
-    return { calls, lines, outputs: readOutputs(readFileSync(outputPath, "utf8")) };
+    return { calls, lines, sleeps, outputs: readOutputs(readFileSync(outputPath, "utf8")) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -267,7 +274,7 @@ test("the share is rate-limits.json's github-token start-gate", async () => {
   assert.equal((await runMain(START, rateLimitResponse({ headers: headersOf(5000, 2500, RESET) }), { rateLimits: half })).outputs.cause, "ok");
   const off = await runMain(START, empty, { rateLimits: { "github-token": { "start-gate": 0 } } });
   assert.deepEqual([off.outputs.cause, off.calls.length], ["ok", 0], "0 turns it off: no read");
-  assert.equal(startGateShare(fileURLToPath(new URL("../log-api-budget/rate-limits.json", import.meta.url)), () => {}), 0.1, "the shipped value");
+  assert.equal(startGateShare(SHIPPED_LIMITS, () => {}), 0.1, "the shipped value");
 });
 
 test("a share that cannot be read makes no call and proceeds with a warning", async () => {
@@ -331,17 +338,17 @@ test("a projection gate that cannot be set up proceeds on the start-gate share a
 });
 
 test("the shipped projection gate is start-project 0.3 over a 21-minute run", () => {
-  const gate = projectionGate(fileURLToPath(new URL("../log-api-budget/rate-limits.json", import.meta.url)), () => {});
+  const gate = projectionGate(SHIPPED_LIMITS, () => {});
   assert.deepEqual([gate.share, gate.minutes], [0.3, 21]);
 });
 
-const SHIPPED_LIMITS = fileURLToPath(new URL("../log-api-budget/rate-limits.json", import.meta.url));
 const limitsWith = (fields) => {
   const limits = JSON.parse(readFileSync(SHIPPED_LIMITS, "utf8"));
   limits["github-token"] = { ...limits["github-token"], ...fields };
   for (const [key, value] of Object.entries(fields)) if (value === undefined) delete limits["github-token"][key];
   return limits;
 };
+const configWith = (fields) => ({ limits: { api: { "github-token": fields } } });
 const DEFER = { ...OFF, DEFER_CHECK: "true", RUN_ATTEMPT: "1" };
 
 test("the shipped defer gate is defer-project 0.3 over a 15-minute horizon", async () => {
@@ -445,15 +452,14 @@ test("a re-run attempt never defers and makes no budget read", async () => {
 test("defer-project 0 turns deferral off, from rate-limits.json or the resolved config, with no budget read", async () => {
   const fromFile = await runMain(DEFER, empty, { rateLimits: limitsWith({ "defer-project": 0 }) });
   assert.deepEqual([fromFile.calls.length, fromFile.outputs.cause], [0, "ok"]);
-  const fromConfig = await runMain(DEFER, empty, { resolved: { limits: { api: { "github-token": { "defer-project": 0 } } } } });
+  const fromConfig = await runMain(DEFER, empty, { resolved: configWith({ "defer-project": 0 }) });
   assert.deepEqual([fromConfig.calls.length, fromConfig.outputs.cause], [0, "ok"]);
 });
 
 test("the resolved config overrides the shipped share and horizon", async () => {
-  const config = (fields) => ({ limits: { api: { "github-token": fields } } });
   const why = "30 min in, 3000 used, 2000 left: 5 min ahead leaves 2000 - 500 = 1500, 0.3 of 5000";
-  assert.equal((await runMain(DEFER, reading(2000, 1800), { resolved: config({ "defer-project": 0.35, "defer-run-minutes": 5 }) })).outputs.cause, "defer", why);
-  assert.equal((await runMain(DEFER, reading(2000, 1800), { resolved: config({ "defer-project": 0.25, "defer-run-minutes": 5 }) })).outputs.cause, "ok", why);
+  assert.equal((await runMain(DEFER, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.35, "defer-run-minutes": 5 }) })).outputs.cause, "defer", why);
+  assert.equal((await runMain(DEFER, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.25, "defer-run-minutes": 5 }) })).outputs.cause, "ok", why);
 });
 
 test("the shipped horizon for defer-job review is 8 minutes", async () => {
@@ -470,16 +476,16 @@ test("the shipped horizon for defer-job pr-merge is 6 minutes, and an unset job 
 test("a conventions override of the job's horizon key changes the projection", async () => {
   const why = "30 min in, 3000 used, 2000 left: 5 min ahead leaves 1500, 0.3 of 5000; 6 min ahead leaves 1400, 0.28";
   const job = { ...DEFER, DEFER_JOB: "pr-merge" };
-  const shipped = await runMain(job, reading(2000, 1800), { resolved: { limits: { api: { "github-token": { "defer-project": 0.29 } } } } });
+  const shipped = await runMain(job, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.29 }) });
   assert.equal(shipped.outputs.cause, "defer", why);
   assert.ok(shipped.lines.some((line) => line.includes("6 min ahead, against defer-project=0.29 (defer-run-minutes-pr-merge=6)")));
-  const overridden = await runMain(job, reading(2000, 1800), { resolved: { limits: { api: { "github-token": { "defer-project": 0.29, "defer-run-minutes-pr-merge": 5 } } } } });
+  const overridden = await runMain(job, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.29, "defer-run-minutes-pr-merge": 5 }) });
   assert.equal(overridden.outputs.cause, "ok", why);
   assert.ok(overridden.lines.some((line) => line.includes("(defer-run-minutes-pr-merge=5)")));
 });
 
 test("the gate's defer-minutes input sets the job's horizon over defer-run-minutes", async () => {
-  const { lines, outputs } = await runMain({ ...DEFER, DEFER_MINUTES: "5" }, reading(2000, 1800), { resolved: { limits: { api: { "github-token": { "defer-project": 0.35 } } } } });
+  const { lines, outputs } = await runMain({ ...DEFER, DEFER_MINUTES: "5" }, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.35 }) });
   assert.equal(outputs.cause, "defer");
   assert.ok(lines.some((line) => line.includes("5 min ahead, against defer-project=0.35 (defer-minutes=5)")));
 });
@@ -489,9 +495,9 @@ test("a defer gate that cannot be set up proceeds with a warning and no budget r
     ["fractional defer-minutes", { DEFER_MINUTES: "1.5" }, {}],
     ["defer-minutes 0", { DEFER_MINUTES: "0" }, {}],
     ["a defer-job that is no key suffix", { DEFER_JOB: "Pr Merge" }, {}],
-    ["a fractional job horizon in the config", { DEFER_JOB: "pr-merge" }, { resolved: { limits: { api: { "github-token": { "defer-run-minutes-pr-merge": 0.5 } } } } }],
-    ["a share over 1 in the config", {}, { resolved: { limits: { api: { "github-token": { "defer-project": 2 } } } } }],
-    ["a fractional horizon in the config", {}, { resolved: { limits: { api: { "github-token": { "defer-run-minutes": 2.5 } } } } }],
+    ["a fractional job horizon in the config", { DEFER_JOB: "pr-merge" }, { resolved: configWith({ "defer-run-minutes-pr-merge": 0.5 }) }],
+    ["a share over 1 in the config", {}, { resolved: configWith({ "defer-project": 2 }) }],
+    ["a fractional horizon in the config", {}, { resolved: configWith({ "defer-run-minutes": 2.5 }) }],
   ]) {
     const { calls, lines, outputs } = await runMain({ ...DEFER, ...env }, empty, options);
     assert.deepEqual([calls.length, outputs.cause], [0, "ok"], label);
@@ -589,6 +595,13 @@ const FIRST_CALL_PROJECT = /^ {10}project: \$\{\{ \(inputs\.leg-gate \|\| inputs
 
 const PREPARE_MAINTENANCE_WRITE = path.resolve(WORKFLOWS, "../actions/setup-maintenance-write/action.yml");
 
+const KILL_LINE = /^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/;
+
+function stepAt(lines, at, end) {
+  const next = lines.findIndex((line, i) => i > at && end.test(line));
+  return lines.slice(at, next < 0 ? undefined : next).join("\n");
+}
+
 function gatesIn(file) {
   const lines = readFileSync(path.join(WORKFLOWS, file), "utf8").split("\n");
   const jobsAt = lines.indexOf("jobs:");
@@ -601,16 +614,14 @@ function gatesIn(file) {
     if (/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/setup-maintenance-write(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(line)) {
       const actionLines = readFileSync(PREPARE_MAINTENANCE_WRITE, "utf8").split("\n");
       actionLines.forEach((aLine, ai) => {
-        if (!/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(aLine)) return;
-        const next = actionLines.findIndex((other, j) => j > ai && /^ {4}- /.test(other));
-        found.push({ job, index, step: actionLines.slice(ai, next < 0 ? undefined : next).join("\n") });
+        if (!KILL_LINE.test(aLine)) return;
+        found.push({ job, index, step: stepAt(actionLines, ai, /^ {4}- /) });
         index += 1;
       });
       return;
     }
-    if (!/^\s*(?:-\s+)?uses:\s*["']?[^\s"'#]*actions\/check-kill-switch(?:@[^\s"'#]*)?["']?\s*(?:#.*)?$/.test(line)) return;
-    const next = lines.findIndex((other, j) => j > i && /^ {6}- |^ {2}[a-z]/.test(other));
-    found.push({ job, index, step: lines.slice(i, next < 0 ? undefined : next).join("\n") });
+    if (!KILL_LINE.test(line)) return;
+    found.push({ job, index, step: stepAt(lines, i, /^ {6}- |^ {2}[a-z]/) });
     index += 1;
   });
   return found;
@@ -822,25 +833,9 @@ test("every budget job checks out log-api-budget beside the gate", () => {
   }
 });
 
-async function runWaiting(env, answers) {
-  const dir = tempDir("kill-switch-wait-");
-  try {
-    const outputPath = path.join(dir, "output");
-    writeFileSync(outputPath, "");
-    let clock = NOW_MS;
-    const sleeps = [];
-    const lines = [];
-    const queue = [...answers];
-    const { calls, fetchImpl } = recordingFetch(() => queue.shift()());
-    const sleep = async (ms) => {
-      sleeps.push(ms);
-      clock += ms;
-    };
-    await main({ GITHUB_OUTPUT: outputPath, BUDGET_TOKEN: "t", ...env }, { fetchImpl, now: () => clock, sleep, log: (line) => lines.push(line) });
-    return { calls, lines, sleeps, outputs: readOutputs(readFileSync(outputPath, "utf8")) };
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+function runWaiting(env, answers) {
+  const queue = [...answers];
+  return runMain(env, () => queue.shift()());
 }
 
 const lowUntil = (resetIn) => () => rateLimitResponse({ headers: headersOf(5000, 313, NOW_S + resetIn) });
