@@ -1,3 +1,4 @@
+# test-scope: plugins/session-flow/skills/audit-sessions/scripts/observer_extract.py
 from __future__ import annotations
 
 import json
