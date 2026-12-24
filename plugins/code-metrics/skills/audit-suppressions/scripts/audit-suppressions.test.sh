@@ -272,6 +272,9 @@ printf '%s\n' 'a: b # yamllint disable-line' >"$S/t.yml"
 printf '%s\n' 'x := y // #nosec G204' >"$S/u.go"
 printf '%s\n' '# mypy: ignore-errors' '# The stubs are not published.' '# mypy: ignore-errors' >"$S/v.py"
 printf '%s\n' '# shellcheck disable=all # split on purpose' >"$S/w.sh"
+printf '%s\n' '# shellcheck disable=SC2086,all' >"$S/x.sh"
+printf '%s\n' '# shellcheck disable=SC2086,SC1090-SC1099 # split on purpose' >"$S/y.sh"
+printf '%s\n' '<!-- markdownlint-configure-file { "MD013": false } -->' >"$S/z.md"
 gs add -A
 gs commit -q -m slots
 out="$(cd "$S" && bash "$SCRIPT" --findings --all </dev/null)"
@@ -299,16 +302,34 @@ assert_not_contains "coverage exclusion: no rule id asked for" "$act" 'rule id'
 above='in a comment on the line directly above, because the tool reads the whole comment as the directive'
 act="$(field "$SFILE" q.js:1 7)"
 assert_contains "biome: the reason goes after a colon" "$act" 'write the reason after `: ` at the end of the directive'
-assert_contains "gosec: the reason goes after --" "$(field "$SFILE" u.go:1 7)" 'write the reason after ` -- ` at the end of the directive'
+assert_not_contains "biome: no -- slot offered" "$act" ' -- '
+assert_not_contains "biome: no line above offered" "$act" 'directly above'
+act="$(field "$SFILE" u.go:1 7)"
+assert_contains "gosec: the reason goes after --" "$act" 'write the reason after ` -- ` at the end of the directive'
+assert_not_contains "gosec: no colon slot offered" "$act" '`: `'
+assert_not_contains "gosec: no line above offered" "$act" 'directly above'
 for loc in r.lua:1 s.py:1 t.yml:1 v.py:1; do
-  assert_contains "$loc: the tool reads the whole comment, so the reason goes above it" "$(field "$SFILE" "$loc" 7)" "write the reason $above"
+  act="$(field "$SFILE" "$loc" 7)"
+  assert_contains "$loc: the tool reads the whole comment, so the reason goes above it" "$act" "write the reason $above"
+  assert_not_contains "$loc: no place on the same line offered" "$act" 'same line'
+  assert_not_contains "$loc: no place in the directive offered" "$act" 'end of the directive'
 done
+act="$(field "$SFILE" z.md:1 7)"
+assert_contains "markdownlint-configure-file: the reason goes above it" "$act" 'write the reason in a comment on the line directly above;'
+assert_not_contains "markdownlint-configure-file: no second comment offered" "$act" 'same line'
 assert_not_contains "typos: no rule id asked for" "$(field "$SFILE" s.py:1 7)" 'rule id'
 for loc in v.py:1 v.py:3; do
   assert_contains "$loc: mypy's form that names a code is offered" "$(field "$SFILE" "$loc" 7)" 'use `# mypy: disable-error-code="<code>"`'
 done
-assert_contains "a wildcard is reported as naming no rule id" "$(field "$SFILE" w.sh:1 6)" \
-  'rule-no-rule-id: shellcheck suppression naming no rule id, reason "split on purpose"'
+assert_contains "a wildcard with a reason is reported by name" "$(field "$SFILE" w.sh:1 6)" \
+  'rule-no-rule-id: shellcheck suppression of the wildcard `all`, reason "split on purpose"'
+assert_contains "a wildcard beside a rule id is named with it" "$(field "$SFILE" x.sh:1 6)" \
+  'rule-no-reason: shellcheck suppression of SC2086, the wildcard `all`, no reason on the line'
+assert_contains "a wildcard with no reason: its replacement and the reason are asked for" "$(field "$SFILE" x.sh:1 7)" \
+  'replace the wildcard `all` with the rule ids you mean to silence and write the reason in a comment after the directive on the same line'
+assert_contains "a code range with a reason: its replacement is asked for" "$(field "$SFILE" y.sh:1 7)" \
+  'Replace the wildcard `SC1090-SC1099` with the rule ids the stated reason is about'
+assert_contains "the report table shows the wildcard" "$out" '| y.sh | 1 | shellcheck | SC2086, SC1090-SC1099 | no |'
 
 printf '%s\n' '// biome-ignore lint/style/noVar: generated' >"$S/q.js"
 printf '%s\n' '-- Generated.' '-- stylua: ignore' >"$S/r.lua"
@@ -317,6 +338,9 @@ printf '%s\n' '# A long URL.' 'a: b # yamllint disable-line rule:line-length' >"
 printf '%s\n' 'x := y // #nosec G204 -- constant' >"$S/u.go"
 printf '%s\n' '# The stubs are not published.' '# mypy: disable-error-code="import"' >"$S/v.py"
 printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/w.sh"
+printf '%s\n' '# shellcheck disable=SC2086,SC2046 # split on purpose' >"$S/x.sh"
+printf '%s\n' '# shellcheck disable=SC2086 # split on purpose' >"$S/y.sh"
+printf '%s\n' '<!-- The tables are generated. -->' '<!-- markdownlint-configure-file { "MD013": false } -->' >"$S/z.md"
 fixed="$(cd "$S" && bash "$SCRIPT" --json --all)"
 assert_eq "following each Action clears its row" "" \
   "$(printf '%s' "$fixed" | doc_field '" ".join(r["file"] for r in d["suppressions"] if not r["justified"] and r["file"][0] >= "q")')"

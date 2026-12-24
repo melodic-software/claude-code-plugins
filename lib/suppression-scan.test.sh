@@ -451,14 +451,26 @@ puta a.py \
   'y = 1  # spellchecker:disable-line'
 puta a.js 'x(); /* eslint-disable-line no-eval */ /* eslint-enable no-eval */'
 puta a.lua '-- The host reads these columns.' '-- stylua: ignore'
+puta a.md '<!-- markdownlint-configure-file { "MD013": false } --> <!-- the tables are generated -->'
+puta b.md '<!-- the tables are generated -->' '<!-- markdownlint-configure-file { "MD013": false } -->'
+puta a.cs '#pragma warning disable CS1 // nosemgrep' '#pragma warning disable CS2 // nosemgrep // the value is unused'
+puta A.java '@SuppressWarnings("unchecked") // ast-grep-ignore: no-x'
 puta a.yml '# The URL cannot wrap.' 'a: b # yamllint disable-line rule:line-length'
 out="$(cd "$ABOVE" && "$PY" "$SCANNER" . | summarize)"
-assert_eq "a tool that reads its whole comment takes a reason from the line above only, and an end marker is no reason" \
-  "a.js:1 eslint no-eval no
+assert_eq "a tool that reads its whole comment takes a reason from the line above only, and an end marker or another directive is no reason" \
+  "A.java:1 ast-grep no-x no
+A.java:1 java unchecked no
+a.cs:1 csharp CS1 no
+a.cs:1 semgrep - no
+a.cs:2 csharp CS2 yes
+a.cs:2 semgrep - no
+a.js:1 eslint no-eval no
 a.lua:2 stylua - yes
+a.md:1 markdownlint MD013 no
 a.py:1 typos - no
 a.py:4 typos - yes
-a.yml:2 yamllint line-length yes" "$out"
+a.yml:2 yamllint line-length yes
+b.md:2 markdownlint MD013 yes" "$out"
 
 LEXED="$TEST_TMPDIR/lexed"
 mkdir -p "$LEXED"
@@ -476,12 +488,25 @@ putl nested.js 'const a = `' "<ul>\${l.map((x) => \`it's \${{ x }.x}\`).join('')
 putl shift.sh '(( x = 1 << bits ))' '# shellcheck disable=SC2086'
 putl command.sh 'x="$(' '# shellcheck disable=SC2086' 'ls "$a" (b) )"' '# shellcheck disable=SC2034'
 putl opener.sh "x=\"\${x%%'\$('*}\"" '# shellcheck disable=SC2086'
+putl delimiter.sh \
+  "cat <<'END-X'" "it's fine" 'END-X' '# shellcheck disable=SC2086' \
+  'cat <<\END.Y' "it's fine" 'END.Y' '# shellcheck disable=SC2034'
+putl backtick.md 'The ` key <!-- markdownlint-disable -->'
+putl fence.md '<!-- note' '```js' '-->' '<!-- markdownlint-disable MD013 -->'
+putl bom.sh $'\xef\xbb\xbf# shellcheck disable=SC2086'
+putl bom.cs $'\xef\xbb\xbf#pragma warning disable CS1591'
 putl escaped.sh "x=\$'it\\'s'" '# shellcheck disable=SC2086'
 out="$(cd "$LEXED" && "$PY" "$SCANNER" . | summarize)"
 assert_eq "text in a string or here-document holds no directive, and tricky code does not hide the directive after it" \
-  "command.sh:2 shellcheck SC2086 no
+  "backtick.md:1 markdownlint - no
+bom.cs:1 csharp CS1591 no
+bom.sh:1 shellcheck SC2086 no
+command.sh:2 shellcheck SC2086 no
 command.sh:4 shellcheck SC2034 no
+delimiter.sh:4 shellcheck SC2086 no
+delimiter.sh:8 shellcheck SC2034 no
 escaped.sh:2 shellcheck SC2086 no
+fence.md:4 markdownlint MD013 yes
 nested.js:4 typescript - no
 opener.sh:2 shellcheck SC2086 no
 path.ps1:1 typos - no
@@ -500,6 +525,7 @@ import sys
 lines = {
     "spaces.js": "// " + " " * 100_000 + "eslint-disable-x",
     "slashes.js": "a/b;" * 50_000 + " // eslint-disable-x",
+    "regexes.js": "x = " + "=/[" * 50_000 + " // eslint-disable-x",
     "settings.sh": "# shellcheck " + 'a="b" ' * 20_000 + "disable-x",
     "hashes.sh": "a#" * 50_000 + " # shellcheck disable-x",
     "quotes.yml": "a' " * 50_000 + " # zizmor: ignored",

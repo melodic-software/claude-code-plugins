@@ -22,7 +22,7 @@ Current branch: !`git branch --show-current 2>/dev/null || echo "unknown"`
 A suppression turns a linter or type checker off for one line, one block or one file. Three further
 classes switch off the evidence a quality bar rests on, and the scanner lists them the same way:
 coverage exclusions (istanbul, c8 and coverage.py), mutation-testing exclusions (Stryker) and
-security-scanner suppressions (Bandit, Semgrep, Gitleaks, zizmor, Checkov, Trivy and tfsec). This skill lists all of them so a reader can see how many there are, which explain themselves, and which switch off
+security-scanner suppressions (Bandit, gosec, Semgrep, Gitleaks, zizmor, Checkov, Trivy and tfsec). This skill lists all of them so a reader can see how many there are, which explain themselves, and which switch off
 a rule the team counts as correctness rather than style.
 It reports and stops: no pass or fail, and the report carries no severity (a `--findings` file
 carries the tier its rule's row sets, below). Whether a suppression should go is the reader's call.
@@ -44,7 +44,7 @@ member, not the suppression, so it is never a reason.
 
 A wildcard (`all`, a ShellCheck code range, a Biome group such as `lint/style`) names no rule id.
 gosec keeps its reason after `--` and Biome after `:`. StyLua, typos, yamllint and `# mypy:` read the
-whole comment as the directive, so only the lines above can hold their reason.
+whole comment as the directive, so only the lines above can hold their reason, as for `markdownlint-configure-file`.
 
 Only real comments, pragmas and attributes count. A marker inside a string literal, a Markdown code
 span or a fenced code block in a Markdown file is not a suppression.
@@ -86,7 +86,7 @@ then the next 20 rows, capped at 200 rows with the kept document named for the r
 text file in scope whose language the scanner has no kind for. The `--json` document
 (`code-metrics/suppressions/v1`) carries `scope`, `counts` (`suppressions`, `unjustified`,
 `correctness`), `correctness_rules` (`rules`, `layer`), `suppressions`, one object per row with
-`file`, `line`, `tool`, `rules`, `justified`, `reason` and `correctness`, and `unread`, the paths of
+`file`, `line`, `tool`, `rules`, `wildcards`, `justified`, `reason` and `correctness`, and `unread`, the paths of
 those files.
 
 ## Findings for the review relay (`--findings`)

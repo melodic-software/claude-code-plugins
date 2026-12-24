@@ -28,10 +28,8 @@ UNNAMED = {
 DASHED_SLOT = "after ` -- ` at the end of the directive"
 TEXT_SLOT = "as text after the directive on the same line"
 COMMENT_SLOT = "in a comment after the directive on the same line"
-ABOVE_SLOT = (
-    "in a comment on the line directly above, "
-    "because the tool reads the whole comment as the directive"
-)
+LINE_ABOVE = "in a comment on the line directly above"
+ABOVE_SLOT = f"{LINE_ABOVE}, because the tool reads the whole comment as the directive"
 SLOTS = {
     "biome": "after `: ` at the end of the directive",
     "csharp": "in the `Justification` argument of the attribute",
@@ -47,6 +45,7 @@ SLOTS = {
 PRAGMA_SLOT = "in a `//` comment after the pragma on the same line"
 CSHARP_PRAGMA = re.compile(r"\s*#\s*pragma\s+warning\s+disable\b")
 MYPY_CONFIG = re.compile(r"#\s*mypy\s*:")
+MARKDOWNLINT_CONFIG = re.compile(r"markdownlint-configure-file", re.IGNORECASE)
 RULELESS_FORMS = (
     (
         re.compile(r"mypy\s*:\s*ignore-errors"),
@@ -64,6 +63,7 @@ class Suppression(TypedDict):
     line: int
     tool: str
     rules: list[str]
+    wildcards: list[str]
     justified: bool
     reason: str | None
 
@@ -93,10 +93,16 @@ def _cell(value: object) -> str:
     return text.replace("\r", " ").replace("\n", " ")
 
 
+def _wildcards(found: Suppression) -> str:
+    names = ", ".join(f"`{name}`" for name in found["wildcards"])
+    return f"the wildcard{'s' if len(found['wildcards']) > 1 else ''} {names}"
+
+
 def _subject(found: Suppression) -> str:
     tool = found["tool"]
-    if found["rules"]:
-        return f"{tool} suppression of {', '.join(found['rules'])}"
+    if found["rules"] or found["wildcards"]:
+        named = found["rules"] + ([_wildcards(found)] if found["wildcards"] else [])
+        return f"{tool} suppression of {', '.join(named)}"
     if tool == "typescript":
         return "typescript directive (it cannot name an error code)"
     if tool in UNNAMED:
@@ -118,11 +124,21 @@ def _slot(found: Suppression, source: str) -> str:
         return PRAGMA_SLOT
     if tool == "mypy" and MYPY_CONFIG.search(source):
         return ABOVE_SLOT
+    if tool == "markdownlint" and MARKDOWNLINT_CONFIG.search(source):
+        return LINE_ABOVE
     return SLOTS.get(tool, TEXT_SLOT if tool in UNNAMED else COMMENT_SLOT)
 
 
 def _ruleless_form(source: str) -> str:
     return next((note for form, note in RULELESS_FORMS if form.search(source)), "")
+
+
+def _rule_id_step(found: Suppression, source: str) -> str:
+    if found["wildcards"]:
+        return f"replace {_wildcards(found)} with the rule ids you mean to silence and "
+    if found["rules"]:
+        return ""
+    return f"name the rule id it silences in the directive{_ruleless_form(source)} and "
 
 
 def _reason_action(found: Suppression, source: str) -> str:
@@ -137,18 +153,19 @@ def _reason_action(found: Suppression, source: str) -> str:
             "Decide whether switching this check off is justified. If it is, write the reason "
             f"{slot}; if it is not, fix the code and delete the directive."
         )
-    name = (
-        ""
-        if found["rules"]
-        else f"name the rule id it silences in the directive{_ruleless_form(source)} and "
-    )
     return (
-        f"Decide whether the silenced check is a false positive. If it is, {name}write the reason "
-        f"{slot}; if it is not, fix the code and delete the suppression."
+        "Decide whether the silenced check is a false positive. If it is, "
+        f"{_rule_id_step(found, source)}write the reason {slot}; if it is not, fix the code and delete the suppression."
     )
 
 
-def _rule_id_action(source: str) -> str:
+def _rule_id_action(found: Suppression, source: str) -> str:
+    if found["wildcards"]:
+        return (
+            f"Replace {_wildcards(found)} with the rule ids the stated reason is about: a wildcard "
+            "also silences rules that the reason does not cover. If the reason covers no single "
+            "rule, fix the code and delete the suppression."
+        )
     return (
         "The directive silences every rule the tool checks on its span. Name the rule id the "
         f"stated reason is about in the directive{_ruleless_form(source)}; if the reason covers no "
@@ -162,7 +179,7 @@ def _row(found: Suppression, source: str) -> Row:
         finding = f"{NO_REASON}: {_subject(found)}, no reason on the line"
         return Row(file, line, NO_REASON, finding, _reason_action(found, source))
     finding = f'{NO_RULE_ID}: {_subject(found)}, reason "{found["reason"]}"'
-    return Row(file, line, NO_RULE_ID, finding, _rule_id_action(source))
+    return Row(file, line, NO_RULE_ID, finding, _rule_id_action(found, source))
 
 
 def _is_inside_root(file: str) -> bool:

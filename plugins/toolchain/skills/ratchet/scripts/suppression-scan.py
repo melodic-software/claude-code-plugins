@@ -7,7 +7,8 @@ Usage:
 
 With no option the output is a JSON array, one object per suppression, sorted
 by file then line: `file`, `line`, `tool`, `rules` (the rule ids the line
-names), `justified` and `reason` (the reason text, or null).
+names), `wildcards` (the names that stand for a set of rules), `justified` and
+`reason` (the reason text, or null).
 
 A suppression is justified when it carries a reason and, for a tool
 whose syntax can name a rule, at least one rule id. A wildcard (`all`, a
@@ -24,7 +25,8 @@ another tool's instruction comment (`# shellcheck source=...`,
 (`///`, or a `/** ... */` block) ends the run, and a documentation comment is
 never a reason: it documents the member, not the suppression.
 StyLua, typos, yamllint and `# mypy:` read the whole comment as the directive,
-so only the lines above can hold their reason. Gitleaks reads its marker anywhere
+so only the lines above can hold their reason, as for
+`markdownlint-configure-file`. Gitleaks reads its marker anywhere
 on a line, so that marker also counts inside a string.
 
 Options:
@@ -204,18 +206,17 @@ class Record:
     names_rules: bool
     reason: str | None
     is_reason_above: bool = False
-    covers_every_rule: bool = field(init=False)
+    wildcards: list[str] = field(init=False)
 
     def __post_init__(self) -> None:
-        named = [rule for rule in self.rules if not EVERY_RULE.fullmatch(rule)]
-        self.covers_every_rule = len(named) < len(self.rules)
-        self.rules = named
+        self.wildcards = [rule for rule in self.rules if EVERY_RULE.fullmatch(rule)]
+        self.rules = [rule for rule in self.rules if rule not in self.wildcards]
 
     @property
     def justified(self) -> bool:
         if self.reason is None:
             return False
-        return not self.names_rules or (bool(self.rules) and not self.covers_every_rule)
+        return not self.names_rules or (bool(self.rules) and not self.wildcards)
 
 
 def _headed_record(
@@ -234,14 +235,21 @@ def _trailing_reason(kind: str, segments: list[Segment]) -> str | None:
     reasons = [
         _reason(segment.text)
         for segment in segments
-        if not _is_doc(kind, segment) and not TOOL_COMMENT.match(segment.text)
+        if not _is_doc(kind, segment)
+        and not _is_directive(kind, segment)
+        and not TOOL_COMMENT.match(segment.text)
     ]
     return "; ".join(reason for reason in reasons if reason) or None
 
 
+def _is_directive(kind: str, segment: Segment) -> bool:
+    return GITLEAKS_ALLOW in segment.text or any(
+        marker.pattern.match(segment.text) for marker in KIND_MARKERS[kind]
+    )
+
+
 def _comment_records(lineno: int, kind: str, line: str, lexed: Line) -> list[Record]:
     records: list[Record] = []
-    others: list[Segment] = []
     for segment in lexed.segments:
         text, allow, after = segment.text.partition(GITLEAKS_ALLOW)
         headed = next(
@@ -257,11 +265,9 @@ def _comment_records(lineno: int, kind: str, line: str, lexed: Line) -> list[Rec
         if allow:
             reason = headed.reason if headed else _reason(after) or _reason(text)
             records.append(Record(lineno, "gitleaks", [], False, reason))
-        if not headed and not allow:
-            others.append(segment)
     if GITLEAKS_ALLOW in line and all(r.tool != "gitleaks" for r in records):
         records.append(Record(lineno, "gitleaks", [], False, None))
-    trailing = _trailing_reason(kind, others) if records else None
+    trailing = _trailing_reason(kind, lexed.segments) if records else None
     for record in records:
         if not record.is_reason_above:
             record.reason = record.reason or trailing
@@ -412,7 +418,7 @@ def repo_top() -> str | None:
 def decode(data: bytes) -> str | None:
     if b"\0" in data[:8192]:
         return None
-    return data.decode("utf-8", "replace")
+    return data.decode("utf-8-sig", "replace")
 
 
 def _norm_path(raw: str) -> Path:
@@ -743,6 +749,7 @@ def _emit_output(
             "line": r.line,
             "tool": r.tool,
             "rules": r.rules,
+            "wildcards": r.wildcards,
             "justified": r.justified,
             "reason": r.reason,
         }

@@ -164,7 +164,10 @@ SCALAR_STARTERS = frozenset(":-[{,")
 REGEX_CONTEXT = 32
 REGEX_PRECEDER = re.compile(r"(?:^|[(\[,=:!?&|;{}~+-]|\b(?:return|throw|case))\s*$")
 REGEX_LITERAL = re.compile(r"/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\[])+/")
-HEREDOC = re.compile(r"(?<!<)<<(?P<dash>-?)[ \t]*[\"'\\]?(?P<word>[A-Za-z_]\w*)")
+HEREDOC = re.compile(
+    r"(?<!<)<<(?P<dash>-?)[ \t]*"
+    r"""(?:'(?P<single>[^']+)'|"(?P<double>[^"]+)"|(?P<bare>[^\s;&|<>()"'`]+))"""
+)
 MARKDOWN_SPECIAL = re.compile(r"`|<!--")
 
 
@@ -182,6 +185,7 @@ class _LineLexer:
         self.at = 0
         self.code: list[str] = []
         self.segments: list[Segment] = []
+        self.has_unclosed_regex = False
 
     def read(self) -> Line:
         self._resume()
@@ -333,13 +337,18 @@ class _LineLexer:
         return before < 0 or self.line[before] in SCALAR_STARTERS
 
     def _skip_regex_literal(self) -> bool:
-        if not self.language.has_regex_literals or self.line[self.at] != "/":
+        if (
+            not self.language.has_regex_literals
+            or self.line[self.at] != "/"
+            or self.has_unclosed_regex
+        ):
             return False
         before = self.line[max(self.at - REGEX_CONTEXT, 0) : self.at]
         if not REGEX_PRECEDER.search(before):
             return False
         literal = REGEX_LITERAL.match(self.line, self.at)
         if literal is None:
+            self.has_unclosed_regex = True
             return False
         self.code.append(" " * len(literal.group()))
         self.at = literal.end()
@@ -357,7 +366,7 @@ def _markdown_body(line: str, i: int, state: LexState, result: Line) -> Line:
         if line[i] == "`":
             run = "`" * (len(line[i:]) - len(line[i:].lstrip("`")))
             close = line.find(run, i + len(run))
-            i = len(line) if close < 0 else close + len(run)
+            i = (i if close < 0 else close) + len(run)
             result.code += run
             continue
         end = line.find("-->", i + 4)
@@ -381,7 +390,7 @@ def _markdown(line: str, state: LexState) -> Line:
         ):
             state.fence = None
         return Line("")
-    if fence:
+    if fence and not state.block:
         state.fence = fence.group(1)
         return Line("")
     result = Line("")
@@ -403,9 +412,10 @@ def _heredoc_end(lines: list[str], index: int, code: str) -> int:
     for opened in HEREDOC.finditer(lines[index]):
         if not code.startswith("<<", opened.start()):
             continue
+        word = opened["single"] or opened["double"] or opened["bare"].replace("\\", "")
         for at in range(last + 1, len(lines)):
             text = lines[at].lstrip("\t") if opened["dash"] else lines[at]
-            if text == opened["word"]:
+            if text == word:
                 last = at
                 break
     return last

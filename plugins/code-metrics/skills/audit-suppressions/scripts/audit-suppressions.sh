@@ -290,7 +290,7 @@ for r in doc.get("suppressions", []):
     if r.get("justified"):
         continue
     rel = repo_path(r["file"])
-    rules_label = ",".join(r.get("rules") or []) or "unspecified"
+    rules_label = ",".join(r["rules"] + r["wildcards"]) or "unspecified"
     missing = "reason" if not r.get("reason") else "rule-id"
     candidates.append({
         "id": "suppression:%s:%s:%d:%s" % (r["tool"], rel, r["line"], missing),
@@ -398,7 +398,7 @@ if rows:
     print("|---|---|---|---|---|---|---|")
     for r in rows[:limit]:
         print("| %s | %d | %s | %s | %s | %s | %s |" % (
-            cell(r["file"]), r["line"], r["tool"], cell(", ".join(r["rules"]) or "-"),
+            cell(r["file"]), r["line"], r["tool"], cell(", ".join(r["rules"] + r["wildcards"]) or "-"),
             "yes" if r["justified"] else "no", "yes" if r.get("correctness") else "no",
             cell(r["reason"] or "-")))
     if len(rows) > limit:
