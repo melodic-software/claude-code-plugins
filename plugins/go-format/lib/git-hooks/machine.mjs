@@ -3,7 +3,6 @@
 import { lstatSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-
 import {
   assetPaths,
   EVENTS,
@@ -164,11 +163,7 @@ function sameDir(a, b) {
 export const PRIOR_MACHINE_WRAPPERS = [];
 
 export const machineWrapperState = (file) =>
-  generatedFileState(file, {
-    current: MACHINE_HOOK_WRAPPER,
-    prior: PRIOR_MACHINE_WRAPPERS,
-    sentinel: MACHINE_SENTINEL,
-  });
+  generatedFileState(file, { current: MACHINE_HOOK_WRAPPER, prior: PRIOR_MACHINE_WRAPPERS, sentinel: MACHINE_SENTINEL });
 
 const isModifiedWrapper = (state) => state === "modified" || state === "foreign";
 
@@ -186,13 +181,10 @@ function readState(dir) {
     const parsed = JSON.parse(text);
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return null;
     const plugins = Array.isArray(parsed.plugins)
-      ? [...new Set(parsed.plugins.filter((p) => typeof p === "string" && NAME_RE.test(p)))].sort(
-          lexSort,
-        )
+      ? [...new Set(parsed.plugins.filter((p) => typeof p === "string" && NAME_RE.test(p)))].sort(lexSort)
       : [];
     const priorHooksPath = typeof parsed.priorHooksPath === "string" ? parsed.priorHooksPath : null;
-    const priorHooksPathRaw =
-      typeof parsed.priorHooksPathRaw === "string" ? parsed.priorHooksPathRaw : priorHooksPath;
+    const priorHooksPathRaw = typeof parsed.priorHooksPathRaw === "string" ? parsed.priorHooksPathRaw : priorHooksPath;
     return { priorHooksPath, priorHooksPathRaw, plugins };
   } catch {
     return null;
@@ -254,9 +246,7 @@ export function machineEntryVerdict(info, plugin, entry, env = process.env) {
   const wrapperState = machineWrapperState(wrapper);
   if (isModifiedWrapper(wrapperState)) return { state: "modified", detail: wrapper };
   const wired = wrapperState === "ours" && lf(readText(marker) ?? "") === markerText(plugin, entry);
-  return wired
-    ? { state: "ok" }
-    : { state: "missing", detail: "machine copy installed but wrapper or marker is missing" };
+  return wired ? { state: "ok" } : { state: "missing", detail: "machine copy installed but wrapper or marker is missing" };
 }
 
 function machineEntryPaths(dir, plugin, entry) {
@@ -305,8 +295,7 @@ export function machinePlan(plugin, opts = {}) {
     const unsafe = firstSymlink(dir, [p.lib, ...p.assets, p.script, p.marker]);
     if (unsafe) decisions.push({ kind: "unsafe-path", entry: entry.name, file: unsafe });
     const copy = copyState(p.script, entry, sourceHash(plugin, entry));
-    if (copy === "modified")
-      decisions.push({ kind: "modified", entry: entry.name, file: p.script });
+    if (copy === "modified") decisions.push({ kind: "modified", entry: entry.name, file: p.script });
     const wrapperState = wrapperStates.get(entry.event) ?? machineWrapperState(p.wrapper);
     actions.push({
       op: "copy",
@@ -339,12 +328,7 @@ function installMachineEntry(dir, plugin, entry, opts) {
   }
   const written = writeEntryCopy(plugin, entry, path.dirname(p.script));
   const changed = writeIfChanged(p.marker, markerText(plugin, entry), 0o644) || written.changed;
-  return {
-    entry: entry.name,
-    event: entry.event,
-    status: installStatus(before, changed),
-    installed: true,
-  };
+  return { entry: entry.name, event: entry.event, status: installStatus(before, changed), installed: true };
 }
 
 function syncOneMachineWrapper(dir, ev, { write, force }) {
@@ -371,8 +355,7 @@ function writeMachineRuntime(dir, cwd, ctx) {
   const priorFile = path.join(dir, MACHINE_PRIOR_FILE);
   if (priorHooksPath) writeIfChanged(priorFile, `${priorHooksPath}\n`, 0o644);
   else rmSync(priorFile, { force: true });
-  if (!sameDir(current.effective, dir))
-    git(cwd, ["config", "--global", "core.hooksPath", posix(dir)]);
+  if (!sameDir(current.effective, dir)) git(cwd, ["config", "--global", "core.hooksPath", posix(dir)]);
   return wrappers;
 }
 
@@ -384,27 +367,15 @@ export function installMachine(plugin, entries, opts = {}) {
   const current = globalHooksPath(cwd);
   const existing = readState(dir);
   const { priorHooksPath, priorHooksPathRaw } = resolvePriorPaths(current, dir, existing);
-  const judged = entries.map((entry) =>
-    copyState(machineEntryPaths(dir, plugin, entry).script, entry, sourceHash(plugin, entry)),
-  );
-  const outcomes = entries.map((entry, i) =>
-    installMachineEntry(dir, plugin, entry, { before: judged[i], force }),
-  );
+  const judged = entries.map((entry) => copyState(machineEntryPaths(dir, plugin, entry).script, entry, sourceHash(plugin, entry)));
+  const outcomes = entries.map((entry, i) => installMachineEntry(dir, plugin, entry, { before: judged[i], force }));
   const wrappers = outcomes.some((o) => o.installed)
-    ? writeMachineRuntime(dir, cwd, {
-        current,
-        priorHooksPath,
-        priorHooksPathRaw,
-        pluginName: plugin.name,
-        existing,
-        force,
-      })
+    ? writeMachineRuntime(dir, cwd, { current, priorHooksPath, priorHooksPathRaw, pluginName: plugin.name, existing, force })
     : syncMachineWrappers(dir, { write: false, force });
   const wrapperByEvent = new Map(wrappers.map((w) => [w.event, w.status]));
   const installed = outcomes.map(({ entry, event, status }) => ({
     entry,
-    status:
-      status === "unchanged" && wrapperByEvent.get(event) === "refreshed" ? "refreshed" : status,
+    status: status === "unchanged" && wrapperByEvent.get(event) === "refreshed" ? "refreshed" : status,
   }));
   return { scope: "machine", dir, priorHooksPath, installed, wrappers };
 }
@@ -476,31 +447,17 @@ export function uninstallMachine(plugin, opts = {}) {
   const priorHooksPath = state?.priorHooksPath ?? readPriorFile(dir);
   const priorHooksPathRaw = state?.priorHooksPathRaw ?? priorHooksPath;
   const discovered = discoverInstalledPlugins(dir);
-  const knownPlugins = all
-    ? [...new Set([...(state?.plugins ?? []), ...discovered])].sort(lexSort)
-    : state
-      ? state.plugins
-      : discovered;
+  const knownPlugins = all ? [...new Set([...(state?.plugins ?? []), ...discovered])].sort(lexSort) : state ? state.plugins : discovered;
   const targets = uninstallTargets(plugin, knownPlugins, all);
   for (const name of targets) removePluginArtifacts(dir, name);
   const remaining = all
     ? []
-    : [...new Set([...knownPlugins, ...discoverMarkerPlugins(dir)])]
-        .filter((p) => !targets.includes(p))
-        .sort(lexSort);
+    : [...new Set([...knownPlugins, ...discoverMarkerPlugins(dir)])].filter((p) => !targets.includes(p)).sort(lexSort);
   if (remaining.length > 0) {
     writeState(dir, { priorHooksPath, priorHooksPathRaw, plugins: remaining });
     return { scope: "machine", dir, removed: targets, remaining, hooksPathRestored: false };
   }
   const preservedWrappers = clearMachineDir(dir, force);
   const hooksPathRestored = restoreGlobalHooksPath(cwd, dir, priorHooksPathRaw, force);
-  return {
-    scope: "machine",
-    dir,
-    removed: targets,
-    remaining: [],
-    priorHooksPath,
-    hooksPathRestored,
-    preservedWrappers,
-  };
+  return { scope: "machine", dir, removed: targets, remaining: [], priorHooksPath, hooksPathRestored, preservedWrappers };
 }

@@ -42,8 +42,7 @@ export const HUSKY_NET_TASKS = ".husky/task-runner.json";
 export const CONFIG_HOOK_EVENTS = ["commit-msg"];
 export const CONFIG_HOOK_FLOOR = [2, 54];
 export const WORKTREE_INCLUDE_FLOOR = [2, 56];
-export const INCLUDE_IF_RE =
-  /^(?:gitdir|gitdir\/i|onbranch|worktree|worktree\/i|hasconfig:remote\.\*\.url):[^\n\0]+$/;
+export const INCLUDE_IF_RE = /^(?:gitdir|gitdir\/i|onbranch|worktree|worktree\/i|hasconfig:remote\.\*\.url):[^\n\0]+$/;
 export const INCLUDE_FILE = "hooks.gitconfig";
 export const MASTER_DECLINE_KEY = "checks.git-hooks.declined";
 
@@ -59,12 +58,9 @@ export const lf = (text) => text.replace(/\r\n/g, "\n");
 export const posix = (p) => p.split(path.sep).join("/");
 export const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 export const assetName = (asset) => path.posix.basename(asset.replace(/\\/g, "/"));
-export const assetPaths = (dir, entry) =>
-  (entry.assets ?? []).map((asset) => path.join(dir, assetName(asset)));
+export const assetPaths = (dir, entry) => (entry.assets ?? []).map((asset) => path.join(dir, assetName(asset)));
 export const markerText = (plugin, entry) =>
-  entry.unskippable
-    ? `${plugin.name}/${entry.script}\n# unskippable\n`
-    : `${plugin.name}/${entry.script}\n`;
+  entry.unskippable ? `${plugin.name}/${entry.script}\n# unskippable\n` : `${plugin.name}/${entry.script}\n`;
 export const hookName = (plugin, entry) => `${plugin.name}-${entry.name}`;
 export const hookCommand = (script) => `sh "${posix(script)}"`;
 export const declineKey = (plugin, entry) => `checks.${plugin.name}.${entry.name}.declined`;
@@ -96,10 +92,7 @@ export function layout(info, scope, manager) {
 }
 
 export function scopesFor(info) {
-  const scopes = [
-    { scope: "shared", manager: "lefthook" },
-    { scope: "local", manager: "lefthook" },
-  ];
+  const scopes = [{ scope: "shared", manager: "lefthook" }, { scope: "local", manager: "lefthook" }];
   if (info.hooksPath === SHARED_DIR) scopes.push({ scope: "local", manager: "plain" });
   return scopes;
 }
@@ -108,16 +101,13 @@ export function declineSources(plugin, entry) {
   const out = plugin.earlierNames.map((from) => ({ from, fromEntry: entry.name }));
   for (const rule of plugin.earlierEntries) {
     if (!rule.to.includes(entry.name)) continue;
-    for (const from of [plugin.name, ...plugin.earlierNames])
-      out.push({ from, fromEntry: rule.from });
+    for (const from of [plugin.name, ...plugin.earlierNames]) out.push({ from, fromEntry: rule.from });
   }
   return out;
 }
 
 function priorDecline(info, plugin, entry) {
-  const values = declineSources(plugin, entry).map((s) =>
-    configBool(info, `checks.${s.from}.${s.fromEntry}.declined`),
-  );
+  const values = declineSources(plugin, entry).map((s) => configBool(info, `checks.${s.from}.${s.fromEntry}.declined`));
   return values.includes("true") ? "true" : values.includes("false") ? "false" : "";
 }
 
@@ -156,10 +146,7 @@ export const realOr = (p) => {
 };
 
 export function repoInfo(dir) {
-  const paths = ["hooks", "info/exclude", "config", "config.worktree"].flatMap((p) => [
-    "--git-path",
-    p,
-  ]);
+  const paths = ["hooks", "info/exclude", "config", "config.worktree"].flatMap((p) => ["--git-path", p]);
   const r = git(dir, ["rev-parse", "--show-toplevel", ...paths]);
   const [root, hooks, exclude, config, worktreeConfig] = r.out.split("\n");
   if (!r.ok || !root || worktreeConfig === undefined) return null;
@@ -178,8 +165,7 @@ function configHome(env) {
   return xdg && path.isAbsolute(xdg) ? xdg : path.join(homedir(), ".config");
 }
 
-export const configHookDir = (plugin) =>
-  path.join(configHome(process.env), "git", "checks", plugin.name);
+export const configHookDir = (plugin) => path.join(configHome(process.env), "git", "checks", plugin.name);
 
 export function machineHooksDir(env = process.env) {
   const override = env.PLUGIN_GIT_HOOKS_DIR;
@@ -202,44 +188,19 @@ export function configBool(info, key) {
 }
 
 export function configEntries(info, re, args = []) {
-  const tokens = git(info.top, [
-    "config",
-    ...args,
-    "--show-origin",
-    "--show-scope",
-    "--null",
-    "--get-regexp",
-    re,
-  ]).out.split("\0");
+  const tokens = git(info.top, ["config", ...args, "--show-origin", "--show-scope", "--null", "--get-regexp", re]).out.split("\0");
   const out = [];
   for (let i = 0; i + 2 < tokens.length; i += 3) {
     const [key, ...value] = tokens[i + 2].split("\n");
     const origin = tokens[i + 1];
-    const file = origin.startsWith("file:")
-      ? path.resolve(info.top, origin.slice("file:".length))
-      : null;
-    out.push({
-      scope: tokens[i],
-      origin,
-      file,
-      key,
-      value: value.length ? value.join("\n") : null,
-    });
+    const file = origin.startsWith("file:") ? path.resolve(info.top, origin.slice("file:".length)) : null;
+    out.push({ scope: tokens[i], origin, file, key, value: value.length ? value.join("\n") : null });
   }
   return out;
 }
 
 export function fileLines(info, file, re) {
-  const all = git(info.top, [
-    "config",
-    "--file",
-    file,
-    "--no-includes",
-    "--type=bool",
-    "--null",
-    "--get-regexp",
-    re,
-  ]);
+  const all = git(info.top, ["config", "--file", file, "--no-includes", "--type=bool", "--null", "--get-regexp", re]);
   if (all.ok || all.status === 1) {
     return all.out
       .split("\0")
@@ -252,16 +213,7 @@ export function fileLines(info, file, re) {
   const lines = configEntries(info, re, ["--file", file, "--no-includes"]);
   const bools = new Map();
   for (const key of new Set(lines.map((l) => l.key))) {
-    const r = git(info.top, [
-      "config",
-      "--file",
-      file,
-      "--no-includes",
-      "--type=bool",
-      "--null",
-      "--get-all",
-      key,
-    ]);
+    const r = git(info.top, ["config", "--file", file, "--no-includes", "--type=bool", "--null", "--get-all", key]);
     bools.set(key, r.ok ? r.out.split("\0").map((v) => v === "true") : []);
   }
   const seen = new Map();
@@ -282,8 +234,7 @@ export const runLine = (info, file) => {
   return p === posix(file) ? `sh "${p}"` : `sh ${p}`;
 };
 
-export const lefthookConfig = (info) =>
-  LEFTHOOK_NAMES.find((n) => existsSync(path.join(info.top, n)));
+export const lefthookConfig = (info) => LEFTHOOK_NAMES.find((n) => existsSync(path.join(info.top, n)));
 
 export function lefthookFile(info, scope) {
   const main = lefthookConfig(info) ?? "lefthook.yml";
@@ -293,8 +244,7 @@ export function lefthookFile(info, scope) {
   return dir === "." ? base : `${dir}/${base}`;
 }
 
-export const lefthookHook = (info, event) =>
-  Boolean(readText(path.join(info.hooksDir, event))?.includes("lefthook"));
+export const lefthookHook = (info, event) => Boolean(readText(path.join(info.hooksDir, event))?.includes("lefthook"));
 
 export function dirNames(dir) {
   try {
@@ -393,8 +343,7 @@ export function whichTool(tool) {
 
 export function installHint(root, tool) {
   try {
-    const req =
-      JSON.parse(readFileSync(path.join(root, "prerequisites.json"), "utf8")).requires ?? [];
+    const req = JSON.parse(readFileSync(path.join(root, "prerequisites.json"), "utf8")).requires ?? [];
     const found = req.find((r) => r.id === tool);
     return found ? Object.values(found.install).join("; ") : null;
   } catch {

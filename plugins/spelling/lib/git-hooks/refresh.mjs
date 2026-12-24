@@ -1,19 +1,8 @@
 // GENERATED from lib/git-hooks/refresh.mjs by scripts/sync-shared-copies.sh. Do not edit this copy:
 // edit the canonical source, then rerun the script.
-import {
-  closeSync,
-  lstatSync,
-  mkdirSync,
-  mkdtempSync,
-  openSync,
-  renameSync,
-  rmSync,
-  statSync,
-  writeFileSync,
-} from "node:fs";
+import { closeSync, lstatSync, mkdirSync, mkdtempSync, openSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
-
 import {
   assetName,
   compareVersions,
@@ -47,7 +36,8 @@ function acquireLock(hooksDir) {
           rmSync(lockFile, { force: true });
           continue;
         }
-      } catch {}
+      } catch {
+      }
       return null;
     }
   }
@@ -88,24 +78,20 @@ function unsafeRefreshBackup(anchor, dir) {
   if (symlinkOnPath(anchor, backupDir)) return true;
   try {
     if (!lstatSync(backupDir).isDirectory()) return true;
-  } catch {}
+  } catch {
+  }
   return Boolean(symlinkOnPath(anchor, path.join(dir, REFRESH_BACKUP_LIB)));
 }
 
 function isRefreshBlocked(info, plugin, manager) {
-  if (manager === "conflict" || manager === "husky" || hooksDirOwned(info, "local", manager))
-    return true;
-  if (plugin.entries.some((entry) => unsafeTarget(info, plugin, entry, "local", manager)))
-    return true;
+  if (manager === "conflict" || manager === "husky" || hooksDirOwned(info, "local", manager)) return true;
+  if (plugin.entries.some((entry) => unsafeTarget(info, plugin, entry, "local", manager))) return true;
   const { anchor, dir } = refreshPluginDir(info, plugin, manager);
   return unsafeRefreshBackup(anchor, dir);
 }
 
 function hasRefreshBackup(dir) {
-  return (
-    isNonSymlinkDir(path.join(dir, REFRESH_BACKUP_DIR)) ||
-    readText(path.join(dir, REFRESH_BACKUP_LIB)) !== null
-  );
+  return isNonSymlinkDir(path.join(dir, REFRESH_BACKUP_DIR)) || readText(path.join(dir, REFRESH_BACKUP_LIB)) !== null;
 }
 
 function uniqueAssetNames(plugin) {
@@ -119,8 +105,7 @@ function prepareRefreshBackup(dir, plugin) {
   const tmpDir = mkdtempSync(path.join(dir, `${REFRESH_BACKUP_DIR}.tmp-`));
   let committed = false;
   try {
-    const priorLib =
-      readText(path.join(dir, REFRESH_BACKUP_LIB)) ?? readText(path.join(dir, LIB_NAME));
+    const priorLib = readText(path.join(dir, REFRESH_BACKUP_LIB)) ?? readText(path.join(dir, LIB_NAME));
     if (priorLib !== null) {
       writeFileSync(path.join(tmpDir, LIB_NAME), priorLib, { flag: "wx", mode: 0o644 });
     }
@@ -145,7 +130,8 @@ function removeRefreshBackup(dir) {
   const legacyLib = path.join(dir, REFRESH_BACKUP_LIB);
   try {
     if (!lstatSync(legacyLib).isSymbolicLink()) rmSync(legacyLib, { force: true });
-  } catch {}
+  } catch {
+  }
 }
 
 function copyStaleEntries(info, plugin, manager, staleEntries, { copy, onAfterLib }) {
@@ -171,9 +157,7 @@ function formatRefreshLines(info, plugin, refreshedNames, remaining, driftLine) 
   const lines = [];
   if (refreshedNames.length) {
     const suffix = remaining.length === 0 ? "verify ok" : "verify drift";
-    lines.push(
-      `${plugin.name}: refreshed ${refreshedNames.join(", ")} in ${path.basename(info.top)} (${suffix})`,
-    );
+    lines.push(`${plugin.name}: refreshed ${refreshedNames.join(", ")} in ${path.basename(info.top)} (${suffix})`);
   }
   for (const row of remaining) lines.push(driftLine(plugin, row));
   return lines;
