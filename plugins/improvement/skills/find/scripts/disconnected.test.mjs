@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync } from "node:fs";
+import { chmodSync, realpathSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -500,7 +500,7 @@ test("each ending of the organization record reader but 0 and 3 is named, with t
       const { status, stderr } = runCli(["--repo", fx.dir, "--json", "--unattended"]);
       assert.equal(status, 0, stderr);
       assert.ok(note ? stderr.includes(note) : stderr === "", `${ending}: ${stderr}`);
-      if (note.includes("make this command")) assert.ok(stderr.includes(` --root '${fx.dir.replaceAll("'", "'\\''")}'`), stderr);
+      if (note.includes("make this command")) assert.ok(stderr.includes(` --root '${realpathSync(fx.dir).replaceAll("'", "'\\''")}'`), stderr);
     }
   } finally {
     process.env.PATH = PATH;

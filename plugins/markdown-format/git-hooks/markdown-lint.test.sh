@@ -557,21 +557,27 @@ printf '{ "default": true, "MD013": false }\n' >"$CODE_STD/base.jsonc"
 expect "standards default: a file read where it stands can extend a sibling" "1||$HTML
 $HINT" "$(STANDARDS_DIR="$CODE_STD" check "$REPO")"
 git init -q -b main "$CODE_STD"
-git -C "$CODE_STD" add -A
-git -C "$CODE_STD" commit -q -m merged
-git -C "$CODE_STD" update-ref refs/remotes/origin/main HEAD
-merged_extends() {
+git -C "$CODE_STD" config user.name t
+git -C "$CODE_STD" config user.email t@example.invalid
+git -C "$CODE_STD" config commit.gpgsign false
+merge_config() {
   printf '%b\n' "$1" >"$CODE_STD/.markdownlint-cli2.jsonc"
-  git -C "$CODE_STD" commit -q -a -m merged
+  git -C "$CODE_STD" add -A
+  git -C "$CODE_STD" commit -q -m merged
   git -C "$CODE_STD" update-ref refs/remotes/origin/main HEAD
+}
+merged_extends() {
+  merge_config "$1"
   unused_line 'it extends another file or package, .* Fix: replace extends by the settings it brings in' "in $CODE_STD run git fetch origin .*"
 }
 expect "standards default: a merged file that extends a sibling is not used, and one line says so" "1" \
   "$(merged_extends '{ "$schema": "https://x.invalid/s.json", "config": { "extends": "./base.jsonc" } }')"
 expect "standards default: extends is found behind a comment and with its value on the next line" "1" \
   "$(merged_extends '{ "config": {\n/* base */ "extends": // here\n"./base.jsonc" } }')"
-expect "standards default: extends in a comment or as a value extends nothing" "0" \
-  "$(merged_extends '{ // "extends": "./base.jsonc"\n/* "extends": "./base.jsonc" */ "config": { "MD044": { "names": ["extends"] } } }')"
+merge_config '{ // "extends": "./base.jsonc"\n/* "extends": "./base.jsonc" */ "config": { "MD044": { "names": ["extends"] } } }'
+expect "standards default: extends in a comment or as a value extends nothing" \
+  "markdown-format	lint	adapter:markdownlint-cli2	markdownlint-cli2	yes	config the standards .markdownlint-cli2.jsonc; binary markdownlint-cli2 on PATH" \
+  "$(cd "$REPO" && STANDARDS_DIR="$CODE_STD" bash "$CHECK" --resolve 2>&1)"
 
 echo "lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))

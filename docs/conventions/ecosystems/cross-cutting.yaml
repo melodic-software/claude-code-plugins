@@ -10,6 +10,11 @@ check-cmd: |
   # lychee-offline: on-disk link and anchor integrity, no network
   config="$(bash scripts/standards-file.sh lychee.toml)" && lychee --offline --no-progress --config "$config" './**/*.md'
 fix-cmd: null
+requires:
+  check-cmd:
+    - name: typos
+      probe: "command -v typos"
+      hint: "the install-hint of this record"
 opt-in: "the standards configs (_typos.toml, .gitleaks.toml, .editorconfig-checker.json, lychee.toml) and the repository's .editorconfig"
 install-hint: |
   typos: winget install Crate-CI.Typos | brew install typos-cli

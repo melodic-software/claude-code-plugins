@@ -40,4 +40,4 @@ expect "without STANDARDS_DIR and without a clone the line names the ghq root's 
 run
 expect "no path is a usage error" "2|" "$RC|$OUT"
 
-test_harness::report standards-file
+test_harness::report
