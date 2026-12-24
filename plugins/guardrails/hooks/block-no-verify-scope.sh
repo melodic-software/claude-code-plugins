@@ -1,12 +1,9 @@
 # shellcheck shell=bash
 # shellcheck disable=SC2154 # false-positive: COMMAND, HOOK_BIND_SPECIAL_RE and REPO_HOOKS_DIR come from the files that source this one
 
-# Sourced when block-no-verify is about to refuse a write into a variable folder, or meets code it cannot follow.
-# Every jq program here answers with a proof that a refusal would be wrong, so no answer keeps the refusal.
 [[ -n "${_BNV_SCOPE_LOADED:-}" ]] && return 0
 _BNV_SCOPE_LOADED=1
 
-# The text of a word, with \u0001 for each part the shell fills in.
 BNV_AST_DEFS='
 def stat: [.Parts[]?
     | if .Type == "Lit" then (.Value | gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)"))
@@ -21,7 +18,6 @@ def special: ascii_upcase | test($special) or test("^(PS[0-9]|PROMPT|LD_|DYLD_|G
 def expands_only: (.Excl | not) and .Index == null and .Slice == null and .Names == null
   and ((.Exp.Op? // ":-") | IN(":-", "-", ":+", "+", ":?", "?", "#", "##", "%", "%%", "^", "^^", ",", ",,"));
 
-# Git subcommands that only read, plus add, which writes no word of its own.
 def git_reads($more):
   (if (.[1] // {} | stat) == "-C" then .[3:] elif (.[1] // {} | stat) == "--no-pager" then .[2:] else .[1:] end) as $g
   | ($g[0] // {} | stat) as $sub
@@ -30,7 +26,6 @@ def git_reads($more):
       "merge-base", "describe", "check-ignore", "for-each-ref", "show-ref", "add"))
       and ($g[1:] | lacks("^(-O|--o$|--ou|--op|--ext|--textc)")) end;
 
-# A command whose words go to its output and nowhere else.
 def reads($more):
   (.[0] | stat) as $c | .[1:] as $a
   | if $c | IN("cat", "head", "tail", "wc", "nl", "cut", "tr", "ls", "du", "stat", "basename", "dirname", "realpath", "readlink",
@@ -48,8 +43,6 @@ def no_write: (.Op | IN("<", "<<<")) or (.Op == ">&" and (.Word | stat | IN("1",
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat) == "/dev/null");
 '
 
-# Prints the byte range of each statement that only reads and whose output no other statement takes.
-# Anything that can change what a later command name means, or hand it the words of an earlier one, prints nothing.
 BNV_UNRELATED_JQ="$BNV_AST_DEFS"'
 def reader: (.Background | not) and (.Cmd.Type? == "CallExpr") and ((.Cmd.Assigns // []) | length) == 0
   and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | reads(false)) and all(.Redirs[]?; no_write)
@@ -78,9 +71,6 @@ def own: if .Background or ((.Redirs // []) | length) > 0 then tail
   else .Stmts[]? | own | [.Pos.Offset, .End.Offset] as $r
     | select(all($hd[]; .[0] >= $r[1] or .[1] <= $r[0])) | "\($r[0]) \($r[1])" end'
 
-# Prints how $n is bound and the folder it holds where one command writes a tree into it. The command must bind $n once,
-# in a statement that always runs before that write, and must run nothing before the write that could make, link or
-# replace a path, mkdir apart.
 BNV_BOUND_JQ="$BNV_AST_DEFS"'
 def plain: test("^[A-Za-z0-9_./:@%+,=-]+$") and (startswith("-") | not) and (test("(^|/)\\.\\.(/|$)") | not);
 def uses: any(.. | objects; .Type? == "ParamExp" and .Param.Value == $n);
@@ -122,7 +112,6 @@ def inert($b; $after):
 def redir_ok($b): no_write or (.Op | IN("<<", "<<-"))
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat | startswith("/") and plain and (test("//|/\\./") | not)
     and ($b.v as $v | . != $v and (startswith($v + "/") | not))));
-# Options that write outside the folder or run a program keep the refusal.
 def stays_inside: (.Args | map(stat)) as $w | $w[1:] as $o
   | if $w[0] | IN("tar", "bsdtar") then ($o[0] // "" | test("^(-.*|[xzvfjJaZpkmohC]+)$"))
       and all(range(1; $o | length); . as $i | ($o[$i] | startswith("\u0001") | not) or ($o[$i - 1] | test("^-?[A-Za-z]*[fC]$|^--(file|directory)$")))
@@ -131,7 +120,6 @@ def stays_inside: (.Args | map(stat)) as $w | $w[1:] as $o
     elif $w[0] == "unzip" then all($o[]; test("^-.*:") | not)
     else true end;
 def exit_trap: .Type? == "CallExpr" and ((.Args // []) | length) == 3 and (.Args[0] | stat) == "trap" and (.Args[2] | stat) == "EXIT";
-# Only a trap set at the top level waits for the end of the command: a subshell runs its own when it closes.
 def quiet($b; $after; $w): (if .Background then null else .Cmd end | select(exit_trap) // null) as $t | all(.. | objects;
   (if .Type? == null then true
     elif .Type == "CallExpr" then . == $w or . == $t or (inert($b; $after) and all((.Assigns // [])[]; .Value == null or (.Value | (uses or (stat | test("\\$\\(|`|[*?\\[]"))) | not)))
@@ -188,7 +176,6 @@ bnv_ast_to() {
   mapfile -t _ast <<<"$out"
 }
 
-# COMMAND without the statements that cannot reach another one.
 BNV_REACH=""
 bnv_reach_read() {
   [[ -z "$BNV_REACH" ]] || return 0
@@ -215,7 +202,6 @@ is_git_dir() {
   [[ -e "$1/HEAD" || -L "$1/HEAD" ]] && [[ -d "$1/objects" || -d "$1/refs" || -e "$1/commondir" ]]
 }
 
-# The folder on disk a path leads to, unless it is a symlink or sits in a git directory or hooks directory.
 scratch_dir_to() {
   local p base rest="" d hooks
   [[ "$2" == /* && "$2" != *[\$\`]* && "$2" != *$'\n'* && ! "$2" =~ (^|/)\.\.(/|$) ]] || return 1
@@ -259,13 +245,11 @@ bound_dir_to() {
   ((${#got[@]} == 2)) || return 1
   w="${got[1]}"
   [[ "$w" == /* ]] || w="$PWD/$w"
-  # A failed mktemp leaves the variable empty, and the next word becomes the folder.
   [[ "${got[0]}" != mktemp || (-d "${w%/*}/" && -w "${w%/*}/") ]] || return 1
   scratch_dir_to "$1" "$w"
 }
 
 GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
-# A program that joins the two parts of such a path: .git and hooks as neighboring strings.
 GIT_JOIN_ERE='\.git[\\/]*['"'"'"][[:space:])]*[/+.][[:space:]]*(joinpath\()?[[:space:]]*[a-z]?['"'"'"][\\/]*(hooks|config)['"'"'"\\/.]'
 GIT_JOIN_CALL_ERE='(join|joinpath|path|resolve|catfile|catdir)[[:space:]]*\('
 GIT_JOIN_PAIR_ERE='\.git[\\/]*['"'"'"][[:space:]]*,[[:space:]]*[a-z]?['"'"'"][\\/]*(hooks|config)['"'"'"\\/.]'

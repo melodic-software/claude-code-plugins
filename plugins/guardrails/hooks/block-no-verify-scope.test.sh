@@ -25,7 +25,6 @@ ln -s "$REPO/.git/hooks" "$TEST_TMPDIR/hooklink"
 ln -s "$TEST_TMPDIR/plain" "$TEST_TMPDIR/plainlink"
 ln -s "$TEST_TMPDIR/gone" "$TEST_TMPDIR/dangling"
 
-# One command a line. @T@ is this test's own folder and @NL@ a line break. No command here is ever run.
 cases() {
   local want="$1" line
   while IFS= read -r line; do
@@ -36,7 +35,6 @@ cases() {
   done
 }
 
-# A tree written into a folder the command binds itself.
 cases 0 <<'EOF'
 d=@T@/new; mkdir -p $d; git archive HEAD | tar x -C $d
 T=$(mktemp -d); git archive HEAD | tar x -C $T
@@ -67,7 +65,6 @@ tar xf a.tar -C $UNSET
 d=@T@/new; d=.git; tar xf a.tar -C $d
 d=@T@/new; ln -s "$PWD/.git" $d; tar xf a.tar -C $d
 d=@T@/new; git init --bare $d; tar xf a.tar -C $d
-# What is on disk
 d=@T@/bare; tar xf a.tar -C $d
 d=@T@/bare/sub/new; tar xf a.tar -C $d
 d=@T@/link; tar xf a.tar -C $d
@@ -79,7 +76,6 @@ d=@T@/holds; tar xf a.tar -C $d
 d=@T@/dangling; tar xf a.tar -C $d
 d=@T@/dangling/x; tar xf a.tar -C $d
 d=@T@/repo/.git/modules/x; tar xf a.tar -C $d
-# The path changes before the write
 ln -s "$PWD/.git" @T@/new; d=@T@/new; tar xf a.tar -C $d
 d=@T@/new; cd @T@; ln -s "$R/.git" new; tar xf a.tar -C $d
 d=@T@/new; ln -s .git $d | tar xf a.tar -C $d
@@ -101,7 +97,6 @@ T=$(mktemp -d); mv $T /tmp/o; ln -s .git $T; tar xf a.tar -C $T
 d=@T@/new; (trap 'ln -sfn .git @T@/new' EXIT; true); tar xf a.tar -C $d
 d=@T@/new; trap 'ln -sfn .git @T@/new' EXIT & tar xf a.tar -C $d
 d=@T@/new; trap 'ln -sfn .git @T@/new' DEBUG; tar xf a.tar -C $d
-# The binding may not hold at the write
 (d=@T@/new); tar xf a.tar -C $d
 d=@T@/new | true; tar xf a.tar -C $d
 d=@T@/new & tar xf a.tar -C $d
@@ -130,17 +125,17 @@ path=@T@/new; tar xf a.tar -C $path
 d=@T@/new; mkdir -p $d && tar xf a.tar -C $_
 cd .git; d=hooks; tar xf a.tar -C $d
 d=.; cd .git; tar xf a.tar -C $d
-# mktemp may land in a git directory, or fail
 TMPDIR=.git/hooks; T=$(mktemp -d); tar xf a.tar -C $T
 export TMPDIR=$PWD/.git; T=$(mktemp -d); tar xf a.tar -C $T
 T=$(TMPDIR=.git/hooks mktemp -d); tar xf a.tar -C $T
 T=$(mktemp -d .git/hooksXXXXXX); tar xf a.tar -C $T
 T=$(mktemp -d @T@/link/x.XXXXXX); tar xf a.tar -C $T
+# portability-ok: a command string the guard under test reads as data; never run
 T=$(mktemp -d -p .git); tar xf a.tar -C $T
+# portability-ok: a command string the guard under test reads as data; never run
 T=$(mktemp -d --tmpdir=.git x.XXXXX); tar xf a.tar -C $T
 T=$(mktemp -d @T@/gone/x.XXXXX); cp -r evil .git/x $T
 T=$(mktemp); tar xf a.tar -C $T
-# More than one write, or a write the parent shell does not run
 d=@T@/new; tar xf a.tar -C $d; bash -c 'd=.git; tar xf b.tar -C $d'
 d=@T@/new; tar xf a.tar -C $d; tar xf b.tar -C '$d'
 d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; bash -c "tar xf b.tar -C $d"
@@ -172,7 +167,6 @@ assert_absent "scope: the refusal invents no file under a variable" "$GUARD_ERR"
 guard_invoke --chdir "$REPO" --command 'tar xf a.tar -C .git'
 assert_contains "scope: the refusal names the literal folder" "$GUARD_ERR" '(.git)'
 
-# Interpreter code beside a command that names a hooks path.
 cases 0 <<'EOF'
 python3 -I -c 'print(1)'; grep -rn .githooks docs
 grep -rn .githooks docs; python3 -I -c 'print(1)'
@@ -195,7 +189,6 @@ python3 w.py .git/hooks/pre-commit
 echo .git/hooks/pre-commit | xargs touch
 p=.git/hooks/pre-commit; python3 w.py $p
 cd .git/hooks && python3 w.py
-# A program that joins the path
 python3 -c "import os; open(os.path.join('.git', 'hooks', 'pre-commit'), 'w')"
 python3 -c 'import os; open(os.path.join(os.getcwd(), ".git", "hooks", "pre-commit"), "w")'
 python3 -c "import os; open(os.path.join(\".git\", \"hooks\", \"x\"), \"w\")"
@@ -204,7 +197,6 @@ python3 -c "from pathlib import Path; Path('.git').joinpath('hooks', 'x').write_
 python3 -c "open('.git' + '/hooks/x', 'w')"
 node -e "require('fs').writeFileSync(['.git','hooks','pre-commit'].join('/'),'x')"
 grep .githooks a; python3 -c "open('.git'+'/hooks/x','w')"
-# The path reaches the interpreter
 echo "open('.git/hooks/x','w')" > w.py; python3 w.py
 echo "open('.git/hooks/x','w')" | python3
 echo "open('.git/hooks/x','w')" | cat | python3 -
@@ -233,7 +225,6 @@ ls .git/hooks | while read -r f; do python3 w.py $f; done
 (echo .git/hooks/x; python3 w.py) | cat
 if echo .git/hooks/x; then :; fi | python3
 x=$(grep .githooks a); python3 w.py "$x"
-# A reader that is not only a reader
 exec > w.py; echo "open('.git/hooks/x','w')"; python3 w.py
 echo() { printf %s "$1" > w.py; }; echo "open('.git/hooks/x','w')"; python3 w.py
 alias echo='tee w.py <<<'; echo "open('.git/hooks/x','w')"; python3 w.py
