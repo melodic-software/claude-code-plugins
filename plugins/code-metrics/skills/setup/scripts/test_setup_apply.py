@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/code-metrics/scripts/pathglob.py
+# test-scope: plugins/code-metrics/scripts/pathglob.py plugins/code-metrics/scripts/python_floor.py
 
 from __future__ import annotations
 
