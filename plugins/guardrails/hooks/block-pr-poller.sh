@@ -301,7 +301,7 @@ _prp_strip_quotes_comments_to() {
 PRP_LOOP=0
 PRP_FG_BASH=0
 if [[ "$PRP_TOOL" == Bash ]]; then
-  hook::jq_fields "$INPUT" '.tool_input.run_in_background' || HOOK_JQ_FIELDS=("")
+  hook::jq_fields "$INPUT" '.tool_input.run_in_background // false | tostring' || HOOK_JQ_FIELDS=("")
   [[ "${HOOK_JQ_FIELDS[0]-}" == true ]] || PRP_FG_BASH=1
 fi
 PRP_SCAN="$PRP_COMMAND"

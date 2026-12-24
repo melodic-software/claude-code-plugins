@@ -184,7 +184,7 @@ run "#964 shell-alias re-invocation, canonical -F - twin (allowed)" \
 
 run "depth cap: a 3-hop chain to an allowed commit nested past the cap denies" \
   "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='commit -m ok' a1" 2 GUARDRAILS_ALIAS_DEPTH_MAX=2
-assert_contains "depth cap: the deny names the alias chain" "$GUARD_ERR" "alias chain"
+assert_contains "depth cap: the deny names the depth limit" "$GUARD_ERR" "over 2 re-expansions"
 run "depth cap: the same chain inside the cap is allowed" \
   "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='commit -m ok' a1" 0 GUARDRAILS_ALIAS_DEPTH_MAX=8
 NC_HOPS30=""
@@ -218,7 +218,7 @@ run_guarded "traversal: $NC_LONG_HOPS-hop single-spelling chain to a canonical c
 run_guarded "traversal: divergent-spelling chain exhausts the budget (blocked, bounded)" "$TRAVERSAL_CWD" \
   "$(alias_chain 12 status diverge)" 2
 assert_contains "traversal: budget block names the re-expansion ceiling" \
-  "$GUARD_ERR" "re-expansions"
+  "$GUARD_ERR" "over 128 re-expansions"
 
 run "config-env alias for the invoked sub (blocked by shape)" "git --config-env=alias.c=AV c" 2
 run "config-env alias, two-word --config-env form (blocked)" "git --config-env alias.c=AV c" 2

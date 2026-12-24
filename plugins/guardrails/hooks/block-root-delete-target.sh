@@ -72,14 +72,7 @@ RDT_DEADLINE=25
 # shellcheck disable=SC2034  # read by state.sh, messages.sh, and judge-tree.sh
 RDT_DEADLINE_ABS=50
 
-rdt_emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local SUBJECT data
-  hook::extract_bash_subject_to SUBJECT "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$SUBJECT" form "$2"
-  hook::emit_telemetry "block-root-delete-target" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+rdt_emit_tel() { guard::emit_subject_tel block-root-delete-target "$@"; }
 
 rdt_block() {
   # shellcheck source=block-root-delete-target-messages.sh

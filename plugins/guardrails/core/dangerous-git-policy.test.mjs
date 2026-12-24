@@ -418,6 +418,12 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(evalPure("git -c alias.fp='push --force' fp origin main").ruleId, "push-force");
     assert.equal(evalPure("git -c alias.nuke='!git reset --hard' nuke").ruleId, "reset-hard");
     assert.equal(evalPure("git --config-env=alias.fp=FP fp").ruleId, "config-env-alias");
+    const deepChain = evalPure(
+      "git -c alias.a=b -c alias.b=c -c alias.c=d -c alias.d=status a",
+      { aliasDepthMax: 3 },
+    );
+    assert.equal(deepChain.ruleId, "alias-depth-cap");
+    assert.match(deepChain.reason, /needs over 3 re-expansions/);
     assert.equal(evalPure('echo "git push --force is banned"').decision, "allow");
   });
 

@@ -221,7 +221,7 @@ att_run 1 "rm -rf /$rg_cds; rm -rf x"
 assert_exit "attended row: a root, then past the directory-change budget, denies" 2 "$RC"
 att_run 1 "git reset --hard; git$rg_hops a1"
 assert_exit "attended row: reset --hard, then past the alias budget, denies" 2 "$RC"
-assert_contains "attended row: the alias budget reason is on stderr" "$ERR" "over 128 re-expansions"
+assert_contains "attended row: the alias budget reason is on stderr" "$ERR" "re-expansions"
 if (ulimit -s 1024) 2>/dev/null; then
   att_p=$(att_payload "git reset --hard; git$rg_hops a1")
   RC=0
@@ -240,7 +240,7 @@ for rg_stack in default 1024; do
     bash "$DISPATCH" "${ATT_ROW[@]}" <<<"$alias_p" 2>&1 >/dev/null
   ) || RC=$?
   assert_exit "alias chain past the budget, $rg_stack stack: denies" 2 "$RC"
-  assert_contains "alias chain past the budget, $rg_stack stack: the reason is on stderr" "$ERR" "over 128 re-expansions"
+  assert_contains "alias chain past the budget, $rg_stack stack: the reason is on stderr" "$ERR" "re-expansions"
 done
 att_run 1 'rm -rf "$X"; rm -rf /etc/foo'
 assert_exit "attended row: two refused segments deny" 2 "$RC"

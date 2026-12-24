@@ -58,14 +58,7 @@ done
 
 PS_HM_ENV_DISABLED=0
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data subject
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-no-verify" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-no-verify "$@"; }
 
 block() {
   local form="$1"
@@ -434,41 +427,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   ps_env_sets_hook_config "$COMMAND" && block "config-env" \
     "BLOCKED: this command hands git a hook key or another config file through GIT_CONFIG_* environment variables, or repoints HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR around git, so git runs hooks this hook never saw. $HOOK_INSTALL_FIX"
   ps_write_check "$COMMAND"
-  ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
-  _ps_rc=$?
-  _ps_sink_attempts=0
-  while ((_ps_rc == 2)); do
-    if ((PS_REDUCTION_UNTRUSTED)); then
-      PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
-      ps::print_unparsable_block_message "$COMMAND"
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
-      exit 2
-    fi
-    if ((_ps_sink_attempts > 4)); then
-      ps::print_sink_budget_message
-      emit_tel "blocked" "powershell-unparsable-budget-exhausted"
-      exit 2
-    fi
-    sink_allow="ps-unparsable-${PS_SINK_TRIGGER:-unknown}"
-    if ! sink_allowed "$sink_allow"; then
-      ps::print_unparsable_block_message "$COMMAND"
-      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER:-unknown}"
-      exit 2
-    fi
-    ps::blank_sink_opaque_regions "$COMMAND" "${PS_SINK_TRIGGER:-unknown}"
-    COMMAND="$PS_SAFE_COMMAND"
-    if [[ -z "${COMMAND//[[:space:]]/}" ]]; then
-      emit_tel "ok" ""
-      exit 0
-    fi
-    _ps_sink_attempts=$((_ps_sink_attempts + 1))
-    ps::classify_git_command "$TOOL_NAME" "$COMMAND" "readonly-ok"
-    _ps_rc=$?
-  done
-  case $_ps_rc in
-    1) exit 0 ;;
-    *) COMMAND="$PS_SAFE_COMMAND" ;;
-  esac
+  guard::ps_reduce_command readonly-ok sink_allowed ps::print_unparsable_block_message
 fi
 
 hook::bash_parse_segments "$COMMAND" check_segment

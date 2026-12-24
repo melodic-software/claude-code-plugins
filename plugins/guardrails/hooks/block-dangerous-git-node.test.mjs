@@ -3,7 +3,8 @@
 // test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
 // test-scope: plugins/guardrails/lib/powershell/ps-command.sh
 import assert from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { once } from "node:events";
 import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -334,6 +335,22 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     );
   });
 
+  test("honors a fractional stdin_read_timeout", async () => {
+    const child = spawn(process.execPath, [NODE_HOOK], {
+      cwd: repoSha1,
+      env: baseEnv({ CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT: "30.5" }),
+      stdio: ["pipe", "ignore", "ignore"],
+    });
+    child.stdin.on("error", () => {});
+    const exited = once(child, "exit");
+    const payload = JSON.stringify({ tool_name: "Bash", cwd: repoSha1, tool_input: { command: "git status" } });
+    await new Promise((resolve) => child.stdin.write(" ".repeat(1 << 20), resolve));
+    const late = setTimeout(() => child.stdin.end(payload), 5000);
+    const [status] = await exited;
+    clearTimeout(late);
+    assert.equal(status, 0);
+  });
+
   test("byte-for-byte parity with block-dangerous-git.sh across full command matrix", () => {
     const lpsSb = path.join(lps, "shallow-blobless");
     const lpsConsumer = path.join(lps, "consumer");
@@ -452,6 +469,10 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       { cmd: "git -c alias.fp='push --force' fp origin main" },
       { cmd: "git -c alias.nuke='!git reset --hard' nuke" },
       { cmd: "git --config-env=alias.fp=FP fp" },
+      {
+        cmd: "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1",
+        env: { GUARDRAILS_ALIAS_DEPTH_MAX: "2" },
+      },
       { cmd: "$'git\\0ignored' push --force origin main" },
       { cmd: "$'git\\x00ignored' push --force origin main" },
       { cmd: "$'git\\u0000ignored' push --force origin main" },

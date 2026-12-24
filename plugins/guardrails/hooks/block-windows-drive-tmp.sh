@@ -61,14 +61,7 @@ FILE_PATH="${HOOK_JQ_FIELDS[2]:-}"
 
 MAX_COMMAND_LEN=16384
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local SUBJECT data
-  hook::extract_bash_subject_to SUBJECT "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$SUBJECT" form "$2"
-  hook::emit_telemetry "block-windows-drive-tmp" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-windows-drive-tmp "$@"; }
 
 block() {
   local form="$1"

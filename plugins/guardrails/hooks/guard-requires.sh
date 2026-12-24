@@ -44,8 +44,8 @@ declare -A GUARD_FIELDS_UNPRIMED=(
   ["block-body-format-violation"]=$'.tool_input.body\n.tool_input.owner\n.tool_input.repo\n.tool_input.method'
   ["block-fix-request-post"]=$'.tool_input.body\n.tool_input.comments'
   ["block-lefthook-content-skip"]='.tool_input.old_string'
-  ["block-foreground-wait"]=$'.tool_input.run_in_background\n.hook_event_name'
-  ["block-pr-poller"]=$'.tool_input.run_in_background\n.hook_event_name'
+  ["block-foreground-wait"]=$'.tool_input.run_in_background // false | tostring\n.hook_event_name'
+  ["block-pr-poller"]=$'.tool_input.run_in_background // false | tostring\n.hook_event_name'
   ["block-root-delete-target"]=$'.scratchpad_dir\n.session_id'
   ["merge-guard"]=$'.tool_input.owner\n.tool_input.repo\n.tool_input.pullNumber'
   ["hardcoded-path-check"]='.tool_input.files | length'
@@ -81,4 +81,39 @@ guard::require_lib() {
   _GUARD_LIB_LOADED[$1]=1
   # shellcheck source=../lib/powershell/ps-command.sh
   source "${CLAUDE_PLUGIN_ROOT:-$_GUARD_REQUIRES_DIR/..}/$1"
+}
+
+guard::ps_reduce_command() {
+  local __gpr_mode="$1" __gpr_allowed="$2" __gpr_refuse="$3" __gpr_attempts=0 __gpr_rc __gpr_trigger
+  while :; do
+    ps::classify_git_command "${TOOL_NAME-}" "$COMMAND" "$__gpr_mode"
+    __gpr_rc=$?
+    ((__gpr_rc == 2)) || break
+    if ((${PS_REDUCTION_UNTRUSTED:-0})); then
+      PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
+      "$__gpr_refuse" "$COMMAND"
+      emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
+      exit 2
+    fi
+    if ((__gpr_attempts > 4)); then
+      ps::print_sink_budget_message
+      emit_tel "blocked" "powershell-unparsable-budget-exhausted"
+      exit 2
+    fi
+    __gpr_trigger="${PS_SINK_TRIGGER:-unknown}"
+    if ! "$__gpr_allowed" "ps-unparsable-$__gpr_trigger"; then
+      "$__gpr_refuse" "$COMMAND"
+      emit_tel "blocked" "powershell-unparsable-$__gpr_trigger"
+      exit 2
+    fi
+    ps::blank_sink_opaque_regions "$COMMAND" "$__gpr_trigger"
+    COMMAND="${PS_SAFE_COMMAND-}"
+    if [[ -z "${COMMAND//[[:space:]]/}" ]]; then
+      emit_tel "ok" ""
+      exit 0
+    fi
+    __gpr_attempts=$((__gpr_attempts + 1))
+  done
+  ((__gpr_rc == 1)) && exit 0
+  COMMAND="${PS_SAFE_COMMAND-}"
 }

@@ -784,7 +784,7 @@ run_bounded "traversal: divergent-spelling chain exhausts the budget (blocked, b
   "$(alias_chain 12 status diverge)" 2 30
 budgetout=$(cd "$REPO_SHA1" && timeout 30 bash "$HOOK" <<<"$(command_json "$(alias_chain 12 status diverge)")" 2>&1)
 assert_contains "traversal: budget block names the re-expansion ceiling" \
-  "$budgetout" "re-expansions"
+  "$budgetout" "over 128 re-expansions"
 
 run "allow-list push-force → allowed" "git push --force" 0 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=push-force
@@ -2026,7 +2026,7 @@ if (ulimit -s 512) 2>/dev/null; then
 fi
 run "depth cap: a chain nested past the cap denies" "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" 2 \
   GUARDRAILS_ALIAS_DEPTH_MAX=2
-assert_contains "depth cap: the deny names the alias chain" "$GUARD_ERR" "alias chain"
+assert_contains "depth cap: the deny names the depth limit" "$GUARD_ERR" "over 2 re-expansions"
 run "depth cap: the same chain inside the cap is allowed" "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3=status a1" 0 \
   GUARDRAILS_ALIAS_DEPTH_MAX=8
 run "depth cap: a dangerous form inside the cap still denies" "git -c alias.a1=a2 -c alias.a2=a3 -c alias.a3='reset --hard' a1" 2 \

@@ -48,14 +48,7 @@ HOOK_CWD="${HOOK_JQ_FIELDS[1]}"
 TOOL_NAME="${HOOK_JQ_FIELDS[2]:-Bash}"
 RAW_COMMAND="$COMMAND"
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data subject
-  hook::extract_bash_subject_to subject "$TOOL_NAME" "$COMMAND"
-  hook::json_str_object_to data tool "$TOOL_NAME" subject "$subject" form "$2"
-  hook::emit_telemetry "block-noncanonical-commit" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_subject_tel block-noncanonical-commit "$@"; }
 
 # Is a form token in the block_noncanonical_commit_allow userConfig comma list?
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
@@ -252,7 +245,7 @@ shell_alias_reparse() {
   HOOK_ALIAS_SEEN=()
   shell_alias_inherited_locating
   HOOK_EFFECTIVE_BASE="$HOOK_ALIAS_LAUNCH_DIR"
-  alias_reexpand_admit shell "$1" &&
+  guard::alias_reexpand_admit shell "$1" &&
     hook::bash_parse_segments "$1" check_segment
   HOOK_EFFECTIVE_BASE="$saved_base"
   HOOK_EFFECTIVE_LOCATING=(${saved_locating[@]+"${saved_locating[@]}"})
@@ -291,16 +284,6 @@ HOOK_ALIAS_WORK_MAX=128
 guard::alias_depth_max
 
 # shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
-alias_reexpand_admit() {
-  hook::git_alias_admit "$@"
-  local rc=$?
-  ((rc == 2)) || return "$rc"
-  guard::refuse_alias_chain
-  emit_tel "blocked" "alias-traversal-cap"
-  exit 2
-}
-
-# shellcheck disable=SC2329  # reached via the hook::bash_parse_segments callback chain
 ensure_seg_dir() {
   [[ -n "$seg_dir" ]] || hook::git_effective_dir_to seg_dir ${wrapper_cd[@]+"${wrapper_cd[@]}"} "${w[@]:gi:sub_idx-gi}"
 }
@@ -310,7 +293,7 @@ git_alias_reexpand() {
   local -a nextw=()
   hook::env_s_split "$1"
   nextw=("${w[@]:0:sub_idx}" ${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "${w[@]:sub_idx+1}")
-  alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
+  guard::alias_reexpand_admit git "${nextw[@]}" && check_segment "${nextw[@]}"
 }
 
 # shellcheck disable=SC2329  # invoked indirectly as the hook::bash_parse_segments callback
@@ -366,7 +349,7 @@ check_segment() {
     saved_shell_seen=(${HOOK_SHELL_ALIAS_SEEN[@]+"${HOOK_SHELL_ALIAS_SEEN[@]}"})
     saved_base="${HOOK_EFFECTIVE_BASE-}"
     if ((HOOK_ALIAS_DEPTH >= HOOK_ALIAS_DEPTH_MAX)); then
-      guard::refuse_alias_chain
+      guard::refuse_alias_chain "$HOOK_ALIAS_DEPTH_MAX"
       emit_tel "blocked" "alias-depth-cap"
       exit 2
     fi
