@@ -59,6 +59,13 @@ assert_contains "Stripe → message" "$OUT" "Stripe Key"
 scan "OpenAI bare sk- key → exit 2" 2 "$(write_json "$FIXTURE" "OPENAI_KEY='$OPENAI_BARE_KEY'")"
 assert_contains "OpenAI bare sk- → message" "$OUT" "OpenAI API Key"
 
+CLAUDE_OAUTH_PREFIX='sk-ant-o'
+for kind in at01 rt01; do
+  claude_oauth_token="$CLAUDE_OAUTH_PREFIX$kind-$(printf 'aB3_-%.0s' {1..19})"
+  scan "Claude OAuth token, $kind → exit 2" 2 "$(write_json "$FIXTURE" "CLAUDE_CODE_OAUTH_TOKEN='$claude_oauth_token'")"
+  assert_contains "Claude OAuth token, $kind → message" "$OUT" "Anthropic OAuth Token"
+done
+
 scan "PEM private key → exit 2" 2 "$(write_json "$FIXTURE" "$PEM_HEADER")"
 assert_contains "PEM → message" "$OUT" "Private Key (PEM)"
 
