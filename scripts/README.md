@@ -3,11 +3,21 @@
 `scripts/` holds this repository's CI checks, sync scripts, and catalog generators, with their tests
 beside them. This page covers running them before you push.
 
+- [Set up a clone](#set-up-a-clone)
 - [Validate a change](#validate-a-change)
 - [Per-suite time budget in CI](#per-suite-time-budget-in-ci)
 - [Local pre-flight for hygiene gates](#local-pre-flight-for-hygiene-gates)
 - [The check-script contract](#the-check-script-contract)
 - [Artifact retention](#artifact-retention)
+
+## Set up a clone
+
+```shell
+bash scripts/setup-env.sh
+```
+
+It installs the test dependencies, and the git hooks when one is missing
+([shared hooks: setup on a fresh clone](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md#setup-on-a-fresh-clone)).
 
 ## Validate a change
 

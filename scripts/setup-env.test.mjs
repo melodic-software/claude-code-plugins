@@ -2,9 +2,11 @@ import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   rmSync,
   symlinkSync,
   writeFileSync,
@@ -59,6 +61,7 @@ function run(args = [], env = {}) {
       GITHUB_ENV: "",
       SETUP_ENV_PLAYWRIGHT: "",
       SETUP_ENV_TOOL_CACHE: join(dir, "toolcache"),
+      CI: "true",
       ...env,
     },
   });
@@ -272,6 +275,7 @@ test("a relative --root resolves against the caller's directory", () => {
       PATH: `${stubs}:${process.env.PATH}`,
       GITHUB_PATH: pathFile,
       SETUP_ENV_PLAYWRIGHT: "",
+      CI: "true",
     },
   });
   assert.equal(r.status, 0, r.stderr);
@@ -430,4 +434,91 @@ chmod +x "\${@: -1}/bin/python"
     r.calls[0],
     `home-uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`,
   );
+});
+
+const HOOKS = ["pre-commit", "commit-msg", "pre-push"];
+
+function git(...args) {
+  const r = spawnSync("git", args, {
+    encoding: "utf8",
+    env: { ...process.env, GIT_CONFIG_GLOBAL: join(dir, "gitconfig"), GIT_CONFIG_NOSYSTEM: "1" },
+  });
+  assert.equal(r.status, 0, r.stderr);
+}
+
+function lefthookStub(folder = stubs) {
+  const hooks = join(root, ".git/hooks");
+  mkdirSync(folder, { recursive: true });
+  writeExecutable(
+    join(folder, "lefthook"),
+    `#!/usr/bin/env bash
+echo "lefthook $*" >>"${log}"
+mkdir -p "${hooks}"
+touch ${HOOKS.map((hook) => `"${hooks}/${hook}"`).join(" ")}
+`,
+  );
+}
+
+const hookRun = (args = ["--node"], env = {}) =>
+  run(args, {
+    CI: "",
+    GIT_CONFIG_GLOBAL: join(dir, "gitconfig"),
+    GIT_CONFIG_NOSYSTEM: "1",
+    ...env,
+  });
+const lefthookCalls = (r) => r.calls.filter((c) => c.startsWith("lefthook"));
+
+for (const args of [[], ["--node"]]) {
+  test(`missing git hooks are installed after the Node packages, once: [${args}]`, () => {
+    git("init", "-q", root);
+    lefthookStub();
+    const first = hookRun(args);
+    assert.equal(first.status, 0, first.stderr);
+    assert.deepEqual(first.calls.slice(-2), [
+      "npm ci --no-audit --no-fund --prefix scripts/ci-deps",
+      "lefthook install",
+    ]);
+    assert.deepEqual(hookRun(args).calls, []);
+  });
+}
+
+test("one missing git hook is enough to install", () => {
+  git("init", "-q", root);
+  lefthookStub();
+  hookRun();
+  rmSync(join(root, ".git/hooks/commit-msg"));
+  assert.deepEqual(hookRun().calls, ["lefthook install"]);
+});
+
+test("CI and a folder outside git get no git hooks", () => {
+  lefthookStub();
+  assert.deepEqual(lefthookCalls(hookRun()), []);
+  git("init", "-q", root);
+  assert.deepEqual(lefthookCalls(hookRun(["--node"], { CI: "true" })), []);
+});
+
+test("a linked worktree uses the git hooks of its main clone", () => {
+  const main = join(dir, "main");
+  git("init", "-q", main);
+  git("-C", main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "base");
+  for (const hook of HOOKS) writeExecutable(join(main, ".git/hooks", hook), "");
+  const files = join(dir, "files");
+  renameSync(root, files);
+  git("-C", main, "worktree", "add", "-q", root);
+  cpSync(files, root, { recursive: true });
+  lefthookStub(join(dir, "stubs"));
+  const r = hookRun();
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(lefthookCalls(r), []);
+});
+
+test("lefthook from node_modules/.bin installs the hooks, and without any lefthook a notice names the install", () => {
+  git("init", "-q", root);
+  const PATH = restrictedPath([...HOST_TOOLS, "git", "nice", "touch"]);
+  const none = hookRun(["--node"], { PATH });
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stderr, /^setup-env: [^\n]*npm install --global lefthook[^\n]*\n$/);
+  assert.deepEqual(lefthookCalls(none), []);
+  lefthookStub(join(root, "node_modules/.bin"));
+  assert.deepEqual(hookRun(["--node"], { PATH }).calls, ["lefthook install"]);
 });
