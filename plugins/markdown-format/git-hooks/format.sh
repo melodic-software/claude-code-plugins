@@ -5,6 +5,7 @@ case "$0" in
   */*) here="${0%/*}" ;;
   *) here=. ;;
 esac
+here="$(cd "$here" && pwd)"
 lib="$here/check-lib.sh"
 # shellcheck disable=SC2292 # still POSIX sh: no [[ ]]
 [ -f "$lib" ] || lib="$here/../lib/git-hooks/check-lib.sh"

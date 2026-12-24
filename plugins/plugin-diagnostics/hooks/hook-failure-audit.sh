@@ -154,6 +154,7 @@ if ((CURSOR == 0)); then
   fi
 fi
 [[ -n "$RECORDS" ]] || dispose_and_exit
+[[ -r "$HOOK_DIR/hook-failure-summary.jq" ]] || exit 1
 SUMMARY=$(printf '%s' "$RECORDS" |
   jq -cRs -f "$HOOK_DIR/hook-failure-summary.jq" 2>/dev/null)
 [[ -n "$SUMMARY" ]] || exit 0

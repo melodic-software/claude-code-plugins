@@ -95,7 +95,7 @@ read_kinds() {
 }
 
 parse_record() {
-  awk -v tab="$TAB" -v mapping="$MAPPING_RE" -v inline="$INLINE_RE" -f "$SCRIPT_DIR/suppression-record.awk" "$1"
+  awk -v tab="$TAB" -v mapping="$MAPPING_RE" -v inline="$INLINE_RE" -f "$SCRIPT_DIR/suppression-record.awk" -- "$1"
 }
 
 find_refused_mapping() {

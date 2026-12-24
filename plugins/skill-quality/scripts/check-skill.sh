@@ -404,7 +404,7 @@ vc_body_never_mutate() {
 
 check_25() {
   local VC_BODY VC_LEAF VC_LEAD VC_LEAD_LC VC_ALL_LC VC_HIT
-  VC_BODY="$(awk -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/skill-prose.awk" "$SKILL_MD")"
+  VC_BODY="$(awk -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/skill-prose.awk" -- "$SKILL_MD")"
 
   VC_LEAF="${SKILL_NAME%%-*}"
   VC_LEAD="$(printf '%s' "$CUR_DESC" | sed -E 's/[Uu]se[[:space:]]+[Ww]hen:.*//')"
@@ -1159,7 +1159,7 @@ for fe_file in "${FRESH_EYES_FILES[@]}"; do
         err "check 21 internal error: unknown scan record '$fe_kind' ($fe_rel)"
         ;;
     esac
-  done < <(awk -v P="$FRESH_EYES_PROXIMITY_LINES" -v JR="$FRESH_EYES_JUDGE_RE" -f "$SCRIPT_DIR/awk/fresh-eyes.awk" "$fe_file")
+  done < <(awk -v P="$FRESH_EYES_PROXIMITY_LINES" -v JR="$FRESH_EYES_JUDGE_RE" -f "$SCRIPT_DIR/awk/fresh-eyes.awk" -- "$fe_file")
 done
 
 if skill_frontmatter::has_metadata_field summary <<<"$FRONTMATTER"; then
@@ -1172,7 +1172,7 @@ if skill_frontmatter::has_metadata_field summary <<<"$FRONTMATTER"; then
 fi
 
 CC_SIGNAL='done|complete|verified|verify|confirm|assert|exit|pass|green|criteria|criterion|until|settle|expect|observable|observed|succeed|fail'
-CC_BLOCKS="$(awk -v sigre="$CC_SIGNAL" -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/completion-criteria.awk" "$SKILL_MD")"
+CC_BLOCKS="$(awk -v sigre="$CC_SIGNAL" -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/completion-criteria.awk" -- "$SKILL_MD")"
 if [[ -n "$CC_BLOCKS" ]]; then
   warn "numbered procedure(s) at lines $CC_BLOCKS carry no completion-criteria signal — steps risk premature completion; give each step an observable done-condition (write-side doctrine: docs-hygiene:write-for-agents)"
 else
@@ -1343,7 +1343,7 @@ else
   ((META_UNKNOWN == 0)) && note "every metadata key is in the registry"
 fi
 
-HIST_HITS="$(awk -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/history-phrases.awk" "$SKILL_MD")"
+HIST_HITS="$(awk -f "$SCRIPT_DIR/awk/fence-line.awk" -f "$SCRIPT_DIR/awk/history-phrases.awk" -- "$SKILL_MD")"
 if [[ -n "$HIST_HITS" ]]; then
   HIST_COUNT="$(grep -c . <<<"$HIST_HITS")"
   HIST_LINES="$(head -5 <<<"$HIST_HITS" | paste -sd, - | sed 's/,/, /g')"
@@ -1422,7 +1422,7 @@ fi
 
 SETTINGS_TOKEN_BASELINE="${CHECK_SKILL_SETTINGS_TOKEN_BASELINE:-$SCRIPT_DIR/settings-token-baseline.txt}"
 settings_token_hits() {
-  awk -f "$SCRIPT_DIR/awk/settings-tokens.awk" "$1"
+  awk -f "$SCRIPT_DIR/awk/settings-tokens.awk" -- "$1"
 }
 settings_token_row_count() {
   awk -v want="$2" '{ sub(/#.*/, "") } NF >= 2 && $1 == want { print $2; exit }' "$1"

@@ -57,4 +57,4 @@ if command -v cygpath >/dev/null 2>&1 &&
   CYGPATH_OK=1
 fi
 
-awk -v dir="$DIR" -v cygpath_ok="$CYGPATH_OK" -f "$(dirname "${BASH_SOURCE[0]}")/collect-categories.awk" "$NOTES"
+awk -v dir="$DIR" -v cygpath_ok="$CYGPATH_OK" -f "$(dirname "${BASH_SOURCE[0]}")/collect-categories.awk" -- "$NOTES"

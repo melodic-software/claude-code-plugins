@@ -76,7 +76,7 @@ give_up() {
 ((SCAN_RC <= 128)) || give_up "scanner timed out after ${limit}s"
 ((SCAN_RC == 0)) || give_up "scanner exited $SCAN_RC"
 
-report="$(awk -F'\t' -f "$HOOK_DIR/test-weaken-report.awk" "$work/out")" || give_up "cannot read the scanner's report"
+report="$(awk -F'\t' -f "$HOOK_DIR/test-weaken-report.awk" -- "$work/out")" || give_up "cannot read the scanner's report"
 [[ -n "$report" ]] || hook::finish ok findings array '[]'
 head="${report%%$'\n'*}"
 body="${report#*$'\n'}"

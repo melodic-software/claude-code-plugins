@@ -12,4 +12,4 @@ for f in "$1" "$2"; do
   }
 done
 
-awk -F'\t' -f "$(dirname "${BASH_SOURCE[0]}")/compare-records.awk" "$1" "$2"
+awk -F'\t' -f "$(dirname "${BASH_SOURCE[0]}")/compare-records.awk" -- "$1" "$2"

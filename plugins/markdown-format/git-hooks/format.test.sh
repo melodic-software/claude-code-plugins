@@ -445,6 +445,15 @@ expect "paired move-and-delete hunk does not delete a staged heading when its in
 expect_blob "paired move-and-delete case: staged heading and untouched duplicate blank stay intact in the index" "$WANT_MOVE" :a.md
 expect_file "paired move-and-delete case: work tree keeps the staged heading intact" "$WANT_MOVE" "$REPO/a.md"
 
+new_repo
+printf '# T\n\ntext' >"$REPO/a.md"
+git -C "$REPO" add a.md
+mkdir -p "$REPO/docs"
+ln -s "$HERE/.." "$REPO/plugin"
+expect "started by a relative path from a subfolder, it still finds its merge program" "a.md" \
+  "$(cd "$REPO/docs" && bash ../plugin/git-hooks/format.sh 2>/dev/null)"
+expect_blob "started from a subfolder: the fix is staged" "$FIXED" :a.md
+
 LONG="$WORK/long"
 mkdir -p "$LONG/fixed"
 awk 'BEGIN { for (i = 1; i <= 200000; i++) print "line " i }' >"$LONG/a.md"

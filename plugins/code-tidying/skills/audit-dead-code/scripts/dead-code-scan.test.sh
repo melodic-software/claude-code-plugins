@@ -938,7 +938,8 @@ assert_contains "a C# file is unselected, not language-less, without the grep an
 assert_not_contains "a C# file is never reported as having no analyzer" "$cs_knip_out" "no analyzer for the language"
 
 for program in unreferenced-files.awk lib/knip-json.awk; do
-  cp -R "$SCRIPT_DIR" "$TEST_TMPDIR/partial"
+  mkdir -p "$TEST_TMPDIR/partial"
+  cp -R "$SCAN" "$SCRIPT_DIR/unreferenced-files.awk" "$SCRIPT_DIR/lib" "$TEST_TMPDIR/partial/"
   mv "$TEST_TMPDIR/partial/$program" "$TEST_TMPDIR/held.awk"
   partial_out="$(cd "$CSL_REPO" && bash "$TEST_TMPDIR/partial/dead-code-scan.sh" 2>&1)"
   assert_exit "a copy without $program refuses to scan" 2 "$?"

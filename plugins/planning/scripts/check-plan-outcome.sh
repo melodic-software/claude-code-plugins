@@ -79,7 +79,7 @@ if [[ "$approval_only" -eq 1 ]]; then
 fi
 
 structural="$(
-  awk -f "$script_dir/lib/fence.awk" -f "$script_dir/plan-outcome.awk" "$plan"
+  awk -f "$script_dir/lib/fence.awk" -f "$script_dir/plan-outcome.awk" -- "$plan"
 )" || die "could not parse: $plan"
 
 phases="" untagged="" missing_sanity=""

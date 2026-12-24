@@ -262,7 +262,7 @@ render() {
     GFG_PROBE_OK="$PROBE_OK" \
     GFG_PROBE_BAD_ARRAY="$PROBE_BAD_ARRAY" \
     GFG_SHEBANG="$SHEBANG" \
-    awk -f "$SCRIPT_DIR/fill-gate-template.awk" "$1"
+    awk -f "$SCRIPT_DIR/fill-gate-template.awk" -- "$1"
 }
 
 targets=("$ROOT/$SCRIPT_PATH" "$ROOT/$TEST_PATH")

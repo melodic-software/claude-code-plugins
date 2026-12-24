@@ -121,7 +121,7 @@ store_from() {
 }
 
 failing_names() {
-  awk -f "$(dirname "${BASH_SOURCE[0]}")/failing-checks.awk" "$1"
+  awk -f "$(dirname "${BASH_SOURCE[0]}")/failing-checks.awk" -- "$1"
 }
 
 normalize() {

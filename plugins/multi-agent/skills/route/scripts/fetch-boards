@@ -113,7 +113,7 @@ MAX_DATE="$(jq -rn --argjson now "$NOW" '$now + 86400 | strftime("%Y-%m-%d")' | 
 extract_page_date() {
   local file="$1"
   [[ -s "$file" ]] || return 0
-  LC_ALL=C awk -v maxd="$MAX_DATE" -f "$SCRIPT_DIR/latest-date.awk" "$file"
+  LC_ALL=C awk -v maxd="$MAX_DATE" -f "$SCRIPT_DIR/latest-date.awk" -- "$file"
 }
 
 MERGED_REGISTRY="$WORK/merged-registry.json"

@@ -56,7 +56,7 @@ bf_units() {
     text="$2"
     shift 2
   fi
-  awk -v cwd="${RT_DIR:-.}" -v text="$text" -f "$BF_UNITS_AWK" "$@"
+  awk -v cwd="${RT_DIR:-.}" -v text="$text" -f "$BF_UNITS_AWK" -- "$@"
 }
 
 bf_large() {

@@ -43,7 +43,7 @@ if [[ $mode == --checklist ]]; then
     printf 'render.sh: selection line must start with repo-sweep-selection:\n' >&2
     exit 1
   fi
-  awk -F'\t' -v sel="${BASH_REMATCH[1]}" -v pb="$playbook" -v recsf="${recs:+$tmp/recs}" -f "$dir/render-selection.awk" "$tmp/rows"
+  awk -F'\t' -v sel="${BASH_REMATCH[1]}" -v pb="$playbook" -v recsf="${recs:+$tmp/recs}" -f "$dir/render-selection.awk" -- "$tmp/rows"
   exit 0
 fi
 

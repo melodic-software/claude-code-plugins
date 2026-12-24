@@ -74,7 +74,7 @@ git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "not a git repository:
 commit="$(git -C "$repo" rev-parse --verify --quiet "$rev^{commit}")" || die "not a commit: $rev"
 
 citations="$(
-  LC_ALL=C awk -f "$script_dir/lib/fence.awk" -f "$script_dir/plan-citations.awk" "$plan"
+  LC_ALL=C awk -f "$script_dir/lib/fence.awk" -f "$script_dir/plan-citations.awk" -- "$plan"
 )"
 case $? in
   0) ;;

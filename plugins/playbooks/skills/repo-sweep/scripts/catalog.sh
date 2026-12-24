@@ -25,4 +25,4 @@ if [[ -z $file || ! -f $file || (-n $block && -z $id) || (-n $block && $fleet_au
   exit 2
 fi
 
-awk -v block="$block" -v want="$id" -v fleet_audit="$fleet_audit" -f "$(dirname "${BASH_SOURCE[0]}")/catalog.awk" "$file"
+awk -v block="$block" -v want="$id" -v fleet_audit="$fleet_audit" -f "$(dirname "${BASH_SOURCE[0]}")/catalog.awk" -- "$file"

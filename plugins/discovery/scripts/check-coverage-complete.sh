@@ -55,7 +55,7 @@ if [[ ! -s "$ledger" ]]; then
   exit 2
 fi
 
-awk -f "$(dirname "${BASH_SOURCE[0]}")/coverage-complete.awk" "$ledger"
+awk -f "$(dirname "${BASH_SOURCE[0]}")/coverage-complete.awk" -- "$ledger"
 status=$?
 
 case "$status" in

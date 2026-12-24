@@ -36,6 +36,10 @@ run_hook() {
 
 T1="$TEST_TMPDIR/t1.jsonl"
 make_transcript "$T1"
+mkdir -p "$TEST_TMPDIR/partial"
+cp "$HOOK" "$HOOK_DIR"/hook-{json,output,stdin,telemetry}.sh "$TEST_TMPDIR/partial/"
+assert_contains "a copy without its jq program says that it did not run" \
+  "$(HOOK="$TEST_TMPDIR/partial/hook-failure-audit.sh" run_hook "$T1" "$TEST_TMPDIR/data-partial")" "did not run"
 DATA1="$TEST_TMPDIR/data1"
 OUT=$(run_hook "$T1" "$DATA1")
 RC=$?

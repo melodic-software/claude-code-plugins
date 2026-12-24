@@ -706,7 +706,7 @@ emit_unreferenced_files() {
   : >"$WORK/refhits.txt"
   list_search_files_z |
     xargs -0 grep -I -H -o -w -F -f "$WORK/filekeys.txt" -- >>"$WORK/refhits.txt" 2>/dev/null || true
-  awk -F '\t' -f "$SCRIPT_DIR/unreferenced-files.awk" "$WORK/owners.tsv" "$WORK/refhits.txt" | LC_ALL=C sort -u >"$WORK/unreferenced.txt"
+  awk -F '\t' -f "$SCRIPT_DIR/unreferenced-files.awk" -- "$WORK/owners.tsv" "$WORK/refhits.txt" | LC_ALL=C sort -u >"$WORK/unreferenced.txt"
   while IFS= read -r f; do
     [[ -n "$f" ]] || continue
     add_candidate "$f" 1 'unreferenced-file' \

@@ -190,5 +190,19 @@ echo "$v"'
     "0|" "$(push "$REPO")"
 fi
 
+new_repo
+printf 'BEGIN { system("touch %s") }\n' "$WORK/ran" >"$REPO/x.sh"
+printf '%s\necho d\n' "$SHEBANG" >"$REPO/-fx.sh"
+commit
+push "$REPO" "$WORK/sc-stub" >/dev/null
+expect "a file name that reads as an awk option does not run a file of the repository" no "$([[ -e "$WORK/ran" ]] && echo yes || echo no)"
+
+mkdir -p "$WORK/partial"
+cp "$CHECK" "$HERE/adapters.sh" "$HERE/../lib/git-hooks/check-lib.sh" "$HERE/../lib/git-hooks/resolve-tool.sh" "$WORK/partial/"
+expect "a copy without its awk program fails the push" "1|yes" "$(
+  out="$(CHECK="$WORK/partial/lint-full.sh" push "$REPO" "$WORK/sc-stub")"
+  printf '%s|%s' "${out%%|*}" "$([[ "$out" == *"cannot read $WORK/partial/units.awk"* ]] && echo yes)"
+)"
+
 echo "lint-full: $PASS passed, $FAIL failed"
 ((FAIL == 0))

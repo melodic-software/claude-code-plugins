@@ -200,6 +200,13 @@ expect "a leading-dash name is passed as a path and its finding names it" "1|-x-
 $HINT" "$(sc_stub "$REPO")"
 
 new_repo
+printf 'BEGIN { system("touch %s") }\n' "$WORK/ran" >"$REPO/x.sh"
+printf '%s\necho d\n' "$SHEBANG" >"$REPO/-fx.sh"
+git -C "$REPO" add -- -fx.sh x.sh
+sc_stub "$REPO" >/dev/null
+expect "a file name that reads as an awk option does not run a file of the repository" no "$([[ -e "$WORK/ran" ]] && echo yes || echo no)"
+
+new_repo
 printf '%s\n: stub: finding\necho before\n' "$SHEBANG" >"$REPO/b-copy.sh"
 git -C "$REPO" add b-copy.sh
 git -C "$REPO" commit -q -m b --no-verify
