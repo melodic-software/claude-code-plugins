@@ -32,6 +32,16 @@ def _skill(name, source="plugin"):
     return {"qualified_name": name, "source": source}
 
 
+NOW = _utc(2026, 8, 18)
+
+
+def _classify(denominator, events=(), *, clock=NOW, days=400, **options):
+    options.setdefault("horizons", {"native": clock - timedelta(days=days)})
+    return engine.classify(
+        denominator, list(events), config=engine.Config(), clock=clock, **options
+    )
+
+
 def _write_json(path, blob):
     Path(path).parent.mkdir(parents=True, exist_ok=True)
     with Path(path).open("w", encoding="utf-8") as handle:
@@ -57,32 +67,21 @@ class HorizonClampTest(unittest.TestCase):
     """
 
     def test_no_dormant_verdict_when_horizon_shorter_than_dormant_window(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("planning:interview")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=3)},
-        )
+        model = _classify([_skill("planning:interview")], days=3)
         row = model["skills"][0]
         self.assertEqual(row["observation"]["value"], "not-observable")
         self.assertNotEqual(row["observation"]["value"], "dormant")
 
     def test_observed_horizon_is_the_narrowest_source_horizon(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("planning:interview")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
+        model = _classify(
+            [_skill("planning:interview")],
             horizons={
-                "native": now - timedelta(days=90),
-                "transcript": now - timedelta(days=1),
+                "native": NOW - timedelta(days=90),
+                "transcript": NOW - timedelta(days=1),
             },
         )
         self.assertEqual(
-            model["observed_horizon"], (now - timedelta(days=1)).isoformat()
+            model["observed_horizon"], (NOW - timedelta(days=1)).isoformat()
         )
 
 
@@ -93,53 +92,29 @@ class NotObservableDefaultTest(unittest.TestCase):
     """
 
     def test_empty_store_yields_not_observable_never_never_used(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one"), _skill("b:two")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=2)},
-        )
+        model = _classify([_skill("a:one"), _skill("b:two")], days=2)
         values = {r["observation"]["value"] for r in model["skills"]}
         self.assertEqual(values, {"not-observable"})
 
     def test_below_exposure_floor_lands_in_withheld_with_a_reason(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=2)},
-        )
+        model = _classify([_skill("a:one")], days=2)
         self.assertTrue(
             model["withheld"], "a withheld claim must be recorded, not omitted"
         )
         self.assertTrue(all(w.get("reason") for w in model["withheld"]))
 
     def test_unused_skill_below_exposure_floor_cites_the_floor(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=2)},
-        )
+        model = _classify([_skill("a:one")], days=2)
         reasons = [w["reason"] for w in model["withheld"] if w["skill"] == "a:one"]
         self.assertEqual(len(reasons), 1)
         self.assertIn("below the 30d exposure floor", reasons[0])
 
     def test_used_skill_below_dormant_window_cites_the_window_and_its_use(self):
-        now = _utc(2026, 8, 18)
-        last_used = now - timedelta(days=45)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[{"skill": "a:one", "ts": last_used, "source": "native"}],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=74)},
+        last_used = NOW - timedelta(days=45)
+        model = _classify(
+            [_skill("a:one")],
+            [{"skill": "a:one", "ts": last_used, "source": "native"}],
+            days=74,
         )
         row = model["skills"][0]["observation"]
         self.assertEqual(row["value"], "not-observable")
@@ -156,28 +131,16 @@ class ObservationTierTest(unittest.TestCase):
     """With a horizon wide enough to support them, the tiers do resolve."""
 
     def test_recent_use_is_active_when_horizon_supports_it(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
-                {"skill": "a:one", "ts": now - timedelta(days=2), "source": "native"}
-            ],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
+        model = _classify(
+            [_skill("a:one")],
+            [{"skill": "a:one", "ts": NOW - timedelta(days=2), "source": "native"}],
         )
         self.assertEqual(model["skills"][0]["observation"]["value"], "active")
 
     def test_old_use_is_dormant_when_horizon_supports_it(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
-                {"skill": "a:one", "ts": now - timedelta(days=200), "source": "native"}
-            ],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
+        model = _classify(
+            [_skill("a:one")],
+            [{"skill": "a:one", "ts": NOW - timedelta(days=200), "source": "native"}],
         )
         self.assertEqual(model["skills"][0]["observation"]["value"], "dormant")
 
@@ -205,35 +168,29 @@ class ReconciliationTest(unittest.TestCase):
     """Native and JSONL record the same invocation -- reconcile, never sum."""
 
     def test_same_event_in_two_sources_counts_once(self):
-        now = _utc(2026, 8, 18)
-        ts = now - timedelta(days=1)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
+        ts = NOW - timedelta(days=1)
+        model = _classify(
+            [_skill("a:one")],
+            [
                 {"skill": "a:one", "ts": ts, "source": "native", "count": 1},
                 {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
-            config=engine.Config(),
-            clock=now,
             horizons={
-                "native": now - timedelta(days=400),
-                "transcript": now - timedelta(days=400),
+                "native": NOW - timedelta(days=400),
+                "transcript": NOW - timedelta(days=400),
             },
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 1)
 
     def test_two_genuine_same_second_invocations_are_not_deduped_away(self):
-        now = _utc(2026, 8, 18)
-        ts = now - timedelta(days=1)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[
+        ts = NOW - timedelta(days=1)
+        model = _classify(
+            [_skill("a:one")],
+            [
                 {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
                 {"skill": "a:one", "ts": ts, "source": "transcript", "count": 1},
             ],
-            config=engine.Config(),
-            clock=now,
-            horizons={"transcript": now - timedelta(days=400)},
+            horizons={"transcript": NOW - timedelta(days=400)},
         )
         self.assertEqual(model["skills"][0]["observation"]["count"], 2)
 
@@ -242,14 +199,7 @@ class AmbiguousAttributionTest(unittest.TestCase):
     """Two marketplaces shipping the same plugin name collapse to one usage key."""
 
     def test_duplicate_qualified_name_is_marked_ambiguous(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("dup:leaf", "mkt-a"), _skill("dup:leaf", "mkt-b")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-        )
+        model = _classify([_skill("dup:leaf", "mkt-a"), _skill("dup:leaf", "mkt-b")])
         self.assertTrue(
             all(r["attribution"] == "ambiguous-attribution" for r in model["skills"])
         )
@@ -319,14 +269,7 @@ class ReachabilityTest(unittest.TestCase):
         self.assertEqual(reach["value"], "not-enabled")
 
     def _classify_one(self, entry):
-        now = _utc(2026, 8, 18)
-        return engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-        )
+        return _classify([entry])
 
     def test_undetermined_enablement_is_unknown_and_names_the_file(self):
         """`unknown` is reserved for a source that could not answer: the
@@ -1391,18 +1334,12 @@ class ExemptionTest(unittest.TestCase):
         self.assertFalse(engine.starvation_withheld(listing))
 
     def test_a_disabled_row_is_exempt_in_the_rendered_report_too(self):
-        now = _utc(2026, 8, 18)
         entry = _skill("off:one")
         entry["frontmatter"] = {"description": "x" * 1000}
         entry["plugin_enabled"] = False
         entry["plugin_enabled_evidence"] = "/repo/.claude/settings.json"
-        model = engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+        model = _classify(
+            [entry], listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
         row = model["skills"][0]
         self.assertEqual(row["reachability"]["value"], "hidden")
@@ -1414,18 +1351,12 @@ class ExemptionTest(unittest.TestCase):
         )
 
     def test_a_never_enabled_row_is_exempt_in_the_rendered_report_too(self):
-        now = _utc(2026, 8, 18)
         entry = _skill("off:one")
         entry["frontmatter"] = {"description": "x" * 1000}
         entry["plugin_enabled"] = False
         entry["plugin_enabled_evidence"] = engine.NEVER_ENABLED
-        model = engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+        model = _classify(
+            [entry], listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
         row = model["skills"][0]
         self.assertEqual(row["reachability"]["value"], "not-enabled")
@@ -1470,14 +1401,8 @@ class RenderTablesTest(unittest.TestCase):
     """
 
     def _model(self, entries):
-        now = _utc(2026, 8, 18)
-        return engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=engine.ListingConfig(context_window_tokens=200_000),
+        return _classify(
+            entries, listing_config=engine.ListingConfig(context_window_tokens=200_000)
         )
 
     @staticmethod
@@ -1609,16 +1534,7 @@ class RenderTablesTest(unittest.TestCase):
         }
         base.update(pins or {})
         cfg, axes = engine.build_listing_inputs(base, env or {}, layers or [])
-        now = _utc(2026, 8, 18)
-        return engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-            listing_config=cfg,
-            listing_axes=axes,
-        )
+        return _classify(entries, listing_config=cfg, listing_axes=axes)
 
     def test_length_table_ranks_by_source_length_above_the_cap(self):
         entries = [self._described(f"p:s{i}", 2000) for i in range(6)]
@@ -1762,12 +1678,9 @@ class ListingScoreTest(unittest.TestCase):
         """The refusal is one run-level entry, not one per starved skill."""
         now = _utc(2026, 8, 31)
         entries = _fleet()
-        model = engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
+        model = _classify(
+            entries,
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         starvation = [w for w in model["withheld"] if w["claim"] == "starvation"]
@@ -1791,12 +1704,9 @@ class ListingScoreTest(unittest.TestCase):
                 "plugin_enabled": True,
             }
         ]
-        model = engine.classify(
-            denominator=entries,
-            events=[],
-            config=engine.Config(),
+        model = _classify(
+            entries,
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         self.assertEqual(model["listing"]["score_basis"], "unscored")
@@ -1831,12 +1741,10 @@ class ListingScoreTest(unittest.TestCase):
             {"skill": f"a:{i}", "ts": now, "source": "native", "count": (i + 1) * 10}
             for i in range(10)
         ]
-        model = engine.classify(
-            denominator=entries,
-            events=events,
-            config=engine.Config(),
+        model = _classify(
+            entries,
+            events,
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         self.assertEqual(model["listing"]["score_basis"], "native-counters")
@@ -1885,9 +1793,9 @@ class BareUsageKeyTest(unittest.TestCase):
 
     def test_bare_key_is_attributed_when_the_leaf_is_unique(self):
         now = _utc(2026, 8, 31)
-        model = engine.classify(
-            denominator=[_skill("source-control:babysit-prs")],
-            events=[
+        model = _classify(
+            [_skill("source-control:babysit-prs")],
+            [
                 {"skill": "babysit-prs", "ts": now, "source": "native", "count": 378},
                 {
                     "skill": "source-control:babysit-prs",
@@ -1896,21 +1804,17 @@ class BareUsageKeyTest(unittest.TestCase):
                     "count": 97,
                 },
             ],
-            config=engine.Config(),
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
         )
         row = model["skills"][0]
         self.assertEqual(row["observation"]["count"], 475)
 
     def test_ambiguous_bare_key_is_withheld_not_guessed(self):
         now = _utc(2026, 8, 31)
-        model = engine.classify(
-            denominator=[_skill("toolchain:check"), _skill("skill-quality:check")],
-            events=[{"skill": "check", "ts": now, "source": "native", "count": 40}],
-            config=engine.Config(),
+        model = _classify(
+            [_skill("toolchain:check"), _skill("skill-quality:check")],
+            [{"skill": "check", "ts": now, "source": "native", "count": 40}],
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
         )
         for row in model["skills"]:
             self.assertEqual(row["observation"]["count"], 0)
@@ -1927,12 +1831,10 @@ class BareUsageKeyTest(unittest.TestCase):
         report already marks `ambiguous-attribution`.
         """
         now = _utc(2026, 8, 31)
-        model = engine.classify(
-            denominator=[_skill("dup:check"), _skill("dup:check")],
-            events=[{"skill": "check", "ts": now, "source": "native", "count": 40}],
-            config=engine.Config(),
+        model = _classify(
+            [_skill("dup:check"), _skill("dup:check")],
+            [{"skill": "check", "ts": now, "source": "native", "count": 40}],
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
         )
         for row in model["skills"]:
             self.assertEqual(row["observation"]["count"], 0)
@@ -1955,12 +1857,10 @@ class BareUsageKeyTest(unittest.TestCase):
                 "plugin_enabled": True,
             },
         ]
-        model = engine.classify(
-            denominator=entries,
-            events=[{"skill": "one", "ts": now, "source": "native", "count": 900}],
-            config=engine.Config(),
+        model = _classify(
+            entries,
+            [{"skill": "one", "ts": now, "source": "native", "count": 900}],
             clock=now,
-            horizons={"native": now - timedelta(days=400)},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
         )
         rows = {r["qualified_name"]: r for r in model["skills"]}
@@ -2085,19 +1985,12 @@ class ChurnPassthroughTest(unittest.TestCase):
     """Churn is authoring effort, not use. Blank and zero are different facts."""
 
     def _row(self, churn):
-        now = _utc(2026, 8, 18)
         entry = _skill("a:one")
         entry["frontmatter"] = {"description": "d"}
         entry["plugin_enabled"] = True
         if churn is not None:
             entry["churn"] = churn
-        model = engine.classify(
-            denominator=[entry],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
-        )
+        model = _classify([entry])
         return model["skills"][0]
 
     def test_not_locally_authored_is_blank_never_zero(self):
@@ -2405,15 +2298,11 @@ class PerSourceHorizonTest(unittest.TestCase):
     """
 
     def test_long_native_history_survives_a_short_otel_retention(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
+        model = _classify(
+            [_skill("a:one")],
             horizons={
-                "otel": now - timedelta(days=7),
-                "native": now - timedelta(days=365),
+                "otel": NOW - timedelta(days=7),
+                "native": NOW - timedelta(days=365),
             },
         )
         row = model["skills"][0]["observation"]
@@ -2424,30 +2313,19 @@ class PerSourceHorizonTest(unittest.TestCase):
         )
 
     def test_run_header_still_reports_the_narrowest_horizon(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
+        model = _classify(
+            [_skill("a:one")],
             horizons={
-                "otel": now - timedelta(days=7),
-                "native": now - timedelta(days=365),
+                "otel": NOW - timedelta(days=7),
+                "native": NOW - timedelta(days=365),
             },
         )
         self.assertEqual(
-            model["observed_horizon"], (now - timedelta(days=7)).isoformat()
+            model["observed_horizon"], (NOW - timedelta(days=7)).isoformat()
         )
 
     def test_short_coverage_everywhere_still_withholds(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[_skill("a:one")],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=3)},
-        )
+        model = _classify([_skill("a:one")], days=3)
         self.assertEqual(model["skills"][0]["observation"]["value"], "not-observable")
 
 
@@ -2541,8 +2419,8 @@ class ResolveInstalledTest(unittest.TestCase):
     def _manifest(**plugins):
         return {"version": 2, "plugins": plugins}
 
-    def test_two_scopes_of_one_plugin_resolve_to_one_entry(self):
-        manifest = self._manifest(
+    def _two_scope_manifest(self):
+        return self._manifest(
             **{
                 "alpha@mkt": [
                     {
@@ -2560,6 +2438,9 @@ class ResolveInstalledTest(unittest.TestCase):
                 ]
             }
         )
+
+    def test_two_scopes_of_one_plugin_resolve_to_one_entry(self):
+        manifest = self._two_scope_manifest()
         out = engine.resolve_installed(manifest, {})
         self.assertEqual(out["manifest_entries"], 2)
         self.assertEqual(out["plugins_resolved"], 1)
@@ -2675,24 +2556,7 @@ class ResolveInstalledTest(unittest.TestCase):
         self.assertEqual(out["plugins"][0]["root"], str(Path("/repo")))
 
     def test_a_scope_fork_is_flagged_ambiguous_never_silently_picked(self):
-        manifest = self._manifest(
-            **{
-                "alpha@mkt": [
-                    {
-                        "scope": "project",
-                        "version": "1.0.0",
-                        "installPath": "/c/alpha/1.0.0",
-                        "lastUpdated": "2026-08-17",
-                    },
-                    {
-                        "scope": "user",
-                        "version": "1.2.0",
-                        "installPath": "/c/alpha/1.2.0",
-                        "lastUpdated": "2026-08-19",
-                    },
-                ]
-            }
-        )
+        manifest = self._two_scope_manifest()
         out = engine.resolve_installed(manifest, {})
         self.assertEqual(out["plugins"][0]["scope"], "user")
         self.assertEqual(out["plugins"][0]["root"], "/c/alpha/1.2.0")
@@ -2706,24 +2570,7 @@ class ResolveInstalledTest(unittest.TestCase):
         so no superseded pair is reported for it — naming two versions that
         are both beside the point would mislead.
         """
-        manifest = self._manifest(
-            **{
-                "alpha@mkt": [
-                    {
-                        "scope": "project",
-                        "version": "1.0.0",
-                        "installPath": "/c/alpha/1.0.0",
-                        "lastUpdated": "2026-08-17",
-                    },
-                    {
-                        "scope": "user",
-                        "version": "1.2.0",
-                        "installPath": "/c/alpha/1.2.0",
-                        "lastUpdated": "2026-08-19",
-                    },
-                ]
-            }
-        )
+        manifest = self._two_scope_manifest()
         marketplaces = {
             "mkt": {
                 "source": {"source": "directory", "path": "/repo"},
@@ -3281,20 +3128,15 @@ class NonPluginSkillTest(unittest.TestCase):
         self.assertEqual(engine.reachability(entry)["value"], "hidden")
 
     def test_an_off_override_is_not_reported_as_a_disabled_plugin(self):
-        now = _utc(2026, 8, 18)
-        model = engine.classify(
-            denominator=[
+        model = _classify(
+            [
                 {
                     "qualified_name": "gone",
                     "source": "user",
                     "skill_override": "off",
                     "frontmatter": {"description": "abcde"},
                 }
-            ],
-            events=[],
-            config=engine.Config(),
-            clock=now,
-            horizons={"native": now - timedelta(days=400)},
+            ]
         )
         rendered = engine._render_markdown(model)
         self.assertIn("Off by `skillOverrides`: `gone`.", rendered)
@@ -3419,8 +3261,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertTrue(by_name["anthropic-skills:y"]["name_only"])
 
     def test_unenumerated_entries_count_toward_the_verdict(self):
-        model = engine.classify(
-            denominator=[
+        model = _classify(
+            [
                 {
                     "qualified_name": "p:a",
                     "source": "plugin",
@@ -3428,9 +3270,6 @@ class ListingCaptureTest(unittest.TestCase):
                     "frontmatter": {"description": "hello"},
                 }
             ],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=66),
             listing_capture=self._capture(),
@@ -3442,8 +3281,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(listing["capture"]["unenumerated_chars"], 53)
 
     def test_observed_shedding_disagrees_with_a_fits_verdict(self):
-        model = engine.classify(
-            denominator=[
+        model = _classify(
+            [
                 {
                     "qualified_name": "p:a",
                     "source": "plugin",
@@ -3451,9 +3290,6 @@ class ListingCaptureTest(unittest.TestCase):
                     "frontmatter": {"description": "hello"},
                 }
             ],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=67),
             listing_capture=self._capture(),
@@ -3469,11 +3305,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertIn("disagree", engine._render_markdown(model).lower())
 
     def test_every_band_row_that_says_fits_disagrees_with_observed_shedding(self):
-        model = engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        model = _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(),
             listing_axes=engine.ListingAxes(),
@@ -3499,11 +3332,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(listing["coverage"], "enumerated-only")
 
     def _fitting_model(self, capture):
-        return engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        return _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
             listing_capture=capture,
@@ -3526,11 +3356,8 @@ class ListingCaptureTest(unittest.TestCase):
         self.assertEqual(model["skills"][0]["starvation"]["verdict"], "listing-fits")
 
     def _fleet_model(self, denominator):
-        return engine.classify(
-            denominator=denominator,
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        return _classify(
+            denominator,
             horizons={},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
             listing_capture=self._capture(),
@@ -3609,11 +3436,8 @@ class AliasedCaptureEntryTest(unittest.TestCase):
                 }
             )
         capture = self._capture()
-        model = engine.classify(
-            denominator=denominator,
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        model = _classify(
+            denominator,
             horizons={},
             listing_config=engine.ListingConfig(context_window_tokens=200_000),
             listing_capture=capture,
@@ -3639,11 +3463,8 @@ class StaleCaptureEntryTest(unittest.TestCase):
     """A captured plugin entry the fleet no longer has is not a fixed cost."""
 
     def _model(self, denominator, capture, budget):
-        return engine.classify(
-            denominator=denominator,
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        return _classify(
+            denominator,
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=budget),
             listing_capture=capture,
@@ -3692,11 +3513,8 @@ class StaleCaptureEntryTest(unittest.TestCase):
 
     def test_an_empty_synced_walk_still_marks_a_synced_entry_stale(self):
         capture = _capture_of("- p:a: " + "x" * 5, "- anthropic-skills:old")
-        listing = engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        listing = _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=1000),
             listing_capture=capture,
@@ -3709,11 +3527,8 @@ class StaleCaptureEntryTest(unittest.TestCase):
         capture = _capture_of(
             "- p:a: " + "x" * 5, "- other:b", "- sub/dir:c", "- p:gone"
         )
-        listing = engine.classify(
-            denominator=[_competing("p:a", 5)],
-            events=[],
-            config=engine.Config(),
-            clock=_utc(2026, 8, 18),
+        listing = _classify(
+            [_competing("p:a", 5)],
             horizons={},
             listing_config=engine.ListingConfig(env_char_budget=1000),
             listing_capture=capture,
