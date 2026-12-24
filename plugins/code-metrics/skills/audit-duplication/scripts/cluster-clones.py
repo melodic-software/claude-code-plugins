@@ -44,7 +44,7 @@ from typing import Any
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "scripts"))
 from pathglob import root_relative
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 LABEL = "clustered"
 
 

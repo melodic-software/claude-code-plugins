@@ -35,7 +35,7 @@ skipped it would prove only the Python half.
 Exit codes: 0 clean; 1 at least one FAIL; 2 usage error, node missing, or an
 eval dir missing.
 
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations

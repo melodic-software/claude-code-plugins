@@ -21,7 +21,7 @@ A = (0.5, 0.6, 0.4, 0.7, 0.5)
 
 
 def shifted(deltas, base=A):
-    return [round(b + d, 4) for b, d in zip(base, deltas)]  # noqa: B905
+    return [round(b + d, 4) for b, d in zip(base, deltas, strict=True)]
 
 
 def result(scores, names=NAMES, cost=1.0, partial=False):
@@ -45,7 +45,7 @@ def result(scores, names=NAMES, cost=1.0, partial=False):
                 "arms": {"with": [run(s)] * 3, "without": [run(0.2)] * 3},
                 "aggregates": {},
             }
-            for name, s in zip(names, scores)  # noqa: B905
+            for name, s in zip(names, scores, strict=True)
         ],
     }
 

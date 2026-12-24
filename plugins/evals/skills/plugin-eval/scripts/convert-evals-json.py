@@ -103,7 +103,7 @@ Exit codes:
        failed; the error names what was left behind
     2  usage error, or the plugin dir is missing
 
-Python 3.8+, standard library only, like validate-cases.py.
+Python 3.10+, standard library only, like validate-cases.py.
 """
 
 from __future__ import annotations
@@ -117,7 +117,7 @@ import sys
 from pathlib import Path
 from typing import Any, NamedTuple
 
-MIN_PYTHON = (3, 8)
+MIN_PYTHON = (3, 10)
 
 
 def _lexists(path: Path) -> bool:

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Gitignore-style path matching at the Python 3.9 floor.
+"""Gitignore-style path matching at the Python 3.10 floor.
 
 The consumer's `docs/conventions/ecosystems/<language>.yaml` files declare `globs` in the
 gitignore dialect (`*.sh`, `src/**/*.ts`, `**/vendor/**`). `fnmatch` treats
@@ -33,7 +33,7 @@ import posixpath
 import re
 import sys
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 
 _USAGE = (
     "usage: pathglob.py [--any] <pattern> [--paths-from <file>] <path>...\n"
@@ -226,7 +226,7 @@ def _run_batch_exclude(
             kept.append(cwd_rel)
     rows = [
         {"pattern": pattern, "files": count}
-        for (pattern, _), count in zip(compiled, counts)  # noqa: B905  # Python 3.9 minimum (MIN_PYTHON)
+        for (pattern, _), count in zip(compiled, counts, strict=True)
         if count > 0
     ]
     try:

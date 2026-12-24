@@ -43,7 +43,7 @@ from typing import Any
 
 from registry_lines import read_registry
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 10)
 LABEL = "replicated"
 
 

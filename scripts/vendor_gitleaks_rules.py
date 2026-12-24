@@ -42,7 +42,7 @@ import warnings
 from datetime import datetime
 from pathlib import Path
 
-MIN_PYTHON = (3, 11)
+MIN_PYTHON = (3, 12)
 DEFAULT_OUTPUT = (
     Path(__file__).resolve().parents[1] / "vendor/gitleaks/gitleaks-rules.json"
 )

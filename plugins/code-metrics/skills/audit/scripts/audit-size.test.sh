@@ -276,7 +276,7 @@ err="$(PATH="$NO_PYTHON:$PATH" bash "$SCRIPT" --all "$SOURCES" 2>&1 >/dev/null)"
 rc=$?
 assert_eq "no Python exits 2" 2 "$rc"
 assert_eq "no Python prints the prerequisite line" \
-  "audit-size.sh: Python 3.9+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again" "$err"
+  "audit-size.sh: Python 3.10+ (3.12+ on Windows) not found (tried python3, python, py -3): install it from https://www.python.org/downloads/ and run again" "$err"
 
 provenance="$("$PY" -c '
 import json, sys

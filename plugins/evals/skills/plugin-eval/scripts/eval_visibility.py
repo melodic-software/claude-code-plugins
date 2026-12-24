@@ -1,5 +1,5 @@
 """Whether the agent under test can see an eval file, for select-cases' comment-deletion rule.
-Python 3.8+, standard library only.
+Python 3.10+, standard library only.
 """
 
 from __future__ import annotations
@@ -87,7 +87,7 @@ def _code_lines(text):
 def _names_in_code(text, name_re=None):
     """Some code line of a shell `text` uses `$0` or `BASH_SOURCE` outside `$(dirname ...)`, a
     text tool's program and a print-only line, or matches `name_re` outside a print-only line."""
-    for raw, code in zip(text.splitlines(), _code_lines(text)):  # noqa: B905  # Python 3.8 minimum
+    for raw, code in zip(text.splitlines(), _code_lines(text), strict=True):
         if not raw.strip() or raw.strip().startswith("#"):
             continue
         if SELF_REF_RE.search(select_mapping.DIRNAME_INNER_RE.sub("", code).strip()):

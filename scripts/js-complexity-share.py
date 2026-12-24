@@ -45,7 +45,7 @@ sys.path.insert(
 )
 from pathglob import matches as glob_matches
 
-MIN_PYTHON = (3, 9)
+MIN_PYTHON = (3, 12)
 EXTENSIONS = (".js", ".jsx", ".mjs", ".cjs")
 EXCLUDED_DIRS = {"node_modules", "vendor", "dist", "build"}
 TEST_DIRS = {"test", "tests", "__tests__", "fixtures", "evals", "testdata"}
