@@ -38,7 +38,6 @@ MERGED_JSON=""
 STRANDED_DAYS="3"
 LANDED_SAMPLE=""
 STRANDED_READ_CUTOFF=""
-AGENT_DECIDED_JSON=""
 STUCK_DAYS="7"
 STUCK_LIMIT="20"
 STUCK_JSON=""
@@ -131,7 +130,7 @@ Usage: morning-brief.sh [options]
   --config-home DIR                 convention home holding work-items.yaml
   --help                            print this help
 Fixture flags (skip the network): --now, --counts-json, --repo-labels-json, --pr-json, --behind-json,
-  --decisions-json, --telemetry-json, --merged-json, --agent-decided-json, --stuck-json, --touch-json, --status-json, --native-status-json,
+  --decisions-json, --telemetry-json, --merged-json, --stuck-json, --touch-json, --status-json, --native-status-json,
   --lane-runs-json, --lane-annotations-json, --billing-usage-json, --billing-budgets-json, --azure-json, --org-scan-json
 
 Exit 0 every section read; 3 invalid argument; 4 gh or jq missing, or no repo; 5 every section unreadable;
@@ -293,7 +292,6 @@ while (($# > 0)); do
     --decisions-json) take file DECISIONS_JSON "$@" ;;
     --telemetry-json) take file TELEMETRY_JSON "$@" ;;
     --merged-json) take file MERGED_JSON "$@" ;;
-    --agent-decided-json) take file AGENT_DECIDED_JSON "$@" ;;
     --stuck-json) take file STUCK_JSON "$@" ;;
     --touch-json) take file TOUCH_JSON "$@" ;;
     --status-json) take file STATUS_JSON "$@" ;;
@@ -539,10 +537,6 @@ configure_section_live landed 2 --merged-json "could not parse the merged-PR pag
 register_section_source stuck "$STUCK_JSON" "" "" object
 configure_section_live stuck 1 --stuck-json "--stuck-json is not an object mapping each label to its search pages" ""
 
-register_section_source agent-decided "$AGENT_DECIDED_JSON" fetch_agent_decided_live "" object
-configure_section_live agent-decided 1 --agent-decided-json "--agent-decided-json is not an object {laneIdentity, pages}" \
-  "label events need GraphQL, which this session does not serve"
-
 register_section_source touches "$TOUCH_JSON" fetch_touches_live "" object
 configure_section_live touches 1 --touch-json "--touch-json is not an object {owner, laneIdentity, pages}" \
   "timeline events need GraphQL, which this session does not serve"
@@ -725,7 +719,7 @@ resolve_queue_labels
 
 STUCK_LABELS=("${QUEUE_LABELS[@]}")
 
-SECTIONS_TOTAL=11
+SECTIONS_TOTAL=10
 UNREADABLE_NAMES=()
 
 unreadable() {
@@ -1875,103 +1869,6 @@ print_landed() {
   echo
 }
 
-AGENT_DECIDED_LABEL="agent-decided"
-AGENT_DECISION_OPENER='**Agent decision recorded.**'
-
-AGENT_DECIDED_QUERY='
-    query($search:String!, $endCursor:String) {
-      search(query:$search, type:ISSUE, first:50, after:$endCursor) {
-        issueCount
-        pageInfo { hasNextPage endCursor }
-        nodes {
-          ... on Issue {
-            number title url
-            timelineItems(itemTypes:[LABELED_EVENT], last:100) { nodes { ... on LabeledEvent { createdAt label { name } } } }
-            comments(last:100) { nodes { url createdAt body author { login } } }
-          }
-        }
-      }
-    }'
-
-AGENT_DECIDED_JQ='
-  def norm: ascii_downcase | sub("\\[bot\\]$"; "");
-  if ([ .. | objects | select(has("data")) | .data.search | objects ] | length) == 0 then error("no page") else . end
-  | [ .. | objects | select(has("data")) | .data.search.nodes[]? | select(type == "object" and .number != null) ]
-  | unique_by(.number)
-  | map({ number, url,
-          title: ((.title // "") | gsub("[\\r\\n]+"; " ")),
-          at: ([ .timelineItems.nodes[]? | select((.label.name // "" | ascii_downcase) == $label and .createdAt != null) | .createdAt ] | max),
-          link: ([ .comments.nodes[]?
-                   | select($lane != "" and ((.author.login // "") | norm) == ($lane | norm)
-                       and (((.body // "") + "\n") | split("\n")[0] | rtrimstr("\r")) == $opener) ]
-                 | sort_by(.createdAt) | last | .url // null) })
-  | ([ .[] | select(.at != null and (.at | fromdateiso8601) >= $cutoff) ] | sort_by(.at, .number)) as $in
-  | ([ .[] | select(.at == null) | "#\(.number)" ]) as $unknown
-  | ( if $unconfirmed != "" then "  PARTIAL: open issues: \($unconfirmed)" else empty end ),
-    ( if ($in | length) == 0 then (if $unconfirmed == "" then "  (none — no issue was labeled \($label) in the window)" else empty end)
-      else ( $in[] | "  #\(.number) \(.title)  labeled \(.at)\n    \(.link // "no lanes App \($opener) comment found; listed without a link")" ),
-        "  to override one: a **Decision recorded.** comment from the owner sends the issue back to triage"
-      end ),
-    ( if ($unknown | length) > 0 then "  PARTIAL: no \($label) labeled event among the last 100 label events of \($unknown | join(" ")); not placed in the window" else empty end ),
-    ( if $capped then "  PARTIAL: a search read fewer issues than it counted; an issue past its cap is not shown" else empty end )
-'
-
-AGENT_DECIDED_CUTOFF=""
-AGENT_DECIDED_LANE_ID=""
-AGENT_DECIDED_OVER_CAP=false
-AGENT_DECIDED_UNCONFIRMED=""
-
-fetch_agent_decided_live() {
-  local pages="$1" part="$WORK/agent-decided.part" since state
-  if [[ -z "$AGENT_DECIDED_LANE_ID" ]]; then
-    fetch_lane_identity AGENT_DECIDED_LANE_ID || return 1
-  fi
-  since="$(gql_stamp "$AGENT_DECIDED_CUTOFF" 00)"
-  : >"$pages"
-  for state in "is:open" "is:closed closed:>=${since%Z}+00:00"; do
-    fetch_search_gql "$part" "$AGENT_DECIDED_QUERY" "repo:$REPO is:issue $state label:\"$AGENT_DECIDED_LABEL\"" agent-decided || return 1
-    search_over_cap "$part" && AGENT_DECIDED_OVER_CAP=true
-    [[ "$state" == is:open ]] &&
-      search_pages_empty "$part" &&
-      search_zero_unconfirmed "$AGENT_DECIDED_LABEL" && AGENT_DECIDED_UNCONFIRMED="$SEARCH_ZERO_NOTE"
-    cat "$part" >>"$pages"
-  done
-}
-
-print_agent_decided() {
-  read_since_mark agent-decided-at "$AGENT_DECIDED_JSON"
-  local cutoff="$SINCE_CUTOFF" window="$SINCE_WINDOW" stamp="$SINCE_STAMP"
-  local pages="$WORK/agent-decided.pages" out
-  echo "== Agent-decided (labeled $AGENT_DECIDED_LABEL since $(utc_stamp "$cutoff"): $window) =="
-  AGENT_DECIDED_CUTOFF="$cutoff"
-  AGENT_DECIDED_LANE_ID="$LANE_IDENTITY_ARG"
-  AGENT_DECIDED_OVER_CAP=false
-  AGENT_DECIDED_UNCONFIRMED=""
-  resolve_section agent-decided "$pages" || return
-  if [[ -n "$AGENT_DECIDED_JSON" ]]; then
-    [[ -n "$AGENT_DECIDED_LANE_ID" ]] || AGENT_DECIDED_LANE_ID="$(jq -r '.laneIdentity // empty' "$RESOLVED_SOURCE")"
-    jq -c '.pages // []' "$RESOLVED_SOURCE" >"$pages"
-    search_over_cap "$pages" && AGENT_DECIDED_OVER_CAP=true
-  fi
-  local lane_id="$AGENT_DECIDED_LANE_ID" over_cap="$AGENT_DECIDED_OVER_CAP" unconfirmed="$AGENT_DECIDED_UNCONFIRMED"
-  out="$(jq -s -r --arg label "$AGENT_DECIDED_LABEL" --arg opener "$AGENT_DECISION_OPENER" --arg lane "$lane_id" \
-    --argjson cutoff "$cutoff" --argjson capped "$over_cap" --arg unconfirmed "$unconfirmed" "$AGENT_DECIDED_JQ" "$pages" 2>/dev/null)" || {
-    unreadable agent-decided "could not parse the agent-decided search pages"
-    return
-  }
-  echo "$out"
-  [[ -n "$lane_id" ]] ||
-    echo "  no lane identity (merge.agent-identity in docs/conventions/pr-pipeline.yaml, or --lane-identity): issues are listed without links"
-  if [[ -n "$stamp" ]]; then
-    if grep -q '^  PARTIAL:' <<<"$out"; then
-      echo "  agent_decided_at not advanced: this read is PARTIAL"
-    elif ! save_bookmark "$stamp" "$(from_epoch "$NOW_EPOCH")"; then
-      echo "  agent_decided_at not saved under the data dir; the next run reads back to this cutoff"
-    fi
-  fi
-  echo
-}
-
 LANES_PARTIAL=0
 LANE_RUNS_SHORT=0
 CALLER_JOB_RE='^([A-Za-z0-9][A-Za-z0-9 -]*) / '
@@ -2827,7 +2724,6 @@ print_cost() {
   print_telemetry
   print_stranded
   print_landed
-  print_agent_decided
   print_lanes
   print_touches
   print_cost
