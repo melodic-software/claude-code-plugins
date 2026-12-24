@@ -259,7 +259,7 @@ def _dependabot_policy(owner: str, name: str, sha: str) -> Any:
         else None
     )
     try:
-        return json.loads(text) if text is not None else None
+        return None if text is None else json.loads(text)
     except ValueError:
         return None
 

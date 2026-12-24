@@ -6,11 +6,14 @@ const RESET = /^[0-9]{9,12}$/;
 const PRE_RECORD_DEFER_TEXT = /\bcause=defer reset=([0-9]{9,12})\b/;
 
 const poolOk = (pool) => pool === null || pool === "*" || slug(pool);
-const resetOk = (reset) => reset === null || (Number.isSafeInteger(reset) && RESET.test(String(reset)));
+const resetOk = (reset) =>
+  reset === null || (Number.isSafeInteger(reset) && RESET.test(String(reset)));
 
 export function stopRecordLine({ pool = null, cause, reset = null }) {
   if (!slug(cause) || !poolOk(pool) || !resetOk(reset)) {
-    throw new Error(`a stop record takes a slug cause, a slug or "*" pool or null, and an epoch-second reset or null; got ${JSON.stringify({ pool, cause, reset })}`);
+    throw new Error(
+      `a stop record takes a slug cause, a slug or "*" pool or null, and an epoch-second reset or null; got ${JSON.stringify({ pool, cause, reset })}`,
+    );
   }
   return `::notice title=${STOP_RECORD_TITLE}::${JSON.stringify({ pool, cause, reset })}`;
 }

@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+
 import { resolveBash } from "./exec-bash.mjs";
 
 function key(p) {
@@ -25,11 +26,7 @@ const skippedRelay = resolveBash(
 );
 assert.equal(key(skippedRelay), key(gitBin));
 
-const named = resolveBash(
-  { CLAUDE_CODE_GIT_BASH_PATH: gitUsr },
-  "win32",
-  exists,
-);
+const named = resolveBash({ CLAUDE_CODE_GIT_BASH_PATH: gitUsr }, "win32", exists);
 assert.equal(key(named), key(gitUsr));
 
 const rejected = resolveBash(
@@ -74,11 +71,16 @@ assert.equal(
   resolveBash({ PATH: "/opt/none" }, "linux", existsIn("/bin/bash", "/usr/bin/bash")),
   "/bin/bash",
 );
-assert.equal(resolveBash({ PATH: "/opt/none" }, "linux", existsIn("/usr/bin/bash")), "/usr/bin/bash");
+assert.equal(
+  resolveBash({ PATH: "/opt/none" }, "linux", existsIn("/usr/bin/bash")),
+  "/usr/bin/bash",
+);
 
 const scoop = "D:\\scoop\\apps\\git\\current\\bin\\bash.exe";
 assert.equal(
-  key(resolveBash({ PATH: "C:\\Tools;D:\\scoop\\apps\\git\\current\\bin" }, "win32", existsIn(scoop))),
+  key(
+    resolveBash({ PATH: "C:\\Tools;D:\\scoop\\apps\\git\\current\\bin" }, "win32", existsIn(scoop)),
+  ),
   key(scoop),
 );
 

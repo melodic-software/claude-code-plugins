@@ -389,4 +389,33 @@ c_lwf="$(verdict_in manifest m-landed-stale-lock "$MAN_MAT_LWF")"
 assert_eq "rubric matrix (landed-work-failed): reap and cleanup agree" "$(verdict_in worktree m-landed-stale-lock "$REAP_MAT_LWF")" "$c_lwf"
 assert_eq "rubric matrix (landed-work-failed): verdict is keep landed-work-failed" "keep landed-work-failed" "$c_lwf"
 
+IFS=$'\t' read -r REPO_GONE _ORG_GONE < <(mkrepo_with_origin) || exit 2
+ROOT_GONE="$TEST_TMPDIR/root-gone"
+CFG_GONE="$TEST_TMPDIR/cfg-gone"
+GONE_LANDED_AT=$((NOW_BASE - 5 * 3600))
+WT_GONE="$ROOT_GONE/wt-gone"
+mkdir -p "$ROOT_GONE" "$CFG_GONE"
+add_wt "$REPO_GONE" feat/gone "$WT_GONE"
+commit_at "$WT_GONE" g.txt g g "$GONE_LANDED_AT"
+git -C "$WT_GONE" push -q -u origin feat/gone feat/gone:main >/dev/null 2>&1
+git -C "$WT_GONE" push -q origin --delete feat/gone >/dev/null 2>&1
+age_wt "$WT_GONE" "$GONE_LANDED_AT"
+printf '{"pluginConfigs":{"source-control@melodic-software":{"options":{"worktree_gone_after_hours":2}}}}\n' >"$CFG_GONE/settings.json"
+
+gone_verdict() {
+  local man="$TEST_TMPDIR/man-gone.jsonl"
+  clean_env "$NOW_BASE" --root "$ROOT_GONE" --dry-run --no-log --no-pr-proof --manifest "$man" "$@" >/dev/null 2>&1
+  verdict_in manifest wt-gone "$man"
+}
+assert_eq "gone upstream: the fixture's upstream reads as gone" "[gone]" \
+  "$(git -C "$REPO_GONE" for-each-ref --format='%(upstream:track)' refs/heads/feat/gone)"
+assert_eq "gone upstream, option unset: a 5 h old commit is kept" "keep under-age" "$(gone_verdict)"
+assert_eq "gone upstream, option unset: --reap-after-hours sets the age" "remove landed" "$(gone_verdict --reap-after-hours 4)"
+assert_eq "gone upstream, WORKTREE_GONE_AFTER_HOURS below the commit age: removed" "remove landed" \
+  "$(WORKTREE_GONE_AFTER_HOURS=2 gone_verdict)"
+assert_eq "gone upstream, WORKTREE_GONE_AFTER_HOURS above the commit age: kept" "keep under-age" \
+  "$(WORKTREE_GONE_AFTER_HOURS=6 gone_verdict --reap-after-hours 4)"
+assert_eq "gone upstream, worktree_gone_after_hours in settings.json: removed" "remove landed" \
+  "$(CLAUDE_CONFIG_DIR="$CFG_GONE" gone_verdict)"
+
 [[ $FAILED -eq 0 ]] || exit 1

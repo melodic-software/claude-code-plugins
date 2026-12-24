@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
 import { UNSAFE } from "./lib/text.mjs";
 
 const LANE_AUTHORS = new Set(["github-actions[bot]", "github-actions"]);
@@ -15,7 +16,9 @@ const lines = (body) => body.split(/\r?\n/u);
 
 export function laneOf(row) {
   if (!row || typeof row.body !== "string" || !LANE_AUTHORS.has(row.author)) return null;
-  const last = lines(row.body).filter((line) => line.trim() !== "").at(-1);
+  const last = lines(row.body)
+    .filter((line) => line.trim() !== "")
+    .at(-1);
   return last?.trim().match(FOOTER)?.[1] ?? null;
 }
 
@@ -85,14 +88,23 @@ function main(argv) {
   try {
     text = readFileSync(fromFile ? argv[1] : 0, "utf8");
   } catch (error) {
-    process.stderr.write(`uncovered-rules: cannot read the input: ${error.code ?? error.message}\n`);
+    process.stderr.write(
+      `uncovered-rules: cannot read the input: ${error.code ?? error.message}\n`,
+    );
     return 2;
   }
   const { rows, skipped, truncated } = parseRows(text);
   for (const found of uncoveredRules(rows)) process.stdout.write(`${JSON.stringify(found)}\n`);
-  if (skipped) process.stderr.write(`uncovered-rules: skipped ${skipped} line(s) that are not a JSON object\n`);
-  if (truncated) process.stderr.write("uncovered-rules: the input was truncated; rules past the cap were not read\n");
+  if (skipped)
+    process.stderr.write(
+      `uncovered-rules: skipped ${skipped} line(s) that are not a JSON object\n`,
+    );
+  if (truncated)
+    process.stderr.write(
+      "uncovered-rules: the input was truncated; rules past the cap were not read\n",
+    );
   return 0;
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href)
+  process.exitCode = main(process.argv.slice(2));

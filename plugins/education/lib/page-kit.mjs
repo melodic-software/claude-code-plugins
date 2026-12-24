@@ -1,10 +1,14 @@
-
 import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { escapeHtml, stampPage, validateRenderedPage } from "./html-escape.mjs";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "./plugin-options.mjs";
+import {
+  managedSettingsFiles,
+  OptionsError,
+  readOperatorOptions,
+  resolveInstall,
+} from "./plugin-options.mjs";
 import { findRoot, resolveBranding } from "./view-settings.mjs";
 
 export { stampPage };
@@ -18,14 +22,21 @@ const REPORT_BRAND_CSS = [
 ].join("\n");
 
 function readBrandingOption(explicitOption) {
-  if (typeof explicitOption === "string" && explicitOption !== "" && !/^\$\{user_config\./.test(explicitOption)) {
+  if (
+    typeof explicitOption === "string" &&
+    explicitOption !== "" &&
+    !/^\$\{user_config\./.test(explicitOption)
+  ) {
     return explicitOption;
   }
   if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
     return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
   }
   try {
-    return readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+    return (
+      readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
+        .branding?.value ?? null
+    );
   } catch (err) {
     if (err instanceof OptionsError) {
       process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
@@ -36,12 +47,18 @@ function readBrandingOption(explicitOption) {
 }
 
 function readTokensCss() {
-  return readFileSync(TOKENS_URL, "utf8").replace(/\r\n?/g, "\n").replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "").trim();
+  return readFileSync(TOKENS_URL, "utf8")
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "")
+    .trim();
 }
 
 export function loadBranding(brandingOption) {
   const tokens = readTokensCss();
-  const branding = resolveBranding({ userConfig: readBrandingOption(brandingOption), projectRoot: findRoot() });
+  const branding = resolveBranding({
+    userConfig: readBrandingOption(brandingOption),
+    projectRoot: findRoot(),
+  });
   for (const notice of branding.notices) {
     process.stderr.write(`notice: ${notice.text}\n`);
   }
@@ -53,15 +70,21 @@ export function reportBranding({ brandingOption = null } = {}) {
   const logo = branding?.logo;
   const parts = [];
   if (logo?.kind === "image") {
-    parts.push(`<p class="rv-brand-mark rv-logo" title="${escapeHtml(logo.label || "Brand logo")}"></p>`);
+    parts.push(
+      `<p class="rv-brand-mark rv-logo" title="${escapeHtml(logo.label || "Brand logo")}"></p>`,
+    );
   } else if (logo?.kind === "svg") {
-    process.stderr.write("notice: branding logo: static report pages embed PNG or JPEG logos only; SVG logo omitted\n");
+    process.stderr.write(
+      "notice: branding logo: static report pages embed PNG or JPEG logos only; SVG logo omitted\n",
+    );
   }
   if (logo?.label) {
     parts.push(`<p class="rv-brand-label">${escapeHtml(logo.label)}</p>`);
   }
   const barHtml = parts.length ? `<section class="rv-bar">${parts.join("")}</section>\n` : "";
-  const extraCss = [barHtml ? REPORT_BRAND_CSS : "", branding?.css ?? ""].filter(Boolean).join("\n");
+  const extraCss = [barHtml ? REPORT_BRAND_CSS : "", branding?.css ?? ""]
+    .filter(Boolean)
+    .join("\n");
   return { tokens, extraCss, barHtml };
 }
 

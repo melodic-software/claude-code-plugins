@@ -11,9 +11,10 @@ forms", "Resolving repositories", "Fan-out" and "Merging findings". What differs
   The pass reads the clone's working tree, not `origin/HEAD`, because the scan baseline is the
   target's HEAD plus a digest of the files on disk, and the delegates read what is on disk.
 - **A delegate that accepts a target is given that repository**:
-  `/harness-config:audit-instructions` and `/harness-memory:audit` both take `--repo <clone root>`.
-  A delegate that takes no target (`/harness-config:audit`, `audit-permission-state`,
-  `audit-permission-grants`, `audit-prompting-postures`) reads the active project only. It runs
+  `/harness-config:audit-instructions`, `/harness-config:audit-permission-state` and
+  `/harness-memory:audit` take `--repo <clone root>`.
+  A delegate that takes no target (`/harness-config:audit`, `audit-permission-grants`,
+  `audit-prompting-postures`) reads the active project only. It runs
   only in the active project's pass, when that project is selected, and every other repository's
   pass lists its lane in `skipped` with the reason `delegate takes no target`. Running it there
   would attribute the active project's findings to the wrong repository, as

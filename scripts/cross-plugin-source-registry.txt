@@ -154,30 +154,10 @@ lib/check-lib.sh
 # BEGIN GENERATED: scripts/sync-shared-copies.sh
 # Derived from scripts/shared-copies.txt and scripts/shared-copy-parts.txt by scripts/sync-shared-copies.sh.
 # Do not edit manually between these markers.
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/html-escape.mjs.
-lib/html-escape.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/html-escape.mjs -> plugins/*/lib/html-escape.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/context-zone.sh.
 scripts/context-zone.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/context-zone.sh -> plugins/*/scripts/context-zone.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/context-zone.fixtures.mjs.
-scripts/context-zone.fixtures.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/context-zone.fixtures.mjs -> plugins/*/scripts/context-zone.fixtures.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/index-regen.sh -> plugins/discovery/scripts/index-regen.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/resolve-convention-pattern.sh -> plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/source-control/lib/resolve-convention-pattern.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/standards-checkout.sh -> plugins/guardrails/hooks/standards-checkout.sh plugins/guardrails/lib/standards-checkout.sh plugins/source-control/lib/standards-checkout.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/automation-conventions.sh -> plugins/guardrails/hooks/automation-conventions.sh plugins/source-control/lib/automation-conventions.sh plugins/guardrails/lib/automation-conventions.sh plugins/source-control/lefthook/lib/automation-conventions.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/automation-conventions-query.jq -> plugins/guardrails/hooks/automation-conventions-query.jq plugins/source-control/lib/automation-conventions-query.jq plugins/guardrails/lib/automation-conventions-query.jq plugins/source-control/lefthook/lib/automation-conventions-query.jq
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/automation-conventions-query.mjs -> plugins/guardrails/hooks/automation-conventions-query.mjs plugins/source-control/lib/automation-conventions-query.mjs plugins/guardrails/lib/automation-conventions-query.mjs plugins/source-control/lefthook/lib/automation-conventions-query.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.awk.
 lib/yaml-subset.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.awk.
@@ -186,20 +166,10 @@ skills/setup/scripts/yaml-subset.awk
 scripts/yaml-subset.awk
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/yaml-subset.awk -> plugins/guardrails/hooks/yaml-subset.awk plugins/*/lib/yaml-subset.awk plugins/harness-memory/skills/audit/scripts/yaml-subset.awk plugins/session-flow/skills/retro/scripts/yaml-subset.awk plugins/*/skills/setup/scripts/yaml-subset.awk plugins/docs-hygiene/skills/audit-noise/scripts/lib/yaml-subset.awk plugins/*/scripts/yaml-subset.awk plugins/work-items/skills/triage/scripts/yaml-subset.awk plugins/harness-ops/skills/lanes/scripts/lib/yaml-subset.awk plugins/education/skills/explain/scripts/yaml-subset.awk plugins/source-control/scripts/lib/yaml-subset.awk plugins/source-control/skills/pull-request/scripts/yaml-subset.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/spawn_noise.py.
-lib/spawn_noise.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/spawn_noise.py -> plugins/*/lib/spawn_noise.py
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/pydeps.py.
 scripts/pydeps.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/pydeps.py -> plugins/*/scripts/pydeps.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/install-python-deps.sh -> plugins/animation/hooks/install-python-deps.sh plugins/explainer-video/hooks/install-python-deps.sh plugins/speech/hooks/install-python-deps.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-enabled.sh.
-hooks/hook-enabled.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-enabled.sh -> plugins/*/hooks/hook-enabled.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/docs-raw.sh.
 scripts/docs-raw.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -212,84 +182,20 @@ lib/docs-cache-notes.sh -> plugins/*/scripts/docs-cache-notes.sh
 scripts/docs-cache-notes.jq
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/docs-cache-notes.jq -> plugins/*/scripts/docs-cache-notes.jq
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/docs-fetcher-gate.mjs.
-lib/docs-fetcher-gate.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/docs-fetcher-gate.mjs -> plugins/*/lib/docs-fetcher-gate.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/docs-lookup-procedure.md.
-reference/docs-lookup-procedure.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/docs-lookup-procedure.md -> plugins/*/reference/docs-lookup-procedure.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards.sh.
-scripts/org-standards.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/org-standards.sh -> plugins/*/scripts/org-standards.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-checkout.sh.
-scripts/org-standards-checkout.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/org-standards-checkout.sh -> plugins/*/scripts/org-standards-checkout.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-index.awk.
-scripts/org-standards-index.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/org-standards-index.awk -> plugins/*/scripts/org-standards-index.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-citations.awk.
-scripts/org-standards-citations.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/org-standards-citations.awk -> plugins/*/scripts/org-standards-citations.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/org-standards-records.awk.
-scripts/org-standards-records.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/org-standards-records.awk -> plugins/*/scripts/org-standards-records.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-docs/contracts/enforcement-ladder/README.md -> plugins/review/context/enforcement-ladder.md plugins/session-flow/skills/retro/reference/enforcement-ladder.md plugins/harness-config/skills/audit-automation-gaps/context/enforcement-ladder.md plugins/architecture/skills/improve/research/enforcement-ladder.md plugins/corrections/skills/codify/reference/enforcement-ladder.md plugins/formal-verification/skills/specify/reference/enforcement-ladder.md
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/detector-findings/README.md.
 reference/detector-findings.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 docs/contracts/detector-findings/README.md -> plugins/*/reference/detector-findings.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/run-reviewed-code/README.md.
-reference/run-reviewed-code.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-docs/contracts/run-reviewed-code/README.md -> plugins/*/reference/run-reviewed-code.md
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/ecosystem-resolution/ecosystem-org-record.sh.
 reference/ecosystem-org-record.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 docs/contracts/ecosystem-resolution/ecosystem-org-record.sh -> plugins/*/reference/ecosystem-org-record.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/pr-scope-budget/README.md.
-reference/pr-scope-budget.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-docs/contracts/pr-scope-budget/README.md -> plugins/*/reference/pr-scope-budget.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/resolve-convention-home.sh.
-lib/resolve-convention-home.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/resolve-convention-home.sh -> plugins/*/lib/resolve-convention-home.sh plugins/guardrails/hooks/resolve-convention-home.sh plugins/source-control/skills/pull-request/scripts/resolve-convention-home.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/parse-concern-value.sh.
-skills/setup/scripts/parse-concern-value.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/parse-concern-value.sh.
-scripts/parse-concern-value.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/parse-concern-value.sh.
-lib/parse-concern-value.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/parse-concern-value.sh -> plugins/harness-memory/skills/audit/scripts/parse-concern-value.sh plugins/session-flow/skills/retro/scripts/parse-concern-value.sh plugins/*/skills/setup/scripts/parse-concern-value.sh plugins/docs-hygiene/skills/audit-noise/scripts/lib/parse-concern-value.sh plugins/work-items/skills/triage/scripts/parse-concern-value.sh plugins/harness-ops/skills/lanes/scripts/lib/parse-concern-value.sh plugins/education/skills/explain/scripts/parse-concern-value.sh plugins/*/scripts/parse-concern-value.sh plugins/*/lib/parse-concern-value.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/config-root.sh.
-lib/config-root.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/config-root.sh -> plugins/*/lib/config-root.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/check-retirements.sh.
-lib/check-retirements.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/check-retirements.sh -> plugins/*/lib/check-retirements.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/transcript_reader.py.
 lib/transcript_reader.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/transcript_reader.py -> plugins/session-flow/scripts/transcript_reader.py plugins/*/lib/transcript_reader.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session_record.py -> plugins/session-flow/scripts/session_record.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/transcript_values.py -> plugins/session-flow/scripts/transcript_values.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/transcript_sources.py.
-lib/transcript_sources.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/transcript_sources.py -> plugins/session-flow/scripts/transcript_sources.py plugins/*/lib/transcript_sources.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/transcript_limits.py -> plugins/session-flow/scripts/transcript_limits.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -300,22 +206,6 @@ lib/transcript_run.py -> plugins/session-flow/scripts/transcript_run.py
 lib/ratchet.py -> plugins/performance/scripts/ratchet.py plugins/toolchain/skills/ratchet/scripts/ratchet.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/rewrite-guard.sh -> plugins/testing-hooks/hooks/rewrite-guard.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/prerequisites.mjs.
-lib/prerequisites.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/prerequisites.mjs -> plugins/*/lib/prerequisites.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/prerequisites-manifest.mjs.
-lib/prerequisites-manifest.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/prerequisites-manifest.mjs -> plugins/*/lib/prerequisites-manifest.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/prerequisites.sh.
-lib/prerequisites.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/prerequisites.sh -> plugins/*/lib/prerequisites.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/prerequisites.ps1.
-lib/prerequisites.ps1
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/prerequisites.ps1 -> plugins/*/lib/prerequisites.ps1
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/session-bridge/session_bridge.py.
 view-bridge/session_bridge.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -324,20 +214,12 @@ lib/session-bridge/session_bridge.py -> plugins/planning/surface/session_bridge.
 view-bridge/watch.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/session-bridge/watch.sh -> plugins/planning/surface/watch.sh plugins/planning/shared/watch.sh plugins/*/view-bridge/watch.sh plugins/prototype/notes-bridge/watch.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/session-bridge/wake.sh.
-view-bridge/wake.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session-bridge/wake.sh -> plugins/planning/surface/wake.sh plugins/planning/shared/wake.sh plugins/*/view-bridge/wake.sh plugins/prototype/notes-bridge/wake.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/yaml_subset.py -> plugins/code-metrics/scripts/yaml_subset.py plugins/planning/surface/yaml_subset.py plugins/disk-hygiene/lib/yaml_subset.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/ui-feedback/notes_bridge.py -> plugins/prototype/notes-bridge/notes_bridge.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/ui-feedback/notes-bridge.sh -> plugins/prototype/notes-bridge/notes-bridge.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/host.html -> plugins/prototype/notes-bridge/host.html
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/ui-feedback/host.mjs -> plugins/prototype/notes-bridge/host.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/ui-feedback/proto-pin.js -> plugins/prototype/notes-bridge/proto-pin.js plugins/planning/shared/web/proto-pin.js
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -368,18 +250,6 @@ lib/view-runtime.js -> plugins/*/lib/view-runtime.js
 hooks/hook-json.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/hook-json.sh -> plugins/*/hooks/hook-json.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-telemetry.sh.
-hooks/hook-telemetry.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-telemetry.sh -> plugins/*/hooks/hook-telemetry.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-stdin.sh.
-hooks/hook-stdin.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-stdin.sh -> plugins/*/hooks/hook-stdin.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-path.sh.
-hooks/hook-path.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-path.sh -> plugins/*/hooks/hook-path.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-file-path.sh.
 hooks/hook-file-path.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -400,24 +270,12 @@ lib/hook-bash-parse.jq -> plugins/*/hooks/hook-bash-parse.jq plugins/repo-hygien
 hooks/hook-bash-parse-zsh.jq
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/hook-bash-parse-zsh.jq -> plugins/*/hooks/hook-bash-parse-zsh.jq plugins/repo-hygiene/skills/clean/scripts/hook-bash-parse-zsh.jq
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-git-parse.sh.
-hooks/hook-git-parse.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-git-parse.sh -> plugins/*/hooks/hook-git-parse.sh plugins/repo-hygiene/skills/clean/scripts/hook-git-parse.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/mermaid-gate.mjs.
 lib/mermaid-gate.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/mermaid-gate.mjs -> plugins/*/lib/mermaid-gate.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/write-snapshot.mjs -> plugins/rate-limits/lib/write-snapshot.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/publish-gate.mjs.
-lib/publish-gate.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/publish-gate.mjs -> plugins/*/lib/publish-gate.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/view-settings.mjs.
-lib/view-settings.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/view-settings.mjs -> plugins/*/lib/view-settings.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.mjs.
 lib/yaml-subset.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/yaml-subset.mjs.
@@ -426,8 +284,6 @@ scripts/lib/yaml-subset.mjs
 lib/yaml-subset.mjs -> plugins/*/lib/yaml-subset.mjs plugins/*/scripts/lib/yaml-subset.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/telemetry-body-gate.sh -> plugins/work-items/scripts/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/source-control/skills/babysit-loop/scripts/telemetry-body-gate.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/suppression_lex.py -> plugins/code-metrics/skills/audit-suppressions/scripts/suppression_lex.py plugins/toolchain/skills/ratchet/scripts/suppression_lex.py
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/installed.mjs.
 scripts/lib/installed.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -448,58 +304,16 @@ lib/setup-apply-schema.mjs -> plugins/*/lib/setup-apply-schema.mjs
 reference/setup-apply.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/setup-apply.md -> plugins/*/reference/setup-apply.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/redact.py.
-scripts/redact.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/redact.py.
-lib/redact.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/redact.py -> plugins/*/scripts/redact.py plugins/corrections/tools/findings-buffer/lib/redact.py plugins/*/lib/redact.py plugins/source-control/tools/reviewer-media/lib/redact.py
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/publish.py.
-lib/publish.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/publish.py -> plugins/session-flow/scripts/publish.py plugins/*/lib/publish.py
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/plugin-options.mjs.
 lib/plugin-options.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/plugin-options.mjs -> plugins/source-control/skills/babysit-loop/scripts/operator-options.mjs plugins/corrections/scripts/lib/plugin-options.mjs plugins/toolchain/hooks/plugin-options.mjs plugins/*/lib/plugin-options.mjs plugins/source-control/skills/pull-request/scripts/plugin-options.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/confirm-verdict.sh -> plugins/verification/scripts/confirm-verdict.sh plugins/source-control/skills/pull-request/scripts/confirm-verdict.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/check-lib.sh.
-lib/git-hooks/check-lib.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/check-lib.sh -> plugins/*/lib/git-hooks/check-lib.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/missing-tool.sh.
-lib/git-hooks/missing-tool.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/missing-tool.sh -> plugins/*/lib/git-hooks/missing-tool.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/standards-check-lib.sh.
-lib/git-hooks/standards-check-lib.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/standards-check-lib.sh -> plugins/*/lib/git-hooks/standards-check-lib.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/changed-ranges.awk.
-lib/git-hooks/changed-ranges.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/changed-ranges.awk -> plugins/*/lib/git-hooks/changed-ranges.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/nul-blob-paths.awk.
-lib/git-hooks/nul-blob-paths.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/nul-blob-paths.awk -> plugins/*/lib/git-hooks/nul-blob-paths.awk
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/git-hooks/resolve-tool.sh.
-lib/git-hooks/resolve-tool.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/resolve-tool.sh -> plugins/*/lib/git-hooks/resolve-tool.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/git-hooks/git-hook-decisions.md -> plugins/spelling/skills/setup/reference/git-hook-decisions.md plugins/python-format/skills/setup/reference/git-hook-decisions.md plugins/bash-format/skills/setup/reference/git-hook-decisions.md plugins/go-format/skills/setup/reference/git-hook-decisions.md plugins/javascript-format/skills/setup/reference/git-hook-decisions.md plugins/markdown-format/skills/setup/reference/git-hook-decisions.md plugins/powershell-format/skills/setup/reference/git-hook-decisions.md plugins/actionlint/skills/setup/reference/git-hook-decisions.md plugins/instruction-placement/skills/setup/reference/git-hook-decisions.md plugins/code-tidying/skills/setup/reference/git-hook-decisions.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/check-convention-facts.mjs -> plugins/developer-experience/lib/check-convention-facts.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/one-way-doors.md.
 reference/one-way-doors.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/one-way-doors.md -> plugins/*/reference/one-way-doors.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/issue-house-style.md.
-reference/issue-house-style.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/issue-house-style.md -> plugins/*/reference/issue-house-style.md
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/node-or-skip.sh.
 lib/node-or-skip.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -508,22 +322,6 @@ lib/node-or-skip.sh -> plugins/*/lib/node-or-skip.sh
 lib/node-or-skip.ps1
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/node-or-skip.ps1 -> plugins/*/lib/node-or-skip.ps1
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/read-verification.sh.
-lib/read-verification.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/read-verification.sh -> plugins/*/lib/read-verification.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/default-branch-file.sh.
-lib/default-branch-file.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/default-branch-file.sh -> plugins/*/lib/default-branch-file.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/plugin-reconfiguration/README.md.
-reference/plugin-reconfiguration.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-docs/contracts/plugin-reconfiguration/README.md -> plugins/*/reference/plugin-reconfiguration.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: .github/scripts/lib/lane-binding.mjs.
-lib/lane-binding.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-.github/scripts/lib/lane-binding.mjs -> plugins/*/lib/lane-binding.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/vendor-update.sh -> plugins/playbooks/skills/boris/scripts/vendor-update.sh plugins/playbooks/skills/skill-authoring/scripts/vendor-update.sh plugins/playwright/skills/playwright/scripts/vendor-update.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/scope-resolve.sh.
@@ -534,16 +332,6 @@ lib/scope-resolve.sh -> plugins/*/scripts/scope-resolve.sh
 scripts/worktree-root-resolve.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/worktree-root-resolve.sh -> plugins/*/scripts/worktree-root-resolve.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-test-sink.sh.
-hooks/hook-test-sink.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-test-sink.sh -> plugins/*/hooks/hook-test-sink.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-test-helpers.sh -> plugins/plugin-diagnostics/hooks/plugin-diagnostics-test-helpers.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/plugin_cache_versions.py.
-lib/plugin_cache_versions.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/plugin_cache_versions.py -> plugins/*/lib/plugin_cache_versions.py
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/claude_projects.py.
 lib/claude_projects.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -563,39 +351,13 @@ lib/media-render/media_sheet.py -> plugins/explainer-video/scripts/media_sheet.p
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/media-render/media_size.py -> plugins/explainer-video/scripts/media_size.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/media-render/media_timeline.py -> plugins/explainer-video/scripts/media_timeline.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/media-render/media_verify.py -> plugins/explainer-video/scripts/media_verify.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/media-render/media_templates/__init__.py -> plugins/explainer-video/scripts/media_templates/__init__.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/media-render/media_templates/frames.css -> plugins/explainer-video/scripts/media_templates/frames.css
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: vendor/gitleaks/gitleaks-rules.json.
-vendor/gitleaks/gitleaks-rules.json
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-vendor/gitleaks/gitleaks-rules.json -> plugins/*/vendor/gitleaks/gitleaks-rules.json plugins/corrections/tools/findings-buffer/vendor/gitleaks/gitleaks-rules.json plugins/source-control/tools/reviewer-media/vendor/gitleaks/gitleaks-rules.json
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/enabled-plugin-roots.mjs.
-lib/enabled-plugin-roots.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/enabled-plugin-roots.mjs -> plugins/*/lib/enabled-plugin-roots.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/lane-instance-collision-check.md -> plugins/source-control/skills/babysit-loop/reference/lane-instance-collision-check.md plugins/work-items/skills/work-loop/reference/lane-instance-collision-check.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/paused-wait.md -> plugins/source-control/skills/babysit-loop/reference/paused-wait.md plugins/work-items/skills/work-loop/reference/paused-wait.md
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/cli-version-check.mjs.
-lib/cli-version-check.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/cli-version-check.mjs -> plugins/*/lib/cli-version-check.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/config-cascade/locations.md.
 reference/config-locations.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 docs/contracts/config-cascade/locations.md -> plugins/*/reference/config-locations.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/target-repo.sh -> plugins/source-control/skills/pull-request/scripts/target-repo.sh plugins/work-items/tools/work-item-tracker/adapters/github/target-repo.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/mod-load-check.sh.
-lib/mod-load-check.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/mod-load-check.sh -> plugins/*/lib/mod-load-check.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-registration-check.sh.
 lib/hook-registration-check.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -603,55 +365,13 @@ lib/hook-registration-check.sh -> plugins/*/lib/hook-registration-check.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/merge-readiness-target.sh -> plugins/guardrails/hooks/merge-readiness-target.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-target.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/merge-readiness-threads.sh -> plugins/guardrails/hooks/merge-readiness-threads.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-threads.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/merge-readiness-binding.sh -> plugins/guardrails/hooks/merge-readiness-binding.sh plugins/source-control/skills/pull-request/scripts/merge-readiness-binding.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/merge-hold-labels.json -> plugins/guardrails/hooks/merge-hold-labels.json plugins/source-control/skills/pull-request/scripts/merge-hold-labels.json
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/session-attended.env.
-hooks/session-attended.env
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session-attended.env -> plugins/*/hooks/session-attended.env plugins/planning/lib/session-attended.env
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/session-attended.sh -> plugins/session-flow/hooks/session-attended.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/session-attended.mjs -> plugins/fleet/hooks/session-attended.mjs plugins/planning/lib/session-attended.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/chat-surface.sh.
-lib/chat-surface.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/chat-surface.sh -> plugins/*/lib/chat-surface.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/chat-surface.env.
-lib/chat-surface.env
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/chat-surface.env -> plugins/*/lib/chat-surface.env
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/mod-hook-enabled.ts.
-hooks/mod-hook-enabled.ts
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/mod-hook-enabled.ts -> plugins/*/hooks/mod-hook-enabled.ts
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/hook-enabled.mjs.
-lib/hook-enabled.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/hook-enabled.mjs -> plugins/*/lib/hook-enabled.mjs
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/gh.sh.
-lib/gh.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/gh.sh -> plugins/*/lib/gh.sh plugins/guardrails/hooks/gh.sh plugins/source-control/skills/pull-request/scripts/gh.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/gh-artifacts.sh -> plugins/source-control/lib/gh-artifacts.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/gh-reads.sh.
-lib/gh-reads.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/gh-reads.sh -> plugins/*/lib/gh-reads.sh plugins/guardrails/hooks/gh-reads.sh plugins/source-control/skills/pull-request/scripts/gh-reads.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/gh-seam-test-helpers.sh.
-lib/gh-seam-test-helpers.sh
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-lib/gh-seam-test-helpers.sh -> plugins/*/lib/gh-seam-test-helpers.sh
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/recommendation-basis.md.
 context/recommendation-basis.md
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/recommendation-basis.md -> plugins/*/context/recommendation-basis.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-docs/contracts/link-dispositions/README.md -> plugins/attribution/skills/audit/reference/dispositions.md
 # Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: lib/open-file.mjs.
 lib/open-file.mjs
 # Dedicated check: scripts/sync-shared-copies.sh --check.
@@ -692,6 +412,4 @@ view-bridge/claude_config_dir.py
 lib/claude_config_dir.py
 # Dedicated check: scripts/sync-shared-copies.sh --check.
 lib/claude_config_dir.py -> plugins/*/scripts/claude_config_dir.py plugins/planning/surface/claude_config_dir.py plugins/planning/shared/claude_config_dir.py plugins/*/view-bridge/claude_config_dir.py plugins/prototype/notes-bridge/claude_config_dir.py plugins/*/lib/claude_config_dir.py
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-.github/scripts/pr-merge/merge-holds.mjs -> plugins/source-control/lib/merge-holds.mjs
 # END GENERATED: scripts/sync-shared-copies.sh

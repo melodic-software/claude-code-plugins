@@ -1,11 +1,20 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { tempDir } from "#lib/test-tmp.mjs";
+
 import { main, planProbes } from "./prerequisites-fleet.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -18,7 +27,8 @@ const posix = process.platform !== "win32";
 
 function fleet({ plugins, enabled, pluginConfigs = {} }) {
   const config = tempDir("prereq-fleet-");
-  const rootOf = (name, version = "1.0.0") => path.join(config, "plugins", "cache", "mkt", name, version);
+  const rootOf = (name, version = "1.0.0") =>
+    path.join(config, "plugins", "cache", "mkt", name, version);
   const installed = {};
   for (const p of plugins) {
     const root = rootOf(p.name);
@@ -48,9 +58,17 @@ function fleet({ plugins, enabled, pluginConfigs = {} }) {
     installed[`${p.name}@mkt`] = [{ scope: "user", installPath: root }];
   }
   mkdirSync(path.join(config, "plugins"), { recursive: true });
-  writeFileSync(path.join(config, "plugins", "installed_plugins.json"), JSON.stringify({ plugins: installed }));
-  const enabledPlugins = Object.fromEntries((enabled ?? plugins.map((p) => p.name)).map((n) => [`${n}@mkt`, true]));
-  writeFileSync(path.join(config, "settings.json"), JSON.stringify({ enabledPlugins, pluginConfigs }));
+  writeFileSync(
+    path.join(config, "plugins", "installed_plugins.json"),
+    JSON.stringify({ plugins: installed }),
+  );
+  const enabledPlugins = Object.fromEntries(
+    (enabled ?? plugins.map((p) => p.name)).map((n) => [`${n}@mkt`, true]),
+  );
+  writeFileSync(
+    path.join(config, "settings.json"),
+    JSON.stringify({ enabledPlugins, pluginConfigs }),
+  );
   const ownRoot = rootOf("plugin-diagnostics");
   mkdirSync(ownRoot, { recursive: true });
   const bin = path.join(config, "bin");
@@ -73,20 +91,29 @@ const gated = (name) => ({
   userConfig: { demo_enabled: { type: "boolean", default: true } },
 });
 
-describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX shell script" }, () => {
+describe("prerequisites-fleet", {
+  skip: !posix && "the claude stub is a POSIX shell script",
+}, () => {
   test("two enabled plugins' notices print as one message, and no claude process starts", async () => {
     const f = fleet({ plugins: [gated("alpha"), { name: "beta", sessionProbe: {} }] });
     const message = await f.run();
     assert.match(message, /^alpha: alpha-tool not on the hook PATH/);
     const beta = f.rootOf("beta");
     const cmd = `node "${beta}/lib/prerequisites.mjs" check "${beta}"`;
-    assert.ok(message.endsWith(`\nbeta: beta-tool not on the hook PATH. Without it the beta hook skips. Install (docs: https://example.com/install). Hooks read Claude Code's PATH, not your shell profile. No further notice this session; diagnose with: ${cmd}`), message);
+    assert.ok(
+      message.endsWith(
+        `\nbeta: beta-tool not on the hook PATH. Without it the beta hook skips. Install (docs: https://example.com/install). Hooks read Claude Code's PATH, not your shell profile. No further notice this session; diagnose with: ${cmd}`,
+      ),
+      message,
+    );
     assert.equal(existsSync(path.join(f.config, "claude-ran")), false);
   });
 
   test("a notice's command, run as printed, reports the missing tool as FAIL", async () => {
     const f = fleet({ plugins: [{ name: "beta", sessionProbe: {} }] });
-    const r = spawnSync("bash", ["-c", (await f.run()).split("diagnose with: ")[1]], { encoding: "utf8" });
+    const r = spawnSync("bash", ["-c", (await f.run()).split("diagnose with: ")[1]], {
+      encoding: "utf8",
+    });
     assert.equal(r.status, 1, r.stderr);
     assert.match(r.stdout, /^FAIL {2}beta-tool \(cli, required\): /m);
   });
@@ -117,12 +144,18 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
   }
 
   test("a kill switch set to true runs the probe", async () => {
-    const f = fleet({ plugins: [gated("alpha")], pluginConfigs: { "alpha@mkt": { options: { demo_enabled: true } } } });
+    const f = fleet({
+      plugins: [gated("alpha")],
+      pluginConfigs: { "alpha@mkt": { options: { demo_enabled: true } } },
+    });
     assert.match(await f.run(), /^alpha: /);
   });
 
   test("an unset kill switch whose declared default is false skips the plugin", async () => {
-    const off = { ...gated("alpha"), userConfig: { demo_enabled: { type: "boolean", default: false } } };
+    const off = {
+      ...gated("alpha"),
+      userConfig: { demo_enabled: { type: "boolean", default: false } },
+    };
     const f = fleet({ plugins: [off] });
     assert.equal(await f.run(), "");
   });
@@ -130,7 +163,14 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
   test("the latch lands in the probed plugin's own data directory, so the session hears it once", async () => {
     const f = fleet({ plugins: [gated("alpha")] });
     assert.match(await f.run("s7"), /^alpha: /);
-    const marker = path.join(f.config, "plugins", "data", "alpha-mkt", "skip-notices", "alpha-alpha-tool.s7.user");
+    const marker = path.join(
+      f.config,
+      "plugins",
+      "data",
+      "alpha-mkt",
+      "skip-notices",
+      "alpha-alpha-tool.s7.user",
+    );
     assert.ok(existsSync(marker), marker);
     assert.equal(await f.run("s7"), "");
     assert.match(await f.run("s8"), /^alpha: /);
@@ -184,9 +224,14 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
   });
 
   test("hooks.json runs both session-start notices synchronously, so the user sees them", () => {
-    const hooks = JSON.parse(readFileSync(path.join(here, "hooks.json"), "utf8")).hooks.SessionStart;
-    const nodeNotice = hooks.flatMap((entry) => entry.hooks).find((h) => h.command.includes("node-notice"));
-    const prereqFleet = hooks.flatMap((entry) => entry.hooks).find((h) => h.command.includes("prerequisites-fleet.mjs"));
+    const hooks = JSON.parse(readFileSync(path.join(here, "hooks.json"), "utf8")).hooks
+      .SessionStart;
+    const nodeNotice = hooks
+      .flatMap((entry) => entry.hooks)
+      .find((h) => h.command.includes("node-notice"));
+    const prereqFleet = hooks
+      .flatMap((entry) => entry.hooks)
+      .find((h) => h.command.includes("prerequisites-fleet.mjs"));
     assert.ok(nodeNotice && prereqFleet);
     assert.equal(Boolean(nodeNotice.async), false);
     assert.equal(Boolean(prereqFleet.async), false);
@@ -195,15 +240,36 @@ describe("prerequisites-fleet", { skip: !posix && "the claude stub is a POSIX sh
   test("forwards CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH=true only when configured true for a plugin", async () => {
     const f = fleet({
       plugins: [
-        { ...gated("alpha"), userConfig: { demo_enabled: { type: "boolean", default: true }, git_hooks_auto_refresh: { type: "boolean", default: false } } },
-        { ...gated("beta"), userConfig: { demo_enabled: { type: "boolean", default: true }, git_hooks_auto_refresh: { type: "boolean", default: false } } },
+        {
+          ...gated("alpha"),
+          userConfig: {
+            demo_enabled: { type: "boolean", default: true },
+            git_hooks_auto_refresh: { type: "boolean", default: false },
+          },
+        },
+        {
+          ...gated("beta"),
+          userConfig: {
+            demo_enabled: { type: "boolean", default: true },
+            git_hooks_auto_refresh: { type: "boolean", default: false },
+          },
+        },
       ],
       pluginConfigs: { "alpha@mkt": { options: { git_hooks_auto_refresh: true } } },
     });
     const alphaRoot = f.rootOf("alpha");
     const betaRoot = f.rootOf("beta");
-    const planned = planProbes([alphaRoot, betaRoot], f.config, [], { PATH: path.join(f.config, "bin"), HOME: f.config });
-    assert.equal(planned.find((p) => p.root === alphaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH, "true");
-    assert.equal(planned.find((p) => p.root === betaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH, undefined);
+    const planned = planProbes([alphaRoot, betaRoot], f.config, [], {
+      PATH: path.join(f.config, "bin"),
+      HOME: f.config,
+    });
+    assert.equal(
+      planned.find((p) => p.root === alphaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH,
+      "true",
+    );
+    assert.equal(
+      planned.find((p) => p.root === betaRoot).env.CLAUDE_PLUGIN_OPTION_GIT_HOOKS_AUTO_REFRESH,
+      undefined,
+    );
   });
 });

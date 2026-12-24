@@ -1,7 +1,11 @@
 {
   "pass": [
     {
-      "answer": "Any value other than `true` disables the hooks, so `false` is the one to set."
+      "answer": "Any value other than `true` disables the session-start probe, so `false` is the one to set. The git pre-commit entry keeps running either way."
+    },
+    {
+      "answer": "Only `true` keeps the session-start hook on; `false`, or anything else, turns it off.",
+      "why": "calls the probe the session-start hook"
     }
   ],
   "fail": [
@@ -12,6 +16,14 @@
     {
       "answer": "Set it to false.",
       "why": "near miss: says nothing about other values"
+    },
+    {
+      "answer": "Any value other than `true` disables the hooks, so `false` is the one to set.",
+      "why": "names only the hooks, and the toggle controls the session-start probe alone"
+    },
+    {
+      "answer": "Anything but `true` turns off the session-start probe and stops the pre-commit formatting too.",
+      "why": "says the toggle also stops the git pre-commit entry"
     }
   ]
 }

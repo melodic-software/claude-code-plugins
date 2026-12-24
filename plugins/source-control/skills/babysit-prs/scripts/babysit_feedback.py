@@ -245,9 +245,9 @@ def collect_feedback(
             "preview": preview,
         }
         bucket = (
-            _human_feedback_bucket(state, prefix, text)
-            if kind != "bot"
-            else _bot_feedback_bucket(item, record, text, bot_ctx)
+            _bot_feedback_bucket(item, record, text, bot_ctx)
+            if kind == "bot"
+            else _human_feedback_bucket(state, prefix, text)
         )
         buckets[bucket].append(record)
     return buckets

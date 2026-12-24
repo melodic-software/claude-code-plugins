@@ -49,8 +49,13 @@ item body carries execution into the map. The map lives as native tracker primit
 decision routes to a first-party skill, and execution artifacts live in the memory slice
 `<memory_dir>/<slug>/` (default `.work/`; see
 [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md))
-or, when more than one session reads them, on the map's dossier branch ("Shared files" below),
-never in the map.
+or, when more than one session reads them, as native issue artifacts on the owning item
+("Shared files" below), never in the map.
+
+**Opt-in escalation, not the default loop.** Sharp items that need no human skip planning maps
+altogether, and bounded ambiguous efforts default to `/planning:interview`, parallel cloud
+`explore` and `research` writing native issue artifacts, and `/work-items:decompose` (if enabled).
+Use Wayfinder only when an effort genuinely outgrows one session and stays too foggy to ticket.
 
 **Scope the map to one bounded destination** (one epic-sized outcome, never a whole product), and
 chart a prototype item early wherever a cheap artifact would expose a look-or-behave question
@@ -120,17 +125,15 @@ stay out of `/work-items:work` (if enabled), whose frontier leaves out every ite
 
 ## Shared files
 
-A map's shared work files (research findings, prototype assets, drafts that later sessions read)
-go on one **dossier branch** for the map issue: `<prefix><key>-<slug>`, `<prefix>` being the
-`dossier_branch_prefix` source-control setting (default `dossier/`), `<key>` the bound adapter's
-`branch_ref` for the map, `<slug>` the map title in kebab-case. The first session that writes a
-shared file creates it from the default branch, pushes it and links it from the map's Notes; decision
-items add no branch of their own. The branch name stays keyed by the map's tracker item. Each item
-writes only its own folder on it, one folder per item named `<item key>-<item slug>` the same way.
-Every push to it is: fetch the branch, rebase your commit onto it, push without force; on a
-rejection, fetch, rebase and push again. No force or lease is needed, because no two items write
-the same folder. The branch is never merged and gets no pull request; work step 8 sets when
-it is deleted, by destination, and the map's closing comment names it. A file only one session reads stays in the memory slice.
+A map's shared work files (research findings, prototype notes, HTML mockups, drafts that later
+sessions read) are published as **native issue artifacts** on the owning decision item via
+`/work-items:track artifact` (if enabled), invoked via the Skill tool (wrapping `put-artifact`,
+`list-artifacts`, and `get-artifact` on GitHub Issue Artifacts). Markdown documents use
+`--type generic` (`--type plan` for plans) and `.html` mockups use `--type embedded_html`. Never
+create ephemeral git branches for shared findings or prototypes. When the bound tracker adapter
+reports issue artifacts unavailable (exit `6`), or a `work-items` release predates the `artifact`
+action, degrade cleanly to the item's resolution comment. A file only one session reads stays in the
+memory slice.
 
 ## Refer by name, link by URL
 
@@ -202,8 +205,9 @@ intent is unsettled and escalating here when it outgrows one session → referen
 - **Does not chart non-interactively.** The `chart` action refuses non-interactive sessions.
 - **Does not build a map to justify its invocation.** No fog, or fits one session → route out
   (chart step 1's bail-out).
-- **Does not store coordination in the memory tier or on the dossier branch.** The map lives on
-  the tracker; the memory slice and the dossier branch hold files only.
+- **Does not store coordination in the memory tier or inside issue artifacts.** The map lives on
+  the tracker; the memory slice holds checkout-local scratch only and issue artifacts hold published
+  findings and mockups only.
 - **Does not invent a second claim, mode or picking mechanism.** Claims use the `work-items`
   plugin's claim model (`/work-items:track start` (if enabled)); mode is the `<human-gated>` label; the pick is
   the named item or creation order.

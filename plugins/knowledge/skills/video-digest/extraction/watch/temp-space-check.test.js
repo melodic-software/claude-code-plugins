@@ -17,7 +17,15 @@ const GIB = 1024 ** 3;
 const TEMP = "/tmp-under-test";
 
 function spawnResult(overrides) {
-  return { success: false, code: 1, signal: null, stdout: "", stderr: "", timedOut: false, ...overrides };
+  return {
+    success: false,
+    code: 1,
+    signal: null,
+    stdout: "",
+    stderr: "",
+    timedOut: false,
+    ...overrides,
+  };
 }
 
 const probeReturning = (size) => vi.fn(async () => ({ durationSec: null, ...size }));
@@ -51,7 +59,9 @@ describe("parseSizeProbe", () => {
 
 describe("probeMediaSize", () => {
   it("parses a successful probe", async () => {
-    const spawn = vi.fn(async () => spawnResult({ success: true, code: 0, stdout: `2048${SEP}60` }));
+    const spawn = vi.fn(async () =>
+      spawnResult({ success: true, code: 0, stdout: `2048${SEP}60` }),
+    );
     expect(await probeMediaSize(URL, youtubeAdapter, { spawn, env: {} })).toEqual({
       bytes: 2048,
       durationSec: 60,
@@ -77,7 +87,9 @@ describe("estimateStagingBytes", () => {
 
   it("is unknown without a size, or for a ranged run without a duration", () => {
     expect(estimateStagingBytes({ bytes: null, durationSec: 3000 }, null)).toBeNull();
-    expect(estimateStagingBytes({ bytes: GIB, durationSec: null }, { fromSec: 0, toSec: 60 })).toBeNull();
+    expect(
+      estimateStagingBytes({ bytes: GIB, durationSec: null }, { fromSec: 0, toSec: 60 }),
+    ).toBeNull();
   });
 });
 
@@ -151,12 +163,15 @@ describe("checkTempSpace", () => {
   it.each([
     "https://www.youtube.com/playlist?list=PLabcdefghijklmnop",
     "https://www.youtube.com/@somechannel",
-  ])("never probes a URL the adapter declines (%s), leaving the refusal to acquisition", async (url) => {
-    const probe = probeReturning({ bytes: GIB });
-    const freeBytes = vi.fn(async () => 0);
-    const result = await checkTempSpace({ ...options, url }, { probe, freeBytes });
-    expect(result).toEqual({ state: "enough", message: "" });
-    expect(probe).not.toHaveBeenCalled();
-    expect(freeBytes).not.toHaveBeenCalled();
-  });
+  ])(
+    "never probes a URL the adapter declines (%s), leaving the refusal to acquisition",
+    async (url) => {
+      const probe = probeReturning({ bytes: GIB });
+      const freeBytes = vi.fn(async () => 0);
+      const result = await checkTempSpace({ ...options, url }, { probe, freeBytes });
+      expect(result).toEqual({ state: "enough", message: "" });
+      expect(probe).not.toHaveBeenCalled();
+      expect(freeBytes).not.toHaveBeenCalled();
+    },
+  );
 });
