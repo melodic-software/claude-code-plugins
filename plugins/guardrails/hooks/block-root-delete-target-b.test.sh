@@ -16,7 +16,8 @@ done <<'EOF'
 0|rm -rf build/
 0|rm -rf /tmp/x
 0|rm -rf "$TMPDIR/x"
-2|rm -rf ~/.cache/foo
+0|rm -rf ~/.cache/foo
+2|rm -rf ~/.cache/claude/foo
 2|rm -rf $HOME/x
 2|rm -rf C:/build/x
 2|rm -rf /c/build/x
@@ -491,9 +492,10 @@ rdt_ar 'find: -exec rm under the root allowed' 0 "find '$RDT_AR/child' -name x -
 rdt_ar 'find: the root itself blocks' 2 "find '$RDT_AR' -name x -delete" "$RDT_AR"
 rdt_ar 'find: a start point outside the root blocks' 2 "find '$RDT_AO/x' -delete" "$RDT_AR"
 
-expect_both 'find: . from the toplevel blocks' 2 "${RDT_CWD[@]}" --command "find . -name '*.pyc' -delete"
+expect_both 'find: . from the toplevel by name allowed' 0 "${RDT_CWD[@]}" --command "find . -name '*.pyc' -delete"
+expect_both 'find: . from the toplevel without a name blocks' 2 "${RDT_CWD[@]}" --command 'find . -mtime +3 -delete'
 expect_both 'find: no start point from the toplevel is . and blocks' 2 "${RDT_CWD[@]}" \
-  --command "find -name '*.pyc' -delete"
+  --command 'find -empty -delete'
 expect_both 'find: no start point from a subdirectory allowed' 0 --cwd "$RDT_TOP/plugins" \
   --command "find -name '*.pyc' -delete"
 expect_both 'find: a .git start point blocks' 2 "${RDT_CWD[@]}" --command 'find .git -name x -exec rm {} +'
@@ -555,7 +557,7 @@ EOF
 guard_invoke "${RDT_CWD[@]}" --command 'find /opt/nonexistent-rdt/x -delete'
 assert_exit 'find: outside the tree exits 2' 2 "$GUARD_RC"
 assert_contains 'find: the refusal names the start point' "$GUARD_ERR" "the operand '/opt/nonexistent-rdt/x'"
-guard_invoke "${RDT_CWD[@]}" --command "find . -name '*.pyc' -delete"
+guard_invoke "${RDT_CWD[@]}" --command 'find . -empty -delete'
 assert_contains 'find: the toplevel refusal names the .git it holds' "$GUARD_ERR" 'a directory holding a .git'
 
 RDT_PIPE_FORMS=(
@@ -588,7 +590,8 @@ expect_both 'pipe: a find of the scratchpad itself blocks' 2 \
 rdt_ar 'pipe: unset key, a find under the root blocks' 2 "find '$RDT_AR/child' -type f | xargs rm -rf"
 rdt_ar 'pipe: a find under the root allowed' 0 "find '$RDT_AR/child' -type f | xargs rm -rf" "$RDT_AR"
 rdt_ar 'pipe: a find of the root itself blocks' 2 "find '$RDT_AR' -name x | xargs rm -rf" "$RDT_AR"
-expect_both 'pipe: a find from the toplevel blocks' 2 "${RDT_CWD[@]}" --command "find . -name '*.pyc' | xargs rm -rf"
+expect_both 'pipe: a find by name from the toplevel allowed' 0 "${RDT_CWD[@]}" --command "find . -name '*.pyc' | xargs rm -rf"
+expect_both 'pipe: a find from the toplevel blocks' 2 "${RDT_CWD[@]}" --command 'find . -type d | xargs rm -rf'
 expect_both 'pipe: a find run from another directory is judged from there' 2 "${RDT_CWD[@]}" \
   --command 'find build -type f | env -C /opt xargs rm -rf'
 expect_both 'pipe: git ls-files inside the tree allowed' 0 "${RDT_CWD[@]}" --command 'git ls-files -z | xargs -0 rm -rf'

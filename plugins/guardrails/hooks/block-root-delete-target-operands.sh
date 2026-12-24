@@ -295,6 +295,10 @@ rdt_check_known() {
     return 1
   fi
   known=("${HOOK_BIND_VALUES[@]}")
+  if [[ "$HOOK_BIND_KIND" == mktemp ]]; then
+    for v in "${known[@]}"; do [[ "$v" == /* || "$v" == '$HOME/'* ]] || break; done
+    [[ "$v" != /* && "$v" != '$HOME/'* ]] || return 0
+  fi
   failed=(${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"})
   for v in "${known[@]}"; do
     rdt_known_paths "${v#"${3:-}"}" "$1"

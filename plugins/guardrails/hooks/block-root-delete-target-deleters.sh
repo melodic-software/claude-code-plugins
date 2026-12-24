@@ -31,6 +31,61 @@ rdt_find_roots() {
   done
 }
 
+rdt_outside_git_folder() {
+  local name pattern="$1"
+  [[ -n "$pattern" && "$pattern" != *[/\$\`\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
+  for name in .git hooks objects refs logs info worktrees modules branches lfs rebase-merge rebase-apply config HEAD index packed-refs description COMMIT_EDITMSG \
+    . 0a pack heads tags remotes origin main .work reaped; do
+    # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
+    [[ "${name,,}" != ${pattern,,} ]] || return 1
+  done
+}
+
+rdt_find_by_name() {
+  local j depth=0 not=0 hit=0 inner=1 branch=0 group_not=0 start="${2%/}" pattern
+  start="${start##*/}"
+  RDT_FIND_NAME=""
+  for ((j = $1 + 1; j < n; j++)); do
+    case "${words[j]}" in
+      '(')
+        ((depth++ == 0)) || return 1
+        group_not=$not not=0 inner=1 branch=0
+        continue
+        ;;
+      ')')
+        ((--depth == 0)) || return 1
+        ((inner && branch && ! group_not)) && hit=1
+        ;;
+      '!' | -not)
+        not=$((! not))
+        continue
+        ;;
+      -o | -or | ,)
+        if ((depth)); then
+          ((branch)) || inner=0
+          branch=0
+        else
+          hit=0
+        fi
+        ;;
+      -name | -iname)
+        j=$((j + 1))
+        pattern="${words[j]-}"
+        # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
+        [[ "${start,,}" != ${pattern,,} ]] || return 1
+        [[ "${words[j - 1]}" == -name && -z "$RDT_FIND_NAME" ]] && RDT_FIND_NAME="$pattern" || RDT_FIND_NAME=/
+        if ((! not)) && rdt_outside_git_folder "$pattern"; then
+          if ((depth)); then branch=1; else hit=1; fi
+        fi
+        ;;
+      -delete | -exec | -execdir | -ok | -okdir | -print | -print0) break ;;
+      *) ;;
+    esac
+    not=0
+  done
+  ((hit && depth == 0))
+}
+
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_OUT is read by rdt_feed_class
 rdt_find_scan() {
   local k w c key del=0 files0=0 follow=0
@@ -112,6 +167,14 @@ rdt_find_scan() {
   for ((k = 0; k < ${#sw[@]}; k++)); do
     w="${sw[k]}"
     ((follow)) && [[ -n "$w" && "$w" != */ ]] && w+=/
+    # shellcheck disable=SC1083 # false-positive: the brace is a literal in a bracket pattern
+    if ((! follow && ! files0)) && [[ -n "$w" && "$w" != *[\$\`*?[{]* ]] && ! rdt_is_root "$w" && rdt_find_by_name "$1" "$w"; then # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
+      if [[ "${w%/}" =~ ^(/var)?/tmp$ && " ${words[*]} " == *' -maxdepth 1 '* && "$RDT_FIND_NAME" =~ ^[A-Za-z0-9._*?-]+$ ]]; then
+        w="${w%/}/$RDT_FIND_NAME" sq[k]=0
+      else
+        w="${w%/}/$RDT_FOUND"
+      fi
+    fi
     key="${sq[k]}|$w"
     [[ -n "${seen[$key]+x}" ]] && continue
     seen[$key]=1

@@ -386,6 +386,12 @@ rdt_judge_pending() {
     rdt_deadline
     p="${RDT_WMAP[${targets[k]}]}"
     rdt_canon_to c "$p"
+    if [[ "$c" == */"$RDT_FOUND" ]]; then
+      # shellcheck source=block-root-delete-target-own-folders.sh
+      source "$_RDT_DIR/block-root-delete-target-own-folders.sh" || exit 70
+      rdt_found_by_name
+      continue
+    fi
     l=0
     [[ -L "${targets[k]}" ]] && l=1
     [[ ! -e "${targets[k]}" && "${tw[k]}" =~ [/\\]\.?$ ]] && l=1

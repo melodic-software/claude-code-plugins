@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+RDT_AB=""
+trap 'rm -rf "$TEST_TMPDIR" "$RDT_AB"' EXIT
+# shellcheck source=block-root-delete-target-fixtures.sh
+source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
+unset CLAUDE_CONFIG_DIR
+
+rdt_allowed_roots_fixture
+RDT_G="$RDT_AB/trees"
+RDT_S="$RDT_AB/session"
+rdt_git() { git -C "$1" -c user.name=t -c user.email=t@example.com -c commit.gpgsign=false -c core.hooksPath=/dev/null "${@:2}"; }
+rdt_repo() {
+  mkdir -p "$1/src" && git init -q "$1" && printf '.work/\n.venv/\n' >"$1/.gitignore" && echo a >"$1/src/a" &&
+    rdt_git "$1" add -A && rdt_git "$1" commit -q -m init && mkdir -p "$1/.work/arms" "$1/.venv" "$1/new" && echo n >"$1/new/n"
+}
+if ! rdt_repo "$RDT_S" || ! rdt_repo "$RDT_G/two" || ! rdt_repo "$RDT_AB/beside" ||
+  ! rdt_git "$RDT_G/two" worktree add -q "$RDT_G/linked" -b linked || ! mkdir -p "$RDT_G/linked/.work/x" "$RDT_G/plain/x" "$RDT_AH/.claude"; then
+  echo "FAIL: the repositories of this test could not be created"
+  exit 1
+fi
+jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: ["relative", "/", "~", $d]}}' >"$RDT_AH/.claude/settings.json"
+
+rdt_added() { expect_both "own folders: $1" "$2" --cwd "$RDT_S" --command "${3//@/$RDT_G}" -- "HOME=$RDT_AH" "${@:4}"; }
+while IFS='|' read -r rdt_want rdt_name rdt_cmd; do
+  rdt_added "$rdt_name" "$rdt_want" "${rdt_cmd//\\|/|}"
+done <<'EOF'
+0|an ignored folder after a cd|cd @/two && rm -rf .work/arms && ls
+0|an ignored folder beside other work|cd @/two; rm -rf .venv; git status --short
+0|an ignored folder in a linked worktree|rm -rf @/linked/.work/x
+0|an unchanged tracked folder|rm -rf @/two/src
+0|a folder that the command itself makes|mkdir -p @/two/.work/b; cp a @/two/.work/b; rm -rf @/two/.work/b
+0|a path in a worktree that does not exist yet|git worktree add @/later; rm -rf @/later/.work
+0|a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); touch $D/a; rm -rf "$D"
+2|an untracked folder|rm -rf @/two/new
+2|a repository itself|rm -rf @/two
+2|a repository itself after a cd|cd @/two && rm -rf .
+2|the git folder|rm -rf @/two/.git
+2|the additional directory itself|rm -rf @
+2|every folder of the additional directory|rm -rf @/*
+2|a folder in no repository|rm -rf @/plain
+2|a file moved in before the delete|mv src/a @/two/.work/arms/; rm -rf @/two/.work/arms
+2|a file moved to a path that does not exist yet|mv src/a @/later; rm -rf @/later
+2|a repository beside the additional directory|rm -rf @/../beside/.work
+2|a parent of a folder that mktemp makes|D=$(mktemp -d @/plain/tmpXXXX); rm -rf "$D/.."
+0|folders that find selects by name|find . -name __pycache__ -not -path './node_modules/*' -prune -exec rm -rf {} +
+0|files that find selects by a pattern|find . -type f -name '*.pyc' -delete
+0|folders that find hands to xargs by name|find . -name __pycache__ -print0 \| xargs -0 rm -rf
+0|either of two names|find . -type d \( -name __pycache__ -o -name .pytest_cache \) -prune -exec rm -rf {} +
+0|a name behind a skipped folder|find . -path ./.git -prune -o -name __pycache__ -exec rm -rf {} +
+0|a name in an unchanged folder of another repository|find @/two/src -name x -delete
+2|everything that find sees|find . -exec rm -rf {} +
+2|everything but one name|find . ! -name keep -exec rm -rf {} +
+2|everything but one name in a group|find . -not \( -name keep \) -exec rm -rf {} +
+2|one name or everything else|find . \( -name keep -o -type d \) -exec rm -rf {} +
+2|a name only before the or|find . -name keep -prune -o -exec rm -rf {} +
+2|the git folder by name|find . -name .git -exec rm -rf {} +
+2|the git folder by pattern|find . -name '.g*' -exec rm -rf {} +
+2|any name|find . -name '*' -delete
+2|the hooks folder by name|find . -name hooks -exec rm -rf {} +
+2|a name in a repository of another folder|find @/two -name x -delete
+2|a name below every worktree|find @ -name x -exec rm -rf {} +
+2|a name below the home folder|find ~ -name x -exec rm -rf {} +
+2|a name below the root|find / -name x -delete
+2|a name below the temp folder|find /tmp -name x -delete
+0|named entries of the temp folders|find /var/tmp /tmp -maxdepth 1 -name 'my-round-4*' -exec rm -rf {} +
+2|entries of the temp folder that may be Claude's|find /tmp -maxdepth 1 -name 'c*' -exec rm -rf {} +
+2|entries of the temp folder in any letter case|find /tmp -maxdepth 1 -iname 'my-round-4*' -exec rm -rf {} +
+2|a deeper name below the temp folder|find /tmp -maxdepth 2 -name 'my-round-4*' -exec rm -rf {} +
+2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +
+2|a pattern that selects the current folder|find . -name '?' -exec rm -rf {} +
+0|a cache folder|rm -rf ~/.cache/mine.abc1
+0|a folder of the npx cache|rm -rf ~/.npm/_npx/b040de3f
+0|a folder in shared memory|rm -rf /dev/shm/mine-1
+0|a folder in the Windows temp folder|rm -rf /mnt/c/Users/me/AppData/Local/Temp/mine
+2|the cache folder itself|rm -rf ~/.cache
+2|everything in the cache folder|rm -rf ~/.cache/*
+2|the cache of Claude Code|rm -rf ~/.cache/claude-cli-nodejs
+2|the npm folder|rm -rf ~/.npm
+2|a path that climbs out of the cache folder|rm -rf ~/.cache/../Documents
+2|the shared memory folder|rm -rf /dev/shm
+2|the Windows temp folder|rm -rf /mnt/c/Users/me/AppData/Local/Temp
+2|the Windows application folder|rm -rf /mnt/c/Users/me/AppData/Local/mine
+2|the home folder|rm -rf ~
+EOF
+rdt_added 'a cache variable that names the home folder' 2 'rm -rf ~/notes' "XDG_CACHE_HOME=$RDT_AH"
+rdt_added 'a cache variable that names a folder' 0 "rm -rf $RDT_AB/xdg/mine" "XDG_CACHE_HOME=$RDT_AB/xdg"
+printf '{' >"$RDT_AH/.claude/settings.json"
+rdt_added 'an unreadable settings file grants nothing' 2 'rm -rf @/two/.venv'
+mkdir -p "$RDT_S/.claude"
+jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: [$d]}}' | tee "$RDT_S/.claude/settings.json" >"$RDT_S/.claude/settings.local.json"
+rm "$RDT_AH/.claude/settings.json"
+rdt_added 'the settings files of a project grant nothing' 2 'rm -rf @/two/.venv'
+
+if ln -s "$RDT_AB/beside" "$RDT_AH/.cache-target" 2>/dev/null && mkdir -p "$RDT_AH/.cache" && ln -s "$RDT_AB/beside" "$RDT_AH/.cache/out" && [[ -L "$RDT_AH/.cache/out" ]]; then
+  rdt_added 'a link in the cache folder' 0 'rm -rf ~/.cache/out'
+  rdt_added 'a path through a link in the cache folder' 2 'rm -rf ~/.cache/out/src'
+else
+  rdt_skip "ln -s makes no real symlink on this host (2 cases)"
+fi
+
+rdt_finish

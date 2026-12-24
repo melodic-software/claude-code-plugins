@@ -1,12 +1,17 @@
-# Own worktrees and inert text in `block-root-delete-target`
+# Own folders and inert text in `block-root-delete-target`
 
-Two cases that the guard judges more closely, because a plain refusal stopped ordinary work.
+Cases that the guard judges more closely, because a plain refusal stopped ordinary work.
 
-## Another worktree of the session's repository
+One rule decides them: a delete may lose only what git holds, what git ignores, or what the same
+command made.
+
+## Another worktree or an added folder
 
 The guard allows a delete under the git toplevel of the session's folder. A recursive `rm` from the
-Bash tool also passes in another worktree of the same repository, main or linked, when all of this
-holds:
+Bash tool also passes in another worktree of the same repository, main or linked, and in a repository
+below a folder that `permissions.additionalDirectories` names in the user's own `settings.json`, when
+all of this holds. A project's settings do not count, because a repository could then widen its own
+limits.
 
 - The path is strictly inside the worktree, and the `.git` of that worktree points back to its entry
   in the repository's registry.
@@ -21,8 +26,9 @@ holds:
   filter programs of the git configuration, so its check starts none of them. A file that a filter
   changes, such as a Git LFS file, can then count as modified when its timestamp changed, and the
   delete is refused.
-- The command holds nothing but `cd` and `rm`, and redirects only to `/dev/null` or a descriptor, so
-  nothing in it can write to the folder.
+- Nothing before the delete can move other files into the folder: no `mv`, `ln`, `mount`, `sudo`,
+  `git stash pop`, `git mv` or `git worktree move`, and no such command in a loop or a function.
+- A path that does not exist yet passes, because the command itself then makes it.
 
 Everything else stays refused, and so does the delete when a git query fails or runs out of time.
 The check costs three git processes and a second parse, only for a path that was refused before. Not
@@ -31,6 +37,20 @@ seen: a clone deeper in an ignored folder that the command deletes.
 `git worktree remove --force` stays refused. Run it without `--force`: git then removes a worktree
 whose only extra files are ignored ones, and refuses one that is locked or holds a modified or
 untracked file ([git-worktree](https://git-scm.com/docs/git-worktree)).
+
+## Caches
+
+A delete passes strictly below the user's cache folder (`$XDG_CACHE_HOME`, else `~/.cache`),
+`~/.npm/_npx`, `~/.npm/_cacache`, `/dev/shm`, and under WSL the Windows temp folder. The folders
+themselves and the names that start with `claude` stay refused.
+
+## `find` with a name
+
+`find <folder> -name <name>` with `-delete`, `-exec rm` or `xargs rm` is judged by what it selects,
+when every way to the delete needs the name. The delete passes in a folder where a delete of the
+content would pass, even when the folder holds a `.git`. It stays refused when the name can match
+`.git`, a folder that git keeps in it (`hooks`, `objects`, `refs` and others) or the start folder.
+Directly in `/tmp` or `/var/tmp`, `-maxdepth 1 -name 'x*'` is judged like `rm -rf /tmp/x*`.
 
 ## Backticks in a Python or Node program
 

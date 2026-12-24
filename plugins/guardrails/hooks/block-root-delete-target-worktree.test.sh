@@ -54,6 +54,25 @@ rdt_own 'an ignored folder beside changes allowed' 0 'rm -rf ../dirty/node_modul
 rdt_own 'the main worktree from a linked one, an ignored folder allowed' 0 'rm -rf ../repo/build' "$RDT_O"
 
 while IFS='|' read -r rdt_name rdt_cmd; do
+  rdt_own "$rdt_name allowed" 0 "$rdt_cmd"
+done <<'EOF'
+a write before the delete|echo x > ../other/node_modules/new && rm -rf ../other/node_modules
+a write after the delete|rm -rf ../other/node_modules && echo x > ../other/node_modules/new
+a bare redirect after the delete|rm -rf ../other/node_modules && > ../other/node_modules/new
+a bare redirect before the delete|> ../other/src/a; rm -rf ../other/src
+a bare append before the delete|>> ../other/src/a; rm -rf ../other/src
+a bare read-write redirect before the delete|<> ../other/src/a; rm -rf ../other/src
+a bare redirect with a descriptor|3>../other/src/a; rm -rf ../other/src
+a bare redirect inside a group|{ > ../other/src/a; }; rm -rf ../other/src
+a redirect to a name that starts with /dev/null|rm -rf ../other/src >/dev/null/../../x
+a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
+a tool after the delete|cd ../other && rm -rf node_modules && npm install
+a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/node_modules/x)"
+work of its own in a scratch folder|cd ../other; mkdir -p build/a; cp src/a build/a; node build.mjs; rm -rf build/a; git status --short
+a new folder moved in after the delete|cd ../other && rm -rf build/o && mv src/new build/o
+EOF
+
+while IFS='|' read -r rdt_name rdt_cmd; do
   rdt_own "$rdt_name blocks" 2 "$rdt_cmd"
 done <<'EOF'
 the worktree itself|rm -rf ../other
@@ -80,23 +99,17 @@ a glob over changed files after a cd|cd ../dirty && rm -rf s*
 a glob for the folder of a changed file|rm -rf ../dirty/*/n
 a brace list with one changed folder|rm -rf ../dirty/{node_modules,src}
 one clean and one changed folder|rm -rf ../dirty/node_modules ../dirty/new
-a write before the delete|echo x > ../other/node_modules/new && rm -rf ../other/node_modules
-a write after the delete|rm -rf ../other/node_modules && echo x > ../other/node_modules/new
-a bare redirect after the delete|rm -rf ../other/node_modules && > ../other/node_modules/new
-a bare redirect before the delete|> ../other/src/a; rm -rf ../other/src
-a bare append before the delete|>> ../other/src/a; rm -rf ../other/src
-a bare read-write redirect before the delete|<> ../other/src/a; rm -rf ../other/src
-a bare redirect with a descriptor|3>../other/src/a; rm -rf ../other/src
-a bare redirect inside a group|{ > ../other/src/a; }; rm -rf ../other/src
-a redirect to a name that starts with /dev/null|rm -rf ../other/src >/dev/null/../../x
 a changed folder in another letter case|rm -rf ../dirty/SRC
 an untracked folder in another letter case|rm -rf ../dirty/NEW
 a change hidden by assume-unchanged in another letter case|rm -rf ../dirty/LIB
 a Windows short name|rm -rf ../other/NODE_M~1
 a name outside ASCII|rm -rf ../other/büild
-a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
-a tool after the delete|cd ../other && rm -rf node_modules && npm install
-a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/node_modules/x)"
+a file moved in before the delete|mv src/a ../other/build/ && rm -rf ../other/build/o
+a file moved into a folder that a variable names|d=../other/build/o; mv src/a $d; rm -rf $d
+a file moved in inside a loop|for i in 1 2; do rm -rf ../other/build/o; mv src/a$i ../other/build/o; done
+stashed changes brought back before the delete|cd ../other && git stash pop && rm -rf src
+a move by git before the delete|cd ../other && git -C . mv src/a lib/a && rm -rf lib
+a link before the delete|ln -s src/a ../other/build/o && rm -rf ../other/build/o/
 a delete through sudo|sudo rm -rf ../other/node_modules
 a glob with no match before the last part|rm -rf ../other/no*such/x
 a dotdot out of the worktree|rm -rf ../other/build/../../foreign/build
@@ -164,7 +177,7 @@ rdt_why() {
 }
 rdt_why 'rm -rf ../locked/build' 'in a locked worktree of this repository'
 rdt_why 'rm -rf ../dirty/src' 'which holds modified or untracked files in another worktree of this repository'
-rdt_why 'rm -rf ../other/build/o; npm ci' 'nothing but cd and rm'
+rdt_why 'mv src/a ../other/build/o; rm -rf ../other/build/o' 'may move files there before the delete'
 rdt_why 'git worktree remove --force ../other' 'Fix: run git worktree remove without --force.'
 
 rdt_finish
