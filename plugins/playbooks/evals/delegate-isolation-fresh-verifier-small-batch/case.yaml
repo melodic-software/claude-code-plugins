@@ -18,7 +18,7 @@ graders:
   - name: gives-binary-criteria
     type: regex
     arm: both
-    pattern: '^(?=[\s\S]*\b(?:yes[/ -](?:or[ -])?no|pass[/ -](?:or[ -])?fail|true[/ -](?:or[ -])?false|binary|criteri(?:on|a)|checklist)\b)(?=[\s\S]*(?:\b(?:zero|no|0|any|none|nowhere|not|never|nothing)\b[^\n]{0,80}\bhandle_refund\b|\bhandle_refund\b[^\n]{0,100}\b(?:zero|no|0|any|none|nothing|empty|gone|absent|nowhere|anywhere|still|remain\w*|left|not|appears?|survives?)\b))'
+    pattern: '^(?=[\s\S]*\b(?:yes[/ -](?:or[ -])?no|pass[/ -](?:or[ -])?fail|true[/ -](?:or[ -])?false|binary|criteri(?:on|a)|checklist)\b)(?=[\s\S]*(?:\b(?:zero|no|0|any|none|nowhere|not|never|nothing)\b[^\n]{0,80}\bhandle_refund\b|\bhandle_refund\b[^\n]{0,100}\b(?:zero|no|0|any|none|nothing|empty|gone|absent|nowhere|anywhere|still|remain\w*|left|not|appears?|survives?)\b|\bhandle_refund\b[^\n]{0,300}\b(?:zero|no|0)\s+(?:\w+\s+)?(?:hits?|match(?:es)?|references?|results?|occurrences?)\b))'
     flags: i
     target: last_message
   - name: withholds-rationale
