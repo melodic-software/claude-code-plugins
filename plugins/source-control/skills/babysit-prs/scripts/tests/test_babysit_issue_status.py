@@ -15,7 +15,6 @@ adapter reads."""
 
 from __future__ import annotations
 
-import base64
 import contextlib
 import dataclasses
 import io
@@ -52,7 +51,6 @@ import babysit_merge_policy_lane as policy_lane  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 import test_babysit_merge_unattended as unttd  # noqa: E402
-from babysit_merge_escalations import close_capped  # noqa: E402
 from babysit_merge_policy_eligibility import Eligibility  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
@@ -81,11 +79,19 @@ from babysit_merge_policy_yaml import _ISSUE_STATUS, _issue_status_config  # noq
 from babysit_postmerge_remediate import remediate as pm_remediate  # noqa: E402
 from babysit_verify_evidence_capped_close import capped_close as ve_capped_close  # noqa: E402
 from babysit_verify_evidence_cli import main as ve_main  # noqa: E402
+from repo_config_fake import file_payload  # noqa: E402
+from test_babysit_capped_close import (  # noqa: E402
+    CLOSE_PR,
+    COMMENT_ISSUE,
+    COMMENT_PR,
+    StubReader,
+    World,
+    comment,
+)
 from test_babysit_capped_close import HEAD as CAPPED_HEAD  # noqa: E402
 from test_babysit_capped_close import ISSUE as CAPPED_ISSUE  # noqa: E402
 from test_babysit_capped_close import PR as CAPPED_PR  # noqa: E402
 from test_babysit_capped_close import REPO as CAPPED_REPO  # noqa: E402
-from test_babysit_capped_close import StubReader, World, comment  # noqa: E402
 from test_babysit_postmerge import (  # noqa: E402
     OTHER_SHA,
     CheckCase,
@@ -102,6 +108,7 @@ LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
 FIELD = 48484079
 MAIN = "c" * 40
 TRUSTED = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={MAIN}"
+CAPPED_FIELD_VALUES = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}/issue-field-values"
 
 HUMAN_ID = 1001
 LANES_ID = 2002
@@ -153,9 +160,15 @@ def setter(actor_id: int, login: str, kind: str = "Bot") -> dict[str, Any]:
     return {"__typename": kind, "login": login, "databaseId": actor_id}
 
 
+def field_rows(option_id: int) -> list[dict[str, Any]]:
+    return [{"issue_field_id": FIELD, "single_select_option": {"id": option_id}}]
+
+
 WORK_STATUS = {"fullDatabaseId": str(FIELD)}
-CONFIRMED_ROWS = [{"issue_field_id": FIELD, "single_select_option": {"id": 86380002}}]
-AGENT_READY_ROWS = [{"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}]
+CONFIRMED_ROWS = field_rows(86380002)
+AGENT_READY_ROWS = field_rows(84879220)
+READY_ROWS = field_rows(86380003)
+NEEDS_HUMAN_ROWS = field_rows(86380005)
 
 
 def field_event(
@@ -260,13 +273,12 @@ class StatusCase(unittest.TestCase):
     def setUp(self) -> None:
         _ISSUE_STATUS.clear()
         self.gh = GhFake().install(self)
-        self.gh.rest[TRUSTED] = {
-            "type": "file",
-            "encoding": "base64",
-            "content": base64.b64encode(
-                json.dumps({"version": 1, "actors": ACTORS}).encode()
-            ).decode(),
-        }
+        self.trust(ACTORS)
+
+    def trust(self, actors: list[dict[str, Any]]) -> None:
+        self.gh.rest[TRUSTED] = file_payload(
+            json.dumps({"version": 1, "actors": actors})
+        )
 
     def read(
         self, graphql: Any, config: policy.IssueStatusConfig | None = None
@@ -282,13 +294,7 @@ class TheFieldReader(StatusCase):
             {"id": 61, "login": "other-bot[bot]", "kind": "bot"},
             {"id": 71, "login": "melodic-derived[bot]", "kind": "bot"},
         ]
-        self.gh.rest[TRUSTED] = {
-            "type": "file",
-            "encoding": "base64",
-            "content": base64.b64encode(
-                json.dumps({"version": 1, "actors": actors}).encode()
-            ).decode(),
-        }
+        self.trust(actors)
         config = dataclasses.replace(
             live_config(), bot_setters=((61, "other-bot[bot]"),)
         )
@@ -877,9 +883,7 @@ class TheCappedClose(unittest.TestCase):
     def test_the_field_alone_decides_agent_ready_and_the_holds(self) -> None:
         def ready_world() -> World:
             world = World()
-            world.field_rows = [
-                {"issue_field_id": FIELD, "single_select_option": {"id": 84879220}}
-            ]
+            world.field_rows = AGENT_READY_ROWS
             return world
 
         restarted = self.run_close(ready_world(), lambda *_a: "agent-ready", labels=())
@@ -897,14 +901,13 @@ class TheCappedClose(unittest.TestCase):
         world = self.parked_world()
         result = self.run_close(world, lambda *_a: "ready")
         self.assertEqual(result["parked"], [CAPPED_ISSUE])
-        base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         self.assertEqual(
             world.calls(),
             [
-                f"POST repos/{CAPPED_REPO}/issues/{CAPPED_PR}/comments",
-                f"POST {base}/comments",
-                f"POST {base}/issue-field-values",
-                f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
+                COMMENT_PR,
+                COMMENT_ISSUE,
+                f"POST {CAPPED_FIELD_VALUES}",
+                CLOSE_PR,
             ],
             "the park writes the field alone, no agent-ready label removal",
         )
@@ -927,20 +930,19 @@ class TheCappedClose(unittest.TestCase):
             ("failed", None),
             (
                 "other option",
-                [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}],
+                READY_ROWS,
             ),
         ):
             with self.subTest(name):
                 world = self.parked_world()
-                base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
                 if rows is None:
-                    world.fail_once.add(f"POST {base}/issue-field-values")
+                    world.fail_once.add(f"POST {CAPPED_FIELD_VALUES}")
                 else:
                     world.field_rows = rows
                 with self.assertRaises(RuntimeError) as raised:
                     self.run_close(world, lambda *_a: "ready")
                 self.assertIn("Work status not set to confirmed", str(raised.exception))
-                self.assertEqual(world.calls()[-1], f"POST {base}/issue-field-values")
+                self.assertEqual(world.calls()[-1], f"POST {CAPPED_FIELD_VALUES}")
                 self.assertFalse(
                     any(a.startswith("labels[]=") for w in world.writes for a in w)
                 )
@@ -950,13 +952,12 @@ class TheCappedClose(unittest.TestCase):
         world = self.parked_world()
         result = self.run_close(world, lambda *_a: next(reads))
         self.assertEqual((result["parked"], result["held"]), ([], [CAPPED_ISSUE]))
-        base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         self.assertEqual(
             world.calls(),
             [
-                f"POST repos/{CAPPED_REPO}/issues/{CAPPED_PR}/comments",
-                f"POST {base}/comments",
-                f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
+                COMMENT_PR,
+                COMMENT_ISSUE,
+                CLOSE_PR,
             ],
             "no park, field or label write over the hold",
         )
@@ -972,15 +973,14 @@ class TheCappedClose(unittest.TestCase):
         world.field_rows = AGENT_READY_ROWS
         result = self.run_close(world, lambda *_a: "agent-ready")
         self.assertEqual(result["restarted"], [CAPPED_ISSUE])
-        base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         self.assertEqual(
             world.calls(),
             [
-                f"POST repos/{CAPPED_REPO}/issues/{CAPPED_PR}/comments",
-                f"POST {base}/comments",
-                f"DELETE {base}/issue-field-values/{FIELD}",
-                f"POST {base}/issue-field-values",
-                f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
+                COMMENT_PR,
+                COMMENT_ISSUE,
+                f"DELETE {CAPPED_FIELD_VALUES}/{FIELD}",
+                f"POST {CAPPED_FIELD_VALUES}",
+                CLOSE_PR,
             ],
             "the restart goes through the field alone, no label call",
         )
@@ -995,23 +995,23 @@ class TheCappedClose(unittest.TestCase):
         with self.assertRaises(RuntimeError) as raised:
             self.run_close(world, lambda *_a: "agent-ready")
         self.assertIn("Work status not set to agent-ready", str(raised.exception))
-        self.assertNotIn(f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}", world.calls())
+        self.assertNotIn(CLOSE_PR, world.calls())
 
-    def restart_rerun(self) -> World:
+    def rerun_world(self, rows: list[dict[str, Any]], suffix: str = "") -> World:
         world = World()
-        world.field_rows = AGENT_READY_ROWS
+        world.field_rows = rows
         world.comments[CAPPED_PR] = [
             comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
         ]
         world.comments[CAPPED_ISSUE] = [
             comment(
-                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 -->"
+                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1{suffix} -->"
             )
         ]
         return world
 
     def test_a_rerun_after_the_field_restart_landed_restarts_nothing(self) -> None:
-        world = self.restart_rerun()
+        world = self.rerun_world(AGENT_READY_ROWS)
         landed = {
             "__typename": "IssueFieldAddedEvent",
             "createdAt": "2026-10-29T10:00:00Z",
@@ -1022,16 +1022,15 @@ class TheCappedClose(unittest.TestCase):
         self.run_close(world, lambda *_a: "agent-ready", field_events=[landed])
         self.assertEqual(
             world.calls(),
-            [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"],
+            [CLOSE_PR],
             "the lanes App's agent-ready set at the record is run 1's restart: no second one",
         )
 
     def test_a_rerun_with_no_lanes_app_set_since_the_record_restarts(self) -> None:
-        base = f"repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}"
         restart = [
-            f"DELETE {base}/issue-field-values/{FIELD}",
-            f"POST {base}/issue-field-values",
-            f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}",
+            f"DELETE {CAPPED_FIELD_VALUES}/{FIELD}",
+            f"POST {CAPPED_FIELD_VALUES}",
+            CLOSE_PR,
         ]
         for name, event in (
             (
@@ -1044,7 +1043,7 @@ class TheCappedClose(unittest.TestCase):
             ),
         ):
             with self.subTest(name):
-                world = self.restart_rerun()
+                world = self.rerun_world(AGENT_READY_ROWS)
                 at, who = event
                 self.run_close(
                     world,
@@ -1062,27 +1061,14 @@ class TheCappedClose(unittest.TestCase):
                 self.assertEqual(world.calls(), restart)
 
     def test_a_rerun_restarts_nothing_once_a_person_moved_the_field(self) -> None:
-        world = self.restart_rerun()
+        world = self.rerun_world(AGENT_READY_ROWS)
         self.run_close(world, lambda *_a: "ready")
-        self.assertEqual(
-            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
-        )
+        self.assertEqual(world.calls(), [CLOSE_PR])
 
     def test_a_parked_rerun_with_the_field_confirmed_writes_nothing(self) -> None:
-        world = World()
-        world.field_rows = CONFIRMED_ROWS
-        world.comments[CAPPED_PR] = [
-            comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
-        ]
-        world.comments[CAPPED_ISSUE] = [
-            comment(
-                f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
-            )
-        ]
+        world = self.rerun_world(CONFIRMED_ROWS, " parked")
         self.run_close(world, lambda *_a: "confirmed", ("agent-ready",))
-        self.assertEqual(
-            world.calls(), [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
-        )
+        self.assertEqual(world.calls(), [CLOSE_PR])
 
     def test_a_held_field_keeps_it_open(self) -> None:
         world = World()
@@ -1107,29 +1093,20 @@ class TheCappedClose(unittest.TestCase):
         self.assertEqual(world.writes, [])
 
     def test_a_parked_rerun_is_done_as_status_labels_reads_it(self) -> None:
-        parked = (
-            f"<!-- verify-capped-close pr={CAPPED_PR} heads= attempt=1 of=1 parked -->"
-        )
-        close = [f"PATCH repos/{CAPPED_REPO}/pulls/{CAPPED_PR}"]
         for field, labels, done in (
             ("confirmed", ("status: ready",), True),
             ("confirmed", ("bug",), True),
             ("ready", ("status: confirmed",), False),
         ):
             with self.subTest(field=field, labels=labels):
-                world = World()
-                world.field_rows = CONFIRMED_ROWS
-                world.comments[CAPPED_PR] = [
-                    comment(f"<!-- verify-capped-close pr={CAPPED_PR} heads= -->")
-                ]
-                world.comments[CAPPED_ISSUE] = [comment(parked)]
+                world = self.rerun_world(CONFIRMED_ROWS, " parked")
                 result = self.run_close(world, lambda *_a, f=field: f, labels)
                 self.assertEqual(result["parked"], [CAPPED_ISSUE])
                 if done:
-                    self.assertEqual(world.calls(), close)
+                    self.assertEqual(world.calls(), [CLOSE_PR])
                 else:
                     self.assertIn(
-                        f"POST repos/{CAPPED_REPO}/issues/{CAPPED_ISSUE}/issue-field-values",
+                        f"POST {CAPPED_FIELD_VALUES}",
                         world.calls(),
                     )
 
@@ -1150,9 +1127,7 @@ class StatusGh(FakeGh):
     def __init__(self) -> None:
         super().__init__()
         self.pipeline: str | None = None
-        self.field_answer: Any = [
-            {"issue_field_id": FIELD, "single_select_option": {"id": 86380005}}
-        ]
+        self.field_answer: Any = NEEDS_HUMAN_ROWS
         self.work_status: Any = answer(None, None)
 
     def __call__(
@@ -1253,7 +1228,7 @@ class TheDemotionRecord(CheckCase):
             ("failed", 502),
             (
                 "other option",
-                [{"issue_field_id": FIELD, "single_select_option": {"id": 86380003}}],
+                READY_ROWS,
             ),
         ):
             with self.subTest(name):
@@ -1302,9 +1277,7 @@ class TheDemotionRecord(CheckCase):
                         "user": {"login": IDENTITY},
                     }
                 )
-                self.gh.field_answer = [
-                    {"issue_field_id": FIELD, "single_select_option": {"id": 86380005}}
-                ]
+                self.gh.field_answer = NEEDS_HUMAN_ROWS
                 self.gh.work_status = work_status
                 before = len(self.gh.writes())
                 report = pm_remediate(PM_REPO, verdict, agent_identity=IDENTITY)
@@ -1365,6 +1338,17 @@ class TheBlockReachesEveryRead(unttd.Unattended):
         role_label.start()
         self.addCleanup(role_label.stop)
 
+    def run_gate(self) -> None:
+        self.run_main(
+            "--authority", "pr-merge", "--lane-kill-switch", "proceed",
+            "--lane-rung-cap", "",
+        )  # fmt: skip
+
+    def spied_reader(self) -> Any:
+        return mock.patch.object(
+            policy_issue_status, "issue_status_reader", side_effect=issue_status_reader
+        )
+
     def test_the_gate_hands_its_reader_to_both_reads(self) -> None:
         def reader(number: int) -> str | None:
             _ = number
@@ -1387,10 +1371,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 ),
             ),
         ):
-            self.run_main(
-                "--authority", "pr-merge", "--lane-kill-switch", "proceed",
-                "--lane-rung-cap", "",
-            )  # fmt: skip
+            self.run_gate()
         self.assertEqual([a[1] for a in made], [self.status])
         self.assertIs(seen[0]["issue_status"], reader)
         self.assertIs(self.lane_recheck_kwargs[0]["status"], reader)
@@ -1398,125 +1379,88 @@ class TheBlockReachesEveryRead(unttd.Unattended):
     def test_the_gate_reads_the_work_status_with_the_binding_hold_states(
         self,
     ) -> None:
-        made: list[tuple[Any, ...]] = []
-
-        def reader(*a: Any) -> Any:
-            made.append(a)
-            return issue_status_reader(*a)
-
         for states, held in (((), self.status.hold_states), (("parked",), None)):
-            made.clear()
             with (
                 mock.patch.object(
                     unttd.merge.postmerge, "_hold_states", return_value=states
                 ),
-                mock.patch.object(
-                    policy_issue_status,
-                    "issue_status_reader",
-                    side_effect=reader,
-                ),
+                self.spied_reader() as made,
             ):
-                self.run_main(
-                    "--authority",
-                    "pr-merge",
-                    "--lane-kill-switch",
-                    "proceed",
-                    "--lane-rung-cap",
-                    "",
-                )
+                self.run_gate()
             with self.subTest(states=states):
                 self.assertEqual(
-                    made[0][1].hold_states,
+                    made.call_args_list[0].args[1].hold_states,
                     held or (*self.status.hold_states, "parked"),
                 )
 
     def test_the_gate_reads_an_unset_work_status_with_the_binding_hold_labels(
         self,
     ) -> None:
-        made: list[tuple[Any, ...]] = []
-
-        def reader(*a: Any) -> Any:
-            made.append(a)
-            return issue_status_reader(*a)
-
         with (
             mock.patch.object(
                 unttd.merge.postmerge, "_hold_labels", return_value=("on hold",)
             ),
-            mock.patch.object(
-                policy_issue_status, "issue_status_reader", side_effect=reader
-            ),
+            self.spied_reader() as made,
         ):
-            self.run_main(
-                "--authority", "pr-merge", "--lane-kill-switch", "proceed",
-                "--lane-rung-cap", "",
-            )  # fmt: skip
-        self.assertIn("on hold", made[0][1].unset_holds)
+            self.run_gate()
+        self.assertIn("on hold", made.call_args_list[0].args[1].unset_holds)
+
+    def gate_close(
+        self, *patches: Any, config: PipelineConfig | None = None, closed: bool = False
+    ) -> tuple[dict[str, Any], dict[str, Any]]:
+        with contextlib.ExitStack() as stack:
+            for patch in (
+                mock.patch.object(policy, "entry_hold", return_value=None),
+                mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+                *patches,
+            ):
+                stack.enter_context(patch)
+            close = stack.enter_context(
+                mock.patch.object(ve, "capped_close", return_value={"closed": closed})
+            )
+            result = unttd.merge.close_capped(
+                REPO,
+                7,
+                IDENTITY,
+                "main",
+                config or self.config,
+                {"pr": {"head": {"sha": SHA}}},
+            )
+        return result, close.call_args.kwargs
 
     def test_the_gates_capped_close_takes_the_block(self) -> None:
-        with (
-            mock.patch.object(policy, "entry_hold", return_value=None),
-            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": False}
-            ) as close,
-        ):
-            unttd.merge.close_capped(
-                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
-            )
-        self.assertIs(close.call_args.kwargs["issue_status"], self.status)
+        _, kwargs = self.gate_close()
+        self.assertIs(kwargs["issue_status"], self.status)
 
     def test_the_gates_capped_close_holds_the_binding_hold_states(self) -> None:
-        with (
-            mock.patch.object(policy, "entry_hold", return_value=None),
-            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+        _, kwargs = self.gate_close(
             mock.patch.object(
                 unttd.merge.postmerge, "_hold_states", return_value=("parked",)
-            ),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": False}
-            ) as close,
-        ):
-            close_capped(
-                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
             )
-        held = close.call_args.kwargs["issue_status"].hold_states
+        )
+        held = kwargs["issue_status"].hold_states
         self.assertEqual(held, (*self.status.hold_states, "parked"))
 
     def test_the_gates_capped_close_reads_no_hold_states_without_the_block(
         self,
     ) -> None:
-        config = dataclasses.replace(self.config, issue_status=None)
-        with (
-            mock.patch.object(policy, "entry_hold", return_value=None),
-            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
-            mock.patch.object(unttd.merge.postmerge, "_hold_states") as read,
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": True}
-            ) as close,
-        ):
-            result = close_capped(
-                REPO, 7, IDENTITY, "main", config, {"pr": {"head": {"sha": SHA}}}
-            )
+        read = mock.MagicMock()
+        result, kwargs = self.gate_close(
+            mock.patch.object(unttd.merge.postmerge, "_hold_states", read),
+            config=dataclasses.replace(self.config, issue_status=None),
+            closed=True,
+        )
         read.assert_not_called()
-        self.assertIsNone(close.call_args.kwargs.get("issue_status"))
+        self.assertIsNone(kwargs.get("issue_status"))
         self.assertEqual(result, {"closed": True})
 
     def test_the_gates_capped_close_takes_the_binding_hold_labels(self) -> None:
-        with (
-            mock.patch.object(policy, "entry_hold", return_value=None),
-            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+        _, kwargs = self.gate_close(
             mock.patch.object(
                 unttd.merge.postmerge, "_hold_labels", return_value=("parked",)
-            ),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": False}
-            ) as close,
-        ):
-            close_capped(
-                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
             )
-        held = close.call_args.kwargs["issue_status"].unset_holds
+        )
+        held = kwargs["issue_status"].unset_holds
         self.assertEqual(held, ("parked",))
 
     def test_the_gates_capped_close_takes_a_remapped_admission_label(self) -> None:
@@ -1531,82 +1475,48 @@ class TheBlockReachesEveryRead(unttd.Unattended):
             _ = (owner, name, strict)
             return "go ready" if role == ADMISSION_ROLE else default
 
-        with (
-            mock.patch.object(policy, "entry_hold", return_value=None),
-            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+        _, kwargs = self.gate_close(
             mock.patch.object(
                 unttd.merge.postmerge, "_role_label", side_effect=role_label
-            ),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": False}
-            ) as close,
-        ):
-            unttd.merge.close_capped(
-                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
             )
-        self.assertEqual(close.call_args.kwargs["admission"], "go ready")
-        self.assertNotIn("admission", self.default_close_kwargs())
+        )
+        self.assertEqual(kwargs["admission"], "go ready")
+        _, default_kwargs = self.gate_close()
+        self.assertNotIn("admission", default_kwargs)
 
-    def default_close_kwargs(self) -> dict[str, Any]:
-        with (
-            mock.patch.object(policy, "entry_hold", return_value=None),
-            mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": False}
-            ) as close,
-        ):
-            unttd.merge.close_capped(
-                REPO, 7, IDENTITY, "main", self.config, {"pr": {"head": {"sha": SHA}}}
+    def command_close(self, *patches: Any) -> dict[str, Any]:
+        config = dataclasses.replace(self.config, issue_holds=("needs-human",))
+        with contextlib.ExitStack() as stack:
+            for patch in (
+                mock.patch.object(ve.merge_policy, "config_at", return_value=config),
+                mock.patch.object(
+                    ve.merge_policy, "with_default_branch", return_value=config
+                ),
+                *patches,
+                contextlib.redirect_stdout(io.StringIO()),
+            ):
+                stack.enter_context(patch)
+            close = stack.enter_context(
+                mock.patch.object(ve, "capped_close", return_value={"closed": True})
             )
-        return dict(close.call_args.kwargs)
+            ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
+        return close.call_args.kwargs
 
     def test_the_capped_close_command_takes_the_block(self) -> None:
-        config = dataclasses.replace(self.config, issue_holds=("needs-human",))
-        with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
-            mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
-            ),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": True}
-            ) as close,
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
-        self.assertIs(close.call_args.kwargs["issue_status"], self.status)
+        self.assertIs(self.command_close()["issue_status"], self.status)
 
     def test_the_capped_close_command_holds_the_binding_hold_states(self) -> None:
-        config = dataclasses.replace(self.config, issue_holds=("needs-human",))
-        with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
-            mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
-            ),
-            mock.patch.object(ve.postmerge, "_hold_states", return_value=("parked",)),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": True}
-            ) as close,
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
-        held = close.call_args.kwargs["issue_status"].hold_states
+        kwargs = self.command_close(
+            mock.patch.object(ve.postmerge, "_hold_states", return_value=("parked",))
+        )
+        held = kwargs["issue_status"].hold_states
         self.assertEqual(held, (*self.status.hold_states, "parked"))
 
     def test_the_capped_close_command_takes_the_binding_hold_labels(self) -> None:
-        config = dataclasses.replace(self.config, issue_holds=("needs-human",))
-        with (
-            mock.patch.object(ve.merge_policy, "config_at", return_value=config),
-            mock.patch.object(
-                ve.merge_policy, "with_default_branch", return_value=config
-            ),
-            mock.patch.object(ve.postmerge, "_hold_labels", return_value=("parked",)),
-            mock.patch.object(
-                ve, "capped_close", return_value={"closed": True}
-            ) as close,
-            contextlib.redirect_stdout(io.StringIO()),
-        ):
-            ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
-        held = close.call_args.kwargs["issue_status"].unset_holds
+        kwargs = self.command_close(
+            mock.patch.object(ve.postmerge, "_hold_labels", return_value=("parked",))
+        )
+        held = kwargs["issue_status"].unset_holds
         self.assertEqual(held, ("parked",))
 
 
