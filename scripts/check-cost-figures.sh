@@ -15,7 +15,7 @@ esac
 BASELINE="${COST_FIGURES_BASELINE:-scripts/cost-figures-baseline.txt}"
 EXEMPT="${COST_FIGURES_EXEMPT:-scripts/cost-figures-exempt.txt}"
 COPIES=scripts/shared-copies.txt
-FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a docs/upstream/ record labels a post'"'"'s figure vendor-reported, a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
+FIX='FIX: delete the figure and link the page that owns it, https://code.claude.com/docs/en/costs#track-your-costs for usage or https://platform.claude.com/docs/en/about-claude/pricing for rates (a skill'"'"'s own measured run cost sits in a section labeled list-price estimate with its date, Claude Code version and recheck trigger)'
 # shellcheck source=lib/read-list.sh
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 baseline=() exempt=()

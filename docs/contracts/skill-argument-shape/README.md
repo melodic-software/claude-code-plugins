@@ -122,8 +122,8 @@ Recorded on [#4001](https://github.com/melodic-software/claude-code-plugins/issu
 
 ## Record
 
-Four-part records per the [upstream-drift convention](../upstream-drift/README.md). Claude Code
-pages were read through the raw `.md` channel, with the slug checked against
+Each record has a claim, its basis, an as-of date and a recheck trigger. Claude Code
+pages were read [through the raw `.md` channel](../../official-docs.md#reading-a-page), with the slug checked against
 <https://code.claude.com/docs/llms.txt>.
 
 | Claim | Basis | As of | Recheck |
@@ -143,5 +143,5 @@ pages were read through the raw `.md` channel, with the slug checked against
 
 - `playbooks:skill-authoring`: the authoring-time pointer here (its skill criteria
   `## Frontmatter` section and the pre-share checklist row).
-- [`docs/contracts/upstream-drift/`](../upstream-drift/README.md): the four-part record shape
-  and the raw-`.md` fetch route used here.
+- [`docs/official-docs.md`](../../official-docs.md#reading-a-page): the raw-`.md` fetch route used
+  here.

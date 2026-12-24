@@ -1,8 +1,9 @@
 # Alias binding: excluded models and known gaps
 
 - **`haiku` is admissible nowhere in these lanes today, so no lane uses the `fast` level.** Four grounds, each
-  our reading of the source it points at; the release figures behind them are in
-  [docs/upstream/haiku-5-5-launch.md](../../upstream/haiku-5-5-launch.md):
+  our reading of the source it points at; the release figures behind them are on
+  the [launch page](https://www.anthropic.com/claude-haiku-5-5) and in the
+  [system card](https://www.anthropic.com/claude-haiku-5-5-system-card):
   1. **Reviewer floor.** Lanes need a reviewer at least as capable as the executor it checks (the
      fixed rules in [capability-tiers.md](capability-tiers.md); see
      [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility)).

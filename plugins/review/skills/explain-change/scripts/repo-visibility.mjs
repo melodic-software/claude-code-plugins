@@ -43,7 +43,6 @@ function collectFromObject(obj, out, defaultHost) {
   return unresolved;
 }
 
-/** Collect `{sources, unresolved}` for cross-repo issues referenced by facts.json, sibling files, or `--source-repo`. */
 export function collectSourceRepos(target, factsPath, extraRepos = []) {
   const out = [];
   let unresolved = false;
@@ -102,7 +101,6 @@ export function collectSourceRepos(target, factsPath, extraRepos = []) {
   return { sources: deduped, unresolved };
 }
 
-/** Combine PR repository visibility with any incorporated cross-repo issue repositories (strictest wins). */
 export function effectiveVisibility(target, factsPath, { extraRepos = [], lookup = lookupVisibility } = {}) {
   if (!target) return "UNKNOWN";
   let worst = lookup(target.host, target.repo);
@@ -116,10 +114,6 @@ export function effectiveVisibility(target, factsPath, { extraRepos = [], lookup
   return worst;
 }
 
-/**
- * `{host, repo, pr}` from the `url` (`https://<host>/<owner>/<repo>/pull/<n>`) in the facts file
- * `/source-control:pull-request view` writes, or null when the file or its URL is unusable.
- */
 export function prFromFacts(path) {
   let url;
   try {
@@ -131,13 +125,11 @@ export function prFromFacts(path) {
   return match && HOST.test(match[1]) ? { host: match[1].toLowerCase(), repo: match[2], pr: match[3] } : null;
 }
 
-/** Logged in through gh's stored hosts; an enterprise token in the environment would vouch for any host, so it is left out. */
 function ghLoggedIn(host) {
   const { GH_ENTERPRISE_TOKEN, GITHUB_ENTERPRISE_TOKEN, ...env } = process.env;
   return spawnSync("gh", ["auth", "status", "--hostname", host], { env, stdio: "ignore", timeout: 30000 }).status === 0;
 }
 
-/** REST, not `gh repo view`: GraphQL is refused in some sessions. Anything but a clean answer is UNKNOWN, which the gates send private. */
 export function lookupVisibility(host, repo) {
   if (host !== "github.com" && !ghLoggedIn(host)) return "UNKNOWN";
   const run = spawnSync("gh", ["api", "--hostname", host, `repos/${repo}`, "--jq", ".visibility"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 30000 });

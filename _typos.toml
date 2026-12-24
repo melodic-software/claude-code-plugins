@@ -52,7 +52,12 @@ extend-ignore-re = ['\b(?:analysed|neighbour)\b']
 [type.revert-pr-context]
 extend-glob = ["pr-context.md.txt"]
 extend-ignore-re = ['\b(?:behaviour|defence)\b']
-# generator: vendored upstream gitleaks rules carry upstream rule ids and regex literals:
-# https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
 [files]
-extend-exclude = ["vendor/gitleaks/gitleaks-rules.json"]
+extend-exclude = [
+  # false-positive: gitleaks' rule ids and regex literals are not prose:
+  # https://github.com/gitleaks/gitleaks/blob/master/config/gitleaks.toml
+  "**/vendor/gitleaks/gitleaks-rules.json",
+  # false-positive: the judge samples are model-written text that quotes git object hashes:
+  # https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/developer-experience/evals/sources/labels/README.md
+  "plugins/developer-experience/evals/sources/labels/**/samples/**",
+]

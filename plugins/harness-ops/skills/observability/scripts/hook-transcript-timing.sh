@@ -152,14 +152,11 @@ if ((json_mode == 0)); then
   exit $?
 fi
 
-elapsed_ms=$(($(obs_now_ms) - OBS_START_MS))
-((elapsed_ms >= 0)) || elapsed_ms=0
-
 jq -cnR -f "$SCRIPT_DIR/hook-timing-json.jq" \
   --arg mode "$mode" \
   --arg enabled "$enabled" \
   --arg budgets "$budgets" \
   --arg repo "$REPO_ID" \
   --argjson unattended "$unattended" \
-  --argjson elapsed_ms "$elapsed_ms" \
+  --argjson start_ms "$OBS_START_MS" \
   --argjson pre_gaps "[$pre_gaps_csv]" "${paths[@]}"

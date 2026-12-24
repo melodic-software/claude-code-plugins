@@ -123,6 +123,14 @@ else
   bad "an unreadable pin should fail before any install" "rc=$rc out=$out calls=$calls"
 fi
 
+rm "$actions/check-static-analysis/tools/yamllint.mjs"
+install_linters Linux yamllint
+if [[ "$rc" -eq 1 && "$out" == *"yamllint"*"Fix: "* && -z "$calls" ]]; then
+  ok "a missing pin file fails with the same message"
+else
+  bad "a missing pin file should fail with the same message" "rc=$rc out=$out calls=$calls"
+fi
+
 install_linters Linux no-such-linter
 if [[ "$rc" -eq 2 ]]; then
   ok "an unknown linter exits 2"

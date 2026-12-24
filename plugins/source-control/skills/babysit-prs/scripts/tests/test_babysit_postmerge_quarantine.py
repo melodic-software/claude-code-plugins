@@ -778,9 +778,11 @@ class AffectedSuites(unittest.TestCase):
             "scripts/affected-tests.sh",
             "scripts/affected-tests-no-suite.txt",
             "scripts/lib/read-list.sh",
+            "scripts/shared-copy-parts.txt",
             "scripts/suite-seconds.txt",
         ):
             with self.subTest(path):
+                self.git(self.root, "checkout", "-q", self.green)
                 red = self.commit({path: f"changed {path}"}, f"touch {path}")
                 self.assertIsNone(pm.affected_suites(self.green, red))
 

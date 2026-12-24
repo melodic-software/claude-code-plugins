@@ -8,10 +8,8 @@ import { WEATHERS, accepts } from '../core/settings.js'
 import { CUES } from '../core/signals.gen.js'
 import { cueFree } from '../core/values.js'
 
-/** How many in 100 blocks `random` gives each kind, in the order of WEATHERS: clear, overcast, rain, downpour, storm. */
 export const SHARES = [60, 25, 12, 3, 0] as const
 
-/** A whole number from 0 to 99 for a year, a day of the year and a 3-hour block of it. */
 export function roll(year: number, day: number, block: number): number {
   let h = Math.imul(year, 0x9e3779b1) ^ Math.imul(day, 0x85ebca6b) ^ Math.imul(block + 1, 0xc2b2ae35)
   h = Math.imul(h ^ (h >>> 16), 0x7feb352d)
@@ -19,7 +17,6 @@ export function roll(year: number, day: number, block: number): number {
   return ((h ^ (h >>> 16)) >>> 0) % 100
 }
 
-/** The kind `auto` gives at a local time, as an index of WEATHERS. */
 export function autoKind(at: Local): number {
   let left = roll(at.year, at.day, Math.floor(at.hours / 3))
   let kind = 0
@@ -56,22 +53,10 @@ async function strikeNow(ctx: Ctx): Promise<string> {
 let lastAsked: number | undefined
 let lastStrike: number | undefined
 
-/**
- * Lightning beyond the shader's own schedule (about one strike in three minutes), sent by the mod in a storm through
- * the cue a strike asked for takes. A cue holds the world channel CUE_HOLD_MS and the atmosphere then holds it
- * WORLD_GAP_MS (18 s in all), so the channel carries at most one strike each 18 s, about 3.3 a minute, and the
- * hallway's cues share it. Each minute has three slots SLOT_S apart from an offset hashed from the minute, each kept with
- * the setting's chance; a slot within SLOT_S of the last strike, or while the channel is busy, waits and is tried
- * twice more. `normal` comes to about 2 a minute with the shader's own (1.8 extra in ten test minutes), within what
- * the National Weather Service calls occasional (1 to 3 a minute, https://www.weather.gov/mlb/lightning_threat), and
- * `often` to about 2.8 (2.4 extra), the most the channel carries with room left for the hallway and a strike asked for.
- */
 export const LIGHTNING = { rare: 0, normal: 0.75, often: 1 } as const
 export const SLOT_S = 20
-/** A strike is not sent when it would show this close to one the shader's own schedule draws: that one would hide it. */
 export const SCHEDULED_CLEAR_MS = 8000
 
-/** The seconds after the minute's tick of its extra strikes: a whole-number hash of the minute, the same in every session. */
 export function extraStrikes(minute: number, chance: number): number[] {
   const offset = roll(minute, 0, 7) % SLOT_S
   return [0, 1, 2].filter(k => roll(minute, k + 1, 7) < chance * 100).map(k => offset + k * SLOT_S)
@@ -99,7 +84,6 @@ async function extraStrike($: EngineInterface, tries = 0): Promise<void> {
   noteForcedStrike(now, await ctx.cue(CUES.strike, 'lightning'))
 }
 
-/** Each minute, the times of its extra strikes. */
 export async function engineTick($: EngineInterface, ctx: Ctx): Promise<void> {
   const chance = LIGHTNING[ctx.setting('lightning') as keyof typeof LIGHTNING] ?? 0
   if (chance === 0 || !isStorm(ctx)) return

@@ -81,6 +81,10 @@ if command -v duckdb >/dev/null 2>&1; then
   line "${rec/'{"stringValue":"250"}'/'{"intValue":"250"}'}" >>"$mixed/cc-logs.json"
   run "$mixed"
   assert_contains "an intValue total_duration_ms fire is counted" "$out" "Stop                     6"
+  strings="$(store strings '200' 1 5)"
+  sed -i.bak 's/"intValue"/"stringValue"/g' "$strings/cc-logs.json"
+  run "$strings"
+  assert_contains "a store with no intValue attribute is read" "$out" "Stop                     5"
 
   run "$slow" --budget Stop=5000
   assert_eq "a budget above p95 clears the flag" 0 "$rc"
@@ -101,7 +105,7 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_routes "no rows in the window"
   run "$old" --since 2000-01-01
   assert_eq "--since before the fires includes them" 0 "$rc"
-  assert_contains "a window older than the hot store warns about the cold tier" "$out" "cold tier"
+  assert_contains "a window older than the hot store warns about the cold tier" "$out" "cold tier (clean compacts after CC_OTEL_RETENTION_DAYS)"
 
   empty="$TMP/empty"
   mkdir -p "$empty"

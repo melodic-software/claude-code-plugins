@@ -148,6 +148,7 @@ merge:
     reader-runs-per-hour: 4
   check-inputs:
     - scripts/shared-copies.txt
+    - scripts/shared-copy-parts.txt
     - scripts/docs-only-paths.txt
   risk-escalation-minutes: 60
   skip-unchanged:

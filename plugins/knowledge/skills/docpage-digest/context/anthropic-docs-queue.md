@@ -67,9 +67,7 @@ Models:
   from the harness model-config doc's
   [Work with Fable](https://code.claude.com/docs/en/model-config#work-with-fable)
 - <https://platform.claude.com/docs/en/models/fable-5-2/whats-new-fable-5-2>
-  The release notes for Fable 5.2, and a first-party source for the `playbooks` Fable 5.2 model-adaptation chapter.
-  `docs/upstream/platform-claude-com-prompting-claude-fable-5-2.md` records what this repository
-  takes from it, with no custody record or attestation pass. Resolved to its titled page on
+  The release notes for Fable 5.2, and a first-party source for the `playbooks` Fable 5.2 model-adaptation chapter. Resolved to its titled page on
   2026-11-09
 - <https://platform.claude.com/docs/en/models/opus-5-5/whats-new-opus-5-5>
   and <https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-opus-5-5>
@@ -184,13 +182,12 @@ named with it and keeps the post as a correlate):
   test-impact analysis as a CI technique, fetch this post live; no docs page covers test-impact
   analysis.
 - <https://claude.dev/blog/spending-your-effort/> (not a pointer; correlate only)
-  "Using Claude Code: Spending your effort", which `docs/upstream/opus-5-5-task-cost.md` (Q34)
-  and the `playbooks` model-adaptation chapters already cite as a correlate without a custody
+  "Using Claude Code: Spending your effort", which
+  the `playbooks` model-adaptation chapters already cite as a correlate without a custody
   record; its standfirst is a vendor claim. Resolved to its titled page on 2026-10-02. Docs
   pointer: <https://code.claude.com/docs/en/model-config#adjust-effort-level>
 - <https://claude.dev/blog/lessons-from-building-claude-code-prompt-caching-is-everything/> (not a pointer; correlate only)
-  "Lessons from building Claude Code: Prompt caching is everything", queued by the same record
-  (Q34); its standfirst is a vendor claim. Resolved to its titled page on 2026-10-02. Docs
+  "Lessons from building Claude Code: Prompt caching is everything", queued with the post above; its standfirst is a vendor claim. Resolved to its titled page on 2026-10-02. Docs
   pointer: <https://platform.claude.com/docs/en/build-with-claude/prompt-caching>
 
 Engineering posts:

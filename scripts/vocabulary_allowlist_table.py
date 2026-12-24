@@ -155,6 +155,7 @@ ALLOWLIST = [
         "docs/contracts/upstream-drift/README.md",
         RUNG_LINE,
     ),
+    path("rung", "docs/official-docs.md", "docs/official-docs.md", RUNG_LINE),
     *(
         path("rung", file, file, RUNG_LINE)
         for file in (

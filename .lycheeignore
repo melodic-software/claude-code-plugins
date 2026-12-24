@@ -115,9 +115,6 @@ github\.com/meridian-labs/agent-cli/releases/tag/
 ^https://developer\.apple\.com/design/human-interface-guidelines/color#iOS-iPadOS$
 ^https://developer\.apple\.com/design/human-interface-guidelines/dark-mode#iOS-iPadOS$
 
-# Unfilled placeholder link in the absorb-upstream record template: filled per record, never a real URL (verified 2026-12-23).
-^https://github\.com/(%3C|<)owner(%3E|>)/(%3C|<)repo(%3E|>)$
-
 # Wayback snapshot of the plugin manifest reference: alive, but intermittently 404 to lychee (2026-11-27).
 # https://github.com/melodic-software/claude-code-plugins/pull/19486
 ^https://web\.archive\.org/web/20261030112732/https://code\.claude\.com/docs/en/plugins/manifest-reference\.md$

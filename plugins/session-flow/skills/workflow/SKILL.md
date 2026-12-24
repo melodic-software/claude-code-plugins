@@ -229,9 +229,7 @@ forcing every session through stage 1. Common classes:
   to retry and takes the full path. Its stages are the Small fix row of the Task kinds table in
   `context/steps.md`; the diff is reviewed and aligned on once it exists, with test and verify at
   full rigor. When the diff is tiny, a wrong build costs almost nothing, so aligning on the diff after
-  it exists beats aligning before it. If the diff turns out not to be quick to review, stop and route to the interview. Basis for adopting this rule:
-  the "Session-start flow and main flow" section of `docs/upstream/mattpocock-skills.md` (under Map)
-  in the marketplace repository.
+  it exists beats aligning before it. If the diff turns out not to be quick to review, stop and route to the interview.
 - **Incoming bug or issue intake**, a report or request that arrived raw from outside. A bug takes
   the Bug row of the Task kinds table in `context/steps.md`. An already-diagnosed, agent-ready
   item carries its Brief and root cause, so position detection credits the stages before

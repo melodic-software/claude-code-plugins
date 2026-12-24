@@ -248,10 +248,9 @@ reads it. A key nothing reads is cut.
   skill. Git, the CHANGELOG and issues hold history.
 - Exempt: cross-repo `owner/repo#N` pointers to an upstream bug; a bare `#N` its block also cites
   upstream (as `owner/repo#N` or an `/issues/N` or `/pull/N` URL); and stored-value records
-  carrying an as-of date and recheck trigger, per the
-  [upstream-drift convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/upstream-drift/README.md#required-parts).
-- A skill whose users still meet renamed names may keep a names-only "Old patterns" table, within
-  the upstream-drift convention's limits.
+  carrying an as-of date and recheck trigger.
+- A skill whose users still meet renamed names may keep an "Old patterns" table that maps
+  old names to new ones and describes no behavior.
 - Attribution lives outside the skill: README, LICENSE or NOTICE, CHANGELOG.
 
 ## Agents

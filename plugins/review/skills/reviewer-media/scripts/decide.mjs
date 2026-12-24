@@ -27,9 +27,7 @@ const SCHEMA = JSON.parse(readFileSync(pluginPath("schemas/reviewer-media.schema
 const TEAM_YAML = `docs/conventions/${PLUGIN}.yaml`;
 const LOCAL_YAML = `docs/conventions/${PLUGIN}.local.yaml`;
 const POLICIES = SCHEMA.properties.policy.enum;
-/** Keys only the team file sets: one runs a command, the other spends money. */
 const TEAM_ONLY = ["voice_command", "allow_unattended_paid_voice"];
-/** Lists a later layer adds to instead of replacing: a personal override can make the scan stricter, never looser. */
 const ADD_ONLY = ["scan.extra_patterns"];
 
 export const DEFAULTS = Object.freeze({
@@ -50,18 +48,6 @@ const leavesOf = (node, prefix = []) =>
 const LEAVES = leavesOf(SCHEMA);
 const at = (object, parts) => parts.reduce((o, k) => o?.[k], object);
 
-/**
- * @param {{isDraft?: boolean, isCrossRepository?: boolean, headRefOid?: string, labels?: ({name?: string}|string)[], files?: object[]}} facts
- * @param {{requested: boolean, shown: string | null, delta: {files: object[]} | null, producerUnavailable?: boolean}} options
- *   `producerUnavailable`: the session cannot run /explainer-video:produce, so a build skips before claiming the
- *   head, which nothing could then finish; a stale note needs no renderer and is still written
- * @param {typeof DEFAULTS} config resolved values
- * @param {(facts: object, whole: boolean) => string[]} triggersOf the review-digest triggers that fire for a set
- *   of facts; `whole` is false for the delta since posted media, which an assessment of the whole pull request
- *   (its blast radius) does not describe
- * @param {number[]} badPatterns indexes of scan.extra_patterns that do not compile: a build would fail its scan, so
- *   it skips before claiming the head, and fixing the team file lets the next run build
- */
 export function decide(facts, options, config, triggersOf, badPatterns = []) {
   const result = choose(facts, options, config, triggersOf);
   if (result.action !== "build") return result;
@@ -92,7 +78,6 @@ function choose(facts, options, config, triggersOf) {
   return fired.length ? out("build", "selected", fired) : out("skip", "under-thresholds");
 }
 
-/** The convention per dotted key over the defaults: {key: {value, source}} plus warnings. */
 export function resolveConfig(root, baseOid) {
   const warnings = [];
   const config = Object.fromEntries(LEAVES.map((parts) => [parts.join("."), { value: at(DEFAULTS, parts), source: "default" }]));
@@ -117,7 +102,6 @@ export function resolveConfig(root, baseOid) {
   return { config, warnings };
 }
 
-/** {dotted key: {value}} back to the nested shape decide() reads. */
 export function valuesOf(config) {
   const values = {};
   for (const [key, { value }] of Object.entries(config)) {
@@ -129,7 +113,6 @@ export function valuesOf(config) {
   return values;
 }
 
-/** Indexes of the patterns Python's re cannot compile (the scans are Python); all of them when python3 cannot run. */
 export function invalidPatterns(patterns) {
   if (!patterns.length) return [];
   const check = "import json, re, sys\nbad = []\nfor i, p in enumerate(json.load(sys.stdin)):\n    try: re.compile(p)\n    except re.error: bad.append(i)\nprint(json.dumps(bad))";

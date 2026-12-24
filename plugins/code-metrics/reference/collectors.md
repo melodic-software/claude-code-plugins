@@ -1,7 +1,7 @@
 # Collectors and parsers
 
 One stamped row per external tool the plugin can run and per artifact format it can read. Each
-row is a verification stamp in the marketplace's upstream-drift form: the claim the adapter relies
+row is a verification stamp: the claim the adapter relies
 on, where it was verified, when, and the observable event that obliges re-deriving it. The
 ordered ladder that decides which tool a language tries first is `scripts/collector-ladder.tsv`; this
 table is the provenance behind it. A basis that says `unverified against a live run` means the
