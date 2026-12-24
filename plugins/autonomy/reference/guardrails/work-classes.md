@@ -65,7 +65,7 @@ one marking the PR `C5`, each failing closed to `C5` when its field is missing o
   `MEMBER`, or the author is a structural bot (`[bot]` login suffix or provider `Bot` type)
   listed in the target repository's team-tracked, default-branch
   `babysit_loop_trusted_internal_bot_logins` (grammar, binding, and fail-closed empty set: the
-  `source-control` plugin's `reference/config-resolution.md`, "the C5 trust test's one reviewed
+  `source-control` plugin's `reference/config-resolution-policy.md`, "the C5 trust test's one reviewed
   widening"). A listing never bypasses the fork test.
 
 A fork PR closing an internally classified `C2`/`C3` issue is still `C5`. The class travels

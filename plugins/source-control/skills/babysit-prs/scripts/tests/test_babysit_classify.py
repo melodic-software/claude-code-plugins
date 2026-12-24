@@ -13,6 +13,16 @@ import babysit_classify as bc
 SELF = bc.normalize_self_logins(["me[bot]"])
 
 
+def _mine(body: str, **marks: object) -> dict[str, object]:
+    return {"author": "me[bot]", "body": body, **marks}
+
+
+def _theirs(
+    body: str, *, author: str = "codex[bot]", **marks: object
+) -> dict[str, object]:
+    return {"author": author, "body": body, **marks}
+
+
 class IsBotTests(unittest.TestCase):
     def test_authoritative_typename_is_a_bot(self) -> None:
         self.assertTrue(bc.is_bot("ambiguous", "Bot"))
@@ -74,25 +84,18 @@ class SelfLoginTests(unittest.TestCase):
 class FindingLifetimeTests(unittest.TestCase):
     def test_resolved_and_outdated_markers_are_discounted(self) -> None:
         comments = [
-            {"author": "codex[bot]", "body": "[CRITICAL] a", "isResolved": True},
-            {"author": "codex[bot]", "body": "[CRITICAL] b", "isOutdated": True},
-            {"author": "codex[bot]", "body": "[P1] c still open"},
+            _theirs("[CRITICAL] a", isResolved=True),
+            _theirs("[CRITICAL] b", isOutdated=True),
+            _theirs("[P1] c still open"),
         ]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_open_thread_markers_all_count(self) -> None:
-        comments = [
-            {"author": "codex[bot]", "body": "CRITICAL a\nIMPORTANT b"},
-        ]
+        comments = [_theirs("CRITICAL a\nIMPORTANT b")]
         self.assertEqual(bc.count_findings(comments, SELF), 2)
 
     def test_negated_and_tallied_summary_counts_only_the_live_item(self) -> None:
-        comments = [
-            {
-                "author": "codex[bot]",
-                "body": "No CRITICAL or IMPORTANT issues found; 1 SUGGESTION",
-            },
-        ]
+        comments = [_theirs("No CRITICAL or IMPORTANT issues found; 1 SUGGESTION")]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_fully_negated_summaries_count_zero(self) -> None:
@@ -104,13 +107,11 @@ class FindingLifetimeTests(unittest.TestCase):
             "Reviewed without CRITICAL findings",
         ):
             with self.subTest(body=body):
-                comments = [{"author": "codex[bot]", "body": body}]
+                comments = [_theirs(body)]
                 self.assertEqual(bc.count_findings(comments, SELF), 0)
 
     def test_multiple_markers_on_one_line_count_once(self) -> None:
-        comments = [
-            {"author": "codex[bot]", "body": "[P1] CRITICAL: null deref in parse()"},
-        ]
+        comments = [_theirs("[P1] CRITICAL: null deref in parse()")]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_multi_line_finding_counts_once_per_marked_line(self) -> None:
@@ -121,140 +122,96 @@ class FindingLifetimeTests(unittest.TestCase):
             "- **IMPORTANT** missing timeout on fetch\n"
             "  Calls can hang forever.\n"
         )
-        comments = [{"author": "codex[bot]", "body": body}]
+        comments = [_theirs(body)]
         self.assertEqual(bc.count_findings(comments, SELF), 2)
 
     def test_negation_does_not_hide_a_later_live_marker(self) -> None:
-        comments = [
-            {
-                "author": "codex[bot]",
-                "body": "No SUGGESTION items.\nCRITICAL leak in close()",
-            },
-        ]
+        comments = [_theirs("No SUGGESTION items.\nCRITICAL leak in close()")]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_self_classification_rows_do_not_mint_phantom_findings(self) -> None:
-        comments = [
-            {
-                "author": "me[bot]",
-                "body": "| 1 | CRITICAL null deref | VALID | fixed |",
-            },
-        ]
+        comments = [_mine("| 1 | CRITICAL null deref | VALID | fixed |")]
         self.assertEqual(bc.count_findings(comments, SELF), 0)
 
     def test_self_source_finding_still_counts(self) -> None:
-        comments = [{"author": "me[bot]", "body": "Found a CRITICAL leak here"}]
+        comments = [_mine("Found a CRITICAL leak here")]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_lowercase_self_classification_row_does_not_mint_phantom_finding(
         self,
     ) -> None:
-        comments = [
-            {
-                "author": "me[bot]",
-                "body": "| 1 | CRITICAL null deref | Valid | fixed |",
-            },
-        ]
+        comments = [_mine("| 1 | CRITICAL null deref | Valid | fixed |")]
         self.assertEqual(bc.count_findings(comments, SELF), 0)
 
 
 class ClassificationCountTests(unittest.TestCase):
     def test_pipe_rows_with_tokens_count_once_per_line(self) -> None:
         comments = [
-            {
-                "author": "me[bot]",
-                "body": "| 1 | a | VALID | x |\n| 2 | b | INCORRECT | y |\nprose VALID VALID",
-            }
+            _mine("| 1 | a | VALID | x |\n| 2 | b | INCORRECT | y |\nprose VALID VALID")
         ]
         self.assertEqual(bc.count_classified(comments, SELF), 2)
 
     def test_only_self_rows_count(self) -> None:
-        comments = [{"author": "codex[bot]", "body": "| 1 | a | VALID | x |"}]
+        comments = [_theirs("| 1 | a | VALID | x |")]
         self.assertEqual(bc.count_classified(comments, SELF), 0)
 
     def test_lowercase_natural_language_disposition_counts(self) -> None:
-        comments = [
-            {"author": "me[bot]", "body": "| 1 | a | Valid (defer) | noted |"},
-        ]
+        comments = [_mine("| 1 | a | Valid (defer) | noted |")]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_lowercase_invalid_does_not_false_match_valid(self) -> None:
-        comments = [
-            {"author": "me[bot]", "body": "| 1 | a | invalid claim, no fix | noted |"},
-        ]
+        comments = [_mine("| 1 | a | invalid claim, no fix | noted |")]
         self.assertEqual(bc.count_classified(comments, SELF), 0)
 
     def test_table_prose_containing_valid_is_not_a_classification(self) -> None:
-        comments = [
-            {
-                "author": "me[bot]",
-                "body": "| 1 | a | VALID | fixed |\n| CI check | result is valid |",
-            },
-        ]
+        comments = [_mine("| 1 | a | VALID | fixed |\n| CI check | result is valid |")]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_prose_opening_a_cell_is_not_a_classification(self) -> None:
         comments = [
-            {
-                "author": "me[bot]",
-                "body": (
-                    "| 1 | comment 1 | VALID | fixed |\n"
-                    "| 2 | comment 2 | Valid cache entries are rejected | | | | |"
-                ),
-            },
+            _mine(
+                "| 1 | comment 1 | VALID | fixed |\n"
+                "| 2 | comment 2 | Valid cache entries are rejected | | | | |"
+            )
         ]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_word_like_continuations_do_not_satisfy_the_token(self) -> None:
         for cell in ("valid2", "VALID_TOKEN", "2valid"):
             with self.subTest(cell=cell):
-                comments = [
-                    {
-                        "author": "me[bot]",
-                        "body": f"| 1 | finding | {cell} | pending |",
-                    },
-                ]
+                comments = [_mine(f"| 1 | finding | {cell} | pending |")]
                 self.assertEqual(bc.count_classified(comments, SELF), 0)
 
     def test_documented_annotated_dispositions_count(self) -> None:
         for cell in ("VALID — fixing", "VALID (defer)", "VALID — fix now"):
             with self.subTest(cell=cell):
-                comments = [
-                    {"author": "me[bot]", "body": f"| 1 | a | {cell} | evidence |"},
-                ]
+                comments = [_mine(f"| 1 | a | {cell} | evidence |")]
                 self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_decorated_disposition_cell_still_counts(self) -> None:
-        comments = [{"author": "me[bot]", "body": "| 1 | a | **VALID** | fixed |"}]
+        comments = [_mine("| 1 | a | **VALID** | fixed |")]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_intentional_disposition_counts(self) -> None:
         comments = [
-            {
-                "author": "me[bot]",
-                "body": (
-                    "| 1 | a | INTENTIONAL | deliberate |\n"
-                    "| 2 | b | Intentionally left as is | noted |"
-                ),
-            },
+            _mine(
+                "| 1 | a | INTENTIONAL | deliberate |\n"
+                "| 2 | b | Intentionally left as is | noted |"
+            )
         ]
         self.assertEqual(bc.count_classified(comments, SELF), 1)
 
     def test_intentional_row_severity_echo_is_not_a_finding(self) -> None:
         comments = [
-            {"author": "claude[bot]", "body": "[CRITICAL] a"},
-            {"author": "me[bot]", "body": "| 1 | CRITICAL: a | INTENTIONAL | why |"},
+            _theirs("[CRITICAL] a", author="claude[bot]"),
+            _mine("| 1 | CRITICAL: a | INTENTIONAL | why |"),
         ]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
 
     def test_resolved_thread_classification_is_discounted(self) -> None:
         comments = [
-            {
-                "author": "me[bot]",
-                "body": "| 1 | old finding | VALID | fixed |",
-                "isResolved": True,
-            },
-            {"author": "codex[bot]", "body": "[CRITICAL] new unclassified finding"},
+            _mine("| 1 | old finding | VALID | fixed |", isResolved=True),
+            _theirs("[CRITICAL] new unclassified finding"),
         ]
         self.assertEqual(bc.count_classified(comments, SELF), 0)
         self.assertEqual(bc.count_findings(comments, SELF), 1)
@@ -267,15 +224,8 @@ class ClassificationCountTests(unittest.TestCase):
 class EffectiveClassifiedTests(unittest.TestCase):
     def test_stale_pr_level_row_does_not_cover_open_thread_finding(self) -> None:
         comments = [
-            {
-                "author": "codex[bot]",
-                "body": "[CRITICAL] fresh unclassified finding",
-                "in_review_thread": True,
-            },
-            {
-                "author": "me[bot]",
-                "body": "| 1 | old resolved finding | VALID | fixed |",
-            },
+            _theirs("[CRITICAL] fresh unclassified finding", in_review_thread=True),
+            _mine("| 1 | old resolved finding | VALID | fixed |"),
         ]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
         self.assertEqual(bc.count_classified(comments, SELF), 1)
@@ -287,36 +237,23 @@ class EffectiveClassifiedTests(unittest.TestCase):
 
     def test_pr_level_finding_and_pr_level_classification_still_pass(self) -> None:
         comments = [
-            {
-                "author": "claude[bot]",
-                "body": "### 1. [CRITICAL] a\n### 2. [IMPORTANT] b",
-            },
-            {
-                "author": "me[bot]",
-                "body": "| 1 | a | VALID | fixed |\n| 2 | b | INCORRECT | refuted |",
-            },
+            _theirs("### 1. [CRITICAL] a\n### 2. [IMPORTANT] b", author="claude[bot]"),
+            _mine("| 1 | a | VALID | fixed |\n| 2 | b | INCORRECT | refuted |"),
         ]
         self.assertEqual(bc.count_findings(comments, SELF), 2)
         self.assertEqual(bc.count_effective_classified(comments, SELF), 2)
 
     def test_open_thread_finding_covered_by_in_thread_classification(self) -> None:
         comments = [
-            {"author": "codex[bot]", "body": "[CRITICAL] a", "in_review_thread": True},
-            {
-                "author": "me[bot]",
-                "body": "| 1 | a | VALID | fixed |",
-                "in_review_thread": True,
-            },
+            _theirs("[CRITICAL] a", in_review_thread=True),
+            _mine("| 1 | a | VALID | fixed |", in_review_thread=True),
         ]
         self.assertEqual(bc.count_effective_classified(comments, SELF), 1)
 
     def test_thread_state_free_input_collapses_to_min(self) -> None:
         over = [
-            {"author": "claude[bot]", "body": "CRITICAL a"},
-            {
-                "author": "me[bot]",
-                "body": "| 1 | a | VALID | x |\n| 2 | spurious | INCORRECT | y |",
-            },
+            _theirs("CRITICAL a", author="claude[bot]"),
+            _mine("| 1 | a | VALID | x |\n| 2 | spurious | INCORRECT | y |"),
         ]
         self.assertEqual(bc.count_findings(over, SELF), 1)
         self.assertEqual(bc.count_classified(over, SELF), 2)
@@ -324,16 +261,8 @@ class EffectiveClassifiedTests(unittest.TestCase):
 
     def test_inline_type_tag_is_bucketed_as_thread_on_reuse_path(self) -> None:
         comments = [
-            {
-                "type": "inline",
-                "author": "codex[bot]",
-                "body": "[CRITICAL] inline finding",
-            },
-            {
-                "type": "review",
-                "author": "me[bot]",
-                "body": "| 1 | old | VALID | fixed |",
-            },
+            _theirs("[CRITICAL] inline finding", type="inline"),
+            _mine("| 1 | old | VALID | fixed |", type="review"),
         ]
         self.assertEqual(bc.comment_surface(comments[0]), bc.THREAD_SURFACE)
         self.assertEqual(bc.comment_surface(comments[1]), bc.PR_LEVEL_SURFACE)
@@ -350,8 +279,8 @@ class EffectiveClassifiedTests(unittest.TestCase):
 
     def test_unsignaled_provenance_is_isolated_from_known_surfaces(self) -> None:
         comments = [
-            {"author": "codex[bot]", "body": "[CRITICAL] unsignaled finding"},
-            {"type": "review", "author": "me[bot]", "body": "| 1 | x | VALID | y |"},
+            _theirs("[CRITICAL] unsignaled finding"),
+            _mine("| 1 | x | VALID | y |", type="review"),
         ]
         self.assertEqual(bc.comment_surface(comments[0]), bc.UNKNOWN_SURFACE)
         self.assertEqual(bc.count_findings(comments, SELF), 1)
@@ -359,19 +288,17 @@ class EffectiveClassifiedTests(unittest.TestCase):
 
     def test_resolved_thread_contributes_to_neither_bucket(self) -> None:
         comments = [
-            {
-                "author": "codex[bot]",
-                "body": "[CRITICAL] addressed last round",
-                "in_review_thread": True,
-                "isResolved": True,
-            },
-            {
-                "author": "me[bot]",
-                "body": "| 1 | addressed | VALID | fixed |",
-                "in_review_thread": True,
-                "isResolved": True,
-            },
-            {"author": "claude[bot]", "body": "### [IMPORTANT] new PR-level finding"},
+            _theirs(
+                "[CRITICAL] addressed last round",
+                in_review_thread=True,
+                isResolved=True,
+            ),
+            _mine(
+                "| 1 | addressed | VALID | fixed |",
+                in_review_thread=True,
+                isResolved=True,
+            ),
+            _theirs("### [IMPORTANT] new PR-level finding", author="claude[bot]"),
         ]
         self.assertEqual(bc.count_findings(comments, SELF), 1)
         self.assertEqual(bc.count_effective_classified(comments, SELF), 0)
@@ -386,7 +313,7 @@ class ApprovalVerdictTests(unittest.TestCase):
         self.assertTrue(bc.approval_downgrade(body))
         self.assertFalse(bc.has_blocking_severity(body))
         self.assertEqual(
-            bc.count_findings([{"author": "claude[bot]", "body": body}], SELF), 0
+            bc.count_findings([_theirs(body, author="claude[bot]")], SELF), 0
         )
 
     def test_genuine_critical_finding_is_not_downgraded(self) -> None:

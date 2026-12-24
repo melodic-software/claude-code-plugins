@@ -7,39 +7,10 @@ export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCAN="$SCRIPT_DIR/dead-code-scan.sh"
 FIXTURES="$SCRIPT_DIR/../evals/fixtures"
-TEST_TMPDIR="$(mktemp -d)" || exit 2
-trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
-FAILED=0
-CASE_NUM=0
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh" || exit 2
 
-pass() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'PASS: %s\n' "$1"
-}
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  FAILED=$((FAILED + 1))
-  printf 'FAIL: %s\n  expected: %s\n  actual:   %s\n' "$1" "$2" "$3" >&2
-}
-assert_exit() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "exit $2" "exit $3"; fi
-}
-assert_contains() {
-  case "$2" in
-    *"$3"*) pass "$1" ;;
-    *) fail "$1" "contains: $3" "$2" ;;
-  esac
-}
-assert_not_contains() {
-  case "$2" in
-    *"$3"*) fail "$1" "absent: $3" "present" ;;
-    *) pass "$1" ;;
-  esac
-}
-assert_equal() {
-  if [[ "$2" == "$3" ]]; then pass "$1"; else fail "$1" "$2" "$3"; fi
-}
 assert_json() {
   local rc=0 err
   err="$(python3 -c "import json, sys
@@ -47,80 +18,6 @@ d = json.loads(sys.stdin.read())
 $3" <<<"$2" 2>&1)" || rc=$?
   assert_exit "$1" 0 "$rc"
   if [[ "$rc" -ne 0 ]]; then printf '  json check stderr: %s\n' "$err" >&2; fi
-}
-
-REAL_PATH="$PATH"
-BIN_DIR="$TEST_TMPDIR/bin"
-mkdir -p "$BIN_DIR"
-
-cat >"$BIN_DIR/knip" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
---version)
-  printf '6.32.2\n'
-  exit 0
-  ;;
-*) ;;
-esac
-if [[ -n "${FAKE_KNIP_OUT:-}" && -f "${FAKE_KNIP_OUT:-}" ]]; then
-  cat "$FAKE_KNIP_OUT"
-fi
-if [[ -n "${FAKE_KNIP_ERR:-}" && -f "${FAKE_KNIP_ERR:-}" ]]; then
-  cat "$FAKE_KNIP_ERR" >&2
-fi
-exit "${FAKE_KNIP_EXIT:-0}"
-REPLAYER_EOF
-
-cat >"$BIN_DIR/vulture" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
---version)
-  printf 'vulture 2.16\n'
-  exit 0
-  ;;
-*) ;;
-esac
-if [[ -n "${FAKE_VULTURE_OUT:-}" && -f "${FAKE_VULTURE_OUT:-}" ]]; then
-  cat "$FAKE_VULTURE_OUT"
-fi
-if [[ -n "${FAKE_VULTURE_ERR:-}" && -f "${FAKE_VULTURE_ERR:-}" ]]; then
-  cat "$FAKE_VULTURE_ERR" >&2
-fi
-exit "${FAKE_VULTURE_EXIT:-0}"
-REPLAYER_EOF
-
-cat >"$BIN_DIR/gopls" <<'REPLAYER_EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
-version)
-  printf 'golang.org/x/tools/gopls v0.20.0\n'
-  exit 0
-  ;;
-*) ;;
-esac
-gopls_root="$(git rev-parse --show-toplevel 2>/dev/null)"
-if [[ -n "${FAKE_GOPLS_OUT:-}" && -f "${FAKE_GOPLS_OUT:-}" ]]; then
-  sed "s|/gopls-fixture|$gopls_root|" "$FAKE_GOPLS_OUT"
-fi
-if [[ -n "${FAKE_GOPLS_ERR:-}" && -f "${FAKE_GOPLS_ERR:-}" ]]; then
-  cat "$FAKE_GOPLS_ERR" >&2
-fi
-exit "${FAKE_GOPLS_EXIT:-0}"
-REPLAYER_EOF
-
-chmod +x "$BIN_DIR/knip" "$BIN_DIR/vulture" "$BIN_DIR/gopls"
-PATH="$BIN_DIR:$PATH"
-export PATH
-
-init_repo() {
-  mkdir -p "$1"
-  git -C "$1" init -q >/dev/null 2>&1
-  git -C "$1" config user.email 'dead-code-test@example.invalid' >/dev/null 2>&1
-  git -C "$1" config user.name 'dead-code-test' >/dev/null 2>&1
-}
-
-stage_repo() {
-  git -C "$1" add -A >/dev/null 2>&1
 }
 
 subshell_hits="$(grep -c -F "\$(dc_lang_of_path" "$SCAN" || true)"
@@ -177,13 +74,12 @@ done
 
 FIX_REPO="$TEST_TMPDIR/fixture-exclusions"
 init_repo "$FIX_REPO"
-mkdir -p "$FIX_REPO/node_modules" \
-  "$FIX_REPO/fixtures" \
+mkdir -p "$FIX_REPO/fixtures" \
   "$FIX_REPO/pkg/fixtures" \
   "$FIX_REPO/src/__fixtures__" \
   "$FIX_REPO/pkg/testdata"
-printf 'restored\n' >"$FIX_REPO/node_modules/marker"
-printf '%s\n' '{"name":"fixrepo","version":"0.0.0","private":true}' >"$FIX_REPO/package.json"
+restore_modules "$FIX_REPO"
+node_root "$FIX_REPO" fixrepo
 printf 'module fixrepo\n\ngo 1.21\n' >"$FIX_REPO/go.mod"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" \
   "$FIXTURES/dead-and-dynamic.ts" "$FIX_REPO/"
@@ -285,18 +181,11 @@ assert grep_syms == {"live_dead_sh"}, grep_syms
 assert d["summary"]["candidates"]["total"] == 10 and d["summary"]["candidates"]["emitted"] == 10, d["summary"]
 '
 
-KNIPLESS=""
-IFS=':' read -ra _kdirs <<<"$REAL_PATH"
-for _kd in "${_kdirs[@]}"; do
-  [[ -z "$_kd" ]] && continue
-  [[ -x "$_kd/knip" ]] && continue
-  KNIPLESS="${KNIPLESS:+$KNIPLESS:}$_kd"
-done
+KNIPLESS="$(path_without_knip)"
 TOOL_REPO="$TEST_TMPDIR/no-knip"
 init_repo "$TOOL_REPO"
-mkdir -p "$TOOL_REPO/node_modules"
-printf 'restored\n' >"$TOOL_REPO/node_modules/marker"
-printf '%s\n' '{"name":"tool","version":"0.0.0","private":true}' >"$TOOL_REPO/package.json"
+node_root "$TOOL_REPO" tool
+restore_modules "$TOOL_REPO"
 printf '%s\n' 'export const only = 1' >"$TOOL_REPO/only.mjs"
 stage_repo "$TOOL_REPO"
 json_gap_exit=0
@@ -313,9 +202,8 @@ assert len(d["uncovered"]) == 1 and d["uncovered"][0]["path"] == "only.mjs", d["
 
 TS_REPO="$TEST_TMPDIR/ts-repo"
 init_repo "$TS_REPO"
-mkdir -p "$TS_REPO/node_modules"
-printf 'restored\n' >"$TS_REPO/node_modules/marker"
-printf '%s\n' '{"name":"fixture","version":"0.0.0","private":true}' >"$TS_REPO/package.json"
+node_root "$TS_REPO" fixture
+restore_modules "$TS_REPO"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/ts-used.ts" "$FIXTURES/ts-entry.ts" \
   "$FIXTURES/dead-and-dynamic.ts" "$TS_REPO/"
 stage_repo "$TS_REPO"
@@ -336,9 +224,8 @@ assert d["summary"]["candidates"] == {"total": 3, "emitted": 1, "dropped_by_cap"
 
 UNATT_REPO="$TEST_TMPDIR/unattended-ro"
 init_repo "$UNATT_REPO"
-mkdir -p "$UNATT_REPO/node_modules"
-printf 'restored\n' >"$UNATT_REPO/node_modules/marker"
-printf '%s\n' '{"name":"unatt","version":"0.0.0","private":true}' >"$UNATT_REPO/package.json"
+node_root "$UNATT_REPO" unatt
+restore_modules "$UNATT_REPO"
 printf '%s\n' 'export default {};' >"$UNATT_REPO/knip.config.ts"
 cp "$FIXTURES/ts-orphan.ts" "$FIXTURES/dead-and-dynamic.sh" "$UNATT_REPO/"
 git -C "$UNATT_REPO" add -A >/dev/null 2>&1
@@ -382,9 +269,8 @@ assert by_name["grep"]["status"] == "ok" and by_name["grep"]["count"] == 3, by_n
 
 VITEST_REPO="$TEST_TMPDIR/unattended-vitest"
 init_repo "$VITEST_REPO"
-mkdir -p "$VITEST_REPO/node_modules"
-printf 'restored\n' >"$VITEST_REPO/node_modules/marker"
-printf '%s\n' '{"name":"unatt-vitest","version":"0.0.0","private":true}' >"$VITEST_REPO/package.json"
+node_root "$VITEST_REPO" unatt-vitest
+restore_modules "$VITEST_REPO"
 printf '%s\n' 'export default { test: {} };' >"$VITEST_REPO/vitest.config.ts"
 cp "$FIXTURES/ts-orphan.ts" "$VITEST_REPO/"
 git -C "$VITEST_REPO" add -A >/dev/null 2>&1
@@ -403,9 +289,4 @@ assert any(g["analyzer"] == "knip" and "unattended" in g["reason"] for g in d["g
 assert d["findings"] == [], d["findings"]
 '
 
-if [[ "$FAILED" -eq 0 ]]; then
-  printf '\nAll %d checks passed.\n' "$CASE_NUM"
-  exit 0
-fi
-printf '\n%d/%d checks failed.\n' "$FAILED" "$CASE_NUM" >&2
-exit 1
+finish_suite

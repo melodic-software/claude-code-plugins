@@ -24,8 +24,7 @@ const { findRoot, personalOverrideApplies } = await import(pluginUrl("lib/view-s
 
 const PLUGIN = "reviewer-media";
 const SCHEMA = JSON.parse(readFileSync(pluginPath("schemas/reviewer-media.schema.json"), "utf8"));
-const TEAM_YAML = `docs/conventions/${PLUGIN}.yaml`;
-const LOCAL_YAML = `docs/conventions/${PLUGIN}.local.yaml`;
+const HOMES = ["config", "docs/conventions"];
 const POLICIES = SCHEMA.properties.policy.enum;
 const TEAM_ONLY = ["voice_command", "allow_unattended_paid_voice"];
 const ADD_ONLY = ["scan.extra_patterns"];
@@ -83,13 +82,39 @@ export function resolveConfig(root, baseOid) {
   const config = Object.fromEntries(LEAVES.map((parts) => [parts.join("."), { value: at(DEFAULTS, parts), source: "default" }]));
   if (!projectRootOf(root)) return { config, warnings };
   const base = baseReader(root, baseOid, warnings);
-  const team = { path: `${base.ref}:${TEAM_YAML}`, text: base.read(TEAM_YAML) };
-  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+  let chosenHome = "docs/conventions";
+  let teamText = null;
+  for (const h of HOMES) {
+    const t = base.read(`${h}/${PLUGIN}.yaml`);
+    if (t !== null) {
+      chosenHome = h;
+      teamText = t;
+      break;
+    }
+  }
+  const teamRel = `${chosenHome}/${PLUGIN}.yaml`;
+  const team = { path: `${base.ref}:${teamRel}`, text: teamText };
+  const teamRead = readLayers({ plugin: PLUGIN, projectRoot: root, home: chosenHome, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+  const teamLayer = teamRead.layers.find((l) => l.name === "team");
+  const layers = teamLayer ? [teamLayer] : [];
+  let chosenLocalRel = `${chosenHome}/${PLUGIN}.local.yaml`;
+  for (const h of HOMES) {
+    const localRel = `${h}/${PLUGIN}.local.yaml`;
+    const localRead =
+      h === chosenHome
+        ? teamRead
+        : readLayers({ plugin: PLUGIN, projectRoot: root, home: h, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+    const localLayer = localRead.layers.find((l) => l.name === "local");
+    if (!localLayer || localLayer.state === "absent" || !existsSync(localLayer.path)) continue;
+    const checkout = resolve(localLayer.path, ...localRel.split("/").map(() => ".."));
+    if (!personalOverrideApplies(checkout, localLayer.path, warnings)) continue;
+    chosenLocalRel = localRel;
+    layers.push(localLayer);
+    break;
+  }
   for (const layer of layers) {
-    const checkout = layer.name === "local" && resolve(layer.path, ...LOCAL_YAML.split("/").map(() => ".."));
-    if (checkout && (!existsSync(layer.path) || !personalOverrideApplies(checkout, layer.path, warnings))) continue;
     warnings.push(...layer.errors);
-    const source = layer.name === "team" ? `team ${team.path}` : `personal-override ${LOCAL_YAML}`;
+    const source = layer.name === "team" ? `team ${team.path}` : `personal-override ${chosenLocalRel}`;
     for (const [key, value] of Object.entries(layer.values)) {
       if (!(key in config)) continue;
       const prior = config[key];

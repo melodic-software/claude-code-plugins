@@ -26,7 +26,7 @@ Implementers table. Nothing here decides a retirement; it only makes one detecta
 Two neighboring contracts are cited, not restated. The expression doctrine that decides whether a
 surface is a file or a convention doc, and the pointer line that binds the convention home, belong
 to [config cascade](../../lib/references/config-cascade.md#expression-doctrine-which-surfaces-are-files-and-which-are-convention-docs).
-Repeated operator declines of a cleanup route to [finding suppression](../../docs/contracts/finding-suppression/README.md).
+Repeated operator declines of a cleanup route to [finding suppression](finding-suppression.md).
 
 ## The manifest: `plugins/<plugin>/retirements.yaml`
 

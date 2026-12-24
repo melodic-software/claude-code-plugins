@@ -38,7 +38,23 @@ run_claim() {
 }
 
 stanza_for() {
-  git -C "$REPO" worktree list --porcelain | awk -v RS= -v p="$1" 'index($0, p)'
+  git -C "${2:-$REPO}" worktree list --porcelain | awk -v RS= -v p="$1" 'index($0, p)'
+}
+
+lock_reason() {
+  HOSTNAME="$1" bash -c 'source "$1"; worktree_lock_reason "$2" "$3"' \
+    _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$2" "${3:-}"
+}
+
+stub_tool() {
+  local stub="$1/$2" real="${3:-}"
+  mkdir -p "$1"
+  {
+    printf '#!/usr/bin/env bash\n'
+    cat
+    [[ -z "$real" ]] || printf 'exec %q "$@"\n' "$real"
+  } >"$stub"
+  chmod +x "$stub"
 }
 
 git -C "$REPO" worktree add -q "$EXT/wt-plain" -b feat/plain
@@ -145,22 +161,16 @@ assert_contains "no-op --all-unclaimed says so" "$ERR" "no unclaimed"
 git -C "$REPO" worktree add -q "$EXT/wt-lockfail" -b feat/lockfail
 
 STUB_BIN="$TEST_TMPDIR/stub-bin"
-mkdir -p "$STUB_BIN"
 REAL_GIT="$(command -v git)"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'if [[ "${3:-}" == worktree && "${4:-}" == lock ]]; then\n'
-  printf '  echo "stub git: worktree lock refused" >&2\n'
-  printf '  exit 1\n'
-  printf 'fi\n'
-  printf 'exec %q "$@"\n' "$REAL_GIT"
-} >"$STUB_BIN/git"
-chmod +x "$STUB_BIN/git"
+stub_tool "$STUB_BIN" git "$REAL_GIT" <<'EOF'
+if [[ "${3:-}" == worktree && "${4:-}" == lock ]]; then
+  echo "stub git: worktree lock refused" >&2
+  exit 1
+fi
+EOF
 PATH_SAVED="$PATH"
-PATH="$STUB_BIN:$PATH"
-run_claim claim --all-unclaimed --repo-dir "$REPO" --session-id batch-stubfail
+PATH="$STUB_BIN:$PATH_SAVED" run_claim claim --all-unclaimed --repo-dir "$REPO" --session-id batch-stubfail
 stub_rc=$?
-PATH="$PATH_SAVED"
 if [[ "$stub_rc" -ne 0 ]]; then
   pass "--all-unclaimed propagates a lock failure through a stub git (exit $stub_rc)"
 else
@@ -222,7 +232,7 @@ run_claim release "$UNRELATED" --repo-dir "$REPO" --session-id rel-own
 assert_exit "release of a non-worktree path is environment (exit 5)" 5 "$?"
 
 git -C "$REPO" worktree add -q "$EXT/wt-hand" -b feat/hand
-HAND_REASON="$(HOSTNAME=testhost bash -c 'source "$1"; worktree_lock_reason worktree-create.sh "$2"' _ "$SCRIPT_DIR/lib/worktree-facts.sh" hand-old)"
+HAND_REASON="$(lock_reason testhost worktree-create.sh hand-old)"
 git -C "$REPO" worktree lock --reason "$HAND_REASON" "$EXT/wt-hand"
 run_claim check-enter "$EXT/wt-hand" --repo-dir "$REPO" --session-id hand-new
 assert_exit "before handover, the resumed session meets a foreign claim (exit 4)" 4 "$?"
@@ -262,24 +272,17 @@ run_claim handover "$EXT/wt-hand-bare" --repo-dir "$REPO" --session-id hand-old 
 assert_exit "handover of a lock with no reason is refused (exit 4)" 4 "$?"
 
 git -C "$REPO" worktree add -q "$EXT/wt-hand-roll" -b feat/hand-roll
-ROLL_REASON="$(HOSTNAME=testhost bash -c 'source "$1"; worktree_lock_reason worktree-claim.sh "$2"' _ "$SCRIPT_DIR/lib/worktree-facts.sh" roll-old)"
+ROLL_REASON="$(lock_reason testhost worktree-claim.sh roll-old)"
 git -C "$REPO" worktree lock --reason "$ROLL_REASON" "$EXT/wt-hand-roll"
 ROLL_BIN="$TEST_TMPDIR/roll-bin"
-mkdir -p "$ROLL_BIN"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'if [[ "${3:-}" == worktree && "${4:-}" == lock && "${6:-}" == *"session roll-new since"* ]]; then\n'
-  printf '  echo "stub git: worktree lock refused" >&2\n'
-  printf '  exit 1\n'
-  printf 'fi\n'
-  printf 'exec %q "$@"\n' "$REAL_GIT"
-} >"$ROLL_BIN/git"
-chmod +x "$ROLL_BIN/git"
-PATH="$ROLL_BIN:$PATH_SAVED"
-run_claim handover "$EXT/wt-hand-roll" --repo-dir "$REPO" --session-id roll-old --to roll-new
-roll_rc=$?
-PATH="$PATH_SAVED"
-assert_exit "a failed re-lock is environment (exit 5)" 5 "$roll_rc"
+stub_tool "$ROLL_BIN" git "$REAL_GIT" <<'EOF'
+if [[ "${3:-}" == worktree && "${4:-}" == lock && "${6:-}" == *"session roll-new since"* ]]; then
+  echo "stub git: worktree lock refused" >&2
+  exit 1
+fi
+EOF
+PATH="$ROLL_BIN:$PATH_SAVED" run_claim handover "$EXT/wt-hand-roll" --repo-dir "$REPO" --session-id roll-old --to roll-new
+assert_exit "a failed re-lock is environment (exit 5)" 5 "$?"
 assert_contains "a failed re-lock restores the old reason" "$(stanza_for wt-hand-roll)" "$ROLL_REASON"
 
 CLAUDE_SESSION_ID=hand-new run_claim handover "$EXT/wt-hand" --repo-dir "$REPO" --to hand-next
@@ -341,18 +344,22 @@ run_stale() {
   shift
   CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/$name" --repo-dir "$REPO" "$@"
 }
+run_take() {
+  local target="$1"
+  shift
+  CLAUDE_CONFIG_DIR="${TAKE_CFG:-$CFG}" HOSTNAME="$STALE_HOST" run_claim take "$target" --repo-dir "${TAKE_REPO:-$REPO}" "$@"
+}
 stale_reason() {
-  HOSTNAME="${2:-$STALE_HOST}" bash -c 'source "$1"; worktree_lock_reason "${3:-worktree-claim.sh}" "$2"' \
-    _ "$SCRIPT_DIR/lib/worktree-facts.sh" "$1" "${3:-}" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
+  lock_reason "${2:-$STALE_HOST}" "${3:-worktree-claim.sh}" "$1" | sed 's/since [^;]*/since 2020-01-01T00:00:00Z/'
 }
 
-stale_lock wt-st-new "$(HOSTNAME=$STALE_HOST bash -c 'source "$1"; worktree_lock_reason worktree-claim.sh creating' _ "$SCRIPT_DIR/lib/worktree-facts.sh")"
+stale_lock wt-st-new "$(lock_reason "$STALE_HOST" worktree-claim.sh creating)"
 run_stale wt-st-new
 assert_exit "stale: protect a new named session before it publishes any other activity" 1 "$?"
 assert_contains "stale: identify the idle window" "$OUT" "the lock was set within"
 
 stale_lock wt-resuming "$(stale_reason resuming)"
-CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim take "$EXT/wt-resuming" --session-id resuming --repo-dir "$REPO"
+run_take "$EXT/wt-resuming" --session-id resuming
 assert_exit "take: a returning owner can reuse its claim" 0 "$?"
 run_stale wt-resuming
 assert_exit "take: a returning owner renews an expired claim before its next transcript" 1 "$?"
@@ -360,7 +367,7 @@ assert_exit "take: a returning owner renews an expired claim before its next tra
 TZ=UTC0 printf -v earlier '%(%Y-%m-%dT%H:%M:%SZ)T' "$(($(date +%s) - 3600))"
 recent_reason="$(stale_reason returning)"
 stale_lock wt-returning "${recent_reason/2020-01-01T00:00:00Z/$earlier}"
-CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim take "$EXT/wt-returning" --session-id returning --repo-dir "$REPO"
+run_take "$EXT/wt-returning" --session-id returning
 assert_exit "take: the owner returns inside the default window" 0 "$?"
 run_stale wt-returning --idle-minutes 30
 assert_exit "take: a shorter cleanup window still sees the return" 1 "$?"
@@ -389,24 +396,19 @@ run_stale wt-st-foreign
 assert_exit "stale: a lock from another host is not provable (exit 1)" 1 "$?"
 assert_contains "stale: the refusal names the other host" "$OUT" "otherhost"
 
-stale_lock wt-st-nosess "$(HOSTNAME=$STALE_HOST bash -c 'source "$1"; worktree_lock_reason worktree-create.sh' _ "$SCRIPT_DIR/lib/worktree-facts.sh")"
+stale_lock wt-st-nosess "$(lock_reason "$STALE_HOST" worktree-create.sh)"
 run_stale wt-st-nosess
 assert_exit "stale: a reason without a session id is not provable (exit 1)" 1 "$?"
 
 git -C "$REPO" worktree add -q "$EXT/wt-st-bare" -b feat/st-bare
 mkdir -p "$TEST_TMPDIR/no-projects-config/sessions"
-CLAUDE_CONFIG_DIR="$TEST_TMPDIR/no-projects-config" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/wt-st-old" --repo-dir "$REPO"
+CFG="$TEST_TMPDIR/no-projects-config" run_stale wt-st-old
 assert_exit "stale: an unreadable transcript directory is not provable (exit 1)" 1 "$?"
 assert_contains "stale: the refusal names the directory" "$OUT" "transcript directory"
 assert_contains "stale: the refusal says it is unreadable" "$OUT" "unreadable"
 
 FAILFIND_BIN="$TEST_TMPDIR/failfind-bin"
-mkdir -p "$FAILFIND_BIN"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf '%q "$@" 2>/dev/null\nexit 1\n' "$(command -v find)"
-} >"$FAILFIND_BIN/find"
-chmod +x "$FAILFIND_BIN/find"
+printf '%q "$@" 2>/dev/null\nexit 1\n' "$(command -v find)" | stub_tool "$FAILFIND_BIN" find
 PATH="$FAILFIND_BIN:$PATH_SAVED" run_stale wt-st-old
 assert_exit "stale: a scan that fails mid-way is not provable (exit 1)" 1 "$?"
 assert_contains "stale: the refusal says the scan failed" "$OUT" "failed"
@@ -431,12 +433,6 @@ run_stale wt-st-old --idle-minutes soon
 assert_exit "stale: a non-numeric idle window is usage (exit 2)" 2 "$?"
 CLAUDE_CONFIG_DIR="$CFG" run_claim stale "$UNRELATED" --repo-dir "$REPO"
 assert_exit "stale: a non-worktree path is environment (exit 5)" 5 "$?"
-
-run_take() {
-  local target="$1"
-  shift
-  CLAUDE_CONFIG_DIR="${TAKE_CFG:-$CFG}" HOSTNAME="$STALE_HOST" run_claim take "$target" --repo-dir "${TAKE_REPO:-$REPO}" "$@"
-}
 
 git -C "$REPO" worktree add -q "$EXT/wt-tk-free" -b feat/tk-free
 run_take "$EXT/wt-tk-free" --session-id tk-own
@@ -487,19 +483,23 @@ run_batch() {
   return "$rc"
 }
 
+single_rows() {
+  local p rc note
+  for p in "$@"; do
+    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim stale "$p" --repo-dir "$REPO"
+    rc=$?
+    note="$OUT"
+    ((rc == 5)) && note="${ERR#worktree-claim.sh: }"
+    printf '%s\t%s\t%s\n' "$rc" "$p" "$note"
+  done
+}
+
 batch_paths=("$EXT/wt-st-new" "$EXT/wt-st-fresh" "$EXT/wt-st-old" "$EXT/wt-st-none" "$EXT/wt-st-foreign"
   "$EXT/wt-st-nosess" "$EXT/wt-st-bare" "$REPO" "$UNRELATED")
-expected_rows=""
-for p in "${batch_paths[@]}"; do
-  CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim stale "$p" --repo-dir "$REPO"
-  rc=$?
-  note="$OUT"
-  ((rc == 5)) && note="${ERR#worktree-claim.sh: }"
-  expected_rows+="$rc"$'\t'"$p"$'\t'"$note"$'\n'
-done
+expected_rows="$(single_rows "${batch_paths[@]}")"
 run_batch "$REPO" "${batch_paths[@]}"
 assert_exit "stale --batch: every path evaluated is exit 0" 0 "$?"
-assert_eq "stale --batch: each row is the single-path exit and note" "${expected_rows%$'\n'}" "$OUT"
+assert_eq "stale --batch: each row is the single-path exit and note" "$expected_rows" "$OUT"
 assert_contains "stale --batch: the old transcript's tree is stale" "$OUT" $'0\t'"$EXT/wt-st-old"$'\t'
 assert_contains "stale --batch: the fresh transcript's tree is not provable" "$OUT" $'1\t'"$EXT/wt-st-fresh"$'\t'
 assert_contains "stale --batch: an unregistered path is a row with exit 5" "$OUT" $'5\t'"$UNRELATED"$'\t'
@@ -522,14 +522,9 @@ assert_exit "stale --batch without --repo-dir is usage (exit 2)" 2 "$?"
 
 COUNT_BIN="$TEST_TMPDIR/count-bin"
 COUNT_LOG="$TEST_TMPDIR/count.log"
-mkdir -p "$COUNT_BIN"
 for tool in git find; do
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'printf "%%s\\n" "%s $*" >>%q\n' "$tool" "$COUNT_LOG"
-    printf 'exec %q "$@"\n' "$(PATH="$PATH_SAVED" command -v "$tool")"
-  } >"$COUNT_BIN/$tool"
-  chmod +x "$COUNT_BIN/$tool"
+  printf 'printf "%%s\\n" "%s $*" >>%q\n' "$tool" "$COUNT_LOG" |
+    stub_tool "$COUNT_BIN" "$tool" "$(PATH="$PATH_SAVED" command -v "$tool")"
 done
 : >"$COUNT_LOG"
 PATH="$COUNT_BIN:$PATH_SAVED" run_batch "$REPO" "$EXT/wt-st-fresh" "$EXT/wt-st-old" "$EXT/wt-st-none"
@@ -576,23 +571,18 @@ registry_entry() {
 }
 
 batch_agrees() {
-  local label="$1" CFG="$2" rows="" p rc note
+  local label="$1" CFG="$2" rows
   shift 2
-  for p in "$@"; do
-    CLAUDE_CONFIG_DIR="$CFG" HOSTNAME="$STALE_HOST" run_claim stale "$p" --repo-dir "$REPO"
-    rc=$?
-    note="$OUT"
-    rows+="$rc"$'\t'"$p"$'\t'"$note"$'\n'
-  done
+  rows="$(single_rows "$@")"
   run_batch "$REPO" "$@"
   assert_exit "stale --batch ($label): every path evaluated is exit 0" 0 "$?"
-  assert_eq "stale --batch ($label): each row is the single-path verdict" "${rows%$'\n'}" "$OUT"
+  assert_eq "stale --batch ($label): each row is the single-path verdict" "$rows" "$OUT"
 }
 
 MISSING_CFG="$TEST_TMPDIR/missing-registry"
 mkdir -p "$MISSING_CFG/projects/-proj"
 touch -d '3 hours ago' "$MISSING_CFG/projects/-proj/st-old.jsonl"
-CLAUDE_CONFIG_DIR="$MISSING_CFG" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/wt-st-old" --repo-dir "$REPO"
+CFG="$MISSING_CFG" run_stale wt-st-old
 assert_exit "stale: a missing session registry is not provable (exit 1)" 1 "$?"
 assert_contains "stale: the missing-registry refusal says not provable" "$OUT" "not provable"
 assert_contains "stale: the missing-registry refusal names the registry" "$OUT" "$MISSING_CFG/sessions"
@@ -606,7 +596,7 @@ chmod 644 "$NOSEARCH_CFG/sessions"
 if [[ -x "$NOSEARCH_CFG/sessions" ]]; then
   skip_case "unsearchable-registry fixture: chmod 644 is not enforced here (uid $(id -u))"
 else
-  CLAUDE_CONFIG_DIR="$NOSEARCH_CFG" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/wt-st-old" --repo-dir "$REPO"
+  CFG="$NOSEARCH_CFG" run_stale wt-st-old
   assert_exit "stale: a registry whose entries cannot be opened is not provable (exit 1)" 1 "$?"
   assert_contains "stale: the unsearchable-registry refusal names the registry" "$OUT" "$NOSEARCH_CFG/sessions"
 fi
@@ -619,7 +609,7 @@ if command -v jq >/dev/null 2>&1; then
   for malformed in '{not json' '{"pid":1,"sessionId":"s","procStart":123}' \
     '{"pid":1,"sessionId":"s"}' '{"pid":1,"sessionId":"s","procStart":"soon"}' '[]' ''; do
     printf '%s' "$malformed" >"$MALFORMED_CFG/sessions/1.json"
-    CLAUDE_CONFIG_DIR="$MALFORMED_CFG" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/wt-st-old" --repo-dir "$REPO"
+    CFG="$MALFORMED_CFG" run_stale wt-st-old
     assert_exit "stale: registry entry '$malformed' is not provable (exit 1)" 1 "$?"
     assert_contains "stale: registry entry '$malformed' is reported as the registry's shape" "$OUT" "unknown shape"
   done
@@ -635,12 +625,8 @@ if [[ "$(uname -s)" == Linux ]]; then
     tool_path="$(real_tool::path "$tool")" && ln -s "$tool_path" "$NOJQ_BIN/$tool"
   done
   registry_entry "$MALFORMED_CFG" 1 1 s 1
-  PATH_SAVED_NOJQ="$PATH"
-  PATH="$NOJQ_BIN"
-  CLAUDE_CONFIG_DIR="$MALFORMED_CFG" HOSTNAME="$STALE_HOST" run_claim stale "$EXT/wt-st-old" --repo-dir "$REPO"
-  nojq_rc=$?
-  PATH="$PATH_SAVED_NOJQ"
-  assert_exit "stale: a registry with no jq to read it is not provable (exit 1)" 1 "$nojq_rc"
+  PATH="$NOJQ_BIN" CFG="$MALFORMED_CFG" run_stale wt-st-old
+  assert_exit "stale: a registry with no jq to read it is not provable (exit 1)" 1 "$?"
   assert_contains "stale: the no-jq refusal names jq, not the registry's shape" "$OUT" "jq is not on PATH"
 else
   skip_case "no-jq case: symlinked tools do not run on this host"
@@ -714,9 +700,7 @@ if [[ "$(uname -s)" == Linux && -r "/proc/$$/stat" ]] && command -v jq >/dev/nul
     "$EXT/wt-lv-reused" "$EXT/wt-lv-unlisted" "$EXT/wt-lv-both"
 
   DARWIN_BIN="$TEST_TMPDIR/darwin-bin"
-  mkdir -p "$DARWIN_BIN"
-  printf '#!/usr/bin/env bash\necho Darwin\n' >"$DARWIN_BIN/uname"
-  chmod +x "$DARWIN_BIN/uname"
+  stub_tool "$DARWIN_BIN" uname <<<'echo Darwin'
   PATH="$DARWIN_BIN:$PATH_SAVED" run_live lv-dead
   assert_exit "stale: an entry on a host without start times is not provable (exit 1)" 1 "$?"
   assert_contains "stale: the host refusal names the start time" "$OUT" "start time"
@@ -725,13 +709,7 @@ if [[ "$(uname -s)" == Linux && -r "/proc/$$/stat" ]] && command -v jq >/dev/nul
 
   JQ_COUNT_BIN="$TEST_TMPDIR/jq-count-bin"
   JQ_COUNT_LOG="$TEST_TMPDIR/jq-count.log"
-  mkdir -p "$JQ_COUNT_BIN"
-  {
-    printf '#!/usr/bin/env bash\n'
-    printf 'printf "jq\\n" >>%q\n' "$JQ_COUNT_LOG"
-    printf 'exec %q "$@"\n' "$(command -v jq)"
-  } >"$JQ_COUNT_BIN/jq"
-  chmod +x "$JQ_COUNT_BIN/jq"
+  printf 'printf "jq\\n" >>%q\n' "$JQ_COUNT_LOG" | stub_tool "$JQ_COUNT_BIN" jq "$(command -v jq)"
   : >"$JQ_COUNT_LOG"
   CFG="$LIVE_CFG" PATH="$JQ_COUNT_BIN:$PATH_SAVED" run_batch "$REPO" \
     "$EXT/wt-lv-live" "$EXT/wt-lv-dead" "$EXT/wt-lv-reused" "$EXT/wt-lv-unlisted"
@@ -886,19 +864,12 @@ run_claim report --repo-dir "$UNRELATED"
 assert_exit "report outside a git repo is environment (exit 5)" 5 "$?"
 
 OLD_GIT_BIN="$TEST_TMPDIR/old-git-bin"
-mkdir -p "$OLD_GIT_BIN"
-{
-  printf '#!/usr/bin/env bash\n'
-  printf 'case " $* " in *" worktree list "*" -z "*) echo "error: unknown switch z" >&2; exit 129 ;; esac\n'
-  printf 'if [[ "${1:-}" == --version ]]; then echo "git version 2.35.0"; exit 0; fi\n'
-  printf 'exec %q "$@"\n' "$REAL_GIT"
-} >"$OLD_GIT_BIN/git"
-chmod +x "$OLD_GIT_BIN/git"
-PATH="$OLD_GIT_BIN:$PATH_SAVED"
-run_claim report --repo-dir "$REPO"
-old_git_rc=$?
-PATH="$PATH_SAVED"
-assert_exit "git without worktree list -z fails closed (exit 5)" 5 "$old_git_rc"
+stub_tool "$OLD_GIT_BIN" git "$REAL_GIT" <<'EOF'
+case " $* " in *" worktree list "*" -z "*) echo "error: unknown switch z" >&2; exit 129 ;; esac
+if [[ "${1:-}" == --version ]]; then echo "git version 2.35.0"; exit 0; fi
+EOF
+PATH="$OLD_GIT_BIN:$PATH_SAVED" run_claim report --repo-dir "$REPO"
+assert_exit "git without worktree list -z fails closed (exit 5)" 5 "$?"
 assert_contains "the old-git failure names the floor" "$ERR" "git >= 2.36.0"
 assert_contains "the old-git failure names the installed version" "$ERR" "git version 2.35.0"
 
@@ -954,7 +925,7 @@ if [[ -L "$LINK_ROOT" ]]; then
   run_claim check-enter "$REAL_ROOT/sib-b" --repo-dir "$LINK_REPO" --session-id link-session
   assert_exit "check-enter through the physical spelling sees this session's claim" 0 "$?"
 else
-  echo "SKIP: ln -s made no symlink on this platform; symlinked-root sibling checks not run"
+  skip_case "ln -s made no symlink on this platform; symlinked-root sibling checks not run"
 fi
 
 W5_REPO="$(mkrepo)" || exit 2
@@ -983,7 +954,7 @@ assert_exit "check-enter: reasonless manual lock is EX_FOREIGN (4), not 3" 4 "$?
 run_claim release "$W5_EXT/wt-manual" --repo-dir "$W5_REPO" --session-id s-manual
 assert_exit "release: reasonless manual lock is EX_FOREIGN (4), not 0" 4 "$?"
 assert_contains "release: refused release leaves reasonless lock intact" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-manual/')" "locked"
+  "$(stanza_for wt-manual "$W5_REPO")" "locked"
 
 run_claim handover "$W5_EXT/wt-manual" --repo-dir "$W5_REPO" --session-id s-manual --to s-new
 assert_exit "handover: reasonless manual lock is EX_FOREIGN (4)" 4 "$?"
@@ -1002,27 +973,27 @@ assert_contains "report: still lists LOCKED_NO_REASON alongside UNCLAIMED" "$OUT
 run_claim claim --all-unclaimed --repo-dir "$W5_REPO" --session-id s-batch
 assert_exit "--all-unclaimed skips reasonless and [gone] cleanly (exit 0)" 0 "$?"
 assert_contains "--all-unclaimed locks active unlocked worktree" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-active/')" "session s-batch since"
+  "$(stanza_for wt-active "$W5_REPO")" "session s-batch since"
 assert_not_contains "--all-unclaimed skips [gone] branch by default" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "locked"
+  "$(stanza_for wt-gone "$W5_REPO")" "locked"
 
 run_claim claim --all-unclaimed --include-gone --repo-dir "$W5_REPO" --session-id s-batch
 assert_exit "--all-unclaimed --include-gone locks [gone] branch (exit 0)" 0 "$?"
 assert_contains "--include-gone locks the [gone] branch" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "session s-batch since"
+  "$(stanza_for wt-gone "$W5_REPO")" "session s-batch since"
 
 run_claim handover "$W5_EXT/wt-gone" --repo-dir "$W5_REPO" --session-id s-batch --to s-next
 assert_exit "handover of a [gone] branch releases instead (exit 0)" 0 "$?"
 assert_contains "handover names the [gone] release" "$OUT" "is [gone] upstream"
 assert_not_contains "handover leaves the [gone] tree unlocked" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "locked"
+  "$(stanza_for wt-gone "$W5_REPO")" "locked"
 
 git -C "$W5_REPO" worktree lock --reason "$(stale_reason tk-gone-old)" "$W5_EXT/wt-gone"
 TAKE_REPO="$W5_REPO" run_take "$W5_EXT/wt-gone" --session-id tk-gone-new
 assert_exit "take: a stale claim on a [gone] branch is replaced (exit 0)" 0 "$?"
 assert_contains "take: the [gone] takeover names the [gone] branch" "$ERR" "is [gone] upstream"
 assert_contains "take: the [gone] takeover locks the tree for this session" \
-  "$(git -C "$W5_REPO" worktree list --porcelain | awk -v RS= '/wt-gone/')" "session tk-gone-new since"
+  "$(stanza_for wt-gone "$W5_REPO")" "session tk-gone-new since"
 
 run_claim report --include-gone --repo-dir "$W5_REPO"
 assert_exit "--include-gone outside claim is usage (exit 2)" 2 "$?"

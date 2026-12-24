@@ -13,9 +13,6 @@ import webbrowser
 from pathlib import Path
 from typing import Any, cast
 
-if str(HERE := Path(__file__).resolve().parent) not in sys.path:
-    sys.path.insert(0, str(HERE))
-
 import interview_server as _server
 import session_bridge as _bridge
 from round_store import (
@@ -29,6 +26,8 @@ from round_store import (
     save,
     sidecar_lock,
 )
+
+HERE = Path(__file__).resolve().parent
 
 _server_mod: Any = _server
 bridge: Any = _bridge

@@ -118,7 +118,7 @@ Invoke via `@review:<agent>` or let Claude delegate.
   builds the storyboard from the explain-change digest, checks it covers every changed file, has
   `/explainer-video:produce` render it and `/source-control:pull-request media` place it near the
   top of the description. The `reviewer-media` cascade concern
-  ([lib/references/reviewer-media.md](../../lib/references/reviewer-media.md)) sets the policy
+  ([lib/references/reviewer-media.md](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/reviewer-media.md)) sets the policy
   (`on-request` by default), labels, voices and limits, read from the base commit.
 - **`/review:security-review`**. CI security-review lane command for a pull
   request (org-authored; built-in `/security-review` is unusable under Actions

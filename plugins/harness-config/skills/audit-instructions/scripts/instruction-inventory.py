@@ -30,7 +30,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 from urllib.parse import urlsplit, urlunsplit
 
 MIN_PYTHON = (3, 11)
@@ -162,7 +162,8 @@ def _read_consumer_declared_instructions(root: Path, files: list[str]) -> set[st
     declared: set[str] = set()
     for rel in files:
         if not (
-            rel.startswith("docs/conventions/") and rel.endswith((".yaml", ".yml"))
+            rel.startswith(("config/", "docs/conventions/"))
+            and rel.endswith((".yaml", ".yml"))
         ):
             continue
         full = root / rel
@@ -238,6 +239,33 @@ def _discover_checks(files: list[str]) -> dict[str, list[str]]:
     return checks
 
 
+def _as_object_dict(value: object) -> dict[object, object] | None:
+    if not isinstance(value, dict):
+        return None
+    return cast(dict[object, object], value)
+
+
+def _read_automation_ecosystem_records(root: Path) -> list[str]:
+    auto_path = root / "automation.json"
+    if not auto_path.is_file():
+        return []
+    try:
+        raw: object = json.loads(auto_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return []
+    top = _as_object_dict(raw)
+    conventions = _as_object_dict(top.get("conventions")) if top is not None else None
+    ecosystems = (
+        _as_object_dict(conventions.get("ecosystems"))
+        if conventions is not None
+        else None
+    )
+    if ecosystems is None:
+        return []
+    keys = sorted(k for k in ecosystems if isinstance(k, str))
+    return [f"automation.json#conventions.ecosystems.{k}" for k in keys]
+
+
 def _build_inventory(root: Path) -> dict[str, Any]:
     files, is_git = _list_repo_files(root)
     gaps: list[dict[str, str]] = []
@@ -258,6 +286,11 @@ def _build_inventory(root: Path) -> dict[str, Any]:
             instruction_files.append({"path": rel, "kind": kind})
 
     checks = _discover_checks(files)
+    auto_ecos = _read_automation_ecosystem_records(root)
+    if auto_ecos:
+        checks["ecosystem_records"] = sorted(
+            set(checks["ecosystem_records"] + auto_ecos)
+        )
 
     source_exts_set: set[str] = set()
     for rel in files:

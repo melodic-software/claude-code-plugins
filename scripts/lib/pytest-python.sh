@@ -20,6 +20,16 @@ pytest_python::venv_ld_lib() {
   printf '%s\n' "$lib"
 }
 
+pytest_python::export_ld_lib() {
+  local lib
+  lib=$(pytest_python::venv_ld_lib "$1")
+  [[ -n $lib ]] || return 0
+  case ":${LD_LIBRARY_PATH:-}:" in
+    *":$lib:"*) ;;
+    *) export LD_LIBRARY_PATH="$lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
+  esac
+}
+
 pytest_python::imports_pytest() {
   local py=$1 venv=${2:-} lib=""
   if [[ -n $venv ]]; then

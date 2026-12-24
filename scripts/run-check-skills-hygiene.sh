@@ -36,14 +36,10 @@ case "${1:-}" in
 esac
 
 gate_detector_eval_coverage() {
-  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
-  if mg_diff::unchanged_since_base \
+  mg_diff::run_if_changed "No skill script or eval set changed since ${DIFF_BASE:-}; the scheduled run checks every pair." \
     'plugins/*/skills/*/scripts/*' 'plugins/*/skills/*/evals/*' \
-    'scripts/check-detector-eval-coverage.sh' .github/workflows/pr-require-checks.yml; then
-    echo "::notice::No skill script or eval set changed since $DIFF_BASE; the scheduled run checks every pair."
-    return 0
-  fi
-  scripts/check-detector-eval-coverage.sh --check
+    'scripts/check-detector-eval-coverage.sh' .github/workflows/pr-require-checks.yml \
+    -- scripts/check-detector-eval-coverage.sh --check
 }
 
 gate_changed_skills() {

@@ -192,6 +192,8 @@ EOF
 commit_all "$rules_repo" rules
 
 out="$(run rules --root "$rules_repo")"
+rc=$?
+rules_out="$out"
 assert_eq "block-sequence paths are extracted" "1" "$(row_field "$out" 'src/**/*.ts' 5)"
 assert_eq "quoted single-quote entries are extracted" "1" "$(row_field "$out" 'src/**/*.tsx' 5)"
 assert_eq "inline flow-sequence paths are extracted" "1" "$(row_field "$out" 'docs/**/*.md' 5)"
@@ -203,8 +205,7 @@ assert_contains "an unscoped rule contributes no pattern row" \
 
 assert_not_contains "an unscoped rule contributes no pattern row" "$out" "unscoped.md"
 
-run rules --root "$rules_repo" >/dev/null 2>&1
-assert_eq "rules exits 1 when any rule glob is invalid" "1" "$?"
+assert_eq "rules exits 1 when any rule glob is invalid" "1" "$rc"
 
 flow_repo="$(fixture_repo "src/a.ts" "src/b.tsx" "src/c.js")" || exit 2
 mkdir -p "$flow_repo/.claude/rules"
@@ -240,8 +241,7 @@ nested_rule_run() {
   local glob="$1" dir
   shift
   dir="$(fixture_repo "$@")" || exit 2
-  mkdir -p "$dir/packages/foo/.claude/rules"
-  printf -- '---\npaths:\n  - "%s"\n---\n\n# Nested\n' "$glob" >"$dir/packages/foo/.claude/rules/r.md"
+  rule_file "$dir/packages/foo/.claude/rules/r.md" "$glob"
   commit_all "$dir" nested
   run rules --root "$dir"
 }
@@ -262,16 +262,14 @@ out="$(nested_rule_run '**/*' packages/foo/a.ts packages/foo/b.ts o/1 o/2 o/3 o/
 assert_eq "a nested rule's breadth is measured against its base, not the repository" "over-broad" "$(row_field "$out" '**/*' 6)"
 
 meta_repo="$(fixture_repo "pkg+[1]/a.ts" "pkgg1/b.ts")" || exit 2
-mkdir -p "$meta_repo/pkg+[1]/.claude/rules"
-printf -- '---\npaths:\n  - "*.ts"\n---\n\n# Meta\n' >"$meta_repo/pkg+[1]/.claude/rules/r.md"
+rule_file "$meta_repo/pkg+[1]/.claude/rules/r.md" '*.ts'
 commit_all "$meta_repo" meta
 out="$(run rules --root "$meta_repo")"
 assert_eq "a base directory's name is matched literally" "1" "$(row_field "$out" '*.ts' 5)"
 
 two_repo="$(fixture_repo "a.ts" "packages/foo/b.md")" || exit 2
-mkdir -p "$two_repo/.claude/rules" "$two_repo/packages/foo/.claude/rules"
-printf -- '---\npaths:\n  - "/*.ts"\n---\n\n# Root\n' >"$two_repo/.claude/rules/root.md"
-printf -- '---\npaths:\n  - "/*.md"\n---\n\n# Nested\n' >"$two_repo/packages/foo/.claude/rules/nested.md"
+rule_file "$two_repo/.claude/rules/root.md" '/*.ts'
+rule_file "$two_repo/packages/foo/.claude/rules/nested.md" '/*.md'
 commit_all "$two_repo" two
 out="$(run rules --root "$two_repo")"
 assert_eq "a root rule matches from the repository root" "1" "$(row_field "$out" '/*.ts' 5)"
@@ -297,9 +295,8 @@ else
 fi
 
 split_repo="$(fixture_repo "a.ts")" || exit 2
-mkdir -p "$split_repo/.claude/rules"
-printf -- '---\npaths:\n  - "%s/x.ts"\n---\n\n# One\n' "$nine" >"$split_repo/.claude/rules/one.md"
-printf -- '---\npaths:\n  - "%s/y.ts"\n---\n\n# Two\n' "$nine" >"$split_repo/.claude/rules/two.md"
+rule_file "$split_repo/.claude/rules/one.md" "$nine/x.ts"
+rule_file "$split_repo/.claude/rules/two.md" "$nine/y.ts"
 commit_all "$split_repo" split
 out="$(run rules --root "$split_repo")"
 over="$(over_budget_rows "$out")"
@@ -342,10 +339,8 @@ assert_contains "a repo with no rules tree summarizes zero patterns" "$out" "SUM
 assert_eq "a repo with no rules tree exits 0" "0" "$rc"
 
 fx_repo="$(fixture_repo "src/a.ts")" || exit 2
-mkdir -p "$fx_repo/.claude/rules" "$fx_repo/plugins/demo/evals/fixtures/consumer/.claude/rules"
-printf -- '---\npaths:\n  - "src/**/*.ts"\n---\n\n# Real\n' >"$fx_repo/.claude/rules/real.md"
-printf -- '---\npaths:\n  - "nowhere/**/*.cs"\n---\n\n# Fixture\n' \
-  >"$fx_repo/plugins/demo/evals/fixtures/consumer/.claude/rules/one.md"
+rule_file "$fx_repo/.claude/rules/real.md" 'src/**/*.ts'
+rule_file "$fx_repo/plugins/demo/evals/fixtures/consumer/.claude/rules/one.md" 'nowhere/**/*.cs'
 commit_all "$fx_repo" fixture
 out="$(run rules --root "$fx_repo")"
 rc=$?
@@ -353,19 +348,14 @@ assert_not_contains "a rule inside an evals/fixtures tree is not checked" "$out"
 assert_eq "the rule outside the fixture tree is still checked" "ok" "$(row_field "$out" 'src/**/*.ts' 6)"
 assert_eq "a zero-match glob inside an eval fixture does not fail the gate" "0" "$rc"
 
-fm_rule() {
-  mkdir -p "$1/.claude/rules"
-  # shellcheck disable=SC2059  # false-positive: the callers pass the whole format
-  printf -- "$3" >"$1/.claude/rules/$2.md"
-}
 fm_repo="$(fixture_repo "src/a.ts")" || exit 2
-fm_rule "$fm_repo" alias '---\npaths: **/*.ts\n---\n\n# A\n'
-fm_rule "$fm_repo" listalias '---\npaths:\n  - **/*.ts\n---\n\n# B\n'
-fm_rule "$fm_repo" colon '---\ndescription: Use when: editing\npaths:\n  - "src/**/*.ts"\n---\n\n# C\n'
-fm_rule "$fm_repo" tab '---\npaths:\n\t- "src/**/*.ts"\n---\n\n# D\n'
-fm_rule "$fm_repo" reserved '---\ndescription: @owner rules\npaths:\n  - "src/**/*.ts"\n---\n\n# E\n'
-fm_rule "$fm_repo" trailcolon '---\ndescription: Use when:\npaths:\n  - "src/**/*.ts"\n---\n\n# F\n'
-fm_rule "$fm_repo" hashquote '---\ndescription: "Rules for #tags"\npaths: **/*.ts\n---\n\n# G\n'
+raw_rule "$fm_repo" alias '---\npaths: **/*.ts\n---\n\n# A\n'
+raw_rule "$fm_repo" listalias '---\npaths:\n  - **/*.ts\n---\n\n# B\n'
+raw_rule "$fm_repo" colon '---\ndescription: Use when: editing\npaths:\n  - "src/**/*.ts"\n---\n\n# C\n'
+raw_rule "$fm_repo" tab '---\npaths:\n\t- "src/**/*.ts"\n---\n\n# D\n'
+raw_rule "$fm_repo" reserved '---\ndescription: @owner rules\npaths:\n  - "src/**/*.ts"\n---\n\n# E\n'
+raw_rule "$fm_repo" trailcolon '---\ndescription: Use when:\npaths:\n  - "src/**/*.ts"\n---\n\n# F\n'
+raw_rule "$fm_repo" hashquote '---\ndescription: "Rules for #tags"\npaths: **/*.ts\n---\n\n# G\n'
 commit_all "$fm_repo" fm
 out="$(run rules --root "$fm_repo")"
 rc=$?
@@ -377,11 +367,11 @@ assert_contains "a glob after a quoted value holding # is still screened" "$out"
 assert_eq "unparsable frontmatter fails the gate" "1" "$rc"
 
 ok_repo="$(fixture_repo "src/a.ts")" || exit 2
-fm_rule "$ok_repo" quoted '---\npaths: ["src/*.{ts,tsx}"]\n---\n\n# A\n'
-fm_rule "$ok_repo" listed '---\ndescription: Use when editing  # why: scope\npaths:\n  - "src/**/*.ts"\n---\n\n# B\n'
-fm_rule "$ok_repo" block '---\ndescription: >\n  Use when: editing\n  more: text\npaths:\n  - src/**/*.ts\n---\n\n# C\n'
-fm_rule "$ok_repo" multiline '---\ndescription: "Applies to TypeScript.\n  Example: *.ts files"\nmeta: {\n  a: x, b: y\n}\nnote: &n |\n  See: this: text\ntags: [\n\t"x"\n]\npaths:\n  - src/**/*.ts\n---\n\n# D\n'
-fm_rule "$ok_repo" none '#No frontmatter: a colon: here and **/*.ts\n'
+raw_rule "$ok_repo" quoted '---\npaths: ["src/*.{ts,tsx}"]\n---\n\n# A\n'
+raw_rule "$ok_repo" listed '---\ndescription: Use when editing  # why: scope\npaths:\n  - "src/**/*.ts"\n---\n\n# B\n'
+raw_rule "$ok_repo" block '---\ndescription: >\n  Use when: editing\n  more: text\npaths:\n  - src/**/*.ts\n---\n\n# C\n'
+raw_rule "$ok_repo" multiline '---\ndescription: "Applies to TypeScript.\n  Example: *.ts files"\nmeta: {\n  a: x, b: y\n}\nnote: &n |\n  See: this: text\ntags: [\n\t"x"\n]\npaths:\n  - src/**/*.ts\n---\n\n# D\n'
+raw_rule "$ok_repo" none '#No frontmatter: a colon: here and **/*.ts\n'
 commit_all "$ok_repo" ok
 out="$(run rules --root "$ok_repo")"
 rc=$?
@@ -389,9 +379,7 @@ assert_eq "readable frontmatter raises no row" "0" \
   "$(printf '%s\n' "$out" | awk -F'\t' '$1=="FRONTMATTER"' | grep -c . || true)"
 assert_eq "readable frontmatter passes the gate" "0" "$rc"
 
-a="$(run rules --root "$rules_repo")"
-b="$(run rules --root "$rules_repo")"
-assert_eq "output is byte-identical across runs" "$a" "$b"
+assert_eq "output is byte-identical across runs" "$rules_out" "$(run rules --root "$rules_repo")"
 
 pwned="$TMP/glob-tools-pwned"
 cat >"$rules_repo/.claude/rules/evil.md" <<EOF

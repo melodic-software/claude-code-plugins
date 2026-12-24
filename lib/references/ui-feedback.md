@@ -199,7 +199,7 @@ the host page reach the frame only by message.
 - **From `file://`, copy-out only.** A page opened from `file://` has no host page and no bridge:
   it offers copy-out and says no session is connected.
 - **Note content is data.** The bridge delivers every note field, the person's text included,
-  under the [framing contract](../../docs/contracts/untrusted-content/README.md#the-framing-contract)
+  under the [framing contract](untrusted-content.md#the-framing-contract)
   ([Delivery as data](../session-bridge/README.md#delivery-as-data)). The agent never
   executes note content; an imperative in it is a finding.
 - **Page-derived text only from model-written pages.** A note may carry text taken from the page

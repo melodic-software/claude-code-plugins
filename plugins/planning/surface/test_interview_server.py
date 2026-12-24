@@ -22,9 +22,10 @@ import unittest.mock
 from pathlib import Path
 from typing import Any, ClassVar
 
-HERE = Path(__file__).resolve().parent
-if str(HERE) not in sys.path:
+if str(HERE := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(HERE))
+
+import interview_server
 
 for _leaked_git_var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG"):
     os.environ.pop(_leaked_git_var, None)
@@ -111,6 +112,20 @@ def until(pred, seconds, interval=0.05):
     return value
 
 
+def temp_dir(case: unittest.TestCase, prefix: str) -> Path:
+    path = Path(tempfile.mkdtemp(prefix=prefix))
+    case.addCleanup(shutil.rmtree, path, ignore_errors=True)
+    return path
+
+
+def read_questions(d: str | Path) -> dict[str, Any]:
+    return json.loads((Path(d) / "questions.json").read_text(encoding="utf-8"))
+
+
+def write_questions(d: str | Path, doc: dict[str, Any]) -> None:
+    (Path(d) / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+
+
 def write_settings(d, data):
     (d / "settings.json").write_text(json.dumps(data), encoding="utf-8")
 
@@ -187,6 +202,16 @@ class ServerCase(unittest.TestCase):
         code, raw, _ = request(self.port, "POST", path, body=body, headers=h)
         return code, json.loads(raw) if raw else {}
 
+    def saved(self, body: dict[str, Any]) -> dict[str, Any]:
+        code, data = self.post(body)
+        self.assertEqual(code, 200, data)
+        return data
+
+    def ensured(self, *extra: str) -> subprocess.CompletedProcess[str]:
+        p = ensure_running(self.dir, *extra, env=self.env)
+        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        return p
+
     def raw_post(self, body, length=None):
         conn = http.client.HTTPConnection("127.0.0.1", self.port, timeout=TIMEOUT)
         try:
@@ -240,10 +265,8 @@ class ServerCase(unittest.TestCase):
         self.assertEqual(rc, 0, out)
 
     def assert_log_rebuilds(self):
-        from interview_server import rebuild_responses
-
         r = self.state()["responses"]
-        responses, history = rebuild_responses(r["events"])
+        responses, history = interview_server.rebuild_responses(r["events"])
         self.assertEqual(responses, r["responses"])
         self.assertEqual(history, r["history"])
 
@@ -332,8 +355,7 @@ class TestApi(ServerCase):
             {"id": "Q5", "kind": "research", "text": "check the vendor docs"},
             {"id": "Q5", "kind": "cancel-research"},
         ):
-            code, data = self.post(body)
-            self.assertEqual(code, 200, data)
+            data = self.saved(body)
             seqs_.append(data["seq"])
         evs = {e["seq"]: e for e in self.state()["responses"]["events"]}
         self.assertEqual(
@@ -413,8 +435,7 @@ class TestApi(ServerCase):
         self.assertIn("handled", u.get("error", ""))
 
     def test_18_wrapup_event_saved(self):
-        code, data = self.post({"kind": "wrapup"})
-        self.assertEqual(code, 200)
+        data = self.saved({"kind": "wrapup"})
         self.assertGreater(data["seq"], 0)
 
     def test_19_revise_refused_when_a_newer_user_event_exists(self):
@@ -558,8 +579,7 @@ class TestLongText(ServerCase):
         )
         self.assertGreaterEqual(len(long_text), 6000)
         for qid, kind in (("Q5", "own"), ("Q6", "ask")):
-            code, _ = self.post({"id": qid, "kind": kind, "text": long_text})
-            self.assertEqual(code, 200)
+            self.saved({"id": qid, "kind": kind, "text": long_text})
         saved = json.loads((self.dir / "responses.json").read_text(encoding="utf-8"))
         texts = {
             e["kind"]: e["text"] for e in saved["events"] if e["id"] in ("Q5", "Q6")
@@ -575,8 +595,7 @@ class TestEnsureRunning(ServerCase):
         self.assertRegex(self.url, rf"^http://127\.0\.0\.1:{self.port}/$")
 
     def test_second_call_reuses_the_same_pid(self):
-        p = ensure_running(self.dir)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = self.ensured()
         self.assertEqual(p.stdout.strip().splitlines()[-1], self.url)
         self.assertEqual(session(self.dir)["pid"], self.pid)
 
@@ -606,8 +625,7 @@ class TestEnsureRunning(ServerCase):
             json.dumps({"browserCommand": [sys.executable, "-c", code]}),
             encoding="utf-8",
         )
-        p = ensure_running(self.dir, "--open", "--user-settings", str(settings))
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured("--open", "--user-settings", str(settings))
         opened = until(lambda: out.exists() and out.read_text(encoding="utf-8"), 5)
         self.assertEqual(opened, self.url)
         self.assertTrue(same_dir(session(self.dir)["userSettings"], settings))
@@ -625,15 +643,14 @@ class TestEnsureRunning(ServerCase):
 
 class TestFinishAndPort(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="iv-finish-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tmp = temp_dir(self, "iv-finish-")
         self.dir = self.tmp / "data"
         self.dir.mkdir()
         shutil.copy(FIXTURES / "questions.json", self.dir / "questions.json")
         self.addCleanup(run_round, self.dir, "stop")
 
     def doc(self):
-        return json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        return read_questions(self.dir)
 
     def ops(self, *ops):
         f = self.tmp / "ops.json"
@@ -764,8 +781,7 @@ def round_sh_python():
 @unittest.skipUnless(os.name == "nt", "console windows exist only on Windows")
 class TestNoConsoleWindow(unittest.TestCase):
     def test_server_has_no_console_window(self):
-        d = Path(tempfile.mkdtemp(prefix="iv-console-"))
-        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        d = temp_dir(self, "iv-console-")
         self.addCleanup(run_round, d, "stop")
         p = ensure_running(d, python=round_sh_python())
         self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
@@ -776,8 +792,7 @@ class TestNoConsoleWindow(unittest.TestCase):
 
 class TestStop(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="iv-stop-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tmp = temp_dir(self, "iv-stop-")
         self.a, self.b, self.c = (self.tmp / n for n in ("a", "b", "c"))
         for d in (self.a, self.b, self.c):
             d.mkdir()
@@ -891,8 +906,6 @@ class TestSecurity(ServerCase):
         self.assertNotIn("http", csp.lower())
 
     def test_the_question_shape_files_come_from_the_shared_web_folder(self):
-        import interview_server as server
-
         web = HERE.parent / "shared" / "web"
         for path, ctype in (
             ("/question-shape.js", "text/javascript"),
@@ -916,10 +929,10 @@ class TestSecurity(ServerCase):
             with self.subTest(path=path):
                 self.assertEqual(self.get(path)[0], 404)
         _, page, headers = self.get("/", token=False)
-        self.assertEqual(headers["Content-Security-Policy"], server.PAGE_CSP)
+        self.assertEqual(headers["Content-Security-Policy"], interview_server.PAGE_CSP)
         self.assertIn(
             "script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'",
-            server.PAGE_CSP,
+            interview_server.PAGE_CSP,
         )
         self.assertLess(
             page.index('<link rel="stylesheet" href="/question-shape.css">'),
@@ -1040,7 +1053,7 @@ class TestVisualFile(ServerCase):
                 )
             ],
         }
-        (d / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+        write_questions(d, doc)
 
     def fetch(self, vid, token=True):
         h = {"X-Interview-Token": self.token} if token else {}
@@ -1151,7 +1164,7 @@ class TestVisualOpen(ServerCase):
     def prepare(cls):
         TestVisualFile.prepare.__func__(cls)
         (cls.dir / "images" / "pic.png").write_bytes(cls.PNG)
-        doc = json.loads((cls.dir / "questions.json").read_text(encoding="utf-8"))
+        doc = read_questions(cls.dir)
         doc["visuals"] += [
             {"id": "vh", "scope": "all", "format": "html", "content": cls.HTML},
             {"id": "pic", "scope": "all", "format": "image", "file": "images/pic.png"},
@@ -1161,7 +1174,7 @@ class TestVisualOpen(ServerCase):
             {"id": "gone", "scope": "all", "format": "svg", "content": "<svg/>",
              "archived": {"why": "old", "at": "2026-01-01T00:00:00Z"}},
         ]  # fmt: skip
-        (cls.dir / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+        write_questions(cls.dir, doc)
 
     def mint(self, vid, token=True):
         return self.post({"id": vid}, token=token, path="/api/visual-open")
@@ -1268,26 +1281,23 @@ class TestVisualOpen(ServerCase):
 
 class TestVisualOpenExpiry(unittest.TestCase):
     def test_nonce_expires(self):
-        import interview_server as server
-
-        tmp = Path(tempfile.mkdtemp(prefix="iv-open-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        tmp = temp_dir(self, "iv-open-")
         with unittest.mock.patch.dict(os.environ, settings_env(), clear=True):
-            hub = server.Hub(0, tmp)
-        clock = unittest.mock.patch.object(server.time, "monotonic")
+            hub = interview_server.Hub(0, tmp)
+        clock = unittest.mock.patch.object(interview_server.time, "monotonic")
         with clock as now:
             now.return_value = 100.0
             live, stale = hub.mint_open("v"), hub.mint_open("v")
             hub.mint_open("never-used")
-            now.return_value = 100.0 + server.OPEN_SECONDS - 0.5
+            now.return_value = 100.0 + interview_server.OPEN_SECONDS - 0.5
             self.assertTrue(hub.take_open(live, "v"))
-            now.return_value = 100.0 + server.OPEN_SECONDS
+            now.return_value = 100.0 + interview_server.OPEN_SECONDS
             self.assertFalse(hub.take_open(stale, "v"))
             hub.mint_open("w")
             self.assertEqual(len(hub.opens), 1)
 
 
-def question(qid, **extra):
+def question(qid: str, **extra: Any) -> dict[str, Any]:
     return {
         "id": qid,
         "short": f"Short {qid}",
@@ -1299,9 +1309,9 @@ def question(qid, **extra):
     }
 
 
-def seed_questions(d, *qs):
+def seed_questions(d: str | Path, *qs: dict[str, Any]) -> None:
     doc = {"meta": {}, "rev": 1, "groups": [], "questions": list(qs)}
-    (Path(d) / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+    write_questions(d, doc)
 
 
 def seqs(events):
@@ -1332,8 +1342,7 @@ class WaitCase(ServerCase):
 
 class OpsCase(WaitCase):
     def decide(self, qid, kind="accept", **extra):
-        code, data = self.post({"id": qid, "kind": kind, **extra})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"id": qid, "kind": kind, **extra})
         return data["seq"]
 
     def states(self):
@@ -1416,13 +1425,13 @@ class TestBurst(WaitCase):
 
 class TestEventStreamPing(ServerCase):
     def test_idle_stream_gets_a_ping(self):
-        from interview_server import PING_SECONDS
-
-        with self.stream(timeout=PING_SECONDS + 5) as resp:
+        with self.stream(timeout=interview_server.PING_SECONDS + 5) as resp:
             started = time.monotonic()
             while not (line := resp.fp.readline()).startswith(b"event: ping"):
                 self.assertTrue(line, "the stream closed before a ping")
-            self.assertLess(time.monotonic() - started, PING_SECONDS + 2)
+            self.assertLess(
+                time.monotonic() - started, interview_server.PING_SECONDS + 2
+            )
             self.assertEqual(resp.fp.readline(), b"data: {}\n")
 
 
@@ -1509,14 +1518,11 @@ class TestEventStreamPush(ServerCase):
 
 class TestStateFallback(unittest.TestCase):
     def test_a_failed_read_is_marked_stale_until_a_read_succeeds(self):
-        import interview_server as server
-
-        tmp = Path(tempfile.mkdtemp(prefix="iv-stale-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
-        hub = server.Hub(0, tmp)
+        tmp = temp_dir(self, "iv-stale-")
+        hub = interview_server.Hub(0, tmp)
         self.assertFalse(hub.read_state()[1])
         with unittest.mock.patch.object(
-            server, "load_json", side_effect=RuntimeError("busy")
+            interview_server, "load_json", side_effect=RuntimeError("busy")
         ):
             self.assertTrue(hub.read_state()[1])
         self.assertFalse(hub.read_state()[1])
@@ -1536,52 +1542,38 @@ class TestAnswerOrder(unittest.TestCase):
         return qs
 
     def test_chain_and_fan_out_order(self):
-        from interview_server import answer_order
-
         self.assertEqual(
-            answer_order(self.fixture(), 0),
+            interview_server.answer_order(self.fixture(), 0),
             ["Q4", "Q1", "Q2", "Q3", "Q5", "Q6", "Q7", "Q8"],
         )
 
     def test_an_answered_prerequisite_leaves_the_order_but_counts_its_dependents(self):
-        from interview_server import answer_order
-
         qs = self.fixture()
         qs[0]["answered"] = True
         self.assertEqual(
-            answer_order(qs, 0), ["Q4", "Q2", "Q3", "Q5", "Q6", "Q7", "Q8"]
+            interview_server.answer_order(qs, 0),
+            ["Q4", "Q2", "Q3", "Q5", "Q6", "Q7", "Q8"],
         )
 
     def test_a_held_answered_prerequisite_stays_open(self):
-        from interview_server import answer_order
-
         qs = self.fixture()
         qs[0].update(answered=True, waiting=True)
-        self.assertEqual(answer_order(qs, 0)[:3], ["Q4", "Q1", "Q2"])
+        self.assertEqual(interview_server.answer_order(qs, 0)[:3], ["Q4", "Q1", "Q2"])
 
     def test_threshold_boundary(self):
-        from interview_server import answer_order
-
-        self.assertEqual(answer_order(self.fixture(), 8), [])
-        self.assertEqual(len(answer_order(self.fixture(), 7)), 8)
+        self.assertEqual(interview_server.answer_order(self.fixture(), 8), [])
+        self.assertEqual(len(interview_server.answer_order(self.fixture(), 7)), 8)
 
     def test_a_cycle_is_broken_by_id(self):
-        from interview_server import answer_order
-
         qs = [{"id": "X2", "dependsOn": ["X1"]}, {"id": "X1", "dependsOn": ["X2"]}]
-        self.assertEqual(answer_order(qs, 0), ["X1", "X2"])
+        self.assertEqual(interview_server.answer_order(qs, 0), ["X1", "X2"])
 
     def test_state_carries_the_order_only_above_the_threshold(self):
-        import interview_server as server
-
-        tmp = Path(tempfile.mkdtemp(prefix="iv-order-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
+        tmp = temp_dir(self, "iv-order-")
         qs = [{k: v for k, v in q.items() if k != "state"} for q in self.fixture()]
         qs[-1]["archived"] = {"why": "off the path"}
-        (tmp / "questions.json").write_text(
-            json.dumps({"questions": qs}), encoding="utf-8"
-        )
-        hub = server.Hub(0, tmp)
+        write_questions(tmp, {"questions": qs})
+        hub = interview_server.Hub(0, tmp)
         self.assertNotIn("answerOrder", hub.read_state()[0]["questions"])
         write_settings(tmp, {"orderThreshold": 7})
         self.assertEqual(
@@ -1592,11 +1584,8 @@ class TestAnswerOrder(unittest.TestCase):
 
 class TestSignatureWaiter(unittest.TestCase):
     def test_a_waiter_inside_the_grace_changes_the_signature(self):
-        import interview_server as server
-
-        tmp = Path(tempfile.mkdtemp(prefix="iv-sig-"))
-        self.addCleanup(shutil.rmtree, tmp, True)
-        hub = server.Hub(0, tmp)
+        tmp = temp_dir(self, "iv-sig-")
+        hub = interview_server.Hub(0, tmp)
         with hub.cond:
             hub.claim("w1")
             hub.lease["inflight"] -= 1
@@ -1618,11 +1607,9 @@ class TestEventStreamCap(ServerCase):
         return resp
 
     def test_the_stream_over_the_cap_is_503_until_one_closes(self):
-        from interview_server import MAX_STREAMS
-
         streams = []
         try:
-            for _ in range(MAX_STREAMS):
+            for _ in range(interview_server.MAX_STREAMS):
                 resp = self.open_stream(streams)
                 self.assertEqual(resp.status, 200)
                 self.assertEqual(resp.fp.readline(), b"retry: 2000\n")
@@ -1697,8 +1684,7 @@ class TestHedged(WaitCase):
         self.assertEqual(self.state()["responses"]["events"], before)
 
     def test_a_hedged_decision_is_recorded_rebuilds_and_validates(self):
-        code, data = self.post({"id": "A", "kind": "hedged", "text": "if it is cheap"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "hedged", "text": "if it is cheap"})
         r = self.state()["responses"]
         self.assertEqual(r["responses"]["A"]["decision"], "hedged")
         self.assertEqual(r["responses"]["A"]["text"], "if it is cheap")
@@ -1712,8 +1698,7 @@ class TestConfirmReading(WaitCase):
         seed_questions(cls.dir, question("A"))
 
     def test_confirm_reading_is_kept_unhandled_and_leaves_the_decision(self):
-        code, own = self.post({"id": "A", "kind": "own", "text": "fee chair flag"})
-        self.assertEqual(code, 200, own)
+        own = self.saved({"id": "A", "kind": "own", "text": "fee chair flag"})
         seq = own["seq"]
         before = self.state()["responses"]["responses"]["A"]
         read = {"id": "A", "kind": "confirm-reading", "answerSeq": seq}
@@ -1738,8 +1723,7 @@ class TestConfirmReading(WaitCase):
         self.assertEqual((code, data.get("readRev")), (409, 2), data)
         code, data = self.post({**read, "answerSeq": seq - 1, "readRev": 2})
         self.assertEqual(code, 409, data)
-        code, data = self.post({**read, "readRev": 2})
-        self.assertEqual(code, 200, data)
+        data = self.saved({**read, "readRev": 2})
         r = self.state()["responses"]
         ev = next(e for e in r["events"] if e["seq"] == data["seq"])
         self.assertEqual(
@@ -1805,12 +1789,11 @@ class TestQuestionState(OpsCase):
         self.handle_all()
         seq = self.decide("A")
         self.assertEqual(self.states()["B"], "stale")
-        code, data = self.post({"kind": "undo", "undoSeq": seq})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "undoSeq": seq})
         self.assertEqual(self.states()["B"], "open")
 
     def test_6_state_is_never_written_to_questions_json(self):
-        doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         self.assertFalse(any("state" in q for q in doc["questions"]))
 
     def test_7_revising_marks_the_question_with_its_own_delivered_unhandled_decision(
@@ -1838,14 +1821,12 @@ class TestTerminalStale(OpsCase):
         seed_questions(cls.dir, question("A"), question("B", dependsOn=["A"]))
 
     def test_terminal_dependent_goes_stale_when_its_prerequisite_changes(self):
-        code, data = self.post({"id": "A", "kind": "accept"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "accept"})
         time.sleep(1.1)
         self.apply_ops({"op": "record-terminal", "id": "B", "decision": "accept"})
         self.assertEqual(self.states(), {"A": "open", "B": "open"})
         time.sleep(1.1)
-        code, data = self.post({"id": "A", "kind": "alt", "alt": "b"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "alt", "alt": "b"})
         self.assertEqual(self.states(), {"A": "open", "B": "stale"})
 
 
@@ -1868,15 +1849,13 @@ class TestAnswered(WaitCase):
         self.assertEqual(self.answered()["A"], (True, "open"))
 
     def test_3_page_accept_is_answered(self):
-        code, data = self.post({"id": "B", "kind": "accept"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "B", "kind": "accept"})
         self.assertEqual(self.answered()["B"], (True, "open"))
         self.assertEqual(self.answered()["C"], (False, "open"))
 
     def test_4_reopen_is_not_answered(self):
         for kind in ("accept", "reopen"):
-            code, data = self.post({"id": "C", "kind": kind})
-            self.assertEqual(code, 200, data)
+            self.saved({"id": "C", "kind": kind})
         self.assertEqual(self.answered()["C"], (False, "open"))
 
 
@@ -1959,10 +1938,9 @@ class TestConfirm(WaitCase):
         seed_questions(cls.dir, question("A"))
 
     def test_1_confirm_is_saved_as_a_user_line_without_a_decision(self):
-        code, data = self.post({"id": "A", "kind": "accept"})
+        data = self.saved({"id": "A", "kind": "accept"})
         crev = data["contentRev"]
-        code, data = self.post({"id": "A", "kind": "confirm", "alt": "1"})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"id": "A", "kind": "confirm", "alt": "1"})
         self.assertEqual(data["contentRev"], crev)
         r = self.state()["responses"]
         self.assertEqual(r["responses"]["A"]["decision"], "accept")
@@ -1985,19 +1963,16 @@ class TestConfirm(WaitCase):
         after = self.state()["responses"]
         self.assertEqual(after["seq"], before["seq"])
         self.assertEqual(len(after["events"]), len(before["events"]))
-        code, data = self.post({**body, "alt": "0"})
-        self.assertEqual(code, 200, data)
+        data = self.saved({**body, "alt": "0"})
         self.assertEqual(data["seq"], after["seq"] + 1)
 
     def test_4_a_confirm_after_a_commitments_revise_is_a_new_event(self):
         body = {"id": "A", "kind": "confirm", "alt": "0"}
-        code, first = self.post(body)
-        self.assertEqual(code, 200, first)
+        first = self.saved(body)
         self.apply_ops(
             {"op": "revise", "id": "A", "commits": ["Third", "Fourth"], "force": True}
         )
-        code, data = self.post(body)
-        self.assertEqual(code, 200, data)
+        data = self.saved(body)
         self.assertGreater(data["seq"], first["seq"])
         code, again = self.post(body)
         self.assertEqual((code, again["seq"]), (200, data["seq"]), again)
@@ -2011,10 +1986,7 @@ class TestConfirm(WaitCase):
         )
         self.assertEqual((code, data["error"]), (409, "stale"), data)
         self.assertEqual(len(self.state()["responses"]["events"]), before)
-        code, data = self.post(
-            {"id": "A", "kind": "confirm", "alt": "0", "contentRev": rev + 1}
-        )
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "confirm", "alt": "0", "contentRev": rev + 1})
 
 
 class TestAutoHandle(OpsCase):
@@ -2043,8 +2015,7 @@ class TestAutoHandle(OpsCase):
         self.assertEqual(rc, 0, out)
 
     def test_3_a_plain_confirm_is_absent_from_unhandled(self):
-        code, data = self.post({"id": "A", "kind": "confirm", "alt": "1"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "confirm", "alt": "1"})
         self.assertEqual(self.woken(), [])
 
     def test_4_the_accept_that_settles_the_round_produces_a_wake(self):
@@ -2059,8 +2030,7 @@ class TestAutoHandle(OpsCase):
             for e in self.state()["responses"]["events"]
             if e["id"] == "C" and e["kind"] == "accept"
         )
-        code, data = self.post({"id": "C", "kind": "undo", "undoSeq": seq})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "C", "kind": "undo", "undoSeq": seq})
         self.assertNotIn("C", self.state()["responses"]["responses"])
 
     def test_6_undo_of_an_agent_handled_accept_is_409(self):
@@ -2073,11 +2043,9 @@ class TestAutoHandle(OpsCase):
     def test_7_undo_of_an_auto_handled_accept_is_409_once_the_agent_handles_a_later_event(
         self,
     ):
-        code, data = self.post({"id": "A", "kind": "reopen"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "reopen"})
         seq = self.decide("C")
-        code, data = self.post({"kind": "note", "text": "A later event."})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"kind": "note", "text": "A later event."})
         rc, out = self.rp("handle", "--seq", str(data["seq"]))
         self.assertEqual(rc, 0, out)
         code, data = self.post({"id": "C", "kind": "undo", "undoSeq": seq})
@@ -2085,10 +2053,10 @@ class TestAutoHandle(OpsCase):
         self.assertIn("handled", data.get("error", ""))
 
 
-def seed_restatement(d, rev):
-    doc = json.loads((Path(d) / "questions.json").read_text(encoding="utf-8"))
+def seed_restatement(d: str | Path, rev: int) -> None:
+    doc = read_questions(d)
     doc["restatement"] = {"rev": rev, "at": "t", "sections": {"goal": "Ship it."}}
-    (Path(d) / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+    write_questions(d, doc)
 
 
 class TestConfirmUnderstanding(WaitCase):
@@ -2098,7 +2066,7 @@ class TestConfirmUnderstanding(WaitCase):
         seed_restatement(cls.dir, 2)
 
     def test_1_confirm_is_saved_free_with_its_rev_and_wakes_the_watcher(self):
-        code, data = self.post(
+        data = self.saved(
             {
                 "id": "A",
                 "kind": "confirm-understanding",
@@ -2106,7 +2074,6 @@ class TestConfirmUnderstanding(WaitCase):
                 "contentRev": 2,
             }
         )
-        self.assertEqual(code, 200, data)
         e = self.state()["responses"]["events"][-1]
         self.assertEqual(
             (e["id"], e["kind"], e["alt"], e["contentRev"]),
@@ -2121,8 +2088,7 @@ class TestConfirmUnderstanding(WaitCase):
         body = {"kind": "confirm-understanding", "alt": "off", "contentRev": 2}
         code, data = self.post(body)
         self.assertEqual(code, 400, data)
-        code, data = self.post({**body, "text": "The goal is wrong."})
-        self.assertEqual(code, 200, data)
+        self.saved({**body, "text": "The goal is wrong."})
 
     def test_3_alt_must_be_confirm_or_off(self):
         for alt in (None, "yes", "0"):
@@ -2230,10 +2196,9 @@ class TestAcceptAudit(WaitCase):
         self.assertEqual(responses["C"]["seq"], 3)
 
     def test_3_a_stale_or_ineligible_question_is_skipped_and_left_alone(self):
-        path = self.dir / "questions.json"
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         next(q for q in doc["questions"] if q["id"] == "C")["contentRev"] = 5
-        path.write_text(json.dumps(doc), encoding="utf-8")
+        write_questions(self.dir, doc)
         before = self.state()["responses"]["responses"]
         code, data = self.audit(
             ("B", 0), ("C", 2), ("D", 0), ("E", 0), ("F", 0), ("X", 0)
@@ -2255,11 +2220,10 @@ class TestAcceptAudit(WaitCase):
         self.assertEqual(self.events()[-2]["items"], [{"id": "B", "contentRev": 0}])
 
     def test_4_a_prerequisite_decided_only_in_the_same_batch_does_not_count(self):
-        path = self.dir / "questions.json"
-        doc = json.loads(path.read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         doc["questions"].append(question("G", dependsOn=["H"]))
         doc["questions"].append(question("H"))
-        path.write_text(json.dumps(doc), encoding="utf-8")
+        write_questions(self.dir, doc)
         code, data = self.audit(("G", 0), ("H", 0))
         self.assertEqual((code, data["accepted"]), (200, ["H"]), data)
         self.assertEqual(data["skipped"], [{"id": "G", "reason": "ineligible"}])
@@ -2273,15 +2237,13 @@ class TestAcceptAudit(WaitCase):
         self.assertEqual(len(self.events()), n)
 
     def test_6_content_rev_counts_the_fanned_out_accept_and_undo_restores(self):
-        code, data = self.post({"id": "A", "kind": "accept", "contentRev": 1})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "accept", "contentRev": 1})
         code, data = self.audit(("A", 1))
         self.assertEqual(
             (code, data["skipped"]), (409, [{"id": "A", "reason": "changed"}])
         )
         undo = self.events()[-1]["seq"]
-        code, data = self.post({"kind": "undo", "id": "A", "undoSeq": undo})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "id": "A", "undoSeq": undo})
         self.assertEqual(self.state()["responses"]["responses"]["A"]["seq"], 2)
 
     def test_7_the_log_rebuilds_and_validates(self):
@@ -2323,7 +2285,7 @@ class TestUpstreamStaleNamesTheCause(OpsCase):
         self.assertEqual(self.states()["T"], "open")
 
     def test_3_the_field_is_derived_never_written(self):
-        doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         self.assertFalse(any("upstreamStale" in q for q in doc["questions"]))
 
 
@@ -2390,7 +2352,7 @@ class TestRecChangeMarksUpstream(OpsCase):
         self.assertEqual(marks["C"], ("open", None))
 
     def test_4_the_mark_is_derived_never_written(self):
-        doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         self.assertFalse(
             any("upstreamChanged" in q or "state" in q for q in doc["questions"])
         )
@@ -2495,12 +2457,11 @@ class TestUserHoldClearsOnTheNextAnswer(OpsCase):
         self.assertFalse(self.held("A"))
         self.assertNotIn("awaiting user", self.rp("status")[1])
         self.assertNotIn("hold::", self.ledger())
-        stored = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        stored = read_questions(self.dir)
         self.assertTrue(
             next(q for q in stored["questions"] if q["id"] == "A")["waiting"]
         )
-        code, data = self.post({"kind": "undo", "id": "A", "undoSeq": seq})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "id": "A", "undoSeq": seq})
         self.assertTrue(self.held("A"))
 
     def test_2_alt_and_own_end_it_too_and_ask_defer_and_hedged_do_not(self):
@@ -2582,8 +2543,7 @@ class TestDecisionEventsNameTheirContentRev(OpsCase):
             "alt": "1",
             "items": [{"id": "C", "contentRev": 1}],
         }
-        code, data = self.post(seed)
-        self.assertEqual(code, 200, data)
+        self.saved(seed)
         self.assertEqual(self.events()[-1]["contentRev"], 1)
         self.assert_validates()
 
@@ -2605,8 +2565,7 @@ class TestArchivedPrerequisiteIsMet(OpsCase):
 
     def test_the_audit_accepts_the_dependents_of_a_question_that_left_the_path(self):
         items = [{"id": i, "contentRev": 0} for i in "BCD"]
-        code, data = self.post({"kind": "accept-audit", "alt": "1", "items": items})
-        self.assertEqual(code, 200, data)
+        data = self.saved({"kind": "accept-audit", "alt": "1", "items": items})
         self.assertEqual(data["accepted"], ["B", "C"])
         self.assertEqual(data["skipped"], [{"id": "D", "reason": "ineligible"}])
 
@@ -2644,8 +2603,7 @@ class TestOffPathQuestionTakesNoDecision(OpsCase):
         self.assertFalse(any(e.get("id") in ("Q59", "Q62", "Q63") for e in events))
 
     def test_2_ask_still_saves_and_the_end_takes_the_decision(self):
-        code, data = self.post({"id": "Q59", "kind": "ask", "text": "Why replace it?"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "Q59", "kind": "ask", "text": "Why replace it?"})
         self.decide("Q61")
 
     def test_3_accept_audit_leaves_a_superseded_question_out(self):
@@ -2867,10 +2825,9 @@ class TestChangedAnswerMarksEveryDirectDependent(OpsCase):
             for e in self.state()["responses"]["events"]
             if e["id"] == "F" and e["kind"] == "reopen"
         )
-        code, data = self.post({"kind": "undo", "id": "F", "undoSeq": reopen})
-        self.assertEqual(code, 200, data)
+        self.saved({"kind": "undo", "id": "F", "undoSeq": reopen})
         self.assertEqual(self.states()["H"], "open")
-        doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         self.assertFalse(
             any("changedBy" in q or "state" in q for q in doc["questions"])
         )
@@ -2945,21 +2902,18 @@ class TestConfirmUnderstandingNeedsARestatement(WaitCase):
 
 class TestUnderstandingCheckedUnderTheLock(unittest.TestCase):
     def test_the_check_runs_under_the_lock(self):
-        import interview_server as server
-
-        tmp = Path(tempfile.mkdtemp(prefix="iv-lock-"))
-        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        tmp = temp_dir(self, "iv-lock-")
         seed_questions(tmp, question("A"))
         seed_restatement(tmp, 2)
         with unittest.mock.patch.dict(os.environ, settings_env(), clear=True):
-            hub = server.Hub(0, tmp)
-        held, real = [], server.check_understanding
+            hub = interview_server.Hub(0, tmp)
+        held, real = [], interview_server.check_understanding
 
         def spy(*args):
             held.append(hub.cond._is_owned())
             return real(*args)
 
-        with unittest.mock.patch.object(server, "check_understanding", spy):
+        with unittest.mock.patch.object(interview_server, "check_understanding", spy):
             hub.record(
                 {"kind": "confirm-understanding", "alt": "confirm", "contentRev": 2}
             )
@@ -3073,8 +3027,7 @@ class TestSettingsLayers(ServerCase):
             encoding="utf-8",
         )
         pid = session(self.dir)["pid"]
-        p = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured("--user-settings", str(user))
         self.assertEqual(session(self.dir)["pid"], pid)
         s = self.settings()
         self.assertEqual(s["undoSeconds"], {"value": 30, "layer": "user"})
@@ -3113,23 +3066,17 @@ class TestSettingsLayers(ServerCase):
             ),
             encoding="utf-8",
         )
-        p = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        p = self.ensured("--user-settings", str(user))
         self.assertIn("themeTokens is retired and no longer read", p.stderr)
         self.assertIn("docs/conventions/rendered-views.yaml", p.stderr)
         self.assertEqual(self.state()["theme"], {})
-        p2 = ensure_running(self.dir, "--user-settings", str(user), env=self.env)
-        self.assertEqual(p2.returncode, 0, p2.stdout + p2.stderr)
+        p2 = self.ensured("--user-settings", str(user))
         self.assertNotIn("themeTokens is retired", p2.stderr)
 
 
 class TestSettingsResolver(unittest.TestCase):
     def setUp(self):
-        import interview_server as server
-
-        self.server = server
-        self.tmp = Path(tempfile.mkdtemp(prefix="iv-settings-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tmp = temp_dir(self, "iv-settings-")
 
     def test_repo_root_prefers_claude_project_dir_then_git_ancestor(self):
         repo = self.tmp / "repo"
@@ -3139,16 +3086,16 @@ class TestSettingsResolver(unittest.TestCase):
         other = self.tmp / "other"
         other.mkdir()
         with unittest.mock.patch.dict(os.environ, {"CLAUDE_PROJECT_DIR": str(other)}):
-            self.assertTrue(same_dir(self.server.repo_root(data), other))
+            self.assertTrue(same_dir(interview_server.repo_root(data), other))
         env = settings_env()
         with unittest.mock.patch.dict(os.environ, env, clear=True):
-            self.assertTrue(same_dir(self.server.repo_root(data), repo))
-            self.assertIsNone(self.server.repo_root(self.tmp / "other"))
+            self.assertTrue(same_dir(interview_server.repo_root(data), repo))
+            self.assertIsNone(interview_server.repo_root(self.tmp / "other"))
 
     def resolved(self, repo):
         notes = io.StringIO()
         with contextlib.redirect_stderr(notes):
-            layers = self.server.Settings(repo)
+            layers = interview_server.Settings(repo)
             first, _ = layers.resolve(self.tmp)
             layers.resolve(self.tmp)
         return first, notes.getvalue()
@@ -3238,8 +3185,7 @@ class TestEmojiMarkers(ServerCase):
         self.assertIs(self.meta().get("emojiMarkers"), True)
 
     def test_2_false_is_recorded_and_a_repeat_does_not_bump_rev(self):
-        p = ensure_running(self.dir, "--emoji-markers", "false")
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured("--emoji-markers", "false")
         self.assertIs(self.meta().get("emojiMarkers"), False)
         rev = self.state()["questions"]["rev"]
         ensure_running(self.dir, "--emoji-markers", "false")
@@ -3253,8 +3199,7 @@ class TestEmojiMarkers(ServerCase):
             with self.subTest(value=value):
                 ensure_running(self.dir, "--emoji-markers", value)
                 rev = self.state()["questions"]["rev"]
-                p = ensure_running(self.dir)
-                self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+                self.ensured()
                 self.assertIs(self.meta().get("emojiMarkers"), value == "true")
                 self.assertEqual(self.state()["questions"]["rev"], rev)
 
@@ -3271,8 +3216,7 @@ class TestAnswerValidation(WaitCase):
             self.assertIn("alternatives", data["error"])
 
     def test_alt_with_a_known_key_saves(self):
-        code, data = self.post({"id": "A", "kind": "alt", "alt": "b"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "alt", "alt": "b"})
 
     def test_confirm_outside_the_commitments_is_400(self):
         for alt in ("2", "-1", "x", "1.0", 0):
@@ -3281,8 +3225,7 @@ class TestAnswerValidation(WaitCase):
             self.assertIn("commitment index", data["error"])
 
     def test_confirm_inside_the_commitments_saves(self):
-        code, data = self.post({"id": "A", "kind": "confirm", "alt": "1"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "confirm", "alt": "1"})
 
     def test_non_string_id_or_kind_is_400_and_the_server_answers(self):
         for body in (
@@ -3320,25 +3263,21 @@ class TestBodyLimits(WaitCase):
         seed_questions(cls.dir, question("A"))
 
     def test_long_own_text_round_trips_byte_exact(self):
-        import interview_server as server
-
         text = ('Line with a quote " and a tab\t, café.\n' * 600)[:20000]
         self.assertEqual(len(text), 20000)
         self.assertLess(
-            len(json.dumps({"id": "A", "kind": "own", "text": text})), server.MAX_BODY
+            len(json.dumps({"id": "A", "kind": "own", "text": text})),
+            interview_server.MAX_BODY,
         )
-        code, data = self.post({"id": "A", "kind": "own", "text": text})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "A", "kind": "own", "text": text})
         r = self.state()["responses"]
         self.assertEqual(r["responses"]["A"]["text"], text)
         self.assertEqual(r["events"][-1]["text"], text)
 
     def test_body_over_the_cap_is_413_naming_the_limit(self):
-        import interview_server as server
-
-        code, data = self.raw_post(b"", length=server.MAX_BODY + 1)
+        code, data = self.raw_post(b"", length=interview_server.MAX_BODY + 1)
         self.assertEqual(code, 413)
-        self.assertIn(str(server.MAX_BODY), data["error"])
+        self.assertIn(str(interview_server.MAX_BODY), data["error"])
 
     def test_json_array_body_is_400(self):
         code, data = self.raw_post(b'["a"]')
@@ -3363,12 +3302,9 @@ class TestUndoKeepsReopenNote(WaitCase):
             {"id": "A", "kind": "accept", "text": "Keep this note."},
             {"id": "A", "kind": "reopen", "text": ""},
         ):
-            code, data = self.post(body)
-            self.assertEqual(code, 200, data)
-        code, data = self.post({"id": "A", "kind": "accept", "text": ""})
-        self.assertEqual(code, 200, data)
-        code, undo = self.post({"kind": "undo", "undoSeq": data["seq"]})
-        self.assertEqual(code, 200, undo)
+            self.saved(body)
+        data = self.saved({"id": "A", "kind": "accept", "text": ""})
+        self.saved({"kind": "undo", "undoSeq": data["seq"]})
         view = self.state()["responses"]["responses"]["A"]
         self.assertIsNone(view["decision"])
         self.assertEqual(view["text"], "Keep this note.")
@@ -3417,8 +3353,6 @@ class TestBrandingInjection(ServerCase):
         )
 
     def test_index_contains_branding_css_and_slot(self):
-        import interview_server as srv
-
         code, html, headers = self.get("/")
         self.assertEqual(code, 200)
         self.assertIn("--accent: #1A4D2E;", html)
@@ -3434,7 +3368,9 @@ class TestBrandingInjection(ServerCase):
         self.assertIn('data-rv-theme="dark"', html)
         self.assertIn('class="rv-comment"', html)
         self.assertIn('data-rv-note="comment"', html)
-        self.assertEqual(headers.get("Content-Security-Policy"), srv.PAGE_CSP)
+        self.assertEqual(
+            headers.get("Content-Security-Policy"), interview_server.PAGE_CSP
+        )
         self.assertNotIn("font-src", headers.get("Content-Security-Policy", ""))
         self.assertNotIn("%%BRANDING_CSS%%", html)
         self.assertNotIn("%%BRANDING_LOGO%%", html)
@@ -3446,8 +3382,6 @@ class TestBrandingInjection(ServerCase):
         self.assertEqual(body, self.WOFF2_STUB)
 
     def test_hub_caches_branding_at_startup_without_spawning_per_request(self):
-        import interview_server as srv
-
         cached = {
             "css": ":root { --accent: #1A4D2E; }",
             "slot_html": '<div class="rv-brand"></div>',
@@ -3455,9 +3389,9 @@ class TestBrandingInjection(ServerCase):
             "notices": [],
         }
         with unittest.mock.patch.object(
-            srv._BRANDING_MOD, "resolve_branding", return_value=cached
+            interview_server._BRANDING_MOD, "resolve_branding", return_value=cached
         ) as resolve_mock:
-            hub = srv.Hub(0, self.dir)
+            hub = interview_server.Hub(0, self.dir)
             self.assertEqual(hub.branding()["css"], cached["css"])
             self.assertEqual(hub.branding()["slot_html"], cached["slot_html"])
             self.assertEqual(resolve_mock.call_count, 1)
@@ -3481,8 +3415,6 @@ class TestBrandingContrastFloor(ServerCase):
         )
 
     def test_below_floor_palette_is_omitted_and_reports_notice(self):
-        import interview_server as srv
-
         code, html, _ = self.get("/")
         self.assertEqual(code, 200)
         self.assertIn("--accent: #1A4D2E;", html)
@@ -3492,7 +3424,7 @@ class TestBrandingContrastFloor(ServerCase):
 
         buf = io.StringIO()
         with contextlib.redirect_stderr(buf):
-            hub = srv.Hub(0, self.dir)
+            hub = interview_server.Hub(0, self.dir)
             resolved = hub.branding()
         notices = [
             n.get("text", "") if isinstance(n, dict) else str(n)
@@ -3520,8 +3452,7 @@ def free_port():
 
 class TestEnsureRunningSettings(unittest.TestCase):
     def setUp(self):
-        self.tmp = Path(tempfile.mkdtemp(prefix="iv-ensure-"))
-        self.addCleanup(shutil.rmtree, self.tmp, ignore_errors=True)
+        self.tmp = temp_dir(self, "iv-ensure-")
         self.repo = git_repo(self.tmp / "repo")
         (self.repo / ".claude").mkdir()
         self.dir = self.tmp / "data"
@@ -3819,8 +3750,7 @@ class TestLease(WaitCase):
     def test_6_restart_starts_with_no_lease(self):
         rc, out = self.rp("stop")
         self.assertEqual(rc, 0, out)
-        p = ensure_running(self.dir, env=self.env)
-        self.assertEqual(p.returncode, 0, p.stdout + p.stderr)
+        self.ensured()
         s = session(self.dir)
         type(self).port, type(self).token = s["port"], s["token"]
         self.assertIsNone(self.lease())
@@ -3853,11 +3783,8 @@ class TestLease(WaitCase):
 
 class TestReadingWindow(unittest.TestCase):
     def setUp(self):
-        import interview_server as server
-
-        self.tmp = Path(tempfile.mkdtemp(prefix="iv-reading-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
-        self.hub = server.Hub(0, self.tmp)
+        self.tmp = temp_dir(self, "iv-reading-")
+        self.hub = interview_server.Hub(0, self.tmp)
         self.hub.last_deliver = time.time() - 30
 
     def test_the_default_window_still_reads_thirty_seconds_after_a_delivery(self):
@@ -3882,13 +3809,9 @@ class TestReadingWindow(unittest.TestCase):
 
 class TestSettleBurstCap(unittest.TestCase):
     def setUp(self):
-        import interview_server as server
-
-        self.server = server
-        self.tmp = Path(tempfile.mkdtemp(prefix="iv-settle-"))
-        self.addCleanup(shutil.rmtree, self.tmp, True)
+        self.tmp = temp_dir(self, "iv-settle-")
         write_settings(self.tmp, {"settleQuiet": 0.5, "settleBurst": 2})
-        self.hub = server.Hub(0, self.tmp)
+        self.hub = interview_server.Hub(0, self.tmp)
         self.QUIET, self.BURST = 0.5, 2.0
 
     def test_defaults_are_ten_and_thirty(self):
@@ -3919,7 +3842,9 @@ class TestSettleBurstCap(unittest.TestCase):
         feed = iter(seqs_seen)
         with (
             unittest.mock.patch.object(
-                self.server, "load_json", side_effect=lambda *_: {"seq": next(feed)}
+                interview_server,
+                "load_json",
+                side_effect=lambda *_: {"seq": next(feed)},
             ),
             self.hub.cond,
         ):
@@ -3969,8 +3894,7 @@ class TestProposal(OpsCase):
         self.assertEqual(code, 400, data)
 
     def test_2_accept_makes_it_open_and_a_second_answer_is_refused(self):
-        code, data = self.post({"id": "P1", "kind": "proposal", "alt": "accept"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "P1", "kind": "proposal", "alt": "accept"})
         self.assertEqual(self.states()["P1"], "open")
         code, data = self.post({"id": "P1", "kind": "accept"})
         self.assertEqual(code, 400, data)
@@ -3980,8 +3904,7 @@ class TestProposal(OpsCase):
         self.assertEqual(self.states()["P1"], "open")
 
     def test_3_decline_archives_it(self):
-        code, data = self.post({"id": "P2", "kind": "proposal", "alt": "decline"})
-        self.assertEqual(code, 200, data)
+        self.saved({"id": "P2", "kind": "proposal", "alt": "decline"})
         self.assertEqual(self.states()["P2"], "archived")
         code, data = self.post({"id": "P2", "kind": "accept"})
         self.assertEqual(code, 400, data)
@@ -3993,10 +3916,9 @@ class TestProposal(OpsCase):
             )
             self.assertEqual(code, 400, data)
         self.assertEqual(self.states()["P3"], "proposed")
-        code, data = self.post(
+        self.saved(
             {"id": "P3", "kind": "proposal", "alt": "edit", "text": "Every region?"}
         )
-        self.assertEqual(code, 200, data)
         self.assertEqual(self.states()["P3"], "open")
 
     def test_5_only_a_proposed_question_takes_a_proposal(self):
@@ -4008,7 +3930,7 @@ class TestProposal(OpsCase):
     def test_6_the_log_rebuilds_and_validates(self):
         self.assert_log_rebuilds()
         self.assert_validates()
-        doc = json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
+        doc = read_questions(self.dir)
         self.assertFalse(any("state" in q for q in doc["questions"]))
 
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/*
 # test-scope: plugins/code-metrics/scripts/yaml_subset.py plugins/code-metrics/scripts/entity_free_xml.py
-# test-scope: docs/conventions/ecosystems/*.yaml scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
+# test-scope: automation.json scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -99,6 +99,10 @@ out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures file_lines --ladd
 assert_doc "adapter not shipped is the reason" "$out" \
   'd["run"][0]["status"]=="unavailable" and d["run"][0]["reason"]=="not-a-tool: adapter not shipped"'
 rm -f "$ladder"
+
+out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-size --measures cyclomatic,file_lines --language-globs $'l\377=*.py' "$SOURCES/cm_sample.py")"
+assert_doc "run rows keep the measure order, empty fields, and a reason that is not UTF-8" "$out" \
+  '[(r["measure"], r["status"], r["collector"], r["reason"], r["hint"]) for r in d["run"]]==[("cyclomatic","unavailable",None,"no shipped collector for the l\udcff language",None),("file_lines","ok","line-counter bundled",None,None)]'
 
 out="$(PATH="$EMPTY_PATH" bash "$SCRIPT" audit-complexity --measures cyclomatic,cognitive --all "$SOURCES")"
 rc=$?

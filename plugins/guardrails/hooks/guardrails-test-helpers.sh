@@ -9,6 +9,7 @@ export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # jq --binary: https://jqlang.org/manual/
 jq_crlf_free() {
   [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32* ]] || return 0
+  type -P jq >/dev/null || return 0
   # shellcheck disable=SC2329 # false-positive: invoked by the suite that called jq_crlf_free
   jq() { command jq --binary "$@"; }
 }
@@ -389,6 +390,24 @@ link_merge_guard() {
   done
   mkdir -p "$dir"
   ln -sf "${links[@]}" "$dir/"
+}
+
+write_hide_jq() {
+  printf '%s\n' \
+    'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
+    'jq() { return 127; }' >"$1"
+}
+
+bash_row_args() {
+  jq -r '
+    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
+    | if (.args | type) == "array" then
+        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
+      elif (.command | test("^set -- ")) then
+        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+      else
+        .command | split("run-guards.sh ") | .[1] | split(" ")[]
+      end | select(. != "")' <"$GUARDRAILS_HOOK_DIR/hooks.json" | tr -d '\r'
 }
 
 report() {

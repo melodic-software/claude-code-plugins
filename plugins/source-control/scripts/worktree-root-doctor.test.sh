@@ -33,13 +33,17 @@ run() {
 mkrepo() {
   local repo
   repo="$(mktemp -d "$TEST_TMPDIR/${1:-repo}XXXXXX")" || exit 2
-  fgit -C "$repo" init -q -b main >/dev/null 2>&1
+  git -C "$repo" init -q -b main >/dev/null 2>&1
   printf '%s' "$repo"
+}
+seed_commit() {
+  set_fixture_identity "$1"
+  printf 'seed\n' >"$1/README.md"
+  git -C "$1" add README.md >/dev/null 2>&1
+  git -C "$1" commit -qm init >/dev/null 2>&1
 }
 EMPTY_GCFG="$TEST_TMPDIR/empty-gitconfig"
 : >"$EMPTY_GCFG"
-
-fgit() { GIT_CONFIG_GLOBAL="$EMPTY_GCFG" GIT_CONFIG_NOSYSTEM=1 git "$@"; }
 
 help_out=$(bash "$DOCTOR" --help 2>&1)
 assert_exit "--help exits 0" 0 "$?"
@@ -68,7 +72,7 @@ assert_contains "an unset key is reported as info, with the set command" "$OUT" 
 assert_contains "the unset finding names the fallthrough rungs" "$OUT" "worktree_root plugin option"
 
 KEYED="$(mkrepo keyed)" || exit 2
-fgit -C "$KEYED" config worktreeroot.path "$TEST_TMPDIR/wt-root"
+git -C "$KEYED" config worktreeroot.path "$TEST_TMPDIR/wt-root"
 run "$EMPTY_GCFG" "$KEYED"
 assert_exit "a conforming keyed repo exits 0" 0 "$RC"
 assert_contains "the winning value is reported ok with its value" "$OUT" \
@@ -76,16 +80,16 @@ assert_contains "the winning value is reported ok with its value" "$OUT" \
 assert_contains "the winner names the file that supplied it" "$OUT" "supplied by"
 
 LEGACY_KEYED="$(mkrepo legacykeyed)" || exit 2
-fgit -C "$LEGACY_KEYED" config melodic.worktreeroot "$TEST_TMPDIR/wt-root-legacy"
+git -C "$LEGACY_KEYED" config melodic.worktreeroot "$TEST_TMPDIR/wt-root-legacy"
 run "$EMPTY_GCFG" "$LEGACY_KEYED"
 assert_exit "a retired-alias repo exits 0" 0 "$RC"
 assert_contains "the rewritten current key is reported ok" "$OUT" \
   "worktreeroot.path = $TEST_TMPDIR/wt-root-legacy"
 assert_not_contains "the retired alias is not named in the report" "$OUT" \
   "melodic.worktreeroot ="
-legacy_now=$(fgit -C "$LEGACY_KEYED" config --get --type=path worktreeroot.path)
+legacy_now=$(git -C "$LEGACY_KEYED" config --get --type=path worktreeroot.path)
 legacy_old_rc=0
-fgit -C "$LEGACY_KEYED" config --get melodic.worktreeroot >/dev/null 2>&1 || legacy_old_rc=$?
+git -C "$LEGACY_KEYED" config --get melodic.worktreeroot >/dev/null 2>&1 || legacy_old_rc=$?
 assert_eq "the doctor rewrote worktreeroot.path at the origin" \
   "$TEST_TMPDIR/wt-root-legacy" "$legacy_now"
 assert_exit "the retired alias is unset after the doctor run" 1 "$legacy_old_rc"
@@ -93,15 +97,15 @@ assert_exit "the retired alias is unset after the doctor run" 1 "$legacy_old_rc"
 SPACE_ROOT="$TEST_TMPDIR/wt root space"
 mkdir -p "$SPACE_ROOT"
 SPACE_KEYED="$(mkrepo spacekeyed)" || exit 2
-fgit -C "$SPACE_KEYED" config melodic.worktreeroot "$SPACE_ROOT"
+git -C "$SPACE_KEYED" config melodic.worktreeroot "$SPACE_ROOT"
 run "$EMPTY_GCFG" "$SPACE_KEYED"
 assert_exit "a space-bearing retired alias exits 0" 0 "$RC"
-space_now=$(fgit -C "$SPACE_KEYED" config --get --type=path worktreeroot.path)
+space_now=$(git -C "$SPACE_KEYED" config --get --type=path worktreeroot.path)
 assert_eq "a space-bearing rewrite keeps the whole path" "$SPACE_ROOT" "$space_now"
 
 BOTH_KEYED="$(mkrepo bothkeyed)" || exit 2
-fgit -C "$BOTH_KEYED" config worktreeroot.path "$TEST_TMPDIR/wt-root-new"
-fgit -C "$BOTH_KEYED" config melodic.worktreeroot "$TEST_TMPDIR/wt-root-old"
+git -C "$BOTH_KEYED" config worktreeroot.path "$TEST_TMPDIR/wt-root-new"
+git -C "$BOTH_KEYED" config melodic.worktreeroot "$TEST_TMPDIR/wt-root-old"
 run "$EMPTY_GCFG" "$BOTH_KEYED"
 assert_exit "both keys set exits 0" 0 "$RC"
 assert_contains "the current key wins when both are set" "$OUT" \
@@ -109,13 +113,13 @@ assert_contains "the current key wins when both are set" "$OUT" \
 assert_not_contains "the outranked retired value is not the ok line" "$OUT" \
   "melodic.worktreeroot = $TEST_TMPDIR/wt-root-old"
 both_old_rc=0
-fgit -C "$BOTH_KEYED" config --get melodic.worktreeroot >/dev/null 2>&1 || both_old_rc=$?
+git -C "$BOTH_KEYED" config --get melodic.worktreeroot >/dev/null 2>&1 || both_old_rc=$?
 assert_exit "a leftover retired alias is unset when the current key already answers" 1 "$both_old_rc"
 
 INCREPO_PARENT="$(mktemp -d "$TEST_TMPDIR/incparentXXXXXX")" || exit 2
 INCREPO="$INCREPO_PARENT/increpo-fixture"
 mkdir -p "$INCREPO"
-fgit -C "$INCREPO" init -q -b main >/dev/null 2>&1
+git -C "$INCREPO" init -q -b main >/dev/null 2>&1
 INC_FILE="$TEST_TMPDIR/identity-work.inc"
 printf '[worktreeroot]\n\tpath = %s\n' "$TEST_TMPDIR/work-root" >"$INC_FILE"
 INC_GCFG="$TEST_TMPDIR/gitconfig-include"
@@ -184,7 +188,7 @@ assert_contains "the layered winner is the include's value" "$OUT" \
   "worktreeroot.path = $TEST_TMPDIR/work-root"
 
 NESTED_ROOT_REPO="$(mkrepo nestroot)" || exit 2
-fgit -C "$NESTED_ROOT_REPO" config worktreeroot.path "$NESTED_ROOT_REPO/worktrees"
+git -C "$NESTED_ROOT_REPO" config worktreeroot.path "$NESTED_ROOT_REPO/worktrees"
 mkdir -p "$NESTED_ROOT_REPO/worktrees"
 run "$EMPTY_GCFG" "$NESTED_ROOT_REPO"
 assert_exit "a root inside a working tree is a finding (exit 1)" 1 "$RC"
@@ -194,7 +198,7 @@ assert_contains "the nested root names the invariant it violates" "$OUT" \
 IDREPO_PARENT="$(mktemp -d "$TEST_TMPDIR/idparentXXXXXX")" || exit 2
 IDREPO="$IDREPO_PARENT/identity-fixture"
 mkdir -p "$IDREPO"
-fgit -C "$IDREPO" init -q -b main >/dev/null 2>&1
+git -C "$IDREPO" init -q -b main >/dev/null 2>&1
 PARTIAL_INC="$TEST_TMPDIR/identity-partial.inc"
 printf '[user]\n\temail = work@example.com\n' >"$PARTIAL_INC"
 PARTIAL_GCFG="$TEST_TMPDIR/gitconfig-partial"
@@ -219,12 +223,9 @@ assert_not_contains "a complete identity include is not flagged as partial" "$OU
   "sets user.email but not user.signingkey"
 
 WTREPO="$(mkrepo wthost)" || exit 2
-set_fixture_identity "$WTREPO"
-printf 'seed\n' >"$WTREPO/README.md"
-fgit -C "$WTREPO" add README.md >/dev/null 2>&1
-fgit -C "$WTREPO" commit -qm init >/dev/null 2>&1
+seed_commit "$WTREPO"
 LINKED="$TEST_TMPDIR/linked-wt"
-if fgit -C "$WTREPO" worktree add -q "$LINKED" -b feat/doctor >/dev/null 2>&1; then
+if git -C "$WTREPO" worktree add -q "$LINKED" -b feat/doctor >/dev/null 2>&1; then
   run "$EMPTY_GCFG" "$LINKED"
   assert_contains "a linked worktree's classification rule is surfaced" "$OUT" \
     "classify this worktree WITH its repository"
@@ -234,15 +235,11 @@ fi
 
 NEST_A="$(mkrepo nesta)" || exit 2
 NEST_B="$(mkrepo nestb)" || exit 2
-for r in "$NEST_A" "$NEST_B"; do
-  set_fixture_identity "$r"
-  printf 'seed\n' >"$r/README.md"
-  fgit -C "$r" add README.md >/dev/null 2>&1
-  fgit -C "$r" commit -qm init >/dev/null 2>&1
-done
+seed_commit "$NEST_A"
+seed_commit "$NEST_B"
 mkdir -p "$NEST_A/.work"
 NESTED_WT="$NEST_A/.work/b-wt"
-if fgit -C "$NEST_B" worktree add -q "$NESTED_WT" -b feat/nested >/dev/null 2>&1; then
+if git -C "$NEST_B" worktree add -q "$NESTED_WT" -b feat/nested >/dev/null 2>&1; then
   run "$EMPTY_GCFG" "$NEST_B"
   assert_exit "a worktree inside another repository is a finding (exit 1)" 1 "$RC"
   assert_contains "the finding is error-level" "$OUT" "error: worktree "
@@ -258,11 +255,11 @@ fi
 
 IN_ROOT="$TEST_TMPDIR/ok-root"
 mkdir -p "$IN_ROOT"
-fgit -C "$WTREPO" config worktreeroot.path "$IN_ROOT"
+git -C "$WTREPO" config worktreeroot.path "$IN_ROOT"
 OWN_WT="$WTREPO/.work/own"
 mkdir -p "$WTREPO/.work"
-if fgit -C "$WTREPO" worktree add -q "$IN_ROOT/in-root-wt" -b feat/in-root >/dev/null 2>&1 &&
-  fgit -C "$WTREPO" worktree add -q "$OWN_WT" -b feat/own >/dev/null 2>&1; then
+if git -C "$WTREPO" worktree add -q "$IN_ROOT/in-root-wt" -b feat/in-root >/dev/null 2>&1 &&
+  git -C "$WTREPO" worktree add -q "$OWN_WT" -b feat/own >/dev/null 2>&1; then
   run "$EMPTY_GCFG" "$WTREPO"
   assert_not_contains "in-root and own-repository worktrees raise no nesting error" "$OUT" \
     "sits inside the work tree of a different repository"
@@ -271,17 +268,14 @@ else
 fi
 
 mkdir -p "$NEST_A/clone"
-fgit -C "$NEST_A/clone" init -q -b main >/dev/null 2>&1
+git -C "$NEST_A/clone" init -q -b main >/dev/null 2>&1
 run "$EMPTY_GCFG" "$NEST_A/clone"
 assert_not_contains "a clone under another repository is not flagged" "$OUT" \
   "sits inside the work tree of a different repository"
 
-set_fixture_identity "$NEST_A/clone"
-printf 'seed\n' >"$NEST_A/clone/README.md"
-fgit -C "$NEST_A/clone" add README.md >/dev/null 2>&1
-fgit -C "$NEST_A/clone" commit -qm init >/dev/null 2>&1
+seed_commit "$NEST_A/clone"
 mkdir -p "$NEST_A/clone/.work"
-if fgit -C "$NEST_A/clone" worktree add -q "$NEST_A/clone/.work/x" -b feat/clone-own >/dev/null 2>&1; then
+if git -C "$NEST_A/clone" worktree add -q "$NEST_A/clone/.work/x" -b feat/clone-own >/dev/null 2>&1; then
   run "$EMPTY_GCFG" "$NEST_A/clone"
   assert_not_contains "an own-tree worktree of a nested clone is not flagged" "$OUT" \
     "sits inside the work tree of a different repository"

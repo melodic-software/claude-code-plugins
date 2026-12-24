@@ -40,15 +40,7 @@ run_child() {
 case ${1##*/} in
   test_*.py)
     py=$(pytest_python::resolve)
-    if [[ $py == */*/* ]]; then
-      venv_lib=$(pytest_python::venv_ld_lib "${py%/*/*}")
-      if [[ -n $venv_lib ]]; then
-        case ":${LD_LIBRARY_PATH:-}:" in
-          *":$venv_lib:"*) ;;
-          *) export LD_LIBRARY_PATH="$venv_lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" ;;
-        esac
-      fi
-    fi
+    [[ $py != */*/* ]] || pytest_python::export_ld_lib "${py%/*/*}"
     run_child env PYTHONDONTWRITEBYTECODE=1 "$py" -m pytest -q -p no:cacheprovider -- "$1"
     ;;
   *.test.sh) run_child bash -- "$1" ;;

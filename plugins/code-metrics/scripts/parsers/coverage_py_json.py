@@ -2,14 +2,11 @@
 from __future__ import annotations
 
 import json
-import sys
 from pathlib import Path
 from typing import Any
 
+from parser_paths import by_start_line, run_cli
 from parser_paths import norm as _norm
-from parser_paths import require_python
-
-FORMAT = "coverage_py_json"
 
 
 def _lines(region: dict[str, Any]) -> dict[int, int]:
@@ -34,7 +31,7 @@ def _function(name: str, region: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def parse(path: str) -> dict[str, dict]:
+def parse(path: str) -> dict[str, dict[str, Any]]:
     with Path(path).open(encoding="utf-8") as handle:
         document = json.load(handle)
     if not isinstance(document, dict) or not isinstance(document.get("files"), dict):
@@ -52,24 +49,11 @@ def parse(path: str) -> dict[str, dict]:
                     for function_name, region in regions.items()
                     if isinstance(region, dict)
                 ),
-                key=lambda f: (f["start_line"] is None, f["start_line"] or 0),
+                key=by_start_line,
             )
         files[_norm(name)] = section
     return files
 
 
-def main(argv: list[str]) -> int:
-    if len(argv) != 1:
-        print("usage: coverage_py_json.py <artifact>", file=sys.stderr)
-        return 2
-    print(json.dumps(parse(argv[0]), indent=2, sort_keys=True))
-    return 0
-
-
 if __name__ == "__main__":
-    require_python("coverage_py_json.py")
-    try:
-        sys.exit(main(sys.argv[1:]))
-    except (OSError, ValueError) as exc:
-        print(f"coverage_py_json.py: {exc}", file=sys.stderr)
-        sys.exit(2)
+    run_cli("coverage_py_json.py", parse, ValueError)

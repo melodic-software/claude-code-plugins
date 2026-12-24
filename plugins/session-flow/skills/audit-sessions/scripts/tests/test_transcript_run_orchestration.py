@@ -21,6 +21,8 @@ from test_transcript_run import (
     entry,
     lock_options,
     make_host,
+    read_local,
+    write_script,
 )
 from transcript_sources import SourceEntry
 
@@ -33,7 +35,17 @@ def host(tmp_path, monkeypatch):
     return make_host(tmp_path, monkeypatch)
 
 
-def sources_of(*entries: SourceEntry, **limits) -> transcript_sources.Sources:
+def host_b(config: Path, via: tuple[str, ...]) -> SourceEntry:
+    return SourceEntry(
+        name="host-b-wsl",
+        host="host-b",
+        platform="wsl",
+        config_dir=str(config),
+        via=via,
+    )
+
+
+def sources_of(*entries: SourceEntry, **limits: float) -> transcript_sources.Sources:
     return transcript_sources.Sources(
         entries, "file", transcript_sources.HostLimits(**limits)
     )
@@ -181,13 +193,7 @@ def test_backstop_kill(host, tmp_path):
     shutil.copytree(config, other)
     add_bulk_session(config, 4)
     first = entry(config, None)
-    second = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(other),
-        via=SH_VIA,
-    )
+    second = host_b(other, SH_VIA)
     sources = sources_of(
         first, second, memory_bytes=ceiling, check_every_records=10**9, backstop_ratio=1
     )
@@ -235,19 +241,11 @@ def test_off_unix_limits(host, tmp_path):
 )
 def test_retry_reads_only_gaps(host, tmp_path):
     config, _ = host
-    flaky = tmp_path / "bin" / "flaky-via"
-    flaky.write_text(
-        f'#!/bin/sh\nshift\nif [ ! -e "{tmp_path}/up" ]; then touch "{tmp_path}/up"; exit 255; fi\nexec sh -c "$1"\n',
-        encoding="utf-8",
+    flaky = write_script(
+        tmp_path / "bin" / "flaky-via",
+        f'shift\nif [ ! -e "{tmp_path}/up" ]; then touch "{tmp_path}/up"; exit 255; fi\nexec sh -c "$1"\n',
     )
-    flaky.chmod(0o755)
-    remote = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(config),
-        via=(str(flaky), "host-b"),
-    )
+    remote = host_b(config, (str(flaky), "host-b"))
     sources = sources_of(entry(config, None), remote)
     first, seen = collect(sources, tmp_path)
     assert [(g.kind, g.source) for g in first.gaps] == [("unreachable", "host-b-wsl")]
@@ -271,17 +269,9 @@ def test_retry_reads_only_gaps(host, tmp_path):
     ("says_hello", "kind"), [(False, "unreachable"), (True, "partial")]
 )
 def test_wall_time_limit_kills_a_hung_via(tmp_path, says_hello, kind):
-    hung = tmp_path / "hung-via"
     hello = f"printf '%s\\n' '{HELLO}'\n" if says_hello else ""
-    hung.write_text(f"#!/bin/sh\ncat >/dev/null\n{hello}sleep 120\n", encoding="utf-8")
-    hung.chmod(0o755)
-    source = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(tmp_path),
-        via=(str(hung), "host-b"),
-    )
+    hung = write_script(tmp_path / "hung-via", f"cat >/dev/null\n{hello}sleep 120\n")
+    source = host_b(tmp_path, (str(hung), "host-b"))
     started = time.monotonic()
     result, _ = collect(sources_of(source, read_timeout_s=0.2), tmp_path)
     assert time.monotonic() - started < 30, (
@@ -298,13 +288,7 @@ def test_lookup_writes_diagnostics_only_for_a_gap(host, tmp_path):
     assert not (tmp_path / "store" / "diagnostics").exists(), (
         "a clean lookup writes nothing"
     )
-    missing = SourceEntry(
-        name="host-b-wsl",
-        host="host-b",
-        platform="wsl",
-        config_dir=str(config),
-        via=(str(tmp_path / "no-such-via"),),
-    )
+    missing = host_b(config, (str(tmp_path / "no-such-via"),))
     gapped, _ = collect(sources_of(missing), tmp_path, kind="lookup")
     assert diagnostics(gapped)["kind"] == "lookup"
     assert gapped.gaps[0].retry_argv == RETRY, (
@@ -373,10 +357,10 @@ class CountingMeter:
             raise transcript_run.CeilingReached(0)
 
 
-def build_with(meter: CountingMeter, main: Path) -> dict:
+def build_with(meter: CountingMeter, main: Path) -> None:
     import redact
 
-    return session_record.build_record(
+    session_record.build_record(
         main,
         [],
         session_record.fingerprint(main, []),
@@ -497,12 +481,10 @@ def test_diagnostics_keep_the_readers_report_and_count_a_platform_mismatch(
             "drift": {"bad_lines": 0, "incomplete": 0, "unknown": 0},
         }
     )
-    reader = tmp_path / "scripted-reader"
-    reader.write_text(
-        f"#!/bin/sh\ncat >/dev/null\nprintf '%s\\n' '{hello}' '{end}'\n",
-        encoding="utf-8",
+    reader = write_script(
+        tmp_path / "scripted-reader",
+        f"cat >/dev/null\nprintf '%s\\n' '{hello}' '{end}'\n",
     )
-    reader.chmod(0o755)
     source = SourceEntry(
         name="host-a-src",
         host="host-a",
@@ -524,13 +506,8 @@ def test_diagnostics_keep_the_readers_report_and_count_a_platform_mismatch(
 
 def test_the_child_hello_reports_its_own_platform(host, tmp_path):
     config, _ = host
-    options = {
-        **lock_options(tmp_path),
-        "reader_platform": "windows",
-        "automount_root": str(tmp_path),
-    }
-    read = transcript_run.read_remote(
-        entry(config, None), options=options, data_dir=data_dir(tmp_path)
+    read = read_local(
+        config, tmp_path, reader_platform="windows", automount_root=str(tmp_path)
     )
     assert read.hello["platform"] == transcript_sources.local_platform(), (
         "no header arg rewrites the reader's self-report"

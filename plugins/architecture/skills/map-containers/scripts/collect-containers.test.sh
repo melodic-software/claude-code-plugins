@@ -15,13 +15,8 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
 
 commit_repo() {
-  local dir="$1"
-  git -C "$dir" init -q
-  git -C "$dir" config user.email "fixture@example.invalid"
-  git -C "$dir" config user.name "Fixture"
-  git -C "$dir" config commit.gpgsign false
-  git -C "$dir" add -A
-  git -C "$dir" commit -q -m fixture
+  init_repo "$1"
+  commit_all "$1"
 }
 
 web_project() {

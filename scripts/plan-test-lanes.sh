@@ -5,6 +5,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)" || exit 2
 cd "$ROOT" || exit 2
 # shellcheck source=lib/read-list.sh
 . scripts/lib/read-list.sh || exit 2
+# shellcheck source=lib/node-file-deps.sh
+. scripts/lib/node-file-deps.sh || exit 2
 # shellcheck source=lib/changed-files.sh
 . scripts/lib/changed-files.sh || exit 2
 # shellcheck source=lib/suite-corpus.sh
@@ -228,20 +230,6 @@ owner_package() {
   return 1
 }
 
-normpath() {
-  local -a out=() parts=()
-  local part
-  IFS=/ read -r -a parts <<<"$1"
-  for part in "${parts[@]}"; do
-    case "$part" in
-      "" | .) ;;
-      ..) [[ ${#out[@]} -gt 0 ]] && unset 'out[${#out[@]}-1]' ;;
-      *) out+=("$part") ;;
-    esac
-  done
-  (IFS=/ && printf '%s\n' "${out[*]}")
-}
-
 declare -A BASH_SET=() PY_SET=() PKG_SET=()
 while IFS= read -r s; do
   [[ -n "$s" ]] || continue
@@ -375,9 +363,8 @@ while read -r pkg owner trigger; do
     triggers+=(${extra[@]+"${extra[@]}"})
     if [[ -f "$pkg/package.json" ]]; then
       while IFS= read -r dep; do
-        [[ -n "$dep" ]] && triggers+=("$(normpath "$pkg/$dep")/")
-      done < <(jq -r '[.dependencies, .devDependencies] | map(. // {}) | add | to_entries[]
-          | select(.value | startswith("file:")) | .value | ltrimstr("file:")' "$pkg/package.json" | tr -d '\r')
+        triggers+=("$dep/")
+      done < <(node_file_deps::dirs "$pkg")
     fi
     for f in "${changed[@]}"; do
       for t in "${triggers[@]}"; do

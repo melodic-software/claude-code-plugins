@@ -37,7 +37,7 @@ SCOPE_FILTER="$PLUGIN_ROOT/scripts/scope-filter.py"
 CONFIG=""
 
 usage() {
-  cm_usage_banner --usage "$USAGE"
+  cm_usage_banner "$USAGE"
 }
 
 die_usage() {
@@ -466,17 +466,15 @@ language_shipped() {
 
 RUN="$WORK/run.jsonl"
 ROWS="$WORK/measures.jsonl"
-: >"$RUN"
 : >"$ROWS"
 COLLECT_FAILED=0
 
+RUN_FIELDS=()
 run_row() {
-  "${PY[@]}" -I -c '
-import json, sys
-language, measure, collector, status, reason, hint = sys.argv[1:7]
-print(json.dumps({"language": language, "measure": measure, "collector": collector or None,
-                  "status": status, "reason": reason or None, "hint": hint or None}))
-' "$2" "$3" "$4" "$5" "$6" "${7:-}" >"$WORK/run.$1"
+  local at=$(($1 * 6)) field
+  for field in "$2" "$3" "$4" "$5" "$6" "${7:-}"; do
+    RUN_FIELDS[at++]="$field"
+  done
 }
 
 IFS=',' read -r -a MEASURE_LIST <<<"$MEASURES"
@@ -632,9 +630,14 @@ for slot in "${COLLECT_SLOTS[@]}"; do
     progress "$language/$measure: $tool failed (exit $rc) after ${elapsed:-?}s"
   fi
 done
-for ((i = 0; i < SLOT; i++)); do
-  [[ -f "$WORK/run.$i" ]] && cat "$WORK/run.$i" >>"$RUN"
-done
+printf '%s\0' "${RUN_FIELDS[@]}" | "${PY[@]}" -I -c '
+import json, sys
+text = sys.stdin.buffer.read().decode(sys.getfilesystemencoding(), "surrogateescape")
+fields = iter(text.split("\0")[:-1])
+for language, measure, collector, status, reason, hint in zip(*[fields] * 6):
+    print(json.dumps({"language": language, "measure": measure, "collector": collector or None,
+                      "status": status, "reason": reason or None, "hint": hint or None}))
+' >"$RUN" || exit 2
 
 SCOPE_JSON="$WORK/scope.json"
 write_scope_json "$SCOPE_JSON"

@@ -436,7 +436,7 @@ fi
 biome_flags=()
 if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
   biome_flags=(--linter-enabled=false)
-  register_check "js-lint" "sh plugins/javascript-format/git-hooks/lint.sh --worktree"
+  register_check "js-lint" "sh \"\$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/javascript-format/git-hooks/lint.sh)\" --worktree"
 fi
 ((${#js_files[@]})) && register_check "biome" "biome check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
@@ -592,21 +592,32 @@ run_cant_fail_scan() {
   return "$worst"
 }
 
+resolve_js_lint_script() {
+  local rel="plugins/javascript-format/git-hooks/lint.sh"
+  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use >/dev/null 2>&1; then
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve "$rel"
+  else
+    printf '%s\n' "$ROOT/$rel"
+  fi
+}
+
 run_js_lint() {
-  local bin="" bin_dir="" run_path="$PATH" rc=0
+  local bin="" bin_dir="" run_path="$PATH" js_lint_script="" rc=0
   bin="$(resolve_node_bin biome)"
   if [[ -z "$bin" ]]; then
     printf 'SKIP tool missing: biome\n'
     return 3
   fi
+  js_lint_script="$(resolve_js_lint_script)" || return 2
   bin_dir="${bin%/*}"
   [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
   if ((staged)); then
-    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" || rc=$?
+    PATH="$run_path" sh "$js_lint_script" || rc=$?
     return "$rc"
   fi
   if [[ -z "$mb" || "$(git rev-parse HEAD 2>/dev/null || true)" == "$mb" ]]; then
-    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
+    PATH="$run_path" sh "$js_lint_script" --worktree || rc=$?
     return "$rc"
   fi
   (
@@ -650,7 +661,7 @@ run_js_lint() {
       esac
     done
 
-    cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh"
+    cd "$tree" && PATH="$run_path" sh "$js_lint_script"
   ) || rc=$?
   return "$rc"
 }
@@ -674,7 +685,10 @@ run_one() {
         return 3
       fi
       cfg="$(resolve_org_cfg lychee.toml)"
-      [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
+      [[ -z "$cfg" ]] || cfg_args+=(--config "$cfg")
+      if [[ -f "$ROOT/lychee.toml" && "$ROOT/lychee.toml" != "$cfg" ]]; then
+        cfg_args+=(--config "$ROOT/lychee.toml")
+      fi
       lychee --offline --no-progress ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     cant-fail-scan)

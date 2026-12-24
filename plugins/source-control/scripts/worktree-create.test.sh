@@ -23,13 +23,9 @@ else
 fi
 native_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -m -l "$1"; else printf '%s' "$1"; fi; }
 
-DATA_DIR_POSIX="$(mktemp -d)" || exit 2
-if command -v cygpath >/dev/null 2>&1; then
-  DATA_DIR="$(cygpath -m "$DATA_DIR_POSIX")"
-else
-  DATA_DIR="$DATA_DIR_POSIX"
-fi
-trap 'rm -rf "$TEST_TMPDIR" "$DATA_DIR_POSIX"' EXIT
+DATA_DIR="$(native_mktemp_dir)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR" "$DATA_DIR"' EXIT
+expected_root="$DATA_DIR/worktrees"
 DATA_ROOT_FILE="$TEST_TMPDIR/data-root"
 printf '%s' "$DATA_DIR" >"$DATA_ROOT_FILE"
 
@@ -61,10 +57,10 @@ mkrepo() {
     git -C "$repo" add README.md
     git -C "$repo" commit -qm init
     if [[ -n "$origin_url" ]]; then
-      git -C "$repo" remote add -- "$remote_name" "$origin_url"
       if [[ "$seed_head" == 1 ]]; then
-        git -C "$repo" update-ref "refs/remotes/$remote_name/main" "$(git -C "$repo" rev-parse HEAD)"
-        git -C "$repo" symbolic-ref "refs/remotes/$remote_name/HEAD" "refs/remotes/$remote_name/main"
+        addremote "$repo" "$remote_name" "$origin_url"
+      else
+        git -C "$repo" remote add -- "$remote_name" "$origin_url"
       fi
     fi
   } >/dev/null 2>&1
@@ -89,6 +85,8 @@ commitfile() {
   } >/dev/null 2>&1
 }
 
+lock_reason_of() { tr -d '\r\n' <"$(git -C "$1" rev-parse --absolute-git-dir)/locked" 2>/dev/null; }
+
 help_out=$(bash "$HELPER" --help 2>&1)
 assert_exit "--help exit 0" 0 "$?"
 assert_contains "--help documents refuse (exit 3)" "$help_out" "refuse"
@@ -103,15 +101,13 @@ bash "$HELPER" --name feat/x --root 'C:foo' --repo-dir "$repo" >/dev/null 2>&1
 assert_exit "drive-relative --root exit 2" 2 "$?"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
-expected_root="$DATA_DIR/worktrees"
-err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/fallback --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>&1 >/dev/null)
-rc=$?
-out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/fallback2 --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>/dev/null)
-assert_exit "unset root creates against the default (exit 0)" 0 "$rc"
+out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/fallback --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>"$TEST_TMPDIR/err")
+assert_exit "unset root creates against the default (exit 0)" 0 "$?"
+err="$(cat "$TEST_TMPDIR/err")"
 assert_contains "fallback announces the default root on stderr" "$err" "worktrees"
 assert_contains "fallback names the worktree_root key in its guidance" "$err" "worktree_root"
 assert_eq "fallback places the worktree under the plugin data dir" \
-  "$expected_root/acme-widget-feat-fallback2" "$out"
+  "$expected_root/acme-widget-feat-fallback" "$out"
 assert_file_exists "fallback worktree materialized" "$out/README.md"
 
 case "$out" in
@@ -128,10 +124,8 @@ set_fixture_identity "$disc_repo"
   printf 'seed\n' >"$disc_repo/README.md"
   git -C "$disc_repo" add README.md
   git -C "$disc_repo" commit -qm init
-  git -C "$disc_repo" remote add origin "git@github.com:acme/widget.git"
-  git -C "$disc_repo" update-ref refs/remotes/origin/main "$(git -C "$disc_repo" rev-parse HEAD)"
-  git -C "$disc_repo" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/main
 } >/dev/null 2>&1
+addremote "$disc_repo" origin "git@github.com:acme/widget.git"
 disc_root_native="$(git -C "$disc_repo" rev-parse --show-toplevel)"
 disc_root_native="${disc_root_native%/github.com/acme/widget}"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/nodiscovery --data-root-file "$DATA_ROOT_FILE" --repo-dir "$disc_repo" 2>/dev/null)
@@ -142,14 +136,12 @@ case "$out" in
 esac
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
-expected_root="$DATA_DIR/worktrees"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/tokenfallback --data-root-file "$DATA_ROOT_FILE" --root '${user_config.worktree_root}' --repo-dir "$repo" 2>/dev/null)
 assert_exit "unexpanded token creates against the default (exit 0)" 0 "$?"
 assert_eq "token fallback places the worktree under the plugin data dir" \
   "$expected_root/acme-widget-feat-tokenfallback" "$out"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
-expected_root="$DATA_DIR/worktrees"
 foreign="$TEST_TMPDIR_NATIVE/some-other-plugin-data"
 out=$(CLAUDE_PLUGIN_DATA="$foreign" bash "$HELPER" --name feat/noenv --data-root-file "$DATA_ROOT_FILE" --repo-dir "$repo" 2>/dev/null)
 assert_eq "a foreign CLAUDE_PLUGIN_DATA does not steer the default" \
@@ -355,9 +347,7 @@ bash "$HELPER" --name chore/tidy --root "$root" --repo-dir "$repo" >/dev/null 2>
 assert_exit "duplicate path exit 4" 4 "$?"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
-printf 'local-only\n' >"$repo/UNPUSHED.md"
-git -C "$repo" add UNPUSHED.md
-git -C "$repo" commit -qm "unpushed local commit"
+commitfile "$repo" UNPUSHED.md
 root="$TEST_TMPDIR/wtroot4"
 out=$(bash "$HELPER" --name feat/head-base --root "$root" --base-ref head --repo-dir "$repo" 2>/dev/null)
 assert_file_exists "base-ref head carries the unpushed commit" "$out/UNPUSHED.md"
@@ -480,23 +470,16 @@ assert_exit "option-shaped branch remote still succeeds" 0 "$?"
 assert_file_exists "option-shaped branch remote wins over origin" "$out/DASHED_ONLY.md"
 assert_file_absent "option-shaped branch remote is not local HEAD" "$out/UNPUSHED.md"
 
-repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
-commitfile "$repo" UNPUSHED.md
-git -C "$repo" config branch.main.remote ghost
-root="$TEST_TMPDIR/wtroot-ghost"
-out=$(bash "$HELPER" --name feat/ghost --root "$root" --base-ref fresh --repo-dir "$repo" 2>/dev/null)
-assert_exit "stale branch remote still succeeds" 0 "$?"
-assert_file_exists "stale branch remote materializes the worktree" "$out/README.md"
-assert_file_absent "stale branch remote falls through to origin" "$out/UNPUSHED.md"
-
-repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
-commitfile "$repo" UNPUSHED.md
-git -C "$repo" config branch.main.remote .
-root="$TEST_TMPDIR/wtroot-dotremote"
-out=$(bash "$HELPER" --name feat/dotremote --root "$root" --base-ref fresh --repo-dir "$repo" 2>/dev/null)
-assert_exit "'.' branch remote still succeeds" 0 "$?"
-assert_file_exists "'.' branch remote materializes the worktree" "$out/README.md"
-assert_file_absent "'.' branch remote falls through to origin" "$out/UNPUSHED.md"
+for spec in "ghost ghost stale" ". dotremote '.'"; do
+  read -r remote slug label <<<"$spec"
+  repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
+  commitfile "$repo" UNPUSHED.md
+  git -C "$repo" config branch.main.remote "$remote"
+  out=$(bash "$HELPER" --name "feat/$slug" --root "$TEST_TMPDIR/wtroot-$slug" --base-ref fresh --repo-dir "$repo" 2>/dev/null)
+  assert_exit "$label branch remote still succeeds" 0 "$?"
+  assert_file_exists "$label branch remote materializes the worktree" "$out/README.md"
+  assert_file_absent "$label branch remote falls through to origin" "$out/UNPUSHED.md"
+done
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 commitfile "$repo" UNPUSHED.md
@@ -675,19 +658,15 @@ assert_file_exists "--root-file special-char worktree materialized" "$out/README
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-empty"
 : >"$root_file"
-expected_root="$DATA_DIR/worktrees"
-err=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/emptyfallback --data-root-file "$DATA_ROOT_FILE" --root-file "$root_file" --repo-dir "$repo" 2>&1 >/dev/null)
-rc=$?
-assert_exit "--root-file empty content creates against the default (exit 0)" 0 "$rc"
-assert_contains "--root-file empty content names worktree_root key" "$err" "worktree_root"
-out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/emptyfallback2 --data-root-file "$DATA_ROOT_FILE" --root-file "$root_file" --repo-dir "$repo" 2>/dev/null)
+out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/emptyfallback --data-root-file "$DATA_ROOT_FILE" --root-file "$root_file" --repo-dir "$repo" 2>"$TEST_TMPDIR/err")
+assert_exit "--root-file empty content creates against the default (exit 0)" 0 "$?"
+assert_contains "--root-file empty content names worktree_root key" "$(cat "$TEST_TMPDIR/err")" "worktree_root"
 assert_eq "--root-file empty content places the worktree under the plugin data dir" \
-  "$expected_root/acme-widget-feat-emptyfallback2" "$out"
+  "$expected_root/acme-widget-feat-emptyfallback" "$out"
 
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root_file="$TEST_TMPDIR/rootfile-token"
 printf '%s' '${user_config.worktree_root}' >"$root_file"
-expected_root="$DATA_DIR/worktrees"
 out=$(CLAUDE_PLUGIN_DATA='' bash "$HELPER" --name feat/token --data-root-file "$DATA_ROOT_FILE" --root-file "$root_file" --repo-dir "$repo" 2>/dev/null)
 assert_exit "--root-file unexpanded token creates against the default (exit 0)" 0 "$?"
 assert_eq "--root-file token fallback places the worktree under the plugin data dir" \
@@ -751,8 +730,7 @@ repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot-session"
 out=$(bash "$HELPER" --name feat/sessown --root "$root" --session-id sess-owner --repo-dir "$repo" 2>/dev/null)
 assert_exit "create with --session-id succeeds (exit 0)" 0 "$?"
-lock_file="$(git -C "$out" rev-parse --absolute-git-dir)/locked"
-reason="$(tr -d '\r\n' <"$lock_file")"
+reason="$(lock_reason_of "$out")"
 assert_contains "session lock reason uses the claim token" "$reason" "session sess-owner since"
 assert_contains "session lock reason still names the helper" "$reason" "worktree-create.sh:"
 case "$reason" in
@@ -786,8 +764,7 @@ repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 root="$TEST_TMPDIR/wtroot-nosess"
 out=$(CLAUDE_SESSION_ID=env-sess bash "$HELPER" --name feat/nosess --root "$root" --repo-dir "$repo" 2>/dev/null)
 assert_exit "create without --session-id succeeds (exit 0)" 0 "$?"
-lock_file="$(git -C "$out" rev-parse --absolute-git-dir)/locked"
-reason="$(tr -d '\r\n' <"$lock_file")"
+reason="$(lock_reason_of "$out")"
 if [[ "$reason" == *"session "*" since"* ]]; then
   fail "omitted session id writes no ownable session token" "no session <id> since" "$reason"
 else
@@ -811,8 +788,7 @@ assert_exit "omitted session id is not reported as CLAUDE_SESSION_ID's claim" 4 
 root="$TEST_TMPDIR/wtroot-emptysid"
 out=$(bash "$HELPER" --name feat/emptysid --root "$root" --session-id "" --repo-dir "$repo" 2>/dev/null)
 assert_exit "empty --session-id still creates (exit 0)" 0 "$?"
-lock_file="$(git -C "$out" rev-parse --absolute-git-dir)/locked"
-reason="$(tr -d '\r\n' <"$lock_file")"
+reason="$(lock_reason_of "$out")"
 if [[ "$reason" == *"session "*" since"* ]]; then
   fail "empty --session-id writes no ownable session token" "no session <id> since" "$reason"
 else
@@ -959,11 +935,13 @@ deps_repo=$(mkrepo) || exit 2
 commitfile "$deps_repo" package-lock.json
 declare_lockfile "$deps_repo"
 NPM_CI_ARGS="ci --ignore-scripts --no-audit --no-fund"
+create_with_npm() {
+  PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name "$1" --base-ref head --root "$2" --repo-dir "$3"
+}
 
 npm_log="$TEST_TMPDIR/npm-ok.log"
 errfile="$TEST_TMPDIR/err-deps-ok.txt"
-out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/deps-ok --base-ref head \
-  --root "$TEST_TMPDIR/wtroot-deps" --repo-dir "$deps_repo" 2>"$errfile")
+out=$(create_with_npm feat/deps-ok "$TEST_TMPDIR/wtroot-deps" "$deps_repo" 2>"$errfile")
 assert_exit "lockfile: creation succeeds" 0 "$?"
 assert_eq "lockfile: stdout is still only the worktree path" \
   "$TEST_TMPDIR/wtroot-deps/${deps_repo##*/}-feat-deps-ok" "$out"
@@ -973,15 +951,13 @@ assert_not_contains "lockfile: a clean install prints no warning" "$(cat "$errfi
 
 npm_log="$TEST_TMPDIR/npm-none.log"
 unlocked_repo="$(mkrepo)" || exit 2
-out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/deps-none --base-ref head \
-  --root "$TEST_TMPDIR/wtroot-deps" --repo-dir "$unlocked_repo" 2>/dev/null)
+out=$(create_with_npm feat/deps-none "$TEST_TMPDIR/wtroot-deps" "$unlocked_repo" 2>/dev/null)
 assert_exit "no lockfile: creation succeeds" 0 "$?"
 assert_file_absent "no lockfile: npm is not run" "$npm_log"
 
 npm_log="$TEST_TMPDIR/npm-undeclared.log"
 errfile="$TEST_TMPDIR/err-deps-undeclared.txt"
-out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/deps-undeclared --base-ref head \
-  --root "$TEST_TMPDIR/wtroot-deps-undeclared" --repo-dir "$undeclared_repo" 2>"$errfile")
+out=$(create_with_npm feat/deps-undeclared "$TEST_TMPDIR/wtroot-deps-undeclared" "$undeclared_repo" 2>"$errfile")
 assert_exit "undeclared lockfile: creation succeeds" 0 "$?"
 assert_eq "undeclared lockfile: npm ci runs once, scripts off" "$NPM_CI_ARGS" "$(cat "$npm_log" 2>/dev/null)"
 assert_file_exists "undeclared lockfile: node_modules lands in the new worktree" "$out/node_modules/.bin/markdownlint-cli2"
@@ -990,8 +966,7 @@ assert_contains "undeclared lockfile: a notice names the lockfile and the fix" "
 
 npm_log="$TEST_TMPDIR/npm-fail.log"
 errfile="$TEST_TMPDIR/err-deps-fail.txt"
-out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" FAKE_NPM_EXIT=7 bash "$HELPER" --name feat/deps-fail \
-  --base-ref head --root "$TEST_TMPDIR/wtroot-deps-fail" --repo-dir "$deps_repo" 2>"$errfile")
+out=$(FAKE_NPM_EXIT=7 create_with_npm feat/deps-fail "$TEST_TMPDIR/wtroot-deps-fail" "$deps_repo" 2>"$errfile")
 assert_exit "failed install: creation still exits 0" 0 "$?"
 assert_file_exists "failed install: worktree exists" "$out/README.md"
 assert_contains "failed install: warning names npm's exit code" "$(cat "$errfile")" "npm ci failed (exit 7)"
@@ -1001,9 +976,8 @@ npm_log="$TEST_TMPDIR/npm-slow.log"
 errfile="$TEST_TMPDIR/err-deps-slow.txt"
 child_pid_file="$TEST_TMPDIR/npm-slow-child.pid"
 start=$SECONDS
-out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" FAKE_NPM_SLEEP=30 FAKE_NPM_CHILD_PID="$child_pid_file" \
-  WORKTREE_CREATE_DEPS_CAP_SECONDS=3 bash "$HELPER" --name feat/deps-slow --base-ref head \
-  --root "$TEST_TMPDIR/wtroot-deps-slow" --repo-dir "$deps_repo" 2>"$errfile")
+out=$(FAKE_NPM_SLEEP=30 FAKE_NPM_CHILD_PID="$child_pid_file" WORKTREE_CREATE_DEPS_CAP_SECONDS=3 \
+  create_with_npm feat/deps-slow "$TEST_TMPDIR/wtroot-deps-slow" "$deps_repo" 2>"$errfile")
 rc=$?
 elapsed=$((SECONDS - start))
 assert_exit "capped install: creation still exits 0" 0 "$rc"
@@ -1028,9 +1002,7 @@ fi
 
 npm_log="$TEST_TMPDIR/npm-octal.log"
 errfile="$TEST_TMPDIR/err-deps-octal.txt"
-out=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" FAKE_NPM_SLEEP=0.5 \
-  WORKTREE_CREATE_DEPS_CAP_SECONDS=08 bash "$HELPER" --name feat/deps-octal --base-ref head \
-  --root "$TEST_TMPDIR/wtroot-deps-octal" --repo-dir "$deps_repo" 2>"$errfile")
+out=$(FAKE_NPM_SLEEP=0.5 WORKTREE_CREATE_DEPS_CAP_SECONDS=08 create_with_npm feat/deps-octal "$TEST_TMPDIR/wtroot-deps-octal" "$deps_repo" 2>"$errfile")
 assert_exit "cap 08: creation succeeds" 0 "$?"
 assert_contains "cap 08: the cap is read as 8 seconds" "$(cat "$errfile")" "capped at 8s"
 assert_not_contains "cap 08: no octal arithmetic error" "$(cat "$errfile")" "value too great for base"
@@ -1056,11 +1028,9 @@ mkdir -p "$probe/a" && : >"$probe/a/f"
 if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al "$probe/a" "$probe/b" 2>/dev/null && [[ "$probe/a/f" -ef "$probe/b/f" ]]; then
   seed_root="$TEST_TMPDIR/wtroot-seed"
   npm_log="$TEST_TMPDIR/npm-seed.log"
-  first=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/seed-one --base-ref head \
-    --root "$seed_root" --repo-dir "$deps_repo" 2>/dev/null)
+  first=$(create_with_npm feat/seed-one "$seed_root" "$deps_repo" 2>/dev/null)
   errfile="$TEST_TMPDIR/err-seed-two.txt"
-  second=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/seed-two --base-ref head \
-    --root "$seed_root" --repo-dir "$deps_repo" 2>"$errfile")
+  second=$(create_with_npm feat/seed-two "$seed_root" "$deps_repo" 2>"$errfile")
   assert_exit "seed: second worktree on the same lockfile succeeds" 0 "$?"
   assert_eq "seed: npm ci ran once for two worktrees" "$NPM_CI_ARGS" "$(cat "$npm_log" 2>/dev/null)"
   if [[ "$first/node_modules/.bin/markdownlint-cli2" -ef "$second/node_modules/.bin/markdownlint-cli2" ]]; then
@@ -1071,8 +1041,7 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
   assert_contains "seed: stderr names the shared seed" "$(cat "$errfile")" "linked node_modules from the shared seed"
 
   npm_log="$TEST_TMPDIR/npm-seed-off.log"
-  off=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" WORKTREE_CREATE_NPM_SEED=0 bash "$HELPER" --name feat/seed-off \
-    --base-ref head --root "$seed_root" --repo-dir "$deps_repo" 2>/dev/null)
+  off=$(WORKTREE_CREATE_NPM_SEED=0 create_with_npm feat/seed-off "$seed_root" "$deps_repo" 2>/dev/null)
   assert_eq "seed off: npm ci runs in the worktree" "$NPM_CI_ARGS" "$(cat "$npm_log" 2>/dev/null)"
   if [[ "$off/node_modules/.bin/markdownlint-cli2" -ef "$first/node_modules/.bin/markdownlint-cli2" ]]; then
     fail "seed off: node_modules is the worktree's own" "own file" "linked to the seed"
@@ -1082,8 +1051,8 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
 
   stale="$seed_root/.npm-seed/stale0000"
   mkdir -p "$stale/node_modules" && : >"$stale/.complete" && touch -d '30 days ago' "$stale/.complete"
-  PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$TEST_TMPDIR/npm-seed-prune.log" bash "$HELPER" --name feat/seed-prune \
-    --base-ref head --root "$seed_root" --repo-dir "$deps_repo" >/dev/null 2>&1
+  npm_log="$TEST_TMPDIR/npm-seed-prune.log"
+  create_with_npm feat/seed-prune "$seed_root" "$deps_repo" >/dev/null 2>&1
   if [[ -e "$stale" ]]; then
     fail "seed: a seed unused for 30 days is pruned" "removed" "still present"
   else
@@ -1100,8 +1069,7 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
   fi
 
   npm_log="$TEST_TMPDIR/npm-seed-env.log"
-  PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" NODE_ENV=production bash "$HELPER" --name feat/seed-env \
-    --base-ref head --root "$seed_root" --repo-dir "$deps_repo" >/dev/null 2>&1
+  NODE_ENV=production create_with_npm feat/seed-env "$seed_root" "$deps_repo" >/dev/null 2>&1
   assert_eq "seed: a different NODE_ENV builds its own seed" "$NPM_CI_ARGS" "$(cat "$npm_log" 2>/dev/null)"
 
   flock "$seed_dir.lock" sleep 10 &
@@ -1109,8 +1077,8 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
   sleep 0.5
   errfile="$TEST_TMPDIR/err-seed-wait.txt"
   start=$SECONDS
-  PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$TEST_TMPDIR/npm-seed-wait.log" WORKTREE_CREATE_DEPS_CAP_SECONDS=2 \
-    bash "$HELPER" --name feat/seed-wait --base-ref head --root "$seed_root" --repo-dir "$deps_repo" >/dev/null 2>"$errfile"
+  npm_log="$TEST_TMPDIR/npm-seed-wait.log"
+  WORKTREE_CREATE_DEPS_CAP_SECONDS=2 create_with_npm feat/seed-wait "$seed_root" "$deps_repo" >/dev/null 2>"$errfile"
   elapsed=$((SECONDS - start))
   kill "$holder" 2>/dev/null
   wait "$holder" 2>/dev/null
@@ -1123,8 +1091,7 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
 
   npm_log="$TEST_TMPDIR/npm-seed-fallback.log"
   errfile="$TEST_TMPDIR/err-seed-fallback.txt"
-  fb=$(PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" FAKE_NPM_FAIL_IN_SEED=1 bash "$HELPER" --name feat/seed-fallback \
-    --base-ref head --root "$TEST_TMPDIR/wtroot-seed-fallback" --repo-dir "$deps_repo" 2>"$errfile")
+  fb=$(FAKE_NPM_FAIL_IN_SEED=1 create_with_npm feat/seed-fallback "$TEST_TMPDIR/wtroot-seed-fallback" "$deps_repo" 2>"$errfile")
   assert_eq "seed fallback: a failed seed install retries in the worktree" "2" "$(wc -l <"$npm_log" | tr -d ' ')"
   assert_file_exists "seed fallback: the worktree still gets node_modules" "$fb/node_modules/.bin/markdownlint-cli2"
   assert_not_contains "seed fallback: the retry prints no warning" "$(cat "$errfile")" "warning"
@@ -1136,8 +1103,7 @@ if command -v flock >/dev/null 2>&1 && command -v node >/dev/null 2>&1 && cp -al
   commitfile "$script_repo" package-lock.json
   declare_lockfile "$script_repo"
   npm_log="$TEST_TMPDIR/npm-seed-script.log"
-  PATH="$fake_bin:$PATH" FAKE_NPM_LOG="$npm_log" bash "$HELPER" --name feat/seed-script --base-ref head \
-    --root "$TEST_TMPDIR/wtroot-seed-script" --repo-dir "$script_repo" >/dev/null 2>&1
+  create_with_npm feat/seed-script "$TEST_TMPDIR/wtroot-seed-script" "$script_repo" >/dev/null 2>&1
   assert_eq "seed: a package with a lifecycle script installs in the worktree" "$NPM_CI_ARGS" "$(cat "$npm_log" 2>/dev/null)"
   if compgen -G "$TEST_TMPDIR/wtroot-seed-script/.npm-seed/*/.complete" >/dev/null; then
     fail "seed: no seed is built for a package with a lifecycle script" "no seed" "a seed exists"
@@ -1192,15 +1158,9 @@ err=$(bash "$libless/worktree-create.sh" --help 2>&1 >/dev/null)
 assert_exit "missing lib/worktree-path-lib.sh exits 4" 4 "$?"
 assert_contains "missing lib/worktree-path-lib.sh names it" "$err" "cannot load lib/worktree-path-lib.sh"
 
-mkinputs() {
-  mkdir -p "$1"
-  printf '%s' '${user_config.worktree_root}' >"$1/worktree-root"
-  printf '%s' "$DATA_DIR" >"$1/data-root"
-}
-dir_state() { [[ -e "$1" ]] && echo present || echo absent; }
 repo=$(mkrepo --origin "git@github.com:acme/widget.git") || exit 2
 inputs="$TEST_TMPDIR/inputs-ok"
-mkinputs "$inputs"
+mkinputs "$inputs" "$DATA_DIR"
 out=$(bash "$HELPER" --name feat/rm-inputs --fallback-root-file "$inputs/worktree-root" \
   --data-root-file "$inputs/data-root" --repo-dir "$repo" --remove-input-files 2>/dev/null)
 assert_exit "--remove-input-files: create exits 0" 0 "$?"
@@ -1208,7 +1168,7 @@ assert_file_exists "--remove-input-files: worktree created" "$out/README.md"
 assert_eq "--remove-input-files: input dir removed after success" absent "$(dir_state "$inputs")"
 
 inputs="$TEST_TMPDIR/inputs-refused"
-mkinputs "$inputs"
+mkinputs "$inputs" "$DATA_DIR"
 code=0
 bash "$HELPER" --name 'feat/foo..bar' --fallback-root-file "$inputs/worktree-root" \
   --data-root-file "$inputs/data-root" --repo-dir "$repo" --remove-input-files >/dev/null 2>&1 || code=$?
@@ -1216,7 +1176,7 @@ assert_exit "--remove-input-files: invalid name still exits 2" 2 "$code"
 assert_eq "--remove-input-files: input dir removed after a refusal" absent "$(dir_state "$inputs")"
 
 inputs="$TEST_TMPDIR/inputs-usage"
-mkinputs "$inputs"
+mkinputs "$inputs" "$DATA_DIR"
 code=0
 bash "$HELPER" --data-root-file "$inputs/data-root" --fallback-root-file "$inputs/worktree-root" \
   --remove-input-files --bogus >/dev/null 2>&1 || code=$?
@@ -1224,7 +1184,7 @@ assert_exit "--remove-input-files: unknown flag still exits 2" 2 "$code"
 assert_eq "--remove-input-files: input dir removed after a later usage error" absent "$(dir_state "$inputs")"
 
 inputs="$TEST_TMPDIR/inputs-shared"
-mkinputs "$inputs"
+mkinputs "$inputs" "$DATA_DIR"
 printf 'x\n' >"$inputs/unrelated"
 bash "$HELPER" --name feat/rm-shared --fallback-root-file "$inputs/worktree-root" \
   --data-root-file "$inputs/data-root" --repo-dir "$repo" --remove-input-files >/dev/null 2>&1
@@ -1232,7 +1192,7 @@ assert_file_absent "--remove-input-files: handed file removed from a shared dir"
 assert_file_exists "--remove-input-files: an unrelated file is kept" "$inputs/unrelated"
 
 inputs="$TEST_TMPDIR/inputs-kept"
-mkinputs "$inputs"
+mkinputs "$inputs" "$DATA_DIR"
 bash "$HELPER" --name feat/keep-inputs --fallback-root-file "$inputs/worktree-root" \
   --data-root-file "$inputs/data-root" --repo-dir "$repo" >/dev/null 2>&1
 assert_file_exists "without --remove-input-files the input files stay" "$inputs/data-root"
@@ -1344,7 +1304,6 @@ git -C "$repo" branch parked-work >/dev/null 2>&1
 out=$(bash "$HELPER" --name parked-work --existing-branch --root "$TEST_TMPDIR/wtbranch-existing" --repo-dir "$repo" 2>/dev/null)
 assert_eq "--existing-branch keeps the named branch" "parked-work" "$(git -C "$out" rev-parse --abbrev-ref HEAD 2>/dev/null)"
 
-lock_reason_of() { tr -d '\r\n' <"$(git -C "$1" rev-parse --absolute-git-dir)/locked" 2>/dev/null; }
 reuse_cfg="$TEST_TMPDIR/reuse-config"
 mkdir -p "$reuse_cfg/projects/p" "$reuse_cfg/sessions"
 

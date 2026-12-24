@@ -669,4 +669,64 @@ else
 fi
 git_test_config "$main_wt" worktree remove --force "$linked_wt"
 
+lychee_repo="$TMP/lychee-layered"
+lychee_std="$TMP/lychee-std"
+make_repo "$lychee_repo"
+mkdir -p "$lychee_std"
+printf 'remap = []\n' >"$lychee_std/lychee.toml"
+printf 'remap = []\n' >"$lychee_repo/lychee.toml"
+git_test_config "$lychee_repo" add lychee.toml
+git_test_config "$lychee_repo" commit -q -m "chore: seed repo lychee.toml"
+git_test_config "$lychee_repo" update-ref refs/remotes/origin/main HEAD
+printf '# Doc\n' >"$lychee_repo/guide.md"
+lychee_stub="$TMP/lychee-stub-bin"
+make_stub_bin "$lychee_stub"
+cat >"$lychee_stub/lychee" <<EOF
+#!/bin/sh
+printf '%s\n' "\$@" >"$TMP/lychee-args.txt"
+exit 0
+EOF
+chmod +x "$lychee_stub/lychee"
+rc=0
+out="$(cd "$lychee_repo" && PATH="$lychee_stub:$PATH" STANDARDS_DIR="$lychee_std" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  lychee-offline"* ]] &&
+  grep -qxF "$lychee_std/lychee.toml" "$TMP/lychee-args.txt" &&
+  grep -qxF "$lychee_repo/lychee.toml" "$TMP/lychee-args.txt"; then
+  ok "lychee-offline layers repo-root lychee.toml after standards lychee.toml"
+else
+  fail "lychee-offline should pass both standards and repo-root lychee.toml (rc=$rc): $out args=$(cat "$TMP/lychee-args.txt" 2>/dev/null)"
+fi
+
+assembled_repo="$TMP/js-lint-assembled"
+make_repo "$assembled_repo"
+mkdir -p "$assembled_repo/plugins/javascript-format/git-hooks" \
+  "$assembled_repo/.dist/test-root/plugins/javascript-format/git-hooks" \
+  "$assembled_repo/scripts"
+printf '{}\n' >"$assembled_repo/biome.json"
+printf '#!/bin/sh\necho "RAW_LINT_MISSING_BUNDLE" >&2\nexit 1\n' >"$assembled_repo/plugins/javascript-format/git-hooks/lint.sh"
+printf '#!/bin/sh\necho "ASSEMBLED_LINT_OK" >"%s/assembled-lint.txt"\nexit 0\n' "$TMP" >"$assembled_repo/.dist/test-root/plugins/javascript-format/git-hooks/lint.sh"
+cat >"$assembled_repo/scripts/ensure-assembled-plugins.sh" <<'EOF'
+#!/usr/bin/env bash
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+case "${1:-}" in
+  --should-use) exit 0 ;;
+  --resolve) printf '%s/.dist/test-root/%s\n' "$root" "$2" ;;
+  *) exit 2 ;;
+esac
+EOF
+chmod +x "$assembled_repo/plugins/javascript-format/git-hooks/lint.sh" \
+  "$assembled_repo/.dist/test-root/plugins/javascript-format/git-hooks/lint.sh" \
+  "$assembled_repo/scripts/ensure-assembled-plugins.sh"
+git_test_config "$assembled_repo" add biome.json plugins/javascript-format/git-hooks/lint.sh scripts/ensure-assembled-plugins.sh
+git_test_config "$assembled_repo" commit -q -m "chore: seed assembled js-lint fixture"
+git_test_config "$assembled_repo" update-ref refs/remotes/origin/main HEAD
+printf 'export const ok = 1;\n' >"$assembled_repo/app.mjs"
+rc=0
+out="$(cd "$assembled_repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  js-lint"* && -f "$TMP/assembled-lint.txt" ]]; then
+  ok "js-lint runs assembled javascript-format lint hook via ensure-assembled-plugins.sh --resolve"
+else
+  fail "js-lint should resolve assembled lint hook when bundled copies are absent (rc=$rc): $out"
+fi
+
 test_harness::report

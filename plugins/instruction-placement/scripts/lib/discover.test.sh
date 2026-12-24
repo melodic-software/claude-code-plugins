@@ -49,13 +49,7 @@ assert_lacks() {
   fi
 }
 
-rule_file() {
-  mkdir -p "$(dirname "$1")"
-  printf -- '---\npaths:\n  - "%s"\n---\n\n# %s\n' "$2" "$3" >"$1"
-}
-
-repo="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$repo" init -q .
+repo="$(new_git_dir)" || exit 2
 rule_file "$repo/.claude/rules/root.md" '**/*.cs' 'Root rule'
 rule_file "$repo/packages/web/.claude/rules/web.md" 'packages/web/**/*.ts' 'Web rule'
 rule_file "$repo/packages/api/.claude/rules/deep/api.md" 'packages/api/**' 'API rule'
@@ -66,8 +60,7 @@ assert_has "a root rules tree is discovered" "$out" ".claude/rules/root.md"
 assert_has "a nested package rules tree is discovered" "$out" "packages/web/.claude/rules/web.md"
 assert_has "a subdirectory inside a nested rules tree is discovered" "$out" "packages/api/.claude/rules/deep/api.md"
 
-sym="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$sym" init -q .
+sym="$(new_git_dir)" || exit 2
 rule_file "$sym/.claude/rules/local.md" '**/*.cs' 'Local rule'
 rule_file "$sym/external/security.md" '**/*.cs' 'Shared security rule'
 mkdir -p "$sym/external-dir"
@@ -81,8 +74,7 @@ assert_has "a plain rule file is discovered alongside symlinks" "$out" ".claude/
 assert_has "a SYMLINKED rule file is discovered" "$out" ".claude/rules/security.md"
 assert_has "a rule inside a SYMLINKED directory is discovered" "$out" ".claude/rules/shared/style.md"
 
-symroot="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$symroot" init -q .
+symroot="$(new_git_dir)" || exit 2
 mkdir -p "$symroot/.claude" "$symroot/shared"
 rule_file "$symroot/shared/security.md" '**/*.cs' 'Shared security rule'
 rule_file "$symroot/shared/style.md" '**/*.cs' 'Shared style rule'
@@ -93,8 +85,7 @@ out="$(ip_discover_rules "$symroot")"
 assert_has "a SYMLINKED rules root is traversed" "$out" ".claude/rules/security.md"
 assert_has "every rule under a symlinked root is found" "$out" ".claude/rules/style.md"
 
-symclaude="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$symclaude" init -q .
+symclaude="$(new_git_dir)" || exit 2
 mkdir -p "$symclaude/external/rules"
 rule_file "$symclaude/external/rules/x.md" '**/*.cs' 'External rule'
 ln -s "$symclaude/external" "$symclaude/.claude"
@@ -179,8 +170,7 @@ assert_lists "one run over several files tags each pattern with its file, and an
   "$(printf '%s\t%s\n%s\t%s' "$pp/unclosed.md" 'a/**' "$pp/flow-brace.md" 'src/*.{ts,tsx}')" \
   "$(ip_parse_paths_each "$pp/unclosed.md" "$pp/no-paths-key.md" "$pp/no-frontmatter.md" "$pp/flow-brace.md")"
 
-circ="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$circ" init -q .
+circ="$(new_git_dir)" || exit 2
 mkdir -p "$circ/.claude/rules"
 rule_file "$circ/.claude/rules/ok.md" '**/*.cs' 'Fine'
 ln -s "$circ/.claude/rules" "$circ/.claude/rules/loop"
@@ -192,8 +182,7 @@ assert_has "a circular symlink still yields the real rule" "$out" ".claude/rules
 dupes="$(printf '%s\n' "$out" | sort | uniq -d | grep -c . || true)"
 assert_eq "discovery emits no duplicate paths under a symlink loop" "0" "$dupes"
 
-track="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$track" init -q .
+track="$(new_git_dir)" || exit 2
 mkdir -p "$track/pkg" "$track/vendor/thirdparty" "$track/node_modules/dep" "$track/svc"
 printf 'vendor/\nnode_modules/\n' >"$track/.gitignore"
 printf '# Tracked service conventions\n' >"$track/svc/AGENTS.md"
@@ -211,8 +200,7 @@ assert_lacks "node_modules is excluded" "$out" "node_modules/dep/CLAUDE.md"
 
 assert_fixture_tree_excluded() {
   local home="plugins/demo/$1" doc="$2" outside="$3" inside="$4" dir out
-  dir="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-  git -C "$dir" init -q .
+  dir="$(new_git_dir)" || exit 2
   rule_file "$dir/.claude/rules/real.md" '**/*.cs' 'Real rule'
   rule_file "$dir/$home/.claude/rules/one.md" 'src/**' 'Fixture rule'
   mkdir -p "$dir/svc"
@@ -229,8 +217,7 @@ assert_fixture_tree_excluded() {
 assert_fixture_tree_excluded evals/fixtures/consumer CLAUDE.md "an eval fixture" "an evals/fixtures tree"
 assert_fixture_tree_excluded tests/fixtures/home AGENTS.md "a tests/fixtures tree" "a tests/fixtures tree"
 
-sfixt="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$sfixt" init -q .
+sfixt="$(new_git_dir)" || exit 2
 mkdir -p "$sfixt/plugins/demo/tasks/one/fixture" "$sfixt/svc"
 printf '# Task fixture\n' >"$sfixt/plugins/demo/tasks/one/fixture/AGENTS.md"
 printf '# Service\n' >"$sfixt/svc/AGENTS.md"
@@ -240,8 +227,7 @@ assert_has "a nested file outside a fixture tree is discovered" "$out" "svc/AGEN
 assert_lacks "a nested file inside a fixture tree is excluded" "$out" "plugins/demo/tasks/one/fixture/AGENTS.md"
 
 if host_makes_symlinks; then
-  falias="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-  git -C "$falias" init -q .
+  falias="$(new_git_dir)" || exit 2
   rule_file "$falias/packages/product/backend/.claude/rules/shared.md" 'src/**' 'Shared rule'
   mkdir -p "$falias/tests/fixtures/.claude/rules"
   ln -s "$falias/packages/product/backend/.claude/rules/shared.md" "$falias/tests/fixtures/.claude/rules/shared.md"
@@ -253,8 +239,7 @@ else
   skip "a real rule with a shallower tests/fixtures alias is still discovered" "ln -s copies instead of linking"
 fi
 
-root_files="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$root_files" init -q .
+root_files="$(new_git_dir)" || exit 2
 printf '@AGENTS.md\n' >"$root_files/CLAUDE.md"
 printf '# Root\n' >"$root_files/AGENTS.md"
 mkdir -p "$root_files/sub"
@@ -265,8 +250,7 @@ assert_lacks "the root CLAUDE.md is not a nested surface" "$out" "CLAUDE.md"
 assert_lacks "the root AGENTS.md is not a nested surface" "$out" "AGENTS.md"
 assert_has "a subdirectory instruction file is a nested surface" "$out" "sub/AGENTS.md"
 
-tools="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$tools" init -q .
+tools="$(new_git_dir)" || exit 2
 mkdir -p "$tools/.cursor/rules" "$tools/.codex" "$tools/.github/workflows" "$tools/src"
 printf '@AGENTS.md\n' >"$tools/CLAUDE.md"
 printf '# Root\n' >"$tools/AGENTS.md"
@@ -291,8 +275,7 @@ assert_lacks "a chezmoi dot_gemini tree is not a Claude surface" "$out" "dot_gem
 assert_lacks "a chezmoi dot_cursor tree is not a Claude surface" "$out" "dot_cursor/AGENTS.md"
 assert_has "an ordinary subtree still is" "$out" "src/AGENTS.md"
 
-chain="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$chain" init -q .
+chain="$(new_git_dir)" || exit 2
 printf '# Claude instructions\n\nNothing imported here.\n' >"$chain/CLAUDE.md"
 printf '# Shared agent instructions\n' >"$chain/AGENTS.md"
 commit_all "$chain"
@@ -310,8 +293,7 @@ assert_eq "an imported AGENTS.md is reachable" "0" "$?"
 ip_index_target_loaded "$chain" "CLAUDE.md" >/dev/null 2>&1
 assert_eq "a root CLAUDE.md target is reachable" "0" "$?"
 
-nativeroot="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$nativeroot" init -q .
+nativeroot="$(new_git_dir)" || exit 2
 printf '# Shared agent instructions\n' >"$nativeroot/AGENTS.md"
 commit_all "$nativeroot"
 ip_index_target_loaded "$nativeroot" "AGENTS.md" >/dev/null 2>&1
@@ -319,8 +301,7 @@ assert_eq "an AGENTS.md with no root CLAUDE.md is not a failure" "0" "$?"
 reason="$(ip_index_target_loaded "$nativeroot" "AGENTS.md" 2>&1)"
 assert_eq "and the verdict is NATIVE, not LOADED" "NATIVE" "$(printf '%s' "$reason" | cut -f1)"
 
-nestedblock="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$nestedblock" init -q .
+nestedblock="$(new_git_dir)" || exit 2
 mkdir -p "$nestedblock/svc" "$nestedblock/free"
 printf '# Service\n' >"$nestedblock/svc/AGENTS.md"
 printf '# Service notes, no import\n' >"$nestedblock/svc/CLAUDE.md"
@@ -339,8 +320,7 @@ commit_all "$nestedblock"
 reason="$(ip_index_target_loaded "$nestedblock" "svc/AGENTS.md" 2>&1)"
 assert_eq "and an importing sibling makes it LOADED" "LOADED" "$(printf '%s' "$reason" | cut -f1)"
 
-ownedin="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$ownedin" init -q .
+ownedin="$(new_git_dir)" || exit 2
 mkdir -p "$ownedin/.github" "$ownedin/.cursor" "$ownedin/.codex"
 printf '@AGENTS.md\n' >"$ownedin/CLAUDE.md"
 printf '# Root\n' >"$ownedin/AGENTS.md"
@@ -370,8 +350,7 @@ assert_eq "an absolute target that is absent is still unreachable" "1" "$?"
 assert_contains "and the reason is that it does not exist" "$reason" "does not exist"
 
 if host_makes_symlinks; then
-  symlinked="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-  git -C "$symlinked" init -q .
+  symlinked="$(new_git_dir)" || exit 2
   printf '# Shared agent instructions\n' >"$symlinked/AGENTS.md"
   ln -s AGENTS.md "$symlinked/CLAUDE.md"
   commit_all "$symlinked"
@@ -382,8 +361,7 @@ else
     'ln -s copies rather than links here, so there is no link to follow'
 fi
 
-fenced="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$fenced" init -q .
+fenced="$(new_git_dir)" || exit 2
 {
   printf '# Claude instructions\n\n'
   printf 'To wire this up, add:\n\n'
@@ -404,8 +382,7 @@ EOF
 assert_lists "imports tokenize as the page documents" "$tok_abs/Design Docs/api-conventions.md
 $tok_abs/Plain" "$(_ip_imports_of "$tok/tokens.md")"
 
-spaced="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$spaced" init -q .
+spaced="$(new_git_dir)" || exit 2
 mkdir -p "$spaced/Design Docs"
 printf '# Shared\n' >"$spaced/Design Docs/shared.md"
 printf '%s\n' '@Design\ Docs/shared.md' >"$spaced/CLAUDE.md"
@@ -417,8 +394,7 @@ commit_all "$spaced"
 ip_index_target_loaded "$spaced" "Design Docs/shared.md" >/dev/null 2>&1
 assert_eq "a quoted import leaves its target unreachable" "1" "$?"
 
-alt="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$alt" init -q .
+alt="$(new_git_dir)" || exit 2
 mkdir -p "$alt/.claude"
 printf '@../AGENTS.md\n' >"$alt/.claude/CLAUDE.md"
 printf '# Shared\n' >"$alt/AGENTS.md"
@@ -449,8 +425,7 @@ assert_has "an intermediate CLAUDE.local.md above a nested AGENTS.md is a blocke
   "$out" "$walk/svc/CLAUDE.local.md"
 assert_lacks "a sibling directory's CLAUDE.local.md is off the path" "$out" "$walk/other/CLAUDE.local.md"
 
-ign="$(mktemp -d "$TMP/x.XXXX")" || exit 2
-git -C "$ign" init -q .
+ign="$(new_git_dir)" || exit 2
 printf 'scratch-area/\n' >"$ign/.gitignore"
 rule_file "$ign/.claude/rules/kept.md" '**/*.cs' 'Kept rule'
 rule_file "$ign/scratch-area/clone/.claude/rules/leak.md" '**/*.cs' 'Ignored rule'
