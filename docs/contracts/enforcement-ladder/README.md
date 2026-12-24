@@ -86,7 +86,7 @@ The four linter rungs (`editorconfig-severity`, `analyzer-pack-rule`, `custom-an
 `syntax-pattern-rule`) sit between `formatter` and `architecture-test`, cheapest first.
 Which CI lane runs a check and how its result reaches the required status check belongs to the PR
 pipeline convention
-(<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/pr-pipeline/README.md>);
+(<https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/pr-pipeline.md>);
 this ladder only says where a check runs. A git hook or a CI job is a place a check runs, not a
 rung. A hook on code content is the same check as a linter rule or a test, so it takes that rung's
 place in the table; a hook on an action, or on the agent's output when its turn ends, is an

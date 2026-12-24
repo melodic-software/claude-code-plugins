@@ -25,7 +25,7 @@ case as unknown is exactly what readmits a file the resolution rules exclude.
 
 Keep the probe git lines out of `## Pre-computed context`, so the skill still loads when a git
 command fails or is refused. The composition record is the
-[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation).
+[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation).
 A worktree-isolated session runs these probes in either place, because each is a plain git command
 inside the session's own worktree.
 

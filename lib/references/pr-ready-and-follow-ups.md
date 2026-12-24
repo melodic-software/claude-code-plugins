@@ -12,3 +12,9 @@ A lane marks a PR ready only by running `/source-control:pull-request ready --un
 ## Review advisories while issue filing is paused
 
 Issue filing for a review summary's advisories is paused until open issues reach zero. List each under `## Follow-ups` in the PR body, starting `Pre-existing (advisory):` (`plugins/source-control/reference/review-discipline.md` D4.6; review threads keep their D4.6 route). When the pause lifts, one sweep deduplicates entries from merged PR bodies and review summaries that still hold on `main` into one issue per PR title scope (unscoped titles share one) with `- [ ]` criteria. `## Follow-ups` holds only those entries, and `ci-status` reports any bullet there without the marker; non-advisory follow-ups use their own heading or a filed issue.
+
+## Named readers
+
+- `docs/conventions/session-flow.md` and `docs/conventions/source-control.md`
+- `plugins/source-control/skills/pull-request/reference/monitor-loop-and-fixes.md`
+- `plugins/work-items/skills/work/context/execute-and-pr.md` and `plugins/work-items/evals/wk-dispatch-pr-lifecycle-boundaries/samples/meets-expectations.json`

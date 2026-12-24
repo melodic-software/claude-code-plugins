@@ -26,7 +26,7 @@ import diff_risk
 WORKFLOWS = ROOT / ".github/workflows"
 PIPELINE = "docs/conventions/pr-pipeline.yaml"
 GATE_WORKFLOWS = "hold-floor GATE_WORKFLOWS"
-LIFECYCLE_MAP = "docs/conventions/lifecycle-map/README.md"
+LIFECYCLE_MAP = "lib/references/lifecycle-map.md"
 FLOOR_PINS = (
     "plugins/source-control/skills/babysit-prs/scripts/tests/test_floor_paths.py"
 )

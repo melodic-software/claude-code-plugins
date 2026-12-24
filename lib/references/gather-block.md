@@ -10,13 +10,13 @@ Bash".
 
 ## The gather-block rule text has one home
 
-[`block.md`](block.md) is the one home of the rule text a skill's `## Repository context. Gather
+[`BLOCK_TEXT` in `scripts/sync-gather-block.py`](../../scripts/sync-gather-block.py) is the one home of the rule text a skill's `## Repository context. Gather
 first` section carries: run each listed command as its own Bash call and send them all in parallel
-in one message. [`scripts/sync-gather-block.py`](../../../scripts/sync-gather-block.py) writes it
+in one message. [`scripts/sync-gather-block.py`](../../scripts/sync-gather-block.py) writes it
 between the `BEGIN GENERATED: gather-block` and `END GENERATED: gather-block` markers in every
 `plugins/*/skills/*/SKILL.md` that carries them, and CI runs it with `--check`. A skill opts in by
 carrying the markers, so they are the consumer list. The commands stay outside the markers, since
-each skill gathers its own. Edit `block.md`, then run the script; never hand-edit a generated block.
+each skill gathers its own. Edit `BLOCK_TEXT` in `scripts/sync-gather-block.py`, then run the script; never hand-edit a generated block.
 A skill whose body reads none of the gathered values carries no gather section at all.
 
 ## The pre-compute block runs as one shell invocation
@@ -55,3 +55,10 @@ worktree, for example `git -C <main checkout>`.
 shell injection or worktree isolation.
 
 **Scope.** The probe did not test how Claude Code groups a block's commands.
+
+## Named readers
+
+- `scripts/sync-gather-block.py` (inlines and syncs the generated gather-block across 36 `plugins/*/skills/*/SKILL.md` files)
+- `plugins/attribution/skills/setup/SKILL.md`, `plugins/eol-normalizer/skills/setup/SKILL.md`, `plugins/repo-hygiene/skills/setup/SKILL.md`, `plugins/source-control/skills/babysit-prs/SKILL.md`
+- `plugins/playbooks/skills/skill-authoring/reference/precompute-context.md`, `plugins/source-control/skills/commit/reference/config-probes.md`, `plugins/source-control/skills/worktree/reference/gather-block.md`
+- `docs/upstream/claude-code.md`

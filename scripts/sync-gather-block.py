@@ -2,7 +2,7 @@
 """Generate the gather-block rule text in every skill that carries its markers.
 
 Exit codes: 0 up to date or rewritten; 1 stale under `--check`, or a skill with the gather heading
-and no markers; 2 no block.md, malformed markers, no skill with markers, an unreadable file, or
+and no markers; 2 empty block, malformed markers, no skill with markers, an unreadable file, or
 wrong arguments.
 """
 
@@ -13,11 +13,21 @@ import difflib
 import pathlib
 import sys
 
-BEGIN = "<!-- BEGIN GENERATED: gather-block. Edit docs/conventions/gather-block/block.md, then run scripts/sync-gather-block.py -->"
+BEGIN = "<!-- BEGIN GENERATED: gather-block. Edit BLOCK_TEXT in scripts/sync-gather-block.py, then run scripts/sync-gather-block.py -->"
 END = "<!-- END GENERATED: gather-block -->"
 HEADING = "## Repository context. Gather first"
-SOURCE = pathlib.Path("docs/conventions/gather-block/block.md")
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+
+BLOCK_TEXT = (
+    "Run each command below as its own Bash call, all sent together in one message "
+    "([worktree isolation](https://code.claude.com/docs/en/worktrees#how-claude-code-enforces-isolation)).\n"
+    "Keep any bound in the command's own pipe "
+    "([output limits](https://code.claude.com/docs/en/tools-reference#output-limits)).\n"
+    "Unless this section says otherwise, treat a failure (not a repository, git unavailable) as an "
+    "unknown value and carry on. Keep these as body calls, never `## Pre-computed context` lines "
+    "([gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/"
+    "lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation))."
+)
 
 
 class SyncFailError(Exception):
@@ -29,7 +39,7 @@ class SyncFailError(Exception):
 def render(text: str) -> str:
     body = text.strip()
     if not body:
-        raise SyncFailError(2, f"{SOURCE} is empty")
+        raise SyncFailError(2, "BLOCK_TEXT is empty")
     return "\n".join([BEGIN, body, END])
 
 
@@ -77,11 +87,8 @@ def main() -> int:
     args = parser.parse_args()
 
     try:
-        block = render((args.root / SOURCE).read_text(encoding="utf-8"))
+        block = render(BLOCK_TEXT)
         consumers, stale, unmarked = _scan_skills(args.root, block)
-    except OSError as exc:
-        print(f"cannot read {SOURCE}: {exc}", file=sys.stderr)
-        return 2
     except SyncFailError as exc:
         print(exc, file=sys.stderr)
         return exc.code

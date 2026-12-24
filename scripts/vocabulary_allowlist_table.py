@@ -107,8 +107,8 @@ ALLOWLIST = [
     ),
     path(
         "rung",
-        "docs/conventions/pr-pipeline/**",
-        "docs/conventions/pr-pipeline/README.md",
+        "lib/references/pr-pipeline.md",
+        "lib/references/pr-pipeline.md",
         RUNG_LINE,
     ),
     path(

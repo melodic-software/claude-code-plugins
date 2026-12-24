@@ -137,7 +137,7 @@ for the user.
 - All 4.1 readiness gates pass and no review thread is unresolved.
 - A lanes App pull request has a merge-risk rating for the head you pin: the lanes App's
   `Merge-Risk:` line naming that head, with its reasons in the `pr-merge-risk-<pr>-<head>` artifact
-  ([`docs/conventions/pr-pipeline/README.md` § The Merge-Risk line](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/conventions/pr-pipeline/README.md#the-merge-risk-line)).
+  ([`lib/references/pr-pipeline.md` § The Merge-Risk line](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/pr-pipeline.md#the-merge-risk-line)).
   The App writes the line only when it arms auto-merge, so on a pull request it has not armed the
   rating is that artifact itself, named for the pull request and the head you pin; the linked
   section names the pipeline stage that writes it.

@@ -25,7 +25,7 @@ pull request with the quote and the escalation it answers, then takes the
 resume step the escalation comment names. Where no recorded decision covers a reason, the label
 stays the owner's to remove. The rule reaches no hold the owner keeps: an operator-parked item,
 which carries no marker; a review-lane hold
-([Review-lane holds](../../conventions/pr-pipeline/README.md#review-lane-holds)), whose
+([Review-lane holds](../../../lib/references/pr-pipeline.md#review-lane-holds)), whose
 `critical-security` lift stays a listed human's and whose `cost` hold clears only on the owner
 cost decision comment that ci-status's cost hold (`costHold` in
 [`merge-holds.mjs`](../../../.github/scripts/pr-merge/merge-holds.mjs)) reads; a HIGH or CRITICAL

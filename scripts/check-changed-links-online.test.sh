@@ -156,12 +156,12 @@ grep -qx 'docs/guide/a.md' "$TMP_ROOT/dump-args" && [[ $out == 'https://moved.te
 check $? "a moved and edited file's added link is kept" "out=$out args=$(cat "$TMP_ROOT/dump-args")"
 
 g branch -f trunk
-printf 'Own [adr](https://github.com/o/r/blob/trunk/docs/guide/a.md#x), [gone](https://github.com/o/r/blob/trunk/docs/gone.md).\n' >>"$repo/docs/guide/a.md"
+printf 'Own [adr](https://github.com/o/r/blob/trunk/docs/guide/a.md#x), [raw](https://raw.githubusercontent.com/o/r/trunk/docs/guide/a.md#x), [gone](https://github.com/o/r/blob/trunk/docs/gone.md), [raw-gone](https://raw.githubusercontent.com/o/r/trunk/docs/gone.md).\n' >>"$repo/docs/guide/a.md"
 g commit -q -am self
-dump=$'https://github.com/o/r/blob/trunk/docs/guide/a.md#x\nhttps://github.com/o/r/blob/trunk/docs/gone.md'
+dump=$'https://github.com/o/r/blob/trunk/docs/guide/a.md#x\nhttps://raw.githubusercontent.com/o/r/trunk/docs/guide/a.md#x\nhttps://github.com/o/r/blob/trunk/docs/gone.md\nhttps://raw.githubusercontent.com/o/r/trunk/docs/gone.md'
 out="$(run SELF_REPO=o/r STUB_DUMP="$dump" -- --list trunk)"
-[[ $out == 'https://github.com/o/r/blob/trunk/docs/gone.md' ]]
-check $? "a base-branch link to a file present at HEAD is skipped; a missing one is kept" "out=$out"
+[[ $out == $'https://github.com/o/r/blob/trunk/docs/gone.md\nhttps://raw.githubusercontent.com/o/r/trunk/docs/gone.md' ]]
+check $? "a base-branch blob or raw link to a file present at HEAD is skipped; missing ones are kept" "out=$out"
 out="$(run SELF_REPO=other/r STUB_DUMP="$dump" -- --list trunk)"
 [[ $out == "$(LC_ALL=C sort <<<"$dump")" ]]
 check $? "a link to another repository is kept" "out=$out"

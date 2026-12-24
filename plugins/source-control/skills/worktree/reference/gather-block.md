@@ -8,7 +8,7 @@ record for the Bash shapes a worktree-isolated session accepts.
 ## The pre-compute block runs as one shell invocation
 
 The record (claim, basis, as-of date and recheck trigger) lives in the
-[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/conventions/gather-block/README.md#the-pre-compute-block-runs-as-one-shell-invocation),
+[gather-block convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/gather-block.md#the-pre-compute-block-runs-as-one-shell-invocation),
 "The pre-compute block runs as one shell invocation". Cite it there.
 
 ## Accepted command shapes for body-time and subagent Bash

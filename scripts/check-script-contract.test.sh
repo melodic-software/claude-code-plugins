@@ -388,14 +388,14 @@ recipe::pipefail_grep_q() {
 
 recipe::lifecycle_map() {
   fixture_tree::build f --sut "$SELF_DIR/check-lifecycle-map.sh" --label lifecycle-map || return 2
-  mkdir -p "$f/.github/workflows" "$f/.claude-plugin" "$f/docs/conventions/lifecycle-map"
+  mkdir -p "$f/.github/workflows" "$f/.claude-plugin" "$f/lib/references"
   : >"$f/.github/workflows/ci.yml"
   if [[ "$1" == violation ]]; then
     printf '{"plugins":[{"name":"alpha"},{"name":"beta"}]}\n' >"$f/.claude-plugin/marketplace.json"
   else
     printf '{"plugins":[{"name":"alpha"}]}\n' >"$f/.claude-plugin/marketplace.json"
   fi
-  cat >"$f/docs/conventions/lifecycle-map/README.md" <<'MD'
+  cat >"$f/lib/references/lifecycle-map.md" <<'MD'
 # Lifecycle map
 
 ## Pull request checks

@@ -83,8 +83,10 @@ if [[ -n $self ]] && ((${#urls[@]})); then
   kept=()
   for url in "${urls[@]}"; do
     path=
-    for kind in blob tree; do
-      prefix="https://github.com/$self/$kind/${base#origin/}/"
+    for prefix in \
+      "https://github.com/$self/blob/${base#origin/}/" \
+      "https://github.com/$self/tree/${base#origin/}/" \
+      "https://raw.githubusercontent.com/$self/${base#origin/}/"; do
       [[ $url == "$prefix"* ]] && path=${url#"$prefix"} && path=${path%%[#?]*}
     done
     if [[ -n $path ]] && git cat-file -e "HEAD:${path%/}" 2>/dev/null; then continue; fi
