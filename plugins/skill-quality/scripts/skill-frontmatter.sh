@@ -14,9 +14,6 @@ skill_frontmatter::extract() {
   '
 }
 
-# shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
-SKILL_FRONTMATTER_AWK_STRIP_COMMENT="$(<"${BASH_SOURCE[0]%/*}/awk/strip-yaml-comment.awk")"
-
 skill_frontmatter::field() {
   local key="$1"
   awk -v k="$key" -f "${BASH_SOURCE[0]%/*}/awk/strip-yaml-comment.awk" -f "${BASH_SOURCE[0]%/*}/awk/frontmatter-field.awk"

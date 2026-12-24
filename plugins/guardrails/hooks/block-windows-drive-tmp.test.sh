@@ -850,4 +850,10 @@ else
 fi
 assert_contains "file-path blocked stderr present with sink" "$out" "drive-root temp"
 
+out=$(env OSTYPE=msys bash "$HOOK" 2>&1 >/dev/null \
+  <<<"$(jq -nc --arg c "echo $(printf 'x%.0s' {1..17000})" '{tool_name:"Bash",tool_input:{command:$c}}')") && rc=0 || rc=$?
+assert_exit "an over-length command is refused" 2 "$rc"
+assert_contains "an over-length command is refused for its length" "$out" "too long to check. Write file content with the Write tool"
+assert_absent "an over-length command is not called a temp write" "$out" "drive-root temp"
+
 report

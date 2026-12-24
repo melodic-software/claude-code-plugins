@@ -304,7 +304,7 @@ if ((! force)); then
       hit="$f" && break
     fi
     for w in "${watched[@]}"; do
-      # shellcheck disable=SC2053
+      # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
       [[ "$f" == $w ]] && hit="$f" && break 2
     done
   done <"$records"
@@ -491,7 +491,7 @@ write_file() {
   mkdir -p "$wdir/${1%/*}"
   {
     [[ -z "$3" ]] || printf '%s\n' "$3"
-    # shellcheck disable=SC2059
+    # shellcheck disable=SC2059 # false-positive: every caller passes a literal format
     for ((i = 1; i <= lines; i++)); do printf -- "$2\n" "$i" "$i"; done
     [[ -z "${4:-}" ]] || printf '%s\n' "$4"
   } >"$wdir/$1"
@@ -556,7 +556,6 @@ run_entry() {
     call_args=("${matched[@]}")
   fi
   if [[ -n "$runner" ]]; then
-    # shellcheck disable=SC2086
     $runner "$path" "${call_args[@]}"
   else
     "$path" "${call_args[@]}"

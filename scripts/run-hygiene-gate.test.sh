@@ -130,7 +130,6 @@ for wf_path, doc in docs.items():
                 problems.append(f"{job_id}: run-gate {s.get('id')} has shell {s.get('shell')!r}, want {want!r}")
     for extra in sorted(listed - composites):
         problems.append(f"{job_id}: STEP_LOG_CHECKS names {extra}, which is not a uses-gate in its feed")
-    # A composite gate's failure quotes the job's own check-run annotations.
     if listed:
         if str(env.get("CHECK_RUN_ID", "")).replace(" ", "") != "${{job.check_run_id}}":
             problems.append(f"{job_id}: the aggregator's CHECK_RUN_ID is not ${{{{ job.check_run_id }}}}")

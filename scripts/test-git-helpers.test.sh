@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # fixture-isolation-scope: the counter-fixture for check-fixture-git-isolation.sh; it must export GIT_DIR
-# shellcheck disable=SC2030,SC2031  # every export is subshell-local, on purpose
 set -uo pipefail
 
 TMP="$(mktemp -d)" || exit 2

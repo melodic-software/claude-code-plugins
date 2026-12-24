@@ -351,7 +351,6 @@ errors=0
 declare -A listed=()
 entries=()
 if [[ -f "$exceptions" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
   read_list::into entries "$exceptions" --comments inline || exit 2
 fi
 for entry in ${entries[@]+"${entries[@]}"}; do

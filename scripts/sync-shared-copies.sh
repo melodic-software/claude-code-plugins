@@ -44,7 +44,7 @@ inside_root() {
 }
 
 require_registry_file() {
-  # shellcheck disable=SC2310  # the non-zero return IS the answer
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
   if ! inside_root "$1" || [[ ! -f "$1" ]]; then
     echo "error: $1 is not a regular file inside the checkout (no symbolic link)." >&2
     exit 2
@@ -55,7 +55,7 @@ require_paths_inside() {
   local list="$1" path
   shift
   for path in "$@"; do
-    # shellcheck disable=SC2310  # the non-zero return IS the answer
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
     if ! inside_root "$path"; then
       echo "error: $list: $path is not a path inside the checkout (relative, no . or .. segment, no symbolic link)." >&2
       exit 2
@@ -66,7 +66,7 @@ require_paths_inside() {
 read_rows() {
   local list="$1" want="$2" row first second extra
   require_registry_file "$list"
-  # shellcheck disable=SC2310  # the non-zero return IS the answer
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
   read_list::into rows "$list" --comments inline || exit 2
   for row in ${rows[@]+"${rows[@]}"}; do
     read -r first second extra <<<"$row" || true
@@ -291,7 +291,7 @@ check_copy() {
     hashed_src="$src"
     copies_match=0
     mapfile -t copies <<<"${copies_of[$src]%$'\n'}"
-    # shellcheck disable=SC2310  # the non-zero return IS the answer
+    # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer
     if same_content "$rendered" "${copies[@]}"; then copies_match=1; fi
   fi
   if ((! copies_match)) && ! cmp -s "$rendered" "$copy"; then
@@ -408,7 +408,7 @@ fragment_hint() {
       plugin="${copy#plugins/}"
       plugin="${plugin%%/*}"
       [[ -z "${stale_seen[$plugin]:-}" ]] || continue
-      # shellcheck disable=SC2310  # the non-zero return IS the answer; check_bump already read the list
+      # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; check_bump already read the list
       changelog_fragments::in_mode "$plugin" || continue
       exact=0
     done <<<"${copies_of[$src]}"
@@ -447,11 +447,11 @@ check_bump() {
       [[ -n "$base_version" ]] || continue
       head_version=$(jq -r '.version // empty' "$manifest")
       rc=0
-      # shellcheck disable=SC2310  # the non-zero return IS the answer; rc 2 exits below
+      # shellcheck disable=SC2310  # false-positive: the non-zero return IS the answer; rc 2 exits below
       changelog_fragments::bump_delivered "$mb" "$plugin" "$base_version" "$head_version" || rc=$?
       ((rc < 2)) || exit 2
       if ((rc == 1)); then
-        # shellcheck disable=SC2310  # bump_delivered already read the list; rc 2 cannot recur
+        # shellcheck disable=SC2310  # false-positive: bump_delivered already read the list; rc 2 cannot recur
         if changelog_fragments::in_mode "$plugin"; then
           echo "STALE VERSION: $src or its copy $copy changed vs $base but $plugin, in fragment mode, has no fragment for it" >&2
           [[ -n "${stale_seen[$plugin]:-}" ]] || stale_plugins+=("$plugin")

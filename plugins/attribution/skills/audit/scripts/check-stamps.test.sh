@@ -598,7 +598,7 @@ OUT="$(bash "$PARTIAL/check-stamps.sh" --as-of "$AS_OF" "$DIR/dated.md" 2>&1)"
 assert_exit "a copy without its awk program refuses to report" "$?" "2"
 assert_contains "the refusal names the missing program" "$OUT" "cannot read $PARTIAL/check-stamps.awk"
 
-INTERVALS="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR/check-stamps.awk" "$SCRIPT_DIR/lib.sh")"
+INTERVALS="$(grep -nE '[{][0-9]+(,[0-9]*)?[}]' "$SCRIPT_DIR/check-stamps.awk" "$SCRIPT_DIR/stamp-lines.awk")"
 assert_eq "no {n,m} in the stamp programs: some mawk versions stop or match nothing on it, so stamps go unread. Fix: repeat the element instead" \
   "$INTERVALS" ""
 

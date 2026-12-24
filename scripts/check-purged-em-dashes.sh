@@ -65,8 +65,7 @@ glob_matches_path() {
   IFS=/ read -ra pparts <<<"$path"
   ((${#gparts[@]} == ${#pparts[@]})) || return 1
   for ((i = 0; i < ${#gparts[@]}; i++)); do
-    # The unquoted right side is a glob on purpose; quoting would compare literals.
-    # shellcheck disable=SC2053
+    # shellcheck disable=SC2053 # false-positive: the right side is a glob pattern
     [[ "${pparts[i]}" == ${gparts[i]} ]] || return 1
   done
   return 0

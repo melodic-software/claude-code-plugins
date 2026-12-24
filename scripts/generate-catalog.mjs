@@ -80,8 +80,6 @@ function heading(category) {
     .join(" ");
 }
 
-// A `<name>` placeholder and the non-space text joined to it; an autolink such
-// as <https://example.com> and an HTML comment are left alone.
 const NAME = String.raw`<(?![A-Za-z][A-Za-z0-9+.-]{1,31}:[^\s<>]*>)[^\s<>!][^<>]*>`;
 const PLACEHOLDER = new RegExp(String.raw`(?:[^\s<]|${NAME})*${NAME}(?:[^\s<]|${NAME})*`, "g");
 const PAIRS = { "(": ")", "[": "]" };

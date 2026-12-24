@@ -99,7 +99,7 @@ skill_count() {
 
 exempt_keys=()
 if [[ -f "$exemptions_file" ]]; then
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case; the library reports it
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case; the library reports it
   read_list::into exempt_keys "$exemptions_file" --comments inline || exit 2
   for raw in ${exempt_keys[@]+"${exempt_keys[@]}"}; do
     [[ "$raw" == *"|"* ]] || {
@@ -205,7 +205,7 @@ for plugin_dir in plugins/*/; do
           fi
 
           claims_found=$((claims_found + 1))
-          # shellcheck disable=SC2310  # the non-zero return IS the not-exempt answer
+          # shellcheck disable=SC2310  # false-positive: the non-zero return IS the not-exempt answer
           if ((claimed == expected)); then
             verdict=ok
           elif mark_if_exempt "$file" "$subject"; then

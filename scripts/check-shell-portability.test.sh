@@ -1957,7 +1957,6 @@ else
 fi
 rm -f "$f"
 
-# --- a `portability-ok:` marker anywhere in the joined command excuses it
 f="$(tmpsh "$(printf '%s\n' \
   "date \\" \
   '  -d @0 # portability-ok: dual-dialect helper')")"

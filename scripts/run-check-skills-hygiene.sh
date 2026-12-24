@@ -36,7 +36,7 @@ case "${1:-}" in
 esac
 
 gate_detector_eval_coverage() {
-  # shellcheck disable=SC2310  # the non-zero return IS the handled case
+  # shellcheck disable=SC2310  # false-positive: the non-zero return IS the handled case
   if mg_diff::unchanged_since_base \
     'plugins/*/skills/*/scripts/*' 'plugins/*/skills/*/evals/*' \
     'scripts/check-detector-eval-coverage.sh' .github/workflows/pr-require-checks.yml; then
@@ -104,7 +104,6 @@ gate_eval_cases() {
   return "$status"
 }
 
-# shellcheck disable=SC2329 # invoked by hygiene_runner::run
 run_one_gate() {
   local gate="$1"
   case "$gate" in

@@ -112,9 +112,8 @@ probe_no_scope_and_collect_tokens() {
   while IFS= read -r line; do
     case "$line" in
       '  <dir>'* | '  --'[a-z]*)
-        # shellcheck disable=SC2086 # intentional word-split of the indented form line
-        set -- $line
-        printf '%s\n' "$1" >>"$tokens_file"
+        read -r token _ <<<"$line"
+        printf '%s\n' "$token" >>"$tokens_file"
         ;;
       *) ;;
     esac

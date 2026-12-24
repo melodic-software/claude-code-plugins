@@ -155,7 +155,7 @@ else
 fi
 
 read_list::reset_used
-# shellcheck disable=SC2034  # passed to the library BY NAME; the nameref is the use
+# shellcheck disable=SC2034  # false-positive: passed to the library BY NAME; the nameref is the use
 declare -a list=(alpha beta gamma)
 read_list::mark_used beta
 declare -a stale=()
@@ -186,7 +186,7 @@ else
 fi
 
 read_list::reset_used
-# shellcheck disable=SC2034  # passed to the library BY NAME; the nameref is the use
+# shellcheck disable=SC2034  # false-positive: passed to the library BY NAME; the nameref is the use
 declare -a empty_list=()
 stale=(sentinel)
 if read_list::stale_to stale empty_list && ((${#stale[@]} == 0)); then
@@ -196,7 +196,7 @@ else
 fi
 
 read_list::reset_used
-# shellcheck disable=SC2034  # passed to the library BY NAME; the nameref is the use
+# shellcheck disable=SC2034  # false-positive: passed to the library BY NAME; the nameref is the use
 declare -a dupes=(same same other)
 stale=()
 read_list::stale_to stale dupes

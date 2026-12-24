@@ -1582,8 +1582,8 @@ else
 fi
 
 for args in "--replay HEAD~1..HEAD plugins/alpha/hooks/alpha-hook.sh" "--against HEAD" "--replay HEAD~1..HEAD --run"; do
-  # shellcheck disable=SC2086 # deliberate: each case is a word list
-  (cd "$repo" && bash scripts/affected-tests.sh $args >/dev/null 2>&1)
+  read -ra words <<<"$args"
+  (cd "$repo" && bash scripts/affected-tests.sh "${words[@]}" >/dev/null 2>&1)
   RC=$?
   if [[ "$RC" -eq 2 ]]; then
     ok "usage: '$args' exits 2"

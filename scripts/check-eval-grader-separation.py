@@ -1,5 +1,3 @@
-"""Fail when a diff edits plugin instructions and weakens evals in the same plugin."""
-
 from __future__ import annotations
 
 import argparse
@@ -42,7 +40,7 @@ DEFAULT_RUNS = 3
 
 
 class CheckEnvError(Exception):
-    """Raised when git or environment state prevents running the check."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -157,8 +155,6 @@ def load_diff_entries(
 
 
 class RepoReader:
-    """Reads file blobs from the base commit and head commit (or working tree)."""
-
     def __init__(self, root: Path, base_commit: str, *, working_tree: bool) -> None:
         self.root = root
         self.base_commit = base_commit

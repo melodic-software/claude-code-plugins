@@ -32,10 +32,6 @@ const amount = (value) => (typeof value === "number" && Number.isFinite(value) &
 export const asString = (value) => (typeof value === "string" ? value : null);
 export const OMITTED_REASONS = ["too-large", "credential"];
 
-/**
- * The trace id of one run attempt, on its metrics and outcome rows, so a row joins its records
- * and spans: https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md#run-context
- */
 export function traceIdOf(runId, attempt) {
   if (!Number.isSafeInteger(runId) || runId < 1 || !Number.isSafeInteger(attempt) || attempt < 1) return null;
   return createHash("sha256").update(`lane-outcome:${runId}:${attempt}`).digest("hex").slice(0, 32);
@@ -69,13 +65,6 @@ const modelShare = (u) => ({
   cost_usd: amount(u?.costUSD),
 });
 
-/**
- * The metrics a transcript carries, from the CLI's messages: the init message's
- * model, and the last result message's subtype, models and usage. A result with
- * is_error true is an `error` outcome whatever its subtype says. The token
- * counts are the top-level loop's (`usage`); total_cost_usd and model_usage
- * also count subagents. total_cost_usd is the CLI's own estimate, not a bill.
- */
 export function transcriptMetrics(messages) {
   const empty = {
     model: null,
@@ -220,18 +209,6 @@ function appendJsonl(file, row) {
 export const appendRow = (sink, row) => appendJsonl(paths(sink).metrics, row);
 export const appendOutcome = (sink, row) => appendJsonl(paths(sink).outcomes, row);
 
-/**
- * A row's failure class from the lane-outcome records of its run attempt. When
- * any record's `jobId` is the row's job id, only those records count;
- * otherwise only the records with no `jobId` do, each counting for every leg
- * of the attempt. The ci-workflows agent reusables' records carry the leg's
- * `<stage>-<leg-id>` jobId, so their class is per leg; the fallback serves
- * records written before jobId, which carry none. The class is set only when every
- * counted record names the same one (a success record names none). `failure_class_source` says which
- * case held: `lane-outcome` (the records agree; the class is null when all
- * succeeded), `disagree` (they differ, so the class is null) or `none` (no
- * record counted).
- */
 export function failureClassOf(traceId, outcomesByTrace, jobId) {
   const held = outcomesByTrace.get(traceId) ?? [];
   const own = held.filter((o) => typeof jobId === "string" && o.record?.jobId === jobId);
@@ -278,11 +255,6 @@ function removeEmptyDirs(dir) {
   }
 }
 
-/**
- * Transcripts over 30 days go, then metrics and outcome rows over a year, then
- * the oldest transcripts until every file under the sink fits in 5 GB. A file
- * no row names ages by its modification time.
- */
 function clearMissingRowRefs(sink, rows) {
   for (const row of rows) {
     if (row.transcript && !existsSync(path.join(sink, row.transcript))) Object.assign(row, { transcript: null, pruned: row.pruned ?? "missing" });
@@ -329,11 +301,6 @@ function hasOutcome(row, outcome) {
   return outcome === "error" || (outcome !== "success" && (row.subtype ?? row.outcome) === outcome);
 }
 
-/**
- * Rows matching every filter given: lane (or `lane/job-id`), model (any model
- * the run used, as a substring), outcome, failure class, trace id, and a date
- * range on the run's date.
- */
 export function query(rows, { lane, model, outcome, class: failureClass, trace, since, until } = {}) {
   for (const date of [since, until]) if (date !== undefined && !DATE.test(date)) throw new Error("bad-input: --since and --until take YYYY-MM-DD");
   return rows.filter(

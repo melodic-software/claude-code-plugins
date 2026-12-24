@@ -113,7 +113,6 @@ export async function checkBudget({ token, api, share, projection = null, now = 
   }
 }
 
-/** The caller's stop-notice template filled from one stop's outputs, or null for an empty template. */
 export function stopNotice(template, { reason, cause, reset }) {
   if (!template) return null;
   const why =
