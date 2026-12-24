@@ -324,7 +324,7 @@ test("off Linux x86_64 an older shellcheck is reported, not replaced", () => {
   stub("uname", 'echo "Darwin arm64"');
   const r = run();
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stderr, /no shellcheck 0\.11\.0/);
+  assert.ok(r.stderr.includes(`no shellcheck ${pinnedVersion} `), r.stderr);
   assert.ok(!r.calls.some((c) => c.startsWith("curl ")));
 });
 
