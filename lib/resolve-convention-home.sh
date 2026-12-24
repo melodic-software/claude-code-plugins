@@ -302,6 +302,43 @@ committed_file() {
   esac
 }
 
+scan_automation_json() {
+  local file="$1" raw=""
+  SCAN_STATE="none"
+  SCAN_TOKEN=""
+  if command -v jq >/dev/null 2>&1; then
+    raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid_type:" end) else "none:" end' "$file" 2>/dev/null)" || return 0
+  elif command -v node >/dev/null 2>&1; then
+    raw="$(node -e 'const fs=require("node:fs");try{const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;if(!c||typeof c!=="object"||Array.isArray(c)||!Object.hasOwn(c,"home")||c.home===null)console.log("none:");else if(typeof c.home==="string")console.log("one:"+c.home);else console.log("invalid_type:");}catch{console.log("none:");}' "$file" 2>/dev/null)" || return 0
+  elif command -v python3 >/dev/null 2>&1; then
+    raw="$(python3 -c 'import json,sys
+try:
+ d=json.load(open(sys.argv[1],encoding="utf-8"))
+ c=d.get("conventions") if isinstance(d,dict) else None
+ if not isinstance(c,dict) or "home" not in c or c["home"] is None: print("none:")
+ elif isinstance(c["home"],str): print("one:"+c["home"])
+ else: print("invalid_type:")
+except Exception:
+ print("none:")' "$file" 2>/dev/null)" || return 0
+  else
+    return 0
+  fi
+  raw="${raw%$'\r'}"
+  case "$raw" in
+    one:*)
+      SCAN_STATE="one"
+      SCAN_TOKEN="${raw#one:}"
+      ;;
+    invalid_type:*)
+      SCAN_STATE="invalid_type"
+      ;;
+    *) ;;
+  esac
+}
+
+AUTOMATION_STATE="none"
+AUTOMATION_TOKEN=""
+AUTOMATION_FILE=""
 AGENTS_STATE="none"
 AGENTS_TOKEN=""
 CLAUDE_STATE="none"
@@ -323,9 +360,11 @@ else
       exit 2
     fi
     SCRATCH="$(mktemp -d)" || exit 2
+    committed_file automation.json "$SCRATCH/automation.json" && AUTOMATION_FILE="$SCRATCH/automation.json"
     committed_file AGENTS.md "$SCRATCH/AGENTS.md" && AGENTS_FILE="$SCRATCH/AGENTS.md"
     committed_file CLAUDE.md "$SCRATCH/CLAUDE.md" && CLAUDE_FILE="$SCRATCH/CLAUDE.md"
   else
+    [[ ! -L "$ROOT/automation.json" && -f "$ROOT/automation.json" ]] && AUTOMATION_FILE="$ROOT/automation.json"
     [[ -f "$ROOT/AGENTS.md" ]] && AGENTS_FILE="$ROOT/AGENTS.md"
     [[ -f "$ROOT/CLAUDE.md" ]] && CLAUDE_FILE="$ROOT/CLAUDE.md"
     if [[ -n "$AGENTS_FILE" && -n "$CLAUDE_FILE" && "$(phys "$AGENTS_FILE")" == "$(phys "$CLAUDE_FILE")" ]]; then
@@ -335,6 +374,11 @@ else
   fi
 fi
 
+if [[ -n "$AUTOMATION_FILE" ]]; then
+  scan_automation_json "$AUTOMATION_FILE"
+  AUTOMATION_STATE="$SCAN_STATE"
+  AUTOMATION_TOKEN="$SCAN_TOKEN"
+fi
 if [[ -n "$AGENTS_FILE" ]]; then
   scan_file "$AGENTS_FILE"
   AGENTS_STATE="$SCAN_STATE"
@@ -357,6 +401,7 @@ elif [[ $HAS_REF -eq 1 ]]; then
 else
   explain "root:      $ROOT"
 fi
+[[ $STDIN_MODE -eq 1 ]] || explain "automation.json: $AUTOMATION_STATE"
 explain "AGENTS.md: $AGENTS_STATE"
 if [[ $CLAUDE_SAME -eq 1 ]]; then
   explain "CLAUDE.md: the same file as AGENTS.md (not read twice)"
@@ -366,7 +411,11 @@ else
   explain "CLAUDE.md: $CLAUDE_STATE"
 fi
 
-if [[ "$AGENTS_STATE" == "none" ]]; then
+if [[ "$AUTOMATION_STATE" != "none" ]]; then
+  CHOSEN="automation.json"
+  STATE="$AUTOMATION_STATE"
+  TOKEN="$AUTOMATION_TOKEN"
+elif [[ "$AGENTS_STATE" == "none" ]]; then
   CHOSEN="CLAUDE.md"
   STATE="$CLAUDE_STATE"
   TOKEN="$CLAUDE_TOKEN"
@@ -383,8 +432,12 @@ explain "chosen:    $CHOSEN ($STATE)"
 
 case "$STATE" in
   none)
-    echo "no convention-home region in AGENTS.md or CLAUDE.md under ${ROOT:-stdin}; ask the operator for the home" >&2
+    echo "no convention-home region in automation.json, AGENTS.md, or CLAUDE.md under ${ROOT:-stdin}; ask the operator for the home" >&2
     exit 1
+    ;;
+  invalid_type)
+    echo "FAIL: invalid pointer path in $CHOSEN (conventions.home must be a string); a home is a repo-relative directory of [A-Za-z0-9._-] segments" >&2
+    exit 3
     ;;
   empty)
     echo "convention-home region in $CHOSEN has no pointer line; ask the operator for the home" >&2

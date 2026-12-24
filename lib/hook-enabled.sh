@@ -226,8 +226,59 @@ hook_enabled::_no_repository_layer() {
   [[ "$root" == "$home" || "$home/" == "$root/"* ]]
 }
 
+hook_enabled::_valid_home() {
+  local t="$1" rest seg bare
+  [[ -n "$t" ]] || return 1
+  case "$t" in
+    /* | ~* | *\\* | *:*) return 1 ;;
+    *) ;;
+  esac
+  while [[ "$t" == */ ]]; do t="${t%/}"; done
+  [[ -n "$t" ]] || return 1
+  rest="$t/"
+  while [[ -n "$rest" ]]; do
+    seg="${rest%%/*}"
+    rest="${rest#*/}"
+    bare="$seg"
+    while [[ "$bare" == ?*. ]]; do bare="${bare%.}"; done
+    case "$bare" in
+      [.][Gg][Ii][Tt]) return 1 ;;
+      *) ;;
+    esac
+    case "$seg" in
+      "" | . | .. | *[!A-Za-z0-9._-]*) return 1 ;;
+      *) ;;
+    esac
+  done
+  return 0
+}
+
+hook_enabled::_automation_home_to() {
+  local __he_root="${2%/}" __he_auto __he_raw __he_val __he_real_root __he_real_target
+  printf -v "$1" '%s' ""
+  __he_auto="$__he_root/automation.json"
+  [[ ! -L "$__he_auto" && -f "$__he_auto" && -r "$__he_auto" ]] || return 1
+  command -v jq >/dev/null 2>&1 || return 1
+  { __he_raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid:" end) else "none:" end' "$__he_auto")"; } 2>/dev/null || return 1
+  __he_raw="${__he_raw%$'\r'}"
+  case "$__he_raw" in
+    none:*) return 1 ;;
+    invalid:*) return 3 ;;
+    one:*) __he_val="${__he_raw#one:}" ;;
+    *) return 1 ;;
+  esac
+  hook_enabled::_valid_home "$__he_val" || return 3
+  while [[ "$__he_val" == */ ]]; do __he_val="${__he_val%/}"; done
+  [[ -d "$__he_root/$__he_val" ]] || return 3
+  __he_real_root="$(CDPATH='' cd -- "$__he_root" 2>/dev/null && pwd -P)" || return 3
+  __he_real_target="$(CDPATH='' cd -- "$__he_root/$__he_val" 2>/dev/null && pwd -P)" || return 3
+  [[ "$__he_real_target" == "${__he_real_root%/}/$__he_val" ]] || return 3
+  printf -v "$1" '%s' "$__he_val"
+  return 0
+}
+
 hook_enabled::resolve() {
-  local security=0 git_hook=0 root="${CLAUDE_PROJECT_DIR:-}" root_given=0 home="docs/conventions" plugin key default option user file repo setting setting_from name=""
+  local security=0 git_hook=0 root="${CLAUDE_PROJECT_DIR:-}" root_given=0 home="docs/conventions" home_given=0 auto_home="" auto_rc=0 plugin key default option user file repo setting setting_from name=""
   local -a positional=()
   while (($# > 0)); do
     case "$1" in
@@ -249,6 +300,7 @@ hook_enabled::resolve() {
           root_given=1
         else
           home="$2"
+          home_given=1
         fi
         shift 2
         ;;
@@ -307,6 +359,16 @@ hook_enabled::resolve() {
   fi
 
   if ! hook_enabled::_no_repository_layer "$root"; then
+    if ((! home_given)); then
+      auto_rc=0
+      hook_enabled::_automation_home_to auto_home "$root" || auto_rc=$?
+      if ((auto_rc == 0)); then
+        home="$auto_home"
+      elif ((auto_rc == 3)); then
+        [[ "$default" == true ]]
+        return
+      fi
+    fi
     file="${root%/}/${home%/}/$plugin.yaml"
     if hook_enabled::_repo_value_to repo "$file" "$key"; then
       case "$repo" in
