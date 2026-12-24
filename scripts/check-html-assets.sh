@@ -25,6 +25,12 @@ else
     plugins/playbooks/reference/repo-sweep-plan-page.html
     plugins/visualization/reference/html-loop-closure.html
   )
+  if [[ -f scripts/shared-copies.txt ]]; then
+    while read -r _src _dest _; do
+      [[ "$_src" == "lib/html-chrome.html" && "$_dest" == plugins/*/reference/*.html ]] || continue
+      assets+=("$_dest")
+    done <scripts/shared-copies.txt
+  fi
 fi
 
 errors=0

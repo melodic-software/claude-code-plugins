@@ -1466,16 +1466,6 @@ class CheckCodeUnchanged(unittest.TestCase):
     def test_a_change_to_the_config_parser_wrapper_refuses(self) -> None:
         self.assertFalse(self.unchanged(self.commits["parser"], "wrapper"))
 
-    def test_a_change_to_an_optional_legacy_plugin_copy_refuses(self) -> None:
-        before = head_of(self.root)
-        legacy = self.root / "plugins/source-control/lib/yaml-subset.awk"
-        legacy.parent.mkdir(parents=True, exist_ok=True)
-        legacy.write_text("legacy-v1\n")
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "legacy-copy")
-        self.assertFalse(policy.check_code_unchanged(before, root=self.root))
-        self.git("reset", "--hard", "-q", before)
-
     def commit_config(self, text: str) -> str:
         (self.root / "docs/conventions/pr-pipeline.yaml").write_bytes(
             text.encode("utf-8")

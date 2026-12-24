@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py
+# test-scope: scripts/check-eval-grader-separation.sh scripts/check-eval-grader-separation.py scripts/eval_grader_bundle_map.py scripts/eval_grader_weakening.py scripts/eval_grader_yaml.py
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
