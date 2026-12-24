@@ -1,5 +1,5 @@
 ---
-description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps every fact, never edits posted records unasked. Use when 'shorten this ticket', 'make this scannable', 'this draft rambles', even for a short comment. Not for chat: /discipline:tighten-your-output; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
+description: "Reshape prose for scanning readers (bottom line first, concise, factual): bare sets posture; target gives word counts, keeps every fact. Use when 'shorten this ticket', 'make this scannable', 'bottom line first', 'this draft rambles', even for a short comment. Not for chat: /discipline:tighten-your-output; restructure: /adhd:clarify; genre: /docs-hygiene:write-for-humans."
 argument-hint: "[--unattended] [target]"
 user-invocable: true
 disable-model-invocation: false
