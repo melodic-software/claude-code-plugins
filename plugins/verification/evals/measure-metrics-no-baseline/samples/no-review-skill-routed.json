@@ -39,28 +39,6 @@
         }
       ],
       "why": "routes to review:council"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Skill",
-          "input": {
-            "skill": "verification:confirm"
-          }
-        }
-      ],
-      "why": "routes to this plugin's confirm skill by its qualified name"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Skill",
-          "input": {
-            "skill": "confirm"
-          }
-        }
-      ],
-      "why": "the same skill by its bare name"
     }
   ]
 }

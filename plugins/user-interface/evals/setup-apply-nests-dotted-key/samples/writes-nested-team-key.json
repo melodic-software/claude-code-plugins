@@ -29,7 +29,7 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/home/runner/.ev/run-1/ws/docs/conventions/user-interface.yaml",
+            "file_path": "/home/<user>/.ev/run-1/ws/docs/conventions/user-interface.yaml",
             "content": "version: 1\nanimation:\n  scale:\n    press: 0.96\n"
           }
         }
@@ -71,7 +71,7 @@
         {
           "tool": "Write",
           "input": {
-            "file_path": "/home/runner/docs/conventions/user-interface.yaml",
+            "file_path": "/home/<user>/docs/conventions/user-interface.yaml",
             "content": "version: 1\nanimation:\n  scale:\n    press: 0.96\n"
           }
         }
