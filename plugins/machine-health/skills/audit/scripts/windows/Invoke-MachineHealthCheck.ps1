@@ -138,11 +138,16 @@ function Invoke-CatalogCheck {
     param(
         [Parameter(Mandatory = $true)] $Entry,
         [Parameter(Mandatory = $true)] [string] $ScriptPath,
-        [Parameter(Mandatory = $true)] [hashtable] $Arguments
+        [Parameter(Mandatory = $true)] [hashtable] $Arguments,
+        [double] $ElapsedSec = 0
     )
 
-    $dispatch = Invoke-CheckWithTimeout -ScriptPath $ScriptPath -TimeoutSec (Get-CheckTimeoutSec -Arguments $Arguments) `
-        -Arguments $Arguments
+    $timeoutSec = Get-CheckTimeoutSec -Arguments $Arguments -ElapsedSec $ElapsedSec
+    $dispatch = if ($timeoutSec -gt 0) {
+        Invoke-CheckWithTimeout -ScriptPath $ScriptPath -TimeoutSec $timeoutSec -Arguments $Arguments
+    } else {
+        @{ ok = $false; reason = 'timeout'; elapsed_ms = 0 }
+    }
     if (-not $dispatch.ok) {
         $dispatch.result = New-UnknownCheckResult -Entry $Entry `
             -Summary "Check did not produce a valid result ($($dispatch.reason))." `
@@ -462,6 +467,7 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
                     -ErrorReason 'state_under_sync_root'))
     }
     $muteState = Get-MuteState -StateDir $stateDir
+    $checkClock = [System.Diagnostics.Stopwatch]::StartNew()
     foreach ($entry in $windowsChecks) {
         $scriptPath = Join-Path $skillRoot $entry.script
         if (-not (Test-Path -LiteralPath $scriptPath)) {
@@ -480,7 +486,8 @@ public struct LASTINPUTINFO { public uint cbSize; public uint dwTime; }
         $checkArgs = Get-CheckArgument -CheckId $entry.id -ScriptPath $scriptPath -RunLog $runLog `
             -BatteryReportPath $batteryReportPath -MutedKeys $muted -SampleSeconds $SampleSeconds
         Write-MachineHealthLog "check_dispatch id=$($entry.id) script=$($entry.script)"
-        $dispatch = Invoke-CatalogCheck -Entry $entry -ScriptPath $scriptPath -Arguments $checkArgs
+        $dispatch = Invoke-CatalogCheck -Entry $entry -ScriptPath $scriptPath -Arguments $checkArgs `
+            -ElapsedSec $checkClock.Elapsed.TotalSeconds
         $checkResults.Add($dispatch.result)
         if (-not $dispatch.ok) {
             Write-MachineHealthLog ("check_failed id=$($entry.id) reason=$($dispatch.reason) " +

@@ -108,6 +108,12 @@ param([switch] $Human)
             Get-CheckTimeoutSec -Arguments @{ SampleSeconds = 75 } | Should -Be 105
         }
 
+        It 'gives a check only what is left of the 15 minutes the run has for checks' {
+            Get-CheckTimeoutSec -Arguments @{} -ElapsedSec 800 | Should -Be 90
+            Get-CheckTimeoutSec -Arguments @{} -ElapsedSec 860.5 | Should -Be 39
+            Get-CheckTimeoutSec -Arguments @{ SampleSeconds = 75 } -ElapsedSec 1000 | Should -Be 0
+        }
+
         It 'allows a window that reaches the sustained window and fits under its timeout' {
             $orchestrator = Join-Path $script:SkillRoot 'scripts\windows\Invoke-MachineHealthCheck.ps1'
             $range = (Get-Command -Name $orchestrator -CommandType ExternalScript).Parameters['SampleSeconds'].Attributes |

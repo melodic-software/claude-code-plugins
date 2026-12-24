@@ -263,10 +263,6 @@ class PageMotion(unittest.TestCase):
         self.assertEqual(got, [0.5, "finished", 0, 0.3])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 @unittest.skipUnless(shutil.which("node") or REQUIRE_NODE, "needs node")
 class RecordedActions(unittest.TestCase):
     """What record.mjs does to the page, and writes down, for each acting step, against a stand-in for Playwright."""
@@ -352,3 +348,7 @@ class RecordedActions(unittest.TestCase):
                 ["name", "t", "step", "x", "y", "box", "block", "url"],
             ],
         )
+
+
+if __name__ == "__main__":
+    unittest.main()
