@@ -18,7 +18,7 @@ const BLANK = /^\s*(?:#|$)/;
 const DOCUMENT_START = /^---(?:\s+#.*)?\s*$/;
 const DOCUMENT_END = /(?<=[\r\n])\.{3}\s*$/;
 
-const EMPTY_COLLECTION = /^(?:\[\s*\]|\{\s*\}|null|~)$/i;
+const NULL = /^(?:null|~)$/i;
 const QUOTES = /^(["'])(.*)\1$/;
 
 const indentOf = (line) => line.length - line.trimStart().length;
@@ -86,8 +86,9 @@ function readNodes(text) {
     if (!value || value.startsWith("#")) continue;
     const parent = nodes.at(-1);
     if (!entry && !dashes.includes("-")) throw new MalformedYaml("not a mapping entry or list item");
-    parent.value = value;
-    i += continuationLines(value, lines.slice(i + 1), parent.indent);
+    const continued = continuationLines(value, lines.slice(i + 1), parent.indent);
+    parent.value = FLOW_CLOSE[value[0]] ? [value, ...lines.slice(i + 1, i + 1 + continued)].join("\n") : value;
+    i += continued;
   }
   return nodes;
 }
@@ -124,6 +125,11 @@ export const isEmptyDocument = (text) =>
 
 const uncomment = (value) => value.replace(COMMENT, "").trimEnd();
 
+function isEmptyValue(value) {
+  const close = FLOW_CLOSE[value[0]];
+  return close ? value[skipGap(value, 1)] === close : NULL.test(uncomment(value));
+}
+
 function namesInBlock(nodes) {
   const isMapping = nodes[0]?.key !== undefined;
   if (isMapping) return [undefined];
@@ -147,7 +153,7 @@ export function readItemNames(text, listKey) {
   const at = nodes.findIndex((node) => isTopLevel(node) && node.key === listKey);
   if (at === -1) return [];
   const { value } = nodes[at];
-  if (value !== undefined) return EMPTY_COLLECTION.test(uncomment(value)) ? [] : [undefined];
+  if (value !== undefined) return isEmptyValue(value) ? [] : [undefined];
   const following = nodes.slice(at + 1);
   return namesInBlock(following.slice(0, countWhile(following, (node) => !isTopLevel(node))));
 }

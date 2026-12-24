@@ -97,6 +97,19 @@ test("accepts an empty list, no list, and gates that /toolchain:check runs", () 
   assert.deepEqual({ status, findings }, { status: 0, findings: [] });
 });
 
+test("tells an empty flow collection from a filled one when it spans lines", () => {
+  const verdict = (gates) => {
+    const { status, findings } = check({ [`${RECORDS}/yaml.yaml`]: `${gates}\ncheck-cmd: a\n` });
+    return { status, count: findings.length };
+  };
+  for (const gates of ["gates: [\n]", "gates: [ # none\n  # yet ]\n\n  ] # end", "gates: {\n}"]) {
+    assert.deepEqual(verdict(gates), { status: 0, count: 0 }, gates);
+  }
+  for (const gates of ["gates: [\n  {name: a, cmd: b}\n]", "gates: [ # one\n  {name: a, cmd: b}]", "gates: [\n  []\n]"]) {
+    assert.deepEqual(verdict(gates), { status: 1, count: 1 }, gates);
+  }
+});
+
 test("suggests a name that no record has when the gate's name is taken", () => {
   const gateNamed = (name) => `gates:\n  - name: ${name}\n    cmd: a\n`;
   const { findings } = check({
