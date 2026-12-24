@@ -182,7 +182,9 @@ MERGED="$(
         . + $more | reduce .[] as $x ([]; if (map(tojson) | index($x | tojson)) then . else . + [$x] end);
       .[0].file_names as $bundled
       | {userConfig: .[1], team: .[2], "personal-override": .[3]} as $layers
-      | reduce ($order | split(" "))[] as $k ({doc: {schema: $schema, file_names: {}}, provenance: "", inert: ""};
+      | ([("team", "personal-override") as $l | (($layers[$l].file_names // {}) | keys[]) | select(listed($order) | not)
+          | "!inert:\(.)\t\($l)\tunknown-key\n"] | add // "") as $unknown
+      | reduce ($order | split(" "))[] as $k ({doc: {schema: $schema, file_names: {}}, provenance: "", inert: $unknown};
           ($k | listed($nearest)) as $near
           | (reduce ((if $near then ["userConfig", "team"] else ["team", "userConfig"] end) + ["personal-override"])[] as $l
               ({value: ($bundled[$k] | stamp($k; "bundled")), from: "bundled", inert: ""};

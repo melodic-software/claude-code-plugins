@@ -139,6 +139,16 @@ if ! CONFIG="$(resolver resolve 2>/dev/null)"; then
 fi
 row PASS "resolve" "every present layer parses and declares this contract's schema"
 
+inert="$(resolver layers | grep '^!inert:' || true)"
+unknown_keys="$(grep "$(printf '\tunknown-key$')" <<<"$inert")"
+inert="$(grep -v "$(printf '\tunknown-key$')" <<<"$inert")"
+while IFS="$(printf '\t')" read -r marker layer _; do
+  [[ -n "$marker" ]] || continue
+  file="$TEAM_FILE"
+  [[ "$layer" == team ]] || file="$PERSONAL_FILE"
+  row FAIL "key shape" "$file: ${marker#!inert:} is not a key of this file, so it is ignored. Fix: correct its name, or move the keys under it to the top level, then delete it. The keys are in ${SCRIPT_DIR%/*/*/*}/schemas/docs-naming.schema.json. Not a fix: removing this check"
+done <<<"$unknown_keys"
+
 if ! shape_errors="$(printf '%s' "$CONFIG" | jq -r -f "$SCRIPT_DIR/shape-errors.jq" 2>&1)"; then
   row FAIL "key shape" "jq stopped before every key was checked: ${shape_errors//$'\n'/ }. Fix: in $TEAM_FILE and every layer over it, give each key the type it has in ${SCRIPT_DIR%/*}/templates/docs-naming.json. Not a fix: removing this check"
 elif [[ -n "$shape_errors" ]]; then
@@ -147,7 +157,7 @@ elif [[ -n "$shape_errors" ]]; then
   done <<EOF
 $shape_errors
 EOF
-else
+elif [[ -z "$unknown_keys" ]]; then
   row PASS "key shape" "every key carries the type this contract declares"
 fi
 
@@ -239,7 +249,6 @@ if [[ "$HAVE_GIT" -eq 1 && "$PERSONAL_STATE" == present ]]; then
   fi
 fi
 
-inert="$(resolver layers | grep '^!inert:' || true)"
 if [[ -n "$inert" ]]; then
   while IFS="$(printf '\t')" read -r marker layer reason; do
     [[ -n "$marker" ]] || continue
