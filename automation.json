@@ -335,7 +335,7 @@
         ],
         "build-cmd": null,
         "test-cmd": null,
-        "check-cmd": "config=\"$(bash scripts/standards-file.sh .shellcheckrc)\" && shellcheck --rcfile \"$config\" <files>",
+        "check-cmd": "config=\"$(bash scripts/standards-file.sh .shellcheckrc)\" && bash scripts/shellcheck-scripts.sh \"$config\" <files>",
         "fix-cmd": "shfmt -w <files>",
         "requires": {
           "check-cmd": [

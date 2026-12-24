@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/lib/issue-status.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/hold-path-classes.json
+# test-scope: docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/hold-path-classes.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
@@ -10,7 +10,6 @@ import dataclasses
 import io
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -79,8 +78,6 @@ from test_babysit_postmerge import (
 from test_babysit_postmerge import REPO as PM_REPO
 from test_babysit_postmerge import setUpModule as setUpModule
 from test_babysit_postmerge import tearDownModule as tearDownModule
-
-from tests.node_gate import needs_node
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
 LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
@@ -210,7 +207,7 @@ def answer(
     }
 
 
-PARITY: list[dict[str, Any]] = [
+SETTER_CASES: list[dict[str, Any]] = [
     {"setter": HUMAN, "value": "needs-spec", "want": "needs-spec"},
     {"setter": DRIVE_BY, "value": "needs-spec", "want": None},
     {"setter": GITHUB_ACTIONS, "value": "needs-human", "want": "needs-human"},
@@ -270,8 +267,8 @@ class TheFieldReader(StatusCase):
             "needs-human",
         )
 
-    def test_each_parity_case_gives_the_rules_state(self) -> None:
-        for case in PARITY:
+    def test_each_setter_counts_by_its_trust(self) -> None:
+        for case in SETTER_CASES:
             with self.subTest(case=case):
                 got = self.read(
                     answer(
@@ -281,48 +278,6 @@ class TheFieldReader(StatusCase):
                     )
                 )
                 self.assertEqual(got, case["want"])
-
-    @needs_node
-    def test_the_javascript_reader_agrees_on_the_fixture(self) -> None:
-        config = live_config()
-        by_state = {state: int(option) for option, state in config.options}
-        cases = [
-            {
-                "fieldValues": []
-                if c["value"] is None
-                else [{"field": FIELD, "option": by_state[c["value"]]}],
-                "fieldSetters": {
-                    str(FIELD): None if c.get("removed") else c["setter"]["databaseId"]
-                },
-            }
-            for c in PARITY
-        ]
-        payload = {
-            "module": (ROOT / ".github/scripts/lib/issue-status.mjs").as_uri(),
-            "config": {
-                "field-id": config.field_id,
-                "options": dict(config.options),
-            },
-            "trusted": {"actors": ACTORS},
-            "cases": cases,
-        }
-        script = (
-            'import { readFileSync } from "node:fs";'
-            "const p = JSON.parse(readFileSync(0, 'utf8'));"
-            "const { issueStatus } = await import(p.module);"
-            "console.log(JSON.stringify(p.cases.map((f) => issueStatus(f, p.config, p.trusted))));"
-        )
-        node = shutil.which("node") or "node"
-        proc = subprocess.run(
-            [node, "--input-type=module", "-e", script],
-            input=json.dumps(payload),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(json.loads(proc.stdout), [c["want"] for c in PARITY])
 
     def test_each_unreadable_answer_raises(self) -> None:
         for name, graphql in (

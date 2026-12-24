@@ -18,7 +18,7 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 
 # shellcheck source=powershell-format-test-helpers.sh
 source "$HERE/powershell-format-test-helpers.sh"
-# shellcheck source=lib/real-tool.sh
+# shellcheck source=../lib/real-tool.sh
 source "$HERE/../lib/real-tool.sh"
 
 SETTINGS_BODY="@{
