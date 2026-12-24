@@ -6,6 +6,11 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT_PATH="$SCRIPT_DIR/$(basename -- "${BASH_SOURCE[0]}")"
+for program in bullet-shapes completion-criteria fence-line fresh-eyes frontmatter-field history-phrases phrase-coverage settings-tokens skill-prose strip-yaml-comment; do
+  [[ -r "$SCRIPT_DIR/awk/$program.awk" ]] && continue
+  printf 'Error: cannot read %s, so no skill was checked. Restore the skill-quality plugin folder with its scripts/awk files, then run this again.\n' "$SCRIPT_DIR/awk/$program.awk" >&2
+  exit 2
+done
 
 usage() {
   cat <<'EOF'
@@ -1221,29 +1226,7 @@ section_block() {
 }
 
 bullet_shapes() {
-  awk -v tok="$SKILL_TOKEN" '
-    function flush(   rest, n, lead, t) {
-      if (b == "") return
-      n = 0; rest = b; lead = ""; split("", seen)
-      while (match(rest, tok)) {
-        t = substr(rest, RSTART, RLENGTH)
-        if (n == 0 && !(t in seen)) lead = substr(rest, 1, RSTART - 1)
-        if (!(t in seen)) { seen[t] = 1; n++ }
-        rest = substr(rest, RSTART + RLENGTH)
-      }
-      if (n == 0) notoken++
-      else {
-        if (n > 1) multi++
-        sub(/^- /, "", lead)
-        if (lead !~ /[[:alnum:]][^:]*:[[:space:]]/) nolead++
-      }
-      if (tolower(b) ~ /unsure/ && b ~ /\/session-flow:workflow/) filler++
-      b = ""
-    }
-    /^- / { flush(); b = $0; next }
-    /^[[:space:]]+[^[:space:]]/ { if (b != "") b = b " " $0; next }
-    { flush() }
-    END { flush(); print notoken + 0, multi + 0, nolead + 0, filler + 0 }'
+  awk -v tok="$SKILL_TOKEN" -f "$SCRIPT_DIR/awk/bullet-shapes.awk"
 }
 
 next_hit() {

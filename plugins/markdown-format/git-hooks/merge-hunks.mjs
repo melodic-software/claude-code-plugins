@@ -160,13 +160,13 @@ function mergeLineByLine(hunk, merge, { originalLines, fixedLines, ranges }) {
   const { oldStart, oldCount, oldIndex, newIndex } = hunk;
   let hasApplied = false;
   let hasSkipped = false;
-  merge.chunks.push(...originalLines.slice(merge.copied, oldIndex));
+  merge.chunks.push(originalLines.slice(merge.copied, oldIndex));
   for (let at = 0; at < oldCount; at++) {
     const originalLine = originalLines[oldIndex + at];
     const fixedLine = fixedLines[newIndex + at];
     const isChanged = !originalLine.equals(fixedLine);
     const isTouched = isInRanges(ranges, oldStart + at);
-    merge.chunks.push(isTouched ? fixedLine : originalLine);
+    merge.chunks.push([isTouched ? fixedLine : originalLine]);
     hasApplied ||= isTouched && isChanged;
     hasSkipped ||= !isTouched && isChanged;
     if (isTouched || !isChanged) {
@@ -186,8 +186,8 @@ function mergeWholeHunk(hunk, merge, { originalLines, fixedLines }) {
     merge.lineMap[merge.fixed++] = merge.written++;
   }
   merge.chunks.push(
-    ...originalLines.slice(merge.copied, oldIndex),
-    ...fixedLines.slice(newIndex, newIndex + newCount),
+    originalLines.slice(merge.copied, oldIndex),
+    fixedLines.slice(newIndex, newIndex + newCount),
   );
   merge.copied = oldIndex + oldCount;
   merge.applied++;
@@ -223,7 +223,7 @@ function mergeHunks(hunks, texts) {
   while (merge.fixed <= fixedLines.length) {
     merge.lineMap[merge.fixed++] = merge.written++;
   }
-  merge.chunks.push(...originalLines.slice(merge.copied));
+  merge.chunks.push(originalLines.slice(merge.copied));
   return merge;
 }
 
@@ -246,7 +246,7 @@ function mergeFile(pair, ranges) {
   const texts = { originalLines: splitLines(original), fixedLines: splitLines(fixed), ranges };
   const { chunks, lineMap, applied, skipped } = mergeHunks(readHunks(pair), texts);
   reportSkipped(pair.file, skipped);
-  const merged = Buffer.concat(chunks);
+  const merged = Buffer.concat(chunks.flat());
   if (applied > 0 && !merged.equals(original)) {
     writeFileSync(pair.originalPath, merged);
   }

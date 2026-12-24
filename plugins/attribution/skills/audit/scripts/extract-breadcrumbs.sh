@@ -3,6 +3,10 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+if [[ ! -r "$SCRIPT_DIR/extract-breadcrumbs.awk" ]]; then
+  echo "extract-breadcrumbs.sh: cannot read $SCRIPT_DIR/extract-breadcrumbs.awk" >&2
+  exit 2
+fi
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 

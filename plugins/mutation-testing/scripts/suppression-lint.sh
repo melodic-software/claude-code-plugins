@@ -253,7 +253,7 @@ for record in "${records[@]}"; do
   [[ -r "$path" ]] || die "record is not readable: $record"
 
   stream="$(find_refused_mapping "$path")"
-  [[ -n "$stream" ]] || stream="$(parse_record "$path")"
+  [[ -n "$stream" ]] || stream="$(parse_record "$path")" || die "cannot parse $record"
   if grep -q "^F$TAB" <<<"$stream"; then
     printf '%s\n' "$stream" | sed -n "s/^F$TAB/unparseable: /p" >&2
     die "cannot grade $record"

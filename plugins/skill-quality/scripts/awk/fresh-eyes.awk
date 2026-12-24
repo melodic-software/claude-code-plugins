@@ -66,7 +66,7 @@ fe_fence { next }
     fe_blank = 0
   }
   fe_bt_ambig = (index(line, "`") > 0)
-  fe_esc_ambig = (index(line, "\\<") > 0)
+  fe_esc_ambig = (index(line, "\\<") > 0) # portability-ok: index() for literal backslash+less-than, not a GNU grep word boundary
   fe_line_ambig = (fe_icode || fe_bt_ambig || fe_esc_ambig)
   dir_rest = line
   while (match(dir_rest, /<!--[ \t]*fresh-eyes-exempt([ \t]|:|-->)/)) {

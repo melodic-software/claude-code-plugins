@@ -471,6 +471,11 @@ else
   fail "an unusable verdict prints no verification= line: $out"
 fi
 
+mkdir -p "$WORK/partial"
+cp "$SUT" "$WORK/partial/"
+SUT="$WORK/partial/check-dispatch-artifact.sh" \
+  run_raw 2 "a copy without its awk program cannot grade" "$ledgered" --index-name RESEARCH.md
+
 run_raw 0 "--help exits 0" --help
 stdout_raw 0 'Deterministic acceptance gate' "--help prints the header" --help
 stdout_raw 0 '--index-name' "--help documents the required index name" --help

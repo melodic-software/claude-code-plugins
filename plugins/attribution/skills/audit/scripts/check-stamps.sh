@@ -3,8 +3,9 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-if [[ ! -r "$SCRIPT_DIR/lib.sh" ]]; then
-  echo "check-stamps.sh: cannot read $SCRIPT_DIR/lib.sh" >&2
+for needed in lib.sh check-stamps.awk; do
+  [[ -r "$SCRIPT_DIR/$needed" ]] && continue
+  echo "check-stamps.sh: cannot read $SCRIPT_DIR/$needed" >&2
   for arg in "$@"; do
     if [[ "$arg" == "--show-config" ]]; then
       echo "detector unavailable"
@@ -12,7 +13,7 @@ if [[ ! -r "$SCRIPT_DIR/lib.sh" ]]; then
     fi
   done
   exit 2
-fi
+done
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 

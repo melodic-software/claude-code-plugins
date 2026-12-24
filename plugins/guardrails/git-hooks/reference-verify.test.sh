@@ -323,6 +323,7 @@ plugin_copy() {
   mkdir -p "$1/hooks" "$1/git-hooks"
   ln -s "$PLUGIN/lib" "$1/lib"
   ln -s "$CHECK" "$1/git-hooks/reference-verify.sh"
+  ln -s "$HERE/reference-verify-report.awk" "$1/git-hooks/reference-verify-report.awk"
   for f in "$PLUGIN"/hooks/*; do ln -s "$f" "$1/hooks/${f##*/}"; done
 }
 plugin_copy "$WORK/broken"
@@ -340,6 +341,17 @@ err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$tip" "$p
   bash "$WORK/no-guards/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
 expect "a missing run-guards.sh fails the check and says nothing was checked" "1|yes" \
   "$?|$(grep -qF 'run-guards.sh is missing, so nothing was checked' <<<"$err" && echo yes)"
+
+new_repo
+printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+commit_all bogus
+plugin_copy "$WORK/no-report"
+rm "$WORK/no-report/git-hooks/reference-verify-report.awk"
+expect "a finding that cannot be listed still fails the push, naming the file" "1|yes" "$(
+  err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$BASE" |
+    bash "$WORK/no-report/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+  printf '%s|%s' "$?" "$(grep -qE '^run\.sh:3: reference-verify: awk exited [0-9]+ while listing' <<<"$err" && echo yes)"
+)"
 
 new_repo
 git -C "$REPO" checkout -q -b side

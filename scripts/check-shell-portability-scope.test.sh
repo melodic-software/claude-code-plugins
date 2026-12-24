@@ -23,21 +23,24 @@ add_command() {
   printf '%s\nstat -c %%Y f\n' "$2" >"$fx/$1"
 }
 
-scanned=(bin/env-bash bin/env-split bin/posix bin/dash bin/crlf bin/library.bash)
+scanned=(bin/env-bash bin/env-split bin/posix bin/dash bin/crlf bin/library.bash plugins/a/scripts/report.awk plugins/a/scripts/report.jq)
 add_command bin/env-bash '#!/usr/bin/env bash'
 add_command bin/env-split '#!/usr/bin/env -S bash -eu'
 add_command bin/posix '#!/bin/sh'
 add_command bin/dash '#! /bin/dash -e'
 add_command bin/crlf $'#!/bin/sh\r'
 add_command bin/library.bash '# shellcheck shell=bash'
+add_command plugins/a/scripts/report.awk 'BEGIN { exit }'
+add_command plugins/a/scripts/report.jq '.'
 
-skipped=(bin/node-tool bin/no-shebang bin/template.tmpl third-party/vendor/upstream third-party/vendor/upstream.bash plugins/a/evals/stub)
+skipped=(bin/node-tool bin/no-shebang bin/template.tmpl third-party/vendor/upstream third-party/vendor/upstream.bash plugins/a/evals/stub plugins/a/evals/grade.awk)
 add_command bin/node-tool '#!/usr/bin/env node'
 add_command bin/no-shebang 'plain text'
 add_command bin/template.tmpl '#!/bin/sh'
 add_command third-party/vendor/upstream '#!/bin/sh'
 add_command third-party/vendor/upstream.bash '# shellcheck shell=bash'
 add_command plugins/a/evals/stub '#!/bin/sh'
+add_command plugins/a/evals/grade.awk 'BEGIN { exit }'
 
 git_test_config "$fx" add -A
 git_test_config "$fx" commit -q -m commands

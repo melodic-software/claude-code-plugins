@@ -445,5 +445,22 @@ expect "paired move-and-delete hunk does not delete a staged heading when its in
 expect_blob "paired move-and-delete case: staged heading and untouched duplicate blank stay intact in the index" "$WANT_MOVE" :a.md
 expect_file "paired move-and-delete case: work tree keeps the staged heading intact" "$WANT_MOVE" "$REPO/a.md"
 
+LONG="$WORK/long"
+mkdir -p "$LONG/fixed"
+awk 'BEGIN { for (i = 1; i <= 200000; i++) print "line " i }' >"$LONG/a.md"
+sed '1s/$/ fixed/' "$LONG/a.md" >"$LONG/fixed/a.md"
+cp "$LONG/fixed/a.md" "$LONG/want.md"
+printf 'a.md\t1\t1\n' >"$LONG/ranges"
+printf '0\0a.md\0' >"$LONG/pairs"
+printf 'a.md:200000: last\n' >"$LONG/findings"
+expect "a 200,000-line file merges" "0|a.md:200000: last" "$(
+  cd "$LONG" && node "$HERE/merge-hunks.mjs" ranges pairs findings mapped fixed 2>&1
+  echo "$?|$(cat mapped)"
+)"
+expect "the merged long file holds the fix and every other line" 0 "$(
+  cmp -s "$LONG/a.md" "$LONG/want.md"
+  echo $?
+)"
+
 echo "format: $PASS passed, $FAIL failed"
 ((FAIL == 0))

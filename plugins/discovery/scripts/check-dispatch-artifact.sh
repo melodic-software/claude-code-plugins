@@ -146,7 +146,10 @@ if [[ ! -s "$index" ]]; then
   reject "$index" "index is empty: $index"
 fi
 
-slot_state="$(awk -f "$opt_value_dir/slot-state.awk" "$index" "$index")"
+slot_state="$(awk -f "$opt_value_dir/slot-state.awk" "$index" "$index")" || {
+  echo "error: cannot read the run status of $index" >&2
+  exit 2
+}
 if [[ "$slot_state" == "in-progress" ]]; then
   reject "$index" "index is still marked Run status: in progress; the run stopped before its final write: $index"
 fi

@@ -441,6 +441,11 @@ run 2 "an unknown argument is refused" --nope "$valid"
 run 2 "--kinds with no file is a usage error" --kinds
 run 2 "an unreadable vocabulary table fails closed" --kinds "$WORK/no-such-table.md" "$valid"
 run 2 "a vocabulary table with no kinds fails closed" --kinds "$norecord" "$valid"
+mkdir -p "$WORK/partial"
+cp "$SUT" "$WORK/partial/"
+SUT="$WORK/partial/suppression-lint.sh" \
+  run 2 "a copy without its awk program fails closed" --kinds "$SCRIPT_DIR/../skills/principles/reference/scaling-and-suppression.md" "$valid"
+has "cannot parse $valid" "the refusal names the record"
 run 0 "--help exits clean" --help
 has "suppression-lint.sh <record>" "--help prints the usage block"
 has "no digest tool." "--help prints the exit codes"
