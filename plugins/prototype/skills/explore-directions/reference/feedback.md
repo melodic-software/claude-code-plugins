@@ -2,7 +2,7 @@
 
 When the person wants to pin notes to parts of the mockup and send them to this session, serve the
 mockup through the notes host. The parts, their trust rules and the note contract are
-`docs/contracts/ui-feedback/README.md` in the marketplace repository; this plugin carries its
+`lib/references/ui-feedback.md` in the marketplace repository; this plugin carries its
 copies in `<plugin-root>/notes-bridge/`. The `file://` page stays the default and keeps its copy-out
 terminator: opened from `file://`, no notes reach the session.
 

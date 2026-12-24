@@ -50,7 +50,7 @@ On the first run that needs the packages, the component copies `package.json` an
   the lockfile means a plugin update that changes it installs beside the old set rather than
   mutating a directory a running session may be using. This is a machine-wide cache keyed by
   content, so the per-project report keying in
-  [`lib/state-key.sh`](../../../lib/state-key.sh) does not apply to it.
+  [`lib/state-key.sh`](../state-key.sh) does not apply to it.
 - **Atomic:** install into a sibling directory and rename it into place, so an interrupted install
   leaves nothing that looks complete and two concurrent first runs end with one good directory.
 - **Readiness is a load probe, not a version check.** Start the dependency and have it answer (for
@@ -170,14 +170,14 @@ or script runs it on its own.
 
 No interpreter at the floor, no pip, no network, a hash mismatch, or a set that does not import:
 the hook emits a notice on both channels (`systemMessage` and `additionalContext`, per
-[hook-observability](../../../lib/references/hook-observability.md)) with the reason and one repair line, which
+[hook-observability](hook-observability.md)) with the reason and one repair line, which
 is the installer run in the foreground with the same interpreter and data directory (POSIX shell,
 or Windows PowerShell 5.1 on Windows, as in Rule 3). The hook exits
 0, so a failed install never blocks the session, and it leaves no partial directory. A launcher run
 with no installed set prints the same line and exits 2. Neither falls back to another interpreter's
 packages, installs on its own, or reports a partial result as complete. In an interactive session
 the agent offers to run the repair line and runs it on the user's yes, per
-[When a check fails](../../../lib/references/prerequisites.md#when-a-check-fails-offer-the-fix-run-it-on-a-yes).
+[When a check fails](prerequisites.md#when-a-check-fails-offer-the-fix-run-it-on-a-yes).
 
 A stamped set that breaks surfaces when a skill runs, not at session start. The launcher drops the
 ready stamp and prints the repair line both for a missing set and when a script exits non-zero
@@ -224,5 +224,11 @@ Each row is a verification record: re-read its basis before acting on it.
   server, formerly a committed bundle, installs on first launch under this rule.
 - [#5844](https://github.com/melodic-software/claude-code-plugins/issues/5844): the Python section and
   its `animation` reference implementation (spec container #5835, item A3).
-- [`lib/state-key.sh`](../../../lib/state-key.sh): how reports, not
+- [`lib/state-key.sh`](../state-key.sh): how reports, not
   dependencies, are keyed per project under the same directory.
+
+## Named readers
+
+- `lib/pydeps.py` (shared-copied to `animation`, `explainer-video`, `speech`)
+- `docs/contracts/prerequisites/README.md`, `docs/migration-playbook.md`
+- `plugins/app-control/reference/control-skill-driver.md`, `plugins/speech/README.md`, `plugins/testing/skills/check-visual-parity/SKILL.md`

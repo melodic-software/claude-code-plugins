@@ -360,7 +360,7 @@ Adoption gate, applied per mechanism: adopt a native mechanism when it
 
 Never custom-build what a fitting native mechanism already covers; retire the custom channel when a
 native one matures into fitness. For a component that overlaps one, apply the
-[keep or retire tests](contracts/seam-phrasing/README.md#keep-or-retire-an-overlapping-component).
+[keep or retire tests](../lib/references/seam-phrasing.md#keep-or-retire-an-overlapping-component).
 
 A mod is the native in-process surface. When a behavior needs session events, a context line Claude
 reads beside a tool result, or something drawn in the interface, choose a mod over a status-line tee
@@ -954,7 +954,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Hook enablement: an on/off setting for every hook | `lib/hook-enabled.{sh,mjs}`, `lib/mod-hook-enabled.ts`, `scripts/list-hook-enablement-gaps.sh`, and `scripts/plugin-contracts/hook-enablement-and-keying.mjs` |
 | Permission-rule hygiene | [`lib/references/permission-rule-hygiene.md`](../lib/references/permission-rule-hygiene.md) |
 | Plugin-data report keying, retention, and overwrite | `lib/state-key.sh` and `scripts/plugin-contracts/hook-enablement-and-keying.mjs` |
-| On-demand dependencies (pinned lockfile, `npm ci` into the plugin data directory, no vendored bundles) | [`docs/contracts/on-demand-dependencies/`](contracts/on-demand-dependencies/README.md) |
+| On-demand dependencies (pinned lockfile, `npm ci` into the plugin data directory, no vendored bundles) | [`lib/references/on-demand-dependencies.md`](../lib/references/on-demand-dependencies.md) |
 | Prerequisites: the `prerequisites.json` schema, the `lib/prerequisites.mjs` checker, and the undeclared-tool gate | [`lib/references/prerequisites.md`](../lib/references/prerequisites.md) |
 | Repository standards index | [`docs/contracts/standards/`](contracts/standards/README.md) |
 | Enforcement ladder: the rung order, each reader's selection rule, and where boundary rules live | [`docs/contracts/enforcement-ladder/`](contracts/enforcement-ladder/README.md), with generated plugin copies |
@@ -968,7 +968,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Skill invocation-context rubric (`context: fork`, background posture) | [`lib/references/invocation-context.md`](../lib/references/invocation-context.md) |
 | Skill argument shape and `argument-hint` string style | `scripts/plugin-contracts/argument-hint.mjs` and `/playbooks:skill-authoring` |
 | Plugin names and `userConfig` option text (titles, descriptions, types) | `scripts/plugin-contracts/option-naming.mjs` and [`schemas/plugin-option-naming/shared-options.json`](../schemas/plugin-option-naming/shared-options.json) |
-| Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`docs/contracts/seam-phrasing/`](contracts/seam-phrasing/README.md) |
+| Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`lib/references/seam-phrasing.md`](../lib/references/seam-phrasing.md) |
 | Routing as data: route rows, detection by name, team routing layer, degradation | [`lib/references/routing-as-data.md`](../lib/references/routing-as-data.md) |
 | Loop-lane topology, escalation, capability tiers, loop invariants | [`docs/contracts/loop-lane/`](contracts/loop-lane/README.md) |
 | PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`lib/references/pr-pipeline.md`](../lib/references/pr-pipeline.md) |
@@ -977,7 +977,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Finding suppression (deliberately-kept audit findings) | [`docs/contracts/finding-suppression/`](contracts/finding-suppression/README.md) |
 | Liveness assertion (false-green / healthy-while-dead surfaces) | [`lib/references/liveness-assertion.md`](../lib/references/liveness-assertion.md) |
 | Detector findings (non-fanout producers reaching the apply relay) | [`docs/contracts/detector-findings/`](contracts/detector-findings/README.md) |
-| Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`docs/contracts/candidate-handoff/`](contracts/candidate-handoff/README.md) |
+| Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`lib/references/candidate-handoff.md`](../lib/references/candidate-handoff.md) |
 | Fresh-eyes declaration pattern contract | `/skill-quality:check`, which owns and enforces the declaration spec |
 | How to read an upstream page, and what an absence claim needs | [`docs/official-docs.md`](official-docs.md#reading-a-page) |
 | Windows path emission across the Git Bash → native boundary | [`lib/references/windows-path-emit.md`](../lib/references/windows-path-emit.md) |
@@ -986,14 +986,14 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Always-on hook cost ceiling | [`lib/references/hook-budget.md`](../lib/references/hook-budget.md) |
 | Untrusted-content framing contract | [`docs/contracts/untrusted-content/`](contracts/untrusted-content/README.md) |
 | Running reviewed code: the two consent forms, the unattended test, the downstream-probe exclusion, evidence labels and the refute-gate prompt | [`docs/contracts/run-reviewed-code/`](contracts/run-reviewed-code/README.md), with generated copies in the bugs and review plugins |
-| Record bundle: a markdown record with its diagrams and media, views kept outside | [`docs/contracts/record-bundle/`](contracts/record-bundle/README.md) |
-| Reply affordance on decision-collecting artifacts | [`docs/contracts/rendered-views/README.md`](contracts/rendered-views/README.md#reply-affordance-rule) |
-| Export button on interactive HTML artifacts | [`docs/contracts/rendered-views/README.md`](contracts/rendered-views/README.md#export-button-rule) |
+| Record bundle: a markdown record with its diagrams and media, views kept outside | [`lib/references/record-bundle.md`](../lib/references/record-bundle.md) |
+| Reply affordance on decision-collecting artifacts | [`lib/references/rendered-views.md`](../lib/references/rendered-views.md#reply-affordance-rule) |
+| Export button on interactive HTML artifacts | [`lib/references/rendered-views.md`](../lib/references/rendered-views.md#export-button-rule) |
 | Retired-convention detection and cleanup (manifest + shared helper) | [`lib/references/retired-conventions.md`](../lib/references/retired-conventions.md) |
 | Recommendation basis: grounding bar, `Basis:` label, and old → new → why re-statement | [`lib/references/recommendation-basis.md`](../lib/references/recommendation-basis.md) |
 | Authoring formats: acceptance-criteria format and diagram dialect by artifact kind, read by `/planning:interview`, `/planning:prd`, and `/planning:design` | [`lib/references/authoring-formats.md`](../lib/references/authoring-formats.md) |
 | Async round presentation: a waiting round is never re-sent; a returned result re-sends only the item it changed | [`lib/references/async-round-presentation.md`](../lib/references/async-round-presentation.md) |
-| UI feedback on non-final UIs: the sandboxing host page, frame helper, note and controls schemas, and notes bridge app in `lib/ui-feedback/` | [`docs/contracts/ui-feedback/`](contracts/ui-feedback/README.md) |
+| UI feedback on non-final UIs: the sandboxing host page, frame helper, note and controls schemas, and notes bridge app in `lib/ui-feedback/` | [`lib/references/ui-feedback.md`](../lib/references/ui-feedback.md) |
 
 ## Cross-platform contract
 
@@ -1183,7 +1183,7 @@ the verdict is high-stakes and correlated blind spots are the risk, a checkpoint
 cross-vendor advisor **when one is enabled and set up**, for example the `external-agents` plugin's Codex skill, when its documented surface can take this artifact, invoked per its own docs, with the fresh-context same-vendor subagent as the
 stated fallback, never a route to a command that may not resolve. That reference is optional
 collaboration, so it carries the presence-gate-plus-fallback shape
-([seam phrasing](contracts/seam-phrasing/README.md)) at each site that instructs it; an advisor
+([seam phrasing](../lib/references/seam-phrasing.md)) at each site that instructs it; an advisor
 plugin external to this marketplace is never a manifest dependency. Invocation mechanics such as
 synchronous waiting, diff-base selection, and which artifacts a surface can judge are the advisor
 plugin's own documentation's concern. A checkpoint site names the capability and the fallback,
@@ -1236,7 +1236,7 @@ the worker is a non-fork subagent, chosen for the independence a
 subagent, fetch <https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents>
 live). A skill may prefer an enabled **named agent** on the next rung,
 but only when the named-agent bar below is met, and the site always states the generic fallback
-(presence-gate-plus-fallback, [seam phrasing](contracts/seam-phrasing/README.md)). The top rung, for
+(presence-gate-plus-fallback, [seam phrasing](../lib/references/seam-phrasing.md)). The top rung, for
 high-stakes verdicts where correlated model blind spots are the risk, is a **cross-vendor advisor**
 when one is enabled, on the same presence-gate shape with the same generic fallback.
 

@@ -2,8 +2,8 @@
 
 `~/.config/fleet/fleet.json` lists the machines in one person's fleet and how to reach the Claude
 Code lanes on each. The fleet plugin's SessionStart peer list reads it to run
-`claude agents --json` on every lane it can reach. Schema: [schema.json](../../../schemas/fleet-manifest/schema.json) (JSON Schema
-draft 2020-12). Decision: [ADR 0135](../../adr/0135-read-the-fleet-from-a-rendered-manifest-whose-contract-this-repository-owns.md).
+`claude agents --json` on every lane it can reach. Schema: [schema.json](../../schemas/fleet-manifest/schema.json) (JSON Schema
+draft 2020-12). Decision: [ADR 0135](../../docs/adr/0135-read-the-fleet-from-a-rendered-manifest-whose-contract-this-repository-owns.md).
 
 This is not `~/.config/fleet/FLEET.md`, the prose fleet description `/fleet:reach` reads.
 
@@ -121,3 +121,8 @@ known-hosts configuration, and sign-in stays with ssh.
 
 Any change to the fields, including a new one, raises `version` by one, since every object rejects
 unknown properties.
+
+## Named readers
+
+- `schemas/fleet-manifest/schema.json`, `docs/adr/0135-read-the-fleet-from-a-rendered-manifest-whose-contract-this-repository-owns.md`
+- `plugins/fleet/README.md`, `plugins/fleet/hooks/peer-list.test.mjs`

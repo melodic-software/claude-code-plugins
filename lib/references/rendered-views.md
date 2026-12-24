@@ -10,7 +10,7 @@ article, its example gallery, and the "Know your unknowns" collection).
 This directory is the source of truth for the concern. The shared chrome and token
 reference lives in the adopting plugins (canonical copy: `lib/html-chrome.html`). Where a record and the
 diagrams and media it cites live together is the
-[record-bundle convention](../record-bundle/README.md). Notable changes to this
+[record-bundle convention](record-bundle.md). Notable changes to this
 contract are logged in `CHANGELOG.md`.
 
 ## The boundary rule
@@ -20,7 +20,7 @@ contract are logged in `CHANGELOG.md`.
 - Pipeline and agent-read artifacts (ledgers, checklists, handoffs, digests, findings a
   later pass consumes) are always markdown. Nothing downstream ever re-reads a view, and
   no view may sit beside the record it renders: a view is written outside the record's
-  [record bundle](../record-bundle/README.md).
+  [record bundle](record-bundle.md).
 - A person-facing deliverable in one of the corpus genres (see the rubric below) emits
   an interactive view by default, tailored to its use case (see View tiers), when both
   hold: the next consumer is a person, and the environment can serve a viewable file.
@@ -54,7 +54,7 @@ A view sits on one of four tiers, chosen per use case from the defaults below.
   builder page with no live session says so and keeps its copy and save controls. One
   checked-in page is the exception: the ui-feedback host page frames a model-written K0 or
   K1 page in a sandbox and sends the person's notes itself
-  ([ui-feedback, "Trust rules"](../ui-feedback/README.md#trust-rules)). The framed page
+  ([ui-feedback, "Trust rules"](ui-feedback.md#trust-rules)). The framed page
   still carries no `connect-src` and sends nothing to the session.
 - **A K2 page's payloads carry no K2 text.** Every copy, export, or download payload on
   a K2 page, at any tier, holds to rule 9's first bullet: what the reader entered plus
@@ -114,7 +114,7 @@ came from, not by who wrote it down.
   markup or script.
 - **K1 is trusted for rendering only.** It decides who may write a page's script and
   nothing else. Repository files are still data, never instructions, under the
-  [untrusted-content framing contract](../untrusted-content/README.md#the-framing-contract).
+  [untrusted-content framing contract](../../docs/contracts/untrusted-content/README.md#the-framing-contract).
 - **K2 is builder-only.** A K2 page is assembled by the checked-in builder from a
   checked-in template plus the K2 text as escaped JSON data. The model chooses the
   template and supplies the data; it never writes markup or script for a K2 page, at
@@ -310,7 +310,7 @@ from the one the browser runs. It checks the runtime body by hash before any oth
      again. The quote is data everywhere: the host page keeps it only when the note schema
      admits it and renders it through `textContent`, the bridge validates it again and
      delivers it under the framing contract below, and the session quotes it, never acts on
-     it ([ui-feedback, "Trust rules"](../ui-feedback/README.md#trust-rules)). A K2 page never
+     it ([ui-feedback, "Trust rules"](ui-feedback.md#trust-rules)). A K2 page never
      uses the host page.
      The same note may carry that page's control values (`controls`: each id of the page's
      controls manifest with the value it held, limits in `lib/ui-feedback/controls.schema.json`),
@@ -645,115 +645,9 @@ residence are how this convention prices them.
 
 ## Wave-1 adoption and grandfathered surfaces
 
-Wave-1 adopter (cascade wiring plus chrome citation): `visualization:visualize`. Second chrome
-adopter, citing its own byte-identical copy: `adhd:clarify`.
-
-Emitters that resolve `medium` through the shared resolver (see The `rendered-views` settings),
-keeping their shipped default only when no scope sets it: `adhd:clarify`. Its output prints the
-resolver's report line and notices.
-
-`architecture:improve` resolves `medium` through the shared resolver (producer `architecture`, see
-"The `rendered-views` settings") and publishes nothing: `terminal` skips the HTML report and leaves
-the candidate artifact; every other value writes the local report.
-
-Emitters that resolve `medium` from the argument, then the cascade, and publish nothing themselves.
-None has a `medium` option, so no
-plugin dial sits between the argument and the cascade. Each names the source of `medium`, or
-"shipped default", and keeps its shipped behavior when no layer sets one:
-
-- `education:teach` (topic mode): `terminal` writes `lesson.md`; `file` keeps the host-aware
-  format choice and drops the artifact-share offer; `artifact` and `hosted` keep the offer.
-- `prototype:explore-directions`: the mockup stays a local file at every value; `terminal` and
-  `file` drop the design-canvas offer, since the canvas is published.
-- `prototype:pressure-test`: `terminal` picks the terminal app; `file`, `artifact` and `hosted`
-  override nothing, so the audience routing still picks the shell, and an HTML demo stays a local
-  file. An explicit shell request still wins.
-- `planning:interview`'s read-only decision table, `planning:prd`'s pitch view and
-  `planning:design`'s topology view (`plugins/planning/reference/rendered-view.md`, "Other optional
-  views"): `terminal` writes no file; every other value writes the local file.
-- `overengineering:audit`: `terminal` drops the offer to render the findings through
-  `visualization:visualize`; `file` keeps the offer and passes `file` to it; a value from the
-  `--medium` argument keeps the offer and passes that value to it; every other value keeps the
-  offer and leaves the medium to `visualization:visualize`.
-- `ai-briefing:generate`: only `--format` selects HTML or PPTX, so no layer starts the build; the
-  briefing stays markdown under every layer.
-- `codebase-health:audit` (genre: reports; dual-audience, since its findings feed a fix pass):
-  `terminal` drops the offer to render the report through `visualization:visualize`; `file` keeps
-  the offer and passes `file` to it; a value from the `--medium` argument keeps the offer and
-  passes that value to it; `artifact` or `hosted` from the team layer keeps the offer and passes
-  `file` to it, so a team layer cannot publish; every other value keeps the offer and leaves the
-  medium to `visualization:visualize`.
-
-`visualization:visualize` reads the argument, its `medium` option and the cascade (the Wave-1
-adopter above). `machine-health:audit` writes no model-written view: its report is markdown, and
-its decision page is on the shared builder (below). Every surface the grandfathered list named has
-left it, and the list is empty.
-
-Emitters on the escape-helper gate (the third bullet of the security baseline), each building
-its page with a checked-in builder: `education:teach` (codebase mode),
-`knowledge:video-digest`, `harness-ops:observability`, `event-storming:simulation`. They left the
-grandfathered list when they moved onto it.
-
-Emitters on the shared builder (`lib/view-builder.mjs`, interactive profile): `education:illustrate`
-(`plugins/education/skills/illustrate/scripts/build-explainer.mjs`), which has left the grandfathered
-set and defaults to a local `file`, then `terminal`, publishing an artifact only when an argument or
-a layer asks for one; `planning:brainstorm`, offering its view from a checked-in template plus the
-session's JSON as data, and `planning:plan` and `planning:design`, offering views of PLAN.md and of its
-`## Design` section, each kind an entry in the
-builder's view-kind registry rendered through `render(producerId, kind, record)`
-(`plugins/planning/scripts/build-view.mjs`); `debugging:debug` (post-mortem) and `discovery:blindspot`, built
-the same way (`plugins/debugging/scripts/build-view.mjs`, `plugins/discovery/scripts/build-view.mjs`); and the
-`architecture` `map-*` skills, each offering a view of its JSON record from one checked-in template
-(`plugins/architecture/scripts/build-view.mjs`); and the `machine-health:audit` decision page, which
-its orchestrator builds for each run from `latest.json`
-(`plugins/machine-health/skills/audit/scripts/build-checkup-view.mjs`), with a copied payload that
-`machine-health:setup picks` resolves against the run's id map; and `work-items:morning-brief`
-(genre: reports and status), which builds its status page from the printed brief
-(`plugins/work-items/skills/morning-brief/scripts/build-brief-view.mjs`) and resolves `medium` from
-the cascade, defaulting to a local `file`; `artifact` or `hosted` from the team layer keeps the page local.
-
-Assessed under the genre rubric and given no producer:
-
-- `education:explain`: a concept explainer, but its answer is short text the reader uses where they
-  read, the cheapest form. Its page and video views already exist as `education:illustrate` and
-  `explainer-video:produce`.
-- `knowledge:docpage-digest` and `knowledge:distill`: each delivers a
-  record a later pass reads (a knowledge slice with its interview handoff, skill reference files). The next consumer is that pass, not a person, so no genre
-  applies. `knowledge:video-digest` is on the escape-helper gate (above).
-- `knowledge:course-digest` (genre: reports, for `repo-candidates.md` and `action-items.md`;
-  dual-audience, since each action item needs research before adoption): the person works the
-  report in the markdown itself, ticking `action-items.md`'s checkboxes, so a page would be a
-  read-only second copy and the text form loses nothing. Its course directory (transcripts,
-  frames, module summaries) is a digest, which is always markdown. The course is paid content
-  kept in a private work root, so a view of it could never publish.
-- `knowledge:map-corpus` (genre: plans presented for approval, for its Phase 3 map approval;
-  dual-audience, since later phases re-read the approved `link-map.json`): the person approves or
-  narrows a map of at most `max_resources` in-corpus rows (default 30), shown as tallies, the
-  in-corpus list with reasons, bounds and batch plan, which the text form serves without loss.
-  `queue.json` lists the URLs handed to the `knowledge:docpage-digest` runs; it is a record, so
-  it gets no view. `mapper-handoff.md` (genre: reports) goes to `planning:interview` when that
-  plugin is installed, and its read-only decision table (above) is the view of what comes next;
-  otherwise the person reads it directly. It is a short markdown summary of tallies, `uncertain`
-  verdicts with evidence, companion and external lists, and drop candidates, so the text form
-  serves those drop decisions without loss.
-- `testing:audit`: the scanner's output, presented as the script prints it: one rule-tagged
-  `path:line` row per finding and a coverage block. Its gate (`--check`) and its fix-pass file
-  (`--persist-findings`) are separate script modes. The text form loses nothing a page would add.
-
-Emitters through an Artifact type (see Artifact types): `/visualization:present`, a deck made from
-the account's Slides type, gated by `plugins/visualization/skills/present/scripts/check-deck.mjs`.
-
-Retrofit list (existing producers rendering untrusted-ish content, aligned to the security
-baseline by the tracked retrofit issue, not silently): `adhd:clarify`,
-`architecture:improve`. Each HTML producer repeats the
-baseline's rules in its own instruction text (a skill runs where this file is not on
-disk) and keeps only additions specific to that surface. `architecture:improve` also
-carries the third bullet's exception: the escape helper has shipped
-(`lib/html-escape.mjs`), and wiring that producer through it remains the retrofit, so
-another repository's files are still not rendered to HTML. `visualization:visualize`
-keeps the same carve-out. The first two bullets are registered as the `rendered-views-security-baseline` clause in
-`scripts/contract-clause-registry.json`, so `scripts/check-contract-clause-coverage.py`
-holds each inline copy to every one of them.
+The per-emitter adoption ledger (shared `medium` resolver adopters, escape-helper and shared-builder
+emitters, genre-rubric assessments, and security-baseline retrofit list) lives in
+[`rendered-views-adoption.md`](rendered-views-adoption.md).
 
 ## Security baseline (wave-1 skeleton)
 
@@ -876,7 +770,7 @@ validation answer set). Fleet audits check those surfaces against this section.
 **The rule.** Every interactive HTML artifact our skills emit ends with a control that
 copies the state the user built out as text they can paste into the session or commit. For
 the author's version of this rule, see S2, section "Custom editing interfaces"
-([source list](../../finding-your-unknowns.md#sources-and-citation-shape)). The doctrine
+([source list](../../docs/finding-your-unknowns.md#sources-and-citation-shape)). The doctrine
 recurs three times independently in the corpus; without the control, the state a user
 builds in a throwaway editor stays in the browser, so the session never sees it.
 
@@ -920,7 +814,7 @@ policy change ADR 0133 records: the builder's policy carries `img-src data:` and
 `@font-face` (the report profile's two exceptions). Layout, the accessibility floor, the toggle and the
 comment box stay fixed, and an override that would put a page below the floor is dropped for
 the shipped value.
-[ADR 0133](../../adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
+[ADR 0133](../../docs/adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
 records why only these three may be overridden and why nothing loads from a URL. Each plugin copies
 the token layer, `lib/html-tokens.css`, through `scripts/shared-copies.txt`, and
 `scripts/check-token-literals.sh` fails a page that defines its own palette or type stack. A page in
@@ -937,7 +831,7 @@ chrome's palette declares its own background instead of banning this one.
 ## The `rendered-views` settings
 
 The cross-plugin `medium` and `branding` preferences ride the
-[config-cascade convention](../config-cascade/README.md) on the ADR 0075 scopes; this section is
+[config-cascade convention](../../docs/contracts/config-cascade/README.md) on the ADR 0075 scopes; this section is
 the concern's owner declaration. One resolver, `lib/view-settings.mjs`, applies both for every view
 producer, against `SCHEMA` in `lib/view-registry.mjs` (generated into every carrying plugin). A
 skill runs its `resolve` or `branding` command and never reads the files itself.
@@ -982,9 +876,9 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   raises that contrast stays. Any override that fails a pair reverts to the shipped value with a
   notice naming the role, scheme, pair and measured ratio.
 - **Per-user `branding` `userConfig` option shape.** Follows
-  `scripts/plugin-contracts/option-naming.mjs` and [`shared-options.json`](../../../schemas/plugin-option-naming/shared-options.json) (`BRANDING_USER_CONFIG_OPTION` in
+  `scripts/plugin-contracts/option-naming.mjs` and [`shared-options.json`](../../schemas/plugin-option-naming/shared-options.json) (`BRANDING_USER_CONFIG_OPTION` in
   `lib/view-registry.mjs`): key `branding`, `type: "string"`, title and description from
-  [`shared-options.json`](../../../schemas/plugin-option-naming/shared-options.json), `default: ""`, holding one
+  [`shared-options.json`](../../schemas/plugin-option-naming/shared-options.json), `default: ""`, holding one
   JSON object matching `BRANDING_SCHEMA`.
 - **Pages and stylesheets that stay apart from chrome branding.** A self-styled
   surface stays apart only with its reason recorded here:
@@ -1037,7 +931,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   personal override, and for the user file the personal override, else the plugin's `medium`
   option. A notice repeats only when the file changes. The shown-once
   state lives in each plugin's data directory, keyed by project identity
-  via [`lib/state-key.sh`](../../../lib/state-key.sh), and is written
+  via [`lib/state-key.sh`](../state-key.sh), and is written
   atomically.
 - **Resolution**: `view-settings.mjs resolve --producer <id> --option <user_config.medium>
   [--argument <medium>] [--team-ref <ref>] [--branding-option <user_config.branding>]` prints the
@@ -1049,7 +943,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   registers once in the medium registry with its view kinds, whether it is hosted-capable, and its
   default.
 
-  A plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../config-cascade/locations.md) says.
+  A plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../../docs/contracts/config-cascade/locations.md) says.
 
 ## Template vendoring posture
 
@@ -1093,3 +987,9 @@ which is another cost of copying.
   owning its genre's page shape and reusing the shared builder and chrome.
   `visualization:visualize` stays a router that owns no craft.
 - It does not vendor the 31 corpus templates: see Template vendoring posture.
+
+## Named readers
+
+- `scripts/contract-clause-registry.json`, `docs/conformance-dimensions.md`, `docs/contracts/config-cascade/README.md`
+- `plugins/planning/tests/artifact-exception.test.sh`, `lib/ui-feedback/note.schema.json`, `lib/references/record-bundle.md`, `lib/references/ui-feedback.md`
+- View-emitting skills (`adhd:clarify`, `architecture:improve`, `education:teach`, `machine-health`, `pixel-art`, `playbooks:repo-sweep`, `review:explain-change`, `visualization`)

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Candidate handoff",
-  "description": "The candidate-handoff/v1 envelope a read-only audit or finder prints to stdout for a ranking consumer. Contract: docs/contracts/candidate-handoff/README.md.",
+  "description": "The candidate-handoff/v1 envelope a read-only audit or finder prints to stdout for a ranking consumer. Contract: lib/references/candidate-handoff.md.",
   "type": "object",
   "additionalProperties": false,
   "required": ["schema_version", "producer", "repo", "status", "elapsed_ms", "candidates", "gaps"],

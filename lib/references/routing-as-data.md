@@ -12,8 +12,8 @@ This doc owns the route-row contract, the detector contract and the team routing
 own:
 
 - **Prose about a route.** How a skill phrases an optional reference to another plugin is
-  [seam-phrasing](../../docs/contracts/seam-phrasing/README.md); how it phrases a reference to a native surface is
-  [the same doc](../../docs/contracts/seam-phrasing/README.md#references-to-claude-codes-own-surfaces).
+  [seam-phrasing](seam-phrasing.md); how it phrases a reference to a native surface is
+  [the same doc](seam-phrasing.md#references-to-claude-codes-own-surfaces).
 - **Layering in general.** [config-cascade](../../docs/contracts/config-cascade/README.md) owns consumer-config
   layers and precedence; this doc applies its rule 5 to the team file.
 - **Each plugin's routes.** Which tools a plugin routes to, its group values and its ranking policy
@@ -169,6 +169,6 @@ a minor bump; docs-only clarification is a patch.
 
 ## Named readers
 
-- `docs/contracts/seam-phrasing/README.md`
+- `lib/references/seam-phrasing.md`
 - `plugins/user-experience/README.md`, `plugins/user-experience/reference/routing.json`
 - `plugins/user-interface/reference/routing.json`

@@ -156,7 +156,7 @@ In every medium the table has numbered rows and these columns.
   too long for a cell, quote its operative clause and point to the original by its `Item`; never
   a lossy summary.
 - **The rendered-views security baseline governs the artifact and local-file media.** It is owned
-  by `docs/contracts/rendered-views/README.md` ("Security baseline") in the marketplace
+  by `lib/references/rendered-views.md` ("Security baseline") in the marketplace
   repository and repeated here because this skill runs where that file is not on disk. Everything copied <!-- contract-restatement-begin: rendered-views-security-baseline -->
   into the page is untrusted data: escape `&`, `<`, `>`, `"`, and `'` in text
   and attribute positions; never interpolate unescaped content into `<script>`

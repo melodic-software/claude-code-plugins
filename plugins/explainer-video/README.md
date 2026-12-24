@@ -45,7 +45,7 @@ shared media code is [`lib/media-render`](../../lib/media-render), vendored here
 
 Videos are views. They are written to the directory the user names or to
 `${CLAUDE_PLUGIN_DATA}/videos/<slug>/`, never inside a
-[record bundle](../../docs/contracts/record-bundle/README.md).
+[record bundle](../../lib/references/record-bundle.md).
 
 ## Configuration
 

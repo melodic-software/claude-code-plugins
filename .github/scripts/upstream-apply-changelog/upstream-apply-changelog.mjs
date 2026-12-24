@@ -54,7 +54,7 @@ const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\
 export const NOMINATION_HOLD =
   "Hold: a replace nomination from the upstream-apply-changelog lane. Keeping or replacing a component is decided by a person, " +
   "or a session acting on the owner's recorded direction, so this issue has no agent-ready path. " +
-  "docs/contracts/seam-phrasing/README.md, \"Keep or retire an overlapping component\", lists the tests; removing this line lifts the hold.";
+  "lib/references/seam-phrasing.md, \"Keep or retire an overlapping component\", lists the tests; removing this line lifts the hold.";
 const ROUTE = {
   issue: "Route: an ordinary issue; intake and review decide any hold.",
   nomination: "Route: an owner decision to keep or replace the component, never lane work.",

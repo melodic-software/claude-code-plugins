@@ -3,7 +3,7 @@
 A record bundle is one folder holding a markdown record and the diagrams and media the
 record cites. It keeps a record and its sources together so they move, review, and
 diff as one unit, and it keeps every rendered view of the record out. The
-[rendered-views convention](../rendered-views/README.md) owns what a view is and how it
+[rendered-views convention](rendered-views.md) owns what a view is and how it
 is emitted; this convention owns where the record and its sources live.
 
 ## What goes in a bundle
@@ -59,3 +59,8 @@ media may stay a single markdown file: a bundle of one file adds nothing.
 A bundle carries no format version. When the layout changes, the change migrates every
 producer and every reader of the old layout at once and updates this document in the
 same pull request.
+
+## Named readers
+
+- `lib/references/rendered-views.md`
+- `plugins/explainer-video/README.md`, `plugins/explainer-video/skills/produce/SKILL.md`

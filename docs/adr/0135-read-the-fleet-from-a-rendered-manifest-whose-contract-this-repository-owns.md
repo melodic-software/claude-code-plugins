@@ -1,6 +1,6 @@
 # Read the fleet from a rendered manifest whose contract this repository owns
 
-The fleet plugin's SessionStart peer list must reach each Claude Code lane with no model in the loop, and a public plugin cannot ship one person's machines. It reads `~/.config/fleet/fleet.json`, a versioned file that the person's own configuration renders for each lane and that holds only what the hook acts on. This repository owns the [contract](../contracts/fleet-manifest/README.md), so the hook does not depend on a format another repository may change.
+The fleet plugin's SessionStart peer list must reach each Claude Code lane with no model in the loop, and a public plugin cannot ship one person's machines. It reads `~/.config/fleet/fleet.json`, a versioned file that the person's own configuration renders for each lane and that holds only what the hook acts on. This repository owns the [contract](../../lib/references/fleet-manifest.md), so the hook does not depend on a format another repository may change.
 
 ## Considered options
 

@@ -76,7 +76,7 @@ is reported and ignored. Lists replace whole. No key is policy-floor: each one o
 reader is offered a view.
 
 Where a built page goes is the `medium` key of the
-[rendered-views concern](../../docs/contracts/rendered-views/README.md#the-rendered-views-settings), not a key
+[rendered-views concern](rendered-views.md#the-rendered-views-settings), not a key
 here. The skill's shipped default is `artifact`, so with no setting deciding `medium` the page is
 published as a private Artifact on claude.ai, but only when the repository's visibility is
 `PUBLIC` and no hunk looks like a credential. Otherwise the page stays a local file and the reader

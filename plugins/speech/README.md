@@ -124,7 +124,7 @@ Word times come from the API's per-character alignment: a word spans its first t
 one. `scripts/check.py`, the read-only report behind `/speech:setup check`, reads it.
 
 The Python packages follow the
-[on-demand dependencies convention](../../docs/contracts/on-demand-dependencies/README.md#python).
+[on-demand dependencies convention](../../lib/references/on-demand-dependencies.md#python).
 `requirements.in` pins them, `requirements.txt` hash-locks every wheel, and the SessionStart hook
 (`install_python_deps_enabled`, off by default) can install them into
 `${CLAUDE_PLUGIN_DATA}/python/<lock hash>-<interpreter>/` with
