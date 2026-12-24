@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/education/.claude-plugin/plugin.json
+# test-scope: plugins/education/.claude-plugin/plugin.json plugins/education/lib/page-test-helpers.mjs
 # Exit 0 clean, 1 findings, 2 environment (node missing).
 set -euo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR
@@ -16,28 +16,22 @@ work="$(mktemp -d)" || exit 2
 trap 'rm -rf "$work"' EXIT
 
 node --input-type=module - "$SCRIPT_DIR" "$work" <<'NODE'
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { spawnSync } from "node:child_process";
 
 const dir = process.argv[2];
 const work = process.argv[3];
 const builderPath = `${dir}/build-lesson.mjs`;
 const { buildLessonPage } = await import(pathToFileURL(builderPath).href);
+const pluginDir = dirname(dirname(dirname(dir)));
 const { escapeHtml, validateRenderedPage } = await import(
-  pathToFileURL(resolve(dirname(dirname(dirname(dir))), "lib/html-escape.mjs")).href
+  pathToFileURL(resolve(pluginDir, "lib/html-escape.mjs")).href
 );
-
-let failed = 0;
-const check = (name, cond, detail) => {
-  if (cond) {
-    console.log(`ok: ${name}`);
-  } else {
-    console.error(`FAIL: ${name}${detail ? ` - ${detail}` : ""}`);
-    failed += 1;
-  }
-};
+const { brandFixture, builderRunner, check } = await import(
+  pathToFileURL(resolve(pluginDir, "lib/page-test-helpers.mjs")).href
+);
+const run = builderRunner(builderPath);
 
 const hostile = [
   "</script><img src=x onerror=alert(1)>",
@@ -89,13 +83,13 @@ const codePage = buildLessonPage({ concept: "C", teach: [{ heading: "h", code: [
 check("a code snippet keeps its line break and escapes markup", codePage.includes("<code class=\"block\">a = 1\nb = &lt;x&gt;</code>"));
 check("an empty model still validates", validateRenderedPage(buildLessonPage({})).ok);
 
-const cli = spawnSync(process.execPath, [builderPath], { input: JSON.stringify(model), encoding: "utf8" });
+const cli = run([], JSON.stringify(model));
 check("the CLI emits the same page as the function", cli.status === 0 && cli.stdout === page, cli.stderr);
-check("invalid JSON exits 2", spawnSync(process.execPath, [builderPath], { input: "{", encoding: "utf8" }).status === 2);
+check("invalid JSON exits 2", run([], "{").status === 2);
 writeFileSync(`${work}/page.html`, page);
-check("--check accepts a builder page", spawnSync(process.execPath, [builderPath, "--check", `${work}/page.html`]).status === 0);
+check("--check accepts a builder page", run(["--check", `${work}/page.html`]).status === 0);
 writeFileSync(`${work}/hand.html`, `<!doctype html><html><head></head><body><h1>${hostile[0]}</h1></body></html>`);
-check("--check flags a hand-written page", spawnSync(process.execPath, [builderPath, "--check", `${work}/hand.html`]).status === 1);
+check("--check flags a hand-written page", run(["--check", `${work}/hand.html`]).status === 1);
 
 const lessons = readFileSync(`${dir}/../context/lessons.md`, "utf8");
 check(
@@ -103,28 +97,8 @@ check(
   lessons.includes("build-lesson.mjs") && lessons.includes("Do not hand-write the HTML"),
 );
 
-const brandRepo = `${work}/brand-repo`;
-const emptyHome = `${work}/empty-home`;
-mkdirSync(`${brandRepo}/docs/conventions`, { recursive: true });
-mkdirSync(`${brandRepo}/assets`, { recursive: true });
-mkdirSync(emptyHome, { recursive: true });
-spawnSync("git", ["init", "-q", brandRepo], { encoding: "utf8" });
-writeFileSync(`${brandRepo}/assets/logo.png`, Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64"));
-writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
-  "branding:",
-  "  palette:",
-  "    light:",
-  '      bg: "#F8F4EC"',
-  '      muted: "#595954"',
-  '      fg: "#CCCCCC"',
-  "  type:",
-  '    sans: "IBM Plex Sans, sans-serif"',
-  "  logo:",
-  '    file: "assets/logo.png"',
-  '    label: "Acme Teach"',
-].join("\n") + "\n");
-const brandEnv = { ...process.env, CLAUDE_PROJECT_DIR: brandRepo, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
-const brandedCli = spawnSync(process.execPath, [builderPath], { input: JSON.stringify(model), encoding: "utf8", env: brandEnv });
+const { brandEnv, optEnv } = brandFixture(work, { logo: ['file: "assets/logo.png"', 'label: "Acme Teach"'] });
+const brandedCli = run([], JSON.stringify(model), brandEnv);
 const brandedPage = brandedCli.stdout;
 check("branded lesson builds and validates", brandedCli.status === 0 && validateRenderedPage(brandedPage).ok, brandedCli.stderr);
 check("branded lesson emits contrast-floor notice on stderr", brandedCli.stderr.includes("notice:") && brandedCli.stderr.includes("fg"));
@@ -138,11 +112,8 @@ check("branded lesson applies tokens, overrides, raster logo slot and enforces f
   brandedPage.includes('class="rv-brand-mark rv-logo"') &&
   brandedPage.includes("Acme Teach") &&
   brandedPage.includes("outline: 3px solid var(--focus)"));
-const optEnv = { ...process.env, CLAUDE_PROJECT_DIR: emptyHome, HOME: emptyHome, USERPROFILE: emptyHome, CLAUDE_PLUGIN_OPTION_BRANDING: "" };
-const optCli = spawnSync(process.execPath, [builderPath, "--branding-option", '{"logo":{"label":"CLI Teach"}}'], { input: JSON.stringify(model), encoding: "utf8", env: optEnv });
+const optCli = run(["--branding-option", '{"logo":{"label":"CLI Teach"}}'], JSON.stringify(model), optEnv);
 check("--branding-option passes userConfig branding into lesson", optCli.status === 0 && validateRenderedPage(optCli.stdout).ok && optCli.stdout.includes("CLI Teach"), optCli.stderr);
-
-if (failed > 0) process.exit(1);
 NODE
 
 echo "build-lesson: all cases passed"
