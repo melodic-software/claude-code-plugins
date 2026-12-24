@@ -21,7 +21,10 @@ import threading
 import time
 import unittest
 import warnings
+from collections.abc import Callable
 from pathlib import Path
+from re import Pattern
+from typing import Any
 from unittest import mock
 
 _SPEC = importlib.util.spec_from_file_location(
@@ -32,7 +35,7 @@ _SPEC.loader.exec_module(observer)
 import claude_cli  # noqa: E402  (observer.py put the plugin scripts dir on sys.path)
 
 
-def make_observer(tmp: Path, **overrides):
+def make_observer(tmp: Path, **overrides: Any) -> Any:
     (tmp / "work").mkdir(exist_ok=True)
     (tmp / "ledger").mkdir(exist_ok=True)
     transcript = tmp / "sess.jsonl"
@@ -56,6 +59,7 @@ def make_observer(tmp: Path, **overrides):
         argv += ["--min-lines", str(overrides.get("min_lines", 0))]
     if "effort" in overrides:
         argv += ["--effort", overrides["effort"]]
+    argv += overrides.get("extra_args", ())
     args = observer.build_parser().parse_args(argv)
     return observer.Observer(args)
 
@@ -836,6 +840,19 @@ class Redaction(unittest.TestCase):
     def test_clean_passthrough(self):
         self.assertEqual(observer._redact("no secrets here"), "no secrets here")
 
+    def assert_prompt(
+        self,
+        patterns: list[Pattern[str]],
+        texts: tuple[str, ...],
+        label_chars: int = 12,
+    ) -> None:
+        for text in texts:
+            with self.subTest(text=text[:label_chars]):
+                start = time.monotonic()
+                for pattern in patterns:
+                    pattern.sub("x", text)
+                self.assertLess(time.monotonic() - start, 1.0)
+
     def test_github_token_pattern_finishes_promptly_on_adversarial_text(self):
         github = [
             p
@@ -843,18 +860,16 @@ class Redaction(unittest.TestCase):
             if marker == "<REDACTED: GitHub token>"
         ]
         self.assertEqual(len(github), 1)
-        for text in (
-            "ghs_1_-" * 50000,
-            "ghs_1_eyJ" * 30000,
-            "ghs_1_eyJa." * 30000,
-            "ghs_1_eyJ-" * 30000,
-            ("ghs_1_eyJ" + "A" * 600) * 1000,
-        ):
-            with self.subTest(text=text[:12]):
-                start = time.monotonic()
-                for pattern in github:
-                    pattern.sub("x", text)
-                self.assertLess(time.monotonic() - start, 1.0)
+        self.assert_prompt(
+            github,
+            (
+                "ghs_1_-" * 50000,
+                "ghs_1_eyJ" * 30000,
+                "ghs_1_eyJa." * 30000,
+                "ghs_1_eyJ-" * 30000,
+                ("ghs_1_eyJ" + "A" * 600) * 1000,
+            ),
+        )
 
     def test_jwt_url_and_email_patterns_finish_promptly_on_adversarial_text(self):
         patterns = [
@@ -868,22 +883,20 @@ class Redaction(unittest.TestCase):
             )
         ]
         self.assertEqual(len(patterns), 4)
-        for text in (
-            "ghs_1_-" * 50000,
-            "ghs_1_eyJa." * 30000,
-            "ghs_1_eyJ-" * 30000,
-            "-eyJ" * 75000,
-            "eyJ" + "A" * 600000,
-            ("eyJ" + "A" * 600) * 1000,
-            ("-eyJ" * 127 + " ") * 600,
-            "a." * 150000,
-            "a." * 32 + "a@" + "a." * 150000,
-        ):
-            with self.subTest(text=text[:12]):
-                start = time.monotonic()
-                for pattern in patterns:
-                    pattern.sub("x", text)
-                self.assertLess(time.monotonic() - start, 1.0)
+        self.assert_prompt(
+            patterns,
+            (
+                "ghs_1_-" * 50000,
+                "ghs_1_eyJa." * 30000,
+                "ghs_1_eyJ-" * 30000,
+                "-eyJ" * 75000,
+                "eyJ" + "A" * 600000,
+                ("eyJ" + "A" * 600) * 1000,
+                ("-eyJ" * 127 + " ") * 600,
+                "a." * 150000,
+                "a." * 32 + "a@" + "a." * 150000,
+            ),
+        )
 
     def test_private_key_pattern_finishes_promptly_on_adversarial_text(self):
         (key,) = (
@@ -892,15 +905,15 @@ class Redaction(unittest.TestCase):
             if marker == "<REDACTED: private key>"
         )
         header = "-----BEGIN a PRIVATE" + " KEY-----"
-        for text in (
-            header * 20000,
-            header + "-----END" * 70000,
-            "-----BEGIN" + "a" * 600000,
-        ):
-            with self.subTest(text=text[:40]):
-                start = time.monotonic()
-                key.sub("x", text)
-                self.assertLess(time.monotonic() - start, 1.0)
+        self.assert_prompt(
+            [key],
+            (
+                header * 20000,
+                header + "-----END" * 70000,
+                "-----BEGIN" + "a" * 600000,
+            ),
+            label_chars=40,
+        )
 
     def test_bounded_patterns_still_redact_realistic_secrets(self):
         r = observer._redact
@@ -1117,13 +1130,18 @@ class PidAlive(unittest.TestCase):
             self.assertFalse(observer._pid_alive(12345))
 
 
-PRODUCED_RUN = json.loads(
+PRODUCED_RUN: dict[str, Any] = json.loads(
     Path(__file__)
     .with_name("fixtures")
     .joinpath("claude-p-result.json")
     .read_text(encoding="utf-8")
 )
 COMPLETED_RUN = dict(PRODUCED_RUN, result="### Checkpoint findings\n\nok")
+MANIFEST_USER_CONFIG: dict[str, Any] = json.loads(
+    (observer._PLUGIN_DIR / ".claude-plugin" / "plugin.json").read_text(
+        encoding="utf-8"
+    )
+)["userConfig"]
 DEFAULT_RUN_META: dict[str, object] = {
     "model": observer.user_config_default("observer_analysis_model"),
     "effort": observer.user_config_default("observer_analysis_effort"),
@@ -1143,16 +1161,26 @@ PRODUCED_RUN_RECORD: dict[str, object] = {
 }
 
 
+def read_json(path: Path) -> dict[str, Any]:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def ready_observer(tmp: Path, lines: int = 1, **overrides: Any) -> Any:
+    ob = make_observer(tmp, analysis=True, **overrides)
+    ob.obs_path.write_text('{"t":"user"}\n' * lines, encoding="utf-8")
+    return ob
+
+
 def without_at(run: dict) -> dict:
     return {k: v for k, v in run.items() if k != "at"}
 
 
 @contextlib.contextmanager
 def fake_analysis_run(
-    captured: dict,
+    captured: dict[str, Any],
     version: tuple[int, int, int] | None = (2, 1, 259),
     stdout: str | None = None,
-    on_run=None,
+    on_run: Callable[[], None] | None = None,
 ):
     """Drive `_run_analysis` against a stubbed `claude -p`, recording the call.
 
@@ -1271,9 +1299,7 @@ class LedgerAndRetention(unittest.TestCase):
 
     def test_analysis_command_is_tool_restricted(self):
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="tr")
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            ob = ready_observer(Path(d), session_id="tr")
             captured: dict = {}
             with fake_analysis_run(captured):
                 self.assertTrue(ob._run_analysis())
@@ -1289,9 +1315,7 @@ class LedgerAndRetention(unittest.TestCase):
     def test_permission_prompts_flag_needs_a_cli_that_knows_it(self):
         for version in (None, (2, 1, 258)):
             with tempfile.TemporaryDirectory() as d:
-                tmp = Path(d)
-                ob = make_observer(tmp, analysis=True, session_id="pp")
-                ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+                ob = ready_observer(Path(d), session_id="pp")
                 captured: dict = {}
                 with fake_analysis_run(captured, version=version):
                     self.assertTrue(ob._run_analysis())
@@ -1303,9 +1327,7 @@ class LedgerAndRetention(unittest.TestCase):
 
     def test_analysis_subprocess_encoding_and_creationflags(self):
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="enc")
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            ob = ready_observer(Path(d), session_id="enc")
             captured: dict = {}
             with fake_analysis_run(captured):
                 self.assertTrue(ob._run_analysis())
@@ -1318,9 +1340,7 @@ class LedgerAndRetention(unittest.TestCase):
 
     def test_analysis_unavailable_retains(self):
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True)
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            ob = ready_observer(Path(d))
             orig = observer._find_claude
             observer._find_claude = lambda: None
             try:
@@ -1330,16 +1350,12 @@ class LedgerAndRetention(unittest.TestCase):
             self.assertTrue(ob.obs_path.exists())
 
     def test_unset_model_and_effort_come_from_the_manifest(self):
-        manifest_path = observer._PLUGIN_DIR / ".claude-plugin" / "plugin.json"
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))["userConfig"]
         for overrides, effort in (
-            ({}, manifest["observer_analysis_effort"]["default"]),
+            ({}, MANIFEST_USER_CONFIG["observer_analysis_effort"]["default"]),
             ({"effort": "high"}, "high"),
         ):
             with tempfile.TemporaryDirectory() as d:
-                tmp = Path(d)
-                ob = make_observer(tmp, analysis=True, session_id="ef", **overrides)
-                ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+                ob = ready_observer(Path(d), session_id="ef", **overrides)
                 captured: dict = {}
                 with (
                     mock.patch.dict(os.environ, {"CLAUDE_CODE_EFFORT_LEVEL": "max"}),
@@ -1351,7 +1367,7 @@ class LedgerAndRetention(unittest.TestCase):
                 self.assertEqual(cmd[cmd.index("--effort") + 1], effort)
                 self.assertEqual(
                     cmd[cmd.index("--model") + 1],
-                    manifest["observer_analysis_model"]["default"],
+                    MANIFEST_USER_CONFIG["observer_analysis_model"]["default"],
                 )
                 settings = json.loads(cmd[cmd.index("--settings") + 1])
                 self.assertEqual(
@@ -1371,9 +1387,7 @@ class LedgerAndRetention(unittest.TestCase):
         }
         for name, body in cases.items():
             with self.subTest(name), tempfile.TemporaryDirectory() as d:
-                tmp = Path(d)
-                ob = make_observer(tmp, analysis=True, session_id="inc")
-                ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+                ob = ready_observer(Path(d), session_id="inc")
                 with fake_analysis_run({}, stdout=json.dumps(body)):
                     self.assertFalse(ob._run_analysis())
                 self.assertIsNone(ledger_of(ob))
@@ -1382,18 +1396,14 @@ class LedgerAndRetention(unittest.TestCase):
     def test_absent_terminal_reason_still_completes(self):
         body = {k: v for k, v in COMPLETED_RUN.items() if k != "terminal_reason"}
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="nt")
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            ob = ready_observer(Path(d), session_id="nt")
             with fake_analysis_run({}, stdout=json.dumps(body)):
                 self.assertTrue(ob._run_analysis())
             self.assertIsNotNone(ledger_of(ob))
 
     def test_non_json_output_is_a_failed_run(self):
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="nj")
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            ob = ready_observer(Path(d), session_id="nj")
             with fake_analysis_run({}, stdout="### Checkpoint findings\n\nplain"):
                 self.assertFalse(ob._run_analysis())
             self.assertIsNone(ledger_of(ob))
@@ -1401,16 +1411,14 @@ class LedgerAndRetention(unittest.TestCase):
 
     def test_below_min_lines_skips_analysis_and_records_it(self):
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="short", min_lines=3)
-            ob.obs_path.write_text('{"t":"user"}\n' * 2, encoding="utf-8")
+            ob = ready_observer(Path(d), lines=2, session_id="short", min_lines=3)
             captured: dict = {}
             with fake_analysis_run(captured):
                 self.assertFalse(ob._run_analysis())
             self.assertNotIn("cmd", captured, "no claude -p run below the minimum")
             self.assertIsNone(ledger_of(ob))
             self.assertTrue(ob.obs_path.exists())
-            status = json.loads(ob.status_path.read_text(encoding="utf-8"))
+            status = read_json(ob.status_path)
             reason = "analysis skipped: 2 lines < min 3"
             (run,) = status["analysis_runs"]
             self.assertEqual(
@@ -1420,9 +1428,7 @@ class LedgerAndRetention(unittest.TestCase):
 
     def test_at_min_lines_fires_analysis(self):
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="full", min_lines=3)
-            ob.obs_path.write_text('{"t":"user"}\n' * 3, encoding="utf-8")
+            ob = ready_observer(Path(d), lines=3, session_id="full", min_lines=3)
             captured: dict = {}
             with fake_analysis_run(captured):
                 self.assertTrue(ob._run_analysis())
@@ -1430,23 +1436,21 @@ class LedgerAndRetention(unittest.TestCase):
             self.assertIsNotNone(ledger_of(ob))
 
     def test_unset_min_lines_comes_from_the_manifest(self):
-        manifest_path = observer._PLUGIN_DIR / ".claude-plugin" / "plugin.json"
-        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))["userConfig"]
         with tempfile.TemporaryDirectory() as d:
             ob = make_observer(Path(d), min_lines="")
-            self.assertEqual(ob.min_lines, manifest["observer_min_lines"]["default"])
+            self.assertEqual(
+                ob.min_lines, MANIFEST_USER_CONFIG["observer_min_lines"]["default"]
+            )
 
     def test_failed_run_usage_is_still_recorded(self):
         body = dict(
             COMPLETED_RUN, subtype="error_max_turns", terminal_reason="max_turns"
         )
         with tempfile.TemporaryDirectory() as d:
-            tmp = Path(d)
-            ob = make_observer(tmp, analysis=True, session_id="fail")
-            ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+            ob = ready_observer(Path(d), session_id="fail")
             with fake_analysis_run({}, stdout=json.dumps(body)):
                 self.assertFalse(ob._run_analysis())
-            status = json.loads(ob.status_path.read_text(encoding="utf-8"))
+            status = read_json(ob.status_path)
             (run,) = status["analysis_runs"]
             self.assertEqual(PRODUCED_RUN_RECORD, without_at(run))
 
@@ -1461,12 +1465,10 @@ class LedgerAndRetention(unittest.TestCase):
                     raise error
 
                 with tempfile.TemporaryDirectory() as d:
-                    tmp = Path(d)
-                    ob = make_observer(tmp, analysis=True, session_id="cut")
-                    ob.obs_path.write_text('{"t":"user"}\n', encoding="utf-8")
+                    ob = ready_observer(Path(d), session_id="cut")
                     with fake_analysis_run({}, on_run=fail):
                         self.assertFalse(ob._run_analysis())
-                    status = json.loads(ob.status_path.read_text(encoding="utf-8"))
+                    status = read_json(ob.status_path)
                     (run,) = status["analysis_runs"]
                     self.assertEqual(
                         {
@@ -1484,14 +1486,14 @@ class LedgerAndRetention(unittest.TestCase):
             ob = make_observer(tmp, session_id="keep")
             ob._add_analysis_run({"lines": 1})
             ob._write_status({"target_session": "keep", "byte_offset": 1})
-            status = json.loads(ob.status_path.read_text(encoding="utf-8"))
+            status = read_json(ob.status_path)
             self.assertEqual(
                 [{**DEFAULT_RUN_META, "lines": 1}],
                 [without_at(r) for r in status["analysis_runs"]],
             )
             again = make_observer(tmp, session_id="keep")
             again._add_analysis_run({"lines": 2})
-            status = json.loads(again.status_path.read_text(encoding="utf-8"))
+            status = read_json(again.status_path)
             self.assertEqual(
                 [{**DEFAULT_RUN_META, "lines": 1}, {**DEFAULT_RUN_META, "lines": 2}],
                 [without_at(r) for r in status["analysis_runs"]],
@@ -1549,10 +1551,6 @@ class LedgerAndRetention(unittest.TestCase):
             body = (root / ".gitignore").read_text(encoding="utf-8")
             self.assertIn("*", body.splitlines())
             self.assertIn("# notes", body)
-
-
-def read_json(path: Path) -> dict:
-    return json.loads(path.read_text(encoding="utf-8"))
 
 
 class OneShotRun(unittest.TestCase):
