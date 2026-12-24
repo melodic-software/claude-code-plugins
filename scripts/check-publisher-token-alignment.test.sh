@@ -13,18 +13,8 @@ write_org() { printf '# org tokens\nfleet-id %s\n' "$1" >"$TMP/org.txt"; }
 write_port() { printf '# --- ACTIVE ---\n%s\n# --- STAGED ---\n# staged\n' "$1" >"$TMP/port.txt"; }
 
 run() {
-  local expected="$1" name="$2" status
-  LAST_OUTPUT="$(
-    PUBLISHER_TOKEN_ORG_FILE="$TMP/org.txt" \
-      PUBLISHER_TOKEN_PORT_FILE="$TMP/port.txt" \
-      bash "$SCRIPT" 2>&1
-  )"
-  status=$?
-  if [[ "$status" -eq "$expected" ]]; then
-    pass "$name"
-  else
-    bad "$name" "expected exit $expected, got $status; output: $LAST_OUTPUT"
-  fi
+  test_harness::run_guard "$1" "$2" "$SCRIPT" "exec bash \"\$1\"" \
+    PUBLISHER_TOKEN_ORG_FILE="$TMP/org.txt" PUBLISHER_TOKEN_PORT_FILE="$TMP/port.txt"
 }
 
 write_org "$PUBLISHER_TOKEN"
@@ -53,7 +43,6 @@ write_port "$PUBLISHER_TOKEN"
 run 2 "empty org file exits 2"
 assert_output_contains "empty-org failure is named" "no org patterns"
 
-write_org "$PUBLISHER_TOKEN"
 rm -f "$TMP/org.txt"
 run 2 "missing org file exits 2"
 assert_output_contains "missing-file failure is named" "missing token file"

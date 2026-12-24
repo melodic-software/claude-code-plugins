@@ -30,6 +30,11 @@ source "$HELPER_DIR/lib/worktree-facts.sh" || {
   echo "error: cannot load lib/worktree-facts.sh" >&2
   exit 4
 }
+# shellcheck source=lib/run-capped.sh
+source "$HELPER_DIR/lib/run-capped.sh" || {
+  echo "error: cannot load lib/run-capped.sh" >&2
+  exit 4
+}
 
 PROG=${0##*/}
 
@@ -81,25 +86,6 @@ is the per-repository remedy:
   git config worktreeroot.path <same-drive-root>
 EOF
   return 3
-}
-
-run_capped() {
-  local cap="$1" pid ticks=0
-  shift
-  set -m
-  "$@" &
-  pid=$!
-  set +m
-  while kill -0 "$pid" 2>/dev/null; do
-    if ((ticks >= cap * 10)); then
-      kill -- -"$pid" 2>/dev/null
-      wait "$pid" 2>/dev/null
-      return 124
-    fi
-    sleep 0.1
-    ticks=$((ticks + 1))
-  done
-  wait "$pid"
 }
 
 usage() {
@@ -910,12 +896,12 @@ if git -C "$toplevel" grep -q -E -e '^[^#]*[[:space:]]filter=lfs([[:space:]]|$)'
 fi
 
 if ((branch_exists)); then
-  env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add "$worktree_path" "$branch" >&2
-elif [[ "$base_ref" == fresh ]]; then
-  env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add --no-track -b "$branch" "$worktree_path" "$base_commit" >&2
+  add_args=("$worktree_path" "$branch")
 else
-  env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add -b "$branch" "$worktree_path" "$base_commit" >&2
-fi || {
+  add_args=(-b "$branch" "$worktree_path" "$base_commit")
+  [[ "$base_ref" != fresh ]] || add_args=(--no-track "${add_args[@]}")
+fi
+env ${checkout_env[@]+"${checkout_env[@]}"} git -C "$toplevel" worktree add "${add_args[@]}" >&2 || {
   if [[ -e "$worktree_path" ]]; then
     printf '%s: another process created %s while this one was creating it; rerun to reuse it if this session may claim it\n' \
       "$PROG" "$worktree_path" >&2
@@ -951,10 +937,7 @@ if [[ -f "$include_file" ]]; then
   fi
 fi
 
-common_dir="$(git -C "$toplevel" rev-parse --git-common-dir)"
-if [[ "$common_dir" != /* ]]; then
-  common_dir="$toplevel/$common_dir"
-fi
+common_dir="$(git -C "$toplevel" rev-parse --path-format=absolute --git-common-dir)"
 main_worktree="$(dirname "$common_dir")"
 settings_src="$main_worktree/.claude/settings.local.json"
 if [[ -f "$settings_src" ]]; then

@@ -36,7 +36,9 @@ CAPTURE_META = json.loads(
 )
 
 
-def _split_captured_turns() -> tuple[dict, list[list[dict]], list[dict]]:
+def _split_captured_turns() -> tuple[
+    dict[str, object], list[list[dict[str, object]]], list[dict[str, object]]
+]:
     """Split the sanitized captured subagent transcript into `(prompt, tool_turns, final_turn)`."""
     prompt = CAPTURE_SUB[0]
     groups: list[list[dict]] = []
@@ -67,7 +69,7 @@ class _RetagOptions:
     stop_reason: str | None = None
 
 
-def _retag(rec: dict, **options: Any) -> dict:
+def _retag(rec: dict, **options: Any) -> dict[str, object]:
     opts = _RetagOptions(**options)
     cloned = copy.deepcopy(rec)
     cloned["sessionId"] = opts.sid
@@ -83,6 +85,32 @@ def _retag(rec: dict, **options: Any) -> dict:
     return cloned
 
 
+def _turns(
+    count: int, final_stop: str, id_prefix: str, tags: dict[str, str]
+) -> list[dict[str, object]]:
+    lines: list[dict[str, object]] = []
+    for i in range(count):
+        is_last = i == count - 1
+        template = (
+            CAPTURED_FINAL_TURN
+            if (is_last and final_stop != "tool_use")
+            else CAPTURED_TOOL_TURNS[i % len(CAPTURED_TOOL_TURNS)]
+        )
+        options = {
+            **tags,
+            "msg_id": f"{id_prefix}{i:03d}",
+            "stop_reason": final_stop if is_last else "tool_use",
+        }
+        lines.extend(_retag(rec, **options) for rec in template)
+    return lines
+
+
+def _write_jsonl(path: Path, records: list[dict[str, object]]) -> None:
+    path.write_text(
+        "".join(json.dumps(r) + "\n" for r in records), encoding="utf-8", newline="\n"
+    )
+
+
 def _derive_captured_session(
     projects: Path, proj: str, sid: str, dispatches: list[dict]
 ) -> None:
@@ -92,11 +120,7 @@ def _derive_captured_session(
     main_lines = [
         _retag(rec, sid=sid, agent_id=sid, day="2026-09-20") for rec in CAPTURE_MAIN
     ]
-    (proj_dir / f"{sid}.jsonl").write_text(
-        "".join(json.dumps(r) + "\n" for r in main_lines),
-        encoding="utf-8",
-        newline="\n",
-    )
+    _write_jsonl(proj_dir / f"{sid}.jsonl", main_lines)
     sub_dir = proj_dir / sid / "subagents"
     sub_dir.mkdir(parents=True, exist_ok=True)
 
@@ -110,58 +134,18 @@ def _derive_captured_session(
                 json.dumps(meta) + "\n", encoding="utf-8", newline="\n"
             )
 
+        tags: dict[str, str] = {"sid": sid, "agent_id": name, "day": day}
         if spec.get("verbatim"):
-            lines = [
-                _retag(rec, sid=sid, agent_id=name, day=day) for rec in CAPTURE_SUB
-            ]
+            lines = [_retag(rec, **tags) for rec in CAPTURE_SUB]
         else:
-            turns = spec["turns"]
             stop_final = spec.get("stop_reason", "end_turn")
-            lines = [_retag(CAPTURED_PROMPT, sid=sid, agent_id=name, day=day)]
-            for i in range(turns):
-                is_last = i == turns - 1
-                template = (
-                    CAPTURED_FINAL_TURN
-                    if (is_last and stop_final != "tool_use")
-                    else CAPTURED_TOOL_TURNS[i % len(CAPTURED_TOOL_TURNS)]
-                )
-                stop = stop_final if is_last else "tool_use"
-                for rec in template:
-                    lines.append(
-                        _retag(
-                            rec,
-                            sid=sid,
-                            agent_id=name,
-                            day=day,
-                            msg_id=f"msg_{name}_{i:03d}",
-                            stop_reason=stop,
-                        )
-                    )
+            lines = [_retag(CAPTURED_PROMPT, **tags)]
+            lines += _turns(spec["turns"], stop_final, f"msg_{name}_", tags)
             if spec.get("resumed"):
-                lines.append(_retag(CAPTURED_PROMPT, sid=sid, agent_id=name, day=day))
+                lines.append(_retag(CAPTURED_PROMPT, **tags))
                 extra = spec.get("after_resume_turns", 0)
-                for j in range(extra):
-                    is_last = j == extra - 1
-                    template = (
-                        CAPTURED_FINAL_TURN
-                        if is_last
-                        else CAPTURED_TOOL_TURNS[j % len(CAPTURED_TOOL_TURNS)]
-                    )
-                    stop = "end_turn" if is_last else "tool_use"
-                    for rec in template:
-                        lines.append(
-                            _retag(
-                                rec,
-                                sid=sid,
-                                agent_id=name,
-                                day=day,
-                                msg_id=f"msg_{name}_r{j:03d}",
-                                stop_reason=stop,
-                            )
-                        )
-        (sub_dir / f"agent-{name}.jsonl").write_text(
-            "".join(json.dumps(r) + "\n" for r in lines), encoding="utf-8", newline="\n"
-        )
+                lines += _turns(extra, "end_turn", f"msg_{name}_r", tags)
+        _write_jsonl(sub_dir / f"agent-{name}.jsonl", lines)
 
 
 def run_dispatches(data_dir: Path, *extra: str) -> subprocess.CompletedProcess[str]:

@@ -8,10 +8,10 @@ file lived at `archive/<chain-root-stem>/standing-rules.md` keeps reading it."""
 
 from __future__ import annotations
 
-import json
 from pathlib import Path
 
-from test_save_point import err, make_repo, out, run
+from test_save_point import err, make_repo, out
+from test_save_point_shape4_moved import amend
 from test_save_point_shape4_writer import body, standing_hop, validate
 
 
@@ -57,13 +57,8 @@ def test_a_legacy_role_chain_still_validates_and_amends_in_place(tmp_path):
     path = standing_hop(make_repo(tmp_path), tmp_path)
     legacy = to_legacy(path)
     assert validate(path).returncode == 0, out(validate(path))
-    payload = tmp_path / "amend.json"
-    payload.write_text(
-        json.dumps({"retire": [{"ref": "[R2]", "reason": "moved to AGENTS.md"}]}),
-        encoding="utf-8",
-    )
-    result = run(
-        "amend", str(path), "--json", str(payload), "--now", "2026-09-01T11:00:00Z"
+    result = amend(
+        path, tmp_path, {"retire": [{"ref": "[R2]", "reason": "moved to AGENTS.md"}]}
     )
     assert result.returncode == 0, err(result)
     assert "[R2]" not in body(legacy, "Current rules")

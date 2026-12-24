@@ -7,24 +7,34 @@ Tests for ConvertFrom-WingetTextOutput short-row handling (#3437).
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" -LibScript 'Get-WingetPackageUpdate.ps1'
+
+    $script:Header = 'Name                 Id                 Version    Available  Source'
+    $script:UpgradeTable = @(
+        $script:Header
+        '-------------------- ------------------ ---------- ---------- ------'
+        'Git                  Git.Git            2.45.1     2.46.0     winget'
+    ) -join "`n"
+
+    function New-WingetCliResult {
+        param([string] $Status, [string] $Source = 'winget', $ExitCode = $null, [string] $Output = '', $ErrorText = $null)
+        [pscustomobject]@{ status = $Status; source = $Source; exit_code = $ExitCode; output = $Output; error = $ErrorText }
+    }
 }
 
 Describe 'ConvertFrom-WingetTextOutput' -Tag 'lib' {
     It 'parses a full-width row' {
-        $header = 'Name                 Id                 Version    Available  Source'
         $row = 'Git                  Git.Git            2.45.1     2.46.0     winget'
-        $items = @(ConvertFrom-WingetTextOutput -Lines @($header, ('-' * $header.Length), $row))
+        $items = @(ConvertFrom-WingetTextOutput -Lines @($script:Header, ('-' * $script:Header.Length), $row))
         $items.Count | Should -Be 1
         $items[0].id | Should -Be 'Git.Git'
         $items[0].available_version | Should -Be '2.46.0'
     }
 
     It 'parses a short row instead of swallowing a Substring exception' {
-        $header = 'Name                 Id                 Version    Available  Source'
-        $idxAvail = $header.IndexOf('Available')
+        $idxAvail = $script:Header.IndexOf('Available')
         $row = 'ShortPkg             Short.Id           1.0'
         $row.Length | Should -BeLessThan $idxAvail
-        $items = @(ConvertFrom-WingetTextOutput -Lines @($header, ('-' * $header.Length), $row))
+        $items = @(ConvertFrom-WingetTextOutput -Lines @($script:Header, ('-' * $script:Header.Length), $row))
         $items.Count | Should -Be 1
         $items[0].name | Should -Be 'ShortPkg'
         $items[0].id | Should -Be 'Short.Id'
@@ -34,21 +44,12 @@ Describe 'ConvertFrom-WingetTextOutput' -Tag 'lib' {
 }
 
 Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
-    It 'passes upgrade flags as separate argv entries' {
+    BeforeEach {
         Mock Get-Module { $null }
-        Mock Invoke-NativeCommand {
-            [pscustomobject]@{
-                status    = 'Ok'
-                source    = 'winget'
-                exit_code = 0
-                output    = @(
-                    'Name                 Id                 Version    Available  Source'
-                    '-------------------- ------------------ ---------- ---------- ------'
-                    'Git                  Git.Git            2.45.1     2.46.0     winget'
-                ) -join "`n"
-                error     = $null
-            }
-        } -ParameterFilter { $Name -eq 'winget' }
+    }
+
+    It 'passes upgrade flags as separate argv entries' {
+        Mock Invoke-NativeCommand { New-WingetCliResult -Status 'Ok' -ExitCode 0 -Output $script:UpgradeTable } -ParameterFilter { $Name -eq 'winget' }
 
         $result = Get-WingetPackageUpdate
         $result.error | Should -BeNullOrEmpty
@@ -86,16 +87,7 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'reports the CLI missing when winget is not on PATH' {
-        Mock Get-Module { $null }
-        Mock Invoke-NativeCommand {
-            [pscustomobject]@{
-                status    = 'Absent'
-                source    = 'absent'
-                exit_code = $null
-                output    = ''
-                error     = $null
-            }
-        } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { New-WingetCliResult -Status 'Absent' -Source 'absent' } -ParameterFilter { $Name -eq 'winget' }
 
         $result = Get-WingetPackageUpdate
         $result.upgrades | Should -BeNullOrEmpty
@@ -103,16 +95,7 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'reports a failed CLI launch as a text-parse fallback error' {
-        Mock Get-Module { $null }
-        Mock Invoke-NativeCommand {
-            [pscustomobject]@{
-                status    = 'Failed'
-                source    = 'winget'
-                exit_code = $null
-                output    = ''
-                error     = 'boom'
-            }
-        } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { New-WingetCliResult -Status 'Failed' -ErrorText 'boom' } -ParameterFilter { $Name -eq 'winget' }
 
         $result = Get-WingetPackageUpdate
         $result.upgrades | Should -BeNullOrEmpty
@@ -120,20 +103,7 @@ Describe 'Get-WingetPackageUpdate CLI fallback' -Tag 'lib' {
     }
 
     It 'parses output from a nonzero winget exit instead of reporting an error' {
-        Mock Get-Module { $null }
-        Mock Invoke-NativeCommand {
-            [pscustomobject]@{
-                status    = 'NonZero'
-                source    = 'winget'
-                exit_code = 1
-                output    = @(
-                    'Name                 Id                 Version    Available  Source'
-                    '-------------------- ------------------ ---------- ---------- ------'
-                    'Git                  Git.Git            2.45.1     2.46.0     winget'
-                ) -join "`n"
-                error     = $null
-            }
-        } -ParameterFilter { $Name -eq 'winget' }
+        Mock Invoke-NativeCommand { New-WingetCliResult -Status 'NonZero' -ExitCode 1 -Output $script:UpgradeTable } -ParameterFilter { $Name -eq 'winget' }
 
         $result = Get-WingetPackageUpdate
         $result.error | Should -BeNullOrEmpty

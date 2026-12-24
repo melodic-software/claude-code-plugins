@@ -7,40 +7,43 @@ BeforeAll {
 
     function New-HistoryEntry {
         param(
-            [hashtable] $SeverityByCategory = @{},
             [hashtable] $TopMetrics = @{},
             [string[]] $ChecksRan = @(),
             [string] $RunId = '2026-04-22T00:00:00-04:00'
         )
         [pscustomobject]@{
-            run_id          = $RunId
-            severity_counts = [pscustomobject]$SeverityByCategory
-            top_metrics     = [pscustomobject]$TopMetrics
-            checks_ran      = $ChecksRan
+            run_id      = $RunId
+            top_metrics = [pscustomobject]$TopMetrics
+            checks_ran  = $ChecksRan
         }
     }
 
     function New-CheckStub {
         param(
             [string] $Id,
-            [string] $Category,
             [string] $Severity,
             [hashtable] $Detail = @{}
         )
         [pscustomobject]@{
             id       = $Id
-            category = $Category
             severity = $Severity
             detail   = [pscustomobject]$Detail
             notes    = ''
             trend    = $null
         }
     }
+
+    function Invoke-MetricTrend {
+        param([string] $Id, [string] $Metric, $Prior, [hashtable] $Detail)
+        $history = @(New-HistoryEntry -TopMetrics @{ "$Id.$Metric" = $Prior } -ChecksRan @($Id))
+        $checks = @(New-CheckStub -Id $Id -Severity 'WARN' -Detail $Detail)
+        Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+    }
 }
 
 Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
     It 'returns results unchanged when history is empty' {
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'OK')
+        $checks = @(New-CheckStub -Id 'disk-space' -Severity 'OK')
         $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail @()
         $result[0].severity | Should -Be 'OK'
     }
@@ -48,11 +51,10 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
     It 'attaches trend.last_run from the most recent run in which the check ran' {
         $history = @(
             New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ OK = 0; WARN = 1 } } `
                 -ChecksRan @('disk-space') `
                 -RunId '2026-04-22T00:00:00-04:00'
         )
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Detail @{ used_pct = 88 })
+        $checks = @(New-CheckStub -Id 'disk-space' -Severity 'WARN' -Detail @{ used_pct = 88 })
         $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
         $result[0].trend.last_run | Should -Be '2026-04-22T00:00:00-04:00'
         $result[0].trend.PSObject.Properties.Name | Should -Not -Contain 'last_severity'
@@ -61,50 +63,28 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
     It 'leaves trend.last_run null when no history entry recorded this check running' {
         $history = @(
             New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
                 -ChecksRan @('battery')
         )
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Detail @{ used_pct = 88 })
+        $checks = @(New-CheckStub -Id 'disk-space' -Severity 'WARN' -Detail @{ used_pct = 88 })
         $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
         $result[0].trend.last_run | Should -BeNullOrEmpty
     }
 
     It 'attaches delta text when metric is in history top_metrics' {
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'disk-space.used_pct' = 80 } `
-                -ChecksRan @('disk-space')
-        )
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Detail @{ used_pct = 87 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'disk-space' -Metric 'used_pct' -Prior 80 -Detail @{ used_pct = 87 }
         $result[0].trend.delta | Should -Match 'used_pct'
         $result[0].trend.delta | Should -Match '\+7'
     }
 
     It 'upgrades WARN to CRIT when trend-relevant metric worsens by 5+ and records adjusted_from' {
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'disk-space.used_pct' = 80 } `
-                -ChecksRan @('disk-space')
-        )
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Detail @{ used_pct = 87 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'disk-space' -Metric 'used_pct' -Prior 80 -Detail @{ used_pct = 87 }
         $result[0].severity | Should -Be 'CRIT'
         $result[0].notes | Should -Match 'trend upgrade'
         $result[0].trend.adjusted_from | Should -Be 'WARN'
     }
 
     It 'does not upgrade WARN when delta is <5 and leaves adjusted_from null' {
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'disk-space.used_pct' = 85 } `
-                -ChecksRan @('disk-space')
-        )
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Detail @{ used_pct = 87 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'disk-space' -Metric 'used_pct' -Prior 85 -Detail @{ used_pct = 87 }
         $result[0].severity | Should -Be 'WARN'
         $result[0].trend.adjusted_from | Should -BeNullOrEmpty
     }
@@ -120,8 +100,7 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
                 -ChecksRan @() `
                 -RunId '2026-04-23T00:00:00-04:00'
         )
-        $checks = @(New-CheckStub -Id 'claude-temp-root' -Category 'storage' `
-                -Severity 'WARN' -Detail @{ total_gb = 8.1 })
+        $checks = @(New-CheckStub -Id 'claude-temp-root' -Severity 'WARN' -Detail @{ total_gb = 8.1 })
         $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
         $result[0].severity | Should -Be 'WARN' `
             -Because 'the only usable baseline is 7.9 (delta +0.2), not the partial 1.2'
@@ -149,15 +128,7 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
         Test-WorseningTrend -CheckId 'environment-health' -CurrentValue 420 -PriorValue 400 |
             Should -BeFalse -Because 'composite WARN causes must not escalate on PATH growth'
 
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ config = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'environment-health.user_path_length' = 400 } `
-                -ChecksRan @('environment-health')
-        )
-        $checks = @(New-CheckStub -Id 'environment-health' -Category 'config' `
-                -Severity 'WARN' -Detail @{ user_path_length = 420 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'environment-health' -Metric 'user_path_length' -Prior 400 -Detail @{ user_path_length = 420 }
         $result[0].trend.delta | Should -Match 'user_path_length'
         $result[0].trend.delta | Should -Match '\+20'
         $result[0].severity | Should -Be 'WARN'
@@ -169,45 +140,21 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
         Test-WorseningTrend -CheckId 'drive-root-litter' -CurrentValue 15 -PriorValue 10 |
             Should -BeFalse -Because 'root litter is tidiness; its rubric caps at WARN'
 
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'drive-root-litter.residue_count' = 10 } `
-                -ChecksRan @('drive-root-litter')
-        )
-        $checks = @(New-CheckStub -Id 'drive-root-litter' -Category 'storage' `
-                -Severity 'WARN' -Detail @{ residue_count = 15 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'drive-root-litter' -Metric 'residue_count' -Prior 10 -Detail @{ residue_count = 15 }
         $result[0].trend.delta | Should -Match 'residue_count'
         $result[0].severity | Should -Be 'WARN'
         $result[0].trend.adjusted_from | Should -BeNullOrEmpty
     }
 
     It 'does not raise a winget-upgrades KEV name-match WARN to CRIT on a count trend' {
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ software = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'winget-upgrades.upgrades_count' = 12 } `
-                -ChecksRan @('winget-upgrades')
-        )
-        $checks = @(New-CheckStub -Id 'winget-upgrades' -Category 'software' -Severity 'WARN' `
-                -Detail @{ upgrades_count = 17; kev_match_count = 1 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'winget-upgrades' -Metric 'upgrades_count' -Prior 12 -Detail @{ upgrades_count = 17; kev_match_count = 1 }
         $result[0].severity | Should -Be 'WARN'
         $result[0].trend.adjusted_from | Should -BeNullOrEmpty
         $result[0].trend.delta | Should -Be 'upgrades_count: +5 vs prior'
     }
 
     It 'still raises a winget-upgrades WARN with no KEV match to CRIT on a count trend' {
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ software = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'winget-upgrades.upgrades_count' = 12 } `
-                -ChecksRan @('winget-upgrades')
-        )
-        $checks = @(New-CheckStub -Id 'winget-upgrades' -Category 'software' -Severity 'WARN' `
-                -Detail @{ upgrades_count = 17; kev_match_count = 0 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'winget-upgrades' -Metric 'upgrades_count' -Prior 12 -Detail @{ upgrades_count = 17; kev_match_count = 0 }
         $result[0].severity | Should -Be 'CRIT'
         $result[0].trend.adjusted_from | Should -Be 'WARN'
     }
@@ -215,11 +162,10 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
     It 'keeps the KEV name-match WARN after a JSON round trip of the result' {
         $history = @(
             New-HistoryEntry `
-                -SeverityByCategory @{ software = [pscustomobject]@{ WARN = 1 } } `
                 -TopMetrics @{ 'winget-upgrades.upgrades_count' = 12 } `
                 -ChecksRan @('winget-upgrades')
         )
-        $checks = @(New-CheckStub -Id 'winget-upgrades' -Category 'software' -Severity 'WARN' `
+        $checks = @(New-CheckStub -Id 'winget-upgrades' -Severity 'WARN' `
                 -Detail @{ upgrades_count = 17; kev_match_count = 1 })
         $roundTripped = @($checks | ConvertTo-Json -Depth 6 -AsArray | ConvertFrom-Json)
         $result = Invoke-TrendAnalysis -CheckResults $roundTripped -HistoryTail $history
@@ -229,31 +175,22 @@ Describe 'Invoke-TrendAnalysis' -Tag 'lib' {
     }
 
     It 'treats battery downward drop as worsening (fullCapacityPct going down)' {
-        $history = @(
-            New-HistoryEntry `
-                -SeverityByCategory @{ power = [pscustomobject]@{ WARN = 1 } } `
-                -TopMetrics @{ 'battery.full_capacity_pct' = 75 } `
-                -ChecksRan @('battery')
-        )
-        $checks = @(New-CheckStub -Id 'battery' -Category 'power' -Severity 'WARN' -Detail @{ full_capacity_pct = 69 })
-        $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
+        $result = Invoke-MetricTrend -Id 'battery' -Metric 'full_capacity_pct' -Prior 75 -Detail @{ full_capacity_pct = 69 }
         $result[0].severity | Should -Be 'CRIT'
     }
 
     It 'uses the most recent (last) history entry as baseline, not the oldest (regression)' {
         $history = @(
             New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
                 -TopMetrics @{ 'disk-space.used_pct' = 20 } `
                 -ChecksRan @('disk-space') `
                 -RunId '2026-04-20T00:00:00-04:00'
             New-HistoryEntry `
-                -SeverityByCategory @{ storage = [pscustomobject]@{ WARN = 1 } } `
                 -TopMetrics @{ 'disk-space.used_pct' = 85 } `
                 -ChecksRan @('disk-space') `
                 -RunId '2026-04-23T00:00:00-04:00'
         )
-        $checks = @(New-CheckStub -Id 'disk-space' -Category 'storage' -Severity 'WARN' -Detail @{ used_pct = 87 })
+        $checks = @(New-CheckStub -Id 'disk-space' -Severity 'WARN' -Detail @{ used_pct = 87 })
         $result = Invoke-TrendAnalysis -CheckResults $checks -HistoryTail $history
         $result[0].severity | Should -Be 'WARN' -Because 'delta vs newest (+2) is <5; upgrade must NOT fire'
         $result[0].trend.delta | Should -Match '\+2'
@@ -270,7 +207,7 @@ Describe 'Invoke-TrendAnalysis -- drivers CodeIntegrity repeat' -Tag 'lib' {
         }
         function New-DriversNow {
             param([int] $Count, $Newest)
-            New-CheckStub -Id 'drivers' -Category 'drivers' -Severity 'WARN' -Detail @{
+            New-CheckStub -Id 'drivers' -Severity 'WARN' -Detail @{
                 unsigned_in_store_count          = 0
                 code_integrity_event_count       = $Count
                 code_integrity_newest_event_unix = $Newest

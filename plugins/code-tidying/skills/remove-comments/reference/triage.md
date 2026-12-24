@@ -172,7 +172,8 @@ before the deletion is final. See [safety.md](safety.md).
 
 - **A doc comment that is a public API contract is exempt**, in every posture; `none` proposes
   deleting one that only restates its signature. The contract is with callers outside the
-  repository, and an export keyword alone does not show that they exist:
+  repository, including external API docs, schemas, or published package help produced by a
+  configured generator, and an export keyword alone does not show that it applies:
   [keep-list.md](keep-list.md) says how to tell when it is unclear.
 - **Every other doc comment**, on an exported name or a private one, gets the same three-way triage as any comment: one that
   restates the name and parameters is class A/B; one carrying a real contract (constraints, units,
@@ -188,7 +189,7 @@ before the deletion is final. See [safety.md](safety.md).
 | `# TODO remove this later` (no issue) | A | Delete (a `TODO(#123)` is exempt) |
 | `// ===== Helpers =====` | A | Delete |
 | A file header listing everything the code below does | A | Delete |
-| `@param userId - the ID of the user` on a name with no caller outside the repository | A | Delete (exempt only as a public API contract, see Doc comments) |
+| `@param userId - the ID of the user` on a name with no caller outside the repository and no configured external doc or schema generator | A | Delete (exempt only as a public API contract, see Doc comments) |
 | `// Step 1: parse input` inside a long function | B | Extract Function `parseInput`, test, delete |
 | `// check if the order qualifies for the discount` above 6 lines of conditions | B | Extract Function `QualifiesForDiscount(order)`, test, delete |
 | `// 86400 = seconds per day` | B | Replace Magic Literal `SecondsPerDay`, delete |

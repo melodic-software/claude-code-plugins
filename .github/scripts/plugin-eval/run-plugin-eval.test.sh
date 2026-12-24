@@ -28,10 +28,15 @@ chmod +x "$BIN/claude"
 
 args_file="$TMP_ROOT/args"
 out_dir="$TMP_ROOT/eval-results"
-out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=false EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+family_models=(EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku RUNS=1)
+run_dispatch() {
+  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
+    MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
+    RUNS=3 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
+    SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
+}
+
+out="$(run_dispatch env DISPATCH=false "${family_models[@]}" SUITES="$(printf 'plugins/demo\tevals-deterministic\n')")"
 rc=$?
 if [[ $rc -eq 0 && "$(cat "$out_dir/demo/exit-code")" == "exit 0" && "$(cat "$out_dir/demo/console.log")" == "suite output" ]] &&
   grep -qF -- '--ablation none' "$args_file"; then
@@ -40,23 +45,13 @@ else
   fail "PR run-plugin-eval failed: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi
 
-out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=with-without \
-  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+out="$(run_dispatch env RUNS=1 ABLATION=with-without)"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -qF -- '--ablation with-without' "$args_file"; then
   ok "passes explicit --ablation with-without when requested"
 else
   fail "explicit ablation failed: rc=$rc out='$out' args='$(cat "$args_file" 2>/dev/null)'"
 fi
-
-run_dispatch() {
-  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-    MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
-    RUNS=3 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-    SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
-}
 
 rm -f "$args_file"
 out="$(run_dispatch env JUDGE_MODEL=claude-opus-5-5)"
@@ -91,10 +86,8 @@ else
 fi
 
 rm -f "$args_file"
-out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=false EFFORT="" JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+out="$(run_dispatch env DISPATCH=false JUDGE_MODEL=claude-opus-5-5 CALIBRATE=true "${family_models[@]}" \
+  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')")"
 rc=$?
 if [[ $rc -eq 0 ]] && grep -qF -- '--judge-model haiku ' "$args_file" && ! grep -qF -- '--threshold' "$args_file"; then
   ok "a pull request run ignores the dispatch judge-model and calibrate inputs"
@@ -128,9 +121,7 @@ plain_plugin="$TMP_ROOT/suites/plain"
 mkdir -p "$suite_plugin/evals" "$plain_plugin/evals"
 printf 'claude-opus-5-5\n' >"$suite_plugin/evals/judge-model"
 run_suites() {
-  PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-    MAX_COST=5 EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-haiku-5-5 \
-    RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false OUT="$out_dir" "$@" bash "$SCRIPT" 2>&1
+  run_dispatch env EVAL_JUDGE_MODEL=claude-haiku-5-5 RUNS=1 "$@"
 }
 
 for dispatch in false true; do
@@ -211,8 +202,7 @@ for bad in "-flag" "claude opus" "a/b" ""; do
   fi
 done
 
-out="$(HOME="$TMP_ROOT/home" MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=claude-sonnet-5-5 EVAL_JUDGE_MODEL=claude-sonnet-5-5 \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false ABLATION=invalid SUITES="" OUT="$TMP_ROOT/out" bash "$SCRIPT" 2>&1)"
+out="$(run_dispatch env RUNS=1 ABLATION=invalid SUITES="" OUT="$TMP_ROOT/out")"
 rc=$?
 if [[ $rc -ne 0 && "$out" == *"::error::ablation must be none or with-without"* ]]; then
   ok "rejects unsupported ablation value"
@@ -223,10 +213,8 @@ fi
 mkdir -p "$TMP_ROOT/ep/pair"
 printf 'partner\n' >"$TMP_ROOT/ep/pair.siblings"
 rm -f "$args_file"
-out="$(PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE=solo CASES="" REAL_SERVERS=false ABLATION=with-without \
-  SUITES="$(printf '%s\tevals\n' "$TMP_ROOT/ep/pair")" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
+out="$(run_dispatch env "${family_models[@]}" CASE=solo ABLATION=with-without \
+  SUITES="$(printf '%s\tevals\n' "$TMP_ROOT/ep/pair")")"
 rc=$?
 if [[ $rc -eq 0 && "$(cat "$args_file")" == "plugin eval $TMP_ROOT/ep --eval-dir pair/evals --output-dir $out_dir/pair "* ]] &&
   grep -qF -- '--case solo --ablation none' "$args_file" && ! grep -qF -- 'with-without' "$args_file" &&
@@ -261,52 +249,26 @@ else
   fail "probes max-cost: rc=$rc out='$out'"
 fi
 
-rm -f "$out_dir/demo/effort"
-out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "unset" ]]; then
-  ok "records effort=unset when neither EFFORT nor CLAUDE_CODE_EFFORT_LEVEL is set"
-else
-  fail "unset effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
-fi
+records_effort() {
+  local want=$1 passed=$2 label=$3
+  shift 3
+  rm -f "$out_dir/demo/effort"
+  out="$(run_dispatch env "$@")"
+  rc=$?
+  if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "$want" ]]; then
+    ok "$passed"
+  else
+    fail "$label effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
+  fi
+}
 
-rm -f "$out_dir/demo/effort"
-out="$(env CLAUDE_CODE_EFFORT_LEVEL=medium PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=true EFFORT="" EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "medium" ]]; then
-  ok "records CLAUDE_CODE_EFFORT_LEVEL when EFFORT is empty"
-else
-  fail "env effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
-fi
-
-rm -f "$out_dir/demo/effort"
-out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=true EFFORT=high EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-  SUITES="$(printf 'plugins/demo\tevals\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "high" ]]; then
-  ok "records dispatched EFFORT beside results"
-else
-  fail "dispatched effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
-fi
-
-rm -f "$out_dir/demo/effort"
-out="$(env -u CLAUDE_CODE_EFFORT_LEVEL PATH="$BIN:$PATH" HOME="$TMP_ROOT/home" CAPTURED_ARGS="$args_file" \
-  MAX_COST=5 DISPATCH=false EFFORT=high EVAL_MODEL=sonnet EVAL_JUDGE_MODEL=haiku \
-  RUNS=1 ALLOW_TOOLS="" TAGS="" CASE="" CASES="" REAL_SERVERS=false \
-  SUITES="$(printf 'plugins/demo\tevals-deterministic\n')" OUT="$out_dir" bash "$SCRIPT" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 && "$(cat "$out_dir/demo/effort" 2>/dev/null)" == "unset" ]]; then
-  ok "records effort=unset on PR runs even if EFFORT is passed"
-else
-  fail "PR effort recording: rc=$rc effort='$(cat "$out_dir/demo/effort" 2>/dev/null)' out='$out'"
-fi
+records_effort unset "records effort=unset when neither EFFORT nor CLAUDE_CODE_EFFORT_LEVEL is set" unset \
+  -u CLAUDE_CODE_EFFORT_LEVEL "${family_models[@]}"
+records_effort medium "records CLAUDE_CODE_EFFORT_LEVEL when EFFORT is empty" env \
+  CLAUDE_CODE_EFFORT_LEVEL=medium "${family_models[@]}"
+records_effort high "records dispatched EFFORT beside results" dispatched \
+  -u CLAUDE_CODE_EFFORT_LEVEL EFFORT=high "${family_models[@]}"
+records_effort unset "records effort=unset on PR runs even if EFFORT is passed" PR \
+  -u CLAUDE_CODE_EFFORT_LEVEL DISPATCH=false EFFORT=high "${family_models[@]}" SUITES="$(printf 'plugins/demo\tevals-deterministic\n')"
 
 test_harness::report

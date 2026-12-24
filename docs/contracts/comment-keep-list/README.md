@@ -35,14 +35,20 @@ express, and then it cites the source instead of restating it. When in doubt, it
   - With no source to cite, the comment goes.
 - A **doc comment that is a public API contract**: the language's structured doc-comment form (a
   docstring, an XML doc, JSDoc or TSDoc, a GoDoc sentence) on a declaration that callers outside
-  this repository use. An export keyword or a public modifier alone does not show that. When it is
-  unclear, the first line that applies decides:
+  this repository use, or that a configured generator turns into external API documentation, an API
+  schema, or published package help. An export keyword or a public modifier alone does not show
+  that. When it is unclear, the first line that applies decides:
   1. Outside code cannot reach the name: it is not exported, or it sits in a Go `internal/` package
      or in `package main`. It is not a contract. `"private": true` in `package.json` shows only that
      [npm refuses to publish the package](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#private);
      another repository can still check out the file and import it.
   2. The repository offers the name to others: an entry point or export of a package it publishes,
-     or an import that its own documentation tells other repositories to make. It is a contract.
+     an import that its own documentation tells other repositories to make, or a public declaration
+     whose doc comment a configured generator turns into external API docs, schemas, or published
+     package documentation (such as ASP.NET Core OpenAPI or Swagger XML docs on public HTTP
+     endpoints and wire DTOs, or XML docs built under
+     `<GenerateDocumentationFile>true</GenerateDocumentationFile>` for a published package). It is a
+     contract.
   3. A code search finds a caller in another repository. It is a contract.
   4. None of these: it is not a contract.
 

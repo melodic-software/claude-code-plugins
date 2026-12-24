@@ -24,7 +24,7 @@ from __future__ import annotations
 
 import ast
 import fnmatch
-import importlib.util
+import functools
 import json
 import os
 import pathlib
@@ -35,6 +35,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Iterable
 from typing import Any
 from unittest import mock
 
@@ -47,18 +48,13 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_merge_policy as policy
 import babysit_merge_policy_gh as policy_gh
 import diff_risk as risk
-from test_floor_paths import LIFT_EXEMPT_ROWS
+from test_floor_paths import FLOOR, LIFT_EXEMPT_ROWS, ROOT, ROWS, sync
 
 from tests.node_gate import needs_node
 
 BASH = policy.resolve_bash(
     os.environ, sys.platform, lambda p: pathlib.Path(p).is_file()
 )
-ROOT = pathlib.Path(__file__).resolve().parents[6]
-ROWS = policy.floor_paths_in(
-    (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
-)
-FLOOR = risk.floor_for(ROWS)
 MODULE = ROOT / ".github/scripts/pr-merge/merge-holds.mjs"
 FLOOR_ENTRIES = (
     ".github/actions/check-kill-switch/check-kill-switch.mjs",
@@ -73,20 +69,26 @@ IMPORT = re.compile(
 )
 
 
+def matches(globs: Iterable[str], path: str) -> bool:
+    return any(risk.glob_match(g, path) for g in globs)
+
+
 def in_floor(path: str) -> bool:
-    return any(risk.glob_match(g, path) for g in FLOOR.all)
+    return matches(FLOOR.all, path)
 
 
-def import_closure(entries: tuple[str, ...]) -> list[str]:
+def import_closure(entries: Iterable[str], *, skip_missing: bool = False) -> list[str]:
     seen: set[str] = set()
     todo = [ROOT / entry for entry in entries]
     while todo:
         file = todo.pop().resolve()
+        if skip_missing and not file.exists():
+            continue
         name = file.relative_to(ROOT).as_posix()
         if name in seen:
             continue
         if file.is_dir():
-            seen.add(f"{name}/any.yml")
+            seen.add(f"{name}/any.yml" if name != "." else "any.yml")
             continue
         seen.add(name)
         todo.extend(
@@ -120,35 +122,49 @@ def floor_closure(files: list[str]) -> list[str]:
     return [f for f in files if f not in FLOOR_EXEMPT_PYTHON]
 
 
-def python_closure(js_files: list[str]) -> list[str]:
-    todo = [
-        SCRIPTS / name
-        for name in ("diff_risk.py", "babysit_merge.py", "babysit_verify_evidence.py")
-        if (SCRIPTS / name).is_file()
-    ]
-    floored = {g for g in FLOOR.all if g.endswith(".mjs") and (ROOT / g).is_file()}
-    for name in sorted(floored | {n for n in js_files if (ROOT / n).is_file()}):
-        for path, _ in PY_RUN.findall((ROOT / name).read_text(encoding="utf-8")):
-            if path:
-                todo.append(ROOT / path)
+PY_ENTRIES = ("diff_risk.py", "babysit_merge.py", "babysit_verify_evidence.py")
+
+
+def _python_entries() -> list[pathlib.Path]:
+    return [SCRIPTS / name for name in PY_ENTRIES if (SCRIPTS / name).is_file()]
+
+
+@functools.cache
+def _imported_modules(file: pathlib.Path) -> tuple[str, ...]:
+    found: list[str] = []
+    for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
+        if isinstance(node, ast.Import):
+            found.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
+            found.append(node.module)
+    return tuple(found)
+
+
+def _py_import_closure(
+    roots: list[pathlib.Path], folder: pathlib.Path | None = None
+) -> set[str]:
     seen: set[str] = set()
+    todo = list(roots)
     while todo:
         file = todo.pop()
         name = file.relative_to(ROOT).as_posix()
         if name in seen:
             continue
         seen.add(name)
-        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and not node.level and node.module:
-                names = [node.module]
-            else:
-                continue
-            todo.extend(
-                SCRIPTS / f"{n}.py" for n in names if (SCRIPTS / f"{n}.py").is_file()
-            )
-    return sorted(seen)
+        siblings = folder or file.parent
+        imported = [siblings / f"{n}.py" for n in _imported_modules(file)]
+        todo.extend(path for path in imported if path.is_file())
+    return seen
+
+
+def python_closure(js_files: list[str]) -> list[str]:
+    todo = _python_entries()
+    floored = {g for g in FLOOR.all if g.endswith(".mjs") and (ROOT / g).is_file()}
+    for name in sorted(floored | {n for n in js_files if (ROOT / n).is_file()}):
+        for path, _ in PY_RUN.findall((ROOT / name).read_text(encoding="utf-8")):
+            if path:
+                todo.append(ROOT / path)
+    return sorted(_py_import_closure(todo, SCRIPTS))
 
 
 NODE = """
@@ -275,14 +291,14 @@ class TheThreeMatchersHoldTheSamePaths(unittest.TestCase):
     def test_each_sample_path_is_held_by_all_three_or_none(self) -> None:
         globs = list(FLOOR.all)
         paths = sorted({p for g in globs for p in _glob_samples(g)})
-        python = [any(risk.glob_match(g, p) for g in globs) for p in paths]
+        python = [matches(globs, p) for p in paths]
         node = _run_node(
             f"import {{ HOLD_PATH_CLASSES, matchesHoldPath }} from {json.dumps(MODULE.as_uri())};"
             ' let text = ""; for await (const chunk of process.stdin) text += chunk;'
-            " const [paths, extra] = JSON.parse(text);"
-            " const globs = [...extra, ...HOLD_PATH_CLASSES.map(([g]) => g)];"
+            " const paths = JSON.parse(text);"
+            " const globs = HOLD_PATH_CLASSES.map(([g]) => g);"
             " console.log(JSON.stringify(paths.map((p) => globs.some((g) => matchesHoldPath(p, g)))));",
-            stdin=json.dumps([paths, []]),
+            stdin=json.dumps(paths),
         )
         line = _hold_patterns_line()
         bash = subprocess.run(  # noqa: S603
@@ -314,9 +330,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         answer = module(PATHS)
         for path, held in zip(PATHS, answer["cost"], strict=True):
             with self.subTest(path):
-                self.assertEqual(
-                    held, any(risk.glob_match(g, path) for g in risk.COST_PATHS)
-                )
+                self.assertEqual(held, matches(risk.COST_PATHS, path))
         self.assertIn(True, answer["cost"])
         self.assertIn(False, answer["cost"])
 
@@ -329,12 +343,9 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             FLOOR_PATHS, answer["held"], answer["configured"], strict=True
         ):
             with self.subTest(path):
-                on_floor = any(risk.glob_match(g, path) for g in FLOOR.high)
+                on_floor = matches(FLOOR.high, path)
                 self.assertEqual(held, on_floor)
-                self.assertEqual(
-                    configured,
-                    on_floor or any(risk.glob_match(g, path) for g in CONFIGURED),
-                )
+                self.assertEqual(configured, on_floor or matches(CONFIGURED, path))
         self.assertIn(True, answer["held"])
         self.assertIn(False, answer["held"])
         self.assertIn(False, answer["configured"])
@@ -364,6 +375,13 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         proc = _run_node(script)
         self.assertEqual(tuple(json.loads(proc.stdout)), FLOOR.high)
 
+    def _assert_held_as_floor_high(self, files: list[str]) -> None:
+        answer = module(files)
+        for path, held in zip(files, answer["held"], strict=True):
+            with self.subTest(path):
+                self.assertTrue(in_floor(path))
+                self.assertEqual(held, matches(FLOOR.high, path))
+
     def test_the_floor_holds_what_its_actions_load(self) -> None:
         files = import_closure(FLOOR_ENTRIES)
         self.assertIn(".github/actions/check-kill-switch/check-kill-switch.mjs", files)
@@ -371,24 +389,12 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         self.assertIn(".github/scripts/lib/github-client.mjs", files)
         self.assertIn(".github/scripts/lib/trusted-actors.mjs", files)
         self.assertIn(".github/actions/log-api-budget/rate-limits.json", files)
-        answer = module(files)
-        for path, held in zip(files, answer["held"], strict=True):
-            with self.subTest(path):
-                self.assertTrue(in_floor(path))
-                self.assertEqual(
-                    held, any(risk.glob_match(g, path) for g in FLOOR.high)
-                )
+        self._assert_held_as_floor_high(files)
 
     def test_the_floor_holds_the_code_that_acts_on_a_stop_route(self) -> None:
-        files = sorted(import_closure(ROUTE_ENTRIES))
+        files = import_closure(ROUTE_ENTRIES)
         self.assertIn(".github/scripts/lib/retry-fetch.mjs", files)
-        answer = module(files)
-        for path, held in zip(files, answer["held"], strict=True):
-            with self.subTest(path):
-                self.assertTrue(in_floor(path))
-                self.assertEqual(
-                    held, any(risk.glob_match(g, path) for g in FLOOR.high)
-                )
+        self._assert_held_as_floor_high(files)
 
     def test_every_pr_merge_script_is_held_for_a_person(self) -> None:
         folder = ROOT / ".github/scripts/pr-merge"
@@ -515,7 +521,6 @@ class TheCopiesAreGenerated(unittest.TestCase):
     def test_mutating_any_schema_hold_switch_default_fails_check_naming_switch(
         self,
     ) -> None:
-        sync = _sync_hold_floor()
         live = sync.hold_switches()
         self.assertEqual(len(live), 9)
         schema_path = ROOT / sync.PIPELINE_SCHEMA
@@ -536,9 +541,7 @@ class TheCopiesAreGenerated(unittest.TestCase):
                     with mock.patch.object(
                         sync,
                         "hold_switches",
-                        side_effect=lambda p=tmp_schema, orig=sync.hold_switches: orig(
-                            p
-                        ),
+                        return_value=sync.hold_switches(tmp_schema),
                     ):
                         js_out = sync.generate(sync.MERGE_HOLDS, merge_holds_text)
                         py_out = sync.generate(sync.BABYSIT_TYPES, babysit_text)
@@ -550,22 +553,12 @@ class TheCopiesAreGenerated(unittest.TestCase):
                     self.assertNotEqual(sh_out, readiness_text, key)
 
 
-def _sync_hold_floor() -> Any:
-    spec = importlib.util.spec_from_file_location(
-        "sync_hold_floor", ROOT / "scripts/sync-hold-floor.py"
-    )
-    assert spec and spec.loader
-    loaded = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(loaded)
-    return loaded
-
-
 def _hold_patterns_line() -> str:
     """ci-status's exempt-author `hold_patterns` as the generator writes them
     with `merge.diff-check.path-holds` true: the hardened list. While the
     switch is false a guard line after it empties the list for every author
     but Dependabot (test_the_workflow_list_follows_the_path_holds_switch)."""
-    return _sync_hold_floor().hold_patterns("", holds=True)[0]
+    return sync.hold_patterns("", holds=True)[0]
 
 
 def _hold_patterns() -> list[str]:
@@ -580,7 +573,6 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
     every floor entry."""
 
     def test_the_workflow_list_follows_the_path_holds_switch(self) -> None:
-        sync = _sync_hold_floor()
         listed = (
             ROOT
             / ".github/scripts/lib/fixtures/standards/components"
@@ -602,17 +594,11 @@ class TheScrutinyListsNameTheFloor(unittest.TestCase):
         self.assertTrue(_hold_patterns())
 
     def test_each_list_covers_every_floor_entry(self) -> None:
-        lists = {
-            "hold_patterns": (
-                _hold_patterns(),
-                lambda pattern, entry: fnmatch.fnmatchcase(entry, pattern),
-            ),
-        }
-        for name, (patterns, match) in lists.items():
-            self.assertTrue(patterns, name)
-            for entry in FLOOR.all:
-                with self.subTest(list=name, entry=entry):
-                    self.assertTrue(any(match(p, entry) for p in patterns))
+        patterns = _hold_patterns()
+        self.assertTrue(patterns)
+        for entry in FLOOR.all:
+            with self.subTest(entry=entry):
+                self.assertTrue(any(fnmatch.fnmatchcase(entry, p) for p in patterns))
 
 
 @needs_node
@@ -729,60 +715,15 @@ def _workflow_files_and_entries(
     return files, entries
 
 
-def _mjs_import_closure(entries: set[str]) -> set[str]:
-    js: set[str] = set()
-    todo = [ROOT / e for e in entries if e.endswith(".mjs")]
-    while todo:
-        file = todo.pop().resolve()
-        if not file.exists():
-            continue
-        name = file.relative_to(ROOT).as_posix()
-        if name in js:
-            continue
-        if file.is_dir():
-            js.add(f"{name}/any.yml" if name != "." else "any.yml")
-            continue
-        js.add(name)
-        todo.extend(
-            file.parent / spec
-            for spec in IMPORT.findall(file.read_text(encoding="utf-8"))
-        )
-    return js
-
-
-def _py_import_closure(roots: list[pathlib.Path]) -> set[str]:
-    py: set[str] = set()
-    todo = list(roots)
-    while todo:
-        file = todo.pop()
-        name = file.relative_to(ROOT).as_posix()
-        if name in py:
-            continue
-        py.add(name)
-        for node in ast.walk(ast.parse(file.read_text(encoding="utf-8"))):
-            names = (
-                [a.name for a in node.names]
-                if isinstance(node, ast.Import)
-                else [node.module]
-                if isinstance(node, ast.ImportFrom) and not node.level and node.module
-                else []
-            )
-            todo.extend(
-                file.parent / f"{n}.py"
-                for n in names
-                if (file.parent / f"{n}.py").is_file()
-            )
-    return py
-
-
-def loaded_closure() -> list[str]:
+@functools.cache
+def loaded_closure() -> tuple[str, ...]:
     workflows = sorted(
         g
         for g in FLOOR.all
         if g.startswith(".github/workflows/") and (ROOT / g).is_file()
     )
     files, entries = _workflow_files_and_entries(workflows, tracked())
-    js = _mjs_import_closure(entries)
+    js = set(import_closure(entries, skip_missing=True))
     run = [
         ROOT / p
         for n in sorted(files | js)
@@ -790,13 +731,8 @@ def loaded_closure() -> list[str]:
         for p in py_runs((ROOT / n).read_text(encoding="utf-8"))
         if (ROOT / p).is_file()
     ]
-    py_entries = [
-        SCRIPTS / name
-        for name in ("diff_risk.py", "babysit_merge.py", "babysit_verify_evidence.py")
-        if (SCRIPTS / name).is_file()
-    ]
-    py = _py_import_closure([*py_entries, *run])
-    return sorted(files | js | py)
+    py = _py_import_closure([*_python_entries(), *run])
+    return tuple(sorted(files | js | py))
 
 
 class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
@@ -815,10 +751,7 @@ class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
         for path in files:
             with self.subTest(path):
                 self.assertTrue(
-                    any(
-                        risk.glob_match(g, path)
-                        for g in (*FLOOR.all, *policy.CARRY_REFUSES)
-                    ),
+                    matches((*FLOOR.all, *policy.CARRY_REFUSES), path),
                     f"{path} is loaded by a hold path but neither held nor in CARRY_REFUSES",
                 )
 

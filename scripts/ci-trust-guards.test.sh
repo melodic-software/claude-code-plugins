@@ -10,7 +10,6 @@ if [[ -z "${1:-}" ]]; then
     [[ -f "$child" ]] && WORKFLOWS+=("$child")
   done
 fi
-PLUGINS_WORKFLOW="$WORKFLOW"
 PLUGINS_ACTION="${1:-$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml}"
 [[ -f "$PLUGINS_ACTION" ]] || PLUGINS_ACTION="$WORKFLOW"
 
@@ -18,8 +17,7 @@ PLUGINS_ACTION="${1:-$ROOT/.github/actions/pr-require-checks/check-plugins/actio
 . "$ROOT/scripts/lib/test-harness.sh"
 
 job_of() {
-  local target="${2:-$WORKFLOW}"
-  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [A-Za-z0-9_-]+:$/ { exit } on { print }' "$target"
+  awk -v job="  $1:" '$0 == job { on = 1; print; next } on && /^  [A-Za-z0-9_-]+:$/ { exit } on { print }' "$WORKFLOW"
 }
 
 permissions_of() {
@@ -46,7 +44,7 @@ else
   fail "ci-status lost its job-level if: \${{ !cancelled() }}"
 fi
 
-plugins="$(job_of check-plugins "$PLUGINS_WORKFLOW")"
+plugins="$(job_of check-plugins)"
 if [[ "$(permissions_of "$plugins" | paste -sd, -)" == "contents: read,pull-requests: read" ]]; then
   ok "check-plugins, which runs the managed-files guard, holds read-only contents and pull-requests"
 else

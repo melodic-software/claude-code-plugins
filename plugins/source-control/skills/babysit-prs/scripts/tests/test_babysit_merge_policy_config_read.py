@@ -45,7 +45,20 @@ from babysit_merge_policy_fixtures import (  # noqa: E402
 RETIRED_SOURCE_CONTROL = ".claude/source-control.md"
 
 
+def with_setting(key: str, value: Any) -> str:
+    return PIPELINE.replace("merge:\n", f"merge:\n  {key}: {value}\n")
+
+
 class ReadConfigAt(unittest.TestCase):
+    def assert_reads(self, key: str, *cases: tuple[str, Any, bool]) -> None:
+        for text, expected, noted in cases:
+            with self.subTest(text=text):
+                config_fake(self, text)
+                config = policy.read_config_at(REPO, SHA)
+                self.assertEqual(getattr(config, key.replace("-", "_")), expected)
+                self.assertEqual(config.rung, "C2")
+                self.assertEqual(any(key in n for n in config.notes), noted)
+
     def test_reads_the_merge_block_at_the_base_sha(self) -> None:
         gh = config_fake(self, PIPELINE)
         config = policy.read_config_at(REPO, SHA)
@@ -64,9 +77,7 @@ class ReadConfigAt(unittest.TestCase):
 
     def test_a_cap_over_the_ceiling_fails_closed_at_one(self) -> None:
         over = policy.MAX_IN_FLIGHT_CEILING + 1
-        config_fake(
-            self, PIPELINE.replace("merge:\n", f"merge:\n  max-in-flight: {over}\n")
-        )
+        config_fake(self, with_setting("max-in-flight", over))
         head = policy.read_config_at(REPO, SHA)
         self.assertEqual(
             policy._run_max_in_flight(REPO, "main", SHA, head, shared=False),
@@ -77,34 +88,16 @@ class ReadConfigAt(unittest.TestCase):
         self.assertEqual(policy.stricter_config(base, head).max_in_flight, 1)
 
     def test_max_in_flight_defaults_to_one_and_reads_a_count(self) -> None:
-        for text, expected, noted in (
+        key, limit = "max-in-flight", policy.MAX_IN_FLIGHT_CEILING
+        self.assert_reads(
+            key,
             (PIPELINE, 1, False),
-            (PIPELINE.replace("merge:\n", "merge:\n  max-in-flight: 5\n"), 5, False),
-            (PIPELINE.replace("merge:\n", "merge:\n  max-in-flight: 0\n"), 1, True),
-            (
-                PIPELINE.replace(
-                    "merge:\n",
-                    f"merge:\n  max-in-flight: {policy.MAX_IN_FLIGHT_CEILING}\n",
-                ),
-                policy.MAX_IN_FLIGHT_CEILING,
-                False,
-            ),
-            (
-                PIPELINE.replace(
-                    "merge:\n",
-                    f"merge:\n  max-in-flight: {policy.MAX_IN_FLIGHT_CEILING + 1}\n",
-                ),
-                1,
-                True,
-            ),
-            (PIPELINE.replace("merge:\n", "merge:\n  max-in-flight: two\n"), 1, True),
-        ):
-            with self.subTest(expected=expected, noted=noted):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.max_in_flight, expected)
-                self.assertEqual(config.rung, "C2")
-                self.assertEqual(any("max-in-flight" in n for n in config.notes), noted)
+            (with_setting(key, 5), 5, False),
+            (with_setting(key, 0), 1, True),
+            (with_setting(key, limit), limit, False),
+            (with_setting(key, limit + 1), 1, True),
+            (with_setting(key, "two"), 1, True),
+        )
 
     def test_invalid_settings_are_noted_in_field_order(self) -> None:
         text = (
@@ -142,76 +135,50 @@ class ReadConfigAt(unittest.TestCase):
         self.assertEqual(config.earlier_fail_supersede, "same-change-carries")
 
     def test_max_queue_ejections_defaults_to_two_and_reads_a_count(self) -> None:
-        def with_cap(value: str) -> str:
-            return PIPELINE.replace(
-                "merge:\n", f"merge:\n  max-queue-ejections: {value}\n"
-            )
-
-        for text, expected, noted in (
+        key = "max-queue-ejections"
+        self.assert_reads(
+            key,
             (PIPELINE, 2, False),
-            (with_cap("3"), 3, False),
-            (with_cap(str(policy.MAX_QUEUE_EJECTIONS_LIMIT)), 20, False),
-            (with_cap("0"), 2, True),
-            (with_cap(str(policy.MAX_QUEUE_EJECTIONS_LIMIT + 1)), 2, True),
-            (with_cap("two"), 2, True),
-        ):
-            with self.subTest(text=text):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.max_queue_ejections, expected)
-                self.assertEqual(config.rung, "C2")
-                self.assertEqual(
-                    any("max-queue-ejections" in n for n in config.notes), noted
-                )
+            (with_setting(key, "3"), 3, False),
+            (with_setting(key, str(policy.MAX_QUEUE_EJECTIONS_LIMIT)), 20, False),
+            (with_setting(key, "0"), 2, True),
+            (with_setting(key, str(policy.MAX_QUEUE_EJECTIONS_LIMIT + 1)), 2, True),
+            (with_setting(key, "two"), 2, True),
+        )
 
     def test_queue_ejection_infra_causes_default_to_every_cause(self) -> None:
-        def with_causes(value: str) -> str:
-            return PIPELINE.replace(
-                "merge:\n", f"merge:\n  queue-ejection-infra-causes: {value}\n"
-            )
-
+        key = "queue-ejection-infra-causes"
         every = policy.QUEUE_EJECTION_INFRA_CAUSES
-        for text, expected, noted in (
+        self.assert_reads(
+            key,
             (PIPELINE, every, False),
             (
-                with_causes("[kill-switch, rate-limit]"),
+                with_setting(key, "[kill-switch, rate-limit]"),
                 ("kill-switch", "rate-limit"),
                 False,
             ),
-            (with_causes("[]"), (), False),
-            (with_causes("[rate-limit, flaky]"), ("rate-limit",), True),
-        ):
-            with self.subTest(text=text):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.queue_ejection_infra_causes, expected)
-                self.assertEqual(config.rung, "C2")
-                self.assertEqual(
-                    any("queue-ejection-infra-causes" in n for n in config.notes),
-                    noted,
-                )
+            (with_setting(key, "[]"), (), False),
+            (with_setting(key, "[rate-limit, flaky]"), ("rate-limit",), True),
+        )
 
     def test_max_verify_fails_defaults_to_three_and_a_bad_value_is_one(
         self,
     ) -> None:
-        def with_cap(value: str) -> str:
-            return PIPELINE.replace(
-                "merge:\n", f"merge:\n  max-verify-fails: {value}\n"
-            )
-
-        for text, expected, noted in (
+        key = "max-verify-fails"
+        self.assert_reads(
+            key,
             (PIPELINE, 3, False),
-            (with_cap("1"), 1, False),
-            (with_cap("5"), 5, False),
-            (with_cap("0"), 1, True),
-            (with_cap("-3"), 1, True),
-            (with_cap("three"), 1, True),
-            (with_cap("''"), 1, True),
-            (with_cap("[]"), 1, True),
-            (with_cap("[3]"), 1, True),
-            (with_cap(""), 1, True),
-            (with_cap("\n    a: 1"), 1, True),
-            (with_cap("\n    - 3"), 1, True),
+            (with_setting(key, "1"), 1, False),
+            (with_setting(key, "5"), 5, False),
+            (with_setting(key, "0"), 1, True),
+            (with_setting(key, "-3"), 1, True),
+            (with_setting(key, "three"), 1, True),
+            (with_setting(key, "''"), 1, True),
+            (with_setting(key, "[]"), 1, True),
+            (with_setting(key, "[3]"), 1, True),
+            (with_setting(key, ""), 1, True),
+            (with_setting(key, "\n    a: 1"), 1, True),
+            (with_setting(key, "\n    - 3"), 1, True),
             (
                 PIPELINE.replace(
                     "diff-check:\n", "diff-check:\n    max-verify-fails:\n"
@@ -219,73 +186,40 @@ class ReadConfigAt(unittest.TestCase):
                 3,
                 False,
             ),
-        ):
-            with self.subTest(text=text):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.max_verify_fails, expected)
-                self.assertEqual(config.rung, "C2")
-                self.assertEqual(
-                    any("max-verify-fails" in n for n in config.notes), noted
-                )
+        )
 
     def test_earlier_fail_supersede_defaults_to_latest_pass_and_a_bad_value_carries(
         self,
     ) -> None:
-        def with_mode(value: str) -> str:
-            return PIPELINE.replace(
-                "merge:\n", f"merge:\n  earlier-fail-supersede: {value}\n"
-            )
-
-        for text, expected, noted in (
+        key = "earlier-fail-supersede"
+        self.assert_reads(
+            key,
             (PIPELINE, "latest-pass", False),
-            (with_mode("latest-pass"), "latest-pass", False),
-            (with_mode("same-change-carries"), "same-change-carries", False),
-            (with_mode("carry"), "same-change-carries", True),
-            (with_mode("[latest-pass]"), "same-change-carries", True),
-        ):
-            with self.subTest(text=text):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.earlier_fail_supersede, expected)
-                self.assertEqual(
-                    any("earlier-fail-supersede" in n for n in config.notes), noted
-                )
+            (with_setting(key, "latest-pass"), "latest-pass", False),
+            (with_setting(key, "same-change-carries"), "same-change-carries", False),
+            (with_setting(key, "carry"), "same-change-carries", True),
+            (with_setting(key, "[latest-pass]"), "same-change-carries", True),
+        )
 
     def test_verify_cap_attempts_defaults_to_one_and_a_bad_value_is_zero(
         self,
     ) -> None:
-        def with_attempts(value: str) -> str:
-            return PIPELINE.replace(
-                "merge:\n", f"merge:\n  verify-cap-attempts: {value}\n"
-            )
-
-        for text, expected, noted in (
+        key = "verify-cap-attempts"
+        self.assert_reads(
+            key,
             (PIPELINE, 1, False),
-            (with_attempts("0"), 0, False),
-            (with_attempts("2"), 2, False),
-            (with_attempts("-1"), 0, True),
-            (with_attempts("one"), 0, True),
-            (with_attempts("''"), 0, True),
-            (with_attempts("[1]"), 0, True),
-        ):
-            with self.subTest(text=text):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.verify_cap_attempts, expected)
-                self.assertEqual(
-                    any("verify-cap-attempts" in n for n in config.notes), noted
-                )
+            (with_setting(key, "0"), 0, False),
+            (with_setting(key, "2"), 2, False),
+            (with_setting(key, "-1"), 0, True),
+            (with_setting(key, "one"), 0, True),
+            (with_setting(key, "''"), 0, True),
+            (with_setting(key, "[1]"), 0, True),
+        )
 
     def test_a_flow_mapping_max_verify_fails_turns_the_lane_off(self) -> None:
         for value in ("{}", "{a: 1}"):
             with self.subTest(value=value):
-                config_fake(
-                    self,
-                    PIPELINE.replace(
-                        "merge:\n", f"merge:\n  max-verify-fails: {value}\n"
-                    ),
-                )
+                config_fake(self, with_setting("max-verify-fails", value))
                 config = policy.read_config_at(REPO, SHA)
                 self.assertEqual(
                     (config.rung, config.error), ("off", "config-parse-error")
@@ -294,26 +228,15 @@ class ReadConfigAt(unittest.TestCase):
     def test_risk_escalation_minutes_defaults_to_sixty_and_reads_minutes(
         self,
     ) -> None:
-        def with_minutes(value: str) -> str:
-            return PIPELINE.replace(
-                "merge:\n", f"merge:\n  risk-escalation-minutes: {value}\n"
-            )
-
-        for text, expected, noted in (
+        key = "risk-escalation-minutes"
+        self.assert_reads(
+            key,
             (PIPELINE, 60, False),
-            (with_minutes("0"), 0, False),
-            (with_minutes("90"), 90, False),
-            (with_minutes("-5"), 60, True),
-            (with_minutes("an hour"), 60, True),
-        ):
-            with self.subTest(text=text):
-                config_fake(self, text)
-                config = policy.read_config_at(REPO, SHA)
-                self.assertEqual(config.risk_escalation_minutes, expected)
-                self.assertEqual(config.rung, "C2")
-                self.assertEqual(
-                    any("risk-escalation-minutes" in n for n in config.notes), noted
-                )
+            (with_setting(key, "0"), 0, False),
+            (with_setting(key, "90"), 90, False),
+            (with_setting(key, "-5"), 60, True),
+            (with_setting(key, "an hour"), 60, True),
+        )
 
     def test_check_inputs_reads_a_path_list_and_is_empty_when_absent(self) -> None:
         listed = PIPELINE.replace(

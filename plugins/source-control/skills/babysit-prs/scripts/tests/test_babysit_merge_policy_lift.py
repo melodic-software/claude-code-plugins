@@ -67,6 +67,19 @@ FIX_MERGE = "e" * 40
 PULL_HEAD = "f" * 40
 
 
+CANARY_GREEN = {
+    "conclusion": "success",
+    "event": "push",
+    "head_sha": FIX_MERGE,
+    "head_branch": "main",
+    "head_repository": {"full_name": REPO},
+}
+CANARY_LISTING = (
+    f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
+    f"?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
+)
+
+
 def pin(sha: str = PULL_HEAD, **fields: Any) -> dict[str, Any]:
     """The agent identity's unedited pin comment, posted before the merge."""
     return {
@@ -176,17 +189,6 @@ class RecordLift(unittest.TestCase):
         self.lifted(read_demotion(), "2026-10-13T09:00:00Z")
 
     def test_only_a_trusted_reference_made_before_the_merge_lifts(self) -> None:
-        green = {
-            "conclusion": "success",
-            "event": "push",
-            "head_sha": FIX_MERGE,
-            "head_branch": "main",
-            "head_repository": {"full_name": REPO},
-        }
-        canary_runs = (
-            f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
-            f"?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
-        )
         empty_canary = CANARY_BODY + "\n" + policy.lift_block([])
         for body in (REVERT_BODY, empty_canary):
             for name, reference, lifts in (
@@ -206,7 +208,7 @@ class RecordLift(unittest.TestCase):
                     gh = self.fake(
                         body, lift_answer([merged_pull()], reference=reference)
                     )
-                    gh.rest[canary_runs] = {"workflow_runs": [green]}
+                    gh.rest[CANARY_LISTING] = {"workflow_runs": [CANARY_GREEN]}
                     self.assertEqual(not read_demotion().active, lifts)
 
     def test_the_earliest_qualifying_merge_is_the_clear(self) -> None:
@@ -404,30 +406,19 @@ class RecordLift(unittest.TestCase):
 
     def test_a_canary_record_that_deleted_nothing_lifts_on_a_green_canary(self) -> None:
         body = CANARY_BODY + "\n" + policy.lift_block([])
-        runs = (
-            f"repos/{REPO}/actions/workflows/post-merge-detect-silent-revert.yml/runs"
-        )
-        listing = f"{runs}?head_sha={FIX_MERGE}&event=push&status=success&per_page=100"
-        green = {
-            "conclusion": "success",
-            "event": "push",
-            "head_sha": FIX_MERGE,
-            "head_branch": "main",
-            "head_repository": {"full_name": REPO},
-        }
         for name, answer, lifts in (
-            ("a green canary at the merge", {"workflow_runs": [green]}, True),
+            ("a green canary at the merge", {"workflow_runs": [CANARY_GREEN]}, True),
             ("none", {"workflow_runs": []}, False),
             (
                 "a failed one",
-                {"workflow_runs": [green | {"conclusion": "failure"}]},
+                {"workflow_runs": [CANARY_GREEN | {"conclusion": "failure"}]},
                 False,
             ),
             ("unreadable", 502, False),
         ):
             with self.subTest(name):
                 gh = self.fake(body, lift_answer([merged_pull()]))
-                gh.rest[listing] = answer
+                gh.rest[CANARY_LISTING] = answer
                 self.assertEqual(not read_demotion().active, lifts)
         with self.subTest("no referencing merge"):
             self.fake(body, lift_answer())

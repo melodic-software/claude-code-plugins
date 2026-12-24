@@ -96,8 +96,11 @@ class SessionCase(unittest.TestCase):
         if restatement:
             doc["restatement"] = restatement
         (self.dir / "questions.json").write_text(json.dumps(doc), encoding="utf-8")
+        self.write_events(events)
+
+    def write_events(self, events, d: Path | None = None) -> None:
         responses, history = rebuild_responses(events)
-        (self.dir / "responses.json").write_text(
+        ((d or self.dir) / "responses.json").write_text(
             json.dumps(
                 {
                     "seq": max([e["seq"] for e in events] or [0]),
@@ -133,6 +136,27 @@ class SessionCase(unittest.TestCase):
             timeout=60,
         )
         return p.returncode, p.stdout + p.stderr
+
+    def gate_brief(self):
+        return self.check(
+            "--ledger", self.export("ledger"), "--brief", self.export("brief")
+        )
+
+    def apply(self, *ops: object, d: Path | None = None) -> None:
+        path = self.tmp / f"ops-{len(list(self.tmp.iterdir()))}.json"
+        path.write_text(json.dumps({"ops": list(ops)}), encoding="utf-8")
+        rc, out = self.rp("apply", "--file", str(path), d=d)
+        self.assertEqual(rc, 0, out)
+
+    def import_fresh(self, ledger: Path, name="fresh", validate=False):
+        fresh = self.tmp / name
+        fresh.mkdir()
+        rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
+        self.assertEqual(rc, 0, out)
+        if validate:
+            rc, out = self.rp("validate", d=fresh)
+            self.assertEqual(rc, 0, out)
+        return fresh
 
     def decided(self):
         """Q1 accepted with both commitments confirmed, Q2 alt, Q3 own, Q4 archived."""
@@ -188,9 +212,10 @@ class TestExportLedger(SessionCase):
 
     def test_row_shapes_and_status_mapping(self):
         self.decided()
-        text = self.export("ledger").read_text(encoding="utf-8")
+        ledger = self.export("ledger")
+        text = ledger.read_text(encoding="utf-8")
         self.assertEqual(text.count("## Open-question register"), 1)
-        rows = register_rows(self.export("ledger"))
+        rows = register_rows(ledger)
         self.assertEqual(len(rows), 4)
         self.assertRegex(
             rows[0],
@@ -326,10 +351,7 @@ class TestExportLedger(SessionCase):
             "- Q2 | answered | round 1 | Question Q1? | [Q1] free-text: page\n",
             encoding="utf-8",
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(seed), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(seed)
         rows = register_rows(self.export("ledger", d=fresh))
         self.assertEqual(
             [r.split(" | ")[0] + " " + r.split(" | ")[4][:4] for r in rows],
@@ -885,9 +907,7 @@ class TestExportBrief(SessionCase):
         self.assertFalse(
             any(x.startswith(("- `", "- ~")) for x in section.splitlines())
         )
-        rc, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        rc, out = self.gate_brief()
         self.assertEqual(rc, 0, out)
         self.assertIn("brief=ok", out)
 
@@ -1281,9 +1301,7 @@ class TestBriefRestatements(SessionCase):
         lines = self.section(text, "TLDR")
         self.assertEqual(lines[:2], tldr)
         self.assertTrue(lines[2].startswith("- 2 questions:"), lines)
-        rc, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        rc, out = self.gate_brief()
         self.assertEqual(rc, 0, out)
         self.assertIn("brief=ok", out)
 
@@ -1324,9 +1342,7 @@ class TestBriefRestatements(SessionCase):
         )
         self.assertEqual(self.section(text, "Decisions"), [f"- {x}" for x in decisions])
         self.assertNotIn("- none", self.section(text, "Deferred questions"))
-        rc, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        rc, out = self.gate_brief()
         self.assertEqual(rc, 0, out)
 
     def test_restated_adr_verdicts_get_their_own_section_before_deferred_questions(
@@ -1353,9 +1369,7 @@ class TestBriefRestatements(SessionCase):
         self.assertLess(
             text.index("### ADR verdicts"), text.index("### Deferred questions")
         )
-        rc, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        rc, out = self.gate_brief()
         self.assertEqual(rc, 0, out)
         for absent in ({}, {"adrVerdicts": "- none"}):
             text = self.brief(
@@ -1479,9 +1493,7 @@ class TestBriefRestatements(SessionCase):
             self.section(text, "Goal"),
             ["Export test", "", "- Finish line: not settled yet"],
         )
-        rc, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        rc, out = self.gate_brief()
         self.assertEqual(rc, 1, out)
         self.assertIn("brief=unconfirmed status=incomplete", out)
 
@@ -1493,9 +1505,7 @@ class TestBriefRestatements(SessionCase):
                 self.assertIn("- Page title: Export test", self.section(text, "TLDR"))
 
     def gate(self):
-        return self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        return self.gate_brief()
 
     def test_a_confirmed_rev_without_a_goal_fails_the_gate_on_the_title_goal(self):
         text = self.brief([self.rev(1, acceptance="- a")], [self.confirm(2, 1)])
@@ -1554,9 +1564,7 @@ class TestBriefRestatements(SessionCase):
         self.assertEqual(rc, 1, out)
         self.assertIn("brief=unconfirmed status=incomplete", out)
         self.brief(revs, [self.confirm(2, 2)])
-        rc, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        rc, out = self.gate_brief()
         self.assertEqual(rc, 0, out)
         self.assertIn("brief=ok", out)
 
@@ -1583,9 +1591,7 @@ class TestBriefDecisionsOnce(SessionCase):
         return self.export("brief").read_text(encoding="utf-8")
 
     def gated(self, name, text, rc=0, verdict="brief=ok"):
-        got, out = self.check(
-            "--ledger", self.export("ledger"), "--brief", self.export("brief")
-        )
+        got, out = self.gate_brief()
         self.assertEqual(got, rc, out)
         self.assertIn(verdict, out)
         return name, text
@@ -1663,9 +1669,8 @@ class TestBriefDecisionsOnce(SessionCase):
                 self.assertEqual(set(leads), answered)
 
     def test_a_cut_stale_or_uncopied_restatement_line_keeps_the_row_line(self):
-        long = " ".join(["Keep the build cache on the runner's local disk."] * 8)
         qs = [
-            question("Q1", recommendation=long),
+            question("Q1", recommendation=self.LONG),
             *(question(f"Q{i}") for i in (2, 3, 4)),
         ]
         events = [event(i, f"Q{i}", "accept") for i in range(1, 5)]
@@ -1681,7 +1686,7 @@ class TestBriefDecisionsOnce(SessionCase):
             constraints=f"- launch before Q4 2026\n- {own}",
         )
         constraints = self.section(text, "Constraints")
-        self.assertIn(f"- Q1 Short Q1: accepted: {long}\n", constraints)
+        self.assertIn(f"- Q1 Short Q1: accepted: {self.LONG}\n", constraints)
         self.assertIn("- Q2 Short Q2: alt a: Alt a of Q2\n", constraints)
         self.assertEqual(text.splitlines().count(f"- {own}"), 1)
         self.assertIn(
@@ -2239,24 +2244,14 @@ class TestSupersededCommitments(SessionCase):
             [question("Q1", commits=["PR 1 ships the parser", "PR 6 ships docs"])],
             [event(1, "Q1", "accept"), event(2, "Q1", "confirm", alt="0")],
         )
-        ops = self.tmp / "revise.json"
-        ops.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {
-                            "op": "revise",
-                            "id": "Q1",
-                            "commits": ["One PR ships everything"],
-                            "force": True,
-                        }
-                    ]
-                }
-            ),
-            encoding="utf-8",
+        self.apply(
+            {
+                "op": "revise",
+                "id": "Q1",
+                "commits": ["One PR ships everything"],
+                "force": True,
+            }
         )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
         text = self.export("brief").read_text(encoding="utf-8")
         self.assertIn("risk: One PR ships everything (unconfirmed); from Q1", text)
         self.assertNotIn("PR 1", text)
@@ -2275,13 +2270,7 @@ class TestResolvedOwnAnswer(SessionCase):
             [question("Q1", commits=["Measure at p75"]), question("Q2")],
             [event(1, "Q1", "own", text=self.TYPED), event(2, "Q2", "accept")],
         )
-        ops = self.tmp / "reply.json"
-        ops.write_text(
-            json.dumps({"ops": [{"op": "reply", "id": "Q1", "resolution": self.READ}]}),
-            encoding="utf-8",
-        )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
+        self.apply({"op": "reply", "id": "Q1", "resolution": self.READ})
 
     def row(self, ledger):
         return register_rows(ledger)[0]
@@ -2320,29 +2309,14 @@ class TestResolvedOwnAnswer(SessionCase):
     def test_an_exported_resolution_round_trips_through_import_ledger(self):
         self.resolved()
         first = self.export("ledger")
-        again = self.tmp / "again"
-        again.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=again)
-        self.assertEqual(rc, 0, out)
+        again = self.import_fresh(first, "again")
         self.assertEqual(self.row(self.export("ledger", d=again)), self.row(first))
         text = self.export("brief", d=again).read_text(encoding="utf-8")
         self.assertIn(f"free-text: {self.READ}; note: {self.TYPED}", text)
 
     def test_a_set_aside_answer_does_not_use_the_resolution(self):
         self.resolved()
-        ops = self.tmp / "wait.json"
-        ops.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {"op": "wait", "id": "Q1", "waitsOn": "a figure", "by": "user"}
-                    ]
-                }
-            ),
-            encoding="utf-8",
-        )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
+        self.apply({"op": "wait", "id": "Q1", "waitsOn": "a figure", "by": "user"})
         row = self.row(self.export("ledger"))
         self.assertIn(f"aside:: free-text: {self.TYPED}", row)
         self.assertNotIn(self.READ, row)
@@ -2354,12 +2328,6 @@ class TestRevisedAccept(SessionCase):
 
     OLD = "Recommended answer for Q1."
     NEW = "Use the lock."
-
-    def apply(self, *ops):
-        path = self.tmp / f"ops-{len(list(self.tmp.iterdir()))}.json"
-        path.write_text(json.dumps({"ops": list(ops)}), encoding="utf-8")
-        rc, out = self.rp("apply", "--file", str(path))
-        self.assertEqual(rc, 0, out)
 
     def revised(self):
         self.session(
@@ -2390,10 +2358,7 @@ class TestRevisedAccept(SessionCase):
     def test_the_set_aside_accept_round_trips_through_import_ledger(self):
         self.revised()
         first = self.export("ledger")
-        again = self.tmp / "again"
-        again.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=again)
-        self.assertEqual(rc, 0, out)
+        again = self.import_fresh(first, "again")
         self.assertEqual(self.row(self.export("ledger", d=again)), self.row(first))
 
     def test_accepting_again_counts_the_new_text(self):
@@ -2666,10 +2631,7 @@ class TestAcceptAuditExport(SessionCase):
         self.audited()
         ledger = self.export("ledger")
         rows = register_rows(ledger)
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(ledger)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
 
 
@@ -2949,10 +2911,7 @@ class TestReadableResolutions(SessionCase):
         )
         self.assertIn("hold:: claude a \\| lookup\\; later", rows[5])
         self.assertIn("proposal:: new \\| one; was:: old\\; two", rows[6])
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(ledger)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
 
 
@@ -3059,10 +3018,7 @@ class TestImportLedger(SessionCase):
         ]
         self.session(qs, events)
         first = self.export("ledger")
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first)
         second = self.export("ledger", d=fresh)
         self.assertEqual(register_rows(first), register_rows(second))
         rc, out = self.rp("validate", d=fresh)
@@ -3110,14 +3066,11 @@ class TestImportLedger(SessionCase):
         )
         rc, out = self.rp("import-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
-        ops = self.tmp / "ops.json"
         for op in (
             {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "who really writes"},
             {"op": "wait", "id": "Q2", "clear": True},
         ):
-            ops.write_text(json.dumps({"ops": [op]}), encoding="utf-8")
-            rc, out = self.rp("apply", "--file", str(ops))
-            self.assertEqual(rc, 0, out)
+            self.apply(op)
             ledger = self.export("ledger")
             rows = register_rows(ledger)
             self.assertTrue(rows[1].startswith("- Q2 | open |"), rows)
@@ -3125,12 +3078,6 @@ class TestImportLedger(SessionCase):
             rc, out = self.check("--ledger", ledger)
             self.assertEqual(rc, 1, out)
             self.assertIn("open=1", out)
-
-    def apply(self, *ops, d=None):
-        path = self.tmp / "ops.json"
-        path.write_text(json.dumps({"ops": list(ops)}), encoding="utf-8")
-        rc, out = self.rp("apply", "--file", str(path), d=d)
-        self.assertEqual(rc, 0, out)
 
     def test_a_held_row_round_trips_with_its_hold_and_the_answer_it_keeps(self):
         ledger = self.tmp / "seed-ledger.md"
@@ -3158,10 +3105,7 @@ class TestImportLedger(SessionCase):
                 "- Q3 | open | round 1 | Retention? | hold:: user your call",
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
         rc, out = self.rp("validate", d=fresh)
         self.assertEqual(rc, 0, out)
@@ -3199,27 +3143,18 @@ class TestImportLedger(SessionCase):
         )
         rc, out = self.rp("import-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
-        path = self.tmp / "ops.json"
-        path.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {
-                            "op": "wait",
-                            "id": "Q2",
-                            "waitsOn": "vendor quote; answer: pending",
-                        }
-                    ]
-                }
-            ),
-            encoding="utf-8",
+        self.apply(
+            {
+                "op": "wait",
+                "id": "Q2",
+                "waitsOn": "vendor quote; answer: pending",
+            }
         )
-        rc, out = self.rp("apply", "--file", str(path))
-        self.assertEqual(rc, 0, out)
         self.apply(
             {"op": "wait", "id": "Q1", "waitsOn": "vendor quote; answer: pending"}
         )
-        rows = register_rows(self.export("ledger"))
+        first = self.export("ledger")
+        rows = register_rows(first)
         self.assertEqual(
             rows,
             [
@@ -3227,12 +3162,7 @@ class TestImportLedger(SessionCase):
                 "- Q2 | open | round 1 | Who writes? | hold:: claude vendor quote\\; answer: pending",
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.export("ledger")), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first)
         qs = {
             q["id"]: q
             for q in json.loads((fresh / "questions.json").read_text(encoding="utf-8"))[
@@ -3268,21 +3198,15 @@ class TestImportLedger(SessionCase):
                 "reason": "said in chat",
             },
         )
-        rows = register_rows(self.export("ledger"))
+        first = self.export("ledger")
+        rows = register_rows(first)
         self.assertEqual(
             rows,
             [
                 "- Q1 | open | round 1 | Question Q1? | hold:: claude the benchmark; commitments:: +One writer only; -No network"
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.export("ledger")), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         [q] = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))[
             "questions"
         ]
@@ -3379,7 +3303,8 @@ class TestImportLedger(SessionCase):
                 "reason": "chat",
             }
         )
-        rows = register_rows(self.export("ledger"))
+        first = self.export("ledger")
+        rows = register_rows(first)
         self.assertEqual(
             rows,
             [
@@ -3387,14 +3312,7 @@ class TestImportLedger(SessionCase):
                 "commitments:: +A\\; b; +C\\|d  e\\\\; -Unticked"
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.export("ledger")), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         doc = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         [q] = doc["questions"]
         self.assertEqual(
@@ -3450,7 +3368,8 @@ class TestImportLedger(SessionCase):
         ]
         qs[-1]["commitsConfirmed"] = ticked[:1]
         self.session(qs, [])
-        rows = register_rows(self.export("ledger"))
+        first = self.export("ledger")
+        rows = register_rows(first)
         tail = "; commitments:: +A\\; b; +confirmed::; +confirmed:: x; +; -Unticked"
         self.assertEqual(
             rows,
@@ -3473,14 +3392,7 @@ class TestImportLedger(SessionCase):
                 "commitments:: +A\\; b",
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.export("ledger")), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
         got = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         confirmed = commits[:4]
@@ -3525,14 +3437,9 @@ class TestImportLedger(SessionCase):
                 "- Q6 | answered | round 1 | Question Q6? | answer:: free-text: plain words",
             ],
         )
-        rc, out = self.check("--ledger", first)
+        _rc, out = self.check("--ledger", first)
         self.assertIn("deferred=1 blocked=0 withdrawn=0 answered=5", out)
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
         self.assertEqual(load_state(fresh), load_state(self.dir))
 
@@ -3565,12 +3472,7 @@ class TestImportLedger(SessionCase):
                 "answer for Q3.; note:: fine",
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
         got = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         self.assertEqual(
@@ -3608,10 +3510,7 @@ class TestImportLedger(SessionCase):
             "note:: only if it is cheap",
             rows[0],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
 
     def test_a_hedged_answer_with_no_condition_is_refused_on_import(self):
@@ -3801,7 +3700,8 @@ class TestImportLedger(SessionCase):
             }
         )
         self.apply({"op": "wait", "id": "Q1", "by": "user", "waitsOn": "your call"})
-        rows = register_rows(self.export("ledger"))
+        first = self.export("ledger")
+        rows = register_rows(first)
         self.assertEqual(
             rows,
             [
@@ -3809,14 +3709,7 @@ class TestImportLedger(SessionCase):
                 "note:: keep it\\; short; aside:: accepted: Recommended answer for Q1."
             ],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.export("ledger")), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
         path = fresh / "questions.json"
         [q] = json.loads(path.read_text(encoding="utf-8"))["questions"]
@@ -3946,13 +3839,7 @@ class TestSupersededByPlan(SessionCase):
                 )
                 rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=d)
                 self.assertEqual(rc, 0, out)
-                ops = self.tmp / f"clear-{i}.json"
-                ops.write_text(
-                    json.dumps({"ops": [{"op": "wait", "id": "Q1", "clear": True}]}),
-                    encoding="utf-8",
-                )
-                rc, out = self.rp("apply", "--file", str(ops), d=d)
-                self.assertEqual(rc, 0, out)
+                self.apply({"op": "wait", "id": "Q1", "clear": True}, d=d)
                 first = self.export("ledger", d=d)
                 res = f"proposal:: {esc(new)}; was:: {esc(old)}"
                 rows = [f"- Q1 | superseded-by-plan | round 1 | Which? | {res}"]
@@ -3994,13 +3881,7 @@ class TestSupersededByPlan(SessionCase):
         )
         rc, out = self.rp("import-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
-        ops = self.tmp / "clear.json"
-        ops.write_text(
-            json.dumps({"ops": [{"op": "wait", "id": "Q1", "clear": True}]}),
-            encoding="utf-8",
-        )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
+        self.apply({"op": "wait", "id": "Q1", "clear": True})
         first = self.export("ledger")
         rows = [
             f"- Q1 | superseded-by-plan | round 1 | Which? | {self.ROW}; "
@@ -4009,12 +3890,7 @@ class TestSupersededByPlan(SessionCase):
         self.assertEqual(register_rows(first), rows)
         rc, out = self.check("--ledger", first)
         self.assertIn("superseded=1", out)
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         doc = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         [q] = doc["questions"]
         self.assertEqual(exporters.commitments(q, []), (["A; b", "C"], []))
@@ -4023,24 +3899,14 @@ class TestSupersededByPlan(SessionCase):
             ("admin only", "any enrolled user"),
         )
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
-        ops.write_text(
-            json.dumps(
-                {"ops": [{"op": "record-terminal", "id": "Q1", "decision": "accept"}]}
-            ),
-            encoding="utf-8",
-        )
-        rc, out = self.rp("apply", "--file", str(ops), d=fresh)
-        self.assertEqual(rc, 0, out)
+        self.apply({"op": "record-terminal", "id": "Q1", "decision": "accept"}, d=fresh)
         second = self.export("ledger", d=fresh)
         rows = [
             f"- Q1 | answered | round 1 | Which? | {self.ROW}; "
             "answer:: accepted: admin only; commitments:: +A\\; b; +C"
         ]
         self.assertEqual(register_rows(second), rows)
-        again = self.tmp / "again"
-        again.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(second), d=again)
-        self.assertEqual(rc, 0, out)
+        again = self.import_fresh(second, "again")
         [q] = json.loads((again / "questions.json").read_text(encoding="utf-8"))[
             "questions"
         ]
@@ -4063,20 +3929,10 @@ class TestSupersededByPlan(SessionCase):
 
     def test_a_cleared_user_hold_keeps_the_proposal(self):
         self.seed()
-        ops = self.tmp / "ops.json"
-        ops.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "x"},
-                        {"op": "wait", "id": "Q2", "clear": True},
-                    ]
-                }
-            ),
-            encoding="utf-8",
+        self.apply(
+            {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "x"},
+            {"op": "wait", "id": "Q2", "clear": True},
         )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
         text = self.export("ledger").read_text(encoding="utf-8")
         self.assertIn(
             f"- Q2 | superseded-by-plan | round 1 | Who writes? | {self.ROW}", text
@@ -4097,24 +3953,12 @@ class TestSupersededByPlan(SessionCase):
         self.assertNotIn("Q1 (Q1)", ends)
 
     def respond(self, events, d=None):
-        d = d or self.dir
-        responses, history = rebuild_responses(events)
-        (d / "responses.json").write_text(
-            json.dumps(
-                {
-                    "seq": len(events),
-                    "events": events,
-                    "responses": responses,
-                    "history": history,
-                }
-            ),
-            encoding="utf-8",
-        )
+        self.write_events(events, d)
         return register_rows(self.export("ledger", d=d))
 
     def reimport(self, events):
         """Answer the seeded page, export its ledger, and import that ledger into a fresh dir."""
-        self.respond(events)
+        self.write_events(events)
         fresh = Path(tempfile.mkdtemp(dir=self.tmp, prefix="fresh-"))
         ledger = self.export("ledger")
         rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
@@ -4182,20 +4026,10 @@ class TestSupersededByPlan(SessionCase):
     def test_a_page_answer_set_aside_by_a_cleared_hold_keeps_the_proposal(self):
         self.seed()
         self.respond([event(1, "Q2", "accept")])
-        ops = self.tmp / "ops.json"
-        ops.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "x"},
-                        {"op": "wait", "id": "Q2", "clear": True},
-                    ]
-                }
-            ),
-            encoding="utf-8",
+        self.apply(
+            {"op": "wait", "id": "Q2", "by": "user", "waitsOn": "x"},
+            {"op": "wait", "id": "Q2", "clear": True},
         )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
         rows = register_rows(self.export("ledger"))
         self.assertEqual(
             rows[1], f"- Q2 | superseded-by-plan | round 1 | Who writes? | {self.ROW}"
@@ -4301,20 +4135,7 @@ class TestSupersededByPlan(SessionCase):
 
     def test_a_page_answer_settles_it(self):
         self.seed()
-        events = [event(1, "Q2", "own", text="Admin only, confirmed.")]
-        responses, history = rebuild_responses(events)
-        (self.dir / "responses.json").write_text(
-            json.dumps(
-                {
-                    "seq": 1,
-                    "events": events,
-                    "responses": responses,
-                    "history": history,
-                }
-            ),
-            encoding="utf-8",
-        )
-        rows = register_rows(self.export("ledger"))
+        rows = self.respond([event(1, "Q2", "own", text="Admin only, confirmed.")])
         self.assertRegex(
             rows[1], r"^- Q2 \| answered \| .*free-text: Admin only, confirmed\."
         )
@@ -4447,7 +4268,7 @@ def corpus_cases():
 def held_state(doc, resp):
     responses = resp.get("responses") or {}
     events = resp.get("events") or []
-    seeds = ((doc.get("meta") or {}).get("seededFrom") or {}).get("rows") or {}
+    seeds = exporters.seeded_from(doc).get("rows") or {}
     out = {}
     for q in doc["questions"]:
         rec = exporters.latest_decision(q, responses) or {}
@@ -4478,19 +4299,21 @@ def held_state(doc, resp):
     return out
 
 
-def load_state(d):
+def read_state(d: Path):
     doc = json.loads((d / "questions.json").read_text(encoding="utf-8"))
     path = d / "responses.json"
     resp = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
-    return held_state(doc, resp)
+    return doc, resp
+
+
+def load_state(d: Path):
+    return held_state(*read_state(d))
 
 
 def resumed_state(d):
-    doc = json.loads((d / "questions.json").read_text(encoding="utf-8"))
-    path = d / "responses.json"
-    resp = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    doc, resp = read_state(d)
     events = resp.get("events") or []
-    seeds = ((doc.get("meta") or {}).get("seededFrom") or {}).get("rows") or {}
+    seeds = exporters.seeded_from(doc).get("rows") or {}
     rows = {r["q"]["id"]: r for r in exporters.register(doc, resp)}
     state = held_state(doc, resp)
     for q in doc["questions"]:
@@ -4520,32 +4343,21 @@ class TestHeldRowCorpus(SessionCase):
     (a decision a user hold set aside counts on neither side), and clearing the hold on both
     sides still exports the same rows."""
 
-    def apply_ops(self, ops, d):
-        path = self.tmp / f"ops-{len(list(self.tmp.iterdir()))}.json"
-        path.write_text(json.dumps({"ops": ops}), encoding="utf-8")
-        rc, out = self.rp("apply", "--file", str(path), d=d)
-        self.assertEqual(rc, 0, out)
-
     def roundtrip(self, ops, seed):
         if seed:
             ledger = self.tmp / "seed-ledger.md"
             ledger.write_text(seed, encoding="utf-8")
             rc, out = self.rp("import-ledger", "--ledger", str(ledger))
             self.assertEqual(rc, 0, out)
-        self.apply_ops(ops, self.dir)
+        self.apply(*ops)
         first = self.export("ledger")
         rows = register_rows(first)
         self.assertEqual(len(rows), 1, rows)
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(first), d=fresh)
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(first, validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), rows)
         self.assertEqual(load_state(fresh), load_state(self.dir))
         for d in (self.dir, fresh):
-            self.apply_ops([{"op": "wait", "id": "Q1", "clear": True}], d)
+            self.apply({"op": "wait", "id": "Q1", "clear": True}, d=d)
         self.assertEqual(
             register_rows(self.export("ledger", d=fresh)),
             register_rows(self.export("ledger")),
@@ -4635,6 +4447,25 @@ class TestHeldRowProperty(SessionCase):
             if m and m.groups() == (new, old):
                 return new, old, False
 
+    def _supersede(self, rnd: random.Random, q, rows):
+        new, old, structured = self.proposal(rnd)
+        q["recommendation"] = new
+        q["alternatives"] = [{"key": "was", "text": old}]
+        rows[q["id"]] = {
+            "status": "superseded-by-plan",
+            "round": 1,
+            "resolution": f"plan proposes: {new}; was: {old}",
+        }
+        if structured:
+            rows[q["id"]]["proposal"] = [new, old]
+
+    def _tick(self, rnd: random.Random, q):
+        count = len(q["commits"])
+        picks = rnd.sample(range(count), rnd.randint(1, count))
+        q["commitsConfirmed"] = [
+            {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
+        ]
+
     def _build_held_entry(
         self,
         rnd: random.Random,
@@ -4661,21 +4492,9 @@ class TestHeldRowProperty(SessionCase):
             "history": [],
         }
         if confirmed:
-            picks = rnd.sample(range(len(commits)), rnd.randint(1, len(commits)))
-            q["commitsConfirmed"] = [
-                {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
-            ]
+            self._tick(rnd, q)
         if superseded:
-            new, old, structured = self.proposal(rnd)
-            q["recommendation"] = new
-            q["alternatives"] = [{"key": "was", "text": old}]
-            rows[qid] = {
-                "status": "superseded-by-plan",
-                "round": 1,
-                "resolution": f"plan proposes: {new}; was: {old}",
-            }
-            if structured:
-                rows[qid]["proposal"] = [new, old]
+            self._supersede(rnd, q, rows)
         if decision:
             alt = rnd.choice(q["alternatives"])["key"] if decision == "alt" else None
             q["terminal"] = {
@@ -4712,12 +4531,7 @@ class TestHeldRowProperty(SessionCase):
         if confirmed:
             q["commits"] = [f"{self.text(rnd)}; {self.text(rnd)}"]
             q["commits"] += [self.text(rnd) for _ in range(rnd.randint(0, 2))]
-            picks = rnd.sample(
-                range(len(q["commits"])), rnd.randint(1, len(q["commits"]))
-            )
-            q["commitsConfirmed"] = [
-                {"index": k, "reason": "chat", "at": AT} for k in sorted(picks)
-            ]
+            self._tick(rnd, q)
         if decision:
             q["alternatives"] = [
                 {"key": "a", "text": self.text(rnd)},
@@ -4732,16 +4546,7 @@ class TestHeldRowProperty(SessionCase):
             if superseded:
                 expect["loose"].add(qid)
         if superseded:
-            new, old, structured = self.proposal(rnd)
-            q["recommendation"] = new
-            q["alternatives"] = [{"key": "was", "text": old}]
-            rows[qid] = {
-                "status": "superseded-by-plan",
-                "round": 1,
-                "resolution": f"plan proposes: {new}; was: {old}",
-            }
-            if structured:
-                rows[qid]["proposal"] = [new, old]
+            self._supersede(rnd, q, rows)
         unticked = len(q.get("commitsConfirmed", [])) < len(q["commits"])
         if decision == "accept" and unticked:
             expect["open"] += 1
@@ -4755,6 +4560,7 @@ class TestHeldRowProperty(SessionCase):
 
     def build(self, seed):
         rnd = random.Random(seed)  # noqa: S311  # deterministic seeded PRNG for property test
+        prefix = "Q" if seed % 2 == 0 else "H"
         qs, rows = [], {}
         expect: dict[str, Any] = {
             "open": 0,
@@ -4764,7 +4570,7 @@ class TestHeldRowProperty(SessionCase):
             "loose": set(),
         }
         for i, shape in enumerate(self.SHAPES, 1):
-            qid = f"Q{i}" if seed % 2 == 0 else f"H{i}"
+            qid = f"{prefix}{i}"
             qs.append(self._build_held_entry(rnd, qid, shape, rows))
             expect["superseded" if shape[2] else "open"] += 1
         n = len(self.SHAPES)
@@ -4780,10 +4586,10 @@ class TestHeldRowProperty(SessionCase):
             ("defer", True, True),
         ]
         for i, shape in enumerate(unheld, n + 1):
-            qid = f"Q{i}" if seed % 2 == 0 else f"H{i}"
+            qid = f"{prefix}{i}"
             qs.append(self._build_unheld_entry(rnd, qid, shape, (rows, expect)))
         for mark in ("", "", "; confirmed::", "; confirmed:: x"):
-            qid = f"Q{len(qs) + 1}" if seed % 2 == 0 else f"H{len(qs) + 1}"
+            qid = f"{prefix}{len(qs) + 1}"
             commits = [self.text(rnd) for _ in range(rnd.randint(0, 3))]
             qs.append(
                 {
@@ -4894,7 +4700,7 @@ LEGACY_SHAPES = 36
 
 
 def legacy_state(doc):
-    seeds = ((doc.get("meta") or {}).get("seededFrom") or {}).get("rows") or {}
+    seeds = exporters.seeded_from(doc).get("rows") or {}
     state = {}
     for q in doc["questions"]:
         ticked = {c["index"] for c in q.get("commitsConfirmed") or []}
@@ -4934,19 +4740,14 @@ class TestLegacyLedgerFixtures(SessionCase):
     import leaves in questions.json (expected.json, from legacy_state); a newer grammar keeps
     every fixture importing to the same state unless a test names the change."""
 
+    _passes: ClassVar[dict[str, list[dict[str, Any]]]] = {}
+
     def test_every_legacy_ledger_imports_to_its_expected_state(self):
         shapes = sorted(p for p in LEGACY.iterdir() if p.is_dir())
         self.assertEqual(len(shapes), LEGACY_SHAPES)
         for shape in shapes:
             with self.subTest(shape=shape.name):
-                d = self.tmp / shape.name
-                d.mkdir()
-                rc, out = self.rp(
-                    "import-ledger", "--ledger", str(shape / "ledger.md"), d=d
-                )
-                self.assertEqual(rc, 0, out)
-                rc, out = self.rp("validate", d=d)
-                self.assertEqual(rc, 0, out)
+                d = self.import_fresh(shape / "ledger.md", shape.name, validate=True)
                 got = json.loads((d / "questions.json").read_text(encoding="utf-8"))
                 want = json.loads((shape / "expected.json").read_text(encoding="utf-8"))
                 self.assertEqual(legacy_state(got), want)
@@ -4955,14 +4756,14 @@ class TestLegacyLedgerFixtures(SessionCase):
         """Import a fixture, export its ledger, import that into an empty data dir and export
         again: per pass the state (legacy_state without the seeded bookkeeping), the ledger's
         register rows, the Brief and the report's resolution cells."""
+        if shape not in self._passes:
+            self._passes[shape] = self._run_passes(shape)
+        return self._passes[shape]
+
+    def _run_passes(self, shape: str):
         ledger, passes = LEGACY / shape / "ledger.md", []
         for step in ("legacy", "named"):
-            d = self.tmp / f"{shape}-{step}"
-            d.mkdir()
-            rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=d)
-            self.assertEqual(rc, 0, out)
-            rc, out = self.rp("validate", d=d)
-            self.assertEqual(rc, 0, out)
+            d = self.import_fresh(ledger, f"{shape}-{step}", validate=True)
             state = legacy_state(json.loads((d / "questions.json").read_text("utf-8")))
             for q in state.values():
                 q.pop("seed")
@@ -5114,15 +4915,7 @@ class TestResumedState(SessionCase):
         return json.loads((self.dir / "questions.json").read_text(encoding="utf-8"))
 
     def reimport(self):
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.export("ledger")), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
-        return fresh
+        return self.import_fresh(self.export("ledger"), validate=True)
 
     def round_trip(self):
         """The state before export, after checking the import restored all of it."""
@@ -5428,10 +5221,7 @@ class TestLedgerIgnoresConfirmsAgainstAnEarlierList(SessionCase):
             register_rows(ledger),
             ["- Q1 | open | round 1 | Who? | commitments:: -A; +B"],
         )
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(ledger)
         got = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         self.assertEqual(exporters.commitments(got["questions"][0], []), (["B"], ["A"]))
 
@@ -5502,24 +5292,14 @@ class TestUntickedCommitmentGate(SessionCase):
             ]
         )
         self.assertEqual(self.gate(), 0)
-        ops = self.tmp / "revise.json"
-        ops.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {
-                            "op": "revise",
-                            "id": "Q1",
-                            "commits": ["Two writers", "Online"],
-                            "force": True,
-                        }
-                    ]
-                }
-            ),
-            encoding="utf-8",
+        self.apply(
+            {
+                "op": "revise",
+                "id": "Q1",
+                "commits": ["Two writers", "Online"],
+                "force": True,
+            }
         )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
         self.assertEqual(
             self.row(),
             "- Q1 | open | round 1 | Question Q1? | answer:: accepted: Recommended answer "
@@ -5537,12 +5317,7 @@ class TestUntickedCommitmentGate(SessionCase):
         ledger = self.export("ledger")
         rows = register_rows(ledger)
         self.assertIn("| open |", rows[0])
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(ledger, validate=True)
         got = json.loads((fresh / "questions.json").read_text(encoding="utf-8"))
         (q,) = got["questions"]
         self.assertEqual(
@@ -5621,14 +5396,7 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
             *rows[2:],
         ]
         self.assertNotEqual(labeled, rows)
-        fresh = self.tmp / "fresh"
-        fresh.mkdir()
-        rc, out = self.rp(
-            "import-ledger", "--ledger", str(self.ledger(labeled)), d=fresh
-        )
-        self.assertEqual(rc, 0, out)
-        rc, out = self.rp("validate", d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(self.ledger(labeled), validate=True)
         self.assertEqual(register_rows(self.export("ledger", d=fresh)), labeled)
         doc = self.doc(fresh)
         doc["questions"][0]["round"] = 2
@@ -5729,24 +5497,14 @@ class TestLedgerRoundCellsAndMerge(SessionCase):
             encoding="utf-8",
         )
         tree = ledger.read_text(encoding="utf-8").split("## Open-question register")[0]
-        ops = self.tmp / "ops.json"
-        ops.write_text(
-            json.dumps(
-                {
-                    "ops": [
-                        {
-                            "op": "record-terminal",
-                            "id": "Q3",
-                            "decision": "defer",
-                            "text": "later",
-                        }
-                    ]
-                }
-            ),
-            encoding="utf-8",
+        self.apply(
+            {
+                "op": "record-terminal",
+                "id": "Q3",
+                "decision": "defer",
+                "text": "later",
+            }
         )
-        rc, out = self.rp("apply", "--file", str(ops))
-        self.assertEqual(rc, 0, out)
         rc, out = self.rp("sync-ledger", "--ledger", str(ledger))
         self.assertEqual(rc, 0, out)
         text = ledger.read_text(encoding="utf-8")
@@ -5935,10 +5693,7 @@ class TestRegisterTags(SessionCase):
     def imported(self, text=None, name="fresh"):
         ledger = self.tmp / f"{name}.md"
         ledger.write_bytes((text or self.LEDGER).encode("utf-8"))
-        fresh = self.tmp / name
-        fresh.mkdir()
-        rc, out = self.rp("import-ledger", "--ledger", str(ledger), d=fresh)
-        self.assertEqual(rc, 0, out)
+        fresh = self.import_fresh(ledger, name)
         return ledger, fresh
 
     def test_split_tags_peels_only_a_tail_of_whole_tags(self):
@@ -6162,11 +5917,9 @@ class TestRegisterTags(SessionCase):
 class TestNeverAssigned(SessionCase):
     """export-ledger and sync-ledger declare ids nothing ever held, and only those."""
 
-    HEAD = "# Interview ledger\n\n## Open-question register\n\n"
-
     def ledger(self, rows, name="ledger.md"):
         path = self.tmp / name
-        path.write_bytes((self.HEAD + rows + "\n## Notes\n\nkept\n").encode("utf-8"))
+        path.write_bytes((LEDGER_HEAD + rows + "\n## Notes\n\nkept\n").encode("utf-8"))
         return path
 
     def drop_question(self, qid):
