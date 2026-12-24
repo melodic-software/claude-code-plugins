@@ -17,7 +17,7 @@
     "@biomejs/biome": "2.6.11",
     "@playwright/cli": "0.1.27",
     "@playwright/mcp": "0.0.88",
-    "@types/node": "26.6.12",
+    "@types/node": "24.19.5",
     "graphql": "17.1.0",
     "htmlhint": "1.9.2",
     "markdownlint-cli2": "0.25.0",

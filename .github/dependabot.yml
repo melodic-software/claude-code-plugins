@@ -63,6 +63,9 @@ updates:
       semver-major-days: 7
       exclude:
         - "@playwright/*"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-platform:
         patterns:
@@ -149,6 +152,9 @@ updates:
         - "@types/*"
         - "playwright"
         - "typescript"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-platform:
         patterns:
@@ -177,6 +183,9 @@ updates:
       exclude:
         - "@types/*"
         - "typescript"
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-platform:
         patterns:
@@ -269,6 +278,9 @@ updates:
     cooldown:
       default-days: 7
       semver-major-days: 7
+    ignore:
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
     groups:
       npm-minor-patch:
         patterns:
