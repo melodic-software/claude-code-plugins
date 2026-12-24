@@ -10,6 +10,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
 
 SCRIPT_DIR = Path(__file__).resolve().parent
 SCRIPT = SCRIPT_DIR / "pathglob.py"
@@ -20,7 +21,7 @@ pathglob = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(pathglob)
 
 
-def run(*args: str) -> subprocess.CompletedProcess:
+def run(*args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
         [sys.executable, str(SCRIPT), *args],
         capture_output=True,
@@ -121,7 +122,9 @@ class CommandLineTests(unittest.TestCase):
         self.assertNotIn("Traceback", result.stderr)
         self.assertEqual(result.stdout, "")
 
-    def exclude_from(self, patterns: str, paths: str) -> tuple[list[str], dict]:
+    def exclude_from(
+        self, patterns: str, paths: str
+    ) -> tuple[list[str], dict[str, Any]]:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             patterns_file = root / "patterns.txt"
