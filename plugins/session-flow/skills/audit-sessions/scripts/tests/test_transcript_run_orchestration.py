@@ -357,10 +357,10 @@ class CountingMeter:
             raise transcript_run.CeilingReached(0)
 
 
-def build_with(meter: CountingMeter, main: Path) -> object:
+def build_with(meter: CountingMeter, main: Path) -> None:
     import redact
 
-    return session_record.build_record(
+    session_record.build_record(
         main,
         [],
         session_record.fingerprint(main, []),
