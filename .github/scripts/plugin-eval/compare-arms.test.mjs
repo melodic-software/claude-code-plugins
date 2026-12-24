@@ -247,10 +247,8 @@ test("compare-arms reads bundled graders from MAIN_SHA and refuses PR edits to b
       "lib/bash-grader.md": "---\ntype: tool_used\ntool: Bash\n---\n",
       "lib/helper.sh": "#!/usr/bin/env bash\necho base\n",
       "lib/helper-part.awk": "BEGIN { print 1 }\n",
-      "scripts/plugin-bundles.txt": `${[
-        "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md",
-        "lib/helper.sh plugins/p/lib/helper.sh",
-      ].join("\n")}\n`,
+      "scripts/plugin-bundles.d/graders.txt": "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md\n",
+      "scripts/plugin-bundles.d/shell.txt": "lib/helper.sh plugins/p/lib/helper.sh\n",
       "scripts/plugin-bundle-parts.txt": "lib/helper.sh lib/helper-part.awk\n",
     },
     "base",
@@ -266,7 +264,7 @@ test("compare-arms reads bundled graders from MAIN_SHA and refuses PR edits to b
     repo,
     {
       ...NEW_RULE,
-      "scripts/plugin-bundles.txt": "lib/helper.sh plugins/other/lib/helper.sh\n",
+      "scripts/plugin-bundles.d/shell.txt": "lib/helper.sh plugins/other/lib/helper.sh\n",
     },
     "pr changes plugin bundle entries",
   );
@@ -275,13 +273,20 @@ test("compare-arms reads bundled graders from MAIN_SHA and refuses PR edits to b
   assert.deepEqual(tampered.values, { refused: "true" });
   assert.match(tampered.stdout, /bundle manifest entries for plugins\/p/);
 
+  git(repo, "switch", "-q", "-c", "pr-delete-manifest", base);
+  git(repo, "rm", "-q", "scripts/plugin-bundles.d/graders.txt");
+  const headDeleted = commit(repo, NEW_RULE, "pr deletes domain bundle manifest");
+  const deleted = run({ repo, main: base, head: headDeleted });
+  assert.equal(deleted.status, 3, deleted.stdout);
+  assert.deepEqual(deleted.values, { refused: "true" });
+  assert.match(deleted.stdout, /bundle manifest entries for plugins\/p/);
+
   git(repo, "switch", "-q", "-c", "pr-unrelated-manifest", base);
   const headUnrelated = commit(
     repo,
     {
       ...NEW_RULE,
-      "scripts/plugin-bundles.txt": `${[
-        "lib/bash-grader.md plugins/p/evals/c1/graders/bash-grader.md",
+      "scripts/plugin-bundles.d/shell.txt": `${[
         "lib/helper.sh plugins/p/lib/helper.sh",
         "lib/helper.sh plugins/other/lib/helper.sh",
       ].join("\n")}\n`,

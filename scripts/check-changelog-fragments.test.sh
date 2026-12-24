@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json
 set -uo pipefail
 
 unset GITHUB_EVENT_NAME MERGE_GROUP_BASE_SHA CHANGELOG_PR_HEAD CHANGELOG_HEAD_REF \
@@ -251,7 +252,8 @@ sync_copies() { (cd "$f" && bash scripts/sync-shared-copies.sh >/dev/null); }
 shared_copy_fixture() {
   base_fixture f alpha
   cp "$SELF_DIR/sync-shared-copies.sh" "$f/scripts/"
-  mkdir -p "$f/lib" "$f/plugins/alpha/lib"
+  mkdir -p "$f/scripts/lib" "$f/lib" "$f/plugins/alpha/lib"
+  cp "$SELF_DIR/lib/plugin-bundle-manifests.sh" "$f/scripts/lib/"
   printf 'v1\n' >"$f/lib/shared.sh"
   printf 'lib/shared.sh plugins/alpha/lib/shared.sh\n' >"$f/scripts/shared-copies.txt"
   fragment "$f" alpha pending-0123abcd patch

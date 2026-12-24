@@ -221,4 +221,35 @@ describe("checkBundleHygiene", () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+
+  it("reports missing canonical and unregistered sibling program against the exact plugin-bundles.d file", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("docs/contracts/ok.md", "# ok\n");
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/filter.jq"\n');
+      write("lib/filter.jq", ".\n");
+      write("scripts/plugin-bundles.d/a-contracts.txt", "docs/contracts/ok.md plugins/alpha/ref/ok.md\n");
+      write(
+        "scripts/plugin-bundles.d/b-shell.txt",
+        [
+          "lib/query.sh plugins/alpha/scripts/query.sh",
+          "lib/missing.sh plugins/alpha/scripts/missing.sh",
+        ].join("\n"),
+      );
+      const res = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(res.failures.length, 2);
+      assert.ok(
+        res.failures.some(
+          (f) => f.includes("scripts/plugin-bundles.d/b-shell.txt") && f.includes("lib/filter.jq"),
+        ),
+      );
+      assert.ok(
+        res.failures.some(
+          (f) => f.includes("scripts/plugin-bundles.d/b-shell.txt") && f.includes("lib/missing.sh"),
+        ),
+      );
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
 });

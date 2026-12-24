@@ -36,9 +36,18 @@ _eval_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_eval_dir/overlay-bundles.sh"
 unset _eval_dir
 
+root_has_bundles=0
+if [[ -f .base/scripts/lib/plugin-bundle-manifests.sh ]]; then
+  # shellcheck source=scripts/lib/plugin-bundle-manifests.sh
+  . .base/scripts/lib/plugin-bundle-manifests.sh
+  plugin_bundle_manifests::check "$ROOT"
+  root_has_bundles=$PLUGIN_BUNDLE_MANIFESTS_PRESENT
+elif [[ -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+  root_has_bundles=1
+fi
 if [[ "$ROOT" == .head || "$ROOT" == */.head ]]; then
   BUNDLE_ROOT=".base"
-elif [[ -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+elif ((root_has_bundles)); then
   BUNDLE_ROOT="$ROOT"
 else
   BUNDLE_ROOT=".base"

@@ -223,6 +223,16 @@ run_check
 expect_result "a token layer with no dark-scheme roles exits 2 rather than checking nothing" 2 empty "palette role"
 
 new_tree
+mkdir -p "${f}/scripts/plugin-bundles.d"
+BUNDLED_DEST="plugins/demo/templates/bundled.css"
+write_page "lib/bundled.css" ':root { --bg: #000000; }'
+printf 'lib/bundled.css %s\n' "${BUNDLED_DEST}" >"${f}/scripts/plugin-bundles.d/lib-css.txt"
+expect_finding "a migrated bundled page absent on disk scans its canonical and reports the destination path" \
+  "TOKEN LITERAL: ${BUNDLED_DEST}:1: --bg: #000000"
+allow "${BUNDLED_DEST} 1"
+expect_clean "an allowlist entry for a migrated bundled destination passes without a committed copy"
+
+new_tree
 run_check --bogus
 expect_result "an unknown argument exits 2" 2 empty nonempty
 run_check --help

@@ -28,8 +28,12 @@ refuse() {
 merge_base=$(git -C "$REPO" merge-base "$MAIN_SHA" "$HEAD_SHA")
 bundled_pairs=()
 bundled_canonicals=()
-bundle_entry=$(git -C "$REPO" ls-tree "$MAIN_SHA" -- scripts/plugin-bundles.txt)
-if [[ -n $bundle_entry ]]; then
+mapfile -t bundle_manifests < <(
+  git -C "$REPO" ls-tree -r --name-only "$MAIN_SHA" -- scripts/plugin-bundles.txt scripts/plugin-bundles.d |
+    awk '$0 == "scripts/plugin-bundles.txt" || $0 ~ /^scripts\/plugin-bundles\.d\/[^\/]+\.txt$/' |
+    LC_ALL=C sort
+)
+if [[ ${#bundle_manifests[@]} -gt 0 ]]; then
   parts_entry=$(git -C "$REPO" ls-tree "$MAIN_SHA" -- scripts/plugin-bundle-parts.txt)
   mapfile -t bundled_pairs < <(
     awk -v prefix="plugins/$PLUGIN/" '
@@ -52,7 +56,10 @@ if [[ -n $bundle_entry ]]; then
         }
       }
     ' <(if [[ -n $parts_entry ]]; then git -C "$REPO" cat-file blob "$MAIN_SHA:scripts/plugin-bundle-parts.txt"; fi) \
-      <(git -C "$REPO" cat-file blob "$MAIN_SHA:scripts/plugin-bundles.txt")
+      <(for m in "${bundle_manifests[@]}"; do
+        git -C "$REPO" cat-file blob "$MAIN_SHA:$m"
+        printf '\n'
+      done)
   )
   if [[ ${#bundled_pairs[@]} -gt 0 ]]; then
     mapfile -t bundled_canonicals < <(printf '%s\n' "${bundled_pairs[@]}" | cut -f1 | LC_ALL=C sort -u)
@@ -62,20 +69,23 @@ if [[ -n $bundle_entry ]]; then
     fi
   fi
 fi
-bundle_manifest_diff=$(git -C "$REPO" diff --no-renames -U0 "$merge_base" "$HEAD_SHA" -- scripts/plugin-bundles.txt scripts/plugin-bundle-parts.txt)
+bundle_manifest_diff=$(git -C "$REPO" diff --no-renames -U0 "$merge_base" "$HEAD_SHA" -- scripts/plugin-bundles.txt scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt)
 if [[ -n $bundle_manifest_diff ]]; then
   if awk -v prefix="plugins/$PLUGIN/" -v canons="$(printf '%s\n' "${bundled_canonicals[@]}")" '
     BEGIN {
       n = split(canons, list, "\n")
       for (i = 1; i <= n; i++) if (list[i] != "") canon[list[i]] = 1
     }
-    /^\+\+\+ b\// { file = substr($0, 7); next }
-    /^--- / || /^@@/ { next }
+    /^--- "a\/scripts\/plugin-bundles\.d\// || /^\+\+\+ "b\/scripts\/plugin-bundles\.d\// { found = 1; exit 0 }
+    /^--- a\// { file = substr($0, 7); sub(/\t.*$/, "", file); next }
+    /^\+\+\+ b\// { file = substr($0, 7); sub(/\t.*$/, "", file); next }
+    /^\+\+\+ \/dev\/null/ || /^--- / || /^@@/ { next }
     /^[+-]/ {
       line = substr($0, 2)
       sub(/[ \t]*#.*$/, "", line)
       if (split(line, cols, /[ \t]+/) < 2) next
-      if (file == "scripts/plugin-bundles.txt" && index(cols[2], prefix) == 1) { found = 1; exit 0 }
+      is_bundle_file = (file == "scripts/plugin-bundles.txt" || file ~ /^scripts\/plugin-bundles\.d\/[^\/]+\.txt$/)
+      if (is_bundle_file && index(cols[2], prefix) == 1) { found = 1; exit 0 }
       if (file == "scripts/plugin-bundle-parts.txt" && (cols[1] in canon)) { found = 1; exit 0 }
     }
     END { exit (found ? 0 : 1) }

@@ -5,6 +5,9 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 TEST_OUT_DIR=".dist/test-root"
 
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh"
+
 ASSEMBLED_ACTIVE=0
 resolve_assembled_mode() {
   local mode="${USE_ASSEMBLED_PLUGINS:-auto}"
@@ -12,12 +15,8 @@ resolve_assembled_mode() {
     1 | true | yes) ASSEMBLED_ACTIVE=1 ;;
     0 | false | no) ASSEMBLED_ACTIVE=0 ;;
     auto | "")
-      if [[ -f "$REPO_ROOT/scripts/plugin-bundles.txt" ]] &&
-        grep -qE '^[[:space:]]*[^[:space:]#]' "$REPO_ROOT/scripts/plugin-bundles.txt"; then
-        ASSEMBLED_ACTIVE=1
-      else
-        ASSEMBLED_ACTIVE=0
-      fi
+      plugin_bundle_manifests::check_active "$REPO_ROOT"
+      ASSEMBLED_ACTIVE=$PLUGIN_BUNDLE_MANIFESTS_ACTIVE
       ;;
     *)
       echo "error: invalid USE_ASSEMBLED_PLUGINS value: $mode (use 1, 0, or auto)" >&2

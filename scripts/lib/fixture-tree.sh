@@ -65,8 +65,17 @@ fixture_tree::_lib_closure() {
       for (h = 1; h <= nq; h++) {
         while ((getline line < q[h]) > 0) {
           m = split(line, tok, /[^A-Za-z0-9_.-]+/)
-          for (j = 1; j <= m; j++)
-            if ((tok[j] in lib) && !(tok[j] in seen)) { seen[tok[j]] = 1; print tok[j]; q[++nq] = dir tok[j] }
+          for (j = 1; j <= m; j++) {
+            if ((tok[j] in lib) && !(tok[j] in seen)) {
+              seen[tok[j]] = 1; print tok[j]; q[++nq] = dir tok[j]
+            } else if (tok[j] ~ /^scripts\.lib\.[A-Za-z0-9_]+$/) {
+              py = substr(tok[j], 13) ".py"
+              if ((py in lib) && !(py in seen)) { seen[py] = 1; print py; q[++nq] = dir py }
+            } else if (line ~ /scripts\.lib/ && ((tok[j] ".py") in lib) && !((tok[j] ".py") in seen)) {
+              py = tok[j] ".py"
+              seen[py] = 1; print py; q[++nq] = dir py
+            }
+          }
         }
         close(q[h])
       }
@@ -162,19 +171,13 @@ fixture_tree::build() {
     fi
     cp "$_ft_src" "$_ft_root/scripts/${_ft_src##*/}" || fixture_tree::_abort "$_ft_root"
     chmod +x "$_ft_root/scripts/${_ft_src##*/}"
-    if [[ "${_ft_src##*/}" == "assemble-plugins.sh" && -d "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles" ]]; then
-      mkdir -p "$_ft_root/scripts/plugin-bundles" || fixture_tree::_abort "$_ft_root"
-      local _ft_pb
-      for _ft_pb in package.json cli.ts adapters.ts assembler.ts bundle-manifest.ts ports.ts; do
-        cp "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles/$_ft_pb" "$_ft_root/scripts/plugin-bundles/" || fixture_tree::_abort "$_ft_root"
-      done
-    fi
     _ft_srcs+=("$_ft_src")
   done
 
   if [[ "$_ft_lib" == auto && ${#_ft_suts[@]} -eq 0 ]]; then
     _ft_lib=none
   fi
+  local -a _ft_staged_libs=()
   if [[ "$_ft_lib" != none ]]; then
     mkdir -p "$_ft_root/scripts/lib" || fixture_tree::_abort "$_ft_root"
     local -a _ft_libnames=()
@@ -187,6 +190,22 @@ fixture_tree::build() {
     fi
     for _ft_libfile in ${_ft_libnames[@]+"${_ft_libnames[@]}"}; do
       cp "$FIXTURE_TREE_REPO_ROOT/scripts/lib/$_ft_libfile" "$_ft_root/scripts/lib/" || fixture_tree::_abort "$_ft_root"
+      _ft_staged_libs+=("$_ft_root/scripts/lib/$_ft_libfile")
+    done
+  fi
+
+  local _ft_need_pb=0
+  for _ft_src in ${_ft_srcs[@]+"${_ft_srcs[@]}"} ${_ft_staged_libs[@]+"${_ft_staged_libs[@]}"}; do
+    if [[ "${_ft_src##*/}" == "assemble-plugins.sh" ]] || grep -Fq 'plugin-bundles/' "$_ft_src" 2>/dev/null; then
+      _ft_need_pb=1
+      break
+    fi
+  done
+  if ((_ft_need_pb == 1)) && [[ -d "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles" ]]; then
+    mkdir -p "$_ft_root/scripts/plugin-bundles" || fixture_tree::_abort "$_ft_root"
+    local _ft_pb
+    for _ft_pb in package.json cli.ts adapters.ts assembler.ts bundle-manifest.ts manifest-files.ts ports.ts; do
+      cp "$FIXTURE_TREE_REPO_ROOT/scripts/plugin-bundles/$_ft_pb" "$_ft_root/scripts/plugin-bundles/" || fixture_tree::_abort "$_ft_root"
     done
   fi
 

@@ -1,4 +1,4 @@
-# Companion parts bundled alongside canonical entries in scripts/plugin-bundles.txt (ADR 0156).
+# Companion parts bundled alongside canonical entries in scripts/plugin-bundles.d/*.txt (ADR 0156).
 # Format: <canonical> <part>
 
 lib/git-hooks/install.mjs lib/git-hooks/common.mjs

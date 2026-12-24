@@ -405,5 +405,38 @@ class SharedCopyParts(OriginCase):
                 shutil.rmtree(self.clone)
 
 
+class PluginBundlesDirManifests(OriginCase):
+    @classmethod
+    def setUpClass(cls) -> None:
+        super().setUpClass()
+        commit(cls.built, "lib/a.sh", "v1\n")
+        commit(cls.built, "lib/b.sh", "v1\n")
+        commit(
+            cls.built,
+            "scripts/plugin-bundles.d/a-shell.txt",
+            "lib/a.sh plugins/x/lib/a.sh\n",
+        )
+        cls.a = commit(
+            cls.built,
+            "scripts/plugin-bundles.d/b-shell.txt",
+            "lib/b.sh plugins/y/lib/b.sh\n",
+        )
+
+    def test_domain_manifests_under_plugin_bundles_d_trigger_regeneration(self) -> None:
+        head = self.pr("edit-b", "lib/b.sh", "pr\n")
+        commit(self.origin, "lib/b.sh", "v2\n")
+        git(self.tmp, "clone", "-q", str(self.origin), str(self.clone))
+        out = check_inputs.changed_since_merge_base(
+            (
+                "scripts/plugin-bundles.d/a-shell.txt",
+                "scripts/plugin-bundles.d/b-shell.txt",
+            ),
+            head,
+            "main",
+            [self.clone],
+        )
+        self.assertEqual(out["regenerate"], ["lib/b.sh"])
+
+
 if __name__ == "__main__":
     unittest.main()

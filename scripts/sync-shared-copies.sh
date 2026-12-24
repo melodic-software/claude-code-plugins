@@ -18,6 +18,8 @@ fi
 . "$script_dir/lib/changelog-fragments.sh" || exit 2
 # shellcheck source=lib/read-list.sh
 . "$script_dir/lib/read-list.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$script_dir/lib/plugin-bundle-manifests.sh" || exit 2
 
 registry="scripts/shared-copies.txt"
 parts_registry="scripts/shared-copy-parts.txt"
@@ -139,11 +141,12 @@ load_registry() {
     done <<<"${parts_of[$src]:-}"
   done
   declare -A bundle_srcs=()
-  if [[ -f scripts/plugin-bundles.txt ]]; then
+  plugin_bundle_manifests::check .
+  if ((PLUGIN_BUNDLE_MANIFESTS_PRESENT)); then
     while read -r src copy _; do
       [[ -n "$src" && "$src" != \#* && -n "${copy:-}" ]] || continue
       bundle_srcs["$src"]=1
-    done <scripts/plugin-bundles.txt
+    done < <(plugin_bundle_manifests::cat .)
   fi
   for src in "${!parts_of[@]}"; do
     if [[ -z "${copies_of[$src]+set}" && -z "${bundle_srcs[$src]:-}" ]]; then

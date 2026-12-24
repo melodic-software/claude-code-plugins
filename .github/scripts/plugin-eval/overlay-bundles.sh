@@ -2,9 +2,24 @@
 
 overlay_plugin_bundles() {
   local target_dir="$1" plugin_name="$2" bundle_root="$3"
-  local manifest="$bundle_root/scripts/plugin-bundles.txt"
   local parts="$bundle_root/scripts/plugin-bundle-parts.txt"
-  [[ -f "$manifest" ]] || return 0
+  local -a manifests=()
+  if [[ -f "$bundle_root/scripts/plugin-bundles.txt" ]]; then
+    manifests+=("$bundle_root/scripts/plugin-bundles.txt")
+  fi
+  if [[ -d "$bundle_root/scripts/plugin-bundles.d" ]]; then
+    local f
+    while IFS= read -r f; do
+      [[ -f "$f" ]] && manifests+=("$f")
+    done < <(
+      LC_ALL=C
+      shopt -s nullglob
+      for f in "$bundle_root/scripts/plugin-bundles.d"/*.txt; do
+        printf '%s\n' "$f"
+      done
+    )
+  fi
+  [[ ${#manifests[@]} -gt 0 ]] || return 0
   local canon dest sub
   while IFS=$'\t' read -r canon dest; do
     [[ -n "$canon" && -n "$dest" ]] || continue
@@ -37,6 +52,6 @@ overlay_plugin_bundles() {
           }
         }
       }
-    ' <(if [[ -f "$parts" ]]; then cat "$parts"; fi) "$manifest"
+    ' <(if [[ -f "$parts" ]]; then cat "$parts"; fi) "${manifests[@]}"
   )
 }

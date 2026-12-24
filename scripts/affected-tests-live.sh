@@ -5,6 +5,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 # shellcheck source=lib/test-harness.sh
 . "$SELF_DIR/lib/test-harness.sh"
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SELF_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 cd "$REPO_ROOT" || exit 1
 
 has_line() { [[ $'\n'$1$'\n' == *$'\n'"$2"$'\n'* ]]; }
@@ -55,7 +57,7 @@ manifest=scripts/sync-shared-copies.sh
 manifest_rc=0
 manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
 bundle_manifest_out=""
-if [[ -f scripts/assemble-plugins.sh && (-f scripts/plugin-bundles.txt || -f scripts/shared-copies.txt) ]]; then
+if [[ -f scripts/assemble-plugins.sh ]] && { plugin_bundle_manifests::exists || [[ -f scripts/shared-copies.txt ]]; }; then
   bundle_manifest_out="$(bash scripts/assemble-plugins.sh --print-manifest)" || manifest_rc=$?
 fi
 for src in lib/hook-git.sh lib/parse-concern-value.sh "$standards_src"; do
