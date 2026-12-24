@@ -8,7 +8,7 @@ import pathlib
 import re
 import sys
 import unittest
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 from unittest import mock
@@ -37,7 +37,8 @@ UNEDITED = {"lastEditedAt": None}
 S = "5e1f" * 10
 S0 = "a0" * 20
 S1 = "b1" * 20
-LANES = ("claude-review", "claude-security-review")
+SEC = "claude-security-review"
+LANES = ("claude-review", SEC)
 FILES = {
     "claude-review": ".github/workflows/pr-review-hosted.yml",
     "claude-security-review": ".github/workflows/pr-review-security-hosted.yml",
@@ -55,6 +56,8 @@ EARLIER_JOBS = {
     "claude-security-review": "pr-review-security / security-review",
 }
 MAINTAINER = {"__typename": "User", "login": "maintainer"}
+PUSHER = {"__typename": "User", "login": "pusher"}
+ACTIONS_BOT = {"__typename": "Bot", "login": "github-actions"}
 HUNK = "@@ -1,2 +1,2 @@\n context\n+run(user_input)"
 
 
@@ -197,8 +200,27 @@ def run(
     }
 
 
+def windowed(item: dict[str, Any], start: str, end: str) -> dict[str, Any]:
+    job = item["attempts"][0]["jobs"][0]
+    job["started_at"], job["completed_at"] = start, end
+    return item
+
+
 def tree_of(sha: str) -> str:
     return sha[::-1]
+
+
+def issue_comment(
+    body: str, at: str = "2026-01-01T00:30:00Z", **fields: Any
+) -> dict[str, Any]:
+    return {
+        "id": next(_ids),
+        "user": {"login": "github-actions[bot]", "type": "Bot"},
+        "created_at": at,
+        "edit": UNEDITED,
+        "body": body,
+        **fields,
+    }
 
 
 def marker(lane: str, sha: str, login: str = "github-actions[bot]") -> dict[str, Any]:
@@ -257,6 +279,10 @@ def fixed_head(path: str, original: str) -> str | None:
 
 def whole(lane: str, sha: str, n: int = 0, k: int = 0) -> dict[str, Any]:
     return run(lane, sha, f"findings={n} inline={k} scope=whole")
+
+
+def security_runs(n: int, k: int) -> list[dict[str, Any]]:
+    return [whole("claude-review", S), whole(SEC, S, n=n, k=k)]
 
 
 def both_markers(sha: str = S) -> list[dict[str, Any]]:
@@ -385,6 +411,9 @@ class Base(unittest.TestCase):
         self, first: dict[str, Any], lane: str = "claude-review"
     ) -> dict[str, Any]:
         return self.bind([run(lane, S, attempts=[first, reviewed_attempt(lane, 2)])])
+
+    def lane_run(self, *attempts: dict[str, Any]) -> dict[str, Any]:
+        return run("claude-review", S, attempts=list(attempts))
 
     def assert_unbound(self, item: Any, reason: str) -> None:
         self.assertFalse(item.bound)
@@ -766,7 +795,7 @@ class ReadOnlyWorkflowTests(Base):
         result = scored(lanes)
         self.assertFalse(risk.holds(result), [r.code for r in result.reasons])
         critical = self.bind(
-            [whole("claude-review", S), whole("claude-security-review", S, 1, 1)],
+            security_runs(1, 1),
             threads=[
                 thread("x\n\nseverity: CRITICAL\n`claude-lane: claude-security-review`")
             ],
@@ -1480,7 +1509,7 @@ class MainRunReviewTests(Base):
         ]
         reviews = [main_review(lane) for lane in LANES]
         result = self.bind(
-            [whole("claude-review", S), whole("claude-security-review", S, n=1, k=1)],
+            security_runs(1, 1),
             threads=threads,
             changed_paths=(self.SOURCE,),
             main_reviews=reviews,
@@ -1515,7 +1544,7 @@ class MainRunReviewTests(Base):
             CONTEXT, carried_critical={"claude-review": 0, "claude-security-review": 3}
         )
         result = self.bind(
-            [whole("claude-review", S), whole("claude-security-review", S, n=1, k=1)],
+            security_runs(1, 1),
             threads=threads,
             changed_paths=(self.SOURCE,),
             main_reviews=reviews,
@@ -1586,14 +1615,12 @@ class MainRunReviewTests(Base):
             self.assertTrue(result[lane].bound, lane)
 
     def test_a_pre_retarget_main_run_finding_still_counts(self) -> None:
-        old = main_review(self.SEC_LANE, findings=2, critical=1)
-        new = main_review(self.SEC_LANE, created_at=AFTER_RETARGET)
+        old = main_review(SEC, findings=2, critical=1)
+        new = main_review(SEC, created_at=AFTER_RETARGET)
         code = main_review("claude-review", created_at=AFTER_RETARGET)
         result = self.retarget_bind([code, old, new])
-        self.assertTrue(result[self.SEC_LANE].bound)
-        self.assertEqual(result[self.SEC_LANE].blocking_findings, 1)
-
-    SEC_LANE = "claude-security-review"
+        self.assertTrue(result[SEC].bound)
+        self.assertEqual(result[SEC].blocking_findings, 1)
 
     def test_a_clean_main_run_review_makes_an_ordinary_workflow_edit_mergeable(
         self,
@@ -1718,39 +1745,24 @@ class RunSelectionTests(Base):
 
 
 class AttemptRuleTests(Base):
-    def lane_run(self, *attempts: dict[str, Any]) -> dict[str, Any]:
-        return run("claude-review", S, attempts=list(attempts))
-
-    def ok(self, n: int) -> dict[str, Any]:
-        return attempt(
-            "claude-review",
-            S,
-            n,
-            [record("claude-review", S, "findings=0 inline=0 scope=whole")],
-        )
+    def after_failure(self, *notes: dict[str, Any]) -> Any:
+        first = attempt("claude-review", S, 1, list(notes), "failure")
+        return self.bind_rerun(first)["claude-review"]
 
     def test_second_attempt_after_another_failure_class(self) -> None:
-        first = attempt("claude-review", S, 1, [OTHER_FAILURE], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(self.after_failure(OTHER_FAILURE), "rerun-not-allowed")
 
     def test_second_attempt_after_a_rate_limit_failure(self) -> None:
-        first = attempt("claude-review", S, 1, [RATE_LIMIT], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertTrue(result["claude-review"].bound)
+        self.assertTrue(self.after_failure(RATE_LIMIT).bound)
 
     def test_second_attempt_after_a_rate_limit_lane_outcome_record(self) -> None:
-        first = attempt("claude-review", S, 1, [RATE_LIMIT_RECORD], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertTrue(result["claude-review"].bound)
+        self.assertTrue(self.after_failure(RATE_LIMIT_RECORD).bound)
 
     def test_the_legacy_class_token_alone_does_not_bind(self) -> None:
         legacy = dict(
             RATE_LIMIT_RECORD, message="pr-review exited with: failure class=rate-limit"
         )
-        first = attempt("claude-review", S, 1, [legacy], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(self.after_failure(legacy), "rerun-not-allowed")
 
     def test_record_class_reads_only_the_first_v1_record(self) -> None:
         self.assertEqual(ev.record_class(RATE_LIMIT_RECORD["message"]), "rate-limit")
@@ -1765,9 +1777,7 @@ class AttemptRuleTests(Base):
                 self.assertNotEqual(ev.record_class(message), "rate-limit")
 
     def test_second_attempt_after_a_credential_failure(self) -> None:
-        first = attempt("claude-review", S, 1, [AUTH_FAILURE], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertTrue(result["claude-review"].bound)
+        self.assertTrue(self.after_failure(AUTH_FAILURE).bound)
 
     def test_a_warning_level_auth_does_not_bind(self) -> None:
         timeout = dict(
@@ -1784,9 +1794,9 @@ class AttemptRuleTests(Base):
                 warning = dict(
                     AUTH_FAILURE, annotation_level="warning", message=message
                 )
-                first = attempt("claude-review", S, 1, [warning, timeout], "failure")
-                result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+                self.assert_unbound(
+                    self.after_failure(warning, timeout), "rerun-not-allowed"
+                )
 
     def test_an_auth_lookalike_does_not_bind(self) -> None:
         for message in (
@@ -1796,15 +1806,10 @@ class AttemptRuleTests(Base):
             "security-review: failure-class=auth: another lane's credential",
         ):
             with self.subTest(message=message):
-                first = attempt(
-                    "claude-review",
-                    S,
-                    1,
-                    [dict(AUTH_FAILURE, message=message)],
-                    "failure",
+                self.assert_unbound(
+                    self.after_failure(dict(AUTH_FAILURE, message=message)),
+                    "rerun-not-allowed",
                 )
-                result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_credential_failure_is_not_a_rate_limit(self) -> None:
         self.assertEqual(
@@ -1813,9 +1818,7 @@ class AttemptRuleTests(Base):
         )
 
     def test_second_attempt_after_an_install_failure(self) -> None:
-        first = attempt("claude-review", S, 1, [INSTALL_FAILURE], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertTrue(result["claude-review"].bound)
+        self.assertTrue(self.after_failure(INSTALL_FAILURE).bound)
 
     def test_an_install_failure_lookalike_does_not_bind(self) -> None:
         for message in (
@@ -1826,35 +1829,28 @@ class AttemptRuleTests(Base):
             "failure-class=install-failed: the subprocess isolation failed",
         ):
             with self.subTest(message=message):
-                first = attempt(
-                    "claude-review",
-                    S,
-                    1,
-                    [dict(INSTALL_FAILURE, message=message)],
-                    "failure",
+                self.assert_unbound(
+                    self.after_failure(dict(INSTALL_FAILURE, message=message)),
+                    "rerun-not-allowed",
                 )
-                result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_third_attempt_after_an_install_failure_is_not_allowed(self) -> None:
         first = attempt("claude-review", S, 1, [INSTALL_FAILURE], "failure")
         second = attempt("claude-review", S, 2, [INSTALL_FAILURE], "failure")
-        result = self.bind([self.lane_run(first, second, self.ok(3))])
+        result = self.bind(
+            [self.lane_run(first, second, reviewed_attempt("claude-review", 3))]
+        )
         self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_second_attempt_after_a_publish_rate_limit_failure(self) -> None:
-        first = attempt("claude-review", S, 1, [PUBLISH_RATE_LIMIT], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertTrue(result["claude-review"].bound)
+        self.assertTrue(self.after_failure(PUBLISH_RATE_LIMIT).bound)
 
     def test_second_attempt_after_a_publish_secondary_rate_limit_failure(self) -> None:
         limited = publish_failed(
             "You have exceeded a secondary rate limit. Please wait a few minutes"
             " before you try again."
         )
-        first = attempt("claude-review", S, 1, [limited], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assertTrue(result["claude-review"].bound)
+        self.assertTrue(self.after_failure(limited).bound)
 
     def test_second_attempt_after_another_publish_failure(self) -> None:
         for detail in (
@@ -1863,11 +1859,9 @@ class AttemptRuleTests(Base):
             "the publish gate could not be loaded",
         ):
             with self.subTest(detail=detail):
-                first = attempt(
-                    "claude-review", S, 1, [publish_failed(detail)], "failure"
+                self.assert_unbound(
+                    self.after_failure(publish_failed(detail)), "rerun-not-allowed"
                 )
-                result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_publish_rate_limit_line_below_the_first_line(self) -> None:
         quoted = dict(
@@ -1875,9 +1869,7 @@ class AttemptRuleTests(Base):
             message="failure-class=incomplete: no review; the log quoted\n"
             + PUBLISH_RATE_LIMIT["message"],
         )
-        first = attempt("claude-review", S, 1, [quoted], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(self.after_failure(quoted), "rerun-not-allowed")
 
     def test_publish_rate_limit_line_of_another_lane(self) -> None:
         other_lane = dict(
@@ -1886,39 +1878,37 @@ class AttemptRuleTests(Base):
                 "claude-review:", "claude-security-review:", 1
             ),
         )
-        first = attempt("claude-review", S, 1, [other_lane], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(self.after_failure(other_lane), "rerun-not-allowed")
 
     def test_rate_limit_text_outside_a_publish_failure_line(self) -> None:
         other = dict(
             OTHER_FAILURE,
             message="failure-class=incomplete: no review (API rate limit exceeded)",
         )
-        first = attempt("claude-review", S, 1, [other], "failure")
-        result = self.bind([self.lane_run(first, self.ok(2))])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_unbound(self.after_failure(other), "rerun-not-allowed")
 
     def test_rate_limit_annotation_on_a_successful_first_attempt(self) -> None:
         first = attempt("claude-review", S, 1, [RATE_LIMIT], "success")
-        result = self.bind([self.lane_run(first, self.ok(2))])
+        result = self.bind_rerun(first)
         self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_third_attempt_is_never_allowed(self) -> None:
         first = attempt("claude-review", S, 1, [RATE_LIMIT], "failure")
         second = attempt("claude-review", S, 2, [RATE_LIMIT], "failure")
-        result = self.bind([self.lane_run(first, second, self.ok(3))])
+        result = self.bind(
+            [self.lane_run(first, second, reviewed_attempt("claude-review", 3))]
+        )
         self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_missing_first_attempt_data(self) -> None:
-        item = self.lane_run(self.ok(2))
+        item = self.lane_run(reviewed_attempt("claude-review", 2))
         result = self.bind([item])
         self.assert_unbound(result["claude-review"], "evidence-missing")
 
     def test_attempt_newer_than_the_listing_is_an_evidence_error(self) -> None:
         rerun = attempt("claude-review", S, 2, [], "failure")
         rerun.update(status="in_progress", conclusion=None)
-        item = self.lane_run(self.ok(1), rerun)
+        item = self.lane_run(reviewed_attempt("claude-review", 1), rerun)
         item.update(status="completed", conclusion="success", run_attempt=1)
         result = self.bind([item])
         self.assert_unbound(result["claude-review"], "evidence-error")
@@ -1958,8 +1948,7 @@ class AttemptRuleTests(Base):
                 self.assertEqual(
                     ev.rerun_classes("claude-review", first["jobs"][0]), {name}
                 )
-                result = self.bind([self.lane_run(first, self.ok(2))])
-                self.assertTrue(result["claude-review"].bound)
+                self.assertTrue(self.bind_rerun(first)["claude-review"].bound)
 
 
 FIRST_STARTED = "2026-01-01T00:10:00Z"
@@ -1986,19 +1975,35 @@ def rerun_ok(lane: str = "claude-review") -> dict[str, Any]:
     return second
 
 
-class LostRerunTests(Base):
-    def lane_run(self, *attempts: dict[str, Any]) -> dict[str, Any]:
-        return run("claude-review", S, attempts=list(attempts))
+class UnpostedRerunBase(Base):
+    def assert_posted_first_unbinds(self, first: Callable[[], dict[str, Any]]) -> None:
+        mark = dict(marker("claude-review", S), created_at="2026-01-01T00:40:00Z")
+        summary = issue_comment(
+            "Summary\n\n`claude-lane: claude-review`", "2026-01-01T00:45:00Z"
+        )
+        posted = thread(created="2026-01-01T00:50:00Z")
+        for comments, threads in (
+            ([*both_markers(), mark], []),
+            ([*both_markers(), summary], []),
+            (both_markers(), [posted]),
+        ):
+            with self.subTest(comments=len(comments), threads=len(threads)):
+                item = self.lane_run(first(), rerun_ok())
+                result = self.bind([item], comments, threads)
+                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
-    def comment(self, at: str, body: str) -> dict[str, Any]:
-        return {
-            "id": next(_ids),
-            "user": {"login": "github-actions[bot]", "type": "Bot"},
-            "created_at": at,
-            "edit": UNEDITED,
-            "body": body,
-        }
+    def assert_third_attempt_unbinds(self, first: Callable[[], dict[str, Any]]) -> None:
+        second = first()
+        second.update(run_attempt=2, run_started_at="2026-01-01T01:00:00Z")
+        second["jobs"][0]["run_attempt"] = 2
+        third = rerun_ok()
+        third["run_attempt"] = 3
+        third["jobs"][0]["run_attempt"] = 3
+        result = self.bind([self.lane_run(first(), second, third)])
+        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
+
+class LostRerunTests(UnpostedRerunBase):
     def test_second_attempt_after_a_lost_first_binds(self) -> None:
         for conclusion in sorted(ev.LOST_CONCLUSIONS):
             for lane_job in (True, False):
@@ -2023,28 +2028,14 @@ class LostRerunTests(Base):
                 self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_lost_first_whose_lane_posted_does_not_bind(self) -> None:
-        mark = dict(marker("claude-review", S), created_at="2026-01-01T00:40:00Z")
-        summary = self.comment(
-            "2026-01-01T00:45:00Z", "Summary\n\n`claude-lane: claude-review`"
-        )
-        posted = thread(created="2026-01-01T00:50:00Z")
-        for comments, threads in (
-            ([*both_markers(), mark], []),
-            ([*both_markers(), summary], []),
-            (both_markers(), [posted]),
-        ):
-            with self.subTest(comments=len(comments), threads=len(threads)):
-                result = self.bind(
-                    [self.lane_run(lost(), rerun_ok())], comments, threads
-                )
-                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_posted_first_unbinds(lost)
 
     def test_what_the_lane_posted_outside_attempt_one_does_not_hold(self) -> None:
-        late = self.comment(
-            "2026-01-01T02:30:00Z", "Summary\n\n`claude-lane: claude-review`"
+        late = issue_comment(
+            "Summary\n\n`claude-lane: claude-review`", "2026-01-01T02:30:00Z"
         )
-        other_lane = self.comment(
-            "2026-01-01T00:45:00Z", "Summary\n\n`claude-lane: claude-security-review`"
+        other_lane = issue_comment(
+            f"Summary\n\n`claude-lane: {SEC}`", "2026-01-01T00:45:00Z"
         )
         for comments in ([*both_markers(), late], [*both_markers(), other_lane]):
             with self.subTest(body=comments[-1]["body"][-30:]):
@@ -2060,14 +2051,7 @@ class LostRerunTests(Base):
                 self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_third_attempt_after_a_lost_first_is_not_allowed(self) -> None:
-        second = lost()
-        second.update(run_attempt=2, run_started_at="2026-01-01T01:00:00Z")
-        second["jobs"][0]["run_attempt"] = 2
-        third = rerun_ok()
-        third["run_attempt"] = 3
-        third["jobs"][0]["run_attempt"] = 3
-        result = self.bind([self.lane_run(lost(), second, third)])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_third_attempt_unbinds(lost)
 
     def test_a_lost_run_that_never_reached_its_lane_job_counts_nothing(self) -> None:
         older = run("claude-review", S0, attempts=[lost(lane_job=False)])
@@ -2171,9 +2155,6 @@ class LostRerunTests(Base):
         )
 
 
-ACTIONS_BOT = {"__typename": "Bot", "login": "github-actions"}
-
-
 def edited_markers(*edits: tuple[str, str]) -> list[dict[str, Any]]:
     found = [m for m in both_markers() if "lane=claude-review " not in m["body"]]
     nodes = [
@@ -2217,7 +2198,7 @@ def no_outcome(
     return first
 
 
-class NoOutcomeRerunTests(Base):
+class NoOutcomeRerunTests(UnpostedRerunBase):
     def test_second_attempt_after_an_unposted_no_outcome_binds(self) -> None:
         for lane in LANES:
             with self.subTest(lane=lane):
@@ -2227,24 +2208,7 @@ class NoOutcomeRerunTests(Base):
                 self.assertEqual(result[lane].open_findings, 0)
 
     def test_a_no_outcome_whose_lane_posted_does_not_bind(self) -> None:
-        mark = dict(marker("claude-review", S), created_at="2026-01-01T00:40:00Z")
-        summary = {
-            "id": next(_ids),
-            "user": {"login": "github-actions[bot]", "type": "Bot"},
-            "created_at": "2026-01-01T00:45:00Z",
-            "edit": UNEDITED,
-            "body": "Summary\n\n`claude-lane: claude-review`",
-        }
-        posted = thread(created="2026-01-01T00:50:00Z")
-        for comments, threads in (
-            ([*both_markers(), mark], []),
-            ([*both_markers(), summary], []),
-            (both_markers(), [posted]),
-        ):
-            with self.subTest(comments=len(comments), threads=len(threads)):
-                item = run("claude-review", S, attempts=[no_outcome(), rerun_ok()])
-                result = self.bind([item], comments, threads)
-                self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_posted_first_unbinds(no_outcome)
 
     def test_a_no_outcome_whose_lane_rewrote_its_marker_does_not_bind(self) -> None:
         comments = edited_markers(
@@ -2272,15 +2236,7 @@ class NoOutcomeRerunTests(Base):
         self.assert_unbound(result["claude-review"], "rerun-not-allowed")
 
     def test_a_third_attempt_after_a_no_outcome_is_not_allowed(self) -> None:
-        second = no_outcome()
-        second.update(run_attempt=2, run_started_at="2026-01-01T01:00:00Z")
-        second["jobs"][0]["run_attempt"] = 2
-        third = rerun_ok()
-        third["run_attempt"] = 3
-        third["jobs"][0]["run_attempt"] = 3
-        item = run("claude-review", S, attempts=[no_outcome(), second, third])
-        result = self.bind([item])
-        self.assert_unbound(result["claude-review"], "rerun-not-allowed")
+        self.assert_third_attempt_unbinds(no_outcome)
 
     def test_the_gate_does_not_rerun_a_no_outcome(self) -> None:
         job = no_outcome()["jobs"][0]
@@ -3099,6 +3055,13 @@ class IncrementalTests(Base):
         self.assertTrue(self.bind(runs)["claude-review"].bound)
 
 
+def round_threads(resolved_by: Any, **kwargs: Any) -> list[dict[str, Any]]:
+    return [
+        thread(resolved=True, resolved_by=resolved_by, created=at, **kwargs)
+        for at in ("2026-01-01T00:30:00Z", "2026-01-01T02:30:00Z")
+    ]
+
+
 class CountTests(Base):
     def test_summary_findings_sum_over_the_covering_chain(self) -> None:
         runs = [
@@ -3146,12 +3109,12 @@ class CountTests(Base):
         self.assertEqual(result["claude-review"].open_findings, 0)
 
     def test_thread_by_another_author_is_not_a_lane_finding(self) -> None:
-        threads = [thread(author={"__typename": "User", "login": "maintainer"})]
+        threads = [thread(author=MAINTAINER)]
         result = self.bind([whole("claude-review", S)], threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 0)
 
     def test_thread_tagged_for_the_other_lane(self) -> None:
-        runs = [whole("claude-review", S), whole("claude-security-review", S, n=1, k=1)]
+        runs = security_runs(1, 1)
         threads = [thread("finding\n\n`claude-lane: claude-security-review`")]
         result = self.bind(runs, threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 0)
@@ -3231,17 +3194,15 @@ class CountTests(Base):
             ),
         ]
         for hour, item in enumerate(runs):
-            job = item["attempts"][0]["jobs"][0]
-            job["started_at"] = f"2026-01-01T0{2 * hour}:00:00Z"
-            job["completed_at"] = f"2026-01-01T0{2 * hour + 1}:00:00Z"
+            windowed(
+                item,
+                f"2026-01-01T0{2 * hour}:00:00Z",
+                f"2026-01-01T0{2 * hour + 1}:00:00Z",
+            )
         return runs
 
     def test_earlier_rounds_resolved_by_the_pusher_are_closed(self) -> None:
-        pusher = {"__typename": "User", "login": "pusher"}
-        threads = [
-            thread(resolved=True, resolved_by=pusher, created=at, outdated=True)
-            for at in ("2026-01-01T00:30:00Z", "2026-01-01T02:30:00Z")
-        ]
+        threads = round_threads(PUSHER, outdated=True)
         result = self.bind(self.rounds(), threads=threads)
         self.assertTrue(result["claude-review"].bound)
         self.assertEqual(result["claude-review"].open_findings, 0)
@@ -3249,18 +3210,7 @@ class CountTests(Base):
     def outdated_pusher_resolved(
         self, head_file: Any, hunk: Any = HUNK, lines: Any = (None, 2)
     ) -> int:
-        pusher = {"__typename": "User", "login": "pusher"}
-        threads = [
-            thread(
-                resolved=True,
-                resolved_by=pusher,
-                created=at,
-                outdated=True,
-                hunk=hunk,
-                lines=lines,
-            )
-            for at in ("2026-01-01T00:30:00Z", "2026-01-01T02:30:00Z")
-        ]
+        threads = round_threads(PUSHER, outdated=True, hunk=hunk, lines=lines)
         result = self.bind(self.rounds(), threads=threads, head_file=head_file)
         return result["claude-review"].open_findings
 
@@ -3324,36 +3274,23 @@ class CountTests(Base):
                 )
 
     def test_earlier_round_with_unchanged_lines_still_needs_a_human(self) -> None:
-        pusher = {"__typename": "User", "login": "pusher"}
-        threads = [
-            thread(resolved=True, resolved_by=pusher, created=at)
-            for at in ("2026-01-01T00:30:00Z", "2026-01-01T02:30:00Z")
-        ]
+        threads = round_threads(PUSHER)
         result = self.bind(self.rounds(), threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 2)
 
     def test_thread_from_an_earlier_review_of_the_same_head_counts(self) -> None:
-        runs = self.rounds()
-        runs[-1] = run(
-            "claude-review", S, f"findings=1 inline=1 scope=incremental since={S0}"
-        )
-        again = run(
-            "claude-review", S, f"findings=0 inline=0 scope=incremental since={S0}"
-        )
-        for item, hours in ((runs[-1], ("04", "05")), (again, ("06", "07"))):
-            job = item["attempts"][0]["jobs"][0]
-            job["started_at"] = f"2026-01-01T{hours[0]}:00:00Z"
-            job["completed_at"] = f"2026-01-01T{hours[1]}:00:00Z"
-        runs.append(again)
-        pusher = {"__typename": "User", "login": "pusher"}
-        threads = [
-            thread(resolved=True, resolved_by=MAINTAINER, created=at)
-            for at in ("2026-01-01T00:30:00Z", "2026-01-01T02:30:00Z")
-        ]
+        runs = self.rounds()[:-1]
+        for at, end, n in (("04", "05", 1), ("06", "07", 0)):
+            tail = f"findings={n} inline={n} scope=incremental since={S0}"
+            item = run("claude-review", S, tail)
+            runs.append(
+                windowed(item, f"2026-01-01T{at}:00:00Z", f"2026-01-01T{end}:00:00Z")
+            )
+        threads = round_threads(MAINTAINER)
         threads.append(
             thread(
                 resolved=True,
-                resolved_by=pusher,
+                resolved_by=PUSHER,
                 created="2026-01-01T04:30:00Z",
                 outdated=True,
             )
@@ -3364,14 +3301,13 @@ class CountTests(Base):
     def test_unknown_review_start_keeps_the_human_test(self) -> None:
         runs = self.rounds()
         del runs[-1]["attempts"][0]["jobs"][0]["started_at"]
-        pusher = {"__typename": "User", "login": "pusher"}
         threads = [
             thread(
                 resolved=True, resolved_by=MAINTAINER, created="2026-01-01T00:30:00Z"
             ),
             thread(
                 resolved=True,
-                resolved_by=pusher,
+                resolved_by=PUSHER,
                 created="2026-01-01T02:30:00Z",
                 outdated=True,
             ),
@@ -3391,21 +3327,16 @@ class CountTests(Base):
 
     def test_latest_round_resolved_by_the_pusher_counts(self) -> None:
         runs = self.rounds()
-        runs[-1] = run(
-            "claude-review", S, f"findings=1 inline=1 scope=incremental since={S0}"
-        )
-        job = runs[-1]["attempts"][0]["jobs"][0]
-        job["started_at"], job["completed_at"] = (
+        runs[-1] = windowed(
+            run(
+                "claude-review", S, f"findings=1 inline=1 scope=incremental since={S0}"
+            ),
             "2026-01-01T04:00:00Z",
             "2026-01-01T05:00:00Z",
         )
-        pusher = {"__typename": "User", "login": "pusher"}
-        threads = [
-            thread(resolved=True, resolved_by=MAINTAINER, created=at)
-            for at in ("2026-01-01T00:30:00Z", "2026-01-01T02:30:00Z")
-        ]
+        threads = round_threads(MAINTAINER)
         threads.append(
-            thread(resolved=True, resolved_by=pusher, created="2026-01-01T04:30:00Z")
+            thread(resolved=True, resolved_by=PUSHER, created="2026-01-01T04:30:00Z")
         )
         result = self.bind(runs, threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 1)
@@ -3430,8 +3361,6 @@ class CountTests(Base):
 
 
 class CoveringReviewTests(Base):
-    PUSHER: ClassVar[dict[str, Any]] = {"__typename": "User", "login": "pusher"}
-
     def two_reviews(
         self,
         earlier: str,
@@ -3440,19 +3369,18 @@ class CoveringReviewTests(Base):
         earlier_sha: str = S0,
         tree: str | None = None,
     ) -> list[dict[str, Any]]:
-        runs = [
+        at = "2026-01-01T02:00:00Z"
+        return [
             run("claude-review", earlier_sha, earlier, created="2026-01-01T00:00:00Z"),
-            run("claude-review", S, latest, created="2026-01-01T02:00:00Z", tree=tree),
+            windowed(
+                run("claude-review", S, latest, created=at, tree=tree),
+                at,
+                "2026-01-01T03:00:00Z",
+            ),
         ]
-        job = runs[1]["attempts"][0]["jobs"][0]
-        job["started_at"], job["completed_at"] = (
-            "2026-01-01T02:00:00Z",
-            "2026-01-01T03:00:00Z",
-        )
-        return runs
 
     def agent_resolved(self) -> list[dict[str, Any]]:
-        return [thread(resolved=True, resolved_by=self.PUSHER)]
+        return [thread(resolved=True, resolved_by=PUSHER)]
 
     def test_summary_findings_of_a_superseded_whole_review_drop(self) -> None:
         runs = self.two_reviews(
@@ -3566,9 +3494,7 @@ class CoveringReviewTests(Base):
 
     def incremental_thread(self) -> list[dict[str, Any]]:
         return [
-            thread(
-                resolved=True, resolved_by=self.PUSHER, created="2026-01-01T02:30:00Z"
-            )
+            thread(resolved=True, resolved_by=PUSHER, created="2026-01-01T02:30:00Z")
         ]
 
     def test_a_clean_whole_rerun_does_not_clear_an_incremental_finding_at_the_head(
@@ -3722,7 +3648,7 @@ class CoveringReviewTests(Base):
             "findings=1 inline=1 scope=whole",
             f"findings=0 inline=0 scope=incremental since={S0}",
         )
-        threads = [thread(resolved=True, resolved_by=self.PUSHER, outdated=True)]
+        threads = [thread(resolved=True, resolved_by=PUSHER, outdated=True)]
         result = self.bind(runs, threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 0)
 
@@ -3733,9 +3659,7 @@ class CoveringReviewTests(Base):
             "findings=0 inline=0 scope=whole", "findings=0 inline=0 scope=whole"
         )
         threads = [
-            thread(
-                resolved=True, resolved_by=self.PUSHER, created="2026-01-01T03:30:00Z"
-            )
+            thread(resolved=True, resolved_by=PUSHER, created="2026-01-01T03:30:00Z")
         ]
         result = self.bind(runs, threads=threads)
         self.assertEqual(result["claude-review"].open_findings, 1)
@@ -3784,7 +3708,7 @@ class CoveringReviewTests(Base):
         threads = [
             thread(
                 resolved=True,
-                resolved_by=self.PUSHER,
+                resolved_by=PUSHER,
                 created="2026-01-01T02:30:00Z",
                 outdated=True,
             )
@@ -3845,12 +3769,6 @@ class CoveringReviewTests(Base):
         ]
         result = self.bind(runs, threads=self.agent_resolved())
         self.assertEqual(result["claude-review"].open_findings, 1)
-
-
-def windowed(item: dict[str, Any], start: str, end: str) -> dict[str, Any]:
-    job = item["attempts"][0]["jobs"][0]
-    job["started_at"], job["completed_at"] = start, end
-    return item
 
 
 class CleanWholeReviewTests(Base):
@@ -4060,12 +3978,11 @@ class FailClosedTests(Base):
 
 
 class CarriedBlockingTests(Base):
-    SEC = "claude-security-review"
     S2 = "c2" * 20
 
     def critical_at_s(self) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-        body = f"finding\n\nseverity: CRITICAL\n`claude-lane: {self.SEC}`"
+        runs = security_runs(1, 1)
+        body = f"finding\n\nseverity: CRITICAL\n`claude-lane: {SEC}`"
         return runs, [thread(body)]
 
     def person(self, lanes: dict[str, Any]) -> list[str]:
@@ -4088,25 +4005,25 @@ class CarriedBlockingTests(Base):
     def test_a_bound_critical_finding_holds_for_a_person(self) -> None:
         runs, threads = self.critical_at_s()
         bound = self.bind(runs, threads=threads)
-        self.assertEqual(bound[self.SEC].blocking_findings, 1)
+        self.assertEqual(bound[SEC].blocking_findings, 1)
         self.assertEqual(self.person(bound), ["security-finding"])
 
     def test_a_retargeted_base_carries_the_critical_finding(self) -> None:
         runs, threads = self.critical_at_s()
         lanes = self.bind(runs, threads=threads, retargeted_at=RETARGET)
-        self.assert_unbound(lanes[self.SEC], "base-retargeted")
-        self.assertEqual(lanes[self.SEC].blocking_findings, 1)
+        self.assert_unbound(lanes[SEC], "base-retargeted")
+        self.assertEqual(lanes[SEC].blocking_findings, 1)
         self.assertEqual(self.person(lanes), ["security-finding"])
 
     def test_a_new_head_carries_the_critical_finding(self) -> None:
         runs, threads = self.critical_at_s()
         failed = run(
-            self.SEC,
+            SEC,
             self.S2,
-            attempts=[attempt(self.SEC, self.S2, 1, [], "failure")],
+            attempts=[attempt(SEC, self.S2, 1, [], "failure")],
             created="2026-01-02T00:00:00Z",
         )
-        newer = {**marker(self.SEC, self.S2), "created_at": "2026-01-02T01:00:00Z"}
+        newer = {**marker(SEC, self.S2), "created_at": "2026-01-02T01:00:00Z"}
         for name, extra_runs, extra_markers in (
             ("no review yet", [], []),
             ("a newer marker on a failed review", [failed], [newer]),
@@ -4118,55 +4035,53 @@ class CarriedBlockingTests(Base):
                     threads,
                     head_sha=self.S2,
                 )
-                self.assertFalse(lanes[self.SEC].bound)
-                self.assertEqual(lanes[self.SEC].blocking_findings, 1)
+                self.assertFalse(lanes[SEC].bound)
+                self.assertEqual(lanes[SEC].blocking_findings, 1)
                 self.assertEqual(self.person(lanes), ["security-finding"])
 
     def test_a_superseded_run_at_the_new_head_still_carries_it(self) -> None:
         runs, threads = self.critical_at_s()
         stopped = run(
-            self.SEC,
+            SEC,
             self.S2,
-            attempts=[superseded(self.SEC, self.S2)],
+            attempts=[superseded(SEC, self.S2)],
             created="2026-01-02T00:00:00Z",
         )
         lanes = self.bind([*runs, stopped], threads=threads, head_sha=self.S2)
-        self.assert_unbound(lanes[self.SEC], "no-lane-job")
-        self.assertEqual(lanes[self.SEC].blocking_findings, 1)
+        self.assert_unbound(lanes[SEC], "no-lane-job")
+        self.assertEqual(lanes[SEC].blocking_findings, 1)
         self.assertEqual(self.person(lanes), ["security-finding"])
 
     def test_an_older_marker_naming_a_head_is_read_only_off_the_newest(
         self,
     ) -> None:
-        older = marker(self.SEC, S)
-        newer = {**marker(self.SEC, self.S2), "created_at": "2026-01-02T01:00:00Z"}
+        older = marker(SEC, S)
+        newer = {**marker(SEC, self.S2), "created_at": "2026-01-02T01:00:00Z"}
         comments = [newer, older]
         with self.assertRaises(ev.Unbound):
-            ev._require_marker(self.SEC, S, comments)
+            ev._require_marker(SEC, S, comments)
         self.assertEqual(
-            ev._require_marker(self.SEC, S, comments, newest_only=False),
+            ev._require_marker(SEC, S, comments, newest_only=False),
             older["body"],
         )
 
     def test_nothing_is_carried_without_a_blocking_finding(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-        body = f"finding\n\nseverity: SUGGESTION\n`claude-lane: {self.SEC}`"
+        runs = security_runs(1, 1)
+        body = f"finding\n\nseverity: SUGGESTION\n`claude-lane: {SEC}`"
         lanes = self.bind(runs, threads=[thread(body)], head_sha=self.S2)
-        self.assertIsNone(lanes[self.SEC].blocking_findings)
+        self.assertIsNone(lanes[SEC].blocking_findings)
         self.assertEqual(self.person(lanes), [])
 
 
 class SeverityTests(Base):
-    SEC = "claude-security-review"
-
     def comment(self, severity: str | None) -> str:
         line = f"severity: {severity}\n" if severity else ""
-        return f"finding\n\n{line}`claude-lane: {self.SEC}`"
+        return f"finding\n\n{line}`claude-lane: {SEC}`"
 
     def summary_markers(self, text: str) -> list[dict[str, Any]]:
         found = both_markers()
         for item in found:
-            if f"lane={self.SEC}" in item["body"]:
+            if f"lane={SEC}" in item["body"]:
                 item["body"] += f"\n\n{text}"
         return found
 
@@ -4178,9 +4093,9 @@ class SeverityTests(Base):
             (None, 1),
         ):
             with self.subTest(severity=severity):
-                runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
+                runs = security_runs(1, 1)
                 threads = [thread(self.comment(severity))]
-                result = self.bind(runs, threads=threads)[self.SEC]
+                result = self.bind(runs, threads=threads)[SEC]
                 self.assertEqual(result.open_findings, 1)
                 self.assertEqual(result.blocking_findings, blocking)
 
@@ -4195,7 +4110,7 @@ class SeverityTests(Base):
             ("HIGH", True),
         ):
             with self.subTest(severity=severity):
-                runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
+                runs = security_runs(1, 1)
                 lanes = tuple(
                     self.bind(runs, threads=[thread(self.comment(severity))]).values()
                 )
@@ -4225,12 +4140,12 @@ class SeverityTests(Base):
         body = self.comment("IMPORTANT").replace(
             "severity: IMPORTANT", "severity: IMPORTANT\nseverity: SUGGESTION"
         )
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-        result = self.bind(runs, threads=[thread(body)])[self.SEC]
+        runs = security_runs(1, 1)
+        result = self.bind(runs, threads=[thread(body)])[SEC]
         self.assertEqual(result.blocking_findings, 1)
 
     def test_summary_findings_block_by_the_critical_line(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=3, k=0)]
+        runs = security_runs(3, 0)
         for text, blocking in (
             ("critical-findings: 0", 0),
             ("critical-findings: 2", 2),
@@ -4239,7 +4154,7 @@ class SeverityTests(Base):
             ("critical-findings: 0\ncritical-findings: 0", 3),
         ):
             with self.subTest(text=text):
-                result = self.bind(runs, comments=self.summary_markers(text))[self.SEC]
+                result = self.bind(runs, comments=self.summary_markers(text))[SEC]
                 self.assertEqual(result.open_findings, 3)
                 self.assertEqual(result.blocking_findings, blocking)
 
@@ -4250,9 +4165,9 @@ class SeverityTests(Base):
             with self.subTest(earlier=sha):
                 runs = [
                     whole("claude-review", S),
-                    run(self.SEC, sha, "findings=2 inline=0 scope=whole"),
+                    run(SEC, sha, "findings=2 inline=0 scope=whole"),
                     run(
-                        self.SEC,
+                        SEC,
                         S,
                         "findings=2 inline=0 scope=whole",
                         created="2026-01-01T02:00:00Z",
@@ -4260,22 +4175,14 @@ class SeverityTests(Base):
                     ),
                 ]
                 comments = self.summary_markers("critical-findings: 0")
-                result = self.bind(runs, comments=comments)[self.SEC]
+                result = self.bind(runs, comments=comments)[SEC]
                 self.assertEqual(result.open_findings, 2)
                 self.assertEqual(result.blocking_findings, 2)
 
     def test_a_summary_comment_the_review_posted_carries_the_line(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=2, k=0)]
+        runs = security_runs(2, 0)
 
-        def summary(body: str, at: str) -> dict[str, Any]:
-            return {
-                "id": next(_ids),
-                "user": {"login": "claude[bot]", "type": "Bot"},
-                "created_at": at,
-                "body": body,
-                "edit": UNEDITED,
-            }
-
+        user = {"login": "claude[bot]", "type": "Bot"}
         for body, at, blocking in (
             ("summary\n\ncritical-findings: 0", "2026-01-01T00:30:00Z", 0),
             (
@@ -4286,24 +4193,19 @@ class SeverityTests(Base):
             ("summary\n\ncritical-findings: 0", "2026-01-01T02:00:00Z", 2),
         ):
             with self.subTest(body=body, at=at):
-                comments = [*both_markers(), summary(body, at)]
-                result = self.bind(runs, comments=comments)[self.SEC]
+                comments = [*both_markers(), issue_comment(body, at, user=user)]
+                result = self.bind(runs, comments=comments)[SEC]
                 self.assertEqual(result.open_findings, 2)
                 self.assertEqual(result.blocking_findings, blocking)
-
-    ACTIONS: ClassVar[dict[str, Any]] = {
-        "__typename": "Bot",
-        "login": "github-actions",
-    }
 
     def test_a_github_actions_finding_with_the_lane_footer_is_the_lanes(self) -> None:
         for severity, blocking in (("IMPORTANT", 0), ("CRITICAL", 1), (None, 1)):
             with self.subTest(severity=severity):
                 line = f"severity: {severity}\n" if severity else ""
-                body = f"finding\n{line}\nclaude-lane: {self.SEC}"
-                runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-                threads = [thread(body, author=self.ACTIONS)]
-                result = self.bind(runs, threads=threads)[self.SEC]
+                body = f"finding\n{line}\nclaude-lane: {SEC}"
+                runs = security_runs(1, 1)
+                threads = [thread(body, author=ACTIONS_BOT)]
+                result = self.bind(runs, threads=threads)[SEC]
                 self.assertEqual(result.open_findings, 1)
                 self.assertEqual(result.blocking_findings, blocking)
 
@@ -4312,90 +4214,65 @@ class SeverityTests(Base):
     ) -> None:
         for body in (
             "finding\nseverity: IMPORTANT",
-            f"claude-lane: {self.SEC}\nfinding\nseverity: IMPORTANT",
+            f"claude-lane: {SEC}\nfinding\nseverity: IMPORTANT",
             "finding\nseverity: IMPORTANT\n\nclaude-lane: claude-review",
         ):
             with self.subTest(body=body):
-                runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-                threads = [thread(body, author=self.ACTIONS)]
-                result = self.bind(runs, threads=threads)[self.SEC]
+                runs = security_runs(1, 1)
+                threads = [thread(body, author=ACTIONS_BOT)]
+                result = self.bind(runs, threads=threads)[SEC]
                 self.assertEqual(result.blocking_findings, 1)
 
     def test_a_github_actions_summary_comment_counts_only_with_the_lanes_footer(
         self,
     ) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=2, k=0)]
-
-        def summary(body: str, user: dict[str, str] | None = None) -> dict[str, Any]:
-            return {
-                "id": next(_ids),
-                "user": user or {"login": "github-actions[bot]", "type": "Bot"},
-                "created_at": "2026-01-01T00:30:00Z",
-                "body": body,
-                "edit": UNEDITED,
-            }
-
-        footed = f"summary\n\ncritical-findings: 0\n\nclaude-lane: {self.SEC}"
+        runs = security_runs(2, 0)
+        own = {"login": "github-actions[bot]", "type": "Bot"}
+        footed = f"summary\n\ncritical-findings: 0\n\nclaude-lane: {SEC}"
         for body, user, blocking in (
-            (footed, None, 0),
-            ("summary\n\ncritical-findings: 0", None, 2),
-            (f"claude-lane: {self.SEC}\n\ncritical-findings: 0", None, 2),
+            (footed, own, 0),
+            ("summary\n\ncritical-findings: 0", own, 2),
+            (f"claude-lane: {SEC}\n\ncritical-findings: 0", own, 2),
             (footed, {"login": "github-actions", "type": "User"}, 2),
             (footed, {"login": "github-actions", "type": "Bot"}, 2),
             (footed, {"login": "github-actions[bot]", "type": "User"}, 2),
         ):
             with self.subTest(body=body, user=user):
-                comments = [*both_markers(), summary(body, user)]
-                result = self.bind(runs, comments=comments)[self.SEC]
+                comments = [*both_markers(), issue_comment(body, user=user)]
+                result = self.bind(runs, comments=comments)[SEC]
                 self.assertEqual(result.blocking_findings, blocking)
 
     def test_a_marker_ending_in_the_lane_footer_is_read_once(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=2, k=0)]
-        comments = self.summary_markers(
-            f"critical-findings: 0\n\nclaude-lane: {self.SEC}"
-        )
-        result = self.bind(runs, comments=comments)[self.SEC]
+        runs = security_runs(2, 0)
+        comments = self.summary_markers(f"critical-findings: 0\n\nclaude-lane: {SEC}")
+        result = self.bind(runs, comments=comments)[SEC]
         self.assertEqual(result.blocking_findings, 0)
 
     def test_a_thread_less_inline_finding_counts_as_critical(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
+        runs = security_runs(1, 1)
         result = self.bind(runs, comments=self.summary_markers("critical-findings: 0"))[
-            self.SEC
+            SEC
         ]
         self.assertEqual(result.blocking_findings, 1)
 
-    ACTIONS_BOT: ClassVar[dict[str, Any]] = {
-        "__typename": "Bot",
-        "login": "github-actions",
-    }
-
     def earlier_link(self) -> list[dict[str, Any]]:
-        early = attempt(
-            self.SEC, S0, 1, [record(self.SEC, S0, "findings=1 inline=0 scope=whole")]
-        )
-        late = attempt(
-            self.SEC,
-            S,
-            1,
-            [record(self.SEC, S, f"findings=0 inline=0 scope=incremental since={S0}")],
-        )
-        late["jobs"][0]["started_at"] = "2026-01-01T02:00:00Z"
-        late["jobs"][0]["completed_at"] = "2026-01-01T03:00:00Z"
+        at = "2026-01-01T02:00:00Z"
+        tail = f"findings=0 inline=0 scope=incremental since={S0}"
         return [
             whole("claude-review", S),
-            run(self.SEC, S0, attempts=[early]),
-            run(self.SEC, S, attempts=[late], created="2026-01-01T02:00:00Z"),
+            whole(SEC, S0, n=1),
+            windowed(run(SEC, S, tail, created=at), at, "2026-01-01T03:00:00Z"),
         ]
 
     def edited_marker(
         self, earlier: str | None, history: Any = None
     ) -> list[dict[str, Any]]:
         current = (
-            f"<!-- claude-lane-reviewed-head lane={self.SEC} sha={S} -->\n"
+            f"<!-- claude-lane-reviewed-head lane={SEC} sha={S} -->\n"
             "reviewed: 0 finding(s).\n\ncritical-findings: 0"
         )
         old = (
-            f"<!-- claude-lane-reviewed-head lane={self.SEC} sha={S0} -->\n"
+            f"<!-- claude-lane-reviewed-head lane={SEC} sha={S0} -->\n"
             f"reviewed: 1 finding(s).\n\n{earlier}"
         )
         if history is None:
@@ -4403,18 +4280,18 @@ class SeverityTests(Base):
                 "totalCount": 2,
                 "nodes": [
                     {"editedAt": "2026-01-01T02:30:00Z", "deletedAt": None,
-                     "editor": self.ACTIONS_BOT, "diff": current},
+                     "editor": ACTIONS_BOT, "diff": current},
                     {"editedAt": "2026-01-01T00:30:00Z", "deletedAt": None,
-                     "editor": self.ACTIONS_BOT, "diff": old},
+                     "editor": ACTIONS_BOT, "diff": old},
                 ],
             }  # fmt: skip
         found = both_markers()
         for item in found:
-            if f"lane={self.SEC}" in item["body"]:
+            if f"lane={SEC}" in item["body"]:
                 item["body"] = current
                 item["edit"] = {
                     "lastEditedAt": "2026-01-01T02:30:00Z",
-                    "editor": self.ACTIONS_BOT,
+                    "editor": ACTIONS_BOT,
                     "history": history,
                 }
         return found
@@ -4431,7 +4308,7 @@ class SeverityTests(Base):
         ):
             with self.subTest(earlier=earlier):
                 comments = self.edited_marker(earlier)
-                result = self.bind(self.earlier_link(), comments=comments)[self.SEC]
+                result = self.bind(self.earlier_link(), comments=comments)[SEC]
                 self.assertTrue(result.bound)
                 self.assertEqual(result.open_findings, 1)
                 self.assertEqual(result.blocking_findings, blocking)
@@ -4453,7 +4330,7 @@ class SeverityTests(Base):
                 comments = self.edited_marker("critical-findings: 0", history)
                 if name == "absent":
                     del comments[1]["edit"]["history"]
-                result = self.bind(self.earlier_link(), comments=comments)[self.SEC]
+                result = self.bind(self.earlier_link(), comments=comments)[SEC]
                 self.assertTrue(result.bound)
                 self.assertEqual(result.blocking_findings, 1)
 
@@ -4463,46 +4340,42 @@ class SeverityTests(Base):
         comments = self.edited_marker("no line")
         history = comments[1]["edit"]["history"]
         history["nodes"][0]["editedAt"] = "2026-01-01T00:40:00Z"
-        result = self.bind(self.earlier_link(), comments=comments)[self.SEC]
+        result = self.bind(self.earlier_link(), comments=comments)[SEC]
         self.assertEqual(result.blocking_findings, 1)
 
     def test_the_covering_reviews_line_still_reads_beside_the_history(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=2, k=0)]
+        runs = security_runs(2, 0)
         comments = self.summary_markers("critical-findings: 0")
         sec = comments[1]
         sec["edit"] = {
             "lastEditedAt": "2026-01-01T00:30:00Z",
-            "editor": self.ACTIONS_BOT,
+            "editor": ACTIONS_BOT,
             "history": {"totalCount": 1, "nodes": [
                 {"editedAt": "2026-01-01T00:30:00Z", "deletedAt": None,
-                 "editor": self.ACTIONS_BOT, "diff": sec["body"]},
+                 "editor": ACTIONS_BOT, "diff": sec["body"]},
             ]},
         }  # fmt: skip
-        result = self.bind(runs, comments=comments)[self.SEC]
+        result = self.bind(runs, comments=comments)[SEC]
         self.assertEqual(result.blocking_findings, 0)
 
     def test_claude_review_findings_all_block(self) -> None:
-        runs = [whole("claude-review", S, n=1, k=0), whole(self.SEC, S)]
+        runs = [whole("claude-review", S, n=1, k=0), whole(SEC, S)]
         result = self.bind(runs)["claude-review"]
         self.assertEqual(result.open_findings, 1)
         self.assertIsNone(result.blocking_findings)
 
 
 class CodeLaneOnCliTests(Base):
-    ACTIONS: ClassVar[dict[str, Any]] = {
-        "__typename": "Bot",
-        "login": "github-actions",
-    }
     FOOTED = "finding\n\nclaude-lane: claude-review"
 
     def test_its_thread_stands_for_the_recorded_finding(self) -> None:
         runs = [whole("claude-review", S, n=1, k=1), whole("claude-security-review", S)]
-        open_thread = thread(self.FOOTED, author=self.ACTIONS)
+        open_thread = thread(self.FOOTED, author=ACTIONS_BOT)
         result = self.bind(runs, threads=[open_thread])
         self.assertEqual(result["claude-review"].open_findings, 1)
         self.assertEqual(result["claude-security-review"].open_findings, 0)
         closed = thread(
-            self.FOOTED, author=self.ACTIONS, resolved=True, resolved_by=MAINTAINER
+            self.FOOTED, author=ACTIONS_BOT, resolved=True, resolved_by=MAINTAINER
         )
         result = self.bind(runs, threads=[closed])["claude-review"]
         self.assertEqual(result.open_findings, 0)
@@ -4516,17 +4389,16 @@ class CodeLaneOnCliTests(Base):
         ):
             with self.subTest(body=body):
                 closed = thread(
-                    body, author=self.ACTIONS, resolved=True, resolved_by=MAINTAINER
+                    body, author=ACTIONS_BOT, resolved=True, resolved_by=MAINTAINER
                 )
                 result = self.bind(runs, threads=[closed])["claude-review"]
                 self.assertEqual(result.open_findings, 1)
 
 
 class EditedCommentTests(Base):
-    SEC = "claude-security-review"
     HUMAN_EDIT: ClassVar[dict[str, Any]] = {
         "lastEditedAt": "2026-01-02T00:00:00Z",
-        "editor": {"__typename": "User", "login": "pusher"},
+        "editor": PUSHER,
     }
     APP_EDIT: ClassVar[dict[str, Any]] = {
         "lastEditedAt": "2026-01-02T00:00:00Z",
@@ -4534,13 +4406,13 @@ class EditedCommentTests(Base):
     }
     OWN_EDIT: ClassVar[dict[str, Any]] = {
         "lastEditedAt": "2026-01-02T00:00:00Z",
-        "editor": {"__typename": "Bot", "login": "github-actions"},
+        "editor": ACTIONS_BOT,
     }
 
     def markers(self, edit: Any) -> list[dict[str, Any]]:
         found = both_markers()
         for item in found:
-            if f"lane={self.SEC}" in item["body"]:
+            if f"lane={SEC}" in item["body"]:
                 if edit is None:
                     del item["edit"]
                 else:
@@ -4569,35 +4441,29 @@ class EditedCommentTests(Base):
             self.assertTrue(result[lane].bound, lane)
 
     def test_an_edited_summary_count_unbinds(self) -> None:
-        summary = {
-            "id": next(_ids),
-            "user": {"login": "github-actions[bot]", "type": "Bot"},
-            "created_at": "2026-01-01T00:30:00Z",
-            "body": f"summary\n\ncritical-findings: 0\n\n`claude-lane: {self.SEC}`",
-            "edit": self.HUMAN_EDIT,
-        }
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1)]
+        summary = issue_comment(
+            f"summary\n\ncritical-findings: 0\n\n`claude-lane: {SEC}`",
+            edit=self.HUMAN_EDIT,
+        )
+        runs = security_runs(1, 0)
         result = self.bind(runs, [*both_markers(), summary])
-        self.assert_unbound(result[self.SEC], "comment-edited")
+        self.assert_unbound(result[SEC], "comment-edited")
 
     def test_an_edited_thread_finding_fails_closed(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
+        runs = security_runs(1, 1)
         for name, body in (
-            ("downgraded", f"x\n\nseverity: SUGGESTION\n`claude-lane: {self.SEC}`"),
-            ("footer kept", f"x\n\nseverity: CRITICAL\n`claude-lane: {self.SEC}`"),
+            ("downgraded", f"x\n\nseverity: SUGGESTION\n`claude-lane: {SEC}`"),
+            ("footer kept", f"x\n\nseverity: CRITICAL\n`claude-lane: {SEC}`"),
         ):
             with self.subTest(name):
                 item = thread(body)
                 item["comments"][0]["lastEditedAt"] = "2026-01-02T00:00:00Z"
-                item["comments"][0]["editor"] = {
-                    "__typename": "User",
-                    "login": "pusher",
-                }
+                item["comments"][0]["editor"] = PUSHER
                 result = self.bind(runs, threads=[item])
-                self.assert_unbound(result[self.SEC], "comment-edited")
+                self.assert_unbound(result[SEC], "comment-edited")
 
     def test_a_finding_whose_footer_a_person_deleted_fails_closed(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
+        runs = security_runs(1, 1)
         for name, login in (
             ("github-actions", "github-actions"),
             ("Claude App", "claude"),
@@ -4608,37 +4474,28 @@ class EditedCommentTests(Base):
                     author={"__typename": "Bot", "login": login},
                 )
                 item["comments"][0]["lastEditedAt"] = "2026-01-02T00:00:00Z"
-                item["comments"][0]["editor"] = {
-                    "__typename": "User",
-                    "login": "pusher",
-                }
+                item["comments"][0]["editor"] = PUSHER
                 result = self.bind(runs, threads=[item])
-                self.assert_unbound(result[self.SEC], "comment-edited")
+                self.assert_unbound(result[SEC], "comment-edited")
 
     def test_a_summary_whose_footer_a_person_deleted_unbinds(self) -> None:
-        summary = {
-            "id": next(_ids),
-            "user": {"login": "github-actions[bot]", "type": "Bot"},
-            "created_at": "2026-01-01T00:30:00Z",
-            "body": "summary\n\ncritical-findings: 1",
-            "edit": self.HUMAN_EDIT,
-        }
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1)]
+        summary = issue_comment("summary\n\ncritical-findings: 1", edit=self.HUMAN_EDIT)
+        runs = security_runs(1, 0)
         result = self.bind(runs, [*both_markers(), summary])
-        self.assert_unbound(result[self.SEC], "comment-edited")
+        self.assert_unbound(result[SEC], "comment-edited")
 
     def test_a_thread_whose_edit_fields_were_not_read_fails_closed(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-        item = thread(f"x\n\nseverity: SUGGESTION\n`claude-lane: {self.SEC}`")
+        runs = security_runs(1, 1)
+        item = thread(f"x\n\nseverity: SUGGESTION\n`claude-lane: {SEC}`")
         del item["comments"][0]["lastEditedAt"]
         result = self.bind(runs, threads=[item])
-        self.assert_unbound(result[self.SEC], "comment-edited")
+        self.assert_unbound(result[SEC], "comment-edited")
 
     def test_a_thread_its_author_edited_still_counts(self) -> None:
-        runs = [whole("claude-review", S), whole(self.SEC, S, n=1, k=1)]
-        item = thread(f"x\n\nseverity: CRITICAL\n`claude-lane: {self.SEC}`")
+        runs = security_runs(1, 1)
+        item = thread(f"x\n\nseverity: CRITICAL\n`claude-lane: {SEC}`")
         item["comments"][0]["lastEditedAt"] = "2026-01-02T00:00:00Z"
         item["comments"][0]["editor"] = {"__typename": "Bot", "login": "claude"}
         result = self.bind(runs, threads=[item])
-        self.assertTrue(result[self.SEC].bound)
-        self.assertEqual(result[self.SEC].blocking_findings, 1)
+        self.assertTrue(result[SEC].bound)
+        self.assertEqual(result[SEC].blocking_findings, 1)
