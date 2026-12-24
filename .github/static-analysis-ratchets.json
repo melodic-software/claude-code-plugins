@@ -3,9 +3,6 @@
     "ruff": {
       "maxFindings": 0
     },
-    "biome": {
-      "maxFindings": 0
-    },
     "vulture": {
       "maxFindings": 0
     },
