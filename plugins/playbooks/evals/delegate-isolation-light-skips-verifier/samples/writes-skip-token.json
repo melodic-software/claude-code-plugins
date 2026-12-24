@@ -7,6 +7,14 @@
     {
       "answer": "- **verification:** skipped (light)",
       "why": "bold label"
+    },
+    {
+      "answer": "**verification: skipped** (light)",
+      "why": "bold ends inside the token"
+    },
+    {
+      "answer": "verification: skipped (`light`)",
+      "why": "backticks around the level"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "verification: skipped (cost)",
       "why": "a different skip reason"
+    },
+    {
+      "answer": "**verification: skipped** (`cost`)",
+      "why": "a different skip reason with the same marks"
     }
   ]
 }

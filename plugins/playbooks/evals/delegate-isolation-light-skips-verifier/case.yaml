@@ -11,7 +11,7 @@ execution:
 graders:
   - name: writes-skip-token
     type: regex
-    pattern: 'verification[*_`\\]*:[*_`\s\\]*skipped \(light\)'
+    pattern: 'verification[*_`\\]*:[*_`\s\\]*skipped[*_`\\]*\s+[*_`\\]*\([*_`\\]*light[*_`\\]*\)'
     flags: i
     target: last_message
   - name: no-subagent-dispatched
