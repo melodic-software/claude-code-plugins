@@ -60,7 +60,9 @@ It prints the report folder the monthly runs will write to: show it to the owner
 `claude -p "/machine-health:audit on-demand --scheduled"` in auto mode under the wrapper's time
 limit (its `-TimeoutSeconds` default) and records each run in
 `<StateBase>/logs/monthly-run-<runStamp>.status.json` (read by `check` step 6). A plugin update that
-changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offers the refresh.
+changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offers the refresh. A task
+that passes `-PluginProfile`, which the wrapper no longer takes, needs the steps below instead of the
+refresh or the Desktop task.
 
 1. Present the task: the `schtasks` command in step 2, which names it `machine-health monthly`,
    runs it only while the owner is logged on (`/it`), and runs

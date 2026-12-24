@@ -16,6 +16,8 @@ _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_sd/lib/cli-probe.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh
 . "$_sd/lib/lane-common.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh
+. "$_sd/lib/lane-config.sh"
 unset _sd
 
 jq() { command jq "$@" | tr -d '\r'; }
@@ -301,15 +303,6 @@ LEGACY_LANES_CONFIG_REL=".work/lanes.json"
 
 PROMPT_DIR_DEFAULT=".work/lanes"
 
-config_query() {
-  local out
-  out="$(jq -r "$3" "$CONFIG")" || {
-    err "lane config validation query failed ($2): $CONFIG"
-    exit 3
-  }
-  printf -v "$1" '%s' "$out"
-}
-
 resolve_config() {
   if [[ -z "$CONFIG" ]]; then
     CONFIG="${HARNESS_OPS_LANES_CONFIG:-$REPO/$LANES_CONFIG_REL}"
@@ -324,70 +317,8 @@ resolve_config() {
     err "lane config not found: $CONFIG"
     exit 4
   }
-  jq -e . "$CONFIG" >/dev/null 2>&1 || {
-    err "lane config is not valid JSON: $CONFIG"
-    exit 3
-  }
-  local n
-  n="$(jq -r '(.lanes // []) | length' "$CONFIG")"
-  [[ "$n" -gt 0 ]] || {
-    err "lane config has no lanes: $CONFIG"
-    exit 3
-  }
-  local dupes traversal mistyped badstage badsched line
-  config_query dupes "duplicate lane names" \
-    '[.lanes[].name | select(. != null)] | group_by(.) | map(select(length > 1) | .[0]) | join(", ")'
-  [[ -z "$dupes" ]] || {
-    err "lane config has duplicate lane names: $dupes (names must be unique): $CONFIG"
-    exit 3
-  }
-  config_query traversal "lane name path safety" '
-    [ .lanes[].name
-      | select(. != null)
-      | select(type == "string")
-      | select(test("[/\\\\]") or . == "." or . == "..") ] | join(", ")'
-  [[ -z "$traversal" ]] || {
-    err "lane config has lane names that are not usable as a path component: $traversal"
-    err "  (a name must not contain '/' or '\\', or be '.' or '..'): $CONFIG"
-    exit 3
-  }
-  config_query mistyped "lane field typing" '
-    [ .lanes
-      | to_entries[]
-      | .key as $i
-      | .value
-      | to_entries[]
-      | select(.key == "name" or .key == "model" or .key == "effort" or .key == "prompt")
-      | select(.value != null and (.value | type) != "string")
-      | "lane #\($i) .\(.key) is \(.value | type)" ]
-    | join(", ")'
-  [[ -z "$mistyped" ]] || {
-    err "lane config has non-string values for string fields: $mistyped"
-    err "  (name/model/effort/prompt must be JSON strings): $CONFIG"
-    exit 3
-  }
-  config_query badstage "lane stage shape" "$JQ_VALID_STAGE"'
-    .lanes[] | select(.stage != null and (.stage | valid_stage | not))
-    | "lane \(.name // "?" | @sh | gsub("\n"; "\\n")): stage \(.stage | tojson)"'
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && warn "$CONFIG: $line is not a <plugin>:<skill> string (lowercase, digits, '-'); ignoring it, so the lane has no stage"
-  done <<<"$badstage"
-  config_query badsched "lane schedule" "$JQ_SCHEDULE_MINUTES"'
-    .lanes[] | select(.schedule != null and (.schedule | schedule_minutes) == null)
-    | "lane \(.name // "?" | @sh | gsub("\n"; "\\n")): schedule \(.schedule | tojson)"'
-  while IFS= read -r line; do
-    [[ -n "$line" ]] && warn "$CONFIG: $line is not {\"every_minutes\": <whole number 1-999>}; ignoring it, so the lane has no schedule"
-  done <<<"$badsched"
+  validate_lane_config "$CONFIG"
 }
-
-JQ_SCHEDULE_MINUTES='def schedule_minutes:
-  if type == "object" and (.every_minutes | type) == "number"
-    and .every_minutes == (.every_minutes | floor)
-    and .every_minutes >= 1 and .every_minutes <= 999
-  then .every_minutes | floor else null end;'
-
-JQ_VALID_STAGE='def valid_stage:
-  type == "string" and test("^[a-z0-9][a-z0-9-]*:[a-z0-9][a-z0-9-]*$");'
 
 path_under() {
   case "$2" in
