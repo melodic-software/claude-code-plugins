@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/session-bridge/view-bridge.sh lib/ui-feedback/notes-bridge.sh plugins/planning/surface/round.sh
+# test-scope: lib/session-bridge/view-bridge.sh lib/ui-feedback/notes-bridge.sh plugins/planning/surface/round.sh plugins/planning/shared/share.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)" || exit 2
@@ -15,6 +15,7 @@ stub_python() {
   local file="$1" version="$2"
   cat >"$file" <<EOF
 #!/bin/sh
+[ "\$1" != -I ] || shift
 if [ "\$1" = -c ]; then
   exec "$real_python" -c 'import sys; sys.version_info = ($version, 0); exec(sys.argv[1])' "\$2"
 fi
@@ -49,7 +50,7 @@ expect() {
   ok "$name"
 }
 
-for launcher in lib/session-bridge/view-bridge.sh lib/ui-feedback/notes-bridge.sh plugins/planning/surface/round.sh; do
+for launcher in lib/session-bridge/view-bridge.sh lib/ui-feedback/notes-bridge.sh plugins/planning/surface/round.sh plugins/planning/shared/share.sh; do
   engine="$(basename "$launcher" .sh)"
   engine="${engine//-/_}.py"
   expect "$launcher refuses an older Python and names both versions" "$tmp/old" "$ROOT/$launcher" 2 \

@@ -496,6 +496,6 @@ Then finish the interview in the terminal (gates, confirmation, Brief) and run `
 
 ## Degrade
 
-`ensure-running` exits 2 naming what is missing: Python 3, curl or `cloudflared`. Say which in one
+`ensure-running` exits 2 naming what is missing: Python 3.10 or later, curl or `cloudflared`. Say which in one
 line, point the owner at `/harness-ops:prerequisites` for the install hint, and offer the page lane
 or the terminal for this round. Never download a missing tool.
