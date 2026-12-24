@@ -42,7 +42,7 @@ def widen(line: str) -> str:
 
 
 def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str, list[str]]]:
-    out: bytes = af.git(
+    out = af.git(
         top,
         "log",
         "--first-parent",
@@ -59,6 +59,10 @@ def merged_prs(top: str, ref: str, days: int) -> list[tuple[int, str, list[str]]
         ref,
         "--",
     )
+    return parse_log(out)
+
+
+def parse_log(out: bytes) -> list[tuple[int, str, list[str]]]:
     prs: list[tuple[int, str, list[str]]] = []
     for record in out.removeprefix(b"\0").split(b"\0\0") if out else []:
         header, *paths = record.split(b"\0")
