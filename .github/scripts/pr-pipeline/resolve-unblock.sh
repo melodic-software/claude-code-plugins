@@ -397,6 +397,8 @@ if [[ "$event" == "workflow_run" ]]; then
     prc_jobs_rc=$?
     set -e
     [[ "$prc_jobs_rc" -eq 0 && -n "$prc_jobs" ]] || prc_jobs='{}'
+    judged_draft="$(jq -r -f "${BASH_SOURCE[0]%/*}/judged-draft.jq" <<<"$prc_jobs" 2>/dev/null)" || judged_draft="false"
+    [[ "$judged_draft" != "true" ]] || skip "PR Require Checks run $wr_run_id judged a draft, so no test lane ran. Fix: if this head has no newer PR Require Checks run, convert the pull request to a draft and mark it ready again. Not a fix: rerunning this run"
     read -r only_ci_status has_passing_lane ci_attempt < <(jq -r '
       (.total_count // 999) as $total
       | (.jobs // []) as $jobs

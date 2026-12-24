@@ -360,7 +360,9 @@ jobs:
         run: '. "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" && ci_gh_read_install_runner "$RUNNER_TEMP" "$GH_READ_JOB_SECONDS" "$GH_READ_MARGIN_SECONDS" "$GITHUB_WORKSPACE/.base/.github/scripts/pr-require-checks/ci-gh-read.sh" "$GITHUB_WORKSPACE/.base/.github/actions/log-api-budget/api-budget.bash"'
       - name: Note a draft
         if: github.event.pull_request.draft == true
-        run: 'echo "::notice::draft: lanes not run; the ready_for_review run lints and tests this SHA" && echo "draft: lanes not run; the ready_for_review run lints and tests this SHA" >>"$GITHUB_STEP_SUMMARY"'
+        env:
+          REASON: "CI Status: this pull request was a draft when this run started, so lint and tests did not run. Fix: finish the work, then mark the pull request ready for review; that starts a new run with the full checks. If it is already ready and no newer run exists, convert it to a draft and mark it ready again. Not a fix: rerunning this check, because a rerun reuses this run's draft event, or changing the draft policy."
+        run: 'echo "::error::$REASON" && echo "$REASON" >>"$GITHUB_STEP_SUMMARY"'
       - name: Write the source-control trust settings
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.tip.outputs.sha != '' && hashFiles('.base/.github/source-control-settings.json') != '' }}
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
@@ -450,7 +452,7 @@ jobs:
         if: ${{ !cancelled() }}
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
-          draft: allow
+          draft: refuse
           options-json: ${{ format('{{"treat-skipped-as":{0},"needs-status":{{"select-tests":{1},"lint-repo":{2},"pr-run-checks":{3},"lint-shell":{4},"check-plugins":{5},"check-catalog":{6},"check-skills":{7},"test-bash":{8},"verify-test-scope":{9},"test-python":{10},"test-node":{11},"check-tests":{12},"check-hook-budget-windows":{13}}},"scope-outputs":{{"run_shell":{14},"run_bash":{15},"run_python":{16},"run_node":{17},"run_check_tests":{18},"run_selection":{19},"run_hook_budget_windows":{20}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
       - name: Resolve review verdict options
         id: verdict_options

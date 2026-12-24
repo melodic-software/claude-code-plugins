@@ -55,12 +55,11 @@ no work skips as a job, and `ci-status` counts that skip as `success` only when
 step's `scope-map` in `options-json` maps to that lane is `false`; any other skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
 in `verify-test-scope`, partitioned by `selection_partitions` (`scope-1..scope-N`).
 On a draft pull request every lane but
-`select-tests` carries a draft gate, so a draft run lints and tests nothing, and its
-`ci-status` passes those skips with the notice `draft: lanes not run; the
-ready_for_review run lints and tests this SHA` (`scripts/check-docs-only-gate.sh`
-pins both forms). The `ready_for_review` run lints and tests the same SHA, and a
-green draft does not admit a merge: a merge through the queue waits for the
-merge-group run, which runs every lane. `test-windows` is deliberately outside that
+`select-tests` carries a draft gate (pinned by `scripts/check-docs-only-gate.sh`), so a
+draft run lints and tests nothing, and its `ci-status` fails: the `Aggregate lane results`
+step sets `draft: refuse`, and the `Note a draft` step says how to clear it. Marking the
+pull request ready starts a new run with the full checks on the same SHA. A merge through
+the queue also waits for the merge-group run, which runs every lane. `test-windows` is deliberately outside that
 aggregate, as an informational platform lane. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an

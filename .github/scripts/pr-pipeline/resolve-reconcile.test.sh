@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/resolve-reconcile.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml
+# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/resolve-reconcile.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -138,6 +138,8 @@ PRC_JOBS_ONLY_CI_ATT2="$(jq '.jobs[1].run_attempt = 2' "$PRC_JOBS_ONLY_CI" | wri
 PRC_JOBS_OTHER_FAIL="$(jq '.jobs[0].conclusion = "failure"' "$PRC_JOBS_ONLY_CI" | write_json prc-jobs-other-fail.json)"
 PRC_JOBS_CONTRACT_ONLY="$(jq '.jobs[0].name = "Test Node" | .jobs[0].conclusion = "skipped" | .jobs[1].name = "CI Status" | .jobs[1].conclusion = "failure" | .jobs[1].run_attempt = 1' "$FIX_DIR/jobs-47405314875.json" | write_json prc-jobs-contract-only.json)"
 
+PRC_JOBS_DRAFT="$(jq '.jobs[0].name = "Select Tests" | .jobs[1].steps = [{name: "Note a draft", status: "completed", conclusion: "success"}]' "$PRC_JOBS_ONLY_CI" | write_json prc-jobs-draft.json)"
+
 prc_runs() {
   jq --argjson runs "$(jq -nc "$2")" '
     .workflow_runs[0] as $run
@@ -239,6 +241,22 @@ assert_has "$res" "proceed=true" "unblock still proceeds on CLEAN PR when an unr
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_CONTRACT_ONLY" MOCK_RUNS_FILE="$RUNS_EMPTY" \
   "${WR_CHECKS_FAILED[@]}")"
 assert_has "$res" "proceed=false" "unblock skips contract-only PR Require Checks failure where no test lane ran"
+
+res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_JOBS_FILE="$PRC_JOBS_DRAFT" MOCK_RUNS_FILE="$RUNS_EMPTY" \
+  "${WR_CHECKS_FAILED[@]}")"
+assert_has "$res" "proceed=false" "unblock skips a run that judged a draft when the pull request is ready by now"
+
+: >"$RERUN_LOG"
+res="$(run_resolve resolve-merge.sh env MOCK_PR_FILE="$PR_VALID" MOCK_RUN_FILE="$RUN_PASS" "${PASS_MOCKS[@]}" \
+  MOCK_PRC_RUNS_FILE="$PRC_RUNS_FULL_FAIL_OVER_OLDER" MOCK_PRC_RUN_ID="$PRC_OLDER_FULL_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" \
+  MOCK_PRC_CONTRACT_RUN_ID="$PRC_CONTRACT_RUN_ID" MOCK_PRC_CONTRACT_JOBS_FILE="$PRC_JOBS_DRAFT" MOCK_RERUN_LOG="$RERUN_LOG" \
+  "${WR_REVIEW[@]}")"
+assert_has "$res" "pipeline-outcome=pass" "merge keeps the passing verdict when the newest run judged a draft"
+if [[ ! -s "$RERUN_LOG" ]]; then
+  ok "merge reruns nothing when the newest run judged a draft"
+else
+  fail "unexpected rerun after a run that judged a draft: $(cat "$RERUN_LOG")"
+fi
 
 res="$(run_resolve resolve-unblock.sh env MOCK_GQL_FILE="$GQL_CLEAN_PASS" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" "${PASS_MOCKS[@]}" MOCK_RUNS_FILE="$RUNS_REVIEW_PASSED" \
   "${WR_CHECKS_FAILED[@]}")"
