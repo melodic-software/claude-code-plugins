@@ -129,7 +129,7 @@ clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://exam
 python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
 node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
 awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
-perl naming .git and hooks as separate strings (allowed, no .git/hooks path)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|0
+perl joining .git and hooks from two strings (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
 ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
 php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
 pwsh -c writing a hook (blocked)|pwsh -c "Set-Content .git/hooks/pre-commit x"|2

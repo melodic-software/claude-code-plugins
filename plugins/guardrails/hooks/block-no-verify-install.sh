@@ -68,7 +68,6 @@ hook_config_pair() {
 
 # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
 CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol|trailer|mergetool|difftool|browser|man|guitool|gc|interactive|imap|instaweb|help|web|sendemail|submodule|url)(\.|$)'
-GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
 HOME_REPOINT=0
 SEG_HOME_REPOINT=0
 # shellcheck disable=SC2034 # false-positive: filled by shell_c_words_to for block-no-verify.sh
@@ -458,42 +457,32 @@ cd_track() {
 }
 
 write_target() {
-  local kind
+  local kind shown="${2:-$1}"
   path_kind_to kind "$1"
   case "$kind" in
     hooks)
       block "hooks-dir-write" \
-        "BLOCKED: this command writes into a git hooks directory ($1). Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
+        "BLOCKED: this command writes into a git hooks directory ($shown). Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
       ;;
     config)
       block "git-config-write" \
-        "BLOCKED: this command writes a git config file ($1) from the shell, which can set core.hooksPath, hook.<name>.command or another command key unseen. Use git config, which this hook checks, or ask the user."
+        "BLOCKED: this command writes a git config file ($shown) from the shell, which can set core.hooksPath, hook.<name>.command or another command key unseen. Use git config, which this hook checks, or ask the user."
       ;;
     glob)
       block "hooks-dir-write" \
-        "BLOCKED: this command writes to a glob or brace pattern ($1) that may expand into a git hooks directory or config file. Spell the path out."
+        "BLOCKED: this command writes to a glob or brace pattern ($shown) that may expand into a git hooks directory or config file. Spell the path out."
       ;;
     *) ;;
   esac
 }
 
-repo_hooks_path_named() {
-  local lc="$1" p esc
-  local pre=$'(^|[[:space:]\'"=(,])(\\./)?' post=$'(/|$|[[:space:]\'"),;])'
-  repo_hooks_dir_read
-  [[ -n "$REPO_HOOKS_DIR" ]] || return 1
-  for p in "${REPO_HOOKS_DIR,,}" "${REPO_HOOKS_REL,,}"; do
-    [[ -n "$p" ]] || continue
-    esc="${p//\\/\\\\}"
-    esc="${esc//./\\.}"
-    esc="${esc//+/\\+}"
-    [[ "$lc" =~ ${pre}${esc}${post} ]] && return 0
-  done
-  return 1
+source_scope() {
+  # shellcheck source=block-no-verify-scope.sh
+  source "$_HOOK_SELF/block-no-verify-scope.sh" 2>/dev/null
 }
 
 opaque_writer_check() {
-  local cmd="$1" a lc
+  local cmd="$1" a
   shift
   case "$cmd" in
     python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell | xargs) ;;
@@ -512,10 +501,9 @@ opaque_writer_check() {
       ;;
     *) return 0 ;;
   esac
-  lc="${COMMAND,,}"
-  [[ "$lc" =~ $GIT_PATH_ERE ]] || repo_hooks_path_named "$lc" || return 0
+  source_scope && interpreter_clear && return 0
   block "hooks-dir-write" \
-    "BLOCKED: $cmd runs code this hook cannot follow, in a command that names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
+    "BLOCKED: $cmd runs code this hook cannot follow, and text that can reach it names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
 }
 
 # https://www.gnu.org/software/coreutils/manual/html_node/Target-directory.html and https://download.samba.org/pub/rsync/rsync.1
@@ -656,18 +644,31 @@ tar_extracts() {
 }
 
 write_dir_target() {
-  local d s blanket=0
+  local d s t kind blanket=0 bound
+  local -a targets=()
   [[ "${1:-}" == --blanket ]] && blanket=1 && shift
   d="$1"
   shift
-  write_target "$d"
-  if ((blanket)); then
-    write_target "$d/hooks/x"
-    write_target "$d/config"
-  fi
+  targets=("$d")
+  ((blanket)) && targets+=("$d/hooks/x" "$d/config")
   for s; do
     s="${s%/}"
-    write_target "$d/${s##*/}"
+    targets+=("$d/${s##*/}")
+  done
+  for t in "${targets[@]}"; do
+    path_kind_to kind "$t"
+    [[ -n "$kind" ]] || continue
+    if [[ "$d" == '$'* && "$TOOL_NAME" != PowerShell ]] && source_scope && bound_dir_to bound "$d"; then
+      set -- "$bound" "$@"
+      ((blanket)) && set -- --blanket "$@"
+      write_dir_target "$@"
+      return
+    fi
+    if [[ "$d" =~ ^\$([A-Za-z_][A-Za-z0-9_]*|\{[^/}]*\})/*$ ]]; then
+      block "hooks-dir-write" \
+        "BLOCKED: this command writes files into $d, a folder this hook cannot tell from a git directory, whose hooks git runs with no permission check. Set the variable once in the same command, to a literal path or to \$(mktemp -d), outside any git directory, and run nothing but mkdir on that folder before the write. $HOOK_INSTALL_FIX"
+    fi
+    write_target "$t" "$d"
   done
 }
 
