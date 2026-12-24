@@ -272,7 +272,7 @@ def env(**extra):
     return out
 
 
-def server_log(folder):
+def server_log(folder: Path) -> str:
     return (folder / "server.log").read_text(encoding="utf-8")
 
 

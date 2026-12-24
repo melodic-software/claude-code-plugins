@@ -2967,7 +2967,7 @@ class TestClientLog(LogCase):
         self.assertIn("gap=5", log.splitlines()[-1].replace("\\u0020", " "))
         self.assertIn(" summary-batch summaries=2 ", log.splitlines()[-1])
 
-    def wait_for_first_batch(self, folder):
+    def wait_for_first_batch(self, folder: Path) -> None:
         self.assertTrue(
             wait_for(
                 lambda: " summary-batch summaries=1 " in server_log(folder), seconds=10

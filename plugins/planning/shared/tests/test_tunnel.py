@@ -1,3 +1,5 @@
+# test-scope: plugins/planning/shared/tests/fixtures/fake-cloudflared.sh
+
 from __future__ import annotations
 
 import json
