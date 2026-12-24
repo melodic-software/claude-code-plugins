@@ -1808,38 +1808,6 @@
       ]
     },
     {
-      "name": "plugin-profiles",
-      "source": {
-        "source": "git-subdir",
-        "url": "https://github.com/melodic-software/claude-code-plugins.git",
-        "path": "plugins/plugin-profiles",
-        "ref": "dist",
-        "sha": "3c8d4c79135ffe81040244761192b0e2c1d8f5c6"
-      },
-      "description": "Switch which installed plugins are on with named profiles: one YAML file per profile, shipped, per user and per repository. A command-line tool previews each change, checks required prerequisites, writes only plugin and hidden-skill entries to a folder, user settings or a one-session file, and clear restores the file. A /plugin-profile command switches inside a session, a session-start notice names the profile, and guided setup builds profiles and installs a plugin only on a yes.",
-      "author": {
-        "name": "Melodic Software",
-        "email": "info@melodicsoftware.com"
-      },
-      "license": "MIT",
-      "keywords": [
-        "plugins",
-        "profiles",
-        "enabled-plugins",
-        "settings",
-        "skills"
-      ],
-      "version": "0.16.15",
-      "category": "claude-code",
-      "tags": [
-        "plugins",
-        "profiles",
-        "enabled-plugins",
-        "settings",
-        "skills"
-      ]
-    },
-    {
       "name": "plugin-diagnostics",
       "source": {
         "source": "git-subdir",

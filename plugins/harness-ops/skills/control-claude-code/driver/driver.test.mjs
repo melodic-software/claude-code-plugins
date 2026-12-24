@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as driver from './driver.mjs';
@@ -328,7 +328,7 @@ test('real-setup is refused with --unattended, --in-sandbox or a kept credential
 });
 
 test('a launcher replaces the bare claude and gets only the plugin dir; print mode adds --strict-mcp-config, the stream-json flags and the prompt', () => {
-  const launcher = ['node', '/x/profiles.mjs', 'start', 'build'];
+  const launcher = ['node', '/x/launcher.mjs', 'start', 'build'];
   const config = { pluginDir: '/p', realSetup: true, launcher };
   assert.deepEqual(buildLaunch(config, {}).argv, [...launcher, '--plugin-dir', '/p']);
   assert.deepEqual(driver.buildPrint(config, {}, 'say ok').argv, [
@@ -339,7 +339,7 @@ test('a launcher replaces the bare claude and gets only the plugin dir; print mo
     ...driver.PRINT_FLAGS,
     'say ok',
   ]);
-  assert.deepEqual(launcher, ['node', '/x/profiles.mjs', 'start', 'build'], 'the launcher is not mutated');
+  assert.deepEqual(launcher, ['node', '/x/launcher.mjs', 'start', 'build'], 'the launcher is not mutated');
 });
 
 test('a launcher without --real-setup is a usage error', async () => {
@@ -351,10 +351,10 @@ test('launch --dry-run with --real-setup and a launcher prints the launcher comm
   const s = session();
   const plugin = mkdtempSync(join(tmpdir(), 'ccd-dry-'));
   try {
-    const launcher = ['node', '/x/profiles.mjs', 'start', 'build'].flatMap((word) => ['--launcher', word]);
+    const launcher = ['node', '/x/launcher.mjs', 'start', 'build'].flatMap((word) => ['--launcher', word]);
     const { status, text } = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--real-setup', ...launcher, '--dry-run']);
     assert.equal(status, 0);
-    assert.equal(text, `dry run: would launch session '${s}' in ${join(CCD_DIR, `${s}.cwd`)} running node /x/profiles.mjs start build --plugin-dir ${plugin}; started nothing`);
+    assert.equal(text, `dry run: would launch session '${s}' in ${join(CCD_DIR, `${s}.cwd`)} running node /x/launcher.mjs start build --plugin-dir ${plugin}; started nothing`);
   } finally {
     rmSync(plugin, { recursive: true, force: true });
   }
@@ -562,9 +562,10 @@ test('a launch removes sibling installs unused for longer than the longest ttl, 
   age(box.target, 60);
   try {
     assert.equal(ensureInstalled(box.deps), box.target);
+    const byName = (a, b) => a.localeCompare(b);
     assert.deepEqual(
-      readdirSync(root).sort(),
-      ['bbbbbbbbbbbb', 'cccccccccccc', 'notes', box.target.split(/[\\/]/).pop()].sort(),
+      readdirSync(root).sort(byName),
+      ['bbbbbbbbbbbb', 'cccccccccccc', 'notes', box.target.split(/[\\/]/).pop()].sort(byName),
       'a 60-day-unused sibling goes; one used 10 days ago, an unmarked one, a foreign name and the active install stay',
     );
     assert.ok(existsSync(join(unmarked, '.last-used')), 'an install an older version left unmarked is marked on first sight');
@@ -812,14 +813,14 @@ test('a launch starts claude in a fresh <session>.cwd under the runtime director
 test('a real-setup launch through a launcher reaches the holder: the launcher starts with the plugin dir and nothing else', posixOnly, async () => {
   const { box, seen } = recorderBox();
   const name = session();
-  const launcher = ['node', '/x/profiles.mjs', 'start', '-build'].flatMap((word) => [`--launcher=${word}`]);
+  const launcher = ['node', '/x/launcher.mjs', 'start', '-build'].flatMap((word) => [`--launcher=${word}`]);
   try {
     await withEnv({ ANTHROPIC_API_KEY: 'from-parent' }, () =>
       withPath(box.bin, () => main(launchArgs(box, name, '--real-setup', ...launcher))),
     );
     const got = seen();
     assert.equal(got.cmd, 'node');
-    assert.deepEqual(got.args, ['/x/profiles.mjs', 'start', '-build', '--plugin-dir', '/p']);
+    assert.deepEqual(got.args, ['/x/launcher.mjs', 'start', '-build', '--plugin-dir', '/p']);
     assert.equal(got.key, null, 'the parent key never reaches the launcher');
     assert.equal(await main(['type', 'x', '--session', name]), 0, 'the launched session takes input');
     assert.equal(await main(['stop', '--session', name]), 0);
@@ -898,12 +899,11 @@ function pluginDir(box, name = 'demo') {
 
 async function quietly(fn) {
   const lines = [];
-  const log = console.log;
-  console.log = (s) => lines.push(s);
+  const log = mock.method(console, 'log', (s) => lines.push(s));
   try {
     return { result: await fn(), text: lines.join('\n') };
   } finally {
-    console.log = log;
+    log.mock.restore();
   }
 }
 

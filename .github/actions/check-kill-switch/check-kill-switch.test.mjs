@@ -578,7 +578,7 @@ const GATES = {
     "verify-env-scrub": "switch",
   },
   "_upstream-apply-changelog-native.yml": {
-    "check-claude-function-flags": "switch",
+    "read-release-models": "switch",
   },
 };
 
@@ -685,7 +685,9 @@ test("every gate in the workflows is classified, and only start gates read the b
   }
   for (const [file, jobs] of Object.entries(GATES)) {
     for (const [job, kind] of Object.entries(jobs)) {
-      kindsOf(kind).forEach((_, index) => assert.ok(seen.has(`${file} ${job} ${index}`), `${file} ${job}: classified gate ${index + 1} has no step`));
+      kindsOf(kind).forEach((_, index) => {
+        assert.ok(seen.has(`${file} ${job} ${index}`), `${file} ${job}: classified gate ${index + 1} has no step`);
+      });
     }
   }
 });
@@ -699,7 +701,8 @@ test("only defer gates defer, and no CI Status gate does", () => {
     }
   }
   const expected = Object.entries(GATES).flatMap(([file, jobs]) => Object.entries(jobs).filter(([, kind]) => kindsOf(kind).includes("defer")).map(([job]) => `${file} ${job}`));
-  assert.deepEqual(deferring.sort(), expected.sort());
+  const byName = (a, b) => a.localeCompare(b);
+  assert.deepEqual(deferring.sort(byName), expected.sort(byName));
   assert.doesNotMatch(readFileSync(path.join(WORKFLOWS, "pr-require-checks.yml"), "utf8"), /^\s+defer(?:-minutes)?:/m, "pr-require-checks.yml is never paced");
 });
 

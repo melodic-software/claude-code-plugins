@@ -513,7 +513,6 @@ plugins/playwright/skills/demo-video/scripts/test_edit_plan.py 35
 plugins/playwright/skills/demo-video/scripts/test_narration.py 20
 plugins/playwright/skills/demo-video/scripts/test_recorded_motion.py 60
 plugins/playwright/skills/playwright/scripts/update.test.sh 1
-plugins/plugin-profiles/scripts/profiles.test.sh 80
 plugins/plugin-quality/scripts/citation-contract-drift.test.sh 1
 plugins/plugin-quality/scripts/context-zone.test.sh 1
 plugins/plugin-quality/scripts/packet-prune.test.sh 1

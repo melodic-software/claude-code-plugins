@@ -90,9 +90,9 @@ const jobOutputs = (name: string, job: string): Record<string, string> => workfl
 test("each check that reached a result is recorded on its own, and one that did not pass fails the run", () => {
   const caller = workflow("on-claude-code-release.yml");
   assert.equal(jobOutputs("_upstream-apply-changelog-scrub.yml", "verify-env-scrub").result, "${{ steps.check.outputs.result }}");
-  assert.equal(
-    jobOutputs("_upstream-apply-changelog-native.yml", "check-claude-function-flags").result,
-    "${{ steps.check.outcome == 'success' && 'passed' || steps.check.outcome == 'failure' && 'failed' || '' }}",
+  assert.match(
+    jobOutputs("_upstream-apply-changelog-native.yml", "read-release-models").result ?? "",
+    /^\$\{\{ steps\.models\.outcome == 'success' && 'passed' \|\| steps\.models\.outcome == 'failure' && 'failed' \|\| '' \}\}$/,
   );
   const job = caller.job("record-result");
   const legs = ["verify-env-scrub", "verify-env-scrub-subscription", "verify-env-scrub-fallback"].map((leg) => `needs.${leg}.outputs.result`);

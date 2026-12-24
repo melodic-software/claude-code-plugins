@@ -592,7 +592,6 @@ lib/yaml-subset.mjs plugins/corrections/scripts/lib/yaml-subset.mjs
 lib/yaml-subset.mjs plugins/prototype/lib/yaml-subset.mjs
 lib/yaml-subset.mjs plugins/codebase-health/lib/yaml-subset.mjs
 lib/yaml-subset.mjs plugins/overengineering/lib/yaml-subset.mjs
-lib/yaml-subset.mjs plugins/plugin-profiles/lib/yaml-subset.mjs
 lib/resolve-convention-home.sh plugins/corrections/lib/resolve-convention-home.sh
 lib/resolve-convention-home.sh plugins/prototype/lib/resolve-convention-home.sh
 lib/redact.py plugins/session-flow/scripts/redact.py
@@ -606,7 +605,6 @@ lib/plugin-options.mjs plugins/source-control/skills/babysit-loop/scripts/operat
 lib/plugin-options.mjs plugins/corrections/scripts/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/toolchain/hooks/plugin-options.mjs
 lib/plugin-options.mjs plugins/harness-ops/lib/plugin-options.mjs
-lib/plugin-options.mjs plugins/plugin-profiles/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/plugin-diagnostics/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/external-agents/lib/plugin-options.mjs
 lib/plugin-options.mjs plugins/education/lib/plugin-options.mjs
@@ -673,9 +671,6 @@ lib/prerequisites.ps1 plugins/codebase-health/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/education/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/education/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/education/lib/prerequisites.ps1
-lib/prerequisites.mjs plugins/plugin-profiles/lib/prerequisites.mjs
-lib/prerequisites.sh plugins/plugin-profiles/lib/prerequisites.sh
-lib/prerequisites.ps1 plugins/plugin-profiles/lib/prerequisites.ps1
 lib/prerequisites.mjs plugins/plugin-diagnostics/lib/prerequisites.mjs
 lib/prerequisites.sh plugins/plugin-diagnostics/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/plugin-diagnostics/lib/prerequisites.ps1
@@ -704,8 +699,6 @@ lib/node-or-skip.sh plugins/guardrails/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/guardrails/lib/node-or-skip.ps1
 lib/node-or-skip.sh plugins/playwright/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/playwright/lib/node-or-skip.ps1
-lib/node-or-skip.sh plugins/plugin-profiles/lib/node-or-skip.sh
-lib/node-or-skip.ps1 plugins/plugin-profiles/lib/node-or-skip.ps1
 lib/node-or-skip.sh plugins/session-flow/lib/node-or-skip.sh
 lib/node-or-skip.ps1 plugins/session-flow/lib/node-or-skip.ps1
 lib/node-or-skip.sh plugins/speech/lib/node-or-skip.sh
@@ -992,11 +985,9 @@ lib/prerequisites.sh plugins/engineering-guidance/lib/prerequisites.sh
 lib/prerequisites.ps1 plugins/engineering-guidance/lib/prerequisites.ps1
 lib/mod-hook-enabled.ts plugins/context-budget/hooks/mod-hook-enabled.ts
 lib/mod-hook-enabled.ts plugins/display-redaction/hooks/mod-hook-enabled.ts
-lib/mod-hook-enabled.ts plugins/plugin-profiles/hooks/mod-hook-enabled.ts
 lib/mod-hook-enabled.ts plugins/themes/hooks/mod-hook-enabled.ts
 lib/hook-enabled.mjs plugins/discovery/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/fleet/lib/hook-enabled.mjs
-lib/hook-enabled.mjs plugins/plugin-profiles/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/toolchain/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/review/lib/hook-enabled.mjs
 lib/hook-enabled.mjs plugins/improvement/lib/hook-enabled.mjs

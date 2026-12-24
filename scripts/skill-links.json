@@ -1932,13 +1932,6 @@
       "next": [],
       "related": []
     },
-    "plugin-profiles:profile": {
-      "next": [
-        "A profile applied to this folder: `/harness-ops:audit-skill-visibility`, to see which skills the next session's listing shows.",
-        "A handoff that should restore the profile: `/session-flow:handoff`."
-      ],
-      "related": []
-    },
     "plugin-quality:audit": {
       "next": [
         "`/work-items:work` in the audited plugin's own repository, which claims the emitted item and executes it."

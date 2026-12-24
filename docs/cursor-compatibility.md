@@ -91,9 +91,9 @@ The Cursor docs also mark `Glob` as not supported. (Cursor docs) planning matche
 ## `SessionStart` source matchers
 
 These plugins register `SessionStart` hooks with a source matcher: disk-hygiene and
-plugin-diagnostics (`startup|resume|clear|fork`), guardrails (`startup|resume`) and
-plugin-profiles (`startup|resume|clear|compact`). The Cursor docs do not cover `SessionStart` source matchers (Cursor
-docs), and the #7556 probe did not test them, so whether these hooks run in Cursor is unknown.
+plugin-diagnostics (`startup|resume|clear|fork`) and guardrails (`startup|resume`).
+The Cursor docs do not cover `SessionStart` source matchers (Cursor docs), and the #7556 probe did not
+test them, so whether these hooks run in Cursor is unknown.
 
 ## Tool restrictions
 

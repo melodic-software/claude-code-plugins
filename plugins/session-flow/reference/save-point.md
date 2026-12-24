@@ -97,8 +97,8 @@ use the full file path in the same turn. The normal file guards and refusal path
 
 1. Apply the [redaction pass](#redaction-pass-mandatory-on-both-paths) before each write or emit.
    Run `new`. Record running work and its dependencies in Environment without waiting. List each
-   named subagent as `not inspected (urgent)`. Skip subagent output reads and optional profile
-   checks. A new-session launch still uses its selected profile's command. Record
+   named subagent as `not inspected (urgent)`. Skip subagent output reads.
+   A new-session launch still uses its selected start command. Record
    `wip_commit: not applied (urgent)` in the file.
 2. Apply the slots in one `fill`, including Reminders, Environment and its recurring entries,
    and the next session's `Next:` actions. On PASS or WARN, paste the rails `fill` returns.

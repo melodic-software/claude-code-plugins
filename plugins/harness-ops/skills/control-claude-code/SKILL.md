@@ -81,10 +81,10 @@ a kept credential, or through the launch broker. With it, `--launcher <word>` on
 (`--launcher=<word>` for one starting with `-`) runs that command in place of `claude`, followed
 only by `--plugin-dir <plugin-dir>` and, for `ready` and `log`, the print-mode flags and prompt. No
 shell runs it, and it runs with the person's own permissions, so use only a launcher the person
-named, such as the plugin-profiles plugin's `profiles.mjs`. Without `--cwd`, `launch` starts in a
+named. Without `--cwd`, `launch` starts in a
 fresh folder the person has not trusted, so name the checkout they work in:
 
-`node <skill-dir>/driver/driver.mjs launch --plugin-dir <plugin-dir> --session <session> --cwd <checkout> --real-setup --launcher node --launcher <profiles.mjs path> --launcher start --launcher <profile>`
+`node <skill-dir>/driver/driver.mjs launch --plugin-dir <plugin-dir> --session <session> --cwd <checkout> --real-setup --launcher <command> --launcher <argument>`
 
 Run `ready` from that checkout with the same flags but `--cwd`, and answer any first-run dialog as
 Gotchas says.
