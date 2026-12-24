@@ -22,6 +22,7 @@ skip() {
 }
 
 run() { bash "$SCRIPT" "$@" 2>&1; }
+probe() { run --root "$repo" --trigger src/Invoice.cs --claude "$@"; }
 
 build_fixture() {
   local dir
@@ -69,7 +70,7 @@ assert_eq "a missing --effort value exits 2" "2" "$?"
 
 repo="$(build_fixture)" || exit 2
 
-out="$(run --root "$repo" --trigger src/Invoice.cs --claude /nonexistent-cli-xyz)"
+out="$(probe /nonexistent-cli-xyz)"
 assert_eq "an absent CLI reports UNKNOWN, exit 3" "3" "$?"
 assert_contains "the UNKNOWN verdict names the missing CLI" "$out" "UNKNOWN"
 assert_contains "it does not claim a pass" "$out" "not available"
@@ -98,45 +99,45 @@ if command -v jq >/dev/null 2>&1; then
   slow_cli="$SCRATCH/slow-cli"
   printf '#!/usr/bin/env bash\nsleep 5\n' >"$slow_cli"
   chmod +x "$slow_cli"
-  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$slow_cli" --timeout 1)"
+  out="$(probe "$slow_cli" --timeout 1)"
   assert_contains "a probe cut by --timeout is reported as timed out" "$out" "timed out after 1s"
 
   failing_cli="$SCRATCH/failing-cli"
   printf '#!/usr/bin/env bash\necho boom >&2\nexit 7\n' >"$failing_cli"
   chmod +x "$failing_cli"
-  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$failing_cli")"
+  out="$(probe "$failing_cli")"
   assert_contains "a failing CLI is reported with its own exit status" "$out" "the CLI exited 7: boom"
   assert_not_contains "a short stderr excerpt carries no cut marker" "$out" "stderr cut"
 
   noisy_cli="$SCRATCH/noisy-cli"
   printf '#!/usr/bin/env bash\nprintf "%%0300d" 0 >&2\nexit 7\n' >"$noisy_cli"
   chmod +x "$noisy_cli"
-  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$noisy_cli")"
+  out="$(probe "$noisy_cli")"
   assert_contains "a stderr excerpt over 200 bytes is marked as cut" "$out" "[stderr cut at 200 bytes]"
 
   stub="$SCRATCH/stub-cli"
   stub_cli_firing_settings_hooks "$stub"
-  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect .claude/rules/csharp.md)"
+  out="$(probe "$stub" --expect .claude/rules/csharp.md)"
   rc=$?
   assert_eq "an unmet expectation with no Read of the trigger exits 3" "3" "$rc"
   assert_contains "and is UNKNOWN, naming the missing Read" "$out" \
     "$(printf 'VERDICT\tUNKNOWN\tthe probe session never called Read on src/Invoice.cs')"
 
-  out="$(READ_PATH="$repo/src/client.ts" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" \
+  out="$(READ_PATH="$repo/src/client.ts" probe "$stub" \
     --expect .claude/rules/csharp.md)"
   assert_eq "a Read of another file does not count as reading the trigger" "3" "$?"
 
-  out="$(READ_PATH="$repo/src/Invoice.cs" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" \
+  out="$(READ_PATH="$repo/src/Invoice.cs" probe "$stub" \
     --expect .claude/rules/csharp.md)"
   rc=$?
   assert_eq "an unmet expectation after a Read of the trigger exits 1" "1" "$rc"
   assert_contains "and is a FAIL" "$out" "$(printf 'VERDICT\tFAIL\t1 expected surface(s)')"
 
-  plain_out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
+  plain_out="$(probe "$stub" --expect AGENTS.md)"
   assert_eq "a met expectation passes without a Read of the trigger" "0" "$?"
 
   result_json='{"type":"result","num_turns":2,"duration_ms":1500,"usage":{"input_tokens":10,"cache_creation_input_tokens":20,"cache_read_input_tokens":30,"output_tokens":4},"modelUsage":{"claude-x":{}}}'
-  out="$(RESULT_JSON="$result_json" run --root "$repo" --trigger src/Invoice.cs --claude "$stub" --expect AGENTS.md)"
+  out="$(RESULT_JSON="$result_json" probe "$stub" --expect AGENTS.md)"
   assert_eq "a JSON result keeps the PASS exit" "0" "$?"
   assert_contains "the probe's usage prints as one USAGE row" "$out" \
     "$(printf 'USAGE\tclaude-x\t10\t20\t30\t4\t2\t1500')"
@@ -171,7 +172,7 @@ STUB
   : >"$ver_log"
   out="$(
     unset CLAUDE_CODE_EFFORT_LEVEL
-    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
+    probe "$effort_stub" --expect AGENTS.md
   )"
   assert_eq "default invocation with versioned CLI exits 0" "0" "$?"
   assert_contains "default invocation passes --effort low to claude -p" "$(cat "$args_log")" "--effort low"
@@ -181,7 +182,7 @@ STUB
 
   : >"$args_log"
   out="$(CLAUDE_CODE_EFFORT_LEVEL=medium \
-    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md)"
+    probe "$effort_stub" --expect AGENTS.md)"
   assert_eq "env effort invocation exits 0" "0" "$?"
   assert_not_contains "env effort invocation does not force --effort on claude -p argv" "$(cat "$args_log")" "--effort"
   assert_contains "env effort logs resolved CLAUDE_CODE_EFFORT_LEVEL" "$out" \
@@ -190,7 +191,7 @@ STUB
   : >"$args_log"
   out="$(
     unset CLAUDE_CODE_EFFORT_LEVEL
-    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort high --expect AGENTS.md
+    probe "$effort_stub" --effort high --expect AGENTS.md
   )"
   assert_eq "explicit --effort high override exits 0" "0" "$?"
   assert_contains "explicit --effort high passes --effort high to claude -p" "$(cat "$args_log")" "--effort high"
@@ -200,7 +201,7 @@ STUB
 
   : >"$args_log"
   out="$(CLAUDE_CODE_EFFORT_LEVEL=high \
-    run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --effort medium --expect AGENTS.md)"
+    probe "$effort_stub" --effort medium --expect AGENTS.md)"
   assert_eq "--effort medium override with env set exits 0" "0" "$?"
   assert_contains "--effort medium passes --effort medium to claude -p" "$(cat "$args_log")" "--effort medium"
   assert_contains "--effort medium logs effort=medium over env" "$out" \
@@ -209,7 +210,7 @@ STUB
   out="$(
     unset CLAUDE_CODE_EFFORT_LEVEL
     STUB_VERSION_RC=1 \
-      run --root "$repo" --trigger src/Invoice.cs --claude "$effort_stub" --expect AGENTS.md
+      probe "$effort_stub" --expect AGENTS.md
   )"
   assert_eq "failing --version still exits 0" "0" "$?"
   assert_contains "failing --version falls back to cli_version=unknown with default effort=low" "$out" \
@@ -235,7 +236,7 @@ if [[ -z "$CLI" ]]; then
   skip "live probe: a non-matching rule does NOT load" \
     "no Claude Code CLI found (set VERIFY_LOAD_CLAUDE_BIN to run this case)"
 else
-  out="$(run --root "$repo" --trigger src/Invoice.cs --claude "$CLI" \
+  out="$(probe "$CLI" \
     --expect .claude/rules/csharp.md --expect AGENTS.md --timeout 300)"
   rc=$?
 
@@ -253,7 +254,7 @@ else
 
     assert_not_contains "a non-matching rule does NOT load" "$out" "typescript.md"
 
-    out_fail="$(run --root "$repo" --trigger src/Invoice.cs --claude "$CLI" \
+    out_fail="$(probe "$CLI" \
       --expect .claude/rules/typescript.md --timeout 300)"
     rc_fail=$?
     if [[ "$out_fail" == *"VERDICT	UNKNOWN"* ]]; then

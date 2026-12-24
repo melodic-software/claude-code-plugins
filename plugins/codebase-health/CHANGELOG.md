@@ -17,6 +17,8 @@ All notable changes to the `codebase-health` plugin are documented here. Format 
 
 - `/codebase-health:audit --fix` edits no audited file. When the remediation skills are absent, it leaves the findings table to the user.
 
+- `/codebase-health:audit --fix` treats "get it sorted" in the request as the handoff to the fix skills, so it does not edit the audited files itself.
+
 ## [2.0.30] - 2026-12-24
 
 ### Changed

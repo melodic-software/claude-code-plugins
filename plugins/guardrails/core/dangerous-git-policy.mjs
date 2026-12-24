@@ -48,6 +48,7 @@ export {
   isTreeWidePathspec,
   parseTeamYamlDenyOnCrash,
   parseTeamYamlUnpinnedLease,
+  TEAM_CONFIG_CANDIDATES,
   TEAM_CONFIG_REL,
 } from "./git-probes.mjs";
 

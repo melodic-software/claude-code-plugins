@@ -7,7 +7,7 @@ All notable changes to the `visualization` plugin are documented here. Format fo
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `skills/visualize/context/decision-matrix.md`.
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
 
 ## [2.9.3] - 2026-12-24
 

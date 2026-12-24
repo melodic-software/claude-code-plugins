@@ -7,14 +7,9 @@ SUT="$SCRIPT_DIR/suppression-lint.sh"
 WORK="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORK"' EXIT
 
-fails=0
-pass() { printf 'ok   - %s\n' "$1"; }
-fail() {
-  printf 'FAIL - %s\n' "$1" >&2
-  fails=$((fails + 1))
-}
+# shellcheck source=test-helpers.sh
+source "$SCRIPT_DIR/test-helpers.sh"
 
-last_out=""
 check_exit() {
   if [[ "$3" -eq "$1" ]]; then
     pass "$2 (exit $3)"
@@ -30,14 +25,6 @@ run() {
   last_out="$(bash "$SUT" "$@" 2>&1)"
   actual=$?
   check_exit "$expected" "$label" "$actual"
-}
-
-has() {
-  if [[ "$last_out" == *"$1"* ]]; then
-    pass "$2"
-  else
-    fail "$2 - output was: $last_out"
-  fi
 }
 
 lacks() {

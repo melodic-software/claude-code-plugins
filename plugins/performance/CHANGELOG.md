@@ -13,6 +13,10 @@ All notable changes to the `performance` plugin are documented here. Format foll
 
 - Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
 
+### Fixed
+
+- `ratchet.py add` refuses, and `ratchet.py check` fails, a counter whose goal puts a rule at warn severity without a real date in the form `warn until <YYYY-MM-DD>, then error`. The message says how to clear it. A goal that counts warnings, findings at a warning level or calls to a warn function still passes.
+
 ## [0.19.0] - 2026-12-24
 
 ### Added

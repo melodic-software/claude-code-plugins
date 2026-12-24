@@ -54,8 +54,9 @@ File shape:
 
 Exit: 0 every counter at or below its ceiling; 1 a counter or file above it, or
 a malformed or expired break-glass exception, or a loosened ceilings file without
-a new reason; 2 the ratchet could not run (a malformed file, a missing field, a
-failed command, a base ref that git cannot resolve).
+a new reason, or a goal that puts a rule at warn with no end date; 2 the ratchet
+could not run (a malformed file, a missing field, a failed command, a base ref
+that git cannot resolve), or add refused the counter.
 """
 
 from __future__ import annotations
@@ -104,6 +105,55 @@ STOP_SIGNALS = [
 NUMBER = r"(\d+(?:\.\d+)?)"
 MARKER = re.compile(r"ratchet-break-glass\(([^)]*)\):(.*)")
 EXCEPTION_FIELDS = ("reason", "expires", "approved-by")
+WARN_END_DATE = re.compile(r"\bwarn until (\d{4}-\d{2}-\d{2}), then error\b", re.I)
+WARN = (
+    r"""["'`]?(?<![\w./-])warn(?:ing)?"""
+    r"""(?![\w(/]|\.\w|-(?!only|level|severity))["'`]?"""
+)
+COUNTED = (
+    r"(?:findings?|diagnostics?|issues?|problems?|alerts?|events?|spans?|traces?|calls?"
+    r"|annotations?|messages?|records?|entries|logs?|lines?|statements?)"
+)
+NOT_A_RULE = (
+    r"(?<![\w./-])(?:hooks?|checks?|scripts?|commands?|process(?:es)?|spawns?|sessions?"
+    r"|(?:one|per|each|every|an?)\s+(?!(?:rule|violation)\b)\w+)"
+)
+WARN_IN_ANOTHER_SENSE = re.compile(
+    rf"""
+    \b(?:{COUNTED}|(?:no|fewer|of)\ (?:(?:new|more)\ )?rules?)
+        (?:[\s=:]+(?:at|of|with|to|on|in|as|set|left|reported|the|level|severity))*
+        [\s=:]+{WARN}
+        (?!.*\b(?:for\ now|until|later|pending|undecided|tbd|no\ (?:end\ )?date)\b)
+    | {WARN}(?:[\s-](?:only|level|severity))?\s+(?:rules|{COUNTED})\b
+    | (?:\b(?:not|never|no\ longer)|n't)\s+(?:(?:be|stay|set|kept|left|moved)\s+)?
+        (?:(?:at|on|to)\s+)?{WARN}
+    | \b(?:was|were|previously|formerly)\s+at\s+{WARN}
+    | \bmode\s*[=:]?\s*{WARN}
+    | {WARN}\s+(?:path|branch)\b
+    | {NOT_A_RULE}\s+(?:(?:that|which)\s+)?(?:(?:still|only|currently)\s+)?
+        (?:(?:is|are|runs?|stays?|remains?)\s+)?(?:still\s+)?
+        in\s+(?:the\s+)?{WARN}\s+mode\b
+    | (?<!["'`])(?<!\b(?:in|at|on|to)\ )(?<!\bin\ the\ )(?<![:=]\ ){WARN}\s+mode\b
+    | \b(?:hooks?|checks?|scripts?|that|which|enough\ to
+        |(?:blocks?|exits?|fails?|stops?)\ on)\s+{WARN}
+    | (?<!\bat\ ){WARN}\s+(?:the|an?|about|that|them|users?|people|once|twice)\b
+    | {WARN}\s+(?:and|or)\s+(?:info|error|debug|above|higher)\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
+RULE_AT_WARN = re.compile(
+    rf"""
+    (?!["'`]?warning){WARN}
+    | \brule\s+(?:(?:only|currently|still)\s+)?warns\b
+    | \b(?:at|is|are|stays?|remains?|still|(?:set|kept|configured|left)\ as
+        |(?:set|moved?|changed|switched|turned|lowered|downgraded|back|down)\ to)
+        \s+(?:the\s+|an?\s+)?{WARN}
+    | \b(?:severity|level)[\s=:]+(?:of\s+)?{WARN}
+    | {WARN}[\s-](?:severity|level|only)\b
+    | \b(?:in|at|on|to)\s+(?:the\s+)?{WARN}\s+mode\b
+    """,
+    re.IGNORECASE | re.VERBOSE,
+)
 
 Number = int | float
 PerFileCounts = dict[str, Number]
@@ -171,6 +221,51 @@ def _validate_counter(where: str, raw_counter: object) -> str:
     elif not is_number(counter["ceiling"]):
         fail(f"{where}: ceiling must be a finite number, got {counter['ceiling']!r}.")
     return cast(str, counter["name"])
+
+
+def has_warn_end_date(goal: str) -> bool:
+    for match in WARN_END_DATE.finditer(goal):
+        with contextlib.suppress(ValueError):
+            datetime.date.fromisoformat(match.group(1))
+            return True
+    return False
+
+
+def says_rule_at_warn(goal: str) -> bool:
+    return bool(RULE_AT_WARN.search(WARN_IN_ANOTHER_SENSE.sub(" ", goal)))
+
+
+def way_to_error_severity(path: str, counter: CounterEntry, recorded: bool) -> str:
+    if not recorded:
+        return (
+            "with today's count per file as the baseline (add --per-file), and leave "
+            "warn out of the goal"
+        )
+    if "ceilings" in counter:
+        return f"and take warn out of the goal in {path}"
+    return (
+        f"remove this entry from {path}, record the counter again with add --per-file "
+        'and a goal without warn, and say why in "reasons" under '
+        f"{counter['name']!r} (--base-ref asks for it)"
+    )
+
+
+def warn_goal_problem(
+    path: str, counter: CounterEntry, *, recorded: bool = False
+) -> str | None:
+    goal: str = counter["goal"]
+    if has_warn_end_date(goal) or not says_rule_at_warn(goal):
+        return None
+    return (
+        f"{path}, counter {counter['name']!r}: the goal {goal!r} says that the rule is "
+        "at warn and gives no real end date, so nothing ever makes it an error. "
+        "Either ask the user for the date and end the goal with 'warn until "
+        "<YYYY-MM-DD>, then error', or run the rule at error severity now, "
+        f"{way_to_error_severity(path, counter, recorded)}. If no rule is at warn and "
+        "the goal means what the command counts, say so: 'no new findings at warning "
+        "severity'. Inventing a date, or rewording the goal while the rule stays at "
+        "warn, is not a fix."
+    )
 
 
 def validate(path: str, data: object) -> None:
@@ -583,6 +678,10 @@ def cmd_check(args: argparse.Namespace) -> int:
     break_glass: bool = data.get("break_glass", False)
     above = check_against_base(args.file, args.base_ref, data) if args.base_ref else 0
     for counter in counters:
+        problem = warn_goal_problem(args.file, counter, recorded=True)
+        if problem:
+            above += 1
+            print(f"UNDATED {problem}")
         value = measure(counter)
         if isinstance(value, dict):
             above += check_per_file(counter, value, break_glass)
@@ -709,6 +808,9 @@ def cmd_add(args: argparse.Namespace) -> int:
     }
     entry["ceilings" if args.per_file else "ceiling"] = {} if args.per_file else 0
     validate(args.file, {**data, "counters": [*data["counters"], entry]})
+    problem = warn_goal_problem(args.file, entry)
+    if problem:
+        fail(problem)
     value = measure_runs(entry, args.runs)
     if isinstance(value, dict):
         entry["ceilings"] = {path: count for path, count in value.items() if count > 0}

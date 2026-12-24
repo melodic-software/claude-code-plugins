@@ -82,14 +82,10 @@ if [[ -z "$STATE_KEY" ]]; then
   exit 2
 fi
 
-seg="${CLAUDE_PLUGIN_DATA:-}"
-seg="${seg%[/\\]}"
-seg="${seg##*[/\\]}"
-if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
-  DATA_DIR="$CLAUDE_PLUGIN_DATA"
-else
+# shellcheck source=plugins/harness-ops/lib/plugin-data.sh
+source "$PLUGIN_ROOT/lib/plugin-data.sh"
+DATA_DIR="$(own_plugin_data_dir)" ||
   DATA_DIR="$HOME/.claude/plugins/data/harness-ops"
-fi
 COMPONENT_DIR="$DATA_DIR/reports"
 REPORT_DIR="$COMPONENT_DIR/$STATE_KEY"
 

@@ -5,12 +5,14 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
 import threading
 import time
 import unittest
+from collections.abc import Mapping
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
@@ -80,6 +82,42 @@ def call(
         return resp.status, dict(resp.getheaders()), parsed
     finally:
         conn.close()
+
+
+def raw_exchange(port: int, data: bytes, *, wait: float = 5.0) -> tuple[bytes, bool]:
+    with socket.create_connection(("127.0.0.1", port), timeout=wait) as s:
+        s.sendall(data)
+        got, closed = b"", False
+        deadline = time.monotonic() + wait
+        while time.monotonic() < deadline:
+            s.settimeout(max(0.05, deadline - time.monotonic()))
+            try:
+                chunk = s.recv(65536)
+            except TimeoutError:
+                break
+            except ConnectionResetError:
+                closed = True
+                break
+            if not chunk:
+                closed = True
+                break
+            got += chunk
+        return got, closed
+
+
+def raw_head(
+    port: int, line: str, headers: Mapping[str, object] | None = None
+) -> bytes:
+    fields = {"Host": f"127.0.0.1:{port}", **(headers or {})}
+    head = "".join(f"{k}: {v}\r\n" for k, v in fields.items())
+    return f"{line}\r\n{head}\r\n".encode("latin-1")
+
+
+def read_to_close(s: socket.socket) -> bytes:
+    got = b""
+    while chunk := s.recv(4096):
+        got += chunk
+    return got
 
 
 def wait_for(predicate, seconds=10.0, step=0.1):

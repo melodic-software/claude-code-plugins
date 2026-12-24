@@ -19,6 +19,8 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 - The skills and agents review rules link in `tools/work-item-tracker/CONTRACT.md` is now a full GitHub URL, so it opens from an installed copy.
 
+- `attend-queue` and the `triage` sweep cite the tracker seam's rule on lifting a hold by its current name, "Setting or lifting a status or hold".
+
 ### Fixed
 
 - The prerequisites check reports a Python older than 3.10 as too old, as the launchers already do.

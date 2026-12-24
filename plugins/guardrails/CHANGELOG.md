@@ -36,6 +36,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - `block-semicolon-chain` is off by default. In a replay of recorded commands it refused more ordinary work than any other guard. Set `block_semicolon_chain_enabled` to `true` to keep it.
 
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
 ### Removed
 
 - `lib/powershell/ps-command.sh`: `ps::write_bypass` and the helpers only it used. No hook called them.

@@ -29,6 +29,8 @@
 
 - The verification level and hook-telemetry links in `reference/config.md` are now full GitHub URLs, so they open from an installed copy.
 
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
 ## [11.16.0] - 2026-12-24
 
 ### Added

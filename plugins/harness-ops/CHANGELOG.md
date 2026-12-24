@@ -29,12 +29,16 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 
 - The awk programs of `hook-latency.sh` are in their own files. When one cannot be read, the report exits 2 and names the file; with `--json --unattended` it reports a gap, not a clean result.
 
+- The lanes, observability and known-issues scripts share one copy of the plugin data directory rule.
+
 ### Fixed
 
 - `/harness-ops:observability` no longer says that machine provisioning supplies the daily prune task, `CC_OTEL_STORE`, the Collector configuration and the Claude Code dashboard. You supply them, and the daily `ClaudeCodeOtelPrune` task is optional.
 - On Windows, a missing prune task is no longer a finding or a `probe-observability-state.sh --unattended` candidate; an overdue prune still is.
 - `/harness-ops:audit-plugin-landscape` says that the user decides which plugins are installed.
 - `/harness-ops:behavior-probes` records 22 and 24 say that the user-level `autoMode` rules behind their real-setup runs have since been removed.
+
+- The lanes restart consumer exits 4 and names `jq` when `jq` is not installed, as its help text says.
 
 ## [15.0.0] - 2026-12-24
 

@@ -38,6 +38,8 @@ All notable changes to the `bash-format` plugin are documented here. Format foll
 
 - Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.
 
+- Fix `resolve-tool.sh` fallback to repo-root `ecosystem-org-record.sh` in unassembled clones and migrate batch 1 bundle copies to `dist`-branch build assembly.
+
 ## [5.2.9] - 2026-12-24
 
 ### Changed

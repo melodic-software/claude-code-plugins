@@ -31,6 +31,10 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - Update untrusted-content reference path in prompt strings from `docs/contracts/untrusted-content/README.md` to `lib/references/untrusted-content.md`.
 
+- The interview instructions and the ledger checklist now name the file that holds each section they point to, and the interview commands share one reader for saved answers and one set of ledger arguments.
+
+- `round.sh` looks up the interview page settings folder once per command, so an `apply` file with several `add` ops starts fewer processes.
+
 ### Fixed
 
 - The interview README says that `round.sh supersede` takes an answered row with several named fields and keeps it whole as `was named::`. It said that such a row is refused.

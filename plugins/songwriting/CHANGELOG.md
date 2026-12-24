@@ -11,6 +11,8 @@ All notable changes to the `songwriting` plugin are documented here. Format foll
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
+- Pointers in the Suno skill and the Pat Pattison exercises now use the current titles, page address and section headings of the sources they name.
+
 ## [3.4.2] - 2026-12-24
 
 ### Changed

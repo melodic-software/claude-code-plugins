@@ -13,8 +13,12 @@ set -uo pipefail
 _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=plugins/harness-ops/lib/gh.sh
 . "${_sd%/*/*/*}/lib/gh.sh"
+# shellcheck source=plugins/harness-ops/lib/plugin-data.sh
+. "${_sd%/*/*/*}/lib/plugin-data.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
 . "$_sd/lib/cli-probe.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh
+. "$_sd/lib/lane-common.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh
 . "$_sd/lib/restart-consumer-schedule.sh"
 unset _sd
@@ -23,9 +27,7 @@ jq() { command jq "$@" | tr -d '\r'; }
 
 ACTION="check"
 CONFIG=""
-REPO=""
 TARGET_REPO=""
-DATA_DIR_OVERRIDE=""
 LAUNCHER=""
 AGENTS_JSON_FILE=""
 TELEMETRY_JSON_FILE=""
@@ -52,7 +54,6 @@ TASK_NAME="HarnessOps Lane Restart Consumer"
 TICK_PROBE_TIMEOUT_S="${LANES_PROBE_TIMEOUT_S:-20}"
 [[ "$TICK_PROBE_TIMEOUT_S" =~ ^[1-9][0-9]*$ ]] || TICK_PROBE_TIMEOUT_S=20
 
-err() { printf 'ERROR: %s\n' "$*" >&2; }
 warn() { printf 'WARN: %s\n' "$*" >&2; }
 info() { printf '%s\n' "$*"; }
 
@@ -96,12 +97,6 @@ Exit codes:
      unresolved, or the lock store is unusable
   5  at least one lane could not be evaluated or relaunched
 EOF
-}
-
-check_optarg() {
-  [[ -n "${2:-}" && "$2" != -* ]] && return 0
-  err "option '$1' requires a non-option argument"
-  return 1
 }
 
 check_uint() {
@@ -268,13 +263,6 @@ parse_args() {
   fi
 }
 
-require_jq() {
-  command -v jq >/dev/null 2>&1 || {
-    err "jq not found (required)"
-    exit 4
-  }
-}
-
 telemetry_fully_fixtured() {
   [[ -n "$TELEMETRY_JSON_FILE" ]] || return 1
   [[ "$ACTION" != "run" ]] || ((NO_TELEMETRY)) || ((DRY_RUN))
@@ -377,32 +365,6 @@ resolve_target_repo() {
     err "invalid --target-repo (want owner/name): $TARGET_REPO"
     exit 3
   }
-}
-
-resolve_data_dir() {
-  local base="$DATA_DIR_OVERRIDE" seg="${CLAUDE_PLUGIN_DATA:-}"
-  if [[ -z "$base" ]]; then
-    seg="${seg%[/\\]}"
-    seg="${seg##*[/\\]}"
-    if [[ "$seg" == harness-ops || "$seg" == harness-ops-* ]]; then
-      base="$CLAUDE_PLUGIN_DATA"
-    else
-      base="$HOME/.claude/plugins/data/harness-ops"
-    fi
-  fi
-  printf '%s/lanes' "${base%/}"
-}
-
-REPO_MARKER_KEY=""
-repo_marker_key() {
-  if [[ -z "$REPO_MARKER_KEY" ]]; then
-    local top
-    top="$(git -C "$REPO" rev-parse --show-toplevel 2>/dev/null)" || top=""
-    [[ -n "$top" ]] || top="$REPO"
-    REPO_MARKER_KEY="$(printf '%s' "$top" | git -C "$REPO" hash-object --stdin 2>/dev/null)"
-    [[ -n "$REPO_MARKER_KEY" ]] || REPO_MARKER_KEY="unkeyed"
-  fi
-  printf '%s' "$REPO_MARKER_KEY"
 }
 
 ledger_relpath() { printf '%s/restart-consumer.jsonl' "$(repo_marker_key)"; }

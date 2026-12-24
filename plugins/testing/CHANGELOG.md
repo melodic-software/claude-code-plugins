@@ -33,6 +33,8 @@ All notable changes to the `testing` plugin are documented here. Format follows
 
 - The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
 
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
 ### Fixed
 
 - `/testing:plan` names the function or type of each property test, and `/testing:write` names `testing:test-value` when it rejects a property that repeats the code.

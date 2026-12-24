@@ -46,6 +46,13 @@ fixture() {
   printf '%s\n' "$dir"
 }
 
+write_binding() {
+  printf '%s\n' '{"schema_version": "1.0", "provider": "github", "config": {"lease_ttl_hours": 24}}' >"$ROOT/.work-item-tracker.json"
+}
+write_override() {
+  printf '%s\n' '{"config": {"lease_ttl_hours": 6}}' >"$ROOT/.work-item-tracker.local.json"
+}
+
 effective() {
   CLAUDE_PROJECT_DIR="$1" bash -c '
     source "$1"
@@ -67,7 +74,7 @@ cat >"$ROOT/.work-item-tracker.json" <<'EOF'
   }
 }
 EOF
-printf '%s\n' '{"config": {"lease_ttl_hours": 6}}' >"$ROOT/.work-item-tracker.local.json"
+write_override
 cp "$ROOT/.work-item-tracker.json" "$TEST_TMPDIR/binding.orig"
 cp "$ROOT/.work-item-tracker.local.json" "$TEST_TMPDIR/override.orig"
 out="$(bash "$SCRIPT" --root "$ROOT" 2>&1)"
@@ -91,7 +98,7 @@ assert_same_file "re-run: YAML binding unchanged" "$TEST_TMPDIR/yaml.first" "$RO
 ROOT="$(fixture existing-yaml)"
 mkdir -p "$ROOT/docs/conventions"
 printf '# team layer\nai_disclaimer: false' >"$ROOT/docs/conventions/work-items.yaml"
-printf '%s\n' '{"schema_version": "1.0", "provider": "github", "config": {"lease_ttl_hours": 24}}' >"$ROOT/.work-item-tracker.json"
+write_binding
 out="$(bash "$SCRIPT" --root "$ROOT" 2>&1)"
 assert_eq "existing YAML: exit 0" 0 "$?"
 assert_contains "existing YAML: no personal override to copy" "$out" "override: no-json"
@@ -111,8 +118,8 @@ assert_eq "bound home: binding lands in the home" "$ROOT/config/team/work-items.
 
 ROOT="$(fixture not-ignored)"
 : >"$ROOT/.gitignore"
-printf '%s\n' '{"schema_version": "1.0", "provider": "github", "config": {"lease_ttl_hours": 24}}' >"$ROOT/.work-item-tracker.json"
-printf '%s\n' '{"config": {"lease_ttl_hours": 6}}' >"$ROOT/.work-item-tracker.local.json"
+write_binding
+write_override
 out="$(bash "$SCRIPT" --root "$ROOT" 2>/dev/null)"
 assert_eq "not ignored: exit 3" 3 "$?"
 assert_contains "not ignored: reported" "$out" "override: not-ignored"
@@ -124,8 +131,8 @@ ROOT="$(fixture global-excludes)"
 mkdir -p "$TEST_TMPDIR/home"
 printf '%s\n' '*.local.yaml' >"$TEST_TMPDIR/home/.gitignore"
 printf '[core]\n\texcludesFile = %s\n' "$TEST_TMPDIR/home/.gitignore" >"$TEST_TMPDIR/global.gitconfig"
-printf '%s\n' '{"schema_version": "1.0", "provider": "github", "config": {"lease_ttl_hours": 24}}' >"$ROOT/.work-item-tracker.json"
-printf '%s\n' '{"config": {"lease_ttl_hours": 6}}' >"$ROOT/.work-item-tracker.local.json"
+write_binding
+write_override
 out="$(GIT_CONFIG_GLOBAL="$TEST_TMPDIR/global.gitconfig" bash "$SCRIPT" --root "$ROOT" 2>/dev/null)"
 assert_eq "global excludes file: exit 3" 3 "$?"
 assert_contains "global excludes file: reported" "$out" "override: not-ignored"
@@ -147,7 +154,7 @@ assert_absent "no JSON: no YAML written" "$ROOT/docs/conventions/work-items.yaml
 
 ROOT="$(fixture declined)"
 printf '%s\n' '<!-- BEGIN GENERATED: convention-home -->' 'declined' '<!-- END GENERATED: convention-home -->' >"$ROOT/AGENTS.md"
-printf '%s\n' '{"schema_version": "1.0", "provider": "github", "config": {"lease_ttl_hours": 24}}' >"$ROOT/.work-item-tracker.json"
+write_binding
 bash "$SCRIPT" --root "$ROOT" >/dev/null 2>&1
 assert_eq "declined home: exit 4" 4 "$?"
 assert_absent "declined home: no YAML written" "$ROOT/docs/conventions/work-items.yaml"

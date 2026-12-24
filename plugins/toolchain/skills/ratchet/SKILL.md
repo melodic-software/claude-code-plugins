@@ -228,6 +228,7 @@ only runs the command and reads stdout.
 ## 5. The CI step
 
 `check` exits `0` at or below every ceiling, `1` naming each counter or file above its ceiling and
+each undated warn goal and
 each broken break-glass exception, and `2` when it could not measure. Add one step inside the job the repository requires for merge (branch
 protection or a ruleset names it; ask when neither can be read):
 

@@ -39,6 +39,8 @@ All notable changes to the `toolchain` plugin are documented here. Format follow
 
 - `/toolchain:check` prints the exit code of each declared prerequisite probe, so a probe that fails without output, such as `test -f`, no longer reads as present and lets the command run.
 
+- `ratchet.py add` refuses, and `ratchet.py check` fails, a counter whose goal puts a rule at warn severity without a real date in the form `warn until <YYYY-MM-DD>, then error`. The message says how to clear it. A goal that counts warnings, findings at a warning level or calls to a warn function still passes.
+
 ## [4.0.0] - 2026-12-24
 
 ### Added

@@ -27,6 +27,8 @@ All notable changes to the `instruction-placement` plugin are documented here. F
 
 - Leave markers and hints above the first heading out of the first section.
 
+- The mechanics records quote the current Claude Code docs wording, so `quote-check.sh` reads all 34 `verified` again.
+
 ### Fixed
 
 - Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.

@@ -305,19 +305,25 @@ def user_file(raw: str | None, home: str, warnings: list[str]) -> str | None:
     return value
 
 
+def _surface_file(root: str, filename: str) -> str:
+    config_path = Path(root) / "config" / filename
+    if config_path.is_file():
+        return str(config_path)
+    return str(Path(root) / "docs" / "conventions" / filename)
+
+
 def surface_layer_paths(
     home: str,
     root: str,
     warnings: list[str],
     user_option: str | None,
 ) -> list[tuple[str, str]]:
-    conventions = Path(root) / "docs" / "conventions"
     user = user_file(user_option, home, warnings)
     layers: list[tuple[str, str]] = []
     if user is not None:
         layers.append(("userConfig", user))
-    layers.append(("team", str(conventions / f"{SURFACE}.yaml")))
-    layers.append(("local", str(conventions / f"{SURFACE}.local.yaml")))
+    layers.append(("team", _surface_file(root, f"{SURFACE}.yaml")))
+    layers.append(("local", _surface_file(root, f"{SURFACE}.local.yaml")))
     return layers
 
 
