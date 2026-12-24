@@ -1,5 +1,3 @@
-"""Read the plain-scalar keys of a Markdown file's YAML frontmatter."""
-
 from __future__ import annotations
 
 import re

@@ -22,11 +22,6 @@ import install_state as engine
 
 
 def _managed_paths(paths: list[Path]):
-    """Point the machine-scope managed-settings lookup at a temp file.
-
-    The real locations are absolute machine paths this suite must never depend on
-    or write to, so the seam is patched rather than the filesystem.
-    """
     return unittest.mock.patch.object(engine, "managed_settings_paths", lambda: paths)
 
 
@@ -107,8 +102,6 @@ def _main_failure(root: Path, *extra: str) -> tuple[int, str]:
 
 
 class TestNameSchemes(unittest.TestCase):
-    """A number in a filename is not reliably a PID."""
-
     def test_known_schemes_resolve_to_their_real_meanings(self) -> None:
         cases = {
             "sessions/5052.json": engine.PID,
@@ -135,13 +128,6 @@ class TestNameSchemes(unittest.TestCase):
 
 
 class TestLivenessGate(unittest.TestCase):
-    """The probe must never run against a number that is not a PID.
-
-    This is the check the whole engine exists to get right: a process lookup
-    against a TCP port or a shell `$$` returns a meaningless miss that reads as
-    "dead" and authorizes a wrong deletion.
-    """
-
     def setUp(self) -> None:
         self.calls: list[int] = []
 
@@ -214,13 +200,6 @@ class TestSecretHandling(unittest.TestCase):
 
 
 class TestDenyListCaseSensitivity(unittest.TestCase):
-    """Three deny paths differing only by case are three paths, not one.
-
-    Recorded because the single operation a prior audit labeled mechanically
-    provable was wrong for exactly this reason: a case-insensitive comparer
-    collapsed three distinct deny rules into one and dropped two protections.
-    """
-
     def test_case_distinct_deny_roots_all_survive(self) -> None:
         records = [
             {"deny_root": "plugins/data/Experiment"},
@@ -299,9 +278,6 @@ class TestRetention(unittest.TestCase):
             self.assertIn("settings-unparsable-pauses-sweep", ids)
 
     def test_managed_settings_withdraw_the_sweep_paused_finding(self) -> None:
-        """The finding's own claim names managed settings as the exception. When the
-        exception is measured to apply, telling the reader nothing is being swept --
-        and that every staleness reading is suspect -- is simply false."""
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "settings.json").write_text("{ not json", encoding="utf-8")
@@ -339,8 +315,6 @@ class TestRetention(unittest.TestCase):
             self.assertNotIn("settings-unparsable-pauses-sweep", ids)
 
     def test_a_retention_value_below_the_documented_minimum_is_rejected(self) -> None:
-        """`bool` is an `int` in Python and a negative window puts the cutoff in the
-        FUTURE, marking effectively every swept file as past retention."""
         for bad in (True, False, 0, -5, "14", 14.0, None):
             with self.subTest(value=bad):
                 self.assertIsNone(engine.valid_retention_days(bad))
@@ -420,13 +394,6 @@ class TestReadings(unittest.TestCase):
 
 
 class TestEntrySurfacePromotion(unittest.TestCase):
-    """A secret-bearing member must not be summarized by a milder entry line.
-
-    `ide/*.lock` is in NEVER_READ_GLOBS but `ide` has no SURFACE_TABLE row, so the
-    entry-level surface came from the directory NAME alone and read `unclassified`
-    while every row beneath it read `secret`.
-    """
-
     def _entries(self, root: Path) -> dict:
         rows, _errors = engine.walk_tree(
             root, denied=[], probe=lambda _pid: (engine.DEAD, "x")
@@ -451,8 +418,6 @@ class TestEntrySurfacePromotion(unittest.TestCase):
             )
 
     def test_every_secret_member_is_covered_by_its_entry_surface(self) -> None:
-        """The general property, not just the `ide` instance: no row may be SECRET
-        under an entry whose own surface is milder."""
         with built_root() as root:
             rows, _ = engine.walk_tree(
                 root, denied=[], probe=lambda _pid: (engine.DEAD, "x")
@@ -471,9 +436,6 @@ class TestEntrySurfacePromotion(unittest.TestCase):
 
 class TestRecentWriterPrecision(unittest.TestCase):
     def test_a_write_in_the_cutoff_second_is_not_dropped(self) -> None:
-        """`FileRow.mtime` carries second precision; a cutoff carrying microseconds
-        compares HIGHER (`.` 0x2E sorts after `+` 0x2B), so a file written inside the
-        window but in the cutoff second was silently excluded."""
         cutoff_second = (datetime.now(timezone.utc) - timedelta(hours=24)).isoformat(
             timespec="seconds"
         )
@@ -494,8 +456,6 @@ class TestRecentWriterPrecision(unittest.TestCase):
 
 
 class TestSampledCounts(unittest.TestCase):
-    """A time-varying quantity is reported as a range with its sample count."""
-
     def test_a_count_is_never_emitted_as_a_bare_scalar(self) -> None:
         sampled = engine.Sampled([7, 9, 8])
         out = sampled.as_dict(volatile=True)
@@ -557,14 +517,6 @@ class TestScanShape(unittest.TestCase):
 
 
 class TestCsvCompleteness(unittest.TestCase):
-    """The CSV is the artifact in which "every file" literally exists.
-
-    Pinned because an earlier version drove the CSV off the JSON rollup and
-    emitted 169 rows for an 86,984-file tree while the surrounding prose claimed
-    completeness -- the exact "silently drop 99% of the files" failure the skill
-    exists to prevent.
-    """
-
     def test_csv_row_count_equals_the_scanned_file_count(self) -> None:
         with built_root() as root:
             report = _scan(root)
@@ -586,14 +538,6 @@ class TestCsvCompleteness(unittest.TestCase):
 
 
 class TestCsvFormulaInjection(unittest.TestCase):
-    """A path segment is attacker-influenceable; the CSV is opened in a spreadsheet.
-
-    A plugin, project, or worktree directory under the scanned root may be named
-    anything, including `=HYPERLINK(...)`. A spreadsheet evaluates a cell that
-    opens with `=`, `+`, `-`, or `@` as a formula, so an unguarded cell turns a
-    read-only audit artifact into code execution on the reader's machine.
-    """
-
     LEADERS = ("=", "+", "-", "@", "\t", "\r", "\n")
 
     def test_every_formula_leader_is_quoted(self) -> None:
@@ -636,15 +580,6 @@ class TestCsvFormulaInjection(unittest.TestCase):
 
 
 class TestCsvNoteAccuracy(unittest.TestCase):
-    """The emitted `csv.note` must not outlive what the code does.
-
-    `main()` drops `members` from every entry before serializing, so the JSON
-    embeds no per-file rows whatever `--authored-threshold` is. The note claimed
-    the threshold governed "how much per-file detail the JSON summary embeds" and
-    survived a commit that corrected the same sentence in SKILL.md, README.md and
-    the CHANGELOG -- because no test pinned the runtime string. This is that test.
-    """
-
     def test_the_json_never_embeds_per_file_rows(self) -> None:
         with built_root() as root:
             report = _main_report(self, root, "--csv", str(root / "out.csv"))
@@ -676,7 +611,6 @@ class TestRootResolution(unittest.TestCase):
 
 
 def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
-    """A plugin cache carrying `.in_use/<pid>` markers and a node_modules tree."""
     for i in range(versions):
         version = root / "plugins" / "cache" / "mkt" / f"plugin-{i}" / "1.0.0"
         (version / ".in_use").mkdir(parents=True)
@@ -690,8 +624,6 @@ def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
 
 
 class TestEvidenceVocabulary(unittest.TestCase):
-    """Every new claim shape names its evidence with a vocabulary word, never a bare string."""
-
     def test_the_schema_is_bumped_for_the_new_sections(self) -> None:
         self.assertEqual(engine.SCHEMA, "claude-install-state/5")
 
@@ -704,8 +636,6 @@ class TestEvidenceVocabulary(unittest.TestCase):
 
 
 class TestEnvironmentState(unittest.TestCase):
-    """A remote tree is labeled, never graded as the operator's machine."""
-
     def test_a_cloud_tree_reads_remote_with_every_signal_tagged(self) -> None:
         with built_root() as root:
             (root / "launcher-settings.json").write_text("{}", encoding="utf-8")
@@ -768,8 +698,6 @@ class TestEnvironmentState(unittest.TestCase):
 
 
 class TestSizeAttribution(unittest.TestCase):
-    """The JSON answers 'why is my install so big' without a hand pass over the CSV."""
-
     def test_largest_subtrees_name_the_cache_and_its_node_modules(self) -> None:
         with built_root() as root:
             build_plugin_cache(root, pid=99)
@@ -833,8 +761,6 @@ class TestSizeAttribution(unittest.TestCase):
 
 
 class TestUnknownNameShapes(unittest.TestCase):
-    """The unknown sample groups by shape so one repeated schema cannot drown it."""
-
     def test_repeated_shapes_collapse_to_one_row_with_a_count(self) -> None:
         with built_root() as root:
             schemas = root / "vendored" / "schemas"
@@ -859,8 +785,6 @@ class TestUnknownNameShapes(unittest.TestCase):
 
 
 class TestInUseScheme(unittest.TestCase):
-    """`.in_use/<n>` is a PID lock file; its staging shape is not."""
-
     def test_the_bare_marker_is_a_pid_and_the_staging_shape_stays_unknown(self) -> None:
         self.assertEqual(
             engine.classify_name("plugins/cache/mkt/plugin/1.2.3/.in_use/4647")[0],
@@ -902,8 +826,6 @@ class TestInUseScheme(unittest.TestCase):
 
 
 class TestContentReadFlag(unittest.TestCase):
-    """The engine says which entries it read by content, on the entry rows themselves."""
-
     def test_only_allowlisted_paths_carry_the_flag(self) -> None:
         with built_root() as root:
             (root / ".last-cleanup").write_text(
@@ -962,8 +884,6 @@ class TestContentReadFlag(unittest.TestCase):
 
 
 class TestAuditorAncestry(unittest.TestCase):
-    """`self_held` must cover the launching session, which sits above the shell that ran Python."""
-
     def test_the_walk_follows_a_supplied_parent_map_to_the_root(self) -> None:
         me = os.getpid()
         parent = os.getppid()
@@ -1017,12 +937,9 @@ class TestAuditorAncestry(unittest.TestCase):
 
 
 class TestUnreferencedVersions(unittest.TestCase):
-    """Cache version directories that no installPath references, measured and never touched."""
-
     NOW = 1_800_000_000.0
 
     def _cache(self, root: Path, *versions: tuple[str, int | None, int]) -> None:
-        """`(version, marker epoch-ms or None, payload bytes)` under one marketplace/plugin."""
         for version, marker, size in (*versions, ("current", None, 1)):
             vdir = root / "plugins" / "cache" / "mkt" / "plug" / version
             vdir.mkdir(parents=True)
@@ -1206,7 +1123,6 @@ class TestUnreferencedVersions(unittest.TestCase):
             )
 
     def _many(self, root: Path, count: int) -> None:
-        """`count` unreferenced versions `v000`, `v001`, ... whose size grows with the index."""
         self._cache(root, *((f"v{i:03d}", None, 10 + i) for i in range(count)))
         self._registry(root)
 
@@ -1278,8 +1194,6 @@ class TestCsvWriteFailure(unittest.TestCase):
 
 
 class TestSharedInstallTreeDeepening(unittest.TestCase):
-    """H1/H2 regression tests: remote/ surface, strict UTF-8, temp_git_* separation, stat-only projects."""
-
     def test_remote_surface_is_classified_as_kept(self) -> None:
         surface, _note = engine.classify_entry("remote/session-1.json")
         self.assertEqual(surface, engine.KEPT)
@@ -1414,8 +1328,6 @@ class TestSharedInstallTreeDeepening(unittest.TestCase):
 
 
 class TestManagedSettingsDropins(unittest.TestCase):
-    """H3: managed-settings.d/*.json drop-in merge, parse-failure reporting, and OS path parity."""
-
     def test_dropin_overrides_base_cleanup_period_days_alphabetically(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "claude"
@@ -1513,7 +1425,7 @@ class TestManagedSettingsDropins(unittest.TestCase):
                 }
                 env.update(extra_env)
                 bash = shutil.which("bash") or "bash"
-                proc = subprocess.run(  # noqa: S603  # trusted bash executable with fixed test script
+                proc = subprocess.run(
                     [
                         bash,
                         "-c",
@@ -1539,8 +1451,6 @@ class TestManagedSettingsDropins(unittest.TestCase):
 
 
 class TestReadOnlyAndDeleteRouting(unittest.TestCase):
-    """Audit stays read-only even when asked to delete, and routes deletion to /disk-hygiene:clean."""
-
     def test_engine_leaves_aged_swept_files_intact(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "fixture-claude"

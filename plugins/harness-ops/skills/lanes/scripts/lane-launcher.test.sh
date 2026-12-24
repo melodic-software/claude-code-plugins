@@ -68,37 +68,24 @@ CLAUDE_LOG="$TMP/claude.log"
 cat >"$STUB_BIN/claude" <<STUB
 #!/usr/bin/env bash
 printf '%s\n' "\$*" >>"$CLAUDE_LOG"
-# A test can drive the live \`claude agents --json\` path (no --agents-json):
-# STUB_CLAUDE_AGENTS_RC forces a non-zero exit (transient-failure simulation);
-# STUB_CLAUDE_AGENTS_JSON supplies the emitted array (default []).
 if [[ "\$1" == "agents" ]]; then
   [[ "\${STUB_CLAUDE_AGENTS_RC:-0}" != 0 ]] && exit "\$STUB_CLAUDE_AGENTS_RC"
   printf '%s\n' "\${STUB_CLAUDE_AGENTS_JSON:-[]}"
   exit 0
 fi
-# A test can force a failed \`claude stop\` via STUB_CLAUDE_STOP_RC to exercise
-# the stop-failure paths (no relaunch, non-zero exit).
 if [[ "\$1" == "stop" ]]; then exit "\${STUB_CLAUDE_STOP_RC:-0}"; fi
-# \`claude plugin test <dir>\` prints STUB_CLAUDE_PLUGIN_TEST_OUT (default: the
-# can-load message) and logs the directory it ran from and whether <dir> is empty.
 if [[ "\$1" == "plugin" && "\$2" == "test" ]]; then
   printf 'plugin-test cwd=%s dir-empty=%s\n' "\$PWD" "\$([[ -d "\$3" && -z "\$(ls -A "\$3")" ]] && echo yes || echo no)" >>"$CLAUDE_LOG"
-  # STUB_CLAUDE_PLUGIN_TEST_HANG=1 never answers, to prove the probe is bounded.
   [[ "\${STUB_CLAUDE_PLUGIN_TEST_HANG:-0}" == 1 ]] && exec sleep 60
   printf 'claude plugin test: %s\n' "\${STUB_CLAUDE_PLUGIN_TEST_OUT:-\$3: no hooks module to load; there is no hooks/hooks.json naming one in \"modules\"}"
   exit 1
 fi
-# \`claude plugin list --json\` prints STUB_CLAUDE_PLUGIN_LIST (default: none installed).
 if [[ "\$1" == "plugin" && "\$2" == "list" ]]; then
   printf '%s\n' "\${STUB_CLAUDE_PLUGIN_LIST:-[]}"
   exit 0
 fi
-# STUB_LOG_MARKER=1 logs the PLUGIN_PROFILES_SESSION each call inherits.
 [[ "\${STUB_LOG_MARKER:-0}" == 1 ]] && printf 'marker=%s for %s\n' "\${PLUGIN_PROFILES_SESSION-unset}" "\$*" >>"$CLAUDE_LOG"
-# A test can force a failed \`claude plugin marketplace update\` via
-# STUB_CLAUDE_UPDATE_RC to exercise the refresh-failure abort path.
 if [[ "\$1" == "plugin" ]]; then exit "\${STUB_CLAUDE_UPDATE_RC:-0}"; fi
-# STUB_CLAUDE_VERSION drives the ultracode version gate; the default clears it.
 if [[ "\$1" == "--version" ]]; then
   [[ "\${STUB_CLAUDE_VERSION_HANG:-0}" == 1 ]] && exec sleep 60
   printf '%s (Claude Code)\n' "\${STUB_CLAUDE_VERSION:-2.1.220}"
@@ -109,18 +96,6 @@ REAL_GIT="$(command -v git)"
 cat >"$STUB_BIN/git" <<STUB
 #!/usr/bin/env bash
 printf 'git %s\n' "\$*" >>"$CLAUDE_LOG"
-# A test can force a failed \`git pull\` via STUB_GIT_PULL_RC to exercise the
-# refresh-failure abort path. git is invoked for pull, rev-parse, and
-# hash-object here (repos are passed via --repo), so matching on those
-# subcommands is sufficient.
-#
-# hash-object delegates to the real git: the marker's repo key is a genuine
-# digest, and stubbing it would let a broken keying scheme pass. --show-toplevel
-# stands in for a real checkout (the fixture repos are plain directories, not
-# git repos) by echoing the -C directory; STUB_GIT_TOPLEVEL overrides it with a
-# different path, standing in for the canonicalization real git performs when
-# --repo names a symlink. STUB_GIT_REVPARSE_RC deliberately does NOT apply here:
-# an unresolvable HEAD says nothing about the working tree's location.
 case "\$*" in
 *pull*) exit "\${STUB_GIT_PULL_RC:-0}" ;;
 *hash-object*) exec "$REAL_GIT" "\$@" ;;

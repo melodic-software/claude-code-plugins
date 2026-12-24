@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # Turns: user_prompt events less mid-turn ones (https://code.claude.com/docs/en/changelog#2-1-325).
-# Tokens: claude_code.token.usage by type. No price: it reads no cost metric or cost attribute.
 
 set -uo pipefail
 

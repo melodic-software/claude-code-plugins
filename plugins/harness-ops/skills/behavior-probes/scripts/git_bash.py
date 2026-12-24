@@ -1,5 +1,3 @@
-"""The bash that runs a scaffold. Python 3.10+, standard library only."""
-
 from __future__ import annotations
 
 import os
@@ -12,7 +10,6 @@ import path_lookup
 
 
 def bash_argv0() -> str:
-    """Git for Windows bash by full path; a bare `bash` there may be WSL or a Store alias."""
     if os.name != "nt":
         return "bash"
     git: str | None = path_lookup.which_absolute("git")

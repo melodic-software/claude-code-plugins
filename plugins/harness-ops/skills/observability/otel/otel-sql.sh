@@ -1,6 +1,6 @@
 # shellcheck shell=bash
 
-# shellcheck disable=SC2154  # OTEL_PROG is set by the sourcing script.
+# shellcheck disable=SC2154  # outside-limit: ShellCheck reads this file alone; the script that sources it sets the names
 die() {
   printf '%s: %s\n' "$OTEL_PROG" "$1" >&2
   exit 2
@@ -12,7 +12,6 @@ sql_path() {
   printf '%s\n' "${p//\'/\'\'}"
 }
 
-# shellcheck disable=SC2154  # SCRIPT_DIR and OTEL_DIR are set by the sourcing script.
 otel_query() {
   CC_OTEL_STORE="$SCRIPT_DIR/.no-store" duckdb -list -noheader -separator $'\t' -nullvalue '' \
     -init "$(sql_path "$OTEL_DIR/cc-otel.sql")" -c "$1" | tr -d '\r'

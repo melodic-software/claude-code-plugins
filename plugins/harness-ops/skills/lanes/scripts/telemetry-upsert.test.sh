@@ -45,8 +45,6 @@ if [[ "$url" == "user" ]]; then
   fi
   exit 0
 fi
-# The installation-token probe: answers as an App installation token unless
-# STUB_NOT_INSTALLATION is set, which models a personal token.
 if [[ "$url" == installation/* ]]; then
   if [[ -n "${STUB_NOT_INSTALLATION:-}" ]]; then
     printf 'gh: Forbidden (HTTP 403)\n' >&2
@@ -56,7 +54,6 @@ if [[ "$url" == installation/* ]]; then
   exit 0
 fi
 if [[ -n "$method" ]]; then
-  # Mutation: log it, echo a synthetic response.
   printf 'CALL method=%s url=%s\n' "$method" "$url" >>"$STUB_LOG"
   if [[ -n "${STUB_NO_ID:-}" ]]; then
     printf '{"html_url":"https://github.com/o/r/issues/1#c0"}\n'
@@ -74,13 +71,8 @@ if [[ -n "$method" ]]; then
   fi
   exit 0
 fi
-# Read-back (GET one comment by id). Only `--jq .body` yields the raw body text
-# — real `gh` without it emits the whole comment JSON, so a regression that drops
-# the projection must not keep passing here.
 if [[ "$url" == */issues/comments/* ]]; then
   printf 'CALL method=GET url=%s\n' "$url" >>"$STUB_LOG"
-  # Failure knobs write to STDERR the way real gh does, so the script's capture
-  # of that text (and the 404-vs-rate-limit verdict it derives) is exercised.
   if [[ -n "${STUB_READBACK_404:-}" ]]; then
     printf 'gh: Not Found (HTTP 404)\n' >&2
     exit 1
@@ -93,15 +85,6 @@ if [[ "$url" == */issues/comments/* ]]; then
     printf '{"id":999,"body":"a JSON object, not the raw body"}\n'
     exit 0
   fi
-  # GitHub stores comment bodies with CRLF line endings, so the stub emits them:
-  # without the script's `tr -d '\r'` the `@`-prefix assertion below the sentinel
-  # silently stops matching, and the guard would go inert against the real API
-  # while a LF-only stub kept the suite green.
-  #
-  # Emitted in pure bash rather than `sed 's/$/\r/'`: `\r` in a sed REPLACEMENT is
-  # a GNU extension that BSD/macOS sed renders as a literal `r`, which would make
-  # this stub emit the wrong bytes on the one platform the repo's portability
-  # check does not cover (its token list scans patterns, not replacements).
   emit_crlf() {
     local line
     while IFS= read -r line; do printf '%s\r\n' "$line"; done
@@ -113,10 +96,6 @@ if [[ "$url" == */issues/comments/* ]]; then
   fi
   exit 0
 fi
-# List comments (GET, --paginate): serve the fixture verbatim. Logged like every
-# other call so a pre-write rejection can assert an EMPTY log — proving zero API
-# calls, not merely zero mutations. The query string is matched explicitly rather
-# than with a bare `?` glob, which would also swallow `/commentsX`.
 if [[ "$url" == */comments || "$url" == */comments'?'* ]]; then
   printf 'CALL method=GET url=%s\n' "$url" >>"$STUB_LOG"
   cat "${STUB_COMMENTS_FILE:-/dev/null}"

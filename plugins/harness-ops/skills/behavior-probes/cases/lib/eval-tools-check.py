@@ -1,29 +1,4 @@
 #!/usr/bin/env python3
-"""Run one `claude plugin eval` case and report the tools its session had.
-
-The scaffold writes a fixture plugin beside this file whose one eval case lists
-only Read, Glob and Grep in allowed_tools and asks for one call each to Skill,
-Task, TaskStop and ToolSearch. This runs that case once, with no --allow-tools
-grant and TMPDIR set to a short directory under HOME (removed afterwards),
-keeps the run's trace, and prints one line:
-
-  eval-tools: Skill=<state> Task=<state> TaskStop=<state> ToolSearch=<state>
-  claude=<version> offered=<the init line's tools, comma-joined>
-
-on a single line, each <state> one of:
-
-  absent      not in the init tools and never called
-  not-called  in the init tools, never called
-  denied      called, and the trace records a permission denial for the call
-  refused     called, error result with no denial
-  ran         called, result with no error
-  no-result   called, no result in the trace
-
-The states come first so a clipped line still holds them. Exits 1 with no such
-line when the eval does not run or its kept trace cannot be read. Standard
-library only.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -134,11 +109,6 @@ def states(trace: list[dict[str, Any]]) -> tuple[str, list[str], dict[str, str]]
 
 
 def eval_tmpdir() -> Path | None:
-    """A short temp directory under HOME for the nested run, or None when none fits.
-
-    The run's shell sandbox names Unix sockets inside its temp directory, and a
-    long or system temp path can leave the session with no shell (the evals
-    plugin's sandboxes reference, "Sandbox start")."""
     home = os.environ.get("HOME")
     if not home:
         return None
@@ -150,10 +120,6 @@ def eval_tmpdir() -> Path | None:
 
 
 def remove_tree(path: Path) -> None:
-    """Remove path, first giving the owner rwx on every directory in it.
-
-    A kept eval temp tree holds directories sealed at mode 000, which a plain
-    rmtree cannot enter."""
     for top, dirs, _ in os.walk(path):
         for name in dirs:
             child = Path(top) / name
@@ -196,7 +162,7 @@ def report(plugin: Path, out: Path, tmp: Path) -> int:
         str(out),
     ]
     try:
-        subprocess.run(  # noqa: S603 - argv list, no shell
+        subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
             argv,
             env={**os.environ, "TMPDIR": str(tmp)},
             capture_output=True,

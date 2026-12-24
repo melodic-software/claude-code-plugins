@@ -1,6 +1,5 @@
-# Sourced by restart-consumer.sh: OS scheduler registration and tick-script generation.
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # variables are declared in restart-consumer.sh before sourcing
+# shellcheck disable=SC2154 # outside-limit: ShellCheck reads this file alone; restart-consumer.sh sets these before it sources it
 
 tick_script_path() { printf '%s/%s/restart-consumer-tick.sh' "$(resolve_data_dir)" "$(repo_marker_key)"; }
 

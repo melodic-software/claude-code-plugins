@@ -323,7 +323,6 @@ assert_eq "after a killed prune: aged line trimmed" "1" "$(wc -l <"$S/cc-logs.js
 
 S="$(aged_store liveholder)"
 echo stopped >"$SVC"
-# The holder exits on the release file without releasing the sentinel, leaving a dead owner.
 # shellcheck disable=SC2016  # the inner script expands its own variables
 bash -c 'err() { :; }; source "$1"; SENTINEL="$2"; take_sentinel || exit; while [[ ! -e "$3" ]]; do sleep 0.1; done' \
   _ "$LIFECYCLE" "$S/.prune-in-progress" "$TMP/release-holder" >/dev/null 2>&1 </dev/null &
