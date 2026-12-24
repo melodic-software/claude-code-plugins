@@ -2,24 +2,25 @@
 # shellcheck disable=SC2319 # check reads the status of the condition on the line above it
 # test-scope: scripts/check-changed-links-online.sh
 set -uo pipefail
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG RUNNER_TEMP
-export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+unset RUNNER_TEMP
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SCRIPT="$ROOT/scripts/check-changed-links-online.sh"
 
 # shellcheck source=lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
+# shellcheck source=test-git-helpers.sh
+. "$ROOT/scripts/test-git-helpers.sh"
 
 TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
 export TMPDIR="$TMP_ROOT"
 
 repo="$TMP_ROOT/repo"
-git init -q -b main "$repo"
-g() { git -C "$repo" -c user.name=t -c user.email=t@example.invalid "$@"; }
-
 mkdir -p "$repo/docs" "$repo/scripts/fixtures"
+git_init_test_repo "$repo" || exit 2
+g() { git_test_config "$repo" "$@"; }
+
 printf 'Kept: <https://kept.test/a>\nGone: <https://gone.test/b>\n' >"$repo/docs/a.md"
 g add -A
 g commit -q -m base
