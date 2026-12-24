@@ -1,0 +1,146 @@
+#!/usr/bin/env bash
+# test-scope: plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-root-delete-target-ps-values.sh plugins/guardrails/hooks/block-root-delete-target-ps-cmdlets.sh plugins/guardrails/hooks/block-root-delete-target-ps-shells.sh plugins/guardrails/hooks/block-root-delete-target-ps-walk.sh
+# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
+
+HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
+trap 'rm -rf "$TEST_TMPDIR"' EXIT
+# shellcheck source=block-root-delete-target-fixtures.sh
+source "$HOOK_DIR/block-root-delete-target-fixtures.sh"
+
+mkdir -p "$TEST_TMPDIR/t"
+RDT_PV_ENV=("TEMP=$TEST_TMPDIR/t" "USERPROFILE=/opt/nonexistent-rdt/u" "LOCALAPPDATA=/opt/nonexistent-rdt/u/AppData/Local")
+
+pv() {
+  expect_both "PS values: ${3//$'\n'/ }" "$2" "${RDT_CWD[@]}" --tool PowerShell --command "$3" -- "${RDT_PV_ENV[@]}"
+  [[ -z "$1" ]] || assert_contains "PS values: the refusal of ${3//$'\n'/ } names $1" "$GUARD_ERR" "$1"
+}
+
+while IFS= read -r cmd; do
+  pv "" 0 "${cmd//~~/$'\n'}"
+done <<'EOF'
+foreach($x in "$env:TEMP\a","$env:TEMP\b"){ Remove-Item -LiteralPath $x -Recurse -Force }
+$x="$env:TEMP\a"; if(Test-Path $x){ Remove-Item -LiteralPath $x -Recurse -Force }
+$x = "${env:TEMP}\a"~~Remove-Item $x -Recurse
+$X="$env:TEMP\a"; Remove-Item -Path "$x" -Recurse; "left: $(Test-Path $x)"
+$path="$env:TEMP\a"; Remove-Item -Path $path -Recurse -Force
+$t="$env:TEMP\a"; $x="$t\sub"; Remove-Item ${x} -Recurse
+$d=@("$env:TEMP\a", "$env:TEMP\b"); foreach ($x in $d) { Remove-Item $x -Recurse }
+$d=@(~~  "$env:TEMP\a"~~  "$env:TEMP\b"~~); Remove-Item $d -Recurse
+foreach($n in 'a','b'){ $p="$env:TEMP\$n"; if(Test-Path $p){ Remove-Item -LiteralPath $p -Recurse -Force; "gone: $p" } }
+$x='build\out'; Remove-Item $x -Recurse -Force # done
+$x="$env:TEMP\a"; Get-Item $x | Remove-Item -Recurse
+$x="$env:TEMP\a"; [IO.Directory]::Delete($x,$true)
+$x="$env:TEMP\a"; Write-Host "it's `"$x`""; Remove-Item -LiteralPath:$x -Recurse
+if($true){ $x="$env:TEMP\a"; Remove-Item $x -Recurse; "left: $(Test-Path $x)" }
+$x="$env:TEMP\a"; $env:FOO='1'; Remove-Item $x -Recurse
+EOF
+
+while IFS='|' read -r name cmd; do
+  pv "$name" 2 "$cmd"
+done <<'EOF'
+/opt/nonexistent-rdt/u/AppData/Local/Mine|$x="$env:LOCALAPPDATA\Mine"; if(Test-Path $x){ Remove-Item -LiteralPath $x -Recurse -Force }
+/opt/nonexistent-rdt/u|$x=$env:USERPROFILE; Remove-Item $x -Recurse
+C:/Users|foreach($x in "$env:TEMP\a",'C:\Users'){ Remove-Item -LiteralPath:$x -Recurse -Force }
+C:/Users|foreach($x in "$env:TEMP\a",'C:\Users'){ Remove-Item $x -Recurse -Force }
+C:/Users|$n='Users'; $x="C:\$n"; Remove-Item $x -Recurse
+C:/ProgramData/Mine|$x='C:\ProgramData\Mine'; [IO.Directory]::Delete($x,$true)
+C:/Users|$x='C:\Users'; Get-ChildItem $x ; Get-Item $x | Remove-Item -Recurse
+EOF
+
+while IFS= read -r cmd; do
+  pv "" 2 "${cmd//~~/$'\n'}"
+done <<'EOF'
+$x='C:\'; Remove-Item $x -Recurse
+$x='/'; Remove-Item $x -Recurse
+$x='~'; Remove-Item $x -Recurse
+$x=$env:TEMP; Remove-Item $x -Recurse
+$x="$env:TEMP\"; Remove-Item $x -Recurse
+$x="$env:TEMP\*"; Remove-Item $x -Recurse
+$x="$env:TEMP\a\..\.."; Remove-Item $x -Recurse
+$x=''; Remove-Item $x -Recurse
+Remove-Item $x -Recurse -Force
+Remove-Item $x -Recurse; $x="$env:TEMP\a"
+$x="$env:NOPE_RDT\a"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $x=Get-Content p.txt; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $x='C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; [string]$x='C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $y,$x='b','C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $x,$y='C:\Users','b'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; foreach($x in Get-Content p.txt){ Remove-Item $x -Recurse }
+$x="$env:TEMP\a"; "$($x='C:\Users')"; Remove-Item $x -Recurse
+$x="$env:TEMP\a" -replace 'a','..'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"+'\..\..'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"~~| ForEach-Object { 'C:\Users' }; Remove-Item $x -Recurse
+$x=$env:TEMP.Substring(0,3); Remove-Item $x -Recurse
+foreach($x in "$env:TEMP\a",(Get-Content p.txt)){ Remove-Item $x -Recurse }
+$x="$env:TEMP\a"~~# note~~&& Get-Item b; Remove-Item $x -Recurse
+foreach($x in 'C:\Users' | Sort-Object){ Remove-Item $x -Recurse }
+$x="$env:TEMP\a"; Get-Item C:\ -OutVariable x; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Get-Item C:\ -ov x; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Get-Item C:\ -OutV:x; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Write-Output C:\Users -pv x | Out-Null; Remove-Item $x -Recurse
+$x='C'; $x+=':\Users'; Remove-Item $x -Recurse -Force
+$x='sub'; $x+='/a/../../../../../../../Documents'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; $global:x='C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; $script:x='C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; ${global:x}='C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; data x { 'C:\Users' }; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; Set-Item variable:x 'C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; $variable:x='C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; Set-Variable x 'C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; & 'Set-Variable' x 'C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; sv x 'C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; (Get-Variable x).Value='C:\Users'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; 'C:\Users' | Tee-Object -Variable x; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; iex '$x="C:\Users"'; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; iex $c; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; $ExecutionContext.SessionState.PSVariable.Set('x','C:\Users'); Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; . ./a.ps1; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; . "$f"; Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; [int]::TryParse('1',[ref]$x); Remove-Item $x -Recurse -Force
+$x="$env:TEMP\a"; Get-Item C:\ @a; Remove-Item $x -Recurse -Force
+$x=@("$env:TEMP\a"); $x.SetValue('C:\Users',0); Remove-Item $x -Recurse -Force
+$x=@("$env:TEMP\a"); $x[0]='C:\Users'; Remove-Item $x -Recurse -Force
+$x=@("$env:TEMP\a"); $y=$x; $y[0]='C:\Users'; Remove-Item $x -Recurse -Force
+Set-Item env:TEMP C:\Users; $x="$env:TEMP\Public"; Remove-Item $x -Recurse -Force
+$env:TEMP='C:\Users'; $x="$env:TEMP\Public"; Remove-Item $x -Recurse -Force
+[Environment]::SetEnvironmentVariable('TEMP','C:\Users'); $x="$env:TEMP\Public"; Remove-Item $x -Recurse -Force
+Set-Location env:; Set-Item TEMP C:\Users; $x="$env:TEMP\Public"; Remove-Item $x -Recurse -Force
+$r=$false; $r=$true; Remove-Item C:\Users -Recurse:$r
+function f($p){ Remove-Item $p -Recurse -Force }; f C:\Users
+function f($p="$env:TEMP\a"){ Remove-Item $p -Recurse -Force }; f C:\Users
+$x="$env:TEMP\a"; function f($x){ Remove-Item $x -Recurse }; f C:\Users
+$x="$env:TEMP\a"; & { param($x); Remove-Item $x -Recurse } C:\Users
+Get-ChildItem C:\Users | ForEach-Object { $_.Delete($true) }
+(Get-Item C:\Users).Delete($true)
+$HOME="$env:TEMP\a"; Remove-Item $HOME -Recurse
+$pwd="$env:TEMP\a"; Remove-Item $pwd -Recurse
+if($c){ $n='a' }; $x="$env:TEMP\$n"; Remove-Item $x -Recurse
+$x="$env:TEMP\$n"; $n='a'; Remove-Item $x -Recurse
+if($c){ $x="$env:TEMP\a" }; Get-ChildItem $x | Remove-Item -Recurse
+$x='HKLM:\SOFTWARE\Mine'; Remove-Item $x -Recurse
+$x='Registry::HKEY_CURRENT_USER\Software\Mine'; Remove-Item $x -Recurse
+Set-Location C:\Users; $x='Public'; Remove-Item $x -Recurse
+New-Item -ItemType Junction -Path "$env:TEMP\a" -Target C:\Users; $x="$env:TEMP\a"; Remove-Item $x -Recurse
+$x=@"~~C:\Users~~"@; Remove-Item $x -Recurse
+<#~~note~~#>~~$x="$env:TEMP\a"; Remove-Item $x -Recurse
+$x="$env:TEMP\a``b"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; pwsh -c 'Remove-Item $x -Recurse'
+$x="$env:TEMP\a","C:\Users"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Remove-Item "$x","C:\Users" -Recurse; Remove-Item C:\Users -Recurse
+$x="\\server\share"; Remove-Item $x -Recurse
+$x="C:Users"; Remove-Item $x -Recurse
+EOF
+
+expect_both 'PS values: a known temp folder without a cwd blocks as today' 2 --tool PowerShell \
+  --command '$x="$env:TEMP\a"; Remove-Item $x -Recurse' -- "${RDT_PV_ENV[@]}"
+expect_both 'PS values: a curly quote closes the string' 2 "${RDT_CWD[@]}" --tool PowerShell \
+  --command $'$x=\'a\xe2\x80\x99,\xe2\x80\x98/opt/data\'; Remove-Item $x -Recurse' -- "${RDT_PV_ENV[@]}"
+expect_both 'PS values: a variable the command never sets keeps its folder below' 0 --tool PowerShell \
+  --command 'Remove-Item "$x\etc" -Recurse' -- "${RDT_PV_ENV[@]}"
+rdt_pv_long="\$x=\"\$env:TEMP\\a\"; Write-Host '$(rdt_rep 'word word ' 1400)'; Remove-Item \$x -Recurse"
+expect_both 'PS values: a long command is read' 0 "${RDT_CWD[@]}" --tool PowerShell \
+  --command "$rdt_pv_long" -- "${RDT_PV_ENV[@]}"
+
+rdt_finish

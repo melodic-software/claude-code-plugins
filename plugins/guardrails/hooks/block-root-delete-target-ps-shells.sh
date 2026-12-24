@@ -35,7 +35,7 @@ rdt_ps_call_arg() {
   [[ "$__ca" != *,* && "${2-}" == "(" ]] && rdt_block "pipeline-target" "$__ca"
   __ca="${__ca%%,*}"
   [[ -n "$__ca" ]] || rdt_block "empty-operand"
-  rdt_ps_operand "$__ca"
+  rdt_ps_target "$__ca"
 }
 
 rdt_ps_nested() {
