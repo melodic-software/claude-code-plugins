@@ -159,7 +159,7 @@ a `SessionStart` notice, in context before the first turn, bars Bash and PowerSh
 `/disk-hygiene:clean` again (#9853); its exact scope is under "Treat a resumed process as one without the
 belt" in [`safety-enforcement.md`](skills/clean/reference/safety-enforcement.md). That notice keys on a marker written both when the typed command
 expands and when Claude loads `clean` through the Skill tool. The
-plugin-level engine gate still asks before every engine `apply` and `handoff-apply`, and it fires inside subagents. The
+plugin-level engine gate still denies every engine `apply` and `handoff-apply` from the session, and it fires inside subagents. The
 skill-frontmatter belt does not, and a fanned-out worker's Bash lane is not belt-guarded, so
 "evidence only" is an instruction to the worker, not an enforced denial. Our probe recorded in
 [#5565](https://github.com/melodic-software/claude-code-plugins/pull/5565) observed the subagent

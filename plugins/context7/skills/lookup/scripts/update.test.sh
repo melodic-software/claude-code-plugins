@@ -43,7 +43,7 @@ stub git "$GIT_STUB"
 stub curl 'url="" out=""
 while [[ $# -gt 0 ]]; do case "$1" in -o) out="$2"; shift ;; http*) url="$1" ;; esac; shift; done
 [[ -n "${FAKE_CURL_FAIL:-}" ]] && exit 22
-case "$url" in */skills/find-docs/SKILL.md) cp "$FAKE_UPSTREAM/find-docs.md" "$out" ;; */skills/context7-cli/SKILL.md) cp "$FAKE_UPSTREAM/context7-cli.md" "$out" ;; *) exit 22 ;; esac'
+case "$url" in */skills/find-docs/SKILL.md) cp "$FAKE_UPSTREAM/find-docs.md" "$out" ;; */skills/context7-cli/SKILL.md) cp "$FAKE_UPSTREAM/context7-cli.md" "$out" ;; */old/skills/context7-cli/references/*.md) echo reviewed >"$out" ;; */skills/context7-cli/references/*.md) cp "$FAKE_UPSTREAM/${url##*/}" "$out" ;; *) exit 22 ;; esac'
 CTX7_STUB='echo "${FAKE_INSTALLED}"'
 
 SKILL="$TMP/plugin/skills/lookup"
@@ -55,6 +55,8 @@ UPSTREAM="$TMP/upstream"
 mkdir -p "$UPSTREAM"
 printf 'find-docs guidance\n' >"$UPSTREAM/find-docs.md"
 printf 'cli guidance\n' >"$UPSTREAM/context7-cli.md"
+echo reviewed >"$UPSTREAM/docs.md"
+echo reviewed >"$UPSTREAM/setup.md"
 write_baselines() {
   cp "$UPSTREAM/find-docs.md" "$SKILL/vendor/find-docs/SKILL.md"
   cp "$UPSTREAM/context7-cli.md" "$SKILL/vendor/cli/SKILL.md"
@@ -95,6 +97,12 @@ run
 assert_eq "upstream content changed: exit 1" 1 "$code"
 assert_contains "upstream content changed: names the skill" "$out" "find-docs SKILL.md changed upstream"
 write_baselines
+
+echo changed >"$UPSTREAM/setup.md"
+run
+assert_eq "upstream reference changed: exit 1" 1 "$code"
+assert_contains "upstream reference changed: names the file" "$out" "context7-cli references/setup.md changed upstream"
+echo reviewed >"$UPSTREAM/setup.md"
 
 rm "$SKILL/vendor/cli/SKILL.md"
 run
