@@ -51,6 +51,7 @@ import babysit_merge_policy_lane as policy_lane  # noqa: E402
 import babysit_postmerge as pm  # noqa: E402
 import babysit_verify_evidence as ve  # noqa: E402
 import test_babysit_merge_unattended as unttd  # noqa: E402
+from babysit_merge_escalations import close_capped  # noqa: E402
 from babysit_merge_policy_eligibility import Eligibility  # noqa: E402
 from babysit_merge_policy_fixtures import (  # noqa: E402
     HUMANS,
@@ -1408,17 +1409,16 @@ class TheBlockReachesEveryRead(unttd.Unattended):
     def gate_close(
         self, *patches: Any, config: PipelineConfig | None = None, closed: bool = False
     ) -> tuple[dict[str, Any], dict[str, Any]]:
+        close = mock.MagicMock(return_value={"closed": closed})
         with contextlib.ExitStack() as stack:
             for patch in (
                 mock.patch.object(policy, "entry_hold", return_value=None),
                 mock.patch.object(unttd.merge, "human_gated_label", return_value="h"),
+                mock.patch.object(ve, "capped_close", close),
                 *patches,
             ):
                 stack.enter_context(patch)
-            close = stack.enter_context(
-                mock.patch.object(ve, "capped_close", return_value={"closed": closed})
-            )
-            result = unttd.merge.close_capped(
+            result = close_capped(
                 REPO,
                 7,
                 IDENTITY,
@@ -1426,7 +1426,7 @@ class TheBlockReachesEveryRead(unttd.Unattended):
                 config or self.config,
                 {"pr": {"head": {"sha": SHA}}},
             )
-        return result, close.call_args.kwargs
+        return result, dict(close.call_args.kwargs)
 
     def test_the_gates_capped_close_takes_the_block(self) -> None:
         _, kwargs = self.gate_close()
@@ -1486,21 +1486,20 @@ class TheBlockReachesEveryRead(unttd.Unattended):
 
     def command_close(self, *patches: Any) -> dict[str, Any]:
         config = dataclasses.replace(self.config, issue_holds=("needs-human",))
+        close = mock.MagicMock(return_value={"closed": True})
         with contextlib.ExitStack() as stack:
             for patch in (
                 mock.patch.object(ve.merge_policy, "config_at", return_value=config),
                 mock.patch.object(
                     ve.merge_policy, "with_default_branch", return_value=config
                 ),
+                mock.patch.object(ve, "capped_close", close),
                 *patches,
                 contextlib.redirect_stdout(io.StringIO()),
             ):
                 stack.enter_context(patch)
-            close = stack.enter_context(
-                mock.patch.object(ve, "capped_close", return_value={"closed": True})
-            )
             ve_main(["capped-close", "--repo", REPO, "--base-sha", SHA, "50", "a" * 40])
-        return close.call_args.kwargs
+        return dict(close.call_args.kwargs)
 
     def test_the_capped_close_command_takes_the_block(self) -> None:
         self.assertIs(self.command_close()["issue_status"], self.status)
