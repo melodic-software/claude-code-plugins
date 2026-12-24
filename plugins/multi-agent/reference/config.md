@@ -62,7 +62,7 @@ its skeptic panel: `light` and `off` skip it and report every finding `unverifie
 proposed. It is read from the team file at the default branch only, through
 `lib/read-verification.sh`; the resolver ignores it in every layer, and the user and
 personal files cannot set it. A skill entry beats the plugin value
-([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 
 Roles are `orchestrator`, `worker`, `verifier` and `retrieval`. A layer naming
 another role or key is reported and ignored, and so is a workload no layer

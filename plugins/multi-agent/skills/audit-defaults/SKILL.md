@@ -90,7 +90,7 @@ this session.
 4. **Level (`defaults` and `repo` modes).** Run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin multi-agent --skill audit-defaults`
    and copy its line into the report
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    Keep its level as `verification`. Skip this step in `registry` mode.
 5. **Launch.**
    - `defaults` or `repo` mode: launch

@@ -106,7 +106,7 @@ bundle or beside the markdown record they explain
 6. Your contact-sheet read is the fix loop, not the verdict. Run
    `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin explainer-video --skill produce`
    and copy its line into the report
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    - At standard or strict, dispatch a fresh-context subagent with the paths to the contact sheets,
      `<out>/script.txt`, and `<file>` (`<dir>/storyboard.json`), never your notes on them. It
      returns each frame whose text is cut off or unreadable, or that does not show what its

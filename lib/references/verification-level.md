@@ -28,7 +28,7 @@ Where the verifier is the product (a scan whose findings are the verifier's outp
 emits the results labeled unverified instead of skipping them. Where the table below says so, the main
 session judges them instead, and the report says that the context that produced them judged them.
 This is the one exception to the
-[fresh-eyes rule](../../plugin-philosophy.md#fresh-eyes-checkpoints) that a non-author gives every
+[fresh-eyes rule](../../docs/plugin-philosophy.md#fresh-eyes-checkpoints) that a non-author gives every
 verdict: at `light` only, for the skills the table names, and always disclosed.
 
 ## Resolution
@@ -43,7 +43,7 @@ verdict: at `light` only, for the skills the table names, and always disclosed.
   `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
   `session-flow`, `testing` and `verification` pass `--file docs/conventions/<plugin>.yaml`.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
-  ([config-cascade](../../../lib/references/config-cascade.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
+  ([config-cascade](config-cascade.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
   the file is read at `origin/<default>` after a fetch, never the working tree, so a branch cannot
   lower its own level. There is no user option and no personal override. When the working tree's
   copy gives another level, a second line names both copies.
@@ -128,7 +128,7 @@ runs at every level.
 | `/event-storming:simulation` | the fresh-context rubric scorer ("How to Run an Evaluation", step 3), the product: `light` leaves every criterion `unscored` |
 | `/architecture:improve` | the deepening lens's Phase 1.5 reproduction, the product: `light` presents those claims `unverified`; the conventions lens is not governed |
 | `/multi-agent:audit-defaults` | the `drift-audit` workflow's skeptic panel, the product: `light` reports every finding `unverified` and proposes no diff |
-| `/playbooks:fable-5` | the fresh-context verifier gate (orchestration chapter, "Fresh-context verification"); the self-review floor runs at every level, and `strict` drops the mechanical-batch exemption |
+| `/playbooks:fable-5` | the fresh-context verifier gate (orchestration chapter, "Fresh-context verification"); the self-review floor runs at every level, and `strict` drops the mechanical-batch exemption <!-- literal-ban: allow model-version false-positive: skill name /playbooks:fable-5, not a model version --> |
 | `/plugin-quality:audit` | the adversarial re-examination step, the product: `light` labels the findings `unverified`; `standard` keeps its `high`-effort gate and `strict` runs it at every effort |
 | `/songwriting:co-write`, `/songwriting:revise` | the hard gate's skeptic refutation row; `standard` keeps it skippable by the writer's named reason, and `strict` runs it on every batch; the rubric's counted passes run at every level |
 | `/codebase-health:audit` | the Phase 2 separate false-positive validator; `strict` dispatches it after an inline Phase 1 too, and `light` reports the findings `unverified` |
@@ -138,3 +138,8 @@ runs at every level.
 | `/playwright:demo-video` | the step 8 independent frame review, items 1-6 (quality); item 7, the secrets check that gates posting, runs at every level |
 | `/writing:be-concise` | the fresh-context semantic diff; `strict` runs it on every rewrite, whatever its size |
 | `/wizard:generate` | the Phase 3 step 2 fresh-context read of the script, non-secrets items only; the library diff against `template.sh` and the destination and secret-name items run at every level |
+
+## Named readers
+
+- `docs/plugin-philosophy.md`, `docs/contracts/config-cascade/README.md`
+- Verification-gated plugins (`plugins/*/schemas/*.schema.json`, `plugins/*/reference/config.md`, `plugins/*/README.md`, `plugins/*/skills/*/SKILL.md`)

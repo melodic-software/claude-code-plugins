@@ -26,7 +26,7 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
    that enabling the multi-agent plugin makes this routing configurable; the workflow's built-in
    fallbacks then apply.
 5. **Verification level.** Run the `read-verification.sh` command SKILL.md gives and copy its `verification:` line into the report
-   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/verification-level/README.md)).
+   ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
    Under `standard` and `strict` pass `finalVerify: true`; under `light` and `off` pass
    `finalVerify: false`. Deterministic changed-file/HEAD checks, the cumulative-diff weakening review, and the base re-run run at every level.
 

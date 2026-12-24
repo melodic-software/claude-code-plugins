@@ -1159,7 +1159,7 @@ The rule: **check finished work once, at completion, against written criteria.**
 every criterion it can; one fresh-context subagent, generic or named and never a fork, judges the
 rest. A step before completion gets no reviewer of its own: a draft, a phase or a section that the
 same run goes on to change is judged as part of the finished work. Whether the check runs is the
-consumer's [verification level](contracts/verification-level/README.md); the default, `light`, skips it.
+consumer's [verification level](../lib/references/verification-level.md); the default, `light`, skips it.
 Three kinds of finished work take the check:
 
 - **author-verifier**: a change the same context authored (a verification skill confirming its own
@@ -1171,7 +1171,7 @@ These stay at every point they guard, whatever the completion check found: the m
 pull request lanes, a security review, a review or consent step before a destructive, irreversible
 or outward-facing action, and a check on untrusted input. So does a pass that produces the skill's
 own deliverable, such as a scan that verifies the findings it reports
-([exempt skills](contracts/verification-level/README.md#exempt-skills)).
+([exempt skills](../lib/references/verification-level.md#exempt-skills)).
 
 A skill that still reviews its own intermediate steps loses those reviews when it is next edited,
 under the [eval policy](review/evals.md) for cuts. The owner approved this rule on 2026-12-22 in
