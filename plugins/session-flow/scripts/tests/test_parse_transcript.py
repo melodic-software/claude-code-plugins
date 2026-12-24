@@ -5,6 +5,7 @@ import subprocess
 import sys
 from collections.abc import Mapping
 from pathlib import Path
+from typing import Any
 
 SCRIPT = Path(__file__).parents[1] / "parse_transcript.py"
 SESSION_ID = "test-session"
@@ -23,24 +24,26 @@ def _run_script(session_id: str, base_path: str) -> subprocess.CompletedProcess[
     return _run_multi([session_id, base_path])
 
 
-def _run_events(tmp_path: Path, events: list[dict]) -> subprocess.CompletedProcess[str]:
+def _run_events(
+    tmp_path: Path, events: list[dict[str, Any]]
+) -> subprocess.CompletedProcess[str]:
     (tmp_path / f"{SESSION_ID}.jsonl").write_text(
         "\n".join(json.dumps(event) for event in events) + "\n"
     )
     return _run_script(SESSION_ID, str(tmp_path))
 
 
-def _events_data(tmp_path: Path, events: list[dict]) -> dict:
+def _events_data(tmp_path: Path, events: list[dict[str, Any]]) -> dict[str, Any]:
     result = _run_events(tmp_path, events)
     result.check_returncode()
     return json.loads(result.stdout)["data"]
 
 
-def _run_with_event(tmp_path: Path, event: dict) -> dict:
+def _run_with_event(tmp_path: Path, event: dict[str, Any]) -> dict[str, Any]:
     return _events_data(tmp_path, [event])
 
 
-def _sessions_output(base: Path, *session_args: str) -> dict:
+def _sessions_output(base: Path, *session_args: str) -> dict[str, Any]:
     result = _run_multi(["--sessions", *session_args, "--base", str(base)])
     result.check_returncode()
     return json.loads(result.stdout)
@@ -238,7 +241,7 @@ def test_except_syntax_handles_non_string_timestamp(tmp_path: Path) -> None:
     assert data["turn_durations"]["count"] == 0
 
 
-def test_turn_durations_derived_from_assistant_timestamps(tmp_path):
+def test_turn_durations_derived_from_assistant_timestamps(tmp_path: Path):
     events = [
         {
             "type": "assistant",
@@ -669,7 +672,7 @@ def test_legacy_positional_still_works(tmp_path):
 
 def test_plugin_usage_counts_plugin_skills_only(tmp_path):
 
-    def skill(name):
+    def skill(name: str) -> dict[str, Any]:
         block = {"type": "tool_use", "name": "Skill", "input": {"skill": name}}
         return {"type": "assistant", "message": {"content": [block]}}
 
@@ -688,7 +691,7 @@ def test_plugin_usage_counts_user_typed_commands(tmp_path):
             f"<command-message>x</command-message>\n<command-name>{name}</command-name>"
         )
 
-    def user(content):
+    def user(content: str | list[dict[str, str]]) -> dict[str, Any]:
         return {"type": "user", "message": {"content": content}}
 
     events = [

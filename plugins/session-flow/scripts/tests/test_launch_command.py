@@ -51,7 +51,7 @@ def command_line(output, prefix):
     return commands[0]
 
 
-def emitted_command(path, shell, *args):
+def emitted_command(path: Path, shell: str, *args: str) -> tuple[str, str]:
     emitted = run("emit", str(path), "--shell", shell, *args)
     assert emitted.returncode == 0, err(emitted)
     prefix = {"posix": "cd ", "powershell": "Set-Location "}[shell]

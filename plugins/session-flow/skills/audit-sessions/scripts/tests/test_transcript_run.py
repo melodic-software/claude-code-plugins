@@ -88,12 +88,16 @@ def data_dir(tmp_path: Path) -> str:
 NO_WAIT = {"limits": {"lock_timeout_s": 0}}
 
 
-def lock_options(tmp_path: Path) -> dict:
+def lock_options(tmp_path: Path) -> dict[str, str]:
     return {"lock_name": f"transcript-run-test-{os.getpid()}-{tmp_path.name}"}
 
 
 def read_local(
-    config: Path, tmp_path: Path, fingerprints: Iterable[dict] = (), **options: Any
+    config: Path,
+    tmp_path: Path,
+    fingerprints: Iterable[dict[str, Any]] = (),
+    /,
+    **options: Any,
 ) -> transcript_run.RemoteRead:
     return transcript_run.read_remote(
         entry(config, None),
