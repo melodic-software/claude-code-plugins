@@ -24,6 +24,7 @@ import babysit_gh as gh
 import babysit_gh_transport as gh_transport
 import babysit_review_evidence as review_evidence
 import diff_risk
+from lane_runs_fake import answering, lane_listing
 
 HERE = pathlib.Path(__file__).resolve().parent
 FIXTURE = HERE / "fixtures" / "lane_runs" / "run_and_latest_attempt.json"
@@ -102,13 +103,8 @@ class LaneRunCase(unittest.TestCase):
 
     def answers(self, run: dict[str, Any]) -> dict[str, Any]:
         base = f"repos/{REPO}/actions/runs/{run['id']}"
-        listing = (
-            f"repos/{REPO}/actions/workflows/pr-review-hosted.yml/runs"
-            f"?branch={run['head_branch'].replace('/', '%2F')}"
-            "&event=pull_request&per_page=100"
-        )
         return {
-            listing: [{"workflow_runs": [run]}],
+            lane_listing(REPO, run["head_branch"]): [{"workflow_runs": [run]}],
             base: run,
             f"{base}/attempts/1/jobs?per_page=100": [{"jobs": self.jobs}],
             f"repos/{REPO}/check-runs/22/annotations?per_page=100": [self.annotations],
@@ -122,19 +118,13 @@ class LaneRunCase(unittest.TestCase):
         reads: list[str] | None = None,
     ) -> tuple[list[dict[str, Any]], list[str]]:
         run = run or self.run
-        answers = self.answers(run)
         reads = [] if reads is None else reads
-
-        def fake(args: list[str]) -> Any:
-            reads.append(args[1])
-            if args[1] not in answers:
-                raise RuntimeError(f"gh: Not Found (HTTP 404) {args[1]}")
-            return copy.deepcopy(answers[args[1]])
-
         env = {"BABYSIT_RUN_CACHE": str(cache)} if cache else {}
         with (
             mock.patch.dict("os.environ", env),
-            mock.patch.object(gh_transport, "gh_json", side_effect=fake),
+            mock.patch.object(
+                gh_transport, "gh_json", side_effect=answering(self.answers(run), reads)
+            ),
         ):
             if not cache:
                 os.environ.pop("BABYSIT_RUN_CACHE", None)
