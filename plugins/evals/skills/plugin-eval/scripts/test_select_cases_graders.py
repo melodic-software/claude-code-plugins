@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_classifier.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/grader_proof.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/scripts/case_skills.py
+# test-scope: plugins/evals/skills/plugin-eval/scripts/select-cases.py plugins/evals/skills/plugin-eval/scripts/select_classifier.py plugins/evals/skills/plugin-eval/scripts/select_mapping.py plugins/evals/skills/plugin-eval/scripts/grader_proof.py plugins/evals/skills/plugin-eval/scripts/eval_visibility.py plugins/evals/skills/plugin-eval/scripts/suite_refs.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/evals/skills/validate/scripts/empty-bunfig.toml plugins/evals/scripts/case_skills.py
 import json
 import os
 import shutil
@@ -12,7 +12,7 @@ from unittest import mock
 import select_test_helpers
 
 HELPERS: Any = select_test_helpers
-VALIDATE_SCRIPTS = HELPERS.SCRIPT.parents[2] / "validate" / "scripts"
+BUN_CONFIG = HELPERS.SCRIPT.parents[2] / "validate" / "scripts" / "empty-bunfig.toml"
 
 CASE = "plugins/demo/evals/greets/"
 YAML = CASE + "case.yaml"
@@ -65,10 +65,15 @@ class SampleProvenGraderTest(unittest.TestCase):
         self.repo = Path(temp.name).resolve() / "repo"
         self.bin = self.repo.parent / "bin"
         self.bin.mkdir()
-        for name, program in (("git", "git"), ("node", "node"), ("bun", "node")):
+        bun = 'pwd >"$0.log"\nprintf "%s\\n" "$1" >>"$0.log"\nshift\n'
+        for name, program, before in (
+            ("git", "git", ""),
+            ("node", "node", ""),
+            ("bun", "node", bun),
+        ):
             path = self.bin / name
             path.write_text(
-                f'#!/bin/sh\npwd >"$0.cwd"\nexec "{shutil.which(program)}" "$@"\n',
+                f'#!/bin/sh\n{before}exec "{shutil.which(program)}" "$@"\n',
                 encoding="utf-8",
             )
             path.chmod(0o755)
@@ -156,9 +161,14 @@ class SampleProvenGraderTest(unittest.TestCase):
                 self.edit(rel_path, *edit)
                 self.samples(name, data)
                 self.assert_no_run()
-        self.assertEqual(
-            str(VALIDATE_SCRIPTS), (self.bin / "bun.cwd").read_text().strip()
-        )
+
+    def test_bun_starts_in_the_callers_folder_without_its_bunfig(self) -> None:
+        self.fix()
+        self.assert_no_run()
+        folder, option = (self.bin / "bun.log").read_text().splitlines()
+        self.assertEqual(Path.cwd().resolve(), Path(folder).resolve())
+        self.assertEqual(f"--config={BUN_CONFIG}", option)
+        self.assertEqual("", BUN_CONFIG.read_text(encoding="utf-8"))
 
     def test_samples_that_do_not_prove_the_change_keep_the_run(self) -> None:
         hello = {"answer": "hello"}

@@ -332,6 +332,7 @@ PY_ONLY_GROUPS = (
 BRACE_QUANTIFIER = re.compile(r"\{[0-9]+(?:,[0-9]*)?\}")
 
 JS_ENGINES = ("node", "bun")
+ENGINE_OPTIONS = {"bun": [f"--config={Path(__file__).with_name('empty-bunfig.toml')}"]}
 NODE_TIMEOUT_SECONDS = 30
 NODE_PROBE = r"""
 let raw = "";
@@ -1755,13 +1756,12 @@ def run_node_probe(jobs, engine="node"):
         return None, None
     try:
         done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
-            [executable, "-e", NODE_PROBE],
+            [executable, *ENGINE_OPTIONS.get(engine, ()), "-e", NODE_PROBE],
             input=json.dumps(jobs),
             capture_output=True,
             text=True,
             encoding="utf-8",
             timeout=NODE_TIMEOUT_SECONDS,
-            cwd=Path(__file__).resolve().parent if engine == "bun" else None,
         )
         if done.returncode != 0:
             return None, (
