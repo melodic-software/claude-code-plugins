@@ -8,6 +8,8 @@ FAILED=0
 CASE_NUM=0
 # shellcheck source=test-helpers.sh
 source "$SCRIPT_DIR/test-helpers.sh"
+# shellcheck source=plugin-records-test-fixtures.sh
+source "$SCRIPT_DIR/plugin-records-test-fixtures.sh" || exit 2
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not available"
 
@@ -22,69 +24,7 @@ mkdir -p "$STUB_DIR"
 STATE="$TEST_TMPDIR/state.json"
 LOG="$TEST_TMPDIR/calls.log"
 
-cat >"$STUB_DIR/claude" <<'STUB'
-#!/usr/bin/env bash
-set -uo pipefail
-printf '%s\n' "$*" >>"$STUB_CALL_LOG"
-
-stub_native_pwd() {
-  local p
-  p="$(pwd -W 2>/dev/null)" || p=""
-  [[ -n "$p" ]] || p="$(pwd -P 2>/dev/null)" || p="$PWD"
-  printf '%s' "$p"
-}
-stub_key() {
-  local p="${1//\\//}"
-  while [[ "$p" == */ && ${#p} -gt 1 ]]; do p="${p%/}"; done
-  printf '%s' "$p" | tr '[:upper:]' '[:lower:]'
-}
-
-if [[ "${1:-}" == "plugin" && "${2:-}" == "list" ]]; then
-  jq -c '{installed: .}' "$STUB_STATE"
-  exit 0
-fi
-
-if [[ "${1:-}" == "plugin" && "${2:-}" == "uninstall" ]]; then
-  id="${3:-}"
-  scope=""
-  shift 3
-  while [[ $# -gt 0 ]]; do
-    case "$1" in
-    -s | --scope)
-      scope="${2:-}"
-      shift 2
-      ;;
-    *) shift ;;
-    esac
-  done
-  here="$(stub_key "$(stub_native_pwd)")"
-  hit="$(jq -r --arg id "$id" --arg here "$here" --arg scope "$scope" '
-    map(select(.id == $id and .scope == $scope
-      and ((.projectPath // "") | gsub("\\\\"; "/") | ascii_downcase | sub("/$"; "")) == $here))
-    | length' "$STUB_STATE")"
-  if [[ ( "$scope" == "project" || "$scope" == "local" ) && "$hit" -gt 0 ]]; then
-    tmp="$(mktemp)"
-    jq --arg id "$id" --arg here "$here" --arg scope "$scope" '
-      map(select((.id == $id and .scope == $scope
-        and ((.projectPath // "") | gsub("\\\\"; "/") | ascii_downcase | sub("/$"; "")) == $here) | not))
-    ' "$STUB_STATE" >"$tmp" && mv "$tmp" "$STUB_STATE"
-    # The reported side effect: a project-scope uninstall also rewrites the
-    # cwd's .claude/settings.json, dropping entries and unrelated settings.
-    if [[ "${STUB_REWRITE_SETTINGS:-0}" == 1 ]]; then
-      mkdir -p .claude
-      printf '{\n  "enabledPlugins": {}\n}\n' >.claude/settings.json
-    fi
-    printf 'Successfully uninstalled plugin: %s (scope: %s)\n' "$id" "$scope"
-    exit 0
-  fi
-  printf 'Failed to uninstall plugin "%s": Plugin "%s" is installed in user scope, not project. Use --scope user to uninstall.\n' "$id" "$id" >&2
-  exit 1
-fi
-
-printf 'stub: unhandled: %s\n' "$*" >&2
-exit 64
-STUB
-chmod +x "$STUB_DIR/claude"
+write_claude_stub "$STUB_DIR"
 
 RC=0
 OUT=""
