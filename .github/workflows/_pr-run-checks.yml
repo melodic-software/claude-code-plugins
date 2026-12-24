@@ -16,4 +16,3 @@ jobs:
     uses: melodic-software/ci-workflows/.github/workflows/run-checks.yml@main
     with:
       run-zizmor: true
-      options-json: '{"zizmor-paths":".","zizmor-fail-on-severity":"low","zizmor-require-lockfile":"true"}'

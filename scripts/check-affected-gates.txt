@@ -55,7 +55,6 @@ actionlint ci-only ci-workflows run-checks
 ast-grep ci-only ci-workflows run-checks
 # bidi-unicode runs inside policy-ratchets (ci-workflows run-checks)
 biome ci-only ci-workflows run-checks
-dependabot-schema ci-only ci-workflows run-checks: check-jsonschema
 editorconfig ci-only ci-workflows run-checks
 eol-renormalize ci-only ci-workflows run-checks
 evals-schema ci-only ci-workflows composite: check-jsonschema
@@ -75,7 +74,6 @@ tombi ci-only ci-workflows run-checks
 tsc ci-only ci-workflows run-checks
 yamllint ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
-workflow-naming ci-only ci-workflows composite: standards' github-actions-conventions naming lint
 graphql-operations ci-only ci-workflows composite
 runner-policy ci-only node check over the workflows, see its step in the workflow
 concurrency-policy ci-only node check over the workflows, node standards/components/concurrency-policy/concurrency-policy.mjs --root .

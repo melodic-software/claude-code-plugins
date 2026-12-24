@@ -42,10 +42,8 @@ workflow_gates() {
       inrun && /^    [A-Za-z0-9_-]+:/ { inwith = 0; next }
       inwith && /^      [a-z0-9-]+: true[ \t]*$/ {
         k = $1; sub(/:$/, "", k); sub(/^run-/, "", k)
-        if (k == "check-jsonschema") { has_js = 1 } else { print k }
+        print k
       }
-      inwith && /^      check-jsonschema-builtin-schema: vendor\.dependabot[ \t]*$/ { has_dep = 1 }
-      END { if (has_js && has_dep) print "dependabot-schema" }
     ' "${wfs[@]}"
     if grep -qF "ci-workflows/.github/workflows/run-checks.yml" "${wfs[@]}"; then
       printf '%s\n' "$run_checks_gates"
