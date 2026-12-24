@@ -73,8 +73,7 @@ function Add-NestedTokens {
         if ($n -is [System.Management.Automation.Language.VariableToken]) {
             $Out.Add('InterpolatedVariable')
             $Out.Add('$' + $n.VariablePath.UserPath)
-        }
-        else {
+        } else {
             $Out.Add($n.Kind.ToString())
             $Out.Add($n.Text)
         }
@@ -103,8 +102,7 @@ foreach ($p in $Path) {
                     $t.Extent.StartLineNumber, $t.Extent.EndLineNumber,
                     $t.Extent.StartColumnNumber, $t.Text))
             $sp.Add([int[]]@($t.Extent.StartOffset, $t.Extent.EndOffset))
-        }
-        elseif ($t -is [System.Management.Automation.Language.StringExpandableToken]) {
+        } elseif ($t -is [System.Management.Automation.Language.StringExpandableToken]) {
             Add-NestedTokens $nested (($i - 2) / 2) $t
         }
     }
