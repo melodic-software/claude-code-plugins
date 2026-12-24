@@ -357,6 +357,107 @@ class ReadConfigAt(unittest.TestCase):
                 config_fake(self, f"{block}{indent}{key}: 1\n")
                 self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
 
+    def test_a_changed_limit_out_of_range_is_kept_with_a_note(self) -> None:
+        for name in ("lines", "files"):
+            setting = f"merge.diff-check.max-changed-{name}"
+            for value, noted in (
+                (0, True),
+                (1, False),
+                (MAX_COUNT, False),
+                (MAX_COUNT + 1, True),
+            ):
+                with self.subTest(setting=setting, value=value):
+                    config_fake(
+                        self,
+                        "merge:\n  rung: C2\n  diff-check:\n"
+                        f"    max-changed-{name}: {value}\n",
+                    )
+                    config = policy.read_config_at(REPO, SHA)
+                    self.assertEqual(config.rung, "C2")
+                    self.assertEqual(getattr(config, f"max_changed_{name}"), value)
+                    start = f"{setting} '{value}' is not a whole number from 1 to "
+                    self.assertEqual(
+                        [note.startswith(start) for note in config.notes],
+                        [True] * noted,
+                    )
+
+    def test_every_other_note_names_the_file_and_a_fix_that_clears_it(self) -> None:
+        merge, diff = "merge:\n  ", "merge:\n  diff-check:\n    "
+        dependabot = "merge:\n  dependabot:\n    "
+        status = (
+            "models:\n  issue-status:\n    field-id: 1\n"
+            '    options:\n      "2": ready\n    order:\n      - '
+        )
+        for setting, bad, fix, good in (
+            ("merge.rung", f"{merge}rung: C9", "write one", f"{merge}rung: merge"),
+            (
+                "merge.report-only",
+                f"{merge}report-only: yes",
+                "write one of those values",
+                f"{merge}report-only: true",
+            ),
+            (
+                "merge.pin-hold",
+                f"{merge}pin-hold: maybe",
+                "write one of those values",
+                f"{merge}pin-hold: true",
+            ),
+            (
+                "merge.dependabot.mode",
+                f"{dependabot}mode: on",
+                "write one of those values",
+                f"{dependabot}mode: enforce",
+            ),
+            (
+                "merge.earlier-fail-supersede",
+                f"{merge}earlier-fail-supersede: carry",
+                "write one of those values",
+                f"{merge}earlier-fail-supersede: same-change-carries",
+            ),
+            (
+                "merge.lane-prs",
+                f"{merge}lane-prs: sometimes",
+                "write one of those values",
+                f"{merge}lane-prs: gate",
+            ),
+            (
+                "merge.synced-copy.apps",
+                f"{merge}synced-copy:\n    apps: [sync-app]",
+                "list only account ids",
+                f"{merge}synced-copy:\n    apps: [42]",
+            ),
+            (
+                "merge.queue-ejection-infra-causes",
+                f"{merge}queue-ejection-infra-causes: [flaky]",
+                "keep only names from that list",
+                f"{merge}queue-ejection-infra-causes: [rate-limit]",
+            ),
+            (
+                "merge.diff-check.floor-paths",
+                f"{diff}floor-paths:\n      - glob: a",
+                "give each row only a glob, a class (enforcement, gate or trust) and, "
+                "with class gate, author-lift (true or false),",
+                f"{diff}floor-paths:\n      - glob: a\n        class: trust",
+            ),
+            (
+                "models.issue-status",
+                f"{status}later",
+                "correct that part of models.issue-status",
+                f"{status}ready",
+            ),
+        ):
+            with self.subTest(setting=setting):
+                config_fake(self, f"{bad}\n")
+                (note,) = policy.read_config_at(REPO, SHA).notes
+                self.assertTrue(note.startswith(f"{setting} "), note)
+                self.assertIn(f". To fix it, {fix}", note)
+                self.assertIn(
+                    f"{setting} in {policy.CONFIG_PATH} on the default branch", note
+                )
+                self.assertIn(" Not a fix: removing the setting, or ", note)
+                config_fake(self, f"{good}\n")
+                self.assertEqual(policy.read_config_at(REPO, SHA).notes, ())
+
     def test_a_number_with_a_leading_zero_is_told_to_drop_it(self) -> None:
         for setting in ("max-in-flight", "max-verify-fails"):
             with self.subTest(setting=setting):
@@ -756,6 +857,17 @@ class IssueStatusConfigRead(unittest.TestCase):
             failed = policy._issue_status_config(text)
         assert failed is not None
         self.assertIn("no awk", failed.error or "")
+        with mock.patch.object(
+            config_read._yaml, "_issue_status_config", return_value=failed
+        ):
+            (note,) = config_read.read_config_at(
+                REPO,
+                SHA,
+                lambda path, _sha: text if path == policy.CONFIG_PATH else None,
+            ).notes
+        self.assertIn(f"models.issue-status in {policy.CONFIG_PATH} could not", note)
+        self.assertIn("no awk", note)
+        self.assertIn("run the gate again. Not a fix: ", note)
         again = policy._issue_status_config(text)
         assert again is not None
         self.assertFalse(again.error)

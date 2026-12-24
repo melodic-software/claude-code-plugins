@@ -24,7 +24,7 @@ from babysit_merge_policy_models import (
     PipelineConfig,
 )
 from babysit_util import is_json_object
-from diff_risk import FLOOR_ROW_CLASSES, MAX_COUNT, FloorRowError
+from diff_risk import AUTHOR_REVIEW_CLASSES, FLOOR_ROW_CLASSES, MAX_COUNT, FloorRowError
 
 
 def _file_at(
@@ -100,6 +100,11 @@ def rung_code(value: str | None) -> str | None:
     return _types.RUNG_NAMES.get(value or "", value)
 
 
+def _or(names: Collection[str]) -> str:
+    *others, last = sorted(names)
+    return f"{', '.join(others)} or {last}" if others else last
+
+
 @dataclass
 class _ConfigParser:
     text: str
@@ -116,22 +121,45 @@ class _ConfigParser:
             return ""
         return value
 
+    def note(self, key: str, found: str, fix: str, not_a_fix: str) -> None:
+        self.notes.append(
+            f"{key} {found}. To fix it, {fix} {key} in {_types.CONFIG_PATH} on the "
+            "default branch, then update the pull request from that branch. "
+            f"Not a fix: removing the setting, or {not_a_fix} to pass one change."
+        )
+
+    def note_number(self, key: str, value: str, problem: str) -> None:
+        self.note(
+            key,
+            f"{value!r} {problem}",
+            "write such a number, in digits with no leading zero, for",
+            "a number raised",
+        )
+
+    def note_choice(self, key: str, value: str, problem: str) -> None:
+        self.note(
+            key,
+            f"{value!r} {problem}",
+            "write one of those values for",
+            "a value picked",
+        )
+
     def switch(self, key: str) -> bool:
         value = self.scalar(key)
         if value not in (None, "true", "false"):
-            self.notes.append(f"{key} {value!r} is not true or false")
+            self.note_choice(key, value, "is not true or false")
         return value not in (None, "false")
 
     def hold(self, key: str) -> bool:
         value = self.scalar(key)
         if value is not None and value not in _types._YAML_BOOLEANS:
-            self.notes.append(f"{key} {value!r} is not true or false")
+            self.note_choice(key, value, "is not true or false")
         return _types.hold_switch(key, value)
 
     def choice(self, key: str, allowed: tuple[str, ...], problem: str) -> str:
         value = self.scalar(key) or allowed[0]
         if value not in allowed:
-            self.notes.append(f"{key} {value!r} {problem}")
+            self.note_choice(key, value, problem)
             return allowed[0]
         return value
 
@@ -146,20 +174,23 @@ class _ConfigParser:
         self.note_number(key, value, problem)
         return None
 
-    def note_number(self, key: str, value: str, problem: str) -> None:
-        self.notes.append(
-            f"{key} {value!r} {problem}. To fix it, write such a number, in digits "
-            f"with no leading zero, for {key} in {_types.CONFIG_PATH} on the default "
-            "branch, then update the pull request from that branch. Not a fix: "
-            "removing the setting, or a number raised to pass one change."
-        )
+    def changed_limit(self, key: str) -> str | None:
+        problem = f"is not a whole number from 1 to {MAX_COUNT}"
+        value = self.bounded(key, r"[0-9]+", None, problem)
+        if value is not None and not 1 <= int(value) <= MAX_COUNT:
+            self.note_number(key, value, problem)
+        return value
 
     def app_ids(self, key: str, consequence: str) -> tuple[int, ...]:
         ids = self.values[key]
         if all(re.fullmatch(r"[1-9][0-9]*", i) for i in ids):
             return tuple(int(i) for i in ids)
-        self.notes.append(
-            f"{key} {ids!r} holds an entry that is not an account id; {consequence}"
+        self.note(
+            key,
+            f"{ids!r} holds an entry that is not an account id, so {consequence}",
+            "list only account ids, as `gh api 'users/<app>[bot]' --jq .id` prints "
+            "them, for",
+            "an id added",
         )
         return ()
 
@@ -167,20 +198,13 @@ class _ConfigParser:
     def rung_and_diff(self) -> tuple[str, str | None, str | None, Any]:
         rung = rung_code(self.scalar("merge.rung")) or "off"
         if rung not in _types.RUNG_RANK:
-            self.notes.append(
-                f"merge.rung {rung!r} is not off, merge (C2) or merge-reviewed (C3)"
-            )
+            self.note_choice("merge.rung", rung, "is not off, merge or merge-reviewed")
             rung = "off"
         count_keys = (
             "merge.diff-check.max-changed-lines",
             "merge.diff-check.max-changed-files",
         )
-        lines, files = (
-            self.bounded(
-                key, r"[0-9]+", None, f"is not a whole number from 1 to {MAX_COUNT}"
-            )
-            for key in count_keys
-        )
+        lines, files = (self.changed_limit(key) for key in count_keys)
         if any(
             count is None and self.scalar(key) is not None
             for key, count in zip(count_keys, (lines, files), strict=True)
@@ -189,7 +213,14 @@ class _ConfigParser:
         try:
             floor_paths = _yaml.floor_paths_in(self.text)
         except FloorRowError as exc:
-            self.notes.append(f"merge.diff-check.floor-paths: {exc}")
+            self.note(
+                _types.FLOOR_PATHS_KEY,
+                f"cannot be read ({exc}), so merge.rung is off",
+                f"give each row only a glob, a class ({_or(FLOOR_ROW_CLASSES)}) and, "
+                f"with class {_or(AUTHOR_REVIEW_CLASSES)}, author-lift (true or "
+                "false), for",
+                "a row dropped or loosened",
+            )
             rung, floor_paths = "off", ()
         return rung, lines, files, floor_paths
 
@@ -255,9 +286,11 @@ def _infra_causes(parser: _ConfigParser) -> tuple[str, ...]:
         return known
     named = parser.values["merge.queue-ejection-infra-causes"]
     if unknown := [c for c in named if c not in known]:
-        parser.notes.append(
-            f"merge.queue-ejection-infra-causes {unknown!r} is not among "
-            f"{list(known)!r}; those ejections count"
+        parser.note(
+            "merge.queue-ejection-infra-causes",
+            f"{unknown!r} is not among {list(known)!r}, so those ejections count",
+            "keep only names from that list for",
+            "a cause added",
         )
     return tuple(c for c in named if c in known)
 
@@ -267,9 +300,11 @@ def _supersede(parser: _ConfigParser) -> str:
     if supersede is None:
         return LATEST_PASS
     if supersede not in EARLIER_FAIL_SUPERSEDE_MODES:
-        parser.notes.append(
-            f"merge.earlier-fail-supersede {supersede!r} is not "
-            f"{LATEST_PASS} or {SAME_CHANGE_CARRIES}; an earlier FAIL carries"
+        parser.note_choice(
+            "merge.earlier-fail-supersede",
+            supersede,
+            f"is not {LATEST_PASS} or {SAME_CHANGE_CARRIES}, so an earlier FAIL "
+            "carries",
         )
         return SAME_CHANGE_CARRIES
     return supersede
@@ -282,7 +317,7 @@ def _count_text(value: str | None) -> int | None:
 def _lane_prs(parser: _ConfigParser) -> str | None:
     lane_prs = parser.scalar("merge.lane-prs") or "native"
     if lane_prs not in _models.LANE_PRS_MODES:
-        parser.notes.append(f"merge.lane-prs {lane_prs!r} is not native or gate")
+        parser.note_choice("merge.lane-prs", lane_prs, "is not native or gate")
         return None
     return lane_prs
 
@@ -290,7 +325,21 @@ def _lane_prs(parser: _ConfigParser) -> str | None:
 def _issue_status(parser: _ConfigParser) -> IssueStatusConfig | None:
     issue_status: IssueStatusConfig | None = _yaml._issue_status_config(parser.text)
     if issue_status is not None and issue_status.error:
-        parser.notes.append(f"{issue_status.error}; every linked issue is held")
+        key = _models.ISSUE_STATUS_KEY
+        invalid = issue_status.error.removeprefix(f"{key}: ")
+        if invalid == issue_status.error:
+            parser.notes.append(
+                f"{key} in {_types.CONFIG_PATH} could not be read: {invalid}; every "
+                "linked issue is held. To fix it, clear that error and run the gate "
+                "again. Not a fix: removing the setting."
+            )
+        else:
+            parser.note(
+                key,
+                f"is not valid ({invalid}), so every linked issue is held",
+                "correct that part of",
+                "a state renamed or dropped",
+            )
     return issue_status
 
 
