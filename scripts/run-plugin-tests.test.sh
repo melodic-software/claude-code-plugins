@@ -242,16 +242,6 @@ count_overlaps() {
   done
   printf '%s' "$count"
 }
-assert_serial_first() {
-  local label="$1" serial_prefix="$2" serial_last parallel_first
-  serial_last="$(grep -n "^PASS: $serial_prefix" <<<"$RUN_OUTPUT" | tail -n 1 | cut -d: -f1)"
-  parallel_first="$(grep -n '^PASS: plugins/p' <<<"$RUN_OUTPUT" | head -n 1 | cut -d: -f1)"
-  if [[ -n "$serial_last" && -n "$parallel_first" ]] && ((serial_last < parallel_first)); then
-    ok "$label"
-  else
-    fail "$label: serial last line $serial_last, parallel first line $parallel_first"
-  fi
-}
 for name in p1 p2 p3 s1 s2; do
   write_suite "$r" "plugins/$name/$name.test.sh" "$(probe_body)"
 done
@@ -273,7 +263,13 @@ if ((overlaps > 0)); then
 else
   fail "no parallel probe saw a sibling under --jobs 3; the group ran serially"
 fi
-assert_serial_first "serial suites finish before the parallel group starts" plugins/s
+serial_last="$(grep -n '^PASS: plugins/s' <<<"$RUN_OUTPUT" | tail -n 1 | cut -d: -f1)"
+parallel_first="$(grep -n '^PASS: plugins/p' <<<"$RUN_OUTPUT" | head -n 1 | cut -d: -f1)"
+if [[ -n "$serial_last" && -n "$parallel_first" ]] && ((serial_last < parallel_first)); then
+  ok "serial suites finish before the parallel group starts"
+else
+  fail "serial suites did not all finish before the parallel group (serial last line $serial_last, parallel first line $parallel_first)"
+fi
 block_defects="$(awk '
   /^=== plugins\/.*\.test\.sh ===$/ { suite = $2; sub(/^plugins\/.*\//, "", suite); inblock = 1; tok = ""; next }
   inblock && tok == "" && /^::stop-commands::[0-9a-f]+$/ && length($0) == 49 { tok = substr($0, 18); next }
@@ -305,7 +301,13 @@ if ((sel_overlaps > 0)); then
 else
   fail "no selected parallel probe saw a sibling; --suites-from collapsed the group to serial"
 fi
-assert_serial_first "the selected serial suite finishes before the selected parallel group starts" plugins/s1
+sel_serial_last="$(grep -n '^PASS: plugins/s1' <<<"$RUN_OUTPUT" | tail -n 1 | cut -d: -f1)"
+sel_parallel_first="$(grep -n '^PASS: plugins/p' <<<"$RUN_OUTPUT" | head -n 1 | cut -d: -f1)"
+if [[ -n "$sel_serial_last" && -n "$sel_parallel_first" ]] && ((sel_serial_last < sel_parallel_first)); then
+  ok "the selected serial suite finishes before the selected parallel group starts"
+else
+  fail "the selected serial suite did not finish first (serial line $sel_serial_last, parallel first line $sel_parallel_first)"
+fi
 
 rm -f "$probe_dir"/overlap.* "$probe_dir"/running.*
 PLUGIN_TEST_SERIAL_LIST="$serial_list" run_runner 0 "--jobs 1 still honors the allowlist" --root "$r"
