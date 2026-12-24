@@ -54,7 +54,7 @@ drift() {
       report_edit "$copy" "has blob id $got, not the recorded $blob" "$source" "$commit"
     elif [[ "$mode" == 100755 && ! -x "$file" ]]; then
       report_restore "$copy" 'is not executable' "$source" "$commit"
-    elif [[ "$asset" != "$ENTRY" ]] && ! assets "$plugin" | grep -qxF "$asset"; then
+    elif [[ "$asset" != "$ENTRY" ]] && ! grep -qxF "$asset" < <(assets "$plugin"); then
       report_unlisted_asset "$asset"
     fi
   done <"$plugin/git-hooks/engine-source.txt"
