@@ -36,6 +36,10 @@ workflows:
         - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
         - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
         - 'melodic-software/ci-workflows@main'
+    '.github/workflows/maintenance-bump-pinned-versions.yml':
+        - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
+        - 'actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e'
+        - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-check-links-online.yml': []
     '.github/workflows/maintenance-delete-stale-branches.yml': []
     '.github/workflows/maintenance-file-dead-links.yml': []
@@ -172,12 +176,13 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-fa328f42882f1082b91a65700b70e5451a1f67d2'
+        commit: 'sha1-a599432e6398e8fcf0f07cbf83fdb9581e6f81ea'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
             - 'actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9'
             - 'actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1'
             - 'actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3'
+            - 'actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0'
             - 'actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9'
             - 'astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951'

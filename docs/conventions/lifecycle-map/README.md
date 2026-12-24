@@ -8,7 +8,7 @@ until a production repository exists. The rules each lane follows live
 in [the PR pipeline contract](../pr-pipeline/README.md) and `docs/conventions/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-23, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-24, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity, except that a
@@ -132,6 +132,7 @@ pass by hand, read-only, when the backlog has grown.
 | File upstream drift (`maintenance-file-upstream-drift-issues.yml`) | own run | tracker | no | schedule, daily; `workflow_dispatch` | vendored copies | one `Review upstream drift in <id>` issue per upstream, opened, updated or closed | 9 runs, median 3.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Check links online (`maintenance-check-links-online.yml`) | own run | runner | no | schedule, weekly; `workflow_dispatch` | repository files; lychee settings | job summary; dead-links artifact | 4 runs, median 13.6 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | File dead links (`maintenance-file-dead-links.yml`) | own run after `maintenance-check-links-online.yml` | tracker | no | the link check completes on main | dead-links artifact | one rollup issue, opened, rewritten, closed or reopened | 4 runs, median 1.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| Bump pinned versions (`maintenance-bump-pinned-versions.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | `.github/version-bump/policy.yaml`; upstream releases; the `standards` cooldown policy | one pull request per tool or group on `version-bump/<name>`; `version-bump-results` artifact | no runs yet | none: no model |
 | Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact | 7 runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Monitor merge-queue signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, every 2 hours; `workflow_dispatch` | `docs/conventions/pr-pipeline.yaml`; trusted-actors list; open PRs and `.changes/` fragments | stale release PR and unconsumed fragment blocker issues; stranded PR escalations | no runs yet | none: no model |
 | Scan code with CodeQL (`maintenance-scan-codeql.yml`) | own run | runner | no | schedule, daily; `workflow_dispatch` | `main` HEAD and last scan age; central `codeql-config.yaml` | CodeQL SARIF analysis upload (skips when unchanged and fresh) | no runs yet | none: no model |
