@@ -1,3 +1,5 @@
+# test-scope: plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/check-rollup.jq
+
 from __future__ import annotations
 
 import pathlib
