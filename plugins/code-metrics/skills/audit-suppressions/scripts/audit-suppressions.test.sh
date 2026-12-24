@@ -331,6 +331,8 @@ assert_contains "a wildcard with no reason: its replacement and the reason are a
 assert_contains "a code range with a reason: its replacement is asked for" "$(field "$SFILE" y.sh:1 7)" \
   'Replace the wildcard `SC1090-SC1099` with the rule ids the stated reason is about'
 assert_contains "the report table shows the wildcard" "$out" '| y.sh | 1 | shellcheck | SC2086, SC1090-SC1099 | no |'
+assert_eq "a candidate carries the wildcard beside the rule ids" "['SC2086'] ['all'] False" \
+  "$(cd "$S" && bash "$SCRIPT" --unattended --json --all | doc_field '" ".join("%s %s %s" % (c["metrics"]["rules"], c["metrics"]["wildcards"], c["metrics"]["justified"]) for c in d["candidates"] if c["locations"][0]["path"] == "x.sh")')"
 
 printf '%s\n' '// biome-ignore lint/style/noVar: generated' >"$S/q.js"
 printf '%s\n' '-- Generated.' '-- stylua: ignore' >"$S/r.lua"
