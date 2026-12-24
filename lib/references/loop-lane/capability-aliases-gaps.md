@@ -7,24 +7,24 @@
   1. **Reviewer floor.** Lanes need a reviewer at least as capable as the executor it checks (the
      fixed rules in [capability-tiers.md](capability-tiers.md); see
      [advisor tool: model compatibility](https://platform.claude.com/docs/en/agents-and-tools/tool-use/advisor-tool#model-compatibility)).
-     The launch benchmarks place Haiku 5.5 well below the models the strong and balanced tiers bind, so
+     The launch benchmarks place Haiku 5.5 well below the models the strong and balanced tiers bind, so <!-- literal-ban: allow model-version false-positive: release-specific exclusion record names exact evaluated model version -->
      a Haiku reviewer fails the floor against every lane tier's executor.
-  2. **Early stop and unverified completion.** The prompting guide records Haiku 5.5 stopping
+  2. **Early stop and unverified completion.** The prompting guide records Haiku 5.5 stopping <!-- literal-ban: allow model-version false-positive: release-specific exclusion record names exact evaluated model version -->
      early under a long agent prompt and reporting code changes done without running a check
      (see [prevent early stopping](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#prevent-early-stopping-in-long-agent-prompts)
      and [tell coding agents to verify](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-haiku-5-5#tell-coding-agents-to-verify-their-changes)).
      Unattended lanes rely on a worker finishing and checking its own work.
-  3. **Over-refusal.** The system card reports Haiku 5.5 over-refusing more than any other model
+  3. **Over-refusal.** The system card reports Haiku 5.5 over-refusing more than any other model <!-- literal-ban: allow model-version false-positive: release-specific exclusion record names exact evaluated model version -->
      it tested in its automated agentic behavioral audit
      ([system card](https://www.anthropic.com/claude-haiku-5-5-system-card), section 6.2.2). A
      lane cannot tell a refusal from a stall without a human.
-  4. **Provider alias.** `haiku` resolves to Haiku 5.5 only on the Anthropic API and to Haiku 4.5 on
+  4. **Provider alias.** `haiku` resolves to Haiku 5.5 only on the Anthropic API and to Haiku 4.5 on <!-- literal-ban: allow model-version false-positive: release-specific provider alias discrepancy names exact model versions -->
      the other providers (see [Model aliases](https://code.claude.com/docs/en/model-config#model-aliases)),
      so one binding would not mean one model across operators.
   - **As of:** 2026-10-10.
   - **Recheck trigger:** a Haiku role passes this repository's routing eval
     ([#6901](https://github.com/melodic-software/claude-code-plugins/issues/6901)), a revised
-    Haiku 5.5 system card, a change to either prompting-guide section, or Haiku 4.5 retiring.
+    Haiku 5.5 system card, a change to either prompting-guide section, or Haiku 4.5 retiring. <!-- literal-ban: allow model-version false-positive: release-specific recheck trigger names exact evaluated model versions -->
 
 **Known gaps carried with the binding.** No lane detects either of these today, so each is recorded
 here rather than left as an unstated assumption:

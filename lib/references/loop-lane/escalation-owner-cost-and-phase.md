@@ -14,7 +14,7 @@ The owner's standing direction on cost and other stops (the owner's section 3), 
 
 The owner's standing direction section 10, 2026-10-29, verbatim. The code-review and security
 review lanes apply it through this repository's
-[review policy](../../review/policy.md#risk) (formerly `owner-threat-model.md`):
+[review policy](../../../docs/review/policy.md#risk) (formerly `owner-threat-model.md`):
 
 <!-- spellchecker:off -->
 > The only actors are me, our bots, our agents and our GitHub Apps. There are no outside contributors. Holds that guard against our own actors (path holds, trust-path holds, person-approval holds, bot-author holds, pin/repin ceremony) are friction, not security boundaries, and come off now.

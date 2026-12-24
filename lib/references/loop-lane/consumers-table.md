@@ -12,7 +12,7 @@ see [Bundled skills](https://code.claude.com/docs/en/skills#bundled-skills)),
 or headless via the `harness-ops` `lanes` launcher, which stores the one-line lane prompt through its `prompt_dir` interface (#480). `lanes` is a **supporting, strictly one-directional**
 launcher: it launches the lane; no lane body ever requires, imports, or degrades without
 `harness-ops`. Every mention of `lanes` in a lane body is presence-gated with the `/loop` fallback
-documented at the site, per the [seam-phrasing convention](../../../lib/references/seam-phrasing.md).
+documented at the site, per the [seam-phrasing convention](../seam-phrasing.md).
 
 **Two launch shapes, selected per invocation, and neither deprecates the other.** Supplying an interval
 (`/loop 15m …`) gives the fixed-interval shape, a cron schedule; omitting it gives the self-paced shape, with

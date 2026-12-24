@@ -1,6 +1,6 @@
 # Posting lanes and overlapping runs
 
-Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-record). Lists each lane with an external write and what prevents overlapping runs from passing a check-then-act dedupe. Read from `.github/workflows/*.yml` on the default branch. Output formatting: [`lane-output-format.md`](lane-output-format.md).
+Record for the loop-lane [confirm-then-record pattern](../../../docs/contracts/loop-lane/README.md#confirm-then-record). Lists each lane with an external write and what prevents overlapping runs from passing a check-then-act dedupe. Read from `.github/workflows/*.yml` on the default branch. Output formatting: [`lane-output-format.md`](../../../docs/contracts/loop-lane/lane-output-format.md).
 
 **Recheck trigger**: a workflow is added or changes `concurrency:` or write permissions. Marks: **concurrency** (workflow/job group), **claim** (atomic claim), **uncovered** (safe without serialization; rationale in [`posting-lanes-details.md`](posting-lanes-details.md)).
 
@@ -8,7 +8,7 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 
 | Lane (workflow) | External writes | Mark |
 | --- | --- | --- |
-| `on-*` (callers of `ci-workflows` reusable workflows) | each job's `permissions:` in its file (issue labels/comments, pushes, PR reviews/comments, merge) | concurrency: each file's per-PR, per-issue or repo-wide group ([Concurrency](../../../lib/references/pr-pipeline.md#concurrency)) |
+| `on-*` (callers of `ci-workflows` reusable workflows) | each job's `permissions:` in its file (issue labels/comments, pushes, PR reviews/comments, merge) | concurrency: each file's per-PR, per-issue or repo-wide group ([Concurrency](../pr-pipeline.md#concurrency)) |
 | `pr-check-contract` | linkage comment and label | concurrency: per PR, `cancel-in-progress: false` |
 | `pr-require-checks` | cancels superseded merge-group runs (`clean-merge-group-zombies` job) | uncovered; [details](posting-lanes-details.md#pr-require-checks) |
 | `release-generate-dependabot-changelog-fragments` | fragment commit | concurrency: `dependabot-fragments` |

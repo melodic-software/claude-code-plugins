@@ -238,7 +238,7 @@ if ((errors != 0)); then
 
 The rate-limits operable floor is inlined on purpose: an installed
 plugin cannot read a sibling plugin's files at runtime, so every consumer
-carries its own copy (docs/contracts/loop-lane/rate-limits-binding-contract.md). The
+carries its own copy (lib/references/loop-lane/rate-limits-binding-contract.md). The
 values are DECIDED in one place only:
 
   $SOURCE

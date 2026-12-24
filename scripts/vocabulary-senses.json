@@ -25,6 +25,7 @@
         {"path": "plugins/github/reference/method-ladder.md", "reason": "the github method ladder's rungs are access methods, not view forms"},
         {"phrase": "\\b(loop[- ]lane|pr[- ]pipeline)\\b.*\\brungs?\\b", "reason": "loop-lane and pr-pipeline rungs are autonomy steps, not view forms"},
         {"path": "docs/contracts/loop-lane/**", "reason": "loop-lane rungs are autonomy steps, not view forms"},
+        {"path": "lib/references/loop-lane/**", "reason": "loop-lane rungs are autonomy steps, not view forms"},
         {"path": "lib/references/pr-pipeline.md", "reason": "pr-pipeline rungs are autonomy steps, not view forms"},
         {"path": "plugins/session-flow/skills/find-handoff/**", "reason": "find-handoff's rung-N reference files name its recovery ladder's steps"},
         {"phrase": "\\b(explanation rungs?|rungs? of explanation)\\b", "reason": "the education explanation rung is a layer of explanation, not a view form"},
