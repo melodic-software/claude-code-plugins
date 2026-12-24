@@ -24,7 +24,7 @@ after(() => {
 });
 
 function fixture(files) {
-  const root = mkdtempSync(join(tmpdir(), "lane-record-"));
+  const root = mkdtempSync(join(tmpdir(), "lane's record-"));
   roots.push(root);
   for (const [path, text] of Object.entries(files)) {
     mkdirSync(dirname(join(root, path)), { recursive: true });
@@ -226,6 +226,7 @@ describe("write mode", needsGit, () => {
         const cause = `note: the organization's record was not read: bash ended with ${name}: stub. Fix: make this command exit 0, 1 or 3: bash `;
         assert.equal(stderr.includes(cause), name !== null, stderr);
         if (name === null) assert.doesNotMatch(stderr, /note: the organization/);
+        else assert.ok(stderr.includes(` --root '${root.replaceAll("'", "'\\''")}' --ref `), stderr);
       }
     });
 

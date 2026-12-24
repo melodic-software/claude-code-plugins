@@ -103,16 +103,19 @@ function flush(    i) {
     for (i = 1; i <= nb; i++) { tokens(B0[i], N[i]); tokens(B1[i], N[i]) }
     spans(B0, S0); spans(B1, S1)
   }
-  nb = 0; in_code = 0
+  nb = 0; code_run = 0
 }
-function without_globs(s,    out, at, part) {
-  out = ""
-  while ((at = index(s, "`"))) {
-    part = substr(s, 1, at - 1); s = substr(s, at + 1)
-    if (in_code && part !~ /[ \t]/) gsub(/\*/, "x", part)
-    out = out part "`"; in_code = !in_code
+function without_globs(s,    out, text, run) {
+  out = text = ""
+  while (match(s, /`+/)) {
+    text = text substr(s, 1, RSTART - 1); run = substr(s, RSTART, RLENGTH)
+    s = substr(s, RSTART + RLENGTH)
+    if (code_run && length(run) != code_run) { text = text run; continue }
+    if (code_run && text ~ /^ ?[^ \t]+ ?$/) gsub(/\*/, "x", text)
+    out = out text run; text = ""
+    code_run = code_run ? 0 : length(run)
   }
-  return out s
+  return out text s
 }
 BEGIN {
   FENCE = "^[ \t]*(([-*+]|[0-9]+[.)])[ \t]+)*(```+[^`]*|~~~.*)$"
@@ -126,7 +129,7 @@ BEGIN {
   gsub(/<[A-Za-z0-9_-]+>/, "x", line)
   if (line ~ /^[ \t\r]*$/) { flush(); in_table = 0; alone = fence == ""; if (fence != "") UNIT[NR] = unit; next }
   TEXT[NR] = line
-  if (note_structure(line)) in_code = 0
+  if (note_structure(line)) code_run = 0
   line = without_globs(line)
   N[++nb] = NR; B0[nb] = B1[nb] = line
   gsub(INVISIBLE, "", B0[nb]); gsub(INVISIBLE, " ", B1[nb])

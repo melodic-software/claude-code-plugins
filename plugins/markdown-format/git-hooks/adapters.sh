@@ -16,8 +16,24 @@ mf__std() {
   MF_STD_FOR="$1" MF_STD=""
   rt_standards_file "$1" .markdownlint-cli2.jsonc || return 0
   local MD_CODE_CONFIGS=() MD_TRUST_BLOCK=""
-  md_classify "$RT_STANDARDS_FILE" || MF_STD="$RT_STANDARDS_FILE"
+  if md_classify "$RT_STANDARDS_FILE"; then
+    if [[ -n "$MD_TRUST_BLOCK" ]]; then
+      mf__std_unused "it holds a backslash in a string, so nobody can tell whether it runs code" "write that string without a backslash"
+    else
+      mf__std_unused "it names customRules, markdownItPlugins or outputFormatters, which run code" "remove them from it"
+    fi
+  elif [[ "$RT_STANDARDS_FILE" != "$RT__STD_DIR/.markdownlint-cli2.jsonc" ]] &&
+    grep -Eq '^[^/]*"extends"[[:space:]]*:[[:space:]]*"[^/]' "$RT_STANDARDS_FILE" 2>/dev/null; then
+    mf__std_unused "it extends another file or package, and hooks read this one file only" "replace extends by the settings it brings in"
+  else
+    MF_STD="$RT_STANDARDS_FILE"
+  fi
   return 0
+}
+
+mf__std_unused() {
+  printf 'markdown-format: .markdownlint-cli2.jsonc of %s was not used, so this check lacks the organization configuration: %s. Fix: %s in %s, merge that, then in %s run %s. Not a fix: a copy of the file here, or an approval.\n' \
+    "$ORG_REPOSITORY" "$1" "$2" "$ORG_REPOSITORY" "$(printf '%q' "$RT__STD_DIR")" "$ORG_FETCH" >&2
 }
 
 mf__reason() {

@@ -102,6 +102,11 @@ for beside in org-standards-checkout.sh org-standards-index.awk org-standards-ci
 done
 # shellcheck source=org-standards-checkout.sh
 source "$HERE/org-standards-checkout.sh"
+NAME_READER=$HERE/../reference/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || NAME_READER=$HERE/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || die "reference/ecosystem-org-record.sh is missing in the plugin of $0. Fix: install the plugin again"
+# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+source "$NAME_READER"
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }
 
@@ -122,32 +127,17 @@ checkout_git() {
 
 REPO_RE='^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9._-]*[A-Za-z0-9_-][A-Za-z0-9._-]*$'
 
-automation_repository() {
-  jq -r '.conventions // {} | if has("standardsRepository") then .standardsRepository | if . == "" then "\"\"" else . end else "" end' <<<"$1" 2>/dev/null ||
-    node -e 'const c = JSON.parse(require("fs").readFileSync(0, "utf8")).conventions ?? {}; console.log("standardsRepository" in c ? c.standardsRepository === "" ? "\"\"" : c.standardsRepository : "")' <<<"$1" 2>/dev/null
-}
-
 org_name() {
-  local text="" repo="" key="conventions.standardsRepository" file="$root/automation.json" why
-  [[ ! -f "$file" ]] || text=$(cat "$file" 2>/dev/null) || true
-  if [[ "$text" == *'"standardsRepository"'* ]] && ! repo=$(automation_repository "$text"); then
-    why="the file is not valid JSON with an object under conventions. Fix: correct it there"
-    command -v jq >/dev/null || command -v node >/dev/null ||
-      why="neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/)"
-    note "$key in $file was not read: $why. Removing the key is not a fix; no org layer this run"
+  if ! read_work_tree_org_name "$root"; then
+    note "$ORG_NAMED_IN in $root was not read: $(org_unread_name_cause); no org layer this run"
     return 4
   fi
-  repo=${repo%$'\r'}
-  if [[ -z "$repo" ]]; then
-    key=standards_repository file="$root/docs/conventions/source-control.yaml"
-    repo=$(yaml_value "$file" "$key")
-  fi
-  case "$(lower "$repo")" in "" | none | false) return 3 ;; *) ;; esac
-  if ! [[ "$repo" =~ $REPO_RE ]]; then
-    note "$key $repo in $file is not <owner>/<repo>; no org layer this run. Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
+  [[ -n "$ORG_REPOSITORY" ]] || return 3
+  if ! [[ "$ORG_REPOSITORY" =~ $REPO_RE ]]; then
+    note "$ORG_NAMED_IN in $root is $ORG_REPOSITORY, not <owner>/<repo>; no org layer this run. Fix: write the repository there as <owner>/<repo>, or none for no org layer. Removing the key is not a fix"
     return 4
   fi
-  printf '%s\n' "$repo"
+  printf '%s\n' "$ORG_REPOSITORY"
 }
 
 org_dir() {

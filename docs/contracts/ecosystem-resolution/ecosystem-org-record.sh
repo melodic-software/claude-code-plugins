@@ -59,16 +59,26 @@ read_org_name() {
   [[ ! "$ORG_REPOSITORY" =~ ^([Nn][Oo][Nn][Ee]|[Ff][Aa][Ll][Ss][Ee])$ ]] || ORG_REPOSITORY=""
 }
 
+read_work_tree_org_name() {
+  local automation="" config=""
+  {
+    [[ ! -f "$1/$ORG_AUTOMATION" ]] || automation="$(<"$1/$ORG_AUTOMATION")"
+    [[ ! -f "$1/$ORG_CONFIG" ]] || config="$(<"$1/$ORG_CONFIG")"
+  } 2>/dev/null
+  read_org_name "$automation" "$config"
+}
+
 work_tree_names_org() {
-  read_org_name "$(cat "$1/$ORG_AUTOMATION" 2>/dev/null)" "$(cat "$1/$ORG_CONFIG" 2>/dev/null)" || return 0
+  read_work_tree_org_name "$1" || return 0
   [[ -n "$ORG_REPOSITORY" ]]
 }
 
-org_unread_name_note() {
-  local why="the file is not valid JSON with an object under conventions. Fix: correct it there"
-  command -v jq >/dev/null || command -v node >/dev/null ||
-    why="neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/)"
-  org_note "no organization records: $ORG_NAMED_IN at $1 was not read: $why. Removing the key is not a fix."
+org_unread_name_cause() {
+  if command -v jq >/dev/null || command -v node >/dev/null; then
+    printf 'the file is not valid JSON with an object under conventions. Fix: correct it there. Removing the key is not a fix'
+  else
+    printf 'neither jq nor node is on PATH. Fix: install jq (https://jqlang.org/download/). Removing the key is not a fix'
+  fi
 }
 
 merged_file() {
@@ -90,7 +100,7 @@ find_org_records() {
     org_note "no organization records: this partial clone lacks $ORG_AUTOMATION or $ORG_CONFIG at $at. Fix: git -C $(printf '%q' "$root") grep -c '' $at -- $ORG_AUTOMATION $ORG_CONFIG, which downloads them. A name only this work tree holds is not a fix."
     return 4
   elif ! read_org_name "$automation" "$config"; then
-    org_unread_name_note "$at"
+    org_note "no organization records: $ORG_NAMED_IN at $at was not read: $(org_unread_name_cause)."
     return 4
   elif [[ "$ORG_REPOSITORY" =~ $ORG_REPOSITORY_RE ]]; then
     find_org_tree

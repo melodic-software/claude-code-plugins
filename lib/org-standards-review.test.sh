@@ -150,6 +150,7 @@ second half.
 1. one `a`**/etc/secret.md`b`
    tail
 2. two stays
+3. ``**/B.md`` and `` `standards/*.md` `` stay
 EOF
 tsentence=$(target sentence "$OPTED")
 assert_eq "org REVIEW.md: a file pattern is no citation, and a refused citation leaves out its whole sentence, never half of it" \
@@ -362,10 +363,10 @@ assert_eq "rule inventory: only the criteria lines are counted, with no citation
 
 c1=$(target c1-repo "standards_repository: x"$'\302\302\200\233'"1;31mRED/y"$'\n')
 assert_eq "overlapping C1 bytes in a note are escaped left to right, never re-forming a control: the lone lead byte, the C1 pair and the lone byte after it" \
-  'org-standards: standards_repository x\xc2\x80\x9b1;31mRED/y in' "$(errs dir --root "$c1" | sed "s| $c1/.*||")"
+  'org-standards: standards_repository in docs/conventions/source-control.yaml is x\xc2\x80\x9b1;31mRED/y' "$(errs dir --root "$c1" | sed "s| in $c1 | |; s|, not .*||")"
 u8=$(target utf8-repo "standards_repository: a"$'\377'"b"$'\355\240\200'"c—dé"$'\302\205'"f"$'\n')
 assert_eq "invalid UTF-8 in a note is escaped byte by byte, while valid characters pass unchanged and a C1 character is escaped" \
-  'org-standards: standards_repository a\xffb\xed\xa0\x80c—dé\x85f in' "$(errs dir --root "$u8" | sed "s| $u8/.*||")"
+  'org-standards: standards_repository in docs/conventions/source-control.yaml is a\xffb\xed\xa0\x80c—dé\x85f' "$(errs dir --root "$u8" | sed "s| in $u8 | |; s|, not .*||")"
 
 publish_tree stranger/c1diff handbook_tree
 C1A=$(head_of stranger/c1diff)
@@ -413,7 +414,7 @@ ctl_out=$(
 )
 assert_eq "control characters in STANDARDS_DIR, the cache path, standards_repository, the root and index rows reach neither stdout nor stderr raw" \
   "0|4|3|3|2|2|2|1|1|1|1|0" \
-  "$(LC_ALL=C grep -c $'[\001-\010\013-\037\177\200-\237]' <<<"$ctl_out")|$(grep -cF "STANDARDS_DIR $TEST_TMPDIR/ctl-org$SHOWN holds a control character or invalid UTF-8; no org layer" <<<"$ctl_out")|$(grep -cx 'exit=4' <<<"$ctl_out")|$(grep -cx 'exit=3' <<<"$ctl_out")|$(grep -cF "standards_repository o/r$SHOWN in " <<<"$ctl_out")|$(grep -cF "the cache directory $TEST_TMPDIR/ctl-cache$SHOWN holds a control character" <<<"$ctl_out")|$(grep -cx 'exit=2' <<<"$ctl_out")|$(grep -cF "Surface a$SHOWN is not an id" <<<"$ctl_out")|$(grep -cF "| b | x$SHOWN\\xff | " <<<"$ctl_out")|$(grep -cF "File c$SHOWN.md is not a relative forward-slash path" <<<"$ctl_out")|$(grep -cF "$TEST_TMPDIR/ctl-root$SHOWN/docs/standards/README.md:3: trusted_owners is read from the user-global index only" <<<"$ctl_out")|$(grep -c 'warning' <<<"$ctl_out")"
+  "$(LC_ALL=C grep -c $'[\001-\010\013-\037\177\200-\237]' <<<"$ctl_out")|$(grep -cF "STANDARDS_DIR $TEST_TMPDIR/ctl-org$SHOWN holds a control character or invalid UTF-8; no org layer" <<<"$ctl_out")|$(grep -cx 'exit=4' <<<"$ctl_out")|$(grep -cx 'exit=3' <<<"$ctl_out")|$(grep -cF " is o/r$SHOWN, not " <<<"$ctl_out")|$(grep -cF "the cache directory $TEST_TMPDIR/ctl-cache$SHOWN holds a control character" <<<"$ctl_out")|$(grep -cx 'exit=2' <<<"$ctl_out")|$(grep -cF "Surface a$SHOWN is not an id" <<<"$ctl_out")|$(grep -cF "| b | x$SHOWN\\xff | " <<<"$ctl_out")|$(grep -cF "File c$SHOWN.md is not a relative forward-slash path" <<<"$ctl_out")|$(grep -cF "$TEST_TMPDIR/ctl-root$SHOWN/docs/standards/README.md:3: trusted_owners is read from the user-global index only" <<<"$ctl_out")|$(grep -c 'warning' <<<"$ctl_out")"
 
 ctl_plain=$(target ctl-plain 'pr_open_state: ready\n')
 printf '# Local\n' >"$ctl_plain/REVIEW.md"
@@ -438,5 +439,9 @@ for program in org-standards-index.awk org-standards-citations.awk org-standards
   assert_eq "a copy without $program stops before it prints any layer" \
     "2 org-standards: $program is missing beside $TEST_TMPDIR/partial/org-standards.sh" "$rc $out"
 done
+cp "$SCRIPT_DIR"/org-standards-*.awk "$TEST_TMPDIR/partial/"
+assert_eq "a copy without the reader of the organization's name stops, with the fix" \
+  "2|org-standards: reference/ecosystem-org-record.sh is missing in the plugin of $TEST_TMPDIR/partial/org-standards.sh. Fix: install the plugin again" \
+  "$(SCRIPT="$TEST_TMPDIR/partial/org-standards.sh" code review --root "$ctl_plain")|$(SCRIPT="$TEST_TMPDIR/partial/org-standards.sh" errs review --root "$ctl_plain")"
 
 finish

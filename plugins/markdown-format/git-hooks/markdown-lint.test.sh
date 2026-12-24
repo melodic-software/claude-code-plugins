@@ -543,7 +543,24 @@ new_repo NONE
 opt_in
 printf '# T\n\n<b>x</b>\n' >"$REPO/a.md"
 git -C "$REPO" add -A
-expect "standards default: a standards config that can run code is never used" "0||" "$(STANDARDS_DIR="$CODE_STD" check "$REPO")"
+expect "standards default: a standards config that can run code is never used" "0||markdown-format" "$(STANDARDS_DIR="$CODE_STD" check "$REPO" | sed 's/: .*//')"
+unused_line() {
+  (cd "$REPO" && STANDARDS_DIR="$CODE_STD" bash "$CHECK" --resolve 2>&1 >/dev/null) |
+    grep -c "^markdown-format: .markdownlint-cli2.jsonc of acme/standards was not used, so this check lacks the organization configuration: $1 in acme/standards, merge that, .* Not a fix: "
+}
+expect "standards default: one line says that it can run code, with the fix" "1" "$(unused_line 'it names customRules, .* Fix: remove them from it')"
+printf '{ "globs": ["a\\u002a"] }\n' >"$CODE_STD/.markdownlint-cli2.jsonc"
+expect "standards default: a backslash in a string has a line of its own" "1" "$(unused_line 'it holds a backslash .* Fix: write that string without a backslash')"
+printf '{\n  "config": {\n    "extends": "./base.jsonc"\n  }\n}\n' >"$CODE_STD/.markdownlint-cli2.jsonc"
+printf '{ "default": true, "MD013": false }\n' >"$CODE_STD/base.jsonc"
+expect "standards default: a file read where it stands can extend a sibling" "1||$HTML
+$HINT" "$(STANDARDS_DIR="$CODE_STD" check "$REPO")"
+git init -q -b main "$CODE_STD"
+git -C "$CODE_STD" add -A
+git -C "$CODE_STD" commit -q -m merged
+git -C "$CODE_STD" update-ref refs/remotes/origin/main HEAD
+expect "standards default: a merged file that extends a sibling is not used, and one line says so" "1" \
+  "$(unused_line 'it extends another file or package, .* Fix: replace extends by the settings it brings in')"
 
 echo "lint: $PASS passed, $FAIL failed"
 ((FAIL == 0))
