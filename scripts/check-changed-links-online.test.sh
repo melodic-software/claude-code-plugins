@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # shellcheck disable=SC2319 # false-positive: check reads the status of the condition on the line above it
-# test-scope: scripts/check-changed-links-online.sh
+# test-scope: scripts/check-changed-links-online.sh lib/automation-conventions.sh lib/automation-conventions-query.*
 set -uo pipefail
 unset RUNNER_TEMP
 
@@ -184,6 +184,14 @@ out="$(run STANDARDS_DIR="$TMP_ROOT/no-standards" -- --list "$base" 2>&1)"
 rc=$?
 [[ $rc -eq 2 && $out == *"has no lychee.toml"* ]]
 check $? "a standards checkout without lychee.toml exits 2" "rc=$rc out=$out"
+
+printf '{"conventions":{"standardsRepository":"example-org/auto-standards"}}\n' >"$repo/automation.json"
+rm -f "$TMP_ROOT/gh-calls"
+run STANDARDS_DIR= -- --list "$base" >/dev/null
+first="$(configs | head -n 1)"
+grep -qxE 'api( -i)? -H Accept: application/vnd\.github\.raw repos/example-org/auto-standards/contents/lychee\.toml' "$TMP_ROOT/gh-calls"
+check $? "with no standards checkout, conventions.standardsRepository in automation.json is read before source-control.yaml" "$(cat "$TMP_ROOT/gh-calls" 2>&1)"
+rm "$repo/automation.json"
 
 mkdir -p "$repo/docs/conventions"
 printf 'standards_repository: example-org/standards\n' >"$repo/docs/conventions/source-control.yaml"
