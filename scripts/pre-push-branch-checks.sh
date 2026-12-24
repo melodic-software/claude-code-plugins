@@ -225,7 +225,9 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
     mark_checks "$p"
   done <"$diff_file"
 else
-  need=(1 1 1 1 1 0 0 1 0)
+  for i in IDX_PARITY IDX_OPTIONS_DOCS IDX_MARKETPLACE IDX_CATALOG IDX_CHEATSHEET IDX_PIPEFAIL_GREP_Q; do
+    need[i]=1
+  done
   pipefail_full=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"

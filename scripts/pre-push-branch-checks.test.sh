@@ -522,6 +522,13 @@ commit "$f" bad-pipefail-shell-script
 run_hook
 expect "a branch adding piped grep -q in a .sh file stops push via pipefail-grep-q" 1 \
   "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
+unrelated_base="$(git_test_config "$f" commit-tree "$stub_base^{tree}" -m unrelated)"
+stub_origin="$(git -C "$f" rev-parse refs/remotes/origin/main)"
+git_test_config "$f" update-ref refs/remotes/origin/main "$unrelated_base"
+run_hook
+expect "a branch without a merge base gets the whole pipefail-grep-q scan" 1 \
+  "PIPED EARLY-EXIT GREP" "pipefail-grep-q failed"
+git_test_config "$f" update-ref refs/remotes/origin/main "$stub_origin"
 git_test_config "$f" reset --hard "$stub_base" >/dev/null
 printf '#!/usr/bin/env bash\nset -euo pipefail\ngrep -q hi <<<"hi"\n' >"$f/scripts/good-pipefail.sh"
 chmod +x "$f/scripts/good-pipefail.sh"
