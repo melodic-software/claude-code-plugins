@@ -74,14 +74,12 @@ test("a name's listing pages until an artifact older than the last successful pu
   held[99].created_at = iso(NOW - 31 * 3600_000);
   writeRows(
     sink,
-    held
-      .slice(0, 99)
-      .map((a) => ({
-        artifact_id: a.id,
-        created_at: a.created_at,
-        date: a.created_at.slice(0, 10),
-        transcript: null,
-      })),
+    held.slice(0, 99).map((a) => ({
+      artifact_id: a.id,
+      created_at: a.created_at,
+      date: a.created_at.slice(0, 10),
+      transcript: null,
+    })),
   );
   const older = artifact(900, { createdAt: NOW - 40 * 3600_000, record });
   const deps = fakeDeps([
