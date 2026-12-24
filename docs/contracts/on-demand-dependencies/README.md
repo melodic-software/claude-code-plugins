@@ -49,8 +49,8 @@ On the first run that needs the packages, the component copies `package.json` an
 - **Where:** `<plugin data dir>/<component>/<first 12 hex of the lockfile's sha256>/`. Keying by
   the lockfile means a plugin update that changes it installs beside the old set rather than
   mutating a directory a running session may be using. This is a machine-wide cache keyed by
-  content, so the per-project keying in
-  [plugin-data-report-keying](../plugin-data-report-keying/README.md) does not apply to it.
+  content, so the per-project report keying in
+  [`lib/state-key.sh`](../../../lib/state-key.sh) does not apply to it.
 - **Atomic:** install into a sibling directory and rename it into place, so an interrupted install
   leaves nothing that looks complete and two concurrent first runs end with one good directory.
 - **Readiness is a load probe, not a version check.** Start the dependency and have it answer (for
@@ -224,5 +224,5 @@ Each row is a verification record: re-read its basis before acting on it.
   server, formerly a committed bundle, installs on first launch under this rule.
 - [#5844](https://github.com/melodic-software/claude-code-plugins/issues/5844): the Python section and
   its `animation` reference implementation (spec container #5835, item A3).
-- [plugin-data-report-keying](../plugin-data-report-keying/README.md): how reports, not
-  dependencies, are named under the same directory.
+- [`lib/state-key.sh`](../../../lib/state-key.sh): how reports, not
+  dependencies, are keyed per project under the same directory.

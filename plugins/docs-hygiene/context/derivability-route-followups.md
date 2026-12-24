@@ -29,7 +29,6 @@ scanner; remaining real cite relocated.
 | Path | Status |
 |---|---|
 | `CLAUDE.md` | clean |
-| `docs/contracts/commit-convention/README.md` | remediated: design-topic ghost-ref moved to `## Sources` |
 | `docs/contracts/config-cascade/README.md` | clean |
 | `docs/contracts/ecosystem-commands/README.md` | clean |
 | `docs/contracts/hook-observability/README.md` | clean |

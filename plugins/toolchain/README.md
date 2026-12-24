@@ -69,8 +69,7 @@ Any edit after a run changes the tree, so the record no longer counts.
 runs only while it is `true` and `turn_end_result_gate` is not `off`; while it runs,
 `turn_end_result_gate` picks `advisory` or `enforce`. The boolean sits beside the
 string rather than replacing its `off`, so no existing setting changes meaning. The
-hook resolves it through the shared helper as a security control
-([hook enablement](../../docs/contracts/hook-enablement/README.md#the-per-hook-setting)),
+hook resolves it through `lib/hook-enabled.mjs` as a security control,
 which keeps the guarantee above: a repository can turn the hook on but never off.
 Only a `false` in your user settings' `pluginConfigs`, or in managed settings, turns
 it off; a `CLAUDE_PLUGIN_OPTION_RESULT_GATE_ENABLED=false` in the environment is

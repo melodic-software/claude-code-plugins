@@ -495,8 +495,7 @@ registers its own `hooks.json`.
 
 ## The hook-enablement helper
 
-A hook that adopts [`lib/hook-enabled.sh`](../../../lib/hook-enabled.sh)
-([hook-enablement, The shared helper](../hook-enablement/README.md#the-shared-helper)) calls
+A hook that adopts [`lib/hook-enabled.sh`](../../../lib/hook-enabled.sh) calls
 `hook_enabled::resolve` on every fire, before its own work. The call runs inside the hook's own
 shell, so it adds to the hook's k only the processes it starts:
 

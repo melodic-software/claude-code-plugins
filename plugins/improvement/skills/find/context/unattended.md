@@ -67,9 +67,8 @@ output instead, add a `gap: persistence — CLAUDE_PLUGIN_DATA unset or refused;
 and skip the dismissed-memory read/write (nothing is suppressed, nothing is recorded).
 
 `<state-key>` is produced by the plugin's shipped helper. Run it, never re-derive the key from
-the description below (the helper is byte-identical across plugins per
-`docs/contracts/plugin-data-report-keying/README.md`, and a hand-derived variation makes the
-skill miss its own prior reports and dismissed-memory):
+the description below (the helper is byte-identical across plugins from `lib/state-key.sh`, and a
+hand-derived variation makes the skill miss its own prior reports and dismissed-memory):
 
 ```bash
 bash "<plugin-root>/lib/state-key.sh"

@@ -13,6 +13,7 @@ import {
   scanDocsAnchors,
   tightenDocsAnchorBaselineFiles,
 } from "./plugin-contracts/docs-anchors.mjs";
+import { checkHookEnablementAndKeying } from "./plugin-contracts/hook-enablement-and-keying.mjs";
 import {
   checkManifestDefaultsAndCatalog,
   checkManifestPlatformRules,
@@ -37,6 +38,7 @@ const RULES = Object.freeze([
   checkAgentsAndReturnContract,
   checkArgumentHints,
   checkOptionNaming,
+  checkHookEnablementAndKeying,
   checkManifestPlatformRules,
   checkSkillDescriptions,
   checkBundleHygiene,

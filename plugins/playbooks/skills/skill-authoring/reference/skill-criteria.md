@@ -41,9 +41,8 @@ except the pointer swap that **Cutting text** exempts ([Measurement](#measuremen
   on the starter, not on reach. Which starters can reach a user-invoked skill is the rubric's
   [first default bullet](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/invocation-mode/README.md#the-default-and-why),
   which carries the probe record and its recheck trigger.
-- Shape arguments and `argument-hint` per the
-  [skill argument shape convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/skill-argument-shape/README.md)
-  and the [argument-hint house style](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/argument-hint/README.md);
+- Shape arguments (`/plugin:skill [action] [--modifier ...] [<subject>]`, never `arguments:`) and
+  `argument-hint` (`<= 100` chars, grammar only, enforced by `scripts/plugin-contracts/argument-hint.mjs`);
   a skill with no arguments omits the key.
 - Set `model` only for work that needs it for the rest of the invoking turn; the hub's Skill
   `model` section carries the record.

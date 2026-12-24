@@ -216,8 +216,11 @@ sets in a fork.
 
 ## Arguments (Melodic Software addition)
 
-The [skill argument shape convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/skill-argument-shape/README.md)
-owns the argument shape and the decision to decline the `arguments` field.
+Shape skill arguments as `/plugin:skill [action] [--modifier ...] [<subject>]`: at most one
+leading action word from a closed set, order-free `--flags` (only when passed to a real parser,
+confirming a destructive effect, combining orthogonally, or carrying an optional default), and at
+most one trailing positional subject. Read `$ARGUMENTS` whole in prose; never declare the
+`arguments:` frontmatter key (`scripts/plugin-contracts/argument-hint.mjs` fails it).
 
 To keep a positional token literal, write exactly one backslash directly before it, never two.
 **Pointer**: when the indexing of positional tokens or the escape rule matters, fetch
@@ -263,10 +266,10 @@ which owns the model-invoked default, the three exception classes a `true` may c
 when-to-split question; `skill-quality:check` enforces the explicit key. The same rubric (§ Cross-skill
 invocation phrasing) owns how an operative handoff is worded: name the Skill tool, never bare `/name` prose; author-enforced, not lint-enforced.
 
-Write `argument-hint` against the
-[argument-hint house style](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/argument-hint/README.md),
-which owns the length budget, punctuation, and the rule that a skill with no arguments omits the
-key. The repository's fleet contract validator enforces it. Do not restate those rules here.
+Write `argument-hint` in autocomplete grammar (`<required>`, `[optional]`, unspaced `|` inside
+brackets, `...` repeatable, `…` ending a shortened set, `<= 100` chars, no prose or placeholder
+slots like `action`/`mode`/`options`, omit the key when there are no arguments);
+`scripts/plugin-contracts/argument-hint.mjs` enforces it.
 
 A skill's **execution context** is a separate choice: inline (omit `context`) versus
 `context: fork`, and whether a fork blocks. It is owned by the

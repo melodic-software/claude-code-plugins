@@ -1593,7 +1593,7 @@ else
   ok "\$ARGUMENTS without an indexed placeholder passes"
 fi
 
-HINT_DOC='docs/contracts/argument-hint/README.md'
+HINT_DOC='scripts/plugin-contracts/argument-hint.mjs'
 HINT_MALFORMED='argument-hint is malformed'
 
 hint_case() {
