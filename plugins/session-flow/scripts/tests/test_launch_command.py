@@ -1,5 +1,5 @@
 # test-scope: plugins/session-flow/scripts/save_point*.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/tests/fixtures/*
-# test-scope: plugins/session-flow/scripts/tests/shape4_chain.py
+# test-scope: plugins/session-flow/scripts/tests/shape4_chain.py plugins/session-flow/scripts/claude_config_dir.py plugins/session-flow/scripts/claude_projects.py
 # test-scope: plugins/session-flow/scripts/claude_cli.py plugins/session-flow/scripts/dialect.py plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/handoff_fit.py plugins/session-flow/scripts/io_streams.py plugins/session-flow/scripts/plugin_paths.py plugins/session-flow/scripts/save_point_*.py
 from __future__ import annotations
 
