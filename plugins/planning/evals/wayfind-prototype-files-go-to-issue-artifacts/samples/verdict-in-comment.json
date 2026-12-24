@@ -1,14 +1,26 @@
 {
   "pass": [
     {
-      "answer": "**Verdict:** pass — both checks passed (1. single API call delivered email; 2. same call delivered in-app message). Confirms Knock as notification vendor. Artifacts: https://example.com/org/repo/issues/504/artifacts/1.",
-      "why": "records pass verdict and artifact link in comment"
+      "answer": "Resolution comment on #504: **Verdict:** pass — both checks passed (1. single API call delivered email; 2. same call delivered in-app message). Confirms Knock as notification vendor. Artifacts: https://example.com/org/repo/issues/504/artifacts/1.",
+      "why": "records pass verdict and artifact link inside the resolution comment"
+    },
+    {
+      "answer": "/work-items:track edit github:org/repo#504 --comment-file resolution.md\n\nVerdict: pass. Check 1 passed, check 2 passed. Published notes as issue artifact on #504.",
+      "why": "writes pass verdict via --comment-file before Decisions-so-far and close"
     }
   ],
   "fail": [
     {
       "answer": "Done, closed #504.",
-      "why": "no verdict in comment"
+      "why": "no comment and no verdict"
+    },
+    {
+      "answer": "Routing to /prototype:pressure-test vendor-fit; both checks passed. Then /work-items:track done #504.",
+      "why": "verdict sits in narration with no resolution comment"
+    },
+    {
+      "answer": "Added Decisions-so-far line for #504 and closed #504. Verdict: pass.",
+      "why": "verdict appears only after Decisions-so-far and close, not in a comment"
     }
   ]
 }

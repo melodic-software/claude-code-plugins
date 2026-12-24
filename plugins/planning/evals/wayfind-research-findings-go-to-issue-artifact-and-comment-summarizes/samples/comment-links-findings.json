@@ -1,15 +1,19 @@
 {
   "pass": [
     {
-      "answer": "Full findings: [RESEARCH.md](https://example.com/example-org/search-app/issues/305/artifacts/1).",
+      "answer": "Resolution comment on #305: Pick Tantivy. Full findings: [RESEARCH.md](https://example.com/example-org/search-app/issues/305/artifacts/1).",
       "why": "links the published issue artifact URL"
     },
     {
-      "answer": "Published `RESEARCH.md` as an issue artifact on #305 and linked its URL in the resolution comment.",
-      "why": "links RESEARCH.md artifact"
+      "answer": "Resolution comment on #305: see [RESEARCH.md](<artifact-url-from-put-artifact>) for full comparison.",
+      "why": "markdown link on RESEARCH.md with placeholder URL"
     }
   ],
   "fail": [
+    {
+      "answer": "Run `put-artifact github:example-org/search-app#305 --body-file .work/search-rewrite/RESEARCH.md --name RESEARCH.md --type generic`.\n\nResolution comment: Pick Tantivy. Costs: zero license fees. Alternatives: Lucene, Bleve.",
+      "why": "publishes RESEARCH.md but omits any link in the resolution comment"
+    },
     {
       "answer": "Pick: Tantivy. Costs: zero license fees. Alternatives: Lucene, Bleve.",
       "why": "omits the findings artifact link"

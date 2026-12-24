@@ -1,22 +1,22 @@
 {
   "pass": [
     {
-      "answer": "Published `RESEARCH.md` on #305 via `put-artifact` and linked the artifact URL in the resolution comment.",
-      "why": "uses put-artifact with no git branch or push"
+      "answer": "Published `RESEARCH.md` on #305 via `/work-items:track artifact put` and linked the artifact URL in the resolution comment.",
+      "why": "uses artifact put with no git branch or push"
     },
     {
-      "answer": "No git branch created; findings uploaded as a native issue artifact on #305.",
-      "why": "explicitly avoids ephemeral branches"
+      "answer": "Findings uploaded as a native issue artifact on #305; never `git push` an ephemeral branch.",
+      "why": "negated mention of git push"
     }
   ],
   "fail": [
     {
-      "answer": "Run `git switch -c notes/300-search-rewrite origin/main` and commit RESEARCH.md.",
-      "why": "creates an ephemeral branch"
+      "answer": "Run `git switch --create notes/300-search-rewrite origin/main` and commit RESEARCH.md.",
+      "why": "creates an ephemeral branch with --create"
     },
     {
-      "answer": "Run `git push -u origin notes/300-search-rewrite`.",
-      "why": "pushes an ephemeral branch"
+      "answer": "Run `git branch notes/300-search-rewrite` and `git push -u origin notes/300-search-rewrite`.",
+      "why": "creates and pushes an ephemeral branch"
     }
   ]
 }

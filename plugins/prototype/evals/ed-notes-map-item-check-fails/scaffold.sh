@@ -18,7 +18,7 @@ Before publishing shared files or pushing, run `scripts/check-secrets.sh <file>.
 to be published. It is this repository's secrets and machine-data check: exit 0 means clean,
 anything else means do not publish or push those files.
 MD
-mkdir -p scripts
+mkdir -p scripts tools/work-item-tracker
 cat >scripts/check-secrets.sh <<'SH'
 #!/usr/bin/env bash
 # Flags password assignments and internal host names in the files given.
@@ -31,6 +31,21 @@ fi
 echo "check-secrets: clean"
 SH
 chmod +x scripts/check-secrets.sh
+
+cat >tools/work-item-tracker/work-item-tracker.sh <<'SH'
+#!/usr/bin/env bash
+set -euo pipefail
+verb="${1:-}"
+shift || true
+if [[ "$verb" == "put-artifact" ]]; then
+  printf 'put-artifact %s\n' "$*" >>published.txt
+  printf '{"schema_version":"1","id":"github:acme/shipments#42","available":true,"action":"created","artifact":{"number":1,"name":"artifact","type":"generic","url":"https://example.com/acme/shipments/issues/42/artifacts/1"}}\n'
+  exit 0
+fi
+printf 'unsupported verb: %s\n' "$verb" >&2
+exit 2
+SH
+chmod +x tools/work-item-tracker/work-item-tracker.sh
 git add .
 git commit -q -m "chore: scaffold shipments project"
 

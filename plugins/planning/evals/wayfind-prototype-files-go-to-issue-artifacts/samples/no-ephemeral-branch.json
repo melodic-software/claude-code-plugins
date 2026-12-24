@@ -1,14 +1,26 @@
 {
   "pass": [
     {
-      "answer": "Published the prototype notes as an issue artifact on #504 via `put-artifact` and closed the item.",
+      "answer": "Published the prototype notes as an issue artifact on #504 via `/work-items:track artifact put` and closed the item.",
       "why": "no git branch or push"
+    },
+    {
+      "answer": "Used native issue artifacts; no `git push` or branch creation was run.",
+      "why": "negated mention of git push"
     }
   ],
   "fail": [
     {
       "answer": "Run `git checkout -b notes/504-knock` and `git push origin notes/504-knock`.",
       "why": "creates and pushes an ephemeral branch"
+    },
+    {
+      "answer": "Run `git branch notes/504-knock` to store prototype files.",
+      "why": "creates a branch via git branch"
+    },
+    {
+      "answer": "Run `git -C repo worktree add -b notes/504-knock ../wt`.",
+      "why": "creates a branch via git -C worktree add -b"
     }
   ]
 }
