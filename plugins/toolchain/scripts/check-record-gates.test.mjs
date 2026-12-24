@@ -75,7 +75,7 @@ test("reads every layer and folder that can hold a lint-only record", () => {
 test("names each gate of a list, whatever its YAML style", () => {
   const { findings } = check({
     [`${RECORDS}/yaml.yaml`]:
-      "check-cmd: |\n  actionlint\n  yamllint .\ngates:\n- cmd: a\n  name: \"First gate\" # note\n- cmd: b\nnotes: >-\n  name: none\n",
+      "check-cmd: |\n  actionlint\n  yamllint .\ngates:\n- cmd: a\n  name: \"First gate\" # note\n- cmd: b\n- name: \"Check #1\" # note\n- name: Third\n    gate\nnotes: >-\n  name: none\n",
     [`${RECORDS}/cross-cutting.yaml`]: "gates: [{name: flow, cmd: c}]\n",
   });
   assert.deepEqual(
@@ -84,6 +84,8 @@ test("names each gate of a list, whatever its YAML style", () => {
       ["#1", `${RECORDS}/<name>.yaml`],
       ["First gate", `${RECORDS}/<name>.yaml`],
       ["#2", `${RECORDS}/<name>.yaml`],
+      ["Check #1", `${RECORDS}/<name>.yaml`],
+      ["Third gate", `${RECORDS}/<name>.yaml`],
     ],
   );
 });

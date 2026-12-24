@@ -87,7 +87,7 @@ function readNodes(text) {
     const parent = nodes.at(-1);
     if (!entry && !dashes.includes("-")) throw new MalformedYaml("not a mapping entry or list item");
     const continued = continuationLines(value, lines.slice(i + 1), parent.indent);
-    parent.value = FLOW_CLOSE[value[0]] ? [value, ...lines.slice(i + 1, i + 1 + continued)].join("\n") : value;
+    parent.value = [value, ...lines.slice(i + 1, i + 1 + continued)].join("\n");
     i += continued;
   }
   return nodes;
@@ -125,6 +125,11 @@ export const isEmptyDocument = (text) =>
 
 const uncomment = (value) => value.replace(COMMENT, "").trimEnd();
 
+function scalarText(value) {
+  const text = QUOTED[value[0]] ? value.slice(1, nodeEnd(value, 0) - 1) : uncomment(value);
+  return text.replace(/\s*\n\s*/g, " ");
+}
+
 function isEmptyValue(value) {
   const close = FLOW_CLOSE[value[0]];
   return close ? value[skipGap(value, 1)] === close : NULL.test(uncomment(value));
@@ -142,7 +147,7 @@ function namesInBlock(nodes) {
       continue;
     }
     keyIndent ??= indent;
-    if (key === "name" && indent === keyIndent && value) names[names.length - 1] = uncomment(value).replace(QUOTES, "$2");
+    if (key === "name" && indent === keyIndent && value) names[names.length - 1] = scalarText(value);
   }
   return names;
 }
