@@ -196,7 +196,7 @@ if [[ "$CONC" == "1" ]]; then
     else
       one "$CMD_B" "$OUT/b"
       one "$CMD_A" "$OUT/a"
-      # The label on the next line is an arm-order label, not a misspelling.
+      # false-positive: an arm-order label, not a misspelling
       order+=(BA) # spellchecker:disable-line
     fi
   done

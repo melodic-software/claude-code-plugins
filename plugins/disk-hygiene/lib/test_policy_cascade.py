@@ -1,6 +1,4 @@
 #!/usr/bin/env python3
-"""Unit tests for ``lib/policy_cascade.py``."""
-
 from __future__ import annotations
 
 import json

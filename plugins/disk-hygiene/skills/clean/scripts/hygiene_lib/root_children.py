@@ -1,5 +1,3 @@
-"""Root-children admission filtering, listing, and explicit selection normalization."""
-
 from __future__ import annotations
 
 import fnmatch
@@ -218,7 +216,6 @@ def root_child_skip_reason(
     os_owned_names: set[str] | None = None,
     strict_volume_root: bool = True,
 ) -> str | None:
-    """Why an immediate child must not be offered or audited."""
     try:
         info = path.lstat()
     except OSError as exc:
@@ -254,7 +251,6 @@ def enumerate_root_children(
     *,
     strict_volume_root: bool = True,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """List immediate children into admitted vs skipped buckets."""
     exact_names = set(policy["protected_exact_names"])
     os_owned = engine.volume_root_os_owned_names()
     admitted: list[dict[str, Any]] = []
@@ -290,7 +286,6 @@ def enumerate_root_children(
 
 
 def root_child_names_case_sensitive(platform_key: str | None = None) -> bool:
-    """Whether root-child selection must preserve exact basenames."""
     return (platform_key or engine.os_key()) == "linux"
 
 

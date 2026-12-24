@@ -1,5 +1,3 @@
-"""Shared constants, error type, and operator notes for the disk-hygiene engine."""
-
 from __future__ import annotations
 
 import re
@@ -147,7 +145,7 @@ INVENTORY_PARTIAL = re.compile(
 
 
 class HygieneError(Exception):
-    """Expected invalid input or a blocked safety precondition."""
+    pass
 
 
 QUIET_SCAN_NOTE = (

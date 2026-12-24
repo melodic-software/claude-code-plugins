@@ -1,5 +1,3 @@
-"""Read-only manual-handoff revalidation and emptied-container verification."""
-
 from __future__ import annotations
 
 from collections.abc import Iterable
@@ -430,7 +428,6 @@ def handoff_verify_blocks(result: dict[str, Any]) -> bool:
 
 
 def removal_sort_key(relative: str) -> tuple[int, str]:
-    """Bottom-up ordering key: deeper paths sort later."""
     return (len(PurePosixPath(relative).parts), relative)
 
 
@@ -439,7 +436,6 @@ def removal_entries(relative: str, entries: dict[str, dict[str, Any]]) -> list[s
 
 
 def handoff_removal() -> tuple[str, list[str]]:
-    """How this host removes a handoff-apply path, and what blocks that."""
     if engine.os_key() == "windows":
         return HANDOFF_REMOVAL_RECYCLE, []
     return HANDOFF_REMOVAL_UNLINK, engine.execution_blockers()
@@ -448,7 +444,6 @@ def handoff_removal() -> tuple[str, list[str]]:
 def handoff_tier_refusals(
     entries: dict[str, dict[str, Any]], approved: list[str], tier: str
 ) -> list[str]:
-    """Each approved path ``tier`` cannot cover, with why; empty when all can."""
     refusals = []
     for relative in approved:
         hints = entries[relative].get("hints")

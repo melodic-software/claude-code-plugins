@@ -1,60 +1,3 @@
-"""Single origin of the hygiene engine's command-line grammar.
-
-Two consumers read this declaration and must never restate it:
-
-* ``hygiene.py`` ``build_parser`` derives every argparse subparser from it, so
-  the engine accepts exactly the flags declared here.
-* ``destructive_guard.py`` ``classify_exact_engine_command`` validates a literal
-  shell invocation against it through ``match_invocation``, so the always-on
-  guard admits exactly the shapes the engine parses and nothing wider.
-
-A flag added here is therefore accepted by the engine and admitted by the guard
-in the same edit; a flag added to either consumer directly has nowhere to go.
-
-The guard is stricter than argparse on purpose, and the declaration carries
-that asymmetry explicitly rather than leaving it to a positional restatement:
-
-* ``required`` flags must open the invocation, in declaration order, before any
-  optional flag. argparse accepts them in any order; the guard does not, so one
-  canonical spelling is the only one it admits.
-* A ``required`` flag that takes no value (``apply --execute``) is required by
-  the GUARD only. The parser keeps it optional so the engine can refuse an
-  ``apply`` without it with its own diagnostic instead of an argparse usage
-  error.
-* A ``required`` flag that is also ``repeatable`` takes its first use at its
-  place in the head and may repeat among the optional flags.
-* Optional flags follow the required head in any order, each at most once
-  unless ``repeatable``; every value must be a literal argument (non-empty, not
-  flag-shaped) and pass the flag's ``pattern`` or ``choices``. A flag whose
-  value the guard can only judge with context it alone holds names an
-  ``external_check``; the guard supplies that callable to ``match_invocation``.
-  ``--data-root`` is one such flag, and the guard also requires it to be
-  present: the parser keeps it optional so a state-writing subcommand can refuse
-  its absence with the engine's own diagnostic, and an invocation without it is
-  not admitted. The engine's file arguments (``--snapshot``, ``--plan``,
-  ``--paths``, ``--vcs-evidence``, ``--output``, ``--report``) are the others:
-  each must be an absolute path whose real location is inside that authorized
-  root and on none of the state the engine and its hooks own there.
-* ``requires`` names another flag that must also be present.
-* A subcommand's ``one_of`` groups name optional flags of which exactly one
-  must be present. The parser declares each group as a required mutually
-  exclusive group; the guard admits the members in the optional tail and
-  refuses an invocation carrying none or more than one.
-* ``preview --tier`` and ``preview --path`` travel together. The engine refuses
-  either one alone, or ``--tier`` beside ``--plan``, before it reads the plan:
-  ``requires`` cannot state a pairing with a ``one_of`` member.
-* ``example`` is one literal the flag admits, carried beside the ``pattern``
-  that enforces it so an invocation of any subcommand can be built from this
-  declaration alone. That is what lets the agreement suite exercise a newly
-  declared flag against both consumers without a test edit. Every value-taking
-  flag has one except those naming an ``external_check``, whose only admissible
-  value is context the guard resolves at runtime.
-
-This module sits on the always-on ``Bash|PowerShell`` PreToolUse path, so it
-imports only the standard library (the platform's lock module only when the
-run-marker lock is taken) and builds its tables once at import.
-"""
-
 from __future__ import annotations
 
 import re
@@ -87,14 +30,11 @@ is_engine_owned = data_root_state.is_engine_owned
 
 
 def inline_plan_path(snapshot: str, tier: str) -> str:
-    """The fixed plan file an inline ``preview`` writes beside its snapshot."""
     return str(Path(snapshot).parent / f"plan-{tier}.json")
 
 
 @dataclass(slots=True)
 class Flag:
-    """One command-line flag, as the parser declares it and the guard admits it."""
-
     name: str
     _: KW_ONLY
     takes_value: bool = True
@@ -111,13 +51,10 @@ class Flag:
 
     @property
     def dest(self) -> str:
-        """The argparse attribute name (``--max-depth`` -> ``max_depth``)."""
         return self.name.lstrip("-").replace("-", "_")
 
 
 class Subcommand:
-    """One engine subcommand: its parser help and its flags in declaration order."""
-
     __slots__ = ("_by_name", "flags", "help", "name", "one_of", "optional", "required")
 
     def __init__(
@@ -387,7 +324,6 @@ def subcommand(name: str) -> Subcommand | None:
 
 
 def is_argument(value: str) -> bool:
-    """A literal flag value: non-empty and not itself flag-shaped."""
     return bool(value) and not value.startswith("-")
 
 
@@ -402,7 +338,6 @@ def _literal_rule(flag: Flag, value: str) -> str | None:
 
 
 def literal_value_ok(flag: Flag, value: str) -> bool:
-    """Everything about a value this declaration can judge without context."""
     return _literal_rule(flag, value) is None
 
 
@@ -411,12 +346,6 @@ def match_invocation(
     words: list[str],
     external_checks: dict[str, object] | None = None,
 ) -> bool:
-    """True when ``words`` (the tokens after the subcommand) are one exact shape.
-
-    ``external_checks`` maps an ``external_check`` label to a callable taking
-    the literal value and returning bool. A flag whose label has no callable
-    fails closed.
-    """
     return explain_mismatch(name, words, external_checks) is None
 
 
@@ -424,13 +353,11 @@ _TOKEN_CAP = 80
 
 
 def clip_token(value: str) -> str:
-    """A user-supplied token quoted for a message, capped so a paste stays short."""
     clipped = value if len(value) <= _TOKEN_CAP else value[: _TOKEN_CAP - 3] + "..."
     return repr(clipped)
 
 
 def required_order(spec: Subcommand) -> str:
-    """The required head of ``spec`` spelled in the one order the guard admits."""
     return ", ".join(flag.name for flag in spec.required)
 
 
@@ -504,11 +431,6 @@ def explain_mismatch(
     words: list[str],
     external_checks: dict[str, object] | None = None,
 ) -> str | None:
-    """Name the first word ``match_invocation`` refuses and the rule it broke.
-
-    ``match_invocation`` is this walk returning ``None``. Message text is built
-    only on a refusal, so the admitting path pays for none of it.
-    """
     spec = subcommand(name)
     if spec is None:
         return f"{clip_token(name)} is not an engine subcommand."

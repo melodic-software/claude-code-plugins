@@ -1,5 +1,3 @@
-"""CLI parser construction and non-scan, non-destructive subcommand handlers."""
-
 from __future__ import annotations
 
 import argparse
@@ -60,7 +58,6 @@ def _add_flag(command: argparse._ActionsContainer, flag: engine_grammar.Flag) ->
 
 
 def build_parser(description: str | None = None) -> argparse.ArgumentParser:
-    """The engine's CLI, derived from the one grammar the guard also enforces."""
     parser = argparse.ArgumentParser(description=description)
     subparsers = parser.add_subparsers(dest="command", required=True)
     for spec in engine_grammar.SUBCOMMANDS:

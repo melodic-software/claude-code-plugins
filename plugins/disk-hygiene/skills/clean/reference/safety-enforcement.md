@@ -223,7 +223,8 @@ hostile repo cannot flip it, and knows a `--settings` file can set it too. **Poi
 checking which scopes `pluginConfigs` is honored from and what `--settings` can set, fetch
 [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) and
 [Change a setting for one session](https://code.claude.com/docs/en/settings#change-a-setting-for-one-session)
-live.
+live. **As of:** 2026-10-11. **Recheck trigger:** either section changes which scopes
+`pluginConfigs` is read from, or stops letting `--settings` set user-scope keys.
 The **user** file is located
 from `${CLAUDE_PLUGIN_ROOT}` (the plugin's true install path, which a repo cannot forge): the
 `plugins/cache` layout's sibling `settings.json`, or for a local-directory marketplace install
@@ -354,8 +355,7 @@ gate would never run at all. **Pointer:** upstream #46477, #39455 and #39827, an
 [Reference a saved value](https://code.claude.com/docs/en/plugins/manifest-reference#reference-a-saved-value).
 **Recheck trigger:** any of the three issues closes, or that section documents the declared
 `default` reaching an unset token. Reading settings directly needs no `default` substitution. **Recheck** the tamper and
-scoping premises against the dated `pluginConfigs` record in `lib/killswitch_config.py`, named
-under "Kill-switch enforcement" above.
+scoping premises against the dated `pluginConfigs` pointer under "Kill-switch enforcement" above.
 
 PreToolUse hooks with a `Bash|PowerShell` matcher fire for the PowerShell tool (payload
 `tool_name` is literally `PowerShell`, confirmed by a live block through that tool); there is no harness
@@ -397,9 +397,9 @@ and [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)),
 it approved" and "the guard denied nothing because it never ran, or ran and silently died" looked
 identical from outside the harness. `skills/clean/scripts/guard_launch_monitor.py` closes that gap with a
 second, independent hook registered on `Stop` in `hooks/hooks.json` (deliberately not `PreToolUse`, so
-it does not tax every guarded tool call): it scans the session
-transcript's tail for `hook_non_blocking_error` records whose command string names
-`destructive_guard.py`, and if it finds any, emits a `systemMessage`, never a block and never a
+it does not tax every guarded tool call): it reads the session transcript, the whole file on the
+first scan and then only what was appended since the last clean scan, for
+`hook_non_blocking_error` records whose command string names `destructive_guard.py`, and if it finds any, emits a `systemMessage`, never a block and never a
 `permissionDecision`, naming the guard, the total failure count, and the most recent failure's exit
 code, duration, and truncated stderr, at most once per session. It is a separate, stdlib-only process
 that imports nothing from the guard: a guard that cannot launch cannot report that it did not launch, so

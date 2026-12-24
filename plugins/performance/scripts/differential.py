@@ -72,7 +72,7 @@ WHOLE_TOKEN = re.compile(r"^\{\{([A-Za-z0-9_:]+)\}\}$")
 
 
 class HarnessError(Exception):
-    """A precondition failed, or the harness could not have measured anything."""
+    pass
 
 
 def resolve_token(name: str, bindings: dict[str, object]) -> object:
@@ -95,7 +95,6 @@ def resolve_token(name: str, bindings: dict[str, object]) -> object:
 
 
 def substitute(value: object, bindings: dict[str, object]) -> object:
-    """Replace tokens. A string that is EXACTLY one token keeps the raw type."""
     if isinstance(value, str):
         whole = WHOLE_TOKEN.match(value)
         if whole:
@@ -142,14 +141,6 @@ def build_argv(template: list[object], bindings: dict[str, object]) -> list[str]
 def harvest_from_suite(
     path: pathlib.Path, helpers: set[str], arg_index: int
 ) -> list[str]:
-    """Every string literal the suite hands positionally to a named helper.
-
-    Harvesting from the suite means every shape the authors thought worth testing
-    is covered. f-strings and concatenations are skipped deliberately: their
-    runtime value depends on per-test fixtures this harness does not reproduce,
-    and a wrong reconstruction would compare two arms on an input neither test
-    ever ran.
-    """
     tree = ast.parse(path.read_text(encoding="utf-8"))
     found: list[str] = []
     for node in ast.walk(tree):
@@ -171,13 +162,6 @@ def harvest_from_suite(
 
 
 def path_spellings(path: pathlib.Path) -> set[str]:
-    """Every spelling of `path` a subject could plausibly print.
-
-    Both the MSYS and the native forms are included: an arm invoked through a
-    native Windows interpreter discloses `D:\\...` even when this harness was
-    handed `/d/...`, and a leak the harness cannot recognize is a leak it will
-    report as a legitimate mismatch.
-    """
     resolved = path.resolve()
     literal = {str(path), path.as_posix(), str(resolved), resolved.as_posix()}
     folded = {pathfix.native_to_msys(item) for item in literal}
@@ -187,7 +171,7 @@ def path_spellings(path: pathlib.Path) -> set[str]:
 
 def run_one(argv: list[str], stdin: str | None, timeout: int) -> tuple[int, str, str]:
     try:
-        completed = subprocess.run(  # noqa: S603 - argv is caller-declared, never a shell string
+        completed = subprocess.run(  # noqa: S603  # false-positive: no shell, and the caller names the command to run, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
             argv,
             input=stdin or "",
             capture_output=True,

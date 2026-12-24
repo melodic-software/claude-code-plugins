@@ -1,5 +1,3 @@
-"""Policy loading, rule evaluation, in-flight references, and hint matching."""
-
 from __future__ import annotations
 
 import functools
@@ -48,13 +46,11 @@ def baseline_policy() -> dict[str, Any]:
 
 @_translate_policy_errors
 def baseline_protected_names() -> set[str]:
-    """Bundled protected names only, served from the cached immutable baseline."""
     return set(policy_cascade.baseline_protected_names(engine.BASELINE_POLICY))
 
 
 @_translate_policy_errors
 def snapshot_protected_exact_names(snapshot: dict[str, Any]) -> frozenset[str]:
-    """Union of cached baseline exact names and snapshot policy exact names."""
     return policy_cascade.snapshot_protected_exact_names(
         snapshot, baseline_path=engine.BASELINE_POLICY
     )
@@ -146,7 +142,6 @@ def apply_rules(
     unknown_paths: Iterable[str] = (),
     now_ns: int | None = None,
 ) -> None:
-    """Annotate entries a rule matches with ``policy_rule`` and ``preselected``."""
     if now_ns is None:
         now_ns = time.time_ns()
     unknown_list = list(unknown_paths)
@@ -190,7 +185,6 @@ def apply_rules(
 
 
 def load_in_flight_refs(path: Path) -> list[dict[str, str]]:
-    """Read and validate the ``--in-flight-refs`` file."""
     data = load_json(path)
     if set(data) != {"references"} or not isinstance(data["references"], list):
         raise HygieneError(
@@ -222,7 +216,6 @@ def _ref_key(path: str) -> str:
 def apply_in_flight_refs(
     entries: list[dict[str, Any]], target: Path, refs: list[dict[str, str]]
 ) -> None:
-    """Mark entries at, under, or holding a referenced path as in-flight."""
     root = _ref_key(str(target))
     below = root + "/" if root else ""
     covered: dict[str, str] = {}

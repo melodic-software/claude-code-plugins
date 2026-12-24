@@ -51,8 +51,6 @@ mkdir -p "$PROBE_BIN" "$PROBE_CALLS" "$PROBE_HOME"
 
 cat >"$PROBE_BIN/sed" <<'SHIM'
 #!/usr/bin/env bash
-# Record this invocation's argv when the engine is among its operands, then
-# delegate to the real sed. One newline-separated file per recorded call.
 set -uo pipefail
 for arg in "$@"; do
   case "$arg" in

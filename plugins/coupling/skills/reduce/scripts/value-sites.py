@@ -482,7 +482,7 @@ def matches_prefixes(rel: str, wanted: list[str]) -> bool:
 
 
 def tracked(root: Path, prefixes: list[str]) -> list[str]:
-    proc = subprocess.run(  # noqa: S603
+    proc = subprocess.run(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [_GIT, "-C", str(root), "ls-files", "-z"], capture_output=True
     )
     if proc.returncode != 0:
@@ -528,13 +528,13 @@ def prefilter_candidates(
         + "|".join(pcre_escape(text) for _, text in spellings)
         + r")|\x00|\xff\xfe|\xfe\xff"
     )
-    p_ls = subprocess.Popen(  # noqa: S603
+    p_ls = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [_GIT, "-C", str(root), "ls-files", "-v", "-s", "-z"],
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
         env=env,
     )
-    p_grep = subprocess.Popen(  # noqa: S603
+    p_grep = subprocess.Popen(  # noqa: S603  # false-positive: no shell, and only this file names the program, https://docs.astral.sh/ruff/rules/subprocess-without-shell-equals-true/
         [
             _GIT,
             "-c",
@@ -585,7 +585,6 @@ def prefilter_candidates(
 
 
 def unreadable(data: bytes) -> str | None:
-    """Why the bytes are not UTF-8-compatible text, or None when they are."""
     for bom, reason in WIDE_BOMS:
         if data.startswith(bom):
             return reason
@@ -595,7 +594,6 @@ def unreadable(data: bytes) -> str | None:
 
 
 def decode(data: bytes) -> tuple[str, str]:
-    """(bom, text) with every byte recoverable by encode()."""
     text = data.decode("utf-8", "surrogateescape")
     if text.startswith(BOM):
         return BOM, text[1:]
@@ -607,7 +605,6 @@ def encode(bom: str, text: str) -> bytes:
 
 
 def anchor(lines: list[str], i: int) -> str:
-    """Hash of line i and its neighbors ("" past either end), each without a CR."""
     near = (
         lines[i - 1] if i else "",
         lines[i],
@@ -636,8 +633,6 @@ UNICODE_BREAKS = re.compile("[\u0085\u2028\u2029\u202a-\u202e\u2066-\u2069]")
 
 
 def shown(line: str) -> str:
-    """The line without its CR terminator, tab as \\t, other C0 and DEL as \\xNN,
-    and Unicode line breaks and bidi controls as \\uXXXX."""
     text = CONTROL.sub(lambda m: f"\\x{ord(m[0]):02x}", line.removesuffix("\r"))
     text = UNICODE_BREAKS.sub(lambda m: f"\\u{ord(m[0]):04x}", text)
     return text.replace("\t", "\\t")

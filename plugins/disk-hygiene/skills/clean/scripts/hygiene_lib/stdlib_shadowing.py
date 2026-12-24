@@ -1,5 +1,3 @@
-"""Home-root Python stdlib-shadowing detection and bytecode-cache annotation."""
-
 from __future__ import annotations
 
 import os
@@ -66,7 +64,6 @@ def _annotate_bytecode_cache(
 def annotate_stdlib_shadowing(
     entries: list[dict[str, Any]], target: Path
 ) -> list[dict[str, Any]]:
-    """Flag user-home-root ``*.py`` files whose stem is a stdlib module name."""
     fold = str.casefold if sys.platform == "win32" else str
     children = _home_root_children(entries, target, fold)
     if children is None:

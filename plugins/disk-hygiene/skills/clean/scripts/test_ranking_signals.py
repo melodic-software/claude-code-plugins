@@ -44,14 +44,6 @@ def _entry(path: str, **overrides: Any) -> dict:
 
 
 def build_audit_shaped_home(root: Path) -> None:
-    """76 entries, one of them hinted: the audit's measured coverage (#3347 F5).
-
-    The audit's own snapshot is not published, so this fixture rebuilds the
-    shapes its worked examples describe (a build's output, one HTTP 429 body
-    saved four times, a write probe sharing a second with its config, a
-    numbered set with gaps, a pid-suffixed staging file, one file copied into
-    two sibling folders) beside ordinary user content no signal should reach.
-    """
     files: list[tuple[str, int, int]] = [
         (f"site-build/page-{k:02d}.html", 1000 + 10 * k, T + k * SEC // 10)
         for k in range(12)

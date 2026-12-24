@@ -1,5 +1,3 @@
-"""Read-only deep-inventory streaming runner, partial sweeps, and report pruning."""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -70,7 +68,6 @@ def _exit_on_sigterm(signum: int, _frame: object) -> None:
 
 
 def bounded_rows_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
-    """Summary fields naming every bounded-store row, largest first, capped."""
     ordered = sorted(rows, key=lambda row: (-int(row.get("size") or 0), row["name"]))
     return {
         "bounded_row_count": len(rows),
@@ -94,7 +91,6 @@ def bounded_rows_summary(rows: list[dict[str, Any]]) -> dict[str, Any]:
 def run_inventory(
     target_arg: str, deep_flag: bool, policy: dict[str, Any] | None = None
 ) -> int:
-    """List a target into a JSONL report under the data root, then validate it."""
     if policy is None:
         policy = baseline_policy()
     target = resolve_audit_target(target_arg)

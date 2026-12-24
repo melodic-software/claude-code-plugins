@@ -13,11 +13,11 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import deep_inventory as di
+
 SCRIPT_DIR = Path(__file__).resolve().parent
-sys.path.insert(0, str(SCRIPT_DIR))
-
-import deep_inventory as di  # noqa: E402  (path set above)
-
 NOW = 1_800_000_000.0
 
 
@@ -215,11 +215,11 @@ class RunningPathsTest(TempTree):
     def test_open_descriptors_count_as_use(self) -> None:
         proc = self.mkdir("proc")
         fd = self.mkdir("proc/10/fd")
-        (fd / "3").symlink_to("/tmp/pytest-of-x/log")  # noqa: S108
+        (fd / "3").symlink_to("/tmp/pytest-of-x/log")
         (fd / "4").symlink_to("socket:[123]")
         self.assertEqual(
             di.running_paths(proc),
-            {"/tmp/pytest-of-x/log", "socket:[123]"},  # noqa: S108
+            {"/tmp/pytest-of-x/log", "socket:[123]"},
         )
 
     def test_unreadable_proc_root_is_none_not_empty(self) -> None:
@@ -518,8 +518,8 @@ class TmpEntriesTest(TempTree):
 class TmpRootTest(unittest.TestCase):
     @unittest.skipUnless(os.name == "posix", "POSIX names /tmp, not $TMPDIR")
     def test_posix_covers_tmp_even_when_tmpdir_names_a_subdirectory(self) -> None:
-        with mock.patch.object(tempfile, "tempdir", "/tmp/some-subdirectory"):  # noqa: S108
-            self.assertEqual(di.tmp_root(), Path("/tmp").resolve())  # noqa: S108
+        with mock.patch.object(tempfile, "tempdir", "/tmp/some-subdirectory"):
+            self.assertEqual(di.tmp_root(), Path("/tmp").resolve())
 
 
 class ProjectTranscriptsTest(TempTree):
@@ -624,8 +624,6 @@ class ReadOnlyTest(TempTree):
 
 
 class SharedLibDeepeningTest(TempTree):
-    """H1 (`plugin_cache_versions`) and H2 (`claude_projects`) regression tests."""
-
     def test_temp_git_nested_dirs_are_not_misclassified_as_plugin_versions(
         self,
     ) -> None:
@@ -824,8 +822,6 @@ class SharedLibDeepeningTest(TempTree):
 
 
 class DeepInventoryArchitectureTest(TempTree):
-    """D5 single-pass sizing, subpath targets, read-only locks, and standalone CLI."""
-
     def test_single_pass_respects_mount_point_inside_categorized_directory(
         self,
     ) -> None:
