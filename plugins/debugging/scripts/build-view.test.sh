@@ -89,8 +89,7 @@ const good = build(data);
 check("builds under the temp directory", good.status === 0 && good.stdout.trim().startsWith(work), good.stderr);
 const path = `${work}/good.html`;
 copyFileSync(good.stdout.trim(), path);
-const verified = verify(path);
-check("the page passes the interactive profile", verified.status === 0, verified.stdout);
+check("the page passes the interactive profile", verify(path).status === 0, verify(path).stdout);
 check("the template carries no script of its own", !/<script/i.test(html));
 
 const items = data[keysOf(html, "data-rv-each")[0]];
@@ -166,13 +165,10 @@ writeFileSync(`${brandRepo}/docs/conventions/rendered-views.yaml`, [
   '    svg: \'<svg viewBox="0 0 16 16" xmlns="http://www.w3.org/2000/svg"><circle cx="8" cy="8" r="6" fill="#1A4D8F"/></svg>\'',
   '    label: "Acme Debug"',
 ].join("\n") + "\n");
-const brandingEnv = (projectDir) => {
-  const { CLAUDE_PLUGIN_OPTION_BRANDING: _option, ...rest } = env;
-  return { ...rest, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: projectDir, HOME: emptyHome, USERPROFILE: emptyHome };
-};
+const { CLAUDE_PLUGIN_OPTION_BRANDING: _option, ...unbranded } = env;
+const brandingEnv = (projectDir) => ({ ...unbranded, TMPDIR: brandTmp, TEMP: brandTmp, TMP: brandTmp, CLAUDE_PROJECT_DIR: projectDir, HOME: emptyHome, USERPROFILE: emptyHome });
 const branded = build(data, { env: brandingEnv(brandRepo) });
-const brandedCheck = branded.status === 0 ? verify(branded.stdout.trim()) : null;
-check("branded page builds and passes interactive profile", brandedCheck?.status === 0, branded.stderr || brandedCheck?.stdout);
+check("branded page builds and passes interactive profile", branded.status === 0 && verify(branded.stdout.trim()).status === 0, branded.stderr || verify(branded.stdout.trim()).stdout);
 const brandedPage = pageOf(branded);
 check("branded page emits contrast-floor notice on stderr", branded.stderr.includes("notice:") && branded.stderr.includes("fg"));
 const brandedStyle = /<style>([^]*?)<\/style>/i.exec(brandedPage)?.[1] ?? "";
