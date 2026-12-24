@@ -57,6 +57,10 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - `worktree-cleanup.sh` and `worktree-root-scan.sh` share one check for leftover `.git` file pointers. Output is unchanged.
 
+- Teach `babysit_check_inputs.py` and `babysit_postmerge_constants.py` to discover sharded plugin bundle manifests under `scripts/plugin-bundles.d/*.txt` alongside `scripts/plugin-bundles.txt`.
+
+- Repaired stale references in the config-resolution policy (the merge-rung rule name and the pull-request step that classifies the config root) and one moved GitHub Docs link.
+
 ### Fixed
 
 - A number setting in `docs/conventions/pr-pipeline.yaml` that the merge gate cannot read now leaves a note that names the file, the setting, the allowed range, the fix, and what is not a fix. Before, the note said only that the value "is not a count".

@@ -103,25 +103,16 @@ def run(command: list[str], what: str) -> str:
     return done.stdout
 
 
+def run_ffmpeg(
+    ffmpeg: str, source: Path, filters: str, output: list[str], what: str
+) -> None:
+    command = [ffmpeg, "-v", "error", "-y", "-i", str(source), "-vf", filters]
+    run([*command, *output], what)
+
+
 def frames(ffmpeg: str, capture: Path, into: Path, hi: int) -> list[Path]:
-    pattern = str(into / "frame-%06d.png")
-    filters = f"mpdecimate=hi={hi}"
-    run(
-        [
-            ffmpeg,
-            "-v",
-            "error",
-            "-y",
-            "-i",
-            str(capture),
-            "-vf",
-            filters,
-            "-fps_mode",
-            "vfr",
-            pattern,
-        ],
-        capture.name,
-    )
+    output = ["-fps_mode", "vfr", str(into / "frame-%06d.png")]
+    run_ffmpeg(ffmpeg, capture, f"mpdecimate=hi={hi}", output, capture.name)
     return sorted(into.glob("frame-*.png"))
 
 
@@ -130,26 +121,10 @@ def read_text(
 ) -> list[str]:
     texts = []
     for name, chain in (("plain", UPSCALE), ("inverted", f"{UPSCALE},negate")):
-        variant = into / f"{image.stem}-{name}.png"
-        run(
-            [
-                ffmpeg,
-                "-v",
-                "error",
-                "-y",
-                "-i",
-                str(image),
-                "-vf",
-                chain,
-                "-frames:v",
-                "1",
-                "-update",
-                "1",
-                str(variant),
-            ],
-            what,
-        )
-        texts.append(run([tesseract, str(variant), "stdout", "--psm", "11"], what))
+        variant = str(into / f"{image.stem}-{name}.png")
+        output = ["-frames:v", "1", "-update", "1", variant]
+        run_ffmpeg(ffmpeg, image, chain, output, what)
+        texts.append(run([tesseract, variant, "stdout", "--psm", "11"], what))
     return texts
 
 

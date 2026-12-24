@@ -29,6 +29,8 @@ All notable changes to the `review` plugin are documented here. Format follows
 
 - The `reviewer-media` reference link in the README is now a full GitHub URL, so it opens from an installed copy.
 
+- The fix-pass merge rules now link `findings-file-shape.md` at its real path.
+
 ### Fixed
 
 - A refused citation no longer cuts a rule of the organization's review criteria in half. A file pattern such as `**/REVIEW-POLICY.md` in a code span is no citation, so its line stays. A citation that leaves the standards repository now leaves out its whole list item with the items under it, its paragraph with the block that a final colon introduces, or its heading with the section. The report gives the lines and the fix.

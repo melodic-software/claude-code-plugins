@@ -35,6 +35,8 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 - `round.sh` looks up the interview page settings folder once per command, so an `apply` file with several `add` ops starts fewer processes.
 
+- Three section references in the interview skill now point to the files that hold those sections.
+
 ### Fixed
 
 - The interview README says that `round.sh supersede` takes an answered row with several named fields and keeps it whole as `was named::`. It said that such a row is refused.

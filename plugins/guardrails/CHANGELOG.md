@@ -42,6 +42,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - The program that lists the parts of a Bash command for the hooks is now a file of its own, `hook-bash-parse.jq`, beside `hook-bash-parse.sh`. The hooks read commands as before, and block when that file is missing.
 
+- The `block-remote-exec` and `block-semicolon-chain` guards share one command reader and check long commands faster.
+
 ### Removed
 
 - `lib/powershell/ps-command.sh`: `ps::write_bypass` and the helpers only it used. No hook called them.
