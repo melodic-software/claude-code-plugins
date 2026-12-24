@@ -46,8 +46,8 @@ your notes and compare by hand.
   language row is mypy's own Total, no file row is emitted, and the run row's reason says so.
 - A value the tool did not produce is `null`, never `0`: `any_count` is `null` when
   `type-coverage` listed no locations, and `type_coverage_pct` is `null` when nothing was counted
-  at all (a TypeScript project with no `tsconfig.json` reaches this). A TypeScript file row
-  carries `any_count` alone, the occurrences `type-coverage --detail` listed for that file,
+  at all (a scope whose files are all outside the `tsconfig.json` program reaches this). A
+  TypeScript file row carries `any_count` alone, the occurrences `type-coverage --detail` listed for that file,
   because the CLI gives no per-file denominator. A scope file in the project's `tsconfig.json`
   program with no listed occurrence reads `0`, a measured zero; a scope file outside that program
   gets no row and is counted in the run row's reason; when the language counted nothing, no file row
@@ -97,8 +97,6 @@ the collectors.
   and earlier measure the scope files under default compiler options, and only files with a listed
   occurrence get a row. TypeScript 7.1 measures nothing: the language reports `unavailable` with the
   tool's error and the fix.
-- The language reports `null` rather than a percentage when `type-coverage` counted none of the scope
-  files, for example because all are outside the `tsconfig.json` program.
 - mypy lists only the files it was given, so the file rows and the language row cover the scope files
   alone; it still follows their imports to type them, so a scope file's count can move when a
   module it imports changes with no edit to the file itself. Compare like-scoped runs.

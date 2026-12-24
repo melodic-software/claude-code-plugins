@@ -1,59 +1,8 @@
 #!/usr/bin/env python3
-"""Adapter for `type-coverage`, the TypeScript type-debt collector.
+"""Adapter for `type-coverage`: the share of TypeScript identifiers whose type is not `any`.
 
-Adapter contract (design/contracts.md section 3): `probe`, `measures`,
-`collect <language> <measure> <file>...`, `install_hint`.
-
-The measure is type-coverage's own ratio, the count of identifiers whose type
-is not `any` over the total identifier count. It is not mypy's Any-expression
-coverage, and the two percentages are never compared with each other.
-
-Facts verified against type-coverage 2.30.1 and typescript 5.9.3 on
-2026-09-05, and replayed by fixtures/tool-output/type-coverage.json; again on
-2026-12-23 with type-coverage 2.31.3 and typescript 6.0.3 and 7.1.2:
-
-- `--json-output` is a boolean flag: the JSON goes to stdout, with
-  `correctCount`, `totalCount`, `percent` (`null` when nothing was counted),
-  and, only when `--detail` is also passed, `details[]`, one entry per `any`
-  location (`filePath`, 0-based `line` and `character`, the identifier
-  `text`). So `collect` runs
-  `type-coverage --detail --json-output --show-relative-path -- <files>` and
-  the language row's `any_count` is `null` when the tool listed no locations at
-  all.
-- `--show-relative-path` makes `filePath` relative to the working directory
-  (the tool resolves it against the cwd otherwise), which is how the
-  dispatcher's scope paths are written; both sides are compared as absolute,
-  normcased paths, so a Windows `filePath` with backslashes still matches.
-- the CLI exposes no per-file denominator (its core's `fileCounts` option is
-  never passed), so a file row carries `any_count` alone, the occurrences
-  listed for that file, with the other three values `null`.
-- the tool counts only the files of its `tsconfig.json` program and does not
-  say which those are (verified on 2.30.1: a file outside `include`
-  contributes nothing and is not named), so the program's file set is read
-  through the `typescript` the tool itself loads (one `node` call: `createProgram`
-  up to TypeScript 6, the `typescript/sync` API from 7.1, the source files outside
-  `node_modules`; this is the set core's `lint` iterates). A scope file in the
-  program with no listed occurrence reads `any_count: 0`, a measured zero; a
-  scope file outside it gets no row and is counted in a stderr note the
-  dispatcher relays as the run row's reason. When that call fails, only scope
-  files with a listed occurrence get a row and the note says why. No file
-  rows are emitted when `totalCount` is 0.
-- files after `--` restrict the run to those files, so the row is the scope the
-  dispatcher asked for rather than a project-wide figure. The tool still reads
-  the working directory's `tsconfig.json`. Without one, typescript 6.0.3 and
-  5.9.3 measure those files under default compiler options, and typescript
-  7.1.2 prints an `error` without counts, which is exit 3. `percent: null`
-  means that none of the files was counted, for example because all are outside
-  the program; it stays `null` here rather than becoming zero.
-- the tool crashes (`ts.SyntaxKind` undefined) when `typescript` does not
-  resolve from the project, so `probe` requires both the binary and a
-  resolvable `typescript` (design T1). A type-coverage and typescript that do
-  not fit together (typescript 7.1 needs type-coverage-core 2.31) is not something
-  the probe can distinguish; it surfaces as exit 3 with the tool's own error.
-
-When the user allows the repository's own tools (`repository_tool`), the
-project's pinned version wins over anything on `PATH`; otherwise only `PATH` is
-read. Nothing is ever installed or fetched.
+reference/collectors.md holds the tool behavior this relies on, and
+skills/audit/actions/type-debt.md says what each reported value means.
 """
 
 from __future__ import annotations
