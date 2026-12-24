@@ -8,6 +8,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from typing import Any
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
@@ -18,7 +19,9 @@ import babysit_merge_prefilter as prefilter
 import test_babysit_merge as fixtures
 
 
-def _candidate(number: int, *, labels: list[str] | None = None, body: str = "") -> dict:
+def _candidate(
+    number: int, *, labels: list[str] | None = None, body: str = ""
+) -> dict[str, Any]:
     return {
         "number": number,
         "head": f"{number:040x}",
@@ -28,11 +31,11 @@ def _candidate(number: int, *, labels: list[str] | None = None, body: str = "") 
     }
 
 
-def _numbers(kept: list[dict]) -> list[int]:
+def _numbers(kept: list[dict[str, Any]]) -> list[int]:
     return [c["number"] for c in kept]
 
 
-def _reasons(held: list[dict]) -> list[tuple[int, str]]:
+def _reasons(held: list[dict[str, Any]]) -> list[tuple[int, str]]:
     return [(h["number"], h["reason"]) for h in held]
 
 
@@ -50,8 +53,8 @@ FREE_BODIES = (
 
 class HeldCandidatesNeverReachTheGate(unittest.TestCase):
     def _run(
-        self, candidates: list[dict], argv: list[str] | None = None
-    ) -> tuple[list[dict], list[dict]]:
+        self, candidates: list[dict[str, Any]], argv: list[str] | None = None
+    ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         """Run the CLI as the workflow does, with every process and gh seam
         refusing, so any API call fails the test."""
         refuse = mock.Mock(side_effect=AssertionError("prefilter made a call"))
