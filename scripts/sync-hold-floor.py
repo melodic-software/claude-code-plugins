@@ -9,7 +9,7 @@ import os
 import pathlib
 import subprocess
 import sys
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from typing import cast
 
 sys.path.insert(
@@ -19,9 +19,12 @@ sys.path.insert(
         / "plugins/source-control/skills/babysit-prs/scripts"
     ),
 )
+sys.path.insert(0, str(ROOT))
 
 import babysit_merge_policy
 import diff_risk
+
+from scripts.eval_grader_bundle_map import load_bundle_map
 
 WORKFLOWS = ROOT / ".github/workflows"
 PIPELINE = "docs/conventions/pr-pipeline.yaml"
@@ -77,6 +80,46 @@ def undelivered_workflows() -> list[str]:
         and not (WORKFLOWS / pathlib.PurePosixPath(glob).name).is_file()
         and f"`{pathlib.PurePosixPath(glob).name}`" not in placed
     ]
+
+
+def dead_row(glob: str, kind: str) -> str:
+    return (
+        f"row {glob} (class {kind}) names a file that does not exist. Fix: if the file moved, or a bundle now "
+        f"builds it from another file, give that file a row with class {kind}; then delete this row. Not a fix: "
+        "a placeholder file at the old path, or deletion of the row while the moved file has none."
+    )
+
+
+def unheld_source(glob: str, kind: str, copy: str, source: str) -> str:
+    return (
+        f"row {glob} (class {kind}) holds {copy}, but that file is bundled from {source}, which no row holds. "
+        f"Fix: add a row for {source} with class {kind}, and delete this row if it names only the bundled file. "
+        "Not a fix: deletion of this row alone, or a tracked copy of the bundled file, because a change to "
+        f"{source} stays unheld."
+    )
+
+
+def unheld_rows() -> list[str]:
+    rows = config_rows()
+    held = [glob for glob, _ in diff_risk.floor_for(rows).classes]
+    unheld = {
+        copy: source
+        for copy, source in load_bundle_map(ROOT).items()
+        if not any(diff_risk.glob_match(glob, source) for glob in held)
+    }
+    found = []
+    for glob, kind, _ in rows:
+        copies = [copy for copy in unheld if diff_risk.glob_match(glob, copy)]
+        if copies:
+            found += [unheld_source(glob, kind, copy, unheld[copy]) for copy in copies]
+        elif (
+            "*" not in glob
+            and glob not in WHOLE_FILES
+            and not glob.startswith(".github/workflows/")
+            and not (ROOT / glob).is_file()
+        ):
+            found.append(dead_row(glob, kind))
+    return found
 
 
 def gate_workflows() -> list[str]:
@@ -370,6 +413,26 @@ def generate(path: str, text: str) -> str:
     return "\n".join(lines)
 
 
+def read_exact(path: str) -> str:
+    with (ROOT / path).open(encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write_exact(path: str, text: str) -> None:
+    file = ROOT / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def generated_files() -> Iterator[tuple[str, str, str]]:
+    for path in BLOCKS:
+        text = read_exact(path)
+        yield path, text, generate(path, text)
+    for path, render in WHOLE_FILES.items():
+        yield path, read_exact(path) if (ROOT / path).is_file() else "", render()
+
+
 def main(argv: list[str]) -> int:
     check = argv == ["--check"]
     if argv and not check:
@@ -383,12 +446,16 @@ def main(argv: list[str]) -> int:
             "a fix: scripts/check-lifecycle-map.sh fails it."
         )
         return 1
+    if unheld := unheld_rows():
+        for problem in unheld:
+            print(f"sync-hold-floor: {PIPELINE} floor-paths: {problem}")
+        print(
+            "sync-hold-floor: after the fix, run python3 -I scripts/sync-hold-floor.py and update the pins "
+            f"in {FLOOR_PINS}."
+        )
+        return 1
     stale = 0
-    for path in BLOCKS:
-        file = ROOT / path
-        with file.open(encoding="utf-8", newline="") as handle:
-            text = handle.read()
-        want = generate(path, text)
+    for path, text, want in generated_files():
         if want == text:
             continue
         stale += 1
@@ -402,33 +469,7 @@ def main(argv: list[str]) -> int:
                 )
             )
         else:
-            with file.open("w", encoding="utf-8", newline="") as handle:
-                handle.write(want)
-            print(f"sync-hold-floor: rewrote {path}")
-    for path, render in WHOLE_FILES.items():
-        file = ROOT / path
-        if file.is_file():
-            with file.open(encoding="utf-8", newline="") as handle:
-                text = handle.read()
-        else:
-            text = ""
-        want = render()
-        if want == text:
-            continue
-        stale += 1
-        if check:
-            sys.stdout.writelines(
-                difflib.unified_diff(
-                    text.splitlines(keepends=True),
-                    want.splitlines(keepends=True),
-                    f"a/{path}",
-                    f"b/{path}",
-                )
-            )
-        else:
-            file.parent.mkdir(parents=True, exist_ok=True)
-            with file.open("w", encoding="utf-8", newline="") as handle:
-                handle.write(want)
+            write_exact(path, want)
             print(f"sync-hold-floor: rewrote {path}")
     if check and stale:
         print(

@@ -251,7 +251,7 @@ merge:
         class: enforcement
       - glob: "scripts/upstream-drift-vendored-report.sh"
         class: enforcement
-      - glob: "plugins/improvement/lib/state-key.sh"
+      - glob: "lib/state-key.sh"
         class: enforcement
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
         class: enforcement
@@ -263,7 +263,7 @@ merge:
         class: enforcement
       - glob: "plugins/architecture/lib/config-root.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/config-cascade.mjs"
+      - glob: "lib/config-cascade.mjs"
         class: enforcement
       - glob: "plugins/architecture/lib/yaml-subset.mjs"
         class: enforcement
