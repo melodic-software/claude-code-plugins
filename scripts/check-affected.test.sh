@@ -815,7 +815,7 @@ frag="$tmp/frag"
 git clone -q "$repo" "$frag" || exit 2
 git_init_test_repo "$frag" || exit 2
 cp "$SELF_DIR/check-changelog-fragments.sh" "$frag/scripts/"
-cp "$SELF_DIR/lib/gate-entry.sh" "$SELF_DIR/lib/changed-files.sh" "$SELF_DIR/lib/changelog-fragments.sh" "$frag/scripts/lib/"
+cp "$SELF_DIR/lib/gate-entry.sh" "$SELF_DIR/lib/changed-files.sh" "$SELF_DIR/lib/changelog-fragments.sh" "$SELF_DIR/lib/changelog-fragment-"* "$frag/scripts/lib/"
 mkdir -p "$frag/plugins/demo/.claude-plugin" "$frag/plugins/demo/skills"
 printf '{\n  "name": "demo",\n  "version": "1.0.0"\n}\n' >"$frag/plugins/demo/.claude-plugin/plugin.json"
 printf '# Changelog\n\n## [1.0.0] - 2026-10-01\n\n### Added\n\n- First.\n' >"$frag/plugins/demo/CHANGELOG.md"
