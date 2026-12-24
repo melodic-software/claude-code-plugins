@@ -405,8 +405,8 @@ elif ! command -v shellcheck >/dev/null 2>&1; then
 elif [[ -z "$sc_rc" ]]; then
   no_std_config shellcheck .shellcheckrc
 else
-  run_check shellcheck "shellcheck --rcfile $sc_rc ${sh[*]}" \
-    shellcheck --rcfile "$sc_rc" "${sh[@]}"
+  run_check shellcheck "bash scripts/shellcheck-scripts.sh $sc_rc ${sh[*]}" \
+    bash "$tools/scripts/shellcheck-scripts.sh" "$sc_rc" "${sh[@]}"
 fi
 
 run_check shell-portability "scripts/check-shell-portability.sh $merge_base" \

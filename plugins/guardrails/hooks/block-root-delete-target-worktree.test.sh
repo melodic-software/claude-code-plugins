@@ -120,10 +120,13 @@ else
 fi
 
 rdt_real_git=$(command -v git)
-mkdir -p "$TEST_TMPDIR/bin-git-bad" "$TEST_TMPDIR/bin-git-slow"
-printf '#!/usr/bin/env bash\ncase " $* " in *" status "*) exit 1 ;; esac\nexec "%s" "$@"\n' "$rdt_real_git" >"$TEST_TMPDIR/bin-git-bad/git"
-printf '#!/usr/bin/env bash\ncase " $* " in *" status "*) exec sleep 60 ;; esac\nexec "%s" "$@"\n' "$rdt_real_git" >"$TEST_TMPDIR/bin-git-slow/git"
-chmod +x "$TEST_TMPDIR/bin-git-bad/git" "$TEST_TMPDIR/bin-git-slow/git"
+rdt_git_stub() {
+  mkdir -p "$TEST_TMPDIR/$1"
+  printf '#!/usr/bin/env bash\ncase " $* " in *" status "*) %s ;; esac\nexec "%s" "$@"\n' "$2" "$rdt_real_git" >"$TEST_TMPDIR/$1/git"
+  chmod +x "$TEST_TMPDIR/$1/git"
+}
+rdt_git_stub bin-git-bad 'exit 1'
+rdt_git_stub bin-git-slow 'exec sleep 60'
 rdt_own 'a failing git query blocks' 2 'rm -rf ../other/node_modules' "$RDT_G/repo" "PATH=$TEST_TMPDIR/bin-git-bad:$PATH"
 guard_invoke --cwd "$RDT_G/repo" --command 'rm -rf ../other/node_modules' -- "HOME=$RDT_AH" "PATH=$TEST_TMPDIR/bin-git-slow:$PATH"
 assert_exit 'own worktree: a git query that runs out of time blocks' 2 "$GUARD_RC"

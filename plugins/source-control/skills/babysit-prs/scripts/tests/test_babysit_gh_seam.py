@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from collections.abc import Mapping
 from types import SimpleNamespace
 from unittest import mock
 
@@ -57,6 +58,11 @@ class SeamCase(unittest.TestCase):
             patcher.start()
             self.addCleanup(patcher.stop)
 
+    def seam_env(self) -> Mapping[str, str]:
+        env = self.calls[-1][1].env_overrides
+        assert env is not None
+        return env
+
 
 class SeamPath(SeamCase):
     def test_runs_seam_path_agent_side(self) -> None:
@@ -65,15 +71,12 @@ class SeamPath(SeamCase):
         self.assertEqual(argv[1], str(SEAM))
         self.assertEqual(argv[2:4], ["api", "-i"])
         self.assertEqual(tuple(options.allowed_executables), (argv[0],))
-        assert options.env_overrides is not None
-        self.assertEqual(options.env_overrides["GHX_TAG"], "babysit")
+        self.assertEqual(self.seam_env()["GHX_TAG"], "babysit")
 
     def test_seam_gets_ghx_bin_resolved_against_the_starting_directory(self) -> None:
         with mock.patch.dict(os.environ, {"GHX_BIN": "tools/ghx"}):
             gh.gh_capture(READ)
-        env_overrides = self.calls[0][1].env_overrides
-        assert env_overrides is not None
-        self.assertTrue(env_overrides["GHX_BIN"].startswith(str(pathlib.Path.cwd())))
+        self.assertTrue(self.seam_env()["GHX_BIN"].startswith(str(pathlib.Path.cwd())))
 
     def test_ghx_bin_follows_gh_sh(self) -> None:
         cases = {
@@ -172,9 +175,8 @@ class SeamBash(SeamCase):
             mock.patch.dict(os.environ, {"GHX_BIN": "tools\\ghx.exe"}),
         ):
             gh.gh_capture(READ)
-        argv, options = self.calls[-1]
-        assert options.env_overrides is not None
-        bin_ = options.env_overrides["GHX_BIN"]
+        argv = self.calls[-1][0]
+        bin_ = self.seam_env()["GHX_BIN"]
         self.assertNotIn("\\", argv[1])
         self.assertTrue(bin_.endswith("/tools/ghx.exe") and "\\" not in bin_, bin_)
 
