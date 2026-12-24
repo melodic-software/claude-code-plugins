@@ -16,7 +16,6 @@ Automation callers (`on-*.yml`) invoke reusable workflows in `melodic-software/c
 
 | Lane | Starts on |
 |---|---|
-| `pr-require-checks` | PR/MQ |
 | `pr-run-plugin-evals` | Dispatch |
 | `upstream-apply-changelog` | Schedule |
 | `on-claude-code-release` | Schedule |
