@@ -3,8 +3,7 @@
 What this marketplace decided about its own components in response to Claude Code releases, and
 the problem each decision solves. Nothing here restates a changelog item: upstream owns that text at
 `https://code.claude.com/docs/en/changelog.md`, and a copy only drifts. A release that produced no
-decision leaves no row. The harness facts a skill restates stay in that skill under the
-upstream-drift convention; a correction to one of them is recorded in the owning plugin's
+decision leaves no row. A correction to a harness fact in a skill is recorded in the owning plugin's
 CHANGELOG, and this file points at it rather than repeating it.
 
 **Last audited upstream state:** changelog through `2.1.334`. `2.1.327` through `2.1.332` were
