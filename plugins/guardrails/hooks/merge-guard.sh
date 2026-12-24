@@ -764,8 +764,10 @@ else
   fi
 fi
 
-# shellcheck source=../../../lib/merge-readiness.sh
+# shellcheck source=merge-readiness.sh
 source "$_HOOK_SELF/merge-readiness.sh" || exit 70
+# shellcheck source=merge-guard-verdicts.sh
+source "$_HOOK_SELF/merge-guard-verdicts.sh" || exit 70
 
 BUPM_OUT=""
 BUPM_ERR=""
@@ -814,33 +816,6 @@ _bupm_refuse_target() {
     'Fix: write the repository and PR number literally: gh pr merge <number> -R owner/repo (or PUT repos/owner/repo/pulls/<number>/merge). A shell variable, $(...) or backticks hide the target; in a loop, write each merge as its own literal command. A variable is read when the command sets it once, at its top level and before the merge, to a literal.'
 }
 
-_mg_unchecked() {
-  BUPM_REPO="$MG_REPO"
-  _bupm_unchecked "$@"
-}
-_mg_pr_unreadable() {
-  BUPM_ERR="$MG_ERR"
-  _bupm_pr_unreadable
-}
-_mg_refuse_merge() {
-  local kind="$1"
-  shift
-  [[ "$kind" == closed ]] && exit 0
-  [[ "$kind" == not-ready ]] && kind=""
-  _bupm_block "$BUPM_FORM${kind:+-$kind}" "$@" \
-    'Merge through /source-control:pull-request merge, which runs this same readiness check and waits for what is pending.'
-}
-_mg_allow() {
-  if (($#)); then
-    _bupm_msg="guardrails merge-guard: ${MG_REPO}#${MG_NUM} is allowed to merge. $*"
-    hook::emit_channels PreToolUse "$_bupm_msg" "$_bupm_msg"
-    emit_tel "warned" "$BUPM_FORM"
-  else
-    emit_tel "ok" "$BUPM_FORM"
-  fi
-  exit 0
-}
-
 [[ -n "$BUPM_LABELS_CLEAR" ]] &&
   _bupm_block label-set-replace \
     "BLOCKED: this command clears or replaces every label of an issue or pull request ($BUPM_LABELS_CLEAR), which lifts any hold label on it (pr-verify-failed, do-not-merge, needs-human, needs-session) without naming it." \
@@ -868,7 +843,7 @@ if ((BUPM_UNLABEL)) || { ((BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)) && [[ "${
 fi
 if ((${#BUPM_LIFTS[@]} || BUPM_UNLABEL_VAR || BUPM_UNLABEL_PATH_VAR)); then
   _bupm_hold_lifts
-  ((${#BUPM_TARGETS[@]} == 0)) || ((SECONDS - MG_T0 <= 10)) ||
+  _mg_labels_read_in_time ||
     _bupm_block label-reads-slow \
       "BLOCKED: this command's label reads took too long to leave guardrails time to check its merge." \
       'Fix: run the merge as its own command.'

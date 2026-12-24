@@ -9,13 +9,10 @@ def static: if all(flat; IN(.Type; "Lit", "SglQuoted")) then text else null end;
 def tokens: [.. | objects | select(IN(.Type?; "Lit", "SglQuoted")) | .Value // "" | scan("[A-Za-z_][A-Za-z0-9_]*")];
 def catch_all: any(.Items[]?.Patterns[]?; .Parts | length == 1 and .[0].Type == "Lit" and .[0].Value == "*");
 def shared: if length == 0 then empty else (reduce .[1:][] as $x (.[0]; . - (. - $x)))[] end;
-# A loop word that yields at least one item: an unquoted expansion, a glob or empty braces ({,}) can yield none.
 def one_item: (.Parts | length) > 0 and all(.Parts[]; IN(.Type; "SglQuoted", "DblQuoted") or (.Type == "Lit" and (.Value | lit_text | test("^[{},]*$|[*?\\[]") | not)));
-# A failed redirection skips the command, but not a bare assignment. Only a standard descriptor is taken to be open.
 def may_skip: (.Cmd.Type == "CallExpr" and ((.Cmd.Args // []) | length) == 0 | not)
   and any(.Redirs[]?; (.N.Value // "" | test("^[0-9]?$") | not) or (.Op | startswith("<<") | not)
     and ((.Word | static // "") as $w | if IN(.Op; ">&", "<&") then $w | test("^[012-]$") else $w == "/dev/null" end | not));
-# Names that are always assigned once this node has run; $ok: it also succeeded.
 def sure($ok):
   def arms: [(.Cond // [] | sure(true)), (.Then | sure($ok))], (.Else | if . == null then [] elif (.Cond // []) == [] then [.Then | sure($ok)] else arms end);
   if type == "array" then (.[:-1][] | sure(false)), (.[-1:][] | sure($ok))
@@ -65,7 +62,6 @@ def events($at):
   else own($at), (.[] | events($at)) end;
 [events({fn: [], iso: [], cond: []})] as $all
 | [$all[] | select(.call != null)] as $calls
-# A command word that holds an expansion has the call name "" and can call any function.
 | def calls_to($f): [$calls[] | select(.call == $f or .call == "")];
 [$all[] | .spoil[]?] as $spoiled
 | any($all[]; .spoil_all) as $spoiled_all

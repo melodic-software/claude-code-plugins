@@ -745,7 +745,7 @@ quiet "gh pr -R repo view is not a merge" 'gh pr -R acme/widgets view 42'
 
 SHORT="$TEST_TMPDIR/short-budget"
 link_merge_guard "$SHORT" merge-readiness.sh
-ln -sf "$HOOK_DIR/merge-guard-targets.sh" "$HOOK_DIR/merge-guard-targets.jq" "$SHORT/"
+ln -sf "$HOOK_DIR/merge-guard-targets.sh" "$HOOK_DIR/merge-guard-verdicts.sh" "$HOOK_DIR/merge-guard-targets.jq" "$SHORT/"
 sed 's/^MG_BUDGET_S=35$/MG_BUDGET_S=2/' "$HOOK_DIR/merge-readiness.sh" >"$SHORT/merge-readiness.sh"
 assert_eq "the short-budget copy rewrote the budget line" "1" \
   "$(grep -c '^MG_BUDGET_S=2$' "$SHORT/merge-readiness.sh")"

@@ -442,7 +442,7 @@ assert_eq "ignored check -> only build fails" "Failing checks: build" "$(grep 'F
 
 NO_RULE="$TEST_TMPDIR/no-rule"
 link_merge_guard "$NO_RULE" check-rollup.jq
-ln -sf "$HOOK_DIR/merge-guard-targets.sh" "$HOOK_DIR/merge-guard-targets.jq" "$NO_RULE/"
+ln -sf "$HOOK_DIR/merge-guard-targets.sh" "$HOOK_DIR/merge-guard-verdicts.sh" "$HOOK_DIR/merge-guard-targets.jq" "$NO_RULE/"
 scenario none none green green
 OUT=$(env PATH="$BIN:$PATH" FAKE_GH_DIR="$FIX" bash "$NO_RULE/merge-readiness.sh" acme/widgets 42 2>&1)
 RC=$?
