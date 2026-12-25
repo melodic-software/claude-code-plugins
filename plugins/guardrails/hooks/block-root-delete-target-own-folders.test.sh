@@ -45,7 +45,11 @@ done <<'EOF'
 2|an untracked folder in a linked worktree with relative links|rm -rf @/relative/new
 0|an unchanged tracked folder|rm -rf @/two/src
 0|a folder that the command itself makes|mkdir -p @/two/.work/b; cp a @/two/.work/b; rm -rf @/two/.work/b
-0|a path in a worktree that does not exist yet|git worktree add @/later; rm -rf @/later/.work
+0|a path in a worktree that does not exist yet|git worktree add --no-checkout @/later; rm -rf @/later/.work
+2|a hook-running git worktree add before a delete|git worktree add --detach @/later; rm -rf @/two/.work/arms
+2|a spoofed --no-checkout after -- in git worktree add|git worktree add -- --no-checkout @/later; rm -rf @/two/.work/arms
+2|a --checkout override after --no-checkout in git worktree add|git worktree add --no-checkout --checkout @/later --detach; rm -rf @/two/.work/arms
+2|a --no-checkout consumed by --reason in git worktree add|git worktree add --lock --reason --no-checkout @/later --detach; rm -rf @/two/.work/arms
 0|a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); touch $D/a; rm -rf "$D"
 2|a file moved into a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); mv src/a "$D"; rm -rf "$D"
 2|an untracked folder|rm -rf @/two/new

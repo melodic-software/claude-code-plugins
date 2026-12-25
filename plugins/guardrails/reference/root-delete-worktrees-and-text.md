@@ -29,8 +29,9 @@ repository is ignored, so a repository cannot widen its own limits.
   object that a partial clone does not hold.
 - Every command before the delete is one that cannot move files into the folder (`cd`, `pushd`,
   `popd`, `mkdir`, `cp` without backup/link/recursive flags, `touch`, `echo`, `printf`, `cat`,
-  `mktemp`, `ls`, `pwd`, `test`, `git worktree add`, `git rev-parse`, `git ls-files`, or a
-  redirect), with no loop, function, trap, or uninspected program preceding or wrapping the delete.
+  `mktemp`, `ls`, `pwd`, `test`, `git worktree add --no-checkout`, `git rev-parse`, or a redirect),
+  with no loop, function, trap, async background/coproc/pipe race, or uninspected program preceding
+  or wrapping the delete.
 - A path that does not exist yet passes, because the command itself then makes it.
 
 Everything else stays refused, and so does the delete when a git query fails or runs out of time.

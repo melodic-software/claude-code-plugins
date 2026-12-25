@@ -169,8 +169,23 @@ rdt_safe_prior_words() {
       ;;
     git)
       case "${2-}" in
-        rev-parse | ls-files) return 0 ;;
-        worktree) [[ "${3-}" == add ]] ;;
+        rev-parse) return 0 ;;
+        worktree)
+          [[ "${3-}" == add ]] || return 1
+          shift 3
+          local nc=0
+          while (($#)); do
+            case "$1" in
+              --) break ;;
+              --no-checkout | -n) nc=1 ;;
+              --ch* | --no-no*) nc=0 ;;
+              -b | -B | --reason | --orphan) (($# > 1)) && shift ;;
+              *) ;;
+            esac
+            shift
+          done
+          ((nc))
+          ;;
         *) return 1 ;;
       esac
       ;;
