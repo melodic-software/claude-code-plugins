@@ -92,7 +92,7 @@ qt::_cut() {
   QT_SHELL="$shell${t:at}"
 }
 
-QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|exclude_tags|skip[[:space:]]*:|only[[:space:]]*:|(merge|enqueue)pullrequest|(enable|disable)pullrequestautomerge|(remove|delete|update|clear)label|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+merge|pulls/[0-9]+/merge|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+auth([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+token|git[[:space:]][^;&|]*credential|git-credential-|printenv|jq[[:space:]][^;&|]*env|\$env|reg(\.exe)?[[:space:]]+query|\$\{?[a-z0-9_]*(token|secret|api_?key|private_?key|access_?key|password|passwd|credential|auth)[a-z0-9_]*\}?|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
+QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|exclude_tags|skip[[:space:]]*:|only[[:space:]]*:|(merge|enqueue)pullrequest|(enable|disable)pullrequestautomerge|(remove|delete|update|clear)label|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+merge|pulls/[^[:space:]/]+/merge|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+auth([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+token|git(\.exe)?[[:space:]][^;&|]*credential|git-credential-|printenv|jq[[:space:]][^;&|]*env|\$env|reg(\.exe)?[[:space:]]+query|\$\{?[a-z0-9_]*(token|secret|api_?key|private_?key|access_?key|password|passwd|credential|auth)[a-z0-9_]*\}?|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
 
 qt::within_to() {
   local -i i
@@ -100,7 +100,10 @@ qt::within_to() {
   ((${#QT_VIEW} > $2 && ${#QT_VIEW} <= QT_MAX_LEN)) || return 0
   [[ ! "${QT_SHELL,,}" =~ $QT_NAMES_RE ]] || return 0
   for i in "${!QT_TEXT[@]}"; do
-    [[ "${QT_CLASS[i]:-}" != k ]] || return 0
+    case "${QT_CLASS[i]:-}" in
+      d | t0 | py | js | pyf | jsf) ;;
+      *) return 0 ;;
+    esac
     [[ ! "${QT_TEXT[i],,}" =~ $QT_NAMES_RE ]] || return 0
   done
   printf -v "$1" '%s' "$QT_SHELL"

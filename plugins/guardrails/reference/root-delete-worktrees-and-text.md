@@ -84,7 +84,8 @@ not scanned as Bash commands:
   when its output may reach a shell, or when the body is a shell-run script (`perl`, `ruby`,
   `sh`/`bash`, or a file the same command executes); otherwise it is ignored.
 - **Text and config/task files:** scanned for literal root, home, or system deletes in scripts the
-  same command writes and runs, and in startup/task files.
+  same command writes and runs, in startup/task files, and in text passed to `gh`, `git`, or `curl`
+  or written to a file that a later command in the call uses.
 
 Perl and Ruby execute backticks themselves, so backticks in Perl or Ruby programs are still judged
 as shell.

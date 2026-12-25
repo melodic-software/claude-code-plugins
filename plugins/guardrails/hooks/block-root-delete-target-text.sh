@@ -37,8 +37,9 @@ rdt_text_bodies() {
       py | pyx | js | jsx)
         if [[ -z "${rdt_hd_seen[i]:-}" ]]; then
           rdt_load_interp
-          local rdt_ix_soft=0
+          rdt_ix_soft=0
           rdt_ix_code "${QT_CLASS[i]%x}" "${QT_TEXT[i]}" 1
+          rdt_ix_soft=1
         fi
         ;;
       *) ;;

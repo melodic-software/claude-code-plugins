@@ -30,8 +30,8 @@ rdt_ix_strings() {
       interp_hard='(^|[^A-Za-z0-9_$])(eval|Function|unlink|unlinkSync)[[:space:]]*\('
       ;;
     py)
-      interp_re='(^|[^A-Za-z0-9_])(rmtree|unlink|rmdir|removedirs|remove|system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__)[[:space:]]*\('
-      interp_hard='(^|[^A-Za-z0-9_])(unlink|rmdir|removedirs|remove|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__)[[:space:]]*\('
+      interp_re='(^|[^A-Za-z0-9_])(rmtree|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*)[[:space:]]*\(|(^|[^A-Za-z0-9_])os[[:space:]]*\.[[:space:]]*(unlink|rmdir|removedirs|remove|system|popen)[[:space:]]*\(|(^|[^A-Za-z0-9_])subprocess[[:space:]]*\.[[:space:]]*(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)[[:space:]]*\(|(^|[^A-Za-z0-9_.])(unlink|rmdir|removedirs|system|popen|exec|eval|compile|__import__)[[:space:]]*\('
+      interp_hard='(^|[^A-Za-z0-9_])((posix_)?spawn[a-z]*|exec[lv][a-z]*)[[:space:]]*\(|(^|[^A-Za-z0-9_])os[[:space:]]*\.[[:space:]]*(unlink|rmdir|removedirs|remove)[[:space:]]*\(|(^|[^A-Za-z0-9_.])(unlink|rmdir|removedirs|exec|eval|compile|__import__)[[:space:]]*\('
       ;;
     *) ;;
   esac
@@ -120,6 +120,7 @@ rdt_ix_starts_shell() {
     js) run="$RDT_NM_JS_RUN" any="$RDT_NM_JS_ANY" ;;
     *) return 1 ;;
   esac
+  [[ "$lang" != py ]] || hook::_c_locale rdt_ix_ascii_only "$t" || return 0
   [[ ! "$t" =~ $any && ! "$t" =~ $RDT_NM_AS ]] || return 0
   for k in ${ix_v[@]+"${ix_v[@]}"}; do
     [[ ! "$k" =~ $shell ]] || return 0

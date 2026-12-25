@@ -86,6 +86,23 @@ def program:
   else "" end;
 def reads_program: program | IN("-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0");
 def file_language: ascii_downcase | if test("\\.pyw?$") then "py" elif test("\\.[cm]?[jt]sx?$") then "js" else null end;
+def stem: sub("\\.(pyw?|[cm]?[jt]sx?)$"; ""; "i");
+def py_mod:
+  from_runner
+  | if language == "py" then
+      .[1:] | until(length == 0 or (.[0] | test("^-[BbdEhiIOPqRsSuVvx]*m")) or (.[0] | startswith("-") | not);
+        if (.[0] | test("^-[BbdEhiIOPqRsSuVvx]*[WX]$|^--check-hash-based-pycs$")) then .[2:] else .[1:] end)
+      | if length > 0 and (.[0] | test("^-[BbdEhiIOPqRsSuVvx]*m")) then
+          (.[0] | sub("^-[BbdEhiIOPqRsSuVvx]*m"; "")) as $r | if $r != "" then $r else .[1] // "" end
+        else null end
+    else null end;
+def mod_matches($n):
+  . != null and (
+    ($n | stem | ascii_downcase) as $s
+    | ($s | IN("__init__", "__main__"))
+      or (. == hole)
+      or (split(".") | any(ascii_downcase == $s))
+  );
 def git_message:
   .[1:] | until(.[0] != "-C"; .[2:])
   | (.[0] | IN("commit", "tag", "notes"))
@@ -142,6 +159,14 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
     or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
   def reads_in($n): any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)));
+  def imports_file($n):
+    ($n | file_language) as $fl
+    | $fl != null
+      and (.w | from_runner | language) == $fl
+      and (($n | stem) as $s
+        | ($s | ascii_downcase | IN("__init__", "__main__", "index"))
+          or (.w | py_mod | mod_matches($n))
+          or any(.w[]; mentions($s)));
   def pipe_to($n): [$calls[] | select(reads_in($n)) | .to[] | .pipe // empty] as $ps | $calls[] | select(.stmt as $st | any($ps[]; . == $st));
   def written($f):
     ($f | tail) as $t | ($t | base) as $n
@@ -169,8 +194,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
             + [$calls[] | select((.k == "find" and any(.w[1:][]; IN("-exec", "-execdir", "-ok", "-okdir"))) or (.k | IN("xargs", "parallel")))
                 | .w[1:][] | kind | if is_python then "py" elif is_node then "js" else empty end]
           | .[0] // ($n | file_language)) as $p
-        | if $l == 0 and $p != null and (any($calls[]; (.k | only_reads | not) and reads_in($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
-          elif $l < 4 and $l > 0 and $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and reads_in($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "2"
+        | if $l == 0 and $p != null and (any($calls[]; ((.k | only_reads | not) and reads_in($n)) or imports_file($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
+          elif $l < 4 and $l > 0 and $p != null and (runs($n) or any($calls[]; ((.k | only_reads | not) and reads_in($n)) or imports_file($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "2"
           elif $l < 3 and ($t | config) then "k"
           elif $l > 0 then $l
           elif ($f | literal | not) or used($n) then 1

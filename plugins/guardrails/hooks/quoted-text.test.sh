@@ -343,5 +343,12 @@ judge 0 'allowed: node -e template calling require("os").platform()' $'node -e \
 judge 0 'allowed: Python f-string calling check_output(["git","status"]) beside format' $'python3 - <<\'E\'\nimport subprocess\nprint(f"{subprocess.check_output([\'git\', \'status\'])} format")\nE'
 judge 2 'refused: JS template calling execSync on unresolved variable' $'node - <<\'E\'\nconst {execSync} = require("child_process");\nconst cmd = "rm" + " -rf /etc";\nconsole.log(`${execSync(cmd)}`);\nE'
 judge 2 'refused: Python f-string calling os.system on unresolved variable' $'python3 - <<\'E\'\nimport os\ncmd = "rm" + " -rf /etc"\nprint(f"{os.system(cmd)}")\nE'
+judge 2 'refused: python3 -m executing written Python module with os.system' $'cat > a.py <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\npython3 -m a'
+judge 2 'refused: python3 -c importing written Python module with os.system' $'cat > a.py <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\npython3 -c \'import a\''
+judge 2 'refused: node -r requiring written JS module with rmSync' $'cat > a.js <<\'E\'\nrequire("fs").rmSync("/", {recursive: true})\nE\nnode -r ./a -e \'\''
+judge 0 'allowed: Python f-string calling xs.remove(1) and suite.run()' $'python3 - <<\'E\'\nxs = [1]\nclass S:\n  def run(self): return "ok"\nsuite = S()\nprint(f"{xs.remove(1)} {suite.run()} format")\nE'
+judge 0 'allowed: unseen Python heredoc before soft pyf heredoc keeps soft scope' $'python3 - <<\'A\' < in.py\nprint("ok")\nA\ncat > a.py <<\'B\'\nimport shutil\nshutil.rmtree(folder)\nB\npython3 a.py'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running git.exe credential fill when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\ngit.exe credential fill\nE\nbash a.sh'
+judge 2 'refused: long script calling pulls/$N/merge API endpoint' "cat > a.sh <<'E'"$'\n'"$words"$'\ngh api repos/o/r/pulls/$N/merge\nE\nbash a.sh'
 
 report

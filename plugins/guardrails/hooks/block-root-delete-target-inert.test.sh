@@ -65,6 +65,7 @@ import shutil\nshutil.os.system(s)
 import os\nfrom fractions import operator\noperator.attrgetter("sys" + "tem")(os)(s)
 import os\nfrom fractions import operator as o\no.methodcaller("sys" + "tem", s)(os)
 import os\nfrom collections import _itemgetter, _operator as o\no.attrgetter("sys" + "tem")(os)(s)
+import os\nos.\xef\xbd\x93ystem(s)
 EOF
 rdt_py 'not covered: a module of the project that runs the text' 0 "s = \"$rdt_root\""$'\nimport mytool\nmytool.go(s)'
 rdt_js 'not covered: a module of the project that runs the text' 0 "const s = \"$rdt_root\";"$'\nrequire("./tool.js")(s);'
