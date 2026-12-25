@@ -98,6 +98,7 @@ def problems:
   (if .Type == "ParamExp" and (.GlobSubst // 0) > 0 then "glob substitution (${~...}), which expands glob qualifiers" else empty end),
   (if .Type == "ParamExp" and .NestedParam and (.Index or .Repl or .Slice or .Length or .IsSet or (.Exp and .Exp.Op != ":#")) then "a nested expansion with an outer operator" else empty end),
   (if isword and hidden_code then "a glob qualifier that runs code" else empty end),
+  (if isword and any(.Parts[] | select(group); .Value | test("[$`]|[<>=]\\(")) then "a substitution inside a glob group" else empty end),
   (if isword and moves and any(.Parts[]; .Type != "Lit") then "a glob qualifier that changes the path" else empty end),
   (if .Type == "CallExpr" then
       (.Args // []) as $a
@@ -272,7 +273,7 @@ def regex_of_ifs: if . == "" then "(?!)" else "[" + ([scan("(?s).") | if test("[
 def product($l): reduce $l[] as $a ([[]]; [.[] as $h | $a[] as $t | $h + [$t]] | .[:65]);
 def assigned($x): . as $st | $x.Name.Value as $n
   | (if $x.Array then (product([$x.Array.Elems[]? | .Value // {} | readings($st; false)]) | if length > 64 then null else map({a: true, f: (add // [])}) end) else ($x.Value // {}) | scalar($st) end) as $v
-  | if $n == "IFS" then .ifs = (if $v == null or ($v | length) == 0 then [null] else ([$v[].f[0] | as_text | if . == null then null else regex_of_ifs end] | unique) end)
+  | if $n == "IFS" then .ifs = (if $x.Append or $v == null or ($v | length) == 0 then [null] else ([$v[].f[0] | as_text | if . == null then null else regex_of_ifs end] | unique) end)
     elif $v == null or .attrs[$n] then set($n; null)
     elif $x.Index then
       ($x.Index | onelit // "" | if test("^[0-9]+$") then tonumber else null end) as $raw_idx
@@ -445,7 +446,7 @@ def run_stmt($kind; $arg):
                else ($text | join(" ")) as $ev
                  | shown($s; ["T", "eval", $ev])
                  | if $t[$at] == "eval" and .aliases[$text[0]] != null then shown($s; ["T", "eval", (.aliases[$text[0]].val + (if ($text | length) > 1 then " " + ($text[1:] | join(" ")) else "" end))]) else . end end)
-            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env |= map_values(null) else . end)
+            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env |= map_values(null) | (if zsh or .ifs != ["[ \t\n]+"] or any($text[]; . != null and contains("IFS")) then .ifs = [null] else . end) else . end)
             | . as $cur
             | (if ($cur.galiases | length) > 0 and any($t[]; . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line) then
                  shown($s; ["T", "eval", ($t | map(if . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line then $cur.galiases[.].val else (. // "") end) | join(" "))])

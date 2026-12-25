@@ -237,9 +237,10 @@ hook::_bps_zsh_why() {
 
 HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
+HOOK_BPS_MEMO_MODE=()
 HOOK_BPS_MEMO_VAL=()
 hook::_bps_shfmt_to() {
-  local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_both=0 __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
+  local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_mkey="" __hu_bs_both=0 __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   local -a __hu_bs_jqa=() __hu_bs_jto=()
   HOOK_BPS_FAIL=""
   HOOK_BPS_TEXT_AS=""
@@ -247,12 +248,12 @@ hook::_bps_shfmt_to() {
   if { [[ "$__hu_bs_mode" == bash ]] && [[ "$2" =~ $HOOK_BPS_BASH_WORDS_RE ]]; } ||
     { [[ "$__hu_bs_mode" != bash ]] && [[ "$2" =~ $HOOK_BPS_WORDS_RE ]]; } ||
     { [[ "$2" =~ $HOOK_BPS_VALUE_RE && "$2" =~ $HOOK_BPS_ASSIGN_RE ]]; }; then
-    __hu_bs_key="$__hu_bs_mode $2"
+    __hu_bs_mkey=$__hu_bs_mode
     __hu_bs_both=1
   fi
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
-      if [[ "${HOOK_BPS_MEMO_KEY[__hu_bs_i]}" == "$__hu_bs_key" ]]; then
+      if [[ "${HOOK_BPS_MEMO_KEY[__hu_bs_i]}" == "$__hu_bs_key" && "${HOOK_BPS_MEMO_MODE[__hu_bs_i]-}" == "$__hu_bs_mkey" ]]; then
         printf -v "$1" '%s' "${HOOK_BPS_MEMO_VAL[__hu_bs_i]}"
         return 0
       fi
@@ -358,6 +359,7 @@ hook::_bps_shfmt_to() {
   __hu_bs_out=${__hu_bs_out%$'\r'}
   if ((HOOK_BPS_MEMO)); then
     HOOK_BPS_MEMO_KEY+=("$__hu_bs_key")
+    HOOK_BPS_MEMO_MODE+=("$__hu_bs_mkey")
     HOOK_BPS_MEMO_VAL+=("$__hu_bs_out")
   fi
   printf -v "$1" '%s' "$__hu_bs_out"

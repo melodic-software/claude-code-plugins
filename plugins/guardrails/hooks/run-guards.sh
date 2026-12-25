@@ -201,6 +201,7 @@ hash jq 2>/dev/null
 
 if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEED_VAL+x}" ]]; then
   HOOK_BPS_MEMO_KEY+=("$HOOK_BPS_SEED_KEY")
+  HOOK_BPS_MEMO_MODE+=("")
   HOOK_BPS_MEMO_VAL+=("$HOOK_BPS_SEED_VAL")
 fi
 unset HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL

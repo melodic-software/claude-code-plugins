@@ -320,6 +320,12 @@ x=$(cat f); time -o out git push ${=x}
 f() { x='push --force'; }; (f() { x='log --oneline'; }); f; git ${=x}
 if true; then g() { git "$@"; }; else g() { echo "$@"; }; fi; g push --force
 IFS=' '; (( IFS = 58 )); x='push5--force'; git ${=x}
+bash -c 'zsh git push --force origin main; echo - x'; zsh -c 'git push --force origin main; echo - x'
+ls ($(git push --force)|a)
+ls (`git push --force`|a)
+ls ("$(git push --force)"|a)
+IFS=' '; IFS+=:; x='push --force'; git ${=x}
+IFS=' '; eval 'IFS=:'; x='push:--force'; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -378,6 +384,9 @@ shopt -s extglob<NL>rm -rf ../@(a|b)
 g() { git "$@"; }; (g() { :; }); g push --force
 if true; then g() { git "$@"; }; else g() { echo "$@"; }; fi; g push --force
 IFS=' '; (( IFS = 58 )); x='push5--force'; git $x
+bash -c 'zsh git push --force origin main; echo - x'; zsh -c 'git push --force origin main; echo - x'
+IFS=' '; IFS+=:; x='push --force'; git $x
+IFS=' '; eval 'IFS=:'; x='push:--force'; git $x
 CASES
 
 report
