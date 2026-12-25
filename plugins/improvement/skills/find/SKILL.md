@@ -44,6 +44,7 @@ Parse `$ARGUMENTS` and the invoking prompt for six independent narrowings; each 
   before gathering evidence, and gather evidence for those surfaces only. A concept with no
   resolvable surface is itself a finding (likely instrument-first, below).
   Map prose targets via Glob/Grep/README before Read; leave unrelated modules unread.
+  Read only root README.md, leaving subdir READMEs unread.
 - **Size band.** `--small` / `--medium` / `--large` (or equivalent prose: "quick wins only", "big
   swings") restricts candidates to that size band. Default: all sizes, ranked together.
 - **Dimension.** `--dimension <name>` (or prose naming one dimension, such as code/architecture,
@@ -357,8 +358,8 @@ can leave an orphaned `grep` on Windows). The `context/` files write `${CLAUDE_P
 
 ## Next
 
-- Picked candidate fits one small PR: /improvement:improve TARGET.
-- Picked candidate needs design or several PRs: /planning:interview.
+- One small PR: /improvement:improve TARGET.
+- Multi-PR design: /planning:interview.
 
 ## Related
 
