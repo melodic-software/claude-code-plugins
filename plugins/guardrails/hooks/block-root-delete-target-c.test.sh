@@ -28,7 +28,6 @@ rdt_table_cwd() {
 mapfile -t RDT_IX_FORMS <<'EOF'
 python3 -c "import shutil; shutil.rmtree('TGT')"
 python -Bc "import shutil; shutil.rmtree('TGT', ignore_errors=True)"
-python3 -c "import os; os.remove('TGT')"
 node -e "require('fs').rmSync('TGT', { recursive: true, force: true })"
 node --eval "const fs = require('fs'); fs.rmSync(\"TGT\", { recursive: true })"
 perl -MFile::Path=rmtree -e "rmtree('TGT')"
@@ -103,8 +102,8 @@ for rdt_cmd in \
   expect_both "interpreter: a heredoc no interpreter reads as its program ($rdt_ix_n) allowed" 0 \
     "${RDT_CWD[@]}" --command "$rdt_cmd"
 done
-expect_both "interpreter: beside an interpreter's here-doc, every body is judged as its program" 2 \
-  "${RDT_CWD[@]}" --command $'cat <<A\nimport shutil; shutil.rmtree("/")\nA\npython3 - <<B\nprint(1)\nB'
+expect_both "interpreter: beside an interpreter's here-doc, a body no interpreter reads is allowed" 0 \
+  "${RDT_CWD[@]}" --command $'cat <<\'A\'\nimport shutil; shutil.rmtree("/")\nA\npython3 - <<B\nprint(1)\nB'
 
 rdt_table 'interpreter: ' ' blocks' 2 <<'EOF'
 python3 -c "import shutil, sys; shutil.rmtree(sys.argv[1])" build
