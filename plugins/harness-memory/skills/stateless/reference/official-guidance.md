@@ -61,6 +61,10 @@ which values are valid and when a project or local value is honored. How `<proje
 which names are usable, the path forms accepted and the trust and read-blocking conditions are read
 at the pointer.
 
+Slug collisions share one store (v2.1.352): default project-directory derivation replaces every
+non-alphanumeric character with `-`, so projects with similar paths (such as `my_app` and `my-app`)
+share one auto-memory directory and clearing one project's memory deletes the other's too.
+
 - **Pointer**: [Storage location](https://code.claude.com/docs/en/memory#storage-location),
   [Name the project directory yourself](https://code.claude.com/docs/en/sessions#name-the-project-directory-yourself)
   and

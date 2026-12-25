@@ -568,6 +568,22 @@ assert_not_contains "a variable name with no assignment is silent" "$OUT" "NODE_
 assert_not_contains "a deny rule is silent" "$OUT" "rm *"
 assert_not_contains "a PowerShell rule is silent" "$OUT" "Get-Item"
 
+MCP_PARAM=$(
+  printf '%s\n' "$SURFACES"
+  printf '%s\n' \
+    'rule user settings deny mcp__github__search(query:*foo bar)' \
+    'rule user settings ask mcp__github__search(query:*foo bar)' \
+    'rule user settings deny mcp__github__create_pull_request(repo:*-private)' \
+    'rule user settings ask mcp__github__create_pull_request(repo:*-private)' \
+    'rule user settings deny Bash(git:* push)'
+)
+OUT=$(lint "$MCP_PARAM")
+assert_eq "MCP parameter rules do not fire C6-colonStar while Bash mid-colon-star still does" 1 "$(count_matching "$OUT" '\[C6-colonStar\]')"
+assert_eq "MCP parameter rules do not fire C6-colonStarAmbiguous" 0 "$(count_matching "$OUT" '\[C6-colonStarAmbiguous\]')"
+assert_not_contains "mcp__github__search(query:*foo bar) is not flagged" "$OUT" "mcp__github__search"
+assert_not_contains "mcp__github__create_pull_request(repo:*-private) is not flagged" "$OUT" "mcp__github__create_pull_request"
+assert_contains "Bash(git:* push) still fires C6-colonStar" "$OUT" "[C6-colonStar] user Bash(git:* push)"
+
 PARTIAL="$TEST_TMPDIR/partial"
 mkdir -p "$PARTIAL"
 cp "$SCRIPT_DIR/permission-plane-lint.sh" "$SCRIPT_DIR/permission-records.sh" "$SCRIPT_DIR/permission-records.awk" "$PARTIAL/"
