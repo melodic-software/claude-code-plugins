@@ -13,6 +13,7 @@ export {
   noteShellVars,
   preTaintNonLinearVars,
   resolveGitInvocation,
+  resolveLaunched,
 } from "./git-resolve.mjs";
 
 const MAX_PARSES = 64;
@@ -354,7 +355,7 @@ function scanHeredocBodies(all, buf) {
     if (emptyInShfmt && !firstLine) return { error: EMPTY_HEREDOC_CLOSES_LATER };
     prevStart = start;
     prevEnd = end;
-    bodies.push({ start, end });
+    bodies.push({ start, end, redir: h, quoted });
     if (!quoted) {
       const rawBody = buf.subarray(start, end).toString("utf8");
       if (rawBody.includes("\\\n")) {
@@ -507,7 +508,28 @@ function collectNonLinearStmts(all) {
   return nonLinear;
 }
 
-function buildStatements(ast, all, buf, isPrimary) {
+function heredocBodyText(body, buf) {
+  const lines = buf.subarray(body.start, body.end).toString("utf8").replace(/\n$/, "").split("\n");
+  const text = lines.slice(0, -1).join("\n");
+  return body.quoted ? text : text.replace(/\\([\\$`\n])/g, (_, c) => (c === "\n" ? "" : c));
+}
+
+function stdinText(redirs, bodies, buf) {
+  let text = null;
+  for (const r of redirs) {
+    if (!["<", "<>", "<<<", "<<", "<<-"].includes(r.Op)) continue;
+    if (!["", "0"].includes(String(r.N?.Value ?? ""))) continue;
+    if (r.Op === "<<<") {
+      text = decodeWordParts(r.Word?.Parts, buf);
+    } else {
+      const body = bodies.find((b) => b.redir === r);
+      text = body ? heredocBodyText(body, buf) : null;
+    }
+  }
+  return text;
+}
+
+function buildStatements(ast, all, buf, isPrimary, bodies) {
   const bodyRanges = all
     .filter((o) => o.Hdoc?.Pos != null)
     .map((o) => [o.Hdoc.Pos.Offset ?? 0, o.Hdoc.End?.Offset ?? 0]);
@@ -534,6 +556,7 @@ function buildStatements(ast, all, buf, isPrimary) {
       meta: {
         provenAssign: inHdoc === 0 && provenStmts.has(o),
         nonLinear: nonLinearStmts.has(o),
+        stdin: stdinText(redirs, bodies, buf),
       },
     });
   }
@@ -602,7 +625,7 @@ function parseRecursive(command, state, { spanLabel = "", isPrimary = false } = 
   if (bt.error) {
     return parseFailure(bt.error, spanLabel, command);
   }
-  for (const stmt of buildStatements(parsed.ast, all, buf, isPrimary)) {
+  for (const stmt of buildStatements(parsed.ast, all, buf, isPrimary, hd.bodies)) {
     segments.push(stmt.words);
     segmentMeta.push(stmt.meta);
   }
@@ -693,9 +716,10 @@ function wslOperand(args) {
     .join(" ");
 }
 
-function extractShellCOperandArg(words, startIdx) {
+function readShellArgs(words, startIdx) {
   let i = startIdx;
   let hasC = false;
+  let hasS = false;
   while (i < words.length) {
     const tok = words[i];
     if (tok === "--") {
@@ -706,20 +730,36 @@ function extractShellCOperandArg(words, startIdx) {
       i += 2;
       continue;
     }
-    if (!tok.startsWith("-")) break;
-    if (/^-[A-Za-z]+$/.test(tok) && tok.includes("c")) hasC = true;
+    if (!tok.startsWith("-") && !/^\+[A-Za-z]+$/.test(tok)) break;
+    if (/^-[A-Za-z]+$/.test(tok)) {
+      hasC ||= tok.includes("c");
+      hasS ||= tok.includes("s");
+      if (/[oO]/.test(tok)) i++;
+    } else if (/^\+[A-Za-z]+$/.test(tok)) {
+      if (/[oO]/.test(tok)) i++;
+    }
     i++;
   }
-  return hasC && i < words.length ? words[i] : null;
+  if (hasC) return { operand: i < words.length ? words[i] : null, readsStdin: false };
+  const readsStdin =
+    hasS || i >= words.length || ["/dev/stdin", "/dev/fd/0", "/proc/self/fd/0"].includes(words[i]);
+  return { operand: null, readsStdin };
+}
+
+/** What a shell command runs: its `-c` text as `operand`, or its standard input when `readsStdin`. */
+export function shellInput(words, platform = process.platform) {
+  const none = { operand: null, readsStdin: false };
+  let i = 0;
+  while (i < words.length && words[i].includes("=") && !words[i].startsWith("-")) i++;
+  if (i >= words.length) return none;
+  let base = words[i].split(/[/\\]/).pop() ?? "";
+  if (base.toLowerCase().replace(/\.exe$/, "") === "wsl") {
+    return { operand: wslOperand(words.slice(i + 1)), readsStdin: false };
+  }
+  if (platform === "win32") base = base.toLowerCase().replace(/\.exe$/, "");
+  return SHELL_BINS.has(base) ? readShellArgs(words, i + 1) : none;
 }
 
 export function shellCOperand(words, platform = process.platform) {
-  let i = 0;
-  while (i < words.length && words[i].includes("=") && !words[i].startsWith("-")) i++;
-  if (i >= words.length) return null;
-  let base = words[i].split(/[/\\]/).pop() ?? "";
-  if (base.toLowerCase().replace(/\.exe$/, "") === "wsl") return wslOperand(words.slice(i + 1));
-  if (platform === "win32") base = base.toLowerCase().replace(/\.exe$/, "");
-  if (!SHELL_BINS.has(base)) return null;
-  return extractShellCOperandArg(words, i + 1);
+  return shellInput(words, platform).operand;
 }

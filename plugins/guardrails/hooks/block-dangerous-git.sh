@@ -259,6 +259,185 @@ short_has() {
   [[ "$1" =~ ^-[A-Za-z]+$ && "$1" == *"$2"* ]]
 }
 
+declare -A SHELL_ALIASES=()
+
+may_run_git() {
+  local t="${1//$'\\\n'/}" v
+  [[ "$t" == *"\$'"* ]] && return 0
+  t="${t//[\\\'\"]/}"
+  [[ "${t,,}" == *git* ]] && return 0
+  if [[ "$t" == *'$'* && -n "$HOOK_SHELL_VARS_ON" ]]; then
+    for v in ${HOOK_SHELL_VARS[@]+"${HOOK_SHELL_VARS[@]}"}; do
+      [[ "${v,,}" == *git* ]] && return 0
+    done
+  fi
+  for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do
+    [[ "$t" == *"$v"* && "${SHELL_ALIASES[$v],,}" == *git* ]] && return 0
+  done
+  return 1
+}
+
+# shellcheck disable=SC1003,SC2329 # false-positive: '\' is a literal backslash, not a quote escape; hook::_c_locale calls it by name
+heredoc_body_to() {
+  local -n _hb_out="$1"
+  local _hb_start _hb_end _hb_quoted _hb_text
+  read -r _hb_start _hb_end _hb_quoted _ <<<"$3"
+  _hb_text="${2:_hb_start:_hb_end-_hb_start}"
+  _hb_text="${_hb_text%$'\n'}"
+  if [[ "$_hb_text" == *$'\n'* ]]; then _hb_text="${_hb_text%$'\n'*}"; else _hb_text=""; fi
+  if ((! _hb_quoted)); then
+    _hb_text="${_hb_text//'\\'/$'\x01'}"
+    _hb_text="${_hb_text//$'\\\n'/}"
+    _hb_text="${_hb_text//'\$'/'$'}"
+    _hb_text="${_hb_text//'\`'/'`'}"
+    _hb_text="${_hb_text//$'\x01'/'\'}"
+  fi
+  # shellcheck disable=SC2034 # false-positive: a nameref to the caller's variable
+  _hb_out=$_hb_text
+}
+
+check_text() {
+  local text="$1" want entry delim body j nth seen command_order_names_body
+  local -a DOC_DELIMS=() DOC_WANTED=() DOC_BASES=() bodies=() same=()
+  local DOC_ON_COMPOUND=0 LATER_LINES=0 v
+  local -A ALIASES_FROM_BEFORE=()
+  [[ "$text" == *$'\n'* ]] && LATER_LINES=1
+  for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do ALIASES_FROM_BEFORE["$v"]=1; done
+  hook::bash_parse_segments "$text" check_parsed_segment
+  ((${#DOC_WANTED[@]})) || return 0
+  [[ -n "$HOOK_BPS_ZSH_AS" && "$text" == "$HOOK_BPS_ZSH_FOR" ]] && text=$HOOK_BPS_ZSH_AS
+  bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
+  for j in "${!DOC_WANTED[@]}"; do
+    want=${DOC_WANTED[j]}
+    delim=${DOC_DELIMS[want]}
+    nth=0
+    seen=0
+    for body in "${!DOC_DELIMS[@]}"; do
+      [[ "${DOC_DELIMS[body]}" == "$delim" ]] || continue
+      ((body < want)) && ((++nth))
+      ((++seen))
+    done
+    same=()
+    for entry in ${bodies[@]+"${bodies[@]}"}; do
+      [[ "${entry#* * * * }" == "$delim" ]] && same+=("$entry")
+    done
+    command_order_names_body=$((seen == ${#same[@]} && ! DOC_ON_COMPOUND))
+    ((command_order_names_body)) && same=("${same[nth]}")
+    for entry in ${same[@]+"${same[@]}"}; do
+      hook::_c_locale heredoc_body_to body "$text" "$entry"
+      may_run_git "$body" && check_lifted_text "$body" "${DOC_BASES[j]}"
+    done
+  done
+}
+
+check_lifted_text() {
+  local outer_base="$HOOK_EFFECTIVE_BASE"
+  HOOK_EFFECTIVE_BASE="$2"
+  discard::enter "$1" "${@:3}"
+  check_text "$1"
+  discard::leave
+  HOOK_EFFECTIVE_BASE="$outer_base"
+}
+
+# shellcheck disable=SC2153,SC2329 # false-positive: the parse callback, which hook::bash_parse_segments sets HOOK_SEG_* for and calls by name
+check_parsed_segment() {
+  local seg_stdin="" seg_text="" j k name
+  for j in ${HOOK_SEG_REDIR_OP[@]+"${!HOOK_SEG_REDIR_OP[@]}"}; do
+    case "${HOOK_SEG_REDIR_OP[j]}" in
+      '<<' | '<<-')
+        DOC_DELIMS+=("${HOOK_SEG_REDIR_TARGET[j]}")
+        case "$1" in
+          '}' | ')' | 'fi' | 'done' | 'esac') DOC_ON_COMPOUND=1 ;;
+          *) ;;
+        esac
+        ;;
+      '<' | '<>' | '<<<') ;;
+      *) continue ;;
+    esac
+    [[ -z "${HOOK_SEG_REDIR_FD[j]}" || "${HOOK_SEG_REDIR_FD[j]}" == 0 ]] || continue
+    case "${HOOK_SEG_REDIR_OP[j]}" in
+      '<<<')
+        seg_stdin=text
+        seg_text="${HOOK_SEG_REDIR_TARGET[j]}"
+        ;;
+      '<<' | '<<-') seg_stdin=$((${#DOC_DELIMS[@]} - 1)) ;;
+      *) seg_stdin="" ;;
+    esac
+  done
+  if ((${#SHELL_ALIASES[@]})); then
+    k=1
+    while ((k < $#)) && [[ "${!k}" == *=* ]]; do ((k++)); done
+    name="${!k}"
+    if [[ -n "$name" && -n "${SHELL_ALIASES[$name]+x}" ]] &&
+      { ((LATER_LINES)) || [[ -n "${ALIASES_FROM_BEFORE[$name]+x}" ]]; }; then
+      for j in ${HOOK_SHELL_ALIAS_SEEN[@]+"${HOOK_SHELL_ALIAS_SEEN[@]}"}; do
+        [[ "$j" == "$name" ]] && name=""
+      done
+      local alias_text=""
+      [[ -n "$name" ]] && hook::git_alias_reparse_to alias_text "!${SHELL_ALIASES[$name]}" "${@:k+1}"
+      if [[ -n "$alias_text" ]] && may_run_git "$alias_text"; then
+        local -a outer_seen=(${HOOK_SHELL_ALIAS_SEEN[@]+"${HOOK_SHELL_ALIAS_SEEN[@]}"})
+        HOOK_SHELL_ALIAS_SEEN+=("$name")
+        guard::alias_reexpand_admit shell "$alias_text" &&
+          check_lifted_text "$alias_text" "$HOOK_EFFECTIVE_BASE" "$@"
+        HOOK_SHELL_ALIAS_SEEN=(${outer_seen[@]+"${outer_seen[@]}"})
+        return 0
+      fi
+    fi
+  fi
+  check_segment "$@"
+}
+
+# shellcheck disable=SC2329 # false-positive: called from check_segment, which the parse callback reaches
+check_launched_text() {
+  local kind="$HOOK_GIT_RESOLVED_TEXT_KIND" launched_base dir k=1
+  local -a cw=() dirs=()
+  for dir in ${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"}; do
+    dirs+=(-C "$dir")
+  done
+  hook::git_effective_dir_to launched_base ${dirs[@]+"${dirs[@]}"}
+  if [[ "$kind" == shell ]]; then
+    check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" "${seg[@]}"
+    return 0
+  fi
+  if [[ "$kind" == eval ]] && may_run_git "$HOOK_GIT_RESOLVED_TEXT"; then
+    HOOK_SHELL_VARS_STALE=""
+    check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" "${seg[@]}"
+    # shellcheck disable=SC2034 # false-positive: read by hook::shell_vars_note
+    HOOK_SHELL_VARS_STALE=1
+    return 0
+  fi
+  ((HOOK_GIT_RESOLVED_STOP >= 0)) || return 1
+  cw=("${HOOK_GIT_RESOLVED_WORDS[@]:HOOK_GIT_RESOLVED_STOP}")
+  if hook::shell_c_operand "${cw[@]}"; then
+    check_lifted_text "$HOOK_SHELL_C_OPERAND" "$launched_base" "${seg[@]}"
+    return 0
+  fi
+  if ((HOOK_SHELL_READS_STDIN)); then
+    if [[ "$seg_stdin" == text ]]; then
+      may_run_git "$seg_text" && check_lifted_text "$seg_text" "$launched_base" "${seg[@]}"
+    elif [[ -n "$seg_stdin" ]]; then
+      DOC_WANTED+=("$seg_stdin")
+      DOC_BASES+=("$launched_base")
+    fi
+    return 0
+  fi
+  case "${cw[0]}" in
+    alias)
+      for dir in "${cw[@]:1}"; do
+        [[ "$dir" == [!=-]*=* ]] && SHELL_ALIASES["${dir%%=*}"]="${dir#*=}"
+      done
+      ;;
+    trap)
+      [[ "${cw[1]-}" == -- ]] && k=2
+      ((k + 1 < ${#cw[@]})) && [[ "${cw[k]}" != -* ]] && may_run_git "${cw[k]}" &&
+        check_lifted_text "${cw[k]}" "$launched_base" "${seg[@]}"
+      ;;
+    *) return 1 ;;
+  esac
+  return 0
+}
+
 check_segment() {
   local -a w=() seg=("$@")
   local discard_judged=""
@@ -267,14 +446,10 @@ check_segment() {
   local -a git_locating_opts=() transfer_operands=()
   local transfer_all transfer_multiple
 
-  if hook::shell_c_operand "$@"; then
-    discard::enter "$HOOK_SHELL_C_OPERAND" "$@"
-    hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
-    discard::leave
-    return 0
-  fi
-
-  hook::git_invocation "$@" || (($? == 3)) || return 0
+  local invocation_rc=0
+  hook::git_invocation "$@" || invocation_rc=$?
+  check_launched_text && return 0
+  ((invocation_rc == 0 || invocation_rc == 3)) || return 0
   gi=$HOOK_GITINV_GI
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
@@ -316,7 +491,7 @@ check_segment() {
         hook::git_effective_dir_to composed_base ${git_locating_opts[@]+"${git_locating_opts[@]:2}"}
         HOOK_EFFECTIVE_BASE="$composed_base"
         guard::alias_reexpand_admit shell "$reparse" &&
-          hook::bash_parse_segments "$reparse" check_segment
+          check_text "$reparse"
         HOOK_EFFECTIVE_BASE="$saved_base"
         HOOK_GIT_INHERITED_LOCATING_OPTS=(${saved_inherited[@]+"${saved_inherited[@]}"})
         HOOK_ALIAS_SEEN=(${saved_seen[@]+"${saved_seen[@]}"} "$sub")
@@ -739,12 +914,23 @@ fi
 HOOK_ALIAS_SEEN=()
 HOOK_ALIAS_DEPTH=0
 HOOK_SHELL_C_OPERAND=""
+HOOK_SHELL_READS_STDIN=0
+HOOK_SHELL_VARS=()
+HOOK_HEREDOC_BODIES=()
+HOOK_SEG_REDIR_OP=()
+HOOK_SEG_REDIR_TARGET=()
+HOOK_GIT_RESOLVED_TEXT_KIND=""
+HOOK_GIT_RESOLVED_TEXT=""
+HOOK_GIT_RESOLVED_STOP=-1
+HOOK_GIT_RESOLVED_WORDS=()
+HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
+HOOK_SHELL_ALIAS_SEEN=()
 
 HOOK_EFFECTIVE_BASE="${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}"
 HOOK_GIT_INHERITED_LOCATING_OPTS=()
 
 discard::enter "$COMMAND"
-hook::bash_parse_segments "$COMMAND" check_segment
+check_text "$COMMAND"
 
 hook::refuse_flush
 emit_tel "ok" ""

@@ -106,9 +106,11 @@ hook::env_s_split() {
   ((have)) && HOOK_ENV_S_WORDS+=("$word")
 }
 
+# shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::shell_c_operand() {
   local -a w=("$@")
-  local n=${#w[@]} i=0 b t has_c=0
+  local n=${#w[@]} i=0 b t has_c=0 has_s=0
+  HOOK_SHELL_READS_STDIN=0
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
   ((i < n)) || return 1
   b="${w[i]##*/}"
@@ -139,13 +141,30 @@ hook::shell_c_operand() {
         ;;
       -o | +o | -O | +O | --rcfile | --init-file) ((i += 2)) ;;
       -*)
-        [[ "$t" =~ ^-[A-Za-z]+$ && "$t" == *c* ]] && has_c=1
+        if [[ "$t" =~ ^-[A-Za-z]+$ ]]; then
+          [[ "$t" == *c* ]] && has_c=1
+          [[ "$t" == *s* ]] && has_s=1
+          [[ "$t" == *[oO]* ]] && ((i++))
+        fi
         ((i++))
+        ;;
+      +[A-Za-z]*)
+        if [[ "$t" =~ ^\+[A-Za-z]+$ ]]; then
+          [[ "$t" == *[oO]* ]] && ((i++))
+          ((i++))
+        else
+          break
+        fi
         ;;
       *) break ;;
     esac
   done
-  ((has_c && i < n)) || return 1
+  if ((! has_c)); then
+    ((has_s || i >= n)) || [[ "${w[i]}" == /dev/stdin || "${w[i]}" == /dev/fd/0 || "${w[i]}" == /proc/self/fd/0 ]] &&
+      HOOK_SHELL_READS_STDIN=1
+    return 1
+  fi
+  ((i < n)) || return 1
   HOOK_SHELL_C_OPERAND="${w[i]}"
   return 0
 }

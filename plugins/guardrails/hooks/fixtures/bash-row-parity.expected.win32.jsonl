@@ -242,7 +242,7 @@
 {"id":239,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:1: `foo(` must be followed by `)`), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":240,"decision":"deny","lines":["BLOCKED: the guard reads a command through shfmt and got no parse (shfmt rejects it as bash: <standard input>:1:15: reached EOF without closing quote `'`; the usual cause is an apostrophe inside single quotes (write it as '\\'') or a backtick inside double quotes (use single quotes for patterns)), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."]}
 {"id":241,"decision":"pass","lines":[]}
-{"id":242,"decision":"pass","lines":[]}
+{"id":242,"decision":"deny","lines":["! eval 'git reset --hard'","BLOCKED: git reset --hard discards uncommitted work. The folder it works in is not known. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":243,"decision":"pass","lines":[]}
 {"id":244,"decision":"pass","lines":[]}
 {"id":245,"decision":"deny","lines":["! git -c alias.p='push -f' p","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}

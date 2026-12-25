@@ -75,6 +75,143 @@ const KILL_VAR_BUILTINS = new Set([
 const STALE_VAR_BUILTINS = new Set(["eval", "source", ".", "trap"]);
 const NICE_VALUE_OPTS = new Set(["-n", "--adjustment"]);
 const TIMEOUT_VALUE_OPTS = new Set(["-s", "--signal", "-k", "--kill-after"]);
+const LAUNCHERS = {
+  stdbuf: { valueLetters: "ioe", valueOptions: ["--input", "--output", "--error"], operands: 0 },
+  setsid: { valueLetters: "", valueOptions: [], operands: 0 },
+  doas: { valueLetters: "uC", valueOptions: [], operands: 0 },
+  ionice: {
+    valueLetters: "cnpPu",
+    valueOptions: ["--class", "--classdata", "--pid", "--pgid", "--uid"],
+    operands: 0,
+  },
+  taskset: { valueLetters: "", valueOptions: [], operands: 1 },
+  chrt: {
+    valueLetters: "TPDUX",
+    valueOptions: [
+      "--sched-runtime",
+      "--sched-period",
+      "--sched-deadline",
+      "--clamp-min",
+      "--clamp-max",
+    ],
+    operands: 1,
+  },
+  chroot: { valueLetters: "", valueOptions: ["--userspec", "--groups"], operands: 1 },
+  flock: {
+    valueLetters: "wE",
+    valueOptions: ["--wait", "--timeout", "--conflict-exit-code"],
+    operands: 1,
+  },
+  unshare: {
+    valueLetters: "RwSGl",
+    valueOptions: [
+      "--root",
+      "--wd",
+      "--setuid",
+      "--setgid",
+      "--load-interp",
+      "--map-user",
+      "--map-users",
+      "--map-group",
+      "--map-groups",
+      "--propagation",
+      "--setgroups",
+      "--monotonic",
+      "--boottime",
+    ],
+    operands: 0,
+  },
+  nsenter: { valueLetters: "tSG", valueOptions: ["--target", "--setuid", "--setgid"], operands: 0 },
+  setpriv: {
+    valueLetters: "",
+    valueOptions: [
+      "--ambient-caps",
+      ["--in", "h-caps"].join(""),
+      "--bounding-set",
+      "--ruid",
+      "--euid",
+      "--rgid",
+      "--egid",
+      "--reuid",
+      "--regid",
+      "--groups",
+      "--securebits",
+      "--pdeathsig",
+      "--selinux-label",
+      "--apparmor-profile",
+    ],
+    operands: 0,
+  },
+  prlimit: { valueLetters: "po", valueOptions: ["--pid", "--output"], operands: 0 },
+  numactl: {
+    valueLetters: "iwpPcNCmSfoLMI",
+    valueOptions: [
+      "--interleave",
+      "--weighted-interleave",
+      "--preferred",
+      "--preferred-many",
+      "--cpubind",
+      "--cpunodebind",
+      "--physcpubind",
+      "--membind",
+      "--shm",
+      "--file",
+      "--offset",
+      "--length",
+      "--shmmode",
+      "--shmid",
+    ],
+    operands: 0,
+  },
+  "systemd-run": {
+    valueLetters: "HMCupE",
+    valueOptions: [
+      "--host",
+      "--machine",
+      "--capsule",
+      "--unit",
+      "--property",
+      "--description",
+      "--slice",
+      "--service-type",
+      "--uid",
+      "--gid",
+      "--nice",
+      "--working-directory",
+      "--setenv",
+      "--on-active",
+      "--on-boot",
+      "--on-startup",
+      "--on-unit-active",
+      "--on-unit-inactive",
+      "--on-calendar",
+      "--timer-property",
+      "--path-property",
+      "--socket-property",
+    ],
+    operands: 0,
+  },
+  su: { valueLetters: "", valueOptions: [], operands: 0 },
+  sg: { valueLetters: "", valueOptions: [], operands: 0 },
+  runuser: {
+    valueLetters: "ugGsw",
+    valueOptions: ["--user", "--group", "--supp-group", "--shell", "--whitelist-environment"],
+    operands: 0,
+  },
+  time: { valueLetters: "of", valueOptions: ["--format", "--output"], operands: 0 },
+  watch: {
+    valueLetters: "nqs",
+    valueOptions: ["--interval", "--equexit", "--shotsdir"],
+    operands: 0,
+  },
+  xargs: {
+    valueLetters: "adEILnPs",
+    valueOptions: ["--arg-file", "--delimiter", "--max-args", "--max-procs", "--max-chars"],
+    operands: 0,
+  },
+  busybox: { valueLetters: "", valueOptions: [], operands: 0 },
+  caffeinate: { valueLetters: "tw", valueOptions: [], operands: 0 },
+};
 const PASSTHROUGH_WRAPPERS = new Set(["command", "exec", "builtin", "eval", "!"]);
 
 export function envSSplit(str) {
@@ -353,6 +490,59 @@ function unwrapBuiltinWrapper(base, words, idx) {
   return { words, nextIndex: i };
 }
 
+function scanSwitchUser(name, args) {
+  for (let k = 0; k < args.length; k += 1) {
+    const t = args[k];
+    const attached = /^(?:--(?:session-)?command=|-[flmpPT]*c(?=.))(.*)$/s.exec(t);
+    if (attached) return { text: attached[1] };
+    if (/^(?:--(?:session-)?command|-[flmpPT]*c)$/.test(t)) {
+      return k + 1 < args.length ? { text: args[k + 1] } : { skip: args.length };
+    }
+  }
+  const at = name === "sg" ? (args[0] === "-" || args[0] === "-l" ? 2 : 1) : args.length;
+  return at < args.length ? { text: args[at] } : { skip: args.length };
+}
+
+function launcherOptionValueWidth(tok, short, long) {
+  if (tok.startsWith("--")) return long.includes(tok) ? 1 : 0;
+  for (let j = 1; j < tok.length; j += 1) {
+    if (short.includes(tok[j])) return j === tok.length - 1 ? 1 : 0;
+  }
+  return 0;
+}
+
+function runsOptionCommand(tok, short) {
+  if (tok.startsWith("--")) return tok === "--exec";
+  const letters = tok.slice(1).split("");
+  const end = letters.findIndex((c) => short.includes(c));
+  return (end < 0 ? letters : letters.slice(0, end)).includes("x");
+}
+
+function scanLauncher(name, args) {
+  if (name === "su" || name === "sg") return scanSwitchUser(name, args);
+  if (name === "runuser") {
+    const end = args.indexOf("--");
+    const own = end < 0 ? args : args.slice(0, end);
+    if (!own.some((t) => /^(?:-u|--user$|--user=)/.test(t))) return scanSwitchUser(name, args);
+  }
+  const { valueLetters: short, valueOptions: long, operands } = LAUNCHERS[name];
+  const isCommandFlag = (t) => name === "flock" && (t === "-c" || t === "--command");
+  let k = 0;
+  let execMode = false;
+  while (k < args.length && args[k].startsWith("-") && !isCommandFlag(args[k])) {
+    const t = args[k++];
+    if (t === "--") break;
+    execMode ||= runsOptionCommand(t, short);
+    k += launcherOptionValueWidth(t, short, long);
+  }
+  if (operands && k < args.length && (name !== "chrt" || /^[0-9]+$/.test(args[k]))) k += 1;
+  if (isCommandFlag(args[k])) {
+    return k + 1 < args.length ? { text: args[k + 1] } : { skip: args.length };
+  }
+  if (name === "watch" && !execMode && k < args.length) return { text: args.slice(k).join(" ") };
+  return { skip: k };
+}
+
 function unwrapWrapper(base, words, idx, wrapperDirs) {
   if (base === "env") return unwrapEnv(words, idx, wrapperDirs);
   if (base === "sudo") return { words, nextIndex: unwrapSudo(words, idx, wrapperDirs) };
@@ -363,9 +553,10 @@ function unwrapWrapper(base, words, idx, wrapperDirs) {
     return unwrapNiceOrTimeout(words, idx, TIMEOUT_VALUE_OPTS, /^[0-9]+(\.[0-9]+)?(s|m|h|d)?$/);
   }
   if (PASSTHROUGH_WRAPPERS.has(base)) return unwrapBuiltinWrapper(base, words, idx);
-  if (base === "time") {
-    const next = idx + 1;
-    return { words, nextIndex: words[next] === "-p" ? next + 1 : next };
+  if (Object.hasOwn(LAUNCHERS, base)) {
+    const scan = scanLauncher(base, words.slice(idx + 1));
+    if (scan.text !== undefined) return { done: true, text: scan.text };
+    return { words, nextIndex: idx + 1 + scan.skip };
   }
   return SHELL_KEYWORDS.has(base) ? { words, nextIndex: idx + 1 } : null;
 }
@@ -445,6 +636,37 @@ function resolveGitIndex(inputWords, varState, platform, segMeta = null) {
     i++;
   }
   return fallbackResult(words, fb, wrapperDirs);
+}
+
+/**
+ * What the words run instead of git: `{ kind: "eval" | "shell", text }` for shell text, or
+ * `{ kind: "command", words }` from the first command that is neither git nor a launcher.
+ */
+export function resolveLaunched(inputWords, platform = process.platform) {
+  let words = [...inputWords];
+  const wrapperDirs = [];
+  let i = 0;
+  while (i < words.length) {
+    const tok = words[i];
+    if (tok.includes("=")) {
+      i++;
+      continue;
+    }
+    const base = tok.split("/").pop() ?? "";
+    const unwrapped = unwrapWrapper(base, words, i, wrapperDirs);
+    if (unwrapped) {
+      if (unwrapped.text !== undefined) return { kind: "shell", text: unwrapped.text, wrapperDirs };
+      if (unwrapped.done) return null;
+      words = unwrapped.words;
+      i = unwrapped.nextIndex;
+      if (base === "eval") return { kind: "eval", text: words.slice(i).join(" "), wrapperDirs };
+      continue;
+    }
+    if (isGitBinary(tok, platform)) return null;
+    if (isPlainNonGitWord(tok)) return { kind: "command", words: words.slice(i), wrapperDirs };
+    i++;
+  }
+  return null;
 }
 
 function resolveGitSubcommand(gi, words) {
