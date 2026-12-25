@@ -161,21 +161,34 @@ ps::has_unprovable_env_write() {
 }
 
 ps::_may_write_script() {
-  local s="$1" r seg head
+  local s="$1" has_launch="${2:-0}" r t_scan seg head m0 m1
   local re_mem='(\.|::)[[:space:]]*(write|append|create|open|copy|move|replace|flush|save)[a-z0-9_]*[[:space:]]*\('
   local re_null='[0-9*]*>(&[0-9]|>[[:space:]]*\$null|[[:space:]]*\$null)'
-  local re_safe_type='^\[(math|system\.math|datetime|system\.datetime|timespan|guid|path|io\.path|system\.io\.path|string|char|int|int32|int64|double|decimal|bool|regex)\]::'
+  local re_amp_blk='(^|[[:space:];|({])&[[:space:]]*\{'
+  local re_any_type='\[([a-z0-9_.]+)\][[:space:]]*::'
+  local re_safe_type_name='^(math|system\.math|datetime|system\.datetime|timespan|guid|path|io\.path|system\.io\.path|string|char|int|int32|int64|double|decimal|bool|regex)$'
   local re_assign='^(\[[]a-z0-9_.[]+\][[:space:]]*)?\$\{?[a-z0-9_:]+\}?[[:space:]]*(\?\?|[-+*/%])?=(.*)$'
-  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|write-host|write-output|write-verbose|write-warning|write-information|echo|where-object|where|\?|foreach-object|foreach|%|select-object|select|select-string|sls|measure-object|measure|sort-object|sort|group-object|group|compare-object|diff|test-path|get-item|gi|get-childitem|gci|ls|dir|get-content|gc|cat|type|get-location|gl|pwd|split-path|join-path|resolve-path|convert-path|convertfrom-json|convertto-json|convertfrom-csv|convertto-csv|out-string|out-null|format-table|ft|format-list|fl|format-wide|fw|invoke-scriptanalyzer|if|else|elseif|for|while|do|switch|return|exit|break|continue)$'
+  local re_foreach_in='^\$\{?[a-z0-9_:]+\}?[[:space:]]+in[[:space:]]+(.*)$'
+  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|set-location|sl|cd|chdir|push-location|pushd|pop-location|popd|write-host|write-output|write-verbose|write-warning|write-information|echo|where-object|where|\?|foreach-object|foreach|%|select-object|select|select-string|sls|measure-object|measure|sort-object|sort|group-object|group|compare-object|diff|test-path|get-item|gi|get-childitem|gci|ls|dir|get-content|gc|cat|type|get-location|gl|pwd|split-path|join-path|resolve-path|convert-path|convertfrom-json|convertto-json|convertfrom-csv|convertto-csv|out-string|out-null|format-table|ft|format-list|fl|format-wide|fw|invoke-scriptanalyzer|if|else|elseif|for|while|do|switch|return|exit|break|continue)$'
+  local re_write='^(set-content|sc|add-content|ac|set-item|si|new-item|ni|copy-item|cpi|copy|cp|move-item|mi|move|mv|rename-item|rni|ren)$'
   [[ "$s" =~ $re_mem ]] && return 0
+  t_scan="$s"
+  while [[ "$t_scan" =~ $re_any_type ]]; do
+    m0="${BASH_REMATCH[0]}"
+    m1="${BASH_REMATCH[1]}"
+    [[ "$m1" =~ $re_safe_type_name ]] || return 0
+    t_scan="${t_scan/"$m0"/ }"
+  done
+  [[ "$t_scan" == *'::'* ]] && return 0
   r="$s"
   while [[ "$r" =~ $re_null ]]; do r="${r/"${BASH_REMATCH[0]}"/ }"; done
   [[ "$r" == *'>'* ]] && return 0
   r="${r//&&/ ; }"
+  while [[ "$r" =~ $re_amp_blk ]]; do r="${r/"${BASH_REMATCH[0]}"/${BASH_REMATCH[1]}\{}"; done
   [[ "$r" == *'&'* ]] && return 0
   r="${r//@(/ ; }"
   r="${r//\$(/ ; }"
-  for seg in ';' '|' '{' '}' '(' ')' ',' $'\n'; do r="${r//"$seg"/ $'\n' }"; done
+  for seg in ';' '|' '{' '}' '(' ')' $'\n'; do r="${r//"$seg"/ $'\n' }"; done
   while IFS= read -r seg; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     [[ -n "$seg" ]] || continue
@@ -184,29 +197,34 @@ ps::_may_write_script() {
       seg="${seg#"${seg%%[![:space:]]*}"}"
     done
     [[ -n "$seg" ]] || continue
-    head="${seg%%[[:space:]]*}"
-    if [[ "$head" == *'::'* ]]; then
-      [[ "$head" =~ $re_safe_type ]] || return 0
-      continue
+    if [[ "$seg" =~ $re_foreach_in ]]; then
+      seg="${BASH_REMATCH[1]}"
+      seg="${seg#"${seg%%[![:space:]]*}"}"
+      [[ -n "$seg" ]] || continue
     fi
-    [[ "$head" == '$'* || "$head" == _q_* || "$head" == -* || "$head" =~ ^([0-9]|\+[0-9]*$|\.[a-z_][a-z0-9_.]*$) || "$head" == '@' ]] && continue
-    [[ "$head" =~ $re_safe ]] || return 0
+    head="${seg%%[[:space:]]*}"
+    [[ "$head" == '$'* || "$head" == _q_* || "$head" == -* || "$head" =~ ^([0-9]|\+[0-9]*$|\.[a-z_][a-z0-9_.]*$) || "$head" == '@' || "$head" == *'::'* ]] && continue
+    [[ "$head" =~ $re_safe ]] && continue
+    ((has_launch == 0)) && [[ "$head" =~ $re_write ]] && continue
+    return 0
   done <<<"$r"
   return 1
 }
 
 ps::git_command_is_interrogation_only() {
-  local recovered="${1//\`/}" lc opaque s tok ch i k j sub next n_probe=0 n_git=0
+  local recovered="${1//\`/}" lc opaque s tok ch i k j m sub next n_probe=0 n_git=0 has_launch=0
   local -a toks=() seps=()
   lc="${recovered,,}"
   ps::has_unprovable_env_write "$1" && return 1
   ps::has_dynamic_invocation "$1" && return 1
   ps::_opaque_with_code_to opaque "$recovered" || return 1
-  ps::_may_write_script "${opaque,,}" && return 1
+  [[ "$lc" =~ $PS_FILE_LAUNCH_RE ]] && has_launch=1
+  ps::_may_write_script "${opaque,,}" "$has_launch" && return 1
   s="$lc"
   while [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; do s="${s/"${BASH_REMATCH[0]}"/ ; }"; done
   ps::has_launcher "$s" && return 1
   ps::call_target_is_interpolating_string "$recovered" && return 1
+  [[ "$lc" =~ [\'\"]--output(=|[\'\"]) ]] && return 1
   s="$lc"
   # shellcheck disable=SC2154 # false-positive: set by ps-command.sh, which sources this file
   while [[ "$s" =~ $PS_GIT_WORD_RE ]]; do
@@ -234,7 +252,7 @@ ps::git_command_is_interrogation_only() {
   [[ -n "$tok" ]] && toks+=("$tok")
   for ((k = 0; k < ${#toks[@]}; k++)); do
     [[ "${toks[k],,}" =~ (^|[/\\:])git([.]exe)?$ ]] || continue
-    ((k == 0)) || [[ "${seps[k - 1]-}" != ',' && "${seps[k - 1]-}" != ')' ]] || continue
+    ((k == 0)) || [[ "${seps[k - 1]-}" != ',' ]] || continue
     n_git=$((n_git + 1))
     j=$((k + 1))
     while ((j < ${#toks[@]})); do
@@ -249,6 +267,18 @@ ps::git_command_is_interrogation_only() {
     done
     sub="${toks[j]-}"
     next="${toks[j + 1]-;}"
+    for ((m = j + 1; m < ${#toks[@]}; m++)); do
+      if [[ "${toks[m]}" == ';' ]]; then
+        case "${seps[m]}" in
+          '(' | '{') ((has_launch)) && return 1 ;;
+          ',') ;;
+          *) break ;;
+        esac
+        continue
+      fi
+      [[ "${toks[m],,}" == --output ]] && return 1
+      ((has_launch)) && [[ "${toks[m]}" == '$'* ]] && return 1
+    done
     case "$sub" in
       status | log | show | diff | rev-parse | ls-files | ls-tree | cat-file | describe | blame | shortlog | for-each-ref | show-ref | merge-base | rev-list | name-rev | count-objects | version | cherry | range-diff | check-ignore | check-attr) ;;
       grep)

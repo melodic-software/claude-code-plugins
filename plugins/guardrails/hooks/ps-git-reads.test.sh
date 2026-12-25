@@ -33,6 +33,7 @@ if($true){ "HEAD: $(git rev-parse --short HEAD), $($n.Count) files" }
 if($true){ "n: $($l.IndexOf(')')) $(git status -sb)" }
 if($true){ git grep -n x 2>&1 | Select-Object -First 5 }
 foreach($i in 0..($n-1)){ git show $i }
+if($true){ git status; gci | select Name,Length }
 EOF
 
 while IFS= read -r cmd; do
@@ -143,7 +144,13 @@ Get-Content a.txt | pwsh -File '-'; git status
 Get-Content a.txt | pwsh -File "-"; git status
 Get-Content a.txt | pwsh -File $f; git status
 Get-Content a.txt | pwsh -File "$f"; git status
+git show --format='format:& ("gi"+"t") push --force' --no-patch --output=a.ps1 HEAD; pwsh -File a.ps1
+git show --format='format:& ("gi"+"t") push --force' --no-patch '--output=a.ps1' HEAD; pwsh -File a.ps1
+foreach ($d in python3 -c "import subprocess; subprocess.run(['gi'+'t','push','--force'])") { git status }
 EOF
+
+expect "PS refused (block-dangerous-git alone): do-while followed by git push" 2 --via dispatched \
+  --hook "$HOOK_DIR/block-dangerous-git.sh" --tool PowerShell --command 'git status; do{1}while($false)git push --force'
 
 ps_verdict refused 2 "\$s=@'"$'\ngit push --force\n'"'@; \$e=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\$s)); Start-Process pwsh -ArgumentList '-EncodedCommand',\$e"
 ps_verdict refused 2 "\$e=Get-Content a.txt; \$g=git status; Start-Process pwsh -ArgumentList '-EncodedCommand',\$e"
