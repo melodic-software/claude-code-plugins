@@ -1297,9 +1297,9 @@ class AWholeSpecPassClearsASliceFailOnTheSameChange(SameChangeCarries):
     ) -> FakeGitHub:
         fake = ACountedPassAtTheHeadClearsAnEarlierFail.earlier_fail()
         fake.diffs[EARLIER] = fake.diffs[HEAD]
-        kinds = {"spec_kind": pass_kind} if pass_kind is not None else {}
+        kinds = {} if pass_kind is None else {"spec_kind": pass_kind}
         fake.records[named(HEAD, "pass")] = record(**kinds)
-        fails = {"spec_kind": fail_kind} if fail_kind is not None else {}
+        fails = {} if fail_kind is None else {"spec_kind": fail_kind}
         fake.records[named(EARLIER, "fail")] = record(
             sha=EARLIER, verdict="fail", **fails
         )
@@ -7965,9 +7965,9 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
             mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             mock.patch.object(ve, "_native_baseline", return_value=baseline) as judged,
-            mock.patch.object(ve.Reader, "link_refusal", return_value=refusal)
-            if refusal is not None
-            else contextlib.nullcontext(),
+            contextlib.nullcontext()
+            if refusal is None
+            else mock.patch.object(ve.Reader, "link_refusal", return_value=refusal),
             mock.patch.object(
                 ve,
                 "lane_risk_refusal",

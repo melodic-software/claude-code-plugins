@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+
 import { isAllowedUrlScheme, shouldSkipLinkCheck } from "../lib/url-policy.js";
 
 test("isAllowedUrlScheme accepts the benign briefing schemes", () => {
@@ -120,9 +121,7 @@ const resolvesPublic = async () => [{ address: "93.184.216.34", family: 4 }];
 test("shouldSkipLinkCheck reads resolver answers in RFC 4291 dotted-quad form", async () => {
   for (const address of ["::ffff:192.168.1.1", "::ffff:169.254.169.254"]) {
     assert.equal(
-      await shouldSkipLinkCheck("http://name.example/", async () => [
-        { address, family: 6 },
-      ]),
+      await shouldSkipLinkCheck("http://name.example/", async () => [{ address, family: 6 }]),
       true,
       address,
     );
@@ -141,10 +140,13 @@ test("shouldSkipLinkCheck skips hostnames resolving to non-global addresses", as
     ["http://internal.attacker.example/", [{ address: "10.0.0.7", family: 4 }]],
     ["http://cgn.attacker.example/", [{ address: "100.64.0.9", family: 4 }]],
     ["http://v6.attacker.example/", [{ address: "::1", family: 6 }]],
-    ["http://mixed.attacker.example/", [
-      { address: "93.184.216.34", family: 4 },
-      { address: "192.168.1.5", family: 4 },
-    ]],
+    [
+      "http://mixed.attacker.example/",
+      [
+        { address: "93.184.216.34", family: 4 },
+        { address: "192.168.1.5", family: 4 },
+      ],
+    ],
   ];
   for (const [link, records] of cases) {
     assert.equal(await shouldSkipLinkCheck(link, async () => records), true, link);
@@ -156,32 +158,15 @@ test("shouldSkipLinkCheck skips unresolvable and unreadable hostnames (fail clos
     throw new Error("ENOTFOUND");
   };
   assert.equal(await shouldSkipLinkCheck("https://nxdomain.example/", failing), true);
-  assert.equal(
-    await shouldSkipLinkCheck("https://empty.example/", async () => []),
-    true,
-  );
-  assert.equal(
-    await shouldSkipLinkCheck("https://weird.example/", async () => [{}]),
-    true,
-  );
+  assert.equal(await shouldSkipLinkCheck("https://empty.example/", async () => []), true);
+  assert.equal(await shouldSkipLinkCheck("https://weird.example/", async () => [{}]), true);
 });
 
 test("shouldSkipLinkCheck resolves to strict booleans that differ by input", async () => {
   const skipped = await shouldSkipLinkCheck("http://169.254.169.254/");
-  const checked = await shouldSkipLinkCheck(
-    "https://example.com/a",
-    resolvesPublic,
-  );
-  assert.strictEqual(
-    typeof skipped,
-    "boolean",
-    "a skip verdict must be a boolean",
-  );
-  assert.strictEqual(
-    typeof checked,
-    "boolean",
-    "a check verdict must be a boolean",
-  );
+  const checked = await shouldSkipLinkCheck("https://example.com/a", resolvesPublic);
+  assert.strictEqual(typeof skipped, "boolean", "a skip verdict must be a boolean");
+  assert.strictEqual(typeof checked, "boolean", "a check verdict must be a boolean");
   assert.strictEqual(skipped, true);
   assert.strictEqual(checked, false);
   assert.notStrictEqual(
@@ -192,10 +177,7 @@ test("shouldSkipLinkCheck resolves to strict booleans that differ by input", asy
 });
 
 test("shouldSkipLinkCheck still checks hostnames resolving to global addresses", async () => {
-  assert.equal(
-    await shouldSkipLinkCheck("https://example.com/a", resolvesPublic),
-    false,
-  );
+  assert.equal(await shouldSkipLinkCheck("https://example.com/a", resolvesPublic), false);
 });
 
 test("shouldSkipLinkCheck still checks ordinary public hosts", async () => {
@@ -249,11 +231,7 @@ test("does not skip lookalike or unrelated hosts", async () => {
 });
 
 test("preserves the existing local and embedded link exclusions", async () => {
-  for (const link of [
-    "#section",
-    "file:///tmp/deck.html",
-    "data:image/png;base64,abc",
-  ]) {
+  for (const link of ["#section", "file:///tmp/deck.html", "data:image/png;base64,abc"]) {
     assert.equal(await shouldSkipLinkCheck(link), true, link);
   }
 });

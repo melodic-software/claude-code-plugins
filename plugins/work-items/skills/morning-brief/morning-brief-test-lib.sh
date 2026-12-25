@@ -55,8 +55,6 @@ NOW="2026-07-20T08:00Z"
 FIXTURE_REPO="example/test-repo"
 
 printf '{}\n' >"$TMP/lanes-empty.json"
-printf '{"laneIdentity": "lanes-app[bot]", "pages": [{"data": {"search": {"issueCount": 0, "pageInfo": {"hasNextPage": false}, "nodes": []}}}]}\n' \
-  >"$TMP/agent-decided-empty.json"
 
 cat >"$TMP/counts.json" <<'EOF'
 {"needs-triage": 28, "status: ready": 44, "needs-owner-decision": 3, "needs-human": 7}
@@ -367,7 +365,6 @@ run_stub() {
   [[ -n "${MB_NO_DATA_DIR:-}" ]] && data=()
   [[ "$mode" == gql && -z "${MB_STUCK_LIVE:-}" ]] && stuck=(--stuck-json "$TMP/stuck-empty.json")
   [[ "$mode" == gql && -z "${MB_TOUCH_LIVE:-}" ]] && stuck+=(--touch-json "$TMP/touch-empty.json")
-  [[ "$mode" == gql && -z "${MB_AGENT_DECIDED_LIVE:-}" ]] && stuck+=(--agent-decided-json "$TMP/agent-decided-empty.json")
   PATH="$GH_STUB_DIR:$PATH" MB_GH_MODE="$mode" MB_GH_FIXTURES="${MB_GH_FIXTURES:-$TMP/rest}" \
     bash "$BRIEF" --now "$NOW" --stale-hours 6 --repo "$FIXTURE_REPO" ${data[@]+"${data[@]}"} \
     "${COST_ARGS[@]}" ${stuck[@]+"${stuck[@]}"} "$@" 2>&1

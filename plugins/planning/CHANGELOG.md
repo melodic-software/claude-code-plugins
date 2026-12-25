@@ -3,7 +3,7 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [8.11.8] - 2026-12-24
+## [8.12.0] - 2026-12-25
 
 ### Changed
 
@@ -36,6 +36,10 @@ All notable changes to the `planning` plugin are documented here. Format follows
 - `round.sh` looks up the interview page settings folder once per command, so an `apply` file with several `add` ops starts fewer processes.
 
 - Three section references in the interview skill now point to the files that hold those sections.
+
+- The interview, shared session, view and live prototype servers keep reading what the browser or command still sends for up to 2 seconds before they close a connection, so a refused request shows its error answer instead of a connection reset.
+
+- `/planning:wayfind` now publishes shared research findings and prototype outputs as native GitHub Issue Artifacts via `put-artifact` instead of ephemeral git branches, and clarifies that Class A autonomous items and Class B interview/explore/research/decompose loops are the default paths while Wayfinder stays opt-in for multi-week foggy epics.
 
 ### Fixed
 

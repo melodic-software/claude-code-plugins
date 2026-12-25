@@ -10,7 +10,7 @@ Continuation of [agentic-simulation.md](./agentic-simulation.md) (personas, beha
 
 **Board Setup:**
 
-1. Title it "Process Modeling: [Selected Problem/Process]"
+1. Title it "Process Modeling v{N} - [Selected Problem/Process]"
 2. The legend shows "The Picture That Explains Everything" in the order the methodology skill's `reference/process-modeling.md` gives it, starting with the read model
 3. Carry over relevant events from Big Picture as starting context, into the Flow's `main` row
 4. **Critical: display the color grammar visibly**, because "there must be a lilac between an orange and the blue"
@@ -65,7 +65,7 @@ Continuation of [agentic-simulation.md](./agentic-simulation.md) (personas, beha
 
 **Board Setup:**
 
-1. Title it "Design-Level: [Bounded Context Name]"
+1. Title it "Design-Level v{N} - [Bounded Context Name]"
 2. The legend shows all building blocks including Aggregates (pale yellow)
 3. Carry over the Process Model events, commands, policies as starting context
 

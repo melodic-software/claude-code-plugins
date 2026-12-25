@@ -34,9 +34,10 @@ describe("resolveTranscriptStrategy", () => {
       strategy: "captions",
       degradation: null,
     });
-    expect(
-      resolve({ adapterDefault: "captions", override: "asr", asrAvailable: true }),
-    ).toEqual({ strategy: "asr", degradation: null });
+    expect(resolve({ adapterDefault: "captions", override: "asr", asrAvailable: true })).toEqual({
+      strategy: "asr",
+      degradation: null,
+    });
   });
 
   it("selects asr for caption-absent entries whenever the capability is available", () => {
@@ -102,9 +103,7 @@ describe("resolveTranscriptStrategy", () => {
         asrAvailable: false,
       }),
     ).toThrow(/adapterDefault/);
-    expect(() => resolve({ override: "telepathy" })).toThrow(
-      /override/,
-    );
+    expect(() => resolve({ override: "telepathy" })).toThrow(/override/);
   });
 });
 
@@ -120,8 +119,9 @@ describe("isTranscriptStrategy", () => {
 
 describe("parseTranscriptStrategyOverride", () => {
   it("returns null when the flag is absent", () => {
-    expect(parseTranscriptStrategyOverride(["node", "run.js", "https://x.com/u/status/1"]))
-      .toEqual({ ok: true, override: null });
+    expect(parseTranscriptStrategyOverride(["node", "run.js", "https://x.com/u/status/1"])).toEqual(
+      { ok: true, override: null },
+    );
   });
 
   it("parses a valid override", () => {

@@ -285,7 +285,7 @@ def _parts(version: str) -> tuple[int, int | None] | None:
     if not found:
         return None
     second = found.group(2)
-    return int(found.group(1)), int(second) if second is not None else None
+    return int(found.group(1)), None if second is None else int(second)
 
 
 def is_major(old: str, new: str) -> bool | None:
@@ -412,8 +412,7 @@ def _dependabot_metadata(commits: Sequence[Any]) -> list[Update] | None:
             entries = parse_metadata(message)
             if entries is not None:
                 metadata = (metadata or []) + [
-                    u if u.major is not None else _from_subject(message, u)
-                    for u in entries
+                    _from_subject(message, u) if u.major is None else u for u in entries
                 ]
     return metadata
 
@@ -460,7 +459,7 @@ def classify(
     if ci_status in RED:
         reasons.append("ci-status-red")
     return Classification(
-        AUTO if not reasons else REVIEW, tuple(reasons), tuple(updates), ecosystem
+        REVIEW if reasons else AUTO, tuple(reasons), tuple(updates), ecosystem
     )
 
 

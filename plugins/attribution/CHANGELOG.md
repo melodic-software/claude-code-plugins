@@ -1,6 +1,6 @@
 # Changelog
 
-## [0.25.18] - 2026-12-24
+## [0.25.18] - 2026-12-25
 
 ### Changed
 
@@ -19,6 +19,8 @@
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
 
 - The verification level link in the README is now a full GitHub URL, so it opens from an installed copy.
+
+- Share review-findings cell escaping, YAML scalar quoting, and repo-root stripping through `lib/review-findings-emit.awk` and pin all five emitters to one shared case table (`#23077`).
 
 ## [0.25.17] - 2026-12-24
 

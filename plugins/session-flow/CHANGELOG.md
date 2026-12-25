@@ -1,6 +1,6 @@
 # Changelog: session-flow plugin
 
-## [11.16.1] - 2026-12-24
+## [11.16.1] - 2026-12-25
 
 ### Changed
 

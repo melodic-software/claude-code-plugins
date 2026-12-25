@@ -120,6 +120,13 @@ guard::emit_subject_tel() {
   hook::json_str_object_to data tool "$tool" subject "$subject" form "$3"
   hook::emit_telemetry "$1" "PreToolUse" "$2" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
+guard::emit_form_tel() {
+  [[ -n "${start-}" ]] || return 0
+  hook::telemetry_enabled || return 0
+  local data
+  hook::json_str_object_to data tool "${TOOL_NAME-}" form "$3"
+  hook::emit_telemetry "$1" "PreToolUse" "$2" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
+}
 # shellcheck disable=SC2154 # false-positive: HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
 guard::alias_reexpand_admit() {
   hook::git_alias_admit "$@"

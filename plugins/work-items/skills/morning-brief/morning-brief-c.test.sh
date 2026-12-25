@@ -80,7 +80,7 @@ jq '.defenderCost = {"__error": "Too Many Requests(Too many requests. Please ret
 OUT_429="$(MB_GH_FIXTURES="$COST_LIVE" MB_AZ_MODE=serve MB_AZ_FIXTURE="$TMP/azure-429.json" run_stub_cost rest "${CLEAR_BILLING[@]}")"
 assert_contains "defender: a throttled cost query is UNREADABLE with the error" "$(section "$OUT_429" "== Cost")" \
   "UNREADABLE Azure Defender charges, month to date: Too Many Requests(Too many requests. Please retry.)"
-assert_contains "defender: a throttled query counts the cost section as lost" "$OUT_429" "6 of 11 sections unreadable: stuck stranded landed agent-decided touches cost"
+assert_contains "defender: a throttled query counts the cost section as lost" "$OUT_429" "5 of 10 sections unreadable: stuck stranded landed touches cost"
 jq '.defenderCost = {"properties": {"columns": [{"name": "ServiceName"}], "rows": []}}' "$TMP/azure-clear.json" >"$TMP/azure-cost-bad.json"
 assert_contains "defender: a cost response without its columns is UNREADABLE" "$(cost_section "${CLEAR_BILLING[@]}" --azure-json "$TMP/azure-cost-bad.json")" \
   "UNREADABLE Azure Defender charges, month to date: could not parse the defenderCost response"

@@ -1037,7 +1037,7 @@ class Unattended(unittest.TestCase):
     def _dequeue(self, repo: str, branch: str, identity: str, **kwargs: Any) -> int:
         _ = (repo, branch, identity)
         numbers = kwargs.get("numbers")
-        self.log.append(f"dequeue:{sorted(numbers) if numbers is not None else 'all'}")
+        self.log.append(f"dequeue:{'all' if numbers is None else sorted(numbers)}")
         if self.dequeue_error is not None:
             raise self.dequeue_error
         return 0

@@ -178,7 +178,7 @@ def run(
     spec = _RunSpec(**kwargs)
     attempts = spec.attempts
     if attempts is None:
-        annotations = [record(lane, sha, tail)] if tail is not None else []
+        annotations = [] if tail is None else [record(lane, sha, tail)]
         attempts = [attempt(lane, sha, 1, annotations)]
     run_id = next(_ids)
     latest = attempts[-1]
@@ -401,7 +401,7 @@ class Base(unittest.TestCase):
                 ev.BindRequest(
                     runs=runs,
                     comments=both_markers() if comments is None else comments,
-                    threads=list(threads) if threads is not None else None,
+                    threads=None if threads is None else list(threads),
                     **request,
                 )
             )

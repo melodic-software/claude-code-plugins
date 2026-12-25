@@ -3,7 +3,7 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [3.1.0] - 2026-12-24
+## [3.1.0] - 2026-12-25
 
 ### Changed
 
@@ -66,6 +66,9 @@ All notable changes to the `code-tidying` plugin are documented here. Format fol
 - The notes for TODO and doc comment findings also print when the path holds a colon.
 
 - A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
 
 ## [3.0.0] - 2026-12-24
 

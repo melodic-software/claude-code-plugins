@@ -1,6 +1,6 @@
 import {
-  append,
   type Arrow,
+  append,
   type Bug,
   byText,
   type Chart,

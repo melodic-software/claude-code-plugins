@@ -14,7 +14,7 @@ gql_queues() {
   section "$(MB_GH_FIXTURES="$1" run_stub gql --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")" "== Queues"
 }
 OFFLINE_REPO_ARGS=(--repo "$FIXTURE_REPO" --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json"
-  --agent-decided-json "$TMP/agent-decided-empty.json" --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")
+  --merged-json "$TMP/merged-clean.json" --lane-runs-json "$TMP/lanes-empty.json")
 
 OUT="$(fixture_brief --stale-hours 6 --behind-json "$TMP/behind.json" --merged-json "$TMP/merged.json" "${CLEAR_COST_ARGS[@]}")"
 RC=$?
@@ -87,7 +87,7 @@ assert_contains "an author named in the issue body is not the last word" "$OUT_O
 assert_contains "a comment whose author is gone names unknown" "$OUT_ODD" "RECOMMENDED: A  (comment by unknown)"
 assert_contains "an issue whose text cannot be read says so" "$OUT_ODD" "UNREADABLE: #113: could not look for a RECOMMENDED line"
 assert_contains "an issue after an unreadable one is still shown" "$OUT_ODD" "RECOMMENDED: B  (issue body)"
-assert_contains "two unreadable issues count as one section" "$OUT_ODD" "2 of 11 sections unreadable: decisions cost"
+assert_contains "two unreadable issues count as one section" "$OUT_ODD" "2 of 10 sections unreadable: decisions cost"
 assert_contains "a marker with no text does not hide a later line" "$OUT_ODD" "RECOMMENDED: C  (issue body)"
 assert_contains "a marker with only a control character does not hide a later line" "$OUT_ODD" "RECOMMENDED: E  (issue body)"
 assert_contains "a line whose text comes before the marker is shown" "$OUT_ODD" "RECOMMENDED: Option F is recommended:  (issue body)"
@@ -266,7 +266,7 @@ OUT_ERR="$(fixture_brief --stale-hours 6 --merged-json "$TMP/merged-apierror.jso
 assert_not_contains "stranded: an API error is NEVER reported as clear" "$OUT_ERR" "every merged PR in the window is clear"
 assert_contains "stranded: an API error renders the section UNREADABLE" "$OUT_ERR" "UNREADABLE: API rate limit"
 assert_contains "stranded: the API error message is surfaced" "$OUT_ERR" "rate limit already exceeded"
-assert_contains "stranded: the header counts the unreadable section" "$OUT_ERR" "2 of 11 sections unreadable: stranded landed"
+assert_contains "stranded: the header counts the unreadable section" "$OUT_ERR" "2 of 10 sections unreadable: stranded landed"
 
 OUT_SEV="$(fixture_brief --stale-hours 6 --merged-json "$TMP/merged-severity.json")"
 assert_contains "severity: a P2 whose prose says P1/CRITICAL stays P2" "$OUT_SEV" "[P2] #300"
@@ -330,7 +330,7 @@ OUT_STUCK_ERR="$(run_stuck --stuck-json "$TMP/stuck-error.json")"
 RC_STUCK_ERR=$?
 assert_exit "stuck: an error document exits 6" 6 "$RC_STUCK_ERR"
 assert_contains "stuck: an error document is UNREADABLE" "$(section "$OUT_STUCK_ERR" "== Stuck")" "UNREADABLE: boom stuck"
-assert_contains "stuck: the header counts the unreadable section" "$OUT_STUCK_ERR" "1 of 11 sections unreadable: stuck"
+assert_contains "stuck: the header counts the unreadable section" "$OUT_STUCK_ERR" "1 of 10 sections unreadable: stuck"
 printf '[]\n' >"$TMP/stuck-array.json"
 assert_contains "stuck: a fixture that is not a label map is UNREADABLE" "$(section "$(run_stuck --stuck-json "$TMP/stuck-array.json")" "== Stuck")" \
   "UNREADABLE: --stuck-json is not an object"
@@ -407,7 +407,7 @@ assert_contains "touches: no operator login is UNREADABLE" \
 printf '{"errors": [{"message": "boom touches"}]}\n' >"$TMP/touch-error.json"
 OUT_TOUCH_ERR="$(run_touch --touch-json "$TMP/touch-error.json")"
 assert_exit "touches: an error document exits 6" 6 "$?"
-assert_contains "touches: the header counts the unreadable section" "$OUT_TOUCH_ERR" "1 of 11 sections unreadable: touches"
+assert_contains "touches: the header counts the unreadable section" "$OUT_TOUCH_ERR" "1 of 10 sections unreadable: touches"
 assert_contains "touches: no repo and no fixture is an empty state" "$(section "$OUT3" "== Owner touches")" \
   "(no repo resolved — pass --repo or --touch-json)"
 bash "$BRIEF" --touch-days 0 >/dev/null 2>&1
@@ -465,7 +465,7 @@ OUT_FAIL="$(run_stub fail)"
 RC_FAIL=$?
 COST_ARGS=("${CLEAR_COST_ARGS[@]}")
 assert_exit "blocked: every live section unreadable exits 5" 5 "$RC_BLOCKED"
-assert_contains "blocked: header counts every section" "$OUT_BLOCKED" "11 of 11 sections unreadable"
+assert_contains "blocked: header counts every section" "$OUT_BLOCKED" "10 of 10 sections unreadable"
 assert_contains "blocked: stuck is UNREADABLE" "$(section "$OUT_BLOCKED" "== Stuck")" "UNREADABLE:"
 assert_not_contains "blocked: stuck never renders an all-clear" "$OUT_BLOCKED" "no open item has held a queue label"
 COST_BLOCKED="$(section "$OUT_BLOCKED" "== Cost")"
@@ -496,11 +496,11 @@ OUT_ONE="$(run_stub blocked \
   --pr-json "$TMP/pr.json" \
   --decisions-json "$TMP/decisions.json" \
   --telemetry-json "$TMP/telemetry.json" \
-  --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" --agent-decided-json "$TMP/agent-decided-empty.json" \
+  --stuck-json "$TMP/stuck-empty.json" --touch-json "$TMP/touch-empty.json" \
   --lane-runs-json "$TMP/lanes-empty.json")"
 RC_ONE=$?
 assert_exit "partial: one unreadable section among fixtures exits 6" 6 "$RC_ONE"
-assert_contains "partial: header names the lost section" "$OUT_ONE" "2 of 11 sections unreadable: stranded landed"
+assert_contains "partial: header names the lost section" "$OUT_ONE" "2 of 10 sections unreadable: stranded landed"
 assert_contains "partial: the fixture sections still render" "$OUT_ONE" "#10 clean pr"
 
 cat >"$TMP/merged-message-error.json" <<'EOF'
@@ -522,10 +522,10 @@ if have git; then
     --decisions-json "$TMP/decisions.json" \
     --stuck-json "$TMP/stuck-empty.json" 2>&1)"
   RC_REMOTE=$?
-  assert_exit "git remote fallback: renders (exit 6, seven of eleven unreadable)" 6 "$RC_REMOTE"
+  assert_exit "git remote fallback: renders (exit 6, six of ten unreadable)" 6 "$RC_REMOTE"
   assert_contains "git remote fallback: owner/repo taken from origin" "$OUT_REMOTE" "Morning brief — $FIXTURE_REPO —"
   assert_contains "git remote fallback: the header names the source" "$OUT_REMOTE" "repo resolved from the git origin remote"
-  assert_contains "git remote fallback: live sections still degrade honestly" "$OUT_REMOTE" "7 of 11 sections unreadable: telemetry stranded landed agent-decided lanes touches cost"
+  assert_contains "git remote fallback: live sections still degrade honestly" "$OUT_REMOTE" "6 of 10 sections unreadable: telemetry stranded landed lanes touches cost"
 fi
 
 OUT_REST="$(run_stub rest)"
@@ -554,7 +554,7 @@ assert_contains "rest: telemetry issue found by title" "$OUT_REST" "source: issu
 assert_contains "rest: telemetry lane age computed" "$OUT_REST" "babysit    last-cycle=2026-07-20T06:30Z UTC  age=1h 30m  (comment by github-actions[bot])"
 assert_contains "rest: stranded is UNREADABLE, never clear" "$(section "$OUT_REST" "== Findings stranded")" "UNREADABLE: review threads need GraphQL"
 assert_contains "rest: stuck is UNREADABLE, never empty" "$(section "$OUT_REST" "== Stuck")" "UNREADABLE: label events need GraphQL"
-assert_contains "rest: header counts the five lost sections" "$OUT_REST" "5 of 11 sections unreadable: stuck stranded landed agent-decided touches"
+assert_contains "rest: header counts the four lost sections" "$OUT_REST" "4 of 10 sections unreadable: stuck stranded landed touches"
 
 mkdir -p "$TMP/cfg-lanes" "$TMP/cfg-no-lanes"
 cat >"$TMP/cfg-lanes/work-items.yaml" <<'EOF'
@@ -667,7 +667,7 @@ OUT_BAD="$(bash "$BRIEF" --now "$NOW" --counts-json "$TMP/counts.json" \
   --telemetry-json "$TMP/garbage.json" --merged-json "$TMP/garbage.json" "${CLEAR_COST_ARGS[@]}" 2>&1)"
 RC_BAD=$?
 assert_exit "unparsable: a brief with unreadable sections exits 6" 6 "$RC_BAD"
-assert_contains "unparsable: the header counts the five lost sections" "$OUT_BAD" "5 of 11 sections unreadable: merge-ready decisions telemetry stranded landed"
+assert_contains "unparsable: the header counts the five lost sections" "$OUT_BAD" "5 of 10 sections unreadable: merge-ready decisions telemetry stranded landed"
 assert_contains "unparsable: merge-ready is UNREADABLE" "$(section "$OUT_BAD" "== Merge-ready")" "UNREADABLE: could not parse the PR list"
 assert_not_contains "unparsable: merge-ready never renders as none clean" "$OUT_BAD" "(none clean right now)"
 assert_contains "unparsable: decisions are UNREADABLE" "$(section "$OUT_BAD" "== Parked")" "UNREADABLE: could not parse the decision issues"

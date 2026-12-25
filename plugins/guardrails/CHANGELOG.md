@@ -3,7 +3,7 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [10.4.0] - 2026-12-24
+## [10.4.0] - 2026-12-25
 
 ### Added
 
@@ -47,6 +47,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 - The recursive-delete guard reads long PowerShell commands in less time, with the largest gain on long runs of plain characters, and the check for shallow or partial local clones starts fewer git processes. What the guards allow and refuse does not change.
 
 - Use the shared bounded stdin reader (`lib/hook-stdin-bounded.mjs`) with explicit timeout kind, timeout length, and byte cap (`#23079`).
+
+- The `block-remote-exec` and `block-semicolon-chain` guards now share one copy of the code that unwraps launchers, finds a nested shell command and reads quotes, comments and heredocs.
 
 ### Removed
 
@@ -95,6 +97,19 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 - A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
 
 - A command that sets a variable itself and then uses it is read in run order, so a delete of a folder the same command made is judged by its real path instead of being refused as unknown. Subshells, `if`, loops, functions and here-documents no longer end the reading. (#23894)
+
+- `merge-guard` reads a repository, number, subcommand or REST path from a variable that the same command sets once, at its top level and before the merge, to a literal. (#23886)
+- `merge-guard` checks every merge of a command, up to eight, instead of refusing a command that holds two. (#23886)
+- `merge-guard` sees `--admin` in a variable that follows the pull request number. (#23886)
+- `merge-guard` tells an agent to ask the owner when it refuses to lift `do-not-merge`, and no longer prints a command that cannot succeed. (#23886)
+- `merge-guard` allows adding a hold label through REST when the path holds a variable. (#24036)
+- `block-noncanonical-commit` allows a `git commit -m` message whose variables the same command sets to literals. (#23888)
+
+- When a helper file of the commit convention resolver or of the `automation.json` reader is missing or empty, the message names the file, its folder and a repair that also fits an installed plugin. Before, the resolver read a settings file through an empty helper as if it set nothing.
+- The notice that the convention check did not run shows up to 1000 characters of the reason and says when it is cut. Before, it stopped at 300 characters, before the end of the fix.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
 
 ## [10.3.0] - 2026-12-24
 

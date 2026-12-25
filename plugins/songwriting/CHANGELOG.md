@@ -3,7 +3,7 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [3.4.3] - 2026-12-24
+## [3.4.3] - 2026-12-25
 
 ### Changed
 

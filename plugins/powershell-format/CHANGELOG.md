@@ -3,7 +3,7 @@
 All notable changes to the `powershell-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [4.1.9] - 2026-12-24
+## [4.1.9] - 2026-12-25
 
 ### Changed
 
@@ -43,6 +43,9 @@ All notable changes to the `powershell-format` plugin are documented here. Forma
 
 - The manual `lint` script no longer loses findings when PSScriptAnalyzer stops with "Object reference not set to an instance of an object" in a file that calls `Export-ModuleMember`. The two rules that read the exports run in calls of their own, after all other rules.
 - An error of a rule fails that script and is shown. Before, the script passed when no other rule had a finding. The message of a failed lint or format run also says how to fix the cause.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
 
 ## [4.1.8] - 2026-12-24
 

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
+
 import { plural } from "./lib/text.mjs";
 
 const CHECKING_RUNGS = [
@@ -62,7 +63,11 @@ for (const input of ledger.inputs) {
   } else if (input.rules === 0 && !filled(input.reason)) {
     problems.push(`${input.file}: declares 0 rules with no reason`);
   }
-  files.set(input.file, { declared: input.rules, tally: Object.fromEntries(DISPOSITIONS.map((d) => [d, 0])), rows: 0 });
+  files.set(input.file, {
+    declared: input.rules,
+    tally: Object.fromEntries(DISPOSITIONS.map((d) => [d, 0])),
+    rows: 0,
+  });
 }
 
 const texts = new Map();
@@ -101,7 +106,9 @@ for (const row of ledger.rows) {
     problems.push(`${source}: row has no rule text`);
   } else {
     const first = at <= body.length ? collapse(body[at - 1]) : "";
-    const start = collapse(body.slice(at - 1, at - 1 + WINDOW).join(" ")).indexOf(collapse(row.rule));
+    const start = collapse(body.slice(at - 1, at - 1 + WINDOW).join(" ")).indexOf(
+      collapse(row.rule),
+    );
     if (start < 0 || start >= first.length) {
       problems.push(`${source}: rule text not found at that line`);
     } else {
@@ -133,7 +140,9 @@ for (const row of ledger.rows) {
   } else if (ALIASES[row.rung]) {
     problems.push(`${source}: rung "${row.rung}" is an old id: write "${ALIASES[row.rung]}"`);
   } else if (!CHECKING_RUNGS.includes(row.rung)) {
-    problems.push(`${source}: rung "${row.rung}" is not a checking rung: a rule no check holds stays prose`);
+    problems.push(
+      `${source}: rung "${row.rung}" is not a checking rung: a rule no check holds stays prose`,
+    );
   }
   if (row.rung === "formatter" && row.style !== "formatter") {
     problems.push(`${source}: formatter rung row needs style "formatter"`);
@@ -146,17 +155,22 @@ for (const row of ledger.rows) {
   } else if (!filled(row.old_ref) && !filled(row.plant)) {
     problems.push(`${source}: check row has no old_ref or plant: an unproven check is held`);
   } else if (row.proof_exit !== 0) {
-    problems.push(`${source}: proof exit ${row.proof_exit ?? "missing"}, not 0: an unproven check is held`);
+    problems.push(
+      `${source}: proof exit ${row.proof_exit ?? "missing"}, not 0: an unproven check is held`,
+    );
   }
   if (!Array.isArray(row.covers) || !row.covers.some(filled)) {
     problems.push(`${source}: check row lists no known cases it covers`);
   }
-  if (row.prose !== "flag-delete") problems.push(`${source}: check row does not flag its prose for deletion`);
+  if (row.prose !== "flag-delete")
+    problems.push(`${source}: check row does not flag its prose for deletion`);
 }
 
 for (const [file, entry] of files) {
   if (Number.isInteger(entry.declared) && entry.declared !== entry.rows) {
-    problems.push(`${file}: declares ${plural(entry.declared, "rule")}, ledger has ${plural(entry.rows, "row")}`);
+    problems.push(
+      `${file}: declares ${plural(entry.declared, "rule")}, ledger has ${plural(entry.rows, "row")}`,
+    );
   }
 }
 
@@ -171,4 +185,6 @@ if (problems.length) {
   process.exit(1);
 }
 const total = [...files.values()].reduce((sum, entry) => sum + entry.rows, 0);
-process.stdout.write(`ledger complete: ${plural(total, "rule")} from ${plural(files.size, "file")} accounted for\n`);
+process.stdout.write(
+  `ledger complete: ${plural(total, "rule")} from ${plural(files.size, "file")} accounted for\n`,
+);

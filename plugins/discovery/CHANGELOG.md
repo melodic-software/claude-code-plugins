@@ -1,6 +1,6 @@
 # Changelog: discovery plugin
 
-## [4.5.9] - 2026-12-24
+## [4.5.9] - 2026-12-25
 
 ### Changed
 

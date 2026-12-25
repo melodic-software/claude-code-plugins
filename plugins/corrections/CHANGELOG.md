@@ -3,7 +3,7 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [1.12.13] - 2026-12-24
+## [1.12.13] - 2026-12-25
 
 ### Changed
 

@@ -1,10 +1,21 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
-import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
 import { escapes, fileState, resolve as resolveConfig } from "./lib/config-cascade.mjs";
 import { claudeLists, DETECT_NAME, installed, nameOf, presence } from "./lib/installed.mjs";
 import { rejections } from "./lib/team-policy.mjs";
@@ -12,23 +23,54 @@ import { parse as parseYaml } from "./lib/yaml-subset.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const ROUTING = join(ROOT, "reference/routing.json");
-const ROW_SCHEMA = JSON.parse(readFileSync(join(ROOT, "reference/routing.schema.json"), "utf8")).properties.rows.items;
+const ROW_SCHEMA = JSON.parse(readFileSync(join(ROOT, "reference/routing.schema.json"), "utf8"))
+  .properties.rows.items;
 const TEAM_SCHEMA = JSON.parse(readFileSync(join(ROOT, "reference/team.schema.json"), "utf8"));
 const PLUGIN = "user-experience";
 const TEAM_FILE = `${PLUGIN}.yaml`;
-const TEAM_LAYOUT = { type: "object", properties: Object.fromEntries(Object.keys(TEAM_SCHEMA.properties).map((k) => [k, {}])) };
+const TEAM_LAYOUT = {
+  type: "object",
+  properties: Object.fromEntries(Object.keys(TEAM_SCHEMA.properties).map((k) => [k, {}])),
+};
 const DEFAULT_HOME = "docs/conventions";
 const SETUP = "/user-experience:setup";
 
-const MANIFEST = /^(package\.json|pyproject\.toml|requirements\.txt|setup\.py|Pipfile|Cargo\.toml|go\.mod|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|Package\.swift|pubspec\.yaml|mix\.exs|deno\.jsonc?|.+\.(csproj|fsproj|vbproj|sln|slnx))$/;
-const RESEARCH_DIRS = ["research", "user-research", "ux-research", "docs/research", "docs/user-research", "docs/ux-research"];
+const MANIFEST =
+  /^(package\.json|pyproject\.toml|requirements\.txt|setup\.py|Pipfile|Cargo\.toml|go\.mod|Gemfile|composer\.json|pom\.xml|build\.gradle(\.kts)?|Package\.swift|pubspec\.yaml|mix\.exs|deno\.jsonc?|.+\.(csproj|fsproj|vbproj|sln|slnx))$/;
+const RESEARCH_DIRS = [
+  "research",
+  "user-research",
+  "ux-research",
+  "docs/research",
+  "docs/user-research",
+  "docs/ux-research",
+];
 const PERSONA_DIRS = ["personas", "docs/personas"];
 const PERSONA_FILE = /^personas?\.md$/i;
 const PERSONA_FILE_DIRS = ["", "docs"];
 const ANALYTICS = [
-  "@amplitude/", "@segment/", "@rudderstack/", "@snowplow/", "@fullstory/", "@hotjar/", "@heap/", "@vercel/analytics",
-  "@datadog/browser-rum", "mixpanel", "mixpanel-browser", "posthog-js", "posthog-node", "analytics-node", "rudder-sdk-js",
-  "react-ga4", "ga-4-react", "plausible-tracker", "logrocket", "heap-api", "@microsoft/clarity", "@google-analytics/data",
+  "@amplitude/",
+  "@segment/",
+  "@rudderstack/",
+  "@snowplow/",
+  "@fullstory/",
+  "@hotjar/",
+  "@heap/",
+  "@vercel/analytics",
+  "@datadog/browser-rum",
+  "mixpanel",
+  "mixpanel-browser",
+  "posthog-js",
+  "posthog-node",
+  "analytics-node",
+  "rudder-sdk-js",
+  "react-ga4",
+  "ga-4-react",
+  "plausible-tracker",
+  "logrocket",
+  "heap-api",
+  "@microsoft/clarity",
+  "@google-analytics/data",
 ];
 
 const { values: opts } = parseArgs({
@@ -50,10 +92,19 @@ const readJson = (file) => {
 };
 const at = (p) => join(opts.project, p);
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
-const filesIn = (dir, re) => (isDir(at(dir)) ? readdirSync(at(dir)).filter((f) => re.test(f)).map((f) => (dir ? `${dir}/${f}` : f)) : []);
+const filesIn = (dir, re) =>
+  isDir(at(dir))
+    ? readdirSync(at(dir))
+        .filter((f) => re.test(f))
+        .map((f) => (dir ? `${dir}/${f}` : f))
+    : [];
 
 function lastCommitDays() {
-  const r = spawnSync("git", ["-C", opts.project, "log", "-1", "--format=%ct", "--", "."], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
+  const r = spawnSync("git", ["-C", opts.project, "log", "-1", "--format=%ct", "--", "."], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 15_000,
+  });
   const seconds = Number.parseInt(r.stdout ?? "", 10);
   if (r.error || r.status !== 0 || Number.isNaN(seconds)) return null;
   return Math.floor((Date.now() / 1000 - seconds) / 86400);
@@ -61,12 +112,19 @@ function lastCommitDays() {
 
 function projectSignals() {
   const pkg = readJson(at("package.json")) ?? {};
-  const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies });
+  const deps = Object.keys({
+    ...pkg.dependencies,
+    ...pkg.devDependencies,
+    ...pkg.peerDependencies,
+  });
   const match = (d) => ANALYTICS.some((p) => (p.endsWith("/") ? d.startsWith(p) : d === p));
   return {
     manifests: filesIn("", MANIFEST).sort(),
     research: RESEARCH_DIRS.filter((d) => isDir(at(d))),
-    personas: [...PERSONA_DIRS.filter((d) => isDir(at(d))), ...PERSONA_FILE_DIRS.flatMap((d) => filesIn(d, PERSONA_FILE))],
+    personas: [
+      ...PERSONA_DIRS.filter((d) => isDir(at(d))),
+      ...PERSONA_FILE_DIRS.flatMap((d) => filesIn(d, PERSONA_FILE)),
+    ],
     analytics: deps.filter(match).sort(),
     mcp_servers: Object.keys(readJson(at(".mcp.json"))?.mcpServers ?? {}).sort(),
     last_commit_days: lastCommitDays(),
@@ -75,7 +133,9 @@ function projectSignals() {
 
 const quote = (value) => {
   const cut = (text) => (text.length > 80 ? `${text.slice(0, 80)}...` : text);
-  return typeof value === "string" ? JSON.stringify(cut(value)) : cut(String(JSON.stringify(value)));
+  return typeof value === "string"
+    ? JSON.stringify(cut(value))
+    : cut(String(JSON.stringify(value)));
 };
 const isMapping = (v) => typeof v === "object" && v !== null && !Array.isArray(v);
 
@@ -107,9 +167,18 @@ function inside(p) {
 
 function teamSurface() {
   if (opts.team) return { path: opts.team, file: resolve(opts.team), seam: true };
-  const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
+  const r = spawnSync(
+    "bash",
+    [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project],
+    { cwd: ROOT, encoding: "utf8", timeout: 15_000 },
+  );
   if (r.status === 4) return { path: null, cause: "the repository declined a convention home" };
-  if (r.status === 5) return { path: null, cause: "convention home not applicable (the project is $HOME, an ancestor of it, or outside git)" };
+  if (r.status === 5)
+    return {
+      path: null,
+      cause:
+        "convention home not applicable (the project is $HOME, an ancestor of it, or outside git)",
+    };
   if (r.status !== 0 && r.status !== 1) {
     const cause = r.error?.code || r.stderr?.trim().split("\n").at(-1) || `exit ${r.status}`;
     return { path: null, cause: `convention home unresolved (${cause})` };
@@ -141,30 +210,51 @@ function readTeam({ path, file, home, seam, cause }) {
 }
 
 function checkTeam(path, home, seam) {
-  const out = resolveConfig({ plugin: PLUGIN, projectRoot: opts.project, home, schema: TEAM_LAYOUT, teamOnly: ["routing", "version"], userHome: seam ? home : opts.home });
+  const out = resolveConfig({
+    plugin: PLUGIN,
+    projectRoot: opts.project,
+    home,
+    schema: TEAM_LAYOUT,
+    teamOnly: ["routing", "version"],
+    userHome: seam ? home : opts.home,
+  });
   const layer = out.layers.find((l) => l.name === "team");
   const shown = (m) => m.replaceAll(layer.path, path);
-  if (!seam && escapes(resolve(opts.project, home), opts.project)) return { path, cause: "resolves outside the project" };
+  if (!seam && escapes(resolve(opts.project, home), opts.project))
+    return { path, cause: "resolves outside the project" };
   const { ok, refused } = fileState(layer.path);
   if (refused) return { path, cause: `unreadable (${refused})` };
   if (!ok) return { path, cause: "not found" };
   try {
-    if (!isMapping(parseYaml(readFileSync(layer.path, "utf8")))) return { path, cause: "malformed: the top level is not a mapping" };
+    if (!isMapping(parseYaml(readFileSync(layer.path, "utf8"))))
+      return { path, cause: "malformed: the top level is not a mapping" };
   } catch (e) {
     return { path, cause: `malformed: ${e.message}` };
   }
-  const notes = out.layers.filter((l) => ["team", "local", "user"].includes(l.name)).flatMap((l) => l.errors).map((e) => shown(e));
+  const notes = out.layers
+    .filter((l) => ["team", "local", "user"].includes(l.name))
+    .flatMap((l) => l.errors)
+    .map((e) => shown(e));
   const doc = out.values;
   const local = out.layers.find((l) => l.name === "local");
   const from = (k) => (out.provenance[k] === "local" ? `local (${local.path}): ` : "");
   const { version, routing: routingSchema } = TEAM_SCHEMA.properties;
-  if (doc.version !== version.const) return { path, cause: `version ${quote(doc.version ?? null)} is not one this plugin reads (${version.const})` };
+  if (doc.version !== version.const)
+    return {
+      path,
+      cause: `version ${quote(doc.version ?? null)} is not one this plugin reads (${version.const})`,
+    };
   const { routing } = doc;
   if (routing != null) {
     if (!isMapping(routing)) return { path, cause: "malformed: routing is not a mapping" };
-    const major = typeof routing.version === "number" ? Math.trunc(routing.version) : routing.version;
+    const major =
+      typeof routing.version === "number" ? Math.trunc(routing.version) : routing.version;
     const known = routingSchema.properties.version.const;
-    if (major !== known) return { path, cause: `routing.version ${quote(routing.version ?? null)} is not one this plugin reads (${known})` };
+    if (major !== known)
+      return {
+        path,
+        cause: `routing.version ${quote(routing.version ?? null)} is not one this plugin reads (${known})`,
+      };
   }
   return { path, doc, notes, from };
 }
@@ -175,21 +265,24 @@ function violations(s, value, at = "row") {
   if ("const" in s && value !== s.const) fail(`must be ${s.const}`);
   if (s.enum && !s.enum.includes(value)) fail(`must be one of ${s.enum.join(", ")}`);
   if (s.type === "string" && typeof value !== "string") return [`${at} must be a string`];
-  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity))) fail(`must be an integer >= ${s.minimum}`);
+  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity)))
+    fail(`must be an integer >= ${s.minimum}`);
   if (typeof value === "string") {
     if (value.length < (s.minLength ?? 0)) fail("is too short");
     if (s.pattern && !new RegExp(s.pattern).test(value)) fail(`must match ${s.pattern}`);
   }
   if (isMapping(value)) {
     for (const k of s.required ?? []) if (!Object.hasOwn(value, k)) fail(`is missing ${k}`);
-    for (const [k, sub] of Object.entries(s.properties ?? {})) if (Object.hasOwn(value, k)) errors.push(...violations(sub, value[k], k));
+    for (const [k, sub] of Object.entries(s.properties ?? {}))
+      if (Object.hasOwn(value, k)) errors.push(...violations(sub, value[k], k));
   }
   for (const sub of s.allOf ?? []) errors.push(...violations(sub, value, at));
   if (s.if) {
     const branch = violations(s.if, value, at).length === 0 ? s.then : s.else;
     if (branch) errors.push(...violations(branch, value, at));
   }
-  if (s.not && violations(s.not, value, at).length === 0) fail(`must not carry ${s.not.required?.join(", ") ?? "this shape"}`);
+  if (s.not && violations(s.not, value, at).length === 0)
+    fail(`must not carry ${s.not.required?.join(", ") ?? "this shape"}`);
   return errors;
 }
 
@@ -220,21 +313,32 @@ function mergeRoutes(bundled, teamRouting, path, warn, options) {
     const row = knownKeys(entry, Object.keys(ROW_SCHEMA.properties), label, warn);
     const merged = { ...bundled.find((b) => b.job === row.job && b.id === row.id), ...row };
     const errors = violations(ROW_SCHEMA, merged);
-    if (["skill", "plugin"].includes(merged.kind) && typeof merged.detect === "string" && !DETECT_NAME.test(merged.detect)) {
+    if (
+      ["skill", "plugin"].includes(merged.kind) &&
+      typeof merged.detect === "string" &&
+      !DETECT_NAME.test(merged.detect)
+    ) {
       errors.push("detect must be a plugin or skill name (name or name@marketplace), not a path");
     }
-    if (errors.length) return warn(`${label} ${quote(row.id ?? null)} dropped: ${errors.join("; ")}`);
+    if (errors.length)
+      return warn(`${label} ${quote(row.id ?? null)} dropped: ${errors.join("; ")}`);
     candidates.push({ label, merged });
   });
 
   const byKey = new Map(bundled.map((r) => [key(r), r]));
   const touched = new Set();
   if (candidates.length) {
-    const present = presence([...bundled, ...candidates.map((c) => c.merged)], options).slice(bundled.length);
+    const present = presence([...bundled, ...candidates.map((c) => c.merged)], options).slice(
+      bundled.length,
+    );
     for (const [i, { label, merged }] of candidates.entries()) {
-      const ctx = { bundled, installed: present[i] === null ? null : present[i] ? [merged.id] : [] };
+      const ctx = {
+        bundled,
+        installed: present[i] === null ? null : present[i] ? [merged.id] : [],
+      };
       const failed = rejections(merged, ctx);
-      for (const f of failed) warn(`${label} ${quote(merged.id)} dropped by ${f.rule}: ${f.reason}`);
+      for (const f of failed)
+        warn(`${label} ${quote(merged.id)} dropped by ${f.rule}: ${f.reason}`);
       if (!failed.length) {
         byKey.set(key(merged), merged);
         touched.add(merged);
@@ -245,7 +349,9 @@ function mergeRoutes(bundled, teamRouting, path, warn, options) {
   const disabled = new Set();
   listAt(routing.disable, "routing.disable", warn).forEach((entry, i) => {
     const label = `routing.disable[${i}]`;
-    const fields = isMapping(entry) ? knownKeys(entry, Object.keys(routingProps.disable.items.properties), label, warn) : {};
+    const fields = isMapping(entry)
+      ? knownKeys(entry, Object.keys(routingProps.disable.items.properties), label, warn)
+      : {};
     if (typeof fields.job === "string" && typeof fields.id === "string") disabled.add(key(fields));
     else warn(`${label} is not a mapping of job and id; ignored`);
   });
@@ -270,10 +376,13 @@ const DEFAULTS = { jtbd_school: "unset", research_paths: [], persona_paths: [], 
 function teamSettings(doc, warn, from) {
   const props = TEAM_SCHEMA.properties;
   const at = (k) => (m) => warn(`${from(k)}${m}`);
-  for (const k of Object.keys(doc)) if (!Object.hasOwn(props, k)) at(k)(`unknown key ${quote(k)} ignored`);
+  for (const k of Object.keys(doc))
+    if (!Object.hasOwn(props, k)) at(k)(`unknown key ${quote(k)} ignored`);
   let school = doc.jtbd_school ?? DEFAULTS.jtbd_school;
   if (!props.jtbd_school.enum.includes(school)) {
-    at("jtbd_school")(`jtbd_school ${quote(school)} is not one of ${props.jtbd_school.enum.join(", ")}; unset used`);
+    at("jtbd_school")(
+      `jtbd_school ${quote(school)} is not one of ${props.jtbd_school.enum.join(", ")}; unset used`,
+    );
     school = DEFAULTS.jtbd_school;
   }
   const reserved = (rel) => rel.split(/[\\/]/).some((s) => s.startsWith("."));
@@ -291,7 +400,10 @@ function teamSettings(doc, warn, from) {
     const rel = inside(p);
     if (rel === null) return outside;
     const r = resolved(rel);
-    if (resolvesToRoot(r)) return { why: "resolves to the repository root, which holds tool config and secrets; name a subdirectory" };
+    if (resolvesToRoot(r))
+      return {
+        why: "resolves to the repository root, which holds tool config and secrets; name a subdirectory",
+      };
     return reserved(rel) || reserved(r.real) ? outside : { rel };
   };
   const paths = (k) =>
@@ -306,13 +418,28 @@ function teamSettings(doc, warn, from) {
     if (why) at("output_home")(`output_home ${quote(doc.output_home)} ${why}; default used`);
     home = rel ?? null;
   }
-  return { jtbd_school: school, research_paths: paths("research_paths"), persona_paths: paths("persona_paths"), output_home: home };
+  return {
+    jtbd_school: school,
+    research_paths: paths("research_paths"),
+    persona_paths: paths("persona_paths"),
+    output_home: home,
+  };
 }
 
 const project = projectSignals();
 const { rows: bundled } = JSON.parse(readFileSync(ROUTING, "utf8"));
-const lists = claudeLists({ projectDir: opts.project, pluginListFile: opts["plugin-list-json"], mcpListFile: opts["mcp-list"] });
-const options = { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, ...lists };
+const lists = claudeLists({
+  projectDir: opts.project,
+  pluginListFile: opts["plugin-list-json"],
+  mcpListFile: opts["mcp-list"],
+});
+const options = {
+  pluginRoot: ROOT,
+  home: opts.home,
+  projectDir: opts.project,
+  projectMcpServers: project.mcp_servers,
+  ...lists,
+};
 
 const source = readTeam(teamSurface());
 let rows = bundled;
@@ -322,7 +449,12 @@ if (source.doc) {
   const warnings = [...source.notes];
   const warn = (w) => warnings.push(w);
   ({ rows, touched } = mergeRoutes(bundled, source.doc.routing ?? {}, source.path, warn, options));
-  team = { path: source.path, loaded: true, warnings, ...teamSettings(source.doc, warn, source.from) };
+  team = {
+    path: source.path,
+    loaded: true,
+    warnings,
+    ...teamSettings(source.doc, warn, source.from),
+  };
 } else {
   const named = source.path ?? `the ${TEAM_FILE} team file`;
   const skipped_reason = `${named} skipped: ${source.cause}. Built-in routes used; team overrides and the deny floor were not applied. Run ${SETUP} to create or repair it.`;

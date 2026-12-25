@@ -4,7 +4,7 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
-## [4.0.1] - 2026-12-24
+## [4.0.1] - 2026-12-25
 
 ### Changed
 
@@ -21,6 +21,8 @@ only after that version increases.
 - Links from this plugin to files elsewhere in the marketplace repository are now full GitHub URLs, so they open from an installed copy.
 
 - Update untrusted-content reference path in `docpage-digest` skill, batch workflow, and test from `docs/contracts/untrusted-content/README.md` to `lib/references/untrusted-content.md`.
+
+- Lay out the JavaScript of the `course-digest`, `video-digest` and vendored `node-launcher`, `repo-analysis` and `video-digestion` modules with the shared Biome settings. Behavior stays the same.
 
 ## [4.0.0] - 2026-12-24
 

@@ -3,7 +3,7 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [4.2.11] - 2026-12-24
+## [4.2.11] - 2026-12-25
 
 ### Changed
 
@@ -33,6 +33,8 @@ All notable changes to the `markdown-format` plugin are documented here. Format 
 
 - When a tool is missing, the git hook also tells an agent what did not run, and that bypassing the hook is not a fix.
 
+- The `setup` skill cites `hooks/hook-path.sh`, the file that states the Bash 3.2 floor, in its Bash version check.
+
 ### Fixed
 
 - The note that hooks do not run a record names an organization's record only when its `globs` match a file of the repository.
@@ -47,6 +49,9 @@ All notable changes to the `markdown-format` plugin are documented here. Format 
 - Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.
 
 - Fix `resolve-tool.sh` fallback to repo-root `ecosystem-org-record.sh` in unassembled clones and migrate batch 1 bundle copies to `dist`-branch build assembly.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
 
 ## [4.2.10] - 2026-12-24
 

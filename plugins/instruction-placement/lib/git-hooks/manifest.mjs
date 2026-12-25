@@ -21,7 +21,7 @@ import {
   writeIfChanged,
 } from "./common.mjs";
 
-export const LIB_PARTS = ["standards-check-lib.sh", "missing-tool.sh"];
+export const LIB_PARTS = ["standards-check-lib.sh", "missing-tool.sh", "changed-ranges.awk", "nul-blob-paths.awk"];
 const MAX_STAMP_TRIES = 1024;
 
 function assetErrors(assets, where) {

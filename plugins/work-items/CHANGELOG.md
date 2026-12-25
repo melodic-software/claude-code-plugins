@@ -3,7 +3,11 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [22.4.12] - 2026-12-24
+## [23.0.0] - 2026-12-25
+
+### Added
+
+- Added `/work-items:track artifact` (`put`, `list`, `get`) wrapping the tracker seam's `put-artifact`, `list-artifacts`, and `get-artifact` verbs.
 
 ### Changed
 
@@ -23,6 +27,17 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 - `/work-items:work-loop` starts a background job without asking the retired `plugin-profiles` plugin
   for its launch arguments.
+
+- A local page server keeps reading what the browser or command still sends for up to 2 seconds before it closes a connection, so a refused request shows its error answer instead of a connection reset.
+
+### Removed
+
+- **Breaking:** `/work-items:morning-brief` no longer has an Agent-decided section, and its script no
+  longer accepts `--agent-decided-json`. Nothing applies the `agent-decided` label any more, so the
+  section was always empty. The brief now has 10 sections, so the header's unreadable count reads
+  `N of 10`. An `agent-decided-at` file left in the plugin data directory is unused and can be deleted.
+
+- **Breaking:** Retired the `/work-items:track dossier-branches` action and `reference/dossier-branch-step.md`, removing dossier-branch cleanup from `/work-items:decompose`, `/work-items:ship`, and `/work-items:work` in favor of native issue artifacts. Remove any leftover remote `dossier/*` branches manually.
 
 ### Fixed
 

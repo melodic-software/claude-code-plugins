@@ -40,7 +40,7 @@ to the human report.
 EOF
 }
 
-# shellcheck source=plugins/harness-config/lib/opt-value.sh
+# shellcheck source=lib/opt-value.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/opt-value.sh"
 
 while [[ $# -gt 0 ]]; do
@@ -155,6 +155,7 @@ LC_ALL=C awk \
   -v repo_root_alt="$REPO_ROOT_ALT" -v repo_root_pwd="$REPO_ROOT_PWD" \
   -v caller_pwd="$CALLER_PWD" -v carveout="$CARVEOUT" -v residency="$RESIDENCY" \
   -v cygpath_bin="$CYGPATH_BIN" -v cygpath_io="$CYGPATH_IO" \
-  -v idmap="$IDMAP" -v lane_file="$FROM_LANE" -v have_scan="${FROM:+1}" -f "$SCRIPT_DIR/finding-rules.awk" -f "$SCRIPT_DIR/repo-paths.awk" -f "$SCRIPT_DIR/instruction-source.awk" -f "$SCRIPT_DIR/emit-findings.awk" -- "${INPUTS[@]}" >"$OUT"
+  -v idmap="$IDMAP" -v lane_file="$FROM_LANE" -v have_scan="${FROM:+1}" \
+  -f "${SCRIPT_DIR%/*/*/*}/lib/review-findings-emit.awk" -f "$SCRIPT_DIR/finding-rules.awk" -f "$SCRIPT_DIR/repo-paths.awk" -f "$SCRIPT_DIR/instruction-source.awk" -f "$SCRIPT_DIR/emit-findings.awk" -- "${INPUTS[@]}" >"$OUT"
 
 echo "emit-findings.sh: wrote $OUT"

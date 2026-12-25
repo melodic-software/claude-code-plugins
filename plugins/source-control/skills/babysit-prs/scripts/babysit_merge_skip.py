@@ -194,7 +194,7 @@ def standards_input(base: Path, team_yaml: str | None) -> str:
         )
     except merge_policy.PolicyReadError as exc:
         raise RuntimeError(f"standards trusted list: {exc}") from exc
-    return hashlib.sha256(text.encode()).hexdigest() if text is not None else "absent"
+    return "absent" if text is None else hashlib.sha256(text.encode()).hexdigest()
 
 
 def state_query(numbers: Iterable[int]) -> str:
@@ -497,7 +497,7 @@ def keys_for(
     for candidate in candidates:
         number, head = candidate.get("number"), candidate.get("head")
         node = states.get(number) if isinstance(number, int) else None
-        state = pr_state(node) if node is not None else None
+        state = None if node is None else pr_state(node)
         if state is None or state["head"] != head:
             continue
         found = verdicts(

@@ -15,6 +15,7 @@ const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 const { sessionRoot } = await import(_pluginUrl("scripts/work-root.mjs").href);
+
 import { resolveEnvWithLegacy } from "./env-compat.js";
 
 /**

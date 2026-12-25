@@ -3,7 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [21.7.1] - 2026-12-24
+## [22.0.0] - 2026-12-25
+
+### Added
+
+- New option `worktree_gone_after_hours`: hours since the last commit before `worktree-reap.sh` removes a landed worktree whose upstream branch is gone. The reaper already uses this age, with a default of 1 hour; set the option to change it. A landed worktree on any other branch keeps `worktree_reap_after_hours` (default 48).
+- `worktree-cleanup.sh` uses `worktree_gone_after_hours` for such a worktree when the option is set. When it is not set, the script keeps its `--reap-after-hours` age.
 
 ### Changed
 
@@ -61,6 +66,10 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - Repaired stale references in the config-resolution policy (the merge-rung rule name and the pull-request step that classifies the config root) and one moved GitHub Docs link.
 
+### Removed
+
+- **Breaking:** Removed the retired `dossier_branch_prefix` key from `source-control.schema.json` and `reference/config-resolution.md`. Because the root schema sets `additionalProperties: false`, remove `dossier_branch_prefix` from any consuming `docs/conventions/source-control.yaml` file.
+
 ### Fixed
 
 - A number setting in `docs/conventions/pr-pipeline.yaml` that the merge gate cannot read now leaves a note that names the file, the setting, the allowed range, the fix, and what is not a fix. Before, the note said only that the value "is not a count".
@@ -87,6 +96,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 - A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
 
 - A command that sets a variable itself and then uses it is read in run order, so a delete of a folder the same command made is judged by its real path instead of being refused as unknown. Subshells, `if`, loops, functions and here-documents no longer end the reading. (#23894)
+
+- When a helper file of the commit convention resolver or of the `automation.json` reader is missing or empty, the message names the file, its folder and a repair that also fits an installed plugin. Before, the resolver read a settings file through an empty helper as if it set nothing.
 
 ## [21.7.0] - 2026-12-24
 

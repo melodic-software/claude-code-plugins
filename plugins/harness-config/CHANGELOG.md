@@ -5,7 +5,7 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
-## [7.14.1] - 2026-12-24
+## [7.14.1] - 2026-12-25
 
 ### Changed
 
@@ -52,6 +52,12 @@ Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branc
 - `audit-instructions`: the per-message effort pointers in rows I17 and I17-b now open the page that documents that feature.
 
 - Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
+- Share review-findings cell escaping, YAML scalar quoting, and repo-root stripping through `lib/review-findings-emit.awk` and pin all five emitters to one shared case table (`#23077`).
+
+- `audit-pass` runs the permission-state lane in every selected repository through `--repo`, and says that the run itself keeps the applying lock.
+- `audit-instructions` applies check I10 to one more fallback model that documents the refusal category, and cites the current pages for I10 and I18-a.
+- `unhobble` readd counts rows inside a same-cause group, and `audit-permission-grants` says that a clean bill needs at least one examined input.
 
 ### Fixed
 

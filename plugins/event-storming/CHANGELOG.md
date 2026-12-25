@@ -3,7 +3,7 @@
 All notable changes to the `event-storming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [0.11.31] - 2026-12-24
+## [0.11.31] - 2026-12-25
 
 ### Changed
 
@@ -12,6 +12,8 @@ All notable changes to the `event-storming` plugin are documented here. Format f
 - The convention home resolver is the exact copy of the standards file. Its results are the same.
 
 - Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Miro boards now take the title the skill gives, the board list reads up to 50 boards and sorts them by their last change, a full read of 1000 items is repeated one type at a time, Process Modeling and Design-Level titles carry a version, and Big Picture problems and opportunities go in their own sections.
 
 ## [0.11.30] - 2026-12-24
 

@@ -544,7 +544,7 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
 
         states = {41: "agent-ready", 42: "needs-human", 43: None}
         reader = field_reads(config, states)
-        holds = ("needs-human", "attended")
+        holds = ("needs-human", "do-not-merge")
         labeled = self.issue_node(labels=["needs-human"])
         self.assertIsNone(
             policy.issue_hold_refusal({**labeled, "number": 41}, holds, reader)
@@ -563,10 +563,10 @@ class IssueHoldLabels(fixtures.LaneEligibilityBaseMixin, unittest.TestCase):
             policy.issue_hold_refusal({**labeled, "number": 42}, holds, reader),
             "closing-issue-held:needs-human",
         )
-        attended = self.issue_node(labels=["attended"])
+        other_hold = self.issue_node(labels=["do-not-merge"])
         self.assertEqual(
-            policy.issue_hold_refusal({**attended, "number": 41}, holds, reader),
-            "closing-issue-held:attended",
+            policy.issue_hold_refusal({**other_hold, "number": 41}, holds, reader),
+            "closing-issue-held:do-not-merge",
         )
 
     def test_the_stricter_config_holds_on_both_sides_lists(self) -> None:

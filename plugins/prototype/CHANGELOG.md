@@ -3,7 +3,7 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [1.5.4] - 2026-12-24
+## [1.6.0] - 2026-12-25
 
 ### Changed
 
@@ -20,6 +20,10 @@ All notable changes to the `prototype` plugin are documented here. Format follow
 - Refresh synced copies and script references after moving 7 runtime reference docs from `docs/contracts/` to `lib/references/`.
 
 - The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
+
+- A local page server keeps reading what the browser or command still sends for up to 2 seconds before it closes a connection, so a refused request shows its error answer instead of a connection reset.
+
+- `/prototype:explore-directions` now publishes map-item notes and HTML mockups as native issue artifacts via `put-artifact` (after passing the secrets check) instead of pushing to an ephemeral branch.
 
 ### Fixed
 

@@ -3,7 +3,7 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [0.1.14] - 2026-12-24
+## [0.1.14] - 2026-12-25
 
 ### Changed
 

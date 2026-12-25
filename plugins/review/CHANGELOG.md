@@ -3,7 +3,7 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [14.0.7] - 2026-12-24
+## [14.0.7] - 2026-12-25
 
 ### Changed
 
@@ -30,6 +30,8 @@ All notable changes to the `review` plugin are documented here. Format follows
 - The `reviewer-media` reference link in the README is now a full GitHub URL, so it opens from an installed copy.
 
 - The fix-pass merge rules now link `findings-file-shape.md` at its real path.
+
+- A local page server keeps reading what the browser or command still sends for up to 2 seconds before it closes a connection, so a refused request shows its error answer instead of a connection reset.
 
 ### Fixed
 
