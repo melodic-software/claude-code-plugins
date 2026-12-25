@@ -357,5 +357,8 @@ judge 2 'refused: env -S splitting python3 consumer on written heredoc' $'cat > 
 judge 2 'refused: env -u valued option before bash consumer on written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -u FOO bash a.txt'
 judge 2 'refused: env -S with inner -u FOO before python3 consumer' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\nenv -S \'-u FOO python3 a.txt\''
 judge 2 'refused: env -S with inner -i before python3 consumer' $'cat > a.txt <<\'E\'\nimport shutil; shutil.rmtree("/")\nE\nenv -S \'-i python3 a.txt\''
+judge 2 'refused: Python aliased getoutput running backticked root delete' $'python3 - <<\'E\'\nfrom subprocess import getoutput as go\ngo("echo `rm -rf /etc`")\nE'
+judge 2 'refused: Python aliased getstatusoutput running backticked root delete' $'python3 - <<\'E\'\nfrom subprocess import getstatusoutput as gso\ngso("echo `rm -rf /etc`")\nE'
+judge 2 'refused: JS destructured require alias for execSync running backticked root delete' $'node - <<\'E\'\nconst { execSync: go } = require("child_process");\ngo("echo `rm -rf /etc`");\nE'
 
 report
