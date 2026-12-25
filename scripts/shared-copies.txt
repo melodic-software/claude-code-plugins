@@ -1,7 +1,1 @@
 # Shared-library copies: one `<canonical> <copy>` per line, repo-relative. Edit only the canonical; register a copy here, then run scripts/sync-shared-copies.sh.
-docs/contracts/detector-findings/README.md plugins/ai-slop/reference/detector-findings.md
-docs/contracts/detector-findings/README.md plugins/attribution/reference/detector-findings.md
-docs/contracts/detector-findings/README.md plugins/docs-hygiene/reference/detector-findings.md
-docs/contracts/detector-findings/README.md plugins/harness-config/reference/detector-findings.md
-docs/contracts/detector-findings/README.md plugins/mutation-testing/reference/detector-findings.md
-docs/contracts/detector-findings/README.md plugins/testing/reference/detector-findings.md
