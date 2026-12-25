@@ -1,22 +1,22 @@
 def esc: gsub("(?<c>[^A-Za-z0-9_])"; "\\\(.c)");
 def tokens: [match("(?s)#[^\\n]*|[rbfuRBFU]{0,2}(?:'''(?:\\\\.|.)*?'''|\"\"\"(?:\\\\.|.)*?\"\"\"|'(?:\\\\.|[^'\\\\\\n])*'|\"(?:\\\\.|[^\"\\\\\\n])*\")"; "g") | {o: .offset, e: (.offset + .length), s: .string}];
-def is_path: test("^[rbfRBF]{0,2}(['\"])(?:/(?:home|Users)/|[A-Za-z]:[\\\\/])[^'\"\\s]*\\1$");
+def is_path: test("^[rbfRBF]{0,2}(['\"])(?:/(?:home|Users)/|[A-Za-z]:[\\\\/])[^'\"\\s]*\\1$"); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def splice($toks; f): . as $t | reduce range($toks | length) as $i ({at: 0, out: ""}; .out += $t[.at:$toks[$i].o] + ({i: $i, s: $toks[$i].s} | f) | .at = $toks[$i].e) | .out + $t[.at:];
 def mark: "\u0001\(.)\u0001";
-def file_uses($e): gsub("\\b(?:open|Path)\\(\\s*" + $e + "\\b|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\("; "");
-def unused($e): test("(?<!\\w)" + $e + "(?!\\w)") | not;
+def file_uses($e): gsub("\\b(?:open|Path)\\(\\s*" + $e + "\\b|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\("; ""); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def unused($e): test("(?<!\\w)" + $e + "(?!\\w)") | not; # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def only_a_file($n): ($n | esc) as $e | . as $code
-  | reduce match("\\bdef\\s+(\\w+)\\(\\s*(\\w+)"; "g") as $m (.;
+  | reduce match("\\bdef\\s+(\\w+)\\(\\s*(\\w+)"; "g") as $m (.; # portability-ok: jq Oniguruma regex, not GNU grep or sed
       $m.captures[0].string as $f | $m.captures[1].string as $p
-      | if $code | gsub("\\bdef\\s+\\w+\\(\\s*" + $p + "\\b"; "") | file_uses($p) | unused($p)
-        then gsub("(?<![\\w.])" + $f + "\\(\\s*" + $e + "(?=\\s*[,/)])"; "") else . end)
+      | if $code | gsub("\\bdef\\s+\\w+\\(\\s*" + $p + "\\b"; "") | file_uses($p) | unused($p) # portability-ok: jq Oniguruma regex, not GNU grep or sed
+        then gsub("(?<![\\w.])" + $f + "\\(\\s*" + $e + "(?=\\s*[,/)])"; "") else . end) # portability-ok: jq Oniguruma regex, not GNU grep or sed
   | file_uses($e) | unused($e);
 def python_paths: . as $text | tokens as $toks
   | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end)
-  | gsub("(?m)(?<s>^|;)[ \\t]*assert\\b[^;\\n'\"{}]*"; .s) as $code
-  | if $code | test("\\b(?:locals|globals|vars|eval|exec)\\s*\\(|\\.name\\b|\\binspect\\b") then $text
-    else [$code | match("\\bopen\\(\\s*\u0001([0-9]+)\u0001|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber] as $direct
-    | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:(?:pathlib\\.)?Path\\([ \\t]*)?\u0001([0-9]+)\u0001[ \\t]*\\)?[ \\t]*(?=;|$)"; "g") | {n: .captures[0].string, i: (.captures[1].string | tonumber), all: .string}] as $sets
+  | gsub("(?m)(?<s>^|;)[ \\t]*assert\\b[^;\\n'\"{}]*"; .s) as $code # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | if $code | test("\\b(?:locals|globals|vars|eval|exec)\\s*\\(|\\.name\\b|\\binspect\\b") then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    else [$code | match("\\bopen\\(\\s*\u0001([0-9]+)\u0001|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber] as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:(?:pathlib\\.)?Path\\([ \\t]*)?\u0001([0-9]+)\u0001[ \\t]*\\)?[ \\t]*(?=;|$)"; "g") | {n: .captures[0].string, i: (.captures[1].string | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | ($direct + [$sets[] | . as $s | select($code | split($s.all) | join("\n") | only_a_file($s.n)) | .i]) as $ok
     | $text | splice($toks; .i as $i | if any($ok[]; . == $i) then "0" else .s end)
     end;
