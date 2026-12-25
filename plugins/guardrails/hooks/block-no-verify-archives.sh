@@ -102,19 +102,29 @@ tar_known_compressor() {
 archive_opt_check() {
   local cmd="$1" letter="$2" takes="$3" a="$4" next="$5" dir="" is_cd=0
   ARCHIVE_OPT_CONSUMED=0
-  if [[ "$cmd" != unzip ]] && ((! verbatim_files_from)); then
-    if [[ "$a" == -T || "$a" == --files-from || "$a" == --files-from=* || "$a" =~ ^--files([a-z-]*(=.*)?)$ || "$a" =~ ^-[^$letter$takes-]*T ]]; then
+  if [[ "$cmd" != unzip ]]; then
+    if ((! verbatim_files_from)) && [[ "$a" == -T || "$a" == --files-from || "$a" == --files-from=* || "$a" =~ ^--files([a-z-]*(=.*)?)$ || "$a" =~ ^-[^$letter$takes-]*T ]]; then
       block "hooks-dir-write" \
         "BLOCKED: this command passes $a to $cmd, whose file list may contain directory options (-C/--one-top-level) targeting a git directory. Add --verbatim-files-from before $a or pass explicit paths. $HOOK_INSTALL_FIX"
-    elif [[ "$a" == -I || "$a" =~ ^-[^$letter$takes-]*I$ ]]; then
+    elif [[ "$a" == --use-compress-program || ("$a" == --use* && "$a" != *=*) ]]; then
       if ! tar_known_compressor "$next"; then
         block "hooks-dir-write" \
-          "BLOCKED: this command passes $a to $cmd, whose -I operand may act as a file list with directory options (bsdtar) or an arbitrary compress program. $HOOK_INSTALL_FIX"
+          "BLOCKED: this command passes $a to $cmd, whose compress program operand may execute an arbitrary program. $HOOK_INSTALL_FIX"
       fi
-    elif [[ "$a" =~ ^-[^$letter$takes-]*I(.+)$ ]]; then
+    elif [[ "$a" == --use*=* ]]; then
+      if ! tar_known_compressor "${a#*=}"; then
+        block "hooks-dir-write" \
+          "BLOCKED: this command passes $a to $cmd, whose compress program operand may execute an arbitrary program. $HOOK_INSTALL_FIX"
+      fi
+    elif { [[ "$cmd" != bsdtar ]] || ((! verbatim_files_from)); } && [[ "$a" == -I || "$a" =~ ^-[^$letter$takes-]*I$ ]]; then
+      if ! tar_known_compressor "$next"; then
+        block "hooks-dir-write" \
+          "BLOCKED: this command passes $a to $cmd, whose compress/file-list operand may execute an arbitrary program or redirect extraction. $HOOK_INSTALL_FIX"
+      fi
+    elif { [[ "$cmd" != bsdtar ]] || ((! verbatim_files_from)); } && [[ "$a" =~ ^-[^$letter$takes-]*I(.+)$ ]]; then
       if ! tar_known_compressor "${BASH_REMATCH[1]}"; then
         block "hooks-dir-write" \
-          "BLOCKED: this command passes $a to $cmd, whose -I operand may act as a file list with directory options (bsdtar) or an arbitrary compress program. $HOOK_INSTALL_FIX"
+          "BLOCKED: this command passes $a to $cmd, whose compress/file-list operand may execute an arbitrary program or redirect extraction. $HOOK_INSTALL_FIX"
       fi
     fi
   fi
@@ -262,11 +272,12 @@ archive_check() {
       if [[ "$a" == --verbatim-files-from || "$a" == --null ]]; then
         verbatim_files_from=1
         continue
-      elif [[ "$a" == --no-v* || "$a" == --no-nu* ]]; then
+      elif [[ "$a" == --no-v* || "$a" == --no-n* ]]; then
         verbatim_files_from=0
         continue
       elif ((verbatim_files_from)); then
-        if [[ "$a" == -T || "$a" == -I || "$a" == --files-from || "$a" =~ ^--files[a-z-]*$ || "$a" =~ ^-[^$takes$letter-]*[TI]$ ]]; then
+        if [[ "$a" == -T || "$a" == --files-from || "$a" =~ ^--files[a-z-]*$ || "$a" =~ ^-[^$takes$letter-]*T$ ]] ||
+          { [[ "$cmd" == bsdtar ]] && [[ "$a" == -I || "$a" =~ ^-[^$takes$letter-]*I$ ]]; }; then
           if [[ "${args[i + 1]-}" != -* ]]; then
             archive_file_split_check "${args[i + 1]-}" "$((i + 1))"
             ((i++))
@@ -275,7 +286,8 @@ archive_check() {
         elif [[ "$a" == --files-from=* || "$a" =~ ^--files[a-z-]*= ]]; then
           archive_file_split_check "${a#*=}" "$i"
           continue
-        elif [[ "$a" =~ ^-[^$takes$letter-]*[TI](.+)$ ]]; then
+        elif [[ "$a" =~ ^-[^$takes$letter-]*T(.+)$ ]] ||
+          { [[ "$cmd" == bsdtar ]] && [[ "$a" =~ ^-[^$takes$letter-]*I(.+)$ ]]; }; then
           archive_file_split_check "${BASH_REMATCH[1]}" "$i"
           continue
         fi

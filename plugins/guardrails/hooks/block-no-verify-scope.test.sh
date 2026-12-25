@@ -121,6 +121,8 @@ d=@T@/new; tar xf /tmp/a.tar --verbatim-files-from -T /tmp/list -C "$d"
 d=@T@/new; tar xf /tmp/a.tar --null -T /tmp/list -C "$d"
 tar -I zstd -xf a.tar.zst -C @T@/new
 tar -I 'zstd -T0' -xf a.tar.zst -C @T@/new
+tar --use-compress-program=zstd -xf a.tar.zst -C @T@/new
+tar --use-compress-program 'zstd -T0' -xf a.tar.zst -C @T@/new
 tar -Izstd -xf a.tar.zst -C @T@/new
 tar -xI zstd -f a.tar.zst -C @T@/new
 tar xIf zstd a.tar.zst -C @T@/new
@@ -518,6 +520,11 @@ d=@T@/plain; tar -xI /tmp/list -f /tmp/a.tar -C "$d"
 d=@T@/plain; tar xfI /tmp/a.tar /tmp/list -C "$d"
 bsdtar -I zstd -xf /tmp/a.tar -C @T@/plain
 tar -I 'zstd ; cp evil .git/hooks/pre-commit' -xf a.tar -C @T@/plain
+tar --use-compress-program='cp evil .git/hooks/pre-commit' -xf a.tar -C @T@/plain
+tar --use 'cp evil .git/hooks/pre-commit' -xf a.tar -C @T@/plain
+tar --verbatim-files-from --use-compress-program='cp evil .git/hooks/pre-commit' -xf a.tar -C @T@/plain
+tar --null -I 'cp evil .git/hooks/pre-commit' -xf a.tar -C @T@/plain
+d=@T@/plain; tar xf /tmp/a.tar --null --no-n -T /tmp/list -C "$d"
 set -- -d .git/hooks a.zip; unzip "$@"
 a=(a.tar -C .git/hooks); tar xf "${a[@]}"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
@@ -692,6 +699,10 @@ expect_both "scope: an unrelated grep beside an interpreter (allowed)" 0 \
   --command "python3 -I -c 'print(1)'; grep -rn .githooks docs"
 expect_both "scope: a tree into a bound mktemp folder (allowed)" 0 \
   --command 'T=$(mktemp -d); git archive HEAD | tar x -C $T'
+expect_both "scope: quoted archive operand survives cached parse replay (allowed)" 0 \
+  --command "f=\$(cat input); tar xf \"\$f\" -C \"$TEST_TMPDIR/plain\""
+expect_both "scope: unquoted archive operand fails under cached parse replay (blocked)" 2 \
+  --command "f=\$(cat input); tar xf /tmp/\$f -C \"$TEST_TMPDIR/plain\""
 expect_both "scope: a tree into a rebound variable (blocked)" 2 \
   --command 'T=$(mktemp -d); T=.git; tar xf a.tar -C $T'
 git -C "$REPO" config core.hooksPath tools/hooks
