@@ -64,9 +64,23 @@ report exits 0. A tool failure exits 2 under both: a file the comment reader fai
 on stderr while the other files are still judged.
 A missing python3, or a python3 that cannot import pygments, follows
 checks.skipmissing (tool names python3 and pygments).
+Set STANDARDS_COMMENT_LINT_MAX_LINES (default 5000; 0 = unlimited) to cap how many added
+lines across non-excluded candidate files are judged locally; larger changes emit a
+diagnostic and defer to CI.
 EOF
   exit 0
 fi
+
+DEFAULT_MAX_LINES=5000
+max_lines="${STANDARDS_COMMENT_LINT_MAX_LINES:-$DEFAULT_MAX_LINES}"
+case "$max_lines" in
+  '' | *[!0-9]*)
+    printf 'code-tidying: STANDARDS_COMMENT_LINT_MAX_LINES=%s is not a non-negative integer; using default %s\n' \
+      "$max_lines" "$DEFAULT_MAX_LINES" >&2
+    max_lines="$DEFAULT_MAX_LINES"
+    ;;
+  *) max_lines=$((10#$max_lines)) ;;
+esac
 
 case "$here" in
   [\\/]* | [A-Za-z]:[\\/]*) ;;
@@ -301,9 +315,50 @@ list_change() {
   [[ -z "$ranges_follow_diff" ]] || checks_ranges_of_diff --skip-reindent <"$CHECKS_TMP/diff" >"$CHECKS_TMP/ranges"
 }
 
-change_rc=0
-list_code_files
-if ((${#paths[@]})); then
+candidate_added_lines=0
+numstat_paths=()
+numstat_added=()
+count_candidate_added_lines() {
+  local f rec added rest path candidate_set=$'\n' seen_set=$'\n' n
+  candidate_added_lines=0
+  numstat_paths=()
+  numstat_added=()
+  ((max_lines > 0 && ${#paths[@]} > 0)) || return 0
+  for f in "${paths[@]}"; do
+    candidate_set+="$f"$'\n'
+  done
+  if checks_diff --numstat -z --diff-filter=ACMR >"$CHECKS_TMP/numstat" 2>/dev/null; then
+    while IFS= read -r -d '' rec; do
+      added="${rec%%$'\t'*}"
+      rest="${rec#*$'\t'}"
+      rest="${rest#*$'\t'}"
+      if [[ -z "$rest" ]]; then
+        IFS= read -r -d '' _ || break
+        IFS= read -r -d '' path || break
+      else
+        path="$rest"
+      fi
+      [[ "$candidate_set" == *$'\n'"$path"$'\n'* ]] || continue
+      seen_set+="$path"$'\n'
+      [[ "$added" =~ ^[0-9]+$ ]] || continue
+      candidate_added_lines=$((candidate_added_lines + added))
+      numstat_paths+=("$path")
+      numstat_added+=("$added")
+    done <"$CHECKS_TMP/numstat"
+  fi
+  if [[ "$CHECKS_MODE" == worktree ]]; then
+    for f in "${paths[@]}"; do
+      [[ "$seen_set" != *$'\n'"$f"$'\n'* && -f "$f" && ! -L "$f" ]] || continue
+      n=$(awk 'END { print NR + 0 }' <"$f" 2>/dev/null || printf '0')
+      [[ "$n" =~ ^[0-9]+$ ]] || continue
+      candidate_added_lines=$((candidate_added_lines + n))
+      numstat_paths+=("$f")
+      numstat_added+=("$n")
+    done
+  fi
+}
+
+prepare_candidate_work() {
   start_judge
   start_step change list_change
   change_run=$step
@@ -311,6 +366,15 @@ if ((${#paths[@]})); then
   find_generated
   finish_step change "$change_run"
   change_rc=$rc
+}
+
+change_rc=0
+work_prepared=""
+list_code_files
+count_candidate_added_lines
+if ((${#paths[@]})) && ((max_lines == 0 || candidate_added_lines <= max_lines)); then
+  prepare_candidate_work
+  work_prepared=1
 fi
 
 finish_step settings "$settings_run"
@@ -413,6 +477,27 @@ keeps_opening() {
   done
   return 1
 }
+if ((max_lines > 0 && candidate_added_lines > max_lines)); then
+  effective_added_lines=0
+  effective_files=0
+  for i in "${!numstat_paths[@]}"; do
+    f="${numstat_paths[i]}"
+    if excluded_by "$f"; then
+      continue
+    fi
+    effective_added_lines=$((effective_added_lines + numstat_added[i]))
+    effective_files=$((effective_files + 1))
+  done
+  if ((effective_added_lines > max_lines)); then
+    printf 'code-tidying: comment lint deferred to CI (%s added line(s) across %s candidate file(s) exceeds STANDARDS_COMMENT_LINT_MAX_LINES=%s; set STANDARDS_COMMENT_LINT_MAX_LINES=0 to run locally)\n' \
+      "$effective_added_lines" "$effective_files" "$max_lines" >&2
+    exit 0
+  fi
+fi
+if ((${#paths[@]})) && [[ -z "$work_prepared" ]]; then
+  prepare_candidate_work
+  work_prepared=1
+fi
 : >"$CHECKS_TMP/keep-opening"
 : >"$CHECKS_TMP/paths"
 judges_bytes=""

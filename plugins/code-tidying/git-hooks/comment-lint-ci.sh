@@ -197,4 +197,4 @@ fi
 
 cd "$tree"
 git read-tree "$head"
-AI_AGENT=ci sh "$entry"
+STANDARDS_COMMENT_LINT_MAX_LINES=0 AI_AGENT=ci sh "$entry"
