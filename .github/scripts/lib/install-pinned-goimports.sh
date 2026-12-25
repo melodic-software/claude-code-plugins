@@ -4,7 +4,7 @@ set -e
 GO_VERSION=1.27.5
 GO_SHA256_X64=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
 GO_SHA256_ARM64=6646f0fca41f88090aef3ebbfc2b93a80b33c329f16f8a140302809eea0ebbdb
-GOIMPORTS_VERSION=v0.52.0
+GOIMPORTS_VERSION=v0.54.0
 bin=${1:?usage: install-pinned-goimports.sh <bin-dir> [cache-dir]}
 cache=${2:-$RUNNER_TEMP}
 case "${RUNNER_ARCH:-$(uname -m)}" in

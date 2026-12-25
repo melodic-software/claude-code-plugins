@@ -6,7 +6,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import type FastCheck from "fast-check";
+import type * as FastCheck from "fast-check";
 
 import { skip, toolArgs } from "./tlc.ts";
 
@@ -413,10 +413,10 @@ async function answer(c: Case) {
 }
 
 test("the compiler answers each rule as plain TLC does for generated models", skipOpt, async () => {
-  const { default: fc } = await import("fast-check");
+  const fc = await import("fast-check");
   const MODEL = models(fc);
   await fc.assert(
-    fc.asyncProperty(MODEL.map(caseOf), async (c) => {
+    fc.property(MODEL.map(caseOf), async (c) => {
       await answer(c);
     }),
     {
@@ -424,7 +424,8 @@ test("the compiler answers each rule as plain TLC does for generated models", sk
       seed: process.env.STATECHART_DIFFERENTIAL_SEED
         ? Number(process.env.STATECHART_DIFFERENTIAL_SEED)
         : undefined,
-      includeErrorInReport: true,
+      noDefaultPlugins: true,
+      plugins: [fc.defaultReporter({ includeErrorInReport: true })],
     },
   );
 });

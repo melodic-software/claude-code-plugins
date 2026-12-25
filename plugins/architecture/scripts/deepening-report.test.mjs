@@ -211,7 +211,7 @@ test("the page carries the pinned libraries, the policy, strict mermaid and the 
   );
   assert.ok(
     page.includes(
-      '<script src="https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js" integrity="sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"></script>',
+      '<script src="https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js" integrity="sha256-v4VTMtkJyKXsmUwXPgEhEN6gCf8fxdVizXNqdtSXG8U=" crossorigin="anonymous"></script>',
     ),
   );
   assert.ok(
@@ -473,7 +473,7 @@ test("each CDN script carries crossorigin and the SRI hash of its pinned file, a
   );
   assert.match(
     page,
-    /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@12\.4\.1\/dist\/mermaid\.min\.js" integrity="sha256-m1KT\/UuT7oQQENEIkUfFhdKimn\+WBQcNKg2NPDL5CCA=" crossorigin="anonymous"><\/script>/,
+    /<script src="https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@13\.0\.0\/dist\/mermaid\.min\.js" integrity="sha256-v4VTMtkJyKXsmUwXPgEhEN6gCf8fxdVizXNqdtSXG8U=" crossorigin="anonymous"><\/script>/,
   );
   assert.ok(validateDeepeningPage(page).ok);
   assert.ok(!validateDeepeningPage(page.replace(/ integrity="[^"]*"/, "")).ok);
