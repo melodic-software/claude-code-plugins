@@ -164,7 +164,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $s.word then
         ($s.word[0] // "" | kind) as $k
         | if ($s.word | runs_shell) or ($s.word | git_execs) then 4
-          elif $k == "git" then (if $s.word | git_message then 1 else 4 end)
+          elif $k == "git" then (if ($s.word[1:] | until(.[0] != "-C"; .[2:]) | .[0] | IN("commit", "tag", "notes")) then 1 else 4 end)
           elif $k == "gh" then (if $s.word | gh_text then 1 else 4 end)
           elif $k | takes_text then 1
           elif $k | IN("echo", "printf") then flow($to[1:])
@@ -177,7 +177,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
           elif $y.k == "git" then (if $y.w | git_message then 1 else 4 end)
           elif $y.k == "gh" then (if $y.w | gh_text then 1 else 4 end)
           elif $y.k | takes_text then 1
-          elif $y.w | from_runner | language then (if $y.w | from_runner | reads_program then ($y.w | from_runner | language) + "f" else 1 end)
+          elif $y.w | from_runner | language then (if $y.w | from_runner | reads_program then ($y.w | from_runner | language) + "f" else 4 end)
           else 4 end
       end;
   [$calls[] as $r | $r.stmt.Redirs[]? | select(is_heredoc)
@@ -198,6 +198,6 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
            if $r.w != $w then
              if $doubtful or (flow($r.to) | . != 0 and . != 1) then 4 else ($w | language) + "f" end
            else ($w | language) + (if $doubtful or (flow($r.to) | . != 0 and . != 1) then "x" else "" end) end
-         elif $w | language then 2
+         elif $w | language then 4
          else 4 end | if type == "number" then ["d", "t0", "t1", "t2", "s"][.] else . end)}]
 | sort_by(.o) | map("\(.o) \(.c)") | .[]

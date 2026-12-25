@@ -301,5 +301,7 @@ judge 2 'refused: piped git shell alias executing heredoc body' $'cat <<\'E\' | 
 judge 2 'refused: direct git shell alias executing heredoc body' $'git -c \'alias.x=!sh\' x <<\'E\'\necho `rm -rf /etc`\nE'
 judge 2 'refused: find -exec python3 executing written heredoc with os.system' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\nfind . -maxdepth 0 -exec python3 a.txt \\;'
 judge 2 'refused: find -exec python3 executing written heredoc with shutil.rmtree' $'cat > a.txt <<\'E\'\nimport shutil; shutil.rmtree("/")\nE\nfind . -maxdepth 0 -exec python3 a.txt \\;'
+judge 2 'refused: piped python3 -c execing stdin heredoc' $'cat <<\'E\' | python3 -c \'import sys; exec(sys.stdin.read())\'\nimport os; os.system("echo `rm -rf /etc`")\nE'
+judge 2 'refused: direct python3 -c execing stdin heredoc' $'python3 -c \'import sys; exec(sys.stdin.read())\' <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE'
 
 report
