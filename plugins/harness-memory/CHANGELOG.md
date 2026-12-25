@@ -3,6 +3,14 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.4] - 2026-12-25
+
+### Changed
+
+- The awk program that drops the unloaded lines of `MEMORY.md` is now `loaded-memory-lines.awk`, beside `memory-dir-stats.sh`. The counts are unchanged.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
 ## [2.9.3] - 2026-12-24
 
 ### Changed

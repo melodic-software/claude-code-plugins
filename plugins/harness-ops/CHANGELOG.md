@@ -3,6 +3,56 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.0.0] - 2026-12-25
+
+### Changed
+
+- The larger awk and jq programs inside the shell scripts of the changelog, machine-profile, observability, plugins and audit-skill-visibility skills are now files of their own beside each script. Output and exit codes are unchanged.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- `audit_performance.py --help` prints a shorter description.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- Simplified the scripts behind `inventory`, `observability` and `plugins`; the hook timing table and JSON now share one calculation, and output is the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The awk programs of `hook-latency.sh` are in their own files. When one cannot be read, the report exits 2 and names the file; with `--json --unattended` it reports a gap, not a clean result.
+
+- The lanes, observability and known-issues scripts share one copy of the plugin data directory rule.
+
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
+### Removed
+
+- **Breaking:** `lanes[].profile` is no longer read. The `plugin-profiles` plugin is retired, so a lane
+  starts with the plugins your Claude Code settings switch on, and the launcher warns about a leftover
+  key. Remove the key from the lanes config. To switch plugins on or off for one lane, set
+  `enabledPlugins` in the lane's `settings`.
+- `/harness-ops:prerequisites` no longer reads `SESSION_SETTINGS_FILE`, which only
+  `plugin-profiles` set.
+
+### Fixed
+
+- `/harness-ops:observability` no longer says that machine provisioning supplies the daily prune task, `CC_OTEL_STORE`, the Collector configuration and the Claude Code dashboard. You supply them, and the daily `ClaudeCodeOtelPrune` task is optional.
+- On Windows, a missing prune task is no longer a finding or a `probe-observability-state.sh --unattended` candidate; an overdue prune still is.
+- `/harness-ops:audit-plugin-landscape` says that the user decides which plugins are installed.
+- `/harness-ops:behavior-probes` records 22 and 24 say that the user-level `autoMode` rules behind their real-setup runs have since been removed.
+
+- The lanes restart consumer exits 4 and names `jq` when `jq` is not installed, as its help text says.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
 ## [15.0.0] - 2026-12-24
 
 ### Added

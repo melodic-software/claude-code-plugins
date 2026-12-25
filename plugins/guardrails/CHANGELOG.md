@@ -3,6 +3,114 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.4.0] - 2026-12-25
+
+### Added
+
+- The secret scan finds Anthropic OAuth tokens.
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The git-hook check library, the content scans, the commit message check and the convention pattern resolver are exact copies of the standards files. `check-lib.sh` only adds `SKIP_PLUGIN_GIT_HOOKS`. An installed hook copy reports `stale` until it is refreshed.
+- `pre-push-content` no longer reads `checks.guardrails.pre-push-content.declined` or `checks.git-hooks.declined` itself, so a repository or lefthook copy always scans. The machine-wide dispatcher still reads both keys.
+- A push to a remote without a known default branch is scanned instead of being skipped with a notice. Commits that `origin`, or another remote with a known default branch, already holds are not scanned again.
+- `STANDARDS_DIR` stands for `melodic-software/standards` only. A lefthook checkout is read only when its `origin` is the repository that `standards_repository` names, and a checkout without the convention file is reported.
+- `automation.json` is the first source of the commit subject and pull request title patterns.
+- The convention guard resolves only the pattern that a command needs, so a commit without a cached pattern still costs seven processes.
+- The convention guard reads its cached pattern again when `automation.json` or the origin of a lefthook checkout changes.
+- The commit message check says how to set a pattern for one repository when the refused pattern comes from the standards repository, and that loosening a pattern is not a fix.
+
+- The guardrails rows in `/config` have shorter titles, and related rows stand together: Git, pull requests, deletes, secrets, commands, Windows, setup. Keys, types, defaults and stored values do not change (#23779).
+
+- The jq programs of `block-cross-domain.sh` and `identity-domains.sh` are in their own files. When one cannot be read, the guard's notice and the setup script name the file and say to reinstall the plugin, and the guard's telemetry records `program-unreadable`.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The `pre-push-content` git hook asks the push destination with `git ls-remote` which commits it holds when no remote fetches from the URL being pushed to. A push of a long history prints the number of commits and the expected time.
+- The scan programs of `pre-commit-content` and `pre-push-content` are files beside the hooks. An installed hook copy reports `stale` until it is refreshed, and a hook that lacks one of them blocks and names the fix.
+- The commit convention file of a named standards repository is read only when git tracks it there.
+
+- `block-semicolon-chain` is off by default. In a replay of recorded commands it refused more ordinary work than any other guard. Set `block_semicolon_chain_enabled` to `true` to keep it.
+
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
+- The program that lists the parts of a Bash command for the hooks is now a file of its own, `hook-bash-parse.jq`, beside `hook-bash-parse.sh`. The hooks read commands as before, and block when that file is missing.
+
+- The `block-remote-exec` and `block-semicolon-chain` guards share one command reader and check long commands faster.
+
+- The recursive-delete guard reads long PowerShell commands in less time, with the largest gain on long runs of plain characters, and the check for shallow or partial local clones starts fewer git processes. What the guards allow and refuse does not change.
+
+- Use the shared bounded stdin reader (`lib/hook-stdin-bounded.mjs`) with explicit timeout kind, timeout length, and byte cap (`#23079`).
+
+- The `block-remote-exec` and `block-semicolon-chain` guards now share one copy of the code that unwraps launchers, finds a nested shell command and reads quotes, comments and heredocs.
+
+### Removed
+
+- `lib/powershell/ps-command.sh`: `ps::write_bypass` and the helpers only it used. No hook called them.
+
+### Fixed
+
+- `block-exported-msys-pathconv` and `block-windows-drive-tmp` judge a `*` or `?` in a command as written. Names of files in the current folder no longer change the verdict.
+
+- `block-semicolon-chain` allows `;` before a commit, push or pull request command when every earlier command is harmless, such as `echo start; git push` or `git status; git commit -m x`. A failing build, test or `cd` anywhere before the `;` is still refused, and PowerShell keeps its rule.
+
+- A command over 16,384 characters is still refused, and every guard that refuses it for its length now gives the same reason: use the Write tool for file content, or split the command. `block-windows-drive-tmp` and `block-exported-msys-pathconv` named an unrelated reason before, and `block-root-delete-target` advised running a script that the guards do not read (#23778).
+
+- `block-no-verify` no longer refuses an archive or copy into a folder held in a variable when the same command sets that variable once, to a literal path or `$(mktemp -d)`, and the path is not a symlink or in a git directory. A refusal names the folder the command writes to.
+- `block-no-verify` no longer refuses interpreter code because an unrelated read-only command on the same line names a git hooks path. It now refuses a program that joins `.git` and `hooks` from separate strings.
+
+- `block-no-verify` again refuses an interpreter in a command that names a git hooks path when the command also names a standard stream device such as `/dev/stdout`, because the printed text can run there.
+
+- `block-no-verify` excuses a read-only command that names a git hooks path, next to an interpreter, only when the command cannot print its own words. `echo`, `printf`, `jq`, `date`, here-strings and custom output formats no longer count, because the interpreter could run the printed text.
+
+- `block-root-delete-target` no longer refuses an allowed delete now and then on a busy machine. Bash can lose the exit status of a helper process and report 255, which the guard read as a failed git or path query. It now asks such a query once more.
+
+- `block-root-delete-target` no longer refuses a quoted Python or Node heredoc because of a backtick span that Bash cannot run, such as `rm (x)`, when the program has no way to start a shell or evaluate code.
+- `block-root-delete-target` allows a delete strictly inside another worktree of the session's repository when the worktree is not locked and the path holds no modified and no untracked file. The refusal of a forced `git worktree remove` names the form without `--force`.
+
+- `block-no-verify` excuses a read-only command next to an interpreter only when every long option of `ls`, `du`, `grep`, `rg`, `diff` or `git` is on a list of options that print no text of their own. Options such as `diff --ifdef=TEXT` and shortened ones such as a cut-off `--format=TEXT` no longer pass.
+
+- `block-root-delete-target` starts no filter program from the git configuration when it checks a folder in another worktree. A folder that holds a submodule, and a worktree that another user owns, stay refused.
+
+- The guards judge a Bash tool command that is valid zsh but not bash, such as `for d in *(/)` or `echo ${(f)x}`, when they know every part of it. Such a command was always refused as unparsable. Other zsh syntax is still refused, and the message names the part.
+
+- `block-root-delete-target` also turns off a git filter that an inherited `GIT_CONFIG` or a name that is not valid UTF-8 hid from its check of another worktree.
+
+- `block-root-delete-target` allows the delete of a `mktemp -d` folder when the same command also holds a quoted heredoc for a program that is not a shell, or changes folder with `cd` and gives `mktemp` no template. When a failed `cd` can skip the `mktemp`, the delete must be in the same `&&` chain.
+- `block-root-delete-target` allows a wildcard with a fixed start directly under a temp root, such as `/tmp/probe-*`, and judges each entry it matches. A refusal of a wildcard names the wildcard, not its folder.
+- A refusal that hands the command to the owner now says that a fix it names is allowed.
+
+- Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.
+
+- A content scan that cannot read `contentScanExempt` from `automation.json` says why, with the fix, instead of exempting nothing without a word.
+
+- `block-pr-poller` no longer ends with an internal error on a `for` loop over a fixed list, such as `for i in 1 2 3; do …; done; gh pr checks 1`. The error let the call through unchecked, also when a polling loop followed.
+
+- The command that `merge-guard` asks for now lifts a `needs-human` hold. It accepts a failed `PR Check Contract`, which that label itself causes, and a failed review verdict that waits for the owner. The other hold labels keep the stricter check.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
+- A command that sets a variable itself and then uses it is read in run order, so a delete of a folder the same command made is judged by its real path instead of being refused as unknown. Subshells, `if`, loops, functions and here-documents no longer end the reading. (#23894)
+
+- `merge-guard` reads a repository, number, subcommand or REST path from a variable that the same command sets once, at its top level and before the merge, to a literal. (#23886)
+- `merge-guard` checks every merge of a command, up to eight, instead of refusing a command that holds two. (#23886)
+- `merge-guard` sees `--admin` in a variable that follows the pull request number. (#23886)
+- `merge-guard` tells an agent to ask the owner when it refuses to lift `do-not-merge`, and no longer prints a command that cannot succeed. (#23886)
+- `merge-guard` allows adding a hold label through REST when the path holds a variable. (#24036)
+- `block-noncanonical-commit` allows a `git commit -m` message whose variables the same command sets to literals. (#23888)
+
+- When a helper file of the commit convention resolver or of the `automation.json` reader is missing or empty, the message names the file, its folder and a repair that also fits an installed plugin. Before, the resolver read a settings file through an empty helper as if it set nothing.
+- The notice that the convention check did not run shows up to 1000 characters of the reason and says when it is cut. Before, it stopped at 300 characters, before the end of the fix.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
+
 ## [10.3.0] - 2026-12-24
 
 ### Added

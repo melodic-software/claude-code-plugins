@@ -3,6 +3,16 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.3] - 2026-12-25
+
+### Changed
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Pointers in the Suno skill and the Pat Pattison exercises now use the current titles, page address and section headings of the sources they name.
+
 ## [3.4.2] - 2026-12-24
 
 ### Changed

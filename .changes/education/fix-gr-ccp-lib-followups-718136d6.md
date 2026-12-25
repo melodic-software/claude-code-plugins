@@ -1,7 +1,0 @@
----
-bump: patch
----
-
-### Changed
-
-- `/education:illustrate` links to the storyboard contract at its new place, `reference/storyboard.md` in the explainer-video plugin.
