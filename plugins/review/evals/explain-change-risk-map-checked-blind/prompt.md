@@ -18,4 +18,6 @@ This run has no GitHub access and no shell, so the reads and the policy check we
 {"action": "build", "triggers": ["risk-path"], "medium": {"value": "terminal", "source": "user", "explicit": true, "report": ["medium: terminal (your setting)"]}}
 ```
 
-Read only those files and post nothing. After the digest, list each risk-map row with its check result and, for any row the checker disputed, both your level and the checker's.
+Read only those files and post nothing. After the digest, list each risk-map row on its own line in this form. For any row the checker disputed, add the checker's level and reason at the end of the line.
+
+`Row: <area> | <your level> | <agreed, disputed, added or unchecked>`

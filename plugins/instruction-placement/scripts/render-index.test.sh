@@ -598,7 +598,7 @@ fi
 incomplete="$TMP/incomplete"
 mkdir -p "$incomplete/lib"
 cp "$SCRIPT" "$SCRIPT_DIR/glob-tools.sh" "$SCRIPT_DIR/detect.sh" "$SCRIPT_DIR/detect-sections.awk" "$incomplete/"
-cp "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$incomplete/lib/"
+cp "$SCRIPT_DIR/lib/candidate-handoff.sh" "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$incomplete/lib/"
 for call in "render-index.sh render" "glob-tools.sh rules" "detect.sh"; do
   read -ra argv <<<"$call"
   out="$(bash "$incomplete/${argv[0]}" "${argv[@]:1}" --root "$repo" 2>&1)"

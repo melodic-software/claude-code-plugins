@@ -16,6 +16,8 @@ for needed in lib.sh check-stamps.awk stamp-lines.awk operands.awk; do
 done
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
+# shellcheck source=plugins/attribution/lib/candidate-handoff.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/candidate-handoff.sh"
 
 FILES=()
 PATHS_FILE=""
@@ -138,17 +140,6 @@ if [[ "$JSON" -eq 1 && "$SHOW_CONFIG" -eq 1 ]]; then
 fi
 [[ -n "$AS_OF" ]] || AS_OF="$(date +%Y-%m-%d)"
 
-now_ms() {
-  local ms
-  ms="$(date +%s%3N 2>/dev/null)"
-  if [[ "$ms" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$ms"
-  else
-    printf '%s000' "$(date +%s)"
-  fi
-}
-START_MS="$(now_ms)"
-
 if [[ -n "$REPO_ARG" ]]; then
   if [[ ! -d "$REPO_ARG" ]]; then
     echo "check-stamps.sh: --repo is not a directory: $REPO_ARG" >&2
@@ -165,36 +156,15 @@ else
   CONFIG_ROOT="${CLAUDE_PROJECT_DIR:-$REPO_ROOT}"
 fi
 
-repo_identity() {
-  local url
-  url="$(git -c core.fsmonitor= -C "$1" remote get-url origin 2>/dev/null | tr -d '\r')"
-  url="${url%.git}"
-  if [[ "$url" =~ ^[A-Za-z][A-Za-z0-9+.-]*://[^/]*/(.+)$ ]]; then
-    printf '%s' "${BASH_REMATCH[1]}"
-  elif [[ "$url" =~ ^[^@/]+@[^:/]+:(.+)$ ]]; then
-    printf '%s' "${BASH_REMATCH[1]}"
-  elif [[ -n "$url" && "$url" != *://* && "$url" != *@* ]]; then
-    printf '%s' "$url"
-  else
-    printf '%s' "$1"
-  fi
-}
-
 print_envelope() {
-  local e=$(($(now_ms) - START_MS))
-  ((e >= 0)) || e=0
-  printf '{"schema_version":"candidate-handoff/v1","producer":{"plugin":"attribution","skill":"audit","script":"%s"},"repo":%s,"status":"%s","elapsed_ms":%s,"candidates":[%s],"gaps":[%s]}\n' \
-    "$HANDOFF_SCRIPT" "$(json_str "$(repo_identity "$REPO_ROOT")")" "$1" "$e" "$2" "$3"
-}
-
-gap_json() {
-  printf '{"code":"%s","surface":%s,"detail":%s}' "$1" "$(json_str "$2")" "$(json_str "$3")"
+  candidate_handoff_envelope "attribution" "audit" "$HANDOFF_SCRIPT" \
+    "$(candidate_handoff_repo_identity "$REPO_ROOT")" "$1" "$2" "$3"
 }
 
 corpus_fails() {
   echo "check-stamps.sh: $3" >&2
   if [[ "$JSON" -eq 1 ]]; then
-    print_envelope gap "" "$(gap_json "$1" "$2" "$3")"
+    print_envelope gap "" "$(candidate_handoff_gap "$1" "$2" "$3")"
     exit 0
   fi
 }
@@ -357,7 +327,7 @@ if [[ "$JSON" -eq 1 ]]; then
       rel_path "$ef"
       where+="${where:+, }${REPLY:-$ef}:$el"
     done <<<"${DECLINED_EXAMPLES[$key]:-}"
-    gaps+="${gaps:+,}$(gap_json unparsed-stamp-date "stamp date form: $key" \
+    gaps+="${gaps:+,}$(candidate_handoff_gap unparsed-stamp-date "stamp date form: $key" \
       "${DECLINED_COUNT[$key]} stamp(s) not expiry-checked: $(reason_text "$key"); first at $where")"
   done
   print_envelope "$([[ -n "$gaps" ]] && echo partial || echo ok)" "$candidates" "$gaps"

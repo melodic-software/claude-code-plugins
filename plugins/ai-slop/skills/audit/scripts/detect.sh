@@ -10,6 +10,8 @@ source "$SCRIPT_DIR/lib/cascade-read.sh"
 source "$SCRIPT_DIR/lib/config-layers.sh"
 # shellcheck source=lib/resolve-targets.sh
 source "$SCRIPT_DIR/lib/resolve-targets.sh"
+# shellcheck source=lib/candidate-handoff.sh
+source "$SCRIPT_DIR/lib/candidate-handoff.sh"
 
 export LC_ALL=C
 
@@ -145,59 +147,15 @@ if [[ "$JSON" -eq 1 && ("$SHOW_CONFIG" -eq 1 || "$LIST_TARGETS" -eq 1) ]]; then
   exit 2
 fi
 
-now_ms() {
-  local ms
-  ms="$(date +%s%3N 2>/dev/null)"
-  if [[ "$ms" =~ ^[0-9]+$ ]]; then
-    printf '%s' "$ms"
-  else
-    printf '%s000' "$(date +%s)"
-  fi
-}
-START_MS="$(now_ms)"
-
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/\\r}"
-  s="${s//[$'\001'-$'\037']/}"
-  printf '%s' "$s"
-}
-
-repo_identity() {
-  local url
-  url="$(git -c core.fsmonitor= -C "$1" remote get-url origin 2>/dev/null | tr -d '\r')"
-  url="${url%.git}"
-  if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
-    printf '%s' "${BASH_REMATCH[2]}"
-  elif [[ "$url" =~ ^[^@/]+@[^:]+:(.+)$ ]]; then
-    printf '%s' "${BASH_REMATCH[1]}"
-  elif [[ -n "$url" ]]; then
-    printf '%s' "$url"
-  else
-    (cd "$1" 2>/dev/null && pwd -P) || printf '%s' "$1"
-  fi
-}
-
 print_envelope() {
-  local e=$(($(now_ms) - START_MS))
-  ((e >= 0)) || e=0
-  printf '{"schema_version":"candidate-handoff/v1","producer":{"plugin":"ai-slop","skill":"audit","script":"%s"},"repo":"%s","status":"%s","elapsed_ms":%s,"candidates":[%s],"gaps":[%s]}\n' \
-    "$HANDOFF_SCRIPT" "$(json_escape "$(repo_identity "$REPO_ROOT")")" "$1" "$e" "$2" "$3" |
-    if command -v iconv >/dev/null 2>&1; then iconv -f UTF-8 -t UTF-8 -c; else cat; fi
-}
-
-gap_json() {
-  printf '{"code":"%s","surface":"%s","detail":"%s"}' "$1" "$(json_escape "$2")" "$(json_escape "$3")"
+  candidate_handoff_envelope "ai-slop" "audit" "$HANDOFF_SCRIPT" \
+    "$(candidate_handoff_repo_identity "$REPO_ROOT")" "$1" "$2" "$3"
 }
 
 scan_fails() {
   echo "detect.sh: $3" >&2
   if [[ "$JSON" -eq 1 ]]; then
-    print_envelope gap "" "$(gap_json "$1" "$2" "$3")"
+    print_envelope gap "" "$(candidate_handoff_gap "$1" "$2" "$3")"
     exit 0
   fi
   exit 2
@@ -462,14 +420,14 @@ scan_body="${scan_body%$'\n'}"
 if [[ "$JSON" -eq 1 ]]; then
   gaps=""
   for file in ${SKIPPED_PATHS[@]+"${SKIPPED_PATHS[@]}"}; do
-    gaps+="${gaps:+,}$(gap_json symlink-skipped "${file#"$REPO_ROOT"/}" "not read: a symlinked path that does not resolve to a file its repository tracks, or that could not be checked")"
+    gaps+="${gaps:+,}$(candidate_handoff_gap symlink-skipped "${file#"$REPO_ROOT"/}" "not read: a symlinked path that does not resolve to a file its repository tracks, or that could not be checked")"
   done
   if [[ -n "$gaps" && "$TOTAL_FILES" -eq 0 ]]; then
     print_envelope gap "" "$gaps"
   elif [[ -n "$gaps" ]]; then
     print_envelope partial "$scan_body" "$gaps"
   elif [[ "$TOTAL_FILES" -eq 0 ]]; then
-    print_envelope gap "" "$(gap_json no-markdown "$REPO_ROOT" "no markdown file to scan ($N_TARGETS target(s), $DECLINED_FILES matched excluded_paths); this is an empty target set, not a clean tree")"
+    print_envelope gap "" "$(candidate_handoff_gap no-markdown "$REPO_ROOT" "no markdown file to scan ($N_TARGETS target(s), $DECLINED_FILES matched excluded_paths); this is an empty target set, not a clean tree")"
   else
     print_envelope ok "$scan_body" ""
   fi

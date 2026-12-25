@@ -227,8 +227,13 @@ rdt_feed_class() {
     find)
       rdt_find_scan "$i"
       ((RDT_FIND_OUT)) || return 0
-      rdt_prev="f${#RDT_FW[@]}:${#RDT_FIND_SW[@]}"
+      if ((RDT_FIND_Z)); then
+        rdt_prev="fz${#RDT_FW[@]}:${#RDT_FIND_SW[@]}"
+      else
+        rdt_prev="f${#RDT_FW[@]}:${#RDT_FIND_SW[@]}"
+      fi
       RDT_FW+=(${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"})
+      RDT_FRAW+=(${RDT_FIND_RAW[@]+"${RDT_FIND_RAW[@]}"})
       RDT_FQ+=(${RDT_FIND_SQ[@]+"${RDT_FIND_SQ[@]}"})
       for w in ${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"}; do
         rdt_is_source_word "$w" && RDT_FSRC+=("$w") || RDT_FSRC+=("")
@@ -241,13 +246,22 @@ rdt_feed_class() {
       done
       rdt_prev=g
       ;;
-    *) rdt_line_filter "${words[@]:i}" && rdt_prev="$rdt_seg_feed" ;;
+    *)
+      if rdt_line_filter "${words[@]:i}"; then
+        if [[ "$rdt_seg_feed" == fz* && $RDT_FILTER_Z -eq 0 ]]; then
+          rdt_prev="f${rdt_seg_feed#fz}"
+        else
+          rdt_prev="$rdt_seg_feed"
+        fi
+      fi
+      ;;
   esac
   return 0
 }
 
 rdt_line_filter() {
   local c="${1##*/}" f="" a="" w k=2 e=0 max=0
+  RDT_FILTER_Z=0
   c="${c,,}"
   c="${c%.exe}"
   case "$c" in
@@ -263,8 +277,9 @@ rdt_line_filter() {
       k=$((k + 1))
       break
     elif [[ "$w" =~ ^-[$f]+$ ]]; then
-      :
+      [[ "$w" == *z* ]] && RDT_FILTER_Z=1
     elif [[ -n "$a" && "$w" =~ ^-[$f]*[$a](.*)$ ]]; then
+      [[ "${w%"${BASH_REMATCH[1]}"}" == *z* ]] && RDT_FILTER_Z=1
       e=1
       [[ -n "${BASH_REMATCH[1]}" ]] || k=$((k + 1))
     elif [[ "$c" == head || "$c" == tail ]] && [[ "$w" =~ ^-[0-9]+$ ]]; then
@@ -281,17 +296,23 @@ rdt_line_filter() {
 }
 
 rdt_feed_judge() {
-  local o l k
+  local o l k zok=0
   local -a RDT_SRC_WORDS=()
   case "$1" in
-    f*:*)
+    fz*:* | f*:*)
+      [[ "$1" == fz*:* && "${2:-0}" == 1 ]] && zok=1
       o="${1#f}"
+      o="${o#z}"
       l="${o#*:}"
       o="${o%%:*}"
       for ((k = o; k < o + l; k++)); do
         # shellcheck disable=SC2034 # false-positive: read by rdt_is_source_word in operands.sh
         RDT_SRC_WORDS=("${RDT_FSRC[k]}")
-        rdt_delete_operand "${RDT_FW[k]}" "${RDT_FQ[k]}"
+        if ((zok)); then
+          rdt_delete_operand "${RDT_FW[k]}" "${RDT_FQ[k]}"
+        else
+          rdt_delete_operand "${RDT_FRAW[k]}" "${RDT_FQ[k]}"
+        fi
       done
       ;;
     g) rdt_delete_operand "$RDT_LS_ENTRY" 2 ;;
@@ -301,7 +322,7 @@ rdt_feed_judge() {
 }
 
 rdt_xargs_check() {
-  local k=$(($1 + 1)) c w x name hit src="$rdt_seg_feed" rdt_deleter=0 rdt_fed=1
+  local k=$(($1 + 1)) c w x name hit src="$rdt_seg_feed" rdt_deleter=0 rdt_fed=1 null=0 rep="" j
   local -a q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   while ((k < n)); do
     w="${words[k]}"
@@ -326,6 +347,15 @@ rdt_xargs_check() {
         done
         [[ -n "$hit" ]] || return 0
         [[ "$hit" == arg-file ]] && src=open
+        [[ "$hit" == null ]] && null=1
+        [[ "$hit" == delimiter ]] && null=0
+        if [[ "$hit" == replace ]]; then
+          if [[ "$w" == *=* && -n "${w#*=}" ]]; then
+            rep="${w#*=}"
+          else
+            rep='{}'
+          fi
+        fi
         case "$hit" in
           arg-file | delimiter | max-args | max-chars | max-procs | process-slot-var)
             [[ "$w" == *=* ]] || k=$((k + 1))
@@ -337,11 +367,29 @@ rdt_xargs_check() {
         for ((c = 1; c < ${#w}; c++)); do
           x="${w:c:1}"
           case "$x" in
-            [0oprtx]) ;;
-            [eil]) break ;;
+            [0oprtx]) [[ "$x" == 0 ]] && null=1 ;;
+            i)
+              if ((c + 1 < ${#w})); then
+                rep="${w:c+1}"
+              else
+                rep='{}'
+              fi
+              break
+              ;;
+            [el]) break ;;
             [adEIJLnPRSs])
               [[ "$x" == a ]] && src=open
-              ((c + 1 < ${#w})) || k=$((k + 1))
+              [[ "$x" == d ]] && null=0
+              if [[ "$x" == I ]]; then
+                if ((c + 1 < ${#w})); then
+                  rep="${w:c+1}"
+                else
+                  k=$((k + 1))
+                  rep="${words[k]-}"
+                fi
+              else
+                ((c + 1 < ${#w})) || k=$((k + 1))
+              fi
               break
               ;;
             *) return 0 ;;
@@ -353,16 +401,28 @@ rdt_xargs_check() {
     k=$((k + 1))
   done
   ((k < n)) || return 0
+  local cmd0="${words[k]##*/}"
+  cmd0="${cmd0,,}"
+  cmd0="${cmd0%.exe}"
+  case "$cmd0" in
+    rm | rmdir | unlink) ;;
+    *) null=0 ;;
+  esac
+  if [[ -n "$rep" ]]; then
+    for ((j = k; j < n; j++)); do
+      [[ "${words[j]}" == *"$rep"* && (j -eq k || "${words[j]}" != "$rep") ]] && null=0
+    done
+  fi
   HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]:k}"})
   rdt_check_segment "${words[@]:k}"
   HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
-  ((rdt_deleter)) && rdt_feed_judge "$src"
+  ((rdt_deleter)) && rdt_feed_judge "$src" "$null"
   return 0
 }
 
 rdt_parallel_check() {
   # shellcheck disable=SC2034 # false-positive: rdt_fed is read by rdt_check_segment in bash-segment.sh
-  local k j e=$n w pk=p text args=0 files=0 rdt_deleter=0 rdt_fed=1
+  local k j e=$n w pk=p text args=0 files=0 null=0 safe_rep=1 rdt_deleter=0 rdt_fed=1
   local -a starts=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   for ((k = $1 + 1; k < n; k++)); do
     case "${words[k]}" in
@@ -383,7 +443,21 @@ rdt_parallel_check() {
       pk=p
     elif [[ "$w" == -?* ]]; then
       [[ "$w" == --a* || "$w" =~ ^-[^-]*a ]] && files=1
-      pk=o
+      [[ "$w" == --null || "$w" == -0 ]] && null=1
+      [[ "$w" == --delimiter || "$w" == --delimiter=* || "$w" == -d || "$w" == -d?* ]] && null=0
+      case "$w" in
+        -0 | --null | -k | --keep-order | -u | --ungroup | -q | --quote | -v | --verbose | -r | --no-run-if-empty | --will-cite | -m | --xargs | -X | --group | --line-buffer | --tag | --bar | --eta | --progress | --noswap | -j?* | --jobs=* | -P?* | --max-procs=* | -n?* | --max-args=* | -N?* | -L?* | --max-lines=* | --halt=* | --retries=* | --timeout=* | --delay=* | --memfree=* | --load=* | --nice=* | -d?* | --delimiter=* | -a?* | --arg-file=*)
+          pk=p
+          ;;
+        -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | -d | --delimiter | -a | --arg-file)
+          k=$((k + 1))
+          pk=p
+          ;;
+        *)
+          safe_rep=0
+          pk=o
+          ;;
+      esac
     else
       starts+=("$k")
       [[ "$pk" == o ]] || break
@@ -391,6 +465,9 @@ rdt_parallel_check() {
     fi
   done
   for k in ${starts[@]+"${starts[@]}"}; do
+    HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]:k:e-k}"})
+    rdt_check_segment "${words[@]:k:e-k}"
+    HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
     text="${words[k]}"
     for ((j = k + 1; j < e; j++)); do
       text+=" ${words[j]}"
@@ -398,6 +475,18 @@ rdt_parallel_check() {
     rdt_charge_scan "$text"
     rdt_parse "$text"
   done
+  if ((${#starts[@]})); then
+    local pcmd="${words[starts[0]]##*/}"
+    pcmd="${pcmd,,}"
+    pcmd="${pcmd%.exe}"
+    case "$pcmd" in
+      rm | rmdir | unlink) ;;
+      *) safe_rep=0 ;;
+    esac
+    for ((j = starts[0] + 1; j < e; j++)); do
+      [[ ("${words[j]}" == *'{'* || "${words[j]}" == *'}'*) && "${words[j]}" != '{}' ]] && safe_rep=0
+    done
+  fi
   if ((rdt_deleter)); then
     if ((files)); then
       rdt_feed_judge open
@@ -409,7 +498,7 @@ rdt_parallel_check() {
         esac
       done
     else
-      rdt_feed_judge "$rdt_seg_feed"
+      rdt_feed_judge "$rdt_seg_feed" "$((null && safe_rep))"
     fi
   fi
   for ((k = e + 1; k < n; k++)); do

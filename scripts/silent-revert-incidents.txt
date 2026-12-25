@@ -203,15 +203,20 @@ fires cc58cbc53fbbb2cca68e071507b82d3e3ff896ff [bfb66beb8c1a6cdb52957a9a2614c6d2
 # nothing noticed.
 #
 # The eda5ae5ed half then carries TWO rows, for the same reason the 9239f1541
-# row above does: the alias page-size constant's DEFINITION and its only USE, in
+# row above does: the alias page-size constant's DEFINITION and its USE in
 # the paging loop. Restoring the constant without the loop that consumes it, or
 # the loop without the constant, satisfies exactly one of the two. All three
-# literals occur exactly once in audit-fleet.sh, each is absent at cc58cbc53 and
-# present at its parent, and all three are present at every first-parent commit
-# that has touched the file since #2640 (6f0a31109).
+# literals originally occurred once in audit-fleet.sh, each is absent at
+# cc58cbc53 and present at its parent, and all three stayed present at every
+# first-parent commit touching the file from #2640 (6f0a31109) until #23735.
 marker cc58cbc53fbbb2cca68e071507b82d3e3ff896ff plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh --apply-plan may be supplied only once
 marker cc58cbc53fbbb2cca68e071507b82d3e3ff896ff plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh MERGED_PR_GRAPHQL_ALIAS_PAGE=100
-marker cc58cbc53fbbb2cca68e071507b82d3e3ff896ff plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh gql_page_end=$((gql_page_start + MERGED_PR_GRAPHQL_ALIAS_PAGE))
+# DECISION (moved module, #23735): the alias-paged GraphQL PR query loop moved
+# from audit-fleet.sh into the shared `query_aliased_prs` helper in
+# `plugins/repo-fleet-hygiene/skills/audit/scripts/audit-pr-evidence.sh`
+# (sourced by audit-fleet.sh) with local `__page_start` / `__page_end`
+# variables so both merged-PR and any-state PR queries share one loop.
+marker cc58cbc53fbbb2cca68e071507b82d3e3ff896ff plugins/repo-fleet-hygiene/skills/audit/scripts/audit-pr-evidence.sh __page_end=$((__page_start + MERGED_PR_GRAPHQL_ALIAS_PAGE))
 
 # --- Verified-legitimate commits that must stay quiet -------------------------
 # A `clean` row's pass/fail is still the ABSENCE of a finding above the

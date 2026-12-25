@@ -379,6 +379,16 @@ else
   assert_eq "a corpus with no markdown is a gap, not a clean result" "gap no-markdown" \
     "$(jq -r '"\(.status) \(.gaps[0].code)"' <<<"$json")"
 
+  noawk="$TMP/no-envelope-awk"
+  mkdir -p "$noawk/lib"
+  cp "$SCRIPT" "$SCRIPT_DIR/detect-sections.awk" "$noawk/"
+  cp "$SCRIPT_DIR/lib/candidate-handoff.sh" "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$SCRIPT_DIR/lib/rule-paths.awk" "$noawk/lib/"
+  json="$(bash "$noawk/detect.sh" --repo "$ho" --json 2>/dev/null)"
+  assert_eq "a copy without envelope-json.awk still exits 0 under --json" "0" "$?"
+  assert_handoff_valid "a missing-envelope-awk envelope validates" "$json"
+  assert_eq "a missing envelope-json.awk reports a gap, not ok" "gap extraction-failed 0" \
+    "$(jq -r '"\(.status) \(.gaps[0].code) \(.candidates | length)"' <<<"$json")"
+
   bash "$SCRIPT" identity --repo "$ho" --file CLAUDE.md --start 7 --direction demote --destination skill --json >/dev/null 2>&1
   assert_eq "identity takes no --json" "2" "$?"
   assert_eq "identity accepts --repo as --root" \

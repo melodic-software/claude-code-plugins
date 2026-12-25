@@ -139,6 +139,11 @@ rdt_load_bash_core() {
   source "$_HOOK_SELF/block-root-delete-target-bash-subst.sh" || exit 70
 }
 
+rdt_load_links() {
+  # shellcheck source=block-root-delete-target-links.sh
+  source "$_HOOK_SELF/block-root-delete-target-links.sh" || exit 70
+}
+
 rdt_load_interp() {
   # shellcheck source=block-root-delete-target-interp-lex.sh
   source "$_HOOK_SELF/block-root-delete-target-interp-lex.sh" || exit 70

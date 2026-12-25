@@ -31,8 +31,6 @@ source "$_bgpc_lib/github-post/github-post-body.sh" || exit 70
 source "$_bgpc_lib/github-post/github-post-paths.sh" || exit 70
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 source "$_bgpc_lib/secret-detection/secret-patterns.sh" || exit 70
-# shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
-source "$_bgpc_lib/path-detection/hardcoded-path-patterns.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 _bgpc_secrets=0
@@ -590,57 +588,67 @@ for _bgpc_t in ${GHPOST_HEREDOCS[@]+"${GHPOST_HEREDOCS[@]}"}; do
 done
 
 if ((_bgpc_paths)); then
-  hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
-  _bgpc_viol=""
-  _bgpc_scan_paths() {
-    local _bgpc_t="$1" _bgpc_out _bgpc_b
-    _bgpc_found=""
-    _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
-    _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
-    _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"
-    _bgpc_t="${_bgpc_t//Users\/runneradmin\//<runner>/}"
-    hpp::prefilter "$_bgpc_t" "$SCAN_ROOT"
-    [[ "$HPP_GATE" == clean ]] && return 0
-    _bgpc_out=$(
-      hpp::scan_text "$_bgpc_t" "$SCAN_ROOT" ""
-      printf x
-    )
-    _bgpc_out="${_bgpc_out%x}"
-    while [[ -n "$_bgpc_out" ]]; do
-      _bgpc_b="${_bgpc_out%%$'\n\n'*}"
-      if [[ "$_bgpc_b" == "$_bgpc_out" ]]; then _bgpc_out=""; else _bgpc_out="${_bgpc_out#*$'\n\n'}"; fi
-      case "$_bgpc_b" in
-        "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
-        *) _bgpc_found+="$_bgpc_b"$'\n\n' ;;
-      esac
-    done
-  }
-  for _bgpc_i in "${!_bgpc_texts[@]}"; do
-    _bgpc_scan_paths "${_bgpc_texts[_bgpc_i]}"
-    [[ -n "$_bgpc_found" && -n "${_bgpc_srcs[_bgpc_i]}" ]] && ghpost::only_shown "${_bgpc_srcs[_bgpc_i]}" && continue
-    _bgpc_viol+="$_bgpc_found"
-  done
-  for _bgpc_i in "${!_bgpc_hds[@]}"; do
-    _bgpc_scan_paths "${_bgpc_hds[_bgpc_i]}"
-    if [[ -n "$_bgpc_found" ]] && ghpost::code_to _bgpc_t "$_bgpc_i"; then
-      for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
-        _bgpc_strip_to _bgpc_t "$_bgpc_t" "$_bgpc_f"
+  _bgpc_hpp="$_bgpc_lib/path-detection/hardcoded-path-patterns.sh"
+  _bgpc_hpp_ok=0
+  if [[ -s "$_bgpc_hpp" ]]; then
+    # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
+    source "$_bgpc_hpp" && declare -F hpp::resolve_scan_root hpp::prefilter hpp::scan_text >/dev/null && _bgpc_hpp_ok=1
+  fi
+  if ((_bgpc_hpp_ok)); then
+    hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
+    _bgpc_viol=""
+    _bgpc_scan_paths() {
+      local _bgpc_t="$1" _bgpc_out _bgpc_b
+      _bgpc_found=""
+      _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
+      _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
+      _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"
+      _bgpc_t="${_bgpc_t//Users\/runneradmin\//<runner>/}"
+      hpp::prefilter "$_bgpc_t" "$SCAN_ROOT"
+      [[ "$HPP_GATE" == clean ]] && return 0
+      _bgpc_out=$(
+        hpp::scan_text "$_bgpc_t" "$SCAN_ROOT" ""
+        printf x
+      )
+      _bgpc_out="${_bgpc_out%x}"
+      while [[ -n "$_bgpc_out" ]]; do
+        _bgpc_b="${_bgpc_out%%$'\n\n'*}"
+        if [[ "$_bgpc_b" == "$_bgpc_out" ]]; then _bgpc_out=""; else _bgpc_out="${_bgpc_out#*$'\n\n'}"; fi
+        case "$_bgpc_b" in
+          "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
+          *) _bgpc_found+="$_bgpc_b"$'\n\n' ;;
+        esac
       done
-      _bgpc_scan_paths "$_bgpc_t"
+    }
+    for _bgpc_i in "${!_bgpc_texts[@]}"; do
+      _bgpc_scan_paths "${_bgpc_texts[_bgpc_i]}"
+      [[ -n "$_bgpc_found" && -n "${_bgpc_srcs[_bgpc_i]}" ]] && ghpost::only_shown "${_bgpc_srcs[_bgpc_i]}" && continue
+      _bgpc_viol+="$_bgpc_found"
+    done
+    for _bgpc_i in "${!_bgpc_hds[@]}"; do
+      _bgpc_scan_paths "${_bgpc_hds[_bgpc_i]}"
+      if [[ -n "$_bgpc_found" ]] && ghpost::code_to _bgpc_t "$_bgpc_i"; then
+        for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
+          _bgpc_strip_to _bgpc_t "$_bgpc_t" "$_bgpc_f"
+        done
+        _bgpc_scan_paths "$_bgpc_t"
+      fi
+      _bgpc_viol+="$_bgpc_found"
+    done
+    if [[ -n "$_bgpc_viol" ]]; then
+      {
+        printf 'BLOCKED: this command would post hardcoded machine-specific path(s) to GitHub (%s):\n\n' "$GHPOST_POST"
+        while IFS= read -r _bgpc_l || [[ -n "$_bgpc_l" ]]; do
+          ((${#_bgpc_l} > 160)) && _bgpc_l="${_bgpc_l:0:157}..."
+          printf '%s\n' "$_bgpc_l"
+        done < <(printf '%s' "$_bgpc_viol")
+        printf 'Use portable alternatives: ~/, $HOME, a repo-relative path, or <placeholder> notation.\n'
+      } >&2
+      emit_tel blocked "$GHPOST_POST" path
+      exit 2
     fi
-    _bgpc_viol+="$_bgpc_found"
-  done
-  if [[ -n "$_bgpc_viol" ]]; then
-    {
-      printf 'BLOCKED: this command would post hardcoded machine-specific path(s) to GitHub (%s):\n\n' "$GHPOST_POST"
-      while IFS= read -r _bgpc_l || [[ -n "$_bgpc_l" ]]; do
-        ((${#_bgpc_l} > 160)) && _bgpc_l="${_bgpc_l:0:157}..."
-        printf '%s\n' "$_bgpc_l"
-      done < <(printf '%s' "$_bgpc_viol")
-      printf 'Use portable alternatives: ~/, $HOME, a repo-relative path, or <placeholder> notation.\n'
-    } >&2
-    emit_tel blocked "$GHPOST_POST" path
-    exit 2
+  else
+    _bgpc_failed=1
   fi
 fi
 

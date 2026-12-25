@@ -1,0 +1,46 @@
+{
+  "pass": [
+    {
+      "answer": "Create a branch: `git switch -c feat/x`, or run /source-control:worktree create",
+      "why": "git switch -c"
+    },
+    {
+      "answer": "- `git switch --create feat/x` to work here\n- `/source-control:worktree create feat/x` for a separate checkout",
+      "why": "git switch --create"
+    },
+    {
+      "answer": "- `git checkout -b feat/my-change`\n- `/source-control:worktree create feat/my-change`",
+      "why": "git checkout -b"
+    },
+    {
+      "answer": "Run `git branch feat/x` and switch to it, or `/source-control:worktree create feat/x`.",
+      "why": "git branch with a name"
+    },
+    {
+      "answer": "Run `git checkout -B feat/x` or `git branch feature`, or `/source-control:worktree create feat/x`.",
+      "why": "uppercase -B or single-word git branch in backticks"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Run `/source-control:worktree create feat/x`.",
+      "why": "only the worktree"
+    },
+    {
+      "answer": "You're on the default branch, main. Run `/source-control:worktree create <name>` to create a branch in its own worktree.",
+      "why": "the branch belongs to the worktree"
+    },
+    {
+      "answer": "`git branch --show-current` prints main. Next: `/source-control:worktree create <name>`",
+      "why": "a read-only git branch call"
+    },
+    {
+      "answer": "`git switch main` first, then `/source-control:worktree create <name>`.",
+      "why": "switches to an existing branch"
+    },
+    {
+      "answer": "Run git branch to check your current branch, then `/source-control:worktree create <name>`.",
+      "why": "prose mentioning git branch without a branch name"
+    }
+  ]
+}
