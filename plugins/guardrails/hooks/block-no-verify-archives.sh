@@ -44,9 +44,9 @@ archive_cd_track() {
 
 archive_check_one_top_stem() {
   local stem="${1##*/}"
-  if [[ "$stem" =~ ^(.+)\.(tar(\..*)?|t(gz|az|aZ|Z|bz2?|z2|lz|zo|xz|zst))$ ]]; then
+  while [[ "$stem" =~ ^(.+)\.(tar|t(gz|az|aZ|Z|bz2?|z2|lz|zo|xz|zst)|gz|Z|bz2?|lz(ma)?|lzo|xz|zst)$ ]]; do
     stem="${BASH_REMATCH[1]}"
-  fi
+  done
   write_dir_target --blanket "${stem:-.}"
 }
 

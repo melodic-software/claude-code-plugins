@@ -294,6 +294,8 @@ d=@T@/new; tar xf a.tar -C $d --one-top-level=.git/hooks
 d=@T@/repo; tar xf /tmp/.git.tar --one-top-level -C "$d"
 d=@T@/repo; tar xf /tmp/.git.tlz --one-top-level -C "$d"
 d=@T@/repo; tar xf /tmp/.git.taz --one-top-level -C "$d"
+d=@T@/repo; tar xf /tmp/.git.gz --one-top-level -C "$d"
+d=@T@/repo; tar xf /tmp/.git.xz --one-top-level -C "$d"
 F=/tmp/.git.tar; d=@T@/repo; tar xf "$F" --one-top-level -C "$d"
 d=@T@/repo; F=$(ls *.tgz); tar xf "$F" --one-top-level -C "$d"
 d=@T@/repo; tar xf a.tar --one-top-level=.git -C "$d"
