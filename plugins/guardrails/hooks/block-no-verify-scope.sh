@@ -269,18 +269,37 @@ known_path_to() {
 }
 
 cd_track_var() {
-  local d="$1" a k1 k2 lc="${1,,}"
+  local d="$1" a v p k
+  local -a vals=()
   if known_cd_to a "$d"; then
     cd_track "$a"
     return 0
   fi
-  path_kind_to k1 "$d"
-  path_kind_to k2 "$d/x"
-  if [[ -n "$k1" || -n "$k2" || "$lc" =~ git-(common-)?dir|git-path ]]; then
-    cd_track "$d"
-  else
-    CD_PREFIX="$CD_UNKNOWN"
+  if known_targets_to vals "$d"; then
+    if ((${#vals[@]} > BNV_LAST_SET_COUNT)) && ! scratch_dir_to p "$CD_PREFIX"; then
+      CD_PREFIX="$CD_UNKNOWN"
+      return 0
+    fi
+    for v in "${vals[@]}"; do
+      [[ -n "$v" ]] || continue
+      if known_path_to p "$v"; then
+        path_kind_to k "$p"
+        [[ -z "$k" ]] && path_kind_to k "$p/x"
+        if [[ -n "$k" ]] || ! scratch_dir_to a "$p"; then
+          CD_PREFIX="$CD_UNKNOWN"
+          return 0
+        fi
+      else
+        path_kind_to k "$v"
+        [[ -z "$k" ]] && path_kind_to k "$v/x"
+        if [[ -n "$k" ]]; then
+          CD_PREFIX="$CD_UNKNOWN"
+          return 0
+        fi
+      fi
+    done
   fi
+  cd_track "$d"
 }
 
 known_git_path_to() {

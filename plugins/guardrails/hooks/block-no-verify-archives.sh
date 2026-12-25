@@ -46,7 +46,14 @@ archive_opt_check() {
   local cmd="$1" letter="$2" takes="$3" a="$4" next="$5" dir="" is_cd=0
   ARCHIVE_OPT_CONSUMED=0
   case "$a" in
-    --one-t*=*) dir="${a#*=}" ;;
+    --one-t*=*)
+      dir="${a#*=}"
+      [[ "$dir" != /* ]] && one_top_rels+=("$dir")
+      ;;
+    --one-t*)
+      bare_one_top=1
+      return 0
+      ;;
     --dir*=* | --cd=*) dir="${a#*=}" is_cd=1 ;;
     -C | --dir* | --cd) dir="$next" is_cd=1 ARCHIVE_OPT_CONSUMED=1 ;;
     -[!-]*)
@@ -67,8 +74,8 @@ archive_opt_check() {
 
 # https://www.gnu.org/software/tar/manual/html_section/Styles.html
 archive_check() {
-  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0
-  local -a args=("${@:2}") vals=()
+  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 bare_one_top=0 archive_file="" stem
+  local -a args=("${@:2}") vals=() one_top_rels=()
   local letter=C takes=bfFgHIKLNTVX
   if [[ "$cmd" == unzip ]]; then
     letter=d takes=IOPx
@@ -77,6 +84,11 @@ archive_check() {
     if [[ "${args[0]-}" =~ ^[A-Za-z0-9]+$ ]]; then
       a="${args[0]//[!$takes$letter]/}"
       old_skip=$((1 + ${#a}))
+      if [[ "${args[0]}" == *f* ]]; then
+        a="${args[0]%%f*}"
+        a="${a//[!$takes$letter]/}"
+        archive_file="${args[${#a} + 1]-}"
+      fi
       if [[ "${args[0]}" == *C* ]]; then
         a="${args[0]%%C*}"
         a="${a//[!$takes]/}"
@@ -91,9 +103,18 @@ archive_check() {
       ((ARCHIVE_OPT_CONSUMED)) && [[ "${args[i + 1]-}" != -* ]] && ((i++))
       continue
     fi
-    if [[ "$cmd" != unzip ]] && [[ "$a" == -f || "$a" == --file || "$a" =~ ^-[^$takes$letter-]*f$ ]]; then
-      [[ "${args[i + 1]-}" != -* ]] && ((i++))
-      continue
+    if [[ "$cmd" != unzip ]]; then
+      if [[ "$a" == --file=* ]]; then
+        archive_file="${a#*=}"
+        continue
+      elif [[ "$a" =~ ^-[^$takes$letter-]*f(.+)$ ]]; then
+        archive_file="${BASH_REMATCH[1]}"
+        continue
+      elif [[ "$a" == -f || "$a" == --file || "$a" =~ ^-[^$takes$letter-]*f$ ]]; then
+        archive_file="${args[i + 1]-}"
+        [[ "${args[i + 1]-}" != -* ]] && ((i++))
+        continue
+      fi
     fi
     if ((i < old_skip)); then
       continue
@@ -121,4 +142,18 @@ archive_check() {
       fi
     fi
   done
+  for v in ${one_top_rels[@]+"${one_top_rels[@]}"}; do
+    write_dir_target --blanket "$v"
+  done
+  if ((bare_one_top)); then
+    if [[ -z "$archive_file" || "$archive_file" == *'$'* || "$archive_file" == *'`'* ]]; then
+      block "hooks-dir-write" \
+        "BLOCKED: this command uses --one-top-level with an archive name this hook cannot resolve; it may extract into a git directory. $HOOK_INSTALL_FIX"
+    fi
+    stem="${archive_file##*/}"
+    if [[ "$stem" =~ ^(.+)\.(tar(\..*)?|t(gz|az|aZ|Z|bz2?|z2|lz|zo|xz|zst))$ ]]; then
+      stem="${BASH_REMATCH[1]}"
+    fi
+    write_dir_target --blanket "${stem:-.}"
+  fi
 }

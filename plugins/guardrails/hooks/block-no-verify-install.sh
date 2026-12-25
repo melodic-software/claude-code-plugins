@@ -395,8 +395,10 @@ glob_git_path() {
 
 cd_resolve_to() {
   local __cr_p="${2//\\//}"
-  [[ "$__cr_p" == \~ ]] && __cr_p="$HOME"
-  [[ "$__cr_p" == \~/* ]] && __cr_p="$HOME/${__cr_p#\~/}"
+  if [[ "$__cr_p" == \~ || "$__cr_p" == \~/* ]]; then
+    ((HOME_REPOINT || SEG_HOME_REPOINT)) && return 1
+    __cr_p="$HOME${__cr_p#\~}"
+  fi
   if [[ "$__cr_p" != /* && "$__cr_p" != [\$\`]* ]]; then
     [[ "$CD_PREFIX" == "$CD_UNKNOWN" ]] && return 1
     [[ -n "$CD_PREFIX" ]] && __cr_p="$CD_PREFIX/${__cr_p#./}"
@@ -457,7 +459,7 @@ path_kind_to() {
 }
 
 cd_track() {
-  cd_resolve_to CD_PREFIX "$1" || return 0
+  cd_resolve_to CD_PREFIX "$1" || CD_PREFIX="$CD_UNKNOWN"
 }
 
 write_target() {
@@ -770,11 +772,11 @@ file_write_check() {
         ((i++))
       done
       case "$kind" in
-        '' | home | '$HOME' | '${HOME}') cd_track "$HOME" ;;
+        '' | home) cd_track \~ ;;
         unknown) CD_PREFIX="$CD_UNKNOWN" ;;
         *)
-          if [[ "$kind" == *'$'* ]]; then
-            source_scope && cd_track_var "$kind" || CD_PREFIX="$CD_UNKNOWN"
+          if [[ "$kind" == *'$'* ]] && source_scope; then
+            cd_track_var "$kind"
           else
             cd_track "$kind"
           fi

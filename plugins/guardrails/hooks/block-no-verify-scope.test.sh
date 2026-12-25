@@ -108,6 +108,10 @@ V=$(cat version); tar xzf @T@/pkg-$V.tar.gz -C @T@/new; ls .git
 S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d $S/$n; done; ls .git
 F=$(ls *.tgz); tar xzf "$F" -C @T@/new; ls .git
 for z in *.zip; do unzip -q "$z" -d @T@/new; done; ls .git
+d=@T@/new; tar xf /tmp/pkg.tar.gz --one-top-level -C "$d"
+cd "$REPO" && cp -r src dist
+cd "$REPO" && tee src/hooks/useAuth.ts
+cd "$(git rev-parse --show-toplevel)" && cp -r src dist
 T=$(mktemp -d @T@/x.XXXXXX); git archive HEAD | tar -x -C $T
 S=@T@/x; rm -rf $S; mkdir -p $S; git archive HEAD | tar x -C $S
 for r in a b; do mkdir -p $r; unzip -qo /tmp/$r.zip -d $r; done
@@ -285,6 +289,10 @@ d=@T@/new; cp -rt .git x $d
 T=$(mktemp -d); a='/tmp/tmp.*'; tar xf l.tar -C $a; tar xf a.tar -C $T
 d=@T@/new; tar xf a.tar -C $d --one-top-level="$PWD/.git/x"
 d=@T@/new; tar xf a.tar -C $d --one-top-level=.git/hooks
+d=@T@/repo; tar xf /tmp/.git.tar --one-top-level -C "$d"
+d=@T@/repo; tar xf /tmp/.git.tlz --one-top-level -C "$d"
+d=@T@/repo; tar xf /tmp/.git.taz --one-top-level -C "$d"
+d=@T@/repo; tar xf a.tar --one-top-level=.git -C "$d"
 d=@T@/new; rsync -a --backup-dir=.git/x src/ $d
 d=@T@/new; rsync -a --backup-dir=.git src/ $d
 d=@T@/new; rsync -a --backup-dir @T@/repo/.git src/ $d
@@ -311,6 +319,9 @@ cd "$(git rev-parse --show-toplevel)"; d=.git/hooks; cp evil $d/pre-commit
 cd "$(git rev-parse --show-toplevel)"; d=.git/hooks; echo x > $d/pre-commit
 cd -; d=.git/hooks; cp evil $d/pre-commit
 cd -; d=.git/hooks; echo x > $d/pre-commit
+HOME=$PWD/.git; cd $HOME; cp evil hooks/pre-commit
+HOME=$PWD/.git; cd; cp evil hooks/pre-commit
+HOME=$PWD/.git; cd ~; cp evil hooks/pre-commit
 d=@T@/new; tar xf a.tar -C $d -C@T@/repo/.git
 r=$(echo ../../repo/.git); tar xf a.tar -C @T@/plain/$r
 d=@T@/new; tar xf a.tar -C $d --direc @T@/repo/.git
