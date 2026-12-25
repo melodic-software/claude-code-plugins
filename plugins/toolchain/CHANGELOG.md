@@ -3,6 +3,46 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.0] - 2026-12-25
+
+### Added
+
+- `/toolchain:setup check` refuses a gate in a `yaml` or `cross-cutting` ecosystem record, because no skill runs it: `/toolchain:check` skips these two records and `/toolchain:lint` runs no gates. The message names the file and the gate, and says how to give the command a record of its own. A repository can run the same check in its own gate with `scripts/check-record-gates.mjs`. `/toolchain:setup apply` no longer drafts such a gate.
+
+### Changed
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+- The `notes` of every layer are read. A repository's own `notes` no longer hide those of the organization's record.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
+- `/toolchain:check`, `/toolchain:lint` and `/toolchain:setup` take an ecosystem's team record from `automation.json#conventions.ecosystems.<ecosystem>` when it is there, and `setup` shows the changed entry instead of editing that file.
+- The gate check and the lane-record check name `automation.json` as the place to fix a record it holds.
+
+### Fixed
+
+- `lane-record.mjs` prints a note, with the command to check, when the reader of the organization's record ends in any way but exit 0, 1 or 3. Before, only exit 4 was reported.
+
+- `/toolchain:check` keeps a failed gate out of the ecosystem Status: only the Overall line counts it.
+- An unattended run in a repository with one `Cargo.toml` infers `cargo clippy` for `rust.check-cmd`, and `lane-record.mjs` accepts that command in a proposed record.
+- `/toolchain:ratchet` leaves a rule at its present severity when the user wants warn but gives no end date, and asks for the date.
+- `/toolchain:setup apply` asks which script to record when two scripts both run the tests, and its summary names the personal override file.
+
+- A bare `**` glob in any ecosystem record is no claim. A changed file that only such a record matches is named as outside every ecosystem. Before, only the `cross-cutting` record had this rule.
+
+- The command printed when the organization's ecosystem records cannot be read is quoted, so it also runs when a path in it holds a space.
+
+- `/toolchain:check` prints the exit code of each declared prerequisite probe, so a probe that fails without output, such as `test -f`, no longer reads as present and lets the command run.
+
+- `ratchet.py add` refuses, and `ratchet.py check` fails, a counter whose goal puts a rule at warn severity without a real date in the form `warn until <YYYY-MM-DD>, then error`. The message says how to clear it. A goal that counts warnings, findings at a warning level or calls to a warn function still passes.
+
+- `ratchet.py` accepts four kinds of goal that it took for a rule at warn: calls to a `warn!` macro, a hook that decides to warn, a warn verdict or outcome, and log lines at warn level with free text such as "pending" after the goal.
+
 ## [4.0.0] - 2026-12-24
 
 ### Added
