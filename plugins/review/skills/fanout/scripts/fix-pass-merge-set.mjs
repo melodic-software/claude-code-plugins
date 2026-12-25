@@ -42,7 +42,24 @@ function parseArgs(argv) {
 
 export const digestOf = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, DIGEST_CHARS);
 
-const unquote = (v) => (v.length >= 2 && (v[0] === '"' || v[0] === "'") && v.at(-1) === v[0] ? v.slice(1, -1) : v);
+const unquote = (v) => {
+  if (v.length < 2) return v;
+  if (v[0] === '"' && v.at(-1) === '"') {
+    let out = "";
+    const inner = v.slice(1, -1);
+    for (let i = 0; i < inner.length; i++) {
+      if (inner[i] === "\\" && i + 1 < inner.length && (inner[i + 1] === '"' || inner[i + 1] === "\\")) {
+        out += inner[i + 1];
+        i++;
+      } else {
+        out += inner[i];
+      }
+    }
+    return out;
+  }
+  if (v[0] === "'" && v.at(-1) === "'") return v.slice(1, -1).replace(/''/g, "'");
+  return v;
+};
 
 export function frontmatter(text) {
   const lines = text.split(/\r?\n/);
@@ -170,16 +187,21 @@ const unpad = (cell) => cell.replace(/^ /, "").replace(/ $/, "");
 export function cells(line) {
   const out = [];
   let cell = "";
+  let run = 0;
   const body = line.trim().replace(/^\|/, "");
   for (let i = 0; i < body.length; i++) {
-    if (body[i] === "\\" && body[i + 1] === "|") {
-      cell += "|";
-      i++;
-    } else if (body[i] === "|") {
-      out.push(unpad(cell));
-      cell = "";
+    const ch = body[i];
+    if (ch === "|") {
+      if (run % 2 === 1) {
+        cell = cell.slice(0, -1) + "|";
+      } else {
+        out.push(unpad(cell));
+        cell = "";
+      }
+      run = 0;
     } else {
-      cell += body[i];
+      cell += ch;
+      run = ch === "\\" ? run + 1 : 0;
     }
   }
   if (cell.trim() !== "") out.push(unpad(cell));

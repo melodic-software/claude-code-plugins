@@ -22,3 +22,12 @@ if [[ ! -f "$doc" ]]; then
 fi
 
 awk -v want_header="$header" -v mode="$mode" -v doc="$doc" -f scripts/lib/detector-findings-crosswalk.awk "$doc"
+
+if [[ "$mode" == "--check" && (-z "${CROSSWALK_DOC:-}" || "${CHECK_CONFORMANCE:-0}" == "1") ]]; then
+  assembled_root="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
+  if [[ ! -d "$assembled_root/plugins/ai-slop" || ! -d "$assembled_root/plugins/attribution" || ! -d "$assembled_root/plugins/code-metrics" || ! -d "$assembled_root/plugins/docs-hygiene" || ! -d "$assembled_root/plugins/harness-config" || ! -d "$assembled_root/plugins/testing" ]]; then
+    bash scripts/ensure-assembled-plugins.sh --from-args \
+      plugins/ai-slop plugins/attribution plugins/code-metrics plugins/docs-hygiene plugins/harness-config plugins/testing >/dev/null
+  fi
+  node scripts/lib/detector-findings-conformance.mjs --doc "$doc" --assembled-root "$assembled_root"
+fi
