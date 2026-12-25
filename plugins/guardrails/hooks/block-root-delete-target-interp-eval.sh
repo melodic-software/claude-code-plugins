@@ -20,6 +20,22 @@ rdt_ix_code() {
     esac
   fi
   hook::_c_locale rdt_ix_lex "$2"
+  if [[ "$lang" == js ]]; then
+    local _cm_re=$'([]A-Za-z0-9_$)])[[:space:]]*\\[[[:space:]]*\001s([0-9]+)\002[[:space:]]*\\]' _cm_v
+    while [[ "$ix_m" =~ $_cm_re ]]; do
+      rdt_deadline
+      _cm_v="${ix_v[BASH_REMATCH[2]]-}"
+      case "$_cm_v" in
+        rmSync | rmdirSync | rm | rmdir | exec | execSync | spawn | spawnSync | execFile | execFileSync)
+          ix_m="${ix_m/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}.${_cm_v}"}"
+          ;;
+        *)
+          ix_m="${ix_m/"${BASH_REMATCH[0]}"/"${BASH_REMATCH[1]}["$'\001'"k${BASH_REMATCH[2]}"$'\002'"]"}"
+          ;;
+      esac
+    done
+    ix_m="${ix_m//$'\001k'/$'\001s'}"
+  fi
   case "$lang" in
     py)
       ix_re=(del '(^|[^A-Za-z0-9_])(rmtree)'

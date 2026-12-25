@@ -360,5 +360,8 @@ judge 2 'refused: env -S with inner -i before python3 consumer' $'cat > a.txt <<
 judge 2 'refused: Python aliased getoutput running backticked root delete' $'python3 - <<\'E\'\nfrom subprocess import getoutput as go\ngo("echo `rm -rf /etc`")\nE'
 judge 2 'refused: Python aliased getstatusoutput running backticked root delete' $'python3 - <<\'E\'\nfrom subprocess import getstatusoutput as gso\ngso("echo `rm -rf /etc`")\nE'
 judge 2 'refused: JS destructured require alias for execSync running backticked root delete' $'node - <<\'E\'\nconst { execSync: go } = require("child_process");\ngo("echo `rm -rf /etc`");\nE'
+judge 2 'refused: JS computed execSync call running backticked root delete' $'node - <<\'E\'\nrequire("child_process")["execSync"]("echo `rm -rf /etc`");\nE'
+judge 2 'refused: JS computed rmSync call targeting /etc' $'node - <<\'E\'\nrequire("fs")["rmSync"]("/etc", { recursive: true });\nE'
+judge 2 'refused: JS dynamic bracket call running backticked root delete' $'node - <<\'E\'\nconst m = "execSync";\nrequire("child_process")[m]("echo `rm -rf /etc`");\nE'
 
 report
