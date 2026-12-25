@@ -258,7 +258,7 @@ out of scope until such a signal exists.
   unquoted operators and tokenizing each segment honoring `'…'`, `"…"`, `$'…'`
   (ANSI-C), and backslash escapes. Flags and pathspecs are matched on parsed
   argv words across quoting, escaping, wrappers (`env -i git …`, `nice git …`,
-  `sudo -u x git …`), and git global options (`git -C <dir> commit …`), so a
+  `sudo -u x git …`, [and more](reference/dangerous-git-launched-text.md)), and git global options (`git -C <dir> commit …`), so a
   `--no-verify` inside a quoted `-m` value stays a message, quoted prose never
   fires, and `checkout .github/x` never matches `checkout .`. The parser does
   **not** evaluate shell variable / command substitution (`$VAR`, `$(…)`,
