@@ -119,6 +119,7 @@ done <<'EOF'
 0|the exact selected file via parallel|find . -name x -print0 \| parallel -0 rm -rf {}
 0|the exact selected file via parallel with -j 4|find . -name __pycache__ -print0 \| parallel -0 -j 4 rm -rf
 2|parallel changing working directory with --wd|find . -name hosts -print0 \| parallel -0 --wd=/etc rm -rf
+2|parallel with bare --max-lines from a file|cat list \| parallel --max-lines rm -rf
 2|a fixed folder for each selected name|find . -name x -exec rm -rf ~ \;
 0|an option before the selected name|find . -name x -exec rm -rf -- {} \;
 2|a selected folder that holds a repository|find . -name repo -exec rm -rf {} +
@@ -142,6 +143,8 @@ done <<'EOF'
 2|a deeper name below the temp folder|find /tmp -maxdepth 2 -name 'my-round-4*' -exec rm -rf {} +
 2|a second maxdepth overriding maxdepth 1 below the temp folder|find /tmp -maxdepth 1 -maxdepth 8 -name 'my-round-4*' -delete
 2|a spoofed maxdepth 1 after a bare plus inside -exec|find /tmp -name 'my-r*' -exec echo + -maxdepth 1 \; -delete
+2|a spoofed maxdepth 1 as the argument of find -D|find -D -maxdepth 1 /tmp -name 'my-r*' -delete
+2|a git branch rename before find -name -delete|git branch -m topic cache; find . -name cache -delete
 2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind a slash|find ../session/ -name 'sess*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind two slashes|find ../session// -name 'sess*' -exec rm -rf {} +

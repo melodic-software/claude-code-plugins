@@ -132,7 +132,19 @@ rdt_safe_prior_words() {
   done
   (($#)) || return 0
   case "$1" in
-    cd | pushd | popd | mkdir | cp | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm | grep | sort | uniq | head | tail) return 0 ;;
+    cd | pushd | popd | mkdir | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm | grep | sort | uniq | head | tail) return 0 ;;
+    cp)
+      shift
+      for w in "$@"; do
+        case "$w" in
+          --) break ;;
+          --archive | --no-dereference | --symbolic-link | --link | --recursive | --preserve | --preserve=*) return 1 ;;
+          -?*) [[ "$w" != --* && "$w" == *[adPslrR]* ]] && return 1 ;;
+          *) ;;
+        esac
+      done
+      return 0
+      ;;
     find)
       shift
       for w in "$@"; do
@@ -145,7 +157,7 @@ rdt_safe_prior_words() {
       ;;
     git)
       case "${2-}" in
-        status | diff | log | rev-parse | branch | show | ls-files) return 0 ;;
+        status | diff | log | rev-parse | show | ls-files) return 0 ;;
         worktree) [[ "${3-}" == add ]] ;;
         *) return 1 ;;
       esac
@@ -195,7 +207,7 @@ rdt_is_del_words() {
             shift
             (($#)) && shift
             ;;
-          -[0oprtx]*[adEIJLnPRSs])
+          -[adEIJLnPRSs] | -[0oprtx]*[adEIJLnPRSs])
             shift
             (($#)) && shift
             ;;
@@ -213,7 +225,7 @@ rdt_is_del_words() {
             shift
             break
             ;;
-          -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --max-lines | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | -d | --delimiter | -a | --arg-file)
+          -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | -d | --delimiter | -a | --arg-file)
             shift
             (($#)) && shift
             ;;
@@ -229,8 +241,15 @@ rdt_is_del_words() {
 }
 
 rdt_is_opaque_del_words() {
+  local cmd
   local re_del='(rmtree|rmSync|rm_rf|remove_tree|unlink|rmdir|shred|truncate|robocopy|(^|[^A-Za-z0-9_])(rm|rd|del|remove|delete)([^A-Za-z0-9_]|$))'
-  ! rdt_is_del_words "$@" && ! rdt_safe_prior_words "$@" && [[ "$*" =~ $re_del ]]
+  local re_runner='^(python[0-9.]*|py|pypy[0-9.]*|node(js)?[0-9.]*|deno|bun|uv|uvx|npx|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|awk|gawk|mawk|nawk|bash|sh|zsh|dash|ksh|fish|pwsh[0-9.]*|powershell|eval|watch|wsl|cmd|sudo|doas|env|timeout|command|exec|nice|nohup|xargs|parallel|find|rm|rmdir|unlink|shred|truncate|dd|robocopy|rsync)(\.exe)?$'
+  ! rdt_is_del_words "$@" && ! rdt_safe_prior_words "$@" || return 1
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do shift; done
+  (($#)) || return 1
+  cmd="${1##*/}"
+  cmd="${cmd,,}"
+  [[ "$cmd" =~ $re_runner && "$*" =~ $re_del ]]
 }
 
 # shellcheck disable=SC2329 # false-positive: invoked via callback name by hook::bash_parse_segments
@@ -370,6 +389,7 @@ rdt_found_by_name() {
   [[ "/${start,,}" != */.git ]] || rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), a .git"
   rdt_protected "$c" "${targets[k]}" 0 "" 0 0 && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), $RDT_PROT"
   rdt_git_match_to held "${targets[k]%/*}" && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), where the name also selects '$held'"
+  rdt_may_move_in && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), and the command may change paths or git metadata before the delete"
   rdt_in_roots "$start" 0 0 && return 0
   targets[k]="${targets[k]%/*}"
   tw[k]="${shown%/}"

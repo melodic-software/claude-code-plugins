@@ -219,6 +219,7 @@ rdt_find_scan() {
   local md_ok=0 md_bad=0 mj
   for ((mj = $1 + 1; mj < n; mj++)); do
     case "${words[mj]}" in
+      -D) mj=$((mj + 1)) ;;
       -exec | -execdir | -ok | -okdir)
         while ((mj + 1 < n)); do
           mj=$((mj + 1))

@@ -449,7 +449,7 @@ rdt_parallel_check() {
         -0 | --null | -k | --keep-order | -u | --ungroup | -q | --quote | -v | --verbose | -r | --no-run-if-empty | --will-cite | -m | --xargs | -X | --group | --line-buffer | --tag | --bar | --eta | --progress | --noswap | -j?* | --jobs=* | -P?* | --max-procs=* | -n?* | --max-args=* | -N?* | -L?* | --max-lines=* | --halt=* | --retries=* | --timeout=* | --delay=* | --memfree=* | --load=* | --nice=* | -d?* | --delimiter=* | -a?* | --arg-file=*)
           pk=p
           ;;
-        -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --max-lines | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | -d | --delimiter | -a | --arg-file)
+        -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | -d | --delimiter | -a | --arg-file)
           k=$((k + 1))
           pk=p
           ;;
