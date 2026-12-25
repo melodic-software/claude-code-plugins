@@ -73,6 +73,9 @@ Present to the user:
   [Clear local data](https://code.claude.com/docs/en/claude-directory#clear-local-data), never
   from memory. How this skill treats the command is in
   [Out of scope for this skill](../reference/official-guidance.md#out-of-scope-for-this-skill-verified-deliberate).
+- Warn before deleting that default project-directory naming replaces every non-alphanumeric
+  character with `-`, so projects with similar paths (such as `my_app` and `my-app`) share one
+  auto-memory store and purging one deletes the other's memory too.
 - If `$manifest` is empty, report that there is nothing to purge and stop (no-op).
 
 ## Step 3: Confirmation gate (with backup offer)

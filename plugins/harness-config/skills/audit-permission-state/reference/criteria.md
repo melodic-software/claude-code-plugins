@@ -454,6 +454,10 @@ Any finding that rests on an `ask` rule prompting under auto mode carries this c
 words: we treat a content-scoped ask rule as checked ahead of the classifier, so an action it
 matches always reaches a human prompt in auto mode and never gets a classifier approval.
 
+Exception (from v2.1.352): where a blocked command can be allowed, auto mode blocks a recursive
+delete its safety check flags even if an `ask` rule covers it, and the ask rule's prompt opens only
+once a retry is allowed.
+
 For the mechanic, read the auto mode config section the pointer names; for an ask rule matching one
 subcommand of a compound command, read the permissions section. The caveat is not a claim that every
 ask-rule miss is covered.
