@@ -126,6 +126,7 @@ refused clean 'git clean -fdXq build'
 refused clean 'echo new-work > f && git reset --hard'
 refused clean 'echo new-work > f && git checkout -- .'
 refused clean 'echo new-work > new.txt && git clean -fd'
+refused clean 'git apply @T/work.patch && rm @T/work.patch && git reset --hard'
 passes clean 'echo new-work > f && git add -A && git commit -q -m save && git reset -q --hard'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
@@ -134,7 +135,7 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'cd "$(cat dir)" && git clean -fdq' 'cd "$1" && git reset --hard' 'cd @T/x & git reset --hard' 'if true; then cd @T/x; fi; git reset --hard' \
   'git add -A; git reset --hard' 'git stash && git reset --hard && git clean -fd' 'git stash -u || true; echo x > f; git stash drop; git reset --hard' \
   'git stash -u || git reset --hard' 'git stash -u; git reset --hard' \
-  'git diff > p.patch; git reset --hard' '[ -f a ] && git stash -u; git reset --hard' 'git add -A; git commit -q -m x; git reset --hard' \
+  'git diff > p.patch; git reset --hard' '[ -f a ] && git stash -u; git reset --hard' 'git add -A; git commit -q -m x; git reset --hard' 'git add -A; git commit -q -m x && git reset --hard' \
   'git add -A && git commit -q -m x | tail -1 && git reset --hard' 'git stash push -q -u -- docs && git reset --hard main' \
   'git add -A && git reset HEAD -- f && git commit --allow-empty -m x && git reset --hard' \
   'git add -A && git restore --staged f && git commit --allow-empty -m x && git reset --hard' \
@@ -210,6 +211,11 @@ refused fresh 'git clean -fdq'
 refused fresh 'git clean -fX -e "$1"'
 refused fresh 'echo x >> .gitignore && git clean -fX -e new.txt'
 refused fresh 'git clean -fX -e new.txt'
+refused fresh 'git stash save wip -u && git clean -fd'
+passes fresh 'git stash save -u wip && git clean -fd'
+refused fresh 'git clean -f -d$X'
+refused fresh 'git clean -f -$X'
+refused fresh 'E=; git clean -f $E-dx'
 refused fresh 'for d in sub other; do git clean -fq "$d"; done'
 refused fresh 'git add -A; git reset --hard'
 refused incoming 'git reset -q --hard origin/main'
@@ -240,6 +246,7 @@ passes ignored 'git stash -a && git clean -fdx'
 refused ignored 'git stash push -a -u && git clean -fdx'
 refused ignored 'git stash push -au && git clean -fdx'
 refused ignored 'git stash -a -u && git reset -q --hard origin/main'
+refused ignored 'git stash save wip -a && git clean -fdx'
 refused ignored 'git clean -fx .env'
 refused ignored 'git clean -fdx secrets/'
 passes ignored 'git reset -q --hard'

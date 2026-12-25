@@ -104,7 +104,7 @@ def git_effect($g; $c):
     def first_operand: ($a | operands | .[0]) as $o | if $o == null then "HEAD" else (.now as $now | $o | word_values($now) | if . == null or length != 1 then "?" else .[0] end) end;
     if $g.sub | IN("add", "stage") then
       if ($g.elsewhere | not) and ($a | length) > 0 and all($a[]; text | test("^(-[Av]+|--all|--verbose)$")) and ($a | has_option("--all"; "A"))
-      then change(.index = union(.index; $p) | .added = [{at: $at, id: $id}])
+      then .no = (.now | .index = union(.index; $p) | .added = []) | .ok = (.now | .index = union(.index; $p) | .added = [{at: $at, id: $id}]) | meet
       else note_index end
     elif $g.sub == "commit" then
       (reduce $a[] as $w ({ok: true, take: false, all: false};
@@ -131,9 +131,9 @@ def git_effect($g; $c):
         elif $verb | IN("pop", "branch") then change(.moves += [{by: "stash", from: null, to: (if $at == null then null else $at end)}] | drop_stash) | note_index
         elif ($verb == "" or ($verb | startswith("-")) or $verb == "push" or $verb == "save") then
           (if $verb == "push" or $verb == "save" then $a[1:] else $a end) as $r
-          | (reduce $r[] as $w ({ok: true, take: false, mode: "tracked"};
+          | (reduce $r[] as $w ({ok: true, take: false, msg: false, mode: "tracked"};
               ($w | text) as $t
-              | if .ok | not then .
+              | if (.ok | not) or .msg then .
                 elif ($w | all(.Parts[]?; .Type | IN("Lit", "SglQuoted", "DblQuoted")) | not) then .ok = false
                 elif .take then .take = false
                 elif $verb != "save" and ($t | IN("-m", "--message")) then .take = true
@@ -144,7 +144,7 @@ def git_effect($g; $c):
                 elif $verb != "save" and ($t | test("^-[qua]*m$")) then .take = true | .mode = (reduce ($t[1:-1] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
                 elif $verb != "save" and ($t | test("^-[qua]*m.")) then .mode = (reduce (($t | sub("m.*$"; ""))[1:] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
                 elif $t | test("^-[qua]+$") then .mode = (reduce ($t[1:] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
-                elif $verb == "save" and ($t | startswith("-") | not) then .
+                elif $verb == "save" and ($t | startswith("-") | not) then .msg = true
                 else .ok = false end) | {whole: (.ok and (.take | not)), mode: .mode}) as $st
           | change(.added = [])
           | if ($g.elsewhere | not) and $st.whole
@@ -169,7 +169,12 @@ def git_effect($g; $c):
     elif $g.sub | IN("tag", "remote") then change(.refs = true)
     elif $g.sub == "branch" then if ($a | operands | length) > 0 or ($a | has_option("--delete"; "d")) then change(.new_ref = true) else . end
     elif $g.sub == "restore" then if $a | has_option("--staged"; "S") then note_index else . end
-    elif $g.sub == "apply" then if $a | (has_option("--index"; "") or has_option("--cached"; "") or has_option("--3way"; "3") or has_option("--intent-to-add"; "N")) then note_index else . end
+    elif $g.sub == "apply" then
+      if $a | (has_option("--check"; "") or has_option("--stat"; "") or has_option("--numstat"; "") or has_option("--summary"; "")) then .
+      else
+        (if $a | (has_option("--index"; "") or has_option("--cached"; "") or has_option("--3way"; "3") or has_option("--intent-to-add"; "N")) then note_index else . end)
+        | if $a | has_option("--cached"; "") then change(drop_writes) else change(drop_writes | .wrote = union(.wrote; $p)) end
+      end
     elif ($g.elsewhere | not) and $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) and all($a[]; text | test("^--(cached|staged|binary|full-index|no-color|no-ext-diff|no-textconv)$")) and all($g.keys[]; test("^diff\\."; "i") | not) and all($c.Assigns[]?; .Name.Value != "GIT_EXTERNAL_DIFF") and (any(.now.moves[]; .by == "ln") | not) then
       .now as $now
       | [$c.Redirs[]? | select((.Op | IN("&>", "&>>")) or ((.Op | IN(">", ">|", ">>", "<>", ">&")) and ((.N.Value? // "1") == "1")))] as $out_redirs

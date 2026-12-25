@@ -715,7 +715,10 @@ discard::read_clean() {
         specs+=("$@")
         break
         ;;
-      --f*) DISCARD_CLEAN_FORCE=$((DISCARD_CLEAN_FORCE + 1)) ;;
+      --f*)
+        [[ "$word" == *['$`{']* ]] && DISCARD_SPEC_UNKNOWN=1
+        DISCARD_CLEAN_FORCE=$((DISCARD_CLEAN_FORCE + 1))
+        ;;
       --e*=*)
         word=${word#*=}
         if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
@@ -725,6 +728,7 @@ discard::read_clean() {
         fi
         ;;
       --e*)
+        [[ "$word" == *['$`{']* ]] && DISCARD_SPEC_UNKNOWN=1
         word=${1-}
         (($#)) && shift
         if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
@@ -733,8 +737,13 @@ discard::read_clean() {
           DISCARD_CLEAN_KEEP_UNKNOWN=1
         fi
         ;;
-      --*) ;;
+      --quiet | --dry-run | --interactive) ;;
+      --*) DISCARD_SPEC_UNKNOWN=1 ;;
       -*)
+        if [[ "$word" == *['$`{']* ]]; then
+          DISCARD_SPEC_UNKNOWN=1
+          continue
+        fi
         rest=${word#-}
         for ((i = 0; i < ${#rest}; i++)); do
           case "${rest:i:1}" in
@@ -742,6 +751,7 @@ discard::read_clean() {
             x) DISCARD_CLEAN_IGNORED=1 ;;
             X) DISCARD_CLEAN_IGNORED=2 ;;
             f) DISCARD_CLEAN_FORCE=$((DISCARD_CLEAN_FORCE + 1)) ;;
+            q | n | i) ;;
             e)
               word=${rest:i+1}
               if [[ -z "$word" ]]; then
@@ -755,11 +765,19 @@ discard::read_clean() {
               fi
               break
               ;;
-            *) ;;
+            *) DISCARD_SPEC_UNKNOWN=1 ;;
           esac
         done
         ;;
-      *) specs+=("$word") ;;
+      *)
+        if [[ "$word" == *['$`{']* ]]; then
+          if ! discard::known_word_to word "$word" || [[ "$word" == -* ]]; then
+            DISCARD_SPEC_UNKNOWN=1
+            continue
+          fi
+        fi
+        specs+=("$word")
+        ;;
     esac
   done
   discard::read_specs ${specs[@]+"${specs[@]}"} || DISCARD_SPEC_UNKNOWN=1
