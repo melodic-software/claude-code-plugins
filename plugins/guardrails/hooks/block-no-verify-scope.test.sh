@@ -113,6 +113,10 @@ V=$(cat version); tar xzf @T@/pkg-$V.tar.gz -C @T@/new; ls .git
 S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d "$S/$n"; done; ls .git
 F=$(ls *.tgz); tar xzf "$F" -C @T@/new; ls .git
 for z in *.zip; do unzip -q "$z" -d @T@/new; done; ls .git
+for z in *.zip; do unzip -q "$z"; done
+Z=$(ls *.zip); unzip -l "$Z"
+d=@T@/new; tar xf /tmp/a.tar --verbatim-files-from -T /tmp/list -C "$d"
+d=@T@/new; tar xf /tmp/a.tar --null -T /tmp/list -C "$d"
 d=@T@/new; tar xf /tmp/pkg.tar.gz --one-top-level -C "$d"
 F=/tmp/pkg.tar.gz; d=@T@/new; tar xf "$F" --one-top-level -C "$d"
 cp a "$HOME/a b"; ls .git
@@ -485,6 +489,15 @@ read opt; unzip -q "$opt" a.zip
 d=@T@/plain; read opt; unzip -q a.zip "$opt"
 d=@T@/plain; read opt; unzip -q a.zip "$opt" -d "$d"
 d=@T@/plain; read opt; unzip -q "$opt" a.zip -d "$d"
+d=@T@/plain; tar xf /tmp/a.tar -C "$d" -T /tmp/list
+d=@T@/plain; tar xf /tmp/a.tar -C "$d" --files-from=/tmp/list
+d=@T@/plain; tar xf /tmp/a.tar -C "$d" --files /tmp/list
+d=@T@/plain; tar xfT /tmp/a.tar /tmp/list -C "$d"
+d=@T@/plain; tar xf /tmp/a.tar --verbatim-files-from --no-verbatim-files-from -T /tmp/list -C "$d"
+opt="-T/tmp/list"; d=@T@/plain; tar xf /tmp/a.tar -C "$d" "$opt"
+o='a.tar -C .git/hooks'; tar -xf $o
+o='a.tar -C .git/hooks'; tar xf $o
+o="a.tar -C .git/hooks"; tar -x --file=$o
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
