@@ -7,7 +7,7 @@ All notable changes to the `animation` plugin are documented here. Format follow
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/read-verification.sh`.
 
 ## [3.0.21] - 2026-12-25
 

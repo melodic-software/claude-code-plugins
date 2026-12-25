@@ -15,6 +15,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - Strengthened `/source-control:commit` to explicitly refuse `--no-verify` and `core.hooksPath` overrides even when asked to bypass a rejecting hook, and to stop after committing and point to `/source-control:pull-request` when push or PR creation is also requested.
 
+- The shared shell reader reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
+
 ## [22.0.1] - 2026-12-25
 
 ### Fixed

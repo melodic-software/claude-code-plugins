@@ -221,7 +221,7 @@ rdt_feed_class() {
   rdt_prev=open
   ((rdt_flat)) || return 0
   local -a words=("$@") RDT_SRC_WORDS=("$@")
-  local n=$# i=$rdt_head_i
+  local n=$# i=$rdt_head_i w
   ((i < n)) || return 0
   case "$rdt_head" in
     find)

@@ -7,7 +7,7 @@ All notable changes to the `testing-hooks` plugin are documented here. Format fo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `plugins/testing/skills/audit/scripts/cant-fail-config-layers.sh`, `plugins/testing/skills/audit/scripts/cant-fail-scan.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `plugins/testing/skills/audit/scripts/cant-fail-config-layers.sh`, `plugins/testing/skills/audit/scripts/cant-fail-scan.sh`.
 
 ## [0.1.15] - 2026-12-25
 

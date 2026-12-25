@@ -7,7 +7,7 @@ All notable changes to the `playwright` plugin are documented here. Format follo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/read-verification.sh`.
 
 ## [3.1.17] - 2026-12-25
 

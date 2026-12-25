@@ -552,7 +552,7 @@ const BPS_LIST_HOLDERS = new Set([
   "CoprocClause",
 ]);
 
-export const BPS_JQ_SHA256 = "a121b536c6f5a0f48c579a2435e860370a1d7fb775c60ee8f70cbab034e03293";
+export const BPS_JQ_SHA256 = "fe7e61e873f92d099c9bc5eeec79897a00dfb9054d681f07751cecb55b40e134";
 
 const bpsShape = (ok, what) => {
   if (!ok) throw new Error(`bps tree: unexpected ${what}`);
@@ -586,11 +586,12 @@ const stableBy = (items, key) =>
 const litText = (s) => bpsStr(s).replace(/\\\n/g, "").replace(/\\([\s\S])/g, "$1");
 const dqText = (s) => bpsStr(s).replace(/\\\n/g, "").replace(/\\(["\\$`])/g, "$1");
 const bpsSpan = (o) => ["S", `${bpsOff(o, "Pos")}:${bpsOff(o, "End")}`];
+const bpsQSpan = (o) => ["Q", `${bpsOff(o, "Pos")}:${bpsOff(o, "End")}`];
 
 function appendBpsPart(p, out) {
   if (p.Type === "Lit") out.push(["L", litText(p.Value)]);
   else if (p.Type === "SglQuoted") out.push([p.Dollar ? "A" : "L", bpsStr(jqAlt(p.Value, ""))]);
-  else if (p.Type === "DblQuoted") for (const d of bpsParts(p)) out.push(d.Type === "Lit" ? ["L", dqText(d.Value)] : bpsSpan(d));
+  else if (p.Type === "DblQuoted") for (const d of bpsParts(p)) out.push(d.Type === "Lit" ? ["L", dqText(d.Value)] : bpsQSpan(d));
   else out.push(bpsSpan(p));
 }
 

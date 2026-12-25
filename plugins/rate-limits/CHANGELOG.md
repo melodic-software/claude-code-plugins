@@ -7,7 +7,7 @@ All notable changes to the `rate-limits` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `hooks/rate-limits.test.ts`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
 
 ## [6.0.8] - 2026-12-25
 

@@ -5,9 +5,9 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
 
 ## [2.0.18] - 2026-12-25
 
-### Changed
+### Fixed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/hook-bash-bind.jq`, `lib/hook-bash-parse.sh`.
+- The shared shell reader reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
 
 ## [2.0.17] - 2026-12-25
 
