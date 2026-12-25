@@ -18,15 +18,15 @@ def special: ascii_upcase | test($special) or test("^(PS[0-9]|PROMPT|LD_|DYLD_|G
 def expands_only: (.Excl | not) and .Index == null and .Slice == null and .Names == null
   and ((.Exp.Op? // ":-") | IN(":-", "-", ":+", "+", ":?", "?", "#", "##", "%", "%%", "^", "^^", ",", ",,"));
 
-def git_reads($more):
+def git_reads:
   (if (.[1] // {} | stat) == "-C" then .[3:] elif (.[1] // {} | stat) == "--no-pager" then .[2:] else .[1:] end) as $g
   | ($g[0] // {} | stat) as $sub
-  | if $sub == "archive" and $more then ($g[1:] | lacks("^(-o|--o|--r|--e)"))
+  | if $sub == "archive" then ($g[1:] | lacks("^(-o|--o|--r|--e)"))
     else ($sub | IN("status", "diff", "log", "show", "ls-files", "ls-tree", "cat-file", "grep", "blame", "rev-parse", "rev-list",
       "merge-base", "describe", "check-ignore", "for-each-ref", "show-ref", "add"))
       and ($g[1:] | lacks("^(-O|--o$|--ou|--op|--ext|--textc)")) end;
 
-def reads($more):
+def reads:
   (.[0] | stat) as $c | .[1:] as $a
   | if $c | IN("cat", "head", "tail", "wc", "nl", "cut", "tr", "ls", "du", "stat", "basename", "dirname", "realpath", "readlink",
       "cmp", "diff", "sha256sum", "shellcheck", "jq", "true", "false", ":", "echo", "pwd", "date", "sleep", "which") then true
@@ -37,54 +37,11 @@ def reads($more):
     elif $c == "find" then ($a | lacks("^-(exec|ok|fprint|fls|delete)"))
     elif $c == "sed" then ($a[0] // {} | stat) == "-n" and ($a[1] // {} | stat | test("^[0-9$]+(,[0-9$]+)?p$")) and ($a[2:] | lacks("^-"))
     elif $c == "command" then ($a[0] // {} | stat) == "-v"
-    elif $c == "git" then git_reads($more)
+    elif $c == "git" then git_reads
     else false end;
 def no_write: (.Op | IN("<", "<<<")) or (.Op == ">&" and (.Word | stat | IN("1", "2")))
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat) == "/dev/null");
 '
-
-BNV_UNRELATED_JQ="$BNV_AST_DEFS"'
-def longs($re): plain_words and all(.[]; stat | (startswith("--") | not) or . == "--" or test("^--(" + $re + ")(=[A-Za-z0-9_./*,:@-]*)?$"));
-def quiet:
-  (.[0] | stat) as $c | .[1:] as $a
-  | if $c | IN("cat", "head", "tail", "wc", "cmp", "sha256sum", "shellcheck", "true", "false", ":", "pwd", "sleep", "which", "test", "[",
-      "sort", "sed", "command") then true
-    elif $c | IN("ls", "du") then ($a | longs("all|almost-all|recursive|directory|human-readable|size|total|summarize|max-depth|colou?r"))
-    elif $c | IN("grep", "egrep", "fgrep") then ($a | longs("ignore-case|line-number|recursive|include|exclude|exclude-dir|files-with-matches|files-without-match|count|only-matching|extended-regexp|fixed-strings|perl-regexp|word-regexp|line-regexp|invert-match|quiet|silent|no-messages|max-count|after-context|before-context|context|colou?r|with-filename|no-filename|text"))
-    elif $c == "rg" then ($a | longs("ignore-case|smart-case|case-sensitive|line-number|no-line-number|hidden|no-ignore|glob|iglob|type|type-not|files|files-with-matches|files-without-match|count|only-matching|fixed-strings|pcre2|multiline|word-regexp|line-regexp|invert-match|quiet|no-messages|max-count|max-depth|after-context|before-context|context|colou?r|heading|no-heading|with-filename|no-filename|follow|text|sort"))
-      and ($a | lacks("^-[^-]*r"))
-    elif $c == "find" then ($a | lacks("^-printf"))
-    elif $c == "diff" then ($a | longs("brief|recursive|unified|context|side-by-side|new-file|report-identical-files|ignore-case|ignore-all-space|ignore-space-change|ignore-blank-lines|text|minimal|exclude|colou?r"))
-      and ($a | lacks("^-[^-]*[LD]"))
-    elif $c == "git" then all($a[]; stat | IN("rev-parse", "check-ignore", "describe", "for-each-ref") | not)
-      and ($a | longs("no-pager|stat|shortstat|numstat|summary|name-only|name-status|oneline|cached|staged|follow|colou?r|no-color|graph|all|decorate|short|porcelain|branch|branches|tags|remotes|untracked-files|ignored|abbrev-commit|max-count|since|until|after|before|author|grep|merges|no-merges|first-parent|reverse|patch|no-patch|exit-code|quiet|check|word-diff|unified|function-context|diff-filter|find-renames|ignore-all-space|ignore-space-change|others|modified|deleted|exclude-standard|error-unmatch|full-name|line-number|ignore-case|count|files-with-matches|is-ancestor|no-ext-diff|no-textconv"))
-    else false end;
-def reader: (.Background | not) and (.Cmd.Type? == "CallExpr") and ((.Cmd.Assigns // []) | length) == 0
-  and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | reads(false) and quiet) and all(.Redirs[]?; no_write and .Op != "<<<")
-  and all(.. | objects | select(.Type? != null); (.Type | IN("CallExpr", "Lit", "SglQuoted", "DblQuoted", "ParamExp"))
-    and (.Type != "ParamExp" or expands_only));
-def tail: if .Background then empty
-  elif .Cmd.Type? == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then (.Cmd.Y | select(reader)) as $y | $y, (.Cmd.X | tail)
-  elif reader then . else empty end;
-def own: if .Background or ((.Redirs // []) | length) > 0 then tail
-  else .Cmd as $c | ($c.Type? // "") as $t
-    | if $t == "BinaryCmd" and ($c.Op | IN("&&", "||")) then ($c.X, $c.Y) | own
-      elif $t | IN("Block", "Subshell") then $c.Stmts[]? | own
-      elif $t == "IfClause" then ($c | recurse(.Else // empty) | (.Cond[]?, .Then[]?)) | own
-      elif $t | IN("ForClause", "WhileClause") then ($c.Cond[]?, $c.Do[]?) | own
-      else tail end end;
-[.. | objects] as $all
-| [$all[] | select(.Hdoc? != null) | .Hdoc | [.Pos.Offset, .End.Offset]] as $hd
-| if any($all[]; (.Type? // "") as $t
-    | ($t | IN("FuncDecl", "CoprocClause"))
-    or ((.Name?.Value? // "") | strings | special)
-    or ($t == "ParamExp" and (.Excl or (.Param.Value | test("^(_|BASH_.*|ZSH_.*|history.*|HISTCMD|functions.*)$"))))
-    or ($t == "CallExpr" and ((.Args // []) | length) > 0 and ((.Args[0] | loose or (stat | contains("\u0001"))) or (.Args[0] | stat
-      | IN("exec", "eval", "source", ".", "alias", "trap", "enable", "builtin", "hash", "history", "fc", "jobs", "bind", "zmodload",
-        "autoload", "functions", "noglob", "nocorrect", "-")) or ((.Args[0] | stat) == "command" and (.Args[1] // {} | stat) != "-v")))
-    or (.Parts? != null and (stat | . != "/dev/null" and test("^/+$|/proc/|(^|[=:,])/+(\\./+)*((dev|proc)(/|$)|[^/]*[*?\\[{\u0001])|(^|/)dev/+(\\./+)*(std(in|out|err)|fd|tty|pts)|(^|/)\\.\\./+(dev|proc)(/|$)|(^|/)proc/+(\\./+)*(self|thread-self|[0-9*?\\[])")))) then empty
-  else .Stmts[]? | own | [.Pos.Offset, .End.Offset] as $r
-    | select(all($hd[]; .[0] >= $r[1] or .[1] <= $r[0])) | "\($r[0]) \($r[1])" end'
 
 BNV_BOUND_JQ="$BNV_AST_DEFS"'
 def plain: test("^[A-Za-z0-9_./:@%+,=-]+$") and (test("^[-:@%+,=]") | not) and (test("(^|/)\\.\\.(/|$)") | not);
@@ -124,7 +81,7 @@ def inert($b; $after):
       and all(range(1; $a | length); . as $i | ($a[$i] | loose | not) or ($c == "tar" and $w[$i - 1] == "-C"))
       and all($a[]; any(.Parts[]?; .Type == "Lit" and (.Value | test("[*?\\[]"))) | not)
       and all($w[1:][]; (startswith("-") | not) or . == "-" or . == "-C" or test("^-[xzvfjJ]+$|^--strip-components=[0-9]+$|^-[aprRfLv]+$"))
-    else ($a | reads(true)) end end;
+    else ($a | reads) end end;
 def redir_ok($b): no_write or (.Op | IN("<<", "<<-"))
   or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat | startswith("/") and plain and (test("//|/\\./") | not)
     and ($b.v as $v | . != $v and (startswith($v + "/") | not))));
@@ -191,28 +148,6 @@ bnv_ast_to() {
   out=${out//$'\r'/}
   [[ -n "$out" ]] || return 1
   mapfile -t _ast <<<"$out"
-}
-
-BNV_REACH=""
-bnv_reach_read() {
-  [[ -z "$BNV_REACH" ]] || return 0
-  local LC_ALL=C r
-  local -a ranges=()
-  BNV_REACH="$COMMAND"
-  bnv_ast_to ranges "$BNV_UNRELATED_JQ" || return 0
-  for r in "${ranges[@]}"; do
-    [[ "$r" =~ ^([0-9]+)\ ([0-9]+)$ ]] || {
-      BNV_REACH="$COMMAND"
-      return 0
-    }
-    bnv_blank "${BASH_REMATCH[1]}" "${BASH_REMATCH[2]}"
-  done
-}
-
-bnv_blank() {
-  local fill
-  printf -v fill '%*s' "$(($2 - $1))" ''
-  BNV_REACH="${BNV_REACH:0:$1}${fill// /;}${BNV_REACH:$2}"
 }
 
 is_git_dir() {
@@ -308,9 +243,6 @@ empty_write_is_safe() {
 }
 
 GIT_PATH_ERE='\.git[\\/]+(hooks|config)|\.gitconfig|\.config[\\/]+git[\\/]+config|\.githooks|\.husky|git-common-dir|git-path[[:space:]]+(hooks|config)'
-GIT_JOIN_ERE='\.git[\\/]*['"'"'"][[:space:])]*[/+.][[:space:]]*(joinpath\()?[[:space:]]*[a-z]?['"'"'"][\\/]*(hooks|config)['"'"'"\\/.]'
-GIT_JOIN_CALL_ERE='(join|joinpath|path|resolve|catfile|catdir)[[:space:]]*\('
-GIT_JOIN_PAIR_ERE='\.git[\\/]*['"'"'"][[:space:]]*,[[:space:]]*[a-z]?['"'"'"][\\/]*(hooks|config)['"'"'"\\/.]'
 
 repo_hooks_path_named() {
   local lc="$1" p esc
@@ -328,19 +260,104 @@ repo_hooks_path_named() {
 }
 
 names_git_path() {
-  local lc="${1,,}" t
-  [[ "$lc" =~ $GIT_PATH_ERE ]] && return 0
-  if [[ "$lc" == *.git* ]]; then
-    t="${lc//\\\"/\"}"
-    [[ "$t" =~ $GIT_JOIN_ERE ]] && return 0
-    [[ "$t" =~ $GIT_JOIN_PAIR_ERE && "$t" =~ $GIT_JOIN_CALL_ERE ]] && return 0
-  fi
-  repo_hooks_path_named "$lc"
+  local lc="${1,,}"
+  [[ "$lc" =~ $GIT_PATH_ERE ]] || repo_hooks_path_named "$lc"
 }
 
-interpreter_clear() {
+BNV_PROGRAMS_JQ=""
+programs_jq_read() {
+  [[ -z "$BNV_PROGRAMS_JQ" ]] || return 0
+  IFS= read -r -d '' BNV_PROGRAMS_JQ 2>/dev/null <"$_HOOK_SELF/block-no-verify-programs.jq"
+  [[ -n "$BNV_PROGRAMS_JQ" ]] || block "program-unreadable" \
+    "BLOCKED: block-no-verify-programs.jq is missing beside block-no-verify-scope.sh, so this hook cannot check a command that names a git hooks path. Install the plugin again."
+}
+
+BNV_PROGRAM_CLEAR=""
+program_writes_hooks() {
+  local COMMAND="$1" hooks
+  local -a found=()
+  [[ "$COMMAND" != "$BNV_PROGRAM_CLEAR" ]] && names_git_path "$COMMAND" || return 1
+  programs_jq_read
+  repo_hooks_dir_read
+  hooks="${REPO_HOOKS_DIR,,}"$'\n'"${REPO_HOOKS_REL,,}"
+  bnv_ast_to found "$BNV_PROGRAMS_JQ" --arg mode program --arg hooks "$hooks" ||
+    found=("$(printf '%s' "$COMMAND" | jq -Rrs --arg mode program --arg hooks "$hooks" "$BNV_PROGRAMS_JQ" 2>/dev/null)")
+  [[ "${found[0]%$'\r'}" == true ]] && return 0
+  BNV_PROGRAM_CLEAR="$COMMAND"
+  return 1
+}
+
+launched_check() {
+  local mark="$1" append="$2" item w c
+  local -a words=() listed=()
+  shift 2
+  while [[ "$1" != -- ]]; do
+    listed+=("$1")
+    shift
+  done
+  shift
+  (($#)) || return 0
+  for item in "" ${listed[@]+"${listed[@]}"}; do
+    words=()
+    for w; do
+      if [[ -n "$mark" ]]; then
+        w="${w/#"$mark"/"${item:-x}"}"
+        for c in ' ' '>' '"' "'"; do w="${w//"$c$mark"/"$c${item:-x}"}"; done
+      fi
+      words+=("$w")
+    done
+    [[ -z "$item" ]] || ((! append)) || words+=("$item")
+    if hook::shell_c_operand "${words[@]}"; then
+      shell_text_segments "$HOOK_SHELL_C_OPERAND" file_write_check
+    else
+      file_write_check "${words[@]}"
+    fi
+  done
+}
+
+xargs_check() {
+  local COMMAND="$1" mark="" append=1
+  local -a listed=()
+  shift
   names_git_path "$COMMAND" || return 0
-  [[ "$TOOL_NAME" != PowerShell ]] || return 1
-  bnv_reach_read
-  ! names_git_path "$BNV_REACH"
+  programs_jq_read
+  while (($#)); do
+    case "$1" in
+      --) shift && break ;;
+      -I | --replace) mark="${2-}" append=0 && shift ;;
+      -I?*) mark="${1#-I}" append=0 ;;
+      -i | --replace=*) mark="${1#*=}" append=0 && [[ "$1" != -i ]] || mark="{}" ;;
+      -[nPLdsEa]) shift ;;
+      -*) ;;
+      *) break ;;
+    esac
+    shift
+  done
+  bnv_ast_to listed "$BNV_PROGRAMS_JQ" --arg mode xargs --arg hooks "" || listed=()
+  launched_check "$mark" "$append" ${listed[@]+"${listed[@]}"} -- "$@"
+}
+
+find_check() {
+  local text="$1" out
+  local -a head=(find) run=() listed=()
+  shift
+  names_git_path "$text" || return 0
+  programs_jq_read
+  while (($#)) && [[ ! "$1" =~ ^-(exec|ok)(dir)?$ ]]; do
+    head+=("$1")
+    shift
+  done
+  out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -nr --arg mode find --arg hooks "" "$BNV_PROGRAMS_JQ" --args -- "${head[@]}" 2>/dev/null)
+  out=${out//$'\r'/}
+  [[ -z "$out" ]] || mapfile -t listed <<<"$out"
+  while (($#)); do
+    shift
+    run=()
+    while (($#)) && [[ "$1" != ';' && "$1" != + ]]; do
+      run+=("$1")
+      shift
+    done
+    launched_check "{}" 0 ${listed[@]+"${listed[@]}"} -- ${run[@]+"${run[@]}"}
+    while (($#)) && [[ ! "$1" =~ ^-(exec|ok)(dir)?$ ]]; do shift; done
+  done
 }

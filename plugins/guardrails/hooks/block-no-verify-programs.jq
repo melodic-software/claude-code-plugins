@@ -1,0 +1,95 @@
+def stat: [.Parts[]?
+    | if .Type == "Lit" then (.Value | gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)"))
+      elif .Type == "SglQuoted" then (if .Dollar and ((.Value // "") | contains("\\")) then "\u0001" else (.Value // "") end)
+      elif .Type == "DblQuoted" then ([.Parts[]?
+        | if .Type == "Lit" then (.Value | gsub("\\\\\n"; "") | gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)")) else "\u0001" end] | join(""))
+      else "\u0001" end] | join("");
+def nodes: ., ((objects | to_entries[] | select(.key != "Hdoc") | .value), arrays[] | nodes);
+def calls: nodes | objects | select(.Type? == "CallExpr") | .Args // [];
+def heredoc: [.Parts[]? | if .Type == "Lit" then .Value else "\u0001" end] | join("");
+def text: [.Parts[]? | if .Type == "SglQuoted" and .Dollar then .Value // "" | gsub("\\\\n"; "\n") | gsub("\\\\(?<c>.)"; "\(.c)") else {Parts: [.]} | stat end] | join("");
+def said: (nodes | objects | select(.Parts? != null and .Type? == null) | text), (.. | objects | .Hdoc? // empty | heredoc);
+def feeds(f): (nodes | objects) as $o
+  | if $o.Cmd? != null and any($o.Redirs[]?; .Op | IN("<<", "<<-", "<<<")) and any($o.Cmd | calls; f) then $o.Redirs[]
+    elif $o.Type? == "BinaryCmd" and ($o.Op | IN("|", "|&")) and any($o.Y | calls; f) then $o.X
+    else empty end;
+def program: stat | ascii_downcase | sub("^.*[/\\\\]"; "") | sub("\\.exe$"; "");
+
+def listed: (.[0] // "" | sub("^.*/"; "")) as $c
+  | if $c | test("^([ef]?grep|rg)$") then .[1:] as $a
+      | if any($a[]; test("^-[A-Za-z]*v|^--invert-match$")) then empty
+        else ([range($a | length) as $i | select(($a[$i] | startswith("-") | not) and ($i == 0 or $a[$i - 1] != "-e")) | $a[$i]]
+          | if any($a[]; . == "-e") then . else .[1:] end)[] end
+    elif $c == "find" then .[1:] as $a
+      | (($a | map(test("^[-(!]")) | index(true)) // ($a | length)) as $n
+      | ($a[:$n][] | ., . + "/x"),
+        (if any($a[]; . == "-prune") then empty else range($n; $a | length) as $i
+          | select($a[$i] | IN("-path", "-wholename", "-ipath", "-iwholename"))
+          | select($i == 0 or ($a[$i - 1] | IN("!", "-not") | not)) | $a[$i + 1] // empty end)
+    else (join(" ") | if test("--git-path\\s+hooks") then ".git/hooks" elif test("--git-path\\s+config") then ".git/config" # portability-ok: jq Oniguruma regex, not GNU grep or sed
+        elif test("--git-(common-)?dir") then ".git" else empty end), .[1:][] end;
+def piped: [feeds(any(.[]; program == "xargs")) | (calls | map(text) | listed), (.. | objects | .Hdoc? // empty | heredoc), (select(.Op? == "<<<") | .Word | text)
+    | splits("\\s+") | select(. != "")] | unique[]; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+
+def lang: test("^(python[0-9.]*|node|nodejs|deno|bun|ruby|perl|[gmn]?awk|php|pwsh|powershell)$");
+def after_lang: (map(program | lang) | index(true)) as $i | if $i == null then empty else {name: (.[$i] | program), args: .[$i + 1:]} end;
+def is_awk: .name | endswith("awk");
+def options: .args | (map(stat | test("\\.([cm]?[jt]s|py|rb|pl|php)$")) | index(true)) as $i | .[:$i];
+def code_flag: stat | test("^-[A-Za-z0-9]*[cerpE]|^--(eval|print|command)|^eval$");
+def inline: if is_awk then .args[]
+  else options as $a | range($a | length) as $i
+    | if ($a[$i] | code_flag) then $a[$i:$i + 2][] elif any($a[$i].Parts[]?; .Type == "ProcSubst") then $a[$i] else empty end end;
+def reads_code: after_lang | (is_awk | not) and (any(.args[]; code_flag) | not)
+  and (any(.args[]; stat | IN("-", "/dev/stdin")) or all(.args[]; stat | startswith("-")));
+def path_name: stat | sub("^(\\./)+"; "");
+def written_scripts: [calls | after_lang | .args[] | path_name] as $f
+  | nodes | objects | select(any(.Redirs[]?; (.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | path_name | IN($f[])))) | said;
+def programs: if type == "string" then ., (match("\"((?:[^\"`\\\\]|[`\\\\].)*)\"|\u0027([^\u0027]*)\u0027"; "g") | .captures[] | .string // empty | gsub("[`\\\\](?<q>[\"\u0027])"; "\(.q)"))
+  else (calls | after_lang | inline | said), (feeds(reads_code) | said), written_scripts end;
+
+def in_hooks($dirs): test("^([^\n]*/)?(\\.git/hooks|\\.githooks|\\.husky)(/[^\n]*)?$"; "i")
+  or (ascii_downcase | sub("^(\\./)+"; "") | . as $p | any($dirs[]; . as $d | $p == $d or ($p | startswith($d + "/"))));
+def literal($dirs): (gsub("[\\\\/]+"; "/")) as $p
+  | if $p | in_hooks($dirs) then "\u0002"
+    elif ($p | test("^\\s*>")) and ($p | sub("^\\s*>+\\s*"; "") | in_hooks($dirs)) then "\u0003,\u0002" # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    elif test("^(?=.*[wax+])[rwxabt+]{1,4}(:[^\n]*)?$|^\\s*(\\+?>{1,2}|\\+<)") then "\u0003" # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    elif test("^(cp|mv|ln|install|rsync|tee)$") then "\u0005"
+    else "\u0004" end;
+def outline($dirs): [match("\"{3}.*?\"{3}|\u0027{3}.*?\u0027{3}|(?:\\A|(?<=[\\s;{}(),]))(?:#|//)[^\n]*|/\\*.*?\\*/|\"(?:[^\"\\\\\n]|\\\\.)*\"|\u0027(?:[^\u0027\\\\\n]|\\\\.)*\u0027|`(?:[^`\\\\]|\\\\.)*`|[^\"\u0027`#/]+|."; "gp") | .string # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | if test("^(\"{3}|\u0027{3})") and length > 5 then .[3:-3] | literal($dirs)
+    elif test("^[\"\u0027`]") and length > 1 then .[1:-1] | literal($dirs)
+    elif test("^(#|//|/\\*)") then " "
+    else gsub("[\u0002-\u0005]"; " ") | ascii_downcase end] | join("");
+
+def args: "(?:[^()\u0002]|\\([^()]*\\))*";
+def names: [match("(?:\\A|[\n;{])[ \t]*(?:(?:const|let|var|my|our|export)\\s+)*([$@]?[a-z_]\\w*)(?:\\s*:\\s*[\\w.]+)?\\s*=(?![=>~])\\s*([^\n;]*)"; "g") | .captures | map(.string)] # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | group_by(.[0])[] | select(all(.[]; .[1] | test("^\u0002\\s*$"))) | .[0][0]; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def fold: gsub("\\b[rfbu]{1,2}(?=\u0002)"; "") # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | gsub("\u0002\\s*\\.\\s*(?:joinpath|resolve|absolute|expanduser|with_name|with_suffix|as_posix|tostring)\\((?:[^()]|\\([^()]*\\))*\\)"; "\u0002") # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | gsub("(?<![\\w.])(?:new\\s+)?(?:\\w+(?:\\([^()]*\\))?\\.)*(?:pathname\\.new|(?:pure)?(?:posix|windows)?path|join|joinpath|resolve|abspath|realpath|expanduser|expand_path|normpath|normalize|fspath|str|catfile)\\(" + args + "\u0002(?!\\s*\\.\\s*\\w)(?:[^()]|\\([^()]*\\))*\\)"; "\u0002") # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | gsub("\u0002\\s*(?:[/+]\\s*(?:[\u0003-\u0005]|[\\w.$]+(?:\\([^()]*\\))?)|\\.\\s*(?:[\u0003-\u0005]|\\$\\w+))"; "\u0002") # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | gsub("(?:(?:(?<![\\w.$])[\\w.$]+(?:\\([^()]*\\)|\\[[^\\[\\]]*\\])*|[\u0003-\u0005])\\s*[/+]|(?:\\$\\w+|[\\w.]+\\([^()]*\\)|[\u0003-\u0005])\\s*\\.)\\s*\u0002(?!\\s*\\.\\s*\\w)"; "\u0002") # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | gsub("(?<![\\w\\])])\\(\\s*\u0002\\s*\\)"; "\u0002") # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | reduce names as $n (.; gsub("(?<![\\w.$@])" + ($n | gsub("\\$"; "\\$")) + "(?!\\w|\\s*=(?!=))"; "\u0002")); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def folded($left): . as $was | fold | if . == $was or $left == 0 then . else folded($left - 1) end;
+
+def writes:
+  "(?:\\s*\\(\\s*|[ \t]+)" as $open | "(?:[^(),;]|\\((?:[^()]|\\([^()]*\\))*\\))*,\\s*" as $first | "\\s*(?:[,)\n;}]|$)" as $end # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | test([
+      "(?<!\\w)f?open(?:sync)?" + $open + "(?:\\w+\\s*=\\s*)?\u0002\\s*,(?:[^();]|\\([^()]*\\))*?(?:\u0003|\\bo_(?:wr|rdwr|creat|append|trunc))", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "(?<!\\w)open\\b[^;\n]*?\u0003\\s*,\\s*\u0002", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "\u0002\\s*\\.\\s*open\\((?:[^()]|\\([^()]*\\))*?\u0003", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "\u0002\\s*\\.\\s*(?:write|binwrite|write_text|write_bytes|touch|symlink_to|hardlink_to|link_to)\\(", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "\\.\\s*(?:rename|replace|copy|copy_into|move|move_into|symlink_to|hardlink_to|link_to)\\(\\s*(?:target\\s*=\\s*)?\u0002\\s*\\)", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "(?<!\\w)(?:(?:write|append|output)(?:text)?file|createwritestream|file_put_contents|touch|(?:write|append)all(?:text|lines|bytes))(?:sync)?" + $open + "\u0002" + $end, # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "(?<!\\w)(?:file|io|bun)\\.(?:bin)?write" + $open + "\u0002\\s*,", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "(?<!\\w)(?:copy(?:2|file|tree|_file|_entry)?|cp(?:_r)?|mv|move|renames?|install|(?:sym|hard)?link|ln(?:_sf?)?|os\\.replace)(?:sync)?" + $open + $first + "(?:\\w+\\s*=\\s*)?\u0002" + $end, # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "(?<!\\w)(?:(?:sym|hard)?link|ln_sf?)(?:sync)?" + $open + "\u0002\\s*,", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "\\bprintf?\\b[^;\n}]*>\\s*\u0002", # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      "\u0005\\s*,(?:\\s*\\[)?[^\\[\\]]*\u0002\\s*\\]" # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    ] | join("|"));
+def program_writes_hooks: ($hooks | split("\n") | map(select(. != ""))) as $dirs | any(programs; outline($dirs) | contains("\u0002") and (folded(30) | writes));
+
+if $mode == "find" then $ARGS.positional | listed
+elif $mode == "xargs" then piped
+else program_writes_hooks end

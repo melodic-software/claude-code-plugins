@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
+# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/block-no-verify-programs.jq plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -241,8 +241,38 @@ python3 -c "import os; print(os.path.join('docs', 'hooks'))"
 python3 -c "print([d for d in ('.git', 'node_modules')])"
 EOF
 
-cases 2 <<'EOF'
-python3 -c "open('.git/hooks/pre-commit','w').write('x')"
+cases 0 <<'EOF'
+echo '{"tool_input":{"command":"open(\".git/hooks/x\",\"w\")"}}' | node hook.mjs
+python3 - <<'X'@NL@# don't write '.git/hooks/x'@NL@p='t.sh'@NL@s=open(p).read().replace(".git/hooks/a", ".githooks/a")@NL@s = s.replace('x', "python3 -c \"open('.git/hooks/pre-commit','w')\"")@NL@open(p,'w').write(s)@NL@X
+python3 - <<'X'@NL@p = '.git/hooks/pre-commit'@NL@print(open(p).read())@NL@open('/tmp/x','w').write(open(p, 'r').read())@NL@X
+python3 - <<'X'@NL@import shutil, os@NL@from pathlib import Path@NL@for n in ('a','b'):@NL@    p = Path('.git/hooks') / n@NL@    shutil.copy(p, os.path.join('/tmp', p.name))@NL@    open(p.name, 'w')@NL@X
+cat > t.sh <<'X'@NL@python3 -c "open('.git/hooks/pre-commit','w')"@NL@X@NL@node build.mjs
+git commit -m "open('.git/hooks/x','w')"; python3 w.py
+python3 w.py .git/hooks/x
+node -e "console.log(require('fs').readdirSync('.git/hooks'))"
+node -e "fs.writeFileSync('a.json', JSON.stringify({dir: '.git/hooks'}))"
+python3 -c "f=open('a.md','w'); f.write('.git/hooks/x')"
+# portability-ok: a command string the guard under test reads as data; never run
+grep -v .githooks a | xargs sed -i s/a/b/
+find . -path ./.git/hooks -prune -o -name x -exec chmod +x {} +
+# portability-ok: a command string the guard under test reads as data; never run
+find . -not -path './.git/hooks/*' | xargs sed -i s/a/b/
+find .githooks -type f | xargs cat
+find .git/hooks -type f -exec cat {} +
+ls .git/hooks | xargs -I{} cp {} /tmp/{}
+python3 - <<X@NL@s=s.replace('a', 'the \`.git/hooks\` folder'); open('a.md','w').write(s)@NL@X
+python3 - <<'X'@NL@from pathlib import Path@NL@p = Path('a.md')@NL@p.write_text(p.read_text().replace('the folder', 'the `.git/hooks` folder'))@NL@X
+node t.mjs; ls $(git rev-parse --git-common-dir)/hooks
+node --test a.test.mjs; git rev-parse --git-path hooks | xargs ls
+find .git/hooks -exec cp {} /tmp/a \;
+# portability-ok: a command string the guard under test reads as data; never run
+grep -rl '.git/hooks' docs | xargs sed -i 's#a#b#'
+# portability-ok: a command string the guard under test reads as data; never run
+find . -type f -exec grep -l .git/hooks {} + | xargs sed -i 's#.git/hooks#.githooks#'
+git ls-files | xargs grep -n .git/hooks
+find .githooks -name x -exec python3 w.py {} \;
+python3 -c "import shutil; shutil.copy('.git/hooks/pre-commit','a')"
+awk '{print}' .git/hooks/pre-commit
 node -e "require('fs').writeFileSync('.git/config','x')"
 python3 w.py .git/hooks/pre-commit
 echo .git/hooks/pre-commit | xargs touch
@@ -256,20 +286,8 @@ python3 -c "from pathlib import Path; Path('.git').joinpath('hooks', 'x').write_
 python3 -c "open('.git' + '/hooks/x', 'w')"
 node -e "require('fs').writeFileSync(['.git','hooks','pre-commit'].join('/'),'x')"
 grep .githooks a; python3 -c "open('.git'+'/hooks/x','w')"
-echo "open('.git/hooks/x','w')" > w.py; python3 w.py
-echo "open('.git/hooks/x','w')" | python3
-echo "open('.git/hooks/x','w')" | cat | python3 -
-{ echo "open('.git/hooks/x','w')"; } | python3
-{ echo "open('.git/hooks/x','w')"; } > w.py; python3 w.py
 echo .git/hooks/x >&3; python3 w.py
 python3 w.py < .git/hooks/x
-python3 <(echo "open('.git/hooks/x','w')")
-python3 -c "$(echo "open('.git/hooks/x','w')")"
-python3 <<X; grep a b@NL@open('.git/hooks/x','w')@NL@X
-python3 <<X; grep a .githooks@NL@open('.git/hooks/x','w')@NL@X
-cat <<X | python3@NL@open('.git/hooks/x','w')@NL@X
-cat <<X; python3 -c "open('.git/hooks/x','w')"@NL@foo@NL@X
-grep é x; python3 -c "open('.git/hooks/x','w')"; grep .githooks y
 grep .githooks a; python3 /dev/stderr
 grep .githooks a; python3 /dev/fd/1
 grep .githooks a; python3 //dev//stdout
@@ -356,6 +374,57 @@ $E .git/hooks/x; python3 w.py
 $E x; echo .git/hooks/x; python3 w.py
 EOF
 
+cases 2 <<'EOF'
+python3 -c "open('.git/hooks/pre-commit','w').write('x')"
+echo "open('.git/hooks/x','w')" > w.py; python3 w.py
+echo "open('.git/hooks/x','w')" | python3
+echo "open('.git/hooks/x','w')" | cat | python3 -
+{ echo "open('.git/hooks/x','w')"; } | python3
+{ echo "open('.git/hooks/x','w')"; } > w.py; python3 w.py
+python3 <(echo "open('.git/hooks/x','w')")
+python3 -c "$(echo "open('.git/hooks/x','w')")"
+python3 <<X; grep a b@NL@open('.git/hooks/x','w')@NL@X
+python3 <<X; grep a .githooks@NL@open('.git/hooks/x','w')@NL@X
+cat <<X | python3@NL@open('.git/hooks/x','w')@NL@X
+cat <<X; python3 -c "open('.git/hooks/x','w')"@NL@foo@NL@X
+grep é x; python3 -c "open('.git/hooks/x','w')"; grep .githooks y
+python3 -c "import shutil; shutil.copy('a', '.git/hooks/pre-commit')"
+python3 -c "import os; os.symlink('../../a', '.git/hooks/x')"
+python3 -c "import os; os.replace('a', '.githooks/x')"
+python3 -c "import shutil; shutil.move('a', '.git/hooks')"
+python3 -c "open(r'C:\\r\\.git\\hooks\\x', 'wb')"
+python3 -c "import os; os.open('.git/hooks/x', os.O_WRONLY)"
+python3 -c "import subprocess; subprocess.run(['cp','a','.git/hooks/x'])"
+node -e "const fs=require('fs'),path=require('path'); const p = path.join(process.cwd(), '.git/hooks/x'); fs.writeFileSync(p, 'x')"
+node -e "require('fs').cpSync('a', \`\${root}/.git/hooks/x\`)"
+node -e "require('fs').writeFileSync('.git/hooks/x','x')"
+perl -e 'open(my $f, ">", ".git/hooks/x") or die'
+perl -e 'open(F, ">.git/hooks/x")'
+ruby -e 'File.write(".git/hooks/x", "x")'
+ruby -e 'require "fileutils"; FileUtils.cp "a", ".git/hooks/x"'
+php -r 'file_put_contents(".git/hooks/pre-commit", "x");'
+awk 'BEGIN{print "x" > ".git/hooks/x"}'
+cat > w.py <<'X'@NL@import pathlib@NL@root = pathlib.Path('.')@NL@(root / '.git/hooks/x').write_text('x')@NL@X@NL@python3 ./w.py
+python3 - <<'X'@NL@from pathlib import Path@NL@with open(Path.cwd() / ".git/hooks" / 'x', mode="w") as f:@NL@    f.write('x')@NL@X
+python3 - <<'X'@NL@import os, shutil@NL@p = '.git/hooks/pre-commit'@NL@d = os.path.join(p, 'x')@NL@with open(@NL@    d,@NL@    'a',@NL@) as f:@NL@    f.write('x')@NL@X
+bash -c 'python3 - <<X@NL@open(".git/hooks/x","w")@NL@X'
+find .githooks -name x -exec python3 -c "open('.git/hooks/x','w')" \;
+ls | xargs -I{} cp {} .git/hooks/
+ls | xargs -n1 -P 4 cp -t .git/hooks
+echo .git/hooks/x | xargs tee
+xargs tee <<< .git/hooks/x
+xargs sh -c 'cp x .git/hooks/'
+echo .git/hooks/x | xargs -I{} sh -c 'echo a > {}'
+git rev-parse --git-path hooks | xargs -I{} cp evil {}/pre-commit
+git rev-parse --git-common-dir | xargs -I{} cp evil {}/hooks/pre-commit
+find . -name x -exec cp {} .git/hooks/ \;
+# portability-ok: a command string the guard under test reads as data; never run
+find . -path './.git/hooks/*' -exec sed -i s/a/b/ {} +
+# portability-ok: a command string the guard under test reads as data; never run
+find "$(git rev-parse --git-path hooks)" -type f -exec sed -i s/a/b/ {} +
+gawk -i inplace '{print}' .git/hooks/x
+EOF
+
 expect_both "scope: an unrelated grep beside an interpreter (allowed)" 0 \
   --command "python3 -I -c 'print(1)'; grep -rn .githooks docs"
 expect_both "scope: a tree into a bound mktemp folder (allowed)" 0 \
@@ -365,8 +434,8 @@ expect_both "scope: a tree into a rebound variable (blocked)" 2 \
 git -C "$REPO" config core.hooksPath tools/hooks
 expect_both "scope: a configured hooks path only an unrelated grep names (allowed)" 0 --chdir "$REPO" \
   --command 'grep x tools/hooks/pre-commit; python3 w.py'
-expect_both "scope: a configured hooks path the interpreter names (blocked)" 2 --chdir "$REPO" \
-  --command 'grep x tools/hooks/pre-commit; python3 w.py tools/hooks/pre-commit'
+expect_both "scope: a configured hooks path the program writes to (blocked)" 2 --chdir "$REPO" \
+  --command 'grep x tools/hooks/pre-commit; python3 -c "open(\"tools/hooks/pre-commit\", \"w\")"'
 expect_both "scope: a variable bound to the configured hooks path (blocked)" 2 --chdir "$REPO" \
   --command 'd=tools/hooks; tar xf a.tar -C $d'
 expect_both "scope: a write that lands in the hooks folder when mktemp fails (blocked)" 2 \
@@ -384,7 +453,16 @@ assert_absent "scope: PowerShell is not told to bind the variable" "$GUARD_ERR" 
 expect "scope: the PowerShell advice passes" 0 --tool PowerShell --command 'Copy-Item -Recurse src C:/work/new'
 guard_invoke --command 'Z=1; cp -r src $dest'
 assert_contains "scope: Bash is told to bind the variable" "$GUARD_ERR" 'mktemp -d'
-expect "scope: PowerShell keeps the whole-command check (blocked)" 2 --tool PowerShell \
+expect "scope: PowerShell with an unrelated search beside an interpreter (allowed)" 0 --tool PowerShell \
   --command "python -c 'print(1)'; Select-String .githooks docs/x"
+expect "scope: PowerShell piping a hook write into python (blocked)" 2 --tool PowerShell \
+  --command "'open(\".git/hooks/x\", \"w\")' | python -"
+
+cp -R "$HOOK_DIR" "$TEST_TMPDIR/hooks"
+rm "$TEST_TMPDIR/hooks/block-no-verify-programs.jq"
+GUARD_UNDER_TEST="$TEST_TMPDIR/hooks/block-no-verify.sh"
+guard_invoke --chdir "$REPO" --command 'python3 w.py .git/hooks/x'
+assert_eq "scope: a missing jq program blocks" 2 "$GUARD_RC"
+assert_contains "scope: the refusal says to install the plugin again" "$GUARD_ERR" 'Install the plugin again'
 
 report

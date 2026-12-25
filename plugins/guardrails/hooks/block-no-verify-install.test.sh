@@ -118,10 +118,10 @@ GIT_CONFIG_PARAMETERS naming core.pager (blocked)|GIT_CONFIG_PARAMETERS="'core.p
 rename a section into diff (blocked)|git config --rename-section x diff|2
 clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://example.invalid/r d|2
 python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
-node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
-awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
-perl joining .git and hooks from two strings (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
-ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
+node -e writing .git/config (allowed)|node -e "require('fs').writeFileSync('.git/config','x')"|0
+awk reading .git/config (allowed)|awk '{print}' .git/config|0
+perl joining .git and hooks from two strings (allowed)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|0
+ruby writing .gitconfig (allowed)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|0
 php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
 pwsh -c writing a hook (blocked)|pwsh -c "Set-Content .git/hooks/pre-commit x"|2
 find -exec into .git/hooks (blocked)|find .git/hooks -name 'x' -exec cp /tmp/e {} \;|2

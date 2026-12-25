@@ -213,7 +213,7 @@ check_segment() {
   shell_c_words_to SHELL_C_WORDS "$@"
   if hook::shell_c_operand "${SHELL_C_WORDS[@]}"; then
     local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || SEG_HOME_REPOINT))
-    hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
+    shell_text_segments "$HOOK_SHELL_C_OPERAND" check_segment
     return 0
   fi
   if pwsh_runs_git "${SHELL_C_WORDS[@]}"; then

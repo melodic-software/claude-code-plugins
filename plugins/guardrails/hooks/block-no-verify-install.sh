@@ -490,29 +490,30 @@ source_scope() {
   source "$_HOOK_SELF/block-no-verify-scope.sh" 2>/dev/null
 }
 
-opaque_writer_check() {
-  local cmd="$1" a
+SHELL_TEXT=""
+shell_text_segments() {
+  local SHELL_TEXT="$1"
+  hook::bash_parse_segments "$1" "$2"
+}
+
+launched_code_check() {
+  local cmd="$1" text="${SHELL_TEXT:-$COMMAND}"
   shift
   case "$cmd" in
-    python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell | xargs) ;;
-    find)
-      local exec_action=0
-      for a; do
-        case "$a" in
-          -exec | -execdir | -ok | -okdir)
-            exec_action=1
-            break
-            ;;
-          *) ;;
-        esac
-      done
-      ((exec_action)) || return 0
+    python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell)
+      source_scope || return 0
+      program_writes_hooks "$text" &&
+        block "hooks-dir-write" \
+          "BLOCKED: this command hands $cmd a program that writes into a git hooks directory. Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
+      [[ "$cmd" == p*w*sh* && "$TOOL_NAME" != PowerShell ]] || return 0
+      while (($#)) && [[ "${1,,}" != -c* ]]; do shift; done
+      (($# < 2)) || ps_write_check "${*:2}"
       ;;
-    *) return 0 ;;
+    xargs) source_scope && xargs_check "$text" "$@" ;;
+    find) source_scope && find_check "$text" "$@" ;;
+    *) ;;
   esac
-  source_scope && interpreter_clear && return 0
-  block "hooks-dir-write" \
-    "BLOCKED: $cmd runs code this hook cannot follow, and text that can reach it names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
+  return 0
 }
 
 # https://www.gnu.org/software/coreutils/manual/html_node/Target-directory.html and https://download.samba.org/pub/rsync/rsync.1
@@ -741,7 +742,7 @@ file_write_check() {
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
   args=("${w[@]:i+1}")
-  opaque_writer_check "$cmd" ${args[@]+"${args[@]}"}
+  launched_code_check "$cmd" ${args[@]+"${args[@]}"}
   case "$cmd" in
     cd | pushd | popd)
       kind=""
@@ -795,6 +796,10 @@ file_write_check() {
       done
       ((inplace)) || return 0
       inplace_targets "$cmd" ${args[@]+"${args[@]}"}
+      ;;
+    awk | gawk)
+      [[ " ${args[*]-} " == *' -i inplace '* ]] || return 0
+      for a in "${args[@]}"; do write_target "$a"; done
       ;;
     curl | wget)
       # https://curl.se/docs/manpage.html#-o and https://www.gnu.org/software/wget/manual/wget.html#Download-Options
@@ -873,7 +878,7 @@ ps_statement() {
   cmd="${cmd##*[\\/]}"
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
-  opaque_writer_check "$cmd"
+  launched_code_check "$cmd"
   for ((i = 1; i < ${#a[@]}; i++)); do
     t="${a[i]//[\'\"]/}"
     [[ "$t" =~ $redir_any_re ]] && {
