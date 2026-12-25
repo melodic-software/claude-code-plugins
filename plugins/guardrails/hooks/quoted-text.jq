@@ -27,10 +27,41 @@ def runs_local_text: IN("make", "just", "su", "runuser", "chroot", "script", "tm
 def runs_remote_text: IN("ssh", "docker", "podman", "kubectl");
 def copies: IN("cp", "mv", "ln", "install", "rsync");
 
+def env_split_words:
+  [splits("([[:space:]]|\\\\[tnvfr_])+") | select(. != "") | gsub("^['\"]|['\"]$"; "")];
+def launcher_valued($k):
+  if $k == "env" then test("^(-[uC]|--(unset|chdir))$")
+  elif $k | IN("sudo", "doas") then test("^-[ugCDhprtTU]$|^--(user|group|close-from|chdir|host|prompt|role|type|other-user)$")
+  elif $k == "timeout" then test("^(-[ks]|--(kill-after|signal))$")
+  elif $k == "nice" then test("^(-n|--adjustment)$")
+  elif $k == "ionice" then test("^-[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
+  elif $k == "stdbuf" then test("^(-[ioe]|--(input|output|error))$")
+  elif $k == "exec" then . == "-a"
+  else false end;
 def past_launcher:
-  if (.[0] // "" | kind | is_launcher) then
-    .[1:] | until(length == 0 or (.[0] | test("^(-|[0-9.]+[smhd]?$|[A-Za-z_][A-Za-z0-9_]*=)") | not); .[1:]) | past_launcher
-  else . end;
+  (.[0] // "" | kind) as $k
+  | if ($k | is_launcher) then
+      .[1:]
+      | until(length == 0
+          or .[0] == "--"
+          or ($k == "env" and (.[0] | test("^-[^-]*S|^--split-string(=|$)")))
+          or (.[0] | test("^(-|[0-9.]+[smhd]?$|[A-Za-z_][A-Za-z0-9_]*=)") | not);
+          if (.[0] | launcher_valued($k)) then .[2:] else .[1:] end)
+      | if .[0] == "--" then .[1:] | past_launcher
+        elif $k == "env" and length > 0 and (.[0] | test("^-[^-]*S|^--split-string(=|$)")) then
+          (if (.[0] | test("^--split-string=")) then
+             ((.[0] | sub("^--split-string="; "")) | env_split_words) + .[1:]
+           elif (.[0] | test("^-[^-]*S.+")) then
+             ((.[0] | sub("^-[^-]*S"; "")) | env_split_words) + .[1:]
+           else
+             ((.[1] // "") | env_split_words) + .[2:]
+           end)
+          | until(length == 0 or .[0] == "--" or (.[0] | test("^(-|[A-Za-z_][A-Za-z0-9_]*=)") | not);
+              if (.[0] | launcher_valued("env")) then .[2:] else .[1:] end)
+          | if .[0] == "--" then .[1:] else . end
+          | past_launcher
+        else past_launcher end
+    else . end;
 def words: [(.Args // [])[] | text] | past_launcher;
 def shell_at:
   if (.[0] // "" | IN("source", ".", "trap", "crontab", "at", "batch")) then 0 else map(kind | is_shell) | index(true) end;

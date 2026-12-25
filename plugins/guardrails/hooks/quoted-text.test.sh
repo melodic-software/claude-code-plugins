@@ -350,5 +350,12 @@ judge 0 'allowed: Python f-string calling xs.remove(1) and suite.run()' $'python
 judge 0 'allowed: unseen Python heredoc before soft pyf heredoc keeps soft scope' $'python3 - <<\'A\' < in.py\nprint("ok")\nA\ncat > a.py <<\'B\'\nimport shutil\nshutil.rmtree(folder)\nB\npython3 a.py'
 CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running git.exe credential fill when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\ngit.exe credential fill\nE\nbash a.sh'
 judge 2 'refused: long script calling pulls/$N/merge API endpoint' "cat > a.sh <<'E'"$'\n'"$words"$'\ngh api repos/o/r/pulls/$N/merge\nE\nbash a.sh'
+judge 2 'refused: env -S splitting bash consumer on written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -S \'bash a.txt\''
+judge 2 'refused: env --split-string with leading var assignment running bash' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv --split-string=\'FOO=1 bash a.txt\''
+judge 2 'refused: env -S with \\_ space escape running bash' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -S \'bash\\_a.txt\''
+judge 2 'refused: env -S splitting python3 consumer on written heredoc' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\nenv -S \'python3 a.txt\''
+judge 2 'refused: env -u valued option before bash consumer on written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -u FOO bash a.txt'
+judge 2 'refused: env -S with inner -u FOO before python3 consumer' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\nenv -S \'-u FOO python3 a.txt\''
+judge 2 'refused: env -S with inner -i before python3 consumer' $'cat > a.txt <<\'E\'\nimport shutil; shutil.rmtree("/")\nE\nenv -S \'-i python3 a.txt\''
 
 report
