@@ -2,6 +2,8 @@
 # test-scope: scripts/pre-push-branch-checks.sh scripts/check-changelog-fragments.sh scripts/check-changelog-parity.sh
 # test-scope: scripts/sync-plugin-options-docs.py scripts/generate-marketplace.mjs
 # test-scope: scripts/generate-catalog.mjs scripts/generate-cheatsheet.mjs scripts/cheatsheet-config.mjs scripts/lib/*
+# test-scope: scripts/check-vocabulary.py scripts/vocabulary-senses.json scripts/check-shell-portability.sh scripts/shell-portability-tokens.txt
+# test-scope: scripts/check-fixture-git-isolation.sh scripts/check-pipefail-grep-q.sh scripts/pipefail-grep-q-baseline.txt
 # test-scope: lefthook.yml
 set -uo pipefail
 
@@ -97,6 +99,8 @@ if ! { git_test_config "$f" update-ref refs/heads/main "$REAL_HEAD" &&
   test_harness::report || exit 1
 fi
 cp "$HOOK" "$f/scripts/pre-push-branch-checks.sh"
+cp "$SELF_DIR/lib/pre-push-extra-checks.sh" "$f/scripts/lib/pre-push-extra-checks.sh"
+cp "$SELF_DIR/check-fixture-git-isolation.sh" "$f/scripts/check-fixture-git-isolation.sh"
 git_test_config "$f" add -A && git_test_config "$f" commit -q --allow-empty -m hook &&
   git_test_config "$f" update-ref refs/remotes/origin/main HEAD &&
   git_test_config "$f" checkout -q -B topic main
@@ -173,6 +177,39 @@ if [[ -n "${ref_ms:-}" ]]; then
   else
     fail "a push over its ${DEADLINE_DESK_MS} ms budget did not warn with the time split by phase: $out"
   fi
+fi
+
+git_test_config "$f" checkout -q -f -B topic-diff main
+printf '\n# timing probe\n' >>"$f/scripts/lib/pre-push-extra-checks.sh"
+cat >"$f/scripts/timing-probe.test.sh" <<'SH'
+#!/usr/bin/env bash
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
+echo ok
+SH
+chmod +x "$f/scripts/timing-probe.test.sh"
+git_test_config "$f" add scripts/lib/pre-push-extra-checks.sh scripts/timing-probe.test.sh
+git_test_config "$f" commit -qm "test: representative non-empty pre-push diff"
+target=topic-diff
+push_line_diff() { printf 'refs/heads/topic-diff %s refs/heads/topic-diff %s\n' "$(git -C "$f" rev-parse HEAD)" "$ZERO"; }
+diff_runs=()
+diff_left=""
+for ((r = 0; r < ROUNDS; r++)); do
+  t0="$(now_ms)"
+  diff_err="$(cd "$f" && push_line_diff | env -u PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+  diff_rc=$?
+  t1="$(now_ms)"
+  diff_runs+=($((t1 - t0)))
+  if ((diff_rc != 0)) || [[ "$diff_err" == *"is left to CI (over the "* ]]; then
+    diff_left="$diff_err"
+  fi
+done
+diff_med="$(median "${diff_runs[@]}")"
+diff_limit="${deadline_ms:-$DEADLINE_DESK_MS}"
+if [[ -z "$diff_left" ]] && ((diff_med <= diff_limit)); then
+  ok "non-empty .sh + .test.sh diff ran all pre-push extra checks in ${diff_med} ms (within ${diff_limit} ms deadline, none left to CI)"
+else
+  fail "non-empty .sh + .test.sh diff took ${diff_med} ms (limit ${diff_limit} ms) or left checks to CI: $diff_left"
 fi
 
 test_harness::report

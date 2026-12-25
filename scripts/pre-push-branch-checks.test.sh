@@ -57,6 +57,8 @@ snapshot() {
     git_test_config "$dir" symbolic-ref HEAD refs/heads/main &&
     git_test_config "$dir" read-tree -u --reset HEAD || return 1
   cp "$HOOK" "$dir/scripts/pre-push-branch-checks.sh"
+  cp "$SELF_DIR/lib/pre-push-extra-checks.sh" "$dir/scripts/lib/pre-push-extra-checks.sh"
+  cp "$SELF_DIR/check-fixture-git-isolation.sh" "$dir/scripts/check-fixture-git-isolation.sh"
   git_test_config "$dir" add -A && git_test_config "$dir" commit -q --allow-empty -m hook &&
     git_test_config "$dir" update-ref refs/remotes/origin/main HEAD
 }

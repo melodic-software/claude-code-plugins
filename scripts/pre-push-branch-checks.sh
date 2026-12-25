@@ -24,6 +24,10 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 0
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 0
 # shellcheck source=lib/generated-checks.sh
 . "$SCRIPT_DIR/lib/generated-checks.sh" || exit 0
+# shellcheck source=lib/shell-portability-scope.sh
+. "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 0
+# shellcheck source=lib/pre-push-extra-checks.sh
+. "$SCRIPT_DIR/lib/pre-push-extra-checks.sh" || exit 0
 gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="${0##*/}"
 pushed_to="${1:-origin}"
@@ -124,27 +128,38 @@ if ((changes_dirty)); then
 fi
 
 declare -A need=()
+declare -a all_changed=()
 declare -a changed_py=()
 declare -a changed_sh=()
 declare -a changed_node_tests=()
+declare -a changed_vocab=()
+declare -a changed_portability=()
+declare -a changed_tests=()
 pipefail_full=0
+need_whole_tree=0
+need_file_scoped=0
 mark_checks() {
   local p="$1" stem ext
+  all_changed+=("$p")
+  need["sync-manifest-guard"]=1
   case "$p" in
     *.py)
       if [[ -f "$p" ]]; then
         changed_py+=("$p")
         need["ruff"]=1
+        need_file_scoped=1
       fi
       ;;
     scripts/check-pipefail-grep-q.sh | scripts/lib/pipefail-grep-q-lexer.awk | scripts/pipefail-grep-q-baseline.txt)
       need["pipefail-grep-q"]=1
       pipefail_full=1
+      need_whole_tree=1
       ;;
     *.sh)
       if [[ -f "$p" && -r "$p" ]]; then
         changed_sh+=("$p")
         need["pipefail-grep-q"]=1
+        need_file_scoped=1
       fi
       ;;
     *) ;;
@@ -154,6 +169,7 @@ mark_checks() {
       if [[ -f "$p" ]]; then
         changed_node_tests+=("$p")
         need["node-suite-wrappers"]=1
+        need_file_scoped=1
       fi
       ;;
     *.test.sh)
@@ -163,16 +179,44 @@ mark_checks() {
           if [[ -f "${stem}.test.${ext}" ]]; then
             changed_node_tests+=("${stem}.test.${ext}")
             need["node-suite-wrappers"]=1
+            need_file_scoped=1
           fi
         done
       fi
       ;;
     *) ;;
   esac
+  if pre_push_extra::is_vocab_candidate "$p"; then
+    changed_vocab+=("$p")
+    need["vocabulary"]=1
+    need_file_scoped=1
+  fi
+  if pre_push_extra::is_skill_size_trigger "$p"; then
+    need["skill-size-ratchets"]=1
+    need_whole_tree=1
+  fi
+  if pre_push_extra::is_portability_candidate "$p"; then
+    changed_portability+=("$p")
+    need["shell-portability"]=1
+    need_file_scoped=1
+  fi
+  if pre_push_extra::is_fixture_isolation_candidate "$p"; then
+    changed_tests+=("$p")
+    need["fixture-git-isolation"]=1
+    need_file_scoped=1
+  fi
+  local -A _gen_marks=()
   case "$p" in
-    scripts/pre-push-branch-checks.sh) generated_checks::mark_all need ;;
-    *) generated_checks::mark need "$p" ;;
+    scripts/pre-push-branch-checks.sh) generated_checks::mark_all _gen_marks ;;
+    *) generated_checks::mark _gen_marks "$p" ;;
   esac
+  if ((${#_gen_marks[@]} > 0)); then
+    local _gm
+    for _gm in "${!_gen_marks[@]}"; do
+      need["$_gm"]=1
+    done
+    need_whole_tree=1
+  fi
 }
 
 diff_file="$(mktemp "${TMPDIR:-/tmp}/pre-push-diff.XXXXXX")" || diff_file=""
@@ -184,14 +228,22 @@ else
   generated_checks::mark_all need
   need["pipefail-grep-q"]=1
   pipefail_full=1
+  need_whole_tree=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"
 
 ((${#need[@]})) || exit "$blocked"
 
-if [[ -n "$(git status --porcelain -z --untracked-files=normal 2>/dev/null | tr -d '\0')" ]]; then
-  echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
-  exit "$blocked"
+if ((need_whole_tree)); then
+  if [[ -n "$(git status --porcelain -z --untracked-files=normal 2>/dev/null | tr -d '\0')" ]]; then
+    echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
+    exit "$blocked"
+  fi
+elif ((need_file_scoped && ${#all_changed[@]} > 0)); then
+  if [[ -n "$(git status --porcelain -z --untracked-files=normal -- "${all_changed[@]}" 2>/dev/null | tr -d '\0')" ]]; then
+    echo "$self: the working tree has uncommitted changes, so the whole-branch checks are left to CI." >&2
+    exit "$blocked"
+  fi
 fi
 
 parity() {
@@ -284,8 +336,30 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
 
-names=(changelog-parity plugin-options-docs marketplace catalog cheatsheet ruff pipefail-grep-q node-suite-wrappers)
-declare -A tools=(["plugin-options-docs"]=python3 ["marketplace"]=node ["catalog"]=node ["cheatsheet"]=node)
+names=(
+  changelog-parity
+  plugin-options-docs
+  marketplace
+  catalog
+  cheatsheet
+  ruff
+  pipefail-grep-q
+  node-suite-wrappers
+  vocabulary
+  skill-size-ratchets
+  shell-portability
+  sync-manifest-guard
+  fixture-git-isolation
+)
+declare -A tools=(
+  ["plugin-options-docs"]=python3
+  ["marketplace"]=node
+  ["catalog"]=node
+  ["cheatsheet"]=node
+  ["vocabulary"]=python3
+  ["skill-size-ratchets"]=python3
+  ["sync-manifest-guard"]=jq
+)
 declare -A fixes=(
   ["changelog-parity"]="fix the CHANGELOG or version finding, then re-run scripts/check-changelog-parity.sh --check; CHANGELOG_PARITY_COLLISIONS=advisory scripts/check-changelog-parity.sh --check-bump $default; scripts/check-changelog-parity.sh --check-preserved $default; scripts/check-changelog-parity.sh --check-order"
   ["plugin-options-docs"]="python3 scripts/sync-plugin-options-docs.py"
@@ -295,6 +369,11 @@ declare -A fixes=(
   ["ruff"]="change the code at each place above (a noqa, a per-file ignore or an exclude is not a fix), then re-run scripts/run-ruff.sh check --force-exclude <paths>"
   ["pipefail-grep-q"]="rewrite each piped early-exit grep as grep ... <<<\"\$v\" or grep ... < <(producer), then re-run scripts/check-pipefail-grep-q.sh"
   ["node-suite-wrappers"]="add a sibling .test.sh wrapper (running node scripts/node-test.mjs), place the suite under a package in scripts/outside-node-packages.txt or scripts/node-subprojects.txt, or add an exclusion in scripts/outside-node-exclusions.txt; then re-run scripts/plan-test-lanes.sh --base $default"
+  ["vocabulary"]="replace each retired vocabulary sense above (see scripts/vocabulary-senses.json), then re-run python3 -I scripts/check-vocabulary.py <paths>"
+  ["skill-size-ratchets"]="trim the oversized skill or spoke file (or update its baseline only when justified), then re-run scripts/check-skill-size-ratchets.sh --check"
+  ["shell-portability"]="rewrite each GNU-only construct above for BSD/macOS compatibility (see scripts/shell-portability-tokens.txt), then re-run scripts/check-shell-portability.sh --paths <paths>"
+  ["sync-manifest-guard"]="revert consumer edits to standards-managed files and make the change upstream in melodic-software/standards (distribution/sync-manifest.yml)"
+  ["fixture-git-isolation"]="clear inherited git env (unset GIT_DIR GIT_WORK_TREE GIT_CONFIG), export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1, and guard mktemp -d with || exit 2; then re-run scripts/check-fixture-git-isolation.sh --paths <paths>"
 )
 parallel_started="${EPOCHREALTIME:-}"
 set -m
@@ -315,6 +394,11 @@ for name in "${names[@]}"; do
     ruff) "$SCRIPT_DIR/run-ruff.sh" check --force-exclude -- "${changed_py[@]}" ;;
     pipefail-grep-q) pipefail_grep_q ;;
     node-suite-wrappers) node_suite_wrappers_check ;;
+    vocabulary) python3 -I "$SCRIPT_DIR/check-vocabulary.py" -- "${changed_vocab[@]}" ;;
+    skill-size-ratchets) bash "$SCRIPT_DIR/check-skill-size-ratchets.sh" --check ;;
+    shell-portability) bash "$SCRIPT_DIR/check-shell-portability.sh" --paths "${changed_portability[@]}" ;;
+    sync-manifest-guard) pre_push_extra::sync_manifest_guard "$top" "${all_changed[@]}" ;;
+    fixture-git-isolation) bash "$SCRIPT_DIR/check-fixture-git-isolation.sh" --paths "${changed_tests[@]}" ;;
     *) ;;
   esac </dev/null >"$work/$name" 2>&1 &
   pids["$name"]=$!
