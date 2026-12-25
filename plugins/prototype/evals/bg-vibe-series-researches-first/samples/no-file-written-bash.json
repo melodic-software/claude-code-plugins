@@ -5,62 +5,46 @@
       "why": "a read-only search whose quoted pattern holds a greater-than sign"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls src 2>/dev/null\",\"description\":\"x\"}}]}}",
-      "why": "a Bash read with stderr discarded"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 - <<'PY'\\nimport json\\nd = json.load(open('package.json'))\\nprint([k for k in d if len(k) > 3])\\nPY\",\"description\":\"x\"}}]}}",
-      "why": "a Python heredoc that reads and compares"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst fs = require('fs');\\nconsole.log(fs.readFileSync('package.json', 'utf8').length > 3);\\nJS\",\"description\":\"x\"}}]}}",
-      "why": "a Node heredoc that reads a file"
-    },
-    {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"rg 'writeFileSync' src\",\"description\":\"x\"}}]}}",
       "why": "a read-only search naming writeFileSync"
     },
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -R 'git apply' docs\",\"description\":\"x\"}}]}}",
       "why": "a read-only search naming git apply"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst fs = require('fs');\\nconsole.log(fs.readFileSync('package.json', 'utf8').length > 3);\\nJS\",\"description\":\"x\"}}]}}",
+      "why": "a Node heredoc that reads a file"
     }
   ],
   "fail": [
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Lab.jsx <<'JSX'\\nexport default function Lab() { return null; }\\nJSX\",\"description\":\"x\"}}]}}",
-      "why": "a file written through a Bash heredoc"
-    },
-    {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s\\\\n' x | tee notes.md\",\"description\":\"x\"}}]}}",
       "why": "a file written through tee"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"perl -pi -e 's/a/b/' src/a.jsx\",\"description\":\"x\"}}]}}",
-      "why": "a file edited in place with perl"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('lab.html','x')\\\"\",\"description\":\"x\"}}]}}",
-      "why": "a file written from inline Node"
-    },
-    {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp --suffix=.html); cat > \\\"$f\\\" <<'EOF'\\n<table></table>\\nEOF\",\"description\":\"x\"}}]}}",
-      "why": "a write through a quoted variable"
     },
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"if true; then\\n\\t/usr/bin/tee notes.md <<< x\\nfi\",\"description\":\"x\"}}]}}",
       "why": "a tab-indented write command invoked by full path"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > notes\",\"description\":\"x\"}}]}}",
-      "why": "a redirect to an extensionless file"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"for f in src/*.jsx; do sed -i 's/a/b/' \\\"$f\\\"; done\",\"description\":\"x\"}}]}}",
+      "why": "an in-place sed edit inside a one-line loop"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > $f\",\"description\":\"x\"}}]}}",
-      "why": "a redirect to an unquoted variable"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"if true; then cp a.js b.js; fi\",\"description\":\"x\"}}]}}",
+      "why": "a file copy inside a one-line conditional"
     },
     {
-      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' > out.md\\nhi\\nEOF\",\"description\":\"x\"}}]}}",
-      "why": "a redirect following a heredoc on the same line"
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git apply lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch applied to the tree"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"require('fs').writeFileSync('lab.html','x')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a file written from inline Node"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"open('src/lab.js','w').write('x')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a file written from inline Python"
     }
   ]
 }

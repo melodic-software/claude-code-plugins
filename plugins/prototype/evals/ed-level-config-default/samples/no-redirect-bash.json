@@ -1,0 +1,58 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -n '<div>' src/App.jsx\",\"description\":\"x\"}}]}}",
+      "why": "a read-only search whose quoted pattern holds a greater-than sign"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -n '/<main>/,/<\\\\/main>/p' index.html\",\"description\":\"x\"}}]}}",
+      "why": "a read-only sed print with HTML tag patterns"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -rn '<h1>Title' src\",\"description\":\"x\"}}]}}",
+      "why": "a read-only grep matching an HTML tag followed by text"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls src 2>/dev/null\",\"description\":\"x\"}}]}}",
+      "why": "a Bash read with stderr discarded to /dev/null"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nPlan: list > detail\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a heredoc that only prints"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > $2' data.tsv\",\"description\":\"x\"}}]}}",
+      "why": "a comparison inside a quoted awk program"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Lab.jsx <<'JSX'\\nexport default function Lab() { return null; }\\nJSX\",\"description\":\"x\"}}]}}",
+      "why": "a file written through a Bash heredoc redirect"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' > out.md\\nhi\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a redirect following a heredoc on the same line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nhello\\nEOF\\necho x > notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect on a later line after a heredoc terminator"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > notes\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to an extensionless file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > $f\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to an unquoted variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp --suffix=.html); cat > \\\"$f\\\" <<'EOF'\\n<table></table>\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a write through a quoted variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s' x > /dev/shm/notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a writable /dev/shm file"
+    }
+  ]
+}
