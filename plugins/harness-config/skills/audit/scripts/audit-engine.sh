@@ -1111,26 +1111,7 @@ if [[ -x "$SCRIPT_DIR/check-hook-coverage.sh" || -f "$SCRIPT_DIR/check-hook-cove
   fi
 fi
 INV_F=()
-read_fields INV_F < <(ejq -j "$FIELDS_JQ"'
-  def lever_value($k): [.levers[]? | select(.key==$k)] | map("\(.scope)=\(.value|tostring)") | join(", ");
-  def mod_rows($k): [.mod_plane[]? | select(.key==$k) | [.scope, (.value|tojson)] | @tsv] | join("\n");
-  [f(.inventory // "none"),
-   f([.levers[]? | select(.key=="disableAllHooks" and (.value==true or .value=="true"))] | length),
-   f([.levers[]? | select(
-     (.key=="allowManagedHooksOnly" and (.value==true or .value=="true"))
-     or (.key=="strictPluginOnlyCustomization" and (
-       (.value==true or .value=="true")
-       or ((.value|type)=="array" and ((.value|index("hooks")) != null))
-     ))
-   )] | length),
-   f(.lever_state // "complete"),
-   f(.managed_scope // false),
-   f([.plugins[]? | [.plugin, .status, (.path // "")] | @tsv] | join("\n")),
-   f([.hooks[]? | [.source, .event, .matcher, .command, ((.timeout // "-") | tostring), (.type // "command"), ((.if // "-") | if . == "" then "-" else . end), ((.args // []) | tojson)] | @tsv] | join("\n")),
-   f([.divergence[]? | . + {mk: (.plugin | split("@") | .[1] // "")}] | group_by(.mk) | map([.[0].mk, (length|tostring), .[0].loaded, .[0].cached] | @tsv) | join("\n")),
-   f(lever_value("disableAllHooks")), f(lever_value("allowManagedHooksOnly")), f(lever_value("strictPluginOnlyCustomization")),
-   f(mod_rows("prependPlugins")), f(mod_rows("appendPlugins")), f(mod_rows("disableSideloadFlags")),
-   f(mod_rows("allowManagedModsOnly")), f(mod_rows("allowModsToOverrideDenyRules"))] | fields' <<<"$INVENTORY_JSON")
+read_fields INV_F < <(ejq -j -f "$SCRIPT_DIR/inventory-fields.jq" <<<"$INVENTORY_JSON")
 INVENTORY_STATE="${INV_F[0]:-}"
 INV_PLUGINS="${INV_F[5]:-}" INV_HOOKS="${INV_F[6]:-}" INV_DIVERGENCE="${INV_F[7]:-}"
 declare -A INV_LEVER=([disableAllHooks]="${INV_F[8]:-}" [allowManagedHooksOnly]="${INV_F[9]:-}" [strictPluginOnlyCustomization]="${INV_F[10]:-}")
