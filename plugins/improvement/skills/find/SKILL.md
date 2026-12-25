@@ -43,6 +43,9 @@ Parse `$ARGUMENTS` and the invoking prompt for six independent narrowings; each 
   named feature/path/concept to its concrete surfaces (files, workflows, config, ops touchpoints)
   before gathering evidence, and gather evidence for those surfaces only. A concept with no
   resolvable surface is itself a finding (likely instrument-first, below).
+  Map a target named in prose using path listing (`Glob`), top-level docs (`README.md`), and
+  targeted `Grep` before calling `Read`, so files under unrelated sibling directories or modules
+  stay unopened and are listed as out of scope by path only.
 - **Size band.** `--small` / `--medium` / `--large` (or equivalent prose: "quick wins only", "big
   swings") restricts candidates to that size band. Default: all sizes, ranked together.
 - **Dimension.** `--dimension <name>` (or prose naming one dimension, such as code/architecture,
