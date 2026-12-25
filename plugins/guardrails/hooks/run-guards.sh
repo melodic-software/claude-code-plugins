@@ -192,6 +192,8 @@ source "$_RG_DIR/hook-output.sh" || exit 70
 source "$_RG_DIR/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
 source "$_RG_DIR/hook-git-parse.sh" || exit 70
+# shellcheck source=quoted-text.sh
+source "$_RG_DIR/quoted-text.sh" || exit 70
 HOOK_BPS_MEMO=1
 [[ -n "$RUN_GUARDS_TIMEOUT_CAP" ]] && hook::bps_cap_timeout "$RUN_GUARDS_TIMEOUT_CAP"
 unset RUN_GUARDS_TIMEOUT_CAP
@@ -388,9 +390,35 @@ run_guards::counted_text() {
   [[ $m =~ $re_reparse || ${m//\\/} =~ $re_reparse || $m =~ $re_dot ]] || _rg_counted=$out$rest
 }
 
+RUN_GUARDS_RAW=""
+RUN_GUARDS_CAPPED=""
+if ((RUN_GUARDS_PRIMED)) && [[ "${RUN_GUARDS_FIELD['.tool_name']-}" == Bash ]]; then
+  RUN_GUARDS_RAW="${RUN_GUARDS_FIELD['.tool_input.command']-}"
+  hook::bps_user_shell_runs "$RUN_GUARDS_RAW"
+  qt::read "$RUN_GUARDS_RAW"
+  qt::within_to RUN_GUARDS_CAPPED "${RUN_GUARDS_MAX_CMD:-0}"
+fi
+
+run_guards::show_command() {
+  local text="$RUN_GUARDS_CAPPED"
+  [[ -n "$RUN_GUARDS_RAW" ]] || return 0
+  case "$1" in
+    block-github-post-content.sh | block-fix-request-post.sh | block-body-format-violation.sh)
+      [[ "${QT_VIEW,,}" =~ (^|[^a-z0-9_.-])(gh|curl|gh_[a-z]+_artifact_publish)(\.exe)?([^a-z0-9_-]|$) ]] && text="$RUN_GUARDS_RAW"
+      ;;
+    block-root-delete-target.sh | block-noncanonical-commit.sh | block-convention-violation.sh) text="$QT_VIEW" ;;
+    *) ;;
+  esac
+  [[ "$text" != "${RUN_GUARDS_FIELD['.tool_input.command']-}" ]] || return 0
+  RUN_GUARDS_FIELD['.tool_input.command']="$text"
+  hook::bps_user_shell_runs "$text"
+}
+
 RUN_GUARDS_OVERLONG=0
 if ((RUN_GUARDS_STDIN_RC == 0 && (RUN_GUARDS_MAX_SUBST || RUN_GUARDS_MAX_CMD))); then
-  if ((RUN_GUARDS_PRIMED)); then
+  if [[ -n "$RUN_GUARDS_RAW" ]]; then
+    _rg_text="$QT_SHELL"
+  elif ((RUN_GUARDS_PRIMED)); then
     _rg_text="${RUN_GUARDS_FIELD['.tool_input.command']-}"
   else
     _rg_text=$RUN_GUARDS_INPUT
@@ -493,6 +521,8 @@ RUN_GUARDS_BPS_ARGC=()
 RUN_GUARDS_BPS_REDC=()
 RUN_GUARDS_BPS_WORDS=()
 RUN_GUARDS_BPS_WQ=()
+RUN_GUARDS_BPS_WE=()
+RUN_GUARDS_BPS_WB=()
 RUN_GUARDS_BPS_ROP=()
 RUN_GUARDS_BPS_RFD=()
 RUN_GUARDS_BPS_RTGT=()
@@ -535,6 +565,8 @@ run_guards::bps_plain_words() {
 
 run_guards::bps_clear_seg() {
   HOOK_SEG_WORD_QUOTED=()
+  HOOK_SEG_WORD_EXPANDS=()
+  HOOK_SEG_WORD_BARE_EXP=()
   HOOK_SEG_REDIR_OP=()
   HOOK_SEG_REDIR_FD=()
   HOOK_SEG_REDIR_TARGET=()
@@ -552,6 +584,8 @@ hook::bash_parse_segments() {
     HOOK_BPS_FAIL=""
     run_guards::bps_clear_seg
     HOOK_SEG_WORD_QUOTED=("${__rg_pw_q[@]}")
+    HOOK_SEG_WORD_EXPANDS=("${__rg_pw_q[@]/*/0}")
+    HOOK_SEG_WORD_BARE_EXP=("${__rg_pw_q[@]/*/0}")
     HOOK_HEREDOC_BODIES=()
     local __rg_depth=$RUN_GUARDS_BPS_DEPTH
     if ((! __rg_depth)); then
@@ -560,6 +594,8 @@ hook::bash_parse_segments() {
       RUN_GUARDS_BPS_REDC=(0)
       RUN_GUARDS_BPS_WORDS=("${__rg_pw[@]}")
       RUN_GUARDS_BPS_WQ=("${__rg_pw_q[@]}")
+      RUN_GUARDS_BPS_WE=("${__rg_pw_q[@]/*/0}")
+      RUN_GUARDS_BPS_WB=("${__rg_pw_q[@]/*/0}")
       RUN_GUARDS_BPS_ROP=()
       RUN_GUARDS_BPS_RFD=()
       RUN_GUARDS_BPS_RTGT=()
@@ -579,7 +615,7 @@ hook::bash_parse_segments() {
     return
   fi
   local __rg_bps_cb="$2"
-  local -a __rg_bps_argc=() __rg_bps_redc=() __rg_bps_words=() __rg_bps_wq=()
+  local -a __rg_bps_argc=() __rg_bps_redc=() __rg_bps_words=() __rg_bps_wq=() __rg_bps_we=() __rg_bps_wb=()
   local -a __rg_bps_rop=() __rg_bps_rfd=() __rg_bps_rtgt=() __rg_bps_rq=() __rg_bps_ropq=()
   RUN_GUARDS_BPS_DEPTH=1
   hook::bash_parse_segments_uncached "$1" run_guards::bps_record
@@ -589,6 +625,8 @@ hook::bash_parse_segments() {
   RUN_GUARDS_BPS_REDC=(${__rg_bps_redc[@]+"${__rg_bps_redc[@]}"})
   RUN_GUARDS_BPS_WORDS=(${__rg_bps_words[@]+"${__rg_bps_words[@]}"})
   RUN_GUARDS_BPS_WQ=(${__rg_bps_wq[@]+"${__rg_bps_wq[@]}"})
+  RUN_GUARDS_BPS_WE=(${__rg_bps_we[@]+"${__rg_bps_we[@]}"})
+  RUN_GUARDS_BPS_WB=(${__rg_bps_wb[@]+"${__rg_bps_wb[@]}"})
   RUN_GUARDS_BPS_ROP=(${__rg_bps_rop[@]+"${__rg_bps_rop[@]}"})
   RUN_GUARDS_BPS_RFD=(${__rg_bps_rfd[@]+"${__rg_bps_rfd[@]}"})
   RUN_GUARDS_BPS_RTGT=(${__rg_bps_rtgt[@]+"${__rg_bps_rtgt[@]}"})
@@ -603,6 +641,8 @@ run_guards::bps_record() {
   __rg_bps_redc+=("${#HOOK_SEG_REDIR_OP[@]}")
   __rg_bps_words+=("$@")
   __rg_bps_wq+=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+  __rg_bps_we+=(${HOOK_SEG_WORD_EXPANDS[@]+"${HOOK_SEG_WORD_EXPANDS[@]}"})
+  __rg_bps_wb+=(${HOOK_SEG_WORD_BARE_EXP[@]+"${HOOK_SEG_WORD_BARE_EXP[@]}"})
   __rg_bps_rop+=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
   __rg_bps_rfd+=(${HOOK_SEG_REDIR_FD[@]+"${HOOK_SEG_REDIR_FD[@]}"})
   __rg_bps_rtgt+=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
@@ -621,6 +661,8 @@ run_guards::bps_replay() {
     __rg_c=${RUN_GUARDS_BPS_REDC[__rg_k]}
     __rg_argv=(${RUN_GUARDS_BPS_WORDS[@]+"${RUN_GUARDS_BPS_WORDS[@]:__rg_w:__rg_a}"})
     HOOK_SEG_WORD_QUOTED=(${RUN_GUARDS_BPS_WQ[@]+"${RUN_GUARDS_BPS_WQ[@]:__rg_w:__rg_a}"})
+    HOOK_SEG_WORD_EXPANDS=(${RUN_GUARDS_BPS_WE[@]+"${RUN_GUARDS_BPS_WE[@]:__rg_w:__rg_a}"})
+    HOOK_SEG_WORD_BARE_EXP=(${RUN_GUARDS_BPS_WB[@]+"${RUN_GUARDS_BPS_WB[@]:__rg_w:__rg_a}"})
     HOOK_SEG_REDIR_OP=(${RUN_GUARDS_BPS_ROP[@]+"${RUN_GUARDS_BPS_ROP[@]:__rg_r:__rg_c}"})
     HOOK_SEG_REDIR_FD=(${RUN_GUARDS_BPS_RFD[@]+"${RUN_GUARDS_BPS_RFD[@]:__rg_r:__rg_c}"})
     HOOK_SEG_REDIR_TARGET=(${RUN_GUARDS_BPS_RTGT[@]+"${RUN_GUARDS_BPS_RTGT[@]:__rg_r:__rg_c}"})
@@ -636,7 +678,6 @@ run_guards::bps_replay() {
 }
 
 _rg_tool="${RUN_GUARDS_FIELD['.tool_name']-}"
-[[ "$_rg_tool" == Bash ]] && hook::bps_user_shell_runs "${RUN_GUARDS_FIELD['.tool_input.command']-}"
 if ((${#LIBS[@]})) && [[ "$_rg_tool" != "Bash" ]]; then
   # shellcheck source=guard-requires.sh
   source "$_RG_DIR/guard-requires.sh"
@@ -751,6 +792,7 @@ run_guards::run_from() {
     fi
     _GAB_NAME=""
     hook::reset_analysis_state
+    run_guards::show_command "${GUARDS[__rg_i]##*/}"
     RUN_GUARDS_BPS_DEPTH=0
     RUN_GUARDS_T0=${EPOCHREALTIME:-}
     # shellcheck source=/dev/null

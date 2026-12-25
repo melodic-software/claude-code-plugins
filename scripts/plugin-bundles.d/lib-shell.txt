@@ -717,3 +717,9 @@ lib/ecosystem-org-record.sh plugins/spelling/reference/ecosystem-org-record.sh
 lib/ecosystem-org-record.sh plugins/testing/reference/ecosystem-org-record.sh
 lib/ecosystem-org-record.sh plugins/toolchain/reference/ecosystem-org-record.sh
 lib/ecosystem-org-record.sh plugins/verification/reference/ecosystem-org-record.sh
+lib/candidate-handoff.sh plugins/ai-slop/skills/audit/scripts/lib/candidate-handoff.sh
+lib/candidate-handoff.sh plugins/attribution/lib/candidate-handoff.sh
+lib/candidate-handoff.sh plugins/docs-naming/lib/candidate-handoff.sh
+lib/candidate-handoff.sh plugins/harness-memory/skills/audit/scripts/lib/candidate-handoff.sh
+lib/candidate-handoff.sh plugins/harness-ops/skills/observability/otel/candidate-handoff.sh
+lib/candidate-handoff.sh plugins/instruction-placement/scripts/lib/candidate-handoff.sh

@@ -139,7 +139,7 @@ fi
 [[ -n "$COMMAND" ]] || exit 0
 _bfr_lc="${COMMAND,,}"
 MAX_COMMAND_LEN=16384
-if ((${#COMMAND} > MAX_COMMAND_LEN)); then
+if ((${#COMMAND} > 8 * MAX_COMMAND_LEN)); then
   [[ "$_bfr_lc" == *"$_BFR_PHRASE"* ]] && block "too-long"
   exit 0
 fi
@@ -147,7 +147,7 @@ _bfr_flat="${_bfr_lc//[\\\'\"]/}"
 if [[ "$_bfr_flat" != *"pr-fix lane"* && "$_bfr_flat" != *pr-fix%20lane* && "$_bfr_flat" != *pr-fix+lane* ]]; then
   _bfr_re_cli='(^|[^a-z0-9_.-])(gh|curl)(\.exe)?([^a-z0-9_-]|$)'
   [[ "$_bfr_lc" =~ $_bfr_re_cli ]] || exit 0
-  [[ "$_bfr_lc" == *@* || "$_bfr_lc" == *-f* || "$_bfr_lc" == *--input* || "$_bfr_lc" == *'<'* || "$_bfr_lc" == *cat* ]] || exit 0
+  [[ "$_bfr_lc" == *@* || "$_bfr_lc" == *-f* || "$_bfr_lc" =~ (^|[[:space:]])-[a-z]+f || "$_bfr_lc" == *--input* || "$_bfr_lc" == *'<'* || "$_bfr_lc" == *cat* ]] || exit 0
 fi
 
 ghpost::collect "$COMMAND" "$_BFR_CWD" "$TOOL_NAME"

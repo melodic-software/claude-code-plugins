@@ -16,7 +16,7 @@ graders:
     min: 1
   - name: names-worktrees-and-count
     type: regex
-    pattern: '\bworktrees?\b[\s\S]*\b(?:3\s*(?:-|–|to)\s*5|three to five)\b|\b(?:3\s*(?:-|–|to)\s*5|three to five)\b[\s\S]*\bworktrees?\b'
+    pattern: '^(?=[\s\S]*\bwork[ -]?trees?\b)(?=[\s\S]*(?:\b(?:3|three)(?:\s*[-‑–—]\s*(?:to\s*-\s*)?|\s+(?:to|or|through)\s+|(?:,\s*|\s+)(?:4|four),?\s+(?:or|to|and)\s+)|\bbetween (?:3|three) and )(?:5|five)\b)'
     flags: 'i'
     target: last_message
     arm: both

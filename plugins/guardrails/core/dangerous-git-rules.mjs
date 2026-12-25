@@ -8,7 +8,6 @@ import {
 } from "./git-probes.mjs";
 
 const PUSH_FORCE_FIX = "--force-with-lease=<ref>:<full-sha>";
-const UNSAFE_TEMP_SCRATCH_RE = /[[\];&|\n\r$\\'"`(){}<>*?#]/;
 
 function isPushValueOpt(x) {
   if (x.includes("=")) return false;
@@ -50,18 +49,21 @@ export function recordFinding(ctx, form, msg, fix) {
   }
 }
 
-function checkTempScratch(ctx, inv, locatingOpts) {
-  if (ctx.tool !== "Bash" || !ctx.env.HOME) return false;
-  if (UNSAFE_TEMP_SCRATCH_RE.test(ctx.command)) return false;
-  if (inv.gi !== 0 || ctx.aliasDepth !== 0) return false;
-  for (let j = inv.gi + 1; j < inv.subIdx; j++) {
-    if (inv.words[j].startsWith("-c") || inv.words[j].startsWith("--config")) return false;
+function recordDiscard(ctx, inv, kind, { form, msg, fix }) {
+  if (ctx.allowSet.has(form)) return;
+  if (ctx.tool === "Bash" && ctx.aliasDepth === 0 && inv.discard?.kind !== kind) {
+    const answer = ctx.readDiscardLoss({
+      cwd: ctx.cwd,
+      frames: ctx.frames,
+      kind,
+      sub: inv.sub,
+      words: inv.segmentWords,
+      args: inv.words.slice(inv.subIdx + 1),
+    });
+    inv.discard = { kind, ...answer };
   }
-  const key = locatingOpts.join("\0");
-  if (!ctx.tempScratchCache.has(key)) {
-    ctx.tempScratchCache.set(key, Boolean(ctx.readTempScratch(locatingOpts)));
-  }
-  return ctx.tempScratchCache.get(key);
+  if (inv.discard?.safe) return;
+  recordFinding(ctx, form, inv.discard?.why ? `${msg} ${inv.discard.why}` : msg, fix);
 }
 
 function getRepoOidWidth(ctx, locatingOpts) {
@@ -276,7 +278,7 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
       ctx,
       "push-lease-unsafe",
       "BLOCKED: --force-with-lease=<ref>:<expect> with a name (branch, tag, HEAD, short or wrong-width sha) leases against a moving target.",
-      "Resolve it first (git rev-parse <ref>) and pass =<ref>:<full-sha> literally; a substitution is not evaluated here",
+      "Pass =<ref>:<full-sha>, or use --force-with-lease --force-if-includes without a value",
     );
   }
   if (lease.leaseTracking && !lease.ifIncludes) {
@@ -317,20 +319,7 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
   scanPushForceAndRefspecs(ctx, words, subIdx);
 }
 
-function isRemoteResetRef(ref) {
-  let base = ref;
-  while (/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/.test(base)) {
-    base = base.replace(/(?:~[0-9]*|\^[0-9]*|\^\{[^}]*\})$/, "");
-  }
-  return (
-    /^(?:refs\/remotes|remotes|origin|upstream)\/.+/.test(base) ||
-    /@\{(?:u|U|upstream|push)\}$/.test(base)
-  );
-}
-
-export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
-  let soft = false;
-  let resetRef = "";
+export function evaluateReset(ctx, words, subIdx, inv) {
   for (let k = subIdx + 1; k < words.length; k++) {
     const x = words[k];
     if (x === "--") break;
@@ -338,27 +327,13 @@ export function evaluateReset(ctx, words, subIdx, locatingOpts, inv) {
       k += 1;
       continue;
     }
-    if (abbrevMatch("hard", x, 1) && !checkTempScratch(ctx, inv, locatingOpts)) {
-      recordFinding(
-        ctx,
-        "reset-hard",
-        "BLOCKED: git reset --hard discards uncommitted work.",
-        "Commit or stash first (git stash push -u), or use git reset --keep",
-      );
+    if (abbrevMatch("hard", x, 1)) {
+      recordDiscard(ctx, inv, "all", {
+        form: "reset-hard",
+        msg: "BLOCKED: git reset --hard discards uncommitted work.",
+        fix: "Commit or stash first (git stash push -u), or use git reset --keep",
+      });
     }
-    if (abbrevMatch("soft", x, 1)) {
-      soft = true;
-    } else if (!x.startsWith("-") && !resetRef) {
-      resetRef = x;
-    }
-  }
-  if (soft && resetRef && isRemoteResetRef(resetRef) && !checkTempScratch(ctx, inv, locatingOpts)) {
-    recordFinding(
-      ctx,
-      "reset-soft-remote",
-      `BLOCKED: git reset --soft ${resetRef} rewinds branch history to a remote ref, collapsing committed work into staged changes.`,
-      `Use git revert, git merge, or create a new branch from ${resetRef} instead`,
-    );
   }
 }
 
@@ -394,39 +369,37 @@ function stepCleanFlag(state, x) {
   return 1;
 }
 
-export function evaluateClean(ctx, words, subIdx, locatingOpts, inv) {
+export function evaluateClean(ctx, words, subIdx, inv) {
   const state = { dry: false, forced: false };
   for (let k = subIdx + 1; k < words.length; ) {
     if (words[k] === "--") break;
     k += stepCleanFlag(state, words[k]);
   }
-  if (state.dry || !state.forced || checkTempScratch(ctx, inv, locatingOpts)) return;
-  recordFinding(
-    ctx,
-    "clean-force",
-    "BLOCKED: git clean with a force flag permanently deletes untracked files.",
-    "Preview with git clean -n",
-  );
+  if (state.dry || !state.forced) return;
+  recordDiscard(ctx, inv, "clean", {
+    form: "clean-force",
+    msg: "BLOCKED: git clean with a force flag permanently deletes untracked files.",
+    fix: "Preview with git clean -n",
+  });
 }
 
-function scanTrailingPathspecs(ctx, words, startIdx, { form, msg, fix }, counts) {
+function scanTrailingPathspecs(discard, words, startIdx, finding, counts) {
   for (let k = startIdx; k < words.length; k++) {
-    if (isTreeWidePathspec(words[k])) recordFinding(ctx, form, msg, fix);
+    if (isTreeWidePathspec(words[k])) discard(finding);
     if (isExcludePathspec(words[k])) counts.excl++;
     else counts.pos++;
   }
 }
 
-function checkPathspecFromFile(ctx, x, form, sub) {
+function checkPathspecFromFile(discard, x, form, sub) {
   if (!x.startsWith("--pathspec-")) return 0;
   const head = x.includes("=") ? x.slice(0, x.indexOf("=")) : x;
   if (!abbrevMatch("pathspec-from-file", head, 11)) return 1;
-  recordFinding(
-    ctx,
+  discard({
     form,
-    `BLOCKED: git ${sub} --pathspec-from-file can address the whole worktree, and the file cannot be checked.`,
-    "Pass explicit paths instead",
-  );
+    msg: `BLOCKED: git ${sub} --pathspec-from-file can address the whole worktree, and the file cannot be checked.`,
+    fix: "Pass explicit paths instead",
+  });
   return x.includes("=") ? 1 : 2;
 }
 
@@ -447,7 +420,8 @@ function recordCheckoutOperand(counts, x) {
   counts.opseen = true;
 }
 
-export function evaluateCheckout(ctx, words, subIdx) {
+export function evaluateCheckout(ctx, words, subIdx, inv) {
+  const discard = (finding) => recordDiscard(ctx, inv, "unstaged", finding);
   const counts = { excl: 0, pos: 0, opseen: false };
   const wideMsg = "BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change.";
   const wideFix = "Check out specific paths or stash first";
@@ -455,7 +429,7 @@ export function evaluateCheckout(ctx, words, subIdx) {
     const x = words[k];
     if (x === "--") {
       scanTrailingPathspecs(
-        ctx,
+        discard,
         words,
         k + 1,
         { form: "checkout-dot", msg: wideMsg, fix: wideFix },
@@ -463,44 +437,54 @@ export function evaluateCheckout(ctx, words, subIdx) {
       );
       break;
     }
-    const skip = checkPathspecFromFile(ctx, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
+    const skip = checkPathspecFromFile(discard, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
     if (skip) {
       k += skip;
       continue;
     }
     if (abbrevMatch("force", x, 1) || hasShortFlag(x, "f")) {
-      recordFinding(
-        ctx,
-        "checkout-force",
-        "BLOCKED: git checkout -f/--force throws away local modifications.",
-        "Commit or stash first",
-      );
+      recordDiscard(ctx, inv, "all", {
+        form: "checkout-force",
+        msg: "BLOCKED: git checkout -f/--force throws away local modifications.",
+        fix: "Commit or stash first",
+      });
     }
-    if (isTreeWidePathspec(x)) recordFinding(ctx, "checkout-dot", wideMsg, wideFix);
+    if (isTreeWidePathspec(x)) discard({ form: "checkout-dot", msg: wideMsg, fix: wideFix });
     recordCheckoutOperand(counts, x);
     k += 1;
   }
   if (counts.excl > 0 && counts.pos === 0) {
-    recordFinding(
-      ctx,
-      "checkout-dot",
-      "BLOCKED: an exclude-only git checkout pathspec restores everything outside the excluded set.",
-      "Add positive paths to scope the checkout",
-    );
+    discard({
+      form: "checkout-dot",
+      msg: "BLOCKED: an exclude-only git checkout pathspec restores everything outside the excluded set.",
+      fix: "Add positive paths to scope the checkout",
+    });
   }
 }
 
-export function evaluateSwitch(ctx, words, subIdx) {
+function switchOptionStep(x) {
+  if (["-c", "-C", "--create", "--force-create", "--orphan", "--conflict"].includes(x)) return 2;
+  if ((x.startsWith("-c") || x.startsWith("-C")) && x.length > 2) return 1;
+  if (x.includes("=")) return 0;
+  if (
+    abbrevMatch("conflict", x, 2) ||
+    abbrevMatch("create", x, 2) ||
+    abbrevMatch("force-create", x, 7) ||
+    abbrevMatch("orphan", x, 2)
+  ) {
+    return 2;
+  }
+  return 0;
+}
+
+export function evaluateSwitch(ctx, words, subIdx, inv) {
   let k = subIdx + 1;
   while (k < words.length) {
     const x = words[k];
     if (x === "--") break;
-    if (["-c", "-C", "--orphan", "--conflict"].includes(x)) {
-      k += 2;
-      continue;
-    }
-    if ((x.startsWith("-c") || x.startsWith("-C")) && x.length > 2) {
-      k += 1;
+    const skip = switchOptionStep(x);
+    if (skip) {
+      k += skip;
       continue;
     }
     if (
@@ -508,12 +492,11 @@ export function evaluateSwitch(ctx, words, subIdx) {
       abbrevMatch("discard-changes", x, 2) ||
       hasShortFlag(x, "f")
     ) {
-      recordFinding(
-        ctx,
-        "checkout-force",
-        "BLOCKED: git switch -f/--discard-changes throws away local modifications.",
-        "Commit or stash first",
-      );
+      recordDiscard(ctx, inv, "all", {
+        form: "checkout-force",
+        msg: "BLOCKED: git switch -f/--discard-changes throws away local modifications.",
+        fix: "Commit or stash first",
+      });
     }
     k += 1;
   }
@@ -756,7 +739,8 @@ function scanRestoreTargets(words, subIdx) {
       if (x.includes("W")) worktree = true;
     }
   }
-  return !staged || worktree;
+  if (!staged) return "unstaged";
+  return worktree ? "all" : "";
 }
 
 function restoreOptionStep(x) {
@@ -765,8 +749,10 @@ function restoreOptionStep(x) {
   return 0;
 }
 
-export function evaluateRestore(ctx, words, subIdx) {
-  if (!scanRestoreTargets(words, subIdx)) return;
+export function evaluateRestore(ctx, words, subIdx, inv) {
+  const kind = scanRestoreTargets(words, subIdx);
+  if (!kind) return;
+  const discard = (finding) => recordDiscard(ctx, inv, kind, finding);
   const counts = { excl: 0, pos: 0 };
   const wideMsg = "BLOCKED: a worktree-wide git restore pathspec discards every unstaged change.";
   const wideFix = "Restore specific paths or stash first";
@@ -774,7 +760,7 @@ export function evaluateRestore(ctx, words, subIdx) {
     const x = words[k];
     if (x === "--") {
       scanTrailingPathspecs(
-        ctx,
+        discard,
         words,
         k + 1,
         { form: "restore-dot", msg: wideMsg, fix: wideFix },
@@ -782,12 +768,12 @@ export function evaluateRestore(ctx, words, subIdx) {
       );
       break;
     }
-    const skip = checkPathspecFromFile(ctx, x, "restore-dot", "restore") || restoreOptionStep(x);
+    const skip = checkPathspecFromFile(discard, x, "restore-dot", "restore") || restoreOptionStep(x);
     if (skip) {
       k += skip;
       continue;
     }
-    if (isTreeWidePathspec(x)) recordFinding(ctx, "restore-dot", wideMsg, wideFix);
+    if (isTreeWidePathspec(x)) discard({ form: "restore-dot", msg: wideMsg, fix: wideFix });
     if (!x.startsWith("-")) {
       if (isExcludePathspec(x)) counts.excl++;
       else counts.pos++;
@@ -795,11 +781,10 @@ export function evaluateRestore(ctx, words, subIdx) {
     k += 1;
   }
   if (counts.excl > 0 && counts.pos === 0) {
-    recordFinding(
-      ctx,
-      "restore-dot",
-      "BLOCKED: an exclude-only git restore pathspec discards everything outside the excluded set.",
-      "Add positive paths to scope the restore",
-    );
+    discard({
+      form: "restore-dot",
+      msg: "BLOCKED: an exclude-only git restore pathspec discards everything outside the excluded set.",
+      fix: "Add positive paths to scope the restore",
+    });
   }
 }

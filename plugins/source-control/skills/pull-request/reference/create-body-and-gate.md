@@ -302,9 +302,9 @@ Grep `$BODY_FILE` for a valid closing keyword, a non-closing `Refs:` marker, an 
 # misses 6 valid forms GitHub auto-close honors.
 KEYWORD_REGEX='^(close|closes|closed|fix|fixes|fixed|resolve|resolves|resolved):? #[0-9]+'
 # Non-closing linkage, mirroring NON_CLOSING_ERE in hooks/pr-linkage-validator.sh:
-# `Refs: #N` / `Relates to: #N`, colon required, alone on its line. A bare
-# `Refs #N` is not linkage, so it is not accepted here.
-NON_CLOSING_REGEX='^ {0,3}(refs|relates[[:blank:]]+to):[[:blank:]]*([a-z0-9_.-]+/[a-z0-9_.-]+)?#[0-9]+[[:blank:]]*$'
+# `Refs: #N` / `Relates to: #N`, colon required, alone on its line, optionally as
+# a list item. A bare `Refs #N` is not linkage, so it is not accepted here.
+NON_CLOSING_REGEX='^ {0,3}([-*+][[:blank:]]+)?(refs|relates[[:blank:]]+to):[[:blank:]]*([a-z0-9_.-]+/[a-z0-9_.-]+)?#[0-9]+[[:blank:]]*$'
 OPTOUT_REGEX='^No related issue:'
 
 if grep -qiE "$KEYWORD_REGEX" "$BODY_FILE"; then

@@ -64,6 +64,15 @@ HOOK_REFUSE_COMMAND="$COMMAND"
 [[ -n "$COMMAND" ]] || exit 0
 
 MAX_COMMAND_LEN=16384
+RDT_VIEW="$COMMAND"
+rdt_ix_soft=0
+if [[ "$TOOL_NAME" == "Bash" ]]; then
+  # shellcheck source=quoted-text.sh
+  source "$_HOOK_SELF/quoted-text.sh" || exit 70
+  qt::read "$COMMAND"
+  RDT_VIEW="$QT_VIEW"
+  COMMAND="$QT_SHELL"
+fi
 MAX_SUBST_DEPTH=32
 MAX_SEGMENT_DEPTH=24
 MAX_SEGMENTS=1024
@@ -73,12 +82,18 @@ RDT_DEADLINE_ABS=50
 rdt_emit_tel() { guard::emit_subject_tel block-root-delete-target "$@"; }
 
 rdt_block() {
+  if ((rdt_ix_soft)); then
+    case "$1" in
+      interp-unplaceable | bare-variable | unplaceable | empty-operand | brace | pipeline-target | pipeline-feed | bodies-too-long) return 0 ;;
+      *) ;;
+    esac
+  fi
   # shellcheck source=block-root-delete-target-messages.sh
   source "$_HOOK_SELF/block-root-delete-target-messages.sh" || exit 70
   rdt_block "$@"
 }
 
-if ((${#COMMAND} > MAX_COMMAND_LEN)); then
+if ((${#COMMAND} > MAX_COMMAND_LEN || ${#RDT_VIEW} > 4 * MAX_COMMAND_LEN)); then
   rdt_block "too-long"
 fi
 
@@ -91,7 +106,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
     *) [[ "$rdt_ps_pre" =~ (^|[^[:alnum:]_])(ri|mi|clc)([^[:alnum:]_]|$) ]] || exit 0 ;;
   esac
 else
-  case "${COMMAND,,}" in
+  case "${RDT_VIEW,,}" in
     *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
       *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd* | *cmd*del* | *cmd*erase*) ;;
     *) exit 0 ;;
@@ -137,6 +152,13 @@ rdt_load_bash_core() {
   source "$_HOOK_SELF/block-root-delete-target-bash-feeds.sh" || exit 70
   # shellcheck source=block-root-delete-target-bash-subst.sh
   source "$_HOOK_SELF/block-root-delete-target-bash-subst.sh" || exit 70
+  # shellcheck source=block-root-delete-target-text.sh
+  source "$_HOOK_SELF/block-root-delete-target-text.sh" || exit 70
+}
+
+rdt_load_links() {
+  # shellcheck source=block-root-delete-target-links.sh
+  source "$_HOOK_SELF/block-root-delete-target-links.sh" || exit 70
 }
 
 rdt_load_interp() {
@@ -144,6 +166,8 @@ rdt_load_interp() {
   source "$_HOOK_SELF/block-root-delete-target-interp-lex.sh" || exit 70
   # shellcheck source=block-root-delete-target-interp-eval.sh
   source "$_HOOK_SELF/block-root-delete-target-interp-eval.sh" || exit 70
+  # shellcheck source=block-root-delete-target-interp-names.sh
+  source "$_HOOK_SELF/block-root-delete-target-interp-names.sh" || exit 70
 }
 
 # shellcheck source=block-root-delete-target-state.sh
@@ -190,6 +214,7 @@ else
   rdt_scan_substitutions "$rdt_text"
   rdt_in_subst=0
   rdt_parse "$COMMAND"
+  rdt_text_bodies
 fi
 if ((${#RDT_P_TEXT[@]})); then
   # shellcheck source=block-root-delete-target-resolve.sh

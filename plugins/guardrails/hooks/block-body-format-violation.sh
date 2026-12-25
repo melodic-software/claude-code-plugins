@@ -164,7 +164,7 @@ _bfv_body() {
 
 _bfv_bash() {
   [[ "$TOOL_NAME" == Bash && -n "$COMMAND" ]] || exit 0
-  ((${#COMMAND} <= MAX_COMMAND_LEN)) || exit 0
+  ((${#COMMAND} <= 8 * MAX_COMMAND_LEN)) || exit 0
   local re_gh='(^|[^a-z0-9_.-])gh(\.exe)?[[:space:]]'
   [[ "${COMMAND,,}" =~ $re_gh ]] || exit 0
   [[ "$COMMAND" == *create* || "$COMMAND" == *edit* ]] || exit 0

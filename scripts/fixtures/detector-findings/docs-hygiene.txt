@@ -1,0 +1,6 @@
+File: docs/guide.md
+Finding tier: high
+Finding shape: negation
+Finding line: 5
+Finding excerpt: Do not mix a\|b and a\\|b in one table row
+---

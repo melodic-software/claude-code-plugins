@@ -1,0 +1,19 @@
+{
+  "counts": { "files": 1 },
+  "findings": [
+    {
+      "rule": "attribution/audit/rule-stamp-expired",
+      "file": "docs/page.md",
+      "line": 12,
+      "stamp_date": "2025-01-01",
+      "window_days": 180,
+      "days_over": 400
+    },
+    {
+      "rule": "attribution/audit/rule-trigger-less-stamp",
+      "file": "docs/page.md",
+      "line": 20,
+      "stamp_date": "2026-05-05"
+    }
+  ]
+}

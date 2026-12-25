@@ -863,16 +863,12 @@ assert_exit "dispatched: clean PR passes" 0 "$RC"
 LISTEN_MERGE='gh event listen --resource https://github.com/acme/widgets/pull/42 --event com.github.pull_request.state.changed.v1; gh pr merge 42 -R acme/widgets --squash'
 LISTEN_MERGE_PAYLOAD=$(jq -cn --arg c "$LISTEN_MERGE" '{hook_event_name:"PreToolUse",tool_name:"Bash",tool_input:{command:$c}}')
 scenario unresolved none green green
-dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh block-pr-poller.sh
-assert_exit "partial listen beside a refused merge, attended: blocked" 2 "$RC"
-assert_absent "partial listen beside a refused merge: the rewrite is not returned" "$OUT" "updatedInput"
-assert_contains "partial listen beside a refused merge: merge-guard's reason" "$ERR" "src/app.py:12"
-assert_contains "partial listen beside a refused merge: block-pr-poller's reason" "$ERR" "does not pass the full event set"
+dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh
+assert_exit "a refused merge after an event wait, attended: blocked" 2 "$RC"
+assert_contains "a refused merge after an event wait: merge-guard's reason" "$ERR" "src/app.py:12"
 scenario resolved none green green
-dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh block-pr-poller.sh
-assert_exit "partial listen beside a clean merge: runs" 0 "$RC"
-assert_contains "partial listen beside a clean merge: with the full event set" \
-  "$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$OUT")" "com.github.pull_request.check_suite.status.changed.v1"
+dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh
+assert_exit "a clean merge after an event wait: runs" 0 "$RC"
 
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"

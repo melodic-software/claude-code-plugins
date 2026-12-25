@@ -391,6 +391,11 @@ if ! hook::bash_binding '$S/x' 'ls $S/x; S=/a; ls $S/x' && [[ "$HOOK_BIND_KIND" 
 else
   fail "binding: a use before the name is set is reported as unset: $HOOK_BIND_KIND"
 fi
+if ! hook::bash_binding '$D/../x' 'TMPDIR=/a; D=$('"$bind_mk"' -d); rm -r "$D/../x"' && [[ "$HOOK_BIND_KIND ${HOOK_BIND_VALUES[*]}" == "risky /a/tmp.XXXXXXXXXX/../x" ]]; then
+  ok "binding: a path that is dangerous only when the folder is not made is reported as risky"
+else
+  fail "binding: a path that is dangerous only when the folder is not made is reported as risky: $HOOK_BIND_KIND ${HOOK_BIND_VALUES[*]}"
+fi
 check_bind "a local name keeps the outer value among the answers" '$S' 'S=/a; f() { local S=/b; }; f; ls $S' "literal /b /a"
 check_bind "a return outside a function" '$S' 'S=/a; return; ls $S' "literal /a"
 check_bind "a value given only to one function call" '$S' 'S=/a; f() { ls $S; }; S=/b f' "literal /b"
@@ -415,8 +420,8 @@ check_bind "\${NAME?} on an empty name" '${D?}/etc' 'D=$(MKT -d); ls ${D?}/etc' 
 check_bind "a function that eval runs again" '$S' 'f() { ls $S; }; S=/a; f; S=/; eval f' none
 check_bind "a function that a trap runs" '$S' 'f() { ls $S; }; S=/a; f; trap f EXIT; S=/' none
 check_bind "a function with a body per branch" '$S' 'S=/a; if x; then f() { S=/; }; else f() { S=/b; }; fi; f; ls $S' none
-check_bind "a loop item built from a number only the shell knows" '$n' 'for n in 1$UID; do ls $n; done' "number 11"
-check_bind "such a number passed to a function" '$n' 'f() { for n in $1; do ls $n; done; }; f 1$UID' "number 11"
+check_bind "a loop item built from a number only the shell knows" '$n' 'for n in 1$UID; do ls $n; done' "number 1$UID"
+check_bind "such a number passed to a function" '$n' 'f() { for n in $1; do ls $n; done; }; f 1$UID' "number 1$UID"
 check_bind "a command that set stores" '$S' 'S=/a; set -- read S; "$@"; ls $S' none
 check_bind "a program held in a name beside a function" '$S' 'S=/a; f() { :; }; f; $PY a.py; ls $S' "literal /a"
 check_bind "exec -a before a builtin" '$S' 'S=/a; exec -a x eval "$c"; ls $S' none

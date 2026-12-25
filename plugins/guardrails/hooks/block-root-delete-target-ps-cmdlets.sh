@@ -7,6 +7,8 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_RDT_DIR" == "${BASH_SOURCE[0]}" ]] && _RDT_DIR=.
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
+# shellcheck source=block-root-delete-target-ps-values.sh
+source "$_RDT_DIR/block-root-delete-target-ps-values.sh" || exit 70
 
 rdt_ps_cmd_line() {
   local __w __b
@@ -158,7 +160,7 @@ rdt_ps_ri_check() {
   for __p in "${__paths[@]}"; do
     [[ -n "$__p" ]] || rdt_block "empty-operand"
     [[ "$__p" == "(" || "$__p" == "{" ]] && rdt_block "pipeline-target" "$__p"
-    rdt_ps_operand "$__p"
+    rdt_ps_target "$__p"
   done
 }
 
@@ -186,7 +188,7 @@ rdt_ps_path_value() {
   case "$1" in
     '') rdt_block "empty-operand" ;;
     '(' | '{' | '@' | '('* | '$('* | '@('*) rdt_block "pipeline-target" "$1" ;;
-    *) rdt_ps_operand "$1" ;;
+    *) rdt_ps_target "$1" ;;
   esac
 }
 

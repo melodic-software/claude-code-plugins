@@ -31,12 +31,128 @@ rdt_find_roots() {
   done
 }
 
+rdt_outside_git_folder() {
+  local name pattern="$1"
+  [[ -n "$pattern" && "$pattern" != *[/\$\`\\]* ]] || return 1 # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
+  for name in .git hooks objects refs logs info worktrees modules branches lfs rebase-merge rebase-apply config HEAD index packed-refs description COMMIT_EDITMSG \
+    . pack heads tags remotes origin main .work reaped {{0..9},{a..f}}{{0..9},{a..f}}; do
+    # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
+    [[ "$name" != $pattern && "${name,,}" != ${pattern,,} ]] || return 1
+  done
+}
+
+# shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS and RDT_FIND_Z are read by own-folders.sh and bash-feeds.sh
+rdt_find_by_name() {
+  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 p0=0 nonz=0 eoo=0 start="$2" pattern
+  local -a pats=()
+  while [[ "$start" == ?*/ ]]; do start="${start%/}"; done
+  start="${start##*/}"
+  RDT_FIND_NAME=""
+  RDT_FIND_Z=0
+  for ((j = $1 + 1; j < n; j++)); do
+    case "${HOOK_SEG_WORD_QUOTED[j]:-0}" in
+      0) [[ "${words[j]}" == '{}' || "${words[j]}" != *['{$`']* ]] || return 1 ;;
+      1) [[ "${words[j]}" != *['$`']* ]] || return 1 ;;
+      *) ;;
+    esac
+  done
+  for ((j = $1 + 1; j < n; j++)); do
+    if ((! begun)); then
+      case "${words[j]}" in
+        -D)
+          j=$((j + 1))
+          continue
+          ;;
+        -P | -O* | -- | [!-\(\!]*) continue ;;
+        *)
+          [[ ! "${words[j]}" =~ ^-[EPXsx]+$ ]] || continue
+          begun=1
+          ;;
+      esac
+    fi
+    case "${words[j]}" in
+      '(')
+        ((depth++ == 0)) || return 1
+        group_not=$not outer_named=$named outer_every=$every
+        not=0 named=0 every=1
+        continue
+        ;;
+      ')')
+        ((--depth == 0)) || return 1
+        ((named && every && ! group_not)) && outer_named=1
+        named=$outer_named every=$outer_every outer_named=0
+        ;;
+      '!' | -not)
+        not=$((! not))
+        continue
+        ;;
+      -o | -or | ,)
+        ((named)) || every=0
+        named=0
+        ;;
+      -name | -iname)
+        j=$((j + 1))
+        pattern="${words[j]-}"
+        # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
+        [[ "${start,,}" != ${pattern,,} ]] || return 1
+        [[ "${words[j - 1]}" == -name && -z "$RDT_FIND_NAME" ]] && RDT_FIND_NAME="$pattern" || RDT_FIND_NAME=/
+        if ((! not)) && rdt_outside_git_folder "$pattern"; then
+          named=1
+          pats+=("$pattern")
+        fi
+        ;;
+      -delete | -print | -print0 | -ls | -exec | -execdir | -ok | -okdir | -printf)
+        ((named || outer_named)) || return 1
+        acted=1
+        case "${words[j]}" in
+          -print0) p0=1 ;;
+          -print | -ls) nonz=1 ;;
+          -exec* | -ok*)
+            [[ "${words[j + 1]-}" =~ (^|/)(rm|rmdir|unlink)(\.exe)?$ ]] || return 1
+            eoo=0
+            for ((j += 2; j < n; j++)); do
+              [[ "${words[j]}" != ';' ]] || break
+              [[ "${words[j]}" != '+' || "${words[j - 1]}" != '{}' ]] || break
+              if ((eoo == 0)) && [[ "${words[j]}" == '--' ]]; then
+                eoo=1
+              elif ((eoo == 0)) && [[ "${words[j]}" == -* && "${words[j]}" != --no-preserve-root ]]; then
+                :
+              else
+                [[ "${words[j]}" == '{}' ]] || return 1
+              fi
+            done
+            ((j < n)) || return 1
+            ;;
+          -printf)
+            nonz=1
+            j=$((j + 1))
+            ;;
+          *) ;;
+        esac
+        ;;
+      -path | -ipath | -wholename | -iwholename | -regex | -iregex | -regextype | -lname | -ilname | -samefile | -newer* | -anewer | -cnewer | \
+        -type | -xtype | -size | -perm | -user | -group | -uid | -gid | -[amcB]time | -[amcB]min | -used | -links | -inum | -fstype | -context | \
+        -flags | -maxdepth | -mindepth)
+        j=$((j + 1))
+        ;;
+      -a | -and | -true | -false | -empty | -executable | -readable | -writable | -nouser | -nogroup | -prune | -quit | -depth | -d | \
+        -mount | -xdev | -x | -daystart | -noleaf | -warn | -nowarn | -ignore_readdir_race | -noignore_readdir_race) ;;
+      *) return 1 ;;
+    esac
+    not=0
+  done
+  ((depth == 0 && (acted || (named && every)))) || return 1
+  ((p0 && ! nonz)) && RDT_FIND_Z=1
+  RDT_FIND_PATS+=(${pats[@]+"${pats[@]}"})
+}
+
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_OUT is read by rdt_feed_class
 rdt_find_scan() {
-  local k w c key del=0 files0=0 follow=0
+  local k w raw c key del=0 files0=0 follow=0
   local -a sw=() sq=()
   local -A seen=()
   RDT_FIND_OUT=1
+  RDT_FIND_Z=0
   for ((k = $1 + 1; k < n; k++)); do
     case "${words[k]}" in
       -delete) del=1 ;;
@@ -107,15 +223,48 @@ rdt_find_scan() {
   done
   rdt_find_roots
 
+  local md_ok=0 md_bad=0 mj
+  for ((mj = $1 + 1; mj < n; mj++)); do
+    case "${words[mj]}" in
+      -D) mj=$((mj + 1)) ;;
+      -exec | -execdir | -ok | -okdir)
+        while ((mj + 1 < n)); do
+          mj=$((mj + 1))
+          [[ "${words[mj]}" == ';' || ("${words[mj]}" == '+' && "${words[mj - 1]}" == '{}') ]] && break
+        done
+        ;;
+      -maxdepth)
+        if ((mj + 1 < n)) && [[ "${words[mj + 1]}" == 1 ]]; then
+          md_ok=1
+        else
+          md_bad=1
+        fi
+        mj=$((mj + 1))
+        ;;
+      *) ;;
+    esac
+  done
+
   RDT_FIND_SW=()
+  RDT_FIND_RAW=()
   RDT_FIND_SQ=()
   for ((k = 0; k < ${#sw[@]}; k++)); do
     w="${sw[k]}"
     ((follow)) && [[ -n "$w" && "$w" != */ ]] && w+=/
+    raw="$w"
+    # shellcheck disable=SC1083 # false-positive: the brace is a literal in a bracket pattern
+    if ((! follow && ! files0)) && [[ -n "$w" && "$w" != *[\$\`*?[{]* ]] && ! rdt_is_root "$w" && rdt_find_by_name "$1" "$w"; then # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
+      if [[ "${w%/}" =~ ^(/var)?/tmp$ ]] && ((md_ok && ! md_bad)) && [[ "$RDT_FIND_NAME" =~ ^[A-Za-z0-9._*?-]+$ ]]; then
+        w="${w%/}/$RDT_FIND_NAME" sq[k]=0
+      else
+        w="${w%/}/$RDT_FOUND"
+      fi
+    fi
     key="${sq[k]}|$w"
     [[ -n "${seen[$key]+x}" ]] && continue
     seen[$key]=1
     RDT_FIND_SW+=("$w")
+    RDT_FIND_RAW+=("$raw")
     RDT_FIND_SQ+=("${sq[k]}")
   done
   return 0

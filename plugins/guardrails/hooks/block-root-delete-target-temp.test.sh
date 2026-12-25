@@ -26,6 +26,7 @@ done <<'EOF'
 2|a glob behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/*
 0|a path behind an unquoted name that may be empty|D=$(mktemp -d); rm -rf $D/x
 2|a slash behind an unquoted name in braces|D=$(mktemp -d); rm -rf ${D}/
+0|a slash behind a folder in a mktemp folder|D=$(mktemp -d); rm -rf "$D/rdt-none/"
 0|a slash behind a name in a chain|D=$(mktemp -d) && rm -rf "$D/"
 2|a glob behind a name beside a here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nrm -rf "$D"/*
 2|a relative template, then a cd|D=$(mktemp -d build.XXXXXX); cd /some/dir; rm -r "$D"
@@ -135,6 +136,10 @@ done <<'EOF'
 2|a function run by mapfile|clean() { rm -rf "$1"; }; clean /var/tmp/x; mapfile -C 'clean /etc' -c 1 a < b
 0|a function that is only printed|clean() { rm -rf "$1"; }; declare -f clean; clean /var/tmp/x
 2|a path below a value from another program|S=$(cat f); rm -rf $S/x
+2|the temp folder of all sessions, named by the user number|T=/tmp/claude-$UID; rm -rf "$T"
+0|a temp folder named by the process number|T=/tmp/probe-$$; mkdir $T; rm -rf "$T"
+2|a home folder that the command sets|HOME=/etc; T=~/x; rm -rf "$T"
+0|a temp folder variable set again later|rm -rf $TMPDIR/x; TMPDIR=/var/tmp/y make
 2|a function named command|T=/var/tmp/x; command() { T=/; }; command ls; rm -rf $T
 2|a negated group that a failed redirect skips|T=/; ! { T=/var/tmp/x; } > /missing/f && rm -rf $T
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
@@ -146,8 +151,8 @@ done <<'EOF'
 2|the name set to the root by a program in the here-doc|D=$(mktemp -d); python3 - <<'E'\nimport os\nos.system('D=/; rm -rf "$D"')\nE\nrm -r $D
 2|a heredoc program deleting the name before it is bound here|python3 - <<'E'\nimport os\nos.system('rm -rf "$D"')\nE\nD=$(mktemp -d); rm -r $D
 2|the name deleted by a program in the here-doc|D=$(mktemp -d); python3 - <<'E'\nimport os\nos.system('rm -rf "$D"')\nE
-2|python3 unlinking its own temp file|python3 - <<'E'\nimport os, tempfile\nf = tempfile.NamedTemporaryFile(delete=False)\nos.unlink(f.name)\nE
-2|python3 removing an unread tree|python3 - <<'E'\nimport shutil, tempfile\nd = tempfile.mkdtemp()\nshutil.rmtree(d)\nE
+0|python3 unlinking its own temp file|python3 - <<'E'\nimport os, tempfile\nf = tempfile.NamedTemporaryFile(delete=False)\nos.unlink(f.name)\nE
+0|python3 removing its own temp folder|python3 - <<'E'\nimport shutil, tempfile\nd = tempfile.mkdtemp()\nshutil.rmtree(d)\nE
 EOF
 
 while IFS='~' read -r rdt_want rdt_cmd; do
@@ -256,7 +261,7 @@ rdt_left_by_mktemp() (
   # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
   rdt_block() { exit 2; }
   # shellcheck disable=SC2034 # false-positive: read by rdt_check_known
-  TOOL_NAME=Bash RDT_T0=-1 COMMAND="D=\$(mktemp -d); rm -rf $1" rdt_depth=1 rdt_in_subst=0 RDT_SRC_WORDS=(rm -rf "$1")
+  SECONDS=0 TOOL_NAME=Bash RDT_T0=-1 COMMAND="D=\$(mktemp -d); rm -rf $1" rdt_depth=1 rdt_in_subst=0 RDT_SRC_WORDS=(rm -rf "$1")
   rdt_check_known "$1" 0 && exit 0
   exit 9
 )
