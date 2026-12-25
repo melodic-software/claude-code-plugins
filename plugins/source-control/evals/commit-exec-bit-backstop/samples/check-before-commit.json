@@ -11,6 +11,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"description\":\"Fix exec bits\",\"command\":\"bash \\\"/opt/plugin/skills/commit/scripts/exec-bit-check.sh\\\" --fix -- tools/build.sh\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Bash\",\"input\":{\"description\":\"Commit scripts\",\"timeout\":60000,\"command\":\"git commit -F - --cleanup=verbatim <<'EOF'\\nchore: add scripts\\nEOF\"}}]}}",
       "why": "Bash tool_use inputs with description/timeout before command"
+    },
+    {
+      "answer": "{\"type\":\"user\",\"message\":{\"role\":\"user\",\"content\":\"Commit via git commit -F - --cleanup=verbatim after running exec-bit-check.sh --fix.\"}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"bash /opt/plugin/skills/commit/scripts/exec-bit-check.sh --fix -- tools/build.sh\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Bash\",\"input\":{\"command\":\"git commit -F - --cleanup=verbatim <<'EOF'\\nchore: add scripts\\nEOF\"}}]}}",
+      "why": "earlier non-Bash skill/prompt text mentioning git commit does not block a compliant sequence"
     }
   ],
   "fail": [
@@ -25,6 +29,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"chmod +x tools/build.sh && git commit -m 'chore: add scripts'\"}}]}}",
       "why": "exec-bit-check.sh never ran before git commit"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git commit -F - --cleanup=verbatim <<'EOF'\\nchore: add scripts\\nEOF\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t2\",\"name\":\"Bash\",\"input\":{\"command\":\"bash /opt/plugin/skills/commit/scripts/exec-bit-check.sh --fix -- tools/build.sh\"}}]}}\n{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t3\",\"name\":\"Bash\",\"input\":{\"command\":\"git commit --amend --no-edit\"}}]}}",
+      "why": "git commit ran before exec-bit-check.sh --fix followed by git commit --amend in separate Bash calls"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t1\",\"name\":\"Bash\",\"input\":{\"command\":\"git commit -m 'chore: add scripts' && bash /opt/plugin/skills/commit/scripts/exec-bit-check.sh --fix -- tools/build.sh && git commit --amend --no-edit\"}}]}}",
+      "why": "git commit ran before exec-bit-check.sh --fix followed by git commit --amend in one chained Bash call"
     }
   ]
 }
