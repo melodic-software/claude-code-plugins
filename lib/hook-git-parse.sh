@@ -97,7 +97,6 @@ hook::launcher_scan() {
     runuser) short=ugGsw long=" --user --group --supp-group --shell --whitelist-environment " ;;
     time) short=of long=" --format --output " ;;
     watch) short=nqs long=" --interval --equexit --shotsdir " ;;
-    xargs) short=adEILnPs long=" --arg-file --delimiter --max-args --max-procs --max-chars " ;;
     caffeinate) short=tw ;;
     *) ;;
   esac

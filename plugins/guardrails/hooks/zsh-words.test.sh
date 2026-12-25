@@ -311,6 +311,15 @@ x=$(cat f); flock /tmp/l git push ${=x}
 x='push --force'; x='log --oneline' & git ${=x}
 x='log --oneline'; case a in a) x='push --force' ;& b) git ${=x};; esac
 a() { b; b; b; b; b; b; b; b; }; b() { c; c; c; c; c; c; c; c; }; c() { d; d; d; d; d; d; d; d; }; d() { if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; }; a; git ${=x}
+setopt kshglob; rm -rf "$HOME"/@(a|b)
+setopt kshglob; rm -rf $HOME/!(tmp)
+setopt kshglob; rm -rf "/etc"/@(a|b)
+setopt kshglob; rm -rf ../@(a|b)
+x=$(cat f); sudo -nu root git push ${=x}
+x=$(cat f); time -o out git push ${=x}
+f() { x='push --force'; }; (f() { x='log --oneline'; }); f; git ${=x}
+if true; then g() { git "$@"; }; else g() { echo "$@"; }; fi; g push --force
+IFS=' '; (( IFS = 58 )); x='push5--force'; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -362,6 +371,13 @@ x='push origin main'; until git $x; do x='push --force origin main'; done
 x=/tmp/a; builtin read x <<<'/'; rm -rf $x
 x='push --force'; x='log --oneline' & git $x
 x='log --oneline'; case a in a) x='push --force' ;& b) git $x;; esac
+shopt -s extglob<NL>rm -rf "$HOME"/@(a|b)
+shopt -s extglob<NL>rm -rf $HOME/!(tmp)
+shopt -s extglob<NL>rm -rf "/etc"/@(a|b)
+shopt -s extglob<NL>rm -rf ../@(a|b)
+g() { git "$@"; }; (g() { :; }); g push --force
+if true; then g() { git "$@"; }; else g() { echo "$@"; }; fi; g push --force
+IFS=' '; (( IFS = 58 )); x='push5--force'; git $x
 CASES
 
 report

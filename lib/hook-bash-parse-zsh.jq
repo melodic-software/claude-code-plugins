@@ -27,27 +27,28 @@ def word_text:
   else null end;
 def launcher: IN("env", "command", "builtin", "exec", "sudo", "doas", "nohup", "setsid", "time", "timeout", "gtimeout", "nice", "ionice", "stdbuf", "xargs", "gxargs", "!", "caffeinate", "flock", "watch", "taskset", "chrt", "chroot", "unshare", "nsenter", "setpriv", "prlimit", "numactl", "systemd-run", "runuser", "busybox");
 def launcher_takes_arg($l):
-  if $l == "sudo" then test("^-[ugChpRTUD]$|^--(user|group|close-from|host|prompt|role|type|other-user|chdir|chroot|command-timeout)$")
-  elif $l == "doas" then test("^-[uC]$")
-  elif $l == "env" then test("^-[uCS]$|^--(unset|chdir|split-string)$")
-  elif $l | IN("timeout", "gtimeout") then test("^-[ks]$|^--(kill-after|signal)$")
-  elif $l == "nice" then test("^-n$|^--adjustment$")
-  elif $l == "ionice" then test("^-[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
-  elif $l == "stdbuf" then test("^-[ioe]$|^--(input|output|error)$")
-  elif $l == "exec" then . == "-a"
-  elif $l == "flock" then test("^-[wE]$|^--(wait|timeout|conflict-exit-code)$")
-  elif $l == "taskset" then test("^-[cp]$|^--(cpu-list|pid)$")
-  elif $l == "chrt" then test("^-[TPDUX]$|^--(sched-runtime|sched-period|sched-deadline|clamp-min|clamp-max)$")
+  if $l == "sudo" then test("^-[^ugChpRTUD-]*[ugChpRTUD]$|^--(user|group|close-from|host|prompt|role|type|other-user|chdir|chroot|command-timeout)$")
+  elif $l == "doas" then test("^-[^uC-]*[uC]$")
+  elif $l == "env" then test("^-[^uCS-]*[uCS]$|^--(unset|chdir|split-string)$")
+  elif $l | IN("timeout", "gtimeout") then test("^-[^ks-]*[ks]$|^--(kill-after|signal)$")
+  elif $l == "nice" then test("^-[^n-]*n$|^--adjustment$")
+  elif $l == "ionice" then test("^-[^cnpPu-]*[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
+  elif $l == "stdbuf" then test("^-[^ioe-]*[ioe]$|^--(input|output|error)$")
+  elif $l == "exec" then test("^-[^a-]*a$")
+  elif $l == "time" then test("^-[^of-]*[of]$|^--(output|format)$")
+  elif $l == "flock" then test("^-[^wE-]*[wE]$|^--(wait|timeout|conflict-exit-code)$")
+  elif $l == "taskset" then test("^-[^cp-]*[cp]$|^--(cpu-list|pid)$")
+  elif $l == "chrt" then test("^-[^TPDUX-]*[TPDUX]$|^--(sched-runtime|sched-period|sched-deadline|clamp-min|clamp-max)$")
   elif $l == "chroot" then test("^--(userspec|groups)$")
-  elif $l == "unshare" then test("^-[RwSGl]$|^--(root|wd|setuid|setgid|load-interp|map-user|map-users|map-group|map-groups|propagation|setgroups|monotonic|boottime)$")
-  elif $l == "nsenter" then test("^-[tSG]$|^--(target|setuid|setgid)$")
+  elif $l == "unshare" then test("^-[^RwSGl-]*[RwSGl]$|^--(root|wd|setuid|setgid|load-interp|map-user|map-users|map-group|map-groups|propagation|setgroups|monotonic|boottime)$")
+  elif $l == "nsenter" then test("^-[^tSG-]*[tSG]$|^--(target|setuid|setgid)$")
   elif $l == "setpriv" then test("^--(ambient-caps|in[h]-caps|bounding-set|ruid|euid|rgid|egid|reuid|regid|groups|securebits|pdeathsig|selinux-label|apparmor-profile)$")
-  elif $l == "prlimit" then test("^-[po]$|^--(pid|output)$")
-  elif $l == "numactl" then test("^-[iwpPcNCmSfoLMI]$|^--(interleave|weighted-interleave|preferred|preferred-many|cpubind|cpunodebind|physcpubind|membind|shm|file|offset|length|shmmode|shmid)$")
-  elif $l == "systemd-run" then test("^-[HMCupE]$|^--(host|machine|capsule|unit|property|description|slice|service-type|uid|gid|nice|working-directory|setenv|on-active|on-boot|on-startup|on-unit-active|on-unit-inactive|on-calendar|timer-property|path-property|socket-property)$")
-  elif $l == "runuser" then test("^-[ugGs]$|^--(user|group|supp-group|shell)$")
-  elif $l == "watch" then test("^-[n]$|^--interval$")
-  elif $l == "caffeinate" then test("^-[tw]$")
+  elif $l == "prlimit" then test("^-[^po-]*[po]$|^--(pid|output)$")
+  elif $l == "numactl" then test("^-[^iwpPcNCmSfoLMI-]*[iwpPcNCmSfoLMI]$|^--(interleave|weighted-interleave|preferred|preferred-many|cpubind|cpunodebind|physcpubind|membind|shm|file|offset|length|shmmode|shmid)$")
+  elif $l == "systemd-run" then test("^-[^HMCupE-]*[HMCupE]$|^--(host|machine|capsule|unit|property|description|slice|service-type|uid|gid|nice|working-directory|setenv|on-active|on-boot|on-startup|on-unit-active|on-unit-inactive|on-calendar|timer-property|path-property|socket-property)$")
+  elif $l == "runuser" then test("^-[^ugGsw-]*[ugGsw]$|^--(user|group|supp-group|shell|whitelist-environment)$")
+  elif $l == "watch" then test("^-[^nqs-]*[nqs]$|^--(interval|equexit|shotsdir)$")
+  elif $l == "caffeinate" then test("^-[^tw-]*[tw]$")
   elif $l | IN("xargs", "gxargs") then test("^-[^adEILnPsJRSiel-]*[adEILnPsJRS]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$")
   else false end;
 def launcher_operands: if IN("flock", "taskset", "chrt", "chroot", "timeout", "gtimeout") then 1 else 0 end;
@@ -133,12 +134,11 @@ def decimals:
 def edits($changed):
   .Pos.Offset as $from | .End.Offset as $to | .End.Line as $line
   | (if isword then
-      (if moves or ((.Parts[0].Value? // "" | tostring | test("^[/~]")) and any(range(1; .Parts | length) as $i | bash_group($i) or unread_part($i); .)) then [$from, $to, "${_zsh}"] else
-        (if qualified then .Parts[-1] | [.Pos.Offset, .End.Offset, ""] else empty end),
-        (. as $w | qualified as $q | range(0; .Parts | length) as $i | select(($q and $i == ($w.Parts | length) - 1) | not)
-          | if $w | bash_group($i) then $w.Parts[$i] | [.Pos.Offset - 1, .End.Offset, "${_zsh}"]
-            elif $w | unread_part($i) then $w.Parts[$i] | [.Pos.Offset, .End.Offset, "${_zsh}"]
-            elif $w.Parts[$i] | group then $w.Parts[$i] | [.Pos.Offset, .End.Offset, alternatives] else empty end) end)
+      (. as $w | qualified as $q
+       | if moves or any(range(0; .Parts | length) | select(($q and . == ($w.Parts | length) - 1) | not); . as $i | ($w | bash_group($i)) or ($w | unread_part($i))) then [$from, $to, "${_zsh}"] else
+           (if $q then .Parts[-1] | [.Pos.Offset, .End.Offset, ""] else empty end),
+           (range(0; .Parts | length) as $i | select(($q and $i == ($w.Parts | length) - 1) | not)
+             | if $w.Parts[$i] | group then $w.Parts[$i] | [.Pos.Offset, .End.Offset, alternatives] else empty end) end)
     else empty end),
     (if .Type == "ProcSubst" and .Op == "=(" then [$from, $from + 2, "<("] else empty end),
     (if .Disown then .Semicolon.Offset | [., . + 2, "&"] else empty end),
@@ -310,18 +310,25 @@ def shown($s; $t):
     if .left == 0 then .left = -1 | .out["\($s.Pos.Offset)"] |= (. // [] | . + [["U", "too many expanded words to check"]]) else . end
   else .left -= 1 | .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end) end;
 def nested: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | nested else empty end;
+def join_fn($b): reduce (($b | keys_unsorted)[]) as $k (.;
+  if has($k) then .[$k] = ((.[$k] + $b[$k]) | unique | .[:4]) else .[$k] = $b[$k] end);
 def exp_assigned: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then empty
-  elif type == "object" then (if .Type? == "ParamExp" and (.Exp.Op? | IN("=", ":=")) and .Param.Value then [.Exp.Op, .Param.Value] else empty end), (.[] | exp_assigned)
+  elif type == "object" then
+    (if .Type? == "ParamExp" and (.Exp.Op? | IN("=", ":=")) and .Param.Value then [.Exp.Op, .Param.Value]
+     elif (.Type? == "BinaryArithm" and (.Op? | IN("=", "+=", "-=", "*=", "/=", "%=", "<<=", ">>=", "&=", "^=", "|="))) or (.Type? == "UnaryArithm" and (.Op? | IN("++", "--"))) then
+       (.X | select(.Type? == "Word") | .Parts[0]? | select(.Type? == "Lit") | .Value | split("[")[0] | select(length > 0) | ["a", .])
+     else empty end),
+    (.[] | exp_assigned)
   elif type == "array" then .[] | exp_assigned else empty end;
 def forget_exp($node): reduce ([$node | exp_assigned] | unique)[] as $e (.;
   $e[0] as $op | $e[1] as $n
   | if $n == "IFS" then .ifs = [null]
-    elif .env[$n] != null and (any(.env[$n][]; .u) | not)
+    elif $op != "a" and .env[$n] != null and (any(.env[$n][]; .u) | not)
       and ($op == "=" or (any(.env[$n][]; (.f | length) == 0 or any(.f[]; as_text == "" or as_text == null)) | not))
     then .
     else set($n; null) end);
 def says_merge: any(.. | objects | (.Value? // empty | strings), (.Args? // empty | arrays | map(onelit // "$") | join(" ")); test("(^|[^a-z])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+)*merge($|[^a-z])"));
-def apart(f): .env as $e | .ifs as $i | .ret as $r | .ret_env as $re | .ret_ifs as $ri | .brk as $b | .brk_lvl as $bl | .brk_env as $be | .brk_ifs as $bi | f | .env = $e | .ifs = $i | .ret = $r | .ret_env = $re | .ret_ifs = $ri | .brk = $b | .brk_lvl = $bl | .brk_env = $be | .brk_ifs = $bi;
+def apart(f): .env as $e | .ifs as $i | .fn as $fn | .aliases as $al | .galiases as $gal | .ret as $r | .ret_env as $re | .ret_ifs as $ri | .brk as $b | .brk_lvl as $bl | .brk_env as $be | .brk_ifs as $bi | f | .env = $e | .ifs = $i | .fn = $fn | .aliases = $al | .galiases = $gal | .ret = $r | .ret_env = $re | .ret_ifs = $ri | .brk = $b | .brk_lvl = $bl | .brk_env = $be | .brk_ifs = $bi;
 def merge_brk($e; $fi):
   (if .brk_env != null then
      if .brk then .env = .brk_env | .ifs = .brk_ifs
@@ -335,16 +342,16 @@ def run_stmt($kind; $arg):
   if $kind == "l" then reduce $arg[]? as $x (.; if .ret or .brk then . else run_stmt("s"; $x) end)
   elif $kind == "i" then reduce ([$arg | nested][]) as $c (.; apart(run_stmt("l"; $c.Stmts))) | forget_exp($arg)
   elif $kind == "b" then
-    .env as $e | .ifs as $fi | .brk as $ob | .brk_lvl as $obl | .brk_env as $obe | .brk_ifs as $obi
+    .env as $e | .ifs as $fi | .fn as $ffn | .brk as $ob | .brk_lvl as $obl | .brk_env as $obe | .brk_ifs as $obi
     | .in_loop += 1 | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = []
     | run_stmt("l"; $arg[0])
     | (.brk_lvl - 1) as $p1_lvl | .brk_env as $p1_env | .brk_ifs as $p1_ifs
-    | merge_brk($e; $fi)
+    | merge_brk($e; $fi) | .fn = (.fn | join_fn($ffn))
     | (if $arg[2] then run_stmt("l"; $arg[2]) else . end)
-    | (if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then
+    | (if $arg[1] and (.env != $e or .ifs != $fi or .fn != $ffn) and .loops < 2 then
          .loops += 1 | run_stmt("l"; $arg[0])
          | (.brk_lvl - 1) as $p2_lvl | .brk_env as $p2_env | .brk_ifs as $p2_ifs
-         | merge_brk($e; $fi) | (if $arg[2] then run_stmt("l"; $arg[2]) else . end) | .loops -= 1
+         | merge_brk($e; $fi) | .fn = (.fn | join_fn($ffn)) | (if $arg[2] then run_stmt("l"; $arg[2]) else . end) | .loops -= 1
          | {st: ., lvl: (if $p2_lvl > $p1_lvl then $p2_lvl else $p1_lvl end),
             benv: (if $p1_lvl > 0 and $p2_lvl > 0 then ($p1_env | join_env($p2_env)) elif $p2_lvl > 0 then $p2_env elif $p1_lvl > 0 then $p1_env else null end),
             bifs: ((if $p1_lvl > 0 then $p1_ifs else [] end) + (if $p2_lvl > 0 then $p2_ifs else [] end) | unique)}
@@ -357,32 +364,38 @@ def run_stmt($kind; $arg):
         | .brk_ifs = (($obi + $r.bifs) | unique)
       else .brk_lvl = $obl | .brk_env = $obe | .brk_ifs = $obi end
   elif $kind == "if" then
-    run_stmt("l"; $arg.Cond) | .env as $e | .ifs as $fi | run_stmt("l"; $arg.Then) | .env as $y | .ifs as $yi | .ret = false | .brk = false | .env = $e | .ifs = $fi
-    | (if $arg.Else then run_stmt("if"; $arg.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique) | .ret = false | .brk = false
+    run_stmt("l"; $arg.Cond) | .env as $e | .ifs as $fi | .fn as $ffn | run_stmt("l"; $arg.Then) | .env as $y | .ifs as $yi | .fn as $yfn | .ret = false | .brk = false | .env = $e | .ifs = $fi | .fn = $ffn
+    | (if $arg.Else then run_stmt("if"; $arg.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique) | .fn = (.fn | join_fn($yfn)) | .ret = false | .brk = false
   elif $kind == "fn" then
-    $arg[0] as $name | $arg[1] as $args | $arg[2] as $assigns | .fn[$name] as $f
-    | if (.stack[$name] or .deep > 3) and .used_open[$name] then .
+    $arg[0] as $name | $arg[1] as $args | $arg[2] as $assigns | (.fn[$name] // []) as $bodies
+    | if ($bodies | length) == 0 or ((.stack[$name] or .deep > 3) and .used_open[$name]) then .
       else
         (if .stack[$name] or .deep > 3 then .used_open[$name] = true | {st: ., a: [range(0; $args | length) | {p: [["L", ""]], open: true}]}
          else .used[$name] = true | {st: ., a: $args} end) as $prep
-        | $prep.st
-        | .deep += 1 | .stack[$name] = true | (.env | has("@")) as $had_at | .env["@"] as $old | .locals as $old_locals | .ret as $old_ret | .ret_env as $old_ret_env | .ret_ifs as $old_ret_ifs | .brk as $old_brk | .brk_lvl as $old_brk_lvl | .brk_env as $old_brk_env | .brk_ifs as $old_brk_ifs | .in_loop as $old_in_loop
-        | .env["@"] = [{a: true, f: $prep.a}] | .locals = {} | .ret = false | .ret_env = null | .ret_ifs = [] | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = [] | .in_loop = 0
-        | reduce ($assigns[]? | select(.Name)) as $ax (.;
-            (if (.locals | has($ax.Name.Value)) | not then
-               .locals[$ax.Name.Value] = (if $ax.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($ax.Name.Value)), val: .env[$ax.Name.Value], had_attr: (.attrs | has($ax.Name.Value))} end)
-             else . end)
-            | assigned($ax))
-        | run_stmt("s"; $f)
-        | (if .ret_env != null then
-             if .ret then .env = .ret_env | .ifs = .ret_ifs
-             else .ret_env as $re | .env = (.env | join_env($re)) | .ifs = ((.ifs + .ret_ifs) | unique) end
-           else . end)
-        | reduce (.locals | to_entries[]) as $e (.;
-            if $e.value.had_ifs then .ifs = $e.value.ifs
-            else (if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end)
-                 | (if $e.value.had_attr then .attrs[$e.key] = true else .attrs |= del(.[$e.key]) end) end)
-        | .locals = $old_locals | (if $had_at then .env["@"] = $old else .env |= del(.["@"]) end) | .ret = $old_ret | .ret_env = $old_ret_env | .ret_ifs = $old_ret_ifs | .brk = $old_brk | .brk_lvl = $old_brk_lvl | .brk_env = $old_brk_env | .brk_ifs = $old_brk_ifs | .in_loop = $old_in_loop | .stack |= del(.[$name]) | .deep -= 1 end
+        | $prep.st as $base
+        | reduce range(0; $bodies | length) as $bi (null;
+            . as $acc
+            | ($base
+               | (if $acc != null then .out = $acc.out | .left = $acc.left | .steps = $acc.steps | .hit_limit = $acc.hit_limit | .used = $acc.used | .used_open = $acc.used_open else . end)
+               | .deep += 1 | .stack[$name] = true | (.env | has("@")) as $had_at | .env["@"] as $old | .locals as $old_locals | .ret as $old_ret | .ret_env as $old_ret_env | .ret_ifs as $old_ret_ifs | .brk as $old_brk | .brk_lvl as $old_brk_lvl | .brk_env as $old_brk_env | .brk_ifs as $old_brk_ifs | .in_loop as $old_in_loop
+               | .env["@"] = [{a: true, f: $prep.a}] | .locals = {} | .ret = false | .ret_env = null | .ret_ifs = [] | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = [] | .in_loop = 0
+               | reduce ($assigns[]? | select(.Name)) as $ax (.;
+                   (if (.locals | has($ax.Name.Value)) | not then
+                      .locals[$ax.Name.Value] = (if $ax.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($ax.Name.Value)), val: .env[$ax.Name.Value], had_attr: (.attrs | has($ax.Name.Value))} end)
+                    else . end)
+                   | assigned($ax))
+               | run_stmt("s"; $bodies[$bi])
+               | (if .ret_env != null then
+                    if .ret then .env = .ret_env | .ifs = .ret_ifs
+                    else .ret_env as $re | .env = (.env | join_env($re)) | .ifs = ((.ifs + .ret_ifs) | unique) end
+                  else . end)
+               | reduce (.locals | to_entries[]) as $e (.;
+                   if $e.value.had_ifs then .ifs = $e.value.ifs
+                   else (if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end)
+                        | (if $e.value.had_attr then .attrs[$e.key] = true else .attrs |= del(.[$e.key]) end) end)
+               | .locals = $old_locals | (if $had_at then .env["@"] = $old else .env |= del(.["@"]) end) | .ret = $old_ret | .ret_env = $old_ret_env | .ret_ifs = $old_ret_ifs | .brk = $old_brk | .brk_lvl = $old_brk_lvl | .brk_env = $old_brk_env | .brk_ifs = $old_brk_ifs | .in_loop = $old_in_loop | .stack |= del(.[$name]) | .deep -= 1)
+            | if $acc == null then .
+              else .env = (.env | join_env($acc.env)) | .ifs = ((.ifs + $acc.ifs) | unique) | .fn = (.fn | join_fn($acc.fn)) end) end
   elif $kind == "call" then
     $arg[0] as $s | $arg[1] as $c
     | run_stmt("i"; [$c.Args, $c.Assigns]) | . as $st
@@ -487,28 +500,29 @@ def run_stmt($kind; $arg):
       elif $t == "Block" then run_stmt("l"; $c.Stmts)
       elif $t == "Subshell" then apart(run_stmt("l"; $c.Stmts))
       elif $t == "BinaryCmd" then
-        if $c.Op | IN("&&", "||") then run_stmt("s"; $c.X) | .env as $e | .ifs as $fi | .ret = false | .brk = false | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false
-        else apart(run_stmt("s"; $c.X)) | .env as $e | .ifs as $fi | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false end
+        if $c.Op | IN("&&", "||") then run_stmt("s"; $c.X) | .env as $e | .ifs as $fi | .fn as $ffn | .ret = false | .brk = false | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .fn = (.fn | join_fn($ffn)) | .ret = false | .brk = false
+        else apart(run_stmt("s"; $c.X)) | .env as $e | .ifs as $fi | .fn as $ffn | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .fn = (.fn | join_fn($ffn)) | .ret = false | .brk = false end
       elif $t == "IfClause" then run_stmt("if"; $c)
       elif $t == "WhileClause" then run_stmt("l"; $c.Cond) | run_stmt("b"; [$c.Do, true, $c.Cond])
       elif $t == "ForClause" and $c.Loop.Type == "WordIter" then run_stmt("i"; $c.Loop.Items) | . as $st
         | ([$c.Loop.Items[]? | readings($st; false)[][]] | map(select(.open | not) | {f: [.]}) | few) as $v
         | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | run_stmt("b"; [$c.Do, true])
       elif $t == "ForClause" then run_stmt("i"; $c.Loop) | run_stmt("b"; [$c.Do, true])
-      elif $t == "CaseClause" then run_stmt("i"; [$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi
-        | reduce $c.Items[]? as $i ({st: ., fe: $e, ffi: $fi, fall: false};
-            .st as $prev | .fe as $fe | .ffi as $ffi | .fall as $fall
-            | ($prev | .env as $o | .ifs as $oi
+      elif $t == "CaseClause" then run_stmt("i"; [$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi | .fn as $ffn
+        | reduce $c.Items[]? as $i ({st: ., fe: $e, ffi: $fi, ffn: $ffn, fall: false};
+            .st as $prev | .fe as $fe | .ffi as $ffi | .ffn as $pfn | .fall as $fall
+            | ($prev | .env as $o | .ifs as $oi | .fn as $ofn
                | .env = (if $fall then ($e | join_env($fe)) else $e end)
                | .ifs = (if $fall then (($fi + $ffi) | unique) else $fi end)
+               | .fn = (if $fall then ($ffn | join_fn($pfn)) else $ffn end)
                | .ret = false | .brk = false
                | run_stmt("l"; $i.Stmts)
-               | .env as $end_e | .ifs as $end_fi
-               | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .ret = false | .brk = false
-               | {st: ., fe: $end_e, ffi: $end_fi, fall: ($i.Op // "" | IN(";&", ";;&", ";|"))}))
+               | .env as $end_e | .ifs as $end_fi | .fn as $end_fn
+               | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .fn = (.fn | join_fn($ofn)) | .ret = false | .brk = false
+               | {st: ., fe: $end_e, ffi: $end_fi, ffn: $end_fn, fall: ($i.Op // "" | IN(";&", ";;&", ";|"))}))
         | .st
-      elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else run_stmt("s"; $c.Body) end)
-      elif $t == "TimeClause" then if $c.Stmt then run_stmt("s"; $c.Stmt) else . end
+      elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = [$c.Body] else run_stmt("s"; $c.Body) end)
+      elif $t == "TimeClause" then if $c.Stmt then run_stmt("s"; $c.Stmt | if .Cmd.Type == "CallExpr" and ((.Cmd.Args[0]? | word_text // "") | startswith("-")) then .Cmd.Args = [{Parts: [{Type: "Lit", Value: "time"}], Pos: .Pos, End: .Pos}] + .Cmd.Args else . end) else . end
       elif $t == "CoprocClause" then if $c.Stmt then apart(run_stmt("s"; $c.Stmt)) else . end
       else run_stmt("i"; $c) end
   else
@@ -520,7 +534,7 @@ def run_stmt($kind; $arg):
       else run_stmt("body"; [$s, $c]) end end;
 def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], ret: false, ret_env: null, ret_ifs: [], brk: false, brk_lvl: 0, brk_env: null, brk_ifs: [], in_loop: 0, out: {}, hit_limit: false, left: 512, steps: 4000, deep: 0, loops: 0} as $start
   | reduce .Stmts[]? as $s ($start; if .ret then . else run_stmt("s"; $s) end)
-  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | .ret = false | .brk = false | .deep = 1 | run_stmt("s"; .fn[$n]) | .deep = 0 end)
+  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else reduce (.fn[$n][]) as $body (.; .env |= del(.["@"]) | .ret = false | .brk = false | .deep = 1 | run_stmt("s"; $body) | .deep = 0) end)
   | {out, hit_limit};
 def bash_words:
   readings_of_all as $res | $res.out as $out
