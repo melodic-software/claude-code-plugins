@@ -217,7 +217,7 @@ ghpost::gh_release() {
     fi
     if ((pos++)); then
       text=1
-      if ghpost::_literal_operand "$a"; then
+      if [[ "$GHPOST_TOOL" != PowerShell ]] && ghpost::_literal_operand "$a"; then
         GHPOST_ATTACH+=("$a")
       else
         GHPOST_WORDS+=("$a")

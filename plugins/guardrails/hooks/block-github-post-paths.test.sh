@@ -54,6 +54,7 @@ CASES
 passes "$(py "p='$A/x'" "$EDIT" 'python3 -I -')"
 passes "$(py "p='$A/x'"$'\n'"open(p)" "python3 /tmp/w/x.py && $EDIT" 'cat > /tmp/w/x.py')"
 passes "gh pr comment 5 -R o/r --body \"\$x\"; $(py "import json"$'\n'"json.load(open('$A/runs.json'))" true)"
+passes "$(py "s=open('$A/t.md').read()"$'\n'"with open('$A/b.md','w') as f: f.write(s)" "gh pr edit 5 -R o/r --body-file $A/b.md")"
 
 while IFS= read -r code; do
   code="${code//@/$A}"
@@ -84,10 +85,13 @@ W=Path('@');;Path('b.md').write_text(f'log in {W}')
 W=Path('@');;print(W/'x')
 print(Path('@'))
 json.dump(dict(body='@/x.log'), open('b.md','w'))
+T='see {log}';;s=T.format(;;  log='@/x.log');;open('b.md','w').write(s)
+d=dict(;;  body='@/x.log';;);;json.dump(d, open('b.md','w'))
 p='@';;def ed(q):;;  print(q);;ed(p)
 s='''it's;;p='@';;''';;open('b.md','w').write(s)
 s="""open('@')""";;open('b.md','w').write(s)
 CASES
+refused "$(py "p='$A/x'"$'\n'"open('b.md','w').write(p)"$'\n'"f'''"$'\n'"open("$'\x01'"0"$'\x01'")"$'\n'"'''")"
 refused "$(py "p='$A/x'" "$EDIT" 'cat > b.md')"
 refused "$(py "p='$A/x'"$'\n'"assert False, p" "$EDIT" 'python3 - 2> b.md')"
 refused "$(py "open('$A/missing.log')" "$EDIT" 'python3 - 2> b.md')"
@@ -196,6 +200,10 @@ CASES
 refused "gh release create v1 --notes 'x $TOK'" "GitHub PAT"
 refused "gh pr close 5 --comment 'x $TOK'" "GitHub PAT"
 refused "gh release create v1 --notes-file - <<'E'"$'\n'"see $A"$'\nE'
+ps_win="C:/Us""ers/alice/log"
+ps_out=$(jq -nc --arg c "gh release create v1 './x.zip\" \"--notes=$ps_win'" --arg d "$WD" '{tool_name:"PowerShell",cwd:$d,tool_input:{command:$c}}' | bash "$HOOK_DIR/block-github-post-content.sh" 2>&1) && ps_rc=0 || ps_rc=$?
+assert_exit "refused: PowerShell release asset with embedded path" 2 "$ps_rc"
+assert_contains "refused: PowerShell release asset -> says why" "$ps_out" "path detected"
 while IFS= read -r c; do passes "${c//@/$A}"; done <<'CASES'
 gh release create v1 -R o/r --notes 'fixes a bug'
 gh release create v1 -R o/r --notes-file plain.md

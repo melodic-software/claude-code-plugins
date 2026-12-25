@@ -12,7 +12,7 @@ ghpost::_read_paths() {
   ((${GHPOST_PATHS_READ:-0})) && return 0
   GHPOST_PATHS_READ=1
   GHPOST_CODE=() GHPOST_SHOWN=()
-  [[ "$GHPOST_COMMAND" == *$'\x1e'* || "$GHPOST_COMMAND" == *$'\x1f'* ]] && return 0
+  [[ "$GHPOST_COMMAND" == *$'\x01'* || "$GHPOST_COMMAND" == *$'\x1e'* || "$GHPOST_COMMAND" == *$'\x1f'* ]] && return 0
   [[ "$GHPOST_TOOL" != PowerShell ]] && hook::_bps_find_shfmt && sh=$(hash -t shfmt) || return 0
   command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   while IFS=$'\x1f' read -r -d $'\x1e' kind key text; do
@@ -25,7 +25,7 @@ ghpost::_read_paths() {
       *) ;;
     esac
   done < <(printf '%s' "$GHPOST_COMMAND" | ${to[@]+"${to[@]}"} "$sh" -ln bash --to-json 2>/dev/null |
-    jq -j --arg command "$GHPOST_COMMAND" -f "$_GHPOST_PATHS_JQ" 2>/dev/null)
+    ${to[@]+"${to[@]}"} jq -j --arg command "$GHPOST_COMMAND" -f "$_GHPOST_PATHS_JQ" 2>/dev/null)
 }
 
 ghpost::only_shown() {

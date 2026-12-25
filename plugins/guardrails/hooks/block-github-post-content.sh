@@ -622,7 +622,12 @@ if ((_bgpc_paths)); then
   done
   for _bgpc_i in "${!_bgpc_hds[@]}"; do
     _bgpc_scan_paths "${_bgpc_hds[_bgpc_i]}"
-    [[ -n "$_bgpc_found" ]] && ghpost::code_to _bgpc_t "$_bgpc_i" && _bgpc_scan_paths "$_bgpc_t"
+    if [[ -n "$_bgpc_found" ]] && ghpost::code_to _bgpc_t "$_bgpc_i"; then
+      for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
+        _bgpc_strip_to _bgpc_t "$_bgpc_t" "$_bgpc_f"
+      done
+      _bgpc_scan_paths "$_bgpc_t"
+    fi
     _bgpc_viol+="$_bgpc_found"
   done
   if [[ -n "$_bgpc_viol" ]]; then
