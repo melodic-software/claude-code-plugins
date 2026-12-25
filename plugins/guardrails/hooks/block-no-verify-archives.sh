@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # false-positive: TOOL_NAME, JUDGING_EMPTY, BNV_UNKNOWN_PART, HOOK_INSTALL_FIX, CD_PREFIX and CD_UNKNOWN come from the files that source this one
+# shellcheck disable=SC2154 # false-positive: TOOL_NAME, JUDGING_EMPTY, BNV_UNKNOWN_PART, HOOK_INSTALL_FIX, CD_PREFIX, CD_UNKNOWN, SEG_WORDS and HOOK_SEG_WORD_QUOTED come from the files that source this one
 
 [[ -n "${_BNV_MOD_ARCHIVES_LOADED:-}" ]] && return 0
 _BNV_MOD_ARCHIVES_LOADED=1
@@ -30,10 +30,10 @@ tar_extracts() {
 }
 
 archive_cd_track() {
-  local d="$1" a
+  local d="$1"
   if [[ "$d" == *'$'* ]]; then
-    if [[ "$TOOL_NAME" != PowerShell ]] && source_scope && known_cd_to a "$d"; then
-      cd_track "$a"
+    if [[ "$TOOL_NAME" != PowerShell ]] && source_scope; then
+      cd_track_var "$d"
     else
       CD_PREFIX="$CD_UNKNOWN"
     fi
@@ -52,7 +52,7 @@ archive_opt_check() {
     -[!-]*)
       if [[ "$a" =~ ^-[^$letter$takes-]*$letter(.+)$ ]]; then
         dir="${BASH_REMATCH[1]}" is_cd=1
-      elif [[ "$a" =~ ^-[A-Za-z]*$letter$ ]]; then
+      elif [[ "$a" =~ ^-[^$letter$takes-]*$letter$ ]]; then
         dir="$next" is_cd=1 ARCHIVE_OPT_CONSUMED=1
       else
         return 1
@@ -67,29 +67,42 @@ archive_opt_check() {
 
 # https://www.gnu.org/software/tar/manual/html_section/Styles.html
 archive_check() {
-  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0
+  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0
   local -a args=("${@:2}") vals=()
   local letter=C takes=bfFgHIKLNTVX
   if [[ "$cmd" == unzip ]]; then
     letter=d takes=IOPx
   else
     tar_extracts ${args[@]+"${args[@]}"} || return 0
-    if [[ "${args[0]-}" =~ ^[A-Za-z0-9]*C[A-Za-z0-9]*$ ]]; then
-      a="${args[0]%%C*}"
-      a="${a//[!$takes]/}"
-      write_dir_target --blanket "${args[${#a} + 1]-}"
-      archive_cd_track "${args[${#a} + 1]-}"
+    if [[ "${args[0]-}" =~ ^[A-Za-z0-9]+$ ]]; then
+      a="${args[0]//[!$takes$letter]/}"
+      old_skip=$((1 + ${#a}))
+      if [[ "${args[0]}" == *C* ]]; then
+        a="${args[0]%%C*}"
+        a="${a//[!$takes]/}"
+        write_dir_target --blanket "${args[${#a} + 1]-}"
+        archive_cd_track "${args[${#a} + 1]-}"
+      fi
     fi
   fi
   for ((i = 0; i < ${#args[@]}; i++)); do
     a="${args[i]}"
     if archive_opt_check "$cmd" "$letter" "$takes" "$a" "${args[i + 1]-}"; then
-      ((ARCHIVE_OPT_CONSUMED)) && ((i++))
+      ((ARCHIVE_OPT_CONSUMED)) && [[ "${args[i + 1]-}" != -* ]] && ((i++))
       continue
     fi
-    if [[ "$cmd" != unzip ]] && [[ "$a" == -f || "$a" == --file || "$a" =~ ^-[A-Za-z]*f$ ]]; then
-      ((i++))
+    if [[ "$cmd" != unzip ]] && [[ "$a" == -f || "$a" == --file || "$a" =~ ^-[^$takes$letter-]*f$ ]]; then
+      [[ "${args[i + 1]-}" != -* ]] && ((i++))
       continue
+    fi
+    if ((i < old_skip)); then
+      continue
+    fi
+    if [[ "$cmd" == unzip && "$a" != -* ]] && ((! saw_zip)); then
+      saw_zip=1
+      if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} == ${#args[@]} + 1 && HOOK_SEG_WORD_QUOTED[i + 1])); then
+        continue
+      fi
     fi
     if [[ "$a" == *'$'* && ("$a" == '$'* || "$a" == -*) && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
       if known_targets_to vals "$a"; then

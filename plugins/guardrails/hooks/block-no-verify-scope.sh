@@ -268,14 +268,34 @@ known_path_to() {
   printf -v "$1" '%s' "$__kp"
 }
 
+cd_track_var() {
+  local d="$1" a k1 k2 lc="${1,,}"
+  if known_cd_to a "$d"; then
+    cd_track "$a"
+    return 0
+  fi
+  path_kind_to k1 "$d"
+  path_kind_to k2 "$d/x"
+  if [[ -n "$k1" || -n "$k2" || "$lc" =~ git-(common-)?dir|git-path ]]; then
+    cd_track "$d"
+  else
+    CD_PREFIX="$CD_UNKNOWN"
+  fi
+}
+
 known_git_path_to() {
   local __kg_v __kg_p __kg_kind
   local -a __kg_got=()
   known_targets_to __kg_got "$2" || return 0
   for __kg_v in "${__kg_got[@]}"; do
     [[ -n "$__kg_v" ]] || continue
-    known_path_to __kg_p "$__kg_v" || continue
-    path_kind_to __kg_kind "$__kg_p"
+    if known_path_to __kg_p "$__kg_v"; then
+      path_kind_to __kg_kind "$__kg_p"
+    elif [[ "$__kg_v" != *"$BNV_UNKNOWN_PART"* ]]; then
+      path_kind_to __kg_kind "$__kg_v"
+    else
+      continue
+    fi
     [[ -n "$__kg_kind" ]] || continue
     printf -v "$1" '%s' "$__kg_kind"
     return 0
@@ -406,8 +426,41 @@ unknown_part_matches_scratch() {
   done
 }
 
+BNV_GIT_COPIED=0
+BNV_GIT_COPIED_CMD=""
+
+copy_sources_taint_git() {
+  local s v p
+  local -a vals=()
+  if [[ "$BNV_GIT_COPIED_CMD" != "$COMMAND" ]]; then
+    BNV_GIT_COPIED_CMD="$COMMAND"
+    BNV_GIT_COPIED=0
+  fi
+  for s; do
+    [[ -n "$s" ]] || continue
+    if [[ "$s" == *'$'* ]]; then
+      known_targets_to vals "$s" || {
+        BNV_GIT_COPIED=1
+        return 0
+      }
+    else
+      vals=("$s")
+    fi
+    for v in "${vals[@]}"; do
+      [[ -n "$v" && "$v" != *"$BNV_UNKNOWN_PART"* ]] || continue
+      known_path_to p "$v" || continue
+      if is_git_dir "$p" || [[ -e "$p/.git" ]]; then
+        BNV_GIT_COPIED=1
+        return 0
+      fi
+    done
+  done
+  return 0
+}
+
 script_makes_git_dir() {
   local text remote_head='(^|[^A-Za-z0-9_./$}-]|\.\.)(refs/remotes/)?(origin|upstream)/HEAD'
+  [[ "$BNV_GIT_COPIED_CMD" == "$COMMAND" && "$BNV_GIT_COPIED" == 1 ]] && return 0
   for text in "$COMMAND" ${BNV_SCRIPT:+"$BNV_SCRIPT"}; do
     while [[ "$text" =~ $remote_head ]]; do text="${text/"${BASH_REMATCH[0]}"/ }"; done
     [[ ! "$text" =~ $BNV_MAKES_GIT_DIR_RE ]] || return 0
@@ -492,6 +545,8 @@ write_known_dirs() {
       [[ "$dir" =~ $BNV_VAR_WORD_RE ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || true
     elif known_path_to p "$v"; then
       write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
+    elif [[ "$v" != *"$BNV_UNKNOWN_PART"* ]]; then
+      write_dir_target ${flag[@]+"${flag[@]}"} "$v" "$@"
     fi
   done
   return 0

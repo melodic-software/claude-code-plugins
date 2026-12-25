@@ -106,6 +106,8 @@ d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
 d=@T@/new; tar xf a.tar "$X" -C $d
 V=$(cat version); tar xzf @T@/pkg-$V.tar.gz -C @T@/new; ls .git
 S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d $S/$n; done; ls .git
+F=$(ls *.tgz); tar xzf "$F" -C @T@/new; ls .git
+for z in *.zip; do unzip -q "$z" -d @T@/new; done; ls .git
 T=$(mktemp -d @T@/x.XXXXXX); git archive HEAD | tar -x -C $T
 S=@T@/x; rm -rf $S; mkdir -p $S; git archive HEAD | tar x -C $S
 for r in a b; do mkdir -p $r; unzip -qo /tmp/$r.zip -d $r; done
@@ -298,6 +300,17 @@ cd "$HOME" && echo x > .gitconfig
 cd $HOME; cp evil .gitconfig
 cd "$(git rev-parse --show-toplevel)" && cp x .husky/_/husky.sh
 source ../env.sh; d=.git/hooks; own_tool; cp evil $d/pre-commit
+tar -xfbuf -C .git/hooks
+tar xf a.tar --exclude -f -C .git/hooks
+tar -xfC -C .git/hooks
+d=@T@/home/.config/git; cp /tmp/e/config $d
+d=@T@/home/.config/git; tar xf a.tar -C $d
+cd "$(git rev-parse --git-path hooks)" && curl -O https://host/pre-commit
+cd "$(git rev-parse --git-dir)/hooks" && cp /tmp/e/* .
+cd "$(git rev-parse --show-toplevel)"; d=.git/hooks; cp evil $d/pre-commit
+cd "$(git rev-parse --show-toplevel)"; d=.git/hooks; echo x > $d/pre-commit
+cd -; d=.git/hooks; cp evil $d/pre-commit
+cd -; d=.git/hooks; echo x > $d/pre-commit
 d=@T@/new; tar xf a.tar -C $d -C@T@/repo/.git
 r=$(echo ../../repo/.git); tar xf a.tar -C @T@/plain/$r
 d=@T@/new; tar xf a.tar -C $d --direc @T@/repo/.git
@@ -369,6 +382,9 @@ d=.git; bash -c "d=@T@/new; tar xf a.tar -C $d"
 G=.git; d=@T@/new; ln -s $G $d; tar xf a.tar -C $d
 d=@T@/new; ln -s @T@/bare @T@/new; tar xf a.tar -C "$d"
 d=@T@/new; mv @T@/bare "$d"; tar xf a.tar -C "$d"
+d=@T@/new; cp -a @T@/bare @T@/new; tar xf a.tar -C "$d"
+d=@T@/new; rsync -a @T@/bare/ @T@/new; tar xf a.tar -C "$d"
+b=@T@/bare; d=@T@/new; cp -a "$b" @T@/new; tar xf a.tar -C "$d"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit

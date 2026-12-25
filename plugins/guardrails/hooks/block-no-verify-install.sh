@@ -491,7 +491,7 @@ write_target() {
 
 names_hooks_or_config() {
   local lc="${COMMAND,,}"
-  [[ "$lc" =~ \.git([^a-z0-9_-]|$)|hooks|husky|gitconfig ]] && return 0
+  [[ "$lc" =~ \.git([^a-z0-9_-]|$)|hooks|husky|gitconfig|\.config[\\/]git|xdg_config_home ]] && return 0
   repo_hooks_dir_read
   [[ -n "$REPO_HOOKS_REL" && "$lc" == *"${REPO_HOOKS_REL,,}"* ]]
 }
@@ -606,6 +606,8 @@ copy_family_check() {
       fi
     fi
   done
+  [[ -n "$blanket" && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 1 || (${#ops[@]} == 1 && ${#tdir} > 0))) && source_scope &&
+    copy_sources_taint_git "${ops[@]:0:${#ops[@]}-(${#tdir} ? 0 : 1)}"
   return 0
 }
 
@@ -673,7 +675,10 @@ write_dir_target() {
   for t in "${targets[@]}"; do
     path_kind_to kind "$t"
     [[ -n "$kind" ]] || continue
-    [[ "$d" == *'$'* && "$TOOL_NAME" != PowerShell ]] && source_scope && known_scratch "$d" && return
+    if [[ "$d" == *'$'* && "$TOOL_NAME" != PowerShell ]] && source_scope; then
+      ((! JUDGING_EMPTY)) && ! names_hooks_or_config && write_known_dirs "$blanket" "$d" "$@"
+      known_scratch "$d" && return
+    fi
     if [[ "$d" =~ ^\$([A-Za-z_][A-Za-z0-9_]*|\{[^/}]*\})/*$ ]]; then
       fix="Set the variable in the same command, to a literal path or to \$(mktemp -d), outside any git directory."
       [[ "$TOOL_NAME" == PowerShell ]] && fix="Spell the destination out as a literal path outside any git directory."
@@ -769,11 +774,7 @@ file_write_check() {
         unknown) CD_PREFIX="$CD_UNKNOWN" ;;
         *)
           if [[ "$kind" == *'$'* ]]; then
-            if source_scope && known_cd_to a "$kind"; then
-              cd_track "$a"
-            else
-              CD_PREFIX="$CD_UNKNOWN"
-            fi
+            source_scope && cd_track_var "$kind" || CD_PREFIX="$CD_UNKNOWN"
           else
             cd_track "$kind"
           fi
