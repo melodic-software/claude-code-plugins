@@ -173,6 +173,6 @@ GitHub merge queue, `ci-status`, and `on-pull-request-merge.yml` / `merge-pull-r
 ## Named readers
 
 - `docs/plugin-philosophy.md`, `docs/conventions/source-control.md`, `lib/references/lifecycle-map.md`
-- `lib/references/execution-target.md`, `docs/contracts/enforcement-ladder/README.md` and `lib/references/loop-lane/*`
+- `lib/references/execution-target.md`, `lib/references/enforcement-ladder.md` and `lib/references/loop-lane/*`
 - `.github/lane-funding.schema.json`, `.github/scripts/pr-merge/merge-holds.test.mjs`
 - `plugins/autonomy/reference/guardrails/work-classes.md`, `plugins/source-control/skills/pull-request/reference/{create,create-body-and-gate,merge}.md`, `plugins/work-items/skills/triage/context/sweep.md`

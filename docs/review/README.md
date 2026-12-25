@@ -16,4 +16,4 @@ Repository review rules CI does not enforce, one concern per row:
 | [`policy.md`](policy.md) | 4-axis review policy (Risk, Architecture, Decisions, Break-glass), owner threat model, merge holds, and takeover set |
 | [`source-control.md#post-pr-triage`](../conventions/source-control.md#post-pr-triage) | work on an open pull request |
 | [`untrusted-content`](../contracts/untrusted-content/README.md) | text ingested from web pages, tracker items, or tool output |
-| [`lane-output-format.md`](../contracts/loop-lane/lane-output-format.md) | code a lane posts through (PR comments, checks, step summaries, logs) |
+| [`lane-output-format.md`](../../lib/references/loop-lane/lane-output-format.md) | code a lane posts through (PR comments, checks, step summaries, logs) |

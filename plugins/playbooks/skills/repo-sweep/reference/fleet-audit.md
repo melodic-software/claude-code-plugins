@@ -6,7 +6,7 @@ pull request per repository (`plan` and `next --from-audit <run-dir>`). `S` is `
 `C` is `<skill-dir>/catalogs/<playbook>.md`.
 
 This procedure coordinates with the multi-repository target-scope contract
-(`docs/contracts/target-scope/README.md`, also shipped in `docs-hygiene` as
+(`lib/references/target-scope.md`, also shipped in `docs-hygiene` as
 `reference/target-scope.md`): same target flags, `origin/HEAD` reads, count-first reporting,
 cross-repository signals, and per-repository writes.
 

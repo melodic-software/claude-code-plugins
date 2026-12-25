@@ -19,4 +19,4 @@ the file that states them. Each line names the rule and where it is written.
 - Code and prose take the fewest lines and words that keep the meaning, and carry no origin or
   history notes (`docs/review/README.md`).
 - Before editing a hooks module, load the built-in `plugin-authoring` skill
-  (`docs/contracts/mod-authoring/README.md`, `docs/review/hooks.md`).
+  (`lib/references/mod-authoring.md`, `docs/review/hooks.md`).

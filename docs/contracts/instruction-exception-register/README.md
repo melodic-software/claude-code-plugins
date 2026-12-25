@@ -76,7 +76,7 @@ changes no behavior, which is the failure mode this table exists to prevent.
 - Not a second opinion on relocation. Gate 0 decides that, and a candidate held here may still be
   legitimately relocated.
 - Not a suppression record. A finding an operator has judged and accepted is the
-  [finding-suppression](../finding-suppression/README.md) convention's axis.
+  [finding-suppression](../../../lib/references/finding-suppression.md) convention's axis.
 - Not a license to keep everything. The subtractive posture stands for every candidate outside the
   protected classes, and compression in place remains the right answer for a protected rule that has
   genuinely grown bloated.

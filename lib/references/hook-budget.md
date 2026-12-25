@@ -5,7 +5,7 @@ Owner doc for the marketplace's always-on hook cost budget, adopted in
 for its own hook cost honestly where it accounts at all; nobody summed them, and the aggregate is
 what a consumer experiences: a multi-second stall per tool call that no single plugin reviewed.
 This doc states the ceiling the sum must fit inside. The
-[hook-precision](../../docs/contracts/hook-precision/README.md) convention owns *what* a hook fires on; this one owns
+[hook-precision](hook-precision.md) convention owns *what* a hook fires on; this one owns
 *what the always-on set may cost*. Where a check runs (Claude Code hook, git hook or CI) and the
 duration budgets for each placement are owned by [check-placement](check-placement.md);
 spawn counts and their CI ratchets stay here.

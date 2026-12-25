@@ -14,7 +14,7 @@ Adopting the entries in a repository (trying one in a clone, a formatter's clean
 with the team, declining) is in [check-placement-adopting-git-hooks.md](check-placement-adopting-git-hooks.md).
 
 Related conventions: [hook-budget](hook-budget.md) owns spawn counts for Claude Code
-hooks and the CI ratchets that enforce them; [hook-precision](../../docs/contracts/hook-precision/README.md) owns
+hooks and the CI ratchets that enforce them; [hook-precision](hook-precision.md) owns
 what a hook fires on and the stay-quiet test discipline. This doc owns where a check runs and how
 long it may take there.
 
@@ -466,7 +466,7 @@ installs over a global decline.
 
 Every git-hook entry has a test and a measured cost row in the table below. A check script's test
 builds a throwaway repository, stages a file, runs the script, and asserts exit code and stderr;
-each check carries at least one stay-quiet case ([hook-precision](../../docs/contracts/hook-precision/README.md)).
+each check carries at least one stay-quiet case ([hook-precision](hook-precision.md)).
 
 ## spelling pilot (2026-10-15)
 

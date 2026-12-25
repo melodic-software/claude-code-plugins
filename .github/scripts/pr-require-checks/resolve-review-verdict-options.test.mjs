@@ -205,7 +205,7 @@ test("emitted release and standards-sync bot fileRules accept valid lists and re
     matchesBotFileRules(releaseRule, "release/plugins", [
       { filename: "plugins/review/.claude-plugin/plugin.json", status: "modified" },
       { filename: "plugins/review/CHANGELOG.md", status: "modified" },
-      { filename: "docs/contracts/loop-lane/CHANGELOG.md", status: "modified" },
+      { filename: "docs/contracts/example/CHANGELOG.md", status: "modified" },
       { filename: "docs/conventions/pr-pipeline/CHANGELOG.md", status: "modified" },
       { filename: ".claude-plugin/marketplace.json", status: "modified" },
       { filename: ".changes/review/fix-1.md", status: "removed" },
@@ -326,7 +326,7 @@ async function standardsSyncVerdict({ filenames, authorId = SYNC_BOT_ID, baseDir
   return { needed: !exempt, log: lines.join("\n") };
 }
 
-const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/contracts/standards/README.md"];
+const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/adr/0001-example.md"];
 
 test("a standards sync pull request needs no verdict only when the sync App wrote it and every file is exempt", async () => {
   assert.deepEqual(await standardsSyncVerdict({ filenames: EXEMPT_FILES }), {
