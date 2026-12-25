@@ -3,6 +3,12 @@
 All notable changes to the `ai-briefing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.39] - 2026-12-25
+
+### Changed
+
+- The build reference's `emit-slides-data.js` examples use the default briefing path, which works from both the staged copy and the source tree.
+
 ## [2.0.38] - 2026-12-25
 
 ### Changed

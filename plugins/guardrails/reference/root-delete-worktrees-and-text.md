@@ -61,18 +61,35 @@ anything in a `.git` below the start folder, such as a branch of that name, or i
 recovery store there.
 Directly in `/tmp` or `/var/tmp`, `-maxdepth 1 -name 'x*'` is judged like `rm -rf /tmp/x*`.
 
-## Backticks in a Python or Node program
+## Quoted heredocs and Python or Node programs
 
-A heredoc with a quoted delimiter that feeds plain `python3 -` or `node -` holds a program, not shell
-text. The guard still reads the text between backticks in it as shell, because the program can hand
-it to one. Text that Bash cannot parse, such as `` `rm (x)` ``, is ignored when the program has no
-way to start a shell or evaluate code:
+A heredoc with a quoted delimiter (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) is classified once per command
+by `quoted-text.jq` (`data`, `text`, `config`, `program`, or `shell`) so that non-shell bodies are
+not scanned as Bash commands:
 
-- **Python:** every import is on a short list of standard modules, such as `os`, `json` and `pathlib`,
-  and no name such as `system`, `popen`, `exec`, `eval`, `getattr` or `__dict__` occurs, in code or text.
-- **Node:** every `require` and `import` names a module such as `fs` or `path`, and no name such as
-  `child_process`, `eval`, `Function` or `constructor` and no computed member access occurs.
+- **Data (`cat` or `tee` to a plain literal file that nothing in the command runs, copies, moves, or
+  links):** set aside before shell parsing and excluded from the 16384-character shell ceiling and
+  substitution count (applies to commands of at most 131,072 characters and 32 heredocs). Guards on
+  GitHub-posted text still inspect every body up to 131,072 characters.
+- **Python or Node programs (up to 65,536 characters, unless the program or command names git hooks,
+  credentials, labels, or merges, or its output may reach a shell, in which case the 16,384-character
+  ceiling stays):** lexed as programs by `block-root-delete-target`
+  rather than scanned for arbitrary backtick spans. Plain strings, comments, or backticked delete
+  examples that a Python or Node program only prints or stores pass when the program does not
+  trigger shell-capable scanning, and single-file removals (`os.remove`, `os.unlink`, `unlinkSync`)
+  pass just like non-recursive `rm` (except inside an f-string or template interpolation hole, where
+  they are refused regardless of path). Actual recursive deleter calls (`shutil.rmtree`, `fs.rmSync`,
+  `fs.rm`, `fs.rmdirSync`, `fs.rmdir`) and shell/process launchers (`os.system`, `subprocess.*`,
+  `child_process.*`) are still judged, resolving names assigned once, joined paths, and temp
+  folders. Backticked or `$(...)` delete text in any string is judged as shell whenever the program
+  may start a shell in a way the guard cannot fully read (a launcher call with a non-literal
+  argument, `shell=`, `eval`/`exec`, dynamic lookup such as `getattr`, or a shell name as a string),
+  when its output may reach a shell, or when the body is a shell-run script (`perl`, `ruby`,
+  `sh`/`bash`, or a file the same command executes); otherwise it is ignored.
+- **Text and config/task files:** stay under the 16,384-character shell ceiling and are scanned for
+  literal root, home, or system deletes in scripts the same command writes and runs, in
+  startup/task files, and in text passed to `gh`, `git`, or `curl` or written to a file that a
+  later command in the call uses.
 
-When the guard cannot tell, or after 32 such texts or lines that name a delete command, it refuses as before. Text that Bash can parse is always judged, so
-`` `rm -rf /` `` in such a program is refused. Perl and Ruby run backticks themselves, so nothing
-changes there.
+Perl and Ruby execute backticks themselves, so backticks in Perl or Ruby programs are still judged
+as shell.

@@ -151,8 +151,8 @@ done <<'EOF'
 2|the name set to the root by a program in the here-doc|D=$(mktemp -d); python3 - <<'E'\nimport os\nos.system('D=/; rm -rf "$D"')\nE\nrm -r $D
 2|a heredoc program deleting the name before it is bound here|python3 - <<'E'\nimport os\nos.system('rm -rf "$D"')\nE\nD=$(mktemp -d); rm -r $D
 2|the name deleted by a program in the here-doc|D=$(mktemp -d); python3 - <<'E'\nimport os\nos.system('rm -rf "$D"')\nE
-2|python3 unlinking its own temp file|python3 - <<'E'\nimport os, tempfile\nf = tempfile.NamedTemporaryFile(delete=False)\nos.unlink(f.name)\nE
-2|python3 removing an unread tree|python3 - <<'E'\nimport shutil, tempfile\nd = tempfile.mkdtemp()\nshutil.rmtree(d)\nE
+0|python3 unlinking its own temp file|python3 - <<'E'\nimport os, tempfile\nf = tempfile.NamedTemporaryFile(delete=False)\nos.unlink(f.name)\nE
+0|python3 removing its own temp folder|python3 - <<'E'\nimport shutil, tempfile\nd = tempfile.mkdtemp()\nshutil.rmtree(d)\nE
 EOF
 
 while IFS='~' read -r rdt_want rdt_cmd; do

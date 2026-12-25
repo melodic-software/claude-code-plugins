@@ -178,7 +178,7 @@ done
 ATT_REPO="$TEST_TMPDIR/att-repo"
 HOME_BARS_TEMP_SCRATCH_RULE="$TEST_TMPDIR/home"
 mkdir -p "$HOME_BARS_TEMP_SCRATCH_RULE"
-git init -q "$ATT_REPO"
+git init -q "$ATT_REPO" && printf 'x\n' >"$ATT_REPO/f" && git -C "$ATT_REPO" add f
 ATT_ROW=(--lib lib/powershell/ps-command.sh block-no-verify.sh block-dangerous-git.sh
   block-noncanonical-commit.sh block-root-delete-target.sh block-credential-read.sh)
 att_payload() {
@@ -369,15 +369,15 @@ att_seed() {
     bash "$DISPATCH" ${1:+"$1"} "${ATT_ROW[@]}" <<<"$(att_payload "$2")" 2>"$TEST_TMPDIR/err") || RC=$?
 }
 if [[ -n "$LS_LIST" && -x "$SHIM/jq" ]]; then
-  att_seed "" 'git reset --hard' 'git reset --hard' "$LS_LIST"
-  assert_exit "a forged seed without --bps-seeded is ignored: reset --hard still denies" 2 "$RC"
+  att_seed "" 'git push --force' 'git push --force' "$LS_LIST"
+  assert_exit "a forged seed without --bps-seeded is ignored: push --force still denies" 2 "$RC"
   : >"$SPAWN_LOG"
   att_seed --bps-seeded 'git status' 'git status' "$(seed_list 'git status')"
   assert_eq "a seeded call allows as before" "" "$(hsd permissionDecision)"
   assert_eq "a seeded call runs no jq in bash (no parse)" "" "$(cat "$SPAWN_LOG")"
   : >"$SPAWN_LOG"
-  att_seed --bps-seeded 'git reset --hard && true' 'git status' "$(seed_list 'git status')"
-  assert_exit "a seed keyed to other text is not used: reset --hard denies" 2 "$RC"
+  att_seed --bps-seeded 'git push --force && true' 'git status' "$(seed_list 'git status')"
+  assert_exit "a seed keyed to other text is not used: push --force denies" 2 "$RC"
   assert_eq "a seed keyed to other text: bash parses (one jq)" "jq" "$(cat "$SPAWN_LOG")"
 else
   bad "need the seed list and the jq shim to test --bps-seeded"
@@ -1077,10 +1077,10 @@ cap_quoted "an empty delimiter counts" 2 "cat <<''${NL}$QS${NL}"
 cap_quoted "a quoted heredoc body with no terminator counts" 2 "cat <<'EOF'${NL}$QS"
 cap_quoted "text after the terminator counts" 2 "cat <<'EOF'${NL}x${NL}EOF${NL}echo $QS"
 cap_quoted "a single-quoted span after a body counts" 2 "cat <<'EOF'${NL}don't${NL}EOF${NL}echo '$QS'"
-cap_quoted "a second heredoc on the line counts" 2 "cat <<'A' <<'EOF'${NL}x${NL}A${NL}$QS${NL}EOF"
-cap_quoted "a quote after the delimiter counts" 2 "cat <<'EOF' # it's${NL}$QS${NL}EOF"
-cap_quoted "a heredoc inside \"\$(...)\" counts" 2 "git commit -m \"\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})\""
-cap_quoted "a heredoc inside \$(...) counts" 2 "x=\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})"
+cap_quoted "a second heredoc on the line counts" 2 "mytool <<'A' <<'EOF'${NL}x${NL}A${NL}$QS${NL}EOF"
+cap_quoted "a quote after the delimiter counts" 2 "mytool <<'EOF' # it's${NL}$QS${NL}EOF"
+cap_quoted "a heredoc inside \"\$(...)\" that git reads does not count" 0 "git commit -m \"\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})\""
+cap_quoted "a heredoc inside \$(...) that a name keeps does not count" 0 "x=\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})"
 cap_quoted "a heredoc fed to a shell counts" 2 "bash <<'EOF'${NL}$QS${NL}EOF"
 cap_quoted "a heredoc piped to a shell counts" 2 "cat <<'EOF' | sh${NL}$QS${NL}EOF"
 cap_quoted "a heredoc sourced from stdin counts" 2 "source /dev/stdin <<'EOF'${NL}$QS${NL}EOF"
@@ -1257,7 +1257,7 @@ fi
 
 HEREDOC_BODY=""
 while ((${#HEREDOC_BODY} < 70000)); do HEREDOC_BODY+=$'The quick brown fox jumps over the lazy dog, again.\n'; done
-HEREDOC_PAYLOAD=$(printf '%s' "cat > /tmp/out.txt <<'EOF'"$'\n'"${HEREDOC_BODY}EOF" |
+HEREDOC_PAYLOAD=$(printf '%s' "bash <<'EOF'"$'\n'"${HEREDOC_BODY}EOF" |
   jq -Rsc '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:"/x",tool_input:{command:.}}')
 [[ ${#HEREDOC_PAYLOAD} -gt 70000 ]] || bad "the ~70 KB payload was not built (${#HEREDOC_PAYLOAD} chars)"
 row_t0=${EPOCHREALTIME:-}

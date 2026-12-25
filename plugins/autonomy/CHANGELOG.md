@@ -7,7 +7,7 @@ All notable changes to the `autonomy` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- The runner escalation and seams references say that the telemetry contract defines no escalation token and that the escalation leaf adds it at build.
 
 ## [7.0.6] - 2026-12-25
 

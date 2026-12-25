@@ -10,6 +10,8 @@ only after that version increases.
 
 - Resolve `verification` from the bound convention home (`<home>/playbooks.yaml`) with `docs/conventions/playbooks.yaml` fallback instead of a fixed `--file docs/conventions/playbooks.yaml` path.
 
+- The skill-authoring guide gives `docs/conventions/<plugin>.md` as the example file for repository-specific gotchas.
+
 ## [0.44.2] - 2026-12-25
 
 ### Changed

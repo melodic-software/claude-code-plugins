@@ -46,7 +46,7 @@ and write nothing. `--help` lists every output key and state; never redo its wor
 
 | Exit | Meaning | Do |
 |---|---|---|
-| 0 | current, or written | continue |
+| 0 | current, or written; or `source: declined` with no `state:`: the repository declined a convention home, so there is no line to check or write | continue; report `source: declined` as INFO, and the helper writes no line unless the user passes `--path` |
 | 1 | `check`: a change is needed; `apply`: not confirmed | report; nothing was written |
 | 2 | usage, or an invalid `--path` | report, ask for a path in the grammar of the spoke |
 | 3 | `AGENTS.md` cannot be edited safely (two lines, unbalanced markers, draft marker) | report the state, write nothing to `AGENTS.md`, say what to fix by hand |

@@ -6,6 +6,8 @@
 
 - Resolve `verification` from the bound convention home (`<home>/discovery.yaml`) with `docs/conventions/discovery.yaml` fallback instead of a fixed `--file docs/conventions/discovery.yaml` path.
 
+- The research discipline records a topic left unverified by lost web access in the `Gaps` section instead of an undefined `verification:` value.
+
 ## [4.5.10] - 2026-12-25
 
 ### Changed

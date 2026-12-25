@@ -25,19 +25,19 @@
     "block_dangerous_git_enabled": {
       "type": "boolean",
       "title": "Dangerous-git guard",
-      "description": "Blocks irreversible git operations: push --force, reset --hard, reset --soft to a remote ref, clean -f, tree-wide checkout or restore, unsafe --force-with-lease, and clone/fetch from local shallow or partial clones. On by default.",
+      "description": "Blocks irreversible git operations: push --force, unsafe --force-with-lease, clone/fetch from local shallow or partial clones, and discards (reset --hard, clean -f, tree-wide checkout or restore, checkout -f / switch -f) that would lose work git does not hold. On by default.",
       "default": true
     },
     "block_dangerous_git_allow": {
       "type": "string",
       "title": "Dangerous-git allow-list",
-      "description": "Comma-separated forms permitted: push-force, push-lease-unsafe, push-delete, reset-hard, reset-soft-remote, clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus PowerShell ps-unparsable-* tokens (see README). Empty blocks all.",
+      "description": "Comma-separated forms permitted: push-force, push-lease-unsafe, push-delete, reset-hard, reset-soft-remote (accepted, unused), clean-force, checkout-dot, restore-dot, checkout-force, local-partial-source, plus PowerShell ps-unparsable-* tokens (see README). Empty blocks all.",
       "default": ""
     },
     "block_dangerous_git_unpinned_lease": {
       "type": "string",
       "title": "Unpinned lease push",
-      "description": "allow or block. allow, the default, lets block-dangerous-git pass a lease with no full commit id: --force-with-lease plus --force-if-includes, or an empty expect. block allows only --force-with-lease=<ref>:<full-sha>. Any other value acts as allow. Team-file layer: README Option details.",
+      "description": "allow or block. allow (default) passes a lease without a literal full commit id (--force-with-lease + --force-if-includes, empty expect, or short/computed id). block allows only --force-with-lease=<ref>:<full-sha>. Any other value acts as allow. Team file: README Option details.",
       "default": "allow"
     },
     "block_no_verify_enabled": {
@@ -296,5 +296,5 @@
       "max": 15
     }
   },
-  "version": "10.4.2"
+  "version": "10.5.0"
 }

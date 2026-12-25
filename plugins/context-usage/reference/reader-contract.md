@@ -161,8 +161,8 @@ file without `valid_until` (an older module) is stale: the module rewrites it wi
   `auto_compact_threshold` is present, at most one token under it (see "Window-class selection").
   A reader can band an occupancy count against them without window math. They are `null` only
   when the basis is unknown. When the window is smaller than every configured class (no class
-  row, see "Window-class selection"), they stay numeric as the percentage edges alone, and the
-  module does not use them for the zone.
+  row, see "Window-class selection"), they are the percentage edges with no class cap, and the
+  module uses them for the zone.
 - They are written whenever the snapshot is, whatever the `model_notices` option says.
 
 - `valid_until`: ISO-8601 UTC seconds (`YYYY-MM-DDTHH:MM:SSZ`), `captured_at` plus the writer's
@@ -258,9 +258,9 @@ dropped straight to `unknown` on a single missing field would contradict it:
 |---|---|
 | `used_percentage` null (before the first response, or whenever Claude Code reports no figure) | **unknown** (snapshot-wide: a compacted session's numbers are not evidence for either shape) |
 | `current_usage` null with `used_percentage` known (no usage breakdown) | zone from the percentage, `basis_source: fallback` |
-| `used_percentage` null / missing / non-numeric / outside 0–100 | **percentage shape not computable** |
+| `used_percentage` missing / non-numeric / outside 0–100 | **percentage shape not computable** |
 | `total_input_tokens` / `total_output_tokens` null, missing, non-numeric, or negative | **token shape not computable** |
-| `context_window_size` null, missing, non-positive, or below every configured band class | **token shape not computable** |
+| `context_window_size` null, missing or non-positive | **token shape not computable** |
 | `cli_version` absent, non-numeric, or below the version floor (see below) | **token shape not computable** |
 | occupancy greater than `context_window_size` | **token shape not computable** |
 | Both shapes computable | combine per the combination rule (worse zone wins) |
@@ -291,8 +291,8 @@ questions. Never equate them without normalizing:
 
 **Window-class selection:** the module uses the band row whose class key is the **largest one ≤
 `context_window_size`** (the full window, because context rot is a property of the model, not of
-where compaction is set). A window smaller than every configured class has no row, so the token
-shape is then not computable (never borrow a larger class's looser bands).
+where compaction is set). A window smaller than every configured class has no row, so its token
+edges are then the percentage edges with no class cap (never borrow a larger class's looser bands).
 
 **Effective token edges.** A class row's values are **ceilings**, not the edges themselves. Each
 band's token edge is the lesser of its class cap and that band's percentage of the basis

@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- The reader contract says that a window with no class row uses the percentage edges for the zone, and lists a null `used_percentage` once, as unknown.
 
 ## [9.0.7] - 2026-12-25
 

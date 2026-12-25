@@ -7,7 +7,7 @@ All notable changes to the `developer-experience` plugin are documented here. Fo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+- The setup skill's exit table covers a repository that declined a convention home.
 
 ## [0.8.2] - 2026-12-25
 

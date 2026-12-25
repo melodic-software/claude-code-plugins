@@ -7,7 +7,7 @@ All notable changes to the `code-tidying` plugin are documented here. Format fol
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+- The exclusions reference states why `override` needs no go-ahead in `remove-comments` and `batch-simplify`: a named path or a resolved diff, safe mode on the whole-repository rung of `remove-comments`, repo mode's own confirmation in `batch-simplify`, and a report that names every lifted path.
 
 ## [3.1.1] - 2026-12-25
 

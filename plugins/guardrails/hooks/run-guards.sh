@@ -192,6 +192,8 @@ source "$_RG_DIR/hook-output.sh" || exit 70
 source "$_RG_DIR/hook-telemetry.sh" || exit 70
 # shellcheck source=hook-git-parse.sh
 source "$_RG_DIR/hook-git-parse.sh" || exit 70
+# shellcheck source=quoted-text.sh
+source "$_RG_DIR/quoted-text.sh" || exit 70
 HOOK_BPS_MEMO=1
 [[ -n "$RUN_GUARDS_TIMEOUT_CAP" ]] && hook::bps_cap_timeout "$RUN_GUARDS_TIMEOUT_CAP"
 unset RUN_GUARDS_TIMEOUT_CAP
@@ -388,9 +390,35 @@ run_guards::counted_text() {
   [[ $m =~ $re_reparse || ${m//\\/} =~ $re_reparse || $m =~ $re_dot ]] || _rg_counted=$out$rest
 }
 
+RUN_GUARDS_RAW=""
+RUN_GUARDS_CAPPED=""
+if ((RUN_GUARDS_PRIMED)) && [[ "${RUN_GUARDS_FIELD['.tool_name']-}" == Bash ]]; then
+  RUN_GUARDS_RAW="${RUN_GUARDS_FIELD['.tool_input.command']-}"
+  hook::bps_user_shell_runs "$RUN_GUARDS_RAW"
+  qt::read "$RUN_GUARDS_RAW"
+  qt::within_to RUN_GUARDS_CAPPED "${RUN_GUARDS_MAX_CMD:-0}"
+fi
+
+run_guards::show_command() {
+  local text="$RUN_GUARDS_CAPPED"
+  [[ -n "$RUN_GUARDS_RAW" ]] || return 0
+  case "$1" in
+    block-github-post-content.sh | block-fix-request-post.sh | block-body-format-violation.sh)
+      [[ "${QT_VIEW,,}" =~ (^|[^a-z0-9_.-])(gh|curl|gh_[a-z]+_artifact_publish)(\.exe)?([^a-z0-9_-]|$) ]] && text="$RUN_GUARDS_RAW"
+      ;;
+    block-root-delete-target.sh | block-noncanonical-commit.sh | block-convention-violation.sh) text="$QT_VIEW" ;;
+    *) ;;
+  esac
+  [[ "$text" != "${RUN_GUARDS_FIELD['.tool_input.command']-}" ]] || return 0
+  RUN_GUARDS_FIELD['.tool_input.command']="$text"
+  hook::bps_user_shell_runs "$text"
+}
+
 RUN_GUARDS_OVERLONG=0
 if ((RUN_GUARDS_STDIN_RC == 0 && (RUN_GUARDS_MAX_SUBST || RUN_GUARDS_MAX_CMD))); then
-  if ((RUN_GUARDS_PRIMED)); then
+  if [[ -n "$RUN_GUARDS_RAW" ]]; then
+    _rg_text="$QT_SHELL"
+  elif ((RUN_GUARDS_PRIMED)); then
     _rg_text="${RUN_GUARDS_FIELD['.tool_input.command']-}"
   else
     _rg_text=$RUN_GUARDS_INPUT
@@ -650,7 +678,6 @@ run_guards::bps_replay() {
 }
 
 _rg_tool="${RUN_GUARDS_FIELD['.tool_name']-}"
-[[ "$_rg_tool" == Bash ]] && hook::bps_user_shell_runs "${RUN_GUARDS_FIELD['.tool_input.command']-}"
 if ((${#LIBS[@]})) && [[ "$_rg_tool" != "Bash" ]]; then
   # shellcheck source=guard-requires.sh
   source "$_RG_DIR/guard-requires.sh"
@@ -765,6 +792,7 @@ run_guards::run_from() {
     fi
     _GAB_NAME=""
     hook::reset_analysis_state
+    run_guards::show_command "${GUARDS[__rg_i]##*/}"
     RUN_GUARDS_BPS_DEPTH=0
     RUN_GUARDS_T0=${EPOCHREALTIME:-}
     # shellcheck source=/dev/null

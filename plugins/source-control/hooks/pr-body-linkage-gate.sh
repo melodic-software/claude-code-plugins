@@ -100,8 +100,226 @@ is_dynamic() {
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+is_safe_abs_dir() {
+  local p="${1//\\//}"
+  [[ -n "$p" ]] || return 1
+  [[ "$p" == /* || "$p" =~ ^[A-Za-z]:/ ]] || return 1
+  [[ "/$p/" != *"/../"* ]] || return 1
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+resolve_git_common_dir_to() {
+  local __pblgd_dest="$1" __pblgd_root="$2" __pblgd_line="" __pblgd_gitdir="" __pblgd_cdir=""
+  printf -v "$__pblgd_dest" '%s' ""
+  [[ -n "$__pblgd_root" ]] || return 1
+  if [[ -d "$__pblgd_root/.git" ]]; then
+    printf -v "$__pblgd_dest" '%s' "$__pblgd_root/.git"
+    return 0
+  fi
+  if [[ -f "$__pblgd_root/.git" ]]; then
+    IFS= read -r __pblgd_line <"$__pblgd_root/.git" 2>/dev/null || return 1
+    __pblgd_line="${__pblgd_line%$'\r'}"
+    [[ "$__pblgd_line" == "gitdir: "* ]] || return 1
+    __pblgd_gitdir="${__pblgd_line#gitdir: }"
+    [[ "$__pblgd_gitdir" == /* || "$__pblgd_gitdir" =~ ^[A-Za-z]:[\\/] ]] || __pblgd_gitdir="$__pblgd_root/$__pblgd_gitdir"
+    if [[ -f "$__pblgd_gitdir/commondir" ]]; then
+      IFS= read -r __pblgd_cdir <"$__pblgd_gitdir/commondir" 2>/dev/null || __pblgd_cdir=""
+      __pblgd_cdir="${__pblgd_cdir%$'\r'}"
+      if [[ -n "$__pblgd_cdir" ]]; then
+        [[ "$__pblgd_cdir" == /* || "$__pblgd_cdir" =~ ^[A-Za-z]:[\\/] ]] || __pblgd_cdir="$__pblgd_gitdir/$__pblgd_cdir"
+        printf -v "$__pblgd_dest" '%s' "$__pblgd_cdir"
+        return 0
+      fi
+    fi
+    printf -v "$__pblgd_dest" '%s' "$__pblgd_gitdir"
+    return 0
+  fi
+  return 1
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+path_inside_repo() {
+  local cand="${1//\\//}" root="${2//\\//}"
+  cand="${cand%/}"
+  root="${root%/}"
+  [[ -n "$root" ]] || return 1
+  [[ "$cand" == "$root" || "$cand" == "$root/"* ]]
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+resolve_standards_slug_to() {
+  local __pbls_dest="$1" __pbls_slug="${PR_PREFLIGHT_STANDARDS_REPO:-}"
+  printf -v "$__pbls_dest" '%s' ""
+  [[ -n "$__pbls_slug" ]] || return 1
+  if [[ "$__pbls_slug" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$__pbls_slug" != *".."* ]]; then
+    printf -v "$__pbls_dest" '%s' "$__pbls_slug"
+    return 0
+  fi
+  return 1
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+user_git_config_mentions_ghq() {
+  local cfg text=""
+  local -a configs=()
+  if [[ -n "${GIT_CONFIG_GLOBAL+x}" ]]; then
+    [[ -n "$GIT_CONFIG_GLOBAL" ]] && configs+=("$GIT_CONFIG_GLOBAL")
+  else
+    configs+=("${XDG_CONFIG_HOME:-$HOME/.config}/git/config" "$HOME/.gitconfig")
+  fi
+  if [[ -z "${GIT_CONFIG_NOSYSTEM:-}" || "${GIT_CONFIG_NOSYSTEM:-}" == "0" ]]; then
+    configs+=("/etc/gitconfig")
+  fi
+  for cfg in "${configs[@]}"; do
+    [[ -f "$cfg" && -s "$cfg" ]] || continue
+    text=""
+    IFS= read -r -d '' text <"$cfg" || :
+    if [[ "$text" == *ghq* || "$text" == *include* ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+resolve_user_ghq_root_to() {
+  local __pblg_dest="$1" __pblg_val=""
+  printf -v "$__pblg_dest" '%s' ""
+  if [[ -n "${GHQ_ROOT:-}" ]]; then
+    if is_safe_abs_dir "$GHQ_ROOT"; then
+      printf -v "$__pblg_dest" '%s' "$GHQ_ROOT"
+      return 0
+    fi
+    return 1
+  fi
+  user_git_config_mentions_ghq || return 1
+  { __pblg_val=$(hook::git_untrusted config --global --includes --path --get ghq.root); } 2>/dev/null || __pblg_val=""
+  if [[ -z "$__pblg_val" ]] && [[ -z "${GIT_CONFIG_NOSYSTEM:-}" || "${GIT_CONFIG_NOSYSTEM:-}" == "0" ]]; then
+    { __pblg_val=$(hook::git_untrusted config --system --includes --path --get ghq.root); } 2>/dev/null || __pblg_val=""
+  fi
+  __pblg_val="${__pblg_val%$'\r'}"
+  is_safe_abs_dir "$__pblg_val" || return 1
+  printf -v "$__pblg_dest" '%s' "$__pblg_val"
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+canonical_dir_to() {
+  local __pblcd_dest="$1" __pblcd_dir="$2" __pblcd_out=""
+  printf -v "$__pblcd_dest" '%s' ""
+  [[ -n "$__pblcd_dir" && -d "$__pblcd_dir" ]] || return 1
+  { __pblcd_out=$(cd -P -- "$__pblcd_dir" && pwd -P); } 2>/dev/null || return 1
+  [[ -n "$__pblcd_out" ]] || return 1
+  printf -v "$__pblcd_dest" '%s' "$__pblcd_out"
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+resolve_standards_cli_to() {
+  local __pblc_dest="$1" __pblc_rel="components/repo-preflight/cli.mjs" __pblc_cand="" __pblc_cdir="" __pblc_ghq="" __pblc_slug=""
+  local __pblc_real_cand="" __pblc_real_repo="" __pblc_real_cdir=""
+  printf -v "$__pblc_dest" '%s' ""
+
+  if [[ -n "${STANDARDS_DIR:-}" ]] && is_safe_abs_dir "$STANDARDS_DIR"; then
+    __pblc_cand="${STANDARDS_DIR%/}/$__pblc_rel"
+    if [[ -f "$__pblc_cand" ]]; then
+      printf -v "$__pblc_dest" '%s' "$__pblc_cand"
+      return 0
+    fi
+  fi
+
+  resolve_git_common_dir_to __pblc_cdir "$REPO_ROOT" || __pblc_cdir=""
+
+  if [[ "${PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE:-0}" == "1" ]] && [[ -n "$__pblc_cdir" ]]; then
+    __pblc_cand="${__pblc_cdir%/}/info/lefthook-remotes/standards-main/$__pblc_rel"
+    if [[ -f "$__pblc_cand" ]]; then
+      printf -v "$__pblc_dest" '%s' "$__pblc_cand"
+      return 0
+    fi
+  fi
+
+  if resolve_standards_slug_to __pblc_slug && resolve_user_ghq_root_to __pblc_ghq; then
+    __pblc_cand="${__pblc_ghq%/}/github.com/$__pblc_slug/$__pblc_rel"
+    if [[ -f "$__pblc_cand" ]] &&
+      canonical_dir_to __pblc_real_cand "${__pblc_cand%/*}" &&
+      canonical_dir_to __pblc_real_repo "$REPO_ROOT" &&
+      ! path_inside_repo "$__pblc_real_cand" "$__pblc_real_repo"; then
+      if [[ -n "$__pblc_cdir" ]]; then
+        canonical_dir_to __pblc_real_cdir "$__pblc_cdir" || return 1
+        if [[ "$__pblc_real_cdir" == */.git ]] && path_inside_repo "$__pblc_real_cand" "${__pblc_real_cdir%/.git}"; then
+          return 1
+        fi
+      fi
+      printf -v "$__pblc_dest" '%s' "$__pblc_real_cand/${__pblc_cand##*/}"
+      return 0
+    fi
+  fi
+
+  return 1
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+delegate_preflight_pr() {
+  local cli="$1" has_title="$2" title="$3" body="$4" body_file="$5"
+  local eff_title="$title" use_file="$body_file" tmp_file="" out="" rc=0 jq_filter="" msgs="" line=""
+  local -a runner=(node)
+  if command -v timeout >/dev/null 2>&1; then
+    runner=(timeout 3 node)
+  fi
+  if ((has_title == 0)); then
+    eff_title="chore(pr): body-only check"
+  fi
+  if [[ -z "$use_file" || ! -f "$use_file" ]]; then
+    tmp_file=$(mktemp "${TMPDIR:-/tmp}/pr-preflight-body.XXXXXX") || return 2
+    printf '%s' "$body" >"$tmp_file"
+    use_file="$tmp_file"
+  fi
+  { out=$("${runner[@]}" "$cli" pr --repo "$REPO_ROOT" --title "$eff_title" --body-file "$use_file" --json); } 2>/dev/null || rc=$?
+  [[ -n "$tmp_file" ]] && rm -f "$tmp_file"
+
+  if ((rc == 0)); then
+    jq -e '.ok == true' >/dev/null 2>&1 <<<"$out" && return 0
+    return 2
+  fi
+  if ((rc != 1)); then
+    return 2
+  fi
+
+  jq -e '.ok == false and (.diagnostics | type == "array") and ([.diagnostics[]? | select(.severity == "error")] | length > 0)' \
+    >/dev/null 2>&1 <<<"$out" || return 2
+
+  if ((has_title)); then
+    jq_filter='.diagnostics[]? | select(.severity == "error") | .message'
+  else
+    jq_filter='.diagnostics[]? | select(.severity == "error" and (.message | startswith("[title-") | not)) | .message'
+  fi
+  msgs=$(jq -r "$jq_filter" 2>/dev/null <<<"$out") || return 2
+  if [[ -z "$msgs" ]]; then
+    return 0
+  fi
+
+  echo "BLOCKED: PR fails the repository's PR contract via repo-preflight (${GATE_FILE#"$REPO_ROOT/"})." >&2
+  while IFS= read -r line; do
+    [[ -n "$line" ]] && echo "  - $line" >&2
+  done <<<"$msgs"
+  return 1
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 validate_body() {
-  linkage::blocking_problems "$1" && return 0
+  local body="$1" has_title="${2:-0}" title="${3:-}" body_file="${4:-}" cli="" delegate_rc=0
+  if resolve_standards_cli_to cli && command -v node >/dev/null 2>&1; then
+    delegate_preflight_pr "$cli" "$has_title" "$title" "$body" "$body_file" || delegate_rc=$?
+    if ((delegate_rc == 0)); then
+      return 0
+    fi
+    if ((delegate_rc == 1)); then
+      emit_tel "blocked"
+      exit 2
+    fi
+  fi
+  linkage::blocking_problems "$body" && return 0
   linkage::block_message "${GATE_FILE#"$REPO_ROOT/"}"
   emit_tel "blocked"
   exit 2
@@ -145,6 +363,7 @@ parse_short_cluster() {
           b) SHORT_KIND="body" ;;
           F) SHORT_KIND="file" ;;
           R) SHORT_KIND="repo" ;;
+          t) SHORT_KIND="title" ;;
           *) SHORT_KIND="other" ;;
         esac
         return 0
@@ -257,7 +476,8 @@ parse_wrapper_flag() {
 check_segment() {
   local -a w=("$@")
   local n=$# i=0 d k word next have_next bin wrapper split_from reparse qword
-  local body_flag="" body_val="" body=""
+  local body_flag="" body_val="" body="" body_file_path=""
+  local has_title=0 title_val=""
 
   if hook::shell_c_operand "$@"; then
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
@@ -371,6 +591,16 @@ check_segment() {
         body_flag="file"
         body_val="${word#--body-file=}"
         ;;
+      --title)
+        ((have_next)) || return 0
+        has_title=1
+        title_val="$next"
+        ((i++))
+        ;;
+      --title=*)
+        has_title=1
+        title_val="${word#--title=}"
+        ;;
       --*)
         if takes_value "$word"; then ((i++)); fi
         ;;
@@ -381,6 +611,10 @@ check_segment() {
           body | file)
             body_flag="$SHORT_KIND"
             body_val="$SHORT_VAL"
+            ;;
+          title)
+            has_title=1
+            title_val="$SHORT_VAL"
             ;;
           *) ;;
         esac
@@ -401,6 +635,7 @@ check_segment() {
       [[ "$path" == /* || "$path" =~ ^[A-Za-z]:[\\/] ]] || path="${HOOK_CWD:-$REPO_ROOT}/$path"
       [[ -r "$path" && -f "$path" ]] || return 0
       body=$(<"$path") || return 0
+      body_file_path="$path"
       FORM="body-file"
     fi
   else
@@ -413,7 +648,12 @@ check_segment() {
     fi
   fi
 
-  validate_body "$body"
+  if ((has_title)) && is_dynamic "$title_val"; then
+    has_title=0
+    title_val=""
+  fi
+
+  validate_body "$body" "$has_title" "$title_val" "$body_file_path"
   return 0
 }
 

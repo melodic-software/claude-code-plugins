@@ -3,7 +3,7 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [10.4.2] - 2026-12-25
+## [10.5.0] - 2026-12-25
 
 ### Changed
 
@@ -42,6 +42,17 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 - `block-no-verify` reads a leading `~` before a variable as the home folder, and sees a link to `.git` that the command makes outside a `bash -c` script.
 - Its refusal no longer calls a folder a git hooks directory when it only cannot tell.
 - `block-root-delete-target` reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
+
+- `block-dangerous-git` lets `git reset --hard`, `git checkout .`, `git restore .`, `git clean -f` and forced switches run when they lose nothing: it works out the folder the command runs in and asks git there. It still refuses when git holds no copy of a change, and now names the files. A question that git does not answer in time counts as a loss ([#24069](https://github.com/melodic-software/claude-code-plugins/issues/24069), [#23893](https://github.com/melodic-software/claude-code-plugins/issues/23893)).
+- A repository under any temporary folder, `/var/tmp` included, may be reset and cleaned from a longer command, such as `cd /var/tmp/x && git checkout -q -- .`.
+- `git reset --soft` passes for every target. `reset-soft-remote` stays an accepted, now unused, word in `block_dangerous_git_allow` ([#24039](https://github.com/melodic-software/claude-code-plugins/issues/24039)).
+- `--pathspec-from-file` passes when the file lists plain paths, or when the same command filtered the list out of `git diff --name-only` or `git ls-files` ([#24038](https://github.com/melodic-software/claude-code-plugins/issues/24038)).
+- `--force-with-lease=<ref>:<expect>` accepts a variable that is set once to a full commit id, a short id that names one commit, and `git rev-parse` of a commit that the local branch already contains ([#24035](https://github.com/melodic-software/claude-code-plugins/issues/24035)).
+
+- Read the body of a quoted heredoc as shell text only when a shell or an unknown reader gets it. Text that `cat` or `tee` writes to a plain file no longer counts toward the length limit or the substitution limit, and a backtick in it no longer refuses the command (#23884, #23872, #24040).
+- Read a Python or Node program from a heredoc as a program, up to 65,536 characters, without treating its backticks as shell commands (#23910, #23911).
+- Resolve a delete target in such a program through names that are set once, joined paths and new temp folders, and stop judging calls that remove a single file (#23883).
+- Refuse a literal root, home or system delete in a script that the same command writes and runs, and in a startup file, a git hook or a task file.
 
 ## [10.4.1] - 2026-12-25
 

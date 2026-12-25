@@ -9,8 +9,8 @@
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-bash-subst.sh plugins/guardrails/hooks/block-root-delete-target-deleters.sh plugins/guardrails/hooks/block-root-delete-target-judge-tree.sh plugins/guardrails/hooks/block-root-delete-target-judge.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-launchers.sh plugins/guardrails/hooks/block-root-delete-target-messages.sh plugins/guardrails/hooks/block-root-delete-target-operands.sh plugins/guardrails/hooks/block-root-delete-target-paths.sh
 # test-scope: plugins/guardrails/hooks/block-root-delete-target-ps-cmdlets.sh plugins/guardrails/hooks/block-root-delete-target-ps-shells.sh plugins/guardrails/hooks/block-root-delete-target-ps-walk.sh plugins/guardrails/hooks/block-root-delete-target-resolve.sh
-# test-scope: plugins/guardrails/hooks/block-root-delete-target-state.sh plugins/guardrails/hooks/block-root-delete-target-win-cmd.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh
-# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
+# test-scope: plugins/guardrails/hooks/block-root-delete-target-state.sh plugins/guardrails/hooks/block-root-delete-target-win-cmd.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-windows-drive-tmp.sh plugins/guardrails/hooks/block-root-delete-target-text.sh plugins/guardrails/hooks/block-root-delete-target-interp-names.sh plugins/guardrails/hooks/quoted-text.sh plugins/guardrails/hooks/quoted-text.jq
+# test-scope: plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/command-folders.jq plugins/guardrails/hooks/pinned-lease.sh plugins/guardrails/hooks/gh.sh plugins/guardrails/hooks/lefthook-content-skip.sh
 # test-scope: plugins/guardrails/hooks/merge-guard-holds.sh plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/hooks/merge-hold-labels.json plugins/guardrails/hooks/merge-readiness-binding.sh
 # test-scope: plugins/guardrails/hooks/merge-readiness-target.sh plugins/guardrails/hooks/merge-readiness-threads.sh plugins/guardrails/hooks/merge-readiness.sh plugins/guardrails/hooks/refuse.sh
 # test-scope: plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/hooks/warn-plugin-cache-walk.sh plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh
@@ -56,12 +56,17 @@ printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_TMPDIR/bin/gh"
 chmod +x "$TEST_TMPDIR/bin/gh"
 native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -l "$1"; else printf '%s' "$1"; fi; }
 short() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -s "$1"; else printf '%s' "$1"; fi; }
-for repo in plain conv; do
+for repo in plain conv dirty; do
   git -C "$TEST_TMPDIR" init -q -b main "$repo"
 done
 mkdir -p "$TEST_TMPDIR/conv/docs/conventions"
 printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$TEST_TMPDIR/conv/docs/conventions/source-control.yaml"
 git -C "$TEST_TMPDIR/conv" add docs/conventions/source-control.yaml
+printf 'a\n' >"$TEST_TMPDIR/dirty/a.txt"
+git -C "$TEST_TMPDIR/dirty" add a.txt
+git -C "$TEST_TMPDIR/dirty" -c user.name=t -c user.email=t@example.com commit -q -m init
+printf 'b\n' >"$TEST_TMPDIR/dirty/a.txt"
+printf 'u\n' >"$TEST_TMPDIR/dirty/u.txt"
 
 spellings() {
   local p="$1" m
