@@ -198,15 +198,15 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
       [
         "lib/prerequisites.mjs plugins/actionlint/scripts/prerequisites.mjs",
         "lib/prerequisites.mjs plugins/spelling/scripts/prerequisites.mjs",
-        "docs/contracts/ecosystem-resolution/generic-resolution.md plugins/actionlint/reference/ecosystem-resolution.md",
-        "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/source-control/reference/ecosystem-org-record.sh",
+        "lib/references/ecosystem-resolution.md plugins/actionlint/reference/ecosystem-resolution.md",
+        "lib/ecosystem-org-record.sh plugins/source-control/reference/ecosystem-org-record.sh",
       ].join("\n"),
     );
     const parts = parseBundleParts(
       [
         "# Companion parts",
         "lib/prerequisites.mjs lib/prerequisites-manifest.mjs # inline note",
-        "docs/contracts/ecosystem-resolution/generic-resolution.md\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+        "lib/references/ecosystem-resolution.md\tlib/ecosystem-org-record.sh",
       ].join("\r\n"),
       PRIMARY_PARTS_PATH,
     );
@@ -219,7 +219,7 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
     ]);
     assert.deepEqual(
       expanded.pluginsByCanonical.get(
-        "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+        "lib/ecosystem-org-record.sh",
       ),
       ["actionlint", "source-control"],
     );
@@ -229,7 +229,7 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
     );
     assert.equal(
       expanded.canonicalByDestination.get("plugins/actionlint/reference/ecosystem-org-record.sh"),
-      "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+      "lib/ecosystem-org-record.sh",
     );
     assert.equal(
       expanded.byPlugin
@@ -246,9 +246,9 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
         "src\tlib/prerequisites-manifest.mjs",
         "copy\tplugins/actionlint/scripts/prerequisites-manifest.mjs",
         "copy\tplugins/spelling/scripts/prerequisites-manifest.mjs",
-        "src\tdocs/contracts/ecosystem-resolution/generic-resolution.md",
+        "src\tlib/references/ecosystem-resolution.md",
         "copy\tplugins/actionlint/reference/ecosystem-resolution.md",
-        "src\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+        "src\tlib/ecosystem-org-record.sh",
         "copy\tplugins/actionlint/reference/ecosystem-org-record.sh",
         "copy\tplugins/source-control/reference/ecosystem-org-record.sh",
         "",

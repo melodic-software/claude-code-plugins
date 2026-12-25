@@ -74,8 +74,8 @@ ALLOWLIST = [
     ),
     path(
         "rung",
-        "docs/contracts/enforcement-ladder/**",
-        "docs/contracts/enforcement-ladder/v1.md",
+        "lib/references/enforcement-ladder.md",
+        "lib/references/enforcement-ladder.md",
         RUNG_LINE,
     ),
     path("rung", "**/enforcement-ladder.md", "docs/enforcement-ladder.md", RUNG_LINE),
@@ -101,8 +101,8 @@ ALLOWLIST = [
     ),
     path(
         "rung",
-        "docs/contracts/loop-lane/**",
-        "docs/contracts/loop-lane/v1.md",
+        "lib/references/loop-lane/**",
+        "lib/references/loop-lane/README.md",
         RUNG_LINE,
     ),
     path(
@@ -377,8 +377,8 @@ ALLOWLIST = [
     ),
     path(
         "tier-precedence",
-        "docs/contracts/enforcement-ladder/**",
-        "docs/contracts/enforcement-ladder/v1.md",
+        "lib/references/enforcement-ladder.md",
+        "lib/references/enforcement-ladder.md",
         TIER_LINE,
     ),
     path(
@@ -415,8 +415,8 @@ ALLOWLIST = [
     ),
     path(
         "tier-precedence",
-        "docs/contracts/detector-findings/**",
-        "docs/contracts/detector-findings/README.md",
+        "lib/references/detector-findings.md",
+        "lib/references/detector-findings.md",
         TIER_LINE,
     ),
     path(
@@ -576,8 +576,8 @@ ALLOWLIST = [
     ),
     path(
         "surface-config",
-        "docs/contracts/standards/**",
-        "docs/contracts/standards/README.md",
+        "lib/references/standards.md",
+        "lib/references/standards.md",
         SURFACE_LINE,
     ),
     path(
@@ -617,7 +617,7 @@ ALLOWLIST = [
     phrase(
         "contract-brief",
         r"\bdocs/contracts\b|\bcontracts/[\w-]+|\bversioned contracts?\b",
-        "The Brief cites docs/contracts/loop-lane.",
+        "The Brief cites lib/references/loop-lane/README.md.",
     ),
     phrase(
         "contract-brief",

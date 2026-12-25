@@ -7,16 +7,16 @@
 # scripts/skill-size-ratchet-baselines/<plugin>.txt until split. Stale exemptions
 # (missing or now at/under the cap) fail the check.
 
-plugins/ai-slop/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
+plugins/ai-slop/reference/detector-findings.md # pure lookup catalog (synced from lib/references/detector-findings.md)
 plugins/ai-slop/skills/audit/reference/catalog.md # pure lookup catalog searched by pattern/id
-plugins/attribution/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
-plugins/docs-hygiene/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
-plugins/harness-config/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
+plugins/attribution/reference/detector-findings.md # pure lookup catalog (synced from lib/references/detector-findings.md)
+plugins/docs-hygiene/reference/detector-findings.md # pure lookup catalog (synced from lib/references/detector-findings.md)
+plugins/harness-config/reference/detector-findings.md # pure lookup catalog (synced from lib/references/detector-findings.md)
 plugins/harness-config/skills/audit-instructions/reference/criteria.md # pure lookup catalog (I1-I43 criteria, sliced per lane/check id via slice-catalog.py)
 plugins/harness-ops/skills/behavior-probes/records.md # pure lookup catalog of numbered probe records searched by record number and validated by probe.py
 plugins/machine-health/skills/audit/reference/windows/check-catalog.md # pure lookup catalog searched by check id/section
-plugins/mutation-testing/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
+plugins/mutation-testing/reference/detector-findings.md # pure lookup catalog (synced from lib/references/detector-findings.md)
 plugins/playbooks/skills/boris/vendor/upstream-skill.md # vendored upstream drift corpus, not read on normal use
 plugins/songwriting/skills/suno/context/genre-taxonomy.md # pure lookup catalog searched by genre/section
-plugins/testing/reference/detector-findings.md # pure lookup catalog (synced from docs/contracts/detector-findings/README.md)
+plugins/testing/reference/detector-findings.md # pure lookup catalog (synced from lib/references/detector-findings.md)
 plugins/user-interface/reference/animation/catalog.md # pure lookup catalog searched by pattern/id

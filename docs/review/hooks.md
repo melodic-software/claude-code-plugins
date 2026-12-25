@@ -1,9 +1,9 @@
 # Hooks
 
-- Mods: before adding `"modules"` to `hooks/hooks.json` or changing a hooks module, load built-in `plugin-authoring` and follow [mod-authoring](../contracts/mod-authoring/README.md) and [ADR 0052](../adr/0052-adopt-claude-code-mods.md).
+- Mods: before adding `"modules"` to `hooks/hooks.json` or changing a hooks module, load built-in `plugin-authoring` and follow [mod-authoring](../../lib/references/mod-authoring.md) and [ADR 0052](../adr/0052-adopt-claude-code-mods.md).
 - A hook or git hook that probes `PATH` for a formatter or linter, or its missing-tool notice, follows the [formatter PATH-probe checklist](../formatter-path-probes.md).
 - A hook false-positive fix lands with a stay-quiet test that fails before the fix:
-  [hook-precision](../contracts/hook-precision/README.md#the-discipline).
+  [hook-precision](../../lib/references/hook-precision.md#the-discipline).
 - A hook unit, a plugin that ships hooks, never depends on a skill, an agent or any file of
   another plugin. A skill plugin may read what a hook unit records through a documented path,
   and must fall back when that hook unit is off.

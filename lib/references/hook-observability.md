@@ -5,7 +5,7 @@ status label, a user-visible notice when a runtime prerequisite is missing, and 
 telemetry envelope. The [plugin philosophy](../../docs/plugin-philosophy.md) owns the posture rule:
 advisory-versus-blocking, fail-open-versus-closed. This doc owns which of the three surfaces a
 given situation uses and how each is shaped. A mod's lines to Claude and its telemetry follow the
-same rules ([mod-authoring](../../docs/contracts/mod-authoring/README.md#boundary)); `statusMessage` and
+same rules ([mod-authoring](mod-authoring.md#boundary)); `statusMessage` and
 `systemMessage` are settings-hook fields a mod does not have.
 
 The rules below are this convention's decisions. Where one depends on hook behavior Claude Code

@@ -235,7 +235,7 @@ The **adopted** rule for how a plugin settles a value at runtime, applied to eve
 4. Otherwise → a safe generic default.
 
 A consumer-tool seam (a language, framework, tool, library or command choice) resolves through the
-[ecosystem-resolution contract](contracts/ecosystem-resolution/README.md) instead, where two rules
+[ecosystem-resolution contract](../lib/references/ecosystem-resolution-overview.md) instead, where two rules
 differ: step 4 is an unresolved report that names the choice and skips the step, never a generic
 default; and for an ecosystem record (`docs/conventions/ecosystems/<ecosystem>.yaml`) only, "a merged pull
 request counts as acceptance" of a lane's proposed record, in place of the operator's confirmation
@@ -957,7 +957,7 @@ Reintegration (below) covers a repo that already ran an in-repo copy and now swi
    Where the values are stored, whatever the enable scope, is in
    [Configuration ownership and scope](plugin-philosophy.md#configuration-ownership-and-scope).
    To change a value later, follow the
-   [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md#the-routes).
+   [plugin-reconfiguration convention](../lib/references/plugin-reconfiguration.md#the-routes).
    On an install rerun, a rejected value still exits 0, so read the stored value back rather than
    assuming the write landed. For a non-sensitive option, read it from where that storage rule puts
    it, not from the project settings this command names; a `sensitive` value is absent from settings

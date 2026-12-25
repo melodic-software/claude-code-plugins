@@ -258,8 +258,7 @@ run_cases() {
   rm -rf "$f"
 }
 
-home="docs/contracts/standards"
-CANONICAL="$home/README.md"
+CANONICAL="lib/references/standards.md"
 SCHEMA="schemas/standards/standards.schema.json"
 run_cases
 

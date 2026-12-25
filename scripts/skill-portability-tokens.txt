@@ -72,7 +72,7 @@ origin/(main|master)
 # context files; executed .sh adapters stay exempt). Resolve
 # language, framework, tool, and library choices from the consumer repository
 # through the ecosystem-resolution contract
-# (docs/contracts/ecosystem-resolution/README.md). Surviving specifics kept
+# (lib/references/ecosystem-resolution-overview.md). Surviving specifics kept
 # under its "What may name an ecosystem" section carry `portability-ok: <rule id and reason>`
 # at the site or `portability-scope: <reason>` on a declared-ecosystem file.
 # token-class: ecosystem

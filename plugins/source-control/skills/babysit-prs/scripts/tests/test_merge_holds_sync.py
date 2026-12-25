@@ -399,7 +399,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
             FLOOR_EXEMPT_PYTHON,
             set(closure),
             "each named file is Python a floored script runs that takes no floor"
-            " row: the owner's decision recorded in docs/contracts/loop-lane/"
+            " row: the owner's decision recorded in lib/references/loop-lane/"
             "README.md, 'When work stops for the owner', removes path holds"
             " against our own actors",
         )

@@ -28,7 +28,7 @@ the operator intended to pre-approve it.
 Read every "under auto mode" clause below as the **default** condition, not as a conditional one. We
 assume any session that loads a rule may have started in auto mode without its operator choosing
 it, and this repository's local lanes launch with `--permission-mode auto` (the
-[loop-lane convention, "Permission modes"](../../docs/contracts/loop-lane/README.md#permission-modes)), so every rule
+[loop-lane convention, "Permission modes"](loop-lane/README.md#permission-modes)), so every rule
 in this convention is written for the auto-mode case. Which mode a
 particular session starts in is not something the convention tracks.
 

@@ -52,7 +52,7 @@ select_for() {
   RC=$?
 }
 
-standards_src=docs/contracts/standards/README.md
+standards_src=lib/references/standards.md
 manifest=scripts/sync-shared-copies.sh
 manifest_rc=0
 manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
