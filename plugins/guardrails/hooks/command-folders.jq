@@ -95,7 +95,8 @@ def save($k; $at; $by): .id as $id | .saved += [{k: $k, at: $at, by: $by, id: $i
 def drop_stash: .saved |= map(select(.by != "stash"));
 def drop_patch($ps): .saved |= map(if .by != "patch" then . elif any((.to // [])[]; . as $t | any($ps[]; . == "*" or (. as $g | $t | if $g | endswith("*") then startswith($g[:-1]) else at_or_under($g) end))) then empty else . end);
 def drop_writes: .added = [] | .saved |= map(select(.by == "abort"));
-def file_write_redir: ((.Op | IN(">", ">>", ">|", "&>", "&>>", "<>")) or (.Op == ">&" and (.Word | text | test("^([0-9]+|-)$") | not))) and (.Word | text | test("^/dev/") | not);
+def file_write_redir: ((.Op | IN(">", ">>", ">|", "&>", "&>>", "<>")) or (.Op == ">&" and (.Word | text | test("^([12]|-)$") | not))) and (.Word | text | test("^/dev/") | not);
+def redir_paths($now): if .Op == ">&" and (.Word | text | test("^[0-9]+$")) then ["*"] else (.Word | paths($now)) // ["*"] end;
 
 def git_effect($g; $c):
   $g.at as $at | $g.args as $a | ($at | places) as $p | (.now.id) as $id
@@ -259,8 +260,8 @@ def target_of($now; $name): . as $a
 
 def stmt($s):
 def stmts($l): reduce $l[]? as $s (.; stmt($s));
-def isolated(f): .now as $s | .exits_ok as $xo | .exits_no as $xn | .exits_ok = null | .exits_no = null
-  | f | .exits_ok as $eo | .exits_no as $en | .exits_ok = $xo | .exits_no = $xn
+def isolated(f): .now as $s | .exits_ok as $xo | .exits_no as $xn | .exec_out as $eo_in | .exits_ok = null | .exits_no = null
+  | f | .exits_ok as $eo | .exits_no as $en | .exits_ok = $xo | .exits_no = $xn | .exec_out = $eo_in
   | (.ok = join(.ok | shell_of($s); $eo | shell_of($s)))
   | (.no = join(.no | shell_of($s); $en | shell_of($s)))
   | meet;
@@ -290,11 +291,17 @@ def evaluated($a): .now as $now | .pos as $pos
 
 def run($c; $a):
   .now as $now | ($a | unwrapped($now)) as $w | ($w[0] // {Parts: []} | program($now)) as $name | $w[1:] as $r
-  | if $w == [] then .
+  | if $w == [] then
+      if ($a[0] // {} | text) == "exec" then
+        (.now as $now | [$c.Redirs[]? | select(file_write_redir) | redir_paths($now)[]] | unique) as $ew
+        | if ($ew | length) > 0 then .exec_out = union(.exec_out; $ew) else . end
+      else . end
     elif ($w[0] | static) and .fn[$name] != null and .depth < 5 then
-      .fn[$name] as $body | .pos as $pos | .returns as $ret
+      .fn[$name] as $body | .pos as $pos | .returns as $ret | .open_out as $oo
+      | (.now as $now | [$c.Redirs[]? | select(file_write_redir) | redir_paths($now)[]] | unique) as $fw
+      | (if ($fw | length) > 0 then change(drop_writes | .wrote = union(.wrote; $fw)) | .open_out = union(.open_out; $fw) else . end)
       | .pos = [$r[] | if static then text else null end] | .depth += 1 | .returns = null
-      | stmt($body) | .now = join(.now; .returns) | settled(.now) | .pos = $pos | .returns = $ret | .depth -= 1
+      | stmt($body) | .now = join(.now; .returns) | settled(.now) | .pos = $pos | .returns = $ret | .open_out = $oo | .depth -= 1
     elif ($w[0] | static) and .fn[$name] != null then change(.d = null | .index = ["*"] | .ign_index = ["*"])
     elif $name | IN("cd", "chdir", "pushd", "popd") then folder_change($c; $w)
     elif $name == "exit" then
@@ -371,7 +378,13 @@ def call($c; $stmt):
         | ask_words($w[:1])
         | .events += [$now + {k: ($c | key), at: (if ($name | IN("git", "bash", "sh", "zsh", "dash", "ksh")) and ($a | stays_in_folder($w)) and .fn[$name] == null then $g.at else null end), d: $now.d, elsewhere: ($g.elsewhere or $names != []), keys: $g.keys}]
         | if .fn[$name] != null then change(.env = union(.env; $names)) else . end
-        | settled(.now) | run($c + {Redirs: $stmt.Redirs, Reloc: ($g.elsewhere or $names != [] or ($a | stays_in_folder($w) | not))}; $a) end end;
+        | settled(.now) | run($c + {Redirs: $stmt.Redirs, Reloc: ($g.elsewhere or $names != [] or ($a | stays_in_folder($w) | not))}; $a)
+        | (union(.open_out; .exec_out)) as $out
+        | if ($out | length) > 0 then
+            (.ok |= (if . == null then null else drop_writes | .wrote = union(.wrote; $out) end))
+            | (.no |= (if . == null then null else drop_writes | .wrote = union(.wrote; $out) end))
+            | meet
+          else . end end end;
 
 def pipeline($c): if $c.Type? == "BinaryCmd" and ($c.Op | IN("|", "|&")) then pipeline($c.X.Cmd) + [$c.Y] else [{Cmd: $c}] end;
 def keeps_whole_names: (.[0] | base_name) as $name | [.[1:][] | text] as $w | [$w[] | select(startswith("-") | not)] as $o
@@ -383,17 +396,17 @@ def listed_names($c): pipeline($c) as $p | ($p[0].Cmd.Args // []) as $g
   and all($p[1:][]; .Cmd.Type? == "CallExpr" and (.Cmd.Args | keeps_whole_names) and all(.Redirs[]?; .Op | IN(">", ">|", ">&")))
   and any($p[1:][]; .Cmd.Args[0] | base_name == "grep");
 def written($s): .now as $now
-  | reduce ($s.Redirs[]? | select(file_write_redir) | .Word) as $t (.;
-      ask_words([$t]) | ($t | paths($now)) as $p
-      | change(drop_patch($p // ["*"])
-        | reduce ($p // ["*"])[] as $x (.; .lists[$x] = "other" | if $x | test("/\\.git(/|$)") then .env = union(.env; ["?"]) else . end)));
+  | reduce ($s.Redirs[]? | select(file_write_redir)) as $r (.;
+      ask_words([$r.Word]) | ($r | redir_paths($now)) as $p
+      | change(drop_patch($p)
+        | reduce $p[] as $x (.; .lists[$x] = "other" | if $x | test("/\\.git(/|$)") then .env = union(.env; ["?"]) else . end)));
 def written_after($s): .now as $now
   | (if $s.Cmd.Type? == "CallExpr" then ((($s.Cmd.Args // []) | unwrapped($now)) as $uw | if ($uw[0] // {} | base_name) == "git" then ($uw | git_call($now)).sub else "" end) else "" end) as $gsub
-  | reduce ($s.Redirs[]? | select(file_write_redir) | .Word) as $t (.;
-      ($t | paths($now)) as $p
+  | reduce ($s.Redirs[]? | select(file_write_redir)) as $r (.;
+      ($r | redir_paths($now)) as $p
       | if $gsub == "diff" then .
-        else (.ok |= (if . == null then null else drop_writes | if $gsub | IN("show", "cat-file") then . else .wrote = union(.wrote; $p // ["*"]) end end))
-          | (.no |= (if . == null then null else drop_writes | if $gsub | IN("show", "cat-file") then . else .wrote = union(.wrote; $p // ["*"]) end end))
+        else (.ok |= (if . == null then null else drop_writes | if $gsub | IN("show", "cat-file") then . else .wrote = union(.wrote; $p) end end))
+          | (.no |= (if . == null then null else drop_writes | if $gsub | IN("show", "cat-file") then . else .wrote = union(.wrote; $p) end end))
           | meet end);
 
 def cmd($c; $s):
@@ -404,7 +417,11 @@ def cmd($c; $s):
     elif $t == "Subshell" then isolated(settled(.now) | stmts($c.Stmts))
     elif $t == "BinaryCmd" and $c.Op == "&&" then stmt($c.X) | .no as $no | .now = .ok | stmt($c.Y) | .no = join($no; .no) | meet
     elif $t == "BinaryCmd" and $c.Op == "||" then stmt($c.X) | .ok as $ok | .now = .no | stmt($c.Y) | .ok = join($ok; .ok) | meet
-    elif $t == "BinaryCmd" then .now as $s0 | isolated(stmt($c.X)) | .now as $x | stmt($c.Y) | .now = join($x; .now)
+    elif $t == "BinaryCmd" then .now as $s0
+      | ([($c.Y | .. | objects | select(has("Redirs")) | .Redirs[]? | select(file_write_redir) | redir_paths($s0)[]),
+          (if any($c.Y | .. | objects | select(.Type? == "CallExpr"); (.Args[0] // {} | base_name) | IN("tee", "dd", "sponge", "sed", "gsed", "awk", "gawk", "mawk", "nawk", "perl", "ruby", "python", "python3", "bash", "sh", "zsh", "dash", "ksh")) then "*" else empty end)] | unique) as $pw
+      | .open_out as $poo
+      | isolated((if ($pw | length) > 0 then change(drop_writes | .wrote = union(.wrote; $pw)) | .open_out = union(.open_out; $pw) else . end) | stmt($c.X)) | .open_out = $poo | .now as $x | stmt($c.Y) | .now = join($x; .now)
       | (if listed_names($c) then (.now as $now | pipeline($c)[-1].Redirs // [] | map(select(.Op | IN(">", ">|")) | .Word | paths($now)) | if length == 1 then .[0] else null end) as $f | if .now != null and $f != null and ($f | length) == 1 then .now.lists[$f[0]] = "names" else . end else . end)
       | settled(.now)
     elif $t == "IfClause" then
@@ -424,11 +441,17 @@ def cmd($c; $s):
     else change(.d = null | .index = ["*"] | .ign_index = ["*"]) end;
 
   inner($s.Redirs) | written($s)
-  | if $s.Background or $s.Coprocess then .now as $before | isolated(cmd($s.Cmd; $s)) | written_after($s)
-      | change(.saved = $before.saved | .added = [] | .made = $before.made | .fresh = $before.fresh)
-    else cmd($s.Cmd; $s) | written_after($s) | if $s.Negated then .ok as $ok | .ok = .no | .no = $ok else . end end;
+  | (.now as $now | [$s.Redirs[]? | select(file_write_redir) | redir_paths($now)[]] | unique) as $wpaths
+  | .open_out as $oo
+  | (if ($s.Cmd.Type? // "") != "CallExpr" and ($wpaths | length) > 0 then
+       change(drop_writes | .wrote = union(.wrote; $wpaths)) | .open_out = union(.open_out; $wpaths)
+     else . end)
+  | (if $s.Background or $s.Coprocess then .now as $before | isolated(cmd($s.Cmd; $s)) | written_after($s)
+       | change(.saved = $before.saved | .added = [] | .made = $before.made | .fresh = $before.fresh)
+     else cmd($s.Cmd; $s) | written_after($s) | if $s.Negated then .ok as $ok | .ok = .no | .no = $ok else . end end)
+  | .open_out = (if ($s.Cmd.Type? // "") != "CallExpr" and ($wpaths | length) > 0 then $oo else .open_out end);
 
-{now: $start, ok: null, no: null, exits_ok: null, exits_no: null, returns: null, breaks: null, fn: {}, pos: null, depth: 0, n: 0, events: [], visited: {}, ask: {values: {}, folders: {}}}
+{now: $start, ok: null, no: null, exits_ok: null, exits_no: null, returns: null, breaks: null, open_out: [], exec_out: [], fn: {}, pos: null, depth: 0, n: 0, events: [], visited: {}, ask: {values: {}, folders: {}}}
 | reduce $file.Stmts[]? as $s (.; stmt($s))
 | .visited as $visited
 | {

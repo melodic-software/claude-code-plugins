@@ -128,6 +128,17 @@ refused clean 'git clean -fdXq build'
 refused clean 'echo new-work > f && git reset --hard'
 refused clean 'echo new-work > f && git checkout -- .'
 refused clean 'echo new-work > new.txt && git clean -fd'
+refused clean '{ echo new-work; git reset --hard; } > f'
+refused clean '(echo new-work; git reset --hard) > f'
+refused clean 'if true; then echo new-work; git reset --hard; fi > f'
+refused clean 'for x in 1; do echo new-work; git reset --hard; done > f'
+refused clean 'f() { echo new-work; git reset --hard; }; f > f'
+refused clean '{ echo new-work; git add -A && git commit -q -m save; echo more; git reset --hard; } > f'
+refused clean 'exec > f && git add -A && git commit -q -m save && echo more && git reset --hard'
+refused clean 'exec 3> f && git add -A && git commit -q -m save && echo more >&3 && git reset --hard'
+refused clean '{ echo new-work; git reset --hard; } | tee f'
+refused clean '{ echo new-work; git reset --hard; } | cat > f'
+passes clean '{ git reset -q --hard; } >/dev/null'
 refused clean 'git apply @T/work.patch && rm @T/work.patch && git reset --hard'
 refused clean 'git apply --stat --apply @T/work.patch && rm @T/work.patch && git reset --hard'
 refused clean 'git apply --check --apply @T/work.patch && git reset --hard'
@@ -205,6 +216,8 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A && git diff --cached --binary > @T/p.patch && git bundle create @T/p.patch HEAD && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && git config -f @T/p.patch user.name x && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && git format-patch -o @T -1 && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && { git reset --hard; } > @T/p.patch' \
+  'git add -A && git diff --cached --binary > @T/p.patch && { git reset --hard; } | cat > @T/p.patch' \
   'git add -A && git diff --cached --binary > @T/link.patch && git reset --hard && git clean -fd' \
   'ln -s @R/dirty/p.patch @T/newlink.patch && git add -A && git diff --cached --binary > @T/newlink.patch && git reset --hard' \
   'cd docs && git add -A && git diff --cached --binary > ../saved.patch && git reset --hard && git clean -fd ..' \

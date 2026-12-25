@@ -638,10 +638,6 @@ discard::judge() {
   if [[ "$saved" != "${DISCARD_BEFORE[8]}" ]] && ! discard::patch_safe "$dir"; then
     saved=${DISCARD_BEFORE[8]}
   fi
-  if [[ "${DISCARD_BEFORE[10]}" == true && "$saved" != everything && "$saved" != all ]]; then
-    DISCARD_WHY="the same command writes files in $dir first, and git may not hold them."
-    return 1
-  fi
   if [[ "${DISCARD_BEFORE[3]}" == true && (-e "$DISCARD_GIT_DIR/MERGE_AUTOSTASH" || -e "$DISCARD_GIT_DIR/rebase-merge/autostash" || -e "$DISCARD_GIT_DIR/rebase-apply/autostash") ]]; then
     DISCARD_WHY="ending the merge or rebase brings autostashed changes back into $dir first."
     return 1
@@ -670,8 +666,14 @@ discard::judge() {
   else
     discard::tracked_and_untracked "$dir" "$kind" "$saved" "$n" ${heads[@]+"${heads[@]}"} || return 1
   fi
-  ((DISCARD_LOST_COUNT)) || return 0
-  [[ -n "$DISCARD_LIST" && ${#DISCARD_SPECS[@]} -eq 0 ]] && discard::list_is_plain "$dir" && return 0
+  if ((! DISCARD_LOST_COUNT)); then
+    if [[ "${DISCARD_BEFORE[10]}" == true && "$saved" != everything && "$saved" != all ]]; then
+      DISCARD_WHY="the same command writes files in $dir first, and git may not hold them."
+      return 1
+    fi
+    return 0
+  fi
+  [[ "${DISCARD_BEFORE[10]}" != true || "$saved" == everything || "$saved" == all ]] && [[ -n "$DISCARD_LIST" && ${#DISCARD_SPECS[@]} -eq 0 ]] && discard::list_is_plain "$dir" && return 0
   printf -v DISCARD_WHY '%s, ' "${DISCARD_LOST[@]}"
   DISCARD_WHY=${DISCARD_WHY%, }
   ((DISCARD_LOST_COUNT > ${#DISCARD_LOST[@]})) && DISCARD_WHY+=" and $((DISCARD_LOST_COUNT - ${#DISCARD_LOST[@]})) more"
