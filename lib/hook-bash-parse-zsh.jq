@@ -69,11 +69,16 @@ def bad_group($i): .Parts[$i] as $p | ($p | group)
   and (($i == (.Parts | length) - 1 and qualified) | not)
   and ((($p | alternatives) == null) or (($p.Value | contains("|") | not) and (bash_group($i) | not)));
 def hidden_code: . as $w | any(range(0; .Parts | length); . as $i | $w | bad_group($i));
+def has_backslash: any(.. | objects | select(.Type? | IN("Lit", "SglQuoted")); (.Value // "") | contains("\\"));
+def print_raw:
+  (.Args // []) as $a
+  | (first(range(1; $a | length) | select(($a[.] | word_text // "") as $t | ($t == "--" or $t == "-" or ($t | startswith("-") | not)))) // ($a | length)) as $end
+  | any($a[1:$end][]; word_text // "" | test("^-[A-Za-z]*r"));
 def problems:
   (if .Type == "ParamExp" and .Flags and (flags_valid | not) then "the parameter flags (\(.Flags.Value)), which the guards do not read" else empty end),
   (if .Type == "ParamExp" and (flags | test("[eP%]")) then "the parameter flags (\(.Flags.Value)), which evaluate the value" else empty end),
   (if .Type == "ParamExp" and (.GlobSubst // 0) > 0 then "glob substitution (${~...}), which expands glob qualifiers" else empty end),
-  (if .Type == "ParamExp" and .NestedParam and (.Repl or .Slice or .Length or .IsSet or (.Exp and .Exp.Op != ":#")) then "a nested expansion with an outer operator" else empty end),
+  (if .Type == "ParamExp" and .NestedParam and (.Index or .Repl or .Slice or .Length or .IsSet or (.Exp and .Exp.Op != ":#")) then "a nested expansion with an outer operator" else empty end),
   (if isword and hidden_code then "a glob qualifier that runs code" else empty end),
   (if isword and moves and any(.Parts[]; .Type != "Lit") then "a glob qualifier that changes the path" else empty end),
   (if .Type == "CallExpr" then
@@ -86,7 +91,7 @@ def problems:
   (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | stmt_is_shell)
       and ((.X | last_stage | output) or any(.Y.Redirs[]?; .Op == "<")) then "a redirect of a pipe into a shell, which zsh joins," else empty end),
   (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | stmt_is_shell)
-      and any(.X | .. | objects; .Type == "CallExpr" and ((.Args[0] | word_text) == "echo" or ((.Args[0] | word_text) == "print" and (any(.Args[1:][]; word_text // "" | test("^-[A-Za-z]*r")) | not))) and any(.Args[1:][]; static // "" | test("\\\\[xu0]")))
+      and any(.X | .. | objects; .Type == "CallExpr" and ((.Args[0] | word_text) == "echo" or ((.Args[0] | word_text) == "print" and (print_raw | not))) and any(.Args[1:][]; has_backslash))
     then "an escape in the text that echo prints into a shell" else empty end),
   (if any(.Redirs[]?.Word.Parts[]?; .Type == "ProcSubst" and .Op == ">(" and any(.Stmts[] | .. | objects; .Type == "CallExpr" and cmd_is_shell))
     then "output into a shell" else empty end);
@@ -175,8 +180,10 @@ def few: unique | if length > 64 then null else . end;
 def few_words: unique | if length > 64 then [{done: [], last: {p: [["L", ""]], open: true}}] else . end;
 def join_env($b): reduce ((keys_unsorted + ($b | keys_unsorted)) | unique[]) as $k (.;
   if .[$k] == $b[$k] then .
-  elif (has($k) | not) or ($b | has($k) | not) then del(.[$k])
-  else (((.[$k] + $b[$k]) | few) as $v | if $v == null then del(.[$k]) else .[$k] = $v end) end);
+  elif (has($k) and .[$k] == null) or (($b | has($k)) and $b[$k] == null) then .[$k] = null
+  elif has($k) | not then .[$k] = (([{u: true}] + $b[$k]) | few)
+  elif ($b | has($k)) | not then .[$k] = ((.[$k] + [{u: true}]) | few)
+  else .[$k] = ((.[$k] + $b[$k]) | few) end);
 def ansi: if test("\\\\[^ntr\\\\'\"0]|\\\\0[0-7]") then null
   else gsub("(?s)\\\\(?<c>.)"; {n: "\n", t: "\t", r: "\r", "0": ""}[.c] // .c) end;
 def modified($m):
@@ -209,10 +216,12 @@ def param($st; $quoted):
   | (.Suffix // (.Index | if . == null then "" else "[\(onelit // "?")]" end)) as $sub
   | (if $sub | startswith(":") then [{m: [$sub | scan("[A-Za-z]")]}] else [] end + ($k // [])) as $steps
   | (if .Excl or .Length or .Width or .Repl or .Names or (.Slice and $k == null) or (.Exp and (.Exp.Op | IN(":-", "-", "?", ":?") | not)) then null
-     elif .Exp and (.Exp.Op | IN(":-", ":?")) and ($st.env[$r.n] == null or any($st.env[$r.n][]; (.f | length) == 0 or any(.f[]; as_text == ""))) then null
+     elif .Exp and (.Exp.Op | IN(":-", ":?")) and ($st.env[$r.n] == null or any($st.env[$r.n][]; .u or (.f | length) == 0 or any(.f[]; as_text == ""))) then null
      else $st.env[$r.n] end) as $values
   | ($p.Param.Value == "*" or $sub == "[*]" or ($p.Param.Value != "@" and $sub != "[@]")) as $joins
-  | if $values == null then null else [$values[] | $st.ifs[] as $ifs |
+  | if $values == null then null else [$values[] |
+      if .u then [{p: [$p | span]} + (if any($k[]?; .s != null) or (zsh and ($sub | startswith("[")) and any($st.env[$r.n][]?; .a)) then {open: true} else {} end) + (if $sub | startswith(":") then {new: true} else {} end)]
+      else $st.ifs[] as $ifs |
       .a as $list | (if $r.i then [.f[$r.i - 1] // empty]
        elif $r.all or ($sub | IN("[@]", "[*]")) or (.a and zsh and ($sub | startswith("[") | not)) then .f | if $quoted and $joins then steps([{j: " "}]; "") else . end
        elif $sub | test("^\\[-?[0-9]+\\]$") then ($sub[1:-1] | tonumber) as $i | if .a then [.f[if zsh and $i > 0 then $i - 1 else $i end] // empty] elif zsh then null else .f end
@@ -225,7 +234,7 @@ def param($st; $quoted):
           | if $list then map(.listed = true) else . end
           | if $quoted or ($mode == "zsh") then .
             elif $ifs == null then [{p: [$p | span], open: true}]
-            else [.[] | cut($ifs) | .[]] end end] end
+            else [.[] | cut($ifs) | .[]] end end end] end
   | if . == null or any(.[]; . == null) then [[{p: [$p | span]} + (if any($k[]?; .s != null) or (zsh and ($sub | startswith("[")) and any($st.env[$r.n][]?; .a)) then {open: true} else {} end) + (if $sub | startswith(":") then {new: true} else {} end)]] else . end;
 def feed($pieces; $st; $quoted): reduce $pieces[] as $p (.;
   (if $p.Type == "Lit" then [[known($p.Value | if $quoted then dq_text else lit_text end)]]
@@ -241,7 +250,7 @@ def feed($pieces; $st; $quoted): reduce $pieces[] as $p (.;
       | if length > 1 then few_words else . end end);
 def readings($st; $quoted): . as $w | [{done: []}] | feed($w | parts; $st; $quoted) | map(.done + [.last // empty]);
 def scalar($st): readings($st; true) | map({f: [reduce .[1:][] as $f (.[0] // known(""); glue(known(" ")) | glue($f)) | {p}]}) | few;
-def set($n; $v): if $v == null then .env |= del(.[$n]) else .env[$n] = $v end;
+def set($n; $v): .env[$n] = $v;
 def regex_of_ifs: if . == "" then "(?!)" else "[" + ([scan("(?s).") | if test("[A-Za-z0-9 \n\t]") then . else "\\" + . end] | join("")) + "]+" end;
 def product($l): reduce $l[] as $a ([[]]; [.[] as $h | $a[] as $t | $h + [$t]] | .[:65]);
 def assigned($x): . as $st | $x.Name.Value as $n
@@ -251,12 +260,12 @@ def assigned($x): . as $st | $x.Name.Value as $n
     elif $x.Index then
       ($x.Index | onelit // "" | if test("^[0-9]+$") then tonumber else null end) as $raw_idx
       | (if $raw_idx == null then null elif zsh then $raw_idx - 1 else $raw_idx end) as $idx
-      | if $idx != null and $idx >= 0 and $idx < 64 and ($v | length) == 1 and (($v[0].f | length) == 1) and all((.env[$n] // [{a: true, f: []}])[]; $idx <= (.f | length)) then
+      | if $idx != null and $idx >= 0 and $idx < 64 and ($v | length) == 1 and (($v[0].f | length) == 1) and all((.env[$n] // [{a: true, f: []}])[]; (.u | not) and $idx <= (.f | length)) then
           .env[$n] = ((.env[$n] // [{a: true, f: []}])
             | map(.a = true | if $x.Append then .f[$idx] = ((.f[$idx] // known("")) | glue($v[0].f[0])) else .f[$idx] = $v[0].f[0] end))
         else set($n; null) end
     elif $x.Append then
-      if .env[$n] == null then set($n; null)
+      if .env[$n] == null or any(.env[$n][]; .u) then set($n; null)
       else set($n; [.env[$n][] as $o | $v[] as $nv
         | if $nv.a or $o.a then {a: true, f: ($o.f + $nv.f)} else {f: [($o.f[0] // known("")) | glue($nv.f[0])]} end] | few) end
     else set(if $n == "argv" then "@" else $n end; $v) end;
@@ -284,17 +293,51 @@ def shown($s; $t):
     if .left == 0 then .left = -1 | .out["\($s.Pos.Offset)"] |= (. // [] | . + [["U", "too many expanded words to check"]]) else . end
   else .left -= 1 | .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end) end;
 def nested: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | nested else empty end;
+def exp_assigned: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then empty
+  elif type == "object" then (if .Type? == "ParamExp" and (.Exp.Op? | IN("=", ":=")) and .Param.Value then [.Exp.Op, .Param.Value] else empty end), (.[] | exp_assigned)
+  elif type == "array" then .[] | exp_assigned else empty end;
+def forget_exp($node): reduce ([$node | exp_assigned] | unique)[] as $e (.;
+  $e[0] as $op | $e[1] as $n
+  | if $n == "IFS" then .ifs = [null]
+    elif .env[$n] != null and (any(.env[$n][]; .u) | not)
+      and ($op == "=" or (any(.env[$n][]; (.f | length) == 0 or any(.f[]; as_text == "" or as_text == null)) | not))
+    then .
+    else set($n; null) end);
 def says_merge: any(.. | objects | (.Value? // empty | strings), (.Args? // empty | arrays | map(onelit // "$") | join(" ")); test("(^|[^a-z])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+)*merge($|[^a-z])"));
-def apart(f): .env as $e | .ifs as $i | .ret as $r | .ret_env as $re | .ret_ifs as $ri | f | .env = $e | .ifs = $i | .ret = $r | .ret_env = $re | .ret_ifs = $ri;
+def apart(f): .env as $e | .ifs as $i | .ret as $r | .ret_env as $re | .ret_ifs as $ri | .brk as $b | .brk_lvl as $bl | .brk_env as $be | .brk_ifs as $bi | f | .env = $e | .ifs = $i | .ret = $r | .ret_env = $re | .ret_ifs = $ri | .brk = $b | .brk_lvl = $bl | .brk_env = $be | .brk_ifs = $bi;
+def merge_brk($e; $fi):
+  (if .brk_env != null then
+     if .brk then .env = .brk_env | .ifs = .brk_ifs
+     else .brk_env as $be | .env = (.env | join_env($be)) | .ifs = ((.ifs + .brk_ifs) | unique) end
+   else . end)
+  | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = [];
 def run_stmt($kind; $arg):
-  if $kind == "l" then reduce $arg[]? as $x (.; if .ret then . else run_stmt("s"; $x) end)
-  elif $kind == "i" then reduce ([$arg | nested][]) as $c (.; apart(run_stmt("l"; $c.Stmts)))
+  if $kind == "l" then reduce $arg[]? as $x (.; if .ret or .brk then . else run_stmt("s"; $x) end)
+  elif $kind == "i" then reduce ([$arg | nested][]) as $c (.; apart(run_stmt("l"; $c.Stmts))) | forget_exp($arg)
   elif $kind == "b" then
-    .env as $e | .ifs as $fi | run_stmt("l"; $arg[0]) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false
-    | if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then .loops += 1 | run_stmt("l"; $arg[0]) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .loops -= 1 else . end
+    .env as $e | .ifs as $fi | .brk as $ob | .brk_lvl as $obl | .brk_env as $obe | .brk_ifs as $obi
+    | .in_loop += 1 | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = []
+    | run_stmt("l"; $arg[0])
+    | (.brk_lvl - 1) as $p1_lvl | .brk_env as $p1_env | .brk_ifs as $p1_ifs
+    | merge_brk($e; $fi)
+    | (if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then
+         .loops += 1 | run_stmt("l"; $arg[0])
+         | (.brk_lvl - 1) as $p2_lvl | .brk_env as $p2_env | .brk_ifs as $p2_ifs
+         | merge_brk($e; $fi) | .loops -= 1
+         | {st: ., lvl: (if $p2_lvl > $p1_lvl then $p2_lvl else $p1_lvl end),
+            benv: (if $p1_lvl > 0 and $p2_lvl > 0 then ($p1_env | join_env($p2_env)) elif $p2_lvl > 0 then $p2_env elif $p1_lvl > 0 then $p1_env else null end),
+            bifs: ((if $p1_lvl > 0 then $p1_ifs else [] end) + (if $p2_lvl > 0 then $p2_ifs else [] end) | unique)}
+       else {st: ., lvl: $p1_lvl, benv: (if $p1_lvl > 0 then $p1_env else null end), bifs: (if $p1_lvl > 0 then $p1_ifs else [] end)} end) as $r
+    | $r.st
+    | .in_loop -= 1 | .brk = $ob
+    | if $r.lvl > 0 then
+        .brk_lvl = (if $r.lvl > $obl then $r.lvl else $obl end)
+        | .brk_env = (if $obe == null then $r.benv else ($obe | join_env($r.benv)) end)
+        | .brk_ifs = (($obi + $r.bifs) | unique)
+      else .brk_lvl = $obl | .brk_env = $obe | .brk_ifs = $obi end
   elif $kind == "if" then
-    run_stmt("l"; $arg.Cond) | .env as $e | .ifs as $fi | run_stmt("l"; $arg.Then) | .env as $y | .ifs as $yi | .ret = false | .env = $e | .ifs = $fi
-    | (if $arg.Else then run_stmt("if"; $arg.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique) | .ret = false
+    run_stmt("l"; $arg.Cond) | .env as $e | .ifs as $fi | run_stmt("l"; $arg.Then) | .env as $y | .ifs as $yi | .ret = false | .brk = false | .env = $e | .ifs = $fi
+    | (if $arg.Else then run_stmt("if"; $arg.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique) | .ret = false | .brk = false
   elif $kind == "fn" then
     $arg[0] as $name | $arg[1] as $args | $arg[2] as $assigns | .fn[$name] as $f
     | if (.stack[$name] or .deep > 3) and .used_open[$name] then .
@@ -302,8 +345,8 @@ def run_stmt($kind; $arg):
         (if .stack[$name] or .deep > 3 then .used_open[$name] = true | {st: ., a: [range(0; $args | length) | {p: [["L", ""]], open: true}]}
          else .used[$name] = true | {st: ., a: $args} end) as $prep
         | $prep.st
-        | .deep += 1 | .stack[$name] = true | .env["@"] as $old | .locals as $old_locals | .ret as $old_ret | .ret_env as $old_ret_env | .ret_ifs as $old_ret_ifs
-        | .env["@"] = [{a: true, f: $prep.a}] | .locals = {} | .ret = false | .ret_env = null | .ret_ifs = []
+        | .deep += 1 | .stack[$name] = true | (.env | has("@")) as $had_at | .env["@"] as $old | .locals as $old_locals | .ret as $old_ret | .ret_env as $old_ret_env | .ret_ifs as $old_ret_ifs | .brk as $old_brk | .brk_lvl as $old_brk_lvl | .brk_env as $old_brk_env | .brk_ifs as $old_brk_ifs | .in_loop as $old_in_loop
+        | .env["@"] = [{a: true, f: $prep.a}] | .locals = {} | .ret = false | .ret_env = null | .ret_ifs = [] | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = [] | .in_loop = 0
         | reduce ($assigns[]? | select(.Name)) as $ax (.;
             (if (.locals | has($ax.Name.Value)) | not then
                .locals[$ax.Name.Value] = (if $ax.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($ax.Name.Value)), val: .env[$ax.Name.Value], had_attr: (.attrs | has($ax.Name.Value))} end)
@@ -318,14 +361,25 @@ def run_stmt($kind; $arg):
             if $e.value.had_ifs then .ifs = $e.value.ifs
             else (if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end)
                  | (if $e.value.had_attr then .attrs[$e.key] = true else .attrs |= del(.[$e.key]) end) end)
-        | .locals = $old_locals | set("@"; $old) | .ret = $old_ret | .ret_env = $old_ret_env | .ret_ifs = $old_ret_ifs | .stack |= del(.[$name]) | .deep -= 1 end
+        | .locals = $old_locals | (if $had_at then .env["@"] = $old else .env |= del(.["@"]) end) | .ret = $old_ret | .ret_env = $old_ret_env | .ret_ifs = $old_ret_ifs | .brk = $old_brk | .brk_lvl = $old_brk_lvl | .brk_env = $old_brk_env | .brk_ifs = $old_brk_ifs | .in_loop = $old_in_loop | .stack |= del(.[$name]) | .deep -= 1 end
   elif $kind == "call" then
     $arg[0] as $s | $arg[1] as $c
     | run_stmt("i"; [$c.Args, $c.Assigns]) | . as $st
     | ($c.Args // [] | if zsh then without_modifiers else . end) as $a
     | if ($a | length) == 0 then reduce $c.Assigns[]? as $x (.; assigned($x))
       else ($a[0] | onelit) as $name
-        | if $name == "return" then .env as $ce | .ret = true | .ret_env = (if .ret_env == null then $ce else (.ret_env | join_env($ce)) end) | .ret_ifs = ((.ret_ifs + .ifs) | unique)
+        | if $name == "return" then
+            if .deep == 0 then .
+            else .env as $ce | .ret = true | .ret_env = (if .ret_env == null then $ce else (.ret_env | join_env($ce)) end) | .ret_ifs = ((.ret_ifs + .ifs) | unique) end
+          elif $name | IN("break", "continue") then
+            if .in_loop == 0 then .
+            else
+              (if ($a | length) < 2 then 1
+               else ($a[1] | word_text // "" | if test("^[1-9][0-9]*$") then (tonumber | if . > 64 then 64 else . end) else null end) // .in_loop end) as $lvl
+              | .env as $ce | .brk = true
+              | .brk_lvl = (if $lvl > .brk_lvl then $lvl else .brk_lvl end)
+              | .brk_env = (if .brk_env == null then $ce else (.brk_env | join_env($ce)) end)
+              | .brk_ifs = ((.brk_ifs + .ifs) | unique) end
           elif $name == "exit" then .ret = true
           elif ($name // "" | reads_only) and .fn[$name // ""] == null and .aliases[$name // ""] == null and (.galiases | length) == 0 and $name != "print" and $name != "printf" then . else
         ($a | map(readings($st; false))) as $r
@@ -357,7 +411,7 @@ def run_stmt($kind; $arg):
                else ($text | join(" ")) as $ev
                  | shown($s; ["T", "eval", $ev])
                  | if $t[$at] == "eval" and .aliases[$text[0]] != null then shown($s; ["T", "eval", (.aliases[$text[0]].val + (if ($text | length) > 1 then " " + ($text[1:] | join(" ")) else "" end))]) else . end end)
-            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env = {} else . end)
+            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env |= map_values(null) | .ifs = [null] else . end)
             | . as $cur
             | (if ($cur.galiases | length) > 0 and any($t[]; . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line) then
                  shown($s; ["T", "eval", ($t | map(if . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line then $cur.galiases[.].val else (. // "") end) | join(" "))])
@@ -412,8 +466,8 @@ def run_stmt($kind; $arg):
       elif $t == "Block" then run_stmt("l"; $c.Stmts)
       elif $t == "Subshell" then apart(run_stmt("l"; $c.Stmts))
       elif $t == "BinaryCmd" then
-        if $c.Op | IN("&&", "||") then run_stmt("s"; $c.X) | .env as $e | .ifs as $fi | .ret = false | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false
-        else apart(run_stmt("s"; $c.X)) | .env as $e | .ifs as $fi | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false end
+        if $c.Op | IN("&&", "||") then run_stmt("s"; $c.X) | .env as $e | .ifs as $fi | .ret = false | .brk = false | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false
+        else apart(run_stmt("s"; $c.X)) | .env as $e | .ifs as $fi | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false end
       elif $t == "IfClause" then run_stmt("if"; $c)
       elif $t == "WhileClause" then run_stmt("l"; $c.Cond) | run_stmt("b"; [$c.Do, true])
       elif $t == "ForClause" and $c.Loop.Type == "WordIter" then run_stmt("i"; $c.Loop.Items) | . as $st
@@ -421,13 +475,13 @@ def run_stmt($kind; $arg):
         | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | run_stmt("b"; [$c.Do, true])
       elif $t == "ForClause" then run_stmt("i"; $c.Loop) | run_stmt("b"; [$c.Do, true])
       elif $t == "CaseClause" then run_stmt("i"; [$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi
-        | reduce $c.Items[]? as $i (.; .env as $o | .ifs as $oi | .env = $e | .ifs = $fi | .ret = false | run_stmt("l"; $i.Stmts) | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .ret = false)
+        | reduce $c.Items[]? as $i (.; .env as $o | .ifs as $oi | .env = $e | .ifs = $fi | .ret = false | .brk = false | run_stmt("l"; $i.Stmts) | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .ret = false | .brk = false)
       elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else run_stmt("s"; $c.Body) end)
       elif $t == "TimeClause" or $t == "CoprocClause" then if $c.Stmt then run_stmt("s"; $c.Stmt) else . end
       else run_stmt("i"; $c) end end;
-def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], ret: false, ret_env: null, ret_ifs: [], out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
+def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], ret: false, ret_env: null, ret_ifs: [], brk: false, brk_lvl: 0, brk_env: null, brk_ifs: [], in_loop: 0, out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
   | reduce .Stmts[]? as $s ($start; if .ret then . else run_stmt("s"; $s) end)
-  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | .ret = false | run_stmt("s"; .fn[$n]) end) | .out;
+  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | .ret = false | .brk = false | .deep = 1 | run_stmt("s"; .fn[$n]) | .deep = 0 end) | .out;
 def bash_words:
   readings_of_all as $out
   | [.. | objects] as $all

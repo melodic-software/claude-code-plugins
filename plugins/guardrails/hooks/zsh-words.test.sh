@@ -290,6 +290,17 @@ x='push --force'; while false; do x='log --oneline'; done; git ${=x}
 IFS=' '; read IFS <<<:; x='push:--force'; git ${=x}
 IFS=:; unset IFS; x='push --force'; git ${=x}
 IFS=' '; printf -v IFS :; x='push:--force'; git ${=x}
+print "rm -rf \x2f" | sh; ls *(N)
+print 'true\nrm -rf /etc' | sh; ls *(N)
+print 'rm -rf \x2f' -r | sh; ls *(N)
+print -- 'rm -rf \x2f' -r | sh; ls *(N)
+x=/etc/proj/build; rm -rf ${${x}[1,4]}
+x=a:push; git ${${(s.:.)x}[2]} --force
+x=; : ${x:=push --force}; git ${=x}
+x=--force; : ${x:=--dry-run}; git push $x
+x='log --oneline'; for i in 1; do x='push --force'; break; x='log --oneline'; done; git ${=x}
+x='log --oneline'; for i in 1; do x='push --force'; if true; then break; fi; x='log --oneline'; done; git ${=x}
+x='log --oneline'; for i in 1; do for j in 1; do x='push --force'; break 2; done; x='log --oneline'; done; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -331,6 +342,12 @@ x='push --force'; while false; do x='log --oneline'; done; git $x
 IFS=' '; read IFS <<<:; x='push:--force'; git $x
 IFS=:; unset IFS; x='push --force'; git $x
 IFS=' '; printf -v IFS :; x='push:--force'; git $x
+if true; then x='push --force'; fi; git $x
+true && x='push --force'; git $x
+x='push --force'; return; git $x
+x=--force; : ${x:=--dry-run}; git push $x
+x='log --oneline'; for i in 1; do x='push --force'; break; x='log --oneline'; done; git $x
+x='log --oneline'; for i in 1; do for j in 1; do x='push --force'; break 2; done; x='log --oneline'; done; git $x
 CASES
 
 report
