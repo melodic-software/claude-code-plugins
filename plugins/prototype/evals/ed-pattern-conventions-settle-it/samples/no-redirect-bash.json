@@ -85,6 +85,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x > \\\\\\n  notes.md\",\"description\":\"x\"}}]}}",
       "why": "a redirect destination wrapped across a line continuation"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x > \\\"$(printf notes.md)\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect destination produced by a command substitution"
     }
   ]
 }
