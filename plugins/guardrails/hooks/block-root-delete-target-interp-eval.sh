@@ -10,13 +10,15 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 : "${rdt_ix_soft:=0}" "${RDT_IX_VAL:=}"
 
 rdt_ix_code() {
-  local lang="$1" ix_m="" ix_cm="" ix_ri k
+  local lang="$1" ix_m="" ix_cm="" ix_ri k rdt_ix_strict="${4:-0}"
   local -a ix_v=() ix_k=() ix_re=()
-  case "${2,,}" in
-    *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
-      *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
-    *) return 0 ;;
-  esac
+  if [[ "$rdt_ix_strict" == 0 ]]; then
+    case "${2,,}" in
+      *rm* | *-delete* | *.delete* | *unlink* | *rsync* | *robocopy* | *worktree* | *remove* | *mv* | *truncate* | \
+        *shred* | *of=* | *base64* | *base32* | *basenc* | *xxd* | *cmd*rd*) ;;
+      *) return 0 ;;
+    esac
+  fi
   hook::_c_locale rdt_ix_lex "$2"
   case "$lang" in
     py)
@@ -262,6 +264,7 @@ rdt_ix_run() {
             argv+=("$RDT_IX_HOLE")
           fi
         done
+        [[ "${rdt_ix_strict:-0}" != 1 || "${argv[0]:-}" != "$RDT_IX_HOLE" ]] || rdt_ix_unplaceable "${ra[0]}" "the command given as"
         rdt_ix_argv "${argv[@]}"
         return 0
       fi
@@ -277,9 +280,12 @@ rdt_ix_run() {
     rdt_ix_unplaceable "$a" "the command given as"
   elif [[ "$a" == '['*']' ]]; then
     rdt_ix_list "$a"
+    [[ "${rdt_ix_strict:-0}" != 1 || "${RDT_IX_L[0]:-}" != "$RDT_IX_HOLE" ]] || rdt_ix_unplaceable "$a" "the command given as"
     rdt_ix_argv ${RDT_IX_L[@]+"${RDT_IX_L[@]}"}
   elif [[ "$lang" == py || "$lang" == js ]] && rdt_ix_value "$a" 0; then
     rdt_text_scan "$RDT_IX_VAL" 2 only
+  elif [[ "${rdt_ix_strict:-0}" == 1 ]]; then
+    rdt_ix_unplaceable "$a" "the command given as"
   fi
   return 0
 }

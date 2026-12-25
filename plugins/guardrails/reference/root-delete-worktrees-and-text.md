@@ -73,13 +73,16 @@ not scanned as Bash commands:
   characters.
 - **Python or Node programs (up to 65,536 characters):** lexed as programs by `block-root-delete-target`
   rather than scanned for arbitrary backtick spans. Plain strings, comments, or backticked delete
-  examples that a Python or Node program only prints or stores pass, and single-file removals
-  (`os.remove`, `os.unlink`, `unlinkSync`) pass just like non-recursive `rm`. Actual recursive
-  deleter calls (`shutil.rmtree`, `fs.rmSync`, `fs.rm`, `fs.rmdirSync`, `fs.rmdir`) and shell/process
-  launchers (`os.system`, `subprocess.*`, `child_process.*`) are still judged, resolving names
-  assigned once, joined paths, and temp folders. Backticked text is judged as shell only when the
-  program passes it into an execution call or when the body is a shell-run script (`perl`, `ruby`,
-  `sh`/`bash`, or a file the same command executes).
+  examples that a Python or Node program only prints or stores pass when the program does not
+  trigger shell-capable scanning, and single-file removals (`os.remove`, `os.unlink`, `unlinkSync`)
+  pass just like non-recursive `rm`. Actual recursive deleter calls (`shutil.rmtree`, `fs.rmSync`,
+  `fs.rm`, `fs.rmdirSync`, `fs.rmdir`) and shell/process launchers (`os.system`, `subprocess.*`,
+  `child_process.*`) are still judged, resolving names assigned once, joined paths, and temp
+  folders. Backticked or `$(...)` delete text in any string is judged as shell whenever the program
+  may start a shell in a way the guard cannot fully read (a launcher call with a non-literal
+  argument, `shell=`, `eval`/`exec`, dynamic lookup such as `getattr`, or a shell name as a string),
+  when its output may reach a shell, or when the body is a shell-run script (`perl`, `ruby`,
+  `sh`/`bash`, or a file the same command executes); otherwise it is ignored.
 - **Text and config/task files:** scanned for literal root, home, or system deletes in scripts the
   same command writes and runs, and in startup/task files.
 

@@ -11,10 +11,10 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 RDT_NM_HEAD='(^|[^A-Za-z0-9_$.])'
 RDT_NM_TAIL='([^A-Za-z0-9_$]|$)'
 RDT_NM_LITERAL=$'[[:space:]]*\\([[:space:]]*(\\[[[:space:]]*)?\001s[0-9]+\002[[:space:]]*[],)]'
-RDT_NM_PY_RUN='(system|popen|getoutput|getstatusoutput|run|call|check_call|check_output|Popen|exec|eval|compile|(posix_)?spawn[lv]?p?e?|exec[lv]p?e?)'
-RDT_NM_JS_RUN='(exec|execSync|spawn|spawnSync|execFile|execFileSync|eval|Function)'
-RDT_NM_PY_ANY='(^|[^A-Za-z0-9_])((shell|input)[[:space:]]*=[[:space:]]*[^F=[:space:]]|(communicate|pty|asyncio|getattr|importlib|__import__|__dict__|builtins|modules|_getframe|_?operator|attrgetter|methodcaller|ctypes)([^A-Za-z0-9_]|$))'
-RDT_NM_JS_ANY=$'(^|[^A-Za-z0-9_$])(shell[[:space:]]*:[[:space:]]*[^f[:space:]]|(constructor|vm|mainModule|binding|global|globalThis|Reflect|createRequire|runIn[A-Za-z]+)([^A-Za-z0-9_$]|$)|import[[:space:]]*\\(|require[[:space:]]*([^([:space:]]|\\([^)]*\\+))|\\\\u|module[.]require|\\[[[:space:]]*\001s[0-9]+\002[[:space:]]*\\+'
+RDT_NM_PY_RUN='(system|popen|getoutput|getstatusoutput|run|call|check_call|check_output|Popen)'
+RDT_NM_JS_RUN='(exec|execSync|spawn|spawnSync|execFile|execFileSync)'
+RDT_NM_PY_ANY='(^|[^A-Za-z0-9_])((shell|input)[[:space:]]*=[[:space:]]*[^F=[:space:]]|(communicate|pty|asyncio|getattr|importlib|__import__|__dict__|builtins|modules|_getframe|_?operator|attrgetter|methodcaller|ctypes)([^A-Za-z0-9_]|$)|((posix_)?spawn[lv]?p?e?|exec[lv]p?e?)[[:space:]]*\()|(^|[^A-Za-z0-9_$.])(exec|eval|compile)[[:space:]]*\('
+RDT_NM_JS_ANY=$'(^|[^A-Za-z0-9_$])(shell[[:space:]]*:[[:space:]]*[^f[:space:]]|(constructor|vm|mainModule|binding|global|globalThis|Reflect|createRequire|runIn[A-Za-z]+)([^A-Za-z0-9_$]|$)|import[[:space:]]*\\(|require[[:space:]]*([^([:space:]]|\\([^)]*\\+))|(^|[^A-Za-z0-9_$.])(eval|Function)[[:space:]]*\\(|\\\\u|module[.]require|\\[[[:space:]]*\001s[0-9]+\002[[:space:]]*\\+'
 RDT_NM_DECL=$'(^|[\n;])[[:space:]]*(def|(import|from)[^A-Za-z0-9_][^\n;]*|(const|let|var)[^=\n;]*=[[:space:]]*require[[:space:]]*\\([^)\n;]*\\))'
 RDT_NM_AS=$'import[^\n;]*[^A-Za-z0-9_](system|popen|run|call|Popen|check_[a-z]+|exec[A-Za-z]*|spawn[A-Za-z]*)([[:space:]]+as[[:space:]]|[[:space:]]*:)'
 
@@ -22,20 +22,35 @@ RDT_NM_FEED='((^|[^A-Za-z0-9_])(input[[:space:]]*=|(communicate|execvp?e?|execlp
 
 # shellcheck disable=SC2034,SC2154 # false-positive: rdt_ix_soft is read by rdt_block and rdt_scan_body; ix_v and ix_k belong to rdt_ix_code
 rdt_ix_strings() {
-  local k t="$ix_m" rdt_ix_soft=1 lead=$'^([[:space:],[b]|\001s([0-9]+)\002)' interp_re=""
+  local k t="$ix_m" rdt_ix_soft=1 lead=$'^([[:space:],[b]|\001s([0-9]+)\002)' interp_re="" interp_hard=""
   local -i i
   case "$lang" in
-    js) interp_re='(^|[^A-Za-z0-9_$])(execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync|require|import)[[:space:]]*\(|(^|[^A-Za-z0-9_$.])exec[[:space:]]*\(|(^|[^A-Za-z0-9_$])(child_process|cp)[[:space:]]*\.[[:space:]]*exec[[:space:]]*\(|\.[[:space:]]*(rm|rmdir)[[:space:]]*\(' ;;
-    py) interp_re='(^|[^A-Za-z0-9_])(rmtree|unlink|rmdir|removedirs|remove|system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__)[[:space:]]*\(' ;;
+    js)
+      interp_re='(^|[^A-Za-z0-9_$])(execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync)[[:space:]]*\(|(^|[^A-Za-z0-9_$.])exec[[:space:]]*\(|(^|[^A-Za-z0-9_$])(child_process|cp)[[:space:]]*\.[[:space:]]*exec[[:space:]]*\(|\.[[:space:]]*(rm|rmdir)[[:space:]]*\('
+      interp_hard='(^|[^A-Za-z0-9_$])(eval|Function|unlink|unlinkSync)[[:space:]]*\('
+      ;;
+    py)
+      interp_re='(^|[^A-Za-z0-9_])(rmtree|unlink|rmdir|removedirs|remove|system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__)[[:space:]]*\('
+      interp_hard='(^|[^A-Za-z0-9_])(unlink|rmdir|removedirs|remove|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__)[[:space:]]*\('
+      ;;
     *) ;;
   esac
   if [[ -n "$interp_re" ]]; then
     for ((i = 0; i < ${#ix_v[@]}; i++)); do
       [[ ("${ix_k[i]}" == x || "${ix_k[i]}" == u) && "${ix_v[i]}" == *'${'* ]] || continue
-      rdt_ix_interp_holes "${ix_v[i]}" "$interp_re"
+      rdt_ix_interp_holes "${ix_v[i]}" "$interp_re" "$interp_hard"
     done
   fi
   [[ "$1" == 1 ]] || rdt_ix_starts_shell || return 0
+  local eval_re='(^|[^A-Za-z0-9_$.])(exec|eval|compile|Function)[[:space:]]*\('
+  local -i rdt_ix_hole_depth=$((${rdt_ix_hole_depth:-0} + 1))
+  if [[ "$ix_m" =~ $eval_re ]]; then
+    ((rdt_ix_hole_depth <= 4)) || rdt_block "interp-unplaceable" "deeply nested eval or exec call"
+    rdt_ix_soft=0
+    for k in ${ix_v[@]+"${ix_v[@]}"}; do
+      rdt_ix_code "$lang" "$k" 0 1
+    done
+  fi
   for k in ${ix_v[@]+"${ix_v[@]}"}; do
     [[ "$k" == *'`'* || "$k" == *'$('* ]] || continue
     rdt_names_deleter "${k,,}" || continue
@@ -51,9 +66,10 @@ rdt_ix_strings() {
 }
 
 rdt_ix_interp_holes() {
-  local s="$1" re="$2" rest="" expr="" ch q="" br='[{}'"'"'"\\]'
+  local s="$1" re="$2" hard="$3" rest="" expr="" ch q="" br='[{}'"'"'"\\]'
   # shellcheck disable=SC2034 # false-positive: rdt_ix_soft is read by rdt_block
-  local -i d=0 rdt_ix_soft=0
+  local -i d=0 rdt_ix_soft=0 rdt_ix_hole_depth=$((${rdt_ix_hole_depth:-0} + 1))
+  ((rdt_ix_hole_depth <= 4)) || rdt_block "interp-unplaceable" "deeply nested interpolated string"
   while [[ "$s" == *'${'* ]]; do
     s="${s#*'${'}"
     expr=""
@@ -86,7 +102,13 @@ rdt_ix_interp_holes() {
         expr+="$ch"
       fi
     done
-    [[ ! "$expr" =~ $re ]] || rdt_block "interp-unplaceable" "a delete or shell call inside an interpolated string"
+    if [[ "$expr" =~ $re ]]; then
+      if [[ -n "$hard" && "$expr" =~ $hard ]]; then
+        rdt_block "interp-unplaceable" "a delete or shell call inside an interpolated string"
+      else
+        rdt_ix_code "$lang" "$expr" 0 1
+      fi
+    fi
   done
 }
 

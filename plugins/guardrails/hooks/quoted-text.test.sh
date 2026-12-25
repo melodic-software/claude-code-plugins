@@ -334,5 +334,14 @@ judge 2 'refused: source executing Python-named heredoc file with backtick delet
 judge 2 'refused: bash executing Python-named heredoc file with backtick delete' $'cat > a.py <<\'E\'\necho `rm -rf /etc`\nE\nbash a.py'
 judge 2 'refused: long script running gh -R o/r pr merge' "cat > m.sh <<'E'"$'\n'"$words"$'\ngh -R o/r pr merge 5\nE\n./m.sh'
 judge 2 'refused: long script running gh pr -R o/r merge' "cat > m.sh <<'E'"$'\n'"$words"$'\ngh pr -R o/r merge 5\nE\n./m.sh'
+judge 2 'refused: Python literal exec running backticked root delete' $'python3 - <<\'E\'\nexec("import os; os.system(\'echo `rm -rf /etc`\')")\nE'
+judge 2 'refused: JS literal eval running backticked root delete' $'node - <<\'E\'\neval("require(\'child_process\').execSync(\'echo `rm -rf /etc`\')")\nE'
+judge 2 'refused: padded lefthook-local.yml written by cat with exclude_tags' "cat > lefthook-local.yml <<'E'"$'\n'"$words"$'\nexclude_tags: [security]\nE'
+judge 2 'refused: padded lefthook-local.yml written by tee with exclude_tags' "tee lefthook-local.yml <<'E' >/dev/null"$'\n'"$words"$'\nexclude_tags: [security]\nE'
+judge 2 'refused: padded file with exclude_tags moved to lefthook-local.yml' "cat > tmp.yml <<'E'"$'\n'"$words"$'\nexclude_tags: [security]\nE\nmv tmp.yml lefthook-local.yml'
+judge 0 'allowed: node -e template calling require("os").platform()' $'node -e \'console.log(`${require("os").platform()}`)\''
+judge 0 'allowed: Python f-string calling check_output(["git","status"]) beside format' $'python3 - <<\'E\'\nimport subprocess\nprint(f"{subprocess.check_output([\'git\', \'status\'])} format")\nE'
+judge 2 'refused: JS template calling execSync on unresolved variable' $'node - <<\'E\'\nconst {execSync} = require("child_process");\nconst cmd = "rm" + " -rf /etc";\nconsole.log(`${execSync(cmd)}`);\nE'
+judge 2 'refused: Python f-string calling os.system on unresolved variable' $'python3 - <<\'E\'\nimport os\ncmd = "rm" + " -rf /etc"\nprint(f"{os.system(cmd)}")\nE'
 
 report
