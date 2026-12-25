@@ -771,8 +771,8 @@ worksheet focused on application:
   or less finality.
 
 Reading the list against the scale answers Pat's "figure out how I found them"
-challenge. `scare / snared` is additive: same vowel, an extra consonant on the
-second syllable. `flirt / absurd` is family (`t` traded for its phonetic partner
+challenge. `scare / snared` is additive: same vowel, an extra consonant at the
+end. `flirt / absurd` is family (`t` traded for its phonetic partner
 `d`). `flirt / church` is assonance, not consonance: the vowel is the same in
 both, and Pat's consonance rhyme requires the vowel sounds to differ.
 `leave / police` is marked `(Identity)` for the reason Pat gives in Chapter 1:

@@ -32,8 +32,8 @@ Online. Available in English, Spanish, and Portuguese.
 
 ### Module structure
 
-1. **The Journey of a Song.** Title work, intent, central emotion, object
-   writing as foundation
+1. **The Journey of a Song.** Title work, developing a song idea, point
+   of view, the songwriter's six best friends
 2. **Stopping and Going.** Line-stop vs phrase-stop, rhyme-controlled
    forward motion, structural pause
 3. **Sonic GPS: Mapping Your Song with Rhyme.** Rhyme types, rhyme
@@ -140,7 +140,7 @@ verified 2026-05-10 (recheck when the Lyric Tips page adds or removes a tip):
 | Structure Creates Expectations | Productive ambiguity + spotlight rhyme as expectation-management tools |
 | Rusty's Collar | Show-before-tell teaching; the Sister Mary Elizabeth Rule of Songwriting |
 | Co-Writing | No-Free Zone protocol; Title Game as warmup |
-| Making Metaphors | Two diagnostic questions ("What characteristics does my idea have?" / "What else has those characteristics?") + 4-stage exercise sequence (adjective-noun → noun-verb → verb-noun → noun-adjective → noun-noun collisions) for developing "habit of looking" |
+| Making Metaphors | Two diagnostic questions ("What characteristics does my idea have?" / "What else has those characteristics?") + 5-step exercise sequence (adjective-noun → noun-verb → verb-noun → noun-adjective → noun-noun collisions) for developing "habit of looking" |
 | Looking for the Perfect Match | Lyric-melody marriage rule: melodic phrase end = lyric phrase end (rare exceptions); write-second always matches first's rhythm exactly |
 | Developing Verse Ideas | Verse development as You-I-We / Past-Present-Future progression (box-model framework's column form) |
 | Lyric & Melodic Phrases | Body-language phrasing companion (front-heavy vs back-heavy phrase placement relative to downbeat) |
