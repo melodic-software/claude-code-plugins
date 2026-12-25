@@ -119,6 +119,14 @@ for z in *.zip; do unzip -q -d @T@/new "$z"; done; ls .git
 Z=$(ls *.zip); unzip -l "$Z"
 d=@T@/new; tar xf /tmp/a.tar --verbatim-files-from -T /tmp/list -C "$d"
 d=@T@/new; tar xf /tmp/a.tar --null -T /tmp/list -C "$d"
+tar -I zstd -xf a.tar.zst -C @T@/new
+tar -I 'zstd -T0' -xf a.tar.zst -C @T@/new
+tar -Izstd -xf a.tar.zst -C @T@/new
+tar -xI zstd -f a.tar.zst -C @T@/new
+tar xIf zstd a.tar.zst -C @T@/new
+F=$(ls *.tgz); tar -x --file="$F" -C @T@/new
+F=$(ls *.tgz); tar -xf"$F" -C @T@/new
+F=$(ls *.tgz); tar xf dist/"$F" -C @T@/new
 d=@T@/new; tar xf /tmp/pkg.tar.gz --one-top-level -C "$d"
 F=/tmp/pkg.tar.gz; d=@T@/new; tar xf "$F" --one-top-level -C "$d"
 cp a "$HOME/a b"; ls .git
@@ -508,6 +516,10 @@ d=@T@/plain; tar xf /tmp/a.tar --null --no-nu -T /tmp/list -C "$d"
 d=@T@/plain; tar xf /tmp/a.tar -C "$d" -I /tmp/list
 d=@T@/plain; tar -xI /tmp/list -f /tmp/a.tar -C "$d"
 d=@T@/plain; tar xfI /tmp/a.tar /tmp/list -C "$d"
+bsdtar -I zstd -xf /tmp/a.tar -C @T@/plain
+tar -I 'zstd ; cp evil .git/hooks/pre-commit' -xf a.tar -C @T@/plain
+set -- -d .git/hooks a.zip; unzip "$@"
+a=(a.tar -C .git/hooks); tar xf "${a[@]}"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit

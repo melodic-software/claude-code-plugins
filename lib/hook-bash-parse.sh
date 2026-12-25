@@ -400,6 +400,7 @@ hook::_bps_tree_word() {
   __hu_bn=${__hu_bt[__hu_bi++]}
   __hu_bw=""
   __hu_bexp=0
+  __hu_bbare=0
   while ((__hu_bn-- > 0)); do
     __hu_btag=${__hu_bt[__hu_bi++]}
     __hu_bv=${__hu_bt[__hu_bi++]}
@@ -409,8 +410,13 @@ hook::_bps_tree_word() {
         hook::ansi_c_decode_to __hu_bansi "$__hu_bv"
         __hu_bw+=$__hu_bansi
         ;;
+      Q)
+        __hu_bexp=1
+        __hu_bw+=${__hu_bcmd:${__hu_bv%:*}:$((${__hu_bv#*:} - ${__hu_bv%:*}))}
+        ;;
       *)
         __hu_bexp=1
+        __hu_bbare=1
         __hu_bw+=${__hu_bcmd:${__hu_bv%:*}:$((${__hu_bv#*:} - ${__hu_bv%:*}))}
         ;;
     esac
@@ -418,7 +424,7 @@ hook::_bps_tree_word() {
 }
 
 hook::_bps_tree_decode() {
-  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bexp __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst __hu_bwin
+  local __hu_bi=0 __hu_bo __hu_bq __hu_bw __hu_bexp __hu_bbare __hu_bk __hu_bn=${#__hu_bt[@]} __hu_br __hu_bj __hu_bs __hu_bl __hu_bd __hu_be __hu_bc __hu_bp __hu_bps __hu_bnl __hu_bstrip __hu_bquoted __hu_bsub __hu_bempty __hu_bfirst __hu_bwin
   local __hu_bcn=${#__hu_bcmd}
   __hu_bp=0 __hu_bps=0
   while ((__hu_bi < __hu_bn)); do
@@ -433,6 +439,7 @@ hook::_bps_tree_decode() {
           __hu_wd+=("$__hu_bw")
           __hu_wq+=("$__hu_bq")
           __hu_we+=("$__hu_bexp")
+          __hu_wb+=("$__hu_bbare")
         done
         for ((__hu_bj = 0; __hu_bj < __hu_br; __hu_bj++)); do
           __hu_rop+=("${__hu_bt[__hu_bi++]}")
@@ -619,7 +626,7 @@ hook::bash_parse_segments_shfmt() {
     HOOK_BPS_FAIL="more than $HOOK_BPS_MAX_PARSES parses for one command (nested second readings)"
     hook::_bps_give_up || return 1
   fi
-  local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_we=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+  local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_we=() __hu_wb=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
   local __hu_bz=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS
   [[ -n "$HOOK_BPS_ZSH_FOR" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_FOR" ]] && __hu_bz=1
   ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]] && __hu_bcmd=$HOOK_BPS_ZSH_AS
@@ -632,7 +639,7 @@ hook::bash_parse_segments_shfmt() {
     HOOK_BPS_ZSH_WHY=""
     if ((__hu_bz)) && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0"; then
       __hu_bcmd=$HOOK_BPS_ZSH_AS
-      __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_we=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
+      __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_we=() __hu_wb=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
       __hu_sp="" __hu_bsshift=0 __hu_spins=()
       eval "__hu_bt=($__hu_bout)"
       hook::_c_locale hook::_bps_tree_decode || hook::_bps_give_up || return 1
@@ -649,6 +656,7 @@ hook::bash_parse_segments_shfmt() {
     __hu_argv=("${__hu_wd[@]:__hu_w:__hu_a}")
     HOOK_SEG_WORD_QUOTED=("${__hu_wq[@]:__hu_w:__hu_a}")
     HOOK_SEG_WORD_EXPANDS=("${__hu_we[@]:__hu_w:__hu_a}")
+    HOOK_SEG_WORD_BARE_EXP=("${__hu_wb[@]:__hu_w:__hu_a}")
     HOOK_SEG_REDIR_OP=(${__hu_rop[@]+"${__hu_rop[@]:__hu_r:__hu_c}"})
     HOOK_SEG_REDIR_FD=(${__hu_rfd[@]+"${__hu_rfd[@]:__hu_r:__hu_c}"})
     HOOK_SEG_REDIR_TARGET=(${__hu_rtg[@]+"${__hu_rtg[@]:__hu_r:__hu_c}"})
@@ -660,6 +668,7 @@ hook::bash_parse_segments_shfmt() {
   done
   HOOK_SEG_WORD_QUOTED=()
   HOOK_SEG_WORD_EXPANDS=()
+  HOOK_SEG_WORD_BARE_EXP=()
   HOOK_SEG_REDIR_OP=()
   HOOK_SEG_REDIR_FD=()
   HOOK_SEG_REDIR_TARGET=()

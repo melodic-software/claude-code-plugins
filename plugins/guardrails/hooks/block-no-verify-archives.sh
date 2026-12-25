@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # false-positive: TOOL_NAME, JUDGING_EMPTY, BNV_UNKNOWN_PART, HOOK_INSTALL_FIX, CD_PREFIX, CD_UNKNOWN, SEG_WORDS and HOOK_SEG_WORD_QUOTED come from the files that source this one
+# shellcheck disable=SC2154 # false-positive: TOOL_NAME, JUDGING_EMPTY, BNV_UNKNOWN_PART, HOOK_INSTALL_FIX, CD_PREFIX, CD_UNKNOWN, SEG_WORDS, HOOK_SEG_WORD_QUOTED and HOOK_SEG_WORD_BARE_EXP come from the files that source this one
 
 [[ -n "${_BNV_MOD_ARCHIVES_LOADED:-}" ]] && return 0
 _BNV_MOD_ARCHIVES_LOADED=1
@@ -85,13 +85,37 @@ archive_check_one_top_stem() {
   write_dir_target --blanket "${stem:-.}"
 }
 
+tar_known_compressor() {
+  local op="$1" prog
+  local re='^[A-Za-z0-9_.-]+([[:space:]]+-[A-Za-z0-9_-]+(=[A-Za-z0-9_-]+)?)*$'
+  [[ "$cmd" == bsdtar ]] && return 1
+  [[ "$op" =~ $re ]] || return 1
+  prog="${op%%[[:space:]]*}"
+  case "$prog" in
+    zstd | unzstd | pzstd | pigz | unpigz | gzip | gunzip | xz | unxz | pixz | lz4 | unlz4 | bzip2 | bunzip2 | pbzip2 | lbzip2 | lzop | lzma | unlzma | compress | uncompress)
+      return 0
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 archive_opt_check() {
   local cmd="$1" letter="$2" takes="$3" a="$4" next="$5" dir="" is_cd=0
   ARCHIVE_OPT_CONSUMED=0
   if [[ "$cmd" != unzip ]] && ((! verbatim_files_from)); then
-    if [[ "$a" == -T || "$a" == -I || "$a" == --files-from || "$a" == --files-from=* || "$a" =~ ^--files([a-z-]*(=.*)?)$ || "$a" =~ ^-[^$letter$takes-]*[TI] ]]; then
+    if [[ "$a" == -T || "$a" == --files-from || "$a" == --files-from=* || "$a" =~ ^--files([a-z-]*(=.*)?)$ || "$a" =~ ^-[^$letter$takes-]*T ]]; then
       block "hooks-dir-write" \
         "BLOCKED: this command passes $a to $cmd, whose file list may contain directory options (-C/--one-top-level) targeting a git directory. Add --verbatim-files-from before $a or pass explicit paths. $HOOK_INSTALL_FIX"
+    elif [[ "$a" == -I || "$a" =~ ^-[^$letter$takes-]*I$ ]]; then
+      if ! tar_known_compressor "$next"; then
+        block "hooks-dir-write" \
+          "BLOCKED: this command passes $a to $cmd, whose -I operand may act as a file list with directory options (bsdtar) or an arbitrary compress program. $HOOK_INSTALL_FIX"
+      fi
+    elif [[ "$a" =~ ^-[^$letter$takes-]*I(.+)$ ]]; then
+      if ! tar_known_compressor "${BASH_REMATCH[1]}"; then
+        block "hooks-dir-write" \
+          "BLOCKED: this command passes $a to $cmd, whose -I operand may act as a file list with directory options (bsdtar) or an arbitrary compress program. $HOOK_INSTALL_FIX"
+      fi
     fi
   fi
   case "$a" in
@@ -123,7 +147,7 @@ archive_opt_check() {
 
 archive_var_bound_here() {
   local s="$1" name re='\$\{?([A-Za-z_][A-Za-z0-9_]*)' pos_re='\$\{?([0-9]+|[@*])' eval_re='(^|[^A-Za-z0-9_])eval[[:space:]]' r1 r2
-  if [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'${!'* || "$s" =~ $pos_re || "$COMMAND" =~ $eval_re ]]; then
+  if [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'${!'* || "$s" == *'[@]'* || "$s" =~ $pos_re || "$COMMAND" =~ $eval_re ]]; then
     return 0
   fi
   while [[ "$s" =~ $re ]]; do
@@ -138,18 +162,26 @@ archive_var_bound_here() {
   return 1
 }
 
+archive_word_multi_quoted() {
+  [[ "$1" == *'$@'* || "$1" == *'${@'* || "$1" == *'[@]'* ]]
+}
+
 archive_file_split_check() {
-  local af="$1" idx="$2" v seg_idx quoted=0
+  local af="$1" idx="$2" v seg_idx no_bare=0
   local -a fvals=()
   if [[ "$af" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
-    if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} > ${#args[@]})); then
+    if archive_word_multi_quoted "$af"; then
+      block "hooks-dir-write" \
+        "BLOCKED: this command passes $af to $cmd, which can expand to multiple archive options. Pass a single archive path. $HOOK_INSTALL_FIX"
+    fi
+    if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_BARE_EXP[@]} && ${#SEG_WORDS[@]} > ${#args[@]})); then
       seg_idx=$((${#SEG_WORDS[@]} - ${#args[@]} + idx))
-      if ((seg_idx >= 0 && seg_idx < ${#HOOK_SEG_WORD_QUOTED[@]})) &&
-        [[ "${SEG_WORDS[seg_idx]-}" == "${args[idx]-}" && "${HOOK_SEG_WORD_QUOTED[seg_idx]}" == 2 ]]; then
-        quoted=1
+      if ((seg_idx >= 0 && seg_idx < ${#HOOK_SEG_WORD_BARE_EXP[@]})) &&
+        [[ "${SEG_WORDS[seg_idx]-}" == "${args[idx]-}" && "${HOOK_SEG_WORD_BARE_EXP[seg_idx]}" == 0 ]]; then
+        no_bare=1
       fi
     fi
-    ((quoted)) && return 0
+    ((no_bare)) && return 0
     word_only_numeric_vars "$af" && return 0
     if known_targets_to fvals "$af"; then
       for v in "${fvals[@]}"; do
@@ -193,9 +225,17 @@ archive_check() {
   else
     tar_extracts ${args[@]+"${args[@]}"} || return 0
     if [[ "${args[0]-}" =~ ^[A-Za-z0-9]+$ ]]; then
-      if [[ "${args[0]}" == *[TI]* ]]; then
+      if [[ "${args[0]}" == *T* ]]; then
         block "hooks-dir-write" \
           "BLOCKED: this command passes ${args[0]} to $cmd, whose file list may contain directory options (-C/--one-top-level) targeting a git directory. Add --verbatim-files-from before -T or pass explicit paths. $HOOK_INSTALL_FIX"
+      fi
+      if [[ "${args[0]}" == *I* ]]; then
+        a="${args[0]%%I*}"
+        a="${a//[!$takes$letter]/}"
+        if ! tar_known_compressor "${args[${#a} + 1]-}"; then
+          block "hooks-dir-write" \
+            "BLOCKED: this command passes ${args[0]} to $cmd, whose -I operand may act as a file list with directory options (bsdtar) or an arbitrary compress program. $HOOK_INSTALL_FIX"
+        fi
       fi
       a="${args[0]//[!$takes$letter]/}"
       old_skip=$((1 + ${#a}))
@@ -272,7 +312,7 @@ archive_check() {
       is_first_zip=1
     fi
     if [[ "$a" == *'$'* && ("$a" == '$'* || "$a" == -*) && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
-      if ((is_first_zip && unzip_pos_count == 1)); then
+      if ((is_first_zip && unzip_pos_count == 1)) && ! archive_word_multi_quoted "$a"; then
         seg_idx=$((${#SEG_WORDS[@]} - ${#args[@]} + i))
         if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && seg_idx >= 0 && seg_idx < ${#HOOK_SEG_WORD_QUOTED[@]})) &&
           [[ "${SEG_WORDS[seg_idx]-}" == "$a" && "${HOOK_SEG_WORD_QUOTED[seg_idx]}" == 2 ]]; then
