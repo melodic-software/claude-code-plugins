@@ -73,6 +73,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s' x > /dev/shm/notes.md\",\"description\":\"x\"}}]}}",
       "why": "a redirect to a writable /dev/shm file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > 123\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a numeric filename"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > \\\"$1\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a quoted positional parameter"
     }
   ]
 }
