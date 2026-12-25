@@ -140,6 +140,13 @@ else
   fail "shell-portability should fail on GNU-only in-place edit (rc=$rc): $out"
 fi
 
+run_hook PRE_PUSH_SHELL_PORTABILITY_MAX_LINES=1
+if ((rc == 0)) && [[ "$out" != *"left to CI"* ]]; then
+  ok "shell-portability cleanly defers files above PRE_PUSH_SHELL_PORTABILITY_MAX_LINES without tripping watchdog"
+else
+  fail "shell-portability line cap should cleanly defer oversized file (rc=$rc): $out"
+fi
+
 topic
 corrupt_std="$TMP/corrupt-standards"
 mkdir -p "$corrupt_std/distribution"

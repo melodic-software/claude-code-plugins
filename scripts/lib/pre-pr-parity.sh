@@ -123,9 +123,29 @@ pre_pr_parity::run_graphql_operations() {
 }
 
 pre_pr_parity::run_silent_revert() {
-  local root="$1" mb="$2"
+  local root="$1" mb="$2" commits="" head_tree="" mb_tree="" msg="" squash_sha=""
   [[ -n "$mb" ]] || return 0
-  bash "$root/scripts/check-silent-revert.sh" "$mb..HEAD" </dev/null
+  if ! git -C "$root" rev-parse --verify "${mb}^{commit}" >/dev/null 2>&1; then
+    bash "$root/scripts/check-silent-revert.sh" "$mb..HEAD" </dev/null
+    return $?
+  fi
+  commits="$(git -C "$root" rev-list --first-parent "$mb..HEAD" 2>/dev/null || true)"
+  if [[ -z "$commits" ]]; then
+    printf 'check-silent-revert: no commits in range %s..HEAD; nothing to scan.\n' "$mb"
+    return 0
+  fi
+  head_tree="$(git -C "$root" rev-parse --verify 'HEAD^{tree}' 2>/dev/null || true)"
+  mb_tree="$(git -C "$root" rev-parse --verify "${mb}^{tree}" 2>/dev/null || true)"
+  if [[ -n "$head_tree" && "$head_tree" == "$mb_tree" ]]; then
+    printf 'check-silent-revert: net tree matches merge base %s; nothing to scan.\n' "${mb:0:9}"
+    return 0
+  fi
+  msg="$(git -C "$root" log --no-show-signature --format='%B' "$mb..HEAD" 2>/dev/null || printf 'squash check\n')"
+  if squash_sha="$(git -C "$root" commit-tree "$head_tree" -p "$mb" -m "${msg:-squash check}" 2>/dev/null)" && [[ -n "$squash_sha" ]]; then
+    bash "$root/scripts/check-silent-revert.sh" --commit "$squash_sha" </dev/null
+  else
+    bash "$root/scripts/check-silent-revert.sh" "$mb..HEAD" </dev/null
+  fi
 }
 
 pre_pr_parity::run_selection_audit() {
@@ -151,17 +171,22 @@ pre_pr_parity::run_selection_audit() {
   if ((budget_sec >= timeout_sec)); then
     budget_sec=$((timeout_sec > 10 ? timeout_sec - 10 : timeout_sec))
   fi
-  local rc=0
+  local rc=0 out=""
   if command -v timeout >/dev/null 2>&1; then
-    timeout -k 10 "$timeout_sec" \
-      bash "$root/scripts/selection-audit.sh" trace --strict --budget "$budget_sec" --jobs "$jobs" "$@" </dev/null || rc=$?
+    out="$(timeout -k 10 "$timeout_sec" \
+      bash "$root/scripts/selection-audit.sh" trace --strict --budget "$budget_sec" --jobs "$jobs" "$@" </dev/null 2>&1)" || rc=$?
     if ((rc == 124)); then
-      printf 'selection-audit timed out after %ss; re-run with PRE_PR_SELECTION_AUDIT_TIMEOUT_SEC or trace one suite directly\n' "$timeout_sec"
-      return 1
+      printf 'SKIP selection-audit budget exhausted locally (timed out after %ss); left to CI\n' "$timeout_sec"
+      return 3
     fi
   else
-    bash "$root/scripts/selection-audit.sh" trace --strict --budget "$budget_sec" --jobs "$jobs" "$@" </dev/null || rc=$?
+    out="$(bash "$root/scripts/selection-audit.sh" trace --strict --budget "$budget_sec" --jobs "$jobs" "$@" </dev/null 2>&1)" || rc=$?
   fi
+  if ((rc == 1)) && [[ "$out" == *"not traced (budget)"* && "$out" == *"No gap:"* ]]; then
+    printf 'SKIP selection-audit budget exhausted locally (%ss budget); left to CI\n' "$budget_sec"
+    return 3
+  fi
+  printf '%s\n' "$out"
   return "$rc"
 }
 

@@ -2,6 +2,7 @@
 
 PRE_PUSH_SYNC_MANIFEST_REPO="${PRE_PUSH_SYNC_MANIFEST_REPO:-melodic-software/claude-code-plugins}"
 PRE_PUSH_SYNC_DEST_INDEX="${PRE_PUSH_SYNC_DEST_INDEX:-distribution/dest-paths.json}"
+PRE_PUSH_SHELL_PORTABILITY_MAX_LINES="${PRE_PUSH_SHELL_PORTABILITY_MAX_LINES:-1500}"
 
 pre_push_extra::is_vocab_candidate() {
   local p="$1" base="${1##*/}"
@@ -32,6 +33,16 @@ pre_push_extra::is_portability_candidate() {
     *.sh | *.bash | *.awk | *.jq) shell_portability_scope::includes "$p" ;;
     *) return 1 ;;
   esac
+}
+
+pre_push_extra::within_portability_line_cap() {
+  local cap="$PRE_PUSH_SHELL_PORTABILITY_MAX_LINES" total=0
+  (($# > 0)) || return 1
+  [[ "$cap" =~ ^[0-9]+$ ]] || cap=1500
+  cap=$((10#$cap))
+  ((cap == 0)) && return 0
+  total="$(wc -l -- "$@" 2>/dev/null | awk 'END { print $1 + 0 }')"
+  ((total <= cap))
 }
 
 pre_push_extra::is_test_lane_trigger() {

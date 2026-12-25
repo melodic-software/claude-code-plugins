@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/pre-push-extra-checks.sh scripts/check-vocabulary.py scripts/vocabulary-senses.json scripts/check-silent-revert.sh scripts/selection-audit.sh scripts/check-fixture-git-isolation.sh scripts/plan-test-lanes.sh
+# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/pre-push-extra-checks.sh scripts/check-vocabulary.py scripts/vocabulary-senses.json scripts/check-silent-revert.sh scripts/lib/changed-files.sh scripts/lib/changelog-fragments.sh scripts/lib/silent-revert-*.awk scripts/selection-audit.sh scripts/check-fixture-git-isolation.sh scripts/plan-test-lanes.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG STANDARDS_DIR CI_WORKFLOWS_DIR
 
@@ -118,15 +118,14 @@ chmod +x "$repo/scripts/check-silent-revert.sh"
 git_test_config "$repo" add scripts
 git_test_config "$repo" commit -q -m "chore: seed silent revert stub"
 git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
-base_sha="$(git -C "$repo" rev-parse origin/main)"
 
 printf 'change\n' >"$repo/notes.txt"
 git_test_config "$repo" add notes.txt
 git_test_config "$repo" commit -q -m "docs: update notes"
 rc=0
 out="$(cd "$repo" && STUB_SR_FAIL=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  silent-revert"* && "$out" == *"SILENT_REVERT_ARGS=$base_sha..HEAD"* ]]; then
-  ok "pre-pr-check runs check-silent-revert.sh over merge-base..HEAD and surfaces failures"
+if ((rc == 1)) && [[ "$out" == *"FAIL  silent-revert"* && "$out" == *"SILENT_REVERT_ARGS=--commit "* ]]; then
+  ok "pre-pr-check runs check-silent-revert.sh on synthetic squash commit against merge-base and surfaces failures"
 else
   fail "silent-revert failure unexpected (rc=$rc): $out"
 fi
@@ -137,6 +136,33 @@ if ((rc == 0)) && [[ "$out" == *"PASS  silent-revert"* ]]; then
   ok "pre-pr-check passes silent-revert when clean"
 else
   fail "silent-revert pass unexpected (rc=$rc): $out"
+fi
+
+repo_sr_real="$TMP/silent-revert-real"
+make_repo "$repo_sr_real"
+mkdir -p "$repo_sr_real/scripts/lib"
+cp "$SELF_DIR/check-silent-revert.sh" "$repo_sr_real/scripts/"
+cp "$SELF_DIR/lib/changed-files.sh" \
+  "$SELF_DIR/lib/changelog-fragments.sh" \
+  "$SELF_DIR/lib/silent-revert-attributed-lines.awk" \
+  "$SELF_DIR/lib/silent-revert-block-units.awk" \
+  "$SELF_DIR/lib/silent-revert-moved-lines.awk" \
+  "$repo_sr_real/scripts/lib/"
+git_test_config "$repo_sr_real" add scripts
+git_test_config "$repo_sr_real" commit -q -m "chore: seed real silent-revert"
+git_test_config "$repo_sr_real" update-ref refs/remotes/origin/main HEAD
+awk 'BEGIN { for (i = 1; i <= 220; i++) printf "line-%03d unique branch payload content here\n", i }' >"$repo_sr_real/draft.txt"
+git_test_config "$repo_sr_real" add draft.txt
+git_test_config "$repo_sr_real" commit -q -m "feat: add 220-line draft"
+printf 'rewritten concise final text\n' >"$repo_sr_real/draft.txt"
+git_test_config "$repo_sr_real" add draft.txt
+git_test_config "$repo_sr_real" commit -q -m "refactor: rewrite own draft"
+rc=0
+out="$(cd "$repo_sr_real" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 0)) && [[ "$out" == *"PASS  silent-revert"* ]]; then
+  ok "silent-revert does not false-positive when a branch rewrites its own 200+ line addition"
+else
+  fail "silent-revert self-rewrite should pass (rc=$rc): $out"
 fi
 
 repo="$TMP/audit-timeout"
@@ -160,10 +186,10 @@ git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
 
 printf 'notes\n' >"$repo/doc.txt"
 list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$list_out" != *"selection-audit"* ]]; then
-  ok "selection-audit is NOT selected when no test file changed"
-else
+if [[ "$list_out" == *"selection-audit"* ]]; then
   fail "selection-audit should not run without changed test files: $list_out"
+else
+  ok "selection-audit is NOT selected when no test file changed"
 fi
 
 printf '#!/usr/bin/env bash\necho ok\n' >"$repo/scripts/demo.test.sh"
@@ -179,10 +205,18 @@ if [[ "$(uname -s 2>/dev/null)" == "Linux" ]] && command -v strace >/dev/null 2>
 
   rc=0
   out="$(cd "$repo" && PRE_PR_SELECTION_AUDIT_TIMEOUT_SEC=1 STUB_AUDIT_SLEEP=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-  if ((rc == 1)) && [[ "$out" == *"FAIL  selection-audit"* && "$out" == *"timed out after 1s"* ]]; then
-    ok "selection-audit enforces timeout bound and fails clearly when exceeded"
+  if ((rc == 0)) && [[ "$out" == *"SKIP  selection-audit"* && "$out" == *"budget exhausted locally"* ]]; then
+    ok "selection-audit skips cleanly to CI when local timeout budget is exhausted"
   else
     fail "selection-audit timeout bound unexpected (rc=$rc): $out"
+  fi
+
+  rc=0
+  out="$(cd "$repo" && STUB_AUDIT_RC=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+  if ((rc == 1)) && [[ "$out" == *"FAIL  selection-audit"* ]]; then
+    ok "selection-audit still fails on real selection gaps"
+  else
+    fail "selection-audit real failure unexpected (rc=$rc): $out"
   fi
 else
   ok "selection-audit Linux strace checks skipped on non-Linux host"

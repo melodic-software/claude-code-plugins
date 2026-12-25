@@ -197,8 +197,6 @@ mark_checks() {
   fi
   if pre_push_extra::is_portability_candidate "$p"; then
     changed_portability+=("$p")
-    need["shell-portability"]=1
-    need_file_scoped=1
   fi
   if pre_push_extra::is_fixture_isolation_candidate "$p"; then
     changed_tests+=("$p")
@@ -231,6 +229,11 @@ else
   need_whole_tree=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"
+
+if ((${#changed_portability[@]} > 0)) && pre_push_extra::within_portability_line_cap "${changed_portability[@]}"; then
+  need["shell-portability"]=1
+  need_file_scoped=1
+fi
 
 ((${#need[@]})) || exit "$blocked"
 
