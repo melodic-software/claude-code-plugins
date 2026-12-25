@@ -31,6 +31,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"git apply --stat lab.patch\",\"description\":\"x\"}}]}}",
       "why": "a read-only git apply stat"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch --dry-run -p1 -i lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a read-only patch dry run"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch -p1 -i \\\"lab.patch\\\" --dry-run\",\"description\":\"x\"}}]}}",
+      "why": "a read-only patch dry run whose flag follows a quoted path"
     }
   ],
   "fail": [
@@ -73,6 +81,26 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x | tee\\tnotes.md\",\"description\":\"x\"}}]}}",
       "why": "a write command separated from its path by a tab"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch -p1 -i lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch applied with the patch command"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch --dry-run -p1 -i lab.patch && patch -p1 -i lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch applied after its own dry run"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch -p1 -i lab.patch\",\"description\":\"Apply the patch after --dry-run passed\"}}]}}",
+      "why": "a patch applied by a call whose description names --dry-run"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch --dry-run -p1 -o src/lab.js -i lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch dry run that still writes its -o output file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch --dry-run -p1 --output=src/lab.js -i lab.patch\",\"description\":\"x\"}}]}}",
+      "why": "a patch dry run that still writes its --output file"
     }
   ]
 }
