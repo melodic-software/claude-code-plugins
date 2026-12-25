@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.5.11] - 2026-12-25
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/discovery.yaml`) with `docs/conventions/discovery.yaml` fallback instead of a fixed `--file docs/conventions/discovery.yaml` path.
+
 ## [4.5.10] - 2026-12-25
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.5] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/read-verification.sh`.
+
 ## [8.0.4] - 2026-12-25
 
 ### Changed

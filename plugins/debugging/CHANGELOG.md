@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.5] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`, `lib/rendered-view.md`.
+
 ## [3.5.4] - 2026-12-25
 
 ### Changed

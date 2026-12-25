@@ -4,6 +4,12 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.44.3] - 2026-12-25
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/playbooks.yaml`) with `docs/conventions/playbooks.yaml` fallback instead of a fixed `--file docs/conventions/playbooks.yaml` path.
+
 ## [0.44.2] - 2026-12-25
 
 ### Changed

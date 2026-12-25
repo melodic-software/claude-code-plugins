@@ -3,6 +3,12 @@
 All notable changes to the `external-agents` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.28] - 2026-12-25
+
+### Changed
+
+- Default `loadConfig()` `home` parameter in `scripts/lib/config.mjs` to `undefined` so `resolve()` honors `automation.json#conventions.home` (e.g. `config/external-agents.yaml`) with fallback to `docs/conventions/`.
+
 ## [0.8.27] - 2026-12-25
 
 ### Changed

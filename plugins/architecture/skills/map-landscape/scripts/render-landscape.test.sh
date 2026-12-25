@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/org-standards.sh lib/org-standards-checkout.sh docs/conventions/source-control.yaml package-lock.json
+# test-scope: lib/org-standards.sh lib/org-standards-checkout.sh config/source-control.yaml package-lock.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

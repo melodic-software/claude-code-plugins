@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py scripts/plugin-bundles.d/* lib/references/lifecycle-map.md docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
+# test-scope: scripts/sync-hold-floor.py scripts/plugin-bundles.d/* lib/references/lifecycle-map.md config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json lib/merge-readiness.sh .github/actions/* .github/scripts/* .github/workflows/* .github/recurring-schedule.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/babysit_*.py plugins/source-control/skills/babysit-prs/scripts/diff_risk.py plugins/source-control/lib/merge-holds.mjs lib/prerequisites.mjs lib/publish-gate.mjs plugins/evals/skills/plugin-eval/scripts/noise-report.py plugins/evals/skills/plugin-eval/scripts/run-validity.py plugins/evals/skills/plugin-eval/scripts/win-test.py plugins/evals/skills/validate/scripts/validate-cases.py plugins/performance/scripts/ratchet.py plugins/work-items/scripts/charge-words.json scripts/check-declared-prerequisites.mjs scripts/validate-plugin-contracts.mjs plugins/evals/scripts/case_covers.py
 # test-scope: lib/merge-hold-labels.json lib/carry-refuses.json plugins/source-control/.claude-plugin/plugin.json lib/cli-version-check.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs scripts/credential-legs/*.mjs scripts/sync-credential-legs.mjs
 # test-scope: plugins/architecture/lib/config-cascade.mjs plugins/architecture/lib/yaml-subset.mjs plugins/architecture/skills/improve/scripts/improve-settings.mjs plugins/improvement/scripts/filing-plan.mjs
@@ -465,6 +465,7 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
                     or name.startswith("babysit_merge")
                     or name
                     in {
+                        "babysit_floor_classes.py",
                         "diff_risk.py",
                         "babysit_workflow_yaml.py",
                         "babysit_workflow_yaml_flow.py",

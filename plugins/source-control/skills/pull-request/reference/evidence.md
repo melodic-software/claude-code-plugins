@@ -58,8 +58,12 @@ the PR body or the rows lands in the comment, so step 5 scans it with the rest o
    `gh repo view <owner>/<repo> --json defaultBranchRef --jq .defaultBranchRef.name`:
 
    ```bash
-   gh api -i -X GET "repos/<owner>/<repo>/contents/docs/conventions/source-control.yaml" \
-     -f ref="<base>" -H "Accept: application/vnd.github.raw" |
+   (gh api -i -X GET "repos/<owner>/<repo>/contents/config/source-control.yaml" \
+     -f ref="<base>" -H "Accept: application/vnd.github.raw" | grep -q '^HTTP/[0-9.]* 404' &&
+     gh api -i -X GET "repos/<owner>/<repo>/contents/docs/conventions/source-control.yaml" \
+       -f ref="<base>" -H "Accept: application/vnd.github.raw" ||
+     gh api -i -X GET "repos/<owner>/<repo>/contents/config/source-control.yaml" \
+       -f ref="<base>" -H "Accept: application/vnd.github.raw") |
      bash "<skill-dir>/scripts/read-evidence-layout.sh" --base "<base>" --default-branch "<default>" --http-response
    ```
 

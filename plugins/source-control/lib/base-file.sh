@@ -2,8 +2,11 @@
 # shellcheck disable=SC2034 # outside-limit: only the scripts that source this file read BASE_FILE_*
 
 BASE_FILE_LIB_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/source-control/lib/gh.sh
+[[ ! -f "$BASE_FILE_LIB_DIR/../lib/gh.sh" ]] || source "$BASE_FILE_LIB_DIR/../lib/gh.sh"
 # shellcheck source=convention-key.sh
 source "$BASE_FILE_LIB_DIR/convention-key.sh"
+BASE_FILE_PATH="$CONVENTION_KEY_YAML_REL"
 
 base_file_load() {
   local mode="$1" input response status
@@ -44,11 +47,35 @@ base_file_load() {
   esac
 }
 
+base_file_load_remote_yaml() {
+  local repo="$1" ref="${2:-}" path
+  for path in "$CONVENTION_KEY_YAML_REL" "$CONVENTION_KEY_YAML_LEGACY_REL"; do
+    BASE_FILE_PATH="$path"
+    if [[ -n "$ref" ]]; then
+      base_file_load --http-response < <(gh api -i -X GET "repos/$repo/contents/$path" -f ref="$ref" -H "Accept: application/vnd.github.raw" 2>/dev/null)
+    else
+      base_file_load --http-response < <(gh api -i -H "Accept: application/vnd.github.raw" "repos/$repo/contents/$path" 2>/dev/null)
+    fi
+    [[ "$BASE_FILE_STATE" == absent ]] || return 0
+  done
+  BASE_FILE_PATH="$CONVENTION_KEY_YAML_REL"
+}
+
+base_file_read_remote_yaml_key() {
+  local repo="$1" key="$2" ref="${3:-}"
+  BASE_FILE_VALUE="" BASE_FILE_HAS=0
+  base_file_load_remote_yaml "$repo" "$ref"
+  [[ "$BASE_FILE_STATE" == ok ]] || return 0
+  local saved_path="$BASE_FILE_PATH"
+  base_file_read_key - "$key" <<<"$BASE_FILE_DOC"
+  BASE_FILE_PATH="$saved_path"
+}
+
 base_file_records() {
   BASE_FILE_RECORDS=""
   if ! BASE_FILE_RECORDS="$(LC_ALL=C awk -f "$BASE_FILE_LIB_DIR/yaml-subset.awk" <<<"$BASE_FILE_DOC")"; then
     BASE_FILE_STATE=failed
-    BASE_FILE_REASON="$CONVENTION_KEY_YAML_REL does not parse: $(awk -F '\t' '$1 == "error" { print "line " $2 ": " $3 }' <<<"$BASE_FILE_RECORDS")"
+    BASE_FILE_REASON="${BASE_FILE_PATH:-$CONVENTION_KEY_YAML_REL} does not parse: $(awk -F '\t' '$1 == "error" { print "line " $2 ": " $3 }' <<<"$BASE_FILE_RECORDS")"
     return 1
   fi
 }

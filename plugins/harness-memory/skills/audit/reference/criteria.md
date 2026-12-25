@@ -321,7 +321,7 @@ that posture honest, so give C5-kept navigation entries particular attention her
    prose and fall under item 2 (WARN that they could move up the hierarchy). A move up the
    hierarchy from item 2 ends the same way: once the check exists, the prose goes in that change.
 5. **Hold instead of delete** when the instruction matches a protected class in the
-   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md):
+   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md):
    it keeps its prose even when a check enforces it. Report the hold, its class and the
    enforcing check. Membership goes by consequence, what breaks when the rule is absent (a
    destructive-action or security rail, for example); when the register cannot be read, hold a

@@ -316,7 +316,7 @@ read_setting() {
     notice "base $BASE is not the default branch $DEFAULT_BRANCH; pr_update_method is unread"
     return
   fi
-  base_file_read_key --http-response pr_update_method < <(gh api -i -X GET "repos/$REPO/contents/$CONVENTION_KEY_YAML_REL" -f ref="$BASE" -H "Accept: application/vnd.github.raw" 2>/dev/null)
+  base_file_read_remote_yaml_key "$REPO" pr_update_method "$BASE"
   if [[ "$BASE_FILE_STATE" == failed ]]; then
     notice "$BASE_FILE_REASON; pr_update_method is unread"
     return

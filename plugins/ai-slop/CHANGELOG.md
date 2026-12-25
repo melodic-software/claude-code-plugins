@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.11] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+
 ## [0.25.10] - 2026-12-25
 
 ### Changed

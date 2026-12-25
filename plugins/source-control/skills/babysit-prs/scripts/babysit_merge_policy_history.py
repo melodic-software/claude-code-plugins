@@ -19,7 +19,6 @@ import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 from babysit_merge_policy_models import PipelineConfig
-from babysit_merge_policy_types import CONFIG_PATH
 from babysit_util import CommandOptions, dig, is_json_array, json_object
 
 CONFIG_HISTORY_LIMIT = 100
@@ -143,7 +142,7 @@ def _local_history(base_sha: str) -> tuple[Path, list[tuple[str, str]]] | None:
             "--format=%H %cI",
             base_sha,
             "--",
-            _types.CONFIG_PATH,
+            *_types.CONFIG_PATHS,
         )
         if log is not None:
             pairs = [line.partition(" ") for line in log.splitlines()]
@@ -151,27 +150,50 @@ def _local_history(base_sha: str) -> tuple[Path, list[tuple[str, str]]] | None:
     return None
 
 
-def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
-    owner, name = _gh._split_repo(repo)
+def _api_path_history(
+    owner: str, name: str, base_sha: str, cfg_path: str
+) -> Iterator[tuple[str, str]]:
     for page in range(1, CONFIG_HISTORY_PAGES + 1):
         status, payload = _gh._get(
             f"repos/{owner}/{name}/commits?sha={base_sha}"
-            f"&path={quote(_types.CONFIG_PATH, safe='')}"
+            f"&path={quote(cfg_path, safe='')}"
             f"&per_page={CONFIG_HISTORY_LIMIT}&page={page}"
         )
         if status != 200 or not is_json_array(payload):
-            raise _types.PolicyReadError(
-                f"{_types.CONFIG_PATH} history could not be read"
-            )
+            raise _types.PolicyReadError(f"{cfg_path} history could not be read")
         for commit in map(json_object, payload):
-            date = dig(commit, "commit", "committer", "date")
-            yield str(commit.get("sha")), str(date)
+            yield (
+                str(commit.get("sha")),
+                str(dig(commit, "commit", "committer", "date")),
+            )
         if len(payload) < CONFIG_HISTORY_LIMIT:
             return
     raise _types.PolicyReadError(
         f"more than {CONFIG_HISTORY_PAGES * CONFIG_HISTORY_LIMIT} enabled "
-        f"{_types.CONFIG_PATH} commits"
+        f"{cfg_path} commits"
     )
+
+
+def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
+    owner, name = _gh._split_repo(repo)
+    streams = [
+        _api_path_history(owner, name, base_sha, cfg_path)
+        for cfg_path in _types.CONFIG_PATHS
+    ]
+    heads: list[tuple[str, str] | None] = [next(stream, None) for stream in streams]
+    seen: set[str] = set()
+    while True:
+        candidates = [(idx, head) for idx, head in enumerate(heads) if head is not None]
+        if not candidates:
+            return
+        best_idx, (sha, date) = max(
+            candidates,
+            key=lambda pair: _gh._time(pair[1][1].replace("Z", "+00:00")),
+        )
+        if sha not in seen:
+            seen.add(sha)
+            yield (sha, date)
+        heads[best_idx] = next(streams[best_idx], None)
 
 
 def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> datetime:
@@ -191,7 +213,7 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
                 sha,
                 lambda path, ref: (
                     _git_file_at(root, path, ref)
-                    if path == _types.CONFIG_PATH
+                    if path in _types.CONFIG_PATHS
                     else None
                 ),
             )
@@ -249,7 +271,6 @@ def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
 
 CHECK_CODE_PATHS = (
     "plugins/source-control/skills/babysit-prs/scripts",
-    "docs/conventions/pr-pipeline.yaml",
     "lib/yaml-subset.awk",
     "lib/parse-concern-value.sh",
 )
@@ -263,7 +284,7 @@ CHECK_CODE_OPTIONAL_PATHS = (
 CHECK_CODE_EXCLUDES = ("plugins/source-control/skills/babysit-prs/scripts/tests",)
 
 
-CHECK_CODE_YAML = (CONFIG_PATH,)
+CHECK_CODE_YAML = _types.CONFIG_PATHS
 
 
 _RAW_CHECK_CODE_ROOT = Path(__file__).resolve().parents[5]
@@ -336,6 +357,13 @@ def _git_show(root: Path, sha: str, path: str) -> str:
     return _check_git(root, "show", f"{sha}:{path}", check=True).stdout.decode("utf-8")
 
 
+def _first_yaml_at(root: Path, sha: str) -> str | None:
+    for path in CHECK_CODE_YAML:
+        if _check_git(root, "cat-file", "-e", f"{sha}:{path}").returncode == 0:
+            return _git_show(root, sha, path)
+    return None
+
+
 def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool:
     if not _types.SHA_RE.fullmatch(code_sha):
         return False
@@ -343,6 +371,9 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
         for path in CHECK_CODE_PATHS:
             if _check_git(root, "cat-file", "-e", f"HEAD:{path}").returncode:
                 return False
+        head_yaml = _first_yaml_at(root, "HEAD")
+        if head_yaml is None:
+            return False
         done = _check_git(
             root,
             "diff",
@@ -356,11 +387,10 @@ def check_code_unchanged(code_sha: str, *, root: Path = CHECK_CODE_ROOT) -> bool
         )
         if done.returncode:
             return False
-        return all(
-            _yaml_meaning(_git_show(root, code_sha, path))
-            == _yaml_meaning(_git_show(root, "HEAD", path))
-            for path in CHECK_CODE_YAML
-        )
+        code_yaml = _first_yaml_at(root, code_sha)
+        if code_yaml is None:
+            return False
+        return _yaml_meaning(code_yaml) == _yaml_meaning(head_yaml)
     except (OSError, subprocess.SubprocessError, UnicodeDecodeError):
         return False
 

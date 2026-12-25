@@ -35,12 +35,26 @@ if [[ -n "$fixed" ]] && [[ ! "$fixed" =~ ^[A-Za-z0-9._/-]+\.yaml$ || "$fixed" ==
 fi
 
 err="$(mktemp)" || fallback "default; team layer skipped: no temporary file for the reader"
-trap 'rm -f "$err"' EXIT
+trap 'rm -f "$err" "$err.legacy"' EXIT
 rc=0
 if [[ -n "$fixed" ]]; then
   team="$(bash "$SCRIPT_DIR/default-branch-file.sh" --path "$fixed" 2>"$err")" || rc=$?
 else
   team="$(bash "$SCRIPT_DIR/default-branch-file.sh" --plugin "$plugin" 2>"$err")" || rc=$?
+  if ((rc == 1)); then
+    line="$(tail -n 1 "$err")"
+    line="${line#default-branch-file: }"
+    file="${line%% at origin/*}"
+    if [[ "$file" != "docs/conventions/$plugin.yaml" ]]; then
+      rc_legacy=0
+      team_legacy="$(bash "$SCRIPT_DIR/default-branch-file.sh" --path "docs/conventions/$plugin.yaml" 2>"$err.legacy")" || rc_legacy=$?
+      if ((rc_legacy == 0)); then
+        team="$team_legacy"
+        rc=0
+        mv "$err.legacy" "$err"
+      fi
+    fi
+  fi
 fi
 line="$(tail -n 1 "$err")"
 line="${line#default-branch-file: }"

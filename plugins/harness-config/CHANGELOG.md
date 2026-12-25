@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.14.3] - 2026-12-25
+
+### Changed
+
+- Resolve `harness-config` configuration from the bound convention home (`automation.json#conventions.home` / `config/`) with `docs/conventions/` fallback.
+
 ## [7.14.2] - 2026-12-25
 
 ### Changed

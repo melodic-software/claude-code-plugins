@@ -19,7 +19,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 import babysit_repo_config as rc
 from repo_config_fake import RepoConfigFake, file_response
 
-YAML_CALL = ["api", f"repos/o/r/contents/{rc.YAML_CONFIG_PATH}"]
+YAML_CALL = ["api", f"repos/o/r/contents/{rc.YAML_CONFIG_PATHS[0]}"]
 RETIRED_PATH = ".claude/source-control.md"
 REFUSED_YAML = (
     (
@@ -37,7 +37,7 @@ def assert_names_the_line_and_the_fix(
     case: unittest.TestCase, error: Exception, where: str
 ) -> None:
     message = str(error)
-    case.assertIn(f"o/r: {rc.YAML_CONFIG_PATH} is not in the YAML subset", message)
+    case.assertIn(f"o/r: {rc.YAML_CONFIG_PATHS[0]} is not in the YAML subset", message)
     case.assertIn(where, message)
     case.assertIn("To fix it, write each key once, in block style, ", message)
     case.assertIn("Not a fix: ", message)
@@ -62,7 +62,7 @@ class FakeGh:
         repo = "/".join(args[1].split("/")[1:3])
         if args[1].endswith("/contents"):
             return self.roots.get(repo, subprocess.CompletedProcess([], 0, "[]", ""))
-        if not args[1].endswith(f"/contents/{rc.YAML_CONFIG_PATH}"):
+        if not any(args[1].endswith(f"/contents/{p}") for p in rc.YAML_CONFIG_PATHS):
             raise AssertionError(f"unexpected read: {args}")
         return self.responses[repo]
 
@@ -481,8 +481,8 @@ class LoopKeyTests(YamlCase):
             dict(loop.sources),
             {
                 "babysit_loop_stop_mode": rc.DEFAULT_LAYER,
-                "babysit_loop_tier": rc.YAML_CONFIG_PATH,
-                "babysit_loop_merge": rc.YAML_CONFIG_PATH,
+                "babysit_loop_tier": rc.YAML_CONFIG_PATHS[0],
+                "babysit_loop_merge": rc.YAML_CONFIG_PATHS[0],
                 "babysit_loop_grace_window_minutes": rc.DEFAULT_LAYER,
             },
         )
@@ -516,7 +516,7 @@ class LoopKeyTests(YamlCase):
         loop = rc.resolve_loop_keys("o/r")
         self.assertEqual(loop.values["babysit_loop_merge"], "c2-mechanical")
         self.assertEqual(loop.values["babysit_loop_grace_window_minutes"], "15")
-        self.assertEqual(set(loop.sources.values()), {rc.YAML_CONFIG_PATH})
+        self.assertEqual(set(loop.sources.values()), {rc.YAML_CONFIG_PATHS[0]})
         self.assertEqual(gh.calls, [YAML_CALL])
 
     def test_adoption_without_a_merge_key_defaults_to_the_baseline(self) -> None:
@@ -545,7 +545,7 @@ class LoopKeyTests(YamlCase):
         with self.assertRaisesRegex(
             rc.RepoConfigError,
             "o/r: babysit_loop_tier is not a scalar value. To fix it, write one "
-            f"value on the line of babysit_loop_tier in {rc.YAML_CONFIG_PATH} on the "
+            f"value on the line of babysit_loop_tier in {rc.YAML_CONFIG_PATHS[0]} on the "
             "default branch. Not a fix: removing the setting.",
         ):
             rc.resolve_loop_keys("o/r")
@@ -578,13 +578,48 @@ class LoopKeyTests(YamlCase):
             self.assertEqual(rc.main(["loop-keys", "o/r"]), 0)
         report = json.loads(out.getvalue())
         self.assertEqual(report["values"]["babysit_loop_tier"], "worker")
-        self.assertEqual(report["sources"]["babysit_loop_tier"], rc.YAML_CONFIG_PATH)
+        self.assertEqual(
+            report["sources"]["babysit_loop_tier"], rc.YAML_CONFIG_PATHS[0]
+        )
         self.assertTrue(report["adopted"])
 
         err = io.StringIO()
         with contextlib.redirect_stderr(err):
             self.assertEqual(rc.main(["loop-keys", "o/.."]), 1)
         self.assertIn("not an owner/repo pair", err.getvalue())
+
+    def test_legacy_only_both_present_and_config_502_precedence(self) -> None:
+        from repo_config_fake import RepoConfigFake
+
+        RepoConfigFake(
+            {"o/r": {rc.YAML_CONFIG_PATH: "babysit_loop_tier: worker\n"}}
+        ).install(self)
+        legacy = rc.resolve_loop_keys("o/r")
+        self.assertEqual(legacy.values["babysit_loop_tier"], "worker")
+        self.assertEqual(legacy.sources["babysit_loop_tier"], rc.YAML_CONFIG_PATH)
+
+        RepoConfigFake(
+            {
+                "o/r": {
+                    rc.YAML_CONFIG_PATHS[0]: "babysit_loop_tier: autopilot\n",
+                    rc.YAML_CONFIG_PATH: "babysit_loop_tier: worker\n",
+                }
+            }
+        ).install(self)
+        both = rc.resolve_loop_keys("o/r")
+        self.assertEqual(both.values["babysit_loop_tier"], "autopilot")
+        self.assertEqual(both.sources["babysit_loop_tier"], rc.YAML_CONFIG_PATHS[0])
+
+        RepoConfigFake(
+            {
+                "o/r": {
+                    rc.YAML_CONFIG_PATHS[0]: 502,
+                    rc.YAML_CONFIG_PATH: "babysit_loop_tier: worker\n",
+                }
+            }
+        ).install(self)
+        with self.assertRaises(rc.RepoConfigError):
+            rc.resolve_loop_keys("o/r")
 
 
 if __name__ == "__main__":

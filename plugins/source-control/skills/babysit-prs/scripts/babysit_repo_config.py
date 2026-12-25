@@ -15,6 +15,7 @@ from babysit_gh import gh_capture, gh_http_status, is_owner_repo_pair
 from babysit_util import is_json_object
 
 YAML_CONFIG_PATH = "docs/conventions/source-control.yaml"
+YAML_CONFIG_PATHS = ("config/source-control.yaml", YAML_CONFIG_PATH)
 
 UNION_KEYS = (
     "babysit_merge_block_labels",
@@ -118,7 +119,7 @@ def fix_text(
     found: str,
     fix: str,
     not_a_fix: str = "removing the setting",
-    path: str = YAML_CONFIG_PATH,
+    path: str = YAML_CONFIG_PATHS[0],
     then: str = "",
 ) -> str:
     return (
@@ -138,7 +139,7 @@ def subset_text(
     effect: str = "",
     not_a_fix: str = "removing a setting",
     then: str = "",
-    path: str = YAML_CONFIG_PATH,
+    path: str = YAML_CONFIG_PATHS[0],
 ) -> str:
     return fix_text(
         f"{path} is not in the YAML subset that is read here ({refused}){effect}",
@@ -149,17 +150,25 @@ def subset_text(
     )
 
 
-def scalar_text(key: str) -> str:
+def scalar_text(key: str, path: str = YAML_CONFIG_PATHS[0]) -> str:
     return fix_text(
-        f"{key} is not a scalar value", f"write one value on the line of {key}"
+        f"{key} is not a scalar value",
+        f"write one value on the line of {key}",
+        path=path,
     )
 
 
-def choice_text(key: str, value: str, allowed: tuple[str, ...]) -> str:
+def choice_text(
+    key: str,
+    value: str,
+    allowed: tuple[str, ...],
+    path: str = YAML_CONFIG_PATHS[0],
+) -> str:
     return fix_text(
         f"{key} {value!r} is not one of {allowed}",
         f"write one of those values for {key}",
         "removing the setting, or a value picked to pass one change",
+        path=path,
     )
 
 
@@ -316,11 +325,21 @@ def _fetch_file(
         raise RepoConfigError(f"{owner_repo}: {path} unreadable: {exc}") from exc
 
 
+def _fetch_config_file(
+    owner_repo: str, gh_runner: GhRunner | None = None
+) -> tuple[str | None, str]:
+    for path in YAML_CONFIG_PATHS:
+        text = _fetch_file(owner_repo, path, gh_runner)
+        if text is not None:
+            return text, path
+    return None, YAML_CONFIG_PATHS[0]
+
+
 def fetch_repo_config(
     owner_repo: str,
     gh_runner: GhRunner | None = None,
 ) -> RepoLayer:
-    yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
+    yaml_text, _ = _fetch_config_file(owner_repo, gh_runner)
     if yaml_text is None:
         return {}
     try:
@@ -367,7 +386,7 @@ def resolve(
         _note_once(
             key,
             f"the userConfig value for {key} is deprecated; set {key} in each "
-            f"target repository's tracked {YAML_CONFIG_PATH} instead",
+            f"target repository's tracked {YAML_CONFIG_PATHS[0]} instead",
         )
     return effective
 
@@ -426,20 +445,24 @@ def resolve_loop_keys(
     values: dict[str, str] = {}
     sources: dict[str, str] = {}
     adopted = False
-    yaml_text = _fetch_file(owner_repo, YAML_CONFIG_PATH, gh_runner)
+    yaml_text, yaml_path = _fetch_config_file(owner_repo, gh_runner)
     if yaml_text is not None:
         keys = [(key, False) for key in LOOP_KEYS]
         found = _shared_yaml_values(yaml_text, keys)
         if found is None:
             refused = _shared_yaml_refusal(yaml_text, keys)
-            raise RepoConfigError(f"{owner_repo}: {subset_text(refused)}")
+            raise RepoConfigError(
+                f"{owner_repo}: {subset_text(refused, path=yaml_path)}"
+            )
         for key in LOOP_KEYS:
             items = found.get(key) or []
             if items:
                 values[key] = _loop_value(key, items[0], owner_repo)
-                sources[key] = YAML_CONFIG_PATH
+                sources[key] = yaml_path
             elif yaml_writes(yaml_text, key):
-                raise RepoConfigError(f"{owner_repo}: {scalar_text(key)}")
+                raise RepoConfigError(
+                    f"{owner_repo}: {scalar_text(key, path=yaml_path)}"
+                )
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
     defaults = {
         **LOOP_DEFAULTS,

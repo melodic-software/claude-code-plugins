@@ -96,7 +96,11 @@ LANE_PIPELINE = PIPELINE.replace("local-babysit", "pr-merge").replace(
 )
 SOURCE_CONTROL = "babysit_loop_merge: c2-mechanical\n"
 TEAM_YAML = "docs/conventions/source-control.yaml"
-UNSET_YAML = (TEAM_YAML, policy.tracker_binding.YAML_PATH)
+UNSET_YAML = (
+    *policy.CONFIG_PATHS,
+    *policy.repo_config.YAML_CONFIG_PATHS,
+    *policy.tracker_binding.PATHS,
+)
 STANDARDS_SHA = "5" * 40
 STANDARDS_REPO = "example-org/standards"
 OPTED_IN = (
@@ -108,6 +112,7 @@ NEXT_STANDARDS_REPO = "example-org/standards-next"
 
 LANE_DENIED = (
     ".github/**",
+    "config/**",
     "docs/conventions/**",
     "plugins/source-control/skills/babysit-prs/**",
     ".claude/**",
@@ -232,6 +237,8 @@ class GhFake:
             if ref:
                 self.rest.setdefault(f"{prefix}/contents?ref={ref}", [])
                 return http_error(404)
+        if "&path=config%2Fpr-pipeline.yaml&" in endpoint:
+            return ok([])
         raise AssertionError(f"unexpected gh call: {args}")
 
     def _answer_rest(self, args: list[str]) -> subprocess.CompletedProcess[str]:

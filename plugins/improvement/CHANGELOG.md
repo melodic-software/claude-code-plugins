@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.10] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`.
+
 ## [1.5.9] - 2026-12-25
 
 ### Changed

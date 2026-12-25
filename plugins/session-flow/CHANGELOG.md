@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.3] - 2026-12-25
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/session-flow.yaml`) with `docs/conventions/session-flow.yaml` fallback instead of a fixed `--file docs/conventions/session-flow.yaml` path.
+
 ## [11.16.2] - 2026-12-25
 
 ### Changed

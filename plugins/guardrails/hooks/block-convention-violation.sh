@@ -67,7 +67,7 @@ conv_git() {
 conv_team_files_tracked() {
   local f
   local -a present=()
-  for f in "${CONV_DEPS[@]:0:3}"; do
+  for f in "${CONV_DEPS[@]:0:4}"; do
     [[ ! -e "$f" ]] || present+=("${f#"$REPO_ROOT"/}")
   done
   ((${#present[@]} == 0)) ||
@@ -82,11 +82,14 @@ ensure_convention_pattern() {
   CONV_DIAG=""
   hook::repo_root_to REPO_ROOT "$conv_dir"
   local conv_personal="docs/conventions/source-control.local.yaml"
+  [[ ! -f "$REPO_ROOT/config/source-control.local.yaml" ]] || conv_personal="config/source-control.local.yaml"
   CONV_DEPS=(
     "$REPO_ROOT/automation.json"
+    "$REPO_ROOT/config/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control.yaml"
     "$REPO_ROOT/docs/conventions/source-control/commit-convention.yml"
-    "$REPO_ROOT/$conv_personal"
+    "$REPO_ROOT/config/source-control.local.yaml"
+    "$REPO_ROOT/docs/conventions/source-control.local.yaml"
   )
   local conv_dirs="" conv_common="" conv_main=""
   if [[ -f "$REPO_ROOT/.git" ]]; then
@@ -101,8 +104,19 @@ ensure_convention_pattern() {
       elif [[ "$conv_common" == ?*/.git ]]; then
         conv_main="${conv_common%/.git}"
       fi
-      [[ -z "$conv_main" ]] ||
-        CONV_DEPS+=("$conv_main/$conv_personal")
+      if [[ -n "$conv_main" ]]; then
+        CONV_DEPS+=(
+          "$conv_main/config/source-control.local.yaml"
+          "$conv_main/docs/conventions/source-control.local.yaml"
+        )
+        [[ -e "$REPO_ROOT/$conv_personal" || -L "$REPO_ROOT/$conv_personal" ]] || {
+          if [[ -e "$conv_main/config/source-control.local.yaml" || -L "$conv_main/config/source-control.local.yaml" ]]; then
+            conv_personal="config/source-control.local.yaml"
+          elif [[ -e "$conv_main/docs/conventions/source-control.local.yaml" || -L "$conv_main/docs/conventions/source-control.local.yaml" ]]; then
+            conv_personal="docs/conventions/source-control.local.yaml"
+          fi
+        }
+      fi
     fi
   fi
   local conv_std conv_shipped="components/commit-convention/commit-convention.yml"
@@ -131,6 +145,7 @@ ensure_convention_pattern() {
   if [[ -n "$conv_proot" ]]; then
     CONV_DEPS+=(
       "$conv_proot/.gitignore"
+      "$conv_proot/config/.gitignore"
       "$conv_proot/docs/.gitignore"
       "$conv_proot/docs/conventions/.gitignore"
     )

@@ -201,8 +201,11 @@ class FakeGitHub:
             for a in args
         ):
             return self.ok(args, self.actors)
-        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
-        if any(a.startswith(team) for a in args):
+        if any(
+            a.startswith(f"repos/{REPO}/contents/{p}?")
+            for p in ve.merge_policy.repo_config.YAML_CONFIG_PATHS
+            for a in args
+        ):
             return self.failed(args)
         raise AssertionError(f"unexpected gh call: {args}")
 

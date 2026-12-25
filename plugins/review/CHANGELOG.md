@@ -3,6 +3,14 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.9] - 2026-12-25
+
+### Changed
+
+- Resolve `review` configuration from the bound convention home (`automation.json#conventions.home` / `config/`) with `docs/conventions/` fallback.
+
+- Read `config/source-control.yaml` with fallback to `docs/conventions/source-control.yaml` in `loosened-check-settings.mjs`, and repoint `instruction-exception-register` references to `lib/references/instruction-exception-register.md`.
+
 ## [14.0.8] - 2026-12-25
 
 ### Changed

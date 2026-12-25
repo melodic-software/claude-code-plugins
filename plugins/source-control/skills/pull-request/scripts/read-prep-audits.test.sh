@@ -103,7 +103,7 @@ check_fail_closed "an empty value under a two-space base indent" \
 check_fail_closed "an only, empty list item" \
   $'prep_audits:\n  -\n' "prep_audits holds an empty item"
 check_fail_closed "a file the parser rejects" \
-  $'prep_audits:\n\t- class: rules\n' "docs/conventions/source-control.yaml does not parse: line 2: tab indentation"
+  $'prep_audits:\n\t- class: rules\n' "config/source-control.yaml does not parse: line 2: tab indentation"
 
 RULES_OFF=$'prep_audits:\n  - class: rules\n    enabled: false\n'
 out=$(printf '%s' "$RULES_OFF" | bash "$SCRIPT" --base stack/layer-2 --default-branch main - 2>/dev/null)

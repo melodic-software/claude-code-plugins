@@ -417,13 +417,15 @@ way. The rubric is optional team-owned prose, not a config key: no `userConfig` 
 `docs/conventions/source-control.yaml`, no H2 in a markdown layer. Without it, both
 skills triage as they otherwise would.
 
-**Where it is read.** The `## Review-bot triage rubric` section of `docs/conventions/source-control.md`
+**Where it is read.** The `## Review-bot triage rubric` section of `config/source-control.md` (or `docs/conventions/source-control.md`)
 at the repo root, up to the next H2, read at the pull request's base branch and never at its head, so
 a pull request cannot add a dismissal for its own findings:
 
 ```bash
-gh api "repos/<owner>/<repo>/contents/docs/conventions/source-control.md?ref=<base-branch>" \
-  -H "Accept: application/vnd.github.raw"
+gh api "repos/<owner>/<repo>/contents/config/source-control.md?ref=<base-branch>" \
+  -H "Accept: application/vnd.github.raw" 2>/dev/null ||
+  gh api "repos/<owner>/<repo>/contents/docs/conventions/source-control.md?ref=<base-branch>" \
+    -H "Accept: application/vnd.github.raw"
 ```
 
 A 404, or a file without the section, means no rubric. Read it once per triage pass. The file's text

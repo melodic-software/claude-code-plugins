@@ -269,7 +269,7 @@ class ReadConfigAt(unittest.TestCase):
         with self.assertRaisesRegex(
             policy_types.PolicyReadError,
             "^standards_repository 'nope' is not an owner/repo pair\\. To fix it, "
-            f"write .* in {TEAM_YAML} on the default branch\\. Not a fix: ",
+            f"write .* in {policy.repo_config.YAML_CONFIG_PATHS[0]} on the default branch\\. Not a fix: ",
         ):
             policy_standards.names_standards("standards_repository: nope\n")
 

@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.0.2] - 2026-12-25
+
+### Changed
+
+- Support `config/{pr-pipeline,source-control,work-items}.yaml`, `schemas/pr-pipeline/`, and `lib/references/{instruction-exception-register,untrusted-content}.md` alongside legacy `docs/conventions/` paths in `babysit-prs` policy, hold-floor, and tracker-binding readers.
+
 ## [22.0.1] - 2026-12-25
 
 ### Fixed

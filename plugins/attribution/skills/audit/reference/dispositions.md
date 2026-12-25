@@ -251,3 +251,8 @@ ledger opens with the sweep's id and the checkout it started in (`init` writes b
 call refuses a ledger that names another checkout. The ledger is checkout-local and never tracked; `SKILL.md` "Sweep" carries what a resume does with
 these fields, and why a sweep resumed in a different checkout is a new sweep rather than a
 continuation of this one.
+
+## Named readers
+
+- `scripts/plugin-bundles.d/contracts.txt` (bundled into `plugins/attribution/skills/audit/reference/dispositions.md`)
+- `.github/workflows/maintenance-file-dead-links.yml`

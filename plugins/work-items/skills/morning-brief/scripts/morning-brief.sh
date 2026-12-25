@@ -325,39 +325,8 @@ CONFIG_SOURCES=()
 source "$PLUGIN_ROOT/lib/gh.sh" || exit 4
 # shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/section-source.sh
 source "$SCRIPT_DIR/lib/section-source.sh" || exit 4
-config_home() {
-  local root
-  if [[ -n "$CONFIG_HOME_ARG" ]]; then
-    printf '%s' "$CONFIG_HOME_ARG"
-    return
-  fi
-  root="$(git rev-parse --show-toplevel 2>/dev/null)" || return 1
-  [[ -n "$root" && "$root" != "$HOME" ]] || return 1
-  printf '%s/docs/conventions' "$root"
-}
-config_layer() {
-  local file="$1" out msg
-  [[ -f "$file" ]] || return 0
-  if [[ -L "$file" ]]; then
-    printf 'morning-brief: %s is a symlink; that layer is skipped\n' "$file" >&2
-    return 0
-  fi
-  if ! out="$(awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$file" 2>/dev/null)"; then
-    msg="$(cut -f2- <<<"$out" | tr '\t' ' ')"
-    [[ "$msg" == *[[:cntrl:]]* ]] && printf -v msg '%q' "$msg"
-    printf 'morning-brief: %s could not be parsed (%s); that layer is skipped\n' "$file" "$msg" >&2
-    return 0
-  fi
-  CONFIG_SOURCES+=("${file##*/}")
-  awk -F'\t' '$1 ~ /^morning_brief\./ { sub(/^morning_brief\./, "", $1); print $1 "\t" $2 }' <<<"$out"
-}
-binding_decision_label() {
-  local out
-  [[ -f "$1" && ! -L "$1" ]] || return 0
-  out="$(sed -E "s/^( *[\"']?owner-decision[\"']?[[:blank:]]*:)[[:blank:]]+(null|Null|NULL|~)([[:blank:]]+#.*|[[:space:]]*)\$/\1 \"\"/" "$1" |
-    awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" 2>/dev/null)" || return 0
-  awk -F'\t' '$1 == "tracker.config.role_labels.owner-decision" && $2 !~ /[[:cntrl:]]/ { gsub(/^[[:space:]]+|[[:space:]]+$/, "", $2); print $2; exit }' <<<"$out"
-}
+# shellcheck source=plugins/work-items/skills/morning-brief/scripts/lib/config-home.sh
+source "$SCRIPT_DIR/lib/config-home.sh" || exit 4
 CONFIG_TEAM=""
 CONFIG_LOCAL=""
 CONFIG_DECISION_LABEL=""
@@ -734,15 +703,6 @@ partial_labels() {
   echo "  PARTIAL: ${list%, }: $1"
 }
 
-fetch_pipeline() {
-  [[ -f "$WORK/pipeline.yaml" ]] && return 0
-  gh_read "$WORK/pipeline.raw" api -H 'Accept: application/vnd.github.raw' "repos/$REPO/contents/docs/conventions/pr-pipeline.yaml" || {
-    [[ "$LAST_ERR" == *"Not Found"* || "$LAST_ERR" == *"HTTP 404"* ]] || return 1
-    : >"$WORK/pipeline.raw"
-  }
-  mv "$WORK/pipeline.raw" "$WORK/pipeline.yaml"
-}
-
 STATUS_MODEL=""
 status_model() {
   [[ -n "$STATUS_MODEL" ]] && return 0
@@ -754,11 +714,11 @@ status_model() {
     }
   else
     fetch_pipeline || {
-      LAST_ERR="Work status model (docs/conventions/pr-pipeline.yaml): $LAST_ERR"
+      LAST_ERR="Work status model ($PIPELINE_PATH_READ): $LAST_ERR"
       return 1
     }
     awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$WORK/pipeline.yaml" >"$WORK/pipeline.flat" 2>/dev/null || {
-      LAST_ERR="docs/conventions/pr-pipeline.yaml could not be parsed"
+      LAST_ERR="$PIPELINE_PATH_READ could not be parsed"
       return 1
     }
     jq -R -n -c '

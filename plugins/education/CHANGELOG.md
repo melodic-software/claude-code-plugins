@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.13] - 2026-12-25
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/education.yaml`) with `docs/conventions/education.yaml` fallback instead of a fixed `--file docs/conventions/education.yaml` path.
+
 ## [3.4.12] - 2026-12-25
 
 ### Changed

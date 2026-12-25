@@ -3,6 +3,12 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.9] - 2026-12-25
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/testing.yaml`) with `docs/conventions/testing.yaml` fallback instead of a fixed `--file docs/conventions/testing.yaml` path.
+
 ## [10.6.8] - 2026-12-25
 
 ### Changed

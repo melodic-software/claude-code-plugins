@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.20] - 2026-12-25
+
+### Changed
+
+- Resolve `attribution.yaml` from the bound convention home (`config/`) with `docs/conventions/` fallback.
+
 ## [0.25.19] - 2026-12-25
 
 ### Changed

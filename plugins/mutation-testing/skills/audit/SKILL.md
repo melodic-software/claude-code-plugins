@@ -270,7 +270,7 @@ rules below, with no subagent or advisor, and marks every label `unverified (<le
 *productive* and its cause take effect. A mutant it would call equivalent or arid stays
 *unclassified* in the report, the findings row and the replay gate; its `Why` cell names that claim,
 and no suppression is proposed. The level is the line
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit --file docs/conventions/mutation-testing.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin mutation-testing --skill audit`
 prints: run it first in this phase and copy its line into the report
 ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
 The rest of this phase binds every level except where it names `standard` or `strict`.

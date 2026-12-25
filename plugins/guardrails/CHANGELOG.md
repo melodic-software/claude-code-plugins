@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.4.2] - 2026-12-25
+
+### Changed
+
+- Resolve `source-control.yaml` and `work-items.yaml` from `config/` first with `docs/conventions/` fallback in guardrails hooks (`merge-guard`, `block-body-format-violation`, `block-convention-violation`).
+
 ## [10.4.1] - 2026-12-25
 
 ### Changed
