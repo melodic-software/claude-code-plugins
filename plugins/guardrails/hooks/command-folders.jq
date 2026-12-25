@@ -64,6 +64,16 @@ def paths_in($dirs; $now; f): word_values($now)
   | if . == null then null else [.[] | if absolute then f elif . == "" then $dirs[]? elif $dirs == null then null else (. as $v | $dirs[] + "/" + $v | f) end] | all_strings end;
 def paths_from($dirs; $now): paths_in($dirs; $now; lexical);
 def paths($now): paths_from($now.d; $now);
+def glob_paths($now):
+  home_text as $t
+  | if ($t | test("[\u0001$]")) or ($t | startswith("{")) or ($t | test("^[^*?\\[{]*[*?\\[{].*(^|[/,{])\\.\\.(/|[,}]|$)")) then ["*"]
+    elif $t | test("^[^*?\\[{]*/") then
+      ($t | sub("[*?\\[{].*"; "")) as $pre
+      | ($pre | endswith("/")) as $dir
+      | (if $pre | absolute then [$pre] elif $now.d == null then null else [$now.d[] + "/" + $pre] end)
+      | if . == null then ["*"]
+        else map(lexical | if $dir then (if . == "/" then "/*" else . + "/*" end) else . + "*" end) end
+    else ($now.d // ["*"]) | map(if . == "*" then "*" elif . == "/" then "/*" else . + "/*" end) end;
 def ask_words($ws): reduce ($ws[] | select(asks) | home_text) as $t (.; .ask.values[$t] = true);
 def ask_paths($ps): reduce ($ps // [])[] as $p (.; if $folders | has($p) then . else .ask.folders[$p] = true end);
 
@@ -94,6 +104,12 @@ def places: if . == null then ["*"] else . end;
 def save($k; $at; $by): .id as $id | .saved += [{k: $k, at: $at, by: $by, id: $id}];
 def drop_stash: .saved |= map(select(.by != "stash"));
 def drop_patch($ps): .saved |= map(if .by != "patch" then . elif any((.to // [])[]; . as $t | any($ps[]; . == "*" or (. as $g | $t | if $g | endswith("*") then startswith($g[:-1]) else at_or_under($g) end))) then empty else . end);
+def drop_patch_git($g; $now):
+  ([$g.args | operands[] | if (static | not) or (text | test("^:|\\*|\\?|\\[")) then "*" else (paths_from($g.at; $now) // ["*"])[] end]) as $ops
+  | .saved |= map(if .by != "patch" then .
+      elif $g.elsewhere or .at != $g.at or $g.at == null then empty
+      elif any((.to // [])[]; . as $t | any(($g.at + $ops)[]; . == "*" or (. as $d | $t | at_or_under($d)))) then empty
+      else . end);
 def drop_writes: .added = [] | .saved |= map(select(.by == "abort"));
 def file_write_redir: ((.Op | IN(">", ">>", ">|", "&>", "&>>", "<>")) or (.Op == ">&" and (.Word | text | test("^([12]|-)$") | not))) and (.Word | text | test("^/dev/") | not);
 def redir_paths($now): if .Op == ">&" and (.Word | text | test("^[0-9]+$")) then ["*"] else (.Word | paths($now)) // ["*"] end;
@@ -151,9 +167,9 @@ def git_effect($g; $c):
           | if ($g.elsewhere | not) and $st.whole
             then .no = .now | .ok = (.now | save($st.mode; $at; "stash")) | meet else . end
         else note_index end
-    elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then change(.added = []) else note_index end) | first_operand as $t | note_head($t) | change(.refs = true)
+    elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then change(.added = []) else note_index end) | first_operand as $t | note_head($t) | .now as $n2 | change(drop_patch_git($g; $n2) | .refs = true)
     elif $g.sub | IN("checkout", "switch") then
-      change(.added = [])
+      .now as $n2 | change(drop_patch_git($g; $n2) | .added = [])
       | ($a[:([$a[] | text] | index("--")) // length]) as $a
       | ([range(0; $a | length) as $i | select($i == 0 or ($a[$i - 1] | text | test("^(-[A-Za-z]*[bBcC]|--(orphan|create|force-create|conflict))$") | not)) | $a[$i]] | operands[:1] | map(select(text | test("^[.:/*]") | not))) as $o
       | (if $o == [] then . else (.now as $now | $o[0] | word_values($now) | if . == null or length != 1 then "?" else .[0] end) as $t | note_head($t) end)
@@ -169,7 +185,7 @@ def git_effect($g; $c):
       if ($a | operands | length) > 1 or ($a | has_option("--delete"; "d")) then note_head("?") | change(.added = [] | .refs = true) else . end
     elif $g.sub | IN("tag", "remote") then change(.refs = true)
     elif $g.sub == "branch" then if ($a | operands | length) > 0 or ($a | has_option("--delete"; "d")) then change(.new_ref = true) else . end
-    elif $g.sub == "restore" then if $a | has_option("--staged"; "S") then note_index else . end
+    elif $g.sub == "restore" then .now as $n2 | change(drop_patch_git($g; $n2)) | if $a | has_option("--staged"; "S") then note_index else . end
     elif $g.sub == "apply" then
       if ($a | (has_option("--check"; "") or has_option("--stat"; "") or has_option("--numstat"; "") or has_option("--summary"; "")))
         and all($a[]; static and ((text | startswith("-") | not) or (text | IN("--check", "--stat", "--numstat", "--summary", "-q", "--quiet", "-v", "--verbose"))))
@@ -183,7 +199,7 @@ def git_effect($g; $c):
       | [$c.Redirs[]? | select((.Op | IN("&>", "&>>")) or ((.Op | IN(">", ">|", ">>", "<>", ">&")) and ((.N.Value? // "1") == "1")))] as $out_redirs
       | (if ($out_redirs | length) == 1 and ($out_redirs[0].Op | IN(">", ">|")) and (any($c.Redirs[]?; .Op == ">&" and (.Word | text) == "1") | not) then ($out_redirs[0].Word | paths($now)) else null end) as $f
       | if $f != null and ($f | length) > 0 and all($f[]; . as $p | ($p | startswith("/dev/") | not) and all(($at // [])[]; . as $d | $p | at_or_under($d) | not)) and any(.now.added[]; .at == $at)
-        then .ok = (.now | .saved += [{k: "all", at: $at, by: "patch", id: $id, to: $f}] | .added = []) | .no = (.now | .added = []) | meet
+        then .ok = (.now | .saved += [{k: "all", at: $at, by: "patch", id: $id, to: $f}] | .wrote = union(.wrote; $f) | .added = []) | .no = (.now | .wrote = union(.wrote; $f) | .added = []) | meet
         elif any($c.Redirs[]?; file_write_redir) then
           .now as $n2 | ([$c.Redirs[]? | select(file_write_redir) | .Word | paths($n2) // ["*"] | .[]]) as $wp
           | change(drop_writes | .wrote = union(.wrote; $wp))
@@ -217,6 +233,7 @@ def git_effect($g; $c):
       change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
     elif $g.sub == "config" and any($a[:([$a[] | text] | index("--")) // ($a | length)][]; text | test("^(-[^-]*f|--fil(e)?($|=))")) then
       change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
+    elif $g.sub == "clean" then .now as $n2 | change(drop_patch_git($g; $n2))
     elif $g.sub | reads_only then .
     else note_index end;
 
@@ -317,7 +334,7 @@ def run($c; $a):
     elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands)
       | .no = .now | .ok = (.now | .made = union(.made; [$p[] | select(. != null and length == 1) | .[]])) | meet
     elif $name | IN("rm", "rmdir", "unlink") then ask_words($r | operands)
-      | [$r | operands[] | if globs then (text | if test("^[^$\u0001*?\\[{]*/") then [sub("[*?\\[{].*"; "")] | map(if absolute then . + "*" elif $now.d == null then "*" else $now.d[] + "/" + . + "*" end) else ($now.d // ["*"]) | map(. + "/*") end) else paths($now) // ["*"] end | .[]] as $p
+      | [$r | operands[] | if globs then glob_paths($now) else paths($now) // ["*"] end | .[]] as $p
       | change(drop_patch($p) | .gone = union(.gone; $p) | .made |= map(select(. as $m | any($p[]; . as $g | $m | at_or_under($g)) | not))
           | if $r | has_option("--recursive"; "[rR]") then ([$r | operands[] | select(globs | not) | paths($now) | select(. != null and length == 1) | .[]] as $f | .fresh = union(.fresh; $f)) else . end)
     elif $name | IN("mv", "ln") or ($name == "rsync" and ($r | has_option("--remove-source-files"; ""))) or ($name == "mount") then

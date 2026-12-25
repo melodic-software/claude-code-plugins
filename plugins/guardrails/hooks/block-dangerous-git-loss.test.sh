@@ -70,6 +70,7 @@ make_repo() {
     make_repo "$R/diffcmd" && echo two >"$R/diffcmd/f" && git -C "$R/diffcmd" config diff.d.command /bin/true &&
     make_repo "$R/amstop" && rm -rf "$R/amstop/build" && echo two >"$R/amstop/f" && mkdir -p "$R/amstop/.git/rebase-apply" && touch "$R/amstop/.git/rebase-apply/applying" &&
     make_repo "$R/rebasing" && rm -rf "$R/rebasing/build" && echo two >"$R/rebasing/f" && mkdir -p "$R/rebasing/.git/rebase-merge" &&
+    make_repo "$R/bareclean" && rm -rf "$R/bareclean/build" &&
     git init -q -b main "$R/rmcached" && echo base >"$R/rmcached/base" && git -C "$R/rmcached" add base && git -C "$R/rmcached" commit -q -m base &&
     echo one >"$R/rmcached/f" && git -C "$R/rmcached" add f && git -C "$R/rmcached" commit -q -m addf &&
     git -C "$R/rmcached" rm -q --cached f && echo local-edit >"$R/rmcached/f" &&
@@ -174,6 +175,11 @@ refused clean 'echo new-work > new.log && git stash push -u && git reset --hard 
 refused clean 'echo new-work > new.log && git checkout same && git stash -u && git reset --hard'
 passes clean 'echo new-work > new.log && git stash -a && git clean -fdx'
 passes clean 'echo new-work > new.txt && git stash -u && git clean -fd'
+refused bareclean 'echo new-work > new.log && git stash push -u && rm .gitignore && git clean -fd'
+refused bareclean 'echo new-work > new.log && git stash push -u && git checkout origin/main && git clean -fd'
+refused bareclean 'echo "*.log" >> .gitignore && echo x > a.log && git stash -u && git clean -fd'
+refused bareclean 'echo new.txt >> .gitignore && git stash -u && git clean -fd'
+passes bareclean 'echo new-work > new.txt && git stash -u && git clean -fd'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
   'cd @R/clean; cd @R/dirty; git reset --hard' 'cd @R/clean && git -C @R/dirty reset --hard' 'cd @R/absent; git reset --hard' 'cd @T/absent; git reset --hard' \
@@ -226,6 +232,18 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A && git diff --cached --binary > @T/p.patch && git format-patch -o @T -1 && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && { git reset --hard; } > @T/p.patch' \
   'git add -A && git diff --cached --binary > @T/p.patch && { git reset --hard; } | cat > @T/p.patch' \
+  'git add -A && git diff --cached --binary > @T/p.patch && rm @T/./*.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && rm @T/x/../*.patch && git reset --hard' \
+  'D=@T; git add -A && git diff --cached --binary > @T/p.patch && rm "$D"/*.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && rm $(echo @T)/*.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && rm {@T/x,@T/p.patch} && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && rm @T/x/{a,../p.patch} && git reset --hard' \
+  'git add -A && git diff --cached --binary > @R/bareclean/saved.patch && git -C @R/bareclean clean -fd && git reset --hard' \
+  'git add -A && git diff --cached --binary > @R/bareclean/f && git -C @R/bareclean/docs checkout -- ../f && git reset --hard' \
+  'git add -A && git diff --cached --binary > @R/bareclean/f && git -C @R/bareclean/docs restore :/f && git reset --hard' \
+  'git add -A && git diff --cached --binary > @R/bareclean/f && git --git-dir=@R/bareclean/.git --work-tree=@R/bareclean restore f && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/x/f && git -C @T/x/a reset --hard && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/x/saved.patch && git -C @T/x clean -fd && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/link.patch && git reset --hard && git clean -fd' \
   'ln -s @R/dirty/p.patch @T/newlink.patch && git add -A && git diff --cached --binary > @T/newlink.patch && git reset --hard' \
   'cd docs && git add -A && git diff --cached --binary > ../saved.patch && git reset --hard && git clean -fd ..' \

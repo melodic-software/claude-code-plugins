@@ -518,6 +518,7 @@ discard::cleaned() {
   ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
   ((DISCARD_CLEAN_FORCE > 1)) && flags+=(-f -f)
   { ((DISCARD_CLEAN_NEG_KEEP)) || discard::ignore_rules_change "$dir" "$@"; } && rules_change=1
+  DISCARD_RULES_CHANGE=$rules_change
   ((rules_change && (DISCARD_CLEAN_IGNORED == 2 || DISCARD_CLEAN_NEG_KEEP))) && DISCARD_CLEAN_KEEP=()
   if [[ "$saved" == everything ]]; then
     if ((DISCARD_CLEAN_FORCE > 1)); then
@@ -527,7 +528,9 @@ discard::cleaned() {
   fi
   if [[ "$saved" == all ]]; then
     ((! rules_change && DISCARD_CLEAN_IGNORED == 0 && DISCARD_CLEAN_FORCE <= 1)) && return 0
-    if ((rules_change || DISCARD_CLEAN_IGNORED != 0)); then
+    if ((rules_change)); then
+      flags+=(-x)
+    elif ((DISCARD_CLEAN_IGNORED != 0)); then
       flags+=(-X)
     else
       discard::cleaned_nested_repos "$dir" 0 ${specs[@]+"${specs[@]}"} || return 1
@@ -581,7 +584,7 @@ discard::list_is_plain() {
 discard::judge() {
   local dir="$1" kind="$2" rc=0 missing=0 saved n i up rev_out
   local -a heads=() DISCARD_HEADS=() DISCARD_SPECS=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"})
-  local DISCARD_REFS_MOVE=0 DISCARD_COMMITTED=0 DISCARD_TARGET="${DISCARD_TARGET:-HEAD}"
+  local DISCARD_REFS_MOVE=0 DISCARD_COMMITTED=0 DISCARD_RULES_CHANGE=0 DISCARD_TARGET="${DISCARD_TARGET:-HEAD}"
   [[ -d "$dir" ]] || missing=1
   if ((missing)); then DISCARD_TOP=""; else discard::repository "$dir" || rc=$?; fi
   DISCARD_WHY="git did not say in time what it would lose in $dir."
@@ -671,7 +674,7 @@ discard::judge() {
     [[ "$kind" != clean || "$DISCARD_CLEAN_FORCE" -le 1 ]] && wrote_saved=1
   elif [[ "$saved" == all ]]; then
     if [[ "$kind" == clean ]]; then
-      ((! DISCARD_CLEAN_IGNORED && ! DISCARD_CLEAN_NEG_KEEP && ! DISCARD_CLEAN_KEEP_UNKNOWN && DISCARD_CLEAN_FORCE <= 1)) && wrote_saved=1
+      ((! DISCARD_CLEAN_IGNORED && ! DISCARD_CLEAN_NEG_KEEP && ! DISCARD_CLEAN_KEEP_UNKNOWN && ! DISCARD_RULES_CHANGE && DISCARD_CLEAN_FORCE <= 1 && ! DISCARD_REFS_MOVE && ${#heads[@]} == 0)) && wrote_saved=1
     elif [[ "$DISCARD_TARGET" == HEAD && "$DISCARD_REFS_MOVE" == 0 && ${#heads[@]} -eq 0 ]]; then
       wrote_saved=1
     fi
