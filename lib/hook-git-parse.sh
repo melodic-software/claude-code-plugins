@@ -160,7 +160,11 @@ hook::git_resolve_index() {
         ((i++))
         while ((i < n)) && [[ "${w[i]}" == -* ]]; do
           case "${w[i]}" in
-            -[adEILnPsJRS] | --arg-file | --delimiter | --max-args | --max-procs | --max-chars | --process-slot-var) ((i += 2)) ;;
+            --)
+              ((i++))
+              break
+              ;;
+            -[adEILnPsJRS] | -[!-]*[adEILnPsJRS] | --arg-file | --delimiter | --max-args | --max-procs | --max-chars | --process-slot-var) ((i += 2)) ;;
             *) ((i++)) ;;
           esac
         done
@@ -309,6 +313,7 @@ hook::git_program_is_another() {
   local v
   declare -F hook::bash_binding >/dev/null && hook::bash_binding "$1" "${COMMAND-}" || return 1
   # shellcheck disable=SC2154 # false-positive: set by hook::bash_binding
+  ((${#HOOK_BIND_VALUES[@]} > 0)) || return 1
   for v in "${HOOK_BIND_VALUES[@]}"; do
     if [[ ! "$v" =~ ^[A-Za-z0-9._/+-]+$ ]] || hook::git_is_bin "$v"; then return 1; fi
   done

@@ -511,6 +511,7 @@ run_guards::bps_plain_words() {
   __rg_pw=()
   __rg_pw_q=()
   [[ -n "$__rg_s" && "$__rg_s" != *$__rg_nonprint* ]] || return 1
+  [[ -z "${HOOK_BPS_WORDS_RE-}" || ! "$__rg_s" =~ $HOOK_BPS_WORDS_RE ]] || return 1
   [[ "$__rg_s" =~ $__rg_re_ws ]] && __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
   while [[ -n "$__rg_s" ]]; do
     case "$__rg_s" in

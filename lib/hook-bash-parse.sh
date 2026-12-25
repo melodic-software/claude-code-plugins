@@ -132,7 +132,7 @@ HOOK_BPS_ZSH_OUT=""
 HOOK_BPS_ZSH_WHY=""
 HOOK_BPS_TEXT_AS=""
 HOOK_BPS_VALUE_RE=$'\\$[{A-Za-z0-9_@*]'
-HOOK_BPS_ASSIGN_RE=$'[]A-Za-z0-9_][+]?=|(^|[^A-Za-z0-9_])(for|set)[ \t]|[(][)]|\\$[A-Za-z0-9_@*]+:[A-Za-z]'
+HOOK_BPS_ASSIGN_RE=$'[]A-Za-z0-9_][+]?=|(^|[^A-Za-z0-9_])(for|set|function)[ \t]|[(][)]|\\$[A-Za-z0-9_@*]+:[A-Za-z]'
 HOOK_BPS_BARE_RE=$'\\$[=~^]+[A-Za-z_]'
 HOOK_BPS_WORDS_RE=$'(^|[^A-Za-z0-9_./])(eval|trap|alias|emulate|noglob|nocorrect|repeat|sched|zf_rm)[ \t]|(^|[;&|({ \t\n])(=[A-Za-z_]|-[ \t])'
 
@@ -701,7 +701,38 @@ hook::_bps_read_as() {
 }
 
 hook::_bps_trap_segment() {
-  [[ "$*" == *'$'* && "${1##*/}" == @(rm|rmdir|unlink|trash) ]] || "$__hu_btrap_cb" "$@"
+  if [[ "$*" == *'$'* && "${1##*/}" == @(rm|rmdir|unlink|trash) ]]; then
+    local __hu_ts_i __hu_ts_end=0 __hu_ts_keep=0 __hu_ts_a
+    local -a __hu_ts_w=("$1") __hu_ts_q=("${HOOK_SEG_WORD_QUOTED[0]:-0}") __hu_ts_e=("${HOOK_SEG_WORD_EXPANDS[0]:-0}") __hu_ts_b=("${HOOK_SEG_WORD_BARE_EXP[0]:-0}")
+    for ((__hu_ts_i = 2; __hu_ts_i <= $#; __hu_ts_i++)); do
+      __hu_ts_a="${!__hu_ts_i}"
+      if ((! __hu_ts_end)) && [[ "$__hu_ts_a" == -- ]]; then
+        __hu_ts_end=1
+        __hu_ts_w+=("$__hu_ts_a")
+        __hu_ts_q+=("${HOOK_SEG_WORD_QUOTED[__hu_ts_i - 1]:-0}")
+        __hu_ts_e+=("${HOOK_SEG_WORD_EXPANDS[__hu_ts_i - 1]:-0}")
+        __hu_ts_b+=("${HOOK_SEG_WORD_BARE_EXP[__hu_ts_i - 1]:-0}")
+      elif ((! __hu_ts_end)) && [[ "$__hu_ts_a" == -* ]]; then
+        __hu_ts_w+=("$__hu_ts_a")
+        __hu_ts_q+=("${HOOK_SEG_WORD_QUOTED[__hu_ts_i - 1]:-0}")
+        __hu_ts_e+=("${HOOK_SEG_WORD_EXPANDS[__hu_ts_i - 1]:-0}")
+        __hu_ts_b+=("${HOOK_SEG_WORD_BARE_EXP[__hu_ts_i - 1]:-0}")
+      elif [[ "$__hu_ts_a" != *'$'* ]]; then
+        __hu_ts_keep=1
+        __hu_ts_w+=("$__hu_ts_a")
+        __hu_ts_q+=("${HOOK_SEG_WORD_QUOTED[__hu_ts_i - 1]:-0}")
+        __hu_ts_e+=("${HOOK_SEG_WORD_EXPANDS[__hu_ts_i - 1]:-0}")
+        __hu_ts_b+=("${HOOK_SEG_WORD_BARE_EXP[__hu_ts_i - 1]:-0}")
+      fi
+    done
+    ((__hu_ts_keep)) || return 0
+    HOOK_SEG_WORD_QUOTED=("${__hu_ts_q[@]}")
+    HOOK_SEG_WORD_EXPANDS=("${__hu_ts_e[@]}")
+    HOOK_SEG_WORD_BARE_EXP=("${__hu_ts_b[@]}")
+    "$__hu_btrap_cb" "${__hu_ts_w[@]}"
+    return
+  fi
+  "$__hu_btrap_cb" "$@"
 }
 
 # shellcheck disable=SC2034 # false-positive: HOOK_SEG_* are read by the callback's caller

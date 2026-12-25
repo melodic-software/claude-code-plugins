@@ -196,11 +196,22 @@ x=$(cat f); rm ${=x}
 x=$(cat f); ${=x} --force
 () { git push --force }
 { rm -rf / }
+trap 'git push --force' EXIT
+trap 'rm -rf /' EXIT
+trap 'rm -rf / "$tmp"' EXIT
+zf_rm -rf /
+emulate sh -c 'x="push --force"; git $x'
+function f { git "$@"; }; f push --force
+echo x | xargs -0n 1 git push --force
 echo 'rm -rf /' > f | sh; ls *(N)
 print 'rm -rf /' | sh; ls *(N)
 CASES
 
 expect bash 2 <<'CASES'
+trap 'git push --force' EXIT
+trap 'rm -rf / "$tmp"' EXIT
+function f { git "$@"; }; f push --force
+echo x | xargs -0n 1 git push --force
 x='push --force'; bash -c "git $x"
 rm -rf /@(etc|x)
 shopt -s extglob<NL>rm -rf /*(etc|x)
