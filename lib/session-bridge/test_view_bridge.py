@@ -4,6 +4,7 @@ import io
 import json
 import os
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -46,7 +47,7 @@ class ViewCase(unittest.TestCase):
         thread.start()
         self.addCleanup(self.httpd.server_close)
         self.addCleanup(self.httpd.shutdown)
-        self.port = self.hub.port
+        self.port: int = self.hub.port
 
     def request(
         self,
@@ -79,6 +80,21 @@ class ViewCase(unittest.TestCase):
 
 
 class TestPageAndToken(ViewCase):
+    def test_a_body_refused_unread_is_no_reset_while_the_client_still_sends_it(self):
+        head = (
+            f"POST /api/action HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\n"
+            "X-View-Token: wrong\r\nContent-Length: 100\r\n\r\n"
+        )
+        with socket.create_connection(("127.0.0.1", self.port), TIMEOUT) as s:
+            s.sendall(head.encode())
+            got = b""
+            while chunk := s.recv(4096):
+                got += chunk
+            self.assertIn(b" 403 ", got.partition(b"\r\n")[0])
+            s.sendall(b"x" * 99)
+            time.sleep(0.3)
+            s.sendall(b"x")
+
     def test_the_page_is_served_from_the_data_dir(self):
         self.assertEqual(self.request("GET", "/", token=False)[0], 404)
         (self.dir / "page.html").write_text("<p>built</p>", encoding="utf-8")

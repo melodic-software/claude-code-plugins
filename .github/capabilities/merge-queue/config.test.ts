@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/lib/github-repo-root.mjs
+// test-scope: .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,8 +13,8 @@ import {
   matchesOwnedBranchPrefix,
 } from "./config.ts";
 
-const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
-const SCHEMA_JSON_PATH = repoPath("docs/conventions/pr-pipeline/pr-pipeline.schema.json");
+const PIPELINE_YAML_PATH = repoPath("config/pr-pipeline.yaml");
+const SCHEMA_JSON_PATH = repoPath("schemas/pr-pipeline/pr-pipeline.schema.json");
 
 function withTempYaml<T>(yamlText: string, fn: (filePath: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "mq-config-"));
@@ -61,7 +61,10 @@ test("loads live docs/conventions/pr-pipeline.yaml cleanly and matches schema de
     };
   };
   const mqSchema = schema.$defs["merge-queue"].properties;
-  assert.deepEqual(policy.actionableRemovalReasons, mqSchema["actionable-removal-reasons"]?.default);
+  assert.deepEqual(
+    policy.actionableRemovalReasons,
+    mqSchema["actionable-removal-reasons"]?.default,
+  );
   assert.deepEqual(policy.ownedBranchPrefixes, mqSchema["owned-branch-prefixes"]?.default);
   assert.equal(
     policy.unblock.escalationLabel,
@@ -198,13 +201,15 @@ merge-queue:
   }
 
   assert.throws(
-    () => withTempYaml("version: 2\nmerge-queue: not-an-object\n", (file) => loadMergeQueuePolicyFile(file)),
+    () =>
+      withTempYaml("version: 2\nmerge-queue: not-an-object\n", (file) =>
+        loadMergeQueuePolicyFile(file),
+      ),
     { name: "MergeQueueConfigError" },
   );
-  assert.throws(
-    () => withTempYaml("bad: [unclosed", (file) => loadMergeQueuePolicyFile(file)),
-    { name: "MergeQueueConfigError" },
-  );
+  assert.throws(() => withTempYaml("bad: [unclosed", (file) => loadMergeQueuePolicyFile(file)), {
+    name: "MergeQueueConfigError",
+  });
 });
 
 test("matchesOwnedBranchPrefix distinguishes slash-terminated prefixes from exact branch roots", () => {

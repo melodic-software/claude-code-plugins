@@ -73,7 +73,6 @@ playbooks
 playgrounds
 playwright
 plugin-diagnostics
-plugin-profiles
 plugin-quality
 powershell-format
 prototype

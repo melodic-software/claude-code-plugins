@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/*/lib/check-lib.sh plugins/*/lib/git-hooks/standards-check-lib.sh plugins/*/lib/git-hooks/missing-tool.sh plugins/code-tidying/lib/automation-conventions.sh plugins/code-tidying/lib/standards-checkout.sh plugins/*/reference/ecosystem-org-record.sh
+# test-scope: plugins/*/lib/check-lib.sh plugins/*/lib/git-hooks/standards-check-lib.sh plugins/*/lib/git-hooks/missing-tool.sh plugins/*/lib/git-hooks/*.awk plugins/code-tidying/lib/automation-conventions.sh plugins/code-tidying/lib/standards-checkout.sh plugins/*/reference/ecosystem-org-record.sh scripts/plugin-bundles.d/*.txt
 # test-scope: plugins/instruction-placement/scripts/lib/discover.sh plugins/instruction-placement/scripts/render-index.sh plugins/instruction-placement/scripts/check-rule-globs.sh plugins/instruction-placement/scripts/glob-tools.sh
 # test-scope: plugins/*/git-hooks/* plugins/*/lib/git-hooks/check-lib.sh lib/git-hooks/install.mjs lib/git-hooks/common.mjs lib/git-hooks/manifest.mjs lib/git-hooks/retirement.mjs lib/git-hooks/detection.mjs lib/git-hooks/dispatcher.mjs lib/git-hooks/remote.mjs lib/git-hooks/machine.mjs lib/git-hooks/refresh.mjs lib/git-hooks/check-lib.sh lib/resolve-convention-pattern.sh plugins/guardrails/hooks/resolve-convention-pattern.sh .lefthook/* plugins/guardrails/hooks/*.sh plugins/guardrails/lib/*/*.sh plugins/code-tidying/scripts/comment-settings.sh plugins/code-tidying/lib/parse-concern-value.sh plugins/code-tidying/lib/resolve-convention-home.sh
 set -uo pipefail
@@ -152,7 +152,7 @@ expect "the dispatcher runs each entry with sh" yes "$(grep -qF 'feed sh "$base/
 mkdir -p "$WORK/outside" "$WORK/probe" "$WORK/Windows/System32" "$WORK/c/WINDOWS/system32" \
   "$WORK/good" "$WORK/tools" "$WORK/as-sh"
 export GIT_CEILING_DIRECTORIES="$WORK"
-cp "$HERE"/{check-lib,standards-check-lib,missing-tool}.sh "$WORK/probe/"
+cp "$HERE"/{check-lib,standards-check-lib,missing-tool}.sh "$HERE"/*.awk "$WORK/probe/"
 cat >"$WORK/probe/probe.sh" <<'EOF'
 #!/bin/sh
 case "$0" in */*) here="${0%/*}" ;; *) here=. ;; esac
@@ -211,11 +211,12 @@ done
 
 if [[ -f "$TOP/.lefthook/remote-entry.sh" ]]; then
   RF="$WORK/remote-fixture"
-  mkdir -p "$RF/.lefthook" "$RF/scripts" "$RF/lib/git-hooks" "$RF/plugins/demo/git-hooks"
+  mkdir -p "$RF/.lefthook" "$RF/scripts/plugin-bundles.d" "$RF/lib/git-hooks" "$RF/plugins/demo/git-hooks"
   cp "$TOP/.lefthook/remote-entry.sh" "$RF/.lefthook/remote-entry.sh"
-  cp "$HERE/check-lib.sh" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh" "$RF/lib/git-hooks/"
-  printf 'lib/git-hooks/check-lib.sh plugins/demo/lib/git-hooks/check-lib.sh\n' >"$RF/scripts/plugin-bundles.txt"
-  printf 'lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh\nlib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh\n' >"$RF/scripts/plugin-bundle-parts.txt"
+  cp "$HERE/check-lib.sh" "$HERE/standards-check-lib.sh" "$HERE/missing-tool.sh" "$HERE"/*.awk "$RF/lib/git-hooks/"
+  printf 'lib/git-hooks/check-lib.sh plugins/other/lib/git-hooks/check-lib.sh\n' >"$RF/scripts/plugin-bundles.d/a-other.txt"
+  printf 'lib/git-hooks/check-lib.sh plugins/demo/lib/git-hooks/check-lib.sh\n' >"$RF/scripts/plugin-bundles.d/b-demo.txt"
+  printf 'lib/git-hooks/check-lib.sh lib/git-hooks/%s\n' standards-check-lib.sh missing-tool.sh changed-ranges.awk nul-blob-paths.awk >"$RF/scripts/plugin-bundle-parts.txt"
   cat >"$RF/plugins/demo/git-hooks/a.sh" <<'EOF'
 #!/bin/sh
 here=$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)

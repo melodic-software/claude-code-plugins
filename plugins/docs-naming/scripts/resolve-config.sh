@@ -113,7 +113,7 @@ esac
 USER_STATE=absent
 USER_JSON=""
 if [[ -n "$USER_CONFIG" ]]; then
-  if USER_JSON="$(printf '%s' "$USER_CONFIG" | jqr -c -s -e 'if length == 1 and (.[0] | type) == "object" then {file_names: (.[0] | if (.file_names | type) == "object" then .file_names else . end)} else error("not one object") end' 2>/dev/null)"; then
+  if USER_JSON="$(printf '%s' "$USER_CONFIG" | jqr -c -s -e 'if length == 1 and (.[0] | type) == "object" then {file_names: (.[0] | if (.file_names | type) == "object" then .file_names else . end | del(."$schema"))} else error("not one object") end' 2>/dev/null)"; then
     USER_STATE=present
   else
     USER_STATE=invalid
@@ -182,7 +182,9 @@ MERGED="$(
         . + $more | reduce .[] as $x ([]; if (map(tojson) | index($x | tojson)) then . else . + [$x] end);
       .[0].file_names as $bundled
       | {userConfig: .[1], team: .[2], "personal-override": .[3]} as $layers
-      | reduce ($order | split(" "))[] as $k ({doc: {schema: $schema, file_names: {}}, provenance: "", inert: ""};
+      | ([("userConfig", "team", "personal-override") as $l | (($layers[$l].file_names // {}) | keys[]) | select(listed($order) | not)
+          | "!inert:\(.)\t\($l)\tunknown-key\n"] | add // "") as $unknown
+      | reduce ($order | split(" "))[] as $k ({doc: {schema: $schema, file_names: {}}, provenance: "", inert: $unknown};
           ($k | listed($nearest)) as $near
           | (reduce ((if $near then ["userConfig", "team"] else ["team", "userConfig"] end) + ["personal-override"])[] as $l
               ({value: ($bundled[$k] | stamp($k; "bundled")), from: "bundled", inert: ""};

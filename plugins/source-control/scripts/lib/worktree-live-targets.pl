@@ -12,12 +12,21 @@ sub user_manager {
   return 0 unless $allow_pam && $line =~ /^\d+ \(\(sd-pam\)\) [^[:space:]] (\d+) /;
   return user_manager($base, $1, 0);
 }
+sub leaving {
+  my ($p) = @_;
+  open(my $info, "<", "$p/stat") or return !-d $p;
+  my $line = <$info> // return !-d $p;
+  my ($flags, $threads) = $line =~ /\) [^[:space:]] (?:\S+ ){5}(\d+) (?:\S+ ){10}(\d+) / or return 0;
+  my $PF_EXITING = 0x4;
+  return $threads < 2 && $flags & $PF_EXITING;
+}
 opendir(my $procs, $root) or exit 1;
 while (my $pid = readdir($procs)) {
   next unless $pid =~ /^\d+$/;
   next if $pid == $$;
   my $p = "$root/$pid";
   my $owned = -o $p;
+  my $tag = $mode eq "cwd" ? "$p\t" : "";
   my $cwd = readlink("$p/cwd");
   if (!defined $cwd) {
     next unless $owned && -d $p;
@@ -31,18 +40,19 @@ while (my $pid = readdir($procs)) {
     local $/;
     for my $arg (split /\0/, <$args> // "") {
       next unless $arg =~ m{^/};
-      print $mode eq "cwd" ? "$p\t$arg\0" : "$arg\0";
+      print "$tag$arg\0";
     }
     next;
   }
-  if ($mode eq "cwd") { print "$p\t$cwd\0"; next }
-  print "$cwd\0";
-  opendir(my $fds, "$p/fd") or do { next unless $owned && -d $p; exit 1 };
+  print "$tag$cwd\0";
+  next if $mode eq "cwd";
+  opendir(my $fds, "$p/fd") or do { next if !$owned || leaving($p); exit 1 };
   while (my $fd = readdir($fds)) {
     next unless $fd =~ /^\d+$/;
     my $path = readlink("$p/fd/$fd");
     if (defined $path) { print "$path\0"; next }
     next if $!{ENOENT} || !$owned;
+    last if leaving($p);
     exit 1;
   }
 }

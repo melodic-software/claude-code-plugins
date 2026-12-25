@@ -87,10 +87,9 @@ def _ps_subject(function: str | None) -> str:
 def _help_blocks(file: DocFile) -> list[list[int]]:
     lines = file.lines
     blocks: list[list[int]] = []
-    runs = {run[0]: run for run in file.run_of.values()}
-    for start in sorted(runs):
+    for run in file.runs():
         block: list[int] = []
-        for n in runs[start]:
+        for n in run:
             if block and (lines[n].opens or lines[block[-1]].closes):
                 blocks.append(block)
                 block = []

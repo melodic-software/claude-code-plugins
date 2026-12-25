@@ -6,7 +6,7 @@
 [ "${BASH_VERSINFO:-0}" -ge 4 ] 2>/dev/null || { case ${1:-} in --gate | --record | --config) exit 0 ;; --budget) echo 'remaining=unknown (bash older than 4)' && exit 0 ;; *) exec "${GHX_BIN:-gh}" "$@" ;; esac }
 set -u
 
-reads_version=9
+reads_version=10
 max_reset=$((1000000000000 - 1))
 all_pools='core graphql search code_search'
 
@@ -163,6 +163,8 @@ decide() {
   [[ $remaining == 0 && -n $reset ]] && ((tp < 0 || reset > t)) && t=$reset tp=0 ts=x-ratelimit-reset
   if ((tp >= 0 && t > now)); then
     until=$t src=$ts
+  elif [[ $remaining == 0 && -n $reset ]] && ((reset > ${asked:-$now} && reset <= now)); then
+    until=$now src=x-ratelimit-reset
   else
     if [[ -n $sfb && ($pool == search || $pool == code_search) ]]; then
       w=$sfb
@@ -433,7 +435,7 @@ cooldowncheck() {
     exit 75
   fi
 }
-now=$(date -u +%s)
+now=$(date -u +%s) asked=''
 [[ $mode == record ]] || cooldowncheck
 [[ $mode == gate ]] && exit 0
 
@@ -451,9 +453,10 @@ settle() {
     if [[ -z $set ]] || ((now >= set + secs)); then
       [[ -n $set ]] && ((now - set - secs <= 3600 && now + 2 * secs > until)) && until=$((now + 2 * secs))
       (((until - now) > cap_s)) && until=$((now + cap_s))
-      printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
+      ((until > now)) && printf '%s %s\n' "$now" "$((until - now))" >"$sl.tmp$$" && mv -f "$sl.tmp$$" "$sl"
     fi
   fi
+  ((until > now)) || return 0
   (((until - now) > cap_s)) && until=$((now + cap_s))
   if ((server)); then
     sl=$st/server-error-last$sfx
@@ -584,9 +587,10 @@ fetch() {
         if ((inc)); then a=(api -H "If-None-Match: $etag" "${@:2}"); else a=(api -i -H "If-None-Match: $etag" "${@:2}"); fi
     fi
   fi
-  t0=${EPOCHREALTIME:-}
+  asked=$now t0=${EPOCHREALTIME:-}
   "$bin" "${a[@]}" >"$tmp/o" 2>"$tmp/e"
   rc=$?
+  now=${EPOCHSECONDS:-$(date -u +%s)}
   ms=-
   [[ -n $t0 ]] && ms=$(((${EPOCHREALTIME/[.,]/} - ${t0/[.,]/}) / 1000))
   status='' newtag='' res='' used='' reset='' ra='' remaining='' limit='' nexturl=''

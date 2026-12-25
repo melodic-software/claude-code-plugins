@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/shared-copies.txt lib/view-builder-stage.mjs
+# test-scope: scripts/shared-copies.txt scripts/plugin-bundles.d/*.txt lib/view-builder-stage.mjs lib/view-builder.mjs lib/view-runtime.js lib/html-escape.mjs lib/view-registry.mjs scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/package.json
 # Exit 0 clean, 1 findings, 2 environment (node missing).
 set -euo pipefail
 

@@ -1,19 +1,27 @@
 # shellcheck shell=bash source-path=SCRIPTDIR/../../path-detection
 
 hpp_patterns="${BASH_SOURCE[0]%/*}/machine-path-patterns.sh"
-[[ -f "$hpp_patterns" ]] || hpp_patterns="${BASH_SOURCE[0]%/*}/../../path-detection/machine-path-patterns.sh"
+[[ -s "$hpp_patterns" || ! -d "${BASH_SOURCE[0]%/*}/../../path-detection" ]] ||
+  hpp_patterns="${BASH_SOURCE[0]%/*}/../../path-detection/machine-path-patterns.sh"
+if [[ ! -s "$hpp_patterns" ]]; then
+  printf 'hardcoded-path-patterns: machine-path-patterns.sh is missing or empty in %s, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.\n' \
+    "$(cd "${hpp_patterns%/*}" && pwd)" >&2
+  return 1
+fi
 # shellcheck source=machine-path-patterns.sh
-source "$hpp_patterns"
+source "$hpp_patterns" || return 1
+
+hpp::_root_name_to() {
+  local __hpp_text=${2//\\//}
+  __hpp_text=${__hpp_text%/}
+  printf -v "$1" '%s' "${__hpp_text##*/}"
+}
 
 hpp::prefilter() {
   HPP_GATE=grep HPP_GATE_ROOT=""
   local content="$1" project_root="${2:-}" hpp_lc_set=${LC_ALL+x} hpp_lc=${LC_ALL-} hpp_nc=0
   local hpp_non_ascii=$'[!\x01-\x7f]' hpp_non_ascii_nl=$'[!\x01-\x09\x0b-\x7f]'
-  if [[ -n "$project_root" ]]; then
-    HPP_GATE_ROOT="${project_root//\\//}"
-    HPP_GATE_ROOT="${HPP_GATE_ROOT%/}"
-    HPP_GATE_ROOT="${HPP_GATE_ROOT##*/}"
-  fi
+  [[ -z "$project_root" ]] || hpp::_root_name_to HPP_GATE_ROOT "$project_root"
   local hpp_attr=r
   if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 404)); then
     case $- in
@@ -53,12 +61,18 @@ HPP_POSIX_BOUNDARY="(^|[[:space:]\"'\`(=:]|file://)"
 HPP_UPPER=ABCDEFGHIJKLMNOPQRSTUVWXYZ
 HPP_LOWER=abcdefghijklmnopqrstuvwxyz
 
-hpp::_path_context() {
-  local name=$1 i
-  HPP_CONTEXT=""
-  [[ $name == *[[:upper:]]* ]] && for ((i = 0; i < 26; i++)); do
-    name=${name//${HPP_UPPER:i:1}/${HPP_LOWER:i:1}}
+hpp::_lowercase_to() {
+  local __hpp_text=$2 __hpp_i
+  [[ $__hpp_text == *[[:upper:]]* ]] && for ((__hpp_i = 0; __hpp_i < 26; __hpp_i++)); do
+    __hpp_text=${__hpp_text//${HPP_UPPER:__hpp_i:1}/${HPP_LOWER:__hpp_i:1}}
   done
+  printf -v "$1" '%s' "$__hpp_text"
+}
+
+hpp::_path_context() {
+  local name
+  HPP_CONTEXT=""
+  hpp::_lowercase_to name "$1"
   case "$name" in
     *.ps1 | *.psm1 | *.psd1 | *.cmd | *.bat | *.reg | */scripts/windows/* | */tests/windows/* | *-windows.* | *-win32.*)
       HPP_CONTEXT+=w

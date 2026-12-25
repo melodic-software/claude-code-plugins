@@ -21,7 +21,10 @@ describe("computePluginTreeDigest", () => {
     ];
     const v2Files = [
       file("CHANGELOG.md", "## [1.0.1]\n- Updated changelog\n\n## [1.0.0]\n- Initial\n"),
-      file(".claude-plugin/plugin.json", '{\n  "description": "desc",\n  "version": "9.9.9",\n  "name": "alpha"\n}'),
+      file(
+        ".claude-plugin/plugin.json",
+        '{\n  "description": "desc",\n  "version": "9.9.9",\n  "name": "alpha"\n}',
+      ),
       file("scripts/run.sh", "#!/usr/bin/env bash\necho ok\n", true),
     ];
 

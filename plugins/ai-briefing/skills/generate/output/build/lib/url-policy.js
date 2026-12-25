@@ -16,16 +16,11 @@ function normalizeHost(hostname) {
 
 function isCitationOnlyHost(hostname) {
   const normalized = normalizeHost(hostname);
-  return citationOnlyHosts.some(
-    (host) => normalized === host || normalized.endsWith(`.${host}`),
-  );
+  return citationOnlyHosts.some((host) => normalized === host || normalized.endsWith(`.${host}`));
 }
 
 function isDottedQuad(octets) {
-  return (
-    octets.length === 4 &&
-    octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)
-  );
+  return octets.length === 4 && octets.every((n) => Number.isInteger(n) && n >= 0 && n <= 255);
 }
 
 function isPrivateIPv4(host) {
@@ -84,9 +79,7 @@ function isPrivateIPv6(address) {
 
   const embedsIPv4 =
     (g.slice(0, 5).every((h) => h === 0) && g[5] === 0xffff) ||
-    (g[0] === 0x0064 &&
-      g[1] === 0xff9b &&
-      g.slice(2, 6).every((h) => h === 0));
+    (g[0] === 0x0064 && g[1] === 0xff9b && g.slice(2, 6).every((h) => h === 0));
   if (embedsIPv4) {
     const v4 = `${g[6] >> 8}.${g[6] & 0xff}.${g[7] >> 8}.${g[7] & 0xff}`;
     return isPrivateIPv4(v4);
@@ -147,14 +140,11 @@ export async function shouldSkipLinkCheck(link, resolveHost = lookupAllAddresses
       const addresses = Array.isArray(records) ? records : [records];
       if (addresses.length === 0) return true;
       for (const record of addresses) {
-        const address =
-          typeof record === "string" ? record : record?.address;
+        const address = typeof record === "string" ? record : record?.address;
         if (typeof address !== "string" || address.length === 0) {
           return true;
         }
-        const nonGlobal = address.includes(":")
-          ? isPrivateIPv6(address)
-          : isPrivateIPv4(address);
+        const nonGlobal = address.includes(":") ? isPrivateIPv6(address) : isPrivateIPv4(address);
         if (nonGlobal) return true;
       }
     }

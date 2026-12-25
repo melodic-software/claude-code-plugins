@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt scripts/lib/standards-cache.sh
+# test-scope: scripts/check-affected.sh scripts/check-affected-gates.txt scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -17,11 +17,11 @@ trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 mkdir -p "$repo/scripts/lib" "$repo/plugins/guardrails/lib/path-detection" "$repo/.github"
 git_init_test_repo "$repo" || exit 2
-cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
-cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
+cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scripts/"
+cp "$SELF_DIR/lib/standards-cache.sh" "$SELF_DIR"/lib/standards-cache-*.awk "$SELF_DIR/lib/read-list.sh" "$SELF_DIR/lib/run-checks-excludes.sh" "$SELF_DIR/lib/test-git-env.sh" "$repo/scripts/lib/"
 cp "$SELF_DIR/../plugins/guardrails/lib/path-detection/machine-path-patterns.sh" "$repo/plugins/guardrails/lib/path-detection/"
 
-write_check_stubs "$repo/scripts" setup-env check-cant-fail-scan check-pipefail-grep-q check-dead-code-diff
+write_check_stubs "$repo/scripts" setup-env check-cant-fail-scan check-pipefail-grep-q check-dead-code-diff check-skill-size-ratchets
 printf 'import sys\nsys.exit(0)\n' >"$repo/scripts/sync-plugin-options-docs.py"
 : >"$repo/_typos.toml"
 : >"$repo/.shellcheckrc"
@@ -149,6 +149,25 @@ if ((rc == 0)) && [[ "$err" == *"SKIP lint-ratchet-pyright (no Python file or py
   ok "a change without Python skips the Pyright comparison and says so"
 else
   fail "a change without Python should skip the Pyright comparison (rc=$rc): $err"
+fi
+
+git_test_config "$repo" checkout -q --detach base
+mkdir -p "$repo/plugins/demo/skills/s"
+printf 'x\n' >"$repo/plugins/demo/skills/s/notes.txt"
+git_test_config "$repo" add plugins/demo
+git_test_config "$repo" commit -q -m "feat: change a skill"
+run STANDARDS_DIR="$std" STUB_CHECK_SKILL_SIZE_RATCHETS=1 -- --base base
+if ((RC == 1)) && [[ "$ERR" == *"FAIL skill-size-ratchets"* && "$ERR" == *"check-skill-size-ratchets ran: --check"* && "$ERR" != *"CI only: skill-size-ratchets"* ]]; then
+  ok "a changed skill file runs the skill size check and fails on its findings"
+else
+  fail "a changed skill file should run the skill size check (rc=$RC): $ERR"
+fi
+git_test_config "$repo" checkout -q "$pyright_base"
+run STANDARDS_DIR="$std" STUB_CHECK_SKILL_SIZE_RATCHETS=1 -- --base base
+if [[ "$ERR" == *"SKIP skill-size-ratchets (no changed skill file or checker absent)"* ]]; then
+  ok "a change without a skill file skips the skill size check and says so"
+else
+  fail "a change without a skill file should skip the skill size check (rc=$RC): $ERR"
 fi
 
 foreign_repo="$tmp/foreign-repo"

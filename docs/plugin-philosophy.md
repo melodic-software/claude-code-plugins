@@ -81,7 +81,7 @@ site either reads it or is a documented narrowing/extension of it:
 - **setup**: setup-skill files must not bind to a marketplace name (same validator).
 - **autonomy**: a stricter extension covering the bare organization name and fleet repo names,
   scoped to the `autonomy` plugin (`plugin.json` `author` remains exempt).
-- **github**: this plugin's markdown only, adding `melodic`, `medley`, and `pulumi`.
+- **github**: this plugin's markdown only, with its own extra tokens.
   `plugins/github/github.test.sh`'s "agnostic conformance" check is that extension, a sibling of
   that file's D4 zero-vendored-knowledge sweeps, not one of them. The validator fails if that
   test file is missing while the plugin exists, or if its regex drifts from the `github` class.
@@ -152,7 +152,7 @@ maintenance, and a sample reads as a choice the skill made for the consumer. A s
 rule in ecosystem-agnostic terms and resolves the specifics at run time: from the consumer
 repository's and organization's own rules, conventions and agent instructions, which override or
 enrich the skill, and with `/discovery:research` for the current idiomatic form when the repository
-does not settle it. The order is the [ecosystem-resolution contract](contracts/ecosystem-resolution/README.md)
+does not settle it. The order is the [ecosystem-resolution contract](../lib/references/ecosystem-resolution-overview.md)
 and the skill standard's
 `/playbooks:skill-authoring`'s "Stack-specific tools" criterion;
 this rule restates neither. Detail that must persist between runs goes into the consumer's
@@ -162,7 +162,7 @@ control skill (the skill standard's "Config before a generated skill"). Three th
 
 - a tool name the skill's own behavior depends on detecting, such as a manifest, lockfile or
   config file it looks for;
-- the [kept classes](contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem) in the
+- the [kept classes](../lib/references/ecosystem-resolution-overview.md#what-may-name-an-ecosystem) in the
   ecosystem-resolution contract, such as executed adapters and security and safety floors;
 - links to the platform a skill runs on or the provider behind its adapter, which
   [skills and agents review rules](review/skills-and-agents.md) requires.
@@ -383,7 +383,7 @@ obliges re-deriving a row.
 | [Cross-session messaging](https://code.claude.com/docs/en/cross-session-messaging#when-to-use-cross-session-messaging), [availability](https://code.claude.com/docs/en/cross-session-messaging#availability) | Decline | Fails gate 1: we read the channel as one between sessions a person starts and steers, not a worker a skill dispatches. Re-derived 2026-10-01 after the provider leg of the prior trigger fired: same-machine messaging now reaches every provider, so portability no longer bars a same-machine rung, but gate 1 holds the verdict on its own. | The page stops scoping the channel to sessions you steer yourself, or a plugin surface (a manifest field, skill frontmatter, or a tool a skill may call) gains a way to start and address a session. | 2026-10-01 |
 | [Sessions](https://code.claude.com/docs/en/sessions#what-a-resumed-session-restores) | Decline | Fails gate 1. Resume restores the prior conversation in full, which is the authoring story the [inline-template conventions](#inline-template-conventions) exist to withhold, so it is the opposite of a fresh-eyes rung rather than a missing one. A human session-management surface with no plugin-authoring interface. | `sessions` grows a plugin-facing interface: a manifest field, a tool, or skill frontmatter. | 2026-08-10 |
 | [Platforms and integrations](https://code.claude.com/docs/en/platforms) | Adopt, as a citation | The upstream index of every host Claude Code runs in, covering CLI, Desktop, VS Code, JetBrains, web, and mobile, plus the integrations beside them. Adopted as the [cross-platform contract](#cross-platform-contract)'s canonical input for the host axis, which the already-adopted [feature availability](https://code.claude.com/docs/en/feature-availability) does not carry: that page's axes are provider and plan, scoped to what runs locally. The host axis matters because a host can withhold the plugin system outright rather than one capability: Desktop sessions in WSL 2, the mobile app, Desktop's Cowork tab, and the VS Code extension each limit plugins, terminal-only commands, or skills relative to the CLI, so a skill this fleet ships may simply not be reachable there (read each host's page from the index for the specifics). None of those four is restated in the contract. Only the rule they establish is. | `platforms` adds or drops a host, or `feature-availability` grows a host-surface axis, which would make this citation redundant. | 2026-08-10 |
-| [GitHub Enterprise Server](https://code.claude.com/docs/en/github-enterprise-server#plugin-marketplaces-on-ghes) | Decline | Does not fail gate 1 by subject: it is a real plugin-distribution surface, and the only page in this run that names one. It fails on need. Nothing in this repo documents a GHES-hosted mirror or fork of this marketplace, and no README anywhere ships a full-git-URL install path, the form GHES requires. Census of the 65 plugin READMEs: 54 carry the literal `/plugin marketplace add melodic-software/claude-code-plugins`; 9 carry no install block; `dometrain` points at another github.com marketplace; and `github`, being marketplace-agnostic, uses the placeholder `<marketplace-owner>/<marketplace-repo>`. All of those are the same `owner/repo` shorthand, which we treat as resolving to github.com, correct for this marketplace, and the one place the finding could bite: a consumer redistributing the `github` plugin from a GHES-hosted marketplace would follow that README and silently resolve to github.com instead of their own host. Otherwise the GHES-specific obligations land on a consumer running their own instance, not on this marketplace: full git URL, `extraKnownMarketplaces` pre-registration, `hostPattern` allowlisting. | This repo documents a GHES-hosted mirror or fork, or any README gains an install path that is not `owner/repo` shorthand, a full git URL being the form that means a non-github.com host is in play. Also fires if `plugins/github/README.md` starts naming a concrete GHES-hosted marketplace. | 2026-08-10 |
+| [GitHub Enterprise Server](https://code.claude.com/docs/en/github-enterprise-server#plugin-marketplaces-on-ghes) | Decline | Does not fail gate 1 by subject: it is a real plugin-distribution surface, and the only page in this run that names one. It fails on need. Nothing in this repo documents a GHES-hosted mirror or fork of this marketplace, and no README anywhere ships a full-git-URL install path, the form GHES requires. Every install path a plugin README gives is `owner/repo` shorthand (`github`, being marketplace-agnostic, uses the placeholder `<marketplace-owner>/<marketplace-repo>`), which we treat as resolving to github.com, correct for this marketplace, and the one place the finding could bite: a consumer redistributing the `github` plugin from a GHES-hosted marketplace would follow that README and silently resolve to github.com instead of their own host. Otherwise the GHES-specific obligations land on a consumer running their own instance, not on this marketplace: full git URL, `extraKnownMarketplaces` pre-registration, `hostPattern` allowlisting. | This repo documents a GHES-hosted mirror or fork, or any README gains an install path that is not `owner/repo` shorthand, a full git URL being the form that means a non-github.com host is in play. Also fires if `plugins/github/README.md` starts naming a concrete GHES-hosted marketplace. | 2026-08-10 |
 | [Ultrareview](https://code.claude.com/docs/en/ultrareview#run-ultrareview-non-interactively), [pricing](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs) | Decline | Fails gate 1 for automated dispatch. Re-derived 2026-10-01 after the prior trigger fired (a non-interactive entry point now exists): each run is metered, and we read the page as treating the person who starts a run as the one consenting to its billing, so no skill may launch one on its own, and a person stays free to run it. Owner rule, 2026-12-02: run it by hand only, within the free runs, never as a routine step. Nor is `review:fanout` a custom rebuild of it that Native-first would retire: fanout normalizes many in-session finding producers into one ranked report, where this is one consented cloud run. | The page lets a run that Claude starts count as consent to its billing, or runs stop being metered. | 2026-10-01 |
 | [Chrome](https://code.claude.com/docs/en/chrome) | Decline | Fails gate 1: a consumer-installed browser integration the platform ships itself, so a plugin has nothing to declare here and must not rebuild automation the platform already ships. Recorded rather than dismissed because the page only *looked* cited: the repo's sole reference is a `docs/en/browser` URL that now returns 404, inside `plugins/playbooks/skills/boris/vendor/upstream-skill.md`, a verbatim upstream baseline kept for drift detection, which is why it is deliberately not hand-edited here. | A plugin proposes shipping browser automation, or `/playbooks:update` refreshes the boris baseline and the stale slug persists. | 2026-08-10 |
 | [Mods](https://code.claude.com/docs/en/plugins/mods/overview) | Adopt | A mod is a plugin whose hooks run as functions inside Claude Code. Adopted with no policy narrowing of what a mod may do in [ADR 0052](adr/0052-adopt-claude-code-mods.md), replacing a 2026-09-19 Defer. Re-derived 2026-10-02 at Claude Code 2.1.288: the official docs now cover mods, with no early-access warning on any of the ten pages, and mods are on by default, so two of the three gate-2 reasons are gone. One of the original five go criteria still fails as written and no longer gates: the instability line remains in `mods/README.md` and the 2.1.288 types header, rechecked on every pin bump. [#92533](https://github.com/anthropics/claude-code/issues/92533) was closed as completed on 2026-11-15 ("Fixed in Claude Code 2.1.288"), and the Windows reproduction (E2) no longer reproduces at 2.1.334, so criterion 3 holds ([go-no-go.md](upstream/claude-code-mods/go-no-go.md#criterion-3-run-2026-12-01-holds)). | Any pull request bumping the `@anthropic-ai/claude-code` pin, which runs the quick check in [go-no-go.md](upstream/claude-code-mods/go-no-go.md); a docs page under `plugins/mods/` adds an early-access or "without notice" warning; #92533 is reopened. | 2026-12-01 |
@@ -402,7 +402,7 @@ obliges re-deriving a row.
 | [Skills](https://code.claude.com/docs/en/skills) | Primary surface | The default unit of capability. Newer frontmatter is adopted case-by-case through the adoption gate: `paths`, `context: fork` (+ `agent`), `arguments`, skill-scoped `hooks` with `once`, and `model`, which we use only as a per-turn override, including for a forked subagent. Pointer for `model`: the [frontmatter reference](https://code.claude.com/docs/en/skills#frontmatter-reference). | 2026-09-29 |
 | [`commands/`](https://code.claude.com/docs/en/plugins/components#commands) | Prohibited | Superseded by skills upstream; every new capability goes in `skills/`. Existing flat commands migrate to skill directories. | 2026-07-17 |
 | [Agents](https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents) | Adopt on need | Plugin agents do not support `hooks`, `mcpServers`, or `permissionMode` (security restriction). Design within that limit rather than working around it. | 2026-07-17 |
-| [Workflows](https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin) | Adopt on need | Native and not experimental: a script in `workflows/`, or wherever the `workflows` manifest field points (that field replaces the default scan), runs as a plugin-namespaced `/plugin:name` command. Availability, not maturity, is the constraint: plan gating and the user and organization off switches are upstream's, listed at [Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off); so, as with `bin/`, never make a workflow the only path to a capability. Not "Wait": one ships, review's `fanout-sweep`, which `/review:fanout run-everything` launches and which keeps a main-thread fallback. Scripts follow the [workflow authoring convention](#workflow-authoring-convention). | 2026-10-02 |
+| [Workflows](https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin) | Adopt on need | Native and not experimental: a script in `workflows/`, or wherever the `workflows` manifest field points (that field replaces the default scan), runs as a plugin-namespaced `/plugin:name` command. Availability, not maturity, is the constraint: plan gating and the user and organization off switches are upstream's, listed at [Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off); so, as with `bin/`, never make a workflow the only path to a capability. Not "Wait": several plugins ship one (`plugins/*/workflows/`). For example, `/review:fanout run-everything` launches review's `fanout-sweep`, which keeps a main-thread fallback. Scripts follow the [workflow authoring convention](#workflow-authoring-convention). | 2026-10-02 |
 | [Hooks](https://code.claude.com/docs/en/hooks) | Adopt on need | A plugin hook config carries no `${user_config.*}` token: an unset defaulted token drops the whole hook entry, so `scripts/check-hook-userconfig-argv.sh` rejects it. Read the `CLAUDE_PLUGIN_OPTION_<KEY>` mirror instead ([hook-config-delivery](../lib/references/hook-config-delivery.md)). On Windows, exec form launches an executable file (a `.exe`, for example) directly with the `args` array and no shell, so a shebang script or a `.cmd`/`.bat` shim is not a `command`, and neither is a bare `bash`, `sh`, `python`, or `python3` (a failed launch is non-blocking, so a guard then enforces nothing, unless its row sets `"onFailure": "block"`; see [hook budget](../lib/references/hook-budget.md#which-rows-set-onfailure-block)). Shell form with `"shell": "bash"` stays legal; every plugin hook row uses exec form, `"command": "node"` with the script path in `args`, except harness-ops' node-notice SessionStart row (shell form with no `shell` field, so it runs under bash, or under PowerShell on Windows without Git Bash; [prerequisites convention](../lib/references/prerequisites.md#hook-notices)) and the harness-ops hook-failure-audit Stop row (shell form with `"shell": "bash"`), because they must work when `node` is missing, and each `SessionStart` row that needs `node`, which runs `lib/node-or-skip.sh` in the node-notice row's shape so it exits 0 when `node` is missing ([prerequisites convention](../lib/references/prerequisites.md#hook-notices)), and the discovery and multi-agent docs-fetcher `Bash` gate rows (shell form with `"shell": "bash"`), whose front check starts `node` only for a payload that names a fetcher agent ([hook budget](../lib/references/hook-budget.md#which-rows-set-onfailure-block)). `node` must be on `PATH`, and we do not assume a Claude Code install brings it (pointers: [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form), [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm)). We treat a hook that cannot start as a guard that enforced nothing, with the transcript notice as the only signal (pointer: [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)). `scripts/check-hook-exec-form.sh` rejects a bare name other than `node`. `scripts/check-exec-form-windows-probe.sh` rejects a script path used as `command`; its non-Windows skip does not authorize converting `.sh` rows. The record is [Windows exec-form probe](#windows-exec-form-probe). Mods, the in-process hook form, are adopted in [ADR 0052](adr/0052-adopt-claude-code-mods.md): a guard may move into a mod when the mod matches every behavior of the hook it replaces, and a settings hook stays where it must run with mods off. See the mods row under [Recorded gate runs](#recorded-gate-runs). Text a hook or mod sends Claude or the user follows [hook-observability](../lib/references/hook-observability.md#text-a-hook-adds-for-the-model-frequency-and-phrasing). | 2026-10-03 |
 | [MCP servers](https://code.claude.com/docs/en/mcp) | Adopt on need | Clears the plugin-acceptance security review for egress and trust delegation. Also the only component type that can cost a consumer their prompt cache: every other kind only appends to the request, while enabling or disabling a plugin that provides an MCP server forces a full re-read whenever the server's tools load into the prefix instead of being deferred by tool search (pointer: [actions that invalidate the cache](https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache)). | 2026-08-10 |
 | [LSP servers](https://code.claude.com/docs/en/plugins/components#lsp-servers) | Adopt on need | Consumer must have the language-server binary; declare the prerequisite per the failure-behavior rules. Set [`diagnostics: false`](https://code.claude.com/docs/en/plugins/manifest-reference) on each server: the default pushes errors to the agent after every edit, and checks here report in a git hook or CI. | 2026-12-24 |
@@ -417,7 +417,7 @@ obliges re-deriving a row.
 
 ### Windows exec-form probe
 
-`scripts/check-exec-form-windows-probe.sh` rejects an exec-form `command` that is not a real Windows executable ([#3686](https://github.com/melodic-software/claude-code-plugins/issues/3686)). It does not rewrite rows. A `.sh` path, a `.cmd`/`.bat` shim, or bare `bash` as `command` stays illegal. `scripts/check-hook-exec-form.sh` keeps rejecting bare `bash` with the script in `args`. Every shipped hook row is exec form, except the shell-form rows named in the Hooks row above: `"command": "node"` with `hooks/exec-bash.mjs` (canonical `lib/exec-bash.mjs`, generated by `scripts/sync-shared-copies.sh`) and then the script. The launcher finds Git Bash and never `System32\bash.exe`. A default-off option is `--require-true NAME` (exit 0 unless `CLAUDE_PLUGIN_OPTION_NAME` is `true`). A default-on option is `--run-if-unset-or-true NAME` (exit 0 only when that variable is set to something other than `true`). Skill-frontmatter `args` is a YAML sequence, one element per argument.
+`scripts/check-exec-form-windows-probe.sh` rejects an exec-form `command` that is not a real Windows executable ([#3686](https://github.com/melodic-software/claude-code-plugins/issues/3686)). It does not rewrite rows. A `.sh` path, a `.cmd`/`.bat` shim, or bare `bash` as `command` stays illegal. `scripts/check-hook-exec-form.sh` keeps rejecting bare `bash` with the script in `args`. Every shipped hook row is exec form, except the shell-form rows listed under Scope in the [hook budget](../lib/references/hook-budget.md#exec-form-fleet-sweep): `"command": "node"` with `hooks/exec-bash.mjs` (canonical `lib/exec-bash.mjs`, bundled into each plugin through `scripts/plugin-bundles.txt`) and then the script. The launcher finds Git Bash and never `System32\bash.exe`. A default-off option is `--require-true NAME` (exit 0 unless `CLAUDE_PLUGIN_OPTION_NAME` is `true`). A default-on option is `--run-if-unset-or-true NAME` (exit 0 only when that variable is set to something other than `true`). Skill-frontmatter `args` is a YAML sequence, one element per argument.
 
 - **Decision:** every exec-form `command` is a real Windows executable (`node`), never a shebang script, a `.cmd`/`.bat` shim, or bare `bash`, and no row relies on a shell or on the `shell` field while `args` is set. If a Windows spawn of that shape drops `args` or the process image is `bash.exe`, the fleet sweep stops.
 - **Pointer:** for exec form on Windows, see <https://code.claude.com/docs/en/hooks#exec-form-and-shell-form> (read from the raw `.md`, 330,813 bytes, SHA-256 `57e3b47d55acfbae3dcdc112866c8c0f75528d8b5c4fca9bfcdaa904d4728218`); for the args drop, see [anthropics/claude-code#90495](https://github.com/anthropics/claude-code/issues/90495), open as of this date.
@@ -449,10 +449,10 @@ as defaults. This governs every plugin and every convention, not one class. Two 
 builds on one of the consumer's languages, frameworks, tools, libraries or commands. It takes no
 lane-1 default, however safe one looks: when the consumer's choice does not resolve, the skill
 reports it unresolved and skips the step. The named exceptions are the ecosystem-resolution
-contract's [kept classes](contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem).
+contract's [kept classes](../lib/references/ecosystem-resolution-overview.md#what-may-name-an-ecosystem).
 
 Lane 2's discovery for a consumer-tool port is the
-[ecosystem-resolution contract](contracts/ecosystem-resolution/README.md): read the record, then
+[ecosystem-resolution contract](../lib/references/ecosystem-resolution-overview.md): read the record, then
 what the repository states, then what its files imply, then ask when a person is present.
 
 A bare lane-1 hardcode in a skill declared agnostic is a defect, mechanically caught rather than
@@ -529,7 +529,7 @@ documented hand-edit, migrates to `userConfig` with the schema used honestly:
   a secret; and
 - `claude plugin install --config` documented in the plugin's setup skill for headless use,
   following the short form in the
-  [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md), which owns
+  [plugin-reconfiguration convention](../lib/references/plugin-reconfiguration.md), which owns
   the rerun behavior, its caveats, and the verified-version record; and
 - for any `sensitive: true` option, the plugin's README documents `/plugin configure
   <plugin>@<marketplace>` as the rotation/clear path (see
@@ -567,9 +567,8 @@ compatibility shim for builds below its declared version floor (pointers:
 [reference: files](https://code.claude.com/docs/en/plugins/mods/reference#files),
 [reference: settings and environment variables](https://code.claude.com/docs/en/plugins/mods/reference#settings-and-environment-variables)).
 
-`version` lives in `plugin.json` only, never in a marketplace entry. The platform resolves
-plugin.json first, but a marketplace-entry copy is dead metadata that silently becomes live if the
-manifest field is ever removed.
+`plugin.json` owns `version`. `scripts/generate-marketplace.mjs` projects a copy into the marketplace
+entry; never edit that copy by hand.
 
 For project configuration, use neutral repository-relative paths anchored at
 `${CLAUDE_PROJECT_DIR}`. Validate configured paths at the boundary, reject absolute paths and traversal
@@ -662,10 +661,8 @@ declared option is trivial** by the test above *and* neither (a) nor (b) holds. 
 `userConfig` at all is not the trigger, and neither is the option count. The blunter rule
 "declares `userConfig` ⇒ ships a setup skill" reads as a coverage gap wherever a plugin's whole
 manifest is one kill switch, and closing that "gap" adds a setup skill with nothing to verify, which this section forbids. Applied
-to a real case (#3111): `context-budget` and `repo-hygiene` each earn one on (b), for a `node`-launched
-hook and a `git`-dependent tier set whose absence the native prompt cannot see, while
-`visualization`, whose lone `medium` option is a self-contained scalar whose out-of-set values fall
-back to its default and which has no external prerequisite, correctly ships none.
+to a real case (#3111): `context-budget` and `repo-hygiene` each earn one on (b), for a `node`
+engine and a `git`-dependent tier set whose absence the native prompt cannot see.
 
 The uniform contract: the skill is named `setup`, sets `disable-model-invocation: true`, because
 setup has side effects a person should trigger by hand (Pointer:
@@ -938,29 +935,29 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Shared concern | Owner |
 |---|---|
 | Lifecycle artifact protocol | [`docs/plugin-artifact-protocol.md`](plugin-artifact-protocol.md) |
-| Shared hook utility modules | `lib/hook-*.sh`, generated by `scripts/sync-shared-copies.sh` |
+| Shared hook utility modules | `lib/hook-*.sh`, delivered to plugins through `scripts/shared-copies.txt` or `scripts/plugin-bundles.txt` |
 | Cross-plugin shared-source clusters | `scripts/cross-plugin-source-registry.txt` |
 | Config cascade: consumer-config layering, precedence, personal override naming, and expression form | [`lib/references/config-cascade.md`](../lib/references/config-cascade.md) |
 | Worktree placement root (`worktreeroot.path` git config vendor section) | [`plugins/source-control/reference/worktree-root-convention.md`](../plugins/source-control/reference/worktree-root-convention.md) |
-| Plugin reconfiguration: native `/plugin configure` and headless `--config` routes, plus the verified-version record | [`docs/contracts/plugin-reconfiguration/`](contracts/plugin-reconfiguration/README.md) |
+| Plugin reconfiguration: native `/plugin configure` and headless `--config` routes, plus the verified-version record | [`lib/references/plugin-reconfiguration.md`](../lib/references/plugin-reconfiguration.md) |
 | Commit-convention enforcement boundary | `lib/resolve-convention-pattern.sh` (POSIX ERE enforcement resolver) |
 | PR-body required-sections convention | `plugins/source-control/reference/config-resolution.md` and `plugins/source-control/hooks/pr-linkage-validator.sh` |
 | Ecosystem command resolution | [`lib/references/ecosystem-commands.md`](../lib/references/ecosystem-commands.md) |
-| Ecosystem resolution: how a skill finds the consumer's language, framework, tool and library choices, run kinds, the record table and carriers | [`docs/contracts/ecosystem-resolution/`](contracts/ecosystem-resolution/README.md); carrier plugins hold generated copies of its generic text |
+| Ecosystem resolution: how a skill finds the consumer's language, framework, tool and library choices, run kinds, the record table and carriers | [`lib/references/ecosystem-resolution-overview.md`](../lib/references/ecosystem-resolution-overview.md); carrier plugins hold generated copies of its generic text |
 | Hook telemetry | [`lib/references/hook-telemetry.md`](../lib/references/hook-telemetry.md) |
 | Hook observability (status/failure surfaces) | [`lib/references/hook-observability.md`](../lib/references/hook-observability.md) |
-| Hook precision (false-positive discipline) | [`docs/contracts/hook-precision/`](contracts/hook-precision/README.md) |
+| Hook precision (false-positive discipline) | [`lib/references/hook-precision.md`](../lib/references/hook-precision.md) |
 | Hook config delivery (userConfig→hook channel matrix) | [`lib/references/hook-config-delivery.md`](../lib/references/hook-config-delivery.md) |
 | Hook enablement: an on/off setting for every hook | `lib/hook-enabled.{sh,mjs}`, `lib/mod-hook-enabled.ts`, `scripts/list-hook-enablement-gaps.sh`, and `scripts/plugin-contracts/hook-enablement-and-keying.mjs` |
 | Permission-rule hygiene | [`lib/references/permission-rule-hygiene.md`](../lib/references/permission-rule-hygiene.md) |
 | Plugin-data report keying, retention, and overwrite | `lib/state-key.sh` and `scripts/plugin-contracts/hook-enablement-and-keying.mjs` |
 | On-demand dependencies (pinned lockfile, `npm ci` into the plugin data directory, no vendored bundles) | [`lib/references/on-demand-dependencies.md`](../lib/references/on-demand-dependencies.md) |
 | Prerequisites: the `prerequisites.json` schema, the `lib/prerequisites.mjs` checker, and the undeclared-tool gate | [`lib/references/prerequisites.md`](../lib/references/prerequisites.md) |
-| Repository standards index | [`docs/contracts/standards/`](contracts/standards/README.md) |
-| Enforcement ladder: the rung order, each reader's selection rule, and where boundary rules live | [`docs/contracts/enforcement-ladder/`](contracts/enforcement-ladder/README.md), with generated plugin copies |
-| PR scope budget for agent-authored improvement PRs | [`docs/contracts/pr-scope-budget/`](contracts/pr-scope-budget/README.md) |
-| Target scope: one target by default, several repositories on request, per-repository writes | [`docs/contracts/target-scope/`](contracts/target-scope/README.md), with generated plugin copies |
-| Type discipline: the type rules design, implementation and review apply | [`docs/contracts/type-discipline/`](contracts/type-discipline/README.md), with generated plugin copies |
+| Repository standards index | [`lib/references/standards.md`](../lib/references/standards.md) |
+| Enforcement ladder: the rung order, each reader's selection rule, and where boundary rules live | [`lib/references/enforcement-ladder.md`](../lib/references/enforcement-ladder.md), with generated plugin copies |
+| PR scope budget for agent-authored improvement PRs | [`lib/references/pr-scope-budget.md`](../lib/references/pr-scope-budget.md) |
+| Target scope: one target by default, several repositories on request, per-repository writes | [`lib/references/target-scope.md`](../lib/references/target-scope.md), with generated plugin copies |
+| Type discipline: the type rules design, implementation and review apply | [`lib/references/type-discipline.md`](../lib/references/type-discipline.md), with generated plugin copies |
 | Skill layout contract and evals schema | `skill-quality` plugin (contract gate + bundled schema) |
 | Review severity vocabulary | `review` plugin (`context/severity.md`) |
 | Dynamic-context (`!`) precompute: when to inject, fallback binding, `shell:` declaration | `/playbooks:skill-authoring`, which owns and states the precompute contract |
@@ -970,22 +967,22 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Plugin names and `userConfig` option text (titles, descriptions, types) | `scripts/plugin-contracts/option-naming.mjs` and [`schemas/plugin-option-naming/shared-options.json`](../schemas/plugin-option-naming/shared-options.json) |
 | Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`lib/references/seam-phrasing.md`](../lib/references/seam-phrasing.md) |
 | Routing as data: route rows, detection by name, team routing layer, degradation | [`lib/references/routing-as-data.md`](../lib/references/routing-as-data.md) |
-| Loop-lane topology, escalation, capability tiers, loop invariants | [`docs/contracts/loop-lane/`](contracts/loop-lane/README.md) |
+| Loop-lane topology, escalation, capability tiers, loop invariants | [`lib/references/loop-lane/README.md`](../lib/references/loop-lane/README.md) |
 | PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`lib/references/pr-pipeline.md`](../lib/references/pr-pipeline.md) |
 | Execution target: which host runs each local-lane stage, the cloud launch rule, the stage-start probe and fallback | [`lib/references/execution-target.md`](../lib/references/execution-target.md) |
 | Workspace environment: the `setup`, `up`, `info` and `down` commands a consumer declares per worktree, read from the default branch | [`lib/references/workspace-environment.md`](../lib/references/workspace-environment.md) |
 | Finding suppression (deliberately-kept audit findings) | [`lib/references/finding-suppression.md`](../lib/references/finding-suppression.md) |
 | Liveness assertion (false-green / healthy-while-dead surfaces) | [`lib/references/liveness-assertion.md`](../lib/references/liveness-assertion.md) |
-| Detector findings (non-fanout producers reaching the apply relay) | [`docs/contracts/detector-findings/`](contracts/detector-findings/README.md) |
+| Detector findings (non-fanout producers reaching the apply relay) | [`lib/references/detector-findings.md`](../lib/references/detector-findings.md) |
 | Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`lib/references/candidate-handoff.md`](../lib/references/candidate-handoff.md) |
 | Fresh-eyes declaration pattern contract | `/skill-quality:check`, which owns and enforces the declaration spec |
 | How to read an upstream page, and what an absence claim needs | [`docs/official-docs.md`](official-docs.md#reading-a-page) |
 | Windows path emission across the Git Bash → native boundary | [`lib/references/windows-path-emit.md`](../lib/references/windows-path-emit.md) |
-| Pre-PR step order (where outcome verification sits) | [`docs/contracts/pre-pr-ordering/`](contracts/pre-pr-ordering/README.md) |
-| Mod authoring: pointers at the upstream mods pages, mod versus settings hook, packaging, version floor, facts upstream does not state | [`docs/contracts/mod-authoring/`](contracts/mod-authoring/README.md) |
+| Pre-PR step order (where outcome verification sits) | [`lib/references/pre-pr-ordering.md`](../lib/references/pre-pr-ordering.md) |
+| Mod authoring: pointers at the upstream mods pages, mod versus settings hook, packaging, version floor, facts upstream does not state | [`lib/references/mod-authoring.md`](../lib/references/mod-authoring.md) |
 | Always-on hook cost ceiling | [`lib/references/hook-budget.md`](../lib/references/hook-budget.md) |
 | Untrusted-content framing contract | [`lib/references/untrusted-content.md`](../lib/references/untrusted-content.md) |
-| Running reviewed code: the two consent forms, the unattended test, the downstream-probe exclusion, evidence labels and the refute-gate prompt | [`docs/contracts/run-reviewed-code/`](contracts/run-reviewed-code/README.md), with generated copies in the bugs and review plugins |
+| Running reviewed code: the two consent forms, the unattended test, the downstream-probe exclusion, evidence labels and the refute-gate prompt | [`lib/references/run-reviewed-code.md`](../lib/references/run-reviewed-code.md), with generated copies in the bugs and review plugins |
 | Record bundle: a markdown record with its diagrams and media, views kept outside | [`lib/references/record-bundle.md`](../lib/references/record-bundle.md) |
 | Reply affordance on decision-collecting artifacts | [`lib/references/rendered-views.md`](../lib/references/rendered-views.md#reply-affordance-rule) |
 | Export button on interactive HTML artifacts | [`lib/references/rendered-views.md`](../lib/references/rendered-views.md#export-button-rule) |
@@ -1137,7 +1134,7 @@ Two further axes, neither implied by the rubric above:
 
 | Question about a hook | Answer |
 |---|---|
-| Does it fire by default? | A default-on guard earns its place by measured precision, and loses it to observed false positives with no true positive; after it ships, [hook precision](contracts/hook-precision/README.md) turns each false positive into a stay-quiet test |
+| Does it fire by default? | A default-on guard earns its place by measured precision, and loses it to observed false positives with no true positive; after it ships, [hook precision](../lib/references/hook-precision.md) turns each false positive into a stay-quiet test |
 | May a `PreToolUse` hook silently rewrite tool input? | No: a `PreToolUse` hook denies or asks and never pairs `allow` with `updatedInput` (only `"ask"` may carry `updatedInput`, except the owner-approved narrow correction with no decision in `block-foreground-wait` and `block-pr-poller`) |
 | Does it belong in this plugin, or its own? | Class A (the hooks are the plugin: removing them leaves a shell) and Class B (the hook is the feature mechanism: a split severs the feature from its implementation) never split; only Class C (hooks adjunct to a skill surface) is a candidate, and a candidate still argues its own case against a second plugin to install and keep in step. The per-hook `<name>_enabled` switches already let a consumer keep a Class C plugin's skills without its hooks. The case for a split: hooks run only while the whole plugin is enabled, so a hook wanted in every session brings every skill listing with it. Split only when neither the hooks nor the skills need the other. The hooks go to `<name>-hooks`, and the skill plugin keeps its name, because that name prefixes every skill command. Neither lists the other in `dependencies`: a disabled dependency stops its dependent loading, which would couple the two again |
 
@@ -1289,8 +1286,8 @@ concurrency caps keep their defaults ([#22000](https://github.com/melodic-softwa
   bound it further. Model: it pins `model: opus`; under the fleet's pinned default session, `opus`
   is the tier the plan was written at, so it meets the [Capability tiers](#capability-tiers) rule that a
   judgment verdict is never on a weaker model than the work it checks.
-- **Pointer:** the frontmatter of `plugins/planning/agents/plan-reviewer.md` (`model: opus`,
-  `effort: medium`, `maxTurns: 25`) and `/planning:plan` Step 3 (its create route);
+- **Pointer:** the frontmatter of `plugins/planning/agents/plan-reviewer.md` (`model`,
+  `effort`, `maxTurns`) and `/planning:plan` Step 3 (its create route);
   [#4256](https://github.com/melodic-software/claude-code-plugins/issues/4256), which measured a
   nested plan review at 31.6 minutes and 277k tokens at session effort; the closing comment on
   [#4849](https://github.com/melodic-software/claude-code-plugins/pull/4849), which kept
@@ -1542,7 +1539,7 @@ same depth on two models):
   page's levels for the current models no longer stand in for that measure: they ask for a gain
   measured on your own evals before stepping above `high`, or for an effort sweep on them (read
   2026-11-21). The `code-xhigh` profile in
-  [`pr-pipeline.yaml`](conventions/pr-pipeline.yaml) predates this rule and holds until its effort
+  [`pr-pipeline.yaml`](../config/pr-pipeline.yaml) predates this rule and holds until its effort
   evidence is measured. We check a pinned
   lane's runs for a level set too high or too low (Pointer: when choosing or reviewing a lane's
   level, fetch
@@ -1579,14 +1576,10 @@ same depth on two models):
     [thinking context and caching: prompt caching](https://platform.claude.com/docs/en/build-with-claude/thinking/reference/context-and-caching#prompt-caching).
 
 **Pinned agents.** Every named agent in this repository that sets its own `model` pins its effort, so
-a session tuned down for cost does not silently cheapen a worker. The `model: inherit` agents pin
-neither: `app-control` `source-reader`; `discovery` `docs-fetcher` and `sweep-worker`;
-`docs-hygiene` `compare-labeler`; `knowledge` `digest-worker`; `multi-agent` `docs-fetcher`,
-`drift-checker` and `drift-reader`; `planning` `panel-worker`; `review` `finding-prover`, `lane-verifier` and
-`stage-normalizer`; `testing`
-`green-fixer`, `green-runner`, `green-verifier` and `test-judge`. Each leaves the model to its
-dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the level to that
-dispatch or the session. Every other agent pins the level its lane rule above gives it. In
+a session tuned down for cost does not silently cheapen a worker. Most `model: inherit` agents pin
+neither; the two that pin an effort are in the per-pin rows below. Each of the others leaves the
+model to its dispatcher (a workflow's role map, a CI lane, or a per-call value), and so leaves the
+level to that dispatch or the session. Every other agent pins the level its lane rule above gives it. In
 `plugins/implementation`, `phase-verifier` pins `medium` (measured exception to the `high` review
 rule, holding the `>= medium` verifier floor; see
 [effort-calibration.md](../lib/references/effort-calibration.md));
@@ -1600,7 +1593,7 @@ stuck (the upstream pointers are under the [effort floor](#effort-floor)). A pin
 
 - **Pointer:** the agent definitions themselves, listed by
   `git grep -n '^effort:' -- 'plugins/*/agents/*.md'`, and `git grep -L` for the agents with no
-  pin (the `model: inherit` set above, plus a test fixture under `plugins/harness-ops`);
+  pin (all `model: inherit`, plus a test fixture under `plugins/harness-ops`);
   [#4253](https://github.com/melodic-software/claude-code-plugins/issues/4253) for the filed pin
   list; for the task rows, see
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
@@ -1833,7 +1826,7 @@ cannot assume a plugin layout.
 
 `https://code.claude.com/docs/llms.txt` is the authoritative self-updating list of official
 pages, and [`docs/official-docs.md`](official-docs.md) holds this repository's rules for citing
-them. Each list below names the pages this document rests on and the topics we read each one
+them. The list below names the pages this document rests on and the topics we read each one
 for:
 
 - [Create plugins](https://code.claude.com/docs/en/plugins/create): plugin structure incl. `bin/` and
@@ -1841,11 +1834,12 @@ for:
 - [Plugin manifest reference](https://code.claude.com/docs/en/plugins/manifest-reference): component schemas,
   `userConfig`, experimental components, persistent data.
 - [Plugin loading reference](https://code.claude.com/docs/en/plugins/loading): version management and cache isolation.
-- [Skills](https://code.claude.com/docs/en/skills): frontmatter reference and skill lifecycle.
+- [Skills](https://code.claude.com/docs/en/skills): frontmatter reference, skill lifecycle, command-name
+  derivation, and the plugin skill namespace.
 - [Hooks reference](https://code.claude.com/docs/en/hooks): exec form vs shell form, event list,
   `Setup` event, skill-scoped hooks.
-- [Plugin dependencies](https://code.claude.com/docs/en/plugins/dependencies): constraints, release
-  tags, bundles.
+- [Plugin dependencies](https://code.claude.com/docs/en/plugins/dependencies): the `dependencies`
+  array, automatic installation, version constraints, release tags, bundles.
 - [Claude Code settings](https://code.claude.com/docs/en/settings): settings scopes and precedence.
 - [Settings reference: `pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs):
   its storage and read scopes.
@@ -1854,11 +1848,6 @@ for:
   and setup contract above specialize for plugins.
 - `melodic-software/standards` engineering philosophy and cross-platform review criteria: repository
   design and verification policy.
-
-- [Plugin dependencies](https://code.claude.com/docs/en/plugins/dependencies): the `dependencies`
-  array, automatic installation, and version constraints.
-- [Skills](https://code.claude.com/docs/en/skills): command-name derivation and the plugin skill
-  namespace.
 - [Skill authoring best practices](https://platform.claude.com/docs/en/agents-and-tools/agent-skills/best-practices):
   naming-convention guidance this document deviates from deliberately.
 - [Agent Skills specification](https://agentskills.io/specification): `name` field constraints and

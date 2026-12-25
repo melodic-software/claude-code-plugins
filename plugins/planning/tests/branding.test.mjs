@@ -5,8 +5,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { stripTokenComment } from "../lib/html-branding.mjs";
 import { validateView } from "../lib/view-builder.mjs";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -45,7 +47,11 @@ const BRAINSTORM_FIXTURE = JSON.stringify({
 
 const TEMPLATES = [
   ["plan", join(PLUGIN, "skills", "plan", "templates", "plan-view.html"), PLAN_FIXTURE],
-  ["brainstorm", join(PLUGIN, "skills", "brainstorm", "templates", "brainstorm-view.html"), BRAINSTORM_FIXTURE],
+  [
+    "brainstorm",
+    join(PLUGIN, "skills", "brainstorm", "templates", "brainstorm-view.html"),
+    BRAINSTORM_FIXTURE,
+  ],
   ["design", join(PLUGIN, "skills", "design", "templates", "design-view.html"), DESIGN_FIXTURE],
 ];
 
@@ -55,7 +61,11 @@ const PNG_1X1 = Buffer.from(
 );
 const WOFF2_STUB = Buffer.concat([Buffer.from("wOF2"), Buffer.alloc(16, 0x41)]);
 
-const flat = (css) => css.replace(/\r\n?/g, "\n").replace(/^[ \t]+/gm, "").trim();
+const flat = (css) =>
+  css
+    .replace(/\r\n?/g, "\n")
+    .replace(/^[ \t]+/gm, "")
+    .trim();
 
 function runGit(cwd, args) {
   const res = spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8" });
@@ -103,9 +113,16 @@ describe("planning token layer compliance", () => {
     for (const [kind, templatePath] of TEMPLATES) {
       const html = readFileSync(templatePath, "utf8");
       const style = /<style>([\s\S]*?)<\/style>/i.exec(html)?.[1] ?? "";
-      assert.ok(flat(style).startsWith(flat(tokens)), `${kind}: must open <style> with html-tokens.css`);
+      assert.ok(
+        flat(style).startsWith(flat(tokens)),
+        `${kind}: must open <style> with html-tokens.css`,
+      );
       const rest = flat(style).slice(flat(tokens).length);
-      assert.doesNotMatch(rest, /#[0-9A-Fa-f]{3,8}\b/, `${kind}: no literal hex outside token layer`);
+      assert.doesNotMatch(
+        rest,
+        /#[0-9A-Fa-f]{3,8}\b/,
+        `${kind}: no literal hex outside token layer`,
+      );
       assert.match(html, /data-rv-theme="system"/);
       assert.match(html, /class="rv-comment"/);
       assert.doesNotMatch(html, /data-accent|data-palette|accent picker|palette picker/i);
@@ -164,9 +181,15 @@ describe("planning branded view builds", () => {
         const { html } = build([kind], { cwd: dir, tmp: outTmp, input });
         assert.match(html, /--bg: #F7F8FA;/);
         assert.match(html, /--serif: 'Brand Serif', Georgia, serif;/);
-        assert.match(html, /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/);
+        assert.match(
+          html,
+          /@font-face \{ font-family: 'Brand Serif'; font-style: normal; font-weight: 600; src: url\(data:font\/woff2;base64,/,
+        );
         assert.match(html, /\.rv-logo \{ background-image: url\(data:image\/png;base64,/);
-        assert.match(html, /<div class="rv-bar"><div class="rv-brand"><span class="rv-brand-mark rv-logo"/);
+        assert.match(
+          html,
+          /<div class="rv-bar"><div class="rv-brand"><span class="rv-brand-mark rv-logo"/,
+        );
         assert.match(html, /Northwind Planning/);
         assert.match(html, /data-rv-theme="system"/);
         assert.match(html, /class="rv-comment"/);
@@ -226,13 +249,9 @@ describe("planning branded view builds", () => {
 
   test("branding labels and logos containing {{ build cleanly across interactive views", () => {
     const dir = makeBrandedRepo(
-      [
-        "branding:",
-        "  logo:",
-        "    file: assets/mark.png",
-        "    label: '{{{ $& Acme }}'",
-        "",
-      ].join("\n"),
+      ["branding:", "  logo:", "    file: assets/mark.png", "    label: '{{{ $& Acme }}'", ""].join(
+        "\n",
+      ),
       { "assets/mark.png": PNG_1X1 },
     );
     const outTmp = mkdtempSync(join(tmpdir(), "plan-braces-"));

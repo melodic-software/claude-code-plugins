@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 RESOLVER="${SCRIPT_DIR}/resolve-remote.sh"
+
+# shellcheck source=plugins/source-control/scripts/test-helpers.sh
+source "${SCRIPT_DIR%/*/*/*}/scripts/test-helpers.sh"
 
 for s in "${SCRIPT_DIR}/push-branch.sh" "$RESOLVER"; do
   if [[ ! -x "$s" ]]; then
@@ -11,12 +13,8 @@ for s in "${SCRIPT_DIR}/push-branch.sh" "$RESOLVER"; do
   fi
 done
 
-PASS=0
-FAIL=0
 WORKDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$WORKDIR"' EXIT
-export RUNNER_TEMP="${RUNNER_TEMP:-$WORKDIR}"
-unset GHX_BIN
 printf '[user]\n\tname = Test\n\temail = test@example.com\n' >"$WORKDIR/gitconfig-global"
 export GIT_CONFIG_GLOBAL="$WORKDIR/gitconfig-global" GIT_CONFIG_NOSYSTEM=1
 
@@ -116,18 +114,7 @@ make_clone() {
   echo "$base/wc"
 }
 
-check() {
-  local desc="$1" got="$2" want="$3"
-  if [[ "$got" == "$want" ]]; then
-    echo "PASS: $desc"
-    PASS=$((PASS + 1))
-  else
-    echo "FAIL: $desc"
-    echo "       got    '$got'"
-    echo "       wanted '$want'"
-    FAIL=$((FAIL + 1))
-  fi
-}
+check() { assert_eq "$1" "$3" "$2"; }
 
 nonzero() { [[ $RC != 0 ]] && echo nonzero || echo zero; }
 
@@ -926,9 +913,7 @@ EOF
   check "stale media, --dir push refused: the push fails" "$((RC != 0))" "1"
   check "stale media, --dir push refused: the section is not marked out of date" "$(grep -c . "$MEDIA/edits")" "0"
 else
-  echo "SKIP: stale reviewer media cases need python3 and jq"
+  skip_case "stale reviewer media cases need python3 and jq"
 fi
 
-echo
-echo "Results: ${PASS} passed, ${FAIL} failed"
-[[ $FAIL -eq 0 ]]
+[[ $FAILED -eq 0 ]] || exit 1

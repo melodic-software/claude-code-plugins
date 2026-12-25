@@ -38,10 +38,7 @@ verdict: at `light` only, for the skills the table names, and always disclosed.
 `verification: light (docs/conventions/implementation.yaml verification at origin/main, commit <sha>)`.
 
 - `verification_skills.<skill>` wins; otherwise `verification`; otherwise `light`.
-- A plugin whose team file sits at a fixed path whatever the convention home passes it with
-  `--file <path>`, and the convention home is not read: `bugs`, `discovery`,
-  `docs-hygiene`, `education`, `implementation`, `mutation-testing`, `planning`, `playbooks`,
-  `session-flow`, `testing` and `verification` pass `--file docs/conventions/<plugin>.yaml`.
+- By default, `read-verification.sh` resolves `<home>/<plugin>.yaml` from `automation.json#conventions.home` (falling back to `docs/conventions/<plugin>.yaml` when unbound or when `<home>/<plugin>.yaml` is absent on the default branch). Pass `--file <path>` only to override that resolved path explicitly.
 - **Team layer only, read from the default branch.** Floor direction `team-only`
   ([config-cascade](config-cascade.md#sanctioned-exception-class-policy-floor-precedence-inversion)):
   the file is read at `origin/<default>` after a fetch, never the working tree, so a branch cannot
@@ -141,5 +138,5 @@ runs at every level.
 
 ## Named readers
 
-- `docs/plugin-philosophy.md`, `docs/contracts/config-cascade/README.md`
+- `docs/plugin-philosophy.md`, `lib/references/config-cascade.md`
 - Verification-gated plugins (`plugins/*/schemas/*.schema.json`, `plugins/*/reference/config.md`, `plugins/*/README.md`, `plugins/*/skills/*/SKILL.md`)

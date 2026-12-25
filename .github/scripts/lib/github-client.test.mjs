@@ -1,9 +1,10 @@
+// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { test } from "node:test";
 
 import { createRateLimitLatch, RateLimitStop } from "../../actions/log-api-budget/rate-guard.mjs";
-import { commitPulls as readCommitPulls, createGitHub, GitHubError } from "./github-client.mjs";
+import { createGitHub, GitHubError, commitPulls as readCommitPulls } from "./github-client.mjs";
 import { REPO_ROOT } from "./github-repo-root.mjs";
 import { droppedSocket } from "./github-test-helpers.mjs";
 
@@ -44,7 +45,10 @@ test("createGitHub raises on a GraphQL response that carries errors", async () =
 });
 
 test("createGitHub opted into keepGraphQLErrors returns the answer with its errors", async () => {
-  const answer = { data: { repository: { p0: null } }, errors: [{ type: "NOT_FOUND", path: ["repository", "p0"] }] };
+  const answer = {
+    data: { repository: { p0: null } },
+    errors: [{ type: "NOT_FOUND", path: ["repository", "p0"] }],
+  };
   const fetchImpl = async () => new Response(JSON.stringify(answer), { status: 200 });
   const github = createGitHub({ ...CLIENT, fetchImpl, keepGraphQLErrors: true });
   assert.deepEqual(await github("POST", "/graphql", { query: "{}" }), answer);
@@ -55,7 +59,9 @@ function conditional(answers) {
   const etags = [];
   const fetchImpl = async (url, init) => {
     const ifNoneMatch = init.headers["If-None-Match"];
-    sent.push(`${init.method} ${url.slice("https://api.example".length)} ${init.headers.Authorization} ${ifNoneMatch ?? "-"}`);
+    sent.push(
+      `${init.method} ${url.slice("https://api.example".length)} ${init.headers.Authorization} ${ifNoneMatch ?? "-"}`,
+    );
     etags.push(ifNoneMatch ?? "-");
     const { etag = null, body = "{}", status = 200, headers = {} } = answers.shift();
     const all = { ...headers, ...(etag === null ? {} : { etag }) };
@@ -75,7 +81,10 @@ test("createGitHub sends a repeated GET with the kept ETag, and a 304 returns th
     { etag: '"e1"', headers: { "x-ratelimit-remaining": "9" } },
   ]);
   const seen = [];
-  const github = createGitHub({ ...gh.options, onResponse: (response) => seen.push(response.headers.get("x-ratelimit-remaining")) });
+  const github = createGitHub({
+    ...gh.options,
+    onResponse: (response) => seen.push(response.headers.get("x-ratelimit-remaining")),
+  });
   assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
   assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
   assert.deepEqual(gh.sent, [`GET ${RUN_PATH} Bearer t -`, `GET ${RUN_PATH} Bearer t "e1"`]);
@@ -83,7 +92,11 @@ test("createGitHub sends a repeated GET with the kept ETag, and a 304 returns th
 });
 
 test("createGitHub returns a changed answer to a conditional GET and keeps it for the next one", async () => {
-  const gh = conditional([{ etag: '"e1"', body: '{"id":1}' }, { etag: '"e2"', body: '{"id":2}' }, { etag: '"e2"' }]);
+  const gh = conditional([
+    { etag: '"e1"', body: '{"id":1}' },
+    { etag: '"e2"', body: '{"id":2}' },
+    { etag: '"e2"' },
+  ]);
   const github = createGitHub(gh.options);
   assert.deepEqual(await github("GET", RUN_PATH), { id: 1 });
   assert.deepEqual(await github("GET", RUN_PATH), { id: 2 });
@@ -95,13 +108,25 @@ test("createGitHub fails closed: a 304 with no kept answer throws, as does any e
   const noEtag = conditional([{ body: '{"id":7}' }, { status: 304 }]);
   const github = createGitHub(noEtag.options);
   await github("GET", RUN_PATH);
-  await assert.rejects(github("GET", RUN_PATH), (error) => error instanceof GitHubError && error.status === 304);
+  await assert.rejects(
+    github("GET", RUN_PATH),
+    (error) => error instanceof GitHubError && error.status === 304,
+  );
   assert.equal(noEtag.etags[1], "-");
   for (const status of [404, 403, 500]) {
-    const gh = conditional([{ etag: '"e1"', body: '{"id":7}' }, { status }, { status }, { status }]);
+    const gh = conditional([
+      { etag: '"e1"', body: '{"id":7}' },
+      { status },
+      { status },
+      { status },
+    ]);
     const client = createGitHub(gh.options);
     await client("GET", RUN_PATH);
-    await assert.rejects(client("GET", RUN_PATH), (error) => error instanceof GitHubError && error.status === status, String(status));
+    await assert.rejects(
+      client("GET", RUN_PATH),
+      (error) => error instanceof GitHubError && error.status === status,
+      String(status),
+    );
   }
 });
 
@@ -115,10 +140,18 @@ test("createGitHub keeps no body it could not parse, so the next read is uncondi
 });
 
 test("createGitHub passes a GET with its own If-None-Match through, and never sends a POST conditionally", async () => {
-  const gh = conditional([{ etag: '"e1"', body: "[]" }, { status: 304 }, { body: '{"data":{}}' }, { body: '{"data":{}}' }]);
+  const gh = conditional([
+    { etag: '"e1"', body: "[]" },
+    { status: 304 },
+    { body: '{"data":{}}' },
+    { body: '{"data":{}}' },
+  ]);
   const github = createGitHub(gh.options);
   await github("GET", RUN_PATH);
-  await assert.rejects(github("GET", RUN_PATH, undefined, { "If-None-Match": '"x"' }), (error) => error.status === 304);
+  await assert.rejects(
+    github("GET", RUN_PATH, undefined, { "If-None-Match": '"x"' }),
+    (error) => error.status === 304,
+  );
   await github("POST", "/graphql", { query: "{}" });
   await github("POST", "/graphql", { query: "{}" });
   assert.deepEqual(gh.etags.slice(1), ['"x"', "-", "-"]);
@@ -127,16 +160,26 @@ test("createGitHub passes a GET with its own If-None-Match through, and never se
 test("createGitHub keeps a JSON read and a diff read of one URL apart, and returns the diff as text", async () => {
   const gh = conditional([
     { etag: '"e1"', body: '{"id":7}' },
-    { etag: '"e2"', body: "diff --git a/x b/x\n", headers: { "content-type": "application/vnd.github.diff; charset=utf-8" } },
+    {
+      etag: '"e2"',
+      body: "diff --git a/x b/x\n",
+      headers: { "content-type": "application/vnd.github.diff; charset=utf-8" },
+    },
     { status: 304 },
     { status: 304 },
   ]);
   const github = createGitHub(gh.options);
   assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
-  assert.equal(await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }), "diff --git a/x b/x\n");
+  assert.equal(
+    await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }),
+    "diff --git a/x b/x\n",
+  );
   assert.equal(gh.etags[1], "-", "the diff read is not sent with the JSON read's ETag");
   assert.deepEqual(await github("GET", RUN_PATH), { id: 7 });
-  assert.equal(await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }), "diff --git a/x b/x\n");
+  assert.equal(
+    await github("GET", RUN_PATH, undefined, { Accept: "application/vnd.github.diff" }),
+    "diff --git a/x b/x\n",
+  );
   assert.deepEqual(gh.etags.slice(2), ['"e1"', '"e2"']);
 });
 
@@ -154,7 +197,8 @@ function flaky(answers) {
   const options = { ...CLIENT, fetchImpl, sleep: async (ms) => slept.push(ms) };
   return { sent, slept, options };
 }
-const PULLS_PATH = "/repos/o/r/commits/b71c10a14e3a918023100604e2272592ed11f677/pulls?per_page=100&page=1";
+const PULLS_PATH =
+  "/repos/o/r/commits/b71c10a14e3a918023100604e2272592ed11f677/pulls?per_page=100&page=1";
 
 test("createGitHub sends a GET that answered 500 again and returns the next answer", async () => {
   const gh = flaky([{ status: 500 }, { status: 200, body: '[{"number":7}]' }]);
@@ -165,7 +209,10 @@ test("createGitHub sends a GET that answered 500 again and returns the next answ
 });
 
 test("createGitHub's resend waits are full jitter: none when random is 0, the whole cap when it is 1", async () => {
-  for (const [random, waits] of [[0, [0, 0]], [1, [2000, 4000]]]) {
+  for (const [random, waits] of [
+    [0, [0, 0]],
+    [1, [2000, 4000]],
+  ]) {
     const gh = flaky([{ status: 500 }, { status: 502 }, { status: 200, body: "[]" }]);
     const github = createGitHub({ ...gh.options, random: () => random });
     assert.deepEqual(await github("GET", PULLS_PATH), []);
@@ -174,7 +221,10 @@ test("createGitHub's resend waits are full jitter: none when random is 0, the wh
 });
 
 test("createGitHub sends a GET answered 200 with an empty body again", async () => {
-  const gh = flaky([{ status: 200, body: "" }, { status: 200, body: '[{"number":7}]' }]);
+  const gh = flaky([
+    { status: 200, body: "" },
+    { status: 200, body: '[{"number":7}]' },
+  ]);
   const github = createGitHub({ ...gh.options, random: () => 0.5 });
   assert.deepEqual(await github("GET", PULLS_PATH), [{ number: 7 }]);
   assert.deepEqual(gh.slept, [1000]);
@@ -182,7 +232,10 @@ test("createGitHub sends a GET answered 200 with an empty body again", async () 
 
 test("createGitHub sends a GET answered 200 with cut-off JSON again", async () => {
   const json = { "content-type": "application/json; charset=utf-8" };
-  const gh = flaky([{ status: 200, body: '[{"num', headers: json }, { status: 200, body: "[]", headers: json }]);
+  const gh = flaky([
+    { status: 200, body: '[{"num', headers: json },
+    { status: 200, body: "[]", headers: json },
+  ]);
   const github = createGitHub({ ...gh.options, random: () => 0 });
   assert.deepEqual(await github("GET", PULLS_PATH), []);
   assert.equal(gh.sent.length, 2);
@@ -198,7 +251,10 @@ test("createGitHub sends a GET whose fetch threw again", async () => {
 test("createGitHub gives up on a GET after three 5xx answers and raises the last status", async () => {
   const gh = flaky([{ status: 500 }, { status: 502 }, { status: 503 }, { status: 200 }]);
   const github = createGitHub({ ...gh.options, random: () => 0.5 });
-  await assert.rejects(github("GET", PULLS_PATH), (error) => error instanceof GitHubError && error.status === 503);
+  await assert.rejects(
+    github("GET", PULLS_PATH),
+    (error) => error instanceof GitHubError && error.status === 503,
+  );
   assert.equal(gh.sent.length, 3);
   assert.deepEqual(gh.slept, [1000, 2000]);
 });
@@ -208,7 +264,10 @@ test("createGitHub sends a 404, a 403 and a POST answered 500 once", async () =>
   const github = createGitHub({ ...gh.options, random: () => 0 });
   await assert.rejects(github("GET", "/missing"), (error) => error.status === 404);
   await assert.rejects(github("GET", "/refused"), (error) => error.status === 403);
-  await assert.rejects(github("POST", "/repos/o/r/dispatches", {}), (error) => error.status === 500);
+  await assert.rejects(
+    github("POST", "/repos/o/r/dispatches", {}),
+    (error) => error.status === 500,
+  );
   assert.equal(gh.sent.length, 3);
   assert.deepEqual(gh.slept, []);
 });
@@ -217,7 +276,9 @@ const FIELDS_PATH = "/repos/o/r/issues/7/issue-field-values";
 test("createGitHub sends a resendOnce write answered 500 again once and returns the next answer", async () => {
   const gh = flaky([{ status: 500 }, { status: 200, body: '[{"issue_field_id":1}]' }]);
   const github = createGitHub({ ...gh.options, random: () => 0 });
-  assert.deepEqual(await github("POST", FIELDS_PATH, {}, {}, { resendOnce: true }), [{ issue_field_id: 1 }]);
+  assert.deepEqual(await github("POST", FIELDS_PATH, {}, {}, { resendOnce: true }), [
+    { issue_field_id: 1 },
+  ]);
   assert.deepEqual(gh.sent, [`POST ${FIELDS_PATH}`, `POST ${FIELDS_PATH}`]);
   assert.deepEqual(gh.slept, [3000]);
 });
@@ -232,17 +293,34 @@ test("createGitHub sends a resendOnce write that lost its socket again once", as
 test("createGitHub raises a resendOnce write's second 5xx and sends no third", async () => {
   const gh = flaky([{ status: 500 }, { status: 502 }, { status: 200, body: "[]" }]);
   const github = createGitHub({ ...gh.options, random: () => 0 });
-  await assert.rejects(github("POST", FIELDS_PATH, {}, {}, { resendOnce: true }), (error) => error instanceof GitHubError && error.status === 502);
+  await assert.rejects(
+    github("POST", FIELDS_PATH, {}, {}, { resendOnce: true }),
+    (error) => error instanceof GitHubError && error.status === 502,
+  );
   assert.equal(gh.sent.length, 2);
   assert.deepEqual(gh.slept, [3000]);
 });
 
 test("createGitHub never resends a resendOnce write answered 429 or 403", async () => {
-  const limited = { "x-ratelimit-remaining": "0", "x-ratelimit-reset": "9999999999", "retry-after": "60" };
-  for (const answer of [{ status: 429, headers: limited }, { status: 403, body: '{"message":"secondary rate limit"}' }]) {
+  const limited = {
+    "x-ratelimit-remaining": "0",
+    "x-ratelimit-reset": "9999999999",
+    "retry-after": "60",
+  };
+  for (const answer of [
+    { status: 429, headers: limited },
+    { status: 403, body: '{"message":"secondary rate limit"}' },
+  ]) {
     const gh = flaky([answer, { status: 200, body: "[]" }]);
-    const github = createGitHub({ ...gh.options, random: () => 0, latch: { guard: (f) => f, waitOut: async () => {}, waits: () => false } });
-    await assert.rejects(github("POST", FIELDS_PATH, {}, {}, { resendOnce: true }), (error) => error.status === answer.status);
+    const github = createGitHub({
+      ...gh.options,
+      random: () => 0,
+      latch: { guard: (f) => f, waitOut: async () => {}, waits: () => false },
+    });
+    await assert.rejects(
+      github("POST", FIELDS_PATH, {}, {}, { resendOnce: true }),
+      (error) => error.status === answer.status,
+    );
     assert.equal(gh.sent.length, 1, String(answer.status));
   }
 });
@@ -255,18 +333,30 @@ test("createGitHub sends a write not marked resendOnce once on a 500", async () 
   assert.deepEqual(gh.slept, []);
 });
 
-const ISSUE_QUERY = 'query($n: Int!) { repository(owner: "o", name: "r") { issue(number: $n) { title } } }';
+const ISSUE_QUERY =
+  'query($n: Int!) { repository(owner: "o", name: "r") { issue(number: $n) { title } } }';
 
 test("createGitHub sends a GraphQL query that answered 502 or lost its socket again", async () => {
-  const gh = flaky([{ status: 502 }, droppedSocket(), { status: 200, body: '{"data":{"ok":true}}' }]);
+  const gh = flaky([
+    { status: 502 },
+    droppedSocket(),
+    { status: 200, body: '{"data":{"ok":true}}' },
+  ]);
   const github = createGitHub({ ...gh.options, random: () => 0.5 });
-  assert.deepEqual(await github("POST", "/graphql", { query: ISSUE_QUERY, variables: { n: 1 } }), { data: { ok: true } });
+  assert.deepEqual(await github("POST", "/graphql", { query: ISSUE_QUERY, variables: { n: 1 } }), {
+    data: { ok: true },
+  });
   assert.deepEqual(gh.sent, ["POST /graphql", "POST /graphql", "POST /graphql"]);
   assert.deepEqual(gh.slept, [1000, 2000]);
 });
 
 test("createGitHub sends a GraphQL query again when a comment or the shorthand starts it", async () => {
-  const gh = flaky([droppedSocket(), { status: 200, body: '{"data":{}}' }, droppedSocket(), { status: 200, body: '{"data":{}}' }]);
+  const gh = flaky([
+    droppedSocket(),
+    { status: 200, body: '{"data":{}}' },
+    droppedSocket(),
+    { status: 200, body: '{"data":{}}' },
+  ]);
   const github = createGitHub({ ...gh.options, random: () => 0 });
   await github("POST", "/graphql", { query: `# the closer\n${ISSUE_QUERY}` });
   await github("POST", "/graphql", { query: "{ viewer { login } }" });
@@ -274,15 +364,26 @@ test("createGitHub sends a GraphQL query again when a comment or the shorthand s
 });
 
 test("createGitHub sends a GraphQL mutation once, on a 500 and on a dropped socket", async () => {
-  const mutation = "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }";
+  const mutation =
+    "mutation($id: ID!) { resolveReviewThread(input: {threadId: $id}) { thread { id } } }";
   const mixed = `${ISSUE_QUERY}\nmutation M { addStar(input: {}) { clientMutationId } }`;
-  const hashed = 'query Q { search(query: "#1", type: ISSUE, first: 1) { issueCount } } mutation M { addStar(input: {}) { clientMutationId } }';
+  const hashed =
+    'query Q { search(query: "#1", type: ISSUE, first: 1) { issueCount } } mutation M { addStar(input: {}) { clientMutationId } }';
   const gh = flaky([{ status: 500 }, droppedSocket(), droppedSocket(), droppedSocket()]);
   const github = createGitHub({ ...gh.options, random: () => 0 });
-  await assert.rejects(github("POST", "/graphql", { query: mutation, variables: { id: "t" } }), (error) => error.status === 500);
-  await assert.rejects(github("POST", "/graphql", { query: mutation, variables: { id: "t" } }), TypeError);
+  await assert.rejects(
+    github("POST", "/graphql", { query: mutation, variables: { id: "t" } }),
+    (error) => error.status === 500,
+  );
+  await assert.rejects(
+    github("POST", "/graphql", { query: mutation, variables: { id: "t" } }),
+    TypeError,
+  );
   await assert.rejects(github("POST", "/graphql", { query: mixed, operationName: "M" }), TypeError);
-  await assert.rejects(github("POST", "/graphql", { query: hashed, operationName: "M" }), TypeError);
+  await assert.rejects(
+    github("POST", "/graphql", { query: hashed, operationName: "M" }),
+    TypeError,
+  );
   assert.equal(gh.sent.length, 4);
   assert.deepEqual(gh.slept, []);
 });
@@ -294,7 +395,10 @@ test("createGitHub waits at most 60 s on 5xx answers across all its calls", asyn
     await assert.rejects(github("GET", PULLS_PATH), (error) => error.status === 500);
   }
   assert.deepEqual(gh.slept.slice(-2), [2000, 4000]);
-  assert.equal(gh.slept.reduce((sum, ms) => sum + ms, 0), 60000);
+  assert.equal(
+    gh.slept.reduce((sum, ms) => sum + ms, 0),
+    60000,
+  );
   assert.equal(gh.sent.length, 10 * 3 + 1);
 });
 
@@ -303,9 +407,17 @@ function hungClient() {
   const slept = [];
   const fetchImpl = async (url, init) => {
     sent.push(url);
-    return new Promise((_, reject) => init.signal.addEventListener("abort", () => reject(init.signal.reason)));
+    return new Promise((_, reject) =>
+      init.signal.addEventListener("abort", () => reject(init.signal.reason)),
+    );
   };
-  const github = createGitHub({ ...CLIENT, fetchImpl, attemptTimeoutMs: 5, sleep: async (ms) => slept.push(ms), random: () => 0.5 });
+  const github = createGitHub({
+    ...CLIENT,
+    fetchImpl,
+    attemptTimeoutMs: 5,
+    sleep: async (ms) => slept.push(ms),
+    random: () => 0.5,
+  });
   return { github, sent, slept };
 }
 
@@ -331,16 +443,26 @@ test("createGitHub aborts a GET that never answers and sends it again", async ()
 
 test("createGitHub never aborts a slow POST and sends it once", async () => {
   const { github, sent } = slowClient(new Response(null, { status: 204 }));
-  assert.equal(await github("POST", "/repos/o/r/actions/workflows/pr-unblock-fix-ci.yml/dispatches", {}), null);
+  assert.equal(
+    await github("POST", "/repos/o/r/actions/workflows/pr-unblock-fix-ci.yml/dispatches", {}),
+    null,
+  );
   assert.deepEqual(sent, ["POST"]);
 });
 
-test("createGitHub aborts a GraphQL query that never answers and sends it again", TIMEOUT_5S, async () => {
-  const { github, sent, slept } = hungClient();
-  await assert.rejects(github("POST", "/graphql", { query: "query { viewer { login } }" }), (error) => error.name === "TimeoutError");
-  assert.equal(sent.length, 3);
-  assert.deepEqual(slept, [1000, 2000]);
-});
+test(
+  "createGitHub aborts a GraphQL query that never answers and sends it again",
+  TIMEOUT_5S,
+  async () => {
+    const { github, sent, slept } = hungClient();
+    await assert.rejects(
+      github("POST", "/graphql", { query: "query { viewer { login } }" }),
+      (error) => error.name === "TimeoutError",
+    );
+    assert.equal(sent.length, 3);
+    assert.deepEqual(slept, [1000, 2000]);
+  },
+);
 
 test("createGitHub never aborts a slow GraphQL mutation and sends it once", async () => {
   const { github, sent } = slowClient(new Response('{"data":{}}', { status: 200 }));
@@ -349,17 +471,35 @@ test("createGitHub never aborts a slow GraphQL mutation and sends it once", asyn
 });
 
 test("createGitHub sends a GraphQL query answered 502 again and a GraphQL mutation answered 502 once", async () => {
-  const gh = flaky([{ status: 502 }, { status: 200, body: '{"data":{"n":1}}' }, { status: 502 }, { status: 200 }]);
+  const gh = flaky([
+    { status: 502 },
+    { status: 200, body: '{"data":{"n":1}}' },
+    { status: 502 },
+    { status: 200 },
+  ]);
   const github = createGitHub({ ...gh.options, random: () => 0.5 });
   assert.deepEqual(await github("POST", "/graphql", { query: "query { n }" }), { data: { n: 1 } });
-  await assert.rejects(github("POST", "/graphql", { query: "mutation { a }" }), (error) => error instanceof GitHubError && error.status === 502);
+  await assert.rejects(
+    github("POST", "/graphql", { query: "mutation { a }" }),
+    (error) => error instanceof GitHubError && error.status === 502,
+  );
   assert.deepEqual(gh.sent, ["POST /graphql", "POST /graphql", "POST /graphql"]);
   assert.deepEqual(gh.slept, [1000]);
 });
 
 test("a GraphQL query answered 502 with retry-after is not sent again, and the next call sends nothing", async () => {
-  const gh = flaky([{ status: 502, headers: { "retry-after": "60" } }, { status: 200 }, { status: 200 }]);
-  const latch = createRateLimitLatch({ now: () => 0, log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
+  const gh = flaky([
+    { status: 502, headers: { "retry-after": "60" } },
+    { status: 200 },
+    { status: 200 },
+  ]);
+  const latch = createRateLimitLatch({
+    now: () => 0,
+    log: () => {},
+    fail: () => {},
+    limits: () => ({}),
+    stopFile: null,
+  });
   const github = createGitHub({ ...gh.options, random: () => 0, latch });
   await assert.rejects(github("POST", "/graphql", { query: "query { n }" }), RateLimitStop);
   assert.equal(gh.sent.length, 1);
@@ -387,21 +527,42 @@ function latchClock({ hold = false, start = 0, tick = 0 } = {}) {
   };
   return { clock, slept, failed: () => failed, options: { latch, sleep, now: () => clock.now } };
 }
-const secondaryLimit = (seconds) => ({ status: 403, headers: { "retry-after": String(seconds) }, body: '{"message":"You have exceeded a secondary rate limit."}' });
+const secondaryLimit = (seconds) => ({
+  status: 403,
+  headers: { "retry-after": String(seconds) },
+  body: '{"message":"You have exceeded a secondary rate limit."}',
+});
 
 test("createGitHub waits on the rate latch for a reset within the budget, and refuses one past it", async () => {
-  const gh = flaky([secondaryLimit(30), { status: 200, body: '[{"number":7}]' }, secondaryLimit(20), { status: 200, body: "[]" }, secondaryLimit(120)]);
+  const gh = flaky([
+    secondaryLimit(30),
+    { status: 200, body: '[{"number":7}]' },
+    secondaryLimit(20),
+    { status: 200, body: "[]" },
+    secondaryLimit(120),
+  ]);
   const { slept, failed, options } = latchClock();
   const github = createGitHub({ ...gh.options, ...options, random: () => 0 });
   assert.deepEqual(await github("GET", PULLS_PATH), [{ number: 7 }]);
   assert.deepEqual(slept, [31_000]);
   assert.equal(failed(), 0, "a read that rode the limit out fails nothing");
-  await assert.rejects(github("POST", "/graphql", { query: "mutation { a }" }), (error) => error instanceof GitHubError && error.status === 403);
+  await assert.rejects(
+    github("POST", "/graphql", { query: "mutation { a }" }),
+    (error) => error instanceof GitHubError && error.status === 403,
+  );
   assert.equal(failed(), 1, "a refused mutation, never resent, fails the step");
   assert.deepEqual(await github("GET", PULLS_PATH), []);
   assert.deepEqual(slept, [31_000, 21_000]);
-  assert.deepEqual(gh.sent, [`GET ${PULLS_PATH}`, `GET ${PULLS_PATH}`, "POST /graphql", `GET ${PULLS_PATH}`]);
-  await assert.rejects(github("GET", PULLS_PATH), (error) => error instanceof GitHubError && error.status === 403);
+  assert.deepEqual(gh.sent, [
+    `GET ${PULLS_PATH}`,
+    `GET ${PULLS_PATH}`,
+    "POST /graphql",
+    `GET ${PULLS_PATH}`,
+  ]);
+  await assert.rejects(
+    github("GET", PULLS_PATH),
+    (error) => error instanceof GitHubError && error.status === 403,
+  );
   await assert.rejects(github("GET", PULLS_PATH), RateLimitStop);
   assert.equal(gh.sent.length, 5);
   assert.equal(failed(), 3);
@@ -445,7 +606,11 @@ test("a read that rides out a short rate limit leaves the process green", () => 
     console.log("read=" + JSON.stringify(await github("GET", "/repos/o/r/pulls")));
     process.exitCode = 0;
   `;
-  const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: REPO_ROOT, encoding: "utf8", env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" } });
+  const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
+    cwd: REPO_ROOT,
+    encoding: "utf8",
+    env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" },
+  });
   assert.match(run.stdout, /read=\[\{"number":7\}\]/);
   assert.doesNotMatch(run.stdout, /::error::/);
   assert.equal(run.status, 0);
@@ -492,7 +657,14 @@ test("createGitHub waits out the rate latch before an attempt's timeout starts, 
     init.signal.throwIfAborted();
     return answers.shift();
   };
-  const github = createGitHub({ ...CLIENT, ...options, fetchImpl, sleep, attemptTimeoutMs: 30, random: () => 0 });
+  const github = createGitHub({
+    ...CLIENT,
+    ...options,
+    fetchImpl,
+    sleep,
+    attemptTimeoutMs: 30,
+    random: () => 0,
+  });
   assert.deepEqual(await github("GET", PULLS_PATH), [{ number: 7 }]);
   assert.deepEqual(aborted, [false, false], "the resent read goes out once, on a live signal");
 });
@@ -536,7 +708,11 @@ test("createGitHub raises a non-network fetch error at once and never logs its m
 
 test("a network failure's retry line names the error and its code, not its message", async () => {
   const lines = [];
-  const answers = [Object.assign(new TypeError("fetch failed"), { cause: Object.assign(new Error(`connect to ${FAKE_TOKEN}`), { code: "ECONNRESET" }) })];
+  const answers = [
+    Object.assign(new TypeError("fetch failed"), {
+      cause: Object.assign(new Error(`connect to ${FAKE_TOKEN}`), { code: "ECONNRESET" }),
+    }),
+  ];
   const github = createGitHub({
     ...CLIENT,
     fetchImpl: async () => {

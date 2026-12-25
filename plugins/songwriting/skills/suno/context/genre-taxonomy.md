@@ -59,7 +59,7 @@ Rows and fusion sketches are written for the flagship model; send open-ended fus
 - When the tool list offers song analysis: for a genre the catalog lacks, analyze a reference song from the user's Suno library for tempo, key and instruments, and draft a row from the result (analyzing a raw upload directly is unverified); after a generation, analyze the take and compare its tempo and key with the row before suggesting tweaks.
   - **Pointer**: when checking what Suno's tools can analyze, fetch [What is Suno MCP?](https://help.suno.com/en/articles/14551361) live.
 - For long-form rows (tempo `n/a`, `varies` or drone, or slow crescendos: Hindustani, Carnatic, drone, post-rock, doom, ambient), plan a long single generation or an Extend chain, and weigh the long-song option in [Generation settings](../SKILL.md#generation-settings) against the user's credits.
-  - **Pointer**: when planning length or an Extend chain, fetch [How long will my song be?](https://help.suno.com/en/articles/13924929) live.
+  - **Pointer**: when planning length or an Extend chain, fetch [How long can a song be on Suno?](https://help.suno.com/en/articles/13924929) live.
 
 ---
 
@@ -134,7 +134,7 @@ Template: `../templates/metal.md`. Down-tuned guitars define the family; subdivi
 | Deathcore | 2005-present | US | 150-220 with slams | Chromatic, drop tunings | Pig squeals + low gutturals | Drum triggers, brutal low-end, slam breakdowns | Annihilating, punishing | H |
 | Djent | 2007-present | UK/US | 120-170 | Drop-tuned 7/8-string, polymeter | Clean melodic + roars | Quantized palm-mute chugs (digital amp modeler), ambient pads | Mechanical, cerebral, percussive | H |
 | Post-metal | 2001-present | US (Boston) | 70-130 | Modal, drone | Buried screams + buried cleans | Spatial reverb, slow crescendos, no vocals upfront | Cinematic, crushing, contemplative | H |
-| Grindcore | 1986-present | UK | 200-300+, blast | Chromatic | Cookie Monster + high screech (dual) | Wall-of-chaos, sub-2-minute songs | Apocalyptic, frantic, brutal | H |
+| Grindcore | 1986-present | UK | 200-300+, blast | Chromatic | Low growls + high screech (dual) | Wall-of-chaos, sub-2-minute songs | Apocalyptic, frantic, brutal | H |
 | Mathcore | 1996-present | US | 120-200, polymeter | Atonal, dissonant | Shrieked + screamed | Stop-start dynamics, dissonant guitars | Chaotic, technical, abrasive | M |
 | Drone metal | 1991-present | US Pacific NW | 30-50 or arrhythmic | Drone, modal | Buried chants when present, often wordless | Sustained guitar feedback, single-chord epics | Hypnotic, oppressive, ritual | M |
 

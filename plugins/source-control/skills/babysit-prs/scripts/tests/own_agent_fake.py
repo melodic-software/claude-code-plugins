@@ -5,8 +5,8 @@ import json
 import pathlib
 import subprocess
 import sys
-from dataclasses import dataclass
-from typing import Any
+from dataclasses import dataclass, field
+from typing import Any, ClassVar
 from unittest import mock
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
@@ -100,35 +100,23 @@ def field_event(
     }
 
 
-@dataclass(frozen=True)
-class FakeGitHubState:
+@dataclass
+class FakeGitHub:
+    binding: ClassVar[str | None] = None
+    config_absent: ClassVar[bool] = False
+
     issue: dict[str, Any]
     option: int | None
     events: list[dict[str, Any]]
     rules: dict[str, Any]
     fail: str | None
     config: str
-    comments: list[dict[str, Any]] | None = None
-    issue_events: list[dict[str, Any]] | None = None
-    briefed: list[dict[str, Any]] | None = None
-
-
-class FakeGitHub:
-    binding: str | None = None
-    config_absent = False
-
-    def __init__(self, state: FakeGitHubState):
-        self.briefed = state.briefed or []
-        self.comments = state.comments or []
-        self.issue_events = state.issue_events or []
-        self.issue = state.issue
-        self.option = state.option
-        self.events = state.events
-        self.rules = state.rules
-        self.fail = state.fail
-        self.config = state.config
-        self.reads: dict[str, int] = {}
-        self.tokens: dict[str, Any] = {}
+    comments: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    issue_events: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    briefed: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
+    reads: dict[str, int] = field(default_factory=dict[str, int])
+    tokens: dict[str, Any] = field(default_factory=dict[str, Any])
+    config_path: str | None = None
 
     def comment_page(self, start: int) -> dict[str, Any]:
         end = start + 100
@@ -226,11 +214,22 @@ class FakeGitHub:
     def _serve_contents(
         self, args: list[str], kwargs: dict[str, Any]
     ) -> subprocess.CompletedProcess[str] | None:
-        if args == [
-            "api",
-            f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
-        ]:
+        if (
+            len(args) == 2
+            and args[0] == "api"
+            and args[1]
+            in {
+                f"repos/{REPO}/contents/{p}?ref={MAIN_TIP}"
+                for p in ve.merge_policy.CONFIG_PATHS
+            }
+        ):
             if self.config_absent:
+                return self._missing(args)
+            if (
+                self.config_path is not None
+                and args[1]
+                != f"repos/{REPO}/contents/{self.config_path}?ref={MAIN_TIP}"
+            ):
                 return self._missing(args)
             content = base64.b64encode(self.config.encode()).decode()
             return self.served(
@@ -239,7 +238,7 @@ class FakeGitHub:
                 kwargs,
                 {"type": "file", "encoding": "base64", "content": content},
             )
-        if self.config_absent and args == [
+        if (self.config_absent or self.config_path is not None) and args == [
             "api",
             f"repos/{REPO}/contents?ref={MAIN_TIP}",
         ]:
@@ -261,7 +260,7 @@ class FakeGitHub:
     def _serve_binding_or_team(
         self, args: list[str]
     ) -> subprocess.CompletedProcess[str] | None:
-        if f"repos/{REPO}/contents/{tracker_binding.YAML_PATH}" in args:
+        if any(f"repos/{REPO}/contents/{p}" in args for p in tracker_binding.PATHS):
             if self.fail == "binding":
                 return subprocess.CompletedProcess(
                     args, 1, "", "gh: Server Error (HTTP 502)"
@@ -269,8 +268,11 @@ class FakeGitHub:
             if self.binding is None:
                 return self._missing(args)
             return subprocess.CompletedProcess(args, 0, self.binding, "")
-        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
-        if any(a.startswith(team) for a in args):
+        if any(
+            a.startswith(f"repos/{REPO}/contents/{p}?")
+            for p in ve.merge_policy.repo_config.YAML_CONFIG_PATHS
+            for a in args
+        ):
             return self._missing(args)
         return None
 
@@ -329,6 +331,7 @@ class _JudgeSpec:
     comments: list[dict[str, Any]] | None = None
     issue_events: list[dict[str, Any]] | None = None
     briefed: list[dict[str, Any]] | None = None
+    config_path: str | None = None
 
 
 def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
@@ -349,17 +352,16 @@ def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
         },
     }
     fake = FakeGitHub(
-        FakeGitHubState(
-            issue=issue,
-            option=spec.option,
-            events=[field_event(APP)] if spec.events is None else spec.events,
-            rules={"task-list": "- [ ] "} if spec.rules is None else spec.rules,
-            fail=spec.fail,
-            config=spec.config,
-            comments=spec.comments,
-            issue_events=spec.issue_events,
-            briefed=spec.briefed,
-        )
+        issue=issue,
+        option=spec.option,
+        events=[field_event(APP)] if spec.events is None else spec.events,
+        rules={"task-list": "- [ ] "} if spec.rules is None else spec.rules,
+        fail=spec.fail,
+        config=spec.config,
+        comments=spec.comments or [],
+        issue_events=spec.issue_events or [],
+        briefed=spec.briefed or [],
+        config_path=spec.config_path,
     )
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,

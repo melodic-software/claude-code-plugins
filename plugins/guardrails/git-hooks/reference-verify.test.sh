@@ -32,10 +32,7 @@ n=0
 new_repo() {
   n=$((n + 1))
   REPO="$WORK/r$n"
-  git init -q --bare -b main "$WORK/r$n.git"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  git_fixture_init "$REPO"
   printf '#!/usr/bin/env bash\nfaketool --real\n' >"$REPO/run.sh"
   mkdir -p "$REPO/docs"
   printf 'gone\n' >"$REPO/docs/gone.md"
@@ -43,9 +40,7 @@ new_repo() {
   git -C "$REPO" commit -q -m seed --no-verify
   git -C "$REPO" rm -q docs/gone.md
   git -C "$REPO" commit -q -m "remove docs/gone.md" --no-verify
-  git -C "$REPO" remote add origin "$WORK/r$n.git"
-  git -C "$REPO" push -q --no-verify origin main 2>/dev/null
-  git -C "$REPO" remote set-head origin main >/dev/null
+  git_fixture_origin "$REPO" "$WORK/r$n.git"
   BASE="$(git -C "$REPO" rev-parse HEAD)"
 }
 
@@ -54,25 +49,26 @@ commit_all() {
   git -C "$REPO" commit -q -m "$1" --no-verify
 }
 
-push_check() {
-  local err rc
-  err="$(cd "$REPO" && printf '%s %s %s %s\n' "$1" "$2" "$1" "$3" |
-    bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
-  rc=$?
-  printf '%s|%s' "$rc" "$(head -1 <<<"$err")"
-}
+write_bogus() { printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$1"; }
+
+ref_line() { printf '%s %s %s %s\n' "$1" "$2" "$1" "$3"; }
+
+run_push() { (cd "$REPO" && bash "${1:-$CHECK}" origin "$WORK/r$n.git" >/dev/null) 2>&1; }
 
 push_lines() {
   local err rc
-  err="$(cd "$REPO" && bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+  err="$(run_push)"
   rc=$?
   printf '%s|%s' "$rc" "$(head -1 <<<"$err")"
 }
 
+push_check() { ref_line "$@" | push_lines; }
+
+push_head() { push_check "$1" "$(git -C "$REPO" rev-parse HEAD)" "$2"; }
+
 push_err() {
   local err
-  err="$(cd "$REPO" && printf '%s %s %s %s\n' "$1" "$2" "$1" "$3" |
-    bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+  err="$(ref_line "$@" | run_push)"
   printf '%s\n' "$err"
 }
 
@@ -83,22 +79,25 @@ worktree_check() {
   printf '%s|%s' "$rc" "$(head -1 <<<"$err")"
 }
 
-FLAG_FINDING="cli-flag-verify: unknown flag(s) in run.sh, unverified, not proven wrong: the installed --help may predate the flag."
+flag_finding() {
+  printf 'cli-flag-verify: unknown flag(s) in %s, unverified, not proven wrong: the installed --help may predate the flag.' "$1"
+}
+FLAG_FINDING="$(flag_finding run.sh)"
 
 new_repo
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all bogus
 expect "an unknown flag on a line the push adds blocks, at that line" "1|run.sh:3: $FLAG_FINDING" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  "$(push_head refs/heads/main "$BASE")"
 
 new_repo
 if printf '#!/usr/bin/env bash\nfaketool --real\n' 2>/dev/null >"$REPO/a\"b.sh"; then
   commit_all quoted-name
   BASE="$(git -C "$REPO" rev-parse HEAD)"
-  printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/a\"b.sh"
+  write_bogus "$REPO/a\"b.sh"
   commit_all quoted-bogus
-  expect "an unknown flag in a changed file whose name git quotes blocks, at its line" "1|a\"b.sh:3: ${FLAG_FINDING/in run.sh/in a\"b.sh}" \
-    "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  expect "an unknown flag in a changed file whose name git quotes blocks, at its line" "1|a\"b.sh:3: $(flag_finding 'a"b.sh')" \
+    "$(push_head refs/heads/main "$BASE")"
 else
   echo "skip: this file system refuses a name holding a double quote"
 fi
@@ -122,18 +121,18 @@ pushed="$(git -C "$REPO" rev-parse HEAD)"
 printf '#!/usr/bin/env bash\nfaketool --real\necho changed\necho b\nfaketool --bogus\n' >"$REPO/run.sh"
 commit_all two-hunks
 expect "with two added hunks, a finding in the second names its line" "1|run.sh:5: $FLAG_FINDING" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/main "$pushed")"
 new_repo
 mkdir -p "$REPO/docs"
 printf '# S\n\nIntro.\n\nRun `faketool --bogus` here.\n' >"$REPO/docs/guide.md"
 commit_all guide
 expect "a new markdown file's finding names its code span's line, heading and detail" \
-  "docs/guide.md:5: ${FLAG_FINDING/in run.sh/in docs/guide.md}
+  "docs/guide.md:5: $(flag_finding docs/guide.md)
 docs/guide.md:5:   faketool --bogus (not in 'faketool --help')" \
   "$(push_err refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE" | head -2)"
 
 new_repo
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all bogus
 tip="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" config checks.guardrails.reference-verify.declined true
@@ -154,13 +153,13 @@ pushed="$(git -C "$REPO" rev-parse HEAD)"
 printf '#!/usr/bin/env bash\nfaketool --bogus\necho fine\n' >"$REPO/run.sh"
 commit_all more
 expect "an unknown flag on a line an earlier push added does not block" "0|" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/main "$pushed")"
 git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 pushed="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" mv run.sh tool.sh
 commit_all rename
 expect "a pure rename adds no line, so an earlier unknown flag does not block" "0|" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/main "$pushed")"
 
 new_repo
 git -C "$REPO" switch -q -c clean
@@ -168,21 +167,21 @@ printf '#!/usr/bin/env bash\nfaketool --real\necho fine\n' >"$REPO/run.sh"
 commit_all clean
 clean_tip="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" switch -q -c bogus "$BASE"
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all bogus
 bogus_tip="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" switch -q main
 expect "with two pushed refs changing one file, each is read from its own tip" "1|run.sh:3: $FLAG_FINDING" \
-  "$(printf 'refs/heads/clean %s refs/heads/clean %s\nrefs/heads/bogus %s refs/heads/bogus %s\n' \
-    "$clean_tip" "$ZERO" "$bogus_tip" "$ZERO" | push_lines)"
-expect "with the clean ref alone, nothing blocks" "0|" \
-  "$(printf 'refs/heads/clean %s refs/heads/clean %s\n' "$clean_tip" "$ZERO" | push_lines)"
+  "$({
+    ref_line refs/heads/clean "$clean_tip" "$ZERO"
+    ref_line refs/heads/bogus "$bogus_tip" "$ZERO"
+  } | push_lines)"
+expect "with the clean ref alone, nothing blocks" "0|" "$(push_check refs/heads/clean "$clean_tip" "$ZERO")"
 mkdir -p "$WORK/shims"
-printf '#!/bin/sh\ncase " $* " in\n*"/^\\+\\+\\+ /"*) echo "awk: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
+printf '#!/bin/sh\ncase " $* " in\n*changed-ranges.awk*) echo "awk: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
   "$(command -v awk)" >"$WORK/shims/awk"
 chmod +x "$WORK/shims/awk"
-err="$(cd "$REPO" && printf 'refs/heads/clean %s refs/heads/clean %s\n' "$clean_tip" "$ZERO" |
-  PATH="$WORK/shims:$PATH" bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+err="$(ref_line refs/heads/clean "$clean_tip" "$ZERO" | PATH="$WORK/shims:$PATH" run_push)"
 expect "a lib awk that fails while listing the changed lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while listing the changed lines, so this change was not fully checked; fix that failure, then push again" \
   "$?|$(grep -F 'reference-verify.sh: awk exited' <<<"$err")"
@@ -191,19 +190,21 @@ expect "the failing push still leaves no worktree behind" 1 "$(git -C "$REPO" wo
 new_repo
 printf 'See `docs/gone.md` for the details.\n' >"$REPO/README.md"
 commit_all readme
+err="$(ref_line refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE" | run_push)"
+rc=$?
 expect "a range whose only finding is a stale path prints it and passes" \
   "0|README.md:1: stale-path-verify: cited path(s) in README.md were deleted from this repo:" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
-err="$(push_err refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  "$rc|$(head -1 <<<"$err")"
 expect "the stale-path finding names the path and says it does not fail the push" yes \
   "$(grep -qF 'README.md:1:   docs/gone.md' <<<"$err" && grep -qF 'advisory and does not fail the push' <<<"$err" && echo yes)"
 expect "a stale-path-only push names no blocking fix" no \
   "$(grep -qF 'commit the fix, then push again' <<<"$err" && echo yes || echo no)"
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all bogus-too
+err="$(ref_line refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE" | run_push)"
+rc=$?
 expect "a stale path beside an unknown flag: the flag fails the push" "1|run.sh:3: $FLAG_FINDING" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
-err="$(push_err refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  "$rc|$(head -1 <<<"$err")"
 expect "a stale path beside an unknown flag is still printed" yes \
   "$(grep -qF 'README.md:1: stale-path-verify' <<<"$err" && echo yes)"
 expect "a push with a blocking finding names the fix" yes \
@@ -220,7 +221,7 @@ printf 'Run `/alpha:setup`, then `/alpha:missing`.\n' >"$REPO/NOTES.md"
 commit_all skill-ref
 expect "an unresolved skill reference fails the push" \
   "1|NOTES.md:1: skill-reference-verify: skill reference(s) in NOTES.md do not resolve; this repo owns the plugin:" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/main "$pushed")"
 
 new_repo
 {
@@ -231,8 +232,8 @@ new_repo
 commit_all big
 expect "a new file over 128 KiB is judged (the fixture is over the limit)" yes \
   "$(test "$(wc -c <"$REPO/big.sh")" -gt 131072 && echo yes)"
-expect "an unknown flag in a new file over 128 KiB blocks, at its line" "1|big.sh:2502: ${FLAG_FINDING/in run.sh/in big.sh}" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+expect "an unknown flag in a new file over 128 KiB blocks, at its line" "1|big.sh:2502: $(flag_finding big.sh)" \
+  "$(push_head refs/heads/main "$BASE")"
 
 new_repo
 mkdir -p "$REPO/docs/old"
@@ -249,24 +250,26 @@ cp "$REPO/docs/old/README.md" "$REPO/docs/new/README.md"
 printf '# Topic\n\nMoved to `docs/new/README.md`.\n' >"$REPO/docs/old/README.md"
 commit_all move
 expect "a moved doc is judged on the lines the move adds, so a citation it held passes" "0|" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/main "$pushed")"
 printf 'See `docs/gone.md` for the details.\n' >>"$REPO/docs/new/README.md"
 commit_all move-cites
 expect "a line the move adds to the moved doc is judged, at that line" \
   "0|docs/new/README.md:24: stale-path-verify: cited path(s) in docs/new/README.md were deleted from this repo:" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/main "$pushed")"
 mkdir -p "$WORK/fail-shims"
 for t in awk git jq; do
   printf '#!/bin/sh\ncase " $* " in\n*"$SHIM_FAIL"*)\n  c=$(($(cat "$SHIM_COUNT" 2>/dev/null || echo 0) + 1)); echo "$c" >"$SHIM_COUNT"\n  if [ "$c" -eq "${SHIM_NTH:-1}" ]; then echo "%s: fatal error: internal error" >&2; exit 2; fi ;;\nesac\nexec %s "$@"\n' \
     "$t" "$(command -v "$t")" >"$WORK/fail-shims/$t"
   chmod +x "$WORK/fail-shims/$t"
 done
+push_shimmed() {
+  rm -f "$WORK/shim-count"
+  ref_line "${@:3}" |
+    PATH="$WORK/fail-shims:$PATH" SHIM_FAIL="$1" SHIM_NTH="$2" SHIM_COUNT="$WORK/shim-count" run_push
+}
 push_failing() {
   local err rc
-  rm -f "$WORK/shim-count"
-  err="$(cd "$REPO" && printf '%s %s %s %s\n' "$3" "$4" "$3" "$5" |
-    PATH="$WORK/fail-shims:$PATH" SHIM_FAIL="$1" SHIM_NTH="$2" SHIM_COUNT="$WORK/shim-count" \
-      bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+  err="$(push_shimmed "$@")"
   rc=$?
   printf '%s|%s' "$rc" "$(grep -F 'reference-verify.sh: ' <<<"$err")"
 }
@@ -276,17 +279,14 @@ expect "a git diff that fails while listing a copy's lines fails the push" \
   "$(push_failing '--diff-filter=C --src-prefix' 1 refs/heads/main "$tip" "$pushed")"
 expect "an awk that fails while listing a copy's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while listing the lines a copy adds, so this change was not fully checked; fix that failure, then push again" \
-  "$(push_failing 'path ~ /^b' 2 refs/heads/main "$tip" "$pushed")"
+  "$(push_failing 'path ~ /^b' 1 refs/heads/main "$tip" "$pushed")"
 expect "an awk that fails while merging a copy's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while merging the lines a copy adds into the changed lines, so this change was not fully checked; fix that failure, then push again" \
   "$(push_failing 'copy[$0] = 1' 1 refs/heads/main "$tip" "$pushed")"
 
 push_unchecked() {
   local err rc
-  rm -f "$WORK/shim-count"
-  err="$(cd "$REPO" && printf '%s %s %s %s\n' "$2" "$3" "$2" "$4" |
-    PATH="$WORK/fail-shims:$PATH" SHIM_FAIL="$1" SHIM_COUNT="$WORK/shim-count" \
-      bash "$CHECK" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+  err="$(push_shimmed "$1" 1 "${@:2}")"
   rc=$?
   printf '%s|%s' "$rc" "$(grep -m1 -F ': reference-verify: ' <<<"$err")"
 }
@@ -314,32 +314,30 @@ plugin_copy() {
   ln -s "$PLUGIN/lib" "$1/lib"
   ln -s "$CHECK" "$1/git-hooks/reference-verify.sh"
   ln -s "$HERE/reference-verify-report.awk" "$1/git-hooks/reference-verify-report.awk"
-  for f in "$PLUGIN"/hooks/*; do ln -s "$f" "$1/hooks/${f##*/}"; done
+  ln -s "$PLUGIN"/hooks/* "$1/hooks/"
 }
 plugin_copy "$WORK/broken"
 rm "$WORK/broken/hooks/run-guards.sh"
 printf 'exit 3\n' >"$WORK/broken/hooks/run-guards.sh"
-err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$tip" "$pushed" |
-  bash "$WORK/broken/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+err="$(ref_line refs/heads/main "$tip" "$pushed" | run_push "$WORK/broken/git-hooks/reference-verify.sh")"
 expect "a verifier run that exits non-zero fails the push, naming the file" \
   "1|clean.sh:3: reference-verify: run-guards.sh exited 3 while running the verifiers, so it was not checked; fix that failure, then push again." \
   "$?|$(grep -m1 -F ': reference-verify: ' <<<"$err")"
 
 plugin_copy "$WORK/no-guards"
 rm "$WORK/no-guards/hooks/run-guards.sh"
-err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$tip" "$pushed" |
-  bash "$WORK/no-guards/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+err="$(ref_line refs/heads/main "$tip" "$pushed" | run_push "$WORK/no-guards/git-hooks/reference-verify.sh")"
 expect "a missing run-guards.sh fails the check and says nothing was checked" "1|yes" \
   "$?|$(grep -qF 'run-guards.sh is missing, so nothing was checked' <<<"$err" && echo yes)"
 
 new_repo
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all bogus
 plugin_copy "$WORK/no-report"
 rm "$WORK/no-report/git-hooks/reference-verify-report.awk"
 expect "a finding that cannot be listed still fails the push, naming the file" "1|yes" "$(
-  err="$(cd "$REPO" && printf 'refs/heads/main %s refs/heads/main %s\n' "$(git rev-parse HEAD)" "$BASE" |
-    bash "$WORK/no-report/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" 2>&1 >/dev/null)"
+  err="$(ref_line refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE" |
+    run_push "$WORK/no-report/git-hooks/reference-verify.sh")"
   printf '%s|%s' "$?" "$(grep -qE '^run\.sh:3: reference-verify: awk exited [0-9]+ while listing' <<<"$err" && echo yes)"
 )"
 
@@ -406,14 +404,14 @@ git -C "$REPO" add .gitignore
 git -C "$REPO" add -f tool.sh
 git -C "$REPO" commit -q -m ignored --no-verify
 expect "a pushed force-added gitignored file is verified" \
-  "1|tool.sh:2: cli-flag-verify: unknown flag(s) in tool.sh, unverified, not proven wrong: the installed --help may predate the flag." \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  "1|tool.sh:2: $(flag_finding tool.sh)" \
+  "$(push_head refs/heads/main "$BASE")"
 
 new_repo
 printf 'faketool --bogus in a text file\n' >"$REPO/notes.txt"
 commit_all notes
 expect "a file type the verifiers do not read passes" "0|" \
-  "$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  "$(push_head refs/heads/main "$BASE")"
 
 eval_case() {
   local c rest
@@ -421,7 +419,7 @@ eval_case() {
   mkdir -p "$REPO/${1%/*}"
   printf 'Run `faketool --bogus` here.\n' >"$REPO/$1"
   commit_all eval-case
-  c="$(push_check refs/heads/main "$(git -C "$REPO" rev-parse HEAD)" "$BASE")"
+  c="$(push_head refs/heads/main "$BASE")"
   rest="${c#*|}"
   printf '%s|%s' "${c%%|*}" "${rest%%:*}"
 }
@@ -434,10 +432,10 @@ done
 
 new_repo
 git -C "$REPO" checkout -q -b topic
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all topic
 expect "a new branch ranges from its merge-base with origin's default branch" "1|run.sh:3: $FLAG_FINDING" \
-  "$(push_check refs/heads/topic "$(git -C "$REPO" rev-parse HEAD)" "$ZERO")"
+  "$(push_head refs/heads/topic "$ZERO")"
 expect "a branch deletion checks nothing" "0|" "$(push_check refs/heads/topic "$ZERO" "$BASE")"
 
 new_repo
@@ -447,15 +445,15 @@ commit_all phase1
 git -C "$REPO" checkout -q -b phase2
 printf '#!/usr/bin/env bash\nfaketool --real\n' >"$REPO/phase2.sh"
 commit_all phase2
-expect "a new branch on an unpushed branch verifies that branch's files too" "1|phase1.sh:2: ${FLAG_FINDING/in run.sh/in phase1.sh}" \
-  "$(push_check refs/heads/phase2 "$(git -C "$REPO" rev-parse HEAD)" "$ZERO")"
+expect "a new branch on an unpushed branch verifies that branch's files too" "1|phase1.sh:2: $(flag_finding phase1.sh)" \
+  "$(push_head refs/heads/phase2 "$ZERO")"
 git -C "$REPO" push -q --no-verify origin phase1 2>/dev/null
 expect "a new branch stacked on a pushed branch does not verify that branch's files" "0|" \
-  "$(push_check refs/heads/phase2 "$(git -C "$REPO" rev-parse HEAD)" "$ZERO")"
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/phase2.sh"
+  "$(push_head refs/heads/phase2 "$ZERO")"
+write_bogus "$REPO/phase2.sh"
 commit_all phase2-bogus
-expect "a new stacked branch is judged on the lines it adds" "1|phase2.sh:3: ${FLAG_FINDING/in run.sh/in phase2.sh}" \
-  "$(push_check refs/heads/phase2 "$(git -C "$REPO" rev-parse HEAD)" "$ZERO")"
+expect "a new stacked branch is judged on the lines it adds" "1|phase2.sh:3: $(flag_finding phase2.sh)" \
+  "$(push_head refs/heads/phase2 "$ZERO")"
 git -C "$REPO" checkout -q main
 
 new_repo
@@ -465,18 +463,18 @@ commit_all topic
 git -C "$REPO" push -q --no-verify origin topic 2>/dev/null
 pushed="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" checkout -q main
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 printf '#!/usr/bin/env bash\nfaketool --bogus\n' >"$REPO/main-new.sh"
 commit_all main-bogus
 git -C "$REPO" push -q --no-verify origin main 2>/dev/null
 git -C "$REPO" checkout -q topic
 git -C "$REPO" merge -q --no-edit --no-verify main >/dev/null
 expect "a branch that merged main is not judged on the lines main added" "0|" \
-  "$(push_check refs/heads/topic "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/topic.sh"
+  "$(push_head refs/heads/topic "$pushed")"
+write_bogus "$REPO/topic.sh"
 commit_all topic-bogus
-expect "after merging main, a line the branch adds is still judged" "1|topic.sh:3: ${FLAG_FINDING/in run.sh/in topic.sh}" \
-  "$(push_check refs/heads/topic "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+expect "after merging main, a line the branch adds is still judged" "1|topic.sh:3: $(flag_finding topic.sh)" \
+  "$(push_head refs/heads/topic "$pushed")"
 expect "an awk that fails while narrowing to the branch's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while narrowing the changed lines to the branch, so this change was not fully checked; fix that failure, then push again" \
   "$(push_failing 'NR == FNR { n++; f[n]' 1 refs/heads/topic "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
@@ -494,13 +492,12 @@ exec bash "${BASH_SOURCE[0]%/*}/run-guards-real.sh" "$@"
 EOF
 judged_files() {
   : >"$WORK/judged"
-  (cd "$REPO" && printf '%s %s %s %s\n' "$1" "$2" "$1" "$3" |
-    JUDGED_LOG="$WORK/judged" bash "$WORK/counting/git-hooks/reference-verify.sh" origin "$WORK/r$n.git" >/dev/null 2>&1)
+  ref_line "$@" | JUDGED_LOG="$WORK/judged" run_push "$WORK/counting/git-hooks/reference-verify.sh" >/dev/null
   sort "$WORK/judged" | tr '\n' ' ' | sed 's/ $//'
 }
 new_repo
 git -C "$REPO" checkout -q -b integ
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 printf '#!/usr/bin/env bash\nfaketool --bogus\n' >"$REPO/integ-new.sh"
 commit_all integ-bogus
 git -C "$REPO" push -q --no-verify origin integ 2>/dev/null
@@ -520,24 +517,24 @@ git -C "$REPO" merge -q --no-ff --no-commit integ >/dev/null 2>&1
 printf 'faketool --merged\n' >>"$REPO/integ-new.sh"
 commit_all merge-resolution
 expect "a line the merge resolution adds to a merged branch's file is judged, at that line" \
-  "1|integ-new.sh:3: ${FLAG_FINDING/in run.sh/in integ-new.sh}" \
-  "$(push_check refs/heads/delivery "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "1|integ-new.sh:3: $(flag_finding integ-new.sh)" \
+  "$(push_head refs/heads/delivery "$pushed")"
 git -C "$REPO" reset -q --hard "$merged"
 printf '#!/usr/bin/env bash\nfaketool --bogus\n' >"$REPO/own-new.sh"
 printf 'echo more\n' >>"$REPO/delivery.sh"
 commit_all delivery-own
 tip="$(git -C "$REPO" rev-parse HEAD)"
-expect "after merging a pushed branch, a file the branch adds is judged" "1|own-new.sh:2: ${FLAG_FINDING/in run.sh/in own-new.sh}" \
+expect "after merging a pushed branch, a file the branch adds is judged" "1|own-new.sh:2: $(flag_finding own-new.sh)" \
   "$(push_check refs/heads/delivery "$tip" "$pushed")"
 expect "the push runs the verifiers only on the files the branch's own commits change" "delivery.sh own-new.sh" \
   "$(judged_files refs/heads/delivery "$tip" "$pushed")"
 git -C "$REPO" reset -q --hard integ
 expect "a branch reset to a pushed branch's tip is not judged on its lines" "0|" \
-  "$(push_check refs/heads/delivery "$(git -C "$REPO" rev-parse HEAD)" "$pushed")"
+  "$(push_head refs/heads/delivery "$pushed")"
 git -C "$REPO" checkout -q main
 
 new_repo
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 expect "--worktree: an uncommitted unknown flag blocks" 1 "$(c="$(worktree_check)" && printf '%s' "${c%%|*}")"
 git -C "$REPO" checkout -q run.sh
 expect "--worktree: no uncommitted change passes" "0|" "$(worktree_check)"
@@ -550,7 +547,7 @@ base_check() {
 }
 new_repo
 git -C "$REPO" checkout -q -b pushed-feature
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all pushed-bogus
 git -C "$REPO" push -q --no-verify origin pushed-feature 2>/dev/null
 tip="$(git -C "$REPO" rev-parse HEAD)"
@@ -569,7 +566,7 @@ expect "--base with no ref is a usage error" 2 \
 new_repo
 git -C "$REPO" checkout -q -b several
 for f in one two three; do printf 'echo %s\n' "$f" >"$REPO/$f.sh"; done
-printf '#!/usr/bin/env bash\nfaketool --real\nfaketool --bogus\n' >"$REPO/run.sh"
+write_bogus "$REPO/run.sh"
 commit_all several
 : >"$WORK/judged"
 : >"$WORK/judged.starts"

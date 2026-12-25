@@ -1,4 +1,4 @@
-// test-scope: docs/conventions/work-items.yaml
+// test-scope: config/work-items.yaml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -273,10 +273,10 @@ test("each failing condition of the gate's rule clears nothing", async () => {
     edited: { node: { lastEditedAt: "2026-10-22T13:00:00Z" } },
     "a null node": { node: null },
     "no lastEditedAt key": { node: {} },
-    "no decision line": { row: comment({ body: "Sounds fine to me." }) },
-    "a quoted decision": { row: comment({ body: "> **Decision recorded.** Cost: quoted" }) },
-    "no cost marker": { row: comment({ body: "**Decision recorded.** Option 2." }) },
-    "a cost marker on the next line": { row: comment({ body: "**Decision recorded.**\nCost: approve it." }) },
+    "no decision line": { row: comment({ body: `Cost: approve it for #99.${PROOF}` }) },
+    "a quoted decision": { row: comment({ body: `> **Decision recorded.** Cost: approve it for #99.${PROOF}` }) },
+    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.${PROOF}` }) },
+    "a cost marker on the next line": { row: comment({ body: `**Decision recorded.**\nCost: approve it for #99.${PROOF}` }) },
     "a decision older than the pull request": { row: comment({ created_at: "2026-10-21T09:00:00Z" }) },
     "a decision at the pull request's creation": { row: comment({ created_at: PR_CREATED }) },
     "no comment time": { row: comment({ created_at: null }) },
@@ -326,7 +326,7 @@ test("the quote only tightens: with it present, every older failing condition st
     edited: { node: { lastEditedAt: "2026-10-22T13:00:00Z" } },
     "a bot": { row: comment({ user: { login: "owner-person", id: 5, type: "Bot" } }) },
     "someone not listed": { row: comment({ user: { login: "someone", id: 6, type: "User" } }) },
-    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2.${PROOF}` }) },
+    "no cost marker": { row: comment({ body: `**Decision recorded.** Option 2 for #99.${PROOF}` }) },
   })) {
     assert.match(comment(options.row ?? {}).body, /verbatim: "/, name);
     assert.equal((await decide(undefined, options)).link, null, name);
@@ -1838,7 +1838,7 @@ test("queueHolds: a human-gated setting that is no label holds every pull reques
     ...[[], "x"].map((value) => [{ config: value }, "tracker.config is not a mapping"]),
     ...[[], "x"].map((value) => [value, "tracker is not a mapping"]),
   ]) {
-    const held = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
+    const held = `#7 is held: config/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
     assert.deepEqual(holdsModule.queueHolds({ pull: queuedPull({ labels: [] }), tracker }), [held], JSON.stringify(tracker));
     const both = holdsModule.queueHolds({ pull: queuedPull({ labels: [{ name: "do-not-merge" }] }), tracker });
     assert.deepEqual([both.length, both[0]], [2, held], JSON.stringify(tracker));
@@ -1860,7 +1860,7 @@ test("trackerBindingText: a .yaml file's tracker mapping as JSON, null when it b
   writeFileSync(json, '{"provider":"github"}');
   assert.equal(holdsModule.trackerBindingText(json), '{"provider":"github"}');
   assert.throws(() => holdsModule.trackerBindingText(join(dir, "absent.yaml")), { code: "ENOENT" });
-  assert.equal(holdsModule.TRACKER_BINDING_PATH, "docs/conventions/work-items.yaml");
+  assert.equal(holdsModule.TRACKER_BINDING_PATH, "config/work-items.yaml");
   const path = process.env.PATH;
   process.env.PATH = dir;
   try {
@@ -2188,8 +2188,8 @@ test("labelHolds: a merge_hold_labels that is no list of labels holds every pull
     ...["x", ["x"]].map((value) => [value, "tracker is not a mapping"]),
   ];
   for (const [tracker, why] of cases) {
-    const reason = `#7 is held: docs/conventions/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
-    assert.throws(() => holdsModule.mergeHoldLabels(tracker), { message: `docs/conventions/work-items.yaml: ${why}` }, JSON.stringify(tracker));
+    const reason = `#7 is held: config/work-items.yaml: ${why}. Correct it on the base branch with a merge outside the queue, then re-queue to merge.`;
+    assert.throws(() => holdsModule.mergeHoldLabels(tracker), { message: `config/work-items.yaml: ${why}` }, JSON.stringify(tracker));
     assert.deepEqual(holdsModule.labelHolds([], tracker, 7), [reason], JSON.stringify(tracker));
     const held = holdsModule.labelHolds(["needs-human", "Do-Not-Merge"], tracker, 7);
     assert.equal(held[0], reason);
@@ -2198,7 +2198,7 @@ test("labelHolds: a merge_hold_labels that is no list of labels holds every pull
 });
 
 test("this repository's tracker binding lists declared live merge hold labels and enforces all built-in holds", () => {
-  const binding = JSON.parse(holdsModule.trackerBindingText(repoPath("docs/conventions/work-items.yaml")));
+  const binding = JSON.parse(holdsModule.trackerBindingText(repoPath("config/work-items.yaml")));
   assert.deepEqual(binding.config.merge_hold_labels, ["do-not-merge", "security: outside-actor"]);
   assert.deepEqual(holdsModule.mergeHoldLabels(binding), [...holdsModule.MERGE_HOLD_LABELS]);
 });

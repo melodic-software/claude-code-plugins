@@ -86,7 +86,9 @@ judge::derive() {
   fi
   judge::file_repo "$file"
   root="${FREPO:-${CLAUDE_PROJECT_DIR:-}}"
-  for cfg in "$root/docs/conventions/testing.yaml" "$root/docs/conventions/testing.md" \
+  for cfg in "$root/config/testing.yaml" "$root/config/testing.md" \
+    "$root/config/testing.local.yaml" \
+    "$root/docs/conventions/testing.yaml" "$root/docs/conventions/testing.md" \
     "$root/docs/conventions/testing.local.yaml"; do
     [[ -f "$cfg" ]] && cfgs+=("$cfg")
   done

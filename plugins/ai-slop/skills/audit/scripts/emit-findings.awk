@@ -1,21 +1,3 @@
-function yaml_implicit_typed(s,   l) {
-  l = tolower(s)
-  if (l ~ /^(true|false|yes|no|on|off|null|~)$/) return 1
-  if (s ~ /^[+-]?[0-9]+$/) return 1
-  if (s ~ /^[+-]?[0-9]*\.[0-9]+([eE][+-]?[0-9]+)?$/) return 1
-  if (s ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}/) return 1
-  if (s ~ /^0[xXoObB][0-9a-fA-F_]+$/) return 1
-  return 0
-}
-function yaml_scalar(s) {
-  if (s ~ /^[-?:,\[\]{}#&*!|>%@`"\x27]/ || s ~ /: / || s ~ / #/ || s ~ /^$/ || s ~ /[ \t]$/ || yaml_implicit_typed(s)) {
-    gsub(/\\/, "\\\\", s)
-    gsub(/"/, "\\\"", s)
-    return "\"" s "\""
-  }
-  return s
-}
-
 function rule_tier(slug) {
   if (slug == "rule-knowledge-cutoff-disclaimer" || slug == "rule-llm-citation-artifacts" ||
       slug == "rule-chatbot-artifacts")
@@ -40,44 +22,6 @@ function rule_action(slug) {
   if (slug == "rule-model-era-phrases")
     return "Rewrite per rewrite-guide.md model-era guidance: state the point without the stock construction"
   return "Guarded rewrite via /ai-slop:audit fix (judgment; see crosswalk row)"
-}
-function esc(s,    out, i, n, c, bs) {
-  if (index(s, "|") == 0) return s
-  out = ""
-  n = length(s)
-  i = 1
-  while (i <= n) {
-    c = substr(s, i, 1)
-    if (c == "\\") {
-      bs = 0
-      while (i <= n && substr(s, i, 1) == "\\") { bs++; i++ }
-      if (i <= n && substr(s, i, 1) == "|") {
-        if (bs % 2 == 0) bs++
-        while (bs--) out = out "\\"
-        out = out "|"
-        i++
-      } else {
-        while (bs--) out = out "\\"
-      }
-    } else if (c == "|") {
-      out = out "\\|"
-      i++
-    } else {
-      out = out c
-      i++
-    }
-  }
-  return out
-}
-
-function relativize(p) {
-  if (repo_root_pwd != "" && index(p, repo_root_pwd "/") == 1)
-    return substr(p, length(repo_root_pwd) + 2)
-  if (repo_root != "" && index(p, repo_root "/") == 1)
-    return substr(p, length(repo_root) + 2)
-  if (repo_root_alt != "" && index(p, repo_root_alt "/") == 1)
-    return substr(p, length(repo_root_alt) + 2)
-  return p
 }
 
 function field(line, key,    v) {

@@ -117,7 +117,7 @@ Word times come from the API's per-character alignment: a word spans its first t
 | Python 3.12 or later | you | the install hook and every script |
 | Node.js | you | starting the SessionStart hook |
 | espeak-ng | you (`apt`/`dnf`/`pacman`/`brew install espeak-ng`, `winget install eSpeak-NG.eSpeak-NG`) | `/speech:narrate` |
-| numpy, onnxruntime | the SessionStart hook (`install_python_deps_enabled`, off by default) or the repair line | `/speech:narrate` |
+| numpy, onnxruntime, aiohttp (openai backend only) | the SessionStart hook (`install_python_deps_enabled`, off by default) or the repair line | `/speech:narrate` |
 | Kokoro model, tokenizer, voices (about 340 MB) | `/speech:setup apply install-model`, into the `model_dir` option's folder when set | `/speech:narrate` |
 
 `prerequisites.json` declares the tools, with their install hints and what stops without each
@@ -126,7 +126,7 @@ one. `scripts/check.py`, the read-only report behind `/speech:setup check`, read
 The Python packages follow the
 [on-demand dependencies convention](../../lib/references/on-demand-dependencies.md#python).
 `requirements.in` pins them, `requirements.txt` hash-locks every wheel, and the SessionStart hook
-(`install_python_deps_enabled`, off by default) can install them into
+can install them into
 `${CLAUDE_PLUGIN_DATA}/python/<lock hash>-<interpreter>/` with
 `pip install --require-hashes --only-binary :all:`. Nothing else installs a package; running
 without them prints the one-line install command, and a failed install shows a notice at session
@@ -144,6 +144,7 @@ start with the repair command.
   "backend": "kokoro",
   "voice": "af_heart",
   "speed": 1.0,
+  "timing": "measured",
   "words": [
     { "word": "Hello,", "start": 0.352, "end": 0.823 },
     { "word": "world.", "start": 0.939, "end": 1.62 }
@@ -173,7 +174,7 @@ to set these keys, checked against
 
 | Key | Values | Default | What it controls |
 |---|---|---|---|
-| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the async (`"async": true`) SessionStart `install-python-deps` hook installs speech's hash-locked Python packages (numpy, onnxruntime) into the plugin data directory in the background (packages are needed only when a skill runs, not before turn 1). A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default (resolved by `hooks/hook-enabled.sh`). |
+| `install_python_deps_enabled` | `true`, `false` | `false` | Whether the async (`"async": true`) SessionStart `install-python-deps` hook installs speech's hash-locked Python packages into the plugin data directory in the background (packages are needed only when a skill runs, not before turn 1). A user-layer value in `pluginConfigs` wins when set; otherwise this repository value overrides the plugin default (resolved by `hooks/hook-enabled.sh`). |
 
 <!-- BEGIN GENERATED: plugin options. Edit plugin.json, then run scripts/sync-plugin-options-docs.py -->
 
@@ -199,7 +200,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

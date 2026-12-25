@@ -18,7 +18,7 @@ import sys
 import tempfile
 import unittest
 import zipfile
-from collections.abc import Iterable, Iterator
+from collections.abc import Generator, Iterable, Iterator
 from datetime import UTC, datetime, timedelta
 from typing import Any, ClassVar
 from unittest import mock
@@ -85,6 +85,9 @@ TRUSTED_ISSUE = {
 }
 HUMAN = {"__typename": "User", "login": "maintainer", "databaseId": 100}
 LANES_ACTOR = {"__typename": "Bot", "login": "agent-lanes", "databaseId": 200}
+OUTSIDER = {"__typename": "User", "login": "outsider", "databaseId": 999}
+STRANGER = {"__typename": "User", "login": "stranger", "databaseId": 999}
+BOT_ISSUE = {**TRUSTED_ISSUE, "author_type": "Bot", "author_id": 200}
 
 
 def comment(
@@ -554,8 +557,10 @@ class FakeGitHub:
             return ok({"default_branch": "main"})
         if path == f"repos/{REPO}/git/ref/heads/main":
             return ok({"ref": "refs/heads/main", "object": {"sha": MAIN_SHA}})
-        team = f"repos/{REPO}/contents/{TEAM_YAML}?ref={MAIN_SHA}"
-        if path == team:
+        if path in {
+            f"repos/{REPO}/contents/{p}?ref={MAIN_SHA}"
+            for p in policy.repo_config.YAML_CONFIG_PATHS
+        }:
             if self.team_yaml is None:
                 return missing()
             return ok(file_payload(self.team_yaml))
@@ -701,7 +706,7 @@ def drop_during_listing(
 
 
 @contextlib.contextmanager
-def github(fake: FakeGitHub) -> Iterator[None]:
+def github(fake: FakeGitHub) -> Generator[None]:
     with (
         mock.patch.object(postmerge, "gh_capture", side_effect=fake),
         mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
@@ -716,6 +721,61 @@ def read(
     with github(fake):
         reader = ve.Reader(REPO, "main", now=NOW, **options)
         return reader.evidence(PR, HEAD, pr or pull())
+
+
+def temp_env(case: unittest.TestCase, **files: str) -> pathlib.Path:
+    root = pathlib.Path(case.enterContext(tempfile.TemporaryDirectory()))
+    paths = {name: str(root / file) for name, file in files.items()}
+    case.enterContext(mock.patch.dict(os.environ, paths))
+    return root
+
+
+def git(root: pathlib.Path, *args: str, at: str | None = None) -> str:
+    dates = {"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if at else {}
+    identity = ("user.name=t", "user.email=t@t", "commit.gpgsign=false")
+    options = [part for setting in identity for part in ("-c", setting)]
+    return subprocess.run(
+        [_which("git"), "-C", str(root), *options, *args],
+        check=True,
+        capture_output=True,
+        text=True,
+        env={
+            **os.environ,
+            "GIT_CONFIG_GLOBAL": os.devnull,
+            "GIT_CONFIG_NOSYSTEM": "1",
+            **dates,
+        },
+    ).stdout.strip()
+
+
+@contextlib.contextmanager
+def fresh_standards() -> Generator[None]:
+    with (
+        mock.patch.object(policy_standards, "_STANDARDS_SHA", {}),
+        mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}),
+    ):
+        yield
+
+
+def evidence_argv(*flags: str, base: str = EARLIER) -> list[str]:
+    return ["evidence", "--base-sha", base, "--repo", REPO, *flags, str(PR), HEAD]
+
+
+def printed_report(
+    case: unittest.TestCase, argv: list[str], now: datetime | None = NOW
+) -> dict[str, Any]:
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out):
+        case.assertEqual(ve.main(argv, now=now), 0)
+    return json.loads(out.getvalue())
+
+
+def saved_ids(saved: pathlib.Path) -> list[int]:
+    return [a["id"] for a in json.loads(saved.read_text(encoding="utf-8"))["artifacts"]]
+
+
+def waits(sleep: mock.Mock) -> list[float]:
+    return [c.args[0] for c in sleep.call_args_list]
 
 
 BASE_CONFIG = policy.PipelineConfig(EARLIER, "C2", "pr-merge", None, None, (), None)
@@ -806,14 +866,12 @@ class EveryPassAtTheHeadIsChecked(unittest.TestCase):
         self.assertEqual(self.each_order(second), {"verify:spec-changed"})
 
     def test_one_recording_an_untrusted_spec_refuses_either_way(self) -> None:
-        bot = {**TRUSTED_ISSUE, "author_type": "Bot", "author_id": 200}
-        second = {"record": {"linked_issues": [bot]}}
+        second = {"record": {"linked_issues": [BOT_ISSUE]}}
         self.assertEqual(self.each_order(second), {"verify:untrusted-spec"})
 
     def test_a_changed_spec_is_reported_before_an_untrusted_one(self) -> None:
-        bot = {**TRUSTED_ISSUE, "author_type": "Bot", "author_id": 200}
         second = {
-            "record": {"linked_issues": [bot]},
+            "record": {"linked_issues": [BOT_ISSUE]},
             "edited": {7: "2026-10-15T06:00:00Z"},
         }
         self.assertEqual(self.each_order(second), {"verify:spec-changed"})
@@ -1010,9 +1068,7 @@ class ACountedPassAtTheHeadClearsAnEarlierFail(unittest.TestCase):
 
     def test_a_pass_on_an_untrusted_spec_still_refuses(self) -> None:
         fake = self.earlier_fail()
-        fake.records[named(HEAD, "pass")] = record(
-            linked_issues=[{**TRUSTED_ISSUE, "author_type": "Bot", "author_id": 200}]
-        )
+        fake.records[named(HEAD, "pass")] = record(linked_issues=[BOT_ISSUE])
         self.assertEqual(read(fake).refusal, "verify:untrusted-spec")
 
     def test_an_unreadable_tied_fail_refuses_without_a_human(self) -> None:
@@ -1243,9 +1299,9 @@ class AWholeSpecPassClearsASliceFailOnTheSameChange(SameChangeCarries):
     ) -> FakeGitHub:
         fake = ACountedPassAtTheHeadClearsAnEarlierFail.earlier_fail()
         fake.diffs[EARLIER] = fake.diffs[HEAD]
-        kinds = {"spec_kind": pass_kind} if pass_kind is not None else {}
+        kinds = {} if pass_kind is None else {"spec_kind": pass_kind}
         fake.records[named(HEAD, "pass")] = record(**kinds)
-        fails = {"spec_kind": fail_kind} if fail_kind is not None else {}
+        fails = {} if fail_kind is None else {"spec_kind": fail_kind}
         fake.records[named(EARLIER, "fail")] = record(
             sha=EARLIER, verdict="fail", **fails
         )
@@ -1391,6 +1447,26 @@ def relink_answer(
     }
 
 
+UNTRUSTED_EDITS: tuple[tuple[str, Any], ...] = (
+    ("outsider edit", relink_answer([(RELINK_AT, OUTSIDER)])),
+    ("App edit", relink_answer([(RELINK_AT, LANES_ACTOR)])),
+    ("ghost edit", relink_answer([(RELINK_AT, None)])),
+    (
+        "person edit, then the App's while the pass ran",
+        relink_answer([(PASS_RUNNING, LANES_ACTOR), (RELINK_AT, HUMAN)]),
+    ),
+)
+NO_EDIT_AFTER_THE_FAIL: tuple[tuple[str, Any], ...] = (
+    ("nothing in the window", relink_answer()),
+    ("a person's connect only", relink_answer([], [(RELINK_AT, HUMAN)])),
+    (
+        "an edit before the FAIL",
+        relink_answer([("2026-10-13T00:00:00Z", HUMAN)]),
+    ),
+    ("failed read", "error"),
+)
+
+
 class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries):
     @staticmethod
     def relinked(sha: str = HEAD) -> FakeGitHub:
@@ -1408,14 +1484,12 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries):
     def test_a_relink_by_people_only_lets_the_pass_decide(self) -> None:
         self.assertIsNone(read(self.relinked()).refusal)
         fake = self.relinked()
-        bot = {**TRUSTED_ISSUE, "author_type": "Bot", "author_id": 200}
-        fake.records[named(HEAD, "pass")] = record(linked_issues=[bot])
+        fake.records[named(HEAD, "pass")] = record(linked_issues=[BOT_ISSUE])
         self.assertEqual(read(fake).refusal, "verify:untrusted-spec")
 
     def test_the_lanes_app_or_an_unnamed_actor_in_the_window_keeps_the_fail(
         self,
     ) -> None:
-        outsider = {"__typename": "User", "login": "outsider", "databaseId": 999}
         for label, answer in (
             (
                 "App edit",
@@ -1426,7 +1500,7 @@ class ARelinkByPeopleSupersedesAFailAtItsHead(SameChangeCarries):
                 relink_answer([(RELINK_AT, HUMAN)], [(RELINK_AT, LANES_ACTOR)]),
             ),
             ("ghost edit", relink_answer([(RELINK_AT, None)])),
-            ("outsider connect", relink_answer([], [(RELINK_AT, outsider)])),
+            ("outsider connect", relink_answer([], [(RELINK_AT, OUTSIDER)])),
             ("at the FAIL's creation", relink_answer([(OLDER_START, LANES_ACTOR)])),
             ("at the pass's start", relink_answer([], [(RUN_STARTED, LANES_ACTOR)])),
             ("while the pass ran", relink_answer([], [(PASS_RUNNING, LANES_ACTOR)])),
@@ -1600,10 +1674,9 @@ class ATrustedBodyEditSupersedesAFailAtItsHead(unittest.TestCase):
         self.assertIsNone(
             read(self.edited(relink_answer([(RELINK_AT, HUMAN)]))).refusal
         )
-        outsider = {"__typename": "User", "login": "outsider", "databaseId": 999}
         for label, answer in (
             ("App edit", relink_answer([(RELINK_AT, LANES_ACTOR)])),
-            ("outsider edit", relink_answer([(RELINK_AT, outsider)])),
+            ("outsider edit", relink_answer([(RELINK_AT, OUTSIDER)])),
             ("ghost edit", relink_answer([(RELINK_AT, None)])),
             (
                 "person edit, App connect",
@@ -1698,15 +1771,7 @@ class AFixedBodyClearsABodyOnlyFailOnTheSameChange(SameChangeCarries):
         self.assertIsNone(read(fake).refusal)
 
     def test_no_body_edit_after_the_fail_keeps_it(self) -> None:
-        for label, answer in (
-            ("nothing in the window", relink_answer()),
-            ("a person's connect only", relink_answer([], [(RELINK_AT, HUMAN)])),
-            (
-                "an edit before the FAIL",
-                relink_answer([("2026-10-13T00:00:00Z", HUMAN)]),
-            ),
-            ("failed read", "error"),
-        ):
+        for label, answer in NO_EDIT_AFTER_THE_FAIL:
             with self.subTest(label):
                 fake = self.body_fail(answer=answer)
                 self.assertEqual(read(fake).refusal, "verify:earlier-fail")
@@ -1725,16 +1790,7 @@ class AFixedBodyClearsABodyOnlyFailOnTheSameChange(SameChangeCarries):
                 self.assertIsNone(read(self.body_fail(notes)).refusal)
 
     def test_an_untrusted_body_edit_keeps_it(self) -> None:
-        outsider = {"__typename": "User", "login": "outsider", "databaseId": 999}
-        for label, answer in (
-            ("outsider edit", relink_answer([(RELINK_AT, outsider)])),
-            ("App edit", relink_answer([(RELINK_AT, LANES_ACTOR)])),
-            ("ghost edit", relink_answer([(RELINK_AT, None)])),
-            (
-                "person edit, then the App's while the pass ran",
-                relink_answer([(PASS_RUNNING, LANES_ACTOR), (RELINK_AT, HUMAN)]),
-            ),
-        ):
+        for label, answer in UNTRUSTED_EDITS:
             with self.subTest(label):
                 fake = self.body_fail(answer=answer)
                 self.assertEqual(read(fake).refusal, "verify:earlier-fail")
@@ -1750,11 +1806,6 @@ class AFixedBodyClearsABodyOnlyFailOnTheSameChange(SameChangeCarries):
 
 
 class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(SameChangeCarries):
-    STRANGER: ClassVar[dict[str, Any]] = {
-        "__typename": "User",
-        "login": "stranger",
-        "databaseId": 999,
-    }
     ROW = (
         "https://github.com/acme/records/blob/"
         + "0" * 40
@@ -1854,7 +1905,7 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(SameChangeCarries)
 
     def test_an_untrusted_comment_keeps_it(self) -> None:
         for label, author in (
-            ("a stranger", self.STRANGER),
+            ("a stranger", STRANGER),
             ("the lanes App", LANES_ACTOR),
         ):
             with self.subTest(label):
@@ -1865,7 +1916,7 @@ class ATrustedSpecAmendmentClearsAnEarlierFailOnTheSameChange(SameChangeCarries)
         fake = self.amended(recorded=False)
         fake.closing_comments[7][0] |= {
             "lastEditedAt": RELINK_AT,
-            "editor": self.STRANGER,
+            "editor": STRANGER,
         }
         self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
@@ -1911,23 +1962,7 @@ class AFailAnsweredInTheBodyGivesWayAtAMergeOnlyHead(SameChangeCarries):
         self.assertEqual(read(fake).refusal, "verify:earlier-fail")
 
     def test_an_untrusted_edit_or_none_after_the_fail_keeps_it(self) -> None:
-        outsider = {"__typename": "User", "login": "outsider", "databaseId": 999}
-        for label, answer in (
-            ("outsider edit", relink_answer([(RELINK_AT, outsider)])),
-            ("App edit", relink_answer([(RELINK_AT, LANES_ACTOR)])),
-            ("ghost edit", relink_answer([(RELINK_AT, None)])),
-            (
-                "person edit, then the App's while the pass ran",
-                relink_answer([(PASS_RUNNING, LANES_ACTOR), (RELINK_AT, HUMAN)]),
-            ),
-            ("nothing in the window", relink_answer()),
-            ("a person's connect only", relink_answer([], [(RELINK_AT, HUMAN)])),
-            (
-                "an edit before the FAIL",
-                relink_answer([("2026-10-13T00:00:00Z", HUMAN)]),
-            ),
-            ("failed read", "error"),
-        ):
+        for label, answer in (*UNTRUSTED_EDITS, *NO_EDIT_AFTER_THE_FAIL):
             with self.subTest(label):
                 fake = self.answered(answer)
                 self.assertEqual(read(fake).refusal, "verify:earlier-fail")
@@ -2856,18 +2891,17 @@ class ARefusalBelowTheReadFloorWaitsForTheReset(unittest.TestCase):
 
         gh.reset_rate_guard()
         self.addCleanup(gh.reset_rate_guard)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+        root = temp_env(self)
         stderr = io.StringIO()
         env = {
             "API_BUDGET_TOKEN": "github-token",
             "GITHUB_ACTIONS": "true",
-            "RUNNER_TEMP": tmp.name,
+            "RUNNER_TEMP": str(root),
             gh.READ_FLOOR_STOP_ENV: "1",
             gh.READ_FLOOR_WAIT_ENV: wait,
         }
         if listing:
-            env[ve.LISTING_ENV] = str(pathlib.Path(tmp.name) / "listing.json")
+            env[ve.LISTING_ENV] = str(root / "listing.json")
         with (
             mock.patch.object(gh_transport, "run_command", run_command),
             mock.patch.object(gh_transport, "_is_paged_read", return_value=False),
@@ -2940,14 +2974,11 @@ class AFailedReadRefusesWithoutAHuman(SameChangeCarries):
         self.assertFalse(evidence.needs_human)
 
     def test_a_failed_run_time_read(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        cache = str(pathlib.Path(tmp.name, "run.json"))
+        temp_env(self, BABYSIT_RUN_CACHE="run.json")
         fake = self.earlier_fail()
-        with mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": cache}):
-            self.assertIsNone(read(fake).refusal)
-            fake.fail = {"actions/runs/2"}
-            evidence = read(fake)
+        self.assertIsNone(read(fake).refusal)
+        fake.fail = {"actions/runs/2"}
+        evidence = read(fake)
         self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertFalse(evidence.needs_human)
 
@@ -3001,7 +3032,7 @@ class TheSpecMustBeTrusted(unittest.TestCase):
 
     def test_an_issue_by_anyone_else_does_not(self) -> None:
         cases = {
-            "a bot": {**TRUSTED_ISSUE, "author_type": "Bot", "author_id": 200},
+            "a bot": BOT_ISSUE,
             "an unlisted user": {
                 **TRUSTED_ISSUE,
                 "author_id": 999,
@@ -3046,7 +3077,7 @@ class TheSpecMustBeTrusted(unittest.TestCase):
                 )
 
     def test_every_linked_issue_must_be_trusted(self) -> None:
-        bot = {**TRUSTED_ISSUE, "number": 8, "author_type": "Bot", "author_id": 200}
+        bot = {**BOT_ISSUE, "number": 8}
         self.assertEqual(
             self.with_issues([bot, TRUSTED_ISSUE]).refusal, "verify:untrusted-spec"
         )
@@ -3114,12 +3145,7 @@ class TheSpecMustBeTrusted(unittest.TestCase):
             ("trusted_actors_source: elsewhere\n", valid, valid, "verify:unreadable"),
         ):  # fmt: skip
             with self.subTest(team=team, ours=ours):
-                self.enterContext(
-                    mock.patch.object(policy_standards, "_STANDARDS_SHA", {})
-                )
-                self.enterContext(
-                    mock.patch.object(policy_standards, "_STANDARDS_TEXT", {})
-                )
+                self.enterContext(fresh_standards())
                 fake = passing()
                 fake.team_yaml, fake.actors, fake.standards_actors = team, ours, theirs
                 self.assertEqual(read(fake).refusal, expected)
@@ -3133,12 +3159,7 @@ class TheSpecMustBeTrusted(unittest.TestCase):
             f"repos/{STANDARDS_REPO}/contents/{policy.STANDARDS_TRUSTED_ACTORS}",
         ):
             with self.subTest(failing=failing):
-                self.enterContext(
-                    mock.patch.object(policy_standards, "_STANDARDS_SHA", {})
-                )
-                self.enterContext(
-                    mock.patch.object(policy_standards, "_STANDARDS_TEXT", {})
-                )
+                self.enterContext(fresh_standards())
                 fake = passing()
                 fake.team_yaml, fake.actors, fake.standards_actors = (
                     OPTED_IN,
@@ -3188,12 +3209,11 @@ class TheSpecCommentsMustBeTheJudgedOnes(unittest.TestCase):
                 self.assertEqual(self.judge(live), "verify:spec-changed")
 
     def test_untrusted_comments_are_not_part_of_the_spec(self) -> None:
-        stranger = {"__typename": "User", "login": "stranger", "databaseId": 999}
         bot_with_human_id = {**HUMAN, "__typename": "Bot"}
         live = [
             comment(1, HUMAN),
             comment(3, LANES_ACTOR),
-            comment(4, stranger),
+            comment(4, STRANGER),
             comment(5, bot_with_human_id),
         ]
         self.assertIsNone(self.judge(live))
@@ -3601,12 +3621,8 @@ def name_reads(fake: FakeGitHub) -> int:
 
 class TheListingIsReadOncePerRun(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = str(pathlib.Path(tmp.name, "verify-listing.json"))
-        patcher = mock.patch.dict("os.environ", {"BABYSIT_VERIFY_LISTING": self.path})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        root = temp_env(self, BABYSIT_VERIFY_LISTING="verify-listing.json")
+        self.path = str(root / "verify-listing.json")
 
     def gate(self, fake: FakeGitHub) -> tuple[ve.Reader, ve.Evidence]:
         with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
@@ -3824,12 +3840,7 @@ class TheListingIsReadOncePerRun(unittest.TestCase):
 
 class OneRunSharesItsVerifierReads(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        path = str(pathlib.Path(tmp.name, "run.json"))
-        patcher = mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": path})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        temp_env(self, BABYSIT_RUN_CACHE="run.json")
 
     @staticmethod
     def compares(fake: FakeGitHub, sha: str) -> int:
@@ -3838,7 +3849,12 @@ class OneRunSharesItsVerifierReads(unittest.TestCase):
     @staticmethod
     def trusted_reads(fake: FakeGitHub) -> int:
         return sum(
-            any("/contents/" in a and TEAM_YAML not in a for a in c) for c in fake.calls
+            any(
+                "/contents/" in a
+                and not any(p in a for p in policy.repo_config.YAML_CONFIG_PATHS)
+                for a in c
+            )
+            for c in fake.calls
         )
 
     def candidates(self, fake: FakeGitHub, count: int) -> None:
@@ -3887,12 +3903,7 @@ class OneRunSharesItsFailRunReads(unittest.TestCase):
     OTHER = UNRELATED
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        path = str(pathlib.Path(tmp.name, "run.json"))
-        patcher = mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": path})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        temp_env(self, BABYSIT_RUN_CACHE="run.json")
 
     def other_fail(self) -> FakeGitHub:
         name = named(self.OTHER, "fail", 99)
@@ -3999,12 +4010,7 @@ class OneRunSharesARunsFinalArtifacts(unittest.TestCase):
     FAILED, DONE = 3, 4
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = pathlib.Path(tmp.name, "run.json")
-        patcher = mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": str(self.path)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.path = temp_env(self, BABYSIT_RUN_CACHE="run.json") / "run.json"
         self.fake = RunArtifactsGitHub(
             [
                 artifact(named(HEAD, "fail", 90), self.FAILED),
@@ -4135,12 +4141,7 @@ class OneRunSharesARunsFinalArtifacts(unittest.TestCase):
 
 class ACarriedHeadServesOnlyAFail(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = pathlib.Path(tmp.name, "run.json")
-        patcher = mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": str(self.path)})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.path = temp_env(self, BABYSIT_RUN_CACHE="run.json") / "run.json"
         at = datetime.now(UTC).isoformat()
         entry = {f"{REPO}|{MAIN_SHA}...main": {"at": at, "value": True}}
         self.path.write_text(json.dumps({"carried-on-branch": entry}))
@@ -4204,14 +4205,7 @@ def restore(directory: pathlib.Path, sections: dict[str, Any]) -> None:
 
 class APoisonedCarriedCacheNeverRemovesARefusal(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = pathlib.Path(tmp.name)
-        patcher = mock.patch.dict(
-            "os.environ", {"BABYSIT_RUN_CACHE": str(self.dir / "run.json")}
-        )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.dir = temp_env(self, BABYSIT_RUN_CACHE="run.json")
 
     def restore(self, sections: dict[str, Any]) -> None:
         restore(self.dir, sections)
@@ -4330,24 +4324,25 @@ _tip_reads = mock.patch.object(
 )
 
 
+_module_patchers = (
+    _no_sleep,
+    _no_pages,
+    _role_label,
+    _merge_hold_labels,
+    _hold_states,
+    _hold_labels,
+    _tip_reads,
+)
+
+
 def setUpModule() -> None:
-    _no_sleep.start()
-    _no_pages.start()
-    _role_label.start()
-    _merge_hold_labels.start()
-    _hold_states.start()
-    _hold_labels.start()
-    _tip_reads.start()
+    for patcher in _module_patchers:
+        patcher.start()
 
 
 def tearDownModule() -> None:
-    _tip_reads.stop()
-    _hold_labels.stop()
-    _hold_states.stop()
-    _merge_hold_labels.stop()
-    _role_label.stop()
-    _no_pages.stop()
-    _no_sleep.stop()
+    for patcher in reversed(_module_patchers):
+        patcher.stop()
 
 
 def timed_out() -> RuntimeError:
@@ -4431,7 +4426,7 @@ class ATransientListingFailureIsReadAgain(unittest.TestCase):
         sleep.reset_mock()
         with mock.patch.object(postmerge, "gh_capture", side_effect=fake):
             evidence = ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pull())
-        return evidence, [c.args[0] for c in sleep.call_args_list]
+        return evidence, waits(sleep)
 
     def test_a_transient_failure_then_a_listing_reads_the_verdict(self) -> None:
         for error in self.TRANSIENT:
@@ -4564,7 +4559,7 @@ class AListingOfManyPagesReadsWhole(unittest.TestCase):
             pages = ve.Reader(REPO, "main", now=NOW)._read_listing()
         self.assertEqual([p["artifacts"][0]["id"] for p in pages], [1, 2, 3])
         self.assertEqual(len(sent), 5)
-        self.assertEqual([c.args[0] for c in sleep.call_args_list], [2.0])
+        self.assertEqual(waits(sleep), [2.0])
 
 
 class TheWholeListingTimeoutGrowsWithItsPages(unittest.TestCase):
@@ -4593,17 +4588,11 @@ class TheWholeListingTimeoutGrowsWithItsPages(unittest.TestCase):
     ) -> None:
         fake = passing()
         fake.live_total = 29_301
-        out = io.StringIO()
         with (
             mock.patch.object(policy, "pull_request", return_value=pull()),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            contextlib.redirect_stdout(out),
         ):
-            ve.main(
-                ["evidence", "--base-sha", EARLIER, "--repo", REPO, str(PR), HEAD],
-                now=NOW,
-            )
-        report = json.loads(out.getvalue())
+            report = printed_report(self, evidence_argv())
         self.assertEqual(report["refusal"], "verify:unreadable")
         self.assertIn(
             "29301 artifacts in 294 pages need 301 s for a whole listing and its "
@@ -4726,17 +4715,10 @@ def verify_cap_env(reads: int = 1) -> dict[str, str]:
 class TheListingBuildsOnASavedOne(unittest.TestCase):
     def setUp(self) -> None:
         pin_config(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.saved = pathlib.Path(tmp.name, "verify-listing.json")
+        root = temp_env(self, BABYSIT_VERIFY_LISTING="verify-listing.json")
+        self.saved = root / "verify-listing.json"
         self.failed = pathlib.Path(f"{self.saved}{ve.FAILED_LISTING_SUFFIX}")
         for patcher in (
-            mock.patch.dict(
-                "os.environ",
-                {
-                    "BABYSIT_VERIFY_LISTING": str(self.saved),
-                },
-            ),
             mock.patch.object(ve, "_wall_clock", side_effect=lambda: LISTED_AT),
             mock.patch.object(ve, "LISTING_PAGE_SIZE", 2),
         ):
@@ -4823,8 +4805,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertIsNone(evidence.refusal)
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900])
+        self.assertEqual(saved_ids(self.saved), [1000, 900])
 
     def test_a_carried_entry_the_pages_no_longer_hold_is_dropped(self) -> None:
         self.write_saved(self.base)
@@ -4835,8 +4816,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertIsNone(evidence.refusal)
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1050, 900, 800, 700])
+        self.assertEqual(saved_ids(self.saved), [1050, 900, 800, 700])
 
     def tail(self, *expiring: tuple[int, int]) -> list[dict[str, Any]]:
         soon = dict(expiring)
@@ -4866,8 +4846,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
         self.assertEqual(fake.pages(), 2)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900, 800, 700, 600, 400, 300])
+        self.assertEqual(saved_ids(self.saved), [1000, 900, 800, 700, 600, 400, 300])
 
     def test_an_early_deletion_out_of_expiry_order_is_read_again(self) -> None:
         base = self.tail((500, 30), (400, 20))
@@ -4877,8 +4856,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
         self.assertEqual(fake.pages(), 3)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900, 800, 700, 600, 500, 300])
+        self.assertEqual(saved_ids(self.saved), [1000, 900, 800, 700, 600, 500, 300])
 
     def test_a_fail_a_forged_carry_drops_beside_an_early_deletion_counts(
         self,
@@ -4892,8 +4870,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:earlier-fail")
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900, 800, 700, 600, 450, 300])
+        self.assertEqual(saved_ids(self.saved), [1000, 900, 800, 700, 600, 450, 300])
 
     def test_a_failed_read_of_the_pages_near_expiry_lists_every_page(self) -> None:
         base = self.tail((500, 30), (400, 40))
@@ -4909,8 +4886,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         reader, evidence = self.judge(fake, page)
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(fake.full_listings(), 1)
-        waits = [c.args[0] for c in self.sleep.call_args_list]
-        self.assertEqual(waits, list(ve.LISTING_WAITS) * 2)
+        self.assertEqual(waits(self.sleep), list(ve.LISTING_WAITS) * 2)
         self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertIn("could not be checked against", evidence.detail or "")
         self.assertFalse(self.failed.exists())
@@ -5087,9 +5063,10 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:fail", evidence.detail)
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0])
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1100, 1000, 900, 800, 700, 600, 400, 300])
+        self.assertEqual(waits(self.sleep), [15.0])
+        self.assertEqual(
+            saved_ids(self.saved), [1100, 1000, 900, 800, 700, 600, 400, 300]
+        )
 
     def test_an_over_count_left_short_by_a_skip_is_read_again_after_a_wait(
         self,
@@ -5103,7 +5080,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:fail", evidence.detail)
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0])
+        self.assertEqual(waits(self.sleep), [15.0])
         overcount = pathlib.Path(f"{self.saved}{ve.OVERCOUNT_FALLBACK_SUFFIX}")
         self.assertFalse(overcount.exists())
         self.assertFalse(self.failed.exists())
@@ -5135,7 +5112,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:fail", evidence.detail)
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0])
+        self.assertEqual(waits(self.sleep), [15.0])
 
     def test_a_skip_the_caps_left_cannot_read_again_takes_a_whole_listing(
         self,
@@ -5221,7 +5198,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:earlier-fail")
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual((fake.pages(), fake.full_listings()), (3 + 1, 1))
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0, 30.0])
+        self.assertEqual(waits(self.sleep), [15.0, 30.0])
 
     def test_a_caller_that_skips_the_waits_lists_every_page_after_one_miss(
         self,
@@ -5243,7 +5220,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
             "os.environ", {"BABYSIT_VERIFY_NO_INCREMENTAL_WAITS": "true"}
         ):
             self.judge(self.fake(fail))
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0, 30.0])
+        self.assertEqual(waits(self.sleep), [15.0, 30.0])
 
     def verify_cap_read(
         self, reads: int = 1
@@ -5264,7 +5241,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertIsNone(evidence.refusal, evidence.detail)
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual((fake.pages(), fake.full_listings()), (2, 0))
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0])
+        self.assertEqual(waits(self.sleep), [15.0])
 
     def test_a_miss_that_outlasts_the_waits_still_refuses_for_the_caller_limit(
         self,
@@ -5273,7 +5250,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertTrue(evidence.detail.startswith(ve.DEADLINE_UNREADABLE))
         self.assertEqual((fake.pages(), fake.full_listings()), (3, 0))
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0, 30.0])
+        self.assertEqual(waits(self.sleep), [15.0, 30.0])
 
     def test_a_read_after_a_refusal_for_the_caller_limit_takes_no_waits(self) -> None:
         _, evidence, fake = self.verify_cap_read(reads=2)
@@ -5354,7 +5331,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
                 self.assertEqual(evidence.refusal, "verify:fail")
                 self.assertEqual(reader.listing_mode, "incremental")
                 self.assertEqual((fake.pages(), fake.full_listings()), (3, 0))
-                self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [2.0])
+                self.assertEqual(waits(self.sleep), [2.0])
 
     def test_a_page_cut_short_every_time_lists_every_page(self) -> None:
         failure = subprocess.CompletedProcess([], 1, "", "unexpected end of JSON input")
@@ -5362,7 +5339,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:fail")
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(fake.full_listings(), 1)
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [2.0, 4.0])
+        self.assertEqual(waits(self.sleep), [2.0, 4.0])
 
     def test_a_count_off_once_is_read_again_on_the_same_base(self) -> None:
         self.write_saved(self.base)
@@ -5402,7 +5379,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
     def test_a_miss_that_outlasts_one_read_is_read_again_after_a_wait(self) -> None:
         fake, _ = self.misses_then_reads(2)
         self.assertEqual((fake.pages(), fake.full_listings()), (6, 0))
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0, 30.0])
+        self.assertEqual(waits(self.sleep), [15.0, 30.0])
 
     def test_each_miss_prints_its_counts_on_stderr(self) -> None:
         _, stderr = self.misses_then_reads(1)
@@ -5440,7 +5417,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
             fake = self.fake(dated(named(HEAD, "fail"), 2, 1100, LISTED_AT))
             fake.live_total = len(self.base) + 2
             reader, _ = self.judge(fake)
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [15.0])
+        self.assertEqual(waits(self.sleep), [15.0])
         self.assertEqual(reader.listing_mode, "full")
 
     def test_a_live_count_no_listing_can_hold_refuses(self) -> None:
@@ -5480,8 +5457,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(reader.listing_mode, "incremental")
         self.assertEqual(fake.full_listings(), 0)
         self.assertFalse(self.failed.exists())
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1100, 1000, 900, 800, 700, 650])
+        self.assertEqual(saved_ids(self.saved), [1100, 1000, 900, 800, 700, 650])
 
     def test_a_count_the_pages_near_expiry_miss_takes_one_whole_listing_a_job(
         self,
@@ -5603,7 +5579,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         _, evidence = self.judge(fake, page)
         self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertIn("could not be checked against", evidence.detail)
-        self.assertEqual([c.args[0] for c in self.sleep.call_args_list], [2.0])
+        self.assertEqual(waits(self.sleep), [2.0])
         self.assertTrue(self.failed.exists())
 
     def test_a_whole_listing_lost_to_a_5xx_is_not_noted_for_the_job(self) -> None:
@@ -5752,8 +5728,7 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:fail")
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(fake.full_listings(), 1)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900, 850, 800, 700])
+        self.assertEqual(saved_ids(self.saved), [1000, 900, 850, 800, 700])
 
     def test_an_undated_carried_entry_is_kept_below_the_new_pages(self) -> None:
         fail = self.undated(named(HEAD, "fail"), 2, 850)
@@ -5799,15 +5774,9 @@ class TheListingBuildsOnASavedOne(unittest.TestCase):
 
 class AWholeListingMustHoldTheLiveCount(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.saved = pathlib.Path(tmp.name, "verify-listing.json")
-        for patcher in (
-            mock.patch.dict("os.environ", {"BABYSIT_VERIFY_LISTING": str(self.saved)}),
-            mock.patch.object(ve, "LISTING_PAGE_SIZE", 1),
-        ):
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        root = temp_env(self, BABYSIT_VERIFY_LISTING="verify-listing.json")
+        self.saved = root / "verify-listing.json"
+        self.enterContext(mock.patch.object(ve, "LISTING_PAGE_SIZE", 1))
 
     @staticmethod
     def fake() -> FakeGitHub:
@@ -5824,7 +5793,7 @@ class AWholeListingMustHoldTheLiveCount(unittest.TestCase):
         self.assertEqual(evidence.refusal, "verify:earlier-fail")
         self.assertEqual(listings(fake), 2)
         self.assertEqual(
-            sorted(a["id"] for a in json.loads(self.saved.read_text())["artifacts"]),
+            sorted(saved_ids(self.saved)),
             [20, 50],
         )
 
@@ -5849,8 +5818,7 @@ class AWholeListingMustHoldTheLiveCount(unittest.TestCase):
         evidence = read(fake)
         self.assertEqual(evidence.refusal, "verify:earlier-fail")
         self.assertEqual(fake.full_listings(), 1)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(sorted(ids), [20, 50])
+        self.assertEqual(sorted(saved_ids(self.saved)), [20, 50])
 
     def test_the_refresh_before_an_allow_holds_the_live_count_too(self) -> None:
         fake = self.fake()
@@ -5912,8 +5880,7 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(fake.full_listings(), 1)
         self.assertEqual(len(self.by_id(fake)), 1)
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900, 800, 700, 650])
+        self.assertEqual(saved_ids(self.saved), [1000, 900, 800, 700, 650])
 
     def test_a_stale_carry_whose_early_deletion_hides_a_missed_fail(self) -> None:
         self.write_saved([*self.base, self.entry(600, timedelta(minutes=30))])
@@ -5923,12 +5890,10 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
         self.assertEqual(reader.listing_mode, "full")
         self.assertEqual(fake.full_listings(), 1)
         self.assertEqual(len(self.by_id(fake)), ve.INCREMENTAL_READS)
-        waits = [c.args[0] for c in self.sleep.call_args_list]
-        self.assertEqual(waits, list(ve.INCREMENTAL_WAITS))
+        self.assertEqual(waits(self.sleep), list(ve.INCREMENTAL_WAITS))
         overcount = pathlib.Path(f"{self.saved}{ve.OVERCOUNT_FALLBACK_SUFFIX}")
         self.assertFalse(overcount.exists())
-        ids = [a["id"] for a in json.loads(self.saved.read_text())["artifacts"]]
-        self.assertEqual(ids, [1000, 900, 800, 750, 700])
+        self.assertEqual(saved_ids(self.saved), [1000, 900, 800, 750, 700])
 
     def test_a_top_up_left_short_reads_another_whole_listing(self) -> None:
         fake = self.skipped(850)
@@ -5946,8 +5911,7 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
             reader, evidence = self.judge(fake)
         self.assertEqual(evidence.refusal, "verify:earlier-fail", evidence.detail)
         self.assertEqual(reader.listing_mode, "full")
-        waits = [c.args[0] for c in self.sleep.call_args_list]
-        self.assertEqual(waits, list(ve.INCREMENTAL_WAITS))
+        self.assertEqual(waits(self.sleep), list(ve.INCREMENTAL_WAITS))
         self.assertEqual(reader._near_expiry_reads, 1)
         self.assertFalse(self.failed.exists())
 
@@ -5958,8 +5922,7 @@ class AnExactCountChecksItsEntriesNearExpiry(unittest.TestCase):
         reader, evidence = self.judge(fake)
         self.assertEqual(evidence.refusal, "verify:earlier-fail", evidence.detail)
         self.assertEqual(reader.listing_mode, "full")
-        waits = [c.args[0] for c in self.sleep.call_args_list]
-        self.assertEqual(waits, list(ve.INCREMENTAL_WAITS))
+        self.assertEqual(waits(self.sleep), list(ve.INCREMENTAL_WAITS))
         self.assertEqual(reader._near_expiry_reads, 1)
         self.assertEqual(self.by_id(fake), [])
 
@@ -6095,15 +6058,18 @@ def changed(path: str, additions: int = 1) -> unattended.ChangedFile:
     )
 
 
+LANE_CONFIG = policy.PipelineConfig(
+    unattended.BASE, "C2", "pr-merge", unattended.IDENTITY, 200,
+    (".github/**",), "c2-mechanical", require_verifier_verdict=True,
+)  # fmt: skip
+
+
 class LaneRequiresAVerdict(unattended.Unattended):
     lane = unattended.LaneMode.lane
 
     def setUp(self) -> None:
         super().setUp()
-        self.config = policy.PipelineConfig(
-            unattended.BASE, "C2", "pr-merge", unattended.IDENTITY, 200,
-            (".github/**",), "c2-mechanical", require_verifier_verdict=True,
-        )  # fmt: skip
+        self.config = LANE_CONFIG
         self.opt_in_recheck = "not-lane-authored-or-opted-in"
         self.promotion = policy.Promotion(None, "resolver-failed")
         self.kill = []
@@ -6253,16 +6219,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
     def test_a_rerun_writes_no_second_label_or_comment(self) -> None:
         self.verdicts[unattended.PR] = evidence("verify:untrusted-spec")
         self.pr_labels = [{"name": "needs-human"}]
-        self.comments = [
-            {
-                "id": 90,
-                "user": {"login": unattended.IDENTITY, "type": "Bot"},
-                "created_at": "2026-10-12T10:00:00Z",
-                "body": merge.verify_escalation_body(
-                    "verify:untrusted-spec", unattended.HEAD
-                ),
-            }
-        ]
+        self.comments = [self.escalation_comment()]
         _, out = self.lane()
         self.assertEqual(self.escalation_writes(), [])
         self.assertEqual(
@@ -6690,23 +6647,17 @@ class TheConfigKey(unittest.TestCase):
 class TheSweepKeepsTheListingBound(unattended.Unattended):
     def setUp(self) -> None:
         super().setUp()
-        self.config = policy.PipelineConfig(
-            unattended.BASE, "C2", "pr-merge", unattended.IDENTITY, 200,
-            (".github/**",), "c2-mechanical", require_verifier_verdict=True,
-        )  # fmt: skip
+        self.config = LANE_CONFIG
         self.opt_in_recheck = "not-lane-authored-or-opted-in"
         self.promotion = policy.Promotion(None, "resolver-failed")
         self.kill = []
         self.flight = policy.InFlight(False, "identity-entry-queued:#5")
         self.queued = [unattended.PR, 5]
         self.clock = datetime(2026, 10, 18, 12, 0, tzinfo=UTC)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        path = str(pathlib.Path(tmp.name, "run.json"))
+        temp_env(self, BABYSIT_RUN_CACHE="run.json")
         self.reads: list[int] = []
         listed = self.clock - timedelta(seconds=90)
         for patcher in (
-            mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": path}),
             mock.patch.object(ve.run_cache, "now", side_effect=lambda: self.clock),
             mock.patch.object(
                 ve.Reader,
@@ -6923,8 +6874,7 @@ class ACorruptArchiveIsAnUnreadableRecord(unittest.TestCase):
         return good[:header] + b"\xff" * 8 + good[header + 8 :]
 
     def test_it_refuses_and_is_not_downloaded_again_in_the_run(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
+        temp_env(self, BABYSIT_RUN_CACHE="run.json")
         name = named(UNRELATED, "fail", 98)
         fake = passing(artifact(name, 3), runs={3: run(3)})
         fake.records[name] = record(
@@ -6938,25 +6888,16 @@ class ACorruptArchiveIsAnUnreadableRecord(unittest.TestCase):
                 return subprocess.CompletedProcess(args, 0, bad, "")
             return fake(args, **kwargs)
 
-        cache = {"BABYSIT_RUN_CACHE": str(pathlib.Path(tmp.name, "run.json"))}
-        with mock.patch.dict("os.environ", cache):
-            for _ in range(2):
-                with mock.patch.object(postmerge, "gh_capture", side_effect=answer):
-                    evidence = ve.Reader(REPO, "main", now=NOW).evidence(
-                        PR, HEAD, pull()
-                    )
-                self.assertEqual(evidence.refusal, "verify:unreadable")
+        for _ in range(2):
+            with mock.patch.object(postmerge, "gh_capture", side_effect=answer):
+                evidence = ve.Reader(REPO, "main", now=NOW).evidence(PR, HEAD, pull())
+            self.assertEqual(evidence.refusal, "verify:unreadable")
         self.assertEqual(OneRunSharesItsFailRunReads.downloads(fake, 3), 1)
 
 
 class AnUnreadableRecordIsSharedForTheRun(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.cache = str(pathlib.Path(tmp.name, "run.json"))
-        patcher = mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": self.cache})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.cache = str(temp_env(self, BABYSIT_RUN_CACHE="run.json") / "run.json")
 
     @staticmethod
     def foreign() -> FakeGitHub:
@@ -7130,9 +7071,7 @@ def keep_head_refs(directory: pathlib.Path, previous: str | None) -> dict[str, A
 
 class TheHeadRefMapDecidesAsTheDownloads(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = pathlib.Path(tmp.name)
+        self.dir = temp_env(self)
 
     def judge(self, tie_created: str, refs_path: str | None) -> tuple[Any, int]:
         fake = EachVerdictIsOneRequest.heads(tie_created)
@@ -7216,18 +7155,9 @@ class TheHeadRefMapDecidesAsTheDownloads(unittest.TestCase):
 
 class TheHeadRefMapCarriesOnlyDownloads(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = pathlib.Path(tmp.name)
-        patcher = mock.patch.dict(
-            "os.environ",
-            {
-                "BABYSIT_RUN_CACHE": str(self.dir / "run.json"),
-                ve.LISTING_ENV: str(self.dir / "listing.json"),
-            },
+        self.dir = temp_env(
+            self, BABYSIT_RUN_CACHE="run.json", BABYSIT_VERIFY_LISTING="listing.json"
         )
-        patcher.start()
-        self.addCleanup(patcher.stop)
 
     def test_the_gate_downloads_become_the_next_map(self) -> None:
         fake = EachVerdictIsOneRequest.heads()
@@ -7260,19 +7190,10 @@ class TheHeadRefMapCarriesOnlyDownloads(unittest.TestCase):
 
 class TheHeadRefMapSparesASweepItsDownloads(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = pathlib.Path(tmp.name)
-        patcher = mock.patch.dict(
-            "os.environ",
-            {
-                "BABYSIT_RUN_CACHE": str(self.dir / "run.json"),
-                ve.LISTING_ENV: str(self.dir / "listing.json"),
-                ve.TOKEN_ENV: "job-token",
-            },
+        self.dir = temp_env(
+            self, BABYSIT_RUN_CACHE="run.json", BABYSIT_VERIFY_LISTING="listing.json"
         )
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        os.environ[ve.TOKEN_ENV] = "job-token"
 
     @staticmethod
     def add_fails(fake: FakeGitHub, runs: range) -> None:
@@ -7369,9 +7290,7 @@ class APrMergeTickListsOnlyBeforeAnAllowOrAKeep(unittest.TestCase):
     GATE_EVERY = timedelta(seconds=20)
 
     def setUp(self) -> None:
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.dir = pathlib.Path(tmp.name)
+        self.dir = temp_env(self)
         self.clock = [self.START]
         self.next_id = 100_000
         fake = FakeGitHub([], {1: run(1)}, {named(HEAD, "pass"): record()})
@@ -7587,17 +7506,13 @@ class EvidenceCommandTest(unittest.TestCase):
             self.assertEqual((number, head, pr), (PR, HEAD, None))
             return evidence
 
-        out = io.StringIO()
-        with (
-            mock.patch.object(ve.Reader, "evidence", judge),
-            contextlib.redirect_stdout(out),
-        ):
-            self.assertEqual(ve.main(argv), 0)
-        return json.loads(out.getvalue()), seen[0]
+        with mock.patch.object(ve.Reader, "evidence", judge):
+            report = printed_report(self, argv, now=None)
+        return report, seen[0]
 
     def test_a_pass_prints_a_null_refusal_under_the_base_cap(self) -> None:
         report, reader = self.run_main(
-            ["evidence", "--base-sha", EARLIER, "--repo", REPO, str(PR), HEAD],
+            evidence_argv(),
             ve.Evidence(None, HEAD, (ve.Verdict(HEAD, "pass", 1),), 0),
         )
         self.assertEqual((report["refusal"], report["head"]), (None, HEAD))
@@ -7608,7 +7523,7 @@ class EvidenceCommandTest(unittest.TestCase):
 
     def test_a_repeated_fail_prints_its_refusal(self) -> None:
         report, _ = self.run_main(
-            ["evidence", "--base-sha", EARLIER, "--repo", REPO, str(PR), HEAD],
+            evidence_argv(),
             ve.Evidence(ve.REPEATED_FAIL, HEAD, (), 0, "fails at 3 heads"),
         )
         self.assertEqual(report["refusal"], ve.REPEATED_FAIL)
@@ -7639,32 +7554,15 @@ class EvidenceCommandTest(unittest.TestCase):
 class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
     def setUp(self) -> None:
         pin_config(self)
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = str(pathlib.Path(tmp.name, "verify-listing.json"))
-        patcher = mock.patch.dict("os.environ", {ve.LISTING_ENV: self.path})
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        root = temp_env(self, BABYSIT_VERIFY_LISTING="verify-listing.json")
+        self.path = str(root / "verify-listing.json")
 
     def cli(self, fake: FakeGitHub, *extra: str) -> dict[str, Any]:
-        out = io.StringIO()
         with (
             mock.patch.object(policy, "pull_request", return_value=pull()),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            contextlib.redirect_stdout(out),
         ):
-            argv = [
-                "evidence",
-                "--base-sha",
-                EARLIER,
-                "--repo",
-                REPO,
-                *extra,
-                str(PR),
-                HEAD,
-            ]
-            self.assertEqual(ve.main(argv, now=NOW), 0)
-        return json.loads(out.getvalue())
+            return printed_report(self, evidence_argv(*extra))
 
     def test_a_pass_on_the_saved_listing_meets_a_fail_uploaded_since(self) -> None:
         self.assertIsNone(self.cli(passing())["refusal"])
@@ -7727,20 +7625,8 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
                 return_value=dataclasses.replace(config, max_verify_fails=main_cap),
             ),
             mock.patch.object(ve.Reader, "evidence", judge),
-            contextlib.redirect_stdout(io.StringIO()),
         ):
-            ve.main(
-                [
-                    "evidence",
-                    "--repo",
-                    REPO,
-                    "--base-sha",
-                    EARLIER,
-                    str(PR),
-                    HEAD,
-                ],
-                now=NOW,
-            )
+            printed_report(self, evidence_argv())
         return seen[0]
 
     def test_main_raising_the_cap_does_not_raise_it(self) -> None:
@@ -7750,20 +7636,15 @@ class EvidenceCommandReadsAsTheGateDoes(unittest.TestCase):
         self.assertEqual(self.cap(3, 2), 2)
 
     def test_an_unreadable_config_refuses(self) -> None:
-        out = io.StringIO()
         with (
             mock.patch.object(
                 policy_config_read,
                 "read_config_at",
                 side_effect=policy.PolicyReadError("contents 502"),
             ),
-            contextlib.redirect_stdout(out),
         ):
-            ve.main(
-                ["evidence", "--repo", REPO, "--base-sha", EARLIER, str(PR), HEAD],
-                now=NOW,
-            )
-        self.assertEqual(json.loads(out.getvalue())["refusal"], ve.UNREADABLE)
+            report = printed_report(self, evidence_argv())
+        self.assertEqual(report["refusal"], ve.UNREADABLE)
 
 
 class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
@@ -7771,25 +7652,12 @@ class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
         pin_config(self)
 
     def cli(self, fake: FakeGitHub) -> dict[str, Any]:
-        out = io.StringIO()
         with (
             mock.patch.object(policy, "pull_request", return_value=pull()),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
             mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
-            contextlib.redirect_stdout(out),
         ):
-            argv = [
-                "evidence",
-                "--base-sha",
-                EARLIER,
-                "--lane-link",
-                "--repo",
-                REPO,
-                str(PR),
-                HEAD,
-            ]
-            self.assertEqual(ve.main(argv, now=NOW), 0)
-        return json.loads(out.getvalue())
+            return printed_report(self, evidence_argv("--lane-link"))
 
     def refs(self, body: str, **refs: str) -> FakeGitHub:
         fake = passing()
@@ -7935,17 +7803,12 @@ class EvidenceCommandReadsTheLaneLink(unittest.TestCase):
 
     def test_without_the_flag_no_link_is_read(self) -> None:
         fake = self.refs("Refs: #7\nRefs: #8\n")
-        out = io.StringIO()
         with (
             mock.patch.object(policy, "pull_request", return_value=pull()),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            contextlib.redirect_stdout(out),
         ):
-            ve.main(
-                ["evidence", "--base-sha", EARLIER, "--repo", REPO, str(PR), HEAD],
-                now=NOW,
-            )
-        self.assertNotIn("ineligible", json.loads(out.getvalue()))
+            report = printed_report(self, evidence_argv())
+        self.assertNotIn("ineligible", report)
 
 
 LANES_BOT = {"login": "agent-lanes[bot]", "type": "Bot"}
@@ -8102,7 +7965,6 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
         fake = passing()
         if not linked:
             fake.closing, fake.body = [], "No related issue: baseline.\n"
-        out = io.StringIO()
         with (
             mock.patch.object(
                 policy, "pull_request", return_value=pull(user=LANES_BOT)
@@ -8110,23 +7972,19 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
             mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             mock.patch.object(ve, "_native_baseline", return_value=baseline) as judged,
-            mock.patch.object(ve.Reader, "link_refusal", return_value=refusal)
-            if refusal is not None
-            else contextlib.nullcontext(),
+            contextlib.nullcontext()
+            if refusal is None
+            else mock.patch.object(ve.Reader, "link_refusal", return_value=refusal),
             mock.patch.object(
                 ve,
                 "lane_risk_refusal",
                 return_value=("review-path:docs/upstream/**", False, True),
             ),
             mock.patch.object(ve, "lane_queue", return_value={"refusal": None}),
-            contextlib.redirect_stdout(out),
         ):
-            argv = ["evidence", "--base-sha", EARLIER, "--lane-link", *flags]
-            self.assertEqual(
-                ve.main([*argv, "--repo", REPO, str(PR), HEAD], now=NOW), 0
-            )
+            report = printed_report(self, evidence_argv("--lane-link", *flags))
         self.assertEqual(listings(fake), 0)
-        return json.loads(out.getvalue()), judged
+        return report, judged
 
     def test_the_baseline_arms_on_its_risk_score_alone(self) -> None:
         report, _ = self.cli(True, "--lane-reviews", "--rung", "C2")
@@ -8327,8 +8185,7 @@ class AFailJudgedFromADraftRunCountsAsNone(unittest.TestCase):
 
 class OneRunSharesADraftJudgmentReadWhole(unittest.TestCase):
     def setUp(self) -> None:
-        self.dir = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.enterContext(mock.patch.dict(os.environ, {}))
+        self.dir = temp_env(self)
         self.runs = 0
 
     def new_run(self) -> None:
@@ -8433,10 +8290,7 @@ class AStoredDraftJudgmentServesOnlyItsHeadAndRun(unittest.TestCase):
     LATER = 3
 
     def setUp(self) -> None:
-        self.path = pathlib.Path(
-            self.enterContext(tempfile.TemporaryDirectory()), "run.json"
-        )
-        self.enterContext(mock.patch.dict(os.environ, {run_cache.ENV: str(self.path)}))
+        self.path = temp_env(self, BABYSIT_RUN_CACHE="run.json") / "run.json"
         self.fake = draft_race(
             FakeGitHub(
                 [],
@@ -8515,17 +8369,14 @@ class AStoredDraftJudgmentServesOnlyItsHeadAndRun(unittest.TestCase):
 
 class EvidenceCommandTakesWhatTheQueueJobHolds(unittest.TestCase):
     def setUp(self) -> None:
-        tmp = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.pull_path = tmp / "lanes-pull.json"
-        self.env = {ve.LISTING_ENV: str(tmp / "verify-listing.json")}
-        self.enterContext(mock.patch.dict(os.environ, self.env))
+        root = temp_env(self, BABYSIT_VERIFY_LISTING="verify-listing.json")
+        self.pull_path = root / "lanes-pull.json"
         os.environ.pop(run_cache.ENV, None)
         os.environ.pop(policy.DEFAULT_BRANCH_ENV, None)
         os.environ.pop(ve.PULL_ENV, None)
 
     def cli(self, fake: FakeGitHub, env: dict[str, str]) -> tuple[Any, mock.Mock]:
         config = policy.PipelineConfig(MAIN_SHA, "C2", "pr-merge", None, None, (), None)
-        out = io.StringIO()
         live = mock.Mock(return_value=pull())
         with (
             mock.patch.dict(os.environ, env),
@@ -8538,11 +8389,8 @@ class EvidenceCommandTakesWhatTheQueueJobHolds(unittest.TestCase):
             ),
             mock.patch.object(policy, "pull_request", live),
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
-            contextlib.redirect_stdout(out),
         ):
-            argv = ["evidence", "--repo", REPO, "--base-sha", MAIN_SHA, str(PR), HEAD]
-            self.assertEqual(ve.main(argv, now=NOW), 0)
-        return json.loads(out.getvalue()), live
+            return printed_report(self, evidence_argv(base=MAIN_SHA)), live
 
     def write_pull(self, head: str) -> None:
         base = {"ref": "main", "sha": MAIN_SHA, "repo": {"full_name": REPO}}
@@ -8581,46 +8429,17 @@ class EvidenceCommandTakesWhatTheQueueJobHolds(unittest.TestCase):
 
 class FilesAtTheTipFromTheCheckout(unittest.TestCase):
     def setUp(self) -> None:
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.root = temp_env(self)
         actors = {"version": 1, "actors": [MAINTAINER, LANES]}
         (self.root / ve.TRUSTED_ACTORS_PATH).parent.mkdir(parents=True)
         (self.root / ve.TRUSTED_ACTORS_PATH).write_text(json.dumps(actors))
         (self.root / policy.CONFIG_PATH).parent.mkdir(parents=True)
         (self.root / policy.CONFIG_PATH).write_text("merge:\n  rung: C2\n")
-        env = {
-            **os.environ,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-        }
-        for args in (
-            ["init", "-q"],
-            ["add", "-A"],
-            [
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "-c",
-                "commit.gpgsign=false",
-                "commit",
-                "-q",
-                "-m",
-                "tip",
-            ],
-        ):
-            subprocess.run(
-                [_which("git"), "-C", str(self.root), *args], check=True, env=env
-            )
-        self.sha = subprocess.run(
-            [_which("git"), "-C", str(self.root), "rev-parse", "HEAD"],
-            check=True,
-            capture_output=True,
-            text=True,
-            env=env,
-        ).stdout.strip()
-        self.enterContext(
-            mock.patch.dict(os.environ, {policy.CONFIG_CHECKOUT_ENV: str(self.root)})
-        )
+        git(self.root, "init", "-q")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "tip")
+        self.sha = git(self.root, "rev-parse", "HEAD")
+        os.environ[policy.CONFIG_CHECKOUT_ENV] = str(self.root)
         self.reader = ve.Reader(REPO, "main", now=NOW)
 
     def test_the_trusted_list_at_the_checkout_head_reads_no_api(self) -> None:
@@ -8668,10 +8487,7 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
         fake.records[named(HEAD, "pass")] = record(**recorded)
         fake.team_yaml, fake.actors, fake.standards_actors = team, copy, live
         fake.standards_list_changed = changed
-        with (
-            mock.patch.object(policy_standards, "_STANDARDS_SHA", {}),
-            mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}),
-        ):
+        with fresh_standards():
             return read(fake).refusal
 
     def test_a_changed_list_is_stale_and_the_same_list_fresh(self) -> None:
@@ -8721,8 +8537,7 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
                 )
                 fake.standards_list_changed = "2026-10-20T00:00:00Z"
                 with (
-                    mock.patch.object(policy_standards, "_STANDARDS_SHA", {}),
-                    mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}),
+                    fresh_standards(),
                     mock.patch.object(policy, "checkout_lacks", return_value=lacks),
                 ):
                     self.assertEqual(read(fake).refusal, ve.SPEC_CHANGED)
@@ -8738,122 +8553,3 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
         self.assertEqual(
             ve.git_blob(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a"
         )
-
-
-class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
-    PASS_STARTED = "2026-10-10T00:00:00Z"
-
-    def setUp(self) -> None:
-        self.enterContext(mock.patch.object(policy_standards, "_STANDARDS_SHA", {}))
-        self.enterContext(mock.patch.object(policy_standards, "_STANDARDS_TEXT", {}))
-        self.root = pathlib.Path(self.enterContext(tempfile.TemporaryDirectory()))
-        self.env = {
-            **os.environ,
-            "GIT_CONFIG_GLOBAL": os.devnull,
-            "GIT_CONFIG_NOSYSTEM": "1",
-        }
-        self.git("init", "-q")
-        self.commit("2026-10-01T00:00:00Z", list_text=json.dumps(LIST_V1), readme="one")
-
-    def git(self, *args: str, at: str | None = None) -> str:
-        env = {
-            **self.env,
-            **({"GIT_AUTHOR_DATE": at, "GIT_COMMITTER_DATE": at} if at else {}),
-        }
-        return subprocess.run(
-            [
-                _which("git"),
-                "-C",
-                str(self.root),
-                "-c",
-                "user.name=t",
-                "-c",
-                "user.email=t@t",
-                "-c",
-                "commit.gpgsign=false",
-                *args,
-            ],
-            check=True,
-            capture_output=True,
-            text=True,
-            env=env,
-        ).stdout.strip()
-
-    def commit(
-        self, at: str, list_text: str | None = None, readme: str | None = None
-    ) -> None:
-        listed = self.root / policy.STANDARDS_TRUSTED_ACTORS
-        if list_text is not None:
-            listed.parent.mkdir(parents=True, exist_ok=True)
-            listed.write_text(list_text)
-        if readme is not None:
-            (self.root / "README.md").write_text(readme)
-        self.git("add", "-A")
-        self.git("commit", "-q", "-m", "change", at=at)
-
-    def node(self, script: str) -> Any:
-        return json.loads(
-            subprocess.run(
-                [_which("node"), "--input-type=module", "-e", script],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            .stdout.strip()
-            .splitlines()[-1]
-        )
-
-    def judged_blob(self) -> str:
-        listed = self.root / policy.STANDARDS_TRUSTED_ACTORS
-        blob = self.node(
-            f"import {{ readFileSync }} from 'node:fs';"
-            f"import {{ listBlob }} from {json.dumps(TRUSTED_LIB.as_uri())};"
-            f"console.log(JSON.stringify(listBlob(readFileSync({json.dumps(str(listed))}))));"
-        )
-        self.assertEqual(
-            blob, self.git("rev-parse", f"HEAD:{policy.STANDARDS_TRUSTED_ACTORS}")
-        )
-        return blob
-
-    def list_changed(self) -> str:
-        return self.git(
-            "log", "-1", "--format=%cI", "--", policy.STANDARDS_TRUSTED_ACTORS
-        )
-
-    def gate_stale(self, blob: str | None, copy: bool = True) -> bool:
-        fake = passing()
-        fake.records[named(HEAD, "pass")] = record(
-            **({} if blob is None else {"trusted_actors_blob": blob})
-        )
-        live = (self.root / policy.STANDARDS_TRUSTED_ACTORS).read_text()
-        fake.team_yaml, fake.standards_actors = OPTED_IN, json.loads(live)
-        fake.standards_list_changed = self.list_changed()
-        if not copy:
-            fake.actors = None
-        refusal = read(fake).refusal
-        self.assertIn(refusal, (None, ve.SPEC_CHANGED))
-        return refusal == ve.SPEC_CHANGED
-
-    def test_a_list_change_after_the_pass_is_stale(self) -> None:
-        blob = self.judged_blob()
-        self.commit("2026-10-15T00:00:00Z", list_text=json.dumps(LIST_V2))
-        self.assertTrue(self.gate_stale(blob))
-
-    def test_another_standards_file_changed_after_the_pass_is_fresh(
-        self,
-    ) -> None:
-        blob = self.judged_blob()
-        self.commit("2026-10-15T00:00:00Z", readme="two")
-        self.assertFalse(self.gate_stale(blob))
-
-    def test_no_recorded_blob_with_the_copy_there_is_fresh(self) -> None:
-        self.assertFalse(self.gate_stale(None))
-
-    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time(
-        self,
-    ) -> None:
-        self.commit("2026-10-05T00:00:00Z", list_text=json.dumps(LIST_V2))
-        fresh = self.gate_stale(None, copy=False)
-        self.commit("2026-10-20T00:00:00Z", list_text=json.dumps(LIST_V1))
-        stale = self.gate_stale(None, copy=False)
-        self.assertEqual((fresh, stale), (False, True))

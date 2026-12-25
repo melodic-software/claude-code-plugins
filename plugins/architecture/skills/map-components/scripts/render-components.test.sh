@@ -563,12 +563,8 @@ assert_contains "grouping namespace: the AssemblyName fallback nests one deeper"
 
 stale_repo="$TEST_TMPDIR/stale-repo"
 write_proj "$stale_repo/A/A.csproj" '<Project Sdk="Microsoft.NET.Sdk"></Project>'
-git -C "$stale_repo" init --quiet
-git -C "$stale_repo" config user.email "fixture@example.invalid"
-git -C "$stale_repo" config user.name "Fixture"
-git -C "$stale_repo" config commit.gpgsign false
-git -C "$stale_repo" add -A
-GIT_COMMITTER_DATE="2026-09-29T12:00:00Z" git -C "$stale_repo" commit --quiet --no-verify -m fixture
+init_repo "$stale_repo"
+GIT_COMMITTER_DATE="2026-09-29T12:00:00Z" commit_all "$stale_repo"
 mkdir -p "$TEST_TMPDIR/stale-out"
 stale_err="$(bash "$SCRIPT" --graph "$TEST_TMPDIR/layers.json" --out "$TEST_TMPDIR/stale-out" --root "$stale_repo" 2>&1 >/dev/null)"
 assert_equals "stale graph: still exits 0" "$?" "0"

@@ -14,11 +14,6 @@ export XDG_STATE_HOME="$TEST_TMPDIR/state"
 
 # shellcheck source=plugins/harness-ops/lib/test-helpers.sh
 source "${SCRIPT_DIR%/*/*/*}/lib/test-helpers.sh"
-fail() {
-  CASE_NUM=$((CASE_NUM + 1))
-  printf 'FAIL: [%d] %s — expected %q got %q\n' "$CASE_NUM" "$1" "$2" "$3" >&2
-  FAILED=$((FAILED + 1))
-}
 assert_file_exists() { if [[ -f "$2" ]]; then pass "$1"; else fail "$1" "file exists: $2" "absent"; fi; }
 
 make_case() {
@@ -254,6 +249,7 @@ rm -f "$LEGACY_DIR/registry-snapshot.tsv"
 FAKE="$TEST_TMPDIR/fake-plugin"
 mkdir -p "$FAKE/lib" "$FAKE/skills/known-issues/scripts"
 cp "$SCRIPT" "$FAKE/skills/known-issues/scripts/check-all.sh"
+cp "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$FAKE/lib/"
 printf '#!/usr/bin/env bash\necho "ERROR: no hash tool" >&2\nexit 2\n' >"$FAKE/lib/state-key.sh"
 FAKE_OUT=$( (cd "$REPO_A" && CLAUDE_PLUGIN_DATA="$KEY_DATA" bash "$FAKE/skills/known-issues/scripts/check-all.sh" --print-output-dir) 2>&1)
 RC=$?
@@ -297,6 +293,7 @@ assert_eq "a foreign CLAUDE_PLUGIN_DATA gets no directory" "absent" "$([[ -e "$F
 CACHED="$TEST_TMPDIR/cfg/plugins/cache/my.market/harness-ops/1.2.3"
 mkdir -p "$CACHED/lib" "$CACHED/skills/known-issues/scripts"
 cp "$SCRIPT" "$CACHED/skills/known-issues/scripts/check-all.sh"
+cp "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$CACHED/lib/"
 printf '#!/usr/bin/env bash\necho key/1\n' >"$CACHED/lib/state-key.sh"
 CACHED_OUT=$(cd "$REPO_A" && HOME="$TEST_TMPDIR/home" env -u CLAUDE_PLUGIN_DATA bash "$CACHED/skills/known-issues/scripts/check-all.sh" --print-output-dir 2>/dev/null)
 assert_eq "an installed copy falls back to its marketplace-qualified data dir" "$TEST_TMPDIR/home/.claude/plugins/data/harness-ops-my-market/check-all-output/key/1" "$CACHED_OUT"

@@ -3,5 +3,3 @@
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
 plugins/harness-ops/schemas/harness-ops.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/harness-ops/skills/audit-performance/reference/windows-token-leak.md	melodic-software/claude-code-plugins	2	names this marketplace's own repository (install, issue target or example)
-plugins/harness-ops/skills/changelog/context/decisions.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc
-plugins/harness-ops/skills/changelog/context/read-actions.md	melodic-software/claude-code-plugins	1	raw link to this marketplace's own published doc

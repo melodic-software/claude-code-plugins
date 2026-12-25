@@ -99,8 +99,8 @@ against the npm tarball the lockfile pins. `mmdc` stays the optional path to sta
   bare code paste), or `never` (render the recommended form without asking). A
   `/config` picker offers these three values; any other is reported and treated as `auto`.
 - **`hosted_canvas`** (`userConfig`, string, default `allow`; also the `hosted_canvas` key of a
-  repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
-  `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
+  repository's `config/visualization.yaml` or `docs/conventions/visualization.yaml`, and of the
+  gitignored personal override `config/visualization.local.yaml` or `docs/conventions/visualization.local.yaml`). Whether diagram content may go to a canvas server
   reached over the network: `allow` or `deny`. `deny` from any layer wins.
 - **`diagram_target`** (`userConfig`, string, default `auto`; also the `diagram_target` key of a
   repository's `docs/conventions/visualization.yaml` and of the gitignored personal override
@@ -186,7 +186,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

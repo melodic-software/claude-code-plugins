@@ -6,13 +6,16 @@ import {
   expandBundleManifestWithParts,
   FALLBACK_MANIFEST_PATH,
   LEGACY_PARTS_PATH,
+  PRIMARY_MANIFEST_DIR,
   PRIMARY_MANIFEST_PATH,
   PRIMARY_PARTS_PATH,
   parseBundleManifest,
   parseBundleParts,
   renderPrintManifest,
   resolveManifestPath,
+  resolveManifestPaths,
   resolvePartsPath,
+  resolvePrimaryManifestPaths,
 } from "./bundle-manifest.ts";
 
 describe("resolveManifestPath and resolvePartsPath", () => {
@@ -39,6 +42,41 @@ describe("resolveManifestPath and resolvePartsPath", () => {
       resolvePartsPath(() => false),
       null,
     );
+  });
+
+  it("discovers sorted scripts/plugin-bundles.d/*.txt files and ignores non-txt or nested entries", () => {
+    const dirFiles = [
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/README.md`,
+      `${PRIMARY_MANIFEST_DIR}/nested/sub.txt`,
+    ];
+    const exists = (p: string) => p === PRIMARY_MANIFEST_DIR || p === FALLBACK_MANIFEST_PATH;
+    const listFiles = (dir: string) => (dir === PRIMARY_MANIFEST_DIR ? dirFiles : []);
+    assert.deepEqual(resolvePrimaryManifestPaths(exists, listFiles), [
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+    ]);
+    assert.equal(resolveManifestPath(exists, listFiles), `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`);
+    assert.deepEqual(resolveManifestPaths(exists, listFiles), [
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+      FALLBACK_MANIFEST_PATH,
+    ]);
+
+    const existsBoth = (p: string) =>
+      p === PRIMARY_MANIFEST_PATH || p === PRIMARY_MANIFEST_DIR || p === FALLBACK_MANIFEST_PATH;
+    assert.deepEqual(resolvePrimaryManifestPaths(existsBoth, listFiles), [
+      PRIMARY_MANIFEST_PATH,
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+    ]);
+    assert.deepEqual(resolveManifestPaths(existsBoth, listFiles), [
+      PRIMARY_MANIFEST_PATH,
+      `${PRIMARY_MANIFEST_DIR}/a-contracts.txt`,
+      `${PRIMARY_MANIFEST_DIR}/z-shell.txt`,
+      FALLBACK_MANIFEST_PATH,
+    ]);
   });
 });
 
@@ -103,16 +141,11 @@ describe("parseBundleManifest", () => {
     );
     assert.throws(
       () =>
-        parseBundleManifest(
-          "lib/a.sh plugins/alpha/lib/a.sh\nlib/b.sh plugins/alpha/lib/a.sh\n",
-        ),
+        parseBundleManifest("lib/a.sh plugins/alpha/lib/a.sh\nlib/b.sh plugins/alpha/lib/a.sh\n"),
       /duplicate destination/u,
     );
     assert.throws(
-      () =>
-        parseBundleManifest(
-          "plugins/alpha/lib/a.sh plugins/alpha/lib/a.sh\n",
-        ),
+      () => parseBundleManifest("plugins/alpha/lib/a.sh plugins/alpha/lib/a.sh\n"),
       /canonical and destination must differ/u,
     );
     assert.throws(
@@ -165,15 +198,15 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
       [
         "lib/prerequisites.mjs plugins/actionlint/scripts/prerequisites.mjs",
         "lib/prerequisites.mjs plugins/spelling/scripts/prerequisites.mjs",
-        "docs/contracts/ecosystem-resolution/generic-resolution.md plugins/actionlint/reference/ecosystem-resolution.md",
-        "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/source-control/reference/ecosystem-org-record.sh",
+        "lib/org-standards.sh plugins/actionlint/lib/org-standards.sh",
+        "lib/org-standards-checkout.sh plugins/source-control/lib/org-standards-checkout.sh",
       ].join("\n"),
     );
     const parts = parseBundleParts(
       [
         "# Companion parts",
         "lib/prerequisites.mjs lib/prerequisites-manifest.mjs # inline note",
-        "docs/contracts/ecosystem-resolution/generic-resolution.md\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+        "lib/org-standards.sh\tlib/org-standards-checkout.sh",
       ].join("\r\n"),
       PRIMARY_PARTS_PATH,
     );
@@ -184,17 +217,17 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
       "actionlint",
       "spelling",
     ]);
-    assert.deepEqual(
-      expanded.pluginsByCanonical.get("docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"),
-      ["actionlint", "source-control"],
-    );
+    assert.deepEqual(expanded.pluginsByCanonical.get("lib/org-standards-checkout.sh"), [
+      "actionlint",
+      "source-control",
+    ]);
     assert.equal(
       expanded.canonicalByDestination.get("plugins/actionlint/scripts/prerequisites-manifest.mjs"),
       "lib/prerequisites-manifest.mjs",
     );
     assert.equal(
-      expanded.canonicalByDestination.get("plugins/actionlint/reference/ecosystem-org-record.sh"),
-      "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+      expanded.canonicalByDestination.get("plugins/actionlint/lib/org-standards-checkout.sh"),
+      "lib/org-standards-checkout.sh",
     );
     assert.equal(
       expanded.byPlugin
@@ -211,11 +244,11 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
         "src\tlib/prerequisites-manifest.mjs",
         "copy\tplugins/actionlint/scripts/prerequisites-manifest.mjs",
         "copy\tplugins/spelling/scripts/prerequisites-manifest.mjs",
-        "src\tdocs/contracts/ecosystem-resolution/generic-resolution.md",
-        "copy\tplugins/actionlint/reference/ecosystem-resolution.md",
-        "src\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
-        "copy\tplugins/actionlint/reference/ecosystem-org-record.sh",
-        "copy\tplugins/source-control/reference/ecosystem-org-record.sh",
+        "src\tlib/org-standards.sh",
+        "copy\tplugins/actionlint/lib/org-standards.sh",
+        "src\tlib/org-standards-checkout.sh",
+        "copy\tplugins/actionlint/lib/org-standards-checkout.sh",
+        "copy\tplugins/source-control/lib/org-standards-checkout.sh",
         "",
       ].join("\n"),
     );

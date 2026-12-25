@@ -15,7 +15,7 @@ import time
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
-from typing import Any, TypeGuard, cast
+from typing import Any, TypeGuard, TypeVar, cast
 
 import redact
 import session_record
@@ -80,21 +80,10 @@ MODULES = (
     "transcript_ingest",
     "transcript_run",
 )
-MESSAGE_KINDS = frozenset(
-    {
-        "hello",
-        "record",
-        "carried_over",
-        "v1",
-        "history_prompt",
-        "listing",
-        "diag",
-        "gap",
-    }
-)
 DATA_KINDS = frozenset(
     {"hello", "record", "carried_over", "v1", "history_prompt", "listing"}
 )
+MESSAGE_KINDS = DATA_KINDS | {"diag", "gap"}
 SESSION_KINDS = frozenset({"record", "carried_over"})
 HISTORY_KEY = re.compile(r"[0-9a-f]{16}")
 GAP_KINDS = frozenset(
@@ -214,6 +203,19 @@ def manifest(args: dict) -> bytes:
     )
 
 
+ConfigT = TypeVar("ConfigT")
+
+
+def _one_config(
+    make: Callable[..., ConfigT], config: ConfigT | None, kwargs: dict[str, Any]
+) -> ConfigT:
+    if config is None:
+        return make(**kwargs)
+    if kwargs:
+        raise TypeError("pass either config or keyword arguments, not both")
+    return config
+
+
 @dataclass(frozen=True)
 class RemoteReadConfig:
     fingerprints: Iterable[dict] = ()
@@ -229,12 +231,7 @@ def read_remote(
     config: RemoteReadConfig | None = None,
     **kwargs: Any,
 ) -> RemoteRead:
-    if config is not None:
-        if kwargs:
-            raise TypeError("pass either config or keyword arguments, not both")
-        cfg = config
-    else:
-        cfg = RemoteReadConfig(**kwargs)
+    cfg = _one_config(RemoteReadConfig, config, kwargs)
     fingerprints = cfg.fingerprints
     options = cfg.options
     data_dir = cfg.data_dir
@@ -287,7 +284,7 @@ def read_remote(
         elif "fault" in outcome or "error" in outcome:
             _kill(child)
         try:
-            result.returncode = child.wait(timeout=_remaining(deadline))
+            child.wait(timeout=_remaining(deadline))
         except subprocess.TimeoutExpired:
             expired = True
             _kill(child)
@@ -379,7 +376,7 @@ def _feed(stdin, payload: bytes) -> None:
     try:
         stdin.write(payload)
         stdin.close()
-    except (BrokenPipeError, OSError):
+    except OSError:
         pass
 
 
@@ -401,15 +398,18 @@ def _parse_session_msg(
     return None
 
 
+def _is_session_pair(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and len(value) == 2
+        and _safe_segment(value[0])
+        and _safe_session_id(value[1])
+    )
+
+
 def _parse_listing_msg(message: dict[str, Any], result: RemoteRead) -> str | None:
     gone, unlisted = message.get("gone"), message.get("unlisted")
-    if not isinstance(gone, list) or not all(
-        isinstance(s, list)
-        and len(s) == 2
-        and _safe_segment(s[0])
-        and _safe_session_id(s[1])
-        for s in gone
-    ):
+    if not isinstance(gone, list) or not all(_is_session_pair(s) for s in gone):
         return "a listing whose gone sessions are not (segment, session_id) pairs"
     if not isinstance(unlisted, list) or not all(_safe_segment(s) for s in unlisted):
         return "a listing whose unlisted projects are not segments"
@@ -422,13 +422,7 @@ def _parse_v1_msg(message: dict[str, Any], result: RemoteRead) -> str | None:
     if (
         not all(_is_count(message.get(name)) for name in V1_TALLY)
         or not isinstance(keys, list)
-        or not all(
-            isinstance(k, list)
-            and len(k) == 2
-            and _safe_segment(k[0])
-            and _safe_session_id(k[1])
-            for k in keys
-        )
+        or not all(_is_session_pair(k) for k in keys)
     ):
         return "a v1 tally whose counts are not counts or whose rebuild keys are not (segment, session_id) pairs"
     if not isinstance(entries, list) or not all(
@@ -544,11 +538,7 @@ def cleanup_period_days(config_dir: Path) -> int | None:
     if not isinstance(settings, dict) or "cleanupPeriodDays" not in settings:
         return DEFAULT_CLEANUP_DAYS
     days = settings["cleanupPeriodDays"]
-    return (
-        days
-        if isinstance(days, int) and not isinstance(days, bool) and days >= 1
-        else None
-    )
+    return days if _is_days(days) else None
 
 
 def _known(stream) -> tuple[dict[tuple[str, str], tuple[dict, dict]], str | None]:
@@ -575,6 +565,9 @@ HELLO_FIELDS: dict[str, Callable[[Path], object]] = {
     "config_dir": str,
     "cc_version": lambda _config_dir: cc_version(),
     "cleanup_period_days": cleanup_period_days,
+    "mounted_platform": lambda config_dir: session_record.mounted_platform(
+        config_dir, local_platform()
+    ),
 }
 
 
@@ -583,9 +576,6 @@ def remote_main(header: dict, data: dict[str, bytes], stream) -> None:
     args = header.get("args") or {}
     config_dir = Path(str(args.get("config_dir", ""))).expanduser()
     hello = {key: report(config_dir) for key, report in HELLO_FIELDS.items()}
-    hello["mounted_platform"] = session_record.mounted_platform(
-        config_dir, str(hello["platform"])
-    )
     _emit({"kind": "hello", "protocol": PROTOCOL, **hello})
     args = {**args, "cutoff": _floored_cutoff(args, hello["cleanup_period_days"])}
     counts: dict = {
@@ -732,12 +722,7 @@ def run(
     config: RunConfig | None = None,
     **kwargs: Any,
 ) -> RunResult:
-    if config is not None:
-        if kwargs:
-            raise TypeError("pass either config or keyword arguments, not both")
-        cfg = config
-    else:
-        cfg = RunConfig(**kwargs)
+    cfg = _one_config(RunConfig, config, kwargs)
     store_dir = cfg.store_dir
     retry_argv = cfg.retry_argv
     retention_days = cfg.retention_days
@@ -756,8 +741,9 @@ def run(
         raise ValueError("pass lock_name as run()'s own parameter, not inside options")
     started = time.time()
     diagnostics_dir = Path(store_dir) / DIAGNOSTICS_DIR
-    peaks = _prior_peaks(diagnostics_dir)
-    cleanup = last_cleanup_days(diagnostics_dir)
+    prior = list(_prior_sources(diagnostics_dir))
+    peaks = _prior_peaks(prior)
+    cleanup = _last_cleanup(prior)
     wanted = None if only is None else set(only)
     warnings = [
         f"the retry names {name!r}, which no source has"
@@ -864,9 +850,7 @@ def _source_diag(
         "host": entry.host,
         "platform": entry.platform,
         "remote": entry.via is not None,
-        "reported": {
-            key: hello.get(key) for key in (*HELLO_FIELDS, "mounted_platform")
-        },
+        "reported": {key: hello.get(key) for key in HELLO_FIELDS},
         "provenance": stamped,
         "duration_s": round(elapsed, 3),
         "lock": end.get("lock"),
@@ -890,7 +874,7 @@ def _is_count(value: object) -> TypeGuard[int]:
     return isinstance(value, int) and not isinstance(value, bool) and value >= 0
 
 
-def _prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict]]:
+def _prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict[str, Any]]]:
     for _path, record in read_diagnostics(diagnostics_dir):
         sources = record.get("sources")
         for source in sources if isinstance(sources, list) else ():
@@ -898,18 +882,22 @@ def _prior_sources(diagnostics_dir: Path) -> Iterable[tuple[str, dict]]:
                 yield str(record.get("started_at") or ""), source
 
 
-def _prior_peaks(diagnostics_dir: Path) -> dict[str, int]:
+def _prior_peaks(prior: Iterable[tuple[str, dict[str, Any]]]) -> dict[str, int]:
     peaks: dict[str, int] = {}
-    for _started, source in _prior_sources(diagnostics_dir):
+    for _started, source in prior:
         name, peak = source["name"], source.get("peak_rss")
-        if isinstance(peak, int) and not isinstance(peak, bool) and peak > 0:
+        if _is_count(peak) and peak > 0:
             peaks[name] = max(peaks.get(name, 0), peak)
     return peaks
 
 
 def last_cleanup_days(diagnostics_dir: str | Path) -> dict[str, int]:
+    return _last_cleanup(_prior_sources(Path(diagnostics_dir)))
+
+
+def _last_cleanup(prior: Iterable[tuple[str, dict[str, Any]]]) -> dict[str, int]:
     latest: dict[str, tuple[str, int]] = {}
-    for started, source in _prior_sources(Path(diagnostics_dir)):
+    for started, source in prior:
         reported = source.get("reported")
         days = (
             reported.get("cleanup_period_days") if isinstance(reported, dict) else None

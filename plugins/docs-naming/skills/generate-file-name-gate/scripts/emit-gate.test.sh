@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/source-control.yaml
+# test-scope: config/source-control.yaml
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES
@@ -34,6 +34,26 @@ emit() {
   bash "$SUT" --root "$root" --config "$root.json" "$@" 2>&1
 }
 
+write_files() {
+  local dir="$1" f
+  shift
+  for f in "$@"; do
+    mkdir -p "$(dirname "$dir/$f")"
+    printf 'x\n' >"$dir/$f"
+  done
+}
+
+consumer_repo() {
+  local dir="$TEST_TMPDIR/consumer-$CASES-$RANDOM" checker="$1/scripts/check-file-names.sh"
+  shift
+  write_files "$dir" "$@"
+  mkdir -p "$dir/scripts"
+  cp "$checker" "$dir/scripts/"
+  git init -q "$dir"
+  git -C "$dir" add -A >/dev/null
+  printf '%s' "$dir"
+}
+
 root="$(gate_fixture)"
 out="$(emit "$root")"
 rc=$?
@@ -56,16 +76,7 @@ assert_lacks "the emitted checker carries no plugin path" \
 assert_lacks "nor a plugin root" \
   "$(cat "$root/scripts/check-file-names.sh")" "CLAUDE_PLUGIN_ROOT"
 
-clean="$TEST_TMPDIR/clean-$RANDOM"
-mkdir -p "$clean/docs" "$clean/scripts"
-printf '# ok\n' >"$clean/docs/conforming-name.md"
-cp "$root/scripts/check-file-names.sh" "$clean/scripts/"
-git init -q "$clean"
-git -C "$clean" config user.email fixture@example.invalid
-git -C "$clean" config user.name Fixture
-git -C "$clean" config commit.gpgsign false
-git -C "$clean" add -A >/dev/null
-git -C "$clean" commit -qm clean >/dev/null
+clean="$(consumer_repo "$root" docs/conforming-name.md)"
 
 stdout="$(bash "$clean/scripts/check-file-names.sh" --check 2>"$TEST_TMPDIR/e1")"
 rc=$?
@@ -73,7 +84,7 @@ assert_eq "a clean fixture exits 0" "0" "$rc"
 assert_contains "the statement is on stdout" "$stdout" "every tracked file under"
 assert_eq "and stderr is empty" "" "$(cat "$TEST_TMPDIR/e1")"
 
-printf '# bad\n' >"$clean/docs/NEW-FILE.md"
+write_files "$clean" docs/NEW-FILE.md
 git -C "$clean" add -A >/dev/null
 stdout="$(bash "$clean/scripts/check-file-names.sh" --check 2>"$TEST_TMPDIR/e2")"
 rc=$?
@@ -104,16 +115,13 @@ if command -v shellcheck >/dev/null 2>&1; then
     exit 2
   }
   RC_FILE="$(bash "$_repo_root/lib/org-standards.sh" dir --root "$_repo_root" 2>/dev/null)/.shellcheckrc"
-  sc_args=(-x)
   if [[ ! -f "$RC_FILE" && -n "${CI:-}${STANDARDS_DIR:-}" ]]; then
     assert_eq "the standards org layer's .shellcheckrc is readable where CI or STANDARDS_DIR says it must be" "readable" "unreadable"
-  elif [[ -f "$RC_FILE" ]] && grep -q -- '--rcfile' < <(shellcheck --help 2>&1); then
-    sc_args+=("--rcfile=$RC_FILE")
-    sc="$(shellcheck "${sc_args[@]}" "$root/scripts/check-file-names.sh" "$root/scripts/check-file-names.test.sh" 2>&1)"
-    assert_eq "shellcheck is clean on the emitted pair under this repo's rcfile" "" "$sc"
-  elif [[ -f "$RC_FILE" ]]; then
+  elif [[ -f "$RC_FILE" ]] && ! grep -q -- '--rcfile' < <(shellcheck --help 2>&1); then
     printf 'SKIP: shellcheck has no --rcfile, so the repo rcfile cannot be applied\n'
   else
+    sc_args=(-x)
+    [[ -f "$RC_FILE" ]] && sc_args+=("--rcfile=$RC_FILE")
     sc="$(shellcheck "${sc_args[@]}" "$root/scripts/check-file-names.sh" "$root/scripts/check-file-names.test.sh" 2>&1)"
     assert_eq "shellcheck is clean on the emitted pair under this repo's rcfile" "" "$sc"
   fi
@@ -127,25 +135,14 @@ out="$(emit "$root" --rule)"
 assert_contains "a root object emits" "$out" "EMITTED	scripts/check-file-names.sh"
 assert_contains "the rule lists the root's extension glob" "$(cat "$root/.claude/rules/file-names.md")" "paths: docs/**, **/*.[mM][dD]"
 
-scoped="$TEST_TMPDIR/scoped-$RANDOM"
-mkdir -p "$scoped/scripts" "$scoped/docs/fixtures" "$scoped/tools/fixtures"
-cp "$root/scripts/check-file-names.sh" "$scoped/scripts/"
-for f in docs/conforming-name.md tools/Other_File.txt tools/fixtures/Kept_Name.md README.md; do
-  printf 'x\n' >"$scoped/$f"
-done
-git init -q "$scoped"
-git -C "$scoped" config user.email fixture@example.invalid
-git -C "$scoped" config user.name Fixture
-git -C "$scoped" config commit.gpgsign false
-git -C "$scoped" add -A >/dev/null
-git -C "$scoped" commit -qm scoped >/dev/null
+scoped="$(consumer_repo "$root" docs/conforming-name.md tools/Other_File.txt \
+  tools/fixtures/Kept_Name.md README.md)"
 out="$(bash "$scoped/scripts/check-file-names.sh" --check 2>&1)"
 assert_eq "an exempt path and an unclaimed extension pass" "0" "$?"
 assert_contains "the clean line labels the extension filter" "$out" "under docs, . (*.md) is"
 
-for f in tools/Notes_Here.md tools/LOUD.MD docs/fixtures/Judged_Name.md tools/fixtures/kept_name.md; do
-  printf 'x\n' >"$scoped/$f"
-done
+write_files "$scoped" tools/Notes_Here.md tools/LOUD.MD docs/fixtures/Judged_Name.md \
+  tools/fixtures/kept_name.md
 git -C "$scoped" add -A >/dev/null
 out="$(bash "$scoped/scripts/check-file-names.sh" --check 2>&1)"
 assert_eq "markdown outside docs is judged" "1" "$?"
@@ -171,14 +168,8 @@ for ex in '**/zzz/**' '**/fixtures/**'; do
   root="$(gate_fixture)"
   edit_json "$root" --arg ex "$ex" '.file_names.roots += [{"path": "tools", "extensions": ["md"], "exempt_paths": [$ex]}]'
   emit "$root" >/dev/null
-  nested="$TEST_TMPDIR/nested-$RANDOM"
-  mkdir -p "$nested/scripts" "$nested/tools/fixtures" "$nested/docs"
-  cp "$root/scripts/check-file-names.sh" "$nested/scripts/"
-  for f in docs/conforming-name.md tools/Notes_Here.md tools/fixtures/Kept_Name.md; do
-    printf 'x\n' >"$nested/$f"
-  done
-  git init -q "$nested"
-  git -C "$nested" add -A >/dev/null
+  nested="$(consumer_repo "$root" docs/conforming-name.md tools/Notes_Here.md \
+    tools/fixtures/Kept_Name.md)"
   out="$(bash "$nested/scripts/check-file-names.sh" --check 2>&1)"
   assert_contains "a nested root still judges its offender ($ex)" "$out" "tools/Notes_Here.md: basename"
   if [[ "$ex" == '**/zzz/**' ]]; then
@@ -294,14 +285,7 @@ assert_eq "and running the emitted suite executes no command substitution" "no" 
 root="$(gate_fixture)"
 cfgfile="$(hostile "$root" '.file_names.rule = $v' '100%s-percent-kebab')"
 bash "$SUT" --root "$root" --config "$cfgfile" >/dev/null 2>&1
-pct="$TEST_TMPDIR/pct-$RANDOM"
-mkdir -p "$pct/docs" "$pct/scripts"
-printf '# ok\n' >"$pct/docs/conforming-name.md"
-cp "$root/scripts/check-file-names.sh" "$pct/scripts/"
-git init -q "$pct"
-git -C "$pct" config user.email fixture@example.invalid
-git -C "$pct" config user.name Fixture
-git -C "$pct" add -A >/dev/null
+pct="$(consumer_repo "$root" docs/conforming-name.md)"
 out="$(bash "$pct/scripts/check-file-names.sh" --check 2>&1)"
 assert_contains "a percent in the rule name reaches the message intact" "$out" "100%s-percent-kebab"
 

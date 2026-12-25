@@ -58,17 +58,20 @@ RUN_URL = f"https://github.com/{REPO}/actions/runs"
 AGAIN = "The post-merge check found this failure again: "
 
 
-_NO_HOST_CLONE = mock.patch.object(
-    policy_history, "_history_checkouts", return_value=[]
+_NO_HOST_CLONE = tuple(
+    mock.patch.object(module, "_history_checkouts", return_value=[])
+    for module in (policy_history, pm.policy)
 )
 
 
 def setUpModule() -> None:
-    _NO_HOST_CLONE.start()
+    for patcher in _NO_HOST_CLONE:
+        patcher.start()
 
 
 def tearDownModule() -> None:
-    _NO_HOST_CLONE.stop()
+    for patcher in _NO_HOST_CLONE:
+        patcher.stop()
 
 
 def human(actor: Any) -> bool:
@@ -86,12 +89,12 @@ def merged_pr(**overrides: Any) -> dict[str, Any]:
     return pr
 
 
+def enqueue(actor: Any, enqueuer: Any, at: str = "2026-10-12T09:50:00Z") -> dict:
+    return {"createdAt": at, "actor": actor, "enqueuer": enqueuer}
+
+
 def enqueued_by(actor: Any, enqueuer: Any) -> dict[str, Any]:
-    return {
-        "nodes": [
-            {"createdAt": "2026-10-12T09:50:00Z", "actor": actor, "enqueuer": enqueuer}
-        ]
-    }
+    return {"nodes": [enqueue(actor, enqueuer)]}
 
 
 def identity_merge(**overrides: Any) -> dict[str, Any]:
@@ -168,9 +171,9 @@ def failure_annotation(title: str = "") -> dict[str, Any]:
     return {
         "annotation_level": "failure",
         "title": title,
-        "message": "Process completed with exit code 1."
-        if not title
-        else "Hygiene check finished with outcome: failure.",
+        "message": "Hygiene check finished with outcome: failure."
+        if title
+        else "Process completed with exit code 1.",
     }
 
 
@@ -184,6 +187,29 @@ def armed_pull(
         "author": author,
         "autoMergeRequest": request,
     }
+
+
+def queue_entry(enqueuer: Any, pr_id: str, number: int) -> dict[str, Any]:
+    return {"enqueuer": enqueuer, "pullRequest": {"id": pr_id, "number": number}}
+
+
+def demotion_marker(signal: str, sha: str = MERGE_SHA) -> str:
+    return f"<!-- babysit-merge-demotion sha={sha} signal={signal} -->"
+
+
+def filed_record(
+    number: int, body: str, *, state: str | None = None, login: str = IDENTITY
+) -> dict[str, Any]:
+    record = {"number": number, "body": body, "user": {"login": login}}
+    return record if state is None else record | {"state": state}
+
+
+def run_report(*argv: str, identity: str = IDENTITY) -> tuple[int, dict[str, Any]]:
+    out = io.StringIO()
+    args = ["--repo", REPO, "--agent-identity", identity, "--since", SINCE.isoformat()]
+    with contextlib.redirect_stdout(out):
+        code = pm.main([*args, *argv])
+    return code, json.loads(out.getvalue())
 
 
 def completed(
@@ -248,6 +274,21 @@ class FakeGh:
     def add_runs(self, workflow: str, event: str, *runs: dict[str, Any]) -> None:
         self.runs.setdefault((workflow, event), []).extend(runs)
 
+    def dispatched(self, *runs: dict[str, Any]) -> None:
+        self.add_runs("pr-require-checks.yml", "workflow_dispatch", *runs)
+
+    def scheduled(self, *runs: dict[str, Any]) -> None:
+        self.add_runs("pr-require-checks.yml", "schedule", *runs)
+
+    def canaries(self, *runs: dict[str, Any]) -> None:
+        self.add_runs("post-merge-detect-silent-revert.yml", "push", *runs)
+
+    def rerun(self, first: dict[str, Any], **second: Any) -> None:
+        self.attempts[(first["id"], 1)] = first
+        self.add_runs(
+            "pr-require-checks.yml", first["event"], first | {"run_attempt": 2} | second
+        )
+
     def writes(self) -> list[list[str]]:
         return [c for c in self.calls if self._is_write(c)]
 
@@ -307,16 +348,15 @@ class FakeGh:
             status = self.workflow_status[workflow]
             reason = "Not Found" if status == 404 else "Error"
             return completed(returncode=1, stderr=f"gh: {reason} (HTTP {status})")
-        event = endpoint.split("event=")[1].split("&")[0]
+        query = dict(parse_qsl(endpoint.split("?", 1)[1]))
+        event = query["event"]
         runs = self.runs.get((workflow, event), [])
-        if "head_sha=" in endpoint:
-            sha = endpoint.split("head_sha=")[1].split("&")[0]
+        if "head_sha" in query:
             runs = [
                 r
                 for r in runs + self.unlisted.get((workflow, event), [])
-                if r["head_sha"] == sha
+                if r["head_sha"] == query["head_sha"]
             ]
-        query = dict(parse_qsl(endpoint.split("?", 1)[1]))
         if "created" in query:
             runs = [r for r in runs if created_in(r["created_at"], query["created"])]
         total = self.total_counts.get((workflow, event), len(runs))
@@ -401,11 +441,9 @@ class FakeGh:
                 {"status": "ahead" if head in self.descendants else "diverged"}
             )
         if endpoint.startswith(f"repos/{REPO}/commits?"):
-            from urllib.parse import parse_qs, urlsplit
-
-            query = parse_qs(urlsplit(endpoint).query)
-            since = query.get("since", [""])[0]
-            until = query.get("until", ["9999"])[0]
+            query = dict(parse_qsl(endpoint.split("?", 1)[1]))
+            since = query.get("since", "")
+            until = query.get("until", "9999")
             return completed(
                 [
                     [
@@ -431,16 +469,14 @@ class FakeGh:
         if "-X" in args and args[args.index("-X") + 1] == "PATCH":
             return completed({"state": "open"})
         if endpoint.startswith(f"repos/{REPO}/issues?"):
-            creator = endpoint.split("creator=")[1].split("&")[0]
-            state = endpoint.split("state=")[1].split("&")[0]
-            from urllib.parse import unquote
-
+            query = dict(parse_qsl(endpoint.split("?", 1)[1]))
+            creator, state = query["creator"], query["state"]
             return completed(
                 [
                     [
                         i
                         for i in self.issues
-                        if i["user"]["login"] == unquote(creator)
+                        if i["user"]["login"] == creator
                         and (state == "all" or i.get("state") == state)
                     ]
                 ]
@@ -551,8 +587,11 @@ class CheckCase(unittest.TestCase):
         pm._default_branches.clear()
         self.addCleanup(pm._default_branches.clear)
         self.gh = FakeGh()
+        self.patch_gh(self.gh)
+
+    def patch_gh(self, fake: FakeGh) -> None:
         for module in (pm, policy_gh):
-            patcher = mock.patch.object(module, "gh_capture", self.gh)
+            patcher = mock.patch.object(module, "gh_capture", fake)
             patcher.start()
             self.addCleanup(patcher.stop)
 
@@ -562,20 +601,29 @@ class CheckCase(unittest.TestCase):
         now: datetime | None = None,
         pinned: str | None = HEAD_SHA,
         pin_hold: bool = True,
+        **extra: Any,
     ) -> PostMergeVerdict:
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=now or datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda _merge: pinned,
-            pin_hold=pin_hold,
-        )
+        request = {
+            "agent_identity": IDENTITY,
+            "is_human": human,
+            "merged_since": SINCE,
+            "now": now or datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
+            "pinned_sha": lambda _merge: pinned,
+            "pin_hold": pin_hold,
+        }
+        return pm.check(REPO, **request | extra)
+
+    def run_main(self, *argv: str) -> tuple[int, dict[str, Any]]:
+        with mock.patch.object(pm, "_default_is_human", return_value=human):
+            return run_report(*argv)
 
     def all_green(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(canary_run(21))
+
+    def canary_failure(self) -> None:
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(canary_run(21, "failure"))
 
     def numbers(self, verdict: pm.PostMergeVerdict) -> list[int]:
         return [m.merge.number for m in verdict.merges]
@@ -767,7 +815,7 @@ class Verification(CheckCase):
         self.assertTrue(verdict.ok)
 
     def test_non_identity_enqueue_with_no_dispatch_run_stays_unverified(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         self.assertFalse(self.check(pinned=None).merges[0].verified)
 
     def test_read_back_mismatch_is_a_failure(self) -> None:
@@ -796,25 +844,21 @@ class Verification(CheckCase):
         self.assertEqual(verdict.failures, ())
 
     def test_dispatch_run_by_another_actor_does_not_verify(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer")),
+        self.gh.dispatched(
+            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer"))
         )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         self.assertFalse(self.check().merges[0].verified)
 
     def test_dispatch_run_by_a_user_named_like_the_app_slug_does_not_verify(
         self,
     ) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
+        self.gh.dispatched(
             dispatch_run(
                 11, actor=by("agent-lanes"), triggering_actor=by("agent-lanes")
-            ),
+            )
         )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         verdict = self.check()
         self.assertFalse(verdict.merges[0].verified)
         self.assertTrue(verdict.needs_dispatch)
@@ -822,18 +866,12 @@ class Verification(CheckCase):
     def test_rerun_by_a_user_named_like_the_app_slug_does_not_clear_a_red_run(
         self,
     ) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(
-                11,
-                run_attempt=2,
-                conclusion="success",
-                triggering_actor=by("agent-lanes"),
-            ),
+        self.gh.canaries(canary_run(21))
+        self.gh.rerun(
+            dispatch_run(11, "failure"),
+            conclusion="success",
+            triggering_actor=by("agent-lanes"),
         )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, conclusion="failure")
         verdict = self.check()
         self.assertEqual([f.signal for f in verdict.failures], ["dispatch"])
         self.assertFalse(verdict.merges[0].verified)
@@ -845,16 +883,12 @@ class Verification(CheckCase):
         self.assertFalse(self.check(pinned=OTHER_SHA).failures)
 
     def test_dispatch_run_on_a_sha_without_the_merge_does_not_verify(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, head_sha=OTHER_SHA),
-        )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.dispatched(dispatch_run(11, head_sha=OTHER_SHA))
+        self.gh.canaries(canary_run(21))
         self.assertFalse(self.check().merges[0].verified)
 
     def test_no_dispatch_run_within_six_hours_is_a_failure(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         before = self.check(now=datetime(2026, 10, 12, 15, 59, tzinfo=UTC))
         self.assertEqual(before.failures, ())
         after = self.check(now=datetime(2026, 10, 12, 16, 1, tzinfo=UTC))
@@ -865,12 +899,10 @@ class Verification(CheckCase):
     ) -> None:
         self.all_green()
         self.assertIsNone(self.check().report()["outstandingSince"])
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
+        self.gh.canaries(
             canary_run(
                 20, conclusion=None, status="queued", created_at="2026-10-12T10:00:10Z"
-            ),
+            )
         )
         verdict = self.check()
         self.assertTrue(verdict.merges[0].verified)
@@ -879,14 +911,8 @@ class Verification(CheckCase):
         )
 
     def test_the_report_records_the_runs_it_listed_finished(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, updated_at="2026-10-12T10:20:00Z"),
-        )
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
+        self.gh.dispatched(dispatch_run(11, updated_at="2026-10-12T10:20:00Z"))
+        self.gh.canaries(
             canary_run(21, updated_at="2026-10-12T10:02:00Z"),
             canary_run(
                 20,
@@ -905,41 +931,26 @@ class Verification(CheckCase):
         self,
     ) -> None:
         self.gh.merged = [identity_merge()]
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
+        self.gh.canaries(canary_run(21))
+        self.gh.dispatched(
             dispatch_run(
                 11,
                 conclusion=None,
                 status="in_progress",
                 updated_at="2026-10-12T10:06:00Z",
-            ),
+            )
         )
-        verdict = pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda _merge: HEAD_SHA,
-            lane_merges_only=True,
-        )
+        verdict = self.check(lane_merges_only=True)
         self.assertTrue(verdict.readable)
         self.assertNotIn("11", verdict.report()["judgedRuns"])
 
     def test_red_canary_is_a_failure(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
+        self.canary_failure()
         self.assertEqual([f.signal for f in self.check().failures], ["canary"])
 
     def test_red_run_after_verification_does_not_count_against_the_merge(self) -> None:
         self.all_green()
-        self.gh.add_runs("pr-require-checks.yml", "schedule", schedule_run(31))
+        self.gh.scheduled(schedule_run(31))
         verdict = self.check(now=datetime(2026, 10, 12, 17, 0, tzinfo=UTC))
         self.assertTrue(verdict.merges[0].verified)
         self.assertEqual(verdict.reruns, ())
@@ -967,14 +978,7 @@ class NativeAutoMerge(CheckCase):
         def no_pin_read(merge: Any) -> str | None:
             raise AssertionError(f"read the pin of #{merge.number}")
 
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=now or self.LATE,
-            pinned_sha=no_pin_read,
-        )
+        return self.check(now=now or self.LATE, pinned_sha=no_pin_read)
 
     def test_a_native_merge_verifies_without_a_pin_past_the_deadline(self) -> None:
         self.all_green()
@@ -997,7 +1001,7 @@ class NativeAutoMerge(CheckCase):
         self.assertTrue(verdict.merges[0].verified)
 
     def test_a_native_merge_with_no_dispatch_run_asks_for_one(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         verdict = self.check_unpinned(datetime(2026, 10, 12, 11, 0, tzinfo=UTC))
         self.assertEqual(verdict.merges[0].pending, ("dispatch-run-pending",))
         self.assertTrue(verdict.needs_dispatch)
@@ -1016,13 +1020,8 @@ class NativeAutoMerge(CheckCase):
         self.assertTrue(verdict.merges[0].verified)
 
     def test_a_red_main_after_a_native_merge_demotes(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, "failure", run_attempt=2, triggering_actor=by(IDENTITY)),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, conclusion="failure")
+        self.gh.canaries(canary_run(21))
+        self.gh.rerun(dispatch_run(11, "failure"))
         verdict = self.check_unpinned()
         self.assertEqual(
             [(f.signal, f.merge.number) for f in verdict.failures], [("dispatch", 7001)]
@@ -1030,12 +1029,7 @@ class NativeAutoMerge(CheckCase):
         self.assertFalse(verdict.ok)
 
     def test_a_red_canary_after_a_native_merge_demotes(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
+        self.canary_failure()
         self.assertEqual([f.signal for f in self.check_unpinned().failures], ["canary"])
 
     def test_a_gate_merge_still_fails_its_read_back_past_the_deadline(self) -> None:
@@ -1105,10 +1099,6 @@ PARENT_SHA = "6" * 40
 PIPELINE = "docs/conventions/pr-pipeline.yaml"
 
 
-def enqueue(actor: Any, enqueuer: Any, at: str = "2026-10-12T09:50:00Z") -> dict:
-    return {"createdAt": at, "actor": actor, "enqueuer": enqueuer}
-
-
 def immediate_enqueue(
     *enqueues: dict[str, Any], earlier: bool = False, **overrides: Any
 ) -> dict[str, Any]:
@@ -1148,14 +1138,7 @@ class ImmediateEnqueueNativeArm(CheckCase):
             self.pin_reads.append(merge.number)
             return pin
 
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=now or self.LATE,
-            pinned_sha=pin_read,
-        )
+        return self.check(now=now or self.LATE, pinned_sha=pin_read)
 
     def read_back_failures(self) -> list[str]:
         return [f.signal for f in self.check(pinned=None, now=self.LATE).failures]
@@ -1323,10 +1306,8 @@ class RunsOffTheBranch(CheckCase):
 
     def test_a_red_schedule_run_off_the_branch_is_not_charged(self) -> None:
         self.all_green()
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(31, head_sha=FORK_SHA, created_at="2026-10-12T10:02:00Z"),
+        self.gh.scheduled(
+            schedule_run(31, head_sha=FORK_SHA, created_at="2026-10-12T10:02:00Z")
         )
         verdict = self.check()
         self.assertEqual(verdict.failures, ())
@@ -1335,20 +1316,12 @@ class RunsOffTheBranch(CheckCase):
 
     def test_a_red_canary_off_the_branch_is_not_charged(self) -> None:
         self.all_green()
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(22, conclusion="failure", head_sha=FORK_SHA),
-        )
+        self.gh.canaries(canary_run(22, conclusion="failure", head_sha=FORK_SHA))
         self.assertEqual(self.check().failures, ())
 
     def test_a_green_dispatch_off_the_branch_does_not_verify(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, head_sha=FORK_SHA),
-        )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.dispatched(dispatch_run(11, head_sha=FORK_SHA))
+        self.gh.canaries(canary_run(21))
         verdict = self.check()
         self.assertFalse(verdict.merges[0].verified)
         self.assertTrue(verdict.needs_dispatch)
@@ -1359,7 +1332,7 @@ class DroppedDispatchListing(CheckCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
 
     def unlisted_lane_dispatch(self) -> None:
         self.gh.unlisted[("pr-require-checks.yml", "workflow_dispatch")] = [
@@ -1376,22 +1349,7 @@ class DroppedDispatchListing(CheckCase):
 
     def test_a_dropped_run_files_no_record_under_remediate(self) -> None:
         self.unlisted_lane_dispatch()
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                    "--remediate",
-                ]
-            )
+        code, _ = self.run_main("--remediate")
         self.assertEqual(code, 3)
         self.assertNotIn(
             f"repos/{REPO}/issues", [w[3] for w in self.gh.writes() if len(w) > 3]
@@ -1677,27 +1635,12 @@ class DroppedDispatchListing(CheckCase):
         self,
     ) -> None:
         self.red_canary_listing(1000)
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                    "--remediate",
-                ]
-            )
+        code, _ = self.run_main("--remediate")
         self.assertEqual(code, 3)
         self.assertEqual(self.gh.writes(), [])
 
     def test_a_short_listing_claiming_past_the_cap_is_unreadable(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.gh.runs[("post-merge-detect-silent-revert.yml", "push")] = [
             canary_run(21 + i) for i in range(50)
         ]
@@ -1707,7 +1650,7 @@ class DroppedDispatchListing(CheckCase):
         self.assertIn("total_count 1500", verdict.reason)
 
     def test_a_listing_under_the_search_cap_and_short_is_unreadable(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.gh.runs[("post-merge-detect-silent-revert.yml", "push")] = [
             canary_run(21 + i) for i in range(40)
         ]
@@ -1723,14 +1666,14 @@ class DroppedDispatchListing(CheckCase):
         self.assertEqual(verdict.failures, ())
 
     def test_a_listing_short_of_its_total_count_is_unreadable(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.gh.total_counts[("pr-require-checks.yml", "workflow_dispatch")] = 2
         verdict = self.check()
         self.assertFalse(verdict.readable)
         self.assertIn("total_count", verdict.reason)
 
     def test_a_listing_matching_its_total_count_reads(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.gh.total_counts[("pr-require-checks.yml", "workflow_dispatch")] = 1
         verdict = self.check()
         self.assertTrue(verdict.readable)
@@ -1740,31 +1683,20 @@ class DroppedDispatchListing(CheckCase):
 class Attribution(CheckCase):
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
 
     def test_red_schedule_run_needs_one_rerun_before_it_demotes(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(31, created_at="2026-10-12T10:30:00Z"),
-        )
+        self.gh.scheduled(schedule_run(31, created_at="2026-10-12T10:30:00Z"))
         verdict = self.check()
         self.assertEqual(verdict.failures, ())
         self.assertEqual([r.run_id for r in verdict.reruns], [31])
         self.assertFalse(verdict.merges[0].verified)
 
     def test_red_again_after_the_rerun_demotes(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(
-                31,
-                run_attempt=2,
-                triggering_actor=by(IDENTITY),
-                created_at="2026-10-12T10:30:00Z",
-            ),
+        self.gh.rerun(
+            schedule_run(31, created_at="2026-10-12T10:30:00Z"),
+            triggering_actor=by(IDENTITY),
         )
-        self.gh.attempts[(31, 1)] = schedule_run(31, created_at="2026-10-12T10:30:00Z")
         verdict = self.check()
         self.assertEqual(
             [(f.signal, f.merge.number) for f in verdict.failures], [("schedule", 7001)]
@@ -1772,12 +1704,7 @@ class Attribution(CheckCase):
         self.assertEqual(verdict.failures[0].run_url, f"{RUN_URL}/31/attempts/2")
 
     def test_green_on_the_rerun_records_a_flake_and_no_failure(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, run_attempt=2, conclusion="success"),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, conclusion="failure")
+        self.gh.rerun(dispatch_run(11, "failure"), conclusion="success")
         verdict = self.check()
         self.assertEqual(verdict.failures, ())
         self.assertEqual(
@@ -1786,17 +1713,11 @@ class Attribution(CheckCase):
         self.assertTrue(verdict.merges[0].verified)
 
     def test_a_rerun_the_wrapper_did_not_trigger_does_not_clear_a_red_run(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(
-                11,
-                run_attempt=2,
-                conclusion="success",
-                triggering_actor=by("maintainer"),
-            ),
+        self.gh.rerun(
+            dispatch_run(11, "failure"),
+            conclusion="success",
+            triggering_actor=by("maintainer"),
         )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, conclusion="failure")
         self.assertEqual([f.signal for f in self.check().failures], ["dispatch"])
 
 
@@ -1806,35 +1727,24 @@ class Baseline(CheckCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
 
     def red_after_merge(self, *jobs: dict[str, Any]) -> None:
         after = "2026-10-12T10:30:00Z"
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(
-                31, run_attempt=2, triggering_actor=by(IDENTITY), created_at=after
-            ),
-        )
-        self.gh.attempts[(31, 1)] = schedule_run(31, created_at=after)
+        self.gh.rerun(schedule_run(31, created_at=after), triggering_actor=by(IDENTITY))
         if jobs:
             self.gh.jobs[(31, 2)] = list(jobs)
 
     def before_merge(self, conclusion: str, *jobs: dict[str, Any]) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(30, conclusion, head_sha=HEAD_SHA, created_at=self.BEFORE),
+        self.gh.scheduled(
+            schedule_run(30, conclusion, head_sha=HEAD_SHA, created_at=self.BEFORE)
         )
         if jobs:
             self.gh.jobs[(30, 1)] = list(jobs)
 
     def test_a_baseline_run_on_a_commit_not_on_main_is_ignored(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(30, "failure", head_sha=FORK_SHA, created_at=self.BEFORE),
+        self.gh.scheduled(
+            schedule_run(30, "failure", head_sha=FORK_SHA, created_at=self.BEFORE)
         )
         self.gh.jobs[(30, 1)] = [failed_job(301, "Test Bash", "Run the bash tests")]
         self.red_after_merge(failed_job(312, "Test Bash", "Run the bash tests"))
@@ -1853,23 +1763,14 @@ class Baseline(CheckCase):
         bash = failed_job(301, "Test Bash", "Run the bash tests")
         self.before_merge(baseline, *([bash] if baseline == "failure" else []))
         at = "2026-10-12T10:02:00Z"
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(
-                31, run_attempt=2, triggering_actor=by(IDENTITY), created_at=at
-            ),
-        )
-        self.gh.attempts[(31, 1)] = schedule_run(31, created_at=at)
+        self.gh.rerun(schedule_run(31, created_at=at), triggering_actor=by(IDENTITY))
         self.gh.jobs[(31, 2)] = [failed_job(312, "Test Bash", "Run the bash tests")]
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
 
     def passed_on_newer_commit(self) -> None:
         self.gh.descendants.add(TIP_SHA)
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(12, head_sha=TIP_SHA, created_at="2026-10-12T10:10:00Z"),
+        self.gh.dispatched(
+            dispatch_run(12, head_sha=TIP_SHA, created_at="2026-10-12T10:10:00Z")
         )
 
     def idle_report_refusal(self, verdict: pm.PostMergeVerdict) -> str | None:
@@ -1960,12 +1861,7 @@ class Baseline(CheckCase):
 
     def test_a_dispatch_run_compares_with_dispatch_runs_not_schedule_runs(self) -> None:
         self.before_merge("failure", failed_job(301, "Test Bash", "Run the bash tests"))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, "failure", run_attempt=2),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, "failure")
+        self.gh.rerun(dispatch_run(11, "failure"))
         self.assertEqual([f.signal for f in self.check().failures], ["dispatch"])
 
     def gitleaks_red(self, job_id: int, *more: dict[str, Any]) -> list[dict[str, Any]]:
@@ -2060,13 +1956,10 @@ class Baseline(CheckCase):
         self.assertEqual([f.signal for f in self.check().failures], ["schedule"])
 
     def test_a_dispatch_run_red_only_on_pre_existing_checks_verifies(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(10, "failure", head_sha=HEAD_SHA, created_at=self.BEFORE),
-            dispatch_run(11, "failure", run_attempt=2),
+        self.gh.dispatched(
+            dispatch_run(10, "failure", head_sha=HEAD_SHA, created_at=self.BEFORE)
         )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, "failure")
+        self.gh.rerun(dispatch_run(11, "failure"))
         verdict = self.check()
         self.assertEqual(verdict.failures, ())
         self.assertTrue(verdict.merges[0].verified)
@@ -2077,23 +1970,14 @@ class AlertRerun(CheckCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
 
     def rerun_by_bot(self, conclusion: str, first_actor: dict[str, Any]) -> None:
         after = "2026-10-12T10:30:00Z"
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(
-                31,
-                conclusion,
-                run_attempt=2,
-                triggering_actor=self.BOT,
-                created_at=after,
-            ),
-        )
-        self.gh.attempts[(31, 1)] = schedule_run(
-            31, triggering_actor=first_actor, created_at=after
+        self.gh.rerun(
+            schedule_run(31, triggering_actor=first_actor, created_at=after),
+            conclusion=conclusion,
+            triggering_actor=self.BOT,
         )
 
     def test_a_passing_alert_rerun_is_a_flake(self) -> None:
@@ -2103,10 +1987,8 @@ class AlertRerun(CheckCase):
         self.assertEqual(verdict.flakes, (f"{RUN_URL}/31",))
 
     def test_a_failing_alert_rerun_goes_through_the_baseline(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(30, head_sha=HEAD_SHA, created_at="2026-10-12T09:30:00Z"),
+        self.gh.scheduled(
+            schedule_run(30, head_sha=HEAD_SHA, created_at="2026-10-12T09:30:00Z")
         )
         self.rerun_by_bot("failure", by("maintainer"))
         verdict = self.check()
@@ -2139,21 +2021,11 @@ class AlertRerun(CheckCase):
 class NoFailedJobs(CheckCase):
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         after = "2026-10-12T10:30:00Z"
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(
-                31,
-                "startup_failure",
-                run_attempt=2,
-                triggering_actor=by(IDENTITY),
-                created_at=after,
-            ),
-        )
-        self.gh.attempts[(31, 1)] = schedule_run(
-            31, "startup_failure", created_at=after
+        self.gh.rerun(
+            schedule_run(31, "startup_failure", created_at=after),
+            triggering_actor=by(IDENTITY),
         )
         self.gh.jobs[(31, 2)] = []
 
@@ -2166,15 +2038,13 @@ class NoFailedJobs(CheckCase):
         )
 
     def test_the_same_red_before_the_merge_excuses_it(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
+        self.gh.scheduled(
             schedule_run(
                 30,
                 "startup_failure",
                 head_sha=HEAD_SHA,
                 created_at="2026-10-12T09:30:00Z",
-            ),
+            )
         )
         self.gh.jobs[(30, 1)] = []
         verdict = self.check()
@@ -2183,12 +2053,7 @@ class NoFailedJobs(CheckCase):
 
     def test_a_dispatch_run_with_no_failed_job_does_not_verify(self) -> None:
         self.gh.runs[("pr-require-checks.yml", "schedule")] = []
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, "failure", run_attempt=2),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, "failure")
+        self.gh.rerun(dispatch_run(11, "failure"))
         self.gh.jobs[(11, 2)] = []
         verdict = self.check()
         self.assertFalse(verdict.merges[0].verified)
@@ -2200,10 +2065,8 @@ class ReplacedRuns(CheckCase):
 
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
+        self.gh.canaries(canary_run(21))
+        self.gh.dispatched(
             dispatch_run(
                 self.REPLACED,
                 "cancelled",
@@ -2247,15 +2110,13 @@ class ReplacedRuns(CheckCase):
     def test_a_red_run_past_the_compare_cap_is_not_settled(self) -> None:
         shas = [f"{n:040x}" for n in range(1, 7)]
         self.gh.on_main.update(shas)
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
+        self.gh.dispatched(
             *(
                 dispatch_run(
                     30 + n, head_sha=sha, created_at=f"2026-10-12T10:{6 + n:02d}:00Z"
                 )
                 for n, sha in enumerate(shas)
-            ),
+            )
         )
         compared: list[str] = []
         inside = [False]
@@ -2310,16 +2171,14 @@ class ReplacedRuns(CheckCase):
 
     def test_a_newer_green_schedule_run_settles_whoever_started_it(self) -> None:
         self.gh.runs[("pr-require-checks.yml", "workflow_dispatch")].pop(1)
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
+        self.gh.scheduled(
             schedule_run(
                 12,
                 "success",
                 actor=by("octocat"),
                 triggering_actor=by("octocat"),
                 created_at="2026-10-12T10:05:00Z",
-            ),
+            )
         )
         verdict = self.check()
         self.assertEqual(verdict.reruns, ())
@@ -2357,10 +2216,8 @@ class SettleBudget(CheckCase):
         red, green = f"{0xAA00:040x}", f"{0xBB00:040x}"
         self.gh.descendants.add(red)
         self.gh.on_main.update((red, green))
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
+        self.gh.canaries(canary_run(21))
+        self.gh.dispatched(
             dispatch_run(
                 40, "failure", head_sha=red, created_at="2026-10-12T10:01:00Z"
             ),
@@ -2376,10 +2233,8 @@ class SettleBudget(CheckCase):
         greens = [f"{0xBB00 + n:040x}" for n in range(10)]
         self.gh.descendants.update(reds)
         self.gh.on_main.update(reds + greens)
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
+        self.gh.canaries(canary_run(21))
+        self.gh.dispatched(
             *(
                 dispatch_run(
                     40 + n,
@@ -2492,45 +2347,31 @@ class SharedCompare(CheckCase):
 class DispatchCoverage(CheckCase):
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
 
     def test_unverified_merge_without_a_dispatch_run_needs_one(self) -> None:
         self.assertTrue(self.check().needs_dispatch)
 
     def test_dispatch_run_in_progress_covers_the_merge(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, status="in_progress", conclusion=None),
-        )
+        self.gh.dispatched(dispatch_run(11, status="in_progress", conclusion=None))
         verdict = self.check()
         self.assertFalse(verdict.needs_dispatch)
         self.assertFalse(verdict.merges[0].verified)
 
     def test_red_dispatch_run_covers_the_merge_and_leaves_it_unverified(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, conclusion="failure"),
-        )
+        self.gh.dispatched(dispatch_run(11, conclusion="failure"))
         verdict = self.check()
         self.assertFalse(verdict.needs_dispatch)
         self.assertFalse(verdict.merges[0].verified)
 
     def test_dispatch_run_by_another_actor_does_not_cover(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer")),
+        self.gh.dispatched(
+            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer"))
         )
         self.assertTrue(self.check().needs_dispatch)
 
     def test_dispatch_run_on_a_sha_without_the_merge_does_not_cover(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, head_sha=OTHER_SHA),
-        )
+        self.gh.dispatched(dispatch_run(11, head_sha=OTHER_SHA))
         self.assertTrue(self.check().needs_dispatch)
 
     def test_one_run_on_the_tip_covers_every_earlier_merge(self) -> None:
@@ -2544,17 +2385,13 @@ class DispatchCoverage(CheckCase):
                 mergeCommit={"oid": LATER_SHA},
             ),
         ]
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, created_at="2026-10-12T10:05:00Z"),
-        )
+        self.gh.dispatched(dispatch_run(11, created_at="2026-10-12T10:05:00Z"))
         verdict = self.check()
         self.assertEqual(self.numbers(verdict), [7001, 7002])
         self.assertFalse(verdict.needs_dispatch)
 
     def test_verified_merges_need_no_dispatch(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.assertFalse(self.check().needs_dispatch)
 
     def test_unreadable_verdict_never_needs_dispatch(self) -> None:
@@ -2567,20 +2404,11 @@ class DispatchCoverage(CheckCase):
 class StopUncovered(CheckCase):
     def setUp(self) -> None:
         super().setUp()
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         self.gh.merged = [identity_merge()]
 
     def lane_check(self, **extra: Any) -> pm.PostMergeVerdict:
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda _merge: HEAD_SHA,
-            lane_merges_only=True,
-            **extra,
-        )
+        return self.check(lane_merges_only=True, **extra)
 
     def both(self) -> tuple[pm.PostMergeVerdict, int, int | None, int]:
         verdict = self.lane_check()
@@ -2601,11 +2429,7 @@ class StopUncovered(CheckCase):
         self.assertLess(reads, full)
 
     def test_a_dispatch_run_before_the_merge_does_not_cover_it(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, created_at="2026-10-12T09:59:59Z"),
-        )
+        self.gh.dispatched(dispatch_run(11, created_at="2026-10-12T09:59:59Z"))
         verdict, full, number, reads = self.both()
         self.assertTrue(verdict.needs_dispatch)
         self.assertEqual(number, 7001)
@@ -2622,7 +2446,7 @@ class StopUncovered(CheckCase):
                 mergeCommit={"oid": LATER_SHA},
             ),
         ]
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         verdict, _, number, _ = self.both()
         self.assertTrue(verdict.needs_dispatch)
         self.assertEqual(number, 7002)
@@ -2635,17 +2459,15 @@ class StopUncovered(CheckCase):
         ]:
             with self.subTest(why):
                 self.setUp()
-                self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", listed)
+                self.gh.dispatched(listed)
                 verdict, full, number, reads = self.both()
                 self.assertIsNone(number)
                 self.assertFalse(verdict.needs_dispatch)
                 self.assertEqual(reads, full)
 
     def test_a_run_another_actor_dispatched_is_judged_in_full(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer")),
+        self.gh.dispatched(
+            dispatch_run(11, actor=by("maintainer"), triggering_actor=by("maintainer"))
         )
         verdict, _, number, _ = self.both()
         self.assertIsNone(number)
@@ -2658,20 +2480,14 @@ class StopUncovered(CheckCase):
         ]:
             with self.subTest(why):
                 self.setUp()
-                self.gh.add_runs(
-                    "pr-require-checks.yml", "workflow_dispatch", dispatch_run(11)
-                )
+                self.gh.dispatched(dispatch_run(11))
                 self.gh.fail_reads.add(workflow)
                 verdict, _, number, _ = self.both()
                 self.assertIsNone(number)
                 self.assertFalse(verdict.readable)
 
     def test_a_dispatch_run_off_the_branch_still_stops(self) -> None:
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, head_sha=OTHER_SHA),
-        )
+        self.gh.dispatched(dispatch_run(11, head_sha=OTHER_SHA))
         verdict, _, number, _ = self.both()
         self.assertTrue(verdict.needs_dispatch)
         self.assertEqual(number, 7001)
@@ -2686,24 +2502,8 @@ class StopUncovered(CheckCase):
         self.assertLessEqual(reads, full - 2)
 
     def test_the_cli_exits_6_with_no_verdict(self) -> None:
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                    "--stop-uncovered",
-                ]
-            )
+        code, report = self.run_main("--stop-uncovered")
         self.assertEqual(code, 6)
-        report = json.loads(out.getvalue())
         self.assertEqual(
             (report["stopped"], report["number"]), ("uncovered-merge", 7001)
         )
@@ -2756,7 +2556,7 @@ class UncoveredAt(CheckCase):
         return [c for c in self.gh.calls if "/actions/workflows/" in " ".join(c)]
 
     def test_a_head_lacking_the_lane_merge_exits_6_with_one_read(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.ancestry = False
         self.assertEqual(self.cli(), pm.EXIT_UNCOVERED)
         self.assertEqual(self.asked, [(self.LANE, LATER_SHA)])
@@ -2766,13 +2566,13 @@ class UncoveredAt(CheckCase):
         self.assertEqual(self.gh.writes(), [])
 
     def test_a_head_containing_the_lane_merge_falls_through(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.assertEqual(self.cli(), 0)
         self.assertEqual(self.asked, [(self.LANE, LATER_SHA)])
         self.assertEqual(len(self.gh.calls), 1)
 
     def test_a_head_no_clone_can_answer_counts_as_covered(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.ancestry = None
         self.assertEqual(self.cli(), 0)
         self.assertEqual(len(self.gh.calls), 1)
@@ -2796,7 +2596,7 @@ class UncoveredAt(CheckCase):
         ]:
             with self.subTest(why):
                 self.setUp()
-                self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", listed)
+                self.gh.dispatched(listed)
                 self.assertEqual(self.cli(), 0)
                 self.assertEqual(self.asked, [(self.LANE, LATER_SHA)])
 
@@ -2815,24 +2615,20 @@ class UncoveredAt(CheckCase):
             ),
             (
                 "another branch's row",
-                lambda: self.gh.add_runs(
-                    "pr-require-checks.yml",
-                    "workflow_dispatch",
+                lambda: self.gh.dispatched(
                     dispatch_run(
                         11, created_at="2026-10-12T09:00:00Z", head_branch="feature"
-                    ),
+                    )
                 ),
             ),
             (
                 "a fork's row",
-                lambda: self.gh.add_runs(
-                    "pr-require-checks.yml",
-                    "workflow_dispatch",
+                lambda: self.gh.dispatched(
                     dispatch_run(
                         11,
                         created_at="2026-10-12T09:00:00Z",
                         head_repository={"full_name": "outsider/example-repo"},
-                    ),
+                    )
                 ),
             ),
         ]:
@@ -2844,7 +2640,7 @@ class UncoveredAt(CheckCase):
     def test_it_reads_nothing_else_and_needs_no_identity(self) -> None:
         self.gh.default_branch = None
         self.gh.viewer = "someone-else"
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.assertEqual(self.cli(), 0)
         self.assertEqual(len(self.gh.calls), 1)
 
@@ -2877,15 +2673,7 @@ class UncoveredAt(CheckCase):
 
 class LaneMergesOnly(CheckCase):
     def lane_check(self) -> pm.PostMergeVerdict:
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda _merge: HEAD_SHA,
-            lane_merges_only=True,
-        )
+        return self.check(lane_merges_only=True)
 
     def test_another_apps_merge_is_not_counted(self) -> None:
         verdict = self.lane_check()
@@ -2915,7 +2703,7 @@ class LaneMergesOnly(CheckCase):
         self.assertEqual(derive(other, human, IDENTITY).number, 7001)
 
     def test_the_cli_flag_counts_only_lane_merges(self) -> None:
-        code, report = Cli.main(self, "--lane-merges-only")
+        code, report = self.run_main("--lane-merges-only")
         self.assertEqual(code, 0)
         self.assertEqual(report["autoMerges"], [])
         self.assertIs(report["needsDispatch"], False)
@@ -2929,12 +2717,7 @@ class Remediation(CheckCase):
 
     def test_remediate_dequeues_before_issue(self) -> None:
         verdict = self.failing_verdict()
-        self.gh.queue = [
-            {
-                "enqueuer": {"__typename": "Bot", "login": "agent-lanes"},
-                "pullRequest": {"id": "PR_a", "number": 7010},
-            },
-        ]
+        self.gh.queue = [queue_entry(APP_ACTOR, "PR_a", 7010)]
         events: list[int] = []
         report = pm.remediate(
             REPO, verdict, agent_identity=IDENTITY, record_telemetry=events.append
@@ -2950,9 +2733,7 @@ class Remediation(CheckCase):
 
     def test_remediate_never_dequeues_another_actors_entry(self) -> None:
         verdict = self.failing_verdict()
-        self.gh.queue = [
-            {"enqueuer": HUMAN, "pullRequest": {"id": "PR_b", "number": 7011}}
-        ]
+        self.gh.queue = [queue_entry(HUMAN, "PR_b", 7011)]
         pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertNotIn(
             "dequeuePullRequest", " ".join(" ".join(w) for w in self.gh.writes())
@@ -2961,11 +2742,8 @@ class Remediation(CheckCase):
     def test_an_entry_with_an_unknown_enqueuer_is_a_remediation_error(self) -> None:
         verdict = self.failing_verdict()
         self.gh.queue = [
-            {"enqueuer": None, "pullRequest": {"id": "PR_c", "number": 7012}},
-            {
-                "enqueuer": {"__typename": "Bot", "login": "agent-lanes"},
-                "pullRequest": {"id": "PR_a", "number": 7010},
-            },
+            queue_entry(None, "PR_c", 7012),
+            queue_entry(APP_ACTOR, "PR_a", 7010),
         ]
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertTrue(any("enqueuer" in e for e in report["errors"]))
@@ -2990,9 +2768,7 @@ class Remediation(CheckCase):
     def test_remediate_disarms_only_the_lanes_own_armed_pull_requests(self) -> None:
         verdict = self.failing_verdict()
         self.armed_pulls()
-        self.gh.queue = [
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_a", "number": 7010}}
-        ]
+        self.gh.queue = [queue_entry(APP_ACTOR, "PR_a", 7010)]
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(report["disarmed"], [7020])
         self.assertEqual(report["dequeued"], [7010])
@@ -3010,9 +2786,7 @@ class Remediation(CheckCase):
             armed_pull("PR_x", 7030, author=APP_ACTOR, armer=APP_ACTOR),
             armed_pull("PR_y", 7031, author=APP_ACTOR, armer=APP_ACTOR),
         ]
-        self.gh.queue = [
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_a", "number": 7010}}
-        ]
+        self.gh.queue = [queue_entry(APP_ACTOR, "PR_a", 7010)]
         self.gh.fail_reads = {"id=PR_x"}
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(report["disarmed"], [7031])
@@ -3043,9 +2817,7 @@ class Remediation(CheckCase):
         self,
     ) -> None:
         verdict = self.failing_verdict()
-        self.gh.queue = [
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_a", "number": 7010}}
-        ]
+        self.gh.queue = [queue_entry(APP_ACTOR, "PR_a", 7010)]
         self.gh.fail_reads = {"PostMergeArmed"}
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(report["disarmed"], [])
@@ -3109,10 +2881,8 @@ class Remediation(CheckCase):
     def test_a_second_sighting_under_one_marker_reopens_a_closed_record(
         self,
     ) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(
             canary_run(21, conclusion="failure"),
             canary_run(
                 22,
@@ -3121,19 +2891,17 @@ class Remediation(CheckCase):
                 created_at="2026-10-12T10:20:00Z",
             ),
         )
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=canary -->"
+        marker = demotion_marker("canary")
         self.gh.issues = [
-            {
-                "number": 8004,
-                "state": "closed",
-                "body": f"{marker}\n- Failing run: {RUN_URL}/21/attempts/1",
-                "user": {"login": "github-actions[bot]"},
-            }
+            filed_record(
+                8004,
+                f"{marker}\n- Failing run: {RUN_URL}/21/attempts/1",
+                state="closed",
+                login="github-actions[bot]",
+            )
         ]
         pm.remediate(REPO, self.check(), agent_identity=IDENTITY)
-        writes = [
-            w for w in self.gh.writes() if "dequeuePullRequest" not in " ".join(w)
-        ]
+        writes = self.record_writes()
         self.assertEqual(writes[0][2:4], ["PATCH", f"repos/{REPO}/issues/8004"])
         self.assertEqual(writes[1][-1], f"body={AGAIN}{RUN_URL}/22/attempts/1")
         self.assertEqual(len(writes), 2)
@@ -3141,10 +2909,8 @@ class Remediation(CheckCase):
     def test_a_second_sighting_after_filing_comments_on_the_new_record(
         self,
     ) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(
             canary_run(21, conclusion="failure"),
             canary_run(
                 22,
@@ -3154,11 +2920,7 @@ class Remediation(CheckCase):
             ),
         )
         report = pm.remediate(REPO, self.check(), agent_identity=IDENTITY)
-        writes = [
-            w
-            for w in self.gh.writes()
-            if "dequeuePullRequest" not in " ".join(w) and "type=Bug" not in w
-        ]
+        writes = [w for w in self.record_writes() if "type=Bug" not in w]
         self.assertIn(f"repos/{REPO}/issues", writes[0])
         self.assertIn(f"repos/{REPO}/issues/9001/comments", writes[1])
         self.assertEqual(writes[1][-1], f"body={AGAIN}{RUN_URL}/22/attempts/1")
@@ -3209,32 +2971,19 @@ class Remediation(CheckCase):
             self.assertNotIn(text, body)
 
     def test_failing_run_link_is_in_the_body(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
+        self.canary_failure()
         pm.remediate(REPO, self.check(), agent_identity=IDENTITY)
         create = next(w for w in self.gh.writes() if f"repos/{REPO}/issues" in w)
         body = next(a for a in create if a.startswith("body="))
         self.assertIn(f"- Failing run: {RUN_URL}/21/attempts/1", body.splitlines())
 
     def canary_failure_on_closed_record(self, *comments: str, body: str = "") -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=canary -->"
+        self.canary_failure()
+        marker = demotion_marker("canary")
         self.gh.issues = [
-            {
-                "number": 8003,
-                "state": "closed",
-                "body": f"{marker}\n{body}",
-                "user": {"login": "github-actions[bot]"},
-            }
+            filed_record(
+                8003, f"{marker}\n{body}", state="closed", login="github-actions[bot]"
+            )
         ]
         self.gh.comments[8003] = [
             {"body": c, "user": {"login": "github-actions[bot]"}} for c in comments
@@ -3244,21 +2993,16 @@ class Remediation(CheckCase):
     def canary_failure_with_alert_record(
         self,
         run: int,
-        marker: str = f"<!-- babysit-merge-demotion sha={'4' * 40} signal=canary -->",
+        marker: str = demotion_marker("canary", LATER_SHA),
     ) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
+        self.canary_failure()
         self.gh.issues = [
-            {
-                "number": 8004,
-                "state": "open",
-                "body": f"{marker}\n- Failing run: {RUN_URL}/{run}/attempts/1",
-                "user": {"login": "github-actions[bot]"},
-            }
+            filed_record(
+                8004,
+                f"{marker}\n- Failing run: {RUN_URL}/{run}/attempts/1",
+                state="open",
+                login="github-actions[bot]",
+            )
         ]
         pm.remediate(REPO, self.check(), agent_identity=IDENTITY)
 
@@ -3289,12 +3033,7 @@ class Remediation(CheckCase):
             identity_merge(),
             identity_merge(number=7002, mergeCommit={"oid": second}),
         ]
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, "failure", run_attempt=2),
-        )
-        self.gh.attempts[(11, 1)] = dispatch_run(11, "failure")
+        self.gh.rerun(dispatch_run(11, "failure"))
         verdict = self.check()
         self.assertEqual(sorted(f.merge.number for f in verdict.failures), [7001, 7002])
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
@@ -3340,10 +3079,8 @@ class Remediation(CheckCase):
 
     def test_existing_marker_issue_is_commented_not_duplicated(self) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
-        self.gh.issues = [
-            {"number": 8001, "body": f"{marker}\nold", "user": {"login": IDENTITY}}
-        ]
+        marker = demotion_marker("read-back")
+        self.gh.issues = [filed_record(8001, f"{marker}\nold")]
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         writes = self.gh.writes()
         self.assertEqual([w for w in writes if f"repos/{REPO}/issues" in w], [])
@@ -3352,10 +3089,8 @@ class Remediation(CheckCase):
 
     def test_marker_issue_filed_by_github_actions_is_found(self) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
-        self.gh.issues = [
-            {"number": 8002, "body": marker, "user": {"login": "github-actions[bot]"}}
-        ]
+        marker = demotion_marker("read-back")
+        self.gh.issues = [filed_record(8002, marker, login="github-actions[bot]")]
         pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertTrue(
             any(f"repos/{REPO}/issues/8002/comments" in w for w in self.gh.writes())
@@ -3363,8 +3098,8 @@ class Remediation(CheckCase):
 
     def test_a_sighting_already_commented_is_not_repeated(self) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
-        self.gh.issues = [{"number": 8001, "body": marker, "user": {"login": IDENTITY}}]
+        marker = demotion_marker("read-back")
+        self.gh.issues = [filed_record(8001, marker)]
         detail = verdict.failures[0].detail
         self.gh.comments[8001] = [
             {"body": AGAIN + detail, "user": {"login": "github-actions[bot]"}}
@@ -3376,8 +3111,8 @@ class Remediation(CheckCase):
         self,
     ) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
-        self.gh.issues = [{"number": 8001, "body": marker, "user": {"login": IDENTITY}}]
+        marker = demotion_marker("read-back")
+        self.gh.issues = [filed_record(8001, marker)]
         detail = verdict.failures[0].detail
         self.gh.comments[8001] = [
             {"body": AGAIN + detail, "user": {"login": "drive-by"}}
@@ -3391,19 +3126,10 @@ class Remediation(CheckCase):
         self,
     ) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
-        self.gh.issues = [
-            {
-                "number": 8001,
-                "state": "closed",
-                "body": marker,
-                "user": {"login": IDENTITY},
-            }
-        ]
+        marker = demotion_marker("read-back")
+        self.gh.issues = [filed_record(8001, marker, state="closed")]
         report = pm.remediate(REPO, verdict, agent_identity=IDENTITY)
-        writes = [
-            w for w in self.gh.writes() if "dequeuePullRequest" not in " ".join(w)
-        ]
+        writes = self.record_writes()
         self.assertEqual(
             writes[0],
             ["api", "-X", "PATCH", f"repos/{REPO}/issues/8001", "-f", "state=open"],
@@ -3422,30 +3148,18 @@ class Remediation(CheckCase):
 
     def test_closed_record_with_an_already_seen_sighting_stays_closed(self) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
+        marker = demotion_marker("read-back")
         detail = verdict.failures[0].detail
         self.gh.issues = [
-            {
-                "number": 8001,
-                "state": "closed",
-                "body": f"{marker}\n- Detail: {detail}",
-                "user": {"login": IDENTITY},
-            }
+            filed_record(8001, f"{marker}\n- Detail: {detail}", state="closed")
         ]
         pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertEqual(self.gh.writes(), [])
 
     def test_open_record_is_not_reopened(self) -> None:
         verdict = self.failing_verdict()
-        marker = f"<!-- babysit-merge-demotion sha={MERGE_SHA} signal=read-back -->"
-        self.gh.issues = [
-            {
-                "number": 8001,
-                "state": "open",
-                "body": marker,
-                "user": {"login": IDENTITY},
-            }
-        ]
+        marker = demotion_marker("read-back")
+        self.gh.issues = [filed_record(8001, marker, state="open")]
         pm.remediate(REPO, verdict, agent_identity=IDENTITY)
         self.assertFalse(any("PATCH" in w for w in self.gh.writes()))
 
@@ -3455,12 +3169,8 @@ class Remediation(CheckCase):
         self.assertEqual(self.gh.writes(), [])
 
     def test_attribute_triggers_one_rerun_failed_jobs(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(31, created_at="2026-10-12T10:30:00Z"),
-        )
+        self.gh.canaries(canary_run(21))
+        self.gh.scheduled(schedule_run(31, created_at="2026-10-12T10:30:00Z"))
         pm.attribute(REPO, self.check())
         self.assertEqual(
             self.gh.writes(),
@@ -3485,29 +3195,10 @@ class Remediation(CheckCase):
 
 
 class Cli(CheckCase):
-    def main(self, *argv: str) -> tuple[int, dict[str, Any]]:
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                    *argv,
-                ]
-            )
-        return code, json.loads(out.getvalue())
-
     def test_the_default_branch_is_read_from_the_repository(self) -> None:
         self.gh.default_branch = "trunk"
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        _, report = self.main("--remediate")
+        self.gh.canaries(canary_run(21))
+        _, report = self.run_main("--remediate")
         joined = [" ".join(c) for c in self.gh.calls]
         self.assertTrue(any("PostMergeMerged" in c and "b=trunk" in c for c in joined))
         self.assertFalse(any("b=main" in c or "branch=main" in c for c in joined))
@@ -3530,14 +3221,14 @@ class Cli(CheckCase):
         )
         self.assertTrue(verdict.needs_dispatch)
         with mock.patch.object(pm, "check", return_value=verdict):
-            code, report = self.main("--remediate")
+            code, report = self.run_main("--remediate")
         self.assertEqual(code, 3)
         self.assertEqual(self.gh.writes(), [])
         self.assertNotIn("remediation", report)
 
     def test_unreadable_default_branch_exits_3_without_writes(self) -> None:
         self.gh.default_branch = None
-        code, report = self.main("--remediate")
+        code, report = self.run_main("--remediate")
         self.assertEqual(code, 3)
         self.assertFalse(report["readable"])
         self.assertEqual(self.gh.writes(), [])
@@ -3560,36 +3251,22 @@ class Cli(CheckCase):
 
     def test_an_explicit_branch_skips_the_lookup(self) -> None:
         self.gh.default_branch = None
-        code, report = self.main("--branch", "release")
+        code, report = self.run_main("--branch", "release")
         self.assertNotEqual(code, 3)
         self.assertEqual(report["branch"], "release")
 
     def test_read_only_by_default_even_with_failures(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "schedule",
-            schedule_run(31, created_at="2026-10-12T10:30:00Z"),
-        )
-        code, report = self.main()
+        self.canary_failure()
+        self.gh.scheduled(schedule_run(31, created_at="2026-10-12T10:30:00Z"))
+        code, report = self.run_main()
         self.assertEqual(code, 1)
         self.assertEqual(self.gh.writes(), [])
         self.assertEqual([f["signal"] for f in report["failures"]], ["canary"])
         self.assertNotIn("remediation", report)
 
     def test_remediate_flag_writes(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, conclusion="failure"),
-        )
-        code, report = self.main("--remediate")
+        self.canary_failure()
+        code, report = self.run_main("--remediate")
         self.assertEqual(code, 1)
         self.assertTrue(self.gh.writes())
         self.assertEqual(report["remediation"]["telemetry"], {"demotion_events": 1})
@@ -3600,8 +3277,8 @@ class Cli(CheckCase):
     def test_remediate_dispatches_one_full_run_when_no_run_covers_a_merge(
         self,
     ) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        code, report = self.main("--remediate")
+        self.gh.canaries(canary_run(21))
+        code, report = self.run_main("--remediate")
         self.assertEqual(
             self.dispatches(),
             [
@@ -3621,27 +3298,23 @@ class Cli(CheckCase):
         self.assertEqual(report["remediation"]["errors"], [])
 
     def test_check_without_remediate_never_dispatches(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        _code, report = self.main()
+        self.gh.canaries(canary_run(21))
+        _code, report = self.run_main()
         self.assertEqual(self.gh.writes(), [])
         self.assertTrue(report["needsDispatch"])
         self.assertNotIn("dispatched", report)
 
     def test_remediate_does_not_dispatch_when_a_run_covers_the_merge(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(11, status="in_progress", conclusion=None),
-        )
-        _, report = self.main("--remediate")
+        self.gh.canaries(canary_run(21))
+        self.gh.dispatched(dispatch_run(11, status="in_progress", conclusion=None))
+        _, report = self.run_main("--remediate")
         self.assertEqual(self.dispatches(), [])
         self.assertFalse(report["dispatched"])
 
     def test_failed_dispatch_exits_4_and_leaves_the_merge_unverified(self) -> None:
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
+        self.gh.canaries(canary_run(21))
         self.gh.fail_reads.add("/dispatches")
-        code, report = self.main("--remediate")
+        code, report = self.run_main("--remediate")
         self.assertEqual(code, 4)
         self.assertFalse(report["dispatched"])
         self.assertFalse(report["autoMerges"][0]["verified"])
@@ -3649,14 +3322,14 @@ class Cli(CheckCase):
 
     def test_unreadable_exits_3(self) -> None:
         self.gh.fail_reads.add("PostMergeMerged")
-        code, report = self.main("--remediate")
+        code, report = self.run_main("--remediate")
         self.assertEqual(code, 3)
         self.assertEqual(self.gh.writes(), [])
         self.assertFalse(report["readable"])
 
     def test_clean_exits_0(self) -> None:
         self.gh.merged = [merged_pr(timelineItems=enqueued_by(HUMAN, HUMAN))]
-        code, report = self.main()
+        code, report = self.run_main()
         self.assertEqual(code, 0)
         self.assertTrue(report["ok"])
 
@@ -3748,48 +3421,21 @@ class DefaultIsHuman(CheckCase):
 
     def test_the_cli_judges_a_human_enqueue_through_the_real_test(self) -> None:
         self.gh.merged = [merged_pr(timelineItems=enqueued_by(HUMAN, HUMAN))]
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                ]
-            )
+        code, report = run_report()
         self.assertEqual(code, 0)
-        self.assertEqual(json.loads(out.getvalue())["autoMerges"], [])
+        self.assertEqual(report["autoMerges"], [])
 
 
 class IdentityRefusal(CheckCase):
-    def main(self, identity: str, *argv: str) -> tuple[int, dict[str, Any]]:
-        out = io.StringIO()
-        with contextlib.redirect_stdout(out):
-            code = pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    identity,
-                    "--since",
-                    SINCE.isoformat(),
-                    *argv,
-                ]
-            )
-        return code, json.loads(out.getvalue())
-
     def test_a_shared_bot_identity_is_refused_before_any_read(self) -> None:
-        code, report = self.main("github-actions[bot]")
+        code, report = run_report(identity="github-actions[bot]")
         self.assertEqual(code, 2)
         self.assertEqual(report["error"], "agent-identity-invalid")
         self.assertEqual(self.gh.calls, [])
 
     def test_remediate_under_another_login_is_refused_before_any_write(self) -> None:
         self.gh.viewer = "maintainer"
-        code, report = self.main(IDENTITY, "--remediate")
+        code, report = run_report("--remediate")
         self.assertEqual(code, 2)
         self.assertEqual(report["error"], "acting-login-mismatch")
         self.assertEqual(self.gh.writes(), [])
@@ -3797,7 +3443,7 @@ class IdentityRefusal(CheckCase):
     def test_read_only_check_needs_no_acting_login(self) -> None:
         self.gh.viewer = "maintainer"
         self.gh.merged = [merged_pr(timelineItems=enqueued_by(HUMAN, HUMAN))]
-        code, _ = self.main(IDENTITY)
+        code, _ = run_report()
         self.assertEqual(code, 0)
 
 
@@ -4021,32 +3667,18 @@ class PinnedHead(CheckCase):
         ):
             with self.subTest(pins=len(pins)):
                 self.gh.pin_comments = pins
-                verdict = pm.check(
-                    REPO,
-                    agent_identity=IDENTITY,
-                    is_human=human,
-                    merged_since=SINCE,
-                    now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-                    pinned_sha=pm.pin_reader(REPO, IDENTITY),
-                )
+                verdict = self.check(pinned_sha=pm.pin_reader(REPO, IDENTITY))
                 state = verdict.merges[0]
                 self.assertEqual(state.verified, expected[0])
-                if expected[1] is not None:
-                    self.assertEqual(state.pending, expected[1])
-                else:
+                if expected[1] is None:
                     self.assertEqual(
                         [f.signal for f in verdict.failures], [pm.SIGNAL_READ_BACK]
                     )
+                else:
+                    self.assertEqual(state.pending, expected[1])
 
     def pin_check(self) -> Any:
-        return pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=pm.pin_reader(REPO, IDENTITY),
-        )
+        return self.check(pinned_sha=pm.pin_reader(REPO, IDENTITY))
 
     def test_the_check_reads_its_pins_in_one_batch(self) -> None:
         self.all_green()
@@ -4098,38 +3730,17 @@ class PinnedHead(CheckCase):
     def test_a_merge_the_identity_did_not_land_reads_no_pin(self) -> None:
         self.all_green()
         pins: list[Any] = []
-        verdict = pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda merge: pins.append(merge) or None,
-        )
+        verdict = self.check(pinned_sha=lambda merge: pins.append(merge) or None)
         self.assertEqual(pins, [])
         self.assertTrue(verdict.merges[0].verified)
 
 
 class ExitCodes(CheckCase):
     def run_cli(self) -> int:
-        out = io.StringIO()
-        with (
-            contextlib.redirect_stdout(out),
-            mock.patch.object(pm, "_default_is_human", return_value=human),
-        ):
-            return pm.main(
-                [
-                    "--repo",
-                    REPO,
-                    "--agent-identity",
-                    IDENTITY,
-                    "--since",
-                    SINCE.isoformat(),
-                ]
-            )
+        return self.run_main()[0]
 
     def test_an_unverified_auto_merge_exits_5(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
+        self.gh.dispatched(dispatch_run(11))
         self.assertEqual(self.run_cli(), 5)
 
     def test_every_auto_merge_verified_exits_0(self) -> None:
@@ -4141,10 +3752,7 @@ class ExitCodes(CheckCase):
         self.assertEqual(self.run_cli(), 0)
 
     def test_a_failure_exits_1_ahead_of_unverified(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml", "push", canary_run(21, "failure")
-        )
+        self.canary_failure()
         self.assertEqual(self.run_cli(), 1)
 
     def test_without_since_the_gates_floor_is_used(self) -> None:
@@ -4202,12 +3810,6 @@ class SharedAnswer(CheckCase):
         path = directory / "post-merge.json"
         path.write_text(out.getvalue(), encoding="utf-8")
         return path
-
-    def canary_failure(self) -> None:
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml", "push", canary_run(21, "failure")
-        )
 
     def test_a_failure_refuses_as_the_gates_own_check_does(self) -> None:
         self.canary_failure()
@@ -4427,14 +4029,8 @@ class SharedAnswer(CheckCase):
         ):
             with self.subTest(since=since):
                 self.gh.merged_pages = list(pages)
-                verdict = pm.check(
-                    REPO,
-                    agent_identity=IDENTITY,
-                    is_human=human,
-                    merged_since=since,
-                    now=check_now,
-                    pinned_sha=lambda _merge: HEAD_SHA,
-                    lane_merges_only=True,
+                verdict = self.check(
+                    now=check_now, merged_since=since, lane_merges_only=True
                 )
                 self.assertEqual(verdict.readable, readable, verdict.reason)
                 if not readable:
@@ -4444,24 +4040,16 @@ class SharedAnswer(CheckCase):
         self,
     ) -> None:
         self.gh.merged = [merged_pr()]
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, head_sha=OTHER_SHA),
-        )
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(canary_run(21, head_sha=OTHER_SHA))
         self.gh.descendants.add(OTHER_SHA)
         self.gh.bare_main = {OTHER_SHA}
         self.assertFalse(self.check(pinned=None).merges[0].verified)
 
     def test_an_unreadable_branch_tip_fails_closed_for_canary_on_branch(self) -> None:
         self.gh.merged = [merged_pr()]
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, head_sha=LATER_SHA),
-        )
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(canary_run(21, head_sha=LATER_SHA))
         self.gh.descendants.add(LATER_SHA)
         self.gh.fail_reads.add("git/ref/heads/main")
         verdict = self.check(pinned=None)
@@ -4472,12 +4060,8 @@ class SharedAnswer(CheckCase):
         self,
     ) -> None:
         self.gh.merged = [merged_pr()]
-        self.gh.add_runs("pr-require-checks.yml", "workflow_dispatch", dispatch_run(11))
-        self.gh.add_runs(
-            "post-merge-detect-silent-revert.yml",
-            "push",
-            canary_run(21, head_sha=LATER_SHA),
-        )
+        self.gh.dispatched(dispatch_run(11))
+        self.gh.canaries(canary_run(21, head_sha=LATER_SHA))
         self.gh.descendants.add(LATER_SHA)
         self.gh.fail_reads.add(f"compare/{LATER_SHA}...{TIP_SHA}")
         verdict = self.check(pinned=None)
@@ -4498,9 +4082,9 @@ class SharedHumanTest(unittest.TestCase):
 class DequeueIdentityEntries(CheckCase):
     def test_only_the_named_identity_entries_are_dequeued(self) -> None:
         self.gh.queue = [
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_a", "number": 1}},
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_b", "number": 2}},
-            {"enqueuer": HUMAN, "pullRequest": {"id": "PR_c", "number": 3}},
+            queue_entry(APP_ACTOR, "PR_a", 1),
+            queue_entry(APP_ACTOR, "PR_b", 2),
+            queue_entry(HUMAN, "PR_c", 3),
         ]
         done: list[int] = []
         unknown = pm.dequeue_identity_entries(
@@ -4513,8 +4097,8 @@ class DequeueIdentityEntries(CheckCase):
 
     def test_a_failed_dequeue_does_not_stop_the_rest(self) -> None:
         self.gh.queue = [
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_a", "number": 1}},
-            {"enqueuer": APP_ACTOR, "pullRequest": {"id": "PR_b", "number": 2}},
+            queue_entry(APP_ACTOR, "PR_a", 1),
+            queue_entry(APP_ACTOR, "PR_b", 2),
         ]
         self.gh.fail_reads = {"id=PR_a"}
         done: list[int] = []
@@ -4626,7 +4210,7 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
     def answer(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         path = args[-1].removeprefix("repos/o/r/contents/")
         self.api_paths.append(path)
-        if path == pm.tracker_binding.YAML_PATH:
+        if path == pm.tracker_binding.PATHS[0]:
             return subprocess.CompletedProcess(["gh"], 0, binding("from-api"), "")
         return completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
 
@@ -4637,14 +4221,14 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
         ):
             return (
                 pm._role_label("o", "r", strict=True),
-                pm._default_branch_text("o", "r", pm.policy.CONFIG_PATH),
+                pm._default_branch_text("o", "r", pm.policy.CONFIG_PATHS[0]),
             )
 
     def test_a_checkout_at_mains_tip_answers_with_no_contents_read(self) -> None:
         sha = self.commit(
             {
-                pm.tracker_binding.YAML_PATH: binding("from-checkout"),
-                pm.policy.CONFIG_PATH: self.PIPELINE,
+                pm.tracker_binding.PATHS[0]: binding("from-checkout"),
+                pm.policy.CONFIG_PATHS[0]: self.PIPELINE,
             }
         )
         self.assertEqual(self.read(sha), ("from-checkout", self.PIPELINE))
@@ -4655,23 +4239,23 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
     def test_a_checkout_at_another_commit_reads_the_contents_api(self) -> None:
         self.commit(
             {
-                pm.tracker_binding.YAML_PATH: binding("from-checkout"),
-                pm.policy.CONFIG_PATH: self.PIPELINE,
+                pm.tracker_binding.PATHS[0]: binding("from-checkout"),
+                pm.policy.CONFIG_PATHS[0]: self.PIPELINE,
             }
         )
         self.assertEqual(self.read("a" * 40), ("from-api", None))
         self.assertEqual(
             self.api_paths,
-            [pm.tracker_binding.YAML_PATH, pm.policy.CONFIG_PATH],
+            [pm.tracker_binding.PATHS[0], pm.policy.CONFIG_PATHS[0]],
             "both files read through the API when main's tip is another commit",
         )
 
     def test_a_file_the_checkout_lacks_reads_the_contents_api(self) -> None:
-        sha = self.commit({pm.policy.CONFIG_PATH: self.PIPELINE})
+        sha = self.commit({pm.policy.CONFIG_PATHS[0]: self.PIPELINE})
         self.assertEqual(self.read(sha), ("from-api", self.PIPELINE))
         self.assertEqual(
             self.api_paths,
-            [pm.tracker_binding.YAML_PATH],
+            [pm.tracker_binding.PATHS[0]],
             "only the file absent from the checkout is read through the API",
         )
 
@@ -4693,29 +4277,11 @@ class SeveralInFlight(CheckCase):
             )
             for i, sha in enumerate(commits)
         ]
-        self.gh.add_runs(
-            "pr-require-checks.yml",
-            "workflow_dispatch",
-            dispatch_run(
-                41,
-                conclusion="failure",
-                run_attempt=2,
-                created_at="2026-10-12T10:05:00Z",
-            ),
+        self.gh.rerun(
+            dispatch_run(41, conclusion="failure", created_at="2026-10-12T10:05:00Z")
         )
-        self.gh.attempts[(41, 1)] = dispatch_run(
-            41, conclusion="failure", created_at="2026-10-12T10:05:00Z"
-        )
-        self.gh.add_runs("post-merge-detect-silent-revert.yml", "push", canary_run(21))
-        verdict = pm.check(
-            REPO,
-            agent_identity=IDENTITY,
-            is_human=human,
-            merged_since=SINCE,
-            now=datetime(2026, 10, 12, 11, 0, tzinfo=UTC),
-            pinned_sha=lambda _merge: HEAD_SHA,
-            lane_merges_only=True,
-        )
+        self.gh.canaries(canary_run(21))
+        verdict = self.check(lane_merges_only=True)
         charged = [(f.signal, f.merge.number) for f in verdict.failures]
         self.assertEqual(
             charged, [("dispatch", 7101), ("dispatch", 7102), ("dispatch", 7103)]

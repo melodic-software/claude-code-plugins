@@ -44,15 +44,25 @@ const readProjectLayers = (project, overrides = {}) =>
   readLayers({ plugin: "improvement", projectRoot: project.dir, schema, ...overrides });
 
 const resolveProject = (project, overrides = {}) =>
-  resolve({ plugin: "improvement", projectRoot: project.dir, schema, defaults: DEFAULTS, ...overrides });
+  resolve({
+    plugin: "improvement",
+    projectRoot: project.dir,
+    schema,
+    defaults: DEFAULTS,
+    ...overrides,
+  });
 
 function resolveClean(project, overrides) {
   const resolved = resolveProject(project, overrides);
-  assert.deepEqual(resolved.layers.flatMap((layer) => layer.errors), []);
+  assert.deepEqual(
+    resolved.layers.flatMap((layer) => layer.errors),
+    [],
+  );
   return resolved;
 }
 
-const HAS_CHECK_JSONSCHEMA = spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" }).status === 0;
+const HAS_CHECK_JSONSCHEMA =
+  spawnSync("check-jsonschema", ["--version"], { encoding: "utf8" }).status === 0;
 
 function withSchemaChecker(t, fn) {
   const skip = HAS_CHECK_JSONSCHEMA ? false : "check-jsonschema is not installed";
@@ -62,7 +72,9 @@ function withSchemaChecker(t, fn) {
       fn((name, obj) => {
         const p = join(tmp, `${name}.json`);
         writeFileSync(p, JSON.stringify(obj), "utf8");
-        return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], { encoding: "utf8" });
+        return spawnSync("check-jsonschema", ["--schemafile", SCHEMA_PATH, p], {
+          encoding: "utf8",
+        });
       });
     } finally {
       rmSync(tmp, { recursive: true, force: true });
@@ -117,12 +129,16 @@ test("valid values for find_dismissal_breaker_percent resolve with layer provena
     assert.equal(fromUser.provenance.find_dismissal_breaker_percent, "userConfig");
 
     project.writeTeam("find_dismissal_breaker_percent: 100\n");
-    const fromTeam = resolveClean(project, { userConfig: { find_dismissal_breaker_percent: "20" } });
+    const fromTeam = resolveClean(project, {
+      userConfig: { find_dismissal_breaker_percent: "20" },
+    });
     assert.equal(fromTeam.values.find_dismissal_breaker_percent, 100);
     assert.equal(fromTeam.provenance.find_dismissal_breaker_percent, "team");
 
     project.writeLocal("find_dismissal_breaker_percent: 25\n");
-    const fromLocal = resolveClean(project, { userConfig: { find_dismissal_breaker_percent: "20" } });
+    const fromLocal = resolveClean(project, {
+      userConfig: { find_dismissal_breaker_percent: "20" },
+    });
     assert.equal(fromLocal.values.find_dismissal_breaker_percent, 25);
     assert.equal(fromLocal.provenance.find_dismissal_breaker_percent, "local");
   } finally {
@@ -134,14 +150,54 @@ test("out-of-range, non-integer, and unknown keys are rejected by the schema", (
   const project = makeProject();
   try {
     const invalidCases = [
-      ["find_dismissal_breaker_percent below min", "find_dismissal_breaker_percent: 4\n", "find_dismissal_breaker_percent", /at least 5/],
-      ["find_dismissal_breaker_percent zero", "find_dismissal_breaker_percent: 0\n", "find_dismissal_breaker_percent", /at least 5/],
-      ["find_dismissal_breaker_percent negative", "find_dismissal_breaker_percent: -5\n", "find_dismissal_breaker_percent", /at least 5/],
-      ["find_dismissal_breaker_percent above max", "find_dismissal_breaker_percent: 101\n", "find_dismissal_breaker_percent", /at most 100/],
-      ["find_dismissal_breaker_percent float", "find_dismissal_breaker_percent: 15.5\n", "find_dismissal_breaker_percent", /expected integer/],
-      ["find_dismissal_breaker_percent string", 'find_dismissal_breaker_percent: "15"\n', "find_dismissal_breaker_percent", /expected integer/],
-      ["find_dismissal_breaker_percent boolean", "find_dismissal_breaker_percent: false\n", "find_dismissal_breaker_percent", /expected integer/],
-      ["unknown key rejected", "find_nonexistent_knob: 1\n", "find_nonexistent_knob", /unknown key/],
+      [
+        "find_dismissal_breaker_percent below min",
+        "find_dismissal_breaker_percent: 4\n",
+        "find_dismissal_breaker_percent",
+        /at least 5/,
+      ],
+      [
+        "find_dismissal_breaker_percent zero",
+        "find_dismissal_breaker_percent: 0\n",
+        "find_dismissal_breaker_percent",
+        /at least 5/,
+      ],
+      [
+        "find_dismissal_breaker_percent negative",
+        "find_dismissal_breaker_percent: -5\n",
+        "find_dismissal_breaker_percent",
+        /at least 5/,
+      ],
+      [
+        "find_dismissal_breaker_percent above max",
+        "find_dismissal_breaker_percent: 101\n",
+        "find_dismissal_breaker_percent",
+        /at most 100/,
+      ],
+      [
+        "find_dismissal_breaker_percent float",
+        "find_dismissal_breaker_percent: 15.5\n",
+        "find_dismissal_breaker_percent",
+        /expected integer/,
+      ],
+      [
+        "find_dismissal_breaker_percent string",
+        'find_dismissal_breaker_percent: "15"\n',
+        "find_dismissal_breaker_percent",
+        /expected integer/,
+      ],
+      [
+        "find_dismissal_breaker_percent boolean",
+        "find_dismissal_breaker_percent: false\n",
+        "find_dismissal_breaker_percent",
+        /expected integer/,
+      ],
+      [
+        "unknown key rejected",
+        "find_nonexistent_knob: 1\n",
+        "find_nonexistent_knob",
+        /unknown key/,
+      ],
     ];
 
     for (const [label, yaml, expectedKey, pattern] of invalidCases) {
@@ -149,14 +205,23 @@ test("out-of-range, non-integer, and unknown keys are rejected by the schema", (
       const { layers } = readProjectLayers(project);
       const team = layers.find((layer) => layer.name === "team");
       assert.ok(team.errors.length > 0, `${label}: expected schema error`);
-      assert.ok(team.error_keys.includes(expectedKey), `${label}: expected error key ${expectedKey}, got ${JSON.stringify(team.error_keys)}`);
+      assert.ok(
+        team.error_keys.includes(expectedKey),
+        `${label}: expected error key ${expectedKey}, got ${JSON.stringify(team.error_keys)}`,
+      );
       assert.match(team.errors[0], pattern, label);
 
       const resolved = resolveProject(project);
-      assert.equal(resolved.values.find_dismissal_breaker_percent, 15, `${label}: falls back to default find_dismissal_breaker_percent`);
+      assert.equal(
+        resolved.values.find_dismissal_breaker_percent,
+        15,
+        `${label}: falls back to default find_dismissal_breaker_percent`,
+      );
     }
 
-    const badUser = readProjectLayers(project, { userConfig: { find_dismissal_breaker_percent: "2" } });
+    const badUser = readProjectLayers(project, {
+      userConfig: { find_dismissal_breaker_percent: "2" },
+    });
     const userLayer = badUser.layers.find((layer) => layer.name === "userConfig");
     assert.deepEqual(userLayer.error_keys, ["find_dismissal_breaker_percent"]);
   } finally {
@@ -171,7 +236,11 @@ test("plugin.json userConfig keys stay aligned with improvement.schema.json boun
   assert.equal(userConfig[key].type, "number", `${key} userConfig type`);
   assert.equal(userConfig[key].min, schema.properties[key].minimum, `${key} min matches schema`);
   assert.equal(userConfig[key].max, schema.properties[key].maximum, `${key} max matches schema`);
-  assert.equal("default" in userConfig[key], false, `${key} omits manifest default so unset falls through`);
+  assert.equal(
+    "default" in userConfig[key],
+    false,
+    `${key} omits manifest default so unset falls through`,
+  );
 
   for (const optionKey of Object.keys(userConfig)) {
     assert.ok(
@@ -248,7 +317,9 @@ test("schema validates shared_owners and topology_boundaries and rejects malform
     );
     assert.notEqual(
       checkDoc("parent-traversal", {
-        shared_owners: { standards_sync: { repo: "acme/standards", manifest_path: "../escape.yaml" } },
+        shared_owners: {
+          standards_sync: { repo: "acme/standards", manifest_path: "../escape.yaml" },
+        },
       }).status,
       0,
       "manifest_path with .. traversal is rejected",
@@ -324,7 +395,9 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
 
     const emptyObjProject = makeProject();
     try {
-      const optedEmptyObject = resolveClean(emptyObjProject, { defaults: { ...DEFAULTS, shared_owners: { standards_sync: {} } } });
+      const optedEmptyObject = resolveClean(emptyObjProject, {
+        defaults: { ...DEFAULTS, shared_owners: { standards_sync: {} } },
+      });
       assert.deepEqual(optedEmptyObject.values.shared_owners.standards_sync, {});
       assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync"], "defaults");
       assert.equal(optedEmptyObject.provenance["shared_owners.standards_sync.repo"], undefined);
@@ -358,7 +431,10 @@ test("standards_sync opt-out forms clear inherited team repo and topology_bounda
         reason: "local boundary",
       },
     ]);
-    assert.deepEqual(optedOutAndUnioned.provenance["topology_boundaries.do_not_merge"], ["team", "local"]);
+    assert.deepEqual(optedOutAndUnioned.provenance["topology_boundaries.do_not_merge"], [
+      "team",
+      "local",
+    ]);
 
     project.writeLocal("topology_boundaries:\n  do_not_merge: []\n");
     const emptyLocalBoundary = resolveClean(project);

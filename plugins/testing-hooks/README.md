@@ -1,6 +1,6 @@
 # testing-hooks
 
-The [`testing`](../testing/README.md) plugin's edit guard as its own plugin. It is hooks only: no
+The [`testing`](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/README.md) plugin's edit guard as its own plugin. It is hooks only: no
 skills, so it can stay on in every session while the testing skills are enabled only when needed.
 Neither plugin depends on the other; enable either, or both.
 
@@ -20,7 +20,7 @@ Neither plugin depends on the other; enable either, or both.
 The hook is off until you turn on `test_guards_enabled`. Its rows match the test file names the
 shipped adapters claim; `/testing:setup check` lists any consumer glob the rows skip. It reads
 the same testing config as `/testing:audit` (`docs/conventions/testing.yaml` and its cascade, see
-the [testing README](../testing/README.md#configuration)), and finds the changes with a copy of the
+the [testing README](https://github.com/melodic-software/claude-code-plugins/blob/main/plugins/testing/README.md#configuration)), and finds the changes with a copy of the
 `/testing:audit` scanner. The scanner, its adapters and the config resolver are copies of the
 `testing` plugin's files (`scripts/shared-copies.txt`); `skills/audit/` here holds only those
 copies, with no `SKILL.md`.
@@ -71,7 +71,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

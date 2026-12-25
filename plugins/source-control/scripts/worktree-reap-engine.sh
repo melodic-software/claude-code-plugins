@@ -21,14 +21,15 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 usage() {
   cat <<EOF
-Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
+Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--gone-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
        $PROG --report [RUN-FILE] [--log FILE]
 
 Removes a linked worktree under configured roots, and its branch if fully merged,
 only when every guard holds: after one \`git fetch --prune\` per repository the
-branch's upstream is [gone], or the branch has no remote of its own and both the
-worktree and its last commit are older than N hours; landed-work.sh reports a
-safe clean idle verdict (landed, or ok for [gone] only); HEAD has not moved; no
+branch's upstream is [gone] and its last commit is older than --gone-after-hours
+(default 1), or the branch has no remote of its own and both the worktree and
+its last commit are older than --reap-after-hours (default 48); landed-work.sh
+reports a safe clean idle verdict (landed, or ok for [gone] only); HEAD has not moved; no
 process holds a path in it; any lock is proven stale by worktree-claim.sh; no
 .worktreeinclude carried file differs from or is new relative to main; and
 worktree-held-files.sh finds no untracked or ignored file changed since the
@@ -71,9 +72,14 @@ Options:
                         expire logs or prune refs. Refresh stale history first.
   --root DIR            Worktree root to scan (repeatable; default: all roots
                         from worktree-root-resolve.sh --all, else ~/worktrees).
-  --reap-after-hours N  Reap age in hours (default: WORKTREE_REAP_AFTER_HOURS
-                        or CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS
+  --reap-after-hours N  Reap age in hours for non-[gone] branches (default:
+                        WORKTREE_REAP_AFTER_HOURS or
+                        CLAUDE_PLUGIN_OPTION_WORKTREE_REAP_AFTER_HOURS
                         > settings.json pluginConfigs > 48).
+  --gone-after-hours N  Reap age in hours for [gone] upstream branches (default:
+                        WORKTREE_GONE_AFTER_HOURS or
+                        CLAUDE_PLUGIN_OPTION_WORKTREE_GONE_AFTER_HOURS
+                        > settings.json pluginConfigs > 1).
   --idle-minutes N      Stale-lock idle window in minutes (default: 120).
   --log FILE            Append output to FILE and hold FILE.lock via flock
                         (default: \${XDG_STATE_HOME:-~/.local/state}/worktree-reap/reap.log).
@@ -145,11 +151,21 @@ lib_missing() {
   printf '%s: source-control script lib/%s not found under %s; refusing\n' "$PROG" "$1" "$SCRIPT_DIR" >&2
   exit 2
 }
+load_report() {
+  local program
+  for program in worktree-reap-report.jq worktree_reap_report.py; do
+    [[ -f "$SCRIPT_DIR/lib/$program" ]] || lib_missing "$program"
+  done
+  # shellcheck source=lib/worktree-reap-report.sh
+  . "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+}
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
 
 dry_run=false
 hours=""
+gone_hours=""
+gone_hours_set=false
 idle_minutes=120
 use_log=true
 default_log=true
@@ -166,7 +182,7 @@ while [[ $# -gt 0 ]]; do
       dry_run=true
       shift
       ;;
-    --root | --reap-after-hours | --idle-minutes | --log)
+    --root | --reap-after-hours | --gone-after-hours | --idle-minutes | --log)
       [[ $# -ge 2 ]] || {
         printf '%s: %s requires a value\n' "$PROG" "$1" >&2
         exit 2
@@ -174,6 +190,10 @@ while [[ $# -gt 0 ]]; do
       case "$1" in
         --root) cli_roots+=("$2") ;;
         --reap-after-hours) hours="$2" ;;
+        --gone-after-hours)
+          gone_hours="$2"
+          gone_hours_set=true
+          ;;
         --idle-minutes) idle_minutes="$2" ;;
         *)
           log="$2"
@@ -223,6 +243,18 @@ if [[ -n "$hours" ]]; then
 else
   hours="$(resolve_option worktree_reap_after_hours 48)"
 fi
+if $gone_hours_set; then
+  [[ "$gone_hours" =~ ^[1-9][0-9]*$ ]] || {
+    printf '%s: --gone-after-hours must be a positive integer\n' "$PROG" >&2
+    exit 2
+  }
+else
+  if [[ -n "${WORKTREE_GONE_AFTER_HOURS:-}" && ! "${WORKTREE_GONE_AFTER_HOURS}" =~ ^[1-9][0-9]*$ ]]; then
+    printf '%s: WORKTREE_GONE_AFTER_HOURS must be a positive integer\n' "$PROG" >&2
+    exit 2
+  fi
+  gone_hours="$(resolve_option worktree_gone_after_hours 1)"
+fi
 stale_days="$(resolve_stale_days)"
 release_days="$(resolve_held_release_days "$stale_days")"
 max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
@@ -236,8 +268,7 @@ min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 state_dir="$(dirname -- "$log")"
 runs_dir="$state_dir/runs"
 if $report_only; then
-  # shellcheck source=lib/worktree-reap-report.sh
-  . "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+  load_report
   if [[ -z "$report_file" ]]; then
     report_file="$(find "$runs_dir" -maxdepth 1 -type f -name '*.jsonl' 2>/dev/null | sort | tail -n 1)"
   fi
@@ -313,8 +344,7 @@ with_timeout() {
 # shellcheck source=lib/worktree-holders.sh
 . "$SCRIPT_DIR/lib/worktree-holders.sh" 2>/dev/null || lib_missing worktree-holders.sh
 [[ -f "$SCRIPT_DIR/lib/worktree-live-targets.pl" ]] || lib_missing worktree-live-targets.pl
-# shellcheck source=lib/worktree-reap-report.sh
-. "$SCRIPT_DIR/lib/worktree-reap-report.sh" 2>/dev/null || lib_missing worktree-reap-report.sh
+load_report
 # shellcheck source=lib/worktree-reap-cache.sh
 . "$SCRIPT_DIR/lib/worktree-reap-cache.sh" 2>/dev/null || lib_missing worktree-reap-cache.sh
 # shellcheck source=lib/worktree-reap-decide.sh
@@ -425,8 +455,8 @@ roots_display="$(
   IFS=,
   printf '%s' "${roots[*]}"
 )"
-printf '%s start (%s): roots %s, reap age %s h, idle %s m, scripts %s\n' \
-  "$(date -Is)" "$mode" "$roots_display" "$hours" "$idle_minutes" "$scripts"
+printf '%s start (%s): roots %s, reap age %s h, gone age %s h, idle %s m, scripts %s\n' \
+  "$(date -Is)" "$mode" "$roots_display" "$hours" "$gone_hours" "$idle_minutes" "$scripts"
 ((${#fallbacks[@]} == 0)) || printf '  tool fallbacks: %s\n' "$(
   IFS=,
   printf '%s' "${fallbacks[*]}"
@@ -454,11 +484,7 @@ done
 declare -A repos=() seen_common=()
 for r in "${roots[@]}"; do
   while IFS= read -r -d '' gitfile; do
-    [[ -f "$gitfile" && ! -L "$gitfile" ]] || continue
-    gitdir=""
-    IFS= read -r gitdir <"$gitfile"
-    [[ "$gitdir" == "gitdir: "* ]] || continue
-    gitdir="${gitdir#gitdir: }"
+    gitdir="$(worktree_gitfile_target "$gitfile")" || continue
     common="${gitdir%/worktrees/*}"
     [[ "$common" == */.git && -z "${seen_common[$common]+x}" && -d "$common" ]] || continue
     seen_common["$common"]=1

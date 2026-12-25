@@ -238,24 +238,11 @@
           "effect": "issue-write"
         }
       }
-    },
-    "file-demotion-issues": {
-      "allowedEffects": [
-        "branch-push",
-        "pull-request-write"
-      ],
-      "activities": {
-        "push-red-main-revert": {
-          "effect": "branch-push"
-        },
-        "open-red-main-revert-pr": {
-          "effect": "pull-request-write"
-        }
-      }
     }
   },
   "conventions": {
     "standardsRepository": "melodic-software/standards",
+    "home": "config",
     "sourceControl": {
       "subjectPattern": "^((build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(\\(.+\\))?!?: .+|Merge .+|Revert \".+)",
       "prTitlePattern": "Same as `subject_pattern`.",
@@ -335,7 +322,7 @@
         ],
         "build-cmd": null,
         "test-cmd": null,
-        "check-cmd": "config=\"$(bash scripts/standards-file.sh .shellcheckrc)\" && shellcheck --rcfile \"$config\" <files>",
+        "check-cmd": "config=\"$(bash scripts/standards-file.sh .shellcheckrc)\" && bash scripts/shellcheck-scripts.sh \"$config\" <files>",
         "fix-cmd": "shfmt -w <files>",
         "requires": {
           "check-cmd": [
@@ -355,7 +342,7 @@
         ],
         "build-cmd": null,
         "test-cmd": null,
-        "check-cmd": "# typos also merges the root _typos.toml\nconfig=\"$(bash scripts/standards-file.sh _typos.toml)\" && typos --config \"$config\"\nconfig=\"$(bash scripts/standards-file.sh .gitleaks.toml)\" && gitleaks detect --source . --redact --no-banner --no-git --config \"$config\"\n# editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)\nconfig=\"$(bash scripts/standards-file.sh .editorconfig-checker.json)\" && \"$EC_BIN\" -config \"$config\"\n# lychee-offline: on-disk link and anchor integrity, no network\nconfig=\"$(bash scripts/standards-file.sh lychee.toml)\" && lychee --offline --no-progress --config \"$config\" './**/*.md'\n",
+        "check-cmd": "# typos also merges the root _typos.toml\nconfig=\"$(bash scripts/standards-file.sh _typos.toml)\" && typos --config \"$config\"\nconfig=\"$(bash scripts/standards-file.sh .gitleaks.toml)\" && gitleaks detect --source . --redact --no-banner --no-git --config \"$config\"\n# editorconfig-checker: binary name varies by install method (ec / editorconfig-checker / ec-windows-amd64)\nconfig=\"$(bash scripts/standards-file.sh .editorconfig-checker.json)\" && \"$EC_BIN\" -config \"$config\"\n# lychee-offline: on-disk link and anchor integrity, no network\nconfig=\"$(bash scripts/standards-file.sh lychee.toml)\" && lychee --offline --no-progress --config \"$config\" --config lychee.toml './**/*.md'\n",
         "fix-cmd": null,
         "requires": {
           "check-cmd": [

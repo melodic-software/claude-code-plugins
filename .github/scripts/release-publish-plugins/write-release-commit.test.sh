@@ -24,7 +24,7 @@ fi
 REPO="$TMP_ROOT/repo"
 BIN="$TMP_ROOT/bin"
 RUNNER="$TMP_ROOT/runner"
-mkdir -p "$REPO/plugins/alpha" "$REPO/.claude-plugin" "$REPO/docs/contracts" "$REPO/docs/conventions" "$REPO/.changes/alpha" "$BIN" "$RUNNER"
+mkdir -p "$REPO/plugins/alpha" "$REPO/.claude-plugin" "$REPO/docs/contracts" "$REPO/.changes/alpha" "$BIN" "$RUNNER"
 git -C "$REPO" init -q
 git -C "$REPO" config user.name test
 git -C "$REPO" config user.email test@example.com

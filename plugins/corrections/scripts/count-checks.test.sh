@@ -98,41 +98,24 @@ This reverts commit $REVERT_ME."
 run "$R" --since 2026-01-01 --until 2026-02-28
 check "full history: exits 0" test "$RC" -eq 0
 HEADER='| period | blocking | advisory | cumulative blocking | cumulative advisory | compiler-setting | custom-analyzer | syntax-pattern-rule | architecture-test | behavior-test |'
-DETAIL="out: $OUT"
-check "full history: a column per rung that occurs, in ladder order, the new ids included" has_line "$HEADER"
-DETAIL="out: $OUT"
-check "full history: January counts the squash-shape record and two advisory ones" has_line '| 2026-01 | 1 | 2 | 1 | 2 | 0 | 1 | 1 | 1 | 0 |'
-DETAIL="out: $OUT"
-check "full history: February counts the promotion once, in the blocking column" has_line '| 2026-02 | 2 | 0 | 3 | 2 | 1 | 0 | 0 | 0 | 1 |'
-DETAIL="out: $OUT"
-check "full history: the window row totals the window" has_line '| window | 3 | 2 | 3 | 2 | 1 | 1 | 1 | 1 | 1 |'
-DETAIL="out: $OUT"
-check "full history: no ratio is printed" test "$(grep -ciE 'ratio|%' <<<"$OUT")" -eq 0
-DETAIL="out: $OUT"
-check "full history: the promotion is listed" grep -qE '^  [0-9a-f]{12} 2026-02-10 #106 rung=custom-analyzer, advisory in [0-9a-f]{12}$' <<<"$OUT"
-DETAIL="out: $OUT"
-check "full history: with no origin remote, a qualified Reverts line is matched by number and the output says so" \
+check_out "full history: a column per rung that occurs, in ladder order, the new ids included" has_line "$HEADER"
+check_out "full history: January counts the squash-shape record and two advisory ones" has_line '| 2026-01 | 1 | 2 | 1 | 2 | 0 | 1 | 1 | 1 | 0 |'
+check_out "full history: February counts the promotion once, in the blocking column" has_line '| 2026-02 | 2 | 0 | 3 | 2 | 1 | 0 | 0 | 0 | 1 |'
+check_out "full history: the window row totals the window" has_line '| window | 3 | 2 | 3 | 2 | 1 | 1 | 1 | 1 | 1 |'
+check_out "full history: no ratio is printed" test "$(grep -ciE 'ratio|%' <<<"$OUT")" -eq 0
+check_out "full history: the promotion is listed" grep -qE '^  [0-9a-f]{12} 2026-02-10 #106 rung=custom-analyzer, advisory in [0-9a-f]{12}$' <<<"$OUT"
+check_out "full history: with no origin remote, a qualified Reverts line is matched by number and the output says so" \
   has_line 'no owner/repo read from an origin remote URL: 1 "Reverts <owner>/<repo>#<n>" line(s) matched by number alone'
-DETAIL="out: $OUT"
-check "full history: the alias is listed" grep -qE '^  [0-9a-f]{12} 2026-01-20 rung=semgrep-rule read as rung=syntax-pattern-rule$' <<<"$OUT"
-DETAIL="out: $OUT"
-check "full history: both reverted records are listed, not counted" has_line "reverted, not counted: 2"
-DETAIL="out: $OUT"
-check "full history: a revert by pull request number is listed" grep -qF '"Codifies: #70 rung=action-guard blocking" reverted by' <<<"$OUT"
-DETAIL="out: $OUT"
-check "full history: a revert by commit hash is listed" grep -qF '"Codifies: #71 rung=action-guard blocking" reverted by' <<<"$OUT"
-DETAIL="out: $OUT"
-check "full history: five lines are not counted" has_line "not counted: 5"
-DETAIL="out: $OUT"
-check "not counted: a list-item line, with its commit" grep -qE '^  [0-9a-f]{12} 2026-01-06 a list item, not a line of its own at column 0: "- Codifies: #51' <<<"$OUT"
-DETAIL="out: $OUT"
-check "not counted: a line with trailing prose" grep -qF 'other text on the line: "Codifies: #52 rung=custom-analyzer blocking see the issue"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "not counted: a malformed line" grep -qF 'malformed: does not match the record grammar: "Codifies: 52 rung=custom-analyzer blocking"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "not counted: the placeholder line" grep -qF 'malformed: does not match the record grammar: "Codifies: <#issue-or-PR | session>' <<<"$OUT"
-DETAIL="out: $OUT"
-check "not counted: a guidance rung" grep -qF 'rung=instruction is a guidance or human-review rung, which is not counted' <<<"$OUT"
+check_out "full history: the alias is listed" grep -qE '^  [0-9a-f]{12} 2026-01-20 rung=semgrep-rule read as rung=syntax-pattern-rule$' <<<"$OUT"
+check_out "full history: both reverted records are listed, not counted" has_line "reverted, not counted: 2"
+check_out "full history: a revert by pull request number is listed" grep -qF '"Codifies: #70 rung=action-guard blocking" reverted by' <<<"$OUT"
+check_out "full history: a revert by commit hash is listed" grep -qF '"Codifies: #71 rung=action-guard blocking" reverted by' <<<"$OUT"
+check_out "full history: five lines are not counted" has_line "not counted: 5"
+check_out "not counted: a list-item line, with its commit" grep -qE '^  [0-9a-f]{12} 2026-01-06 a list item, not a line of its own at column 0: "- Codifies: #51' <<<"$OUT"
+check_out "not counted: a line with trailing prose" grep -qF 'other text on the line: "Codifies: #52 rung=custom-analyzer blocking see the issue"' <<<"$OUT"
+check_out "not counted: a malformed line" grep -qF 'malformed: does not match the record grammar: "Codifies: 52 rung=custom-analyzer blocking"' <<<"$OUT"
+check_out "not counted: the placeholder line" grep -qF 'malformed: does not match the record grammar: "Codifies: <#issue-or-PR | session>' <<<"$OUT"
+check_out "not counted: a guidance rung" grep -qF 'rung=instruction is a guidance or human-review rung, which is not counted' <<<"$OUT"
 DETAIL="git status: $(git -C "$R" status --porcelain)"
 check "full history: writes no file" test -z "$(git -C "$R" status --porcelain --untracked-files=all)"
 
@@ -142,17 +125,13 @@ check "no --since: the window opens at the first record line" has_line "window: 
 run "$R" --since 2026-02-01 --until 2026-02-28
 check "--since: the rung columns are those that occur in the window" \
   has_line '| period | blocking | advisory | cumulative blocking | cumulative advisory | compiler-setting | behavior-test |'
-DETAIL="out: $OUT"
-check "--since: the period row carries the cumulative from before the window" has_line '| 2026-02 | 2 | 0 | 3 | 2 | 1 | 1 |'
-DETAIL="out: $OUT"
-check "--since: the window row" has_line '| window | 2 | 0 | 3 | 2 | 1 | 1 |'
-DETAIL="out: $OUT"
-check "--since: a record before the window is not listed" test "$(grep -c '2026-01-06' <<<"$OUT")" -eq 0
+check_out "--since: the period row carries the cumulative from before the window" has_line '| 2026-02 | 2 | 0 | 3 | 2 | 1 | 1 |'
+check_out "--since: the window row" has_line '| window | 2 | 0 | 3 | 2 | 1 | 1 |'
+check_out "--since: a record before the window is not listed" test "$(grep -c '2026-01-06' <<<"$OUT")" -eq 0
 
 run "$R" --bucket week --since 2026-01-05 --until 2026-01-18
 check "--bucket week: one row per ISO week, from its Monday" has_line '| week of 2026-01-05 | 1 | 1 | 1 | 1 | 1 | 1 |'
-DETAIL="out: $OUT"
-check "--bucket week: an empty week keeps the cumulative" has_line '| week of 2026-01-12 | 0 | 0 | 1 | 1 | 0 | 0 |'
+check_out "--bucket week: an empty week keeps the cumulative" has_line '| week of 2026-01-12 | 0 | 0 | 1 | 1 | 0 | 0 |'
 
 new_repo
 commit 2026-04-01 "feat: advisory from a session (#200)
@@ -170,13 +149,10 @@ Codifies: #7 rung=architecture-test blocking"
 run "$R" --since 2026-04-01 --until 2026-04-30
 check "promotion: a session-sourced advisory check made blocking is counted once; two checks sharing #7 are two" \
   has_line '| 2026-04 | 2 | 1 | 2 | 1 | 1 | 2 |'
-DETAIL="out: $OUT"
-check "promotion: only the session-sourced check is promoted" has_line "promoted from advisory to blocking: 1"
-DETAIL="out: $OUT"
-check "promotion: the promoting line names the pull request that landed the advisory record" \
+check_out "promotion: only the session-sourced check is promoted" has_line "promoted from advisory to blocking: 1"
+check_out "promotion: the promoting line names the pull request that landed the advisory record" \
   grep -qE '^  [0-9a-f]{12} 2026-04-10 #200 rung=custom-analyzer, advisory in [0-9a-f]{12}$' <<<"$OUT"
-DETAIL="out: $OUT"
-check "promotion: with no advisory record reverted, no line is listed as origin-reverted" \
+check_out "promotion: with no advisory record reverted, no line is listed as origin-reverted" \
   has_line "blocking, its advisory origin reverted, counted as a new blocking check: 0"
 
 new_repo
@@ -188,19 +164,14 @@ Adds the record Codifies: #9 rung=architecture-test blocking to the body.
 Adds a `Codifies:` line to the body.'
 run "$R" --since 2026-05-01 --until 2026-05-31
 check "placement: nothing is counted" has_line '| window | 0 | 0 | 0 | 0 |'
-DETAIL="out: $OUT"
-check "placement: the three record lines are listed as not counted, the bare mention is not" has_line "not counted: 3"
-DETAIL="out: $OUT"
-check "placement: the task-list item form" \
+check_out "placement: the three record lines are listed as not counted, the bare mention is not" has_line "not counted: 3"
+check_out "placement: the task-list item form" \
   grep -qF 'a list item quoting it in a code span, not a line of its own at column 0: "- [ ] The PR body carries `Codifies: #9' <<<"$OUT"
-DETAIL="out: $OUT"
-check "placement: a record inside a code span" \
+check_out "placement: a record inside a code span" \
   grep -qF 'a code span, not a line of its own at column 0: "`Codifies: #9 rung=architecture-test blocking`"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "placement: a record inside prose" \
+check_out "placement: a record inside prose" \
   grep -qF 'a line of other text, not a line of its own at column 0: "Adds the record Codifies: #9' <<<"$OUT"
-DETAIL="out: $OUT"
-check "placement: a bare mention inside prose is not listed" test "$(grep -c 'Adds a `Codifies:` line' <<<"$OUT")" -eq 0
+check_out "placement: a bare mention inside prose is not listed" test "$(grep -c 'Adds a `Codifies:` line' <<<"$OUT")" -eq 0
 
 new_repo
 commit 2026-08-01 "feat(corrections): count Codifies: records (#600)
@@ -214,10 +185,8 @@ Codifies: #16 rung=custom-analyzer blocking"
 run "$R" --until 2026-10-31
 check "mentions: with no --since the window opens at the first record, not the first mention" \
   has_line "window: 2026-09-03 to 2026-10-31, bucket: month"
-DETAIL="out: $OUT"
-check "mentions: the record is counted in September" has_line '| 2026-09 | 1 | 0 | 1 | 0 | 1 |'
-DETAIL="out: $OUT"
-check "mentions: nothing is listed as not counted" has_line "not counted: 0"
+check_out "mentions: the record is counted in September" has_line '| 2026-09 | 1 | 0 | 1 | 0 | 1 |'
+check_out "mentions: nothing is listed as not counted" has_line "not counted: 0"
 run "$R" --since 2026-08-01 --until 2026-10-31
 check "mentions: inside the window, the mentions are still not listed" has_line "not counted: 0"
 
@@ -231,13 +200,10 @@ Codifies: #5 rung=custom-analyzer blocking"
 run "$R" --until 2026-07-31
 check "malformed at column 0: with no --since it opens the window" \
   has_line "window: 2026-03-01 to 2026-07-31, bucket: month"
-DETAIL="out: $OUT"
-check "malformed at column 0: it is listed" has_line "not counted: 1"
-DETAIL="out: $OUT"
-check "malformed at column 0: with its reason" \
+check_out "malformed at column 0: it is listed" has_line "not counted: 1"
+check_out "malformed at column 0: with its reason" \
   grep -qF 'malformed: does not match the record grammar: "Codifies: issue-12 custom-analyzer blocking"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "malformed at column 0: the later record is counted in June" has_line '| 2026-06 | 1 | 0 | 1 | 0 | 1 |'
+check_out "malformed at column 0: the later record is counted in June" has_line '| 2026-06 | 1 | 0 | 1 | 0 | 1 |'
 
 new_repo
 commit 2026-04-01 'docs: explain the record line (#16)
@@ -253,17 +219,12 @@ Co-authored-by: a <a@example.invalid>
 Codifies: #15 rung=architecture-test advisory"
 run "$R" --since 2026-04-01 --until 2026-04-30
 check "forms: the emphasis form and the repeat are listed, the quoted grammar is not" has_line "not counted: 2"
-DETAIL="out: $OUT"
-check "forms: the emphasis form is listed" grep -qF '**Codifies:** #13 action-guard blocking' <<<"$OUT"
-DETAIL="out: $OUT"
-check "forms: the quoted grammar is not listed" test "$(grep -c 'session> rung=<id>' <<<"$OUT")" -eq 0
-DETAIL="out: $OUT"
-check "forms: the advisory record counts once" has_line '| window | 0 | 1 | 0 | 1 | 1 |'
-DETAIL="out: $OUT"
-check "forms: the repeat is listed as a repeat" \
+check_out "forms: the emphasis form is listed" grep -qF '**Codifies:** #13 action-guard blocking' <<<"$OUT"
+check_out "forms: the quoted grammar is not listed" test "$(grep -c 'session> rung=<id>' <<<"$OUT")" -eq 0
+check_out "forms: the advisory record counts once" has_line '| window | 0 | 1 | 0 | 1 | 1 |'
+check_out "forms: the repeat is listed as a repeat" \
   grep -qF 'repeats a line earlier in this commit message, which counts once: "Codifies: #15 rung=architecture-test advisory"' <<<"$OUT"
-DETAIL="out: $OUT"
-check "forms: an advisory repeat carries no promotion hint" test "$(grep -c 'two promotions' <<<"$OUT")" -eq 0
+check_out "forms: an advisory repeat carries no promotion hint" test "$(grep -c 'two promotions' <<<"$OUT")" -eq 0
 
 new_repo
 commit 2026-08-03 "feat: two analyzers (#700)
@@ -276,18 +237,15 @@ Codifies: #700 rung=custom-analyzer blocking
 Codifies: #700 rung=custom-analyzer blocking"
 run "$R" --since 2026-08-01 --until 2026-08-11
 check "repeat: the repeated promoting line promotes one check" has_line '| window | 1 | 1 | 1 | 1 | 2 |'
-DETAIL="out: $OUT"
-check "repeat: one promotion" has_line "promoted from advisory to blocking: 1"
-DETAIL="out: $OUT"
-check "repeat: the repeated line is listed as not counted, with its reason" \
+check_out "repeat: one promotion" has_line "promoted from advisory to blocking: 1"
+check_out "repeat: the repeated line is listed as not counted, with its reason" \
   grep -qE '^  [0-9a-f]{12} 2026-08-10 repeats a line earlier in this commit message, which counts once \(two promotions of the same source and rung need two commits\): "Codifies: #700 rung=custom-analyzer blocking"$' <<<"$OUT"
 commit 2026-08-12 "feat: the other analyzer blocks (#702)
 
 Codifies: #700 rung=custom-analyzer blocking"
 run "$R" --since 2026-08-01 --until 2026-08-31
 check "repeat: a promotion in its own commit promotes the second check" has_line '| window | 2 | 0 | 2 | 0 | 2 |'
-DETAIL="out: $OUT"
-check "repeat: two promotions" has_line "promoted from advisory to blocking: 2"
+check_out "repeat: two promotions" has_line "promoted from advisory to blocking: 2"
 
 new_repo
 commit 2026-09-01 "feat: analyzer (#800)
@@ -303,15 +261,11 @@ Reverts #800'
 REVERTER="$(head_sha)"
 run "$R" --since 2026-09-01 --until 2026-09-30
 check "origin reverted: the promoting line counts as one new blocking check" has_line '| window | 1 | 0 | 1 | 0 | 1 |'
-DETAIL="out: $OUT"
-check "origin reverted: no promotion" has_line "promoted from advisory to blocking: 0"
-DETAIL="out: $OUT"
-check "origin reverted: the promoting line is listed with the reverted advisory record" \
+check_out "origin reverted: no promotion" has_line "promoted from advisory to blocking: 0"
+check_out "origin reverted: the promoting line is listed with the reverted advisory record" \
   grep -qE "^  [0-9a-f]{12} 2026-09-05 #800 rung=custom-analyzer, advisory in ${ADVISORY:0:12} reverted by ${REVERTER:0:12}\$" <<<"$OUT"
-DETAIL="out: $OUT"
-check "origin reverted: one such line" has_line "blocking, its advisory origin reverted, counted as a new blocking check: 1"
-DETAIL="out: $OUT"
-check "origin reverted: the advisory record is listed as reverted" has_line "reverted, not counted: 1"
+check_out "origin reverted: one such line" has_line "blocking, its advisory origin reverted, counted as a new blocking check: 1"
+check_out "origin reverted: the advisory record is listed as reverted" has_line "reverted, not counted: 1"
 
 new_repo
 commit 2026-06-01 "chore: start"
@@ -341,13 +295,10 @@ commit 2026-07-04 'Revert "feat: other guard (#501)" (#503)
 Reverts example/repo#501'
 run "$R" --since 2026-07-01 --until 2026-07-31
 check "reverts by repository: another repository's #500 leaves this one's record counted" has_line '| window | 1 | 0 | 1 | 0 | 1 |'
-DETAIL="out: $OUT"
-check "reverts by repository: this repository's #501 is reverted" \
+check_out "reverts by repository: this repository's #501 is reverted" \
   grep -qF '"Codifies: #91 rung=action-guard blocking" reverted by' <<<"$OUT"
-DETAIL="out: $OUT"
-check "reverts by repository: one record is reverted" has_line "reverted, not counted: 1"
-DETAIL="out: $OUT"
-check "reverts by repository: with origin read, no number-only note" test "$(grep -c 'no owner/repo read' <<<"$OUT")" -eq 0
+check_out "reverts by repository: one record is reverted" has_line "reverted, not counted: 1"
+check_out "reverts by repository: with origin read, no number-only note" test "$(grep -c 'no owner/repo read' <<<"$OUT")" -eq 0
 
 new_repo
 git -C "$R" remote add origin not-a-url
@@ -360,17 +311,14 @@ Reverts example/repo#900'
 run "$R" --since 2026-07-01 --until 2026-07-31
 check "unreadable origin URL: the number-only note names the URL, not a missing remote" \
   has_line 'no owner/repo read from an origin remote URL: 1 "Reverts <owner>/<repo>#<n>" line(s) matched by number alone'
-DETAIL="out: $OUT"
-check "unreadable origin URL: the record is reverted by number" has_line "reverted, not counted: 1"
+check_out "unreadable origin URL: the record is reverted by number" has_line "reverted, not counted: 1"
 
 new_repo
 commit 2026-03-02 "chore: nothing codified"
 run "$R" --since 2026-03-01 --until 2026-03-31
 check "empty history: exits 0" test "$RC" -eq 0
-DETAIL="out: $OUT"
-check "empty history: the period row is zeros" has_line '| 2026-03 | 0 | 0 | 0 | 0 |'
-DETAIL="out: $OUT"
-check "empty history: the window row is zeros" has_line '| window | 0 | 0 | 0 | 0 |'
+check_out "empty history: the period row is zeros" has_line '| 2026-03 | 0 | 0 | 0 | 0 |'
+check_out "empty history: the window row is zeros" has_line '| window | 0 | 0 | 0 | 0 |'
 run "$R"
 check "empty history, no window given: exits 0 with a zero window row" test "$RC" -eq 0 -a -n "$(grep -xF '| window | 0 | 0 | 0 | 0 |' <<<"$OUT")"
 

@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { describe, test } from "node:test";
-import { main, usesOf } from "./check-declared-prerequisites.mjs";
+
 import { tempDir } from "../lib/test-tmp.mjs";
+import { main, usesOf } from "./check-declared-prerequisites.mjs";
 
 const TOOLS = ["jq", "gh", "node", "python3", "python", "uv", "claude", "go", "rg"];
 const tools = (file, text) => usesOf(file, text, TOOLS).map((u) => `${u.tool}@${u.line}`);
@@ -31,7 +32,11 @@ describe("usesOf finds a run", () => {
     ["a.ts", 'spawnSync("gh", ["api"])', ["gh@1"]],
     ["a.mts", 'execFileSync(\n  "jq",\n  ["."],\n)', ["jq@2"]],
     ["a.js", 'const p = spawn(\n  "gh",\n  args,\n);', ["gh@2"]],
-    ["skills/x/SKILL.md", "Text about jq.\n\n```bash\ngh pr view\n```\n\nRun: !`uv --version`", ["gh@4", "uv@7"]],
+    [
+      "skills/x/SKILL.md",
+      "Text about jq.\n\n```bash\ngh pr view\n```\n\nRun: !`uv --version`",
+      ["gh@4", "uv@7"],
+    ],
   ];
   for (const [file, text, want] of cases) {
     test(`${file}: ${JSON.stringify(text)}`, () => assert.deepEqual(tools(file, text), want));
@@ -81,7 +86,10 @@ function repo({ plugins, shared = [], baseline = [] }) {
   mkdirSync(path.join(root, "scripts"), { recursive: true });
   writeFileSync(path.join(root, "scripts", "prerequisites-tools.txt"), "# tools\njq\ngh\n");
   writeFileSync(path.join(root, "scripts", "shared-copies.txt"), `${shared.join("\n")}\n`);
-  writeFileSync(path.join(root, "scripts", "prerequisites-baseline.txt"), `# header\n${baseline.join("\n")}\n`);
+  writeFileSync(
+    path.join(root, "scripts", "prerequisites-baseline.txt"),
+    `# header\n${baseline.join("\n")}\n`,
+  );
   for (const [name, { manifest, files = {} }] of Object.entries(plugins)) {
     const dir = path.join(root, "plugins", name);
     mkdirSync(dir, { recursive: true });
@@ -95,7 +103,9 @@ function repo({ plugins, shared = [], baseline = [] }) {
 }
 
 const copies = (name) =>
-  ["mjs", "sh", "ps1"].map((ext) => `lib/prerequisites.${ext} plugins/${name}/lib/prerequisites.${ext}`);
+  ["mjs", "sh", "ps1"].map(
+    (ext) => `lib/prerequisites.${ext} plugins/${name}/lib/prerequisites.${ext}`,
+  );
 
 function gate(argv) {
   const lines = { log: [], error: [] };
@@ -116,7 +126,12 @@ describe("main", () => {
 
   test("fails an undeclared tool with its file and line", () => {
     const root = repo({
-      plugins: { alpha: { manifest: { requires: [jqEntry] }, files: { "scripts/a.sh": "jq .\ngh pr list\n" } } },
+      plugins: {
+        alpha: {
+          manifest: { requires: [jqEntry] },
+          files: { "scripts/a.sh": "jq .\ngh pr list\n" },
+        },
+      },
       shared: copies("alpha"),
     });
     const r = gate(["--root", root]);
@@ -128,7 +143,9 @@ describe("main", () => {
   });
 
   test("a plugin with no prerequisites.json declares nothing", () => {
-    const root = repo({ plugins: { beta: { files: { "skills/x/SKILL.md": "```bash\njq .\n```\n" } } } });
+    const root = repo({
+      plugins: { beta: { files: { "skills/x/SKILL.md": "```bash\njq .\n```\n" } } },
+    });
     const r = gate(["--root", root]);
     assert.equal(r.code, 1);
     assert.match(r.err, /plugins\/beta runs jq/);
@@ -146,15 +163,23 @@ describe("main", () => {
   });
 
   test("does not scan a generated copy of a shared library", () => {
-    const files = { "lib/x.sh": "#!/bin/sh\n# GENERATED from lib/x.sh by scripts/sync-shared-copies.sh.\ngh x\n" };
+    const files = {
+      "lib/x.sh": "#!/bin/sh\n# GENERATED from lib/x.sh by scripts/sync-shared-copies.sh.\ngh x\n",
+    };
     const root = repo({ plugins: { beta: { files } } });
     assert.equal(gate(["--root", root]).code, 0);
   });
 
   test("a baselined gap passes and a baseline row with no gap behind it fails", () => {
     const files = { "a.sh": "gh x\n" };
-    assert.equal(gate(["--root", repo({ plugins: { beta: { files } }, baseline: ["beta gh"] })]).code, 0);
-    const r = gate(["--root", repo({ plugins: { beta: { files } }, baseline: ["beta gh", "beta jq"] })]);
+    assert.equal(
+      gate(["--root", repo({ plugins: { beta: { files } }, baseline: ["beta gh"] })]).code,
+      0,
+    );
+    const r = gate([
+      "--root",
+      repo({ plugins: { beta: { files } }, baseline: ["beta gh", "beta jq"] }),
+    ]);
     assert.equal(r.code, 1);
     assert.match(r.err, /"beta jq" no longer matches a gap/);
   });
@@ -165,7 +190,8 @@ describe("main", () => {
     assert.equal(bad.code, 1);
     assert.match(bad.err, /plugins\/beta\/prerequisites.json: manifest: unknown key "tools"/);
     assert.equal(
-      gate(["--root", repo({ plugins: { beta: { manifest: legacy } }, baseline: ["beta schema"] })]).code,
+      gate(["--root", repo({ plugins: { beta: { manifest: legacy } }, baseline: ["beta schema"] })])
+        .code,
       0,
     );
     const stale = gate([
@@ -184,7 +210,10 @@ describe("main", () => {
     const legacy = { tools: [{ name: "jq", check: "/beta:check", install: "x" }] };
     const r = gate([
       "--root",
-      repo({ plugins: { beta: { manifest: legacy, files: { "a.sh": "jq .\n" } } }, baseline: ["beta schema"] }),
+      repo({
+        plugins: { beta: { manifest: legacy, files: { "a.sh": "jq .\n" } } },
+        baseline: ["beta schema"],
+      }),
     ]);
     assert.equal(r.code, 1);
     assert.match(r.err, /plugins\/beta runs jq/);
@@ -193,18 +222,23 @@ describe("main", () => {
   test("a valid manifest without the registered checker copies fails", () => {
     const r = gate([
       "--root",
-      repo({ plugins: { alpha: { manifest: { requires: [jqEntry] } } }, shared: copies("alpha").slice(0, 2) }),
+      repo({
+        plugins: { alpha: { manifest: { requires: [jqEntry] } } },
+        shared: copies("alpha").slice(0, 2),
+      }),
     ]);
     assert.equal(r.code, 1);
     assert.match(
       r.err,
-      /plugins\/alpha: declares prerequisites but scripts\/shared-copies.txt lacks "lib\/prerequisites.ps1 plugins\/alpha\/lib\/prerequisites.ps1"/,
+      /plugins\/alpha: declares prerequisites but the bundle manifests \(scripts\/plugin-bundles\.d\/\*\.txt, scripts\/shared-copies\.txt\) lack "lib\/prerequisites\.ps1 plugins\/alpha\/lib\/prerequisites\.ps1"/,
     );
   });
 
   test("--write-baseline records every gap, then the gate passes", () => {
     const legacy = { tools: [] };
-    const root = repo({ plugins: { beta: { manifest: legacy, files: { "a.sh": "gh x\njq .\n" } } } });
+    const root = repo({
+      plugins: { beta: { manifest: legacy, files: { "a.sh": "gh x\njq .\n" } } },
+    });
     const w = gate(["--root", root, "--write-baseline"]);
     assert.equal(w.code, 0, w.err);
     const rows = readFileSync(path.join(root, "scripts", "prerequisites-baseline.txt"), "utf8")

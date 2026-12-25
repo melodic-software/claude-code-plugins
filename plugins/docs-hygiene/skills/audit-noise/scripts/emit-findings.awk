@@ -2,48 +2,6 @@ function rule_tier() { return "IMPORTANT" }
 function rule_action() {
   return "Rewrite to the positive target the prohibition implies (\"Do not use markdown\" -> \"Compose your response as smoothly flowing prose paragraphs\"). Keep a negation only where the positive form genuinely loses the constraint, and then pair it with the positive in the same sentence. The constraint must survive the edit; only its framing changes."
 }
-function is_absolute(p,   c1) {
-  c1 = substr(p, 1, 1)
-  if (c1 == "/" || c1 == "\\") return 1
-  if (c1 !~ /^[A-Za-z]$/) return 0
-  if (substr(p, 2, 1) != ":") return 0
-  return (substr(p, 3, 1) == "/" || substr(p, 3, 1) == "\\")
-}
-
-function strip_root(p) {
-  if (repo_root_pwd != "" && index(p, repo_root_pwd "/") == 1)
-    return substr(p, length(repo_root_pwd) + 2)
-  if (repo_root != "" && index(p, repo_root "/") == 1)
-    return substr(p, length(repo_root) + 2)
-  if (repo_root_alt != "" && index(p, repo_root_alt "/") == 1)
-    return substr(p, length(repo_root_alt) + 2)
-  return ""
-}
-
-function esc(s) {
-  gsub(/\\\|/, "\001", s)
-  gsub(/\|/, "\\|", s)
-  gsub(/\001/, "\\|", s)
-  return s
-}
-
-function yaml_implicit_typed(s,   l) {
-  l = tolower(s)
-  if (l ~ /^(true|false|yes|no|on|off|null|~)$/) return 1
-  if (s ~ /^[+-]?[0-9]+$/) return 1
-  if (s ~ /^[+-]?[0-9]*\.[0-9]+([eE][+-]?[0-9]+)?$/) return 1
-  if (s ~ /^[0-9]{4}-[0-9]{2}-[0-9]{2}/) return 1
-  if (s ~ /^0[xXoObB][0-9a-fA-F_]+$/) return 1
-  return 0
-}
-function yaml_scalar(s) {
-  if (s ~ /^[-?:,\[\]{}#&*!|>%@`"\x27]/ || s ~ /: / || s ~ / #/ || s ~ /^$/ || s ~ /[ \t]$/ || yaml_implicit_typed(s)) {
-    gsub(/\\/, "\\\\", s)
-    gsub(/"/, "\\\"", s)
-    return "\"" s "\""
-  }
-  return s
-}
 function trim(s) { gsub(/^[ \t]+|[ \t]+$/, "", s); return s }
 
 function is_fence(s) { return s ~ /^---[[:space:]]*$/ }
@@ -121,7 +79,7 @@ function quotes_trigger(file, text,   d, n, parts, i, q) {
 
   abs = cur_file
   if (!is_absolute(abs)) abs = repo_root "/" cur_file
-  if (abs ~ /(^|\/)\.\.(\/|$)/) { declined_outofrepo[cur_shape]++; reset(); next }
+  if (has_dotdot_segment(abs)) { declined_outofrepo[cur_shape]++; reset(); next }
   loc = strip_root(abs)
   if (loc == "") { declined_outofrepo[cur_shape]++; reset(); next }
 

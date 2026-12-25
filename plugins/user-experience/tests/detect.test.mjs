@@ -1,10 +1,10 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { delimiter, dirname, join } from "node:path";
-import { after, describe, test } from "node:test";
+import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { tempDir } from "#lib/test-tmp.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -15,8 +15,7 @@ const FIX = join(TESTS, "fixtures");
 const MCP = join(FIX, "mcp-list.txt");
 const ROWS = JSON.parse(readFileSync(join(PLUGIN, "reference/routing.json"), "utf8")).rows;
 
-const scratch = mkdtempSync(join(tmpdir(), "ux-detect-"));
-after(() => rmSync(scratch, { recursive: true, force: true }));
+const scratch = tempDir("ux-detect-");
 const HOME = join(scratch, "home");
 mkdirSync(HOME, { recursive: true });
 const requireGit = { skip: spawnSync("git", ["--version"]).status !== 0 && "git not installed" };

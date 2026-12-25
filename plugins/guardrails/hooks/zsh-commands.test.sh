@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse-zsh.jq
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/run-guards.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-bash-parse-zsh.jq
 # test-scope: plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-semicolon-chain.sh
 # test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-remote-exec.sh plugins/guardrails/hooks/merge-guard.sh
 set -uo pipefail

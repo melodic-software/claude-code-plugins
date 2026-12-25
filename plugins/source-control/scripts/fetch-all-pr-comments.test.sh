@@ -12,8 +12,8 @@ source "$SCRIPT_DIR/test-helpers.sh"
 
 command -v jq >/dev/null 2>&1 || skip_suite "jq not installed"
 
-FIXTURE_GENERAL="$TEST_TMPDIR/general.json"
-cat >"$FIXTURE_GENERAL" <<'JSON'
+mkdir -p "$TEST_TMPDIR"/{bin,full,empty,partial}
+cat >"$TEST_TMPDIR/full/general.json" <<'JSON'
 [
   {
     "id": 1001,
@@ -24,8 +24,7 @@ cat >"$FIXTURE_GENERAL" <<'JSON'
 ]
 JSON
 
-FIXTURE_REVIEWS="$TEST_TMPDIR/reviews.json"
-cat >"$FIXTURE_REVIEWS" <<'JSON'
+cat >"$TEST_TMPDIR/full/reviews.json" <<'JSON'
 [
   {
     "id": 2001,
@@ -42,8 +41,7 @@ cat >"$FIXTURE_REVIEWS" <<'JSON'
 ]
 JSON
 
-FIXTURE_INLINE="$TEST_TMPDIR/inline.json"
-cat >"$FIXTURE_INLINE" <<'JSON'
+cat >"$TEST_TMPDIR/full/inline.json" <<'JSON'
 [
   {
     "id": 3001,
@@ -70,141 +68,71 @@ JSON
 
 PR_NUM=42
 
-GH_STUB="$TEST_TMPDIR/bin/gh"
-mkdir -p "$TEST_TMPDIR/bin"
-cat >"$GH_STUB" <<STUB
+printf '[]' | tee "$TEST_TMPDIR"/empty/{general,reviews,inline}.json "$TEST_TMPDIR"/partial/{reviews,inline}.json >/dev/null
+cp "$TEST_TMPDIR/full/general.json" "$TEST_TMPDIR/partial/general.json"
+
+export FAKE_VIEW=testowner/testrepo FAKE_REPO=testowner/testrepo
+export FAKE_COMMENTS="$TEST_TMPDIR/full" FAKE_CALLS="$TEST_TMPDIR/calls"
+cat >"$TEST_TMPDIR/bin/gh" <<'STUB'
 #!/usr/bin/env bash
-case "\$*" in
-  *"repo view"*owner*)
-    printf 'testowner'
-    ;;
-  *"repo view"*name*)
-    printf 'testrepo'
-    ;;
-  *issues/${PR_NUM}/comments*)
-    cat "$FIXTURE_GENERAL"
-    ;;
-  *pulls/${PR_NUM}/reviews*)
-    cat "$FIXTURE_REVIEWS"
-    ;;
-  *pulls/${PR_NUM}/comments*)
-    cat "$FIXTURE_INLINE"
-    ;;
+printf '%s\n' "$*" >>"$FAKE_CALLS"
+case "$*" in
+  "repo view --json nameWithOwner"*) printf '%s' "$FAKE_VIEW" ;;
+  "repo set-default"*) echo "No default remote repository has been set." >&2 ;;
+  "api "*" repos/$FAKE_REPO/issues/42/comments"*) cat "$FAKE_COMMENTS/general.json" ;;
+  "api "*" repos/$FAKE_REPO/pulls/42/reviews"*) cat "$FAKE_COMMENTS/reviews.json" ;;
+  "api "*" repos/$FAKE_REPO/pulls/42/comments"*) cat "$FAKE_COMMENTS/inline.json" ;;
   *)
-    printf 'gh stub: unhandled: %s\n' "\$*" >&2
+    printf 'gh stub: unhandled: %s\n' "$*" >&2
     exit 1
     ;;
 esac
 STUB
-chmod +x "$GH_STUB"
+chmod +x "$TEST_TMPDIR/bin/gh"
 
-rc=$(
-  PATH="$TEST_TMPDIR/bin:$PATH" bash "$SCRIPT" 2>/dev/null
-  echo $?
-)
+fetch() {
+  out=$(PATH="$TEST_TMPDIR/bin:$PATH" bash "$SCRIPT" "$@" 2>"$TEST_TMPDIR/err")
+  rc=$?
+  err=$(<"$TEST_TMPDIR/err")
+}
+field() { jq -r "$1" <<<"$out"; }
+
+fetch
 assert_eq "missing PR number exits 1" "1" "$rc"
 
-out=$(PATH="$TEST_TMPDIR/bin:$PATH" bash "$SCRIPT" "$PR_NUM" 2>/dev/null)
-rc=$?
+fetch "$PR_NUM"
 assert_eq "success exit 0" "0" "$rc"
+assert_eq "one gh repo view call names the repository" "1" "$(grep -c '^repo view' "$FAKE_CALLS")"
+assert_eq "3 surface types present" "3" "$(field '[.[].type] | unique | length')"
+assert_eq "general comments present" "1" "$(field 'map(select(.type == "general")) | length')"
+assert_eq "review comments present (empty filtered)" "1" "$(field 'map(select(.type == "review")) | length')"
+assert_eq "inline comments present" "2" "$(field 'map(select(.type == "inline")) | length')"
+assert_eq "first is earliest" "2026-05-20T09:30:00Z" "$(field '.[0].created_at')"
+assert_eq "last is latest" "2026-05-20T12:00:00Z" "$(field '.[-1].created_at')"
+assert_eq "all objects have required fields" "0" \
+  "$(field 'map(select(.id == null or .type == null or .author == null or .body == null or .created_at == null)) | length')"
+assert_eq "inline comments have path" "2" "$(field 'map(select(.type == "inline" and .path != null)) | length')"
+assert_eq "original_line fallback" "15" "$(field '.[] | select(.id == 3002).line')"
+assert_eq "top-level inline comment has null in_reply_to_id" "null" "$(field '.[] | select(.id == 3001).in_reply_to_id')"
+assert_eq "threaded inline reply reports parent id" "3001" "$(field '.[] | select(.id == 3002).in_reply_to_id')"
+assert_eq "general comment has null in_reply_to_id" "null" "$(field '.[] | select(.id == 1001).in_reply_to_id')"
+assert_eq "review comment has null in_reply_to_id" "null" "$(field '.[] | select(.id == 2001).in_reply_to_id')"
 
-type_count=$(printf '%s' "$out" | jq '[.[] | .type] | unique | length')
-assert_eq "3 surface types present" "3" "$type_count"
-
-has_general=$(printf '%s' "$out" | jq '[.[] | select(.type == "general")] | length')
-assert_eq "general comments present" "1" "$has_general"
-
-has_review=$(printf '%s' "$out" | jq '[.[] | select(.type == "review")] | length')
-assert_eq "review comments present (empty filtered)" "1" "$has_review"
-
-has_inline=$(printf '%s' "$out" | jq '[.[] | select(.type == "inline")] | length')
-assert_eq "inline comments present" "2" "$has_inline"
-
-first_created=$(printf '%s' "$out" | jq -r '.[0].created_at')
-last_created=$(printf '%s' "$out" | jq -r '.[-1].created_at')
-assert_eq "first is earliest" "2026-05-20T09:30:00Z" "$first_created"
-assert_eq "last is latest" "2026-05-20T12:00:00Z" "$last_created"
-
-missing_fields=$(printf '%s' "$out" | jq '[.[] | select(.id == null or .type == null or .author == null or .body == null or .created_at == null)] | length')
-assert_eq "all objects have required fields" "0" "$missing_fields"
-
-inline_with_path=$(printf '%s' "$out" | jq '[.[] | select(.type == "inline" and .path != null)] | length')
-assert_eq "inline comments have path" "2" "$inline_with_path"
-
-fallback_line=$(printf '%s' "$out" | jq '[.[] | select(.id == 3002)] | .[0].line')
-assert_eq "original_line fallback" "15" "$fallback_line"
-
-top_level_reply_id=$(printf '%s' "$out" | jq '[.[] | select(.id == 3001)] | .[0].in_reply_to_id')
-assert_eq "top-level inline comment has null in_reply_to_id" "null" "$top_level_reply_id"
-
-threaded_reply_id=$(printf '%s' "$out" | jq '[.[] | select(.id == 3002)] | .[0].in_reply_to_id')
-assert_eq "threaded inline reply reports parent id" "3001" "$threaded_reply_id"
-
-general_reply_id=$(printf '%s' "$out" | jq '[.[] | select(.id == 1001)] | .[0].in_reply_to_id')
-assert_eq "general comment has null in_reply_to_id" "null" "$general_reply_id"
-
-review_reply_id=$(printf '%s' "$out" | jq '[.[] | select(.id == 2001)] | .[0].in_reply_to_id')
-assert_eq "review comment has null in_reply_to_id" "null" "$review_reply_id"
-
-FAIL_STUB="$TEST_TMPDIR/bin-fail/gh"
-mkdir -p "$TEST_TMPDIR/bin-fail"
-cat >"$FAIL_STUB" <<'STUB'
-#!/usr/bin/env bash
-case "$*" in
-  *"repo view"*"owner"*) printf 'testowner' ;;
-  *"repo view"*"name"*) printf 'testrepo' ;;
-  *) exit 1 ;;
-esac
-STUB
-chmod +x "$FAIL_STUB"
-
-rc=$(
-  PATH="$TEST_TMPDIR/bin-fail:$PATH" bash "$SCRIPT" "$PR_NUM" 2>/dev/null
-  echo $?
-)
+FAKE_COMMENTS="$TEST_TMPDIR/absent" fetch "$PR_NUM"
 assert_eq "gh api failure exits 2" "2" "$rc"
 
-EMPTY_STUB="$TEST_TMPDIR/bin-empty/gh"
-mkdir -p "$TEST_TMPDIR/bin-empty"
-cat >"$EMPTY_STUB" <<'STUB'
-#!/usr/bin/env bash
-case "$*" in
-  *"repo view"*"owner"*) printf 'testowner' ;;
-  *"repo view"*"name"*) printf 'testrepo' ;;
-  *) printf '[]' ;;
-esac
-STUB
-chmod +x "$EMPTY_STUB"
-
-out=$(PATH="$TEST_TMPDIR/bin-empty:$PATH" bash "$SCRIPT" "$PR_NUM" 2>/dev/null)
-rc=$?
+FAKE_COMMENTS="$TEST_TMPDIR/empty" fetch "$PR_NUM"
 assert_eq "empty PR exits 0" "0" "$rc"
-empty_count=$(printf '%s' "$out" | jq 'length')
-assert_eq "empty PR returns empty array" "0" "$empty_count"
+assert_eq "empty PR returns empty array" "0" "$(field length)"
 
-NOREPO_STUB="$TEST_TMPDIR/bin-norepo/gh"
-mkdir -p "$TEST_TMPDIR/bin-norepo"
-cat >"$NOREPO_STUB" <<'STUB'
-#!/usr/bin/env bash
-case "$*" in
-  *"repo view"*) printf '' ;;
-  *) printf '[]' ;;
-esac
-STUB
-chmod +x "$NOREPO_STUB"
-
-rc=$(
-  PATH="$TEST_TMPDIR/bin-norepo:$PATH" bash "$SCRIPT" "$PR_NUM" >/dev/null 2>&1
-  echo $?
-)
+FAKE_VIEW='' fetch "$PR_NUM"
 assert_eq "unresolvable owner/repo exits 2" "2" "$rc"
-err=$(PATH="$TEST_TMPDIR/bin-norepo:$PATH" bash "$SCRIPT" "$PR_NUM" 2>&1 1>/dev/null)
 assert_contains "unresolvable owner/repo names the env-var override" "$err" "FETCH_COMMENTS_OWNER"
 
-out=$(FETCH_COMMENTS_OWNER=o FETCH_COMMENTS_REPO=r \
-  PATH="$TEST_TMPDIR/bin-norepo:$PATH" bash "$SCRIPT" "$PR_NUM" 2>/dev/null)
-rc=$?
+FETCH_COMMENTS_OWNER=o FETCH_COMMENTS_REPO=r FAKE_VIEW='' FAKE_REPO=o/r fetch "$PR_NUM"
 assert_eq "env-var override resolves owner/repo (exit 0)" "0" "$rc"
+FETCH_COMMENTS_OWNER=o FAKE_REPO=o/testrepo fetch "$PR_NUM"
+assert_eq "FETCH_COMMENTS_OWNER alone keeps the name gh repo view reports" "0" "$rc"
 
 help_out=$(bash "$SCRIPT" --help 2>&1)
 
@@ -226,66 +154,24 @@ exec '$REAL_JQ' "\$@"
 STUB
 chmod +x "$JQ_MERGE_FAIL/jq"
 
-rc=$(
-  PATH="$JQ_MERGE_FAIL:$TEST_TMPDIR/bin:$PATH" bash "$SCRIPT" "$PR_NUM" >/dev/null 2>&1
-  echo $?
-)
+PATH="$JQ_MERGE_FAIL:$PATH" fetch "$PR_NUM"
 assert_eq "jq merge failure exits 2" "2" "$rc"
-err=$(PATH="$JQ_MERGE_FAIL:$TEST_TMPDIR/bin:$PATH" bash "$SCRIPT" "$PR_NUM" 2>&1 >/dev/null)
 assert_contains "jq merge failure names the merge" "$err" "jq merge failed"
 
-PARTIAL_STUB="$TEST_TMPDIR/bin-partial/gh"
-mkdir -p "$TEST_TMPDIR/bin-partial"
-cat >"$PARTIAL_STUB" <<STUB
-#!/usr/bin/env bash
-case "\$*" in
-  *"repo view"*owner*) printf 'testowner' ;;
-  *"repo view"*name*) printf 'testrepo' ;;
-  *issues/${PR_NUM}/comments*) cat "$FIXTURE_GENERAL" ;;
-  *) printf '[]' ;;
-esac
-STUB
-chmod +x "$PARTIAL_STUB"
-
-out=$(PATH="$TEST_TMPDIR/bin-partial:$PATH" bash "$SCRIPT" "$PR_NUM" 2>/dev/null)
-rc=$?
+FAKE_COMMENTS="$TEST_TMPDIR/partial" fetch "$PR_NUM"
 assert_eq "subset merge (INLINE empty) exits 0" "0" "$rc"
-partial_count=$(printf '%s' "$out" | jq 'length')
-assert_eq "subset merge emits the general comment" "1" "$partial_count"
-partial_type=$(printf '%s' "$out" | jq -r '.[0].type')
-assert_eq "subset merge type is general" "general" "$partial_type"
+assert_eq "subset merge emits the general comment" "1" "$(field length)"
+assert_eq "subset merge type is general" "general" "$(field '.[0].type')"
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG GH_REPO FETCH_COMMENTS_OWNER FETCH_COMMENTS_REPO
-export GIT_CEILING_DIRECTORIES="$TEST_TMPDIR"
-CHECKOUT="$TEST_TMPDIR/checkout" FORK="$TEST_TMPDIR/fork" NOREMOTE="$TEST_TMPDIR/noremote"
-OUTSIDE="$TEST_TMPDIR/outside"
-git init -q "$CHECKOUT"
-git -C "$CHECKOUT" remote add origin https://github.com/acme/app.git
-git init -q "$FORK"
-git -C "$FORK" remote add origin https://github.com/me/app.git
-git init -q "$NOREMOTE"
-mkdir -p "$OUTSIDE" "$TEST_TMPDIR/bin-dir"
-cat >"$TEST_TMPDIR/bin-dir/gh" <<STUB
-#!/usr/bin/env bash
-if [[ "\$1 \$2" == "repo set-default" ]]; then
-  echo "No default remote repository has been set." >&2
-  exit 0
-fi
-[[ "\$1" == api && " \$* " == *" repos/acme/app/"* ]] || exit 1
-case "\$*" in
-  *issues/${PR_NUM}/comments*) cat "$FIXTURE_GENERAL" ;;
-  *pulls/${PR_NUM}/reviews*) cat "$FIXTURE_REVIEWS" ;;
-  *pulls/${PR_NUM}/comments*) cat "$FIXTURE_INLINE" ;;
-  *) exit 1 ;;
-esac
-STUB
-chmod +x "$TEST_TMPDIR/bin-dir/gh"
+unset FETCH_COMMENTS_OWNER FETCH_COMMENTS_REPO
+make_dir_checkouts
 
 run_outside() {
-  local out rc
-  out=$(cd "$OUTSIDE" && PATH="$TEST_TMPDIR/bin-dir:$PATH" bash "$SCRIPT" "$@" 2>/dev/null)
-  rc=$?
-  printf '%s %s' "$rc" "$(printf '%s' "$out" | jq 'length' 2>/dev/null)"
+  (
+    cd "$OUTSIDE" || exit 2
+    FAKE_VIEW='' FAKE_REPO=acme/app fetch "$@"
+    printf '%s %s' "$rc" "$(field length)"
+  )
 }
 
 assert_eq "--dir from outside every checkout reads the checkout's repository" "0 4" \

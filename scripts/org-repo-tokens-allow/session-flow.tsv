@@ -1,7 +1,7 @@
 # Counted org-repo-token exceptions for plugin `session-flow` (scripts/check-org-repo-tokens.sh).
 # Format: <path><TAB><org>/<repo><TAB><count><TAB><reason>
 # Regenerate only to shrink (--tighten-baseline); never raise counts without a reason.
-plugins/session-flow/reference/gather.md	melodic-software/claude-code-plugins	2	names this marketplace's own repository (install, issue target or example)
+plugins/session-flow/reference/gather.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
 plugins/session-flow/schemas/session-flow.schema.json	melodic-software/claude-code-plugins	1	schema $id or $ref naming this marketplace's published schema
 plugins/session-flow/skills/continue-in-background/reference/goal-probe.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)
 plugins/session-flow/skills/step-away/SKILL.md	melodic-software/claude-code-plugins	1	names this marketplace's own repository (install, issue target or example)

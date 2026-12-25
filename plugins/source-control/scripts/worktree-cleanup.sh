@@ -34,6 +34,8 @@ Scope and recovery:
   loose files under roots are archived to <state>/reaped/unregistered/ (30-day
   retention) before deletion; empty directories and verified .git-only husks
   remove directly.
+  A worktree whose upstream branch is gone uses worktree_gone_after_hours when
+  that option is set, else the --reap-after-hours age.
 
 Remotes:
   Fetches allow only https://, ssh://, and file:// remotes (protocol.allow=never
@@ -101,6 +103,12 @@ need_value() {
   fi
 }
 
+need_positive() {
+  [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] && return
+  printf '%s: %s must be a positive integer\n' "$PROG" "$1" >&2
+  exit 2
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)
@@ -123,18 +131,12 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --stale-days)
-      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || {
-        printf '%s: --stale-days must be a positive integer\n' "$PROG" >&2
-        exit 2
-      }
+      need_positive "$@"
       stale_days_cli="$2"
       shift 2
       ;;
     --reap-after-hours)
-      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || {
-        printf '%s: --reap-after-hours must be a positive integer\n' "$PROG" >&2
-        exit 2
-      }
+      need_positive "$@"
       hours_cli="$2"
       shift 2
       ;;
@@ -147,10 +149,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --jobs)
-      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || {
-        printf '%s: --jobs must be a positive integer\n' "$PROG" >&2
-        exit 2
-      }
+      need_positive "$@"
       jobs="$2"
       shift 2
       ;;
@@ -206,6 +205,7 @@ done
 stale_days="${stale_days_cli:-$(resolve_stale_days)}"
 release_days="$(resolve_option worktree_held_release_days "$stale_days")"
 hours="${hours_cli:-$(resolve_option worktree_reap_after_hours 48)}"
+gone_hours="$(resolve_option worktree_gone_after_hours "$hours")"
 max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
 min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 
@@ -812,7 +812,7 @@ for repo in "${repo_list[@]}"; do
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}"
           local res_file="$rm_res_dir/r.$idx"
           local rec_slug="" guard_reason="" pre_fp=""
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
             rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
@@ -856,7 +856,7 @@ for repo in "${repo_list[@]}"; do
             rm_result keep lock-went-live kept
             return 0
           fi
-          if ! cleanup_removal_guard "$p" "$br" "$hd"; then
+          if ! worktree_removal_guard "$p" "$br" "$hd"; then
             rm_result keep "${guard_reason:-process-scan}" kept
             return 0
           fi
@@ -866,7 +866,7 @@ for repo in "${repo_list[@]}"; do
           fi
           if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
             cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
-            if [[ ! "$cur_touch" =~ ^[0-9]+$ ]] || ((now < cur_touch || (now - cur_touch) / 86400 < stale_days)); then
+            if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
               rm_result keep tree-touched-after-scan kept
               return 0
             fi

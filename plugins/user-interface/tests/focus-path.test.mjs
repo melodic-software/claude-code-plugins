@@ -1,10 +1,12 @@
 import { strict as assert } from "node:assert";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
+import { tempDir } from "#lib/test-tmp.mjs";
+
 import { focusPath } from "../scripts/focus-path.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "../scripts/focus-path.mjs");
@@ -35,23 +37,45 @@ const footer = [
   { name: "Back", tabIndex: 0, domIndex: 1, rect: box(284, 210, 60, 36) },
 ];
 
-const row = (name, tabIndex, domIndex) => ({ name, tabIndex, domIndex, rect: box(domIndex * 100, 0, 80, 36) });
+const row = (name, tabIndex, domIndex) => ({
+  name,
+  tabIndex,
+  domIndex,
+  rect: box(domIndex * 100, 0, 80, 36),
+});
 
 test("the lesson card flags the one backward jump from Continue to Back", () => {
   assert.deepEqual(focusPath(lessonCard), lessonPath);
 });
 
 test("the card with Back first in the markup flags nothing", () => {
-  assert.deepEqual(focusPath(fixedCard), { order: ["Name", "Email", "Back", "Continue"], issues: [] });
+  assert.deepEqual(focusPath(fixedCard), {
+    order: ["Name", "Email", "Back", "Continue"],
+    issues: [],
+  });
 });
 
 test("positive tabindex values come first by number, then zero in document order", () => {
-  const { order } = focusPath([row("a", 0, 0), row("b", 2, 1), row("c", 1, 2), row("d", -1, 3), row("e", 2, 4), row("f", 0, 5)]);
+  const { order } = focusPath([
+    row("a", 0, 0),
+    row("b", 2, 1),
+    row("c", 1, 2),
+    row("d", -1, 3),
+    row("e", 2, 4),
+    row("f", 0, 5),
+  ]);
   assert.deepEqual(order, ["c", "b", "e", "a", "f"]);
 });
 
 test("stops listed out of document order are still put in tabindex, then document, order", () => {
-  const { order } = focusPath([row("f", 0, 5), row("e", 2, 4), row("d", -1, 3), row("c", 1, 2), row("b", 2, 1), row("a", 0, 0)]);
+  const { order } = focusPath([
+    row("f", 0, 5),
+    row("e", 2, 4),
+    row("d", -1, 3),
+    row("c", 1, 2),
+    row("b", 2, 1),
+    row("a", 0, 0),
+  ]);
   assert.deepEqual(order, ["c", "b", "e", "a", "f"]);
 });
 
@@ -75,7 +99,9 @@ test("a jump to a row above is backward", () => {
 });
 
 test("rtl reverses the horizontal direction within a row", () => {
-  assert.deepEqual(focusPath(footer, { direction: "rtl" }).issues, [{ kind: "backward", step: 2, from: "Continue", to: "Back" }]);
+  assert.deepEqual(focusPath(footer, { direction: "rtl" }).issues, [
+    { kind: "backward", step: 2, from: "Continue", to: "Back" },
+  ]);
   assert.deepEqual(focusPath(footer).issues, []);
 });
 
@@ -97,17 +123,29 @@ test("ltr compares left edges and rtl compares right edges", () => {
 
 test("rows that exactly touch are separate rows; overlapping ones are one row", () => {
   const top = { name: "Right", tabIndex: 0, domIndex: 0, rect: box(200, 0, 60, 36) };
-  assert.deepEqual(focusPath([top, { name: "Left", tabIndex: 0, domIndex: 1, rect: box(0, 36, 60, 36) }]).issues, []);
-  assert.deepEqual(focusPath([top, { name: "Left", tabIndex: 0, domIndex: 1, rect: box(0, 35, 60, 36) }]).issues, [
-    { kind: "backward", step: 2, from: "Right", to: "Left" },
-  ]);
+  assert.deepEqual(
+    focusPath([top, { name: "Left", tabIndex: 0, domIndex: 1, rect: box(0, 36, 60, 36) }]).issues,
+    [],
+  );
+  assert.deepEqual(
+    focusPath([top, { name: "Left", tabIndex: 0, domIndex: 1, rect: box(0, 35, 60, 36) }]).issues,
+    [{ kind: "backward", step: 2, from: "Right", to: "Left" }],
+  );
 });
 
 test("zero-height stops on one line share a row", () => {
   const right = { name: "Right", tabIndex: 0, domIndex: 0, rect: box(200, 50, 60, 0) };
   const left = { name: "Left", tabIndex: 0, domIndex: 1, rect: box(0, 50, 60, 0) };
-  assert.deepEqual(focusPath([right, left]).issues, [{ kind: "backward", step: 2, from: "Right", to: "Left" }]);
-  assert.deepEqual(focusPath([{ ...left, domIndex: 0 }, { ...right, domIndex: 1 }]).issues, []);
+  assert.deepEqual(focusPath([right, left]).issues, [
+    { kind: "backward", step: 2, from: "Right", to: "Left" },
+  ]);
+  assert.deepEqual(
+    focusPath([
+      { ...left, domIndex: 0 },
+      { ...right, domIndex: 1 },
+    ]).issues,
+    [],
+  );
 });
 
 test("malformed stops are refused", () => {
@@ -118,22 +156,29 @@ test("malformed stops are refused", () => {
   assert.throws(() => focusPath([{ ...ok, name: "" }]), /name/);
   assert.throws(() => focusPath([ok], { direction: "up" }), /direction/);
   assert.throws(() => focusPath({}), /array/);
-  assert.throws(() => focusPath([{ ...ok, domIndex: -1 }]), /domIndex must be a whole number of at least 0/);
-  assert.throws(() => focusPath([{ ...ok, rect: { x: Infinity, y: 0, width: 10, height: 10 } }]), /rect/);
-  assert.throws(() => focusPath([{ ...ok, rect: { x: 0, y: Number.NaN, width: 10, height: 10 } }]), /rect/);
-  assert.throws(() => focusPath([{ ...ok, rect: { x: 0, y: 0, width: 10, height: Infinity } }]), /rect/);
+  assert.throws(
+    () => focusPath([{ ...ok, domIndex: -1 }]),
+    /domIndex must be a whole number of at least 0/,
+  );
+  assert.throws(
+    () => focusPath([{ ...ok, rect: { x: Infinity, y: 0, width: 10, height: 10 } }]),
+    /rect/,
+  );
+  assert.throws(
+    () => focusPath([{ ...ok, rect: { x: 0, y: Number.NaN, width: 10, height: 10 } }]),
+    /rect/,
+  );
+  assert.throws(
+    () => focusPath([{ ...ok, rect: { x: 0, y: 0, width: 10, height: Infinity } }]),
+    /rect/,
+  );
   assert.throws(() => focusPath([{ ...ok, rect: undefined }]), /rect/);
 });
 
 function withInput(content, fn) {
-  const dir = mkdtempSync(join(tmpdir(), "focus-path-"));
-  try {
-    const file = join(dir, "stops.json");
-    writeFileSync(file, content);
-    return fn(file);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const file = join(tempDir("focus-path-"), "stops.json");
+  writeFileSync(file, content);
+  return fn(file);
 }
 
 test("the CLI prints the path as JSON and exits 1 when it flags an issue", () => {
@@ -161,9 +206,12 @@ test("the CLI exits 2 on unreadable or malformed input", () => {
     assert.equal(r.status, 2);
     assert.match(r.stderr, /^focus-path: /);
   });
-  withInput(JSON.stringify({ stops: [{ name: "A", tabIndex: "0", domIndex: 0, rect: box(0, 0, 1, 1) }] }), (file) => {
-    assert.equal(run(["--input", file]).status, 2);
-  });
+  withInput(
+    JSON.stringify({ stops: [{ name: "A", tabIndex: "0", domIndex: 0, rect: box(0, 0, 1, 1) }] }),
+    (file) => {
+      assert.equal(run(["--input", file]).status, 2);
+    },
+  );
   assert.equal(run([]).status, 2);
 });
 
@@ -182,10 +230,13 @@ test("the CLI never echoes the file's contents or a raw control character", () =
     assert.equal(r.stderr, "focus-path: the input is not valid JSON\n");
   });
   const name = "\u001b[31mred";
-  withInput(JSON.stringify({ stops: [{ name, tabIndex: "0", domIndex: 0, rect: box(0, 0, 1, 1) }] }), (file) => {
-    const r = run(["--input", file]);
-    assert.equal(r.status, 2);
-    assert.ok(!r.stderr.includes("\u001b"), r.stderr);
-    assert.ok(r.stderr.includes(JSON.stringify(name)), r.stderr);
-  });
+  withInput(
+    JSON.stringify({ stops: [{ name, tabIndex: "0", domIndex: 0, rect: box(0, 0, 1, 1) }] }),
+    (file) => {
+      const r = run(["--input", file]);
+      assert.equal(r.status, 2);
+      assert.ok(!r.stderr.includes("\u001b"), r.stderr);
+      assert.ok(r.stderr.includes(JSON.stringify(name)), r.stderr);
+    },
+  );
 });

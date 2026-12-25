@@ -12,7 +12,7 @@ Seven skills, one capability:
   the whole repository in safe mode, ranked by exposure and comment
   payload), under a posture: `necessary` (the default) keeps only machine-read
   directives, license headers, `TODO(#issue)` markers and a
-  [keep list](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md)
+  [keep list](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/comment-keep-list.md)
   (the shipped one is the comment rule: only what is outside the codebase stays, and it cites its
   source; a repository can supply its own), turning every other warning into a reshape flag;
   `explanatory` (opt-in) keeps every terse,
@@ -183,7 +183,7 @@ above, and loosening is its whole job:
 |---|---|---|
 | `hard_exclusions` | `enforce` | `enforce` keeps every GLOBAL HARD **path** entry blocking; `advisory` reports each match and blocks nothing, so runs may reach lint config, agent config, CI workflows, and hook chains. Path entries only: the behavioral guards, the work-tracking entries, and the self-update protections hold at either value. |
 | `comment_posture` | `auto` | `auto` is `necessary`; `none`, `necessary` and `explanatory` fix it. The per-run tokens `safe`, `none`, `necessary` and `explanatory` beat this value, `safe` first. |
-| `comment_keep_list` | `default` | What `necessary` keeps above the floor. `default` is the shipped [keep list](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/comment-keep-list/README.md); a repository-relative path to your own criteria file replaces it. The floor stays under every list, and a run names a non-shipped list in its report. |
+| `comment_keep_list` | `default` | What `necessary` keeps above the floor. `default` is the shipped [keep list](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/comment-keep-list.md); a repository-relative path to your own criteria file replaces it. The floor stays under every list, and a run names a non-shipped list in its report. |
 | `comment_edit_scope` | `diff` | `diff` triages only the comments on lines a change adds; `files` triages every comment in each changed file. |
 | `encode_constraints_unattended` | `false` | `true` lets an unattended run encode a constraint comment as a test, assertion or lint rule without asking; `false` offers it in the report. |
 | `class_c_max_lines` | `2` | Line budget for a kept (class-C) comment before it is rewritten. |
@@ -219,8 +219,7 @@ value outside the set is named and its layer dropped.
 A `pre-commit` git-hook entry, `comment-lint`, fails a comment a change adds outside the comment
 posture, or one a change leaves in place after removing the link or directive that let it pass. It
 detects and never edits; `/code-tidying:remove-comments` is the fix. Its files are byte copies of an
-engine that the publisher's CI runs too, so both judge a comment alike;
-[`git-hooks/engine-source.txt`](git-hooks/engine-source.txt) records the commit they come from.
+engine that the publisher's CI runs too, so both judge a comment alike.
 Pointer: the engine's source is [`melodic-software/standards`](https://github.com/melodic-software/standards/tree/main/components/lefthook/comment-lint).
 
 Seven team-file settings drive it, all read from `<home>/comment-policy.yaml`, or `conventions.commentPolicy`
@@ -377,7 +376,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

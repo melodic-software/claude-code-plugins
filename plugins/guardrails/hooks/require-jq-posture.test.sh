@@ -72,25 +72,7 @@ for needle in "### The jq gate: two postures" "hook::require_jq_blocking" "MAX_C
 done
 
 HIDE_JQ="$TEST_TMPDIR/hide-jq.sh"
-cat >"$HIDE_JQ" <<'HIDEEOF'
-# Sourced via BASH_ENV by every non-interactive bash below. Hides the LOOKUP of
-# jq without touching PATH: `command -v jq` reports absence, a direct `jq` call
-# fails the way a missing binary does, and every other lookup — git, bash, grep
-# — forwards to the real builtin untouched.
-command() {
-  local a
-  for a in "$@"; do
-    if [[ "$a" == "jq" ]]; then
-      return 1
-    fi
-  done
-  builtin command "$@"
-}
-jq() {
-  echo "bash: jq: command not found" >&2
-  return 127
-}
-HIDEEOF
+write_hide_jq "$HIDE_JQ"
 
 PRECHECK="$TEST_TMPDIR/precheck.sh"
 cat >"$PRECHECK" <<'PREEOF'
@@ -149,12 +131,17 @@ verdict() {
   [[ "$hide" != "hide" ]] || envs+=("BASH_ENV=$HIDE_JQ")
   (cd "$WORKDIR" && env "${envs[@]}" bash "$HOOK_DIR/$hook" <<<"$(payload "$cmd")" >/dev/null 2>"$errfile")
   rc=$?
-  if ((rc == 2)); then printf 'DENY'; else printf 'ALLOW'; fi
+  case "$rc" in
+    0) printf 'ALLOW' ;;
+    2) printf 'DENY' ;;
+    *) printf 'EXIT %s' "$rc" ;;
+  esac
 }
 
 DANGEROUS="git push --force origin main"
 SAFE="git status --short"
 BYPASS="git commit --no-verify -m x"
+assert_eq "control: a guard that cannot run is not ALLOW" "EXIT 127" "$(verdict no-such-guard "$SAFE" show)"
 
 four_cells() {
   local hook="$1" cmd="$2" row="$3" denied_note="$4" cost_note="$5"
@@ -214,16 +201,7 @@ if ((JQ_HIDING_WORKS)); then
     bad "no advisory hook was exercised as a posture control — the scoping claim is unmeasured"
   fi
 
-  ROW_ARGS=()
-  while IFS= read -r arg; do [[ -n "$arg" ]] && ROW_ARGS+=("$arg"); done < <(jq -r '
-    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
-    | if (.args | type) == "array" then
-        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
-      elif (.command | test("^set -- ")) then
-        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
-      else
-        .command | split("run-guards.sh ") | .[1] | split(" ")[]
-      end' "$HOOK_DIR/hooks.json" | tr -d '\r')
+  mapfile -t ROW_ARGS < <(bash_row_args)
   ROW_DATA="$TEST_TMPDIR/data-row"
   for call in first later; do
     row_err=$(cd "$HOOK_DIR" && BASH_ENV="$HIDE_JQ" CLAUDE_PLUGIN_DATA="$ROW_DATA" CLAUDE_PLUGIN_ROOT="$HOOK_DIR/.." \

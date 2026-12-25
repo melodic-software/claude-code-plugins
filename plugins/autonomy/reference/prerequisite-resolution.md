@@ -214,6 +214,6 @@ reading that routine's leaf against this contract.
    ([binding seam](binding-seam.md#layout-convention): "Each capability … lands exactly one
    contract document").
 3. **Verification-topology model-capability labels**: rejected vocabulary.
-4. **Loop-lane capability tiers**: model selection (`docs/contracts/loop-lane/`).
+4. **Loop-lane capability tiers**: model selection (`lib/references/loop-lane/README.md`).
 5. **Tracker adapter `capabilities.json`**: declared adapter verb support; a composed input
    here, not a synonym.

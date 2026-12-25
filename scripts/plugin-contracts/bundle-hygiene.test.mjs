@@ -68,7 +68,9 @@ describe("checkBundleHygiene", () => {
       const committedCopy = write("plugins/alpha/lib/shared.sh", "#!/usr/bin/env bash\n");
       const res = checkBundleHygiene(buildCtx(root, [committedCopy]));
       assert.equal(res.failures.length, 2);
-      assert.ok(res.failures.some((m) => m.includes("committed bundle copy exists under plugins/")));
+      assert.ok(
+        res.failures.some((m) => m.includes("committed bundle copy exists under plugins/")),
+      );
       assert.ok(res.failures.some((m) => m.includes('canonical source "lib/missing.sh"')));
     } finally {
       rmSync(root, { recursive: true, force: true });
@@ -174,6 +176,83 @@ describe("checkBundleHygiene", () => {
       );
       const pinned = checkBundleHygiene(buildCtx(root, []));
       assert.deepEqual(pinned.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("fails when a bundled .sh canonical references an unregistered sibling .awk/.jq program and passes once registered", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/filter.jq"\n');
+      write("lib/filter.jq", ".\n");
+      write("scripts/plugin-bundles.txt", "lib/query.sh plugins/alpha/lib/query.sh\n");
+
+      const missing = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(missing.failures.length, 1);
+      assert.match(missing.failures[0], /reads lib\/filter\.jq, but no copy is registered/u);
+
+      write("scripts/plugin-bundle-parts.txt", "lib/query.sh lib/filter.jq\n");
+      const registered = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(registered.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects registering a sibling program only under lib/ unless the canonical references lib/<program>", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/filter.jq"\n');
+      write("lib/filter.jq", ".\n");
+      write(
+        "scripts/plugin-bundles.txt",
+        [
+          "lib/query.sh plugins/alpha/scripts/query.sh",
+          "lib/filter.jq plugins/alpha/lib/filter.jq",
+        ].join("\n"),
+      );
+      const wrongPlace = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(wrongPlace.failures.length, 1);
+      assert.match(wrongPlace.failures[0], /registered as plugins\/alpha\/scripts\/filter\.jq in/u);
+
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/../lib/filter.jq"\n');
+      const explicitLib = checkBundleHygiene(buildCtx(root, []));
+      assert.deepEqual(explicitLib.failures, []);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("reports missing canonical and unregistered sibling program against the exact plugin-bundles.d file", () => {
+    const { root, write } = makeFixture();
+    try {
+      write("docs/contracts/ok.md", "# ok\n");
+      write("lib/query.sh", '#!/usr/bin/env bash\njq -f "$(dirname "$0")/filter.jq"\n');
+      write("lib/filter.jq", ".\n");
+      write(
+        "scripts/plugin-bundles.d/a-contracts.txt",
+        "docs/contracts/ok.md plugins/alpha/ref/ok.md\n",
+      );
+      write(
+        "scripts/plugin-bundles.d/b-shell.txt",
+        [
+          "lib/query.sh plugins/alpha/scripts/query.sh",
+          "lib/missing.sh plugins/alpha/scripts/missing.sh",
+        ].join("\n"),
+      );
+      const res = checkBundleHygiene(buildCtx(root, []));
+      assert.equal(res.failures.length, 2);
+      assert.ok(
+        res.failures.some(
+          (f) => f.includes("scripts/plugin-bundles.d/b-shell.txt") && f.includes("lib/filter.jq"),
+        ),
+      );
+      assert.ok(
+        res.failures.some(
+          (f) => f.includes("scripts/plugin-bundles.d/b-shell.txt") && f.includes("lib/missing.sh"),
+        ),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

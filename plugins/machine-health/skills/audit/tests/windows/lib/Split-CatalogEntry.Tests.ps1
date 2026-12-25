@@ -3,38 +3,19 @@
 
 BeforeAll {
     . "$PSScriptRoot\..\..\helpers\Initialize-CheckSuite.ps1" `
-        -LibScript 'Assert-CheckResult.ps1', 'Split-CatalogEntry.ps1'
-
-    function Build-NearlyValidEntry {
-        param([hashtable] $Overrides = @{})
-        $base = [ordered]@{
-            id               = 'chezmoi-drift'
-            category         = 'config'
-            os               = @('windows')
-            script           = 'scripts/windows/checks/Test-ChezmoiDrift.ps1'
-            severity_rules   = 'reference/windows/check-catalog.md#custom'
-            needs_admin      = $false
-            enabled          = $true
-            deprecated       = $false
-            added_on         = '2026-08-01'
-            crash_count      = 0
-            identical_streak = 0
-        }
-        foreach ($k in $Overrides.Keys) { $base[$k] = $Overrides[$k] }
-        return [pscustomobject]$base
-    }
+        -LibScript 'Assert-CheckResult.ps1', 'Split-CatalogEntry.ps1' -MockHelpers
 }
 
 Describe 'Split-CatalogEntry' -Tag 'lib' {
     It 'collects UNKNOWN results for invalid entries and keeps valid ones' {
-        $valid = Build-NearlyValidEntry -Overrides @{
+        $valid = Build-MockCatalogEntry -Overrides @{
             id       = 'disk-space'
             category = 'storage'
             script   = 'scripts/windows/checks/Test-DiskHealth.ps1'
         }
-        $invalidCategory = Build-NearlyValidEntry -Overrides @{ category = 'platform' }
-        $invalidId = Build-NearlyValidEntry -Overrides @{ id = 'NotKebab' }
-        $occupyingFallback = Build-NearlyValidEntry -Overrides @{
+        $invalidCategory = Build-MockCatalogEntry -Overrides @{ category = 'platform' }
+        $invalidId = Build-MockCatalogEntry -Overrides @{ id = 'NotKebab' }
+        $occupyingFallback = Build-MockCatalogEntry -Overrides @{
             id       = 'invalid-catalog-entry-2'
             category = 'storage'
             script   = 'scripts/windows/checks/Test-DiskHealth.ps1'

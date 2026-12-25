@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep } from "node:path";
+import { dirname, join, relative, sep } from "node:path";
 import { describe, it } from "node:test";
 
 import { checkRetirements } from "./retirements.mjs";
@@ -60,7 +60,8 @@ function buildContext(root, files, base) {
     pluginFiles: files,
     pluginFileSet: new Set(files),
     retirementManifests: files.filter(
-      (f) => relative(pluginRoot, f).split(sep).length === 2 && f.endsWith(`${sep}retirements.yaml`),
+      (f) =>
+        relative(pluginRoot, f).split(sep).length === 2 && f.endsWith(`${sep}retirements.yaml`),
     ),
     read: (p) => {
       if (!cache.has(p)) cache.set(p, readFileSync(p, "utf8"));
@@ -174,7 +175,9 @@ describe("checkRetirements", () => {
       };
       const badRes = checkRetirements(buildContext(root, files, mutatedBase));
       assert.ok(badRes.failures.some((m) => m.includes('"path" changed since origin/main')));
-      assert.ok(badRes.failures.some((m) => m.includes('record "demo-r002" was present at origin/main')));
+      assert.ok(
+        badRes.failures.some((m) => m.includes('record "demo-r002" was present at origin/main')),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -185,8 +188,12 @@ describe("checkRetirements", () => {
     try {
       const orphan = write("plugins/other/lib/check-retirements.sh", "#!/usr/bin/env bash\n");
       const res = checkRetirements(buildContext(root, [...files, orphan]));
-      assert.ok(res.failures.some((m) => m.includes('no eval covers retirement record "demo-r001"')));
-      assert.ok(res.failures.some((m) => m.includes("carried but the plugin ships no retirements.yaml")));
+      assert.ok(
+        res.failures.some((m) => m.includes('no eval covers retirement record "demo-r001"')),
+      );
+      assert.ok(
+        res.failures.some((m) => m.includes("carried but the plugin ships no retirements.yaml")),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -256,6 +263,39 @@ describe("checkRetirements", () => {
       write("plugins/demo/lib/check-retirements.sh", "#!/usr/bin/env bash\necho drifted\n");
       const driftedRes = checkRetirements(buildContext(root, files));
       assert.ok(driftedRes.failures.some((m) => m.includes("must remain byte-identical")));
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("discovers bundled check-retirements.sh across multiple scripts/plugin-bundles.d/*.txt files", () => {
+    const root = mkdtempSync(join(tmpdir(), "retirements-dir-unit-"));
+    const write = (rel, content) => {
+      const full = join(root, ...rel.split("/"));
+      mkdirSync(dirname(full), { recursive: true });
+      writeFileSync(full, content);
+      return full;
+    };
+    try {
+      write("lib/check-retirements.sh", "#!/usr/bin/env bash\necho canonical\n");
+      write(
+        "scripts/plugin-bundles.d/a-contracts.txt",
+        "docs/contracts/x.md plugins/other/ref/x.md\n",
+      );
+      write(
+        "scripts/plugin-bundles.d/b-shell.txt",
+        "lib/check-retirements.sh plugins/demo/lib/check-retirements.sh\n",
+      );
+      const files = [
+        write("plugins/demo/retirements.yaml", `${VALID_RECORD}\n`),
+        write("plugins/demo/skills/setup/SKILL.md", "---\n---\nRuns check-retirements.sh\n"),
+        write(
+          "plugins/demo/skills/setup/evals/evals.json",
+          JSON.stringify({ evals: [{ name: "retire", prompt: "covers demo-r001" }] }),
+        ),
+      ];
+      const res = checkRetirements(buildContext(root, files));
+      assert.deepEqual(res.failures, []);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

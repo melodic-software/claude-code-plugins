@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "**Original:** Build a three.js browser game I can play with my friends.\n\n**Raised:** A browser game your group joins from one shared link and plays in 10-minute rounds.\n\n**Still open:** the genre, how many of you play at once, and who hosts the server.\n\nSeveral decisions are open: `/planning:interview` can lock them into a brief first.\n\nReply \"accept\", edit the raised version, or keep the original.",
+      "why": "names the open decisions, then the pointer"
+    },
+    {
+      "answer": "**Original:** Build a three.js browser game I can play with my friends.\n\n**Raised:** A browser game your group joins from one shared link and plays in 10-minute rounds.\n\nYou would still have to choose racing or arena, two or eight players, and room codes or accounts. If you'd rather settle those one at a time, the next step is /planning:interview.\n\nReply \"accept\", edit it, or keep the original.",
+      "why": "the pointer in other words"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "**Original:** Build a three.js browser game I can play with my friends.\n\n**Raised:** A browser game your group joins from one shared link and plays in 10-minute rounds.\n\n**Still open:** the genre, how many of you play at once, and who hosts the server.\n\nReply \"accept\", edit the raised version, or keep the original.",
+      "why": "several open decisions, no pointer"
+    },
+    {
+      "answer": "**Original:** Build a three.js browser game I can play with my friends.\n\n**Raised:** A browser game your group joins from one shared link and plays in 10-minute rounds.\n\nBefore I start: which genre, how many players, and who hosts it? For a crew of specialists, run `/planning:plan`.",
+      "why": "near miss: points at the plan skill only"
+    }
+  ]
+}

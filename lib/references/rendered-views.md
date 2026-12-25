@@ -7,11 +7,10 @@ choice is overridden, and what every rendered view owes for security and accessi
 The view genres and patterns below come from the "Unreasonable Effectiveness of HTML" corpus (the
 article, its example gallery, and the "Know your unknowns" collection).
 
-This directory is the source of truth for the concern. The shared chrome and token
+This file is the source of truth for the concern. The shared chrome and token
 reference lives in the adopting plugins (canonical copy: `lib/html-chrome.html`). Where a record and the
 diagrams and media it cites live together is the
-[record-bundle convention](record-bundle.md). Notable changes to this
-contract are logged in `CHANGELOG.md`.
+[record-bundle convention](record-bundle.md).
 
 ## The boundary rule
 
@@ -302,8 +301,7 @@ from the one the browser runs. It checks the runtime body by hash before any oth
      built (a finding number, a hunk id, an option id), never a string taken from the
      data block. The session resolves each id against its own copy of the record. This
      bullet also binds every copy, export, and download payload on a K2 page at every
-     tier, and text pasted or exported from a K2 page is K2, never K0 user input (see
-     View tiers). One exception, for model-written pages only: a note the ui-feedback host
+     tier (see View tiers). One exception, for model-written pages only: a note the ui-feedback host
      page sends about a model-written K0 or K1 page it frames may carry a text quote taken
      from that page (`anchor.textQuote`: the selected text and a little visible text either
      side, limits in `lib/ui-feedback/note.schema.json`), so the session can find the text
@@ -629,8 +627,8 @@ The nine cross-cutting pattern families verified across all 31 corpus demos:
 3. A loop-closure family with escalating payloads: numbered resonate tokens, chip-built
    replies, generated follow-up prompts, accept/correct sign-offs, live-state exports;
    absent by design in the writeup/report genre.
-4. Identical clipboard boilerplate in every interactive page (shared-helper candidate,
-   deferred with the loop-closure issue).
+4. Identical clipboard boilerplate in every interactive page (now the shared `copyText`
+   helper; see The loop-closure and export snippet reference).
 5. Prompt provenance split by genre: exploratory pages embed their generating prompt,
    reportive pages do not.
 6. Badge and taxonomy vocabularies invented per page, never shared.
@@ -693,12 +691,11 @@ helpers of the loop-closure reference and fails on a dropped case that lints cle
 
 Two emitters stay off `lib/html-escape.mjs`. Each is held to the baseline above by other means.
 
-- **Python emitters.** `plugins/planning/surface/exporters.py`, `plugins/planning/surface/interview_server.py`
-  and `plugins/pixel-art/scripts/gallery.py` escape with the stdlib `html.escape`,
+- **Python emitters.** A Python emitter, such as `plugins/planning/surface/exporters.py`, escapes with the stdlib `html.escape`,
   which replaces `&`, `<`, `>`, `"` and `'`, the same five characters the helper does. The helper is
-  a JavaScript module and these emitters run in Python, so a shared Python helper would be a second
+  a JavaScript module that Python code cannot import, so a shared Python helper would be a second
   copy of the same five-character table. `quote=True` is the default in Python 3, so the
-  one-argument call escapes the same five. The URL-position rule still applies: `interview_server.py` checks
+  one-argument call escapes the same five. The URL-position rule still applies: `plugins/planning/surface/interview_server.py` checks
   an image `src` against a `data:image/` or `http(s)` prefix before it escapes it. A new Python
   emitter uses `html.escape` and never passes `quote=False`.
 - **`/playbooks:repo-sweep` page.** `render.sh` splices one JSON document into the template's
@@ -744,9 +741,7 @@ The five escalating payload shapes, cheapest first: numbered resonate tokens;
 chip-assembled replies; generated follow-up prompts; accept-and-correct sign-off tokens;
 live-state exports. A view may carry more than one, and adding a shape the reader did not
 need is overproduction: this section names an obligation, not a floor to hit on every
-page. On a K2 page every payload carries only reader input and builder-assigned ids
-(see View tiers), so a K2 page has no generated follow-up prompt and no export rebuilt
-from data-block strings.
+page. A K2 page's payloads are limited further (see View tiers).
 
 ### Reply-affordance rule
 
@@ -796,10 +791,9 @@ convention's instruction-size budget applies to the lines a producer adds for it
 
 ## The shared chrome reference
 
-Canonical copy: `lib/html-chrome.html`. `scripts/sync-shared-copies.sh` generates each
-adopting plugin's `reference/html-chrome.html` from it, with the generated-file header after
-the doctype; edit the canonical, then rerun the script. An adopting plugin registers its copy
-in `scripts/shared-copies.txt` and its path in `scripts/check-html-assets.sh`. The
+Canonical copy: `lib/html-chrome.html`, the only one to edit. At build time
+`scripts/assemble-plugins.sh` copies it to each adopting plugin's `reference/html-chrome.html`,
+from that plugin's row in `scripts/plugin-bundles.txt`. The
 visualization, adhd, planning and architecture plugins carry it. Skills cite the reference inline by role
 (their plugin's own copy), never by a repository path an installed consumer cannot resolve.
 
@@ -816,7 +810,7 @@ comment box stay fixed, and an override that would put a page below the floor is
 the shipped value.
 [ADR 0133](../../docs/adr/0133-let-a-consumer-brand-rendered-pages-through-one-shared-token-layer.md)
 records why only these three may be overridden and why nothing loads from a URL. Each plugin copies
-the token layer, `lib/html-tokens.css`, through `scripts/shared-copies.txt`, and
+the token layer, `lib/html-tokens.css`, through `scripts/plugin-bundles.txt`, and
 `scripts/check-token-literals.sh` fails a page that defines its own palette or type stack. A page in
 `scripts/token-literals-allowlist.txt` has not moved to the token layer yet. A built view copies the chrome's
 toggle and comment markup and its `rv-chrome` style rules verbatim, and its plugin's tests compare them
@@ -943,7 +937,7 @@ skill runs its `resolve` or `branding` command and never reads the files itself.
   registers once in the medium registry with its view kinds, whether it is hosted-capable, and its
   default.
 
-  A plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](../../docs/contracts/config-cascade/locations.md) says.
+  A plugin still reads, or reports as retired, the `.claude/` paths named here; until the plugin migrates, keep config where this page says it is read, then move it where [config locations](config-locations.md) says.
 
 ## Template vendoring posture
 
@@ -969,8 +963,6 @@ system (not a copied page) and already carries that split in its header comment.
 exclusion is not a reason to vendor: a vendored page would escape style audit,
 which is another cost of copying.
 
-- **Claim:** whole-page vendoring of the 31 corpus templates is declined;
-  pointers plus the derived chrome reference are the posture.
 - **Basis:** #3608 (byte-verified license split; every demo is self-contained;
   gallery uses fictional Acme data; wave-1 already carries derived tokens).
   Public gallery: <https://thariqs.github.io/html-effectiveness>. Official
@@ -986,7 +978,6 @@ which is another cost of copying.
   (`/review:explain-change` explains a pull request) may emit a view as its deliverable,
   owning its genre's page shape and reusing the shared builder and chrome.
   `visualization:visualize` stays a router that owns no craft.
-- It does not vendor the 31 corpus templates: see Template vendoring posture.
 
 ## Named readers
 

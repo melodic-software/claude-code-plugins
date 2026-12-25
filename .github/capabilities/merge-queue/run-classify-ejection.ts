@@ -105,7 +105,12 @@ function buildUnblockOptionsJson(decision: MergeQueueEjectionDecision): string {
 
 function buildIgnoreOutput(
   prNumber: number,
-  reason: "not-merge-group" | "non-failure-conclusion" | "invalid-queue-ref" | "pr-not-open" | "policy-disabled",
+  reason:
+    | "not-merge-group"
+    | "non-failure-conclusion"
+    | "invalid-queue-ref"
+    | "pr-not-open"
+    | "policy-disabled",
   detail: string,
 ): ClassifyEjectionCliOutput {
   return Object.freeze({

@@ -110,8 +110,9 @@ rather than recomputing it, so the untriaged-material clause applies there too.
   correctly re-fires a worker the moment CI as a whole finishes, or the moment a real regression
   appears, without re-firing on every intermediate poll while CI is merely still running. Its
   regression case (a new failing check) can never actually coincide with
-  `pr_clean_ready_for_direct_gate` (a failing check keeps `blockers` non-empty); only its "just
-  settled clean" case is ever suppressed.
+  `pr_clean_ready_for_direct_gate` (a failing check keeps `blockers` non-empty, except on a draft
+  that only `CI Status` fails, `checks.draft_refusal`, and that flag is never true for a draft);
+  only its "just settled clean" case is ever suppressed.
 - **`merge_state_became_actionable`** (suppressible): `mergeStateStatus` moved *into*
   `CLEAN`/`HAS_HOOKS` from something else. This is deliberately directional (into, not any diff):
   only the transition into an actionable state is worth a dispatch, and a move out of one, or

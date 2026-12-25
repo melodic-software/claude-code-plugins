@@ -1,7 +1,8 @@
 import { existsSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 
-import { parseBundleManifest } from "../plugin-bundles/bundle-manifest.ts";
+import { PRIMARY_MANIFEST_DIR, parseBundleManifest } from "../plugin-bundles/bundle-manifest.ts";
+import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
 import { emptyResult, escapeRegExp } from "./context.mjs";
 import {
   parseRetirementsManifest,
@@ -18,22 +19,33 @@ function normalizeRetirementsHelper(content) {
 }
 
 function loadBundledRetirementPlugins(ctx) {
-  const manifestFull = join(ctx.root, "scripts", "plugin-bundles.txt");
-  if (!existsSync(manifestFull)) {
+  const primaryFiles = listAllBundleManifestFiles(ctx.root, { includeLegacy: false });
+  if (primaryFiles.length === 0) {
     return null;
   }
-  const manifest = parseBundleManifest(ctx.read(manifestFull), "scripts/plugin-bundles.txt");
   const bundled = new Set();
   const canonicalRel = `lib/${RETIREMENTS_HELPER}`;
-  for (const entry of manifest.entries) {
-    if (
-      entry.canonical === canonicalRel &&
-      entry.destination === `plugins/${entry.plugin}/lib/${RETIREMENTS_HELPER}`
-    ) {
-      bundled.add(entry.plugin);
+  for (const rel of primaryFiles) {
+    const manifestFull = join(ctx.root, ...rel.split("/"));
+    const manifest = parseBundleManifest(ctx.read(manifestFull), rel);
+    for (const entry of manifest.entries) {
+      if (
+        entry.canonical === canonicalRel &&
+        entry.destination === `plugins/${entry.plugin}/lib/${RETIREMENTS_HELPER}`
+      ) {
+        bundled.add(entry.plugin);
+      }
     }
   }
   return bundled;
+}
+
+function primaryManifestTargetPath(ctx) {
+  const primaryFiles = listAllBundleManifestFiles(ctx.root, { includeLegacy: false });
+  if (primaryFiles.length === 1) {
+    return join(ctx.root, ...primaryFiles[0].split("/"));
+  }
+  return join(ctx.root, ...PRIMARY_MANIFEST_DIR.split("/"));
 }
 
 const PROBE_KEYS = {
@@ -92,8 +104,10 @@ function suiteCaseHaystacks(ctx, suiteRoot) {
     const parts = relative(suiteRoot, filePath).split(sep);
     if (parts[0] === "results" || parts[0] === "mocks") continue;
     let text;
-    if (parts.length === 2 && parts[1] === "case.yaml") text = caseYamlProbeText(ctx.read(filePath));
-    else if (parts.length === 2 && parts[1] === "prompt.md") text = markdownBody(ctx.read(filePath));
+    if (parts.length === 2 && parts[1] === "case.yaml")
+      text = caseYamlProbeText(ctx.read(filePath));
+    else if (parts.length === 2 && parts[1] === "prompt.md")
+      text = markdownBody(ctx.read(filePath));
     else if (parts.length === 3 && parts[1] === "graders" && parts[2].endsWith(".md")) {
       text = markdownBody(ctx.read(filePath));
     } else continue;
@@ -121,7 +135,14 @@ function loadRetirementsAtBase(base, failures) {
   return retirementsAtBase;
 }
 
-function checkAppendOnlyAgainstBase({ manifestPath, manifestKey, records, retirementsAtBase, baseRefLabel, fail }) {
+function checkAppendOnlyAgainstBase({
+  manifestPath,
+  manifestKey,
+  records,
+  retirementsAtBase,
+  baseRefLabel,
+  fail,
+}) {
   const baseRecords = retirementsAtBase.get(manifestKey) ?? [];
   const current = new Map(records.filter((r) => r.fields.id).map((r) => [r.fields.id, r.fields]));
   for (const base of baseRecords) {
@@ -197,7 +218,7 @@ function checkRetirementHelperProvisioning({
   }
   if (bundledRetirementPlugins !== null) {
     fail(
-      join(ctx.root, "scripts", "plugin-bundles.txt"),
+      primaryManifestTargetPath(ctx),
       `missing bundle entry "lib/${RETIREMENTS_HELPER} plugins/${plugin}/lib/${RETIREMENTS_HELPER}" for plugin shipping retirements.yaml`,
     );
     return;
@@ -247,12 +268,17 @@ function checkSingleRetirementManifest({
   return plugin;
 }
 
-function checkBundledOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetirementPlugins, fail) {
+function checkBundledOrphanRetirementHelpers(
+  ctx,
+  pluginsWithRetirements,
+  bundledRetirementPlugins,
+  fail,
+) {
   if (bundledRetirementPlugins === null) return;
   for (const plugin of bundledRetirementPlugins) {
     if (plugin === "harness-config" || pluginsWithRetirements.has(plugin)) continue;
     fail(
-      join(ctx.root, "scripts", "plugin-bundles.txt"),
+      primaryManifestTargetPath(ctx),
       `bundles lib/${RETIREMENTS_HELPER} into plugins/${plugin}/lib/${RETIREMENTS_HELPER} but the plugin ships no retirements.yaml`,
     );
   }
@@ -265,8 +291,14 @@ function checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetire
     if (plugin === "harness-config" || pluginsWithRetirements.has(plugin)) continue;
     const rest = parts.slice(1).join("/");
     if (rest === `lib/${RETIREMENTS_HELPER}`) {
-      fail(filePath, "lib/check-retirements.sh is carried but the plugin ships no retirements.yaml");
-    } else if (rest === "skills/setup/SKILL.md" && ctx.read(filePath).includes(RETIREMENTS_HELPER)) {
+      fail(
+        filePath,
+        "lib/check-retirements.sh is carried but the plugin ships no retirements.yaml",
+      );
+    } else if (
+      rest === "skills/setup/SKILL.md" &&
+      ctx.read(filePath).includes(RETIREMENTS_HELPER)
+    ) {
       fail(filePath, "references check-retirements.sh but the plugin ships no retirements.yaml");
     }
   }

@@ -81,7 +81,20 @@ function resolveHome(args, input) {
   return [1, 4, 5].includes(status) ? { home: DEFAULT_HOME, stderr } : {};
 }
 
+function automationHomeAtBase(git, sha, prefix) {
+  if (!/^[0-9a-f]{40}$/u.test(sha)) return undefined;
+  const auto = git.with({ input: `${sha}:${prefix}automation.json\n` }, "cat-file", "--batch", "--follow-symlinks");
+  if (auto.status !== 0 || auto.stdout.startsWith("symlink ")) return {};
+  if (!/^[0-9a-f]+ blob [0-9]+\n/.test(auto.stdout)) return undefined;
+  const fromRef = resolveHome(["--root", git.root, "--ref", sha, "--explain"]);
+  if (fromRef.home === undefined) return {};
+  if (fromRef.home === null) return { home: null };
+  return fromRef.bound ? fromRef : undefined;
+}
+
 function homeAtBase(git, sha, prefix) {
+  const bound = automationHomeAtBase(git, sha, prefix);
+  if (bound !== undefined) return bound;
   for (const file of ["AGENTS.md", "CLAUDE.md"]) {
     const { status, stdout } = git.with({ input: `${sha}:${prefix}${file}\n` }, "cat-file", "--batch", "--follow-symlinks");
     if (status !== 0 || stdout.startsWith("symlink ")) return {};

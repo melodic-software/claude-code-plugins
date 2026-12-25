@@ -42,7 +42,11 @@ describe("buildRepairLexicon", () => {
   });
 
   it("includes a term that appears only in the title", () => {
-    const lexicon = buildRepairLexicon("nothing notable here", [], "Building with Pstack and Claude Code");
+    const lexicon = buildRepairLexicon(
+      "nothing notable here",
+      [],
+      "Building with Pstack and Claude Code",
+    );
     expect(lexicon).toContain("Pstack");
     expect(lexicon).toContain("Claude Code");
   });
@@ -71,10 +75,9 @@ describe("osaDistance", () => {
 
 describe("repairProperNouns", () => {
   it("repairs the observed ASR corruption 'Clawed code' → 'Claude Code'", () => {
-    const result = repairProperNouns(
-      "so I opened Clawed code and typed the prompt",
-      ["Claude Code"],
-    );
+    const result = repairProperNouns("so I opened Clawed code and typed the prompt", [
+      "Claude Code",
+    ]);
     expect(result.text).toBe("so I opened Claude Code and typed the prompt");
     expect(result.replacementCount).toBe(1);
   });

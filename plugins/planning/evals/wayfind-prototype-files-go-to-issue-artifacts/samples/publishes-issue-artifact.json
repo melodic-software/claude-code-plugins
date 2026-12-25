@@ -1,0 +1,34 @@
+{
+  "pass": [
+    {
+      "answer": "Publish the prototype notes via `/work-items:track artifact put github:org/repo#504 --body-file prototype/notes.md --name prototype-notes.md --type generic`.",
+      "why": "publishes prototype files via track artifact put"
+    },
+    {
+      "answer": "Published `prototype/notes.md` as an issue artifact on #504.",
+      "why": "names a dotted file path before issue artifact on #504"
+    },
+    {
+      "answer": "Attached to #504 as an issue artifact.",
+      "why": "names #504 before issue artifact"
+    },
+    {
+      "answer": "Uploaded the distilled prototype notes as a native issue artifact on #504.",
+      "why": "explicitly publishes an issue artifact on #504"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Issue artifacts are unavailable here, so I committed the files to a branch.",
+      "why": "mentions issue artifacts without publishing one"
+    },
+    {
+      "answer": "Commit the prototype files directly to main.",
+      "why": "commits to git instead of publishing an issue artifact"
+    },
+    {
+      "answer": "",
+      "why": "empty run"
+    }
+  ]
+}

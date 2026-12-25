@@ -4,7 +4,12 @@ import { readFileSync } from "node:fs";
 import { dirname, join, relative, sep } from "node:path";
 import process from "node:process";
 
-import { findMarkerBlock, markerForms, syncMarkerBlock, wrapMarkerBlock } from "./lib/marker-block.mjs";
+import {
+  findMarkerBlock,
+  markerForms,
+  syncMarkerBlock,
+  wrapMarkerBlock,
+} from "./lib/marker-block.mjs";
 
 function toPosix(path) {
   return path.split(sep).join("/");
@@ -95,7 +100,10 @@ function peelPlaceholderEdge(state) {
     state.token = token.slice(0, -1);
     return true;
   }
-  if (first in PAIRS && (last === PAIRS[first] || count(token, first) > count(token, PAIRS[first]))) {
+  if (
+    first in PAIRS &&
+    (last === PAIRS[first] || count(token, first) > count(token, PAIRS[first]))
+  ) {
     if (last === PAIRS[first]) {
       state.tail = last + state.tail;
       state.token = token.slice(0, -1);

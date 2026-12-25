@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/lib/issue-status.mjs docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/hold-path-classes.json
+# test-scope: config/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/hold-path-classes.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
@@ -10,7 +10,6 @@ import dataclasses
 import io
 import json
 import pathlib
-import shutil
 import subprocess
 import sys
 import unittest
@@ -25,7 +24,6 @@ import babysit_merge_policy_config as policy_config
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_issue_status as policy_issue_status
 import babysit_merge_policy_lane as policy_lane
-import babysit_postmerge as pm
 import babysit_verify_evidence as ve
 import test_babysit_merge_unattended as unttd
 from babysit_merge_escalations import close_capped
@@ -78,11 +76,11 @@ from test_babysit_postmerge import (
     identity_merge,
 )
 from test_babysit_postmerge import REPO as PM_REPO
-
-from tests.node_gate import needs_node
+from test_babysit_postmerge import setUpModule as setUpModule
+from test_babysit_postmerge import tearDownModule as tearDownModule
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
-LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
+LIVE = (ROOT / "config/pr-pipeline.yaml").read_text(encoding="utf-8")
 FIELD = 48484079
 MAIN = "c" * 40
 TRUSTED = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={MAIN}"
@@ -143,6 +141,16 @@ def setter(actor_id: int, login: str, kind: str = "Bot") -> dict[str, Any]:
     return {"__typename": kind, "login": login, "databaseId": actor_id}
 
 
+HUMAN = setter(HUMAN_ID, "kyle-sexton", "User")
+DRIVE_BY = setter(3003, "drive-by", "User")
+CLAUDE = setter(4004, "claude")
+GITHUB_ACTIONS = setter(41898282, "github-actions")
+MELODIC_AI = setter(288071998, "melodic-ai")
+LANES_APP = setter(LANES_ID, "melodic-automation-lanes")
+MELODIC_RELEASE = setter(337859524, "melodic-release")
+STANDARDS_SYNC = setter(300666570, "melodic-standards-sync")
+
+
 def field_rows(option_id: int) -> list[dict[str, Any]]:
     return [{"issue_field_id": FIELD, "single_select_option": {"id": option_id}}]
 
@@ -199,51 +207,22 @@ def answer(
     }
 
 
-PARITY = [
+SETTER_CASES: list[dict[str, Any]] = [
+    {"setter": HUMAN, "value": "needs-spec", "want": "needs-spec"},
+    {"setter": DRIVE_BY, "value": "needs-spec", "want": None},
+    {"setter": GITHUB_ACTIONS, "value": "needs-human", "want": "needs-human"},
+    {"setter": GITHUB_ACTIONS, "value": "agent-ready", "want": None},
     {
-        "setter": [HUMAN_ID, "kyle-sexton", "User"],
-        "value": "needs-spec",
-        "want": "needs-spec",
-    },
-    {"setter": [3003, "drive-by", "User"], "value": "needs-spec", "want": None},
-    {
-        "setter": [41898282, "github-actions", "Bot"],
-        "value": "needs-human",
-        "want": "needs-human",
-    },
-    {
-        "setter": [41898282, "github-actions", "Bot"],
-        "value": "agent-ready",
-        "want": None,
-    },
-    {
-        "setter": [288071998, "melodic-ai", "Bot"],
+        "setter": MELODIC_AI,
         "value": "needs-owner-decision",
         "want": "needs-owner-decision",
     },
-    {"setter": [288071998, "melodic-ai", "Bot"], "value": "agent-ready", "want": None},
-    {
-        "setter": [LANES_ID, "melodic-automation-lanes", "Bot"],
-        "value": "agent-ready",
-        "want": "agent-ready",
-    },
-    {
-        "setter": [337859524, "melodic-release", "Bot"],
-        "value": "needs-human",
-        "want": None,
-    },
-    {
-        "setter": [300666570, "melodic-standards-sync", "Bot"],
-        "value": "needs-human",
-        "want": None,
-    },
-    {"setter": [4004, "claude", "Bot"], "value": "needs-human", "want": None},
-    {
-        "setter": [HUMAN_ID, "kyle-sexton", "User"],
-        "value": None,
-        "removed": True,
-        "want": None,
-    },
+    {"setter": MELODIC_AI, "value": "agent-ready", "want": None},
+    {"setter": LANES_APP, "value": "agent-ready", "want": "agent-ready"},
+    {"setter": MELODIC_RELEASE, "value": "needs-human", "want": None},
+    {"setter": STANDARDS_SYNC, "value": "needs-human", "want": None},
+    {"setter": CLAUDE, "value": "needs-human", "want": None},
+    {"setter": HUMAN, "value": None, "removed": True, "want": None},
 ]
 
 
@@ -279,7 +258,7 @@ class TheFieldReader(StatusCase):
         for who, want in (
             (setter(61, "other-bot"), "needs-human"),
             (setter(71, "melodic-derived"), None),
-            (setter(288071998, "melodic-ai"), None),
+            (MELODIC_AI, None),
         ):
             with self.subTest(who=who):
                 self.assertEqual(self.read(answer("needs-human", who), config), want)
@@ -288,59 +267,19 @@ class TheFieldReader(StatusCase):
             "needs-human",
         )
 
-    def test_each_parity_case_gives_the_rules_state(self) -> None:
-        for case in PARITY:
+    def test_each_setter_counts_by_its_trust(self) -> None:
+        for case in SETTER_CASES:
             with self.subTest(case=case):
-                who = setter(*case["setter"]) if case["setter"] else None
                 got = self.read(
-                    answer(case["value"], who, removed=case.get("removed", False))
+                    answer(
+                        case["value"],
+                        case["setter"],
+                        removed=case.get("removed", False),
+                    )
                 )
                 self.assertEqual(got, case["want"])
 
-    @needs_node
-    def test_the_javascript_reader_agrees_on_the_fixture(self) -> None:
-        config = live_config()
-        by_state = {state: int(option) for option, state in config.options}
-        cases = [
-            {
-                "fieldValues": []
-                if c["value"] is None
-                else [{"field": FIELD, "option": by_state[c["value"]]}],
-                "fieldSetters": {
-                    str(FIELD): None if c.get("removed") else c["setter"][0]
-                },
-            }
-            for c in PARITY
-        ]
-        payload = {
-            "module": (ROOT / ".github/scripts/lib/issue-status.mjs").as_uri(),
-            "config": {
-                "field-id": config.field_id,
-                "options": dict(config.options),
-            },
-            "trusted": {"actors": ACTORS},
-            "cases": cases,
-        }
-        script = (
-            'import { readFileSync } from "node:fs";'
-            "const p = JSON.parse(readFileSync(0, 'utf8'));"
-            "const { issueStatus } = await import(p.module);"
-            "console.log(JSON.stringify(p.cases.map((f) => issueStatus(f, p.config, p.trusted))));"
-        )
-        node = shutil.which("node") or "node"
-        proc = subprocess.run(
-            [node, "--input-type=module", "-e", script],
-            input=json.dumps(payload),
-            capture_output=True,
-            text=True,
-            timeout=60,
-            check=False,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(json.loads(proc.stdout), [c["want"] for c in PARITY])
-
     def test_each_unreadable_answer_raises(self) -> None:
-        human = setter(HUMAN_ID, "kyle-sexton", "User")
         for name, graphql in (
             ("graphql error", 502),
             ("no issue", {"repository": {"issue": None}}),
@@ -348,15 +287,14 @@ class TheFieldReader(StatusCase):
                 "no event list",
                 {"repository": {"issue": {"issueFieldValues": {"nodes": []}}}},
             ),
-            ("counted unmapped name", answer("bogus", human)),
+            ("counted unmapped name", answer("bogus", HUMAN)),
             ("full window, no setter", answer("needs-human", None, padding=100)),
         ):
             with self.subTest(name), self.assertRaises(PolicyReadError):
                 self.read(graphql)
 
     def test_a_full_page_of_field_values_raises(self) -> None:
-        human = setter(HUMAN_ID, "kyle-sexton", "User")
-        full = answer("needs-human", human)
+        full = answer("needs-human", HUMAN)
         nodes = full["repository"]["issue"]["issueFieldValues"]["nodes"]
         other = {"name": "x", "field": {"fullDatabaseId": "1"}}
         nodes[:0] = [other] * (policy.FIELD_VALUE_PAGE - 1)
@@ -366,62 +304,55 @@ class TheFieldReader(StatusCase):
         self.assertEqual(self.read(full), "needs-human")
 
     def test_an_uncounted_later_event_leaves_a_counted_hold(self) -> None:
-        human = setter(HUMAN_ID, "kyle-sexton", "User")
-        claude = setter(4004, "claude")
-        drive_by = setter(3003, "drive-by", "User")
         changed = answer(
             "needs-human",
-            human,
-            later=(field_event(claude, "ready", changed=True),),
+            HUMAN,
+            later=(field_event(CLAUDE, "ready", changed=True),),
             now="ready",
         )
         self.assertEqual(self.read(changed), "needs-human")
         removed = answer(
-            "needs-human", human, later=(field_event(drive_by, None),), now=None
+            "needs-human", HUMAN, later=(field_event(DRIVE_BY, None),), now=None
         )
         self.assertEqual(self.read(removed), "needs-human")
         only_uncounted = answer(
             "needs-human",
-            claude,
-            later=(field_event(drive_by, "ready", changed=True),),
+            CLAUDE,
+            later=(field_event(DRIVE_BY, "ready", changed=True),),
             now="ready",
         )
         self.assertIsNone(self.read(only_uncounted))
 
     def test_a_counted_later_event_decides(self) -> None:
-        human = setter(HUMAN_ID, "kyle-sexton", "User")
-        actions = setter(41898282, "github-actions")
         cleared = answer(
-            "needs-human", human, later=(field_event(human, None),), now=None
+            "needs-human", HUMAN, later=(field_event(HUMAN, None),), now=None
         )
         self.assertIsNone(self.read(cleared))
         moved = answer(
             "needs-spec",
-            human,
-            later=(field_event(actions, "needs-human", changed=True),),
+            HUMAN,
+            later=(field_event(GITHUB_ACTIONS, "needs-human", changed=True),),
             now="needs-human",
         )
         self.assertEqual(self.read(moved), "needs-human")
 
     def test_a_full_window_of_uncounted_events_with_a_value_raises(self) -> None:
-        claude = setter(4004, "claude")
-        flood = tuple(field_event(claude, "ready", changed=True) for _ in range(99))
+        flood = tuple(field_event(CLAUDE, "ready", changed=True) for _ in range(99))
         with self.assertRaises(PolicyReadError):
-            self.read(answer("ready", claude, later=flood))
+            self.read(answer("ready", CLAUDE, later=flood))
 
     def test_a_short_window_with_no_setter_reads_as_unset(self) -> None:
         self.assertIsNone(self.read(answer("needs-human", None, padding=99)))
 
     def test_an_uncounted_unmapped_name_is_no_failure(self) -> None:
-        self.assertIsNone(self.read(answer("bogus", setter(3003, "drive-by", "User"))))
+        self.assertIsNone(self.read(answer("bogus", DRIVE_BY)))
 
     def test_an_unreadable_trusted_list_raises(self) -> None:
-        human = setter(HUMAN_ID, "kyle-sexton", "User")
         for listing in (502, {"type": "file", "encoding": "base64", "content": "e30="}):
             with self.subTest(listing=listing):
                 self.gh.rest[TRUSTED] = listing
                 with self.assertRaises(PolicyReadError):
-                    self.read(answer("needs-human", human))
+                    self.read(answer("needs-human", HUMAN))
 
 
 class TheConfigBlock(unittest.TestCase):
@@ -699,33 +630,23 @@ class TheLaneGate(StatusCase):
     def test_a_persons_field_hold_with_no_hold_label_refuses_at_both_reads(
         self,
     ) -> None:
-        self.gh.graphql["PolicyIssueStatus"] = answer(
-            "needs-spec", setter(HUMAN_ID, "kyle-sexton", "User")
-        )
+        self.gh.graphql["PolicyIssueStatus"] = answer("needs-spec", HUMAN)
         self.assertEqual(
             self.both(live_config()), ("closing-issue-held:needs-spec",) * 2
         )
 
     def test_an_untrusted_setters_hold_passes(self) -> None:
-        for who in (
-            setter(3003, "drive-by", "User"),
-            setter(300666570, "melodic-standards-sync"),
-            setter(337859524, "melodic-release"),
-        ):
+        for who in (DRIVE_BY, STANDARDS_SYNC, MELODIC_RELEASE):
             with self.subTest(who=who):
                 self.gh.graphql["PolicyIssueStatus"] = answer("needs-human", who)
                 self.assertEqual(self.both(live_config()), (None, None))
 
     def test_github_actions_holds_and_a_bot_setters_agent_ready_is_none(self) -> None:
-        self.gh.graphql["PolicyIssueStatus"] = answer(
-            "needs-human", setter(41898282, "github-actions")
-        )
+        self.gh.graphql["PolicyIssueStatus"] = answer("needs-human", GITHUB_ACTIONS)
         self.assertEqual(
             self.both(live_config()), ("closing-issue-held:needs-human",) * 2
         )
-        self.gh.graphql["PolicyIssueStatus"] = answer(
-            "agent-ready", setter(288071998, "melodic-ai")
-        )
+        self.gh.graphql["PolicyIssueStatus"] = answer("agent-ready", MELODIC_AI)
         self.assertEqual(self.both(live_config()), (None, None))
 
     def test_an_unreadable_field_refuses_at_both_reads(self) -> None:
@@ -736,9 +657,7 @@ class TheLaneGate(StatusCase):
 
     def test_a_hold_label_holds_nothing_the_field_does_not(self) -> None:
         self.labels(["needs-human"])
-        self.gh.graphql["PolicyIssueStatus"] = answer(
-            "ready", setter(HUMAN_ID, "kyle-sexton", "User")
-        )
+        self.gh.graphql["PolicyIssueStatus"] = answer("ready", HUMAN)
         self.assertEqual(self.both(live_config()), (None, None))
         self.assertTrue(any("PolicyIssueStatus" in " ".join(c) for c in self.gh.calls))
 
@@ -976,7 +895,7 @@ class TheCappedClose(unittest.TestCase):
             "__typename": "IssueFieldAddedEvent",
             "createdAt": "2026-10-29T10:00:00Z",
             "value": "agent-ready",
-            "actor": setter(LANES_ID, "melodic-automation-lanes"),
+            "actor": LANES_APP,
             "issueField": WORK_STATUS,
         }
         self.run_close(world, lambda *_a: "agent-ready", field_events=[landed])
@@ -993,14 +912,8 @@ class TheCappedClose(unittest.TestCase):
             CLOSE_PR,
         ]
         for name, event in (
-            (
-                "someone else's set",
-                ("2026-10-29T11:00:00Z", setter(HUMAN_ID, "kyle-sexton", "User")),
-            ),
-            (
-                "the App's set before the record",
-                ("2026-10-29T09:00:00Z", setter(LANES_ID, "melodic-automation-lanes")),
-            ),
+            ("someone else's set", ("2026-10-29T11:00:00Z", HUMAN)),
+            ("the App's set before the record", ("2026-10-29T09:00:00Z", LANES_APP)),
         ):
             with self.subTest(name):
                 world = self.rerun_world(AGENT_READY_ROWS)
@@ -1124,10 +1037,7 @@ class TheDemotionRecord(CheckCase):
     def setUp(self) -> None:
         super().setUp()
         self.gh = StatusGh()
-        for module in (pm, policy_gh):
-            patcher = mock.patch.object(module, "gh_capture", self.gh)
-            patcher.start()
-            self.addCleanup(patcher.stop)
+        self.patch_gh(self.gh)
         _ISSUE_STATUS.clear()
 
     def remediate(self) -> dict[str, Any]:
@@ -1203,16 +1113,10 @@ class TheDemotionRecord(CheckCase):
     def test_a_later_pass_retries_a_hold_only_while_the_field_is_unset(
         self,
     ) -> None:
-        person = setter(HUMAN_ID, "kyle-sexton", "User")
         for name, work_status, want_hold, want_errors in (
             ("unset", answer(None, None), True, 0),
-            ("set by a person", answer("needs-spec", person), False, 0),
-            (
-                "set by an uncounted account",
-                answer("ready", setter(3003, "drive-by", "User")),
-                False,
-                0,
-            ),
+            ("set by a person", answer("needs-spec", HUMAN), False, 0),
+            ("set by an uncounted account", answer("ready", DRIVE_BY), False, 0),
             ("unreadable", 502, False, 1),
         ):
             with self.subTest(name):

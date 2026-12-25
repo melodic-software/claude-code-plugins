@@ -16,6 +16,8 @@ guard::abort_boundary block-semicolon-chain PreToolUse open 0 2
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-output.sh" || exit 70
 # shellcheck source=hook-telemetry.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
+# shellcheck source=command-lex.sh
+source "$_HOOK_SELF/command-lex.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -42,13 +44,7 @@ MAX_COMMAND_LEN=16384
 _bsc_low="${COMMAND,,}"
 [[ "$_bsc_low" == *git* || "$_bsc_low" == *gh* ]] || exit 0
 
-bsc::emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data
-  hook::json_str_object_to data tool "$TOOL_NAME" form "$2"
-  hook::emit_telemetry "block-semicolon-chain" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+bsc::emit_tel() { guard::emit_form_tel block-semicolon-chain "$@"; }
 
 bsc::block() {
   local target="$1" fix
@@ -70,10 +66,10 @@ bsc::is_ps_pure_assign() {
   [[ "$rest" != *'$('* && "$rest" != *'`'* ]] || return 1
   if (($# == 1)) && [[ "$1" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*=(.*)$ ]]; then
     rhs="${BASH_REMATCH[1]}"
-    rhs_q="${prev_q[0]:-0}"
+    rhs_q="${cur_q[0]:-0}"
   elif (($# == 3)) && [[ "$1" =~ ^\$[A-Za-z_][A-Za-z0-9_:]*$ && "$2" == '=' ]]; then
     rhs="$3"
-    rhs_q="${prev_q[2]:-0}"
+    rhs_q="${cur_q[2]:-0}"
   else
     return 1
   fi
@@ -95,86 +91,27 @@ bsc::is_control_opener() {
   esac
 }
 
-bsc::_launcher_takes_arg() {
-  case "$1:$2" in
-    sudo:-u | sudo:-g | sudo:-C | sudo:-D | sudo:-h | sudo:-p | sudo:-r | sudo:-t | sudo:-T | sudo:-U | sudo:-R | \
-      sudo:--user | sudo:--group | sudo:--close-from | sudo:--chdir | sudo:--host | sudo:--prompt | sudo:--role | \
-      sudo:--type | sudo:--command-timeout | sudo:--other-user | sudo:--chroot | \
-      doas:-u | doas:-C | \
-      env:-u | env:-C | env:-S | env:--unset | env:--chdir | env:--split-string | \
-      nice:-n | nice:--adjustment | \
-      timeout:-k | timeout:-s | timeout:--kill-after | timeout:--signal | \
-      exec:-a)
-      return 0
-      ;;
-    *) return 1 ;;
-  esac
+bsc::unwrap_cmd() {
+  guard::lex_unwrap_to _bsc_out guard::lex_basename_to '[&!{]' "$@"
 }
 
-bsc::unwrap_cmd() {
-  local -a w=("$@")
-  local i=0 n=${#w[@]} tok
+bsc::next_operand() {
+  sub=""
   while ((i < n)); do
-    tok="${w[i]}"
-    if [[ "$tok" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-      ((i++))
-      continue
-    fi
-    if [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?)$ ]]; then
-      ((i += 2))
-      continue
-    fi
-    if [[ "$tok" =~ ^([0-9]*([<>]|>>|<>|[<>]&)|&>>?).+ ]]; then
-      ((i++))
-      continue
-    fi
-    tok="${tok##*/}"
-    tok="${tok##*\\}"
-    tok="${tok,,}"
-    tok="${tok%.exe}"
-    case "$tok" in
-      '&' | '!' | '{')
+    case "$1:${_bsc_out[i]}" in
+      git:-C | git:-c | git:--git-dir | git:--work-tree | git:--namespace | git:--super-prefix | git:--config-env | \
+        git:--attr-source | gh:-R | gh:--repo | gh:--hostname)
+        ((i += 2))
+        ;;
+      "$1:"-*)
         ((i++))
         ;;
-      command)
-        local j=$((i + 1)) lookup=0
-        while ((j < n)); do
-          if [[ "${w[j]}" == -- ]]; then
-            ((j++))
-            break
-          elif [[ "${w[j]}" =~ ^-[A-Za-z]*[vV][A-Za-z]*$ ]]; then
-            lookup=1
-            break
-          elif [[ "${w[j]}" == -* ]]; then
-            ((j++))
-          else
-            break
-          fi
-        done
-        ((lookup)) && break
-        i=$j
+      *)
+        sub="${_bsc_out[i],,}"
+        return 0
         ;;
-      builtin | time | exec | nohup | sudo | doas | env | nice | timeout | rtk)
-        ((i++))
-        while ((i < n)); do
-          if [[ "${w[i]}" == -- ]]; then
-            ((i++))
-            break
-          elif bsc::_launcher_takes_arg "$tok" "${w[i]}"; then
-            ((i += 2))
-          elif [[ "${w[i]}" == -* ]]; then
-            ((i++))
-          elif [[ "$tok" == timeout && "${w[i]}" =~ ^[0-9]+(\.[0-9]+)?[smhd]?$ ]]; then
-            ((i++))
-          else
-            break
-          fi
-        done
-        ;;
-      *) break ;;
     esac
   done
-  _bsc_out=("${w[@]:i}")
 }
 
 bsc::target_of() {
@@ -182,27 +119,11 @@ bsc::target_of() {
   local -a _bsc_out=()
   bsc::unwrap_cmd "$@"
   ((${#_bsc_out[@]} >= 2)) || return 1
-  local cmd="${_bsc_out[0]}"
-  cmd="${cmd##*/}"
-  cmd="${cmd##*\\}"
-  cmd="${cmd,,}"
-  cmd="${cmd%.exe}"
+  local cmd=""
+  guard::lex_basename_to cmd "${_bsc_out[0]}"
   local i=1 n=${#_bsc_out[@]} sub=""
   if [[ "$cmd" == git ]]; then
-    while ((i < n)); do
-      case "${_bsc_out[i]}" in
-        -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --attr-source)
-          ((i += 2))
-          ;;
-        -*)
-          ((i++))
-          ;;
-        *)
-          sub="${_bsc_out[i],,}"
-          break
-          ;;
-      esac
-    done
+    bsc::next_operand git
     case "$sub" in
       commit | push)
         _bsc_target="git $sub"
@@ -211,40 +132,13 @@ bsc::target_of() {
       *) return 1 ;;
     esac
   elif [[ "$cmd" == gh ]]; then
-    while ((i < n)); do
-      case "${_bsc_out[i]}" in
-        -R | --repo | --hostname)
-          ((i += 2))
-          ;;
-        -*)
-          ((i++))
-          ;;
-        *)
-          sub="${_bsc_out[i],,}"
-          break
-          ;;
-      esac
-    done
+    bsc::next_operand gh
     if [[ "$sub" == pr ]]; then
       ((i++))
-      local pr_sub=""
-      while ((i < n)); do
-        case "${_bsc_out[i]}" in
-          -R | --repo | --hostname)
-            ((i += 2))
-            ;;
-          -*)
-            ((i++))
-            ;;
-          *)
-            pr_sub="${_bsc_out[i],,}"
-            break
-            ;;
-        esac
-      done
-      case "$pr_sub" in
+      bsc::next_operand gh
+      case "$sub" in
         create | merge | edit | close | reopen | ready | comment | review | update-branch | lock | unlock)
-          _bsc_target="gh pr $pr_sub"
+          _bsc_target="gh pr $sub"
           return 0
           ;;
         *) return 1 ;;
@@ -259,29 +153,15 @@ bsc::is_passthrough_cmd() {
   local -a _bsc_out=()
   bsc::unwrap_cmd "$@"
   ((${#_bsc_out[@]} > 0)) || return 1
-  local cmd="${_bsc_out[0]}"
-  cmd="${cmd##*/}"
-  cmd="${cmd##*\\}"
-  cmd="${cmd,,}"
-  cmd="${cmd%.exe}"
+  local cmd=""
+  guard::lex_basename_to cmd "${_bsc_out[0]}"
   case "$cmd" in
     cd | pushd | popd | echo | printf | cat | set-location | sl | write-output)
       return 0
       ;;
     git)
       local i=1 n=${#_bsc_out[@]} sub=""
-      while ((i < n)); do
-        case "${_bsc_out[i]}" in
-          -C | -c | --git-dir | --work-tree | --namespace | --super-prefix | --config-env | --attr-source)
-            ((i += 2))
-            ;;
-          -*) ((i++)) ;;
-          *)
-            sub="${_bsc_out[i],,}"
-            break
-            ;;
-        esac
-      done
+      bsc::next_operand git
       case "$sub" in
         add | stage) return 0 ;;
         *) return 1 ;;
@@ -371,65 +251,10 @@ bsc::is_harmless_cmd() {
 }
 
 bsc::shell_c_of() {
-  _bsc_nested=""
   local -a _bsc_out=()
   bsc::unwrap_cmd "$@"
-  ((${#_bsc_out[@]} >= 3)) || return 1
-  local cmd="${_bsc_out[0]}"
-  cmd="${cmd##*/}"
-  cmd="${cmd##*\\}"
-  cmd="${cmd,,}"
-  cmd="${cmd%.exe}"
-  case "$cmd" in
-    bash | sh | zsh | dash | ksh | mksh | pwsh | powershell) ;;
-    *) return 1 ;;
-  esac
-  local i=1 n=${#_bsc_out[@]} a al
-  while ((i < n)); do
-    a="${_bsc_out[i]}"
-    al="${a,,}"
-    if [[ "$cmd" == pwsh || "$cmd" == powershell ]]; then
-      case "$al" in
-        -command | -c)
-          ((i + 1 < n)) || return 1
-          _bsc_nested="${_bsc_out[i + 1]}"
-          return 0
-          ;;
-        -executionpolicy | -ep | -inputformat | -outputformat | -windowstyle | -workingdirectory | -wd | -settingsfile | -configurationname)
-          ((i += 2))
-          ;;
-        -*) ((i++)) ;;
-        *) return 1 ;;
-      esac
-    else
-      case "$a" in
-        --) return 1 ;;
-        --rcfile | --init-file)
-          ((i += 2))
-          ;;
-        -*)
-          if [[ "$a" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
-            ((i + 1 < n)) || return 1
-            _bsc_nested="${_bsc_out[i + 1]}"
-            return 0
-          elif [[ "$a" =~ ^-[A-Za-z]*[oO]$ ]]; then
-            ((i += 2))
-          else
-            ((i++))
-          fi
-          ;;
-        +*)
-          if [[ "$a" =~ ^\+[A-Za-z]*[oO]$ ]]; then
-            ((i += 2))
-          else
-            ((i++))
-          fi
-          ;;
-        *) return 1 ;;
-      esac
-    fi
-  done
-  return 1
+  ((${#_bsc_out[@]} > 0)) || return 1
+  guard::lex_shell_payload_to _bsc_nested guard::lex_basename_to "${_bsc_out[@]}"
 }
 
 bsc::check_stmt() {
@@ -455,7 +280,7 @@ bsc::scan() {
   local LC_ALL=C s="$1" depth="$2"
   local n=${#s} i=0 ch next
   local nl=$'\n' tab=$'\t'
-  local -a cur=() cur_q=() prev=() prev_q=() subs=()
+  local -a cur=() cur_q=() subs=()
   local tok="" has_tok=0 tok_q=0 sep="" prev_ok=0
   local all_harmless=0 no_file_redirect=1 re_fd_dup='^>&[0-9]+([[:space:];&|)]|$)'
   [[ "$depth" -eq 0 && "$TOOL_NAME" != PowerShell ]] && all_harmless=1
@@ -472,149 +297,6 @@ bsc::scan() {
     fi
   }
 
-  bsc::_skip_cmdsubst() {
-    local sub_depth=1 sub_hd="" sub_strip=0 c2 n2 rest2 inner2 line2 cmp2
-    local sub_start=$((i + 2))
-    tok+="\$("
-    ((i += 2))
-    while ((i < n && sub_depth > 0)); do
-      c2="${s:i:1}"
-      n2="${s:i+1:1}"
-      if [[ -n "$sub_hd" && "$c2" == "$nl" ]]; then
-        tok+="$nl"
-        ((i++))
-        while ((i < n)); do
-          rest2="${s:i}"
-          if [[ "$rest2" == *"$nl"* ]]; then
-            line2="${rest2%%"$nl"*}"
-            tok+="$line2$nl"
-            i=$((i + ${#line2} + 1))
-          else
-            line2="$rest2"
-            tok+="$line2"
-            i=$n
-          fi
-          cmp2="$line2"
-          ((sub_strip)) && cmp2="${cmp2#"${cmp2%%[!"$tab"]*}"}"
-          [[ "$cmp2" == "$sub_hd" ]] && break
-        done
-        sub_hd=""
-        sub_strip=0
-        continue
-      fi
-      case "$c2" in
-        "\\")
-          if [[ "$TOOL_NAME" != PowerShell && $((i + 1)) -lt n ]]; then
-            tok+="${s:i:2}"
-            ((i += 2))
-          else
-            tok+="$c2"
-            ((i++))
-          fi
-          ;;
-        "'")
-          tok+="'"
-          ((i++))
-          rest2="${s:i}"
-          if [[ "$rest2" == *"'"* ]]; then
-            inner2="${rest2%%"'"*}"
-            tok+="$inner2'"
-            i=$((i + ${#inner2} + 1))
-          else
-            tok+="$rest2"
-            i=$n
-          fi
-          ;;
-        '"')
-          tok+='"'
-          ((i++))
-          while ((i < n)); do
-            c2="${s:i:1}"
-            if [[ "$c2" == '"' ]]; then
-              tok+='"'
-              ((i++))
-              break
-            elif [[ "$TOOL_NAME" != PowerShell && "$c2" == "\\" && $((i + 1)) -lt n ]]; then
-              tok+="${s:i:2}"
-              ((i += 2))
-            elif [[ "$TOOL_NAME" == PowerShell && "$c2" == '`' && $((i + 1)) -lt n ]]; then
-              tok+="${s:i:2}"
-              ((i += 2))
-            else
-              tok+="$c2"
-              ((i++))
-            fi
-          done
-          ;;
-        '<')
-          if [[ "${s:i:3}" == '<<<' ]]; then
-            tok+='<<<'
-            ((i += 3))
-          elif [[ "$n2" == '<' ]]; then
-            rest2="${s:i}"
-            if [[ "$rest2" =~ $re_hd ]]; then
-              [[ -n "${BASH_REMATCH[1]}" ]] && sub_strip=1
-              sub_hd="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
-              tok+="${BASH_REMATCH[0]}"
-              i=$((i + ${#BASH_REMATCH[0]}))
-              continue
-            fi
-            tok+="$c2"
-            ((i++))
-          else
-            tok+="$c2"
-            ((i++))
-          fi
-          ;;
-        '(')
-          ((sub_depth++))
-          tok+='('
-          ((i++))
-          ;;
-        ')')
-          ((sub_depth--))
-          tok+=')'
-          ((i++))
-          ;;
-        *)
-          tok+="$c2"
-          ((i++))
-          ;;
-      esac
-    done
-    if ((sub_depth == 0 && i - 1 > sub_start)); then
-      subs+=("${s:sub_start:i-1-sub_start}")
-    fi
-  }
-
-  bsc::_skip_backtick() {
-    local in_dq="$1" bt_body="" c2 n2
-    tok+='`'
-    ((i++))
-    while ((i < n)); do
-      c2="${s:i:1}"
-      n2="${s:i+1:1}"
-      if [[ "$c2" == '`' ]]; then
-        tok+='`'
-        ((i++))
-        break
-      elif [[ "$c2" == "\\" && $((i + 1)) -lt n ]]; then
-        if [[ "$n2" == '$' || "$n2" == '`' || "$n2" == "\\" ]] || { ((in_dq)) && [[ "$n2" == '"' ]]; }; then
-          bt_body+="$n2"
-        else
-          bt_body+="\\$n2"
-        fi
-        tok+="${s:i:2}"
-        ((i += 2))
-      else
-        bt_body+="$c2"
-        tok+="$c2"
-        ((i++))
-      fi
-    done
-    [[ -n "$bt_body" ]] && subs+=("$bt_body")
-  }
-
   bsc::_flush_stmt() {
     local next_sep="$1"
     bsc::_flush_tok
@@ -624,26 +306,15 @@ bsc::scan() {
       if ((all_harmless)) && { [[ "$next_sep" == "(" ]] || ! bsc::is_harmless_cmd "${cur[@]}"; }; then
         all_harmless=0
       fi
-      local carry_semi=0
-      if [[ "$sep" == ";" && "$guarded" -eq 1 ]] &&
-        [[ "$next_sep" == "&&" || "$next_sep" == "|" ]] &&
-        bsc::is_passthrough_cmd "${cur[@]}"; then
-        carry_semi=1
-      fi
-      prev=("${cur[@]}")
-      prev_q=("${cur_q[@]}")
-      if ((carry_semi)); then
-        prev_ok=1
-        sep=";"
-      elif bsc::is_ps_pure_assign "${prev[@]}"; then
-        prev_ok=0
-        sep="$next_sep"
-      elif [[ ${#prev[@]} -eq 1 ]] && bsc::is_control_opener "${prev[0]}"; then
-        prev_ok=0
-        sep="$next_sep"
-      else
+      if [[ "$sep" != ";" || "$guarded" -eq 0 ]] ||
+        [[ "$next_sep" != "&&" && "$next_sep" != "|" ]] ||
+        ! bsc::is_passthrough_cmd "${cur[@]}"; then
         prev_ok=1
         sep="$next_sep"
+        if bsc::is_ps_pure_assign "${cur[@]}" ||
+          { [[ ${#cur[@]} -eq 1 ]] && bsc::is_control_opener "${cur[0]}"; }; then
+          prev_ok=0
+        fi
       fi
       cur=()
       cur_q=()
@@ -664,23 +335,7 @@ bsc::scan() {
     next="${s:i+1:1}"
 
     if [[ -n "$hd_delim" && "$ch" == "$nl" ]]; then
-      ((i++))
-      local line
-      while ((i < n)); do
-        local rest="${s:i}"
-        if [[ "$rest" == *"$nl"* ]]; then
-          line="${rest%%"$nl"*}"
-          i=$((i + ${#line} + 1))
-        else
-          line="$rest"
-          i=$n
-        fi
-        local cmp="$line"
-        ((hd_strip)) && cmp="${cmp#"${cmp%%[!"$tab"]*}"}"
-        [[ "$cmp" == "$hd_delim" ]] && break
-      done
-      hd_delim=""
-      hd_strip=0
+      guard::lex_heredoc_skip
       bsc::_flush_stmt "$nl"
       continue
     fi
@@ -694,97 +349,9 @@ bsc::scan() {
         bsc::_flush_stmt "$nl"
         ((i++))
         ;;
-      '#')
-        if ((! has_tok)); then
-          local rest="${s:i}"
-          if [[ "$rest" == *"$nl"* ]]; then
-            local cmt="${rest%%"$nl"*}"
-            i=$((i + ${#cmt}))
-          else
-            i=$n
-          fi
-        else
-          tok+="$ch"
-          has_tok=1
-          ((i++))
-        fi
-        ;;
-      "\\")
-        if [[ "$TOOL_NAME" == PowerShell ]]; then
-          tok+="\\"
-          has_tok=1
-          ((i++))
-        elif [[ "$next" == "$nl" ]]; then
-          ((i += 2))
-        elif ((i + 1 < n)); then
-          tok+="$next"
-          has_tok=1
-          ((i += 2))
-        else
-          ((i++))
-        fi
-        ;;
-      "'")
-        has_tok=1
+      "'" | '"')
         tok_q=1
-        ((i++))
-        local rest="${s:i}"
-        if [[ "$rest" == *"'"* ]]; then
-          local inner="${rest%%"'"*}"
-          tok+="$inner"
-          i=$((i + ${#inner} + 1))
-        else
-          tok+="$rest"
-          i=$n
-        fi
-        ;;
-      '"')
-        has_tok=1
-        tok_q=1
-        ((i++))
-        while ((i < n)); do
-          local c="${s:i:1}"
-          if [[ "$c" == '"' ]]; then
-            ((i++))
-            break
-          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '$' && "${s:i+1:1}" == '(' ]]; then
-            bsc::_skip_cmdsubst
-          elif [[ "$TOOL_NAME" != PowerShell && "$c" == '`' ]]; then
-            bsc::_skip_backtick 1
-          elif [[ "$TOOL_NAME" != PowerShell && "$c" == "\\" && $((i + 1)) -lt n ]]; then
-            tok+="${s:i+1:1}"
-            ((i += 2))
-          elif [[ "$TOOL_NAME" == PowerShell && "$c" == '`' && $((i + 1)) -lt n ]]; then
-            tok+="${s:i+1:1}"
-            ((i += 2))
-          else
-            tok+="$c"
-            ((i++))
-          fi
-        done
-        ;;
-      '$')
-        if [[ "$TOOL_NAME" != PowerShell && "$next" == "'" ]]; then
-          has_tok=1
-          ((i += 2))
-          while ((i < n)); do
-            local c="${s:i:1}"
-            if [[ "$c" == "'" ]]; then
-              ((i++))
-              break
-            elif [[ "$c" == "\\" && $((i + 1)) -lt n ]]; then
-              tok+="${s:i+1:1}"
-              ((i += 2))
-            else
-              tok+="$c"
-              ((i++))
-            fi
-          done
-        else
-          tok+="$ch"
-          has_tok=1
-          ((i++))
-        fi
+        guard::lex_text "$ch" "$next"
         ;;
       ';')
         if [[ "$next" == ';' || "$next" == '&' ]]; then
@@ -800,13 +367,7 @@ bsc::scan() {
       '&')
         if [[ "$next" == '>' ]]; then
           no_file_redirect=0
-          tok+='&>'
-          has_tok=1
-          ((i += 2))
-          if [[ "${s:i:1}" == '>' ]]; then
-            tok+='>'
-            ((i++))
-          fi
+          guard::lex_text "$ch" "$next"
         elif [[ "$next" == '&' ]]; then
           bsc::_flush_stmt "&&"
           ((i += 2))
@@ -822,15 +383,7 @@ bsc::scan() {
         ;;
       '>')
         [[ "$tok" =~ ^[0-9]*$ && "${s:i:16}" =~ $re_fd_dup ]] || no_file_redirect=0
-        if [[ "$next" == '&' ]]; then
-          tok+='>&'
-          has_tok=1
-          ((i += 2))
-        else
-          tok+="$ch"
-          has_tok=1
-          ((i++))
-        fi
+        guard::lex_text "$ch" "$next"
         ;;
       '|')
         if [[ "$next" == '|' ]]; then
@@ -872,47 +425,9 @@ bsc::scan() {
         ;;
       '<')
         no_file_redirect=0
-        if [[ "$next" == '&' ]]; then
-          tok+='<&'
-          has_tok=1
-          ((i += 2))
-          continue
-        fi
-        if [[ "${s:i:3}" == '<<<' ]]; then
-          tok+='<<<'
-          has_tok=1
-          ((i += 3))
-          continue
-        fi
-        if [[ "$next" == '<' ]]; then
-          local rest="${s:i}"
-          if [[ "$rest" =~ $re_hd ]]; then
-            [[ -n "${BASH_REMATCH[1]}" ]] && hd_strip=1
-            hd_delim="${BASH_REMATCH[3]}${BASH_REMATCH[4]}${BASH_REMATCH[5]}${BASH_REMATCH[6]}"
-            bsc::_flush_tok
-            i=$((i + ${#BASH_REMATCH[0]}))
-            continue
-          fi
-        fi
-        tok+="$ch"
-        has_tok=1
-        ((i++))
+        guard::lex_heredoc_open && bsc::_flush_tok
         ;;
-      '`')
-        if [[ "$TOOL_NAME" != PowerShell ]]; then
-          has_tok=1
-          bsc::_skip_backtick 0
-        else
-          tok+="$ch"
-          has_tok=1
-          ((i++))
-        fi
-        ;;
-      *)
-        tok+="$ch"
-        has_tok=1
-        ((i++))
-        ;;
+      *) guard::lex_text "$ch" "$next" ;;
     esac
   done
   bsc::_flush_stmt ""

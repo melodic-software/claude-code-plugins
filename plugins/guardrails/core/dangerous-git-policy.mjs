@@ -16,7 +16,6 @@ import {
   REMOTE_PROBE_CAP,
   recordFinding,
 } from "./dangerous-git-rules.mjs";
-import { hasDynamicShellExpansion } from "./git-resolve.mjs";
 import {
   collectGitLocatingOpts,
   defaultListRemotes,
@@ -29,6 +28,7 @@ import {
   defaultReadTempScratch,
   extractInheritedLocatingOpts,
 } from "./git-probes.mjs";
+import { hasDynamicShellExpansion } from "./git-resolve.mjs";
 import { preprocessPowerShellCommand } from "./ps-command-classify.mjs";
 import {
   composeGitEffectiveDir,
@@ -48,6 +48,7 @@ export {
   isTreeWidePathspec,
   parseTeamYamlDenyOnCrash,
   parseTeamYamlUnpinnedLease,
+  TEAM_CONFIG_CANDIDATES,
   TEAM_CONFIG_REL,
 } from "./git-probes.mjs";
 
@@ -85,13 +86,13 @@ function createEvalContext(input) {
       ((loc) => defaultReadTempScratch(loc, env, platform, input.spawnSync)),
     readLocalSourceState:
       input.readLocalSourceState ??
-      ((chdirOpts, p, loc, sub) => defaultReadLocalSourceState(chdirOpts, p, loc, input.spawnSync, sub)),
+      ((chdirOpts, p, loc, sub) =>
+        defaultReadLocalSourceState(chdirOpts, p, loc, input.spawnSync, sub)),
     readRemoteUrl:
       input.readRemoteUrl ?? ((loc, name) => defaultReadRemoteUrl(loc, name, input.spawnSync)),
     listRemotes: input.listRemotes ?? ((loc) => defaultListRemotes(loc, input.spawnSync)),
     readRemoteGroup:
-      input.readRemoteGroup ??
-      ((loc, name) => defaultReadRemoteGroup(loc, name, input.spawnSync)),
+      input.readRemoteGroup ?? ((loc, name) => defaultReadRemoteGroup(loc, name, input.spawnSync)),
     readFetchAll: input.readFetchAll ?? ((loc) => defaultReadFetchAll(loc, input.spawnSync)),
     remoteProbeCap: input.remoteProbeCap ?? REMOTE_PROBE_CAP,
     parseSegments:

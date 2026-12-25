@@ -14,13 +14,11 @@ import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_standards as _standards
 import babysit_merge_policy_types as _types
+from babysit_checks import GATE_CHECK
 from babysit_util import is_json_array, json_array, json_object
 
 # A commit's file list stops at this many entries, so a full one may hide more: https://docs.github.com/en/rest/commits/commits#get-a-commit
 COMMIT_FILES_LIMIT = 300
-
-
-GATE_CHECK = "CI Status"
 
 
 GATE_ALIAS = "ci-status"
@@ -261,7 +259,7 @@ def _dependabot_policy(owner: str, name: str, sha: str) -> Any:
         else None
     )
     try:
-        return json.loads(text) if text is not None else None
+        return None if text is None else json.loads(text)
     except ValueError:
         return None
 

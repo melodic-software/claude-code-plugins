@@ -165,6 +165,16 @@ media() {
   RC=$?
 }
 
+reset_claimed() { reset "$TEST_TMPDIR/claimed.md" "$HEAD1"; }
+
+post() { media post 7 --manifest "$1/manifest.json" --run-id run-1 "${@:2}"; }
+
+comment_count() { find "$S/comments" -type f | wc -l | tr -d ' '; }
+
+person_edits_on_write() {
+  printf 'bash "%s/person-edit" "%s" "%s"\n' "$STUB_DIR" "$S" "$2" >"$S/write-hook-$1"
+}
+
 media_dir() {
   mkdir -p "$1"
   printf 'video-bytes-%s' "$2" >"$1/video.mp4"
@@ -261,8 +271,8 @@ assert_exit "a failure marker planted by another person does not stop a claim" 0
 
 M1="$TEST_TMPDIR/m1"
 media_dir "$M1" "$HEAD1"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+reset_claimed
+post "$M1"
 assert_exit "post with a held claim exits 0" 0 "$RC"
 assert_eq "bytes outside the markers are unchanged by post" \
   "$(outside_of "$TEST_TMPDIR/claimed.md")" "$(outside_of "$S/body")"
@@ -284,8 +294,8 @@ assert_not_contains "post leaves no request label" "$(cat "$S/labels")" "$REQUES
 bash "$SCRIPT_DIR/check-body-sections.sh" Summary Fix Verification Related <"$S/body" >/dev/null 2>&1
 assert_exit "the posted body still passes the required-sections check" 0 "$?"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1 --label-posted false --label-requested false
+reset_claimed
+post "$M1" --label-posted false --label-requested false
 assert_exit "post with labels turned off exits 0" 0 "$RC"
 assert_not_contains "labels set to false make no label call" "$(cat "$S/calls")" "-label"
 
@@ -306,46 +316,46 @@ assert_eq "the body holds one start and one end marker" "1 1" \
   "$(grep -c -- "^${START}\$" "$S/body") $(grep -c -- "^${END}\$" "$S/body")"
 
 reset "$TEST_TMPDIR/other-claim.md" "$HEAD1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "post under a claim held by another run aborts with exit 3" 3 "$RC"
 assert_silent "post under another run's claim attaches nothing" "$(cat "$S/attached")"
 cmp -s "$S/body" "$TEST_TMPDIR/other-claim.md"
 assert_exit "post under another run's claim leaves the body as it was" 0 "$?"
 
 reset "$PLAIN" "$HEAD1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "post with no claim aborts with exit 3" 3 "$RC"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 printf 'printf "%%s\\n" "A late edit by a person." >>"%s/body"\n' "$S" >"$S/view-hook-2"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "text outside the markers changing before the edit aborts with exit 3" 3 "$RC"
 assert_contains "the person's edit survives" "$(cat "$S/body")" "A late edit by a person."
 assert_not_contains "the aborted post wrote no section" "$(cat "$S/body")" "## Reviewer media"
 assert_silent "the aborted post attaches nothing" "$(cat "$S/attached")"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 printf 'sed "s/run-1/run-other/" "%s/body" >"%s/body.tmp" && mv "%s/body.tmp" "%s/body"\n' "$S" "$S" "$S" "$S" >"$S/view-hook-2"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "the claim changing before the edit aborts with exit 3" 3 "$RC"
 assert_silent "a lost claim attaches nothing" "$(cat "$S/attached")"
 
 reset "$TEST_TMPDIR/claimed.md" "$HEAD2"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "post after the head moved still posts" 0 "$RC"
 assert_contains "media built for an older head carry the stale line" "$(block_of "$S/body")" \
   "Out of date: shows commit $HEAD1"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 printf 'echo %s >"%s/head"\n' "$HEAD2" "$S" >"$S/view-hook-2"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "post when the head moves before the write still posts" 0 "$RC"
 assert_contains "a head that moved before the write gets the stale line" "$(block_of "$S/body")" \
   "Out of date: shows commit $HEAD1"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 printf 'echo %s >"%s/head"\n' "$HEAD2" "$S" >"$S/write-hook-1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "post when the head moves during the upload still posts" 0 "$RC"
 assert_contains "a head that moved during the upload gets the stale line" "$(block_of "$S/body")" \
   "Out of date: shows commit $HEAD1"
@@ -354,9 +364,9 @@ assert_not_contains "a head that moved during the upload leaves no posted line" 
 assert_contains "the stale section keeps the uploaded video" "$(block_of "$S/body")" \
   "https://github.com/user-attachments/assets/video.mp4"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 printf 'FLAGS\n  -b, --body string   Set the new body.\n' >"$S/help"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "no attach and no artifact URL exits 4" 4 "$RC"
 assert_contains "the refusal names its reason" "$OUT" "no-host"
 cmp -s "$S/body" "$TEST_TMPDIR/claimed.md"
@@ -364,7 +374,7 @@ assert_exit "no attach and no artifact URL posts nothing" 0 "$?"
 assert_eq "no attach and no artifact URL makes no body edit" "0" "$(body_edits)"
 assert_not_contains "nothing posted adds no posted label" "$(cat "$S/labels")" "$POSTED"
 
-media post 7 --manifest "$M1/manifest.json" --run-id run-1 \
+post "$M1" \
   --artifact-url https://github.com/acme/app/actions/runs/99/artifacts/5 --retention-days 30
 assert_exit "an artifact URL with no attach posts" 0 "$RC"
 assert_contains "the section links the artifact" "$(block_of "$S/body")" \
@@ -374,22 +384,22 @@ assert_contains "the section still lists the chapters" "$(block_of "$S/body")" "
 assert_not_contains "an artifact-only post attaches nothing" "$(cat "$S/calls")" "--attach"
 assert_silent "an artifact-only post uploads no file" "$(cat "$S/attached")"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 : >"$S/attach-fail"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+post "$M1"
 assert_exit "a refused upload with no artifact URL exits 4" 4 "$RC"
 cmp -s "$S/body" "$TEST_TMPDIR/claimed.md"
 assert_exit "a refused upload with no artifact URL leaves the body as it was" 0 "$?"
 
-media post 7 --manifest "$M1/manifest.json" --run-id run-1 \
+post "$M1" \
   --artifact-url 'https://example.com/x) [click](https://evil.example'
 assert_exit "an artifact URL off github.com is a usage error" 2 "$RC"
 
 TOKEN="ghp_$(printf 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8')"
 M3="$TEST_TMPDIR/m3"
 media_dir "$M3" "$HEAD1" "Uses $TOKEN"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M3/manifest.json" --run-id run-1
+reset_claimed
+post "$M3"
 assert_exit "a secret in the section exits 5" 5 "$RC"
 assert_not_contains "the refusal never prints the matched text" "$OUT" "$TOKEN"
 cmp -s "$S/body" "$TEST_TMPDIR/claimed.md"
@@ -400,16 +410,16 @@ assert_eq "a scan hit makes no body edit" "0" "$(body_edits)"
 HOME_PATH="/$(printf 'home')/octo/repo/x.py"
 M4="$TEST_TMPDIR/m4"
 media_dir "$M4" "$HEAD1" "Edits $HOME_PATH"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M4/manifest.json" --run-id run-1
+reset_claimed
+post "$M4"
 assert_exit "a home path in the section exits 5" 5 "$RC"
 assert_contains "the refusal names the kind" "$OUT" "home-path"
 assert_silent "a home path uploads nothing" "$(cat "$S/attached")"
 
 M8="$TEST_TMPDIR/m8"
 media_dir "$M8" "$HEAD1" "Ships codename BLUEJAY"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M8/manifest.json" --run-id run-1 --scan-pattern 'BLUEJAY'
+reset_claimed
+post "$M8" --scan-pattern 'BLUEJAY'
 assert_exit "a --scan-pattern hit exits 5" 5 "$RC"
 assert_contains "the refusal names a config pattern" "$OUT" "config-pattern"
 assert_silent "a --scan-pattern hit uploads nothing" "$(cat "$S/attached")"
@@ -425,28 +435,28 @@ shots() { jq --argjson s "$1" '.screenshots = $s' "$M5/base.json" >"$M5/manifest
 cp "$M5/manifest.json" "$M5/base.json"
 
 shots '["shot.png"]'
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M5/manifest.json" --run-id run-1
+reset_claimed
+post "$M5"
 assert_exit "a bare-string screenshot entry names no sidecar and exits 6" 6 "$RC"
 assert_silent "a bare-string screenshot uploads nothing" "$(cat "$S/attached")"
 
 shots "[$(jq -c 'del(.sidecar, .sidecar_sha256)' <<<"$(shot_entry "$M5" shot.png frames/shot.txt)")]"
-media post 7 --manifest "$M5/manifest.json" --run-id run-1
+post "$M5"
 assert_exit "a screenshot with no frame-text sidecar exits 6" 6 "$RC"
 assert_silent "a screenshot with no sidecar uploads nothing" "$(cat "$S/attached")"
 cmp -s "$S/body" "$TEST_TMPDIR/claimed.md"
 assert_exit "a screenshot with no sidecar posts nothing" 0 "$?"
 
 shots "[$(shot_entry "$M5" shot.png frames/shot.txt), $(shot_entry "$M5" shot-2.png frames/shot.txt)]"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M5/manifest.json" --run-id run-1
+reset_claimed
+post "$M5"
 assert_exit "two screenshots sharing one sidecar exit 6" 6 "$RC"
 assert_silent "a shared sidecar uploads nothing" "$(cat "$S/attached")"
 
 printf 'api key %s' "$TOKEN" >"$M5/shot.png.txt"
 shots "[$(shot_entry "$M5" shot.png frames/shot.txt)]"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M5/manifest.json" --run-id run-1
+reset_claimed
+post "$M5"
 assert_exit "a screenshot with a clean named sidecar posts" 0 "$RC"
 assert_eq "the screenshot is attached after the video and sheet" \
   "$(sums "$M5/video.mp4" "$M5/sheet-1.png" "$M5/shot.png")" "$(cat "$S/attached")"
@@ -455,14 +465,14 @@ assert_contains "the screenshot is shown in the section" "$(block_of "$S/body")"
 
 printf 'api key %s' "$TOKEN" >"$M5/frames/secret.txt"
 shots "[$(shot_entry "$M5" shot.png frames/secret.txt)]"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M5/manifest.json" --run-id run-1
+reset_claimed
+post "$M5"
 assert_exit "a secret in a screenshot's sidecar exits 5" 5 "$RC"
 assert_silent "a secret in a sidecar uploads nothing" "$(cat "$S/attached")"
 
 shots "[$(shot_entry "$M5" shot.png frames/shot.txt)]"
 printf 'Settings page, Save button, and %s' "$TOKEN" >"$M5/frames/shot.txt"
-media post 7 --manifest "$M5/manifest.json" --run-id run-1
+post "$M5"
 assert_exit "a sidecar changed after its digest was taken exits 5" 5 "$RC"
 assert_contains "the refusal names it unbound" "$OUT" "unbound"
 assert_not_contains "the unbound refusal never prints the sidecar text" "$OUT" "$TOKEN"
@@ -473,8 +483,8 @@ M7="$TEST_TMPDIR/m7"
 media_dir "$M7" "$HEAD1"
 cp "$M7/manifest.json" "$M7/base.json"
 jq 'del(.video.sha256)' "$M7/base.json" >"$M7/manifest.json"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M7/manifest.json" --run-id run-1
+reset_claimed
+post "$M7"
 assert_exit "a video with no digest exits 5" 5 "$RC"
 assert_contains "a missing digest is refused as unbound" "$OUT" "unbound"
 assert_silent "a video with no digest uploads nothing" "$(cat "$S/attached")"
@@ -482,29 +492,29 @@ assert_eq "a video with no digest makes no body edit" "0" "$(body_edits)"
 
 cp "$M7/base.json" "$M7/manifest.json"
 printf 'swapped-after-the-scan' >"$M7/video.mp4"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M7/manifest.json" --run-id run-1
+reset_claimed
+post "$M7"
 assert_exit "a video whose bytes no longer match its digest exits 5" 5 "$RC"
 assert_contains "a mismatched video is refused as unbound" "$OUT" "unbound"
 assert_silent "a mismatched video uploads nothing" "$(cat "$S/attached")"
 
 media_dir "$M7" "$HEAD1"
 printf 'other-sheet' >"$M7/sheet-1.png"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M7/manifest.json" --run-id run-1
+reset_claimed
+post "$M7"
 assert_exit "a contact sheet whose bytes no longer match its digest exits 5" 5 "$RC"
 assert_silent "a mismatched contact sheet uploads nothing" "$(cat "$S/attached")"
 
 media_dir "$M7" "$HEAD1"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M7/manifest.json" --run-id run-1 --no-attach \
+reset_claimed
+post "$M7" --no-attach \
   --artifact-url https://github.com/acme/app/actions/runs/99 --artifact-name 'x) [click](https://evil.example'
 assert_exit "an artifact name outside letters, digits, dots, underscores and hyphens is a usage error" 2 "$RC"
 assert_eq "a bad artifact name makes no body edit" "0" "$(body_edits)"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-printf 'bash "%s/person-edit" "%s" "Hold: waiting on the owner."\n' "$STUB_DIR" "$S" >"$S/write-hook-1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+reset_claimed
+person_edits_on_write 1 "Hold: waiting on the owner."
+post "$M1"
 assert_exit "a person's edit during the upload still posts" 0 "$RC"
 assert_contains "the person's edit made during the upload survives" "$(cat "$S/body")" "Hold: waiting on the owner."
 assert_contains "the section is posted beside the person's edit" "$(block_of "$S/body")" \
@@ -513,25 +523,25 @@ assert_eq "the files are uploaded once" "$(sums "$M1/video.mp4" "$M1/sheet-1.png
 printf '%s\n' "$(outside_of "$TEST_TMPDIR/claimed.md")" "Hold: waiting on the owner." >"$TEST_TMPDIR/expected"
 assert_eq "outside the markers the body is the person's version" "$(cat "$TEST_TMPDIR/expected")" "$(outside_of "$S/body")"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-printf 'bash "%s/person-edit" "%s" "First late edit."\n' "$STUB_DIR" "$S" >"$S/write-hook-1"
-printf 'bash "%s/person-edit" "%s" "Second late edit."\n' "$STUB_DIR" "$S" >"$S/write-hook-2"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+reset_claimed
+person_edits_on_write 1 "First late edit."
+person_edits_on_write 2 "Second late edit."
+post "$M1"
 assert_exit "a person editing again during the repair write aborts with exit 3" 3 "$RC"
 assert_contains "the second refusal names the change" "$OUT" "changed"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 echo 'media-bot[bot]' >"$S/viewer"
-printf 'bash "%s/person-edit" "%s" "Hold: waiting on the owner."\n' "$STUB_DIR" "$S" >"$S/write-hook-1"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+person_edits_on_write 1 "Hold: waiting on the owner."
+post "$M1"
 assert_exit "a bot token's edit during the upload still posts" 0 "$RC"
 assert_contains "a bot viewer keeps the person's edit made during the upload" "$(cat "$S/body")" "Hold: waiting on the owner."
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 echo 'media-bot[bot]' >"$S/viewer"
-printf 'bash "%s/person-edit" "%s" "First late edit."\n' "$STUB_DIR" "$S" >"$S/write-hook-1"
-printf 'bash "%s/person-edit" "%s" "Second late edit."\n' "$STUB_DIR" "$S" >"$S/write-hook-2"
-media post 7 --manifest "$M1/manifest.json" --run-id run-1
+person_edits_on_write 1 "First late edit."
+person_edits_on_write 2 "Second late edit."
+post "$M1"
 assert_exit "a bot viewer still aborts with exit 3 on a second edit during the repair" 3 "$RC"
 assert_contains "a bot viewer's second refusal names the change" "$OUT" "changed"
 
@@ -539,13 +549,13 @@ M6="$TEST_TMPDIR/m6"
 media_dir "$M6" "$HEAD1"
 printf 'outside' >"$TEST_TMPDIR/outside.png"
 jq '.contact_sheet = [{path: "../outside.png", bytes: 1}]' "$M1/manifest.json" >"$M6/manifest.json"
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
-media post 7 --manifest "$M6/manifest.json" --run-id run-1
+reset_claimed
+post "$M6"
 assert_exit "a manifest path outside its directory exits 2" 2 "$RC"
 assert_silent "a path outside the manifest directory uploads nothing" "$(cat "$S/attached")"
 
 jq '.scan.status = "fail"' "$M1/manifest.json" >"$M6/manifest.json"
-media post 7 --manifest "$M6/manifest.json" --run-id run-1
+post "$M6"
 assert_exit "a manifest whose own scan did not pass exits 5" 5 "$RC"
 assert_silent "a manifest whose scan did not pass uploads nothing" "$(cat "$S/attached")"
 
@@ -587,14 +597,14 @@ echo '{}' >"$TEST_TMPDIR/facts.json"
 media shows --facts "$TEST_TMPDIR/facts.json"
 assert_exit "shows on facts with no body is a usage error" 2 "$RC"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 grep -vxF "$REQUESTED" "$S/labels" >"$S/labels.new" && mv "$S/labels.new" "$S/labels"
 media fail 7 --run-id run-1 --reason build-failed --run-url https://github.com/acme/app/actions/runs/99
 assert_exit "fail exits 0" 0 "$RC"
 cmp -s "$S/body" "$PLAIN"
 assert_exit "fail removes a claim-only block and restores the body byte for byte" 0 "$?"
 assert_contains "fail adds the failure label" "$(cat "$S/labels")" "$FAILED_LABEL"
-assert_eq "fail posts one comment" "1" "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "fail posts one comment" "1" "$(comment_count)"
 comment=$(cat "$S/comments/0")
 assert_contains "the comment names the reason code" "$comment" "build-failed"
 assert_contains "the comment links the run" "$comment" "https://github.com/acme/app/actions/runs/99"
@@ -602,11 +612,11 @@ assert_contains "the comment names the head" "$comment" "$HEAD1"
 
 media fail 7 --run-id run-1 --reason build-failed --run-url https://github.com/acme/app/actions/runs/100
 assert_exit "a second fail on the same head exits 0" 0 "$RC"
-assert_eq "the same head never gets a second failure comment" "1" "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "the same head never gets a second failure comment" "1" "$(comment_count)"
 
 echo "$HEAD2" >"$S/head"
 media fail 7 --run-id run-1 --reason build-failed
-assert_eq "a new head gets its own failure comment" "2" "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "a new head gets its own failure comment" "2" "$(comment_count)"
 
 reset "$FIXTURE" "$HEAD2"
 media claim 7 --run-id run-2
@@ -622,15 +632,13 @@ reset "$PLAIN" "$HEAD1"
 printf '<!-- reviewer-media:failed %s -->\nPlanted by someone else.\n' "$HEAD1" >"$S/comments/0"
 echo "someone User" >"$S/authors/0"
 media fail 7 --run-id run-1 --reason build-failed
-assert_eq "a marker comment by another person does not stop the failure comment" "2" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "a marker comment by another person does not stop the failure comment" "2" "$(comment_count)"
 
 reset "$PLAIN" "$HEAD1"
 printf '<!-- reviewer-media:failed %s -->\n' "$HEAD1" >"$S/comments/0"
 echo "media-lane[bot] Bot" >"$S/authors/0"
 media fail 7 --run-id run-1 --reason build-failed
-assert_eq "a marker comment by a bot account counts as the failure comment" "1" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "a marker comment by a bot account counts as the failure comment" "1" "$(comment_count)"
 
 printf '%s\n' 'Closes #12' '' "$START" "<!-- reviewer-media:claimed $HEAD1 run-1 -->" '' '## Summary' '' 'x' >"$TEST_TMPDIR/broken-claim.md"
 reset "$TEST_TMPDIR/broken-claim.md" "$HEAD1"
@@ -638,8 +646,7 @@ media fail 7 --run-id run-1 --reason build-failed
 assert_exit "fail on a body with broken markers exits 3" 3 "$RC"
 assert_eq "fail on broken markers makes no body edit" "0" "$(body_edits)"
 assert_contains "fail on broken markers still adds the failure label" "$(cat "$S/labels")" "$FAILED_LABEL"
-assert_eq "fail on broken markers still posts the failure comment" "1" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "fail on broken markers still posts the failure comment" "1" "$(comment_count)"
 
 NO_USER_DIR="$TEST_TMPDIR/stubs-no-user"
 mkdir -p "$NO_USER_DIR"
@@ -655,23 +662,20 @@ media_no_user() {
   RC=$?
 }
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 media_no_user fail 7 --run-id run-1 --reason build-failed
 assert_exit "fail with a token that cannot read /user exits 0" 0 "$RC"
-assert_eq "fail with a token that cannot read /user still posts the failure comment" "1" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "fail with a token that cannot read /user still posts the failure comment" "1" "$(comment_count)"
 media_no_user fail 7 --run-id run-1 --reason build-failed
-assert_eq "its own earlier failure comment still counts without /user" "1" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "its own earlier failure comment still counts without /user" "1" "$(comment_count)"
 
-reset "$TEST_TMPDIR/claimed.md" "$HEAD1"
+reset_claimed
 : >"$S/no-viewer"
 printf '<!-- reviewer-media:failed %s -->\n' "$HEAD1" >"$S/comments/0"
 echo "media-bot User" >"$S/authors/0"
 media_no_user fail 7 --run-id run-1 --reason build-failed
 assert_exit "fail with no identity lookup at all exits 0" 0 "$RC"
-assert_eq "with no identity, a person-type marker comment does not count" "2" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "with no identity, a person-type marker comment does not count" "2" "$(comment_count)"
 cmp -s "$S/body" "$PLAIN"
 assert_exit "with no identity, fail still releases its claim" 0 "$?"
 
@@ -680,8 +684,7 @@ reset "$PLAIN" "$HEAD1"
 printf '<!-- reviewer-media:failed %s -->\n' "$HEAD1" >"$S/comments/0"
 echo "media-lane[bot] Bot" >"$S/authors/0"
 media_no_user fail 7 --run-id run-1 --reason build-failed
-assert_eq "with no identity, a bot marker comment still counts" "1" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "with no identity, a bot marker comment still counts" "1" "$(comment_count)"
 
 reset "$TEST_TMPDIR/other-claim.md" "$HEAD2"
 cp "$S/labels" "$TEST_TMPDIR/labels-before"
@@ -691,8 +694,7 @@ assert_contains "the refusal names the claim" "$OUT" "claim"
 cmp -s "$S/body" "$TEST_TMPDIR/other-claim.md"
 assert_exit "fail under another run's claim leaves the body as it was" 0 "$?"
 assert_eq "fail under another run's claim changes no label" "$(cat "$TEST_TMPDIR/labels-before")" "$(cat "$S/labels")"
-assert_eq "fail under another run's claim posts no comment" "0" \
-  "$(find "$S/comments" -type f | wc -l | tr -d ' ')"
+assert_eq "fail under another run's claim posts no comment" "0" "$(comment_count)"
 assert_not_contains "fail under another run's claim makes no edit call" "$(cat "$S/calls")" "pr edit"
 
 printf '%s\n' 'Closes #12' '' "$START" 'orphan' '' '## Summary' '' 'x' >"$TEST_TMPDIR/broken.md"

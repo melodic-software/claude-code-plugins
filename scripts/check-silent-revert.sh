@@ -110,7 +110,7 @@ print_added_lines() {
 }
 
 attribute_file() {
-  local parent="$1" commit="$2" file="$3"
+  local parent="$1" commit="$2" file="$3" floor="$4"
   local -a ranges=()
 
   local diff_out
@@ -172,7 +172,7 @@ attribute_file() {
   run_attributing_git "$blame_out" \
     "git blame failed attributing $file at $parent" \
     blame --no-ignore-revs-file --no-textconv --line-porcelain \
-    "${ranges[@]}" "$parent" -- "$file"
+    "${ranges[@]}" "$parent" ${floor:+"^$floor"} -- "$file"
   awk -v added_file="$added_out" -f "${_SILENT_REVERT_LIB%/*}/silent-revert-attributed-lines.awk" "$blame_out" ||
     die "awk failed reading the blame of $file at $parent"
   rm -f "$blame_out" "$added_out"
@@ -262,7 +262,8 @@ scan_commit() {
     return 0
   fi
 
-  local attributed file_attr enum_list
+  local attributed file_attr enum_list floor
+  floor="$(git rev-list --first-parent -n 1 --skip="$WINDOW" "$parent" 2>/dev/null)" || floor=""
   attributed="$(mktemp)" || die "mktemp failed"
   file_attr="$(mktemp)" || die "mktemp failed"
   enum_list="$(mktemp)" || die "mktemp failed"
@@ -297,7 +298,7 @@ scan_commit() {
     "git diff --name-only failed enumerating $sha" \
     diff --name-only -z -M -l0 --diff-filter=MD "$parent" "$sha" "${scope[@]}"
   while IFS= read -r -d '' file; do
-    attribute_file "$parent" "$sha" "$file" >"$file_attr"
+    attribute_file "$parent" "$sha" "$file" "$floor" >"$file_attr"
     awk -v f="$file" '{ i = index($0, "\t"); printf "%s\t%s\t%s\n", substr($0, 1, i - 1), f, substr($0, i + 1) }' \
       "$file_attr" >>"$attributed"
   done <"$enum_list"
@@ -517,14 +518,14 @@ verify_known_incidents() {
         elif [[ -n "$attribution" ]]; then
           largest_attributions "$all_attr_file" >"$observed_file"
           sort -o "$observed_file" "$observed_file"
-          if ! cmp -s "$expected_file" "$observed_file"; then
+          if cmp -s "$expected_file" "$observed_file"; then
+            printf 'ok   %s stays clean as recorded, largest sub-threshold attribution reproduced exactly  (%s)\n' \
+              "${sha:0:9}" "$note"
+          else
             report_mismatch "${sha:0:9} stays clean, but NOT as recorded  ($note)" \
               "largest sub-threshold attribution" "$expected_file" "$observed_file" \
               "A clean row whose figure has moved"
             rc=1
-          else
-            printf 'ok   %s stays clean as recorded, largest sub-threshold attribution reproduced exactly  (%s)\n' \
-              "${sha:0:9}" "$note"
           fi
         else
           printf 'ok   %s stays clean as recorded  (%s)\n' "${sha:0:9}" "$note"

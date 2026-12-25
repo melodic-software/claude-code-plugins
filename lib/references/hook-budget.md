@@ -5,7 +5,7 @@ Owner doc for the marketplace's always-on hook cost budget, adopted in
 for its own hook cost honestly where it accounts at all; nobody summed them, and the aggregate is
 what a consumer experiences: a multi-second stall per tool call that no single plugin reviewed.
 This doc states the ceiling the sum must fit inside. The
-[hook-precision](../../docs/contracts/hook-precision/README.md) convention owns *what* a hook fires on; this one owns
+[hook-precision](hook-precision.md) convention owns *what* a hook fires on; this one owns
 *what the always-on set may cost*. Where a check runs (Claude Code hook, git hook or CI) and the
 duration budgets for each placement are owned by [check-placement](check-placement.md);
 spawn counts and their CI ratchets stay here.
@@ -201,7 +201,7 @@ or starting bash.
 | `--run-if-settings-mention TEXT` | Run when TEXT appears in the user `settings.json` of a `plugins/cache` install (found from the launcher's own path) or in `managed-settings.json` or a `managed-settings.d/*.json` drop-in. With `--run-if-any-set` it forms one any-of gate. |
 | `--skip-unless-marker SUBDIR` | Buffer stdin and read `session_id`; skip only when `<marker-root>/SUBDIR` exists and neither it nor the tmp fallback `disk-hygiene-SUBDIR` holds `<session>.launched`, or when each `<session>.launched` holds a launch token its `<session>.seen` repeats byte for byte. Anything missing, unreadable or malformed, or a stall, runs the script. |
 | `--marker-root DIR` | The root for `--skip-unless-marker`. Empty or a literal `${CLAUDE_PLUGIN_DATA}` means none. |
-| `--bps-seed LIB` | On Windows only: buffer stdin and, for a Bash or PowerShell payload, build the list LIB's `hook::_bps_shfmt_to` would (shfmt's tree turned into list form in node, `bpsTree`, with no jq process), passing it in `HOOK_BPS_SEED_KEY`/`VAL`. Seeds nothing when LIB's `HOOK_BPS_JQ` is not the program `bpsTree` ports, or when shfmt or jq is not on PATH. Never skips the script. |
+| `--bps-seed LIB` | On Windows only: buffer stdin and, for a Bash or PowerShell payload, build the list LIB's `hook::_bps_shfmt_to` would (shfmt's tree turned into list form in node, `bpsTree`, with no jq process), passing it in `HOOK_BPS_SEED_KEY`/`VAL`. Seeds nothing when the `.jq` file beside LIB is missing or is not the program `bpsTree` ports, or when shfmt or jq is not on PATH. Never skips the script. |
 | `--fail-closed` | For a blocking guard: once bash is resolved, any child outcome other than exit 0 or 2 exits 2 with one stderr line. |
 | `--require-verdict` | The launcher names a file in a fresh private directory in `EXEC_BASH_VERDICT_FILE`; a child exit 0 that left no file there exits 2, because Windows Git Bash reports a crashed bash as exit 0 ([#7681](https://github.com/melodic-software/claude-code-plugins/issues/7681)). |
 
@@ -501,7 +501,7 @@ shell, so it adds to the hook's k only the processes it starts:
 
 | Call | Processes started | Which |
 | --- | --- | --- |
-| No flag (a Claude Code hook) | 0 | None: the user layer is an environment variable and the repository file is read with shell builtins |
+| No flag (a Claude Code hook) | 0 (or up to 3 forks / 1 exec when `automation.json` binds `conventions.home`) | None when `automation.json` is absent or omits `conventions.home` (checked with shell builtins); a bound `conventions.home` adds one `jq`/`node`/`python3` parse and two subshell `cd`/`pwd -P` symlink checks |
 | `--git-hook` | 1, or 2 when the user's `settings.json` exists | `git rev-parse --show-toplevel` (none with `--root`), then `jq` on `settings.json` |
 | `--security`, copy under `plugins/cache` | 1, or 2 when the install's `settings.json` exists, plus 1 per managed settings file (on Linux 5 forks and 3 execs) | `uname -s`, then `jq` on `settings.json`; each managed file adds one `jq`, and on Linux two `stat`, each of which forks twice, since its `2>/dev/null` sits inside the `$(...)` |
 | `--security`, copy outside `plugins/cache` | 0 | None: with no install path it reads no settings layer |

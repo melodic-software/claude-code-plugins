@@ -4,7 +4,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSyn
 import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { delimiter, dirname, join } from 'node:path';
-import { after, test } from 'node:test';
+import { after, mock, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import * as driver from './driver.mjs';
@@ -27,12 +27,21 @@ const CLEARED = [
 const posixOnly = { skip: process.platform === 'win32' && 'the stubs are POSIX scripts and modes' };
 const NATIVE_FAILURE = 'failed to load the @microsoft/tui-test native addon: Cannot find native binding';
 
-const RUNTIME = mkdtempSync(join(tmpdir(), 'ccd-rt-'));
+const tempDirs = [];
+const tempDir = (prefix) => {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  tempDirs.push(dir);
+  return dir;
+};
+after(() => {
+  for (const dir of tempDirs) rmSync(dir, { recursive: true, force: true });
+});
+
+const RUNTIME = tempDir('ccd-rt-');
 process.env.XDG_RUNTIME_DIR = RUNTIME;
 delete process.env.CCD_RUNTIME_DIR;
 delete process.env.CCD_BROKER_SOCK;
 delete process.env.CLAUDE_CODE_OAUTH_TOKEN;
-after(() => rmSync(RUNTIME, { recursive: true, force: true }));
 const CCD_DIR =
   process.platform === 'win32' ? join(process.env.LOCALAPPDATA || join(homedir(), 'AppData', 'Local'), 'ccd') : join(RUNTIME, 'ccd');
 let sessions = 0;
@@ -131,39 +140,31 @@ test('--dry-run on a session verb prints the request and sends nothing, with no 
 
 test('launch --dry-run prints the claude command line and reserves no session', async () => {
   const s = session();
-  const plugin = mkdtempSync(join(tmpdir(), 'ccd-dry-'));
-  try {
-    const { status, text } = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--dry-run']);
-    assert.equal(status, 0);
-    const cwd = join(CCD_DIR, `${s}.cwd`);
-    assert.equal(text, `dry run: would launch session '${s}' in ${cwd} running claude --restricted --strict-mcp-config --plugin-dir ${plugin}; started nothing`);
-    assert.ok(!existsSync(join(CCD_DIR, `${s}.lock`)), 'no lock file');
-    assert.ok(!existsSync(cwd), 'no launch directory');
-    const named = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--cwd', plugin, '--dry-run']);
-    // Separators by platform: https://nodejs.org/api/path.html#windows-vs-posix
-    assert.ok(named.text.startsWith(`dry run: would launch session '${s}' in ${plugin} running `), named.text);
-    await assert.rejects(main(['launch', '--plugin-dir', plugin, '--cwd', join(plugin, 'absent'), '--dry-run']), {
-      code: 2,
-      message: `--cwd ${join(plugin, 'absent')} is not a directory`,
-    });
-    await assert.rejects(main(['launch', '--plugin-dir', plugin, '--cwd', '', '--dry-run']), { code: 2, message: '--cwd takes a directory' });
-    await assert.rejects(main(['launch', '--plugin-dir', plugin, '--ttl', 'soon', '--dry-run']), { code: 2 });
-  } finally {
-    rmSync(plugin, { recursive: true, force: true });
-  }
+  const plugin = tempDir('ccd-dry-');
+  const { status, text } = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--dry-run']);
+  assert.equal(status, 0);
+  const cwd = join(CCD_DIR, `${s}.cwd`);
+  assert.equal(text, `dry run: would launch session '${s}' in ${cwd} running claude --restricted --strict-mcp-config --plugin-dir ${plugin}; started nothing`);
+  assert.ok(!existsSync(join(CCD_DIR, `${s}.lock`)), 'no lock file');
+  assert.ok(!existsSync(cwd), 'no launch directory');
+  const named = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--cwd', plugin, '--dry-run']);
+  // Separators by platform: https://nodejs.org/api/path.html#windows-vs-posix
+  assert.ok(named.text.startsWith(`dry run: would launch session '${s}' in ${plugin} running `), named.text);
+  await assert.rejects(main(['launch', '--plugin-dir', plugin, '--cwd', join(plugin, 'absent'), '--dry-run']), {
+    code: 2,
+    message: `--cwd ${join(plugin, 'absent')} is not a directory`,
+  });
+  await assert.rejects(main(['launch', '--plugin-dir', plugin, '--cwd', '', '--dry-run']), { code: 2, message: '--cwd takes a directory' });
+  await assert.rejects(main(['launch', '--plugin-dir', plugin, '--ttl', 'soon', '--dry-run']), { code: 2 });
 });
 
 test('log --dry-run prints the print-mode command line and writes no --out file', async () => {
-  const plugin = mkdtempSync(join(tmpdir(), 'ccd-dry-'));
+  const plugin = tempDir('ccd-dry-');
   const out = join(plugin, 'run.jsonl');
-  try {
-    const { status, text } = await printed(['log', 'say ok', '--plugin-dir', plugin, '--out', out, '--dry-run']);
-    assert.equal(status, 0);
-    assert.match(text, /^dry run: would run claude --restricted --strict-mcp-config --plugin-dir \S+ -p .* say ok and write its stream-json to \S+run\.jsonl; ran nothing$/);
-    assert.ok(!existsSync(out));
-  } finally {
-    rmSync(plugin, { recursive: true, force: true });
-  }
+  const { status, text } = await printed(['log', 'say ok', '--plugin-dir', plugin, '--out', out, '--dry-run']);
+  assert.equal(status, 0);
+  assert.match(text, /^dry run: would run claude --restricted --strict-mcp-config --plugin-dir \S+ -p .* say ok and write its stream-json to \S+run\.jsonl; ran nothing$/);
+  assert.ok(!existsSync(out));
 });
 
 test('--dry-run on a verb that only reads is refused with what to do instead', async () => {
@@ -328,7 +329,7 @@ test('real-setup is refused with --unattended, --in-sandbox or a kept credential
 });
 
 test('a launcher replaces the bare claude and gets only the plugin dir; print mode adds --strict-mcp-config, the stream-json flags and the prompt', () => {
-  const launcher = ['node', '/x/profiles.mjs', 'start', 'build'];
+  const launcher = ['node', '/x/launcher.mjs', 'start', 'build'];
   const config = { pluginDir: '/p', realSetup: true, launcher };
   assert.deepEqual(buildLaunch(config, {}).argv, [...launcher, '--plugin-dir', '/p']);
   assert.deepEqual(driver.buildPrint(config, {}, 'say ok').argv, [
@@ -339,7 +340,7 @@ test('a launcher replaces the bare claude and gets only the plugin dir; print mo
     ...driver.PRINT_FLAGS,
     'say ok',
   ]);
-  assert.deepEqual(launcher, ['node', '/x/profiles.mjs', 'start', 'build'], 'the launcher is not mutated');
+  assert.deepEqual(launcher, ['node', '/x/launcher.mjs', 'start', 'build'], 'the launcher is not mutated');
 });
 
 test('a launcher without --real-setup is a usage error', async () => {
@@ -349,15 +350,11 @@ test('a launcher without --real-setup is a usage error', async () => {
 
 test('launch --dry-run with --real-setup and a launcher prints the launcher command line', async () => {
   const s = session();
-  const plugin = mkdtempSync(join(tmpdir(), 'ccd-dry-'));
-  try {
-    const launcher = ['node', '/x/profiles.mjs', 'start', 'build'].flatMap((word) => ['--launcher', word]);
-    const { status, text } = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--real-setup', ...launcher, '--dry-run']);
-    assert.equal(status, 0);
-    assert.equal(text, `dry run: would launch session '${s}' in ${join(CCD_DIR, `${s}.cwd`)} running node /x/profiles.mjs start build --plugin-dir ${plugin}; started nothing`);
-  } finally {
-    rmSync(plugin, { recursive: true, force: true });
-  }
+  const plugin = tempDir('ccd-dry-');
+  const launcher = ['node', '/x/launcher.mjs', 'start', 'build'].flatMap((word) => ['--launcher', word]);
+  const { status, text } = await printed(['launch', '--plugin-dir', plugin, '--session', s, '--real-setup', ...launcher, '--dry-run']);
+  assert.equal(status, 0);
+  assert.equal(text, `dry run: would launch session '${s}' in ${join(CCD_DIR, `${s}.cwd`)} running node /x/launcher.mjs start build --plugin-dir ${plugin}; started nothing`);
 });
 
 test('unattended refuses two CI credentials set at once, before anything runs', async () => {
@@ -380,7 +377,7 @@ test('the Windows repair line enters the install dir instead of passing it to np
 
 
 function sandbox({ npm = 'exit 1', engine } = {}) {
-  const root = mkdtempSync(join(tmpdir(), 'ccd-test-'));
+  const root = tempDir('ccd-test-');
   const bin = join(root, 'bin');
   const deps = join(root, 'deps');
   mkdirSync(bin, { mode: 0o700 });
@@ -467,50 +464,38 @@ export const TuiTest = { ephemeral: () => ({
 test('a repaired install whose engine does not load fails closed with the repair line, unmarked', posixOnly, async () => {
   const box = sandbox({ npm: 'exit 0' });
   placeEngine(box.target, "throw new Error('engine refuses to load');\n");
-  try {
-    await assert.rejects(
-      withPath(box.bin, () => ensureInstalled(box.deps)),
-      (err) => {
-        assert.equal(err.code, 4);
-        assert.match(err.message, /^the installed engine does not load \(.*engine refuses to load.*\); repair: rm -rf /);
-        return true;
-      },
-    );
-    assert.equal(existsSync(join(box.target, '.signatures-verified')), false);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  await assert.rejects(
+    withPath(box.bin, () => ensureInstalled(box.deps)),
+    (err) => {
+      assert.equal(err.code, 4);
+      assert.match(err.message, /^the installed engine does not load \(.*engine refuses to load.*\); repair: rm -rf /);
+      return true;
+    },
+  );
+  assert.equal(existsSync(join(box.target, '.signatures-verified')), false);
 });
 
 test('a repaired install whose native binding is missing fails the load probe', posixOnly, async () => {
   const box = sandbox({ npm: 'exit 0' });
   placeEngine(box.target, NATIVE_BROKEN);
-  try {
-    await assert.rejects(
-      withPath(box.bin, () => ensureInstalled(box.deps)),
-      (err) => {
-        assert.equal(err.code, 4);
-        assert.ok(err.message.includes(`does not load (${NATIVE_FAILURE})`), err.message);
-        return true;
-      },
-    );
-    assert.equal(existsSync(join(box.target, '.signatures-verified')), false);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  await assert.rejects(
+    withPath(box.bin, () => ensureInstalled(box.deps)),
+    (err) => {
+      assert.equal(err.code, 4);
+      assert.ok(err.message.includes(`does not load (${NATIVE_FAILURE})`), err.message);
+      return true;
+    },
+  );
+  assert.equal(existsSync(join(box.target, '.signatures-verified')), false);
 });
 
 test('a repaired install whose engine runs a process is marked verified, then reused without npm', posixOnly, async () => {
   const box = sandbox({ npm: 'exit 0' });
   placeEngine(box.target, RUNS);
-  try {
-    assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
-    assert.equal(existsSync(join(box.target, '.signatures-verified')), true);
-    writeFileSync(join(box.bin, 'npm'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
-    assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
+  assert.equal(existsSync(join(box.target, '.signatures-verified')), true);
+  writeFileSync(join(box.bin, 'npm'), '#!/bin/sh\nexit 1\n', { mode: 0o755 });
+  assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
 });
 
 test('an install dir a failed repair left without an engine is replaced, and dead partials are reaped', posixOnly, async () => {
@@ -528,13 +513,9 @@ test('an install dir a failed repair left without an engine is replaced, and dea
   const stale = `${box.target}.partial-99999999`;
   mkdirSync(stale);
   writeFileSync(join(stale, 'package.json'), '{}');
-  try {
-    assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
-    assert.equal(existsSync(join(box.target, 'node_modules', '@microsoft', 'tui-test', 'dist', 'index.js')), true);
-    assert.equal(existsSync(stale), false);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  assert.equal(await withPath(box.bin, () => ensureInstalled(box.deps)), box.target);
+  assert.equal(existsSync(join(box.target, 'node_modules', '@microsoft', 'tui-test', 'dist', 'index.js')), true);
+  assert.equal(existsSync(stale), false);
 });
 
 test('a launch removes sibling installs unused for longer than the longest ttl, keeping newer ones', () => {
@@ -560,33 +541,26 @@ test('a launch removes sibling installs unused for longer than the longest ttl, 
   age(unmarked, 60);
   age(unrelated, 60);
   age(box.target, 60);
-  try {
-    assert.equal(ensureInstalled(box.deps), box.target);
-    assert.deepEqual(
-      readdirSync(root).sort(),
-      ['bbbbbbbbbbbb', 'cccccccccccc', 'notes', box.target.split(/[\\/]/).pop()].sort(),
-      'a 60-day-unused sibling goes; one used 10 days ago, an unmarked one, a foreign name and the active install stay',
-    );
-    assert.ok(existsSync(join(unmarked, '.last-used')), 'an install an older version left unmarked is marked on first sight');
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  assert.equal(ensureInstalled(box.deps), box.target);
+  const byName = (a, b) => a.localeCompare(b);
+  assert.deepEqual(
+    readdirSync(root).sort(byName),
+    ['bbbbbbbbbbbb', 'cccccccccccc', 'notes', box.target.split(/[\\/]/).pop()].sort(byName),
+    'a 60-day-unused sibling goes; one used 10 days ago, an unmarked one, a foreign name and the active install stay',
+  );
+  assert.ok(existsSync(join(unmarked, '.last-used')), 'an install an older version left unmarked is marked on first sight');
 });
 
 test('a ttl above the setTimeout ceiling is refused before any install; the ceiling itself is not', posixOnly, async () => {
   const box = sandbox();
-  try {
-    await withPath(box.bin, async () => {
-      const args = ['launch', '--plugin-dir', '/p', '--deps-dir', box.deps];
-      await assert.rejects(main([...args, '--session', session(), '--ttl', '2147484']), {
-        code: 2,
-        message: '--ttl takes a whole number of seconds up to 2147483',
-      });
-      await assert.rejects(main([...args, '--session', session(), '--ttl', '2147483']), { code: 4 });
+  await withPath(box.bin, async () => {
+    const args = ['launch', '--plugin-dir', '/p', '--deps-dir', box.deps];
+    await assert.rejects(main([...args, '--session', session(), '--ttl', '2147484']), {
+      code: 2,
+      message: '--ttl takes a whole number of seconds up to 2147483',
     });
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+    await assert.rejects(main([...args, '--session', session(), '--ttl', '2147483']), { code: 4 });
+  });
 });
 
 test('a wait-for timeout that is not a whole number of milliseconds is a usage error', async () => {
@@ -604,17 +578,13 @@ test('session sockets live in $XDG_RUNTIME_DIR/ccd, created private', posixOnly,
 });
 
 test('without $XDG_RUNTIME_DIR, session sockets live under the home cache directory', posixOnly, async () => {
-  const home = mkdtempSync(join(tmpdir(), 'ccd-home-'));
-  try {
-    await withEnv({ HOME: home, XDG_RUNTIME_DIR: undefined }, () => assert.rejects(main(['stop', '--session', session()]), { code: 3 }));
-    assert.equal(statSync(join(home, '.cache', 'ccd')).mode & 0o777, 0o700);
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
+  const home = tempDir('ccd-home-');
+  await withEnv({ HOME: home, XDG_RUNTIME_DIR: undefined }, () => assert.rejects(main(['stop', '--session', session()]), { code: 3 }));
+  assert.equal(statSync(join(home, '.cache', 'ccd')).mode & 0o777, 0o700);
 });
 
 test('a socket directory others can write is refused as unsafe, not as a broken install', posixOnly, async () => {
-  const runtime = mkdtempSync(join(tmpdir(), 'ccd-rt-open-'));
+  const runtime = tempDir('ccd-rt-open-');
   mkdirSync(join(runtime, 'ccd'));
   chmodSync(join(runtime, 'ccd'), 0o777);
   process.env.XDG_RUNTIME_DIR = runtime;
@@ -627,7 +597,6 @@ test('a socket directory others can write is refused as unsafe, not as a broken 
     });
   } finally {
     process.env.XDG_RUNTIME_DIR = RUNTIME;
-    rmSync(runtime, { recursive: true, force: true });
   }
 });
 
@@ -636,14 +605,10 @@ test('an explicit --deps-dir others can write is refused; a private one is used'
   const open = join(box.root, 'open');
   mkdirSync(open);
   chmodSync(open, 0o777);
-  try {
-    await withPath(box.bin, async () => {
-      await assert.rejects(main(['doctor', '--deps-dir', open]), { code: 5 });
-      assert.equal(await main(['doctor', '--deps-dir', box.deps]), 0);
-    });
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  await withPath(box.bin, async () => {
+    await assert.rejects(main(['doctor', '--deps-dir', open]), { code: 5 });
+    assert.equal(await main(['doctor', '--deps-dir', box.deps]), 0);
+  });
 });
 
 test('doctor runs the font probe declared in prerequisites.json', posixOnly, async () => {
@@ -653,45 +618,33 @@ test('doctor runs the font probe declared in prerequisites.json', posixOnly, asy
   writeFileSync(join(box.bin, probe.args[0]), `#!/bin/sh\necho "$@" > "$(dirname "$0")/args"\necho 'DejaVu Sans'\n`, {
     mode: 0o755,
   });
-  try {
-    const { text } = await withPath(box.bin, () => quietly(() => main(['doctor', '--deps-dir', box.deps])));
-    assert.equal(readFileSync(join(box.bin, 'args'), 'utf8').trim(), probe.args.slice(1).join(' '));
-    assert.match(text, /font: .*MISSING/);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const { text } = await withPath(box.bin, () => quietly(() => main(['doctor', '--deps-dir', box.deps])));
+  assert.equal(readFileSync(join(box.bin, 'args'), 'utf8').trim(), probe.args.slice(1).join(' '));
+  assert.match(text, /font: .*MISSING/);
 });
 
 test('the Windows pipe name carries the random suffix the launch recorded', async () => {
-  const data = mkdtempSync(join(tmpdir(), 'ccd-appdata-'));
-  try {
-    await withEnv({ LOCALAPPDATA: data }, () => {
-      assert.throws(() => driver.endpoint('w1', 'win32'), { code: 3 });
-      mkdirSync(join(data, 'ccd'), { recursive: true });
-      writeFileSync(join(data, 'ccd', 'w1.pipe'), '0123abcd');
-      assert.match(driver.endpoint('w1', 'win32').sock, /^\\\\\.\\pipe\\ccd-[0-9a-f]{8}-w1-0123abcd$/);
-    });
-  } finally {
-    rmSync(data, { recursive: true, force: true });
-  }
+  const data = tempDir('ccd-appdata-');
+  await withEnv({ LOCALAPPDATA: data }, () => {
+    assert.throws(() => driver.endpoint('w1', 'win32'), { code: 3 });
+    mkdirSync(join(data, 'ccd'), { recursive: true });
+    writeFileSync(join(data, 'ccd', 'w1.pipe'), '0123abcd');
+    assert.match(driver.endpoint('w1', 'win32').sock, /^\\\\\.\\pipe\\ccd-[0-9a-f]{8}-w1-0123abcd$/);
+  });
 });
 
 
 test('a verified install whose native binding has since gone fails launch with the repair line', posixOnly, async () => {
   const box = sandbox();
   placeEngine(box.target, NATIVE_BROKEN, { marked: true });
-  try {
-    await withPath(box.bin, () =>
-      assert.rejects(main(launchArgs(box, session())), (err) => {
-        assert.equal(err.code, 4);
-        assert.ok(err.message.includes(NATIVE_FAILURE), err.message);
-        assert.match(err.message, /; repair: rm -rf /);
-        return true;
-      }),
-    );
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  await withPath(box.bin, () =>
+    assert.rejects(main(launchArgs(box, session())), (err) => {
+      assert.equal(err.code, 4);
+      assert.ok(err.message.includes(NATIVE_FAILURE), err.message);
+      assert.match(err.message, /; repair: rm -rf /);
+      return true;
+    }),
+  );
 });
 
 test('the holder exits and frees the session when claude exits', posixOnly, async () => {
@@ -724,7 +677,6 @@ export const TuiTest = { ephemeral: () => ({
     assert.equal(code, 3, 'the session is gone once claude has exited');
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -744,7 +696,6 @@ test('an unattended run drives the session it launched: no terminal, no key, cwd
     await assert.rejects(main(['type', 'x', '--session', name]), { code: 3 });
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -761,7 +712,6 @@ test('an unattended launch hands claude the one CI credential with the subproces
     assert.equal(await main(['stop', '--session', name]), 0);
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -780,7 +730,6 @@ test('an in-sandbox launch reaches the holder: claude starts without --restricte
     assert.equal(await main(['stop', '--session', name]), 0);
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -805,27 +754,25 @@ test('a launch starts claude in a fresh <session>.cwd under the runtime director
     assert.equal(await main(['stop', '--session', name]), 0);
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
 test('a real-setup launch through a launcher reaches the holder: the launcher starts with the plugin dir and nothing else', posixOnly, async () => {
   const { box, seen } = recorderBox();
   const name = session();
-  const launcher = ['node', '/x/profiles.mjs', 'start', '-build'].flatMap((word) => [`--launcher=${word}`]);
+  const launcher = ['node', '/x/launcher.mjs', 'start', '-build'].flatMap((word) => [`--launcher=${word}`]);
   try {
     await withEnv({ ANTHROPIC_API_KEY: 'from-parent' }, () =>
       withPath(box.bin, () => main(launchArgs(box, name, '--real-setup', ...launcher))),
     );
     const got = seen();
     assert.equal(got.cmd, 'node');
-    assert.deepEqual(got.args, ['/x/profiles.mjs', 'start', '-build', '--plugin-dir', '/p']);
+    assert.deepEqual(got.args, ['/x/launcher.mjs', 'start', '-build', '--plugin-dir', '/p']);
     assert.equal(got.key, null, 'the parent key never reaches the launcher');
     assert.equal(await main(['type', 'x', '--session', name]), 0, 'the launched session takes input');
     assert.equal(await main(['stop', '--session', name]), 0);
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -870,7 +817,6 @@ export const TuiTest = { ephemeral: () => ({
     assert.deepEqual(running.filter(isAlive), [], 'stop leaves no holder running');
   } finally {
     for (const pid of holders().filter(isAlive)) process.kill(pid);
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -898,12 +844,11 @@ function pluginDir(box, name = 'demo') {
 
 async function quietly(fn) {
   const lines = [];
-  const log = console.log;
-  console.log = (s) => lines.push(s);
+  const log = mock.method(console, 'log', (s) => lines.push(s));
   try {
     return { result: await fn(), text: lines.join('\n') };
   } finally {
-    console.log = log;
+    log.mock.restore();
   }
 }
 
@@ -918,114 +863,86 @@ test('ready stops claude at the init event and passes on apiKeySource "none"', p
   const box = sandbox();
   stubClaude(box, 'none', 'exec sleep 30');
   const out = join(box.root, 'init.jsonl');
-  try {
-    const started = Date.now();
-    const { result, text } = await withEnv({ ANTHROPIC_API_KEY: 'from-parent' }, () => runReady(box));
-    assert.equal(result, 0);
-    assert.ok(Date.now() - started < 20_000, 'claude was stopped, not waited out');
-    assert.match(text, /apiKeySource: none/);
-    assert.match(text, /plugins: demo/);
-    assert.match(text, /session 'default': not running/);
-    assert.doesNotMatch(text, /refused/);
-    assert.equal(readFileSync(out, 'utf8').trim(), initLine('none'));
-    assert.equal(readFileSync(join(box.root, 'key'), 'utf8'), 'unset');
-    assert.deepEqual(readFileSync(join(box.root, 'argv'), 'utf8').trim().split('\n').slice(-5), [
-      '-p',
-      '--output-format',
-      'stream-json',
-      '--verbose',
-      'Reply with the single word ok.',
-    ]);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const started = Date.now();
+  const { result, text } = await withEnv({ ANTHROPIC_API_KEY: 'from-parent' }, () => runReady(box));
+  assert.equal(result, 0);
+  assert.ok(Date.now() - started < 20_000, 'claude was stopped, not waited out');
+  assert.match(text, /apiKeySource: none/);
+  assert.match(text, /plugins: demo/);
+  assert.match(text, /session 'default': not running/);
+  assert.doesNotMatch(text, /refused/);
+  assert.equal(readFileSync(out, 'utf8').trim(), initLine('none'));
+  assert.equal(readFileSync(join(box.root, 'key'), 'utf8'), 'unset');
+  assert.deepEqual(readFileSync(join(box.root, 'argv'), 'utf8').trim().split('\n').slice(-5), [
+    '-p',
+    '--output-format',
+    'stream-json',
+    '--verbose',
+    'Reply with the single word ok.',
+  ]);
 });
 
 test('ready with --real-setup runs its turn through the launcher, unrestricted but MCP-strict, and still requires "none"', posixOnly, async () => {
   const box = sandbox();
   stubClaude(box, 'none', 'exec sleep 30');
-  try {
-    const plugin = pluginDir(box);
-    const { result, text } = await runReady(box, '--real-setup', '--launcher', 'env', '--launcher', 'claude');
-    assert.equal(result, 0);
-    assert.match(text, /apiKeySource: none/);
-    assert.deepEqual(readFileSync(join(box.root, 'argv'), 'utf8').trim().split('\n'), [
-      '--plugin-dir',
-      plugin,
-      '--strict-mcp-config',
-      ...driver.PRINT_FLAGS,
-      'Reply with the single word ok.',
-    ]);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const plugin = pluginDir(box);
+  const { result, text } = await runReady(box, '--real-setup', '--launcher', 'env', '--launcher', 'claude');
+  assert.equal(result, 0);
+  assert.match(text, /apiKeySource: none/);
+  assert.deepEqual(readFileSync(join(box.root, 'argv'), 'utf8').trim().split('\n'), [
+    '--plugin-dir',
+    plugin,
+    '--strict-mcp-config',
+    ...driver.PRINT_FLAGS,
+    'Reply with the single word ok.',
+  ]);
 });
 
 test('ready exits 1 when the init event names an API key', posixOnly, async () => {
   const box = sandbox();
   stubClaude(box, 'apiKeyHelper', 'exec sleep 30');
-  try {
-    const { result, text } = await runReady(box);
-    assert.equal(result, 1);
-    assert.match(text, /refused: apiKeySource is "apiKeyHelper"/);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const { result, text } = await runReady(box);
+  assert.equal(result, 1);
+  assert.match(text, /refused: apiKeySource is "apiKeyHelper"/);
 });
 
 test('ready still requires apiKeySource "none": every key source is refused', posixOnly, async () => {
   for (const source of ['user', 'project', 'org', 'temporary', 'apiKeyHelper', 'ANTHROPIC_API_KEY', '/login managed key']) {
     const box = sandbox();
     stubClaude(box, source, 'exec sleep 30');
-    try {
-      const { result, text } = await runReady(box);
-      assert.equal(result, 1, source);
-      assert.match(text, new RegExp(`refused: apiKeySource is "${source}", not "none"; drive nothing`));
-    } finally {
-      rmSync(box.root, { recursive: true, force: true });
-    }
+    const { result, text } = await runReady(box);
+    assert.equal(result, 1, source);
+    assert.match(text, new RegExp(`refused: apiKeySource is "${source}", not "none"; drive nothing`));
   }
 });
 
 test('ready exits 1 when the init event does not list the plugin under test', posixOnly, async () => {
   const box = sandbox();
   stubClaude(box, 'none', 'exec sleep 30');
-  try {
-    const dir = pluginDir(box, 'other');
-    const { result, text } = await withPath(box.bin, () =>
-      quietly(() => main(['ready', '--plugin-dir', dir, '--out', join(box.root, 'init.jsonl'), '--deps-dir', box.deps])),
-    );
-    assert.equal(result, 1);
-    assert.match(text, /refused: the init event does not list the plugin at /);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const dir = pluginDir(box, 'other');
+  const { result, text } = await withPath(box.bin, () =>
+    quietly(() => main(['ready', '--plugin-dir', dir, '--out', join(box.root, 'init.jsonl'), '--deps-dir', box.deps])),
+  );
+  assert.equal(result, 1);
+  assert.match(text, /refused: the init event does not list the plugin at /);
 });
 
 test('ready exits 1 when claude prints no init event', posixOnly, async () => {
   const box = sandbox();
   writeFileSync(join(box.bin, 'claude'), '#!/bin/sh\necho not json\nexit 0\n', { mode: 0o755 });
-  try {
-    const { result, text } = await runReady(box);
-    assert.equal(result, 1);
-    assert.match(text, /init: no init event$/m);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const { result, text } = await runReady(box);
+  assert.equal(result, 1);
+  assert.match(text, /init: no init event$/m);
 });
 
 test('ready gives up on a claude that prints nothing once --timeout passes', posixOnly, async () => {
   const box = sandbox();
   writeFileSync(join(box.bin, 'claude'), '#!/bin/sh\nexec sleep 30\n', { mode: 0o755 });
-  try {
-    const started = Date.now();
-    const { result, text } = await runReady(box, '--timeout', '500');
-    assert.equal(result, 1);
-    assert.match(text, /init: no init event within 500 ms/);
-    assert.ok(Date.now() - started < 20_000, 'claude was stopped at the timeout');
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const started = Date.now();
+  const { result, text } = await runReady(box, '--timeout', '500');
+  assert.equal(result, 1);
+  assert.match(text, /init: no init event within 500 ms/);
+  assert.ok(Date.now() - started < 20_000, 'claude was stopped at the timeout');
 });
 
 test('log keeps the whole stream-json run and exits with claude', posixOnly, async () => {
@@ -1033,73 +950,53 @@ test('log keeps the whole stream-json run and exits with claude', posixOnly, asy
   const result = JSON.stringify({ type: 'result', subtype: 'success' });
   stubClaude(box, 'none', `printf '%s\\n' '${result}'\nexit 0`);
   const out = join(box.root, 'run.jsonl');
-  try {
-    const { result: status } = await runLog(box);
-    assert.equal(status, 0);
-    assert.deepEqual(readFileSync(out, 'utf8').trim().split('\n'), [initLine('none'), result]);
-    assert.equal(readFileSync(join(box.root, 'argv'), 'utf8').trim().split('\n').at(-1), 'run /demo');
-    assert.equal(statSync(out).mode & 0o777, 0o600);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const { result: status } = await runLog(box);
+  assert.equal(status, 0);
+  assert.deepEqual(readFileSync(out, 'utf8').trim().split('\n'), [initLine('none'), result]);
+  assert.equal(readFileSync(join(box.root, 'argv'), 'utf8').trim().split('\n').at(-1), 'run /demo');
+  assert.equal(statSync(out).mode & 0o777, 0o600);
 });
 
 test('log exits 1 and names the exit when claude fails', posixOnly, async () => {
   const box = sandbox();
   stubClaude(box, 'none', 'exit 3');
-  try {
-    const { result, text } = await runLog(box);
-    assert.equal(result, 1);
-    assert.match(text, /claude exit 3, apiKeySource none/);
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const { result, text } = await runLog(box);
+  assert.equal(result, 1);
+  assert.match(text, /claude exit 3, apiKeySource none/);
 });
 
 test('log stops claude and every process it started when the init event names an API key', posixOnly, async () => {
   const box = sandbox();
   stubClaude(box, 'ANTHROPIC_API_KEY', 'sleep 30');
   const out = join(box.root, 'run.jsonl');
-  try {
-    const started = Date.now();
-    const { result, text } = await runLog(box);
-    assert.equal(result, 1);
-    assert.ok(Date.now() - started < 20_000, 'claude was stopped, not waited out');
-    assert.match(text, /refused: apiKeySource is "ANTHROPIC_API_KEY"/);
-    assert.equal(readFileSync(out, 'utf8').trim(), initLine('ANTHROPIC_API_KEY'));
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  const started = Date.now();
+  const { result, text } = await runLog(box);
+  assert.equal(result, 1);
+  assert.ok(Date.now() - started < 20_000, 'claude was stopped, not waited out');
+  assert.match(text, /refused: apiKeySource is "ANTHROPIC_API_KEY"/);
+  assert.equal(readFileSync(out, 'utf8').trim(), initLine('ANTHROPIC_API_KEY'));
 });
 
 test('unattended with the CI API key: ready and log accept that source and hand claude the key', posixOnly, async () => {
   await withEnv({ ANTHROPIC_API_KEY: 'fake-ci' }, async () => {
     const box = sandbox();
-    try {
-      stubClaude(box, 'ANTHROPIC_API_KEY', 'exec sleep 30');
-      const unattended = await runReady(box, '--unattended');
-      assert.equal(unattended.result, 0);
-      assert.doesNotMatch(unattended.text, /refused/);
-      assert.equal(readFileSync(join(box.root, 'key'), 'utf8'), 'fake-ci');
-      const attended = await runReady(box);
-      assert.equal(attended.result, 1, 'attended still requires "none"');
-      assert.equal(readFileSync(join(box.root, 'key'), 'utf8'), 'unset');
-      stubClaude(box, 'ANTHROPIC_API_KEY', `printf '%s\\n' '{"type":"result"}'\nexit 0`);
-      const logged = await runLog(box, '--unattended');
-      assert.equal(logged.result, 0);
-      assert.match(logged.text, /exit 0, apiKeySource ANTHROPIC_API_KEY\)$/);
-    } finally {
-      rmSync(box.root, { recursive: true, force: true });
-    }
+    stubClaude(box, 'ANTHROPIC_API_KEY', 'exec sleep 30');
+    const unattended = await runReady(box, '--unattended');
+    assert.equal(unattended.result, 0);
+    assert.doesNotMatch(unattended.text, /refused/);
+    assert.equal(readFileSync(join(box.root, 'key'), 'utf8'), 'fake-ci');
+    const attended = await runReady(box);
+    assert.equal(attended.result, 1, 'attended still requires "none"');
+    assert.equal(readFileSync(join(box.root, 'key'), 'utf8'), 'unset');
+    stubClaude(box, 'ANTHROPIC_API_KEY', `printf '%s\\n' '{"type":"result"}'\nexit 0`);
+    const logged = await runLog(box, '--unattended');
+    assert.equal(logged.result, 0);
+    assert.match(logged.text, /exit 0, apiKeySource ANTHROPIC_API_KEY\)$/);
     const box2 = sandbox();
-    try {
-      stubClaude(box2, 'none', 'exec sleep 30');
-      const { result, text } = await runReady(box2, '--unattended');
-      assert.equal(result, 1, 'a kept API key that reports "none" is not the source the driver expects');
-      assert.match(text, /refused: apiKeySource is "none", not "ANTHROPIC_API_KEY"; drive nothing/);
-    } finally {
-      rmSync(box2.root, { recursive: true, force: true });
-    }
+    stubClaude(box2, 'none', 'exec sleep 30');
+    const { result, text } = await runReady(box2, '--unattended');
+    assert.equal(result, 1, 'a kept API key that reports "none" is not the source the driver expects');
+    assert.match(text, /refused: apiKeySource is "none", not "ANTHROPIC_API_KEY"; drive nothing/);
   });
 });
 
@@ -1116,7 +1013,6 @@ test('log reports a claude missing from PATH', posixOnly, async () => {
     });
   } finally {
     process.env.PATH = saved;
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -1135,7 +1031,6 @@ test('a reservation left by a process that is gone is reclaimed, and a launch ri
     });
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -1339,7 +1234,6 @@ test('screenshot hands the renderer the masked screen and writes a sidecar witho
     }
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -1358,7 +1252,6 @@ test('a screenshot masks the status line rows only for a session launched with -
       for (const row of rows) assert.equal(sidecar.includes(row), !masked, `${flags.join(' ') || 'default'}: ${row}`);
     } finally {
       await main(['stop', '--session', name]).catch(() => {});
-      rmSync(box.root, { recursive: true, force: true });
     }
   }
 });
@@ -1378,7 +1271,6 @@ test('a recording draws only masked frames and its sidecar holds their text', po
     assert.ok(!readFileSync(join(box.root, 'drawn'), 'utf8').includes('user@example.com'));
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -1395,7 +1287,6 @@ test('a masked frame that never redraws fails the screenshot with no capture and
     assert.equal(existsSync(`${png}.txt`), false);
   } finally {
     await main(['stop', '--session', name]).catch(() => {});
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -1412,7 +1303,7 @@ test('outside the plugin cache the data directory is a --plugin-dir session\'s, 
 
 
 function pluginRepo(names) {
-  const root = mkdtempSync(join(tmpdir(), 'ccd-repo-'));
+  const root = tempDir('ccd-repo-');
   for (const name of names) {
     mkdirSync(join(root, 'plugins', name, '.claude-plugin'), { recursive: true });
     writeFileSync(join(root, 'plugins', name, '.claude-plugin', 'plugin.json'), '{}');
@@ -1422,14 +1313,10 @@ function pluginRepo(names) {
 
 test('plugins names each changed plugin once, in order, and nothing for a file outside a plugin', () => {
   const root = pluginRepo(['alpha', 'beta']);
-  try {
-    const files = ['plugins/beta/hooks/x.sh', 'docs/readme.md', 'plugins/alpha/skills/a/SKILL.md', 'plugins/beta/README.md'];
-    assert.deepEqual(driver.changedPlugins(files, root), ['plugins/beta', 'plugins/alpha']);
-    assert.deepEqual(driver.changedPlugins(['docs/readme.md'], root), []);
-    assert.throws(() => driver.changedPlugins(['../outside/x'], root), { code: 2 });
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const files = ['plugins/beta/hooks/x.sh', 'docs/readme.md', 'plugins/alpha/skills/a/SKILL.md', 'plugins/beta/README.md'];
+  assert.deepEqual(driver.changedPlugins(files, root), ['plugins/beta', 'plugins/alpha']);
+  assert.deepEqual(driver.changedPlugins(['docs/readme.md'], root), []);
+  assert.throws(() => driver.changedPlugins(['../outside/x'], root), { code: 2 });
 });
 
 test('plugins lists at most maxEntryPoints plugins and names the rest blocked', async () => {
@@ -1448,7 +1335,6 @@ test('plugins lists at most maxEntryPoints plugins and names the rest blocked', 
   } finally {
     console.error = error;
     process.chdir(cwd);
-    rmSync(root, { recursive: true, force: true });
   }
 });
 
@@ -1461,27 +1347,19 @@ test('plugins with no changed file names the configured plugin dir', async () =>
 
 
 test('CCD_RUNTIME_DIR comes ahead of XDG_RUNTIME_DIR for session sockets, created private', posixOnly, async () => {
-  const ccd = mkdtempSync(join(tmpdir(), 'ccd-own-'));
-  try {
-    await withEnv({ CCD_RUNTIME_DIR: ccd, CCD_BROKER_SOCK: undefined }, () =>
-      assert.rejects(main(['stop', '--session', session()]), { code: 3 }),
-    );
-    assert.equal(statSync(join(ccd, 'ccd')).mode & 0o777, 0o700);
-  } finally {
-    rmSync(ccd, { recursive: true, force: true });
-  }
+  const ccd = tempDir('ccd-own-');
+  await withEnv({ CCD_RUNTIME_DIR: ccd, CCD_BROKER_SOCK: undefined }, () =>
+    assert.rejects(main(['stop', '--session', session()]), { code: 3 }),
+  );
+  assert.equal(statSync(join(ccd, 'ccd')).mode & 0o777, 0o700);
 });
 
 test('a socket path too long under CCD_RUNTIME_DIR names CCD_RUNTIME_DIR as the variable to shorten', posixOnly, async () => {
-  const root = mkdtempSync(join(tmpdir(), 'ccd-long-'));
-  try {
-    const ccd = join(root, 'x'.repeat(120));
-    await withEnv({ CCD_RUNTIME_DIR: ccd, CCD_BROKER_SOCK: undefined }, () =>
-      assert.throws(() => driver.endpoint('s', 'linux'), /; set CCD_RUNTIME_DIR to a short private directory$/),
-    );
-  } finally {
-    rmSync(root, { recursive: true, force: true });
-  }
+  const root = tempDir('ccd-long-');
+  const ccd = join(root, 'x'.repeat(120));
+  await withEnv({ CCD_RUNTIME_DIR: ccd, CCD_BROKER_SOCK: undefined }, () =>
+    assert.throws(() => driver.endpoint('s', 'linux'), /; set CCD_RUNTIME_DIR to a short private directory$/),
+  );
 });
 
 test('a brokered request carries the options as typed, paths made absolute against the cwd, and the prompt after --', posixOnly, async () => {
@@ -1498,7 +1376,7 @@ test('a brokered request carries the options as typed, paths made absolute again
 });
 
 async function fakeBroker(lines, { end = true } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), 'ccd-fb-'));
+  const dir = tempDir('ccd-fb-');
   const sock = join(dir, 'b.sock');
   const seen = [];
   const server = net.createServer((conn) => {
@@ -1509,7 +1387,7 @@ async function fakeBroker(lines, { end = true } = {}) {
     });
   });
   await new Promise((r) => server.listen(sock, r));
-  return { sock, seen, close: () => (server.close(), rmSync(dir, { recursive: true, force: true })) };
+  return { sock, seen, close: () => server.close() };
 }
 
 const sink = () => {
@@ -1596,7 +1474,6 @@ test('without CCD_BROKER_SOCK, log runs claude here and prints exactly its one l
     assert.deepEqual(fb.seen, []);
   } finally {
     fb.close();
-    rmSync(box.root, { recursive: true, force: true });
   }
 });
 
@@ -1616,20 +1493,16 @@ test('relayed text loses U+2028 and U+2029, so no unprefixed line can start insi
 });
 
 test('a broker socket that is relative, not a socket, or in a directory others can open is refused before connecting', posixOnly, async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'ccd-bs-'));
+  const dir = tempDir('ccd-bs-');
   const file = join(dir, 'plain');
   writeFileSync(file, '');
   const open = join(dir, 'open');
   mkdirSync(open);
   chmodSync(open, 0o777);
-  try {
-    const ready = () => main(['ready', '--plugin-dir', 'p', '--out', 'o']);
-    await withEnv({ CCD_BROKER_SOCK: 'rel.sock' }, () => assert.rejects(ready(), { code: 2, message: 'CCD_BROKER_SOCK must be an absolute path' }));
-    await withEnv({ CCD_BROKER_SOCK: file }, () => assert.rejects(ready(), { code: 5, message: `${file} is not a socket owned by you; drive nothing` }));
-    await withEnv({ CCD_BROKER_SOCK: join(open, 'b.sock') }, () => assert.rejects(ready(), { code: 5, message: /is not a private directory owned by you/ }));
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  const ready = () => main(['ready', '--plugin-dir', 'p', '--out', 'o']);
+  await withEnv({ CCD_BROKER_SOCK: 'rel.sock' }, () => assert.rejects(ready(), { code: 2, message: 'CCD_BROKER_SOCK must be an absolute path' }));
+  await withEnv({ CCD_BROKER_SOCK: file }, () => assert.rejects(ready(), { code: 5, message: `${file} is not a socket owned by you; drive nothing` }));
+  await withEnv({ CCD_BROKER_SOCK: join(open, 'b.sock') }, () => assert.rejects(ready(), { code: 5, message: /is not a private directory owned by you/ }));
 });
 
 test('a broker that sends no exit status fails the verb at its deadline', posixOnly, async () => {
@@ -1727,15 +1600,11 @@ test('log will not write its --out through a symlink', posixOnly, async () => {
   writeFileSync(target, 'kept\n');
   const link = join(box.root, 'run.jsonl');
   symlinkSync(target, link);
-  try {
-    await assert.rejects(
-      withPath(box.bin, () => main(['log', 'run /demo', '--plugin-dir', pluginDir(box), '--out', link])),
-      { message: `cannot open ${link} (ELOOP)` },
-    );
-    assert.equal(readFileSync(target, 'utf8'), 'kept\n');
-  } finally {
-    rmSync(box.root, { recursive: true, force: true });
-  }
+  await assert.rejects(
+    withPath(box.bin, () => main(['log', 'run /demo', '--plugin-dir', pluginDir(box), '--out', link])),
+    { message: `cannot open ${link} (ELOOP)` },
+  );
+  assert.equal(readFileSync(target, 'utf8'), 'kept\n');
 });
 
 test('a relative CCD_RUNTIME_DIR and a session name starting with - are usage errors', posixOnly, async () => {
@@ -1767,7 +1636,7 @@ const runAccount = (runtime, bin, args = []) =>
   });
 
 async function withAccountSession(status, { key } = {}, fn) {
-  const runtime = mkdtempSync(join(tmpdir(), 'ccd-acct-'));
+  const runtime = tempDir('ccd-acct-');
   const box = authBox(status);
   placeEngine(box.target, STAYS_UP, { marked: true });
   const caller = authBox(status === KEY_AUTH ? SIGNED_IN : KEY_AUTH);
@@ -1779,7 +1648,6 @@ async function withAccountSession(status, { key } = {}, fn) {
     return await fn({ runtime, name, callerBin: caller.bin });
   } finally {
     await inRuntime(() => main(['stop', '--session', name]).catch(() => {}));
-    for (const dir of [box.root, caller.root, runtime]) rmSync(dir, { recursive: true, force: true });
   }
 }
 
@@ -1838,24 +1706,19 @@ test('account exits 1 with nothing on stdout when the session holder cannot read
 });
 
 test('account exits 1 with nothing on stdout when no session runs or the named one is missing', posixOnly, async () => {
-  const runtime = mkdtempSync(join(tmpdir(), 'ccd-acct-'));
+  const runtime = tempDir('ccd-acct-');
   const caller = authBox(SIGNED_IN);
-  try {
-    let run = await runAccount(runtime, caller.bin);
-    assert.deepEqual(run, { status: 1, stdout: '', stderr: 'account: no session is running; launch one first\n' });
-    run = await runAccount(runtime, caller.bin, ['--session', 'gone']);
-    assert.deepEqual(run, { status: 1, stdout: '', stderr: "account: no session 'gone' is running; run launch first\n" });
-  } finally {
-    rmSync(caller.root, { recursive: true, force: true });
-    rmSync(runtime, { recursive: true, force: true });
-  }
+  let run = await runAccount(runtime, caller.bin);
+  assert.deepEqual(run, { status: 1, stdout: '', stderr: 'account: no session is running; launch one first\n' });
+  run = await runAccount(runtime, caller.bin, ['--session', 'gone']);
+  assert.deepEqual(run, { status: 1, stdout: '', stderr: "account: no session 'gone' is running; run launch first\n" });
 });
 
 const accountHolder = (runtime, name, lines) =>
   fakeHolder(name, (line, conn) => conn.end(okReply(JSON.parse(line).verb === 'ping' ? 'pong' : lines)), runtime);
 
 test('account exits 1 with nothing on stdout when two sessions run, or a holder answers anything but account lines', posixOnly, async () => {
-  const runtime = mkdtempSync(join(tmpdir(), 'ccd-acct-'));
+  const runtime = tempDir('ccd-acct-');
   const caller = authBox(SIGNED_IN);
   const closers = [];
   try {
@@ -1879,7 +1742,5 @@ test('account exits 1 with nothing on stdout when two sessions run, or a holder 
     }
   } finally {
     for (const close of closers) close();
-    rmSync(caller.root, { recursive: true, force: true });
-    rmSync(runtime, { recursive: true, force: true });
   }
 });

@@ -62,15 +62,18 @@ The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
 In automation.json at the repository root, a key under conventions.commentPolicy wins over
-<home>/comment-policy.yaml, and conventions.standardsRepository over standards_repository.
+<home>/comment-policy.yaml, conventions.standardsRepository over standards_repository, and
+conventions.home sets <home>.
 standardsRepository is <owner>/<repo>, or none or false to name no organization policy: then
 standards_repository is not read.
 Nothing is read (exit 4) when that file is not a readable regular file with one JSON object, when
-standardsRepository is anything else, or when a commentPolicy value is not one line of text, a number,
-true or false (for a list, each entry). $COMMENT_SETTINGS_REPAIR may name a second copy of that file:
-a setting that is refused in the first is read from it, and no other one. A second copy that leaves
-that setting out repairs nothing: the refusal stands. When the whole first file is refused, that
-goes for each setting that its text names.
+conventions.home cannot be resolved (not a valid existing repo-relative directory string or missing
+JSON reader), when standardsRepository is anything else, or when a commentPolicy value is not one
+line of text, a number, true or false (for a list, each entry). $COMMENT_SETTINGS_REPAIR may name
+a second copy of that file: a setting that is refused in the first (including conventions.home) is
+read from it, and no other one. A second copy that leaves a refused policy setting out repairs
+nothing: the refusal stands; omitting conventions.home in the repair copy falls back to
+docs/conventions. When the whole first file is refused, that goes for each setting that its text names.
 Nothing is read (exit 4) either when the org or the team layer sets comment_lint to anything but
 off, report or block, an empty value included, sets it twice, or names it anywhere but in a comment
 line of a file that does not parse. $COMMENT_LEVEL_REPAIR may give the level to read in its place.
@@ -202,13 +205,56 @@ if [[ -n "$keep_list" ]]; then
   exit 0
 fi
 
+refuse() {
+  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
+    "$1" "$2" "$3" "$1" >&2
+  exit 4
+}
+refuse_automation() { refuse "$AUTOMATION_FILE" "$1" "$2"; }
+
+resolve_repaired_home() {
+  local repair="${COMMENT_SETTINGS_REPAIR:-}" val="" rc=0
+  [[ -n "$repair" && -f "$repair" && ! -L "$repair" && -r "$repair" && -f "$LIB/automation-conventions.sh" ]] || return 1
+  AUTOMATION_CONVENTIONS_DIR="$LIB"
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$LIB/automation-conventions.sh"
+  val="$(automation_conventions_get_line "$repair" conventions.home)" || rc=$?
+  case "$rc" in
+    1)
+      conventions=docs/conventions
+      return 0
+      ;;
+    0)
+      val="${val%/}"
+      if [[ -n "$val" && "$val" =~ ^[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$ && "/$val/" != */../* && "/$val/" != */./* ]] &&
+        [[ -d "$root/$val" && ! -L "$root/$val" ]] && inside_root "$root/$val"; then
+        conventions="$val"
+        return 0
+      fi
+      return 1
+      ;;
+    *) return 1 ;;
+  esac
+}
+
 RESOLVER="$HERE/resolve-convention-home.sh"
 [[ -f "$RESOLVER" ]] || RESOLVER="$LIB/resolve-convention-home.sh"
-conventions="$("$BASH" "$RESOLVER" --root "$root" 2>/dev/null)"
-case $? in
+resolver_err_file="$(mktemp)"
+conventions="$("$BASH" "$RESOLVER" --root "$root" 2>"$resolver_err_file")"
+resolver_rc=$?
+resolver_err="$(cat "$resolver_err_file" 2>/dev/null || true)"
+rm -f "$resolver_err_file"
+case "$resolver_rc" in
   0) ;;
   1 | 4) conventions=docs/conventions ;;
-  3) unset_all "the convention-home pointer is broken" ;;
+  3)
+    if [[ "$resolver_err" == *automation.json* ]]; then
+      resolve_repaired_home ||
+        refuse_automation "conventions.home could not be resolved (${resolver_err#FAIL: })" "set conventions.home to an existing repo-relative directory string (or omit it) and ensure jq, node, or python3 is installed"
+    else
+      unset_all "the convention-home pointer is broken"
+    fi
+    ;;
   *) unset_all "the convention home does not apply" ;;
 esac
 TEAM="$conventions/$TEAM_FILE"
@@ -224,12 +270,6 @@ ORG_NAMED_IN=""
 ORG_REQUIRED=""
 UNREAD_ORG=""
 
-refuse() {
-  printf 'comment-settings: %s: %s, so no comment setting was read. Fix: %s. Not a fix: deleting %s, removing the setting, or turning the comment lint off.\n' \
-    "$1" "$2" "$3" "$1" >&2
-  exit 4
-}
-refuse_automation() { refuse "$AUTOMATION_FILE" "$1" "$2"; }
 unknown_level() {
   local held="empty, a list or a map"
   [[ -z "$2" ]] || held="'$2'"
@@ -357,12 +397,8 @@ auto_query_key() {
   if [[ -n "${!cached_rc:-}" ]]; then
     return "${!cached_rc}"
   fi
-  if ((AUTOMATION_HAS_POLICY == 0)); then
-    cache_automation "$key" 1 ""
-    return 1
-  fi
   auto_policy_path "$key"
-  if [[ -z "$auto_path" ]]; then
+  if ((AUTOMATION_HAS_POLICY == 0)) || [[ -z "$auto_path" ]]; then
     cache_automation "$key" 1 ""
     return 1
   fi
@@ -582,6 +618,7 @@ list_items() {
   local -a values
   layer_for "$POLICY" "$1"
   for file in "$ORG" "$layer"; do
+    values=()
     if [[ "$file" == "$AUTOMATION_FILE" ]]; then
       auto_rc=0
       auto_query_key "$1" || auto_rc=$?
@@ -589,52 +626,44 @@ list_items() {
         report_unread "$1 read as empty" "$AUTOMATION_FILE ${!cached}" "$AUTOMATION_FILE ${!cached%%, because *}"
         continue
       fi
-      values=()
       while IFS= read -r rec; do
         rec="${rec%/}"
         [[ -z "$rec" ]] || values+=("$rec")
       done <<<"${!cached}"
-      for rec in ${values[@]+"${values[@]}"}; do
-        [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
-        seen+="$rec"$'\n'
-        printf '%s%s\n' "$2" "$rec"
-      done
-      continue
-    fi
-    load "$file"
-    case "${FILE_STATE[slot]}" in
-      absent)
-        [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
-        if [[ -n "$ORG_NAMED_IN" ]]; then
-          report_unread "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" \
-            "$AUTOMATION_FILE $ORG_MISSING" "$AUTOMATION_FILE ${ORG_MISSING%%, because *}"
-        else
-          printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
-        fi
-        continue
-        ;;
-      unparsed)
-        if [[ -n "$lint" ]]; then
-          report_unparsed "$file"
+    else
+      load "$file"
+      case "${FILE_STATE[slot]}" in
+        absent)
+          [[ -n "$ORG_MISSING" && "$file" == "$ORG" && "$1" == comment_lint_allow ]] || continue
+          if [[ -n "$ORG_NAMED_IN" ]]; then
+            report_unread "the organization's comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply" \
+              "$AUTOMATION_FILE $ORG_MISSING" "$AUTOMATION_FILE ${ORG_MISSING%%, because *}"
+          else
+            printf 'comment-settings: %s %s; its comment_lint_allow, comment_lint_exclude and comment_lint_keep_opening entries do not apply\n' "$ORG" "$ORG_MISSING" >&2
+          fi
           continue
-        fi
-        report_unread "$1 read as empty" \
-          "$file ${FILE_PARSE_PROBLEM[slot]}. Fix: ${FILE_PARSE_FIX[slot]}. Not a fix: deleting the file or its entries" \
-          "$file ${FILE_PARSE_PROBLEM[slot]%% at line *}"
-        continue
-        ;;
-      *) ;;
-    esac
-    values=()
-    while IFS= read -r rec; do
-      path="${rec%%$'\t'*}"
-      [[ "$path" == "$1".* && "${path#"$1".}" =~ ^[0-9]+$ ]] || continue
-      rec="${rec#*$'\t'}"
-      rec="${rec%/}"
-      [[ -z "$rec" ]] || values+=("$rec")
-    done <<<"${FILE_RECORDS[slot]}"
-    ((${#values[@]})) || continue
-    for rec in "${values[@]}"; do
+          ;;
+        unparsed)
+          if [[ -n "$lint" ]]; then
+            report_unparsed "$file"
+            continue
+          fi
+          report_unread "$1 read as empty" \
+            "$file ${FILE_PARSE_PROBLEM[slot]}. Fix: ${FILE_PARSE_FIX[slot]}. Not a fix: deleting the file or its entries" \
+            "$file ${FILE_PARSE_PROBLEM[slot]%% at line *}"
+          continue
+          ;;
+        *) ;;
+      esac
+      while IFS= read -r rec; do
+        path="${rec%%$'\t'*}"
+        [[ "$path" == "$1".* && "${path#"$1".}" =~ ^[0-9]+$ ]] || continue
+        rec="${rec#*$'\t'}"
+        rec="${rec%/}"
+        [[ -z "$rec" ]] || values+=("$rec")
+      done <<<"${FILE_RECORDS[slot]}"
+    fi
+    for rec in ${values[@]+"${values[@]}"}; do
       [[ "$seen" == *$'\n'"$rec"$'\n'* ]] && continue
       seen+="$rec"$'\n'
       printf '%s%s\n' "$2" "$rec"

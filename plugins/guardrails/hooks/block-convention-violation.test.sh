@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/automation-conventions-query.jq
-# test-scope: plugins/guardrails/hooks/*.sh
+# test-scope: plugins/guardrails/hooks/* plugins/guardrails/hooks/fixtures/* lib/automation-conventions-query.mjs lib/exec-bash.mjs
 
 set -uo pipefail
 
@@ -32,9 +32,7 @@ addfolder() {
 }
 
 start_merge() {
-  git -C "$1" commit -q --allow-empty -F - --cleanup=verbatim <<'EOF'
-ABC-1: seed
-EOF
+  git -C "$1" -c user.name=t -c user.email=t@example.invalid commit -q --allow-empty -m 'ABC-1: seed' || exit 2
   touch "$(git -C "$1" rev-parse --absolute-git-dir)/MERGE_HEAD"
 }
 write_personal() {
@@ -57,6 +55,8 @@ PCRE=$'subject_pattern: \047^(?:feat|fix): .+\047'
 
 GOOD_COMMIT=$'git commit -F - --cleanup=verbatim <<\'EOF\'\nABC-123: do the thing\n\nBody line.\nEOF'
 BAD_COMMIT=$'git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\n\nBody line.\nEOF'
+JUNK_STDIN=$'-F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF'
+FINE_STDIN=$'-F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF'
 CC_COMMIT=$'git commit -F - <<\'EOF\'\nfeat: add thing\nEOF'
 
 r="$(newrepo "")" || exit 2
@@ -284,13 +284,13 @@ run "env-assignment-prefixed gh pr create --title (blocked)" "$r" \
 run "env-wrapper gh pr create --title (blocked)" "$r" \
   "env GH_TOKEN=x gh pr create --title 'junk title'" 2
 run "inline alias commit: violating subject blocked" "$r" \
-  $'git -c alias.c=commit c -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "git -c alias.c=commit c $JUNK_STDIN" 2
 r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.qc commit
 run "configured alias commit: violating subject blocked" "$r" \
-  $'git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "git qc $JUNK_STDIN" 2
 run "configured alias commit: conforming subject allowed" "$r" \
-  $'git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+  "git qc $FINE_STDIN" 0
 run "configured alias commit: an earlier heredoc is not read as its subject" "$r" \
   $'python -I - <<\'A\'\nimport sys\nA\ngit qc -F - <<\'B\'\nABC-5: fine\nB' 0
 run "configured alias commit: its own heredoc after an earlier one stays checked" "$r" \
@@ -298,15 +298,15 @@ run "configured alias commit: its own heredoc after an earlier one stays checked
 r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.whatchanged commit
 run "deprecated builtin alias.whatchanged: violating subject blocked" "$r" \
-  $'git whatchanged -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "git whatchanged $JUNK_STDIN" 2
 run "deprecated builtin alias.whatchanged: conforming subject allowed" "$r" \
-  $'git whatchanged -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+  "git whatchanged $FINE_STDIN" 0
 r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.bugreport commit
 run "post-2.25 name alias.bugreport: violating subject blocked" "$r" \
-  $'git bugreport -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "git bugreport $JUNK_STDIN" 2
 run "post-2.25 name alias.bugreport: conforming subject allowed" "$r" \
-  $'git bugreport -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+  "git bugreport $FINE_STDIN" 0
 
 subrepo() {
   local d="$1/$2"
@@ -318,15 +318,15 @@ subrepo() {
 r="$(newrepo "$TICKET")" || exit 2
 git -C "$r" config alias.qc commit
 run "env -u -C git <alias>: alias resolves in the TRUE repo (blocked)" "$r" \
-  $'env -u -C git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "env -u -C git qc $JUNK_STDIN" 2
 run "env -u -C git <alias>: conforming subject still allowed" "$r" \
-  $'env -u -C git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+  "env -u -C git qc $FINE_STDIN" 0
 
 r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" git)"
 git -C "$d" config alias.qc commit
 run "env -u -C git <alias>: decoy repo at <cwd>/git is not read" "$r" \
-  $'env -u -C git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
+  "env -u -C git qc $JUNK_STDIN" 0
 
 r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" dec)"
@@ -338,49 +338,49 @@ r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc commit
 run "env -C <dir> git <alias>: wrapper chdir is replayed (blocked)" "$r" \
-  $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "env -C inner git qc $JUNK_STDIN" 2
 run "env -C <dir> git <alias>: conforming subject still allowed" "$r" \
-  $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+  "env -C inner git qc $FINE_STDIN" 0
 
 run "env --chdir=<dir> git <alias>: attached long form is replayed" "$r" \
-  $'env --chdir=inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "env --chdir=inner git qc $JUNK_STDIN" 2
 
 r3="$(newrepo "$TICKET")" || exit 2
 d3="$(subrepo "$r3" inner)"
 start_merge "$d3"
 run "wrapper chdir reaches the sequencer probe (exempt mid-merge)" "$r3" \
-  $'env --chdir=inner git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
+  "env --chdir=inner git commit $JUNK_STDIN" 0
 r4="$(newrepo "$TICKET")" || exit 2
 subrepo "$r4" inner >/dev/null
 run "wrapper chdir, no sequencer: still content-gated" "$r4" \
-  $'env --chdir=inner git commit -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "env --chdir=inner git commit $JUNK_STDIN" 2
 
 r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc '!git commit -F - --cleanup=verbatim'
 start_merge "$d"
 run "! alias through a wrapper chdir sees the moved-to sequencer" "$r" \
-  $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
+  "env -C inner git qc $JUNK_STDIN" 0
 
 r2="$(newrepo "$TICKET")" || exit 2
 d2="$(subrepo "$r2" inner)"
 git -C "$d2" config alias.qc '!git commit -F - --cleanup=verbatim'
 run "! alias through a wrapper chdir, no sequencer: still gated" "$r2" \
-  $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "env -C inner git qc $JUNK_STDIN" 2
 run "! alias through a wrapper chdir, conforming subject allowed" "$r2" \
-  $'env -C inner git qc -F - --cleanup=verbatim <<\'EOF\'\nABC-5: fine\nEOF' 0
+  "env -C inner git qc $FINE_STDIN" 0
 
 r="$(newrepo "$TICKET")" || exit 2
 d="$(subrepo "$r" inner)"
 git -C "$d" config alias.qc commit
 start_merge "$d"
 run "git -C inner <alias>: sequencer in moved-to repo is exempt (#2166)" "$r" \
-  $'git -C inner qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 0
+  "git -C inner qc $JUNK_STDIN" 0
 r5="$(newrepo "$TICKET")" || exit 2
 d5="$(subrepo "$r5" inner)"
 git -C "$d5" config alias.qc commit
 run "git -C inner <alias>, no sequencer: still content-gated (#2166)" "$r5" \
-  $'git -C inner qc -F - --cleanup=verbatim <<\'EOF\'\njunk subject\nEOF' 2
+  "git -C inner qc $JUNK_STDIN" 2
 
 r="$(newrepo "$TICKET")" || exit 2
 guard_invoke --command "$BAD_COMMIT" --cwd "$r" \
@@ -392,7 +392,6 @@ cache_run() {
   shift 3
   guard_invoke --command "$cmd" --cwd "$repo" \
     -- "CLAUDE_PROJECT_DIR=$repo" "CLAUDE_PLUGIN_DATA=$data" "$@"
-  CACHE_RC=$GUARD_RC
 }
 assert_reforked() {
   if (($(log_lines "$CB_LOG") > 0)); then ok "$1"; else bad "$2"; fi
@@ -405,13 +404,13 @@ r="$(newrepo "$TICKET")" || exit 2
 pd="$TEST_TMPDIR/pdata-cache"
 
 cache_run "$r" "$pd" "$VIOLATING"
-assert_exit "cache: cold run blocks a violating subject" 2 "$CACHE_RC"
+assert_exit "cache: cold run blocks a violating subject" 2 "$GUARD_RC"
 CACHE_FILE="$(find "$pd/convention-pattern" -type f 2>/dev/null | head -1)"
 if [[ -n "$CACHE_FILE" ]]; then ok "cache: cold run wrote a cache entry"; else bad "cache: no cache entry written"; fi
 cache_run "$r" "$pd" "$VIOLATING"
-assert_exit "cache: warm run blocks the same subject" 2 "$CACHE_RC"
+assert_exit "cache: warm run blocks the same subject" 2 "$GUARD_RC"
 cache_run "$r" "$pd" "$CONFORMING"
-assert_exit "cache: warm run allows a conforming subject" 0 "$CACHE_RC"
+assert_exit "cache: warm run allows a conforming subject" 0 "$GUARD_RC"
 
 CACHED_SUBJECT="$(sed -n '2p' "$CACHE_FILE")"
 cache_run "$r" "$pd" 'gh pr create --title "not a ticket title"'
@@ -452,11 +451,11 @@ touch -d '+1 minute' "$r/docs/conventions/source-control.yaml"
 : >"$CB_LOG"
 CONV_SUBJECT=$'git commit -F - <<\'EOF\'\nfeat: a conventional-commits subject\nEOF\n'
 cache_run "$r" "$pd" "$CONV_SUBJECT" "PATH=$CB_DIR:$PATH"
-assert_exit "cache: after an mtime change the NEW pattern is enforced" 0 "$CACHE_RC"
+assert_exit "cache: after an mtime change the NEW pattern is enforced" 0 "$GUARD_RC"
 assert_reforked "cache: an mtime change re-forks the resolver" \
   "cache: stale entry served after the convention file changed"
 cache_run "$r" "$pd" "$CONFORMING"
-assert_exit "cache: the superseded pattern is no longer enforced" 2 "$CACHE_RC"
+assert_exit "cache: the superseded pattern is no longer enforced" 2 "$GUARD_RC"
 assert_contains "cache: entry now holds the new pattern" "$(sed -n '2p' "$CACHE_FILE")" "feat|fix"
 
 r2="$(newrepo "$TICKET")" || exit 2
@@ -470,34 +469,34 @@ TRUNC_FILE="$(find "$pd3/convention-pattern" -type f 2>/dev/null | head -1)"
 printf '%s\n' "$r3" >"$TRUNC_FILE"
 touch -d '+1 minute' "$TRUNC_FILE"
 cache_run "$r3" "$pd3" "$VIOLATING"
-assert_exit "cache: a truncated entry re-resolves rather than disabling the gate" 2 "$CACHE_RC"
+assert_exit "cache: a truncated entry re-resolves rather than disabling the gate" 2 "$GUARD_RC"
 
 r4="$(newrepo "$TICKET")" || exit 2
 pd4="$TEST_TMPDIR/pdata-gone"
 cache_run "$r4" "$pd4" "$VIOLATING"
-assert_exit "cache: warmed while the team file exists (blocks)" 2 "$CACHE_RC"
+assert_exit "cache: warmed while the team file exists (blocks)" 2 "$GUARD_RC"
 rm -f "$r4/docs/conventions/source-control.yaml"
 : >"$CB_LOG"
 cache_run "$r4" "$pd4" "$VIOLATING" "PATH=$CB_DIR:$PATH"
-assert_exit "cache: team file deleted -> the removed policy is no longer enforced" 0 "$CACHE_RC"
+assert_exit "cache: team file deleted -> the removed policy is no longer enforced" 0 "$GUARD_RC"
 assert_reforked "cache: a deleted dependency re-forks the resolver" \
   "cache: stale entry served after the team file was deleted"
 
 r5="$(newrepo "")" || exit 2
 pd5="$TEST_TMPDIR/pdata-appear"
 cache_run "$r5" "$pd5" "$CONFORMING"
-assert_exit "cache: warmed with no pattern (ticket subject allowed)" 0 "$CACHE_RC"
+assert_exit "cache: warmed with no pattern (ticket subject allowed)" 0 "$GUARD_RC"
 mkdir -p "$r5/docs/conventions/source-control"
 printf 'subject_pattern: "^(feat|fix): .+"\n' >"$r5/docs/conventions/source-control/commit-convention.yml"
 touch -d '1 minute ago' "$r5/docs/conventions/source-control/commit-convention.yml"
 git -C "$r5" add docs/conventions/source-control/commit-convention.yml
 : >"$CB_LOG"
 cache_run "$r5" "$pd5" "$CONFORMING" "PATH=$CB_DIR:$PATH"
-assert_exit "cache: well-known YAML appeared -> its pattern now governs (ticket subject blocked)" 2 "$CACHE_RC"
+assert_exit "cache: well-known YAML appeared -> its pattern now governs (ticket subject blocked)" 2 "$GUARD_RC"
 assert_reforked "cache: an appearing dependency re-forks the resolver" \
   "cache: stale entry served after a higher-precedence file appeared"
 cache_run "$r5" "$pd5" "$CONV_SUBJECT"
-assert_exit "cache: the appeared YAML's pattern is what is served warm" 0 "$CACHE_RC"
+assert_exit "cache: the appeared YAML's pattern is what is served warm" 0 "$GUARD_RC"
 
 unset STANDARDS_DIR
 std_ship() {
@@ -514,68 +513,68 @@ std_origin() {
 }
 std_pd="$TEST_TMPDIR/pdata-standards"
 cache_run "$std" "$std_pd" "$VIOLATING"
-assert_exit "standards: named but not checked out: the commit goes through" 0 "$CACHE_RC"
+assert_exit "standards: named but not checked out: the commit goes through" 0 "$GUARD_RC"
 assert_contains "standards: named but not checked out: the notice names the repository" "$GUARD_OUT" "comes from acme/rules"
 assert_contains "standards: named but not checked out: the notice gives the fix" "$GUARD_OUT" "lefthook install"
 std_ship "$std_co" '^[A-Z]+-[0-9]+: .+'
 std_origin acme/rules
 cache_run "$std" "$std_pd" "$VIOLATING"
-assert_exit "standards: the checkout's pattern blocks a violating subject" 2 "$CACHE_RC"
+assert_exit "standards: the checkout's pattern blocks a violating subject" 2 "$GUARD_RC"
 cache_run "$std" "$std_pd" "$CONFORMING"
-assert_exit "standards: the checkout's pattern allows a conforming subject" 0 "$CACHE_RC"
+assert_exit "standards: the checkout's pattern allows a conforming subject" 0 "$GUARD_RC"
 cache_run "$std" "$std_pd" "gh pr create --title 'junk title'"
-assert_exit "standards: the checkout's PR-title pattern blocks a violating title" 2 "$CACHE_RC"
+assert_exit "standards: the checkout's PR-title pattern blocks a violating title" 2 "$GUARD_RC"
 std_wt="$TEST_TMPDIR/standards-wt"
 git -C "$std" -c user.name=t -c user.email=t@example.invalid commit -qm base
 git -C "$std" worktree add -q "$std_wt"
 cache_run "$std_wt" "$std_pd" "$VIOLATING"
-assert_exit "standards: a linked worktree reads the same checkout" 2 "$CACHE_RC"
+assert_exit "standards: a linked worktree reads the same checkout" 2 "$GUARD_RC"
 std_ship "$std_co" '^(feat|fix): .+'
 touch -d '+1 minute' "$std_co/components/commit-convention/commit-convention.yml"
 for std_repo in "$std" "$std_wt"; do
   cache_run "$std_repo" "$std_pd" "$CONFORMING"
-  assert_exit "standards: a refreshed checkout replaces the cached pattern (${std_repo##*/})" 2 "$CACHE_RC"
+  assert_exit "standards: a refreshed checkout replaces the cached pattern (${std_repo##*/})" 2 "$GUARD_RC"
 done
 std_env="$TEST_TMPDIR/standards-env"
 std_ship "$std_env" '^[A-Z]+-[0-9]+: .+'
 STANDARDS_DIR="$std_env" cache_run "$std" "$std_pd" "$CONFORMING"
-assert_exit "standards: STANDARDS_DIR does not stand in for another repository" 2 "$CACHE_RC"
+assert_exit "standards: STANDARDS_DIR does not stand in for another repository" 2 "$GUARD_RC"
 std_origin other/rules
 touch -d '+1 minute' "$std_co/.git/config"
 cache_run "$std" "$std_pd" "$CONFORMING"
-assert_exit "standards: a checkout that now holds another repository drops the cached pattern" 0 "$CACHE_RC"
+assert_exit "standards: a checkout that now holds another repository drops the cached pattern" 0 "$GUARD_RC"
 std_org="$(newrepo "standards_repository: melodic-software/standards")" || exit 2
 STANDARDS_DIR="$std_env" cache_run "$std_org" "$std_pd" "$VIOLATING"
-assert_exit "standards: STANDARDS_DIR is the checkout of melodic-software/standards" 2 "$CACHE_RC"
+assert_exit "standards: STANDARDS_DIR is the checkout of melodic-software/standards" 2 "$GUARD_RC"
 printf '%s\n' '{"conventions":{"sourceControl":{"subjectPattern":"^(feat|fix): .+"}}}' >"$std_org/automation.json"
 git -C "$std_org" add automation.json
 STANDARDS_DIR="$std_env" cache_run "$std_org" "$std_pd" "$CONFORMING"
-assert_exit "cache: automation.json appeared -> its pattern now governs" 2 "$CACHE_RC"
+assert_exit "cache: automation.json appeared -> its pattern now governs" 2 "$GUARD_RC"
 
 r6="$(newrepo "")" || exit 2
 addfolder "$r6" "$TICKET"
 pd6="$TEST_TMPDIR/pdata-team-yaml"
 cache_run "$r6" "$pd6" "$CONFORMING"
-assert_exit "cache: warmed with the folder-form pattern before the team yaml exists" 0 "$CACHE_RC"
+assert_exit "cache: warmed with the folder-form pattern before the team yaml exists" 0 "$GUARD_RC"
 mkdir -p "$r6/docs/conventions"
 printf 'subject_pattern: "^(feat|fix): .+"\n' >"$r6/docs/conventions/source-control.yaml"
 touch -d '1 minute ago' "$r6/docs/conventions/source-control.yaml"
 git -C "$r6" add docs/conventions/source-control.yaml
 cache_run "$r6" "$pd6" "$CONFORMING"
-assert_exit "cache: team yaml appeared -> its pattern now governs (ticket subject blocked)" 2 "$CACHE_RC"
+assert_exit "cache: team yaml appeared -> its pattern now governs (ticket subject blocked)" 2 "$GUARD_RC"
 cache_run "$r6" "$pd6" "$CONV_SUBJECT"
-assert_exit "cache: the team yaml's pattern is what is served warm" 0 "$CACHE_RC"
+assert_exit "cache: the team yaml's pattern is what is served warm" 0 "$GUARD_RC"
 
 r7="$(newrepo "")" || exit 2
 pd7="$TEST_TMPDIR/pdata-personal"
 cache_run "$r7" "$pd7" "$VIOLATING"
-assert_exit "cache: warmed with no pattern anywhere (violating subject allowed)" 0 "$CACHE_RC"
+assert_exit "cache: warmed with no pattern anywhere (violating subject allowed)" 0 "$GUARD_RC"
 git -C "$r7" config core.excludesFile "$TEST_TMPDIR/no-global-excludes"
 printf '%s\n' 'docs/conventions/**/*.local.*' >"$r7/.gitignore"
 write_personal "$r7"
 touch -d '1 minute ago' "$r7/docs/conventions/source-control.local.yaml"
 cache_run "$r7" "$pd7" "$VIOLATING"
-assert_exit "cache: personal file appeared -> its pattern now governs (violating subject blocked)" 2 "$CACHE_RC"
+assert_exit "cache: personal file appeared -> its pattern now governs (violating subject blocked)" 2 "$GUARD_RC"
 
 r8="$(newrepo "")" || exit 2
 pd8="$TEST_TMPDIR/pdata-main-personal"
@@ -590,22 +589,22 @@ touch -d '1 minute ago' "$r8/.git/info/exclude" "$r8/docs/conventions/source-con
 [[ ! -e "$r8/.git/index" ]] || touch -d '1 minute ago' "$r8/.git/index"
 if [[ -f "$wt8/.git" ]]; then
   cache_run "$wt8" "$pd8" "$VIOLATING"
-  assert_exit "cache: a worktree enforces the main checkout's personal pattern" 2 "$CACHE_RC"
+  assert_exit "cache: a worktree enforces the main checkout's personal pattern" 2 "$GUARD_RC"
   mkdir -p "$wt8/docs/conventions"
   ln -s "$TEST_TMPDIR/no-such-personal.yaml" "$wt8/docs/conventions/source-control.local.yaml" 2>/dev/null
   if [[ -L "$wt8/docs/conventions/source-control.local.yaml" ]]; then
     cache_run "$wt8" "$pd8" "$VIOLATING"
-    assert_exit "cache: a dangling own personal symlink is not served from the cache" 0 "$CACHE_RC"
+    assert_exit "cache: a dangling own personal symlink is not served from the cache" 0 "$GUARD_RC"
     rm -f "$wt8/docs/conventions/source-control.local.yaml"
   else
     echo "SKIP: dangling personal symlink (ln -s unavailable on this filesystem)"
   fi
   cache_run "$wt8" "$pd8" "$VIOLATING"
-  assert_exit "cache: the main checkout's pattern governs again once the symlink is gone" 2 "$CACHE_RC"
+  assert_exit "cache: the main checkout's pattern governs again once the symlink is gone" 2 "$GUARD_RC"
   find "$pd8/convention-pattern" -type f -exec touch -d '30 seconds ago' {} + 2>/dev/null
   : >"$r8/.git/info/exclude"
   cache_run "$wt8" "$pd8" "$VIOLATING"
-  assert_exit "cache: the main checkout's ignore rule removed -> the cached pattern is not served" 0 "$CACHE_RC"
+  assert_exit "cache: the main checkout's ignore rule removed -> the cached pattern is not served" 0 "$GUARD_RC"
 else
   echo "SKIP: main-checkout personal cache (git worktree add failed)"
 fi
@@ -627,11 +626,11 @@ if [[ -f "$wt9/.git" ]]; then
   wt9_index="$(git -C "$wt9" rev-parse --path-format=absolute --git-path index | tr -d '\r')"
   [[ ! -e "$wt9_index" ]] || touch -d '1 minute ago' "$wt9_index"
   cache_run "$wt9" "$pd9" "$VIOLATING"
-  assert_exit "cache: a worktree's own personal file, ignored by its config.worktree excludesFile, governs" 2 "$CACHE_RC"
+  assert_exit "cache: a worktree's own personal file, ignored by its config.worktree excludesFile, governs" 2 "$GUARD_RC"
   find "$pd9/convention-pattern" -type f -exec touch -d '30 seconds ago' {} + 2>/dev/null
   : >"$ig9"
   cache_run "$wt9" "$pd9" "$VIOLATING"
-  assert_exit "cache: the worktree's config.worktree ignore rule removed -> the cached pattern is not served" 0 "$CACHE_RC"
+  assert_exit "cache: the worktree's config.worktree ignore rule removed -> the cached pattern is not served" 0 "$GUARD_RC"
 else
   echo "SKIP: worktree-config personal cache (git worktree add failed)"
 fi
@@ -641,10 +640,10 @@ pdu="$TEST_TMPDIR/pdata-untracked"
 printf '%s\n' '{"conventions": {"sourceControl": {"subjectPattern": "^[A-Z]+-[0-9]+: .+"}}}' >"$ru/automation.json"
 touch -d '1 minute ago' "$ru/automation.json"
 cache_run "$ru" "$pdu" "$CONV_SUBJECT"
-assert_exit "cache: an untracked automation.json does not govern" 0 "$CACHE_RC"
+assert_exit "cache: an untracked automation.json does not govern" 0 "$GUARD_RC"
 git -C "$ru" add automation.json
 cache_run "$ru" "$pdu" "$CONV_SUBJECT"
-assert_exit "cache: staging automation.json without an edit makes it govern" 2 "$CACHE_RC"
+assert_exit "cache: staging automation.json without an edit makes it govern" 2 "$GUARD_RC"
 
 dh10="$TEST_TMPDIR/dot-home"
 dc10="$TEST_TMPDIR/dot-cfg"
@@ -666,7 +665,7 @@ assert_exit "cache: the GIT_DIR's info/exclude rule removed -> the cached patter
 
 STUB_HOOKS="$TEST_TMPDIR/stub-hooks"
 mkdir -p "$STUB_HOOKS"
-cp "$HOOK_DIR"/*.sh "$STUB_HOOKS/"
+cp "$HOOK_DIR"/*.sh "$HOOK_DIR"/hook-*.jq "$STUB_HOOKS/"
 cat >"$STUB_HOOKS/resolve-convention-pattern.sh" <<'EOF'
 #!/usr/bin/env bash
 # STUB_OK_KEY: that key resolves to STUB_OK_OUT; the other key fails as configured.
@@ -697,7 +696,23 @@ assert_notice() {
   assert_contains "$1: model channel carries the diagnostic" "$ctx" "$2"
 }
 
+HELPERLESS_HOOKS="$TEST_TMPDIR/helperless-hooks"
+cp -R "$HOOK_DIR" "$HELPERLESS_HOOKS"
+rm "$HELPERLESS_HOOKS/yaml-subset.awk"
 r="$(newrepo "$TICKET")" || exit 2
+guard_invoke --hook "$HELPERLESS_HOOKS/block-convention-violation.sh" --command "$BAD_COMMIT" --cwd "$r" \
+  -- "CLAUDE_PROJECT_DIR=$r"
+assert_exit "resolver without its parser: the call goes through" 0 "$GUARD_RC"
+assert_notice "resolver without its parser" "yaml-subset.awk is missing or empty in $HELPERLESS_HOOKS"
+assert_notice "resolver without its parser: the whole fix" \
+  "uninstall that plugin and install it again. Not a fix: deleting the setting or writing the file by hand.\""
+
+long_reason="$(printf 'x%.0s' {1..1000})"
+stub_run "$r" 1 "$long_reason" "" "$BAD_COMMIT"
+assert_notice "a 1000-character diagnostic is whole" "\"$long_reason\""
+stub_run "$r" 1 "${long_reason}y" "" "$BAD_COMMIT"
+assert_notice "a longer diagnostic is cut and says so" "\"$long_reason (cut at 1000 characters)\""
+
 stub_run "$r" 1 "" "" "$BAD_COMMIT"
 assert_exit "resolver exit 1, empty stderr: allowed" 0 "$GUARD_RC"
 assert_eq "resolver exit 1, empty stderr: no notice" "" "$GUARD_OUT"

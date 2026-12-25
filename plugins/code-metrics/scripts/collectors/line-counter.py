@@ -4,22 +4,15 @@ from __future__ import annotations
 import json
 import os
 import sys
-from pathlib import Path
 
-from adapter_paths import AdapterVerbs, dispatch, require_python
+from adapter_paths import AdapterVerbs, count_lines, dispatch, require_python
 
 NAME = "line-counter"
 INSTALL_HINT = "bundled with the plugin; nothing to install"
 
 
 def count(path: str) -> dict[str, int]:
-    total = 0
-    blank = 0
-    with Path(path).open("rb") as handle:
-        for raw in handle:
-            total += 1
-            if not raw.strip():
-                blank += 1
+    total, blank = count_lines(path)
     return {
         "lines_total": total,
         "lines_blank": blank,

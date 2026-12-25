@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh
+# test-scope: plugins/harness-ops/skills/lanes/scripts/lib/telemetry-body-gate.sh plugins/harness-ops/skills/lanes/scripts/lib/restart-consumer-schedule.sh plugins/harness-ops/skills/lanes/scripts/lib/cli-probe.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-common.sh plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh plugins/harness-ops/lib/plugin-data.sh
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -20,7 +20,7 @@ fail() {
 }
 path_state() { if [[ -e "$1" ]]; then echo present; else echo absent; fi; }
 
-DRY_CLAUDE="DRY-RUN: env -u PLUGIN_PROFILES_SESSION -u PLUGIN_PROFILES_SESSION_FILE -u SESSION_SETTINGS_FILE claude"
+DRY_CLAUDE="DRY-RUN: claude"
 STUB_SHA=deadbeefcafefeedfacefeeddeadbeefcafefeed
 
 REPO="$TMP/repo"
@@ -80,11 +80,6 @@ if [[ "\$1" == "plugin" && "\$2" == "test" ]]; then
   printf 'claude plugin test: %s\n' "\${STUB_CLAUDE_PLUGIN_TEST_OUT:-\$3: no hooks module to load; there is no hooks/hooks.json naming one in \"modules\"}"
   exit 1
 fi
-if [[ "\$1" == "plugin" && "\$2" == "list" ]]; then
-  printf '%s\n' "\${STUB_CLAUDE_PLUGIN_LIST:-[]}"
-  exit 0
-fi
-[[ "\${STUB_LOG_MARKER:-0}" == 1 ]] && printf 'marker=%s for %s\n' "\${PLUGIN_PROFILES_SESSION-unset}" "\$*" >>"$CLAUDE_LOG"
 if [[ "\$1" == "plugin" ]]; then exit "\${STUB_CLAUDE_UPDATE_RC:-0}"; fi
 if [[ "\$1" == "--version" ]]; then
   [[ "\${STUB_CLAUDE_VERSION_HANG:-0}" == 1 ]] && exec sleep 60
@@ -805,7 +800,7 @@ STAGE="$TMP/stage"
 LAUNCHER_STAGED="$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/skills/lanes/scripts/lane-launcher.sh"
 mkdir -p "$(dirname "$LAUNCHER_STAGED")" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib"
 cp -R "$SCRIPT" "$SCRIPT_DIR/lib" "$(dirname "$LAUNCHER_STAGED")/"
-cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$STAGE/plugins/cache/mkt-a/harness-ops/1.0.0/lib/"
 MULTI_ARM_LOG="$TMP/arm-multi.log"
 for mkt in mkt-a mkt-b; do
   helper="$STAGE/plugins/cache/$mkt/autonomy/1.0.0/hooks/lane-stop-gate-arm.sh"
@@ -1003,7 +998,7 @@ printf '{}\n' >"$ET_TELEMETRY_NONE"
 
 TRUSTED_DIR="$TMP/trusted-launcher/skills/lanes/scripts"
 mkdir -p "$TRUSTED_DIR" "$TMP/trusted-launcher/lib"
-cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "$TMP/trusted-launcher/lib/"
+cp "${SCRIPT_DIR%/*/*/*}/lib/gh.sh" "${SCRIPT_DIR%/*/*/*}/lib/gh-reads.sh" "${SCRIPT_DIR%/*/*/*}/lib/plugin-data.sh" "$TMP/trusted-launcher/lib/"
 cp -R "$SCRIPT_DIR/lib" "$TRUSTED_DIR/lib"
 sed -e 's/^ET_TRUSTED_STAGES=""$/ET_TRUSTED_STAGES="fixture:trusted"/' \
   -e 's/^origin_url_rewritten() {$/origin_url_rewritten() { return 1; }\
@@ -1271,11 +1266,6 @@ assert_contains "an installation selecting other repositories does not cover thi
 out="$(STUB_GH_INSTALLATIONS='{"installations":[{"id":9,"app_slug":"claude","repository_selection":"selected","account":{"login":"acme"}}]}' \
   STUB_GH_REPOS='{"repositories":[{"full_name":"Acme/Widgets"}]}' et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "an installation selecting this repository covers it" "$out" "$DRY_CLAUDE --cloud"
-et_lanes fixture:trusted '{"telemetry":{"issue":5},"profile":"focus"}'
-out="$(et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
-assert_contains "a cloud-session lane says its profile is not applied" "$out" "cannot carry a settings file, so profile 'focus' was not applied"
-assert_contains "the profiled cloud lane still goes to the cloud" "$out" "$DRY_CLAUDE --cloud"
-et_cloud_lane
 out="$(STUB_GH_INSTALL_RC=1 et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
 assert_contains "a failed installations read refuses the cloud launch" "$out" "cloud-session refused (no Claude GitHub App"
 out="$(ET_PATH="$TMP/cool/bin:$ET_PATH" run_under_gh_cool_down "$TMP/cool" et_run_trusted start --data-dir "$ET_DATA" --dry-run 2>&1)"
@@ -1609,192 +1599,6 @@ assert_not_contains "no schtasks entry is printed over the limit" "$out" "schtas
 
 pwned="$(find "$TMP" "$PWD" -maxdepth 3 -name 'PWNED*' -print 2>/dev/null | head -n 1)"
 assert_eq "no fixture string was evaluated by the shell" "" "$pwned"
-
-PP_ROOT="$TMP/pp"
-PP_LOG="$TMP/pp.log"
-PP_FILE="$TMP/pp-session.json"
-mkdir -p "$PP_ROOT/scripts"
-cat >"$PP_ROOT/scripts/profiles.mjs" <<STUB
-import { appendFileSync, writeFileSync } from "node:fs";
-const args = process.argv.slice(2);
-appendFileSync("$PP_LOG", args.join(" ") + "\n");
-if (process.env.STUB_PROFILES_RC === "1") {
-  console.error("not launched: profile " + args[1] + " switches on a plugin missing a required prerequisite, and nobody is there to decide.");
-  process.exit(1);
-}
-const w = args.indexOf("--with");
-if (!args.includes("--dry-run")) writeFileSync("$PP_FILE", w > 0 ? args[w + 1] : "{}");
-const mode = process.env.STUB_PROFILES_AUTONOMY || "on";
-const result = { profile: args[1], argv: ["env", "-u", "PLUGIN_PROFILES_SESSION", "-u", "PLUGIN_PROFILES_SESSION_FILE", "-u", "SESSION_SETTINGS_FILE", "claude", "--settings", "$PP_FILE"] };
-if (mode === "othermarket") result.enabledPlugins = { "other@m": true, "autonomy@m": false, "autonomy@other": true };
-else if (mode === "bare") result.enabledPlugins = { "other@m": true, "autonomy": true };
-else if (mode !== "nofield") result.enabledPlugins = { "other@m": true, "autonomy@m": mode !== "off" };
-console.log(JSON.stringify(result));
-STUB
-PP_LIST="[{\"id\":\"other@m\",\"enabled\":true,\"installPath\":\"/nowhere\"},{\"id\":\"plugin-profiles@m\",\"enabled\":true,\"installPath\":\"$PP_ROOT\"}]"
-PP_CONFIG="$REPO/.work/lanes/profile-lanes.json"
-cat >"$PP_CONFIG" <<'JSON'
-{ "prompt_dir": ".work/lanes",
-  "lanes": [
-    { "name": "work",   "prompt": "work.md",   "effort": "high", "profile": "focus",
-      "settings": { "env": { "LANE_X": "1" } } },
-    { "name": "decide", "prompt": "decide.md", "effort": "high" } ] }
-JSON
-pp_with() {
-  local config="$1"
-  shift
-  run_launcher "$@" --config "$config" --repo "$REPO" --no-pull --no-update --data-dir "$TMP/pp-data"
-}
-pp_run() { pp_with "$PP_CONFIG" "$@" --agents-json "$AGENTS_EMPTY"; }
-
-: >"$CLAUDE_LOG"
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_LOG_MARKER=1 PLUGIN_PROFILES_SESSION=outer pp_run start 2>&1)"
-rc=$?
-log="$(cat "$CLAUDE_LOG")"
-assert_eq "profile: start exits 0" 0 "$rc"
-assert_contains "profile: launch runs unattended for the lane's folder with its settings" "$(cat "$PP_LOG")" \
-  "launch focus --folder $REPO --unattended --json --with {\"env\":{\"LANE_X\":\"1\"}}"
-assert_contains "profile: the merged session file holds the lane's settings" "$(cat "$PP_FILE")" '"LANE_X":"1"'
-assert_contains "profile: the lane starts with the session file" "$log" "--settings $PP_FILE --bg -n work --permission-mode auto --effort high You are the work lane."
-assert_not_contains "profile: the lane's inline settings are dropped" "$(grep -- '--bg -n work' "$CLAUDE_LOG")" "LANE_X"
-assert_contains "profile: the profiled lane does not inherit the marker" "$log" "marker=unset for --settings $PP_FILE --bg -n work"
-assert_contains "no-profile lane clears an inherited marker" "$log" "marker=unset for --bg -n decide"
-assert_not_contains "no-profile lane is not passed to profiles.mjs" "$(cat "$PP_LOG")" "decide"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_RC=1 pp_run start 2>&1)"
-rc=$?
-log="$(cat "$CLAUDE_LOG")"
-assert_eq "missing prerequisite: start exits 1" 1 "$rc"
-assert_contains "missing prerequisite: the error names the lane and profile" "$out" "ERROR: lane 'work': profile 'focus' could not be applied, so the lane is not launched"
-assert_contains "missing prerequisite: the error carries the reason" "$out" "missing a required prerequisite"
-assert_not_contains "missing prerequisite: the lane is not launched" "$log" "--bg -n work"
-assert_contains "missing prerequisite: other lanes still launch" "$log" "--bg -n decide"
-
-for list in '[]' "[{\"id\":\"plugin-profiles@m\",\"enabled\":false,\"installPath\":\"$PP_ROOT\"}]"; do
-  : >"$CLAUDE_LOG"
-  : >"$PP_LOG"
-  out="$(STUB_CLAUDE_PLUGIN_LIST="$list" pp_run start 2>&1)"
-  rc=$?
-  log="$(cat "$CLAUDE_LOG")"
-  assert_eq "plugin-profiles absent ($list): start exits 0" 0 "$rc"
-  assert_contains "plugin-profiles absent: a warning names the lane and profile" "$out" \
-    "WARNING: lane 'work': plugin-profiles is not installed and enabled, so profile 'focus' was not applied"
-  assert_contains "plugin-profiles absent: the lane launches as today" "$log" "--bg -n work --permission-mode auto --effort high --settings {\"env\":{\"LANE_X\":\"1\"}}"
-  assert_eq "plugin-profiles absent: profiles.mjs is not run" "" "$(cat "$PP_LOG")"
-done
-
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" pp_run run-once work --dry-run 2>&1)"
-assert_contains "profile dry run: previews the launch call" "$out" "DRY-RUN: node $PP_ROOT/scripts/profiles.mjs launch focus --folder $REPO --unattended --json --with"
-assert_contains "profile dry run: run-once starts with the session file" "$out" "$DRY_CLAUDE --settings "
-assert_contains "profile dry run: a placeholder stands for the session file" "$out" "focus\\ session\\ file"
-assert_contains "profile dry run: run-once flags follow the placeholder" "$out" " -p --permission-mode auto"
-assert_eq "profile dry run: writes no session file" "" "$(cat "$PP_LOG")"
-
-: >"$CLAUDE_LOG"
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" pp_run restart work 2>&1)"
-assert_contains "profile: restart relaunches with the session file" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-assert_eq "profile: restart checks once with --dry-run, then launches once" \
-  "launch focus --folder $REPO --unattended --json --with {\"env\":{\"LANE_X\":\"1\"}} --dry-run|launch focus --folder $REPO --unattended --json --with {\"env\":{\"LANE_X\":\"1\"}}" \
-  "$(paste -sd'|' "$PP_LOG")"
-
-out="$(STUB_CLAUDE_PLUGIN_LIST='[]' pp_run restart work 2>&1)"
-assert_eq "plugin-profiles absent: restart warns once" 1 "$(grep -c "plugin-profiles is not installed and enabled, so profile 'focus' was not applied" <<<"$out")"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_RC=1 pp_with "$PP_CONFIG" restart work --agents-json "$AGENTS_RUNNING" 2>&1)"
-assert_eq "missing prerequisite: restart exits 1" 1 "$?"
-assert_not_contains "missing prerequisite: restart leaves the running lane up" "$(cat "$CLAUDE_LOG")" "stop sid-work-1"
-
-et_publish $'default: local-worktree\nskill:\n  fixture:\n    trusted: cloud-session'
-et_lanes fixture:trusted '{"telemetry":{"issue":5},"profile":"focus"}'
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_RC=1 et_run_trusted restart --data-dir "$ET_DATA" 2>&1)"
-rc=$?
-assert_contains "cloud lane: restart resolves the cloud target" "$out" "cloud-session"
-assert_eq "cloud lane: a profile the local launch would refuse does not stop its restart" 0 "$rc"
-assert_contains "cloud lane: restart sends a new cloud session" "$(cat "$CLAUDE_LOG")" "--cloud"
-
-PP_GATE_CONFIG="$REPO/.work/lanes/profile-gate-lanes.json"
-cat >"$PP_GATE_CONFIG" <<'JSON'
-{ "prompt_dir": ".work/lanes",
-  "lanes": [
-    { "name": "work",   "prompt": "work.md",   "effort": "high", "profile": "focus",
-      "settings": { "pluginConfigs": { "autonomy@m": { "options": { "lane_stop_gate_enabled": true } } } } },
-    { "name": "decide", "prompt": "decide.md", "effort": "high", "profile": "focus" } ] }
-JSON
-ppg_run() { pp_with "$PP_GATE_CONFIG" "$@"; }
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate under a profile with autonomy: start exits 0" 0 "$?"
-assert_contains "gate under a profile with autonomy: the lane launches" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-
-: >"$CLAUDE_LOG"
-: >"$ARM_LOG"
-: >"$PP_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=off ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate under a profile without autonomy: start exits 1" 1 "$?"
-assert_contains "gate under a profile without autonomy: the error names the lane, the gate's plugin, the profile and the fix" "$out" \
-  "ERROR: lane 'work': the lane arms the lane-stop gate under autonomy@m but profile 'focus' leaves it off and no settings layer enables it for the session, so the lane is not launched; give the lane a profile that includes autonomy"
-assert_not_contains "gate under a profile without autonomy: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-assert_contains "no gate under a profile without autonomy: the lane launches" "$(cat "$CLAUDE_LOG")" "--bg -n decide"
-assert_eq "gate under a profile without autonomy: a refused start arms no gate" "" "$(cat "$ARM_LOG")"
-assert_eq "gate under a profile without autonomy: a refused start writes no session file (only a --dry-run launch ran for it)" "" \
-  "$(grep -- 'lane_stop_gate_enabled' "$PP_LOG" | grep -v -- '--dry-run')"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=othermarket ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate keyed under autonomy@m with only autonomy@other on: start exits 1" 1 "$?"
-assert_contains "gate keyed under autonomy@m with only autonomy@other on: the error names the gate's plugin" "$out" \
-  "the lane arms the lane-stop gate under autonomy@m but profile 'focus' leaves it off"
-assert_not_contains "gate keyed under autonomy@m with only autonomy@other on: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-
-PP_BARE_CONFIG="$REPO/.work/lanes/profile-bare-gate-lanes.json"
-cat >"$PP_BARE_CONFIG" <<'JSON'
-{ "prompt_dir": ".work/lanes",
-  "lanes": [
-    { "name": "work", "prompt": "work.md", "effort": "high", "profile": "focus",
-      "settings": { "pluginConfigs": { "autonomy": { "options": { "lane_stop_gate_enabled": true } } } } } ] }
-JSON
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=bare pp_with "$PP_BARE_CONFIG" start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "bare gate request with a bare autonomy entry on: start exits 0" 0 "$?"
-assert_contains "bare gate request with a bare autonomy entry on: the lane launches" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" pp_with "$PP_BARE_CONFIG" start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "bare gate request with only autonomy@m on: start exits 1" 1 "$?"
-assert_contains "bare gate request with only autonomy@m on: the error names the bare id" "$out" \
-  "the lane arms the lane-stop gate under autonomy but profile 'focus' leaves it off"
-assert_not_contains "bare gate request with only autonomy@m on: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=project ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate with autonomy enabled only at project level: start exits 0" 0 "$?"
-assert_contains "gate with autonomy enabled only at project level: the lane launches" "$(cat "$CLAUDE_LOG")" "--settings $PP_FILE --bg -n work"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=nofield ppg_run start --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "gate with a profiles.mjs reporting no enabledPlugins: start exits 1" 1 "$?"
-assert_contains "gate with a profiles.mjs reporting no enabledPlugins: the error says to update plugin-profiles" "$out" \
-  "ERROR: lane 'work': profiles.mjs launch reported no enabledPlugins to check the lane-stop gate's autonomy against, so the lane is not launched; update plugin-profiles"
-assert_not_contains "gate with a profiles.mjs reporting no enabledPlugins: the error does not blame the profile" "$out" "leaves it off"
-assert_not_contains "gate with a profiles.mjs reporting no enabledPlugins: the lane is not launched" "$(cat "$CLAUDE_LOG")" "--bg -n work"
-assert_contains "no gate with a profiles.mjs reporting no enabledPlugins: the lane launches" "$(cat "$CLAUDE_LOG")" "--bg -n decide"
-
-: >"$CLAUDE_LOG"
-out="$(STUB_CLAUDE_PLUGIN_LIST="$PP_LIST" STUB_PROFILES_AUTONOMY=off ppg_run restart work --agents-json "$AGENTS_RUNNING" 2>&1)"
-assert_eq "gate under a profile without autonomy: restart exits 1" 1 "$?"
-assert_contains "gate under a profile without autonomy: restart names the refusal" "$out" "leaves it off"
-assert_not_contains "gate under a profile without autonomy: restart leaves the running lane up" "$(cat "$CLAUDE_LOG")" "stop sid-work-1"
-
-printf '{"lanes":[{"name":"work","prompt":"work.md","effort":"high","profile":5}]}\n' >"$TMP/pp-bad.json"
-out="$(run_launcher status --repo "$REPO" --config "$TMP/pp-bad.json" --agents-json "$AGENTS_EMPTY" 2>&1)"
-assert_eq "a non-string profile is a config error (exit 3)" 3 "$?"
 
 echo
 if ((FAILED)); then

@@ -1,5 +1,5 @@
 ---
-description: "Check (read-only) userConfig report paths or apply docs/conventions/bugs.yaml focus areas and native_suggestions."
+description: "Check (read-only) userConfig report paths or apply the repository's bugs.yaml focus areas and native_suggestions."
 argument-hint: "[check|apply]"
 user-invocable: true
 disable-model-invocation: true
@@ -12,7 +12,7 @@ disable-model-invocation: true
 | Surface | Holds | Written by |
 |---|---|---|
 | `output_dir`, `gotchas_file`. Native `userConfig` | one operator's personal `--file` destination on one machine; one operator's gotchas file for every repository | Claude Code's own plugin configuration prompt, never this skill |
-| `docs/conventions/bugs.yaml`. Tracked, cascade-layered | team policy: `/bugs:scan` focus areas; `/bugs:write` `native_suggestions` | `apply` here |
+| `<home>/bugs.yaml` (`docs/conventions` default). Tracked, cascade-layered | team policy: `/bugs:scan` focus areas; `/bugs:write` `native_suggestions` | `apply` here |
 
 This is the narrow-write setup shape: `apply` writes the team YAML only. `output_dir` and `gotchas_file` stay check-only: each is a
 native option, and this skill never writes the `pluginConfigs` the uniform setup contract forbids;
@@ -62,7 +62,7 @@ Modify nothing. Report both surfaces, then one remediation line per gap.
      [plugin CLI reference § plugin configure](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure)
      live.
 
-### B. `docs/conventions/bugs.yaml` (tracked focus area config)
+### B. `<home>/bugs.yaml` (tracked focus area config)
 
 Anchor at the repo root (`${CLAUDE_PROJECT_DIR}` when set, otherwise
 `git rev-parse --show-toplevel`), never the CWD. Report **each layer separately** and the effective
@@ -77,16 +77,15 @@ merged result:
    reference's Filing posture section) and the resolved `native_suggestions` (`on` or `off`), and
    the layer that supplied each, honoring the reference's merge semantics. A `native_suggestions`
    outside `on`, `off` is WARN, quoting the file, key and value. A `filing_posture` in a bugs layer is WARN: ignored, move it to
-   `docs/conventions/work-items.yaml`; an explicit empty-list opt-out is
+   `<home>/work-items.yaml`; an explicit empty-list opt-out is
    reported as an opt-out, not a broken layer. All layers absent is a fully working state: INFO,
    never FAIL, since `/bugs:scan` falls through to its bundled default focus areas.
-3. **Per-layer version-control verdict.** A present team file must be tracked, which takes **two**
-   probes per file. `git check-ignore -v docs/conventions/bugs.yaml`: a non-empty result is FAIL,
-   naming the matching pattern. `git ls-files --error-unmatch docs/conventions/bugs.yaml`: a
-   non-zero exit on a present file is FAIL, "present but untracked, commit it so teammates receive
-   it". Probe `docs/conventions/bugs.md` the same way when present. The `.local.md` personal override must be
-   gitignored; staged or unignored is FAIL. The `gotchas_file` file sits outside the worktree: say
-   no git verdict applies rather than run a meaningless command.
+3. **Per-layer version-control verdict.** A present team file (`<home>/bugs.yaml`, then
+   `config/bugs.yaml`, then `docs/conventions/bugs.yaml`; same for `bugs.md`) must be tracked, which takes **two** probes per
+   file: `git check-ignore -v <file>` (non-empty is FAIL, naming the pattern) and
+   `git ls-files --error-unmatch <file>` (non-zero is FAIL, "present but untracked, commit it so
+   teammates receive it"). The `.local.md` personal override must be gitignored; staged or unignored
+   is FAIL. The `gotchas_file` file sits outside the worktree: no git verdict applies.
 4. **Unreachable layers.** When a layer cannot be read (often the `gotchas_file` one), WARN that it was
    not considered rather than present the rest as the whole effective config.
 5. **Unknown keys.** Report them as inert, naming their layer, including `output_dir`, which is not a
@@ -98,7 +97,7 @@ merged result:
    unavailable → report the step UNKNOWN with remediation, never green. Record `bugs-r001`
    (`.claude/bugs.local.md`) is `report-only`: bugs does not read that file.
 
-## `apply` (idempotent, bounded to `docs/conventions/bugs.yaml`)
+## `apply` (idempotent, bounded to `<home>/bugs.yaml`)
 
 Run `check` first, then converge the **team** YAML. Never touch `settings.json`,
 `settings.local.json`, managed settings, `pluginConfigs`, `userConfig`, or the consumer's
@@ -119,22 +118,23 @@ Run `check` first, then converge the **team** YAML. Never touch `settings.json`,
    default focus areas.
 3. **Confirm one decision at a time.** Present each drafted focus area with a recommendation; the user
    accepts, edits, or drops it. Never write `filing_posture`: it lives in
-   `docs/conventions/work-items.yaml`. When the team YAML still sets it, show the line to add there
+   `<home>/work-items.yaml`. When the team YAML still sets it, show the line to add there
    and, once that file sets it and the user says yes, drop it from the team YAML. Write
    `native_suggestions` only when the user names it: `on`, since an unset key means `off`, the
    default, unless the team wants no member to see a line suggesting a Claude Code command only the
    person can run (`off`).
-4. **Write conservatively.** Scaffold the file in the reference's format when absent; otherwise
-   make a targeted update. Write only the keys step 3 settled, leaving absent keys to resolve to
+4. **Write conservatively.** Update the existing team file when present; otherwise create
+   `<home>/bugs.yaml` (resolve `<home>` via `${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh`,
+   default `docs/conventions`) in the reference's format. Write only the keys step 3 settled, leaving absent keys to resolve to
    their documented defaults; preserve comments, and report rather than silently rewrite anything
    you cannot reconcile. Never rewrite a file you did not first read.
 5. **Verify after writing.** Re-run the `check` B probes against the file on disk: it parses, it
    meets the schema, every focus area declares `name` and `globs`, the globs match real paths (a focus area
-   matching nothing is reported as skipped), and `git check-ignore -v docs/conventions/bugs.yaml`
+   matching nothing is reported as skipped), and `git check-ignore -v <team-yaml>`
    confirms it is not ignored. Report the values observed, never an unobserved change.
 6. **Recommend the personal override line; do not write it.** Personal deviations belong in
-   `docs/conventions/bugs.local.md`; recommend the recursive `.gitignore` line the reference names
-   if not already covered.
+   `<home>/bugs.local.md` (fallback `config/` or `docs/conventions/`); recommend `<home>/**/*.local.*`
+   (e.g. `config/**/*.local.*` and `docs/conventions/**/*.local.*`) in `.gitignore` if not already covered.
 7. **Remind them to stage it.** The team file reaches teammates only once committed.
 
 Re-running `apply` when everything already matches changes nothing and reports "already configured".

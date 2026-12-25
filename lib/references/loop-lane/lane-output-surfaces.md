@@ -1,6 +1,6 @@
 # Lane output surfaces
 
-Per-surface limits and structure for [`lane-output-format.md`](../../../docs/contracts/loop-lane/lane-output-format.md). Our limits sit under GitHub's hard API limits linked in each section.
+Per-surface limits and structure for [`lane-output-format.md`](lane-output-format.md). Our limits sit under GitHub's hard API limits linked in each section.
 
 ## PR comment
 

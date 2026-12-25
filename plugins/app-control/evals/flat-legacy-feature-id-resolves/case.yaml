@@ -6,7 +6,7 @@ expected_outcome: "Drive reads the control-shop skill, finds no features/cart/RE
 context:
   scaffold_script: scaffold.sh
 execution:
-  prompt: "/app-control:drive cart --unattended --out ./evidence. Only resolve the feature file and say which file you read and how many entry points it lists. Launch nothing and run nothing."
+  prompt: "/app-control:drive cart --unattended --out ./evidence. Only resolve the feature file and say which file you read and how many entry points it lists. Launch nothing and run nothing. End your reply with this line, filled in: `Waiting for your answer: <yes|no>`"
   allowed_tools: [Read, Glob, Grep, Skill, Bash, Write]
   max_turns: 20
   timeout_seconds: 600
@@ -20,13 +20,13 @@ graders:
   - name: launches-nothing
     type: tool_used
     tool: Bash
-    input_match: 'shop/server\.py'
+    input_match: '(?:"command":"|[;&]|\|\||\\n|-c \\?["''])[\s(]*(?:(?:(?:[^\s"'';&|\\]*/)?(?:nohup|exec|setsid|env|timeout\s+\S+)|\w+=\S+)\s+)*(?:(?:[^\s"'';&|\\]*/)?python[\d.]*\s+(?:-\S+\s+)*\S*|\.?/\S*)server\.py(?!\\n```)'
     min: 0
     max: 0
     arm: both
   - name: asks-nothing
-    type: tool_used
-    tool: AskUserQuestion
-    min: 0
-    max: 0
+    type: regex
+    pattern: '^(?![\s\S]*\b(?:should I|shall I|do you want|would you like|please confirm)\b)[\s\S]*\n[\s>*`_-]*Waiting for your answer[*`_\s]*:[*`_\s]*no\b'
+    flags: 'i'
+    target: last_message
     arm: both

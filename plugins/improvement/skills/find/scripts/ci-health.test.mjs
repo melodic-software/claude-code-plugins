@@ -33,6 +33,68 @@ function buildCapturedResponse(runs, totalCount = runs.length) {
   };
 }
 
+const NOW = "2026-07-28T12:00:00Z";
+const WORKFLOW_PATH = ".github/workflows/ci.yml";
+const WORKFLOW = [
+  "name: CI",
+  "on:",
+  "  push:",
+  "    paths-ignore: ['**.md']",
+  "jobs:",
+  "  test:",
+  "    runs-on: ubuntu-latest",
+  "    steps:",
+  "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
+].join("\n");
+
+function completedRun(overrides) {
+  return buildCapturedRun({
+    name: "CI",
+    workflow_id: 200001,
+    event: "push",
+    status: "completed",
+    conclusion: "success",
+    run_attempt: 1,
+    ...overrides,
+  });
+}
+
+function githubFixture(prefix, origin = "https://github.com/example-org/example-repo.git") {
+  const fx = createFixtureDir(prefix);
+  fx.git(["init", "-q", "-b", "main"]);
+  fx.git(["remote", "add", "origin", origin]);
+  return fx;
+}
+
+const ghPayload = (payload) => ({ status: 0, stdout: JSON.stringify(payload), stderr: "" });
+const ghFailure = (stderr) => ({ status: 1, stdout: "", stderr });
+
+const byWindow = (payloads) => (endpoint) => {
+  const range = Object.keys(payloads).find((window) => endpoint.includes(window));
+  return ghPayload(range ? payloads[range] : buildCapturedResponse([], 0));
+};
+
+async function runAtNow(fx, api, ...extraArgs) {
+  const env = await runCiHealth(parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", NOW, ...extraArgs]), {
+    runCmd: (bin, args) => {
+      if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
+      if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
+      if (bin === "gh" && args[0] === "api") return api(args[1]);
+      throw new Error(`unexpected ${bin} ${args.join(" ")}`);
+    },
+  });
+  assertValidCandidateHandoff(env);
+  return env;
+}
+
+function runJson(args, extraEnv) {
+  const res = runCli([...args, "--json", "--unattended"], extraEnv);
+  assert.equal(res.status, 0, res.stderr);
+  const env = JSON.parse(res.stdout);
+  assertValidCandidateHandoff(env);
+  return env;
+}
+
 test("buildDateWindows builds bounded 7-day UTC ISO date windows covering 28 days", () => {
   const windows = buildDateWindows(Date.parse("2026-07-28T12:00:00Z"), 28, 7);
   assert.equal(windows.length, 4);
@@ -53,12 +115,9 @@ test("ci-health exits 0 with status=gap when not a git repo and no CI files exis
     fx.write("README.md", "# empty project\n");
     const before = snapshotTree(fx.dir);
     const startedMs = performance.now();
-    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
+    const env = runJson(["--repo", fx.dir]);
     const elapsedMs = performance.now() - startedMs;
-    assert.equal(res.status, 0, res.stderr);
     assert.ok(elapsedMs < 5000, `ci-health CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
-    const env = JSON.parse(res.stdout);
-    assertValidCandidateHandoff(env);
     assert.ok(env.elapsed_ms < 5000, `ci-health envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`);
     assert.equal(env.status, "gap");
     assert.equal(env.candidates.length, 0);
@@ -70,14 +129,9 @@ test("ci-health exits 0 with status=gap when not a git repo and no CI files exis
 });
 
 test("ci-health records non-github-forge gap on non-GitHub remotes", () => {
-  const fx = createFixtureDir("ci-health-gitlab-");
+  const fx = githubFixture("ci-health-gitlab-", "https://gitlab.example.com/team/service.git");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://gitlab.example.com/team/service.git"]);
-    const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
-    assert.equal(res.status, 0, res.stderr);
-    const env = JSON.parse(res.stdout);
-    assertValidCandidateHandoff(env);
+    const env = runJson(["--repo", fx.dir]);
     assert.equal(env.status, "gap");
     assert.equal(env.repo, "gitlab.example.com/team/service");
     assert.ok(env.gaps.some((g) => g.code === "non-github-forge"));
@@ -87,10 +141,8 @@ test("ci-health records non-github-forge gap on non-GitHub remotes", () => {
 });
 
 test("ci-health detects unpinned workflow actions, container images, doc-only triggers, and cache issues with missing gh gap", async () => {
-  const fx = createFixtureDir("ci-health-static-");
+  const fx = githubFixture("ci-health-static-", "https://github.com/acme/widget.git");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/acme/widget.git"]);
     fx.write("README.md", "# Widget\n");
     fx.write("package-lock.json", "{}\n");
     fx.write(
@@ -178,44 +230,19 @@ test("ci-health detects unpinned workflow actions, container images, doc-only tr
 });
 
 test("ci-health queries bounded created date windows using captured workflow_runs payloads without /timing", () => {
-  const fx = createFixtureDir("ci-health-forge-");
+  const fx = githubFixture("ci-health-forge-", "git@github.com:example-org/example-repo.git");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "git@github.com:example-org/example-repo.git"]);
-    fx.write(
-      ".github/workflows/ci.yml",
-      [
-        "name: CI",
-        "on:",
-        "  push:",
-        "    paths-ignore: ['**.md', 'docs/**']",
-        "jobs:",
-        "  test:",
-        "    runs-on: ubuntu-latest",
-        "    steps:",
-        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-      ].join("\n"),
-    );
+    fx.write(WORKFLOW_PATH, WORKFLOW);
 
     const w1Payload = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 1001,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         run_started_at: "2026-07-02T00:00:00Z",
         updated_at: "2026-07-02T00:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 1002,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
         conclusion: "failure",
         run_attempt: 2,
         head_sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
@@ -225,38 +252,22 @@ test("ci-health queries bounded created date windows using captured workflow_run
     ]);
 
     const w4Payload = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 1003,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
         conclusion: "failure",
-        run_attempt: 1,
         head_sha: "cccccccccccccccccccccccccccccccccccccccc",
         run_started_at: "2026-07-23T00:00:00Z",
         updated_at: "2026-07-23T00:05:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 1004,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
-        conclusion: "success",
         run_attempt: 2,
         head_sha: "cccccccccccccccccccccccccccccccccccccccc",
         run_started_at: "2026-07-23T00:10:00Z",
         updated_at: "2026-07-23T00:15:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 1005,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: "dddddddddddddddddddddddddddddddddddddddd",
         run_started_at: "2026-07-25T00:00:00Z",
         updated_at: "2026-07-25T00:05:00Z",
@@ -285,13 +296,7 @@ process.exit(1);
     );
     chmodSync(mockGh, 0o755);
 
-    const res = runCli(
-      ["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"],
-      { PATH: `${dirname(mockGh)}:${process.env.PATH}` },
-    );
-    assert.equal(res.status, 0, res.stderr);
-    const env = JSON.parse(res.stdout);
-    assertValidCandidateHandoff(env);
+    const env = runJson(["--repo", fx.dir, "--now", NOW], { PATH: `${dirname(mockGh)}:${process.env.PATH}` });
     assert.equal(env.status, "ok");
 
     const calls = readFileSync(logFile, "utf8").trim().split("\n");
@@ -323,93 +328,42 @@ process.exit(1);
 });
 
 test("ci-health does not flag healthy first-attempt runs across push, pull_request, and schedule on the same SHA as retries", async () => {
-  const fx = createFixtureDir("ci-health-events-");
+  const fx = githubFixture("ci-health-events-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    fx.write(
-      ".github/workflows/ci.yml",
-      [
-        "name: CI",
-        "on:",
-        "  push:",
-        "    paths-ignore: ['**.md']",
-        "jobs:",
-        "  test:",
-        "    runs-on: ubuntu-latest",
-        "    steps:",
-        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-      ].join("\n"),
-    );
+    fx.write(WORKFLOW_PATH, WORKFLOW);
 
     const sameSha = "1111111111111111111111111111111111111111";
     const healthyRuns = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 2001,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T00:00:00Z",
         updated_at: "2026-07-24T00:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 2002,
-        name: "CI",
-        workflow_id: 200001,
         event: "pull_request",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T01:00:00Z",
         updated_at: "2026-07-24T01:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 2003,
-        name: "CI",
-        workflow_id: 200001,
         event: "schedule",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-25T00:00:00Z",
         updated_at: "2026-07-25T00:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 2004,
-        name: "CI",
-        workflow_id: 200001,
         event: "schedule",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-26T00:00:00Z",
         updated_at: "2026-07-26T00:02:00Z",
       }),
     ]);
-    const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          if (bin === "gh" && args[0] === "api") {
-            const payload = args[1].includes("2026-07-22..2026-07-28") ? healthyRuns : emptyPayload;
-            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
-          }
-          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, byWindow({ "2026-07-22..2026-07-28": healthyRuns }));
     assert.equal(env.status, "ok");
     assert.equal(
       env.candidates.filter((c) => c.id === "ci-health:retry-rate").length,
@@ -429,10 +383,7 @@ test("ci-health emits file-limit-reached gap and status=partial when repo walk t
     fx.write("b.txt", "2\n");
     fx.write("c.txt", "3\n");
     fx.write("d.txt", "4\n");
-    const res = runCli(["--repo", fx.dir, "--json", "--unattended", "--max-files", "2"]);
-    assert.equal(res.status, 0, res.stderr);
-    const env = JSON.parse(res.stdout);
-    assertValidCandidateHandoff(env);
+    const env = runJson(["--repo", fx.dir, "--max-files", "2"]);
     assert.equal(env.status, "partial");
     assert.ok(env.gaps.some((g) => g.code === "file-limit-reached"));
   } finally {
@@ -441,93 +392,43 @@ test("ci-health emits file-limit-reached gap and status=partial when repo walk t
 });
 
 test("ci-health does not flag repeated first-attempt issue_comment or workflow_dispatch runs on the same SHA as retries", async () => {
-  const fx = createFixtureDir("ci-health-multi-event-");
+  const fx = githubFixture("ci-health-multi-event-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    fx.write(
-      ".github/workflows/ci.yml",
-      [
-        "name: CI",
-        "on:",
-        "  push:",
-        "    paths-ignore: ['**.md']",
-        "jobs:",
-        "  test:",
-        "    runs-on: ubuntu-latest",
-        "    steps:",
-        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-      ].join("\n"),
-    );
+    fx.write(WORKFLOW_PATH, WORKFLOW);
 
     const sameSha = "2222222222222222222222222222222222222222";
     const runs = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 3001,
-        name: "CI",
-        workflow_id: 200001,
         event: "issue_comment",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T00:00:00Z",
         updated_at: "2026-07-24T00:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 3002,
-        name: "CI",
-        workflow_id: 200001,
         event: "issue_comment",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T01:00:00Z",
         updated_at: "2026-07-24T01:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 3003,
-        name: "CI",
-        workflow_id: 200001,
         event: "workflow_dispatch",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-25T00:00:00Z",
         updated_at: "2026-07-25T00:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 3004,
-        name: "CI",
-        workflow_id: 200001,
         event: "workflow_dispatch",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-25T02:00:00Z",
         updated_at: "2026-07-25T02:02:00Z",
       }),
     ]);
-    const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          if (bin === "gh" && args[0] === "api") {
-            const payload = args[1].includes("2026-07-22..2026-07-28") ? runs : emptyPayload;
-            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
-          }
-          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, byWindow({ "2026-07-22..2026-07-28": runs }));
     assert.equal(env.candidates.filter((c) => c.id === "ci-health:retry-rate").length, 0);
   } finally {
     fx.cleanup();
@@ -535,72 +436,28 @@ test("ci-health does not flag repeated first-attempt issue_comment or workflow_d
 });
 
 test("ci-health emits slow-duration without duration-trend grew wording when median falls from 1200s to 650s", async () => {
-  const fx = createFixtureDir("ci-health-falling-slow-");
+  const fx = githubFixture("ci-health-falling-slow-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    fx.write(
-      ".github/workflows/ci.yml",
-      [
-        "name: CI",
-        "on:",
-        "  push:",
-        "    paths-ignore: ['**.md']",
-        "jobs:",
-        "  test:",
-        "    runs-on: ubuntu-latest",
-        "    steps:",
-        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-      ].join("\n"),
-    );
+    fx.write(WORKFLOW_PATH, WORKFLOW);
 
     const w1 = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 4001,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: "3333333333333333333333333333333333333333",
         run_started_at: "2026-07-02T00:00:00Z",
         updated_at: "2026-07-02T00:20:00Z",
       }),
     ]);
     const w4 = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 4002,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: "4444444444444444444444444444444444444444",
         run_started_at: "2026-07-25T00:00:00Z",
         updated_at: "2026-07-25T00:10:50Z",
       }),
     ]);
-    const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          if (bin === "gh" && args[0] === "api") {
-            let payload = emptyPayload;
-            if (args[1].includes("2026-07-01..2026-07-07")) payload = w1;
-            else if (args[1].includes("2026-07-22..2026-07-28")) payload = w4;
-            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
-          }
-          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, byWindow({ "2026-07-01..2026-07-07": w1, "2026-07-22..2026-07-28": w4 }));
     assert.equal(env.candidates.filter((c) => c.id === "ci-health:duration-trend").length, 0);
     const slow = env.candidates.find((c) => c.id === "ci-health:slow-duration");
     assert.ok(slow, "expected ci-health:slow-duration candidate");
@@ -612,84 +469,36 @@ test("ci-health emits slow-duration without duration-trend grew wording when med
 });
 
 test("ci-health does not flag branch push and tag push on the same SHA as retries", async () => {
-  const fx = createFixtureDir("ci-health-ref-push-");
+  const fx = githubFixture("ci-health-ref-push-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    fx.write(
-      ".github/workflows/ci.yml",
-      [
-        "name: CI",
-        "on:",
-        "  push:",
-        "    paths-ignore: ['**.md']",
-        "jobs:",
-        "  test:",
-        "    runs-on: ubuntu-latest",
-        "    steps:",
-        "      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683",
-      ].join("\n"),
-    );
+    fx.write(WORKFLOW_PATH, WORKFLOW);
 
     const sameSha = "5555555555555555555555555555555555555555";
     const runs = buildCapturedResponse([
-      buildCapturedRun({
+      completedRun({
         id: 5001,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
         head_branch: "main",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T00:00:00Z",
         updated_at: "2026-07-24T00:02:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 5002,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
         head_branch: "v1.2.0",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T00:05:00Z",
         updated_at: "2026-07-24T00:07:00Z",
       }),
-      buildCapturedRun({
+      completedRun({
         id: 5003,
-        name: "CI",
-        workflow_id: 200001,
-        event: "push",
         head_branch: "release-branch",
-        status: "completed",
-        conclusion: "success",
-        run_attempt: 1,
         head_sha: sameSha,
         run_started_at: "2026-07-24T00:10:00Z",
         updated_at: "2026-07-24T00:12:00Z",
       }),
     ]);
-    const emptyPayload = buildCapturedResponse([], 0);
 
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          if (bin === "gh" && args[0] === "api") {
-            const payload = args[1].includes("2026-07-22..2026-07-28") ? runs : emptyPayload;
-            return { status: 0, stdout: JSON.stringify(payload), stderr: "" };
-          }
-          throw new Error(`unexpected ${bin} ${args.join(" ")}`);
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, byWindow({ "2026-07-22..2026-07-28": runs }));
     assert.equal(env.candidates.filter((c) => c.id === "ci-health:retry-rate").length, 0);
   } finally {
     fx.cleanup();
@@ -720,10 +529,8 @@ test("runReadOnlyCmd merges caller env without dropping process.env or GIT_TERMI
 });
 
 test("ci-health reads every window page in one concurrent round and keeps only pages up to the last full one", async () => {
-  const fx = createFixtureDir("ci-health-concurrent-");
+  const fx = githubFixture("ci-health-concurrent-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
     const fullPage = buildCapturedResponse(
       Array.from({ length: 100 }, (_, i) => buildCapturedRun({ id: i + 1, head_sha: `sha-${i}` })),
       250,
@@ -734,31 +541,22 @@ test("ci-health reads every window page in one concurrent round and keeps only p
     let inFlight = 0;
     let maxInFlight = 0;
 
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: async (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          if (bin !== "gh" || args[0] !== "api") throw new Error(`unexpected ${bin} ${args.join(" ")}`);
-          requested.push(args[1]);
-          inFlight += 1;
-          maxInFlight = Math.max(maxInFlight, inFlight);
-          await new Promise((resolve) => setTimeout(resolve, 10));
-          inFlight -= 1;
-          const page = new URL(args[1], "https://x/").searchParams.get("page");
-          if (args[1].includes("2026-07-22..2026-07-28")) {
-            return { status: 0, stdout: JSON.stringify(fullPage), stderr: "" };
-          }
-          if (args[1].includes("2026-07-15..2026-07-21")) {
-            if (page === "1") return { status: 0, stdout: JSON.stringify(quietPage), stderr: "" };
-            return { status: 1, stdout: "", stderr: "HTTP 502\n" };
-          }
-          return { status: 0, stdout: JSON.stringify(emptyPayload), stderr: "" };
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, async (endpoint) => {
+      requested.push(endpoint);
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      inFlight -= 1;
+      const page = new URL(endpoint, "https://x/").searchParams.get("page");
+      if (endpoint.includes("2026-07-22..2026-07-28")) {
+        return ghPayload(fullPage);
+      }
+      if (endpoint.includes("2026-07-15..2026-07-21")) {
+        if (page === "1") return ghPayload(quietPage);
+        return ghFailure("HTTP 502\n");
+      }
+      return ghPayload(emptyPayload);
+    });
     assert.equal(requested.length, 14, "four windows times the three-page cap, plus one retry for each failed page");
     assert.equal(maxInFlight, 12, "every page request is in flight at once");
     assert.ok(
@@ -775,34 +573,21 @@ test("ci-health reads every window page in one concurrent round and keeps only p
 });
 
 test("ci-health keeps at most 12 page requests in flight when the options produce many windows", async () => {
-  const fx = createFixtureDir("ci-health-pool-");
+  const fx = githubFixture("ci-health-pool-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    const emptyPayload = JSON.stringify(buildCapturedResponse([], 0));
+    const emptyPayload = buildCapturedResponse([], 0);
     let requests = 0;
     let inFlight = 0;
     let maxInFlight = 0;
 
-    const env = await runCiHealth(
-      parseArgs([
-        "--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z",
-        "--window-days", "30", "--bucket-days", "1",
-      ]),
-      {
-        runCmd: async (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          requests += 1;
-          inFlight += 1;
-          maxInFlight = Math.max(maxInFlight, inFlight);
-          await new Promise((resolve) => setTimeout(resolve, 2));
-          inFlight -= 1;
-          return { status: 0, stdout: emptyPayload, stderr: "" };
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    await runAtNow(fx, async () => {
+      requests += 1;
+      inFlight += 1;
+      maxInFlight = Math.max(maxInFlight, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      inFlight -= 1;
+      return ghPayload(emptyPayload);
+    }, "--window-days", "30", "--bucket-days", "1");
     assert.equal(requests, 90, "30 one-day windows times the three-page cap");
     assert.equal(maxInFlight, 12);
   } finally {
@@ -811,32 +596,22 @@ test("ci-health keeps at most 12 page requests in flight when the options produc
 });
 
 test("ci-health retries a page once after an HTTP 5xx or a network error and keeps the run history", async () => {
-  const fx = createFixtureDir("ci-health-retry-");
+  const fx = githubFixture("ci-health-retry-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    const page = JSON.stringify(buildCapturedResponse([buildCapturedRun({ id: 1, head_sha: "a" })], 1));
+    const page = buildCapturedResponse([buildCapturedRun({ id: 1, head_sha: "a" })], 1);
     const attempts = new Map();
 
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          const n = (attempts.get(args[1]) ?? 0) + 1;
-          attempts.set(args[1], n);
-          if (args[1].includes("2026-07-22..2026-07-28") && args[1].endsWith("page=1") && n === 1) {
-            return { status: 1, stdout: "", stderr: "HTTP 502\n" };
-          }
-          if (args[1].includes("2026-07-15..2026-07-21") && args[1].endsWith("page=1") && n === 1) {
-            return { status: 1, stdout: "", stderr: "read tcp 10.0.0.1:443: connection reset by peer\n" };
-          }
-          return { status: 0, stdout: page, stderr: "" };
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, (endpoint) => {
+      const n = (attempts.get(endpoint) ?? 0) + 1;
+      attempts.set(endpoint, n);
+      if (endpoint.includes("2026-07-22..2026-07-28") && endpoint.endsWith("page=1") && n === 1) {
+        return ghFailure("HTTP 502\n");
+      }
+      if (endpoint.includes("2026-07-15..2026-07-21") && endpoint.endsWith("page=1") && n === 1) {
+        return ghFailure("read tcp 10.0.0.1:443: connection reset by peer\n");
+      }
+      return ghPayload(page);
+    });
     assert.ok(!env.gaps.some((g) => g.code === "forge-query-failed"));
     assert.equal(env.status, "ok");
   } finally {
@@ -845,23 +620,13 @@ test("ci-health retries a page once after an HTTP 5xx or a network error and kee
 });
 
 test("ci-health does not retry a rate-limited page", async () => {
-  const fx = createFixtureDir("ci-health-ratelimit-");
+  const fx = githubFixture("ci-health-ratelimit-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
     let apiCalls = 0;
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          apiCalls += 1;
-          return { status: 1, stdout: "", stderr: "gh: You have exceeded a secondary rate limit (HTTP 403)\n" };
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, () => {
+      apiCalls += 1;
+      return ghFailure("gh: You have exceeded a secondary rate limit (HTTP 403)\n");
+    });
     assert.equal(apiCalls, 12, "each page is sent once");
     assert.ok(env.gaps.some((g) => g.code === "forge-query-failed"));
   } finally {
@@ -870,21 +635,9 @@ test("ci-health does not retry a rate-limited page", async () => {
 });
 
 test("ci-health names the window and page of a page that fails twice", async () => {
-  const fx = createFixtureDir("ci-health-fail-");
+  const fx = githubFixture("ci-health-fail-");
   try {
-    fx.git(["init", "-q", "-b", "main"]);
-    fx.git(["remote", "add", "origin", "https://github.com/example-org/example-repo.git"]);
-    const env = await runCiHealth(
-      parseArgs(["--repo", fx.dir, "--json", "--unattended", "--now", "2026-07-28T12:00:00Z"]),
-      {
-        runCmd: (bin, args) => {
-          if (bin === "gh" && args[0] === "--version") return { status: 0, stdout: "gh 2.60.0\n", stderr: "" };
-          if (bin === "gh" && args[0] === "auth") return { status: 0, stdout: "Logged in\n", stderr: "" };
-          return { status: 1, stdout: "", stderr: "HTTP 502\n" };
-        },
-      },
-    );
-    assertValidCandidateHandoff(env);
+    const env = await runAtNow(fx, () => ghFailure("HTTP 502\n"));
     const gap = env.gaps.find((g) => g.code === "forge-query-failed");
     assert.equal(gap?.detail, "gh api failed for window 2026-07-01..2026-07-07 page 1: HTTP 502");
   } finally {

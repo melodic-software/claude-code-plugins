@@ -28,7 +28,7 @@ const SKILL = join(PLUGIN, "skills/explain-change");
 const POLICY = join(SKILL, "scripts/digest-policy.mjs");
 const BUILDER = join(SKILL, "scripts/build-digest.mjs");
 const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
-const REPO = join(PLUGIN, "../..");
+const REPO = (() => { let d = PLUGIN; while (d !== dirname(d) && !existsSync(join(d, "config/review-digest.yaml"))) d = dirname(d); return d; })();
 
 const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer, publishGate } = await import(
   pathToFileURL(POLICY).href
@@ -80,6 +80,18 @@ const runPolicy = (home, repo) => (facts, args = []) => {
   assert.equal(out.status, 0, out.stderr);
   return JSON.parse(out.stdout);
 };
+function policyRepo(name, { dirs = ["docs/conventions"], ignoreLocal = false } = {}) {
+  const home = join(scratch, `home-${name}`);
+  const repo = join(scratch, `repo-${name}`);
+  for (const dir of [join(home, ".claude"), repo, ...dirs.map((d) => join(repo, d))]) mkdirSync(dir, { recursive: true });
+  const { git, commit } = gitRepo(repo);
+  if (ignoreLocal) {
+    writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
+    git("add", ".gitignore");
+    commit();
+  }
+  return { home, repo, git, commit, run: runPolicy(home, repo) };
+}
 const at = ({ value, source, explicit }) => ({ value, source, explicit });
 const DEFAULT_MEDIUM = { value: "artifact", source: "plugin default", explicit: false };
 
@@ -191,7 +203,7 @@ describe("globs", () => {
 
 describe("team YAML file", () => {
   test("this repository's review-digest.yaml holds the shipped defaults", () => {
-    const yaml = parseYamlLayer(readFileSync(join(REPO, "docs/conventions/review-digest.yaml"), "utf8"), "team", "review-digest.yaml", []);
+    const yaml = parseYamlLayer(readFileSync(join(REPO, "config/review-digest.yaml"), "utf8"), "team", "review-digest.yaml", []);
     assert.deepEqual({ ...yaml }, { ...DEFAULTS });
   });
   test("keys, lists, numbers, an empty list and an empty string read back", () => {
@@ -211,13 +223,7 @@ describe("team YAML file", () => {
 });
 
 describe("the team YAML file is the only team location", () => {
-  const home = join(scratch, "home-yaml");
-  const repo = join(scratch, "repo-yaml");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  const run = runPolicy(home, repo);
+  const { repo, git, commit, run } = policyRepo("yaml", { dirs: [".claude", "docs/conventions"] });
   const facts = { ...quiet, files: files(3), baseRefOid: "MAIN" };
   const yamlPath = "docs/conventions/review-digest.yaml";
   const track = (rel, text) => {
@@ -271,14 +277,8 @@ describe("the team YAML file is the only team location", () => {
 });
 
 describe("cascade layers resolve through the CLI", () => {
-  const home = join(scratch, "home");
-  const repo = join(scratch, "repo");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
+  const { repo, git, commit, run } = policyRepo("cli", { dirs: [".claude", "docs/conventions"] });
   writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  const run = runPolicy(home, repo);
   const facts = { ...quiet, files: files(3), baseRefOid: "MAIN" };
 
   test("defaults with no layer", () => {
@@ -368,16 +368,7 @@ describe("cascade layers resolve through the CLI", () => {
 });
 
 describe("the config-cascade layers and the retired files", () => {
-  const home = join(scratch, "home-cascade");
-  const repo = join(scratch, "repo-cascade");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  git("add", ".gitignore");
-  commit();
-  const run = runPolicy(home, repo);
+  const { home, repo, run } = policyRepo("cascade", { dirs: [".claude", "docs/conventions"], ignoreLocal: true });
   const facts = { ...quiet, baseRefOid: "MAIN" };
   const retiredUser = join(home, ".claude/review-digest.json");
   const retiredPersonal = join(repo, ".claude/review-digest.local.json");
@@ -426,21 +417,13 @@ describe("the config-cascade layers and the retired files", () => {
 });
 
 describe("a pull request branch cannot silence its own digest", () => {
-  const home = join(scratch, "home-pr");
-  const repo = join(scratch, "repo-pr");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  git("add", ".gitignore");
-  commit();
+  const { repo, git, commit, run } = policyRepo("pr", { ignoreLocal: true });
   git("checkout", "-q", "-b", "pr");
   writeFileSync(join(repo, "docs/conventions/review-digest.yaml"), 'digest_policy: "off"\nrisk_paths: []\n');
   writeFileSync(join(repo, "docs/conventions/rendered-views.yaml"), "medium: terminal\n");
   writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "off"\n');
   git("add", "-f", ".");
   commit();
-  const run = runPolicy(home, repo);
   const facts = { ...quiet, files: [{ path: "docs/conventions/review-digest.yaml" }], baseRefOid: "MAIN" };
 
   test("team config comes from the base ref, a tracked personal override is ignored, and a config path offers", () => {
@@ -469,13 +452,7 @@ describe("a pull request branch cannot silence its own digest", () => {
 
 describe("personal override guards", () => {
   const personalOverride = "max_files: 0\n";
-  const setup = (name) => {
-    const home = join(scratch, `home-${name}`);
-    const repo = join(scratch, `repo-${name}`);
-    mkdirSync(join(home, ".claude"), { recursive: true });
-    mkdirSync(repo, { recursive: true });
-    return { repo, ...gitRepo(repo), run: runPolicy(home, repo) };
-  };
+  const setup = (name) => policyRepo(name, { dirs: [] });
   const facts = { ...quiet, baseRefOid: "MAIN" };
 
   test("an untracked personal override that is not gitignored applies, with a warning", () => {
@@ -528,14 +505,7 @@ describe("personal override guards", () => {
 });
 
 describe("a case-variant personal override a pull request tracks is ignored and fires risk-path", () => {
-  const home = join(scratch, "home-case");
-  const repo = join(scratch, "repo-case");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  writeFileSync(join(repo, ".gitignore"), "*.local.*\n");
-  git("add", ".gitignore");
-  commit();
+  const { repo, git, commit, run } = policyRepo("case", { ignoreLocal: true });
   git("checkout", "-q", "-b", "pr");
   writeFileSync(join(repo, "docs/conventions/Review-Digest.local.yaml"), 'digest_policy: "off"\n');
   writeFileSync(join(repo, "docs/conventions/Rendered-Views.local.yaml"), "medium: hosted\n");
@@ -543,7 +513,6 @@ describe("a case-variant personal override a pull request tracks is ignored and 
   commit();
   writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "off"\n');
   writeFileSync(join(repo, "docs/conventions/rendered-views.local.yaml"), "medium: hosted\n");
-  const run = runPolicy(home, repo);
 
   test("the personal override is treated as tracked and a case-variant config path offers", () => {
     const result = run({ ...quiet, files: [{ path: "./docs/conventions//Review-Digest.local.yaml" }], baseRefOid: "MAIN" });
@@ -825,12 +794,7 @@ process.stdout.write(JSON.stringify({ id, visibility: vis, url: \`https://\${vis
 });
 
 describe("medium: a publishing value resolves only from a scope the pull request cannot write", () => {
-  const home = join(scratch, "hosted-home");
-  const repo = join(scratch, "hosted-repo");
-  mkdirSync(join(home, ".claude"), { recursive: true });
-  mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-  const { git, commit } = gitRepo(repo);
-  const run = runPolicy(home, repo);
+  const { repo, git, commit, run } = policyRepo("medium");
   const facts = { ...quiet, baseRefOid: "MAIN" };
   test("a team file cannot select hosted or artifact, and the report says it is ignored", () => {
     for (const value of ["hosted", "artifact"]) {

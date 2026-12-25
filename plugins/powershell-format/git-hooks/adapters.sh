@@ -213,4 +213,5 @@ psf_stuck_rules() {
 psf_broken() {
   printf 'powershell-format: %s failed under %s:\n' "$2" "$(psf_settings_rel)" >&2
   sed -e 's/^PSSA_ERROR //' -e 's/\r$//' "$1" >&2
+  printf '%s\n' "This change was not fully checked. Fix: repair the rule or setting that raises the error, or update PSScriptAnalyzer if one of its own rules does. Not a fix: excluding the rule or the file." >&2
 }

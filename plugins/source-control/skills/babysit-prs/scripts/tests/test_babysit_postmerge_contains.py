@@ -395,13 +395,19 @@ class FirstParentChain(unittest.TestCase):
         self.assertTrue(ctx._local_contains(h1, big_m2))
         self.assertEqual(spawned, [f"{h1} {big_m2}"])
 
-    def test_no_branch_reads_no_chain(self) -> None:
-        ctx, spawned = self.context([self.root])
-        ctx.branch = ""
+    def test_without_a_chain_merge_base_is_asked(self) -> None:
         m3, m0 = self.chain[0], self.chain[-1]
-        self.assertTrue(ctx._local_contains(m0, m3))
-        self.assertEqual(spawned, [f"{m0} {m3}"])
-        self.assertEqual(ctx.chain, {})
+        for name, branch, reads in (
+            ("no branch", "", []),
+            ("unreadable chain", "main", [m3, None]),
+        ):
+            with self.subTest(name):
+                ctx, spawned = self.context([self.root])
+                ctx.branch, ctx.local_clones = branch, [self.root]
+                with mock.patch.object(pm.policy, "_git", side_effect=reads):
+                    self.assertTrue(ctx._local_contains(m0, m3))
+                self.assertEqual(spawned, [f"{m0} {m3}"])
+                self.assertEqual(ctx.chain, {})
 
 
 class LiveRepo:

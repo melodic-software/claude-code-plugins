@@ -21,7 +21,7 @@ const USAGE = [
   "  --check                       Validate manifest entries and canonical sources",
   "  --strict-no-committed-copies  With --check, fail if any bundle destination exists under plugins/",
   "  --print-manifest              Emit src/copy TSV lines compatible with scripts/affected-tests.sh",
-  "  --manifest <path>             Override manifest path (default: scripts/plugin-bundles.txt, else scripts/shared-copies.txt)",
+  "  --manifest <path>             Override manifest file or dir (default: scripts/plugin-bundles.d/*.txt + scripts/plugin-bundles.txt, else scripts/shared-copies.txt)",
   "  --parts <path>                Override companion parts path (default: scripts/plugin-bundle-parts.txt, else scripts/shared-copy-parts.txt)",
   `  --out-dir <dir>               Override output directory (default: ${DEFAULT_OUT_DIR})`,
   "  --root <dir>                  Override repository root directory",
@@ -169,11 +169,7 @@ function runAssembleMode(
   return 0;
 }
 
-function executeAction(
-  mode: Exclude<Mode, "help">,
-  parsed: ParsedArgs,
-  io: CliIo,
-): number {
+function executeAction(mode: Exclude<Mode, "help">, parsed: ParsedArgs, io: CliIo): number {
   const rootDir = parsed.rootDir ?? process.cwd();
   const fsPort = createNodeFsPort(rootDir);
   switch (mode) {

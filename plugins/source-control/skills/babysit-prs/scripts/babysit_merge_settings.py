@@ -79,7 +79,7 @@ def managed_settings_files(
     base = MANAGED_DIRS.get("linux" if platform.startswith("linux") else platform)
     if root is None and not base:
         return []
-    root = root if root is not None else Path(base)
+    root = Path(base) if root is None else root
     dropin = root / "managed-settings.d"
     try:
         names = [entry.name for entry in dropin.iterdir()]

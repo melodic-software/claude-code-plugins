@@ -12,17 +12,8 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 
 GUARD_UNDER_TEST="$HOOK"
 
-run() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --command "$command" -- "$@"
-}
-
-run_pwsh() {
-  local label="$1" command="$2" expected="$3"
-  shift 3
-  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
-}
+run() { expect_command "$@"; }
+run_pwsh() { expect_pwsh "$@"; }
 
 HP_REPO="$TEST_TMPDIR/hookspath-repo"
 HP_BARE="$TEST_TMPDIR/hookspath-bare"

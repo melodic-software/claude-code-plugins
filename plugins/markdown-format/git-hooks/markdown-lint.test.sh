@@ -483,6 +483,7 @@ git -C "$REPO" add a.md
 out="$(cd "$REPO" && CLAUDECODE=1 PATH="$NOMD" bash "$CHECK" 2>&1)"
 expect "missing markdownlint-cli2: an agent fails with the install command and the skip key" \
   "1|FAIL: markdownlint-cli2 missing. Install: $MDHELP
+Not run: this check. Not a fix: bypassing the hook.
 To skip only while markdownlint-cli2 is missing: git -c checks.skipmissing=markdownlint-cli2 commit ..." "$?|$out"
 out="$(cd "$REPO" && PATH="$NOMD" bash "$CHECK" 2>&1)"
 expect "missing markdownlint-cli2: a person gets a notice and exit 0" "0|NOTICE: markdownlint-cli2 missing, so this check did not run. Install: $MDHELP" "$?|$out"

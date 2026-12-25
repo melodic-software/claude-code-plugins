@@ -4,17 +4,19 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import { listAllBundleManifestFiles } from "./plugin-bundles/manifest-files.ts";
+
 const REGISTRY = "lib/view-registry.mjs";
 const EXEMPTIONS = "scripts/view-medium-list-exemptions.txt";
-const BUNDLES = "scripts/plugin-bundles.txt";
-const SHARED = "scripts/shared-copies.txt";
 const SHARED_SOURCE = "lib/rendered-view.md";
 const SKIP_FILES = new Set(["CHANGELOG.md", "README.md"]);
 const SKIP_DIRS = new Set([".git", "node_modules"]);
 
 export function readRegistry(text) {
   const block = /^export const MEDIUMS = Object\.freeze\(\{\r?\n([\s\S]*?)^\}\);/m.exec(text);
-  const mediums = block ? [...block[1].matchAll(/^ {2}([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1]) : [];
+  const mediums = block
+    ? [...block[1].matchAll(/^ {2}([A-Za-z_$][\w$]*)\s*:/gm)].map((m) => m[1])
+    : [];
   const producers = [...text.matchAll(/\bproducer\(\s*"([^"]+)"/g)].map((m) => m[1]);
   return { mediums, producers };
 }
@@ -57,7 +59,12 @@ function walk(root, rel, skip) {
     const r = `${rel}/${ent.name}`;
     if (ent.isDirectory()) {
       if (!SKIP_DIRS.has(ent.name)) files.push(...walk(root, r, skip));
-    } else if (ent.isFile() && !skip.has(r) && !SKIP_FILES.has(ent.name) && (ent.name.endsWith(".md") || ent.name === "evals.json")) {
+    } else if (
+      ent.isFile() &&
+      !skip.has(r) &&
+      !SKIP_FILES.has(ent.name) &&
+      (ent.name.endsWith(".md") || ent.name === "evals.json")
+    ) {
       files.push(r);
     }
   }
@@ -73,10 +80,9 @@ const listRows = (file) =>
     : [];
 
 function loadSkipSet(root) {
-  const manifestRows = [BUNDLES, SHARED]
-    .map((rel) => path.join(root, rel))
-    .filter((full) => existsSync(full))
-    .flatMap((full) => listRows(full));
+  const manifestRows = listAllBundleManifestFiles(root).flatMap((rel) =>
+    listRows(path.join(root, rel)),
+  );
   return new Set(
     manifestRows
       .map((l) => l.split(/\s+/))
@@ -87,15 +93,20 @@ function loadSkipSet(root) {
 
 export function collect(root) {
   const { mediums, producers } = readRegistry(readFileSync(path.join(root, REGISTRY), "utf8"));
-  if (!mediums.length || !producers.length) throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
+  if (!mediums.length || !producers.length)
+    throw new Error(`${REGISTRY}: found no MEDIUMS keys or no producer(...) entries`);
   const skip = loadSkipSet(root);
   const ids = new Set(mediums);
   const flagged = new Map();
   for (const producerId of producers) {
     const dir = producerDir(producerId);
     if (!existsSync(path.join(root, dir))) continue;
-    for (const rel of walk(root, dir, skip).sort()) {
-      for (const { line, ids: hit } of listings(rel, readFileSync(path.join(root, rel), "utf8"), ids)) {
+    for (const rel of walk(root, dir, skip).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
+      for (const { line, ids: hit } of listings(
+        rel,
+        readFileSync(path.join(root, rel), "utf8"),
+        ids,
+      )) {
         if (!flagged.has(producerId)) flagged.set(producerId, []);
         flagged.get(producerId).push(`${rel}:${line}: ${hit.map((id) => `\`${id}\``).join(", ")}`);
       }
@@ -107,7 +118,10 @@ export function collect(root) {
 function exemptions(root) {
   return listRows(path.join(root, EXEMPTIONS)).map((row) => {
     const hash = row.indexOf("#");
-    return { producerId: (hash < 0 ? row : row.slice(0, hash)).trim(), cites: hash >= 0 && /#\d+/.test(row.slice(hash + 1)) };
+    return {
+      producerId: (hash < 0 ? row : row.slice(0, hash)).trim(),
+      cites: hash >= 0 && /#\d+/.test(row.slice(hash + 1)),
+    };
   });
 }
 
@@ -124,16 +138,30 @@ function validateExemptionRows(rows, producers, flagged) {
   const findings = [];
   const exempt = new Set();
   for (const { producerId, cites } of rows) {
-    if (!producers.includes(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" is not a producer in ${REGISTRY}; delete the row`);
-    else if (!flagged.has(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" lists no media any more; delete the row`);
-    else if (exempt.has(producerId)) findings.push(`${EXEMPTIONS}: "${producerId}" is listed twice`);
-    else if (!cites) findings.push(`${EXEMPTIONS}: "${producerId}" cites no issue; add "# #<issue>" naming its open slice`);
+    if (!producers.includes(producerId))
+      findings.push(
+        `${EXEMPTIONS}: "${producerId}" is not a producer in ${REGISTRY}; delete the row`,
+      );
+    else if (!flagged.has(producerId))
+      findings.push(`${EXEMPTIONS}: "${producerId}" lists no media any more; delete the row`);
+    else if (exempt.has(producerId))
+      findings.push(`${EXEMPTIONS}: "${producerId}" is listed twice`);
+    else if (!cites)
+      findings.push(
+        `${EXEMPTIONS}: "${producerId}" cites no issue; add "# #<issue>" naming its open slice`,
+      );
     exempt.add(producerId);
   }
   return { findings, exempt };
 }
 
-export function main(argv, out = { log: console.log, error: console.error }) {
+export function main(
+  argv,
+  out = {
+    log: (m) => process.stdout.write(`${m}\n`),
+    error: (m) => process.stderr.write(`${m}\n`),
+  },
+) {
   const root = parseRootArg(argv);
   if (!root) {
     out.error("usage: check-view-medium-lists.mjs [--root <repo>]");
@@ -152,11 +180,14 @@ export function main(argv, out = { log: console.log, error: console.error }) {
   const { findings, exempt } = validateExemptionRows(rows, producers, flagged);
   for (const [producerId, hits] of flagged) {
     if (exempt.has(producerId)) continue;
-    for (const hit of hits) findings.push(`${hit} (producer ${producerId} lists media; leave the ids to ${REGISTRY})`);
+    for (const hit of hits)
+      findings.push(`${hit} (producer ${producerId} lists media; leave the ids to ${REGISTRY})`);
   }
   if (findings.length) {
     for (const f of findings) out.error(f);
-    out.error(`${findings.length} finding(s). A view producer names at most one medium id per line.`);
+    out.error(
+      `${findings.length} finding(s). A view producer names at most one medium id per line.`,
+    );
     return 1;
   }
   out.log(`view-medium-lists: no view producer lists media (${exempt.size} producer(s) exempt).`);

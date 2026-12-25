@@ -43,7 +43,7 @@ function parseArgs(argv) {
 }
 
 const TRUSTED_ACTORS = ".github/standards/trusted-actors/trusted-actors.json";
-const SOURCE_CONTROL = "docs/conventions/source-control.yaml";
+const SOURCE_CONTROL_PATHS = ["config/source-control.yaml", "docs/conventions/source-control.yaml"];
 const SOURCES = ["repository", "standards"];
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const STANDARDS_LIST = "components/trusted-actors/trusted-actors.json";
@@ -95,14 +95,22 @@ function trustedHumans(opts, root) {
   };
   let source = "repository";
   let standards;
-  const conf = committed(SOURCE_CONTROL);
+  let sourceControlPath = SOURCE_CONTROL_PATHS[0];
+  let conf = null;
+  for (const candidate of SOURCE_CONTROL_PATHS) {
+    conf = committed(candidate);
+    if (conf !== null) {
+      sourceControlPath = candidate;
+      break;
+    }
+  }
   if (conf !== null) {
     const settings = parse(conf);
     source = settings?.trusted_actors_source ?? "repository";
     standards = settings?.standards_repository;
-    if (!SOURCES.includes(source)) throw new Error(`${SOURCE_CONTROL} at ${ref}: trusted_actors_source ${JSON.stringify(source)} is not one of ${SOURCES.join(", ")}`);
+    if (!SOURCES.includes(source)) throw new Error(`${sourceControlPath} at ${ref}: trusted_actors_source ${JSON.stringify(source)} is not one of ${SOURCES.join(", ")}`);
     if (source === "standards" && !(typeof standards === "string" && REPOSITORY.test(standards))) {
-      throw new Error(`${SOURCE_CONTROL} at ${ref}: trusted_actors_source standards needs standards_repository as <owner>/<repo>`);
+      throw new Error(`${sourceControlPath} at ${ref}: trusted_actors_source standards needs standards_repository as <owner>/<repo>`);
     }
   }
   let where = ref;
@@ -113,12 +121,13 @@ function trustedHumans(opts, root) {
     if (text === null) return { ref, humans: null };
   }
   const list = JSON.parse(text);
-  if (!isObject(list) || Object.keys(list).sort().join() !== "actors,version" || list.version !== 1 || !Array.isArray(list.actors)) {
+  const asc = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  if (!isObject(list) || Object.keys(list).sort(asc).join() !== "actors,version" || list.version !== 1 || !Array.isArray(list.actors)) {
     throw new Error(`the trusted-actor list at ${where} does not match its schema`);
   }
   const humans = new Set();
   for (const a of list.actors) {
-    if (!isObject(a) || Object.keys(a).sort().join() !== ACTOR_KEYS || !Number.isInteger(a.id) || a.id < 1 || typeof a.login !== "string" || !["human", "bot"].includes(a.kind)) {
+    if (!isObject(a) || Object.keys(a).sort(asc).join() !== ACTOR_KEYS || !Number.isInteger(a.id) || a.id < 1 || typeof a.login !== "string" || !["human", "bot"].includes(a.kind)) {
       throw new Error(`the trusted-actor list at ${where} has an entry that does not match its schema`);
     }
     if (a.kind === "human") humans.add(a.id);
@@ -195,7 +204,7 @@ function repositoryLayer(opts, notes) {
   }
   notes.push(`INFO read ${read[1]} at ${opts.ref}, commit ${read[2]}`);
   const passed = (key) => new RegExp(`^PASS ${key}: (?!\\(unset\\)$)`, "m").test(out);
-  const layer = {};
+  const layer = { path: read[1] };
   const verdict = out.match(/^PASS loosened_check_verdict: (fail|note)$/m);
   if (verdict) layer.verdict = verdict[1];
   let settings;
@@ -261,7 +270,7 @@ if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToP
   const repo = repositoryLayer(opts, notes);
   const layers = [
     ["userConfig", user],
-    [repo.unreadable ? "unreadable default branch" : REPOSITORY_FILE, repo],
+    [repo.unreadable ? "unreadable default branch" : (repo.path ?? REPOSITORY_FILE), repo],
   ];
   const r = resolveLoosenedCheck(layers);
   const record = repo.record ?? { value: "unset", from: "default" };

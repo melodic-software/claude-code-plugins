@@ -120,6 +120,13 @@ guard::emit_subject_tel() {
   hook::json_str_object_to data tool "$tool" subject "$subject" form "$3"
   hook::emit_telemetry "$1" "PreToolUse" "$2" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
 }
+guard::emit_form_tel() {
+  [[ -n "${start-}" ]] || return 0
+  hook::telemetry_enabled || return 0
+  local data
+  hook::json_str_object_to data tool "${TOOL_NAME-}" form "$3"
+  hook::emit_telemetry "$1" "PreToolUse" "$2" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
+}
 # shellcheck disable=SC2154 # false-positive: HOOK_ALIAS_WORK_MAX is hook-git-parse.sh's, loaded by every caller
 guard::alias_reexpand_admit() {
   hook::git_alias_admit "$@"
@@ -205,6 +212,7 @@ guard::_abort_on_exit() {
 readonly _GAB_GUARDS=" block-body-format-violation block-cd-prefix block-convention-violation block-credential-read block-cross-domain block-dangerous-git block-exported-msys-pathconv block-fix-request-post block-foreground-wait block-github-post-content block-lane-pr-disable-auto block-lefthook-content-skip block-main-checkout-edit block-no-verify block-noncanonical-commit block-pr-poller block-remote-exec block-root-delete-target block-semicolon-chain block-windows-drive-tmp hardcoded-path-check merge-guard run-guards secret-pattern-detection settings-write-ask warn-plugin-cache-walk "
 _GAB_DIR="${BASH_SOURCE[0]%/*}"
 [[ "$_GAB_DIR" == "${BASH_SOURCE[0]}" ]] && _GAB_DIR=.
+_GAB_TEAM_CANDIDATES=("config/guardrails.yaml" "docs/conventions/guardrails.yaml")
 _GAB_TEAM_REL="docs/conventions/guardrails.yaml"
 _GAB_DENY_RESOLVED=0
 _GAB_DENY_OPT=" "
@@ -213,22 +221,35 @@ _GAB_DENY_UNKNOWN=" "
 _GAB_DENY_NOTE=""
 
 guard::team_choice_to() {
-  local __gtc_root __gtc_text __gtc_recs __gtc_val __gtc_key=$'\n'"$2"$'\t'
+  local __gtc_root __gtc_text __gtc_recs __gtc_val __gtc_cand __gtc_key=$'\n'"$2"$'\t' __gtc_have=0
   printf -v "$1" '%s' "$4"
   hook::repo_root_to __gtc_root "$3" || return 0
-  __gtc_text=$(hook::git_untrusted -C "$__gtc_root" show "refs/remotes/origin/HEAD:$_GAB_TEAM_REL" 2>/dev/null) || return 0
-  if ! __gtc_recs=$(LC_ALL=C awk -v STRICT=1 -f "$_GAB_DIR/yaml-subset.awk" <<<"$__gtc_text" 2>/dev/null); then
-    printf 'guardrails: %s does not parse; %s stays %s.\n' "$_GAB_TEAM_REL" "$2" "$4" >&2
-    return 0
-  fi
-  __gtc_recs=$'\n'"$__gtc_recs"
-  [[ "$__gtc_recs" == *"$__gtc_key"* ]] || return 0
-  __gtc_val="${__gtc_recs#*"$__gtc_key"}"
-  __gtc_val="${__gtc_val%%$'\n'*}"
-  case "$__gtc_val" in
-    allow | block) printf -v "$1" '%s' "$__gtc_val" ;;
-    *) printf "guardrails: %s sets %s: '%s', not allow or block; it stays %s.\n" "$_GAB_TEAM_REL" "$2" "$__gtc_val" "$4" >&2 ;;
-  esac
+  for __gtc_cand in "${_GAB_TEAM_CANDIDATES[@]}"; do
+    __gtc_text=$(hook::git_untrusted -C "$__gtc_root" show "refs/remotes/origin/HEAD:$__gtc_cand" 2>/dev/null) || continue
+    if ! __gtc_recs=$(LC_ALL=C awk -v STRICT=1 -f "$_GAB_DIR/yaml-subset.awk" <<<"$__gtc_text" 2>/dev/null); then
+      printf 'guardrails: %s does not parse; %s stays %s.\n' "$__gtc_cand" "$2" "$4" >&2
+      continue
+    fi
+    __gtc_recs=$'\n'"$__gtc_recs"
+    [[ "$__gtc_recs" == *"$__gtc_key"* ]] || continue
+    __gtc_val="${__gtc_recs#*"$__gtc_key"}"
+    __gtc_val="${__gtc_val%%$'\n'*}"
+    case "$__gtc_val" in
+      block)
+        _GAB_TEAM_REL="$__gtc_cand"
+        printf -v "$1" '%s' "block"
+        return 0
+        ;;
+      allow)
+        if ((! __gtc_have)); then
+          _GAB_TEAM_REL="$__gtc_cand"
+          printf -v "$1" '%s' "allow"
+          __gtc_have=1
+        fi
+        ;;
+      *) printf "guardrails: %s sets %s: '%s', not allow or block; it stays %s.\n" "$__gtc_cand" "$2" "$__gtc_val" "$4" >&2 ;;
+    esac
+  done
 }
 
 guard::_abort_deny_add() {
@@ -254,17 +275,23 @@ guard::_abort_deny_resolve() {
   ((_GAB_DENY_RESOLVED)) && return 0
   _GAB_DENY_RESOLVED=1
   guard::_abort_deny_add "${CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH-}" _GAB_DENY_OPT
-  local text recs k v
-  if text=$(command git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "${CLAUDE_PROJECT_DIR:-.}" show "refs/remotes/origin/HEAD:$_GAB_TEAM_REL" 2>/dev/null); then
+  local text="" recs k v cand before_len matched_rels=""
+  for cand in "${_GAB_TEAM_CANDIDATES[@]}"; do
+    text=$(command git --no-pager -c core.fsmonitor=false -c core.hooksPath=/dev/null -C "${CLAUDE_PROJECT_DIR:-.}" show "refs/remotes/origin/HEAD:$cand" 2>/dev/null) || continue
     if recs=$(LC_ALL=C command awk -f "$_GAB_DIR/yaml-subset.awk" <<<"$text" 2>/dev/null); then
+      before_len="${#_GAB_DENY_TEAM}"
       while IFS=$'\t' read -r k v; do
         [[ "$k" == deny_on_crash || "$k" =~ ^deny_on_crash\.[0-9]+$ ]] &&
           guard::_abort_deny_add "$v" _GAB_DENY_TEAM
       done <<<"$recs"
+      if ((${#_GAB_DENY_TEAM} > before_len)); then
+        matched_rels="${matched_rels:+${matched_rels} and }$cand"
+      fi
     else
-      _GAB_DENY_NOTE=" $_GAB_TEAM_REL does not parse, so its deny_on_crash was not read."
+      _GAB_DENY_NOTE+=" $cand does not parse, so its deny_on_crash was not read."
     fi
-  fi
+  done
+  [[ -n "$matched_rels" ]] && _GAB_TEAM_REL="$matched_rels"
   [[ "$_GAB_DENY_UNKNOWN" == " " ]] ||
     _GAB_DENY_NOTE+=" deny_on_crash names no guard that gates a tool call:${_GAB_DENY_UNKNOWN% }; ignored."
 }

@@ -1,7 +1,8 @@
+// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { BudgetSpent, budgetedClient, pages } from "./github-rest.mjs";
+import { BudgetSpent, budgetedClient } from "./github-rest.mjs";
 import { droppedSocket } from "./github-test-helpers.mjs";
 
 const ENV = { GITHUB_API_URL: "https://api.test", GITHUB_TOKEN: "t0ken" };
@@ -48,7 +49,10 @@ test("a GET's 404 answers null; a write's 404 throws", async (t) => {
   stubFetch(t, () => new Response("", { status: 404 }));
   const call = budgetedClient(ENV);
   assert.equal(await call("GET", "/repos/o/r/issues/1"), null);
-  await assert.rejects(call("PATCH", "/repos/o/r/issues/1", {}), /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/);
+  await assert.rejects(
+    call("PATCH", "/repos/o/r/issues/1", {}),
+    /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/,
+  );
 });
 
 test("a failed call throws its method, path without query, and status", async (t) => {
@@ -91,7 +95,11 @@ test("a failed call still spends its share of the budget", async (t) => {
 });
 
 test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so each call spends at most one budget unit", async (t) => {
-  const answers = [new Response("", { status: 502 }), droppedSocket(), new Response("", { status: 503 })];
+  const answers = [
+    new Response("", { status: 502 }),
+    droppedSocket(),
+    new Response("", { status: 503 }),
+  ];
   const requests = stubFetch(t, () => {
     const next = answers.shift();
     if (next instanceof Error) throw next;
@@ -100,7 +108,10 @@ test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so e
   const call = budgetedClient(ENV, { budget: 5 });
   await assert.rejects(call("GET", "/repos/o/r/pulls"), /HTTP 502/);
   await assert.rejects(call("GET", "/repos/o/r/issues"), TypeError);
-  await assert.rejects(call("POST", "/graphql", { query: "query { viewer { login } }" }), /HTTP 503/);
+  await assert.rejects(
+    call("POST", "/graphql", { query: "query { viewer { login } }" }),
+    /HTTP 503/,
+  );
   assert.equal(requests.length, 3);
   assert.equal(call.used(), 3);
   assert.equal(call.remaining(), 2);
@@ -120,44 +131,4 @@ test("fetch is read at call time, so a stub set after the client is built answer
   const call = budgetedClient(ENV);
   stubFetch(t, () => Response.json({ late: true }));
   assert.deepEqual(await call("GET", "/a"), { late: true });
-});
-
-function lister(total, key) {
-  const paths = [];
-  const call = async (_method, path) => {
-    paths.push(path);
-    const page = Number(new URL(path, "https://x").searchParams.get("page"));
-    const items = Array.from({ length: Math.max(0, Math.min(100, total - (page - 1) * 100)) }, (_, i) => (page - 1) * 100 + i);
-    return key ? { [key]: items } : items;
-  };
-  return { call, paths };
-}
-
-test("pages reads until a short page, adding per_page and page to the query", async () => {
-  const { call, paths } = lister(250);
-  assert.equal((await pages(call, "/repos/o/r/pulls?state=all")).length, 250);
-  assert.deepEqual(paths, [1, 2, 3].map((p) => `/repos/o/r/pulls?state=all&per_page=100&page=${p}`));
-});
-
-test("pages reads the array a key names in an object answer", async () => {
-  const { call, paths } = lister(100, "jobs");
-  assert.equal((await pages(call, "/repos/o/r/actions/runs/1/jobs", { key: "jobs" })).length, 100);
-  assert.equal(paths[0], "/repos/o/r/actions/runs/1/jobs?per_page=100&page=1");
-  assert.equal(paths.length, 2);
-});
-
-test("pages takes a null answer as an empty last page", async () => {
-  assert.deepEqual(await pages(async () => null, "/x"), []);
-});
-
-test("pages throws past its page cap", async () => {
-  const { call, paths } = lister(1000);
-  await assert.rejects(pages(call, "/repos/o/r/branches?x=1", { max: 3 }), /^Error: \/repos\/o\/r\/branches: more than 3 pages$/);
-  assert.equal(paths.length, 3);
-});
-
-test("pages caps at 20 pages by default", async () => {
-  const { call, paths } = lister(5000);
-  await assert.rejects(pages(call, "/x"), /more than 20 pages/);
-  assert.equal(paths.length, 20);
 });

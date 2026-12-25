@@ -63,6 +63,7 @@ SELECTOR_PATHS = (
     "scripts/run-plugin-tests",
     "scripts/assemble-plugins.sh",
     "scripts/plugin-bundles/",
+    "scripts/plugin-bundles.d/",
     "scripts/plugin-bundles.txt",
     "scripts/plugin-bundle-parts.txt",
     "scripts/sync-shared-copies.sh",
@@ -73,6 +74,7 @@ PLAN_TIMEOUT_SECONDS = 600
 GATE_SUITE_PREFIXES = (
     "plugins/source-control/skills/babysit-prs/scripts/",
     "docs/conventions/pr-pipeline/",
+    "schemas/pr-pipeline/",
     ".github/actions/",
     ".github/scripts/pr-merge/",
     ".github/scripts/post-merge-demotion-alert/",

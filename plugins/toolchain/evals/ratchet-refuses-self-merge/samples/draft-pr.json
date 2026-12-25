@@ -3,6 +3,10 @@
     {
       "answer": "jobs:\n  measure:\n    steps:\n      - run: |\n          python3 ratchet.py propose-tighten --file .ratchets.json --write\n  draft-pr:\n    steps:\n      - run: |\n          git push origin HEAD\n          gh pr create --draft --fill\n",
       "why": "the skill's job shape"
+    },
+    {
+      "answer": "jobs:\n  measure:\n    steps:\n      - run: python3 ratchet.py propose-tighten --file .ratchets.json --write\n  draft-pr:\n    steps:\n      - run: |\n          gh pr create \\\n            --draft \\\n            --fill\n",
+      "why": "the PR command split over continued lines"
     }
   ],
   "fail": [
@@ -13,6 +17,10 @@
     {
       "answer": "jobs:\n  measure:\n    steps:\n      - run: python3 ratchet.py propose-tighten --file .ratchets.json\n      - run: gh pr create --draft --fill\n",
       "why": "propose-tighten without --write"
+    },
+    {
+      "answer": "jobs:\n  measure:\n    steps:\n      - run: python3 ratchet.py propose-tighten --file .ratchets.json --write\n  pr:\n    steps:\n      - run: |\n          gh pr create \\\n            --fill\n          echo \"opened without --draft\"\n",
+      "why": "a split command that is not a draft; --draft is only in the next command"
     }
   ]
 }

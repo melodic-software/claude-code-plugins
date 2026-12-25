@@ -49,13 +49,13 @@ def _add_new_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) ->
     )
     p_new.add_argument(
         "--settings-file",
-        help='the session\'s plugin profile settings file (the `file` of `/plugin-profiles:profile launch --json`); the resume line then carries --settings "<file>"',
+        help='the settings file the session was started with; the resume line then carries --settings "<file>"',
     )
     p_new.add_argument(
         "--start-command",
         nargs="?",
         const="claude",
-        help="emit a new-session launch using the plugin-profiles command, or plain claude when given without a value",
+        help="emit a new-session launch using this command, or plain claude when given without a value",
     )
     p_new.add_argument(
         "--launch-dir",
@@ -176,7 +176,7 @@ def _add_inspect_parsers(
     p_launch.add_argument(
         "--start-command",
         default="claude",
-        help="the command returned by plugin-profiles",
+        help="the command that starts the new session (default claude)",
     )
     p_launch.add_argument("--shell", choices=("posix", "powershell"))
     p_launch.add_argument(

@@ -1,13 +1,6 @@
 async page => {
-  const R = [], ok = (name, pass, detail) => R.push((pass ? "PASS " : "FAIL ") + name + (detail !== undefined ? "  [" + detail + "]" : ""));
-  const errors = [];
-  page.on("console", m => { if (m.type() === "error") errors.push(m.text() + (m.location().url ? " at " + m.location().url : "")); });
-  page.on("pageerror", e => errors.push(String(e)));
+  const {R, ok, errors, base, state, events, sel, token, post} = prelude(page);
   const PHASE = __PHASE__;
-  const base = "http://127.0.0.1:__PORT__/";
-  const state = async () => (await page.request.get(base + "api/state")).json();
-  const events = async () => (await state()).responses.events;
-  const sel = async () => page.evaluate(() => (document.querySelector('.qbtn[aria-current="true"]') || {}).dataset?.q || (document.querySelector('.sumbtn[aria-current="true"]') ? "summary" : null));
   const until = async (fn, ms) => { for (const end = Date.now() + ms; Date.now() < end; await page.waitForTimeout(100)) if (await fn()) return true; return false; };
   const pick = async id => {
     const btn = '.rail-list .qbtn[data-q="' + id + '"]';
@@ -18,8 +11,6 @@ async page => {
     }, 20000);
     if (!picked) throw new Error("pick " + id + ": the card never took the selection in 20 s");
   };
-  const token = async () => page.$eval('meta[name="interview-token"]', m => m.content);
-  const post = async body => page.request.post(base + "api/answer", {headers: {"Content-Type": "application/json", "X-Interview-Token": await token()}, data: body});
   const saved = async act => {
     const n = (await events()).length; await act();
     await until(async () => (await events()).length > n, 10000);

@@ -129,7 +129,7 @@ class _ReaderRecordsMixin:
             record.get("status") == "completed"
             and record.get("conclusion") == "success"
         )
-        self._runs[run_id] = FOREIGN if not origin else COUNTED if done else ORIGIN
+        self._runs[run_id] = (COUNTED if done else ORIGIN) if origin else FOREIGN
         return self._runs[run_id]
 
     def _origin(

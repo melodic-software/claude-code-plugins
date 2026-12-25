@@ -8,9 +8,10 @@ cd "$script_dir/.."
 . "$script_dir/lib/gate-entry.sh" || exit 2
 # shellcheck source=lib/changelog-fragments.sh
 . "$script_dir/lib/changelog-fragments.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$script_dir/lib/plugin-bundle-manifests.sh" || exit 2
 
-home="docs/contracts/standards"
-src="$home/README.md"
+src="lib/references/standards.md"
 schema="schemas/standards/standards.schema.json"
 
 base="${1:-}"
@@ -49,7 +50,8 @@ manifest_dump="$({
   if [[ -f "$script_dir/sync-shared-copies.sh" && -f "scripts/shared-copies.txt" ]]; then
     bash "$script_dir/sync-shared-copies.sh" --print-manifest
   fi
-  if [[ -f "$script_dir/assemble-plugins.sh" && -f "scripts/plugin-bundles.txt" ]]; then
+  plugin_bundle_manifests::check .
+  if [[ -f "$script_dir/assemble-plugins.sh" ]] && ((PLUGIN_BUNDLE_MANIFESTS_PRESENT)); then
     bash "$script_dir/assemble-plugins.sh" --print-manifest
   fi
 })"
@@ -58,7 +60,7 @@ while IFS= read -r copy; do
   [[ -n "$copy" ]] && carriers+=("$copy")
 done < <(awk -F'\t' -v s="$src" '$1 == "src" { on = ($2 == s) } on && $1 == "copy" { print $2 }' <<<"$manifest_dump" | LC_ALL=C sort -u)
 if ((${#carriers[@]} == 0)); then
-  echo "error: neither scripts/shared-copies.txt nor scripts/plugin-bundles.txt registers a copy of $src." >&2
+  echo "error: neither scripts/shared-copies.txt nor scripts/plugin-bundles.d/*.txt registers a copy of $src." >&2
   exit 2
 fi
 for copy in "${carriers[@]}"; do

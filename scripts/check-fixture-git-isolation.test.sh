@@ -66,26 +66,14 @@ else
   fail "unknown flag: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/leaky.test.sh" <<'SH'
+isolation_case "unisolated fixture suite is a violation (exit 1, names the file)" fail leaky.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"leaky.test.sh"* ]]; then
-  ok "unisolated fixture suite is a violation (exit 1, names the file)"
-else
-  fail "unisolated suite: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/clean.test.sh" <<'SH'
+isolation_case "suite that unsets GIT_DIR/GIT_WORK_TREE/GIT_CONFIG passes" pass clean.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
@@ -93,50 +81,22 @@ d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "suite that unsets GIT_DIR/GIT_WORK_TREE/GIT_CONFIG passes"
-else
-  fail "self-clearing suite: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/no-config.test.sh" <<'SH'
+isolation_case "unsetting GIT_DIR/GIT_WORK_TREE without GIT_CONFIG is still a violation" fail no-config.test.sh <<'SH'
 #!/usr/bin/env bash
 unset GIT_DIR GIT_WORK_TREE
 d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"no-config.test.sh"* ]]; then
-  ok "unsetting GIT_DIR/GIT_WORK_TREE without GIT_CONFIG is still a violation"
-else
-  fail "discovery-only clear: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/half.test.sh" <<'SH'
+isolation_case "unsetting GIT_DIR alone is still a violation" fail half.test.sh <<'SH'
 #!/usr/bin/env bash
 unset GIT_DIR
 d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"half.test.sh"* ]]; then
-  ok "unsetting GIT_DIR alone is still a violation"
-else
-  fail "half-clearing suite: rc=$rc out='$out'"
-fi
 
 new_repo
 r="$REPO"
@@ -220,39 +180,19 @@ else
   fail "stale baseline: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/pure.test.sh" <<'SH'
+isolation_case "a suite that builds no fixture is not conscripted" pass pure.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 [[ "$(printf 'a')" == "a" ]] || exit 1
 git status --short >/dev/null 2>&1
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "a suite that builds no fixture is not conscripted"
-else
-  fail "non-fixture suite: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/prose.test.sh" <<'SH'
+isolation_case "a comment mentioning git init does not conscript a suite" pass prose.test.sh <<'SH'
 #!/usr/bin/env bash
 # This suite explains why `git init` and `config user.email` leak, but runs
 # neither of them.
 printf 'ok\n'
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "a comment mentioning git init does not conscript a suite"
-else
-  fail "prose-only suite: rc=$rc out='$out'"
-fi
 
 new_repo
 r="$REPO"
@@ -271,86 +211,36 @@ else
   fail "--list: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/local-ident.test.sh" <<'SH'
+isolation_case "an identity write via 'config --local' is a violation" fail local-ident.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -C "$d" config --local user.email test@example.com
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"local-ident.test.sh"* ]]; then
-  ok "an identity write via 'config --local' is a violation"
-else
-  fail "config --local write: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/read-ident.test.sh" <<'SH'
+isolation_case "an identity read alone does not conscript a suite" pass read-ident.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git config --get-all user.name >/dev/null 2>&1
 git config --get user.email >/dev/null 2>&1
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "an identity read alone does not conscript a suite"
-else
-  fail "identity read: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/mixed-ident.test.sh" <<'SH'
+isolation_case "a read sharing a line does not suppress an identity write" fail mixed-ident.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -C "$d" config user.email test@example.com && git config --get user.name
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"mixed-ident.test.sh"* ]]; then
-  ok "a read sharing a line does not suppress an identity write"
-else
-  fail "mixed read/write line: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/local-read.test.sh" <<'SH'
+isolation_case "'config --local --get user.email' is a read, not a fixture write" pass local-read.test.sh <<'SH'
 #!/usr/bin/env bash
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git config --local --get user.email >/dev/null 2>&1
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 0 ]]; then
-  ok "'config --local --get user.email' is a read, not a fixture write"
-else
-  fail "local read: rc=$rc out='$out'"
-fi
 
-new_repo
-r="$REPO"
-cat >"$r/dashc-init.test.sh" <<'SH'
+isolation_case "'git -c <k>=<v> init' is a violation" fail dashc-init.test.sh <<'SH'
 #!/usr/bin/env bash
 d="$(mktemp -d)" || exit 2
 git -c init.defaultBranch=main init -q "$d"
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"dashc-init.test.sh"* ]]; then
-  ok "'git -c <k>=<v> init' is a violation"
-else
-  fail "git -c init: rc=$rc out='$out'"
-fi
 
 isolation_case "python: unisolated fixture suite is a violation" fail test_leaky.py <<'PY'
 import subprocess, tempfile
@@ -610,23 +500,13 @@ else
   fail "declared scope: rc=$rc out='$out'"
 fi
 
-new_repo
-r="$REPO"
-cat >"$r/mention.test.sh" <<'SH'
+isolation_case "a mid-line mention of the scope token does not exempt" fail mention.test.sh <<'SH'
 #!/usr/bin/env bash
 # See the docs for how fixture-isolation-scope: declarations work.
 d="$(mktemp -d)" || exit 2
 git -C "$d" init -q
 git -C "$d" config user.email test@example.com
 SH
-stage_all "$r"
-out="$(run_gate "$r")"
-rc=$?
-if [[ $rc -eq 1 && "$out" == *"mention.test.sh"* ]]; then
-  ok "a mid-line mention of the scope token does not exempt"
-else
-  fail "scope mention: rc=$rc out='$out'"
-fi
 
 isolation_case "heredoc: an unset inside a body does not credit the suite that wrote it" fail hd_unset.test.sh <<'SH'
 #!/usr/bin/env bash

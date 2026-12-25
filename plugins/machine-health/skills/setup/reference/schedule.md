@@ -11,7 +11,7 @@ Quote the rules as data. Never edit the settings file: narrowing a rule is the o
 
 **The monthly run researches the web in auto mode under a structural deny boundary.** Both routes
 run in auto mode
-([Permission modes, "Eliminate prompts with auto mode"](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode))
+([Permission modes, "Eliminate permission prompts with auto mode"](https://code.claude.com/docs/en/permission-modes#eliminate-prompts-with-auto-mode))
 so `/discovery:research` (if enabled) can read web pages and write its research artifact, the notes
 file beside the report, and `<StateBase>/TODO.md`. Both routes enforce the structural
 `permissions.deny` boundary in `<plugin-root>/skills/setup/templates/scheduled-settings.json`,
@@ -60,16 +60,14 @@ It prints the report folder the monthly runs will write to: show it to the owner
 `claude -p "/machine-health:audit on-demand --scheduled"` in auto mode under the wrapper's time
 limit (its `-TimeoutSeconds` default) and records each run in
 `<StateBase>/logs/monthly-run-<runStamp>.status.json` (read by `check` step 6). A plugin update that
-changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offers the refresh.
+changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offers the refresh. A task
+that passes `-PluginProfile`, which the wrapper no longer takes, needs the steps below instead of the
+refresh or the Desktop task.
 
 1. Present the task: the `schtasks` command in step 2, which names it `machine-health monthly`,
    runs it only while the owner is logged on (`/it`), and runs
    `pwsh -NoProfile -File <StateBase>/scheduler/monthly-run.ps1` on the schedule its `/sc`, `/d`
-   and `/st` arguments set; and the owner's allow rules read above. Ask whether the run should
-   start in a plugin profile (`/plugin-profiles:profile` (if enabled) lists them; the default is none, which
-   runs without a profile). The profile must include machine-health, or the run does not start; with one
-   named, the wrapper's `-PluginProfile` parameter applies it at each run,
-   and its help in `<StateBase>/scheduler/monthly-run.ps1` says how. Refuse
+   and `/st` arguments set; and the owner's allow rules read above. Refuse
    the fallback when `<plugin-data>` ends in `-inline`: a `--plugin-dir` session's data directory is not
    the one the task's `claude -p` run writes, so `latest_newer` could never hold. And refuse it
    when `<StateBase>` sits under a cloud sync root, where the audit writes no state: run, appended
@@ -88,14 +86,10 @@ changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offer
    $lib = Join-Path $pluginRoot 'skills/setup/scripts/Install-MonthlyRun.ps1'; . $lib; $i = Install-MonthlyRun -StateBase $stateRoot; $pwsh = (Get-Command pwsh -CommandType Application | Select-Object -First 1).Source; schtasks /create /f /tn 'machine-health monthly' /sc MONTHLY /d 1 /st 09:00 /it /tr ('"{0}" -NoProfile -File "{1}"' -f $pwsh, $i.WrapperPath)
    ```
 
-   With a profile named, end the `/tr` value with it: `('"{0}" -NoProfile -File "{1}" -PluginProfile {2}' -f $pwsh, $i.WrapperPath, '<profile>')`.
-
    It writes both `monthly-run.ps1` and `scheduled-settings.json` into `<StateBase>/scheduler`.
    The wrapper runs only from that folder, never from the plugin install, which a plugin update
-   replaces, and refuses to start if `scheduled-settings.json` is missing. Without a profile it
-   passes `--settings <StateBase>/scheduler/scheduled-settings.json`; with `-PluginProfile` it
-   passes `--with <StateBase>/scheduler/scheduled-settings.json` to `profiles.mjs launch` so the
-   deny rules merge into the profile's session settings file. Re-running this step refreshes both
+   replaces, and refuses to start if `scheduled-settings.json` is missing. It
+   passes `--settings <StateBase>/scheduler/scheduled-settings.json`. Re-running this step refreshes both
    copies and replaces the task. Then show the owner the command the task will run:
    `(Get-ScheduledTask -TaskName 'machine-health monthly').Actions | Format-List Execute, Arguments`.
 3. Offer one run now, on its own yes, as a background command appended to the
@@ -104,8 +98,6 @@ changes the wrapper leaves the copy stale, and `check` step 6 FAILs it and offer
    ```powershell
    pwsh -NoProfile -File (Join-Path $stateRoot 'scheduler/monthly-run.ps1')
    ```
-
-   With a profile named, add `-PluginProfile <profile>`, as in the task.
 
    Then run `check` and report step 6.
 

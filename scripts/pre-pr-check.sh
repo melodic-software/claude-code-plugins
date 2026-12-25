@@ -14,6 +14,8 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
 # shellcheck source=lib/generated-checks.sh
 . "$SCRIPT_DIR/lib/generated-checks.sh" || exit 2
+# shellcheck source=lib/plugin-bundle-manifests.sh
+. "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 
 usage() {
   cat >&2 <<'EOF'
@@ -260,6 +262,7 @@ for p in "${existing_files[@]}"; do
       need_code_comment=1
       ;;
     *)
+      if shell_portability_scope::is_extensionless_script "$p"; then sh_files+=("$p"); fi
       if shell_portability_scope::includes "$p"; then port_files+=("$p"); fi
       ;;
   esac
@@ -281,6 +284,9 @@ for p in "${all_paths[@]}"; do
       need_bidi=1
       ;;
     plugins/*/hooks/*) need_hooks=1 ;;
+    *) ;;
+  esac
+  case "$p" in
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
   esac
@@ -306,24 +312,31 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | lib/references/config-cascade.md | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
+    plugins/* | lib/references/config-locations.md | lib/references/config-cascade.md | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
       ;;
     *) ;;
   esac
 done
 
-if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" && -f "$ROOT/scripts/plugin-bundles.txt" ]]; then
+if ((! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]] && plugin_bundle_manifests::exists "$ROOT"; then
   if awk '
-    NR == FNR { changed[$0] = 1; next }
+    NR == FNR {
+      changed[$0] = 1
+      if ($0 ~ /^scripts\/plugin-bundles\.d\/[^\/]+\.txt$/) changed_manifest = 1
+      next
+    }
     {
       sub(/#.*/, "")
       if (NF >= 2 && (changed[$1] || changed[$2])) { found = 1; exit 0 }
     }
     END {
-      exit((found || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"] || changed["scripts/shared-copy-parts.txt"]) ? 0 : 1)
+      exit((found || changed_manifest || changed["scripts/plugin-bundles.txt"] || changed["scripts/plugin-bundle-parts.txt"] || changed["scripts/shared-copy-parts.txt"]) ? 0 : 1)
     }
-  ' <(printf '%s\n' "${all_paths[@]}") <(cat "$ROOT/scripts/plugin-bundles.txt" "$ROOT/scripts/plugin-bundle-parts.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null); then
+  ' <(printf '%s\n' "${all_paths[@]}") <(
+    plugin_bundle_manifests::cat "$ROOT"
+    cat "$ROOT/scripts/plugin-bundle-parts.txt" "$ROOT/scripts/shared-copy-parts.txt" 2>/dev/null || true
+  ); then
     need_plugin_bundles=1
   fi
 fi
@@ -376,8 +389,8 @@ register_check() {
 ((${#existing_files[@]})) && register_check "exec-bit" "run the command that each line above states. If nothing runs the file directly, remove the shebang instead; in a shell file, replace it with '# shellcheck shell=<shell>' so that ShellCheck still reads the file. Not a fix: removing the shebang of a script that is run"
 ((${#sh_files[@]})) && register_check "shfmt" "shfmt -w ${sh_files[*]}"
 shellcheck_rc="$(resolve_cfg .shellcheckrc)"
-shellcheck_command=(shellcheck -x -P SCRIPTDIR --rcfile "$shellcheck_rc" "${sh_files[@]}")
-((${#sh_files[@]})) && register_check "shellcheck" "correct the scripts, not with a disable comment, then rerun: ${shellcheck_command[*]}"
+shellcheck_command=(bash "$SCRIPT_DIR/shellcheck-scripts.sh" "$shellcheck_rc" "${sh_files[@]}")
+((${#sh_files[@]})) && register_check "shellcheck" "correct what the output above reports, not with a disable comment, then rerun: ${shellcheck_command[*]}"
 if ((${#port_files[@]})) && [[ -f "$ROOT/scripts/check-shell-portability.sh" ]]; then
   port_paths=("${port_files[@]}")
   port_fix=""
@@ -393,7 +406,7 @@ fi
 biome_flags=()
 if ((${#js_files[@]})) && [[ -f "$ROOT/plugins/javascript-format/git-hooks/lint.sh" ]]; then
   biome_flags=(--linter-enabled=false)
-  register_check "js-lint" "sh plugins/javascript-format/git-hooks/lint.sh --worktree"
+  register_check "js-lint" "sh \"\$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/javascript-format/git-hooks/lint.sh)\" --worktree"
 fi
 ((${#js_files[@]})) && register_check "biome" "biome check --write ${biome_flags[*]+"${biome_flags[*]} "}${js_files[*]}"
 ((${#md_files[@]})) && register_check "markdownlint" "markdownlint-cli2 --fix ${md_files[*]}"
@@ -419,9 +432,6 @@ fi
 if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-cant-fail-scan.sh" ]]; then
   register_check "cant-fail-scan" "bash scripts/check-cant-fail-scan.sh $mb"
 fi
-if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/selection-audit.sh" && -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" ]]; then
-  register_check "selection-audit" "bash scripts/selection-audit.sh trace --strict <changed-suites>"
-fi
 if ((${#test_files[@]})); then
   [[ -f "$ROOT/scripts/check-fixture-git-isolation.sh" ]] && register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --check"
   [[ -f "$ROOT/scripts/check-silent-skips.sh" ]] && register_check "silent-skips" "bash scripts/check-silent-skips.sh"
@@ -430,6 +440,7 @@ fi
 if ((need_skills)); then
   ((! staged)) && [[ -f "$ROOT/scripts/check-skill-portability.sh" ]] && register_check "portability-lint" "bash scripts/check-skill-portability.sh $mb"
   [[ -f "$ROOT/scripts/check-skill-leaf-names.sh" ]] && register_check "skill-leaf-names" "bash scripts/check-skill-leaf-names.sh --check"
+  [[ -f "$ROOT/scripts/check-skill-size-ratchets.sh" ]] && register_check "skill-size-ratchets" "bash scripts/check-skill-size-ratchets.sh --check"
 fi
 if ((need_hooks)); then
   [[ -f "$ROOT/scripts/check-hook-exec-form.sh" ]] && register_check "hook-exec-form" "bash scripts/check-hook-exec-form.sh"
@@ -549,21 +560,32 @@ run_cant_fail_scan() {
   return "$worst"
 }
 
+resolve_js_lint_script() {
+  local rel="plugins/javascript-format/git-hooks/lint.sh"
+  if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use >/dev/null 2>&1; then
+    bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve "$rel"
+  else
+    printf '%s\n' "$ROOT/$rel"
+  fi
+}
+
 run_js_lint() {
-  local bin="" bin_dir="" run_path="$PATH" rc=0
+  local bin="" bin_dir="" run_path="$PATH" js_lint_script="" rc=0
   bin="$(resolve_node_bin biome)"
   if [[ -z "$bin" ]]; then
     printf 'SKIP tool missing: biome\n'
     return 3
   fi
+  js_lint_script="$(resolve_js_lint_script)" || return 2
   bin_dir="${bin%/*}"
   [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
   if ((staged)); then
-    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" || rc=$?
+    PATH="$run_path" sh "$js_lint_script" || rc=$?
     return "$rc"
   fi
   if [[ -z "$mb" || "$(git rev-parse HEAD 2>/dev/null || true)" == "$mb" ]]; then
-    PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh" --worktree || rc=$?
+    PATH="$run_path" sh "$js_lint_script" --worktree || rc=$?
     return "$rc"
   fi
   (
@@ -607,7 +629,7 @@ run_js_lint() {
       esac
     done
 
-    cd "$tree" && PATH="$run_path" sh "$ROOT/plugins/javascript-format/git-hooks/lint.sh"
+    cd "$tree" && PATH="$run_path" sh "$js_lint_script"
   ) || rc=$?
   return "$rc"
 }
@@ -631,20 +653,23 @@ run_one() {
         return 3
       fi
       cfg="$(resolve_org_cfg lychee.toml)"
-      [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
+      [[ -z "$cfg" ]] || cfg_args+=(--config "$cfg")
+      if [[ -f "$ROOT/lychee.toml" && "$ROOT/lychee.toml" != "$cfg" ]]; then
+        cfg_args+=(--config "$ROOT/lychee.toml")
+      fi
       lychee --offline --no-progress ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" || rc=$?
       ;;
     cant-fail-scan)
       run_cant_fail_scan || rc=$?
       ;;
     policy-ratchets)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${existing_files[@]}" || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" || rc=$?
       ;;
     pipefail-grep-q)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${sh_files[@]}" || rc=$?
       ;;
-    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" || rc=$?
+    max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" || rc=$?
       ;;
     shfmt)
       require_tool shfmt || return 3
@@ -656,7 +681,7 @@ run_one() {
         printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n'
         return 3
       fi
-      "${shellcheck_command[@]}" || rc=$?
+      "${shellcheck_command[@]}" || rc=1
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then

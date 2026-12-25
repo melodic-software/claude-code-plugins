@@ -44,15 +44,20 @@ const packageFiles = (folder) => {
   };
 };
 
-function writeStandards(folder, { records, checkedOut }) {
-  const checkout = {
-    uses: "actions/checkout@v7",
-    with: { repository: "melodic-software/claude-code-plugins", "sparse-checkout": checkedOut.join("\n") },
-  };
+const checkoutStep = (inputs) => ({
+  uses: "actions/checkout@v7",
+  with: { repository: "melodic-software/claude-code-plugins", ...inputs },
+});
+
+function writeStandards(folder, { records, checkedOut, patterns = [] }) {
+  const steps = [
+    checkoutStep({ "sparse-checkout": checkedOut.join("\n") }),
+    ...patterns.map((pattern) => checkoutStep({ "sparse-checkout": pattern, "sparse-checkout-cone-mode": false })),
+  ];
   writeFiles(folder, {
     ...packageFiles("distribution"),
     ...packageFiles(COMMIT_TEST_PACKAGE),
-    ".github/workflows/checks.yml": JSON.stringify({ jobs: { policies: { steps: [{ parallel: [checkout] }] } } }),
+    ".github/workflows/checks.yml": JSON.stringify({ jobs: { policies: { steps: [{ parallel: steps }] } } }),
     "docs/conventions/ecosystems/ecosystem-commands.test.mjs": `
       import { existsSync } from "node:fs";
       const found = ${JSON.stringify(records)}.some((file) => existsSync(process.env.CLAUDE_CODE_PLUGINS_DIR + "/" + file));
@@ -156,6 +161,14 @@ test("passes a move that standards already follows", () => {
     },
   });
   move(repositories.change, RECORD, MOVED_RECORD);
+  const { status, stdout, stderr } = check(repositories);
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /pass with this change: docs\/conventions\/ecosystems\//);
+});
+
+test("reads the folders of standards beside a checkout by file pattern", () => {
+  const repositories = setUp({ standards: { ...READS_OLD_PLACE, patterns: ["*.py\n/pyrightconfig.json"] } });
+  writeFiles(repositories.change, { [GUIDANCE_CHECK]: "process.exitCode = 0;\n" });
   const { status, stdout, stderr } = check(repositories);
   assert.equal(status, 0, stderr);
   assert.match(stdout, /pass with this change: docs\/conventions\/ecosystems\//);

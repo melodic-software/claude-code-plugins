@@ -15,11 +15,21 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CALL_BUDGET, MIN_SLICE_SECONDS, SEARCH_CAP, SLICE_DAYS, SPLIT_THRESHOLD, dayEpoch, searchMergedSlices } from "./merge-risk-failures.mjs";
+
+import {
+  CALL_BUDGET,
+  dayEpoch,
+  MIN_SLICE_SECONDS,
+  SEARCH_CAP,
+  SLICE_DAYS,
+  SPLIT_THRESHOLD,
+  searchMergedSlices,
+} from "./merge-risk-failures.mjs";
 
 const { RateLimited, runGh } = await import(_pluginUrl("lib/gh-run.mjs").href);
 
@@ -30,7 +40,15 @@ const REVERT_SUBJECT = /^Revert "|^revert(\([^)]*\))?!?: /;
 export class BudgetExhausted extends Error {}
 export class UsageError extends Error {}
 
-export { CALL_BUDGET, MIN_SLICE_SECONDS, RateLimited, SEARCH_CAP, SLICE_DAYS, SPLIT_THRESHOLD, searchMergedSlices };
+export {
+  CALL_BUDGET,
+  MIN_SLICE_SECONDS,
+  RateLimited,
+  SEARCH_CAP,
+  SLICE_DAYS,
+  SPLIT_THRESHOLD,
+  searchMergedSlices,
+};
 
 const day = (epoch) => new Date(epoch * 1000).toISOString().slice(0, 10);
 const round2 = (n) => (n === null ? null : Math.round(n * 100) / 100);
@@ -83,8 +101,13 @@ export function normalizePr(raw) {
     mergedEpoch: Math.floor(mergedMs / 1000),
     readyAt: Number.isFinite(readyMs) ? readyAt : null,
     openToMergedHours: Math.max(0, (mergedMs - createdMs) / 3600000),
-    readyToMergeHours: Number.isFinite(readyMs) ? Math.max(0, (mergedMs - readyMs) / 3600000) : null,
-    isRevert: typeof raw.isRevert === "boolean" ? raw.isRevert : REVERT_SUBJECT.test(String(raw.title ?? "")),
+    readyToMergeHours: Number.isFinite(readyMs)
+      ? Math.max(0, (mergedMs - readyMs) / 3600000)
+      : null,
+    isRevert:
+      typeof raw.isRevert === "boolean"
+        ? raw.isRevert
+        : REVERT_SUBJECT.test(String(raw.title ?? "")),
   };
 }
 
@@ -129,7 +152,10 @@ export function compute({ since, until, bucket = "week", prs = [], truncated = [
     merged_prs_per_week: round2((inWindow.length * 7) / days),
     ready_to_merge_coverage: ratio(baseTotals.ready_to_merge_prs, inWindow.length),
   };
-  const trend = [...periods].map((period) => ({ period, ...summarize(byPeriod.get(period) ?? []) }));
+  const trend = [...periods].map((period) => ({
+    period,
+    ...summarize(byPeriod.get(period) ?? []),
+  }));
   return {
     since: day(since),
     until: day(until - 1),
@@ -143,7 +169,13 @@ export function compute({ since, until, bucket = "week", prs = [], truncated = [
 
 function halfMedians(rows, column) {
   const half = Math.floor(rows.length / 2);
-  const medianOf = (part) => round2(percentile(part.map((r) => r[column]).filter((v) => v !== null), 0.5));
+  const medianOf = (part) =>
+    round2(
+      percentile(
+        part.map((r) => r[column]).filter((v) => v !== null),
+        0.5,
+      ),
+    );
   return [medianOf(rows.slice(0, half)), medianOf(rows.slice(rows.length - half))];
 }
 
@@ -165,7 +197,18 @@ export function buildHandoffEnvelope({ result, repo, elapsedMs, statusOverride =
     const hasPartial = gaps.length > 0;
     const confidence = hasPartial ? "medium-low" : "medium-high";
     const addCandidate = ({ id, summary, evidence, metrics }) =>
-      candidates.push({ id, dimension: "pr-cycle-time", summary, locations: [{ path: "." }], evidence, rung: 2, confidence, metrics, size_hint: "M", human_gated: true });
+      candidates.push({
+        id,
+        dimension: "pr-cycle-time",
+        summary,
+        locations: [{ path: "." }],
+        evidence,
+        rung: 2,
+        confidence,
+        metrics,
+        size_hint: "M",
+        human_gated: true,
+      });
     const counterText = `counter-metrics: ${result.totals.revert_prs}/${result.totals.merged_prs} revert PRs (${pct(result.totals.revert_pr_rate)})`;
     if (active.length >= 2 && result.totals.merged_prs >= 4) {
       const [earlyMed, recentMed] = halfMedians(active, "open_to_merged_hours_median");
@@ -251,7 +294,9 @@ export function renderMarkdown(result) {
   for (const t of result.truncated ?? []) out.push(`PARTIAL: ${t}`);
   for (const g of result.gaps ?? []) out.push(`PARTIAL (${g.code}): ${g.detail}`);
   out.push("");
-  out.push("| period | merged_prs | open_to_merged_median_h | open_to_merged_p90_h | ready_to_merge_median_h | ready_to_merge_p90_h | revert_prs | revert_pr_rate |");
+  out.push(
+    "| period | merged_prs | open_to_merged_median_h | open_to_merged_p90_h | ready_to_merge_median_h | ready_to_merge_p90_h | revert_prs | revert_pr_rate |",
+  );
   out.push("| --- | --- | --- | --- | --- | --- | --- | --- |");
   const rowLine = (label, r) =>
     `| ${label} | ${r.merged_prs} | ${fmtHours(r.open_to_merged_hours_median)} | ${fmtHours(r.open_to_merged_hours_p90)} | ${fmtHours(r.ready_to_merge_hours_median)} | ${fmtHours(r.ready_to_merge_hours_p90)} | ${r.revert_prs} | ${pct(r.revert_pr_rate)} |`;
@@ -322,7 +367,15 @@ export function fetchSnapshot({
           });
         }
         const query = useTimeline ? SEARCH_WITH_TIMELINE : SEARCH_LIGHT;
-        return ghCall(["api", "graphql", "-f", `query=${query}`, "-f", `q=${q}`, ...(after ? ["-f", `after=${after}`] : [])]).data.search;
+        return ghCall([
+          "api",
+          "graphql",
+          "-f",
+          `query=${query}`,
+          "-f",
+          `q=${q}`,
+          ...(after ? ["-f", `after=${after}`] : []),
+        ]).data.search;
       },
       onNode: (node) => {
         if (!node?.createdAt || !node?.mergedAt) return;
@@ -354,10 +407,14 @@ export function fetchSnapshot({
 export function repoIdentity(dir) {
   const abs = resolve(dir);
   try {
-    const raw = execFileSync("git", ["-C", dir, "remote", "get-url", "origin"], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] }).trim();
+    const raw = execFileSync("git", ["-C", dir, "remote", "get-url", "origin"], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
     if (raw) {
       const cleaned = raw.replace(/\.git$/, "");
-      const path = /^(?:https?|ssh):\/\/[^/]+\/(.+)$/.exec(cleaned) ?? /^[^@]+@[^:]+:(.+)$/.exec(cleaned);
+      const path =
+        /^(?:https?|ssh):\/\/[^/]+\/(.+)$/.exec(cleaned) ?? /^[^@]+@[^:]+:(.+)$/.exec(cleaned);
       return path?.[1] ?? cleaned;
     }
   } catch {
@@ -386,11 +443,27 @@ function usage() {
 }
 
 export function parseArgs(argv, now = Date.now()) {
-  const opts = { action: "run", dir: ".", format: "json", bucket: "week", handoff: false, unattended: false, help: false };
+  const opts = {
+    action: "run",
+    dir: ".",
+    format: "json",
+    bucket: "week",
+    handoff: false,
+    unattended: false,
+    help: false,
+  };
   const rest = [...argv];
   if (rest[0] === "fetch") opts.action = rest.shift();
   const seen = new Set();
-  const valueFlags = { "--repo": "dir", "--since": "since", "--until": "until", "--bucket": "bucket", "--format": "format", "--snapshot": "snapshot", "--out": "out" };
+  const valueFlags = {
+    "--repo": "dir",
+    "--since": "since",
+    "--until": "until",
+    "--bucket": "bucket",
+    "--format": "format",
+    "--snapshot": "snapshot",
+    "--out": "out",
+  };
   while (rest.length) {
     const flag = rest.shift();
     if (flag === "-h" || flag === "--help") {
@@ -417,11 +490,15 @@ export function parseArgs(argv, now = Date.now()) {
     opts[valueFlags[flag]] = value;
   }
   if (!["json", "md"].includes(opts.format)) throw new UsageError("--format must be json or md");
-  if (!["week", "month"].includes(opts.bucket)) throw new UsageError("--bucket must be week or month");
-  if (opts.handoff && opts.format !== "json") throw new UsageError("--json/--handoff-json cannot be combined with --format md");
+  if (!["week", "month"].includes(opts.bucket))
+    throw new UsageError("--bucket must be week or month");
+  if (opts.handoff && opts.format !== "json")
+    throw new UsageError("--json/--handoff-json cannot be combined with --format md");
   if (opts.action === "fetch" && !opts.out) throw new UsageError("fetch needs --out FILE");
-  if (opts.action === "fetch" && opts.handoff) throw new UsageError("fetch cannot be combined with --json/--handoff-json");
-  if (!existsSync(opts.dir) || !statSync(opts.dir).isDirectory()) throw new UsageError(`--repo is not a directory: ${opts.dir}`);
+  if (opts.action === "fetch" && opts.handoff)
+    throw new UsageError("fetch cannot be combined with --json/--handoff-json");
+  if (!existsSync(opts.dir) || !statSync(opts.dir).isDirectory())
+    throw new UsageError(`--repo is not a directory: ${opts.dir}`);
   const epoch = (d, flag) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) throw new UsageError(`${flag} must be a YYYY-MM-DD date`);
     const seconds = dayEpoch(d);
@@ -431,12 +508,23 @@ export function parseArgs(argv, now = Date.now()) {
   opts.sinceSet = seen.has("--since");
   opts.untilSet = seen.has("--until");
   opts.until = opts.until ? epoch(opts.until, "--until") + 86400 : Math.floor(now / 1000);
-  opts.since = opts.since ? epoch(opts.since, "--since") : Math.floor((opts.until - 84 * 86400) / 86400) * 86400;
+  opts.since = opts.since
+    ? epoch(opts.since, "--since")
+    : Math.floor((opts.until - 84 * 86400) / 86400) * 86400;
   if (!(opts.since < opts.until)) throw new UsageError("--since must come before --until");
   return opts;
 }
 
-export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_BUDGET, stdout = process.stdout, stderr = process.stderr } = {}) {
+export function main(
+  argv,
+  {
+    now = Date.now(),
+    ghRunner = runGh,
+    budget = CALL_BUDGET,
+    stdout = process.stdout,
+    stderr = process.stderr,
+  } = {},
+) {
   const startMs = Date.now();
   let opts;
   try {
@@ -461,7 +549,13 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_B
       const until = opts.untilSet ? opts.until : (snapshot.until ?? opts.until);
       snapshot = { ...snapshot, since, until };
     } else {
-      const repoInfo = JSON.parse(ghRunner(["repo", "view", "--json", "nameWithOwner"], { cwd: opts.dir, maxBuffer: 1 << 20, tag: "pr-cycle-time" }));
+      const repoInfo = JSON.parse(
+        ghRunner(["repo", "view", "--json", "nameWithOwner"], {
+          cwd: opts.dir,
+          maxBuffer: 1 << 20,
+          tag: "pr-cycle-time",
+        }),
+      );
       const repoName = repoInfo?.nameWithOwner;
       if (!repoName) throw new Error("gh repo view returned no nameWithOwner");
       snapshot = fetchSnapshot({
@@ -494,7 +588,14 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_B
     };
 
     if (opts.handoff) {
-      const hasOnlyFatalGap = result.totals.merged_prs === 0 && result.gaps.some((g) => g.code === "rate-limited" || g.code === "forge-unavailable" || g.code === "call-budget-exhausted");
+      const hasOnlyFatalGap =
+        result.totals.merged_prs === 0 &&
+        result.gaps.some(
+          (g) =>
+            g.code === "rate-limited" ||
+            g.code === "forge-unavailable" ||
+            g.code === "call-budget-exhausted",
+        );
       const envelope = buildHandoffEnvelope({
         result,
         repo: result.repo,
@@ -505,13 +606,19 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_B
       return 0;
     }
 
-    stdout.write(opts.format === "md" ? renderMarkdown(result) : `${JSON.stringify(result, null, 2)}\n`);
+    stdout.write(
+      opts.format === "md" ? renderMarkdown(result) : `${JSON.stringify(result, null, 2)}\n`,
+    );
     return 0;
   } catch (error) {
     const isRateLimit = error instanceof RateLimited;
     const isBudget = error instanceof BudgetExhausted;
     if (failOpen && opts.action !== "fetch") {
-      const code = isRateLimit ? "rate-limited" : isBudget ? "call-budget-exhausted" : "forge-unavailable";
+      const code = isRateLimit
+        ? "rate-limited"
+        : isBudget
+          ? "call-budget-exhausted"
+          : "forge-unavailable";
       const surface = isRateLimit || isBudget ? "github api" : "github cli";
       const gap = { code, surface, detail: error.message };
       if (opts.handoff) {
@@ -523,7 +630,9 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_B
         });
         stdout.write(`${JSON.stringify(envelope, null, 2)}\n`);
       } else if (opts.format === "md") {
-        stdout.write(`Window ${day(opts.since)} to ${day(opts.until - 1)} (${opts.bucket}).\nPARTIAL (${code}): ${error.message}\n`);
+        stdout.write(
+          `Window ${day(opts.since)} to ${day(opts.until - 1)} (${opts.bucket}).\nPARTIAL (${code}): ${error.message}\n`,
+        );
       } else {
         stdout.write(
           `${JSON.stringify(
@@ -544,11 +653,16 @@ export function main(argv, { now = Date.now(), ghRunner = runGh, budget = CALL_B
       }
       return 0;
     }
-    stderr.write(`pr-cycle-time: ${isRateLimit ? "rate limited, stopped: " : ""}${error.message}\n`);
+    stderr.write(
+      `pr-cycle-time: ${isRateLimit ? "rate limited, stopped: " : ""}${error.message}\n`,
+    );
     return isRateLimit ? 3 : 1;
   }
 }
 
-if (existsSync(process.argv[1] ?? "") && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) {
+if (
+  existsSync(process.argv[1] ?? "") &&
+  fileURLToPath(import.meta.url) === realpathSync(process.argv[1])
+) {
   process.exitCode = main(process.argv.slice(2));
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/tools/work-item-tracker/adapters/* docs/conventions/source-control.yaml plugins/work-items/tools/work-item-tracker/seeds/*/capabilities.json plugins/work-items/tools/work-item-tracker/seeds/*/adapter-spec.json
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/* config/source-control.yaml plugins/work-items/tools/work-item-tracker/seeds/*/capabilities.json plugins/work-items/tools/work-item-tracker/seeds/*/adapter-spec.json
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS
 
@@ -45,25 +45,16 @@ BASE_SPEC='{
 }'
 
 gen() {
-  local spec="$1"
-  shift
-  printf '%s' "$spec" >"$FIX/spec.json"
+  printf '%s' "$1" >"$FIX/spec.json"
   local root
-  root="$(mktemp -d "$FIX/root.XXXXXX")"
+  root="$(mktemp -d "$FIX/root.XXXXXX")" || exit 2
   printf '%s' "$root" >"$FIX/last_root"
-  bash "$S" --spec "$FIX/spec.json" --out-root "$root" "$@" >/dev/null 2>&1
+  bash "$S" --spec "$FIX/spec.json" --out-root "$root" >/dev/null 2>"$FIX/err"
   printf '%s' "$?"
 }
 
 last_root() { cat "$FIX/last_root"; }
-
-gen_err() {
-  printf '%s' "$1" >"$FIX/spec.json"
-  local root
-  root="$(mktemp -d "$FIX/root.XXXXXX")"
-  printf '%s' "$root" >"$FIX/last_root"
-  { bash "$S" --spec "$FIX/spec.json" --out-root "$root" >/dev/null; } 2>&1
-}
+last_adapter() { printf '%s/tools/work-item-tracker/adapters/acmetracker' "$(last_root)"; }
 
 with() { jq -c "$1" <<<"$BASE_SPEC"; }
 
@@ -99,7 +90,7 @@ assert_eq "spec that is not JSON → exit 3" "3" "$?"
 
 assert_eq "a coherent spec generates" "0" "$(gen "$BASE_SPEC")"
 HAPPY_ROOT="$(last_root)"
-A="$HAPPY_ROOT/tools/work-item-tracker/adapters/acmetracker"
+A="$(last_adapter)"
 B="$HAPPY_ROOT/tools/work-item-tracker/conformance/bindings"
 
 for f in capabilities.json capabilities.sh capabilities.test.sh common.sh common.test.sh README.md \
@@ -133,12 +124,10 @@ assert_unrendered "no placeholder survives rendering (vendor-suffix)" "$A" "$B/a
 
 rc="$(gen "$(with '.api.host_suffix = "" | .api.sample_host = "git.example.com"')")"
 assert_eq "self-hosted spec generates" "0" "$rc"
-SELF_ROOT="$(last_root)"
-assert_unrendered "no placeholder survives rendering (self-hosted)" \
-  "$SELF_ROOT/tools/work-item-tracker/adapters/acmetracker" \
-  "$SELF_ROOT/tools/work-item-tracker/conformance/bindings/acmetracker.sh"
-assert_contains "self-hosted README names the provider in the pin posture" \
-  "$(cat "$SELF_ROOT/tools/work-item-tracker/adapters/acmetracker/README.md")" \
+SELF_A="$(last_adapter)"
+assert_unrendered "no placeholder survives rendering (self-hosted)" "$SELF_A" \
+  "$(last_root)/tools/work-item-tracker/conformance/bindings/acmetracker.sh"
+assert_contains "self-hosted README names the provider in the pin posture" "$(cat "$SELF_A/README.md")" \
   "Acme Tracker is self-hosted"
 assert_contains "README renders the vendor suffix as code" "$(cat "$A/README.md")" \
   "Default: \`.acme.example\` (the provider's own domain)."
@@ -220,13 +209,12 @@ for scheme in bearer token basic raw; do
 done
 
 assert_eq "unanchored scope_pattern → exit 3" "3" "$(gen "$(with '.api.scope_pattern = "[a-z]+"')")"
+assert_contains "unanchored pattern names the risk" "$(<"$FIX/err")" "conforming prefix"
 assert_eq "half-anchored scope_pattern → exit 3" "3" "$(gen "$(with '.api.scope_pattern = "^[a-z]+"')")"
-anchor_err="$(gen_err "$(with '.api.scope_pattern = "[a-z]+"')")"
-assert_contains "unanchored pattern names the risk" "$anchor_err" "conforming prefix"
 
 assert_eq "single-quoted scope_pattern → exit 3" "3" \
   "$(gen "$(with '.api.scope_pattern = "^[A-Za-z0-9'\''][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$"')")"
-if [[ -d "$(last_root)/tools/work-item-tracker/adapters/acmetracker" ]]; then
+if [[ -d "$(last_adapter)" ]]; then
   fail "a refused spec writes no adapter tree" "no adapter directory" "a directory of files"
 else
   pass "a refused spec writes no adapter tree"
@@ -238,6 +226,7 @@ assert_eq "sample_scope violating its own pattern → exit 3" "3" \
 SCOPE_ANY='.api.scope_pattern = "^.*$"'
 assert_eq "sample_scope with a double quote → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY | .api.sample_scope = \"acme/web\\\"x\" | .api.sample_id = \"acmetracker:acme/webapp#12\"")")"
+assert_contains "the sample_scope refusal names the executing context" "$(<"$FIX/err")" "would execute"
 assert_eq "sample_scope with command substitution → exit 3" "3" \
   "$(gen "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/webapp\"; $(id); echo \"x" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
 assert_eq "sample_scope with a newline → exit 3" "3" \
@@ -254,8 +243,6 @@ assert_eq "a bare project-key sample_scope still generates" "0" \
   "$(gen "$(with '.api.scope_pattern = "^[A-Za-z][A-Za-z0-9_]*$" | .api.sample_scope = "SW2"')")"
 assert_eq "a dotted sample_scope still generates" "0" \
   "$(gen "$(with '.api.sample_scope = "acme.co/web_app-2"')")"
-scope_err="$(gen_err "$(with "$SCOPE_ANY"' | .api.sample_scope = "acme/web\"x" | .api.sample_id = "acmetracker:acme/webapp#12"')")"
-assert_contains "the sample_scope refusal names the executing context" "$scope_err" "would execute"
 
 assert_eq "sample_host not a bare hostname → exit 3" "3" \
   "$(gen "$(with '.api.sample_host = "https://x.acme.example"')")"
@@ -276,8 +263,7 @@ assert_eq "missing verb key → exit 3" "3" "$(gen "$(with 'del(.verbs["get-item
 assert_eq "non-boolean verb → exit 3" "3" "$(gen "$(with '.verbs["get-item"] = "yes"')")"
 assert_eq "verb key outside the adapter surface → exit 3" "3" \
   "$(gen "$(with '.verbs["list-frontier"] = true')")"
-extra_err="$(gen_err "$(with '.verbs["list-frontier"] = true')")"
-assert_contains "extra verb key is named" "$extra_err" "list-frontier"
+assert_contains "extra verb key is named" "$(<"$FIX/err")" "list-frontier"
 assert_eq "capabilities declared false → exit 3" "3" "$(gen "$(with '.verbs.capabilities = false')")"
 assert_eq "missing feature key → exit 3" "3" "$(gen "$(with 'del(.features.leases)')")"
 assert_eq "missing limit key → exit 3" "3" "$(gen "$(with 'del(.limits.list_items_max)')")"
@@ -288,7 +274,7 @@ assert_eq "non-numeric limit → exit 3" "3" "$(gen "$(with '.limits.list_items_
 assert_eq "null limit on a supported capability is accepted" "0" \
   "$(gen "$(with '.verbs["link-blocks"] = true | .limits.dependencies_per_type = null')")"
 assert_eq "null limit survives into the manifest" "null" \
-  "$(jq -r '.limits.dependencies_per_type' "$(last_root)/tools/work-item-tracker/adapters/acmetracker/capabilities.json")"
+  "$(jq -r '.limits.dependencies_per_type' "$(last_adapter)/capabilities.json")"
 assert_eq "0 on a supported capability is still refused" "3" \
   "$(gen "$(with '.verbs["link-blocks"] = true | .limits.dependencies_per_type = 0')")"
 assert_eq "a ceiling on an unsupported capability is refused" "3" \
@@ -296,24 +282,22 @@ assert_eq "a ceiling on an unsupported capability is refused" "3" \
 assert_eq "deferrals not an array of strings → exit 3" "3" "$(gen "$(with '.deferrals = [1,2]')")"
 
 assert_eq "claim=true with leases=false → exit 3" "3" "$(gen "$(with '.verbs.claim = true')")"
+assert_contains "lease incoherence explains itself" "$(<"$FIX/err")" "features.leases"
 assert_eq "leases=true without the three lease verbs → exit 3" "3" \
   "$(gen "$(with '.features.leases = true')")"
 assert_eq "the full lease set is coherent" "0" \
   "$(gen "$(with '.features.leases = true | .verbs.claim = true | .verbs["renew-lease"] = true | .verbs.reclaim = true')")"
-lease_err="$(gen_err "$(with '.verbs.claim = true')")"
-assert_contains "lease incoherence explains itself" "$lease_err" "features.leases"
 
 LEASES_NO_RELEASE='.features.leases = true | .verbs.claim = true | .verbs["renew-lease"] = true | .verbs.reclaim = true'
 assert_eq "release=true with leases=false → exit 3" "3" "$(gen "$(with '.verbs.release = true')")"
-release_err="$(gen_err "$(with '.verbs.release = true')")"
-assert_contains "release incoherence names the verb" "$release_err" 'verbs["release"]=true but features.leases=false'
+assert_contains "release incoherence names the verb" "$(<"$FIX/err")" 'verbs["release"]=true but features.leases=false'
 assert_eq "a spec missing the release key → exit 3" "3" "$(gen "$(with 'del(.verbs.release)')")"
 assert_eq "release=true with leases=true is coherent" "0" \
   "$(gen "$(with "$LEASES_NO_RELEASE"' | .verbs.release = true')")"
 assert_file "release=true emits a release.sh scaffold" \
-  "$(last_root)/tools/work-item-tracker/adapters/acmetracker/release.sh"
+  "$(last_adapter)/release.sh"
 assert_eq "release=false with leases=true generates" "0" "$(gen "$(with "$LEASES_NO_RELEASE")")"
-LEASES_NO_RELEASE_A="$(last_root)/tools/work-item-tracker/adapters/acmetracker"
+LEASES_NO_RELEASE_A="$(last_adapter)"
 assert_eq "release=false survives into the manifest" "false" "$(jq -r '.verbs.release' "$LEASES_NO_RELEASE_A/capabilities.json")"
 assert_eq "release=false emits no release.sh" "absent" \
   "$([[ -e "$LEASES_NO_RELEASE_A/release.sh" ]] && echo present || echo absent)"
@@ -346,7 +330,7 @@ gen_adapter() {
     fail "$1 (generation)" "0" "$rc"
     return
   fi
-  GEN_ADAPTER="$(last_root)/tools/work-item-tracker/adapters/acmetracker"
+  GEN_ADAPTER="$(last_adapter)"
 }
 
 run_generated_suite() {
@@ -365,12 +349,13 @@ run_capabilities_suite() {
 }
 run_capabilities_suite "generated capabilities suite passes" "$BASE_SPEC"
 
-rc="$(gen "$BASE_SPEC")"
-DRIFT_A="$(last_root)/tools/work-item-tracker/adapters/acmetracker"
-jq -c '.verbs["get-item"] = false' "$DRIFT_A/capabilities.json" >"$DRIFT_A/capabilities.json.tmp"
-mv "$DRIFT_A/capabilities.json.tmp" "$DRIFT_A/capabilities.json"
-WIT_SEAM_TESTS_DIR="$SEAM/tests" bash "$DRIFT_A/capabilities.test.sh" >/dev/null 2>&1
-assert_eq "capabilities suite catches a manifest/filesystem disagreement" "1" "$?"
+gen_adapter "capabilities suite catches a manifest/filesystem disagreement" "$BASE_SPEC"
+if [[ -n "$GEN_ADAPTER" ]]; then
+  jq -c '.verbs["get-item"] = false' "$GEN_ADAPTER/capabilities.json" >"$GEN_ADAPTER/capabilities.json.tmp"
+  mv "$GEN_ADAPTER/capabilities.json.tmp" "$GEN_ADAPTER/capabilities.json"
+  WIT_SEAM_TESTS_DIR="$SEAM/tests" bash "$GEN_ADAPTER/capabilities.test.sh" >/dev/null 2>&1
+  assert_eq "capabilities suite catches a manifest/filesystem disagreement" "1" "$?"
+fi
 
 run_generated_suite "generated guards pass (bearer, vendor-suffix)" "$BASE_SPEC"
 run_generated_suite "generated guards pass (token, self-hosted)" \
@@ -380,15 +365,14 @@ run_generated_suite "generated guards pass (basic auth)" \
 
 rc="$(gen "$(with '.api.auth_scheme = "basic"')")"
 assert_eq "basic-auth spec generates" "0" "$rc"
-BASIC_A="$(last_root)/tools/work-item-tracker/adapters/acmetracker"
+BASIC_A="$(last_adapter)"
 assert_contains "basic auth requires an identity key" "$(cat "$BASIC_A/common.sh")" "auth_user"
 assert_contains "basic auth documents the identity key" "$(cat "$BASIC_A/README.md")" "auth_user"
 
 rc="$(gen "$(with '.features.leases = true | .verbs.claim = true | .verbs["renew-lease"] = true | .verbs.release = true | .verbs.reclaim = true | .features.sub_items = true | .verbs["list-sub-items"] = true | .verbs["add-sub-item"] = true | .limits.sub_items_per_parent = 100 | .limits.sub_item_depth = 8 | .verbs["link-blocks"] = true | .limits.dependencies_per_type = 50 | .verbs[] = true')")"
 assert_eq "full-surface spec generates" "0" "$rc"
-FULL_ROOT="$(last_root)"
-FULL_A="$FULL_ROOT/tools/work-item-tracker/adapters/acmetracker"
-FULL_B="$FULL_ROOT/tools/work-item-tracker/conformance/bindings/acmetracker.sh"
+FULL_A="$(last_adapter)"
+FULL_B="$(last_root)/tools/work-item-tracker/conformance/bindings/acmetracker.sh"
 
 for v in create-item get-item claim renew-lease release reclaim link-blocks add-sub-item list-items list-sub-items; do
   assert_file "full surface emits $v.sh" "$FULL_A/$v.sh"

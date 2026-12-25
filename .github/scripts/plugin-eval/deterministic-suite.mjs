@@ -1,9 +1,18 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, join, relative, sep } from "node:path";
 import process from "node:process";
 import { isDeepStrictEqual } from "node:util";
+
 import { repoPath } from "../lib/github-repo-root.mjs";
 import { isMainModule } from "../lib/step-runtime.mjs";
 
@@ -12,7 +21,8 @@ const PAID = /\btype["']?\s*:\s*["']?(?:llm|baseline)\b/i;
 const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
 const SIBLING = /((?:\.\.\/)+)([A-Za-z0-9][A-Za-z0-9._-]*(?:\/[A-Za-z0-9][A-Za-z0-9._-]*)*)/g;
 const CASE_ONLY_FILES = ["prompt.md", "case.yaml", "graders", "samples", "covers.txt", "results"];
-const USAGE = "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--from <eval-dir-name>] [--keep-judged] [--read-only]";
+const USAGE =
+  "usage: deterministic-suite.mjs <plugin-dir> <out-name> [--cases <names>] [--from <eval-dir-name>] [--keep-judged] [--read-only]";
 const VALIDATOR = repoPath("plugins/evals/skills/validate/scripts/validate-cases.py");
 const LOAD_VALIDATOR = `
 import importlib.util, json, os, sys
@@ -105,20 +115,23 @@ print(json.dumps([needs(case_dir, plugin_dir) for case_dir, plugin_dir in json.l
 
 export function evalDirOf(pluginDir) {
   try {
-    const manifest = JSON.parse(readFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), "utf8"));
+    const manifest = JSON.parse(
+      readFileSync(join(pluginDir, ".claude-plugin", "plugin.json"), "utf8"),
+    );
     const named = manifest?.experimental?.evals;
     if (typeof named === "string" && NAME.test(named)) {
       return named;
     }
-  } catch {
-  }
+  } catch {}
   return "evals";
 }
 
 export function findCases(evalDir) {
   const cases = [];
   const walk = (dir) => {
-    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
+      a.name.localeCompare(b.name),
+    )) {
       if (!entry.isDirectory() || SKIP_DIRS.has(entry.name) || entry.name.startsWith(".")) {
         continue;
       }
@@ -137,9 +150,14 @@ export function findCases(evalDir) {
 const casePath = (root, dir) => relative(root, dir).split(sep).join("/");
 
 export function runValidator(program, input) {
-  const run = spawnSync("python3", ["-I", "-c", LOAD_VALIDATOR + program, VALIDATOR], { input: JSON.stringify(input), encoding: "utf8" });
+  const run = spawnSync("python3", ["-I", "-c", LOAD_VALIDATOR + program, VALIDATOR], {
+    input: JSON.stringify(input),
+    encoding: "utf8",
+  });
   if (run.error || run.status !== 0) {
-    throw new Error(run.error?.message ?? (run.stderr.trim().split("\n").at(-1) || `python3 exit ${run.status}`));
+    throw new Error(
+      run.error?.message ?? (run.stderr.trim().split("\n").at(-1) || `python3 exit ${run.status}`),
+    );
   }
   return JSON.parse(run.stdout);
 }
@@ -147,7 +165,12 @@ export function runValidator(program, input) {
 const parseYaml = (texts) => runValidator(PARSE, texts);
 
 export const ungrantedTools = (caseDirs, pluginDir) =>
-  caseDirs.length ? runValidator(UNGRANTED, caseDirs.map((dir) => [dir, pluginDir])) : [];
+  caseDirs.length
+    ? runValidator(
+        UNGRANTED,
+        caseDirs.map((dir) => [dir, pluginDir]),
+      )
+    : [];
 
 export function graderItems(lines) {
   const header = lines.findIndex((line) => /^graders[ \t]*:[ \t]*(?:#.*)?\r?$/.test(line));
@@ -179,15 +202,21 @@ export function graderItems(lines) {
 function cutPaidGraders(text) {
   const lines = text.split("\n");
   const shape = graderItems(lines);
-  const paid = shape ? shape.items.map(([start, end]) => PAID.test(lines.slice(start, end).join("\n"))) : [];
+  const paid = shape
+    ? shape.items.map(([start, end]) => PAID.test(lines.slice(start, end).join("\n")))
+    : [];
   if (!paid.includes(true)) {
     if (PAID.test(text)) {
       throw new Error("a paid grader outside a block graders list");
     }
     return { shape, paid, stripped: null };
   }
-  const cuts = paid.includes(false) ? shape.items.filter((_, index) => paid[index]) : [[shape.header, shape.items.at(-1)[1]]];
-  const stripped = lines.filter((_, index) => !cuts.some(([start, end]) => index >= start && index < end)).join("\n");
+  const cuts = paid.includes(false)
+    ? shape.items.filter((_, index) => paid[index])
+    : [[shape.header, shape.items.at(-1)[1]]];
+  const stripped = lines
+    .filter((_, index) => !cuts.some(([start, end]) => index >= start && index < end))
+    .join("\n");
   if (PAID.test(stripped)) {
     throw new Error("a paid line is left after the cut");
   }
@@ -221,14 +250,19 @@ export function stripCaseYaml(text, parse = parseYaml) {
 
 export function planCase(caseDir, parse = parseYaml) {
   const graderDir = join(caseDir, "graders");
-  const files = existsSync(graderDir) ? readdirSync(graderDir).filter((name) => name.endsWith(".md")).sort() : [];
+  const files = existsSync(graderDir)
+    ? readdirSync(graderDir)
+        .filter((name) => name.endsWith(".md"))
+        .sort()
+    : [];
   const paidFiles = files.filter((name) => PAID.test(readFileSync(join(graderDir, name), "utf8")));
   const yamlPath = join(caseDir, "case.yaml");
   const original = existsSync(yamlPath) ? readFileSync(yamlPath, "utf8") : null;
   if (paidFiles.length === 0 && (original === null || !PAID.test(original))) {
     return { yaml: null, files: [], names: [] };
   }
-  const yaml = original === null ? { text: null, names: [], left: 0 } : stripCaseYaml(original, parse);
+  const yaml =
+    original === null ? { text: null, names: [], left: 0 } : stripCaseYaml(original, parse);
   if (yaml.left === null) {
     yaml.left = parse([original])[0]?.graders?.length ?? 0;
   }
@@ -247,11 +281,15 @@ export function supportDirs(keptDirs, leftOut) {
   const queue = [...keptDirs];
   while (queue.length > 0) {
     const dir = queue.shift();
-    const scripts = readdirSync(dir, { withFileTypes: true }).filter((entry) => entry.isFile() && entry.name.endsWith(".sh"));
+    const scripts = readdirSync(dir, { withFileTypes: true }).filter(
+      (entry) => entry.isFile() && entry.name.endsWith(".sh"),
+    );
     for (const script of scripts) {
       for (const match of readFileSync(join(dir, script.name), "utf8").matchAll(SIBLING)) {
         const target = join(dir, match[1], match[2]);
-        const sibling = [...leftOut].find((other) => target === other || target.startsWith(other + sep));
+        const sibling = [...leftOut].find(
+          (other) => target === other || target.startsWith(other + sep),
+        );
         if (sibling !== undefined && !found.includes(sibling)) {
           found.push(sibling);
           queue.push(sibling);
@@ -265,7 +303,9 @@ export function supportDirs(keptDirs, leftOut) {
 function caseNames(caseDirs) {
   const withYaml = caseDirs.filter((dir) => existsSync(join(dir, "case.yaml")));
   const texts = withYaml.map((dir) => readFileSync(join(dir, "case.yaml"), "utf8").trimStart());
-  const docs = texts.length ? parseYaml(texts.map((text) => (text.startsWith("---") ? text.slice(3) : text))) : [];
+  const docs = texts.length
+    ? parseYaml(texts.map((text) => (text.startsWith("---") ? text.slice(3) : text)))
+    : [];
   const named = new Map(withYaml.map((dir, i) => [dir, docs[i]?.name]));
   return caseDirs.map((dir) => {
     const name = named.get(dir);
@@ -274,7 +314,14 @@ function caseNames(caseDirs) {
 }
 
 function parseCaseList(raw) {
-  const items = [...new Set(String(raw ?? "").trim().split(/\s+/).filter(Boolean))];
+  const items = [
+    ...new Set(
+      String(raw ?? "")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean),
+    ),
+  ];
   const bad = items.find((item) => !NAME.test(item));
   if (bad !== undefined) {
     throw new Error(`case name ${JSON.stringify(bad)} is not a valid name`);
@@ -309,7 +356,9 @@ function ungrantedReason(need) {
   const explained = new Set([...(need.skill ? ["Bash"] : []), ...graded]);
   const declared = need.declared.filter((tool) => !explained.has(tool));
   return [
-    ...(need.skill ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`] : []),
+    ...(need.skill
+      ? [`skills/${need.skill}/SKILL.md has a pre-computed line, which loads only with Bash`]
+      : []),
     ...(graded.length ? [`a tool_used grader needs ${graded.join(", ")}`] : []),
     ...(declared.length ? [`allowed_tools declares ${declared.join(", ")}`] : []),
   ].join(", and ");
@@ -332,7 +381,10 @@ function batchedParse(caseDirs) {
   try {
     const docs = parseYaml(texts);
     const parsed = new Map(texts.map((text, i) => [text, docs[i]]));
-    return (wanted) => (wanted.every((text) => parsed.has(text)) ? wanted.map((text) => parsed.get(text)) : parseYaml(wanted));
+    return (wanted) =>
+      wanted.every((text) => parsed.has(text))
+        ? wanted.map((text) => parsed.get(text))
+        : parseYaml(wanted);
   } catch {
     return parseYaml;
   }
@@ -344,12 +396,16 @@ function planSelectedCases({ evalDir, chosenCases, needs, keepJudged, warn }) {
   const stripped = {};
   const ungranted = {};
   const plans = new Map();
-  const parse = keepJudged ? parseYaml : batchedParse(chosenCases.filter((_, index) => !needs[index]?.tools.length));
+  const parse = keepJudged
+    ? parseYaml
+    : batchedParse(chosenCases.filter((_, index) => !needs[index]?.tools.length));
   for (const [index, caseDir] of chosenCases.entries()) {
     const path = casePath(evalDir, caseDir);
     const need = needs[index];
     if (need?.tools.length) {
-      warn(`deterministic-suite: ${path} dropped: ${ungrantedReason(need)}, which a run with no --allow-tools grant never offers, so the case cannot pass`);
+      warn(
+        `deterministic-suite: ${path} dropped: ${ungrantedReason(need)}, which a run with no --allow-tools grant never offers, so the case cannot pass`,
+      );
       ungranted[path] = need.tools;
       dropped.push(path);
       continue;
@@ -382,7 +438,8 @@ function applyStrippedPlans(out, plans) {
     const copy = join(out, path);
     if (plan.yaml !== null) writeFileSync(join(copy, "case.yaml"), plan.yaml);
     for (const file of plan.files) rmSync(join(copy, "graders", file));
-    for (const grader of plan.names) rmSync(join(copy, "samples", `${grader}.json`), { force: true });
+    for (const grader of plan.names)
+      rmSync(join(copy, "samples", `${grader}.json`), { force: true });
   }
 }
 
@@ -397,17 +454,36 @@ export function deterministicSuite(pluginDir, outName, warnOrOptions = {}) {
   const out = join(pluginDir, outName);
   const { chosenCases, excluded } = partitionSelectedCases(findCases(evalDir), selected);
   const needs = readOnly ? ungrantedTools(chosenCases, pluginDir) : [];
-  const { kept, dropped, stripped, ungranted, plans } = planSelectedCases({ evalDir, chosenCases, needs, keepJudged, warn });
+  const { kept, dropped, stripped, ungranted, plans } = planSelectedCases({
+    evalDir,
+    chosenCases,
+    needs,
+    keepJudged,
+    warn,
+  });
   const left = new Set([...excluded, ...dropped.map((path) => join(evalDir, path))]);
-  const support = supportDirs(kept.map((path) => join(evalDir, path)), left);
-  const skip = new Set([join(evalDir, "results"), ...[...left].filter((dir) => !support.includes(dir))]);
-  const caseFiles = new Set(support.flatMap((dir) => CASE_ONLY_FILES.map((file) => join(dir, file))));
+  const support = supportDirs(
+    kept.map((path) => join(evalDir, path)),
+    left,
+  );
+  const skip = new Set([
+    join(evalDir, "results"),
+    ...[...left].filter((dir) => !support.includes(dir)),
+  ]);
+  const caseFiles = new Set(
+    support.flatMap((dir) => CASE_ONLY_FILES.map((file) => join(dir, file))),
+  );
   rmSync(out, { recursive: true, force: true });
-  cpSync(evalDir, out, { recursive: true, filter: (source) => !skip.has(source) && !caseFiles.has(source) });
+  cpSync(evalDir, out, {
+    recursive: true,
+    filter: (source) => !skip.has(source) && !caseFiles.has(source),
+  });
   const staged = findCases(out).map((dir) => casePath(out, dir));
   if (staged.length !== kept.length || !staged.every((stagedName) => kept.includes(stagedName))) {
     rmSync(out, { recursive: true, force: true });
-    throw new Error(`the staged cases (${staged.join(", ")}) are not the kept ones; a support dir may hold a nested case`);
+    throw new Error(
+      `the staged cases (${staged.join(", ")}) are not the kept ones; a support dir may hold a nested case`,
+    );
   }
   applyStrippedPlans(out, plans);
   const result = { evalDir: name, kept, dropped, stripped };
@@ -470,7 +546,9 @@ export function main(argv = process.argv.slice(2)) {
     return 2;
   }
   try {
-    console.log(JSON.stringify(deterministicSuite(pluginDir, outName, { cases, from, keepJudged, readOnly })));
+    console.log(
+      JSON.stringify(deterministicSuite(pluginDir, outName, { cases, from, keepJudged, readOnly })),
+    );
   } catch (error) {
     console.error(`deterministic-suite: ${error.message}`);
     return 2;

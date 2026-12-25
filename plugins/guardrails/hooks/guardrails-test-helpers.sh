@@ -9,6 +9,7 @@ export RUNNER_TEMP="${RUNNER_TEMP:-${TMPDIR:-/tmp}}"
 # jq --binary: https://jqlang.org/manual/
 jq_crlf_free() {
   [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win32* ]] || return 0
+  type -P jq >/dev/null || return 0
   # shellcheck disable=SC2329 # false-positive: invoked by the suite that called jq_crlf_free
   jq() { command jq --binary "$@"; }
 }
@@ -253,6 +254,37 @@ expect() {
   assert_exit "$label" "$expected" "$GUARD_RC" "$GUARD_ERR"
 }
 
+expect_command() {
+  local label="$1" command="$2" expected="$3"
+  shift 3
+  expect "$label" "$expected" --command "$command" -- "$@"
+}
+expect_pwsh() {
+  local label="$1" command="$2" expected="$3"
+  shift 3
+  expect "$label" "$expected" --tool PowerShell --command "$command" -- "$@"
+}
+
+expect_refusal() {
+  local label="$1" reason="$2"
+  shift 2
+  expect "$label fails closed" 2 "$@"
+  assert_eq "$label: the refusal says why" "$reason" "$GUARD_ERR"
+  assert_eq "$label: nothing on stdout" "" "$GUARD_OUT"
+}
+assert_unreadable_fields_refused() {
+  local payload="$1"
+  shift
+  expect_refusal "a payload whose fields jq cannot read" "BLOCKED: the hook payload could not be parsed." \
+    --payload "$payload" "$@"
+}
+assert_payload_refusals() {
+  assert_unreadable_fields_refused "$@"
+  shift
+  expect_refusal "a NUL byte in a harmless command" \
+    "BLOCKED: the payload carries a NUL byte. Reissue the call without it." --payload "$(nul_payload ls ' -la')" "$@"
+}
+
 expect_both() {
   local label="$1" expected="$2"
   shift 2
@@ -380,7 +412,7 @@ fix_edit() {
 link_merge_guard() {
   local dir="$1" f omit
   shift
-  local -a links=("$GUARDRAILS_HOOK_DIR"/hook-*.sh)
+  local -a links=("$GUARDRAILS_HOOK_DIR"/hook-*.{sh,jq})
   for f in abort-boundary.sh merge-hold-labels.json yaml-subset.awk pr-verify-run.jq check-rollup.jq \
     merge-readiness-checks.jq merge-readiness.sh merge-readiness-target.sh merge-readiness-threads.sh \
     merge-readiness-binding.sh merge-guard-holds.sh gh.sh gh-reads.sh resolve-convention-home.sh merge-guard.sh; do
@@ -389,6 +421,24 @@ link_merge_guard() {
   done
   mkdir -p "$dir"
   ln -sf "${links[@]}" "$dir/"
+}
+
+write_hide_jq() {
+  printf '%s\n' \
+    'command() { local a; for a in "$@"; do [[ "$a" == jq ]] && return 1; done; builtin command "$@"; }' \
+    'jq() { return 127; }' >"$1"
+}
+
+bash_row_args() {
+  jq -r '
+    .hooks.PreToolUse[] | select(.matcher == "Bash|PowerShell") | .hooks[0]
+    | if (.args | type) == "array" then
+        .args | .[(map(endswith("/hooks/run-guards.sh")) | index(true)) + 1:][]
+      elif (.command | test("^set -- ")) then
+        .command | sub("^set -- "; "") | split(" ;")[0] | split(" ")[]
+      else
+        .command | split("run-guards.sh ") | .[1] | split(" ")[]
+      end | select(. != "")' <"$GUARDRAILS_HOOK_DIR/hooks.json" | tr -d '\r'
 }
 
 report() {

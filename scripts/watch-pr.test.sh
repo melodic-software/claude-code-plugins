@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +17,7 @@ assert_contains() {
   if [[ "$2" == *"$3"* ]]; then ok "$1"; else bad "$1" "expected [$3] in [$2]"; fi
 }
 assert_not_contains() {
-  if [[ "$2" != *"$3"* ]]; then ok "$1"; else bad "$1" "unexpected [$3] in [$2]"; fi
+  if [[ "$2" == *"$3"* ]]; then bad "$1" "unexpected [$3] in [$2]"; else ok "$1"; fi
 }
 
 out=$(bash "$SCRIPT" --help 2>&1)
@@ -67,5 +68,21 @@ for option in --pr --snapshot --checkout --repo --cache-dir --interval --safety-
   assert_exit "$option without a value exits 2" 2 "$?"
   assert_contains "$option without a value is named" "$got" "watch-pr: $option requires a value"
 done
+
+resolved_poll="$(bash "$SCRIPT_DIR/ensure-assembled-plugins.sh" --resolve plugins/source-control/skills/pull-request/scripts/monitor-poll.sh)"
+resolved_plugin_root="$(cd "$(dirname "$resolved_poll")/../../.." && pwd)"
+if [[ -f "$resolved_poll" && -f "$resolved_plugin_root/lib/gh-reads-checks.sh" && -f "$resolved_plugin_root/lib/check-rollup.jq" && -f "$(dirname "$resolved_poll")/pr-verify-run.jq" ]]; then
+  ok "default assembled monitor-poll.sh tree contains lib/gh-reads-checks.sh, lib/check-rollup.jq, and pr-verify-run.jq"
+else
+  bad "default assembled monitor-poll.sh tree missing bundled helpers" "resolved_poll=$resolved_poll root=$resolved_plugin_root"
+fi
+
+out="$(env -u WATCH_PR_MONITOR_POLL bash "$SCRIPT" 42 --interval not-a-number 2>&1)"
+rc=$?
+if ((rc != 0)) && [[ "$out" != *"No such file or directory"* && "$out" != *"failed to resolve assembled"* ]]; then
+  ok "default unstubbed watch-pr.sh executes assembled monitor-poll.sh"
+else
+  bad "default unstubbed watch-pr.sh failed before monitor-poll" "rc=$rc out=$out"
+fi
 
 test_harness::report

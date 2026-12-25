@@ -10,9 +10,7 @@ import { prepareGate, resolveDailyCap } from "./prepare-gate.ts";
 
 test("resolveDailyCap reads configured daily-cap and falls back to 3", () => {
   assert.equal(
-    resolveDailyCap(
-      JSON.stringify({ lanes: { "upstream-apply-changelog": { "daily-cap": 5 } } }),
-    ),
+    resolveDailyCap(JSON.stringify({ lanes: { "upstream-apply-changelog": { "daily-cap": 5 } } })),
     5,
   );
   assert.equal(resolveDailyCap(JSON.stringify({ lanes: {} })), 3);
@@ -23,9 +21,7 @@ test("resolveDailyCap reads configured daily-cap and falls back to 3", () => {
     3,
   );
   assert.equal(
-    resolveDailyCap(
-      JSON.stringify({ lanes: { "upstream-apply-changelog": { "daily-cap": 0 } } }),
-    ),
+    resolveDailyCap(JSON.stringify({ lanes: { "upstream-apply-changelog": { "daily-cap": 0 } } })),
     3,
   );
 });

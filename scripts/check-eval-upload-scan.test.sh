@@ -10,8 +10,8 @@ SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SELF_DIR/lib/fixture-tree.sh" || exit 2
 
 SCRIPT="$SELF_DIR/check-eval-upload-scan.sh"
-TMP="$(mktemp -d)" || exit 2
-trap 'rm -rf "$TMP"' EXIT
+TMP=""
+fixture_tree::build TMP --label eval-upload-scan-out || exit 2
 
 assert_eq() {
   local name="$1" got="$2" want="$3"
@@ -28,12 +28,14 @@ assert_lacks() {
   if [[ "$hay" != *"$needle"* ]]; then ok "$name"; else bad "$name" "'$needle' is in '$hay'"; fi
 }
 
-run_check() {
+capture() {
   RC=0
-  CHECK_DATA_ROOT="$1" bash "$SCRIPT" --check >"$TMP/out" 2>"$TMP/err" || RC=$?
+  "$@" >"$TMP/out" 2>"$TMP/err" || RC=$?
   OUT="$(cat "$TMP/out")"
   ERR="$(cat "$TMP/err")"
 }
+
+run_check() { CHECK_DATA_ROOT="$1" capture bash "$SCRIPT" --check; }
 
 t=""
 new_tree() {
@@ -44,6 +46,12 @@ new_tree() {
 
 track() {
   git_test_config "$t" add -A >/dev/null || exit 2
+}
+
+assert_blocked() {
+  track
+  run_check "$t"
+  assert_eq "$1" "$RC" "1"
 }
 
 keyword="to""ken"
@@ -65,9 +73,7 @@ assert_eq "a clean tree prints nothing on stderr" "$ERR" ""
 new_tree
 printf 'first\n%s\n' "$assignment" >"$t/plugins/demo/evals/case-1/seed.sh"
 printf 'one\ntwo\n%s\n' "$assignment" >"$t/plugins/demo/skills/run/evals/case-2/prompt.md"
-track
-run_check "$t"
-assert_eq "a planted assignment exits 1" "$RC" "1"
+assert_blocked "a planted assignment exits 1"
 assert_contains "a plugin eval line is named by file and line" "$ERR" "plugins/demo/evals/case-1/seed.sh:2: "
 assert_contains "the same line in a skill eval is named too" "$ERR" "plugins/demo/skills/run/evals/case-2/prompt.md:3: "
 assert_contains "the finding says what to change" "$ERR" "make the value shorter than 8 characters"
@@ -76,25 +82,19 @@ assert_lacks "the matched value is not printed" "$ERR$OUT" "$value"
 new_tree
 printf 'key: %s\n' "$gh_value" >"$t/plugins/demo/evals/case-1/binary.dat"
 printf '\000\001\n' >>"$t/plugins/demo/evals/case-1/binary.dat"
-track
-run_check "$t"
-assert_eq "a credential format in a binary file exits 1" "$RC" "1"
+assert_blocked "a credential format in a binary file exits 1"
 assert_contains "a credential format is named by rule, file and line" "$ERR" "plugins/demo/evals/case-1/binary.dat:1: the eval upload scan blocks a report that quotes this line (rule: GitHub token)"
 assert_lacks "the credential value is not printed" "$ERR$OUT" "$gh_value"
 
 new_tree
 printf '%s: &quot;%s&quot;\n' "$keyword" "$value" >"$t/plugins/demo/evals/case-1/page.html"
-track
-run_check "$t"
-assert_eq "an assignment the file already holds HTML-escaped exits 1" "$RC" "1"
+assert_blocked "an assignment the file already holds HTML-escaped exits 1"
 
 assert_blocks_only_rendered() {
   local name="$1" line="$2"
   new_tree
   printf 'first\n%s\nlast\n' "$line" >"$t/plugins/demo/evals/case-1/seed.md"
-  track
-  run_check "$t"
-  assert_eq "$name exits 1" "$RC" "1"
+  assert_blocked "$name exits 1"
   assert_contains "$name is named by file, line and rule" "$ERR" "plugins/demo/evals/case-1/seed.md:2: the eval upload scan blocks a report that quotes this line (rule: netrc password)"
 }
 assert_blocks_only_rendered "a line that blocks HTML-escaped after the evidence tag" 'machine h login u password "x"'
@@ -102,9 +102,7 @@ assert_blocks_only_rendered "a list item that blocks once Markdown drops its mar
 assert_blocks_only_rendered "a heading that blocks once Markdown drops its marker" '## password hunter2hunter'
 new_tree
 printf '%s\n' '**password**: "abcdefghij"' >"$t/plugins/demo/evals/case-1/seed.md"
-track
-run_check "$t"
-assert_eq "an assignment split by emphasis markers exits 1" "$RC" "1"
+assert_blocked "an assignment split by emphasis markers exits 1"
 assert_contains "an assignment split by emphasis markers is named by rule" "$ERR" "seed.md:1: the eval upload scan blocks a report that quotes this line (rule: assignment hidden by markup or escapes)"
 assert_blocks_only_rendered "a line that blocks only HTML-escaped inside an evidence block" '  password "x" '
 assert_blocks_only_rendered "a line that blocks only at the end of an evidence block" 'password ab'
@@ -120,10 +118,9 @@ assert_contains "a root git cannot read is reported on stderr" "$ERR" "cannot li
 assert_usage_error() {
   local name="$1"
   shift
-  RC=0
-  bash "$SCRIPT" "$@" >"$TMP/out" 2>"$TMP/err" || RC=$?
+  capture bash "$SCRIPT" "$@"
   assert_eq "$name exits 2" "$RC" "2"
-  assert_contains "$name prints usage on stderr" "$(cat "$TMP/err")" "usage:"
+  assert_contains "$name prints usage on stderr" "$ERR" "usage:"
 }
 assert_usage_error "an unknown flag" --unknown
 assert_usage_error "an extra trailing argument" --check --extra

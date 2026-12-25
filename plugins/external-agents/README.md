@@ -100,7 +100,7 @@ output), and `2` for an unknown product.
 gitignored), `<home>` being the repository's convention home, by default `docs/conventions`. Keys
 are in [`schemas/external-agents.schema.json`](schemas/external-agents.schema.json); layers and
 precedence are in the
-[config-cascade contract](../../lib/references/config-cascade.md). An unset model, effort or
+[config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md). An unset model, effort or
 profile leaves the CLI's own configuration in charge.
 
 The task and investigate modes can also be set once per machine, for every repository, through the
@@ -160,7 +160,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

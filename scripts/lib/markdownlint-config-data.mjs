@@ -1,8 +1,16 @@
 import { readFileSync } from "node:fs";
 
 const OPTIONS_KEYS = new Set([
-  "$schema", "config", "frontMatter", "gitignore", "globs", "ignores",
-  "noBanner", "noInlineConfig", "noProgress", "showFound",
+  "$schema",
+  "config",
+  "frontMatter",
+  "gitignore",
+  "globs",
+  "ignores",
+  "noBanner",
+  "noInlineConfig",
+  "noProgress",
+  "showFound",
 ]);
 const CODE_KEYS = new Set(["customRules", "markdownItPlugins", "outputFormatters", "modulePaths"]);
 
@@ -73,7 +81,8 @@ const refusal = (kind, value) => {
     const optionError = optionsRefusal(value);
     if (optionError) return optionError;
   }
-  if (config && Object.hasOwn(config, "extends")) return "extends reads another file, which may be a module";
+  if (config && Object.hasOwn(config, "extends"))
+    return "extends reads another file, which may be a module";
   return null;
 };
 

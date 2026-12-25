@@ -15,6 +15,7 @@ function _findPluginRoot(fromUrl) {
 let _PLUGIN_ROOT;
 const _pluginPath = (rel) => _join((_PLUGIN_ROOT ??= _findPluginRoot(import.meta.url)), rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { existsSync, readFileSync, statSync } from "node:fs";
 
 let globSync, check, checkFile, parseYaml;
@@ -62,8 +63,11 @@ function disabledRules(values) {
 function durationCeiling(values) {
   const passed = values?.animation?.duration_ms?.large;
   const ceiling =
-    passed ?? parseYaml(readFileSync(_pluginUrl("reference/defaults.yaml"), "utf8"))?.animation?.duration_ms?.large;
-  if (typeof ceiling !== "number" || !(ceiling > 0)) throw new UsageError(`animation.duration_ms.large must be a number above 0, got ${ceiling}.`);
+    passed ??
+    parseYaml(readFileSync(_pluginUrl("reference/defaults.yaml"), "utf8"))?.animation?.duration_ms
+      ?.large;
+  if (typeof ceiling !== "number" || !(ceiling > 0))
+    throw new UsageError(`animation.duration_ms.large must be a number above 0, got ${ceiling}.`);
   return ceiling;
 }
 
@@ -94,12 +98,19 @@ function checkDurations(path, ceiling) {
       const shorthand = declaration[2].toLowerCase() === "transition";
       const times = items(declaration[3]).map((item) =>
         shorthand
-          ? (item.split(/\s+/).map(milliseconds).find((time) => time !== null) ?? null)
+          ? (item
+              .split(/\s+/)
+              .map(milliseconds)
+              .find((time) => time !== null) ?? null)
           : milliseconds(item),
       );
       const slow = times.find((time) => time !== null && time > ceiling);
       if (slow !== undefined)
-        found.push({ line: at, rule: "duration", message: `${slow}ms is over animation.duration_ms.large (${ceiling}ms). Keep a transition within its role.` });
+        found.push({
+          line: at,
+          rule: "duration",
+          message: `${slow}ms is over animation.duration_ms.large (${ceiling}ms). Keep a transition within its role.`,
+        });
     }
     line += chunk.match(/\n/g)?.length ?? 0;
   }
@@ -135,7 +146,10 @@ function main(argv) {
       unchecked.push(path);
       continue;
     }
-    const own = [...violations.filter(({ rule }) => rule !== "duration"), ...checkDurations(path, ceiling)];
+    const own = [
+      ...violations.filter(({ rule }) => rule !== "duration"),
+      ...checkDurations(path, ceiling),
+    ];
     for (const { line, rule, message } of own.sort((one, other) => one.line - other.line)) {
       const entry = `${path}:${line} [${rule}] ${message}`;
       if (disabled.has(rule)) suppressed.push(`${entry} — reason (config: rules.disable)`);
@@ -143,19 +157,34 @@ function main(argv) {
     }
   }
 
-  const judgment = [...unchecked.map((path) => `${path}: not checked, it has no <style> block; read it by hand.`), ...JUDGMENT];
-  const section = (title, lines) => `## ${title}\n\n${lines.length ? lines.join("\n") : "(none)"}\n`;
-  console.log([section("Findings", findings), section("Suppressed", suppressed), section("Judgment", judgment)].join("\n"));
+  const judgment = [
+    ...unchecked.map((path) => `${path}: not checked, it has no <style> block; read it by hand.`),
+    ...JUDGMENT,
+  ];
+  const section = (title, lines) =>
+    `## ${title}\n\n${lines.length ? lines.join("\n") : "(none)"}\n`;
+  console.log(
+    [
+      section("Findings", findings),
+      section("Suppressed", suppressed),
+      section("Judgment", judgment),
+    ].join("\n"),
+  );
   return findings.length ? 1 : 0;
 }
 
 try {
   ({ globSync } = await import("node:fs"));
-  if (typeof globSync !== "function") throw new Error("fs.globSync is missing; this Node is too old.");
+  if (typeof globSync !== "function")
+    throw new Error("fs.globSync is missing; this Node is too old.");
   ({ check, checkFile } = await import("../vendor/check-css.mjs"));
   ({ parse: parseYaml } = await import(_pluginUrl("scripts/lib/yaml-subset.mjs").href));
   process.exitCode = main(process.argv.slice(2));
 } catch (error) {
-  console.error(error instanceof UsageError ? `${error.message}\n${USAGE}` : `review.mjs failed: ${error.stack ?? error}`);
+  console.error(
+    error instanceof UsageError
+      ? `${error.message}\n${USAGE}`
+      : `review.mjs failed: ${error.stack ?? error}`,
+  );
   process.exitCode = 2;
 }

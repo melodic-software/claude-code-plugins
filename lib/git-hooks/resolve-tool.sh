@@ -9,9 +9,42 @@ RT_ROOT=""
 RT__ARGMAX=24000
 
 rt__here="${BASH_SOURCE[0]%/*}"
-[[ -f "$rt__here/ecosystem-org-record.sh" ]] || rt__here="$rt__here/../../reference"
-[[ -d "$rt__here" ]] || rt__here="${rt__here%/reference}/docs/contracts/ecosystem-resolution"
-# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+if [[ ! -f "$rt__here/ecosystem-org-record.sh" ]]; then
+  if [[ -f "$rt__here/../../reference/ecosystem-org-record.sh" ]]; then
+    rt__here="$rt__here/../../reference"
+  else
+    rt__abs="$(cd "$rt__here" 2>/dev/null && pwd)"
+    rt__found=""
+    case "$rt__abs" in
+      */.git | */.git/*) ;;
+      */lib/git-hooks)
+        rt__parent=""
+        rt__prefix="${rt__abs%/lib/git-hooks}"
+        if [[ "$rt__prefix" == */plugins/* ]]; then
+          rt__tail="${rt__prefix##*/plugins/}"
+          [[ "$rt__tail" != */* ]] && rt__parent="${rt__prefix%/plugins/*}"
+        else
+          rt__parent="$rt__prefix"
+        fi
+        if [[ -n "$rt__parent" && -f "$rt__parent/lib/git-hooks/resolve-tool.sh" &&
+          (-f "$rt__parent/scripts/plugin-bundles.txt" || -d "$rt__parent/scripts/plugin-bundles.d" || "$rt__abs" == "$rt__parent/lib/git-hooks") &&
+          -f "$rt__parent/lib/ecosystem-org-record.sh" ]]; then
+          rt__found="$rt__parent/lib"
+        fi
+        unset rt__parent rt__prefix rt__tail
+        ;;
+      *) ;;
+    esac
+    if [[ -n "$rt__found" ]]; then
+      rt__here="$rt__found"
+    else
+      printf 'resolve-tool.sh: missing ecosystem-org-record.sh beside %s; reinstall or reassemble the plugin\n' "$rt__here" >&2
+      exit 1
+    fi
+    unset rt__abs rt__found
+  fi
+fi
+# shellcheck source=lib/ecosystem-org-record.sh
 . "$rt__here/ecosystem-org-record.sh" || exit 1
 
 rt__reset() {
@@ -221,16 +254,7 @@ rt_found() {
 
 rt_require() {
   rt_found "$RT_BIN" && return 0
-  if checks_skip_listed "$RT_TOOL"; then
-    printf 'SKIPPED: %s (missing)\n' "$RT_TOOL" >&2
-    return 1
-  fi
-  if checks_is_agent; then
-    printf 'FAIL: %s missing. Install: %s\n' "$RT_TOOL" "$RT_INSTALL" >&2
-    printf 'To skip only while %s is missing: git -c checks.skipmissing=%s %s ...\n' "$RT_TOOL" "$RT_TOOL" "$(checks_git_verb)" >&2
-    return 2
-  fi
-  printf 'NOTICE: %s missing, so this check did not run. Install: %s\n' "$RT_TOOL" "$RT_INSTALL" >&2
+  (checks_missing_tool "$RT_TOOL" "$RT_INSTALL") || return 2
   return 1
 }
 

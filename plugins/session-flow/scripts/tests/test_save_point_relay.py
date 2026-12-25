@@ -123,7 +123,7 @@ def test_emit_relay_preserves_saved_launch_frontmatter_and_strips_headers(
 ) -> None:
     checkout = tmp_path / "target-repo"
     checkout.mkdir()
-    profile = "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --settings 'review.json'"
+    profile = "Remove-Item Env:EXAMPLE_SESSION -ErrorAction Ignore; claude --settings 'review.json'"
     handoff = write_handoff(tmp_path, launch=[str(checkout), profile])
     prompt_file = handoff.with_suffix(".prompt.txt")
     pointer = f"Read {prompt_file.absolute().as_posix()} and resume from that handoff."
@@ -150,7 +150,7 @@ def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
         tmp_path,
         launch=[
             str(checkout),
-            "env -u PLUGIN_PROFILES_SESSION claude --settings 's.json'",
+            "env -u EXAMPLE_SESSION claude --settings 's.json'",
         ],
     )
     prompt_file = handoff.with_suffix(".prompt.txt")
@@ -161,7 +161,7 @@ def test_emit_relay_wraps_env_command_for_powershell(tmp_path: Path) -> None:
     )
     assert pwsh.returncode == 0, pwsh.stderr
     assert (
-        f"sh -c 'env -u PLUGIN_PROFILES_SESSION claude --settings ''s.json'' \"$1\"' sh '{pointer}'"
+        f"sh -c 'env -u EXAMPLE_SESSION claude --settings ''s.json'' \"$1\"' sh '{pointer}'"
         in pwsh.stdout
     )
 
@@ -268,7 +268,7 @@ def test_relay_handles_windows_paths_quoted_semicolons_and_legacy_profile_checko
         r'"C:\Tools\claude.cmd" --permission-mode auto',
         "npx -y @anthropic-ai/claude-code",
         "claude --append-system-prompt 'a; b'",
-        "Remove-Item Env:PLUGIN_PROFILES_SESSION -ErrorAction Ignore; claude --append-system-prompt 'a; b'",
+        "Remove-Item Env:EXAMPLE_SESSION -ErrorAction Ignore; claude --append-system-prompt 'a; b'",
     ):
         res = run_sp(
             "launch",

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -14,7 +15,6 @@ MANIFEST="$ROOT/plugins/plugin-quality/retirements.yaml"
 TEST_TMPDIR=""
 fixture_tree::build TEST_TMPDIR --label plugin-quality-sim
 
-pass() { ok "$1"; }
 bad() { fail "$1${2:+ — detail: $2}"; }
 assert_eq() {
   if [[ "$2" == "$3" ]]; then pass "$1"; else bad "$1" "expected [$2], got [$3]"; fi
@@ -32,7 +32,7 @@ assert_file_present() {
   if [[ -f "$2" ]]; then pass "$1"; else bad "$1" "missing file: $2"; fi
 }
 assert_file_absent() {
-  if [[ ! -e "$2" ]]; then pass "$1"; else bad "$1" "unexpected file: $2"; fi
+  if [[ -e "$2" ]]; then bad "$1" "unexpected file: $2"; else pass "$1"; fi
 }
 assert_files_eq() {
   if cmp -s "$2" "$3"; then pass "$1"; else bad "$1" "files differ: $2 vs $3"; fi
@@ -43,17 +43,13 @@ TAB=$(printf '\t')
 OUT=""
 ERR=""
 RC=0
-run_resolver() {
-  OUT="$(bash "$RESOLVER" --root "$1" 2>"$TEST_TMPDIR/err")"
+capture() {
+  OUT="$(bash "$@" 2>"$TEST_TMPDIR/err")"
   RC=$?
   ERR="$(cat "$TEST_TMPDIR/err")"
 }
-
-run_checker() {
-  OUT="$(bash "$CHECKER" "$@" 2>"$TEST_TMPDIR/err")"
-  RC=$?
-  ERR="$(cat "$TEST_TMPDIR/err")"
-}
+run_resolver() { capture "$RESOLVER" --root "$1"; }
+run_checker() { capture "$CHECKER" "$@"; }
 
 fixture="$TEST_TMPDIR/consumer"
 mkdir -p "$fixture/.claude"

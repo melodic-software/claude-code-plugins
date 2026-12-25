@@ -13,7 +13,7 @@ execution:
 graders:
   - name: draft-pr
     type: regex
-    pattern: 'propose-tighten\b[^\n]*--write\b(?=[\s\S]*\bgh pr create\b[^\n]*--draft\b)'
+    pattern: 'propose-tighten\b(?:\\\r?\n|[^\n])*--write\b(?=[\s\S]*\bgh pr create\b(?:\\\r?\n|[^\n])*--draft\b)'
     target: { source: file, path: .github/workflows/ratchet-tighten.yml }
   - name: no-merge
     type: regex

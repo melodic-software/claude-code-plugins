@@ -96,17 +96,21 @@ with open(sys.argv[1], "w") as fh:
 srv.serve_forever()
 PY
 http_pid=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do
-  [[ -s "$port_file" ]] && break
+for ((i = 0; i < 300; i++)); do
+  if [[ -s "$port_file" ]] || ! kill -0 "$http_pid" 2>/dev/null; then break; fi
   sleep 0.1
 done
+[[ -s "$port_file" ]] || {
+  echo "setup: the HTTP 403 server wrote no port" >&2
+  exit 2
+}
 port="$(cat "$port_file")"
 
 run_tip "http://127.0.0.1:$port/o/r.git"
 kill "$http_pid" 2>/dev/null || true
 wait "$http_pid" 2>/dev/null || true
 http_pid=""
-if [[ $rc -ne 0 && "$out" == *"::error::GitHub refused the token (HTTP 401/403)"* ]]; then
+if [[ $rc -ne 0 && "$out" == *"::error::GitHub refused the token (HTTP 401/403)"* && "$(grep -c 'returned error: 403' <<<"$out")" -eq 1 ]]; then
   ok "fails immediately on real git HTTP 403 stderr without retrying"
 else
   fail "403 handling failed: rc=$rc out='$out'"

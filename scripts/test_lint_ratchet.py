@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: .github/requirements-pyright.txt
-# test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh
+# test-scope: scripts/pre-pr-check.sh scripts/lib/gate-entry.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk scripts/lib/pre-pr-parity.sh scripts/lib/shell-portability-scope.sh scripts/lib/changed-files.sh scripts/lib/plugin-bundle-manifests.sh
 from __future__ import annotations
 
 import importlib.util
@@ -436,7 +436,12 @@ class PyrightAgainstBaseTest(unittest.TestCase):
             "scripts/pre-pr-check.sh",
             "scripts/lib/changed-files.sh",
             "scripts/lib/gate-entry.sh",
+            "scripts/lib/plugin-bundle-manifests.sh",
             "scripts/lib/standards-cache.sh",
+            *(
+                path.relative_to(REPO_ROOT).as_posix()
+                for path in REPO_ROOT.glob("scripts/lib/standards-cache-*.awk")
+            ),
             "scripts/lib/pre-pr-parity.sh",
             "scripts/lib/shell-portability-scope.sh",
         )

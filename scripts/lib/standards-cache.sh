@@ -1,5 +1,13 @@
 #!/usr/bin/env bash
 
+_standards_cache_dir="$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}" && pwd)" || return 1
+for _standards_cache_program in remotes hook-jobs glob-to-ere; do
+  [[ -f "$_standards_cache_dir/standards-cache-$_standards_cache_program.awk" ]] || {
+    echo "standards-cache.sh: standards-cache-$_standards_cache_program.awk is missing beside it. Fix: restore the file from Git. Not a fix: skipping the check that reads it." >&2
+    return 1
+  }
+done
+
 standards_cache::has_path() {
   local dir="$1" req="${2:-}"
   [[ -n "$dir" && -d "$dir" ]] || return 1
@@ -36,45 +44,7 @@ standards_cache::dir() {
 standards_cache::remotes() {
   local yml="$1"
   [[ -f "$yml" ]] || return 0
-  awk '
-    function scalar(v) {
-      sub(/(^|[ \t]+)#.*/, "", v)
-      gsub(/^["\047]|["\047][ \t]*$/, "", v)
-      return v
-    }
-    function value(line) { sub(/^[^:]*:[ \t]*/, "", line); return scalar(line) }
-    function flush(i) {
-      if (in_item && !n) print url "\037"
-      for (i = 1; i <= n; i++) print url "\037" cfg[i]
-      in_item = 0; in_cfgs = 0; url = ""; n = 0
-    }
-    /^[ \t]*(#|$)/ { next }
-    /^[^ \t-]/ {
-      flush()
-      in_remotes = /^remotes:/
-      item_ind = -1
-      if (in_remotes && value($0) != "") print "\037"
-      next
-    }
-    !in_remotes { next }
-    /^[ \t]*-[ \t]/ {
-      match($0, /^[ \t]*/)
-      if (item_ind >= 0 && RLENGTH > item_ind) {
-        if (!in_cfgs) next
-        v = $0
-        sub(/^[ \t]*-[ \t]+/, "", v)
-        cfg[++n] = scalar(v)
-        next
-      }
-      flush()
-      in_item = 1
-      item_ind = RLENGTH
-      sub(/-/, " ")
-    }
-    /^[ \t]+git_url:/ { url = value($0) }
-    /^[ \t]+[a-z_]+:/ { in_cfgs = /^[ \t]+configs:/ }
-    END { flush() }
-  ' "$yml"
+  awk -f "$_standards_cache_dir/standards-cache-remotes.awk" "$yml"
 }
 
 _standards_cache_repo='melodic-software/standards'
@@ -106,96 +76,11 @@ standards_cache::exclude_tags() {
 }
 
 standards_cache::hook_jobs() {
-  awk -v cfg="$1" '
-    function flush() {
-      if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped, gpar, args, globs, excludes
-      name = ""; runner = ""; kind = ""; val = ""; args = ""; globs = ""; excludes = ""
-    }
-    function value(line) { sub(/^[^:]*:[ \t]*/, "", line); sub(/[ \t]+#.*/, "", line); gsub(/^["\047]|["\047][ \t]*$/, "", line); return line }
-    BEGIN { gind = -1; piped = 0; gpar = 0; in_list = "" }
-    /^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; gpar = 0; in_list = ""; next }
-    ev != "pre-commit" && ev != "pre-push" { next }
-    /^[ \t]*(#|$)/ { next }
-    in_list != "" {
-      match($0, /^[ \t]*/)
-      if (RLENGTH >= list_ind && $0 ~ /^[ \t]*-[ \t]+/) {
-        v = $0
-        sub(/^[ \t]*-[ \t]+/, "", v)
-        sub(/[ \t]+#.*/, "", v)
-        gsub(/^["\047]|["\047][ \t]*$/, "", v)
-        if (in_list == "glob" && v != "") globs = (globs == "" ? v : globs "\036" v)
-        else if (in_list == "exclude" && v != "") excludes = (excludes == "" ? v : excludes "\036" v)
-        next
-      }
-      in_list = ""
-    }
-    /^[ \t]*-[ \t]/ {
-      flush(); match($0, /^[ \t]*/); item = RLENGTH
-      if (gind >= 0 && item <= gind) { gind = -1; piped = 0; gpar = 0 }
-      sub(/-/, " ")
-    }
-    /^[ \t]+group:/ { gname = name; gind = item; piped = 0; gpar = 0; name = ""; next }
-    /^[ \t]+piped:[ \t]*true/ { if (gind >= 0) piped = 1; next }
-    /^[ \t]+parallel:[ \t]*true/ { if (gind >= 0) gpar = 1; next }
-    /^[ \t]+(tags|glob|exclude|skip):/ {
-      match($0, /^[ \t]*/); list_ind = RLENGTH
-      k = $0; sub(/^[ \t]+/, "", k); sub(/:.*/, "", k)
-      v = value($0)
-      if (v == "") { in_list = k }
-      else if (k == "glob") { globs = (globs == "" ? v : globs "\036" v) }
-      else if (k == "exclude") { excludes = (excludes == "" ? v : excludes "\036" v) }
-      next
-    }
-    /^[ \t]+name:/ { name = value($0); next }
-    /^[ \t]+runner:/ { runner = value($0); next }
-    /^[ \t]+args:/ { args = value($0); next }
-    /^[ \t]+(script|run):/ { kind = ($0 ~ /^[ \t]+script:/ ? "script" : "run"); val = value($0); next }
-    END { flush() }
-  ' "$2"
+  awk -v cfg="$1" -f "$_standards_cache_dir/standards-cache-hook-jobs.awk" "$2"
 }
 
 standards_cache::glob_to_ere() {
-  awk -v g="$1" '
-  function closes(i,   d) {
-    for (; i <= n; i++) {
-      if (substr(g, i, 1) == "{") d++
-      else if (substr(g, i, 1) == "}" && --d == 0) return 1
-    }
-    return 0
-  }
-  BEGIN {
-    out = "^"
-    n = length(g)
-    i = 1
-    while (i <= n) {
-      if (substr(g, i, 3) == "**/") {
-        out = out "(.*/)?"
-        i += 3
-      } else if (substr(g, i, 2) == "**") {
-        out = out ".*"
-        i += 2
-      } else {
-        c = substr(g, i, 1)
-        if (c == "*") out = out "[^/]*"
-        else if (c == "?") out = out "[^/]"
-        else if (c == "{") {
-          if (closes(i)) { out = out "("; open++ }
-          else out = out "\\{"
-        } else if (open && c == "}") {
-          out = out ")"
-          open--
-        } else if (open && c == ",") {
-          out = out "|"
-        } else if (index(".()+^$|\\[]", c) > 0) {
-          out = out "\\" c
-        } else {
-          out = out c
-        }
-        i++
-      }
-    }
-    print out "$"
-  }'
+  awk -v g="$1" -f "$_standards_cache_dir/standards-cache-glob-to-ere.awk"
 }
 
 standards_cache::_globs_to_res() {

@@ -112,7 +112,9 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
   }
   writeFileSync(join(dir, "api-budget.bash"), apiBudget);
 
-  const workItemsYaml = gitShow(cwd, `${baseSha}:docs/conventions/work-items.yaml`);
+  const workItemsYaml =
+    gitShow(cwd, `${baseSha}:config/work-items.yaml`) ??
+    gitShow(cwd, `${baseSha}:docs/conventions/work-items.yaml`);
   if (workItemsYaml !== null) {
     const workItemsPath = join(dir, "work-items.yaml");
     writeFileSync(workItemsPath, workItemsYaml);
@@ -120,7 +122,9 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     writeFileSync(join(dir, "tracker.json"), trackerJson ?? "unreadable\n");
   }
 
-  const pipelineYaml = gitShow(cwd, `${baseSha}:docs/conventions/pr-pipeline.yaml`);
+  const pipelineYaml =
+    gitShow(cwd, `${baseSha}:config/pr-pipeline.yaml`) ??
+    gitShow(cwd, `${baseSha}:docs/conventions/pr-pipeline.yaml`);
   if (pipelineYaml !== null) {
     writePipelineSwitches(dir, pipelineYaml);
   }

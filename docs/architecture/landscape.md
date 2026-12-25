@@ -38,22 +38,22 @@ C4Context
   Rel(melodic_software_claude_code_plugins, melodic_software__github, "cites (4)")
   Rel(melodic_software_claude_code_plugins, melodic_software_architecture, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (416)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (415)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_dotfiles, "cites (7)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_dotfiles, "cites (2)")
   Rel(melodic_software_claude_code_plugins, melodic_software_github_iac, "cites (10)")
   Rel(melodic_software_claude_code_plugins, melodic_software_mcp_servers, "cites (31)")
   Rel(melodic_software_claude_code_plugins, melodic_software_medley, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_provisioning, "cites (3)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (206)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (253)")
   Rel(melodic_software_claude_code_plugins, actions_cache, "uses-workflow (50)")
   Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (64)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (279)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (281)")
 ```
 
-197 external repositories are referenced but not drawn; the record carries
+195 external repositories are referenced but not drawn; the record carries
 every one of them.
 
 ## Annotations

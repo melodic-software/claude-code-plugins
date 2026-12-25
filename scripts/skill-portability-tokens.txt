@@ -19,7 +19,10 @@
 #
 # Format: blank lines and lines beginning with `#` are ignored; every other line
 # is an ERE pattern (leading/trailing whitespace trimmed). Labels live in the
-# comment above each pattern, never on the pattern line.
+# comment above each pattern, never on the pattern line. A line of the form
+# `token-class: <name>` after the `#` sets the class of the patterns below it, up
+# to the next such line. The class (branch, architecture, ecosystem) selects the
+# guards in scripts/lib/skill-portability-scan.awk; any other name has none.
 #
 # Escaping a legitimate hit (all three are comments the reviewer sees in the diff,
 # never a frontmatter field — see the script header for detection detail):
@@ -35,6 +38,7 @@
 # branch instead of resolving it (symbolic-ref / merge-base / origin/HEAD, with
 # origin/main only as a documented last-resort fallback — those detection-ladder
 # uses are auto-recognized as guarded).
+# token-class: branch
 origin/(main|master)
 
 # Architecture-vocabulary hardcode (#714, Stage 3 of the stack/ecosystem class):
@@ -53,23 +57,25 @@ origin/(main|master)
 # the placeholder-plus-illustration shape the ecosystem guard recognizes. Those
 # two are the whole escape set for this token — a `${user_config.*}` read is NOT
 # one of them, because an unrelated setting read on the line parameterizes
-# nothing about the architecture (see is_architecture_pattern in
-# check-skill-portability.sh).
+# nothing about the architecture (see is_guarded in
+# scripts/lib/skill-portability-scan.awk).
 #
 # Phrase-delimited with the explicit `[^a-zA-Z0-9_]` boundaries this file already
 # uses for `.NET` and `C#`, never `\b` (which is the POSIX trap described below).
 # Being multi-word does not make the phrase self-delimiting: the boundaries are
 # what keep `UnClean Architecture` from matching on the left and `Clean Archive`
 # from matching where the optional suffix stops short on the right.
+# token-class: architecture
 (^|[^a-zA-Z0-9_])Clean Arch(itecture)?([^a-zA-Z0-9_]|$)
 
 # Ecosystem specifics in model-read text (skills, agents, plugin reference and
 # context files; executed .sh adapters stay exempt). Resolve
 # language, framework, tool, and library choices from the consumer repository
 # through the ecosystem-resolution contract
-# (docs/contracts/ecosystem-resolution/README.md). Surviving specifics kept
+# (lib/references/ecosystem-resolution-overview.md). Surviving specifics kept
 # under its "What may name an ecosystem" section carry `portability-ok: <rule id and reason>`
 # at the site or `portability-scope: <reason>` on a declared-ecosystem file.
+# token-class: ecosystem
 [Dd]otnet
 (^|[^a-zA-Z0-9_])\.NET([^a-zA-Z0-9_]|$)
 \.csproj
@@ -92,6 +98,7 @@ origin/(main|master)
 (^|[^a-zA-Z0-9_])Dapper([^a-zA-Z0-9_]|$)
 
 # --- STAGED (commented until the class is proven clean against the corpus) ---
+# token-class: none
 #
 # Every staged entry carries a MEASURED residue (`--all` hit and file counts at
 # the recorded commit, scored through the gate itself so guards, per-site
@@ -102,10 +109,10 @@ origin/(main|master)
 # Before enabling ANY staged class below, beyond the corpus audit:
 #   - Audit and EXTEND `is_guarded()` in scripts/lib/skill-portability-scan.awk with the
 #     markers the new class legitimately needs. Markers are CLASS-SCOPED — the
-#     function receives the matched pattern, so the branch class's
+#     function receives the class of the matched pattern, so the branch class's
 #     symbolic-ref / merge-base / origin/HEAD evidence never excuses a
 #     different class's coupling that happens to share a line. Add markers
-#     under the new class's own pattern test, never by widening the branch
+#     under the new class's own test, never by widening the branch
 #     class's. A class that genuinely needs optional-dependency presence
 #     signals (e.g. "useful if using .NET — requires dotnet CLI") must add its
 #     own class-scoped markers; a generic `if using` / `when present` must

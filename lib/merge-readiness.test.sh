@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json
+# test-scope: plugins/guardrails/hooks/merge-guard-fixtures.sh plugins/guardrails/hooks/guardrails-test-helpers.sh lib/merge-hold-labels.json lib/merge-guard-option.mjs lib/plugin-options.mjs plugins/guardrails/hooks/merge-guard.sh plugins/guardrails/.claude-plugin/plugin.json plugins/source-control/skills/pull-request/scripts/merge-readiness.sh plugins/guardrails/hooks/fixtures/check-runs-ci-status.json plugins/guardrails/hooks/fixtures/reviews-page1.json plugins/guardrails/hooks/fixtures/reviews-page2.json plugins/guardrails/hooks/fixtures/pr-verify-index-sha-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run-artifacts.json plugins/guardrails/hooks/fixtures/pr-verify-fail-run.json plugins/guardrails/hooks/fixtures/pr-require-checks-runs.json plugins/guardrails/hooks/fixtures/pr-require-checks-jobs.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/fixtures/status-api.json plugins/guardrails/hooks/fixtures/annotations-ci-status-held.json plugins/guardrails/hooks/fixtures/pull-open.json scripts/plugin-bundles.d/contracts.txt
 
 set -uo pipefail
 
@@ -86,7 +86,7 @@ for shape in \
   printf '%b' "${shape#*|}" >"$FIX/contents_work-items.yaml"
   check acme/widgets 42
   assert_eq "${shape%%|*} for merge_hold_labels -> BLOCKED hold-label" "1 BLOCKED hold-label" "$RC $(head -n 1 <<<"$OUT")"
-  assert_contains "${shape%%|*} for merge_hold_labels -> names the setting" "$OUT" "Correct tracker.config.merge_hold_labels in docs/conventions/work-items.yaml"
+  assert_contains "${shape%%|*} for merge_hold_labels -> names the setting" "$OUT" "Correct tracker.config.merge_hold_labels in config/work-items.yaml"
 done
 run "a merge_hold_labels that is no list -> the guardrails hook refuses the merge" 'gh pr merge 42' 2
 assert_contains "a merge_hold_labels that is no list -> the hook names the setting" "$ERR" "tracker.config.merge_hold_labels"
@@ -110,7 +110,7 @@ rm -f "$FIX/contents_binding_error"
 printf 'tracker:\n  config: [\n' >"$FIX/contents_work-items.yaml"
 check acme/widgets 42
 assert_eq "a binding outside the YAML subset -> BLOCKED hold-label" "1 BLOCKED hold-label" "$RC $(head -n 1 <<<"$OUT")"
-assert_contains "a binding outside the YAML subset -> names the line and the file" "$OUT" "line 2 of the tracker binding, docs/conventions/work-items.yaml"
+assert_contains "a binding outside the YAML subset -> names the line and the file" "$OUT" "line 2 of the tracker binding, config/work-items.yaml"
 assert_contains "a binding outside the YAML subset -> says who merges the correction" "$OUT" "a person merges that one on GitHub"
 printf '%b' "$list_key {a: on hold}\n" >"$FIX/contents_work-items.yaml"
 pr_json '["do-not-merge"]'
@@ -664,6 +664,19 @@ assert_exit "a live cool-down -> UNCHECKED, never READY" 3 "$RC"
 assert_contains "a live cool-down -> reads as a rate limit to retry later" "$OUT" "GitHub rate limit, retry after the cool-down"
 assert_eq "a live cool-down -> gh is not called" "" "$(cat "$REC/args")"
 ENVS=()
+
+scenario none none green green
+touch "$FIX/contents_legacy_only"
+printf 'tracker:\n  config:\n    merge_hold_labels:\n      - release-freeze\n' >"$FIX/contents_work-items.yaml"
+jq '.labels += [{"name":"release-freeze"}]' "$FIX/pr.json" >"$FIX/pr.tmp" && mv "$FIX/pr.tmp" "$FIX/pr.json"
+check acme/widgets 42
+assert_exit "legacy docs/conventions/work-items.yaml hold label -> BLOCKED" 1 "$RC"
+assert_contains "legacy docs/conventions/work-items.yaml -> BLOCKED hold-label" "$OUT" "BLOCKED hold-label"
+printf 'tracker:\n  config:\n    merge_hold_labels: [unclosed\n' >"$FIX/contents_work-items.yaml"
+check acme/widgets 42
+assert_exit "legacy docs/conventions/work-items.yaml parse error -> BLOCKED" 1 "$RC"
+assert_contains "legacy parse error names docs/conventions/work-items.yaml" "$OUT" "docs/conventions/work-items.yaml"
+rm -f "$FIX/contents_legacy_only" "$FIX/contents_work-items.yaml"
 
 echo
 # shellcheck disable=SC2154 # false-positive: PASS and FAIL are the guardrails test helpers' counters

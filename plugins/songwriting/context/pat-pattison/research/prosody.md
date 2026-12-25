@@ -1328,9 +1328,9 @@ words, and breaks the listener's parse of the meaning.
   uses "greedy" here for stressed syllables in unstressed positions only.
 - **Lyric against a model lyric**: matching verse two to verse one. Here the
   term originates in *Essential Guide to Lyric Form and Structure* (1991)
-  Chapter 3, as the "too hot" failure. Chapter 3's opposite error is not a
-  stress problem at all. It is "too cold," a line whose stresses land correctly
-  but whose important positions carry semantically empty words. See
+  Chapter 3, as the "too hot" failure. Chapter 3's opposite error is
+  "too cold," a line whose important positions carry semantically empty words.
+  Its stresses can all land correctly, so a stress check may miss it. See
   [meter](meter.md) "Goldilocks pattern matching."
 
 Name the fault you found. A stress fault is rescanned, or re-set against the
@@ -1410,9 +1410,9 @@ Oh give me peace at last
 Read the mechanism off lines one, two and four, where it is unambiguous: `deep`
 and `hold` sit in unstressed slots of the triple pattern; `heart` and `born` do
 the same in phrase two; `God` occupies the unstressed pickup of the closing
-duple. The too-cold version's failure is the opposite kind: its stresses land
-where the model put them, but auxiliaries and filler occupy the strong
-positions.
+duple. The too-cold version's failure is the opposite kind: auxiliaries and
+filler occupy the strong positions. Its stresses land where the model put them
+in lines two and four only.
 
 Causes:
 

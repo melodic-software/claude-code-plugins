@@ -64,9 +64,9 @@ lines, and the hook below confines its fetches. The
 workflow returns findings and, for the defaults, a proposed diff; applying any
 of it is a reviewed edit.
 
-The `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
-each reads untrusted pages and follows only the prompt its workflow gives it,
-so all four opt out of the CLAUDE.md instruction hierarchy. The pointer sits
+The `board-reader`, `docs-fetcher`, `drift-checker`, `registry-fetcher` and `registry-judge` definitions set `omitClaudeMd: true`:
+each reads untrusted pages and follows only the prompt its workflow or skill gives it,
+so all five opt out of the CLAUDE.md instruction hierarchy. The pointer sits
 here, not in the agent bodies, so none spends a fetch on it.
 
 - **Pointer**: when you need what the field drops and what still loads, fetch
@@ -195,7 +195,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

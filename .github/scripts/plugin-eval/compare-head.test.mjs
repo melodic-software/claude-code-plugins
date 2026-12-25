@@ -1,27 +1,47 @@
-// test-scope: .github/actions/log-api-budget/rate-guard.vectors.json .github/actions/log-api-budget/api-budget.bash
+// test-scope: .github/actions/log-api-budget/rate-guard.vectors.json .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { apiBudgetEnv } from "../lib/api-budget-library.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
 
 const SCRIPT = join(dirname(fileURLToPath(import.meta.url)), "compare-head.sh");
-const PULL = JSON.parse(readFileSync(new URL("fixtures/captured-held-pull.json", import.meta.url), "utf8"));
-const CAPTURED_HEADERS = readFileSync(new URL("fixtures/captured-pull-200.headers", import.meta.url), "utf8");
-const VECTORS = JSON.parse(readFileSync(new URL("../../actions/log-api-budget/rate-guard.vectors.json", import.meta.url), "utf8"));
+const PULL = JSON.parse(
+  readFileSync(new URL("fixtures/captured-held-pull.json", import.meta.url), "utf8"),
+);
+const CAPTURED_HEADERS = readFileSync(
+  new URL("fixtures/captured-pull-200.headers", import.meta.url),
+  "utf8",
+);
+const VECTORS = JSON.parse(
+  readFileSync(
+    new URL("../../actions/log-api-budget/rate-guard.vectors.json", import.meta.url),
+    "utf8",
+  ),
+);
 const REPO = PULL.head.repo.full_name;
 const HEAD = PULL.head.sha;
 const API_BUDGET = await apiBudgetEnv();
 
-const STATUS_TEXT = { 200: "OK", 403: "Forbidden", 429: "Too Many Requests", 502: "Bad Gateway", 503: "Service Unavailable", 504: "Gateway Timeout" };
+const STATUS_TEXT = {
+  200: "OK",
+  403: "Forbidden",
+  429: "Too Many Requests",
+  502: "Bad Gateway",
+  503: "Service Unavailable",
+  504: "Gateway Timeout",
+};
 
 function formatGhApiResponse({ status = 200, headers = {}, body = "" }) {
   const [statusLine, ...rest] = CAPTURED_HEADERS.split("\n");
   const proto = statusLine.split(" ")[0];
-  const overrides = new Map(Object.entries(headers).map(([k, v]) => [k.toLowerCase(), [k, String(v)]]));
+  const overrides = new Map(
+    Object.entries(headers).map(([k, v]) => [k.toLowerCase(), [k, String(v)]]),
+  );
   const kept = [];
   for (const raw of rest) {
     const line = raw.replace(/\r$/, "");
@@ -169,14 +189,25 @@ exit 2
 function runAttempts(work, attempts, env) {
   const { stub, countFile } = writeAttemptStub(work, attempts);
   const sleepLog = join(work, "sleep.log");
-  const res = runScript({ STUB_SCRIPT: stub, STUB_CLOCK_FILE: initClock(work), STUB_SLEEP_LOG: sleepLog, ...env });
+  const res = runScript({
+    STUB_SCRIPT: stub,
+    STUB_CLOCK_FILE: initClock(work),
+    STUB_SLEEP_LOG: sleepLog,
+    ...env,
+  });
   return { res, countFile, sleepLog };
 }
 
 function primaryLimit(reset, stderrName) {
-  const primary = vectorByName("primary 403: remaining 0 stops the resource until x-ratelimit-reset");
+  const primary = vectorByName(
+    "primary 403: remaining 0 stops the resource until x-ratelimit-reset",
+  );
   return {
-    stdout: formatGhApiResponse({ status: primary.status, headers: { ...primary.headers, "x-ratelimit-reset": String(reset) }, body: primary.body }),
+    stdout: formatGhApiResponse({
+      status: primary.status,
+      headers: { ...primary.headers, "x-ratelimit-reset": String(reset) },
+      body: primary.body,
+    }),
     stderr: stderrByName(stderrName),
     exitCode: 1,
   };
@@ -184,7 +215,11 @@ function primaryLimit(reset, stderrName) {
 
 function recovered(reset) {
   return {
-    stdout: formatGhApiResponse({ status: 200, headers: { "x-ratelimit-remaining": "4999", "x-ratelimit-reset": String(reset + 3600) }, body: PULL }),
+    stdout: formatGhApiResponse({
+      status: 200,
+      headers: { "x-ratelimit-remaining": "4999", "x-ratelimit-reset": String(reset + 3600) },
+      body: PULL,
+    }),
     stderr: "",
     exitCode: 0,
   };
@@ -199,7 +234,10 @@ test("an open pull request from this repository into the default branch at the d
 test("a head that moved, a closed pull request, a fork, another base, or a failed read does not stand", () => {
   assert.equal(runScript({}, makePull({ head: { sha: "b".repeat(40) } })).status, 1);
   assert.equal(runScript({}, makePull({ state: "closed" })).status, 1);
-  assert.equal(runScript({}, makePull({ head: { repo: { full_name: "someone/fork" } } })).status, 1);
+  assert.equal(
+    runScript({}, makePull({ head: { repo: { full_name: "someone/fork" } } })).status,
+    1,
+  );
   assert.equal(runScript({}, makePull({ base: { ref: "release" } })).status, 1);
   assert.equal(runScript({ STUB_FAIL: "1" }).status, 1);
   assert.equal(runScript({ HEAD_SHA: "short" }).status, 1);
@@ -210,74 +248,143 @@ test("with REQUIRE_HOLD a pull request stands while draft or while the do-not-me
   const label = PULL.labels.find(({ name }) => name === "do-not-merge");
   const status = (overrides = {}, extra = {}) => runScript(extra, makePull(overrides)).status;
   assert.equal(status({ labels: PULL.labels }, { REQUIRE_HOLD: "true" }), 0);
-  assert.equal(status({ labels: [{ ...label, name: "needs-human" }, label] }, { REQUIRE_HOLD: "true" }), 0);
-  assert.equal(status({ draft: true, labels: [] }, { REQUIRE_HOLD: "true" }), 0, "a draft pull request needs no redundant do-not-merge label");
+  assert.equal(
+    status({ labels: [{ ...label, name: "needs-human" }, label] }, { REQUIRE_HOLD: "true" }),
+    0,
+  );
+  assert.equal(
+    status({ draft: true, labels: [] }, { REQUIRE_HOLD: "true" }),
+    0,
+    "a draft pull request needs no redundant do-not-merge label",
+  );
   assert.equal(status({ draft: false, labels: [] }, { REQUIRE_HOLD: "true" }), 1);
   assert.equal(status({ labels: [] }, { REQUIRE_HOLD: "true" }), 1);
   assert.equal(
-    status({ draft: false, labels: [{ ...label, name: "needs-human" }, { ...label, name: "do-not-merge-later" }] }, { REQUIRE_HOLD: "true" }),
+    status(
+      {
+        draft: false,
+        labels: [
+          { ...label, name: "needs-human" },
+          { ...label, name: "do-not-merge-later" },
+        ],
+      },
+      { REQUIRE_HOLD: "true" },
+    ),
     1,
   );
-  assert.equal(status({ draft: false, labels: [] }), 0, "the record step's head check does not read the hold");
+  assert.equal(
+    status({ draft: false, labels: [] }),
+    0,
+    "the record step's head check does not read the hold",
+  );
 });
 
 test("a rate-limited head read whose reset fits inside MAX_WAIT_SECONDS waits and retries once", () => {
   const reset = BASE_NOW + 12;
   const resetIso = new Date(reset * 1000).toISOString().replace(".000Z", "Z");
-  const { res, countFile, sleepLog } = runAttempts(tempDir("compare-head-wait-"), [primaryLimit(reset, "gh: a primary limit"), recovered(reset)], { MAX_WAIT_SECONDS: "60" });
+  const { res, countFile, sleepLog } = runAttempts(
+    tempDir("compare-head-wait-"),
+    [primaryLimit(reset, "gh: a primary limit"), recovered(reset)],
+    { MAX_WAIT_SECONDS: "60" },
+  );
   assert.equal(res.status, 0, res.stdout + res.stderr);
   assert.equal(readFileSync(countFile, "utf8"), "2");
-  assert.match(res.stdout, new RegExp(`::notice::pull request #7 head read hit GitHub's rate limit; waiting 13s until ${resetIso} before retrying once`));
+  assert.match(
+    res.stdout,
+    new RegExp(
+      `::notice::pull request #7 head read hit GitHub's rate limit; waiting 13s until ${resetIso} before retrying once`,
+    ),
+  );
   assert.equal(readFileSync(sleepLog, "utf8").trim(), "13");
 });
 
 test("a rate-limited head read whose reset exceeds MAX_WAIT_SECONDS fails immediately naming the reset time", () => {
   const reset = BASE_NOW + 900;
   const resetIso = new Date(reset * 1000).toISOString().replace(".000Z", "Z");
-  const { res, sleepLog } = runAttempts(tempDir("compare-head-exceed-"), [primaryLimit(reset, "gh: a primary limit with GitHub's support and terms text (run 39906176584)")], { MAX_WAIT_SECONDS: "180" });
+  const { res, sleepLog } = runAttempts(
+    tempDir("compare-head-exceed-"),
+    [
+      primaryLimit(
+        reset,
+        "gh: a primary limit with GitHub's support and terms text (run 39906176584)",
+      ),
+    ],
+    { MAX_WAIT_SECONDS: "180" },
+  );
   assert.equal(res.status, 1);
   assert.equal(existsSync(sleepLog), false, "must not sleep when reset exceeds MAX_WAIT_SECONDS");
-  assert.match(res.stdout, new RegExp(`::error::pull request #7 head read hit GitHub's rate limit; resets at ${resetIso} \\(in 901s, exceeding the 180s wait budget\\)`));
+  assert.match(
+    res.stdout,
+    new RegExp(
+      `::error::pull request #7 head read hit GitHub's rate limit; resets at ${resetIso} \\(in 901s, exceeding the 180s wait budget\\)`,
+    ),
+  );
 });
 
 test("a secondary rate limit with retry-after waits once and fails naming the reset time if the retry is still limited", () => {
-  const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
+  const secondary = vectorByName(
+    "secondary 403 with retry-after stops every pool for retry-after seconds",
+  );
   const attempt = {
-    stdout: formatGhApiResponse({ status: secondary.status, headers: { ...secondary.headers, "retry-after": "15" }, body: secondary.body }),
+    stdout: formatGhApiResponse({
+      status: secondary.status,
+      headers: { ...secondary.headers, "retry-after": "15" },
+      body: secondary.body,
+    }),
     stderr: stderrByName("gh: a secondary limit"),
     exitCode: 1,
   };
-  const { res, countFile, sleepLog } = runAttempts(tempDir("compare-head-retry-"), [attempt, attempt], { MAX_WAIT_SECONDS: "60" });
+  const { res, countFile, sleepLog } = runAttempts(
+    tempDir("compare-head-retry-"),
+    [attempt, attempt],
+    { MAX_WAIT_SECONDS: "60" },
+  );
   assert.equal(res.status, 1);
   assert.equal(readFileSync(countFile, "utf8"), "2", "retries once and never loops");
   assert.equal(readFileSync(sleepLog, "utf8").trim(), "16");
-  assert.match(res.stdout, /::error::pull request #7 head read still hit GitHub's rate limit after waiting; resets at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/);
+  assert.match(
+    res.stdout,
+    /::error::pull request #7 head read still hit GitHub's rate limit after waiting; resets at \d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z/,
+  );
 });
 
 test("a secondary rate limit with no retry-after does not confuse the primary reset header for its reset time", () => {
   const reset = BASE_NOW + 10;
-  const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
+  const secondary = vectorByName(
+    "secondary 403 with retry-after stops every pool for retry-after seconds",
+  );
   const { "retry-after": _dropped, ...headersWithoutRetryAfter } = secondary.headers;
-  const { res, sleepLog } = runAttempts(tempDir("compare-head-no-ra-"), [
-    {
-      stdout: formatGhApiResponse({
-        status: secondary.status,
-        headers: { ...headersWithoutRetryAfter, "x-ratelimit-reset": String(reset) },
-        body: secondary.body,
-      }),
-      stderr: stderrByName("gh: a secondary limit"),
-      exitCode: 1,
-    },
-  ], { MAX_WAIT_SECONDS: "60" });
+  const { res, sleepLog } = runAttempts(
+    tempDir("compare-head-no-ra-"),
+    [
+      {
+        stdout: formatGhApiResponse({
+          status: secondary.status,
+          headers: { ...headersWithoutRetryAfter, "x-ratelimit-reset": String(reset) },
+          body: secondary.body,
+        }),
+        stderr: stderrByName("gh: a secondary limit"),
+        exitCode: 1,
+      },
+    ],
+    { MAX_WAIT_SECONDS: "60" },
+  );
   assert.equal(res.status, 1);
   assert.equal(existsSync(sleepLog), false);
-  assert.match(res.stdout, /::error::pull request #7 head read hit GitHub's rate limit with no reset time header/);
+  assert.match(
+    res.stdout,
+    /::error::pull request #7 head read hit GitHub's rate limit with no reset time header/,
+  );
 });
 
 test("with api-budget.bash active via RUNNER_TEMP, waiting past x-ratelimit-reset clears the stop and lets the retry succeed", () => {
   const work = tempDir("compare-head-budget-");
   const reset = BASE_NOW + 12;
-  const { res, countFile, sleepLog } = runAttempts(work, [primaryLimit(reset, "gh: a primary limit"), recovered(reset)], { RUNNER_TEMP: work, ...API_BUDGET, MAX_WAIT_SECONDS: "60" });
+  const { res, countFile, sleepLog } = runAttempts(
+    work,
+    [primaryLimit(reset, "gh: a primary limit"), recovered(reset)],
+    { RUNNER_TEMP: work, ...API_BUDGET, MAX_WAIT_SECONDS: "60" },
+  );
   assert.equal(res.status, 0, res.stdout + res.stderr);
   assert.equal(readFileSync(countFile, "utf8"), "2");
   assert.equal(readFileSync(sleepLog, "utf8").trim(), "13");
@@ -285,11 +392,23 @@ test("with api-budget.bash active via RUNNER_TEMP, waiting past x-ratelimit-rese
 });
 
 test("transient HTTP 502/503/504 head reads retry up to twice with backoff and succeed when GitHub recovers", () => {
-  const { res, countFile, sleepLog } = runAttempts(tempDir("compare-head-504-ok-"), [
-    { stdout: formatGhApiResponse({ status: 504, body: "<html>504</html>" }), stderr: "gh: 504 Gateway Timeout", exitCode: 1 },
-    { stdout: formatGhApiResponse({ status: 502, body: "<html>502</html>" }), stderr: "gh: 502 Bad Gateway", exitCode: 1 },
-    { stdout: formatGhApiResponse({ status: 200, body: PULL }), stderr: "", exitCode: 0 },
-  ], { MAX_WAIT_SECONDS: "60" });
+  const { res, countFile, sleepLog } = runAttempts(
+    tempDir("compare-head-504-ok-"),
+    [
+      {
+        stdout: formatGhApiResponse({ status: 504, body: "<html>504</html>" }),
+        stderr: "gh: 504 Gateway Timeout",
+        exitCode: 1,
+      },
+      {
+        stdout: formatGhApiResponse({ status: 502, body: "<html>502</html>" }),
+        stderr: "gh: 502 Bad Gateway",
+        exitCode: 1,
+      },
+      { stdout: formatGhApiResponse({ status: 200, body: PULL }), stderr: "", exitCode: 0 },
+    ],
+    { MAX_WAIT_SECONDS: "60" },
+  );
   assert.equal(res.status, 0, res.stdout + res.stderr);
   assert.equal(readFileSync(countFile, "utf8"), "3");
   assert.deepEqual(readFileSync(sleepLog, "utf8").trim().split("\n"), ["5", "15"]);
@@ -298,28 +417,48 @@ test("transient HTTP 502/503/504 head reads retry up to twice with backoff and s
 });
 
 test("persistent HTTP 504 head reads stop after 2 retries and never retry beyond MAX_WAIT_SECONDS", () => {
-  const fail504 = { stdout: formatGhApiResponse({ status: 504, body: "504" }), stderr: "gh: 504", exitCode: 1 };
-  const { res, countFile } = runAttempts(tempDir("compare-head-504-fail-"), [fail504, fail504, fail504], { MAX_WAIT_SECONDS: "60" });
+  const fail504 = {
+    stdout: formatGhApiResponse({ status: 504, body: "504" }),
+    stderr: "gh: 504",
+    exitCode: 1,
+  };
+  const { res, countFile } = runAttempts(
+    tempDir("compare-head-504-fail-"),
+    [fail504, fail504, fail504],
+    { MAX_WAIT_SECONDS: "60" },
+  );
   assert.equal(res.status, 1);
   assert.equal(readFileSync(countFile, "utf8"), "3");
   assert.match(res.stdout, /::error::pull request #7 did not read/);
 
-  const tight = runAttempts(tempDir("compare-head-504-tight-"), [fail504, fail504], { MAX_WAIT_SECONDS: "3" });
+  const tight = runAttempts(tempDir("compare-head-504-tight-"), [fail504, fail504], {
+    MAX_WAIT_SECONDS: "3",
+  });
   assert.equal(tight.res.status, 1);
   assert.equal(readFileSync(tight.countFile, "utf8"), "1");
   assert.equal(existsSync(tight.sleepLog), false);
 });
 
 test("transient 5xx sleep counts toward MAX_WAIT_SECONDS when followed by a rate-limited 429 response", () => {
-  const secondary = vectorByName("secondary 403 with retry-after stops every pool for retry-after seconds");
-  const { res, countFile, sleepLog } = runAttempts(tempDir("compare-head-504-429-"), [
-    { stdout: formatGhApiResponse({ status: 504, body: "504" }), stderr: "gh: 504", exitCode: 1 },
-    {
-      stdout: formatGhApiResponse({ status: 429, headers: { ...secondary.headers, "retry-after": "12" }, body: secondary.body }),
-      stderr: "gh: HTTP 429",
-      exitCode: 1,
-    },
-  ], { MAX_WAIT_SECONDS: "15" });
+  const secondary = vectorByName(
+    "secondary 403 with retry-after stops every pool for retry-after seconds",
+  );
+  const { res, countFile, sleepLog } = runAttempts(
+    tempDir("compare-head-504-429-"),
+    [
+      { stdout: formatGhApiResponse({ status: 504, body: "504" }), stderr: "gh: 504", exitCode: 1 },
+      {
+        stdout: formatGhApiResponse({
+          status: 429,
+          headers: { ...secondary.headers, "retry-after": "12" },
+          body: secondary.body,
+        }),
+        stderr: "gh: HTTP 429",
+        exitCode: 1,
+      },
+    ],
+    { MAX_WAIT_SECONDS: "15" },
+  );
   assert.equal(res.status, 1);
   assert.equal(readFileSync(countFile, "utf8"), "2");
   assert.equal(readFileSync(sleepLog, "utf8").trim(), "5");

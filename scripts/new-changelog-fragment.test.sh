@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/plugin-bundles/package.json
+# test-scope: scripts/plugin-bundles/package.json scripts/plugin-bundles/manifest-files.ts scripts/lib/plugin-bundle-manifests.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -217,7 +217,7 @@ else
   fail "expected one gamma and one alpha fragment: $out"
 fi
 out="$(run_new "$f" --carriers-of lib/missing.mjs patch 2>&1)"
-if [[ $? -eq 2 && "$out" == *"not a canonical in scripts/plugin-bundles.txt"* ]]; then
+if [[ $? -eq 2 && "$out" == *"not a canonical in the plugin bundle manifests"* ]]; then
   ok "refuses a path that is not a registered canonical"
 else
   fail "expected exit 2 for an unregistered canonical, got: $out"
@@ -271,10 +271,10 @@ if [[ $? -eq 0 && "$(grep -c '^\.changes/alpha/' <<<"$out")" == 1 && "$(grep -c 
 else
   fail "expected one alpha and one gamma fragment from the outside copy, got: $out"
 fi
-if [[ ! -e "$f/ran-checkout-code" ]]; then
-  ok "an outside copy runs its own assemble-plugins.sh for --carriers-of, never the checkout's"
-else
+if [[ -e "$f/ran-checkout-code" ]]; then
   fail "--carriers-of ran the checkout's scripts/assemble-plugins.sh"
+else
+  ok "an outside copy runs its own assemble-plugins.sh for --carriers-of, never the checkout's"
 fi
 if [[ "$(find "$tools" | sort)" == "$tools_before" ]]; then
   ok "an outside copy writes nothing beside itself"

@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 
+import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
+
 const root = process.argv[2];
 const die = (message) => {
   console.error(`check-token-literals: ${message}`);
@@ -9,30 +11,40 @@ process.on("uncaughtException", (error) => die(error.stack ?? String(error)));
 const read = (path) => readFileSync(`${root}/${path}`, "utf8").replace(/\r\n?/g, "\n");
 
 const TOKENS = "lib/html-tokens.css";
-const BUNDLES = "scripts/plugin-bundles.txt";
 const COPIES = "scripts/shared-copies.txt";
 const ALLOWLIST = "scripts/token-literals-allowlist.txt";
+const manifestFiles = listAllBundleManifestFiles(root);
 if (!existsSync(`${root}/${TOKENS}`)) die(`token layer ${TOKENS} not found`);
-if (!existsSync(`${root}/${BUNDLES}`) && !existsSync(`${root}/${COPIES}`)) die(`${COPIES} not found`);
+if (manifestFiles.length === 0) die(`${COPIES} not found`);
 
 const tokens = read(TOKENS).replace(/\/\*.*?\*\//gs, "");
 const declarations = (body) =>
-  [...(body ?? "").matchAll(/--([A-Za-z0-9_-]+)[ \t]*:[ \t]*([^;]*);/g)].map(([, name, value]) => [name, value.trim()]);
+  [...(body ?? "").matchAll(/--([A-Za-z0-9_-]+)[ \t]*:[ \t]*([^;]*);/g)].map(([, name, value]) => [
+    name,
+    value.trim(),
+  ]);
 const lightBody = /(?:^|\n):root[ \t]*\{([^}]*)\}/.exec(tokens)?.[1];
 const darkBody = /:root\[data-theme=dark\][ \t]*\{([^}]*)\}/.exec(tokens)?.[1];
 const GENERIC =
   /(?:^|,)[ \t]*(?:serif|sans-serif|monospace|cursive|fantasy|system-ui|ui-serif|ui-sans-serif|ui-monospace|ui-rounded|math|emoji|fangsong)[ \t]*$/;
-const roles = declarations(darkBody).filter(([, v]) => /^var\(--[A-Za-z0-9_-]+\)$/.test(v)).map(([n]) => n);
-const stacks = declarations(lightBody).filter(([, v]) => GENERIC.test(v)).map(([n]) => n);
-if (roles.length === 0) die(`${TOKENS} names no palette role (no var() property in its :root[data-theme=dark] block)`);
-if (stacks.length === 0) die(`${TOKENS} names no type stack (no light :root property ending in a generic font family)`);
+const roles = declarations(darkBody)
+  .filter(([, v]) => /^var\(--[A-Za-z0-9_-]+\)$/.test(v))
+  .map(([n]) => n);
+const stacks = declarations(lightBody)
+  .filter(([, v]) => GENERIC.test(v))
+  .map(([n]) => n);
+if (roles.length === 0)
+  die(`${TOKENS} names no palette role (no var() property in its :root[data-theme=dark] block)`);
+if (stacks.length === 0)
+  die(`${TOKENS} names no type stack (no light :root property ending in a generic font family)`);
 const defined = new Set(declarations(tokens).map(([n]) => n));
 const tokenRules = tokens
   .trim()
   .split("\n")
   .map((line) => line.replace(/^[ \t]+/, ""));
 const styleBlock = /<style(?:[ \t\n][^>]*)?>(.*?)<\/style>/gis;
-const copiesTokenRules = (lines) => tokenRules.every((rule, i) => lines[i]?.replace(/^[ \t]+/, "") === rule);
+const copiesTokenRules = (lines) =>
+  tokenRules.every((rule, i) => lines[i]?.replace(/^[ \t]+/, "") === rule);
 const verbatimPreambleRanges = (text) => {
   const ranges = [];
   for (const match of text.matchAll(styleBlock)) {
@@ -50,14 +62,17 @@ const verbatimPreambleRanges = (text) => {
   return ranges;
 };
 
-const bundleRows = [BUNDLES, COPIES]
-  .filter((file) => existsSync(`${root}/${file}`))
-  .flatMap((file) =>
-    read(file)
-      .split("\n")
-      .map((line) => line.replace(/#.*/, "").trim().split(/[ \t]+/))
-      .filter(([canonical, copy]) => canonical && copy),
-  );
+const bundleRows = manifestFiles.flatMap((file) =>
+  read(file)
+    .split("\n")
+    .map((line) =>
+      line
+        .replace(/#.*/, "")
+        .trim()
+        .split(/[ \t]+/),
+    )
+    .filter(([canonical, copy]) => canonical && copy),
+);
 const exempt = new Set(
   bundleRows
     .filter(([canonical]) => canonical === TOKENS || canonical === "lib/html-chrome.html")
@@ -75,7 +90,10 @@ const parseAllowlist = (text, bad) => {
   return entries;
 };
 const badEntries = [];
-const allowed = parseAllowlist(existsSync(`${root}/${ALLOWLIST}`) ? read(ALLOWLIST) : "", badEntries);
+const allowed = parseAllowlist(
+  existsSync(`${root}/${ALLOWLIST}`) ? read(ALLOWLIST) : "",
+  badEntries,
+);
 const baseMode = process.argv[3];
 const baseAllowed = baseMode === "1" ? parseAllowlist(readFileSync(4, "utf8"), []) : undefined;
 
@@ -84,8 +102,11 @@ const NOT_PAGE = /(?:^|\/)(?:evals|tests?|__tests__|fixtures|probes)\/|\.(?:test
 const sourceSet = new Set(
   readFileSync(3, "utf8")
     .split("\n")
-    .filter((p) => p && PAGE.test(p) && !NOT_PAGE.test(p) && !exempt.has(p) && existsSync(`${root}/${p}`)),
+    .filter(
+      (p) => p && PAGE.test(p) && !NOT_PAGE.test(p) && !exempt.has(p) && existsSync(`${root}/${p}`),
+    ),
 );
+const sourceReadPath = new Map();
 for (const [canonical, copy] of bundleRows) {
   if (
     PAGE.test(copy) &&
@@ -94,14 +115,18 @@ for (const [canonical, copy] of bundleRows) {
     existsSync(`${root}/${canonical}`) &&
     !existsSync(`${root}/${copy}`)
   ) {
-    sourceSet.add(canonical);
+    sourceSet.add(copy);
+    sourceReadPath.set(copy, canonical);
   }
 }
 const sources = [...sourceSet];
 
 const names = [...roles, ...stacks].join("|");
 const declaration = new RegExp(`(?<![A-Za-z0-9_-])--(${names})(['"]?)[ \\t\\n]*:[ \\t\\n]*`, "g");
-const setProperty = new RegExp(`setProperty\\([ \\t\\n]*(['"\`])--(${names})\\1[ \\t\\n]*,[ \\t\\n]*`, "g");
+const setProperty = new RegExp(
+  `setProperty\\([ \\t\\n]*(['"\`])--(${names})\\1[ \\t\\n]*,[ \\t\\n]*`,
+  "g",
+);
 const quotedValue = /(['"`])((?:(?!\1)[^\n])*)\1/y;
 const tokenRef = /^var\([ \t]*--([A-Za-z0-9_-]+)[ \t]*\)$/;
 const enclosingQuote = (text, index) => {
@@ -121,13 +146,17 @@ const readValue = (text, start, quoted, stops) => {
 
 const findings = new Map();
 for (const path of sources) {
-  const text = read(path);
+  const text = read(sourceReadPath.get(path) ?? path);
   const skipRanges = /\.html?$/.test(path) ? verbatimPreambleRanges(text) : null;
   const candidates = [];
   for (const match of text.matchAll(declaration)) {
     const [head, name, nameQuote] = match;
     const stops = `;}${nameQuote ? "," : ""}${enclosingQuote(text, match.index)}`;
-    candidates.push([match.index, name, readValue(text, match.index + head.length, Boolean(nameQuote), stops)]);
+    candidates.push([
+      match.index,
+      name,
+      readValue(text, match.index + head.length, Boolean(nameQuote), stops),
+    ]);
   }
   for (const match of text.matchAll(setProperty)) {
     const [head, , name] = match;
@@ -147,7 +176,9 @@ for (const path of sources) {
 
 let failed = false;
 for (const entry of badEntries) {
-  console.error(`BAD ALLOWLIST: ${entry}: want '<path> <count>', the count being the page's literal token definitions today`);
+  console.error(
+    `BAD ALLOWLIST: ${entry}: want '<path> <count>', the count being the page's literal token definitions today`,
+  );
   failed = true;
 }
 let fresh = false;
@@ -156,7 +187,9 @@ for (const [path, lines] of findings) {
   if (recorded !== undefined && lines.length <= recorded) continue;
   for (const line of lines) console.error(line);
   if (recorded !== undefined) {
-    console.error(`${path} has ${lines.length} literal token definition(s); the allowlist records ${recorded}. A migrating page may not gain one.`);
+    console.error(
+      `${path} has ${lines.length} literal token definition(s); the allowlist records ${recorded}. A migrating page may not gain one.`,
+    );
   }
   fresh = true;
 }
@@ -185,6 +218,6 @@ if (baseAllowed) {
   }
 }
 if (failed) process.exit(1);
-console.log(
-  `No new literal palette role or type stack in ${sources.length} page source(s); ${allowed.size} allowlisted page(s) still to migrate.${baseMode === "2" ? " No allowlist at the base revision, so growth was not compared." : ""}`,
+process.stdout.write(
+  `No new literal palette role or type stack in ${sources.length} page source(s); ${allowed.size} allowlisted page(s) still to migrate.${baseMode === "2" ? " No allowlist at the base revision, so growth was not compared." : ""}\n`,
 );

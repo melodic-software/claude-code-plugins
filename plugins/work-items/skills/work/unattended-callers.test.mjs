@@ -2,8 +2,9 @@
 // test-scope: plugins/source-control/skills/babysit-prs/SKILL.md plugins/source-control/skills/pull-request/SKILL.md plugins/testing/skills/fix-failing/SKILL.md
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
-import { REPO_ROOT_URL } from "#lib/repo-root.mjs";
 import { test } from "node:test";
+
+import { REPO_ROOT_URL } from "#lib/repo-root.mjs";
 
 const ROOT = REPO_ROOT_URL;
 const read = (path) => readFileSync(new URL(path, ROOT), "utf8");
@@ -39,7 +40,10 @@ const assertUnattended = (where, text, expected, { exempt = [] } = {}) => {
   const called = new Set();
   for (const { span, skill, args } of calls(text)) {
     if (exempt.includes(skill) || !takesUnattended(skill)) continue;
-    assert.ok(args.includes("--unattended"), `${where}: ${span} calls ${skill} without --unattended`);
+    assert.ok(
+      args.includes("--unattended"),
+      `${where}: ${span} calls ${skill} without --unattended`,
+    );
     called.add(skill);
   }
   for (const skill of expected) {
@@ -61,14 +65,10 @@ test("work: an autonomous invocation passes --unattended to each later skill tha
 });
 
 test("babysit-loop: each cycle calls babysit-prs with --unattended", () => {
-  assertUnattended(
-    `${LOOP} Owned mechanics`,
-    between(LOOP, "## Owned mechanics", "## "),
-    ["source-control:babysit-prs"],
-  );
-  assertUnattended(
-    `${CYCLE} step 4`,
-    between(CYCLE, "4. **Invoke the mechanic.**", "5. "),
-    ["source-control:babysit-prs"],
-  );
+  assertUnattended(`${LOOP} Owned mechanics`, between(LOOP, "## Owned mechanics", "## "), [
+    "source-control:babysit-prs",
+  ]);
+  assertUnattended(`${CYCLE} step 4`, between(CYCLE, "4. **Invoke the mechanic.**", "5. "), [
+    "source-control:babysit-prs",
+  ]);
 });

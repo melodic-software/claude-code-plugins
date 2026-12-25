@@ -105,6 +105,8 @@ NO_RELATED=$'Closes #5\n\n## Summary\n\nx\n\n## Fix\n\nx\n\n## Verification\n\nx
 NO_KEYWORD=$'## Summary\n\nx\n\n## Fix\n\nx\n\n## Verification\n\nx\n\n## Related\n\n- refs #9'
 ISSUE_3205=$'No linked issue\n\n## Summary\n\nwhat\n\n## Verification\n\nevidence\n\n## Related\n\n- N/A'
 BAD=$'Refs: #5\n\nThis does not close #5.'"$SECTIONS"
+PR_GOOD="gh pr create -t T --body '$GOOD'"
+PR_BAD="gh pr create -t T --body '$BAD'"
 
 assert_allow "ungated repo: bad body allowed" "$UNGATED" "$(gh_body "$BAD")"
 assert_allow "workflows present but none wires check-contract: bad body allowed" "$NOSTEP" "$(gh_body "$BAD")"
@@ -307,48 +309,30 @@ assert_allow "gh pr edit changing no body allowed" "$GATED" "gh pr edit 5 --add-
 assert_allow "gh pr new alias with a compliant body allowed" "$GATED" \
   "$(printf "gh pr new -t T --body '%s'" "$GOOD")"
 
-assert_block "env-assignment wrapper is unwrapped" "$GATED" \
-  "$(printf "GH_TOKEN=x gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env(1) wrapper is unwrapped" "$GATED" \
-  "$(printf "env GH_TOKEN=x gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sh -c operand is re-parsed" "$GATED" \
-  "$(printf "bash -c \"gh pr create -t T --body '%s'\"" "$BAD")"
+assert_block "env-assignment wrapper is unwrapped" "$GATED" "GH_TOKEN=x $PR_BAD"
+assert_block "env(1) wrapper is unwrapped" "$GATED" "env GH_TOKEN=x $PR_BAD"
+assert_block "sh -c operand is re-parsed" "$GATED" "bash -c \"$PR_BAD\""
 assert_allow "--repo targets a repo whose gate is unknown" "$GATED" \
   "$(printf "gh pr create -R other/repo -t T --body '%s'" "$BAD")"
 assert_allow "-R attached form is out of scope too" "$GATED" \
   "$(printf "gh pr create -Rother/repo -t T --body '%s'" "$BAD")"
-assert_block "sudo wrapper is unwrapped" "$GATED" \
-  "$(printf "sudo gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -u root consumes its value" "$GATED" \
-  "$(printf "sudo -u root gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -uroot attaches its value" "$GATED" \
-  "$(printf "sudo -uroot gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo --user=root attaches its value" "$GATED" \
-  "$(printf "sudo --user=root gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -- ends its own options" "$GATED" \
-  "$(printf "sudo -- gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env -u VAR consumes its value" "$GATED" \
-  "$(printf "env -u GH_TOKEN gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -r role consumes its SELinux value" "$GATED" \
-  "$(printf "sudo -r staff_r gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -t type consumes its SELinux value" "$GATED" \
-  "$(printf "sudo -t sysadm_t gh pr create -t T --body '%s'" "$BAD")"
+assert_block "sudo wrapper is unwrapped" "$GATED" "sudo $PR_BAD"
+assert_block "sudo -u root consumes its value" "$GATED" "sudo -u root $PR_BAD"
+assert_block "sudo -uroot attaches its value" "$GATED" "sudo -uroot $PR_BAD"
+assert_block "sudo --user=root attaches its value" "$GATED" "sudo --user=root $PR_BAD"
+assert_block "sudo -- ends its own options" "$GATED" "sudo -- $PR_BAD"
+assert_block "env -u VAR consumes its value" "$GATED" "env -u GH_TOKEN $PR_BAD"
+assert_block "sudo -r role consumes its SELinux value" "$GATED" "sudo -r staff_r $PR_BAD"
+assert_block "sudo -t type consumes its SELinux value" "$GATED" "sudo -t sysadm_t $PR_BAD"
 
-assert_allow "env -C moves the directory" "$GATED" \
-  "$(printf "env -C %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "env --chdir= moves the directory" "$GATED" \
-  "$(printf "env --chdir=%s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "sudo -D moves the directory" "$GATED" \
-  "$(printf "sudo -D %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "sudo -R moves the filesystem root" "$GATED" \
-  "$(printf "sudo -R %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
+assert_allow "env -C moves the directory" "$GATED" "env -C $UNGATED $PR_BAD"
+assert_allow "env --chdir= moves the directory" "$GATED" "env --chdir=$UNGATED $PR_BAD"
+assert_allow "sudo -D moves the directory" "$GATED" "sudo -D $UNGATED $PR_BAD"
+assert_allow "sudo -R moves the filesystem root" "$GATED" "sudo -R $UNGATED $PR_BAD"
 
-assert_block "env -S operand is re-parsed" "$GATED" \
-  "$(printf "env -S \"gh pr create -t T --body '%s'\"" "$BAD")"
-assert_block "env --split-string= operand is re-parsed" "$GATED" \
-  "$(printf "env --split-string=\"gh pr create -t T --body '%s'\"" "$BAD")"
-assert_allow "env -S carrying a compliant body allowed" "$GATED" \
-  "$(printf "env -S \"gh pr create -t T --body '%s'\"" "$GOOD")"
+assert_block "env -S operand is re-parsed" "$GATED" "env -S \"$PR_BAD\""
+assert_block "env --split-string= operand is re-parsed" "$GATED" "env --split-string=\"$PR_BAD\""
+assert_allow "env -S carrying a compliant body allowed" "$GATED" "env -S \"$PR_GOOD\""
 assert_block "env -S prefix splices the trailing argv" "$GATED" \
   "$(printf "env -S 'gh pr create' -t T --body '%s'" "$BAD")"
 assert_block "env --split-string= prefix splices the trailing argv" "$GATED" \
@@ -356,63 +340,37 @@ assert_block "env --split-string= prefix splices the trailing argv" "$GATED" \
 assert_allow "a spliced compliant body is allowed" "$GATED" \
   "$(printf "env -S 'gh pr create' -t T --body '%s'" "$GOOD")"
 
-assert_block "command -p is an execution wrapper" "$GATED" \
-  "$(printf "command -p gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "command -v runs nothing" "$GATED" \
-  "$(printf "command -v gh pr create -t T --body '%s'" "$BAD")"
+assert_block "command -p is an execution wrapper" "$GATED" "command -p $PR_BAD"
+assert_allow "command -v runs nothing" "$GATED" "command -v $PR_BAD"
 
-assert_block "a sudo-wrapped cd does not poison later segments" "$GATED" \
-  "$(printf "sudo cd /tmp || gh pr create -t T --body '%s'" "$BAD")"
-assert_block "an env-wrapped cd does not poison later segments" "$GATED" \
-  "$(printf "env cd /tmp && gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "command cd relocates the current shell" "$GATED" \
-  "$(printf "command cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "builtin cd relocates the current shell" "$GATED" \
-  "$(printf "builtin cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "eval cd relocates the current shell" "$GATED" \
-  "$(printf "eval cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_allow "command -p cd executes the builtin" "$GATED" \
-  "$(printf "command -p cd %s && gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
-assert_block "command -v cd only prints, so nothing moves" "$GATED" \
-  "$(printf "command -v cd && gh pr create -t T --body '%s'" "$BAD")"
+assert_block "a sudo-wrapped cd does not poison later segments" "$GATED" "sudo cd /tmp || $PR_BAD"
+assert_block "an env-wrapped cd does not poison later segments" "$GATED" "env cd /tmp && $PR_BAD"
+assert_allow "command cd relocates the current shell" "$GATED" "command cd $UNGATED && $PR_BAD"
+assert_allow "builtin cd relocates the current shell" "$GATED" "builtin cd $UNGATED && $PR_BAD"
+assert_allow "eval cd relocates the current shell" "$GATED" "eval cd $UNGATED && $PR_BAD"
+assert_allow "command -p cd executes the builtin" "$GATED" "command -p cd $UNGATED && $PR_BAD"
+assert_block "command -v cd only prints, so nothing moves" "$GATED" "command -v cd && $PR_BAD"
 
-assert_allow "env --help runs nothing" "$GATED" \
-  "$(printf "env --help gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "env --version runs nothing" "$GATED" \
-  "$(printf "env --version gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "sudo -V runs nothing" "$GATED" \
-  "$(printf "sudo -V gh pr create -t T --body '%s'" "$BAD")"
+assert_allow "env --help runs nothing" "$GATED" "env --help $PR_BAD"
+assert_allow "env --version runs nothing" "$GATED" "env --version $PR_BAD"
+assert_allow "sudo -V runs nothing" "$GATED" "sudo -V $PR_BAD"
 
-assert_allow "an unrecognized sudo option bails" "$GATED" \
-  "$(printf "sudo --future-option x gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "an unrecognized sudo shorthand bails" "$GATED" \
-  "$(printf "sudo -Z gh pr create -t T --body '%s'" "$BAD")"
-assert_block "recognized sudo booleans are stepped over" "$GATED" \
-  "$(printf "sudo -EH gh pr create -t T --body '%s'" "$BAD")"
-assert_block "recognized env booleans are stepped over" "$GATED" \
-  "$(printf "env -i gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env --block-signal takes no separate word" "$GATED" \
-  "$(printf "env --block-signal gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env --ignore-signal=SIG is attached" "$GATED" \
-  "$(printf "env --ignore-signal=TERM gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -B is a boolean" "$GATED" \
-  "$(printf "sudo -B gh pr create -t T --body '%s'" "$BAD")"
+assert_allow "an unrecognized sudo option bails" "$GATED" "sudo --future-option x $PR_BAD"
+assert_allow "an unrecognized sudo shorthand bails" "$GATED" "sudo -Z $PR_BAD"
+assert_block "recognized sudo booleans are stepped over" "$GATED" "sudo -EH $PR_BAD"
+assert_block "recognized env booleans are stepped over" "$GATED" "env -i $PR_BAD"
+assert_block "env --block-signal takes no separate word" "$GATED" "env --block-signal $PR_BAD"
+assert_block "env --ignore-signal=SIG is attached" "$GATED" "env --ignore-signal=TERM $PR_BAD"
+assert_block "sudo -B is a boolean" "$GATED" "sudo -B $PR_BAD"
 
-assert_block "sudo -Eu root is a cluster ending in a value" "$GATED" \
-  "$(printf "sudo -Eu root gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -Euroot attaches the clustered value" "$GATED" \
-  "$(printf "sudo -Euroot gh pr create -t T --body '%s'" "$BAD")"
-assert_block "env -iu VAR is a cluster ending in a value" "$GATED" \
-  "$(printf "env -iu GH_TOKEN gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "a chdir letter inside a cluster still moves the directory" "$GATED" \
-  "$(printf "env -iC %s gh pr create -t T --body '%s'" "$UNGATED" "$BAD")"
+assert_block "sudo -Eu root is a cluster ending in a value" "$GATED" "sudo -Eu root $PR_BAD"
+assert_block "sudo -Euroot attaches the clustered value" "$GATED" "sudo -Euroot $PR_BAD"
+assert_block "env -iu VAR is a cluster ending in a value" "$GATED" "env -iu GH_TOKEN $PR_BAD"
+assert_allow "a chdir letter inside a cluster still moves the directory" "$GATED" "env -iC $UNGATED $PR_BAD"
 
-assert_allow "sudo -i is login mode" "$GATED" \
-  "$(printf "sudo -i gh pr create -t T --body '%s'" "$BAD")"
-assert_allow "sudo --login is login mode" "$GATED" \
-  "$(printf "sudo --login gh pr create -t T --body '%s'" "$BAD")"
-assert_block "sudo -s keeps the current directory" "$GATED" \
-  "$(printf "sudo -s gh pr create -t T --body '%s'" "$BAD")"
+assert_allow "sudo -i is login mode" "$GATED" "sudo -i $PR_BAD"
+assert_allow "sudo --login is login mode" "$GATED" "sudo --login $PR_BAD"
+assert_block "sudo -s keeps the current directory" "$GATED" "sudo -s $PR_BAD"
 
 for spelling in "gh.exe" "/usr/bin/gh" "./gh" "/c/Program Files/GitHub CLI/gh.exe"; do
   assert_block "'$spelling' is the same call" "$GATED" \

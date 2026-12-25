@@ -23,7 +23,9 @@ const fixtureConfig = path.join(sandbox(), "gitconfig");
 fs.writeFileSync(fixtureConfig, "");
 const tmpRoot = os.tmpdir();
 const fixtureEnv = {
-  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_"))),
+  ...Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !name.toUpperCase().startsWith("GIT_")),
+  ),
   GIT_CONFIG_GLOBAL: fixtureConfig,
   GIT_CONFIG_NOSYSTEM: "1",
   GIT_CEILING_DIRECTORIES: [tmpRoot, fs.realpathSync(tmpRoot)].join(path.delimiter),
@@ -32,7 +34,15 @@ const fixtureEnv = {
 const git = (cwd, ...args) =>
   execFileSync(
     "git",
-    ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    [
+      "-c",
+      "user.name=Fixture",
+      "-c",
+      "user.email=fixture@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     { cwd, encoding: "utf8", env: fixtureEnv },
   ).trim();
 
@@ -66,7 +76,9 @@ describe("shallowCloneGitHubRepo", () => {
       });
       assert.equal(result, false);
     } finally {
-      names.forEach((name, i) => (saved[i] === undefined ? delete process.env[name] : (process.env[name] = saved[i])));
+      names.forEach((name, i) =>
+        saved[i] === undefined ? delete process.env[name] : (process.env[name] = saved[i]),
+      );
     }
     assert.deepEqual(calls, []);
   });
@@ -82,13 +94,22 @@ describe("shallowCloneGitHubRepo", () => {
 
   it("resolves false for a repository that does not exist", async () => {
     const missing = pathToFileURL(path.join(sandbox(), "missing")).href;
-    assert.equal(await shallowCloneGitHubRepo(missing, path.join(sandbox(), "clone"), allowFile), false);
+    assert.equal(
+      await shallowCloneGitHubRepo(missing, path.join(sandbox(), "clone"), allowFile),
+      false,
+    );
   });
 
   it("runs git with no credential helper, no prompt, no LFS download and a throwaway home", async () => {
     let call;
     const spawnFn = (command, args, options) => {
-      call = { command, args, home: options.env.HOME, env: options.env, homeExisted: fs.existsSync(options.env.HOME) };
+      call = {
+        command,
+        args,
+        home: options.env.HOME,
+        env: options.env,
+        homeExisted: fs.existsSync(options.env.HOME),
+      };
       return { pid: undefined, on: (event, callback) => event === "close" && callback(0) };
     };
     await shallowCloneGitHubRepo("https://github.com/owner/repo", "-dest", spawnFn);
@@ -124,8 +145,15 @@ describe("shallowCloneGitHubRepo", () => {
   describe("with inheritGitEnvironment", () => {
     async function withAliasHome(alias, target, body) {
       const home = sandbox();
-      fs.writeFileSync(path.join(home, ".gitconfig"), `[url "${target}"]\n\tinsteadOf = ${alias}\n`);
-      const saved = { HOME: process.env.HOME, XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL };
+      fs.writeFileSync(
+        path.join(home, ".gitconfig"),
+        `[url "${target}"]\n\tinsteadOf = ${alias}\n`,
+      );
+      const saved = {
+        HOME: process.env.HOME,
+        XDG_CONFIG_HOME: process.env.XDG_CONFIG_HOME,
+        GIT_CONFIG_GLOBAL: process.env.GIT_CONFIG_GLOBAL,
+      };
       process.env.HOME = home;
       delete process.env.XDG_CONFIG_HOME;
       delete process.env.GIT_CONFIG_GLOBAL;
@@ -156,10 +184,15 @@ describe("shallowCloneGitHubRepo", () => {
     it("passes git's stderr to onStderr when the clone fails", async () => {
       const missing = path.join(sandbox(), "missing");
       let stderr;
-      const ok = await shallowCloneGitHubRepo(pathToFileURL(missing).href, path.join(sandbox(), "clone"), undefined, {
-        inheritGitEnvironment: true,
-        onStderr: (text) => (stderr = text),
-      });
+      const ok = await shallowCloneGitHubRepo(
+        pathToFileURL(missing).href,
+        path.join(sandbox(), "clone"),
+        undefined,
+        {
+          inheritGitEnvironment: true,
+          onStderr: (text) => (stderr = text),
+        },
+      );
       assert.equal(ok, false);
       assert.match(stderr, /^fatal: /m);
       assert.ok(stderr.includes(missing), stderr);
@@ -171,10 +204,20 @@ describe("shallowCloneGitHubRepo", () => {
         calls.push({ args, options });
         return { pid: undefined, on: (event, callback) => event === "close" && callback(0) };
       };
-      await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", spawnFn, { inheritGitEnvironment: true });
+      await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", spawnFn, {
+        inheritGitEnvironment: true,
+      });
       await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", spawnFn);
       const [inherited, hardened] = calls;
-      assert.deepEqual(inherited.args, ["clone", "--depth", "1", "--single-branch", "--", "https://github.com/owner/repo", "dest"]);
+      assert.deepEqual(inherited.args, [
+        "clone",
+        "--depth",
+        "1",
+        "--single-branch",
+        "--",
+        "https://github.com/owner/repo",
+        "dest",
+      ]);
       assert.equal(inherited.options.env, process.env);
       assert.equal(inherited.options.detached, false);
       assert.deepEqual(hardened.args.slice(0, 2), ["-c", "credential.helper="]);
@@ -199,9 +242,16 @@ describe("shallowCloneGitHubRepo", () => {
     for (const [label, varsFor] of [
       [
         "GIT_CONFIG_COUNT",
-        (alias, url) => ({ GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${url}.insteadOf`, GIT_CONFIG_VALUE_0: alias }),
+        (alias, url) => ({
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: `url.${url}.insteadOf`,
+          GIT_CONFIG_VALUE_0: alias,
+        }),
       ],
-      ["GIT_CONFIG_PARAMETERS", (alias, url) => ({ GIT_CONFIG_PARAMETERS: `'url.${url}.insteadof'='${alias}'` })],
+      [
+        "GIT_CONFIG_PARAMETERS",
+        (alias, url) => ({ GIT_CONFIG_PARAMETERS: `'url.${url}.insteadof'='${alias}'` }),
+      ],
     ]) {
       it(`ignores an insteadOf set through ${label}, which the inherited mode applies`, async () => {
         const { url, head } = fixtureRepo();
@@ -209,7 +259,9 @@ describe("shallowCloneGitHubRepo", () => {
         const inherited = path.join(sandbox(), "clone");
         const hardened = path.join(sandbox(), "clone");
         const results = await withEnv(varsFor(alias, url), async () => [
-          await shallowCloneGitHubRepo(alias, inherited, undefined, { inheritGitEnvironment: true }),
+          await shallowCloneGitHubRepo(alias, inherited, undefined, {
+            inheritGitEnvironment: true,
+          }),
           await shallowCloneGitHubRepo(alias, hardened, allowFile),
         ]);
         assert.deepEqual(results, [true, false]);
@@ -227,10 +279,20 @@ describe("shallowCloneGitHubRepo", () => {
         return { pid: undefined, on: (event, callback) => event === "close" && callback(0) };
       };
       await withEnv(
-        { GIT_CONFIG_PARAMETERS: "'a.b'='c'", GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: "a.b", GIT_CONFIG_VALUE_0: "c" },
+        {
+          GIT_CONFIG_PARAMETERS: "'a.b'='c'",
+          GIT_CONFIG_COUNT: "1",
+          GIT_CONFIG_KEY_0: "a.b",
+          GIT_CONFIG_VALUE_0: "c",
+        },
         () => shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", spawnFn),
       );
-      for (const key of ["GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_CONFIG_KEY_0", "GIT_CONFIG_VALUE_0"]) {
+      for (const key of [
+        "GIT_CONFIG_PARAMETERS",
+        "GIT_CONFIG_COUNT",
+        "GIT_CONFIG_KEY_0",
+        "GIT_CONFIG_VALUE_0",
+      ]) {
         assert.equal(key in env, false, key);
       }
       assert.equal(configText, "");
@@ -258,7 +320,10 @@ describe("shallowCloneGitHubRepo", () => {
       const inherited = path.join(sandbox(), "clone");
       assert.equal(await shallowCloneGitHubRepo(url, hardened), false);
       assert.equal(fs.existsSync(hardened), false);
-      assert.equal(await shallowCloneGitHubRepo(url, inherited, undefined, { inheritGitEnvironment: true }), true);
+      assert.equal(
+        await shallowCloneGitHubRepo(url, inherited, undefined, { inheritGitEnvironment: true }),
+        true,
+      );
       assert.equal(git(inherited, "rev-parse", "HEAD"), head);
     });
 
@@ -302,7 +367,9 @@ describe("shallowCloneGitHubRepo", () => {
       };
       await withVar("Git_Ssl_No_Verify", "1", () =>
         withVar("GIT_DIR", "/elsewhere/.git", () =>
-          shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", spawnFn, { env: { GIT_DIR: "/again" } }),
+          shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", spawnFn, {
+            env: { GIT_DIR: "/again" },
+          }),
         ),
       );
       assert.equal("Git_Ssl_No_Verify" in call.env, false);
@@ -342,7 +409,12 @@ describe("shallowCloneGitHubRepo", () => {
     const hanging = (_command, _args, options) =>
       spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], options);
     const started = Date.now();
-    assert.equal(await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", hanging, { timeoutMs: 200 }), false);
+    assert.equal(
+      await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", hanging, {
+        timeoutMs: 200,
+      }),
+      false,
+    );
     assert.ok(Date.now() - started < 30_000);
     assert.equal(liveCloneGroupCount(), 0);
   });

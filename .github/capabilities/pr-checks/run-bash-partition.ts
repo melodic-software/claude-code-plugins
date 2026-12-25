@@ -1,9 +1,10 @@
-import { existsSync, writeFileSync } from "node:fs";
+import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { runScript } from "../../scripts/lib/step-runtime.mjs";
+import { hasPrimaryBundleManifests } from "../../scripts/plugin-bundles.ts";
 
 export interface RunBashPartitionOptions {
   readonly partition: string;
@@ -27,7 +28,7 @@ export function shouldUseAssembledPlugins(cwd: string, modeEnv?: string): boolea
     return false;
   }
   if (mode === "auto" || mode === "") {
-    return existsSync(join(cwd, "scripts", "plugin-bundles.txt"));
+    return hasPrimaryBundleManifests(cwd);
   }
   throw new Error(`invalid USE_ASSEMBLED_PLUGINS value: ${mode} (use 1, 0, or auto)`);
 }
@@ -75,12 +76,16 @@ export function runBashPartition(options: RunBashPartitionOptions): number {
     useAssembledPlugins = process.env.USE_ASSEMBLED_PLUGINS,
     jobs = 3,
     cwd = process.cwd(),
-    log = console.log,
+    log = (line: string) => {
+      process.stdout.write(`${line}\n`);
+    },
   } = options;
 
   const suites = extractPartitionSuites(planJson, partition);
   if (suites.length === 0) {
-    log(`::error::the plan gives partition ${partition} no suites; a partition exists only to run some.`);
+    log(
+      `::error::the plan gives partition ${partition} no suites; a partition exists only to run some.`,
+    );
     return 1;
   }
 

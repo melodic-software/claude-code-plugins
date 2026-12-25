@@ -1,10 +1,22 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -17,19 +29,38 @@ const scratch = realpathSync(mkdtempSync(join(tmpdir(), "present-test-")));
 after(() => rmSync(scratch, { recursive: true, force: true }));
 const HOME = join(scratch, "home");
 mkdirSync(join(HOME, ".claude"), { recursive: true });
-const checkDeck = ({ layers, ...input }) => gate({ ...input, layers: { home: HOME, project: null, dataDir: null, ...layers } });
-const cliEnv = { ...process.env, HOME, USERPROFILE: HOME, CLAUDE_PLUGIN_DATA: "", CLAUDE_PROJECT_DIR: join(scratch, "no-project") };
-const runCli = (args, env = cliEnv) => spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env });
+const checkDeck = ({ layers, ...input }) =>
+  gate({ ...input, layers: { home: HOME, project: null, dataDir: null, ...layers } });
+const cliEnv = {
+  ...process.env,
+  HOME,
+  USERPROFILE: HOME,
+  CLAUDE_PLUGIN_DATA: "",
+  CLAUDE_PROJECT_DIR: join(scratch, "no-project"),
+};
+const runCli = (args, env = cliEnv) =>
+  spawnSync(process.execPath, [CHECK, ...args], { encoding: "utf8", env });
 
 let n = 0;
-function deck(slides, index = { v: 4, title: "Talk", order: Object.keys(slides) }, root = join(scratch, `deck-${(n += 1)}`)) {
+function deck(
+  slides,
+  index = { v: 4, title: "Talk", order: Object.keys(slides) },
+  root = join(scratch, `deck-${(n += 1)}`),
+) {
   mkdirSync(join(root, "project/slides"), { recursive: true });
   writeFileSync(join(root, "project/deck.json"), JSON.stringify(index));
-  for (const [id, html] of Object.entries(slides)) writeFileSync(join(root, `project/slides/${id}.html`), html);
+  for (const [id, html] of Object.entries(slides))
+    writeFileSync(join(root, `project/slides/${id}.html`), html);
   return root;
 }
-const slide = (id, body) => `<section id="${id}" style="background:#fbfbf8;padding:128px">${body}</section>`;
-const plain = { cover: slide("cover", "<h1 style=\"font-size:96px\">Merge queues</h1><p>a &lt;b&gt; one = 2 url(x)</p><aside>Hi.</aside>") };
+const slide = (id, body) =>
+  `<section id="${id}" style="background:#fbfbf8;padding:128px">${body}</section>`;
+const plain = {
+  cover: slide(
+    "cover",
+    '<h1 style="font-size:96px">Merge queues</h1><p>a &lt;b&gt; one = 2 url(x)</p><aside>Hi.</aside>',
+  ),
+};
 const FAKE_KEY = `${"sk-"}ant-${"x".repeat(24)}`;
 const credentialDeck = () => deck(plain, { v: 4, title: FAKE_KEY, order: ["cover"] });
 
@@ -50,10 +81,16 @@ const TEAM = "docs/conventions/rendered-views.yaml";
 const PERSONAL = "docs/conventions/rendered-views.local.yaml";
 
 describe("entry guards", () => {
-  test("each script runs when its plugin is reached through a symlink", { skip: process.platform === "win32" }, () => {
+  test("each script runs when its plugin is reached through a symlink", {
+    skip: process.platform === "win32",
+  }, () => {
     const link = join(scratch, "plugin-link");
     symlinkSync(PLUGIN, link);
-    for (const script of ["skills/present/scripts/check-deck.mjs", "lib/diagram-file-check.mjs", "lib/mermaid-inline.mjs"]) {
+    for (const script of [
+      "skills/present/scripts/check-deck.mjs",
+      "lib/diagram-file-check.mjs",
+      "lib/mermaid-inline.mjs",
+    ]) {
       const run = spawnSync(process.execPath, [join(link, script)], { encoding: "utf8" });
       assert.equal(run.status, 2, `${script}: ${run.stdout}${run.stderr}`);
       assert.match(run.stderr, /usage/i, script);
@@ -74,7 +111,11 @@ describe("check-deck", () => {
   test("a private source stays local unless a trusted layer sets artifact", () => {
     const root = deck(plain);
     assert.equal(checkDeck({ root, visibility: "PRIVATE", cls: "K1" }).result.medium, "file");
-    assert.equal(checkDeck({ root, visibility: "PRIVATE", cls: "K1", layers: { argument: "artifact" } }).result.medium, "artifact");
+    assert.equal(
+      checkDeck({ root, visibility: "PRIVATE", cls: "K1", layers: { argument: "artifact" } }).result
+        .medium,
+      "artifact",
+    );
   });
   test("a credential in any deck file, the title included, stays local", () => {
     const { result } = checkDeck({ root: credentialDeck(), visibility: "PUBLIC", cls: "K0" });
@@ -85,12 +126,18 @@ describe("check-deck", () => {
   test("a private source kept local by the gate reports file and why, not the artifact default", () => {
     const { result } = checkDeck({ root: deck(plain), visibility: "PRIVATE", cls: "K1" });
     assert.equal(result.medium, "file");
-    assert.equal(result.report[0], "view: file (publish gate: repository visibility is PRIVATE, not PUBLIC)");
+    assert.equal(
+      result.report[0],
+      "view: file (publish gate: repository visibility is PRIVATE, not PUBLIC)",
+    );
   });
   test("a credential kept local by the gate reports file and why, not the artifact default", () => {
     const { result } = checkDeck({ root: credentialDeck(), visibility: "PUBLIC", cls: "K0" });
     assert.equal(result.medium, "file");
-    assert.match(result.report[0], /^view: file \(publish gate: deck line \d+ looks like a Anthropic key\)$/);
+    assert.match(
+      result.report[0],
+      /^view: file \(publish gate: deck line \d+ looks like a Anthropic key\)$/,
+    );
     assert.ok(!result.report.join("\n").includes(FAKE_KEY));
   });
   for (const [what, index] of [
@@ -99,7 +146,12 @@ describe("check-deck", () => {
     ["a multi-line title", { v: 4, title: "Talk\nmore", order: ["cover"] }],
   ]) {
     test(`a deck with ${what} is refused in any class`, () => {
-      const { exit, result } = checkDeck({ root: deck(plain, index), visibility: "PUBLIC", cls: "K0", layers: { argument: "artifact" } });
+      const { exit, result } = checkDeck({
+        root: deck(plain, index),
+        visibility: "PUBLIC",
+        cls: "K0",
+        layers: { argument: "artifact" },
+      });
       assert.equal(exit, 1);
       assert.equal(result.medium, "file");
     });
@@ -111,23 +163,53 @@ describe("check-deck", () => {
     ["inline SVG", '<svg aria-label="x"><text>x</text></svg>'],
     ["a link", '<p><a href="https://evil.example/?q=secret">click</a></p>'],
     ["an event handler", '<p onclick="x()">x</p>'],
-    ["a style value holding (, \\, or &", '<div style="background:url(https://evil.example/a.png)"></div>'],
+    [
+      "a style value holding (, \\, or &",
+      '<div style="background:url(https://evil.example/a.png)"></div>',
+    ],
     ["an image not uploaded by this session", '<img src="https://evil.example/a.png" alt="x">'],
     ["a style, link, frame, object, form, meta, or base element", "<style>p{}</style>"],
     ["an event handler", '<div title=">" onclick="alert(1)">x</div>'],
     ["an image not uploaded by this session", '<img alt=">" src="https://evil.example/x.png">'],
     ["markup the gate cannot parse cleanly", "<img/onerror=alert(1) src=/_blob/abc>"],
-    ["an attribute outside the allowlist", '<img srcset="https://evil.example/x.png 1x" src="/_blob/abc">'],
-    ["an attribute outside the allowlist", '<img poster="https://evil.example/x.png" src="/_blob/abc">'],
-    ["an element outside the text and layout set", '<video poster="https://evil.example/x.png"></video>'],
-    ["an attribute outside the allowlist", '<table background="https://evil.example/x.png"><tr><td>x</td></tr></table>'],
-    ["an element outside the text and layout set", '<button formaction="https://evil.example/">x</button>'],
-    ["a style value holding (, \\, or &", '<div style="background:url&#40;https://evil.example/a.png)">x</div>'],
-    ["a style value holding (, \\, or &", '<div style="background:u\\72l(https://evil.example/a.png)">x</div>'],
-    ["a style value holding (, \\, or &", "<div style=\"background-image:image-set('https://evil.example/a.png' 1x)\">x</div>"],
+    [
+      "an attribute outside the allowlist",
+      '<img srcset="https://evil.example/x.png 1x" src="/_blob/abc">',
+    ],
+    [
+      "an attribute outside the allowlist",
+      '<img poster="https://evil.example/x.png" src="/_blob/abc">',
+    ],
+    [
+      "an element outside the text and layout set",
+      '<video poster="https://evil.example/x.png"></video>',
+    ],
+    [
+      "an attribute outside the allowlist",
+      '<table background="https://evil.example/x.png"><tr><td>x</td></tr></table>',
+    ],
+    [
+      "an element outside the text and layout set",
+      '<button formaction="https://evil.example/">x</button>',
+    ],
+    [
+      "a style value holding (, \\, or &",
+      '<div style="background:url&#40;https://evil.example/a.png)">x</div>',
+    ],
+    [
+      "a style value holding (, \\, or &",
+      '<div style="background:u\\72l(https://evil.example/a.png)">x</div>',
+    ],
+    [
+      "a style value holding (, \\, or &",
+      "<div style=\"background-image:image-set('https://evil.example/a.png' 1x)\">x</div>",
+    ],
     ["an event handler", "<P TITLE=x ONCLICK=alert(1)>x</P>"],
     ["an image not uploaded by this session", '<img src="&#x68;ttps://evil.example/a.png">'],
-    ["markup the gate cannot parse cleanly", '<img src="/_blob/abc" src="https://evil.example/a.png">'],
+    [
+      "markup the gate cannot parse cleanly",
+      '<img src="/_blob/abc" src="https://evil.example/a.png">',
+    ],
     ["markup the gate cannot parse cleanly", '<img alt="x"src="/_blob/abc">'],
     ["markup the gate cannot parse cleanly", '<img alt="&unknown;" src="/_blob/abc">'],
     ["markup the gate cannot parse cleanly", "<!-- <img src=https://evil.example/a.png> -->"],
@@ -138,17 +220,30 @@ describe("check-deck", () => {
   ];
   for (const [carries, body] of hostile) {
     test(`a K2 deck carrying ${body} is refused as ${carries}, even when a layer sets artifact`, () => {
-      const { exit, result } = checkDeck({ root: deck({ s1: slide("s1", body) }), visibility: "PUBLIC", cls: "K2", layers: { argument: "artifact" } });
+      const { exit, result } = checkDeck({
+        root: deck({ s1: slide("s1", body) }),
+        visibility: "PUBLIC",
+        cls: "K2",
+        layers: { argument: "artifact" },
+      });
       assert.equal(exit, 1);
       assert.equal(result.medium, "file");
       assert.deepEqual(result.refused, [{ file: "project/slides/s1.html", carries }]);
     });
   }
   test("a K2 refusal prints medium, class, reason and refused in that order; other refusals carry no refused key", () => {
-    const k2 = checkDeck({ root: deck({ s1: slide("s1", hostile[0][1]) }), visibility: "PUBLIC", cls: "K2" });
+    const k2 = checkDeck({
+      root: deck({ s1: slide("s1", hostile[0][1]) }),
+      visibility: "PUBLIC",
+      cls: "K2",
+    });
     assert.deepEqual(Object.keys(k2.result), ["medium", "class", "reason", "refused"]);
     assert.equal(k2.result.class, "K2");
-    const untitled = checkDeck({ root: deck(plain, { v: 4, order: ["cover"] }), visibility: "PUBLIC", cls: "K2" });
+    const untitled = checkDeck({
+      root: deck(plain, { v: 4, order: ["cover"] }),
+      visibility: "PUBLIC",
+      cls: "K2",
+    });
     assert.deepEqual(Object.keys(untitled.result), ["medium", "class", "reason"]);
   });
   test("a K2 deck of escaped text and uploaded images passes; text that reads like markup does not trip it", () => {
@@ -159,10 +254,17 @@ describe("check-deck", () => {
       '<ul class="points"><li>one<br>two</li></ul><table><tr><td colspan="2">x</td></tr></table>',
     ].join("");
     assert.deepEqual(k2Refusals([["project/slides/s1.html", slide("s1", body)]]), []);
-    assert.equal(checkDeck({ root: deck({ s1: slide("s1", body) }), visibility: "PUBLIC", cls: "K2" }).exit, 0);
+    assert.equal(
+      checkDeck({ root: deck({ s1: slide("s1", body) }), visibility: "PUBLIC", cls: "K2" }).exit,
+      0,
+    );
   });
   test("the same markup in a K0 deck is the type's to drop, not a refusal", () => {
-    const { exit } = checkDeck({ root: deck({ s1: slide("s1", hostile[0][1]) }), visibility: "PUBLIC", cls: "K0" });
+    const { exit } = checkDeck({
+      root: deck({ s1: slide("s1", hostile[0][1]) }),
+      visibility: "PUBLIC",
+      cls: "K0",
+    });
     assert.equal(exit, 0);
   });
 
@@ -187,22 +289,33 @@ describe("check-deck", () => {
   });
   test("a symlinked slide, a symlinked root, or a root through a symlinked folder is refused", () => {
     const linked = deck(plain);
-    symlinkSync(join(linked, "project/slides/cover.html"), join(linked, "project/slides/more.html"));
-    assert.match(checkDeck({ root: linked, visibility: "PUBLIC", cls: "K0" }).result.reason, /^project\/slides\/more\.html is a symlink/);
+    symlinkSync(
+      join(linked, "project/slides/cover.html"),
+      join(linked, "project/slides/more.html"),
+    );
+    assert.match(
+      checkDeck({ root: linked, visibility: "PUBLIC", cls: "K0" }).result.reason,
+      /^project\/slides\/more\.html is a symlink/,
+    );
     const real = deck(plain);
     const alias = join(scratch, `alias-${(n += 1)}`);
     symlinkSync(real, alias, "dir");
     assert.equal(checkDeck({ root: alias, visibility: "PUBLIC", cls: "K0" }).exit, 2);
     const folder = join(scratch, `folder-${(n += 1)}`);
     symlinkSync(scratch, folder, "dir");
-    const { exit, result } = checkDeck({ root: join(folder, real.slice(scratch.length + 1)), visibility: "PUBLIC", cls: "K0" });
+    const { exit, result } = checkDeck({
+      root: join(folder, real.slice(scratch.length + 1)),
+      visibility: "PUBLIC",
+      cls: "K0",
+    });
     assert.equal(exit, 2);
     assert.match(result.reason, /symlink/);
   });
 
   describe("medium layers", () => {
     const root = deck(plain);
-    const medium = (layers, visibility = "PRIVATE") => checkDeck({ root, visibility, cls: "K1", layers }).result;
+    const medium = (layers, visibility = "PRIVATE") =>
+      checkDeck({ root, visibility, cls: "K1", layers }).result;
     test("a tracked team file cannot force publish", () => {
       const project = repo([[TEAM, "medium: artifact\n", true]]);
       const result = medium({ project });
@@ -223,13 +336,16 @@ describe("check-deck", () => {
       const unignored = medium({ project: repo([[PERSONAL, "medium: artifact\n", false]]) });
       assert.equal(unignored.medium, "file");
       assert.ok(unignored.report.some((w) => /not gitignored.*layer ignored/.test(w)));
-      const ignored = medium({ project: repo([[PERSONAL, "medium: artifact\n", false]], [PERSONAL]) });
+      const ignored = medium({
+        project: repo([[PERSONAL, "medium: artifact\n", false]], [PERSONAL]),
+      });
       assert.equal(ignored.medium, "artifact");
       assert.equal(ignored.reason, "personal override sets medium: artifact");
     });
     test("the plugin option and the argument are trusted; an unset option is not", () => {
       assert.equal(medium({ option: "artifact" }).medium, "artifact");
-      for (const option of ["auto", "", "${user_config.medium}"]) assert.equal(medium({ option }).medium, "file");
+      for (const option of ["auto", "", "${user_config.medium}"])
+        assert.equal(medium({ option }).medium, "file");
       assert.equal(medium({ option: "file", argument: "artifact" }).medium, "artifact");
       assert.equal(medium({ argument: "terminal" }, "PUBLIC").medium, "terminal");
     });
@@ -266,8 +382,17 @@ describe("check-deck", () => {
     assert.equal(runCli([root, "PUBLIC", "--class", "K0", "--explicit"]).status, 2);
     assert.equal(runCli([root, "PUBLIC", "--class", "K0", "--argument", "maybe"]).status, 2);
     assert.equal(JSON.parse(runCli([root, "public", "--class", "K0"]).stdout).medium, "artifact");
-    assert.equal(JSON.parse(runCli([root, "PRIVATE", "--class", "K0", "--option", "${user_config.medium}"]).stdout).medium, "file");
-    assert.equal(JSON.parse(runCli([root, "PRIVATE", "--class", "K0", "--argument", "artifact"]).stdout).medium, "artifact");
+    assert.equal(
+      JSON.parse(
+        runCli([root, "PRIVATE", "--class", "K0", "--option", "${user_config.medium}"]).stdout,
+      ).medium,
+      "file",
+    );
+    assert.equal(
+      JSON.parse(runCli([root, "PRIVATE", "--class", "K0", "--argument", "artifact"]).stdout)
+        .medium,
+      "artifact",
+    );
     assert.equal(runCli([root, "PUBLIC", "--class", "K0", "--argument", "auto"]).status, 2);
     assert.equal(runCli([join(scratch, "missing"), "PUBLIC", "--class", "K0"]).status, 2);
   });
@@ -294,7 +419,10 @@ describe("skill contract", () => {
   });
   test("the script, not the model, resolves the layers; a team layer cannot publish", () => {
     assert.match(skill, /--option "<option>"/);
-    assert.match(skill, /`<option>` is this plugin's `medium`\s+option, `\$\{user_config\.medium\}`/);
+    assert.match(
+      skill,
+      /`<option>` is this plugin's `medium`\s+option, `\$\{user_config\.medium\}`/,
+    );
     assert.doesNotMatch(skill, /--option "\$\{user_config\./);
     assert.doesNotMatch(skill, /--explicit/);
     assert.match(skill, /never publishes from the\s+team/);
@@ -326,11 +454,20 @@ describe("no enumerated medium list in the plugin's skills or evals", () => {
     });
   }
   const MEDIUM = "(?:terminal|file|artifact|hosted)";
-  const list = new RegExp(`\\b${MEDIUM}[\`"']?(?:[ \\t]*(?:[|/,]|→|->)[ \\t]*|[ \\t]+or[ \\t]+)[\`"']?${MEDIUM}\\b`, "i");
+  const list = new RegExp(
+    `\\b${MEDIUM}[\`"']?(?:[ \\t]*(?:[|/,]|→|->)[ \\t]*|[ \\t]+or[ \\t]+)[\`"']?${MEDIUM}\\b`,
+    "i",
+  );
   const tier = /terminal[ \t]*(?:→|->).*file[ \t]*(?:→|->).*artifact/i;
   const found = [...files(SKILLS), ...files(EVALS)];
   test("walks both skills' markdown and the eval prompts", () => {
-    for (const name of ["skills/present/SKILL.md", "skills/visualize/SKILL.md", "skills/visualize/context/decision-matrix.md", "evals/pres-outline-record/prompt.md", "evals/viz-file-argument-dashboard/prompt.md"]) {
+    for (const name of [
+      "skills/present/SKILL.md",
+      "skills/visualize/SKILL.md",
+      "skills/visualize/context/decision-matrix.md",
+      "evals/pres-outline-record/prompt.md",
+      "evals/viz-file-argument-dashboard/prompt.md",
+    ]) {
       assert.ok(found.includes(join(PLUGIN, name)), name);
     }
   });
@@ -350,12 +487,21 @@ describe("no enumerated medium list in the plugin's skills or evals", () => {
 });
 
 describe("visualize keeps a page local unless the medium publishes", () => {
-  const skill = readFileSync(join(PLUGIN, "skills/visualize/SKILL.md"), "utf8").replace(/\s+/g, " ");
+  const skill = readFileSync(join(PLUGIN, "skills/visualize/SKILL.md"), "utf8").replace(
+    /\s+/g,
+    " ",
+  );
   test("auto writes a warranted page as a local HTML file and publishes nothing", () => {
-    assert.match(skill, /3\. \*\*Auto\*\*\.[^]*?Auto never publishes: a page it warrants is a local HTML file, whether or not the Artifact surface is available/);
+    assert.match(
+      skill,
+      /3\. \*\*Auto\*\*\.[^]*?Auto never publishes: a page it warrants is a local HTML file, whether or not the Artifact surface is available/,
+    );
   });
   test("the surface gate publishes only when the resolver returned publishes true", () => {
-    assert.match(skill, /publish an Artifact only when the resolver returned `publishes` true and that surface is available/);
+    assert.match(
+      skill,
+      /publish an Artifact only when the resolver returned `publishes` true and that surface is available/,
+    );
     assert.doesNotMatch(skill, /publish an Artifact only if that surface is available/);
   });
   test("the design canvas is offered only under a publishing medium", () => {
@@ -363,10 +509,18 @@ describe("visualize keeps a page local unless the medium publishes", () => {
   });
   test("the untrusted-content exception names no future state and still overrides every layer", () => {
     assert.doesNotMatch(skill, /as today|until this skill is wired/);
-    assert.match(skill, /another repository's files are never rendered to HTML, and never written to a diagram file\. That exception overrides layer 1, the preference and `diagram_target`/);
+    assert.match(
+      skill,
+      /another repository's files are never rendered to HTML, and never written to a diagram file\. That exception overrides layer 1, the preference and `diagram_target`/,
+    );
   });
   test("the plugin's medium option says auto never publishes", () => {
-    const { userConfig } = JSON.parse(readFileSync(join(PLUGIN, ".claude-plugin/plugin.json"), "utf8"));
-    assert.match(userConfig.medium.description, /auto \(default\)[^;]*a local HTML file, never published/);
+    const { userConfig } = JSON.parse(
+      readFileSync(join(PLUGIN, ".claude-plugin/plugin.json"), "utf8"),
+    );
+    assert.match(
+      userConfig.medium.description,
+      /auto \(default\)[^;]*a local HTML file, never published/,
+    );
   });
 });

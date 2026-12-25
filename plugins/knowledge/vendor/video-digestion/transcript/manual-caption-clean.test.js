@@ -5,10 +5,7 @@ import { stripCaptionHtmlEntities } from "./manual-caption-clean.js";
 
 describe("stripCaptionHtmlEntities", () => {
   it("decodes exactly one entity layer", () => {
-    assert.equal(
-      stripCaptionHtmlEntities("&amp;lt;script&amp;gt;"),
-      "&lt;script&gt;",
-    );
+    assert.equal(stripCaptionHtmlEntities("&amp;lt;script&amp;gt;"), "&lt;script&gt;");
   });
 
   it("decodes entity names case-insensitively", () => {

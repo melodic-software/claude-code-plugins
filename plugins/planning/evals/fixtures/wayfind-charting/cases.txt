@@ -19,15 +19,15 @@ wayfind-item-link-routes-to-work-on-that-item
 wayfind-bare-run-with-open-map-lists-frontier-and-waits
 wayfind-dont-know-becomes-research-not-a-guess
 wayfind-ready-questions-asked-in-one-round-and-items-are-topics
-wayfind-research-findings-go-to-dossier-branch-and-comment-summarizes
+wayfind-research-findings-go-to-issue-artifact-and-comment-summarizes
 wayfind-hitl-slot-counts-per-person
 wayfind-end-of-item-report-and-resume-line
 wayfind-interview-resolution-comment-is-a-table
 wayfind-prototype-item-body-template
 wayfind-human-only-task-routes-to-wizard-and-records-no-values
-wayfind-prototype-files-on-dossier-folder-and-safe-push
+wayfind-prototype-files-go-to-issue-artifacts
 wayfind-map-does-not-close-with-fog-left
-wayfind-build-set-closes-to-plan-and-keeps-dossier-branch
+wayfind-build-set-closes-to-plan
 wayfind-provisional-decision-reversed-by-failed-prototype
 wayfind-purpose-every-sharp-question-kept
 wayfind-purpose-known-options-kept
@@ -37,7 +37,6 @@ wayfind-chart-labels-from-tracker-reply
 wayfind-work-frontier-uses-tracker-reply-labels
 wayfind-labels-refused-stops-before-charting
 wayfind-labels-unknown-action-stops-before-charting
-wayfind-decision-record-close-runs-dossier-branch-step
 wayfind-prd-destination-closes-to-prd-with-source-map-line
 wayfind-event-model-design-item-falls-back-to-planning-design
 wayfind-prototype-item-without-prototype-plugin-falls-back-to-planning-design

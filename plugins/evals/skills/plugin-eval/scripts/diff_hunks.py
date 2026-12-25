@@ -1,28 +1,10 @@
 from __future__ import annotations
 
-import sys
 from collections.abc import Sequence
-from importlib import util
-from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
-HERE = Path(__file__).resolve().parent
-
-
-def _load_module(name: str, path: Path) -> Any:
-    if name in sys.modules:
-        return sys.modules[name]
-    spec = util.spec_from_file_location(name, path)
-    if spec is None or spec.loader is None:
-        raise ImportError(f"cannot load {path}")
-    module = util.module_from_spec(spec)
-    sys.modules[name] = module
-    spec.loader.exec_module(module)
-    return module
-
-
-no_run_text = _load_module("evals_no_run_text", HERE / "no_run_text.py")
-case_text = _load_module("evals_case_text", HERE / "case_text.py")
+import case_text
+import no_run_text
 
 if TYPE_CHECKING:
     Span = tuple[int, int, int, int]
@@ -32,7 +14,7 @@ class CutHunkOptions(NamedTuple):
     skip_old_lines_upto: int = 0
     skip_old_ranges: Sequence[tuple[int, int]] = ()
     allow_heading_renames: bool = False
-    comment_style: str | None = None
+    comment_style: no_run_text.CommentStyle = None
     literal_lines: frozenset[int] | None = None
 
 
@@ -40,12 +22,19 @@ DEFAULT_OPTIONS = CutHunkOptions()
 
 
 class Hunk:
-    def __init__(self, span: Span, may_cut: bool, skipped: bool) -> None:
+    def __init__(
+        self,
+        span: Span,
+        old_lines: list[str],
+        new_lines: list[str],
+        may_cut: bool,
+        skipped: bool,
+    ) -> None:
         self.span = span
+        self.old_lines = old_lines
+        self.new_lines = new_lines
         self.may_cut = may_cut
         self.skipped = skipped
-        self.old_lines: list[str] = []
-        self.new_lines: list[str] = []
 
     def is_cut(self) -> bool:
         if not self.may_cut:
@@ -80,7 +69,9 @@ def _words(lines: Sequence[str]) -> list[str]:
     return [word for line in lines for word in line.split()]
 
 
-def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
+def _new_hunk(
+    match: Any, old_lines: list[str], new_lines: list[str], options: CutHunkOptions
+) -> Hunk:
     old_start = int(match.group(1))
     old_count = 1 if match.group(2) is None else int(match.group(2))
     new_count = 1 if match.group(4) is None else int(match.group(4))
@@ -89,38 +80,33 @@ def _new_hunk(match: Any, options: CutHunkOptions) -> Hunk:
     skipped = any(lo <= first and old_end <= hi for lo, hi in options.skip_old_ranges)
     return Hunk(
         (old_start, old_count, int(match.group(3)), new_count),
+        old_lines,
+        new_lines,
         old_count > 0 and old_end > options.skip_old_lines_upto and not skipped,
         skipped,
     )
 
 
 def _parse_hunks(diff_text: str, options: CutHunkOptions) -> list[Hunk] | None:
-    raw_hunks = no_run_text._raw_hunks(diff_text)
+    raw_hunks = no_run_text.raw_hunks(diff_text)
     if raw_hunks is None:
         return None
     hunks: list[Hunk] = []
     for header, old_lines, new_lines in raw_hunks:
-        hunk = _new_hunk(header, options)
-        hunk.old_lines, hunk.new_lines = old_lines, new_lines
-        hunks.append(hunk)
-    for hunk in hunks:
+        hunk = _new_hunk(header, old_lines, new_lines, options)
         if hunk.may_cut and (
             (
                 options.allow_heading_renames
-                and no_run_text._is_routing_heading_rename(
-                    hunk.old_lines, hunk.new_lines
-                )
+                and no_run_text.is_routing_heading_rename(old_lines, new_lines)
             )
-            or no_run_text._hunk_is_no_run(
-                hunk.old_lines,
-                hunk.new_lines,
-                options.comment_style,
-                hunk.span[0],
+            or no_run_text.hunk_is_no_run(
+                old_lines, new_lines, options.comment_style, hunk.span[0]
             )
             or hunk.is_case_edit(options.literal_lines)
         ):
             hunk.may_cut = False
             hunk.skipped = True
+        hunks.append(hunk)
     return hunks
 
 

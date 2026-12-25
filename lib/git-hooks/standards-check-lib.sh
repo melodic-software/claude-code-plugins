@@ -2,11 +2,20 @@
 # shellcheck shell=bash
 
 : "${lib:?set lib to the path of check-lib.sh before sourcing it}"
-# shellcheck source=missing-tool.sh
-. "${lib%/*}/missing-tool.sh" || exit 1
-
 # shellcheck disable=SC2292 # outside-limit: POSIX sh reads this block before bash runs it, so no [[ ]]
 {
+  case "$lib" in
+    /* | [A-Za-z]:[\\/]*) CHECKS_LIB_DIR=${lib%/*} ;;
+    *) CHECKS_LIB_DIR=$PWD/${lib%/*} ;;
+  esac
+  for checks_program in missing-tool.sh changed-ranges.awk nul-blob-paths.awk; do
+    [ -s "$CHECKS_LIB_DIR/$checks_program" ] && continue
+    printf '%s: %s is missing or empty in %s, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.\n' \
+      "${0##*/}" "$checks_program" "$CHECKS_LIB_DIR" >&2
+    exit 1
+  done
+  # shellcheck source=missing-tool.sh
+  . "$CHECKS_LIB_DIR/missing-tool.sh" || exit 1
   checks_as=""
   checks_bash=""
   if [ -z "${BASH_VERSION:-}" ]; then
@@ -138,7 +147,7 @@ checks_remote_head() {
 
 checks_push_ranges() {
   local remote="${CHECKS_ARGS%% *}" zero='^0+$'
-  local lref lsha rsha head base seen=0
+  local lref lsha rsha head base seen=0 head_known=0
   [[ -n "$remote" ]] || remote=origin
   while read -r lref lsha _ rsha; do
     [[ -n "$lsha" ]] || continue
@@ -152,7 +161,10 @@ checks_push_ranges() {
       fi
       printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
     fi
-    head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
+    if ((! head_known)); then
+      head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
+      head_known=1
+    fi
     base=""
     [[ -z "$head" ]] || base="$(git merge-base "$lsha" "$head" 2>/dev/null || true)"
     printf '%s %s\n' "${base:-$CHECKS_EMPTY_TREE}" "$lsha"
@@ -165,16 +177,16 @@ checks_push_ranges() {
 
 checks_diff() {
   case "$CHECKS_MODE" in
-    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff "$@" -- ;;
+    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff --no-textconv "$@" -- ;;
     worktree)
       local base=HEAD
       git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
-      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff "$@" --
+      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff --no-textconv "$@" --
       ;;
     pre-push)
       local b l s rc=0
       while read -r b l; do
-        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff "$@" --
+        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff --no-textconv "$@" --
         s=$?
         ((rc)) || rc=$s
       done <"$CHECKS_TMP/push-ranges"
@@ -268,35 +280,7 @@ checks_files() {
 checks_ranges_of_diff() {
   local skip=0 rc
   [[ "${1:-}" != --skip-reindent ]] || skip=1
-  LC_ALL=C awk -v skip="$skip" '
-    function bare(s) { s = substr(s, 2); sub(/^[[:space:]]+/, "", s); sub(/[[:space:]]+$/, "", s); return s }
-    function flush(i, k, lo, hi) {
-      for (i = 1; i <= na; i++) {
-        k = key[i]
-        if (gone[k] > 0) { gone[k]--; continue }
-        if (lo && at[i] == hi + 1) { hi++; continue }
-        if (lo) printf "%s\t%d\t%d\n", path, lo, hi
-        lo = at[i]; hi = lo
-      }
-      if (lo) printf "%s\t%d\t%d\n", path, lo, hi
-      na = 0; split("", gone)
-    }
-    left > 0 || right > 0 {
-      c = substr($0, 1, 1)
-      if (c == " ") { left--; right--; line++; next }
-      if (c == "-") { left--; if (skip) gone[bare($0)]++; next }
-      if (c == "+") { right--; if (path != "") { na++; at[na] = line; key[na] = bare($0) } line++; next }
-      if (c == "\\") next
-    }
-    /^\+\+\+ / { flush(); path = substr($0, 5); sub(/\t$/, "", path); if (path ~ /^b\//) path = substr(path, 3); else path = ""; next }
-    /^@@ / {
-      split($2, o, ",")
-      left = (o[2] == "") ? 1 : o[2] + 0
-      split($3, n, ",")
-      line = substr(n[1], 2) + 0
-      right = (n[2] == "") ? 1 : n[2] + 0
-    }
-    END { flush() }'
+  LC_ALL=C awk -v skip="$skip" -f "$CHECKS_LIB_DIR/changed-ranges.awk"
   rc=$?
   ((rc == 0)) || checks_tool_failed awk "$rc" 'listing the changed lines'
   return "$rc"
@@ -504,36 +488,7 @@ checks_nul_blobs() {
       END { close(sel) }' |
     git cat-file --batch 2>/dev/null |
     LC_ALL=C tr '\0\001\200-\377' '\001\002\002' |
-    LC_ALL=C awk -v BINMODE=rw -F '\n' -v sel="$sel" '
-      {
-        len = length($0)
-        if (base == head_at) {
-          split($0, f, " ")
-          if (f[2] == "missing") {
-            blob = ""
-            head_at = base + len + 1
-          } else {
-            blob = f[1]
-            start = base + len + 1
-            size = f[3] + 0
-            window = start + (size < 8000 ? size : 8000)
-            blob_end = start + size
-            head_at = blob_end + 1
-          }
-        } else if (blob != "" && base < window && !(blob in bin)) {
-          i = index($0, "\001")
-          if (i && base + i - 1 < window) bin[blob] = 1
-        }
-        base += len + 1
-      }
-      END {
-        if (head_at != base) exit 2
-        while ((got = (getline r < sel)) > 0) {
-          t = index(r, "\t")
-          if (substr(r, 1, t - 1) in bin) print substr(r, t + 1)
-        }
-        if (got < 0) exit 2
-      }' >>"$out"
+    LC_ALL=C awk -v BINMODE=rw -F '\n' -v sel="$sel" -f "$CHECKS_LIB_DIR/nul-blob-paths.awk" >>"$out"
   local -a st=("${PIPESTATUS[@]}")
   local -a tools=(git awk git tr awk)
   local i rc=0
@@ -545,23 +500,19 @@ checks_nul_blobs() {
   return "$rc"
 }
 
-checks_has_nul() {
-  local LC_ALL=C chunk
-  IFS= read -r -d '' -n 8000 chunk < <(checks_file_text "$1" "${2:-}") && ((${#chunk} < 8000))
-}
-
 checks_filter_findings() {
   local rc
   awk -v ranges="${1:-$CHECKS_TMP/ranges}" '
     BEGIN {
-      while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); n++; p[n] = r[1]; s[n] = r[2] + 0; e[n] = r[3] + 0 }
+      while ((got = (getline l < ranges)) > 0) { split(l, r, "\t"); n = ++count[r[1]]; s[r[1], n] = r[2] + 0; e[r[1], n] = r[3] + 0 }
       if (got < 0) exit 2
     }
     {
       if (!match($0, /:[0-9]+: /)) next
       path = substr($0, 1, RSTART - 1)
       line = substr($0, RSTART + 1, RLENGTH - 3) + 0
-      for (i = 1; i <= n; i++) if (p[i] == path && line >= s[i] && line <= e[i]) { print; break }
+      n = count[path]
+      for (i = 1; i <= n; i++) if (line >= s[path, i] && line <= e[path, i]) { print; break }
     }'
   rc=$?
   ((rc == 0 || rc == 141)) || checks_tool_failed awk "$rc" 'filtering the findings to the changed lines'

@@ -359,7 +359,7 @@ rdt_content_check() {
         *) ;;
       esac
       rdt_deleter=1
-      rdt_delete_operand "${w#of=}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
+      rdt_delete_operand "${w#of=}" "${HOOK_SEG_WORD_QUOTED[k]:-0}" of=
     done
     ((of)) || rdt_deleter=1
     return 0

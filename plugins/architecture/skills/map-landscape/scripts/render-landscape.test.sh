@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# test-scope: lib/org-standards.sh lib/org-standards-checkout.sh docs/conventions/source-control.yaml package-lock.json
+# test-scope: lib/org-standards.sh lib/org-standards-checkout.sh config/source-control.yaml package-lock.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 SCRIPT="$SCRIPT_DIR/render-landscape.sh"
-TEST_TMPDIR="$(mktemp -d)"
+TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
 # shellcheck source=plugins/architecture/lib/test-helpers.sh

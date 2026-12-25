@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import dataclasses
 import io
 import json
 import os
@@ -8,6 +9,7 @@ import pathlib
 import re
 import subprocess
 import sys
+import tempfile
 import unittest
 from datetime import UTC, datetime
 from typing import Any, ClassVar
@@ -20,6 +22,7 @@ import babysit_merge_policy_config as policy_config
 import babysit_merge_policy_dependabot as policy_dependabot
 import babysit_merge_policy_eligibility as policy_eligibility
 import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
 import babysit_merge_policy_lane as policy_lane
 import babysit_merge_policy_queue as policy_queue
 import babysit_merge_policy_standards as policy_standards
@@ -49,19 +52,13 @@ _MODULE_PATCH_STACK: list[contextlib.ExitStack] = []
 
 def start_policy_module() -> None:
     patches = contextlib.ExitStack()
-    patches.enter_context(
-        mock.patch.object(babysit_postmerge, "_role_label", return_value="needs-human")
-    )
-    patches.enter_context(
-        mock.patch.object(
-            babysit_postmerge,
-            "_merge_hold_labels",
-            return_value=policy.MERGE_HOLD_LABELS,
-        )
-    )
-    patches.enter_context(
-        mock.patch.object(babysit_postmerge, "_hold_states", return_value=())
-    )
+    for module, name, answer in (
+        (babysit_postmerge, "_role_label", "needs-human"),
+        (babysit_postmerge, "_merge_hold_labels", policy.MERGE_HOLD_LABELS),
+        (babysit_postmerge, "_hold_states", ()),
+        (policy_history, "_history_checkouts", ()),
+    ):
+        patches.enter_context(mock.patch.object(module, name, return_value=answer))
     _MODULE_PATCH_STACK.append(patches)
 
 
@@ -99,7 +96,11 @@ LANE_PIPELINE = PIPELINE.replace("local-babysit", "pr-merge").replace(
 )
 SOURCE_CONTROL = "babysit_loop_merge: c2-mechanical\n"
 TEAM_YAML = "docs/conventions/source-control.yaml"
-UNSET_YAML = (TEAM_YAML, policy.tracker_binding.YAML_PATH)
+UNSET_YAML = (
+    *policy.CONFIG_PATHS,
+    *policy.repo_config.YAML_CONFIG_PATHS,
+    *policy.tracker_binding.PATHS,
+)
 STANDARDS_SHA = "5" * 40
 STANDARDS_REPO = "example-org/standards"
 OPTED_IN = (
@@ -111,6 +112,7 @@ NEXT_STANDARDS_REPO = "example-org/standards-next"
 
 LANE_DENIED = (
     ".github/**",
+    "config/**",
     "docs/conventions/**",
     "plugins/source-control/skills/babysit-prs/**",
     ".claude/**",
@@ -152,12 +154,6 @@ HEAD = "c" * 40
 DEPENDABOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 
 
-def _validate_options(options: dict[str, Any], allowed: frozenset[str]) -> None:
-    unknown = set(options) - allowed
-    if unknown:
-        raise TypeError(f"unexpected option(s): {sorted(unknown)}")
-
-
 def standards_cleared(case: unittest.TestCase) -> None:
     for cache in ("_READS_STANDARDS", "_STANDARDS_SHA", "_STANDARDS_TEXT"):
         case.enterContext(
@@ -165,6 +161,12 @@ def standards_cleared(case: unittest.TestCase) -> None:
                 policy_standards, cache, type(getattr(policy_standards, cache))()
             )
         )
+
+
+def run_cache_file(case: unittest.TestCase) -> pathlib.Path:
+    path = pathlib.Path(case.enterContext(tempfile.TemporaryDirectory()), "run.json")
+    case.enterContext(mock.patch.dict("os.environ", {"BABYSIT_RUN_CACHE": str(path)}))
+    return path
 
 
 def serve_policy(
@@ -235,6 +237,8 @@ class GhFake:
             if ref:
                 self.rest.setdefault(f"{prefix}/contents?ref={ref}", [])
                 return http_error(404)
+        if "&path=config%2Fpr-pipeline.yaml&" in endpoint:
+            return ok([])
         raise AssertionError(f"unexpected gh call: {args}")
 
     def _answer_rest(self, args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -291,20 +295,26 @@ def bot(login: str) -> dict[str, str]:
     return {"__typename": "Bot", "login": login}
 
 
+def serve_config(
+    gh: GhFake,
+    sha: str,
+    pipeline: str | int | None,
+    team: str | int | None = SOURCE_CONTROL,
+) -> None:
+    gh.rest[f"repos/{REPO}/contents?ref={sha}"] = []
+    for path, value in ((policy.CONFIG_PATH, pipeline), (TEAM_YAML, team)):
+        gh.rest[f"repos/{REPO}/contents/{path}?ref={sha}"] = (
+            file_payload(value) if isinstance(value, str) else value or 404
+        )
+
+
 def config_fake(
     case: unittest.TestCase,
     pipeline: str | int | None,
     team: str | int | None = SOURCE_CONTROL,
 ) -> GhFake:
     gh = GhFake().install(case)
-    gh.rest[f"repos/{REPO}/contents?ref={SHA}"] = []
-    for path, value in ((policy.CONFIG_PATH, pipeline), (TEAM_YAML, team)):
-        endpoint = f"repos/{REPO}/contents/{path}?ref={SHA}"
-        gh.rest[endpoint] = (
-            404
-            if value is None
-            else (value if isinstance(value, int) else file_payload(value))
-        )
+    serve_config(gh, SHA, pipeline, team)
     return gh
 
 
@@ -421,6 +431,10 @@ def read_demotion() -> Any:
 
 def gate(refusal: str | None = None, verified: Any = None) -> policy.PostMergeGate:
     return policy.PostMergeGate(refusal, {"ok": refusal is None}, verified)
+
+
+def passed(_floor: Any, _who: Any) -> policy.PostMergeGate:
+    return gate()
 
 
 def merge_pages(pages: list[list[dict[str, Any]]], *, endless: bool = False) -> Any:
@@ -692,18 +706,16 @@ class LaneAssessMixin(AssessMixin):
         return gh
 
 
-_LANE_FAKE_OPTIONS = frozenset(
-    {
-        "labels",
-        "files",
-        "pr_labels",
-        "closing",
-        "author",
-        "base_ref",
-        "body",
-        "timeline",
-    }
-)
+@dataclasses.dataclass(frozen=True)
+class LaneFakeOptions:
+    labels: list[str] | None = None
+    files: list[str] | None = None
+    pr_labels: list[str] | None = None
+    closing: list[dict[str, Any]] | None = None
+    author: dict[str, str] | None = None
+    base_ref: str = "main"
+    body: str | None = None
+    timeline: Any = ()
 
 
 class LaneEligibilityBaseMixin:
@@ -725,30 +737,28 @@ class LaneEligibilityBaseMixin:
         }
 
     def fake(self, **options: Any) -> GhFake:
-        _validate_options(options, _LANE_FAKE_OPTIONS)
-        closing = options.get("closing")
+        given = LaneFakeOptions(**options)
         issues = (
-            [self.issue_node(labels=options.get("labels"))]
-            if closing is None
-            else closing
+            [self.issue_node(labels=given.labels)]
+            if given.closing is None
+            else given.closing
         )
-        names = options.get("pr_labels") or []
-        timeline = options.get("timeline", ())
+        names = given.pr_labels or []
 
         case: Any = self
         gh = GhFake().install(case)
         gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
-        gh.rest[self.TIMELINE] = list(timeline) if timeline != 502 else 502
+        gh.rest[self.TIMELINE] = 502 if given.timeline == 502 else list(given.timeline)
         gh.graphql["PolicyEligibility"] = {
             "repository": {
                 "pullRequest": {
                     "number": 7,
-                    "body": options.get("body"),
-                    "baseRefName": options.get("base_ref", "main"),
+                    "body": given.body,
+                    "baseRefName": given.base_ref,
                     "createdAt": PR_CREATED,
                     "lastEditedAt": "2026-10-12T13:00:00Z",
                     "isCrossRepository": False,
-                    "author": options.get("author") or bot("agent-lanes"),
+                    "author": given.author or bot("agent-lanes"),
                     "headRepositoryOwner": {"login": "owner"},
                     "labels": {
                         "totalCount": len(names),
@@ -761,8 +771,7 @@ class LaneEligibilityBaseMixin:
                 }
             }
         }
-        files = options.get("files")
-        self.paths = ["docs/guide.md"] if files is None else files
+        self.paths = ["docs/guide.md"] if given.files is None else given.files
         gh.rest[self.FILES] = [{"filename": p} for p in self.paths]
         return gh
 
@@ -790,7 +799,7 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         return policy.lane_eligibility(REPO, 7, pr=pr, **args)
 
     def idle_activity(self, gh: GhFake, timeline: Any = (), pushed: str = IDLE) -> None:
-        gh.rest[self.PR_TIMELINE] = list(timeline) if timeline != 502 else 502
+        gh.rest[self.PR_TIMELINE] = 502 if timeline == 502 else list(timeline)
         gh.rest[self.SUITES] = {
             "total_count": 1,
             "check_suites": [{"head_branch": "feat/x", "created_at": pushed}],
@@ -806,20 +815,18 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         return gh
 
 
-_DEPENDABOT_FAKE_OPTIONS = frozenset(
-    {
-        "commits",
-        "ci",
-        "gate",
-        "comments",
-        "author",
-        "cross",
-        "pushes",
-        "files",
-        "review_only",
-        "registry",
-    }
-)
+@dataclasses.dataclass(frozen=True)
+class DependabotFakeOptions:
+    commits: list[dict[str, Any]] | None = None
+    ci: list[dict[str, Any]] | None = None
+    gate: list[dict[str, Any]] | None = None
+    comments: list[dict[str, Any]] | None = None
+    author: dict[str, str] | None = None
+    cross: bool = False
+    pushes: Any = None
+    files: list[dict[str, Any]] | None = None
+    review_only: Any = None
+    registry: dict[str, Any] | None = None
 
 
 class DependabotFixturesMixin:
@@ -845,10 +852,9 @@ class DependabotFixturesMixin:
     files: list[dict[str, Any]]
 
     def build_fake(self, **options: Any) -> GhFake:
-        _validate_options(options, _DEPENDABOT_FAKE_OPTIONS)
+        given = DependabotFakeOptions(**options)
         case: Any = self
         gh = GhFake().install(case)
-        registry = options.get("registry")
         pages = (
             {
                 "https://registry.npmjs.org/x": {
@@ -859,8 +865,8 @@ class DependabotFixturesMixin:
                     },
                 }
             }
-            if registry is None
-            else registry
+            if given.registry is None
+            else given.registry
         )
         self.registry_calls = []
 
@@ -874,7 +880,6 @@ class DependabotFixturesMixin:
         patcher.start()
         case.addCleanup(patcher.stop)
         standards_cleared(case)
-        review_only = options.get("review_only")
         serve_policy(
             gh,
             SHA,
@@ -883,8 +888,8 @@ class DependabotFixturesMixin:
                     "autoMerge": {
                         "reviewOnly": (
                             [self.entry(dependency="y")]
-                            if review_only is None
-                            else review_only
+                            if given.review_only is None
+                            else given.review_only
                         )
                     }
                 }
@@ -894,30 +899,27 @@ class DependabotFixturesMixin:
             "repository": {
                 "pullRequest": {
                     "number": 7,
-                    "isCrossRepository": options.get("cross", False),
-                    "author": options.get("author") or bot("dependabot"),
+                    "isCrossRepository": given.cross,
+                    "author": given.author or bot("dependabot"),
                     "headRepositoryOwner": {"login": "owner"},
                 }
             }
         }
-        commits = options.get("commits")
-        self.commits = [dependabot_commit()] if commits is None else commits
+        self.commits = [dependabot_commit()] if given.commits is None else given.commits
         gh.rest[self.COMMITS] = self.commits
-        ci = options.get("ci")
         gh.rest[self.CI] = {
             "check_runs": (
-                [{"status": "completed", "conclusion": "success"}] if ci is None else ci
+                [{"status": "completed", "conclusion": "success"}]
+                if given.ci is None
+                else given.ci
             )
         }
-        gh.rest[self.GATE] = {"check_runs": options.get("gate") or []}
-        gh.rest[f"repos/{REPO}/issues/7/comments?per_page=100"] = (
-            options.get("comments") or []
-        )
+        gh.rest[self.GATE] = {"check_runs": given.gate or []}
+        gh.rest[f"repos/{REPO}/issues/7/comments?per_page=100"] = given.comments or []
         gh.rest[f"repos/{REPO}/pulls/7/reviews?per_page=100"] = []
         gh.rest[f"repos/{REPO}/pulls/7/comments?per_page=100"] = []
         first = str(self.commits[0].get("sha")) if self.commits else self.HEAD
         dep = {"login": "dependabot[bot]", "type": "Bot"}
-        pushes = options.get("pushes")
         gh.rest[self.ACTIVITY] = (
             [
                 {
@@ -933,8 +935,8 @@ class DependabotFixturesMixin:
                     "actor": dep,
                 },
             ]
-            if pushes is None
-            else pushes
+            if given.pushes is None
+            else given.pushes
         )
         gh.rest[f"repos/{REPO}/contents/.github/dependabot.yml?ref={SHA}"] = (
             file_payload(
@@ -942,8 +944,9 @@ class DependabotFixturesMixin:
                 "  - package-ecosystem: pip\n    directory: /\n"
             )
         )
-        files = options.get("files")
-        self.files = [{"filename": "package-lock.json"}] if files is None else files
+        self.files = (
+            [{"filename": "package-lock.json"}] if given.files is None else given.files
+        )
         gh.rest[f"repos/{REPO}/pulls/7/files?per_page=100"] = self.files
         return gh
 

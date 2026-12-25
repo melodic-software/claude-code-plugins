@@ -13,11 +13,11 @@ git_test_dir_refusal() {
   local dir="$1" physical
   if [[ -z "$dir" ]]; then
     printf 'an empty path'
-  elif [[ ! -d "$dir" ]]; then
-    printf 'not a folder'
-  else
+  elif [[ -d "$dir" ]]; then
     physical="$(cd "$dir" && pwd -P)"
     [[ "$physical" == "$GIT_TEST_TEMP_ROOT"/* ]] || printf 'outside the temporary folder'
+  else
+    printf 'not a folder'
   fi
 }
 

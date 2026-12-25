@@ -13,11 +13,11 @@ on:
         type: string
     outputs:
       result:
-        description: "`passed` or `failed` when the check ran; empty when it did not, such as after an install that failed."
-        value: ${{ jobs.check-claude-function-flags.outputs.result }}
+        description: "`passed` or `failed` when the models were read or the read failed; empty when it did not run, such as after an install that failed."
+        value: ${{ jobs.read-release-models.outputs.result }}
       models:
         description: The full IDs of the models that `sonnet` and `opus` mean in this release, space-separated; empty when they were not read.
-        value: ${{ jobs.check-claude-function-flags.outputs.models }}
+        value: ${{ jobs.read-release-models.outputs.models }}
 
 permissions: {}
 
@@ -26,15 +26,15 @@ defaults:
     shell: bash
 
 jobs:
-  check-claude-function-flags:
-    name: Check Claude Function Flags
+  read-release-models:
+    name: Read Release Models
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
     timeout-minutes: 10
     cache-mode: read
     permissions:
       contents: read
     outputs:
-      result: ${{ steps.check.outcome == 'success' && 'passed' || steps.check.outcome == 'failure' && 'failed' || '' }}
+      result: ${{ steps.models.outcome == 'success' && 'passed' || steps.models.outcome == 'failure' && 'failed' || '' }}
       models: ${{ steps.models.outputs.models }}
     env:
       npm_config_globalconfig: ${{ github.workspace }}/.base/.github/npm-fetch.npmrc
@@ -65,16 +65,9 @@ jobs:
           PREFIX: ${{ runner.temp }}/claude-cli
         run: node "${GITHUB_WORKSPACE}/.base/.github/capabilities/upstream-changelog/install-release-cli.ts"
 
-      - name: Check the claude function's flags
-        id: check
-        if: steps.kill.outputs.proceed == 'true'
-        env:
-          CLAUDE_BIN: ${{ runner.temp }}/claude-cli/node_modules/.bin/claude
-        run: node .base/.github/scripts/upstream-apply-changelog/check-claude-function-flags.mjs "$CLAUDE_BIN"
-
       - name: Read which models sonnet and opus mean
         id: models
-        if: ${{ !cancelled() && steps.check.outcome != 'skipped' }}
+        if: steps.kill.outputs.proceed == 'true'
         env:
           CLAUDE_BIN_DIR: ${{ runner.temp }}/claude-cli/node_modules/.bin
         run: node .base/.github/capabilities/plugin-eval/new-model-issues.ts read

@@ -6,10 +6,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from babysit_checks import (
+    GATE_CHECK,
     check_identity_key,
     classify_approval_held_checks,
     classify_checks,
     classify_stuck_checks,
+    only_draft_refusal_fails,
     persisted_check_identity_keys,
 )
 from babysit_classify import (
@@ -427,6 +429,13 @@ def _append_check_and_activity_signals(
     checks = rec["checks"]
     if fixable_failing:
         blockers.append(f"{len(fixable_failing)} failing check(s)")
+    if checks["draft_refusal"]:
+        material.append(
+            f"{GATE_CHECK} is the only check that fails on this draft, so it reads as "
+            "the refusal of drafts, not as a blocker; marking the finished draft ready "
+            "starts the run that must pass, a re-run does not. If the check's log names "
+            "another cause, fix that first"
+        )
     if checks["approval_held"]:
         material.append(
             f"{len(checks['approval_held'])} check(s) held for approval "
@@ -698,9 +707,9 @@ def classify_pr(
     )
     repo, number = pr["repo"], int(pr["number"])
     checks = (
-        {**inputs.checks}
-        if inputs.checks is not None
-        else classify_checks(pr.get("statusCheckRollup"))
+        classify_checks(pr.get("statusCheckRollup"))
+        if inputs.checks is None
+        else {**inputs.checks}
     )
     gate = review_gate_state(checks, config.review_trigger)
     prev = previous or {}
@@ -719,10 +728,14 @@ def classify_pr(
     )
     checks["approval_held"] = classify_approval_held_checks(checks["checks"])
     approval_held_keys = {check_identity_key(c) for c in checks["approval_held"]}
+    checks["draft_refusal"] = only_draft_refusal_fails(
+        checks["checks"], is_draft=bool(pr.get("isDraft"))
+    )
     fixable_failing = [
         i
         for i in checks["failing_identities"]
-        if check_identity_key(i) not in approval_held_keys
+        if not checks["draft_refusal"]
+        and check_identity_key(i) not in approval_held_keys
     ]
     head_sha, updated_at = (
         str(pr.get("headRefOid") or ""),

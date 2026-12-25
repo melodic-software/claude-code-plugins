@@ -6,9 +6,7 @@ import type { MergeQueuePolicy } from "./config.ts";
 import { DEFAULT_MERGE_QUEUE_POLICY } from "./config.ts";
 import { evaluateWatchdogFindings } from "./evaluate-queue-health.ts";
 
-function watchdogPolicyWith(
-  overrides: Partial<MergeQueuePolicy["watchdog"]>,
-): MergeQueuePolicy {
+function watchdogPolicyWith(overrides: Partial<MergeQueuePolicy["watchdog"]>): MergeQueuePolicy {
   return Object.freeze({
     ...DEFAULT_MERGE_QUEUE_POLICY,
     watchdog: Object.freeze({
@@ -382,9 +380,15 @@ test("records why a stale release PR or fragment is skipped", () => {
       policy,
       new Date("2026-12-17T12:00:00Z"),
     ).skipped.map(({ subject, reason }) => `${subject} ${reason}`);
-  const both = (reason: string) => [`release-pr:#7 ${reason}`, `fragment:.changes/a/x.md ${reason}`];
+  const both = (reason: string) => [
+    `release-pr:#7 ${reason}`,
+    `fragment:.changes/a/x.md ${reason}`,
+  ];
   assert.deepEqual(skipReasons("not-a-date"), both("invalid-timestamp"));
   assert.deepEqual(skipReasons("2026-12-17T11:59:00Z", quietPolicy), both("within-age-threshold"));
-  assert.deepEqual(skipReasons("2026-01-01T00:00:00Z", quietPolicy), both("blocker-issue-disabled"));
+  assert.deepEqual(
+    skipReasons("2026-01-01T00:00:00Z", quietPolicy),
+    both("blocker-issue-disabled"),
+  );
   assert.deepEqual(skipReasons("2026-01-01T00:00:00Z"), []);
 });

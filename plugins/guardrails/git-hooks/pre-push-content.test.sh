@@ -21,23 +21,18 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 source "$PLUGIN/lib/git-hooks-test-helpers.sh"
 
 FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
-BRANCH="dossier/GH-7579-pre-push-secrets"
+BRANCH="docs/GH-7579-pre-push-secrets"
 ZERO=0000000000000000000000000000000000000000
 
 n=0
 new_repo() {
   n=$((n + 1))
   REPO="$WORK/r$n"
-  git init -q --bare -b main "$WORK/r$n.git"
-  git init -q -b main "$REPO"
-  git -C "$REPO" config user.name t
-  git -C "$REPO" config user.email t@example.invalid
+  git_fixture_init "$REPO"
   printf 'line one\nline two\n' >"$REPO/notes.md"
   git -C "$REPO" add notes.md
   git -C "$REPO" commit -q -m seed --no-verify
-  git -C "$REPO" remote add origin "$WORK/r$n.git"
-  git -C "$REPO" push -q --no-verify origin main 2>/dev/null
-  git -C "$REPO" remote set-head origin main >/dev/null
+  git_fixture_origin "$REPO" "$WORK/r$n.git"
   git -C "$REPO" switch -q -c "$BRANCH"
 }
 
@@ -65,17 +60,12 @@ commit_text notes.md $'line one\nline two\nclean addition\n' "clean"
 expect "from the plugin folders, a new branch whose commits add nothing to find passes" "0|" "$(new_push)"
 
 new_repo
-status="$(node "$INSTALL" copy --scope local --entry pre-push-content --repo "$REPO")"
-expect "the vendored installer installs the entry" '[{"entry":"pre-push-content","status":"installed"}]' "$status"
-while IFS= read -r a; do
-  expect "the $a asset is installed beside the copy" yes \
-    "$(cmp -s "$PLUGIN/$a" "$REPO/.git/hooks/guardrails/${a##*/}" && echo yes)"
-done < <(jq -r '.entries[] | select(.name == "pre-push-content") | .assets[]' "$HERE/entries.json")
+expect_entry_installed pre-push-content
 commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 git -C "$REPO" push -q origin "$BRANCH" >/dev/null 2>"$WORK/push.err"
 rc=$?
 echo "planted-token push of $BRANCH: exit $rc"
-expect "git push of a dossier branch with a planted token fails" yes "$( ((rc != 0)) && echo yes)"
+expect "git push of a branch with a planted token fails" yes "$( ((rc != 0)) && echo yes)"
 expect "the failure names the planted line" yes \
   "$(grep -q '^notes.md:3: secret or credential pattern: GitHub PAT (commit ' "$WORK/push.err" && echo yes)"
 expect "the remote did not get the branch" no \
@@ -91,8 +81,7 @@ commit_text notes.md $'line one\nline two\nclean\n' "unplant"
 git -C "$REPO" push -q origin "$BRANCH" >/dev/null 2>"$WORK/push.err"
 rc=$?
 expect "git push fails when one commit adds the token and a later one removes it" yes "$( ((rc != 0)) && echo yes)"
-expect "verify reports the entry ok" "ok	pre-push-content" \
-  "$(node "$INSTALL" verify --repo "$REPO" | grep 'pre-push-content')"
+expect_entry_verified pre-push-content
 
 new_repo
 commit_text bypass.md $'token='"$FAKE_GHP"$'\n' "planted token for bypass test"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/check-excluded-hook-jobs.sh scripts/plugin-hook-ci-jobs.txt scripts/lib/plugin-hook-assets.sh
+# test-scope: scripts/check-excluded-hook-jobs.sh scripts/plugin-hook-ci-jobs.txt scripts/lib/plugin-hook-assets.sh scripts/lib/plugin-bundle-manifests.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

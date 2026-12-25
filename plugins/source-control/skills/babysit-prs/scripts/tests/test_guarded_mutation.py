@@ -27,10 +27,9 @@ def _args(
     )
 
 
-def _write_snapshot(state_dir: pathlib.Path, head: str = HEAD) -> pathlib.Path:
-    path = state.state_path_for(state_dir)
+def _write_snapshot(state_dir: pathlib.Path, head: str = HEAD) -> None:
     state.write_state(
-        path,
+        state.state_path_for(state_dir),
         {
             "schema_version": state.STATE_SCHEMA_VERSION,
             "prs": {
@@ -38,75 +37,49 @@ def _write_snapshot(state_dir: pathlib.Path, head: str = HEAD) -> pathlib.Path:
             },
         },
     )
-    return path
 
 
 class GuardedMutationRefusalTest(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.state_dir = pathlib.Path(tmp.name)
+
+    def _begin(self, args: argparse.Namespace) -> guarded_mutation.GuardedMutation:
+        return guarded_mutation.begin_guarded_mutation(
+            args, self.state_dir, state.state_path_for(self.state_dir)
+        )
+
     def test_missing_snapshot_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            state_dir = pathlib.Path(tmp)
-            with self.assertRaises(RuntimeError) as caught:
-                guarded_mutation.begin_guarded_mutation(
-                    _args(apply=False),
-                    state_dir,
-                    state.state_path_for(state_dir),
-                )
-        self.assertIn("missing snapshot state", str(caught.exception))
+        with self.assertRaisesRegex(RuntimeError, "missing snapshot state"):
+            self._begin(_args(apply=False))
 
     def test_head_pin_mismatch_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            state_dir = pathlib.Path(tmp)
-            path = _write_snapshot(state_dir)
-            with self.assertRaises(RuntimeError) as caught:
-                guarded_mutation.begin_guarded_mutation(
-                    _args(apply=False, pin="b" * 40),
-                    state_dir,
-                    path,
-                )
-        self.assertIn("does not match --expected-head-sha", str(caught.exception))
+        _write_snapshot(self.state_dir)
+        with self.assertRaisesRegex(RuntimeError, "does not match --expected-head-sha"):
+            self._begin(_args(apply=False, pin="b" * 40))
 
     def test_apply_without_a_lease_token_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            state_dir = pathlib.Path(tmp)
-            path = _write_snapshot(state_dir)
-            with self.assertRaises(ValueError) as caught:
-                guarded_mutation.begin_guarded_mutation(
-                    _args(apply=True, token=None),
-                    state_dir,
-                    path,
-                )
-        self.assertIn("lease token is required", str(caught.exception))
+        _write_snapshot(self.state_dir)
+        with self.assertRaisesRegex(ValueError, "lease token is required"):
+            self._begin(_args(apply=True, token=None))
 
     def test_apply_with_the_wrong_lease_token_is_refused(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            state_dir = pathlib.Path(tmp)
-            path = _write_snapshot(state_dir)
-            acquired = guarded_mutation.leases.acquire(
-                guarded_mutation.leases.lease_path(state_dir, "worker", "owner/repo#1"),
-                guarded_mutation.leases.LeaseRequest(
-                    "worker",
-                    "owner-token",
-                    None,
-                    guarded_mutation.leases.DEFAULT_WORKER_TTL_SECONDS,
-                ),
-            )
-            self.assertEqual(acquired["token"], "owner-token")
-            with self.assertRaises(LeaseHeldError):
-                guarded_mutation.begin_guarded_mutation(
-                    _args(apply=True, token=OTHER_LEASE_ID),
-                    state_dir,
-                    path,
-                )
+        _write_snapshot(self.state_dir)
+        leases = guarded_mutation.leases
+        acquired = leases.acquire(
+            leases.lease_path(self.state_dir, "worker", "owner/repo#1"),
+            leases.LeaseRequest(
+                "worker", "owner-token", None, leases.DEFAULT_WORKER_TTL_SECONDS
+            ),
+        )
+        self.assertEqual(acquired["token"], "owner-token")
+        with self.assertRaises(LeaseHeldError):
+            self._begin(_args(apply=True, token=OTHER_LEASE_ID))
 
     def test_dry_run_returns_the_live_snapshot_record(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            state_dir = pathlib.Path(tmp)
-            path = _write_snapshot(state_dir)
-            opened = guarded_mutation.begin_guarded_mutation(
-                _args(apply=False, pin="a" * 12),
-                state_dir,
-                path,
-            )
+        _write_snapshot(self.state_dir)
+        opened = self._begin(_args(apply=False, pin="a" * 12))
         self.assertEqual(opened.head_sha, HEAD)
         self.assertIs(opened.pr_state, opened.state["prs"]["owner/repo#1"])
 

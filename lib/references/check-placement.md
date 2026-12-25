@@ -14,7 +14,7 @@ Adopting the entries in a repository (trying one in a clone, a formatter's clean
 with the team, declining) is in [check-placement-adopting-git-hooks.md](check-placement-adopting-git-hooks.md).
 
 Related conventions: [hook-budget](hook-budget.md) owns spawn counts for Claude Code
-hooks and the CI ratchets that enforce them; [hook-precision](../../docs/contracts/hook-precision/README.md) owns
+hooks and the CI ratchets that enforce them; [hook-precision](hook-precision.md) owns
 what a hook fires on and the stay-quiet test discipline. This doc owns where a check runs and how
 long it may take there.
 
@@ -164,8 +164,8 @@ runs `verify`. Setup:
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
 copied into each check plugin) and the check helpers as the vendored
 `lib/git-hooks/check-lib.sh`; this section is the contract they implement. That file adds
-`SKIP_PLUGIN_GIT_HOOKS` to `standards-check-lib.sh` and `missing-tool.sh`, the exact copies of the
-standards check lib that the installer puts beside it. The check lib also
+`SKIP_PLUGIN_GIT_HOOKS` to the standards check lib. The installer puts the parts of that lib, exact
+copies listed as `LIB_PARTS` in `lib/git-hooks/manifest.mjs`, beside it. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.
 
@@ -235,8 +235,8 @@ An entry may add an optional `assets` array: files the script reads at run time,
 config (`"assets": ["config/default-typos.toml"]`).
 
 - Each path is relative to the plugin root: no absolute path, no `..` component.
-- Base names are distinct within the entry, and none is `check-lib.sh`, `standards-check-lib.sh` or
-  `missing-tool.sh`.
+- Base names are distinct within the entry, and none is `check-lib.sh` or a name in `LIB_PARTS`
+  (`lib/git-hooks/manifest.mjs`).
 - `copy` writes each asset beside the installed script under its base name. At shared scope it
   stages the asset without the exec bit.
 
@@ -276,7 +276,7 @@ repository has no config of its own; and eol-normalizer rewrites line endings wi
 | Args | none from git; optional `--worktree` for a manual run over the uncommitted changes |
 | Inputs | pre-commit: `git diff --cached --raw --diff-filter=ACMR -z` plus `-U0` hunks; `checks_files` leaves out an exact rename (same blob and mode, new path), in every mode; `checks_files --include-exact-renames` lists through `git diff --name-only --diff-filter=ACMR -z` instead, keeping it, for a check whose verdict depends on a file's name or location (the guardrails content scan and reference verify, the spelling lint, which checks file names); while a merge is in progress, an entry that lists files through `checks_files` skips a path whose staged entry (mode and blob) equals a merge head's; pre-push: refs on stdin, range `<remote-sha>..<local-sha>`, merge-base with `<remote>/HEAD` for a new branch or when this clone lacks `<remote-sha>`, the whole ref when there is no merge-base, deletions skipped |
 | Scope of findings | changed lines only; in a check that passes `--skip-reindent` (the comment lint, and the guardrails content scans for machine-specific paths), an added line equal, leading and trailing whitespace aside, to a line its file's diff removes is unchanged (a reindent, or a move within the file), each removed line matching one added line. The comment lint also passes a changed line whose trailing comment text equals that of the base line it replaces (paired in order within a hunk of equal size, else by the one removed code line in the hunk with the same comment, when no other added code line of the hunk holds it). Only a check whose loosening has a recorded owner decision passes it (`checks_changed_lines --skip-reindent <out>`, or `checks_added_ranges --skip-reindent`), and it filters its findings with `checks_filter_findings <out>`, the ranges file it built; in a pre-commit merge, only the lines that differ from every parent. A file both sides changed, or whose mode differs from every head, is still listed, and a rewriting entry formats it whole |
-| Missing tool | named in `git config --get checks.skipmissing` (comma list, whole-name match) and absent: `SKIPPED: <tool> (missing)` on stderr, exit 0. Otherwise an agent (`CLAUDECODE=1` or `AI_AGENT`) gets `FAIL: <tool> missing. Install: <cmd>`, from `checks_missing_tool` also a `Not run: <check>.` line that names what did not run, and, for a check that may be skipped, the skip line, exit 1; a human gets a one-line notice, exit 0 |
+| Missing tool | named in `git config --get checks.skipmissing` (comma list, whole-name match) and absent: `SKIPPED: <tool> (missing)` on stderr, exit 0. Otherwise an agent (`CLAUDECODE=1` or `AI_AGENT`) gets `FAIL: <tool> missing. Install: <cmd>`, a `Not run: <check>.` line, which says `this check` when the script passes no name, and, for a check that may be skipped, the skip line, exit 1; a human gets a one-line notice, exit 0 |
 | Findings | `<path>:<line>: <message>` on stderr, exit 1 |
 | Rewrites | in place, rewritten paths on stdout; a partly staged file is left alone and fails with `<path>: partly staged; format it or stage it fully, then commit` |
 | Header | line 2: `# <plugin> <name> sha256:<hex>`, hash of the source script plus check lib and any assets (defined under Drift) |
@@ -466,7 +466,7 @@ installs over a global decline.
 
 Every git-hook entry has a test and a measured cost row in the table below. A check script's test
 builds a throwaway repository, stages a file, runs the script, and asserts exit code and stderr;
-each check carries at least one stay-quiet case ([hook-precision](../../docs/contracts/hook-precision/README.md)).
+each check carries at least one stay-quiet case ([hook-precision](hook-precision.md)).
 
 ## spelling pilot (2026-10-15)
 

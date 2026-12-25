@@ -163,27 +163,27 @@ class RoleLabel(unittest.TestCase):
         return binding.role_label(read, policy.yaml_records, ROLE, DEFAULT)
 
     def test_the_paths_are_the_ones_the_seam_reads(self) -> None:
-        self.assertEqual(binding.PATHS, (YAML,))
+        self.assertEqual(binding.PATHS, ("config/work-items.yaml", YAML))
 
     def test_the_yaml_binding_maps_the_role(self) -> None:
         files = {YAML: yaml_binding("' human-review '"), RETIRED: retired("from-json")}
         self.assertEqual(self.label(files), "human-review")
-        self.assertEqual(self.reads, [YAML])
+        self.assertEqual(self.reads, list(binding.PATHS))
 
     def test_a_yaml_binding_that_maps_no_role_is_the_default(self) -> None:
         files = {YAML: "tracker:\n  provider: github\n", RETIRED: retired("from-json")}
         self.assertEqual(self.label(files), DEFAULT)
-        self.assertEqual(self.reads, [YAML])
+        self.assertEqual(self.reads, list(binding.PATHS))
 
     def test_a_yaml_file_with_no_tracker_key_is_the_default(self) -> None:
         other = "work_priority_order:\n  - 'priority: high'\n"
         files = {YAML: other, RETIRED: retired("from-json")}
         self.assertEqual(self.label(files), DEFAULT)
-        self.assertEqual(self.reads, [YAML])
+        self.assertEqual(self.reads, list(binding.PATHS))
 
     def test_a_root_json_file_alone_never_binds(self) -> None:
         self.assertEqual(self.label({RETIRED: retired("from-json")}), DEFAULT)
-        self.assertEqual(self.reads, [YAML])
+        self.assertEqual(self.reads, list(binding.PATHS))
 
     def test_a_blank_label_raises(self) -> None:
         for value in ("''", "'  '"):
@@ -204,7 +204,7 @@ class RoleLabel(unittest.TestCase):
 
     def test_with_no_file_the_default_applies(self) -> None:
         self.assertEqual(self.label({}), DEFAULT)
-        self.assertEqual(self.reads, [YAML])
+        self.assertEqual(self.reads, list(binding.PATHS))
 
     def test_a_yaml_file_that_does_not_parse_raises(self) -> None:
         files = {YAML: "tracker: {provider: github}\n"}

@@ -220,7 +220,7 @@ rdt_dec_class() {
 rdt_feed_class() {
   rdt_prev=open
   ((rdt_flat)) || return 0
-  local -a words=("$@")
+  local -a words=("$@") RDT_SRC_WORDS=("$@")
   local n=$# i=$rdt_head_i
   ((i < n)) || return 0
   case "$rdt_head" in
@@ -230,6 +230,9 @@ rdt_feed_class() {
       rdt_prev="f${#RDT_FW[@]}:${#RDT_FIND_SW[@]}"
       RDT_FW+=(${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"})
       RDT_FQ+=(${RDT_FIND_SQ[@]+"${RDT_FIND_SQ[@]}"})
+      for w in ${RDT_FIND_SW[@]+"${RDT_FIND_SW[@]}"}; do
+        rdt_is_source_word "$w" && RDT_FSRC+=("$w") || RDT_FSRC+=("")
+      done
       ;;
     git)
       [[ "${words[i + 1]-}" == ls-files ]] || return 0
@@ -279,12 +282,15 @@ rdt_line_filter() {
 
 rdt_feed_judge() {
   local o l k
+  local -a RDT_SRC_WORDS=()
   case "$1" in
     f*:*)
       o="${1#f}"
       l="${o#*:}"
       o="${o%%:*}"
       for ((k = o; k < o + l; k++)); do
+        # shellcheck disable=SC2034 # false-positive: read by rdt_is_source_word in operands.sh
+        RDT_SRC_WORDS=("${RDT_FSRC[k]}")
         rdt_delete_operand "${RDT_FW[k]}" "${RDT_FQ[k]}"
       done
       ;;
@@ -389,8 +395,7 @@ rdt_parallel_check() {
     for ((j = k + 1; j < e; j++)); do
       text+=" ${words[j]}"
     done
-    rdt_scanned=$((rdt_scanned + ${#text}))
-    ((rdt_scanned > MAX_COMMAND_LEN)) && rdt_block "eval-too-long"
+    rdt_charge_scan "$text"
     rdt_parse "$text"
   done
   if ((rdt_deleter)); then

@@ -13,7 +13,7 @@ harness hooks) without walking gitignored directories.
 Under --json (and --json --unattended), prints a candidate-handoff/v1 envelope on stdout:
 - Default mode: candidates is [] with gaps[] for any unresolved prerequisite/ecosystem.
 - --promote mode: emits strict zero-judgment deterministic-promotion candidates ranked per
-  docs/contracts/enforcement-ladder/README.md and lib/references/check-placement.md,
+  lib/references/enforcement-ladder.md and lib/references/check-placement.md,
   each paired with the prose lines to delete once deterministic enforcement lands.
 
 Exit 0 on success (including fail-open gaps); 2 on usage error or unreadable --repo.
@@ -162,7 +162,8 @@ def _read_consumer_declared_instructions(root: Path, files: list[str]) -> set[st
     declared: set[str] = set()
     for rel in files:
         if not (
-            rel.startswith("docs/conventions/") and rel.endswith((".yaml", ".yml"))
+            rel.startswith(("config/", "docs/conventions/"))
+            and rel.endswith((".yaml", ".yml"))
         ):
             continue
         full = root / rel

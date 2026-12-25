@@ -213,6 +213,9 @@ assert_not_contains "owner ladder: the port never becomes the owner" "$out" '"ow
 out="$(facts_for_origin "$remote_repo" "ssh://git@example.invalid:22/ssh-owner/ssh-ported.git")"
 assert_equals "owner ladder: ssh URL with a port keeps its real owner" "$(field "$out" owner)" "ssh-owner"
 
+out="$(facts_for_origin "$remote_repo" "git@example.invalid:scp-owner/a:b.git")"
+assert_equals "owner ladder: a colon later in an scp-style path keeps the owner" "$(field "$out" owner)" "scp-owner"
+
 out="$(facts_for_origin "$remote_repo" "../sibling-upstream")"
 assert_equals "owner ladder: a path remote yields unknown, not its first segment" \
   "$(field "$out" owner)" "unknown"

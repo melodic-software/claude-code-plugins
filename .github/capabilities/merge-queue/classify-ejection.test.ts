@@ -75,30 +75,29 @@ function regularSnapshot(
   };
 }
 
+function assertIgnored(
+  snapshot: MergeQueueEjectionSnapshot,
+  reason: string,
+  policy: MergeQueuePolicy = DEFAULT_MERGE_QUEUE_POLICY,
+): void {
+  const decision = classifyMergeQueueEjection(snapshot, policy);
+  assert.equal(decision.kind, "ignore");
+  if (decision.kind === "ignore") {
+    assert.equal(decision.reason, reason);
+  }
+}
+
 test("incident #22430 replay (run 50079927212) with live base-SHA queue ref routes release/plugins ejection to route-release-blocker", () => {
-  const incidentSnapshot: MergeQueueEjectionSnapshot = {
+  const incidentSnapshot = regularSnapshot({
     workflowRun: {
       runId: 50079927212,
-      event: "merge_group",
-      conclusion: "failure",
       headBranch: `gh-readonly-queue/main/pr-22430-${BASE_SHA}`,
-      headSha: MERGE_GROUP_SHA,
-      failedJobs: [{ name: "Check Plugins", conclusion: "failure" }],
+      baseSha: undefined,
     },
     pullRequest: {
       number: 22430,
-      state: "OPEN",
-      isDraft: false,
-      isCrossRepository: false,
-      isInMergeQueue: false,
       headRefName: "release/plugins",
-      headRefOid: PR_HEAD_SHA,
-      baseRefName: "main",
-      isTrustedAuthor: true,
-      labels: [],
-      labelsTruncated: false,
       files: [".claude-plugin/marketplace.json", "plugins/review/.claude-plugin/plugin.json"],
-      filesTruncated: false,
       removalEvents: [
         {
           reason: "failed_checks",
@@ -107,7 +106,7 @@ test("incident #22430 replay (run 50079927212) with live base-SHA queue ref rout
         },
       ],
     },
-  };
+  });
 
   const decision = classifyMergeQueueEjection(incidentSnapshot, DEFAULT_MERGE_QUEUE_POLICY);
   assert.equal(decision.kind, "route-release-blocker");
@@ -143,18 +142,11 @@ test("classifies actionable regular PR merge_group failure as unblock and derive
 });
 
 test("ignores PR still active in merge queue", () => {
-  const decision = classifyMergeQueueEjection(
-    regularSnapshot({ pullRequest: { isInMergeQueue: true } }),
-    DEFAULT_MERGE_QUEUE_POLICY,
-  );
-  assert.equal(decision.kind, "ignore");
-  if (decision.kind === "ignore") {
-    assert.equal(decision.reason, "still-in-merge-queue");
-  }
+  assertIgnored(regularSnapshot({ pullRequest: { isInMergeQueue: true } }), "still-in-merge-queue");
 });
 
 test("ignores non-actionable removal reasons and missing removal events", () => {
-  const manual = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({
       pullRequest: {
         removalEvents: [
@@ -166,36 +158,21 @@ test("ignores non-actionable removal reasons and missing removal events", () => 
         ],
       },
     }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "non-actionable-removal-reason",
   );
-  assert.equal(manual.kind, "ignore");
-  if (manual.kind === "ignore") {
-    assert.equal(manual.reason, "non-actionable-removal-reason");
-  }
 
-  const missing = classifyMergeQueueEjection(
-    regularSnapshot({ pullRequest: { removalEvents: [] } }),
-    DEFAULT_MERGE_QUEUE_POLICY,
-  );
-  assert.equal(missing.kind, "ignore");
-  if (missing.kind === "ignore") {
-    assert.equal(missing.reason, "no-removal-event");
-  }
+  assertIgnored(regularSnapshot({ pullRequest: { removalEvents: [] } }), "no-removal-event");
 });
 
 test("ignores deliberate early hold job only (Select Tests) but unblocks when another check also failed", () => {
-  const holdOnly = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({
       workflowRun: {
         failedJobs: [{ name: "Select Tests", conclusion: "failure" }],
       },
     }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "deliberate-hold-job-only",
   );
-  assert.equal(holdOnly.kind, "ignore");
-  if (holdOnly.kind === "ignore") {
-    assert.equal(holdOnly.reason, "deliberate-hold-job-only");
-  }
 
   const mixed = classifyMergeQueueEjection(
     regularSnapshot({
@@ -218,7 +195,7 @@ test("escalates protected files and truncated file lists for regular PRs", () =>
   const protectedPr = classifyMergeQueueEjection(
     regularSnapshot({
       pullRequest: {
-        files: [".github/workflows/pr-require-checks.yml", "docs/conventions/pr-pipeline.yaml"],
+        files: [".github/workflows/pr-require-checks.yml", "config/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"],
       },
     }),
     DEFAULT_MERGE_QUEUE_POLICY,
@@ -228,6 +205,7 @@ test("escalates protected files and truncated file lists for regular PRs", () =>
     assert.equal(protectedPr.reason, "protected-files");
     assert.deepEqual(protectedPr.protectedFiles, [
       ".github/workflows/pr-require-checks.yml",
+      "config/pr-pipeline.yaml",
       "docs/conventions/pr-pipeline.yaml",
     ]);
   }
@@ -254,45 +232,26 @@ test("routes owned sync branches even when touching protected files and ignores 
   );
   assert.equal(syncBranch.kind, "route-release-blocker");
 
-  const held = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { labels: ["Needs-Human"] } }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "hold-label-present",
   );
-  assert.equal(held.kind, "ignore");
-  if (held.kind === "ignore") {
-    assert.equal(held.reason, "hold-label-present");
-  }
 
-  const stale = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({
       pullRequest: { headRefOid: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
     }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "stale-pr-head",
   );
-  assert.equal(stale.kind, "ignore");
-  if (stale.kind === "ignore") {
-    assert.equal(stale.reason, "stale-pr-head");
-  }
 
-  const untrusted = classifyMergeQueueEjection(
-    regularSnapshot({ pullRequest: { isTrustedAuthor: false } }),
-    DEFAULT_MERGE_QUEUE_POLICY,
-  );
-  assert.equal(untrusted.kind, "ignore");
-  if (untrusted.kind === "ignore") {
-    assert.equal(untrusted.reason, "untrusted-author");
-  }
+  assertIgnored(regularSnapshot({ pullRequest: { isTrustedAuthor: false } }), "untrusted-author");
 });
 
 test("config tunability changes verdicts cleanly with zero code edits", () => {
   const disabledPolicy: MergeQueuePolicy = policyWith({
     unblock: { enabled: false },
   });
-  const disabledDecision = classifyMergeQueueEjection(regularSnapshot(), disabledPolicy);
-  assert.equal(disabledDecision.kind, "ignore");
-  if (disabledDecision.kind === "ignore") {
-    assert.equal(disabledDecision.reason, "policy-disabled");
-  }
+  assertIgnored(regularSnapshot(), "policy-disabled", disabledPolicy);
 
   const tunedPolicy = policyWith({
     ownedBranchPrefixes: ["feat/"],
@@ -312,14 +271,11 @@ test("config tunability changes verdicts cleanly with zero code edits", () => {
       protectedFileAction: "ignore",
     },
   });
-  const ignoredProtected = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { files: [".github/workflows/ci.yml"] } }),
+    "protected-files",
     ignoreProtectedPolicy,
   );
-  assert.equal(ignoredProtected.kind, "ignore");
-  if (ignoredProtected.kind === "ignore") {
-    assert.equal(ignoredProtected.reason, "protected-files");
-  }
 
   const tunedUnblock = classifyMergeQueueEjection(regularSnapshot(), ignoreProtectedPolicy);
   assert.equal(tunedUnblock.kind, "unblock");
@@ -328,36 +284,26 @@ test("config tunability changes verdicts cleanly with zero code edits", () => {
     assert.equal(tunedUnblock.conflictAction, "resolve");
   }
 
-  const alreadySessionHeld = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { labels: ["needs-session"] } }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "hold-label-present",
   );
-  assert.equal(alreadySessionHeld.kind, "ignore");
-  if (alreadySessionHeld.kind === "ignore") {
-    assert.equal(alreadySessionHeld.reason, "hold-label-present");
-  }
 
   const customEscalationPolicy = policyWith({ unblock: { escalationLabel: "custom-queue" } });
-  const sessionHeldWithCustomOverride = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { labels: ["needs-session"] } }),
+    "hold-label-present",
     customEscalationPolicy,
   );
-  assert.equal(sessionHeldWithCustomOverride.kind, "ignore");
-  if (sessionHeldWithCustomOverride.kind === "ignore") {
-    assert.equal(sessionHeldWithCustomOverride.reason, "hold-label-present");
-  }
-  const customLabelHeld = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { labels: ["custom-queue"] } }),
+    "hold-label-present",
     customEscalationPolicy,
   );
-  assert.equal(customLabelHeld.kind, "ignore");
-  if (customLabelHeld.kind === "ignore") {
-    assert.equal(customLabelHeld.reason, "hold-label-present");
-  }
 });
 
 test("cancelled sibling jobs do not bypass deliberate hold job filtering", () => {
-  const holdPlusCancelled = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({
       workflowRun: {
         failedJobs: [
@@ -367,16 +313,12 @@ test("cancelled sibling jobs do not bypass deliberate hold job filtering", () =>
         ],
       },
     }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "deliberate-hold-job-only",
   );
-  assert.equal(holdPlusCancelled.kind, "ignore");
-  if (holdPlusCancelled.kind === "ignore") {
-    assert.equal(holdPlusCancelled.reason, "deliberate-hold-job-only");
-  }
 });
 
 test("latest removal event governs over older matching removals and detects retargeted base branches", () => {
-  const newerManual = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({
       pullRequest: {
         removalEvents: [
@@ -393,14 +335,10 @@ test("latest removal event governs over older matching removals and detects reta
         ],
       },
     }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "non-actionable-removal-reason",
   );
-  assert.equal(newerManual.kind, "ignore");
-  if (newerManual.kind === "ignore") {
-    assert.equal(newerManual.reason, "non-actionable-removal-reason");
-  }
 
-  const supersededRun = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({
       pullRequest: {
         removalEvents: [
@@ -417,21 +355,13 @@ test("latest removal event governs over older matching removals and detects reta
         ],
       },
     }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "stale-pr-head",
   );
-  assert.equal(supersededRun.kind, "ignore");
-  if (supersededRun.kind === "ignore") {
-    assert.equal(supersededRun.reason, "stale-pr-head");
-  }
 
-  const retargeted = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { baseRefName: "release/v2" } }),
-    DEFAULT_MERGE_QUEUE_POLICY,
+    "base-branch-mismatch",
   );
-  assert.equal(retargeted.kind, "ignore");
-  if (retargeted.kind === "ignore") {
-    assert.equal(retargeted.reason, "base-branch-mismatch");
-  }
 });
 
 test("unblock.enabled and release-circuit-breaker.enabled govern regular vs owned branches independently", () => {
@@ -449,12 +379,9 @@ test("unblock.enabled and release-circuit-breaker.enabled govern regular vs owne
     unblock: { enabled: true },
     releaseCircuitBreaker: { enabled: false },
   });
-  const ownedIgnored = classifyMergeQueueEjection(
+  assertIgnored(
     regularSnapshot({ pullRequest: { headRefName: "release/plugins" } }),
+    "policy-disabled",
     breakerOffPolicy,
   );
-  assert.equal(ownedIgnored.kind, "ignore");
-  if (ownedIgnored.kind === "ignore") {
-    assert.equal(ownedIgnored.reason, "policy-disabled");
-  }
 });

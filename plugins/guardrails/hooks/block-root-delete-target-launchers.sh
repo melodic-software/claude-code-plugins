@@ -12,7 +12,7 @@ rdt_runuser_argv() {
   local off="$1"
   shift
   local -a a=("$@")
-  local n=$# k=0 m w name hit ch val bad
+  local n=$# k=0 m w name hit ch val bad end
   RDT_RU_CMDS=()
   RDT_RU_ARGV=()
   RDT_RU_QUOTED=()
@@ -20,50 +20,41 @@ rdt_runuser_argv() {
   RDT_RU_SHELL=""
   while ((k < n)); do
     w="${a[k]}"
+    bad=0
+    end=$((k + 1))
     case "$w" in
       --)
-        for ((m = k + 1; m < n; m++)); do
-          RDT_RU_ARGV+=("${a[m]}")
-          RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + m]:-0}")
-        done
-        return 0
+        k=$end
+        end=$n
         ;;
       --?*)
         name="${w#--}"
         rdt_unique_prefix_to hit "${name%%=*}" command session-command fast login preserve-environment pty no-pty \
           shell group supp-group user whitelist-environment help version
-        if [[ -z "$hit" ]]; then
-          if ((${#RDT_RU_ARGV[@]} == 0)); then
-            k=$((k + 1))
-            continue
-          fi
-          RDT_RU_ARGV+=("$w")
-          RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + k]:-0}")
+        if [[ -n "$hit" ]]; then
           k=$((k + 1))
+          case "$hit" in
+            command | session-command | shell | group | supp-group | user | whitelist-environment)
+              if [[ "$w" == *=* ]]; then
+                val="${w#*=}"
+              else
+                val="${a[k]-}"
+                ((k < n)) && k=$((k + 1))
+              fi
+              if [[ "$hit" == "command" || "$hit" == "session-command" ]]; then
+                RDT_RU_CMDS+=("$val")
+                [[ "$val" == "--" ]] && ((k < n)) && RDT_RU_CMDS+=("${a[k]}")
+              fi
+              [[ "$hit" == "user" ]] && RDT_RU_U=1
+              [[ "$hit" == "shell" ]] && RDT_RU_SHELL="$val"
+              ;;
+            *) ;;
+          esac
           continue
         fi
-        k=$((k + 1))
-        case "$hit" in
-          command | session-command | shell | group | supp-group | user | whitelist-environment)
-            if [[ "$w" == *=* ]]; then
-              val="${w#*=}"
-            else
-              val="${a[k]-}"
-              ((k < n)) && k=$((k + 1))
-            fi
-            if [[ "$hit" == "command" || "$hit" == "session-command" ]]; then
-              RDT_RU_CMDS+=("$val")
-              [[ "$val" == "--" ]] && ((k < n)) && RDT_RU_CMDS+=("${a[k]}")
-            fi
-            [[ "$hit" == "user" ]] && RDT_RU_U=1
-            [[ "$hit" == "shell" ]] && RDT_RU_SHELL="$val"
-            ;;
-          *) ;;
-        esac
-        continue
+        bad=1
         ;;
       -?*)
-        bad=0
         for ((m = 1; m < ${#w}; m++)); do
           ch="${w:m:1}"
           case "$ch" in
@@ -90,23 +81,18 @@ rdt_runuser_argv() {
           fi
           continue
         fi
-        if ((${#RDT_RU_ARGV[@]} == 0)); then
-          k=$((k + 1))
-          continue
-        fi
         ;;
       *) ;;
     esac
-    if ((RDT_RU_POSIX)); then
-      for ((m = k; m < n; m++)); do
-        RDT_RU_ARGV+=("${a[m]}")
-        RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + m]:-0}")
-      done
-      return 0
+    if ((bad && ${#RDT_RU_ARGV[@]} == 0)); then
+      k=$end
+      continue
     fi
-    RDT_RU_ARGV+=("$w")
-    RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + k]:-0}")
-    k=$((k + 1))
+    ((RDT_RU_POSIX)) && end=$n
+    for (( ; k < end; k++)); do
+      RDT_RU_ARGV+=("${a[k]}")
+      RDT_RU_QUOTED+=("${HOOK_SEG_WORD_QUOTED[off + k]:-0}")
+    done
   done
   return 0
 }
@@ -168,78 +154,66 @@ rdt_short_cluster_arg() {
 }
 
 rdt_long_takes_arg() {
-  local name="$2" ops fls o nop=0
+  local name="$2" ops="$3" fls o nop=0
   [[ -n "$name" ]] || return 1
   case "$1" in
     sudo)
-      ops="other-user auth-type close-from login-class chdir group host prompt chroot role command-timeout type user"
+      ops+=" --auth-type --chroot --login-class"
       fls="background preserve-env edit set-home login remove-timestamp list preserve-groups shell validate askpass bell help reset-timestamp no-update non-interactive stdin version"
       ;;
     env)
-      ops="unset chdir argv0 env0-from quoting-style"
+      ops+=" --argv0 --env0-from --quoting-style"
       fls="ignore-environment null block-signal default-signal ignore-signal list-signal-handling debug help version"
       ;;
     setpriv)
-      ops="in""h-caps ambient-caps ruid euid rgid egid reuid regid groups bounding-set securebits pdeathsig ptracer selinux-label apparmor-profile landlock-access landlock-rule list-landlock-rights seccomp-filter"
       fls="dump nnp no-new-privs list-caps clear-groups keep-groups init-groups landlock-support list-landlock-access help reset-env version"
       ;;
     prlimit)
-      ops="pid output"
       fls="as core cpu data fsize locks memlock msgqueue nice nofile nproc rss rtprio rttime sigpending stack version help noheadings raw verbose"
       ;;
     systemd-run)
-      ops="host machine capsule unit property description slice expand-environment service-type uid gid nice working-directory root-directory setenv output json job-mode background path-property socket-property timer-property on-active on-boot on-startup on-unit-active on-unit-inactive on-calendar"
       fls="help version no-ask-password user system scope slice-inherit no-block remain-after-exit wait send-sighup same-dir same-root-dir tty pty pty-late pipe quiet verbose collect shell ignore-failure no-pager on-timezone-change on-clock-change"
       ;;
     timeout)
-      ops="signal kill-after"
       fls="foreground preserve-status verbose help version"
       ;;
     nice)
-      ops="adjustment"
+      ops="--adjustment"
       fls="help version"
       ;;
     ionice)
-      ops="class classdata pid pgid uid"
+      ops="--class --classdata --pid --pgid --uid"
       fls="ignore help version"
       ;;
     stdbuf)
-      ops="input output error"
       fls="help version"
       ;;
     time)
-      ops="format output"
       fls="append verbose portability quiet help version"
       ;;
     chrt)
-      ops="sched-runtime sched-period sched-deadline clamp-min clamp-max"
       fls="all-tasks batch deadline deadline-overrun ext fifo idle pid help max other rr reset-on-fork reclaim-grub verbose version"
       ;;
     flock)
-      ops="timeout wait conflict-exit-code start length fd"
       fls="shared exclusive unlock nonblocking nb close no-fork verbose fcntl help version"
       ;;
     unshare)
-      ops="map-user map-users map-group map-groups owner propagation setgroups setuid setgid root wd monotonic boottime load-interp whitelist-env"
       fls="help version mount uts ipc net pid user cgroup time fork kill-child forward-signals mount-proc mount-binfmt map-root-user map-current-user map-auto map-subids keep-caps clear-env"
       ;;
     nsenter)
-      ops="target net-socket setuid setgid"
       fls="all help version mount uts ipc net pid user cgroup time root wd wdns env no-fork join-cgroup preserve-credentials keep-caps user-parent follow-context"
       ;;
     numactl)
-      ops="interleave weighted-interleave preferred preferred-many cpubind cpunodebind physcpubind membind shm file offset length shmmode shmid"
       fls="all show localalloc balancing hardware strict dump dump-nodes huge touch cpu-compress verify version"
       ;;
     chroot)
-      ops="userspec groups"
       fls="skip-chdir help version"
       ;;
     *) return 1 ;;
   esac
   for o in $ops; do
-    [[ "$o" == "$name" ]] && return 0
-    [[ "$o" == "$name"* ]] && nop=$((nop + 1))
+    [[ "$o" == "--$name" ]] && return 0
+    [[ "$o" == "--$name"* ]] && nop=$((nop + 1))
   done
   for o in $fls; do
     [[ "$o" == "$name" ]] && return 1

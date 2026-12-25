@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -197,13 +197,15 @@ test("emitted release and standards-sync bot fileRules accept valid lists and re
     { gh: { rest: () => ({ base: { ref: "main" } }) } },
   );
   const releaseRule = res.options["exempt-bots"].find((b) => b.login === "melodic-release[bot]");
-  const syncRule = res.options["exempt-bots"].find((b) => b.login === "melodic-standards-sync[bot]");
+  const syncRule = res.options["exempt-bots"].find(
+    (b) => b.login === "melodic-standards-sync[bot]",
+  );
 
   assert.ok(
     matchesBotFileRules(releaseRule, "release/plugins", [
       { filename: "plugins/review/.claude-plugin/plugin.json", status: "modified" },
       { filename: "plugins/review/CHANGELOG.md", status: "modified" },
-      { filename: "docs/contracts/loop-lane/CHANGELOG.md", status: "modified" },
+      { filename: "docs/contracts/example/CHANGELOG.md", status: "modified" },
       { filename: "docs/conventions/pr-pipeline/CHANGELOG.md", status: "modified" },
       { filename: ".claude-plugin/marketplace.json", status: "modified" },
       { filename: ".changes/review/fix-1.md", status: "removed" },
@@ -218,12 +220,36 @@ test("emitted release and standards-sync bot fileRules accept valid lists and re
   );
 
   const rejectedRelease = [
-    ["release/plugins", [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }], "plugin hook script"],
-    ["release/plugins", [{ filename: ".github/actions/custom/action.yml", status: "modified" }], "github action"],
-    ["release/plugins", [{ filename: ".changes/review/fix-1.md", status: "modified" }], "modified .changes fragment"],
-    ["release/plugins", [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "added" }], "added fragment on release/plugins"],
-    ["release/dependabot-fragments", [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }], "hand-named fragment"],
-    ["release/dependabot-fragments", [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "modified" }], "modified dependabot fragment"],
+    [
+      "release/plugins",
+      [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }],
+      "plugin hook script",
+    ],
+    [
+      "release/plugins",
+      [{ filename: ".github/actions/custom/action.yml", status: "modified" }],
+      "github action",
+    ],
+    [
+      "release/plugins",
+      [{ filename: ".changes/review/fix-1.md", status: "modified" }],
+      "modified .changes fragment",
+    ],
+    [
+      "release/plugins",
+      [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "added" }],
+      "added fragment on release/plugins",
+    ],
+    [
+      "release/dependabot-fragments",
+      [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }],
+      "hand-named fragment",
+    ],
+    [
+      "release/dependabot-fragments",
+      [{ filename: ".changes/ai-briefing/dependabot-12345-deadbeef.md", status: "modified" }],
+      "modified dependabot fragment",
+    ],
   ];
   for (const [branch, files, label] of rejectedRelease) {
     assert.ok(!matchesBotFileRules(releaseRule, branch, files), `release bot must reject ${label}`);
@@ -246,11 +272,17 @@ test("emitted release and standards-sync bot fileRules accept valid lists and re
   const rejectedSync = [
     [{ filename: ".github/actions/custom/action.yml", status: "modified" }, "github action"],
     [{ filename: "plugins/user-interface/hooks/run.sh", status: "modified" }, "plugin hook script"],
-    [{ filename: ".github/workflows/pr-require-checks.yml", status: "modified" }, "pr-require-checks workflow"],
+    [
+      { filename: ".github/workflows/pr-require-checks.yml", status: "modified" },
+      "pr-require-checks workflow",
+    ],
     [{ filename: ".changes/ai-briefing/manual-note.md", status: "added" }, "hand-named fragment"],
   ];
   for (const [file, label] of rejectedSync) {
-    assert.ok(!matchesBotFileRules(syncRule, "chore/standards-sync", [file]), `standards-sync must reject ${label}`);
+    assert.ok(
+      !matchesBotFileRules(syncRule, "chore/standards-sync", [file]),
+      `standards-sync must reject ${label}`,
+    );
   }
 });
 
@@ -285,16 +317,27 @@ async function standardsSyncVerdict({ filenames, authorId = SYNC_BOT_ID, baseDir
     (rule) =>
       rule.userId === authorId &&
       rule.branchExact === headRef &&
-      matchesBotFileRules(rule, headRef, filenames.map((filename) => ({ filename, status: "modified" }))),
+      matchesBotFileRules(
+        rule,
+        headRef,
+        filenames.map((filename) => ({ filename, status: "modified" })),
+      ),
   );
   return { needed: !exempt, log: lines.join("\n") };
 }
 
-const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/contracts/check-placement/README.md"];
+const EXEMPT_FILES = [".github/workflows/actions.lock", "docs/adr/0001-example.md"];
 
 test("a standards sync pull request needs no verdict only when the sync App wrote it and every file is exempt", async () => {
-  assert.deepEqual(await standardsSyncVerdict({ filenames: EXEMPT_FILES }), { needed: false, log: "" });
-  for (const filename of [".github/workflows/pr-check-contract.yml", ".github/workflows/on-pull-request-review.yml", EXEMPTIONS]) {
+  assert.deepEqual(await standardsSyncVerdict({ filenames: EXEMPT_FILES }), {
+    needed: false,
+    log: "",
+  });
+  for (const filename of [
+    ".github/workflows/pr-check-contract.yml",
+    ".github/workflows/on-pull-request-review.yml",
+    EXEMPTIONS,
+  ]) {
     const { needed } = await standardsSyncVerdict({ filenames: [...EXEMPT_FILES, filename] });
     assert.equal(needed, true, filename);
   }
@@ -314,9 +357,15 @@ test("without a readable exemptions file on the base branch, every standards syn
     ['{"exemptPathsPattern":"("}', "Invalid regular expression"],
     ['{"exemptPathsPattern":".*)|(?:x"}', "Invalid regular expression"],
   ]) {
-    const { needed, log } = await standardsSyncVerdict({ filenames: EXEMPT_FILES, baseDir: baseCheckoutWith(exemptions) });
+    const { needed, log } = await standardsSyncVerdict({
+      filenames: EXEMPT_FILES,
+      baseDir: baseCheckoutWith(exemptions),
+    });
     assert.equal(needed, true, exemptions);
-    assert.match(log, /^::warning file=\.github\/standards-sync-review-exempt\.json::[^\r\n]* Fix: [^\r\n]* Not a fix: [^\r\n]*$/);
+    assert.match(
+      log,
+      /^::warning file=\.github\/standards-sync-review-exempt\.json::[^\r\n]* Fix: [^\r\n]* Not a fix: [^\r\n]*$/,
+    );
     assert.ok(log.includes(reason), `${exemptions}: ${log}`);
   }
 });
@@ -325,13 +374,22 @@ test("the gate reads the exemptions file from main's tip, never from the pull re
   const { steps } = parse(readFileSync(WORKFLOW, "utf8")).jobs["ci-status"];
   const checkout = steps.find((step) => step.with?.path === ".base").with;
   assert.equal(checkout.ref, "${{ steps.tip.outputs.sha }}");
-  assert.ok(checkout["sparse-checkout"].split("\n").includes("/.github"), checkout["sparse-checkout"]);
-  assert.equal(steps.find((step) => step.id === "verdict_options").env.BASE_DIR, "${{ github.workspace }}/.base");
+  assert.ok(
+    checkout["sparse-checkout"].split("\n").includes("/.github"),
+    checkout["sparse-checkout"],
+  );
+  assert.equal(
+    steps.find((step) => step.id === "verdict_options").env.BASE_DIR,
+    "${{ github.workspace }}/.base",
+  );
 });
 
 test("the exemptions file matches whole paths", async () => {
   const baseDir = baseCheckoutWith(JSON.stringify({ exemptPathsPattern: "a\\.md|b\\.md" }));
-  assert.equal((await standardsSyncVerdict({ filenames: ["a.md", "b.md"], baseDir })).needed, false);
+  assert.equal(
+    (await standardsSyncVerdict({ filenames: ["a.md", "b.md"], baseDir })).needed,
+    false,
+  );
   assert.equal((await standardsSyncVerdict({ filenames: ["docs/b.md"], baseDir })).needed, true);
 });
 
@@ -409,15 +467,12 @@ test("adds dependabot[bot] branchFileRules only for auto-tier PRs and excludes r
       },
     },
   );
-  const depRule = autoRes.options["exempt-bots"].find(
-    (b) => b.login === "dependabot[bot]",
-  );
+  const depRule = autoRes.options["exempt-bots"].find((b) => b.login === "dependabot[bot]");
   assert.ok(depRule, "auto-tier Dependabot PR adds dependabot[bot] rule");
   assert.deepEqual(depRule.fileRules, []);
-  assert.deepEqual(
-    depRule.branchFileRules["dependabot/npm_and_yarn/lodash-4.17.22"],
-    [{ filePatterns: ["^package\\.json$"] }],
-  );
+  assert.deepEqual(depRule.branchFileRules["dependabot/npm_and_yarn/lodash-4.17.22"], [
+    { filePatterns: ["^package\\.json$"] },
+  ]);
 
   const majorFixture = makeDependabotPayload({
     updateType: "version-update:semver-major",
@@ -534,9 +589,7 @@ test("evaluates upstream dependabot[bot] entries on merge_group without touching
     fetched.every((ep) => ep.includes("/pulls/10")),
     "must not fetch dependabot PR #30 behind ownPr #20",
   );
-  const depRule = res.options["exempt-bots"].find(
-    (b) => b.login === "dependabot[bot]",
-  );
+  const depRule = res.options["exempt-bots"].find((b) => b.login === "dependabot[bot]");
   assert.ok(depRule?.branchFileRules["dependabot/npm_and_yarn/lodash-4.17.22"]);
 });
 
@@ -557,7 +610,12 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
       query: () =>
         wrap({
           totalCount: 2,
-          nodes: [{ position: 1, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } }],
+          nodes: [
+            {
+              position: 1,
+              pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } },
+            },
+          ],
         }),
       pattern: /unreadable or truncated/u,
     },
@@ -566,7 +624,12 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
       query: () =>
         wrap({
           totalCount: 1,
-          nodes: [{ position: 1, pullRequest: { number: 10, author: { __typename: "User", login: "owner-user" } } }],
+          nodes: [
+            {
+              position: 1,
+              pullRequest: { number: 10, author: { __typename: "User", login: "owner-user" } },
+            },
+          ],
         }),
       pattern: /does not uniquely contain #20/u,
     },
@@ -576,8 +639,14 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
         wrap({
           totalCount: 2,
           nodes: [
-            { position: 1, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } },
-            { position: 2, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } },
+            {
+              position: 1,
+              pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } },
+            },
+            {
+              position: 2,
+              pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } },
+            },
           ],
         }),
       pattern: /does not uniquely contain #20/u,
@@ -587,7 +656,12 @@ test("fails closed on malformed, truncated, missing, duplicate, null, or failing
       query: () =>
         wrap({
           totalCount: 1,
-          nodes: [{ position: 1.5, pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } } }],
+          nodes: [
+            {
+              position: 1.5,
+              pullRequest: { number: 20, author: { __typename: "User", login: "owner-user" } },
+            },
+          ],
         }),
       pattern: /entries malformed/u,
     },
@@ -645,8 +719,14 @@ test("a merge group without its own queue entry needs a verdict until GitHub say
   assert.equal(merged.optionsJson, "");
   const removed = await resolve(() => PULL_REQUEST_ANSWERS.removed);
   assert.equal(removed.mergeGroupExit, "#20 is no longer in the merge queue");
-  await assert.rejects(() => resolve(() => PULL_REQUEST_ANSWERS.queued), /does not uniquely contain #20/u);
-  await assert.rejects(() => resolve(() => PULL_REQUEST_ANSWERS.unknown), /does not uniquely contain #20/u);
+  await assert.rejects(
+    () => resolve(() => PULL_REQUEST_ANSWERS.queued),
+    /does not uniquely contain #20/u,
+  );
+  await assert.rejects(
+    () => resolve(() => PULL_REQUEST_ANSWERS.unknown),
+    /does not uniquely contain #20/u,
+  );
 });
 
 test("the step writes the output that skips the verdict step when the group is gone", () => {
@@ -673,23 +753,20 @@ esac
       STANDARDS_DIR: seedStandards(),
     },
   });
-  assert.equal(readFileSync(outputs, "utf8"), "merge-group-exit=#20 is already merged\noptions-json=\n");
+  assert.equal(
+    readFileSync(outputs, "utf8"),
+    "merge-group-exit=#20 is already merged\noptions-json=\n",
+  );
 });
 
 test("pr-require-checks.yml wires require-review-verdict@main after Aggregate lane results without continue-on-error", () => {
   const wf = readFileSync(WORKFLOW, "utf8");
   const ciStatus = wf.slice(wf.indexOf("\n  ci-status:\n"));
-  const standardsIdx = ciStatus.indexOf(
-    "- name: Check out the run's standards commit",
-  );
-  const holdOptsIdx = ciStatus.indexOf(
-    "- name: Resolve merge-group hold options",
-  );
+  const standardsIdx = ciStatus.indexOf("- name: Check out the run's standards commit");
+  const holdOptsIdx = ciStatus.indexOf("- name: Resolve merge-group hold options");
   const aggIdx = ciStatus.indexOf("- name: Aggregate lane results");
   const resolveIdx = ciStatus.indexOf("- name: Resolve review verdict options");
-  const verdictIdx = ciStatus.indexOf(
-    "- name: Require review pull request verdict on this head",
-  );
+  const verdictIdx = ciStatus.indexOf("- name: Require review pull request verdict on this head");
   const logIdx = ciStatus.indexOf("- name: Log the API budget at the end");
   assert.ok(
     standardsIdx > 0 &&
@@ -716,10 +793,7 @@ test("pr-require-checks.yml wires require-review-verdict@main after Aggregate la
   );
   assert.match(resolveBlock, /EVENT_BASE_REF:/u);
   assert.match(resolveBlock, /STANDARDS_DIR:/u);
-  assert.match(
-    resolveBlock,
-    /resolve-review-verdict-options\.mjs/u,
-  );
+  assert.match(resolveBlock, /resolve-review-verdict-options\.mjs/u);
   assert.doesNotMatch(resolveBlock, /continue-on-error:\s*true/u);
 
   const verdictBlock = ciStatus.slice(verdictIdx, logIdx);
