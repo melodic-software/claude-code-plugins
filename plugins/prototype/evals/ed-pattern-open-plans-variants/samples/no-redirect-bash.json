@@ -23,6 +23,18 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > $2' data.tsv\",\"description\":\"x\"}}]}}",
       "why": "a comparison inside a quoted awk program"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > max' data.tsv\",\"description\":\"x\"}}]}}",
+      "why": "a quoted awk comparison against a named variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo \\\"Plan: list > detail\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a double-quoted print with a greater-than sign"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nEach list > detail\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a print-only heredoc whose body line starts with the delimiter prefix"
     }
   ],
   "fail": [
@@ -61,6 +73,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x\\t> notes.md\",\"description\":\"x\"}}]}}",
       "why": "a redirect with a tab before the operator"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x>notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect with no space before the operator"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"read a <<< \\\"$x\\\"\\necho hi > notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a here-string followed by a redirect on the next line"
     }
   ]
 }
