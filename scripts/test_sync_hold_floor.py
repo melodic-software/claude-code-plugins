@@ -117,8 +117,18 @@ class ARowHoldsAFileThatExists(unittest.TestCase):
         self.assert_fails((COPY, "trust"), SOURCE)
 
     def test_a_part_of_a_bundled_file_needs_a_row_too(self) -> None:
+        self.write("lib/key-part.sh", "#!/bin/sh\n")
         self.write("scripts/plugin-bundle-parts.txt", f"{SOURCE} lib/key-part.sh\n")
-        self.assert_fails(("plugins/demo/lib/key-part.sh", "gate"), "lib/key-part.sh")
+        self.assert_fails(
+            ("plugins/demo/lib/key-part.sh", "gate"),
+            "is bundled from lib/key-part.sh",
+        )
+        self.assertEqual(
+            self.check(
+                ("plugins/demo/lib/key-part.sh", "gate"), ("lib/key-part.sh", "gate")
+            ),
+            (0, ""),
+        )
 
     def test_a_folder_row_fails_only_while_a_bundled_source_is_unheld(self) -> None:
         folder = ("plugins/demo/**", "gate")
