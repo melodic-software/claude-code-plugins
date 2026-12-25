@@ -137,7 +137,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
           (if any($calls[]; (.k | runs_program) and (.w | first_operand("^-[IMmrlF]$"; "^-[A-Za-z]*e") | . != "-" and mentions($n))
               or (.k | runs_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))
                 or .k == "make" and ($n | IN("Makefile", "makefile", "GNUmakefile"))
-                or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))) then 4 else 0 end)] | max) as $l
+                or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))) then 3 else 0 end)] | max) as $l
         | ([$calls[] | .w | from_runner | select(program | . != "-" and mentions($n)) | language] | .[0] // ($n | file_language)) as $p
         | if $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and any(.w[]; mentions($n)))) then $p + "f"
           elif $l < 3 and ($t | config) then "k"

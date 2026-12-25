@@ -256,12 +256,13 @@ rdt_ix_hole_binds() {
 
 rdt_ix_bound() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
-  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth _m="${ix_m//re.compile(/}"
-  local -i check_cont=0
-  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|__dict__|globalThis|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)'
+  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth end_name _m="${ix_m//re.compile(/}"
+  local -i check_cont=0 pend_eq=0
+  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
   local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
-  local js_with='(^|[^A-Za-z0-9_$])with[[:space:]]*\('
+  local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
+  local lead_eq='^[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)'
   [[ ! "$_m" =~ $dyn ]] || return 1
   [[ "$lang" != js || (! "$_m" =~ $js_with && "$_m" != *'\u'*) ]] || return 1
   [[ "$lang" != py || ! "$_m" =~ $py_star ]] || return 1
@@ -269,9 +270,14 @@ rdt_ix_bound() {
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
   word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|case|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"
-  list="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${1}[[:space:]]*[],)}][^(=]*=([^=]|\$)|$RDT_NM_HEAD${1}${RDT_NM_TAIL}[^=]*=>|^[[:space:]]*(\*{1,2})?${1}[[:space:]]*(:[^=]*)?[,)]?[[:space:]]*:?[[:space:]]*\$"
+  list="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${1}[[:space:]]*[],)}][^(=]*=([^=]|\$)|$RDT_NM_HEAD${1}${RDT_NM_TAIL}[^=]*=>|^[[:space:]]*(\*{1,2}|\.\.\.|[A-Za-z_\$][A-Za-z0-9_\$]*[[:space:]]*:[[:space:]]*)?${1}[[:space:]]*(:[^=]*)?[,)}]?[[:space:]]*:?[[:space:]]*\$"
   js_meth="(^|[{,;])[[:space:]]*((async|static|public|private|protected|readonly|override|get|set)[[:space:]]+)*\\*?([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*\\(([^)]*[^A-Za-z0-9_\$.])?${1}([^A-Za-z0-9_\$][^)]*)?\\)[[:space:]]*\\{"
+  end_name="$RDT_NM_HEAD${1}[[:space:]]*\\\\?[[:space:]]*\$"
   while IFS= read -r raw_line; do
+    if ((pend_eq)) && [[ "$raw_line" == *[![:space:]]* ]]; then
+      [[ ! "$raw_line" =~ $lead_eq ]] || return 1
+      pend_eq=0
+    fi
     if ((check_cont)) && [[ "$raw_line" == *[![:space:]]* ]]; then
       [[ ! "$raw_line" =~ $js_cont ]] || return 1
       check_cont=0
@@ -296,6 +302,8 @@ rdt_ix_bound() {
           return 1
         elif [[ "$lang" == js && "$line" =~ $js_meth && ! "${BASH_REMATCH[4]}" =~ ^(if|while|switch)$ ]]; then
           return 1
+        elif ((has_semi == 0)) && [[ "$line" =~ $end_name ]]; then
+          pend_eq=1
         fi
       fi
       ((has_semi)) || break

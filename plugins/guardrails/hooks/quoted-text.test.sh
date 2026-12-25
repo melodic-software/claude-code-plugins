@@ -272,5 +272,13 @@ judge 2 'refused: JS template hole calling eval' $'node - <<\'E\'\nconst fs = re
 judge 0 'allowed: JS template that prints a delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nlet p = "build";\nlet x = `${1} p=${p} ${p === "a"} ${[1].map((q) => q)}`;\nfs.rmSync(p, { recursive: true });\nE'
 judge 2 'refused: make -f clean.mk executing backticked /etc/../etc delete' $'cat > clean.mk <<\'E\'\nall:\n\t@echo `rm -rf /etc/../etc`\nE\nmake -f clean.mk'
 judge 2 'refused: bare make executing Makefile with backticked /etc/../etc delete' $'cat > Makefile <<\'E\'\nall:\n\t@echo `rm -rf /etc/../etc`\nE\nmake'
+judge 2 'refused: JS multiline assignment to delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nlet p = "build";\np\n  = "/etc";\nfs.rmSync(p, { recursive: true });\nE'
+judge 2 'refused: npm run executing package.json with /etc/../etc delete' $'cat > package.json <<\'E\'\n{"scripts":{"clean":"rm -rf /etc/../etc"}}\nE\nnpm run clean'
+judge 2 'refused: Makefile plain rm -rf / recipe followed by make clean' $'cat > Makefile <<\'E\'\nclean:\n\trm -rf /\nE\nmake clean'
+judge 2 'refused: Makefile @rm -rf / recipe followed by make clean' $'cat > Makefile <<\'E\'\nclean:\n\t@rm -rf /\nE\nmake clean'
+judge 2 'refused: clean.mk -rm -rf /etc/../etc recipe followed by make -f clean.mk' $'cat > clean.mk <<\'E\'\nclean:\n\t-rm -rf /etc/../etc\nE\nmake -f clean.mk'
+judge 2 'refused: script with plain rm -rf / run through flock' $'cat > a.sh <<\'E\'\nrm -rf /\nE\nflock l bash a.sh'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running jq env when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\njq -n env\nE\nbash a.sh'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running reg query /s when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\nreg query HKCU /s\nE\nbash a.sh'
 
 report

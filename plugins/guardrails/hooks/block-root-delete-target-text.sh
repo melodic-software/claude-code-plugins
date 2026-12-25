@@ -41,7 +41,7 @@ rdt_text_bodies() {
   done
 }
 
-RDT_TX_NAMES='(^|[^A-Za-z0-9_.-])rm([[:space:]]|$)|-delete'
+RDT_TX_NAMES=$'(^|[^A-Za-z0-9_.-])rm([[:space:]]|$)|(^|\n)[[:blank:]]*[@+]*-rm([[:space:]]|$)|-delete'
 
 rdt_text_scan() {
   [[ "${1//[\"\'\\]/}" =~ $RDT_TX_NAMES ]] || return 0
@@ -85,7 +85,8 @@ rdt_text_words() {
 rdt_text_segment() {
   local -a w=("$@") q=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   local -i i=0 k n=$# recursive=0
-  local name launcher=""
+  local name launcher="" mk_re='^[@+-]+((/bin/|/usr/bin/)?(rm|sudo|doas|env|timeout|nice|nohup|stdbuf|ionice|exec|command|find|bash|sh|zsh|dash|ksh|mksh|fish|eval))$'
+  ((n == 0)) || [[ ! "${w[0]}" =~ $mk_re ]] || w[0]="${BASH_REMATCH[1]}"
   while ((i < n)); do
     name="${w[i]##*/}"
     case "$name" in
@@ -173,5 +174,5 @@ rdt_text_operand() {
   low="${low//\$home/\$HOME}"
   low="${low//\$\{home\}/\$\{HOME\}}"
   if [[ "$low" =~ $RDT_TX_TOP ]]; then rdt_block "root-operand" "$t"; fi
-  ((rdt_tx_level == 1)) || rdt_delete_operand "$t" "$2"
+  if ((rdt_tx_level != 1)) || [[ "$t" == *..* ]]; then rdt_delete_operand "$t" "$2"; fi
 }
