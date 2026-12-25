@@ -360,6 +360,10 @@ rdt_own_worktree() {
       RDT_WHY=", which holds a nested repository in $whose"
       return 1
     fi
+    if ((nrc != 0)); then
+      RDT_WHY=", in another worktree of $whose, whose contents could not be checked"
+      return 1
+    fi
   fi
   RDT_WHY=", in another worktree of $whose, and the command may move files there before the delete"
   ! rdt_may_move_in "$2" || return 1

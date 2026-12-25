@@ -438,8 +438,18 @@ rdt_parallel_check() {
       [[ "$w" == --a* || "$w" =~ ^-[^-]*a ]] && files=1
       [[ "$w" == --null || "$w" == -0 ]] && null=1
       [[ "$w" == --delimiter || "$w" == --delimiter=* || "$w" == -d || "$w" == -d?* ]] && null=0
-      [[ "$w" == --rpl || "$w" == --rpl=* || "$w" == -I || "$w" == -I?* || "$w" == --parens || "$w" == --parens=* || "$w" == --plus || "$w" == --colsep || "$w" == --colsep=* || "$w" == -C || "$w" == -C?* ]] && safe_rep=0
-      pk=o
+      case "$w" in
+        -0 | --null | -k | --keep-order | -u | --ungroup | -q | --quote | -v | --verbose | -r | --no-run-if-empty | --will-cite | -m | --xargs | -X | --group | --line-buffer | --tag | --bar | --eta | --progress | --noswap | -j?* | --jobs=* | -P?* | --max-procs=* | -n?* | --max-args=* | -N?* | -L?* | --max-lines=* | --halt=* | --retries=* | --timeout=* | --delay=* | --memfree=* | --load=* | --nice=* | --wd=* | --workdir=* | -d?* | --delimiter=* | -a?* | --arg-file=*)
+          pk=p
+          ;;
+        -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --max-lines | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | --wd | --workdir | -d | --delimiter | -a | --arg-file)
+          pk=o
+          ;;
+        *)
+          safe_rep=0
+          pk=o
+          ;;
+      esac
     else
       starts+=("$k")
       [[ "$pk" == o ]] || break

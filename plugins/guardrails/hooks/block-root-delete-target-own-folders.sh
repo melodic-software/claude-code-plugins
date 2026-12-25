@@ -111,199 +111,112 @@ rdt_repository_to() {
   [[ "$__rr_line" -ef "$__rr_d/.git" ]]
 }
 
-rdt_safe_prior_seg() {
-  local seg="$1" cmd rest m0
-  local re_assign='^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
-  local re_redir='^([0-9]+)?(>>?|<>|<&|>&|&>>?)[[:space:]]*[^[:space:]]+([[:space:]]+|$)'
-  while :; do
-    seg="${seg#"${seg%%[![:space:]]*}"}"
-    seg="${seg%"${seg##*[![:space:]]}"}"
-    if [[ "$seg" == '{' || "$seg" == '{'[[:space:]]* ]]; then
-      seg="${seg#\{}"
-    elif [[ "$seg" == '}' || "$seg" == *[[:space:]]'}' ]]; then
-      seg="${seg%\}}"
-    else
-      break
-    fi
+rdt_safe_prior_words() {
+  local w
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
+    [[ ! "${1^^}" =~ ^(PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR|LD_|GIT_|XDG_|CLAUDE_)= ]] || return 1
+    shift
   done
-  [[ -n "$seg" ]] || return 0
-  while [[ "$seg" =~ $re_assign ]]; do
-    m0="${BASH_REMATCH[0]}"
-    [[ ! "${m0^^}" =~ ^(PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR|LD_|GIT_|XDG_|CLAUDE_) ]] || return 1
-    seg="${seg:${#m0}}"
-  done
-  while [[ "$seg" =~ $re_redir ]]; do
-    seg="${seg:${#BASH_REMATCH[0]}}"
-  done
-  [[ -n "$seg" ]] || return 0
-  cmd="${seg%%[[:space:]]*}"
-  rest="${seg#"$cmd"}"
-  rest="${rest#"${rest%%[![:space:]]*}"}"
-  case "$cmd" in
-    cd | pushd | popd | mkdir | cp | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm) return 0 ;;
-    find) [[ " $rest " != *' -exec'* && " $rest " != *' -ok'* ]] ;;
-    git) [[ "$rest" =~ ^(worktree[[:space:]]+add|status|diff|log|rev-parse|branch|show|ls-files)([[:space:]]|$) ]] ;;
+  (($#)) || return 0
+  case "$1" in
+    cd | pushd | popd | mkdir | cp | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm | grep | sort | uniq | head | tail) return 0 ;;
+    find)
+      shift
+      for w in "$@"; do
+        case "$w" in
+          -exec | -execdir | -ok | -okdir | -delete | -fprint | -fprint0 | -fprintf | -fls) return 1 ;;
+          *) ;;
+        esac
+      done
+      return 0
+      ;;
+    git)
+      case "${2-}" in
+        status | diff | log | rev-parse | branch | show | ls-files) return 0 ;;
+        worktree) [[ "${3-}" == add ]] ;;
+        *) return 1 ;;
+      esac
+      ;;
     *) return 1 ;;
   esac
 }
 
-rdt_is_del_seg() {
-  local seg="$1" cmd
-  local re_assign='^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
-  local re_redir='^([0-9]+)?(>>?|<>|<&|>&|&>>?)[[:space:]]*[^[:space:]]+([[:space:]]+|$)'
-  seg="${seg#"${seg%%[![:space:]]*}"}"
-  while [[ "$seg" == '{' || "$seg" == '{'[[:space:]]* ]]; do
-    seg="${seg#\{}"
-    seg="${seg#"${seg%%[![:space:]]*}"}"
-  done
-  while [[ "$seg" =~ $re_assign ]]; do
-    seg="${seg:${#BASH_REMATCH[0]}}"
-  done
-  while [[ "$seg" =~ $re_redir ]]; do
-    seg="${seg:${#BASH_REMATCH[0]}}"
-  done
-  cmd="${seg%%[[:space:]]*}"
-  case "$cmd" in
+rdt_is_del_words() {
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
+  (($#)) || return 1
+  case "$1" in
     rm | find | unlink | shred | truncate | dd | robocopy | xargs | parallel) return 0 ;;
-    rsync) [[ "$seg" != *--remove-s* ]] ;;
+    rsync) [[ " $* " != *' --remove-s'* ]] ;;
     *) return 1 ;;
   esac
 }
 
-rdt_is_opaque_del_seg() {
-  local seg="$1"
+rdt_is_opaque_del_words() {
   local re_del='(rmtree|rmSync|rm_rf|remove_tree|unlink|rmdir|shred|truncate|robocopy|(^|[^A-Za-z0-9_])(rm|rd|del|remove|delete)([^A-Za-z0-9_]|$))'
-  ! rdt_is_del_seg "$seg" && ! rdt_safe_prior_seg "$seg" && [[ "$seg" =~ $re_del ]]
+  ! rdt_is_del_words "$@" && ! rdt_safe_prior_words "$@" && [[ "$*" =~ $re_del ]]
 }
 
-# shellcheck disable=SC2154 # false-positive: COMMAND is set by block-root-delete-target.sh
+# shellcheck disable=SC2329 # false-positive: invoked via callback name by hook::bash_parse_segments
+rdt_mi_seg() {
+  local idx=${#_rdt_mi_safe[@]} w
+  local safe=0 del=0
+  if rdt_is_opaque_del_words "$@"; then
+    _rdt_mi_bad=1
+    return 0
+  fi
+  if rdt_is_del_words "$@"; then
+    del=1
+    _rdt_mi_last_del=$idx
+    for w in "$@" ${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"}; do
+      [[ "$w" == *'$('* || "$w" == *'`'* || "$w" == *'<('* || "$w" == *'>('* ]] && _rdt_mi_check_all=1
+    done
+  fi
+  rdt_safe_prior_words "$@" && safe=1
+  if ((${HOOK_BPS_PARSES:-1} > 1)); then
+    ((safe || del)) || _rdt_mi_bad=1
+    return 0
+  fi
+  _rdt_mi_safe+=("$safe")
+  _rdt_mi_del+=("$del")
+}
+
+# shellcheck disable=SC2154 # false-positive: COMMAND and HOOK_* are set by block-root-delete-target.sh / hook-bash-parse.sh
 rdt_may_move_in() {
-  local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)'
-  [[ ! "$COMMAND" =~ $again && "$COMMAND" != *'`'* && "$COMMAND" != *'<('* && "$COMMAND" != *'>('* ]] || return 0
-  local s="$COMMAND" len=${#COMMAND} i=0 ch q="" cur="" depth sub
-  local -a segs=() substs=() seg_sub_end=()
-  while ((i < len)); do
-    ch="${s:i:1}"
-    if [[ "$q" == "'" ]]; then
-      cur+="$ch"
-      [[ "$ch" == "'" ]] && q=""
-      i=$((i + 1))
-      continue
+  local _rdt_mi_bad=0 _rdt_mi_last_del=-1 _rdt_mi_check_all=0 __mi_i __mi_after_unsafe=0 __mi_rc=0
+  local -a _rdt_mi_safe=() _rdt_mi_del=()
+  local -a __mi_wq=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+  local -a __mi_rop=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
+  local -a __mi_rfd=(${HOOK_SEG_REDIR_FD[@]+"${HOOK_SEG_REDIR_FD[@]}"})
+  local -a __mi_rtg=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
+  local -a __mi_rq=(${HOOK_SEG_REDIR_QUOTED[@]+"${HOOK_SEG_REDIR_QUOTED[@]}"})
+  local -a __mi_ro=(${HOOK_SEG_REDIR_OPAQUE[@]+"${HOOK_SEG_REDIR_OPAQUE[@]}"})
+  local -a __mi_hb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
+  local __mi_bp="${HOOK_BPS_PARSES:-0}" __mi_bq="${HOOK_BPS_BACKQUOTES:-0}"
+  local __hu_bps_in=""
+  hook::bash_parse_segments "$COMMAND" rdt_mi_seg || __mi_rc=$?
+  HOOK_SEG_WORD_QUOTED=(${__mi_wq[@]+"${__mi_wq[@]}"})
+  HOOK_SEG_REDIR_OP=(${__mi_rop[@]+"${__mi_rop[@]}"})
+  HOOK_SEG_REDIR_FD=(${__mi_rfd[@]+"${__mi_rfd[@]}"})
+  HOOK_SEG_REDIR_TARGET=(${__mi_rtg[@]+"${__mi_rtg[@]}"})
+  HOOK_SEG_REDIR_QUOTED=(${__mi_rq[@]+"${__mi_rq[@]}"})
+  HOOK_SEG_REDIR_OPAQUE=(${__mi_ro[@]+"${__mi_ro[@]}"})
+  HOOK_HEREDOC_BODIES=(${__mi_hb[@]+"${__mi_hb[@]}"})
+  HOOK_BPS_PARSES="$__mi_bp"
+  HOOK_BPS_BACKQUOTES="$__mi_bq"
+  ((__mi_rc == 0 && _rdt_mi_bad == 0 && _rdt_mi_last_del >= 0)) || return 0
+  for ((__mi_i = 0; __mi_i < ${#_rdt_mi_safe[@]}; __mi_i++)); do
+    if ((__mi_i < _rdt_mi_last_del)); then
+      ((_rdt_mi_safe[__mi_i])) || return 0
+    elif ((_rdt_mi_check_all && __mi_i != _rdt_mi_last_del)); then
+      ((_rdt_mi_safe[__mi_i])) || return 0
+    elif ((_rdt_mi_safe[__mi_i] == 0 && _rdt_mi_del[__mi_i] == 0)); then
+      __mi_after_unsafe=1
     fi
-    if [[ "$ch" == \\ ]]; then
-      ((i + 1 < len)) || return 0
-      cur+="${s:i:2}"
-      i=$((i + 2))
-      continue
-    fi
-    if [[ "$q" == '"' ]]; then
-      if [[ "${s:i:2}" == '$(' ]]; then
-        i=$((i + 2))
-        depth=1
-        sub=""
-        while ((i < len && depth > 0)); do
-          ch="${s:i:1}"
-          if [[ "$ch" == '(' ]]; then
-            depth=$((depth + 1))
-          elif [[ "$ch" == ')' ]]; then
-            depth=$((depth - 1))
-            ((depth == 0)) && break
-          fi
-          sub+="$ch"
-          i=$((i + 1))
-        done
-        ((depth == 0)) && [[ "$sub" != *'$('* && "$sub" != *[$';|&\n`']* && "$sub" != *'<('* && "$sub" != *'>('* ]] || return 0
-        substs+=("$sub")
-        cur+='$(_)'
-        i=$((i + 1))
-        continue
-      fi
-      cur+="$ch"
-      [[ "$ch" == '"' ]] && q=""
-      i=$((i + 1))
-      continue
-    fi
-    case "$ch" in
-      "'" | '"')
-        q="$ch"
-        cur+="$ch"
-        i=$((i + 1))
-        ;;
-      '$')
-        if [[ "${s:i:2}" == '$(' ]]; then
-          i=$((i + 2))
-          depth=1
-          sub=""
-          while ((i < len && depth > 0)); do
-            ch="${s:i:1}"
-            if [[ "$ch" == '(' ]]; then
-              depth=$((depth + 1))
-            elif [[ "$ch" == ')' ]]; then
-              depth=$((depth - 1))
-              ((depth == 0)) && break
-            fi
-            sub+="$ch"
-            i=$((i + 1))
-          done
-          ((depth == 0)) && [[ "$sub" != *'$('* && "$sub" != *[$';|&\n`']* && "$sub" != *'<('* && "$sub" != *'>('* ]] || return 0
-          substs+=("$sub")
-          cur+='$(_)'
-          i=$((i + 1))
-        else
-          cur+="$ch"
-          i=$((i + 1))
-        fi
-        ;;
-      ';' | $'\n')
-        segs+=("$cur")
-        seg_sub_end+=("${#substs[@]}")
-        cur=""
-        i=$((i + 1))
-        ;;
-      '|')
-        segs+=("$cur")
-        seg_sub_end+=("${#substs[@]}")
-        cur=""
-        [[ "${s:i:2}" == '||' ]] && i=$((i + 2)) || i=$((i + 1))
-        ;;
-      '&')
-        if [[ "${s:i:2}" == '&&' ]]; then
-          segs+=("$cur")
-          seg_sub_end+=("${#substs[@]}")
-          cur=""
-          i=$((i + 2))
-        elif [[ "${s:i:2}" == '&>' || (i -gt 0 && ("${s:i-1:1}" == '>' || "${s:i-1:1}" == '<')) ]]; then
-          cur+="$ch"
-          i=$((i + 1))
-        else
-          segs+=("$cur")
-          seg_sub_end+=("${#substs[@]}")
-          cur=""
-          i=$((i + 1))
-        fi
-        ;;
-      *)
-        cur+="$ch"
-        i=$((i + 1))
-        ;;
-    esac
   done
-  [[ -z "$q" ]] || return 0
-  segs+=("$cur")
-  seg_sub_end+=("${#substs[@]}")
-  local last_del=-1 k sub_limit
-  for ((k = 0; k < ${#segs[@]}; k++)); do
-    rdt_is_opaque_del_seg "${segs[k]}" && return 0
-    rdt_is_del_seg "${segs[k]}" && last_del=$k
-  done
-  ((last_del >= 0)) || return 0
-  for ((k = 0; k < last_del; k++)); do
-    rdt_safe_prior_seg "${segs[k]}" || return 0
-  done
-  sub_limit="${seg_sub_end[last_del]}"
-  for ((k = 0; k < sub_limit; k++)); do
-    rdt_safe_prior_seg "${substs[k]}" || return 0
-  done
+  if ((__mi_after_unsafe)); then
+    local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)'
+    [[ ! "$COMMAND" =~ $again && "$COMMAND" != *'`'* && "$COMMAND" != *'<('* && "$COMMAND" != *'>('* ]] || return 0
+  fi
   return 1
 }
 
@@ -342,13 +255,24 @@ rdt_git_match_to() {
       done
     done
   done <<<"$__gm_list"
+  if ((__gm_rc != 0)); then
+    printf -v "$1" '%s' "$2 (unreadable folder)"
+    return 0
+  fi
   ((${#__gm_stores[@]})) || return 1
   rdt_remaining_to __gm_left
   __gm_rc=0
   rdt_bounded_to __gm_hit "$__gm_left" find "${__gm_stores[@]}" -mindepth 1 \( "${__gm_names[@]}" \) -print -quit || __gm_rc=$?
   ((__gm_rc == 124)) && rdt_block "too-slow"
-  [[ -n "$__gm_hit" ]] || return 1
-  printf -v "$1" '%s' "$__gm_hit"
+  if [[ -n "$__gm_hit" ]]; then
+    printf -v "$1" '%s' "$__gm_hit"
+    return 0
+  fi
+  if ((__gm_rc != 0)); then
+    printf -v "$1" '%s' "${__gm_stores[0]} (unreadable folder)"
+    return 0
+  fi
+  return 1
 }
 
 # shellcheck disable=SC2154 # false-positive: c, k, p, targets and tw belong to rdt_judge_pending, which calls this

@@ -47,6 +47,7 @@ done <<'EOF'
 0|a folder that the command itself makes|mkdir -p @/two/.work/b; cp a @/two/.work/b; rm -rf @/two/.work/b
 0|a path in a worktree that does not exist yet|git worktree add @/later; rm -rf @/later/.work
 0|a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); touch $D/a; rm -rf "$D"
+2|a file moved into a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); mv src/a "$D"; rm -rf "$D"
 2|an untracked folder|rm -rf @/two/new
 2|a repository itself|rm -rf @/two
 2|a repository itself after a cd|cd @/two && rm -rf .
@@ -109,6 +110,9 @@ done <<'EOF'
 2|the parent of a selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}/../..
 0|the exact selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}
 2|the parent of a selected file via parallel dirname|find . -name package.json -print0 \| parallel -0 rm -rf {//}
+2|the parent of a selected file via parallel --dnr|find . -name package.json -print0 \| parallel -0 --dnr ,, rm -rf ,,
+2|a custom parallel -i replace string|find . -name package.json -print0 \| parallel -0 -i,, rm -rf ,,/..
+2|a custom parallel --replace string|find . -name package.json -print0 \| parallel -0 --replace=,, rm -rf ,,/..
 0|the exact selected file via parallel|find . -name x -print0 \| parallel -0 rm -rf {}
 2|a fixed folder for each selected name|find . -name x -exec rm -rf ~ \;
 0|an option before the selected name|find . -name x -exec rm -rf -- {} \;
