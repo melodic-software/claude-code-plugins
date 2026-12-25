@@ -72,7 +72,7 @@ discard::runs() {
       start=$(printf '%s' "$FOLDERS_RUNS" | folders::jq -c --argjson start "$start" '
         def all_of(f): [.[] | f] | if any(.[]; . == null) then null else add // [] | unique end;
         . as $runs | (if any($runs[]; .elsewhere) then null else all_of(.at) end) as $d
-        | $start + {d: $d, gone: all_of(.gone), index: all_of(.index), ign_index: all_of(.ign_index), head: all_of(.head), moves: all_of(.moves), applied: all_of(.applied),
+        | $start + {d: $d, gone: all_of(.gone), index: all_of(.index), ign_index: all_of(.ign_index), committed: all_of(.committed), head: all_of(.head), moves: all_of(.moves), applied: all_of(.applied),
             env: all_of(.env), refs: any(.[]; .refs), fetched: any(.[]; .fetched)}') || return 1
     fi
     ((SECONDS < DISCARD_DEADLINE)) || return 1
@@ -172,7 +172,7 @@ discard::read_reals() {
   local -a reals=()
   while IFS= read -r path; do
     [[ -d "$path" ]] && reals+=("$path" "$(cd -P -- "$path" 2>/dev/null && pwd)")
-  done < <(printf '%s' "$FOLDERS_RUNS" | folders::jq -r '[.[] | .index[], .ign_index[], (.moves[].to // [] | .[]), .head[].at[]] | unique | .[]')
+  done < <(printf '%s' "$FOLDERS_RUNS" | folders::jq -r '[.[] | .index[], .ign_index[], .committed[], (.moves[].to // [] | .[]), .head[].at[]] | unique | .[]')
   DISCARD_REALS=$(folders::jq -nc '$ARGS.positional | [range(0; length; 2) as $i | {key: .[$i], value: .[$i + 1]} | select(.value != "")] | from_entries' --args ${reals[@]+"${reals[@]}"})
 }
 
@@ -189,20 +189,40 @@ discard::done_before() {
   out=$(printf '%s' "$FOLDERS_RUNS" | folders::jq -r --arg dir "$1" --arg up "$up" --arg top "$top" --argjson real "$DISCARD_REALS" '
     def within($p): . == $p or startswith(if ($p | endswith("/")) then $p else $p + "/" end);
     def here: ($real[.] // .) as $e | $e == "*" or ($e | test("/\\.\\.(/|$)")) or any($dir, $up, $top | select(. != ""); . as $r | ($e | within($r)) or ($r | within($e)));
+    def best_save($s): if all($s[]; any(.[]; . == "everything")) then "everything" elif all($s[]; any(.[]; IN("everything", "all"))) then "all" elif all($s[]; any(.[]; IN("everything", "all", "tracked"))) then "tracked" elif all($s[]; any(.[]; . == "abort")) then "abort" else "" end;
     map(select((.at // [$dir]) | index($dir))) as $runs
     | [$runs[].moves[] | select(.to == null or any(.to[]; here))] as $moves
     | [$moves[] | select(.by != "autostash")
         | select(.from == null or (.from == []) or any(.from[]; . as $f | any($ARGS.positional[]; . as $t | $f | within($t)) | not)) | .by] as $moved
     | [$runs[] | . as $run | [.saved[] | select(.at == $run.at and ((.at | length) == 1 or (.id != null and .id == $run.id))) | .k]] as $saved
+    | [$runs[] | . as $run | [.saved[] | select(.by != "patch" and .at == $run.at and ((.at | length) == 1 or (.id != null and .id == $run.id))) | .k]] as $saved_nonpatch
     | [any($runs[]; .elsewhere or .at == null),
-        (if all($saved[]; any(.[]; . == "everything")) then "everything" elif all($saved[]; any(.[]; IN("everything", "all"))) then "all" elif all($saved[]; any(.[]; IN("everything", "all", "tracked"))) then "tracked" elif all($saved[]; any(.[]; . == "abort")) then "abort" else "" end),
+        best_save($saved),
         ($moved | (. - ["init"])[0] // .[0] // ""), any($moves[]; .by == "autostash"), (if any($runs[].ign_index[]; here) then 2 elif any($runs[].index[]; here) then 1 else 0 end), any($runs[]; .refs),
         all($runs[]; any(.fresh[]; . as $f | $dir | within($f))), all($runs[]; any(.repos[]; . as $f | $dir | within($f))),
+        best_save($saved_nonpatch), any($runs[].committed[]; here),
         ([$moves[] | select(.by != "autostash") | .from // [] | .[]] | unique | length), ([$moves[] | select(.by != "autostash") | .from // [] | .[]] | unique | .[]),
         ([$runs[].head[] | select(any(.at[]; here)) | .t] | unique | .[]), ([$runs[].keys[]] | unique | "", .[])]
     | map(tostring | @sh) | join(" ")' --args ${temps[@]+"${temps[@]}"}) || return 1
   eval "DISCARD_BEFORE=($out)"
-  ((${#DISCARD_BEFORE[@]} > 9))
+  ((${#DISCARD_BEFORE[@]} > 11))
+}
+
+discard::patch_safe() {
+  local dir="$1" out name val rc=0
+  [[ -z "${GIT_EXTERNAL_DIFF:-}" ]] || return 1
+  discard::git_to out -C "$dir" config --name-only --get-regexp '^diff\.(relative|external|.*\.textconv)$' || rc=$?
+  ((rc == 1)) && return 0
+  ((rc == 0)) || return 1
+  while IFS= read -r name; do
+    case "${name,,}" in
+      diff.relative)
+        discard::git_to val -C "$dir" config --bool --get diff.relative || return 1
+        [[ "$val" == false ]] || return 1
+        ;;
+      *) return 1 ;;
+    esac
+  done <<<"$out"
 }
 
 discard::lost() {
@@ -220,6 +240,7 @@ discard::lost() {
 
 discard::fixed_target() {
   [[ "$1" == -* ]] && return 1
+  ((DISCARD_COMMITTED)) && [[ "$1" == *[~^]* || "$1" == *'@{'* ]] && return 1
   if [[ "$1" == HEAD || "$1" == HEAD[~^@:]* || "$1" == @ || "$1" == @[~^:]* ]]; then
     ((${#DISCARD_HEADS[@]} == 0))
     return
@@ -538,7 +559,7 @@ discard::list_is_plain() {
 discard::judge() {
   local dir="$1" kind="$2" rc=0 missing=0 saved n i up rev_out
   local -a heads=() DISCARD_HEADS=() DISCARD_SPECS=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"})
-  local DISCARD_REFS_MOVE=0 DISCARD_TARGET="${DISCARD_TARGET:-HEAD}"
+  local DISCARD_REFS_MOVE=0 DISCARD_COMMITTED=0 DISCARD_TARGET="${DISCARD_TARGET:-HEAD}"
   [[ -d "$dir" ]] || missing=1
   if ((missing)); then DISCARD_TOP=""; else discard::repository "$dir" || rc=$?; fi
   DISCARD_WHY="git did not say in time what it would lose in $dir."
@@ -556,8 +577,8 @@ discard::judge() {
     DISCARD_WHY="the same command puts files into $dir first (${DISCARD_BEFORE[2]}), and git may not hold them."
     return 1
   fi
-  n=${DISCARD_BEFORE[8]}
-  for ((i = 9; i < 9 + n; i++)); do
+  n=${DISCARD_BEFORE[10]}
+  for ((i = 11; i < 11 + n; i++)); do
     [[ -f "${DISCARD_BEFORE[i]}/.git" ]] || continue
     DISCARD_WHY="the same command moves the worktree ${DISCARD_BEFORE[i]} first."
     return 1
@@ -572,6 +593,7 @@ discard::judge() {
     return 1
   done
   [[ "${DISCARD_BEFORE[5]}" == true ]] && DISCARD_REFS_MOVE=1
+  [[ "${DISCARD_BEFORE[9]}" == true ]] && DISCARD_COMMITTED=1
   if ((missing)) || [[ "${DISCARD_BEFORE[6]}" == true ]]; then
     [[ "${DISCARD_BEFORE[7]}" == true ]] && return 0
     up=$dir
@@ -591,6 +613,9 @@ discard::judge() {
   fi
   ((DISCARD_IN_TEMP)) && return 0
   saved=${DISCARD_BEFORE[1]}
+  if [[ "$saved" != "${DISCARD_BEFORE[8]}" ]] && ! discard::patch_safe "$dir"; then
+    saved=${DISCARD_BEFORE[8]}
+  fi
   if [[ "${DISCARD_BEFORE[3]}" == true && (-e "$DISCARD_GIT_DIR/MERGE_AUTOSTASH" || -e "$DISCARD_GIT_DIR/rebase-merge/autostash" || -e "$DISCARD_GIT_DIR/rebase-apply/autostash") ]]; then
     DISCARD_WHY="ending the merge or rebase brings autostashed changes back into $dir first."
     return 1

@@ -33,7 +33,7 @@ def join($a; $b):
     d: union($a.d; $b.d), old: union($a.old; $b.old), id: (if $a.id == $b.id then $a.id else null end),
     saved: both($a.saved; $b.saved), added: both($a.added; $b.added),
     made: both($a.made; $b.made), fresh: both($a.fresh; $b.fresh), repos: both($a.repos; $b.repos),
-    gone: union($a.gone; $b.gone), index: union($a.index; $b.index), ign_index: union($a.ign_index; $b.ign_index), head: union($a.head; $b.head),
+    gone: union($a.gone; $b.gone), index: union($a.index; $b.index), ign_index: union($a.ign_index; $b.ign_index), committed: union($a.committed; $b.committed), head: union($a.head; $b.head),
     moves: union($a.moves; $b.moves), applied: union($a.applied; $b.applied), env: union($a.env; $b.env),
     refs: ($a.refs or $b.refs), fetched: ($a.fetched or $b.fetched),
     lists: ((($a.lists + $b.lists) | keys_unsorted) as $k | reduce $k[] as $p ({}; .[$p] = (if $a.lists[$p] == $b.lists[$p] then $a.lists[$p] else "other" end)))
@@ -109,8 +109,8 @@ def git_effect($g; $c):
         | if .ok | not then .
           elif ($w | all(.Parts[]?; .Type | IN("Lit", "SglQuoted", "DblQuoted")) | not) then .ok = false
           elif .take then .take = false
-          elif $t | test("^--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message)$") then .take = true
-          elif $t | test("^--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message|gpg-sign)=") then .
+          elif $t | test("^--(message|file|author|date|template|cleanup|trailer|reuse-message|reedit-message)$") then .take = true
+          elif $t | test("^--(message|file|author|date|template|cleanup|trailer|reuse-message|reedit-message|gpg-sign)=") then .
           elif $t == "--all" then .all = true
           elif $t | IN("--quiet", "--verbose", "--signoff", "--no-signoff", "--amend", "--no-amend", "--edit", "--no-edit", "--allow-empty", "--no-allow-empty", "--allow-empty-message", "--no-allow-empty-message", "--reset-author", "--no-verify", "--verify", "--no-post-rewrite", "--post-rewrite", "--no-status", "--gpg-sign", "--no-gpg-sign") then .
           elif $t | test("^-[aqvsne]*[mFCct]$") then .take = true | (if $t | test("a") then .all = true else . end)
@@ -120,7 +120,7 @@ def git_effect($g; $c):
           else .ok = false end) | {whole: (.ok and (.take | not)), all: .all}) as $cm
       | .no = (.now | .added = []) | .ok = (.now
         | (if $cm.whole and any(.added[]; .at == $at) then save("all"; $at; "commit") elif $cm.whole and $cm.all then save("tracked"; $at; "commit") else . end)
-        | .added = []) | meet
+        | .added = [] | .committed = union(.committed; $p)) | meet
     elif $g.sub == "stash" then ($a[0] // {} | text) as $verb
       | if $verb | IN("list", "show", "create", "store") then .
         elif $verb == "apply" then change(.applied = union(.applied; $p)) | note_index
@@ -128,11 +128,24 @@ def git_effect($g; $c):
         elif $verb | IN("pop", "branch") then change(.moves += [{by: "stash", from: null, to: (if $at == null then null else $at end)}] | drop_stash) | note_index
         elif ($verb == "" or ($verb | startswith("-")) or $verb == "push" or $verb == "save") then
           (if $verb == "push" or $verb == "save" then $a[1:] else $a end) as $r
-          | ([range(0; $r | length) | select(($r[.] | text | startswith("-") | not) and (. == 0 or ($r[. - 1] | text | test("^(-[A-Za-z]*m|--message)$") | not)))] == []
-              and ($r | (has_option("--patch"; "p") or has_option("--keep-index"; "k") or has_option("--staged"; "S") or has_option("--pathspec-from-file"; "")) | not)) as $whole
+          | (reduce $r[] as $w ({ok: true, take: false, u: false, a: false};
+              ($w | text) as $t
+              | if .ok | not then .
+                elif ($w | all(.Parts[]?; .Type | IN("Lit", "SglQuoted", "DblQuoted")) | not) then .ok = false
+                elif .take then .take = false
+                elif $verb != "save" and ($t | IN("-m", "--message")) then .take = true
+                elif $verb != "save" and ($t | startswith("--message=")) then .
+                elif $t | IN("-q", "--quiet", "--no-quiet") then .
+                elif $t | IN("-u", "--include-untracked") then .u = true
+                elif $t | IN("-a", "--all") then .a = true
+                elif $verb != "save" and ($t | test("^-[qua]*m$")) then .take = true | (if $t | test("a") then .a = true else . end) | (if $t | test("u") then .u = true else . end)
+                elif $verb != "save" and ($t | test("^-[qua]*m.")) then (if ($t | sub("m.*$"; "")) | test("a") then .a = true else . end) | (if ($t | sub("m.*$"; "")) | test("u") then .u = true else . end)
+                elif $t | test("^-[qua]+$") then (if $t | test("a") then .a = true else . end) | (if $t | test("u") then .u = true else . end)
+                elif $verb == "save" and ($t | startswith("-") | not) then .
+                else .ok = false end) | {whole: (.ok and (.take | not)), u: .u, a: .a}) as $st
           | change(.added = [])
-          | if $whole or ($verb == "save" and ($r | options | any(test("^-[A-Za-z]*[pkS]|^--(p|k|st)")) | not))
-            then .no = .now | .ok = (.now | save(if $r | has_option("--all"; "a") then "everything" elif $r | has_option("--include-untracked"; "u") then "all" else "tracked" end; $at; "stash")) | meet else . end
+          | if $st.whole
+            then .no = .now | .ok = (.now | save(if $st.a then "everything" elif $st.u then "all" else "tracked" end; $at; "stash")) | meet else . end
         else note_index end
     elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then change(.added = []) else note_index end) | first_operand as $t | note_head($t) | change(.refs = true)
     elif $g.sub | IN("checkout", "switch") then
@@ -154,7 +167,7 @@ def git_effect($g; $c):
     elif $g.sub == "branch" then .
     elif $g.sub == "restore" then if $a | has_option("--staged"; "S") then note_index else . end
     elif $g.sub == "apply" then if $a | (has_option("--index"; "") or has_option("--cached"; "") or has_option("--3way"; "3") or has_option("--intent-to-add"; "N")) then note_index else . end
-    elif $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) and all($a[]; text | test("^--(cached|staged|binary|full-index|no-color|no-ext-diff|no-textconv)$")) then
+    elif $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) and all($a[]; text | test("^--(cached|staged|binary|full-index|no-color|no-ext-diff|no-textconv)$")) and all($g.keys[]; test("^diff\\."; "i") | not) and all($c.Assigns[]?; .Name.Value != "GIT_EXTERNAL_DIFF") then
       .now as $now | [$c.Redirs[]? | select(.Op | IN(">", ">|")) | select((.N.Value? // "1") == "1") | .Word | paths($now)] as $f
       | if ($f | length) == 1 and $f[0] != null and all($f[0][]; . as $p | ($p | startswith("/dev/") | not) and all(($at // [])[]; . as $d | $p | at_or_under($d) | not)) and any(.now.added[]; .at == $at)
         then .ok = (.now | save("all"; $at; "patch")) | .no = .now | meet else . end
@@ -171,7 +184,7 @@ def git_effect($g; $c):
         elif $to == null then if $verb == "init" then change(.env = union(.env; ["?"])) else . end
         else (if $verb == "init" then change(.made = union(.made; $to) | .moves += [{by: "init", from: null, to: $to}]) else . end)
           | .no = .now | .ok = (.now | .repos = union(.repos; $to) | .made = union(.made; $to)) | meet end
-    elif $g.sub == "config" and any($a[]; text | test("worktree|bare|^[^-].*\u0001|\\$\\{"; "i")) then change(.env = union(.env; ["?"]))
+    elif $g.sub == "config" and any($a[]; text | test("worktree|bare|diff\\.|^[^-].*\u0001|\\$\\{"; "i")) then change(.env = union(.env; ["?"]))
     elif $g.sub | reads_only then .
     else note_index end;
 
@@ -243,7 +256,8 @@ def run($c; $a):
     elif $name | IN("source", ".") then change(.d = null | .index = ["*"] | .ign_index = ["*"])
     elif $name == "eval" then if ($r | length) > 1 and all($r[]; static and (text | test("[ \t\r\n;&|]") | not)) then run($c; $r) else evaluated($r) end
     elif $name == "git" then ($w | git_call($now)) as $g | ask_words([$r[] | select(text | test("^[^ \n]{1,200}$"))]) | git_effect($g; $c)
-    elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands) | change(.made = union(.made; [$p[] | select(. != null and length == 1) | .[]]))
+    elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands)
+      | .no = .now | .ok = (.now | .made = union(.made; [$p[] | select(. != null and length == 1) | .[]])) | meet
     elif $name | IN("rm", "rmdir", "unlink") then ask_words($r | operands)
       | [$r | operands[] | if globs then (text | if test("^[^$\u0001*?\\[{]*/") then [sub("[*?\\[{].*"; "")] | map(if absolute then . + "*" elif $now.d == null then "*" else $now.d[] + "/" + . + "*" end) else ($now.d // ["*"]) | map(. + "/*") end) else paths($now) // ["*"] end | .[]] as $p
       | change(.gone = union(.gone; $p) | .made |= map(select(. as $m | any($p[]; . as $g | $m | at_or_under($g)) | not))

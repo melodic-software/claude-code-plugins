@@ -1593,9 +1593,9 @@ commit adds, a force-added ignored file included. That backstop runs only in clo
 `/guardrails:setup apply install-git-hooks` ran, and a clone can decline it, so a file either
 option exempts is checked at commit time only there.
 
-**`block_dangerous_git_enabled`.** The `push --force-with-lease` case blocked leases against a moving
-target (bare without `--force-if-includes`, branch, tag, `HEAD`, or ambiguous/unseen hex); on Bash,
-full hex, empty expect, and (unless `unpinned_lease` is `block`) unique short/var/seen `rev-parse` ids pass.
+**`block_dangerous_git_enabled`.** The `push --force-with-lease` case blocks leases against a moving
+target (bare without `--force-if-includes`, branch, tag, `HEAD`, or ambiguous/unseen hex); a literal
+full-width object id always passes, empty expect passes unless `unpinned_lease` is `block`, and on Bash only, unique short ids, single-assignment variables, and already-seen `rev-parse` ids also pass unless `unpinned_lease` is `block`.
 
 **`block_dangerous_git_allow`.** The full token set: `push-force`, `push-lease-unsafe`, `push-delete`,
 `reset-hard`, `reset-soft-remote`, `clean-force`, `checkout-dot`, `restore-dot`, `checkout-force`, `local-partial-source`, plus the PowerShell
