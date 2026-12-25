@@ -457,25 +457,33 @@ BNV_GIT_COPIED=0
 BNV_GIT_COPIED_CMD=""
 
 copy_sources_taint_git() {
-  local cmd="$1" recursive="$2" w s v p raw_p link_flags=0
+  local cmd="$1" w s v p raw_p
   local -a vals=()
-  shift 2
+  shift
   if [[ "$BNV_GIT_COPIED_CMD" != "$COMMAND" ]]; then
     BNV_GIT_COPIED_CMD="$COMMAND"
     BNV_GIT_COPIED=0
   fi
-  for w in ${SEG_WORDS[@]+"${SEG_WORDS[@]}"}; do
+  for w in "${SEG_WORDS[@]:1}"; do
     [[ "$w" == -- ]] && break
-    if [[ "$cmd" == cp && ("$w" == --symbolic-link || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *s*)) ]]; then
+    if [[ ("$cmd" == cp && ("$w" == --sy* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *s*))) ||
+      ("$cmd" == rsync && "$w" == --*-dest*) ]]; then
       BNV_GIT_COPIED=1
       return 0
     fi
-    if [[ "$w" == --no-dereference || "$w" == --links || "$w" == --archive ||
-      ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *[adPl]*) ]]; then
-      link_flags=1
+    if [[ "$w" == *[\$\`]* ]]; then
+      known_targets_to vals "$w" || {
+        BNV_GIT_COPIED=1
+        return 0
+      }
+      for v in "${vals[@]}"; do
+        if [[ "$v" == -* || "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
+          BNV_GIT_COPIED=1
+          return 0
+        fi
+      done
     fi
   done
-  [[ -n "$recursive" || "$link_flags" == 1 ]] || return 0
   for s; do
     [[ -n "$s" ]] || continue
     if [[ "$s" == *'$'* ]]; then
@@ -488,7 +496,7 @@ copy_sources_taint_git() {
     fi
     for v in "${vals[@]}"; do
       [[ -n "$v" ]] || continue
-      if [[ "$v" == *"$BNV_UNKNOWN_PART"* || "$v" == *['*?[{']* ]] || ! known_path_to p "$v"; then
+      if [[ "$v" == -* || "$v" == *"$BNV_UNKNOWN_PART"* || "$v" == *['*?[{']* ]] || ! known_path_to p "$v"; then
         BNV_GIT_COPIED=1
         return 0
       fi
@@ -499,7 +507,7 @@ copy_sources_taint_git() {
         BNV_GIT_COPIED=1
         return 0
       fi
-      if [[ -n "$recursive" && -e "$p" ]]; then
+      if [[ -e "$p" ]]; then
         if is_git_dir "$p" || [[ -e "$p/.git" ]] ||
           { [[ -d "$p" ]] && ! unknown_part_tree_safe --no-links "$p"; }; then
           BNV_GIT_COPIED=1

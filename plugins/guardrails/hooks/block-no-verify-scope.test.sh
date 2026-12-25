@@ -421,6 +421,10 @@ d=@T@/other/new/link; cp -a @T@/relsrc @T@/other/new; tar xf a.tar -C "$d"
 d=@T@/other/new/link; rsync -a @T@/relsrc/ @T@/other/new; tar xf a.tar -C "$d"
 d=@T@/other/link; cp -P @T@/relsrc/link @T@/other/link; tar xf a.tar -C "$d"
 d=@T@/other/link; cp -s ../plain @T@/other/link; tar xf a.tar -C "$d"
+flags=-a; d=@T@/new; cp "$flags" @T@/bare @T@/new; tar xf a.tar -C "$d"
+flags=-s; d=@T@/other/link; cp "$flags" ../plain @T@/other/link; tar xf a.tar -C "$d"
+args="-a @T@/bare @T@/new"; d=@T@/new; cp $args; tar xf a.tar -C "$d"
+d=@T@/new; rsync --link-dest=@T@/bare @T@/plain/ @T@/new; tar xf a.tar -C "$d"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
