@@ -2,11 +2,17 @@
 # shellcheck disable=SC2154 # false-positive: TOOL_NAME, DISCARD_SECONDS, FOLDERS_RUNS and FOLDERS_WALK are set by the files that block-dangerous-git.sh sources
 
 lease::folder_to() {
-  local __lf_dir
+  local __lf_dir __lf_strict=0 __lf_q
+  if [[ "$1" == --strict ]]; then
+    __lf_strict=1
+    shift
+  fi
   [[ "$TOOL_NAME" == Bash ]] || return 1
   : "${DISCARD_DEADLINE:=$((SECONDS + DISCARD_SECONDS))}"
   discard::runs "${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}" "${@:2}" || return 1
-  __lf_dir=$(printf '%s' "$FOLDERS_RUNS" | folders::jq -r 'if any(.[]; .elsewhere or .fetched) then empty else [.[].at] | unique | if length == 1 and .[0] != null and (.[0] | length) == 1 then .[0][0] else empty end end') || return 1
+  __lf_q='if any(.[]; .elsewhere or .fetched) then empty else [.[].at] | unique | if length == 1 and .[0] != null and (.[0] | length) == 1 then .[0][0] else empty end end'
+  ((__lf_strict)) && __lf_q='if any(.[]; .elsewhere or .fetched or .refs or (.head != []) or (.committed != [])) then empty else [.[].at] | unique | if length == 1 and .[0] != null and (.[0] | length) == 1 then .[0][0] else empty end end'
+  __lf_dir=$(printf '%s' "$FOLDERS_RUNS" | folders::jq -r "$__lf_q") || return 1
   [[ -n "$__lf_dir" && -d "$__lf_dir" ]] || return 1
   printf -v "$1" '%s' "$__lf_dir"
 }
@@ -62,5 +68,5 @@ lease::pins_a_commit() {
   else
     return 1
   fi
-  lease::folder_to value "${words[@]}" && [[ "$value" == "$dir" ]] && lease::is_seen_commit "$dir" "${words[@]}"
+  lease::folder_to --strict value "${words[@]}" && [[ "$value" == "$dir" ]] && lease::is_seen_commit "$dir" "${words[@]}"
 }

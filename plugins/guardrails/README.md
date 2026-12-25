@@ -1595,7 +1595,7 @@ option exempts is checked at commit time only there.
 
 **`block_dangerous_git_enabled`.** The `push --force-with-lease` case blocks leases against a moving
 target (bare without `--force-if-includes`, branch, tag, `HEAD`, or ambiguous/unseen hex); a literal
-full-width object id always passes, empty expect passes unless `unpinned_lease` is `block`, and on Bash only, unique short ids, single-assignment variables, and already-seen `rev-parse` ids also pass unless `unpinned_lease` is `block`.
+full-width object id passes when the repository's hash width can be read (see the scope note above), empty expect passes unless `unpinned_lease` is `block`, and on Bash only, unique short ids, single-assignment variables, and already-seen `rev-parse` ids also pass unless `unpinned_lease` is `block`.
 
 **`block_dangerous_git_allow`.** The full token set: `push-force`, `push-lease-unsafe`, `push-delete`,
 `reset-hard`, `reset-soft-remote`, `clean-force`, `checkout-dot`, `restore-dot`, `checkout-force`, `local-partial-source`, plus the PowerShell

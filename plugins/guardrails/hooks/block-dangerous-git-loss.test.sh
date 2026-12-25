@@ -71,6 +71,7 @@ make_repo() {
     echo one >"$R/rmcached/f" && git -C "$R/rmcached" add f && git -C "$R/rmcached" commit -q -m addf &&
     git -C "$R/rmcached" rm -q --cached f && echo local-edit >"$R/rmcached/f" &&
     make_repo "$T/x" && echo two >"$T/x/f" && echo n >"$T/x/new.txt" && mkdir "$T/x/a" &&
+    ln -s "$R/dirty/p.patch" "$T/link.patch" &&
     git -C "$R/host" worktree add -q "$T/linked-idle" -b linked-idle &&
     git -C "$R/host" worktree add -q "$T/linked-work" -b linked-work && echo two >"$T/linked-work/f"
 } >/dev/null || bad "fixture: could not build the repositories"
@@ -138,6 +139,27 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git stash push -u --no-include-untracked && git clean -fd' \
   'git stash push -a --no-all && git clean -fdx' \
   'cd docs && git add -A && git -c diff.relative=true diff --cached --binary > @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch 1>&2 && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch >&2 && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && rm @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && echo x > @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && cp /dev/null @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && tee @T/p.patch </dev/null && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && truncate -s 0 @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && dd if=/dev/null of=@T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && bash -c "rm @T/p.patch" && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && sed -i.bak "d" @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/link.patch && git reset --hard && git clean -fd' \
+  'ln -s @R/dirty/p.patch @T/newlink.patch && git add -A && git diff --cached --binary > @T/newlink.patch && git reset --hard' \
+  'cd docs && git add -A && git diff --cached --binary > ../saved.patch && git reset --hard && git clean -fd ..' \
+  'git --git-dir=@R/clean/.git --work-tree=@R/clean stash -u && git reset --hard' \
+  'GIT_DIR=@R/clean/.git GIT_WORK_TREE=@R/clean git stash -u && git reset --hard' \
+  'GIT_INDEX_FILE=@T/idx git add -A && git commit --allow-empty -q -m x && git reset --hard' \
+  'git -c core.worktree=@R/clean stash -u && git reset --hard' \
+  'env -C @R/clean git stash -u && git reset --hard' \
+  'git clean -fd {new.txt,x}' \
+  'git clean -fd ~/new.txt' \
+  'git checkout -f -- {f,docs}' \
   'mkdir @T/absent/sub; cd @T/absent/sub; git reset --hard' \
   'mkdir @T/absent/sub; cd @T/absent/sub; git clean -fdx' \
   'cd /srv/XXX; git reset --hard' \
@@ -168,6 +190,9 @@ passes fresh 'git checkout -q -- .'
 passes fresh 'git reset -q --hard origin/main'
 passes fresh 'git show main:f > b.yaml; git clean -fq -- b.yaml'
 refused fresh 'git clean -fdq'
+refused fresh 'git clean -fX -e "$1"'
+refused fresh 'echo x >> .gitignore && git clean -fX -e new.txt'
+refused fresh 'git clean -fX -e new.txt'
 refused fresh 'for d in sub other; do git clean -fq "$d"; done'
 refused fresh 'git add -A; git reset --hard'
 refused incoming 'git reset -q --hard origin/main'
@@ -363,6 +388,11 @@ done
 for c in "$P:origin/b origin b" "$P:HEAD origin b" "$P:main origin b" "$P:0123456 origin b" "$P:@NAMED origin b" "old=@BASE; old=origin/b; $P:\$old origin b" \
   "read old; $P:\$old origin b" "old=origin/main; $P:\$old origin b" "old=\$(git ls-remote origin b | cut -f1); $P:\$old origin b" \
   "git fetch -q; old=\$(git rev-parse origin/main); $P:\$old origin b" "git fetch -q && $P:\$(git rev-parse origin/main) origin b" \
+  "git reset --soft origin/main && $P:\$(git rev-parse HEAD) origin b" \
+  "gh pr checkout 5 && $P:\$(git rev-parse origin/main) origin b" \
+  "bash sync.sh && $P:\$(git rev-parse origin/main) origin b" \
+  "awk 'BEGIN{system(\"git fetch\")}' && $P:\$(git rev-parse origin/main) origin b" \
+  "sed -n '1e git fetch' /etc/hosts && $P:\$(git rev-parse origin/main) origin b" \
   "old=\$(git -C @R/dirty rev-parse origin/main); $P:\$old origin b" "$P:\$(git rev-parse refs/remotes/origin/unseen) origin b" \
   "old=\$(git rev-parse origin/unseen); $P:\$old origin b" "$P:\$old origin b" "$P:\$(cat sha) origin b" "git push --force origin b" "git push -f origin b"; do
   refused clean "$c"

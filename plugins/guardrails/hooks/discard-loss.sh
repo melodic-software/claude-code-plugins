@@ -168,11 +168,20 @@ discard::filters_off() {
 }
 
 discard::read_reals() {
-  local path
+  local path parent rparent
   local -a reals=()
   while IFS= read -r path; do
-    [[ -d "$path" ]] && reals+=("$path" "$(cd -P -- "$path" 2>/dev/null && pwd)")
-  done < <(printf '%s' "$FOLDERS_RUNS" | folders::jq -r '[.[] | .index[], .ign_index[], .committed[], (.moves[].to // [] | .[]), .head[].at[]] | unique | .[]')
+    if [[ -d "$path" ]]; then
+      reals+=("$path" "$(cd -P -- "$path" 2>/dev/null && pwd)")
+    elif [[ -L "$path" ]]; then
+      reals+=("$path" "$path/..")
+    elif [[ "$path" == */?* ]]; then
+      parent=${path%/*}
+      if [[ -d "$parent" ]] && rparent=$(cd -P -- "$parent" 2>/dev/null && pwd); then
+        reals+=("$path" "$rparent/${path##*/}")
+      fi
+    fi
+  done < <(printf '%s' "$FOLDERS_RUNS" | folders::jq -r '[.[] | .index[], .ign_index[], .committed[], (.moves[].to // [] | .[]), .head[].at[], (.saved[].to // [] | .[])] | unique | .[]')
   DISCARD_REALS=$(folders::jq -nc '$ARGS.positional | [range(0; length; 2) as $i | {key: .[$i], value: .[$i + 1]} | select(.value != "")] | from_entries' --args ${reals[@]+"${reals[@]}"})
 }
 
@@ -190,11 +199,12 @@ discard::done_before() {
     def within($p): . == $p or startswith(if ($p | endswith("/")) then $p else $p + "/" end);
     def here: ($real[.] // .) as $e | $e == "*" or ($e | test("/\\.\\.(/|$)")) or any($dir, $up, $top | select(. != ""); . as $r | ($e | within($r)) or ($r | within($e)));
     def best_save($s): if all($s[]; any(.[]; . == "everything")) then "everything" elif all($s[]; any(.[]; IN("everything", "all"))) then "all" elif all($s[]; any(.[]; IN("everything", "all", "tracked"))) then "tracked" elif all($s[]; any(.[]; . == "abort")) then "abort" else "" end;
+    def patch_ok: (.by != "patch") or (((.to // []) | length) > 0 and all(.to[]; ($real[.] // .) as $e | ($e | test("/\\.\\.(/|$)") | not) and all($dir, $up, $top | select(. != ""); . as $r | ($e | within($r)) | not)));
     map(select((.at // [$dir]) | index($dir))) as $runs
     | [$runs[].moves[] | select(.to == null or any(.to[]; here))] as $moves
     | [$moves[] | select(.by != "autostash")
         | select(.from == null or (.from == []) or any(.from[]; . as $f | any($ARGS.positional[]; . as $t | $f | within($t)) | not)) | .by] as $moved
-    | [$runs[] | . as $run | [.saved[] | select(.at == $run.at and ((.at | length) == 1 or (.id != null and .id == $run.id))) | .k]] as $saved
+    | [$runs[] | . as $run | [.saved[] | select(patch_ok and .at == $run.at and ((.at | length) == 1 or (.id != null and .id == $run.id))) | .k]] as $saved
     | [$runs[] | . as $run | [.saved[] | select(.by != "patch" and .at == $run.at and ((.at | length) == 1 or (.id != null and .id == $run.id))) | .k]] as $saved_nonpatch
     | [any($runs[]; .elsewhere or .at == null),
         best_save($saved),
@@ -489,14 +499,19 @@ discard::cleaned_nested_repos() {
 discard::cleaned() {
   local dir="$1" saved="$2" index_moves="$3" out line rules_change=0
   shift 3
-  local -a flags=(-n) specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"})
+  local -a flags=(-n) specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"}) DISCARD_CLEAN_KEEP=(${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"})
   if ((DISCARD_SPEC_UNKNOWN)); then
     DISCARD_WHY="a pathspec on git clean cannot be read."
+    return 1
+  fi
+  if ((DISCARD_CLEAN_IGNORED == 2 && DISCARD_CLEAN_KEEP_UNKNOWN)); then
+    DISCARD_WHY="an exclude pattern on git clean -X cannot be read."
     return 1
   fi
   ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
   ((DISCARD_CLEAN_FORCE > 1)) && flags+=(-f -f)
   discard::ignore_rules_change "$dir" "$@" && rules_change=1
+  ((rules_change && DISCARD_CLEAN_IGNORED == 2)) && DISCARD_CLEAN_KEEP=()
   if [[ "$saved" == everything ]]; then
     if ((DISCARD_CLEAN_FORCE > 1)); then
       discard::cleaned_nested_repos "$dir" $((rules_change || DISCARD_CLEAN_IGNORED != 0)) ${specs[@]+"${specs[@]}"} || return 1
@@ -664,6 +679,10 @@ discard::read_specs() {
   local word
   DISCARD_SPECS=()
   for word in "$@"; do
+    [[ "$word" == *'{'* || "$word" == '~'* ]] && {
+      DISCARD_SPECS=()
+      return 1
+    }
     discard::known_word_to word "$word" || {
       DISCARD_SPECS=()
       return 1
@@ -676,7 +695,7 @@ discard::read_clean() {
   local word rest i
   local -a specs=()
   DISCARD_TARGET=HEAD DISCARD_FROM_TREE=0 DISCARD_RECURSES=0 DISCARD_LIST="" DISCARD_SPEC_UNKNOWN=0 DISCARD_MAYBE_TREE=""
-  DISCARD_CLEAN_DIRS=0 DISCARD_CLEAN_IGNORED=0 DISCARD_CLEAN_FORCE=0 DISCARD_CLEAN_KEEP=()
+  DISCARD_CLEAN_DIRS=0 DISCARD_CLEAN_IGNORED=0 DISCARD_CLEAN_FORCE=0 DISCARD_CLEAN_KEEP=() DISCARD_CLEAN_KEEP_UNKNOWN=0
   while (($#)); do
     word=$1
     shift
@@ -686,10 +705,22 @@ discard::read_clean() {
         break
         ;;
       --f*) DISCARD_CLEAN_FORCE=$((DISCARD_CLEAN_FORCE + 1)) ;;
-      --e*=*) discard::known_word_to word "${word#*=}" && DISCARD_CLEAN_KEEP+=("--exclude=$word") ;;
+      --e*=*)
+        word=${word#*=}
+        if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
+          DISCARD_CLEAN_KEEP+=("--exclude=$word")
+        else
+          DISCARD_CLEAN_KEEP_UNKNOWN=1
+        fi
+        ;;
       --e*)
-        discard::known_word_to word "${1-}" && DISCARD_CLEAN_KEEP+=("--exclude=$word")
+        word=${1-}
         (($#)) && shift
+        if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
+          DISCARD_CLEAN_KEEP+=("--exclude=$word")
+        else
+          DISCARD_CLEAN_KEEP_UNKNOWN=1
+        fi
         ;;
       --*) ;;
       -*)
@@ -706,7 +737,11 @@ discard::read_clean() {
                 word=${1-}
                 (($#)) && shift
               fi
-              discard::known_word_to word "$word" && DISCARD_CLEAN_KEEP+=("--exclude=$word")
+              if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
+                DISCARD_CLEAN_KEEP+=("--exclude=$word")
+              else
+                DISCARD_CLEAN_KEEP_UNKNOWN=1
+              fi
               break
               ;;
             *) ;;
