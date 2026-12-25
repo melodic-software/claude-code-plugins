@@ -29,6 +29,17 @@ import {
   extractInheritedLocatingOpts,
 } from "./git-probes.mjs";
 import { hasDynamicShellExpansion } from "./git-resolve.mjs";
+import {
+  decodeEscapes,
+  judgeProgramStrings,
+  mayFeedShell,
+  noteLiterals,
+  PRINTED_TOO_LONG,
+  printedOutput,
+  readsRedirectedStdin,
+  shellReadsStdin,
+  unwrapLaunchers,
+} from "./printed-shell.mjs";
 import { preprocessPowerShellCommand } from "./ps-command-classify.mjs";
 import {
   composeGitEffectiveDir,
@@ -97,9 +108,15 @@ function createEvalContext(input) {
     remoteProbeCap: input.remoteProbeCap ?? REMOTE_PROBE_CAP,
     parseSegments:
       input.parseSegments ??
-      ((cmd) => {
+      ((cmd, spanLabel) => {
         shfmtPath ??= resolveShfmt(env, platform) ?? undefined;
-        return parseBashSegments(cmd, { env, platform, shfmtPath, run: input.spawnSync });
+        return parseBashSegments(cmd, {
+          env,
+          platform,
+          shfmtPath,
+          spanLabel,
+          run: input.spawnSync,
+        });
       }),
     oidWidthCache: new Map(),
     tempScratchCache: new Map(),
@@ -111,6 +128,8 @@ function createEvalContext(input) {
     effectiveBase: input.cwd || process.cwd(),
     inheritedLocatingOpts: [],
     varState: createShellVarState(),
+    printedVars: new Map(),
+    printedSpan: "",
     findings: [],
     warnings: [],
     hardStop: null,
@@ -274,15 +293,86 @@ function evaluateSegment(ctx, words, segMeta = null) {
   }
 }
 
+const namesGit = (text) => /git/i.test(text.replace(/['"\\]/g, ""));
+
+function evaluatePrintedText(ctx, text) {
+  if (ctx.hardStop || !namesGit(text)) return;
+  if (text.length > MAX_COMMAND_LEN) {
+    setHardStop(ctx, "printed-too-long", PRINTED_TOO_LONG);
+    return;
+  }
+  const saved = {
+    varState: ctx.varState,
+    printedVars: ctx.printedVars,
+    printedSpan: ctx.printedSpan,
+  };
+  ctx.printedSpan = "block-dangerous-git: text the command prints into a shell";
+  ctx.varState = createShellVarState();
+  ctx.printedVars = new Map();
+  evaluateCommandText(ctx, text);
+  Object.assign(ctx, saved);
+}
+
+function evaluatePrintedCode(ctx, lang, code) {
+  if (ctx.hardStop || !namesGit(code)) return;
+  const complete = judgeProgramStrings(lang, code, {
+    wanted: namesGit,
+    parses: (text) => ctx.parseSegments(text).ok,
+    judge: (text) => evaluatePrintedText(ctx, text),
+  });
+  if (!complete && !ctx.hardStop) setHardStop(ctx, "printed-too-long", PRINTED_TOO_LONG);
+}
+
+function evaluatePrintedFeed(ctx, feed, heredocs) {
+  if (feed.tooLong) {
+    setHardStop(ctx, "printed-too-long", PRINTED_TOO_LONG);
+  } else if (feed.heredoc) {
+    heredocs.add(feed.heredoc);
+  } else if (feed.lang) {
+    evaluatePrintedCode(ctx, feed.lang, feed.code);
+  } else {
+    evaluatePrintedText(ctx, feed.text);
+    const decoded = feed.escapes ? decodeEscapes(feed.text) : feed.text;
+    if (decoded !== feed.text) evaluatePrintedText(ctx, decoded);
+  }
+}
+
+function evaluatePrintedSegments(ctx, parsed, meta) {
+  const savedVars = ctx.printedVars;
+  ctx.printedVars = new Map(savedVars);
+  const heredocs = new Set();
+  let feed = null;
+  for (let i = 0; i < parsed.segments.length && !ctx.hardStop; i += 1) {
+    const redirs = meta[i]?.redirs ?? [];
+    const words = unwrapLaunchers(parsed.segments[i]);
+    const fed = readsRedirectedStdin(redirs) ? null : feed;
+    feed = printedOutput(words, redirs, ctx.printedVars);
+    noteLiterals(ctx.printedVars, parsed.segments[i]);
+    evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
+    if (fed && !ctx.hardStop && shellReadsStdin(words)) evaluatePrintedFeed(ctx, fed, heredocs);
+  }
+  for (const kind of heredocs) {
+    for (const body of parsed.heredocs ?? []) {
+      if (kind === "sh") evaluatePrintedText(ctx, body);
+      else evaluatePrintedCode(ctx, kind, body);
+    }
+  }
+  ctx.printedVars = savedVars;
+}
+
 function evaluateCommandText(ctx, commandText) {
   if (ctx.hardStop) return;
-  const parsed = ctx.parseSegments(commandText);
+  const parsed = ctx.parseSegments(commandText, ctx.printedSpan);
   if (!parsed.ok) {
     setHardStop(ctx, "shfmt-unparsable", parsed.reason, "");
     return;
   }
   const meta = parsed.segmentMeta ?? [];
   preTaintNonLinearVars(ctx.varState, parsed.segments, meta);
+  if (mayFeedShell(commandText)) {
+    evaluatePrintedSegments(ctx, parsed, meta);
+    return;
+  }
   for (let i = 0; i < parsed.segments.length; i += 1) {
     evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
     if (ctx.hardStop) return;

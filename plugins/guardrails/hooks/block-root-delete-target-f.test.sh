@@ -271,4 +271,22 @@ expect_both 'a mktemp after a PATH change allowed' 0 "${RDT_CWD[@]}" --command '
 expect_both 'a mktemp shadowed by a function blocks' 2 "${RDT_CWD[@]}" --command 'mktemp() { echo /; }; D=$(mktemp -d); rm -rf -- "$D"'
 expect_both 'a mktemp binding read with :- / blocks' 2 "${RDT_CWD[@]}" --command 'D=$(mktemp -d); rm -rf -- "${D:-/}"'
 
+expect_both 'printed: zsh print into sh blocks' 2 --command "print 'rm -rf /' | sh"
+expect_both 'printed: a variable into sh blocks' 2 --command "o='rm -rf /'; echo \$o | sh"
+expect_both 'printed: a variable as a printf argument blocks' 2 --command "o='rm -rf'; printf '%s /' \"\$o\" | sh"
+expect_both 'printed: a python heredoc into bash blocks' 2 --command $'python3 - <<\'E\' | bash\nprint(\'rm -rf /\')\nE'
+expect_both 'printed: python -c into sh blocks' 2 --command "python3 -c 'print(\"rm -rf /\")' | sh"
+expect_both 'printed: python behind env into sh blocks' 2 --command "env python3 -c 'print(\"rm -rf /\")' | sh"
+expect_both 'printed: node -e into sh blocks' 2 --command "node -e 'console.log(\"rm -rf /\")' | sh"
+expect_both 'printed: a program that also runs a delete still blocks' 2 \
+  --command $'python3 - <<\'E\' | bash\nimport os\nos.system(\'rm -rf /\')\nE'
+expect_both 'printed: an in-tree delete from a variable allowed' 0 "${RDT_CWD[@]}" --command "o='rm -rf build/x'; echo \$o | sh"
+expect_both 'printed: an in-tree delete from a program allowed' 0 "${RDT_CWD[@]}" \
+  --command "python3 -c 'print(\"rm -rf build/x\")' | sh"
+expect_both 'printed: a variable with no shell behind it allowed' 0 --command "o='rm -rf /'; echo \$o"
+expect_both 'printed: a program with no shell behind it allowed' 0 --command "python3 -c 'print(\"rm -rf /\")'"
+expect_both 'printed: a program into a file allowed' 0 --command "python3 -c 'print(\"rm -rf /\")' > notes.txt"
+expect_both 'printed: a program into jq allowed' 0 --command "python3 -c 'print(\"rm -rf /\")' | jq ."
+expect_both 'printed: prose that is no command allowed' 0 --command "python3 -c 'print(\"echo the rm -rf / form\")' | sh"
+
 rdt_finish

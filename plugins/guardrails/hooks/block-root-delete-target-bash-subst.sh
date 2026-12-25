@@ -79,6 +79,15 @@ rdt_sink_check() {
         w="${rdt_text_feed:1}"
         rdt_hd_prog "${w%%:*}" "${w#*:}" sh
         ;;
+      i*)
+        q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+        rdt_printed_judge "${rdt_text_feed:1:2}" "${rdt_text_feed:3}"
+        HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
+        ;;
+      j*)
+        w="${rdt_text_feed:3}"
+        rdt_hd_prog "${w%%:*}" "${w#*:}" "${rdt_text_feed:1:2}+"
+        ;;
       x) rdt_block "eval-too-long" ;;
       *) ;;
     esac
@@ -120,7 +129,9 @@ rdt_hd_prog() {
   rdt_hd_st[$1]="${#RDT_ORIGINS[@]} $rdt_cd_unknown $rdt_cd_refuse $2"
 }
 
+# shellcheck disable=SC2034 # false-positive: the shell reads its program with none of the caller's variables, so these empty the table printed-shell.sh reads
 rdt_shell_prog() {
+  local -a PRINTED_NAMES=() PRINTED_VALUES=()
   local rdt_text_feed="" rdt_seg_feed=none rdt_dec_feed=0 t="$1" d
   local HOOK_BPS_SPAN="$RDT_BPS_SPAN"
   rdt_charge_scan "$t"

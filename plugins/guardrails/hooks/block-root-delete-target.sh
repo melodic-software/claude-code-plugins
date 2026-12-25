@@ -24,6 +24,8 @@ guard::abort_boundary block-root-delete-target PreToolUse open 0 2
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-telemetry.sh" || exit 70
 # shellcheck source=refuse.sh
 source "$_HOOK_SELF/refuse.sh" || exit 70
+# shellcheck source=printed-shell.sh
+source "$_HOOK_SELF/printed-shell.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 

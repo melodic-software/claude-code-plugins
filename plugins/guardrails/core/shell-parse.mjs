@@ -229,6 +229,8 @@ function collectObjects(node, out = []) {
   return out;
 }
 
+const heredocText = (s) => s.replace(/\\([\\$`\n])/g, (_, c) => (c === "\n" ? "" : c));
+
 const isHeredocOp = (o) => o.Op === "<<" || o.Op === "<<-";
 
 function wordHasQuoteOrEsc(w) {
@@ -338,10 +340,12 @@ function scanHeredocBodies(all, buf) {
     let end = start;
     let closed = false;
     let firstLine = true;
+    let textEnd = start;
     while (end < buf.length) {
       const nlIdx = buf.indexOf(0x0a, end);
       const lineEnd = nlIdx < 0 ? buf.length : nlIdx;
       let line = buf.subarray(end, lineEnd).toString("utf8");
+      textEnd = end;
       end = nlIdx < 0 ? buf.length : nlIdx + 1;
       if (stripTabs) line = line.replace(/^\t+/, "");
       if (line === delim) {
@@ -354,7 +358,8 @@ function scanHeredocBodies(all, buf) {
     if (emptyInShfmt && !firstLine) return { error: EMPTY_HEREDOC_CLOSES_LATER };
     prevStart = start;
     prevEnd = end;
-    bodies.push({ start, end });
+    const text = buf.subarray(start, textEnd).toString("utf8");
+    bodies.push({ start, end, text: quoted ? text : heredocText(text) });
     if (!quoted) {
       const rawBody = buf.subarray(start, end).toString("utf8");
       if (rawBody.includes("\\\n")) {
@@ -534,6 +539,11 @@ function buildStatements(ast, all, buf, isPrimary) {
       meta: {
         provenAssign: inHdoc === 0 && provenStmts.has(o),
         nonLinear: nonLinearStmts.has(o),
+        redirs: redirs.map((r) => ({
+          op: String(r.Op ?? "").replace(/^&/, ""),
+          fd: String(r.N?.Value ?? ""),
+          text: decodeWordParts(r.Word?.Parts, buf),
+        })),
       },
     });
   }
@@ -632,9 +642,12 @@ export function parseBashSegments(command, options = {}) {
   const segments = [];
   const segmentMeta = [];
   const state = { parses: 0, shfmtPath, run: options.run ?? spawnSync, segments, segmentMeta };
-  const res = parseRecursive(command, state, { spanLabel: "", isPrimary: true });
+  const res = parseRecursive(command, state, {
+    spanLabel: options.spanLabel ?? "",
+    isPrimary: true,
+  });
   if (!res.ok) return res;
-  return { ok: true, segments, segmentMeta };
+  return { ok: true, segments, segmentMeta, heredocs: res.heredocs.map((h) => h.text) };
 }
 
 function encodeMsvcrtArg(word) {

@@ -8,10 +8,11 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 # shellcheck source=block-root-delete-target-state.sh
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
-# shellcheck disable=SC2154 # false-positive: words and n come from rdt_check_segment's dynamic scope
-rdt_interp_check() {
-  local lang k j w c rest stdin=1 stop=0 last
-  local -a code=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+# shellcheck disable=SC2034,SC2154 # false-positive: words, n, lang, code and stdin belong to the caller
+rdt_interp_code() {
+  local k j w c rest stop=0
+  code=()
+  stdin=1
   case "$2" in
     py | python* | pypy*) lang=py ;;
     node | nodejs) lang=js ;;
@@ -96,15 +97,35 @@ rdt_interp_check() {
         ;;
     esac
   done
+  return 0
+}
+
+rdt_interp_check() {
+  local lang c stdin last hd=""
+  local -a code=() q0=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+  rdt_interp_code "$1" "$2"
   if ((stdin && ${#code[@]} == 0)); then
     rdt_stdin_redir
     last=$RDT_IN_R
     if ((last >= 0)); then
       case "${HOOK_SEG_REDIR_OP[last]}" in
         '<<<') code+=("${HOOK_SEG_REDIR_TARGET[last]-}") ;;
-        '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_hd_prog "$((rdt_hd_at + RDT_IN_HD))" "${HOOK_SEG_REDIR_TARGET[last]-}" "$lang" ;;
+        '<<' | '<<-')
+          if [[ -n "${rdt_hd_at-}" ]]; then
+            hd="$((rdt_hd_at + RDT_IN_HD)):${HOOK_SEG_REDIR_TARGET[last]-}"
+            rdt_hd_prog "${hd%%:*}" "${hd#*:}" "$lang"
+          fi
+          ;;
         *) ;;
       esac
+    fi
+  fi
+  if guard::printed_stdout_kept; then
+    if [[ -n "$hd" ]]; then
+      rdt_text_out="j$lang$hd"
+    elif ((${#code[@]})); then
+      printf -v rdt_text_out '%s\n' "${code[@]}"
+      rdt_text_out="i$lang$rdt_text_out"
     fi
   fi
   local d0="$rdt_deleter"
@@ -114,6 +135,15 @@ rdt_interp_check() {
   rdt_deleter="$d0"
   HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
   return 0
+}
+
+rdt_printed_want() { rdt_names_deleter "${1,,}"; }
+
+rdt_printed_prog() { rdt_shell_prog "$1" 0; }
+
+rdt_printed_judge() {
+  rdt_printed_want "$2" || return 0
+  guard::printed_strings "$1" "$2" rdt_printed_want rdt_printed_prog || rdt_block "too-many-readings"
 }
 
 # shellcheck disable=SC2034 # false-positive: rdt_hd_run is read by rdt_check_operand in operands.sh
@@ -148,7 +178,8 @@ rdt_ix_heredocs() {
       continue
     fi
     RDT_ORIGINS=(${orig[@]+"${orig[@]:0:no}"})
-    rdt_ix_code "${lg[k]}" "${bodies[k]-}"
+    rdt_ix_code "${lg[k]%+}" "${bodies[k]-}"
+    [[ "${lg[k]}" == *+ ]] && rdt_printed_judge "${lg[k]%+}" "${bodies[k]-}"
     RDT_ORIGINS=(${orig[@]+"${orig[@]}"})
   done
   rdt_cd_unknown="$unk0"

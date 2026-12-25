@@ -399,7 +399,8 @@ rdt_parse() {
   local rdt_feed_in="$rdt_seg_feed" rdt_prev="" rdt_flat=1 b=$'\\' t="$1" rdt_hd_n=0
   local rdt_dec_prev="${rdt_dec_feed:-0}" rdt_sink=0 rdt_text_prev="${rdt_text_feed:-}"
   local rdt_sink_lit=0 rdt_dec_wait=0
-  [[ "$rdt_text_prev" == h* ]] && rdt_text_prev=""
+  [[ "$rdt_text_prev" == [hj]* ]] && rdt_text_prev=""
+  local -a PRINTED_NAMES=(${PRINTED_NAMES[@]+"${PRINTED_NAMES[@]}"}) PRINTED_VALUES=(${PRINTED_VALUES[@]+"${PRINTED_VALUES[@]}"})
   local rdt_bq=$'(^|[;&|(\n])[[:space:]]*((then|do|else|elif|if|while|until|!|\\{)[[:space:]]+)*`'
   local -a rdt_hd_lang=() rdt_hd_st=()
   if [[ "$1" =~ $rdt_bq ]]; then

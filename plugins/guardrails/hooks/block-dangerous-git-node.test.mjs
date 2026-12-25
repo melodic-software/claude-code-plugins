@@ -1,6 +1,6 @@
 // test-scope: plugins/guardrails/core/*.mjs
 // test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs
-// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-root-delete-target-interp-lex.sh plugins/guardrails/hooks/block-root-delete-target-state.sh plugins/guardrails/hooks/command-lex.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/dangerous-git-printed-shell.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/printed-shell.sh plugins/guardrails/hooks/refuse.sh
 // test-scope: plugins/guardrails/lib/powershell/ps-command.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
@@ -419,7 +419,32 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     const lpsSb = path.join(lps, "shallow-blobless");
     const lpsConsumer = path.join(lps, "consumer");
     const lpsDst = path.join(lps, "dst");
+    const printedIntoShell = [
+      "echo 'git push --force' | sh",
+      "printf '%s' 'git push --force' | sh",
+      "printf '%b' 'git push\\040--force' | sh",
+      "print -l ls 'git push --force' | zsh",
+      "print -f '%s\\n' 'git push --force' | zsh",
+      "o='git push --force'; echo $o | sh",
+      "o='git push'; o+=' --force'; echo $o | sh",
+      "cat <<'E' | sh\ngit push --force\nE",
+      "cat <<< 'git push --force' | sh",
+      "echo 'git push --force' | sudo -u root bash -s",
+      "python3 - <<'E' | bash\nprint('git push --force')\nE",
+      "python3 - <<E | bash\nprint('git push --force') # \\$x\nE",
+      `python3 -c 'print("""it is\nit"s\ngit push --force""")' | sh`,
+      `python3 -c '${'print("git status");'.repeat(33)}' | sh`,
+      `node -e 'console.log("git push --force") // "' | sh`,
+      "perl -e 'print qq(git push --force)' | sh",
+      `ruby -e 'puts %q(git push --force)' | sh`,
+      "echo 'git (' | sh",
+      "o='git push --force'; o=ls; echo $o | sh",
+      "echo 'git push --force' | bash script.sh",
+      "echo 'git push --force' | sh < script.sh",
+      "printf '%s' \"$x\" | jq .",
+    ];
     const cases = [
+      ...printedIntoShell.map((cmd) => ({ cmd })),
       { cmd: `git clone ${lpsSb} ${lpsDst}` },
       { cmd: `git clone -q --filter=blob:none --no-checkout file://${lpsSb} ${lpsDst}` },
       { cmd: `git clone ${path.join(lps, "shallow")} ${lpsDst}` },

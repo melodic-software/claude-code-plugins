@@ -61,6 +61,7 @@ rdt_segment() {
   rdt_feed_class "$@"
   rdt_text_class "$@"
   rdt_check_segment "$@"
+  guard::printed_note "$@"
   rdt_dec_prev=$rdt_dec_out
   rdt_text_prev=$rdt_text_out
 }
@@ -109,40 +110,20 @@ rdt_bq_quoted() {
 rdt_text_class() {
   rdt_text_out=""
   case "${*,,}" in
-    *echo* | *printf* | *cat*) ;;
+    *echo* | *print* | *cat*) ;;
     *) return 0 ;;
   esac
   local -a words=("$@")
-  local n=$# i=$rdt_head_i k w out
+  local n=$# i=$rdt_head_i
   ((i < n)) || return 0
   case "$rdt_head" in
-    echo | printf | cat) ;;
+    echo | print | printf | cat) ;;
     *) return 0 ;;
   esac
-  for ((k = 0; k < ${#HOOK_SEG_REDIR_OP[@]}; k++)); do
-    [[ "${HOOK_SEG_REDIR_OP[k]}" == '>'* && "${HOOK_SEG_REDIR_FD[k]:-1}" == 1 ]] && return 0
-  done
+  guard::printed_stdout_kept || return 0
   i=$((i + 1))
   case "$rdt_head" in
-    echo)
-      while ((i < n)) && [[ "${words[i]}" =~ ^-[neE]+$ ]]; do
-        i=$((i + 1))
-      done
-      rdt_text_out="e${words[*]:i}"
-      ;;
-    printf)
-      [[ "${words[i]-}" == -- ]] && i=$((i + 1))
-      ((i < n)) || return 0
-      w="${words[i]}"
-      [[ "$w" == -* || "$w" =~ %[^sb%] || "$w" =~ %$ ]] && return 0
-      if ((${#w} * (n - i) + ${#*} > MAX_COMMAND_LEN)); then
-        rdt_text_out=x
-        return 0
-      fi
-      # shellcheck disable=SC2059 # false-positive: the command's own format, written out as that printf would
-      printf -v out -- "$w" ${words[@]+"${words[@]:i+1}"} 2>/dev/null || return 0
-      rdt_text_out="t$out"
-      ;;
+    echo | print | printf) guard::printed_feed_to rdt_text_out "$rdt_head" "${words[@]:i}" ;;
     *)
       for (( ; i < n; i++)); do
         [[ "${words[i]}" == - ]] || return 0

@@ -30,6 +30,8 @@ guard::abort_boundary block-dangerous-git PreToolUse open 0 2
 source "$_HOOK_SELF/refuse.sh" || exit 70
 # shellcheck source=dangerous-git-local-source.sh
 source "$_HOOK_SELF/dangerous-git-local-source.sh" || exit 70
+# shellcheck source=dangerous-git-printed-shell.sh
+source "$_HOOK_SELF/dangerous-git-printed-shell.sh" || exit 70
 
 start=${EPOCHREALTIME:-}
 
@@ -333,7 +335,7 @@ check_segment() {
   local transfer_all transfer_multiple
 
   if hook::shell_c_operand "$@"; then
-    hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
+    walk_text "$HOOK_SHELL_C_OPERAND"
     return 0
   fi
 
@@ -379,7 +381,7 @@ check_segment() {
         hook::git_effective_dir_to composed_base ${git_locating_opts[@]+"${git_locating_opts[@]:2}"}
         HOOK_EFFECTIVE_BASE="$composed_base"
         guard::alias_reexpand_admit shell "$reparse" &&
-          hook::bash_parse_segments "$reparse" check_segment
+          walk_text "$reparse"
         HOOK_EFFECTIVE_BASE="$saved_base"
         HOOK_GIT_INHERITED_LOCATING_OPTS=(${saved_inherited[@]+"${saved_inherited[@]}"})
         HOOK_ALIAS_SEEN=(${saved_seen[@]+"${saved_seen[@]}"} "$sub")
@@ -815,7 +817,7 @@ HOOK_ALIAS_DEPTH=0
 HOOK_EFFECTIVE_BASE="${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}"
 HOOK_GIT_INHERITED_LOCATING_OPTS=()
 
-hook::bash_parse_segments "$COMMAND" check_segment
+walk_text "$COMMAND"
 
 hook::refuse_flush
 emit_tel "ok" ""
