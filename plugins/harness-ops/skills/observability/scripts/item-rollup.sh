@@ -105,7 +105,7 @@ fi
 
 store=""
 otel_store_to store "$repo_dir"
-REPO_ID="$(obs_repo_identity "${repo_dir:-$PWD}")"
+REPO_ID="$(candidate_handoff_repo_identity "${repo_dir:-$PWD}")"
 
 missing_gaps=""
 for f in cc-metrics.json cc-logs.json; do
