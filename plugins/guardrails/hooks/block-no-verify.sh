@@ -213,7 +213,9 @@ check_segment() {
   file_write_check "$@"
   shell_c_words_to SHELL_C_WORDS "$@"
   if hook::shell_c_operand "${SHELL_C_WORDS[@]}"; then
-    local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || SEG_HOME_REPOINT))
+    local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || HOME_REPOINT || SEG_HOME_REPOINT))
+    # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
+    local INHERIT_TMPDIR_REPOINT=$((${INHERIT_TMPDIR_REPOINT:-0} || TMPDIR_REPOINT || SEG_TMPDIR_REPOINT))
     local BNV_OUTER_EXPANDED=${BNV_OUTER_EXPANDED:-0} _sc_idx
     for ((_sc_idx = SHELL_C_SHIFT; _sc_idx < ${#w[@]}; _sc_idx++)); do
       if [[ "${w[_sc_idx]}" == "$HOOK_SHELL_C_OPERAND" ]] && ((${HOOK_SEG_WORD_EXPANDS[_sc_idx]:-0})); then

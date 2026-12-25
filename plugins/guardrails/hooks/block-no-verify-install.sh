@@ -70,8 +70,8 @@ hook_config_pair() {
 CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol|trailer|mergetool|difftool|browser|man|guitool|gc|interactive|imap|instaweb|help|web|sendemail|submodule|url)(\.|$)'
 JUDGING_EMPTY=0
 SEG_WORDS=()
-HOME_REPOINT=0
-SEG_HOME_REPOINT=0
+# shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh and block-no-verify-scope.sh
+HOME_REPOINT=0 SEG_HOME_REPOINT=0 TMPDIR_REPOINT=0 SEG_TMPDIR_REPOINT=0
 # shellcheck disable=SC2034 # false-positive: filled by shell_c_words_to for block-no-verify.sh
 SHELL_C_WORDS=()
 declare -A ENV_CFG_KEYS=()
@@ -208,6 +208,14 @@ env_assign_check() {
       fi
       return 0
       ;;
+    TMPDIR)
+      if [[ "${2:-}" == segment ]]; then
+        SEG_TMPDIR_REPOINT=1
+      else
+        TMPDIR_REPOINT=1
+      fi
+      return 0
+      ;;
     *) return 0 ;;
   esac
   block "config-env" \
@@ -218,10 +226,8 @@ env_config_check() {
   local -a w=("$@")
   local i=0 j n=$# scope=segment
   # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-  SEG_HOME_REPOINT=0
-  while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    ((i++))
-  done
+  SEG_HOME_REPOINT=0 SEG_TMPDIR_REPOINT=0
+  while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do ((i++)); done
   ((i < n)) || scope=carry
   for ((j = 0; j < i; j++)); do env_assign_check "${w[j]}" "$scope"; done
   ((i < n)) || return 0
@@ -263,10 +269,7 @@ shell_c_words_to() {
     while ((i < n)); do
       case "${w[i]}" in
         -u | -C | --unset | --chdir) ((i += 2)) ;;
-        --)
-          ((i++))
-          break
-          ;;
+        --) ((i++)) && break ;;
         -*) ((i++)) ;;
         *=*) ((i++)) ;;
         *) break ;;
@@ -396,7 +399,7 @@ glob_git_path() {
 cd_resolve_to() {
   local __cr_p="${2//\\//}"
   if [[ "$__cr_p" == \~ || "$__cr_p" == \~/* ]]; then
-    ((HOME_REPOINT || SEG_HOME_REPOINT)) && return 1
+    ((HOME_REPOINT || SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && return 1
     __cr_p="$HOME${__cr_p#\~}"
   fi
   if [[ "$__cr_p" != /* && "$__cr_p" != [\$\`]* ]]; then
@@ -608,7 +611,7 @@ copy_family_check() {
     fi
   done
   [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) && "${BNV_SCRIPT:-$COMMAND}" == *'$'* ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 0)) && source_scope &&
-    copy_sources_taint_git "$cmd" "${ops[@]:0:${#ops[@]}-((${#ops[@]} > 1 && ${#tdir} == 0) ? 1 : 0)}"
+    copy_sources_taint_git "$cmd" "${blanket:+1}" "${ops[@]:0:${#ops[@]}-((${#ops[@]} > 1 && ${#tdir} == 0) ? 1 : 0)}"
   return 0
 }
 
@@ -796,15 +799,9 @@ file_write_check() {
       source "$_HOOK_SELF/block-no-verify-archives.sh" || exit 70
       archive_check "$cmd" ${args[@]+"${args[@]}"}
       ;;
-    dd)
-      for a in ${args[@]+"${args[@]}"}; do
-        [[ "$a" == of=* ]] && write_target "${a#of=}"
-      done
-      ;;
+    dd) for a in ${args[@]+"${args[@]}"}; do [[ "$a" == of=* ]] && write_target "${a#of=}"; done ;;
     sed | perl | ruby)
-      for a in ${args[@]+"${args[@]}"}; do
-        [[ "$a" =~ ^-[A-Za-z]*i || "$a" == --in-place* ]] && inplace=1
-      done
+      for a in ${args[@]+"${args[@]}"}; do [[ "$a" =~ ^-[A-Za-z]*i || "$a" == --in-place* ]] && inplace=1; done
       ((inplace)) || return 0
       inplace_targets "$cmd" ${args[@]+"${args[@]}"}
       ;;

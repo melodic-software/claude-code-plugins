@@ -178,7 +178,13 @@ known_word_targets_to() {
   if [[ -z "${BNV_KNOWN[$key]+x}" ]]; then
     BNV_KNOWN[$key]=""
     BNV_KNOWN_SET[$key]=0
-    if hook::bash_binding "$word" "${BNV_SCRIPT:-$COMMAND}" writes; then
+    if {
+      if [[ -n "${BNV_SCRIPT:-}" ]] && ((TMPDIR_REPOINT || SEG_TMPDIR_REPOINT || ${INHERIT_TMPDIR_REPOINT:-0})); then
+        TMPDIR=$'\x01' hook::bash_binding "$word" "${BNV_SCRIPT:-$COMMAND}" writes
+      else
+        hook::bash_binding "$word" "${BNV_SCRIPT:-$COMMAND}" writes
+      fi
+    }; then
       prefix="${word%"$w"}"
       values=("${HOOK_BIND_VALUES[@]#"$prefix"}")
       BNV_KNOWN_SET[$key]=${#values[@]}
@@ -252,7 +258,10 @@ known_cd_to() {
 
 known_path_to() {
   local __kp="${2//"$BNV_UNKNOWN_PART"/x}" __kp_r
-  [[ "$__kp" == '$HOME' || "$__kp" == '$HOME/'* ]] && __kp="$HOME${__kp#\$HOME}"
+  if [[ "$__kp" == '$HOME' || "$__kp" == '$HOME/'* ]]; then
+    ((HOME_REPOINT || SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && return 1
+    __kp="$HOME${__kp#\$HOME}"
+  fi
   [[ "$__kp" =~ ^[A-Za-z0-9_./:@%+,=~-]+$ && "$__kp" != [A-Za-z]:* && "$__kp" != //* && "$__kp" != \~* ]] || return 1
   if [[ "$__kp" != /* ]]; then
     [[ "$CD_PREFIX" != "$CD_UNKNOWN" && "$CD_PREFIX" == /* && "$CD_PREFIX" != *[\$\`]* ]] || return 1
@@ -320,7 +329,7 @@ cd_resolve_cand_to() {
   local -n _crc="$1"
   local __crc_base="$2" __crc_rel="${3//\\//}" __crc_p __crc_out
   _crc=""
-  if ((HOME_REPOINT || SEG_HOME_REPOINT)) &&
+  if ((HOME_REPOINT || SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) &&
     [[ "$__crc_rel" == '$HOME' || "$__crc_rel" == '$HOME/'* || "$__crc_rel" == \~ || "$__crc_rel" == \~/* ]]; then
     return 1
   fi
@@ -383,7 +392,11 @@ cd_track_fallback() {
       return 0
     fi
   done
-  CD_PREFIX="$CD_UNKNOWN"
+  if (($# <= 1)); then
+    cd_track "$d"
+  else
+    CD_PREFIX="$CD_UNKNOWN"
+  fi
 }
 
 cd_track_var() {
@@ -655,7 +668,7 @@ BNV_GIT_COPIED_CMD=""
 BNV_SCRATCH_WRITTEN=0
 BNV_SCRATCH_WRITTEN_CMD=""
 BNV_SCRATCH_FIRST_SEG=""
-BNV_REPEAT_RE='(^|[[:space:];&|{(])(for|while|until|function|trap)[[:space:](]|(^|[[:space:];&|{(])[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)'
+BNV_REPEAT_RE='(^|[[:space:];&|{(])(for|while|until|select|function|trap)[[:space:](]|(^|[[:space:];&|{(])[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)'
 
 copy_taint_set() {
   local definite="${1:-0}"
@@ -672,7 +685,10 @@ copy_one_source_taints() {
   BNV_COPY_DEFINITE=0
   known_path_to p "$v" || return 0
   raw_p="$v"
-  [[ "$raw_p" == '$HOME' || "$raw_p" == '$HOME/'* ]] && raw_p="$HOME${raw_p#\$HOME}"
+  if [[ "$raw_p" == '$HOME' || "$raw_p" == '$HOME/'* ]]; then
+    ((HOME_REPOINT || SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && return 0
+    raw_p="$HOME${raw_p#\$HOME}"
+  fi
   [[ "$raw_p" == /* ]] || raw_p="$CD_PREFIX/$raw_p"
   if [[ -L "${raw_p%/}" || -L "${p%/}" ]]; then
     return 0
@@ -690,9 +706,9 @@ copy_one_source_taints() {
 }
 
 copy_sources_taint_git() {
-  local cmd="$1" w s v c BNV_COPY_DEFINITE=0
+  local cmd="$1" recursive="$2" w s v c link_copy=0 BNV_COPY_DEFINITE=0
   local -a vals=() cur=()
-  shift
+  shift 2
   if [[ "$BNV_GIT_COPIED_CMD" != "$COMMAND" ]]; then
     BNV_GIT_COPIED_CMD="$COMMAND"
     BNV_GIT_COPIED=0
@@ -703,6 +719,10 @@ copy_sources_taint_git() {
       ("$cmd" == rsync && "$w" == --*-dest*) ]]; then
       copy_taint_set
       return 0
+    fi
+    if [[ ("$cmd" == cp && ("$w" == --no-d* || "$w" == --arch* || "$w" == --rec* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *[adPrR]*))) ||
+      ("$cmd" == rsync && ("$w" == --lin* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *[alr]*))) ]]; then
+      link_copy=1
     fi
     if [[ "$w" == *[\$\`]* ]]; then
       known_targets_to vals "$w" || {
@@ -717,6 +737,7 @@ copy_sources_taint_git() {
       done
     fi
   done
+  [[ "$cmd" == rsync || -n "$recursive" || "$link_copy" == 1 ]] || return 0
   for s; do
     [[ -n "$s" ]] || continue
     if [[ "$s" == *'$'* ]]; then
@@ -872,7 +893,7 @@ write_known_dirs() {
     elif known_path_to p "$v"; then
       write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
     elif [[ "$v" != *"$BNV_UNKNOWN_PART"* ]]; then
-      ((! HOME_REPOINT && ! SEG_HOME_REPOINT)) && [[ "$v" == '$HOME' || "$v" == '$HOME/'* ]] && v="$HOME${v#\$HOME}"
+      ((! HOME_REPOINT && ! SEG_HOME_REPOINT && ! ${INHERIT_REPOINT:-0})) && [[ "$v" == '$HOME' || "$v" == '$HOME/'* ]] && v="$HOME${v#\$HOME}"
       [[ "$v" != *'$'* && "$v" != "$dir" ]] && write_dir_target ${flag[@]+"${flag[@]}"} "$v" "$@"
     fi
   done

@@ -133,6 +133,9 @@ printf "a.txt\n" | while read f; do cp "$f" @T@/out/; done
 for i in 1 2; do rsync -a host:/srv/data/ @T@/out/; done
 cp -r "$1" build/a && cp -r static build/b
 cp -r "$SRC" @T@/a && tar xf a.tar -C @T@/other
+R=$(git rev-parse --show-toplevel); cd "$R" && cp -r src dist
+R=$(git rev-parse --show-toplevel); cd "$R" && tee src/hooks/useAuth.ts
+v=$(cat version); cp "dist/$v.tgz" @T@/; T=$(mktemp -d); tar xf a.tgz -C "$T"
 D=$(mktemp -d) && cd $D && for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
 D=$(mktemp -d); gh api x | while read a n; do mkdir -p "$D/$a"; unzip -q "$D/$a.zip" -d "$D/$a"; done
 mkdir -p @T@/x-$$ && git archive HEAD | tar x -C @T@/x-$$
@@ -450,6 +453,15 @@ H=$(git rev-parse --git-dir); cd "$H/hooks"; echo x > out.txt
 d=@T@/new; ln -s "$PWD/.git" $d; cd $d; cp evil hooks/pre-commit
 d=@T@/new/bare; for c in @T@ @T@/plain; do cd "$c"; cp -a file.txt bare @T@/new; tar xf a.tar -C "$d"; done
 if test -f flag; then base=@T@; else base=@T@/plain; fi; cd "$base"; d=@T@/new; cp -a file.txt bare "$d"; tar xf a.tar -C "$d/bare"
+d=@T@/out; select i in one; do tar xf a.tar -C "$d"; cp -a @T@/bare/. "$d"; done
+HOME=$PWD/.git bash -c 'cp evil $HOME/hooks/pre-commit'
+env HOME=$PWD/.git bash -c 'cp evil $HOME/hooks/pre-commit'
+export HOME=$PWD/.git; bash -c 'cp evil $HOME/hooks/pre-commit'
+HOME=$PWD/.git; bash -c 'd=~; tar xf a.tar -C "$d"'
+TMPDIR=$PWD/.git bash -c 'cp evil $TMPDIR/hooks/pre-commit'
+env TMPDIR=$PWD/.git bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
+export TMPDIR=$PWD/.git; bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
+TMPDIR=$PWD/.git; bash -c 'cp evil $TMPDIR/hooks/pre-commit'
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
