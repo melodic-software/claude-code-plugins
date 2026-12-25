@@ -39,6 +39,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"patch -p1 -i \\\"lab.patch\\\" --dry-run\",\"description\":\"x\"}}]}}",
       "why": "a read-only patch dry run whose flag follows a quoted path"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -n '/ -i /p' README.md\",\"description\":\"x\"}}]}}",
+      "why": "a read-only sed search whose quoted program contains -i"
     }
   ],
   "fail": [
