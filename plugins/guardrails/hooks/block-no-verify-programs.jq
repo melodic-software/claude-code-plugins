@@ -15,21 +15,27 @@ def feeds(f): (nodes | objects) as $o
     else empty end;
 def program: stat | ascii_downcase | sub("^.*[/\\\\]"; "") | sub("\\.exe$"; "");
 
+def find_operands: if (.[0] // "" | test("^-([HLP]|O.*)$")) then .[1:] | find_operands elif .[0] == "-D" then .[2:] | find_operands else . end;
 def listed: (.[0] // "" | sub("^.*/"; "")) as $c
   | if $c | test("^([ef]?grep|rg)$") then .[1:] as $a
       | if any($a[]; test("^-[A-Za-z]*v|^--invert-match$")) then empty
         else ([range($a | length) as $i | select(($a[$i] | startswith("-") | not) and ($i == 0 or $a[$i - 1] != "-e")) | $a[$i]]
           | if any($a[]; . == "-e") then . else .[1:] end)[] end
-    elif $c == "find" then .[1:] as $a
+    elif $c == "ls" then .[1:] as $a
+      | if any($a[]; test("^-[A-Za-z0-9]*[dR]|^--(dir|rec)")) then $a[]
+        else $a[] | sub("/+$"; "") | if test("(^|/)\\.git$"; "i") then "hooks", "hooks/x", "config"
+          elif test("(^|/)(hooks|\\.githooks|\\.husky)$"; "i") then "x" else . end end
+    elif $c == "find" then (.[1:] | find_operands) as $a
       | (($a | map(test("^[-(!]")) | index(true)) // ($a | length)) as $n
       | ($a[:$n][] | ., . + "/x"),
         (if any($a[]; . == "-prune") then empty else range($n; $a | length) as $i
-          | select($a[$i] | IN("-path", "-wholename", "-ipath", "-iwholename"))
-          | select($i == 0 or ($a[$i - 1] | IN("!", "-not") | not)) | $a[$i + 1] // empty end)
+          | select($a[$i] | IN("-path", "-wholename", "-ipath", "-iwholename", "-regex", "-iregex"))
+          | select($i == 0 or ($a[$i - 1] | IN("!", "-not") | not)) | $a[$i + 1] // empty
+          | if $a[$i] | endswith("regex") then select(gsub("[\\\\\\[\\]]"; "") | test("\\.git/+[^/]*hooks|\\.githooks|\\.husky"; "i")) | ".git/hooks/x" else . end end)
     else (join(" ") | if test("--git-path\\s+hooks") then ".git/hooks" elif test("--git-path\\s+config") then ".git/config" # portability-ok: jq Oniguruma regex, not GNU grep or sed
         elif test("--git-(common-)?dir") then ".git" else empty end), .[1:][] end;
 def piped: [feeds(any(.[]; program == "xargs")) | (calls | map(text) | listed), (.. | objects | .Hdoc? // empty | heredoc), (select(.Op? == "<<<") | .Word | text)
-    | splits("\\s+") | select(. != "")] | unique[]; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    | splits("\\s+") | select(. != "")] | reduce .[] as $item ({}; .[$item] //= length) | keys_unsorted[]; # portability-ok: jq Oniguruma regex, not GNU grep or sed
 
 def lang: test("^(python[0-9.]*|node|nodejs|deno|bun|ruby|perl|[gmn]?awk|php|pwsh|powershell)$");
 def after_lang: (map(program | lang) | index(true)) as $i | if $i == null then empty else {name: (.[$i] | program), args: .[$i + 1:]} end;
@@ -55,7 +61,8 @@ def literal($dirs): (gsub("[\\\\/]+"; "/")) as $p
     elif test("^(?=.*[wax+])[rwxabt+]{1,4}(:[^\n]*)?$|^\\s*(\\+?>{1,2}|\\+<)") then "\u0003" # portability-ok: jq Oniguruma regex, not GNU grep or sed
     elif test("^(cp|mv|ln|install|rsync|tee)$") then "\u0005"
     else "\u0004" end;
-def outline($dirs): [match("\"{3}.*?\"{3}|\u0027{3}.*?\u0027{3}|(?:\\A|(?<=[\\s;{}(),]))(?:#|//)[^\n]*|/\\*.*?\\*/|\"(?:[^\"\\\\\n]|\\\\.)*\"|\u0027(?:[^\u0027\\\\\n]|\\\\.)*\u0027|`(?:[^`\\\\]|\\\\.)*`|[^\"\u0027`#/]+|."; "gp") | .string # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def tokens: match("\"{3}.*?\"{3}|\u0027{3}.*?\u0027{3}|(?:\\A|(?<=[\\s;{}(),]))(?:#|//)[^\n]*|/\\*.*?\\*/|\"(?:[^\"\\\\\n]|\\\\.)*\"|\u0027(?:[^\u0027\\\\\n]|\\\\.)*\u0027|`(?:[^`\\\\]|\\\\.)*`|[^\"\u0027`#/]+|."; "gp") | .string; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def outline($dirs): [tokens
   | if test("^(\"{3}|\u0027{3})") and length > 5 then .[3:-3] | literal($dirs)
     elif test("^[\"\u0027`]") and length > 1 then .[1:-1] | literal($dirs)
     elif test("^(#|//|/\\*)") then " "
@@ -88,8 +95,15 @@ def writes:
       "\\bprintf?\\b[^;\n}]*>\\s*\u0002", # portability-ok: jq Oniguruma regex, not GNU grep or sed
       "\u0005\\s*,(?:\\s*\\[)?[^\\[\\]]*\u0002\\s*\\]" # portability-ok: jq Oniguruma regex, not GNU grep or sed
     ] | join("|"));
+def shell_strings: [tokens] as $t | range($t | length) as $i | $t[$i]
+  | select(test("^[\"\u0027`]") and length > 1)
+  | (if $i == 0 then "" else $t[$i - 1] end) as $before
+  | select(startswith("`") or ($i > 1 and ($t[$i - 2] | test("^[\"\u0027]-[a-z]*c[\"\u0027]$")) and ($before | test("^\\s*,\\s*$"))) # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    or ($before | test("(?<!\\w)(?:system|popen[234]?|exec|execsync|spawn|spawnsync|run|call|check_call|check_output|getoutput|getstatusoutput|create_subprocess_shell|shell_exec|passthru|proc_open)(?:\\s*\\(\\s*|[ \t]+)(?:(?:args|cmd)\\s*=\\s*)?[rfbu]{0,2}$|(?<![|])[|]&?\\s*$"; "i"))) # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | if test("^(\"{3}|\u0027{3})") and length > 5 then .[3:-3] else .[1:-1] end
+  | gsub("\\\\n|\n"; "; ") | gsub("\\\\(?<c>.)"; "\(.c)"); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def program_writes_hooks: ($hooks | split("\n") | map(select(. != ""))) as $dirs | any(programs; outline($dirs) | contains("\u0002") and (folded(30) | writes));
 
-if $mode == "find" then $ARGS.positional | listed
-elif $mode == "xargs" then piped
-else program_writes_hooks end
+if $mode == "find" then "read", ($ARGS.positional | listed)
+elif $mode == "xargs" then "read", piped
+else program_writes_hooks, ([programs | shell_strings] | unique[]) end

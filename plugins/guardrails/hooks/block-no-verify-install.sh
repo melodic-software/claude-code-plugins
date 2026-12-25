@@ -490,6 +490,11 @@ source_scope() {
   source "$_HOOK_SELF/block-no-verify-scope.sh" 2>/dev/null
 }
 
+require_scope() {
+  source_scope || block "program-unreadable" \
+    "BLOCKED: block-no-verify-scope.sh cannot be read beside block-no-verify-install.sh, so this hook cannot check a command that runs another command or a program. Install the plugin again."
+}
+
 SHELL_TEXT=""
 shell_text_segments() {
   local SHELL_TEXT="$1"
@@ -501,7 +506,7 @@ launched_code_check() {
   shift
   case "$cmd" in
     python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell)
-      source_scope || return 0
+      require_scope
       program_writes_hooks "$text" &&
         block "hooks-dir-write" \
           "BLOCKED: this command hands $cmd a program that writes into a git hooks directory. Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
@@ -509,8 +514,8 @@ launched_code_check() {
       while (($#)) && [[ "${1,,}" != -c* ]]; do shift; done
       (($# < 2)) || ps_write_check "${*:2}"
       ;;
-    xargs) source_scope && xargs_check "$text" "$@" ;;
-    find) source_scope && find_check "$text" "$@" ;;
+    xargs) require_scope && xargs_check "$text" "$@" ;;
+    find) require_scope && find_check "$text" "$@" ;;
     *) ;;
   esac
   return 0

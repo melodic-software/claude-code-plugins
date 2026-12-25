@@ -270,6 +270,11 @@ grep -rl '.git/hooks' docs | xargs sed -i 's#a#b#'
 # portability-ok: a command string the guard under test reads as data; never run
 find . -type f -exec grep -l .git/hooks {} + | xargs sed -i 's#.git/hooks#.githooks#'
 git ls-files | xargs grep -n .git/hooks
+ls .git/hooks | xargs -0 -n 1 -P 4 --max-args 1 -r cat
+git ls-files -- .githooks | xargs -I{} grep -n x {}
+python3 -c "import subprocess; subprocess.run('ls .git/hooks', shell=True)"
+python3 -c "import os; os.system('make'); print('cp a .git/hooks/x')"
+node -e "require('child_process').execSync('cp .git/hooks/x /tmp/a')"
 find .githooks -name x -exec python3 w.py {} \;
 python3 -c "import shutil; shutil.copy('.git/hooks/pre-commit','a')"
 awk '{print}' .git/hooks/pre-commit
@@ -423,6 +428,43 @@ find . -path './.git/hooks/*' -exec sed -i s/a/b/ {} +
 # portability-ok: a command string the guard under test reads as data; never run
 find "$(git rev-parse --git-path hooks)" -type f -exec sed -i s/a/b/ {} +
 gawk -i inplace '{print}' .git/hooks/x
+find .git/hooks -name pre-commit -exec dd if=/tmp/e of={} \;
+echo .git/hooks/x | xargs -I{} dd of={}
+echo .git/hooks/x | xargs -I{} cp evil --target-directory={}
+echo .git/hooks/x | xargs -I{} cp evil ./{}
+find . -regex '.*/.git/hooks/.*' -exec cp /tmp/e {} \;
+find . -iregex '.*/\.git/hooks/.*' -exec cp /tmp/e {} \;
+find -L .git/hooks -type f -exec cp /tmp/e {} \;
+find src -print0 | xargs -0I {} cp {} .git/hooks/
+ls | xargs --max-args 1 cp -t .git/hooks
+ls | xargs --max-a 1 cp -t .git/hooks
+ls | xargs --max-procs 4 cp -t .git/hooks
+ls | xargs --max-chars 99 cp -t .git/hooks
+ls | xargs --delimiter X cp -t .git/hooks
+ls | xargs --process-slot-var S cp -t .git/hooks
+xargs --arg-file list cp -t .git/hooks
+ls | xargs -0n 1 cp -t .git/hooks
+ls | xargs -J % cp % .git/hooks/
+ls | xargs --replace cp {} .git/hooks/
+ls | xargs --replace=% cp % .git/hooks/
+ls | xargs -i cp {} .git/hooks/
+ls | xargs --unknown 1 cp -t .git/hooks
+ls | xargs -Z 1 cp -t .git/hooks
+echo .git/hooks/x | xargs -I{} -n1 tee
+echo .git/hooks/x | xargs -i tee {}
+echo .git/hooks/x | xargs --replace tee {}
+git ls-files -- src | xargs -I{} cp {} .git/hooks/
+echo evil .git/hooks/x | xargs cp
+ls -d .git/hooks | xargs -I{} cp evil {}/pre-commit
+ls .git | xargs -I{} cp evil .git/{}/pre-commit; cat .git/hooks/x
+python3 -c "import os; os.system('cp /tmp/e .git/hooks/pre-commit')"
+python3 -c "import subprocess; subprocess.run('cp a .git/hooks/x', shell=True)"
+python3 -c "import subprocess; subprocess.run(['bash', '-c', 'cp a .git/hooks/x'])"
+node -e "require('child_process').execSync('cp a .git/hooks/x')"
+awk 'BEGIN{system("cp e .git/hooks/x")}'
+awk 'BEGIN{print "x" | "tee .git/hooks/x"}'
+perl -e 'system "cp a .git/hooks/x"'
+ruby -e '`cp a .git/hooks/x`'
 EOF
 
 expect_both "scope: an unrelated grep beside an interpreter (allowed)" 0 \
@@ -458,11 +500,23 @@ expect "scope: PowerShell with an unrelated search beside an interpreter (allowe
 expect "scope: PowerShell piping a hook write into python (blocked)" 2 --tool PowerShell \
   --command "'open(\".git/hooks/x\", \"w\")' | python -"
 
-cp -R "$HOOK_DIR" "$TEST_TMPDIR/hooks"
-rm "$TEST_TMPDIR/hooks/block-no-verify-programs.jq"
+mkdir "$TEST_TMPDIR/hooks"
+for file in "$HOOK_DIR"/*; do
+  [[ "$file" == */block-no-verify-programs.jq ]] || ln -s "$file" "$TEST_TMPDIR/hooks/"
+done
 GUARD_UNDER_TEST="$TEST_TMPDIR/hooks/block-no-verify.sh"
 guard_invoke --chdir "$REPO" --command 'python3 w.py .git/hooks/x'
 assert_eq "scope: a missing jq program blocks" 2 "$GUARD_RC"
 assert_contains "scope: the refusal says to install the plugin again" "$GUARD_ERR" 'Install the plugin again'
+echo 'error("x")' >"$TEST_TMPDIR/hooks/block-no-verify-programs.jq"
+for command in 'python3 w.py .git/hooks/x' 'ls .git/hooks | xargs cat' 'find .git/hooks -exec cat {} +'; do
+  guard_invoke --chdir "$REPO" --command "$command"
+  assert_eq "scope: a failing jq program blocks: $command" 2 "$GUARD_RC"
+  assert_contains "scope: the refusal says what it could not read: $command" "$GUARD_ERR" 'could not read'
+done
+rm "$TEST_TMPDIR/hooks/block-no-verify-scope.sh"
+guard_invoke --chdir "$REPO" --command 'python3 w.py .git/hooks/x'
+assert_eq "scope: a missing scope file blocks" 2 "$GUARD_RC"
+assert_contains "scope: the refusal names the missing scope file" "$GUARD_ERR" 'block-no-verify-scope.sh cannot be read'
 
 report

@@ -272,69 +272,126 @@ programs_jq_read() {
     "BLOCKED: block-no-verify-programs.jq is missing beside block-no-verify-scope.sh, so this hook cannot check a command that names a git hooks path. Install the plugin again."
 }
 
+launched_unread() {
+  block "program-unreadable" \
+    "BLOCKED: this command names a git hooks path and this hook could not read $1 it runs, so it cannot tell whether that writes there. Run it as a plain command. $HOOK_INSTALL_FIX"
+}
+
 BNV_PROGRAM_CLEAR=""
 program_writes_hooks() {
-  local COMMAND="$1" hooks
+  local COMMAND="$1" CD_PREFIX="$CD_PREFIX" hooks text
   local -a found=()
   [[ "$COMMAND" != "$BNV_PROGRAM_CLEAR" ]] && names_git_path "$COMMAND" || return 1
   programs_jq_read
   repo_hooks_dir_read
   hooks="${REPO_HOOKS_DIR,,}"$'\n'"${REPO_HOOKS_REL,,}"
   bnv_ast_to found "$BNV_PROGRAMS_JQ" --arg mode program --arg hooks "$hooks" ||
-    found=("$(printf '%s' "$COMMAND" | jq -Rrs --arg mode program --arg hooks "$hooks" "$BNV_PROGRAMS_JQ" 2>/dev/null)")
-  [[ "${found[0]%$'\r'}" == true ]] && return 0
+    mapfile -t found < <(printf '%s' "$COMMAND" | jq -Rrs --arg mode program --arg hooks "$hooks" "$BNV_PROGRAMS_JQ" 2>/dev/null)
+  text="${found[0]-}"
+  case "${text%$'\r'}" in
+    true) return 0 ;;
+    false) ;;
+    *) launched_unread "the program" ;;
+  esac
+  for text in "${found[@]:1}"; do
+    text="${text%$'\r'}"
+    ! names_git_path "$text" || shell_text_segments "$text" file_write_check
+  done
   BNV_PROGRAM_CLEAR="$COMMAND"
   return 1
 }
 
 launched_check() {
-  local mark="$1" append="$2" item w c
-  local -a words=() listed=()
-  shift 2
-  while [[ "$1" != -- ]]; do
-    listed+=("$1")
-    shift
-  done
-  shift
+  local mark="$1" append="$2" count="$3" item w
+  local -a words=() listed=("${@:4:$3}")
+  shift $((3 + count))
   (($#)) || return 0
   for item in "" ${listed[@]+"${listed[@]}"}; do
     words=()
     for w; do
-      if [[ -n "$mark" ]]; then
-        w="${w/#"$mark"/"${item:-x}"}"
-        for c in ' ' '>' '"' "'"; do w="${w//"$c$mark"/"$c${item:-x}"}"; done
-      fi
+      [[ -z "$mark" ]] || w="${w//"$mark"/"${item:-x}"}"
       words+=("$w")
     done
     [[ -z "$item" ]] || ((! append)) || words+=("$item")
-    if hook::shell_c_operand "${words[@]}"; then
-      shell_text_segments "$HOOK_SHELL_C_OPERAND" file_write_check
-    else
-      file_write_check "${words[@]}"
-    fi
+    launched_words_check "${words[@]}"
   done
+  ((! append || count < 2)) || launched_words_check "$@" "${listed[@]}"
 }
 
+launched_words_check() {
+  if hook::shell_c_operand "$@"; then
+    shell_text_segments "$HOOK_SHELL_C_OPERAND" file_write_check
+  else
+    file_write_check "$@"
+  fi
+}
+
+xargs_long_option_to() {
+  local -n _long="$1"
+  local name
+  local -a found=()
+  for name in null arg-file delimiter eof replace max-lines max-args open-tty interactive no-run-if-empty max-chars verbose show-limits exit max-procs process-slot-var version help; do
+    [[ "$name" != "$2" ]] || { _long="$name" && return 0; }
+    [[ "$name" != "$2"* ]] || found+=("$name")
+  done
+  ((${#found[@]} == 1)) || return 1
+  _long="${found[0]}"
+}
+
+# https://www.gnu.org/software/findutils/manual/html_node/find_html/xargs-options.html and https://man.freebsd.org/cgi/man.cgi?query=xargs
 xargs_check() {
-  local COMMAND="$1" mark="" append=1
+  local COMMAND="$1" mark="" append=1 a c long value
   local -a listed=()
   shift
   names_git_path "$COMMAND" || return 0
   programs_jq_read
-  while (($#)); do
-    case "$1" in
-      --) shift && break ;;
-      -I | --replace) mark="${2-}" append=0 && shift ;;
-      -I?*) mark="${1#-I}" append=0 ;;
-      -i | --replace=*) mark="${1#*=}" append=0 && [[ "$1" != -i ]] || mark="{}" ;;
-      -[nPLdsEa]) shift ;;
-      -*) ;;
-      *) break ;;
-    esac
+  while [[ "${1-}" == -?* ]]; do
+    a="$1"
     shift
+    [[ "$a" != -- ]] || break
+    if [[ "$a" == --* ]]; then
+      long="${a:2}"
+      long="${long%%=*}"
+      xargs_long_option_to long "$long" || launched_unread "the xargs option $a"
+      case "$long" in
+        replace)
+          mark="{}" append=0
+          [[ "$a" != *=?* ]] || mark="${a#*=}"
+          ;;
+        max-args | max-lines) append=1 ;;&
+        arg-file | delimiter | max-args | max-chars | max-procs | process-slot-var)
+          [[ "$a" == *=* ]] || shift $(($# > 0))
+          ;;
+        *) ;;
+      esac
+      continue
+    fi
+    a="${a#-}"
+    while [[ -n "$a" ]]; do
+      c="${a:0:1}"
+      a="${a:1}"
+      case "$c" in
+        [0oprtx]) continue ;;
+        [IJaEnLsPdRS])
+          value="$a"
+          [[ -n "$a" ]] || { value="${1-}" && shift $(($# > 0)); }
+          [[ "$c" != [IJ] ]] || { mark="$value" && append=0; }
+          [[ "$c" != [nL] ]] || append=1
+          ;;
+        i) mark="${a:-{\}}" append=0 ;;
+        l) append=1 ;;
+        e) ;;
+        *) launched_unread "the xargs option -$c" ;;
+      esac
+      break
+    done
   done
-  bnv_ast_to listed "$BNV_PROGRAMS_JQ" --arg mode xargs --arg hooks "" || listed=()
-  launched_check "$mark" "$append" ${listed[@]+"${listed[@]}"} -- "$@"
+  if [[ "$TOOL_NAME" != PowerShell ]]; then
+    bnv_ast_to listed "$BNV_PROGRAMS_JQ" --arg mode xargs --arg hooks "" && [[ "${listed[0]}" == read ]] ||
+      launched_unread "the list for the xargs command"
+    listed=("${listed[@]:1}")
+  fi
+  launched_check "$mark" "$append" "${#listed[@]}" ${listed[@]+"${listed[@]}"} "$@"
 }
 
 find_check() {
@@ -349,7 +406,9 @@ find_check() {
   done
   out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -nr --arg mode find --arg hooks "" "$BNV_PROGRAMS_JQ" --args -- "${head[@]}" 2>/dev/null)
   out=${out//$'\r'/}
-  [[ -z "$out" ]] || mapfile -t listed <<<"$out"
+  mapfile -t listed <<<"$out"
+  [[ "${listed[0]}" == read ]] || launched_unread "the search"
+  listed=("${listed[@]:1}")
   while (($#)); do
     shift
     run=()
@@ -357,7 +416,7 @@ find_check() {
       run+=("$1")
       shift
     done
-    launched_check "{}" 0 ${listed[@]+"${listed[@]}"} -- ${run[@]+"${run[@]}"}
+    launched_check "{}" 0 "${#listed[@]}" ${listed[@]+"${listed[@]}"} ${run[@]+"${run[@]}"}
     while (($#)) && [[ ! "$1" =~ ^-(exec|ok)(dir)?$ ]]; do shift; done
   done
 }
