@@ -130,8 +130,8 @@ rdt_interp_check() {
 
 # shellcheck disable=SC2034 # false-positive: rdt_hd_run is read by rdt_check_operand in operands.sh
 rdt_ix_heredocs() {
-  local rdt_hd_run=1 k m c st no d0="$rdt_deleter" unk0="$rdt_cd_unknown" ref0="$rdt_cd_refuse"
-  local -a hdb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}) ix=() lg=() sts=() bodies=() orig=() cls=()
+  local rdt_hd_run=1 k m c st no d0="$rdt_deleter" unk0="$rdt_cd_unknown" ref0="$rdt_cd_refuse" here0="$RDT_HERE"
+  local -a hdb=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}) ix=() lg=() sts=() heres=() bodies=() orig=() cls=()
   [[ "$1" != "${QT_SHELL-}" ]] || cls=(${QT_CLASS[@]+"${QT_CLASS[@]}"})
   for k in "${!rdt_hd_lang[@]}"; do
     for ((m = 0; m < ${#hdb[@]}; m++)); do
@@ -140,6 +140,7 @@ rdt_ix_heredocs() {
       ix+=("$m")
       lg+=("${rdt_hd_lang[k]}")
       sts+=("${rdt_hd_st[k]-}")
+      heres+=("${rdt_hd_here[k]-}")
     done
   done
   ((${#ix[@]})) || return 0
@@ -156,6 +157,7 @@ rdt_ix_heredocs() {
     no="${st%% *}"
     st="${st#* }"
     rdt_cd_unknown="${st%% *}"
+    RDT_HERE="${heres[k]:-any}"
     st="${st#* }"
     rdt_cd_refuse="${st%% *}"
     [[ "$no" =~ ^[0-9]+$ ]] || no=${#orig[@]}
@@ -175,6 +177,7 @@ rdt_ix_heredocs() {
   done
   rdt_cd_unknown="$unk0"
   rdt_cd_refuse="$ref0"
+  RDT_HERE="$here0"
   rdt_deleter="$d0"
   return 0
 }

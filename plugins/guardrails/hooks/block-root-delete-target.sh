@@ -174,6 +174,8 @@ rdt_load_interp() {
 source "$_HOOK_SELF/block-root-delete-target-state.sh" || exit 70
 # shellcheck source=block-root-delete-target-paths.sh
 source "$_HOOK_SELF/block-root-delete-target-paths.sh" || exit 70
+# shellcheck source-path=SCRIPTDIR source=block-root-delete-target-flow.sh
+source "$_HOOK_SELF/block-root-delete-target-flow.sh" || exit 70
 # shellcheck source=block-root-delete-target-operands.sh
 source "$_HOOK_SELF/block-root-delete-target-operands.sh" || exit 70
 # shellcheck source=block-root-delete-target-win-cmd.sh
@@ -213,6 +215,7 @@ else
   rdt_in_subst=1
   rdt_scan_substitutions "$rdt_text"
   rdt_in_subst=0
+  ((RDT_ARM == 0)) || rdt_start_in_first_folder
   rdt_parse "$COMMAND"
   rdt_text_bodies
 fi

@@ -242,10 +242,18 @@ rdt_place_to() {
   printf -v "$1" '%s' "$__rp_t"
 }
 
+# shellcheck disable=SC2034 # false-positive: rdt_cd_refuse is read by bash-segment.sh and operands.sh
+rdt_refuse_cd() {
+  rdt_cd_refuse=1
+  rdt_set_add RDT_HERE '!'
+  rdt_set_add RDT_NAMED '!'
+}
+
 # shellcheck disable=SC2034 # false-positive: RDT_ORIGIN_OVERFLOW is read by rdt_judge_pending in judge.sh
 rdt_add_origin() {
-  local t o c k have rc=0 q="$2"
-  local -a add=() bases=()
+  local t o c k rc=0 q="$2" here="" kept=""
+  local -a add=() bases=() from=()
+  RDT_CD_TO=""
   if [[ "$1" == *'{'* ]] && ((q != 2)); then
     rdt_cd_unknown=1
     return 0
@@ -253,20 +261,29 @@ rdt_add_origin() {
   if ((q == 2)) && [[ "$1" != *'$'* && "$1" != *'`'* ]]; then q=3; fi
   rdt_place_to t "$1" "$q" || rc=$?
   if ((rc == 2)); then
-    rdt_cd_refuse=1
+    rdt_refuse_cd
     return 0
   fi
   if ((rc != 0)); then
     rdt_cd_unknown=1
     return 0
   fi
+  if ((RDT_PL_ABS == 0)); then
+    rdt_here_to here "$RDT_HERE"
+    if [[ " $here " == *' any '* ]]; then
+      from=(${RDT_ORIGINS[@]+"${RDT_ORIGINS[@]}"})
+    else
+      for k in $here; do [[ "$k" == '!' ]] || from+=("${RDT_ORIGINS[k]}"); done
+    fi
+    for k in $RDT_HERE; do [[ "$k" == [0-9]* ]] || kept+=" $k"; done
+  fi
   if ((RDT_PL_GLOB)); then
     local full="$RDT_PL_FULL"
-    if ((RDT_PL_ABS)); then bases=(""); else bases=(${RDT_ORIGINS[@]+"${RDT_ORIGINS[@]}"}); fi
+    if ((RDT_PL_ABS)); then bases=(""); else bases=(${from[@]+"${from[@]}"}); fi
     for o in ${bases[@]+"${bases[@]}"}; do
       rdt_glob_dirs "$o" "$full"
       if ((${#RDT_GLOB[@]} != 1)); then
-        rdt_cd_refuse=1
+        rdt_refuse_cd
         return 0
       fi
       rdt_lex_to c "${RDT_GLOB[0]}"
@@ -276,26 +293,30 @@ rdt_add_origin() {
     rdt_lex_to c "$t"
     add=("$c")
   else
-    for o in ${RDT_ORIGINS[@]+"${RDT_ORIGINS[@]}"}; do
+    for o in ${from[@]+"${from[@]}"}; do
       rdt_lex_to c "$o/$t"
       add+=("$c")
     done
   fi
   for c in ${add[@]+"${add[@]}"}; do
-    have=0
-    for k in ${RDT_ORIGINS[@]+"${RDT_ORIGINS[@]}"}; do
-      [[ "$k" == "$c" ]] && have=1 && break
+    for ((k = 0; k < ${#RDT_ORIGINS[@]}; k++)); do
+      [[ "${RDT_ORIGINS[k]}" == "$c" ]] && break
     done
-    ((have)) && continue
-    if ((${#RDT_ORIGINS[@]} >= MAX_ORIGINS)); then
-      RDT_ORIGIN_OVERFLOW=1
-      return 0
+    if ((k == ${#RDT_ORIGINS[@]})); then
+      if ((k >= MAX_ORIGINS)); then
+        RDT_ORIGIN_OVERFLOW=1
+        return 0
+      fi
+      RDT_ORIGINS+=("$c")
     fi
-    RDT_ORIGINS+=("$c")
+    rdt_set_add RDT_CD_TO "$k"
   done
+  rdt_set_add RDT_NAMED "$RDT_CD_TO"
+  rdt_set_add RDT_HERE "$RDT_CD_TO"
+  rdt_set_add RDT_CD_TO "$kept"
 }
 
-# shellcheck disable=SC2034 # false-positive: rdt_cd_refuse is read by bash-segment.sh and operands.sh
+# shellcheck disable=SC2034,SC2154 # false-positive: RDT_CD_SURE is read by flow.sh; words, rdt_depth and rdt_fl_depth belong to the scanner that calls this
 rdt_note_cd() {
   local verb="$1" off="$2"
   shift 2
@@ -335,12 +356,17 @@ rdt_note_cd() {
     case "${w//\\//}" in
       / | /* | [A-Za-z]:/* | . | .. | ./* | ../* | '~' | '~/'*) ;;
       *)
-        rdt_cd_refuse=1
+        rdt_refuse_cd
         return 0
         ;;
     esac
   fi
   rdt_add_origin "$w" "${HOOK_SEG_WORD_QUOTED[off + k]:-0}"
+  local first_word=0 no_option=0 one_folder=$((k + 1 == n)) own_shell=$((rdt_depth == rdt_fl_depth + 1))
+  [[ "$off:${words[0]}" != "1:$verb" ]] || first_word=1
+  [[ "$k" != 0 && "$k:${a[0]}" != 1:-- ]] || no_option=1
+  if ((first_word && no_option && one_folder && own_shell)) && [[ -n "$RDT_CD_TO" ]]; then RDT_CD_SURE=1; fi
+  return 0
 }
 
 rdt_note_login() {

@@ -343,6 +343,7 @@ rdt_ln_emit() {
   RDT_P_NORIG+=(1)
   RDT_P_UNK+=(0)
   RDT_P_REF+=(0)
+  RDT_P_HERE+=("")
   RDT_P_SUB+=(0)
   RDT_P_WT+=("${RDT_P_WT[k]}")
   RDT_P_WTC+=("${RDT_P_WTC[k]}")

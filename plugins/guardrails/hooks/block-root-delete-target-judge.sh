@@ -92,7 +92,7 @@ rdt_judge_pending() {
   ((np)) || return 0
   ((RDT_ORIGIN_OVERFLOW)) && rdt_block "too-many-origins"
   local k m no unk cdp t p sp c rc mode enum full slash abs glob base g t2 word lastc e gp wtm wtany=0 mvs=0 pq=0
-  local -a tp=() tn=() td=() te=() tw=() tg=() tx=() tf=() tq=() gl=()
+  local -a ms=() tp=() tn=() td=() te=() tw=() tg=() tx=() tf=() tq=() gl=()
   local -A tseen=()
   for ((k = 0; k < np; k++)); do
     rdt_deadline
@@ -115,6 +115,15 @@ rdt_judge_pending() {
       unk=${RDT_P_UNK[k]}
       cdp=${RDT_P_REF[k]}
     fi
+    ms=()
+    if [[ -n "${RDT_P_HERE[k]}" ]]; then
+      cdp=0
+      for m in ${RDT_P_HERE[k]}; do
+        if [[ "$m" == '!' ]]; then cdp=1; else ms+=("$m"); fi
+      done
+    else
+      for ((m = 0; m < no; m++)); do ms+=("$m"); done
+    fi
     if ((RDT_PL_ABS == 0)); then
       ((cdp)) && rdt_block "unplaceable" "'$word' (after a cd this guard cannot follow to one directory: CDPATH is set, its glob matched no directory or several, or it names ~name or a \`..\` after a glob)"
       ((unk)) && continue
@@ -127,7 +136,7 @@ rdt_judge_pending() {
     glob="$RDT_PL_GLOB"
     mvs=0
     [[ "${RDT_P_MV[k]:-0}$glob$mode" == 10leaf ]] && mvs=1
-    for ((m = 0; m < no; m++)); do
+    for m in ${ms[@]+"${ms[@]}"}; do
       if ((abs)); then p="$t"; else rdt_join_to p "${RDT_ORIGINS[m]}" "$t"; fi
       if ((glob)); then
         if ((abs)); then t2="$full"; else rdt_join_to t2 "${RDT_ORIGINS[m]}" "$full"; fi

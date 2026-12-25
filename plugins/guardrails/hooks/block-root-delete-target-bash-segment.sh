@@ -408,7 +408,12 @@ rdt_parse() {
   local rdt_sink_lit=0 rdt_dec_wait=0
   [[ "$rdt_text_prev" == h* ]] && rdt_text_prev=""
   local rdt_bq=$'(^|[;&|(\n])[[:space:]]*((then|do|else|elif|if|while|until|!|\\{)[[:space:]]+)*`'
-  local -a rdt_hd_lang=() rdt_hd_st=()
+  local -a rdt_hd_lang=() rdt_hd_st=() rdt_hd_here=()
+  local rdt_fl_text="$1" rdt_fl_all="" rdt_fl_n=0 rdt_fl_entry rdt_fl_depth=$rdt_depth rdt_fl_here="$RDT_HERE"
+  rdt_here_to rdt_fl_entry "$RDT_HERE"
+  [[ "$RDT_HERE" != *@* ]] || rdt_fl_entry+=" @0"
+  local -a rdt_fl_lines=() rdt_fl_at=() rdt_fl_in=() rdt_fl_named=()
+  local -A rdt_fl_after=()
   if [[ "$1" =~ $rdt_bq ]]; then
     if rdt_bq_quoted "$1"; then rdt_sink_lit=1; else rdt_sink=1; fi
   fi
@@ -429,11 +434,13 @@ rdt_parse() {
     rdt_flat=0
     rdt_feed_in=open
   fi
-  hook::bash_parse_segments "$1" rdt_segment
+  hook::bash_parse_segments "$1" rdt_flow_segment
   ((rdt_dec_wait)) && rdt_block "decoder-sink"
   if ((${#rdt_hd_lang[@]})); then
     rdt_load_interp
     rdt_ix_heredocs "$1"
   fi
+  RDT_HERE="$rdt_fl_here"
+  rdt_set_add RDT_HERE "$RDT_NAMED"
   return 0
 }

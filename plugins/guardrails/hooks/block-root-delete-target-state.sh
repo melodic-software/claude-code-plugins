@@ -17,6 +17,9 @@ _RDT_STATE_LOADED=1
 : "${RDT_DEADLINE_ABS:=50}"
 : "${start:=}"
 : "${HOOK_SHELL_C_OPERAND:=}"
+: "${HOOK_BPS_TIMEOUT:=5}"
+: "${HOOK_BPS_ZSH_FOR:=}"
+: "${HOOK_BPS_ZSH_AS:=}"
 [[ -v HOOK_SEG_REDIR_OP ]] || HOOK_SEG_REDIR_OP=()
 [[ -v HOOK_HEREDOC_BODIES ]] || HOOK_HEREDOC_BODIES=()
 [[ -v _HOOK_TEMP_CANDS ]] || _HOOK_TEMP_CANDS=()
@@ -92,6 +95,7 @@ declare -A RDT_LN_OWNS=()
 rdt_init_state() {
   rdt_depth=0
   rdt_segments=0
+  rdt_fl_depth=0
   RDT_RU_POSIX=0
   rdt_abbr=0
   rdt_resolved=0
@@ -103,6 +107,10 @@ rdt_init_state() {
   RDT_ARM=0
   RDT_ORIGINS=()
   RDT_ORIGIN_OVERFLOW=0
+  RDT_HERE=any
+  RDT_NAMED=""
+  RDT_CD_TO=""
+  RDT_CD_SURE=0
   rdt_cd_unknown=0
   rdt_in_subst=0
   RDT_P_TEXT=()
@@ -110,6 +118,7 @@ rdt_init_state() {
   RDT_P_NORIG=()
   RDT_P_UNK=()
   RDT_P_REF=()
+  RDT_P_HERE=()
   RDT_P_SUB=()
   RDT_P_WT=()
   RDT_WTRM=0
@@ -198,6 +207,7 @@ rdt_init_state() {
   rdt_dec_wait=0
   rdt_hd_lang=()
   rdt_hd_st=()
+  rdt_hd_here=()
   rdt_hd_seen=()
   rdt_hd_n=0
   rdt_dec_prev=0

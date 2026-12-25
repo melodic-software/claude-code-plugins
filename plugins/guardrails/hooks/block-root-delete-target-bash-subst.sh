@@ -115,10 +115,11 @@ rdt_stdin_redir() {
   return 0
 }
 
-# shellcheck disable=SC2034 # false-positive: rdt_hd_lang and rdt_hd_st belong to rdt_parse in bash-segment.sh
+# shellcheck disable=SC2034 # false-positive: rdt_hd_lang, rdt_hd_st and rdt_hd_here belong to rdt_parse in bash-segment.sh
 rdt_hd_prog() {
   rdt_hd_lang[$1]="$3"
   rdt_hd_st[$1]="${#RDT_ORIGINS[@]} $rdt_cd_unknown $rdt_cd_refuse $2"
+  rdt_here_to "rdt_hd_here[$1]" "$RDT_HERE"
 }
 
 rdt_shell_prog() {

@@ -5,6 +5,22 @@ Cases that the guard judges more closely, because a plain refusal stopped ordina
 One rule decides them: a delete may lose only what git holds, what git ignores, or what the same
 command made.
 
+## A relative delete after a `cd`
+
+The guard judges a relative path from every folder the shell can be in when the delete runs, and
+refuses it when one of them is dangerous.
+
+- **Dropped:** the folder of a subshell or substitution that has ended, and every earlier folder when
+  the delete runs only after a plain `cd FOLDER` succeeded. So `(cd /; ls); rm -rf out`,
+  `cd /; cd /tmp/x && rm -rf b` and `cd /tmp/x || exit 1; rm -rf b` are judged from one folder.
+- **Kept:** both folders when the `cd` can fail. `cd /tmp/x; rm -rf b` is also judged from the folder
+  before it, and `cd / && ls; rm -rf etc` is refused. The last command of a pipeline counts as run in
+  the shell, as zsh does.
+- **Every folder counts** when the command defines a function, sets an alias, has more than 256 simple
+  commands, or runs the delete inside a substitution. A `cd` in `bash -c '…'` or `env -C` also
+  still counts for later deletes.
+- **Not seen:** in a loop, a `cd` that comes after the delete and moves its next round.
+
 ## Another worktree or an added folder
 
 The guard allows a delete under the git toplevel of the session's folder. A recursive `rm` from the

@@ -799,9 +799,9 @@ expect_both 'tree: a substitution sees a later cd' 2 "${RDT_CWD[@]}" --command '
 expect_both 'tree: a cd after the delete does not move it' 0 "${RDT_CWD[@]}" --command 'rm -rf build && cd ..'
 expect_both 'tree: cd into the checkout then a relative delete allowed' 0 "${RDT_CWD[@]}" \
   --command "cd '$RDT_TOP' && rm -rf .work/x"
-expect_both 'tree: cd into a subdirectory then ../x blocks (declared overblock)' 2 "${RDT_CWD[@]}" \
+expect_both 'tree: cd into a subdirectory then ../x is judged from the subdirectory' 0 "${RDT_CWD[@]}" \
   --command 'cd plugins && rm -rf ../x'
-expect_both 'tree: a subshell cd .. then a delete blocks (declared overblock)' 2 "${RDT_CWD[@]}" \
+expect_both 'tree: a subshell cd .. does not move a later delete' 0 "${RDT_CWD[@]}" \
   --command '(cd ..) ; rm -rf build'
 expect_both 'tree: env -C on another command then a delete blocks (declared overblock)' 2 "${RDT_CWD[@]}" \
   --command 'env -C /opt true; rm -rf build'

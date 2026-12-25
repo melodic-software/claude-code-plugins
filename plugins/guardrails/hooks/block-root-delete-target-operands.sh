@@ -371,6 +371,9 @@ rdt_check_reading() {
   if ((RDT_ARM)); then
     ((RDT_CWD_NUL)) && rdt_block "nul-field" "cwd"
     rdt_deadline
+    rdt_here_to raw "$RDT_HERE"
+    [[ " $raw " != *' any '* ]] || raw=""
+    RDT_P_HERE+=("$raw")
     RDT_P_TEXT+=("$w")
     RDT_P_Q+=("$2")
     RDT_P_NORIG+=("${#RDT_ORIGINS[@]}")
