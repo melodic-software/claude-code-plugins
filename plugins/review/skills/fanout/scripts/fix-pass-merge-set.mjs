@@ -9,17 +9,40 @@ import { fileURLToPath } from "node:url";
 const DEFAULT_TIERS = ["CRITICAL", "IMPORTANT", "SUGGESTION"];
 const CONFIDENCES = ["high", "medium", "low", "unscored"];
 const DIGEST_CHARS = 12;
-const CONTRACT_HEADINGS = ["Findings", "By dimension", "By axis", "Unparsed", "Surfaces", "Dismissed", "Evidence"];
-const COLUMNS = { rank: "Rank", tier: "Tier", confidence: "Confidence", location: "Location", surfaces: "Surface(s)", finding: "Finding", action: "Action" };
+const CONTRACT_HEADINGS = [
+  "Findings",
+  "By dimension",
+  "By axis",
+  "Unparsed",
+  "Surfaces",
+  "Dismissed",
+  "Evidence",
+];
+const COLUMNS = {
+  rank: "Rank",
+  tier: "Tier",
+  confidence: "Confidence",
+  location: "Location",
+  surfaces: "Surface(s)",
+  finding: "Finding",
+  action: "Action",
+};
 
 function usage(message) {
-  process.stderr.write(`fix-pass-merge-set: ${message}\nusage: fix-pass-merge-set.mjs --dir <findings directory> (--checkout <worktree> | --branch <branch name>) [--tiers <most severe first, comma-separated>]\n`);
+  process.stderr.write(
+    `fix-pass-merge-set: ${message}\nusage: fix-pass-merge-set.mjs --dir <findings directory> (--checkout <worktree> | --branch <branch name>) [--tiers <most severe first, comma-separated>]\n`,
+  );
   process.exit(2);
 }
 
 function parseArgs(argv) {
   const opts = {};
-  const names = { "--dir": "dir", "--branch": "branch", "--checkout": "checkout", "--tiers": "tiers" };
+  const names = {
+    "--dir": "dir",
+    "--branch": "branch",
+    "--checkout": "checkout",
+    "--tiers": "tiers",
+  };
   for (let i = 0; i < argv.length; i++) {
     const name = names[argv[i]];
     if (!name) usage(`unknown argument ${JSON.stringify(argv[i])}`);
@@ -29,18 +52,27 @@ function parseArgs(argv) {
   if (!opts.dir) usage("--dir is required");
   if (!opts.branch === !opts.checkout) usage("give exactly one of --checkout and --branch");
   if (opts.tiers !== undefined) {
-    opts.tiers = opts.tiers.split(",").map((t) => t.trim()).filter(Boolean);
+    opts.tiers = opts.tiers
+      .split(",")
+      .map((t) => t.trim())
+      .filter(Boolean);
     if (!opts.tiers.length) usage("--tiers needs at least one tier");
   }
   if (opts.checkout) {
-    const git = spawnSync("git", ["-C", opts.checkout, "branch", "--show-current"], { encoding: "utf8" });
+    const git = spawnSync("git", ["-C", opts.checkout, "branch", "--show-current"], {
+      encoding: "utf8",
+    });
     opts.branch = git.status === 0 ? git.stdout.trim() : "";
-    if (!opts.branch) usage(`--checkout ${JSON.stringify(opts.checkout)} has no current branch: ${(git.stderr ?? "").trim() || "detached HEAD"}`);
+    if (!opts.branch)
+      usage(
+        `--checkout ${JSON.stringify(opts.checkout)} has no current branch: ${(git.stderr ?? "").trim() || "detached HEAD"}`,
+      );
   }
   return opts;
 }
 
-export const digestOf = (bytes) => createHash("sha256").update(bytes).digest("hex").slice(0, DIGEST_CHARS);
+export const digestOf = (bytes) =>
+  createHash("sha256").update(bytes).digest("hex").slice(0, DIGEST_CHARS);
 
 const unquote = (v) => {
   if (v.length < 2) return v;
@@ -48,7 +80,11 @@ const unquote = (v) => {
     let out = "";
     const inner = v.slice(1, -1);
     for (let i = 0; i < inner.length; i++) {
-      if (inner[i] === "\\" && i + 1 < inner.length && (inner[i + 1] === '"' || inner[i + 1] === "\\")) {
+      if (
+        inner[i] === "\\" &&
+        i + 1 < inner.length &&
+        (inner[i + 1] === '"' || inner[i + 1] === "\\")
+      ) {
         out += inner[i + 1];
         i++;
       } else {
@@ -95,7 +131,8 @@ export function frontmatter(text) {
   return fm;
 }
 
-const ISO = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))$/;
+const ISO =
+  /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))$/;
 
 export function instant(value) {
   const m = typeof value === "string" ? ISO.exec(value.trim()) : null;
@@ -124,9 +161,14 @@ export function strictlyOlder(a, b) {
 const baseName = (p) => p.split(/[\\/]/).at(-1);
 
 export function recordEntries(value) {
-  if (typeof value === "string") return value.trim() ? [{ name: baseName(value.trim()), digest: undefined }] : [];
+  if (typeof value === "string")
+    return value.trim() ? [{ name: baseName(value.trim()), digest: undefined }] : [];
   if (!Array.isArray(value)) return [];
-  return value.map((e) => (typeof e === "string" ? { name: e, digest: undefined } : { name: e.name, digest: Object.hasOwn(e, "sha256") ? e.sha256 : undefined }));
+  return value.map((e) =>
+    typeof e === "string"
+      ? { name: e, digest: undefined }
+      : { name: e.name, digest: Object.hasOwn(e, "sha256") ? e.sha256 : undefined },
+  );
 }
 
 export function subtractedBy(candidate, record) {
@@ -134,7 +176,8 @@ export function subtractedBy(candidate, record) {
     if (entry.name !== candidate.name) continue;
     if (entry.digest !== undefined) {
       const d = entry.digest.trim().toLowerCase();
-      if (d.length >= DIGEST_CHARS && d.slice(0, DIGEST_CHARS) === candidate.sha256) return "digest";
+      if (d.length >= DIGEST_CHARS && d.slice(0, DIGEST_CHARS) === candidate.sha256)
+        return "digest";
     } else if (strictlyOlder(candidate.fm.date, record.fm.date)) {
       return "name-older";
     }
@@ -225,12 +268,16 @@ function findingsTable(lines) {
       tier: at("tier").trim(),
       confidence: at("confidence").trim(),
       location: at("location"),
-      surfaces: at("surfaces").split(",").map((s) => s.trim()).filter(Boolean),
+      surfaces: at("surfaces")
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
       finding: at("finding"),
       action: at("action").trim(),
     });
   }
-  const parsed = header !== null && ["location", "finding"].every((k) => header.includes(COLUMNS[k]));
+  const parsed =
+    header !== null && ["location", "finding"].every((k) => header.includes(COLUMNS[k]));
   return { parsed, rows: parsed ? rows : [] };
 }
 
@@ -258,7 +305,19 @@ const level = (order, value) => {
 const higher = (order, a, b) => (level(order, b) < level(order, a) ? b : a);
 
 export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
-  const result = { branch, searched: dir, directoryFound: false, set: [], unadmitted: [], skipped: [], subtracted: [], rows: [], unparsed: [], surfaces: [], dismissedUnmatched: [] };
+  const result = {
+    branch,
+    searched: dir,
+    directoryFound: false,
+    set: [],
+    unadmitted: [],
+    skipped: [],
+    subtracted: [],
+    rows: [],
+    unparsed: [],
+    surfaces: [],
+    dismissedUnmatched: [],
+  };
   const names = readDir(dir, result.skipped);
   result.directoryFound = names !== null;
   if (!names) return result;
@@ -295,11 +354,21 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
     const sec = sections(file.text);
     const table = findingsTable(sec.Findings ?? []);
     if (!table.parsed) {
-      result.unadmitted.push({ name: file.name, sha256: file.sha256, reason: "no parseable ## Findings table" });
+      result.unadmitted.push({
+        name: file.name,
+        sha256: file.sha256,
+        reason: "no parseable ## Findings table",
+      });
       continue;
     }
     const fileIndex = result.set.length;
-    result.set.push({ name: file.name, sha256: file.sha256, date: file.fm.date ?? null, tier: file.fm.tier || "unstated", degraded: sec[""].find((l) => /^>\s*DEGRADED:/.test(l)) ?? null });
+    result.set.push({
+      name: file.name,
+      sha256: file.sha256,
+      date: file.fm.date ?? null,
+      tier: file.fm.tier || "unstated",
+      degraded: sec[""].find((l) => /^>\s*DEGRADED:/.test(l)) ?? null,
+    });
     const rows = table.rows.map((r) => ({ ...r, reasons: [] }));
     applyDismissed(rows, sec.Dismissed ?? [], file.name, result.dismissedUnmatched);
     for (const r of rows) {
@@ -307,8 +376,16 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
       let m = merged.get(key);
       if (!m) {
         m = {
-          tier: r.tier, confidence: r.confidence, location: r.location, finding: r.finding,
-          surfaces: [...r.surfaces], actions: [], dismissed: false, reasons: [], sources: [], order: [fileIndex, r.rank],
+          tier: r.tier,
+          confidence: r.confidence,
+          location: r.location,
+          finding: r.finding,
+          surfaces: [...r.surfaces],
+          actions: [],
+          dismissed: false,
+          reasons: [],
+          sources: [],
+          order: [fileIndex, r.rank],
         };
         merged.set(key, m);
       }
@@ -327,17 +404,30 @@ export function buildMergeSet(dir, branch, { tiers = DEFAULT_TIERS } = {}) {
   }
 
   result.rows = [...merged.values()]
-    .sort((a, b) => level(tiers, a.tier) - level(tiers, b.tier) || level(CONFIDENCES, a.confidence) - level(CONFIDENCES, b.confidence) || a.order[0] - b.order[0] || a.order[1] - b.order[1])
+    .sort(
+      (a, b) =>
+        level(tiers, a.tier) - level(tiers, b.tier) ||
+        level(CONFIDENCES, a.confidence) - level(CONFIDENCES, b.confidence) ||
+        a.order[0] - b.order[0] ||
+        a.order[1] - b.order[1],
+    )
     .map(({ order, ...row }, i) => ({ rank: i + 1, ...row }));
   return result;
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   const opts = parseArgs(process.argv.slice(2));
   try {
-    process.stdout.write(`${JSON.stringify(buildMergeSet(opts.dir, opts.branch, { tiers: opts.tiers }), null, 2)}\n`);
+    process.stdout.write(
+      `${JSON.stringify(buildMergeSet(opts.dir, opts.branch, { tiers: opts.tiers }), null, 2)}\n`,
+    );
   } catch (err) {
-    process.stderr.write(`fix-pass-merge-set: could not read ${JSON.stringify(opts.dir)}: ${err.code ?? err.message}\n`);
+    process.stderr.write(
+      `fix-pass-merge-set: could not read ${JSON.stringify(opts.dir)}: ${err.code ?? err.message}\n`,
+    );
     process.exit(1);
   }
 }

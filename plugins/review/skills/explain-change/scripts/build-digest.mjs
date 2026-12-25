@@ -1,14 +1,29 @@
 #!/usr/bin/env node
-import { chmodSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { PLUGIN_ROOT, pluginPath, pluginUrl } from "./plugin-root.mjs";
 
 const { escapeHtml } = await import(pluginUrl("lib/html-escape.mjs").href);
-const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(pluginUrl("lib/plugin-options.mjs").href);
+const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(
+  pluginUrl("lib/plugin-options.mjs").href
+);
 const { within } = await import(pluginUrl("lib/review-digest.mjs").href);
-const { buildView, pruneViews, resolveViewDir, validateView } = await import(pluginUrl("lib/view-builder.mjs").href);
+const { buildView, pruneViews, resolveViewDir, validateView } = await import(
+  pluginUrl("lib/view-builder.mjs").href
+);
 const { findRoot, resolveBranding } = await import(pluginUrl("lib/view-settings.mjs").href);
 
 const selfDir = dirname(fileURLToPath(import.meta.url));
@@ -22,14 +37,21 @@ const BRAND_CSS = [
 ].join("\n");
 
 function readBrandingOption(explicitOption) {
-  if (typeof explicitOption === "string" && explicitOption !== "" && !/^\$\{user_config\./.test(explicitOption)) {
+  if (
+    typeof explicitOption === "string" &&
+    explicitOption !== "" &&
+    !/^\$\{user_config\./.test(explicitOption)
+  ) {
     return explicitOption;
   }
   if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
     return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
   }
   try {
-    return readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+    return (
+      readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
+        .branding?.value ?? null
+    );
   } catch (err) {
     if (err instanceof OptionsError) {
       process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
@@ -40,9 +62,16 @@ function readBrandingOption(explicitOption) {
 }
 
 function applyBranding(template, teamRef, brandingOption = null) {
-  const tokens = readFileSync(TOKENS_PATH, "utf8").replace(/\r\n?/g, "\n").replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "").trim();
+  const tokens = readFileSync(TOKENS_PATH, "utf8")
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "")
+    .trim();
   const safeRef = typeof teamRef === "string" ? teamRef : "";
-  const branding = resolveBranding({ userConfig: readBrandingOption(brandingOption), projectRoot: findRoot(), teamRef: safeRef });
+  const branding = resolveBranding({
+    userConfig: readBrandingOption(brandingOption),
+    projectRoot: findRoot(),
+    teamRef: safeRef,
+  });
   for (const notice of branding.notices) {
     process.stderr.write(`notice: ${notice.text}\n`);
   }
@@ -51,7 +80,9 @@ function applyBranding(template, teamRef, brandingOption = null) {
   if (logo?.kind === "svg" && logo.svg) {
     parts.push(logo.svg);
   } else if (logo?.kind === "image") {
-    parts.push(`<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`);
+    parts.push(
+      `<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`,
+    );
   }
   if (logo?.label) {
     parts.push(`<span class="rv-brand-label">${escapeHtml(logo.label)}</span>`);
@@ -66,8 +97,10 @@ function applyBranding(template, teamRef, brandingOption = null) {
 
 const text = (value) =>
   typeof value === "string" ? value : typeof value === "number" ? String(value) : "";
-const list = (value) => (Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : []);
-const texts = (value) => (Array.isArray(value) ? value : []).map(text).filter((item) => item !== "");
+const list = (value) =>
+  Array.isArray(value) ? value.filter((row) => row && typeof row === "object") : [];
+const texts = (value) =>
+  (Array.isArray(value) ? value : []).map(text).filter((item) => item !== "");
 
 export const CHECKS = Object.freeze(["agreed", "disputed", "added", "unchecked"]);
 
@@ -102,7 +135,9 @@ export function shapeDigest(input) {
     .map((q) => ({ question: text(q.question), choices: texts(q.choices), answer: text(q.answer) }))
     .filter((q) => q.question !== "");
   const recording = src.recording && typeof src.recording === "object" ? src.recording : {};
-  const recordingPath = /^(?:[/\\~]|[A-Za-z]:)/.test(text(recording.path)) ? "" : text(recording.path);
+  const recordingPath = /^(?:[/\\~]|[A-Za-z]:)/.test(text(recording.path))
+    ? ""
+    : text(recording.path);
   return {
     title: text(src.title) || "Change digest",
     change: text(src.change),
@@ -151,7 +186,8 @@ export function bridgeDirProblem(dir, origin) {
   if (process.platform !== "win32" && (st.uid !== process.getuid() || st.mode & 0o077)) {
     return `${dir} must be owned by you with mode 0700`;
   }
-  if (realpathSync(dir) !== resolve(dir)) return `${dir} is not a plain directory path (a link is in it)`;
+  if (realpathSync(dir) !== resolve(dir))
+    return `${dir} is not a plain directory path (a link is in it)`;
   const root = repoRoot(dir);
   if (root) return `${dir} is inside the working tree ${root}`;
   let session;
@@ -161,7 +197,8 @@ export function bridgeDirProblem(dir, origin) {
     return `${dir} holds no view-bridge session; run view-bridge.sh ensure-running first`;
   }
   const port = /^http:\/\/127\.0\.0\.1:([0-9]{1,5})$/.exec(origin)?.[1];
-  if (!port || Number(port) !== session?.port) return `${origin} is not the origin this data dir serves`;
+  if (!port || Number(port) !== session?.port)
+    return `${origin} is not the origin this data dir serves`;
   return null;
 }
 
@@ -184,7 +221,10 @@ function refuseInWorkingTree(label, dir) {
   const at = resolve(dir);
   const root = repoRoot(at);
   if (root && within(at, realpathSync(root))) {
-    fail(`refused: the ${label} ${dir} is inside the working tree ${root}; write the view outside it`, 2);
+    fail(
+      `refused: the ${label} ${dir} is inside the working tree ${root}; write the view outside it`,
+      2,
+    );
   }
 }
 
@@ -202,14 +242,20 @@ function main(args) {
     process.stdout.write("ok\n");
     return;
   }
-  const usage = "usage: build-digest.mjs [--team-ref <sha>] [--branding-option <value>] [--connect <origin> --dir <view-bridge data dir>] < data.json | --check <file>";
+  const usage =
+    "usage: build-digest.mjs [--team-ref <sha>] [--branding-option <value>] [--connect <origin> --dir <view-bridge data dir>] < data.json | --check <file>";
   const flags = {};
   if (args.length % 2 !== 0) fail(usage, 2);
   for (let i = 0; i < args.length; i += 2) {
     const flag = args[i];
     const value = args[i + 1];
     const allowEmpty = flag === "--team-ref" || flag === "--branding-option";
-    if (!["--connect", "--dir", "--team-ref", "--branding-option"].includes(flag) || Object.hasOwn(flags, flag) || typeof value !== "string" || (!allowEmpty && value === "")) {
+    if (
+      !["--connect", "--dir", "--team-ref", "--branding-option"].includes(flag) ||
+      Object.hasOwn(flags, flag) ||
+      typeof value !== "string" ||
+      (!allowEmpty && value === "")
+    ) {
       fail(usage, 2);
     }
     flags[flag] = value;
@@ -220,7 +266,9 @@ function main(args) {
     const problem = bridgeDirProblem(flags["--dir"], flags["--connect"]);
     if (problem) fail(`refused: ${problem}`, 2);
   }
-  const hasPluginData = typeof process.env.CLAUDE_PLUGIN_DATA === "string" && process.env.CLAUDE_PLUGIN_DATA.trim() !== "";
+  const hasPluginData =
+    typeof process.env.CLAUDE_PLUGIN_DATA === "string" &&
+    process.env.CLAUDE_PLUGIN_DATA.trim() !== "";
   const temp = realpathSync(tmpdir());
   if (!connected && !hasPluginData) refuseInWorkingTree("temp dir", temp);
   let input;
@@ -229,7 +277,8 @@ function main(args) {
   } catch (error) {
     fail(`invalid JSON (${error.message})`, 2);
   }
-  if (!input || typeof input !== "object" || Array.isArray(input)) fail("JSON root must be an object", 2);
+  if (!input || typeof input !== "object" || Array.isArray(input))
+    fail("JSON root must be an object", 2);
   let page;
   try {
     page = buildDigest(input, connected ? flags["--connect"] : null, {

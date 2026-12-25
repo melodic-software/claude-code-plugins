@@ -45,7 +45,7 @@ Antigravity.
   the `model:` and `effort:` lines from the same status output and why they were chosen.
 - Then the command's first stdout line, then agy's final message verbatim. That message is agy's
   answer, not yours: relay it, and add your own reading only below it, labeled as yours.
-- Exit codes (`scripts/lib/runner.mjs:12`): `0` ok, `1` failed, `2` usage or refused, `3` blocked
+- Exit codes (`scripts/lib/runner.mjs:27`): `0` ok, `1` failed, `2` usage or refused, `3` blocked
   by the mode, `4` agy unavailable or skipped. On `1`, `2` or `4`, report the first line and the
   CLI's error and stop: never do the task yourself in agy's place. On `4`, point the user to
   `external-agents update antigravity`.

@@ -1,9 +1,10 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
+
 import { notFoundReason } from "./binary.mjs";
 import { breakerStatus } from "./breaker.mjs";
 import { query } from "./process.mjs";
-import { EXIT, guardValues, noticeLines, oneLine, pickBinary, setup, Stop } from "./runner.mjs";
+import { EXIT, guardValues, noticeLines, oneLine, pickBinary, Stop, setup } from "./runner.mjs";
 import { cacheFact, factsDir, installedVersion, MODELS_FILE } from "./update.mjs";
 
 export const MODELS_SCHEMA = 1;
@@ -33,7 +34,9 @@ const PARSERS = {
 };
 
 export function effortChoices(help, flag) {
-  const line = help.split(/\r?\n/).find((l) => l.trimStart().startsWith(flag) && /[\s,]/.test(l.trimStart()[flag.length] ?? " "));
+  const line = help
+    .split(/\r?\n/)
+    .find((l) => l.trimStart().startsWith(flag) && /[\s,]/.test(l.trimStart()[flag.length] ?? " "));
   const choices = line?.match(/\(([a-z0-9]+(?:\|[a-z0-9]+)+)\)/);
   return choices ? choices[1].split("|") : null;
 }
@@ -49,11 +52,16 @@ function fact(dir, name, args, ask) {
 
 export async function models(opts) {
   const product = opts.product ?? "external-agents";
-  const out = (code, doc) => ({ code, stdout: `${JSON.stringify({ schema: MODELS_SCHEMA, product, ...doc }, null, 2)}\n`, stderr: "" });
+  const out = (code, doc) => ({
+    code,
+    stdout: `${JSON.stringify({ schema: MODELS_SCHEMA, product, ...doc }, null, 2)}\n`,
+    stderr: "",
+  });
   try {
     const state = setup(opts);
     const { ctx, record, settings } = state;
-    if (!record.models) throw new Stop("unavailable", `the ${record.product} record names no model list command`);
+    if (!record.models)
+      throw new Stop("unavailable", `the ${record.product} record names no model list command`);
     const { binary, missing } = pickBinary(ctx, record, settings);
     if (!binary) throw new Stop("unavailable", notFoundReason(record, missing));
     guardValues(record, binary, {}, false);
@@ -66,7 +74,12 @@ export async function models(opts) {
     try {
       list = PARSERS[record.models.format](fact(dir, MODELS_FILE, record.models.args, ask));
     } catch (error) {
-      throw error instanceof Stop ? error : new Stop("failed", `${command(record.models.args)} printed output this record cannot read (${oneLine(error.message)})`);
+      throw error instanceof Stop
+        ? error
+        : new Stop(
+            "failed",
+            `${command(record.models.args)} printed output this record cannot read (${oneLine(error.message)})`,
+          );
     }
     const doc = {
       status: "ok",
@@ -79,7 +92,11 @@ export async function models(opts) {
     if (helpName) {
       const args = record.help[helpName];
       doc.efforts = effortChoices(fact(dir, helpName, args, ask), record.effort_flag);
-      if (!doc.efforts) throw new Stop("failed", `${command(args)} lists no ${record.effort_flag} choices this record can read`);
+      if (!doc.efforts)
+        throw new Stop(
+          "failed",
+          `${command(args)} lists no ${record.effort_flag} choices this record can read`,
+        );
       doc.efforts_source = `${command(args)} (${record.effort_flag})`;
     }
     doc.tools = [...(record.harness?.tools ?? [])];

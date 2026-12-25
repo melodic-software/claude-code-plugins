@@ -1,8 +1,9 @@
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { join, relative, resolve, isAbsolute } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { findRoot, personalOverrideApplies } from "./view-settings.mjs";
 
 export const DEFAULTS = Object.freeze({
@@ -44,7 +45,8 @@ const isCount = (v) => Number.isInteger(v) && v >= 0;
 const isStrings = (v) => Array.isArray(v) && v.every((s) => typeof s === "string" && s !== "");
 export const MAX_RISK_PATHS = 64;
 export const MAX_GLOB_LENGTH = 256;
-const isGlobs = (v) => isStrings(v) && v.length <= MAX_RISK_PATHS && v.every((s) => s.length <= MAX_GLOB_LENGTH);
+const isGlobs = (v) =>
+  isStrings(v) && v.length <= MAX_RISK_PATHS && v.every((s) => s.length <= MAX_GLOB_LENGTH);
 const VALID = {
   digest_policy: (v) => POLICIES.includes(v),
   max_files: isCount,
@@ -68,7 +70,10 @@ export const within = (child, parent) => {
 
 export function gitOut(root, args) {
   try {
-    return execFileSync("git", ["-C", root, ...args], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+    return execFileSync("git", ["-C", root, ...args], {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    });
   } catch {
     return null;
   }
@@ -89,7 +94,11 @@ export function baseReader(root, baseOid, warnings) {
 }
 
 export function projectRootOf(root) {
-  return root && !within(real(homedir()), real(root)) && git(root, ["rev-parse", "--is-inside-work-tree"]) ? root : null;
+  return root &&
+    !within(real(homedir()), real(root)) &&
+    git(root, ["rev-parse", "--is-inside-work-tree"])
+    ? root
+    : null;
 }
 
 export function userConfigLayer(options) {
@@ -120,13 +129,21 @@ export function addSetting(options, arg) {
 const COUNT_KEYS = ["max_files", "max_changed_lines"];
 
 export function parseYamlLayer(text, label, path, warnings) {
-  const parsed = spawnSync("awk", ["-f", YAML_PARSER], { input: text, encoding: "utf8", env: { ...process.env, LC_ALL: "C" } });
+  const parsed = spawnSync("awk", ["-f", YAML_PARSER], {
+    input: text,
+    encoding: "utf8",
+    env: { ...process.env, LC_ALL: "C" },
+  });
   if (parsed.error) {
-    warnings.push(`${label} ${path}: cannot run awk (${parsed.error.code ?? parsed.error.message}); layer ignored`);
+    warnings.push(
+      `${label} ${path}: cannot run awk (${parsed.error.code ?? parsed.error.message}); layer ignored`,
+    );
     return null;
   }
   if (parsed.status !== 0) {
-    const failure = (parsed.stdout ?? "").split("\n").find((l) => l.startsWith("error\t")) ?? "error\t?\tunreadable";
+    const failure =
+      (parsed.stdout ?? "").split("\n").find((l) => l.startsWith("error\t")) ??
+      "error\t?\tunreadable";
     const [, line, message] = failure.split("\t");
     warnings.push(`${label} ${path}: line ${line}: ${message}; layer ignored`);
     return null;
@@ -136,8 +153,10 @@ export function parseYamlLayer(text, label, path, warnings) {
     const tab = record.indexOf("\t");
     const [key, ...rest] = record.slice(0, tab).split(".");
     const raw = record.slice(tab + 1);
-    if (rest.length === 0) value[key] = COUNT_KEYS.includes(key) && /^(0|[1-9]\d*)$/.test(raw) ? Number(raw) : raw;
-    else if (rest.length === 1 && /^\d+$/.test(rest[0])) value[key] = [...(Array.isArray(value[key]) ? value[key] : []), raw];
+    if (rest.length === 0)
+      value[key] = COUNT_KEYS.includes(key) && /^(0|[1-9]\d*)$/.test(raw) ? Number(raw) : raw;
+    else if (rest.length === 1 && /^\d+$/.test(rest[0]))
+      value[key] = [...(Array.isArray(value[key]) ? value[key] : []), raw];
     else value[key] = {};
   }
   for (const [, key] of text.matchAll(/^([A-Za-z0-9_-]+):[ \t]*\[[ \t]*\][ \t]*(?:#.*)?\r?$/gm)) {
@@ -171,12 +190,18 @@ export function resolveDigestConfig(baseOid, options = {}) {
   if (root) {
     const base = baseReader(root, baseOid, warnings);
     const team = readTeamDigest(base, warnings);
-    if (team?.value) layers.push({ label: "team", path: `${base.ref}:${team.rel}`, value: team.value });
+    if (team?.value)
+      layers.push({ label: "team", path: `${base.ref}:${team.rel}`, value: team.value });
     for (const personalRel of PERSONAL_YAMLS) {
       const personal = join(root, personalRel);
       if (!existsSync(personal)) continue;
       if (!personalOverrideApplies(root, personal, warnings)) continue;
-      const value = parseYamlLayer(readFileSync(personal, "utf8"), "personal-override", personal, warnings);
+      const value = parseYamlLayer(
+        readFileSync(personal, "utf8"),
+        "personal-override",
+        personal,
+        warnings,
+      );
       if (value) layers.push({ label: "personal-override", path: personal, value });
       break;
     }
@@ -266,9 +291,16 @@ export function globMatcher(glob, { nocase = false } = {}) {
   };
 }
 
-export const normPath = (p) => String(p).replace(/\\/g, "/").replace(/\/{2,}/g, "/").replace(/^(\.\/)+/, "");
+export const normPath = (p) =>
+  String(p)
+    .replace(/\\/g, "/")
+    .replace(/\/{2,}/g, "/")
+    .replace(/^(\.\/)+/, "");
 
-export const labelNames = (facts) => (Array.isArray(facts.labels) ? facts.labels : []).map((l) => (typeof l === "string" ? l : l?.name));
+export const labelNames = (facts) =>
+  (Array.isArray(facts.labels) ? facts.labels : []).map((l) =>
+    typeof l === "string" ? l : l?.name,
+  );
 
 export function readFacts(name) {
   let facts;
@@ -286,20 +318,26 @@ export function readFacts(name) {
 export function triggers(facts, blastRadius, config) {
   const value = (key) => config[key].value;
   const files = Array.isArray(facts.files) ? facts.files : [];
-  const paths = files.map((f) => (f && typeof f.path === "string" ? normPath(f.path) : "")).filter(Boolean);
+  const paths = files
+    .map((f) => (f && typeof f.path === "string" ? normPath(f.path) : ""))
+    .filter(Boolean);
   const num = (n) => (Number.isFinite(n) ? n : 0);
   const changed =
     facts.additions !== undefined || facts.deletions !== undefined
       ? num(facts.additions) + num(facts.deletions)
       : files.reduce((sum, f) => sum + num(f?.additions) + num(f?.deletions), 0);
-  const patterns = [...CONFIG_PATHS.map((p) => globMatcher(p, { nocase: true })), ...value("risk_paths").map((p) => globMatcher(p))];
+  const patterns = [
+    ...CONFIG_PATHS.map((p) => globMatcher(p, { nocase: true })),
+    ...value("risk_paths").map((p) => globMatcher(p)),
+  ];
 
   const fired = [];
   if (paths.length > value("max_files")) fired.push("files");
   if (changed > value("max_changed_lines")) fired.push("changed-lines");
   if (value("blast_radius").includes(blastRadius)) fired.push("blast-radius");
   if (paths.some((p) => patterns.some((re) => re.test(p)))) fired.push("risk-path");
-  if (value("opt_in_label") !== "" && labelNames(facts).includes(value("opt_in_label"))) fired.push("label");
+  if (value("opt_in_label") !== "" && labelNames(facts).includes(value("opt_in_label")))
+    fired.push("label");
   return { triggers: fired, facts: { files: paths.length, changed_lines: changed } };
 }
 
