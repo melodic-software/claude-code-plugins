@@ -32,7 +32,7 @@ lease::is_seen_commit() {
         ;;
     esac
   done
-  [[ -n "$name" ]] && discard::git_to sha -C "$dir" rev-parse --verify -q "$name^{commit}" || return 1
+  [[ -n "$name" ]] && discard::git_to sha -C "$dir" rev-parse --verify -q --end-of-options "$name^{commit}" || return 1
   discard::git_to out -C "$dir" merge-base --is-ancestor "$sha" HEAD && return 0
   discard::git_to out -C "$dir" rev-list -g --max-count=1000 HEAD && [[ $'\n'"$out"$'\n' == *$'\n'"$sha"$'\n'* ]]
 }

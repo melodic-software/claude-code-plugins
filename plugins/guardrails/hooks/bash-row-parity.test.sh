@@ -56,12 +56,17 @@ printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_TMPDIR/bin/gh"
 chmod +x "$TEST_TMPDIR/bin/gh"
 native() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -l "$1"; else printf '%s' "$1"; fi; }
 short() { if [[ "$PLATFORM" == win32 ]]; then cygpath -m -s "$1"; else printf '%s' "$1"; fi; }
-for repo in plain conv; do
+for repo in plain conv dirty; do
   git -C "$TEST_TMPDIR" init -q -b main "$repo"
 done
 mkdir -p "$TEST_TMPDIR/conv/docs/conventions"
 printf '%s\n' "subject_pattern: '^[A-Z]+-[0-9]+: .+'" >"$TEST_TMPDIR/conv/docs/conventions/source-control.yaml"
 git -C "$TEST_TMPDIR/conv" add docs/conventions/source-control.yaml
+printf 'a\n' >"$TEST_TMPDIR/dirty/a.txt"
+git -C "$TEST_TMPDIR/dirty" add a.txt
+git -C "$TEST_TMPDIR/dirty" -c user.name=t -c user.email=t@example.com commit -q -m init
+printf 'b\n' >"$TEST_TMPDIR/dirty/a.txt"
+printf 'u\n' >"$TEST_TMPDIR/dirty/u.txt"
 
 spellings() {
   local p="$1" m

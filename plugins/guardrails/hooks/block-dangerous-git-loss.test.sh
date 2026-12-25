@@ -110,6 +110,10 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git stash -u || git reset --hard' 'git stash -u; git reset --hard' \
   'git diff > p.patch; git reset --hard' '[ -f a ] && git stash -u; git reset --hard' 'git add -A; git commit -q -m x; git reset --hard' \
   'git add -A && git commit -q -m x | tail -1 && git reset --hard' 'git stash push -q -u -- docs && git reset --hard main' \
+  'git add -A && git reset HEAD -- f && git commit --allow-empty -m x && git reset --hard' \
+  'git add -A && git restore --staged f && git commit --allow-empty -m x && git reset --hard' \
+  'git add -A && git rm --cached f && git commit -m x && git reset --hard' \
+  'cd docs && git clean -fd "$1"' \
   'git add -A && T=$(git write-tree) && git reset --hard' 'git add -A && git diff --cached --binary > /dev/null && git reset --hard' \
   'git reset --soft origin/main && git reset --hard' 'rm -rf @T/c; git clone -q . @T/c; cd @T/c; git reset --hard' \
   'git worktree add -q @T/w; cd @T/w; git reset --hard' 'git stash push -u -k && git reset --hard' 'git clean -fdq -- . ":!docs"' \
@@ -120,7 +124,7 @@ for c in 'cd @T/x && git reset -q --hard' 'cd @T/x && git checkout -q . && git c
   'git clone -q . @T/c && cd @T/c && git checkout -q -- .' 'S=@T/x; cd $S/a; printf b > ../f; git checkout -q .' \
   'cd @T/x; for r in a b; do d=heads/$r; git -C $d checkout -q -f main; done' 'cd @T/x; back(){ git checkout -q . && git clean -fdq; }; back' \
   'D=$(mktemp -d) && git clone -q . "$D/r" && cd "$D/r" && git reset -q --hard' 'cd @T/x && git -C @R/clean reset --hard' \
-  'git stash -q -u && git reset -q --hard main && git stash pop' 'git add -A && git commit -q -m x && git reset -q --hard main' \
+  'git stash -q -u && git reset -q --hard main && git stash pop' 'git stash -q -u && git reset -q --hard' 'git add -A && git commit -q -m x && git reset -q --hard main' \
   'git add -A && T=$(git write-tree) && git reset -q --hard && git read-tree "$T"' 'git add -A && git diff --cached --binary > @T/p.patch && git reset -q --hard' \
   'git clean -nfd' 'git restore f' 'git checkout -- f' 'rm -f f; git checkout -- f' 'git reset --soft HEAD~1'; do
   passes dirty "$c"
@@ -131,9 +135,12 @@ passes fresh 'git checkout -q -- .'
 passes fresh 'git reset -q --hard origin/main'
 passes fresh 'git show main:f > b.yaml; git clean -fq -- b.yaml'
 refused fresh 'git clean -fdq'
+refused fresh 'for d in sub other; do git clean -fq "$d"; done'
 refused fresh 'git add -A; git reset --hard'
 refused incoming 'git reset -q --hard origin/main'
 refused incoming 'git checkout -f origin/main'
+refused incoming 'git restore -Ws origin/main .'
+refused incoming 'git restore -Wsorigin/main .'
 refused incoming 'git reset --soft origin/main && git reset --hard'
 refused incoming 'git reset --soft origin/main && git checkout HEAD -- .'
 refused incoming 'git reset --soft origin/main && git restore --source=HEAD .'
@@ -145,11 +152,15 @@ refused ignored 'git switch -f origin/main'
 refused ignored 'git restore --source=origin/main .'
 refused ignored 'git reset --soft origin/main && git reset --hard'
 refused ignored 'git reset origin/main && git checkout -- .'
+refused ignored 'git stash -u && git reset -q --hard origin/main'
+refused ignored 'git add -A && git commit --allow-empty -q -m x && git reset -q --hard origin/main'
+passes ignored 'git stash -a && git reset -q --hard origin/main'
 refused ignored 'git clean -fx .env'
 refused ignored 'git clean -fdx secrets/'
 passes ignored 'git reset -q --hard'
 refused fresh 'git fetch -q; git reset -q --hard origin/main'
 refused logs 'git fetch -q; git reset -q --hard origin/main'
+refused logs 'git stash -u && git checkout origin/main && git clean -fd'
 refused staged 'git reset -q --hard'
 passes staged 'git checkout -q -- .'
 refused staged 'git reset -q; git checkout -q -- .'
@@ -294,6 +305,9 @@ if in_suite_shard 1; then
   expect "PowerShell keeps the words-only answer" 2 --tool PowerShell --command 'git reset --hard' --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home"
   expect "filter name holding = fails closed without running the filter" 2 --command 'git reset --hard' --cwd "$R/eqfilter" --chdir "$R/eqfilter" -- HOME="$R/home"
   assert_file_absent "filter.a=b.clean never executed" "$R/eqfilter-ran"
+  printf 'keep\n' >"$R/untouched"
+  expect "leading-dash ref from earlier checkout cannot inject --output" 2 --command "E=; git checkout \$E--output=$R/untouched; git reset --hard" --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home"
+  assert_eq "target file for --output injection stayed untouched" "keep" "$(<"$R/untouched")"
   expect "unpinned_lease=block refuses short commit id" 2 --command "git push -q --force-with-lease=b:${BASE:0:10} origin b" --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block
   expect "unpinned_lease=block refuses rev-parse lease" 2 --command 'git push -q --force-with-lease=b:$(git rev-parse origin/main) origin b' --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block
   expect "unpinned_lease=block refuses variable lease" 2 --command "old=$BASE; git push -q --force-with-lease=b:\$old origin b" --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block

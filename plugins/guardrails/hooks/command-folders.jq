@@ -98,15 +98,16 @@ def drop_stash: .saved |= map(select(.by != "stash"));
 def git_effect($g; $c):
   $g.at as $at | $g.args as $a | ($at | places) as $p | (.now.id) as $id
   | def note_head($t): change(.head += [{at: $p, t: $t}] | .head |= unique);
-    def note_index: change(.index = union(.index; $p));
+    def note_index: change(.index = union(.index; $p) | .added = []);
     def first_operand: ($a | operands | .[0]) as $o | if $o == null then "HEAD" else (.now as $now | $o | word_values($now) | if . == null or length != 1 then "?" else .[0] end) end;
     if $g.sub | IN("add", "stage") then note_index
-      | if ($a | operands | length) == 0 and ($a | has_option("--all"; "A")) and ($a | has_option("--dry-run"; "n") | not) then change(.added = [{at: $at, id: $id}]) else . end
+      | if ($a | operands | length) == 0 and ($a | has_option("--all"; "A")) and ($a | (has_option("--dry-run"; "n") or has_option("--force"; "f")) | not) then change(.added = [{at: $at, id: $id}]) else . end
     elif $g.sub == "commit" then
       ([range(0; $a | length) | select(($a[.] | text | startswith("-") | not) and (. == 0 or ($a[. - 1] | text | test("^(-[A-Za-z]*[mFCct]|--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message))$") | not)))] == []
         and ($a | has_option("--dry-run"; "") | not)) as $whole
-      | .now as $s | change(.refs = true) | .no = .now | .ok = (.now
-        | if $whole and any(.added[]; .at == $at) then save("all"; $at; "commit") elif $whole and ($a | has_option("--all"; "a")) then save("tracked"; $at; "commit") else . end) | meet
+      | .no = (.now | .added = []) | .ok = (.now
+        | (if $whole and any(.added[]; .at == $at) then save("all"; $at; "commit") elif $whole and ($a | has_option("--all"; "a")) then save("tracked"; $at; "commit") else . end)
+        | .added = []) | meet
     elif $g.sub == "stash" then ($a[0] // {} | text) as $verb
       | if $verb | IN("list", "show", "create", "store") then .
         elif $verb == "apply" then change(.applied = union(.applied; $p)) | note_index
@@ -116,20 +117,21 @@ def git_effect($g; $c):
           (if $verb == "push" or $verb == "save" then $a[1:] else $a end) as $r
           | ([range(0; $r | length) | select(($r[.] | text | startswith("-") | not) and (. == 0 or ($r[. - 1] | text | test("^(-[A-Za-z]*m|--message)$") | not)))] == []
               and ($r | (has_option("--patch"; "p") or has_option("--keep-index"; "k") or has_option("--staged"; "S") or has_option("--pathspec-from-file"; "")) | not)) as $whole
-          | note_head("?")
+          | change(.added = [])
           | if $whole or ($verb == "save" and ($r | options | any(test("^-[A-Za-z]*[pkS]|^--(p|k|st)")) | not))
-            then .no = .now | .ok = (.now | save(if $r | (has_option("--include-untracked"; "u") or has_option("--all"; "a")) then "all" else "tracked" end; $at; "stash")) | meet else . end
+            then .no = .now | .ok = (.now | save(if $r | has_option("--all"; "a") then "everything" elif $r | has_option("--include-untracked"; "u") then "all" else "tracked" end; $at; "stash")) | meet else . end
         else note_index end
-    elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then . else note_index end) | first_operand as $t | note_head($t) | change(.refs = true)
+    elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then change(.added = []) else note_index end) | first_operand as $t | note_head($t) | change(.refs = true)
     elif $g.sub | IN("checkout", "switch") then
-      ($a[:([$a[] | text] | index("--")) // length]) as $a
+      change(.added = [])
+      | ($a[:([$a[] | text] | index("--")) // length]) as $a
       | ([range(0; $a | length) as $i | select($i == 0 or ($a[$i - 1] | text | test("^(-[A-Za-z]*[bBcC]|--(orphan|create|force-create|conflict))$") | not)) | $a[$i]] | operands[:1] | map(select(text | test("^[.:/*]") | not))) as $o
       | (if $o == [] then . else (.now as $now | $o[0] | word_values($now) | if . == null or length != 1 then "?" else .[0] end) as $t | note_head($t) end)
       | if any($a | options[]; test("^-[A-Za-z]*[BC]|^--force-c")) then change(.refs = true) else . end
     elif $g.sub | IN("rebase", "merge") and ($a | (has_option("--abort"; "") or has_option("--continue"; "") or has_option("--quit"; "") or has_option("--skip"; ""))) then
-      note_head("?") | change(.moves += [{by: "autostash", from: null, to: $at}]
+      note_head("?") | change(.added = [] | .moves += [{by: "autostash", from: null, to: $at}]
         | if $g.sub == "rebase" and ($a | has_option("--abort"; "")) then save("abort"; $at; "abort") else . end)
-    elif $g.sub | IN("merge", "pull", "rebase", "cherry-pick", "revert", "am") then note_head("?") | change(.refs = true | .fetched = (.fetched or $g.sub == "pull"))
+    elif $g.sub | IN("merge", "pull", "rebase", "cherry-pick", "revert", "am") then note_head("?") | change(.added = [] | .refs = true | .fetched = (.fetched or $g.sub == "pull"))
     elif $g.sub == "fetch" or ($g.sub == "remote" and ($a[0] // {} | text) == "update") then change(.refs = true | .fetched = true)
     elif $g.sub == "branch" and any($a | options[]; test("^-[A-Za-z]*[fmMcC]|^--(force|move|copy)")) then change(.refs = true)
     elif $g.sub | IN("tag", "update-ref", "remote") then change(.refs = true)
