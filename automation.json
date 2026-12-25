@@ -12,6 +12,7 @@
       "yaml"
     ],
     "affectedTestCommand": "scripts/check-affected.sh --tests",
+    "prePrCommand": "bash scripts/pre-pr-check.sh",
     "codeql": {
       "languages": [
         "actions",

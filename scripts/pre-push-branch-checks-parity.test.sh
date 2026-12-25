@@ -104,6 +104,22 @@ else
   fail "vocabulary should fail (rc=$rc): $out"
 fi
 
+run_hook PRE_PUSH_VOCABULARY_MAX_LINES=0
+if ((rc == 1)) && [[ "$out" == *"vocabulary failed"* ]]; then
+  ok "PRE_PUSH_VOCABULARY_MAX_LINES=0 disables the cap"
+else
+  fail "PRE_PUSH_VOCABULARY_MAX_LINES=0 should still fail (rc=$rc): $out"
+fi
+
+printf 'line1\nline2\n' >>"$repo/notes.txt"
+commit "docs: multi-line vocab file"
+run_hook PRE_PUSH_VOCABULARY_MAX_LINES=1
+if ((rc == 0)) && [[ "$out" != *"left to CI"* ]]; then
+  ok "vocabulary cleanly defers bulk diffs above PRE_PUSH_VOCABULARY_MAX_LINES without tripping watchdog"
+else
+  fail "vocabulary line cap should cleanly defer bulk diff (rc=$rc): $out"
+fi
+
 topic
 mkdir -p "$repo/plugins/demo/skills/alpha"
 printf '# Skill\n' >"$repo/plugins/demo/skills/alpha/SKILL.md"
