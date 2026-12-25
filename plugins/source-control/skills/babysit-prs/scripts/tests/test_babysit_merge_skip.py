@@ -458,7 +458,7 @@ class TheRecordKeepsOnlyRefusalsTheNextGateWouldRepeat(unittest.TestCase):
         return skip.record(
             keys or _keys_doc(),
             [row or _row()],
-            lambda _n: output if output is not None else _output(),
+            lambda _n: _output() if output is None else output,
             "42",
         )
 

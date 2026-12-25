@@ -5,7 +5,7 @@ offer all the same surfaces. Everything in
 `terminal.md` applies; this file adds what a shared screen needs. Anthropic owns the surfaces and
 their limits: read the interface page for what each one is and where it renders, and load the
 built-in `plugin-authoring` skill before writing one. How this repository packages a mod is
-`docs/contracts/mod-authoring/README.md` in the marketplace repository.
+`lib/references/mod-authoring.md` in the marketplace repository.
 
 - **Pointer**: <https://code.claude.com/docs/en/plugins/mods/interface>
 

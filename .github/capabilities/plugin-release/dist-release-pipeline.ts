@@ -1,7 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 
-import type { FsPort, GitPort, PluginTreeDigest, TreeFileInput } from "../../scripts/plugin-bundles.ts";
+import type {
+  FsPort,
+  GitPort,
+  PluginTreeDigest,
+  TreeFileInput,
+} from "../../scripts/plugin-bundles.ts";
 import {
   assemblePlugins,
   computePluginTreeDigest,
@@ -119,7 +124,12 @@ const parseFragmentRunOutput = (result: FragmentReleaseResult): ParsedFragmentRu
       noneLines.push(rawLine);
     }
   }
-  return { released, noneLines, skipped: parseSkippedPlugins(result.stderr), stderr: result.stderr };
+  return {
+    released,
+    noneLines,
+    skipped: parseSkippedPlugins(result.stderr),
+    stderr: result.stderr,
+  };
 };
 
 const readCatalogPinState = (fsPort: FsPort): CatalogPinState => {
@@ -286,7 +296,11 @@ const restoreSkippedPluginsInDist = (
       continue;
     }
     for (const file of priorFiles) {
-      fsPort.writeFile(`${pluginDistDir}/${file.relPath}`, file.content, file.executable ? 0o755 : 0o644);
+      fsPort.writeFile(
+        `${pluginDistDir}/${file.relPath}`,
+        file.content,
+        file.executable ? 0o755 : 0o644,
+      );
     }
   }
 };
@@ -546,7 +560,10 @@ export const runDistReleasePipeline = (
   const pinState = readCatalogPinState(deps.fsPort);
   if (pinState.hasUnpinnedEntries) {
     if (options.bootstrapDist) {
-      const assembled = assemblePlugins(deps.fsPort, { outDir: options.distDir, git: deps.gitPort });
+      const assembled = assemblePlugins(deps.fsPort, {
+        outDir: options.distDir,
+        git: deps.gitPort,
+      });
       return bootstrapDistBranch(deps, options, remote, assembled.plugins.length, true);
     }
     return {

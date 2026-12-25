@@ -3,6 +3,7 @@ import { readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
 import { escapeRe } from "../lib/git-hooks/common.mjs";
 import { loadManifest } from "../lib/prerequisites.mjs";
 import { listAllBundleManifestFiles } from "./plugin-bundles/manifest-files.ts";
@@ -10,11 +11,33 @@ import { listAllBundleManifestFiles } from "./plugin-bundles/manifest-files.ts";
 const SELF = fileURLToPath(import.meta.url);
 const BASELINE = "scripts/prerequisites-baseline.txt";
 const TOOLS = "scripts/prerequisites-tools.txt";
-const BUNDLE_MANIFESTS_LABEL = "the bundle manifests (scripts/plugin-bundles.d/*.txt, scripts/shared-copies.txt)";
+const BUNDLE_MANIFESTS_LABEL =
+  "the bundle manifests (scripts/plugin-bundles.d/*.txt, scripts/shared-copies.txt)";
 const CHECKER_COPIES = ["prerequisites.mjs", "prerequisites.sh", "prerequisites.ps1"];
-const CODE_EXT = new Set([".sh", ".bash", ".mjs", ".js", ".cjs", ".ts", ".tsx", ".mts", ".cts", ".py", ".ps1", ".psm1"]);
+const CODE_EXT = new Set([
+  ".sh",
+  ".bash",
+  ".mjs",
+  ".js",
+  ".cjs",
+  ".ts",
+  ".tsx",
+  ".mts",
+  ".cts",
+  ".py",
+  ".ps1",
+  ".psm1",
+]);
 const JS_LIKE = new Set([".mjs", ".js", ".cjs", ".ts", ".tsx", ".mts", ".cts"]);
-const SKIP_DIRS = new Set(["tests", "test", "fixtures", "evals", "node_modules", "__pycache__", ".venv"]);
+const SKIP_DIRS = new Set([
+  "tests",
+  "test",
+  "fixtures",
+  "evals",
+  "node_modules",
+  "__pycache__",
+  ".venv",
+]);
 const TEST_FILE = /(\.test\.|\.spec\.|\.Tests\.ps1$|^test_.*\.py$|_test\.py$|^conftest\.py$)/;
 const ESCAPE = /prereq-ok:\s*\S/;
 
@@ -66,7 +89,10 @@ function shellLines(file, text) {
       return;
     }
     if (open) {
-      fence = { mark: open[1], shell: /^(bash|sh|shell|console|zsh|powershell|pwsh|ps1)$/i.test(open[2]) };
+      fence = {
+        mark: open[1],
+        shell: /^(bash|sh|shell|console|zsh|powershell|pwsh|ps1)$/i.test(open[2]),
+      };
       return;
     }
     for (const m of line.matchAll(/!`([^`]+)`/g)) out.push([i + 1, m[1]]);
@@ -123,7 +149,8 @@ function shellUses(file, text, ext, re) {
     }
     if (ESCAPE.test(raw) || isComment(raw, ext) || CASE_LABEL.test(raw)) continue;
     const content = literalsBlanked(raw);
-    for (const tool of new Set([...content.matchAll(re)].map((m) => m[1] ?? m[2]))) found.push({ tool, line });
+    for (const tool of new Set([...content.matchAll(re)].map((m) => m[1] ?? m[2])))
+      found.push({ tool, line });
   }
   return found;
 }
@@ -133,7 +160,8 @@ export function usesOf(file, text, tools) {
   const powershell = ext === ".ps1" || ext === ".psm1";
   const shellish = file.endsWith("SKILL.md") || powershell || ext === ".sh" || ext === ".bash";
   const key = `${shellish}\n${tools.join("\n")}`;
-  if (!matcherCache.has(key)) matcherCache.set(key, shellish ? shellMatcher(tools) : callMatcher(tools));
+  if (!matcherCache.has(key))
+    matcherCache.set(key, shellish ? shellMatcher(tools) : callMatcher(tools));
   const re = matcherCache.get(key);
   return shellish ? shellUses(file, text, ext, re) : callUses(re, ext, text);
 }
@@ -169,14 +197,18 @@ function declaredTools(manifest) {
 function checkCheckerCopies(name, registered, problems) {
   for (const copy of CHECKER_COPIES) {
     const line = `lib/${copy} plugins/${name}/lib/${copy}`;
-    if (!registered.has(line)) problems.push(`plugins/${name}: declares prerequisites but ${BUNDLE_MANIFESTS_LABEL} lack "${line}"`);
+    if (!registered.has(line))
+      problems.push(
+        `plugins/${name}: declares prerequisites but ${BUNDLE_MANIFESTS_LABEL} lack "${line}"`,
+      );
   }
 }
 
 function collectPluginGaps({ name, pluginRoot, tools, registered, addGap, problems }) {
   const { manifest, errors, absent } = loadManifest(pluginRoot);
   const valid = !absent && errors.length === 0;
-  if (!absent && !valid) addGap(`${name} schema`, `plugins/${name}/prerequisites.json: ${errors.join("; ")}`);
+  if (!absent && !valid)
+    addGap(`${name} schema`, `plugins/${name}/prerequisites.json: ${errors.join("; ")}`);
   if (valid) checkCheckerCopies(name, registered, problems);
   const declared = valid ? declaredTools(manifest) : new Set();
   for (const rel of walk(pluginRoot)) {
@@ -190,7 +222,9 @@ function collectPluginGaps({ name, pluginRoot, tools, registered, addGap, proble
 
 export function collect(root) {
   const tools = readList(path.join(root, TOOLS));
-  const manifestRows = listAllBundleManifestFiles(root).flatMap((rel) => readList(path.join(root, rel)));
+  const manifestRows = listAllBundleManifestFiles(root).flatMap((rel) =>
+    readList(path.join(root, rel)),
+  );
   const registered = new Set(manifestRows.map((l) => l.split(/\s+/).slice(0, 2).join(" ")));
   const gaps = new Map();
   const problems = [];
@@ -241,11 +275,14 @@ function buildPrerequisiteFindings(gaps, problems, baseline) {
       findings.push(details[0]);
     } else {
       const more = details.length > 3 ? ", ..." : "";
-      findings.push(`plugins/${plugin} runs ${gap} but its prerequisites.json does not declare it: ${details.slice(0, 3).join(", ")}${more}`);
+      findings.push(
+        `plugins/${plugin} runs ${gap} but its prerequisites.json does not declare it: ${details.slice(0, 3).join(", ")}${more}`,
+      );
     }
   }
   for (const key of baseline) {
-    if (!gaps.has(key)) findings.push(`${BASELINE}: "${key}" no longer matches a gap; delete the row`);
+    if (!gaps.has(key))
+      findings.push(`${BASELINE}: "${key}" no longer matches a gap; delete the row`);
   }
   return findings;
 }
@@ -276,7 +313,9 @@ export function main(
   const findings = buildPrerequisiteFindings(gaps, problems, baseline);
   if (findings.length) {
     for (const f of findings) out.error(f);
-    out.error(`${findings.length} finding(s). Declare the tool per lib/references/prerequisites.md.`);
+    out.error(
+      `${findings.length} finding(s). Declare the tool per lib/references/prerequisites.md.`,
+    );
     return 1;
   }
   out.log(

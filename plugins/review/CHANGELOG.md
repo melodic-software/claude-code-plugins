@@ -3,6 +3,51 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.8] - 2026-12-25
+
+### Changed
+
+- `lib/lane-binding.mjs` uses the formatting that the whole organization shares. Behavior stays the same.
+
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`; shared `standards.md` synced.
+
+## [14.0.7] - 2026-12-25
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- `/review:reviewer-media` links to the storyboard contract at its new place, `reference/storyboard.md` in the explainer-video plugin.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- `org-standards.sh` takes the organization's standards repository from `conventions.standardsRepository` in `automation.json` first, then from `standards_repository`. Reading it needs `jq` or `node`. A name that is not `<owner>/<repo>` now gives exit 4 with the file and the fix, not exit 3.
+
+- `org-standards.sh` reads the name of the organization's standards repository with the reader of the ecosystem records, so both follow the same rules.
+
+- Shared `README.md` synced (standards contract 2.0.7: relocated `standards.schema.json` to `schemas/standards/standards.schema.json`); no change to this plugin's reference.
+
+- Shared `enforcement-ladder` reference copy synced (repointed `pr-pipeline` link to `lib/references/pr-pipeline.md`).
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
+- The `reviewer-media` reference link in the README is now a full GitHub URL, so it opens from an installed copy.
+
+- The fix-pass merge rules now link `findings-file-shape.md` at its real path.
+
+- A local page server keeps reading what the browser or command still sends for up to 2 seconds before it closes a connection, so a refused request shows its error answer instead of a connection reset.
+
+### Fixed
+
+- A refused citation no longer cuts a rule of the organization's review criteria in half. A file pattern such as `**/REVIEW-POLICY.md` in a code span is no citation, so its line stays. A citation that leaves the standards repository now leaves out its whole list item with the items under it, its paragraph with the block that a final colon introduces, or its heading with the section. The report gives the lines and the fix.
+- In the standards repository itself, the review criteria are its merged `REVIEW.md`, read once, not that file and the work tree's copy one after the other.
+
+- A file pattern in a code span that starts with two or more backticks is no citation, so its line of the organization's review criteria stays.
+
 ## [14.0.6] - 2026-12-24
 
 ### Changed

@@ -518,14 +518,14 @@ verify_known_incidents() {
         elif [[ -n "$attribution" ]]; then
           largest_attributions "$all_attr_file" >"$observed_file"
           sort -o "$observed_file" "$observed_file"
-          if ! cmp -s "$expected_file" "$observed_file"; then
+          if cmp -s "$expected_file" "$observed_file"; then
+            printf 'ok   %s stays clean as recorded, largest sub-threshold attribution reproduced exactly  (%s)\n' \
+              "${sha:0:9}" "$note"
+          else
             report_mismatch "${sha:0:9} stays clean, but NOT as recorded  ($note)" \
               "largest sub-threshold attribution" "$expected_file" "$observed_file" \
               "A clean row whose figure has moved"
             rc=1
-          else
-            printf 'ok   %s stays clean as recorded, largest sub-threshold attribution reproduced exactly  (%s)\n' \
-              "${sha:0:9}" "$note"
           fi
         else
           printf 'ok   %s stays clean as recorded  (%s)\n' "${sha:0:9}" "$note"

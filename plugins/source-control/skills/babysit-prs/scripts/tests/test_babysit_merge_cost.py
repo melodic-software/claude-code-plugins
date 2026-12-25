@@ -277,7 +277,7 @@ class CostDecision(unittest.TestCase):
 
         def comment_for(endpoint: str) -> tuple[int, Any]:
             self.reads.append(endpoint)
-            return spec.status, spec.comment if spec.comment is not None else _comment()
+            return spec.status, _comment() if spec.comment is None else spec.comment
 
         answer = {"lastEditedAt": spec.edited} if spec.node is ... else spec.node
 

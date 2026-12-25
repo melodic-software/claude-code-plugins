@@ -39,7 +39,9 @@ describe("data directory resolution in the Bash-run entry points", () => {
 
   it("setup-deps rejects an unsubstituted placeholder before creating anything", () => {
     const foreign = foreignDataDir();
-    const result = run("setup-deps.mjs", ["--data-dir", "<plugin-data>"], { CLAUDE_PLUGIN_DATA: foreign });
+    const result = run("setup-deps.mjs", ["--data-dir", "<plugin-data>"], {
+      CLAUDE_PLUGIN_DATA: foreign,
+    });
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("unsubstituted placeholder");
     expect(fs.readdirSync(foreign)).toEqual([]);
@@ -52,7 +54,15 @@ describe("data directory resolution in the Bash-run entry points", () => {
     const stub = pathToFileURL(path.join(dir, "test-support", "register-playwright-stub.mjs")).href;
     const result = run(
       "run.mjs",
-      ["--data-dir", knowledge, "build-course-json.js", "--course-url", "https://example.test/courses/enrolled/1", "--output-dir", dest],
+      [
+        "--data-dir",
+        knowledge,
+        "build-course-json.js",
+        "--course-url",
+        "https://example.test/courses/enrolled/1",
+        "--output-dir",
+        dest,
+      ],
       { CLAUDE_PLUGIN_DATA: foreign, NODE_OPTIONS: `--import ${stub}` },
     );
     expect(result.stderr).toContain("playwright stub: chromium.launch blocked in tests");
@@ -67,8 +77,19 @@ describe("data directory resolution in the Bash-run entry points", () => {
     const stub = pathToFileURL(path.join(dir, "test-support", "register-playwright-stub.mjs")).href;
     const result = run(
       "run.mjs",
-      ["build-course-json.js", "--course-url", "https://example.test/courses/enrolled/1", "--output-dir", dest],
-      { CLAUDE_PLUGIN_DATA: foreign, HOME: home, USERPROFILE: home, NODE_OPTIONS: `--import ${stub}` },
+      [
+        "build-course-json.js",
+        "--course-url",
+        "https://example.test/courses/enrolled/1",
+        "--output-dir",
+        dest,
+      ],
+      {
+        CLAUDE_PLUGIN_DATA: foreign,
+        HOME: home,
+        USERPROFILE: home,
+        NODE_OPTIONS: `--import ${stub}`,
+      },
     );
     expect(result.stderr).toContain("playwright stub: chromium.launch blocked in tests");
     expect(fs.readdirSync(foreign)).toEqual([]);
@@ -76,7 +97,11 @@ describe("data directory resolution in the Bash-run entry points", () => {
   });
 
   it("run.mjs rejects an unsubstituted placeholder instead of launching the script", () => {
-    const result = run("run.mjs", ["--data-dir", "${CLAUDE_PLUGIN_DATA}", "validate-extraction.js"], {});
+    const result = run(
+      "run.mjs",
+      ["--data-dir", "${CLAUDE_PLUGIN_DATA}", "validate-extraction.js"],
+      {},
+    );
     expect(result.status).toBe(2);
     expect(result.stderr).toContain("unsubstituted placeholder");
   });

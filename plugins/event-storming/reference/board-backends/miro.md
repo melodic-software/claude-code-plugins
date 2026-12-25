@@ -76,8 +76,8 @@ in your MCP harness** before using `--backend miro`.
 | Operation | How |
 |---|---|
 | `check_available` | The tool-name match and read-only call under "Tool namespace" |
-| `list_boards` | `miro_list_boards`; keep boards whose names carry "Big Picture", "Process Model", "Design-Level" or "EventStorming", newest first |
-| `create_board` | `miro_create_board` named `EventStorming <Format> v<N> — <Domain>`, then the legend frame (Legend frame positioning below); no other frame |
+| `list_boards` | `miro_list_boards` with `limit=50`; keep boards whose names carry "Big Picture", "Process Model", "Design-Level" or "EventStorming", then `miro_get_board` on each kept board for `modifiedAt`, and list them newest first |
+| `create_board` | `miro_create_board` named with the board title the skill gives, then the legend frame (Legend frame positioning below); no other frame |
 | `read_board` | `miro_list_board_items` with `limit=1000` (Reading the whole board below) |
 | `add_stickies` | `miro_bulk_create_sticky_notes`, at most 20 per call (Bulk Creation Pattern); color and shape from the kind (Color Mapping), x and y from the placement (Placement to coordinates) |
 | `update_sticky` | `miro_update_sticky_note` with the new content and, for a kind change, the new color; a kind change that also changes the shape (`square` or `rectangle`) is `miro_delete_item` then `miro_create_sticky_note` at the same x and y, because the update tool cannot change shape |
@@ -97,9 +97,10 @@ use ` — ` as a separator).
 ### Reading the whole board
 
 `miro_list_board_items` returns at most `limit` items and does not page on a second call, so every
-read passes `limit=1000`. For its current limit and default, read the tool's own description from
-the Miro MCP server. Past 100 items, the facilitator also gives persona agents a summary ordered by
-zone.
+read passes `limit=1000`. When exactly 1000 items come back, list the board again one `type` at a
+time; when one type also returns 1000, say that the board was read only in part. For its current
+limit and default, read the tool's own description from the Miro MCP server. Past 100 items, the
+facilitator also gives persona agents a summary ordered by zone.
 
 ---
 

@@ -16,7 +16,11 @@ import { withAcquireThrottle } from "../acquisition/acquire-throttle.js";
 import { spawnFailureDetail } from "../acquisition/acquire-with-retry.js";
 import { selectCaptionFile } from "../acquisition/select-caption.js";
 import { deduplicateHarvestedLinks, linksFromText } from "../harvesting/harvest-links.js";
-import { createAcquisitionEnvelope, createSourceAdapter, hostnameMatches } from "./adapter-contract.js";
+import {
+  createAcquisitionEnvelope,
+  createSourceAdapter,
+  hostnameMatches,
+} from "./adapter-contract.js";
 
 /**
  * @import { AcquireContext, AcquireOutcome, EnqueueDecision, SourceAdapterSpec,
@@ -358,7 +362,10 @@ function orderTwitterVideos(twitterVideos, twitterPlaylist) {
     /** @type {Map<string, number>} */
     const order = new Map();
     for (const [index, entry] of playlistEntries.entries()) {
-      const id = entry && typeof entry === "object" ? String((/** @type {Record<string, unknown>} */ (entry)).id ?? "") : "";
+      const id =
+        entry && typeof entry === "object"
+          ? String(/** @type {Record<string, unknown>} */ (entry).id ?? "")
+          : "";
       if (id && !order.has(id)) {
         order.set(id, index);
       }
@@ -549,7 +556,10 @@ export async function acquireXMedia(url, context) {
     files = await listFiles(workDir);
     const inspected = await inspectInfoFiles(files, readFile);
     if (inspected.parseErrors.length > 0) {
-      return { inspected, failure: failX(`Invalid info JSON: ${inspected.parseErrors.join("; ")}`) };
+      return {
+        inspected,
+        failure: failX(`Invalid info JSON: ${inspected.parseErrors.join("; ")}`),
+      };
     }
     if (inspected.foreign.length > 0) {
       const foreignSummary = inspected.foreign
@@ -600,11 +610,7 @@ export async function acquireXMedia(url, context) {
     if (!degradation) {
       return null;
     }
-    if (
-      !degradation.warningSeen &&
-      post.countsAuthoritative &&
-      isRemovedPostPayload(post.info)
-    ) {
+    if (!degradation.warningSeen && post.countsAuthoritative && isRemovedPostPayload(post.info)) {
       return failX(
         `${X_UNAVAILABLE_ACQUISITION_PREFIX} (post removed or nonexistent: no uploader, description or counts): ${JSON.stringify(degradation)}`,
       );
@@ -782,11 +788,8 @@ const spec = /** @satisfies {SourceAdapterSpec} */ ({
     if (parts) return parts.statusId;
     if (!metadata) return null;
     const displayId = /** @type {Record<string, unknown>} */ (metadata)["source:displayId"];
-    const fallback =
-      typeof displayId === "string" && displayId ? displayId : metadata.id;
-    return typeof fallback === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(fallback)
-      ? fallback
-      : null;
+    const fallback = typeof displayId === "string" && displayId ? displayId : metadata.id;
+    return typeof fallback === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(fallback) ? fallback : null;
   },
 
   acquire: acquireXMedia,

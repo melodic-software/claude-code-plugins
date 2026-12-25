@@ -21,12 +21,15 @@ export const NO_KEY = "no-key: the private key is missing or malformed; no paylo
 const mismatch = (what) => new OpenError(`sealed-mismatch: ${what}; nothing is opened`);
 export const keyIdOf = (raw) => crypto.createHash("sha256").update(raw).digest("hex").slice(0, 16);
 export const rawPublicKey = (key) => key.export({ format: "der", type: "spki" }).subarray(-32);
-const publicKeyFromRaw = (raw) => crypto.createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: "der", type: "spki" });
+const publicKeyFromRaw = (raw) =>
+  crypto.createPublicKey({ key: Buffer.concat([SPKI_PREFIX, raw]), format: "der", type: "spki" });
 
-const formatBoundContext = (name, runId, jobId) => Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
+const formatBoundContext = (name, runId, jobId) =>
+  Buffer.from(`lane-output/v${VERSION}\0${name}\0${runId}\0${jobId}`);
 
 function boundContext(name, runId, jobId) {
-  if (!NAME.test(name)) throw new SealError(`the payload name ${JSON.stringify(name)} is not a lower-case file name`);
+  if (!NAME.test(name))
+    throw new SealError(`the payload name ${JSON.stringify(name)} is not a lower-case file name`);
   if (!RUN_ID.test(String(runId))) throw new SealError("GITHUB_RUN_ID is not a run id");
   if (!JOB_ID.test(jobId)) throw new SealError("the job-id input is not a job key");
   return formatBoundContext(name, runId, jobId);
@@ -36,7 +39,9 @@ export function parsePublicKey(text) {
   const match = KEY_LINE.exec(String(text).trim());
   const raw = match && Buffer.from(match[2], "base64");
   if (!match || raw.length !== 32 || keyIdOf(raw) !== match[1]) {
-    throw new SealError("the public key file holds no x25519 key line with a matching key id (is it still a placeholder?)");
+    throw new SealError(
+      "the public key file holds no x25519 key line with a matching key id (is it still a placeholder?)",
+    );
   }
   return { keyId: match[1], raw, key: publicKeyFromRaw(raw) };
 }
@@ -46,7 +51,11 @@ export function parsePrivateKey(text) {
   if (trimmed === "" || !/^[A-Za-z0-9+/]+={0,2}$/.test(trimmed)) throw new OpenError(NO_KEY);
   let key;
   try {
-    key = crypto.createPrivateKey({ key: Buffer.from(trimmed, "base64"), format: "der", type: "pkcs8" });
+    key = crypto.createPrivateKey({
+      key: Buffer.from(trimmed, "base64"),
+      format: "der",
+      type: "pkcs8",
+    });
   } catch {
     throw new OpenError(NO_KEY);
   }
@@ -56,15 +65,31 @@ export function parsePrivateKey(text) {
 }
 
 const recordKey = ({ shared, epk, recipient, bound, header }) =>
-  Buffer.from(crypto.hkdfSync("sha256", shared, Buffer.concat([epk, recipient.raw]), Buffer.concat([bound, Buffer.from([0]), header]), 32));
+  Buffer.from(
+    crypto.hkdfSync(
+      "sha256",
+      shared,
+      Buffer.concat([epk, recipient.raw]),
+      Buffer.concat([bound, Buffer.from([0]), header]),
+      32,
+    ),
+  );
 
 export function sealRecord(recipient, name, data, runId, jobId) {
   const bound = boundContext(name, runId, jobId);
   const ephemeral = crypto.generateKeyPairSync("x25519");
   const epk = rawPublicKey(ephemeral.publicKey);
   const nonce = crypto.randomBytes(12);
-  const header = Buffer.concat([Buffer.from([VERSION]), Buffer.from(recipient.keyId, "hex"), epk, nonce]);
-  const shared = crypto.diffieHellman({ privateKey: ephemeral.privateKey, publicKey: recipient.key });
+  const header = Buffer.concat([
+    Buffer.from([VERSION]),
+    Buffer.from(recipient.keyId, "hex"),
+    epk,
+    nonce,
+  ]);
+  const shared = crypto.diffieHellman({
+    privateKey: ephemeral.privateKey,
+    publicKey: recipient.key,
+  });
   const key = recordKey({ shared, epk, recipient, bound, header });
   const cipher = crypto.createCipheriv("aes-256-gcm", key, nonce);
   cipher.setAAD(Buffer.concat([header, bound]));
@@ -77,17 +102,24 @@ export function openRecord({ recipient, expected, name, record, runId, jobId }) 
   if (header[0] !== VERSION) throw mismatch(`the ${name} record has an unknown version`);
   const keyId = header.subarray(1, 9).toString("hex");
   if (!expected.includes(keyId)) throw mismatch(`the ${name} record names an unknown key id`);
-  if (keyId !== recipient.keyId) throw mismatch(`the ${name} record is sealed to a key other than the one given`);
+  if (keyId !== recipient.keyId)
+    throw mismatch(`the ${name} record is sealed to a key other than the one given`);
   const epk = header.subarray(9, 41);
   const nonce = header.subarray(41, HEADER);
   const bound = formatBoundContext(name, runId, jobId);
   try {
-    const shared = crypto.diffieHellman({ privateKey: recipient.key, publicKey: publicKeyFromRaw(epk) });
+    const shared = crypto.diffieHellman({
+      privateKey: recipient.key,
+      publicKey: publicKeyFromRaw(epk),
+    });
     const key = recordKey({ shared, epk, recipient, bound, header });
     const decipher = crypto.createDecipheriv("aes-256-gcm", key, nonce);
     decipher.setAAD(Buffer.concat([header, bound]));
     decipher.setAuthTag(record.subarray(record.length - TAG));
-    return Buffer.concat([decipher.update(record.subarray(HEADER, record.length - TAG)), decipher.final()]);
+    return Buffer.concat([
+      decipher.update(record.subarray(HEADER, record.length - TAG)),
+      decipher.final(),
+    ]);
   } catch {
     throw mismatch(`the ${name} record does not open for this key, payload name, run and job`);
   }

@@ -15,7 +15,7 @@ trap 'rm -rf "$tmp"' EXIT
 repo="$tmp/repo"
 mkdir -p "$repo/scripts"
 git_init_test_repo "$repo" || exit 2
-cp "$SELF_DIR/check-affected.sh" "$repo/scripts/"
+cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$repo/scripts/"
 patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
 cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
@@ -665,9 +665,8 @@ check "a copy run elsewhere takes the typos exclusions from the checked tree's a
   '[[ $ERR == *"--exclude plugins/*/tools/*/vendor/** "* ]]'
 
 if command -v markdownlint-cli2 >/dev/null 2>&1; then
-  mkdir -p "$tmp/standards" "$tools/lib" "$tools/docs/contracts/ecosystem-resolution"
-  cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$SELF_DIR"/../lib/org-standards-*.awk "$tools/lib/"
-  cp "$SELF_DIR/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh" "$tools/docs/contracts/ecosystem-resolution/"
+  mkdir -p "$tmp/standards" "$tools/lib"
+  cp "$SELF_DIR/../lib/org-standards.sh" "$SELF_DIR/../lib/org-standards-checkout.sh" "$SELF_DIR"/../lib/org-standards-*.awk "$SELF_DIR/../lib/ecosystem-org-record.sh" "$tools/lib/"
   printf '{ "config": { "MD013": false, "MD047": false } }\n' >"$tmp/standards/.markdownlint-cli2.jsonc"
   printf '{ "overrides": [] }\n' >"$tools/.markdownlint-cli2.jsonc"
   export STANDARDS_DIR="$tmp/standards"
@@ -728,7 +727,7 @@ if command -v markdownlint-cli2 >/dev/null 2>&1; then
   git_test_config "$repo" reset -q --hard "$pre_md"
   unset STANDARDS_DIR
   rm -f "$tools/lib/org-standards.sh" "$tools/lib/org-standards-checkout.sh" "$tools"/lib/org-standards-*.awk "$tools/.markdownlint-cli2.jsonc" \
-    "$tools/docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"
+    "$tools/lib/ecosystem-org-record.sh"
 else
   ok "SKIP markdown copy cases (markdownlint-cli2 not installed)"
 fi
@@ -802,8 +801,14 @@ if grep -q -- --rcfile <<<"$(shellcheck --help 2>&1)"; then
   printf 'usage: tool [ -n name ]\n' >"$repo/USAGE"
   run -- --uncommitted
   check "a changed file with no extension is linted when its first line names a shell, and only then" \
-    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"--rcfile "*"/.shellcheckrc tool"$'"'\\n'"'* && $ERR == *"SC2292"* ]]'
-  rm -f "$repo/.shellcheckrc" "$repo/tool" "$repo/USAGE"
+    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"scripts/shellcheck-scripts.sh "*"/.shellcheckrc tool"$'"'\\n'"'* && $ERR == *"SC2292"* ]]'
+  rm -f "$repo/tool" "$repo/USAGE"
+  mkdir -p "$repo/plugins/alpha"
+  printf '#!/usr/bin/env bash\necho a\n' >"$repo/plugins/alpha/a.sh"
+  run -- --uncommitted
+  check "a plugin script whose bundled files cannot be written fails shellcheck, with the cause and the fix" \
+    '[[ $RC == 1 && $ERR == *"FAIL shellcheck"*"Cannot find module"*"no script was checked. Fix: "* ]]'
+  rm -rf "$repo/.shellcheckrc" "$repo/plugins/alpha"
 else
   ok "SKIP --uncommitted shellcheck case (no shellcheck with --rcfile here)"
 fi

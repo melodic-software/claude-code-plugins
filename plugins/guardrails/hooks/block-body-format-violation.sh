@@ -41,8 +41,8 @@ TOOL_NAME="${HOOK_JQ_FIELDS[1]:-Bash}"
 _BFV_CWD="${HOOK_JQ_FIELDS[2]:-$PWD}"
 
 MAX_COMMAND_LEN=16384
-_BFV_TEAM_REL="docs/conventions/source-control.yaml"
-_BFV_LOCAL_REL="docs/conventions/source-control.local.yaml"
+_BFV_TEAM_REL="config/source-control.yaml"
+_BFV_LOCAL_REL="config/source-control.local.yaml"
 _BFV_FORM=""
 _BFV_TARGET=""
 _BFV_BODY=""
@@ -240,6 +240,11 @@ _BFV_ROOT=""
 hook::repo_root_to _BFV_ROOT "$_BFV_CWD" || exit 0
 [[ "$HOME/" == "$_BFV_ROOT/"* ]] && exit 0
 _bfv_git() { hook::git_untrusted -C "$_BFV_ROOT" "$@"; }
+
+if ! { [[ -f "$_BFV_ROOT/config/source-control.yaml" ]] && _bfv_git ls-files --error-unmatch -- config/source-control.yaml >/dev/null 2>&1; }; then
+  [[ ! -f "$_BFV_ROOT/docs/conventions/source-control.yaml" ]] || _BFV_TEAM_REL="docs/conventions/source-control.yaml"
+fi
+[[ -f "$_BFV_ROOT/$_BFV_LOCAL_REL" ]] || [[ ! -f "$_BFV_ROOT/docs/conventions/source-control.local.yaml" ]] || _BFV_LOCAL_REL="docs/conventions/source-control.local.yaml"
 
 [[ -f "$_BFV_ROOT/$_BFV_TEAM_REL" || -f "$_BFV_ROOT/$_BFV_LOCAL_REL" ]] || exit 0
 

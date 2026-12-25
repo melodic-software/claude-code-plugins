@@ -434,7 +434,13 @@ export function evaluateCheckout(ctx, words, subIdx, inv) {
   for (let k = subIdx + 1; k < words.length; ) {
     const x = words[k];
     if (x === "--") {
-      scanTrailingPathspecs(discard, words, k + 1, { form: "checkout-dot", msg: wideMsg, fix: wideFix }, counts);
+      scanTrailingPathspecs(
+        discard,
+        words,
+        k + 1,
+        { form: "checkout-dot", msg: wideMsg, fix: wideFix },
+        counts,
+      );
       break;
     }
     const skip = checkPathspecFromFile(discard, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
@@ -607,7 +613,8 @@ function percentDecodeFilePath(raw) {
 
 export function localSourcePath(src, home) {
   if (!src) return null;
-  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//")) return null;
+  if (/^[A-Za-z0-9._~-]+::/.test(src) || src.startsWith("\\\\") || src.startsWith("//"))
+    return null;
   let p;
   if (src.startsWith("file://")) {
     let raw = src.slice("file://".length);
@@ -661,7 +668,8 @@ export function evaluateClone(ctx, words, subIdx, locatingOpts) {
 
 function expandFetchTargets(ctx, sub, scan, locatingOpts) {
   const useAll =
-    scan.all === 1 || (scan.all === -1 && scan.operands.length === 0 && ctx.readFetchAll(locatingOpts));
+    scan.all === 1 ||
+    (scan.all === -1 && scan.operands.length === 0 && ctx.readFetchAll(locatingOpts));
   if (useAll) return ctx.listRemotes(locatingOpts);
   const rawNames =
     scan.multiple && scan.operands.length > 0 ? scan.operands : [scan.operands[0] ?? ""];
@@ -751,7 +759,13 @@ export function evaluateRestore(ctx, words, subIdx, inv) {
   for (let k = subIdx + 1; k < words.length; ) {
     const x = words[k];
     if (x === "--") {
-      scanTrailingPathspecs(discard, words, k + 1, { form: "restore-dot", msg: wideMsg, fix: wideFix }, counts);
+      scanTrailingPathspecs(
+        discard,
+        words,
+        k + 1,
+        { form: "restore-dot", msg: wideMsg, fix: wideFix },
+        counts,
+      );
       break;
     }
     const skip = checkPathspecFromFile(discard, x, "restore-dot", "restore") || restoreOptionStep(x);

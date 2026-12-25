@@ -164,5 +164,5 @@ the availability wording above.
 ## Named readers
 
 - `.github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs`, `docs/conformance-dimensions.md`
-- `docs/contracts/pre-pr-ordering/README.md`, `lib/references/loop-lane/consumers-table.md`, `lib/references/candidate-handoff.md`
+- `lib/references/pre-pr-ordering.md`, `lib/references/loop-lane/consumers-table.md`, `lib/references/candidate-handoff.md`
 - `plugins/plugin-quality/skills/audit/scripts/collect-standards.sh`, `plugins/discovery/skills/explore/reference/ecosystem-discovery.md`

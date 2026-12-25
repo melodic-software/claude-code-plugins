@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
+// test-scope: .github/capabilities/plugin-release/run-release-blocker.ts .github/capabilities/plugin-release/run-circuit-breaker.ts .github/capabilities/plugin-release/circuit-breaker.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs lib/yaml-subset.mjs config/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -9,12 +9,12 @@ import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { blockerDedupeMarker } from "../merge-queue/blocker-issue-publisher.ts";
 import {
   RELEASE_BLOCKER_DEDUPE_KEY,
-  STALE_RELEASE_PR_DEDUPE_KEY,
   renderCircuitBreakerStateMarker,
+  STALE_RELEASE_PR_DEDUPE_KEY,
 } from "./run-circuit-breaker.ts";
 import { renderReleaseBlockerBody, runReleaseBlockerCli } from "./run-release-blocker.ts";
 
-const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
+const PIPELINE_YAML_PATH = repoPath("config/pr-pipeline.yaml");
 
 const BASE_SHA = "1111111111111111111111111111111111111111";
 const HEAD_SHA = "2222222222222222222222222222222222222222";
@@ -65,8 +65,9 @@ test("files locked Bug issue with models.issue-status.field-id from YAML when ci
 
   const fieldCall = calls.find((c) => c.path.endsWith("/issue-field-values"));
   assert.ok(fieldCall);
-  const fieldValues = (fieldCall.body as { issue_field_values: { field_id: number; value: string }[] })
-    .issue_field_values;
+  const fieldValues = (
+    fieldCall.body as { issue_field_values: { field_id: number; value: string }[] }
+  ).issue_field_values;
   assert.equal(fieldValues[0]?.field_id, 48484079);
   assert.equal(fieldValues[0]?.value, "needs-triage");
   assert.equal(JSON.parse(stdout.join("")).mode, "tripped");
@@ -168,7 +169,13 @@ test("re-tripping on a new base updates open or reopened blocker body so findOpe
   const newBase = "3333333333333333333333333333333333333333";
   const newHead = "4444444444444444444444444444444444444444";
   const marker = blockerDedupeMarker(RELEASE_BLOCKER_DEDUPE_KEY);
-  let storedIssue: { number: number; state: string; state_reason?: string; body: string; user: { login: string } } = {
+  let storedIssue: {
+    number: number;
+    state: string;
+    state_reason?: string;
+    body: string;
+    user: { login: string };
+  } = {
     number: 888,
     state: "closed",
     state_reason: "completed",

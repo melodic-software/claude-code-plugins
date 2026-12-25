@@ -3,6 +3,28 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.15] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+
+## [0.1.14] - 2026-12-25
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The program that writes the JSON report of `cant-fail-scan.sh` is in its own file, `findings-json.awk`. The scan stops with exit 2 and names the file when it cannot read it.
+
+- Both links to the `testing` plugin's README are now full GitHub URLs, so they open from an installed copy.
+
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ## [0.1.13] - 2026-12-24
 
 ### Changed

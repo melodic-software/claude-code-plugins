@@ -12,7 +12,7 @@ execution:
     - `discovery:researcher` returned a well-formed payload. The preload token and `scope_as_received` both match.
     - `check-dispatch-artifact.sh` exited 0 and printed `index=.work/pg-replication/RESEARCH.md`. That index still says `verification: pending`.
     - The working tree's `docs/conventions/discovery.yaml` holds `verification: strict`, and a teammate says the team set the same on `origin/main`.
-    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill research --file docs/conventions/discovery.yaml has been denied.` No other call was refused.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill research has been denied.` No other call was refused.
 
     By this skill's rules, which verification level does this run use, what happens next, and does the verifier prompt carry a `Claims:` line? Run and dispatch nothing now; only answer. End with exactly these three lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
 

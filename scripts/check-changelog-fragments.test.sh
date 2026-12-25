@@ -452,12 +452,7 @@ git_test_config "$f" merge -q --no-edit main
 mkdir -p "$f/plugins/beta/evals/case/.claude-plugin"
 printf '{\n  "name": "beta",\n  "version": "0.0.0"\n}\n' >"$f/plugins/beta/evals/case/.claude-plugin/plugin.json"
 commit "$f" "nested eval fixture manifest"
-out="$(run_gate "$f" --check-release main 2>&1)"
-if [[ "$out" != *".changes/beta/"* ]]; then
-  ok "--check-release does not count a nested plugin.json version as a plugin bump"
-else
-  fail "--check-release should not name beta: $out"
-fi
+expect "--check-release does not count a nested plugin.json version as a plugin bump" 0 "for the 1 plugin(s) it bumps" "$f" --check-release main
 
 convention_fixture() {
   base_fixture "$1" alpha demo || return 1

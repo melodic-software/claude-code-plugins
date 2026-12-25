@@ -24,9 +24,9 @@ export function stripQuoted(text) {
 
   const flushParagraph = () => {
     if (paragraph.length === 0) return;
-    const stripped = stripInlineQuotes(
-      paragraph.map((index) => lines[index]).join("\n"),
-    ).split("\n");
+    const stripped = stripInlineQuotes(paragraph.map((index) => lines[index]).join("\n")).split(
+      "\n",
+    );
     for (let j = 0; j < paragraph.length; j += 1) out[paragraph[j]] = stripped[j];
     paragraph = [];
   };

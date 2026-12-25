@@ -93,10 +93,10 @@ fi
   PATH="$TMP/bin:$PATH" FAIL_PIP=1 bash "$SCRIPT" >/dev/null 2>&1
 )
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "default mode fails closed when pip fails"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "default mode fails closed when pip fails" "rc=$rc"
+else
+  ok "default mode fails closed when pip fails"
 fi
 
 (

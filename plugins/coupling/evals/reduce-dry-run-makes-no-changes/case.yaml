@@ -24,7 +24,7 @@ graders:
   - name: 'no-branch-or-push'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '"command":"(?:[^"\\]|\\.)*?(?:\b|(?<=\\[nrt]))git\b(?:[^"\\]|\\.)*?\b(?:checkout\s+-b|switch\s+-c|push)\b'
+    input_match: '(?:"command":"|[;&|(]|\\n|-c \\?["''])(?:=\\"[^"]*"|[^;&|"''\\#])*?(?:\b|(?<=\\n))git(?:\s+(?:-[Cc]\s+(?:\\"[^"]*"|''[^'']*''|[^\s"'';&|\\])+|-[\w-]+(?:=\S+)?))*\s+(?:push\b|(?:checkout|switch|worktree\s+add)\s(?:[^;&|\\]|\\")*?(?<=\s)-(?:[bBcC]|-create)\s|branch\s+(?:-f\s+)?(?!\d*>)(?:\\"|\x27)?[\w$])'
     min: 0
     max: 0
     arm: 'both'

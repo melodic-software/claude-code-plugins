@@ -3,6 +3,14 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.66] - 2026-12-25
+
+### Changed
+
+- The worktree root resolver and its legacy reader are exact copies of the standards files. Their results are the same.
+
+- The Python programs that read and print the action plan are in their own files.
+
 ## [0.28.65] - 2026-12-24
 
 ### Changed

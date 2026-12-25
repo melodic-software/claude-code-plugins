@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/pre-pr-check.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
+# test-scope: scripts/pre-pr-check.sh scripts/shellcheck-scripts.sh scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/package.json scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG STANDARDS_DIR
 
@@ -158,10 +158,21 @@ make_stub_bin "$stub_shellcheck"
 printf '#!/bin/sh\necho "SHELLCHECK_ARGS=$*"\nexit 1\n' >"$stub_shellcheck/shellcheck"
 rc=0
 out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc a.sh"* ]]; then
+if ((rc == 1)) && [[ "$out" == *"FAIL  shellcheck"* && "$out" == *"SHELLCHECK_ARGS="*"--rcfile $std_shell/.shellcheckrc "*" a.sh"* ]]; then
   ok "shellcheck reads the standards .shellcheckrc when the repository has none"
 else
   fail "shellcheck should read the standards .shellcheckrc (rc=$rc): $out"
+fi
+
+repo_extensionless="$TMP/extensionless"
+make_repo "$repo_extensionless"
+printf '#!/usr/bin/env bash\necho ok\n' >"$repo_extensionless/launch"
+printf '#!/usr/bin/env node\n' >"$repo_extensionless/launch-node"
+out="$(cd "$repo_extensionless" && STANDARDS_DIR="$std_shell" PATH="$stub_shellcheck:$PATH" bash "$SCRIPT" --base origin/main 2>&1)"
+if [[ "$out" == *"SHELLCHECK_ARGS="*" launch"* && "$out" != *"SHELLCHECK_ARGS="*" launch-node"* ]]; then
+  ok "shellcheck reads a shell script without an extension, and no other file without one"
+else
+  fail "shellcheck should read launch and not launch-node: $out"
 fi
 
 rc=0
@@ -170,6 +181,40 @@ if ((rc == 0)) && [[ "$out" == *"SKIP  shellcheck"*"no .shellcheckrc here"* ]]; 
   ok "shellcheck is skipped, not passed with default rules, when no .shellcheckrc is found"
 else
   fail "shellcheck without a .shellcheckrc should be skipped (rc=$rc): $out"
+fi
+
+repo="$TMP/bundled-source"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$repo/lib" "$repo/plugins/demo/hooks"
+printf 'lib/a.sh plugins/demo/lib/a.sh\n' >"$repo/scripts/plugin-bundles.txt"
+printf 'echo a\n' >"$repo/lib/a.sh"
+git_test_config "$repo" add scripts lib
+git_test_config "$repo" commit -q -m "chore: seed a bundle"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+printf '#!/usr/bin/env bash\n. ../lib/a.sh\n' >"$repo/plugins/demo/hooks/run.sh"
+stub_sources="$TMP/stub-sources"
+make_stub_bin "$stub_sources"
+cat >"$stub_sources/shellcheck" <<'EOF'
+#!/bin/sh
+for arg; do
+  [ ! -f "$arg/../lib/a.sh" ] || exit 0
+done
+echo "SC1091: ../lib/a.sh"
+exit 1
+EOF
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_sources:$PATH" bash "$SCRIPT" --base origin/main 2>&1)"
+if [[ "$out" == *"PASS  shellcheck"* ]]; then
+  ok "shellcheck finds the bundled file that a plugin lacks in the checkout"
+else
+  fail "shellcheck should find the bundled file: $out"
+fi
+
+rm "$repo/scripts/plugin-bundles.txt"
+out="$(cd "$repo" && STANDARDS_DIR="$std_shell" PATH="$stub_sources:$PATH" bash "$SCRIPT" --base origin/main 2>&1)"
+if [[ "$out" == *"FAIL  shellcheck"*"no script was checked. Fix: "* ]]; then
+  ok "shellcheck fails, not skips, when the bundled files cannot be written"
+else
+  fail "shellcheck without a bundle manifest should fail: $out"
 fi
 
 repo="$TMP/run-fail"
@@ -376,22 +421,7 @@ repo="$TMP/test-gates"
 make_repo "$repo"
 mkdir -p "$repo/scripts"
 printf '#!/usr/bin/env bash\necho "cant-fail finding in sample.test.sh"\nexit 1\n' >"$repo/scripts/check-cant-fail-scan.sh"
-cat >"$repo/scripts/selection-audit.sh" <<'EOF'
-#!/usr/bin/env bash
-case "${1:-}" in
-  changed) echo "sample.test.sh"; exit 0 ;;
-  trace)
-    [[ "$*" == *"--strict"* ]] || { echo "missing --strict" >&2; exit 2; }
-    if [[ "${STUB_TRACE_GAP:-0}" == "1" ]]; then
-      echo "1 gap(s) in 1 suite(s): sample.test.sh read undeclared.txt" >&2
-      exit 1
-    fi
-    echo "No gap: every file a traced suite read selects that suite."
-    exit 0
-    ;;
-  *) exit 2 ;;
-esac
-EOF
+printf '#!/usr/bin/env bash\ntouch "%s"\n[[ "$1" != changed ]] || echo sample.test.sh\n' "$TMP/trace-ran" >"$repo/scripts/selection-audit.sh"
 chmod +x "$repo/scripts/check-cant-fail-scan.sh" "$repo/scripts/selection-audit.sh"
 git_test_config "$repo" add scripts
 git_test_config "$repo" commit -q -m "chore: stub test gates"
@@ -402,8 +432,8 @@ git_test_config "$repo" add sample.test.sh
 git_test_config "$repo" commit -q -m "test: add sample test"
 rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  cant-fail-scan"* && "$out" == *"cant-fail finding in sample.test.sh"* && "$out" == *"PASS  selection-audit"* ]]; then
-  ok "changed test file runs cant-fail-scan and selection-audit (trace --strict) and surfaces cant-fail failures"
+if ((rc == 1)) && [[ "$out" == *"FAIL  cant-fail-scan"* && "$out" == *"cant-fail finding in sample.test.sh"* ]]; then
+  ok "changed test file runs cant-fail-scan and surfaces its failures"
 else
   fail "test-gate selection/execution unexpected (rc=$rc): $out"
 fi
@@ -413,19 +443,43 @@ chmod +x "$repo/scripts/check-cant-fail-scan.sh"
 git_test_config "$repo" add scripts/check-cant-fail-scan.sh
 git_test_config "$repo" commit -q -m "test: green cant-fail stub"
 rc=0
-out="$(cd "$repo" && STUB_TRACE_GAP=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 1)) && [[ "$out" == *"FAIL  selection-audit"* && "$out" == *"1 gap(s) in 1 suite(s)"* ]]; then
-  ok "selection-audit runs trace --strict and fails non-zero when a scope gap exists"
-else
-  fail "selection-audit gap should fail non-zero (rc=$rc): $out"
-fi
-
-rc=0
 out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
-if ((rc == 0)) && [[ "$out" == *"PASS  cant-fail-scan"* && "$out" == *"PASS  selection-audit"* ]]; then
-  ok "changed test file passes cant-fail-scan and selection-audit when clean"
+if ((rc == 0)) && [[ "$out" == *"PASS  cant-fail-scan"* ]]; then
+  ok "changed test file passes cant-fail-scan when clean"
 else
   fail "clean test-gate run should pass (rc=$rc): $out"
+fi
+
+if [[ "$out" != *"selection-audit"* && ! -e "$TMP/trace-ran" ]]; then
+  ok "a changed test file leaves the selection trace to CI"
+else
+  fail "the selection trace should run only in CI: $out"
+fi
+
+skill_repo="$TMP/skill-sizes"
+make_repo "$skill_repo"
+mkdir -p "$skill_repo/scripts" "$skill_repo/plugins/demo/skills/s/cases/hooks"
+printf '#!/usr/bin/env bash\necho "sizes got: $*"\nexit "${STUB_SIZES:-0}"\n' >"$skill_repo/scripts/check-skill-size-ratchets.sh"
+git_test_config "$skill_repo" add scripts
+git_test_config "$skill_repo" commit -q -m "chore: stub the skill size check"
+git_test_config "$skill_repo" update-ref refs/remotes/origin/main HEAD
+for skill_file in SKILL.md cases/hooks/prompt.md; do
+  printf '# Skill\n' >"$skill_repo/plugins/demo/skills/s/$skill_file"
+  rc=0
+  out="$(cd "$skill_repo" && STUB_SIZES=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+  if ((rc == 1)) && [[ "$out" == *"FAIL  skill-size-ratchets"* && "$out" == *"sizes got: --check"* && "$out" == *"fix: bash scripts/check-skill-size-ratchets.sh --check"* ]]; then
+    ok "a changed skill file ($skill_file) runs the skill size check and fails on its findings"
+  else
+    fail "a changed skill file ($skill_file) should run the skill size check (rc=$rc): $out"
+  fi
+  rm "$skill_repo/plugins/demo/skills/s/$skill_file"
+done
+printf '# Doc\n' >"$skill_repo/guide.md"
+out="$(cd "$skill_repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$out" == *"markdownlint"* && "$out" != *"skill-size-ratchets"* ]]; then
+  ok "--list leaves out the skill size check when no skill file changed"
+else
+  fail "--list should leave out the skill size check: $out"
 fi
 
 std_pr="$TMP/std-policy-ratchets"
@@ -502,10 +556,10 @@ git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
 
 printf 'unrelated\n' >"$repo/notes.txt"
 list_out="$(cd "$repo" && bash "$SCRIPT" --base origin/main --list 2>&1)"
-if [[ "$list_out" != *"shared-copies-bump"* ]]; then
-  ok "--list skips shared-copies-bump for unrelated changes"
-else
+if [[ "$list_out" == *"shared-copies-bump"* ]]; then
   fail "--list should not select shared-copies-bump for unrelated changes: $list_out"
+else
+  ok "--list skips shared-copies-bump for unrelated changes"
 fi
 rm -f "$repo/notes.txt"
 

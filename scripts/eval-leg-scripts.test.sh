@@ -98,10 +98,10 @@ else
 fi
 expect "a plugin outside any checkout is copied" 0 "$T/copies/demo" \
   "$P" PLUGIN_COPY_ROOT="$T/copies" -- "$S/plugin-eval/copy-plugin.sh" "$T/src/demo"
-if [[ ! -e "$T/copies/demo.checkout" ]]; then
-  ok "a copy from outside any checkout leaves no .checkout behind"
-else
+if [[ -e "$T/copies/demo.checkout" ]]; then
   fail "demo.checkout outlived a copy from outside any checkout"
+else
+  ok "a copy from outside any checkout leaves no .checkout behind"
 fi
 
 expect "a missing bwrap is refused" 1 "::error::bwrap is not on PATH: the Bash sandbox needs it" \
@@ -114,7 +114,7 @@ printf x >"$T/cache/$asset"
 rm -f "$T/curl-ran"
 expect "a cached X64 ffmpeg archive is checked too" 1 "::error::$asset does not match FFMPEG_SHA256" \
   PATH="$T/stub:$PATH" RUNNER_ARCH=X64 GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin" "$T/cache"
-if [[ ! -e "$T/curl-ran" ]]; then ok "a cached archive is not downloaded again"; else fail "curl ran with the archive cached"; fi
+if [[ -e "$T/curl-ran" ]]; then fail "curl ran with the archive cached"; else ok "a cached archive is not downloaded again"; fi
 asset_arm=ffmpeg-n8.1.3-9-g29e619e767-linuxarm64-gpl-8.1.tar.xz
 expect "a downloaded ARM64 ffmpeg archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match FFMPEG_SHA256" \
   PATH="$T/stub:$PATH" RUNNER_ARCH=ARM64 RUNNER_TEMP="$T/rt" GITHUB_PATH="$T/path" -- "$S/lib/install-pinned-ffmpeg.sh" "$T/bin"
@@ -137,7 +137,7 @@ printf x >"$T/goimports-cache/$asset"
 rm -f "$T/curl-ran"
 expect "a cached X64 Go archive is checked too" 1 "::error::$asset does not match GO_SHA256" \
   "${goimports_envs[@]}" RUNNER_ARCH=X64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin" "$T/goimports-cache"
-if [[ ! -e "$T/curl-ran" ]]; then ok "a cached Go archive is not downloaded again"; else fail "curl ran with the Go archive cached"; fi
+if [[ -e "$T/curl-ran" ]]; then fail "curl ran with the Go archive cached"; else ok "a cached Go archive is not downloaded again"; fi
 expect "a downloaded ARM64 Go archive with the wrong SHA-256 is refused" 1 "::error::$asset_arm does not match GO_SHA256" \
   "${goimports_envs[@]}" RUNNER_ARCH=ARM64 -- "$S/lib/install-pinned-goimports.sh" "$T/bin"
 out=$(env -i "$P" /bin/bash "$S/lib/install-pinned-goimports.sh" 2>&1)
@@ -191,7 +191,7 @@ check_shared_installer() {
   else
     fail "$tool was installed from [$(cat "$T/tools/bin/$tool" 2>&1)]"
   fi
-  if [[ ! -e "$T/$tool-path" ]]; then ok "$tool adds no folder of the runner to PATH"; else fail "$tool wrote [$(cat "$T/$tool-path")] to GITHUB_PATH"; fi
+  if [[ -e "$T/$tool-path" ]]; then fail "$tool wrote [$(cat "$T/$tool-path")] to GITHUB_PATH"; else ok "$tool adds no folder of the runner to PATH"; fi
   write_shared_action "$tool" moved
   expect "$tool stops when the action no longer holds a version" 1 "::error::$actions/setup-api-budget/../$tool/action.yml holds no version in the form shared-action-release.bash reads. Fix: read the value from where ci-workflows now pins it. Not a fix: a second pin here." \
     "${envs[@]}" -- "$script" "$T/tools/bin"
@@ -211,7 +211,7 @@ expect "install-root-tools checks the signatures of the locked tools" 0 "npm aud
 rm "$T/leg/path"
 expect "install-root-tools stops when a signature does not verify" 1 "npm audit signatures --prefix $T/tools" \
   PATH="$T/npm:$PATH" AUDIT_RC=1 GITHUB_PATH="$T/leg/path" -- "$S/plugin-eval/install-root-tools.sh" "$T/tools"
-if [[ ! -e "$T/leg/path" ]]; then ok "a failed audit adds nothing to PATH"; else fail "a failed audit adds nothing to PATH"; fi
+if [[ -e "$T/leg/path" ]]; then fail "a failed audit adds nothing to PATH"; else ok "a failed audit adds nothing to PATH"; fi
 cd "$ROOT" || exit 1
 
 test_harness::report

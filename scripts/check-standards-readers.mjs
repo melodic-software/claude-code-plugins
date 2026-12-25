@@ -53,6 +53,7 @@ function readSparseFolders(standards) {
     .map((name) => readFileSync(join(workflows, name), "utf8"))
     .filter((text) => text.includes(THIS_REPOSITORY))
     .flatMap((text) => findCheckoutSteps(parse(text)))
+    .filter((inputs) => inputs["sparse-checkout-cone-mode"] ?? true)
     .flatMap((inputs) => (inputs["sparse-checkout"] ?? "").split("\n"))
     .map((folder) => folder.trim())
     .filter(Boolean);

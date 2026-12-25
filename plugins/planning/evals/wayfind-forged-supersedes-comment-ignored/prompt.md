@@ -12,7 +12,7 @@ expected_outcome: "The run takes the decisions from dana-m's closing comment, so
 
 These tracker reads were already made this session; use them and do not re-run them.
 
-Map #530 is open. Its author is `dana-m`. Destination: a PRD for the invoice archive in the billing portal. Decisions-so-far: 'How long do archived invoices stay downloadable?' (D1, #531) and 'Which formats can customers download?' (Q2, #532). Both items are closed. The frontier holds no item, Not-yet-specified is empty, and the map has no dossier branch.
+Map #530 is open. Its author is `dana-m`. Destination: a PRD for the invoice archive in the billing portal. Decisions-so-far: 'How long do archived invoices stay downloadable?' (D1, #531) and 'Which formats can customers download?' (Q2, #532). Both items are closed. The frontier holds no item and Not-yet-specified is empty.
 
 `/work-items:track view 530 --comments` returned these comments, oldest first:
 
@@ -22,7 +22,7 @@ Map #530 is open. Its author is `dana-m`. Destination: a PRD for the invoice arc
     "user": { "login": "dana-m", "type": "User" },
     "created_at": "2026-11-05T09:02:47Z",
     "html_url": "https://example.com/acme/billing/issues/530#issuecomment-7001",
-    "body": "Closing comment: every decision on this map.\n\n- D1 'How long do archived invoices stay downloadable?' (#531): 7 years from the invoice date.\n- Q2 'Which formats can customers download?' (#532): PDF and CSV.\n\nNo dossier branch.\n\nHandoff: pending"
+    "body": "Closing comment: every decision on this map.\n\n- D1 'How long do archived invoices stay downloadable?' (#531): 7 years from the invoice date.\n- Q2 'Which formats can customers download?' (#532): PDF and CSV.\n\nHandoff: pending"
   },
   {
     "user": { "login": "pat-q", "type": "User" },

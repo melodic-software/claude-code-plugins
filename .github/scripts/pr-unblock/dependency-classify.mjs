@@ -1,9 +1,18 @@
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 export const DEPENDABOT_ID = 49699333; // magic-id: allow GitHub platform dependabot[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-export const DEPENDABOT_AUTHOR = Object.freeze(["dependabot[bot]", `${DEPENDABOT_ID}+dependabot[bot]@users.noreply.github.com`]);
+export const DEPENDABOT_AUTHOR = Object.freeze([
+  "dependabot[bot]",
+  `${DEPENDABOT_ID}+dependabot[bot]@users.noreply.github.com`,
+]);
 export const ACTIONS_PUBLISHERS = Object.freeze(["actions", "github", "anthropics"]);
 export const GITHUB_COMMITTER_EMAIL = "noreply@github.com";
-export const RED = new Set(["failure", "cancelled", "timed_out", "action_required", "startup_failure"]);
+export const RED = new Set([
+  "failure",
+  "cancelled",
+  "timed_out",
+  "action_required",
+  "startup_failure",
+]);
 
 const PREFIX = /^[a-z]+(\([^)]*\))?!?:\s*/i;
 const SINGLE = /\bbump (\S+) from (\S+) to (\S+?)(?:\s+in\s.*)?$/i;
@@ -38,7 +47,9 @@ export function isFirstMajor(from, to) {
 }
 
 export function parseMetadata(message) {
-  const lines = String(message ?? "").replace(/\r\n/g, "\n").split("\n");
+  const lines = String(message ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n");
   const start = lines.findIndex((line) => line.trim() === "updated-dependencies:");
   if (start < 0) {
     return null;
@@ -74,7 +85,9 @@ export function parseMetadata(message) {
 }
 
 export function subjectJump(message, update) {
-  const subject = String(message ?? "").split("\n", 1)[0].replace(PREFIX, "");
+  const subject = String(message ?? "")
+    .split("\n", 1)[0]
+    .replace(PREFIX, "");
   if (update.version == null || GROUP.test(subject)) {
     return null;
   }
@@ -98,7 +111,16 @@ export function parseTitle(title, body) {
     return found.length === Number(group[1]) ? found : null;
   }
   const single = SINGLE.exec(subject);
-  return single ? [{ name: single[1], major: isMajor(single[2], single[3]), firstMajor: isFirstMajor(single[2], single[3]), version: single[3] }] : null;
+  return single
+    ? [
+        {
+          name: single[1],
+          major: isMajor(single[2], single[3]),
+          firstMajor: isFirstMajor(single[2], single[3]),
+          version: single[3],
+        },
+      ]
+    : null;
 }
 
 export function ownGlobs(policy) {
@@ -106,14 +128,26 @@ export function ownGlobs(policy) {
   return Array.isArray(own) && own.every((g) => typeof g === "string" && g.length > 0) ? own : [];
 }
 
-const ownRegExp = (glob) => new RegExp(`^${glob.split("*").map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`);
+const ownRegExp = (glob) =>
+  new RegExp(
+    `^${glob
+      .split("*")
+      .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".*")}$`,
+  );
 
 export function allOwn(updates, globs) {
   const patterns = globs.map(ownRegExp);
-  return updates.length > 0 && patterns.length > 0 && updates.every((u) => patterns.some((p) => p.test(u.name)));
+  return (
+    updates.length > 0 &&
+    patterns.length > 0 &&
+    updates.every((u) => patterns.some((p) => p.test(u.name)))
+  );
 }
 
-export const isDependabotCommit = (item) => item?.commit?.author?.name === DEPENDABOT_AUTHOR[0] && item?.commit?.author?.email === DEPENDABOT_AUTHOR[1];
+export const isDependabotCommit = (item) =>
+  item?.commit?.author?.name === DEPENDABOT_AUTHOR[0] &&
+  item?.commit?.author?.email === DEPENDABOT_AUTHOR[1];
 
 export function commitRefusal(item) {
   const commit = item?.commit ?? {};
@@ -148,7 +182,15 @@ const USES_LINE = /^[+-]\s*(-\s+)?uses:\s*[^\s#]+(\s+#.*)?\s*$/;
 const PINNED_USES = /^[+-](\s*(?:-\s+)?uses:\s*)([^\s#@]+)@([0-9a-f]{40})(?:\s+#.*)?\s*$/;
 const TAGGED_USES = /^[+-](\s*(?:-\s+)?uses:\s*)([^\s#@]+)@(v\d+(?:\.\d+){0,2})(?:\s+#.*)?\s*$/;
 // https://github.com/melodic-software/architecture/blob/main/docs/owner-decisions.md?plain=1#L351
-export const VENDOR_ACTION_OWNERS = Object.freeze(["actions", "github", "dependabot", "microsoft", "azure", "anthropics", "openai"]);
+export const VENDOR_ACTION_OWNERS = Object.freeze([
+  "actions",
+  "github",
+  "dependabot",
+  "microsoft",
+  "azure",
+  "anthropics",
+  "openai",
+]);
 const isVendorAction = (path) => VENDOR_ACTION_OWNERS.includes(path.split("/")[0].toLowerCase());
 
 function appendPatchLine(line, current, where) {
@@ -179,7 +221,11 @@ function pinSwapPairRefusal(before, after, where) {
   if (!USES_LINE.test(before) || !USES_LINE.test(after)) return `${where}:not-a-uses-line`;
   const pinned = [PINNED_USES.exec(before), PINNED_USES.exec(after)];
   const tagged = [TAGGED_USES.exec(before), TAGGED_USES.exec(after)];
-  const pair = pinned.every(Boolean) ? pinned : tagged.every((m) => m && isVendorAction(m[2])) ? tagged : null;
+  const pair = pinned.every(Boolean)
+    ? pinned
+    : tagged.every((m) => m && isVendorAction(m[2]))
+      ? tagged
+      : null;
   if (!pair) return `${where}:not-a-full-sha-or-vendor-tag`;
   const [[, oldKey, oldPath], [, newKey, newPath]] = pair;
   return oldKey !== newKey || oldPath !== newPath ? `${where}:action-changed` : null;
@@ -197,9 +243,13 @@ function pinSwapBlockRefusal({ removed, added }, where) {
 export function pinSwapRefusal(files) {
   const isWorkflow = (path) => /^\.github\/workflows\//i.test(path) || ACTION.test(path);
   for (const file of files) {
-    const where = [file.filename, file.previous_filename].filter(Boolean).map(String).find(isWorkflow);
+    const where = [file.filename, file.previous_filename]
+      .filter(Boolean)
+      .map(String)
+      .find(isWorkflow);
     if (!where) continue;
-    if (!["modified", "renamed"].includes(file.status) || typeof file.patch !== "string") return `${where}:not-a-modification`;
+    if (!["modified", "renamed"].includes(file.status) || typeof file.patch !== "string")
+      return `${where}:not-a-modification`;
     const parsed = extractPatchBlocks(file.patch, where);
     if (parsed.error) return parsed.error;
     if (parsed.blocks.length === 0) return `${where}:no-pin-change`;
@@ -244,7 +294,9 @@ function applyConfigLine(state, line, pairs) {
 export function parseConfig(text) {
   const pairs = [];
   const state = { ecosystem: null, inDirs: false };
-  for (const line of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
+  for (const line of String(text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")) {
     applyConfigLine(state, line, pairs);
   }
   return pairs.length > 0 ? pairs : null;
@@ -291,7 +343,13 @@ export function inFixScope(path, config) {
   return (
     !/^\.github(\/|$)/i.test(text) &&
     Array.isArray(config) &&
-    config.some((pair) => Array.isArray(pair) && FIX_MANIFESTS[pair[0]]?.test(name) && typeof pair[1] === "string" && inDirectory(text, pair[1]))
+    config.some(
+      (pair) =>
+        Array.isArray(pair) &&
+        FIX_MANIFESTS[pair[0]]?.test(name) &&
+        typeof pair[1] === "string" &&
+        inDirectory(text, pair[1]),
+    )
   );
 }
 
@@ -310,13 +368,23 @@ export const isFixFile = (entry) => entry?.type === "blob" && entry.mode === FIX
 export const SKIP_MARKER = "[dependabot skip]";
 
 export const CDN_SYNC_TRAILER = "Lane-Activity: pr-unblock/review-dependency";
-export const cdnSyncSubject = (ref) => `Sync the CDN pins to the bumped manifest on ${ref} ${SKIP_MARKER}`;
+export const cdnSyncSubject = (ref) =>
+  `Sync the CDN pins to the bumped manifest on ${ref} ${SKIP_MARKER}`;
 const REF_SAFE = /^(?!.*[~^:?*[\\])[!-~]+$/;
 
 export function cdnSyncMessageRefusal(message, headRef) {
-  const lines = String(message ?? "").replace(/\n+$/, "").split("\n");
-  if (typeof headRef !== "string" || !REF_SAFE.test(headRef) || lines[0] !== cdnSyncSubject(headRef)) return "cdn-sync-message";
-  return lines.length === 3 && lines[1] === "" && lines[2] === CDN_SYNC_TRAILER ? null : "cdn-sync-trailer";
+  const lines = String(message ?? "")
+    .replace(/\n+$/, "")
+    .split("\n");
+  if (
+    typeof headRef !== "string" ||
+    !REF_SAFE.test(headRef) ||
+    lines[0] !== cdnSyncSubject(headRef)
+  )
+    return "cdn-sync-message";
+  return lines.length === 3 && lines[1] === "" && lines[2] === CDN_SYNC_TRAILER
+    ? null
+    : "cdn-sync-trailer";
 }
 
 function cdnSyncCommitHeaderRefusal(detail, appId, headRef) {
@@ -344,16 +412,25 @@ export async function cdnSyncRefusal(detail, appId, paths, entry, headRef) {
     const path = String(file?.filename ?? "");
     if (file?.status !== "modified" || file.previous_filename) return `cdn-sync-status:${path}`;
     if (!scope.has(path)) return `cdn-sync-scope:${path}`;
-    if (!isFixFile(await entry("before", path)) || !isFixFile(await entry("after", path))) return `cdn-sync-mode:${path}`;
+    if (!isFixFile(await entry("before", path)) || !isFixFile(await entry("after", path)))
+      return `cdn-sync-mode:${path}`;
   }
   return null;
 }
 
-const DEPENDENCY_SECTIONS = Object.freeze(["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"]);
-const RANGE_VERSION = /^v?([0-9]+|[xX*])(\.([0-9]+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
-const COMPARATOR = /^(\^|~|[<>]=?|=)?v?([0-9]+|[xX*])(\.([0-9]+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+const DEPENDENCY_SECTIONS = Object.freeze([
+  "dependencies",
+  "devDependencies",
+  "optionalDependencies",
+  "peerDependencies",
+]);
+const RANGE_VERSION =
+  /^v?([0-9]+|[xX*])(\.([0-9]+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+const COMPARATOR =
+  /^(\^|~|[<>]=?|=)?v?([0-9]+|[xX*])(\.([0-9]+|[xX*])){0,2}(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 export const NPM_REGISTRY_TARBALL = "https://registry.npmjs.org/";
-const REQUIREMENT = /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?==[0-9][0-9A-Za-z.+!-]*([ \t]*;[ \t]*[A-Za-z0-9_.'"<>=!~ ()]+?)?([ \t]+\\)?$/;
+const REQUIREMENT =
+  /^[A-Za-z0-9]([A-Za-z0-9._-]*[A-Za-z0-9])?(\[[A-Za-z0-9._,-]+\])?==[0-9][0-9A-Za-z.+!-]*([ \t]*;[ \t]*[A-Za-z0-9_.'"<>=!~ ()]+?)?([ \t]+\\)?$/;
 const HASH_LINE = /^[ \t]+--hash=sha256:[0-9a-f]{64}([ \t]+\\)?$/;
 const BLANK_OR_COMMENT = /^[ \t]*(#.*)?$/;
 
@@ -363,11 +440,14 @@ export function isSemverRange(value) {
   return value.split("||").every((part) => {
     const set = part.trim();
     const hyphen = /^(\S+) - (\S+)$/.exec(set);
-    if (hyphen) return [hyphen[1], hyphen[2]].every((v) => RANGE_VERSION.test(v) && !WILD_MAJOR.test(v));
+    if (hyphen)
+      return [hyphen[1], hyphen[2]].every((v) => RANGE_VERSION.test(v) && !WILD_MAJOR.test(v));
     const comparators = set.split(/\s+/);
     return (
       set !== "" &&
-      comparators.every((comparator) => COMPARATOR.test(comparator) && !WILD_MAJOR.test(comparator)) &&
+      comparators.every(
+        (comparator) => COMPARATOR.test(comparator) && !WILD_MAJOR.test(comparator),
+      ) &&
       !comparators.every((comparator) => /^>/.test(comparator))
     );
   });
@@ -398,7 +478,8 @@ function dependencySectionRefusal(key, was, is) {
   const names = Object.keys(was).sort();
   if (canonical(names) !== canonical(Object.keys(is).sort())) return `package-json-entries:${key}`;
   for (const name of names) {
-    if (canonical(was[name]) !== canonical(is[name]) && !isSemverRange(is[name])) return `package-json-range:${key}:${name}`;
+    if (canonical(was[name]) !== canonical(is[name]) && !isSemverRange(is[name]))
+      return `package-json-range:${key}:${name}`;
   }
   return null;
 }
@@ -418,7 +499,8 @@ export function packageJsonRefusal(before, after) {
   return null;
 }
 
-const LOCK_KEY = /^(?:node_modules\/(?:@[^/]+\/)?[^/@][^/]*\/)*node_modules\/((?:@[^/]+\/)?[^/@][^/]*)$/;
+const LOCK_KEY =
+  /^(?:node_modules\/(?:@[^/]+\/)?[^/@][^/]*\/)*node_modules\/((?:@[^/]+\/)?[^/@][^/]*)$/;
 const PACKAGE_NAME = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/;
 const LOCK_VERSION = /^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$/;
 const INTEGRITY = /^sha512-[A-Za-z0-9+/]+={0,2}$/;
@@ -426,14 +508,21 @@ const INTEGRITY = /^sha512-[A-Za-z0-9+/]+={0,2}$/;
 function lockEntryRefusal(key, entry, was) {
   const at = LOCK_KEY.exec(key);
   if (!at || !isObject(entry)) return `lock-key:${key}`;
-  if (canonical(isObject(was) ? was.name : undefined) !== canonical(entry.name)) return `lock-name:${key}`;
+  if (canonical(isObject(was) ? was.name : undefined) !== canonical(entry.name))
+    return `lock-name:${key}`;
   const name = entry.name ?? at[1];
-  if (typeof name !== "string" || !PACKAGE_NAME.test(name) || typeof entry.version !== "string" || !LOCK_VERSION.test(entry.version)) {
+  if (
+    typeof name !== "string" ||
+    !PACKAGE_NAME.test(name) ||
+    typeof entry.version !== "string" ||
+    !LOCK_VERSION.test(entry.version)
+  ) {
     return `lock-entry:${key}`;
   }
   const tarball = `${NPM_REGISTRY_TARBALL}${name}/-/${basename(name)}-${entry.version}.tgz`;
   if (entry.link !== undefined || entry.resolved !== tarball) return `lock-resolved:${key}`;
-  if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity)) return `lock-integrity:${key}`;
+  if (typeof entry.integrity !== "string" || !INTEGRITY.test(entry.integrity))
+    return `lock-integrity:${key}`;
   return null;
 }
 
@@ -442,7 +531,11 @@ function hasForeignResolvedUrl(root) {
   while (stack.length) {
     const node = stack.pop();
     for (const [key, value] of Object.entries(node)) {
-      if (key === "resolved" && !(typeof value === "string" && value.startsWith(NPM_REGISTRY_TARBALL))) return true;
+      if (
+        key === "resolved" &&
+        !(typeof value === "string" && value.startsWith(NPM_REGISTRY_TARBALL))
+      )
+        return true;
       if (value !== null && typeof value === "object") stack.push(value);
     }
   }
@@ -455,14 +548,19 @@ export function lockRefusal(before, after) {
   if (!old || !now) return "lock-unreadable";
   if (!isObject(old.packages) || !isObject(now.packages)) return "lock-packages";
   const keys = Object.keys(now.packages).sort();
-  if (canonical(keys) !== canonical(Object.keys(old.packages).sort())) return "lock-packages-changed";
+  if (canonical(keys) !== canonical(Object.keys(old.packages).sort()))
+    return "lock-packages-changed";
   for (const key of keys) {
     const why = key === "" ? null : lockEntryRefusal(key, now.packages[key], old.packages[key]);
     if (why) return why;
   }
   if (hasForeignResolvedUrl(now)) return "lock-resolved";
   for (const name of keys) {
-    if (Object.is(old.packages[name]?.hasInstallScript, true) !== Object.is(now.packages[name]?.hasInstallScript, true)) return `lock-install-script:${name}`;
+    if (
+      Object.is(old.packages[name]?.hasInstallScript, true) !==
+      Object.is(now.packages[name]?.hasInstallScript, true)
+    )
+      return `lock-install-script:${name}`;
   }
   return null;
 }
@@ -537,10 +635,13 @@ export function requirementsRefusal(before, after) {
       continue;
     }
     const text = line.replace(/\r$/, "");
-    if (!BLANK_OR_COMMENT.test(text) && !REQUIREMENT.test(text) && !HASH_LINE.test(text)) return "requirements-line";
+    if (!BLANK_OR_COMMENT.test(text) && !REQUIREMENT.test(text) && !HASH_LINE.test(text))
+      return "requirements-line";
     if (REQUIREMENT.test(text)) added.push(projectOf(text));
   }
-  const removed = new Set([...kept].filter(([, count]) => count > 0).map(([line]) => projectOf(line.replace(/\r$/, ""))));
+  const removed = new Set(
+    [...kept].filter(([, count]) => count > 0).map(([line]) => projectOf(line.replace(/\r$/, ""))),
+  );
   const fresh = added.find((name) => !removed.has(name));
   if (fresh !== undefined) return `requirements-new-package:${fresh}`;
   return requirementChange(requirementHashes(before), requirementHashes(after));
@@ -550,7 +651,8 @@ export function fixContentRefusal(path, before, after) {
   const text = String(path ?? "");
   const name = basename(text);
   if (name === "package.json") return packageJsonRefusal(before, after);
-  if (name === "package-lock.json" || name === "npm-shrinkwrap.json") return lockRefusal(before, after);
+  if (name === "package-lock.json" || name === "npm-shrinkwrap.json")
+    return lockRefusal(before, after);
   if (FIX_MANIFESTS.pip.test(name)) return requirementsRefusal(before, after);
   return "content-unchecked";
 }
@@ -587,13 +689,17 @@ export function usesOnly(patch) {
 export function contentReason(files, config, extra = new Set()) {
   const pairs = config ?? [];
   for (const file of files) {
-    const paths = [...new Set([file.filename, file.previous_filename].filter(Boolean).map(String))].sort();
+    const paths = [
+      ...new Set([file.filename, file.previous_filename].filter(Boolean).map(String)),
+    ].sort();
     for (const path of paths) {
       if (extra.has(path)) {
         continue;
       }
       const name = basename(path);
-      const manifest = pairs.some(([eco, folder]) => MANIFESTS[eco]?.test(name) && inDirectory(path, folder));
+      const manifest = pairs.some(
+        ([eco, folder]) => MANIFESTS[eco]?.test(name) && inDirectory(path, folder),
+      );
       if (!manifest && !(actionsFile(path, pairs) && usesOnly(file.patch))) {
         return `dependabot-content:${path}`;
       }
@@ -602,7 +708,13 @@ export function contentReason(files, config, extra = new Set()) {
   return null;
 }
 
-export function contentStep({ commits = [], commitFiles = () => null, files, config, changedFiles }) {
+export function contentStep({
+  commits = [],
+  commitFiles = () => null,
+  files,
+  config,
+  changedFiles,
+}) {
   const extra = new Set();
   for (const item of commits) {
     if (isDependabotCommit(item)) {
@@ -629,22 +741,37 @@ export function contentStep({ commits = [], commitFiles = () => null, files, con
 }
 
 export const STANDARDS_POLICY_PATH = "components/dependabot-policy/policy.json";
-export const policyPath = (env, fallback) => (env.STANDARDS_DIR ? `${env.STANDARDS_DIR}/${STANDARDS_POLICY_PATH}` : fallback);
+export const policyPath = (env, fallback) =>
+  env.STANDARDS_DIR ? `${env.STANDARDS_DIR}/${STANDARDS_POLICY_PATH}` : fallback;
 export const POLICY_UNREADABLE = "dependabot-policy-unreadable";
 const BRANCH_ECOSYSTEMS = Object.freeze({ npm_and_yarn: "npm", github_actions: "github-actions" });
 const REVIEW_ONLY_KEYS = ["repository", "ecosystem", "directory", "dependency", "control"];
 
 function entryCovers(entry, path) {
-  return inDirectory(path, entry.directory) || (entry.ecosystem === "github-actions" && actionsFile(path, [[entry.ecosystem, entry.directory]]));
+  return (
+    inDirectory(path, entry.directory) ||
+    (entry.ecosystem === "github-actions" &&
+      actionsFile(path, [[entry.ecosystem, entry.directory]]))
+  );
 }
 
 export function reviewOnly(policy, repository, headRef, updates, paths) {
   const entries = policy?.autoMerge?.reviewOnly;
-  if (!Array.isArray(entries) || !entries.every((e) => e !== null && typeof e === "object" && REVIEW_ONLY_KEYS.every((k) => typeof e[k] === "string"))) {
+  if (
+    !Array.isArray(entries) ||
+    !entries.every(
+      (e) =>
+        e !== null &&
+        typeof e === "object" &&
+        REVIEW_ONLY_KEYS.every((k) => typeof e[k] === "string"),
+    )
+  ) {
     return { reasons: [POLICY_UNREADABLE], entries: [] };
   }
   const segment = ECOSYSTEM.exec(String(headRef ?? ""))?.[1] ?? "";
-  const ecosystem = Object.hasOwn(BRANCH_ECOSYSTEMS, segment) ? BRANCH_ECOSYSTEMS[segment] : segment;
+  const ecosystem = Object.hasOwn(BRANCH_ECOSYSTEMS, segment)
+    ? BRANCH_ECOSYSTEMS[segment]
+    : segment;
   const names = new Set(updates.map((u) => u.name));
   const reasons = [];
   const matched = [];
@@ -680,7 +807,8 @@ function collectCommitMetadata(commits) {
       const jump = subjectJump(message, u);
       return { ...u, major: jump && isMajor(...jump), firstMajor: jump && isFirstMajor(...jump) };
     };
-    for (const u of parseMetadata(message) ?? []) metadata.push(u.major === null ? resolveMajor(u) : u);
+    for (const u of parseMetadata(message) ?? [])
+      metadata.push(u.major === null ? resolveMajor(u) : u);
   }
   return metadata;
 }
@@ -694,7 +822,11 @@ function resolveUpdates(metadata, titled, reasons) {
   if (metadata.length && titled?.length) {
     const byName = new Map(titled.map((u) => [u.name, u.major]));
     const names = new Set(metadata.map((u) => u.name));
-    if (names.size !== byName.size || [...names].some((name) => !byName.has(name)) || metadata.some((u) => byName.get(u.name) !== u.major)) {
+    if (
+      names.size !== byName.size ||
+      [...names].some((name) => !byName.has(name)) ||
+      metadata.some((u) => byName.get(u.name) !== u.major)
+    ) {
       reasons.push("sources-disagree");
     }
   }
@@ -705,7 +837,11 @@ function appendUpdateReasons(updates, ecosystem, own, reasons) {
   for (const update of updates) {
     if (update.major === null) reasons.push(`unparsed-version:${update.name}`);
     else if (update.major) reasons.push(`major:${update.name}`);
-    if (ecosystem === "github_actions" && !own && !ACTIONS_PUBLISHERS.includes(update.name.split("/")[0])) {
+    if (
+      ecosystem === "github_actions" &&
+      !own &&
+      !ACTIONS_PUBLISHERS.includes(update.name.split("/")[0])
+    ) {
       reasons.push(`publisher:${update.name}`);
     }
   }
@@ -734,13 +870,17 @@ export function classify(pr) {
   let updates = resolveUpdates(metadata, titled, reasons);
   const own = allOwn(updates, ownGlobs(pr.policy));
   if (own) {
-    updates = updates.map((u) => (u.major && Object.is(u.firstMajor, false) ? { ...u, major: false } : u));
+    updates = updates.map((u) =>
+      u.major && Object.is(u.firstMajor, false) ? { ...u, major: false } : u,
+    );
   }
   appendUpdateReasons(updates, ecosystem, own, reasons);
   if (RED.has(pr.ciStatus)) reasons.push("ci-status-red");
   appendFileReasons(pr, reasons);
   const whole = Array.isArray(pr.files) && pr.config != null && pr.changedFiles === pr.files.length;
-  const paths = whole ? pr.files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean).map(String)) : null;
+  const paths = whole
+    ? pr.files.flatMap((f) => [f.filename, f.previous_filename].filter(Boolean).map(String))
+    : null;
   const listed = reviewOnly(pr.policy ?? null, pr.repository ?? "", pr.headRef, updates, paths);
   reasons.push(...listed.reasons);
   return {

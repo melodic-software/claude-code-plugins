@@ -49,16 +49,16 @@ else
   fail "discover should list shared across 3 plugins: $out"
 fi
 
-if ! grep -q 'solo' <<<"$out"; then
-  ok "single-owner leaf name is not reported"
-else
+if grep -q 'solo' <<<"$out"; then
   fail "solo should not be reported as a collision: $out"
+else
+  ok "single-owner leaf name is not reported"
 fi
 
-if ! grep -q 'not-a-skill' <<<"$out"; then
-  ok "directory without SKILL.md is not counted"
-else
+if grep -q 'not-a-skill' <<<"$out"; then
   fail "not-a-skill should be ignored: $out"
+else
+  ok "directory without SKILL.md is not counted"
 fi
 
 expect_check "unregistered collision fails --check" '' 1 'is not registered'

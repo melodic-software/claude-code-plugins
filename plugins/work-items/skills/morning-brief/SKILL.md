@@ -30,7 +30,7 @@ Arguments: `$ARGUMENTS`
 
 Collapses the operator's daily GitHub + Azure status queries into one read-only snapshot for the current repo.
 
-- **Read-only:** runs only `gh` and `az` read queries; never mutates labels, comments, issues, PRs, or billing/budget/plan/Azure settings. Local writes are limited to three cutoff stamps under `${CLAUDE_PLUGIN_DATA}` (stranded-findings bookmark, `landed_at`, `agent_decided_at`), page temp files, and optional precision `--save-snapshot`. Runs locally with the operator's `gh`/`az` logins; never in CI.
+- **Read-only:** runs only `gh` and `az` read queries; never mutates labels, comments, issues, PRs, or billing/budget/plan/Azure settings. Local writes are limited to two cutoff stamps under `${CLAUDE_PLUGIN_DATA}` (stranded-findings bookmark, `landed_at`), page temp files, and optional precision `--save-snapshot`. Runs locally with the operator's `gh`/`az` logins; never in CI.
 - **GitHub-only declared-provider surface:** calls `gh`/`az` directly rather than the tracker seam (`docs/review/skills-and-agents.md`).
 
 ## Run it

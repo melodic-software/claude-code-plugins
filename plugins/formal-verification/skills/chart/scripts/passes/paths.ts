@@ -6,12 +6,12 @@ import {
   must,
   type PathStep,
   type Rule,
-  stateKey,
   type Step,
+  stateKey,
   type Trace,
   type TraceState,
-  valuesOf,
   type Vars,
+  valuesOf,
 } from "../ir.ts";
 
 export function pathGraph(names: string[]) {

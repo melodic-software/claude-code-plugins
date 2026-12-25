@@ -195,7 +195,7 @@ test("escalates protected files and truncated file lists for regular PRs", () =>
   const protectedPr = classifyMergeQueueEjection(
     regularSnapshot({
       pullRequest: {
-        files: [".github/workflows/pr-require-checks.yml", "docs/conventions/pr-pipeline.yaml"],
+        files: [".github/workflows/pr-require-checks.yml", "config/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"],
       },
     }),
     DEFAULT_MERGE_QUEUE_POLICY,
@@ -205,6 +205,7 @@ test("escalates protected files and truncated file lists for regular PRs", () =>
     assert.equal(protectedPr.reason, "protected-files");
     assert.deepEqual(protectedPr.protectedFiles, [
       ".github/workflows/pr-require-checks.yml",
+      "config/pr-pipeline.yaml",
       "docs/conventions/pr-pipeline.yaml",
     ]);
   }

@@ -6,7 +6,12 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { readRecordedEcosystems, toRelPosixPath } from "./stage1-lib.mjs";
-import { assertValidCandidateHandoff, createFixtureDir, scriptRunner, snapshotTree } from "./stage1-test-helpers.mjs";
+import {
+  assertValidCandidateHandoff,
+  createFixtureDir,
+  scriptRunner,
+  snapshotTree,
+} from "./stage1-test-helpers.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -72,13 +77,7 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
         "FEATURE_SEARCH_KILL_SWITCH=true",
       ].join("\n"),
     );
-    fx.write(
-      ".env",
-      [
-        `ACTIVE_DB_URL=${SECRET_A}`,
-        `DEAD_SECRET_TOKEN=${SECRET_B}`,
-      ].join("\n"),
-    );
+    fx.write(".env", [`ACTIVE_DB_URL=${SECRET_A}`, `DEAD_SECRET_TOKEN=${SECRET_B}`].join("\n"));
     fx.write(
       "config.schema.json",
       JSON.stringify(
@@ -130,10 +129,7 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
     );
     fx.write(
       "src/helpers.test.js",
-      [
-        'import { testOnlyHelper } from "./helpers.js";',
-        "testOnlyHelper();",
-      ].join("\n"),
+      ['import { testOnlyHelper } from "./helpers.js";', "testOnlyHelper();"].join("\n"),
     );
 
     const before = snapshotTree(fx.dir);
@@ -141,7 +137,10 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
     const elapsedMs = performance.now() - startedMs;
     assert.equal(res.status, 0, res.stderr);
-    assert.ok(elapsedMs < 5000, `disconnected CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`);
+    assert.ok(
+      elapsedMs < 5000,
+      `disconnected CLI must complete in < 5s (took ${Math.round(elapsedMs)}ms)`,
+    );
 
     assert.ok(!res.stdout.includes(SECRET_A), "must never leak secret value A");
     assert.ok(!res.stdout.includes(SECRET_B), "must never leak secret value B");
@@ -150,7 +149,10 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
 
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
-    assert.ok(env.elapsed_ms < 5000, `disconnected envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`);
+    assert.ok(
+      env.elapsed_ms < 5000,
+      `disconnected envelope elapsed_ms must be < 5000 (got ${env.elapsed_ms})`,
+    );
     assert.equal(env.status, "ok");
 
     const ids = new Set(env.candidates.map((c) => c.id));
@@ -159,7 +161,9 @@ test("disconnected detects dark flags, permanently-on stale flags (excluding ops
     assert.ok(ids.has("disconnected:unreferenced-export:src/pdf.js:orphanExporter"));
     assert.ok(ids.has("disconnected:unreferenced-export:src/helpers.js:testOnlyHelper"));
     assert.ok(!ids.has("disconnected:unreferenced-export:src/helpers.js:activeHelper"));
-    const testOnlyCand = env.candidates.find((c) => c.id === "disconnected:unreferenced-export:src/helpers.js:testOnlyHelper");
+    const testOnlyCand = env.candidates.find(
+      (c) => c.id === "disconnected:unreferenced-export:src/helpers.js:testOnlyHelper",
+    );
     assert.match(testOnlyCand.summary, /only referenced by tests/);
 
     assert.ok(ids.has("disconnected:unread-table:audit_log"));
@@ -236,7 +240,10 @@ test("disconnected flushes multiple object-valued flags inside a flags: section 
         "    rollout: 100",
       ].join("\n"),
     );
-    fx.write("src/app.js", "export function run(flags) { return flags.first && flags.second && flags.third; }\n");
+    fx.write(
+      "src/app.js",
+      "export function run(flags) { return flags.first && flags.second && flags.third; }\n",
+    );
 
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
     assert.equal(res.status, 0, res.stderr);
@@ -245,7 +252,10 @@ test("disconnected flushes multiple object-valued flags inside a flags: section 
     const ids = new Set(env.candidates.map((c) => c.id));
     assert.ok(ids.has("disconnected:dark-flag:first"), "expected dark-flag candidate for first");
     assert.ok(!ids.has("disconnected:stale-on-flag:second"), "kill_switch second must be excluded");
-    assert.ok(ids.has("disconnected:stale-on-flag:third"), "expected stale-on-flag candidate for third");
+    assert.ok(
+      ids.has("disconnected:stale-on-flag:third"),
+      "expected stale-on-flag candidate for third",
+    );
   } finally {
     fx.cleanup();
   }
@@ -273,7 +283,10 @@ test("disconnected honors non-code env readers, skips third-party compose image 
     fx.write(".env", `DB_PASSWORD=${SECRET_DB}\n`);
     fx.write(".env.example", "DATABASE_URL=postgres://localhost/db\nTRULY_DEAD_ENV_KEY=1\n");
     fx.write("src/types.ts", "export interface Foo { id: string; }\n");
-    fx.write("src/consumer.ts", 'import type { Foo } from "./types.ts";\nexport function useFoo(x: Foo) { return x.id; }\n');
+    fx.write(
+      "src/consumer.ts",
+      'import type { Foo } from "./types.ts";\nexport function useFoo(x: Foo) { return x.id; }\n',
+    );
     fx.write("src/gen.ts", "// @generated\nexport const generatedUnusedValue = 1;\n");
 
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
@@ -283,13 +296,28 @@ test("disconnected honors non-code env readers, skips third-party compose image 
     assertValidCandidateHandoff(env);
     const ids = new Set(env.candidates.map((c) => c.id));
 
-    assert.ok(!ids.has("disconnected:dead-config-key:POSTGRES_PASSWORD"), "third-party image compose env must be skipped");
-    assert.ok(!ids.has("disconnected:dead-config-key:DB_PASSWORD"), "compose ${DB_PASSWORD} interpolation must count as read");
-    assert.ok(!ids.has("disconnected:dead-config-key:DATABASE_URL"), "prisma env() read must count as read");
+    assert.ok(
+      !ids.has("disconnected:dead-config-key:POSTGRES_PASSWORD"),
+      "third-party image compose env must be skipped",
+    );
+    assert.ok(
+      !ids.has("disconnected:dead-config-key:DB_PASSWORD"),
+      "compose ${DB_PASSWORD} interpolation must count as read",
+    );
+    assert.ok(
+      !ids.has("disconnected:dead-config-key:DATABASE_URL"),
+      "prisma env() read must count as read",
+    );
     assert.ok(ids.has("disconnected:dead-config-key:TRULY_DEAD_ENV_KEY"));
     assert.ok(ids.has("disconnected:dead-config-key:DEAD_APP_COMPOSE_KEY"));
-    assert.ok(!ids.has("disconnected:unused-import:src/consumer.ts:type"), "import type must not treat type as identifier");
-    assert.ok(!ids.has("disconnected:unreferenced-export:src/gen.ts:generatedUnusedValue"), "// @generated file must be skipped");
+    assert.ok(
+      !ids.has("disconnected:unused-import:src/consumer.ts:type"),
+      "import type must not treat type as identifier",
+    );
+    assert.ok(
+      !ids.has("disconnected:unreferenced-export:src/gen.ts:generatedUnusedValue"),
+      "// @generated file must be skipped",
+    );
 
     assert.equal(toRelPosixPath(fx.dir, join(fx.dir, "..env")), "..env");
     assert.throws(() => toRelPosixPath(fx.dir, join(fx.dir, "..", "outside")));
@@ -339,14 +367,38 @@ test("disconnected ignores inner lines of multi-line quoted .env values and leak
     const res = runCli(["--repo", fx.dir, "--json", "--unattended"]);
     assert.equal(res.status, 0, res.stderr);
     const combined = `${res.stdout}\n${res.stderr}`;
-    assert.ok(!combined.includes(BASE64_TAIL), "must never leak base64 tail from multi-line double-quoted .env value");
-    assert.ok(!combined.includes(SHORT_ENTRY_TAIL), "must never leak padded tail under short key AB");
-    assert.ok(!combined.includes(DOTTED_INNER_NAME), "must never leak inner declaration under dotted key app.note");
-    assert.ok(!combined.includes(BACKTICK_TAIL), "must never leak padded tail from backtick-quoted .env value");
-    assert.ok(!combined.includes(BACKTICK_INNER), "must never leak inner KEY= from backtick-quoted .env value");
-    assert.ok(!combined.includes(INNER_SECRET_KEY), "must never emit inner KEY= inside multi-line quoted .env value");
-    assert.ok(!combined.includes(INNER_SECRET_VAL), "must never leak inner value from multi-line quoted .env value");
-    assert.ok(!combined.includes(SINGLE_TAIL), "must never leak tail from multi-line single-quoted .env value");
+    assert.ok(
+      !combined.includes(BASE64_TAIL),
+      "must never leak base64 tail from multi-line double-quoted .env value",
+    );
+    assert.ok(
+      !combined.includes(SHORT_ENTRY_TAIL),
+      "must never leak padded tail under short key AB",
+    );
+    assert.ok(
+      !combined.includes(DOTTED_INNER_NAME),
+      "must never leak inner declaration under dotted key app.note",
+    );
+    assert.ok(
+      !combined.includes(BACKTICK_TAIL),
+      "must never leak padded tail from backtick-quoted .env value",
+    );
+    assert.ok(
+      !combined.includes(BACKTICK_INNER),
+      "must never leak inner KEY= from backtick-quoted .env value",
+    );
+    assert.ok(
+      !combined.includes(INNER_SECRET_KEY),
+      "must never emit inner KEY= inside multi-line quoted .env value",
+    );
+    assert.ok(
+      !combined.includes(INNER_SECRET_VAL),
+      "must never leak inner value from multi-line quoted .env value",
+    );
+    assert.ok(
+      !combined.includes(SINGLE_TAIL),
+      "must never leak tail from multi-line single-quoted .env value",
+    );
 
     const env = JSON.parse(res.stdout);
     assertValidCandidateHandoff(env);
@@ -383,7 +435,10 @@ test("disconnected ignores ASP.NET framework appsettings sections, supports $ im
         2,
       ),
     );
-    fx.write("src/s.js", "export const user$ = { id: 1 };\nexport function handler() { return 1; }\n");
+    fx.write(
+      "src/s.js",
+      "export const user$ = { id: 1 };\nexport function handler() { return 1; }\n",
+    );
     fx.write(
       "src/routes.js",
       [
@@ -392,7 +447,7 @@ test("disconnected ignores ASP.NET framework appsettings sections, supports $ im
         "export function wire(app) {",
         '  app.get("/api/*", handler); /** route docs */',
         '  const cdn = "//cdn.example.com/";',
-        '  return $(user$) + cdn;',
+        "  return $(user$) + cdn;",
         "}",
       ].join("\n"),
     );
@@ -424,8 +479,14 @@ test("disconnected ignores ASP.NET framework appsettings sections, supports $ im
 test("disconnected resolves non-identifier config keys and imports used on either side, and skips a kill switch", () => {
   const fx = createFixtureDir("disconnected-reads-");
   try {
-    fx.write("config.example.json", '{\n  "read-key": 1,\n  "dead-key": 2,\n  "test-key": 3,\n  "plainDead": 4\n}\n');
-    fx.write("src/index.js", 'const early = before;\nimport { before, after, never } from "./x.js";\nuse(after, cfg["read-key"]);\n');
+    fx.write(
+      "config.example.json",
+      '{\n  "read-key": 1,\n  "dead-key": 2,\n  "test-key": 3,\n  "plainDead": 4\n}\n',
+    );
+    fx.write(
+      "src/index.js",
+      'const early = before;\nimport { before, after, never } from "./x.js";\nuse(after, cfg["read-key"]);\n',
+    );
     fx.write("src/index.test.js", 'cfg["test-key"];\n');
     fx.write("tool.py", "early = first\nfrom m import first, second, unused\nprint(second)\n");
     fx.write("flags.json", '{\n  "opsKillSwitch": true,\n  "oldFlag": true\n}\n');
@@ -445,7 +506,10 @@ test("disconnected resolves non-identifier config keys and imports used on eithe
   }
 
   const badMax = runCli(["--max-files", "0"]);
-  assert.deepEqual([badMax.status, badMax.stderr], [2, 'error: --max-files "0" must be an integer between 1 and 50000\n']);
+  assert.deepEqual(
+    [badMax.status, badMax.stderr],
+    [2, 'error: --max-files "0" must be an integer between 1 and 50000\n'],
+  );
   const noNow = runCli(["--now", "2026-01-01"]);
   assert.deepEqual([noNow.status, noNow.stderr], [2, 'error: unknown argument "--now"\n']);
 });
@@ -457,13 +521,21 @@ test("readRecordedEcosystems names each ecosystem once, whichever layers record 
     for (const name of ["python.yaml", "python.local.yaml", "bash.yaml", "copied.org.yaml"]) {
       fx.write(`docs/conventions/ecosystems/${name}`, 'globs: ["*"]\n');
     }
-    for (const [name, glob] of [["python", "*.py"], ["go", "*.go"], ["rust", "*.rs"]]) {
+    for (const [name, glob] of [
+      ["python", "*.py"],
+      ["go", "*.go"],
+      ["rust", "*.rs"],
+    ]) {
       standards.write(`docs/conventions/ecosystems/${name}.org.yaml`, `globs: ["${glob}"]\n`);
     }
     fx.write("docs/conventions/source-control.yaml", "standards_repository: acme/standards\n");
     fx.write("main.go", "package main\n");
     const git = (dir, ...args) => {
-      const done = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args], { encoding: "utf8" });
+      const done = spawnSync(
+        "git",
+        ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", ...args],
+        { encoding: "utf8" },
+      );
       assert.equal(done.status, 0, done.stderr);
     };
     for (const dir of [fx.dir, standards.dir]) {
@@ -480,7 +552,14 @@ test("readRecordedEcosystems names each ecosystem once, whichever layers record 
     ]);
     fx.write(
       "automation.json",
-      JSON.stringify({ conventions: { ecosystems: { python: { "check-cmd": "ruff check" }, rust: { "check-cmd": "cargo clippy" } } } }),
+      JSON.stringify({
+        conventions: {
+          ecosystems: {
+            python: { "check-cmd": "ruff check" },
+            rust: { "check-cmd": "cargo clippy" },
+          },
+        },
+      }),
     );
     assert.deepEqual(readRecordedEcosystems(fx.dir), [
       { ecosystem: "bash", rel: "docs/conventions/ecosystems/bash.yaml" },
@@ -495,7 +574,9 @@ test("readRecordedEcosystems names each ecosystem once, whichever layers record 
   }
 });
 
-test("each ending of the organization record reader but 0 and 3 is named, with the fix", { skip: process.platform === "win32" && "a stub needs a POSIX PATH" }, () => {
+test("each ending of the organization record reader but 0 and 3 is named, with the fix", {
+  skip: process.platform === "win32" && "a stub needs a POSIX PATH",
+}, () => {
   const fx = createFixtureDir("reader's endings-");
   const stub = createFixtureDir("stub-bash-");
   const { PATH } = process.env;
@@ -503,14 +584,27 @@ test("each ending of the organization record reader but 0 and 3 is named, with t
     stub.write("bash", '#!/bin/sh\necho stub >&2\neval "$STUB_ENDING"\n');
     chmodSync(join(stub.dir, "bash"), 0o755);
     process.env.PATH = `${stub.dir}:${PATH}`;
-    const cause = (name) => `note: the organization's records were not read, so this report lacks them: bash ended with ${name}: stub. Fix: make this command exit 0 or 3: bash `;
-    const endings = { "exit 0": "", "exit 3": "", "exit 4": "note: stub\n", "exit 1": cause(1), "exit 2": cause(2), "exit 127": cause(127), "kill -9 $$": cause("SIGKILL") };
+    const cause = (name) =>
+      `note: the organization's records were not read, so this report lacks them: bash ended with ${name}: stub. Fix: make this command exit 0 or 3: bash `;
+    const endings = {
+      "exit 0": "",
+      "exit 3": "",
+      "exit 4": "note: stub\n",
+      "exit 1": cause(1),
+      "exit 2": cause(2),
+      "exit 127": cause(127),
+      "kill -9 $$": cause("SIGKILL"),
+    };
     for (const [ending, note] of Object.entries(endings)) {
       process.env.STUB_ENDING = ending;
       const { status, stderr } = runCli(["--repo", fx.dir, "--json", "--unattended"]);
       assert.equal(status, 0, stderr);
       assert.ok(note ? stderr.includes(note) : stderr === "", `${ending}: ${stderr}`);
-      if (note.includes("make this command")) assert.ok(stderr.includes(` --root '${realpathSync(fx.dir).replaceAll("'", "'\\''")}'`), stderr);
+      if (note.includes("make this command"))
+        assert.ok(
+          stderr.includes(` --root '${realpathSync(fx.dir).replaceAll("'", "'\\''")}'`),
+          stderr,
+        );
     }
   } finally {
     process.env.PATH = PATH;

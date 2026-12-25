@@ -64,7 +64,7 @@ found() { printf '%s|%s' "$rc" "$(grep -c '^src/app.py:2: comment outside the ne
 
 flat="$TMP/flat"
 mkdir "$flat"
-cp "$HERE/comment-lint.sh" "$PLUGIN"/lib/git-hooks/*.sh "$flat/"
+cp "$HERE/comment-lint.sh" "$PLUGIN"/lib/git-hooks/*.{sh,awk} "$flat/"
 while IFS= read -r asset; do
   cp "$PLUGIN/$asset" "$flat/"
 done < <(python3 -c 'import json, sys; print(*json.load(open(sys.argv[1]))["entries"][0]["assets"], sep="\n")' "$HERE/entries.json")

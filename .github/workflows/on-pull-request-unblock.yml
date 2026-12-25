@@ -79,7 +79,7 @@ jobs:
             /.github/capabilities/merge-queue/
             /.github/scripts/lib/
             /.github/scripts/pr-pipeline/
-            /docs/conventions/pr-pipeline.yaml
+            /config/pr-pipeline.yaml
             /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
@@ -104,7 +104,7 @@ jobs:
           WR_HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
           WR_PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number }}
           TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
-          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: .base/config/pr-pipeline.yaml
           BROKER_URL: ${{ vars.LANES_BROKER_URL }}
           BROKER_AUDIENCE: ${{ vars.LANES_BROKER_AUDIENCE }}
           TRACEPARENT: ${{ needs.verify-trigger.outputs.traceparent }}
@@ -171,7 +171,7 @@ jobs:
             /.github/capabilities/merge-queue/
             /.github/scripts/lib/
             /.github/scripts/pr-pipeline/dependabot-policy.mjs
-            /docs/conventions/pr-pipeline.yaml
+            /config/pr-pipeline.yaml
             /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
@@ -181,7 +181,7 @@ jobs:
       - name: Escalate pull request
         env:
           GH_TOKEN: ${{ github.token }}
-          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: .base/config/pr-pipeline.yaml
           ESCALATION_JSON: ${{ needs.resolve-unblock.outputs['escalation-json'] }}
           WR_RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: node .base/.github/capabilities/merge-queue/run-escalate-pr.ts
@@ -221,7 +221,7 @@ jobs:
             /.github/actions/log-api-budget/
             /.github/capabilities/merge-queue/
             /.github/scripts/lib/
-            /docs/conventions/pr-pipeline.yaml
+            /config/pr-pipeline.yaml
             /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
@@ -231,7 +231,7 @@ jobs:
       - name: Route owned branch ejection
         env:
           GH_TOKEN: ${{ github.token }}
-          PIPELINE_CONFIG_FILE: .base/docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: .base/config/pr-pipeline.yaml
           ROUTE_JSON: ${{ needs.resolve-unblock.outputs['route-json'] }}
           WR_RUN_URL: ${{ github.event.workflow_run.html_url }}
         run: node .base/.github/capabilities/merge-queue/run-route-release-blocker.ts

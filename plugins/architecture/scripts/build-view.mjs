@@ -2,12 +2,28 @@
 import { readFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { applyBranding } from "../lib/html-branding.mjs";
 import { escapeHtml } from "../lib/html-escape.mjs";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../lib/plugin-options.mjs";
-import { buildView, resolveViewDir, ViewBuildError, writeViewArtifact } from "../lib/view-builder.mjs";
+import {
+  managedSettingsFiles,
+  OptionsError,
+  readOperatorOptions,
+  resolveInstall,
+} from "../lib/plugin-options.mjs";
+import {
+  buildView,
+  resolveViewDir,
+  ViewBuildError,
+  writeViewArtifact,
+} from "../lib/view-builder.mjs";
 import { findRoot, resolveBranding } from "../lib/view-settings.mjs";
-import { DeepeningRecordError, parseDeepening, renderDeepening, validateDeepeningPage } from "./deepening-report.mjs";
+import {
+  DeepeningRecordError,
+  parseDeepening,
+  renderDeepening,
+  validateDeepeningPage,
+} from "./deepening-report.mjs";
 
 const PLUGIN_ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 
@@ -46,8 +62,13 @@ const readBrandingOption = (flagValue) => {
   }
   try {
     const install = resolveInstall(PLUGIN_ROOT);
-    const userSettings = install.userSettings ?? (env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, "settings.json") : null);
-    return readOperatorOptions({ ...install, userSettings }, managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+    const userSettings =
+      install.userSettings ??
+      (env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, "settings.json") : null);
+    return (
+      readOperatorOptions({ ...install, userSettings }, managedSettingsFiles(), ["branding"])
+        .branding?.value ?? null
+    );
   } catch (err) {
     if (err instanceof OptionsError) {
       console.error(`notice: branding userConfig: ${err.message}`);
@@ -79,15 +100,24 @@ class RecordError extends Error {}
 const rowOf = (kind, item) => {
   if (!isObject(item)) return { kind, name: show(item), fields: [] };
   const key = NAME_KEYS.find((candidate) => isText(item[candidate]) && item[candidate] !== "");
-  const name = isText(item.from) && isText(item.to) ? `${item.from} -> ${item.to}` : key ? item[key] : kind;
-  return { kind, name, fields: Object.entries(item).map(([field, value]) => `${field}: ${show(value)}`) };
+  const name =
+    isText(item.from) && isText(item.to) ? `${item.from} -> ${item.to}` : key ? item[key] : kind;
+  return {
+    kind,
+    name,
+    fields: Object.entries(item).map(([field, value]) => `${field}: ${show(value)}`),
+  };
 };
 
 const closureFrom = (record, start) => {
   const { nodes, edges } = record;
-  if (!Array.isArray(nodes) || !Array.isArray(edges)) throw new RecordError("--from needs a record with nodes and edges");
-  if (!nodes.some((node) => isObject(node) && node.id === start)) throw new RecordError(`no node ${start} in the record`);
-  const projects = new Set(nodes.filter((node) => isObject(node) && node.kind === "project").map((node) => node.id));
+  if (!Array.isArray(nodes) || !Array.isArray(edges))
+    throw new RecordError("--from needs a record with nodes and edges");
+  if (!nodes.some((node) => isObject(node) && node.id === start))
+    throw new RecordError(`no node ${start} in the record`);
+  const projects = new Set(
+    nodes.filter((node) => isObject(node) && node.kind === "project").map((node) => node.id),
+  );
   const seen = new Set([start]);
   for (let grew = true; grew; ) {
     grew = false;
@@ -105,7 +135,9 @@ const closureFrom = (record, start) => {
       }
     }
   }
-  const scalars = Object.entries(record).filter(([, value]) => value === null || typeof value !== "object");
+  const scalars = Object.entries(record).filter(
+    ([, value]) => value === null || typeof value !== "object",
+  );
   return {
     ...Object.fromEntries(scalars),
     nodes: nodes.filter((node) => isObject(node) && seen.has(node.id)),
@@ -144,8 +176,15 @@ const flagError = rest.length % 2 !== 0;
 for (let i = 0; i < rest.length; i += 2) {
   flags[rest[i]] = rest[i + 1];
 }
-if (flagError || !Object.hasOwn(TITLES, kind) || !flags["--record"] || Object.keys(flags).some((flag) => !ALLOWED_FLAGS.includes(flag))) {
-  console.error(`usage: build-view.mjs ${Object.keys(TITLES).join("|")} --record <record.json> [--from <node-id>] [--branding-option <json>] [--team-ref <ref>]`);
+if (
+  flagError ||
+  !Object.hasOwn(TITLES, kind) ||
+  !flags["--record"] ||
+  Object.keys(flags).some((flag) => !ALLOWED_FLAGS.includes(flag))
+) {
+  console.error(
+    `usage: build-view.mjs ${Object.keys(TITLES).join("|")} --record <record.json> [--from <node-id>] [--branding-option <json>] [--team-ref <ref>]`,
+  );
   process.exit(2);
 }
 
@@ -156,30 +195,49 @@ try {
   } catch (err) {
     throw err instanceof SyntaxError ? new RecordError("the record is not JSON") : err;
   }
-  if (kind === "deepening" && flags["--from"]) throw new RecordError("--from does not apply to the deepening record");
-  if (kind !== "deepening" && (!isObject(record) || record.schema_version !== 1)) throw new RecordError("the record is not a schema_version 1 record");
+  if (kind === "deepening" && flags["--from"])
+    throw new RecordError("--from does not apply to the deepening record");
+  if (kind !== "deepening" && (!isObject(record) || record.schema_version !== 1))
+    throw new RecordError("the record is not a schema_version 1 record");
   const branding = resolveBranding({
     userConfig: readBrandingOption(flags["--branding-option"]),
     projectRoot: findRoot(),
     teamRef: flags["--team-ref"] ?? null,
   });
-  const tokensCss = readFileSync(fileURLToPath(new URL("../reference/html-tokens.css", import.meta.url)), "utf8");
-  const page = kind === "deepening" ? deepeningPage(record, branding) : buildView({
-    profile: "interactive",
-    template: applyTemplateBranding(
-      readFileSync(fileURLToPath(new URL("../templates/map-view.html", import.meta.url)), "utf8"),
-      { tokensCss, branding },
-    ),
-    data: viewData(kind, record, flags["--from"]),
-  });
+  const tokensCss = readFileSync(
+    fileURLToPath(new URL("../reference/html-tokens.css", import.meta.url)),
+    "utf8",
+  );
+  const page =
+    kind === "deepening"
+      ? deepeningPage(record, branding)
+      : buildView({
+          profile: "interactive",
+          template: applyTemplateBranding(
+            readFileSync(
+              fileURLToPath(new URL("../templates/map-view.html", import.meta.url)),
+              "utf8",
+            ),
+            { tokensCss, branding },
+          ),
+          data: viewData(kind, record, flags["--from"]),
+        });
   for (const { text } of branding.notices) console.error(`notice: ${text}`);
   const dir = resolveViewDir("architecture-views");
   const stem = basename(flags["--record"]).replace(/\.json$/i, "");
   const filename =
-    kind === "deepening" && /^[A-Za-z0-9._-]{1,80}$/.test(stem) && !stem.startsWith(".") ? `${stem}.html` : `${kind}.html`;
+    kind === "deepening" && /^[A-Za-z0-9._-]{1,80}$/.test(stem) && !stem.startsWith(".")
+      ? `${stem}.html`
+      : `${kind}.html`;
   const out = writeViewArtifact({ dir, filename, content: page });
   console.log(out);
 } catch (err) {
   console.error(err instanceof RecordError ? `build-view: ${err.message}` : err.message);
-  process.exit(err instanceof RecordError || err instanceof DeepeningRecordError || err instanceof ViewBuildError ? 1 : 2);
+  process.exit(
+    err instanceof RecordError ||
+      err instanceof DeepeningRecordError ||
+      err instanceof ViewBuildError
+      ? 1
+      : 2,
+  );
 }

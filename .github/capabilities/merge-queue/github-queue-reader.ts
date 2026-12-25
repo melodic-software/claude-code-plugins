@@ -231,17 +231,14 @@ interface RawGraphQlPrNode {
     readonly nodes?: readonly ({ readonly path?: string } | null)[];
   } | null;
   readonly timelineItems?: {
-    readonly nodes?: readonly (
-      | {
-          readonly __typename?: string;
-          readonly reason?: string | null;
-          readonly createdAt?: string;
-          readonly beforeCommit?: { readonly oid?: string | null } | null;
-          readonly actor?: { readonly __typename?: string; readonly login?: string } | null;
-          readonly enqueuer?: { readonly __typename?: string; readonly login?: string } | null;
-        }
-      | null
-    )[];
+    readonly nodes?: readonly ({
+      readonly __typename?: string;
+      readonly reason?: string | null;
+      readonly createdAt?: string;
+      readonly beforeCommit?: { readonly oid?: string | null } | null;
+      readonly actor?: { readonly __typename?: string; readonly login?: string } | null;
+      readonly enqueuer?: { readonly __typename?: string; readonly login?: string } | null;
+    } | null)[];
   } | null;
 }
 
@@ -276,7 +273,10 @@ export function resolveGitHubClient(config: GitHubAdapterConfig): GitHubClient {
   });
 }
 
-function normalizeActorLogin(actor: { readonly __typename?: string; readonly login?: string }): string {
+function normalizeActorLogin(actor: {
+  readonly __typename?: string;
+  readonly login?: string;
+}): string {
   const login = actor.login ?? "";
   if (actor.__typename === "Bot" && login && !login.endsWith("[bot]")) {
     return `${login}[bot]`;
@@ -290,7 +290,9 @@ type RawTimelineNode = NonNullable<
 
 function toRemovalEvent(item: RawTimelineNode): MergeQueueRemovalEvent {
   return Object.freeze({
-    reason: String(item.reason ?? "").trim().toLowerCase(),
+    reason: String(item.reason ?? "")
+      .trim()
+      .toLowerCase(),
     beforeCommitOid: item.beforeCommit?.oid ?? null,
     createdAt: String(item.createdAt ?? ""),
   });
@@ -384,10 +386,8 @@ function normalizePullRequestNode(
     author: normalizePullRequestAuthor(node.author),
     labels: extractNodeStrings(node.labels?.nodes, (entry) => entry?.name),
     labelsTruncated: Boolean(node.labels?.pageInfo?.hasNextPage),
-    files:
-      filesOverride?.files ?? extractNodeStrings(node.files?.nodes, (entry) => entry?.path),
-    filesTruncated:
-      filesOverride?.filesTruncated ?? Boolean(node.files?.pageInfo?.hasNextPage),
+    files: filesOverride?.files ?? extractNodeStrings(node.files?.nodes, (entry) => entry?.path),
+    filesTruncated: filesOverride?.filesTruncated ?? Boolean(node.files?.pageInfo?.hasNextPage),
     removalEvents,
     addedEvents,
   });
@@ -655,13 +655,19 @@ export function createGitHubQueueReader(config: GitHubAdapterConfig): MergeQueue
       filter: OpenPullRequestsFilter = {},
     ): Promise<readonly PullRequestQueueRecord[]> {
       const rawLimit = filter.limit ?? 50;
-      const limit = Number.isFinite(rawLimit) ? Math.min(100, Math.max(1, Math.trunc(rawLimit))) : 50;
+      const limit = Number.isFinite(rawLimit)
+        ? Math.min(100, Math.max(1, Math.trunc(rawLimit)))
+        : 50;
       const records: PullRequestQueueRecord[] = [];
       let cursor: string | null = null;
       const seenCursors = new Set<string>();
       const seenPrNumbers = new Set<number>();
 
-      for (let pageIndex = 0; pageIndex < MAX_LIST_PAGES && records.length < limit; pageIndex += 1) {
+      for (
+        let pageIndex = 0;
+        pageIndex < MAX_LIST_PAGES && records.length < limit;
+        pageIndex += 1
+      ) {
         const remaining = limit - records.length;
         const page = await fetchOpenPullRequestsPage(queryGraphQL, {
           owner,

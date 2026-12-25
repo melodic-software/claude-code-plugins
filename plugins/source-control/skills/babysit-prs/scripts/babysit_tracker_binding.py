@@ -5,7 +5,7 @@ import re
 from collections.abc import Callable, Mapping
 
 YAML_PATH = "docs/conventions/work-items.yaml"
-PATHS = (YAML_PATH,)
+PATHS = ("config/work-items.yaml", YAML_PATH)
 
 
 class BindingError(ValueError):
@@ -18,17 +18,17 @@ def role_label(
     role: str,
     default: str,
 ) -> str:
-    found = _records(read, records)
+    found, matched = _records(read, records)
     roles = "tracker.config.role_labels"
     if found.get(roles, _NULL) != _NULL or _is_list(found, roles):
-        raise BindingError(f"{YAML_PATH}: {roles} is not a mapping")
+        raise BindingError(f"{matched}: {roles} is not a mapping")
     key = f"{roles}.{role}"
     value = found.get(key, _NULL)
     if value == _NULL and not any(k.startswith(f"{key}.") for k in found):
         return default
     label = value.strip()
     if label in {"", ".", ".."} or _NOT_LABEL.search(value):
-        raise BindingError(f"{YAML_PATH}: {key} is not a label")
+        raise BindingError(f"{matched}: {key} is not a label")
     return label
 
 
@@ -58,14 +58,14 @@ def _list(
     records: Callable[[str], Mapping[str, str]],
     name: str,
 ) -> tuple[str, ...]:
-    found = _records(read, records)
+    found, matched = _records(read, records)
     key = f"tracker.config.{name}"
     count = sum(k.startswith(f"{key}.") for k in found)
     items = tuple(found.get(f"{key}.{i}", "") for i in range(count))
     if found.get(key, _NULL) not in {_NULL, _EMPTY_SEQ} or any(
         v.strip() in _NO_ENTRY or _CONTROL.search(v) for v in items
     ):
-        raise BindingError(f"{YAML_PATH}: {key} is not a list of labels")
+        raise BindingError(f"{matched}: {key} is not a list of labels")
     return tuple(v.strip() for v in items)
 
 
@@ -75,20 +75,26 @@ _PARSED: dict[tuple[Callable[[str], Mapping[str, str]], str], Mapping[str, str]]
 def _records(
     read: Callable[[str], str | None],
     records: Callable[[str], Mapping[str, str]],
-) -> Mapping[str, str]:
-    text = read(YAML_PATH)
+) -> tuple[Mapping[str, str], str]:
+    text: str | None = None
+    matched = PATHS[0]
+    for path in PATHS:
+        text = read(path)
+        if text is not None:
+            matched = path
+            break
     if text is None:
-        return {}
+        return {}, matched
     marked = _mark_literals(text)
     found = _PARSED.get((records, marked))
     if found is None:
         found = _PARSED[records, marked] = records(marked)
     if "tracker" in found or _is_list(found, "tracker"):
-        raise BindingError(f"{YAML_PATH}: tracker is not a mapping")
+        raise BindingError(f"{matched}: tracker is not a mapping")
     config = "tracker.config"
     if found.get(config, _NULL) != _NULL or _is_list(found, config):
-        raise BindingError(f"{YAML_PATH}: {config} is not a mapping")
-    return found
+        raise BindingError(f"{matched}: {config} is not a mapping")
+    return found, matched
 
 
 def _is_list(found: Mapping[str, str], key: str) -> bool:

@@ -1,6 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { inspect } from "node:util";
+
 import { moduleName, referencedModules, shadowsStandard, usesGeneratedName } from "./guard.ts";
 
 const MAX_ENTRIES = 10_000;
@@ -44,7 +45,9 @@ export function stageSpec(specFile: string, into: string, allowed: string[]) {
   refuseCode(folder);
   fs.mkdirSync(into, { recursive: true });
   if (into.includes(path.delimiter))
-    throw new Error(`The staging folder ${into} holds ${path.delimiter}. Set TMPDIR to a plain path.`);
+    throw new Error(
+      `The staging folder ${into} holds ${path.delimiter}. Set TMPDIR to a plain path.`,
+    );
   const own = new Map<string, string>();
   for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
     if (!entry.isFile() || !entry.name.endsWith(".tla")) continue;
@@ -78,9 +81,13 @@ export function stageSpec(specFile: string, into: string, allowed: string[]) {
 const KEPT = ["PATH", "LANG", "LC_ALL"];
 const TEST_FAKE_JAVA_PREFIX = "STATECHART_";
 
-export function childEnv(home: string, extra: { [name: string]: string } = {}): { [name: string]: string } {
+export function childEnv(
+  home: string,
+  extra: { [name: string]: string } = {},
+): { [name: string]: string } {
   const env: { [name: string]: string } = {};
-  for (const name of KEPT) if (process.env[name] !== undefined) env[name] = process.env[name] as string;
+  for (const name of KEPT)
+    if (process.env[name] !== undefined) env[name] = process.env[name] as string;
   for (const [name, value] of Object.entries(process.env))
     if (name.startsWith(TEST_FAKE_JAVA_PREFIX) && value !== undefined) env[name] = value;
   return { ...env, HOME: home, TMPDIR: home, TEMP: home, TMP: home, ...extra };
@@ -96,7 +103,9 @@ export function freshOut(out: string) {
         : `${out} cannot be the output folder. It is a broken link. Pass --out with a new folder.`,
     );
   if (stat && !stat.isDirectory())
-    throw new Error(`${out} cannot be the output folder. It is not a folder. Pass --out with a new folder.`);
+    throw new Error(
+      `${out} cannot be the output folder. It is not a folder. Pass --out with a new folder.`,
+    );
   const entries = stat ? fs.readdirSync(dest) : [];
   if (entries.length)
     throw new Error(

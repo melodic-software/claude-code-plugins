@@ -45,6 +45,9 @@ write one/index.ts 'export const one = 1;'
 write one/first.test.ts 'import { one } from "./index.js";'
 write one/deep/nested.test.ts 'import { one } from "../index.ts";'
 write two/seed.test.sh 'echo index.ts'
+write pkg/package.json '{"dependencies":{"foo":"1.0.0"}}'
+write pkg/src/mod.ts 'import { x } from "foo";'
+write pkg/src/mod.test.ts 'import "./mod.ts";'
 git_test_config "$repo" add -A
 git_test_config "$repo" commit -q -m base
 
@@ -89,5 +92,8 @@ expect_selection "a deleted file of the same name does not hide the importers of
   0 tool/checks/emitted.test.ts other/rules.ts tool/rules.ts
 expect_only "an index.ts file is selected through its path, not through its bare name elsewhere" \
   $'one/deep/nested.test.ts\none/first.test.ts' one/index.ts
+write pkg/package.json '{"dependencies":{"foo":"2.0.0"}}'
+expect_only "a package.json dependency bump selects a TypeScript importer's .test.ts suite" \
+  pkg/src/mod.test.ts pkg/package.json
 
 test_harness::report

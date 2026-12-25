@@ -149,7 +149,7 @@ def join(parts: Parts, block: str | None, original: str) -> str:
         return (
             original[: summary.start()] + block + nl + nl + original[summary.start() :]
         )
-    gap = "" if not original else nl if original.endswith(nl) else nl + nl
+    gap = (nl if original.endswith(nl) else nl + nl) if original else ""
     return original + gap + block + nl
 
 

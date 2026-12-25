@@ -69,7 +69,7 @@ tests, test order, an environment difference), what you checked, and what you st
 build is blocked, the last line, and only that line, may say that a rerun can unblock it and fixes
 nothing. Before launching the fix-until-green workflow, read the
 verification level with
-`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin testing --skill fix-failing --file docs/conventions/testing.yaml`
+`bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin testing --skill fix-failing`
 and apply it as [context/fix-until-green.md](context/fix-until-green.md) "Before launch" step 5 says.
 
 ## Handoff

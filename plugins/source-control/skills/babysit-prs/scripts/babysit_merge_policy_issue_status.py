@@ -59,11 +59,9 @@ def _label_provenance(
     latest = max(events, key=lambda e: _gh._time(e.get("created_at")))
     actor = _gh._rest_actor(latest.get("actor"))
     labeler = (
-        "labeler-not-human"
-        if not reads.human(actor)
-        else "labeler-via-app"
-        if latest.get("performed_via_github_app") is not None
-        else None
+        (None if latest.get("performed_via_github_app") is None else "labeler-via-app")
+        if reads.human(actor)
+        else "labeler-not-human"
     )
     if labeler and (
         not (actor and actor.get("login"))

@@ -4,6 +4,38 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.44.2] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+
+## [0.44.1] - 2026-12-25
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- `skill-authoring`: the eval file checks say that scaffolds and seed scripts pass ShellCheck with the rc file the repository's lint uses, which need not be a file in the repository.
+
+- The awk program of the repo-sweep `state.sh` is in its own file.
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Remove pinned model version numbers from `playbooks` manifest description and keywords so pre-install catalog metadata projection complies with the `model-version` policy ratchet.
+
+### Fixed
+
+- The `repo-sweep` scripts also stop when a command fails inside a command substitution. Bash turns `set -e` off there unless the script asks for it.
+
+- The issue house style is also found in a repository that names its standards repository in `automation.json` (`conventions.standardsRepository`), not only in `docs/conventions/source-control.yaml`.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
 ## [0.44.0] - 2026-12-24
 
 ### Changed

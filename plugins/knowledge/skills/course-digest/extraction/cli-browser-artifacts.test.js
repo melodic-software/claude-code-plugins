@@ -21,7 +21,9 @@ afterEach(() => {
 });
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
-const registerStub = pathToFileURL(path.join(dir, "test-support", "register-playwright-stub.mjs")).href;
+const registerStub = pathToFileURL(
+  path.join(dir, "test-support", "register-playwright-stub.mjs"),
+).href;
 
 const platformConfig = {
   videoPlayerSelector: ".hotmart_video_player",
@@ -92,7 +94,10 @@ describe("scrapeCurriculumInBrowser", () => {
     });
 
     expect(scraped).toMatchObject({ courseSlug: "stub-course", instructor: "Ada" });
-    expect(scraped.modules[0].lessons[0]).toMatchObject({ lectureId: "333", duration: "1h 02m 03s" });
+    expect(scraped.modules[0].lessons[0]).toMatchObject({
+      lectureId: "333",
+      duration: "1h 02m 03s",
+    });
   });
 });
 
@@ -119,7 +124,8 @@ describe("resource CLIs", () => {
     const script = path.join(dir, "download-resources.js");
     const child = spawn(process.execPath, [script, "--course-dir", root]);
     let output = "";
-    for (const stream of [child.stdout, child.stderr]) stream.on("data", (text) => (output += text));
+    for (const stream of [child.stdout, child.stderr])
+      stream.on("data", (text) => (output += text));
     const status = await new Promise((resolve) => child.on("close", resolve));
     const target = path.join(root, "code", "downloads");
     const files = Object.fromEntries(
@@ -164,7 +170,10 @@ describe("resource CLIs", () => {
     await runDownloads(root);
     writeDownloads(root, "01-a/01-l", [{ label: "Source.zip", href: `${origin}/a` }]);
 
-    expect((await runDownloads(root)).files).toEqual({ "Source.zip": "/b", "Source (2).zip": "/a" });
+    expect((await runDownloads(root)).files).toEqual({
+      "Source.zip": "/b",
+      "Source (2).zip": "/a",
+    });
     expect((await runDownloads(root)).output).toContain("Skipped (exist): 2");
   });
 
@@ -173,7 +182,8 @@ describe("resource CLIs", () => {
     const root = courseDirWith({ title: "Downloads", modules: [] });
     const target = path.join(root, "code", "downloads");
     mkdirSync(target, { recursive: true });
-    for (const name of ["Source.zip", "Only.zip"]) writeFileSync(path.join(target, name), "earlier");
+    for (const name of ["Source.zip", "Only.zip"])
+      writeFileSync(path.join(target, name), "earlier");
     writeDownloads(root, "01-a/01-l", [
       { label: "Source.zip", href: `${origin}/a` },
       { label: "Source.zip", href: `${origin}/b` },
@@ -222,12 +232,22 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
           slug: "01-intro",
           lessons: [lesson(1, "Welcome", "111", "1m 30s"), lesson(2, "Setup", "222", "2m 0s")],
         },
-        { position: 2, title: "Deep Dive", slug: "02-deep-dive", lessons: [lesson(1, "Core", "333", "1h 3m 0s")] },
+        {
+          position: 2,
+          title: "Deep Dive",
+          slug: "02-deep-dive",
+          lessons: [lesson(1, "Core", "333", "1h 3m 0s")],
+        },
       ],
     };
     const { result, output } = runBrowserCli(
       "build-course-json.js",
-      ["--course-url", "https://courses.example.test/courses/enrolled/2518872", "--output-dir", out],
+      [
+        "--course-url",
+        "https://courses.example.test/courses/enrolled/2518872",
+        "--output-dir",
+        out,
+      ],
       [{ when: "instructorFragment", value: curriculum }],
     );
     expect(output).toContain("course.json written to");
@@ -270,10 +290,14 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
       hasReadThisLesson: false,
       attachmentTypes: ["video", "file"],
     };
-    const { result, output } = runBrowserCli("discover-resources.js", ["--course-dir", root], [
-      { when: "attachmentTypeSource", value: resources },
-      { when: "querySelector(sel)", value: true },
-    ]);
+    const { result, output } = runBrowserCli(
+      "discover-resources.js",
+      ["--course-dir", root],
+      [
+        { when: "attachmentTypeSource", value: resources },
+        { when: "querySelector(sel)", value: true },
+      ],
+    );
     expect(output).toContain("Authenticated");
     expect(result.status).toBe(0);
     const report = readJson(path.join(root, "discovery-report.json"));
@@ -304,12 +328,19 @@ describe("browser-driven CLIs write their artifact through a stubbed playwright"
       totalLessons: 1,
       modules: [{ position: 1, title: "Intro", lessons: [lesson(1, "Welcome", "111")] }],
     });
-    const { result, output } = runBrowserCli("extract-course.js", ["--course-dir", root, "--metadata-only"], [
-      { when: "lectureContent", value: { hotmart: true, lectureContent: true, attachments: 0 } },
-      { when: 'querySelectorAll("meta")', value: { "og:title": "Stub OG Title", "og:description": "Stub blurb" } },
-      { when: "?? null", value: "Ada Instructor" },
-      { when: "querySelector(sel)", value: true },
-    ]);
+    const { result, output } = runBrowserCli(
+      "extract-course.js",
+      ["--course-dir", root, "--metadata-only"],
+      [
+        { when: "lectureContent", value: { hotmart: true, lectureContent: true, attachments: 0 } },
+        {
+          when: 'querySelectorAll("meta")',
+          value: { "og:title": "Stub OG Title", "og:description": "Stub blurb" },
+        },
+        { when: "?? null", value: "Ada Instructor" },
+        { when: "querySelector(sel)", value: true },
+      ],
+    );
     expect(output).toContain("Preflight: hotmart=✓ lectureContent=✓ attachments=0");
     expect(output).toContain("Done (metadata only)");
     expect(result.status).toBe(0);

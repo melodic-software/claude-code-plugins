@@ -13,7 +13,8 @@ cd "$REPO_ROOT"
 
 INCLUDE_SKILLS=0
 APPLY_FILTERS=0
-ALLOWLIST_FILE="docs/conventions/audit-encapsulation-allowlist.tsv"
+ALLOWLIST_FILE=""
+ALLOWLIST_EXPLICIT=0
 while [[ $# -gt 0 ]]; do
   arg="$1"
   shift
@@ -26,6 +27,7 @@ while [[ $# -gt 0 ]]; do
         exit 2
       fi
       ALLOWLIST_FILE="$1"
+      ALLOWLIST_EXPLICIT=1
       shift
       ;;
     --help | -h)
@@ -71,6 +73,13 @@ USAGE
 done
 
 ALLOW_PATHS=()
+if [[ "$ALLOWLIST_EXPLICIT" -eq 0 ]]; then
+  if [[ -f "config/audit-encapsulation-allowlist.tsv" ]]; then
+    ALLOWLIST_FILE="config/audit-encapsulation-allowlist.tsv"
+  else
+    ALLOWLIST_FILE="docs/conventions/audit-encapsulation-allowlist.tsv"
+  fi
+fi
 if [[ -f "$ALLOWLIST_FILE" ]]; then
   allow_n=0
   while IFS= read -r allow_line || [[ -n "$allow_line" ]]; do
@@ -86,7 +95,7 @@ if [[ -f "$ALLOWLIST_FILE" ]]; then
     fi
     ALLOW_PATHS+=("$allow_path")
   done <"$ALLOWLIST_FILE"
-elif [[ "$ALLOWLIST_FILE" != "docs/conventions/audit-encapsulation-allowlist.tsv" ]]; then
+elif [[ "$ALLOWLIST_EXPLICIT" -eq 1 ]]; then
   echo "audit-encapsulation/detect: allowlist '$ALLOWLIST_FILE' not found" >&2
   exit 2
 fi

@@ -295,17 +295,6 @@ reads the file itself, through a script where the key names one below.
 
   A quoted `enabled` anywhere in the file also makes `pre_ready` fail closed. Semantics and the
   report: [prep.md](../skills/pull-request/reference/prep.md), "1.2.1 The other classes' audits".
-- `dossier_branch_prefix`: the prefix of a dossier branch, default `dossier/`. A dossier branch
-  holds an owning work item's docs, exploration notes and draft plan. Its shape is
-  `dossier/<key>-<slug>`: `<key>` is the bound tracker adapter's `branch_ref` for the item (`42` on
-  GitHub, `ENG-123` on Linear), and `<slug>` is the kebab-case title, as in the work branch
-  `/work-items:work` names. One dossier per owning item: a parent or spec container gets its own,
-  and a child item adds its own only when it needs one. Resolution, lowest first: the default,
-  then `dossier_branch_prefix` in `docs/conventions/source-control.yaml`. No `userConfig` option.
-  `/work-items:work` reads it when it names an item's dossier branch. With a tracker bound, the
-  adapter's branch grammar reads `<key>` back from the branch name. Without one, the built-in
-  grammar of `parse-branch-issue.sh` reads a numeric `<key>` under the default prefix, and a
-  tracker key needs a `branch_issue_pattern` that captures it.
 - `worktree_branch_naming`: how [`worktree-create.sh`](../scripts/worktree-create.sh) names a new
   worktree's branch from the worktree name: the `WorktreeCreate` hook's `name` (`agent-<id>` for
   an isolated Agent spawn, the `claude --worktree <name>` argument otherwise) or the
@@ -428,13 +417,15 @@ way. The rubric is optional team-owned prose, not a config key: no `userConfig` 
 `docs/conventions/source-control.yaml`, no H2 in a markdown layer. Without it, both
 skills triage as they otherwise would.
 
-**Where it is read.** The `## Review-bot triage rubric` section of `docs/conventions/source-control.md`
+**Where it is read.** The `## Review-bot triage rubric` section of `config/source-control.md` (or `docs/conventions/source-control.md`)
 at the repo root, up to the next H2, read at the pull request's base branch and never at its head, so
 a pull request cannot add a dismissal for its own findings:
 
 ```bash
-gh api "repos/<owner>/<repo>/contents/docs/conventions/source-control.md?ref=<base-branch>" \
-  -H "Accept: application/vnd.github.raw"
+gh api "repos/<owner>/<repo>/contents/config/source-control.md?ref=<base-branch>" \
+  -H "Accept: application/vnd.github.raw" 2>/dev/null ||
+  gh api "repos/<owner>/<repo>/contents/docs/conventions/source-control.md?ref=<base-branch>" \
+    -H "Accept: application/vnd.github.raw"
 ```
 
 A 404, or a file without the section, means no rubric. Read it once per triage pass. The file's text

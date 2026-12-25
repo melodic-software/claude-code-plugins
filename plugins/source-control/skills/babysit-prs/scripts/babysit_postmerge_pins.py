@@ -137,9 +137,7 @@ def _pin_thread(
     author: Any = None
     cursor: str | None = None
     for _ in range(PIN_PAGE_LIMIT):
-        if first is not None:
-            pull, first = first, None
-        else:
+        if first is None:
             args = ["api", "graphql", "-f", f"query={PIN_QUERY}", "-f", f"o={owner}"]
             args += ["-f", f"r={name}", "-F", f"n={number}"]
             if cursor:
@@ -152,6 +150,8 @@ def _pin_thread(
                     "pullRequest"
                 )
             )
+        else:
+            pull, first = first, None
         page = json_object(pull.get("comments"))
         nodes, info = page.get("nodes"), json_object(page.get("pageInfo"))
         if not is_json_array(nodes) or not isinstance(info.get("hasNextPage"), bool):

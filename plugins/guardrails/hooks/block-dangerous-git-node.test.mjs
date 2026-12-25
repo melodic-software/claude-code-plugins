@@ -108,7 +108,19 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     ]) {
       const dir = path.join(lps, name);
       git("init", "-q", dir);
-      git("-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "commit", "-q", "--allow-empty", "-m", "init");
+      git(
+        "-C",
+        dir,
+        "-c",
+        "user.name=t",
+        "-c",
+        "user.email=t@example.invalid",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "-m",
+        "init",
+      );
     }
     for (const name of ["shallow-blobless", "shallow", "my clone"]) {
       const dir = path.join(lps, name);
@@ -255,7 +267,12 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     const consumer = path.join(lps, "consumer");
     const dst = path.join(lps, "dst");
     const verdict = (cmd, cwd = repoSha1, env = {}) => {
-      const res = runHook("node", { tool_name: "Bash", cwd, tool_input: { command: cmd } }, cwd, env);
+      const res = runHook(
+        "node",
+        { tool_name: "Bash", cwd, tool_input: { command: cmd } },
+        cwd,
+        env,
+      );
       return { status: res.status, stderr: res.stderr };
     };
     for (const cmd of [
@@ -274,7 +291,10 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     ]) {
       const res = verdict(cmd);
       assert.equal(res.status, 2, `refused: ${cmd}`);
-      assert.match(res.stderr, /Clone or fetch from the forge URL \(https:\/\/ or ssh:\/\/\) instead/);
+      assert.match(
+        res.stderr,
+        /Clone or fetch from the forge URL \(https:\/\/ or ssh:\/\/\) instead/,
+      );
     }
     for (const cmd of [
       "git fetch local",
@@ -293,15 +313,47 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       assert.equal(verdict(cmd, consumer).status, 2, `refused in the consumer: ${cmd}`);
     }
     const consumerSub = path.join(consumer, "sub", "deep");
-    assert.equal(verdict("git fetch rel", consumerSub).status, 2, "relative remote URL from subdir refused");
-    assert.equal(verdict("git pull rel main", consumerSub).status, 2, "relative remote pull from subdir refused");
-    assert.equal(verdict(`git -C ${consumerSub} fetch rel`).status, 2, "-C subdir relative remote refused");
-    assert.equal(verdict("git fetch rel-full", consumerSub).status, 0, "relative full remote from subdir allowed");
+    assert.equal(
+      verdict("git fetch rel", consumerSub).status,
+      2,
+      "relative remote URL from subdir refused",
+    );
+    assert.equal(
+      verdict("git pull rel main", consumerSub).status,
+      2,
+      "relative remote pull from subdir refused",
+    );
+    assert.equal(
+      verdict(`git -C ${consumerSub} fetch rel`).status,
+      2,
+      "-C subdir relative remote refused",
+    );
+    assert.equal(
+      verdict("git fetch rel-full", consumerSub).status,
+      0,
+      "relative full remote from subdir allowed",
+    );
     const consumerFetchAll = path.join(lps, "consumer-fetchall");
-    assert.equal(verdict("git fetch", consumerFetchAll).status, 2, "fetch.all=true bare fetch refused");
-    assert.equal(verdict("git pull", consumerFetchAll).status, 2, "fetch.all=true bare pull refused");
-    assert.equal(verdict("git fetch --no-all", consumerFetchAll).status, 0, "fetch.all=true with --no-all allowed");
-    assert.equal(verdict("git fetch forge", consumerFetchAll).status, 0, "fetch.all=true with explicit forge allowed");
+    assert.equal(
+      verdict("git fetch", consumerFetchAll).status,
+      2,
+      "fetch.all=true bare fetch refused",
+    );
+    assert.equal(
+      verdict("git pull", consumerFetchAll).status,
+      2,
+      "fetch.all=true bare pull refused",
+    );
+    assert.equal(
+      verdict("git fetch --no-all", consumerFetchAll).status,
+      0,
+      "fetch.all=true with --no-all allowed",
+    );
+    assert.equal(
+      verdict("git fetch forge", consumerFetchAll).status,
+      0,
+      "fetch.all=true with explicit forge allowed",
+    );
     const consumerMany = path.join(lps, "consumer-many");
     const manyRes = verdict("git fetch --all", consumerMany);
     assert.equal(manyRes.status, 2, "fetch --all over 32 remotes refused");
@@ -313,7 +365,11 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       0,
       "over-cap fetch allowed with local-partial-source allow token",
     );
-    assert.equal(verdict("git fetch --all", path.join(lps, "consumer-32")).status, 0, "32 clean remotes allowed");
+    assert.equal(
+      verdict("git fetch --all", path.join(lps, "consumer-32")).status,
+      0,
+      "32 clean remotes allowed",
+    );
     const fetchErr = verdict("git fetch local", consumer).stderr;
     assert.ok(
       fetchErr.includes(`git fetch reads from ${sb}, a local shallow and partial clone.`),
@@ -331,7 +387,11 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     for (const cmd of ["git fetch forge", "git fetch", "git fetch safegrp"]) {
       assert.equal(verdict(cmd, consumer).status, 0, `allowed in the consumer: ${cmd}`);
     }
-    assert.equal(verdict(`git clone ${FORGE_URL} .`, sb).status, 0, "a forge clone into a shallow cwd is allowed");
+    assert.equal(
+      verdict(`git clone ${FORGE_URL} .`, sb).status,
+      0,
+      "a forge clone into a shallow cwd is allowed",
+    );
     assert.equal(
       verdict("git fetch local", consumer, {
         CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW: "local-partial-source",
@@ -349,7 +409,11 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     });
     child.stdin.on("error", () => {});
     const exited = once(child, "exit");
-    const payload = JSON.stringify({ tool_name: "Bash", cwd: repoSha1, tool_input: { command: "git status" } });
+    const payload = JSON.stringify({
+      tool_name: "Bash",
+      cwd: repoSha1,
+      tool_input: { command: "git status" },
+    });
     await new Promise((resolve) => child.stdin.write(" ".repeat(1 << 20), resolve));
     const late = setTimeout(() => child.stdin.end(payload), 5000);
     const [status] = await exited;

@@ -138,10 +138,10 @@ case "$mode" in
         exit 0
       fi
     fi
-    if [[ "$rel" != /* ]]; then
-      printf '%s/%s\n' "$REPO_ROOT" "$rel"
-    else
+    if [[ "$rel" == /* ]]; then
       printf '%s\n' "$target"
+    else
+      printf '%s/%s\n' "$REPO_ROOT" "$rel"
     fi
     exit 0
     ;;

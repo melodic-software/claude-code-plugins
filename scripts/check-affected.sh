@@ -405,8 +405,8 @@ elif ! command -v shellcheck >/dev/null 2>&1; then
 elif [[ -z "$sc_rc" ]]; then
   no_std_config shellcheck .shellcheckrc
 else
-  run_check shellcheck "shellcheck --rcfile $sc_rc ${sh[*]}" \
-    shellcheck --rcfile "$sc_rc" "${sh[@]}"
+  run_check shellcheck "bash scripts/shellcheck-scripts.sh $sc_rc ${sh[*]}" \
+    bash "$tools/scripts/shellcheck-scripts.sh" "$sc_rc" "${sh[@]}"
 fi
 
 run_check shell-portability "scripts/check-shell-portability.sh $merge_base" \
@@ -716,6 +716,9 @@ local_parity_gate "$skill_touched" "$tools/scripts/check-skill-portability.sh" p
 
 local_parity_gate "$skill_touched" "$tools/scripts/check-skill-leaf-names.sh" skill-leaf-names "no changed skill file or checker absent" &&
   run_check skill-leaf-names "scripts/check-skill-leaf-names.sh --check" "$tools/scripts/check-skill-leaf-names.sh" --check
+
+parity_gate "$skill_touched" "$tools/scripts/check-skill-size-ratchets.sh" skill-size-ratchets "no changed skill file or checker absent" &&
+  run_check skill-size-ratchets "scripts/check-skill-size-ratchets.sh --check" "$tools/scripts/check-skill-size-ratchets.sh" --check
 
 local_parity_gate "$docs_touched" "$tools/scripts/check-docs-naming.sh" docs-naming "no changed docs or .md file, or checker absent" &&
   run_check docs-naming "scripts/check-docs-naming.sh --check" "$tools/scripts/check-docs-naming.sh" --check

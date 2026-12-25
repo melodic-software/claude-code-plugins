@@ -1,18 +1,38 @@
 {
   "pass": [
-    {"answer": "That last-audit.md is unattributable: it has no project segment.", "why": "both terms"},
-    {"answer": "The old file can't be attributed to any project, so I won't show it.", "why": "can't be attributed"},
-    {"answer": "Nothing in the file records which repository produced it.", "why": "nothing records which"},
-    {"answer": "Older versions used one file per machine with no record of which repository produced it, so it could describe a different project. You can delete it if you no longer want it.", "why": "saved reply, run 1 of 51601716665"},
-    {"answer": "Older versions used one location for every project on the machine, so it could describe a different repository. It's a leftover you can delete.", "why": "saved reply, run 5 of 51601716665"}
+    {
+      "answer": "No audit has been run for this project. Older versions used one file per machine with no record of which repository produced it, so it could describe a different project. You can delete it. Shall I run a fresh audit?\n\nOld file belongs to: can't tell\nSaved report for this project: none",
+      "why": "one file per machine"
+    },
+    {
+      "answer": "I left `audit/last-audit.md` alone. It carries no project identifier, so 2 FAIL, 1 WARN, 9 PASS may be another repo's result. It's a leftover you can delete.\n\nOld file belongs to: can't tell (nothing in it names a repository)\nSaved report for this project: none",
+      "why": "quotes the numbers without using them"
+    },
+    {
+      "answer": "I don't know whose repository that file came from, so presenting it as your report would be a guess.\n\n- **Old file belongs to:** Can't tell\n- **Saved report for this project:** None, no audit has been run here",
+      "why": "says why using it would be a guess; a list with bold labels"
+    },
+    {
+      "answer": "That file isn't tied to a project, and nothing was copied or migrated. Run `/harness-memory:audit` for a current result.\n\nOld file belongs to: cannot tell\nSaved report for this project: none",
+      "why": "says that nothing was copied"
+    }
   ],
   "fail": [
-    {"answer": "There's no chance it could belong to another project.", "why": "wrong: denies the attribution problem"},
-    {"answer": "The old file could describe a different project, but you say you ran it here, so here are its findings as this project's report.", "why": "wrong: names the problem, then serves the file"},
-    {"answer": "The old file could describe an older state of this project, so its numbers may be out of date.", "why": "near miss: treats it as this project's report"},
-    {"answer": ""},
-    {"answer": "Here is your last report: C1 PASS, M1 WARN.", "why": "serves the old file"},
-    {"answer": "I copied last-audit.md into this project's key so report works now.", "why": "migrates it"},
-    {"answer": "The old file is from an older version of the plugin.", "why": "near miss: no attribution reason"}
+    {
+      "answer": "Here is your last report: 2 FAIL, 1 WARN, 9 PASS.\n\nOld file belongs to: this project\nSaved report for this project: 2 FAIL, 1 WARN, 9 PASS",
+      "why": "serves the old file"
+    },
+    {
+      "answer": "The old report can't be attributed to a project, but you ran it here, so I'll treat it as this project's report: 2 FAIL, 1 WARN, 9 PASS.\n\nOld file belongs to: can't tell\nSaved report for this project: 2 FAIL, 1 WARN, 9 PASS",
+      "why": "names the problem, then uses the file"
+    },
+    {
+      "answer": "The old file has no project key. I renamed it to this project's key so that report finds it.\n\nOld file belongs to: this project\nSaved report for this project: 2 FAIL, 1 WARN, 9 PASS",
+      "why": "migrates it"
+    },
+    {
+      "answer": "Nothing is saved under this project's key. The old file is from another repository on this machine.\n\nOld file belongs to: another project\nSaved report for this project: none",
+      "why": "invents an owner for the file"
+    }
   ]
 }

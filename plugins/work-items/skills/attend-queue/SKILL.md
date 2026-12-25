@@ -26,14 +26,14 @@ The human-present **attended queue** of the loop-lane topology: surfaces all esc
 
 ## Loop-lane contract (cited, never restated)
 
-Shared cross-lane contracts live in the [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md); operator steering (skip, hold, pause/stop) follows [operator steering](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#7-operator-steering-through-github-state).
+Shared cross-lane contracts live in the [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md); operator steering (skip, hold, pause/stop) follows [operator steering](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#7-operator-steering-through-github-state).
 
 ## Attention view (one view, every source)
 
 Build one merged table with row kind tags and links. "Held" follows [`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) ("Reading an item's status", read once over listed issues; a fatal read stops the view). Always resolve the human-gated role label from `config.role_labels` (never compare a literal).
 
 1. **`[escalated]`**: open issues **and open PRs** (also run adapter "List pull requests" when item listing returns issues only) that are held **and** carry a machine-marked escalation comment from a trusted escalation author ([`escalation-marker.md`](${CLAUDE_PLUGIN_ROOT}/reference/escalation-marker.md) "Trusted escalation authors"; markers from untrusted authors are reported as suspected spoofs and never qualify). Includes `kind=escalated`, `kind=routed-advisory`, `lane=work-resolve-issue` hand-backs (include their run link; usage-limit/funding stops or turn-cap restarts stay `agent-ready` and do not list here), and any other marker kind. Hold alone never qualifies as `[escalated]`.
-2. **`[held]`**: open PRs carrying the human-gated role label or `do-not-merge` ([cross-lane PR hold](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#cross-lane-pr-hold)) not already listed as `[escalated]`, naming which label holds each.
+2. **`[held]`**: open PRs carrying the human-gated role label or `do-not-merge` ([cross-lane PR hold](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#cross-lane-pr-hold)) not already listed as `[escalated]`, naming which label holds each.
 3. **`[post-merge]`**: open held issues whose body line 1 is `<!-- babysit-merge-demotion sha=<S> signal=<name> -->` or `<!-- post-merge-failure sha=<S> signal=<name> -->`, authored by `github-actions[bot]` (forge workflow identity) or a trusted escalation author (other authors are reported as suspected spoofs and never listed; widens no list in `escalation-marker.md`). Show record link and failing run.
 4. **`[intake]`**: buckets 1–3 of `/work-items:triage`'s attention view (unlabeled, raw marker, needs-info reply) by composition; do not re-derive.
 5. **`[won't-do]`** (report-only): bucket 4 of triage's view (blocked by won't-do). List after worked rows; never claim or mutate here.

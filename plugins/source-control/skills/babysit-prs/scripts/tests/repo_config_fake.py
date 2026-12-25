@@ -6,6 +6,7 @@ import pathlib
 import subprocess
 import sys
 import unittest
+from collections.abc import Mapping
 from typing import Any
 from unittest import mock
 
@@ -33,7 +34,9 @@ def http_error(status: int) -> subprocess.CompletedProcess[str]:
 
 
 class RepoConfigFake:
-    def __init__(self, yaml: dict[str, str | int] | None = None) -> None:
+    def __init__(
+        self, yaml: Mapping[str, str | int | Mapping[str, str | int]] | None = None
+    ) -> None:
         self.yaml = {repo.casefold(): value for repo, value in (yaml or {}).items()}
         self.calls: list[list[str]] = []
 
@@ -45,8 +48,17 @@ class RepoConfigFake:
             if value == NOT_FOUND and repo in self.yaml:
                 return http_error(NOT_FOUND)
             return subprocess.CompletedProcess([], 0, "[]", "")
-        if not args[1].endswith(f"/contents/{rc.YAML_CONFIG_PATH}"):
+        matched = next(
+            (p for p in rc.YAML_CONFIG_PATHS if args[1].endswith(f"/contents/{p}")),
+            None,
+        )
+        if matched is None:
             raise AssertionError(f"unexpected repository config read: {args}")
+        if isinstance(value, Mapping):
+            entry = value.get(matched, NOT_FOUND)
+            if isinstance(entry, int):
+                return http_error(entry)
+            return file_response(entry)
         if isinstance(value, int):
             return http_error(value)
         return file_response(value)

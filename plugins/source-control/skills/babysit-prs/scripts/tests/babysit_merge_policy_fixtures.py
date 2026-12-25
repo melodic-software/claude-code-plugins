@@ -96,7 +96,11 @@ LANE_PIPELINE = PIPELINE.replace("local-babysit", "pr-merge").replace(
 )
 SOURCE_CONTROL = "babysit_loop_merge: c2-mechanical\n"
 TEAM_YAML = "docs/conventions/source-control.yaml"
-UNSET_YAML = (TEAM_YAML, policy.tracker_binding.YAML_PATH)
+UNSET_YAML = (
+    *policy.CONFIG_PATHS,
+    *policy.repo_config.YAML_CONFIG_PATHS,
+    *policy.tracker_binding.PATHS,
+)
 STANDARDS_SHA = "5" * 40
 STANDARDS_REPO = "example-org/standards"
 OPTED_IN = (
@@ -108,6 +112,7 @@ NEXT_STANDARDS_REPO = "example-org/standards-next"
 
 LANE_DENIED = (
     ".github/**",
+    "config/**",
     "docs/conventions/**",
     "plugins/source-control/skills/babysit-prs/**",
     ".claude/**",
@@ -232,6 +237,8 @@ class GhFake:
             if ref:
                 self.rest.setdefault(f"{prefix}/contents?ref={ref}", [])
                 return http_error(404)
+        if "&path=config%2Fpr-pipeline.yaml&" in endpoint:
+            return ok([])
         raise AssertionError(f"unexpected gh call: {args}")
 
     def _answer_rest(self, args: list[str]) -> subprocess.CompletedProcess[str]:
@@ -741,7 +748,7 @@ class LaneEligibilityBaseMixin:
         case: Any = self
         gh = GhFake().install(case)
         gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
-        gh.rest[self.TIMELINE] = list(given.timeline) if given.timeline != 502 else 502
+        gh.rest[self.TIMELINE] = 502 if given.timeline == 502 else list(given.timeline)
         gh.graphql["PolicyEligibility"] = {
             "repository": {
                 "pullRequest": {
@@ -792,7 +799,7 @@ class AdoptOwnerMixin(LaneEligibilityBaseMixin):
         return policy.lane_eligibility(REPO, 7, pr=pr, **args)
 
     def idle_activity(self, gh: GhFake, timeline: Any = (), pushed: str = IDLE) -> None:
-        gh.rest[self.PR_TIMELINE] = list(timeline) if timeline != 502 else 502
+        gh.rest[self.PR_TIMELINE] = 502 if timeline == 502 else list(timeline)
         gh.rest[self.SUITES] = {
             "total_count": 1,
             "check_suites": [{"head_branch": "feat/x", "created_at": pushed}],

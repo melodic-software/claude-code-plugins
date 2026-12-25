@@ -4,12 +4,14 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { show } from "./lib/text.mjs";
 
 const ROOT = resolve(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..");
 const LADDER = join(ROOT, "skills/codify/reference/enforcement-ladder.md");
 const COUNTED_TIERS = new Set(["Codebase", "Static analysis", "Verification"]);
-const USAGE = "usage: count-checks.mjs [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>] [--bucket week|month]";
+const USAGE =
+  "usage: count-checks.mjs [--since <YYYY-MM-DD>] [--until <YYYY-MM-DD>] [--bucket week|month]";
 const DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const RECORD = /^Codifies: (#[1-9][0-9]*|session) rung=([a-z0-9-]+) (blocking|advisory)$/;
 const RECORD_PREFIX = /^Codifies: (?:#[1-9][0-9]*|session) rung=[a-z0-9-]+ (?:blocking|advisory)\s/;
@@ -43,18 +45,22 @@ function isDay(text) {
 
 let opts;
 try {
-  ({ values: opts } = parseArgs({ options: { since: { type: "string" }, until: { type: "string" }, bucket: { type: "string" } } }));
+  ({ values: opts } = parseArgs({
+    options: { since: { type: "string" }, until: { type: "string" }, bucket: { type: "string" } },
+  }));
 } catch (error) {
   usage(error.message);
 }
 for (const name of ["since", "until"]) {
-  if (opts[name] !== undefined && !isDay(opts[name])) usage(`--${name} must be a day as YYYY-MM-DD, e.g. 2026-11-01`);
+  if (opts[name] !== undefined && !isDay(opts[name]))
+    usage(`--${name} must be a day as YYYY-MM-DD, e.g. 2026-11-01`);
 }
 const bucket = opts.bucket ?? "month";
 if (bucket !== "week" && bucket !== "month") usage("--bucket must be week or month");
 const today = new Date().toISOString().slice(0, 10);
 const until = opts.until ?? today;
-if (opts.since !== undefined && opts.since > until) usage(`--since is after ${opts.until === undefined ? "today" : "--until"}`);
+if (opts.since !== undefined && opts.since > until)
+  usage(`--since is after ${opts.until === undefined ? "today" : "--until"}`);
 
 function readLadder() {
   let text;
@@ -77,7 +83,8 @@ function readLadder() {
     const alias = /^Alias: `([a-z0-9-]+)` is read as `([a-z0-9-]+)`/.exec(line);
     if (alias) aliases.set(alias[1], alias[2]);
     if (tier === null) continue;
-    const id = /^\d+\. \*\*`([a-z0-9-]+)`\*\*/.exec(line)?.[1] ?? /^\| `([a-z0-9-]+)` \|/.exec(line)?.[1];
+    const id =
+      /^\d+\. \*\*`([a-z0-9-]+)`\*\*/.exec(line)?.[1] ?? /^\| `([a-z0-9-]+)` \|/.exec(line)?.[1];
     if (id) {
       order.push(id);
       (COUNTED_TIERS.has(tier) ? counted : notCounted).add(id);
@@ -88,7 +95,11 @@ function readLadder() {
 }
 
 function git(args) {
-  const run = spawnSync("git", args, { encoding: "utf8", maxBuffer: 512 * 1024 * 1024, stdio: ["ignore", "pipe", "pipe"] });
+  const run = spawnSync("git", args, {
+    encoding: "utf8",
+    maxBuffer: 512 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+  });
   if (run.error) fail(`git ${args[0]} did not complete (${run.error.code ?? run.error.message})`);
   return run;
 }
@@ -96,10 +107,17 @@ function git(args) {
 function defaultBranch() {
   const head = git(["symbolic-ref", "--quiet", "refs/remotes/origin/HEAD"]);
   if (head.status === 0 && head.stdout.trim()) return head.stdout.trim();
-  for (const ref of ["refs/remotes/origin/main", "refs/remotes/origin/master", "refs/heads/main", "refs/heads/master"]) {
+  for (const ref of [
+    "refs/remotes/origin/main",
+    "refs/remotes/origin/master",
+    "refs/heads/main",
+    "refs/heads/master",
+  ]) {
     if (git(["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]).status === 0) return ref;
   }
-  return fail("no default branch found (origin/HEAD, main or master); run from inside the repository");
+  return fail(
+    "no default branch found (origin/HEAD, main or master); run from inside the repository",
+  );
 }
 
 function originRepo() {
@@ -114,7 +132,8 @@ function placement(line) {
   const lead = /^[ \t>]*/.exec(before)[0];
   const quoting = before.endsWith("`") ? " quoting it in a code span" : "";
   let where;
-  if (/^(?:[-*+]|\d{1,9}[.)])[ \t]/.test(before.slice(lead.length))) where = `a list item${quoting}`;
+  if (/^(?:[-*+]|\d{1,9}[.)])[ \t]/.test(before.slice(lead.length)))
+    where = `a list item${quoting}`;
   else if (lead.includes(">")) where = `a quoted line${quoting}`;
   else if (lead !== "") where = `an indented line${quoting}`;
   else if (before === "`") where = "a code span";
@@ -143,7 +162,12 @@ const commits = log.stdout
   .filter((chunk) => chunk.includes("\x1f"))
   .map((chunk) => {
     const [sha, iso, subject, body = ""] = chunk.split("\x1f");
-    return { sha, day: new Date(iso).toISOString().slice(0, 10), subject, lines: body.split("\n").map((l) => l.replace(/\r$/, "")) };
+    return {
+      sha,
+      day: new Date(iso).toISOString().slice(0, 10),
+      subject,
+      lines: body.split("\n").map((l) => l.replace(/\r$/, "")),
+    };
   })
   .reverse();
 for (const [index, c] of commits.entries()) c.index = index;
@@ -163,7 +187,11 @@ for (const c of commits) {
     const [, repo, number] = REVERTS_PR.exec(line) ?? [];
     if (repo && thisRepo === null) unscopedReverts += 1;
     const pr = repo && thisRepo !== null && repo.toLowerCase() !== thisRepo ? undefined : number;
-    const targets = sha ? commits.filter((t) => isOlder(t) && t.sha.startsWith(sha)) : pr ? (byPr.get(pr) ?? []).filter(isOlder) : [];
+    const targets = sha
+      ? commits.filter((t) => isOlder(t) && t.sha.startsWith(sha))
+      : pr
+        ? (byPr.get(pr) ?? []).filter(isOlder)
+        : [];
     if (sha && targets.length !== 1) continue;
     for (const t of targets) queue(revertersOf, t.sha, c);
   }
@@ -206,17 +234,28 @@ for (const c of commits) {
     }
     const m = RECORD.exec(line);
     if (!m) {
-      notCounted.push({ ...entry, why: RECORD_PREFIX.test(line) ? "other text on the line" : "malformed: does not match the record grammar" });
+      notCounted.push({
+        ...entry,
+        why: RECORD_PREFIX.test(line)
+          ? "other text on the line"
+          : "malformed: does not match the record grammar",
+      });
       continue;
     }
     const [, source, named, kind] = m;
     const rung = ladder.aliases.get(named) ?? named;
     if (ladder.notCounted.has(rung)) {
-      notCounted.push({ ...entry, why: `rung=${rung} is a guidance or human-review rung, which is not counted` });
+      notCounted.push({
+        ...entry,
+        why: `rung=${rung} is a guidance or human-review rung, which is not counted`,
+      });
       continue;
     }
     if (!ladder.counted.has(rung)) {
-      notCounted.push({ ...entry, why: `rung=${named} is not a rung id in the enforcement ladder` });
+      notCounted.push({
+        ...entry,
+        why: `rung=${named} is not a rung id in the enforcement ladder`,
+      });
       continue;
     }
     if (rung === "make-impossible" && kind !== "blocking") {
@@ -269,7 +308,8 @@ const firstDay = [...records, ...reverted, ...notCounted].map((e) => e.commit.da
 let since = opts.since ?? firstDay ?? until;
 if (since > until) since = until;
 
-const addDays = (day, n) => new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
+const addDays = (day, n) =>
+  new Date(Date.parse(`${day}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 function periodStart(day) {
   if (bucket === "month") return `${day.slice(0, 7)}-01`;
   const weekday = new Date(`${day}T00:00:00Z`).getUTCDay();
@@ -284,7 +324,9 @@ const label = (start) => (bucket === "month" ? start.slice(0, 7) : `week of ${st
 
 const inWindow = (day) => day >= since && day <= until;
 const windowEvents = events.filter((e) => inWindow(e.day));
-const rungs = ladder.order.filter((id) => windowEvents.some((e) => e.rung === id && e.rungDelta !== 0));
+const rungs = ladder.order.filter((id) =>
+  windowEvents.some((e) => e.rung === id && e.rungDelta !== 0),
+);
 const sum = (list, pick) => list.reduce((n, e) => n + pick(e), 0);
 const cumulative = (lastDay) => {
   const upTo = events.filter((e) => e.day <= lastDay);
@@ -292,27 +334,48 @@ const cumulative = (lastDay) => {
 };
 const row = (name, list, lastDay) => {
   const [cumBlocking, cumAdvisory] = cumulative(lastDay);
-  const perRung = rungs.map((id) => sum(list.filter((e) => e.rung === id), (e) => e.rungDelta));
+  const perRung = rungs.map((id) =>
+    sum(
+      list.filter((e) => e.rung === id),
+      (e) => e.rungDelta,
+    ),
+  );
   return `| ${name} | ${sum(list, (e) => e.blocking)} | ${sum(list, (e) => e.advisory)} | ${cumBlocking} | ${cumAdvisory} | ${perRung.map((n) => `${n} |`).join(" ")}`.trimEnd();
 };
 
 const short = (c) => c.sha.slice(0, 12);
 const out = [];
 const [allBlocking, allAdvisory] = cumulative(until);
-out.push(`Codifies: records on ${ref.replace(/^refs\/(?:heads|remotes)\//, "")}, from git history only`);
+out.push(
+  `Codifies: records on ${ref.replace(/^refs\/(?:heads|remotes)\//, "")}, from git history only`,
+);
 out.push(`window: ${since} to ${until}, bucket: ${bucket}`);
-out.push(`blocking checks: ${sum(windowEvents, (e) => e.blocking)} new in the window, ${allBlocking} cumulative; advisory: ${sum(windowEvents, (e) => e.advisory)} new, ${allAdvisory} cumulative`);
-out.push("new is the net change in the period: a promotion adds one blocking check and removes one advisory check");
+out.push(
+  `blocking checks: ${sum(windowEvents, (e) => e.blocking)} new in the window, ${allBlocking} cumulative; advisory: ${sum(windowEvents, (e) => e.advisory)} new, ${allAdvisory} cumulative`,
+);
+out.push(
+  "new is the net change in the period: a promotion adds one blocking check and removes one advisory check",
+);
 if (unscopedReverts > 0) {
-  out.push(`no owner/repo read from an origin remote URL: ${unscopedReverts} "Reverts <owner>/<repo>#<n>" line(s) matched by number alone`);
+  out.push(
+    `no owner/repo read from an origin remote URL: ${unscopedReverts} "Reverts <owner>/<repo>#<n>" line(s) matched by number alone`,
+  );
 }
 out.push("");
-out.push(`| period | blocking | advisory | cumulative blocking | cumulative advisory | ${rungs.map((id) => `${id} |`).join(" ")}`.trimEnd());
+out.push(
+  `| period | blocking | advisory | cumulative blocking | cumulative advisory | ${rungs.map((id) => `${id} |`).join(" ")}`.trimEnd(),
+);
 out.push(`|---|---|---|---|---|${rungs.map(() => "---|").join("")}`);
 for (let start = periodStart(since); start <= until; start = nextPeriod(start)) {
   const end = addDays(nextPeriod(start), -1);
   const lastDay = end < until ? end : until;
-  out.push(row(label(start), windowEvents.filter((e) => e.day >= start && e.day <= end), lastDay));
+  out.push(
+    row(
+      label(start),
+      windowEvents.filter((e) => e.day >= start && e.day <= end),
+      lastDay,
+    ),
+  );
 }
 out.push(row("window", windowEvents, until));
 
@@ -321,13 +384,22 @@ const listed = (title, list, describe) => {
   out.push("", `${title}: ${shown.length}`);
   for (const e of shown) out.push(`  ${short(e.commit)} ${e.commit.day} ${describe(e)}`);
 };
-listed("promoted from advisory to blocking", promotions, (e) => `${e.source} rung=${e.rung}, advisory in ${short(e.from.commit)}`);
+listed(
+  "promoted from advisory to blocking",
+  promotions,
+  (e) => `${e.source} rung=${e.rung}, advisory in ${short(e.from.commit)}`,
+);
 listed(
   "blocking, its advisory origin reverted, counted as a new blocking check",
   originReverted,
-  (e) => `${e.source} rung=${e.rung}, advisory in ${short(e.from.commit)} reverted by ${short(e.from.commit.revertedBy)}`,
+  (e) =>
+    `${e.source} rung=${e.rung}, advisory in ${short(e.from.commit)} reverted by ${short(e.from.commit.revertedBy)}`,
 );
 listed("read through an alias", aliased, (e) => `rung=${e.named} read as rung=${e.rung}`);
-listed("reverted, not counted", reverted, (e) => `${show(e.line)} reverted by ${short(e.commit.revertedBy)}`);
+listed(
+  "reverted, not counted",
+  reverted,
+  (e) => `${show(e.line)} reverted by ${short(e.commit.revertedBy)}`,
+);
 listed("not counted", notCounted, (e) => `${e.why}: ${show(e.line)}`);
 process.stdout.write(`${out.join("\n")}\n`);

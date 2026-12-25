@@ -1,11 +1,41 @@
 import { createHash } from "node:crypto";
-import { rateLimitLatch, SERVER_RETRY_BUDGET_MS } from "../../actions/log-api-budget/rate-guard.mjs";
-import { detailSuffix, GITHUB_API_URL, GitHubError, isFault, paginate, requestGitHub, responseDetail } from "./github-request-core.mjs";
-import { ATTEMPT_TIMEOUT_MS, brokenText, errorLabel, isGraphQLRead, networkFailure, RESEND_ONCE, retryRequest } from "./retry-core.mjs";
+
+import {
+  rateLimitLatch,
+  SERVER_RETRY_BUDGET_MS,
+} from "../../actions/log-api-budget/rate-guard.mjs";
+import {
+  detailSuffix,
+  GITHUB_API_URL,
+  GitHubError,
+  isFault,
+  paginate,
+  requestGitHub,
+  responseDetail,
+} from "./github-request-core.mjs";
+import {
+  ATTEMPT_TIMEOUT_MS,
+  brokenText,
+  errorLabel,
+  isGraphQLRead,
+  networkFailure,
+  RESEND_ONCE,
+  retryRequest,
+} from "./retry-core.mjs";
 
 const SERVER_RETRY_DELAYS_MS = [2000, 4000];
 
-export { detailSuffix, errorLabel, GitHubError, isGraphQLRead as graphqlQuery, isFault, networkFailure, paginate, RESEND_ONCE, responseDetail };
+export {
+  detailSuffix,
+  errorLabel,
+  GitHubError,
+  isFault,
+  isGraphQLRead as graphqlQuery,
+  networkFailure,
+  paginate,
+  RESEND_ONCE,
+  responseDetail,
+};
 
 export function retryServerErrors(fetchImpl, options = {}) {
   const {
@@ -34,7 +64,9 @@ export function retryServerErrors(fetchImpl, options = {}) {
 }
 
 const headerOf = (headers, name) =>
-  typeof headers?.get === "function" ? (headers.get(name) ?? undefined) : Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
+  typeof headers?.get === "function"
+    ? (headers.get(name) ?? undefined)
+    : Object.entries(headers ?? {}).find(([key]) => key.toLowerCase() === name)?.[1];
 const withHeader = (headers, name, value) => {
   if (typeof headers?.get !== "function") {
     return { ...headers, [name]: value };
@@ -45,7 +77,8 @@ const withHeader = (headers, name, value) => {
 };
 
 function conditionalReadKey(url, init) {
-  if ((init.method ?? "GET") !== "GET" || headerOf(init.headers, "if-none-match") !== undefined) return null;
+  if ((init.method ?? "GET") !== "GET" || headerOf(init.headers, "if-none-match") !== undefined)
+    return null;
   const auth = headerOf(init.headers, "authorization") ?? "";
   const accept = headerOf(init.headers, "accept") ?? "";
   return createHash("sha256").update(`${auth}\n${accept}\n${url}`).digest("hex");
@@ -64,7 +97,12 @@ function conditionalReads(send) {
   return async function read(url, init = {}) {
     const key = conditionalReadKey(url, init);
     const kept = key === null ? undefined : store.get(key);
-    const response = await send(url, kept === undefined ? init : { ...init, headers: withHeader(init.headers, "If-None-Match", kept.etag) });
+    const response = await send(
+      url,
+      kept === undefined
+        ? init
+        : { ...init, headers: withHeader(init.headers, "If-None-Match", kept.etag) },
+    );
     if (kept !== undefined && response.status === 304) return replayNotModified(kept, response);
     const etag = response.headers?.get?.("etag");
     if (key !== null && etag && response.status === 200) {
@@ -108,8 +146,24 @@ export function createGitHub({
   attemptTimeoutMs,
   latch,
 }) {
-  const send = conditionalReads(retryServerErrors(fetchImpl, { sleep, random, log, now, attemptTimeoutMs, latch, resendLimited: true }));
-  return async function github(method, apiPath, body, headers = {}, { signal, resendOnce = false } = {}) {
+  const send = conditionalReads(
+    retryServerErrors(fetchImpl, {
+      sleep,
+      random,
+      log,
+      now,
+      attemptTimeoutMs,
+      latch,
+      resendLimited: true,
+    }),
+  );
+  return async function github(
+    method,
+    apiPath,
+    body,
+    headers = {},
+    { signal, resendOnce = false } = {},
+  ) {
     const response = await requestGitHub({
       send,
       url: `${apiUrl}${apiPath}`,
@@ -150,10 +204,19 @@ export function commitPullsFromGraphQL(data) {
   if (
     !Array.isArray(list?.nodes) ||
     !Object.is(list.pageInfo?.hasNextPage, false) ||
-    list.nodes.some((node) => !Array.isArray(node?.labels?.nodes) || !Object.is(node.labels.pageInfo?.hasNextPage, false))
+    list.nodes.some(
+      (node) =>
+        !Array.isArray(node?.labels?.nodes) || !Object.is(node.labels.pageInfo?.hasNextPage, false),
+    )
   ) {
-    const pastPage = Object.is(list?.pageInfo?.hasNextPage, true) || (Array.isArray(list?.nodes) && list.nodes.some((node) => Object.is(node?.labels?.pageInfo?.hasNextPage, true)));
-    throw Object.assign(new Error("the commit's pull requests could not be read through GraphQL"), pastPage ? {} : { incomplete: true });
+    const pastPage =
+      Object.is(list?.pageInfo?.hasNextPage, true) ||
+      (Array.isArray(list?.nodes) &&
+        list.nodes.some((node) => Object.is(node?.labels?.pageInfo?.hasNextPage, true)));
+    throw Object.assign(
+      new Error("the commit's pull requests could not be read through GraphQL"),
+      pastPage ? {} : { incomplete: true },
+    );
   }
   return list.nodes.map((node) => ({
     number: node.number,
@@ -168,7 +231,11 @@ export function commitPullsFromGraphQL(data) {
         }
       : null,
     labels: node.labels.nodes.map((label) => ({ name: label.name })),
-    head: { sha: node.headRefOid, ref: node.headRefName, repo: node.headRepository ? { full_name: node.headRepository.nameWithOwner } : null },
+    head: {
+      sha: node.headRefOid,
+      ref: node.headRefName,
+      repo: node.headRepository ? { full_name: node.headRepository.nameWithOwner } : null,
+    },
     base: { ref: node.baseRefName, sha: node.baseRefOid },
   }));
 }
@@ -191,9 +258,17 @@ export async function commitPulls({
     if (Object.is(error?.fallback, false)) {
       throw error;
     }
-    log(`::warning::the REST read of ${sha}'s pull requests failed (${errorLabel(error)}${Number.isInteger(error?.status) ? ` ${error.status}` : ""}); reading them through GraphQL`);
+    log(
+      `::warning::the REST read of ${sha}'s pull requests failed (${errorLabel(error)}${Number.isInteger(error?.status) ? ` ${error.status}` : ""}); reading them through GraphQL`,
+    );
     const [owner, name] = repository.split("/");
-    return commitPullsFromGraphQL(await readGraphQL(COMMIT_PULLS_QUERY, { owner, name, oid: sha }, AbortSignal.timeout(timeoutMs)));
+    return commitPullsFromGraphQL(
+      await readGraphQL(
+        COMMIT_PULLS_QUERY,
+        { owner, name, oid: sha },
+        AbortSignal.timeout(timeoutMs),
+      ),
+    );
   }
 }
 
