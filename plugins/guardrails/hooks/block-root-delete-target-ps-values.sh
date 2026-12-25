@@ -15,7 +15,7 @@ RDT_PV_DEPTH=8
 RDT_PV_NAME='[A-Za-z_][A-Za-z0-9_]*'
 RDT_PV_AUTO_RE='^(_|args|consolefilename|enabledexperimentalfeatures|error|event[a-z]*|executioncontext|false|foreach|home|host|input|is(coreclr|linux|macos|windows)|lastexitcode|matches|myinvocation|nestedpromptlevel|null|ofs|pid|profile|ps[a-z]*|pwd|sender|shellid|stacktrace|switch|this|true|[a-z]*preference)$'
 RDT_PV_ENV_RE='^(TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMDATA|PUBLIC|SYSTEMROOT|WINDIR|SYSTEMDRIVE)$'
-RDT_PV_RAW_RE='-variable|variable:|alias:|function:|psvariable|sessionstate|executioncontext|runspace|invoke-expression|junction|symboliclink|hardlink|mklink|currentdirectory|--%'
+RDT_PV_RAW_RE='-variable|variable:|alias:|function:|psvariable|psdefaultparametervalues|sessionstate|executioncontext|runspace|invoke-expression|junction|symboliclink|hardlink|mklink|currentdirectory|--%'
 RDT_PV_WORD_RE='(^|[^a-z0-9_$-])(iex|invoke-command|icm|set-alias|sal|new-alias|nal|sv|nv|gv|clv|rv|param|class|workflow|configuration|new-psdrive|ndr|mount|data[[:space:]]+[a-z_][a-z0-9_]*|(function|filter)[[:space:]]+[^[:space:]({]+[[:space:]]*\()([^a-z0-9_-]|$)'
 RDT_PV_PARAM_RE='[[:space:]]-((out|error|warning|information|pipeline)v[a-z]*|[a-z]*variable|va(r[a-z]*)?|ov|ev|wv|iv|pv|p|pi[a-z]*)([[:space:]:]|$)'
 RDT_PV_SOURCE_RE=$'(^|[;{}(|&=\n])[[:space:]]*\\.[[:space:]"$({]'
@@ -176,9 +176,10 @@ rdt_pv_call_names() {
 
 rdt_pv_writes_known() {
   local code="$RDT_PV_CODE" heads="$RDT_PV_WRITE|$RDT_PV_REMOVE|$RDT_PV_LIST|$RDT_PV_MOVE" pre s head re
-  local lead='(^|[^a-z0-9_$.-])' tail='([^a-z0-9_-]|$)' pipe='\|[[:space:]]*(&[[:space:]]*)?'
+  local lead='(^|[^a-z0-9_$.-])' tail='([^a-z0-9_-]|$)' pipe='\|[[:space:]]*(&[[:space:]]*)?([a-z0-9_.-]+\\)?'
   local fed=$'(^|[;{}(|=\n])[[:space:]]*('"$RDT_PV_LIST"$')[[:space:]][^;{}|\n]*'"$pipe\$"
-  local named='^[[:space:]]+(-[pld]|[^-[:space:];|&)}])'
+  local named=$'^[ \t]+(-(pat(h)?|l(p|i[a-z]*)?)([: \t]|$)|([^0-9*> \t\n;|&)}-]|[0-9*]+[^0-9*> \t\n;|&)}-]))'
+  local dest=$'^[ \t]+-des(t[a-z]*)?([: \t]|$)'
   re="$lead($heads)$tail"
   s="$code"
   pre=""
@@ -189,6 +190,8 @@ rdt_pv_writes_known() {
     if [[ "$pre" =~ $pipe$ ]]; then
       if [[ "|$RDT_PV_REMOVE|" == *"|$head|"* ]]; then
         [[ "$pre" =~ $fed ]] || return 1
+      elif [[ "|copy-item|cpi|copy|cp|move-item|mi|move|mv|" == *"|$head|"* ]]; then
+        [[ "$s" =~ $dest ]] || return 1
       else
         [[ "$s" =~ $named ]] || return 1
       fi
@@ -213,7 +216,12 @@ rdt_pv_operands_known() {
     case "$s" in
       '' | [$';|&)}\n']*) return 0 ;;
       '>&'[0-9]*) s="${s:3}" && continue ;;
-      [',>']*) s="${s:1}" && continue ;;
+      ,*)
+        s="${s:1}"
+        s="${s#"${s%%[! $'\t\n']*}"}"
+        continue
+        ;;
+      '>'*) s="${s:1}" && continue ;;
       *) ;;
     esac
     if [[ "$s" =~ $re_param ]]; then
@@ -275,7 +283,7 @@ rdt_pv_env_to() {
   [[ "$__pe_n" =~ $RDT_PV_ENV_RE ]] || return 1
   [[ ! "${COMMAND,,}" =~ $RDT_PV_ENV_WRITE_RE ]] || return 1
   __pe_re="env:${2,,}\\}?[[:space:]]*([-+*/%?]*=|,[^;"$'\n'"]*=|[[:space:]]in[[:space:]])"
-  [[ ! "${COMMAND,,}" =~ $__pe_re ]] || return 1
+  [[ ! "${COMMAND,,}" =~ $__pe_re && ! "$RDT_PV_CODE" =~ $__pe_re ]] || return 1
   [[ -n "${!__pe_n:-}" ]] || return 1
   printf -v "$1" '%s' "${!__pe_n}"
 }
@@ -402,7 +410,7 @@ rdt_pv_name() {
   for re in ":${n}([^a-z0-9_]|\$)" "\\\$${n}[[:space:]]*[,)][^;|{}"$'\n'"]*="; do
     [[ ! "$code" =~ $re ]] || return 1
   done
-  rdt_pv_count_to sets "${COMMAND,,}" "\\\$\\{?([a-z]+:)?${n}\\}?[[:space:]]*(\\?\\?|[-+*/%])?=([^>]|\$)"
+  rdt_pv_count_to sets "$code" "\\\$([a-z]+:)?${n}[[:space:]]*(\\?\\?|[-+*/%])?=([^>]|\$)"
   rdt_pv_count_to loops "$code" "foreach[[:space:]]*\\([^)]*\\\$${n}[[:space:]]+in[[:space:]]"
   ((sets + loops == 1)) || return 1
   re="(^|[;{}"$'\n'"])[[:space:]]*\\\$${n}[[:space:]]*="

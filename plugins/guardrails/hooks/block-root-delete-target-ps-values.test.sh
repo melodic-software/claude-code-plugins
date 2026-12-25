@@ -41,6 +41,8 @@ $x="$env:TEMP\a"; Get-ChildItem $x | Copy-Item -Destination build; & 'git' statu
 $x="$env:TEMP\a"; [IO.Directory]::Delete($x , $true)
 $x="$env:TEMP\a"; if((Get-ChildItem -Path $x -Filter *.log -Recurse -ErrorAction SilentlyContinue 2>$null).Count -eq 0){ Remove-Item $x -Recurse }; ls build
 $x="$env:TEMP\a"; Get-ChildItem "$x\*" -Exclude 'b' | Where-Object { $_.Name -like 'c*' } | Select-Object Name; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; 'ok' | Set-Content a.txt; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $y | Set-Item -Path a.txt -Value 'ok'; Remove-Item $x -Recurse
 EOF
 
 while IFS='|' read -r name cmd; do
@@ -179,6 +181,18 @@ $x="$env:TEMP\a"; $ExecutionContext.'InvokeProvider'.Item.Set(('vari'+'able:x'),
 $x="$env:TEMP\a"; $ExecutionContext.('Invoke'+'Provider').Item.Set(('vari'+'able:x'),'C:\Users'); Remove-Item $x -Recurse
 $x="$env:TEMP\a"; ($ExecutionContext | ForEach-Object InvokeProvider).Item.Set(('vari'+'able:x'),'C:\Users'); Remove-Item $x -Recurse
 $x="$env:TEMP\a"; $m='Name'; $o.$m='b'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Set-Item -PassThru -Value 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Set-Item -Debug -Value 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Set-Item 2>$null -Value 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Set-Item >$null -Value 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Set-Item~~Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $o | Copy-Item -Path a; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item a,~~('vari'+'able:x') 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; Set-Item -Value 'C:\Users' -Path a,~~('vari'+'able:x'); Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $PSDefaultParameterValues['Set-Item:Path']='vari'+'able:x'; Set-Item -Value 'C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $x`~~='C:\Users'; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $x`~~+='\..\..'; Remove-Item $x -Recurse
+$env:TEMP`~~='C:\Users'; $x="$env:TEMP\Public"; Remove-Item $x -Recurse
 EOF
 
 expect_both 'PS values: a known temp folder without a cwd blocks as today' 2 --tool PowerShell \
@@ -187,6 +201,9 @@ expect_both 'PS values: a curly quote closes the string' 2 "${RDT_CWD[@]}" --too
   --command $'$x=\'a\xe2\x80\x99,\xe2\x80\x98/opt/data\'; Remove-Item $x -Recurse' -- "${RDT_PV_ENV[@]}"
 expect_both 'PS values: a variable the command never sets keeps its folder below' 0 --tool PowerShell \
   --command 'Remove-Item "$x\etc" -Recurse' -- "${RDT_PV_ENV[@]}"
+# portability-ok: PowerShell module-qualified cmdlet name, not a GNU regex escape
+pv "" 2 '$x="$env:TEMP\a"; $o | Microsoft.PowerShell.Management\Set-Item -Value '\''C:\Users'\''; Remove-Item $x -Recurse'           # portability-ok: PowerShell module-qualified cmdlet name
+pv "" 2 '$x="$env:TEMP\a"; $o | & '\''Microsoft.PowerShell.Management\Set-Item'\'' -Value '\''C:\Users'\''; Remove-Item $x -Recurse' # portability-ok: PowerShell module-qualified cmdlet name
 rdt_pv_long="\$x=\"\$env:TEMP\\a\"; Write-Host '$(rdt_rep 'word word ' 1400)'; Remove-Item \$x -Recurse"
 expect_both 'PS values: a long command is read' 0 "${RDT_CWD[@]}" --tool PowerShell \
   --command "$rdt_pv_long" -- "${RDT_PV_ENV[@]}"
