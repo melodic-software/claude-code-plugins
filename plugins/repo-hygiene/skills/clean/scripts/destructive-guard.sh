@@ -156,7 +156,6 @@ guard_parse() {
   local _gp_prev_hd=0 _gp_raw_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
   hook::bash_parse_segments "$1" argv_segment
   local _gp_text=$1
-  [[ -n "$HOOK_BPS_ZSH_AS" && "$1" == "$HOOK_BPS_ZSH_FOR" ]] && _gp_text=$HOOK_BPS_ZSH_AS
   _gp_bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
   ((_gp_hd_feed)) && _gp_feeds=(${_gp_bodies[@]+"${_gp_bodies[@]}"})
   for _gp_e in ${_gp_feeds[@]+"${_gp_feeds[@]}"}; do
@@ -168,8 +167,14 @@ guard_parse() {
     guard_parse "$_gp_e"
   done
   substitutions_to _gp_subs "$_gp_text" ${_gp_bodies[@]+"${_gp_bodies[@]}"}
+  local _gp_zsh=0
+  [[ -n "${HOOK_SHELL_C_ZSH:-}" || (-n "$HOOK_BPS_ZSH_AS" && "$1" == "$HOOK_BPS_ZSH_FOR") ]] && _gp_zsh=1
   for _gp_s in ${_gp_subs[@]+"${_gp_subs[@]}"}; do
-    guard_parse "$_gp_s"
+    if ((_gp_zsh)); then
+      HOOK_SHELL_C_ZSH=zsh HOOK_SHELL_C_OPERAND="$_gp_s" guard_parse "$_gp_s"
+    else
+      guard_parse "$_gp_s"
+    fi
   done
   GUARD_DEPTH=$((GUARD_DEPTH - 1))
   return 0

@@ -599,6 +599,10 @@ killed=$(
 assert_exit "kill switch allows everything" 0 "$killed"
 assert_exit "split variable on heredoc stage piped to bash still blocks" 2 \
   "$(guard_exit $'o=\'-a log\'; tee $o <<\'E\' | bash\ngit stash drop\nE')"
+assert_exit "nested zsh -c here-doc after glob qualifier blocks git stash drop" 2 \
+  "$(guard_exit $'zsh -c \'ls *(N)\nsh <<E\ngit stash drop\nE\'')"
+assert_exit "outer zsh here-doc after glob qualifier blocks git stash drop" 2 \
+  "$(SHELL=/bin/zsh guard_exit $'ls *(N)\nsh <<E\ngit stash drop\nE')"
 assert_exit "multi-value loop piped to sh blocks even when harmless value sorts last" 2 \
   "$(guard_exit "for x in 'rm -rf build' 'seq 3'; do printf '%s ' \$x | sh; done")"
 assert_exit "multi-value loop piped to sh blocks even when comment prefix sorts last" 2 \

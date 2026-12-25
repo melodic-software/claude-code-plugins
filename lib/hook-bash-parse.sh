@@ -742,12 +742,46 @@ hook::_bps_clear_segment() {
 
 hook::_bps_read_as() {
   __hu_bcmd=$HOOK_BPS_TEXT_AS
+  __hu_bedits=$HOOK_BPS_TEXT_EDITS
   if ((__hu_bz)); then
     HOOK_BPS_ZSH_AS=$__hu_bcmd
     HOOK_BPS_ZSH_OUT=$__hu_bout
-    # shellcheck disable=SC2034 # false-positive: read by callers such as quoted-text.sh
     HOOK_BPS_ZSH_EDITS=$HOOK_BPS_TEXT_EDITS
   fi
+}
+
+hook::_bps_unmap_pos() {
+  local -i __hu_up_p=$2 __hu_up_sh=0 __hu_up_j __hu_up_s __hu_up_e __hu_up_n=${#__hu_uh_es[@]}
+  for ((__hu_up_j = __hu_up_n - 1; __hu_up_j >= 0; __hu_up_j--)); do
+    __hu_up_s=$((__hu_uh_es[__hu_up_j] + __hu_up_sh))
+    ((__hu_up_p <= __hu_up_s)) && break
+    __hu_up_e=${__hu_uh_ee[__hu_up_j]}
+    __hu_up_sh=$((__hu_up_sh + __hu_uh_el[__hu_up_j] - (__hu_up_e - __hu_uh_es[__hu_up_j])))
+  done
+  printf -v "$1" '%d' $((__hu_up_p - __hu_up_sh))
+}
+
+hook::_bps_unmap_heredocs() {
+  local __hu_uh_s __hu_uh_e __hu_uh_i __hu_uh_row __hu_uh_b __hu_uh_u __hu_uh_rest
+  local -a __hu_uh_es=() __hu_uh_ee=() __hu_uh_el=()
+  local -i __hu_uh_idx
+  while IFS=' ' read -r __hu_uh_s __hu_uh_e __hu_uh_i; do
+    [[ -n "$__hu_uh_s" && -n "$__hu_uh_e" ]] || continue
+    __hu_uh_es+=("$__hu_uh_s")
+    __hu_uh_ee+=("$__hu_uh_e")
+    __hu_uh_el+=("${#__hu_uh_i}")
+  done <<<"$1"
+  ((${#__hu_uh_es[@]})) || return 0
+  for __hu_uh_idx in "${!HOOK_HEREDOC_BODIES[@]}"; do
+    __hu_uh_row=${HOOK_HEREDOC_BODIES[__hu_uh_idx]}
+    __hu_uh_b=${__hu_uh_row%% *}
+    __hu_uh_rest=${__hu_uh_row#* }
+    __hu_uh_u=${__hu_uh_rest%% *}
+    __hu_uh_rest=${__hu_uh_rest#* }
+    hook::_bps_unmap_pos __hu_uh_b "$__hu_uh_b"
+    hook::_bps_unmap_pos __hu_uh_u "$__hu_uh_u"
+    HOOK_HEREDOC_BODIES[__hu_uh_idx]="$__hu_uh_b $__hu_uh_u $__hu_uh_rest"
+  done
 }
 
 hook::_bps_trap_segment() {
@@ -804,12 +838,13 @@ hook::bash_parse_segments_shfmt() {
   local -a __hu_bt=() __hu_ac=() __hu_rc=() __hu_wd=() __hu_wq=() __hu_we=() __hu_wb=() __hu_rop=() __hu_rfd=() __hu_rtg=() __hu_rq=() __hu_ro=() __hu_hb=() __hu_hs=() __hu_bt_more=()
   local -a __hu_btexts=()
   local -a __hu_xs=() __hu_xc=() __hu_xw=() __hu_xq=() __hu_xe=() __hu_xb=()
-  local __hu_bmode=${5:-} __hu_bz=0 __hu_bx=0 __hu_xi=0 __hu_xo=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS
+  local __hu_bmode=${5:-} __hu_bz=0 __hu_bx=0 __hu_xi=0 __hu_xo=0 __hu_bt0=${EPOCHREALTIME:-} __hu_bs0=$SECONDS __hu_bedits=""
   [[ -n "$HOOK_BPS_ZSH_FOR" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_FOR" ]] && __hu_bz=1
   [[ -n "$__hu_bmode" ]] || hook::_bps_mode_to __hu_bmode "$__hu_bcmd"
   if ((__hu_bz)) && [[ -n "$HOOK_BPS_ZSH_AS" ]]; then
     __hu_bout=$HOOK_BPS_ZSH_OUT
     __hu_bcmd=$HOOK_BPS_ZSH_AS
+    __hu_bedits=$HOOK_BPS_ZSH_EDITS
   else
     hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" "$__hu_bmode" || hook::_bps_give_up || return 1
     if [[ -n "$HOOK_BPS_TEXT_AS" ]]; then
@@ -896,5 +931,6 @@ hook::bash_parse_segments_shfmt() {
     fi
   done
   HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})
+  [[ -z "$__hu_bedits" || ${#HOOK_HEREDOC_BODIES[@]} -eq 0 ]] || hook::_c_locale hook::_bps_unmap_heredocs "$__hu_bedits"
   return 0
 }

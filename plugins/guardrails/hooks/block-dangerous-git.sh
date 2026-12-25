@@ -322,7 +322,6 @@ check_text() {
   for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do ALIASES_FROM_BEFORE["$v"]=1; done
   hook::bash_parse_segments "$text" check_parsed_segment
   ((${#DOC_WANTED[@]})) || return 0
-  [[ -n "$HOOK_BPS_ZSH_AS" && "$text" == "$HOOK_BPS_ZSH_FOR" ]] && text=$HOOK_BPS_ZSH_AS
   bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
   for j in "${!DOC_WANTED[@]}"; do
     want=${DOC_WANTED[j]}

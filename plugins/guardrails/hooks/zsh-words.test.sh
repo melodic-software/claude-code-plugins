@@ -326,6 +326,11 @@ ls (`git push --force`|a)
 ls ("$(git push --force)"|a)
 IFS=' '; IFS+=:; x='push --force'; git ${=x}
 IFS=' '; eval 'IFS=:'; x='push:--force'; git ${=x}
+zsh -c 'ls *(N)<NL>sh <<E<NL>git push --force<NL>E'
+zsh -c 'ls *(N)<NL>sh <<E<NL>rm -rf /<NL>E'
+bash -c 'echo $[1+1]<NL>sh <<E<NL>git push --force<NL>E'
+ls *(N)<NL>sh <<E<NL>git push --force<NL>E
+ls *(N)<NL>sh <<E<NL>rm -rf /<NL>E
 CASES
 
 expect bash 2 <<'CASES'
@@ -387,6 +392,9 @@ IFS=' '; (( IFS = 58 )); x='push5--force'; git $x
 bash -c 'zsh git push --force origin main; echo - x'; zsh -c 'git push --force origin main; echo - x'
 IFS=' '; IFS+=:; x='push --force'; git $x
 IFS=' '; eval 'IFS=:'; x='push:--force'; git $x
+zsh -c 'ls *(N)<NL>sh <<E<NL>git push --force<NL>E'
+zsh -c 'ls *(N)<NL>sh <<E<NL>rm -rf /<NL>E'
+bash -c 'echo $[1+1]<NL>sh <<E<NL>git push --force<NL>E'
 CASES
 
 report
