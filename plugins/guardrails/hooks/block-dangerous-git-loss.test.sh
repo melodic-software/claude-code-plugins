@@ -321,6 +321,13 @@ refused ignored 'git add -f .env && git add -A && git commit --allow-empty -q -m
 refused ignored 'git add -A && git commit --allow-empty -q -m x && git reset -q --hard origin/main'
 passes ignored 'git stash -a && git reset -q --hard origin/main'
 passes ignored 'git stash -a && git clean -fdx'
+IGN_SHORT=$(git -C "$R/ignored" rev-parse --short HEAD)
+refused ignored "git branch $IGN_SHORT origin/main && git reset --hard $IGN_SHORT"
+refused ignored "git branch origin/main origin/main && git reset --hard origin/main"
+refused ignored "git checkout -b $IGN_SHORT origin/main && git reset --hard $IGN_SHORT"
+refused ignored "git switch -c $IGN_SHORT origin/main && git reset --hard $IGN_SHORT"
+refused ignored "git switch --cr $IGN_SHORT origin/main && git reset --hard $IGN_SHORT"
+passes ignored "git branch backup && git reset -q --hard $IGN_SHORT"
 refused ignored 'git stash push -a -u && git clean -fdx'
 refused ignored 'git stash push -au && git clean -fdx'
 refused ignored 'git stash -a -u && git reset -q --hard origin/main'

@@ -173,18 +173,20 @@ def git_effect($g; $c):
       | ($a[:([$a[] | text] | index("--")) // length]) as $a
       | ([range(0; $a | length) as $i | select($i == 0 or ($a[$i - 1] | text | test("^(-[A-Za-z]*[bBcC]|--(orphan|create|force-create|conflict))$") | not)) | $a[$i]] | operands[:1] | map(select(text | test("^[.:/*]") | not))) as $o
       | (if $o == [] then . else (.now as $now | $o[0] | word_values($now) | if . == null or length != 1 then "?" else .[0] end) as $t | note_head($t) end)
-      | if any($a | options[]; test("^-[A-Za-z]*[BC]|^--force-c")) then change(.refs = true) else . end
+      | if any($a | options[]; test("^-[A-Za-z]*[bBcC]|^--(cr|force-|or)")) then change(.refs = true | .new_ref = true) else . end
     elif $g.sub | IN("rebase", "merge") and ($a | (has_option("--abort"; "") or has_option("--continue"; "") or has_option("--quit"; "") or has_option("--skip"; ""))) then
       note_head("?") | change(.added = [] | .moves += [{by: "autostash", from: null, to: $at}])
       | if ($g.elsewhere | not) and $g.sub == "rebase" and ($a | has_option("--abort"; "")) then .no = .now | .ok = (.now | save("abort"; $at; "abort")) | meet else . end
     elif $g.sub | IN("merge", "pull", "rebase", "cherry-pick", "revert", "am") then note_head("?") | change(.added = [] | .refs = true | .fetched = (.fetched or $g.sub == "pull"))
     elif $g.sub == "fetch" or ($g.sub == "remote" and ($a[0] // {} | text) == "update") then change(.refs = true | .fetched = true)
-    elif $g.sub == "branch" and any($a | options[]; test("^-[A-Za-z]*[fmMcC]|^--(force|move|copy)")) then change(.refs = true | .new_ref = true)
     elif $g.sub == "update-ref" then note_head("?") | change(.added = [] | .refs = true)
     elif $g.sub == "symbolic-ref" then
       if ($a | operands | length) > 1 or ($a | has_option("--delete"; "d")) then note_head("?") | change(.added = [] | .refs = true) else . end
     elif $g.sub | IN("tag", "remote") then change(.refs = true)
-    elif $g.sub == "branch" then if ($a | operands | length) > 0 or ($a | has_option("--delete"; "d")) then change(.new_ref = true) else . end
+    elif $g.sub == "branch" then
+      if ($a | length) == 0 or all($a[]; static and (text | IN("-a", "-r", "-v", "-vv", "-q", "--all", "--remotes", "--list", "--show-current", "--verbose", "--quiet", "--no-color", "--color"))) then .
+      elif all($a[]; static) and (($a | operands | length) == 1) and all($a | options[]; IN("-q", "--quiet")) and (.now.head == []) and (.now.committed == []) and (.now.refs | not) then change(.new_ref = true)
+      else change(.refs = true | .new_ref = true) end
     elif $g.sub == "restore" then .now as $n2 | change(drop_patch_git($g; $n2)) | if $a | has_option("--staged"; "S") then note_index else . end
     elif $g.sub == "apply" then
       if ($a | (has_option("--check"; "") or has_option("--stat"; "") or has_option("--numstat"; "") or has_option("--summary"; "")))
