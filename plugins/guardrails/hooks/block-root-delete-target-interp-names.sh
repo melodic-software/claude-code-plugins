@@ -314,11 +314,18 @@ rdt_ix_js_regex_safe() {
 
 rdt_ix_helper_safe() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
-  local _hm="${ix_m//re.compile(/}" bs="\\" h raw_line rest line req_re imp_re py_imp_re def_re as_re asg_re
-  local -i has_semi
+  local _hm="${ix_m//re.compile(/}" bs="\\" h is raw_line rest line req_re imp_re py_imp_re py_bare_imp_re def_re as_re asg_re destr_re end_name lam_re catch_re for_re case_re decl_re js_meth _po _pc _arr _after _phead _pch
+  local -i has_semi pend_eq param_depth meth_depth meth_hit meth_brace _pi _pd
   local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
   local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
   local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
+  local lead_eq='^[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)'
+  local param_start='(^|[^A-Za-z0-9_$.])(def[[:space:]]+[^(]*|function(([[:space:]]+|\*)[^(]*|[[:space:]]*))\('
+  local js_arrow_start='(=|,|\(|:|\[|\?|=>|(^|[^A-Za-z0-9_$.])return[[:space:]]+)[[:space:]]*(async[[:space:]]+)?\('
+  local js_meth_name=$'(#?[A-Za-z_$][A-Za-z0-9_$]*|[0-9]+(\\.[0-9]+)?|\\[([^][]|\\[[^][]*\\])*\\]|\001[a-z][0-9]+\002)'
+  local js_meth_mod='((async|static|public|private|protected|readonly|override|get|set)[[:space:]]+)*\*?'
+  local js_meth_open="(^|[{,;])[[:space:]]*${js_meth_mod}${js_meth_name}[[:space:]]*\\("
+  local js_meth_close='\)[[:space:]]*\{'
   if [[ "$lang" == py ]]; then
     _hm="${_hm//"$bs"$'\r\n'/ }"
     _hm="${_hm//"$bs"$'\n'/ }"
@@ -330,14 +337,41 @@ rdt_ix_helper_safe() {
   for h in "$@"; do
     ! rdt_ix_hole_binds "$h" "$dyn" || return 1
     rdt_ix_js_regex_safe "$h" "$dyn" "$js_with" "$_hm" || return 1
+    is="$RDT_NM_HEAD${h}$RDT_NM_TAIL"
     def_re="(^|[^A-Za-z0-9_\$.])(def|class|function)[[:space:]]+\\*?${h}([^A-Za-z0-9_\$]|$)"
     as_re="(^|[^A-Za-z0-9_\$.])as[[:space:]]+${h}([^A-Za-z0-9_\$]|$)"
     [[ ! "$_hm" =~ $def_re && ! "$_hm" =~ $as_re ]] || return 1
     asg_re="(^|[^A-Za-z0-9_\$])${h}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)"
+    destr_re="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${h}[[:space:]]*[],)}][^(=]*=([^=]|$)"
+    end_name="$RDT_NM_HEAD${h}[[:space:]]*\\\\?[[:space:]]*$"
+    lam_re="(^|[^A-Za-z0-9_\$.])lambda([^:]*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$][^:]*)?:"
+    catch_re="(^|[^A-Za-z0-9_\$.])catch[[:space:]]*\\(([^)]*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$][^)]*)?\\)"
+    if [[ "$lang" == py ]]; then
+      for_re="(^|[^A-Za-z0-9_\$.])for[[:space:]]+([^:]*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$][^:]*)?[^A-Za-z0-9_\$]in([^A-Za-z0-9_\$]|$)"
+    else
+      for_re="(^|[^A-Za-z0-9_\$.])for([[:space:]]|await)*\\(([^;]*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$][^;]*)?[^A-Za-z0-9_\$](of|in)([^A-Za-z0-9_\$]|$)"
+    fi
+    case_re="(^|[^A-Za-z0-9_\$.])case[[:space:]]+([^:]*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$][^:]*)?:"
+    decl_re="(^|[^A-Za-z0-9_\$.])(del|global|nonlocal)([^=;]*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$]|$)"
+    js_meth="${js_meth_open}(([^()]|\\([^()]*\\))*[^A-Za-z0-9_\$.])?${h}([^A-Za-z0-9_\$]([^()]|\\([^()]*\\))*)?${js_meth_close}"
     req_re=$'^[[:space:]]*(const|let|var)[[:space:]]+([^=:\n;]*[^A-Za-z0-9_$:])?'"${h}"$'([^A-Za-z0-9_$][^=\n;]*)?=[[:space:]]*require[[:space:]]*\\([[:space:]]*\001s([0-9]+)\002[[:space:]]*\\)[[:space:]]*$'
     imp_re=$'import[^\n;]*([^A-Za-z0-9_$])'"${h}"$'([^A-Za-z0-9_$])[^\n;]*from[[:space:]]*\001s([0-9]+)\002'
     py_imp_re="^[[:space:]]*from[[:space:]]+([A-Za-z0-9_.]+)[[:space:]]+import[[:space:]]+(.*[^A-Za-z0-9_])?${h}([^A-Za-z0-9_]|$)"
+    py_bare_imp_re="^[[:space:]]*import[[:space:]]+(.*[^A-Za-z0-9_.])?${h}([^A-Za-z0-9_]|$)"
+    pend_eq=0
+    param_depth=0
+    meth_depth=0
+    meth_hit=0
+    meth_brace=0
     while IFS= read -r raw_line; do
+      if ((meth_brace)) && [[ "$raw_line" == *[![:space:]]* ]]; then
+        [[ ! "$raw_line" =~ ^[[:space:]]*\{ ]] || return 1
+        meth_brace=0
+      fi
+      if ((pend_eq)) && [[ "$raw_line" == *[![:space:]]* ]]; then
+        [[ ! "$raw_line" =~ $lead_eq ]] || return 1
+        pend_eq=0
+      fi
       rest="$raw_line"
       while :; do
         if [[ "$rest" == *';'* ]]; then
@@ -349,9 +383,78 @@ rdt_ix_helper_safe() {
           rest=""
           has_semi=0
         fi
+        if ((meth_depth > 0)); then
+          [[ ! "$line" =~ $is ]] || meth_hit=1
+          _po="${line//[^(]/}"
+          _pc="${line//[^)]/}"
+          meth_depth=$((meth_depth + ${#_po} - ${#_pc}))
+          if ((meth_depth <= 0)); then
+            meth_depth=0
+            if ((meth_hit)); then
+              [[ ! "$line" =~ $js_meth_close ]] || return 1
+              [[ ! "$line" =~ \)[[:space:]]*$ ]] || meth_brace=1
+            fi
+            meth_hit=0
+          fi
+        fi
+        if ((param_depth > 0)); then
+          [[ ! "$line" =~ $is ]] || return 1
+          _po="${line//[^(]/}"
+          _pc="${line//[^)]/}"
+          param_depth=$((param_depth + ${#_po} - ${#_pc}))
+          ((param_depth >= 0)) || param_depth=0
+        elif [[ "$line" =~ $param_start ]]; then
+          _after="${line#*"${BASH_REMATCH[0]}"}"
+          _pd=1
+          for ((_pi = 0; _pi < ${#_after}; _pi++)); do
+            _pch="${_after:_pi:1}"
+            if [[ "$_pch" == "(" ]]; then
+              ((_pd += 1))
+            elif [[ "$_pch" == ")" ]]; then
+              ((_pd -= 1))
+              ((_pd == 0)) && break
+            fi
+          done
+          _phead="${_after:0:_pi}"
+          [[ ! "$_phead" =~ $is ]] || return 1
+          ((_pd > 0)) && param_depth="$_pd"
+        elif [[ "$lang" == js && "$line" == *'=>'* ]]; then
+          _arr="${line%=>*}"
+          [[ ! "$_arr" =~ $is ]] || return 1
+          _po="${line//[^(]/}"
+          _pc="${line//[^)]/}"
+          ((${#_po} <= ${#_pc})) || return 1
+        elif [[ "$lang" == js && "$_hm" == *'=>'* && "$line" =~ $js_arrow_start ]]; then
+          _po="${line//[^(]/}"
+          _pc="${line//[^)]/}"
+          if ((${#_po} > ${#_pc})); then
+            [[ ! "$line" =~ $is ]] || return 1
+            param_depth=$((${#_po} - ${#_pc}))
+          fi
+        elif [[ "$lang" == js && "$meth_depth" == 0 && "$line" =~ $js_meth_open ]]; then
+          case "${BASH_REMATCH[4]}" in
+            if | while | switch) ;;
+            *)
+              _after="${line#*"${BASH_REMATCH[0]}"}"
+              _po="${line//[^(]/}"
+              _pc="${line//[^)]/}"
+              if ((${#_po} > ${#_pc})); then
+                meth_depth=$((${#_po} - ${#_pc}))
+                [[ "$_after" =~ $is ]] && meth_hit=1 || meth_hit=0
+              elif [[ "$line" =~ \)[[:space:]]*$ && "$_after" =~ $is ]]; then
+                meth_brace=1
+              fi
+              ;;
+          esac
+        fi
         if [[ "$lang" == py && "$line" =~ $py_imp_re ]]; then
           case "${BASH_REMATCH[1]}" in
             os | os.path | posixpath | ntpath | pathlib | tempfile) ;;
+            *) return 1 ;;
+          esac
+        elif [[ "$lang" == py && "$line" =~ $py_bare_imp_re ]]; then
+          case "$h" in
+            os | posixpath | ntpath | pathlib | tempfile) ;;
             *) return 1 ;;
           esac
         fi
@@ -361,14 +464,24 @@ rdt_ix_helper_safe() {
             *) return 1 ;;
           esac
         fi
-        if [[ "$line" =~ $asg_re ]]; then
-          if [[ "$lang" == js && "$line" =~ $req_re ]]; then
-            case "${ix_v[BASH_REMATCH[4]]}" in
-              fs | node:fs | os | node:os | path | node:path) ;;
-              *) return 1 ;;
-            esac
-          else
+        if [[ "$line" =~ $is ]]; then
+          if [[ "$line" =~ $asg_re || "$line" =~ $destr_re ]]; then
+            if [[ "$lang" == js && "$line" =~ $req_re ]]; then
+              case "${ix_v[BASH_REMATCH[4]]}" in
+                fs | node:fs | os | node:os | path | node:path) ;;
+                *) return 1 ;;
+              esac
+            else
+              return 1
+            fi
+          elif [[ "$line" =~ $for_re || "$line" =~ $decl_re ]]; then
             return 1
+          elif [[ "$lang" == py && ("$line" =~ $lam_re || "$line" =~ $case_re) ]]; then
+            return 1
+          elif [[ "$lang" == js && ("$line" =~ $catch_re || ("$line" =~ $js_meth && ! "${BASH_REMATCH[4]}" =~ ^(if|while|switch)$)) ]]; then
+            return 1
+          elif ((has_semi == 0)) && [[ "$line" =~ $end_name ]]; then
+            pend_eq=1
           fi
         fi
         ((has_semi)) || break

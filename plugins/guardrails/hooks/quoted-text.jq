@@ -44,15 +44,15 @@ def past_launcher:
       .[1:]
       | until(length == 0
           or .[0] == "--"
-          or ($k == "env" and (.[0] | test("^-[^-]*S|^--split-string(=|$)")))
+          or ($k == "env" and (.[0] | test("^-[a-z0]*S|^--split-string(=|$)")))
           or (.[0] | test("^(-|[0-9.]+[smhd]?$|[A-Za-z_][A-Za-z0-9_]*=)") | not);
           if (.[0] | launcher_valued($k)) then .[2:] else .[1:] end)
       | if .[0] == "--" then .[1:] | past_launcher
-        elif $k == "env" and length > 0 and (.[0] | test("^-[^-]*S|^--split-string(=|$)")) then
+        elif $k == "env" and length > 0 and (.[0] | test("^-[a-z0]*S|^--split-string(=|$)")) then
           (if (.[0] | test("^--split-string=")) then
              ((.[0] | sub("^--split-string="; "")) | env_split_words) + .[1:]
-           elif (.[0] | test("^-[^-]*S.+")) then
-             ((.[0] | sub("^-[^-]*S"; "")) | env_split_words) + .[1:]
+           elif (.[0] | test("^-[a-z0]*S.+")) then
+             ((.[0] | sub("^-[a-z0]*S"; "")) | env_split_words) + .[1:]
            else
              ((.[1] // "") | env_split_words) + .[2:]
            end)
@@ -86,7 +86,12 @@ def names($n):
     ($n | gsub("(?<c>[^A-Za-z0-9_])"; "\\\(.c)")) as $e
     | tail | test("(^|[^A-Za-z0-9_.-])" + $e + "($|[^A-Za-z0-9_-])")
   else tail as $t | $n | endswith($t) end;
-def mentions($n): (literal or tail != "") and names($n);
+def stem_lead: split(hole) | .[-2] // "" | base;
+def mentions($n):
+  if literal then names($n)
+  else (tail != "" and names($n)) or (stem_lead != "" and ($n | startswith(stem_lead))) end;
+def mentions_or_var($n):
+  mentions($n) or ((literal | not) and tail == "" and stem_lead == "");
 
 def sinks($to):
   if type == "array" then .[] | sinks($to)
@@ -171,6 +176,10 @@ def exec_env_re:
   "PATH|BASH_ENV|ENV|ZDOTDIR|CDPATH|PROMPT_COMMAND|PS4|FPATH|BASH_FUNC_[^[:space:]'\"=]*|PYTHONSTARTUP|PYTHONPATH|NODE_OPTIONS|NODE_PATH|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|LD_PRELOAD|DYLD_INSERT_LIBRARIES|GIT_(SSH|SSH_COMMAND|EDITOR|SEQUENCE_EDITOR|PAGER|EXEC_PATH|EXTERNAL_DIFF|ASKPASS|CONFIG_[^[:space:]'\"=]*)|MAKEFLAGS|GNUMAKEFLAGS";
 def exec_env_name:
   test("^(" + exec_env_re + ")$");
+def env_words:
+  if test("^--split-string=") then sub("^--split-string="; "") | env_split_words
+  elif test("^-[a-z0]*S.+") then sub("^-[a-z0]*S"; "") | env_split_words
+  else env_split_words end;
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
 [.. | objects] as $all
@@ -208,18 +217,24 @@ any($calls[]; is_prog_call) as $has_prog
 | any($calls[]; .k | IN("alias", "hash", "enable")) as $renamed
 | ($renamed
     or any($assigned[]; .Name.Value | exec_env_name)
-    or any($calls[]; any((.cmd.Args // [])[] | text;
-        (test("^[A-Za-z_][A-Za-z0-9_]*=") and (split("=")[0] | exec_env_name))
-        or test("(^|[[:space:]'\"]|\\\\_)(" + exec_env_re + ")=")))) as $rebound
+    or any($calls[]; any((.cmd.Args // [])[]; text | kind == "env")
+        and any((.cmd.Args // [])[] | text;
+            any(env_words[]; test("^[A-Za-z_][A-Za-z0-9_]*=") and (split("=")[0] | exec_env_name))))) as $rebound
 | any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
 | ($rebound or $moved or ($run | length) > 0
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
 | def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
   def used($n):
     $has_prog
-    or any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
-    or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
-  def reads_in($n): any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)));
+    or any($calls[];
+        ((.k | only_reads | not) or (.k == "git" and (.w | git_inert | not)) or writer_flag) as $wild
+        | ($wild or (.k | IN("gh", "curl")) or any(.to[]; .file or .word or .name or .pipe or .lost))
+          and any(.w[1:][]; if $wild then mentions_or_var($n) else mentions($n) end))
+    or any($read_files[]; mentions_or_var($n)) or any($assigned[]; .Value | text | mentions($n));
+  def reads_in($n):
+    ((.k | only_reads | not) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .pipe)) as $wild
+    | any(.w[1:][]; if $wild then mentions_or_var($n) else mentions($n) end)
+      or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions_or_var($n)));
   def imports_file($n):
     ($n | file_language) as $fl
     | $fl != null
@@ -295,7 +310,7 @@ any($calls[]; is_prog_call) as $has_prog
     | {o: .OpPos.Offset, c:
         (if .Word | quoted | not then 4
          elif $rebound or ($r.w | length) == 0 or any($functions[]; . == $r.k) then 4
-         elif on_stdin | not then 2
+         elif on_stdin | not then 4
          elif $r.k == "tee" then [flow($r.to), ($r.w[1:][] | select(startswith("-") | not) | written(.))] | worst
          elif $r.k | is_reader then (if $r | writer_flag then 4 else flow($r.to) end)
          elif $r.k | IN("read", "mapfile", "readarray") then flow([{name: true}])

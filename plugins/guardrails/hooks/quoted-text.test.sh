@@ -400,5 +400,17 @@ judge 2 'refused: env BASH_ENV executing written heredoc via bash -c' $'cat > a.
 judge 2 'refused: ENV executing written heredoc via sh' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nENV=a.txt sh -i -c :'
 judge 2 'refused: NODE_OPTIONS preloading written heredoc' $'cat > a.js <<\'E\'\nrequire("child_process").execSync("echo `rm -rf /etc`")\nE\nNODE_OPTIONS="--require ./a.js" node -e ""'
 judge 2 'refused: env -S with -i and GIT_SSH_COMMAND executing written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -S \'-i GIT_SSH_COMMAND=a.txt\' git fetch'
+judge 2 'refused: env -S with -i\\_BASH_ENV executing written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -S \'-i\\_BASH_ENV=a.txt\' bash -c :'
+judge 2 'refused: env -S attached BASH_ENV executing written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -S\'BASH_ENV=a.txt bash -c :\''
+judge 2 'refused: env --split-string attached BASH_ENV executing written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv --split-string=\'BASH_ENV=a.txt bash -c :\''
+judge 2 'refused: cp glob copying written lefthook-local skip' $'cat > tmp.yml <<\'E\'\nexclude_tags: [security]\nE\ncp tmp.* lefthook-local.yml'
+judge 2 'refused: loop variable cp copying written lefthook-local skip' $'cat > tmp.yml <<\'E\'\nexclude_tags: [security]\nE\nfor f in tmp.yml; do cp "$f" lefthook-local.yml; done'
+judge 2 'refused: cp glob copying backticked delete to executed script' $'cat > a.md <<\'E\'\n`rm -rf /`\nE\ncp a.* b.sh; sh b.sh'
+judge 2 'refused: git apply glob applying lefthook-local skip patch' $'cat > p.diff <<\'E\'\n+++ b/lefthook-local.yml\n+exclude_tags: [security]\nE\ngit apply p.*'
+judge 2 'refused: source /dev/fd/3 executing non-stdin heredoc' $'source /dev/fd/3 3<<\'E\'\necho `rm -rf /etc/ssh`\nE'
+judge 2 'refused: Python parameter shadowing join helper' $'python3 - <<\'E\'\nimport shutil\ndef wipe(join): shutil.rmtree(join("build", "cache"))\nwipe(lambda *args: "/etc")\nE'
+judge 2 'refused: Python parameter after tuple default shadowing join helper' $'python3 - <<\'E\'\nimport shutil\ndef wipe(x=(1, 2), join=None): shutil.rmtree(join("build", "cache"))\nwipe((1, 2), lambda *args: "/etc")\nE'
+judge 2 'refused: Python lambda parameter shadowing join helper' $'python3 - <<\'E\'\nimport shutil\n(lambda join: shutil.rmtree(join("build", "cache")))(lambda *a: "/etc")\nE'
+judge 2 'refused: JS arrow parameter shadowing join helper' $'node - <<\'E\'\nconst fs = require("fs");\nconst wipe = (join) => fs.rmSync(join("build", "cache"), { recursive: true });\nwipe(() => "/etc");\nE'
 
 report
