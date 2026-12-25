@@ -210,7 +210,7 @@ def emitted_word($q): (.p | map(select(.[1] != ""))) as $p
 def led_by_value: .Parts[0] // {} | if .Type == "DblQuoted" then led_by_value else .Type == "ParamExp" end;
 def shown($s; $t): if .left <= 0 then . else .left -= 1 | .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end) end;
 def nested: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | nested else empty end;
-def says_merge: any(.. | objects | (.Value? // empty | strings), (.Args? // empty | arrays | map(onelit // "$") | join(" ")); test("(^|[^a-z])pr\\s+(-\\S+\\s+)*merge($|[^a-z])"));
+def says_merge: any(.. | objects | (.Value? // empty | strings), (.Args? // empty | arrays | map(onelit // "$") | join(" ")); test("(^|[^a-z])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+)*merge($|[^a-z])"));
 def statement($s):
 def statements($l): reduce $l[]? as $x (.; statement($x));
 def apart(f): .env as $e | .ifs as $i | f | .env = $e | .ifs = $i;
