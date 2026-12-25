@@ -32,18 +32,27 @@ seen: a clone deeper in an ignored folder that the command deletes.
 whose only extra files are ignored ones, and refuses one that is locked or holds a modified or
 untracked file ([git-worktree](https://git-scm.com/docs/git-worktree)).
 
-## Backticks in a Python or Node program
+## Quoted heredocs and Python or Node programs
 
-A heredoc with a quoted delimiter that feeds plain `python3 -` or `node -` holds a program, not shell
-text. The guard still reads the text between backticks in it as shell, because the program can hand
-it to one. Text that Bash cannot parse, such as `` `rm (x)` ``, is ignored when the program has no
-way to start a shell or evaluate code:
+A heredoc with a quoted delimiter (`<<'EOF'`, `<<"EOF"`, `<<\EOF`) is classified once per command
+by `quoted-text.jq` (`data`, `text`, `config`, `program`, or `shell`) so that non-shell bodies are
+not scanned as Bash commands:
 
-- **Python:** every import is on a short list of standard modules, such as `os`, `json` and `pathlib`,
-  and no name such as `system`, `popen`, `exec`, `eval`, `getattr` or `__dict__` occurs, in code or text.
-- **Node:** every `require` and `import` names a module such as `fs` or `path`, and no name such as
-  `child_process`, `eval`, `Function` or `constructor` and no computed member access occurs.
+- **Data (`cat` or `tee` to a plain literal file that nothing in the command runs, copies, moves, or
+  links):** set aside before shell parsing and excluded from the command length limit and
+  substitution count. Guards on GitHub-posted text still inspect every body up to 131,072
+  characters.
+- **Python or Node programs (up to 65,536 characters):** lexed as programs by `block-root-delete-target`
+  rather than scanned for arbitrary backtick spans. Plain strings, comments, or backticked delete
+  examples that a Python or Node program only prints or stores pass, and single-file removals
+  (`os.remove`, `os.unlink`, `unlinkSync`) pass just like non-recursive `rm`. Actual recursive
+  deleter calls (`shutil.rmtree`, `fs.rmSync`, `fs.rm`, `fs.rmdirSync`, `fs.rmdir`) and shell/process
+  launchers (`os.system`, `subprocess.*`, `child_process.*`) are still judged, resolving names
+  assigned once, joined paths, and temp folders. Backticked text is judged as shell only when the
+  program passes it into an execution call or when the body is a shell-run script (`perl`, `ruby`,
+  `sh`/`bash`, or a file the same command executes).
+- **Text and config/task files:** scanned for literal root, home, or system deletes in scripts the
+  same command writes and runs, and in startup/task files.
 
-When the guard cannot tell, or after 32 such texts or lines that name a delete command, it refuses as before. Text that Bash can parse is always judged, so
-`` `rm -rf /` `` in such a program is refused. Perl and Ruby run backticks themselves, so nothing
-changes there.
+Perl and Ruby execute backticks themselves, so backticks in Perl or Ruby programs are still judged
+as shell.

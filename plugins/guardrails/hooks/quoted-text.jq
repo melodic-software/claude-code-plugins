@@ -109,7 +109,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $w[0] | contains("/") then $w[0]
       elif $w[0] | literal | not then ($w[1:][] | select(tail != "")), (if ($w | length) == 1 then hole else empty end)
       else empty end
-    | if (literal | not) and test("\\s") then hole else . end] as $run
+    | if (literal | not) and test("[[:space:]]") then hole else . end] as $run
 | any($run[]; . == hole) as $runs_unknown
 | any($calls[]; .k | IN("alias", "hash", "enable")) as $renamed
 | any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
