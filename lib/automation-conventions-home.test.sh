@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/resolve-convention-home.sh lib/hook-enabled.mjs lib/hook-enabled.sh lib/mod-hook-enabled.ts lib/config-cascade.mjs
+# test-scope: lib/resolve-convention-home.sh lib/hook-enabled.mjs lib/hook-enabled.sh lib/mod-hook-enabled.ts lib/config-cascade.mjs lib/package.json
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
