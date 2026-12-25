@@ -53,6 +53,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s' x > /dev/shm/notes.md\",\"description\":\"x\"}}]}}",
       "why": "a redirect to a writable /dev/shm file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x >\\tnotes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect with a tab before its destination"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x\\t> notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect with a tab before the operator"
     }
   ]
 }

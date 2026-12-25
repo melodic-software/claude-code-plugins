@@ -15,6 +15,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node - <<'JS'\\nconst fs = require('fs');\\nconsole.log(fs.readFileSync('package.json', 'utf8').length > 3);\\nJS\",\"description\":\"x\"}}]}}",
       "why": "a Node heredoc that reads a file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"python3 -c \\\"import sys; sys.stderr.write('diagnostic')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a Python diagnostic written to stderr"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"node -e \\\"process.stderr.write('diagnostic')\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a Node diagnostic written to stderr"
     }
   ],
   "fail": [
