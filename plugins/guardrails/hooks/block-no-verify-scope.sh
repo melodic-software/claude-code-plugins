@@ -268,18 +268,190 @@ known_path_to() {
   printf -v "$1" '%s' "$__kp"
 }
 
+CD_MULTI=$'\x02'
+
+cd_candidates_to() {
+  local -n _cc="$1"
+  local rest
+  _cc=()
+  if [[ "$CD_PREFIX" == "$CD_MULTI"* ]]; then
+    rest="${CD_PREFIX#"$CD_MULTI"}"
+    IFS="$CD_MULTI" read -ra _cc <<<"$rest"
+  elif [[ -n "$CD_PREFIX" && "$CD_PREFIX" != "$CD_UNKNOWN" ]]; then
+    _cc=("$CD_PREFIX")
+  fi
+}
+
+cd_prefix_all_scratch() {
+  local c out
+  local -a cands=()
+  cd_candidates_to cands
+  ((${#cands[@]})) || return 1
+  for c in "${cands[@]}"; do
+    [[ "$c" != *"$BNV_UNKNOWN_PART"* ]] && scratch_dir_to out "$c" || return 1
+  done
+}
+
+cd_set_candidates() {
+  local c joined=""
+  local -a uniq=()
+  local -A seen=()
+  for c; do
+    [[ -n "$c" && -z "${seen[$c]+x}" ]] || continue
+    seen["$c"]=1
+    uniq+=("$c")
+    ((${#uniq[@]} <= 64)) || {
+      CD_PREFIX="$CD_UNKNOWN"
+      return 0
+    }
+  done
+  if ((${#uniq[@]} == 0)); then
+    CD_PREFIX="$CD_UNKNOWN"
+  elif ((${#uniq[@]} == 1)) && [[ "${uniq[0]}" != *"$BNV_UNKNOWN_PART"* ]]; then
+    CD_PREFIX="${uniq[0]}"
+  else
+    local IFS="$CD_MULTI"
+    joined="${uniq[*]}"
+    CD_PREFIX="$CD_MULTI$joined"
+  fi
+}
+
+cd_resolve_cand_to() {
+  local -n _crc="$1"
+  local __crc_base="$2" __crc_rel="${3//\\//}" __crc_p __crc_out
+  _crc=""
+  if ((HOME_REPOINT || SEG_HOME_REPOINT)) &&
+    [[ "$__crc_rel" == '$HOME' || "$__crc_rel" == '$HOME/'* || "$__crc_rel" == \~ || "$__crc_rel" == \~/* ]]; then
+    return 1
+  fi
+  if [[ "$__crc_rel" == *"$BNV_UNKNOWN_PART"* ]]; then
+    local CD_PREFIX="$__crc_base"
+    if [[ "$__crc_rel" != /* ]]; then
+      [[ "$__crc_base" == /* && "$__crc_base" != *"$BNV_UNKNOWN_PART"* && "$__crc_base" != *[\$\`]* ]] || return 1
+      __crc_rel="$__crc_base/${__crc_rel#./}"
+    fi
+    unknown_part_in_scratch "$__crc_rel" || return 1
+    known_path_to __crc_p "$__crc_rel" || return 1
+    scratch_dir_to __crc_out "$__crc_p" || return 1
+    _crc="$__crc_rel"
+    return 0
+  fi
+  if [[ "$__crc_base" == *"$BNV_UNKNOWN_PART"* && "$__crc_rel" != /* ]]; then
+    [[ ! "$__crc_rel" =~ (^|/)\.\.(/|$) ]] || return 1
+    __crc_rel="$__crc_base/${__crc_rel#./}"
+    unknown_part_in_scratch "$__crc_rel" || return 1
+    _crc="$__crc_rel"
+    return 0
+  fi
+  local CD_PREFIX="$__crc_base"
+  known_path_to __crc_p "$__crc_rel" || return 1
+  _crc="$__crc_p"
+}
+
+cd_track_multi() {
+  local rel="$1" c out
+  local -a cur=() next=()
+  cd_candidates_to cur
+  ((${#cur[@]})) || {
+    CD_PREFIX="$CD_UNKNOWN"
+    return 0
+  }
+  for c in "${cur[@]}"; do
+    cd_resolve_cand_to out "$c" "$rel" || {
+      CD_PREFIX="$CD_UNKNOWN"
+      return 0
+    }
+    next+=("$out")
+  done
+  cd_set_candidates "${next[@]}"
+}
+
 cd_track_var() {
-  local d="$1" a
-  local -a vals=()
+  local d="$1" a v c out
+  local -a vals=() cur=() next=()
   if known_cd_to a "$d"; then
     cd_track "$a"
     return 0
   fi
   if known_targets_to vals "$d"; then
-    CD_PREFIX="$CD_UNKNOWN"
+    if ((${#vals[@]} > BNV_LAST_SET_COUNT)) && ! cd_prefix_all_scratch; then
+      CD_PREFIX="$CD_UNKNOWN"
+      return 0
+    fi
+    cd_candidates_to cur
+    ((${#cur[@]})) || cur=("$CD_PREFIX")
+    for v in "${vals[@]}"; do
+      [[ -n "$v" ]] || continue
+      if [[ "$v" == /* || "$v" == '$HOME' || "$v" == '$HOME/'* ]]; then
+        cd_resolve_cand_to out / "$v" || {
+          CD_PREFIX="$CD_UNKNOWN"
+          return 0
+        }
+        next+=("$out")
+      else
+        for c in "${cur[@]}"; do
+          cd_resolve_cand_to out "$c" "$v" || {
+            CD_PREFIX="$CD_UNKNOWN"
+            return 0
+          }
+          next+=("$out")
+        done
+      fi
+    done
+    cd_set_candidates "${next[@]}"
     return 0
   fi
   cd_track "$d"
+}
+
+cd_multi_path_kind_to() {
+  local -n _mpk="$1"
+  local rel="$2" c k stripped="${2#./}"
+  local -a cur=()
+  _mpk=""
+  cd_candidates_to cur
+  if ((${#cur[@]} == 0)); then
+    local CD_PREFIX="$CD_UNKNOWN"
+    path_kind_to _mpk "$rel"
+    return 0
+  fi
+  for c in "${cur[@]}"; do
+    if [[ "$c" == *"$BNV_UNKNOWN_PART"* ]]; then
+      if [[ "$rel" =~ (^|/)\.\.(/|$) || "${stripped,,}" =~ ^hooks(/|$) ]]; then
+        _mpk=hooks
+        return 0
+      elif [[ "${stripped,,}" =~ ^config(\.worktree)?$ ]]; then
+        _mpk=config
+        return 0
+      fi
+      local CD_PREFIX="${c//"$BNV_UNKNOWN_PART"/x}"
+      path_kind_to k "$rel"
+    else
+      local CD_PREFIX="$c"
+      path_kind_to k "$rel"
+    fi
+    if [[ -n "$k" ]]; then
+      _mpk="$k"
+      return 0
+    fi
+  done
+}
+
+cd_multi_has_git() {
+  local rel="$1" c p
+  local -a cur=()
+  cd_candidates_to cur
+  for c in "${cur[@]}"; do
+    if [[ "$c" == *"$BNV_UNKNOWN_PART"* ]]; then
+      [[ "$rel" =~ (^|/)\.\.(/|$) ]] && return 0
+      p="${c//"$BNV_UNKNOWN_PART"/x}/${rel#./}"
+    else
+      p="$c/${rel#./}"
+      [[ "$p" != /* || "$p" != */.* ]] || path_normalize_to p "$p"
+    fi
+    [[ "${p,,}/" =~ (^|/)\.git/ ]] && return 0
+  done
+  return 1
 }
 
 known_git_path_to() {
@@ -435,10 +607,46 @@ unknown_part_matches_scratch() {
 
 BNV_GIT_COPIED=0
 BNV_GIT_COPIED_CMD=""
+BNV_SCRATCH_WRITTEN=0
+BNV_SCRATCH_WRITTEN_CMD=""
+BNV_SCRATCH_FIRST_SEG=""
+BNV_REPEAT_RE='(^|[[:space:];&|{(])(for|while|until|function|trap)[[:space:](]|(^|[[:space:];&|{(])[A-Za-z_][A-Za-z0-9_]*[[:space:]]*\([[:space:]]*\)'
+
+copy_taint_set() {
+  local definite="${1:-0}"
+  BNV_GIT_COPIED=1
+  if [[ "$BNV_SCRATCH_WRITTEN_CMD" == "$COMMAND" && "${BNV_SCRIPT:-$COMMAND}" =~ $BNV_REPEAT_RE ]] &&
+    { ((definite)) || ((BNV_SCRATCH_WRITTEN >= 2)) || { ((BNV_SCRATCH_WRITTEN == 1)) && [[ "$BNV_SCRATCH_FIRST_SEG" != "${SEG_WORDS[*]}" ]]; }; }; then
+    block "hooks-dir-write" \
+      "BLOCKED: this command copies a git directory or unverified tree inside a loop or function, so a later iteration can write into its hooks or config. $HOOK_INSTALL_FIX"
+  fi
+}
+
+copy_one_source_taints() {
+  local v="$1" p raw_p
+  BNV_COPY_DEFINITE=0
+  known_path_to p "$v" || return 0
+  raw_p="$v"
+  [[ "$raw_p" == '$HOME' || "$raw_p" == '$HOME/'* ]] && raw_p="$HOME${raw_p#\$HOME}"
+  [[ "$raw_p" == /* ]] || raw_p="$CD_PREFIX/$raw_p"
+  if [[ -L "${raw_p%/}" || -L "${p%/}" ]]; then
+    return 0
+  fi
+  if [[ -e "$p" ]]; then
+    if is_git_dir "$p" || [[ -e "$p/.git" ]]; then
+      BNV_COPY_DEFINITE=1
+      return 0
+    fi
+    if [[ -d "$p" ]] && ! unknown_part_tree_safe --no-links "$p"; then
+      return 0
+    fi
+  fi
+  return 1
+}
 
 copy_sources_taint_git() {
-  local cmd="$1" w s v p raw_p
-  local -a vals=()
+  local cmd="$1" w s v c BNV_COPY_DEFINITE=0
+  local -a vals=() cur=()
   shift
   if [[ "$BNV_GIT_COPIED_CMD" != "$COMMAND" ]]; then
     BNV_GIT_COPIED_CMD="$COMMAND"
@@ -448,17 +656,17 @@ copy_sources_taint_git() {
     [[ "$w" == -- ]] && break
     if [[ ("$cmd" == cp && ("$w" == --sy* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *s*))) ||
       ("$cmd" == rsync && "$w" == --*-dest*) ]]; then
-      BNV_GIT_COPIED=1
+      copy_taint_set
       return 0
     fi
     if [[ "$w" == *[\$\`]* ]]; then
       known_targets_to vals "$w" || {
-        BNV_GIT_COPIED=1
+        copy_taint_set
         return 0
       }
       for v in "${vals[@]}"; do
-        if [[ "$v" == -* || "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
-          BNV_GIT_COPIED=1
+        if [[ "$v" == -* || "$v" == "$BNV_UNKNOWN_PART"* ]]; then
+          copy_taint_set
           return 0
         fi
       done
@@ -468,7 +676,7 @@ copy_sources_taint_git() {
     [[ -n "$s" ]] || continue
     if [[ "$s" == *'$'* ]]; then
       known_targets_to vals "$s" || {
-        BNV_GIT_COPIED=1
+        copy_taint_set
         return 0
       }
     else
@@ -476,23 +684,25 @@ copy_sources_taint_git() {
     fi
     for v in "${vals[@]}"; do
       [[ -n "$v" ]] || continue
-      if [[ "$v" == -* || "$v" == *"$BNV_UNKNOWN_PART"* || "$v" == *['*?[{']* ]] || ! known_path_to p "$v"; then
-        BNV_GIT_COPIED=1
+      if [[ "$v" == -* || "$v" == *"$BNV_UNKNOWN_PART"* || "$v" == *['*?[{']* ]] ||
+        [[ "$cmd" == rsync && "$v" =~ ^[^/]*: ]]; then
+        copy_taint_set
         return 0
       fi
-      raw_p="$v"
-      [[ "$raw_p" == '$HOME' || "$raw_p" == '$HOME/'* ]] && raw_p="$HOME${raw_p#\$HOME}"
-      [[ "$raw_p" == /* ]] || raw_p="$CD_PREFIX/$raw_p"
-      if [[ -L "${raw_p%/}" || -L "${p%/}" ]]; then
-        BNV_GIT_COPIED=1
+      if [[ "$v" != /* && "$CD_PREFIX" == "$CD_MULTI"* ]]; then
+        cd_candidates_to cur
+        for c in "${cur[@]}"; do
+          if [[ "$c" == *"$BNV_UNKNOWN_PART"* ]] || {
+            local CD_PREFIX="$c"
+            copy_one_source_taints "$v"
+          }; then
+            copy_taint_set "$BNV_COPY_DEFINITE"
+            return 0
+          fi
+        done
+      elif copy_one_source_taints "$v"; then
+        copy_taint_set "$BNV_COPY_DEFINITE"
         return 0
-      fi
-      if [[ -e "$p" ]]; then
-        if is_git_dir "$p" || [[ -e "$p/.git" ]] ||
-          { [[ -d "$p" ]] && ! unknown_part_tree_safe --no-links "$p"; }; then
-          BNV_GIT_COPIED=1
-          return 0
-        fi
       fi
     done
   done
@@ -553,6 +763,13 @@ known_scratch() {
     [[ -z "$kind" ]] || return 1
     scratch_dir_to out "$p" || return 1
   done
+  if [[ "$BNV_SCRATCH_WRITTEN_CMD" != "$COMMAND" ]]; then
+    BNV_SCRATCH_WRITTEN_CMD="$COMMAND"
+    BNV_SCRATCH_WRITTEN=1
+    BNV_SCRATCH_FIRST_SEG="${SEG_WORDS[*]}"
+  elif [[ "$BNV_SCRATCH_FIRST_SEG" != "${SEG_WORDS[*]}" ]]; then
+    BNV_SCRATCH_WRITTEN=2
+  fi
 }
 
 write_judged_if_empty() {

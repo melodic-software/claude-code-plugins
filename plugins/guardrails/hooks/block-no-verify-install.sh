@@ -400,7 +400,7 @@ cd_resolve_to() {
     __cr_p="$HOME${__cr_p#\~}"
   fi
   if [[ "$__cr_p" != /* && "$__cr_p" != [\$\`]* ]]; then
-    [[ "$CD_PREFIX" == "$CD_UNKNOWN" ]] && return 1
+    [[ "$CD_PREFIX" == "$CD_UNKNOWN" || "$CD_PREFIX" == $'\x02'* ]] && return 1
     [[ -n "$CD_PREFIX" ]] && __cr_p="$CD_PREFIX/${__cr_p#./}"
   fi
   printf -v "$1" '%s' "$__cr_p"
@@ -416,6 +416,10 @@ path_kind_to() {
   while [[ "$g" =~ \$\{[^\}]*\} ]]; do g="${g/"${BASH_REMATCH[0]}"/}"; done
   if glob_git_path "$g"; then
     _pk=glob
+    return 0
+  fi
+  if [[ "$CD_PREFIX" == $'\x02'* && "$p" != /* && "$p" != \~* && "$p" != [\$\`]* ]]; then
+    cd_multi_path_kind_to _pk "$p"
     return 0
   fi
   if ! cd_resolve_to p "$p"; then
@@ -459,6 +463,7 @@ path_kind_to() {
 }
 
 cd_track() {
+  [[ "$CD_PREFIX" == $'\x02'* && "$1" != /* && "$1" != \~* && "$1" != [\$\`]* ]] && cd_track_multi "$1" && return 0
   cd_resolve_to CD_PREFIX "$1" || CD_PREFIX="$CD_UNKNOWN"
 }
 
@@ -509,17 +514,11 @@ opaque_writer_check() {
   case "$cmd" in
     python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell | xargs) ;;
     find)
-      local exec_action=0
+      a=""
       for a; do
-        case "$a" in
-          -exec | -execdir | -ok | -okdir)
-            exec_action=1
-            break
-            ;;
-          *) ;;
-        esac
+        [[ "$a" == -exec || "$a" == -execdir || "$a" == -ok || "$a" == -okdir ]] && break
       done
-      ((exec_action)) || return 0
+      [[ "$a" == -exec || "$a" == -execdir || "$a" == -ok || "$a" == -okdir ]] || return 0
       ;;
     *) return 0 ;;
   esac
@@ -650,7 +649,7 @@ dest_is_file() {
   local p="${1//\\//}"
   [[ "$p" == \~ ]] && p="$HOME"
   [[ "$p" == \~/* ]] && p="$HOME/${p#\~/}"
-  [[ "$p" == *[\$\`]* || "$CD_PREFIX" == "$CD_UNKNOWN" && "$p" != /* ]] && return 1
+  [[ "$p" == *[\$\`]* || ("$CD_PREFIX" == "$CD_UNKNOWN" || "$CD_PREFIX" == $'\x02'*) && "$p" != /* ]] && return 1
   [[ "$p" == /* || -z "$CD_PREFIX" ]] || p="$CD_PREFIX/$p"
   [[ ! -d "$p" ]]
 }
@@ -694,7 +693,7 @@ write_dir_target() {
     if [[ "$d" != *'$'* && "$d" != *'`'* ]] && cd_resolve_to _wdt_p "$d"; then
       [[ "$_wdt_p" != /* || "$_wdt_p" != */.* ]] || path_normalize_to _wdt_p "$_wdt_p"
     fi
-    if [[ "${_wdt_p,,}/" =~ (^|/)\.git/ ]]; then
+    if [[ "${_wdt_p,,}/" =~ (^|/)\.git/ ]] || { [[ "$CD_PREFIX" == $'\x02'* && "$d" != /* && "$d" != \~* && "$d" != *[\$\`]* ]] && cd_multi_has_git "$d"; }; then
       block "hooks-dir-write" \
         "BLOCKED: this command writes files into a git directory ($d), whose hooks git runs with no permission check. $HOOK_INSTALL_FIX"
     fi
@@ -789,9 +788,7 @@ file_write_check() {
         write_target "$a"
       done
       ;;
-    cp | mv | install | ln | rsync)
-      copy_family_check "$cmd" ${args[@]+"${args[@]}"}
-      ;;
+    cp | mv | install | ln | rsync) copy_family_check "$cmd" ${args[@]+"${args[@]}"} ;;
     tar | unzip | bsdtar)
       # shellcheck source=block-no-verify-archives.sh
       source "$_HOOK_SELF/block-no-verify-archives.sh" || exit 70

@@ -125,6 +125,12 @@ N=~/.local/share/x; mkdir -p "$N" && cp -a @T@/y/. "$N"/
 d=out; cp a $d/pre-commit
 mkdir -p @T@/x; cd @T@/x; source ../env.sh; var() { d=v-$1; cp -r work "$d"; own_tool "$d"; }; var a
 W=@T@/x; mkdir -p $W; cd $W; for r in a b; do mkdir -p $r; tar xf /tmp/$r.tar -C $r; done
+for d in @T@/plain @T@/tmp; do cd "$d"; tar xf a.tar -C out; done
+for d in @T@/plain @T@/tmp; do cd "$d"; cp -r src dist; done
+D=@T@/x-$$; cd $D; tar xf a.tar -C out
+for f in *.txt; do cp "$f" dest/; done
+printf "a.txt\n" | while read f; do cp "$f" @T@/out/; done
+for i in 1 2; do rsync -a host:/srv/data/ @T@/out/; done
 D=$(mktemp -d) && cd $D && for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
 D=$(mktemp -d); gh api x | while read a n; do mkdir -p "$D/$a"; unzip -q "$D/$a.zip" -d "$D/$a"; done
 mkdir -p @T@/x-$$ && git archive HEAD | tar x -C @T@/x-$$
@@ -427,6 +433,13 @@ args="-a @T@/bare @T@/new"; d=@T@/new; cp $args; tar xf a.tar -C "$d"
 d=@T@/new; rsync --link-dest=@T@/bare @T@/plain/ @T@/new; tar xf a.tar -C "$d"
 if test -f flag; then d=@T@/stage; else d=@T@/plain; fi; tar xf a.tar -C "$d" -C out
 if test -f flag; then d=@T@/plain; else d=@T@/tmp; fi; tar xf a.tar -C "$d" -C ../bare
+for d in @T@/plain .git; do cd "$d"; tar xf a.tar -C sub; done
+d=@T@/out; for i in 1 2; do tar xf a.tar -C "$d"; cp -a @T@/bare/. "$d"; done
+d=@T@/new; rsync -a host:/srv/bare/ "$d"; tar xf a.tar -C "$d"
+d=@T@/new; rsync -a rsync://host/mod/bare/ "$d"; tar xf a.tar -C "$d"
+d=@T@/out; rsync @T@/plain/ "$d" $EXTRA; tar xf a.tar -C "$d"
+d=@T@/out; cp @T@/plain "$d" $(echo -s); tar xf a.tar -C "$d"
+d=@T@/out; for i in 1 2; do cp -a @T@/bare/. "$d"; done
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
