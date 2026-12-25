@@ -129,8 +129,10 @@ HOOK_BPS_BACKQUOTES=0
 HOOK_BPS_ZSH_FOR=""
 HOOK_BPS_ZSH_AS=""
 HOOK_BPS_ZSH_OUT=""
+HOOK_BPS_ZSH_EDITS=""
 HOOK_BPS_ZSH_WHY=""
 HOOK_BPS_TEXT_AS=""
+HOOK_BPS_TEXT_EDITS=""
 HOOK_BPS_VALUE_RE=$'\\$[{A-Za-z0-9_@*]'
 HOOK_BPS_ASSIGN_RE=$'[]A-Za-z0-9_][+]?=|(^|[^A-Za-z0-9_])(for|set|function)[ \t]|[(][)]|\\$[A-Za-z0-9_@*]+:[A-Za-z]'
 HOOK_BPS_BARE_RE=$'\\$[=~^]+[A-Za-z_]'
@@ -139,6 +141,7 @@ HOOK_BPS_WORDS_RE=$'(^|[^A-Za-z0-9_./])(eval|trap|alias|emulate|noglob|nocorrect
 hook::bps_user_shell_runs() {
   HOOK_BPS_ZSH_FOR=$1
   HOOK_BPS_ZSH_AS=""
+  HOOK_BPS_ZSH_EDITS=""
 }
 
 hook::_bps_mode_to() {
@@ -196,8 +199,11 @@ hook::_bps_zsh_to() {
   HOOK_BPS_ZSH_WHY="a part that bash and zsh read differently"
   __hu_zt_marks=${__hu_zt_out%%$'\n'*}
   __hu_zt_as=$2
-  [[ "$__hu_zt_out" == "$__hu_zt_marks" ]] ||
-    hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "${__hu_zt_out#*$'\n'}"
+  HOOK_BPS_TEXT_EDITS=""
+  if [[ "$__hu_zt_out" != "$__hu_zt_marks" ]]; then
+    HOOK_BPS_TEXT_EDITS=${__hu_zt_out#*$'\n'}
+    hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "$HOOK_BPS_TEXT_EDITS"
+  fi
   case "$__hu_zt_mode" in
     bash) __hu_zt_mode=zsh ;;
     decimals) __hu_zt_mode=bash ;;
@@ -226,6 +232,7 @@ hook::_bps_shfmt_to() {
   local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_jq=$HOOK_BPS_JQ __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
   HOOK_BPS_FAIL=""
   HOOK_BPS_TEXT_AS=""
+  HOOK_BPS_TEXT_EDITS=""
   if [[ "$2" =~ $HOOK_BPS_WORDS_RE || ("$2" =~ $HOOK_BPS_VALUE_RE && "$2" =~ $HOOK_BPS_ASSIGN_RE) ]]; then
     __hu_bs_key="$__hu_bs_mode $2"
     __hu_bs_jq=$HOOK_BPS_BOTH_JQ
@@ -698,6 +705,8 @@ hook::_bps_read_as() {
   if ((__hu_bz)); then
     HOOK_BPS_ZSH_AS=$__hu_bcmd
     HOOK_BPS_ZSH_OUT=$__hu_bout
+    # shellcheck disable=SC2034 # false-positive: read by callers such as quoted-text.sh
+    HOOK_BPS_ZSH_EDITS=$HOOK_BPS_TEXT_EDITS
   fi
 }
 

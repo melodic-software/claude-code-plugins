@@ -85,6 +85,7 @@ print 'a b' | head; ls *(N)
 setopt extendedglob; ls *(N)
 time node ${=x}
 echo ${=x} > a.txt 2> b.txt
+a='x y'; echo ${=a}; cat > a.txt <<'E'<NL>rm -rf /<NL>E
 CASES
 
 expect bash 0 <<'CASES'
@@ -114,6 +115,8 @@ rm -rf /(etc|x)
 x=$(cat f); set -- ${=x}; git push "$1"
 x=$(cat f); git push origin$x${=x}
 cat <<'E'<NL>f(x)[*]<NL>E<NL>x='push --force'; git ${=x}
+cat > a.txt <<'E'<NL>rm -rf /<NL>E<NL>x='push --force'; git ${=x}
+a='x y'; echo ${=a}; cat > a.txt <<'E'<NL>rm -rf /<NL>E<NL>x='push --force'; git ${=x}
 x='a b'; set -- ${=x}; git push --force
 f() { git push --force ${=1}; }; f 'a b'
 x='git push --force'; ${=x}

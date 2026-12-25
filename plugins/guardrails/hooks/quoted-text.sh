@@ -16,7 +16,7 @@ QT_VIEW=""
 QT_SHELL=""
 QT_CLASS=()
 QT_TEXT=()
-: "${HOOK_BPS_ZSH_FOR:=}" "${HOOK_BPS_ZSH_AS:=}" "${HOOK_BPS_TIMEOUT:=5}"
+: "${HOOK_BPS_ZSH_FOR:=}" "${HOOK_BPS_ZSH_AS:=}" "${HOOK_BPS_ZSH_EDITS:=}" "${HOOK_BPS_TIMEOUT:=5}"
 
 qt::_jq() {
   {
@@ -60,11 +60,32 @@ qt::read() {
   mapfile -t rows <<<"$out"
   ((${#rows[@]} == ${#HOOK_HEREDOC_BODIES[@]})) || return 0
   [[ "${rows[*]}" == *' '[!s]* ]] || return 0
-  hook::_c_locale qt::_cut "$text"
+  hook::_c_locale qt::_cut "$1"
+}
+
+qt::_unmap_to() {
+  local -i _qu_p=$2 _qu_sh=0 _qu_j _qu_s _qu_e _qu_n=${#_qt_es[@]}
+  for ((_qu_j = _qu_n - 1; _qu_j >= 0; _qu_j--)); do
+    _qu_s=$((_qt_es[_qu_j] + _qu_sh))
+    ((_qu_p <= _qu_s)) && break
+    _qu_e=${_qt_ee[_qu_j]}
+    _qu_sh=$((_qu_sh + _qt_el[_qu_j] - (_qu_e - _qt_es[_qu_j])))
+  done
+  printf -v "$1" '%d' $((_qu_p - _qu_sh))
 }
 
 qt::_cut() {
   local t="$1" e s u c body end view="" shell="" at=0
+  local -a _qt_es=() _qt_ee=() _qt_el=()
+  if [[ "$t" == "$HOOK_BPS_ZSH_FOR" && -n "$HOOK_BPS_ZSH_EDITS" ]]; then
+    local _qt_s _qt_e _qt_i
+    while read -r _qt_s _qt_e _qt_i; do
+      [[ -n "$_qt_s" && -n "$_qt_e" ]] || continue
+      _qt_es+=("$_qt_s")
+      _qt_ee+=("$_qt_e")
+      _qt_el+=("${#_qt_i}")
+    done <<<"$HOOK_BPS_ZSH_EDITS"
+  fi
   local -i i
   for i in "${!rows[@]}"; do
     c="${rows[i]#* }"
@@ -72,6 +93,10 @@ qt::_cut() {
     s="${e%% *}"
     e="${e#* }"
     u="${e%% *}"
+    if ((${#_qt_es[@]})); then
+      qt::_unmap_to s "$s"
+      qt::_unmap_to u "$u"
+    fi
     body=""
     if [[ "$c" != s && "$s" -ge "$at" ]]; then
       body="${t:s:u-s}"
