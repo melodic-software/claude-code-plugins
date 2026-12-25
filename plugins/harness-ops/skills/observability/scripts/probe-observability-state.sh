@@ -196,7 +196,7 @@ if ((json_mode == 0)); then
   exit 0
 fi
 
-REPO_ID="$(obs_repo_identity "${repo_dir:-$RESOLVED_ROOT}")"
+REPO_ID="$(candidate_handoff_repo_identity "${repo_dir:-$RESOLVED_ROOT}")"
 
 if ((unattended == 0)); then
   logs_bool="$(json_bool "${hot_present["cc-logs.json"]}")"

@@ -62,14 +62,5 @@ END {
           ", which Claude Code does not load, has " hits[k] " normative marker hit(s) (" marks[k] ")",
         "low", metrics)
   }
-  gaps = ""; ngaps = 0
-  while ((getline line < gapfile) > 0) {
-    split(line, g, "\t")
-    gaps = gaps (ngaps++ ? "," : "") "{\"code\":\"" g[1] "\",\"surface\":" esc(g[2]) ",\"detail\":" esc(g[3]) "}"
-  }
-  status = ngaps == 0 ? "ok" : (nfiles == 0 ? "gap" : "partial")
-  printf "{\"schema_version\":\"candidate-handoff/v1\",\"producer\":{\"plugin\":\"instruction-placement\",\"skill\":\"audit\",\"script\":\"scripts/detect.sh\"}"
-  printf ",\"repo\":%s,\"status\":\"%s\",\"elapsed_ms\":%d,\"candidates\":[", esc(repo), status, elapsed
   for (i = 1; i <= ncand; i++) printf "%s%s", (i > 1 ? "," : ""), cand[i]
-  printf "],\"gaps\":[%s]}\n", gaps
 }

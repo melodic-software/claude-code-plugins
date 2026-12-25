@@ -15,7 +15,8 @@ exclude plugins/work-items/tools/work-item-tracker/conformance/bindings/linear.s
 
 .github/actions/log-api-budget/rate-guard.mjs 1 the /graphql( match is a regex over a URL, not a request
 lib/gh-reads.sh 2 the (^|/)graphql( matches are regexes over a URL, not requests
-plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh 4 two query{ prefixes are a [[ ]] pattern, not operations; two queries gain one alias per branch in a shell loop
+plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh 2 two query{ prefixes are a [[ ]] pattern, not operations
+plugins/repo-fleet-hygiene/skills/audit/scripts/audit-pr-evidence.sh 1 one query gains one alias per branch in a shell loop
 plugins/source-control/skills/babysit-loop/scripts/lane-snapshot.mjs 1 the connection name is interpolated
 plugins/source-control/skills/babysit-prs/scripts/babysit_gh_rate_stops.py 1 the (^|/)graphql( match is a regex over a URL, not a request
 plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py 1 _lift_query() joins PolicyRecordLift with + around a conditional variable and local strings

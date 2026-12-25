@@ -306,7 +306,8 @@ def cmd($c):
 | if $writes == "1" and ($set_here | not) and any($seen[].r | select(. != null) | .v[]; contains("\u0003")) then empty
   elif $set_here and ($uses | length) > 0 and any($uses[]; . as $u | any($seen[]; .at == $u) | not) then "literal", "\u0003"
   elif ($uses | length) == 0 or any($uses[]; . as $u | any($seen[]; .at == $u) | not)
-    or any($seen[].r; . == null or (.own | not) or ($writes != "1" and (all(.failed[]?; harmless_if_empty) | not)) or any(.v[]; . == "" or test("[\n\u0001]")))
+    or any($seen[].r; . == null or (.own | not) or any(.v[]; . == "" or test("[\n\u0001]")))
   then empty
-  else ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]),
+  else (if $writes != "1" and (all($seen[].r.failed[]?; harmless_if_empty) | not) then "risky" else empty end),
+    ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]),
     "\u0002", ([$seen[].r.failed[]? | select($writes == "1" or . != "")] | unique[] | "=" + .), ($ran | keys_unsorted[] | "!" + .) end end

@@ -79,6 +79,10 @@ hook::bash_binding() {
   # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
   HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
+  if [[ "$HOOK_BIND_KIND" == risky ]]; then
+    HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
+    return 1
+  fi
   ((__hb_unknown)) && HOOK_BIND_VALUES+=($'\x03')
   ((${#HOOK_BIND_VALUES[@]} > 0))
 }

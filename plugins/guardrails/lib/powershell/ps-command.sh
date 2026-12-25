@@ -13,10 +13,16 @@ PS_HERESTRING_EXPANDABLE_SUBEXPR=0
 PS_REDUCTION_UNTRUSTED=0
 PS_REDUCTION_UNTRUSTED_REASON=""
 PS_QUOTED_SPAN_SAW_EXPANDABLE=0
+PS_QUOTED_SPAN_CODE=""
 PS_GIT_WORD_RE='(^|[[:space:];|&({}"'\''/\:=])git([.]exe)?([^[:alnum:]_/\]|$)'
 PS_COMMAND_WORD_WINDOW=18
 PS_SINK_TRIGGER=""
 PS_SAFE_COMMAND=""
+
+_PS_LIB_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$_PS_LIB_DIR" == "${BASH_SOURCE[0]}" ]] && _PS_LIB_DIR=.
+# shellcheck source=ps-git-reads.sh
+source "$_PS_LIB_DIR/ps-git-reads.sh" || return 70
 
 ps::_chomp_to() {
   local __ch_s="$2"
@@ -188,6 +194,7 @@ ps::_walk_quoted_spans_to() {
   local __wq_text="$2" __wq_mode="$3" __wq_out="" __wq_i=0 __wq_n __wq_j __wq_q __wq_found __wq_c __wq_inner
   __wq_n=${#__wq_text}
   PS_QUOTED_SPAN_SAW_EXPANDABLE=0
+  PS_QUOTED_SPAN_CODE=""
   if [[ "$__wq_text" != *[\'\"]* ]]; then
     ps::_chomp_to "$1" "$__wq_text"
     return 0
@@ -213,6 +220,7 @@ ps::_walk_quoted_spans_to() {
       if ((__wq_found)); then
         if [[ "$__wq_mode" == "opaque" ]]; then
           __wq_inner="${__wq_text:__wq_i+1:__wq_j-__wq_i-1}"
+          [[ "$__wq_q" == '"' ]] && ps::_note_span_code "$__wq_inner"
           if [[ -n "$__wq_inner" ]]; then
             if [[ "$__wq_inner" == -* && "$__wq_q" == '"' && "$__wq_inner" == *'$'* ]]; then
               __wq_out+='-_q_'
@@ -393,183 +401,6 @@ ps::git_command_is_readonly() {
   return 0
 }
 
-ps::_is_plain_word() {
-  [[ "$1" =~ ^[a-z0-9_.:\\/~*?-]+$ ]]
-}
-
-ps::_operands_plain_to() {
-  local __op_out="$1" __op_a __op_name __op_val __op_depth __op_lit=0 __op_skip=0 __op_rc=0
-  shift
-  while (($#)); do
-    __op_a="$1"
-    shift
-    [[ "$__op_a" == ';' ]] && break
-    if ((__op_skip)); then
-      __op_skip=0
-      if [[ "$__op_a" == '(' ]]; then
-        __op_depth=1
-        while (($# && __op_depth > 0)); do
-          [[ "$1" == '(' ]] && __op_depth=$((__op_depth + 1))
-          [[ "$1" == ')' ]] && __op_depth=$((__op_depth - 1))
-          shift
-        done
-      fi
-      continue
-    fi
-    case "$__op_a" in
-      ')') break ;;
-      -*)
-        __op_name="${__op_a#-}"
-        __op_val=""
-        if [[ "$__op_name" == *:* ]]; then
-          __op_val="${__op_name#*:}"
-          __op_name="${__op_name%%:*}"
-        fi
-        if [[ "$__op_name" == va* ]]; then
-          [[ -n "$__op_val" ]] || __op_skip=1
-        elif [[ -n "$__op_val" ]]; then
-          ps::_is_plain_word "$__op_val" || __op_rc=1
-          __op_lit=$((__op_lit + 1))
-        fi
-        ;;
-      *)
-        ps::_is_plain_word "$__op_a" || __op_rc=1
-        __op_lit=$((__op_lit + 1))
-        ;;
-    esac
-  done
-  printf -v "$__op_out" '%s' "$__op_lit"
-  return "$__op_rc"
-}
-
-ps::has_unprovable_env_write() {
-  local IFS=$' \t\n'
-  local recovered="${1//\`/}" lc opaque s ch head a k j n nlit env_lhs write_head=0 dyn_cd=0
-  local -a t=()
-  lc="${recovered,,}"
-  local env_assign='\$\{?env:[^[:space:]=]+[[:space:]]*((\?\?|[-+*/%])?=)'
-  [[ "$lc" =~ $env_assign ]] && return 0
-  ps::call_target_is_bare_computed "$recovered" && return 0
-  ps::opaque_quoted_spans_to opaque "$recovered"
-  ((PS_QUOTED_SPAN_SAW_EXPANDABLE)) && [[ "$lc" == *'$('* ]] && return 0
-  opaque="${opaque,,}"
-  for s in "$lc" "$opaque"; do
-    s="${s//\$\{env:/}"
-    s="${s//\$env:/}"
-    [[ "$s" == *env:* || "$s" == *environment:* || "$s" == *function:* || "$s" == *alias:* ]] && return 0
-  done
-  [[ "$opaque" == *::* || "$opaque" == *'[ref]'* || "$opaque" =~ \.[[:space:]]*[\$a-z0-9_{}:]*\( ]] && return 0
-  s="$opaque"
-  while [[ "$s" =~ ^(.*)\$\{env:([^\}]*)\}(.*)$ ]]; do
-    s="${BASH_REMATCH[1]}\$env:${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
-  done
-  for ch in ';' '|' '&' '{' '}' $'\n'; do s="${s//"$ch"/ ; }"; done
-  for ch in '(' ')' ',' '='; do s="${s//"$ch"/ $ch }"; done
-  read -ra t <<<"$s"
-  n=${#t[@]}
-  for ((k = 0; k < n; k++)); do
-    if ((k == 0)) || [[ "${t[k - 1]}" == ';' || "${t[k - 1]}" == '(' ]]; then
-      env_lhs=0
-      for ((j = k; j < n; j++)); do
-        case "${t[j]}" in
-          *'$env:'*) env_lhs=1 ;;
-          '$'* | '['* | ',' | '(' | ')') ;;
-          '=' | in)
-            ((env_lhs)) && return 0
-            break
-            ;;
-          *) break ;;
-        esac
-      done
-    fi
-    head="${t[k]}"
-    [[ "$head" != _q_ && "$head" =~ ^[a-z0-9_.:\\/~*?-]*_q_[a-z0-9_.:\\/~*?-]*$ ]] && return 0
-    [[ "$head" =~ ^[a-z0-9_.]+\\([a-z-]+)$ ]] && head="${BASH_REMATCH[1]}"
-    a="${t[k + 1]-;}"
-    case "$head" in
-      function | filter | set-alias | sal | new-alias | nal | add-type | new-psdrive | ndr | mount | invoke-command | icm) return 0 ;;
-      env | env.exe | */env | */env.exe | *\\env | *\\env.exe) return 0 ;;
-      set-location | sl | cd | chdir | push-location | pushd) ps::_operands_plain_to nlit "${t[@]:k+1}" && ((nlit)) || dyn_cd=1 ;;
-      foreach-object | foreach | '%') [[ "$a" == ';' || "$a" == '(' || ("$a" == -* && "$a" != -m*) ]] || return 0 ;;
-      set-item | si | new-item | ni | mkdir | md | set-content | sc | add-content | ac | copy-item | cpi | copy | cp | move-item | mi | move | mv | rename-item | rni | ren | set-itemproperty | sp | new-itemproperty | copy-itemproperty | cpp | move-itemproperty | mp | rename-itemproperty | rnp)
-        write_head=1
-        ps::_operands_plain_to nlit "${t[@]:k+1}" && ((nlit)) || return 0
-        ;;
-      *) ;;
-    esac
-  done
-  ((write_head && dyn_cd))
-}
-
-ps::git_command_is_interrogation_only() {
-  local recovered="${1//\`/}" lc opaque s tok ch i k j sub next n_probe=0 n_git=0
-  local -a toks=()
-  lc="${recovered,,}"
-  ps::has_unprovable_env_write "$1" && return 1
-  ps::has_dynamic_invocation "$1" && return 1
-  ps::has_launcher "$1" && return 1
-  ps::call_target_is_interpolating_string "$recovered" && return 1
-  s="$lc"
-  while [[ "$s" =~ $PS_GIT_WORD_RE ]]; do
-    n_probe=$((n_probe + 1))
-    s="${s#*"${BASH_REMATCH[0]}"}"
-  done
-  ((n_probe > 0)) || return 1
-  ps::opaque_quoted_spans_to opaque "$recovered"
-  tok=""
-  for ((i = 0; i < ${#opaque}; i++)); do
-    ch="${opaque:i:1}"
-    case "$ch" in
-      [[:space:]] | '=')
-        [[ -n "$tok" ]] && toks+=("$tok")
-        tok=""
-        ;;
-      ';' | '|' | '&' | '{' | '}' | '(' | ')' | ',')
-        [[ -n "$tok" ]] && toks+=("$tok")
-        tok=""
-        toks+=(';')
-        ;;
-      *) tok+="$ch" ;;
-    esac
-  done
-  [[ -n "$tok" ]] && toks+=("$tok")
-  for ((k = 0; k < ${#toks[@]}; k++)); do
-    [[ "${toks[k],,}" =~ (^|[/\\:])git([.]exe)?$ ]] || continue
-    n_git=$((n_git + 1))
-    j=$((k + 1))
-    while ((j < ${#toks[@]})); do
-      case "${toks[j]}" in
-        -C)
-          [[ "${toks[j + 1]-;}" != ';' ]] || return 1
-          j=$((j + 2))
-          ;;
-        --no-pager | -P | --no-optional-locks | --literal-pathspecs) j=$((j + 1)) ;;
-        *) break ;;
-      esac
-    done
-    sub="${toks[j]-}"
-    next="${toks[j + 1]-;}"
-    case "$sub" in
-      status | log | show | diff | rev-parse | ls-files | ls-tree | cat-file | describe | blame | shortlog | for-each-ref | show-ref | merge-base | rev-list | name-rev | count-objects | version | cherry | range-diff | check-ignore | check-attr) ;;
-      remote)
-        case "$next" in
-          ';' | show | get-url) ;;
-          -v | --verbose) [[ "${toks[j + 2]-;}" == ';' ]] || return 1 ;;
-          *) return 1 ;;
-        esac
-        ;;
-      stash)
-        case "$next" in
-          list | show) ;;
-          *) return 1 ;;
-        esac
-        ;;
-      *) return 1 ;;
-    esac
-  done
-  ((n_git == n_probe))
-}
-
 ps::might_write_via_python3() {
   local recovered="${1//\`/}" lc q="\"'" blanked
   lc="${recovered,,}"
@@ -628,7 +459,7 @@ ps::classify_git_command() {
     if [[ "$sink_scope" == "readonly-ok" ]] && ps::git_command_is_readonly "$PS_BLANKED"; then
       return 1
     fi
-    if [[ "$sink_scope" == "interrogation-ok" && "$PS_SINK_TRIGGER" == "special-construct" ]] &&
+    if [[ "$sink_scope" == "interrogation-ok" && "$PS_SINK_TRIGGER" =~ ^(special-construct|launcher)$ ]] &&
       ps::git_command_is_interrogation_only "$PS_BLANKED"; then
       return 1
     fi

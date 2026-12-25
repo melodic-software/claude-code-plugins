@@ -654,7 +654,7 @@ copy_sources_taint_git() {
   fi
   for w in "${SEG_WORDS[@]:1}"; do
     [[ "$w" == -- ]] && break
-    if [[ ("$cmd" == cp && ("$w" == --sy* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *s*))) ||
+    if [[ ("$cmd" == cp && ("$w" == --sy* || "$w" == --li* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *[sl]*))) ||
       ("$cmd" == rsync && "$w" == --*-dest*) ]]; then
       copy_taint_set
       return 0

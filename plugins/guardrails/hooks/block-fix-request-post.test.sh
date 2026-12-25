@@ -269,5 +269,13 @@ deny_in "an unknown value" "$(team_repo typo 'fix_request_post: allow2' 1)" "fix
 deny_in "the key absent" "$(team_repo absent 'other_key: allow' 1)"
 deny_in "a team file that does not parse" "$(team_repo broken $'fix_request_post: allow\nfix_request_post: allow' 1)" "does not parse"
 
+deny "gh release create -n" "gh release create v1 -n \"$P\""
+deny "gh release create -dF file" "gh release create v1 -dF body.md"
+deny "gh release create -pF file" "gh release create v1 -pF body.md"
+deny "gh pr new -b" "gh pr new -t t -b \"$P\""
+deny "gh issue new -b" "gh issue new -t t -b \"$P\""
+deny "gh pr close -c" "gh pr close 5 -c \"$P\""
+deny "gh issue reopen --comment" "gh issue reopen 5 --comment \"$P\""
+
 echo "cases: deny=$N_DENY quiet=$N_QUIET"
 report

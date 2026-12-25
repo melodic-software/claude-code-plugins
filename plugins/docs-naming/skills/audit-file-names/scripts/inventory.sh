@@ -11,6 +11,8 @@ ROOT_SCOPES="${SCRIPT_DIR%/*/*/*}/scripts/root-scopes.jq"
 . "${SCRIPT_DIR%/*/*/*}/lib/load-config.sh"
 # shellcheck source=plugins/docs-naming/lib/root-scopes.sh
 . "${SCRIPT_DIR%/*/*/*}/lib/root-scopes.sh"
+# shellcheck source=plugins/docs-naming/lib/candidate-handoff.sh
+. "${SCRIPT_DIR%/*/*/*}/lib/candidate-handoff.sh"
 
 die() {
   printf 'inventory: %s\n' "$1" >&2
@@ -41,52 +43,10 @@ ROOT=""
 JSON=0
 HANDOFF_SCRIPT="skills/audit-file-names/scripts/inventory.sh"
 
-now_ms() {
-  local ms
-  ms="$(date +%s%3N 2>/dev/null)"
-  if [[ "$ms" =~ ^[0-9]+$ ]]; then
-    printf '%s\n' "$ms"
-  else
-    printf '%s000\n' "$(date +%s)"
-  fi
-}
-START_MS="$(now_ms)"
-
-elapsed_ms() {
-  local e=$(($(now_ms) - START_MS))
-  ((e >= 0)) || e=0
-  printf '%s' "$e"
-}
-
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/}"
-  printf '%s' "$s"
-}
-
-repo_identity() {
-  local url
-  url="$(git -C "$1" remote get-url origin 2>/dev/null | tr -d '\r')"
-  url="${url%.git}"
-  if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
-    printf '%s\n' "${BASH_REMATCH[2]}"
-  elif [[ "$url" =~ ^[^@/]+@[^:]+:(.+)$ ]]; then
-    printf '%s\n' "${BASH_REMATCH[1]}"
-  elif [[ -n "$url" ]]; then
-    printf '%s\n' "$url"
-  else
-    (cd "$1" && pwd -P)
-  fi
-}
-
 gap_or_die() {
   [[ "$JSON" -eq 1 ]] || die "$3"
-  printf '{"schema_version":"candidate-handoff/v1","producer":{"plugin":"docs-naming","skill":"audit-file-names","script":"%s"},"repo":"%s","status":"gap","elapsed_ms":%s,"candidates":[],"gaps":[{"code":"%s","surface":"%s","detail":"%s"}]}\n' \
-    "$HANDOFF_SCRIPT" "$(json_escape "${GAP_REPO:-$(pwd -P)}")" "$(elapsed_ms)" "$1" "$(json_escape "$2")" "$(json_escape "$3")"
+  candidate_handoff_envelope "docs-naming" "audit-file-names" "$HANDOFF_SCRIPT" \
+    "${GAP_REPO:-$(pwd -P)}" "gap" "" "$(candidate_handoff_gap "$1" "$2" "$3")"
   exit 0
 }
 
@@ -129,7 +89,7 @@ if [[ "$JSON" -eq 1 ]] && ! git -C "${ROOT:-.}" rev-parse --git-dir >/dev/null 2
 fi
 
 resolve_git_root
-GAP_REPO="$(repo_identity "$ROOT")"
+GAP_REPO="$(candidate_handoff_repo_identity "$ROOT")"
 if [[ "$JSON" -eq 1 ]]; then
   CONFIG="$(load_config 2>/dev/null && printf '%s' "$CONFIG")" ||
     gap_or_die config-unreadable file_names "the docs-naming configuration could not be resolved or read"
@@ -241,4 +201,4 @@ fi
 printf '%s\n' "$report" | jq -R -s -c \
   --arg script "$HANDOFF_SCRIPT" --arg repo "$GAP_REPO" --arg regex "$REGEX" \
   --arg roots "$roots_joined" --argjson scanned "$scanned" \
-  --argjson elapsed "$(elapsed_ms)" -f "$SCRIPT_DIR/file-name-candidates.jq"
+  --argjson elapsed "$(candidate_handoff_elapsed_ms)" -f "$SCRIPT_DIR/file-name-candidates.jq"

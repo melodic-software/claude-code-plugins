@@ -26,6 +26,7 @@ done <<'EOF'
 2|a glob behind a name that may be empty|D=$(mktemp -d); rm -rf "$D"/*
 0|a path behind an unquoted name that may be empty|D=$(mktemp -d); rm -rf $D/x
 2|a slash behind an unquoted name in braces|D=$(mktemp -d); rm -rf ${D}/
+0|a slash behind a folder in a mktemp folder|D=$(mktemp -d); rm -rf "$D/rdt-none/"
 0|a slash behind a name in a chain|D=$(mktemp -d) && rm -rf "$D/"
 2|a glob behind a name beside a here-doc|D=$(mktemp -d); cat > $D/a <<'E'\nx\nE\nrm -rf "$D"/*
 2|a relative template, then a cd|D=$(mktemp -d build.XXXXXX); cd /some/dir; rm -r "$D"

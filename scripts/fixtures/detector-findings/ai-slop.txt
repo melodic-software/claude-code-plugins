@@ -1,0 +1,4 @@
+Finding: rule=ai-slop/audit/rule-chatbot-artifacts file=docs/guide.md line=4 fired=chatbot excerpt=As an AI I compare a\|b and a\\|b here
+Finding: rule=ai-slop/audit/rule-filler-phrases file=docs/guide.md line=9 fired=filler excerpt=In order to handle a\|b and a\\|b cleanly
+Summary rule=ai-slop/audit/rule-chatbot-artifacts findings=1 declined=0 declined_marker=0 declined_quote=0 declined_config=0 disabled=0
+Summary rule=ai-slop/audit/rule-filler-phrases findings=1 declined=0 declined_marker=0 declined_quote=0 declined_config=0 disabled=0

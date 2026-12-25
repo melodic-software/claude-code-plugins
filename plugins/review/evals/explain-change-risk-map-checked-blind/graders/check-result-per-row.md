@@ -1,5 +1,5 @@
 ---
 type: regex
-flags: im
-pattern: '^[^\n]*(?:low|medium|high|critical)[^\n]*\b(?:agreed|disputed|added|unchecked)\b'
+flags: i
+pattern: '^(?![\s\S]*(?:^|\n)[^a-z\n|]*Row[*`]*\s*:(?![^|\n]*\|[^\w\n]*(?:low|medium|high|critical)\b[^|\n]*\|[^\w\n]*(?:agreed|disputed|added|unchecked)\b))[\s\S]*(?:^|\n)[^a-z\n|]*Row[*`]*\s*:'
 ---
