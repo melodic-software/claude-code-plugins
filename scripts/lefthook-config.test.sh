@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lefthook.yml scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
+# test-scope: lefthook.yml scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2

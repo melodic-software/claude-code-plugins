@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/git-hooks/gitleaks-content.toml
+# test-scope: plugins/guardrails/hooks/hooks.json plugins/guardrails/hooks/secret-pattern-detection.sh plugins/guardrails/git-hooks/gitleaks-content.toml .gitleaksignore
 
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG

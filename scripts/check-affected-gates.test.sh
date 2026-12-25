@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/workflows/_pr-run-checks.yml .github/workflows/actions.lock .github/scripts/lib/run-checks-gates.mjs automation.json
+# test-scope: scripts/run-lint-repo-hygiene.sh scripts/run-lint-shell-hygiene.sh scripts/run-check-plugins-hygiene.sh scripts/run-check-skills-hygiene.sh .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/*/action.yml .github/workflows/_pr-run-checks.yml .github/workflows/actions.lock .github/scripts/lib/run-checks-gates.mjs automation.json scripts/plugin-bundles/package.json
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
