@@ -125,7 +125,8 @@ pre_pr_parity::run_graphql_operations() {
 pre_pr_parity::run_silent_revert() {
   local root="$1" mb="$2" commits="" head_tree="" mb_tree="" msg="" squash_sha=""
   [[ -n "$mb" ]] || return 0
-  if ! git -C "$root" rev-parse --verify "${mb}^{commit}" >/dev/null 2>&1; then
+  mb_tree="$(git -C "$root" log -1 --no-show-signature --format=%T "$mb" 2>/dev/null || true)"
+  if [[ -z "$mb_tree" ]]; then
     bash "$root/scripts/check-silent-revert.sh" "$mb..HEAD" </dev/null
     return $?
   fi
@@ -134,18 +135,17 @@ pre_pr_parity::run_silent_revert() {
     printf 'check-silent-revert: no commits in range %s..HEAD; nothing to scan.\n' "$mb"
     return 0
   fi
-  head_tree="$(git -C "$root" rev-parse --verify 'HEAD^{tree}' 2>/dev/null || true)"
-  mb_tree="$(git -C "$root" rev-parse --verify "${mb}^{tree}" 2>/dev/null || true)"
+  head_tree="$(git -C "$root" log -1 --no-show-signature --format=%T HEAD 2>/dev/null || true)"
   if [[ -n "$head_tree" && "$head_tree" == "$mb_tree" ]]; then
     printf 'check-silent-revert: net tree matches merge base %s; nothing to scan.\n' "${mb:0:9}"
     return 0
   fi
   msg="$(git -C "$root" log --no-show-signature --format='%B' "$mb..HEAD" 2>/dev/null || printf 'squash check\n')"
-  if squash_sha="$(git -C "$root" commit-tree "$head_tree" -p "$mb" -m "${msg:-squash check}" 2>/dev/null)" && [[ -n "$squash_sha" ]]; then
-    bash "$root/scripts/check-silent-revert.sh" --commit "$squash_sha" </dev/null
-  else
-    bash "$root/scripts/check-silent-revert.sh" "$mb..HEAD" </dev/null
+  if ! squash_sha="$(git -C "$root" -c user.name=pre-pr-check -c user.email=pre-pr-check@localhost commit-tree "$head_tree" -p "$mb" -m "${msg:-squash check}" 2>&1)" || [[ -z "$squash_sha" ]]; then
+    printf 'pre-pr-check: could not build squash commit for silent-revert: %s\n' "$squash_sha" >&2
+    return 2
   fi
+  bash "$root/scripts/check-silent-revert.sh" --commit "$squash_sha" </dev/null
 }
 
 pre_pr_parity::run_selection_audit() {
