@@ -37,6 +37,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"f=$(mktemp --suffix=.html); cat > \\\"$f\\\" <<'EOF'\\n<table></table>\\nEOF\",\"description\":\"x\"}}]}}",
       "why": "a write through a quoted variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"if true; then\\n\\t/usr/bin/tee notes.md <<< x\\nfi\",\"description\":\"x\"}}]}}",
+      "why": "a tab-indented write command invoked by full path"
     }
   ]
 }
