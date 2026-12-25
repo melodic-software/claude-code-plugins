@@ -23,7 +23,7 @@ def is_reader: IN("cat", "tee", "wc", "grep", "egrep", "fgrep", "rg", "head", "t
 def takes_text: IN("gh", "git", "curl", "pbcopy", "xclip");
 def only_reads: is_reader or IN("git", "gh", "ls", "stat", "file", "test", "[", "diff", "cmp", "echo", "printf", "mkdir", "touch", "less", "find", "which", "type", "du", "date", "rm", "rmdir", "cd");
 def runs_program: IN("perl", "ruby", "php", "lua", "osascript", "tclsh");
-def runs_local_text: IN("make", "just", "su", "runuser", "chroot", "script", "tmux", "screen", "flock", "watch");
+def runs_local_text: IN("make", "just", "su", "runuser", "chroot", "script", "tmux", "screen", "flock", "watch", "awk", "gawk", "mawk", "nawk", "sed", "gsed", "expect", "m4", "pwsh", "powershell", "sqlite3", "psql");
 def runs_remote_text: IN("ssh", "docker", "podman", "kubectl");
 def copies: IN("cp", "mv", "ln", "install", "rsync");
 
@@ -124,7 +124,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
 | def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
   def used($n):
-    any($calls[]; ((.k | only_reads | not) or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
+    any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
     or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
   def written($f):
     ($f | tail) as $t | ($t | base) as $n

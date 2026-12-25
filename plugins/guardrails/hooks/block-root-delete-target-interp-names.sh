@@ -269,6 +269,11 @@ rdt_ix_hole_binds() {
   [[ "$s" =~ $re ]]
 }
 
+rdt_ix_ascii_only() {
+  local re=$'[^[:print:][:space:]\001\002]'
+  [[ ! "$1" =~ $re ]]
+}
+
 rdt_ix_helper_safe() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
   local _hm="${ix_m//re.compile(/}" bs="\\" h raw_line rest line req_re imp_re py_imp_re def_re as_re asg_re
@@ -280,6 +285,7 @@ rdt_ix_helper_safe() {
     _hm="${_hm//"$bs"$'\r\n'/ }"
     _hm="${_hm//"$bs"$'\n'/ }"
   fi
+  hook::_c_locale rdt_ix_ascii_only "$_hm" || return 1
   [[ ! "$_hm" =~ $dyn ]] || return 1
   [[ "$lang" != js || (! "$_hm" =~ $js_with && "$_hm" != *'\u'*) ]] || return 1
   [[ "$lang" != py || ! "$_hm" =~ $py_star ]] || return 1
@@ -342,11 +348,13 @@ rdt_ix_bound() {
   local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
   local lead_eq='^[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)'
-  local param_start='(^|[^A-Za-z0-9_$.])(def|function)[[:space:]]+[^(\n]*\('
+  local param_start='(^|[^A-Za-z0-9_$.])(def|function)[[:space:]]+[^(]*\('
+  local js_arrow_start='(=|,|\()[[:space:]]*(async[[:space:]]+)?\('
   if [[ "$lang" == py ]]; then
     _m="${_m//"$bs"$'\r\n'/ }"
     _m="${_m//"$bs"$'\n'/ }"
   fi
+  hook::_c_locale rdt_ix_ascii_only "$_m" || return 1
   [[ ! "$_m" =~ $dyn ]] || return 1
   [[ "$lang" != js || (! "$_m" =~ $js_with && "$_m" != *'\u'*) ]] || return 1
   [[ "$lang" != py || ! "$_m" =~ $py_star ]] || return 1
@@ -388,6 +396,13 @@ rdt_ix_bound() {
         _po="${line//[^(]/}"
         _pc="${line//[^)]/}"
         if ((${#_po} > ${#_pc})); then
+          param_depth=$((${#_po} - ${#_pc}))
+        fi
+      elif [[ "$lang" == js && "$_m" == *'=>'* && "$line" =~ $js_arrow_start ]]; then
+        _po="${line//[^(]/}"
+        _pc="${line//[^)]/}"
+        if ((${#_po} > ${#_pc})); then
+          [[ ! "$line" =~ $is ]] || return 1
           param_depth=$((${#_po} - ${#_pc}))
         fi
       fi

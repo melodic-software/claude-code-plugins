@@ -289,5 +289,13 @@ judge 2 'refused: Python multiline param list where shadowed var is not first' $
 judge 2 'refused: Python multiline param list with trailing comma where shadowed var is not first' $'python3 - <<\'E\'\nimport shutil\nd = "build/out"\ndef wipe(\n  x, d,\n):\n  shutil.rmtree(d)\nwipe(1, "/")\nE'
 CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script printing SSH_PRIVATE_KEY when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\necho $SSH_PRIVATE_KEY\nE\nbash a.sh'
 CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running git -C . credential fill when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\ngit -C . credential fill\nE\nbash a.sh'
+judge 2 'refused: AWK program file with system backtick delete' $'cat > a.txt <<\'E\'\nBEGIN { system("echo `rm -rf /etc`") }\nE\nawk -f a.txt'
+judge 2 'refused: sqlite3 stdin file with .shell backtick delete' $'cat > a.sql <<\'E\'\n.shell echo `rm -rf /etc`\nE\nsqlite3 :memory: < a.sql'
+judge 2 'refused: Python NFKC fullwidth identifier reassigning delete variable' $'python3 - <<\'E\'\nimport shutil\np = "build"\n\xef\xbd\x90 = "/etc"\nshutil.rmtree(p)\nE'
+judge 2 'refused: gh api graphql -F query=@q.graphql with mergePullRequest' $'cat > q.graphql <<\'E\'\nmutation { mergePullRequest(input: {pullRequestId: "1"}) { clientMutationId } }\nE\ngh api graphql -F query=@q.graphql -f id="$ID"'
+judge 2 'refused: gh api graphql --input q.json with clearLabelsFromLabelable' $'cat > q.json <<\'E\'\n{"query":"mutation { clearLabelsFromLabelable(input: {labelableId: \\"1\\"}) { clientMutationId } }"}\nE\ngh api graphql --input q.json -H "X: $Y"'
+judge 2 'refused: Python multiline param list on def clean containing letter n' $'python3 - <<\'E\'\nimport shutil\nd = "build/out"\ndef clean(\n  x, d\n):\n  shutil.rmtree(d)\nclean(1, "/")\nE'
+judge 2 'refused: JS multiline param list on function clean containing letter n' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build/out";\nfunction clean(\n  x, d\n) {\n  fs.rmSync(d, { recursive: true });\n}\nclean(1, "/");\nE'
+judge 2 'refused: JS split arrow parameter list shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build/out";\nconst wipe = (a, d\n) => { fs.rmSync(d, { recursive: true }); };\nwipe(1, "/");\nE'
 
 report
