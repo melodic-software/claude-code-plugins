@@ -109,11 +109,13 @@ T=$(mktemp -d); a=$T; tar xf l.tar -C $a; tar xf a.tar -C $T
 d=@T@/new; tar xPf a.tar -C $d
 d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
 d=@T@/new; tar xf a.tar "$X" -C $d
-V=$(cat version); tar xzf @T@/pkg-$V.tar.gz -C @T@/new; ls .git
+V=$(cat version); tar xzf "@T@/pkg-$V.tar.gz" -C @T@/new; ls .git
 S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d "$S/$n"; done; ls .git
 F=$(ls *.tgz); tar xzf "$F" -C @T@/new; ls .git
 for z in *.zip; do unzip -q "$z" -d @T@/new; done; ls .git
 for z in *.zip; do unzip -q "$z"; done
+for z in *.zip; do unzip -q -d @T@/new "$z"; done
+for z in *.zip; do unzip -q -d @T@/new "$z"; done; ls .git
 Z=$(ls *.zip); unzip -l "$Z"
 d=@T@/new; tar xf /tmp/a.tar --verbatim-files-from -T /tmp/list -C "$d"
 d=@T@/new; tar xf /tmp/a.tar --null -T /tmp/list -C "$d"
@@ -148,7 +150,7 @@ mkdir -p @T@/x-$$ && git archive HEAD | tar x -C @T@/x-$$
 B=@T@/x; for r in a b; do mkdir -p $B/$r; git -C $r archive HEAD | tar x -C $B/$r; done; git log 207cf18e..origin/HEAD
 mkdir -p @T@/x; cd @T@/x; for z in ../z/*.zip; do b=$(basename $z .zip); mkdir "$b"; unzip -q $z -d "$b"; done
 S=@T@/x; gh api a | while read id n; do mkdir -p "$S/$n"; unzip -q $id.zip -d "$S/$n"; done
-S=@T@/x; for a in p/1 q/2; do id=${a#*/}; mkdir -p "$S/art/$id"; tar xf $id.tar -C "$S/art/$id"; done
+S=@T@/x; for a in p/1 q/2; do id=${a#*/}; mkdir -p "$S/art/$id"; tar xf "$id.tar" -C "$S/art/$id"; done
 var() { d=v-$1; rm -rf "$d"; cp -r work "$d"; }; var a
 O=@T@/x; for v in a:1 b:2; do d=$O/std-${v%%:*}; mkdir -p "$d"; git archive ${v#*:} | tar x -C "$d"; done
 for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
@@ -498,6 +500,14 @@ opt="-T/tmp/list"; d=@T@/plain; tar xf /tmp/a.tar -C "$d" "$opt"
 o='a.tar -C .git/hooks'; tar -xf $o
 o='a.tar -C .git/hooks'; tar xf $o
 o="a.tar -C .git/hooks"; tar -x --file=$o
+d=@T@/repo; f=$(cat input); tar xf /tmp/$f -C "$d"
+unzip -l --l -d .git/hooks a.zip
+unzip -p--p -d .git/hooks a.zip
+d=@T@/plain; tar xf /tmp/a.tar --verbatim-files-from --no-verb -T /tmp/list -C "$d"
+d=@T@/plain; tar xf /tmp/a.tar --null --no-nu -T /tmp/list -C "$d"
+d=@T@/plain; tar xf /tmp/a.tar -C "$d" -I /tmp/list
+d=@T@/plain; tar -xI /tmp/list -f /tmp/a.tar -C "$d"
+d=@T@/plain; tar xfI /tmp/a.tar /tmp/list -C "$d"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit

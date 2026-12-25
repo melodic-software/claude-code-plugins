@@ -29,23 +29,24 @@ tar_extracts() {
   ((! other))
 }
 
-unzip_extracts() {
-  local i a
+unzip_read_only() {
+  local i a saw_ro=0 saw_pos=0
   local -a uargs=("$@")
   for ((i = 0; i < ${#uargs[@]}; i++)); do
     a="${uargs[i]}"
     case "$a" in
+      --* | -?*-* | -*'$'*) return 1 ;;
       -d | -I | -O | -P) ((i++)) ;;
-      -x) return 0 ;;
+      -x) ;;
       -[!-]*)
-        if [[ "$a" =~ ^-[^dIOPx-]*[lptvZ] ]]; then
-          return 1
+        if ((! saw_pos)) && [[ "$a" =~ ^-[^dIOPx-]*[lptvZ] ]]; then
+          saw_ro=1
         fi
         ;;
-      *) return 0 ;;
+      *) saw_pos=1 ;;
     esac
   done
-  return 0
+  ((saw_ro))
 }
 
 archive_cd_track() {
@@ -88,7 +89,7 @@ archive_opt_check() {
   local cmd="$1" letter="$2" takes="$3" a="$4" next="$5" dir="" is_cd=0
   ARCHIVE_OPT_CONSUMED=0
   if [[ "$cmd" != unzip ]] && ((! verbatim_files_from)); then
-    if [[ "$a" == -T || "$a" == --files-from || "$a" == --files-from=* || "$a" =~ ^--files([a-z-]*(=.*)?)$ || "$a" =~ ^-[^$letter$takes-]*T ]]; then
+    if [[ "$a" == -T || "$a" == -I || "$a" == --files-from || "$a" == --files-from=* || "$a" =~ ^--files([a-z-]*(=.*)?)$ || "$a" =~ ^-[^$letter$takes-]*[TI] ]]; then
       block "hooks-dir-write" \
         "BLOCKED: this command passes $a to $cmd, whose file list may contain directory options (-C/--one-top-level) targeting a git directory. Add --verbatim-files-from before $a or pass explicit paths. $HOOK_INSTALL_FIX"
     fi
@@ -138,18 +139,26 @@ archive_var_bound_here() {
 }
 
 archive_file_split_check() {
-  local af="$1" idx="$2" v
+  local af="$1" idx="$2" v seg_idx quoted=0
   local -a fvals=()
-  if [[ "$af" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope &&
-    ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} == ${#args[@]} + 1 && HOOK_SEG_WORD_QUOTED[idx + 1] == 0)); then
+  if [[ "$af" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
+    if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} > ${#args[@]})); then
+      seg_idx=$((${#SEG_WORDS[@]} - ${#args[@]} + idx))
+      if ((seg_idx >= 0 && seg_idx < ${#HOOK_SEG_WORD_QUOTED[@]})) &&
+        [[ "${SEG_WORDS[seg_idx]-}" == "${args[idx]-}" && "${HOOK_SEG_WORD_QUOTED[seg_idx]}" == 2 ]]; then
+        quoted=1
+      fi
+    fi
+    ((quoted)) && return 0
+    word_only_numeric_vars "$af" && return 0
     if known_targets_to fvals "$af"; then
       for v in "${fvals[@]}"; do
-        if [[ "$v" == *[[:space:]]* ]] || { [[ "$v" == *"$BNV_UNKNOWN_PART"* && "$af" == '$'* ]] && names_hooks_or_config; }; then
+        if [[ "$v" == *[[:space:]]* || "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
           block "hooks-dir-write" \
-            "BLOCKED: this command passes unquoted $af to $cmd, which splits into additional archive options. Quote the archive path. $HOOK_INSTALL_FIX"
+            "BLOCKED: this command passes unquoted $af to $cmd, which may split into additional archive options. Quote the archive path. $HOOK_INSTALL_FIX"
         fi
       done
-    elif names_hooks_or_config; then
+    else
       block "hooks-dir-write" \
         "BLOCKED: this command passes unquoted $af to $cmd, which may split into additional archive options. Quote the archive path. $HOOK_INSTALL_FIX"
     fi
@@ -159,11 +168,11 @@ archive_file_split_check() {
 # https://www.gnu.org/software/tar/manual/html_section/Styles.html
 archive_check() {
   local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 saw_dir=0 bare_one_top=0 verbatim_files_from=0 archive_file=""
-  local unzip_pos_count=0 has_unzip_d=0 is_first_zip=0 safe_sole_zip=0
+  local unzip_pos_count=0 has_unzip_d=0 is_first_zip=0 safe_sole_zip=0 unzip_ro=0 seg_idx=0
   local -a args=("${@:2}") vals=() one_top_rels=()
   local letter=C takes=bfFgHIKLNTVX
   if [[ "$cmd" == unzip ]]; then
-    unzip_extracts ${args[@]+"${args[@]}"} || return 0
+    unzip_read_only ${args[@]+"${args[@]}"} && unzip_ro=1
     letter=d takes=IOPx
     for ((i = 0; i < ${#args[@]}; i++)); do
       a="${args[i]}"
@@ -184,7 +193,7 @@ archive_check() {
   else
     tar_extracts ${args[@]+"${args[@]}"} || return 0
     if [[ "${args[0]-}" =~ ^[A-Za-z0-9]+$ ]]; then
-      if [[ "${args[0]}" == *T* ]]; then
+      if [[ "${args[0]}" == *[TI]* ]]; then
         block "hooks-dir-write" \
           "BLOCKED: this command passes ${args[0]} to $cmd, whose file list may contain directory options (-C/--one-top-level) targeting a git directory. Add --verbatim-files-from before -T or pass explicit paths. $HOOK_INSTALL_FIX"
       fi
@@ -213,11 +222,11 @@ archive_check() {
       if [[ "$a" == --verbatim-files-from || "$a" == --null ]]; then
         verbatim_files_from=1
         continue
-      elif [[ "$a" == --no-verbatim* || "$a" == --no-null ]]; then
+      elif [[ "$a" == --no-v* || "$a" == --no-nu* ]]; then
         verbatim_files_from=0
         continue
       elif ((verbatim_files_from)); then
-        if [[ "$a" == -T || "$a" == --files-from || "$a" =~ ^--files[a-z-]*$ || "$a" =~ ^-[^$takes$letter-]*T$ ]]; then
+        if [[ "$a" == -T || "$a" == -I || "$a" == --files-from || "$a" =~ ^--files[a-z-]*$ || "$a" =~ ^-[^$takes$letter-]*[TI]$ ]]; then
           if [[ "${args[i + 1]-}" != -* ]]; then
             archive_file_split_check "${args[i + 1]-}" "$((i + 1))"
             ((i++))
@@ -226,7 +235,7 @@ archive_check() {
         elif [[ "$a" == --files-from=* || "$a" =~ ^--files[a-z-]*= ]]; then
           archive_file_split_check "${a#*=}" "$i"
           continue
-        elif [[ "$a" =~ ^-[^$takes$letter-]*T(.+)$ ]]; then
+        elif [[ "$a" =~ ^-[^$takes$letter-]*[TI](.+)$ ]]; then
           archive_file_split_check "${BASH_REMATCH[1]}" "$i"
           continue
         fi
@@ -263,10 +272,12 @@ archive_check() {
       is_first_zip=1
     fi
     if [[ "$a" == *'$'* && ("$a" == '$'* || "$a" == -*) && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
-      if ((is_first_zip && ! saw_dir && unzip_pos_count == 1)); then
-        if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} == ${#args[@]} + 1 && HOOK_SEG_WORD_QUOTED[i + 1])); then
+      if ((is_first_zip && unzip_pos_count == 1)); then
+        seg_idx=$((${#SEG_WORDS[@]} - ${#args[@]} + i))
+        if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && seg_idx >= 0 && seg_idx < ${#HOOK_SEG_WORD_QUOTED[@]})) &&
+          [[ "${SEG_WORDS[seg_idx]-}" == "$a" && "${HOOK_SEG_WORD_QUOTED[seg_idx]}" == 2 ]]; then
           safe_sole_zip=1
-        elif ((has_unzip_d)) && ! names_hooks_or_config; then
+        elif ((unzip_ro || (! saw_dir && has_unzip_d))) && ! names_hooks_or_config; then
           safe_sole_zip=1
         fi
       fi
