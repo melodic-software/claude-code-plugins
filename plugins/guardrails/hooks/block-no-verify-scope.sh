@@ -269,35 +269,15 @@ known_path_to() {
 }
 
 cd_track_var() {
-  local d="$1" a v p k
+  local d="$1" a
   local -a vals=()
   if known_cd_to a "$d"; then
     cd_track "$a"
     return 0
   fi
   if known_targets_to vals "$d"; then
-    if ((${#vals[@]} > BNV_LAST_SET_COUNT)) && ! scratch_dir_to p "$CD_PREFIX"; then
-      CD_PREFIX="$CD_UNKNOWN"
-      return 0
-    fi
-    for v in "${vals[@]}"; do
-      [[ -n "$v" ]] || continue
-      if known_path_to p "$v"; then
-        path_kind_to k "$p"
-        [[ -z "$k" ]] && path_kind_to k "$p/x"
-        if [[ -n "$k" ]] || ! scratch_dir_to a "$p"; then
-          CD_PREFIX="$CD_UNKNOWN"
-          return 0
-        fi
-      else
-        path_kind_to k "$v"
-        [[ -z "$k" ]] && path_kind_to k "$v/x"
-        if [[ -n "$k" ]]; then
-          CD_PREFIX="$CD_UNKNOWN"
-          return 0
-        fi
-      fi
-    done
+    CD_PREFIX="$CD_UNKNOWN"
+    return 0
   fi
   cd_track "$d"
 }
