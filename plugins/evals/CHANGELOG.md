@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [1.0.3] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
+
 ## [1.0.2] - 2026-12-25
 
 ### Changed

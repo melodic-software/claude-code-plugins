@@ -1,6 +1,15 @@
 import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, sep } from "node:path";
+import {
+  basename,
+  dirname,
+  isAbsolute,
+  join,
+  relative,
+  resolve as resolvePath,
+  sep,
+} from "node:path";
+
 import { parse } from "./yaml-subset.mjs";
 
 const PLUGIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
@@ -10,29 +19,55 @@ const DIRECTIONS = ["no-floor", "team-only", "lowest-value", "any-layer-wins", "
 const clip = (text) => (text.length > 60 ? `${text.slice(0, 60)}...` : text);
 const quote = (text) => JSON.stringify(clip(text));
 const show = (value) => clip(JSON.stringify(value) ?? String(value));
-const put = (object, key, value) => Object.defineProperty(object, key, { value, enumerable: true, writable: true, configurable: true });
+const put = (object, key, value) =>
+  Object.defineProperty(object, key, {
+    value,
+    enumerable: true,
+    writable: true,
+    configurable: true,
+  });
 const isMapping = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 const RESERVED = new Set(["__proto__", "constructor", "prototype"]);
 const WRITER_KEYS = new Set(["written_against", "provenance"]);
 const isWriterKey = (parts, key) => !parts.length && WRITER_KEYS.has(key);
-const newLayer = (name, path, state, errors = [], error_keys = errors.map(() => null)) => ({ name, path, state, errors, error_keys });
+const newLayer = (name, path, state, errors = [], error_keys = errors.map(() => null)) => ({
+  name,
+  path,
+  state,
+  errors,
+  error_keys,
+});
 const record = (layer, message, key = null) => {
   layer.errors.push(message);
   layer.error_keys.push(key);
 };
-const recordOn = (layer, message, key) => record(layer, `${layer.name}${layer.path ? ` (${layer.path})` : ""}: ${message}`, key);
+const recordOn = (layer, message, key) =>
+  record(layer, `${layer.name}${layer.path ? ` (${layer.path})` : ""}: ${message}`, key);
 
 function checkPlugin(plugin) {
-  if (typeof plugin !== "string" || !PLUGIN.test(plugin)) throw new Error(`config-cascade: plugin name ${JSON.stringify(plugin)} is not a plain name`);
+  if (typeof plugin !== "string" || !PLUGIN.test(plugin))
+    throw new Error(`config-cascade: plugin name ${JSON.stringify(plugin)} is not a plain name`);
 }
 
 function fileLayersOf(plugin, projectRoot, home) {
-  if (home === null) return { homeDir: null, homeEscapes: true, stems: [["team", null, null], ["local", null, null]] };
+  if (home === null)
+    return {
+      homeDir: null,
+      homeEscapes: true,
+      stems: [
+        ["team", null, null],
+        ["local", null, null],
+      ],
+    };
   const homeDir = resolvePath(projectRoot, home);
   const homeEscapes = !isAbsolute(home) && escapes(homeDir, projectRoot);
   const outside = homeEscapes ? homeDir : null;
   let local = [join(homeDir, `${plugin}.local`), outside];
-  const main = !homeEscapes && !isAbsolute(home) && !hasLayerFile(local[0]) && mainCheckoutOfLinkedWorktree(projectRoot);
+  const main =
+    !homeEscapes &&
+    !isAbsolute(home) &&
+    !hasLayerFile(local[0]) &&
+    mainCheckoutOfLinkedWorktree(projectRoot);
   if (main) {
     const mainHome = resolvePath(main, home);
     local = [join(mainHome, `${plugin}.local`), escapes(mainHome, main) ? mainHome : null];
@@ -72,10 +107,14 @@ function mainCheckoutOfLinkedWorktree(root) {
 }
 
 const escapedLayer = (name, stem, homeDir) =>
-  newLayer(name, `${stem}.yaml`, "invalid", [`${name} (${homeDir}): the convention home resolves outside the project; a repository layer stays inside it`]);
+  newLayer(name, `${stem}.yaml`, "invalid", [
+    `${name} (${homeDir}): the convention home resolves outside the project; a repository layer stays inside it`,
+  ]);
 
 const invalidHomeLayer = (name) =>
-  newLayer(name, null, "invalid", [`${name}: automation.json sets a conventions.home that is not a repo-relative directory of [A-Za-z0-9._-] segments; no repository layer is read`]);
+  newLayer(name, null, "invalid", [
+    `${name}: automation.json sets a conventions.home that is not a repo-relative directory of [A-Za-z0-9._-] segments; no repository layer is read`,
+  ]);
 
 export function fileState(path) {
   let st;
@@ -84,7 +123,8 @@ export function fileState(path) {
   } catch {
     return {};
   }
-  if (st.isSymbolicLink()) return { refused: "is a symlink; a repository layer reads only regular files" };
+  if (st.isSymbolicLink())
+    return { refused: "is a symlink; a repository layer reads only regular files" };
   return st.isFile() ? { ok: true } : { refused: "is not a regular file" };
 }
 
@@ -109,24 +149,37 @@ const fits = {
 };
 
 function child(node, key) {
-  if (isMapping(node.properties) && Object.hasOwn(node.properties, key)) return node.properties[key];
+  if (isMapping(node.properties) && Object.hasOwn(node.properties, key))
+    return node.properties[key];
   if (Object.is(node.additionalProperties, false)) return false;
   return isMapping(node.additionalProperties) ? node.additionalProperties : null;
 }
 
 const isBranch = (node, path, teamOnly) =>
-  isMapping(node) && isMapping(node.properties) && !teamOnly.has(path) && (typesOf(node)?.includes("object") ?? true);
+  isMapping(node) &&
+  isMapping(node.properties) &&
+  !teamOnly.has(path) &&
+  (typesOf(node)?.includes("object") ?? true);
 
 function check(value, node, at = "") {
   const prefix = at ? `${at}: ` : "";
   const types = typesOf(node);
-  if (types && !types.some((t) => fits[t]?.(value))) return [`${prefix}expected ${types.join(" or ")}, got ${show(value)}`];
-  if (Array.isArray(node.enum) && !node.enum.includes(value)) return [`${prefix}${show(value)} is not one of ${node.enum.map(show).join(", ")}`];
-  if (typeof value === "number" && typeof node.minimum === "number" && value < node.minimum) return [`${prefix}${show(value)} must be at least ${node.minimum}`];
-  if (typeof value === "number" && typeof node.maximum === "number" && value > node.maximum) return [`${prefix}${show(value)} must be at most ${node.maximum}`];
-  if (Array.isArray(value) && typeof node.minItems === "number" && value.length < node.minItems) return [`${prefix}needs at least ${node.minItems} items, got ${value.length}`];
-  if (Array.isArray(value) && typeof node.maxItems === "number" && value.length > node.maxItems) return [`${prefix}allows at most ${node.maxItems} items, got ${value.length}`];
-  if (Array.isArray(value)) return value.flatMap((item, i) => check(item, isMapping(node.items) ? node.items : {}, `${at}[${i}]`));
+  if (types && !types.some((t) => fits[t]?.(value)))
+    return [`${prefix}expected ${types.join(" or ")}, got ${show(value)}`];
+  if (Array.isArray(node.enum) && !node.enum.includes(value))
+    return [`${prefix}${show(value)} is not one of ${node.enum.map(show).join(", ")}`];
+  if (typeof value === "number" && typeof node.minimum === "number" && value < node.minimum)
+    return [`${prefix}${show(value)} must be at least ${node.minimum}`];
+  if (typeof value === "number" && typeof node.maximum === "number" && value > node.maximum)
+    return [`${prefix}${show(value)} must be at most ${node.maximum}`];
+  if (Array.isArray(value) && typeof node.minItems === "number" && value.length < node.minItems)
+    return [`${prefix}needs at least ${node.minItems} items, got ${value.length}`];
+  if (Array.isArray(value) && typeof node.maxItems === "number" && value.length > node.maxItems)
+    return [`${prefix}allows at most ${node.maxItems} items, got ${value.length}`];
+  if (Array.isArray(value))
+    return value.flatMap((item, i) =>
+      check(item, isMapping(node.items) ? node.items : {}, `${at}[${i}]`),
+    );
   if (!isMapping(value)) return [];
   return Object.keys(value).flatMap((key) => {
     const where = `${at}.${quote(key)}`;
@@ -151,10 +204,22 @@ function walkBranchLeaf(value, sub, path, dotted, { out, fail, walk }) {
 }
 
 function rejectInvalidKey(key, dotted, sub, { teamOnly, allowTeamOnly, fail }) {
-  if (RESERVED.has(key)) { fail(`${quote(dotted)}: a reserved name, never a config key`, dotted); return true; }
-  if (key.includes(".")) { fail(`${quote(dotted)}: a key may not contain "."; nest it instead`, dotted); return true; }
-  if (Object.is(sub, false)) { fail(`${quote(dotted)}: unknown key`, dotted); return true; }
-  if (teamOnly.has(dotted) && !allowTeamOnly) { fail(`${quote(dotted)}: accepted only in the team layer`, dotted); return true; }
+  if (RESERVED.has(key)) {
+    fail(`${quote(dotted)}: a reserved name, never a config key`, dotted);
+    return true;
+  }
+  if (key.includes(".")) {
+    fail(`${quote(dotted)}: a key may not contain "."; nest it instead`, dotted);
+    return true;
+  }
+  if (Object.is(sub, false)) {
+    fail(`${quote(dotted)}: unknown key`, dotted);
+    return true;
+  }
+  if (teamOnly.has(dotted) && !allowTeamOnly) {
+    fail(`${quote(dotted)}: accepted only in the team layer`, dotted);
+    return true;
+  }
   return false;
 }
 
@@ -197,7 +262,10 @@ function flatNames(schema, teamOnly) {
         continue;
       }
       const name = path.join("_");
-      if (names.has(name)) throw new Error(`config-cascade: schema keys ${names.get(name).dotted} and ${dotted} both flatten to userConfig name ${name}`);
+      if (names.has(name))
+        throw new Error(
+          `config-cascade: schema keys ${names.get(name).dotted} and ${dotted} both flatten to userConfig name ${name}`,
+        );
       names.set(name, { path, dotted, node: sub });
     }
   };
@@ -208,18 +276,28 @@ function flatNames(schema, teamOnly) {
 function coerce(raw, node) {
   const types = typesOf(node) ?? [];
   if (typeof raw !== "string" || types.includes("string")) return raw;
-  if ((types.includes("integer") || types.includes("number")) && /^[-+]?\d+(\.\d+)?$/.test(raw)) return Number(raw);
+  if ((types.includes("integer") || types.includes("number")) && /^[-+]?\d+(\.\d+)?$/.test(raw))
+    return Number(raw);
   if (types.includes("boolean") && (raw === "true" || raw === "false")) return raw === "true";
   return raw;
 }
 
 const isUnsetUserConfigRaw = (raw) =>
-  raw === undefined || raw === null || raw === "" || (typeof raw === "string" && raw.startsWith("${user_config."));
+  raw === undefined ||
+  raw === null ||
+  raw === "" ||
+  (typeof raw === "string" && raw.startsWith("${user_config."));
 
 function applyUserConfigEntry(raw, leaf, teamOnly, fail, out) {
   const types = typesOf(leaf.node);
-  if (teamOnly.has(leaf.dotted)) { fail(`${quote(leaf.dotted)}: accepted only in the team layer`, leaf.dotted); return; }
-  if (types && !types.every((t) => SCALARS.includes(t))) { fail(`${quote(leaf.dotted)}: lists and mappings are set only in files`, leaf.dotted); return; }
+  if (teamOnly.has(leaf.dotted)) {
+    fail(`${quote(leaf.dotted)}: accepted only in the team layer`, leaf.dotted);
+    return;
+  }
+  if (types && !types.every((t) => SCALARS.includes(t))) {
+    fail(`${quote(leaf.dotted)}: lists and mappings are set only in files`, leaf.dotted);
+    return;
+  }
   const value = coerce(raw, leaf.node);
   const problems = check(value, leaf.node);
   if (problems.length) fail(`${quote(leaf.dotted)}: ${problems.join("; ")}`, leaf.dotted, true);
@@ -277,7 +355,11 @@ export function configBlockBody(text) {
   for (const line of text.split(/\r\n|\r|\n/)) {
     const run = line.match(/^(`{3,}|~{3,})/)?.[0];
     if (fence) {
-      if (run?.[0] === fence[0] && run.length >= fence.length && line.trimEnd().length === run.length) {
+      if (
+        run?.[0] === fence[0] &&
+        run.length >= fence.length &&
+        line.trimEnd().length === run.length
+      ) {
         if (body) return body.join("\n");
         fence = null;
       } else body?.push(line);
@@ -298,7 +380,8 @@ function splitSections(text) {
   for (const line of text.split(/(?<=\n)/)) {
     const run = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
     if (fence) {
-      if (run?.[0] === fence[0] && run.length >= fence.length && line.trim().length === run.length) fence = null;
+      if (run?.[0] === fence[0] && run.length >= fence.length && line.trim().length === run.length)
+        fence = null;
     } else if (run) fence = run;
     else {
       const h = line.match(/^## +(.*?)(?: +#+)?\s*$/);
@@ -309,7 +392,9 @@ function splitSections(text) {
     }
     out.at(-1).lines.push(line);
   }
-  return out.map(({ heading, lines }) => ({ heading, text: lines.join("") })).filter((s) => s.heading !== null || s.text.trim() !== "");
+  return out
+    .map(({ heading, lines }) => ({ heading, text: lines.join("") }))
+    .filter((s) => s.heading !== null || s.text.trim() !== "");
 }
 
 function readText(path) {
@@ -321,8 +406,10 @@ function readText(path) {
 }
 
 function mergeSections(teamText, localText) {
-  const team = teamText === null ? [] : splitSections(teamText).map((s) => ({ ...s, layer: "team" }));
-  const local = localText === null ? [] : splitSections(localText).map((s) => ({ ...s, layer: "local" }));
+  const team =
+    teamText === null ? [] : splitSections(teamText).map((s) => ({ ...s, layer: "team" }));
+  const local =
+    localText === null ? [] : splitSections(localText).map((s) => ({ ...s, layer: "local" }));
   const replacement = new Map(local.filter((s) => s.heading !== null).map((s) => [s.heading, s]));
   const used = new Set();
   const out = [];
@@ -335,7 +422,10 @@ function mergeSections(teamText, localText) {
   }
   const teamHeadings = new Set(team.map((s) => s.heading));
   for (const s of local) {
-    const fresh = s.heading === null ? team.length === 0 : !teamHeadings.has(s.heading) && replacement.get(s.heading) === s;
+    const fresh =
+      s.heading === null
+        ? team.length === 0
+        : !teamHeadings.has(s.heading) && replacement.get(s.heading) === s;
     if (fresh) out.push(s);
   }
   return out;
@@ -348,7 +438,9 @@ function legacyFiles(dir, plugin, kind) {
   } catch {
     return [];
   }
-  return entries.filter((e) => e.isFile() && e.name.startsWith(`${plugin}.`)).map((e) => ({ path: join(dir, e.name), kind: kind(e.name) }));
+  return entries
+    .filter((e) => e.isFile() && e.name.startsWith(`${plugin}.`))
+    .map((e) => ({ path: join(dir, e.name), kind: kind(e.name) }));
 }
 
 function setPath(object, parts, value) {
@@ -361,12 +453,19 @@ function setPath(object, parts, value) {
 }
 
 function normalizeFloors(floors) {
-  if (!isMapping(floors)) throw new Error("config-cascade: floors must be a mapping of key path to Floor direction");
+  if (!isMapping(floors))
+    throw new Error("config-cascade: floors must be a mapping of key path to Floor direction");
   const out = new Map();
   for (const [key, raw] of Object.entries(floors)) {
     const direction = typeof raw === "string" ? raw : raw?.direction;
-    if (!DIRECTIONS.includes(direction)) throw new Error(`config-cascade: floor ${JSON.stringify(key)} has direction ${show(direction)}, not one of ${DIRECTIONS.join(", ")}`);
-    out.set(key, { direction, scale: isMapping(raw) && Array.isArray(raw.scale) ? raw.scale : null });
+    if (!DIRECTIONS.includes(direction))
+      throw new Error(
+        `config-cascade: floor ${JSON.stringify(key)} has direction ${show(direction)}, not one of ${DIRECTIONS.join(", ")}`,
+      );
+    out.set(key, {
+      direction,
+      scale: isMapping(raw) && Array.isArray(raw.scale) ? raw.scale : null,
+    });
   }
   return out;
 }
@@ -386,7 +485,12 @@ function looser(floor, personal, team, node) {
   if (JSON.stringify(personal) === JSON.stringify(team)) return null;
   switch (floor.direction) {
     case "team-only":
-      if (Array.isArray(personal) && Array.isArray(team) && team.every((t) => personal.some((p) => JSON.stringify(p) === JSON.stringify(t)))) return null;
+      if (
+        Array.isArray(personal) &&
+        Array.isArray(team) &&
+        team.every((t) => personal.some((p) => JSON.stringify(p) === JSON.stringify(t)))
+      )
+        return null;
       return `${show(personal)} differs from the team value ${show(team)}, and the team value wins`;
     case "lowest-value":
       if (typeof personal === "number" && typeof team === "number" && personal <= team) return null;
@@ -409,9 +513,13 @@ function looser(floor, personal, team, node) {
 const withinKey = (dotted, key) => dotted === key || dotted.startsWith(`${key}.`);
 
 function shapedLayer(name, given) {
-  if (given === undefined || given === null) return { layer: newLayer(name, null, "absent"), ok: false };
+  if (given === undefined || given === null)
+    return { layer: newLayer(name, null, "absent"), ok: false };
   if (isMapping(given)) return { layer: newLayer(name, null, "loaded"), ok: true };
-  return { layer: newLayer(name, null, "invalid", [`${name}: expected a mapping, got ${show(given)}`]), ok: false };
+  return {
+    layer: newLayer(name, null, "invalid", [`${name}: expected a mapping, got ${show(given)}`]),
+    ok: false,
+  };
 }
 
 function restoreInvalidKeys(merged, base, invalid) {
@@ -430,7 +538,11 @@ function mergeUnionEntry(merged, { dotted, parts, value, name, prior }) {
     seen.add(key);
   }
   const from = Array.isArray(prior?.from) ? prior.from : [];
-  merged.set(dotted, { parts, value: items, from: value.length > 0 || !prior ? [...from, name] : from });
+  merged.set(dotted, {
+    parts,
+    value: items,
+    from: value.length > 0 || !prior ? [...from, name] : from,
+  });
 }
 
 function applyContributionPair(merged, { layer, parts, value, floorMap, schema }) {
@@ -438,11 +550,23 @@ function applyContributionPair(merged, { layer, parts, value, floorMap, schema }
   const dotted = parts.join(".");
   const prior = merged.get(dotted);
   const floor = floorMap.get(dotted);
-  const union = (parts.at(-1) === "disable" || parts.at(-1) === "do_not_merge") && Array.isArray(value);
-  if (name === "local" && floor && floor.direction !== "no-floor" && !union && prior && [prior.from].flat().includes("team")) {
+  const union =
+    (parts.at(-1) === "disable" || parts.at(-1) === "do_not_merge") && Array.isArray(value);
+  if (
+    name === "local" &&
+    floor &&
+    floor.direction !== "no-floor" &&
+    !union &&
+    prior &&
+    [prior.from].flat().includes("team")
+  ) {
     const why = looser(floor, value, prior.value, nodeAt(schema, parts));
     if (why) {
-      recordOn(layer, `${quote(dotted)}: loosens the ${floor.direction} policy floor: ${why}`, dotted);
+      recordOn(
+        layer,
+        `${quote(dotted)}: loosens the ${floor.direction} policy floor: ${why}`,
+        dotted,
+      );
       return;
     }
   }
@@ -451,7 +575,8 @@ function applyContributionPair(merged, { layer, parts, value, floorMap, schema }
     return;
   }
   for (const existing of [...merged.keys()]) {
-    if (existing !== dotted && (withinKey(existing, dotted) || withinKey(dotted, existing))) merged.delete(existing);
+    if (existing !== dotted && (withinKey(existing, dotted) || withinKey(dotted, existing)))
+      merged.delete(existing);
   }
   merged.set(dotted, { parts, value, from: name });
 }
@@ -470,10 +595,26 @@ function mergeContributions(contributions, floorMap, schema) {
 }
 
 function isValidAutoHome(token) {
-  if (!token || token.startsWith("/") || token.startsWith("~") || token.includes("\\") || token.includes(":")) return false;
+  if (
+    !token ||
+    token.startsWith("/") ||
+    token.startsWith("~") ||
+    token.includes("\\") ||
+    token.includes(":")
+  )
+    return false;
   const stripped = token.replace(/\/+$/, "");
   if (!stripped) return false;
-  return stripped.split("/").every((seg) => seg && seg !== "." && seg !== ".." && AUTO_HOME_SEG.test(seg) && seg.replace(/\.+$/, "").toLowerCase() !== ".git");
+  return stripped
+    .split("/")
+    .every(
+      (seg) =>
+        seg &&
+        seg !== "." &&
+        seg !== ".." &&
+        AUTO_HOME_SEG.test(seg) &&
+        seg.replace(/\.+$/, "").toLowerCase() !== ".git",
+    );
 }
 
 export function parseAutomationHome(text) {
@@ -499,12 +640,26 @@ export function defaultHomeOf(projectRoot) {
   }
 }
 
-export function resolve({ plugin, projectRoot, home, schema, defaults, userConfig, teamOnly = [], floors = {}, userHome = homedir() }) {
+export function resolve({
+  plugin,
+  projectRoot,
+  home,
+  schema,
+  defaults,
+  userConfig,
+  teamOnly = [],
+  floors = {},
+  userHome = homedir(),
+}) {
   checkPlugin(plugin);
   const only = new Set(teamOnly);
   const floorMap = normalizeFloors(floors);
   const names = flatNames(schema, only);
-  const { homeDir, homeEscapes, stems } = fileLayersOf(plugin, projectRoot, home ?? defaultHomeOf(projectRoot));
+  const { homeDir, homeEscapes, stems } = fileLayersOf(
+    plugin,
+    projectRoot,
+    home ?? defaultHomeOf(projectRoot),
+  );
   const layers = [];
   const contributions = [];
   const prose = [];
@@ -519,7 +674,8 @@ export function resolve({ plugin, projectRoot, home, schema, defaults, userConfi
     if (pairsOf) contributions.push([layer, pairsOf(fail), invalid]);
     layers.push(layer);
   };
-  const fileLeaves = (data, allowTeamOnly) => data && ((fail) => leaves(data, schema, { teamOnly: only, allowTeamOnly, fail }));
+  const fileLeaves = (data, allowTeamOnly) =>
+    data && ((fail) => leaves(data, schema, { teamOnly: only, allowTeamOnly, fail }));
 
   const d = shapedLayer("defaults", defaults);
   take(d.layer, d.ok && fileLeaves(defaults, true));
@@ -542,7 +698,12 @@ export function resolve({ plugin, projectRoot, home, schema, defaults, userConfi
     put(provenance, dotted, from);
   }
 
-  const legacy = legacyOf(plugin, userHome, projectRoot, !homeEscapes && `${join(homeDir, plugin)}.md`);
+  const legacy = legacyOf(
+    plugin,
+    userHome,
+    projectRoot,
+    !homeEscapes && `${join(homeDir, plugin)}.md`,
+  );
   const sections = mergeSections(proseText.team ?? null, proseText.local ?? null);
   return { values, provenance, prose, sections, layers, legacy };
 }
@@ -550,26 +711,51 @@ export function resolve({ plugin, projectRoot, home, schema, defaults, userConfi
 function legacyOf(plugin, userHome, projectRoot, teamMd) {
   const found = [
     ...legacyFiles(join(userHome, ".claude"), plugin, () => "claude-user"),
-    ...(projectRoot ? legacyFiles(join(projectRoot, ".claude"), plugin, (n) => (n.startsWith(`${plugin}.local.`) ? "claude-local" : "claude-project")) : []),
+    ...(projectRoot
+      ? legacyFiles(join(projectRoot, ".claude"), plugin, (n) =>
+          n.startsWith(`${plugin}.local.`) ? "claude-local" : "claude-project",
+        )
+      : []),
     ...(teamMd && hasConfigBlock(teamMd) ? [{ path: teamMd, kind: "fenced-block" }] : []),
   ];
   return found.filter((entry, i) => found.findIndex((e) => e.path === entry.path) === i);
 }
 
-export function readLayers({ plugin, projectRoot = null, home, schema, userConfig, teamOnly = [], team, userHome = homedir() }) {
+export function readLayers({
+  plugin,
+  projectRoot = null,
+  home,
+  schema,
+  userConfig,
+  teamOnly = [],
+  team,
+  userHome = homedir(),
+}) {
   checkPlugin(plugin);
   const only = new Set(teamOnly);
   const layers = [];
   const add = (layer, pairsOf) => {
     const values = {};
-    for (const [parts, value] of pairsOf ? pairsOf((message, key) => recordOn(layer, message, key)) : []) put(values, parts.join("."), value);
+    for (const [parts, value] of pairsOf
+      ? pairsOf((message, key) => recordOn(layer, message, key))
+      : [])
+      put(values, parts.join("."), value);
     layers.push({ ...layer, values });
   };
-  if (isMapping(userConfig)) add(newLayer("userConfig", null, "loaded"), (fail) => userConfigLeaves(userConfig, flatNames(schema, only), only, fail));
+  if (isMapping(userConfig))
+    add(newLayer("userConfig", null, "loaded"), (fail) =>
+      userConfigLeaves(userConfig, flatNames(schema, only), only, fail),
+    );
   if (!projectRoot) return { layers, legacy: legacyOf(plugin, userHome, null, false) };
-  const { homeDir, homeEscapes, stems } = fileLayersOf(plugin, projectRoot, home ?? defaultHomeOf(projectRoot));
+  const { homeDir, homeEscapes, stems } = fileLayersOf(
+    plugin,
+    projectRoot,
+    home ?? defaultHomeOf(projectRoot),
+  );
   for (const [name, stem, outside] of stems) {
-    const fileLeaves = (data) => data && ((fail) => leaves(data, schema, { teamOnly: only, allowTeamOnly: name === "team", fail }));
+    const fileLeaves = (data) =>
+      data &&
+      ((fail) => leaves(data, schema, { teamOnly: only, allowTeamOnly: name === "team", fail }));
     if (name === "team" && team) {
       const layer = newLayer(name, team.path, "absent");
       add(layer, typeof team.text === "string" && fileLeaves(parseInto(layer, () => team.text)));
@@ -578,5 +764,8 @@ export function readLayers({ plugin, projectRoot = null, home, schema, userConfi
       add(read.layer, fileLeaves(read.data));
     }
   }
-  return { layers, legacy: legacyOf(plugin, userHome, projectRoot, !homeEscapes && `${join(homeDir, plugin)}.md`) };
+  return {
+    layers,
+    legacy: legacyOf(plugin, userHome, projectRoot, !homeEscapes && `${join(homeDir, plugin)}.md`),
+  };
 }

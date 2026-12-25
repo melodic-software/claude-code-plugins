@@ -9,6 +9,10 @@ All notable changes to the `implementation` plugin are documented here. Format f
 
 - Resolve `verification` from the bound convention home (`<home>/implementation.yaml`) with `docs/conventions/implementation.yaml` fallback instead of a fixed `--file docs/conventions/implementation.yaml` path.
 
+### Fixed
+
+- Warned in `implement-dispatch/reference/command-evidence.md` not to count an empty `PostToolUse` success from a backgrounded subagent command (Claude Code v2.1.352) as command evidence.
+
 ## [1.5.5] - 2026-12-25
 
 ### Changed

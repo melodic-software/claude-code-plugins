@@ -7,7 +7,7 @@ All notable changes to the `prototype` plugin are documented here. Format follow
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/session-bridge/session_bridge.py`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/session-bridge/session_bridge.py`, `lib/ui-feedback/controls.js`, `lib/ui-feedback/dev-origin.mjs`, `lib/ui-feedback/frame-channel.mjs`, `lib/ui-feedback/harness-fence.mjs`, `lib/ui-feedback/note-model.mjs`, `lib/ui-feedback/relocate-note.mjs`, `lib/view-registry.mjs`, `lib/yaml-subset.mjs`.
 
 ## [1.6.1] - 2026-12-25
 

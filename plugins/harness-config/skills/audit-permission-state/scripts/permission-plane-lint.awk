@@ -134,13 +134,14 @@ END {
     before = (cs > 1) ? substr(body, cs - 1, 1) : ""
     refspec_colon = (before ~ /[ \t]/ || (before == "*" && substr(body, cs + 2, 1) == "*"))
     mid_colon_star = (cs > 0 && cs + 1 < length(body) && !refspec_colon && !(substr(body, 1, 1) == "*" && body !~ /[ \t]/))
+    is_mcp = (tool ~ /^mcp__/)
     is_param_shape = (pfx ~ /^[A-Za-z_][A-Za-z0-9_]*$/) && (value_of(body) !~ /[ \t]/)
     is_param_only = (tool SUBSEP pfx) in param_only
     is_documented = (tool SUBSEP pfx) in documented_param
     param_form = is_param_shape && (kind != "allow" || is_param_only)
-    if (mid_colon_star && !param_form && !is_documented)
+    if (!is_mcp && mid_colon_star && !param_form && !is_documented)
       finding("error", "C6-colonStar", scope, text " — the :* prefix form is only recognized at the END of a pattern; here the colon is a literal character and the * a wildcard, so the rule matches only commands containing that literal colon (Bash(git:* push) matches git:<anything> push), not what it looks like it matches")
-    if (mid_colon_star && kind != "allow" && is_param_shape && !is_documented && !is_param_only)
+    if (!is_mcp && mid_colon_star && kind != "allow" && is_param_shape && !is_documented && !is_param_only)
       finding("warning", "C6-colonStarAmbiguous", scope, text " — mid-pattern :* with no trailing space is indistinguishable from a documented parameter form; this rule may be a literal-colon command wildcard or a parameter wildcard — verify which you intended")
 
     if (kind == "allow" && tool == "Bash") {

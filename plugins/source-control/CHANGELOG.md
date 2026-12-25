@@ -19,6 +19,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - The shared shell reader reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
 
+- The worktree hooks recognize a git command behind more launchers, such as `stdbuf`, `setsid`, `flock` and `xargs`. (#24072)
+
 ## [22.0.1] - 2026-12-25
 
 ### Fixed

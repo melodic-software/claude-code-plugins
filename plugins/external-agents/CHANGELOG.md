@@ -9,6 +9,8 @@ All notable changes to the `external-agents` plugin are documented here. Format 
 
 - Default `loadConfig()` `home` parameter in `scripts/lib/config.mjs` to `undefined` so `resolve()` honors `automation.json#conventions.home` (e.g. `config/external-agents.yaml`) with fallback to `docs/conventions/`.
 
+- The JavaScript and TypeScript files use the formatting and import order that the whole organization shares. Behavior stays the same.
+
 ## [0.8.27] - 2026-12-25
 
 ### Changed

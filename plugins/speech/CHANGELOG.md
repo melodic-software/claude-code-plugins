@@ -7,7 +7,7 @@ All notable changes to the `speech` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
 
 ## [2.1.10] - 2026-12-25
 

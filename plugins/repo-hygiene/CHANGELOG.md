@@ -9,6 +9,8 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
 
 - The shared shell reader reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
 
+- The clean skill's destructive-command guard reads the script in `bash -euo pipefail -c '…'`; it took `pipefail` for the script before. (#24072)
+
 ## [2.0.17] - 2026-12-25
 
 ### Changed

@@ -9,7 +9,7 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/read-verification.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/context-zone.fixtures.mjs`, `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`.
 
 ## [1.1.6] - 2026-12-25
 

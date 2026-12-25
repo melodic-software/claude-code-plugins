@@ -9,7 +9,7 @@ Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/read-verification.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`, `lib/setup-apply-repo.mjs`, `lib/setup-apply-schema.mjs`, `lib/yaml-subset.mjs`.
 
 ## [0.34.8] - 2026-12-25
 

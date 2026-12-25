@@ -7,7 +7,7 @@ All notable changes to the `bash-format` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
 
 ## [5.2.11] - 2026-12-25
 

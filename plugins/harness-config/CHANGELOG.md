@@ -11,6 +11,13 @@ Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branc
 
 - Resolve `harness-config` configuration from the bound convention home (`automation.json#conventions.home` / `config/`) with `docs/conventions/` fallback.
 
+### Fixed
+
+- Resolve `disableAllHooks` by Claude Code v2.1.353 settings precedence (`managed` > `local` > `user` > `project`) in `audit-engine.sh` instead of treating `true` in any lower scope as disabling all hooks. On an older or unreadable CLI version, `true` in either the user or the project scope still counts unless the local or managed scope overrides it.
+
+- Exempted `mcp__` parameter rules from `C6-colonStar` and `C6-colonStarAmbiguous` in `permission-plane-lint.awk` to match `criteria.md` and Claude Code v2.1.352.
+- Added the v2.1.352 auto-mode recursive-delete exception to `audit-permission-state/reference/criteria.md`.
+
 ## [7.14.2] - 2026-12-25
 
 ### Changed

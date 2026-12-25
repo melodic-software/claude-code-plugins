@@ -3,9 +3,11 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { pluginUrl } from "./plugin-root.mjs";
 import { isPublishablePage, scanTextOf } from "./publishable-page.mjs";
 import { effectiveVisibility, lookupVisibility, prFromFacts, rankOf } from "./repo-visibility.mjs";
+
 const { findMachine, findSecret } = await import(pluginUrl("lib/publish-gate.mjs").href);
 
 const VALID_TYPES = new Set(["generic", "embedded_html"]);
@@ -48,7 +50,13 @@ export function publishPrArtifact({
     return { exit: 0, result: { medium: "file", reason: "GH_ARTIFACTS_DISABLED=true" } };
   }
   if (type && !VALID_TYPES.has(type)) {
-    return { exit: 2, result: { medium: "file", reason: `unsupported --type '${type}' (expected generic or embedded_html)` } };
+    return {
+      exit: 2,
+      result: {
+        medium: "file",
+        reason: `unsupported --type '${type}' (expected generic or embedded_html)`,
+      },
+    };
   }
   if (commit && !SHA_RE.test(commit)) {
     return { exit: 2, result: { medium: "file", reason: `invalid --commit '${commit}'` } };
@@ -56,14 +64,20 @@ export function publishPrArtifact({
   const content = readFileSync(page, "utf8");
   const isHtml = type === "embedded_html" || (!type && /\.html?$/i.test(page));
   if (isHtml && !isPublishablePage(content)) {
-    return { exit: 2, result: { medium: "file", reason: "not a self-contained page built for publishing" } };
+    return {
+      exit: 2,
+      result: { medium: "file", reason: "not a self-contained page built for publishing" },
+    };
   }
   const scanText = isHtml ? scanTextOf(content) : content;
   const secret = findSecret(scanText);
   if (secret) {
     return {
       exit: 4,
-      result: { medium: "file", reason: `page line ${secret[1]} looks like a ${secret[0]}; PR Artifact publish is refused` },
+      result: {
+        medium: "file",
+        reason: `page line ${secret[1]} looks like a ${secret[0]}; PR Artifact publish is refused`,
+      },
     };
   }
 
@@ -74,26 +88,52 @@ export function publishPrArtifact({
     return cache.get(key);
   };
   const prVisibility = cachedLookup(host, repo);
-  const visibility = effectiveVisibility({ host, repo, pr }, factsPath, { extraRepos, lookup: cachedLookup });
+  const visibility = effectiveVisibility({ host, repo, pr }, factsPath, {
+    extraRepos,
+    lookup: cachedLookup,
+  });
   if (prVisibility === "UNKNOWN" || visibility === "UNKNOWN") {
-    return { exit: 4, result: { medium: "file", reason: "repository or source visibility could not be verified; PR Artifact publish is refused" } };
+    return {
+      exit: 4,
+      result: {
+        medium: "file",
+        reason:
+          "repository or source visibility could not be verified; PR Artifact publish is refused",
+      },
+    };
   }
   if (rankOf(visibility) > rankOf(prVisibility)) {
     return {
       exit: 4,
-      result: { medium: "file", reason: `the page draws on a ${visibility} source but the pull request's repository is ${prVisibility}; PR Artifact publish is refused` },
+      result: {
+        medium: "file",
+        reason: `the page draws on a ${visibility} source but the pull request's repository is ${prVisibility}; PR Artifact publish is refused`,
+      },
     };
   }
   if (prVisibility === "PUBLIC") {
     const machine = findMachine(scanText);
     if (machine) {
-      return { exit: 4, result: { medium: "file", reason: `page line ${machine[1]} names a ${machine[0]}; PR Artifact publish to a public repository is refused` } };
+      return {
+        exit: 4,
+        result: {
+          medium: "file",
+          reason: `page line ${machine[1]} names a ${machine[0]}; PR Artifact publish to a public repository is refused`,
+        },
+      };
     }
   }
 
   const extList = execGh(["extension", "list"], env);
-  if (extList.error || extList.status !== 0 || !/(^|\s)github\/gh-pr-artifact(\s|$)/m.test(extList.stdout ?? "")) {
-    return { exit: 0, result: { medium: "file", reason: "github/gh-pr-artifact extension not installed" } };
+  if (
+    extList.error ||
+    extList.status !== 0 ||
+    !/(^|\s)github\/gh-pr-artifact(\s|$)/m.test(extList.stdout ?? "")
+  ) {
+    return {
+      exit: 0,
+      result: { medium: "file", reason: "github/gh-pr-artifact extension not installed" },
+    };
   }
 
   const effectiveType = type || (isHtml ? "embedded_html" : "generic");
@@ -115,11 +155,21 @@ export function publishPrArtifact({
   const run = execGh(args, env);
   if (run.error || run.status !== 0) {
     const detail = (run.stderr || run.error?.message || `exit ${run.status}`).trim().split("\n")[0];
-    return { exit: 0, result: { medium: "file", reason: `gh pr-artifact publish unavailable: ${detail}` } };
+    return {
+      exit: 0,
+      result: { medium: "file", reason: `gh pr-artifact publish unavailable: ${detail}` },
+    };
   }
   return {
     exit: 0,
-    result: { medium: "pr-artifact", repo: repoFlagValue(host, repo), pr: String(pr), name, type: effectiveType, commit },
+    result: {
+      medium: "pr-artifact",
+      repo: repoFlagValue(host, repo),
+      pr: String(pr),
+      name,
+      type: effectiveType,
+      commit,
+    },
   };
 }
 
@@ -154,7 +204,15 @@ function main(argv) {
     return 2;
   }
   const effectiveCommit = commit || readCommitFromFacts(factsPath);
-  const { exit, result } = publishPrArtifact({ ...target, page: resolve(page), name, commit: effectiveCommit, type, factsPath, extraRepos });
+  const { exit, result } = publishPrArtifact({
+    ...target,
+    page: resolve(page),
+    name,
+    commit: effectiveCommit,
+    type,
+    factsPath,
+    extraRepos,
+  });
   process.stdout.write(`${JSON.stringify(result, null, 2)}\n`);
   return exit;
 }

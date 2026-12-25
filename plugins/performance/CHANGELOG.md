@@ -7,7 +7,7 @@ All notable changes to the `performance` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
 
 ## [0.19.2] - 2026-12-25
 

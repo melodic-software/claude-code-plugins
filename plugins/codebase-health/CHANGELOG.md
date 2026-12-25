@@ -7,7 +7,7 @@ All notable changes to the `codebase-health` plugin are documented here. Format 
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`, `lib/view-registry.mjs`, `lib/yaml-subset.mjs`.
 
 ## [2.0.32] - 2026-12-25
 

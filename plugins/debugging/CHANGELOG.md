@@ -7,7 +7,7 @@ All notable changes to the `debugging` plugin are documented here. Format follow
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`, `lib/rendered-view.md`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/html-escape.mjs`, `lib/plugin-options.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`, `lib/rendered-view.md`, `lib/view-registry.mjs`, `lib/view-runtime.js`, `lib/yaml-subset.mjs`.
 
 ## [3.5.4] - 2026-12-25
 

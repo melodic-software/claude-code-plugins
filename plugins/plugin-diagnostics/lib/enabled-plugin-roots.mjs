@@ -58,7 +58,10 @@ function readEnabledState(files) {
 export function rootsFromSettings(config, project, managed = []) {
   const files = [path.join(config, "settings.json"), path.join(config, "settings.local.json")];
   if (project) {
-    files.push(path.join(project, ".claude", "settings.json"), path.join(project, ".claude", "settings.local.json"));
+    files.push(
+      path.join(project, ".claude", "settings.json"),
+      path.join(project, ".claude", "settings.local.json"),
+    );
   }
   files.push(...managed);
   const { state, read: readAny } = readEnabledState(files);
@@ -68,11 +71,13 @@ export function rootsFromSettings(config, project, managed = []) {
   const read = readAny || hasInstalled;
   if (!enabled.length || !hasInstalled) return { read, roots: [] };
   const installed = readJson(installedFile)?.plugins ?? {};
-  const rows = enabled.sort((a, b) => (a < b ? -1 : 1)).flatMap((id) => {
-    const records = installed[id] ?? [];
-    return (Array.isArray(records) ? records : [records])
-      .filter((r) => r && typeof r === "object")
-      .map((r) => ({ ...r, id, enabled: true }));
-  });
+  const rows = enabled
+    .sort((a, b) => (a < b ? -1 : 1))
+    .flatMap((id) => {
+      const records = installed[id] ?? [];
+      return (Array.isArray(records) ? records : [records])
+        .filter((r) => r && typeof r === "object")
+        .map((r) => ({ ...r, id, enabled: true }));
+    });
   return { read, roots: rootsFromListing(rows, project) };
 }

@@ -31,6 +31,11 @@ a deliberate failing command with a logging hook on both PostToolUse and PostToo
 read what arrives before keying a log or a Stop gate on exit status. A log keyed on a field that
 never arrives records every run as green.
 
+Do not count an empty `PostToolUse` success as command evidence (v2.1.352): on Bedrock, Vertex, and
+Foundry, or with telemetry off, a subagent's Bash command running longer than a minute can move to
+the background when a message arrives, leaving `PostToolUse` with an empty success and no output
+while the command is still running.
+
 - **Pointer**: [hooks: PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) and
   [hooks: PostToolUseFailure](https://code.claude.com/docs/en/hooks#posttoolusefailure), and the
   evidence guidance in

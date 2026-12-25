@@ -7,7 +7,7 @@ All notable changes to the `markdown-format` plugin are documented here. Format 
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
 
 ## [4.2.12] - 2026-12-25
 

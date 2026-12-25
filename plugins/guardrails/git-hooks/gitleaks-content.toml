@@ -115,7 +115,7 @@ keywords = ["/home/"]
 paths = ['''(?i)((?:^|/)scripts/linux/|-linux\.)''']
 [[rules.allowlists]]
 regexTarget = "match"
-regexes = ["^(?:[ \\t\\r\\f\\v\"`(=:']|file://)?/home/runner(?:$|[^A-Za-z0-9._-])"]
+regexes = ["^(?:[ \\t\\r\\f\\v\"`(=:']|file://)?/home/(?:runner|node|vscode)(?:$|[^A-Za-z0-9._-])"]
 
 [[rules]]
 id = "path-win-repo"

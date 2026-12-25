@@ -1,4 +1,5 @@
 import { pluginUrl } from "./plugin-root.mjs";
+
 const { validateView } = await import(pluginUrl("lib/view-builder.mjs").href);
 
 function dataStrings(html) {
@@ -10,11 +11,11 @@ function dataStrings(html) {
   };
   try {
     walk(JSON.parse(block?.[1] ?? "null"));
-  } catch {
-  }
+  } catch {}
   return out;
 }
 
 export const scanTextOf = (html) => [html, ...dataStrings(html)].join("\n");
 
-export const isPublishablePage = (html) => validateView(html).ok && !/connect-src http:\/\/127\.0\.0\.1:\d{1,5}"/.test(html);
+export const isPublishablePage = (html) =>
+  validateView(html).ok && !/connect-src http:\/\/127\.0\.0\.1:\d{1,5}"/.test(html);

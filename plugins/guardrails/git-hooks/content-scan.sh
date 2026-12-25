@@ -552,7 +552,7 @@ content_scan_text() {
 content_scan_fallback() {
   local result=$1 i f s sink text p
   shift
-  local -a only_keys=("$@")
+  local -a only_keys=("$@") retyped=()
   paths=()
   labels=()
   keeps=()
@@ -564,6 +564,10 @@ content_scan_fallback() {
   rm -rf "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp"
   mkdir "$CHECKS_TMP/scan" "$CHECKS_TMP/nul" "$CHECKS_TMP/hpp" || scan_failed .
   if [[ "$CHECKS_MODE" == worktree ]]; then
+    while IFS= read -r -d '' f; do
+      retyped+=("$f")
+    done < <(checks_diff --name-only --diff-filter=T -z)
+    ((${#retyped[@]} == 0)) || retyped_ranges "${retyped[@]}"
     while IFS= read -r -d '' f; do
       [[ -f "$f" && ! -L "$f" ]] || continue
       s="$(wc -c <"$f")"
@@ -577,9 +581,12 @@ content_scan_fallback() {
       paths+=("$f")
       labels+=("$f")
       psizes+=("$s")
-    done < <(checks_files --include-exact-renames)
+    done < <(
+      checks_files --include-exact-renames
+      ((${#retyped[@]} == 0)) || printf '%s\0' "${retyped[@]}"
+    )
   else
-    local -a staged=() blobs=() sizes=() retyped=() tagged=() staged_commits=()
+    local -a staged=() blobs=() sizes=() tagged=() staged_commits=()
     list_changes
     while next_change --report-unmatched; do
       case "$change_mode" in
@@ -763,27 +770,6 @@ scan_raw() {
 commits_log() {
   git -c core.quotePath=false log --no-walk=unsorted --stdin --root --no-show-signature --no-color --no-ext-diff --no-textconv \
     --diff-filter=ACMRT "$@" <"$CHECKS_TMP/scan-ids" 2>/dev/null
-}
-
-checks_diff() {
-  case "$CHECKS_MODE" in
-    pre-commit) git -c core.quotePath=false diff --cached --no-color --no-ext-diff --no-textconv "$@" -- ;;
-    worktree)
-      local base=HEAD
-      git rev-parse --verify --quiet HEAD >/dev/null 2>&1 || base="$CHECKS_EMPTY_TREE"
-      git -c core.quotePath=false diff "$base" --no-color --no-ext-diff --no-textconv "$@" --
-      ;;
-    pre-push)
-      local b l s rc=0
-      while read -r b l; do
-        git -c core.quotePath=false diff "$b" "$l" --no-color --no-ext-diff --no-textconv "$@" --
-        s=$?
-        ((rc)) || rc=$s
-      done <"$CHECKS_TMP/push-ranges"
-      return "$rc"
-      ;;
-    *) return 1 ;;
-  esac
 }
 
 commits_ranges() {

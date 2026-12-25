@@ -7,7 +7,7 @@ All notable changes to the `eol-normalizer` plugin are documented here. Format f
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
 
 ## [2.1.18] - 2026-12-25
 

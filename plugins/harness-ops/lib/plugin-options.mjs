@@ -20,7 +20,9 @@ export function managedSettingsFiles(platform = process.platform) {
     names = readdirSync(dropin);
   } catch (error) {
     if (error.code !== "ENOENT" && error.code !== "ENOTDIR") {
-      throw new OptionsError(`managed settings directory ${dropin} cannot be read (${error.code ?? error.message})`);
+      throw new OptionsError(
+        `managed settings directory ${dropin} cannot be read (${error.code ?? error.message})`,
+      );
     }
   }
   const dropins = names.filter((n) => n.endsWith(".json") && !n.startsWith(".")).sort();
@@ -30,36 +32,49 @@ export function managedSettingsFiles(platform = process.platform) {
 export function resolveInstall(pluginRoot) {
   const parts = pluginRoot.replaceAll("\\", "/").split("/");
   const at = parts.lastIndexOf("cache");
-  if (at > 0 && parts[at - 1] === "plugins" && parts.length - at === 4 && parts.slice(at + 1).every(Boolean)) {
+  if (
+    at > 0 &&
+    parts[at - 1] === "plugins" &&
+    parts.length - at === 4 &&
+    parts.slice(at + 1).every(Boolean)
+  ) {
     const [marketplace, name] = parts.slice(at + 1, at + 3);
     const configRoot = parts.slice(0, at - 1).join("/") || "/";
-    return { pluginId: `${name}@${marketplace}`, name, userSettings: join(configRoot, "settings.json") };
+    return {
+      pluginId: `${name}@${marketplace}`,
+      name,
+      userSettings: join(configRoot, "settings.json"),
+    };
   }
   let name = null;
   try {
     name = JSON.parse(readFileSync(join(pluginRoot, ".claude-plugin", "plugin.json"), "utf8")).name;
-  } catch {
-  }
-  return { pluginId: null, name: typeof name === "string" && name ? name : null, userSettings: null };
+  } catch {}
+  return {
+    pluginId: null,
+    name: typeof name === "string" && name ? name : null,
+    userSettings: null,
+  };
 }
 
 function readRegularTextOrNull(file) {
   let fd;
   try {
     fd = openSync(file, constants.O_RDONLY | (constants.O_NONBLOCK ?? 0));
-    if (!fstatSync(fd).isFile()) throw new OptionsError(`settings file ${file} is not a regular file`);
+    if (!fstatSync(fd).isFile())
+      throw new OptionsError(`settings file ${file} is not a regular file`);
     return readFileSync(fd, "utf8");
   } catch (error) {
     if (error instanceof OptionsError) throw error;
     if (error.code === "ENOENT") return null;
-    if (error.code === "EISDIR") throw new OptionsError(`settings file ${file} is not a regular file`);
+    if (error.code === "EISDIR")
+      throw new OptionsError(`settings file ${file} is not a regular file`);
     throw new OptionsError(`settings file ${file} cannot be read (${error.code ?? error.message})`);
   } finally {
     if (fd !== undefined) {
       try {
         closeSync(fd);
-      } catch {
-      }
+      } catch {}
     }
   }
 }
@@ -79,9 +94,11 @@ function readSettingsObject(file) {
 
 function takeConfigEntryOptions(configs, key, file) {
   const entry = configs[key];
-  if (!isObject(entry)) throw new OptionsError(`pluginConfigs["${key}"] in ${file} is not an object`);
+  if (!isObject(entry))
+    throw new OptionsError(`pluginConfigs["${key}"] in ${file} is not an object`);
   if (!Object.hasOwn(entry, "options")) return [];
-  if (!isObject(entry.options)) throw new OptionsError(`pluginConfigs["${key}"].options in ${file} is not an object`);
+  if (!isObject(entry.options))
+    throw new OptionsError(`pluginConfigs["${key}"].options in ${file} is not an object`);
   return [entry.options];
 }
 
@@ -92,7 +109,9 @@ function optionsIn(file, install) {
   if (!isObject(configs)) throw new OptionsError(`pluginConfigs in ${file} is not an object`);
   if (install.pluginId === null && install.name === null) return [];
   const matches = (key) =>
-    install.pluginId === null ? key === install.name || key.startsWith(`${install.name}@`) : key === install.pluginId;
+    install.pluginId === null
+      ? key === install.name || key.startsWith(`${install.name}@`)
+      : key === install.pluginId;
   return Object.keys(configs)
     .filter(matches)
     .sort()
@@ -103,7 +122,8 @@ function collectScopedOptions(file, scope, install, keys, { booleans, into }) {
   for (const options of optionsIn(file, install)) {
     for (const key of keys) {
       if (!Object.hasOwn(options, key)) continue;
-      const value = booleans && typeof options[key] === "boolean" ? String(options[key]) : options[key];
+      const value =
+        booleans && typeof options[key] === "boolean" ? String(options[key]) : options[key];
       if (typeof value !== "string") throw new OptionsError(`${key} in ${file} is not a string`);
       into[key] = { value, scope, file };
     }
@@ -113,7 +133,9 @@ function collectScopedOptions(file, scope, install, keys, { booleans, into }) {
 export function readOperatorOptions(install, managedFiles, keys, { booleans = false } = {}) {
   const user = {};
   const managed = {};
-  if (install.userSettings !== null) collectScopedOptions(install.userSettings, "user", install, keys, { booleans, into: user });
-  for (const file of managedFiles) collectScopedOptions(file, "managed", install, keys, { booleans, into: managed });
+  if (install.userSettings !== null)
+    collectScopedOptions(install.userSettings, "user", install, keys, { booleans, into: user });
+  for (const file of managedFiles)
+    collectScopedOptions(file, "managed", install, keys, { booleans, into: managed });
   return { ...user, ...managed };
 }

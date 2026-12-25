@@ -19,7 +19,18 @@ const pluginPath = (rel) => join(PLUGIN_ROOT, rel);
 const pluginUrl = (rel) => pathToFileURL(pluginPath(rel));
 
 const { readLayers } = await import(pluginUrl("lib/config-cascade.mjs").href);
-const { LEVELS, addSetting, baseReader, gitOut, isSha, labelNames, projectRootOf, readFacts, resolveDigestConfig, triggers } = await import(pluginUrl("lib/review-digest.mjs").href);
+const {
+  LEVELS,
+  addSetting,
+  baseReader,
+  gitOut,
+  isSha,
+  labelNames,
+  projectRootOf,
+  readFacts,
+  resolveDigestConfig,
+  triggers,
+} = await import(pluginUrl("lib/review-digest.mjs").href);
 const { findRoot, personalOverrideApplies } = await import(pluginUrl("lib/view-settings.mjs").href);
 
 const PLUGIN = "reviewer-media";
@@ -31,7 +42,11 @@ const ADD_ONLY = ["scan.extra_patterns"];
 
 export const DEFAULTS = Object.freeze({
   policy: "on-request",
-  labels: Object.freeze({ requested: "reviewer-media: requested", posted: "reviewer-media: posted", failed: "reviewer-media: failed" }),
+  labels: Object.freeze({
+    requested: "reviewer-media: requested",
+    posted: "reviewer-media: posted",
+    failed: "reviewer-media: failed",
+  }),
   voice_chain: Object.freeze(["kokoro"]),
   voices: Object.freeze({}),
   voice_command: "",
@@ -43,22 +58,28 @@ export const DEFAULTS = Object.freeze({
 });
 
 const leavesOf = (node, prefix = []) =>
-  Object.entries(node.properties ?? {}).flatMap(([k, child]) => (k === "$schema" ? [] : child.properties ? leavesOf(child, [...prefix, k]) : [[...prefix, k]]));
+  Object.entries(node.properties ?? {}).flatMap(([k, child]) =>
+    k === "$schema" ? [] : child.properties ? leavesOf(child, [...prefix, k]) : [[...prefix, k]],
+  );
 const LEAVES = leavesOf(SCHEMA);
 const at = (object, parts) => parts.reduce((o, k) => o?.[k], object);
 
 export function decide(facts, options, config, triggersOf, badPatterns = []) {
   const result = choose(facts, options, config, triggersOf);
   if (result.action !== "build") return result;
-  if (options.producerUnavailable) return { ...result, action: "skip", reason: "producer-unavailable" };
-  return badPatterns.length ? { ...result, action: "skip", reason: "invalid-scan-pattern" } : result;
+  if (options.producerUnavailable)
+    return { ...result, action: "skip", reason: "producer-unavailable" };
+  return badPatterns.length
+    ? { ...result, action: "skip", reason: "invalid-scan-pattern" }
+    : result;
 }
 
 function choose(facts, options, config, triggersOf) {
   const { requested, shown } = options;
   const out = (action, reason, fired = []) => ({ action, reason, triggers: fired, shown });
   const label = config.labels.requested;
-  const asked = requested || (typeof label === "string" && label !== "" && labelNames(facts).includes(label));
+  const asked =
+    requested || (typeof label === "string" && label !== "" && labelNames(facts).includes(label));
 
   if (config.policy === "never") return out("skip", "policy-never");
   if (shown && shown === facts.headRefOid) return out("skip", "current");
@@ -79,7 +100,9 @@ function choose(facts, options, config, triggersOf) {
 
 export function resolveConfig(root, baseOid) {
   const warnings = [];
-  const config = Object.fromEntries(LEAVES.map((parts) => [parts.join("."), { value: at(DEFAULTS, parts), source: "default" }]));
+  const config = Object.fromEntries(
+    LEAVES.map((parts) => [parts.join("."), { value: at(DEFAULTS, parts), source: "default" }]),
+  );
   if (!projectRootOf(root)) return { config, warnings };
   const base = baseReader(root, baseOid, warnings);
   let chosenHome = "docs/conventions";
@@ -94,7 +117,15 @@ export function resolveConfig(root, baseOid) {
   }
   const teamRel = `${chosenHome}/${PLUGIN}.yaml`;
   const team = { path: `${base.ref}:${teamRel}`, text: teamText };
-  const teamRead = readLayers({ plugin: PLUGIN, projectRoot: root, home: chosenHome, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+  const teamRead = readLayers({
+    plugin: PLUGIN,
+    projectRoot: root,
+    home: chosenHome,
+    schema: SCHEMA,
+    teamOnly: TEAM_ONLY,
+    team,
+    userHome: homedir(),
+  });
   const teamLayer = teamRead.layers.find((l) => l.name === "team");
   const layers = teamLayer ? [teamLayer] : [];
   let chosenLocalRel = `${chosenHome}/${PLUGIN}.local.yaml`;
@@ -103,7 +134,15 @@ export function resolveConfig(root, baseOid) {
     const localRead =
       h === chosenHome
         ? teamRead
-        : readLayers({ plugin: PLUGIN, projectRoot: root, home: h, schema: SCHEMA, teamOnly: TEAM_ONLY, team, userHome: homedir() });
+        : readLayers({
+            plugin: PLUGIN,
+            projectRoot: root,
+            home: h,
+            schema: SCHEMA,
+            teamOnly: TEAM_ONLY,
+            team,
+            userHome: homedir(),
+          });
     const localLayer = localRead.layers.find((l) => l.name === "local");
     if (!localLayer || localLayer.state === "absent" || !existsSync(localLayer.path)) continue;
     const checkout = resolve(localLayer.path, ...localRel.split("/").map(() => ".."));
@@ -114,13 +153,17 @@ export function resolveConfig(root, baseOid) {
   }
   for (const layer of layers) {
     warnings.push(...layer.errors);
-    const source = layer.name === "team" ? `team ${team.path}` : `personal-override ${chosenLocalRel}`;
+    const source =
+      layer.name === "team" ? `team ${team.path}` : `personal-override ${chosenLocalRel}`;
     for (const [key, value] of Object.entries(layer.values)) {
       if (!(key in config)) continue;
       const prior = config[key];
       config[key] =
         ADD_ONLY.includes(key) && prior.source !== "default"
-          ? { value: [...new Set([...prior.value, ...value])], source: `${prior.source} + ${source}` }
+          ? {
+              value: [...new Set([...prior.value, ...value])],
+              source: `${prior.source} + ${source}`,
+            }
           : { value, source };
     }
   }
@@ -140,9 +183,16 @@ export function valuesOf(config) {
 
 export function invalidPatterns(patterns) {
   if (!patterns.length) return [];
-  const check = "import json, re, sys\nbad = []\nfor i, p in enumerate(json.load(sys.stdin)):\n    try: re.compile(p)\n    except re.error: bad.append(i)\nprint(json.dumps(bad))";
+  const check =
+    "import json, re, sys\nbad = []\nfor i, p in enumerate(json.load(sys.stdin)):\n    try: re.compile(p)\n    except re.error: bad.append(i)\nprint(json.dumps(bad))";
   try {
-    return JSON.parse(execFileSync("python3", ["-c", check], { input: JSON.stringify(patterns), encoding: "utf8", stdio: ["pipe", "pipe", "ignore"] }));
+    return JSON.parse(
+      execFileSync("python3", ["-c", check], {
+        input: JSON.stringify(patterns),
+        encoding: "utf8",
+        stdio: ["pipe", "pipe", "ignore"],
+      }),
+    );
   } catch {
     return patterns.map((_, i) => i);
   }
@@ -163,15 +213,24 @@ function deltaOf(root, from, to) {
 }
 
 function parseArgs(argv) {
-  const opts = { requested: false, producerUnavailable: false, shown: null, policy: null, blastRadius: "", settings: {} };
+  const opts = {
+    requested: false,
+    producerUnavailable: false,
+    shown: null,
+    policy: null,
+    blastRadius: "",
+    settings: {},
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, next] = [argv[i], argv[i + 1]];
     if (flag === "--requested") opts.requested = true;
     else if (flag === "--setting" && addSetting(opts.settings, next)) i += 1;
     else if (flag === "--producer-unavailable") opts.producerUnavailable = true;
-    else if (flag === "--shown" && (next === "" || isSha(next))) [opts.shown, i] = [next || null, i + 1];
+    else if (flag === "--shown" && (next === "" || isSha(next)))
+      [opts.shown, i] = [next || null, i + 1];
     else if (flag === "--policy" && POLICIES.includes(next)) [opts.policy, i] = [next, i + 1];
-    else if (flag === "--blast-radius" && LEVELS.includes(next?.toUpperCase())) [opts.blastRadius, i] = [next.toUpperCase(), i + 1];
+    else if (flag === "--blast-radius" && LEVELS.includes(next?.toUpperCase()))
+      [opts.blastRadius, i] = [next.toUpperCase(), i + 1];
     else return null;
   }
   return opts;
@@ -180,7 +239,9 @@ function parseArgs(argv) {
 function main(argv) {
   const opts = parseArgs(argv);
   if (!opts) {
-    process.stderr.write(`usage: decide.mjs [--requested] [--producer-unavailable] [--shown <sha>] [--policy ${POLICIES.join("|")}] [--blast-radius ${LEVELS.join("|")}] [--setting <digest option>=<value> ...] < facts.json\n`);
+    process.stderr.write(
+      `usage: decide.mjs [--requested] [--producer-unavailable] [--shown <sha>] [--policy ${POLICIES.join("|")}] [--blast-radius ${LEVELS.join("|")}] [--setting <digest option>=<value> ...] < facts.json\n`,
+    );
     return 2;
   }
   const facts = readFacts("decide");
@@ -190,9 +251,13 @@ function main(argv) {
   if (opts.policy) config.policy = { value: opts.policy, source: "argument" };
   const digest = resolveDigestConfig(facts.baseRefOid, opts.settings);
   warnings.push(...digest.warnings);
-  const triggersOf = (f, whole) => triggers(f, whole ? opts.blastRadius : "", digest.config).triggers;
+  const triggersOf = (f, whole) =>
+    triggers(f, whole ? opts.blastRadius : "", digest.config).triggers;
   const bad = invalidPatterns(config["scan.extra_patterns"].value);
-  for (const i of bad) warnings.push(`reviewer-media: scan.extra_patterns[${i}] is not a valid Python regular expression; nothing is built until it is fixed`);
+  for (const i of bad)
+    warnings.push(
+      `reviewer-media: scan.extra_patterns[${i}] is not a valid Python regular expression; nothing is built until it is fixed`,
+    );
   const options = {
     requested: opts.requested,
     shown: opts.shown,
@@ -202,7 +267,9 @@ function main(argv) {
     },
   };
   const result = decide(facts, options, valuesOf(config), triggersOf, bad);
-  process.stdout.write(`${JSON.stringify({ ...result, head: facts.headRefOid ?? null, config, warnings }, null, 2)}\n`);
+  process.stdout.write(
+    `${JSON.stringify({ ...result, head: facts.headRefOid ?? null, config, warnings }, null, 2)}\n`,
+  );
   return 0;
 }
 

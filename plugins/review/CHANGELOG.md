@@ -11,6 +11,8 @@ All notable changes to the `review` plugin are documented here. Format follows
 
 - Read `config/source-control.yaml` with fallback to `docs/conventions/source-control.yaml` in `loosened-check-settings.mjs`, and repoint `instruction-exception-register` references to `lib/references/instruction-exception-register.md`.
 
+- The JavaScript and TypeScript files use the formatting and import order that the whole organization shares. Behavior stays the same.
+
 ### Fixed
 
 - Unescape double-quoted frontmatter scalars (`\"`, `\\`) and count preceding backslashes when parsing escaped table pipes in `fix-pass-merge-set.mjs` so branches starting with quotes and backslash-pipe cells round-trip with `lib/review-findings-emit.awk`.

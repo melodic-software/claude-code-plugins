@@ -2,19 +2,35 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, posix, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resolve } from "../../lib/config-cascade.mjs";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "../../lib/plugin-options.mjs";
 
-export const pluginRoot = join(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..", "..");
+import { resolve } from "../../lib/config-cascade.mjs";
+import {
+  managedSettingsFiles,
+  OptionsError,
+  readOperatorOptions,
+  resolveInstall,
+} from "../../lib/plugin-options.mjs";
+
+export const pluginRoot = join(
+  dirname(realpathSync.native(fileURLToPath(import.meta.url))),
+  "..",
+  "..",
+);
 
 const readJson = (file) => JSON.parse(readFileSync(join(pluginRoot, file), "utf8"));
 
 export const USER_OPTIONS = Object.keys(readJson(".claude-plugin/plugin.json").userConfig);
 
-export function operatorUserConfig({ install = resolveInstall(pluginRoot), managed = managedSettingsFiles } = {}) {
+export function operatorUserConfig({
+  install = resolveInstall(pluginRoot),
+  managed = managedSettingsFiles,
+} = {}) {
   try {
     const found = readOperatorOptions(install, managed(), USER_OPTIONS);
-    return { userConfig: Object.fromEntries(Object.entries(found).map(([key, { value }]) => [key, value])), problem: null };
+    return {
+      userConfig: Object.fromEntries(Object.entries(found).map(([key, { value }]) => [key, value])),
+      problem: null,
+    };
   } catch (error) {
     if (!(error instanceof OptionsError)) throw error;
     return { userConfig: {}, problem: `${error.message}; the userConfig layer is not read` };
@@ -24,18 +40,31 @@ export function operatorUserConfig({ install = resolveInstall(pluginRoot), manag
 const HELPER_FAIL = 3;
 const HELPER_NO_HOME = [1, 4, 5];
 
-export function conventionHome(projectRoot, helper = join(pluginRoot, "lib", "resolve-convention-home.sh")) {
-  const done = spawnSync("bash", [helper, "--root", projectRoot], { cwd: pluginRoot, encoding: "utf8", timeout: 15_000, windowsHide: true });
+export function conventionHome(
+  projectRoot,
+  helper = join(pluginRoot, "lib", "resolve-convention-home.sh"),
+) {
+  const done = spawnSync("bash", [helper, "--root", projectRoot], {
+    cwd: pluginRoot,
+    encoding: "utf8",
+    timeout: 15_000,
+    windowsHide: true,
+  });
   if (done.status === 0 && done.stdout.trim()) return { home: done.stdout.trim(), problem: null };
   const fallback = { home: "docs/conventions", problem: null };
   if (HELPER_NO_HOME.includes(done.status)) return fallback;
   if (done.status === HELPER_FAIL) return { ...fallback, problem: done.stderr.trim() };
-  const how = done.error?.message ?? `exit ${done.status}: ${done.stderr.trim().split(/\r?\n/).at(-1) ?? ""}`;
+  const how =
+    done.error?.message ?? `exit ${done.status}: ${done.stderr.trim().split(/\r?\n/).at(-1) ?? ""}`;
   return { ...fallback, problem: `the convention-home helper did not run (${how})` };
 }
 
 const isTracked = (root, file) =>
-  spawnSync("git", ["-C", root, "ls-files", "--error-unmatch", "--", file], { stdio: "ignore", windowsHide: true, cwd: pluginRoot }).status === 0;
+  spawnSync("git", ["-C", root, "ls-files", "--error-unmatch", "--", file], {
+    stdio: "ignore",
+    windowsHide: true,
+    cwd: pluginRoot,
+  }).status === 0;
 
 export const binaryNames = (name, platform = process.platform) =>
   platform === "win32" ? [".exe", ".cmd", ".bat"].map((ext) => `${name}${ext}`) : [name];
@@ -55,11 +84,12 @@ export function loadConfig({ projectRoot, home = undefined, userConfig } = {}) {
     const path = settings?.binary_path;
     if (path === undefined) continue;
     const key = `${product}.binary_path`;
-    const why = result.provenance[key] !== "local"
-      ? "is set only in the personal layer, never a committed team file, since it picks the executable that runs"
-      : isTracked(dirname(personalFile), personalFile)
-        ? "comes from a personal file tracked by git, so a branch could choose the executable that runs"
-        : !(posix.isAbsolute(path) || win32.isAbsolute(path)) && "must be an absolute path";
+    const why =
+      result.provenance[key] !== "local"
+        ? "is set only in the personal layer, never a committed team file, since it picks the executable that runs"
+        : isTracked(dirname(personalFile), personalFile)
+          ? "comes from a personal file tracked by git, so a branch could choose the executable that runs"
+          : !(posix.isAbsolute(path) || win32.isAbsolute(path)) && "must be an absolute path";
     if (!why) continue;
     errors.push(`${result.provenance[key]}: ${key} ${why}; ignored`);
     delete settings.binary_path;

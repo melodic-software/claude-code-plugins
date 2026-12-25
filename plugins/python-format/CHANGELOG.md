@@ -7,7 +7,7 @@ All notable changes to the `python-format` plugin are documented here. Format fo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
 
 ## [5.2.13] - 2026-12-25
 

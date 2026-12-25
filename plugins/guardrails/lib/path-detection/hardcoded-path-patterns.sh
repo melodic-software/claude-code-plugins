@@ -101,14 +101,35 @@ hpp::_root_candidates() {
   done
 }
 
+HPP_LINUX_EXEMPT=('/ho''me/runner' '/ho''me-runner' '/ho''me/node' '/ho''me-node' '/ho''me/vscode' '/ho''me-vscode')
+
+hpp::_has_any_exempt() {
+  local text="$1"
+  shift
+  while (($# > 1)); do
+    [[ "$text" == *"$1"* ]] && return 0
+    shift 2
+  done
+  return 1
+}
+
 hpp::_drop_exempt() {
-  local cands="$1" exempt="$2" defused="$3" regex="$4" keep
-  if [[ "$cands" != *"$exempt"* ]]; then
+  local cands="$1" regex="$2" keep any=0 exempt defused
+  local -a sed_args=(-e 's|^[0-9]*:||')
+  shift 2
+  while (($# > 1)); do
+    exempt="$1" defused="$2"
+    shift 2
+    [[ "$cands" == *"$exempt"* ]] || continue
+    any=1
+    sed_args+=(-e "s|${exempt}\([^A-Za-z0-9._-]\)|${defused}\1|g" -e "s|${exempt}\$|${defused}|")
+  done
+  if ((! any)); then
     printf '%s\n' "$cands" | head -3
     return 0
   fi
   keep=$(printf '%s\n' "$cands" |
-    sed -e 's|^[0-9]*:||' -e "s|${exempt}\([^A-Za-z0-9._-]\)|${defused}\1|g" -e "s|${exempt}\$|${defused}|" |
+    sed "${sed_args[@]}" |
     grep -nE "$regex" 2>/dev/null | cut -d: -f1 | head -3) || true
   printf '%s\n' "$cands" | awk -v keep="$keep" '
     BEGIN { n = split(keep, a, "\n"); for (i = 1; i <= n; i++) k[a[i]] = 1 }
@@ -139,7 +160,7 @@ hpp::scan_text() {
     re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null | grep -vE '[A-Za-z]:[/\\]') || true
     if [[ -n "$cands" ]]; then
-      match=$(hpp::_drop_exempt "$cands" '/Use''rs/Shared' '/Use''rs-Shared' "$re")
+      match=$(hpp::_drop_exempt "$cands" "$re" '/Use''rs/Shared' '/Use''rs-Shared')
       [[ -n "$match" ]] && violations+="macOS user path detected:${nl}${match}${nl}${nl}"
     fi
   fi
@@ -148,7 +169,7 @@ hpp::scan_text() {
     re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null) || true
     if [[ -n "$cands" ]]; then
-      match=$(hpp::_drop_exempt "$cands" '/ho''me/runner' '/ho''me-runner' "$re")
+      match=$(hpp::_drop_exempt "$cands" "$re" "${HPP_LINUX_EXEMPT[@]}")
       [[ -n "$match" ]] && violations+="Linux user path detected:${nl}${match}${nl}${nl}"
     fi
   fi
@@ -176,9 +197,9 @@ hpp::scan_text() {
 }
 
 hpp::scan_files() {
-  local project_root="$1" dir="$2" id norm re cands text label exempt defused ex k all os
+  local project_root="$1" dir="$2" id norm re cands text label ex k all os
   local win_ex=" " mac_ex=" " lin_ex=" " nwin=0 nmac=0 nlin=0 nl=$'\n'
-  local -a ids=() norms=() gids=() gtexts=()
+  local -a ids=() norms=() gids=() gtexts=() exempt_pairs=()
   if [[ ! -d "$dir" || ! -r "$dir" || ! -x "$dir" ]]; then
     printf 'hardcoded-path-patterns: cannot read the directory of files to judge: %s\n' "$dir" >&2
     return 2
@@ -210,16 +231,16 @@ hpp::scan_files() {
       if [[ $os == macos ]]; then
         ((nmac < all)) || continue
         label="macOS user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}" ex=$mac_ex
-        exempt='/Use''rs/Shared' defused='/Use''rs-Shared'
+        exempt_pairs=('/Use''rs/Shared' '/Use''rs-Shared')
       else
         ((nlin < all)) || continue
         label="Linux user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}" ex=$lin_ex
-        exempt='/ho''me/runner' defused='/ho''me-runner'
+        exempt_pairs=("${HPP_LINUX_EXEMPT[@]}")
       fi
       printf '\001%s\001%s\n' "$label" "$ex"
       cands=$(cd "$dir" && grep -rnE -e "$re" . 2>/dev/null) || true
       [[ -n "$cands" ]] || continue
-      if [[ $os == linux && "$cands" != *"$exempt"* ]]; then
+      if [[ $os == linux ]] && ! hpp::_has_any_exempt "$cands" "${exempt_pairs[@]}"; then
         printf '%s\n' "$cands"
         continue
       fi
@@ -242,7 +263,9 @@ hpp::scan_files() {
           text=$(printf '%s\n' "$text" | grep -vE '[A-Za-z]:[/\\]') || true
         fi
         [[ -n "$text" ]] || continue
-        [[ "$text" != *"$exempt"* ]] || text=$(hpp::_drop_exempt "$text" "$exempt" "$defused" "$re")
+        if hpp::_has_any_exempt "$text" "${exempt_pairs[@]}"; then
+          text=$(hpp::_drop_exempt "$text" "$re" "${exempt_pairs[@]}")
+        fi
         [[ -z "$text" ]] || printf './%s:%s\n' "$id" "${text//$nl/$nl./$id:}"
       done
     done

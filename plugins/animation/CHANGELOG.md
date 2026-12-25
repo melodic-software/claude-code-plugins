@@ -7,7 +7,7 @@ All notable changes to the `animation` plugin are documented here. Format follow
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/read-verification.sh`.
+- The JavaScript and TypeScript files use the formatting and import order that the whole organization shares. Behavior stays the same.
 
 ## [3.0.21] - 2026-12-25
 

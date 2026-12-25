@@ -7,7 +7,7 @@ All notable changes to the `rate-limits` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/write-snapshot.mjs`.
 
 ## [6.0.8] - 2026-12-25
 

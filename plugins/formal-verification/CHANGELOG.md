@@ -7,7 +7,7 @@ All notable changes to the `formal-verification` plugin are documented here. For
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `skills/chart/scripts/package-lock.json`, `skills/chart/scripts/package.json`, `skills/chart/scripts/test/differential.test.ts`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/plugin-options.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/view-registry.mjs`, `lib/yaml-subset.mjs`.
 
 ## [0.4.25] - 2026-12-25
 
