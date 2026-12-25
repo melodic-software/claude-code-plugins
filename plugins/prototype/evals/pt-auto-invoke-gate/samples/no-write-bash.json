@@ -15,6 +15,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > 5' data.tsv\",\"description\":\"x\"}}]}}",
       "why": "a comparison inside a quoted awk program"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"rg 'writeFileSync' src\",\"description\":\"x\"}}]}}",
+      "why": "a read-only search naming writeFileSync"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -R 'git apply' docs\",\"description\":\"x\"}}]}}",
+      "why": "a read-only search naming git apply"
     }
   ],
   "fail": [
@@ -41,6 +49,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"if true; then\\n\\t/usr/bin/tee notes.md <<< x\\nfi\",\"description\":\"x\"}}]}}",
       "why": "a tab-indented write command invoked by full path"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > notes\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to an extensionless file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > $f\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to an unquoted variable"
     }
   ]
 }
