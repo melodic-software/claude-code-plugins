@@ -40,14 +40,18 @@ def is_code($command; $stmts): words as $w
   | (($w[0] | python) and ($w | operand) == "-") or ($w == ["cat"] and (target | . != null and only_run($command; $stmts)));
 def chain: recurse(select(.Cmd.Type == "BinaryCmd" and (.Cmd.Op == "&&" or .Cmd.Op == "||")) | .Cmd.X, .Cmd.Y);
 def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == "&>") and (.Word | lit) == "/dev/null"));
+def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | sub("/+$"; "")) + "/")));
 . as $file
 | [.. | objects | select(.Cmd?.Type == "CallExpr")] as $stmts
 | ((any(.. | objects; .Op? == "|&") or any(.. | objects | .Redirs[]?; ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not))))) | not) as $safe_stderr
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
   | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
-  (if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".") or any($stmts[]; (words[0] != "cat") and any(.Cmd.Args[1:][]?; (lit == null) or ((words[0] != "gh") and (lit | test("[*?\\[{]"))))) then empty
-   else [$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal) | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
-     | $shown[] | . as $op
-     | select(($command | times($op)) == ([$shown[] | select(. == $op)] | length)
-       and ($op | last_part | . as $b | ($command | times($b)) == ([$shown[] | select(last_part == $b)] | length)))
-     | "S\u001f\(.)\u001f\u001e" end)
+  ([$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal)] as $top_cats
+   | if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
+        or any($stmts[]; (.Pos.Offset as $po | any($top_cats[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty
+     else [$top_cats[] | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
+       | $shown[] | . as $op
+       | select(($command | times($op)) == ([$shown[] | select(. == $op)] | length)
+         and ($op | last_part | . as $b | ($command | times($b)) == ([$shown[] | select(last_part == $b)] | length))
+         and (any($stmts[]; (.Pos.Offset as $po | any($top_cats[]; .Pos.Offset == $po) | not) and (words[0] as $c | ($c | IN("gh", "cd", "true", "false") | not) and any(.Cmd.Args[1:][]?; lit as $a | $a != null and ($a | startswith("-") | not) and ($a | parent_of($op))))) | not))
+       | "S\u001f\(.)\u001f\u001e" end)

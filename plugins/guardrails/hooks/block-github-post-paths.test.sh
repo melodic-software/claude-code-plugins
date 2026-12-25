@@ -120,6 +120,7 @@ cat F; $EDIT
 cd . && cat F >/dev/null 2>&1; $EDIT
 cat F 2>/dev/null || true; $EDIT
 cat F; cat F; $EDIT
+cat F; gh pr edit 5 -R o/r --title 'Ready?' --body-file b.md
 CASES
 while IFS= read -r c; do refused "$c"; done <<CASES
 cat F | gh pr edit 5 -R o/r --body-file -
@@ -134,6 +135,10 @@ cp F x.txt; gh pr comment 5 --body "\$(head -5 x.txt)"
 ln -s F x.txt; gh pr edit 5 --body-file x.txt
 B=\$(cat F); gh pr comment 5 -R o/r --body "\$B"
 cat F; gh pr comment 5 --body "\$(head ?)"
+cat ? > b.md; cat F; $EDIT
+cat "\$X" > b.md; cat F; $EDIT
+for f in F; do cat "\$f"; done > b.md; cat F; $EDIT
+cat F; grep -rh . . > b.md; $EDIT
 gh pr edit 5 -R o/r --body-file F
 { cat F; echo x; } > b.md; $EDIT
 { cat F; } | gh pr edit 5 --body-file -
