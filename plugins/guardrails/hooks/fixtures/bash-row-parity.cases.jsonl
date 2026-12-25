@@ -201,7 +201,7 @@
 {"id":201,"tool":"Bash","command":"until test -f x; do sleep 1; done"}
 {"id":202,"tool":"Bash","command":"echo start; until test -f done.flag; do sleep 5; done"}
 {"id":203,"tool":"Bash","command":"until test -f x; do sleep 1; done","bg":true}
-{"id":204,"tool":"Bash","command":"gh pr checks 42 --watch","bg":true}
+{"id":204,"tool":"Bash","command":"gh pr checks 42 --watch -i 5","bg":true,"deny":true}
 {"id":205,"tool":"Bash","command":"git log --grep until"}
 {"id":206,"tool":"Bash","command":"git commit -m \"fix: wait; until ready\""}
 {"id":207,"tool":"Bash","command":"cat > notes.md <<'EOF'\nuntil the fix lands\nEOF"}
@@ -214,7 +214,7 @@
 {"id":214,"tool":"Monitor","command":"until test -f x; do sleep 1; done"}
 {"id":215,"tool":"Monitor","command":"while true; do gh pr checks 1; sleep 30; done"}
 {"id":216,"tool":"Monitor","command":"tail -f log"}
-{"id":217,"tool":"Monitor","command":"gh pr checks 42 --watch"}
+{"id":217,"tool":"Monitor","command":"gh run watch 42","deny":true}
 {"id":218,"tool":"Bash","command":"cat <<'EOF'\nhello $x\nEOF"}
 {"id":219,"tool":"Bash","command":"cat <<-EOF\n\tx\n\tEOF"}
 {"id":220,"tool":"Bash","command":"echo $(date +%s) ${HOME:?}"}
@@ -252,7 +252,7 @@
 {"id":252,"tool":"Bash","command":"echo $(touch C:/tmp/y)"}
 {"id":253,"tool":"Bash","command":"cp ./a ./x 2>&1"}
 {"id":254,"tool":"Bash","command":"(mkdir -p ./x)"}
-{"id":255,"tool":"Bash","command":"until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done","deny":true}
-{"id":256,"tool":"Bash","command":"until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done","deny":true}
-{"id":257,"tool":"Bash","command":"until gh pr checks 42 -R acme/widgets; do sleep 60; done","deny":true}
+{"id":255,"tool":"Bash","command":"until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done"}
+{"id":256,"tool":"Bash","command":"until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done"}
+{"id":257,"tool":"Bash","command":"until gh pr checks 42 -R acme/widgets; do sleep 60; done"}
 {"id":258,"tool":"Bash","command":"X=@DIR83@/build; rm -rf \"$X\"","only":"win32"}

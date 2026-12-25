@@ -29,14 +29,14 @@ This doc owns the read-only flags, the stdout envelope, the Stage 1 purity rule 
 rule. It does not own:
 
 - **Findings a fix relay applies.** The
-  [detector-findings contract](../../docs/contracts/detector-findings/README.md) owns the branch-scoped review-findings
+  [detector-findings contract](detector-findings.md) owns the branch-scoped review-findings
   Markdown files a producer writes into the current branch's findings directory for an apply relay to
   remediate. A candidate-handoff envelope is printed to stdout, is scoped to one read of one
   repository rather than to a branch, and is read by a consumer that ranks it, never applies it. A
   producer may emit both; they are separate outputs, and neither is derived from a file the other
   wrote.
 - **Which repositories a run covers.** The
-  [target-scope contract](../../docs/contracts/target-scope/README.md) owns target forms, repository resolution, fan-out and merging findings across repositories. One
+  [target-scope contract](target-scope.md) owns target forms, repository resolution, fan-out and merging findings across repositories. One
   envelope describes one read root. A multi-repository run invokes the producer once per repository
   with `--repo`, and merges the envelopes by that contract's rules, using each envelope's `repo` as
   the repository identity.

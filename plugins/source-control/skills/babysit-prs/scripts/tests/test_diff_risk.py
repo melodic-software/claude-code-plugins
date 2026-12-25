@@ -1,4 +1,4 @@
-# test-scope: docs/conventions/source-control.yaml .github/workflows/*
+# test-scope: config/source-control.yaml .github/workflows/*
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ _UNSET = object()
 
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parents[6]
-PIPELINE = REPO_ROOT / "docs/conventions/pr-pipeline.yaml"
+PIPELINE = REPO_ROOT / "config/pr-pipeline.yaml"
 ROWS = babysit_merge_policy.floor_paths_in(PIPELINE.read_text(encoding="utf-8"))
 FLOOR = diff_risk.floor_for(ROWS)
 
@@ -2375,6 +2375,7 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
             ".claude/rules/cost-claims.md",
             "plugins/x/.claude/rules/a.md",
             ".claude/ai-slop.json",
+            "config/source-control.yaml",
             "docs/conventions/source-control.yaml",
             ".claude-lane/profile.json",
             ".claude/output-styles/terse.md",
@@ -2382,8 +2383,8 @@ class AuthorReviewedGatePathTests(unittest.TestCase):
             ".claude/agent-memory/x/MEMORY.md",
             "plugins/x/.claude/a/b/c.txt",
             "plugins/x/.claude-lane/profile.json",
-            "docs/contracts/instruction-exception-register/README.md",
-            "docs/contracts/untrusted-content/README.md",
+            "lib/references/instruction-exception-register.md",
+            "lib/references/untrusted-content.md",
             "docs/standards/README.md",
         )
         for path in paths:
@@ -2445,44 +2446,3 @@ class LaneSourceReviewPathTests(unittest.TestCase):
         result = _score_path(self.PATH, (_lane("claude-security-review"),))
         self.assertNotIn(f"review-path:{self.PATH}", _codes(result))
         self.assertFalse(holds(result))
-
-
-class PathHoldsSwitchTests(unittest.TestCase):
-    GATE = ".github/scripts/pr-merge/carry-run-cache.mjs"
-    WORKFLOW = ".github/workflows/on-pull-request-review.yml"
-    UNREVIEWED = (_lane("claude-review"), _lane("claude-security-review", bound=False))
-
-    def _paths(self, result):
-        return [r.code for r in result.reasons if diff_risk.is_path_hold(r)]
-
-    def test_off_a_gate_script_change_gets_no_path_hold(self):
-        result = score(_input(files=(_file(self.GATE),), path_holds=False))
-        self.assertEqual(self._paths(result), [])
-        self.assertFalse(holds(result))
-        self.assertEqual([r.code for r in result.skipped], [f"high-path:{self.GATE}"])
-
-    def test_on_a_gate_script_change_holds_for_a_person(self):
-        result = score(_input(files=(_file(self.GATE),), path_holds=True))
-        self.assertEqual(self._paths(result), [f"high-path:{self.GATE}"])
-        self.assertTrue(holds(result))
-        self.assertEqual(result.skipped, ())
-
-    def test_off_a_workflow_change_gets_no_path_hold(self):
-        files = (_file(self.WORKFLOW),)
-        on = score(_input(files=files, lanes=self.UNREVIEWED))
-        self.assertNotEqual(self._paths(on), [])
-        off = score(_input(files=files, lanes=self.UNREVIEWED, path_holds=False))
-        self.assertEqual(self._paths(off), [])
-        self.assertEqual(sorted(r.code for r in off.skipped), sorted(self._paths(on)))
-
-    def test_off_a_cost_path_still_holds(self):
-        result = score(_input(files=(_file("infra/main.tf"),), path_holds=False))
-        self.assertIn("cost-review-required", _codes(result))
-        self.assertTrue(holds(result))
-
-    def test_off_an_unsafe_path_still_holds(self):
-        result = score(
-            _input(files=(_file("docs/a", mode="120000"),), path_holds=False)
-        )
-        self.assertIn("high-path:**", _codes(result))
-        self.assertTrue(holds(result))

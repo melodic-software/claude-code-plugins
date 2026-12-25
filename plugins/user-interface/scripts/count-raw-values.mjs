@@ -3,23 +3,50 @@ import { readFileSync, realpathSync, statSync } from "node:fs";
 import { extname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { walkFiles } from "./lib/walk.mjs";
 
 const SOURCE = new Set([
-  ".css", ".scss", ".sass", ".less", ".pcss", ".html", ".vue", ".svelte", ".astro", ".js", ".jsx", ".mjs", ".ts", ".tsx",
-  ".razor", ".cshtml", ".xaml", ".axaml", ".xml", ".swift", ".kt", ".dart",
+  ".css",
+  ".scss",
+  ".sass",
+  ".less",
+  ".pcss",
+  ".html",
+  ".vue",
+  ".svelte",
+  ".astro",
+  ".js",
+  ".jsx",
+  ".mjs",
+  ".ts",
+  ".tsx",
+  ".razor",
+  ".cshtml",
+  ".xaml",
+  ".axaml",
+  ".xml",
+  ".swift",
+  ".kt",
+  ".dart",
 ]);
 const ALPHA_FIRST = new Set([".xaml", ".axaml", ".xml"]);
 const MAX_BYTES = 1024 * 1024;
 const NAME = /(?<![\w.$-])(-{0,2}[A-Za-z_$@][\w$-]*)["'\]]?\s*[:=]/g;
 const LINKS = /^(?:href|src|id|for|to|action)$/i;
-const COLOR_FUNCTION = /(?<![A-Za-z0-9])(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\((?:[^()]|\([^()]*\))*\)/gi;
-const HEX = /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])(?![^;{}"'`]{0,500}(?<![$#])\{)/gi;
+const COLOR_FUNCTION =
+  /(?<![A-Za-z0-9])(?:rgba?|hsla?|hwb|oklch|oklab|lch|lab|color)\((?:[^()]|\([^()]*\))*\)/gi;
+const HEX =
+  /(?<![A-Za-z0-9&])#(?:[0-9a-f]{8}|[0-9a-f]{6}|[0-9a-f]{3,4})(?![A-Za-z0-9-])(?![^;{}"'`]{0,500}(?<![$#])\{)/gi;
 const EASING = /cubic-bezier\([^()]*\)/gi;
 const NUMBER = String.raw`(?:\d+(?:\.\d*)?|\.\d+)`;
 const DURATION = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])(${NUMBER})(m?s)(?![A-Za-z0-9])`, "gi");
-const LENGTH = new RegExp(String.raw`(?<![A-Za-z0-9.#$-])-?(${NUMBER})(px|rem|em|pt|dp|sp)(?![A-Za-z0-9])`, "gi");
-const SHADOW = /((?<![\w-])[\w-]*shadow[\w-]*["'\]]?\s*[:=]\s*["'`]?)((?:[^;{}"'`\n]*,\s*\n)*[^;{}"'`\n]*)/gi;
+const LENGTH = new RegExp(
+  String.raw`(?<![A-Za-z0-9.#$-])-?(${NUMBER})(px|rem|em|pt|dp|sp)(?![A-Za-z0-9])`,
+  "gi",
+);
+const SHADOW =
+  /((?<![\w-])[\w-]*shadow[\w-]*["'\]]?\s*[:=]\s*["'`]?)((?:[^;{}"'`\n]*,\s*\n)*[^;{}"'`\n]*)/gi;
 
 const UTILITY_SHADOW = /(?<![A-Za-z0-9])((?:inset-|drop-|text-)?shadow)-\[([^\]\s]*)\]/gi;
 
@@ -47,7 +74,12 @@ function literals(source) {
     const at = text;
     text = at.replace(pattern, (match, ...rest) => {
       const value = valueOf(match, ...rest);
-      const use = value && useAt(at, rest.find((r) => typeof r === "number"));
+      const use =
+        value &&
+        useAt(
+          at,
+          rest.find((r) => typeof r === "number"),
+        );
       if (use && !LINKS.test(use)) found.push({ kind, value, use });
       return value ? blank(match) : match;
     });
@@ -62,13 +94,17 @@ function literals(source) {
     found.push({ kind: "shadow", value: tidy(value), use: name });
     return blank(match);
   });
-  take("color", COLOR_FUNCTION, (m) => (/^[\w-]+\([\w\s.,%/+-]*\d[\w\s.,%/+-]*\)$/.test(m) ? tidy(m.toLowerCase()) : null));
+  take("color", COLOR_FUNCTION, (m) =>
+    /^[\w-]+\([\w\s.,%/+-]*\d[\w\s.,%/+-]*\)$/.test(m) ? tidy(m.toLowerCase()) : null,
+  );
   take("color", HEX, (m) => {
     const hex = m.toLowerCase();
     return hex.length < 7 ? `#${[...hex.slice(1)].map((c) => c + c).join("")}` : hex;
   });
   take("easing", EASING, (m) => tidy(m.toLowerCase()));
-  take("duration", DURATION, (_, n, unit) => (Number(n) ? `${number(unit.toLowerCase() === "s" ? n * 1000 : n)}ms` : null));
+  take("duration", DURATION, (_, n, unit) =>
+    Number(n) ? `${number(unit.toLowerCase() === "s" ? n * 1000 : n)}ms` : null,
+  );
   take("length", LENGTH, (_, n, unit) => (Number(n) ? `${number(n)}${unit.toLowerCase()}` : null));
   return found;
 }
@@ -95,10 +131,20 @@ function rgbToOklab(rgb) {
 }
 
 function oklab(value) {
-  if (value[0] === "#") return rgbToOklab([1, 3, 5].map((i) => Number.parseInt(value.slice(i, i + 2), 16) / 255));
+  if (value[0] === "#")
+    return rgbToOklab([1, 3, 5].map((i) => Number.parseInt(value.slice(i, i + 2), 16) / 255));
   const [, name, body] = value.match(/^([a-z]+)\((.*)\)$/) ?? [];
-  const parts = body?.split(/[\s,/]+/).filter(Boolean).slice(0, 3) ?? [];
-  const at = (i, whole) => (parts[i] === "none" ? 0 : parts[i].endsWith("%") ? (Number(parts[i].slice(0, -1)) / 100) * whole : Number(parts[i].replace(/deg$/, "")));
+  const parts =
+    body
+      ?.split(/[\s,/]+/)
+      .filter(Boolean)
+      .slice(0, 3) ?? [];
+  const at = (i, whole) =>
+    parts[i] === "none"
+      ? 0
+      : parts[i].endsWith("%")
+        ? (Number(parts[i].slice(0, -1)) / 100) * whole
+        : Number(parts[i].replace(/deg$/, ""));
   if (parts.length < 3) return null;
   let place = null;
   if (name.startsWith("rgb")) place = rgbToOklab([0, 1, 2].map((i) => at(i, 255) / 255));
@@ -112,14 +158,21 @@ function oklab(value) {
 }
 
 function nearestFirst(values) {
-  const left = values.map((value) => ({ value, place: oklab(value) })).sort((a, b) => comparing(a.value, b.value));
+  const left = values
+    .map((value) => ({ value, place: oklab(value) }))
+    .sort((a, b) => comparing(a.value, b.value));
   const placed = left.filter((c) => c.place);
   const out = [];
   while (placed.length) {
     const from = out.at(-1)?.place;
     let best = 0;
     let bestScore = Infinity;
-    for (const [i, { place: [l, a, b] }] of placed.entries()) {
+    for (const [
+      i,
+      {
+        place: [l, a, b],
+      },
+    ] of placed.entries()) {
       const score = from ? Math.hypot(l - from[0], a - from[1], b - from[2]) : l;
       if (score < bestScore) [best, bestScore] = [i, score];
     }
@@ -129,16 +182,29 @@ function nearestFirst(values) {
 }
 
 const unitOf = (value) => value.replace(/^[\d.]+/, "");
-const bySize = (values) => values.sort((a, b) => comparing(unitOf(a), unitOf(b)) || Number.parseFloat(a) - Number.parseFloat(b));
+const bySize = (values) =>
+  values.sort(
+    (a, b) => comparing(unitOf(a), unitOf(b)) || Number.parseFloat(a) - Number.parseFloat(b),
+  );
 const byText = (values) => values.sort(comparing);
-const KINDS = { color: nearestFirst, length: bySize, duration: bySize, easing: byText, shadow: byText };
+const KINDS = {
+  color: nearestFirst,
+  length: bySize,
+  duration: bySize,
+  easing: byText,
+  shadow: byText,
+};
 
 export function countRawValues(sources) {
   const tallies = Object.fromEntries(Object.keys(KINDS).map((kind) => [kind, new Map()]));
   const all = sources.flatMap((source) => {
     const found = literals(source.text ?? source);
     if (!source.alphaFirst) return found;
-    return found.map((f) => (/^#[0-9a-f]{8}$/.test(f.value) ? { ...f, value: `#${f.value.slice(3)}${f.value.slice(1, 3)}` } : f));
+    return found.map((f) =>
+      /^#[0-9a-f]{8}$/.test(f.value)
+        ? { ...f, value: `#${f.value.slice(3)}${f.value.slice(1, 3)}` }
+        : f,
+    );
   });
   for (const { kind, value, use } of all) {
     const uses = tallies[kind].get(value) ?? new Map();
@@ -147,10 +213,19 @@ export function countRawValues(sources) {
   return Object.fromEntries(
     Object.entries(KINDS).map(([kind, order]) => {
       const values = order([...tallies[kind].keys()]).map((value) => {
-        const uses = [...tallies[kind].get(value)].sort((a, b) => b[1] - a[1] || comparing(a[0], b[0]));
-        return { value, count: uses.reduce((n, [, times]) => n + times, 0), uses: Object.fromEntries(uses) };
+        const uses = [...tallies[kind].get(value)].sort(
+          (a, b) => b[1] - a[1] || comparing(a[0], b[0]),
+        );
+        return {
+          value,
+          count: uses.reduce((n, [, times]) => n + times, 0),
+          uses: Object.fromEntries(uses),
+        };
       });
-      return [kind, { total: values.reduce((n, v) => n + v.count, 0), unique: values.length, values }];
+      return [
+        kind,
+        { total: values.reduce((n, v) => n + v.count, 0), unique: values.length, values },
+      ];
     }),
   );
 }
@@ -162,15 +237,27 @@ function main() {
     truncated = true;
   };
   const files = (positionals.length ? positionals : [process.cwd()]).flatMap((path) =>
-    statSync(path).isDirectory() ? [...walkFiles(path, { onLimit })].filter((f) => SOURCE.has(extname(f).toLowerCase()) && !/\.min\.\w+$/i.test(f)) : [path],
+    statSync(path).isDirectory()
+      ? [...walkFiles(path, { onLimit })].filter(
+          (f) => SOURCE.has(extname(f).toLowerCase()) && !/\.min\.\w+$/i.test(f),
+        )
+      : [path],
   );
   const skipped = files.filter((f) => statSync(f).size > MAX_BYTES);
   const read = files.filter((f) => !skipped.includes(f));
-  const sources = read.map((f) => ({ text: readFileSync(f, "utf8"), alphaFirst: ALPHA_FIRST.has(extname(f).toLowerCase()) }));
-  console.log(JSON.stringify({ files: read.length, skipped, truncated, ...countRawValues(sources) }));
+  const sources = read.map((f) => ({
+    text: readFileSync(f, "utf8"),
+    alphaFirst: ALPHA_FIRST.has(extname(f).toLowerCase()),
+  }));
+  console.log(
+    JSON.stringify({ files: read.length, skipped, truncated, ...countRawValues(sources) }),
+  );
 }
 
-if (process.argv[1] && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   try {
     main();
   } catch (error) {

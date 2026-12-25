@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/resolve-dispatch.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
+# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/resolve-dispatch.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl config/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -119,7 +119,7 @@ assert_only() {
 
 REPO="melodic-software/claude-code-plugins"
 TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/scripts/lib/fixtures/trusted-actors.json"
-PIPELINE_CFG="$REPO_ROOT/docs/conventions/pr-pipeline.yaml"
+PIPELINE_CFG="$REPO_ROOT/config/pr-pipeline.yaml"
 
 CTX_CAPTURED="$FIX_DIR/partition-summary-50649600551.json"
 PR_NUM="$(jq -r '.pr_number' "$CTX_CAPTURED")"
@@ -243,10 +243,10 @@ assert_has "$res" "pipeline-outcome=pass" "merge resolves pass on attempt 2 of w
 res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_MAIN" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_STALE" MOCK_PRC_RUNS_FILE="$PRC_RUNS_FAILED_ATT1" MOCK_PRC_RUN_ID="$PRC_RUN_ID" MOCK_PRC_JOBS_FILE="$PRC_JOBS_ONLY_CI" MOCK_RERUN_LOG="$RERUN_LOG" \
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
 assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run whose recorded reviewed head_sha is stale"
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge does not trigger rerun-failed-jobs when workflow_dispatch reviewed head_sha is stale"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun-failed-jobs on stale workflow_dispatch review: $(cat "$RERUN_LOG")"
+else
+  ok "merge does not trigger rerun-failed-jobs when workflow_dispatch reviewed head_sha is stale"
 fi
 
 res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_MAIN" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_WRONG_PR" \
@@ -322,10 +322,10 @@ res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_P
   EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
 assert_has "$res" "pipeline-outcome=hold" "merge holds workflow_dispatch review run when telemetry baseRef mismatches PR base branch"
 assert_has "$res" "verify-hold=true" "merge sets verify-hold=true when workflow_dispatch telemetry baseRef mismatches"
-if [[ ! -s "$RERUN_LOG" ]]; then
-  ok "merge does not trigger rerun-failed-jobs when workflow_dispatch telemetry baseRef mismatches"
-else
+if [[ -s "$RERUN_LOG" ]]; then
   fail "unexpected rerun-failed-jobs when workflow_dispatch baseRef mismatches: $(cat "$RERUN_LOG")"
+else
+  ok "merge does not trigger rerun-failed-jobs when workflow_dispatch telemetry baseRef mismatches"
 fi
 
 test_harness::report

@@ -26,22 +26,56 @@ function fakeGitHub(routes) {
 }
 
 test("default-branch tip: refused when a tag shares the branch name, the tip ref is wrong or unreadable, or the head is not behind it", async () => {
-  const tip = (routes) => readDefaultBranchTip(fakeGitHub({ [TIP_ROUTE]: TIP_REF, ...routes }), REPOSITORY, "main", "off-main");
+  const tip = (routes) =>
+    readDefaultBranchTip(
+      fakeGitHub({ [TIP_ROUTE]: TIP_REF, ...routes }),
+      REPOSITORY,
+      "main",
+      "off-main",
+    );
   assert.equal(await tip({}), TIP_SHA);
   for (const [label, routes, fault] of [
-    ["a tag sharing the branch name", { [TAG_ROUTE]: { ref: "refs/tags/main", object: { sha: HEAD_SHA, type: "commit" } } }, false],
+    [
+      "a tag sharing the branch name",
+      { [TAG_ROUTE]: { ref: "refs/tags/main", object: { sha: HEAD_SHA, type: "commit" } } },
+      false,
+    ],
     ["a tag lookup answered 500", { [TAG_ROUTE]: new GitHubError(500, "tag") }, true],
-    ["a tip ref naming another branch", { [TIP_ROUTE]: { ...TIP_REF, ref: "refs/heads/main-old" } }, false],
-    ["a tip ref without a commit SHA", { [TIP_ROUTE]: { ...TIP_REF, object: { sha: "main" } } }, false],
+    [
+      "a tip ref naming another branch",
+      { [TIP_ROUTE]: { ...TIP_REF, ref: "refs/heads/main-old" } },
+      false,
+    ],
+    [
+      "a tip ref without a commit SHA",
+      { [TIP_ROUTE]: { ...TIP_REF, object: { sha: "main" } } },
+      false,
+    ],
     ["a failed tip ref read", { [TIP_ROUTE]: new GitHubError(404, "tip") }, false],
   ]) {
     await assert.rejects(tip(routes), { reason: "off-main", fault }, label);
   }
   const compare = `GET /repos/${REPOSITORY}/compare/${HEAD_SHA}...${TIP_SHA}`;
   for (const status of ["ahead", "identical"]) {
-    await requireBehindTip(fakeGitHub({ [compare]: { status } }), REPOSITORY, HEAD_SHA, TIP_SHA, "off-main");
+    await requireBehindTip(
+      fakeGitHub({ [compare]: { status } }),
+      REPOSITORY,
+      HEAD_SHA,
+      TIP_SHA,
+      "off-main",
+    );
   }
   for (const status of ["diverged", "behind"]) {
-    await assert.rejects(requireBehindTip(fakeGitHub({ [compare]: { status } }), REPOSITORY, HEAD_SHA, TIP_SHA, "off-main"), { reason: "off-main" }, status);
+    await assert.rejects(
+      requireBehindTip(
+        fakeGitHub({ [compare]: { status } }),
+        REPOSITORY,
+        HEAD_SHA,
+        TIP_SHA,
+        "off-main",
+      ),
+      { reason: "off-main" },
+      status,
+    );
   }
 });

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/harness-ops/skills/known-issues/scripts/check-all.sh plugins/harness-ops/lib/gh.sh
+# test-scope: plugins/harness-ops/skills/known-issues/scripts/check-all.sh plugins/harness-ops/lib/gh.sh plugins/harness-ops/lib/plugin-data.sh
 
 from __future__ import annotations
 

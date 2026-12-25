@@ -55,9 +55,9 @@ default. No action → route on context (a pasted line → `meter`; a "does this
 - Stress-alignment failures route through `align-melody` + `prosody`. A greedy spot is a stressed
   syllable in an unstressed position. Name the frame, because the other failure to check differs:
   - **Lyric against a model lyric** (matching verse 2 to verse 1): the other failure, "too cold,"
-    is **not** a mirror-image stress error and not a stress error at all: the stresses land
-    correctly and the strong positions carry filler. No stress check finds it, so do not scan for
-    it; read what stands on each strong position instead.
+    is **not** a mirror-image stress error and not a stress error at all: the stresses can
+    all land correctly while the strong positions carry filler. A stress check may miss it, so do
+    not scan for it; read what stands on each strong position instead.
   - **Lyric against a melody**: check also for the reverse fault, an unstressed syllable riding a
     strong beat, and do not call it greedy. Both distort the natural shape of the language.
 - Replacement lines over an already-sung melody (demo, cover, AI-generated track) get a

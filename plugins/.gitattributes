@@ -1,0 +1,8 @@
+**/vendor/gitleaks/**                                              linguist-vendored
+context7/skills/lookup/vendor/**                                   linguist-vendored
+playbooks/skills/*/vendor/upstream-skill.md                        linguist-vendored
+playwright/skills/playwright/vendor/**                             linguist-vendored
+session-flow/skills/keep-going/scripts/vendor/tzdata-zoneinfo.zip  linguist-vendored
+user-interface/skills/write-css/vendor/**                          linguist-vendored
+
+**/vendor/.markdownlint-cli2.jsonc                                 -linguist-vendored

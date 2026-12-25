@@ -1,9 +1,20 @@
-export function readRunnerCalls({ workflow, key, role, upstream, comments, subscription, fallback = {} }) {
+export function readRunnerCalls({
+  workflow,
+  key,
+  role,
+  upstream,
+  comments,
+  subscription,
+  fallback = {},
+}) {
   const leg = (suffix, needs, { if: gate, replace = [] }, keyCredit, token) => ({
     job: `${key}-${suffix.toLowerCase()}`,
     replace: [
       [
-        new RegExp(`^ {2}${key}:\\n {4}name: (.*)\\n {4}needs: .*\\n {4}if: .*\\n(?: {6}.*\\n)*`, "gm"),
+        new RegExp(
+          `^ {2}${key}:\\n {4}name: (.*)\\n {4}needs: .*\\n {4}if: .*\\n(?: {6}.*\\n)*`,
+          "gm",
+        ),
         `  ${key}-${suffix.toLowerCase()}:\n    name: $1 ${suffix}\n    needs: [${[...upstream, key, ...needs].join(", ")}]\n    if: ${gate}\n`,
         1,
       ],

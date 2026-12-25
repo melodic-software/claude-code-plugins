@@ -276,7 +276,9 @@ no-suite list.
 
 A basename two or more files carry, the structural docs (`README.md`,
 `SKILL.md`, `AGENTS.md`, `CLAUDE.md`, `index.md`), and `index.ts` name a
-specific file only when the mention resolves to it. Any mention from the file's
+specific file only when the mention resolves to it. So does a one-word basename,
+one with no `.`, `-` or `_` (`git`, `CODEOWNERS`), because lines that have
+nothing to do with the file hold the same word. Any mention from the file's
 own directory resolves. A bare name resolves from a directory above the file when no other
 file of that name sits below that directory (`FIXTURES / "questions.json"`),
 and never otherwise. A path resolves when it ends in the shortest suffix of the
@@ -288,9 +290,10 @@ holds both files, when that relative path has a directory in it
 spells only the name (`$SKILL_DIR/SKILL.md`) or is relative to the root alone
 (`$ROOT/.github/workflows/pr-require-checks.yml`) does not resolve: tests build
 the same path under a temporary directory as often as they read the real file,
-so a suite that reads such a file declares it (R8). R5's shared-library copies
-are the exception and keep the plain rule: they share a basename on purpose and
-change together with their source.
+so a suite that reads such a file declares it (R8), and so does one that reaches
+it only by putting its folder on `PATH`. R5's shared-library copies are the
+exception and keep the plain rule: they share a basename on purpose and change
+together with their source.
 
 #### Comments
 

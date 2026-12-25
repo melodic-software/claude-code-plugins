@@ -22,6 +22,8 @@ SCRIPT_DIR=.
 SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 0
 # shellcheck source=lib/changed-files.sh
 . "$SCRIPT_DIR/lib/changed-files.sh" || exit 0
+# shellcheck source=lib/generated-checks.sh
+. "$SCRIPT_DIR/lib/generated-checks.sh" || exit 0
 gate="$SCRIPT_DIR/check-changelog-fragments.sh"
 self="${0##*/}"
 pushed_to="${1:-origin}"
@@ -168,45 +170,8 @@ mark_checks() {
     *) ;;
   esac
   case "$p" in
-    plugins/*/.claude-plugin/plugin.json | scripts/pre-push-branch-checks.sh)
-      need["changelog-parity"]=1
-      need["plugin-options-docs"]=1
-      need["marketplace"]=1
-      need["catalog"]=1
-      need["cheatsheet"]=1
-      return
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    plugins/* | .changes/* | docs/contracts/*/CHANGELOG.md | docs/conventions/*/CHANGELOG.md | scripts/check-changelog-parity.sh | scripts/changelog-no-op-bumps.txt | scripts/lib/*)
-      need["changelog-parity"]=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    plugins/*/README.md | scripts/sync-plugin-options-docs.py)
-      need["plugin-options-docs"]=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    .claude-plugin/marketplace.json | scripts/generate-marketplace.mjs | scripts/lib/marker-block.mjs)
-      need["marketplace"]=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    .claude-plugin/marketplace.json | docs/catalog.md | docs/catalog-taxonomy.md | scripts/generate-catalog.mjs | scripts/lib/marker-block.mjs)
-      need["catalog"]=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    docs/skill-cheat-sheet.md | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
-      need["cheatsheet"]=1
-      ;;
-    *) ;;
+    scripts/pre-push-branch-checks.sh) generated_checks::mark_all need ;;
+    *) generated_checks::mark need "$p" ;;
   esac
 }
 
@@ -216,9 +181,8 @@ if [[ -n "$diff_file" ]] && git diff --name-only -z --no-renames "$default"...HE
     mark_checks "$p"
   done <"$diff_file"
 else
-  for name in changelog-parity plugin-options-docs marketplace catalog cheatsheet pipefail-grep-q; do
-    need["$name"]=1
-  done
+  generated_checks::mark_all need
+  need["pipefail-grep-q"]=1
   pipefail_full=1
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"

@@ -472,10 +472,10 @@ under the heading WORKSHEET: RISKY BUSINESS:
                                                                 broken
 ```
 
-Read the columns and the mixing is obvious: `risk` collects perfect rhymes
-(`fist`, `kissed`), family rhymes (`cliff`, `stiff`, `chips`), and assonance
-(`itch`, `pitch`, `switch`) in one run. `freeze` runs from perfect (`peace`,
-`street`) through consonance (`wheel`, `shield`). `home` runs fifteen deep and
+Read the columns and the mixing is obvious: `risk` collects family rhymes
+(`fist`, `kissed`, `chips`) and family subtractive rhymes (`cliff`, `stiff`,
+`itch`, `pitch`, `switch`) in one run. `freeze` runs from family (`peace`)
+through assonance (`street`, `wheel`, `shield`). `home` runs fifteen deep and
 ends on `broken`, which is barely a rhyme at all and is exactly the kind of
 option the worksheet exists to make available.
 

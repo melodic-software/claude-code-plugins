@@ -80,7 +80,7 @@ skill's chain), stop and report that charting needs an interactive session. Do n
    - **Destination**: the confirmed destination from step 2.
    - **Notes**: only what every session on this map must obey or consult: standing
      constraints, one line each; the skills to consult; durable pointers (PRs, committed docs,
-     prior items, the dossier branch, external links). Background and interview facts go in the
+     prior items, issue artifacts, external links). Background and interview facts go in the
      seed item's resolution comment or the item they concern. Memory-tier
      `<memory_dir>/` artifacts are checkout-local, so distill their relevant content there as
      text instead of pointing at paths other readers cannot resolve.

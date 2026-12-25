@@ -151,8 +151,7 @@ const CMP_OP_RE =
 
 export const GIT_WORD_RE = /(^|[\s;|&(){}"'/\\:=])git(?:\.exe)?([^a-z0-9_/\\]|$)/;
 export const IEX_WORD_RE = /(^|[^a-z0-9_-])(?:iex|invoke-expression)([^a-z0-9_-]|$)/;
-export const LAUNCHER_PATTERN =
-  "(?:start-process|saps|start|pwsh|powershell|cmd|wsl)(?:\\.exe)?";
+export const LAUNCHER_PATTERN = "(?:start-process|saps|start|pwsh|powershell|cmd|wsl)(?:\\.exe)?";
 const LAUNCHER_RE = new RegExp(String.raw`(^|[\s;|&(])${LAUNCHER_PATTERN}(?:\s|$)`);
 const LAUNCHER_ASSIGN_RE = new RegExp(
   String.raw`(^|[\s;|&(])\$[a-z_][a-z0-9_]*(?::[a-z_][a-z0-9_]*)?\s*=\s*${LAUNCHER_PATTERN}(?:\s|$)`,

@@ -76,15 +76,6 @@ When the lyric reads as one continuous thought even though the melody phrases it
 in two, the two roadmaps disagree. That can be a good effect (deliberate
 suspension) or a bad one (the listener has to re-parse to catch the meaning).
 
-<!-- Not Pat's term. Do not call this state "a through-written character" or
-     say Pat names it: he does not. `through-written` has 10 hits, all in *Essential Guide to
-     Lyric Form and Structure* (1991) Ch 3-4, and it means something else
-     entirely, a property of a rhyme/phrase structure opposed to *fragmented*:
-     "the structure is through-written: that is, there is no place of resolution
-     before the end of the last phrase. The structure keeps pushing you
-     forward." Nothing to do with lyric-vs-melody disagreement. The observation
-     itself is this file's, kept unattributed. -->
-
 ## Ways out: Pat's options, with this file's decision aid layered on
 
 Keep two things apart:
@@ -145,17 +136,6 @@ Use when:
   listener to read past as a single thought,
 - a deliberate suspension effect is desired.
 
-<!-- Do not restore this wording, a fabricated attribution: -->
-<!-- ai-slop-ignore-start: quoted retired wording, the removed fabricated attribution recorded verbatim -->
-<!-- 'Song example: Lady Antebellum "Love Don't Live Here" — Pat cites verses 1-3 lines 3-4 for this pattern.' -->
-<!-- ai-slop-ignore-end -->
-<!-- Measured wrap-safe across all four books: `Lady Antebellum` = 0 hits,
-     `Love Don't Live Here` = 0 hits. Pat cites nothing of the kind anywhere in
-     the corpus. The song may well do what the bullet says, but "Pat cites" is
-     false, and a bare verse-and-line reference reads as a book reference. It
-     stays out rather than demoted, because nothing is left once the false
-     attribution goes. -->
-
 Risk: overuse becomes a tic.
 
 ### Pat's fourth option
@@ -209,7 +189,7 @@ Pat's printed passage, which is the *model-lyric* frame:
 In that passage greed is the **too-hot** failure only: stressed syllables put in
 unstressed positions. His too-cold failure is **not** its mirror image and is not
 a stress error at all. It is weak or unimportant words occupying the important
-positions, which no stress check finds. Do not scan for it; ask what each strong
+positions, which a stress check may miss. Do not scan for it; ask what each strong
 position is *carrying*.
 
 **In this file's melody frame**, a greedy spot and the reverse fault both steal

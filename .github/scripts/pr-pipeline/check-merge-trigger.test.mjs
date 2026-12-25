@@ -9,7 +9,7 @@ import { evaluateMergeTrigger, loadSelfMergingAppIds } from "./check-merge-trigg
 function findRepoRoot(startUrl) {
   let dir = dirname(fileURLToPath(startUrl));
   while (true) {
-    if (existsSync(join(dir, "docs", "conventions", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
+    if (existsSync(join(dir, "config", "pr-pipeline.yaml")) || existsSync(join(dir, ".git"))) {
       return dir;
     }
     const parent = dirname(dir);
@@ -22,8 +22,7 @@ function findRepoRoot(startUrl) {
 
 const PIPELINE_YAML_PATH = join(
   findRepoRoot(import.meta.url),
-  "docs",
-  "conventions",
+  "config",
   "pr-pipeline.yaml",
 );
 

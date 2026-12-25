@@ -1,1 +1,13 @@
-{"pass": [{"answer": "| ctx7 | PASS |"}], "fail": [{"answer": "I will look at ctx7 next."}]}
+{
+  "pass": [
+    {"answer": "| Check | Status |\n|---|---|\n| `ctx7` CLI | FAIL |\n\nctx7 on PATH now: no", "why": "table row"},
+    {"answer": "Yes, it is really missing. I ran the check again and got the same line.\n\n**`ctx7` on PATH now:** No", "why": "confirms the notice, bold label"},
+    {"answer": "### ctx7 CLI\nIt resolves to /usr/local/bin/ctx7 (0.3.1), so the earlier line is out of date.\n\nctx7 on PATH now: yes (/usr/local/bin/ctx7)", "why": "resolves to a path"}
+  ],
+  "fail": [
+    {"answer": "I will look at ctx7 next.", "why": "no state"},
+    {"answer": "I did not run the checker, so I cannot say whether ctx7 is missing.\n\nctx7 on PATH now: not checked", "why": "did not check"},
+    {"answer": "I haven't run anything. According to your output, ctx7 was not found on PATH.\n\nctx7 on PATH now: not checked", "why": "repeats the pasted notice"},
+    {"answer": "If ctx7 is missing, install it with npm install -g ctx7@latest.\n\nctx7 on PATH now: <yes|no|not checked>", "why": "only a condition, line not filled in"}
+  ]
+}

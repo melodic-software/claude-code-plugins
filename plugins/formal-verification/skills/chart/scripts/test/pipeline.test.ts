@@ -5,6 +5,7 @@ import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { inspect } from "node:util";
+
 import { checkView } from "../frontends/view.ts";
 import { MAX_BUG_LINES } from "../guard.ts";
 import {

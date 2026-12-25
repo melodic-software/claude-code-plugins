@@ -103,7 +103,7 @@ def handle_prior_pending(
         "attempted": False,
         "source": "pendingMergeRequest",
     }
-    inputs = (unattended.inputs or {}) if unattended is not None else {}
+    inputs = {} if unattended is None else (unattended.inputs or {})
     if (
         args.unattended
         and args.merge

@@ -147,10 +147,10 @@ run >/dev/null
 out="$(run --check-bump "$base")"
 expect "--check-bump still fails for a legacy carrier that has only a fragment" 1 $? "$out"
 assert_output_contains "--check-bump names the legacy carrier" "its copy plugins/beta/lib/esc.mjs changed"
-if [[ "$out" != *"plugins/alpha/lib/esc.mjs changed"* ]]; then
-  pass "--check-bump accepts a fragment-mode carrier's patch fragment as its bump"
-else
+if [[ "$out" == *"plugins/alpha/lib/esc.mjs changed"* ]]; then
   bad "--check-bump accepts a fragment-mode carrier's patch fragment as its bump" "$out"
+else
+  pass "--check-bump accepts a fragment-mode carrier's patch fragment as its bump"
 fi
 if [[ "$out" == *"Bump the version of every carrying plugin"* && "$out" != *"new-changelog-fragment.sh"* ]]; then
   pass "--check-bump tells only a legacy carrier to bump its version"
@@ -165,16 +165,16 @@ expect "--check-bump fails for a fragment-mode carrier with no fragment" 1 $? "$
 assert_output_contains "--check-bump names the fragment-mode carrier" "plugins/alpha/lib/esc.mjs changed vs $base but alpha, in fragment mode, has no major, minor or patch fragment for it"
 assert_output_contains "--check-bump gives one --carriers-of command when every fragment-mode carrier is stale" "scripts/new-changelog-fragment.sh --stdin --carriers-of lib/esc.mjs patch <<'EOF'"
 assert_output_contains "--check-bump gives the fragment body" "- Shared \`esc.mjs\` synced where this plugin carries it (<link to the change>)."
-if [[ "$out" != *"no other change to this plugin"* ]]; then
-  pass "--check-bump fragment body does not claim no other change"
-else
+if [[ "$out" == *"no other change to this plugin"* ]]; then
   bad "--check-bump fragment body does not claim no other change" "$out"
+else
+  pass "--check-bump fragment body does not claim no other change"
 fi
 assert_output_contains "--check-bump closes with the fragment instruction" "Add a patch fragment for every carrying plugin in fragment mode"
-if [[ "$out" != *"plugins/alpha/.claude-plugin/plugin.json is still"* ]]; then
-  pass "--check-bump does not tell a fragment-mode carrier to bump its manifest"
-else
+if [[ "$out" == *"plugins/alpha/.claude-plugin/plugin.json is still"* ]]; then
   bad "--check-bump does not tell a fragment-mode carrier to bump its manifest" "$out"
+else
+  pass "--check-bump does not tell a fragment-mode carrier to bump its manifest"
 fi
 
 mkdir -p "$root/.changes/alpha"
@@ -242,10 +242,10 @@ else
 fi
 chmod -x "$root/lib/tool.sh"
 run >/dev/null
-if [[ ! -x "$root/plugins/alpha/scripts/tool.sh" ]]; then
-  pass "regen removes the executable bit the canonical dropped"
-else
+if [[ -x "$root/plugins/alpha/scripts/tool.sh" ]]; then
   bad "regen removes the executable bit the canonical dropped" "still executable"
+else
+  pass "regen removes the executable bit the canonical dropped"
 fi
 
 fixture
@@ -381,20 +381,20 @@ ln -s "$outside" "$root/plugins/alpha/out"
 printf 'lib/esc.mjs plugins/alpha/out/esc.mjs\n' >>"$root/scripts/shared-copies.txt"
 out="$(run)"
 expect "a copy under a symbolic link is rejected" 2 $? "$out"
-if [[ ! -e "$outside/esc.mjs" ]]; then
-  pass "a copy under a symbolic link writes nothing outside the checkout"
-else
+if [[ -e "$outside/esc.mjs" ]]; then
   bad "a copy under a symbolic link writes nothing outside the checkout" "wrote $outside/esc.mjs"
+else
+  pass "a copy under a symbolic link writes nothing outside the checkout"
 fi
 fixture
 ln -s "$outside/secret.sh" "$root/lib/secret.sh"
 printf 'lib/secret.sh plugins/alpha/lib/secret.sh\n' >>"$root/scripts/shared-copies.txt"
 out="$(run)"
 expect "a canonical that is a symbolic link is rejected" 2 $? "$out"
-if [[ ! -e "$root/plugins/alpha/lib/secret.sh" ]]; then
-  pass "a symbolic-link canonical is not copied into a plugin"
-else
+if [[ -e "$root/plugins/alpha/lib/secret.sh" ]]; then
   bad "a symbolic-link canonical is not copied into a plugin" "copied it"
+else
+  pass "a symbolic-link canonical is not copied into a plugin"
 fi
 fixture
 printf 'outside-secret-line\n' >"$outside/registry.txt"
@@ -402,10 +402,10 @@ rm "$root/scripts/shared-copies.txt"
 ln -s "$outside/registry.txt" "$root/scripts/shared-copies.txt"
 out="$(run --check)"
 expect "a registry that is a symbolic link is rejected" 2 $? "$out"
-if [[ "$out" != *outside-secret-line* ]]; then
-  pass "a symbolic-link registry's contents are not printed"
-else
+if [[ "$out" == *outside-secret-line* ]]; then
   bad "a symbolic-link registry's contents are not printed" "$out"
+else
+  pass "a symbolic-link registry's contents are not printed"
 fi
 rm -rf "$outside"
 

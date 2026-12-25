@@ -1131,10 +1131,10 @@ def _evaluate_thread(
     elif evidence_refusal:
         entry["action"] = evidence_refusal
         entry["disposition"] = args.disposition
-    elif not args.resolve:
-        entry["action"] = "would-resolve"
-    else:
+    elif args.resolve:
         _apply_thread_resolution(thread, entry, args, ctx)
+    else:
+        entry["action"] = "would-resolve"
     return entry
 
 

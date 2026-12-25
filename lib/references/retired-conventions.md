@@ -349,5 +349,5 @@ a consumer reports an artifact no installed plugin's manifest explains.
 ## Named readers
 
 - `lib/check-retirements.sh`, `scripts/plugin-contracts/retirements*.mjs`
-- `docs/contracts/plugin-reconfiguration/README.md` (shared-copied to 31 plugins' `reference/plugin-reconfiguration.md`)
+- `lib/references/plugin-reconfiguration.md` (shared-copied to 31 plugins' `reference/plugin-reconfiguration.md`)
 - `plugins/improvement/skills/setup/SKILL.md`, `lib/references/config-cascade.md`, `docs/migration-playbook.md`, `docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`

@@ -29,7 +29,10 @@ test("aggregateHygiene forwards CHECK_RESULTS to aggregator script and propagate
   withTempDir((dir) => {
     const captureFile = join(dir, "captured");
     const agg = join(dir, "agg.sh");
-    writeFileSync(agg, `#!/usr/bin/env bash\nprintf '%s' "$CHECK_RESULTS" >"${captureFile}"\nexit 0\n`);
+    writeFileSync(
+      agg,
+      `#!/usr/bin/env bash\nprintf '%s' "$CHECK_RESULTS" >"${captureFile}"\nexit 0\n`,
+    );
     chmodSync(agg, 0o755);
 
     const rc = aggregateHygiene({

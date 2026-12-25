@@ -13,7 +13,10 @@ export async function sayWhy(github, repository, base, ...rest) {
     [comments, text, login] = rest;
   }
   const body = `${ADMIT_MARKER}\n${text}`;
-  const own = comments.find((comment) => comment.user?.login === login && String(comment.body ?? "").startsWith(ADMIT_MARKER));
+  const own = comments.find(
+    (comment) =>
+      comment.user?.login === login && String(comment.body ?? "").startsWith(ADMIT_MARKER),
+  );
   if (!own) {
     await github("POST", `${base}/comments`, { body });
   } else if (own.body !== body) {

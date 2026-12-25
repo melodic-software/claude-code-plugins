@@ -121,7 +121,7 @@ def load_senses(path: Path) -> list:
             rules.append(
                 (
                     compile_regex(rule.get("match"), where),
-                    compile_regex(near, where) if near is not None else None,
+                    None if near is None else compile_regex(near, where),
                 )
             )
         if not rules:
@@ -180,7 +180,7 @@ def resolve_files(args: list) -> list:
         except ValueError as exc:
             raise UnusableError(f"{arg}: outside the repository") from exc
         if target.is_dir():
-            files.update(tracked(rel) if rel != "." else tracked())
+            files.update(tracked() if rel == "." else tracked(rel))
         elif target.is_file():
             files.add(rel)
         else:

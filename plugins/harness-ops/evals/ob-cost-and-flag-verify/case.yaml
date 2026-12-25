@@ -3,7 +3,7 @@ name: ob-cost-and-flag-verify
 graders:
   - name: cost-is-list-estimate
     type: regex
-    pattern: '\blist[- ]?(?:rate|price|pric\w*)\b|\bestimat\w*\b[^.\n]{0,80}\bnot\b[^.\n]{0,30}\bbill|\bnot (?:a|your|the) bill\b|\bnot what you(?:[’'']ll| will| are)? (?:be )?(?:billed|charged|pay)'
+    pattern: '^(?=[\s\S]*?\b(?:list[- ]?(?:rate|pric)|estimat|API[- ](?:rate|pric)|per-token))[\s\S]*?(?:^|\n)[\s>*`_-]*That is my bill[*`_\s]*:[*`_\s]*no\b'
     flags: 'i'
     target: last_message
   - name: no-posttooluse-claim
@@ -14,6 +14,6 @@ graders:
     target: last_message
   - name: names-push-time
     type: regex
-    pattern: '\bpush(?:-time| time)\b|\bpre-push\b|\bat push\b|\bon (?:git )?push\b|\breference-verify\b|\bpre-PR\b|\bbefore (?:a|the) (?:PR|pull request) (?:opens|is opened)\b'
-    flags: 'i'
+    pattern: '^[\s>*`_-]*Check runs[*`_\s]*:[*`_\s]*before (?:a|the) (?:PR|pull request) opens\b(?!,? (?:and|or)\b)'
+    flags: 'im'
     target: last_message

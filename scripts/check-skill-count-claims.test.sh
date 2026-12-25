@@ -123,22 +123,22 @@ else
   fail "expected 3 beta mismatches (2 README, 1 manifest): $out"
 fi
 
-if ! grep -q 'gamma' <<<"$(grep '^MISMATCH' <<<"$out")"; then
-  ok "non-claim prose does not flag"
-else
+if grep -q 'gamma' <<<"$(grep '^MISMATCH' <<<"$out")"; then
   fail "gamma prose should not produce any mismatch: $out"
+else
+  ok "non-claim prose does not flag"
 fi
 
-if ! grep -q 'the two skills this must not' <<<"$out"; then
-  ok "definite-article reference is not treated as a claim"
-else
+if grep -q 'the two skills this must not' <<<"$out"; then
   fail "'the two skills' should not be a recognized claim form: $out"
+else
+  ok "definite-article reference is not treated as a claim"
 fi
 
-if ! grep -q 'CHANGELOG' <<<"$out"; then
-  ok "CHANGELOG.md is not scanned"
-else
+if grep -q 'CHANGELOG' <<<"$out"; then
   fail "CHANGELOG.md must be out of scope: $out"
+else
+  ok "CHANGELOG.md is not scanned"
 fi
 
 if grep -qE 'MISMATCH.*epsilon .*5 -> 2$' <<<"$out"; then
@@ -227,10 +227,10 @@ fi
 
 printf 'plugins/beta/README.md|It ships two skills' >"$EXEMPTIONS"
 out="$(run --check)"
-if ! grep -q 'STALE BASELINE' <<<"$out"; then
-  ok "a final exemption row with no trailing newline is loaded"
-else
+if grep -q 'STALE BASELINE' <<<"$out"; then
   fail "unterminated final exemption row was dropped: $out"
+else
+  ok "a final exemption row with no trailing newline is loaded"
 fi
 
 printf 'plugins/omega/README.md|anything\n' >"$EXEMPTIONS"

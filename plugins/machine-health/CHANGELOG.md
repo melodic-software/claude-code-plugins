@@ -3,6 +3,33 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.1] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/plugin-reconfiguration.md`, `lib/view-settings.mjs`.
+
+## [0.33.0] - 2026-12-25
+
+### Changed
+
+- The Windows check and remediation scripts no longer carry comment-based help; `reference/windows/check-catalog.md` describes each check. The catalog now says that a stopped trigger-start service is not a finding, how listener owners, browser extensions and firewall program states are read, and what a check must pass to `Invoke-HealthCheckEnvelope.ps1`. Its event log section now shows the query that the check runs. Results are the same.
+
+- The reference files state rules that only removed help blocks held: `Clear-TempFiles` skips junctions and symlinks, a changed finding key orphans its mutes, and pnputil's `SignerName`, not `IsSigned`, shows an unsigned driver. The driver section of `check-catalog.md` shows the queries that the check runs. Results are the same.
+
+- The disk space check reports `UNKNOWN` with the error, not `OK`, when Windows returns no volume and no physical disk because a storage query failed.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- The auto mode link carries the current title of the permission modes section it opens.
+
+### Removed
+
+- **Breaking:** the monthly run wrapper no longer takes `-PluginProfile`, because the `plugin-profiles`
+  plugin is retired. A scheduled task that passes it fails to start once the wrapper is refreshed. Run
+  `/machine-health:setup schedule` and choose the Task Scheduler fallback, which replaces both.
+  `/machine-health:setup` reports such a task instead of offering to refresh the wrapper alone.
+
 ## [0.32.9] - 2026-12-24
 
 ### Changed

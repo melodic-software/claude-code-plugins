@@ -1,5 +1,18 @@
 #!/usr/bin/env node
 import { extname, join } from "node:path";
+
+import {
+  extractConfigKeysOnly,
+  extractFlagsFromFile,
+  IMPLICIT_ENV_KEYS,
+  isConfigManifestFile,
+  isConfigSchemaFile,
+  isExampleEnvFile,
+  isFlagConfigFile,
+  isNonCodeEnvReaderFile,
+  isReferencedInNonCodeText,
+  isSecretEnvFile,
+} from "./disconnected-config.mjs";
 import {
   basenameLower,
   buildEnvelope,
@@ -21,19 +34,6 @@ import {
   runStage1Cli,
   walkRepoFilesWithGap,
 } from "./stage1-lib.mjs";
-
-import {
-  extractConfigKeysOnly,
-  extractFlagsFromFile,
-  IMPLICIT_ENV_KEYS,
-  isConfigManifestFile,
-  isConfigSchemaFile,
-  isExampleEnvFile,
-  isFlagConfigFile,
-  isNonCodeEnvReaderFile,
-  isReferencedInNonCodeText,
-  isSecretEnvFile,
-} from "./disconnected-config.mjs";
 
 const SCRIPT_REL = "skills/find/scripts/disconnected.mjs";
 const DIMENSION = "disconnected";
@@ -284,7 +284,8 @@ export function extractJsSymbols(content) {
   const exportsList = [];
   const unusedImports = [];
 
-  const declRe = /\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|type|interface|enum)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
+  const declRe =
+    /\bexport\s+(?:default\s+)?(?:async\s+)?(?:function\*?|class|const|let|var|type|interface|enum)\s+([A-Za-z_$][A-Za-z0-9_$]*)/g;
   for (const m of clean.matchAll(declRe)) {
     const name = m[1];
     if (name.length >= 3) {
@@ -311,8 +312,15 @@ export function extractJsSymbols(content) {
         if (local && local !== "*" && (local.length >= 2 || local === "$")) names.push(local);
       }
     }
-    const defaultPart = clause.replace(/\{[^}]*\}/, "").replace(/,/g, "").trim();
-    if (defaultPart && !defaultPart.startsWith("*") && /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(defaultPart)) {
+    const defaultPart = clause
+      .replace(/\{[^}]*\}/, "")
+      .replace(/,/g, "")
+      .trim();
+    if (
+      defaultPart &&
+      !defaultPart.startsWith("*") &&
+      /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(defaultPart)
+    ) {
       names.push(defaultPart);
     }
 
@@ -391,11 +399,15 @@ export function extractStoreActivity(content) {
   const keyWrites = [];
   const keyReads = new Set();
 
-  for (const m of content.matchAll(/\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+[`"\[]?([A-Za-z_][A-Za-z0-9_.]*)[`"\]]?/gi)) {
+  for (const m of content.matchAll(
+    /\bINSERT\s+(?:OR\s+\w+\s+)?INTO\s+[`"\[]?([A-Za-z_][A-Za-z0-9_.]*)[`"\]]?/gi,
+  )) {
     const tbl = m[1].toLowerCase();
     tableWrites.push({ name: tbl, line: lineNumberAt(content, m.index) });
   }
-  for (const m of content.matchAll(/\bUPDATE\s+[`"\[]?([A-Za-z_][A-Za-z0-9_.]*)[`"\]]?\s+SET\b/gi)) {
+  for (const m of content.matchAll(
+    /\bUPDATE\s+[`"\[]?([A-Za-z_][A-Za-z0-9_.]*)[`"\]]?\s+SET\b/gi,
+  )) {
     const tbl = m[1].toLowerCase();
     tableWrites.push({ name: tbl, line: lineNumberAt(content, m.index) });
   }
@@ -404,16 +416,24 @@ export function extractStoreActivity(content) {
     tableReads.add(m[1].toLowerCase());
   }
 
-  for (const m of content.matchAll(/\.(?:setItem|hset|publish)\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/g)) {
+  for (const m of content.matchAll(
+    /\.(?:setItem|hset|publish)\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/g,
+  )) {
     keyWrites.push({ name: m[1], line: lineNumberAt(content, m.index) });
   }
-  for (const m of content.matchAll(/\.(?:getItem|hget|subscribe|consume)\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/g)) {
+  for (const m of content.matchAll(
+    /\.(?:getItem|hget|subscribe|consume)\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/g,
+  )) {
     keyReads.add(m[1]);
   }
-  for (const m of content.matchAll(/\b(?:cache|store|kv|redis)\.(?:set|put)\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/gi)) {
+  for (const m of content.matchAll(
+    /\b(?:cache|store|kv|redis)\.(?:set|put)\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/gi,
+  )) {
     keyWrites.push({ name: m[1], line: lineNumberAt(content, m.index) });
   }
-  for (const m of content.matchAll(/\b(?:cache|store|kv|redis)\.get\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/gi)) {
+  for (const m of content.matchAll(
+    /\b(?:cache|store|kv|redis)\.get\(\s*["']([A-Za-z0-9_.:/-]{3,})["']/gi,
+  )) {
     keyReads.add(m[1]);
   }
 
@@ -431,7 +451,12 @@ export function runDisconnected(opts) {
 
   const files = walkRepoFilesWithGap(root, opts.maxFiles, gaps);
   const recordedEcosystems = readRecordedEcosystems(root);
-  const gitExcluded = remoteInfo.isGitRepo ? checkGitGenerated(root, files.map((f) => f.rel)) : new Set();
+  const gitExcluded = remoteInfo.isGitRepo
+    ? checkGitGenerated(
+        root,
+        files.map((f) => f.rel),
+      )
+    : new Set();
   const pkgEntryPoints = readPackageEntryPoints(root);
 
   const codeFiles = [];
@@ -441,7 +466,8 @@ export function runDisconnected(opts) {
   const nonCodeReaderTexts = [];
 
   const allFilesAreTestPaths =
-    files.length > 0 && files.every((f) => isTestFilePath(f.rel) || !EXT_TO_LANG.has(extname(f.name).toLowerCase()));
+    files.length > 0 &&
+    files.every((f) => isTestFilePath(f.rel) || !EXT_TO_LANG.has(extname(f.name).toLowerCase()));
 
   for (const f of files) {
     if (gitExcluded.has(f.rel)) continue;
@@ -476,7 +502,12 @@ export function runDisconnected(opts) {
         text,
         isTest: allFilesAreTestPaths ? false : isTestFilePath(f.rel),
       });
-    } else if (ext && !KNOWN_NON_CODE_EXTS.has(ext) && !isFlagConfigFile(f.rel) && !isConfigManifestFile(f.rel)) {
+    } else if (
+      ext &&
+      !KNOWN_NON_CODE_EXTS.has(ext) &&
+      !isFlagConfigFile(f.rel) &&
+      !isConfigManifestFile(f.rel)
+    ) {
       unknownCodeFiles.push(f.rel);
     }
   }
@@ -561,7 +592,8 @@ export function runDisconnected(opts) {
       );
     }
 
-    const isEntryPoint = ENTRY_POINT_BASENAMES.has(basenameLower(cf.rel)) || pkgEntryPoints.has(cf.rel);
+    const isEntryPoint =
+      ENTRY_POINT_BASENAMES.has(basenameLower(cf.rel)) || pkgEntryPoints.has(cf.rel);
     if (isEntryPoint) continue;
 
     for (const exp of extracted.exportsList) {
@@ -632,7 +664,12 @@ export function runDisconnected(opts) {
         evidence: `\`${table}\` table written at ${first.path}:${first.line} (${locs.length} write site(s)), 0 SELECT/FROM/JOIN reads across ${codeFiles.length} scanned files - rung 3`,
         rung: 3,
         confidence: "medium-low",
-        metrics: { kind: "written-unread-table", store: table, write_sites: locs.length, read_sites: 0 },
+        metrics: {
+          kind: "written-unread-table",
+          store: table,
+          write_sites: locs.length,
+          read_sites: 0,
+        },
         size_hint: "M",
         human_gated: false,
       }),
@@ -651,7 +688,12 @@ export function runDisconnected(opts) {
         evidence: `\`${storeKey}\` store key written at ${first.path}:${first.line}, 0 matching reads/consumers across ${codeFiles.length} scanned files - rung 3`,
         rung: 3,
         confidence: "medium-low",
-        metrics: { kind: "written-unread-key", store: storeKey, write_sites: locs.length, read_sites: 0 },
+        metrics: {
+          kind: "written-unread-key",
+          store: storeKey,
+          write_sites: locs.length,
+          read_sites: 0,
+        },
         size_hint: "S",
         human_gated: false,
       }),
@@ -742,7 +784,12 @@ export function runDisconnected(opts) {
         const keyRe = new RegExp(`\\b${escapeRegExp(entry.key)}\\b`);
         if (codeFiles.some((src) => !src.isTest && keyRe.test(src.text))) continue;
       }
-      if (nonCodeReaderTexts.some((r) => r.rel !== entry.path && isReferencedInNonCodeText(entry.key, r.text))) continue;
+      if (
+        nonCodeReaderTexts.some(
+          (r) => r.rel !== entry.path && isReferencedInNonCodeText(entry.key, r.text),
+        )
+      )
+        continue;
 
       const testRefCount = (testTokenFiles.get(entry.key) ?? new Set()).size;
       candidates.push(
@@ -779,5 +826,9 @@ export function runDisconnected(opts) {
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = await runStage1Cli(process.argv.slice(2), { parseArgs, usage, run: runDisconnected });
+  process.exitCode = await runStage1Cli(process.argv.slice(2), {
+    parseArgs,
+    usage,
+    run: runDisconnected,
+  });
 }

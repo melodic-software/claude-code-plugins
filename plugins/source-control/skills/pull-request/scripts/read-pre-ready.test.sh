@@ -61,7 +61,7 @@ check_fail_closed "a scalar pre_ready" \
 check_fail_closed "a mapping keyed by step" \
   $'pre_ready:\n  verify:\n    enabled: false\n' "pre_ready is a mapping, not a list"
 check_fail_closed "a file the parser rejects" \
-  $'pre_ready:\n\t- step: verify\n' "docs/conventions/source-control.yaml does not parse: line 2: tab indentation"
+  $'pre_ready:\n\t- step: verify\n' "config/source-control.yaml does not parse: line 2: tab indentation"
 
 check_fail_closed "a tab inside a quoted step name, turned into a space," \
   $'pre_ready:\n  - step: "lint\\tx"\n    enabled: false\n' "unknown step 'lint x' in pre_ready"
@@ -69,7 +69,7 @@ check_fail_closed "a tab inside a quoted step name, turned into a space," \
 check_fail_closed "an item holding only unknown keys before an unknown step" \
   $'pre_ready:\n  - step: code-review\n    enabled: false\n  - note: x\n  - step: lint\n    enabled: false\n' "pre_ready item 1 has an unknown key 'note'"
 check_fail_closed "an empty flow-mapping item between two steps" \
-  $'pre_ready:\n  - step: code-review\n    enabled: false\n  - {}\n  - step: verify\n    enabled: false\n' "docs/conventions/source-control.yaml does not parse: line 4: flow mapping ({...}) is outside the subset; use block style"
+  $'pre_ready:\n  - step: code-review\n    enabled: false\n  - {}\n  - step: verify\n    enabled: false\n' "config/source-control.yaml does not parse: line 4: flow mapping ({...}) is outside the subset; use block style"
 check_fail_closed "an extra key inside an item" \
   $'pre_ready:\n  - step: verify\n    enabled: false\n    why: x\n' "pre_ready item 0 has an unknown key 'why'"
 check_fail_closed "a quoted enabled value" \
@@ -77,7 +77,7 @@ check_fail_closed "a quoted enabled value" \
 check_fail_closed "a quoted enabled value under another key" \
   $'pre_ready:\n  - step: verify\n    enabled: false\nprep_audits:\n  - class: tests\n    enabled: "false"\n' "an enabled value in pre_ready is quoted, not a boolean"
 check_fail_closed "the flow form, which the parser rejects," \
-  $'pre_ready: [{step: security-review, enabled: false}, {step: plan-evidence, enabled: false}]  # flow form\n' "docs/conventions/source-control.yaml does not parse: line 1: flow mapping ({...}) is outside the subset; use block style"
+  $'pre_ready: [{step: security-review, enabled: false}, {step: plan-evidence, enabled: false}]  # flow form\n' "config/source-control.yaml does not parse: line 1: flow mapping ({...}) is outside the subset; use block style"
 check_fail_closed "an enabled value with a trailing slash" \
   $'pre_ready:\n  - step: verify\n    enabled: false/\n' "step 'verify' has enabled 'false/', not true or false"
 check_fail_closed "a nested list item" \
@@ -111,7 +111,7 @@ assert_eq "an inherited item_0_step does not fill a missing step" \
   "$(fail_closed "pre_ready item 0 has no step")" "$out"
 
 check_fail_closed "a repeated key inside an item" \
-  $'pre_ready:\n  - step: verify\n    enabled: false\n    step: code-review\n' "docs/conventions/source-control.yaml does not parse: line 4: duplicate key \`pre_ready.0.step\` (first at line 2)"
+  $'pre_ready:\n  - step: verify\n    enabled: false\n    step: code-review\n' "config/source-control.yaml does not parse: line 4: duplicate key \`pre_ready.0.step\` (first at line 2)"
 
 read_response() { printf '%s' "$1" | bash "$SCRIPT" "${ON_DEFAULT[@]}" --http-response 2>/dev/null; }
 
@@ -169,7 +169,7 @@ printf 'HTTP/2.0 200 OK\r\n\r\n%s' "$VERIFY_OFF" >"$TEST_TMPDIR/response"
 out=$(fetch main)
 assert_eq "a fetch on the default branch reads its list" "$VERIFY_ONLY_OFF" "$out"
 assert_contains "the fetch reads the file at the base" "$(cat "$TEST_TMPDIR/calls")" "ref=main"
-assert_contains "the fetch reads the base repository's contents" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/contents/docs/conventions/source-control.yaml"
+assert_contains "the fetch reads the base repository's contents" "$(cat "$TEST_TMPDIR/calls")" "repos/acme/app/contents/config/source-control.yaml"
 out=$(fetch stack/layer-2)
 assert_eq "a fetch on a base other than the default branch fails closed" \
   "$(fail_closed "base stack/layer-2 is not the default branch main")" "$out"

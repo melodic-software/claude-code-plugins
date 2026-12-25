@@ -156,7 +156,7 @@ def scan_file(path: str) -> None:
         root = yaml.compose(body, Loader=yaml.SafeLoader)
     except yaml.YAMLError as error:
         mark = getattr(error, "problem_mark", None)
-        line = mark.line + FIRST_BODY_LINE if mark is not None else FIRST_BODY_LINE
+        line = FIRST_BODY_LINE if mark is None else mark.line + FIRST_BODY_LINE
         emit(
             "X",
             path,

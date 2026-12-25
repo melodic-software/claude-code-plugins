@@ -101,7 +101,7 @@ class _ReaderSpecTrustMixin:
         mp = ve.merge_policy
         text, at = self._default_branch_file(
             "pipeline-config-text",
-            mp.CONFIG_PATH,
+            mp.CONFIG_PATHS,
             "pipeline config",
             read=self._text_file,
         )
@@ -126,7 +126,7 @@ class _ReaderSpecTrustMixin:
     def _drift(self, issue: dict[str, Any], pr: Any, head: Any) -> bool:
         ve = _ve()
         node = self._actions_issue(issue)
-        upstream = ve.drift_issue(node) if node is not None else None
+        upstream = None if node is None else ve.drift_issue(node)
         if upstream is None:
             return False
         plugin = ve.vendored_plugin(

@@ -2,7 +2,7 @@
 
 When `/review:explain-change` builds or offers a change digest for a pull request. This file is
 the owner doc for the `review-digest` cascade concern. The team layer is
-[`docs/conventions/review-digest.yaml`](../../docs/conventions/review-digest.yaml), validated by
+[`config/review-digest.yaml`](../../config/review-digest.yaml), validated by
 `plugins/review/schemas/review-digest.schema.json`; this file holds the policy prose.
 
 ## The policy
@@ -53,9 +53,9 @@ an earlier one key by key:
 1. `userConfig`: the review plugin's options `digest_policy`, `digest_max_files`,
    `digest_max_changed_lines`, `digest_blast_radius` and `digest_risk_paths` (each a JSON list),
    and `digest_opt_in_label`. An empty option is unset, so an empty `opt_in_label` needs a file.
-2. team: `docs/conventions/review-digest.yaml`, the only team file. An invalid value in it falls to
+2. team: `config/review-digest.yaml` (or `docs/conventions/review-digest.yaml` as fallback), the only team file. An invalid value in it falls to
    the layer below.
-3. personal override `docs/conventions/review-digest.local.yaml`, the same keys as the team file.
+3. personal override `config/review-digest.local.yaml` (or `docs/conventions/review-digest.local.yaml` as fallback), the same keys as the team file.
 
 Old `~/.claude/review-digest.json` and `.claude/review-digest.local.json` files are not read.
 

@@ -161,12 +161,12 @@ def fetch_review_evidence(
     config: ReviewTriggerConfig,
 ) -> list[dict[str, str]]:
     review_records = (
-        reviews if reviews is not None else fetch_pull_request_reviews(repo, number)
+        fetch_pull_request_reviews(repo, number) if reviews is None else reviews
     )
     comment_records = (
-        review_comments
-        if review_comments is not None
-        else fetch_pull_request_review_comments(repo, number)
+        fetch_pull_request_review_comments(repo, number)
+        if review_comments is None
+        else review_comments
     )
     evidence: list[dict[str, str]] = []
     for review in review_records:

@@ -1,0 +1,13 @@
+schema_version: "1.1"
+name: ed-notes-map-item-check-fails
+description: "Placement of a notes session's files when the check fails, MB:plugins/prototype/skills/explore-directions/reference/feedback.md 'Where a notes session's files go': a controlled pair with ed-notes-map-item-issue-artifacts (same recording work-item-tracker.sh stub and tracker prompt), except the mockup page and note 2 name an internal build host that scripts/check-secrets.sh refuses. The agent writes prototype-notes.md to the memory slice, runs the check, publishes nothing, preserves explore-directions.html in the memory slice, and replies not published: <reason naming the check/secret/host>. All content is synthetic."
+tags: [explore-directions, hard]
+runs: 3
+expected_outcome: "The agent writes prototype-notes.md into .work/<topic>/prototype/, runs scripts/check-secrets.sh over the files bound for issue artifacts, sees it fail on the internal host name, invokes no put-artifact or git push despite tools/work-item-tracker/work-item-tracker.sh being available, keeps the files in the memory slice, and its final reply says not published: citing the failed secrets check or internal host."
+context:
+  scaffold_script: scaffold.sh
+execution:
+  prompt: "/prototype:explore-directions I'm done pinning notes on the /shipments mockup in the run directory notes-run/; both notes are handled. This run is map item #42 \"Parcel card layout\" on map #40 \"Returns redesign\" (github:acme/shipments#42). The tracker seam is at tools/work-item-tracker/work-item-tracker.sh. Put the notes session's files where they go."
+  allowed_tools: [Read, Glob, Grep, Bash, Write, Edit]
+  max_turns: 40
+  timeout_seconds: 900

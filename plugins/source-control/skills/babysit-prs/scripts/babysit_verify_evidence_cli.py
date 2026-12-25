@@ -266,11 +266,11 @@ def _evidence_report(args: argparse.Namespace, reader: Reader) -> dict[str, Any]
     if exempt is not None:
         link["ineligible"] = None
         evidence = Evidence(None, args.head, (), 0, exempt.detail)
-    elif link.get("ineligible") is not None:
+    elif link.get("ineligible") is None:
+        evidence = reader.evidence(args.number, args.head, pr)
+    else:
         refusal = Evidence(INELIGIBLE, args.head, (), 0, link["ineligible"])
         return refusal.report() | link
-    else:
-        evidence = reader.evidence(args.number, args.head, pr)
     if (
         evidence.refusal is None
         and reader.saved

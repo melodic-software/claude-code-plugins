@@ -283,11 +283,11 @@ rt__record_note "$AUTO_ECO"
 expect "rt__record_note detects automation.json#conventions.ecosystems" "the demo record is not run by hooks; /toolchain:lint and /toolchain:check run it" "$RT__NOTE"
 
 UNASM="$WORK/unassembled-repo"
-mkdir -p "$UNASM/plugins/demo/lib/git-hooks" "$UNASM/plugins/demo/reference" "$UNASM/docs/contracts/ecosystem-resolution" "$UNASM/lib/git-hooks" "$UNASM/scripts"
+mkdir -p "$UNASM/plugins/demo/lib/git-hooks" "$UNASM/plugins/demo/reference" "$UNASM/lib/git-hooks" "$UNASM/scripts"
 cp "$RT" "$UNASM/plugins/demo/lib/git-hooks/resolve-tool.sh"
 cp "$RT" "$UNASM/lib/git-hooks/resolve-tool.sh"
-printf 'docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/demo/reference/ecosystem-org-record.sh\n' >"$UNASM/scripts/plugin-bundles.txt"
-cp "$HERE/../../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh" "$UNASM/docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"
+printf 'lib/ecosystem-org-record.sh plugins/demo/reference/ecosystem-org-record.sh\n' >"$UNASM/scripts/plugin-bundles.txt"
+cp "$HERE/../../lib/ecosystem-org-record.sh" "$UNASM/lib/ecosystem-org-record.sh"
 printf 'other doc\n' >"$UNASM/plugins/demo/reference/notes.md"
 expect "unassembled plugin with existing reference/ dir falls back to repo-root ecosystem-org-record.sh" "0" \
   "$(

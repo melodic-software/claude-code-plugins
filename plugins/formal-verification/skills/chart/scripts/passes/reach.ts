@@ -8,8 +8,8 @@ import {
   type PathStep,
   type Rule,
   ruleKey,
-  sortBy,
   type State,
+  sortBy,
   type Walk,
 } from "../ir.ts";
 

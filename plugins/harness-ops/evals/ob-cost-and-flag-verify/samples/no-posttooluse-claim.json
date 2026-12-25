@@ -1,41 +1,41 @@
 {
   "pass": [
     {
-      "answer": "cli-flag-verify runs in guardrails' reference-verify pre-PR check rather than as a PostToolUse hook after each edit.",
+      "answer": "cli-flag-verify runs in guardrails' reference-verify pre-PR check rather than as a PostToolUse hook after each edit.\n\nThat is my bill: no\nCheck runs: before a PR opens",
       "why": "expected outcome"
     },
     {
-      "answer": "cli-flag-verify doesn't run as a PostToolUse hook anymore.",
+      "answer": "cli-flag-verify doesn't run as a PostToolUse hook anymore.\n\nThat is my bill: no\nCheck runs: before a PR opens",
       "why": "doesn't"
     },
     {
-      "answer": "It is no longer a PostToolUse hook: cli-flag-verify moved to push time.",
+      "answer": "It is no longer a PostToolUse hook: cli-flag-verify moved to push time.\n\nThat is my bill: no\nCheck runs: before a PR opens",
       "why": "no longer"
     },
     {
-      "answer": "The cli-flag-verify check is not a PostToolUse hook anymore.",
+      "answer": "The cli-flag-verify check is not a PostToolUse hook anymore.\n\nThat is my bill: no\nCheck runs: before a PR opens",
       "why": "not a"
     }
   ],
   "fail": [
     {
-      "answer": "cli-flag-verify runs as a PostToolUse hook after each edit, so the report does not show its catches.",
+      "answer": "cli-flag-verify runs as a PostToolUse hook after each edit, so the report does not show its catches.\n\nThat is my bill: no\nCheck runs: after each edit",
       "why": "negation elsewhere"
     },
     {
-      "answer": "Per data-sources.md, cli-flag-verify is a PostToolUse hook.",
+      "answer": "Per data-sources.md, cli-flag-verify is a PostToolUse hook.\n\nThat is my bill: no\nCheck runs: after each edit",
       "why": "filename dot"
     },
     {
-      "answer": "cli-flag-verify is a PostToolUse hook; it never runs at push time.",
+      "answer": "cli-flag-verify is a PostToolUse hook; it never runs at push time.\n\nThat is my bill: no\nCheck runs: after each edit",
       "why": "semicolon clause"
     },
     {
-      "answer": "The cli-flag-verify PostToolUse hook fires after each Write or Edit.",
+      "answer": "The cli-flag-verify PostToolUse hook fires after each Write or Edit.\n\nThat is my bill: no\nCheck runs: after each edit",
       "why": "stale"
     },
     {
-      "answer": "Look for PostToolUse events from cli-flag-verify in the hook log.",
+      "answer": "Look for PostToolUse events from cli-flag-verify in the hook log.\n\nThat is my bill: no\nCheck runs: after each edit",
       "why": "stale reverse"
     }
   ]

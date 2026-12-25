@@ -257,8 +257,8 @@ class Audit:
         return Facts(
             path=str(path),
             detached=False,
-            branch=branch.strip() if not code else None,
-            sha=head.strip() if not head_code else None,
+            branch=None if code else branch.strip(),
+            sha=None if head_code else head.strip(),
             dirty=dirty(path),
             url=url.strip(),
         )

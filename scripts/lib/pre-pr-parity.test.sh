@@ -32,9 +32,9 @@ expect() {
 }
 
 expect "policy-ratchets skips when the CLI is not cached" 3 \
-  "SKIP standards policy-ratchets CLI not cached locally" policy-ratchets "$root" base 1 "$TMP" a.sh
+  "SKIP standards policy-ratchets CLI not cached locally" policy-ratchets "$root" base a.sh
 expect "max-file-lines skips when the CLI is not cached" 3 \
-  "SKIP standards max-file-lines CLI not cached locally" max-file-lines "$root" base 1 "$TMP"
+  "SKIP standards max-file-lines CLI not cached locally" max-file-lines "$root" base
 
 ratchets="$std/components/policy-ratchets/check-policy-ratchets.mjs"
 lines="$std/components/max-file-lines/check-max-file-lines.mjs"
@@ -43,13 +43,13 @@ mkdir -p "${ratchets%/*}" "${lines%/*}"
 : >"$lines"
 
 expect "policy-ratchets passes the base ref and files" 0 \
-  "$ratchets --root $root --base-ref base --files a.sh b.sh" policy-ratchets "$root" base 1 "$TMP" a.sh b.sh
+  "$ratchets --root $root --base-ref base --files a.sh b.sh" policy-ratchets "$root" base a.sh b.sh
 expect "policy-ratchets omits an empty base ref" 0 \
-  "$ratchets --root $root --files a.sh" policy-ratchets "$root" "" 1 "$TMP" a.sh
+  "$ratchets --root $root --files a.sh" policy-ratchets "$root" "" a.sh
 expect "max-file-lines omits an empty base ref" 0 \
-  "$lines --root $root --mode enforcing" max-file-lines "$root" "" 1 "$TMP"
+  "$lines --root $root --mode enforcing" max-file-lines "$root" ""
 expect "max-file-lines enforces against the base ref" 0 \
   "$lines --root $root --mode enforcing --base-ref base" \
-  max-file-lines "$root" base 1 "$TMP"
+  max-file-lines "$root" base
 
 test_harness::report

@@ -1937,10 +1937,10 @@ expect_fail_line 'row plugins/skfix/skills/held/SKILL\.md raised from 340 to 345
 skill_with_len held/SKILL.md 320
 write_baseline "$SKILL_DESC_BASELINE" 'plugins/skfix/skills/held/SKILL.md 320'
 out="$(run_fixture_with_base HEAD)"
-if ! grep -qE '^- .*(skill-description-baseline|skfix/skills/)' <<<"$out"; then
-  ok "tightening a baselined skill description and lowering its baseline row passes against the base copy"
-else
+if grep -qE '^- .*(skill-description-baseline|skfix/skills/)' <<<"$out"; then
   fail "tightening a baselined skill description and lowering its row should pass: $out"
+else
+  ok "tightening a baselined skill description and lowering its baseline row passes against the base copy"
 fi
 rm -f "$TMP/$SKILL_DESC_BASELINE"
 commit_fixture

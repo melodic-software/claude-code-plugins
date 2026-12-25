@@ -123,10 +123,7 @@ test("loadShardedBaseline catches misplaced rows, malformed rows, duplicates, an
 
 test("guardLegacyFlatBaseline reports error only when legacy file exists without env override", () => {
   withTempDir((dir) => {
-    assert.equal(
-      guardLegacyFlatBaseline(dir, "scripts/old.txt", "scripts/new", undefined),
-      null,
-    );
+    assert.equal(guardLegacyFlatBaseline(dir, "scripts/old.txt", "scripts/new", undefined), null);
     mkdirSync(join(dir, "scripts"), { recursive: true });
     writeFileSync(join(dir, "scripts/old.txt"), "", "utf8");
     assert.equal(

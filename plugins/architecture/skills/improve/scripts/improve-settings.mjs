@@ -18,6 +18,7 @@ const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
 
 import { readFileSync } from "node:fs";
 import { resolve as resolvePath } from "node:path";
+
 const { resolve: resolveConfig } = await import(_pluginUrl("lib/config-cascade.mjs").href);
 
 const schema = JSON.parse(readFileSync(_pluginPath("schemas/architecture.schema.json"), "utf8"));
@@ -30,7 +31,7 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const opts = { repo: ".", home: "docs/conventions", config: true };
+  const opts = { repo: ".", home: undefined, config: true };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--no-config") opts.config = false;
@@ -44,13 +45,22 @@ function parseArgs(argv) {
 }
 
 const opts = parseArgs(process.argv.slice(2));
-const defaults = { improve: Object.fromEntries(KEYS.map((key) => [key, improveSchema.properties[key].default])) };
+const defaults = {
+  improve: Object.fromEntries(KEYS.map((key) => [key, improveSchema.properties[key].default])),
+};
 const values = { ...defaults.improve };
 const source = Object.fromEntries(KEYS.map((key) => [key, "defaults"]));
 const errors = [];
 
 if (opts.config) {
-  const result = resolveConfig({ plugin: "architecture", projectRoot: resolvePath(opts.repo), home: opts.home, schema, defaults, userConfig: {} });
+  const result = resolveConfig({
+    plugin: "architecture",
+    projectRoot: resolvePath(opts.repo),
+    home: opts.home,
+    schema,
+    defaults,
+    userConfig: {},
+  });
   for (const key of KEYS) {
     if (result.values.improve && Object.hasOwn(result.values.improve, key)) {
       values[key] = result.values.improve[key];

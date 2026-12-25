@@ -169,7 +169,7 @@ titles into it.
 Seed: 3-stress title with long-A vowel
 ↓ (next: same vowel, different content)
 Title 2: 3-stress, long-A, different angle
-↓ (next: adjacent vowel. Long-A's left-leg neighbor is long-E)
+↓ (next: diphthong component. Long-A is short-ĕ + long-ē)
 Title 3: 3-stress, long-E, related image
 ↓ (next: same vowel, front-heavy)
 Title 4: 3-stress, long-E, front-heavy

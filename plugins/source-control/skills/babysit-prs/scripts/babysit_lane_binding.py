@@ -75,7 +75,7 @@ def _time(value: Any) -> datetime | None:
         parsed = datetime.fromisoformat(value)
     except ValueError:
         return None
-    return parsed if parsed.tzinfo is not None else None
+    return None if parsed.tzinfo is None else parsed
 
 
 def was_edited(comment: Mapping[str, Any]) -> bool:
