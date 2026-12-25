@@ -60,16 +60,15 @@ runs, because the guards' combined cost grows with that count and a row cancelle
 60-second `timeout` blocks nothing
 ([#4684](https://github.com/melodic-software/claude-code-plugins/issues/4684)).
 On the Bash tool, text inside a single-quoted span does not count, whichever spelling it
-holds, because bash substitutes nothing there. Nor does the body of a heredoc whose
-delimiter is quoted (`<<'EOF'`, `<<"EOF"`, `<<\EOF`): bash expands nothing there, and
-`block-root-delete-target` still reads such a body as commands ([with one exception](reference/root-delete-worktrees-and-text.md)), at about 1.1 ms per
-spelling, unless the whole command is one `cat`, `gh`, `git commit -F -` or `git tag -F -`
-line feeding it. For a body that gives it nothing to judge (`$(: rm)`) its 25-second
-deadline never starts, so the 16384-character
-command ceiling bounds the cost: 2.6 to 3.7 s measured. Unquoted, double-quoted and unquoted-heredoc-body substitutions still
-count. A command that names a shell, `eval`, `su`, `env`, `source`,
-`. file` or `alias`, or that has quoting the scan does not model, counts whole. PowerShell commands
-count as text, quotes included.
+holds, because bash substitutes nothing there. Nor does a quoted-delimiter heredoc body
+(`<<'EOF'`, `<<"EOF"`, `<<\EOF`) classified as non-shell (`data`, `text`, `config`, or a
+Python/Node `program`) by `quoted-text.jq` ([details](reference/root-delete-worktrees-and-text.md)):
+data bodies (`cat`/`tee` to a plain literal file) are excluded from the 16384-character shell
+ceiling and substitution count, Python/Node programs pass up to 65536 characters, GitHub-post
+guards inspect bodies up to 131072 characters, and shell-fed bodies stay under 16384 characters.
+Unquoted, double-quoted and unquoted-heredoc-body substitutions still count. A command that
+names a shell, `eval`, `su`, `env`, `source`, `. file` or `alias`, or that has quoting the
+scan does not model, counts whole. PowerShell commands count as text, quotes included.
 It also tokenizes the event's command once and hands every guard that parses it
 the same segments. One exception to "every guard still runs": on the Bash/PowerShell
 row, a command longer than `MAX_COMMAND_LEN` (16384 characters, passed to the dispatcher

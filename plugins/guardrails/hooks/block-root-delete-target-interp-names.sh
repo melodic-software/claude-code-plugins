@@ -20,9 +20,21 @@ RDT_NM_AS=$'import[^\n;]*[^A-Za-z0-9_](system|popen|run|call|Popen|check_[a-z]+|
 
 RDT_NM_FEED='((^|[^A-Za-z0-9_])(input[[:space:]]*=|(communicate|execvp?e?|execlp?e?|(posix_)?spawn[a-z]*|create_subprocess_[a-z]+)[[:space:]]*\())(.*)$'
 
-# shellcheck disable=SC2034,SC2154 # false-positive: rdt_ix_soft is read by rdt_block and rdt_scan_body; ix_v belongs to rdt_ix_code
+# shellcheck disable=SC2034,SC2154 # false-positive: rdt_ix_soft is read by rdt_block and rdt_scan_body; ix_v and ix_k belong to rdt_ix_code
 rdt_ix_strings() {
-  local k t="$ix_m" rdt_ix_soft=1 lead=$'^([[:space:],[b]|\001s([0-9]+)\002)'
+  local k t="$ix_m" rdt_ix_soft=1 lead=$'^([[:space:],[b]|\001s([0-9]+)\002)' interp_re=""
+  local -i i
+  case "$lang" in
+    js) interp_re='(^|[^A-Za-z0-9_$])(exec|execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync|child_process|require|import)([^A-Za-z0-9_$]|$)|\.[[:space:]]*(rm|rmdir)[[:space:]]*\(' ;;
+    py) interp_re='(^|[^A-Za-z0-9_])(rmtree|unlink|rmdir|removedirs|remove|system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__|importlib|subprocess|shutil)([^A-Za-z0-9_]|$)' ;;
+    *) ;;
+  esac
+  if [[ -n "$interp_re" ]]; then
+    for ((i = 0; i < ${#ix_v[@]}; i++)); do
+      [[ ("${ix_k[i]}" == x || "${ix_k[i]}" == u) && "${ix_v[i]}" == *'${'* ]] || continue
+      rdt_ix_interp_holes "${ix_v[i]}" "$interp_re"
+    done
+  fi
   [[ "$1" == 1 ]] || rdt_ix_starts_shell || return 0
   for k in ${ix_v[@]+"${ix_v[@]}"}; do
     [[ "$k" == *'`'* || "$k" == *'$('* ]] || continue
@@ -35,6 +47,46 @@ rdt_ix_strings() {
       t="${t:${#BASH_REMATCH[0]}}"
       [[ -z "${BASH_REMATCH[2]}" ]] || rdt_text_scan "${ix_v[BASH_REMATCH[2]]}" 1 only
     done
+  done
+}
+
+rdt_ix_interp_holes() {
+  local s="$1" re="$2" rest="" expr="" ch q="" br='[{}'"'"'"\\]'
+  # shellcheck disable=SC2034 # false-positive: rdt_ix_soft is read by rdt_block
+  local -i d=0 rdt_ix_soft=0
+  while [[ "$s" == *'${'* ]]; do
+    s="${s#*'${'}"
+    expr=""
+    d=1
+    q=""
+    while [[ -n "$s" && "$d" -gt 0 ]]; do
+      # shellcheck disable=SC2295 # false-positive: $br is an intentional glob pattern stored in a variable to avoid '}' closing ${...}
+      rest="${s%%$br*}"
+      expr+="$rest"
+      s="${s:${#rest}}"
+      [[ -n "$s" ]] || break
+      ch="${s:0:1}"
+      s="${s:1}"
+      if [[ "$ch" == "\\" && -n "$q" ]]; then
+        expr+="$ch${s:0:1}"
+        s="${s:1}"
+      elif [[ -n "$q" ]]; then
+        [[ "$ch" != "$q" ]] || q=""
+        expr+="$ch"
+      elif [[ "$ch" == "'" || "$ch" == '"' ]]; then
+        q="$ch"
+        expr+="$ch"
+      elif [[ "$ch" == '{' ]]; then
+        d=$((d + 1))
+        expr+="$ch"
+      elif [[ "$ch" == '}' ]]; then
+        d=$((d - 1))
+        ((d > 0)) && expr+="$ch"
+      else
+        expr+="$ch"
+      fi
+    done
+    [[ ! "$expr" =~ $re ]] || rdt_block "interp-unplaceable" "a delete or shell call inside an interpolated string"
   done
 }
 
@@ -62,18 +114,24 @@ rdt_ix_starts_shell() {
 }
 
 rdt_ix_one_entry() {
-  local options="${RDT_IX_ARGS[1]:-}"
+  local a options="${RDT_IX_ARGS[1]:-}"
+  for a in ${RDT_IX_ARGS[@]+"${RDT_IX_ARGS[@]}"}; do
+    [[ "$a" != ...* ]] || return 1
+  done
   [[ "$lang" == js && (-z "$options" || ("$options" == '{'*'}' && "$options" != *ecursive* && "$options" != *...* && "$options" != *$'\001'* && "$options" != *'['* && "$options" != *\\*)) ]]
 }
 
 rdt_ix_value() {
-  local e="$1" v="" part op
+  local e="$1" v="" part op a dir=""
   local -i depth=$(($2 + 1))
   local name='^[A-Za-z_][A-Za-z0-9_]*$' hole='\$\{([A-Za-z_][A-Za-z0-9_]*)\}'
-  local new='^((tempfile\.)?mkdtemp|([a-z]+\.)?mkdtempSync)[[:space:]]*\([^;]*\)$'
+  local tmp='^((os|tempfile)\.)?(tmpdir|gettempdir)[[:space:]]*\([[:space:]]*\)$'
+  local py_new='^(tempfile\.)?mkdtemp[[:space:]]*\((.*)\)$'
+  local js_new='^([A-Za-z_][A-Za-z0-9_]*\.)?mkdtempSync[[:space:]]*\((.*)\)$'
+  local kw_ps='^(prefix|suffix)[[:space:]]*=(.*)$' kw_dir='^dir[[:space:]]*=(.*)$'
   local same='^((pathlib\.)?Path|str)\(([^()]*)\)$' join='^((os\.)?path\.)?join\((.*)\)$'
   local plus='^(.*[^[:space:]])[[:space:]]*([+/])([^][+/()]+)$'
-  local -a RDT_IX_ARGS=()
+  local -a RDT_IX_ARGS=() args=()
   ((depth < 8)) || return 1
   e="${e#"${e%%[![:space:]]*}"}"
   e="${e%"${e##*[![:space:]]}"}"
@@ -97,8 +155,29 @@ rdt_ix_value() {
     rdt_ix_bound "$e" || return 1
     rdt_ix_value "$RDT_IX_VAL" "$depth"
     return
-  elif [[ "$e" =~ $new ]] && rdt_ix_one_call "$e"; then
-    v=/tmp/new-temp-folder
+  elif [[ "$e" =~ $tmp ]]; then
+    v=/tmp
+  elif rdt_ix_one_call "$e" && [[ "$e" =~ $py_new ]]; then
+    rdt_ix_split "${BASH_REMATCH[2]}" 0
+    args=(${RDT_IX_ARGS[@]+"${RDT_IX_ARGS[@]}"})
+    dir=/tmp
+    for a in ${args[@]+"${args[@]}"}; do
+      if [[ "$a" =~ $kw_ps ]]; then
+        rdt_ix_value "${BASH_REMATCH[2]}" "$depth" || return 1
+        [[ "$RDT_IX_VAL" != */* && "$RDT_IX_VAL" != *\\* ]] || return 1
+      elif [[ "$a" =~ $kw_dir ]]; then
+        rdt_ix_value "${BASH_REMATCH[1]}" "$depth" || return 1
+        dir="$RDT_IX_VAL"
+      else
+        return 1
+      fi
+    done
+    rdt_ix_beside_to v "$dir" "new-temp-folder"
+  elif rdt_ix_one_call "$e" && [[ "$e" =~ $js_new ]]; then
+    rdt_ix_split "${BASH_REMATCH[2]}" 0
+    ((${#RDT_IX_ARGS[@]} >= 1)) || return 1
+    rdt_ix_value "${RDT_IX_ARGS[0]}" "$depth" || return 1
+    v="${RDT_IX_VAL}new-temp-folder"
   elif [[ "$e" =~ $same ]]; then
     rdt_ix_value "${BASH_REMATCH[3]}" "$depth"
     return
@@ -137,13 +216,16 @@ rdt_ix_beside_to() {
 }
 
 rdt_ix_bound() {
-  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list
+  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth _m="${ix_m//re.compile(/}"
   local -i check_cont=0
+  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|__dict__|globalThis|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)'
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
+  [[ ! "$_m" =~ $dyn ]] || return 1
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
   word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"
-  list="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${1}[[:space:]]*[],)}][^(=]*=([^=]|\$)|$RDT_NM_HEAD${1}${RDT_NM_TAIL}[^=]*=>|^[[:space:]]*${1}[[:space:]]*,?[[:space:]]*\$"
+  list="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${1}[[:space:]]*[],)}][^(=]*=([^=]|\$)|$RDT_NM_HEAD${1}${RDT_NM_TAIL}[^=]*=>|^[[:space:]]*(\*{1,2})?${1}[[:space:]]*(:[^=]*)?[,)]?[[:space:]]*:?[[:space:]]*\$"
+  js_meth="(^|[{,;])[[:space:]]*((async|static|public|private|protected|readonly|override|get|set)[[:space:]]+)*\\*?([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*\\(([^)]*[^A-Za-z0-9_\$.])?${1}([^A-Za-z0-9_\$][^)]*)?\\)[[:space:]]*\\{"
   while IFS= read -r raw_line; do
     if ((check_cont)) && [[ "$raw_line" == *[![:space:]]* ]]; then
       [[ ! "$raw_line" =~ $js_cont ]] || return 1
@@ -166,6 +248,8 @@ rdt_ix_bound() {
           [[ "$v" != *=* || "$v" == *mkdtemp* ]] || return 1
           [[ "$lang" != js || "$has_semi" == 1 ]] || check_cont=1
         elif [[ "$line" =~ $word || "$line" =~ $op || "$line" =~ $list ]]; then
+          return 1
+        elif [[ "$lang" == js && "$line" =~ $js_meth && ! "${BASH_REMATCH[4]}" =~ ^(if|while|switch)$ ]]; then
           return 1
         fi
       fi

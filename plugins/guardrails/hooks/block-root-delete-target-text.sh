@@ -55,11 +55,20 @@ rdt_text_lines() {
 }
 
 rdt_text_words() {
-  local re=$'(^|[;&|{`"\'=:*-]|\\$\\()[[:space:]]*((sudo|exec|command|env|then|do|else)[[:space:]]+)*(/bin/|/usr/bin/)?rm[[:space:]]+([^];&|)}`"\']*)(.*)$'
-  local t="${1//\\\"/\'}" words
+  local re=$'(^|[;&|{`"\'=:*@+-]|\\$\\()[[:space:]]*((sudo|doas|exec|command|env|timeout|nice|nohup|stdbuf|ionice|then|do|else)[[:space:]]+([^[:space:];&|)}`"\'(:]+[[:space:]]+){0,3}){0,2}(/bin/|/usr/bin/)?rm[[:space:]]+(.*)$'
+  local t="${1//\\\"/}" delim rest args
+  local -a words=()
   while [[ "$t" =~ $re ]]; do
-    t="${BASH_REMATCH[6]}"
-    read -r -a words <<<"rm ${BASH_REMATCH[5]}"
+    delim="${BASH_REMATCH[1]}"
+    rest="${BASH_REMATCH[6]}"
+    case "$delim" in
+      '"') args="${rest%%[]\;\&\|\)\}\`\"]*}" ;;
+      "'") args="${rest%%[]\;\&\|\)\}\`\']*}" ;;
+      *) args="${rest%%[]\;\&\|\)\}\`]*}" ;;
+    esac
+    t="${rest:${#args}}"
+    args="${args//[\"\']/}"
+    read -r -a words <<<"rm $args"
     rdt_text_segment "${words[@]}"
   done
 }
@@ -67,11 +76,36 @@ rdt_text_words() {
 rdt_text_segment() {
   local -a w=("$@") q=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   local -i i=0 k n=$# recursive=0
-  local name
+  local name launcher=""
   while ((i < n)); do
     name="${w[i]##*/}"
     case "$name" in
-      sudo | doas | env | command | builtin | exec | nice | nohup | time | timeout | setsid | stdbuf | ionice | busybox | xargs | '{' | '!' | -* | *=* | [0-9]*) i+=1 ;;
+      sudo | doas | env | command | builtin | exec | nice | nohup | time | timeout | setsid | stdbuf | ionice | busybox | xargs)
+        launcher="$name"
+        i+=1
+        ;;
+      '{' | '!' | *=*) i+=1 ;;
+      --)
+        i+=1
+        launcher=""
+        ;;
+      -*)
+        case "$launcher:$name" in
+          sudo:-[ugChpRTUa] | sudo:--user | sudo:--group | sudo:--chdir | sudo:--host | sudo:--prompt | sudo:--chroot | sudo:--command-timeout | sudo:--other-user | sudo:--exec-dir | \
+            doas:-u | \
+            env:-[uCS] | env:--unset | env:--chdir | env:--split-string | \
+            timeout:-[ks] | timeout:--kill-after | timeout:--signal | \
+            nice:-n | nice:--adjustment | \
+            stdbuf:-[ioe] | stdbuf:--input | stdbuf:--output | stdbuf:--error | \
+            ionice:-[cn] | ionice:--class | ionice:--classdata | \
+            xargs:-[aIdELnPs]) i+=2 ;;
+          *) i+=1 ;;
+        esac
+        ;;
+      [0-9]*)
+        [[ -n "$launcher" ]] || break
+        i+=1
+        ;;
       *) break ;;
     esac
   done

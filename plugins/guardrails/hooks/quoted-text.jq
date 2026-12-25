@@ -80,7 +80,7 @@ def from_runner:
   else . end;
 def language: .[0] // "" | kind | if is_python then "py" elif is_node then "js" else null end;
 def program:
-  if language == "py" then first_operand("^-[BbdEhiIOPqRsSuvx]*[WX]$|^--check-hash-based-pycs$"; "^-[A-Za-z]*[cm]")
+  if language == "py" then first_operand("^-[BbdEhiIOPqRsSuVvx]*[WX]$|^--check-hash-based-pycs$"; "^-[BbdEhiIOPqRsSuVvx]*[cm]")
   elif language == "js" then first_operand("^(-r|-C|--(require|import|loader|experimental-loader|conditions|input-type|env-file|title))$"; "^(-e|-p|-pe|-ep|--eval|--print)")
   else "" end;
 def reads_program: program | IN("-", "/dev/stdin", "/dev/fd/0", "/proc/self/fd/0");

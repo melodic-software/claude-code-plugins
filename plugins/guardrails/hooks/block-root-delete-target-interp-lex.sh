@@ -126,7 +126,7 @@ rdt_ix_heredocs() {
   for k in "${!rdt_hd_lang[@]}"; do
     for ((m = 0; m < ${#hdb[@]}; m++)); do
       c="${cls[m]:-s}"
-      [[ "$c" == s || "$c" == "${rdt_hd_lang[k]}" || "$c" == "${rdt_hd_lang[k]}x" ]] || continue
+      [[ "$c" == s || "$c" == "${rdt_hd_lang[k]}" || "$c" == "${rdt_hd_lang[k]}x" || ("$m" == "$k" && "$c" == t[012]) ]] || continue
       ix+=("$m")
       lg+=("${rdt_hd_lang[k]}")
       sts+=("${rdt_hd_st[k]-}")
@@ -158,7 +158,7 @@ rdt_ix_heredocs() {
     fi
     RDT_ORIGINS=(${orig[@]+"${orig[@]:0:no}"})
     c="${cls[ix[k]]:-s}"
-    [[ "$c" != *x ]] || c=1
+    [[ "$c" != *x && "$c" != t[012] ]] || c=1
     rdt_ix_code "${lg[k]}" "${bodies[k]-}" "$c"
     RDT_ORIGINS=(${orig[@]+"${orig[@]}"})
   done
