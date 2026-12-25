@@ -246,5 +246,7 @@ CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long s
 judge 2 'refused: long script running gh pr merge in merge-guard' "cat > a.sh <<'E'"$'\n'"$words"$'\ngh pr merge 1\nE\nbash a.sh'
 judge 2 'refused: YAML workflow step with ${HOME} delete' $'cat > .github/workflows/x.yml <<\'E\'\n    - run: rm -rf ${HOME}\nE'
 judge 2 'refused: package.json script with escaped "${HOME}" delete' $'cat > package.json <<\'E\'\n{"scripts":{"clean":"rm -rf \\"${HOME}\\""}}\nE'
+judge 2 'refused: Python match/case capture rebinding delete variable' $'python3 - <<\'E\'\nimport shutil\np = "build"\nmatch "/etc":\n  case p:\n    shutil.rmtree(p)\nE'
+judge 2 'refused: JS with statement shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst p = "build";\nconst o = JSON.parse("{\\"p\\":\\"/etc\\"}");\nwith (o) { fs.rmSync(p, { recursive: true }); }\nE'
 
 report

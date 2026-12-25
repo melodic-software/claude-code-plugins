@@ -220,10 +220,12 @@ rdt_ix_bound() {
   local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth _m="${ix_m//re.compile(/}"
   local -i check_cont=0
   local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|__dict__|globalThis|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)'
+  local js_with='(^|[^A-Za-z0-9_$])with[[:space:]]*\('
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
   [[ ! "$_m" =~ $dyn ]] || return 1
+  [[ "$lang" != js || ! "$_m" =~ $js_with ]] || return 1
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
-  word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
+  word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|case|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"
   list="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${1}[[:space:]]*[],)}][^(=]*=([^=]|\$)|$RDT_NM_HEAD${1}${RDT_NM_TAIL}[^=]*=>|^[[:space:]]*(\*{1,2})?${1}[[:space:]]*(:[^=]*)?[,)]?[[:space:]]*:?[[:space:]]*\$"
   js_meth="(^|[{,;])[[:space:]]*((async|static|public|private|protected|readonly|override|get|set)[[:space:]]+)*\\*?([A-Za-z_\$][A-Za-z0-9_\$]*)[[:space:]]*\\(([^)]*[^A-Za-z0-9_\$.])?${1}([^A-Za-z0-9_\$][^)]*)?\\)[[:space:]]*\\{"
