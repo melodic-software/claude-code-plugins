@@ -339,7 +339,7 @@ run_one_gate() {
       ;;
     test-plan-corpus) gate_test_plan_corpus ;;
     selector-live)
-      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|\.d/|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|\.d/|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py|references/standards\.md)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
         bash scripts/affected-tests-live.sh
       ;;
     purged-em-dashes)
