@@ -36,7 +36,7 @@ describe("detector-findings conformance gate", () => {
     const result = runConformanceGate({
       repoRoot: DEFAULT_REPO_ROOT,
       crosswalkPath: DEFAULT_CROSSWALK_DOC,
-      assembledRoot: join(DEFAULT_REPO_ROOT, ".dist/test-root"),
+      assembledRoot: process.env.PLUGIN_TEST_ASSEMBLED_ROOT || join(DEFAULT_REPO_ROOT, ".dist/test-root"),
       discover: false,
     });
     assert.deepEqual(result.errors, []);
@@ -141,6 +141,33 @@ describe("detector-findings conformance gate", () => {
       expectedCellSubstrings: ["a|b", "a\\\\|b"],
     });
     assert.deepEqual(errors, []);
+  });
+
+  test("rejects renamed Findings table headers even when column count is 7", () => {
+    const renamed = sampleDoc().replace("| Confidence |", "| Certainty |");
+    const errors = validateFindingsFile({
+      text: renamed,
+      expectedBranch: QUOTE_BRANCH,
+      crosswalk,
+      producerId: "test-header",
+    });
+    assert.ok(errors.some((e) => e.includes("Findings table header")), errors.join("\n"));
+  });
+
+  test("rejects an invalid duplicate row even when a later row at the same location is valid", () => {
+    const errors = validateFindingsFile({
+      text: sampleDoc({
+        rows: [
+          "| 1 | SUGGESTION | low | docs/a.md:1 | ai-slop:audit | ai-slop/audit/rule-chatbot-artifacts: dup | fix |",
+          "| 2 | IMPORTANT | high | docs/a.md:1 | ai-slop:audit | ai-slop/audit/rule-chatbot-artifacts: dup | fix |",
+        ],
+      }),
+      expectedBranch: QUOTE_BRANCH,
+      crosswalk,
+      producerId: "test-dup",
+    });
+    assert.ok(errors.some((e) => e.includes("invalid Confidence")), errors.join("\n"));
+    assert.ok(errors.some((e) => e.includes('crosswalk requires "IMPORTANT"')), errors.join("\n"));
   });
 
   test("reports a newly added scripted producer that lacks a conformance fixture", () => {

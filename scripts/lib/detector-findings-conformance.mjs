@@ -12,6 +12,7 @@ export const QUOTE_BRANCH = '"quoted/branch';
 
 const PRODUCER_MARKER = "type: review-findings";
 const VALID_TIERS = new Set(["CRITICAL", "IMPORTANT", "SUGGESTION"]);
+const REQUIRED_HEADERS = ["Rank", "Tier", "Confidence", "Location", "Surface(s)", "Finding", "Action"];
 const RULE_ID_RE = /^([a-z0-9-]+\/[a-z0-9-]+\/rule-[a-z0-9-]+)(?:[:\s]|$)/;
 const SKIP_DIRS = new Set(["evals", "fixtures", "samples", "node_modules", ".git"]);
 const SCRIPT_EXTS = new Set([".sh", ".awk", ".py", ".mjs", ".js", ".cjs", ".ts", ".ps1"]);
@@ -85,10 +86,10 @@ export function discoverScriptedProducers(repoRoot) {
   return [...found].sort(cmp);
 }
 
-function extractRawTableRows(text) {
+function extractFindingsTable(text) {
+  let header = null;
   const rows = [];
   let inFindings = false;
-  let sawHeader = false;
   for (const rawLine of text.split(/\r?\n/)) {
     const trimmed = rawLine.trim();
     if (/^##\s+Findings\s*$/.test(trimmed)) {
@@ -97,14 +98,40 @@ function extractRawTableRows(text) {
     }
     if (inFindings && /^##\s+/.test(trimmed)) break;
     if (!inFindings || !trimmed.startsWith("|")) continue;
-    if (!sawHeader) {
-      sawHeader = true;
+    const cols = cells(trimmed);
+    if (!header) {
+      header = cols.map((c) => c.trim());
       continue;
     }
-    const cols = cells(trimmed);
     if (!cols.every((c) => /^:?-+:?$/.test(c.trim()))) rows.push({ line: trimmed, cols });
   }
-  return rows;
+  return { header, rows };
+}
+
+function validateRawTable(table, crosswalk, producerId) {
+  const errors = [];
+  if (!table.header) return [`${producerId}: missing Findings table header`];
+  const badHeaders =
+    table.header.length !== REQUIRED_HEADERS.length ||
+    REQUIRED_HEADERS.some((want, i) => table.header[i] !== want);
+  if (badHeaders) {
+    errors.push(`${producerId}: Findings table header ${JSON.stringify(table.header)} does not match required ${JSON.stringify(REQUIRED_HEADERS)}`);
+    return errors;
+  }
+  for (const [idx, raw] of table.rows.entries()) {
+    if (raw.cols.length !== REQUIRED_HEADERS.length) {
+      errors.push(`${producerId}: table row ${idx + 1} parsed to ${raw.cols.length} columns (expected 7): ${raw.line}`);
+      continue;
+    }
+    const rowObj = {
+      tier: raw.cols[1].trim(),
+      confidence: raw.cols[2].trim(),
+      location: raw.cols[3].trim(),
+      finding: raw.cols[5],
+    };
+    errors.push(...validateMergeRow(rowObj, idx, crosswalk, producerId));
+  }
+  return errors;
 }
 
 function validateMergeRow(row, idx, crosswalk, producerId) {
@@ -165,11 +192,7 @@ export function validateFindingsFile({ text, expectedBranch, crosswalk, producer
   if (fm.branch !== expectedBranch) {
     errors.push(`${producerId}: frontmatter branch round-trip mismatch: got ${JSON.stringify(fm.branch)}, expected ${JSON.stringify(expectedBranch)}`);
   }
-  for (const [idx, raw] of extractRawTableRows(text).entries()) {
-    if (raw.cols.length !== 7) {
-      errors.push(`${producerId}: table row ${idx + 1} parsed to ${raw.cols.length} columns (expected 7): ${raw.line}`);
-    }
-  }
+  errors.push(...validateRawTable(extractFindingsTable(text), crosswalk, producerId));
   const stage = mkdtempSync(join(tmpdir(), "df-conformance-parse-"));
   try {
     writeFileSync(join(stage, "findings.md"), text, "utf8");
@@ -204,9 +227,9 @@ function gitInit(dir, branch) {
 }
 
 function resolveScript(assembledRoot, repoRoot, relPath) {
-  const assembled = assembledRoot ? join(assembledRoot, relPath) : null;
+  const assembled = assembledRoot ? resolve(repoRoot, assembledRoot, relPath) : null;
   if (assembled && existsSync(assembled)) return assembled;
-  return join(repoRoot, relPath);
+  return resolve(repoRoot, relPath);
 }
 
 export const PRODUCER_FIXTURES = {
