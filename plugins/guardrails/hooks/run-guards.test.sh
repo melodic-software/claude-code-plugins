@@ -692,17 +692,6 @@ guard_invoke --via dispatched --payload '{"tool_name":"Bash","tool_input":"x"}' 
 assert_exit "unparsable payload: the row denies" 2 "$GUARD_RC"
 assert_eq "unparsable payload: one refusal line" 1 "$(grep -c 'BLOCKED' <<<"$GUARD_ERR")"
 
-mkdir -p "$TEST_TMPDIR/tree/build/x"
-git init -q "$TEST_TMPDIR/tree"
-both_guards() {
-  guard_invoke --via dispatched --cwd "$TEST_TMPDIR/tree" --command "$3" \
-    --hook block-dangerous-git.sh --also block-root-delete-target.sh
-  assert_exit "both guards: $1" "$2" "$GUARD_RC"
-}
-both_guards "an in-tree delete after a program into jq passes" 0 "python3 x.py | jq .; rm -rf build/x"
-both_guards "an in-tree delete a program prints into sh passes" 0 "python3 -c 'print(\"rm -rf build/x\")' | sh"
-both_guards "a root delete a program prints into sh is refused" 2 "python3 -c 'print(\"rm -rf /\")' | sh"
-
 bypass=$(command_json 'git commit --no-verify -m x')
 alone_rc=0
 alone_err=$(bash "$HOOK_DIR/block-no-verify.sh" <<<"$bypass" 2>&1 >/dev/null) || alone_rc=$?

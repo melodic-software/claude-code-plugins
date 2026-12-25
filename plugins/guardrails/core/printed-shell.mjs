@@ -7,6 +7,7 @@ const SINK_RE = /\|([\s\S]*[^A-Za-z0-9_])?(sh|bash|zsh|dash|ksh|mksh|source|\.)(
 const ASSIGN_RE = /^([A-Za-z_][A-Za-z0-9_]*)(\+?)=([\s\S]*)$/;
 const DECLARERS = new Set(["export", "declare", "typeset", "readonly", "local"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "dash", "ksh", "mksh"]);
+const SHELL_VALUE_OPTS = new Set(["-o", "+o", "-O", "+O", "--rcfile", "--init-file"]);
 const SKIPPED_WORD_RE = /^([&!{]|if|while|until|do|then|else|elif)$/;
 const LAUNCHERS = new Set([
   ..."builtin time exec nohup sudo doas env nice timeout rtk".split(" "),
@@ -80,18 +81,21 @@ export function noteLiterals(vars, words) {
 
 export const decodeEscapes = (text) => decodeAnsiC(text.replace(/\\0([0-7]{1,3})/g, "\\$1"));
 
+function formatPiece(piece, nextArg) {
+  if (piece === "%%") return "%";
+  if (piece === "%s") return nextArg();
+  if (piece === "%b") return decodeEscapes(nextArg());
+  return decodeAnsiC(piece);
+}
+
 function formatPrintf(format, args) {
   const pieces = format.split(/(%[sb%])/);
   const takesArg = pieces.some((p) => p === "%s" || p === "%b");
   let out = "";
   let next = 0;
+  const nextArg = () => args[next++] ?? "";
   do {
-    for (const p of pieces) {
-      if (p === "%%") out += "%";
-      else if (p === "%s") out += args[next++] ?? "";
-      else if (p === "%b") out += decodeEscapes(args[next++] ?? "");
-      else out += decodeAnsiC(p);
-    }
+    for (const p of pieces) out += formatPiece(p, nextArg);
   } while (takesArg && next < args.length);
   return out;
 }
@@ -108,18 +112,15 @@ function printedPrintf(words) {
 function printedPrint(words) {
   let i = 0;
   let joiner = " ";
-  for (; i < words.length && words[i].startsWith("-"); i += 1) {
+  while (/^-[A-Za-z]+[0-9]*$/.test(words[i] ?? "")) {
     const w = words[i];
-    if (w === "-" || w === "--") {
-      i += 1;
-      break;
-    }
-    if (!/^-[A-Za-z]+[0-9]*$/.test(w)) break;
+    i += 1;
     if (/[vszS]/.test(w)) return null;
-    if (w.includes("f")) return printedPrintf(["--", ...words.slice(i + 1)]);
+    if (w.includes("f")) return printedPrintf(["--", ...words.slice(i)]);
     if (/[lNcCaA]/.test(w)) joiner = "\n";
-    if (/[uCx]$/.test(w) && i + 1 < words.length) i += 1;
+    if (/[uCx]$/.test(w)) i += 1;
   }
+  if (words[i] === "-" || words[i] === "--") i += 1;
   return { text: words.slice(i).join(joiner), escapes: true };
 }
 
@@ -140,43 +141,56 @@ function printedFeed(head, words, vars) {
   return read ? { ...raw, expanded: read } : raw;
 }
 
+function skipCommandOptions(words, from) {
+  let i = from;
+  while (words[i]?.startsWith("-")) {
+    if (/^-[A-Za-z]*[vV][A-Za-z]*$/.test(words[i])) return null;
+    i += 1;
+    if (words[i - 1] === "--") break;
+  }
+  return i;
+}
+
+const isLauncherOption = (base, word) =>
+  word.startsWith("-") || (base === "timeout" && /^[0-9]+(\.[0-9]+)?[smhd]?$/.test(word));
+
+function skipLauncherOptions(base, words, from) {
+  let i = from;
+  for (; i < words.length; i += 1) {
+    if (words[i] === "--") return i + 1;
+    if (LAUNCHER_VALUE_OPTS[base]?.has(words[i])) i += 1;
+    else if (!isLauncherOption(base, words[i])) break;
+  }
+  return i;
+}
+
+function skipLauncher(words, at) {
+  const base = basename(words[at]);
+  if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[at]) || SKIPPED_WORD_RE.test(base)) return at + 1;
+  if (base === "command") return skipCommandOptions(words, at + 1) ?? at;
+  return LAUNCHERS.has(base) ? skipLauncherOptions(base, words, at + 1) : at;
+}
+
 export function unwrapLaunchers(words) {
   let i = 0;
   while (i < words.length) {
-    if (/^[A-Za-z_][A-Za-z0-9_]*=/.test(words[i])) {
-      i += 1;
-      continue;
-    }
-    const base = basename(words[i]);
-    if (SKIPPED_WORD_RE.test(base)) {
-      i += 1;
-    } else if (base === "command") {
-      let j = i + 1;
-      while (j < words.length && words[j].startsWith("-")) {
-        if (/^-[A-Za-z]*[vV][A-Za-z]*$/.test(words[j])) return words.slice(i);
-        j += 1;
-        if (words[j - 1] === "--") break;
-      }
-      i = j;
-    } else if (LAUNCHERS.has(base)) {
-      for (i += 1; i < words.length; i += 1) {
-        if (words[i] === "--") {
-          i += 1;
-          break;
-        }
-        if (LAUNCHER_VALUE_OPTS[base]?.has(words[i])) i += 1;
-        else if (
-          !words[i].startsWith("-") &&
-          !(base === "timeout" && /^[0-9]+(\.[0-9]+)?[smhd]?$/.test(words[i]))
-        ) {
-          break;
-        }
-      }
-    } else {
-      break;
-    }
+    const next = skipLauncher(words, i);
+    if (next === i) break;
+    i = next;
   }
   return words.slice(i);
+}
+
+function shellArgsReadStdin(words) {
+  let i = 1;
+  while (/^[-+]./s.test(words[i] ?? "") && words[i] !== "--") {
+    const flags = /^-[A-Za-z]+$/.test(words[i]) ? words[i] : "";
+    if (flags.includes("c")) return false;
+    if (flags.includes("s")) return true;
+    i += SHELL_VALUE_OPTS.has(words[i]) ? 2 : 1;
+  }
+  if (words[i] === "-" || words[i] === "--") i += 1;
+  return i >= words.length || STDIN_PATHS.has(words[i]);
 }
 
 export function shellReadsStdin(words) {
@@ -186,72 +200,67 @@ export function shellReadsStdin(words) {
     .toLowerCase()
     .replace(/\.exe$/, "");
   if (base === "source" || base === ".") return STDIN_PATHS.has(words[1]);
-  if (!SHELLS.has(base)) return false;
-  let i = 1;
-  for (; i < words.length; i += 1) {
-    const w = words[i];
-    if (w === "--" || w === "-") {
-      i += 1;
-      break;
-    }
-    if (["-o", "+o", "-O", "+O", "--rcfile", "--init-file"].includes(w)) {
-      i += 1;
-    } else if (/^[-+]./s.test(w)) {
-      if (/^-[A-Za-z]+$/.test(w)) {
-        if (w.includes("c")) return false;
-        if (w.includes("s")) return true;
-      }
-    } else {
-      break;
-    }
-  }
-  return i >= words.length || STDIN_PATHS.has(words[i]);
+  return SHELLS.has(base) && shellArgsReadStdin(words);
+}
+
+const endsOptions = (word) => word === "-" || word === "--" || !word.startsWith("-");
+
+function programRun(code, words, optionsEnd) {
+  const operand = words[optionsEnd] ?? "-";
+  const readsStdin =
+    operand === "-" ||
+    operand === "/dev/stdin" ||
+    (operand === "--" && optionsEnd + 1 >= words.length);
+  return { code, stdin: code.length === 0 && readsStdin };
 }
 
 function nodeCode(words) {
   const code = [];
-  for (let k = 1; k < words.length; k += 1) {
+  let k = 1;
+  for (; k < words.length && !endsOptions(words[k]); k += 1) {
     const w = words[k];
-    if (w === "-") break;
-    if (w === "--") return { code, stdin: code.length === 0 && k + 1 >= words.length };
     if (/^(-e|-p|-pe|-ep|--eval|--print)$/.test(w)) code.push(words[++k] ?? "");
     else if (/^--(eval|print)=/.test(w)) code.push(w.slice(w.indexOf("=") + 1));
     else if (w === "-r" || w === "-C" || LONG_VALUE_OPTS.js.has(w)) k += 1;
-    else if (!w.startsWith("-")) {
-      return { code, stdin: code.length === 0 && w === "/dev/stdin" };
-    }
   }
-  return { code, stdin: code.length === 0 };
+  return programRun(code, words, k);
+}
+
+function flagKind(lang, flag) {
+  if (CODE_FLAGS[lang].includes(flag)) return "code";
+  if (lang === "py" && flag === "m") return "module";
+  if (VALUE_FLAGS[lang].includes(flag)) return "value";
+  return REST_FLAGS[lang].includes(flag) ? "rest" : "";
+}
+
+function readCluster(lang, word) {
+  for (let j = 1; j < word.length; j += 1) {
+    const kind = flagKind(lang, word[j]);
+    const rest = word.slice(j + 1);
+    if (kind === "rest") return null;
+    if (kind) return { kind, rest };
+    if (lang === "pl" && /[l0]/.test(word[j])) j += /^(x[0-9A-Fa-f]*|[0-7]*)/.exec(rest)[0].length;
+  }
+  return null;
+}
+
+function readOption(lang, word) {
+  if (!word.startsWith("--")) return readCluster(lang, word);
+  return LONG_VALUE_OPTS[lang].has(word) ? { kind: "value", rest: "" } : null;
 }
 
 function clusterCode(lang, words) {
   const code = [];
-  for (let k = 1; k < words.length; k += 1) {
-    const w = words[k];
-    if (w === "-") break;
-    if (w === "--") return { code, stdin: code.length === 0 && k + 1 >= words.length };
-    if (!w.startsWith("-")) return { code, stdin: code.length === 0 && w === "/dev/stdin" };
-    if (w.startsWith("--")) {
-      if (LONG_VALUE_OPTS[lang].has(w)) k += 1;
-      continue;
-    }
-    for (let j = 1; j < w.length; j += 1) {
-      const rest = w.slice(j + 1);
-      if (CODE_FLAGS[lang].includes(w[j])) {
-        code.push(rest || (words[++k] ?? ""));
-        if (lang === "py") return { code, stdin: false };
-        break;
-      }
-      if (lang === "py" && w[j] === "m") return { code, stdin: false };
-      if (VALUE_FLAGS[lang].includes(w[j])) {
-        if (!rest) k += 1;
-        break;
-      }
-      if (REST_FLAGS[lang].includes(w[j])) break;
-      if (lang === "pl" && /[l0]/.test(w[j])) j += /^(x[0-9A-Fa-f]*|[0-7]*)/.exec(rest)[0].length;
-    }
+  let k = 1;
+  for (; k < words.length && !endsOptions(words[k]); k += 1) {
+    const option = readOption(lang, words[k]);
+    if (!option) continue;
+    if (option.kind === "module") return { code, stdin: false };
+    if (option.kind === "code") code.push(option.rest || words[k + 1] || "");
+    if (lang === "py" && code.length > 0) break;
+    if (!option.rest) k += 1;
   }
-  return { code, stdin: code.length === 0 };
+  return programRun(code, words, k);
 }
 
 const stdinRedirect = (redirs) =>
@@ -261,25 +270,30 @@ const isHeredoc = (redir) => redir?.op === "<<" || redir?.op === "<<-";
 
 export const readsRedirectedStdin = (redirs) => stdinRedirect(redirs) !== null;
 
-export function printedOutput(words, redirs, vars) {
-  if (words.length === 0) return null;
-  if (redirs.some((r) => r.op.startsWith(">") && (r.fd || "1") === "1")) return null;
-  const head = basename(words[0]);
-  const stdin = stdinRedirect(redirs);
-  if (head === "echo" || head === "print" || head === "printf") {
-    return printedFeed(head, words.slice(1), vars);
-  }
-  if (head === "cat") {
-    if (words.slice(1).some((w) => w !== "-")) return null;
-    if (isHeredoc(stdin)) return { heredoc: "sh" };
-    return stdin?.op === "<<<" ? { text: stdin.text } : null;
-  }
-  const lang = INTERPRETERS.find(([re]) => re.test(head))?.[1];
-  if (!lang) return null;
+function catOutput(words, stdin) {
+  if (words.slice(1).some((w) => w !== "-")) return null;
+  if (isHeredoc(stdin)) return { heredoc: "sh" };
+  return stdin?.op === "<<<" ? { text: stdin.text } : null;
+}
+
+function programOutput(lang, words, stdin) {
   const run = lang === "js" ? nodeCode(words) : clusterCode(lang, words);
   if (run.stdin && isHeredoc(stdin)) return { heredoc: lang };
   if (run.stdin && stdin?.op === "<<<") run.code.push(stdin.text);
   return run.code.length > 0 ? { lang, code: run.code.join("\n") } : null;
+}
+
+export function printedOutput(words, redirs, vars) {
+  if (words.length === 0) return null;
+  if (redirs.some((r) => r.op.startsWith(">") && (r.fd || "1") === "1")) return null;
+  const head = basename(words[0]);
+  if (head === "echo" || head === "print" || head === "printf") {
+    return printedFeed(head, words.slice(1), vars);
+  }
+  const stdin = stdinRedirect(redirs);
+  if (head === "cat") return catOutput(words, stdin);
+  const lang = INTERPRETERS.find(([re]) => re.test(head))?.[1];
+  return lang ? programOutput(lang, words, stdin) : null;
 }
 
 function readUntil(code, from, close) {
@@ -288,40 +302,58 @@ function readUntil(code, from, close) {
   return { raw: code.slice(from, i), next: i + close.length };
 }
 
+function openPythonString(code, at, before) {
+  const quote = code[at];
+  const prefix = /(?:^|[^A-Za-z0-9_])([rRbBuUfF]{1,2})$/.exec(before)?.[1] ?? "";
+  const triple = quote.repeat(3);
+  const close = code.startsWith(triple, at) ? triple : quote;
+  return { close, from: at + close.length, raw: /r/i.test(prefix), braces: /f/i.test(prefix) };
+}
+
+function quoteOperator(lang, code, at, before) {
+  const start = code.slice(at, at + 3);
+  if (lang === "rb") return /^%[xqQwWiI]?([([{<])/.exec(start);
+  if (lang !== "pl" || /[A-Za-z0-9_$@%&>:]$/.test(before)) return null;
+  return /^q[qwx]?([([{</|!~])/.exec(start);
+}
+
 function openString(lang, code, at) {
   const ch = code[at];
   const before = code.slice(Math.max(0, at - 3), at);
-  if (lang === "py" && (ch === "'" || ch === '"')) {
-    const prefix = /(?:^|[^A-Za-z0-9_])([rRbBuUfF]{1,2})$/.exec(before)?.[1] ?? "";
-    const triple = ch.repeat(3);
-    const close = code.startsWith(triple, at) ? triple : ch;
-    return { close, from: at + close.length, raw: /r/i.test(prefix), braces: /f/i.test(prefix) };
-  }
-  if (ch === "'" || ch === '"' || (ch === "`" && lang !== "py")) return { close: ch, from: at + 1 };
-  const quoted =
-    lang === "rb" && ch === "%"
-      ? /^%[xqQwWiI]?([([{<])/.exec(code.slice(at, at + 3))
-      : lang === "pl" && ch === "q" && !/[A-Za-z0-9_$@%&>:]$/.test(before)
-        ? /^q[qwx]?([([{</|!~])/.exec(code.slice(at, at + 3))
-        : null;
+  const isQuote = ch === "'" || ch === '"';
+  if (lang === "py") return isQuote ? openPythonString(code, at, before) : null;
+  if (isQuote || ch === "`") return { close: ch, from: at + 1 };
+  const quoted = quoteOperator(lang, code, at, before);
   if (!quoted) return null;
   return { close: CLOSING[quoted[1]] ?? quoted[1], from: at + quoted[0].length };
+}
+
+function endAfter(code, close, from) {
+  const end = code.indexOf(close, from);
+  return end < 0 ? code.length : end + close.length;
+}
+
+function skipComment(lang, code, at) {
+  if (lang === "js") {
+    if (code.startsWith("//", at)) return endAfter(code, "\n", at);
+    return code.startsWith("/*", at) ? endAfter(code, "*/", at + 2) : at;
+  }
+  const isComment = code[at] === "#" && !(lang === "pl" && code[at - 1] === "$");
+  return isComment ? endAfter(code, "\n", at) : at;
+}
+
+function stringValue(open, body) {
+  const value = open.raw ? body : decodeEscapes(body.replaceAll("\\\n", ""));
+  return open.braces ? value.replaceAll("{", "${") : value;
 }
 
 export function programStrings(lang, code) {
   const strings = [];
   let i = 0;
   while (i < code.length) {
-    const lineComment =
-      lang === "js" ? code.startsWith("//", i) : code[i] === "#" && !(lang === "pl" && code[i - 1] === "$");
-    if (lineComment) {
-      const end = code.indexOf("\n", i);
-      i = end < 0 ? code.length : end + 1;
-      continue;
-    }
-    if (lang === "js" && code.startsWith("/*", i)) {
-      const end = code.indexOf("*/", i + 2);
-      i = end < 0 ? code.length : end + 2;
+    const afterComment = skipComment(lang, code, i);
+    if (afterComment > i) {
+      i = afterComment;
       continue;
     }
     const open = openString(lang, code, i);
@@ -330,30 +362,24 @@ export function programStrings(lang, code) {
       continue;
     }
     const { raw, next } = readUntil(code, open.from, open.close);
-    let value = open.raw ? raw : decodeEscapes(raw.replaceAll("\\\n", ""));
-    if (open.braces) value = value.replaceAll("{", "${");
-    strings.push(value);
+    strings.push(stringValue(open, raw));
     i = next;
   }
   return strings;
 }
 
 export function judgeProgramStrings(lang, code, { wanted, parses, judge }) {
-  let seen = 0;
-  for (const value of programStrings(lang, code)) {
-    if (!/\s/.test(value) || !wanted(value)) continue;
-    seen += 1;
-    if (seen > MAX_STRINGS) return false;
-    if (parses(value)) {
-      judge(value);
-      continue;
-    }
-    if (!value.includes("\n")) continue;
-    for (const line of value.split("\n").filter(wanted)) {
-      seen += 1;
-      if (seen > MAX_STRINGS) return false;
-      if (parses(line)) judge(line);
-    }
+  let left = MAX_STRINGS;
+  const judgeIfParsed = (text) => {
+    left -= 1;
+    const parsed = left >= 0 && parses(text);
+    if (parsed) judge(text);
+    return parsed;
+  };
+  const texts = programStrings(lang, code).filter((text) => /\s/.test(text) && wanted(text));
+  for (const text of texts) {
+    if (judgeIfParsed(text) || !text.includes("\n")) continue;
+    for (const line of text.split("\n").filter(wanted)) judgeIfParsed(line);
   }
-  return true;
+  return left >= 0;
 }

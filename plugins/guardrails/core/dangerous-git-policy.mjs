@@ -338,6 +338,15 @@ function evaluatePrintedFeed(ctx, feed, heredocs) {
   }
 }
 
+function evaluatePrintedHeredocs(ctx, kinds, bodies) {
+  for (const kind of kinds) {
+    for (const body of bodies) {
+      if (kind === "sh") evaluatePrintedText(ctx, body);
+      else evaluatePrintedCode(ctx, kind, body);
+    }
+  }
+}
+
 function evaluatePrintedSegments(ctx, parsed, meta) {
   const savedVars = ctx.printedVars;
   ctx.printedVars = new Map(savedVars);
@@ -352,12 +361,7 @@ function evaluatePrintedSegments(ctx, parsed, meta) {
     evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
     if (fed && !ctx.hardStop && shellReadsStdin(words)) evaluatePrintedFeed(ctx, fed, heredocs);
   }
-  for (const kind of heredocs) {
-    for (const body of parsed.heredocs ?? []) {
-      if (kind === "sh") evaluatePrintedText(ctx, body);
-      else evaluatePrintedCode(ctx, kind, body);
-    }
-  }
+  evaluatePrintedHeredocs(ctx, heredocs, parsed.heredocs ?? []);
   ctx.printedVars = savedVars;
 }
 
