@@ -52,7 +52,7 @@ hook::bash_binding() {
   HOOK_BIND_KIND=""
   HOOK_BIND_VALUES=()
   HOOK_BIND_IF_FAILED=()
-  local __hb_out __hb_sh __hb_x
+  local __hb_out __hb_sh __hb_x __hb_unknown=0
   local -a __hb_to=()
   [[ "$1" == *'$'[A-Za-z_\{0-9\$]* ]] || return 1
   hook::_bps_find_shfmt || return 1
@@ -69,7 +69,7 @@ hook::bash_binding() {
   while IFS= read -r __hb_x; do
     if [[ "$__hb_x" == '!'* ]] && ! type -P -- "${__hb_x#!}" >/dev/null; then
       [[ "${3-}" == writes ]] || return 1
-      __hb_out=$'literal\n\x03'
+      __hb_unknown=1
     fi
     HOOK_BIND_IF_FAILED+=("${__hb_x#=}")
     [[ "$__hb_x" != '!'* ]] || unset 'HOOK_BIND_IF_FAILED[-1]'
@@ -79,6 +79,7 @@ hook::bash_binding() {
   # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
   HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
+  ((__hb_unknown)) && HOOK_BIND_VALUES+=($'\x03')
   ((${#HOOK_BIND_VALUES[@]} > 0))
 }
 

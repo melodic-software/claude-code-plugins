@@ -417,9 +417,9 @@ path_kind_to() {
     return 0
   fi
   if ! cd_resolve_to p "$p"; then
-    if [[ "$lc" =~ (^|/)hooks(/|$) || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
+    if [[ "$lc" =~ (^|/)\.git/hooks(/|$) || "$lc" =~ (^|/)\.(githooks|husky)(/|$) || "$lc" =~ (^|/)hooks(/|$) || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
       _pk=hooks
-    elif [[ "$lc" =~ (^|/)config(\.worktree)?$ ]]; then
+    elif [[ "$lc" =~ (^|/)\.git/(worktrees/[^/]+/)?config(\.worktree)?$ || "$lc" =~ (^|/)\.?gitconfig$ || "$lc" =~ (^|/)\.config/git/config$ || "$lc" =~ (^|/)config(\.worktree)?$ ]]; then
       _pk=config
     fi
     return 0
@@ -765,7 +765,7 @@ file_write_check() {
         ((i++))
       done
       case "$kind" in
-        '' | home) cd_track "$HOME" ;;
+        '' | home | '$HOME' | '${HOME}') cd_track "$HOME" ;;
         unknown) CD_PREFIX="$CD_UNKNOWN" ;;
         *)
           if [[ "$kind" == *'$'* ]]; then

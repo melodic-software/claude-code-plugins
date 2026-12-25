@@ -166,7 +166,7 @@ scratch_dir_to() {
 
 BNV_SHELL_SET_RE='^(STATUS|PIPESTATUS|ARGV|ARGC|LINES|COLUMNS|ERRNO|ERRNOS|GID|EGID|USERNAME|MATCH|MBEGIN|MEND|PROMPT.*|PS[0-9]|TTY.*|TRY_.*|ZSH.*)$'
 
-BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])ln[[:space:]]|[[:space:]]--(bare|mirror)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
+BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])(ln|mv)[[:space:]]|[[:space:]]--(bare|mirror)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
 
 declare -gA BNV_KNOWN=() BNV_KNOWN_SET=()
 BNV_LAST_SET_COUNT=0
