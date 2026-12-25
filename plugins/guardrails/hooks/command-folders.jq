@@ -236,14 +236,26 @@ def stays_in_folder($w): .[:length - ($w | length)] as $before | ($before[0] // 
     or ($name == "env" and all($before[1:][]; text | (startswith("-") or relocates) | not));
 
 def mover($by; $from; $to): change(.moves += [{by: $by, from: $from, to: $to}] | .moves |= unique);
-def target_of($now): . as $a
-  | ([range(0; length) | select($a[.] | text | test("^(-[A-Za-z]*t|--target-directory)$"))][0]) as $t
-  | ([range(0; length) | select($a[.] | text | startswith("--target-directory="))][0]) as $l
-  | ([$a[range(0; length)]] | operands) as $o
-  | if $t != null then {to: ($a[$t + 1] // {} | paths($now)), from: [$o[] | select(. != $a[$t + 1])]}
-    elif $l != null then {to: null, from: $o}
-    else {to: ($o[-1] // {} | paths($now)), from: $o[:-1]} end
-  | .from |= (map(if globs then [null] else paths($now) // [null] end) | add // [] | all_strings);
+def target_of($now; $name): . as $a
+  | (reduce $a[] as $w ({ok: true, rest: false, seen_op: false, ops: []};
+      if .ok | not then .
+      elif .rest then .ops += [$w]
+      elif ($w | text) == "--" then .rest = true
+      elif ($w | static | not) then
+        if ($w | globs | not) and all($w.Parts[]?; .Type | IN("Lit", "SglQuoted", "DblQuoted")) and (($w | word_values($now)) as $v | $v != null and ($v | length) > 0 and all($v[]; startswith("-") | not))
+        then .seen_op = true | .ops += [$w]
+        else .ok = false end
+      else
+        ($w | text) as $t
+        | if ($t | startswith("-")) and $t != "-" then
+            if .seen_op then .ok = false
+            elif (($name | IN("mv", "cp", "ln", "install")) and (($t | test("^-[afHiLnpPrRsuvxT]+$")) or ($t | IN("--force", "--interactive", "--no-clobber", "--verbose", "--recursive", "--archive", "--update", "--symbolic", "--no-target-directory", "--preserve", "--dereference", "--no-dereference", "--one-file-system", "--strip"))))
+              or ($name == "rsync" and (($t | test("^-[aHiLnpPrRsuvx]+$")) or ($t | IN("--verbose", "--recursive", "--archive", "--update", "--remove-source-files", "--one-file-system")))) then .
+            else .ok = false end
+          else .seen_op = true | .ops += [$w] end
+      end)) as $st
+  | if ($st.ok | not) or ($st.ops | length) < 2 then {to: null, from: null}
+    else {to: ($st.ops[-1] | paths($now)), from: ($st.ops[:-1] | map(if globs then [null] else paths($now) // [null] end) | add // [] | all_strings)} end;
 
 def stmt($s):
 def stmts($l): reduce $l[]? as $s (.; stmt($s));
@@ -305,14 +317,14 @@ def run($c; $a):
       if ($a[:($a | length) - ($w | length)] | any(.[]; base_name | IN("find", "xargs", "parallel"))) then
         mover($name; null; null) | change(drop_writes | .wrote = union(.wrote; ["*"]) | if $name == "mv" then .gone = union(.gone; ["*"]) else . end)
       else
-        ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
+        ask_words($r | operands) | ($r | target_of($now; $name)) as $m | mover($name; $m.from; $m.to)
         | change(drop_writes | if $name == "mv" then .gone = union(.gone; $m.from | places) else . end)
       end
     elif $name | IN("cp", "install", "rsync") then
       if ($a[:($a | length) - ($w | length)] | any(.[]; base_name | IN("find", "xargs", "parallel"))) then
         change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
       else
-        ask_words($r | operands) | ($r | target_of($now)) as $m
+        ask_words($r | operands) | ($r | target_of($now; $name)) as $m
         | change(drop_writes | .wrote = union(.wrote; $m.to | places) | .fetched = true)
       end
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
