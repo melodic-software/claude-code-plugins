@@ -212,9 +212,10 @@ through one of two paths:
   2. `<git-common-dir>/info/lefthook-remotes/standards-main` (only when the user
      explicitly opts in via `PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1`, preventing
      untrusted repositories from executing bundled code)
-  3. `<ghq root>/github.com/<owner>/standards` from `GHQ_ROOT` or global/system
-     `ghq.root` (never repo-local `.git/config`; `<owner>` is inferred from
-     `origin` or overridden via `PR_PREFLIGHT_STANDARDS_REPO`)
+  3. `<ghq root>/github.com/<PR_PREFLIGHT_STANDARDS_REPO>` from `GHQ_ROOT` or
+     global/system `ghq.root` (never repo-local `.git/config`) when the user
+     explicitly sets `PR_PREFLIGHT_STANDARDS_REPO=<owner>/<repo>` and the
+     resolved path lies outside the gated repository and its main checkout
 - **Offline fallback** (`pr-linkage-validator.sh`, used when no standards CLI
   resolves, `node` is unavailable, or the CLI crashes/times out/exits 2):
   blocks only when the body carries a negated closing reference
@@ -268,8 +269,13 @@ more about contention than about the hook. Counted with
 | Path | clone-family | `execve` |
 | --- | --- | --- |
 | A `gh` call with no `pr` in it | 7 | 2 |
-| `gh pr create` with a readable body (allow or block) | 10 | 4 |
+| `gh pr create` with a readable body, offline fallback path (allow or block) | 10 | 4 |
 | `pr-linkage-mcp-gate`, an MCP create (allow or block) | 11 | 4 |
+
+When the delegated `repo-preflight` CLI path activates, it additionally spawns
+`node` (under `timeout 3` when available), `jq`, `mktemp`/`rm` for inline
+bodies, and (when `GHQ_ROOT` is unset) `git config` for global/system
+`ghq.root`; that path is not held to the offline spawn-budget ceiling.
 
 Two of each `execve` count belong to [`lib/hook-stdin.sh`](../../lib/hook-stdin.sh) / [`lib/hook-git.sh`](../../lib/hook-git.sh), not to these hooks:
 one `jq -e .` validating the payload and one `git rev-parse` resolving the repo
@@ -591,7 +597,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `pr_body_linkage_gate_enabled` | boolean | `true` | Blocks a gh pr create or gh pr edit that violates the repository's PR contract. When a user-configured standards checkout (STANDARDS_DIR, opt-in lefthook-remotes/standards-main via PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1, or global ghq.root/GHQ_ROOT) provides components/repo-preflight/cli.mjs and node is on PATH, delegates title and body validation to that CLI (blocking on title and body errors; body-only gh pr edit ignores title errors). Otherwise falls back to the local validator, which blocks only negated closing references (does not close #N). On by default. A body the hook cannot read statically always passes. |
+| `pr_body_linkage_gate_enabled` | boolean | `true` | Delegates gh pr create/edit title and body checks to repo-preflight cli.mjs via STANDARDS_DIR, opt-in lefthook-remotes, or global ghq.root + PR_PREFLIGHT_STANDARDS_REPO (body-only edits skip title); else falls back to blocking negated closing references. On by default. |
 | `pr_linkage_mcp_gate_enabled` | boolean | `true` | Blocks a GitHub MCP create_pull_request or update_pull_request whose PR body carries a negated closing reference, covering sessions that open PRs without the gh CLI. On by default. Enforced only for the repository the origin remote names. |
 | `linkage_gate_uses_pattern` | string | *(none)* | A POSIX ERE; the two PR-linkage hooks run only in a repository where a .github/workflows file matches it, usually the uses: line of its PR-body check. The repository docs/conventions/source-control.yaml value wins. Unset: neither hook gates any repository. |
 | `branch_issue_pattern` | string | *(none)* | Deprecated fallback: set branch_issue_pattern in docs/conventions/source-control.yaml instead, which wins. A POSIX ERE whose last capture group extracts the numeric GitHub issue number from the branch name. Absent: the built-in `<type>/<N>-<slug>` (and `routine-issue-<N>`) convention. |

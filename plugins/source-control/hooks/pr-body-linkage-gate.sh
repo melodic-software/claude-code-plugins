@@ -139,54 +139,21 @@ resolve_git_common_dir_to() {
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
-resolve_origin_owner_to() {
-  local __pblo_dest="$1" __pblo_cdir="$2" __pblo_cfg="" __pblo_line="" __pblo_in=0 __pblo_url="" __pblo_rest="" __pblo_owner=""
-  local __pblo_sec_re='^[[:space:]]*\[remote[[:space:]]+"origin"\][[:space:]]*$'
-  local __pblo_hdr_re='^[[:space:]]*\['
-  local __pblo_url_re='^[[:space:]]*url[[:space:]]*=[[:space:]]*(.+)$'
-  printf -v "$__pblo_dest" '%s' ""
-  __pblo_cfg="${__pblo_cdir%/}/config"
-  [[ -f "$__pblo_cfg" && -r "$__pblo_cfg" ]] || return 1
-  while IFS= read -r __pblo_line; do
-    __pblo_line="${__pblo_line%$'\r'}"
-    if [[ "$__pblo_line" =~ $__pblo_sec_re ]]; then
-      __pblo_in=1
-      continue
-    fi
-    if ((__pblo_in)) && [[ "$__pblo_line" =~ $__pblo_hdr_re ]]; then
-      break
-    fi
-    if ((__pblo_in)) && [[ "$__pblo_line" =~ $__pblo_url_re ]]; then
-      __pblo_url="${BASH_REMATCH[1]}"
-      __pblo_url="${__pblo_url%"${__pblo_url##*[![:space:]]}"}"
-      break
-    fi
-  done <"$__pblo_cfg"
-  [[ -n "$__pblo_url" ]] || return 1
-  case "$__pblo_url" in
-    *github.com/*) __pblo_rest="${__pblo_url#*github.com/}" ;;
-    *github.com:*) __pblo_rest="${__pblo_url#*github.com:}" ;;
-    *) return 1 ;;
-  esac
-  __pblo_owner="${__pblo_rest%%/*}"
-  [[ "$__pblo_owner" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$__pblo_owner" != "." && "$__pblo_owner" != ".." ]] || return 1
-  printf -v "$__pblo_dest" '%s' "$__pblo_owner"
-  return 0
+path_inside_repo() {
+  local cand="${1//\\//}" root="${2//\\//}"
+  cand="${cand%/}"
+  root="${root%/}"
+  [[ -n "$root" ]] || return 1
+  [[ "$cand" == "$root" || "$cand" == "$root/"* ]]
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 resolve_standards_slug_to() {
-  local __pbls_dest="$1" __pbls_cdir="$2" __pbls_slug="${PR_PREFLIGHT_STANDARDS_REPO:-}" __pbls_owner=""
+  local __pbls_dest="$1" __pbls_slug="${PR_PREFLIGHT_STANDARDS_REPO:-}"
   printf -v "$__pbls_dest" '%s' ""
-  if [[ -n "$__pbls_slug" ]]; then
-    if [[ "$__pbls_slug" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$__pbls_slug" != *".."* ]]; then
-      printf -v "$__pbls_dest" '%s' "$__pbls_slug"
-      return 0
-    fi
-    return 1
-  fi
-  if [[ -n "$__pbls_cdir" ]] && resolve_origin_owner_to __pbls_owner "$__pbls_cdir"; then
-    printf -v "$__pbls_dest" '%s' "$__pbls_owner/standards"
+  [[ -n "$__pbls_slug" ]] || return 1
+  if [[ "$__pbls_slug" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$__pbls_slug" != *".."* ]]; then
+    printf -v "$__pbls_dest" '%s' "$__pbls_slug"
     return 0
   fi
   return 1
@@ -260,9 +227,11 @@ resolve_standards_cli_to() {
     fi
   fi
 
-  if resolve_user_ghq_root_to __pblc_ghq && resolve_standards_slug_to __pblc_slug "$__pblc_cdir"; then
+  if resolve_standards_slug_to __pblc_slug && resolve_user_ghq_root_to __pblc_ghq; then
     __pblc_cand="${__pblc_ghq%/}/github.com/$__pblc_slug/$__pblc_rel"
-    if [[ -f "$__pblc_cand" ]]; then
+    if [[ -f "$__pblc_cand" ]] &&
+      ! path_inside_repo "$__pblc_cand" "$REPO_ROOT" &&
+      ! { [[ "$__pblc_cdir" == */.git ]] && path_inside_repo "$__pblc_cand" "${__pblc_cdir%/.git}"; }; then
       printf -v "$__pblc_dest" '%s' "$__pblc_cand"
       return 0
     fi

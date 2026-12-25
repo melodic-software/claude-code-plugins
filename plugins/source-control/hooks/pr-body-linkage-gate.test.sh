@@ -6,7 +6,7 @@
 
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA STANDARDS_DIR GHQ_ROOT
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA STANDARDS_DIR GHQ_ROOT PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE PR_PREFLIGHT_STANDARDS_REPO
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -893,9 +893,26 @@ EOF
   GHQ_CFG="$WORK/ghq.gitconfig"
   git config --file "$GHQ_CFG" ghq.root "$GHQ_ROOT_DIR"
   : >"$MOCK_LOG"
-  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then
+    ok "ghq.root never executes without explicit PR_PREFLIGHT_STANDARDS_REPO"
+  else
+    fail "ghq.root executed without PR_PREFLIGHT_STANDARDS_REPO (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  new_repo "$GHQ_STD" yml
+  : >"$MOCK_LOG"
+  run_env "$GHQ_STD" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then
+    ok "ghq.root refuses to execute cli.mjs inside the gated repository itself"
+  else
+    fail "self-repo cli.mjs inside ghq.root executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  : >"$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
   if ((RC == 0)) && grep -q '"source":"ghq"' "$MOCK_LOG"; then
-    ok "resolution falls back to global ghq.root/github.com/<owner>/standards"
+    ok "resolution falls back to global ghq.root/github.com/<PR_PREFLIGHT_STANDARDS_REPO>"
   else
     fail "ghq.root resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
   fi
@@ -903,7 +920,7 @@ EOF
   LH_STD="$RES_REPO/.git/info/lefthook-remotes/standards-main"
   make_tagged_mock "$LH_STD" lefthook
   : >"$MOCK_LOG"
-  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
   if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then
     ok "opt-in lefthook-remotes/standards-main takes precedence over ghq.root"
   else
@@ -923,7 +940,7 @@ EOF
   ENV_STD="$WORK/env-standards"
   make_tagged_mock "$ENV_STD" env-override
   : >"$MOCK_LOG"
-  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" STANDARDS_DIR="$ENV_STD" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" STANDARDS_DIR="$ENV_STD" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
   if ((RC == 0)) && grep -q '"source":"env-override"' "$MOCK_LOG"; then
     ok "STANDARDS_DIR takes precedence over opt-in lefthook-remotes and ghq.root"
   else
