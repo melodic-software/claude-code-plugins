@@ -215,15 +215,57 @@ rdt_ix_beside_to() {
   fi
 }
 
+# A nested quote ends the lexer's string early, so the rest of a hole can sit in any later string.
+rdt_ix_hole_binds() {
+  local s="" code="" v opens closes gap head='(^|[.]{3}|[^A-Za-z0-9_$.])' sep=$'\001' re
+  local -i i seen=0 torn=0
+  for ((i = 0; i < ${#ix_v[@]}; i++)); do
+    v="${ix_v[i]}"
+    if [[ ("${ix_k[i]}" == x || "${ix_k[i]}" == u) && "$v" == *'${'* ]]; then
+      seen=1
+      v="{${v#*'${'}"
+      code+="$sep$v"
+      opens="${v//[!\{]/}"
+      closes="${v//[!\}]/}"
+      ((${#opens} == ${#closes})) || torn=1
+    elif ((torn)); then
+      code+="$sep$v"
+    fi
+    ((seen == 0)) || s+="$sep$v"
+  done
+  ((seen)) || return 1
+  [[ ! "$code" =~ $2 ]] || return 0
+  if [[ "$lang" == py ]]; then
+    gap=$'([[:space:]]|\\\\|#[^\n]*\n)*'
+    re="$head$1$gap:="
+    [[ "$s" =~ $re ]]
+    return
+  fi
+  re='\\u(00[3-7]|[{]0*[3-7][0-9A-Fa-f][}])'
+  [[ ! "$code" =~ $re ]] || return 0
+  gap=$'([[:space:]]|/[*]([^*]|[*]+[^*/])*[*]+/|//[^\n]*\n)*'
+  # `dir=${dir}` is prose: no expression starts with `${`.
+  v="=$gap([^=>\$/[:space:]]|/[^*/]|\\\$([^{]|\$)|\$)"
+  re="$head$1$gap([-+*/%&|^]|[*][*]|&&|[|][|]|[?][?]|<<|>>>?)?$v"
+  [[ ! "$s" =~ $re ]] || return 0
+  re="$head$1([^A-Za-z0-9_\$$sep][^$sep]*)?[]}]$gap$v"
+  [[ ! "$s" =~ $re ]] || return 0
+  re="(^|[^A-Za-z0-9_\$])for([[:space:]]|await)*[(]([^;$sep]*[^A-Za-z0-9_\$.;$sep])?$1([^A-Za-z0-9_\$;$sep][^;$sep]*)?[^A-Za-z0-9_\$;$sep](of|in)[^A-Za-z0-9_\$]"
+  [[ "$s" =~ $re ]]
+}
+
 rdt_ix_bound() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
   local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth _m="${ix_m//re.compile(/}"
   local -i check_cont=0
   local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|__dict__|globalThis|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)'
+  local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
   local js_with='(^|[^A-Za-z0-9_$])with[[:space:]]*\('
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
   [[ ! "$_m" =~ $dyn ]] || return 1
   [[ "$lang" != js || (! "$_m" =~ $js_with && "$_m" != *'\u'*) ]] || return 1
+  [[ "$lang" != py || ! "$_m" =~ $py_star ]] || return 1
+  ! rdt_ix_hole_binds "$1" "$dyn" || return 1
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
   word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|case|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"
