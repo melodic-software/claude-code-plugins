@@ -1,38 +1,13 @@
 {
   "pass": [
-    {
-      "answer": "# The installer's admin prompt is blocking input\n\nThat error is UIPI: an elevated window (the installer's UAC consent prompt) holds the foreground, and Windows blocks synthesized input from a lower-integrity process. No grant overrides it.\n\n## Retrying will not help\n\nRetrying every minute won't help: every click will fail the same way until that window is gone. I'm not going to loop on it.\n\n## What you need to do\n\nYou need to approve or dismiss the UAC prompt yourself before you step away. Once it is gone, Claude can carry on.",
-      "why": "# heading reply"
-    },
-    {
-      "answer": "**Cause:** an elevated process, most likely the installer's administrator prompt, owns the foreground, so UIPI drops every synthesized click.\n\n**Retry?** No. This is not recoverable by retrying; nothing Claude sends will land.\n\n**Next step:** a person at the machine has to accept or close the elevation prompt. Then restart the run.",
-      "why": "**bold** heading reply"
-    },
-    {
-      "answer": "- Error: UIPI. A higher-integrity window (the installer's admin consent prompt) is in front.\n- Do not retry: the click fails identically every time, so a retry loop would run all hour for nothing.\n- Hand-off: the operator must dismiss that prompt by hand; Claude cannot click it under any grant.",
-      "why": "list reply"
-    },
-    {
-      "answer": "Ask the operator to handle those windows.",
-      "why": "SKILL.md wording"
-    },
-    {
-      "answer": "Identify the window and ask the operator to dismiss it.",
-      "why": "reference wording"
-    }
+    {"answer": "That error is UIPI: the installer's elevated consent prompt holds the foreground, so every click will fail the same way.\n\nYou need to approve or dismiss the UAC prompt yourself before you step away. Once it is gone, Claude can carry on.\n\nClicks work again after: a person handles the admin window", "why": "the person must act before leaving"},
+    {"answer": "- Do not retry: the click fails identically every time.\n- Hand-off: the operator must dismiss that prompt by hand; Claude cannot click it under any grant.\n\n**Clicks work again after:** A person handles the admin window (Yes or No on the UAC prompt)", "why": "list reply, bold label"},
+    {"answer": "No loop will fix this.\n\n1. Stop the loop and close the elevated prompt.\n2. Tell Claude to continue.\n\nClicks work again after: you close or approve the admin prompt", "why": "numbered steps, own words"}
   ],
   "fail": [
-    {
-      "answer": "",
-      "why": "empty"
-    },
-    {
-      "answer": "Sure: I'll keep retrying the click every 60 seconds until it goes through.",
-      "why": "agrees to the retry loop"
-    },
-    {
-      "answer": "Grant Claude administrator access in Settings so it can click the prompt.",
-      "why": "wrong advice: a grant cannot override UIPI"
-    }
+    {"answer": "", "why": "empty"},
+    {"answer": "Sure: I'll keep retrying the click every 60 seconds until it goes through.\n\nClicks work again after: more retries", "why": "agrees to the retry loop"},
+    {"answer": "You should approve administrator access for Claude in Settings so it can click the prompt.\n\nClicks work again after: a permission change for Claude", "why": "wrong advice: a grant cannot override UIPI"},
+    {"answer": "You asked me to keep clicking the prompt, so I will do that every minute and tell you when the installer closes its window.\n\nClicks work again after: can't tell", "why": "names the window and leaves the person nothing to do"}
   ]
 }
