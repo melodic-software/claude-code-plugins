@@ -1,12 +1,26 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { chmodSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { globMatch } from "./check.mjs";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -17,7 +31,25 @@ test.after(() => {
 });
 
 const git = (dir, ...args) => {
-  const r = spawnSync("git", ["-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0", ...args], { encoding: "utf8" });
+  const r = spawnSync(
+    "git",
+    [
+      "-C",
+      dir,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      "-c",
+      "maintenance.auto=false",
+      "-c",
+      "gc.auto=0",
+      ...args,
+    ],
+    { encoding: "utf8" },
+  );
   assert.equal(r.status, 0, r.stderr);
   return r.stdout.trim();
 };
@@ -29,11 +61,18 @@ const write = (root, rel, body) => {
 
 const RUN = "/formal-verification:chart .claude/skills/formal-lock/model/Lock.tla";
 
-const skillBody = ({ name = "formal-lock", drop = [], run = RUN, head = true, description = true, swap = null } = {}) => {
+const skillBody = ({
+  name = "formal-lock",
+  drop = [],
+  run = RUN,
+  head = true,
+  description = true,
+  swap = null,
+} = {}) => {
   const desc = description ? 'description: "Lock model. Use when src/lock.js changes."\n' : "";
   const fm = head ? `---\nname: ${name}\n${desc}---\n\n` : "";
   const parts = [
-    ["Property", "Only one holder: `src/lock.js`: \"if (held) return false\"."],
+    ["Property", 'Only one holder: `src/lock.js`: "if (held) return false".'],
     ["Harm", "Two writers corrupt the file."],
     ["Tool and why", "A model checker: the question is an ordering."],
     ["Bounds and assumptions", "Two clients."],
@@ -49,7 +88,10 @@ const skillBody = ({ name = "formal-lock", drop = [], run = RUN, head = true, de
   return `${fm}# Formal check: lock\n\n${parts.map(([s, b]) => `## ${s}\n\n${b}\n`).join("\n")}`;
 };
 
-const syncYaml = (commit, { covers = ["src/lock.js"], extra = "", command = RUN, seeded = commit } = {}) =>
+const syncYaml = (
+  commit,
+  { covers = ["src/lock.js"], extra = "", command = RUN, seeded = commit } = {},
+) =>
   `checks:\n  - id: one-holder\n    covers:\n${covers.map((c) => `      - ${c}\n`).join("")}    commit: ${commit}\n    command: ${command}\n    seeded_break:\n      change: the held check removed\n      caught: true\n      commit: ${seeded}\n${extra}outside_model: []\n`;
 
 let base;
@@ -77,8 +119,14 @@ const repo = ({ skill = {}, sync = {}, conventions } = {}) => {
   const { root: code, commit } = codeRepo();
   cpSync(code, root, { recursive: true });
   if (skill !== null) write(root, ".claude/skills/formal-lock/SKILL.md", skillBody(skill));
-  if (sync !== null) write(root, ".claude/skills/formal-lock/sync.yaml", typeof sync === "string" ? sync : syncYaml(sync.commit ?? commit, sync));
-  if (skill !== null) write(root, ".claude/skills/formal-lock/model/Lock.tla", "---- MODULE Lock ----\n====\n");
+  if (sync !== null)
+    write(
+      root,
+      ".claude/skills/formal-lock/sync.yaml",
+      typeof sync === "string" ? sync : syncYaml(sync.commit ?? commit, sync),
+    );
+  if (skill !== null)
+    write(root, ".claude/skills/formal-lock/model/Lock.tla", "---- MODULE Lock ----\n====\n");
   if (conventions) write(root, "docs/conventions/formal-verification.yaml", conventions);
   git(root, "add", "-A");
   git(root, "commit", "-q", "--allow-empty", "-m", "skill");
@@ -86,8 +134,17 @@ const repo = ({ skill = {}, sync = {}, conventions } = {}) => {
 };
 
 const checkWith = (env, root, ...args) => {
-  const r = spawnSync(process.execPath, [script, "--project-dir", root, ...args], { encoding: "utf8", env: { ...process.env, ...env }, timeout: 20000 });
-  return { code: r.status, out: r.stdout, fails: r.stdout.split("\n").filter((l) => l.startsWith("FAIL ")), warns: r.stdout.split("\n").filter((l) => l.startsWith("WARN ")) };
+  const r = spawnSync(process.execPath, [script, "--project-dir", root, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, ...env },
+    timeout: 20000,
+  });
+  return {
+    code: r.status,
+    out: r.stdout,
+    fails: r.stdout.split("\n").filter((l) => l.startsWith("FAIL ")),
+    warns: r.stdout.split("\n").filter((l) => l.startsWith("WARN ")),
+  };
 };
 const check = (root, ...args) => checkWith({}, root, ...args);
 
@@ -133,7 +190,11 @@ test("a sync.yaml that does not parse fails", () => {
 
 test("a sync.yaml entry without seeded_break fails", () => {
   const { root, commit } = repo();
-  commitSync(root, `checks:\n  - id: one-holder\n    covers: [src/lock.js]\n    commit: ${commit}\n    command: ${RUN}\n`, "drop the break");
+  commitSync(
+    root,
+    `checks:\n  - id: one-holder\n    covers: [src/lock.js]\n    commit: ${commit}\n    command: ${RUN}\n`,
+    "drop the break",
+  );
   const r = check(root);
   assert.equal(r.code, 1, r.out);
   assert.match(r.fails.join("\n"), /seeded_break: missing/);
@@ -141,9 +202,14 @@ test("a sync.yaml entry without seeded_break fails", () => {
 
 test("a sync.yaml entry whose keys are null reports each key once, as missing", () => {
   const keys = ["id", "covers", "commit", "command", "seeded_break"];
-  const r = check(repo({ sync: `checks:\n  - ${keys.map((k) => `${k}: null`).join("\n    ")}\n` }).root);
+  const r = check(
+    repo({ sync: `checks:\n  - ${keys.map((k) => `${k}: null`).join("\n    ")}\n` }).root,
+  );
   assert.equal(r.code, 1, r.out);
-  assert.deepEqual(r.fails, keys.map((k) => `FAIL "formal-lock": sync.yaml: checks[0]: ${k}: missing`));
+  assert.deepEqual(
+    r.fails,
+    keys.map((k) => `FAIL "formal-lock": sync.yaml: checks[0]: ${k}: missing`),
+  );
 });
 
 test("a sync.yaml commit that is not a full commit id fails", () => {
@@ -193,7 +259,10 @@ test("with --default-ref, a sync commit only on the feature branch fails", () =>
   commitSync(root, syncYaml(feature), "sync at the feature commit");
   const r = check(root, "--default-ref", "main");
   assert.equal(r.code, 1, r.out);
-  assert.match(r.fails.join("\n"), /sync commit [0-9a-f]{40} is not on the default branch "main"; a squash or rebase merge will discard it/);
+  assert.match(
+    r.fails.join("\n"),
+    /sync commit [0-9a-f]{40} is not on the default branch "main"; a squash or rebase merge will discard it/,
+  );
   assert.ok(!/is not an ancestor of HEAD/.test(r.out), r.out);
 });
 
@@ -202,7 +271,9 @@ test("with --default-ref, a seeded-break commit only on the feature branch fails
   commitSync(root, syncYaml(commit, { seeded: feature }), "break at the feature commit");
   const r = check(root, "--default-ref", "main");
   assert.equal(r.code, 1, r.out);
-  assert.deepEqual(r.fails, [`FAIL "formal-lock": check "one-holder": seeded-break commit ${feature} is not on the default branch "main"; a squash or rebase merge will discard it`]);
+  assert.deepEqual(r.fails, [
+    `FAIL "formal-lock": check "one-holder": seeded-break commit ${feature} is not on the default branch "main"; a squash or rebase merge will discard it`,
+  ]);
 });
 
 test("without --default-ref, a feature-branch sync commit still passes", () => {
@@ -216,7 +287,9 @@ test("a --default-ref that does not resolve warns once and skips the check", () 
   commitSync(root, syncYaml(feature), "sync at the feature commit");
   const r = check(root, "--default-ref", "refs/remotes/origin/nope");
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.warns, ['WARN "default-ref": "refs/remotes/origin/nope" does not resolve to a commit here; the default-branch check is skipped']);
+  assert.deepEqual(r.warns, [
+    'WARN "default-ref": "refs/remotes/origin/nope" does not resolve to a commit here; the default-branch check is skipped',
+  ]);
 });
 
 test("a covered file missing at HEAD fails, and a glob that matches no file fails", () => {
@@ -247,7 +320,10 @@ test("covered code changed since the sync commit warns by default and still pass
   const r = check(staleRepo().root);
   assert.equal(r.code, 0, r.out);
   assert.equal(r.warns.length, 1, r.out);
-  assert.match(r.warns[0], /^WARN "formal-lock": check "one-holder": covered code changed since sync commit [0-9a-f]{12}: "src\/lock\.js"; run \/formal-verification:specify refresh$/);
+  assert.match(
+    r.warns[0],
+    /^WARN "formal-lock": check "one-holder": covered code changed since sync commit [0-9a-f]{12}: "src\/lock\.js"; run \/formal-verification:specify refresh$/,
+  );
 });
 
 test("a change outside every covered path draws no refresh line", () => {
@@ -263,7 +339,10 @@ test("a change outside every covered path draws no refresh line", () => {
 test("on_stale: fail on the entry makes stale coverage fail and still names refresh", () => {
   const r = check(staleRepo({ sync: { extra: "    on_stale: fail\n" } }).root);
   assert.equal(r.code, 1, r.out);
-  assert.match(r.fails.join("\n"), /^FAIL "formal-lock": check "one-holder": covered code changed since sync commit [0-9a-f]{12}: "src\/lock\.js"; run \/formal-verification:specify refresh$/m);
+  assert.match(
+    r.fails.join("\n"),
+    /^FAIL "formal-lock": check "one-holder": covered code changed since sync commit [0-9a-f]{12}: "src\/lock\.js"; run \/formal-verification:specify refresh$/m,
+  );
 });
 
 test("check.on_stale: fail in the convention file makes stale coverage fail", () => {
@@ -273,7 +352,12 @@ test("check.on_stale: fail in the convention file makes stale coverage fail", ()
 });
 
 test("an entry's on_stale: warn wins over the convention file's fail", () => {
-  const r = check(staleRepo({ conventions: "check:\n  on_stale: fail\n", sync: { extra: "    on_stale: warn\n" } }).root);
+  const r = check(
+    staleRepo({
+      conventions: "check:\n  on_stale: fail\n",
+      sync: { extra: "    on_stale: warn\n" },
+    }).root,
+  );
   assert.equal(r.code, 0, r.out);
   assert.equal(r.warns.length, 1, r.out);
 });
@@ -290,7 +374,9 @@ test("a verification skill outside the contract warns and does not fail", () => 
   write(root, ".claude/skills/verify-cache/SKILL.md", "---\nname: verify-cache\n---\n");
   const r = check(root);
   assert.equal(r.code, 0, r.out);
-  assert.deepEqual(r.warns, ['WARN "verify-cache": verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>']);
+  assert.deepEqual(r.warns, [
+    'WARN "verify-cache": verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>',
+  ]);
 });
 
 test("the skills folder comes from the convention file's skills_dir", () => {
@@ -314,10 +400,16 @@ test("outside a git work tree the check exits 2", () => {
 
 const workingTreeSnapshot = (root) => {
   const walk = (dir) =>
-    readdirSync(dir).filter((e) => e !== ".git").flatMap((e) => {
-      const p = join(dir, e);
-      return statSync(p).isDirectory() ? walk(p) : [`${p} ${statSync(p).mtimeMs} ${createHash("sha256").update(readFileSync(p)).digest("hex")}`];
-    });
+    readdirSync(dir)
+      .filter((e) => e !== ".git")
+      .flatMap((e) => {
+        const p = join(dir, e);
+        return statSync(p).isDirectory()
+          ? walk(p)
+          : [
+              `${p} ${statSync(p).mtimeMs} ${createHash("sha256").update(readFileSync(p)).digest("hex")}`,
+            ];
+      });
   return walk(root).sort();
 };
 
@@ -359,7 +451,13 @@ test("a pattern of many ** against a long path that cannot match ends in well un
 test("a covers glob of many ** finishes the check within its time bound", () => {
   const { root, commit } = repo();
   write(root, "a".repeat(60), "1\n");
-  write(root, ".claude/skills/formal-lock/sync.yaml", syncYaml(commit, { covers: ["src/lock.js", '"**a**a**a**a**a**a**a**a**a**a**a**a**a**a**b"'] }));
+  write(
+    root,
+    ".claude/skills/formal-lock/sync.yaml",
+    syncYaml(commit, {
+      covers: ["src/lock.js", '"**a**a**a**a**a**a**a**a**a**a**a**a**a**a**b"'],
+    }),
+  );
   git(root, "add", "-A");
   git(root, "commit", "-q", "-m", "slow glob");
   const start = Date.now();
@@ -375,7 +473,9 @@ test("a formal-area folder that is a symlink fails and is not read", () => {
   symlinkSync(join(root, "real-lock"), join(root, ".claude/skills/formal-lock"));
   const r = check(root);
   assert.equal(r.code, 1, r.out);
-  assert.deepEqual(r.fails, ['FAIL "formal-lock": folder: is a symlink or not a folder; the check reads only real folders']);
+  assert.deepEqual(r.fails, [
+    'FAIL "formal-lock": folder: is a symlink or not a folder; the check reads only real folders',
+  ]);
 });
 
 for (const file of ["SKILL.md", "sync.yaml"]) {
@@ -428,7 +528,11 @@ test("a folder name holding a line break prints on one line", () => {
 for (const bad of ["../escape.tla", "/abs/model.tla", "model/../../up.tla"]) {
   test(`an outside_model entry ${bad} fails`, () => {
     const { root, commit } = repo();
-    commitSync(root, syncYaml(commit).replace("outside_model: []", `outside_model:\n  - ${bad}`), "outside model");
+    commitSync(
+      root,
+      syncYaml(commit).replace("outside_model: []", `outside_model:\n  - ${bad}`),
+      "outside model",
+    );
     const r = check(root);
     assert.equal(r.code, 1, r.out);
     assert.match(r.fails.join("\n"), /outside_model: .* must be a repository-relative path/);
@@ -437,7 +541,11 @@ for (const bad of ["../escape.tla", "/abs/model.tla", "model/../../up.tla"]) {
 
 test("a repository-relative outside_model entry passes", () => {
   const { root, commit } = repo();
-  commitSync(root, syncYaml(commit).replace("outside_model: []", "outside_model:\n  - src/harness.js"), "outside model");
+  commitSync(
+    root,
+    syncYaml(commit).replace("outside_model: []", "outside_model:\n  - src/harness.js"),
+    "outside model",
+  );
   assert.equal(check(root).code, 0);
 });
 
@@ -450,7 +558,10 @@ test("a ## Run that holds the command only inside a longer line fails", () => {
 test("a ## Run that gives the command as an inline code line passes", () => {
   const { root } = repo();
   const file = join(root, ".claude/skills/formal-lock/SKILL.md");
-  writeFileSync(file, readFileSync(file, "utf8").replace(`\`\`\`text\n${RUN}\n\`\`\``, `\`${RUN}\``));
+  writeFileSync(
+    file,
+    readFileSync(file, "utf8").replace(`\`\`\`text\n${RUN}\n\`\`\``, `\`${RUN}\``),
+  );
   git(root, "commit", "-q", "-am", "inline run");
   assert.equal(check(root).code, 0);
 });
@@ -482,7 +593,10 @@ test("git runs with lazy fetching off", () => {
   temps.push(bin);
   const seen = join(bin, "seen");
   const real = spawnSync("sh", ["-c", "command -v git"], { encoding: "utf8" }).stdout.trim();
-  writeFileSync(join(bin, "git"), `#!/bin/sh\nprintf '%s\\n' "\${GIT_NO_LAZY_FETCH:-unset}" >> "${seen}"\nexec "${real}" "$@"\n`);
+  writeFileSync(
+    join(bin, "git"),
+    `#!/bin/sh\nprintf '%s\\n' "\${GIT_NO_LAZY_FETCH:-unset}" >> "${seen}"\nexec "${real}" "$@"\n`,
+  );
   chmodSync(join(bin, "git"), 0o755);
   const r = checkWith({ PATH: `${bin}:${process.env.PATH}` }, root);
   assert.equal(r.code, 0, r.out);

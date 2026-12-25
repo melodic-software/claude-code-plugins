@@ -5,6 +5,26 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.7] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`.
+
+## [9.0.6] - 2026-12-25
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- Shared `hook-test-sink.sh` synced (dropped retired `legacy conventions-home envelope schema` fallback); no behavior change.
+
+- Shared `hook-test-sink.sh` synced after moving hook-telemetry envelope schema to `schemas/hook-telemetry/envelope.schema.json`; no runtime behavior change.
+
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
+- The hook launcher `exec-bash.mjs` reads the program that lists the parts of a Bash command from its own file. The hooks of this plugin behave the same.
+
 ## [9.0.5] - 2026-12-24
 
 ### Changed

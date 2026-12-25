@@ -210,11 +210,11 @@ cleanup_orphaned_branches() {
         if worktree_delete_branch_at_tip "$repo" "$br" "$tip"; then
           printf '%s\t%s\t%s\n' "$repo" "$br" "$tip" >>"$deleted_branches_log"
           printf '  deleted aged branch %s (%s) in %s\n' "$br" "$tip" "$repo"
-        elif [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$br" 2>/dev/null || true)" != "$tip" ]]; then
-          printf '  kept aged branch %s (%s) in %s: tip moved during run\n' "$br" "$tip" "$repo"
-        else
+        elif [[ "$(git -C "$repo" rev-parse -q --verify "refs/heads/$br" 2>/dev/null || true)" == "$tip" ]]; then
           printf '  kept aged branch %s (%s) in %s: branch delete refused\n' "$br" "$tip" "$repo"
           failed=$((failed + 1))
+        else
+          printf '  kept aged branch %s (%s) in %s: tip moved during run\n' "$br" "$tip" "$repo"
         fi
       fi
     fi

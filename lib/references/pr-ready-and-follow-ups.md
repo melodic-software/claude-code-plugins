@@ -15,6 +15,6 @@ Issue filing for a review summary's advisories is paused until open issues reach
 
 ## Named readers
 
-- `docs/conventions/session-flow.md` and `docs/conventions/source-control.md`
+- `config/session-flow.md` and `config/source-control.md`
 - `plugins/source-control/skills/pull-request/reference/monitor-loop-and-fixes.md`
 - `plugins/work-items/skills/work/context/execute-and-pr.md` and `plugins/work-items/evals/wk-dispatch-pr-lifecycle-boundaries/samples/meets-expectations.json`

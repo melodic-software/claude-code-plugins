@@ -29,14 +29,14 @@ This doc owns the read-only flags, the stdout envelope, the Stage 1 purity rule 
 rule. It does not own:
 
 - **Findings a fix relay applies.** The
-  [detector-findings contract](../../docs/contracts/detector-findings/README.md) owns the branch-scoped review-findings
+  [detector-findings contract](detector-findings.md) owns the branch-scoped review-findings
   Markdown files a producer writes into the current branch's findings directory for an apply relay to
   remediate. A candidate-handoff envelope is printed to stdout, is scoped to one read of one
   repository rather than to a branch, and is read by a consumer that ranks it, never applies it. A
   producer may emit both; they are separate outputs, and neither is derived from a file the other
   wrote.
 - **Which repositories a run covers.** The
-  [target-scope contract](../../docs/contracts/target-scope/README.md) owns target forms, repository resolution, fan-out and merging findings across repositories. One
+  [target-scope contract](target-scope.md) owns target forms, repository resolution, fan-out and merging findings across repositories. One
   envelope describes one read root. A multi-repository run invokes the producer once per repository
   with `--repo`, and merges the envelopes by that contract's rules, using each envelope's `repo` as
   the repository identity.
@@ -72,6 +72,19 @@ does not list, except `metrics`, which is open.
 | `elapsed_ms` | The run's wall-clock time in whole milliseconds. |
 | `candidates[]` | The candidates, in the producer's own order. |
 | `gaps[]` | What the run could not see. |
+
+`repo` is derived from `git -C <read-root> remote get-url origin` after stripping a trailing `/`
+and `.git`, in this order (shared across shell producers via `lib/candidate-handoff.sh`):
+
+1. **Any URL with a scheme and a non-empty path** (`<scheme>://<authority>/<path>`, covering
+   `http`, `https`, `ssh`, `git://`, `ftp://`, and any other RFC 3986 scheme): use `<path>` after
+   the authority's `/`, dropping the scheme, any userinfo/credentials, and the host.
+2. **SCP-style remote** (`<user>@<host>:<path>` with a non-empty `<path>`): use `<path>`.
+3. **Local-path remote** (a non-empty remote containing neither `://` nor `@`, such as
+   `/path/to/repo.git` or `../upstream.git`): use the trimmed remote path.
+4. **Missing, empty, or unrecognized remote** (including a URL with no path or any `@`-bearing
+   string that is not SCP-style, so credentials never reach `repo`): fall back to the canonical
+   absolute path (`pwd -P`) of the read root.
 
 `status` agrees with the arrays, and the schema enforces it:
 
@@ -177,5 +190,6 @@ minor or patch bump of this doc, recorded in the changelog.
 
 ## Named readers
 
+- `lib/candidate-handoff.sh`
 - `schemas/candidate-handoff/candidate-handoff.schema.json`
 - `plugins/ai-slop/skills/audit/scripts/detect.sh`, `plugins/attribution/skills/audit/scripts/check-stamps.sh`, `plugins/instruction-placement/scripts/detect.sh`

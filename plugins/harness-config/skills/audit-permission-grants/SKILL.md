@@ -98,8 +98,8 @@ Every run ends with a **coverage block**. It is what makes a clean result readab
 numbers into the report:
 
 - **A clean bill needs a non-zero denominator.** `No fragile permission grants found.` is printed
-  only when the run actually parsed at least one `allowed-tools` block or allow rule. When it parsed
-  none the detector prints `NOTHING TO AUDIT` instead. **Relay that as the outcome; never soften it
+  only when the run read and examined at least one input, even if that input held no `allowed-tools`
+  block or allow rule. When it examined none the detector prints `NOTHING TO AUDIT` instead. **Relay that as the outcome; never soften it
   into a clean bill.** A scan of nothing is not evidence about grants.
 - **A clean bill also needs every input to have been readable.** When the run found no findings but
   failed to open or parse at least one input, it prints `INCOMPLETE SCAN, NOT A CLEAN BILL` with the

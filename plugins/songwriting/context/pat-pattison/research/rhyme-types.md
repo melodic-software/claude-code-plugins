@@ -1101,8 +1101,8 @@ feminine matches only:
 bashful   dazzle   wrathful   glass full   satchel   fragile
 ```
 
-The list above follows **Chapter 6's** printing. Chapter 4 prints the same seven
-words but annotates one of them, `glass full (mosaic)`; Chapter 6 drops the
+The list above follows **Chapter 6's** printing. Chapter 4 prints the same six
+entries but annotates one of them, `glass full (mosaic)`; Chapter 6 drops the
 annotation. Both are as printed. Do not merge them.
 
 Add partial rhyme and the field opens:

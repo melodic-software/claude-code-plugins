@@ -5,10 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import {
-  installReleaseCli,
-  type RunNpmCommand,
-} from "./install-release-cli.ts";
+import { installReleaseCli, type RunNpmCommand } from "./install-release-cli.ts";
 
 test("installReleaseCli writes allowScripts package.json, installs exact version, and audits signatures", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-install-cli-"));

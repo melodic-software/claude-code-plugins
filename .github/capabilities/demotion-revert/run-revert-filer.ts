@@ -13,22 +13,15 @@ export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
   const revertTitle = env.REVERT_TITLE ?? "";
   const revertBody = env.REVERT_BODY ?? "";
-  const revertCommits = (env.REVERT_COMMITS ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter(Boolean);
+  const revertCommits = (env.REVERT_COMMITS ?? "").trim().split(/\s+/u).filter(Boolean);
 
   if (!SHA40_PATTERN.test(runSha)) {
-    process.stdout.write(
-      `::error::head SHA '${runSha}' is not a full commit SHA\n`,
-    );
+    process.stdout.write(`::error::head SHA '${runSha}' is not a full commit SHA\n`);
     return 1;
   }
   for (const commit of revertCommits) {
     if (!SHA40_PATTERN.test(commit)) {
-      process.stdout.write(
-        `::error::revert commit '${commit}' is not a full commit SHA\n`,
-      );
+      process.stdout.write(`::error::revert commit '${commit}' is not a full commit SHA\n`);
       return 1;
     }
   }
@@ -89,10 +82,7 @@ export function checkExistingRevertRecords(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
   const repo = env.GITHUB_REPOSITORY ?? "";
   const revertFiler = env.REVERT_FILER ?? "";
-  const commits = (env.REVERT_COMMITS ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter(Boolean);
+  const commits = (env.REVERT_COMMITS ?? "").trim().split(/\s+/u).filter(Boolean);
 
   const filers = ["github-actions%5Bbot%5D"];
   if (BOT_LOGIN_PATTERN.test(revertFiler)) {
@@ -146,9 +136,7 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
     return 1;
   }
   if (issueType !== "Bug") {
-    process.stdout.write(
-      `::warning::revert record #${record} came back without Issue Type Bug\n`,
-    );
+    process.stdout.write(`::warning::revert record #${record} came back without Issue Type Bug\n`);
   }
 
   const payload = JSON.stringify({
@@ -179,9 +167,7 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
     return 1;
   }
 
-  process.stdout.write(
-    `filed the revert demotion issue for ${runSha.slice(0, 12)}\n`,
-  );
+  process.stdout.write(`filed the revert demotion issue for ${runSha.slice(0, 12)}\n`);
   return 0;
 }
 

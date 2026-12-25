@@ -61,7 +61,8 @@ describe("densificationCoverage", () => {
     const result = densificationCoverage({
       windows: [{ startSec: 300, endSec: 312 }],
       promotedTimestampsSec: [],
-      visualGapsBody: "| ~15m (900.0-912.0s) | slide | No synthesis frame in window; transcript-only |",
+      visualGapsBody:
+        "| ~15m (900.0-912.0s) | slide | No synthesis frame in window; transcript-only |",
     });
     expect(result).toEqual({ covered: 0, total: 1 });
   });
@@ -70,7 +71,8 @@ describe("densificationCoverage", () => {
     const result = densificationCoverage({
       windows: [{ startSec: 300, endSec: 312.4 }],
       promotedTimestampsSec: [],
-      visualGapsBody: "| ~5m (300.0-312.4s) | slide | No synthesis frame in window; transcript-only |",
+      visualGapsBody:
+        "| ~5m (300.0-312.4s) | slide | No synthesis frame in window; transcript-only |",
     });
     expect(result).toEqual({ covered: 1, total: 1 });
   });
@@ -129,10 +131,7 @@ describe("checkWatchOutcomes post-promotion audit", () => {
       "| Filename | Note |\n| --- | --- |\n| retry-topic.png | diagram |\n",
     );
     if (audit) {
-      fs.writeFileSync(
-        path.join(keyFrames, "key-frame-quality-audit.json"),
-        JSON.stringify(audit),
-      );
+      fs.writeFileSync(path.join(keyFrames, "key-frame-quality-audit.json"), JSON.stringify(audit));
       fs.writeFileSync(path.join(keyFrames, "key-frame-quality-audit.md"), "# audit\n");
     }
     const ids = ["manifest-audit-parity", "quality-audit-failures", "quality-audit"];

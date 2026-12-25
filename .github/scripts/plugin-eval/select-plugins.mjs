@@ -3,14 +3,16 @@ import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { posix } from "node:path";
 import process from "node:process";
-import { parseArgs } from "node:util";
 import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const SUITE_PATH = /^plugins\/([A-Za-z0-9._-]+)\/(?:skills|agents|context|evals)\//;
 const PLUGIN_PATH = /^plugins\/([A-Za-z0-9._-]+)\/(.*)$/;
 const PROSE_PATH = /^(?:(?:skills|agents|context|reference)\/|README\.md$)/;
 const SEG = "[A-Za-z0-9_-][A-Za-z0-9._-]*";
-const CASE_FILE = new RegExp(`^evals/(?:${SEG}/)+(?:prompt\\.md|case\\.yaml|graders/${SEG}\\.md|samples/(?:${SEG}/)*${SEG}\\.json)$`);
+const CASE_FILE = new RegExp(
+  `^evals/(?:${SEG}/)+(?:prompt\\.md|case\\.yaml|graders/${SEG}\\.md|samples/(?:${SEG}/)*${SEG}\\.json)$`,
+);
 const CASE_DEFINITION = /(?:^|\/)(?:prompt\.md|case\.yaml)$/;
 
 export const CASE_SAFE_KEYS = new Set([
@@ -48,7 +50,13 @@ const FENCE_OPEN = /```+!/;
 const FENCE_CLOSE = /^\s*```+\s*$/;
 
 export const selectPlugins = (paths) =>
-  [...new Set(paths.map((path) => SUITE_PATH.exec(path)?.[1]).filter((name) => name && !name.startsWith(".")))]
+  [
+    ...new Set(
+      paths
+        .map((path) => SUITE_PATH.exec(path)?.[1])
+        .filter((name) => name && !name.startsWith(".")),
+    ),
+  ]
     .sort()
     .map((name) => `plugins/${name}`);
 
@@ -122,7 +130,9 @@ export function proseRefusal(base, head) {
     return "has frontmatter in a shape that cannot be checked";
   }
   const before = frontmatter(base) ?? new Map();
-  const keys = [...new Set([...before.keys(), ...after.keys()])].filter((key) => !SAFE_KEYS.has(key));
+  const keys = [...new Set([...before.keys(), ...after.keys()])].filter(
+    (key) => !SAFE_KEYS.has(key),
+  );
   const changed = keys.filter((key) => before.get(key) !== after.get(key));
   if (changed.length) {
     return `changes frontmatter ${changed.join(", ")}`;
@@ -144,14 +154,21 @@ export function proseRefusal(base, head) {
 const caseKeys = (path, text) =>
   path.endsWith(".md")
     ? frontmatter(text)
-    : frontmatter(`---\n${String(text ?? "").replace(/^\uFEFF/, "").replace(/^\s*---[ \t]*\r?\n/, "")}\n---\n`);
+    : frontmatter(
+        `---\n${String(text ?? "")
+          .replace(/^\uFEFF/, "")
+          .replace(/^\s*---[ \t]*\r?\n/, "")}\n---\n`,
+      );
 
 const executionKeys = (entry) => {
   if (entry === undefined) {
     return new Map();
   }
   const [first, ...rest] = entry.split("\n");
-  if (!/^execution:[ \t]*$/.test(first) || rest.some((line) => line.trim() !== "" && !line.startsWith("  "))) {
+  if (
+    !/^execution:[ \t]*$/.test(first) ||
+    rest.some((line) => line.trim() !== "" && !line.startsWith("  "))
+  ) {
     return null;
   }
   return frontmatter(`---\n${rest.map((line) => line.slice(2)).join("\n")}\n---\n`);
@@ -172,7 +189,9 @@ export function caseRefusal(path, base, head) {
   if (after === null) return "is in a shape that cannot be checked";
   const before = caseKeys(path, base) ?? new Map();
   const keys = [...new Set([...before.keys(), ...after.keys()])];
-  const changed = keys.filter((key) => !CASE_SAFE_KEYS.has(key) && key !== "execution" && before.get(key) !== after.get(key));
+  const changed = keys.filter(
+    (key) => !CASE_SAFE_KEYS.has(key) && key !== "execution" && before.get(key) !== after.get(key),
+  );
   if (path.endsWith("case.yaml")) {
     const execChanged = changedExecutionKeys(before.get("execution"), after.get("execution"));
     if (execChanged === null) return "has an execution block in a shape that cannot be checked";
@@ -181,7 +200,9 @@ export function caseRefusal(path, base, head) {
     changed.push("execution");
   }
   if (changed.length) return `changes ${changed.join(", ")}`;
-  const aliased = keys.filter((key) => !CASE_SAFE_KEYS.has(key) && ALIAS.test(after.get(key)?.slice(key.length + 1) ?? ""));
+  const aliased = keys.filter(
+    (key) => !CASE_SAFE_KEYS.has(key) && ALIAS.test(after.get(key)?.slice(key.length + 1) ?? ""),
+  );
   return aliased.length ? `uses a YAML alias in ${aliased.join(", ")}` : null;
 }
 
@@ -194,12 +215,15 @@ export function casePlugins(entry) {
     return null;
   }
   const items = list[1].trim() === "" ? [] : list[1].split(",").map((item) => item.trim());
-  return items.every((item) => /^"[^"\\]+"$/.test(item)) ? items.map((item) => item.slice(1, -1)) : null;
+  return items.every((item) => /^"[^"\\]+"$/.test(item))
+    ? items.map((item) => item.slice(1, -1))
+    : null;
 }
 
 function checkCaseDefinitionLoads({ path, plugin, paths, read }) {
   const text = read("head", path);
-  if (text === undefined || text === null) return [`${path}: cannot be read to check what it loads`];
+  if (text === undefined || text === null)
+    return [`${path}: cannot be read to check what it loads`];
   const keys = caseKeys(path, text);
   const loads = keys === null ? null : casePlugins(keys.get("plugins"));
   if (loads === null) return [`${path}: its plugins key cannot be checked`];
@@ -234,11 +258,15 @@ function pluginPathRefusal(path, rest, read) {
   const inspect = (check) => {
     const head = read("head", path);
     const base = read("base", path);
-    return head === undefined || base === undefined ? "cannot be read to inspect" : check(base, head);
+    return head === undefined || base === undefined
+      ? "cannot be read to inspect"
+      : check(base, head);
   };
   if (PROSE_PATH.test(rest)) return rest.endsWith(".md") ? inspect(proseRefusal) : "not markdown";
-  if (!rest.startsWith("evals/")) return "outside skills/, agents/, context/, evals/, reference/ and README.md";
-  if (!CASE_FILE.test(rest)) return "not a case file (prompt.md, case.yaml, graders/*.md, samples/**/*.json)";
+  if (!rest.startsWith("evals/"))
+    return "outside skills/, agents/, context/, evals/, reference/ and README.md";
+  if (!CASE_FILE.test(rest))
+    return "not a case file (prompt.md, case.yaml, graders/*.md, samples/**/*.json)";
   return CASE_DEFINITION.test(rest) ? inspect((base, head) => caseRefusal(path, base, head)) : null;
 }
 
@@ -258,7 +286,8 @@ export function refusals(paths, plugins, read = () => undefined) {
 }
 
 function pluginTreeLinkRefusals(plugin, entries) {
-  if (entries === undefined) return [`${plugin}: its tree cannot be read to check for symlinks and submodules`];
+  if (entries === undefined)
+    return [`${plugin}: its tree cannot be read to check for symlinks and submodules`];
   const out = entries.length ? [] : [`${plugin}: has no files at the head`];
   for (const { mode, path } of entries) {
     if (path === plugin) out.push(`${path}: is not a directory`);
@@ -296,7 +325,9 @@ const gitTree = (repo, ref) => (plugin) =>
 
 const gitReader = (repo, refs) => {
   for (const ref of Object.values(refs)) {
-    execFileSync("git", ["-C", repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], { stdio: "ignore" });
+    execFileSync("git", ["-C", repo, "rev-parse", "--verify", "--quiet", `${ref}^{commit}`], {
+      stdio: "ignore",
+    });
   }
   return (side, path) => gitShow(repo, refs[side], path);
 };
@@ -319,15 +350,25 @@ export const gitShow = (repo, ref, path, maxBuffer = 64 * 1024 * 1024) => {
 };
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
-  const { values } = parseArgs({ options: { repo: { type: "string" }, base: { type: "string" }, head: { type: "string" } } });
+  const { values } = parseArgs({
+    options: { repo: { type: "string" }, base: { type: "string" }, head: { type: "string" } },
+  });
   const inRepo = values.repo && values.base && values.head;
-  const read = inRepo ? memoized(gitReader(values.repo, { base: values.base, head: values.head })) : undefined;
+  const read = inRepo
+    ? memoized(gitReader(values.repo, { base: values.base, head: values.head }))
+    : undefined;
   const tree = inRepo ? memoized(gitTree(values.repo, values.head)) : undefined;
   const paths = readFileSync(0, "utf8").split(/\r?\n/).filter(Boolean);
   const selected = selectPlugins(paths);
-  const refused = [...refusals(paths, selected, read), ...linkRefusals(selected, tree), ...caseLoadRefusals(paths, selected, tree, read)];
+  const refused = [
+    ...refusals(paths, selected, read),
+    ...linkRefusals(selected, tree),
+    ...caseLoadRefusals(paths, selected, tree, read),
+  ];
   if (refused.length) {
-    console.error(`a selected plugin changes more than its suite may run with the credential:\n${refused.join("\n")}`);
+    console.error(
+      `a selected plugin changes more than its suite may run with the credential:\n${refused.join("\n")}`,
+    );
     process.exitCode = 1;
   } else if (selected.length) {
     console.log(selected.join("\n"));

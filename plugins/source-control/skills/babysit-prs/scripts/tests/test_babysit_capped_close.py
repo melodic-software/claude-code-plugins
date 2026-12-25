@@ -174,7 +174,7 @@ class World:
                 holds=spec.holds,
                 issue_holds=spec.issue_holds,
                 reason=spec.reason,
-                **({"admission": spec.admission} if spec.admission is not None else {}),
+                **({} if spec.admission is None else {"admission": spec.admission}),
             )
 
     def calls(self) -> list[str]:

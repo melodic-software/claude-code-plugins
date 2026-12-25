@@ -474,15 +474,18 @@ worktree_gather_initial_facts() {
     set_fact "$p" worktree-reap upstream none
   fi
 
-  if [[ "${FACT["$p|upstream"]}" == none || "${FACT["$p|upstream"]}" == own-remote ]]; then
+  local min_hours="$hours"
+  if [[ "${FACT["$p|upstream"]}" == gone ]]; then
+    min_hours="${gone_hours:-$hours}"
+  else
     born="$(worktree_mtime_epoch "$p/.git")" || born=""
-    if [[ ! "$born" =~ ^[0-9]+$ ]] || (((now - born) / 3600 < hours)); then
+    if [[ ! "$born" =~ ^[0-9]+$ ]] || (((now - born) / 3600 < min_hours)); then
       age_ok=no
     fi
   fi
   if [[ "$age_ok" == yes ]]; then
     [[ "$ct" =~ ^[0-9]+$ ]] || ct="$(git -C "$target_repo" log -1 --format=%ct "refs/heads/$br" 2>/dev/null)" || ct=""
-    if [[ ! "$ct" =~ ^[0-9]+$ ]] || (((now - ct) / 3600 < hours)); then
+    if [[ ! "$ct" =~ ^[0-9]+$ ]] || (((now - ct) / 3600 < min_hours)); then
       age_ok=no
     fi
   fi

@@ -9,7 +9,7 @@ The human-gated role label marks an owner stop, and it means one thing (part of 
 
 On an issue, the holds live on its Work status field: `needs-human`, `needs-owner-decision`,
 `needs-reporter-info` and `needs-spec` are field states (`models.issue-status` in
-[`pr-pipeline.yaml`](../../../docs/conventions/pr-pipeline.yaml)). A hold label such as `needs-human` or
+[`pr-pipeline.yaml`](../../../config/pr-pipeline.yaml)). A hold label such as `needs-human` or
 `needs-owner-decision` still holds on top of the field, so a listed human lifts a hold by
 changing the field and removing any hold label.
 

@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import { finished } from "node:stream/promises";
+
 import { killGroup } from "./kill.ts";
 
 const [pid, ...dirs] = process.argv.slice(2);

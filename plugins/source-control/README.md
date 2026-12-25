@@ -587,6 +587,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 | `worktree_root` | directory | *(none)* | External root under which /worktree create places worktrees, as `<root>/<owner>-<repo>-<slug>`, a path outside every repository (on Windows, the same drive as the repo). Absent: the worktrees/ subdirectory of the plugin data dir. Never the in-repo .claude/worktrees/ default. |
 | `worktree_stale_days` | number, *min 1* | `14` | Days untouched before /worktree status marks a worktree stale, and before worktree-reap.sh and worktree-cleanup.sh remove idle detached, dirty, unlanded or held-files worktrees and orphaned local branches. Default 14. |
 | `worktree_reap_after_hours` | number, *min 1* | `48` | Hours since last commit before /worktree cleanup proposes an already-safe worktree for removal by default. Default 48. |
+| `worktree_gone_after_hours` | number, *min 1* | `1` | Hours since last commit before worktree-reap.sh removes a landed worktree whose upstream branch is gone. Default 1. worktree-cleanup.sh uses it only when set; unset, it uses worktree_reap_after_hours. |
 | `worktree_held_release_days` | number, *min 1* | *(none)* | Optional override for days after the newest held file last changed before worktree-reap.sh and worktree-cleanup.sh remove a held-files or no-manifest worktree after archiving its files. Unset: uses worktree_stale_days (default 14). |
 | `worktree_recovery_max_archive_mib` | number, *min 1* | `1024` | Largest recovery archive the daily reaper writes before a removal; a larger one keeps the worktree with reason archive-too-large. Default 1024. |
 | `worktree_recovery_min_free_percent` | number, *min 1* | `10` | Free space the recovery archive's disk must keep after writing; below it the daily reaper keeps the worktree with reason low-disk. Default 10. |
@@ -650,7 +651,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

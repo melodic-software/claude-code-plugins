@@ -13,22 +13,10 @@ import { evaluateSubscriptionGuard } from "./check-subscription-guard.ts";
 import { evaluateTrustedDispatcher } from "./check-trusted-dispatcher.ts";
 import { buildFinalizationPlan } from "./plan-finalization.ts";
 import { resolveTelemetryFields, runPrepareTelemetry } from "./prepare-telemetry.ts";
-import {
-  evaluateKeyStop,
-  evaluateSubscriptionStop,
-} from "./report-credential-stop.ts";
-import {
-  buildOptionOutputs,
-  resolveLegOptions,
-  runResolveOptions,
-} from "./resolve-options.ts";
+import { evaluateKeyStop, evaluateSubscriptionStop } from "./report-credential-stop.ts";
+import { buildOptionOutputs, resolveLegOptions, runResolveOptions } from "./resolve-options.ts";
 import { resolveRequiredPluginTools } from "./resolve-plugin-tools.ts";
-import {
-  OPTIONS_FILE_NAME,
-  VERDICT_FILE_NAME,
-  readJsonFile,
-  writeJsonFile,
-} from "./shared.ts";
+import { OPTIONS_FILE_NAME, readJsonFile, VERDICT_FILE_NAME, writeJsonFile } from "./shared.ts";
 
 test("resolveLegOptions merges options-json overrides over legacy inputs and rejects malformed JSON", () => {
   const legacy = resolveLegOptions({
@@ -112,14 +100,8 @@ test("resolveLegOptions merges options-json overrides over legacy inputs and rej
   assert.equal(prOutputs["stage-root"], ".head");
   assert.equal(prOutputs["run-stage-hooks"], "false");
 
-  assert.throws(
-    () => resolveLegOptions({ OPTIONS_JSON: "not-json" }),
-    /not valid JSON/u,
-  );
-  assert.throws(
-    () => resolveLegOptions({ OPTIONS_JSON: "[]" }),
-    /must be a JSON object/u,
-  );
+  assert.throws(() => resolveLegOptions({ OPTIONS_JSON: "not-json" }), /not valid JSON/u);
+  assert.throws(() => resolveLegOptions({ OPTIONS_JSON: "[]" }), /must be a JSON object/u);
 });
 
 test("runResolveOptions persists options file and appends outputs", () => {
@@ -150,11 +132,7 @@ test("runResolveOptions persists options file and appends outputs", () => {
 });
 
 test("evaluateSubscriptionGuard refuses off-default refs and wildcard-only or empty case filters", () => {
-  for (const okCase of [
-    { CASE: "p1-*" },
-    { CASES: "c1 c2" },
-    { TAGS: "interview" },
-  ]) {
+  for (const okCase of [{ CASE: "p1-*" }, { CASES: "c1 c2" }, { TAGS: "interview" }]) {
     const res = evaluateSubscriptionGuard({
       REF: "refs/heads/main",
       DEFAULT_BRANCH: "main",
@@ -485,11 +463,7 @@ test("buildFinalizationPlan and resolveTelemetryFields produce exact routing and
       outcome: "success",
       suites: "plugins/testing\tevals\n",
     });
-    fs.writeFileSync(
-      path.join(work, "eval-verdict-failed"),
-      "eval-verdict\n",
-      "utf8",
-    );
+    fs.writeFileSync(path.join(work, "eval-verdict-failed"), "eval-verdict\n", "utf8");
     const advisoryOut = path.join(work, "telemetry-advisory-output");
     fs.writeFileSync(advisoryOut, "", "utf8");
     const advisoryFailed = runPrepareTelemetry({

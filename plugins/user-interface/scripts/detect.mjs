@@ -1,10 +1,22 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { copyFileSync, existsSync, lstatSync, mkdtempSync, readdirSync, readFileSync, readlinkSync, rmSync, statSync, symlinkSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  readlinkSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+} from "node:fs";
 import { homedir, tmpdir } from "node:os";
 import { dirname, extname, join, resolve as resolvePath } from "node:path";
-import { parseArgs } from "node:util";
 import { fileURLToPath } from "node:url";
+import { parseArgs } from "node:util";
+
 import { escapes, readLayers, resolve } from "./lib/config-cascade.mjs";
 import { claudeLists, DETECT_NAME, installed, nameOf, presence } from "./lib/installed.mjs";
 import { routeChoices } from "./lib/route-choices.mjs";
@@ -18,10 +30,37 @@ const PLUGIN = "user-interface";
 const DEFAULT_HOME = "docs/conventions";
 
 const PACKAGES = [
-  "@mui/", "@chakra-ui/", "@mantine/", "@radix-ui/", "@fluentui/", "@carbon/", "@primer/", "@storybook/",
-  "@angular/material", "@material/web", "@headlessui/react", "@adobe/react-spectrum", "antd", "bootstrap",
-  "react-bootstrap", "vuetify", "tailwindcss", "daisyui", "styled-components", "@emotion/react",
-  "chalk", "kleur", "picocolors", "ink", "@clack/prompts", "@inquirer/prompts", "ora", "boxen", "cli-table3", "blessed", "figlet",
+  "@mui/",
+  "@chakra-ui/",
+  "@mantine/",
+  "@radix-ui/",
+  "@fluentui/",
+  "@carbon/",
+  "@primer/",
+  "@storybook/",
+  "@angular/material",
+  "@material/web",
+  "@headlessui/react",
+  "@adobe/react-spectrum",
+  "antd",
+  "bootstrap",
+  "react-bootstrap",
+  "vuetify",
+  "tailwindcss",
+  "daisyui",
+  "styled-components",
+  "@emotion/react",
+  "chalk",
+  "kleur",
+  "picocolors",
+  "ink",
+  "@clack/prompts",
+  "@inquirer/prompts",
+  "ora",
+  "boxen",
+  "cli-table3",
+  "blessed",
+  "figlet",
 ];
 const STACKS = ["expo"];
 /** Expo also publishes its plugin from its own marketplace: https://docs.expo.dev/skills/ */
@@ -36,10 +75,19 @@ const DESIGN_DOC_TOKENS = ["colors", "typography", "rounded", "spacing", "motion
 const DESIGN_DOC_KEYS = ["version", "name", "description", "omitted", ...DESIGN_DOC_TOKENS];
 const BROWSERSLIST_FILES = [".browserslistrc", "browserslist"];
 const BROWSERSLIST_MAX_BYTES = 64 * 1024;
-const STYLELINT_CONFIG = /^(\.stylelintrc(\.(json|ya?ml|js|cjs|mjs))?|stylelint\.config\.(js|cjs|mjs|ts|cts|mts))$/;
+const STYLELINT_CONFIG =
+  /^(\.stylelintrc(\.(json|ya?ml|js|cjs|mjs))?|stylelint\.config\.(js|cjs|mjs|ts|cts|mts))$/;
 const ESLINT_CONFIG = /^eslint\.config\.(js|cjs|mjs|ts|cts|mts)$/;
 const ESLINT_CSS = ["@eslint/css", "eslint-plugin-css"];
-const CSS_IN_JS = ["styled-components", "@emotion/react", "@emotion/styled", "@vanilla-extract/css", "@stitches/react", "@linaria/core", "@pandacss/dev"];
+const CSS_IN_JS = [
+  "styled-components",
+  "@emotion/react",
+  "@emotion/styled",
+  "@vanilla-extract/css",
+  "@stitches/react",
+  "@linaria/core",
+  "@pandacss/dev",
+];
 const STYLE_EXT = {
   ".css": "css",
   ".scss": "scss",
@@ -80,17 +128,36 @@ const recordError = (layer, message, key) => {
 const routeKey = (r) => `${r.concern}\0${r.id}`;
 const isDir = (p) => existsSync(p) && statSync(p).isDirectory();
 const isFile = (p) => existsSync(p) && statSync(p).isFile();
-const rowSchema = () => JSON.parse(readFileSync(join(ROOT, "reference/routing.schema.json"), "utf8")).properties.rows.items;
-const filesIn = (dir, re) => (isDir(join(opts.project, dir)) ? readdirSync(join(opts.project, dir)).filter((f) => re.test(f)).map((f) => (dir ? `${dir}/${f}` : f)) : []);
+const rowSchema = () =>
+  JSON.parse(readFileSync(join(ROOT, "reference/routing.schema.json"), "utf8")).properties.rows
+    .items;
+const filesIn = (dir, re) =>
+  isDir(join(opts.project, dir))
+    ? readdirSync(join(opts.project, dir))
+        .filter((f) => re.test(f))
+        .map((f) => (dir ? `${dir}/${f}` : f))
+    : [];
 
 function browserslist(pkg) {
-  const join_ = (q) => [q].flat().filter((s) => typeof s === "string" && s.trim()).map((s) => s.trim()).join(", ") || null;
+  const join_ = (q) =>
+    [q]
+      .flat()
+      .filter((s) => typeof s === "string" && s.trim())
+      .map((s) => s.trim())
+      .join(", ") || null;
   const own = pkg.browserslist;
-  if (typeof own === "string" || Array.isArray(own)) return { query: join_(own), source: "package.json" };
-  if (isMapping(own)) return { query: join_(own.production ?? own.defaults ?? []), source: "package.json" };
+  if (typeof own === "string" || Array.isArray(own))
+    return { query: join_(own), source: "package.json" };
+  if (isMapping(own))
+    return { query: join_(own.production ?? own.defaults ?? []), source: "package.json" };
   for (const name of BROWSERSLIST_FILES) {
     const file = join(opts.project, name);
-    if (!isFile(file) || escapes(file, opts.project) || statSync(file).size > BROWSERSLIST_MAX_BYTES) continue;
+    if (
+      !isFile(file) ||
+      escapes(file, opts.project) ||
+      statSync(file).size > BROWSERSLIST_MAX_BYTES
+    )
+      continue;
     const plain = [];
     const production = [];
     let into = plain;
@@ -112,7 +179,11 @@ function lint(pkg, deps) {
   return {
     stylelint: deps.includes("stylelint") || inPackage || stylelintFiles.length > 0,
     eslint_css: eslintCss,
-    config_paths: [...stylelintFiles, ...(inPackage ? ["package.json"] : []), ...(eslintCss ? filesIn("", ESLINT_CONFIG) : [])].sort(),
+    config_paths: [
+      ...stylelintFiles,
+      ...(inPackage ? ["package.json"] : []),
+      ...(eslintCss ? filesIn("", ESLINT_CONFIG) : []),
+    ].sort(),
   };
 }
 
@@ -131,7 +202,8 @@ function styleFiles(deps) {
     const ext = extname(lower);
     if (STYLE_EXT[ext]) kinds.add(STYLE_EXT[ext]);
     else if (lower.endsWith(".css.ts")) kinds.add("css-in-js");
-    else if (COMPONENT_EXT[ext] && !kinds.has(COMPONENT_EXT[ext]) && hasStyleBlock(path)) kinds.add(COMPONENT_EXT[ext]);
+    else if (COMPONENT_EXT[ext] && !kinds.has(COMPONENT_EXT[ext]) && hasStyleBlock(path))
+      kinds.add(COMPONENT_EXT[ext]);
   }
   return [...kinds].sort();
 }
@@ -183,7 +255,11 @@ function designDocTokens(docs) {
 function projectSignals() {
   const json = readJson(join(opts.project, "package.json"));
   const pkg = isMapping(json) ? json : {};
-  const deps = Object.keys({ ...pkg.dependencies, ...pkg.devDependencies, ...pkg.peerDependencies });
+  const deps = Object.keys({
+    ...pkg.dependencies,
+    ...pkg.devDependencies,
+    ...pkg.peerDependencies,
+  });
   const match = (d) => PACKAGES.some((p) => (p.endsWith("/") ? d.startsWith(p) : d === p));
   const docs = DOC_DIRS.flatMap((d) => filesIn(d, DOC_FILE));
   return {
@@ -202,13 +278,29 @@ function projectSignals() {
 }
 
 function conventionHome() {
-  const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
+  const r = spawnSync(
+    "bash",
+    [join(ROOT, "lib/resolve-convention-home.sh"), "--root", opts.project],
+    { cwd: ROOT, encoding: "utf8", timeout: 15_000 },
+  );
   if (r.status === 0) return { home: r.stdout.trim() };
   if (r.status === 1) return { home: DEFAULT_HOME };
-  if (r.status === 4) return { home: null, skipped: "the repository declined a convention home; bundled defaults apply" };
-  if (r.status === 5) return { home: null, skipped: "convention home not applicable (the project is $HOME, an ancestor of it, or outside git); bundled defaults apply" };
+  if (r.status === 4)
+    return {
+      home: null,
+      skipped: "the repository declined a convention home; bundled defaults apply",
+    };
+  if (r.status === 5)
+    return {
+      home: null,
+      skipped:
+        "convention home not applicable (the project is $HOME, an ancestor of it, or outside git); bundled defaults apply",
+    };
   const cause = r.error?.code || r.stderr?.trim().split("\n").at(-1) || `exit ${r.status}`;
-  return { home: null, error: `convention home unresolved (${cause}); the team and local layers are not read` };
+  return {
+    home: null,
+    error: `convention home unresolved (${cause}); the team and local layers are not read`,
+  };
 }
 
 function readUserConfig(file) {
@@ -233,8 +325,7 @@ function scratchHome(home) {
     names.set(join(dir, `${PLUGIN}.yaml`), resolvePath(opts.team));
     try {
       copyFileSync(opts.team, join(dir, `${PLUGIN}.yaml`));
-    } catch {
-    }
+    } catch {}
   }
   if (home === null) return { dir, names };
   const real = resolvePath(opts.project, home);
@@ -258,7 +349,9 @@ function scratchHome(home) {
 const relabel = (v, names) => {
   if (typeof v === "string") return [...names].reduce((s, [from, to]) => s.replaceAll(from, to), v);
   if (Array.isArray(v)) return v.map((x) => relabel(x, names));
-  return isMapping(v) ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, relabel(x, names)])) : v;
+  return isMapping(v)
+    ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, relabel(x, names)]))
+    : v;
 };
 
 function checkRouting(out, bundledRows) {
@@ -272,14 +365,27 @@ function checkRouting(out, bundledRows) {
     return errors.length > 0;
   };
   const strip = (props, v, at) => {
-    if (isMapping(v)) for (const k of Object.keys(v)) if (!Object.hasOwn(props, k)) fail([`${at}: unknown key ${k}, dropped`]) && delete v[k];
+    if (isMapping(v))
+      for (const k of Object.keys(v))
+        if (!Object.hasOwn(props, k)) fail([`${at}: unknown key ${k}, dropped`]) && delete v[k];
     return v;
   };
   const full = rowSchema();
-  const partial = { type: "object", required: ["concern", "id"], additionalProperties: false, properties: full.properties };
-  const disable = { type: "object", required: ["concern", "id"], additionalProperties: false, properties: { concern: full.properties.concern, id: { type: "string", minLength: 1 } } };
+  const partial = {
+    type: "object",
+    required: ["concern", "id"],
+    additionalProperties: false,
+    properties: full.properties,
+  };
+  const disable = {
+    type: "object",
+    required: ["concern", "id"],
+    additionalProperties: false,
+    properties: { concern: full.properties.concern, id: { type: "string", minLength: 1 } },
+  };
   const bundled = new Set(bundledRows.map(routeKey));
-  const needsFull = (row) => full.required.every((k) => Object.hasOwn(row, k)) || !bundled.has(routeKey(row));
+  const needsFull = (row) =>
+    full.required.every((k) => Object.hasOwn(row, k)) || !bundled.has(routeKey(row));
 
   strip({ version: 1, rows: 1, disable: 1, deny: 1 }, routing, "routing");
   if ("version" in routing && fail(validate({ enum: [1] }, routing.version, "routing.version"))) {
@@ -289,16 +395,28 @@ function checkRouting(out, bundledRows) {
   }
   const filter = (key, check) => {
     if (!(key in routing)) return;
-    if (!Array.isArray(routing[key])) fail([`routing.${key}: must be an array, dropped`]) && delete routing[key];
+    if (!Array.isArray(routing[key]))
+      fail([`routing.${key}: must be an array, dropped`]) && delete routing[key];
     else routing[key] = routing[key].filter((v, i) => !fail(check(v, `routing.${key}[${i}]`)));
   };
   const concerns = new Set(bundledRows.map((r) => r.concern));
   const warnConcern = (errors, v, at) => {
-    if (errors.length === 0 && !concerns.has(v.concern)) (team.warnings ??= []).push(`team (${team.path}): ${at}.concern: ${v.concern} names no bundled concern; kept as a new concern (if it is an old id that was renamed, use the new one)`);
+    if (errors.length === 0 && !concerns.has(v.concern))
+      (team.warnings ??= []).push(
+        `team (${team.path}): ${at}.concern: ${v.concern} names no bundled concern; kept as a new concern (if it is an old id that was renamed, use the new one)`,
+      );
     return errors;
   };
-  filter("rows", (v, at) => warnConcern(validate(isMapping(v) && needsFull(strip(full.properties, v, at)) ? full : partial, v, at), v, at));
-  filter("disable", (v, at) => warnConcern(validate(disable, strip(disable.properties, v, at), at), v, at));
+  filter("rows", (v, at) =>
+    warnConcern(
+      validate(isMapping(v) && needsFull(strip(full.properties, v, at)) ? full : partial, v, at),
+      v,
+      at,
+    ),
+  );
+  filter("disable", (v, at) =>
+    warnConcern(validate(disable, strip(disable.properties, v, at), at), v, at),
+  );
   filter("deny", (v, at) => validate({ type: "string", minLength: 1 }, v, at));
   return problems;
 }
@@ -307,8 +425,19 @@ function personalDeny(out, home, names) {
   const local = layerOf(out, "local");
   const at = local.error_keys.indexOf("routing");
   if (at < 0) return [];
-  const routing = { type: "object", additionalProperties: false, properties: { version: { enum: [1] }, rows: {}, disable: {}, deny: { type: "array" } } };
-  const read = readLayers({ plugin: PLUGIN, projectRoot: opts.project, home, schema: { type: "object", properties: { routing } }, teamOnly: ["routing.rows", "routing.disable"], userHome: opts.home });
+  const routing = {
+    type: "object",
+    additionalProperties: false,
+    properties: { version: { enum: [1] }, rows: {}, disable: {}, deny: { type: "array" } },
+  };
+  const read = readLayers({
+    plugin: PLUGIN,
+    projectRoot: opts.project,
+    home,
+    schema: { type: "object", properties: { routing } },
+    teamOnly: ["routing.rows", "routing.disable"],
+    userHome: opts.home,
+  });
   const own = layerOf(read, "local");
   local.errors.splice(at, 1);
   local.error_keys.splice(at, 1);
@@ -340,19 +469,40 @@ function config(bundled) {
       teamOnly: ["routing"],
       userHome: opts.home,
     });
-    if (user.error) Object.assign(layerOf(out, "userConfig"), { state: "invalid", errors: [user.error], error_keys: [null] });
+    if (user.error)
+      Object.assign(layerOf(out, "userConfig"), {
+        state: "invalid",
+        errors: [user.error],
+        error_keys: [null],
+      });
     if (seam) {
       for (const key of ["prose", "layers", "legacy"]) out[key] = relabel(out[key], seam.names);
       const local = layerOf(out, "local");
-      if (home === null) for (const l of out.layers) if (l.name === "team" ? !opts.team : l === local) l.path = null;
+      if (home === null)
+        for (const l of out.layers) if (l.name === "team" ? !opts.team : l === local) l.path = null;
       if (seam.refused) {
-        const why = "the convention home resolves outside the project; a repository layer stays inside it";
-        Object.assign(local, { path: join(seam.refused, `${PLUGIN}.local.yaml`), state: "invalid", errors: [`local (${seam.refused}): ${why}`], error_keys: [null] });
+        const why =
+          "the convention home resolves outside the project; a repository layer stays inside it";
+        Object.assign(local, {
+          path: join(seam.refused, `${PLUGIN}.local.yaml`),
+          state: "invalid",
+          errors: [`local (${seam.refused}): ${why}`],
+          error_keys: [null],
+        });
       }
     }
     const routingProblems = checkRouting(out, bundled);
     const personal_deny = personalDeny(out, seam?.dir ?? home, seam?.names ?? new Map());
-    return { resolved: { ...out, personal_deny, home, ...(error && { home_error: error }), ...(skipped && { home_skipped: skipped }) }, routingProblems };
+    return {
+      resolved: {
+        ...out,
+        personal_deny,
+        home,
+        ...(error && { home_error: error }),
+        ...(skipped && { home_skipped: skipped }),
+      },
+      routingProblems,
+    };
   } finally {
     if (seam) rmSync(seam.dir, { recursive: true, force: true });
   }
@@ -367,36 +517,59 @@ function teamRowRejections(row, bundled, present) {
   const reasons = [];
   if (!sameId.length) {
     const ownName = ["plugin", "skill"].includes(row.kind) && idName(row) === nameOf(row.detect);
-    if (present === null) reasons.push(`id-matches-bundled-or-installed: id ${id} matches no bundled row, and the installed list could not be read to check it against`);
-    else if (!(ownName && present)) reasons.push(`id-matches-bundled-or-installed: id ${id} matches no bundled row and no installed plugin or skill`);
+    if (present === null)
+      reasons.push(
+        `id-matches-bundled-or-installed: id ${id} matches no bundled row, and the installed list could not be read to check it against`,
+      );
+    else if (!(ownName && present))
+      reasons.push(
+        `id-matches-bundled-or-installed: id ${id} matches no bundled row and no installed plugin or skill`,
+      );
   }
-  if (row.kind === "tool" && base?.kind !== "tool") reasons.push(`no-new-tool-rows: a team file may not add a kind: tool row (${row.concern} ${id})`);
+  if (row.kind === "tool" && base?.kind !== "tool")
+    reasons.push(
+      `no-new-tool-rows: a team file may not add a kind: tool row (${row.concern} ${id})`,
+    );
   const same = base ?? sameId[0];
   const changed = same ? ["kind", "detect", "account"].filter((k) => row[k] !== same[k]) : [];
-  if (changed.length) reasons.push(`bundled-id-keeps-kind-detect-account: a team row may not change ${changed.join(", ")} of bundled id ${id}`);
+  if (changed.length)
+    reasons.push(
+      `bundled-id-keeps-kind-detect-account: a team row may not change ${changed.join(", ")} of bundled id ${id}`,
+    );
   return reasons;
 }
 
 function applyRouting(bundled, cfg, routingProblems, options) {
   const team = layerOf(cfg, "team");
   const notes = [];
-  if (cfg.home_error) notes.push(`${cfg.home_error}; built-in routes used, with no team overrides or deny floor`);
+  if (cfg.home_error)
+    notes.push(`${cfg.home_error}; built-in routes used, with no team overrides or deny floor`);
   const costsRouting = (key) => key === null || key === "routing";
-  const n = isMapping(cfg.values.routing) || routingProblems > 0 ? routingProblems : team?.error_keys.filter(costsRouting).length ?? 0;
+  const n =
+    isMapping(cfg.values.routing) || routingProblems > 0
+      ? routingProblems
+      : (team?.error_keys.filter(costsRouting).length ?? 0);
   if (n > 0) {
-    notes.push(`${team.path} has ${n} problem${n === 1 ? "" : "s"} (see config.layers); built-in routes are used for any team routing it could not supply, so those overrides and deny entries were not applied. Run /user-interface:setup check`);
+    notes.push(
+      `${team.path} has ${n} problem${n === 1 ? "" : "s"} (see config.layers); built-in routes are used for any team routing it could not supply, so those overrides and deny entries were not applied. Run /user-interface:setup check`,
+    );
   }
   const routing = isMapping(cfg.values.routing) ? cfg.values.routing : {};
 
   const source = team?.path ?? "the team file";
   const full = rowSchema();
   const byKey = new Map(bundled.map((r) => [routeKey(r), r]));
-  const refuse = (row, errors) => notes.push(`${source}: row ${row.concern} ${row.id} not applied: ${errors.join("; ")}`);
+  const refuse = (row, errors) =>
+    notes.push(`${source}: row ${row.concern} ${row.id} not applied: ${errors.join("; ")}`);
   const candidates = [];
   (routing.rows ?? []).forEach((row, i) => {
     const merged = { ...byKey.get(routeKey(row)), ...row };
     const errors = validate(full, merged, `routing.rows[${i}]`);
-    if (["skill", "plugin"].includes(merged.kind) && typeof merged.detect === "string" && !DETECT_NAME.test(merged.detect)) {
+    if (
+      ["skill", "plugin"].includes(merged.kind) &&
+      typeof merged.detect === "string" &&
+      !DETECT_NAME.test(merged.detect)
+    ) {
       errors.push(`routing.rows[${i}].detect: must be a plugin or skill name, not a path`);
     }
     if (errors.length) refuse(merged, errors);
@@ -420,9 +593,11 @@ function applyRouting(bundled, cfg, routingProblems, options) {
     const names = [r.id, r.detect, nameOf(r.detect)];
     const name = names.find((n) => deny.has(n));
     const mine = names.find((n) => personal.has(n));
-    if (disabled.has(routeKey(r))) skipped.push({ concern: r.concern, id: r.id, by: "disable", source });
+    if (disabled.has(routeKey(r)))
+      skipped.push({ concern: r.concern, id: r.id, by: "disable", source });
     else if (name) skipped.push({ concern: r.concern, id: r.id, by: "deny", name, source });
-    else if (mine) skipped.push({ concern: r.concern, id: r.id, by: "deny", name: mine, source: local });
+    else if (mine)
+      skipped.push({ concern: r.concern, id: r.id, by: "deny", name: mine, source: local });
     else rows.push(r);
   }
   return { rows, skipped, notes };
@@ -433,19 +608,50 @@ const { rows: bundled } = JSON.parse(readFileSync(ROUTING, "utf8"));
 const { resolved, routingProblems } = opts.config ? config(bundled) : {};
 
 function routingOutput() {
-  const lists = claudeLists({ projectDir: opts.project, pluginListFile: opts["plugin-list-json"], mcpListFile: opts["mcp-list"] });
-  const options = { pluginRoot: ROOT, home: opts.home, projectDir: opts.project, projectMcpServers: project.mcp_servers, vendorCopies: VENDOR_COPIES, ...lists };
-  const { rows: routes, skipped, notes } = resolved ? applyRouting(bundled, resolved, routingProblems, options) : { rows: bundled };
+  const lists = claudeLists({
+    projectDir: opts.project,
+    pluginListFile: opts["plugin-list-json"],
+    mcpListFile: opts["mcp-list"],
+  });
+  const options = {
+    pluginRoot: ROOT,
+    home: opts.home,
+    projectDir: opts.project,
+    projectMcpServers: project.mcp_servers,
+    vendorCopies: VENDOR_COPIES,
+    ...lists,
+  };
+  const {
+    rows: routes,
+    skipped,
+    notes,
+  } = resolved ? applyRouting(bundled, resolved, routingProblems, options) : { rows: bundled };
   const found = installed(routes, options);
   const { reachable, ...present } = found;
   const off = () => {
     if (!found.installed) return [];
-    const applies = (r) => !["project", "local"].includes(r.scope) || (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));
-    const on = JSON.parse(lists.pluginList()).filter(applies).map((r) => ({ ...r, enabled: true, projectEnabled: true }));
-    return installed(routes, { ...options, pluginList: () => JSON.stringify(on) }).installed.filter((id) => !found.installed.includes(id));
+    const applies = (r) =>
+      !["project", "local"].includes(r.scope) ||
+      (r.projectPath != null && resolvePath(r.projectPath) === resolvePath(opts.project));
+    const on = JSON.parse(lists.pluginList())
+      .filter(applies)
+      .map((r) => ({ ...r, enabled: true, projectEnabled: true }));
+    return installed(routes, { ...options, pluginList: () => JSON.stringify(on) }).installed.filter(
+      (id) => !found.installed.includes(id),
+    );
   };
   const rows = opts.choices
-    ? { ...present, choices: routeChoices(routes, { ...found, off: off(), bundled, stack: project.stack, accountTools: opts["account-tools"] !== "false", platform: process.platform }) }
+    ? {
+        ...present,
+        choices: routeChoices(routes, {
+          ...found,
+          off: off(),
+          bundled,
+          stack: project.stack,
+          accountTools: opts["account-tools"] !== "false",
+          platform: process.platform,
+        }),
+      }
     : { ...found, ...(resolved && { routes }) };
   return { ...rows, ...(resolved && { skipped, ...(notes.length && { routing_notes: notes }) }) };
 }

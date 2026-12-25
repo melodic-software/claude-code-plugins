@@ -1,16 +1,43 @@
 #!/usr/bin/env bash
 # shellcheck shell=bash
 
-CONVENTION_KEY_YAML_REL="docs/conventions/source-control.yaml"
-CONVENTION_KEY_LOCAL_REL="docs/conventions/source-control.local.yaml"
+CONVENTION_KEY_YAML_REL="config/source-control.yaml"
+CONVENTION_KEY_YAML_LEGACY_REL="docs/conventions/source-control.yaml"
+CONVENTION_KEY_LOCAL_REL="config/source-control.local.yaml"
+CONVENTION_KEY_LOCAL_LEGACY_REL="docs/conventions/source-control.local.yaml"
 CONVENTION_KEY_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
 convention_key_tracked() {
   git -C "$1" ls-files --error-unmatch -- "$2" >/dev/null 2>&1
 }
 
+convention_key_resolve_rel() {
+  local root="$1" rel="${2:-}"
+  if [[ -z "$rel" ]]; then
+    if [[ -f "$root/$CONVENTION_KEY_YAML_REL" ]]; then
+      printf '%s' "$CONVENTION_KEY_YAML_REL"
+    elif [[ -f "$root/$CONVENTION_KEY_YAML_LEGACY_REL" ]]; then
+      printf '%s' "$CONVENTION_KEY_YAML_LEGACY_REL"
+    else
+      printf '%s' "$CONVENTION_KEY_YAML_REL"
+    fi
+  elif [[ "$rel" == "$CONVENTION_KEY_LOCAL_REL" || "$rel" == "$CONVENTION_KEY_LOCAL_LEGACY_REL" ]]; then
+    if [[ -f "$root/$CONVENTION_KEY_LOCAL_REL" ]]; then
+      printf '%s' "$CONVENTION_KEY_LOCAL_REL"
+    elif [[ -f "$root/$CONVENTION_KEY_LOCAL_LEGACY_REL" ]]; then
+      printf '%s' "$CONVENTION_KEY_LOCAL_LEGACY_REL"
+    else
+      printf '%s' "$rel"
+    fi
+  else
+    printf '%s' "$rel"
+  fi
+}
+
 convention_key_records() {
-  local file="$1/${2:-$CONVENTION_KEY_YAML_REL}" text
+  local rel file text
+  rel="$(convention_key_resolve_rel "$1" "${2:-}")"
+  file="$1/$rel"
   [[ -f "$file" ]] || return 0
   text="$(<"$file")"
   LC_ALL=C awk -v STRICT=1 -f "$CONVENTION_KEY_DIR/yaml-subset.awk" <<<"$text" 2>/dev/null || return 3

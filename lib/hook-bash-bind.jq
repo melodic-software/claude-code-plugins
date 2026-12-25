@@ -8,7 +8,7 @@ def text: [.Parts[]?
     elif .Type == "ParamExp" then "${\(.Param.Value)}"
     else "\u0001" end] | join("");
 def static: all(.Parts[]?; .Type == "Lit" or ((.Type == "SglQuoted" or (.Type == "DblQuoted" and all(.Parts[]?; .Type == "Lit"))) and (.Dollar | not)));
-def safe: test("^(\\$HOME(?=/|$))?[A-Za-z0-9_./:@%+,=~-]*$") and (test("^[-~]") | not);
+def safe: gsub("\u0003"; "x") | test("^(\\$HOME(?=/|$))?[A-Za-z0-9_./:@%+,=~-]*$") and (test("^[-~]") | not);
 def names: [scan("[A-Za-z_][A-Za-z0-9_]*")];
 def tracked: IN("HOME", "TMPDIR") or (test($special) or test("^(path|cdpath|fpath|manpath|mailpath|module_path|fignore|psvar|watch|status|argv|options|commands|functions|aliases)$") | not);
 def names_or_names_glued_to_an_option: if startswith("-") then .[1:] as $o | [range(0; $o | length) as $i | $o[$i:] | names[]] else names end;
@@ -31,7 +31,7 @@ def join_env($a; $b):
 def param($env):
   .Param.Value as $n | (.Exp.Op? // "") as $op
   | if .Excl or .Length or .Width or .Index != null or .Slice != null or .Repl != null or .Names != null then null
-    elif $op == "" and $env[$n] == null and ($n | number_name) then {v: ["1"], number: true}
+    elif $op == "" and $env[$n] == null and ($n | number_name) and ($writes != "1" or ($n | IN("UID", "EUID"))) then {v: [if $n == "UID" then $uid elif $n == "EUID" then $euid else "1" end], number: true}
     elif $op == "" then $env[$n]
     elif $op == "?" then $env[$n]
     elif $op == ":?" then ($env[$n] | if . == null then null else .failed = ((.failed // []) - [""]) | .e = (.failed != []) end)
@@ -48,7 +48,8 @@ def pieces($env):
           elif .Type == "ParamExp" and (modifies($d[$j + 1] // {}) | not) then param($env)
           else null end end
       elif .Type == "ParamExp" and (modifies($p[$i + 1] // {}) | not) then param($env)
-      else null end];
+      else null end
+    | if . == null and $writes == "1" then {v: ["\u0003"], unknown: true} else . end];
 def value($env):
   if $env == null then null else pieces($env) as $ps
   | if any($ps[]; . == null) or (any($ps[]; .number) and all($ps[]; .number or .v == [""])) then null
@@ -58,7 +59,7 @@ def value($env):
       | if ($v | length) > 256 or ($all | length) > 256 then null
         else {v: $v, k: (if any($ps[]; .number or .k == "number") then "number" elif ($ps | length) == 1 then ($ps[0].k // "literal") else "literal" end), e: any($ps[]; .e),
               own: any($ps[]; .lit or .q or (.k != null and (.start | not))), failed: ([$all[] | select(.f) | .t] | unique)} end end end;
-def home_first: if .Parts[0].Type? == "Lit" and (.Parts[0].Value | test("^~(/|$)")) then .Parts[0].Value |= "$HOME" + .[1:] else . end;
+def home_first: if .Parts[0].Type? == "Lit" and (.Parts[0].Value | test("^~(/|$)")) then .Parts[0].Value |= .[1:] | .Parts |= [{Type: "ParamExp", Param: {Value: "HOME"}}] + . else . end;
 def assigned($env):
   home_first | value($env) | if . == null or (all(.v[]; safe) | not) then null else {v, k, e, failed, start: false} end;
 def may_not_be_one_word($env):
@@ -72,7 +73,7 @@ def may_be_no_word($env):
     and (any($p[]?; .Type == "Lit" and (.Value | test("[*?\\[]"))) or (value($env) | . == null or .e or any(.v[]; test("^[ \t\n]*$"))));
 def cannot_be_an_option($env):
   if text | test("^[^-$\u0001]") then .Parts[0].Type != "Lit" or (.Parts[0].Value | test("^[*?\\[{]") | not)
-  else (static | not) and (value($env) | . != null and (.e | not) and all(.v[]; test("^[^-]"))) end;
+  else (static | not) and (value($env) | . != null and (.e | not) and all(.v[]; test("^[^-\u0003]"))) end;
 def skip_options:
   if length < 2 then . else (.[0] | text) as $t
     | if $t == "--" then .[1:] elif $t | test("^-[cl]*a$") then .[2:] | skip_options
@@ -119,10 +120,10 @@ def assign($x):
           and (($only.Stmts[0] | .Background or .Negated) | not) and (($only.Stmts[0].Cmd.Assigns // []) | length) == 0
           and all($only.Stmts[0].Redirs[]?; .Op == ">" and .N.Value? == "2")
           and .fn.mktemp == null
-        then ($only.Stmts[0].Cmd | plain_mktemp_dir($env)) else ($w | assigned($env)) end) end;
+        then ($only.Stmts[0].Cmd | plain_mktemp_dir($env)) else null end | if . == null then $w | assigned($env) else . end) end;
 
 . as $file |
-($w | gsub("\\$\\{(?<n>[A-Za-z_][A-Za-z0-9_]*):?\\?[^}]*\\}"; "${\(.n)}") | gsub("\\$(?<n>[A-Za-z_][A-Za-z0-9_]*|[0-9])"; "${\(.n)}")) as $word |
+($w | gsub("\\$\\{(?<n>[A-Za-z_][A-Za-z0-9_]*):?\\?[^}]*\\}"; "${\(.n)}") | gsub("\\$(?<n>[A-Za-z_][A-Za-z0-9_]*|[0-9$])"; "${\(.n)}")) as $word |
 def shell_command: IN("cd", "echo", "test", "[", ":", "true", "false", "pwd", "pushd", "popd", "dirs", "type", "hash", "kill", "jobs", "fg", "bg", "disown", "umask", "ulimit", "times", "history", "help", "shopt", "setopt", "unsetopt", "suspend", "logout", "caller", "compopt", "whence", "where", "which", "rehash");
 def tokens: [splits("[ \t\n;&|(){}]+") | select(. != "")];
 def literals: [.. | objects | select(.Type? | IN("Lit", "SglQuoted")) | .Value // empty];
@@ -167,15 +168,16 @@ def signal_trap($body; $static):
 def record($args): .env as $env
   | reduce ($args[] | select(text == $word)) as $x (.; .seen += [{at: $x.Pos.Offset,
       before: (($x.Parts[0] | if .Type? == "ParamExp" and .Exp == null then .Param.Value else null end
-        | if . == null or $env == null or (tracked | not) then null else . end) as $n | (if $n != null and ((.set[$n] or .set_any or .lost or .depth > 0) | not) then $n else null end)), r: (.moved as $moved | if .lost then null else ($x | value($env)) end
-        | if . != null and any(.v[]; test("^(/|\\$HOME(/|$))") | not) and any($moved[]; . > $x.Pos.Offset) then null else . end)}]);
+        | if . == null or $env == null or (tracked | not) or $env[.].start == true then null else . end) as $n | (if $n != null and ((.set[$n] or .set_any or .lost or .depth > 0) | not) then $n else null end)), r: (.moved as $moved | if .lost then null else ($x | if $writes == "1" then home_first else . end | value($env)) end
+        | if . != null and any(.v[]; test("^(/|\\$HOME(/|$))") | not) and any($moved[]; . > $x.Pos.Offset) then null else . end
+        | if . == null and $writes == "1" then {v: ["\u0003"], k: "literal", e: false, own: true, failed: []} else . end)}]);
 
 def call($c):
   ($c.Args // []) as $a
   | if ($a | length) == 0 then inner($c.Assigns) | reduce $c.Assigns[]? as $x (.; assign($x))
     else inner([$a, $c.Assigns]) | record($a) | .env as $env
       | ($a | command_words($env // {})) as $a
-      | ($a[0] | if static then [text] elif any(.Parts[]; .Type == "ParamExp") and may_not_be_one_word($env // {}) then null else value($env // {}) | if . == null then null else .v end end) as $cmds
+      | ($a[0] | if static then [text] elif any(.Parts[]; .Type == "ParamExp") and may_not_be_one_word($env // {}) then null else value($env // {}) | if . == null or any(.v[]; contains("\u0003")) then null else .v end end) as $cmds
       | (if ($cmds | length) == 1 then $cmds[0] else "\u0001" end) as $cmd
       | (if .fn[$cmd] != null then "" else $cmd end) as $builtin
       | (if ($cmd | contains("\u0001") or . == "" or IN(":", ".", "source", "eval", "exec", "export", "readonly", "return", "set", "shift", "trap", "unset", "times", "break", "continue"))
@@ -278,7 +280,7 @@ def cmd($c):
     elif $t | IN("TestClause", "ArithmCmd", "LetClause") then inner($c)
     else wipe | .lost = true end;
 
-  inner($s.Redirs) | forget([$s.Redirs[]? | .N.Value? // empty | names[]])
+  inner($s.Redirs) | (if $writes == "1" then record([$s.Redirs[]?.Word // empty]) else . end) | forget([$s.Redirs[]? | .N.Value? // empty | names[]])
   | .env as $before
   | if $s.Background or $s.Coprocess then apart(cmd($s.Cmd)) | .ok = .env
     else cmd($s.Cmd) | ($s.Cmd // {}) as $c
@@ -295,10 +297,17 @@ def cmd($c):
     fn: {}, fixed: {}, set: {}, set_any: false, seen: [], breaks: [], returns: [], depth: 0, loops: 0, locals: {}, lost: any($defined[]; IN("command", "builtin", "exec", "noglob", "nocorrect", "declare", "typeset", "local", "export", "readonly", "let")), unseen: false, ran: {}, moved: {}}
 | reduce $file.Stmts[]? as $s (.; stmt($s))
 | .seen as $seen | .ran as $ran
-| if $used_in_function and $runs_text then empty elif any($seen[].before | select(. != null); . as $n | any($file | .. | objects | (select(.Type? == "ForClause") | .Loop), (.Assigns?, (select(.Type? == "DeclClause") | .Args) | .[]?); .Name.Value? == $n)) then "unset" else
-[$file | .. | objects | select(.Type? == "CallExpr") | .Args[]? | select(text == $word) | .Pos.Offset] as $uses
-| if ($uses | length) == 0 or any($uses[]; . as $u | any($seen[]; .at == $u) | not)
-    or any($seen[].r; . == null or (.own | not) or (all(.failed[]?; harmless_if_empty) | not) or any(.v[]; . == "" or test("[\n\u0001]")))
+| ($writes == "1" and all($word | scan("\\$\\{([A-Za-z_][A-Za-z0-9_]*)\\}")[0]; . as $n | number_name or any($file | .. | objects
+    | .Assigns[]?.Name.Value, (select(.Type? == "DeclClause") | .Args[]?.Name.Value?), (select(.Type? == "ForClause") | .Loop.Name.Value?),
+      (select(.Type? == "CallExpr") | .Args | select(.[0] // {} | text | IN("read", "mapfile", "readarray", "getopts", "vared", "printf")) | .[1:][] | text | names_or_names_glued_to_an_option[]);
+    . == $n))) as $set_here
+| if $used_in_function and $runs_text then (if $set_here then "literal", "\u0003" else empty end) elif any($seen[].before | select(. != null); . as $n | any($file | .. | objects | (select(.Type? == "ForClause") | .Loop), (.Assigns?, (select(.Type? == "DeclClause") | .Args) | .[]?); .Name.Value? == $n)) then "unset" else
+[$file | .. | objects | (select(.Type? == "CallExpr") | .Args[]?), (select($writes == "1") | .Redirs[]?.Word // empty) | select(text == $word) | .Pos.Offset] as $uses
+| if $writes == "1" and ($set_here | not) and any($seen[].r | select(. != null) | .v[]; contains("\u0003")) then empty
+  elif $set_here and ($uses | length) > 0 and any($uses[]; . as $u | any($seen[]; .at == $u) | not) then "literal", "\u0003"
+  elif ($uses | length) == 0 or any($uses[]; . as $u | any($seen[]; .at == $u) | not)
+    or any($seen[].r; . == null or (.own | not) or any(.v[]; . == "" or test("[\n\u0001]")))
   then empty
-  else ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]),
-    "\u0002", ([$seen[].r.failed[]? | select(. != "")] | unique[] | "=" + .), ($ran | keys_unsorted[] | "!" + .) end end
+  else (if $writes != "1" and (all($seen[].r.failed[]?; harmless_if_empty) | not) then "risky" else empty end),
+    ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]),
+    "\u0002", ([$seen[].r.failed[]? | select($writes == "1" or . != "")] | unique[] | "=" + .), ($ran | keys_unsorted[] | "!" + .) end end

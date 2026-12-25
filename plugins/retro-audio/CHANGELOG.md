@@ -3,6 +3,12 @@
 All notable changes to the `retro-audio` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.2.39] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/mu-pasted-nes-score-kept/prompt.md`, `evals/sx-longer-explosion-noise/prompt.md`.
+
 ## [0.2.38] - 2026-12-24
 
 ### Changed

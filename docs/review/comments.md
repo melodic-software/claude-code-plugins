@@ -1,6 +1,6 @@
 # Code comments
 
-- A comment a change adds to code is one the [comment rule](../contracts/comment-keep-list/README.md)
+- A comment a change adds to code is one the [comment rule](../../lib/references/comment-keep-list.md)
   or the floor (`/code-tidying:remove-comments`, "Postures") keeps.
 - When a change deletes a comment that held a rule, and breaking that rule could do harm, a test, a
   type or a lint check in the same change holds it.

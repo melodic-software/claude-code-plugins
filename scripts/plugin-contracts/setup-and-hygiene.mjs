@@ -70,9 +70,7 @@ function declaresUserConfig(ctx, plugin) {
   if (!existsSync(manifest)) return false;
   const userConfig = JSON.parse(ctx.read(manifest)).userConfig;
   return (
-    typeof userConfig === "object" &&
-    userConfig !== null &&
-    Object.keys(userConfig).length > 0
+    typeof userConfig === "object" && userConfig !== null && Object.keys(userConfig).length > 0
   );
 }
 
@@ -151,7 +149,10 @@ function checkSetupAndOrgTokens(ctx, fail) {
   for (const filePath of ctx.pluginFiles.filter((p) => /[\\/]skills[\\/].*\.md$/.test(p))) {
     const content = ctx.read(filePath);
     if (ctx.orgTokens.fleetId?.test(content)) {
-      fail(filePath, "reusable skill content must not require publisher-specific runtime identifiers");
+      fail(
+        filePath,
+        "reusable skill content must not require publisher-specific runtime identifiers",
+      );
     }
     if (ctx.orgTokens.fleetKey?.test(content)) {
       fail(filePath, "reusable skill content must not introduce publisher-prefixed configuration");

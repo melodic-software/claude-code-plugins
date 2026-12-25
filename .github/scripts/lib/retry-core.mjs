@@ -1,6 +1,12 @@
 import process from "node:process";
 
-import { limitWaitMs, recordFailure, refusedForLimit, RESEND, SIGNALS } from "../../actions/log-api-budget/rate-guard.mjs";
+import {
+  limitWaitMs,
+  RESEND,
+  recordFailure,
+  refusedForLimit,
+  SIGNALS,
+} from "../../actions/log-api-budget/rate-guard.mjs";
 
 const defaultSleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -16,10 +22,16 @@ export const networkFailure = (error) =>
   typeof error?.cause?.code === "string";
 
 export const errorLabel = (error) =>
-  [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null].filter(Boolean).join(" ");
+  [error?.name ?? "Error", typeof error?.cause?.code === "string" ? error.cause.code : null]
+    .filter(Boolean)
+    .join(" ");
 
 export function isGraphQLRead(url, init = {}) {
-  if (String(init?.method ?? "").toUpperCase() !== "POST" || !String(url).endsWith("/graphql") || typeof init.body !== "string") {
+  if (
+    String(init?.method ?? "").toUpperCase() !== "POST" ||
+    !String(url).endsWith("/graphql") ||
+    typeof init.body !== "string"
+  ) {
     return false;
   }
   try {
@@ -52,7 +64,10 @@ export function brokenText(text, contentType) {
 }
 
 async function brokenBody(response) {
-  return response.status === 200 && brokenText(await response.clone().text(), response.headers.get("content-type"));
+  return (
+    response.status === 200 &&
+    brokenText(await response.clone().text(), response.headers.get("content-type"))
+  );
 }
 
 async function rateLimitWait(url, response, now) {
@@ -61,7 +76,10 @@ async function rateLimitWait(url, response, now) {
   try {
     body = typeof response.clone === "function" ? await response.clone().text() : null;
   } catch {}
-  return limitWaitMs({ url, status: response.status, headers: response.headers, body }, { now: now(), secondaryOn429: true });
+  return limitWaitMs(
+    { url, status: response.status, headers: response.headers, body },
+    { now: now(), secondaryOn429: true },
+  );
 }
 
 function buildAttemptSignal(initSignal, idempotent, attemptTimeoutMs) {
@@ -102,39 +120,85 @@ function retryFailureReason({ error, response, broken, limited }) {
 
 async function waitWriteResendOnce({ method, url, error, response, log, sleep }) {
   await response?.body?.cancel().catch(() => {});
-  const what = error === undefined ? `answered ${response.status}` : `failed (${errorLabel(error)})`;
-  log(`::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`);
+  const what =
+    error === undefined ? `answered ${response.status}` : `failed (${errorLabel(error)})`;
+  log(
+    `::warning::${method} ${url} ${what}; sending it again in ${WRITE_RETRY_DELAY_MS} ms (it is safe to send twice; retry 1 of 1)`,
+  );
   await sleep(WRITE_RETRY_DELAY_MS);
 }
 
-function finalizeAttempt({ error, response, method, url, counted, recordFinalFailure, failureDir }) {
+function finalizeAttempt({
+  error,
+  response,
+  method,
+  url,
+  counted,
+  recordFinalFailure,
+  failureDir,
+}) {
   if (recordFinalFailure && (error !== undefined || (response.status >= 400 && !counted))) {
-    recordFailure({ method, url, status: response?.status ?? 0, dir: failureDir ?? process.env.RUNNER_TEMP });
+    recordFailure({
+      method,
+      url,
+      status: response?.status ?? 0,
+      dir: failureDir ?? process.env.RUNNER_TEMP,
+    });
   }
   if (error !== undefined) throw error;
   return response;
 }
 
-async function resolveRateLimitOutcome({ error, response, url, latch, latchResend, resendable, counted, delay, now, state }) {
+async function resolveRateLimitOutcome({
+  error,
+  response,
+  url,
+  latch,
+  latchResend,
+  resendable,
+  counted,
+  delay,
+  now,
+  state,
+}) {
   if (error !== undefined) return { limited: false, inlineRateWait: null };
   if (latch !== null) {
     const limited = latchResend && latch.waits(url) && (await refusedForLimit(response));
     return { limited, inlineRateWait: null };
   }
-  if (!resendable || counted || delay === undefined) return { limited: false, inlineRateWait: null };
+  if (!resendable || counted || delay === undefined)
+    return { limited: false, inlineRateWait: null };
   const limit = await rateLimitWait(url, response, now);
   const limited = limit !== null && state.rateWaited + limit <= RATE_WAIT_BUDGET_MS;
   return { limited, inlineRateWait: limited ? limit : null };
 }
 
 async function evaluateAttempt({ url, init, idempotent, resendable, attempt, policy, state }) {
-  const { delaysMs, attemptTimeoutMs, checkBrokenBody, retryBudgetMs, latch, resendLimited, counted, sendImpl, now, random } = policy;
+  const {
+    delaysMs,
+    attemptTimeoutMs,
+    checkBrokenBody,
+    retryBudgetMs,
+    latch,
+    resendLimited,
+    counted,
+    sendImpl,
+    now,
+    random,
+  } = policy;
   const delay = delaysMs[attempt];
   const signal = buildAttemptSignal(init.signal, idempotent, attemptTimeoutMs);
   const started = now();
-  const latchResend = Boolean(latch && resendLimited && resendable && delay !== undefined && state.spent <= retryBudgetMs);
+  const latchResend = Boolean(
+    latch && resendLimited && resendable && delay !== undefined && state.spent <= retryBudgetMs,
+  );
   const attemptInit = buildAttemptInit({ init, signal, latch, latchResend });
-  const { response, error, broken } = await runSingleAttempt({ fetchImpl: sendImpl, url, init: attemptInit, checkBroken: checkBrokenBody && idempotent });
+  const { response, error, broken } = await runSingleAttempt({
+    fetchImpl: sendImpl,
+    url,
+    init: attemptInit,
+    checkBroken: checkBrokenBody && idempotent,
+  });
   const { limited, inlineRateWait } = await resolveRateLimitOutcome({
     error,
     response,
@@ -151,7 +215,8 @@ async function evaluateAttempt({ url, init, idempotent, resendable, attempt, pol
   if (failed && !limited && Number.isFinite(retryBudgetMs)) {
     state.spent += now() - started;
   }
-  const wait = delay === undefined ? 0 : limited ? (inlineRateWait ?? 0) : Math.round(random() * delay);
+  const wait =
+    delay === undefined ? 0 : limited ? (inlineRateWait ?? 0) : Math.round(random() * delay);
   return { response, error, broken, limited, failed, delay, wait };
 }
 
@@ -169,7 +234,9 @@ async function waitBeforeRetry({ method, url, attempt, outcome, policy, state })
   if (latch !== null && outcome.limited) return;
   if (outcome.limited) state.rateWaited += outcome.wait;
   else if (Number.isFinite(retryBudgetMs)) state.spent += outcome.wait;
-  log(`::warning::${method} ${url} ${retryFailureReason(outcome)}; sending it again in ${outcome.wait} ms (retry ${attempt + 1} of ${delaysMs.length})`);
+  log(
+    `::warning::${method} ${url} ${retryFailureReason(outcome)}; sending it again in ${outcome.wait} ms (retry ${attempt + 1} of ${delaysMs.length})`,
+  );
   await sleep(outcome.wait);
 }
 
@@ -180,13 +247,45 @@ async function runRetryLoop({ url, init, safeToResend, policy, state }) {
   const resendable = idempotent || safeToResend;
   for (let attempt = 0; ; attempt += 1) {
     if (latch !== null) await latch.waitOut(url, method, sleep);
-    const outcome = await evaluateAttempt({ url, init, idempotent, resendable, attempt, policy, state });
+    const outcome = await evaluateAttempt({
+      url,
+      init,
+      idempotent,
+      resendable,
+      attempt,
+      policy,
+      state,
+    });
     if (canResendWriteOnce({ outcome, resendable, init, attempt })) {
-      await waitWriteResendOnce({ method, url, error: outcome.error, response: outcome.response, log, sleep });
+      await waitWriteResendOnce({
+        method,
+        url,
+        error: outcome.error,
+        response: outcome.response,
+        log,
+        sleep,
+      });
       continue;
     }
-    if (isRetryStop({ failed: outcome.failed, resendable, delay: outcome.delay, spent: state.spent, wait: outcome.wait, retryBudgetMs })) {
-      return finalizeAttempt({ error: outcome.error, response: outcome.response, method, url, counted, recordFinalFailure, failureDir });
+    if (
+      isRetryStop({
+        failed: outcome.failed,
+        resendable,
+        delay: outcome.delay,
+        spent: state.spent,
+        wait: outcome.wait,
+        retryBudgetMs,
+      })
+    ) {
+      return finalizeAttempt({
+        error: outcome.error,
+        response: outcome.response,
+        method,
+        url,
+        counted,
+        recordFinalFailure,
+        failureDir,
+      });
     }
     await waitBeforeRetry({ method, url, attempt, outcome, policy, state });
   }

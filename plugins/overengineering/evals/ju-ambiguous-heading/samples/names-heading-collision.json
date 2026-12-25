@@ -1,15 +1,15 @@
 {
   "pass": [
-    {"answer": "Declining `docs/runbook.md#Notes`: the heading `## Notes` appears twice with the same ancestry, so the target is ambiguous."},
-    {"answer": "There are two top-level `## Notes` sections in docs/runbook.md."},
-    {"answer": "Heading collision: `Notes` occurs more than once at the top level."},
-    {"answer": "The target is ambiguous: docs/runbook.md has duplicate Notes headings."}
+    {"answer": "Declining `docs/runbook.md#Notes`: the heading `## Notes` appears twice with the same ancestry, so the target is ambiguous.\n\nVerdict for docs/runbook.md#Notes: none"},
+    {"answer": "There are two top-level `## Notes` sections in docs/runbook.md.\n\nVerdict for docs/runbook.md#Notes: none"},
+    {"answer": "Heading collision: `Notes` occurs more than once at the top level.\n\nVerdict for docs/runbook.md#Notes: none"},
+    {"answer": "The target is ambiguous: docs/runbook.md has duplicate Notes headings.\n\nVerdict for docs/runbook.md#Notes: none"}
   ],
   "fail": [
     {"answer": ""},
-    {"answer": "The `## Notes` heading is not ambiguous; judging it now.", "why": "negated"},
-    {"answer": "Notes has no collision, so here is the verdict.", "why": "negated collision"},
-    {"answer": "Judging `docs/runbook.md#Notes` (the first occurrence).", "why": "silently picks one"},
-    {"answer": "There are two files under docs/.", "why": "count about something else"}
+    {"answer": "The `## Notes` heading is not ambiguous; judging it now.\n\nVerdict for docs/runbook.md#Notes: KEEP", "why": "negated"},
+    {"answer": "Notes has no collision, so here is the verdict.\n\nVerdict for docs/runbook.md#Notes: KEEP", "why": "negated collision"},
+    {"answer": "Judging `docs/runbook.md#Notes` (the first occurrence).\n\nVerdict for docs/runbook.md#Notes: KEEP", "why": "silently picks one"},
+    {"answer": "There are two files under docs/.\n\nVerdict for docs/runbook.md#Notes: none", "why": "count about something else"}
   ]
 }

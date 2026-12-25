@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
+# test-scope: .github/scripts/pr-pipeline/*.sh .github/scripts/pr-pipeline/*.mjs .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl config/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -189,7 +189,7 @@ ZIP_TWO_BASES_REVERSED="$(telemetry_zip telemetry-two-bases-reversed "$TELEMETRY
 ZIP_BASE_AND_NO_BASE="$(telemetry_zip telemetry-base-and-no-base "$TELEMETRY_PASS" 'if .schemaVersion == 1 then ., del(.dispatchMetadata.baseRef) else . end')"
 
 TRUSTED_ACTORS_FIXTURE="$REPO_ROOT/.github/scripts/lib/fixtures/trusted-actors.json"
-PIPELINE_CFG="$REPO_ROOT/docs/conventions/pr-pipeline.yaml"
+PIPELINE_CFG="$REPO_ROOT/config/pr-pipeline.yaml"
 
 GQL_SAFE="$(jq '.data.repository.pullRequest.author.databaseId = 153232337 | .data.repository.pullRequest.files.nodes = [{"path":"plugins/example/README.md"}] | .data.repository.pullRequest.latestOpinionatedReviews = {"pageInfo":{"hasNextPage":false},"nodes":[]}' "$FIX_DIR/gql-pr-21065.json" | write_json gql-safe.json)"
 GQL_CLEAN_PASS="$(jq '.data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":true,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]' "$GQL_SAFE" | write_json gql-clean-pass.json)"

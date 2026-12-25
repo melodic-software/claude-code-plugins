@@ -4,7 +4,9 @@ The playbooks plugin's settings. Each key has two layers above its default:
 
 1. the plugin's user config option of the same name (set per user, in `/plugin` or
    `pluginConfigs`);
-2. the same key in the repository's `docs/conventions/playbooks.yaml`, which wins when set. Its
+2. the same key in the repository's `<home>/playbooks.yaml` (resolve `<home>` via
+   `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "<git root>"`, fallback
+   `docs/conventions/playbooks.yaml`), which wins when set. Its
    schema is [`schemas/playbooks.schema.json`](../schemas/playbooks.schema.json).
 
 No `~/.claude` file, `.claude/` file or personal override sets these keys. The reading skill resolves
@@ -30,7 +32,7 @@ result. Under either value, a question or thinking out loud gets an assessment o
 destructive or outward-visible step waits for the user's consent.
 
 `verification` takes the other path: it has no user config option, and `lib/read-verification.sh`
-reads it from the committed copy of `docs/conventions/playbooks.yaml` on the default branch only.
+reads it from the committed copy of `<home>/playbooks.yaml` (fallback `docs/conventions/playbooks.yaml`) on the default branch only.
 
 | Key | Values | Default | Reader | Level rule |
 |---|---|---|---|---|

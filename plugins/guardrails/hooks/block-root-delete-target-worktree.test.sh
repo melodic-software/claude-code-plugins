@@ -54,6 +54,28 @@ rdt_own 'an ignored folder beside changes allowed' 0 'rm -rf ../dirty/node_modul
 rdt_own 'the main worktree from a linked one, an ignored folder allowed' 0 'rm -rf ../repo/build' "$RDT_O"
 
 while IFS='|' read -r rdt_name rdt_cmd; do
+  rdt_own "$rdt_name allowed" 0 "$rdt_cmd"
+done <<'EOF'
+a write before the delete|echo x > ../other/node_modules/new && rm -rf ../other/node_modules
+a write after the delete|rm -rf ../other/node_modules && echo x > ../other/node_modules/new
+a bare redirect after the delete|rm -rf ../other/node_modules && > ../other/node_modules/new
+a bare redirect before the delete|> ../other/src/a; rm -rf ../other/src
+a bare append before the delete|>> ../other/src/a; rm -rf ../other/src
+a bare read-write redirect before the delete|<> ../other/src/a; rm -rf ../other/src
+a bare redirect with a descriptor|3>../other/src/a; rm -rf ../other/src
+a bare redirect inside a group|{ > ../other/src/a; }; rm -rf ../other/src
+a redirect to a name that starts with /dev/null|rm -rf ../other/src >/dev/null/../../x
+a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
+a tool after the delete|cd ../other && rm -rf node_modules && npm install
+a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/node_modules/x)"
+work of its own in a scratch folder|cd ../other; mkdir -p build/a; cp src/a build/a; echo built > build/a/out; rm -rf build/a; git status --short
+a new folder moved in after the delete|cd ../other && rm -rf build/o && mv src/new build/o
+a commit message naming remove after the delete|rm -rf ../other/node_modules && git commit -m "remove stale build"
+a docker rm after the delete|rm -rf ../other/node_modules && docker rm stale-box
+xargs with separate -n 1 option|find ../other/build -type f -print0 | xargs -0 -n 1 rm -f
+EOF
+
+while IFS='|' read -r rdt_name rdt_cmd; do
   rdt_own "$rdt_name blocks" 2 "$rdt_cmd"
 done <<'EOF'
 the worktree itself|rm -rf ../other
@@ -80,23 +102,62 @@ a glob over changed files after a cd|cd ../dirty && rm -rf s*
 a glob for the folder of a changed file|rm -rf ../dirty/*/n
 a brace list with one changed folder|rm -rf ../dirty/{node_modules,src}
 one clean and one changed folder|rm -rf ../dirty/node_modules ../dirty/new
-a write before the delete|echo x > ../other/node_modules/new && rm -rf ../other/node_modules
-a write after the delete|rm -rf ../other/node_modules && echo x > ../other/node_modules/new
-a bare redirect after the delete|rm -rf ../other/node_modules && > ../other/node_modules/new
-a bare redirect before the delete|> ../other/src/a; rm -rf ../other/src
-a bare append before the delete|>> ../other/src/a; rm -rf ../other/src
-a bare read-write redirect before the delete|<> ../other/src/a; rm -rf ../other/src
-a bare redirect with a descriptor|3>../other/src/a; rm -rf ../other/src
-a bare redirect inside a group|{ > ../other/src/a; }; rm -rf ../other/src
-a redirect to a name that starts with /dev/null|rm -rf ../other/src >/dev/null/../../x
 a changed folder in another letter case|rm -rf ../dirty/SRC
 an untracked folder in another letter case|rm -rf ../dirty/NEW
 a change hidden by assume-unchanged in another letter case|rm -rf ../dirty/LIB
 a Windows short name|rm -rf ../other/NODE_M~1
 a name outside ASCII|rm -rf ../other/büild
-a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
-a tool after the delete|cd ../other && rm -rf node_modules && npm install
-a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/node_modules/x)"
+a file moved in before the delete|mv src/a ../other/build/ && rm -rf ../other/build/o
+a file moved in before shred|mv src/a ../other/build/o && shred -u ../other/build/o
+a file moved in before truncate|mv src/a ../other/build/o && truncate -s 0 ../other/build/o
+a file moved in before dd|mv src/a ../other/build/o && dd if=/dev/null of=../other/build/o
+a file moved in before python shutil.rmtree|mv src/a ../other/build/o; python3 -c "import shutil; shutil.rmtree('../other/build/o')"
+a file moved in before node fs.rmSync|mv src/a ../other/build/o; node -e "require('fs').rmSync('../other/build/o',{recursive:true})"
+a python move and rmtree after a clean rm|rm -rf ../other/build/o; python3 -c "import shutil; shutil.move('src/a','../other/build/o'); shutil.rmtree('../other/build/o')"
+a versioned python move and rmtree after a clean rm|rm -rf ../other/build/o; python3.12 -c "import shutil; shutil.move('src/a','../other/build/o'); shutil.rmtree('../other/build/o')"
+a nodejs move and rmSync after a clean rm|rm -rf ../other/build/o; nodejs -e "require('fs').renameSync('src/a','../other/build/o'); require('fs').rmSync('../other/build/o',{recursive:true})"
+a quoted python move and rmtree after a clean rm|rm -rf ../other/build/o; "python3" -c "import shutil; shutil.move('src/a','../other/build/o'); shutil.rmtree('../other/build/o')"
+a file moved in by python shutil.move|python3 -c "import shutil; shutil.move('src/a','../other/build/o')"; rm -rf ../other/build/o
+a file moved in by python Path.rename|python -c 'from pathlib import Path; Path("src/a").rename("../other/build/o")'; rm -rf ../other/build/o
+an uninspected script before the delete|cd ../other; mkdir -p build/a; node build.mjs; rm -rf build/a
+a file moved in inside a command substitution|rm -rf ../other/node_modules "$(mv src/a ../other/node_modules/x)"
+a file moved in inside a redirection target substitution|rm -rf ../other/build/o >"$(mv src/a ../other/build/o/x; echo /dev/null)"
+a file moved in by tar --remove-files|tar --remove-files -cf /tmp/a.tar src/a && rm -rf ../other/build/o
+a file moved in by quoted mv|"mv" src/a ../other/build/o && rm -rf ../other/build/o
+a file moved into a folder that a variable names|d=../other/build/o; mv src/a $d; rm -rf $d
+a file moved in inside a loop|for i in 1 2; do rm -rf ../other/build/o; mv src/a$i ../other/build/o; done
+a file moved in inside a C-style for loop|for((i=0;i<2;i++)); do rm -rf ../other/build/o; mv src/a ../other/build/o; done
+a file moved in inside a while loop|while true; do rm -rf ../other/build/o; mv src/a ../other/build/o; break; done
+a file moved in by find -exec inside a while loop|while true; do rm -rf ../other/build/o; find src -name a -exec mv {} ../other/build/o \; ; break; done
+a file moved in by xargs inside a while loop|while true; do rm -rf ../other/build/o; echo src/a | xargs -I{} mv {} ../other/build/o; break; done
+a file moved in before calling a spaced-paren function|f ( ) { rm -rf ../other/build/o; }; mv src/a ../other/build/o; f
+a GIT_EXTERNAL_DIFF program before the delete|GIT_EXTERNAL_DIFF=./mv.sh git diff; rm -rf ../other/build/o
+a git diff --ext-diff helper before the delete|git diff --no-index --ext-diff a b; rm -rf ../other/build/o
+an LD_PRELOAD library before the delete|LD_PRELOAD=./mv.so ls; rm -rf ../other/build/o
+a file moved in by find with quoted -exec|find src -type f '-exec' mv {} ../other/build/o \; ; rm -rf ../other/build/o
+a file moved in and deleted by xargs sh -c|find src -name a | xargs -I{} sh -c 'mv {} ../other/build/o; rm -rf ../other/build/o'
+a file moved in and deleted by parallel sh -c|find src -name a | parallel sh -c 'mv {} ../other/build/o; rm -rf ../other/build/o'
+stashed changes brought back before the delete|cd ../other && git stash pop && rm -rf src
+a move by git before the delete|cd ../other && git -C . mv src/a lib/a && rm -rf lib
+a link before the delete|ln -s src/a ../other/build/o && rm -rf ../other/build/o/
+a symlink-preserving cp before the delete|cp -a src/a ../other/later && rm -rf ../other/later/sub
+a backup-producing cp before deleting the backup|cp --backup=simple --suffix=.bak src/a ../other/important; rm -rf ../other/important.bak
+an abbreviated --backu cp before deleting the backup|cp --backu=simple src/a ../other/important; rm -rf ../other/important~
+an abbreviated --arch cp before the delete|cp --arch src/a ../other/later && rm -rf ../other/later/sub
+a sort --compress-program helper before the delete|sort --compress-program=./mv.sh src/a; rm -rf ../other/build/o
+a background delete racing with a later mv|{ cat /tmp/gate; rm -rf ../other/build/o; } & mv src/a ../other/build/o/; wait
+a piped delete racing with a later mv|{ cat /tmp/gate; rm -rf ../other/build/o; } | mv src/a ../other/build/o/
+a coproc delete racing with a later mv|coproc { cat /tmp/gate; rm -rf ../other/build/o; }; mv src/a ../other/build/o/
+a short-flag backup cp before deleting the backup|cp -b src/a ../other/important; rm -rf ../other/important~
+a setsid rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; setsid rm -rf ../other/build/o
+an ionice rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; ionice -c 3 rm -rf ../other/build/o
+a systemd-run rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; systemd-run rm -rf ../other/build/o
+a stdbuf rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; stdbuf -o0 rm -rf ../other/build/o
+a busybox rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; busybox rm -rf ../other/build/o
+an npm exec rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; npm exec -- rm -rf ../other/build/o
+a docker run rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; docker run --rm alpine rm -rf ../other/build/o
+a git fetch --upload-pack rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; git fetch --upload-pack='rm -rf ../other/build/o' .
+a git push --exec rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; git push --exec='rm -rf ../other/build/o' .
 a delete through sudo|sudo rm -rf ../other/node_modules
 a glob with no match before the last part|rm -rf ../other/no*such/x
 a dotdot out of the worktree|rm -rf ../other/build/../../foreign/build
@@ -106,6 +167,10 @@ a forced remove of a changed worktree|git worktree remove --force ../dirty
 a write before a forced remove|touch ../other/x && git worktree remove --force ../other
 EOF
 rdt_own 'the main worktree itself from a linked one blocks' 2 'rm -rf ../repo' "$RDT_O"
+rdt_own 'a plain comment line before the delete allowed' 0 $'# drop cache\nrm -rf ../other/node_modules'
+rdt_own 'a file moved between comments with apostrophes blocks' 2 $'mkdir -p ../other/build # don\'t fail\nmv src/a ../other/build/o # it\'s new\nrm -rf ../other/build/o'
+rdt_own 'a file moved after an ANSI-C escaped apostrophe blocks' 2 $'echo $\x27\\\x27\x27; mv src/a ../other/build/o; echo \\\x27; rm -rf ../other/build/o'
+rdt_own 'a file moved in an unquoted heredoc before the delete blocks' 2 $'cat > /dev/null <<E\n$(mv src/a ../other/build/o)\nE\nrm -rf ../other/build/o'
 rdt_own 'the git folder of the main worktree blocks' 2 'rm -rf ../repo/.git/logs' "$RDT_O"
 rdt_own 'a HOME inside the worktree blocks' 2 'rm -rf ../other/build/o' "$RDT_G/repo" "HOME=$RDT_O/home"
 expect_both 'own worktree: PowerShell keeps the refusal' 2 --tool PowerShell --cwd "$RDT_G/repo" \
@@ -167,7 +232,7 @@ rdt_why() {
 }
 rdt_why 'rm -rf ../locked/build' 'in a locked worktree of this repository'
 rdt_why 'rm -rf ../dirty/src' 'which holds modified or untracked files in another worktree of this repository'
-rdt_why 'rm -rf ../other/build/o; npm ci' 'nothing but cd and rm'
+rdt_why 'mv src/a ../other/build/o; rm -rf ../other/build/o' 'may move files there before the delete'
 rdt_why 'git worktree remove --force ../other' 'Fix: run git worktree remove without --force.'
 
 rdt_finish

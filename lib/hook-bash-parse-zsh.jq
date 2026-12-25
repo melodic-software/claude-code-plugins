@@ -181,7 +181,7 @@ def set($n; $v): if $v == null then .env |= del(.[$n]) else .env[$n] = $v end;
 def regex_of_ifs: if . == "" then "(?!)" else "[" + ([scan("(?s).") | if test("[A-Za-z0-9 \n\t]") then . else "\\" + . end] | join("")) + "]+" end;
 def product($l): reduce $l[] as $a ([[]]; [.[] as $h | $a[] as $t | $h + [$t]] | .[:64]);
 def assigned($x): . as $st | $x.Name.Value as $n
-  | (if $x.Array then product([$x.Array.Elems[]? | .Value // {} | readings($st; false)]) | map({a: true, f: add // []}) else ($x.Value // {}) | scalar($st) end) as $v
+  | (if $x.Array then product([$x.Array.Elems[]? | .Value // {} | readings($st; false)]) | map({a: true, f: (add // [])}) else ($x.Value // {}) | scalar($st) end) as $v
   | if $n == "IFS" then .ifs = ($v[0].f[0] | as_text // " \t\n" | regex_of_ifs)
     elif $x.Index then .env[$n] = ((.env[$n] // [{a: true, f: []}]) | map(.a = true | .f += $v[0].f))
     elif $x.Append then .env[$n] = ([(.env[$n] // [{a: ($x.Array != null), f: []}])[] as $o | $v[]

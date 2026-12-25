@@ -1,10 +1,11 @@
-import fs from "node:fs/promises";
 import fsSync from "node:fs";
+import fs from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSections, escape } from "./build-sections.js";
-import { buildCss } from "./build-css.js";
+
 import { buildClientJs } from "./build-client-js.js";
+import { buildCss } from "./build-css.js";
+import { buildSections, escape } from "./build-sections.js";
 import { logoDataUri } from "./lib/logo-data.js";
 import { deckPath, loadSlidesData, meetingsDir } from "./lib/paths.js";
 
@@ -20,15 +21,19 @@ function loadEmbeddedAssets() {
     try {
       const raw = fsSync.readFileSync(path.resolve(__dirname, logoPath), "utf-8");
       providerLogoSvg[slug] = raw.replace(/<title>[^<]*<\/title>/, "");
-    } catch {
-    }
+    } catch {}
   }
 
   return { logoWhiteData, providerLogoSvg };
 }
 
 function assembleDocument({ logoWhiteData, providerLogoSvg }) {
-  const { sectionsHtml, topnavHtml, groups } = buildSections({ slides, meta, logoWhiteData, providerLogoSvg });
+  const { sectionsHtml, topnavHtml, groups } = buildSections({
+    slides,
+    meta,
+    logoWhiteData,
+    providerLogoSvg,
+  });
   const css = buildCss(theme);
   const js = buildClientJs(groups);
 

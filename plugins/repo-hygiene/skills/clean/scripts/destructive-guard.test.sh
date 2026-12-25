@@ -80,7 +80,8 @@ assert_exit "--help exits 0" 0 $?
 assert_not_contains "--help offers no ack prefix" "$help_out" "CLEAN_GUARD_ACK"
 
 for cmd in 'for d in *(/); do git -C $d status; done' 'echo ${(f)"$(git branch)"}' 'x=a; ls ${=x}' \
-  'echo "$(ls *(N))"' 'echo "a $(echo "$(ls *(N))") b"'; do
+  'echo "$(ls *(N))"' 'echo "a $(echo "$(ls *(N))") b"' \
+  'zsh -c "ls *(N)"' 'ls *(N); zsh -c "ls *(N)"'; do
   assert_exit "allows a harmless zsh command: $cmd" 0 "$(guard_exit "$cmd")"
 done
 for cmd in \
@@ -92,8 +93,8 @@ for cmd in \
   'echo "$(ls *(N); git clean -fdx)"' \
   'echo "$(echo "$(ls *(N); git clean -fdx)")"' \
   'bash -c "ls *(N)"' \
-  'zsh -c "ls *(N)"' \
-  'ls *(N); zsh -c "ls *(N)"' \
+  'zsh -c "rm -rf *(N)"' \
+  'ls *(N); zsh -c "rm -rf *(N)"' \
   'rm -rf *(N)' \
   'print "rm -rf build" | sh; ls *(N)'; do
   assert_exit "blocks a destructive or unread zsh command: $cmd" 2 "$(guard_exit "$cmd")"

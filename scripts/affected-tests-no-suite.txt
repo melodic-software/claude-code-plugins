@@ -68,7 +68,9 @@
 # which is this tool working.
 .github/*
 .gitattributes
+plugins/.gitattributes
 scripts/.gitattributes
+vendor/.gitattributes
 .gitignore
 .gitleaksignore
 .lycheeignore
@@ -192,23 +194,15 @@ plugins/testing/skills/audit/evals/judge-calibration/cases/*
 # plugin's shell lane: metrics.test.sh tests --table and --rerun on stub sweeps.
 plugins/testing/skills/audit/evals/judge-calibration/sweep/*
 
-# Team-layer convention YAML directly under docs/conventions/. The
-# convention-yaml-schema step in pr-require-checks.yml runs
-# scripts/check-convention-yaml.sh --check, which parses each file and validates
-# it against its schema. Listed one by one because `*` crosses `/`:
-# docs/conventions/*.yaml would also match the example YAML under convention
-# folders, which no lane reads.
-docs/conventions/bugs.yaml
-docs/conventions/code-metrics.yaml
-docs/conventions/formal-verification.yaml
-docs/conventions/mutation-testing.yaml
-docs/conventions/pr-pipeline.yaml
-docs/conventions/source-control.yaml
-docs/conventions/testing.yaml
-docs/conventions/work-items.yaml
-
-# Comment-only pointer stubs left at the ecosystem-commands examples' old home,
-# for installed plugin versions that still link there. They hold no example and
-# no lane reads them; examples.test.sh validates the real files under
-# schemas/ecosystem-commands/examples/.
-docs/conventions/ecosystem-commands/examples/*
+# Team-layer convention YAML directly under config/. The convention-yaml-schema
+# step in pr-require-checks.yml runs scripts/check-convention-yaml.sh --check,
+# which parses each file and validates it against its schema. Listed one by one
+# because `*` crosses `/` in affected-tests.sh.
+config/bugs.yaml
+config/code-metrics.yaml
+config/formal-verification.yaml
+config/mutation-testing.yaml
+config/pr-pipeline.yaml
+config/source-control.yaml
+config/testing.yaml
+config/work-items.yaml

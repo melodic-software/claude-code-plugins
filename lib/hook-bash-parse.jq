@@ -1,5 +1,6 @@
 def q: @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027");
 def span: ["S", "\(.Pos.Offset):\(.End.Offset)"];
+def qspan: ["Q", "\(.Pos.Offset):\(.End.Offset)"];
 def lit_text: gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)");
 def dq_text: gsub("\\\\\n"; "") | gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)");
 def pieces:
@@ -7,7 +8,7 @@ def pieces:
     if .Type == "Lit" then ["L", (.Value | lit_text)]
     elif .Type == "SglQuoted" then (if .Dollar then ["A", (.Value // "")] else ["L", (.Value // "")] end)
     elif .Type == "DblQuoted" then
-      (.Parts[]? | if .Type == "Lit" then ["L", (.Value | dq_text)] else span end)
+      (.Parts[]? | if .Type == "Lit" then ["L", (.Value | dq_text)] else qspan end)
     else span end];
 def lost_backslash_newline: (.End.Offset - .Pos.Offset) != (.Value | utf8bytelength);
 def has_esc: any(.Parts[]?; .Type == "Lit" and ((.Value | contains("\\")) or lost_backslash_newline));

@@ -56,20 +56,16 @@ export function run(
   const out = path.join(tmp, "out");
   const log = path.join(tmp, "configs.log");
   const [file, ...entry] = command;
-  const r = spawnSync(
-    file,
-    [...entry, ...replayArgs(dir, { out, view, java }), ...args],
-    {
-      encoding: "utf8",
-      cwd,
-      env: {
-        ...process.env,
-        STATECHART_REPLAY: dir,
-        STATECHART_LOG: log,
-        ...env,
-      },
+  const r = spawnSync(file, [...entry, ...replayArgs(dir, { out, view, java }), ...args], {
+    encoding: "utf8",
+    cwd,
+    env: {
+      ...process.env,
+      STATECHART_REPLAY: dir,
+      STATECHART_LOG: log,
+      ...env,
     },
-  );
+  });
   const configs: { [name: string]: string } = {};
   if (fs.existsSync(log))
     for (const c of read(log).split(/^## /m)) if (c) configs[c.slice(0, c.indexOf("\n"))] = c;

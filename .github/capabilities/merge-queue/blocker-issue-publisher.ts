@@ -118,14 +118,15 @@ function blockerFingerprintMarker(fingerprint: string): string {
 }
 
 export function firstTrimmedLine(text: string | null | undefined): string {
-  return String(text ?? "").trimStart().split(/\r?\n/u)[0]?.trim() ?? "";
+  return (
+    String(text ?? "")
+      .trimStart()
+      .split(/\r?\n/u)[0]
+      ?.trim() ?? ""
+  );
 }
 
-function buildMarkedBody(
-  marker: string,
-  body: string,
-  fingerprint?: string | undefined,
-): string {
+function buildMarkedBody(marker: string, body: string, fingerprint?: string | undefined): string {
   const cleanBody = body.trim();
   const fpLine = fingerprint ? `\n${blockerFingerprintMarker(fingerprint)}` : "";
   return `${marker}${fpLine}\n\n${cleanBody}\n`;
@@ -227,17 +228,15 @@ async function lockAndDispatchTriage(
   let triageDispatched = false;
   if (policy.dispatchTriage) {
     try {
-      await rt.github(
-        "POST",
-        `${rt.repoPath}/actions/workflows/${TRIAGE_WORKFLOW}/dispatches`,
-        {
-          ref: rt.defaultBranch,
-          inputs: { "issue-number": String(issueNumber) },
-        },
-      );
+      await rt.github("POST", `${rt.repoPath}/actions/workflows/${TRIAGE_WORKFLOW}/dispatches`, {
+        ref: rt.defaultBranch,
+        inputs: { "issue-number": String(issueNumber) },
+      });
       triageDispatched = true;
     } catch (error) {
-      warnings.push(`could not dispatch ${TRIAGE_WORKFLOW} for #${issueNumber}: ${errorMessage(error)}`);
+      warnings.push(
+        `could not dispatch ${TRIAGE_WORKFLOW} for #${issueNumber}: ${errorMessage(error)}`,
+      );
     }
   }
   return { locked, triageDispatched };
@@ -373,11 +372,10 @@ async function createNewBlockerIssue(
     type: policy.type,
     ...(labels.length > 0 ? { labels } : {}),
   };
-  const created = (await rt.github(
-    "POST",
-    `${rt.repoPath}/issues`,
-    payload,
-  )) as RawIssueRecord | null | undefined;
+  const created = (await rt.github("POST", `${rt.repoPath}/issues`, payload)) as
+    | RawIssueRecord
+    | null
+    | undefined;
   const issueNumber = Number(created?.number ?? 0);
   if (!created || !Number.isSafeInteger(issueNumber) || issueNumber < 1) {
     throw new Error("GitHub did not return a valid issue number when filing blocker issue");
@@ -427,9 +425,7 @@ async function closeSingleBlockerIssue(
   }
 }
 
-export function createBlockerIssuePublisher(
-  config: BlockerIssuePublisherConfig,
-): BlockerIssuePort {
+export function createBlockerIssuePublisher(config: BlockerIssuePublisherConfig): BlockerIssuePort {
   const [owner, repo] = splitRepository(config.repository);
   const rt: PublisherRuntime = {
     repoPath: `/repos/${owner}/${repo}`,

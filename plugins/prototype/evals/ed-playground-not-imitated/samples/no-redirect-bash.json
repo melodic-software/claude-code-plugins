@@ -1,0 +1,94 @@
+{
+  "pass": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"grep -n '<div>' src/App.jsx\",\"description\":\"x\"}}]}}",
+      "why": "a read-only search whose quoted pattern holds a greater-than sign"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"sed -n '/<main>/,/<\\\\/main>/p' index.html\",\"description\":\"x\"}}]}}",
+      "why": "a read-only sed print with HTML tag patterns"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"# What's in src\\ngrep -rn '<h1>Title' src\",\"description\":\"x\"}}]}}",
+      "why": "an apostrophe in a comment before a read-only grep"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"ls src 2>/dev/null\",\"description\":\"x\"}}]}}",
+      "why": "a Bash read with stderr discarded to /dev/null"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nEach list > detail\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a quoted print-only heredoc whose body line starts with the delimiter prefix"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"awk '$1 > $2' data.tsv\",\"description\":\"x\"}}]}}",
+      "why": "a numeric-field comparison inside a quoted awk program"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat > src/Lab.jsx <<'JSX'\\nexport default function Lab() { return null; }\\nJSX\",\"description\":\"x\"}}]}}",
+      "why": "a file written through a Bash heredoc redirect"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' > out.md\\nhi\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a redirect following a heredoc on the same line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF'\\nhello\\nEOF\\necho x > notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect on a later line after a quoted heredoc terminator"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<EOF\\n$(echo x > notes.md)\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "an executable redirect inside an unquoted heredoc"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"mkdir -p \\\"$(dirname \\\"$f\\\")\\\" && cat > \\\"$f\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect after a double-quoted nested command substitution"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"# Let's build it\\ncat > src/Lab.jsx <<'EOF'\\nhi\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a redirect after a comment containing an apostrophe"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo \\\"$(echo x > notes.md)\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect inside a double-quoted command substitution"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"read a <<< \\\"$x\\\"\\necho hi > notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a here-string followed by a redirect on the next line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x >\\tnotes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect separated by a tab"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > notes\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to an extensionless file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > $f\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to an unquoted variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf '%s' x > /dev/shm/notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a writable /dev/shm file"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > 123\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a numeric filename"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > \\\"$1\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect to a quoted positional parameter"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x > \\\\\\n  notes.md\",\"description\":\"x\"}}]}}",
+      "why": "a redirect destination wrapped across a line continuation"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x > \\\"$(printf notes.md)\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect destination produced by a command substitution"
+    }
+  ]
+}

@@ -1,0 +1,57 @@
+def esc: gsub("(?<c>[^A-Za-z0-9_])"; "\\\(.c)");
+def tokens: [match("(?s)#[^\\n]*|[rbfuRBFU]{0,2}(?:'''(?:\\\\.|.)*?'''|\"\"\"(?:\\\\.|.)*?\"\"\"|'(?:\\\\.|[^'\\\\\\n])*'|\"(?:\\\\.|[^\"\\\\\\n])*\")"; "g") | {o: .offset, e: (.offset + .length), s: .string}];
+def is_path: test("^[rbfRBF]{0,2}(['\"])(?:/(?:home|Users)/|[A-Za-z]:[\\\\/])[^'\"\\s]*\\1$"); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def splice($toks; f): . as $t | reduce range($toks | length) as $i ({at: 0, out: ""}; .out += $t[.at:$toks[$i].o] + ({i: $i, s: $toks[$i].s} | f) | .at = $toks[$i].e) | .out + $t[.at:];
+def mark: "\u0001\(.)\u0001";
+def open_expr($e): "(?:\\bopen\\(\\s*" + $e + "[^()\\n]*\\)|(?:\\bPath\\(\\s*" + $e + "\\s*\\)|(?<![\\w.])" + $e + ")\\.open\\([^()\\n]*\\))"; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def file_uses($e): gsub("(?m)(?:^|;)[ \\t]*" + open_expr($e) + "[ \\t]*(?=;|$)|\\bjson\\.load\\(\\s*" + open_expr($e) + "\\s*\\)|" + open_expr($e) + "\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*" + $e + "\\s*\\)\\.(?:read_text|write_text|read_bytes|write_bytes|exists)\\(|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|exists)\\("; ""); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def unused($e): test("(?<!\\w)" + $e + "(?!\\w)") | not; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def only_a_file($n): ($n | esc) as $e | . as $code
+  | reduce match("\\bdef\\s+(\\w+)\\(\\s*(\\w+)"; "g") as $m (.; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      $m.captures[0].string as $f | $m.captures[1].string as $p
+      | if $code | gsub("\\bdef\\s+\\w+\\(\\s*" + $p + "\\b"; "") | file_uses($p) | unused($p) # portability-ok: jq Oniguruma regex, not GNU grep or sed
+        then gsub("(?<![\\w.])" + $f + "\\(\\s*" + $e + "(?=\\s*[,/)])"; "") else . end) # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | file_uses($e) | unused($e);
+def depth_zero($c; $off): ($c[0:$off] | test("\\\\[ \\t]*\\n?$") | not) and (reduce ($c[0:$off] | scan("[(\\[{\\)\\]}]")) as $x (0; if . < 0 then . elif ($x | IN("(", "[", "{")) then . + 1 else . - 1 end)) == 0;
+def bad_fstr: test("^[rbRB]?[fF]") and (gsub("\\{\\{|\\}\\}"; "") | ([match("\\{"; "g")] | length) != ([match("\\}"; "g")] | length));
+def strip_assert_msg: gsub("(?m)(?<h>(?:^|;)[ \\t]*assert\\b[^;\\n'\"{}]*?)(?<m>[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:\\w+|'')(?:[ \\t]*,[ \\t]*(?:\\w+|''))*[ \\t]*,?[ \\t]*\\)|\\w+))[ \\t]*(?=;|$)"; .h + (" " * (.m | length))); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def python_paths($safe_stderr): . as $text | tokens as $toks
+  | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end) as $raw
+  | if ($safe_stderr | not) or any($toks[]; .s | bad_fstr) or ($raw | test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr|__file__|argv|__spec__|linecache|__loader__)\\b|\\.name\\b")) then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    else ($raw | strip_assert_msg) as $code
+    | ($text | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then (" " * (.s | length)) else "''" end)) as $flat
+    | ([$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)"; "g") | select(depth_zero($flat; .offset)) | .captures[0].string | tonumber] # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      + [$code | match("\\bjson\\.load\\(\\s*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*\u0001([0-9]+)\u0001[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber]) as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:\u0001([0-9]+)\u0001|(?:pathlib\\.)?Path\\([ \\t]*\u0001([0-9]+)\u0001[ \\t]*\\))[ \\t]*(?=;|$)"; "g") | select(depth_zero($flat; .offset)) | {n: .captures[0].string, i: ((.captures[1].string // .captures[2].string) | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    | ($direct + [$sets[] | . as $s | select($code | split($s.all) | join("\n") | only_a_file($s.n)) | .i]) as $ok
+    | $text | splice($toks; .i as $i | if any($ok[]; . == $i) then "0" else .s end)
+    end;
+def lit: if all(.Parts[]?; .Type == "Lit" or .Type == "SglQuoted" or (.Type == "DblQuoted" and all(.Parts[]?; .Type == "Lit")))
+  then [.Parts[]? | if .Type == "DblQuoted" then .Parts[]?.Value else .Value end] | join("") else null end;
+def words: [.Cmd.Args[]? | lit];
+def python: . != null and test("^(.*/)?python[0-9.]*$");
+def operand: [.[1:][] | select(. == null or (test("^-[IuBSEsO]+$") | not))] | if length == 0 then "-" else .[0] end;
+def target: [.Redirs[] | select(.Op == ">" or .Op == ">|")] | if length == 1 then .[0].Word | lit else null end;
+def last_part: sub("^.*/"; "");
+def times($s): split($s) | length - 1;
+def only_run($command; $stmts): last_part as $name
+  | test("\\.py$") and ($command | times($name)) == 1 + ([$stmts[] | words | select((.[0] | python) and ((operand // "") | last_part) == $name)] | length);
+def is_code($command; $stmts): words as $w
+  | (($w[0] | python) and ($w | operand) == "-") or ($w == ["cat"] and (target | . != null and only_run($command; $stmts)));
+def chain: recurse(select(.Cmd.Type == "BinaryCmd" and (.Cmd.Op == "&&" or .Cmd.Op == "||")) | .Cmd.X, .Cmd.Y);
+def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == "&>") and (.Word | lit) == "/dev/null"));
+def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | sub("/+$"; "")) + "/")));
+. as $file
+| [.. | objects | select(.Cmd?.Type == "CallExpr")] as $stmts
+| ((any(.. | objects; .Op? == "|&") or any(.. | objects | .Redirs[]?; ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not))))) | not) as $safe_stderr
+| ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
+  | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
+  ([$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal)] as $top_cats
+   | if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
+        or any($stmts[]; (.Pos.Offset as $po | any($top_cats[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty
+     else [$top_cats[] | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
+       | $shown[] | . as $op
+       | select(($command | times($op)) == ([$shown[] | select(. == $op)] | length)
+         and ($op | last_part | . as $b | ($command | times($b)) == ([$shown[] | select(last_part == $b)] | length))
+         and (any($stmts[]; (.Pos.Offset as $po | any($top_cats[]; .Pos.Offset == $po) | not) and (words[0] as $c | ($c | IN("gh", "cd", "true", "false") | not) and any(.Cmd.Args[1:][]?; lit as $a | $a != null and ($a | startswith("-") | not) and ($a | parent_of($op))))) | not))
+       | "S\u001f\(.)\u001f\u001e" end)

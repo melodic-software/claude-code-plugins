@@ -3,6 +3,29 @@
 All notable changes to the `kindle-dedrm` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.56] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+
+## [0.8.55] - 2026-12-25
+
+### Changed
+
+- `cleanup.sh` and `lock-updates.sh` stop with the name of the variable when `LOCALAPPDATA`, `APPDATA`, `USERDOMAIN` or `USERNAME` is empty, not only when it is unset. `cleanup.sh` runs each command without `eval`, so a path that holds a quote works, and `--dry-run` prints paths without quotes.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+### Fixed
+
+- `status.sh` and `sync-finalize.sh` name the Windows variable that is missing when they run outside Git Bash on Windows.
+- `status.sh` counts a synced book once when its name holds a line break.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
 ## [0.8.54] - 2026-12-24
 
 ### Changed

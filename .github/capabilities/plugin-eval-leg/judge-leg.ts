@@ -2,18 +2,14 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import process from "node:process";
 
-import {
-  isMainModule,
-  parseKeyValueLines,
-  setOutputs,
-} from "../../scripts/lib/step-runtime.mjs";
+import { isMainModule, parseKeyValueLines, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { summarize } from "../../scripts/plugin-eval/summarize.mjs";
 import {
   type EvalLegOptions,
   type EvalLegVerdict,
-  VERDICT_FILE_NAME,
   readJsonFile,
   readLegOptions,
+  VERDICT_FILE_NAME,
   writeJsonFile,
 } from "./shared.ts";
 
@@ -71,10 +67,7 @@ function suiteResultPaths(
   return entries;
 }
 
-function hasFailingSuiteVerdict(
-  env: JudgeLegEnv,
-  options: EvalLegOptions | null,
-): boolean {
+function hasFailingSuiteVerdict(env: JudgeLegEnv, options: EvalLegOptions | null): boolean {
   if (env.MODE !== "suite") return false;
   if (options?.eventName === "workflow_dispatch" && options.calibrate) {
     return false;
@@ -131,10 +124,10 @@ function applySuiteVerdictOverride(
 
 export function runJudgeLeg(
   env: JudgeLegEnv = process.env,
-  runClassifier: (
-    scriptPath: string,
-    results: string,
-  ) => ClassifierRunResult = (scriptPath, results) => {
+  runClassifier: (scriptPath: string, results: string) => ClassifierRunResult = (
+    scriptPath,
+    results,
+  ) => {
     const proc = spawnSync(process.execPath, [scriptPath], {
       env: { ...process.env, ...env, RESULTS: results },
       encoding: "utf8",
@@ -143,10 +136,7 @@ export function runJudgeLeg(
   },
 ): JudgeLegRunResult {
   const baseDir = env.BASE_DIR || ".base";
-  const scriptPath = path.join(
-    baseDir,
-    ".github/scripts/plugin-eval/eval-handoff.mjs",
-  );
+  const scriptPath = path.join(baseDir, ".github/scripts/plugin-eval/eval-handoff.mjs");
   const results = buildResultsList(env.MODE, env.OUT, env.SUITES);
   const classified = runClassifier(scriptPath, results);
   if (classified.status !== 0) {

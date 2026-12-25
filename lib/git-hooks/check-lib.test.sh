@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh lib/git-hooks/missing-tool.sh
+# test-scope: lib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh lib/git-hooks/missing-tool.sh lib/git-hooks/changed-ranges.awk lib/git-hooks/nul-blob-paths.awk
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG CLAUDECODE AI_AGENT
 unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT "${!GIT_CONFIG_KEY_@}" "${!GIT_CONFIG_VALUE_@}"
@@ -90,6 +90,31 @@ expect "pre-commit ranges: one line per added hunk, a path with a space" \
 expect "filter keeps a finding on a changed line only" \
   'a.txt:4: x' \
   "$(in_repo "$R" pre-commit 'checks_changed_lines; printf "a.txt:1: x\na.txt:4: x\nother:4: x\n" | checks_filter_findings')"
+
+seeded_repo converted.md one
+printf 'converted.md diff=upper\n' >"$REPO/.gitattributes"
+git -C "$REPO" config diff.upper.textconv "sh -c 'echo converted; cat \"\$1\"' -"
+printf 'one\ntwo\n' >"$REPO/converted.md"
+git -C "$REPO" add .
+expect "pre-commit ranges: a textconv driver does not move the line numbers" $'.gitattributes\t1\t1\nconverted.md\t2\t2' \
+  "$(in_repo "$REPO" pre-commit "$show_ranges")"
+
+for spoiled in {missing,empty}\ {missing-tool.sh,changed-ranges.awk,nul-blob-paths.awk}; do
+  part="${spoiled#* }"
+  copies="$WORK/$spoiled"
+  mkdir "$copies"
+  cp "$HERE"/{check-lib,standards-check-lib,missing-tool}.sh "$HERE"/*.awk "$copies"
+  rm "$copies/$part"
+  [[ "$spoiled" == missing* ]] || : >"$copies/$part"
+  stopped="$(
+    LIB="$copies/check-lib.sh" in_repo "$REPO" pre-commit 'echo ran' 2>&1
+    echo "exit $?"
+  )"
+  expect "a copy with $part ${spoiled% *} stops, names the folder and states the plugin repair" "yes" \
+    "$([[ "$stopped" == "checks: $part is missing or empty in $copies, so this check did not run. Fix: "*'for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.'$'\nexit 1' ]] && echo yes || echo "$stopped")"
+  cp "$HERE/$part" "$copies"
+  expect "restoring $part clears that" ran "$(LIB="$copies/check-lib.sh" in_repo "$REPO" pre-commit 'echo ran' 2>&1)"
+done
 
 new_repo
 V="$REPO"
@@ -504,7 +529,7 @@ printf 'one\ntwo\n' >"$F/a.txt"
 git -C "$F" add a.txt
 expect "a failing awk in checks_changed_lines fails the hook" \
   "$(tool_failed awk 'listing the changed lines')" \
-  "$(in_repo_failing "$F" pre-commit '/^\+\+\+ /' 'checks_changed_lines; exit 0')"
+  "$(in_repo_failing "$F" pre-commit changed-ranges.awk 'checks_changed_lines; exit 0')"
 expect "a failing git diff in checks_changed_lines fails the hook" \
   "$(tool_failed git 'listing the changed lines')" \
   "$(in_repo_failing "$F" pre-commit '-U0' 'checks_changed_lines; exit 0')"
@@ -515,10 +540,10 @@ expect "checks_filter_findings with no ranges file fails the hook" \
   "$(tool_failed awk 'filtering the findings to the changed lines')" \
   "$(in_repo_failing "$F" pre-commit 'no-such-marker' 'printf "a.txt:1: x\n" | checks_filter_findings >/dev/null; exit 0')"
 expect "a failing tool also makes the function return non-zero" "1" \
-  "$(PATH="$SHIMS:$PATH" SHIM_FAIL='/^\+\+\+ /' in_repo "$F" pre-commit 'checks_changed_lines; echo $?' 2>/dev/null)"
+  "$(PATH="$SHIMS:$PATH" SHIM_FAIL=changed-ranges.awk in_repo "$F" pre-commit 'checks_changed_lines; echo $?' 2>/dev/null)"
 expect "a failing tool keeps a hook's own non-zero exit" "3" \
   "$(
-    PATH="$SHIMS:$PATH" SHIM_FAIL='/^\+\+\+ /' in_repo "$F" pre-commit 'checks_changed_lines; exit 3' 2>/dev/null
+    PATH="$SHIMS:$PATH" SHIM_FAIL=changed-ranges.awk in_repo "$F" pre-commit 'checks_changed_lines; exit 3' 2>/dev/null
     echo $?
   )"
 expect "tools that all succeed pass through the shims unchanged" $'a.txt:1: x\n0' \
@@ -534,7 +559,7 @@ expect "a failing git cat-file in the binary test fails the hook" \
   "$(in_repo_failing "$F" pre-commit 'cat-file --batch' 'checks_changed_lines; exit 0')"
 expect "a failing awk in the binary test fails the hook" \
   "$(tool_failed awk 'testing the changed files for binary content')" \
-  "$(in_repo_failing "$F" pre-commit 'blob_end' 'checks_changed_lines; exit 0')"
+  "$(in_repo_failing "$F" pre-commit nul-blob-paths.awk 'checks_changed_lines; exit 0')"
 
 ARGV_SHIMS="$WORK/argv-shims"
 mkdir "$ARGV_SHIMS"
@@ -734,7 +759,7 @@ expect "pre-push reader: a symlink at the tip is not a regular file" no \
   "$(printf '%s\n' "$push_one" | in_repo "$Q" pre-push 'checks_regular_file link && echo yes || echo no' origin url)"
 expect "pre-push: a failing git diff on an earlier pushed range fails the hook" \
   "$(tool_failed git 'listing the changed lines' push)" \
-  "$(printf '%s\n' "$push_two" | in_repo_failing "$Q" pre-push "$qone --no-color --no-ext-diff -U0" 'checks_changed_lines; exit 0' origin url)"
+  "$(printf '%s\n' "$push_two" | in_repo_failing "$Q" pre-push "$qone --no-color --no-ext-diff --no-textconv -U0" 'checks_changed_lines; exit 0' origin url)"
 expect "pre-push reader: a path no pushed range touches is not readable" "|1" \
   "$(printf '%s\n' "$push_one" | in_repo "$Q" pre-push 'checks_file_text h.txt; echo "|$?"' origin url)"
 expect "pre-push reader: a <rev> argument reads that commit, as --tip does" $'one\nother ref' \

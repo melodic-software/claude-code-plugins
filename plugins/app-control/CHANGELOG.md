@@ -3,6 +3,18 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.35.4] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `evals/flat-legacy-feature-id-resolves/case.yaml`, `evals/flat-legacy-feature-id-resolves/samples/asks-nothing.json`, `evals/flat-legacy-feature-id-resolves/samples/launches-nothing.json`.
+
+## [0.35.3] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `agents/source-reader.md`, `evals/animation-capture-app-not-launched/fixtures/anim-capture.mjs`, `skills/drive/SKILL.md`, `skills/map/SKILL.md`, `skills/map/reference/refresh.md`.
+
 ## [0.35.2] - 2026-12-24
 
 ### Changed

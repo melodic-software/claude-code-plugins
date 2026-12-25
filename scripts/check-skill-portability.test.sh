@@ -207,7 +207,7 @@ expect_clean "staged tokens (raw.githubusercontent) remain inactive in the shipp
 f="$(tmpfile 'Build the project with dotnet build before continuing.')"
 if out="$(scan_with "$REAL_TOKENS" "$f" 2>&1)"; then
   fail "activated ecosystem literal dotnet should fail in the shipped list, got success: $out"
-elif grep -q "COUPLING: ${f}:1:" <<<"$out" && grep -q 'docs/contracts/ecosystem-resolution/README.md' <<<"$out"; then
+elif grep -q "COUPLING: ${f}:1:" <<<"$out" && grep -q 'lib/references/ecosystem-resolution-overview.md' <<<"$out"; then
   ok "activated dotnet literal fails with file:line and names the ecosystem-resolution contract"
 else
   fail "expected COUPLING on line 1 and ecosystem-resolution contract pointer, got: $out"

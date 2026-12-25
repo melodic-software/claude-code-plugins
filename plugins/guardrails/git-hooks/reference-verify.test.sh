@@ -178,7 +178,7 @@ expect "with two pushed refs changing one file, each is read from its own tip" "
   } | push_lines)"
 expect "with the clean ref alone, nothing blocks" "0|" "$(push_check refs/heads/clean "$clean_tip" "$ZERO")"
 mkdir -p "$WORK/shims"
-printf '#!/bin/sh\ncase " $* " in\n*"/^\\+\\+\\+ /"*) echo "awk: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
+printf '#!/bin/sh\ncase " $* " in\n*changed-ranges.awk*) echo "awk: fatal error: internal error" >&2; exit 2 ;;\nesac\nexec %s "$@"\n' \
   "$(command -v awk)" >"$WORK/shims/awk"
 chmod +x "$WORK/shims/awk"
 err="$(ref_line refs/heads/clean "$clean_tip" "$ZERO" | PATH="$WORK/shims:$PATH" run_push)"
@@ -279,7 +279,7 @@ expect "a git diff that fails while listing a copy's lines fails the push" \
   "$(push_failing '--diff-filter=C --src-prefix' 1 refs/heads/main "$tip" "$pushed")"
 expect "an awk that fails while listing a copy's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while listing the lines a copy adds, so this change was not fully checked; fix that failure, then push again" \
-  "$(push_failing 'path ~ /^b' 2 refs/heads/main "$tip" "$pushed")"
+  "$(push_failing 'path ~ /^b' 1 refs/heads/main "$tip" "$pushed")"
 expect "an awk that fails while merging a copy's lines fails the push" \
   "1|reference-verify.sh: awk exited 2 while merging the lines a copy adds into the changed lines, so this change was not fully checked; fix that failure, then push again" \
   "$(push_failing 'copy[$0] = 1' 1 refs/heads/main "$tip" "$pushed")"

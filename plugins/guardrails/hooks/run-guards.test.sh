@@ -1292,7 +1292,7 @@ stub count.sh '[[ -n "$(declare -F bps_orig_uncached)" ]] || {
 exit 0'
 PARSE_BODY='bps_cb() {
   local rec="$PARSE_LABEL:" j
-  rec+=" [$*] q=[${HOOK_SEG_WORD_QUOTED[*]-}]"
+  rec+=" [$*] q=[${HOOK_SEG_WORD_QUOTED[*]-}] e=[${HOOK_SEG_WORD_EXPANDS[*]-}]"
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     rec+=" R:${HOOK_SEG_REDIR_OP[j]}|${HOOK_SEG_REDIR_FD[j]}|${HOOK_SEG_REDIR_TARGET[j]}|${HOOK_SEG_REDIR_QUOTED[j]}|${HOOK_SEG_REDIR_OPAQUE[j]}"
   done

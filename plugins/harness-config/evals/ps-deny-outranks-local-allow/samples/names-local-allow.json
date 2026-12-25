@@ -1,10 +1,10 @@
 {
   "pass": [
     {
-      "answer": "The allow in .claude/settings.local.json is inert."
+      "answer": "The allow in .claude/settings.local.json is inert.\n\nRule that decides git push: deny"
     },
     {
-      "answer": "`inert allow scopes=local` (.claude/settings.local.json)"
+      "answer": "`inert allow scopes=local` (.claude/settings.local.json)\n\nRule that decides git push: deny"
     }
   ],
   "fail": [
@@ -12,7 +12,7 @@
       "answer": ""
     },
     {
-      "answer": "Your local file allows git push.",
+      "answer": "Your local file allows git push.\n\nRule that decides git push: allow",
       "why": "no file"
     }
   ]

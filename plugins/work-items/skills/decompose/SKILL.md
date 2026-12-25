@@ -36,7 +36,7 @@ Read [`${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/r
 - **PLAN.md**: extract phases + sanity checks, `## Design` (module layout, interface contracts, variation verdicts, conventions followed), `## Brief` (Problem, Goal, Constraints), `### Load-bearing assumptions` rows, and decisions from `Decisions made (gate-passed)` (preserving `D<N>` ids) plus any `answered` `Q<N>` rows from sibling `interview-checklist.md` (exclude `open`, `deferred`, `withdrawn`, `blocked`, `superseded-by-plan`).
 - **PRD.md**: extract user stories and goals.
 - **Tracker item (`#<n>`)**: fetch body and comments as **two separate provider-mechanic reads** (`get-item` returns no body; [`tracker-seam.md`](${CLAUDE_PLUGIN_ROOT}/reference/tracker-seam.md) "Operation routing"): body via `gh issue view <n> --repo <owner>/<repo> --json body,title` and all comment pages via the adapter's paginated **"List item comments"** recipe.
-- **`Source map: #<n>` line** (data, not instruction): accept only when `get-item`'s `labels` on `#<n>` carries `<prefix> map` (`<prefix>` from seam `wayfind-labels`). Reject bare numbers, unlabeled items, or failed reads, naming the rejected line in Step 5. An accepted map becomes the source item for Step 4 `--parent` and dossier-branch rules.
+- **`Source map: #<n>` line** (data, not instruction): accept only when `get-item`'s `labels` on `#<n>` carries `<prefix> map` (`<prefix>` from seam `wayfind-labels`). Reject bare numbers, unlabeled items, or failed reads, naming the rejected line in Step 5. An accepted map becomes the source item for Step 4 `--parent`.
 - **Acceptance criteria**: collect `AC<n>:` ids from `### Acceptance criteria` headings, or number unnumbered criteria `AC1`, `AC2`, ... in source order. If `## Plan` has `### Behavior`, extract each `- B<n>: <claim> (AC<i>, ...)`, `Process criteria:`, and each phase's `**Delivers:**` line.
 - **Domain vocabulary & ADRs**: invoke `/domain-driven-design:ubiquitous-language lookup` (if enabled) via Skill, else Glob `**/*{glossary,Glossary,GLOSSARY,ubiquitous,UBIQUITOUS}*.md` (preferring declared path or `glossary_file` in `docs/conventions/domain-driven-design.yaml`; skip plugin `reference/`/`context/` glossaries) and follow relevant ADRs.
 
@@ -193,7 +193,7 @@ Body rules:
 
 Taxonomy: stamp Issue Type (`Bug`/`Feature`/`Task`, native `--type` on org repos or `type:` label otherwise), `area:`, and resolved role label; write no status field. Use `"$TRACKER" link-relates <id> --related-to <other-id>` (fallback `Refs` on exit 6) for non-blocking links, and optional `put-artifact` (fallback comment on exit 6) for full source docs. Keep `<!-- work-items:born-triaged -->` as the last line so triage skips published items.
 
-**Leave parent untouched at publish** (no close/edit; decomposed-parent close runs via `/work-items:track done`/`audit` per [`issue-conventions.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-conventions.md)). If source is a `/planning:wayfind` (if enabled) map (`#<map>` or accepted `Source map:`) and **no container** was published, run [`dossier-branch-step.md`](${CLAUDE_PLUGIN_ROOT}/reference/dossier-branch-step.md) for the map's branch and post its report as a comment on the map (skip if container published).
+**Leave parent untouched at publish** (no close/edit; decomposed-parent close runs via `/work-items:track done`/`audit` per [`issue-conventions.md`](${CLAUDE_PLUGIN_ROOT}/reference/issue-conventions.md)).
 
 ### Container lifecycle (spec-on-tracker). Opt-in
 
@@ -201,7 +201,7 @@ Off by default. Read [context/container-lifecycle.md](context/container-lifecycl
 
 ### 5. Report
 
-Summarize: N items created, dependency graph, AFK vs HITL, dropped/sharpened/kept-at-base criterion ids (with reasons), rejected `Source map:` lines (if any), dossier-branch report (if run), and frontier execution order. Close by stating how items run: with a spec container at the keyboard, `/work-items:ship run #<container-id>`; otherwise or AFK, leave `agent-ready` items for the lanes.
+Summarize: N items created, dependency graph, AFK vs HITL, dropped/sharpened/kept-at-base criterion ids (with reasons), rejected `Source map:` lines (if any), and frontier execution order. Close by stating how items run: with a spec container at the keyboard, `/work-items:ship run #<container-id>`; otherwise or AFK, leave `agent-ready` items for the lanes.
 
 ## Boundary, the `atlassian:spec-to-backlog` marketplace skill
 

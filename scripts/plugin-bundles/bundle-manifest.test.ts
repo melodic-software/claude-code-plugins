@@ -141,16 +141,11 @@ describe("parseBundleManifest", () => {
     );
     assert.throws(
       () =>
-        parseBundleManifest(
-          "lib/a.sh plugins/alpha/lib/a.sh\nlib/b.sh plugins/alpha/lib/a.sh\n",
-        ),
+        parseBundleManifest("lib/a.sh plugins/alpha/lib/a.sh\nlib/b.sh plugins/alpha/lib/a.sh\n"),
       /duplicate destination/u,
     );
     assert.throws(
-      () =>
-        parseBundleManifest(
-          "plugins/alpha/lib/a.sh plugins/alpha/lib/a.sh\n",
-        ),
+      () => parseBundleManifest("plugins/alpha/lib/a.sh plugins/alpha/lib/a.sh\n"),
       /canonical and destination must differ/u,
     );
     assert.throws(
@@ -203,15 +198,15 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
       [
         "lib/prerequisites.mjs plugins/actionlint/scripts/prerequisites.mjs",
         "lib/prerequisites.mjs plugins/spelling/scripts/prerequisites.mjs",
-        "docs/contracts/ecosystem-resolution/generic-resolution.md plugins/actionlint/reference/ecosystem-resolution.md",
-        "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh plugins/source-control/reference/ecosystem-org-record.sh",
+        "lib/org-standards.sh plugins/actionlint/lib/org-standards.sh",
+        "lib/org-standards-checkout.sh plugins/source-control/lib/org-standards-checkout.sh",
       ].join("\n"),
     );
     const parts = parseBundleParts(
       [
         "# Companion parts",
         "lib/prerequisites.mjs lib/prerequisites-manifest.mjs # inline note",
-        "docs/contracts/ecosystem-resolution/generic-resolution.md\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+        "lib/org-standards.sh\tlib/org-standards-checkout.sh",
       ].join("\r\n"),
       PRIMARY_PARTS_PATH,
     );
@@ -222,17 +217,17 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
       "actionlint",
       "spelling",
     ]);
-    assert.deepEqual(
-      expanded.pluginsByCanonical.get("docs/contracts/ecosystem-resolution/ecosystem-org-record.sh"),
-      ["actionlint", "source-control"],
-    );
+    assert.deepEqual(expanded.pluginsByCanonical.get("lib/org-standards-checkout.sh"), [
+      "actionlint",
+      "source-control",
+    ]);
     assert.equal(
       expanded.canonicalByDestination.get("plugins/actionlint/scripts/prerequisites-manifest.mjs"),
       "lib/prerequisites-manifest.mjs",
     );
     assert.equal(
-      expanded.canonicalByDestination.get("plugins/actionlint/reference/ecosystem-org-record.sh"),
-      "docs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
+      expanded.canonicalByDestination.get("plugins/actionlint/lib/org-standards-checkout.sh"),
+      "lib/org-standards-checkout.sh",
     );
     assert.equal(
       expanded.byPlugin
@@ -249,11 +244,11 @@ describe("parseBundleParts and expandBundleManifestWithParts", () => {
         "src\tlib/prerequisites-manifest.mjs",
         "copy\tplugins/actionlint/scripts/prerequisites-manifest.mjs",
         "copy\tplugins/spelling/scripts/prerequisites-manifest.mjs",
-        "src\tdocs/contracts/ecosystem-resolution/generic-resolution.md",
-        "copy\tplugins/actionlint/reference/ecosystem-resolution.md",
-        "src\tdocs/contracts/ecosystem-resolution/ecosystem-org-record.sh",
-        "copy\tplugins/actionlint/reference/ecosystem-org-record.sh",
-        "copy\tplugins/source-control/reference/ecosystem-org-record.sh",
+        "src\tlib/org-standards.sh",
+        "copy\tplugins/actionlint/lib/org-standards.sh",
+        "src\tlib/org-standards-checkout.sh",
+        "copy\tplugins/actionlint/lib/org-standards-checkout.sh",
+        "copy\tplugins/source-control/lib/org-standards-checkout.sh",
         "",
       ].join("\n"),
     );

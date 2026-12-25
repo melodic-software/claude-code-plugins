@@ -150,7 +150,7 @@ a record or the project's documented conventions, never from inference or a ques
 
 Decide it once, before the first read, and stop at the first check that holds (the
 ecosystem-resolution contract's detector:
-<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/ecosystem-resolution/README.md>):
+<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/ecosystem-resolution-overview.md>):
 
 1. The invocation says it is unattended: an `--unattended` argument, `CLAUDE_CODE_REMOTE` set,
    `claude -p`, a scheduled, loop or CI lane, or a subagent an unattended run dispatched. The run

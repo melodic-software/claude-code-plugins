@@ -6,7 +6,11 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import type { FileStat, FsPort, GitPort, GitTreeEntry } from "../../scripts/plugin-bundles.ts";
-import type { CommitDistTreeOptions, GitPublishPort, PushFastForwardOptions } from "./dist-publisher.ts";
+import type {
+  CommitDistTreeOptions,
+  GitPublishPort,
+  PushFastForwardOptions,
+} from "./dist-publisher.ts";
 import { createRepoFileDeleter, runDistReleasePipeline } from "./dist-release-pipeline.ts";
 
 const PRIOR_SHA = "1111111111111111111111111111111111111111";
@@ -16,7 +20,10 @@ const NEW_SHA = "2222222222222222222222222222222222222222";
 class InMemoryRepo implements FsPort, GitPort, GitPublishPort {
   readonly files = new Map<string, { content: Uint8Array; mode: number }>();
   readonly dirs = new Set<string>();
-  readonly treesByRef = new Map<string, Map<string, { content: Uint8Array; mode: string; oid: string }>>();
+  readonly treesByRef = new Map<
+    string,
+    Map<string, { content: Uint8Array; mode: string; oid: string }>
+  >();
   readonly blobsByOid = new Map<string, Uint8Array>();
   readonly fetchedRefs: { readonly sha: string; readonly distTip: string }[] = [];
   readonly deleted: string[] = [];
@@ -330,15 +337,25 @@ describe("runDistReleasePipeline", () => {
     assert.equal(res.mode, "released");
     assert.equal(res.releasedCount, 1);
     assert.equal(res.distSha, NEW_SHA);
-    assert.match(res.stdout, /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared\.sh/u);
+    assert.match(
+      res.stdout,
+      /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared\.sh/u,
+    );
 
-    const alphaManifest = JSON.parse(repo.readTextFile("plugins/alpha/.claude-plugin/plugin.json")) as {
+    const alphaManifest = JSON.parse(
+      repo.readTextFile("plugins/alpha/.claude-plugin/plugin.json"),
+    ) as {
       version: string;
     };
     assert.equal(alphaManifest.version, "1.0.1");
 
     const catalog = JSON.parse(repo.readTextFile(".claude-plugin/marketplace.json")) as {
-      plugins: { name: string; version: string; defaultEnabled?: boolean; source: { sha: string } }[];
+      plugins: {
+        name: string;
+        version: string;
+        defaultEnabled?: boolean;
+        source: { sha: string };
+      }[];
     };
     const alphaEntry = catalog.plugins.find((p) => p.name === "alpha");
     const betaEntry = catalog.plugins.find((p) => p.name === "beta");
@@ -385,7 +402,10 @@ describe("runDistReleasePipeline", () => {
     assert.equal(res.releasedCount, 1);
     assert.deepEqual(repo.fetchedRefs, [{ sha: PRIOR_SHA, distTip: INTERMEDIATE_DIST_SHA }]);
     assert.equal(repo.commits[0]?.parentSha, INTERMEDIATE_DIST_SHA);
-    assert.match(res.stdout, /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared\.sh/u);
+    assert.match(
+      res.stdout,
+      /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared\.sh/u,
+    );
   });
 
   it("preserves docs convention releases without pushing dist when no plugin changed and publishes fragment-released plugins", () => {
@@ -474,11 +494,16 @@ describe("runDistReleasePipeline", () => {
     assert.equal(repo.commits.length, 0);
     assert.match(res.stderr, /FRAGMENT FRONT MATTER:/u);
     assert.match(res.stderr, /skipped alpha:/u);
-    const alphaManifest = JSON.parse(repo.readTextFile("plugins/alpha/.claude-plugin/plugin.json")) as {
+    const alphaManifest = JSON.parse(
+      repo.readTextFile("plugins/alpha/.claude-plugin/plugin.json"),
+    ) as {
       version: string;
     };
     assert.equal(alphaManifest.version, "1.0.0");
-    assert.equal(repo.readTextFile(".dist/plugins/alpha/lib/shared.sh"), "#!/usr/bin/env bash\necho v1\n");
+    assert.equal(
+      repo.readTextFile(".dist/plugins/alpha/lib/shared.sh"),
+      "#!/usr/bin/env bash\necho v1\n",
+    );
   });
 
   it("skips bootstrap-only runs when origin/dist exists and confines deletion including dangling symlinks", () => {
@@ -510,7 +535,11 @@ describe("runDistReleasePipeline", () => {
       .put("lib/shared.sh", "#!/usr/bin/env bash\necho v1\n", 0o755)
       .put("lib/shared-part.sh", "#!/usr/bin/env bash\necho part-v2\n", 0o755)
       .put("scripts/plugin-bundle-parts.txt", "lib/shared.sh lib/shared-part.sh\n")
-      .putPrior("plugins/alpha/lib/shared-part.sh", "#!/usr/bin/env bash\necho part-v1\n", "100755");
+      .putPrior(
+        "plugins/alpha/lib/shared-part.sh",
+        "#!/usr/bin/env bash\necho part-v1\n",
+        "100755",
+      );
 
     const res = runDistReleasePipeline(
       { fsPort: repo, gitPort: repo, publishPort: repo, deleteFile: (p) => repo.deleted.push(p) },
@@ -519,7 +548,10 @@ describe("runDistReleasePipeline", () => {
 
     assert.equal(res.mode, "released");
     assert.equal(res.releasedCount, 1);
-    assert.match(res.stdout, /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared-part\.sh/u);
+    assert.match(
+      res.stdout,
+      /alpha: 1\.0\.0 -> 1\.0\.1 \(patch\) from 0 fragment\(s\): lib\/shared-part\.sh/u,
+    );
     assert.equal(
       repo.readTextFile(".dist/plugins/alpha/lib/shared-part.sh"),
       "#!/usr/bin/env bash\necho part-v2\n",

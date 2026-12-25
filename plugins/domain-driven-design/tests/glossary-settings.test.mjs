@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -36,7 +37,11 @@ function settings(args, { userConfig, cwd, input } = {}) {
     writeFileSync(file, JSON.stringify(userConfig));
     extra.push("--user-config", file);
   }
-  const r = spawnSync(process.execPath, [SCRIPT, "--home", HOME, ...args, ...extra], { encoding: "utf8", cwd, input });
+  const r = spawnSync(process.execPath, [SCRIPT, "--home", HOME, ...args, ...extra], {
+    encoding: "utf8",
+    cwd,
+    input,
+  });
   assert.equal(r.status, 0, r.stderr);
   return JSON.parse(r.stdout);
 }
@@ -48,40 +53,62 @@ test("with no layer set, both names are the plugin defaults, reported from layer
   const out = settings(["--project", repo()]);
   assert.deepEqual(out.values, DEFAULTS);
   assert.deepEqual(out.provenance, { glossary_file: "default", glossary_map_file: "default" });
-  assert.deepEqual(out.layers.map((l) => l.name), ["defaults", "userConfig", "team", "local"]);
+  assert.deepEqual(
+    out.layers.map((l) => l.name),
+    ["defaults", "userConfig", "team", "local"],
+  );
 });
 
 test("userConfig wins over the default, and an unrendered placeholder counts as unset", () => {
-  const out = settings(["--project", repo()], { userConfig: { glossary_file: "TERMS.md", glossary_map_file: "${user_config.glossary_map_file}" } });
+  const out = settings(["--project", repo()], {
+    userConfig: {
+      glossary_file: "TERMS.md",
+      glossary_map_file: "${user_config.glossary_map_file}",
+    },
+  });
   assert.deepEqual(out.values, { glossary_file: "TERMS.md", glossary_map_file: "GLOSSARY-MAP.md" });
   assert.deepEqual(out.provenance, { glossary_file: "userConfig", glossary_map_file: "default" });
 });
 
-const settingsFromStdin = (input) => settings(["--project", repo(), "--user-config", "-"], { input });
+const settingsFromStdin = (input) =>
+  settings(["--project", repo(), "--user-config", "-"], { input });
 
 test("--user-config - takes each name=value line raw, so a double quote or = needs no escaping", () => {
   const out = settingsFromStdin('glossary_file=say "hi".md\nglossary_map_file=a=b.md\n');
   assert.deepEqual(out.values, { glossary_file: 'say "hi".md', glossary_map_file: "a=b.md" });
-  assert.deepEqual(out.provenance, { glossary_file: "userConfig", glossary_map_file: "userConfig" });
+  assert.deepEqual(out.provenance, {
+    glossary_file: "userConfig",
+    glossary_map_file: "userConfig",
+  });
   assert.deepEqual(layer(out, "userConfig").errors, []);
 });
 
 test("--user-config - drops a backslash value as a path and still applies the other setting", () => {
   const out = settingsFromStdin('glossary_file=say "hi".md\nglossary_map_file=a\\b.md\n');
-  assert.deepEqual(out.values, { glossary_file: 'say "hi".md', glossary_map_file: "GLOSSARY-MAP.md" });
+  assert.deepEqual(out.values, {
+    glossary_file: 'say "hi".md',
+    glossary_map_file: "GLOSSARY-MAP.md",
+  });
   assert.deepEqual(layer(out, "userConfig").error_keys, ["glossary_map_file"]);
 });
 
 test("--user-config - leaves an empty value and an unrendered placeholder unset", () => {
-  const out = settingsFromStdin("glossary_file=\nglossary_map_file=${user_config.glossary_map_file}\n");
+  const out = settingsFromStdin(
+    "glossary_file=\nglossary_map_file=${user_config.glossary_map_file}\n",
+  );
   assert.deepEqual(out.values, DEFAULTS);
   assert.deepEqual(out.provenance, { glossary_file: "default", glossary_map_file: "default" });
   assert.deepEqual(layer(out, "userConfig").errors, []);
 });
 
 test("the team file wins over userConfig, and the personal override over the team file", () => {
-  const dir = repo({ [TEAM]: "glossary_file: TEAM.md\nglossary_map_file: TEAM-MAP.md\n", [LOCAL]: "glossary_map_file: MINE-MAP.md\n" });
-  const out = settings(["--project", dir], { userConfig: { glossary_file: "USER.md", glossary_map_file: "USER-MAP.md" } });
+  const dir = repo({
+    [TEAM]: "glossary_file: TEAM.md\nglossary_map_file: TEAM-MAP.md\n",
+    [LOCAL]: "glossary_map_file: MINE-MAP.md\n",
+  });
+  const out = settings(["--project", dir], {
+    userConfig: { glossary_file: "USER.md", glossary_map_file: "USER-MAP.md" },
+  });
   assert.deepEqual(out.values, { glossary_file: "TEAM.md", glossary_map_file: "MINE-MAP.md" });
   assert.deepEqual(out.provenance, { glossary_file: "team", glossary_map_file: "local" });
 });
@@ -93,11 +120,17 @@ test("a team path is dropped with its file, key and value named, and the default
   assert.equal(out.provenance.glossary_file, "default");
   const team = layer(out, "team");
   assert.equal(team.state, "invalid");
-  assert.match(team.errors.join("\n"), /domain-driven-design\.yaml.*"glossary_file": "docs\/GLOSSARY\.md"/);
+  assert.match(
+    team.errors.join("\n"),
+    /domain-driven-design\.yaml.*"glossary_file": "docs\/GLOSSARY\.md"/,
+  );
 });
 
 test("an invalid personal value leaves the team value standing", () => {
-  const dir = repo({ [TEAM]: "glossary_file: TEAM.md\n", [LOCAL]: "glossary_file: ../GLOSSARY.md\n" });
+  const dir = repo({
+    [TEAM]: "glossary_file: TEAM.md\n",
+    [LOCAL]: "glossary_file: ../GLOSSARY.md\n",
+  });
   const out = settings(["--project", dir]);
   assert.equal(out.values.glossary_file, "TEAM.md");
   assert.equal(out.provenance.glossary_file, "team");
@@ -112,7 +145,9 @@ test("an invalid team value is reported even when a valid personal value wins", 
 });
 
 test("a userConfig path or dot entry is dropped and named, and the default applies", () => {
-  const out = settings(["--project", repo()], { userConfig: { glossary_file: "glossary/GLOSSARY.md", glossary_map_file: ".." } });
+  const out = settings(["--project", repo()], {
+    userConfig: { glossary_file: "glossary/GLOSSARY.md", glossary_map_file: ".." },
+  });
   assert.deepEqual(out.values, DEFAULTS);
   const user = layer(out, "userConfig");
   assert.equal(user.state, "invalid");
@@ -136,8 +171,12 @@ test("outside a git work tree the team and personal files are not read", () => {
 });
 
 test("the team file is read from the home the pointer line binds", () => {
-  const pointer = "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conventions`.\n<!-- END GENERATED: convention-home -->\n";
-  const dir = repo({ "AGENTS.md": pointer, "conventions/domain-driven-design.yaml": "glossary_map_file: CONTEXTS.md\n" });
+  const pointer =
+    "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `conventions`.\n<!-- END GENERATED: convention-home -->\n";
+  const dir = repo({
+    "AGENTS.md": pointer,
+    "conventions/domain-driven-design.yaml": "glossary_map_file: CONTEXTS.md\n",
+  });
   const out = settings(["--project", dir]);
   assert.equal(out.home, "conventions");
   assert.equal(out.values.glossary_map_file, "CONTEXTS.md");

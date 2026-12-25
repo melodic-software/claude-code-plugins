@@ -97,12 +97,15 @@ def _standards_repo(repo: str) -> str:
 
 
 def team_yaml_at(owner: str, name: str, ref: str) -> str | None:
-    text = _history.checkout_file_at(repo_config.YAML_CONFIG_PATH, ref)
-    if text is not None:
-        return text
-    return _config_read._file_at(
-        owner, name, repo_config.YAML_CONFIG_PATH, ref, probe=False
-    )
+    for path in repo_config.YAML_CONFIG_PATHS:
+        text = _history.checkout_file_at(path, ref)
+        if text is not None:
+            return text
+    for path in repo_config.YAML_CONFIG_PATHS:
+        text = _config_read._file_at(owner, name, path, ref, probe=False)
+        if text is not None:
+            return text
+    return None
 
 
 def reads_standards(
@@ -133,7 +136,7 @@ def standards_file(repo: str, path: str) -> str | None:
         sha = standards_sha(repo)
         text = _history.checkout_file_at(path, sha, _history.STANDARDS_CHECKOUT_ENV)
         _STANDARDS_TEXT[key] = (
-            text if text is not None else _config_read._file_at(owner, name, path, sha)
+            _config_read._file_at(owner, name, path, sha) if text is None else text
         )
     return _STANDARDS_TEXT[key]
 

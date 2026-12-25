@@ -28,7 +28,11 @@ test("each caller keeps its own hold set", () => {
   assert.deepEqual(vocabulary.DISPATCH_HOLDS, ["do-not-merge", "needs-human"]);
   assert.deepEqual(vocabulary.FEEDBACK_HOLDS, ["do-not-merge"]);
   assert.deepEqual(vocabulary.SHARED_COPY_HOLDS, ["do-not-merge"]);
-  assert.deepEqual(vocabulary.ARM_HOLDS, ["do-not-merge", "pr-verify-failed", "security: outside-actor"]);
+  assert.deepEqual(vocabulary.ARM_HOLDS, [
+    "do-not-merge",
+    "pr-verify-failed",
+    "security: outside-actor",
+  ]);
   assert.deepEqual([...vocabulary.WIP_CAP_HOLDS], ["needs-human", "do-not-merge"]);
 });
 

@@ -52,7 +52,7 @@ test-windows-bash-row-5 plugins/guardrails/hooks/bash-row-parity.test.sh@5/5
 test-windows-guards-1 plugins/guardrails/hooks/hardcoded-path-check.test.sh
 test-windows-guards-2 plugins/guardrails/hooks/block-root-delete-target-resolve.test.sh
 test-windows-guards-3 plugins/guardrails/hooks/block-windows-drive-tmp.test.sh
-test-windows-guards-3 docs/contracts/ecosystem-resolution/ecosystem-org-record-export.test.sh
+test-windows-guards-3 lib/ecosystem-org-record-export.test.sh
 test-windows-hooks plugins/markdown-format/hooks/markdown-format.test.sh
 test-windows-hooks plugins/guardrails/hooks/exec-bash.test.sh
 test-windows-hooks scripts/check-exec-form-windows-probe.sh scripts/check-exec-form-windows-probe.test.sh plugins/guardrails/hooks/exec-bash.test.sh

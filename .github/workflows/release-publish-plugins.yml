@@ -100,7 +100,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BLOCKER_READ_TOKEN: ${{ github.token }}
-          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: config/pr-pipeline.yaml
         run: |
           git fetch -q --no-tags origin '+refs/heads/main:refs/remotes/origin/main'
           .github/scripts/release-publish-plugins/decide-rebuild.sh "$(git rev-parse origin/main)"
@@ -118,7 +118,7 @@ jobs:
           HEAD_SHA: ${{ steps.check.outputs.head }}
           CIRCUIT_ACTION: ${{ steps.check.outputs['circuit-action'] }}
           CIRCUIT_TRIPPED: ${{ steps.check.outputs.tripped }}
-          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: config/pr-pipeline.yaml
         run: bash .github/scripts/release-publish-plugins/queue-checked-head.sh
 
       - name: Log the API budget at the end
@@ -195,7 +195,7 @@ jobs:
         env:
           GH_TOKEN: ${{ steps.app-token.outputs.token }}
           BLOCKER_READ_TOKEN: ${{ github.token }}
-          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: config/pr-pipeline.yaml
           MAIN_SHA: ${{ steps.tip.outputs.sha }}
         run: .github/scripts/release-publish-plugins/decide-rebuild.sh "$MAIN_SHA"
       - name: Release the pending fragments
@@ -270,7 +270,7 @@ jobs:
             /.github/capabilities/plugin-release/
             /.github/scripts/lib/
             /.github/scripts/pr-pipeline/dependabot-policy.mjs
-            /docs/conventions/pr-pipeline.yaml
+            /config/pr-pipeline.yaml
             /lib/yaml-subset.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
@@ -280,7 +280,7 @@ jobs:
       - name: Reconcile release blocker issue
         env:
           GH_TOKEN: ${{ github.token }}
-          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: config/pr-pipeline.yaml
           TRIPPED: ${{ needs.merge.outputs.tripped == 'true' || needs.build.outputs.tripped == 'true' }}
           TRIP_JSON: ${{ needs.merge.outputs['trip-json'] || needs.build.outputs['trip-json'] }}
           RELEASE_PR_FOUND: ${{ needs.merge.outputs.found || needs.build.outputs.found }}

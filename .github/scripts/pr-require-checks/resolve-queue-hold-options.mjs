@@ -27,16 +27,9 @@ async function defaultReadSwitches(mergeHoldsPath, pipelineJsonText) {
 }
 
 function validateTrustedActorsFile(standardsDir) {
-  const actorsFile = path.join(
-    standardsDir,
-    "components",
-    "trusted-actors",
-    "trusted-actors.json",
-  );
+  const actorsFile = path.join(standardsDir, "components", "trusted-actors", "trusted-actors.json");
   if (!standardsDir || !existsSync(actorsFile)) {
-    throw new Error(
-      `trusted-actors.json could not be read at '${actorsFile}'; re-run this run.`,
-    );
+    throw new Error(`trusted-actors.json could not be read at '${actorsFile}'; re-run this run.`);
   }
   let doc;
   try {
@@ -65,13 +58,12 @@ function validateTrustedActorsFile(standardsDir) {
 }
 
 function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
-  const workItemsPath = path.join(
-    baseConfig,
-    "docs",
-    "conventions",
-    "work-items.yaml",
-  );
-  if (!existsSync(workItemsPath)) {
+  const candidates = [
+    path.join(baseConfig, "config", "work-items.yaml"),
+    path.join(baseConfig, "docs", "conventions", "work-items.yaml"),
+  ];
+  const workItemsPath = candidates.find((candidate) => existsSync(candidate));
+  if (!workItemsPath) {
     return null;
   }
   try {
@@ -79,21 +71,20 @@ function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
     return raw === "" ? null : JSON.parse(raw);
   } catch {
     throw new Error(
-      `cannot read the human-gated role label from docs/conventions/work-items.yaml at ${baseSha}`,
+      `cannot read the human-gated role label from work-items.yaml at ${baseSha}`,
     );
   }
 }
 
 async function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwitches) {
-  const pipelinePath = path.join(
-    baseConfig,
-    "docs",
-    "conventions",
-    "pr-pipeline.yaml",
-  );
+  const candidates = [
+    path.join(baseConfig, "config", "pr-pipeline.yaml"),
+    path.join(baseConfig, "docs", "conventions", "pr-pipeline.yaml"),
+  ];
+  const pipelinePath = candidates.find((candidate) => existsSync(candidate));
   let baselineFile = "";
   let blockBotUntrustedRemoval = true;
-  if (!existsSync(pipelinePath)) {
+  if (!pipelinePath) {
     return { baselineFile, blockBotUntrustedRemoval };
   }
   let pipelineJsonText = "";
@@ -109,10 +100,7 @@ async function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, re
   }
   try {
     const switches = await readSwitches(mergeHoldsPath, pipelineJsonText);
-    if (
-      isPlainObject(switches) &&
-      Object.is(switches["merge.untrusted-removal-bot-hold"], false)
-    ) {
+    if (isPlainObject(switches) && Object.is(switches["merge.untrusted-removal-bot-hold"], false)) {
       blockBotUntrustedRemoval = false;
     }
   } catch {
@@ -147,7 +135,7 @@ function validateQueueHoldEnv(env) {
   }
   if (!baseConfig || !existsSync(baseConfig) || !statSync(baseConfig).isDirectory()) {
     throw new Error(
-      `could not read docs/conventions/work-items.yaml at ${baseSha}; re-run this run.`,
+      `could not read config/work-items.yaml at ${baseSha}; re-run this run.`,
     );
   }
   if (!POSITIVE_INT_RE.test(lanesAppIdRaw)) {
@@ -156,13 +144,7 @@ function validateQueueHoldEnv(env) {
     );
   }
   const actorsFile = validateTrustedActorsFile(standardsDir);
-  const mergeHoldsPath = path.join(
-    baseConfig,
-    ".github",
-    "scripts",
-    "pr-merge",
-    "merge-holds.mjs",
-  );
+  const mergeHoldsPath = path.join(baseConfig, ".github", "scripts", "pr-merge", "merge-holds.mjs");
   if (!existsSync(mergeHoldsPath) || statSync(mergeHoldsPath).size === 0) {
     throw new Error(`cannot read merge-holds.mjs at ${baseSha}; re-run this run.`);
   }
@@ -183,19 +165,19 @@ async function resolveHoldLabelsFromModule(mergeHoldsPath, baseSha, tracker) {
     typeof mod.labelHolds !== "function"
   ) {
     throw new Error(
-      `cannot read the human-gated role label from docs/conventions/work-items.yaml at ${baseSha} with its merge-holds.mjs; missing required exports.`,
+      `cannot read the human-gated role label from config/work-items.yaml at ${baseSha} with its merge-holds.mjs; missing required exports.`,
     );
   }
   const humanGated = mod.humanGatedLabel(tracker);
   if (typeof humanGated !== "string" || !humanGated.trim()) {
     throw new Error(
-      `cannot read the human-gated role label from docs/conventions/work-items.yaml at ${baseSha} with its merge-holds.mjs.`,
+      `cannot read the human-gated role label from config/work-items.yaml at ${baseSha} with its merge-holds.mjs.`,
     );
   }
   const configuredHoldLabels = mod.mergeHoldLabels(tracker);
   if (!Array.isArray(configuredHoldLabels) || configuredHoldLabels.length === 0) {
     throw new Error(
-      `cannot read merge hold labels from docs/conventions/work-items.yaml at ${baseSha} with its merge-holds.mjs.`,
+      `cannot read merge hold labels from config/work-items.yaml at ${baseSha} with its merge-holds.mjs.`,
     );
   }
   return combineHoldLabels(configuredHoldLabels, humanGated);
@@ -204,14 +186,9 @@ async function resolveHoldLabelsFromModule(mergeHoldsPath, baseSha, tracker) {
 export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
   const readYamlJson = deps.readYamlJson ?? defaultReadYamlJson;
   const readSwitches = deps.readSwitches ?? defaultReadSwitches;
-  const { baseSha, baseConfig, lanesAppId, actorsFile, mergeHoldsPath } =
-    validateQueueHoldEnv(env);
+  const { baseSha, baseConfig, lanesAppId, actorsFile, mergeHoldsPath } = validateQueueHoldEnv(env);
   const tracker = readTrackerConfig(baseConfig, baseSha, readYamlJson);
-  const holdLabels = await resolveHoldLabelsFromModule(
-    mergeHoldsPath,
-    baseSha,
-    tracker,
-  );
+  const holdLabels = await resolveHoldLabelsFromModule(mergeHoldsPath, baseSha, tracker);
   const { baselineFile, blockBotUntrustedRemoval } = await readPipelineSettings(
     baseConfig,
     mergeHoldsPath,
@@ -219,8 +196,7 @@ export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
     readSwitches,
   );
   const killSwitchActive =
-    env.AUTOMATION_LANES_ENABLED !== "true" ||
-    env.AUTOMATION_LANES_REPO_ENABLED !== "true";
+    env.AUTOMATION_LANES_ENABLED !== "true" || env.AUTOMATION_LANES_REPO_ENABLED !== "true";
 
   const options = {
     "check-upstream-entries": true,
@@ -284,9 +260,6 @@ async function main() {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await main();
 }

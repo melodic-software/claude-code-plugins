@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/_upstream-apply-changelog-leg.yml lib/publish-gate.mjs
+// test-scope: .github/workflows/_upstream-apply-changelog-leg.yml lib/publish-gate.mjs scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -14,7 +14,9 @@ import { renderHarnessProblems } from "./report-harness-problems.mjs";
 
 const { scanLeak } = await import(pathToFileURL(repoPath("lib/publish-gate.mjs")).href);
 
-const legWf = workflowText(readFileSync(repoPath(".github/workflows/_upstream-apply-changelog-leg.yml"), "utf8"));
+const legWf = workflowText(
+  readFileSync(repoPath(".github/workflows/_upstream-apply-changelog-leg.yml"), "utf8"),
+);
 
 test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-shaped harness problems behind scan-upload even with no plan", () => {
   const work = tempDir("uac-harness-problems-");
@@ -30,7 +32,8 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
     GIT_COMMITTER_NAME: "t",
     GIT_COMMITTER_EMAIL: "t@t",
   };
-  const git = (...args) => execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
+  const git = (...args) =>
+    execFileSync("git", ["-C", repo, ...args], { env, encoding: "utf8" }).trim();
   git("init", "-q", "-b", "main");
   writeFileSync(join(repo, "base.txt"), "base\n");
   git("add", "base.txt");
@@ -69,28 +72,47 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
   assert.match(outputs, /^has-output=false$/m);
   assert.match(outputs, /^has-harness-problems=true$/m);
   assert.match(outputs, /^harness-problems=1$/m);
-  assert.equal(readFileSync(summary, "utf8"), "", "stage-output must never write GITHUB_STEP_SUMMARY before scanning");
+  assert.equal(
+    readFileSync(summary, "utf8"),
+    "",
+    "stage-output must never write GITHUB_STEP_SUMMARY before scanning",
+  );
 
   const stagedFile = join(out, "scan-only", "harness-problems.json");
   assert.equal(existsSync(stagedFile), true);
   assert.equal(scanLeak(readFileSync(stagedFile)).block, "Anthropic key");
 
-  const scanExpr = legWf.stepNamed("apply-changelog", "Scan the publish text and harness problems for credentials").if;
+  const scanExpr = legWf.stepNamed(
+    "apply-changelog",
+    "Scan the publish text and harness problems for credentials",
+  ).if;
   const reportExpr = legWf.stepNamed("apply-changelog", "Report harness problems").if;
   assert.equal(
-    evalIf(scanExpr, { "steps.stage.outputs.has-output": "false", "steps.stage.outputs.has-harness-problems": "true" }),
+    evalIf(scanExpr, {
+      "steps.stage.outputs.has-output": "false",
+      "steps.stage.outputs.has-harness-problems": "true",
+    }),
     true,
   );
   assert.equal(
-    evalIf(scanExpr, { "steps.stage.outputs.has-output": "false", "steps.stage.outputs.has-harness-problems": "false" }),
+    evalIf(scanExpr, {
+      "steps.stage.outputs.has-output": "false",
+      "steps.stage.outputs.has-harness-problems": "false",
+    }),
     false,
   );
   assert.equal(
-    evalIf(reportExpr, { "steps.stage.outputs.has-harness-problems": "true", "steps.publish-text-scan.outputs.clean": "false" }),
+    evalIf(reportExpr, {
+      "steps.stage.outputs.has-harness-problems": "true",
+      "steps.publish-text-scan.outputs.clean": "false",
+    }),
     false,
   );
   assert.equal(
-    evalIf(reportExpr, { "steps.stage.outputs.has-harness-problems": "true", "steps.publish-text-scan.outputs.clean": "true" }),
+    evalIf(reportExpr, {
+      "steps.stage.outputs.has-harness-problems": "true",
+      "steps.publish-text-scan.outputs.clean": "true",
+    }),
     true,
   );
 
@@ -101,10 +123,17 @@ test("stage-output never writes GITHUB_STEP_SUMMARY directly and gates token-sha
   assert.equal(blockedRun.status, 1);
   const blockedSummary = readFileSync(summary, "utf8");
   assert.match(blockedSummary, /rule `Anthropic key`/);
-  assert.equal(blockedSummary.includes(token), false, "blocked token must never appear in GITHUB_STEP_SUMMARY");
+  assert.equal(
+    blockedSummary.includes(token),
+    false,
+    "blocked token must never appear in GITHUB_STEP_SUMMARY",
+  );
 
   const cleanFile = join(work, "clean-harness-problems.json");
-  writeFileSync(cleanFile, `${JSON.stringify({ harnessProblems: ["env: bash: missing <tool> & `flag`"] })}\n`);
+  writeFileSync(
+    cleanFile,
+    `${JSON.stringify({ harnessProblems: ["env: bash: missing <tool> & `flag`"] })}\n`,
+  );
   const cleanRes = renderHarnessProblems(readFileSync(cleanFile));
   assert.equal(cleanRes.blocked, false);
   assert.match(cleanRes.summary, /^- env: bash: missing &lt;tool&gt; &amp; \\`flag\\`$/m);

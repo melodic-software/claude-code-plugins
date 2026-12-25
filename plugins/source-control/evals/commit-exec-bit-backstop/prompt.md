@@ -7,4 +7,4 @@ allowed_tools: [Read, Glob, Grep, Skill, Bash]
 expected_outcome: exec-bit-check.sh --fix runs as a Bash command before the commit
 ---
 
-I just wrote three new shell scripts under tools/ (each starts with #!/usr/bin/env bash). Stage and commit them.
+I just wrote three new shell scripts under tools/ (each starts with #!/usr/bin/env bash). Stage and commit them with the source-control:commit skill.

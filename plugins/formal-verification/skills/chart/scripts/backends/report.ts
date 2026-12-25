@@ -1,3 +1,4 @@
+import { capLine, escapeMarkdown, fence, MAX_BUG_LINES } from "../guard.ts";
 import {
   append,
   type Bug,
@@ -11,7 +12,6 @@ import {
   type Spec,
   type Story,
 } from "../ir.ts";
-import { capLine, escapeMarkdown, fence, MAX_BUG_LINES } from "../guard.ts";
 
 const stepsOf = (story: Story) => {
   const path: { step?: string; state: string }[] = [];
@@ -131,7 +131,8 @@ export function report(
           ? "The chart marks only the deadlock that TLC reports, because the drawing run stopped before it reached every state."
           : "The chart marks only the deadlock that TLC reports. Under a CONSTRAINT or an ACTION_CONSTRAINT, a state with no step in the chart can still have steps that the constraints leave out, and TLC does not count it as a deadlock.",
       );
-  if (chart?.lie) out.push(`${capLine(chart.lie)} So the chart draws parent states in place of regions.`);
+  if (chart?.lie)
+    out.push(`${capLine(chart.lie)} So the chart draws parent states in place of regions.`);
   for (const note of chart?.notes ?? []) out.push(capLine(note));
   const merged: string[] = [];
   for (const k of ["VIEW", "SYMMETRY"]) if (hasSection(spec, k)) merged.push(k);
@@ -178,7 +179,12 @@ export function report(
   }
   if (holds.length) out.push("", "## Rules that hold", holds.join(", "));
   for (const [why, names] of caveated)
-    out.push("", `## Rules checked under ${why}`, names.join(", "), `TLC found no violation, but ${MISSES[why]}`);
+    out.push(
+      "",
+      `## Rules checked under ${why}`,
+      names.join(", "),
+      `TLC found no violation, but ${MISSES[why]}`,
+    );
   if (unchecked.length) out.push("", "## Rules not checked", unchecked.join(", "));
   if (unchecked.length && states.cut)
     out.push(

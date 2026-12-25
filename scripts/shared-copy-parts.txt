@@ -1,16 +1,1 @@
 # Files a canonical in scripts/shared-copies.txt imports or runs from its own folder: one `<canonical> <part>` per line, repo-relative. scripts/sync-shared-copies.sh writes each part beside every copy of its canonical.
-lib/prerequisites.mjs lib/prerequisites-manifest.mjs
-lib/setup-apply.mjs lib/setup-apply-repo.mjs
-lib/setup-apply.mjs lib/setup-apply-schema.mjs
-lib/automation-conventions.sh lib/automation-conventions-query.jq
-lib/automation-conventions.sh lib/automation-conventions-query.mjs
-lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh
-lib/git-hooks/check-lib.sh lib/git-hooks/standards-check-lib.sh
-lib/docs-cache-notes.sh lib/docs-cache-notes.jq
-lib/org-standards.sh lib/org-standards-checkout.sh
-lib/org-standards.sh lib/org-standards-index.awk
-lib/org-standards.sh lib/org-standards-citations.awk
-lib/org-standards.sh lib/org-standards-records.awk
-lib/hook-bash-parse.sh lib/hook-bash-bind.jq
-lib/hook-bash-parse.sh lib/hook-bash-parse.jq
-lib/hook-bash-parse.sh lib/hook-bash-parse-zsh.jq

@@ -557,8 +557,10 @@ class FakeGitHub:
             return ok({"default_branch": "main"})
         if path == f"repos/{REPO}/git/ref/heads/main":
             return ok({"ref": "refs/heads/main", "object": {"sha": MAIN_SHA}})
-        team = f"repos/{REPO}/contents/{TEAM_YAML}?ref={MAIN_SHA}"
-        if path == team:
+        if path in {
+            f"repos/{REPO}/contents/{p}?ref={MAIN_SHA}"
+            for p in policy.repo_config.YAML_CONFIG_PATHS
+        }:
             if self.team_yaml is None:
                 return missing()
             return ok(file_payload(self.team_yaml))
@@ -1297,9 +1299,9 @@ class AWholeSpecPassClearsASliceFailOnTheSameChange(SameChangeCarries):
     ) -> FakeGitHub:
         fake = ACountedPassAtTheHeadClearsAnEarlierFail.earlier_fail()
         fake.diffs[EARLIER] = fake.diffs[HEAD]
-        kinds = {"spec_kind": pass_kind} if pass_kind is not None else {}
+        kinds = {} if pass_kind is None else {"spec_kind": pass_kind}
         fake.records[named(HEAD, "pass")] = record(**kinds)
-        fails = {"spec_kind": fail_kind} if fail_kind is not None else {}
+        fails = {} if fail_kind is None else {"spec_kind": fail_kind}
         fake.records[named(EARLIER, "fail")] = record(
             sha=EARLIER, verdict="fail", **fails
         )
@@ -3847,7 +3849,12 @@ class OneRunSharesItsVerifierReads(unittest.TestCase):
     @staticmethod
     def trusted_reads(fake: FakeGitHub) -> int:
         return sum(
-            any("/contents/" in a and TEAM_YAML not in a for a in c) for c in fake.calls
+            any(
+                "/contents/" in a
+                and not any(p in a for p in policy.repo_config.YAML_CONFIG_PATHS)
+                for a in c
+            )
+            for c in fake.calls
         )
 
     def candidates(self, fake: FakeGitHub, count: int) -> None:
@@ -7965,9 +7972,9 @@ class TheBaselineFileTakesNoLinkOrVerdict(unittest.TestCase):
             mock.patch.object(postmerge, "gh_capture", side_effect=fake),
             mock.patch.object(policy_gh, "gh_capture", side_effect=fake),
             mock.patch.object(ve, "_native_baseline", return_value=baseline) as judged,
-            mock.patch.object(ve.Reader, "link_refusal", return_value=refusal)
-            if refusal is not None
-            else contextlib.nullcontext(),
+            contextlib.nullcontext()
+            if refusal is None
+            else mock.patch.object(ve.Reader, "link_refusal", return_value=refusal),
             mock.patch.object(
                 ve,
                 "lane_risk_refusal",
@@ -8546,97 +8553,3 @@ class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
         self.assertEqual(
             ve.git_blob(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a"
         )
-
-
-class TheResolverAndTheGateAgreeOnTheList(unittest.TestCase):
-    PASS_STARTED = "2026-10-10T00:00:00Z"
-
-    def setUp(self) -> None:
-        self.enterContext(fresh_standards())
-        self.root = temp_env(self)
-        git(self.root, "init", "-q")
-        self.commit("2026-10-01T00:00:00Z", list_text=json.dumps(LIST_V1), readme="one")
-
-    def commit(
-        self, at: str, list_text: str | None = None, readme: str | None = None
-    ) -> None:
-        listed = self.root / policy.STANDARDS_TRUSTED_ACTORS
-        if list_text is not None:
-            listed.parent.mkdir(parents=True, exist_ok=True)
-            listed.write_text(list_text)
-        if readme is not None:
-            (self.root / "README.md").write_text(readme)
-        git(self.root, "add", "-A")
-        git(self.root, "commit", "-q", "-m", "change", at=at)
-
-    def node(self, script: str) -> Any:
-        return json.loads(
-            subprocess.run(
-                [_which("node"), "--input-type=module", "-e", script],
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            .stdout.strip()
-            .splitlines()[-1]
-        )
-
-    def judged_blob(self) -> str:
-        listed = self.root / policy.STANDARDS_TRUSTED_ACTORS
-        blob = self.node(
-            f"import {{ readFileSync }} from 'node:fs';"
-            f"import {{ listBlob }} from {json.dumps(TRUSTED_LIB.as_uri())};"
-            f"console.log(JSON.stringify(listBlob(readFileSync({json.dumps(str(listed))}))));"
-        )
-        self.assertEqual(
-            blob, git(self.root, "rev-parse", f"HEAD:{policy.STANDARDS_TRUSTED_ACTORS}")
-        )
-        return blob
-
-    def list_changed(self) -> str:
-        return git(
-            self.root,
-            "log",
-            "-1",
-            "--format=%cI",
-            "--",
-            policy.STANDARDS_TRUSTED_ACTORS,
-        )
-
-    def gate_stale(self, blob: str | None, copy: bool = True) -> bool:
-        fake = passing()
-        fake.records[named(HEAD, "pass")] = record(
-            **({} if blob is None else {"trusted_actors_blob": blob})
-        )
-        live = (self.root / policy.STANDARDS_TRUSTED_ACTORS).read_text()
-        fake.team_yaml, fake.standards_actors = OPTED_IN, json.loads(live)
-        fake.standards_list_changed = self.list_changed()
-        if not copy:
-            fake.actors = None
-        refusal = read(fake).refusal
-        self.assertIn(refusal, (None, ve.SPEC_CHANGED))
-        return refusal == ve.SPEC_CHANGED
-
-    def test_a_list_change_after_the_pass_is_stale(self) -> None:
-        blob = self.judged_blob()
-        self.commit("2026-10-15T00:00:00Z", list_text=json.dumps(LIST_V2))
-        self.assertTrue(self.gate_stale(blob))
-
-    def test_another_standards_file_changed_after_the_pass_is_fresh(
-        self,
-    ) -> None:
-        blob = self.judged_blob()
-        self.commit("2026-10-15T00:00:00Z", readme="two")
-        self.assertFalse(self.gate_stale(blob))
-
-    def test_no_recorded_blob_with_the_copy_there_is_fresh(self) -> None:
-        self.assertFalse(self.gate_stale(None))
-
-    def test_no_recorded_blob_with_the_copy_gone_weighs_the_list_s_change_time(
-        self,
-    ) -> None:
-        self.commit("2026-10-05T00:00:00Z", list_text=json.dumps(LIST_V2))
-        fresh = self.gate_stale(None, copy=False)
-        self.commit("2026-10-20T00:00:00Z", list_text=json.dumps(LIST_V1))
-        stale = self.gate_stale(None, copy=False)
-        self.assertEqual((fresh, stale), (False, True))

@@ -3,6 +3,46 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.2] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/config-locations.md`, `lib/references/ecosystem-resolution.md`, `lib/references/target-scope.md`.
+
+## [4.0.1] - 2026-12-25
+
+### Changed
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+- `resolve-config.py --help` describes each option.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The Python programs of `audit-suppressions.sh` are in their own files.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+
+- The shared readers of the standards repository are restructured. The output of this plugin is the same.
+
+- `audit-suppressions` takes its list of tools that cannot name a rule from the scanner, so the findings file and the scan cannot disagree. Its output is unchanged.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
+- Warn when `automation.json` does not parse, with a FAIL row in `/code-metrics:setup check`, and name each YAML record that an `automation.json` entry shadows.
+
+- An audit writes its run table with one Python process instead of one per row, and the mypy collector looks up each folder once when it names modules.
+
+- The coverage parsers share one command-line entry and one sort key, and the entry scripts pass their usage text directly. Output, messages and exit codes are unchanged.
+
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
+### Fixed
+
+- `/code-metrics:audit-coverage` and `/code-metrics:audit-duplication` refuse a Cobertura or PMD CPD report that declares an XML entity, and name the line and the fix. The document type line that Cobertura writers add is still accepted.
+
+- An audit and `/code-metrics:setup check` read the same organization records. Before, an audit still applied the records that setup reported as unreadable because one of them had no `globs`.
+
 ## [4.0.0] - 2026-12-24
 
 ### Added

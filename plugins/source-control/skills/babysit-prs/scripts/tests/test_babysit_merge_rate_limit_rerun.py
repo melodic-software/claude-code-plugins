@@ -106,7 +106,7 @@ class RerunRateLimitedReview(unittest.TestCase):
         def gh_json(args: list[str]) -> Any:
             reads.append(args)
             if args[1] == f"repos/{REPO}/actions/jobs/{JOB_ID}":
-                return job if job is not None else _job()
+                return _job() if job is None else job
             if args[1].startswith(annotations_path) and args[2:] == [
                 "--paginate",
                 "--slurp",

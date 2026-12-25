@@ -641,7 +641,7 @@ class AStaleSharedAnswerIsRefreshed(_StaleRefreshMixin, unittest.TestCase):
                     result = self.lane_assess(
                         post_merge=lambda _floor, _who: lane_gate(True),
                         shared=shared,
-                        share=share if shared is not None else None,
+                        share=None if shared is None else share,
                     )
                     if shared is None:
                         scratch = result

@@ -61,7 +61,7 @@ class SpecTrustGitHub:
                 return self.ok(args, self.schedules[ref])
             if path == ve.TRUSTED_ACTORS_PATH:
                 return self.ok(args, ACTORS)
-            if path == ve.merge_policy.repo_config.YAML_CONFIG_PATH:
+            if path in ve.merge_policy.repo_config.YAML_CONFIG_PATHS:
                 return self.failed(args)
         return None
 

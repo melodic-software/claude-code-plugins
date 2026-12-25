@@ -60,12 +60,25 @@ export function workflowOnlyHold({ label, events, comments, isOurs }) {
   if (!added || !isOurs(added.actor)) {
     return false;
   }
-  const since = Math.max(Number.NEGATIVE_INFINITY, ...(events ?? []).filter((event) => named(event, "unlabeled")).map((event) => Date.parse(event.created_at)).filter(Number.isFinite));
-  const bodies = (comments ?? []).filter((comment) => isOurs(comment?.user) && !(Date.parse(comment.updated_at ?? comment.created_at) <= since)).map((comment) => String(comment.body ?? ""));
+  const since = Math.max(
+    Number.NEGATIVE_INFINITY,
+    ...(events ?? [])
+      .filter((event) => named(event, "unlabeled"))
+      .map((event) => Date.parse(event.created_at))
+      .filter(Number.isFinite),
+  );
+  const bodies = (comments ?? [])
+    .filter(
+      (comment) =>
+        isOurs(comment?.user) && !(Date.parse(comment.updated_at ?? comment.created_at) <= since),
+    )
+    .map((comment) => String(comment.body ?? ""));
   if (bodies.some(namesPersonReason)) {
     return false;
   }
-  const reasons = bodies.map((body) => parseHoldReason(body.split(/\r?\n/, 1)[0])?.reason).filter(Boolean);
+  const reasons = bodies
+    .map((body) => parseHoldReason(body.split(/\r?\n/, 1)[0])?.reason)
+    .filter(Boolean);
   return reasons.length > 0 && reasons.every((reason) => reason === "workflow");
 }
 
@@ -73,5 +86,7 @@ const ANY_HOLD_MARKER = new RegExp(HOLD_MARKER.source, "gm");
 const ANY_STOP_MARKER = new RegExp(MARKER.source, "gm");
 const namesPersonReason = (body) => {
   const text = body.replaceAll("\r", "");
-  return [...text.matchAll(ANY_HOLD_MARKER), ...text.matchAll(ANY_STOP_MARKER)].some(([, , reason]) => PERSON_REASONS.includes(reason));
+  return [...text.matchAll(ANY_HOLD_MARKER), ...text.matchAll(ANY_STOP_MARKER)].some(
+    ([, , reason]) => PERSON_REASONS.includes(reason),
+  );
 };

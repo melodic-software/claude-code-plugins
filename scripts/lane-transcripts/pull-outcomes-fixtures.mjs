@@ -7,13 +7,68 @@ import { writeRows } from "./store.mjs";
 export const DAYS = 86400_000;
 export const stamp = (ms) => new Date(ms).toISOString();
 
-export const annotation = (record) => ({ annotation_level: "notice", message: `Lane stopped. lane-outcome ${JSON.stringify(record)} Last SDK result: ${MARKER}` });
-export const laneRecord = (fields) => ({ v: 1, lane: "upstream-apply-changelog", outcome: "failure", class: "max-turns", credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" }, ...fields });
-export const laneRun = (id, { attempt = 1, fork = false, path: workflowPath = ".github/workflows/upstream-apply-changelog.yml", created = NOW - 3600_000, conclusion = "success" } = {}) => ({ id, run_attempt: attempt, name: "upstream-apply-changelog", path: workflowPath, conclusion, repository: { id: REPO_ID }, head_repository: { id: fork ? 1 : REPO_ID }, created_at: iso(created) });
-export const laneJob = (id, { attempt = 1, conclusion = "failure", name = "apply-changelog", steps = [{ name: "Record the leg", conclusion: "success" }] } = {}) => ({ id, run_attempt: attempt, name, conclusion, completed_at: iso(NOW - 3600_000), steps });
-export const caughtUp = (except) => ({ last_success_at: iso(NOW - 3600_000), resume_cutoff_at: iso(NOW - 30 * DAYS), cursors: Object.fromEntries(LANE_WORKFLOWS.filter((w) => w !== except).map((w) => [w, iso(NOW - 6 * 3600_000)])) });
+export const annotation = (record) => ({
+  annotation_level: "notice",
+  message: `Lane stopped. lane-outcome ${JSON.stringify(record)} Last SDK result: ${MARKER}`,
+});
+export const laneRecord = (fields) => ({
+  v: 1,
+  lane: "upstream-apply-changelog",
+  outcome: "failure",
+  class: "max-turns",
+  credential: { secret: "CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token" },
+  ...fields,
+});
+export const laneRun = (
+  id,
+  {
+    attempt = 1,
+    fork = false,
+    path: workflowPath = ".github/workflows/upstream-apply-changelog.yml",
+    created = NOW - 3600_000,
+    conclusion = "success",
+  } = {},
+) => ({
+  id,
+  run_attempt: attempt,
+  name: "upstream-apply-changelog",
+  path: workflowPath,
+  conclusion,
+  repository: { id: REPO_ID },
+  head_repository: { id: fork ? 1 : REPO_ID },
+  created_at: iso(created),
+});
+export const laneJob = (
+  id,
+  {
+    attempt = 1,
+    conclusion = "failure",
+    name = "apply-changelog",
+    steps = [{ name: "Record the leg", conclusion: "success" }],
+  } = {},
+) => ({ id, run_attempt: attempt, name, conclusion, completed_at: iso(NOW - 3600_000), steps });
+export const caughtUp = (except) => ({
+  last_success_at: iso(NOW - 3600_000),
+  resume_cutoff_at: iso(NOW - 30 * DAYS),
+  cursors: Object.fromEntries(
+    LANE_WORKFLOWS.filter((w) => w !== except).map((w) => [w, iso(NOW - 6 * 3600_000)]),
+  ),
+});
 
-export const metricsRow = (artifactId, runId, jobId, { attempt = 1, created = NOW - 3600_000 } = {}) => ({ artifact_id: artifactId, run_id: runId, run_attempt: attempt, job_id: jobId, created_at: iso(created), date: "2026-11-02", transcript: null });
+export const metricsRow = (
+  artifactId,
+  runId,
+  jobId,
+  { attempt = 1, created = NOW - 3600_000 } = {},
+) => ({
+  artifact_id: artifactId,
+  run_id: runId,
+  run_attempt: attempt,
+  job_id: jobId,
+  created_at: iso(created),
+  date: "2026-11-02",
+  transcript: null,
+});
 
 export function sinkWithRows(rows) {
   const sink = sinkDir();
@@ -24,9 +79,14 @@ export function sinkWithRows(rows) {
 
 export function listedPage(runs, created, page, perPage = 100) {
   const [from, to] = decodeURIComponent(created).split("..").map(Date.parse);
-  const matched = runs.filter((r) => Date.parse(r.created_at) >= from && Date.parse(r.created_at) <= to).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
+  const matched = runs
+    .filter((r) => Date.parse(r.created_at) >= from && Date.parse(r.created_at) <= to)
+    .sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   if (page * perPage > 1000) return { total_count: 0, workflow_runs: [] };
-  return { total_count: matched.length, workflow_runs: matched.slice((page - 1) * perPage, page * perPage) };
+  return {
+    total_count: matched.length,
+    workflow_runs: matched.slice((page - 1) * perPage, page * perPage),
+  };
 }
 
 function pageOneOnly(map, id, page) {
@@ -34,7 +94,10 @@ function pageOneOnly(map, id, page) {
 }
 
 function outcomeGhResponse(url, { runs, artifacts, artifactBytes, jobs, annotations, failing }) {
-  let m = /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(url);
+  let m =
+    /actions\/workflows\/([^/]+)\/runs\?created=([^&]+)&status=completed&per_page=100&page=(\d+)$/.exec(
+      url,
+    );
   if (m) return Buffer.from(JSON.stringify(listedPage(runs[m[1]] ?? [], m[2], Number(m[3]))));
   if (failing.some((id) => url.includes(`runs/${id}/`) || url.includes(`artifacts/${id}/`))) {
     throw Object.assign(new Error("HTTP 502"), { status: 1 });
@@ -54,7 +117,14 @@ function outcomeGhResponse(url, { runs, artifacts, artifactBytes, jobs, annotati
   throw Object.assign(new Error(`unexpected gh call: ${url}`), { status: 9 });
 }
 
-export function outcomeDeps({ runs = {}, artifacts = {}, artifactBytes = {}, jobs = {}, annotations = {}, failing = [] } = {}) {
+export function outcomeDeps({
+  runs = {},
+  artifacts = {},
+  artifactBytes = {},
+  jobs = {},
+  annotations = {},
+  failing = [],
+} = {}) {
   const calls = [];
   return {
     calls,
@@ -62,7 +132,14 @@ export function outcomeDeps({ runs = {}, artifacts = {}, artifactBytes = {}, job
     sleep: () => {},
     gh(args) {
       calls.push(args[1]);
-      return outcomeGhResponse(args[1], { runs, artifacts, artifactBytes, jobs, annotations, failing });
+      return outcomeGhResponse(args[1], {
+        runs,
+        artifacts,
+        artifactBytes,
+        jobs,
+        annotations,
+        failing,
+      });
     },
     unzip(args) {
       const entries = JSON.parse(readFileSync(args[1], "utf8"));
