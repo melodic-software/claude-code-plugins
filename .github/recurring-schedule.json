@@ -24,8 +24,8 @@
       "area": [],
       "category": "general",
       "triggers": [],
-      "last_checked": "2026-11-25",
-      "next_due": "2026-12-25",
+      "last_checked": "2026-12-25",
+      "next_due": "2027-01-24",
       "notes": "The fallback list can change without a model release, so this row has no precondition. Read the current fallback models at https://code.claude.com/docs/en/model-config#automatic-model-fallback. For each Model scope token in plugins/harness-config/skills/audit-instructions/reference/criteria.md whose model is neither selectable nor on that list, file an issue to remove it with every reference to it. When nothing has to go, change nothing. Retire the row when no rule for one version is left.",
       "close_previous": true
     },

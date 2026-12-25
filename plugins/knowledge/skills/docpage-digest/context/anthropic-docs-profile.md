@@ -89,7 +89,9 @@ extraction waits for the third (Rule of Three).
   header, video controls) and moves the code header's language label into the fence info string;
   it adds a `|---|` separator row under each table's first row; it drops the newline that
   directly follows `<pre>`; it collapses whitespace outside code; and it writes captions as
-  `[CAPTION]` lines and media as `[IMG]`, `[VIDEO]`, `[SOURCE]` and `[SVG]` lines. Its markers are
+  `[CAPTION]` lines and media as `[IMG]`, `[VIDEO]`, `[SOURCE]` and `[SVG]` markers,
+  each on its own line unless it follows text in the same paragraph, list item, heading, quote or
+  figure caption, where it stays in place. Its markers are
   this host's markup, so it does not read the other correlate-only host, `claude.com/blog`,
   whose pages keep the rendered channel above.
   - **Pointer**: when the `.md` channel's shape or figure handling matters, read the probe in the

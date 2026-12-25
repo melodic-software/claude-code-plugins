@@ -12,6 +12,8 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/pre-pr-parity.sh" || exit 2
 # shellcheck source=lib/shell-portability-scope.sh
 . "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
+# shellcheck source=lib/generated-checks.sh
+. "$SCRIPT_DIR/lib/generated-checks.sh" || exit 2
 # shellcheck source=lib/plugin-bundle-manifests.sh
 . "$SCRIPT_DIR/lib/plugin-bundle-manifests.sh" || exit 2
 
@@ -217,16 +219,12 @@ need_floor_drift=0
 need_fragments=0
 need_shared_copies_bump=0
 need_plugin_bundles=0
-need_parity=0
-need_options_docs=0
 need_contracts=0
-need_marketplace=0
-need_catalog=0
-need_cheatsheet=0
 need_ratchet=0
 need_skills=0
 need_hooks=0
 need_bidi=0
+declare -A need_generated=()
 
 for p in "${existing_files[@]}"; do
   case "$p" in
@@ -306,18 +304,7 @@ for p in "${all_paths[@]}"; do
     pyrightconfig.json) need_ratchet=1 ;;
     *) ;;
   esac
-  case "$p" in
-    plugins/*/.claude-plugin/plugin.json)
-      need_fragments=1
-      need_parity=1
-      need_options_docs=1
-      need_contracts=1
-      need_marketplace=1
-      need_catalog=1
-      need_cheatsheet=1
-      ;;
-    *) ;;
-  esac
+  generated_checks::mark need_generated "$p"
   case "$p" in
     plugins/* | .changes/* | scripts/fragment-plugins.txt)
       need_fragments=1
@@ -325,38 +312,8 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | .changes/* | docs/contracts/*/CHANGELOG.md | docs/conventions/*/CHANGELOG.md | scripts/check-changelog-parity.sh | scripts/changelog-no-op-bumps.txt | scripts/lib/*)
-      need_parity=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    plugins/*/README.md | scripts/sync-plugin-options-docs.py)
-      need_options_docs=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
     plugins/* | lib/references/config-locations.md | lib/references/config-cascade.md | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    .claude-plugin/marketplace.json | scripts/generate-marketplace.mjs | scripts/lib/marker-block.mjs)
-      need_marketplace=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    .claude-plugin/marketplace.json | docs/catalog.md | docs/catalog-taxonomy.md | scripts/generate-catalog.mjs | scripts/lib/marker-block.mjs)
-      need_catalog=1
-      ;;
-    *) ;;
-  esac
-  case "$p" in
-    docs/skill-cheat-sheet.md | plugins/*/skills/* | scripts/generate-cheatsheet.mjs | scripts/cheatsheet-config.mjs | scripts/lib/marker-block.mjs)
-      need_cheatsheet=1
       ;;
     *) ;;
   esac
@@ -510,22 +467,22 @@ fi
 if ((need_plugin_bundles && ! staged)) && [[ -f "$ROOT/scripts/assemble-plugins.sh" ]]; then
   register_check "plugin-bundles" "scripts/assemble-plugins.sh --check --strict-no-committed-copies"
 fi
-if ((need_parity && ! staged)) && [[ -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
+if ((! staged)) && [[ -n "${need_generated["changelog-parity"]:-}" && -f "$ROOT/scripts/check-changelog-parity.sh" ]]; then
   register_check "changelog-parity" "scripts/check-changelog-parity.sh --check"
 fi
-if ((need_options_docs)) && [[ -f "$ROOT/scripts/sync-plugin-options-docs.py" ]]; then
+if [[ -n "${need_generated["plugin-options-docs"]:-}" && -f "$ROOT/scripts/sync-plugin-options-docs.py" ]]; then
   register_check "plugin-options-docs" "python3 scripts/sync-plugin-options-docs.py"
 fi
 if ((need_contracts)) && [[ -f "$ROOT/scripts/validate-plugin-contracts.mjs" ]]; then
   register_check "plugin-contracts" "node scripts/validate-plugin-contracts.mjs"
 fi
-if ((need_marketplace)) && [[ -f "$ROOT/scripts/generate-marketplace.mjs" ]]; then
+if [[ -n "${need_generated["marketplace"]:-}" && -f "$ROOT/scripts/generate-marketplace.mjs" ]]; then
   register_check "marketplace" "node scripts/generate-marketplace.mjs"
 fi
-if ((need_catalog)) && [[ -f "$ROOT/scripts/generate-catalog.mjs" ]]; then
+if [[ -n "${need_generated["catalog"]:-}" && -f "$ROOT/scripts/generate-catalog.mjs" ]]; then
   register_check "catalog" "node scripts/generate-catalog.mjs"
 fi
-if ((need_cheatsheet)) && [[ -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
+if [[ -n "${need_generated["cheatsheet"]:-}" && -f "$ROOT/scripts/generate-cheatsheet.mjs" ]]; then
   register_check "cheatsheet" "node scripts/generate-cheatsheet.mjs --root ."
 fi
 if ((need_ratchet)) && [[ -f "$ROOT/scripts/lint-ratchet.py" ]]; then
@@ -679,20 +636,20 @@ run_js_lint() {
 
 require_tool() {
   command -v "$1" >/dev/null 2>&1 && return 0
-  printf 'SKIP tool missing: %s\n' "$1" >"$2"
+  printf 'SKIP tool missing: %s\n' "$1"
   return 1
 }
 
 run_one() {
-  local name="$1" out="$2" rc=0 cfg="" bin="" msg=""
+  local name="$1" rc=0 cfg="" bin="" msg=""
   local -a cfg_args=()
   case "$name" in
     exec-bit)
-      run_exec_bit >"$out" 2>&1 || rc=$?
+      run_exec_bit || rc=$?
       ;;
     lychee-offline)
       if ! command -v lychee >/dev/null 2>&1; then
-        printf 'SKIP tool missing: lychee (install lychee for offline link checks)\n' >"$out"
+        printf 'SKIP tool missing: lychee (install lychee for offline link checks)\n'
         return 3
       fi
       cfg="$(resolve_org_cfg lychee.toml)"
@@ -700,131 +657,131 @@ run_one() {
       if [[ -f "$ROOT/lychee.toml" && "$ROOT/lychee.toml" != "$cfg" ]]; then
         cfg_args+=(--config "$ROOT/lychee.toml")
       fi
-      lychee --offline --no-progress ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" >"$out" 2>&1 || rc=$?
+      lychee --offline --no-progress ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" || rc=$?
       ;;
     cant-fail-scan)
-      run_cant_fail_scan >"$out" 2>&1 || rc=$?
+      run_cant_fail_scan || rc=$?
       ;;
     policy-ratchets)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" || rc=$?
       ;;
     pipefail-grep-q)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${sh_files[@]}" || rc=$?
       ;;
     max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" || rc=$?
       ;;
     shfmt)
-      require_tool shfmt "$out" || return 3
-      shfmt -d "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      require_tool shfmt || return 3
+      shfmt -d "${sh_files[@]}" || rc=$?
       ;;
     shellcheck)
-      require_tool shellcheck "$out" || return 3
+      require_tool shellcheck || return 3
       if [[ -z "$shellcheck_rc" ]]; then
-        printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n' >"$out"
+        printf 'SKIP no .shellcheckrc here or in a local standards copy; fetch one: bash lib/org-standards.sh dir --root .\n'
         return 3
       fi
-      "${shellcheck_command[@]}" >"$out" 2>&1 || rc=1
+      "${shellcheck_command[@]}" || rc=1
       ;;
     shell-portability)
       if [[ -n "$mb" ]]; then
-        bash "$ROOT/scripts/check-shell-portability.sh" "$mb" >"$out" 2>&1 || rc=$?
+        bash "$ROOT/scripts/check-shell-portability.sh" "$mb" || rc=$?
       fi
       if ((${#port_paths[@]})); then
-        bash "$ROOT/scripts/check-shell-portability.sh" --paths "${port_paths[@]}" >>"$out" 2>&1 || rc=$?
+        bash "$ROOT/scripts/check-shell-portability.sh" --paths "${port_paths[@]}" || rc=$?
       fi
       ;;
     ruff-format)
       if ! command -v ruff >/dev/null 2>&1 && ! command -v uvx >/dev/null 2>&1; then
-        printf 'SKIP tool missing: ruff\n' >"$out"
+        printf 'SKIP tool missing: ruff\n'
         return 3
       fi
-      run_ruff format --check --diff "${py_files[@]}" >"$out" 2>&1 || rc=$?
+      run_ruff format --check --diff "${py_files[@]}" || rc=$?
       ;;
     ruff-lint)
       if ! command -v ruff >/dev/null 2>&1 && ! command -v uvx >/dev/null 2>&1; then
-        printf 'SKIP tool missing: ruff\n' >"$out"
+        printf 'SKIP tool missing: ruff\n'
         return 3
       fi
-      run_ruff check --no-cache "${py_files[@]}" >"$out" 2>&1 || rc=$?
+      run_ruff check --no-cache "${py_files[@]}" || rc=$?
       ;;
     biome)
       bin="$(resolve_node_bin biome)"
       if [[ -z "$bin" ]]; then
-        printf 'SKIP tool missing: biome\n' >"$out"
+        printf 'SKIP tool missing: biome\n'
         return 3
       fi
-      "$bin" check ${biome_flags[@]+"${biome_flags[@]}"} --no-errors-on-unmatched "${js_files[@]}" >"$out" 2>&1 || rc=$?
+      "$bin" check ${biome_flags[@]+"${biome_flags[@]}"} --no-errors-on-unmatched "${js_files[@]}" || rc=$?
       ;;
     js-lint)
-      run_js_lint >"$out" 2>&1 || rc=$?
+      run_js_lint || rc=$?
       ;;
     markdownlint)
       bin="$(resolve_node_bin markdownlint-cli2)"
       if [[ -z "$bin" ]]; then
-        printf 'SKIP tool missing: markdownlint-cli2\n' >"$out"
+        printf 'SKIP tool missing: markdownlint-cli2\n'
         return 3
       fi
       cfg="$(resolve_org_cfg .markdownlint-cli2.jsonc)"
       [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
-      "$bin" ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" >"$out" 2>&1 || rc=$?
+      "$bin" ${cfg_args[@]+"${cfg_args[@]}"} "${md_files[@]}" || rc=$?
       ;;
     goimports)
-      require_tool goimports "$out" || return 3
+      require_tool goimports || return 3
       msg="$(goimports -l "${go_files[@]}" 2>&1)" || rc=$?
-      printf '%s\n' "$msg" >"$out"
+      printf '%s\n' "$msg"
       if ((rc == 0)) && [[ -n "${msg//[[:space:]]/}" ]]; then
         rc=1
       fi
       ;;
     actionlint)
-      require_tool actionlint "$out" || return 3
-      actionlint "${wf_files[@]}" >"$out" 2>&1 || rc=$?
+      require_tool actionlint || return 3
+      actionlint "${wf_files[@]}" || rc=$?
       ;;
     typos)
-      require_tool typos "$out" || return 3
+      require_tool typos || return 3
       cfg="$(resolve_org_cfg _typos.toml)"
       [[ -z "$cfg" ]] || cfg_args=(--config "$cfg")
-      typos ${cfg_args[@]+"${cfg_args[@]}"} "${existing_files[@]}" >"$out" 2>&1 || rc=$?
+      typos ${cfg_args[@]+"${cfg_args[@]}"} "${existing_files[@]}" || rc=$?
       ;;
     comment-lint)
       if ((staged)); then
-        STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" >"$out" 2>&1 || rc=$?
+        STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" || rc=$?
       else
         {
           if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" ]]; then
             STANDARDS_DIR="$std_dir" bash "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" HEAD "$mb"
           fi &&
             STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
-        } >"$out" 2>&1 || rc=$?
+        } || rc=$?
       fi
       ;;
     docs-naming)
-      bash "$ROOT/scripts/check-docs-naming.sh" --check >"$out" 2>&1 || rc=$?
+      bash "$ROOT/scripts/check-docs-naming.sh" --check || rc=$?
       ;;
     loop-lane-floor-drift)
-      bash "$ROOT/scripts/check-loop-lane-floor-drift.sh" --check >"$out" 2>&1 || rc=$?
+      bash "$ROOT/scripts/check-loop-lane-floor-drift.sh" --check || rc=$?
       ;;
     changelog-fragments)
       if [[ -n "$(git status --porcelain --untracked-files=normal -- plugins .changes 2>/dev/null)" ]]; then
         {
           echo "pre-pr-check: uncommitted changes under plugins/ or .changes/ cannot be verified by check-changelog-fragments.sh --check-required (which compares merge-base..HEAD)."
           echo "Commit the plugin and fragment changes, then re-run scripts/pre-pr-check.sh."
-        } >"$out"
+        }
         rc=1
       else
         {
           bash "$ROOT/scripts/check-changelog-fragments.sh" --check &&
             bash "$ROOT/scripts/check-changelog-fragments.sh" --check-required "$mb"
-        } >"$out" 2>&1 || rc=$?
+        } || rc=$?
       fi
       ;;
     shared-copies-bump)
-      bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" >"$out" 2>&1 || rc=$?
+      bash "$ROOT/scripts/sync-shared-copies.sh" --check-bump "$mb" || rc=$?
       ;;
     plugin-bundles)
-      require_tool node "$out" || return 3
-      bash "$ROOT/scripts/assemble-plugins.sh" --check --strict-no-committed-copies >"$out" 2>&1 || rc=$?
+      require_tool node || return 3
+      bash "$ROOT/scripts/assemble-plugins.sh" --check --strict-no-committed-copies || rc=$?
       ;;
     changelog-parity)
       {
@@ -832,42 +789,43 @@ run_one() {
           CHANGELOG_PARITY_COLLISIONS=advisory bash "$ROOT/scripts/check-changelog-parity.sh" --check-bump "$mb" &&
           bash "$ROOT/scripts/check-changelog-parity.sh" --check-preserved "$mb" &&
           bash "$ROOT/scripts/check-changelog-parity.sh" --check-order
-      } >"$out" 2>&1 || rc=$?
+      } || rc=$?
       ;;
     plugin-options-docs)
-      require_tool python3 "$out" || return 3
-      python3 "$ROOT/scripts/sync-plugin-options-docs.py" --check >"$out" 2>&1 || rc=$?
+      require_tool python3 || return 3
+      python3 "$ROOT/scripts/sync-plugin-options-docs.py" --check || rc=$?
       ;;
     plugin-contracts)
-      require_tool node "$out" || return 3
+      require_tool node || return 3
       if [[ -n "$mb" ]]; then
-        VALIDATE_CONTRACTS_BASE_REF="$mb" node "$ROOT/scripts/validate-plugin-contracts.mjs" >"$out" 2>&1 || rc=$?
+        msg="$(VALIDATE_CONTRACTS_BASE_REF="$mb" node "$ROOT/scripts/validate-plugin-contracts.mjs" 2>&1)" || rc=$?
       else
-        node "$ROOT/scripts/validate-plugin-contracts.mjs" >"$out" 2>&1 || rc=$?
+        msg="$(node "$ROOT/scripts/validate-plugin-contracts.mjs" 2>&1)" || rc=$?
       fi
-      if ((rc == 0)) && grep -q '^warning: ' "$out"; then
-        printf 'pre-pr-check: a contract warning fails like an error.\n' >>"$out"
+      printf '%s\n' "$msg"
+      if ((rc == 0)) && grep -q '^warning: ' <<<"$msg"; then
+        printf 'pre-pr-check: a contract warning fails like an error.\n'
         rc=1
       fi
       ;;
     marketplace)
-      require_tool node "$out" || return 3
-      node "$ROOT/scripts/generate-marketplace.mjs" --check >"$out" 2>&1 || rc=$?
+      require_tool node || return 3
+      node "$ROOT/scripts/generate-marketplace.mjs" --check || rc=$?
       ;;
     catalog)
-      require_tool node "$out" || return 3
-      node "$ROOT/scripts/generate-catalog.mjs" --check >"$out" 2>&1 || rc=$?
+      require_tool node || return 3
+      node "$ROOT/scripts/generate-catalog.mjs" --check || rc=$?
       ;;
     cheatsheet)
-      require_tool node "$out" || return 3
-      node "$ROOT/scripts/generate-cheatsheet.mjs" --check --root . >"$out" 2>&1 || rc=$?
+      require_tool node || return 3
+      node "$ROOT/scripts/generate-cheatsheet.mjs" --check --root . || rc=$?
       ;;
     lint-ratchets)
-      require_tool python3 "$out" || return 3
-      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" >"$out" 2>&1 || rc=$?
+      require_tool python3 || return 3
+      python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" || rc=$?
       ;;
     *)
-      printf 'pre-pr-check: unknown check: %s\n' "$name" >"$out"
+      printf 'pre-pr-check: unknown check: %s\n' "$name"
       return 2
       ;;
   esac
@@ -877,7 +835,7 @@ run_one() {
 run_worker() {
   local idx="$1" name="$2" t0 t1 rc=0
   t0="$(now_ms)"
-  run_one "$name" "$work/$idx.out" || rc=$?
+  run_one "$name" >"$work/$idx.out" 2>&1 || rc=$?
   t1="$(now_ms)"
   printf '%s %s\n' "$rc" "$((t1 - t0))" >"$work/$idx.meta"
 }
