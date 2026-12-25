@@ -49,7 +49,7 @@ jobs:
       - name: Evaluate merge-queue health
         env:
           GH_TOKEN: ${{ github.token }}
-          PIPELINE_CONFIG_FILE: docs/conventions/pr-pipeline.yaml
+          PIPELINE_CONFIG_FILE: config/pr-pipeline.yaml
           TRUSTED_ACTORS_FILE: ${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json
           DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs['dry-run'] || false }}
           WORKFLOW_RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}

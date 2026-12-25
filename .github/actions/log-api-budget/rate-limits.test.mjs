@@ -7,7 +7,7 @@ import { test } from "node:test";
 import { repoUrl, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { apiLimits, FILE_ONLY_FIELDS } from "./rate-guard.mjs";
 
-const SCHEMA_PATH = repoUrl("docs/conventions/pr-pipeline/pr-pipeline.schema.json");
+const SCHEMA_PATH = repoUrl("schemas/pr-pipeline/pr-pipeline.schema.json");
 
 async function withDir(fn) {
   const dir = tempDir("rate-limits-");

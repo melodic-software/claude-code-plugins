@@ -60,7 +60,7 @@ For an ecosystem with no row (Go, Rust, Ruby, Java, …), or a checklist file th
 
 ### Instruction-surface deletions
 
-When the change set deletes, narrows, or softens a standing instruction (`CLAUDE.md`, `AGENTS.md`, a rules file, a skill or agent body, a hook's block list or allowlist), judge each removed rule by what breaks when it is absent at the moment it was written for. It is a finding only when nothing else in the tree (a hook, a permission deny rule, a validator) still enforces it. Read `docs/contracts/instruction-exception-register/README.md` for the protected classes when it is in the checkout; when it is absent, say in the report that the protected-class list was not consulted.
+When the change set deletes, narrows, or softens a standing instruction (`CLAUDE.md`, `AGENTS.md`, a rules file, a skill or agent body, a hook's block list or allowlist), judge each removed rule by what breaks when it is absent at the moment it was written for. It is a finding only when nothing else in the tree (a hook, a permission deny rule, a validator) still enforces it. Read `lib/references/instruction-exception-register.md` for the protected classes when it is in the checkout; when it is absent, say in the report that the protected-class list was not consulted.
 
 ### OWASP Top 10 floor
 

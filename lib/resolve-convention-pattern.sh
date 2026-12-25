@@ -5,10 +5,14 @@ readonly CC_ERE='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)
 readonly PR_DEFERRAL='Same as `subject_pattern`.'
 
 readonly AUTOMATION_JSON_REL="automation.json"
-readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"
-readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
+readonly TEAM_YAML_CONFIG_REL="config/source-control.yaml"
+readonly TEAM_YAML_LEGACY_REL="docs/conventions/source-control.yaml"
+readonly PERSONAL_YAML_CONFIG_REL="config/source-control.local.yaml"
+readonly PERSONAL_YAML_LEGACY_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
 readonly SHIPPED_NEUTRAL="components/commit-convention/commit-convention.yml"
+TEAM_YAML_REL="$TEAM_YAML_LEGACY_REL"
+PERSONAL_YAML_REL="$PERSONAL_YAML_LEGACY_REL"
 
 case "${1:-}" in
   --help | -h)
@@ -203,7 +207,11 @@ automation_lookup() {
   AUTOMATION_READ="$AUTOMATION_READ$1 "
 }
 
-if tracked_file "$TEAM_YAML_REL"; then
+if tracked_file "$TEAM_YAML_CONFIG_REL"; then
+  TEAM_YAML_REL="$TEAM_YAML_CONFIG_REL"
+  load_yaml "$TEAM_YAML_REL" "the team file"
+elif tracked_file "$TEAM_YAML_LEGACY_REL"; then
+  TEAM_YAML_REL="$TEAM_YAML_LEGACY_REL"
   load_yaml "$TEAM_YAML_REL" "the team file"
 fi
 
@@ -430,12 +438,29 @@ main_checkout() {
   MAIN_ROOT="$mc_main"
 }
 
+resolve_personal_in() {
+  if [ -e "$1/$PERSONAL_YAML_CONFIG_REL" ] || [ -L "$1/$PERSONAL_YAML_CONFIG_REL" ]; then
+    PERSONAL_YAML_REL="$PERSONAL_YAML_CONFIG_REL"
+    return 0
+  fi
+  if [ -e "$1/$PERSONAL_YAML_LEGACY_REL" ] || [ -L "$1/$PERSONAL_YAML_LEGACY_REL" ]; then
+    PERSONAL_YAML_REL="$PERSONAL_YAML_LEGACY_REL"
+    return 0
+  fi
+  return 1
+}
+
 read_personal() {
-  personal_layer="$PERSONAL_YAML_REL"
+  PERSONAL_YAML_REL=""
   personal_label="the personal file"
-  if [ ! -e "$repo_root/$PERSONAL_YAML_REL" ] && [ ! -L "$repo_root/$PERSONAL_YAML_REL" ]; then
+  if resolve_personal_in "$repo_root"; then
+    personal_layer="$PERSONAL_YAML_REL"
+  else
     main_checkout
-    if [ -z "$MAIN_ROOT" ] || [ ! -f "$MAIN_ROOT/$PERSONAL_YAML_REL" ]; then
+    if [ -z "$MAIN_ROOT" ] || ! resolve_personal_in "$MAIN_ROOT"; then
+      return 0
+    fi
+    if [ ! -f "$MAIN_ROOT/$PERSONAL_YAML_REL" ] && [ ! -L "$MAIN_ROOT/$PERSONAL_YAML_REL" ]; then
       return 0
     fi
     file_root="$MAIN_ROOT"

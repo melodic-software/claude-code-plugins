@@ -718,6 +718,43 @@ assert_eq "standards: a PR title that defers to an empty shipped subject is repo
   "$rc|$out|$(grep -q "of acme/rules carries 'subject_pattern' with an empty value" "$ERR" && echo yes)"
 
 r="$(newrepo "")" || exit 2
+mkdir -p "$r/config"
+printf "subject_pattern: '^CFG: .+'\n" >"$r/config/source-control.yaml"
+git -C "$r" add config/source-control.yaml && git -C "$r" commit -qm "cfg"
+capture run "$r"
+assert_eq "config/source-control.yaml alone resolves" "0|^CFG: .+" "$rc|$out"
+capture layer "$r"
+assert_eq "config/source-control.yaml alone names config/" "0|config/source-control.yaml" "$rc|$out"
+
+mkdir -p "$r/docs/conventions"
+printf "subject_pattern: '^LEG: .+'\n" >"$r/docs/conventions/source-control.yaml"
+git -C "$r" add docs/conventions/source-control.yaml && git -C "$r" commit -qm "leg"
+capture run "$r"
+assert_eq "both tracked: config/ wins over docs/conventions/" "0|^CFG: .+" "$rc|$out"
+
+r="$(newrepo "")" || exit 2
+mkdir -p "$r/config" "$r/docs/conventions"
+printf "subject_pattern: '^UNTRACKED: .+'\n" >"$r/config/source-control.yaml"
+printf "subject_pattern: '^LEG: .+'\n" >"$r/docs/conventions/source-control.yaml"
+git -C "$r" add docs/conventions/source-control.yaml && git -C "$r" commit -qm "leg"
+capture run "$r"
+assert_eq "untracked config/ does not shadow tracked docs/conventions/" "0|^LEG: .+" "$rc|$out"
+
+r="$(newrepo "")" || exit 2
+mkdir -p "$r/config"
+printf 'config/**/*.local.*\n' >"$r/.gitignore"
+git -C "$r" add .gitignore && git -C "$r" commit -qm "gi"
+printf "subject_pattern: '^LOCAL: .+'\n" >"$r/config/source-control.local.yaml"
+capture run "$r"
+assert_eq "ignored config/source-control.local.yaml resolves" "0|^LOCAL: .+" "$rc|$out"
+
+wt="$TEST_TMPDIR/wt-cfg-local"
+git -C "$r" worktree add -q -b wt-cfg-local "$wt"
+capture run "$wt"
+assert_eq "linked worktree reads main checkout's config/source-control.local.yaml" "0|^LOCAL: .+" "$rc|$out"
+git -C "$r" worktree remove --force "$wt"
+
+r="$(newrepo "")" || exit 2
 capture layer "$r"
 assert_exit "--layer, no tracked pattern -> exit 1" 1 "$rc"
 assert_eq "--layer, no tracked pattern -> empty stdout" "" "$out"

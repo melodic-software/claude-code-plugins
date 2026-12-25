@@ -19,8 +19,10 @@ The repository level of `pr_open_state` comes from the PR's base branch in the b
 never from the working tree or the branch being opened. A 404 means the level is unset.
 
 ```bash
-gh api "repos/<base-owner>/<repo>/contents/docs/conventions/source-control.yaml?ref=<base-branch>" \
-  -H "Accept: application/vnd.github.raw"
+gh api "repos/<base-owner>/<repo>/contents/config/source-control.yaml?ref=<base-branch>" \
+  -H "Accept: application/vnd.github.raw" 2>/dev/null ||
+  gh api "repos/<base-owner>/<repo>/contents/docs/conventions/source-control.yaml?ref=<base-branch>" \
+    -H "Accept: application/vnd.github.raw"
 ```
 
 ## Closes line without a tracker

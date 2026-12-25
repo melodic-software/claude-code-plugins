@@ -18,7 +18,7 @@ import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
 from babysit_merge_policy_demotion import Demotion
 from babysit_merge_policy_queue import AutoMerge
-from babysit_util import CommandOptions, is_json_array, json_array, json_object
+from babysit_util import CommandOptions, dig, is_json_array, json_array, json_object
 
 PROMOTION_OPTIONS = (
     "promotion_evidence_binding",
@@ -218,15 +218,34 @@ def newest_config_commit(repo: str, sha: str) -> str:
     local = _history._local_history(sha)
     if local is None:
         owner, name = _gh._split_repo(repo)
-        status, commits = _gh._get(
-            f"repos/{owner}/{name}/commits?sha={sha}"
-            f"&path={quote(_types.CONFIG_PATH, safe='')}&per_page=1"
-        )
-        newest = (
-            str(json_object(commits[0]).get("sha"))
-            if status == 200 and is_json_array(commits) and commits
-            else ""
-        )
+        found: list[tuple[str, str]] = []
+        for cfg_path in _types.CONFIG_PATHS:
+            status, commits = _gh._get(
+                f"repos/{owner}/{name}/commits?sha={sha}"
+                f"&path={quote(cfg_path, safe='')}&per_page=1"
+            )
+            if status != 200 or not is_json_array(commits):
+                raise _types.PolicyReadError(
+                    f"{cfg_path} history at {sha} could not be read"
+                )
+            if commits:
+                commit = json_object(commits[0])
+                c_sha = str(commit.get("sha"))
+                c_date = str(dig(commit, "commit", "committer", "date") or "")
+                if _types.SHA_RE.fullmatch(c_sha):
+                    found.append((c_sha, c_date))
+        if found:
+            found.sort(
+                key=lambda item: (
+                    _gh._time(item[1].replace("Z", "+00:00"))
+                    if item[1]
+                    else _gh._time("1970-01-01T00:00:00+00:00")
+                ),
+                reverse=True,
+            )
+            newest = found[0][0]
+        else:
+            newest = ""
     else:
         newest = local[1][0][0] if local[1] else ""
     if not _types.SHA_RE.fullmatch(newest):

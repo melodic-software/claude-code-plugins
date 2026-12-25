@@ -5,7 +5,7 @@ a merged pull request and on into post-merge, release and maintenance work. An a
 one workflow in `.github/workflows/`, or one distinct job or activity inside one. An attended task
 is a step a person runs in their own Claude Code session. Post-deployment tasks stay off the map
 until a production repository exists. The rules each lane follows live
-in [the PR pipeline contract](pr-pipeline.md) and `docs/conventions/pr-pipeline.yaml`;
+in [the PR pipeline contract](pr-pipeline.md) and `config/pr-pipeline.yaml`;
 this map only places the tasks.
 
 This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-24, every
@@ -133,7 +133,7 @@ pass by hand, read-only, when the backlog has grown.
 | File dead links (`maintenance-file-dead-links.yml`) | own run after `maintenance-check-links-online.yml` | tracker | no | the link check completes on main | dead-links artifact | one rollup issue, opened, rewritten, closed or reopened | 4 runs, median 1.1 min per run; no lane-outcome record (Actions runs API) | none: no model |
 | Bump pinned versions (`maintenance-bump-pinned-versions.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | `.github/version-bump/policy.yaml`; upstream releases; the `standards` cooldown policy | one pull request per tool or group on `version-bump/<name>`; `version-bump-results` artifact | no runs yet | none: no model |
 | Delete stale branches (`maintenance-delete-stale-branches.yml`) | own run | git host | no | schedule, daily; `workflow_dispatch` | branches; PR and issue state; rulesets | branches deleted; ledger artifact | 7 runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| Monitor merge-queue signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, every 2 hours; `workflow_dispatch` | `docs/conventions/pr-pipeline.yaml`; trusted-actors list; open PRs and `.changes/` fragments | stale release PR and unconsumed fragment blocker issues; stranded PR escalations | no runs yet | none: no model |
+| Monitor merge-queue signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, every 2 hours; `workflow_dispatch` | `config/pr-pipeline.yaml`; trusted-actors list; open PRs and `.changes/` fragments | stale release PR and unconsumed fragment blocker issues; stranded PR escalations | no runs yet | none: no model |
 | Scan code with CodeQL (`maintenance-scan-codeql.yml`) | own run | runner | no | schedule, daily; `workflow_dispatch` | `main` HEAD and last scan age; central `codeql-config.yaml` | CodeQL SARIF analysis upload (skips when unchanged and fresh) | no runs yet | none: no model |
 | Tidy code by area (`on-tidy-code.yml`) | own run | git host | yes | schedule, daily; `workflow_dispatch` | `automation.json`; open tidy PRs; when each area was last tidied | tidy PRs; OTel telemetry artifact | no runs yet | `tidy-code` in `melodic-software/ci-workflows` |
 | Simplify code (`on-simplify-code.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | schedule, daily; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; main merge window; open PRs | periodic `chore/simplify-batch` PR when threshold reached; OTel telemetry artifact | no runs yet | `simplify-code` in `melodic-software/ci-workflows` |

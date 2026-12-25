@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
+// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs config/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +22,7 @@ type PublishBlockerRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
 type CloseBlockerRequest = Parameters<BlockerIssuePort["closeResolvedBlocker"]>[0];
 type EscalatePrRequest = Parameters<PrEscalationPort["escalatePr"]>[0];
 
-const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
+const PIPELINE_YAML_PATH = repoPath("config/pr-pipeline.yaml");
 
 const REPO = "melodic-software/claude-code-plugins";
 const SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";

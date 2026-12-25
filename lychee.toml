@@ -13,7 +13,7 @@ remap = [
   'file://(.+)/plugins/architecture/skills/improve/research/enforcement\-ladder\.md(#.*)?$ file://${1}/lib/references/enforcement-ladder.md${2}',
   'file://(.+)/plugins/session\-flow/skills/retro/reference/enforcement\-ladder\.md(#.*)?$ file://${1}/lib/references/enforcement-ladder.md${2}',
   'file://(.+)/plugins/formal\-verification/skills/specify/reference/enforcement\-ladder\.md(#.*)?$ file://${1}/lib/references/enforcement-ladder.md${2}',
-  'file://(.+)/plugins/attribution/skills/audit/reference/dispositions\.md(#.*)?$ file://${1}/docs/contracts/link-dispositions/README.md${2}',
+  'file://(.+)/plugins/attribution/skills/audit/reference/dispositions\.md(#.*)?$ file://${1}/lib/references/link-dispositions.md${2}',
   'file://(.+)/plugins/(?:actionlint|ai\-briefing|bash\-format|bugs|code\-tidying|codebase\-health|context\-budget|desktop\-notification|discipline|disk\-hygiene|docs\-naming|education|eol\-normalizer|go\-format|guardrails|harness\-ops|javascript\-format|knowledge|machine\-health|markdown\-format|mutation\-testing|planning|powershell\-format|python\-format|rate\-limits|repo\-hygiene|session\-flow|skill\-quality|source\-control|spelling|user\-interface)/reference/plugin\-reconfiguration\.md(#.*)?$ file://${1}/lib/references/plugin-reconfiguration.md${2}',
   'file://(.+)/plugins/(?:code\-tidying|coupling|improvement)/reference/pr\-scope\-budget\.md(#.*)?$ file://${1}/lib/references/pr-scope-budget.md${2}',
   'file://(.+)/plugins/source\-control/reference/pre\-pr\-ordering\.md(#.*)?$ file://${1}/lib/references/pre-pr-ordering.md${2}',

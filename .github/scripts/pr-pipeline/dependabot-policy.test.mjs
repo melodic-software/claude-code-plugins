@@ -577,21 +577,30 @@ test("findProtectedPaths and CLI --check-protected match protected paths case-in
     { path: ".GitHub/workflows/ci.yml" },
     { path: "docs/Codeowners" },
     { path: "automation.json" },
+    { path: "config/pr-pipeline.yaml" },
+    { path: "docs/conventions/pr-pipeline.yaml" },
     { path: "lib/cdn-pins/package.json" },
   ]);
-  assert.deepEqual(direct, [".GitHub/workflows/ci.yml", "docs/Codeowners", "automation.json"]);
+  assert.deepEqual(direct, [
+    ".GitHub/workflows/ci.yml",
+    "docs/Codeowners",
+    "automation.json",
+    "config/pr-pipeline.yaml",
+    "docs/conventions/pr-pipeline.yaml",
+  ]);
 
   const out = runCli(
     [
       { path: ".GitHub/workflows/ci.yml" },
       { path: "automation.json" },
+      { path: "config/pr-pipeline.yaml" },
       { path: "lib/cdn-pins/package.json" },
     ],
     "--check-protected",
   );
   assert.deepEqual(out, {
-    count: 2,
-    protectedFiles: [".GitHub/workflows/ci.yml", "automation.json"],
+    count: 3,
+    protectedFiles: [".GitHub/workflows/ci.yml", "automation.json", "config/pr-pipeline.yaml"],
   });
 });
 

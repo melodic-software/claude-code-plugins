@@ -1,0 +1,449 @@
+# yaml-language-server: $schema=../schemas/pr-pipeline/pr-pipeline.schema.json
+version: 2
+
+activities:
+  resolve-issue:
+    applies-when:
+      labels-absent: [needs-human, needs-owner-decision, needs-reporter-info, "security: outside-actor"]
+
+models:
+  issue-dimensions:
+    fields:
+      size:
+        field-id: 15462270 # magic-id: allow Size field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+        options:
+          "27053568": small # magic-id: allow Size=small option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "27053567": medium # magic-id: allow Size=medium option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "27053566": large # magic-id: allow Size=large option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      complexity:
+        field-id: 48625720 # magic-id: allow Complexity field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+        options:
+          "85127651": low # magic-id: allow Complexity=low option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127652": medium # magic-id: allow Complexity=medium option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127653": high # magic-id: allow Complexity=high option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      uncertainty:
+        field-id: 48625721 # magic-id: allow Uncertainty field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+        options:
+          "85127654": known # magic-id: allow Uncertainty=known option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127655": knowable # magic-id: allow Uncertainty=knowable option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+          "85127656": unknown # magic-id: allow Uncertainty=unknown option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    sizes:
+      small:
+        base-turns: 75
+        timeout-minutes: 65
+      medium:
+        base-turns: 150
+        timeout-minutes: 115
+      large: split
+    complexity:
+      low: 1
+      medium: 1.5
+      high: 2
+    uncertainty:
+      known: run
+      knowable: run
+      unknown: probe-first
+  issue-status:
+    field-id: 48484079 # magic-id: allow Work status field ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    field-events-since: "2026-11-07T09:45:00Z"
+    options:
+      "84879216": needs-triage # magic-id: allow needs-triage option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879217": needs-reporter-info # magic-id: allow needs-reporter-info option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879218": needs-owner-decision # magic-id: allow needs-owner-decision option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879219": needs-spec # magic-id: allow needs-spec option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "84879220": agent-ready # magic-id: allow agent-ready option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380002": confirmed # magic-id: allow confirmed option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380003": ready # magic-id: allow ready option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380004": deferred # magic-id: allow deferred option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "86380005": needs-human # magic-id: allow needs-human option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+      "88599021": needs-prototype # magic-id: allow needs-prototype option ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    order:
+      - needs-human
+      - needs-owner-decision
+      - needs-spec
+      - needs-reporter-info
+      - needs-prototype
+      - agent-ready
+      - deferred
+      - ready
+      - confirmed
+      - needs-triage
+
+loop:
+  review-rounds: 3
+  findings-after-first-review: blocking-only
+
+red-main:
+  confirm-wait-minutes: 55
+
+adoption:
+  idle-hours: 2
+  spec-from-body-apps: [337859524, 300666570] # magic-id: allow GitHub App bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+  self-merging-apps: [337859524] # magic-id: allow GitHub App bot user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+
+review-threads:
+  reviewer-ids: [199175422, 62310815] # magic-id: allow GitHub reviewer bot user IDs (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+
+merge-queue:
+  actionable-removal-reasons:
+    - failed_checks
+    - merge_conflict
+    - branch_protection_failure
+  owned-branch-prefixes:
+    - release/
+    - chore/standards-sync
+  unblock:
+    enabled: true
+    stale-base-sync: merge
+    conflict-action: escalate
+    protected-file-action: escalate
+    escalation-label: needs-session
+    non-actionable-hold-jobs:
+      - Select Tests
+  release-circuit-breaker:
+    enabled: true
+    max-rebuilds-per-base: 1
+    trip-after-ejections: 2
+    trip-after-same-check-failures: 2
+    trip-on-pr-ci-failure-at-tip: true
+    auto-resume-on-main-advance: true
+    blocker-issue:
+      enabled: true
+      type: Bug
+      priority: critical
+      work-status: needs-triage
+      bypass-label: ""
+      dispatch-triage: true
+      lock: true
+      auto-close-on-merge: true
+  watchdog:
+    enabled: true
+    release-pr-max-age-hours: 16
+    unconsumed-fragment-max-age-hours: 28
+    stranded-pr-grace-minutes: 45
+
+merge:
+  rung: merge
+  authority: merge-queue
+  agent-identity: melodic-automation-lanes[bot]
+  untrusted-removal-bot-hold: false
+  report-only: false
+  lane-prs: native
+  synced-copy:
+    apps: [300666570] # magic-id: allow melodic-standards-sync[bot] user ID (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
+    branch: chore/standards-sync
+  max-in-flight: 11
+  in-flight-sizing:
+    measured: 2026-10-31
+    peak-merges-per-hour: 11
+    mean-minutes-in-flight: 58
+    app-hourly-limit: 5200
+    app-target-percent: 70
+    app-peak-hourly-used: 1974
+    app-calls-per-candidate: 9
+    reader-runs-per-hour: 4
+  check-inputs:
+    - scripts/shared-copies.txt
+    - scripts/shared-copy-parts.txt
+    - scripts/docs-only-paths.txt
+  risk-escalation-minutes: 60
+  skip-unchanged:
+    max-minutes: 0
+    max-skips: 3
+  max-verify-fails: 3
+  earlier-fail-supersede: latest-pass
+  verify-cap-attempts: 1
+  quarantine-days: 7
+  verify-authors: lane
+  pin-hold: false
+  verify-approval-lift: false
+  lane-source-hold: false
+  escalation-freeze-on-comment: false
+  escalation-trusted-push: false
+  vouch-provenance-hold: false
+  dependabot:
+    mode: enforce
+    majors: review
+  diff-check:
+    denied-paths: []
+    high-path-floor: false
+    path-holds: false
+    floor-paths:
+      - glob: ".github/actions/check-trusted-trigger/**"
+        class: trust
+      - glob: ".github/scripts/lib/github-client.mjs"
+        class: trust
+      - glob: ".github/scripts/lib/github-request-core.mjs"
+        class: trust
+      - glob: ".github/scripts/lib/retry-core.mjs"
+        class: trust
+      - glob: ".github/scripts/lib/trusted-actors.mjs"
+        class: trust
+      - glob: ".github/scripts/lib/lane-config.mjs"
+        class: trust
+      - glob: ".github/scripts/lib/step-runtime.mjs"
+        class: trust
+      - glob: ".github/automation-lanes.json"
+        class: trust
+      - glob: ".github/actions/check-kill-switch/**"
+        class: trust
+      - glob: ".github/actions/request-lane-token/**"
+        class: trust
+      - glob: ".github/actions/setup-maintenance-write/**"
+        class: trust
+      - glob: ".github/scripts/upstream-apply-changelog/stage-output.sh"
+        class: trust
+      - glob: ".github/scripts/upstream-apply-changelog/verify-staged.sh"
+        class: trust
+      - glob: ".github/source-control-settings.json"
+        class: trust
+      - glob: ".github/verify-legacy-fails.json"
+        class: trust
+      - glob: ".github/actions/log-api-budget/rate-guard.mjs"
+        class: gate
+      - glob: ".github/actions/log-api-budget/api-budget.bash"
+        class: gate
+      - glob: ".github/actions/log-api-budget/rate-limits.json"
+        class: gate
+      - glob: ".github/scripts/pr-merge/merge-holds.mjs"
+        class: trust
+      - glob: ".github/scripts/pr-merge/hold-path-classes.json"
+        class: trust
+      - glob: "plugins/source-control/lib/merge-holds.mjs"
+        class: trust
+      - glob: "plugins/source-control/lib/hold-path-classes.json"
+        class: trust
+      - glob: ".github/scripts/lib/lane-vocabulary.mjs"
+        class: trust
+      - glob: ".github/scripts/pr-merge/carry-run-cache.mjs"
+        class: gate
+      - glob: ".github/scripts/pr-merge/head-ref-map.mjs"
+        class: trust
+      - glob: ".github/scripts/pr-merge/lane-records.mjs"
+        class: gate
+      - glob: ".github/scripts/pr-require-checks/rate-stop.bash"
+        class: gate
+      - glob: ".github/scripts/pr-require-checks/retry-call.bash"
+        class: gate
+      - glob: ".github/scripts/pr-merge/rotation.mjs"
+        class: gate
+      - glob: ".github/scripts/lib/lane-branch.mjs"
+        class: gate
+      - glob: ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh"
+        class: gate
+      - glob: "scripts/sync-hold-floor.py"
+        class: trust
+      - glob: ".github/scripts/lib/retry-fetch.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/lane-hold-marker.mjs"
+        class: enforcement
+      - glob: "lib/publish-gate.mjs"
+        class: enforcement
+      - glob: ".github/recurring-schedule.json"
+        class: enforcement
+      - glob: "docs/upstream/**"
+        class: enforcement
+      - glob: "scripts/upstream-drift-vendored-report.sh"
+        class: enforcement
+      - glob: "lib/state-key.sh"
+        class: enforcement
+      - glob: "plugins/improvement/scripts/filing-plan.mjs"
+        class: enforcement
+      - glob: "lib/resolve-convention-home.sh"
+        class: enforcement
+      - glob: "lib/read-verification.sh"
+        class: enforcement
+      - glob: "lib/default-branch-file.sh"
+        class: enforcement
+      - glob: "lib/config-root.sh"
+        class: enforcement
+      - glob: "lib/config-cascade.mjs"
+        class: enforcement
+      - glob: "lib/yaml-subset.mjs"
+        class: enforcement
+      - glob: "plugins/architecture/skills/improve/scripts/improve-settings.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/github-rest.mjs"
+        class: enforcement
+      - glob: "plugins/work-items/scripts/charge-words.json"
+        class: enforcement
+      - glob: ".github/scripts/pr-unblock/dependency-classify.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/github-git-api.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/cdn-paths.mjs"
+        class: enforcement
+      - glob: "lib/cdn-pins/pins.json"
+        class: enforcement
+      - glob: "lib/cdn-pins/sync.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/run-main.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/lane-outcome.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/lane-binding.mjs"
+        class: enforcement
+      - glob: ".github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/stop-reason.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/admission-comment.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/admission-record.mjs"
+        class: enforcement
+      - glob: ".github/scripts/lib/default-branch-tip.mjs"
+        class: trust
+      - glob: "automation.json"
+        class: trust
+      - glob: "lib/references/instruction-exception-register.md"
+        class: gate
+        author-lift: false
+      - glob: "lib/references/untrusted-content.md"
+        class: gate
+        author-lift: false
+      - glob: "docs/standards/**"
+        class: gate
+        author-lift: false
+      - glob: "docs/review/**"
+        class: gate
+        author-lift: false
+      - glob: "config/work-items.md"
+        class: gate
+        author-lift: false
+      - glob: ".github/scripts/plugin-eval/policy-probe-prompt.txt"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_close.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_plan.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_capped_text.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_cli.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_constants.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_exemption.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_incremental.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_index.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_judge.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_lane.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_legacy_build.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_listing.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_models.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_pacer.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_pass_check.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_reader.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_reader_core.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_records.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_siblings.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_spec_read.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_spec_trust.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_split_child.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_supersede.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_admission.py"
+        class: gate
+        author-lift: false
+      - glob: "plugins/source-control/skills/babysit-prs/scripts/babysit_verify_evidence_trust_rules.py"
+        class: gate
+        author-lift: false
+      - glob: ".github/workflows/on-red-main-recovery.yml"
+        class: gate
+      # BEGIN hold-floor GATE_WORKFLOWS: generated by scripts/sync-hold-floor.py
+      - glob: ".github/workflows/_measure-skill-edit-pass.yml"
+        class: gate
+      - glob: ".github/workflows/_upstream-apply-changelog-leg.yml"
+        class: gate
+      - glob: ".github/workflows/_upstream-apply-changelog-scrub.yml"
+        class: gate
+      - glob: ".github/workflows/file-demotion-issues.yml"
+        class: gate
+      - glob: ".github/workflows/maintenance-bump-pinned-versions.yml"
+        class: gate
+      - glob: ".github/workflows/maintenance-monitor-signals.yml"
+        class: gate
+      - glob: ".github/workflows/on-claude-code-release.yml"
+        class: gate
+      - glob: ".github/workflows/on-command-label.yml"
+        class: gate
+      - glob: ".github/workflows/on-issue-triage.yml"
+        class: gate
+      - glob: ".github/workflows/on-mutation-tests.yml"
+        class: gate
+      - glob: ".github/workflows/on-pull-request-merge.yml"
+        class: gate
+      - glob: ".github/workflows/on-pull-request-review.yml"
+        class: gate
+      - glob: ".github/workflows/on-pull-request-unblock.yml"
+        class: gate
+      - glob: ".github/workflows/on-scan-architecture.yml"
+        class: gate
+      - glob: ".github/workflows/on-simplify-code.yml"
+        class: gate
+      - glob: ".github/workflows/on-telemetry-schedule.yml"
+        class: gate
+      - glob: ".github/workflows/on-tidy-code.yml"
+        class: gate
+      - glob: ".github/workflows/on-triage-explore.yml"
+        class: gate
+      - glob: ".github/workflows/on-work-admission.yml"
+        class: gate
+      - glob: ".github/workflows/on-work-implement.yml"
+        class: gate
+      - glob: ".github/workflows/pr-require-checks.yml"
+        class: gate
+      - glob: ".github/workflows/pr-run-plugin-evals-leg.yml"
+        class: gate
+      - glob: ".github/workflows/pr-run-plugin-evals.yml"
+        class: gate
+      - glob: ".github/workflows/release-generate-dependabot-changelog-fragments.yml"
+        class: gate
+      - glob: ".github/workflows/release-publish-plugins.yml"
+        class: gate
+      - glob: ".github/workflows/upstream-apply-changelog.yml"
+        class: gate
+      # END hold-floor GATE_WORKFLOWS

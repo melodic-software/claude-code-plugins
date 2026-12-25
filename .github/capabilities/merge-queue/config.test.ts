@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json .github/scripts/lib/github-repo-root.mjs
+// test-scope: .github/capabilities/merge-queue/config.ts lib/yaml-subset.mjs config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -13,8 +13,8 @@ import {
   matchesOwnedBranchPrefix,
 } from "./config.ts";
 
-const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
-const SCHEMA_JSON_PATH = repoPath("docs/conventions/pr-pipeline/pr-pipeline.schema.json");
+const PIPELINE_YAML_PATH = repoPath("config/pr-pipeline.yaml");
+const SCHEMA_JSON_PATH = repoPath("schemas/pr-pipeline/pr-pipeline.schema.json");
 
 function withTempYaml<T>(yamlText: string, fn: (filePath: string) => T): T {
   const dir = mkdtempSync(join(tmpdir(), "mq-config-"));

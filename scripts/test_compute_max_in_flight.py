@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: scripts/compute-max-in-flight.py docs/conventions/pr-pipeline.yaml docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/source-control/.claude-plugin/plugin.json
+# test-scope: scripts/compute-max-in-flight.py config/pr-pipeline.yaml schemas/pr-pipeline/pr-pipeline.schema.json plugins/source-control/.claude-plugin/plugin.json
 
 from __future__ import annotations
 
@@ -94,7 +94,7 @@ class CheckTest(unittest.TestCase):
 class CeilingTest(unittest.TestCase):
     def test_the_schema_and_the_reader_share_one_ceiling(self) -> None:
         schema = json.loads(
-            (ROOT / "docs/conventions/pr-pipeline/pr-pipeline.schema.json").read_text(
+            (ROOT / "schemas/pr-pipeline/pr-pipeline.schema.json").read_text(
                 encoding="utf-8"
             )
         )

@@ -668,15 +668,18 @@ const iso = (ms) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
 
 function fetchPipeline(repo) {
   let yaml = "";
-  try {
-    yaml = gh([
-      "api",
-      "-H",
-      "Accept: application/vnd.github.raw",
-      `repos/${repo}/contents/docs/conventions/pr-pipeline.yaml`,
-    ]);
-  } catch (error) {
-    if (error instanceof RateLimited) throw error;
+  for (const rel of ["config/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"]) {
+    try {
+      yaml = gh([
+        "api",
+        "-H",
+        "Accept: application/vnd.github.raw",
+        `repos/${repo}/contents/${rel}`,
+      ]);
+      if (yaml) break;
+    } catch (error) {
+      if (error instanceof RateLimited) throw error;
+    }
   }
   const cap = /^loop:\n(?:[ \t]+.*\n|\s*\n)*?[ \t]+review-rounds: (\d+)/m.exec(yaml);
   const identity = /^merge:\n(?:[ \t]+.*\n|\s*\n)*?[ \t]+agent-identity: (\S+)/m.exec(yaml);

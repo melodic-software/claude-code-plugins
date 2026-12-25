@@ -1,5 +1,5 @@
 # test-scope: scripts/sync-hold-floor.py scripts/eval_grader_bundle_map.py scripts/lib/plugin_bundle_manifests.py scripts/plugin-bundles.d/* scripts/*-parts.txt scripts/upstream-drift-vendored-report.sh
-# test-scope: docs/conventions/* docs/upstream/* lib/cdn-pins/* lib/publish-gate.mjs automation.json .github/*.json .github/actions/log-api-budget/* .github/scripts/*
+# test-scope: config/* docs/upstream/* lib/cdn-pins/* lib/publish-gate.mjs automation.json .github/*.json .github/actions/log-api-budget/* .github/scripts/*
 # test-scope: plugins/architecture/* plugins/improvement/scripts/* plugins/work-items/scripts/charge-words.json plugins/source-control/lib/* plugins/source-control/skills/babysit-prs/scripts/* plugins/source-control/.claude-plugin/plugin.json .github/workflows/*
 
 from __future__ import annotations

@@ -26,6 +26,9 @@ const APP_ID = "42001";
 function seedFixture({
   workItemsYaml = "tracker:\n  config:\n    role_labels:\n      human-gated: needs-human\n    merge_hold_labels:\n      - release-freeze\n",
   pipelineYaml = "merge:\n  baseline-file: docs/baselines/perf.json\n  untrusted-removal-bot-hold: true\n",
+  home = "config",
+  legacyWorkItemsYaml = null,
+  legacyPipelineYaml = null,
   actorsJson = JSON.stringify({
     actors: [{ login: "owner-user", id: 1001, kind: "human" }],
   }),
@@ -35,7 +38,7 @@ function seedFixture({
   const dir = tempDir("resolve-queue-hold-");
   const baseConfig = path.join(dir, "base-config");
   const standardsDir = path.join(dir, "standards");
-  mkdirSync(path.join(baseConfig, "docs/conventions"), { recursive: true });
+  mkdirSync(path.join(baseConfig, home), { recursive: true });
   mkdirSync(path.join(baseConfig, ".github/scripts/pr-merge"), {
     recursive: true,
   });
@@ -43,10 +46,25 @@ function seedFixture({
     recursive: true,
   });
   if (workItemsYaml !== null) {
-    writeFileSync(path.join(baseConfig, "docs/conventions/work-items.yaml"), workItemsYaml);
+    writeFileSync(path.join(baseConfig, home, "work-items.yaml"), workItemsYaml);
   }
   if (pipelineYaml !== null) {
-    writeFileSync(path.join(baseConfig, "docs/conventions/pr-pipeline.yaml"), pipelineYaml);
+    writeFileSync(path.join(baseConfig, home, "pr-pipeline.yaml"), pipelineYaml);
+  }
+  if (legacyWorkItemsYaml !== null || legacyPipelineYaml !== null) {
+    mkdirSync(path.join(baseConfig, "docs/conventions"), { recursive: true });
+    if (legacyWorkItemsYaml !== null) {
+      writeFileSync(
+        path.join(baseConfig, "docs/conventions/work-items.yaml"),
+        legacyWorkItemsYaml,
+      );
+    }
+    if (legacyPipelineYaml !== null) {
+      writeFileSync(
+        path.join(baseConfig, "docs/conventions/pr-pipeline.yaml"),
+        legacyPipelineYaml,
+      );
+    }
   }
   if (!omitMergeHolds) {
     const dest = path.join(baseConfig, ".github/scripts/pr-merge/merge-holds.mjs");
@@ -121,6 +139,44 @@ test("honors untrusted-removal-bot-hold: false and kill switch off-states", asyn
   assert.ok(res.holdLabels.split(",").includes("needs-human"));
 });
 
+test("falls back to docs/conventions/ when config/ is absent", async () => {
+  const { baseConfig, standardsDir } = seedFixture({ home: "docs/conventions" });
+  const res = await resolveQueueHoldOptions({
+    BASE_SHA: SHA,
+    BASE_CONFIG: baseConfig,
+    STANDARDS_DIR: standardsDir,
+    LANES_APP_ID: APP_ID,
+    AUTOMATION_LANES_ENABLED: "true",
+    AUTOMATION_LANES_REPO_ENABLED: "true",
+  });
+  assert.ok(res.holdLabels.split(",").includes("release-freeze"));
+  assert.deepEqual(res.options["baseline-only-files"], ["docs/baselines/perf.json"]);
+});
+
+test("prefers config/ over docs/conventions/ when both exist", async () => {
+  const { baseConfig, standardsDir } = seedFixture({
+    workItemsYaml:
+      "tracker:\n  config:\n    role_labels:\n      human-gated: config-human\n    merge_hold_labels:\n      - config-freeze\n",
+    pipelineYaml: "merge:\n  baseline-file: config-baseline.json\n",
+    legacyWorkItemsYaml:
+      "tracker:\n  config:\n    role_labels:\n      human-gated: legacy-human\n    merge_hold_labels:\n      - legacy-freeze\n",
+    legacyPipelineYaml: "merge:\n  baseline-file: legacy-baseline.json\n",
+  });
+  const res = await resolveQueueHoldOptions({
+    BASE_SHA: SHA,
+    BASE_CONFIG: baseConfig,
+    STANDARDS_DIR: standardsDir,
+    LANES_APP_ID: APP_ID,
+    AUTOMATION_LANES_ENABLED: "true",
+    AUTOMATION_LANES_REPO_ENABLED: "true",
+  });
+  const labels = res.holdLabels.split(",");
+  assert.ok(labels.includes("config-freeze"));
+  assert.ok(labels.includes("config-human"));
+  assert.ok(!labels.includes("legacy-freeze"));
+  assert.deepEqual(res.options["baseline-only-files"], ["config-baseline.json"]);
+});
+
 test("fails closed on invalid BASE_SHA, missing merge-holds.mjs, missing exports, invalid LANES_APP_ID, or empty actors", async () => {
   const { baseConfig, standardsDir } = seedFixture();
   await assert.rejects(
@@ -190,7 +246,7 @@ test("fails closed on invalid BASE_SHA, missing merge-holds.mjs, missing exports
         STANDARDS_DIR: standardsDir,
         LANES_APP_ID: APP_ID,
       }),
-    /could not read docs\/conventions\/work-items\.yaml/u,
+    /could not read config\/work-items\.yaml/u,
   );
   const badYaml = seedFixture({
     workItemsYaml: "tracker:\n  config: [unclosed\n",

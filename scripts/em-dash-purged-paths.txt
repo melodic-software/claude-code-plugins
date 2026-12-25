@@ -60,7 +60,7 @@ lib/references/hook-config-delivery.md
 lib/references/hook-observability.md
 lib/references/hook-precision.md
 lib/references/hook-telemetry.md
-docs/contracts/instruction-exception-register/*.md
+lib/references/instruction-exception-register.md
 lib/references/invocation-mode.md
 lib/references/liveness-assertion.md
 lib/references/loop-lane/*.md
@@ -72,7 +72,7 @@ lib/references/rendered-views.md
 lib/references/seam-phrasing.md
 lib/references/standards.md
 lib/references/type-discipline.md
-docs/contracts/untrusted-content/*.md
+lib/references/untrusted-content.md
 lib/references/windows-path-emit.md
 # The out-of-scope records were purged whole.
 docs/out-of-scope/*.md

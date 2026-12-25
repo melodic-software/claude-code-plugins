@@ -37,7 +37,7 @@
    restore it, or restore it and open a Deletion watch or run an eval of the governed behavior: only
    one of those makes its removal permanent.
    A rule matching a protected class in the [instruction exception
-   register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
+   register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md)
    is restored regardless of whether the ledger logged a stumble against it. The strip itself
    is fine: it is reversible and branch-local, which is why the experiment may run over a protected
    rail at all. What the register forbids is leaving one deleted on the evidence of silence. A rail

@@ -242,21 +242,10 @@ TOP="${TOP//$'\r'/}"
 REPO_PREFIX="${REPO_PREFIX//$'\r'/}"
 
 CFG_ROOT="${TOP:-${CLAUDE_PROJECT_DIR:-$ROOT}}"
-tc_layers=0 tc_read=0
-tc_files=("$CFG_ROOT/docs/conventions"/testing{.yaml,.md,.local.yaml})
-for f in "$CFG_ROOT/AGENTS.md" "$CFG_ROOT/CLAUDE.md"; do
-  [[ -f "$f" && -r "$f" ]] || continue
-  IFS= read -r -d '' tc_region <"$f"
-  [[ "$tc_region" == *'<!-- BEGIN GENERATED: convention-home -->'* ]] || continue
-  tc_region="${tc_region#*'<!-- BEGIN GENERATED: convention-home -->'}"
-  tc_region="${tc_region#*\`}"
-  tc_files+=("$CFG_ROOT/${tc_region%%\`*}"/testing{.yaml,.md,.local.yaml})
-done
-for f in "${tc_files[@]}" \
-  "$CFG_ROOT/.claude/testing.yaml" "$CFG_ROOT/.claude/testing.local.yaml" \
-  "${HOME:+$HOME/.claude/testing.yaml}"; do
-  [[ -n "$f" && -f "$f" ]] && tc_layers=$((tc_layers + 1))
-done
+# shellcheck source=plugins/testing/skills/audit/scripts/cant-fail-config-layers.sh
+source "$SCRIPT_DIR/cant-fail-config-layers.sh"
+tc_read=0
+tc_layers="$(cant_fail_count_config_layers "$CFG_ROOT" "${SCRIPT_DIR%/*/*/*}/lib/resolve-convention-home.sh")"
 tc_extra=()
 tc_enable=()
 tc_exclude_re=()

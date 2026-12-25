@@ -141,7 +141,12 @@ printf 'merge:\n  verify-authors: lane-or-owner\n' >"$FIX/contents_pr-pipeline.y
 echo '{"actors":[{"id":9}]}' >"$FIX/contents_trusted-actors.json"
 echo '{"path":".github/workflows/pr-verify.yml"}' >"$FIX/contents_pr-verify.yml"
 run "pr-verify: GraphQL refused, scope read over REST" 'gh pr merge 42 --auto' 2
-assert_contains "REST scope -> the base branch's settings" "$(calls)" "contents/docs/conventions/pr-pipeline.yaml?ref=main"
+assert_contains "REST scope -> the base branch's settings" "$(calls)" "contents/config/pr-pipeline.yaml?ref=main"
+: >"$FIX/calls"
+touch "$FIX/contents_legacy_only"
+run "pr-verify: GraphQL refused, REST legacy fallback reads docs/conventions/pr-pipeline.yaml" 'gh pr merge 42 --auto' 2
+assert_contains "REST legacy scope -> falls back to docs/conventions/pr-pipeline.yaml" "$(calls)" "contents/docs/conventions/pr-pipeline.yaml?ref=main"
+rm -f "$FIX/contents_legacy_only"
 rm -f "$FIX/contents_pr-verify.yml"
 : >"$FIX/calls"
 run "pr-verify: GraphQL refused, no workflow on the base" 'gh pr merge 42 --auto' 0
@@ -211,7 +216,7 @@ printf 'merge:\n  verify-authors: lane-or-owner\n' >"$FIX/contents_pr-pipeline.y
 printf 'trusted_actors_source: "standards"\nstandards_repository: "acme/standards"\n' >"$FIX/contents_source-control.yaml"
 echo '{"path":".github/workflows/pr-verify.yml"}' >"$FIX/contents_pr-verify.yml"
 run "pr-verify: GraphQL refused, the opt-in read over REST" 'gh pr merge 42 --auto' 2
-assert_contains "REST opt-in -> the base branch's source-control.yaml" "$(calls)" "contents/docs/conventions/source-control.yaml?ref=main"
+assert_contains "REST opt-in -> the base branch's source-control.yaml" "$(calls)" "contents/config/source-control.yaml?ref=main"
 assert_contains "REST opt-in -> the standards list at one commit" "$(calls)" "trusted-actors.json?ref=$STD_SHA"
 
 pv_std $'trusted_actors_source: standards\nstandards_repository: acme/standards\n'

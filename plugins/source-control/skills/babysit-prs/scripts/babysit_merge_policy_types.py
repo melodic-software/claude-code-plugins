@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -18,6 +18,17 @@ NOT_ASSESSED = "not-assessed"
 
 
 CONFIG_PATH = "docs/conventions/pr-pipeline.yaml"
+CONFIG_PATHS: tuple[str, ...] = ("config/pr-pipeline.yaml", CONFIG_PATH)
+
+
+def first_config_text(read: Callable[[str], str | None]) -> str | None:
+    for path in CONFIG_PATHS:
+        text = read(path)
+        if text is not None:
+            return text
+    return None
+
+
 CONFIG_PARSE_ERROR = "config-parse-error"
 
 
@@ -260,6 +271,7 @@ __all__ = (
     "AUTOMATION_LOGINS",
     "BLOCKER_ASSOCIATIONS",
     "CONFIG_PATH",
+    "CONFIG_PATHS",
     "DEFAULT_BRANCH_UNREADABLE",
     "DEMOTION_FILER",
     "DEMOTION_KIND",
@@ -303,6 +315,7 @@ __all__ = (
     "UnattendedPolicy",
     "_SymlinkAt",
     "_SymlinkAtError",
+    "first_config_text",
     "hold_switch",
     "merge_hold_labels",
     "resolve",

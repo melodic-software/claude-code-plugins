@@ -333,7 +333,7 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   eval or watch the cut needs, and do not cut it on this check alone. If a deterministic check already enforces it,
   flag it for deletion under I5 with the check named.
 - **Hold instead of delete** when the candidate matches a protected class in the
-  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md),
+  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md),
   on I5's terms. This bar asks whether removal would change behavior *today*; a protected rail's
   removal changes behavior only on the occasion it was written for, which this criterion cannot
   observe.
@@ -415,7 +415,7 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `warning` · Surface
   enforced when a located check already enforces it (I5), else consequential and needs an
   eval or a closed watch before the deletion is applicable.
 - **Hold instead of delete** when the candidate matches a protected class in the
-  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
+  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md)
   (the Gate 0 consequence classes, adopted there by reference for the deletion operation). Report
   the hold and its class; propose compression in place instead. The register is non-exhaustive, so
   a candidate absent from it is judged on this criterion's normal terms, never deleted *because* it
@@ -448,7 +448,7 @@ Tier `mechanical` · Authority `ANTHROPIC-DOCS` · Severity `info` · Surfaces: 
   including the part a warning-only or narrower check leaves uncovered, is consequential: propose
   the deletion only when an eval or a closed watch is cited.
 - **Hold instead of delete** when the candidate matches a protected class in the
-  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md).
+  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md).
   "The model already does this" is the weakest possible evidence against a rail whose absence is
   unrecoverable, and the hook conversion stays available: converting a protected rule to a
   deterministic mechanism is a remediation, deleting it is not. A protected rule keeps its prose
@@ -528,7 +528,7 @@ disagrees with it.
   holds or improves. When a cull keeps the hard constraints, a step a deterministic check already
   enforces is not one of them: flag it for deletion with the check named, per I5 (on
   memory-layer surfaces, the harness-memory audit's C8). A step matching a protected class in the
-  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
+  [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md)
   holds instead, with the check reported beside the hold.
 - **Must NOT flag:** a numbered or bulleted step list where the order or completeness of the steps
   matters, which prompting best practices' "Be clear and direct" recommends; the row's subject is a
@@ -965,7 +965,7 @@ conditional form.
   seen how the work was produced (I8-a's independence rule), or a narrower tool set. A line that
   offers a subagent and names the cases where a handoff pays, or its cost, is the shape the
   Remediate line asks for. A delegation that enforces a protected class in the [instruction
-  exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md),
+  exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md),
   such as isolating an action the agent may not take itself, holds per Deletion tiers. The base
   row's delegation-throttle instance is the opposite subject (a cap, not a requirement). A
   document *about* the pattern is not a finding, on the audience test I8-b applies.

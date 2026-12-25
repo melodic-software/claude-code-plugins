@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/* plugins/work-items/tools/work-item-tracker/lib/* docs/conventions/work-items.yaml
+# test-scope: plugins/work-items/tools/work-item-tracker/adapters/github/* plugins/work-items/tools/work-item-tracker/lib/* config/work-items.yaml
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS
 S="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/list-items.sh"

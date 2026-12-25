@@ -27,7 +27,7 @@ import diff_risk
 from scripts.eval_grader_bundle_map import load_bundle_map
 
 WORKFLOWS = ROOT / ".github/workflows"
-PIPELINE = "docs/conventions/pr-pipeline.yaml"
+PIPELINE = "config/pr-pipeline.yaml"
 GATE_WORKFLOWS = "hold-floor GATE_WORKFLOWS"
 LIFECYCLE_MAP = "lib/references/lifecycle-map.md"
 FLOOR_PINS = (
@@ -328,7 +328,7 @@ def py_carry_refuses(indent: str) -> list[str]:
     return py_tuple(indent, "CARRY_REFUSES: tuple[str, ...]", carry_refuses())
 
 
-PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
+PIPELINE_SCHEMA = "schemas/pr-pipeline/pr-pipeline.schema.json"
 NON_HOLD_SWITCH_BOOLEANS = frozenset(
     {"merge.report-only", "merge.require-verifier-verdict"}
 )

@@ -285,7 +285,7 @@ run_one_gate() {
         python3 scripts/sync-gather-block.py --check
       ;;
     code-metrics-config-reference)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-code-metrics-config-reference)|^plugins/code-metrics/|^docs/conventions/code-metrics' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-code-metrics-config-reference)|^plugins/code-metrics/|^(config|docs/conventions)/code-metrics' \
         python3 scripts/check-code-metrics-config-reference.py
       ;;
     line-citations)
@@ -343,7 +343,7 @@ run_one_gate() {
         bash scripts/affected-tests-live.sh
       ;;
     purged-em-dashes)
-      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^docs/conventions/ai-slop\.yaml$|^plugins/(ai-slop|docs-naming/skills/[^/]+/templates)/|\.md$' \
+      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^(config|docs/conventions)/ai-slop\.yaml$|^plugins/(ai-slop|docs-naming/skills/[^/]+/templates)/|\.md$' \
         scripts/check-purged-em-dashes.sh
       ;;
     vocabulary) gate_vocabulary ;;

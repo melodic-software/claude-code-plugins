@@ -4,14 +4,14 @@ Every forge write an unattended lane makes, whether a label, comment, claim, thr
 PR, `git push`, merge, telemetry upsert or escalation, runs under one dedicated identity, so the tests that ask
 whether a person acted (label provenance, thread resolution, merge-queue enqueuer, a demotion
 record's close) never count a lane's action as a person's. The identity is the login a repository
-names in `merge.agent-identity` in its `docs/conventions/pr-pipeline.yaml`. It must be a GitHub
+names in `merge.agent-identity` in its `config/pr-pipeline.yaml` (or legacy `docs/conventions/pr-pipeline.yaml`). It must be a GitHub
 App installed on that repository only: a machine user is a `User` and would pass every human test.
 
 - **Launch.** A lane starts in an environment whose only GitHub credential is the identity's
   installation token. Delivering and refreshing that token on each lane host is provisioning
   outside this repository.
 - **Identity gate, every cycle.** At the start of every cycle, the first included and before any
-  write, the babysit lane and the worker lane read `docs/conventions/pr-pipeline.yaml` fresh from
+  write, the babysit lane and the worker lane read `config/pr-pipeline.yaml` (or legacy `docs/conventions/pr-pipeline.yaml`) fresh from
   the target's default branch through the forge's contents read, never from a local checkout. A
   read that fails (any answer but the content or not-found), a body that does not decode, or a
   file that does not parse as YAML is a refusal. A not-found answer means no file only when the

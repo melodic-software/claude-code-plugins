@@ -11,6 +11,7 @@ lib/git-hooks/install.mjs lib/git-hooks/remote.mjs
 lib/git-hooks/install.mjs lib/git-hooks/retirement.mjs
 lib/docs-cache.sh lib/docs-cache-sections.awk
 plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/testing/skills/audit/scripts/findings-json.awk
+plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/testing/skills/audit/scripts/cant-fail-config-layers.sh
 lib/prerequisites.mjs lib/prerequisites-manifest.mjs
 lib/automation-conventions.sh lib/automation-conventions-query.jq
 lib/automation-conventions.sh lib/automation-conventions-query.mjs

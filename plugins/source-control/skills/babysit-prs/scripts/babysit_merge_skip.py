@@ -97,6 +97,8 @@ DEFAULT_MAX_SKIPS = 3
 CHUNK = 20
 STANDARDS_INPUT = f"standards:{merge_policy.STANDARDS_TRUSTED_ACTORS}"
 MAIN_PATHS = (
+    "config/pr-pipeline.yaml",
+    "config/source-control.yaml",
     "docs/conventions/pr-pipeline.yaml",
     "docs/conventions/source-control.yaml",
     ".github/standards/trusted-actors/trusted-actors.json",
@@ -178,7 +180,11 @@ def main_inputs(base: Path) -> dict[str, str]:
     }
     inputs = {path: ids.get(path, "absent") for path in MAIN_PATHS}
     inputs[STANDARDS_INPUT] = standards_input(
-        base, ids.get(merge_policy.repo_config.YAML_CONFIG_PATH)
+        base,
+        next(
+            (ids[p] for p in merge_policy.repo_config.YAML_CONFIG_PATHS if p in ids),
+            None,
+        ),
     )
     return inputs
 

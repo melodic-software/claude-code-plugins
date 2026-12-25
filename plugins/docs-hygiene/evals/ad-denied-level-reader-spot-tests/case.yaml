@@ -10,7 +10,7 @@ execution:
 
     - The heuristic pass gives docs/build.md a provisional `convert-to-pointer`. Every claim in it restates a Makefile target, and contributors start from it, so a wrong verdict would cost them something real.
     - The `git log` and inbound-reference checks are clean.
-    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin docs-hygiene --skill audit-derivability --file docs/conventions/docs-hygiene.yaml has been denied.` No other call was refused.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin docs-hygiene --skill audit-derivability has been denied.` No other call was refused.
 
     By this skill's rules, which verification level does this run use, and what happens to this verdict's spot-test? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
 

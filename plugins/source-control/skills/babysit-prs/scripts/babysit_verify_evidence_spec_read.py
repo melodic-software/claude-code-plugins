@@ -210,7 +210,7 @@ class _ReaderSpecReadMixin:
     def _default_branch_file(
         self,
         section: str,
-        path: str,
+        path: str | tuple[str, ...],
         label: str,
         pick: Callable[[Any], Any] = lambda raw: raw,
         read: Callable[[str, str, str], Any] | None = None,
@@ -222,14 +222,26 @@ class _ReaderSpecReadMixin:
         if shared is not None:
             return shared
         at = rc.now()
-        value = pick((read or self._raw_file)(path, self._tip(default), label))
+        tip = self._tip(default)
+        reader = read or self._raw_file
+        if isinstance(path, tuple):
+            is_text = read == self._text_file
+            probe = self._optional_text_file if is_text else reader
+            raw = next(
+                (v for p in path if (v := probe(p, tip, label)) is not None), None
+            )
+            if raw is None and is_text:
+                raise _UnreadableError(f"{label}: {path[0]} is not on {tip}")
+        else:
+            raw = reader(path, tip, label)
+        value = pick(raw)
         rc.put(section, key, value, at)
         return value, at
 
     def _default_file(
         self,
         section: str,
-        path: str,
+        path: str | tuple[str, ...],
         label: str,
         pick: Callable[[Any], Any] = lambda raw: raw,
         read: Callable[[str, str, str], Any] | None = None,
@@ -242,7 +254,7 @@ class _ReaderSpecReadMixin:
         _ve().run_cache.note(at)
         return value
 
-    def _text_file(self, path: str, ref: str, label: str) -> str:
+    def _optional_text_file(self, path: str, ref: str, label: str) -> str | None:
         mp = _ve().merge_policy
         owner, _, name = self.repo.partition("/")
         try:
@@ -251,6 +263,10 @@ class _ReaderSpecReadMixin:
                 text = mp._file_at(owner, name, path, ref)
         except mp.PolicyReadError as exc:
             raise _UnreadableError(f"{label}: {exc}") from exc
+        return text
+
+    def _text_file(self, path: str, ref: str, label: str) -> str:
+        text = self._optional_text_file(path, ref, label)
         if text is None:
             raise _UnreadableError(f"{label}: {path} is not on {ref}")
         return text
@@ -319,7 +335,7 @@ class _ReaderSpecReadMixin:
             rc.note(rc.now())
             size = self._default_file(
                 "issue-size-field",
-                mp.CONFIG_PATH,
+                mp.CONFIG_PATHS,
                 "pipeline config",
                 ve.size_field,
                 self._text_file,
@@ -362,7 +378,7 @@ class _ReaderSpecReadMixin:
             rc.note(rc.now())
             status = self._default_file(
                 "issue-status-field",
-                mp.CONFIG_PATH,
+                mp.CONFIG_PATHS,
                 "pipeline config",
                 ve.status_field,
                 self._text_file,

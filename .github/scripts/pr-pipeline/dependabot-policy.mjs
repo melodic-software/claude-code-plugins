@@ -41,7 +41,7 @@ export const PROTECTED_PATH_PATTERNS = Object.freeze([
   /^(?:.*\/)?CODEOWNERS$/iu,
   /^(?:.*\/)?\.gitmodules$/iu,
   /^\.?lefthook\.yml$/iu,
-  /^docs\/conventions\/pr-pipeline\.yaml$/iu,
+  /^(?:config|docs\/conventions)\/pr-pipeline\.yaml$/iu,
 ]);
 
 const DEPENDABOT_ACTIONS_EXEMPT_PATTERN =

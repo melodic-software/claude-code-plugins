@@ -42,7 +42,7 @@
    residue down with the behavioral surface.
 
    **Convention units: the oracle test.** The default for a `convention` unit rests on the
-   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
+   [instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md)
    and the ground-truth-oracle rule in the plugin-philosophy section linked above. No vendor page
    states a convention exemption, and the register's definition of "highly important areas" is this
    repository's own. Ask per unit what still checks the convention once its text is gone.

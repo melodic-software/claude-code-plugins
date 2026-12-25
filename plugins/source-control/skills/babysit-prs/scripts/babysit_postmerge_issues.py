@@ -282,8 +282,12 @@ def file_quarantines(*args: Any, **kwargs: Any) -> None:
 
 def _issue_status(owner: str, name: str) -> policy.IssueStatusConfig | None:
     pm = _pm()
+
+    def read_cfg(path: str) -> str | None:
+        return pm._default_branch_text(owner, name, path)
+
     try:
-        text = pm._default_branch_text(owner, name, pm.policy.CONFIG_PATH)
+        text = pm.policy.first_config_text(read_cfg)
         status = None if text is None else pm.policy._issue_status_config(text)
     except PostMergeReadError:
         return None
