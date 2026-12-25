@@ -292,6 +292,9 @@ rdt_check_known() {
   rdt_is_source_word "$word" || return 1
   if ! hook::bash_binding "$word" "$COMMAND"; then
     [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
+    [[ "$HOOK_BIND_KIND" == risky ]] && ((${2:-0} == 2)) || return 1
+    known=("${HOOK_BIND_VALUES[@]}")
+    for v in "${known[@]}"; do rdt_check_reading "${v#"${3:-}"}" "$2" "$1" "" ""; done
     return 1
   fi
   known=("${HOOK_BIND_VALUES[@]}")
@@ -363,6 +366,7 @@ rdt_check_reading() {
     RDT_P_SUB+=("$rdt_in_subst")
     RDT_P_WT+=("$RDT_WTRM")
     RDT_P_MV+=("$RDT_MVSRC")
+    RDT_P_LINKS+=("$RDT_LN_N")
     # shellcheck disable=SC2034 # false-positive: RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
     ((RDT_PS_BASHC)) || RDT_P_PSDOT=1
   fi
