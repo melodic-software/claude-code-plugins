@@ -71,7 +71,9 @@ not scanned as Bash commands:
   links):** set aside before shell parsing and excluded from the 16384-character shell ceiling and
   substitution count (applies to commands of at most 131,072 characters and 32 heredocs). Guards on
   GitHub-posted text still inspect every body up to 131,072 characters.
-- **Python or Node programs (up to 65,536 characters):** lexed as programs by `block-root-delete-target`
+- **Python or Node programs (up to 65,536 characters, unless the program or command names git hooks,
+  credentials, labels, or merges, or its output may reach a shell, in which case the 16,384-character
+  ceiling stays):** lexed as programs by `block-root-delete-target`
   rather than scanned for arbitrary backtick spans. Plain strings, comments, or backticked delete
   examples that a Python or Node program only prints or stores pass when the program does not
   trigger shell-capable scanning, and single-file removals (`os.remove`, `os.unlink`, `unlinkSync`)

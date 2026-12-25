@@ -114,7 +114,7 @@ def first_operand($valued; $code):
   .[1:] | until(length == 0 or .[0] == "-" or (.[0] | startswith("-") | not) or (.[0] | test($code));
     if (.[0] | test($valued)) then .[2:] else .[1:] end) | .[0] // "-";
 def from_runner:
-  if (.[0] // "" | kind | IN("uv", "uvx", "poetry", "pipenv", "pdm", "hatch", "rye", "mise")) then
+  if (.[0] // "" | kind | IN("uv", "uvx", "poetry", "pipenv", "pdm", "hatch", "rye", "mise", "npm", "npx", "pnpm", "yarn", "bun", "bunx", "deno")) then
     (map(kind | is_python or is_node) | index(true)) as $i | if $i then .[$i:] else . end
   else . end;
 def language: .[0] // "" | kind | if is_python then "py" elif is_node then "js" else null end;
@@ -162,7 +162,7 @@ def writer_flag:
   or (.k == "uniq" and ([.w[1:][] | select(startswith("-") and . != "-" | not)] | length) >= 2)
   or (.k == "rg" and any(.w[1:][]; test("^--pre(=|$)")));
 def raw_text: [.. | objects | select(.Type? == "Lit" or .Type? == "SglQuoted") | .Value // ""] | join("");
-def is_prog_call: (.w | from_runner | language != null) or (.k | runs_program) or (.k | runs_local_text);
+def is_prog_call: (.w | from_runner | language != null) or (.k | runs_program) or (.k | runs_local_text) or (.k | IN("bun", "deno"));
 def inline_code:
   (.w | from_runner) as $w
   | if ($w | language) == "py" then

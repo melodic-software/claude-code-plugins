@@ -16,17 +16,16 @@ while IFS= read -r name; do ROW+=("$name"); done < <(bash_row_args)
 git -C "$TEST_TMPDIR" init -q -b main repo
 
 judge() {
-  local want="$1" label="$2" want_re="${4:-}" err rc=0 got=0
+  local want="$1" label="$2" err rc=0 got=0
   printf '%s' "${3//@HOME@//home}" >"$TEST_TMPDIR/command"
   err=$(jq -Rsc --arg d "$TEST_TMPDIR/repo" \
     '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$d,tool_input:{command:.}}' <"$TEST_TMPDIR/command" |
     (cd "$HOOK_DIR" && HOME=/no-such-home/alex bash run-guards.sh "${ROW[@]}") 2>&1) || rc=$?
   [[ "$rc" -ne 2 && "$err" != *'"deny"'* ]] || got=2
-  if [[ "$got" == "$want" && ("$rc" == 0 || "$rc" == 2) ]] &&
-    [[ -z "$want_re" || "${err,,}" =~ $want_re ]]; then
+  if [[ "$got" == "$want" && ("$rc" == 0 || "$rc" == 2) ]]; then
     ok "$label"
   else
-    bad "$label: want $want${want_re:+ (~$want_re)}, got $got (rc $rc): ${err:0:300}"
+    bad "$label: want $want, got $got (rc $rc): ${err:0:300}"
   fi
 }
 
@@ -420,5 +419,18 @@ judge 0 'allowed: sed reading unrelated prefixed variable beside notes.md' $'cat
 judge 0 'allowed: Node for-of loop calling fs.readdirSync beside mkdtempSync cleanup' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = fs.mkdtempSync("/tmp/x-");\nfor (const f of fs.readdirSync("src")) {\n  console.log(f);\n}\nfs.rmSync(d, { recursive: true });\nE'
 judge 2 'refused: written file run by both python3 and node' $'cat > a.txt <<\'E\'\nrequire("child_process").execSync("echo `rm -rf /etc`")\nE\npython3 a.txt; node a.txt'
 judge 2 'refused: Python sys._getframe().f_globals mutating bound delete variable' $'python3 - <<\'E\'\nimport shutil, sys\np = "build"\nsys._getframe().f_globals["p"] = "/etc"\nshutil.rmtree(p)\nE'
+judge 2 'refused: written script with PATH=/usr/bin rm -rf /' $'cat > a.sh <<\'E\'\nPATH=/usr/bin rm -rf /\nE\nbash a.sh'
+judge 2 'refused: written script with env PATH=/usr/bin rm -rf /' $'cat > a.sh <<\'E\'\nenv PATH=/usr/bin rm -rf /\nE\nbash a.sh'
+judge 2 'refused: npm exec running written JS file with backticked root delete' $'cat > a.txt <<\'E\'\nrequire("child_process").execSync("echo `rm -rf /etc`")\nE\nnpm exec --offline -- node a.txt'
+judge 2 'refused: bun reading hook-path list written by cat' $'cat > l.txt <<\'E\'\n.git/hooks/pre-commit\nE\nbun run b.ts'
+judge 2 'refused: deno reading hook-path list written by cat' $'cat > l.txt <<\'E\'\n.git/hooks/pre-commit\nE\ndeno run b.ts'
+printf -v pad_65k '%65000s' ''
+printf -v pad_66k '%66000s' ''
+judge 0 'allowed: Python program just under 65536-char ceiling' "python3 - <<'E'"$'\n# '"${pad_65k// /a}"$'\nprint("ok")\nE'
+judge 2 'refused: Python program just over 65536-char ceiling' "python3 - <<'E'"$'\n# '"${pad_66k// /a}"$'\nprint("ok")\nE'
+printf -v pad_130k '%130000s' ''
+printf -v pad_132k '%132000s' ''
+judge 0 'allowed: data heredoc command just under 131072-char ceiling' "cat > a.md <<'E'"$'\n'"${pad_130k// /a}"$'\nE'
+judge 2 'refused: data heredoc command just over 131072-char ceiling' "cat > a.md <<'E'"$'\n'"${pad_132k// /a}"$'\nE'
 
 report

@@ -94,13 +94,17 @@ rdt_text_segment() {
   local name launcher="" mk_re='^[@+-]+((/bin/|/usr/bin/)?(rm|sudo|doas|env|timeout|nice|nohup|stdbuf|ionice|exec|command|find|bash|sh|zsh|dash|ksh|mksh|ash|yash|csh|tcsh|rbash|fish|eval))$'
   ((n == 0)) || [[ ! "${w[0]}" =~ $mk_re ]] || w[0]="${BASH_REMATCH[1]}"
   while ((i < n)); do
+    if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      i+=1
+      continue
+    fi
     name="${w[i]##*/}"
     case "$name" in
       sudo | doas | env | command | builtin | exec | nice | nohup | time | timeout | setsid | stdbuf | ionice | busybox | xargs)
         launcher="$name"
         i+=1
         ;;
-      '{' | '!' | *=*) i+=1 ;;
+      '{' | '!') i+=1 ;;
       --)
         i+=1
         launcher=""
