@@ -188,23 +188,25 @@ ghpost::gh_has_comment() {
 }
 
 ghpost::gh_release() {
-  local a pos=0 text=0 flags=1
+  local a opt pos=0 text=0 flags=1
   GHPOST_WORDS=()
   while (($#)); do
     a="$1"
     shift
     if ((flags)); then
-      case "$a" in
+      opt="$a"
+      [[ "$opt" =~ ^-[dp]+([nFtR].*)$ ]] && opt="-${BASH_REMATCH[1]}"
+      case "$opt" in
         --) flags=0 ;;
         -F | --notes-file) ghpost::file_operand "${1-}" && text=1 ;;
-        --notes-file=*) ghpost::file_operand "${a#--notes-file=}" && text=1 ;;
-        -F?*) ghpost::file_operand "${a#-F}" && text=1 ;;
+        --notes-file=*) ghpost::file_operand "${opt#--notes-file=}" && text=1 ;;
+        -F?*) ghpost::file_operand "${opt#-F}" && text=1 ;;
         -n* | -t* | --notes | --notes=* | --title | --title=*) text=1 ;;
         *) ;;
       esac
       if [[ "$a" == -* ]]; then
         GHPOST_WORDS+=("$a")
-        case "$a" in
+        case "$opt" in
           -F | --notes-file | -n | --notes | -t | --title | -R | --repo | --target | --discussion-category | --notes-start-tag)
             (($#)) && GHPOST_WORDS+=("$1") && shift
             ;;

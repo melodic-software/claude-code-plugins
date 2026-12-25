@@ -121,28 +121,35 @@ exec >b.md; cat F; $EDIT
 . ./x.sh; cat F; $EDIT
 cat F >&3; $EDIT
 cat F; wc -c < F > b.md; $EDIT
+cat F; gh pr comment 5 -R o/r --body "\$(head F)"
 eval 'exec >b.md'; cat F; $EDIT
 CASES
 refused "cat S; $EDIT" "GitHub PAT"
 
-for u in node vscode runner; do
-  passes "gh pr comment 5 -R o/r --body 'In a container: $H/$u/app'"
-  passes "gh pr comment 5 -R o/r --body 'the home is $H/$u'"
-  refused "gh pr comment 5 -R o/r --body '$H/$u/app and $A'"
-  refused "gh pr comment 5 -R o/r --body 'see $H/${u}2/app'"
-  refused "gh pr comment 5 -R o/r --body 'see $H/$u-x/app'"
+for _pcase in \
+  "p='$A/x'; q=Path(p); f.write(str(q))" \
+  "p='$A/x'; print(Path(p))" \
+  "W='$A'; root=Path(W); open('b.md','w').write(f'see {root}/x')"; do
+  refused "python3 - <<'PY'"$'\n'"$_pcase"$'\n'"PY"$'\n'"$EDIT"
 done
-git -C "$WD" init -q
-write_guard() {
-  RC=0
-  printf '%s\n' "$2" >"$WD/$1"
-  OUT=$(jq -n --arg f "$WD/$1" --arg c "$2" '{tool_name:"Write",cwd:"/",tool_input:{file_path:$f,content:$c}}' |
-    CLAUDE_PROJECT_DIR="$WD" bash "$HOOK_DIR/hardcoded-path-check.sh" 2>&1) || RC=$?
-}
-write_guard Dockerfile "FROM node"$'\n'"WORKDIR $H/node/app"
-assert_exit "a Dockerfile with a container home" 0 "$RC"
-write_guard Dockerfile "FROM node"$'\n'"WORKDIR $H/node/app"$'\n'"COPY $A /x"
-assert_exit "a Dockerfile with a container home and a user home" 2 "$RC"
+
+_forge_flag="$WD/forged-exec"
+rm -f "$_forge_flag"
+refused "python3 - <<'PY'"$'\n'"x='$A/x'"$'\n'"# "$'\x1e'"H"$'\x1f'"a[\$(touch '$_forge_flag')]"$'\x1f'"x"$'\x1e'$'\n'"PY"$'\n'"$EDIT"
+if [[ -e "$_forge_flag" ]]; then
+  echo "FAIL: forged record executed command inside hook"
+  FAIL=$((FAIL + 1))
+else
+  echo "ok: forged record separator in heredoc did not execute"
+  PASS=$((PASS + 1))
+fi
+
+u=runner
+passes "gh pr comment 5 -R o/r --body 'In a container: $H/$u/app'"
+passes "gh pr comment 5 -R o/r --body 'the home is $H/$u'"
+refused "gh pr comment 5 -R o/r --body '$H/$u/app and $A'"
+refused "gh pr comment 5 -R o/r --body 'see $H/${u}2/app'"
+refused "gh pr comment 5 -R o/r --body 'see $H/$u-x/app'"
 
 while IFS= read -r c; do refused "${c//@/$A}"; done <<'CASES'
 gh release create v1 -R o/r --notes 'see @'
@@ -150,6 +157,10 @@ gh release create v1 -R o/r --notes='see @'
 gh release create v1 -n 'see @'
 gh release create v1 --title '@' --generate-notes
 gh release create v1 -F F
+gh release create v1 -dF F
+gh release create v1 -pF F
+gh release create v1 -dn 'see @'
+gh release create v1 -dpn 'see @'
 gh release create v1 --notes-file F
 gh release create v1 --notes-file=F
 gh release new v1 -n 'see @'

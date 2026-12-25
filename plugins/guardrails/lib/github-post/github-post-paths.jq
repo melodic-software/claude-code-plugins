@@ -3,7 +3,7 @@ def tokens: [match("(?s)#[^\\n]*|[rbfuRBFU]{0,2}(?:'''(?:\\\\.|.)*?'''|\"\"\"(?:
 def is_path: test("^[rbfRBF]{0,2}(['\"])(?:/(?:home|Users)/|[A-Za-z]:[\\\\/])[^'\"\\s]*\\1$"); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def splice($toks; f): . as $t | reduce range($toks | length) as $i ({at: 0, out: ""}; .out += $t[.at:$toks[$i].o] + ({i: $i, s: $toks[$i].s} | f) | .at = $toks[$i].e) | .out + $t[.at:];
 def mark: "\u0001\(.)\u0001";
-def file_uses($e): gsub("\\b(?:open|Path)\\(\\s*" + $e + "\\b|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\("; ""); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def file_uses($e): gsub("\\bopen\\(\\s*" + $e + "\\b|\\bPath\\(\\s*" + $e + "\\s*\\)\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\(|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\("; ""); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def unused($e): test("(?<!\\w)" + $e + "(?!\\w)") | not; # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def only_a_file($n): ($n | esc) as $e | . as $code
   | reduce match("\\bdef\\s+(\\w+)\\(\\s*(\\w+)"; "g") as $m (.; # portability-ok: jq Oniguruma regex, not GNU grep or sed
@@ -39,4 +39,8 @@ def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" 
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
   | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths)\u001e"),
   (if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".") then empty
-   else $file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal) | words[1:][] | select(. != null and (startswith("-") | not)) | "S\u001f\(.)\u001f\u001e" end)
+   else [$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal) | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
+     | $shown[] | . as $op
+     | select(($command | times($op)) == ([$shown[] | select(. == $op)] | length)
+       and ($op | last_part | . as $b | ($command | times($b)) == ([$shown[] | select(last_part == $b)] | length)))
+     | "S\u001f\(.)\u001f\u001e" end)

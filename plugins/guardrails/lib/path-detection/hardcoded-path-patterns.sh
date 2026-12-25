@@ -101,32 +101,18 @@ hpp::_root_candidates() {
   done
 }
 
-HPP_MACOS_SHARED='/Use''rs/Shared'
-HPP_LINUX_SHARED='/ho''me/runner /ho''me/node /ho''me/vscode'
-
 hpp::_drop_exempt() {
-  local cands="$1" regex="$3" keep exempt
-  local -a defuse=()
-  for exempt in $2; do
-    [[ "$cands" == *"$exempt"* ]] || continue
-    defuse+=(-e "s|${exempt}\([^A-Za-z0-9._-]\)|${exempt%/*}-${exempt##*/}\1|g" -e "s|${exempt}\$|${exempt%/*}-${exempt##*/}|")
-  done
-  if ((${#defuse[@]} == 0)); then
+  local cands="$1" exempt="$2" defused="$3" regex="$4" keep
+  if [[ "$cands" != *"$exempt"* ]]; then
     printf '%s\n' "$cands" | head -3
     return 0
   fi
   keep=$(printf '%s\n' "$cands" |
-    sed -e 's|^[0-9]*:||' "${defuse[@]}" |
+    sed -e 's|^[0-9]*:||' -e "s|${exempt}\([^A-Za-z0-9._-]\)|${defused}\1|g" -e "s|${exempt}\$|${defused}|" |
     grep -nE "$regex" 2>/dev/null | cut -d: -f1 | head -3) || true
   printf '%s\n' "$cands" | awk -v keep="$keep" '
     BEGIN { n = split(keep, a, "\n"); for (i = 1; i <= n; i++) k[a[i]] = 1 }
     k[NR]' | head -3
-}
-
-hpp::_holds_one() {
-  local name
-  for name in $2; do [[ "$1" == *"$name"* ]] && return 0; done
-  return 1
 }
 
 hpp::scan_text() {
@@ -153,7 +139,7 @@ hpp::scan_text() {
     re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null | grep -vE '[A-Za-z]:[/\\]') || true
     if [[ -n "$cands" ]]; then
-      match=$(hpp::_drop_exempt "$cands" "$HPP_MACOS_SHARED" "$re")
+      match=$(hpp::_drop_exempt "$cands" '/Use''rs/Shared' '/Use''rs-Shared' "$re")
       [[ -n "$match" ]] && violations+="macOS user path detected:${nl}${match}${nl}${nl}"
     fi
   fi
@@ -162,7 +148,7 @@ hpp::scan_text() {
     re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}"
     cands=$(printf '%s' "$content" | grep -nE "$re" 2>/dev/null) || true
     if [[ -n "$cands" ]]; then
-      match=$(hpp::_drop_exempt "$cands" "$HPP_LINUX_SHARED" "$re")
+      match=$(hpp::_drop_exempt "$cands" '/ho''me/runner' '/ho''me-runner' "$re")
       [[ -n "$match" ]] && violations+="Linux user path detected:${nl}${match}${nl}${nl}"
     fi
   fi
@@ -190,7 +176,7 @@ hpp::scan_text() {
 }
 
 hpp::scan_files() {
-  local project_root="$1" dir="$2" id norm re cands text label exempt ex k all os
+  local project_root="$1" dir="$2" id norm re cands text label exempt defused ex k all os
   local win_ex=" " mac_ex=" " lin_ex=" " nwin=0 nmac=0 nlin=0 nl=$'\n'
   local -a ids=() norms=() gids=() gtexts=()
   if [[ ! -d "$dir" || ! -r "$dir" || ! -x "$dir" ]]; then
@@ -224,16 +210,16 @@ hpp::scan_files() {
       if [[ $os == macos ]]; then
         ((nmac < all)) || continue
         label="macOS user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_MACOS_USER_BODY}" ex=$mac_ex
-        exempt=$HPP_MACOS_SHARED
+        exempt='/Use''rs/Shared' defused='/Use''rs-Shared'
       else
         ((nlin < all)) || continue
         label="Linux user path detected" re="${HPP_POSIX_BOUNDARY}${HPP_LINUX_USER_BODY}" ex=$lin_ex
-        exempt=$HPP_LINUX_SHARED
+        exempt='/ho''me/runner' defused='/ho''me-runner'
       fi
       printf '\001%s\001%s\n' "$label" "$ex"
       cands=$(cd "$dir" && grep -rnE -e "$re" . 2>/dev/null) || true
       [[ -n "$cands" ]] || continue
-      if [[ $os == linux ]] && ! hpp::_holds_one "$cands" "$exempt"; then
+      if [[ $os == linux && "$cands" != *"$exempt"* ]]; then
         printf '%s\n' "$cands"
         continue
       fi
@@ -256,7 +242,7 @@ hpp::scan_files() {
           text=$(printf '%s\n' "$text" | grep -vE '[A-Za-z]:[/\\]') || true
         fi
         [[ -n "$text" ]] || continue
-        ! hpp::_holds_one "$text" "$exempt" || text=$(hpp::_drop_exempt "$text" "$exempt" "$re")
+        [[ "$text" != *"$exempt"* ]] || text=$(hpp::_drop_exempt "$text" "$exempt" "$defused" "$re")
         [[ -z "$text" ]] || printf './%s:%s\n' "$id" "${text//$nl/$nl./$id:}"
       done
     done
