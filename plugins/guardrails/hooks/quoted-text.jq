@@ -93,7 +93,7 @@ def git_message:
 def git_execs:
   (.[0] // "" | kind) == "git"
   and (. as $a
-    | any($a[1:][]; test("^(-x|--exec(=|$)|alias\\.)"))
+    | any($a[1:][]; test("^(-c|-x|--exec(=|$)|alias\\.)"))
       or any(range(1; ($a | length) - 1); ($a[.] == "bisect" and $a[. + 1] == "run") or ($a[.] == "submodule" and $a[. + 1] == "foreach")));
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
@@ -106,6 +106,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     | if ($w | length) == 0 then empty
       elif $r.k == "chmod" then $w[1:][] | select(tail != "")
       elif $w | git_execs then hole
+      elif $r.k == "find" and any($w[1:][]; IN("-exec", "-execdir", "-ok", "-okdir")) then hole
+      elif $r.k | IN("xargs", "parallel") then hole
       elif ($w | runs_shell) and ($r.k | only_reads | not) or $r.k == "find" and ($w | runs_shell) then
         ($w | shell_at) as $i
         | [$w[$i + 1:][] | select(test("^[-+]") | not)] as $o
@@ -141,7 +143,10 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
                 or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))) then 3
             elif any($calls[]; (.k | runs_remote_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n))))) then 2
             else 0 end)] | max) as $l
-        | ([$calls[] | .w | from_runner | select(program | . != "-" and mentions($n)) | language] | .[0] // ($n | file_language)) as $p
+        | ([$calls[] | .w | from_runner | select(program | . != "-" and mentions($n)) | language]
+            + [$calls[] | select((.k == "find" and any(.w[1:][]; IN("-exec", "-execdir", "-ok", "-okdir"))) or (.k | IN("xargs", "parallel")))
+                | .w[1:][] | kind | if is_python then "py" elif is_node then "js" else empty end]
+          | .[0] // ($n | file_language)) as $p
         | if $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and any(.w[]; mentions($n)))) then $p + "f"
           elif $l < 3 and ($t | config) then "k"
           elif $l > 0 then $l
@@ -158,15 +163,19 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $s.file then written($s.file)
       elif $s.word then
         ($s.word[0] // "" | kind) as $k
-        | if $s.word | runs_shell then 4
+        | if ($s.word | runs_shell) or ($s.word | git_execs) then 4
+          elif $k == "git" then (if $s.word | git_message then 1 else 4 end)
+          elif $k == "gh" then (if $s.word | gh_text then 1 else 4 end)
           elif $k | takes_text then 1
           elif $k | IN("echo", "printf") then flow($to[1:])
           elif $s.word | language then ($s.word | language) + "f"
           else 4 end
       else
         ([$calls[] | select(.stmt == $s.pipe)] | .[0]) as $y
-        | if $y.k as $k | any($functions[]; . == $k) or ($y.w | runs_shell) then 4
+        | if $y.k as $k | any($functions[]; . == $k) or ($y.w | runs_shell) or ($y.w | git_execs) then 4
           elif $y.k | is_reader then reads($y)
+          elif $y.k == "git" then (if $y.w | git_message then 1 else 4 end)
+          elif $y.k == "gh" then (if $y.w | gh_text then 1 else 4 end)
           elif $y.k | takes_text then 1
           elif $y.w | from_runner | language then (if $y.w | from_runner | reads_program then ($y.w | from_runner | language) + "f" else 1 end)
           else 4 end
@@ -181,8 +190,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
          elif $r.k | is_reader then flow($r.to)
          elif $r.k | IN("read", "mapfile", "readarray") then flow([{name: true}])
          elif ($r.k | takes_text) and ($r.to[0].pipe // {} | [sinks([])] | any(.stmt.Cmd | select(.Type? == "CallExpr") | words | runs_shell)) then 4
-         elif $r.k == "gh" then (if $r.w | gh_text then 1 else 2 end)
-         elif $r.k == "git" then (if $r.w | git_message then 1 else 2 end)
+         elif $r.k == "gh" then (if $r.w | gh_text then 1 else 4 end)
+         elif $r.k == "git" then (if ($r.w | git_execs) then 4 elif $r.w | git_message then 1 else 4 end)
          elif $r.k == "curl" then 1
          elif $r.k | takes_text then 2
          elif $w | reads_program then

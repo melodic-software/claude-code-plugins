@@ -297,5 +297,9 @@ judge 2 'refused: gh api graphql --input q.json with clearLabelsFromLabelable' $
 judge 2 'refused: Python multiline param list on def clean containing letter n' $'python3 - <<\'E\'\nimport shutil\nd = "build/out"\ndef clean(\n  x, d\n):\n  shutil.rmtree(d)\nclean(1, "/")\nE'
 judge 2 'refused: JS multiline param list on function clean containing letter n' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build/out";\nfunction clean(\n  x, d\n) {\n  fs.rmSync(d, { recursive: true });\n}\nclean(1, "/");\nE'
 judge 2 'refused: JS split arrow parameter list shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build/out";\nconst wipe = (a, d\n) => { fs.rmSync(d, { recursive: true }); };\nwipe(1, "/");\nE'
+judge 2 'refused: piped git shell alias executing heredoc body' $'cat <<\'E\' | git -c \'alias.x=!sh\' x\necho `rm -rf /etc`\nE'
+judge 2 'refused: direct git shell alias executing heredoc body' $'git -c \'alias.x=!sh\' x <<\'E\'\necho `rm -rf /etc`\nE'
+judge 2 'refused: find -exec python3 executing written heredoc with os.system' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\nfind . -maxdepth 0 -exec python3 a.txt \\;'
+judge 2 'refused: find -exec python3 executing written heredoc with shutil.rmtree' $'cat > a.txt <<\'E\'\nimport shutil; shutil.rmtree("/")\nE\nfind . -maxdepth 0 -exec python3 a.txt \\;'
 
 report
