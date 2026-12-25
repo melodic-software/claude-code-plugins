@@ -98,7 +98,9 @@ def _automation_home_dir(top: Path) -> tuple[bool, Path | None]:
     if not isinstance(raw, str):
         return (True, None)
     rel = _valid_convention_relpath(raw)
-    return (True, _resolve_dir_within(top / rel, top) if rel is not None else None)
+    if rel is None:
+        return (True, None)
+    return (True, _resolve_dir_within(top / rel, top))
 
 
 def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | None:
