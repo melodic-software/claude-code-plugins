@@ -10,7 +10,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 
 RDT_NM_HEAD='(^|[^A-Za-z0-9_$.])'
 RDT_NM_TAIL='([^A-Za-z0-9_$]|$)'
-RDT_NM_LITERAL=$'[[:space:]]*\\([[:space:]]*(\\[[[:space:]]*)?\001s[0-9]+\002'
+RDT_NM_LITERAL=$'[[:space:]]*\\([[:space:]]*(\\[[[:space:]]*)?\001s[0-9]+\002[[:space:]]*[],)]'
 RDT_NM_PY_RUN='(system|popen|getoutput|getstatusoutput|run|call|check_call|check_output|Popen|exec|eval|compile|(posix_)?spawn[lv]?p?e?|exec[lv]p?e?)'
 RDT_NM_JS_RUN='(exec|execSync|spawn|spawnSync|execFile|execFileSync|eval|Function)'
 RDT_NM_PY_ANY='(^|[^A-Za-z0-9_])((shell|input)[[:space:]]*=[[:space:]]*[^F=[:space:]]|(communicate|pty|asyncio|getattr|importlib|__import__|__dict__|builtins|modules|_getframe|_?operator|attrgetter|methodcaller|ctypes)([^A-Za-z0-9_]|$))'
@@ -63,7 +63,7 @@ rdt_ix_starts_shell() {
 
 rdt_ix_one_entry() {
   local options="${RDT_IX_ARGS[1]:-}"
-  [[ "$lang" == js && (-z "$options" || ("$options" == '{'*'}' && "$options" != *ecursive* && "$options" != *...*)) ]]
+  [[ "$lang" == js && (-z "$options" || ("$options" == '{'*'}' && "$options" != *ecursive* && "$options" != *...* && "$options" != *$'\001'* && "$options" != *'['* && "$options" != *\\*)) ]]
 }
 
 rdt_ix_value() {
@@ -83,8 +83,10 @@ rdt_ix_value() {
       s) ;;
       x)
         while [[ "$v" =~ $hole ]]; do
+          rdt_deadline
           part="${BASH_REMATCH[0]}"
           rdt_ix_value "${BASH_REMATCH[1]}" "$depth" || return 1
+          [[ "$RDT_IX_VAL" != *'$'* ]] || return 1
           v="${v//"$part"/"$RDT_IX_VAL"}"
         done
         [[ "$v" != *'$'* ]] || return 1

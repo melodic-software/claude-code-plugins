@@ -200,7 +200,7 @@ rdt_ix_slice() {
 # shellcheck disable=SC2034 # false-positive: ix_m is read by rdt_ix_code in interp-eval.sh
 rdt_ix_lex() {
   local src="$1" r="" out="" at=0 ch re pfx raw kind mode ip tq cl apos="'" dq='"' bt='`' ce='*/'
-  local re_beside=$'\001s([0-9]+)\002[[:space:]]*$' re_pct='^([xqQwWiI]?)([([{<])' re_q='^([qwx]?)([([{</|!~])'
+  local re_beside=$'\001s([0-9]+)\002([ \t]|\\\\\r?\n)*$' re_beside_in=$'\001s([0-9]+)\002([[:space:]]|\\\\)*$' re_pct='^([xqQwWiI]?)([([{<])' re_q='^([qwx]?)([([{</|!~])'
   src="${src//$'\001'/}"
   src="${src//$'\002'/}"
   case "$lang" in
@@ -333,9 +333,20 @@ rdt_ix_lex() {
       c:u) kind=d ;;
       *) ;;
     esac
-    if [[ "$lang$kind" == pys && "$out" =~ $re_beside ]]; then
-      ix_v[BASH_REMATCH[1]]+="$RDT_IX_DV"
-      continue
+    if [[ "$lang$kind" == pys ]]; then
+      if [[ "$out" =~ $re_beside ]]; then
+        ix_v[BASH_REMATCH[1]]+="$RDT_IX_DV"
+        continue
+      elif [[ "$out" =~ $re_beside_in ]]; then
+        local _ix_id="${BASH_REMATCH[1]}" _ix_no="${out//[([]/}" _ix_nc="${out//[)]/}"
+        _ix_no="${_ix_no//\{/}"
+        _ix_nc="${_ix_nc//]/}"
+        _ix_nc="${_ix_nc//\}/}"
+        if ((${#_ix_nc} > ${#_ix_no})); then
+          ix_v[_ix_id]+="$RDT_IX_DV"
+          continue
+        fi
+      fi
     fi
     out+=$'\001'"$kind${#ix_v[@]}"$'\002'
     ix_v+=("$RDT_IX_DV")
