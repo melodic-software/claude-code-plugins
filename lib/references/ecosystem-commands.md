@@ -392,5 +392,5 @@ consuming plugins' version bumps (the plugin `version` is the only update-delive
 ## Named readers
 
 - `schemas/ecosystem-commands/{ecosystem,ecosystem-override}.schema.json`
-- `docs/contracts/{check-placement,config-cascade,ecosystem-resolution,enforcement-ladder}/README.md`, `docs/migration-playbook.md`
+- `lib/references/{check-placement,config-cascade,ecosystem-resolution-overview,enforcement-ladder}.md`, `docs/migration-playbook.md`
 - `plugins/toolchain/{README.md,reference/resolution-ladder.md}`, `plugins/code-metrics/reference/config.md`, `plugins/verification/skills/confirm/context/stage1-mechanical.md`

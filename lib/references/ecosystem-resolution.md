@@ -1,5 +1,5 @@
 ---
-ecosystem-resolution: 1.4.0
+ecosystem-resolution: 1.4.1
 ---
 
 # Ecosystem resolution
@@ -75,6 +75,6 @@ logs each command it runs as assumed with its source, and reports a tie as unres
 
 ## Named readers
 
-Bundled into ecosystem-aware plugins (`scripts/plugin-bundles.d/contracts.txt`) alongside `lib/ecosystem-org-record.sh` (`scripts/plugin-bundle-parts.txt`).
+Bundled into ecosystem-aware plugins (`scripts/plugin-bundles.d/contracts.txt`) alongside `lib/ecosystem-org-record.sh` (`scripts/plugin-bundles.d/lib-shell.txt`); a new carrier registers a row in both `contracts.txt` and `lib-shell.txt`.
 
 Bundled plugins (19): `actionlint`, `bash-format`, `code-metrics`, `code-tidying`, `discovery`, `go-format`, `harness-config`, `implementation`, `improvement`, `javascript-format`, `markdown-format`, `mutation-testing`, `powershell-format`, `prototype`, `python-format`, `spelling`, `testing`, `toolchain`, `verification`.

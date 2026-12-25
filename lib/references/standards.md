@@ -1,5 +1,5 @@
 ---
-standards-contract: 2.0.7
+standards-contract: 2.0.8
 ---
 
 # Standards Convention
@@ -11,7 +11,7 @@ to SRP-organized standards files; planning-stage and review-stage skills
 resolve through the same index, so work is built to the criteria it will
 be reviewed against.
 
-This README is the source of truth for the index schema, layers, precedence,
+This file (`lib/references/standards.md`) is the source of truth for the index schema, layers, precedence,
 resolution ladder, setup and migration (`CHANGELOG.md` holds version history,
 `examples/` holds one worked index, and `schemas/standards/standards.schema.json`
 defines the tracked concern file's shape). Consuming plugins carry a synced binding
@@ -79,7 +79,7 @@ in the index itself. A short scope preamble is allowed.
 
 ```markdown
 ---
-standards-contract: 2.0.7
+standards-contract: 2.0.8
 ---
 
 # Standards index

@@ -4,9 +4,9 @@ A versioned, marketplace-wide contract for how a skill finds a consuming reposit
 framework, tool, library and command choices. A generic skill reads those choices from the
 repository it works in; it ships none of its own.
 
-This directory is the source of truth: this README (run kinds, recording, the record table,
-carriers, versioning) and [`generic-resolution.md`](ecosystem-resolution.md) (the seven-step text a
-carrier plugin holds as a generated copy).
+`lib/references/ecosystem-resolution-overview.md` (this file: run kinds, recording, the record table,
+carriers, versioning) and [`lib/references/ecosystem-resolution.md`](ecosystem-resolution.md) (the
+seven-step text a carrier plugin holds as an assembled copy) are the source of truth.
 
 ## Scope
 
@@ -65,7 +65,7 @@ An unattended run keeps the limits in the generic text's "Unattended limits" sec
 
 ## Resolution procedure
 
-The procedure is the seven steps in [`generic-resolution.md`](ecosystem-resolution.md): decide the
+The procedure is the seven steps in [`ecosystem-resolution.md`](ecosystem-resolution.md): decide the
 run kind, read the record, read what the repository states, infer from its files, ask (attended
 only), record (attended only), and report what stays unresolved. A skill that follows it cites its
 plugin's copy and never restates the steps: separate copies written per skill drift apart, as the
@@ -97,17 +97,17 @@ request.
 
 ## Carrier rule
 
-A carrier is a plugin holding a generated copy of a contract text; here, of `generic-resolution.md`.
+A carrier is a plugin holding an assembled copy of a contract text; here, of `ecosystem-resolution.md`.
 
 - A plugin is a carrier only while one of its skills still takes a language-specific step after
   its cut. It joins or leaves in the pull request that changes that fact.
-- `scripts/plugin-bundles.txt` lists each copy, and `scripts/assemble-plugins.sh` writes it into the
+- `scripts/plugin-bundles.d/contracts.txt` lists each copy (and `scripts/plugin-bundles.d/lib-shell.txt` lists its companion `lib/ecosystem-org-record.sh`), and `scripts/assemble-plugins.sh` writes them into the
   assembled plugin. No copy is committed.
-- A carrier's skill cites its own copy. It never cites this README or the canonical file by path.
+- A carrier's skill cites its own copy. It never cites this overview or the canonical file by path.
 
 ## Versioning
 
-The contract version is the `ecosystem-resolution` key in `generic-resolution.md`'s frontmatter,
+The contract version is the `ecosystem-resolution` key in `ecosystem-resolution.md`'s frontmatter,
 so every copy states which version it carries. Git history records each change.
 
 - A wording change: patch.
@@ -116,7 +116,7 @@ so every copy states which version it carries. Git history records each change.
   counts as unattended, reading the record before any inference, writing a record only on
   acceptance, and shipping no bundled choice.
 
-A change to `generic-resolution.md` reaches each carrier at the next release, which assembles the
+A change to `ecosystem-resolution.md` reaches each carrier at the next release, which assembles the
 copies and raises the version of every carrier whose files changed.
 
 ## Named readers

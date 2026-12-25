@@ -1,5 +1,5 @@
 ---
-enforcement-ladder: 3.5.1
+enforcement-ladder: 3.5.2
 ---
 
 # Enforcement ladder

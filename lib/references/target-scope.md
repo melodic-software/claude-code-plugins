@@ -143,6 +143,4 @@ same spot. Edit this file, never a copy, then rerun the script.
 
 ## Named readers
 
-Bundled into multi-repo skills (`scripts/plugin-bundles.d/contracts.txt`) and cited by `lib/references/candidate-handoff.md`.
-
-Bundled plugins (20): `ai-slop`, `architecture`, `attribution`, `bugs`, `code-metrics`, `code-tidying`, `codebase-health`, `coupling`, `discipline`, `docs-hygiene`, `docs-naming`, `harness-config`, `harness-memory`, `improvement`, `instruction-placement`, `mutation-testing`, `overengineering`, `repo-hygiene`, `testing`, `work-items`.
+Bundled into multi-repo skills via `scripts/plugin-bundles.d/contracts.txt` (the adopter roster) and cited by `lib/references/candidate-handoff.md`.

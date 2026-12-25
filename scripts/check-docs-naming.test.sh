@@ -16,7 +16,7 @@ mk_repo() {
   mkdir -p "$dir/docs/contracts/example" "$dir/docs/adr"
   printf 'seed\n' >"$dir/docs/README.md"
   printf 'seed\n' >"$dir/docs/plugin-philosophy.md"
-  printf 'seed\n' >"$dir/lib/references/standards.md"
+  printf 'seed\n' >"$dir/docs/contracts/example/README.md"
   printf 'seed\n' >"$dir/docs/adr/0001-first.md"
   git_test_config "$dir" add -A >/dev/null
   git_test_config "$dir" commit -qm base

@@ -405,5 +405,5 @@ per cycle.
 ## Named readers
 
 - `scripts/check-silent-skips.sh`, `docs/conformance-dimensions.md`
-- `lib/references/hook-config-delivery.md`, `docs/contracts/{liveness-assertion,mod-authoring,on-demand-dependencies}/README.md`
+- `lib/references/{hook-config-delivery,liveness-assertion,mod-authoring,on-demand-dependencies}.md`
 - `plugins/user-interface/reference/types/mods.md`
