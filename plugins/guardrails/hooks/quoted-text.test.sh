@@ -313,5 +313,9 @@ judge 2 'refused: git am patch adding lefthook-local.yml security skip' $'cat > 
 judge 2 'refused: yq -i --from-file writing lefthook-local.yml security skip' $'cat > e.yq <<\'E\'\n.exclude_tags = ["security"]\nE\nyq -i --from-file e.yq lefthook-local.yml'
 many_hd=$(for ((i = 0; i < 40; i++)); do printf "cat > a%d.md <<'E'\nok\nE\n" "$i"; done)
 judge 2 'refused: over-cap heredoc burst followed by blocked command' "${many_hd}git push --force"
+judge 2 'refused: JS regex ending with escaped slash hiding reassignment after //' $'node - <<\'E\'\nlet p = "build";\n/https?:\\/\\//.test("https://example.com"); p = "/etc";\nrequire("fs").rmSync(p, {recursive:true});\nE'
+judge 2 'refused: JS regex with /* hiding reassignment' $'node - <<\'E\'\nlet p = "build";\n/a\\/*b/.test("a"); p = "/etc"; /* */\nrequire("fs").rmSync(p, {recursive:true});\nE'
+judge 2 'refused: JS regex with quote hiding reassignment' $'node - <<\'E\'\nlet p = "build";\n/"/.test("x"); p = "/etc"; // "\nrequire("fs").rmSync(p, {recursive:true});\nE'
+judge 2 'refused: JS arrow followed by multiline method on same line shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build";\nconst o = { a: () => 1, wipe(\n  x, d\n) { fs.rmSync(d, { recursive: true }); } };\no.wipe(1, "/");\nE'
 
 report

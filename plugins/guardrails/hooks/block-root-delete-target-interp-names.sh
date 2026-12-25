@@ -274,6 +274,21 @@ rdt_ix_ascii_only() {
   [[ ! "$1" =~ $re ]]
 }
 
+# shellcheck disable=SC2154 # false-positive: lang, ix_cm, ix_v belong to rdt_ix_code
+rdt_ix_js_regex_safe() {
+  [[ "$lang" == js ]] || return 0
+  local is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" dyn="$2" js_with="$3" m="$4" sv
+  if [[ -n "${ix_cm-}" && ("$ix_cm" =~ $is || "$ix_cm" =~ $dyn || "$ix_cm" =~ $js_with || "$ix_cm" == *'\u'*) ]]; then
+    return 1
+  fi
+  if [[ "$m" == *'/'* ]]; then
+    for sv in ${ix_v[@]+"${ix_v[@]}"}; do
+      [[ ! "$sv" =~ $is && ! "$sv" =~ $dyn && ! "$sv" =~ $js_with && "$sv" != *'\u'* ]] || return 1
+    done
+  fi
+  return 0
+}
+
 rdt_ix_helper_safe() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
   local _hm="${ix_m//re.compile(/}" bs="\\" h raw_line rest line req_re imp_re py_imp_re def_re as_re asg_re
@@ -291,6 +306,7 @@ rdt_ix_helper_safe() {
   [[ "$lang" != py || ! "$_hm" =~ $py_star ]] || return 1
   for h in "$@"; do
     ! rdt_ix_hole_binds "$h" "$dyn" || return 1
+    rdt_ix_js_regex_safe "$h" "$dyn" "$js_with" "$_hm" || return 1
     def_re="(^|[^A-Za-z0-9_\$.])(def|class|function)[[:space:]]+\\*?${h}([^A-Za-z0-9_\$]|$)"
     as_re="(^|[^A-Za-z0-9_\$.])as[[:space:]]+${h}([^A-Za-z0-9_\$]|$)"
     [[ ! "$_hm" =~ $def_re && ! "$_hm" =~ $as_re ]] || return 1
@@ -363,6 +379,7 @@ rdt_ix_bound() {
   [[ "$lang" != js || (! "$_m" =~ $js_with && "$_m" != *'\u'*) ]] || return 1
   [[ "$lang" != py || ! "$_m" =~ $py_star ]] || return 1
   ! rdt_ix_hole_binds "$1" "$dyn" || return 1
+  rdt_ix_js_regex_safe "$1" "$dyn" "$js_with" "$_m" || return 1
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
   word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|case|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"
@@ -423,6 +440,9 @@ rdt_ix_bound() {
       elif [[ "$lang" == js && "$line" == *'=>'* ]]; then
         _arr="${line%=>*}"
         [[ ! "$_arr" =~ $is ]] || return 1
+        _po="${line//[^(]/}"
+        _pc="${line//[^)]/}"
+        ((${#_po} <= ${#_pc})) || return 1
       elif [[ "$lang" == js && "$_m" == *'=>'* && "$line" =~ $js_arrow_start ]]; then
         _po="${line//[^(]/}"
         _pc="${line//[^)]/}"
