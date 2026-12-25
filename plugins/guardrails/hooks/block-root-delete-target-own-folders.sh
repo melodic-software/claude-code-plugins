@@ -132,14 +132,26 @@ rdt_safe_prior_words() {
   done
   (($#)) || return 0
   case "$1" in
-    cd | pushd | popd | mkdir | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm | grep | sort | uniq | head | tail) return 0 ;;
+    cd | pushd | popd | mkdir | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm | grep | uniq | head | tail) return 0 ;;
+    sort)
+      shift
+      for w in "$@"; do
+        case "$w" in
+          --) break ;;
+          --co*) return 1 ;;
+          *) ;;
+        esac
+      done
+      return 0
+      ;;
     cp)
       shift
       for w in "$@"; do
         case "$w" in
           --) break ;;
-          --archive | --backup | --backup=* | --suffix | --suffix=* | --no-dereference | --symbolic-link | --link | --recursive | --preserve | --preserve=*) return 1 ;;
-          -?*) [[ "$w" != --* && "$w" == *[abPdslrRS]* ]] && return 1 ;;
+          --force | --interactive | --no-clobber | --update | --verbose | --dereference | --parents | --no-target-directory | --target-directory | --target-directory=*) ;;
+          --*) return 1 ;;
+          -?*) [[ "$w" =~ ^-[finuvHLTt]+$ ]] || return 1 ;;
           *) ;;
         esac
       done
@@ -295,7 +307,7 @@ rdt_mi_seg() {
 
 # shellcheck disable=SC2154 # false-positive: COMMAND and HOOK_* are set by block-root-delete-target.sh / hook-bash-parse.sh
 rdt_may_move_in() {
-  local _rdt_mi_bad=0 _rdt_mi_last_del=-1 _rdt_mi_check_all=0 __mi_i __mi_after_unsafe=0 __mi_rc=0
+  local _rdt_mi_bad=0 _rdt_mi_last_del=-1 _rdt_mi_check_all=0 __mi_i __mi_after_unsafe=0 __mi_has_other=0 __mi_rc=0
   local -a _rdt_mi_safe=() _rdt_mi_del=()
   local -a __mi_wq=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   local -a __mi_rop=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
@@ -324,11 +336,22 @@ rdt_may_move_in() {
       ((_rdt_mi_safe[__mi_i])) || return 0
     fi
     ((_rdt_mi_safe[__mi_i])) || __mi_after_unsafe=1
+    ((_rdt_mi_safe[__mi_i] || _rdt_mi_del[__mi_i])) || __mi_has_other=1
   done
   if ((__mi_after_unsafe)); then
-    local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)([[:space:]]|\()|\([[:space:]]*\)'
+    local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap|coproc)([[:space:]]|\()|\([[:space:]]*\)'
+    local amp="${COMMAND//&&/ }"
+    amp="${amp//&>>/ }"
+    amp="${amp//&>/ }"
+    amp="${amp//>&/ }"
+    amp="${amp//<&/ }"
     [[ ! "$COMMAND" =~ $again && "$COMMAND" != *'`'* && "$COMMAND" != *'<('* && "$COMMAND" != *'>('* ]] || return 0
     [[ "$COMMAND" != *'<<'* || "$COMMAND" != *'$('* ]] || return 0
+    [[ "$amp" != *'&'* ]] || return 0
+    if ((__mi_has_other)); then
+      amp="${amp//||/ }"
+      [[ "$amp" != *'|'* ]] || return 0
+    fi
   fi
   return 1
 }

@@ -142,6 +142,12 @@ a move by git before the delete|cd ../other && git -C . mv src/a lib/a && rm -rf
 a link before the delete|ln -s src/a ../other/build/o && rm -rf ../other/build/o/
 a symlink-preserving cp before the delete|cp -a src/a ../other/later && rm -rf ../other/later/sub
 a backup-producing cp before deleting the backup|cp --backup=simple --suffix=.bak src/a ../other/important; rm -rf ../other/important.bak
+an abbreviated --backu cp before deleting the backup|cp --backu=simple src/a ../other/important; rm -rf ../other/important~
+an abbreviated --arch cp before the delete|cp --arch src/a ../other/later && rm -rf ../other/later/sub
+a sort --compress-program helper before the delete|sort --compress-program=./mv.sh src/a; rm -rf ../other/build/o
+a background delete racing with a later mv|{ cat /tmp/gate; rm -rf ../other/build/o; } & mv src/a ../other/build/o/; wait
+a piped delete racing with a later mv|{ cat /tmp/gate; rm -rf ../other/build/o; } | mv src/a ../other/build/o/
+a coproc delete racing with a later mv|coproc { cat /tmp/gate; rm -rf ../other/build/o; }; mv src/a ../other/build/o/
 a short-flag backup cp before deleting the backup|cp -b src/a ../other/important; rm -rf ../other/important~
 a setsid rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; setsid rm -rf ../other/build/o
 an ionice rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; ionice -c 3 rm -rf ../other/build/o
