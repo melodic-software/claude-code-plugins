@@ -82,7 +82,6 @@ command -v jq >/dev/null 2>&1 || {
   exit 0
 }
 
-# --- 1. Clock helpers ---
 now_val="$(candidate_handoff_now_ms)"
 if [[ "$now_val" =~ ^[0-9]+$ && "$now_val" -ge 1000000000000 ]]; then
   pass "candidate_handoff_now_ms returns epoch milliseconds"
@@ -98,7 +97,6 @@ fi
 clamped_val="$(candidate_handoff_elapsed_ms "$((now_val + 60000))")"
 assert_eq "candidate_handoff_elapsed_ms clamps future start to 0" "0" "$clamped_val"
 
-# --- 2. No local repository-identity function in the 6 listed scripts ---
 LISTED_SCRIPTS=(
   "plugins/harness-memory/skills/audit/scripts/lib/handoff.sh"
   "plugins/harness-ops/skills/observability/otel/handoff.sh"
@@ -112,7 +110,6 @@ for rel in "${LISTED_SCRIPTS[@]}"; do
   assert_eq "no local repo_identity function in $rel" "" "$hits"
 done
 
-# --- 3. Table test: https, ssh, scp-style, git://, local-path, missing ---
 FIXTURE="$TMP/fixture-repo"
 mkdir -p "$FIXTURE/docs"
 printf '# Guide\n\nPlain prose for handoff identity testing.\n' >"$FIXTURE/docs/guide.md"
@@ -125,7 +122,6 @@ git -C "$FIXTURE" commit -q -m init
 
 FIXTURE_ABS="$(cd "$FIXTURE" && pwd -P)"
 
-# Unit edge cases for credentials and unrecognized remotes
 for row in \
   "cred-https|https://user:s3cret@github.com/acme/widgets.git|acme/widgets" \
   "cred-ftp|ftp://user:s3cret@host.example/acme/widgets|acme/widgets" \
@@ -193,7 +189,6 @@ for row in "${TABLE_CASES[@]}"; do
   done
 done
 
-# --- 4. Control bytes in summary and path yield valid JSON & schema-valid envelopes ---
 CTRL_ALL=$'\x01\x02\x07\x08\x0b\x0c\x1b\x1f'
 CTRL_SUMMARY="summary with controls ${CTRL_ALL} tab"$'\t'"cr"$'\r'"nl"$'\n'"quote \" and slash \\"
 CTRL_PATH="docs/ctrl-${CTRL_ALL}-tab"$'\t'"file.md"
@@ -207,17 +202,17 @@ escaped_path="$(candidate_handoff_json_escape "$CTRL_PATH")"
 decoded_path="$(printf '"%s"' "$escaped_path" | jq -r . 2>/dev/null || printf '__PARSE_ERR__')"
 assert_eq "json_escape round-trips all control bytes in path" "$CTRL_PATH" "$decoded_path"
 
-cand_direct="$(printf '{"id":"%s","dimension":"control-check","summary":"%s","locations":[{"path":"%s"}],"evidence":"%s","rung":3,"confidence":"medium-low","size_hint":"S","human_gated":false}' \
+cand_direct="$(printf '{"id":"%s","dimension":"control-check","summary":"%s","locations":[{"path":"%s"}],"evidence":"%s","rung":3,"confidence":"%s","size_hint":"S","human_gated":false}' \
   "$(candidate_handoff_json_escape "control-check:$CTRL_PATH")" \
   "$escaped_summary" \
   "$escaped_path" \
-  "$(candidate_handoff_json_escape "$CTRL_EVIDENCE")")"
+  "$(candidate_handoff_json_escape "$CTRL_EVIDENCE")" \
+  "medium-low")"
 env_direct="$(candidate_handoff_envelope "test-plugin" "audit" "scripts/detect.sh" "acme/widgets" "ok" "$cand_direct" "")"
 validate_envelope "direct envelope with control bytes in summary and path" "$env_direct"
 assert_eq "direct envelope preserves decoded summary" "$CTRL_SUMMARY" "$(jq -r '.candidates[0].summary' <<<"$env_direct")"
 assert_eq "direct envelope preserves decoded path" "$CTRL_PATH" "$(jq -r '.candidates[0].locations[0].path' <<<"$env_direct")"
 
-# Exercise harness-memory's handoff.sh wrapper with control bytes in summary and path
 env_hm="$(
   # shellcheck source=plugins/harness-memory/skills/audit/scripts/lib/handoff.sh
   source "$PLUGINS/harness-memory/skills/audit/scripts/lib/handoff.sh"
@@ -228,7 +223,6 @@ validate_envelope "harness-memory handoff.sh envelope with control bytes" "$env_
 assert_eq "harness-memory envelope preserves decoded summary" "$CTRL_SUMMARY" "$(jq -r '.candidates[0].summary' <<<"$env_hm")"
 assert_eq "harness-memory envelope preserves decoded path" "$CTRL_PATH" "$(jq -r '.candidates[0].locations[0].path' <<<"$env_hm")"
 
-# Exercise harness-ops's handoff.sh wrapper with control bytes in gap surface and detail
 env_ho="$(
   # shellcheck source=plugins/harness-ops/skills/observability/otel/handoff.sh
   source "$PLUGINS/harness-ops/skills/observability/otel/handoff.sh"

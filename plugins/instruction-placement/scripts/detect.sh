@@ -315,8 +315,11 @@ emit_identity() {
 emit_envelope() {
   ((${#FILES[@]} > 0)) || gap_row no-markdown . "no markdown file was left to sweep under the read root"
   local candidates status
-  candidates="$(LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3n "$ROWS" | LC_ALL=C awk -F'\t' -f "$SCRIPT_DIR/envelope-json.awk")"
-  if [[ -z "$GAPS_CSV" ]]; then
+  if ! candidates="$(LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3n "$ROWS" | LC_ALL=C awk -F'\t' -f "$SCRIPT_DIR/envelope-json.awk")"; then
+    candidates=""
+    gap_row extraction-failed "$SCRIPT_DIR/envelope-json.awk" "candidate extraction failed; envelope-json.awk could not run"
+    status="gap"
+  elif [[ -z "$GAPS_CSV" ]]; then
     status="ok"
   elif ((${#FILES[@]} == 0)); then
     status="gap"

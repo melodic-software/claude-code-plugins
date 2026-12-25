@@ -74,7 +74,7 @@ does not list, except `metrics`, which is open.
 | `gaps[]` | What the run could not see. |
 
 `repo` is derived from `git -C <read-root> remote get-url origin` after stripping a trailing `/`
-and `.git`, in this order (implemented once in `lib/candidate-handoff.sh`):
+and `.git`, in this order (shared across shell producers via `lib/candidate-handoff.sh`):
 
 1. **Any URL with a scheme and a non-empty path** (`<scheme>://<authority>/<path>`, covering
    `http`, `https`, `ssh`, `git://`, `ftp://`, and any other RFC 3986 scheme): use `<path>` after
