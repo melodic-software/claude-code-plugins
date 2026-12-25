@@ -131,11 +131,10 @@ it as a label: no lane copies a status label into the field, so a status label p
 | human-gated role (default `needs-human`) | `needs-human` |
 | `needs-reporter-info`, `needs-owner-decision`, `needs-spec` | the same name |
 
-Write the value as "Setting or lifting a status or hold" in that section does: `"$TRACKER" get-field-options --field
-"Work status"` for `field_id` and the option's id, then `"$TRACKER" set-fields <id> --field
-<field_id>=<option_id>`, right before the outcome's label edit. Work status holds one value, so an
+Write the value as "Setting or lifting a status or hold" in that section does:
+`"$TRACKER" set-status <id> <value>`, right before the outcome's label edit. Work status holds one value, so an
 outcome that names two writes the one it ends in: the decision-defaulted exit and the multi-surface
-stub write `agent-ready`. A `null` `field_id`, a missing option or a failed write stops the outcome
+stub write `agent-ready`. A non-zero exit (`5` for a missing option) stops the outcome
 with no label change, reported, and the item stays raw for the next pass, since step 3 wrote no
 value. The rules above that
 gate the autonomous-eligible role label (a trusted author, the pairing ban, the work-loop sweep's
