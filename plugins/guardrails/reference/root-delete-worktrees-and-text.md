@@ -48,12 +48,14 @@ names that start with `claude` stay refused.
 
 ## `find` with a name
 
-`find <folder> -name <name>` with `-delete`, `-exec rm` or `xargs rm` is judged by what it selects,
+`find <folder> -name <name>` with `-delete`, `-exec rm`, or `-print0 | xargs -0 rm` is judged by what it selects,
 when every way to the delete needs the name. The delete passes in a folder where a delete of the
 content would pass, even when the folder holds a `.git`. It stays refused when the name can match
 `.git`, a folder that git keeps in it (`hooks`, `objects`, `refs` and others) or the start folder,
-and when it selects anything in a `.git` below the start folder, such as a branch of that name, or
-in a `.work/reaped` recovery store there.
+when a piped delete omits NUL delimiters (`-print0` and `xargs -0`), when a file-writing action
+(`-fprint`, `-fprintf`, `-fls`) or an unquoted brace or expansion is present, and when it selects
+anything in a `.git` below the start folder, such as a branch of that name, or in a `.work/reaped`
+recovery store there.
 Directly in `/tmp` or `/var/tmp`, `-maxdepth 1 -name 'x*'` is judged like `rm -rf /tmp/x*`.
 
 ## Backticks in a Python or Node program

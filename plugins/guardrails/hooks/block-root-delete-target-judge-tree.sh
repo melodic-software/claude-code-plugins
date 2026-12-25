@@ -290,6 +290,18 @@ rdt_allowed() {
   rdt_cache_folder "$1" || rdt_own_worktree "${targets[k]}" "${tw[k]}" "$1"
 }
 
+rdt_added_holds_wt() {
+  local aw ar
+  local -a RDT_WT=() RDT_WT_GD=()
+  rdt_worktrees "$1"
+  for aw in ${RDT_WT[@]+"${RDT_WT[@]}"}; do
+    rdt_resolve_all "$aw"
+    ar="${RDT_RES[$aw]}"
+    rdt_within "$ar" "$2" && return 0
+  done
+  return 1
+}
+
 # shellcheck disable=SC2034 # false-positive: RDT_WHY is read by messages.sh
 rdt_own_worktree() {
   local t="$1" i d w="" gd="" h line spec rc=0 whose="this repository"
@@ -308,6 +320,10 @@ rdt_own_worktree() {
       return
     fi
     rdt_repository_to w gd "$t" && [[ -n "$w" ]] || return 1
+    if rdt_added_holds_wt "$w" "$t"; then
+      RDT_WHY=", which holds a registered worktree of $whose"
+      return 1
+    fi
   fi
   ! rdt_root_like "$w" || return 1
   if [[ -n "$RDT_HOME" ]]; then

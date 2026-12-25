@@ -29,7 +29,9 @@ RDT_FOUND=.found-by-name
 RDT_FIND_NAME=
 RDT_FIND_PATS=()
 RDT_FIND_SW=()
+RDT_FIND_RAW=()
 RDT_FIND_SQ=()
+RDT_FIND_Z=0
 RDT_RU_CMDS=()
 RDT_RU_ARGV=()
 RDT_RU_QUOTED=()
@@ -117,6 +119,7 @@ rdt_init_state() {
   RDT_WMAP=()
   RDT_TREE=()
   RDT_FW=()
+  RDT_FRAW=()
   RDT_FQ=()
   RDT_FSRC=()
   rdt_seg_feed=none

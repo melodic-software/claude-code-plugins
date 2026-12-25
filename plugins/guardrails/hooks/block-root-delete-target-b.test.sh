@@ -590,7 +590,8 @@ expect_both 'pipe: a find of the scratchpad itself blocks' 2 \
 rdt_ar 'pipe: unset key, a find under the root blocks' 2 "find '$RDT_AR/child' -type f | xargs rm -rf"
 rdt_ar 'pipe: a find under the root allowed' 0 "find '$RDT_AR/child' -type f | xargs rm -rf" "$RDT_AR"
 rdt_ar 'pipe: a find of the root itself blocks' 2 "find '$RDT_AR' -name x | xargs rm -rf" "$RDT_AR"
-expect_both 'pipe: a find by name from the toplevel allowed' 0 "${RDT_CWD[@]}" --command "find . -name '*.pyc' | xargs rm -rf"
+expect_both 'pipe: a find by name from the toplevel with NUL delimiters allowed' 0 "${RDT_CWD[@]}" --command "find . -name '*.pyc' -print0 | xargs -0 rm -rf"
+expect_both 'pipe: a find by name from the toplevel without NUL delimiters blocks' 2 "${RDT_CWD[@]}" --command "find . -name '*.pyc' | xargs rm -rf"
 expect_both 'pipe: a find from the toplevel blocks' 2 "${RDT_CWD[@]}" --command 'find . -type d | xargs rm -rf'
 expect_both 'pipe: a find run from another directory is judged from there' 2 "${RDT_CWD[@]}" \
   --command 'find build -type f | env -C /opt xargs rm -rf'

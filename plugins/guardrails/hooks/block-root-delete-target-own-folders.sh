@@ -134,7 +134,9 @@ rdt_git_match_to() {
   local -a __gm_names=() __gm_parts=() __gm_stores=()
   printf -v "$1" ''
   [[ -d "$2" ]] || return 1
-  for __gm_p in ${RDT_FIND_PATS[@]+"${RDT_FIND_PATS[@]}"}; do __gm_names+=(${__gm_names[@]+-o} -iname "$__gm_p"); done
+  for __gm_p in ${RDT_FIND_PATS[@]+"${RDT_FIND_PATS[@]}"}; do
+    __gm_names+=(${__gm_names[@]+-o} -name "$__gm_p" -o -iname "$__gm_p")
+  done
   ((${#__gm_names[@]})) || return 1
   rdt_remaining_to __gm_left
   rdt_bounded_to __gm_list "$__gm_left" find "$2" \( -ipath '*/.git/*' \( "${__gm_names[@]}" \) -print -quit \) \
@@ -146,12 +148,16 @@ rdt_git_match_to() {
       ! rdt_reaped_store "$__gm_hit" || __gm_stores+=("$__gm_hit")
       continue
     fi
+    if [[ "${__gm_hit,,}" == */.git/* ]]; then
+      printf -v "$1" '%s' "$__gm_hit"
+      return 0
+    fi
     __gm_part="${__gm_hit#"$2"/}"
-    IFS=/ read -ra __gm_parts <<<"${__gm_part,,}"
+    IFS=/ read -ra __gm_parts <<<"$__gm_part"
     for __gm_part in "${__gm_parts[@]}"; do
       for __gm_p in "${RDT_FIND_PATS[@]}"; do
         # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
-        [[ "$__gm_part" == ${__gm_p,,} ]] || continue
+        [[ "$__gm_part" == $__gm_p || "${__gm_part,,}" == ${__gm_p,,} ]] || continue
         printf -v "$1" '%s' "$__gm_hit"
         return 0
       done

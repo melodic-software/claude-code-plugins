@@ -79,6 +79,18 @@ done <<'EOF'
 0|a name before a group with the delete|find . -name x \( -type f -delete -o -print \)
 0|a name with the errors discarded|find . -name x -delete 2>/dev/null
 2|a folder of git objects by name|find . -name ab -exec rm -rf {} +
+2|an uppercase-only pattern that selects HEAD|find . -name '[[:upper:]]*' -delete
+2|a negated lowercase pattern that selects HEAD|find . -name '[!a-z0-9.]*' -delete
+2|an unquoted brace expansion in a find name|find . -name {x,-o} -delete
+2|a find with -fprint targeting .git/config|find . -name '*.pyc' -fprint .git/config -delete
+2|a find with -fprintf targeting .git/config|find . -name '*.pyc' -fprintf .git/config '%p\n' -delete
+2|a piped find without NUL delimiters|find . -name 'cache*' \| xargs rm -rf
+2|a piped find with -print0 but xargs without -0|find . -name 'cache*' -print0 \| xargs rm -rf
+2|a piped find without -print0 but xargs with -0|find . -name 'cache*' \| xargs -0 rm -rf
+0|a piped find with -print0 through grep -z to xargs -0|find . -name '__pycache__' -print0 \| grep -zv keep \| xargs -0 rm -rf
+2|a piped find with -print0 through grep without -z to xargs -0|find . -name '__pycache__' -print0 \| grep -v keep \| xargs -0 rm -rf
+2|a piped find with -print0 through grep -ez (z is pattern, not -z) to xargs -0|find . -name '*.tmp' -print0 \| grep -ez \| xargs -0 rm -rf
+2|a piped find with -print0 into parallel -j10 (0 is job count, not -0)|find . -name '*.tmp' -print0 \| parallel -j10 rm -rf
 2|a branch by name|find . -name topic-one -exec rm -rf {} +
 2|a branch by a pattern in another letter case|find . -iname 'TOPIC-*' -delete
 2|a branch of a repository below the start folder|find nested -name topic-two -delete
@@ -137,6 +149,9 @@ rdt_added 'a cache variable that names the home folder' 2 'rm -rf ~/notes' "XDG_
 rdt_added 'a cache variable that names a folder outside HOME' 2 "rm -rf $RDT_AB/xdg/mine" "XDG_CACHE_HOME=$RDT_AB/xdg"
 rdt_added 'a cache variable that names a non-cache folder under HOME' 2 'rm -rf ~/Documents/mine' "XDG_CACHE_HOME=$RDT_AH/Documents"
 rdt_added 'a cache variable that names a cache folder under HOME' 0 'rm -rf ~/my-cache/mine' "XDG_CACHE_HOME=$RDT_AH/my-cache"
+
+rdt_git "$RDT_G/two" worktree add -q "$RDT_G/two/.work/nested-wt" -b nested-wt || exit 1
+rdt_added 'an ignored folder in an added repo that holds a registered worktree' 2 'rm -rf @/two/.work'
 
 rdt_repo "$RDT_G/partial" || exit 1
 printf '#!/usr/bin/env bash\necho ran >>"%s"\nexit 1\n' "$TEST_TMPDIR/ssh-ran" >"$TEST_TMPDIR/ssh"

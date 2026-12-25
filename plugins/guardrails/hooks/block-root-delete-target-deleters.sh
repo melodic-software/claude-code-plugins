@@ -37,17 +37,25 @@ rdt_outside_git_folder() {
   for name in .git hooks objects refs logs info worktrees modules branches lfs rebase-merge rebase-apply config HEAD index packed-refs description COMMIT_EDITMSG \
     . pack heads tags remotes origin main .work reaped {{0..9},{a..f}}{{0..9},{a..f}}; do
     # shellcheck disable=SC2053 # false-positive: the pattern of -name is meant to glob
-    [[ "${name,,}" != ${pattern,,} ]] || return 1
+    [[ "$name" != $pattern && "${name,,}" != ${pattern,,} ]] || return 1
   done
 }
 
-# shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS is read by rdt_git_match_to in own-folders.sh
+# shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS and RDT_FIND_Z are read by own-folders.sh and bash-feeds.sh
 rdt_find_by_name() {
-  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 deleter=0 start="$2" pattern
+  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 deleter=0 p0=0 nonz=0 start="$2" pattern
   local -a pats=()
   while [[ "$start" == ?*/ ]]; do start="${start%/}"; done
   start="${start##*/}"
   RDT_FIND_NAME=""
+  RDT_FIND_Z=0
+  for ((j = $1 + 1; j < n; j++)); do
+    case "${HOOK_SEG_WORD_QUOTED[j]:-0}" in
+      0) [[ "${words[j]}" == '{}' || "${words[j]}" != *['{$`']* ]] || return 1 ;;
+      1) [[ "${words[j]}" != *['$`']* ]] || return 1 ;;
+      *) ;;
+    esac
+  done
   for ((j = $1 + 1; j < n; j++)); do
     if ((! begun)); then
       case "${words[j]}" in
@@ -93,10 +101,12 @@ rdt_find_by_name() {
           pats+=("$pattern")
         fi
         ;;
-      -delete | -print | -print0 | -ls | -exec | -execdir | -ok | -okdir | -printf | -fprint | -fprint0 | -fls | -fprintf)
+      -delete | -print | -print0 | -ls | -exec | -execdir | -ok | -okdir | -printf)
         ((named || outer_named)) || return 1
         acted=1
         case "${words[j]}" in
+          -print0) p0=1 ;;
+          -print | -ls) nonz=1 ;;
           -exec* | -ok*)
             [[ ! "${words[j + 1]-}" =~ (^|/)(rm|rmdir|unlink)(\.exe)?$ ]] || deleter=1
             for ((j += 2; j < n; j++)); do
@@ -106,8 +116,10 @@ rdt_find_by_name() {
             done
             deleter=0
             ;;
-          -printf | -fprint | -fprint0 | -fls) j=$((j + 1)) ;;
-          -fprintf) j=$((j + 2)) ;;
+          -printf)
+            nonz=1
+            j=$((j + 1))
+            ;;
           *) ;;
         esac
         ;;
@@ -123,15 +135,17 @@ rdt_find_by_name() {
     not=0
   done
   ((depth == 0 && (acted || (named && every)))) || return 1
+  ((p0 && ! nonz)) && RDT_FIND_Z=1
   RDT_FIND_PATS+=(${pats[@]+"${pats[@]}"})
 }
 
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_OUT is read by rdt_feed_class
 rdt_find_scan() {
-  local k w c key del=0 files0=0 follow=0
+  local k w raw c key del=0 files0=0 follow=0
   local -a sw=() sq=()
   local -A seen=()
   RDT_FIND_OUT=1
+  RDT_FIND_Z=0
   for ((k = $1 + 1; k < n; k++)); do
     case "${words[k]}" in
       -delete) del=1 ;;
@@ -203,10 +217,12 @@ rdt_find_scan() {
   rdt_find_roots
 
   RDT_FIND_SW=()
+  RDT_FIND_RAW=()
   RDT_FIND_SQ=()
   for ((k = 0; k < ${#sw[@]}; k++)); do
     w="${sw[k]}"
     ((follow)) && [[ -n "$w" && "$w" != */ ]] && w+=/
+    raw="$w"
     # shellcheck disable=SC1083 # false-positive: the brace is a literal in a bracket pattern
     if ((! follow && ! files0)) && [[ -n "$w" && "$w" != *[\$\`*?[{]* ]] && ! rdt_is_root "$w" && rdt_find_by_name "$1" "$w"; then # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
       if [[ "${w%/}" =~ ^(/var)?/tmp$ && " ${words[*]} " == *' -maxdepth 1 '* && "$RDT_FIND_NAME" =~ ^[A-Za-z0-9._*?-]+$ ]]; then
@@ -219,6 +235,7 @@ rdt_find_scan() {
     [[ -n "${seen[$key]+x}" ]] && continue
     seen[$key]=1
     RDT_FIND_SW+=("$w")
+    RDT_FIND_RAW+=("$raw")
     RDT_FIND_SQ+=("${sq[k]}")
   done
   return 0
