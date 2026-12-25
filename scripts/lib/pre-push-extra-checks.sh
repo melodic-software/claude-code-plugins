@@ -3,6 +3,7 @@
 PRE_PUSH_SYNC_MANIFEST_REPO="${PRE_PUSH_SYNC_MANIFEST_REPO:-melodic-software/claude-code-plugins}"
 PRE_PUSH_SYNC_DEST_INDEX="${PRE_PUSH_SYNC_DEST_INDEX:-distribution/dest-paths.json}"
 PRE_PUSH_SHELL_PORTABILITY_MAX_LINES="${PRE_PUSH_SHELL_PORTABILITY_MAX_LINES:-1500}"
+PRE_PUSH_VOCABULARY_MAX_LINES="${PRE_PUSH_VOCABULARY_MAX_LINES:-10000}"
 
 pre_push_extra::is_vocab_candidate() {
   local p="$1" base="${1##*/}"
@@ -35,14 +36,23 @@ pre_push_extra::is_portability_candidate() {
   esac
 }
 
-pre_push_extra::within_portability_line_cap() {
-  local cap="$PRE_PUSH_SHELL_PORTABILITY_MAX_LINES" total=0
+pre_push_extra::within_line_cap() {
+  local cap="$1" fallback="$2" total=0
+  shift 2
   (($# > 0)) || return 1
-  [[ "$cap" =~ ^[0-9]+$ ]] || cap=1500
+  [[ "$cap" =~ ^[0-9]+$ ]] || cap="$fallback"
   cap=$((10#$cap))
   ((cap == 0)) && return 0
   total="$(wc -l -- "$@" 2>/dev/null | awk 'END { print $1 + 0 }')"
   ((total <= cap))
+}
+
+pre_push_extra::within_portability_line_cap() {
+  pre_push_extra::within_line_cap "$PRE_PUSH_SHELL_PORTABILITY_MAX_LINES" 1500 "$@"
+}
+
+pre_push_extra::within_vocabulary_line_cap() {
+  pre_push_extra::within_line_cap "$PRE_PUSH_VOCABULARY_MAX_LINES" 10000 "$@"
 }
 
 pre_push_extra::is_test_lane_trigger() {

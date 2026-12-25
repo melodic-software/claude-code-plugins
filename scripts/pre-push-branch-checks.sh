@@ -188,8 +188,6 @@ mark_checks() {
   esac
   if pre_push_extra::is_vocab_candidate "$p"; then
     changed_vocab+=("$p")
-    need["vocabulary"]=1
-    need_file_scoped=1
   fi
   if pre_push_extra::is_skill_size_trigger "$p"; then
     need["skill-size-ratchets"]=1
@@ -230,6 +228,10 @@ else
 fi
 [[ -z "$diff_file" ]] || rm -f "$diff_file"
 
+if ((${#changed_vocab[@]} > 0)) && pre_push_extra::within_vocabulary_line_cap "${changed_vocab[@]}"; then
+  need["vocabulary"]=1
+  need_file_scoped=1
+fi
 if ((${#changed_portability[@]} > 0)) && pre_push_extra::within_portability_line_cap "${changed_portability[@]}"; then
   need["shell-portability"]=1
   need_file_scoped=1
