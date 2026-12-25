@@ -80,10 +80,7 @@ function rulesOutLoss(resultsPath: string, afterValidity: string): boolean {
 
 export function runReadPass(
   env: ReadPassEnv = process.env,
-  execTool: (command: string, args: readonly string[]) => CommandOutput = (
-    command,
-    args,
-  ) => {
+  execTool: (command: string, args: readonly string[]) => CommandOutput = (command, args) => {
     const proc = spawnSync(command, args, { encoding: "utf8" });
     return { status: proc.status ?? 1, stdout: proc.stdout ?? "" };
   },

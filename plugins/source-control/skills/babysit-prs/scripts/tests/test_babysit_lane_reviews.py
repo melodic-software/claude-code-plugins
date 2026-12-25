@@ -32,10 +32,9 @@ PR = {
     "base": {"sha": BASE, "repo": {"private": False}},
 }
 FLOOR_ROWS = policy.floor_paths_in(
-    (
-        pathlib.Path(__file__).resolve().parents[6]
-        / "docs/conventions/pr-pipeline.yaml"
-    ).read_text(encoding="utf-8")
+    (pathlib.Path(__file__).resolve().parents[6] / "config/pr-pipeline.yaml").read_text(
+        encoding="utf-8"
+    )
 )
 CONFIG = policy.PipelineConfig(
     "c" * 40, "C2", "pr-merge", "agent-lanes[bot]", None, (), "c2-mechanical",
@@ -358,7 +357,7 @@ class EvidenceCommandReadsTheRisk(unittest.TestCase):
     ) -> dict[str, object]:
         spec = _CliSpec(**kwargs)
         argv = ["evidence", "--lane-reviews", "--repo", REPO, "--base-sha", BASE]
-        argv += ["--rung", spec.rung] if spec.rung is not None else []
+        argv += [] if spec.rung is None else ["--rung", spec.rung]
         with evidence_command(
             evidence,
             (risk, spec.person, spec.whole) if risk else None,

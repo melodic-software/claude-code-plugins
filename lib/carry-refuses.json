@@ -4,6 +4,7 @@
   ".github/scripts/**",
   ".github/standards/**",
   "docs/conventions/pr-pipeline/**",
+  "schemas/pr-pipeline/**",
   "scripts/**",
   "lib/**",
   "plugins/source-control/skills/babysit-prs/scripts/**",

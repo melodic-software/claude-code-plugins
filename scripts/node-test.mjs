@@ -7,11 +7,16 @@ import { fileURLToPath } from "node:url";
 export const MAX_CONCURRENCY = 4;
 
 export function concurrencyArgs(args, cores = availableParallelism()) {
-  const given = args.findLast((a) => a === "--test-concurrency" || a.startsWith("--test-concurrency="));
-  if (given === undefined) return [`--test-concurrency=${Math.min(MAX_CONCURRENCY, Math.max(1, cores - 1))}`];
+  const given = args.findLast(
+    (a) => a === "--test-concurrency" || a.startsWith("--test-concurrency="),
+  );
+  if (given === undefined)
+    return [`--test-concurrency=${Math.min(MAX_CONCURRENCY, Math.max(1, cores - 1))}`];
   const value = given.slice("--test-concurrency=".length);
   if (/^[1-9]\d*$/.test(value) && Number(value) <= MAX_CONCURRENCY) return [];
-  throw new Error(`node-test: ${given} is refused; pass --test-concurrency=N with N from 1 to ${MAX_CONCURRENCY}.`);
+  throw new Error(
+    `node-test: ${given} is refused; pass --test-concurrency=N with N from 1 to ${MAX_CONCURRENCY}.`,
+  );
 }
 
 export function main(args) {

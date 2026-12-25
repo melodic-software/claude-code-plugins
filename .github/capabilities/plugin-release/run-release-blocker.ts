@@ -13,8 +13,8 @@ import type { GitHubClient } from "../merge-queue/github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "../merge-queue/github-queue-reader.ts";
 import {
   RELEASE_BLOCKER_DEDUPE_KEY,
-  STALE_RELEASE_PR_DEDUPE_KEY,
   renderCircuitBreakerStateMarker,
+  STALE_RELEASE_PR_DEDUPE_KEY,
 } from "./run-circuit-breaker.ts";
 
 export interface TripBlockerPayload {
@@ -73,7 +73,11 @@ export function parseTripPayload(rawJson: string): TripBlockerPayload {
   if (!parsed || typeof parsed !== "object") {
     throw new Error("TRIP_JSON must be a JSON object");
   }
-  if (typeof parsed.prNumber !== "number" || !Number.isSafeInteger(parsed.prNumber) || parsed.prNumber < 1) {
+  if (
+    typeof parsed.prNumber !== "number" ||
+    !Number.isSafeInteger(parsed.prNumber) ||
+    parsed.prNumber < 1
+  ) {
     throw new Error("TRIP_JSON.prNumber must be a positive integer");
   }
   return Object.freeze({
@@ -85,8 +89,7 @@ export function parseTripPayload(rawJson: string): TripBlockerPayload {
     repeatedFailingChecks: Object.freeze(
       Array.isArray(parsed.repeatedFailingChecks) ? parsed.repeatedFailingChecks.map(String) : [],
     ),
-    fileBlockerIssue:
-      typeof parsed.fileBlockerIssue === "boolean" ? parsed.fileBlockerIssue : true,
+    fileBlockerIssue: typeof parsed.fileBlockerIssue === "boolean" ? parsed.fileBlockerIssue : true,
     detail: String(parsed.detail ?? ""),
   });
 }
@@ -241,9 +244,8 @@ async function handleResolvedReleaseBlocker(
 function renderReleaseBlockerSummary(outcome: ReleaseBlockerCliOutcome): string {
   const lines = ["### Release Publish Plugins: Release Blocker", ""];
   if (outcome.mode === "tripped") {
-    const issueRef = outcome.publishResult.action === "disabled"
-      ? ""
-      : ` (#${outcome.publishResult.issueNumber})`;
+    const issueRef =
+      outcome.publishResult.action === "disabled" ? "" : ` (#${outcome.publishResult.issueNumber})`;
     lines.push(
       `- **Mode:** \`tripped\``,
       `- **Blocker issue:** ${outcome.publishResult.action}${issueRef}`,

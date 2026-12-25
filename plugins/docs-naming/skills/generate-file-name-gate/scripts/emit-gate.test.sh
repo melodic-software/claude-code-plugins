@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/source-control.yaml
+# test-scope: config/source-control.yaml
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/fixtures/tree/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_OPTION_FILE_NAMES

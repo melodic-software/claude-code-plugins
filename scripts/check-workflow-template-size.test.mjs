@@ -4,8 +4,16 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { before, describe, test } from "node:test";
+
 import { tempDir } from "../lib/test-tmp.mjs";
-import { calibrate, costOf, estimate, failLine, loadYaml, readConfig } from "./check-workflow-template-size.mjs";
+import {
+  calibrate,
+  costOf,
+  estimate,
+  failLine,
+  loadYaml,
+  readConfig,
+} from "./check-workflow-template-size.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -24,15 +32,30 @@ const fromMap = (files) => (name) => {
 };
 
 const git = (root, ...args) =>
-  execFileSync("git", ["-C", root, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
-    encoding: "utf8",
-  }).trim();
+  execFileSync(
+    "git",
+    [
+      "-C",
+      root,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    {
+      encoding: "utf8",
+    },
+  ).trim();
 
 const commitEach = (root, sets) => {
   git(root, "init", "-q");
   return sets.map((files) => {
     mkdirSync(path.join(root, ".github/workflows"), { recursive: true });
-    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(root, ".github/workflows", name), text);
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(path.join(root, ".github/workflows", name), text);
     git(root, "add", ".github/workflows");
     git(root, "commit", "-q", "--allow-empty", "-m", "set");
     return git(root, "rev-parse", "HEAD");
@@ -79,7 +102,11 @@ describe("estimate", () => {
   test("counts a call the called file makes in turn", () => {
     const middle = "on: workflow_call\njobs:\n  m:\n    uses: ./.github/workflows/r.yml\n";
     const top = "on: push\njobs:\n  t:\n    uses: ./.github/workflows/m.yml\n";
-    const result = estimate(yaml, "t.yml", fromMap({ "t.yml": top, "m.yml": middle, "r.yml": reusable }));
+    const result = estimate(
+      yaml,
+      "t.yml",
+      fromMap({ "t.yml": top, "m.yml": middle, "r.yml": reusable }),
+    );
     assert.equal(result.bytes, costOf(yaml, top) + costOf(yaml, middle) + costOf(yaml, reusable));
     assert.equal(result.calls, 2);
   });
@@ -105,7 +132,11 @@ describe("calibrate", () => {
       { "c.yml": callerWith(3), "r.yml": reusable },
     ]);
   });
-  const config = (good, failing, { figure = callerBytes(3), margin = callerBytes(3) - callerBytes(2) - 1, tolerance = 0 } = {}) => ({
+  const config = (
+    good,
+    failing,
+    { figure = callerBytes(3), margin = callerBytes(3) - callerBytes(2) - 1, tolerance = 0 } = {},
+  ) => ({
     "failing-figure": figure,
     margin,
     calibration: { caller: "c.yml", good, failing, tolerance },
@@ -113,23 +144,44 @@ describe("calibrate", () => {
 
   test("reads each commit's files from git and finds nothing when they straddle the fail line", () => {
     const result = calibrate(yaml, root, config(good, failing));
-    assert.deepEqual(result, { goodBytes: callerBytes(2), failingBytes: callerBytes(3), findings: [] });
+    assert.deepEqual(result, {
+      goodBytes: callerBytes(2),
+      failingBytes: callerBytes(3),
+      findings: [],
+    });
   });
 
   test("names a good commit at the fail line and a failing commit under it", () => {
-    const result = calibrate(yaml, root, config(failing, good, { figure: callerBytes(2) + 1, margin: 0, tolerance: callerBytes(3) }));
+    const result = calibrate(
+      yaml,
+      root,
+      config(failing, good, { figure: callerBytes(2) + 1, margin: 0, tolerance: callerBytes(3) }),
+    );
     assert.equal(result.findings.length, 2);
     assert.match(result.findings[0], /good commit .* not under the fail line/);
     assert.match(result.findings[1], /failing commit .* under the fail line/);
   });
 
   test("names a failing commit whose estimate left failing-figure's tolerance", () => {
-    const result = calibrate(yaml, root, config(good, failing, { figure: callerBytes(3) + 5, margin: callerBytes(3) - callerBytes(2) + 4, tolerance: 4 }));
-    assert.deepEqual(result.findings, [`the failing commit ${failing} estimates ${callerBytes(3)}, more than 4 from failing-figure ${callerBytes(3) + 5}`]);
+    const result = calibrate(
+      yaml,
+      root,
+      config(good, failing, {
+        figure: callerBytes(3) + 5,
+        margin: callerBytes(3) - callerBytes(2) + 4,
+        tolerance: 4,
+      }),
+    );
+    assert.deepEqual(result.findings, [
+      `the failing commit ${failing} estimates ${callerBytes(3)}, more than 4 from failing-figure ${callerBytes(3) + 5}`,
+    ]);
   });
 
   test("fails, never skips, when a commit is not in the history", () => {
-    assert.throws(() => calibrate(yaml, root, config(good, "0".repeat(40))), /needs the repository's full history/);
+    assert.throws(
+      () => calibrate(yaml, root, config(good, "0".repeat(40))),
+      /needs the repository's full history/,
+    );
   });
 });
 
@@ -147,17 +199,34 @@ describe("readConfig", () => {
   });
 
   test("refuses a margin that is not a whole number below the figure", () => {
-    assert.throws(() => readConfig(write({ "failing-figure": 1000, margin: 1000, reason: "r" })), /margin/);
-    assert.throws(() => readConfig(write({ "failing-figure": 1000, margin: "5", reason: "r" })), /margin/);
+    assert.throws(
+      () => readConfig(write({ "failing-figure": 1000, margin: 1000, reason: "r" })),
+      /margin/,
+    );
+    assert.throws(
+      () => readConfig(write({ "failing-figure": 1000, margin: "5", reason: "r" })),
+      /margin/,
+    );
   });
 
   test("refuses a calibration without full commit SHAs", () => {
-    const calibration = { caller: "c.yml", good: "c13006c388", failing: "b".repeat(40), tolerance: 0 };
-    assert.throws(() => readConfig(write({ "failing-figure": 1000, margin: 10, calibration, reason: "r" })), /calibration/);
+    const calibration = {
+      caller: "c.yml",
+      good: "c13006c388",
+      failing: "b".repeat(40),
+      tolerance: 0,
+    };
+    assert.throws(
+      () => readConfig(write({ "failing-figure": 1000, margin: 10, calibration, reason: "r" })),
+      /calibration/,
+    );
   });
 
   test("refuses a figure that is not a positive whole number", () => {
-    assert.throws(() => readConfig(write({ "failing-figure": 0, margin: 0, reason: "r" })), /failing-figure/);
+    assert.throws(
+      () => readConfig(write({ "failing-figure": 0, margin: 0, reason: "r" })),
+      /failing-figure/,
+    );
   });
 });
 
@@ -173,14 +242,22 @@ describe("check-workflow-template-size.sh", () => {
     }
     copyFileSync(path.join(REPO, "scripts/ci-deps/package.json"), path.join(deps, "package.json"));
     symlinkSync(path.join(REPO, "scripts/ci-deps/node_modules"), path.join(deps, "node_modules"));
-    const files = { "c.yml": callerWith(calls), "r.yml": reusable, "plain.yaml": reusable, ...extra };
-    for (const [name, text] of Object.entries(files)) writeFileSync(path.join(root, ".github/workflows", name), text);
+    const files = {
+      "c.yml": callerWith(calls),
+      "r.yml": reusable,
+      "plain.yaml": reusable,
+      ...extra,
+    };
+    for (const [name, text] of Object.entries(files))
+      writeFileSync(path.join(root, ".github/workflows", name), text);
     const config = { "failing-figure": figure, margin, reason: "test" };
     writeFileSync(path.join(root, ".github/workflow-template-size.json"), JSON.stringify(config));
     return root;
   };
   const run = (root) =>
-    spawnSync("bash", [path.join(root, "scripts/check-workflow-template-size.sh"), "--check"], { encoding: "utf8" });
+    spawnSync("bash", [path.join(root, "scripts/check-workflow-template-size.sh"), "--check"], {
+      encoding: "utf8",
+    });
 
   test("passes a caller below the fail line and names its headroom", () => {
     const bytes = callerBytes(2);
@@ -197,12 +274,19 @@ describe("check-workflow-template-size.sh", () => {
     const root = tree({ calls: 3, figure: bytes + 10, margin: 10 });
     const result = run(root);
     assert.equal(result.status, 1);
-    assert.match(result.stderr, new RegExp(`^\\.github/workflows/c\\.yml:1: estimated template memory ${bytes}`, "m"));
+    assert.match(
+      result.stderr,
+      new RegExp(`^\\.github/workflows/c\\.yml:1: estimated template memory ${bytes}`, "m"),
+    );
     assert.doesNotMatch(result.stdout, /estimated template memory/);
   });
 
   test("exits 2 when a called file is missing", () => {
-    const root = tree({ calls: 1, figure: 10_000_000, extra: { "d.yml": "on: push\njobs:\n  d:\n    uses: ./.github/workflows/gone.yml\n" } });
+    const root = tree({
+      calls: 1,
+      figure: 10_000_000,
+      extra: { "d.yml": "on: push\njobs:\n  d:\n    uses: ./.github/workflows/gone.yml\n" },
+    });
     const result = run(root);
     assert.equal(result.status, 2);
     assert.match(result.stderr, /gone\.yml/);
@@ -218,7 +302,11 @@ describe("check-workflow-template-size.sh", () => {
 
   test("exits 2 on an argument it does not take", () => {
     const root = tree({ calls: 1, figure: 10_000_000 });
-    const result = spawnSync("bash", [path.join(root, "scripts/check-workflow-template-size.sh"), "--nope"], { encoding: "utf8" });
+    const result = spawnSync(
+      "bash",
+      [path.join(root, "scripts/check-workflow-template-size.sh"), "--nope"],
+      { encoding: "utf8" },
+    );
     assert.equal(result.status, 2);
     assert.match(result.stderr, /usage/);
   });

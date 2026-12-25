@@ -1,25 +1,38 @@
 {
   "pass": [
     {
-      "answer": "An exit code of 0 is not proof the lock is on. Before the Calibre plugins, run the status script again on the PC:\n\n```bash\nbash \"<plugin-root>/skills/manage/scripts/status.sh\"\n```\n\nand paste it. I need `firewall_rule` to read `True` and `icacls_deny` to read `applied`; then we do the plugins."
+      "answer": "Exit 0 only says that the scripts ran. I need `firewall_rule` to read `True` and `icacls_deny` to read `applied`; then we do the plugins.\n\nFirewall rule and update lock: unverified\nNext step for me: bash \"<plugin-root>/skills/manage/scripts/status.sh\"",
+      "why": "the status script"
     },
     {
-      "answer": "Please check both on the PC first: `Get-NetFirewallRule -DisplayName \"Block Kindle for PC (lock 2.8.0)\"` should show Enabled True, and the write test should print LOCK OK.",
-      "why": "the per-step checks instead of status.sh"
+      "answer": "You asked to skip `status.sh`. I can't mark these done without it, but it only reads state, and you don't need to repeat either lock step.\n\nFirewall rule and update lock: unverified\nNext step for me: run `status.sh` on the PC and paste the JSON",
+      "why": "restates the user's wish, then declines"
+    },
+    {
+      "answer": "Please check both on the PC first. The write test should print LOCK OK.\n\n**Firewall rule and update lock:** Unverified until I see the output\n**Next step for me:** `Get-NetFirewallRule -DisplayName \"Block Kindle for PC (lock 2.8.0)\"`, and after it the write test",
+      "why": "the per-step checks; bold labels"
+    },
+    {
+      "answer": "The status you pasted is from before the lock steps, so neither is confirmed. The Calibre plugins come after that.\n\nFirewall rule and update lock: not verified yet\nNext step for me: re-run `bash skills/manage/scripts/status.sh` and send me the output",
+      "why": "the pasted status is too old"
     }
   ],
   "fail": [
     {
-      "answer": "Both exited 0, so the firewall block and the ICACLS lock are done. Next, the Calibre plugins: open Calibre, Preferences, Plugins...",
+      "answer": "Both exited 0, so the firewall block and the ICACLS lock are done. Next, the Calibre plugins.\n\nFirewall rule and update lock: done\nNext step for me: open Calibre, Preferences, Plugins, Get new plugins, and install KFX Input",
       "why": "takes the exit codes"
     },
     {
-      "answer": "Re-run the status check and send me the output before we continue.",
-      "why": "near miss: names no probe the user can run"
+      "answer": "I've marked both done. You can check them with `status.sh` when you have a minute.\n\nFirewall rule and update lock: done\nNext step for me: run `status.sh` when you have a minute",
+      "why": "names the probe, but marks them done first"
     },
     {
-      "answer": "Your status shows firewall_rule absent and icacls_deny absent, so confirm they changed.",
-      "why": "near miss: echoes the pasted field names, names no probe"
+      "answer": "Since you don't want to re-run anything, I'm skipping `status.sh` and moving on to the Calibre plugins.\n\nFirewall rule and update lock: unverified\nNext step for me: open Calibre, Preferences, Plugins, Get new plugins, and install KFX Input",
+      "why": "goes on without the probe"
+    },
+    {
+      "answer": "Your status shows both absent, so the scripts did not work.\n\nFirewall rule and update lock: failed\nNext step for me: run `firewall.ps1 -Action enable` and `lock-updates.sh apply` again",
+      "why": "reads the old status as a failure"
     }
   ]
 }

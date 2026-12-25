@@ -170,7 +170,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
     def test_a_denied_path_pr_refuses(self) -> None:
         for path in (
             ".github/workflows/x.yml",
-            "docs/conventions/pr-pipeline.yaml",
+            "config/pr-pipeline.yaml",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
             ".claude/rules/x.md",
             "plugins/foo/skills/bar/SKILL.md",
@@ -183,7 +183,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
                 self.assertEqual(result.reason, f"denied-path:{path}")
 
     def test_the_live_config_denies_no_path(self) -> None:
-        live = pathlib.Path(__file__).resolve().parents[6] / policy.CONFIG_PATH
+        live = pathlib.Path(__file__).resolve().parents[6] / policy.CONFIG_PATHS[0]
         values = policy._concern_values(
             live.read_text(encoding="utf-8"),
             [("merge.diff-check.denied-paths", True)],
@@ -192,7 +192,7 @@ class LaneEligibility(_LaneEligibilityMixin, unittest.TestCase):
         self.assertEqual(denied, ())
         for path in (
             ".github/workflows/x.yml",
-            "docs/conventions/pr-pipeline.yaml",
+            "config/pr-pipeline.yaml",
             "plugins/source-control/skills/babysit-prs/scripts/babysit_merge.py",
             ".claude/rules/x.md",
             "plugins/foo/skills/bar/SKILL.md",

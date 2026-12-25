@@ -134,7 +134,7 @@ Template: `../templates/metal.md`. Down-tuned guitars define the family; subdivi
 | Deathcore | 2005-present | US | 150-220 with slams | Chromatic, drop tunings | Pig squeals + low gutturals | Drum triggers, brutal low-end, slam breakdowns | Annihilating, punishing | H |
 | Djent | 2007-present | UK/US | 120-170 | Drop-tuned 7/8-string, polymeter | Clean melodic + roars | Quantized palm-mute chugs (digital amp modeler), ambient pads | Mechanical, cerebral, percussive | H |
 | Post-metal | 2001-present | US (Boston) | 70-130 | Modal, drone | Buried screams + buried cleans | Spatial reverb, slow crescendos, no vocals upfront | Cinematic, crushing, contemplative | H |
-| Grindcore | 1986-present | UK | 200-300+, blast | Chromatic | Cookie Monster + high screech (dual) | Wall-of-chaos, sub-2-minute songs | Apocalyptic, frantic, brutal | H |
+| Grindcore | 1986-present | UK | 200-300+, blast | Chromatic | Low growls + high screech (dual) | Wall-of-chaos, sub-2-minute songs | Apocalyptic, frantic, brutal | H |
 | Mathcore | 1996-present | US | 120-200, polymeter | Atonal, dissonant | Shrieked + screamed | Stop-start dynamics, dissonant guitars | Chaotic, technical, abrasive | M |
 | Drone metal | 1991-present | US Pacific NW | 30-50 or arrhythmic | Drone, modal | Buried chants when present, often wordless | Sustained guitar feedback, single-chord epics | Hypnotic, oppressive, ritual | M |
 

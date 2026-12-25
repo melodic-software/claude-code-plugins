@@ -9,9 +9,9 @@ IDs. The alias tracks the current recommended model and a pinned ID rots.
 Each role below names a capability tier. The alias each tier binds is in
 [`levels.json`](https://github.com/melodic-software/standards/blob/main/components/model-routing/levels.json)
 in `melodic-software/standards`. The loop-lane convention's
-[tier table](../../docs/contracts/loop-lane/README.md#3-capability-tiers) says
+[tier table](../../lib/references/loop-lane/README.md#3-capability-tiers) says
 what the lanes use each tier for, and
-[Alias binding](../../docs/contracts/loop-lane/README.md#alias-binding) what
+[Alias binding](../../lib/references/loop-lane/README.md#alias-binding) what
 each binding means for a lane; read them there rather than from this file.
 
 - **Worker lane root: strong tier.** The orchestrator in the convention's
@@ -27,7 +27,7 @@ each binding means for a lane; read them there rather than from this file.
   requires for conflict workers unconditionally.
 - **No `haiku` dispatch.** The convention admits it nowhere in these lanes,
   mechanical greps and log pulls included, on the four grounds listed under
-  [Alias binding](../../docs/contracts/loop-lane/README.md#alias-binding):
+  [Alias binding](../../lib/references/loop-lane/README.md#alias-binding):
   the reviewer floor, early stop and unverified completion, over-refusal, and
   the provider alias.
 

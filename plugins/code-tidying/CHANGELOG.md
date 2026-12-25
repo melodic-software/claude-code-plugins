@@ -3,6 +3,79 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.1] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/comment-keep-list.md`, `lib/references/ecosystem-resolution.md`, `lib/references/plugin-reconfiguration.md`, `lib/references/pr-scope-budget.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`.
+
+## [3.1.0] - 2026-12-25
+
+### Changed
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The git-hook check library is the exact copy of the standards one (`standards-check-lib.sh` and `missing-tool.sh`). `check-lib.sh` only adds `SKIP_PLUGIN_GIT_HOOKS`, which `--resolve` runs and `CHECKS_NO_BYPASS=1` ignore. An installed hook copy reports `stale` until it is refreshed.
+- A push to a remote without a default branch checks the whole branch instead of skipping it with a notice.
+- The message for a missing tool says that bypassing the hook is not a fix.
+
+- The comment lint reads all staged files with one git call, so a commit waits less. The findings are the
+  same.
+- The comment lint also judges an extensionless file whose first line is a `# shellcheck shell=`
+  directive for sh, bash or dash.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The comment engine is copied from the current standards commit. `none` or `false` for `conventions.standardsRepository` in `automation.json` is final.
+- A named standards repository whose checkout does not track the comment policy, or a `STANDARDS_DIR` that is not the root of a git checkout, stops the comment lint with exit 3 and the fix.
+
+- The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
+
+### Fixed
+
+- `/code-tidying:remove-comments` lists the sources behind its file ranking in `reference/sources.md`, where the page pointed at a script header.
+- The file ranking says why it stopped when it runs outside a git repository.
+
+- A broken `automation.json`, or a comment setting there that is not one line of text, a number, true or
+  false, no longer turns the comment lint off without a message. The commit fails with the setting, the
+  rule and the fix. In CI, a change that repairs the setting is judged with the repaired value.
+- An unknown, empty or repeated `comment_lint` level, or one in a file that does not parse, no longer turns
+  the comment lint off. The commit fails with the file, the value and the fix. In CI, a change that repairs
+  the level is judged with the repaired level, and a change that adds such a level fails.
+- `/code-tidying:setup` reports such a file as a failure instead of `off`, `/code-tidying:remove-comments`
+  stops and shows the message, and `/code-tidying:tidy` shows it.
+- With `doc_scope: public`, names added to a Python module's `__all__` with `+=`, `.extend` or `.append`,
+  or by an annotated assignment, count as public.
+- `/code-tidying:remove-comments` says that a key in `automation.json` wins over the same key in
+  `comment-policy.yaml`, as the settings reader does.
+- `/code-tidying:remove-comments` reads the comments of an extensionless file that names its shell in a
+  `# shellcheck shell=` directive also when Pygments is not installed.
+
+- The issue house style is also found in a repository that names its standards repository in `automation.json` (`conventions.standardsRepository`), not only in `docs/conventions/source-control.yaml`.
+
+- Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.
+
+- A settings file that does not parse is named once, with the line and the fix. One that hides a `comment_lint` level stops the lint instead of being skipped.
+
+- The comment lint reads a trailing PowerShell comment also when the same text appears earlier in a string on that line.
+- The comment census no longer counts C and C++ include file names as comments, so totals for files with includes go down.
+- The notes for TODO and doc comment findings also print when the path holds a colon.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
+
 ## [3.0.0] - 2026-12-24
 
 ### Added

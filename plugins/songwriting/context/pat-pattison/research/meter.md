@@ -420,8 +420,8 @@ small cell:        / u                 (DUM da)
 repeated figure:   / u / u / u / u     (DUM da DUM da DUM da DUM da)
 larger cell:       / u u /
 repeated figure:   / u u / / u u / / u u / / u u /
-<!-- spellchecker:on -->
 ```
+<!-- spellchecker:on -->
 
 > The size of the pattern is not important. What is important is that the
 > pattern is repeated enough to make you expect it again. The more even and

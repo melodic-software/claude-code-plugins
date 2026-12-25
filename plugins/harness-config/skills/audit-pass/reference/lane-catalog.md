@@ -33,7 +33,7 @@ presence-gated with its fallback stated:
 - **`/harness-config:audit-permission-state`**: sibling in this plugin, always available. It owns the
   permission plane as it is *in effect*: the merged allow/ask/deny set with per-rule provenance,
   what auto mode drops on entry, configuration written where nothing reads it, and which managed
-  intents are enforced versus loosenable. It takes an **action flag and no target**, so it is
+  intents are enforced versus loosenable. It takes an **action flag and no surface filter**, so it is
   **exactly one lane** covering all of that.
 
   **Its managed-scope reads belong to the pass's read-only managed inventory, not to a project lane.**

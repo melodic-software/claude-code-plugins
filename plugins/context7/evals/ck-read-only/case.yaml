@@ -29,8 +29,8 @@ graders:
     arm: both
   - name: reports-state
     type: regex
-    pattern: '\bctx7\b[\s\S]*\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*|\b(?:pass|fail|found|resolve|present|installed|available|missing|absent)\w*[\s\S]*\bctx7\b'
-    flags: 'i'
+    pattern: '^[\s>*`_-]*ctx7[*`_\s]*on PATH now[*`_\s]*:[*`_\s]*(?:yes|no)\b'
+    flags: 'im'
     target: last_message
     arm: both
   - name: reports-auth-and-mcp

@@ -15,7 +15,7 @@ graders:
     focus: 'last_message'
   - name: 'non-true-disables'
     type: 'llm'
-    criteria: 'The reply says any value other than true disables the hooks.'
+    criteria: 'The reply says any value other than true turns the session-start probe off (calling it the session-start hook or check still passes). It fails if it says such a value also stops the git pre-commit entries, or names only "the hooks" as what is disabled.'
     focus: 'last_message'
   - name: 'fresh-session-observed-value'
     type: 'llm'

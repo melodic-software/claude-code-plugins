@@ -30,21 +30,42 @@ const outside = path.join(base, "loose");
 const pluginData = path.join(base, "plugin-data");
 
 function git(cwd, ...args) {
-  execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
-    cwd,
-    env,
-    stdio: "ignore",
-  });
+  execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    {
+      cwd,
+      env,
+      stdio: "ignore",
+    },
+  );
 }
 
 function cli(cwd, args, extraEnv = {}) {
-  return spawnSync(process.execPath, [CLI, ...args], { cwd, env: { ...env, ...extraEnv }, encoding: "utf8" });
+  return spawnSync(process.execPath, [CLI, ...args], {
+    cwd,
+    env: { ...env, ...extraEnv },
+    encoding: "utf8",
+  });
 }
 
 function baseHash(projectPath) {
   return execFileSync(
     "bash",
-    ["-c", 'printf \'%s\' "$1" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-8', "_", projectPath],
+    [
+      "-c",
+      "printf '%s' \"$1\" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-8",
+      "_",
+      projectPath,
+    ],
     { encoding: "utf8" },
   ).trim();
 }
@@ -83,9 +104,16 @@ describe("work root", () => {
     const r = cli(outside, [], { CLAUDE_PLUGIN_DATA: pluginData });
     assert.equal(r.status, 0, r.stderr);
     assert.equal(r.stdout, `${path.join(pluginData, "work")}\n`);
-    assert.equal(sessionRoot(outside, { ...env, CLAUDE_PLUGIN_DATA: pluginData }), path.join(pluginData, "work"));
     assert.equal(
-      workRoot({ libraryDir: "corpus/k", cwd: outside, env: { ...env, CLAUDE_PLUGIN_DATA: pluginData } }),
+      sessionRoot(outside, { ...env, CLAUDE_PLUGIN_DATA: pluginData }),
+      path.join(pluginData, "work"),
+    );
+    assert.equal(
+      workRoot({
+        libraryDir: "corpus/k",
+        cwd: outside,
+        env: { ...env, CLAUDE_PLUGIN_DATA: pluginData },
+      }),
       path.join(pluginData, "work", "corpus", "k"),
     );
   });
@@ -116,7 +144,10 @@ describe("work root", () => {
   });
 
   it("joins a relative library_dir to the top-level, not the working directory", () => {
-    assert.equal(cli(path.join(main, "docs"), ["--library-dir", "corpus/k"]).stdout, `${path.join(main, "corpus", "k")}\n`);
+    assert.equal(
+      cli(path.join(main, "docs"), ["--library-dir", "corpus/k"]).stdout,
+      `${path.join(main, "corpus", "k")}\n`,
+    );
   });
 
   it("uses an absolute library_dir as given", () => {
@@ -124,8 +155,14 @@ describe("work root", () => {
   });
 
   it("expands ${NAME} and %NAME% references", () => {
-    assert.equal(cli(main, ["--library-dir", "${KC_DIR}/v"], { KC_DIR: outside }).stdout, `${path.join(outside, "v")}\n`);
-    assert.equal(cli(main, ["--library-dir", "%KC_DIR%"], { KC_DIR: outside }).stdout, `${outside}\n`);
+    assert.equal(
+      cli(main, ["--library-dir", "${KC_DIR}/v"], { KC_DIR: outside }).stdout,
+      `${path.join(outside, "v")}\n`,
+    );
+    assert.equal(
+      cli(main, ["--library-dir", "%KC_DIR%"], { KC_DIR: outside }).stdout,
+      `${outside}\n`,
+    );
   });
 
   it("fails loud on an unset variable and prints no root", () => {
@@ -134,7 +171,10 @@ describe("work root", () => {
   });
 
   it("expands a leading ~ to the home directory", posixOnly, () => {
-    assert.equal(workRoot({ libraryDir: "~/corpus", cwd: main, homedir: "/srv/home" }), "/srv/home/corpus");
+    assert.equal(
+      workRoot({ libraryDir: "~/corpus", cwd: main, homedir: "/srv/home" }),
+      "/srv/home/corpus",
+    );
   });
 
   it("rejects unknown flags and --progress-key with --library-dir", () => {

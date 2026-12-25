@@ -2,6 +2,7 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
+
 import { parse } from "../lib/yaml-subset.mjs";
 
 const USAGE = `Mechanical steps of the findings artifact (context/findings-artifact.md). Reads only; prints to stdout.
@@ -17,22 +18,37 @@ Exit: 0 done; 1 an entry or a spine row breaks the contract, named on stderr; 2 
 `;
 const US = "\u001f";
 const LAYERS = [
-  "agent-hooks", "agent-instructions", "repo-hooks", "vcs-hooks", "ci-lanes", "gate-scripts",
-  "satellite-workflows", "branch-protection", "forge-apps", "external-integrations",
-  "decision-records", "documents", "components", "dependencies", "source",
+  "agent-hooks",
+  "agent-instructions",
+  "repo-hooks",
+  "vcs-hooks",
+  "ci-lanes",
+  "gate-scripts",
+  "satellite-workflows",
+  "branch-protection",
+  "forge-apps",
+  "external-integrations",
+  "decision-records",
+  "documents",
+  "components",
+  "dependencies",
+  "source",
 ];
 const VERDICTS = ["KEEP", "RETIRE", "DOWNGRADE", "CONSOLIDATE", "UNPROVEN", "FLAG-FOR-HUMAN"];
 const STATUS = /^(?:OPEN|ACCEPTED|REJECTED|REALIGNED|DELEGATED-EXTERNAL|ABLATION-[A-Z-]+)$/;
 const FIELDS = ["Layer", "Artifact", "Verdict", "Status"];
 
-const sha = (parts, length) => createHash("sha256").update(parts.join(US), "utf8").digest("hex").slice(0, length);
+const sha = (parts, length) =>
+  createHash("sha256").update(parts.join(US), "utf8").digest("hex").slice(0, length);
 const bytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 const text = (value) => typeof value === "string" && value !== "";
 
 export const anchor = (locator) => sha(locator, 8);
 
 export function findingId(check, claim, sites) {
-  const sorted = [...sites].sort((a, b) => bytes(a.surface, b.surface) || bytes(a.anchor, b.anchor));
+  const sorted = [...sites].sort(
+    (a, b) => bytes(a.surface, b.surface) || bytes(a.anchor, b.anchor),
+  );
   return sha([check, claim, ...sorted.flatMap((site) => [site.surface, site.anchor])], 16);
 }
 
@@ -41,11 +57,21 @@ export function deriveFinding(finding) {
   if (!text(check) || !text(claim) || !Array.isArray(sites) || sites.length === 0) {
     throw new Error("a finding needs check, claim and at least one site");
   }
-  if (!/^overengineering\/(?:audit|justify)\/rule-[a-z0-9-]+$/.test(check) || !LAYERS.includes(check.split("/rule-")[1])) {
-    throw new Error(`check ${JSON.stringify(check)} is not overengineering/<audit|justify>/rule-<layer>`);
+  if (
+    !/^overengineering\/(?:audit|justify)\/rule-[a-z0-9-]+$/.test(check) ||
+    !LAYERS.includes(check.split("/rule-")[1])
+  ) {
+    throw new Error(
+      `check ${JSON.stringify(check)} is not overengineering/<audit|justify>/rule-<layer>`,
+    );
   }
   const derived = sites.map((site) => {
-    if (!text(site?.surface) || !Array.isArray(site.locator) || site.locator.length === 0 || !site.locator.every(text)) {
+    if (
+      !text(site?.surface) ||
+      !Array.isArray(site.locator) ||
+      site.locator.length === 0 ||
+      !site.locator.every(text)
+    ) {
       throw new Error("a site needs a surface and a non-empty locator list");
     }
     return { surface: site.surface, anchor: anchor(site.locator) };
@@ -58,11 +84,21 @@ export function deriveFinding(finding) {
 
 export function checkSuppressions(config) {
   return Object.entries(config?.suppressions ?? {}).map(([key, entry]) => {
-    const missing = ["check", "claim", "reason", "date"].filter((name) => !text(String(entry?.[name] ?? "")));
+    const missing = ["check", "claim", "reason", "date"].filter(
+      (name) => !text(String(entry?.[name] ?? "")),
+    );
     const sites = Array.isArray(entry?.sites) ? entry.sites : [];
-    if (sites.length === 0 || !sites.every((site) => text(site?.surface) && text(site?.["anchor/v1"]))) missing.push("sites");
+    if (
+      sites.length === 0 ||
+      !sites.every((site) => text(site?.surface) && text(site?.["anchor/v1"]))
+    )
+      missing.push("sites");
     if (missing.length > 0) return { key, problem: `missing or empty: ${missing.join(", ")}` };
-    const id = findingId(entry.check, entry.claim, sites.map((site) => ({ surface: site.surface, anchor: site["anchor/v1"] })));
+    const id = findingId(
+      entry.check,
+      entry.claim,
+      sites.map((site) => ({ surface: site.surface, anchor: site["anchor/v1"] })),
+    );
     return { key, problem: id === key ? "" : `its constituents hash to ${id}` };
   });
 }
@@ -89,16 +125,25 @@ export function readSpine(markdown) {
     if (!/^[0-9a-f]{16}$/.test(item.id)) problems.push(`${item.id}: not a 16-hex finding id`);
     if (seen.has(item.id)) problems.push(`${item.id}: appears twice`);
     seen.add(item.id);
-    for (const name of FIELDS) if (item[name] === undefined) problems.push(`${item.id}: no ${name} line`);
-    if (item.Layer !== undefined && !LAYERS.includes(item.Layer)) problems.push(`${item.id}: unknown layer ${item.Layer}`);
-    if (item.Verdict !== undefined && !VERDICTS.includes(item.Verdict)) problems.push(`${item.id}: unknown verdict ${item.Verdict}`);
-    if (item.Status !== undefined && !STATUS.test(item.Status)) problems.push(`${item.id}: unknown status ${item.Status}`);
+    for (const name of FIELDS)
+      if (item[name] === undefined) problems.push(`${item.id}: no ${name} line`);
+    if (item.Layer !== undefined && !LAYERS.includes(item.Layer))
+      problems.push(`${item.id}: unknown layer ${item.Layer}`);
+    if (item.Verdict !== undefined && !VERDICTS.includes(item.Verdict))
+      problems.push(`${item.id}: unknown verdict ${item.Verdict}`);
+    if (item.Status !== undefined && !STATUS.test(item.Status))
+      problems.push(`${item.id}: unknown status ${item.Status}`);
   }
   if (problems.length > 0) return { rows, problems };
-  const ordered = [...rows].sort((a, b) =>
-    LAYERS.indexOf(a.Layer) - LAYERS.indexOf(b.Layer) || bytes(a.Artifact, b.Artifact) || bytes(a.id, b.id));
+  const ordered = [...rows].sort(
+    (a, b) =>
+      LAYERS.indexOf(a.Layer) - LAYERS.indexOf(b.Layer) ||
+      bytes(a.Artifact, b.Artifact) ||
+      bytes(a.id, b.id),
+  );
   const moved = ordered.findIndex((item, i) => item !== rows[i]);
-  if (moved !== -1) problems.push(`${rows[moved].id}: out of order; ${ordered[moved].id} belongs in its place`);
+  if (moved !== -1)
+    problems.push(`${rows[moved].id}: out of order; ${ordered[moved].id} belongs in its place`);
   return { rows: ordered, problems };
 }
 
@@ -111,11 +156,13 @@ export function diffSpines(before, after) {
     const prior = old.get(row.id);
     if (!prior) moves.push(cells("new", row, row.Verdict, row.Status));
     else {
-      if (prior.Verdict !== row.Verdict) moves.push(cells("verdict", row, prior.Verdict, row.Verdict));
+      if (prior.Verdict !== row.Verdict)
+        moves.push(cells("verdict", row, prior.Verdict, row.Verdict));
       if (prior.Status !== row.Status) moves.push(cells("status", row, prior.Status, row.Status));
     }
   }
-  for (const row of before) if (!now.has(row.id)) moves.push(cells("closed", row, row.Verdict, row.Status));
+  for (const row of before)
+    if (!now.has(row.id)) moves.push(cells("closed", row, row.Verdict, row.Status));
   return moves;
 }
 
@@ -139,7 +186,9 @@ function main(args) {
     return rows;
   };
   if (command === "id") {
-    for (const line of readFileSync(0, "utf8").split("\n").filter((item) => item.trim())) {
+    for (const line of readFileSync(0, "utf8")
+      .split("\n")
+      .filter((item) => item.trim())) {
       process.stdout.write(`${JSON.stringify(deriveFinding(JSON.parse(line)))}\n`);
     }
   } else if (command === "suppressions") {

@@ -29,7 +29,7 @@ about work items, tickets, issues, tracked work, or what to do next):
 
 | Skill | What it does |
 |---|---|
-| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `link`, `view`, `edit`, `changes`, `labels`, `wayfind-labels` and `dossier-branches` (default: the stats dashboard). |
+| `/work-items:track` | Backlog CRUD, the sub-action router over `stats`, `list`, `add`, `start`, `release`, `done`, `due`, `recheck`, `search`, `audit`, `publish-plan`, `artifact`, `link`, `view`, `edit`, `changes`, `labels` and `wayfind-labels` (default: the stats dashboard). |
 | `/work-items:work` | Auto-select one item by priority tiers, claim it race-safe (assignee + lease), and execute it end-to-end. |
 | `/work-items:work-loop` | Drain the backlog as a self-paced autonomous loop launched via `/loop`: each cycle triages raw intake, admits items through the fail-closed admission gate, runs them through `/work-items:work` under an adaptive cap, and checks the drain exit. Authors PRs, never merges. |
 | `/work-items:attend-queue` | Attend the loop-lane attended queue: drive escalated items to resolution and list untriaged intake beside them, handing each intake row to `/work-items:triage`. Answers escalations by interview and flips unblocked items autonomous-eligible. Never executes or merges. |
@@ -70,13 +70,13 @@ routing worse, so the claim is scoped instead.
 | `due` / `recheck` | Recurring-schedule checks and cadence advancement (optional consumer infrastructure) |
 | `audit` | Detect stale leases, orphaned recurring entries, label hygiene issues |
 | `publish-plan` | Post an approved PLAN.md to an item as one marked comment, edited in place on re-publish |
+| `artifact` | Store, list, or read structured issue artifacts on an item via `put-artifact` / `list-artifacts` / `get-artifact` |
 | `link` | The adapter's text linking a change to an item, from an id or a branch name |
 | `view` | One item's title, state, labels and body, and its comments with `--comments` |
 | `edit` | Change an item's title, body or labels, add a blocked-by edge, or comment |
 | `changes` | Change requests the tracker links as closing an item |
 | `labels` | The live label set, or which named labels are missing |
 | `wayfind-labels` | The wayfind label prefix and human-gated label the binding sets |
-| `dossier-branches` | Delete or report one item's remote dossier branch |
 
 ## The tracker seam
 
@@ -391,7 +391,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

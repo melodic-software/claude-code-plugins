@@ -119,10 +119,10 @@ def _plan_existing_record(
     }
     if parked:
         done = (
-            states.get(issue) == STATUS_FIELD_CONFIRMED
-            if req.issue_status is not None
-            else STATUS_CONFIRMED in names
+            STATUS_CONFIRMED in names
             and not names & {STATUS_READY, req.admission.lower()}
+            if req.issue_status is None
+            else states.get(issue) == STATUS_FIELD_CONFIRMED
         )
         return attempt, parked, "none" if done else "park"
     if req.issue_status is not None:
@@ -185,9 +185,7 @@ def _build_issue_plan(
             attempt, parked, labels = _plan_existing_record(
                 req, issue, live[issue], found, (identity, states, carried)
             )
-        elif found is not None:
-            attempt, parked, labels = None, False, "none"
-        else:
+        elif found is None:
             spent = _spent(comments, identity, req.number)
             parked = spent >= req.attempts
             attempt = (
@@ -196,6 +194,8 @@ def _build_issue_plan(
                 else None
             )
             labels = "park" if parked else ("toggle" if carried else "none")
+        else:
+            attempt, parked, labels = None, False, "none"
         plan.append(_IssuePlanEntry(issue, found is not None, attempt, parked, labels))
     return plan
 

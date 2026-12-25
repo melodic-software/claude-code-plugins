@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.mjs
+# test-scope: plugins/source-control/skills/babysit-loop/scripts/resolve-promotion-evidence.mjs scripts/plugin-bundles.d/contracts.txt scripts/plugin-bundles/package.json
 # test-scope: plugins/source-control/skills/babysit-loop/scripts/operator-options.mjs
 # test-scope: plugins/autonomy/skills/setup/scripts/check-security-binding.mjs
 # test-scope: plugins/autonomy/skills/setup/evals/fixtures/security-binding/promoted-c2c3.json

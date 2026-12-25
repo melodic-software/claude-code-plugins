@@ -231,6 +231,36 @@ EOF
     fail "trace: Python suite exit $rc, venv log [$(cat "$TMP_ROOT/venv.log" 2>/dev/null)]"
   fi
 
+  b="$TMP_ROOT/bytecode-repo"
+  git_repo "$b"
+  mkdir -p "$b/suites"
+  echo 'VALUE = 1' >"$b/suites/helper.py"
+  echo 'import helper' >"$b/suites/test_import.py"
+  printf '%s\n' '#!/usr/bin/env bash' 'python3 suites/test_import.py' >"$b/suites/import.test.sh"
+  ci_fallback "$b" suites/import.test.sh
+  git -C "$b" add -A && git -C "$b" commit -qm base
+  mkdir -p "$b/.work/venv/bin"
+  printf '%s\n' '#!/usr/bin/env bash' '[[ $1 == -I ]] || exec python3 "${!#}"' >"$b/.work/venv/bin/python"
+  chmod +x "$b/.work/venv/bin/python"
+  want=$'suites/import.test.sh\tsuites/helper.py\nsuites/import.test.sh\tsuites/test_import.py\nsuites/test_import.py\tsuites/helper.py'
+  SETUP_ENV_VENV="" run_trace "$b" "$TMP_ROOT/stub-selector.sh" out-cold --jobs 1 suites/import.test.sh suites/test_import.py
+  cold="$(sort "$TMP_ROOT/out-cold/edges.tsv" 2>/dev/null)"
+  left="$(find "$b" "$TMP_ROOT/out-cold" -name '*.pyc')"
+  (cd "$b" && env -u PYTHONDONTWRITEBYTECODE -u PYTHONPYCACHEPREFIX python3 suites/test_import.py)
+  cached="$(find "$b/suites" -name 'helper.*.pyc')"
+  SETUP_ENV_VENV="" run_trace "$b" "$TMP_ROOT/stub-selector.sh" out-warm --jobs 1 suites/import.test.sh suites/test_import.py
+  warm="$(sort "$TMP_ROOT/out-warm/edges.tsv" 2>/dev/null)"
+  if [[ -n "$cached" && "$cold" == "$want" && "$warm" == "$want" ]]; then
+    ok "trace: a Python module counts as read by every suite that imports it, with or without its bytecode cached"
+  else
+    fail "trace: cached [$cached], cold edges [$cold], warm edges [$warm], want [$want]"
+  fi
+  if [[ -z "$left" ]]; then
+    ok "trace: leaves no bytecode in the repository or the output folder"
+  else
+    fail "trace: bytecode left behind [$left]"
+  fi
+
   base_sha="$(git -C "$t" rev-parse HEAD)"
   echo declared >"$t/data/declared.txt"
   printf '%s\n' '#!/usr/bin/env bash' 'cat data/hidden.txt' >"$t/suites/undeclared.test.sh"

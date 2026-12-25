@@ -21,7 +21,8 @@ export function main(argv = process.argv.slice(2)) {
     throw new Error("usage: keygen.mjs --private-key-fd <fd>, with fd 3 or above");
   }
   const fd = Number(value);
-  if (fd < 3) throw new Error("the private key never goes to stdin, stdout or stderr; name fd 3 or above");
+  if (fd < 3)
+    throw new Error("the private key never goes to stdin, stdout or stderr; name fd 3 or above");
   try {
     fstatSync(fd);
   } catch {

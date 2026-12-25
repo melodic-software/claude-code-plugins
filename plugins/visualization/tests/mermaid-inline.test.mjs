@@ -5,8 +5,9 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
-import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import vm from "node:vm";
+
 import { bundlePath, embed, install, PIN, status, versionOf } from "../lib/mermaid-inline.mjs";
 
 const CLI = join(dirname(fileURLToPath(import.meta.url)), "../lib/mermaid-inline.mjs");
@@ -21,11 +22,16 @@ const fresh = () => {
 
 const BUNDLE = 'window.mermaid={initialize(){},run(){}};var s="</script><!--<script>";';
 const sri = (text) => `sha256-${createHash("sha256").update(text).digest("base64")}`;
-const pinFor = (body, version = "9.9.9") => ({ url: `https://cdn.jsdelivr.net/npm/mermaid@${version}/dist/mermaid.min.js`, integrity: sri(body) });
-const fetchOf = (body, calls = []) => async (url, init) => {
-  calls.push({ url, init });
-  return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(body) };
-};
+const pinFor = (body, version = "9.9.9") => ({
+  url: `https://cdn.jsdelivr.net/npm/mermaid@${version}/dist/mermaid.min.js`,
+  integrity: sri(body),
+});
+const fetchOf =
+  (body, calls = []) =>
+  async (url, init) => {
+    calls.push({ url, init });
+    return { ok: true, status: 200, arrayBuffer: async () => Buffer.from(body) };
+  };
 const installed = async (body = BUNDLE, pin = pinFor(BUNDLE)) => {
   const dataDir = fresh();
   await install(dataDir, { pin, fetchImpl: fetchOf(body) });
@@ -34,7 +40,10 @@ const installed = async (body = BUNDLE, pin = pinFor(BUNDLE)) => {
 const draftWith = (dir, mmd, extra = "") => {
   writeFileSync(join(dir, "order.mmd"), mmd);
   const draft = join(dir, "draft.html");
-  writeFileSync(draft, `<!doctype html><html><body><h1>Orders</h1><!-- mermaid: ${join(dir, "order.mmd")} -->${extra}</body></html>`);
+  writeFileSync(
+    draft,
+    `<!doctype html><html><body><h1>Orders</h1><!-- mermaid: ${join(dir, "order.mmd")} -->${extra}</body></html>`,
+  );
   return draft;
 };
 const embedCase = async (bundle = BUNDLE) => {
@@ -47,19 +56,37 @@ const cli = (...args) => spawnSync(process.execPath, [CLI, ...args], { encoding:
 
 describe("the recorded pin", () => {
   test("names the version and an SRI hash of the mermaid browser bundle", () => {
-    assert.match(PIN.url, /^https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@\d+\.\d+\.\d+\/dist\/mermaid\.min\.js$/);
+    assert.match(
+      PIN.url,
+      /^https:\/\/cdn\.jsdelivr\.net\/npm\/mermaid@\d+\.\d+\.\d+\/dist\/mermaid\.min\.js$/,
+    );
     assert.match(PIN.integrity, /^sha256-[A-Za-z0-9+/]{43}=$/);
     assert.equal(versionOf(PIN.url), /mermaid@([^/]+)\//.exec(PIN.url)[1]);
   });
 
-  const cdnPinsRecord = join(dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url))))), "lib", "cdn-pins", "pins.json");
-  const inMarketplaceCheckout = { skip: existsSync(cdnPinsRecord) ? false : "not in the marketplace checkout" };
+  const cdnPinsRecord = join(
+    dirname(dirname(dirname(dirname(fileURLToPath(import.meta.url))))),
+    "lib",
+    "cdn-pins",
+    "pins.json",
+  );
+  const inMarketplaceCheckout = {
+    skip: existsSync(cdnPinsRecord) ? false : "not in the marketplace checkout",
+  };
 
-  test("equals the tarball-verified mermaid pin in lib/cdn-pins/pins.json", inMarketplaceCheckout, () => {
-    const { cdn, packages } = JSON.parse(readFileSync(cdnPinsRecord, "utf8"));
-    const { version, file, integrity } = packages.mermaid;
-    assert.deepEqual(PIN, { url: `${cdn}mermaid@${version}/${file}`, integrity }, "copy the mermaid url and integrity from lib/cdn-pins/pins.json into PIN");
-  });
+  test(
+    "equals the tarball-verified mermaid pin in lib/cdn-pins/pins.json",
+    inMarketplaceCheckout,
+    () => {
+      const { cdn, packages } = JSON.parse(readFileSync(cdnPinsRecord, "utf8"));
+      const { version, file, integrity } = packages.mermaid;
+      assert.deepEqual(
+        PIN,
+        { url: `${cdn}mermaid@${version}/${file}`, integrity },
+        "copy the mermaid url and integrity from lib/cdn-pins/pins.json into PIN",
+      );
+    },
+  );
 });
 
 describe("install", () => {
@@ -86,7 +113,10 @@ describe("install", () => {
   test("refuses bytes whose hash differs from the pin and writes nothing", async () => {
     const dataDir = fresh();
     const pin = pinFor(BUNDLE);
-    await assert.rejects(install(dataDir, { pin, fetchImpl: fetchOf(`${BUNDLE}/*tampered*/`) }), /does not match the pinned sha256-/);
+    await assert.rejects(
+      install(dataDir, { pin, fetchImpl: fetchOf(`${BUNDLE}/*tampered*/`) }),
+      /does not match the pinned sha256-/,
+    );
     assert.equal(existsSync(bundlePath(dataDir, pin)), false);
   });
 });
@@ -94,7 +124,12 @@ describe("install", () => {
 describe("status", () => {
   test("is ready with the version and hash of a verified copy", async () => {
     const { dataDir, pin } = await installed();
-    assert.deepEqual(status(dataDir, { pin }), { ready: true, version: "9.9.9", integrity: pin.integrity, path: bundlePath(dataDir, pin) });
+    assert.deepEqual(status(dataDir, { pin }), {
+      ready: true,
+      version: "9.9.9",
+      integrity: pin.integrity,
+      path: bundlePath(dataDir, pin),
+    });
   });
 
   test("is not ready when nothing is installed, and names the install command", () => {
@@ -128,11 +163,17 @@ describe("embed", () => {
     assert.equal(r.version, "9.9.9");
     assert.equal(r.integrity, pin.integrity);
     const page = readFileSync(out, "utf8");
-    assert.match(page, /<pre class="mermaid">flowchart LR\n {2}A\[a &amp; &lt;b&gt;\] --&gt; B\n<\/pre>/);
+    assert.match(
+      page,
+      /<pre class="mermaid">flowchart LR\n {2}A\[a &amp; &lt;b&gt;\] --&gt; B\n<\/pre>/,
+    );
     assert.doesNotMatch(page, /<!-- mermaid:/);
     const encoded = Buffer.from(BUNDLE).toString("base64");
     assert.ok(page.includes(encoded), "the bundle bytes are carried verbatim, base64-encoded");
-    assert.ok(page.includes(`mermaid 9.9.9 ${pin.integrity}`), "the page records the version and hash");
+    assert.ok(
+      page.includes(`mermaid 9.9.9 ${pin.integrity}`),
+      "the page records the version and hash",
+    );
     assert.ok(page.indexOf(encoded) < page.indexOf("</body>"));
   });
 
@@ -141,9 +182,14 @@ describe("embed", () => {
     writeFileSync(join(dir, "a.mmd"), "first");
     writeFileSync(join(dir, "b.mermaid"), "second");
     const draft = join(dir, "draft.html");
-    writeFileSync(draft, "<body><!-- mermaid: a.mmd --><!-- mermaid: b.mermaid --><!-- mermaid: a.mmd --></body>");
+    writeFileSync(
+      draft,
+      "<body><!-- mermaid: a.mmd --><!-- mermaid: b.mermaid --><!-- mermaid: a.mmd --></body>",
+    );
     assert.equal(run(draft).blocks, 3);
-    const shown = [...readFileSync(out, "utf8").matchAll(/<pre class="mermaid">(.*?)<\/pre>/g)].map((m) => m[1]);
+    const shown = [...readFileSync(out, "utf8").matchAll(/<pre class="mermaid">(.*?)<\/pre>/g)].map(
+      (m) => m[1],
+    );
     assert.deepEqual(shown, ["first", "second", "first"]);
   });
 
@@ -152,23 +198,40 @@ describe("embed", () => {
     run(draftWith(dir, "stateDiagram-v2\n  Pending --> Paid\n"));
     const page = readFileSync(out, "utf8");
     assert.doesNotMatch(page, /\b(?:src|href)\s*=|\bimport\s*\(|\bfrom\s+["']|https?:\/\//i);
-    assert.equal((page.match(/<\/script/gi) ?? []).length, 1, "the bundle cannot close its own script element");
+    assert.equal(
+      (page.match(/<\/script/gi) ?? []).length,
+      1,
+      "the bundle cannot close its own script element",
+    );
   });
 
   test("the embedded script runs the bundle as a global and renders on load", async () => {
-    const bundle = 'var mermaid = { initialize(o) { calls.push(["initialize", o.securityLevel, o.startOnLoad]); }, run() { calls.push(["run"]); } };';
+    const bundle =
+      'var mermaid = { initialize(o) { calls.push(["initialize", o.securityLevel, o.startOnLoad]); }, run() { calls.push(["run"]); } };';
     const { dir, out, run } = await embedCase(bundle);
     run(draftWith(dir, "flowchart LR\n  A --> B\n"));
     const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(out, "utf8"))[1];
-    const context = vm.createContext({ calls: [], atob, TextDecoder, Uint8Array, matchMedia: () => ({ matches: false }) });
+    const context = vm.createContext({
+      calls: [],
+      atob,
+      TextDecoder,
+      Uint8Array,
+      matchMedia: () => ({ matches: false }),
+    });
     vm.runInContext(script, context);
-    assert.deepEqual(JSON.parse(JSON.stringify(context.calls)), [["initialize", "strict", false], ["run"]]);
+    assert.deepEqual(JSON.parse(JSON.stringify(context.calls)), [
+      ["initialize", "strict", false],
+      ["run"],
+    ]);
   });
 
   test("refuses, writing nothing, when the stored bundle's hash changed", async () => {
     const { dataDir, pin, dir, out, run } = await embedCase();
     writeFileSync(bundlePath(dataDir, pin), `${BUNDLE}//changed`);
-    assert.throws(() => run(draftWith(dir, "flowchart LR\n  A --> B\n")), /does not match the pinned/);
+    assert.throws(
+      () => run(draftWith(dir, "flowchart LR\n  A --> B\n")),
+      /does not match the pinned/,
+    );
     assert.equal(existsSync(out), false);
   });
 
@@ -189,7 +252,11 @@ describe("embed", () => {
 
   test("refuses a draft that already loads a script from a URL", async () => {
     const { dir, run } = await embedCase();
-    const draft = draftWith(dir, "flowchart LR\n  A --> B\n", '<script src="https://cdn.example/x.js"></script>');
+    const draft = draftWith(
+      dir,
+      "flowchart LR\n  A --> B\n",
+      '<script src="https://cdn.example/x.js"></script>',
+    );
     assert.throws(() => run(draft), /loads .* from the network/);
   });
 });
@@ -204,7 +271,15 @@ describe("command line", () => {
   test("embed exits 1 with a reason and writes nothing when no bundle is installed", () => {
     const dir = fresh();
     const out = join(dir, "visualize.html");
-    const r = cli("embed", "--data-dir", fresh(), "--in", draftWith(dir, "flowchart LR\n  A --> B\n"), "--out", out);
+    const r = cli(
+      "embed",
+      "--data-dir",
+      fresh(),
+      "--in",
+      draftWith(dir, "flowchart LR\n  A --> B\n"),
+      "--out",
+      out,
+    );
     assert.equal(r.status, 1);
     assert.match(r.stderr, /not installed/);
     assert.equal(existsSync(out), false);

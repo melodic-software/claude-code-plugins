@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-metrics/scripts/entity_free_xml.py plugins/code-metrics/scripts/yaml_subset.py
 # test-scope: automation.json # runs from the repo root, so the config resolver reads its languages
-# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* docs/conventions/code-metrics.yaml
+# test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* config/code-metrics.yaml
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 

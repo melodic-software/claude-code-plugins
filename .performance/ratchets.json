@@ -147,7 +147,7 @@
       "name": "skill-stack-fences",
       "command": "python3 scripts/skill-stack-fences.py",
       "field": "fences",
-      "goal": "Shipped skill and agent bodies carry no ecosystem-specific examples (docs/plugin-philosophy.md, \"Hardcoded consumer specifics\"): no file gains a code fence tagged for one language, stylesheet or framework, and existing ones are cut toward 0. The scope and the excluded shell, data, query and pre-compute tags are in scripts/skill-stack-fences.py; every other tag counts. A fence a declared-ecosystem surface or an executed adapter keeps (docs/contracts/ecosystem-resolution/README.md, \"What may name an ecosystem\") raises its file ceiling in the PR that adds it, with the reason in the PR body. Measured 174 fences in 39 files at f552369db7. Correlation: unproven: a content-shape count, not a runtime cost",
+      "goal": "Shipped skill and agent bodies carry no ecosystem-specific examples (docs/plugin-philosophy.md, \"Hardcoded consumer specifics\"): no file gains a code fence tagged for one language, stylesheet or framework, and existing ones are cut toward 0. The scope and the excluded shell, data, query and pre-compute tags are in scripts/skill-stack-fences.py; every other tag counts. A fence a declared-ecosystem surface or an executed adapter keeps (lib/references/ecosystem-resolution-overview.md, \"What may name an ecosystem\") raises its file ceiling in the PR that adds it, with the reason in the PR body. Measured 174 fences in 39 files at f552369db7. Correlation: unproven: a content-shape count, not a runtime cost",
       "ceilings": {
         "plugins/ai-briefing/skills/generate/reference/build-pipeline.md": 2,
         "plugins/architecture/skills/improve/research/deepening/html-report.md": 3,
@@ -201,7 +201,7 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter legacy_sets",
       "field": "legacy_sets",
       "goal": "No new legacy skills/<skill>/evals/evals.json set (docs/migration-playbook.md, evals warrant policy); the count falls as sets are converted or retired.",
-      "ceiling": 166
+      "ceiling": 162
     },
     {
       "name": "evals-cases-over-guide",

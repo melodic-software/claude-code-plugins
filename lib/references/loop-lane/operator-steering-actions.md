@@ -33,7 +33,9 @@ snippet as written
 ([Project root](../../../plugins/work-items/reference/tracker-seam.md#project-root)).
 
 ```bash
-L=$(yq -o=json -e '.tracker' "<project root>/docs/conventions/work-items.yaml" 2>/dev/null |
+F="<project root>/config/work-items.yaml"
+[[ -f "$F" ]] || F="<project root>/docs/conventions/work-items.yaml"
+L=$(yq -o=json -e '.tracker' "$F" 2>/dev/null |
   jq -r '.config.role_labels["human-gated"] // empty' 2>/dev/null)
 L=${L:-needs-human}
 gh issue edit <n> -R "$R" --add-label "$L"
@@ -72,7 +74,9 @@ skip it, and `list-frontier --autonomous` excludes it, so
 label is about ownership only. It does not say whether a person drives the run.
 
 ```bash
-L=$(yq -o=json -e '.tracker' "<project root>/docs/conventions/work-items.yaml" 2>/dev/null |
+F="<project root>/config/work-items.yaml"
+[[ -f "$F" ]] || F="<project root>/docs/conventions/work-items.yaml"
+L=$(yq -o=json -e '.tracker' "$F" 2>/dev/null |
   jq -r '.config.role_labels["session-owned"] // empty' 2>/dev/null)
 L=${L:-session-owned}
 gh issue edit <n> -R "$R" --add-label "$L"

@@ -133,7 +133,7 @@ expect "a staged index listing a rule that is not staged fails" 1 "$(rc_of "$(ch
 STUB="$WORK/stub"
 mkdir -p "$STUB"
 cp "$CHECK" "$STUB/index-check.sh"
-cp "$PLUGIN"/lib/git-hooks/*.sh "$STUB/"
+cp "$PLUGIN"/lib/git-hooks/*.{sh,awk} "$STUB/"
 printf '#!/usr/bin/env bash\necho "render-index.sh: boom" >&2\nexit 2\n' >"$STUB/render-index.sh"
 new_repo
 add_rule "$REPO"

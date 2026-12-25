@@ -111,9 +111,7 @@ describe("runAsrTranscription", () => {
     };
     const spawn = vi
       .fn()
-      .mockResolvedValue(
-        spawnResult({ success: true, code: 0, stdout: JSON.stringify(payload) }),
-      );
+      .mockResolvedValue(spawnResult({ success: true, code: 0, stdout: JSON.stringify(payload) }));
 
     const result = await runAsrTranscription({
       mediaPath: "/w/clip.mp4",
@@ -138,9 +136,11 @@ describe("runAsrTranscription", () => {
   });
 
   it("omits --initial-prompt when no prompt is given", async () => {
-    const spawn = vi.fn().mockResolvedValue(
-      spawnResult({ success: true, code: 0, stdout: JSON.stringify({ segments: [] }) }),
-    );
+    const spawn = vi
+      .fn()
+      .mockResolvedValue(
+        spawnResult({ success: true, code: 0, stdout: JSON.stringify({ segments: [] }) }),
+      );
     await runAsrTranscription({ mediaPath: "/w/clip.mp4", python: "python", spawn });
     const [, args] = spawn.mock.calls[0];
     expect(args).not.toContain("--initial-prompt");

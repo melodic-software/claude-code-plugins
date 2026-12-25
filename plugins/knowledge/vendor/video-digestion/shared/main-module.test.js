@@ -54,6 +54,9 @@ describe("isMainModule", () => {
 
   it("is false when argv[1] is unset", () => {
     const probeUrl = pathToFileURL(path.join(fixture(), "probe.mjs")).href;
-    assert.equal(run(["--input-type=module", "-e", `await import(${JSON.stringify(probeUrl)})`]), "false");
+    assert.equal(
+      run(["--input-type=module", "-e", `await import(${JSON.stringify(probeUrl)})`]),
+      "false",
+    );
   });
 });

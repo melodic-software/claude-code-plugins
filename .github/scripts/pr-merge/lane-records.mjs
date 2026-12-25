@@ -3,7 +3,14 @@ import { existsSync, readFileSync, rmSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { carriedReader, isObject, readCarried, readListing, REPO, writeAtomic } from "./head-ref-map.mjs";
+import {
+  carriedReader,
+  isObject,
+  REPO,
+  readCarried,
+  readListing,
+  writeAtomic,
+} from "./head-ref-map.mjs";
 import { escapeCommand } from "./rotation.mjs";
 
 export const RECORDS_ARTIFACT = "pr-merge-lane-records";
@@ -12,11 +19,17 @@ const VERSION = 1;
 const NAME = /^pr-merge-(?:dispatched-[1-9][0-9]{0,15}|rerun-[1-9][0-9]{0,15}-attempt-2)$/;
 const ZONED = /(Z|[+-]\d\d:\d\d)$/;
 
-const dated = (value) => typeof value === "string" && ZONED.test(value) && !Number.isNaN(Date.parse(value));
+const dated = (value) =>
+  typeof value === "string" && ZONED.test(value) && !Number.isNaN(Date.parse(value));
 
 export function parseRecords(text, repo) {
   const data = JSON.parse(text);
-  if (!isObject(data) || data.version !== VERSION || data.repo !== repo || !isObject(data.records)) {
+  if (
+    !isObject(data) ||
+    data.version !== VERSION ||
+    data.repo !== repo ||
+    !isObject(data.records)
+  ) {
     throw new Error("the lane records file has an unexpected shape");
   }
   for (const [name, entry] of Object.entries(data.records)) {
@@ -63,7 +76,9 @@ export function nextRecords({ records, listing, now }) {
 }
 
 async function runReadMode({ repo, env, actions, download }) {
-  const found = await readRecords(carriedReader({ repo, env, actions, download, name: RECORDS_ARTIFACT, file: RECORDS_FILE }));
+  const found = await readRecords(
+    carriedReader({ repo, env, actions, download, name: RECORDS_ARTIFACT, file: RECORDS_FILE }),
+  );
   if (found === undefined) {
     console.log("no earlier lane records; the post-merge check reads each record");
     return;
@@ -79,13 +94,20 @@ function runWriteMode({ repo, env, now }) {
   }
   const records = parseRecords(readFileSync(env.LANE_RECORDS_PATH, "utf8"), repo);
   const listing = readListing(env.BABYSIT_VERIFY_LISTING);
-  if (listing === undefined) console.log("no saved artifact listing; lane records are kept by expiry alone");
+  if (listing === undefined)
+    console.log("no saved artifact listing; lane records are kept by expiry alone");
   const kept = nextRecords({ records, listing, now });
   writeAtomic(env.LANE_RECORDS_OUT, serialize(repo, kept));
   console.log(`lane records for the next run: ${Object.keys(kept).length}`);
 }
 
-export async function main({ mode = process.argv[2], env = process.env, actions, download, now = Date.now() } = {}) {
+export async function main({
+  mode = process.argv[2],
+  env = process.env,
+  actions,
+  download,
+  now = Date.now(),
+} = {}) {
   const repo = env.GITHUB_REPOSITORY ?? "";
   try {
     if (mode === "read" && env.LANE_RECORDS_PATH) rmSync(env.LANE_RECORDS_PATH, { force: true });
@@ -98,7 +120,9 @@ export async function main({ mode = process.argv[2], env = process.env, actions,
       throw new Error("the mode is read or write");
     }
   } catch (error) {
-    console.log(`::warning title=lane records::${escapeCommand(error?.message ?? error)}; the post-merge check reads each record`);
+    console.log(
+      `::warning title=lane records::${escapeCommand(error?.message ?? error)}; the post-merge check reads each record`,
+    );
   }
   return 0;
 }

@@ -3,6 +3,48 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.7] - 2026-12-25
+
+### Changed
+
+- Assemble `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md` at build time instead of committing a generated copy.
+
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`.
+
+## [0.26.6] - 2026-12-25
+
+### Changed
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+
+- The shared readers of the standards repository are restructured. The output of this plugin is the same.
+
+- Shared `detector-findings.md` synced (removed dead link to retired contract CHANGELOG); no change to this plugin's rules.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Simplified the findings destination check; its output is the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
+
+- Sync `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md`.
+
+### Fixed
+
+- `/mutation-testing:setup apply` writes no timeout when the suite is red and says why, and offers the covered-code score, the oracle-gap ranking and `/testing:write` to a user who asks for a score gate.
+
+- The reply of `/mutation-testing:setup apply` says what earlier runs left out: why the operators stay at the default, where personal overrides go, that a red suite gives a false perfect score, what a runner that filters only by name cannot do, and what the audit offers instead of a score gate. It does not commit on "take the recommended answers" alone.
+
 ## [0.26.5] - 2026-12-24
 
 ### Changed

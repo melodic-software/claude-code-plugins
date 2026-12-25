@@ -1,10 +1,6 @@
 import { findProtectedPaths } from "../../scripts/pr-pipeline/dependabot-policy.mjs";
-import type {
-  ConflictActionMode,
-  MergeQueuePolicy,
-  StaleBaseSyncMode,
-} from "./config.ts";
-import { FAILURE_CONCLUSIONS, actionableReasonSet, matchesOwnedBranchPrefix } from "./config.ts";
+import type { ConflictActionMode, MergeQueuePolicy, StaleBaseSyncMode } from "./config.ts";
+import { actionableReasonSet, FAILURE_CONCLUSIONS, matchesOwnedBranchPrefix } from "./config.ts";
 import type { ParsedMergeQueueRef } from "./queue-ref.ts";
 import { parseMergeQueueBranch } from "./queue-ref.ts";
 
@@ -153,7 +149,9 @@ function protectedPathsIn(files: readonly string[]): readonly string[] {
 }
 
 function normalizeSha(sha: string | null | undefined): string {
-  return String(sha ?? "").trim().toLowerCase();
+  return String(sha ?? "")
+    .trim()
+    .toLowerCase();
 }
 
 export function findLatestRemoval(
@@ -334,10 +332,7 @@ function evaluateRemovalAndFailedJobs(
   const normalizedRunHead = normalizeSha(workflowRun.headSha);
   if (latestRemoval.beforeCommitOid !== null) {
     const normalizedRemovalOid = normalizeSha(latestRemoval.beforeCommitOid);
-    if (
-      normalizedRemovalOid !== normalizedPrHead &&
-      normalizedRemovalOid !== normalizedRunHead
-    ) {
+    if (normalizedRemovalOid !== normalizedPrHead && normalizedRemovalOid !== normalizedRunHead) {
       return ignore(
         "stale-pr-head",
         `latest merge-queue removal on PR #${pullRequest.number} was for commit ${latestRemoval.beforeCommitOid}, not current head ${pullRequest.headRefOid} or run ${workflowRun.headSha}`,
@@ -361,9 +356,7 @@ function evaluateRemovalAndFailedJobs(
     .filter((job) => FAILURE_CONCLUSIONS.has(job.conclusion.trim().toLowerCase()))
     .map((job) => job.name.trim())
     .filter((name) => name.length > 0);
-  const actionableFailedJobs = failedJobNames.filter(
-    (name) => !holdJobSet.has(name.toLowerCase()),
-  );
+  const actionableFailedJobs = failedJobNames.filter((name) => !holdJobSet.has(name.toLowerCase()));
   if (
     !workflowRun.jobsTruncated &&
     failedJobNames.length > 0 &&

@@ -1,27 +1,35 @@
-import { createHash } from 'node:crypto';
-import { lstatSync, mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import os from 'node:os';
-import { join, relative, resolve, isAbsolute } from 'node:path';
-import { pathToFileURL } from 'node:url';
-import { parseArgs } from 'node:util';
+import { createHash } from "node:crypto";
+import {
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+} from "node:fs";
+import { createRequire } from "node:module";
+import os from "node:os";
+import { isAbsolute, join, relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { parseArgs } from "node:util";
 
 const THRESHOLD = 0.1;
-const MANIFEST = 'manifest.json';
-const SCHEMA = 'visual-compare-manifest/1';
-const HOST_FIELDS = ['os', 'browser', 'viewport', 'scale'];
+const MANIFEST = "manifest.json";
+const SCHEMA = "visual-compare-manifest/1";
+const HOST_FIELDS = ["os", "browser", "viewport", "scale"];
 
 const stop = (msg) => {
   throw new Error(msg);
 };
 
-const sha256 = (file) => createHash('sha256').update(readFileSync(file)).digest('hex');
+const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
 
 function pngNames(dir) {
   const names = [];
   for (const name of readdirSync(dir)) {
     if (!/\.png$/i.test(name)) continue;
-    if (/[\x00-\x1f\x7f]/.test(name)) stop(`${join(dir, name)}: an image name holds a control character`);
+    if (/[\x00-\x1f\x7f]/.test(name))
+      stop(`${join(dir, name)}: an image name holds a control character`);
     if (!lstatSync(join(dir, name)).isFile()) stop(`${join(dir, name)}: not a regular file`);
     names.push(name);
   }
@@ -29,17 +37,18 @@ function pngNames(dir) {
 }
 
 async function loadDeps(deps) {
-  const req = createRequire(join(resolve(deps), 'package.json'));
-  const pm = await import(pathToFileURL(req.resolve('pixelmatch')).href);
-  const png = await import(pathToFileURL(req.resolve('pngjs')).href);
+  const req = createRequire(join(resolve(deps), "package.json"));
+  const pm = await import(pathToFileURL(req.resolve("pixelmatch")).href);
+  const png = await import(pathToFileURL(req.resolve("pngjs")).href);
   return { pixelmatch: pm.default, PNG: png.PNG ?? png.default.PNG };
 }
 
 async function probe(v) {
   const { pixelmatch, PNG } = await loadDeps(v.deps);
   const a = new PNG({ width: 1, height: 1 });
-  if (pixelmatch(a.data, a.data, null, 1, 1, { threshold: THRESHOLD }) !== 0) stop('the probe compare failed');
-  console.log('ok');
+  if (pixelmatch(a.data, a.data, null, 1, 1, { threshold: THRESHOLD }) !== 0)
+    stop("the probe compare failed");
+  console.log("ok");
   return 0;
 }
 
@@ -57,9 +66,9 @@ function manifest(v) {
   };
   const file = join(v.dir, MANIFEST);
   try {
-    writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`, { flag: 'wx' });
+    writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`, { flag: "wx" });
   } catch (e) {
-    stop(`${file}: ${e.code === 'EEXIST' ? 'exists; a baseline is never rewritten' : e.message}`);
+    stop(`${file}: ${e.code === "EEXIST" ? "exists; a baseline is never rewritten" : e.message}`);
   }
   console.log(`manifest=${file} images=${names.length}`);
   return 0;
@@ -69,16 +78,16 @@ function checked(dir) {
   const file = join(dir, MANIFEST);
   let doc;
   try {
-    doc = JSON.parse(readFileSync(file, 'utf8'));
+    doc = JSON.parse(readFileSync(file, "utf8"));
   } catch (e) {
     stop(`${file}: cannot read it (${e.code ?? e.message}); capture with the manifest subcommand`);
   }
-  if (doc?.schema !== SCHEMA || typeof doc.images !== 'object' || doc.images === null) {
+  if (doc?.schema !== SCHEMA || typeof doc.images !== "object" || doc.images === null) {
     stop(`${file}: not a visual-compare manifest`);
   }
   const listed = Object.keys(doc.images).sort();
   const onDisk = pngNames(dir);
-  if (listed.join('\n') !== onDisk.join('\n')) {
+  if (listed.join("\n") !== onDisk.join("\n")) {
     stop(`${dir}: the PNG files differ from the ones its manifest lists`);
   }
   for (const name of listed) {
@@ -91,7 +100,7 @@ function checked(dir) {
 
 const inside = (child, parent) => {
   const r = relative(parent, child);
-  return r === '' || (!r.startsWith('..') && !isAbsolute(r));
+  return r === "" || (!r.startsWith("..") && !isAbsolute(r));
 };
 
 async function compare(v) {
@@ -100,12 +109,15 @@ async function compare(v) {
   const after = checked(v.after);
   for (const f of HOST_FIELDS) {
     if (base[f] !== after[f]) {
-      stop(`the after capture's ${f} (${after[f]}) differs from the baseline's (${base[f]}); compare on the host and settings the baseline was captured with`);
+      stop(
+        `the after capture's ${f} (${after[f]}) differs from the baseline's (${base[f]}); compare on the host and settings the baseline was captured with`,
+      );
     }
   }
-  const diffDir = resolve(v['diff-dir']);
+  const diffDir = resolve(v["diff-dir"]);
   for (const d of [v.baseline, v.after]) {
-    if (inside(diffDir, realpathSync(d)) || inside(diffDir, resolve(d))) stop(`--diff-dir must be outside ${d}`);
+    if (inside(diffDir, realpathSync(d)) || inside(diffDir, resolve(d)))
+      stop(`--diff-dir must be outside ${d}`);
   }
   const { pixelmatch, PNG } = await loadDeps(v.deps);
   console.log(`threshold=${THRESHOLD} tolerance=${tolerance} reason=${v.reason}`);
@@ -113,27 +125,31 @@ async function compare(v) {
   for (const name of Object.keys(base.images).sort()) {
     let differing;
     if (!(name in after.images)) {
-      differing = 'missing';
+      differing = "missing";
     } else {
       const a = PNG.sync.read(readFileSync(join(v.baseline, name)));
       const same = base.images[name] === after.images[name];
       const b = same ? a : PNG.sync.read(readFileSync(join(v.after, name)));
       if (a.width !== b.width || a.height !== b.height) {
-        differing = 'size';
+        differing = "size";
       } else if (same) {
         differing = 0;
       } else {
         const out = new PNG({ width: a.width, height: a.height });
-        differing = pixelmatch(a.data, b.data, out.data, a.width, a.height, { threshold: THRESHOLD });
+        differing = pixelmatch(a.data, b.data, out.data, a.width, a.height, {
+          threshold: THRESHOLD,
+        });
         if (differing > 0) {
           mkdirSync(diffDir, { recursive: true });
           writeFileSync(join(diffDir, name), PNG.sync.write(out));
         }
       }
     }
-    const pass = typeof differing === 'number' && differing <= tolerance;
+    const pass = typeof differing === "number" && differing <= tolerance;
     failed ||= !pass;
-    console.log(`differing=${differing} tolerance=${tolerance} verdict=${pass ? 'pass' : 'fail'} name=${name}`);
+    console.log(
+      `differing=${differing} tolerance=${tolerance} verdict=${pass ? "pass" : "fail"} name=${name}`,
+    );
   }
   for (const name of Object.keys(after.images).sort()) {
     if (name in base.images) continue;
@@ -144,33 +160,33 @@ async function compare(v) {
 }
 
 const COMMANDS = {
-  probe: [probe, { deps: { type: 'string' } }],
+  probe: [probe, { deps: { type: "string" } }],
   manifest: [
     manifest,
     {
-      dir: { type: 'string' },
-      browser: { type: 'string' },
-      viewport: { type: 'string' },
-      scale: { type: 'string' },
-      head: { type: 'string', default: '' },
+      dir: { type: "string" },
+      browser: { type: "string" },
+      viewport: { type: "string" },
+      scale: { type: "string" },
+      head: { type: "string", default: "" },
     },
   ],
   compare: [
     compare,
     {
-      deps: { type: 'string' },
-      baseline: { type: 'string' },
-      after: { type: 'string' },
-      tolerance: { type: 'string' },
-      reason: { type: 'string', default: '' },
-      'diff-dir': { type: 'string' },
+      deps: { type: "string" },
+      baseline: { type: "string" },
+      after: { type: "string" },
+      tolerance: { type: "string" },
+      reason: { type: "string", default: "" },
+      "diff-dir": { type: "string" },
     },
   ],
 };
 
 async function main(argv) {
   const entry = COMMANDS[argv[0]];
-  if (!entry) stop(`unknown command: ${argv[0] ?? ''}`);
+  if (!entry) stop(`unknown command: ${argv[0] ?? ""}`);
   const [run, options] = entry;
   const { values } = parseArgs({ args: argv.slice(1), options, strict: true });
   for (const [k, o] of Object.entries(options)) {

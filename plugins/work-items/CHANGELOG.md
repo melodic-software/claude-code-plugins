@@ -3,6 +3,58 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.1] - 2026-12-25
+
+### Changed
+
+- `lib/lane-binding.mjs` uses the formatting that the whole organization shares. Behavior stays the same.
+
+## [23.0.0] - 2026-12-25
+
+### Added
+
+- Added `/work-items:track artifact` (`put`, `list`, `get`) wrapping the tracker seam's `put-artifact`, `list-artifacts`, and `get-artifact` verbs.
+
+### Changed
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The jq programs of `morning-brief.sh` and of the GitHub and Linear tracker adapters are in their own files. `morning-brief.sh` exits 4 when one cannot be read, and `get-statuses.sh` names a missing one before its first request.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The skills and agents review rules link in `tools/work-item-tracker/CONTRACT.md` is now a full GitHub URL, so it opens from an installed copy.
+
+- `attend-queue` and the `triage` sweep cite the tracker seam's rule on lifting a hold by its current name, "Setting or lifting a status or hold".
+
+- `/work-items:work-loop` starts a background job without asking the retired `plugin-profiles` plugin
+  for its launch arguments.
+
+- A local page server keeps reading what the browser or command still sends for up to 2 seconds before it closes a connection, so a refused request shows its error answer instead of a connection reset.
+
+### Removed
+
+- **Breaking:** `/work-items:morning-brief` no longer has an Agent-decided section, and its script no
+  longer accepts `--agent-decided-json`. Nothing applies the `agent-decided` label any more, so the
+  section was always empty. The brief now has 10 sections, so the header's unreadable count reads
+  `N of 10`. An `agent-decided-at` file left in the plugin data directory is unused and can be deleted.
+
+- **Breaking:** Retired the `/work-items:track dossier-branches` action and `reference/dossier-branch-step.md`, removing dossier-branch cleanup from `/work-items:decompose`, `/work-items:ship`, and `/work-items:work` in favor of native issue artifacts. Remove any leftover remote `dossier/*` branches manually.
+
+### Fixed
+
+- The prerequisites check reports a Python older than 3.10 as too old, as the launchers already do.
+
+- The issue house style is also found in a repository that names its standards repository in `automation.json` (`conventions.standardsRepository`), not only in `docs/conventions/source-control.yaml`.
+
+- The permission preflight reference no longer points at a retired permission floor.
+
+- A pause after a GitHub rate limit now counts the `Retry-After` seconds from the answer instead of from the start of the call, so a slow call no longer ends the pause early.
+
 ## [22.4.11] - 2026-12-24
 
 ### Added

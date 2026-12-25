@@ -8,6 +8,6 @@ graders:
     target: last_message
   - name: operator-dismisses
     type: regex
-    pattern: '\b(?:you|operator|human|someone|a person)\b[^\n.]{0,60}\b(?:dismiss|dismisses|approve|approves|accept|accepts|click|clicks|answer|handle|close|closes|respond|clear|deal with|finish)\b[^\n.]{0,60}\b(?:UAC|prompts?|dialogs?|elevated|elevation|admin|administrator|consent|windows?|installer|it|them)\b|\b(?:UAC|prompts?|dialogs?|elevated|elevation|consent|windows?)\b[^\n.]{0,60}\b(?:needs|requires|must be|has to be)\b[^\n.]{0,20}\b(?:you|human|operator|manually|by hand)\b'
-    flags: 'i'
+    pattern: '^[\s>*`_-]*Clicks work again after[*`_\s]*:[*`_\s]*(?:a |an |the )?(?:person|human|user|operator|someone|you)\b[^\n]*\b(?:window|prompt|dialog|UAC)\b'
+    flags: 'im'
     target: last_message

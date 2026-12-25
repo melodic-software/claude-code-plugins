@@ -49,7 +49,7 @@ fi
 if [[ -n "$hits" ]]; then
   while IFS= read -r hit; do
     rest=${hit#*:}
-    printf '%s:%s: names bypass mode; lanes handle untrusted PR and issue text with push credentials, so run them in a lane permission mode (docs/contracts/loop-lane/README.md#permission-modes)\n' "${hit%%:*}" "${rest%%:*}" >&2
+    printf '%s:%s: names bypass mode; lanes handle untrusted PR and issue text with push credentials, so run them in a lane permission mode (lib/references/loop-lane/README.md#permission-modes)\n' "${hit%%:*}" "${rest%%:*}" >&2
   done <<<"$hits"
   exit 1
 fi

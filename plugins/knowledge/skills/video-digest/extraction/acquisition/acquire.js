@@ -424,9 +424,7 @@ export async function acquireYouTubeMedia(
   }
 
   const manualLanguages =
-    info?.subtitles && typeof info.subtitles === "object"
-      ? Object.keys(info.subtitles)
-      : undefined;
+    info?.subtitles && typeof info.subtitles === "object" ? Object.keys(info.subtitles) : undefined;
   const finalCaption = selectCaptionFile(artifacts.captionPaths, source.captionClass, {
     manualLanguages,
   });

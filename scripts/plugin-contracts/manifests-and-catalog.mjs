@@ -103,7 +103,8 @@ function validateCatalogObjectSource(entry, marketplacePath, fail) {
   const source = entry.source;
   const sourceKind = typeof source.source === "string" ? source.source : "";
   if (!ALLOWED_OBJECT_SOURCES.has(sourceKind)) {
-    const label = typeof entry.name === "string" && entry.name.length > 0 ? entry.name : "(unnamed)";
+    const label =
+      typeof entry.name === "string" && entry.name.length > 0 ? entry.name : "(unnamed)";
     fail(
       marketplacePath,
       `catalog entry "${label}" uses unsupported object source "${sourceKind || "(missing)"}" (allowed: git-subdir, archive)`,
@@ -144,11 +145,15 @@ export function checkManifestPlatformRules(ctx) {
     const text = ctx.read(filePath);
     const manifest = JSON.parse(text);
     for (const key of ["$schema", "defaultEnabled"]) {
-      if (key in manifest) fail(filePath, `must not set ${key} (claude.ai marketplace sync strips it)`);
+      if (key in manifest)
+        fail(filePath, `must not set ${key} (claude.ai marketplace sync strips it)`);
     }
     const length = [...(manifest.description ?? "")].length;
     if (length > PLUGIN_DESCRIPTION_MAX) {
-      fail(filePath, `description is ${length} characters, over claude.ai's ${PLUGIN_DESCRIPTION_MAX}`);
+      fail(
+        filePath,
+        `description is ${length} characters, over claude.ai's ${PLUGIN_DESCRIPTION_MAX}`,
+      );
     }
     if (ctx.pluginPathParts(filePath).length !== 3) continue;
     const keyLines = topLevelKeyLines(text);
