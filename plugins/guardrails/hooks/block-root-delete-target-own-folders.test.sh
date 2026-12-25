@@ -50,6 +50,8 @@ done <<'EOF'
 2|a spoofed --no-checkout after -- in git worktree add|git worktree add -- --no-checkout @/later; rm -rf @/two/.work/arms
 2|a --checkout override after --no-checkout in git worktree add|git worktree add --no-checkout --checkout @/later --detach; rm -rf @/two/.work/arms
 2|a --no-checkout consumed by --reason in git worktree add|git worktree add --lock --reason --no-checkout @/later --detach; rm -rf @/two/.work/arms
+2|an abbreviated --reas consuming --no-checkout in git worktree add|git worktree add --lock --reas --no-checkout @/later --detach; rm -rf @/two/.work/arms
+2|an abbreviated --c checkout override in git worktree add|git worktree add --no-checkout --c @/later --detach; rm -rf @/two/.work/arms
 0|a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); touch $D/a; rm -rf "$D"
 2|a file moved into a folder that mktemp makes outside the temp folder|D=$(mktemp -d @/tmpXXXX); mv src/a "$D"; rm -rf "$D"
 2|an untracked folder|rm -rf @/two/new
@@ -150,6 +152,7 @@ done <<'EOF'
 2|a spoofed maxdepth 1 after a bare plus inside -exec|find /tmp -name 'my-r*' -exec echo + -maxdepth 1 \; -delete
 2|a spoofed maxdepth 1 as the argument of find -D|find -D -maxdepth 1 /tmp -name 'my-r*' -delete
 2|a git branch rename before find -name -delete|git branch -m topic cache; find . -name cache -delete
+2|a git worktree add -b creating metadata before find -name|git worktree add --no-checkout -b cache /tmp/cache; find . -name cache -exec rm -rf {} +
 0|an unlisted command before find -name in a plain subfolder|make && find src -name '*.o' -delete
 0|an unlisted command before find -name in a temp subfolder|make && find /tmp/my-build -name '*.o' -delete
 2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +

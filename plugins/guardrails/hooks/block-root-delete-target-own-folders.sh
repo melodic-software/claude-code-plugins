@@ -171,15 +171,16 @@ rdt_safe_prior_words() {
       case "${2-}" in
         rev-parse) return 0 ;;
         worktree)
-          [[ "${3-}" == add ]] || return 1
+          ((${_rdt_mi_no_git_meta:-0} == 0)) && [[ "${3-}" == add ]] || return 1
           shift 3
           local nc=0
           while (($#)); do
             case "$1" in
               --) break ;;
               --no-checkout | -n) nc=1 ;;
-              --ch* | --no-no*) nc=0 ;;
-              -b | -B | --reason | --orphan) (($# > 1)) && shift ;;
+              --detach | -d | --lock | --reason=* | -f | --force | -q | --quiet) ;;
+              -b | -B | --reason) (($# > 1)) && shift || return 1 ;;
+              -*) return 1 ;;
               *) ;;
             esac
             shift
@@ -322,6 +323,8 @@ rdt_mi_seg() {
 
 # shellcheck disable=SC2154 # false-positive: COMMAND and HOOK_* are set by block-root-delete-target.sh / hook-bash-parse.sh
 rdt_may_move_in() {
+  local _rdt_mi_no_git_meta=0
+  [[ "${1-}" == '--no-git-meta' ]] && _rdt_mi_no_git_meta=1
   local _rdt_mi_bad=0 _rdt_mi_last_del=-1 _rdt_mi_check_all=0 __mi_i __mi_after_unsafe=0 __mi_has_other=0 __mi_rc=0
   local -a _rdt_mi_safe=() _rdt_mi_del=()
   local -a __mi_wq=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
@@ -447,7 +450,7 @@ rdt_found_by_name() {
   rdt_protected "$c" "${targets[k]}" 0 "" 0 0 && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), $RDT_PROT"
   rdt_git_match_to held "${targets[k]%/*}" && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), where the name also selects '$held'"
   if ((RDT_GIT_META)) || [[ "/${start,,}/" == */.git/* ]]; then
-    rdt_may_move_in && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), and the command may change paths or git metadata before the delete"
+    rdt_may_move_in --no-git-meta && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), and the command may change paths or git metadata before the delete"
   fi
   rdt_in_roots "$start" 0 0 && return 0
   targets[k]="${targets[k]%/*}"
