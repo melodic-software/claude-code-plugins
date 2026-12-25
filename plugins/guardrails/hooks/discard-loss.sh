@@ -388,6 +388,30 @@ discard::ignore_rules_change() {
   return 1
 }
 
+discard::cleaned_nested_repos() {
+  local dir="$1" include_ignored="$2" out1 out2 line
+  shift 2
+  local -a extra=()
+  local -A base=()
+  ((include_ignored)) && extra=(-x)
+  discard::git_to out1 -C "$dir" -c clean.requireForce=false clean -n -d ${extra[@]+"${extra[@]}"} ${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"} -- "$@" || return 1
+  discard::git_to out2 -C "$dir" -c clean.requireForce=false clean -n -f -f -d ${extra[@]+"${extra[@]}"} ${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"} -- "$@" || return 1
+  while IFS= read -r line; do
+    case "$line" in
+      'Would remove '*) base["${line#Would remove }"]=1 ;;
+      'Would skip repository '*) discard::lost "${line#Would skip repository }" ;;
+      *) ;;
+    esac
+  done <<<"$out1"
+  while IFS= read -r line; do
+    case "$line" in
+      'Would remove '*) [[ -n "${base[${line#Would remove }]+x}" ]] || discard::lost "${line#Would remove }" ;;
+      'Would skip repository '*) discard::lost "${line#Would skip repository }" ;;
+      *) ;;
+    esac
+  done <<<"$out2"
+}
+
 discard::cleaned() {
   local dir="$1" saved="$2" index_moves="$3" out line rules_change=0
   shift 3
@@ -396,20 +420,23 @@ discard::cleaned() {
     DISCARD_WHY="a pathspec on git clean cannot be read."
     return 1
   fi
+  ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
+  ((DISCARD_CLEAN_FORCE > 1)) && flags+=(-f -f)
+  discard::ignore_rules_change "$dir" "$@" && rules_change=1
   if [[ "$saved" == everything ]]; then
     if ((DISCARD_CLEAN_FORCE > 1)); then
-      discard::git_to out -C "$dir" -c clean.requireForce=false clean -n -d -x ${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"} -- ${specs[@]+"${specs[@]}"} || return 1
-      while IFS= read -r line; do
-        [[ "$line" == 'Would skip repository '* ]] && discard::lost "${line#Would skip repository }"
-      done <<<"$out"
+      discard::cleaned_nested_repos "$dir" $((rules_change || DISCARD_CLEAN_IGNORED != 0)) ${specs[@]+"${specs[@]}"} || return 1
     fi
     return 0
   fi
-  ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
-  discard::ignore_rules_change "$dir" "$@" && rules_change=1
   if [[ "$saved" == all ]]; then
-    ((! rules_change && DISCARD_CLEAN_IGNORED == 0)) && return 0
-    flags+=(-X)
+    ((! rules_change && DISCARD_CLEAN_IGNORED == 0 && DISCARD_CLEAN_FORCE <= 1)) && return 0
+    if ((rules_change || DISCARD_CLEAN_IGNORED != 0)); then
+      flags+=(-X)
+    else
+      discard::cleaned_nested_repos "$dir" 0 ${specs[@]+"${specs[@]}"} || return 1
+      return 0
+    fi
   elif ((rules_change || DISCARD_CLEAN_IGNORED == 1)); then
     flags+=(-x)
   elif ((DISCARD_CLEAN_IGNORED == 2)); then
@@ -431,10 +458,7 @@ discard::cleaned() {
     esac
   done <<<"$out"
   if ((DISCARD_CLEAN_FORCE > 1)) && { [[ "$saved" == all ]] || ((DISCARD_CLEAN_IGNORED == 2 && ! rules_change)); }; then
-    discard::git_to out -C "$dir" -c clean.requireForce=false clean -n -d -x -- ${specs[@]+"${specs[@]}"} || return 1
-    while IFS= read -r line; do
-      [[ "$line" == 'Would skip repository '* ]] && discard::lost "${line#Would skip repository }"
-    done <<<"$out"
+    discard::cleaned_nested_repos "$dir" 1 ${specs[@]+"${specs[@]}"} || return 1
   fi
   return 0
 }

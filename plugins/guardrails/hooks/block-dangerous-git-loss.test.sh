@@ -56,6 +56,8 @@ make_repo() {
     make_repo "$R/eqfilter" && printf '* filter=a=b\n' >"$R/eqfilter/.gitattributes" &&
     git -C "$R/eqfilter" add .gitattributes && git -C "$R/eqfilter" commit -q -m attr &&
     git -C "$R/eqfilter" config 'filter.a=b.clean' "sh -c 'echo ran > \"$R/eqfilter-ran\"; cat'" &&
+    make_repo "$R/nested" && git init -q -b main "$R/nested/child" && echo k >"$R/nested/child/k" &&
+    git -C "$R/nested/child" add k && git -C "$R/nested/child" commit -q -m init &&
     make_repo "$T/x" && echo two >"$T/x/f" && echo n >"$T/x/new.txt" && mkdir "$T/x/a" &&
     git -C "$R/host" worktree add -q "$T/linked-idle" -b linked-idle &&
     git -C "$R/host" worktree add -q "$T/linked-work" -b linked-work && echo two >"$T/linked-work/f"
@@ -198,6 +200,13 @@ refused host 'git -C inner/work checkout -q -- . && git -C inner/work clean -fdq
 refused host 'git clean -ffdxq inner'
 refused host 'git stash -a && git clean -ffdx'
 passes host 'git stash -a && git clean -fdx'
+refused nested 'git clean -ffdx'
+refused nested 'git clean -ffd'
+refused nested 'git stash -a && git clean -ffdx'
+refused nested 'git stash -u && git clean -ffdx'
+refused nested 'git stash -u && git clean -ffd'
+passes nested 'git clean -fdq'
+passes dirty 'git stash -a && git clean -ffdx'
 passes host 'cd inner/idle && git reset -q --hard'
 refused host 'git worktree move inner/work @T/moved && cd @T/moved && git reset --hard'
 refused host 'mv inner/work @T/moved && cd @T/moved && git reset --hard'
