@@ -496,6 +496,27 @@ script_makes_git_dir() {
 
 BNV_VAR_WORD_RE='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9])/*$|^\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9])(:?\?[^}]*)?\}/*$'
 
+word_only_numeric_vars() {
+  local s="$1"
+  [[ "$COMMAND" != *IFS=* ]] || return 1
+  while [[ "$s" =~ \$((\$|PPID|UID|EUID|RANDOM|SECONDS|EPOCHSECONDS)|\{(\$|PPID|UID|EUID|RANDOM|SECONDS|EPOCHSECONDS)\}) ]]; do
+    s="${s/"${BASH_REMATCH[0]}"/}"
+  done
+  [[ "$s" != *'$'* ]]
+}
+
+word_is_quoted() {
+  local i found=0
+  ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]})) || return 1
+  for i in "${!SEG_WORDS[@]}"; do
+    if [[ "${SEG_WORDS[i]}" == "$1" ]]; then
+      ((HOOK_SEG_WORD_QUOTED[i] == 2)) || return 1
+      found=1
+    fi
+  done
+  ((found))
+}
+
 known_scratch() {
   local v p out n kind
   local -a got=()
@@ -506,7 +527,10 @@ known_scratch() {
       [[ "$1" =~ $BNV_VAR_WORD_RE ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || return 1
       continue
     fi
-    [[ "$v" != *"$BNV_UNKNOWN_PART"* ]] || unknown_part_in_scratch "$v" || return 1
+    if [[ "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
+      { word_is_quoted "$1" || word_only_numeric_vars "$1"; } || return 1
+      unknown_part_in_scratch "$v" || return 1
+    fi
     known_path_to p "$v" || return 1
     path_kind_to kind "$p"
     [[ -z "$kind" ]] || return 1
@@ -596,7 +620,10 @@ empty_write_is_safe() {
     known_targets_to got "$1" || return 1
     for v in "${got[@]}"; do
       [[ -n "$v" ]] || return 1
-      [[ "$v" != *"$BNV_UNKNOWN_PART"* ]] || unknown_part_in_scratch "$v" || return 1
+      if [[ "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
+        { word_is_quoted "$1" || word_only_numeric_vars "$1"; } || return 1
+        unknown_part_in_scratch "$v" || return 1
+      fi
       known_path_to p "$v" || return 1
       path_kind_to kind "$p"
       [[ -z "$kind" ]] || return 1

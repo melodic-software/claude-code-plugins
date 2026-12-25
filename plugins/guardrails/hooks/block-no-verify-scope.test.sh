@@ -105,7 +105,7 @@ d=@T@/new; tar xPf a.tar -C $d
 d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
 d=@T@/new; tar xf a.tar "$X" -C $d
 V=$(cat version); tar xzf @T@/pkg-$V.tar.gz -C @T@/new; ls .git
-S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d $S/$n; done; ls .git
+S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d "$S/$n"; done; ls .git
 F=$(ls *.tgz); tar xzf "$F" -C @T@/new; ls .git
 for z in *.zip; do unzip -q "$z" -d @T@/new; done; ls .git
 d=@T@/new; tar xf /tmp/pkg.tar.gz --one-top-level -C "$d"
@@ -120,19 +120,19 @@ for r in a b; do mkdir -p $r; unzip -qo /tmp/$r.zip -d $r; done
 B=@T@/x; for r in a b; do mkdir -p $B/$r; git -C $r archive HEAD | tar x -C $B/$r; done
 N=~/.local/share/x; mkdir -p "$N" && cp -a @T@/y/. "$N"/
 d=out; cp a $d/pre-commit
-mkdir -p @T@/x; cd @T@/x; source ../env.sh; var() { d=v-$1; cp -r work $d; own_tool $d; }; var a
+mkdir -p @T@/x; cd @T@/x; source ../env.sh; var() { d=v-$1; cp -r work "$d"; own_tool "$d"; }; var a
 W=@T@/x; mkdir -p $W; cd $W; for r in a b; do mkdir -p $r; tar xf /tmp/$r.tar -C $r; done
 D=$(mktemp -d) && cd $D && for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
-D=$(mktemp -d); gh api x | while read a n; do mkdir -p $D/$a; unzip -q $D/$a.zip -d $D/$a; done
+D=$(mktemp -d); gh api x | while read a n; do mkdir -p "$D/$a"; unzip -q "$D/$a.zip" -d "$D/$a"; done
 mkdir -p @T@/x-$$ && git archive HEAD | tar x -C @T@/x-$$
 B=@T@/x; for r in a b; do mkdir -p $B/$r; git -C $r archive HEAD | tar x -C $B/$r; done; git log 207cf18e..origin/HEAD
-mkdir -p @T@/x; cd @T@/x; for z in ../z/*.zip; do b=$(basename $z .zip); mkdir $b; unzip -q $z -d $b; done
-S=@T@/x; gh api a | while read id n; do mkdir -p $S/$n; unzip -q $id.zip -d $S/$n; done
-S=@T@/x; for a in p/1 q/2; do id=${a#*/}; mkdir -p $S/art/$id; tar xf $id.tar -C $S/art/$id; done
-var() { d=v-$1; rm -rf $d; cp -r work $d; }; var a
-O=@T@/x; for v in a:1 b:2; do d=$O/std-${v%%:*}; mkdir -p $d; git archive ${v#*:} | tar x -C $d; done
+mkdir -p @T@/x; cd @T@/x; for z in ../z/*.zip; do b=$(basename $z .zip); mkdir "$b"; unzip -q $z -d "$b"; done
+S=@T@/x; gh api a | while read id n; do mkdir -p "$S/$n"; unzip -q $id.zip -d "$S/$n"; done
+S=@T@/x; for a in p/1 q/2; do id=${a#*/}; mkdir -p "$S/art/$id"; tar xf $id.tar -C "$S/art/$id"; done
+var() { d=v-$1; rm -rf "$d"; cp -r work "$d"; }; var a
+O=@T@/x; for v in a:1 b:2; do d=$O/std-${v%%:*}; mkdir -p "$d"; git archive ${v#*:} | tar x -C "$d"; done
 for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
-mkdir -p otel; for a in p/1 q/2; do id=${a#*/}; unzip -q $id.zip -d otel/$id; done
+mkdir -p otel; for a in p/1 q/2; do id=${a#*/}; unzip -q $id.zip -d "otel/$id"; done
 S=@T@/x; for r in a b; do mkdir -p $S/$r; git -C ../$r archive origin/HEAD | tar x -C $S/$r; done
 T=$(mktemp -d @T@/x.XXXX); tar xf a.tar -C $T
 f() { tar xf a.tar -C $1; }; f @T@/a; f @T@/b
@@ -146,7 +146,7 @@ tar xf a.tar -C @T@/pid/ok-$RANDOM
 d=@T@/pid/ok-$$/sub; tar xf a.tar -C "$d"
 d=@T@/pid/stage-$UID; tar xf a.tar -C "$d"
 d=@T@/new; tar xf a.tar -C$d; ls .git
-cd ../x; r=$(cat f); tar xf a.tar -C @T@/plain/$r
+cd ../x; r=$(cat f); tar xf a.tar -C "@T@/plain/$r"
 d=@T@/new; tar -xC$d -f a.tar; ls .git
 d=@T@/new; tar xfC a.tar $d; ls .git
 d=@T@/new; tar xf a.tar --direc $d; ls .git
@@ -333,6 +333,10 @@ HOME=$PWD/.git; cd; cp evil hooks/pre-commit
 HOME=$PWD/.git; cd ~; cp evil hooks/pre-commit
 d=@T@/new; tar xf a.tar -C $d -C@T@/repo/.git
 r=$(echo ../../repo/.git); tar xf a.tar -C @T@/plain/$r
+cd ../x; r=$(cat f); tar xf a.tar -C @T@/plain/$r
+cd ../x; r=$(cat f); tar xf a.tar -C "@T@/plain/"$r
+r=$(cat f); d=@T@/plain/$r; tar xf a.tar -C $d
+IFS=1; tar xf a.tar -C @T@/pid/ok-$RANDOM
 d=@T@/new; tar xf a.tar -C $d --direc @T@/repo/.git
 d=@T@/new; tar xf a.tar -C $d --dir=@T@/repo/.git
 d=@T@/new; tar xfC a.tar .git -C $d
@@ -610,13 +614,13 @@ expect "scope (2): mktemp under .git with cd .. without GNU realpath -m" 2 --chd
 expect "scope (2): empty mktemp in .git/hooks lets cp overwrite pre-commit" 2 --chdir "$REPO" \
   --command 'cd .git/hooks; d=$(mktemp -d); cp evil pre-commit $d'
 expect "scope (0): symlink cycle inside scratch under unknown component terminates" 0 --chdir "$REPO" \
-  --command "d=$TEST_TMPDIR/cycle_ok/\$X; tar xf a.tar -C \$d"
+  --command "d=$TEST_TMPDIR/cycle_ok/\$X; tar xf a.tar -C \"\$d\""
 expect "scope (2): symlink cycle beside .git symlink under unknown component is blocked" 2 --chdir "$REPO" \
-  --command "d=$TEST_TMPDIR/cycle_bad/\$X; tar xf a.tar -C \$d"
+  --command "d=$TEST_TMPDIR/cycle_bad/\$X; tar xf a.tar -C \"\$d\""
 expect "scope (0): symlink to plain file inside scratch under unknown component is allowed" 0 --chdir "$REPO" \
-  --command "d=$TEST_TMPDIR/filelink_ok/\$X; tar xf a.tar -C \$d"
+  --command "d=$TEST_TMPDIR/filelink_ok/\$X; tar xf a.tar -C \"\$d\""
 expect "scope (2): symlink to .git/config inside scratch under unknown component is blocked" 2 --chdir "$REPO" \
-  --command "d=$TEST_TMPDIR/filelink_bad/\$X; tar xf a.tar -C \$d"
+  --command "d=$TEST_TMPDIR/filelink_bad/\$X; tar xf a.tar -C \"\$d\""
 expect "scope (2): HOME with a space does not recurse in write_known_dirs" 2 --chdir "$REPO" \
   --command 'tar xf a.tar -C "$HOME/new"; cp evil .git/hooks/pre-commit' -- "HOME=$TEST_TMPDIR/a b"
 guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
