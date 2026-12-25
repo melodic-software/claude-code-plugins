@@ -6,7 +6,7 @@
 
 set -uo pipefail
 
-unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA
+unset GIT_DIR GIT_WORK_TREE GIT_CONFIG CLAUDE_PLUGIN_DATA STANDARDS_DIR GHQ_ROOT
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -743,6 +743,188 @@ while IFS=$'\t' read -r row_script row_timeout; do
   fi
 done < <(jq -r '.hooks[][] | .hooks[] | select(.args != null) | [(.args[] | select(endswith(".sh"))), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
 ((rows_checked >= 3)) || fail "only $rows_checked hook rows run a script that reads commands through shfmt"
+
+if command -v node >/dev/null 2>&1; then
+  MOCK_STD="$WORK/mock-standards"
+  mkdir -p "$MOCK_STD/components/repo-preflight"
+  MOCK_LOG="$WORK/mock-preflight.log"
+  cat >"$MOCK_STD/components/repo-preflight/cli.mjs" <<'EOF'
+import { appendFileSync, readFileSync } from "node:fs";
+import process from "node:process";
+
+const args = process.argv.slice(2);
+const logFile = process.env.MOCK_PREFLIGHT_LOG;
+if (logFile) {
+  appendFileSync(logFile, JSON.stringify({ source: process.env.MOCK_TAG || "env", args }) + "\n");
+}
+if (process.env.MOCK_MODE === "config-error") {
+  process.stderr.write("repo-preflight: error: simulated config error\n");
+  process.exitCode = 2;
+} else if (process.env.MOCK_MODE === "title-only-error") {
+  process.stdout.write(JSON.stringify({
+    ok: false,
+    diagnostics: [{ checkId: "pr-contract", severity: "error", message: "[title-not-conventional] title: bad title" }],
+  }) + "\n");
+  process.exitCode = 1;
+} else {
+  const titleIdx = args.indexOf("--title");
+  const bodyIdx = args.indexOf("--body-file");
+  const title = titleIdx >= 0 ? args[titleIdx + 1] : "";
+  const body = bodyIdx >= 0 ? readFileSync(args[bodyIdx + 1], "utf8") : "";
+  const diagnostics = [];
+  if (!/^(feat|fix|chore)(\([^)]+\))?: .+/.test(title)) {
+    diagnostics.push({ checkId: "pr-contract", severity: "error", message: "[title-not-conventional] title: invalid title" });
+  }
+  if (/does not close #/i.test(body)) {
+    diagnostics.push({ checkId: "pr-contract", severity: "error", message: "[negated-closing-keyword] body: negated closer" });
+  }
+  const ok = diagnostics.length === 0;
+  process.stdout.write(JSON.stringify({ ok, diagnostics }) + "\n");
+  process.exitCode = ok ? 0 : 1;
+}
+EOF
+
+  run_env() {
+    local repo="$1" cmd="$2" payload
+    shift 2
+    payload=$(mk_payload "$repo" "$cmd")
+    ERR=$(cd "$UNRELATED" && env "$@" bash "$HOOK" <<<"$payload" 2>&1 >/dev/null)
+    RC=$?
+  }
+
+  : >"$MOCK_LOG"
+  run_env "$GATED" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" STANDARDS_DIR="$MOCK_STD" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && grep -q '"--repo"' "$MOCK_LOG" && grep -q '"--json"' "$MOCK_LOG"; then
+    ok "delegation to mock cli.mjs allows valid title + body and passes --repo and --json"
+  else
+    fail "mock delegation allow failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  run_env "$GATED" "gh pr create --title 'bad title' --body '$GOOD'" STANDARDS_DIR="$MOCK_STD" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 2)) && [[ "$ERR" == *"[title-not-conventional]"* ]]; then
+    ok "delegation blocks on invalid PR title reported by cli.mjs"
+  else
+    fail "mock delegation title block failed (rc=$RC, err=$ERR)"
+  fi
+
+  run_env "$GATED" "gh pr edit 5 --body '$GOOD'" STANDARDS_DIR="$MOCK_STD" MOCK_MODE="title-only-error"
+  if ((RC == 0)); then
+    ok "delegation ignores title-only diagnostics when gh pr edit passes no --title"
+  else
+    fail "body-only gh pr edit should ignore title diagnostics (rc=$RC, err=$ERR)"
+  fi
+
+  run_env "$GATED" "gh pr create --title 'feat(hooks): ok' --body '$BAD'" STANDARDS_DIR="$MOCK_STD" MOCK_MODE="config-error"
+  if ((RC == 2)) && [[ "$ERR" == *"Negated closing reference"* ]]; then
+    ok "config error (exit 2) from cli.mjs falls back cleanly to local pr-linkage-validator.sh"
+  else
+    fail "config error fallback failed (rc=$RC, err=$ERR)"
+  fi
+
+  deleg_tmp="$(mktemp -d "$WORK/deleg-tmp.XXXX")" || exit 2
+  run_env "$GATED" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" STANDARDS_DIR="$MOCK_STD" TMPDIR="$deleg_tmp"
+  if ((RC == 0)) && [[ -z "$(ls -A "$deleg_tmp")" ]]; then
+    ok "delegation leaves TMPDIR empty"
+  else
+    fail "delegation TMPDIR check failed (rc=$RC, left=$(ls -A "$deleg_tmp"))"
+  fi
+
+  RES_REPO="$WORK/res-repo"
+  new_repo "$RES_REPO" yml
+  git -C "$RES_REPO" add -A 2>/dev/null
+  git -C "$RES_REPO" -c user.name=test -c user.email=test@example.com commit -q -m init 2>/dev/null
+  make_tagged_mock() {
+    local dir="$1" tag="$2"
+    mkdir -p "$dir/components/repo-preflight"
+    sed "s/process.env.MOCK_TAG || \"env\"/\"$tag\"/" "$MOCK_STD/components/repo-preflight/cli.mjs" \
+      >"$dir/components/repo-preflight/cli.mjs"
+  }
+  GHQ_ROOT_DIR="$WORK/ghq-root"
+  GHQ_STD="$GHQ_ROOT_DIR/github.com/melodic-software/standards"
+  make_tagged_mock "$GHQ_STD" ghq
+  GHQ_CFG="$WORK/ghq.gitconfig"
+  git config --file "$GHQ_CFG" ghq.root "$GHQ_ROOT_DIR"
+  : >"$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && grep -q '"source":"ghq"' "$MOCK_LOG"; then
+    ok "resolution falls back to ghq.root/github.com/melodic-software/standards"
+  else
+    fail "ghq.root resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  LH_STD="$RES_REPO/.git/info/lefthook-remotes/standards-main"
+  make_tagged_mock "$LH_STD" lefthook
+  : >"$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then
+    ok "lefthook-remotes/standards-main takes precedence over ghq.root"
+  else
+    fail "lefthook-remotes precedence failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  RES_WT="$WORK/res-wt"
+  git -C "$RES_REPO" worktree add -q -b wt-check "$RES_WT" 2>/dev/null
+  : >"$MOCK_LOG"
+  run_env "$RES_WT" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then
+    ok "lefthook-remotes/standards-main resolves from a linked git worktree"
+  else
+    fail "worktree lefthook-remotes resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  ENV_STD="$WORK/env-standards"
+  make_tagged_mock "$ENV_STD" env-override
+  : >"$MOCK_LOG"
+  run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" STANDARDS_DIR="$ENV_STD" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && grep -q '"source":"env-override"' "$MOCK_LOG"; then
+    ok "STANDARDS_DIR takes precedence over lefthook-remotes and ghq.root"
+  else
+    fail "STANDARDS_DIR precedence failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
+  fi
+
+  NO_NODE_BIN="$WORK/no-node-bin"
+  mkdir -p "$NO_NODE_BIN"
+  for t in bash sh jq git awk tr sed dirname mktemp rm shfmt timeout; do
+    if tp=$(command -v "$t" 2>/dev/null); then ln -sf "$tp" "$NO_NODE_BIN/$t"; fi
+  done
+  if ! PATH="$NO_NODE_BIN" command -v node >/dev/null 2>&1; then
+    run_env "$GATED" "gh pr create --title 'bad title' --body '$BAD'" PATH="$NO_NODE_BIN" STANDARDS_DIR="$MOCK_STD"
+    if ((RC == 2)) && [[ "$ERR" == *"Negated closing reference"* ]]; then
+      ok "missing node on PATH falls back gracefully to local pr-linkage-validator.sh"
+    else
+      fail "missing-node fallback failed (rc=$RC, err=$ERR)"
+    fi
+  else
+    echo "SKIP: could not build a node-free PATH -- missing-node fallback not measured"
+  fi
+
+  LIVE_STD="${LIVE_STANDARDS_DIR:-}"
+  if [[ -n "$LIVE_STD" && -f "$LIVE_STD/components/repo-preflight/cli.mjs" ]]; then
+    run_env "$GATED" "gh pr create --title 'feat(hooks): add preflight adapter' --body '$GOOD'" STANDARDS_DIR="$LIVE_STD"
+    if ((RC == 0)); then ok "live standards cli.mjs allows compliant title + body"; else fail "live allow failed (rc=$RC, err=$ERR)"; fi
+
+    run_env "$GATED" "gh pr create --title 'not conventional' --body '$GOOD'" STANDARDS_DIR="$LIVE_STD"
+    if ((RC == 2)) && [[ "$ERR" == *"[title-not-conventional]"* ]]; then
+      ok "live standards cli.mjs blocks non-conventional title"
+    else
+      fail "live title block failed (rc=$RC, err=$ERR)"
+    fi
+
+    run_env "$GATED" "gh pr create --title 'feat(hooks): add preflight adapter' --body '$BAD'" STANDARDS_DIR="$LIVE_STD"
+    if ((RC == 2)) && [[ "$ERR" == *"[negated-closing-keyword]"* ]]; then
+      ok "live standards cli.mjs blocks negated closing keyword"
+    else
+      fail "live negated closer block failed (rc=$RC, err=$ERR)"
+    fi
+
+    run_env "$GATED" "gh pr edit 5 --body '$GOOD'" STANDARDS_DIR="$LIVE_STD"
+    if ((RC == 0)); then ok "live standards cli.mjs allows body-only gh pr edit with valid body"; else fail "live edit allow failed (rc=$RC, err=$ERR)"; fi
+  else
+    echo "SKIP: live standards cli.mjs not present at $LIVE_STD -- live delegation checks skipped"
+  fi
+else
+  echo "SKIP: node not on PATH -- repo-preflight delegation tests skipped"
+fi
 
 echo
 echo "passed: $PASS  failed: $FAIL"
