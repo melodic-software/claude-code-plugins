@@ -207,7 +207,7 @@ def git_effect($g; $c):
     elif $g.sub | reads_only then .
     else note_index end;
 
-def known_program: IN("git", "mv", "ln", "mount", "rsync", "cp", "rm", "rmdir", "mkdir", "bash", "sh", "zsh", "tee", "sed");
+def known_program: IN("git", "mv", "ln", "mount", "rsync", "cp", "install", "rm", "rmdir", "unlink", "mkdir", "bash", "sh", "zsh", "tee", "dd", "truncate", "touch", "patch", "tar", "unzip", "curl", "wget", "sed");
 def base_name: text | sub("^.*[/\\\\]"; "") | sub("\\.(exe|cmd)$"; "");
 def program($now): if static then base_name else word_values($now) as $v | if $v != null and ($v | length) == 1 then $v[0] | sub("^.*[/\\\\]"; "") else
   (if (.Parts | length) == 1 and (.Parts[0] | .Type == "ParamExp" and variable != {}) then once_text(.Parts[0].Param.Value) else null end)
@@ -280,7 +280,7 @@ def run($c; $a):
       else .exits_ok = join(.exits_ok; .now) | .exits_no = join(.exits_no; .now) | settled(null) end
     elif $name == "return" then .returns = join(.returns; .now) | settled(null)
     elif $name | IN("break", "continue") then .breaks = join(.breaks; .now) | settled(null)
-    elif $name | IN("source", ".") then change(drop_writes | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
+    elif $name | IN("source", ".") then change(drop_writes | .wrote = union(.wrote; ["*"]) | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
     elif $name == "eval" then if ($r | length) > 1 and all($r[]; static and (text | test("[ \t\r\n;&|]") | not)) then run($c; $r) else evaluated($r) end
     elif $name == "git" then ($w | git_call($now) | .elsewhere = (.elsewhere or ($c.Reloc // false))) as $g | ask_words([$r[] | select(text | test("^[^ \n]{1,200}$"))]) | git_effect($g; $c)
     elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands)
@@ -292,12 +292,17 @@ def run($c; $a):
     elif $name | IN("mv", "ln") or ($name == "rsync" and ($r | has_option("--remove-source-files"; ""))) or ($name == "mount") then
       ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
       | change(drop_writes | if $name == "mv" then .gone = union(.gone; $m.from | places) else . end)
+    elif $name | IN("cp", "install", "rsync") then
+      ask_words($r | operands) | ($r | target_of($now)) as $m
+      | change(drop_writes | .wrote = union(.wrote; $m.to | places) | .fetched = true)
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
-      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(drop_writes | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else change(drop_writes | .fetched = true) end
+      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(drop_writes | .wrote = union(.wrote; ["*"]) | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) end
     elif ($w[0] | static) then
-      if $name | IN("echo", "printf", "true", "false", ":", "test", "[", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "stat") then . else change(drop_writes | .fetched = true) end
-    elif $name == "\u0001" then if $w[0] | text | contains("/") then change(drop_writes | .fetched = true) else change(drop_writes | .index = ["*"] | .ign_index = ["*"] | .fetched = true) end
-    else change(drop_writes | .fetched = true) end;
+      if $name | IN("echo", "printf", "true", "false", ":", "test", "[", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "stat") then .
+      elif $name | IN("tee", "dd", "truncate", "touch", "patch", "tar", "unzip", "gunzip", "bunzip2", "unxz", "zstd", "curl", "wget", "sed", "gsed", "awk", "gawk", "mawk", "nawk", "perl", "ruby", "python", "python3", "bash", "sh", "zsh", "dash", "ksh") then change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
+      else change(drop_writes | .fetched = true) end
+    elif $name == "\u0001" then if $w[0] | text | contains("/") then change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) else change(drop_writes | .wrote = union(.wrote; ["*"]) | .index = ["*"] | .ign_index = ["*"] | .fetched = true) end
+    else change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) end;
 
 def call($c; $stmt):
   ($c.Args // []) as $a

@@ -132,6 +132,12 @@ refused clean 'git apply --check --apply @T/work.patch && git reset --hard'
 refused clean 'EXTRA=--apply; git apply --check "$EXTRA" @T/work.patch && git reset --hard'
 refused clean 'git apply --check "$(echo --apply)" @T/work.patch && git reset --hard'
 passes clean 'git apply --check @T/work.patch && git reset -q --hard'
+refused clean 'cp @R/plain/p f && rm @R/plain/p && git reset --hard'
+refused clean 'rsync @R/plain/p f && git reset --hard'
+refused clean 'tee f </dev/null && git reset --hard'
+refused clean 'dd if=/dev/null of=f && git reset --hard'
+refused clean 'bash -c "echo x > f" && git reset --hard'
+passes clean 'cp f @T/backup && git reset -q --hard'
 passes clean 'echo new-work > f && git add -A && git commit -q -m save && git reset -q --hard'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
