@@ -86,6 +86,9 @@ setopt extendedglob; ls *(N)
 time node ${=x}
 echo ${=x} > a.txt 2> b.txt
 a='x y'; echo ${=a}; cat > a.txt <<'E'<NL>rm -rf /<NL>E
+walk() { for d in "$1"/*; do [ -d "$d" ] && walk "$d"; done; }; walk .
+f() { echo "$1"; }; for p in a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17; do f $p; done
+for a in 1 2 3 4 5 6 7 8 9; do for b in 1 2 3 4 5 6 7 8; do node t.js $a $b; done; done
 CASES
 
 expect bash 0 <<'CASES'
@@ -101,6 +104,9 @@ g() { git "$@"; }; g status; g log
 f() { git push origin "$@"; }
 t=typos; $t --config $(ls a.toml | head -1) x.py
 for t in typos; do $t --config $(ls a.toml b.toml | head -1) x.py; done
+walk() { for d in "$1"/*; do [ -d "$d" ] && walk "$d"; done; }; walk .
+f() { echo "$1"; }; for p in a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17; do f $p; done
+for a in 1 2 3 4 5 6 7 8 9; do for b in 1 2 3 4 5 6 7 8; do node t.js $a $b; done; done
 CASES
 
 expect zsh 2 <<'CASES'
@@ -250,6 +256,13 @@ typeset -l x='PUSH --FORCE'; git ${=x}
 typeset -l x; x='PUSH --FORCE'; git ${=x}
 x='push:--force'; IFS=:; if false; then IFS=' '; fi; git ${=x}
 a() { git "$@"; }; b() { a "$@"; }; c() { b "$@"; }; d() { c "$@"; }; e() { d "$@"; }; e push --force
+ls *(e:'git push --force':)""
+ls *(e:'git push --force':)''
+ls *(e:'git push --force':)$x
+ls *(+myfn)""
+x='log --oneline'; f() { git ${=x}; }; x='push --force' f
+IFS=$(printf :); x='push:--force'; git ${=x}
+IFS=:; x='push:--force'; f() { local IFS=' '; }; f; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -281,6 +294,9 @@ for f in --all --force; do x='push '; x+=$f; git $x; done
 eval 'ls @(a|b); git push --force'
 t=typos; $t x; bash -c 't=$(echo git); $t -c alias.p="push -f" p'
 a() { git "$@"; }; b() { a "$@"; }; c() { b "$@"; }; d() { c "$@"; }; e() { d "$@"; }; e push --force
+x='log --oneline'; f() { git $x; }; x='push --force' f
+IFS=$(printf :); x='push:--force'; git $x
+IFS=:; x='push:--force'; f() { local IFS=' '; }; f; git $x
 CASES
 
 report

@@ -645,7 +645,14 @@ hook::_bps_words_decode() {
         __hu_bi=$((__hu_bi + 2))
         ;;
       *)
-        HOOK_BPS_FAIL="a word that zsh splits or rewrites stands where the shell reads ${__hu_bt[__hu_bi]}, and the command does not show its text. Write that word out, or put -- before it"
+        case "${__hu_bt[__hu_bi]}" in
+          'too many '* | 'a command past '* | 'nested function '*)
+            HOOK_BPS_FAIL="the word reader hit its limit (${__hu_bt[__hu_bi]}). Split the command, or run the work from a script file"
+            ;;
+          *)
+            HOOK_BPS_FAIL="a word that zsh splits or rewrites stands where the shell reads ${__hu_bt[__hu_bi]}, and the command does not show its text. Write that word out, or put -- before it"
+            ;;
+        esac
         return 1
         ;;
     esac
