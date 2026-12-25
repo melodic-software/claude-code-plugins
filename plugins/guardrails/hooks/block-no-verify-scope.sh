@@ -363,14 +363,19 @@ unknown_part_file_link_safe() {
 }
 
 unknown_part_tree_safe() {
-  local root cur entry out
+  local allow_links=1 root cur entry out key
+  if [[ "${1-}" == --no-links ]]; then
+    allow_links=0
+    shift
+  fi
   if [[ "$BNV_TREE_CMD" != "$COMMAND" ]]; then
     BNV_TREE_CMD="$COMMAND"
     BNV_TREE_BUDGET=0
     BNV_TREE_OK=()
   fi
   scratch_dir_to root "$1" || return 1
-  [[ -z "${BNV_TREE_OK[$root]+x}" ]] || return 0
+  key="$allow_links:$root"
+  [[ -z "${BNV_TREE_OK[$key]+x}" ]] || return 0
   local -a queue=("$root") entries=()
   local -A seen=(["$root"]=1)
   while ((${#queue[@]})); do
@@ -387,9 +392,11 @@ unknown_part_tree_safe() {
     )
     for entry in ${entries[@]+"${entries[@]}"}; do
       if [[ -L "$entry" ]]; then
+        ((allow_links)) || return 1
         if [[ -d "$entry" ]]; then
           scratch_dir_to out "$entry" || return 1
-          if [[ -z "${seen[$out]+x}" && -z "${BNV_TREE_OK[$out]+x}" ]]; then
+          key="$allow_links:$out"
+          if [[ -z "${seen[$out]+x}" && -z "${BNV_TREE_OK[$key]+x}" ]]; then
             seen["$out"]=1
             queue+=("$out")
           fi
@@ -400,7 +407,8 @@ unknown_part_tree_safe() {
         ! is_git_dir "$entry" || return 1
         [[ ! -L "$entry/hooks" && ! -L "$entry/config" && ! "${entry,,}" =~ /\.(git|githooks|husky)$ ]] || return 1
         [[ -z "$REPO_HOOKS_DIR" || ! "$entry" -ef "$REPO_HOOKS_DIR" ]] || return 1
-        if [[ -z "${seen[$entry]+x}" && -z "${BNV_TREE_OK[$entry]+x}" ]]; then
+        key="$allow_links:$entry"
+        if [[ -z "${seen[$entry]+x}" && -z "${BNV_TREE_OK[$key]+x}" ]]; then
           seen["$entry"]=1
           queue+=("$entry")
         fi
@@ -408,7 +416,7 @@ unknown_part_tree_safe() {
     done
   done
   for entry in "${!seen[@]}"; do
-    BNV_TREE_OK["$entry"]=1
+    BNV_TREE_OK["$allow_links:$entry"]=1
   done
 }
 
@@ -449,12 +457,25 @@ BNV_GIT_COPIED=0
 BNV_GIT_COPIED_CMD=""
 
 copy_sources_taint_git() {
-  local s v p
+  local cmd="$1" recursive="$2" w s v p raw_p link_flags=0
   local -a vals=()
+  shift 2
   if [[ "$BNV_GIT_COPIED_CMD" != "$COMMAND" ]]; then
     BNV_GIT_COPIED_CMD="$COMMAND"
     BNV_GIT_COPIED=0
   fi
+  for w in ${SEG_WORDS[@]+"${SEG_WORDS[@]}"}; do
+    [[ "$w" == -- ]] && break
+    if [[ "$cmd" == cp && ("$w" == --symbolic-link || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *s*)) ]]; then
+      BNV_GIT_COPIED=1
+      return 0
+    fi
+    if [[ "$w" == --no-dereference || "$w" == --links || "$w" == --archive ||
+      ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *[adPl]*) ]]; then
+      link_flags=1
+    fi
+  done
+  [[ -n "$recursive" || "$link_flags" == 1 ]] || return 0
   for s; do
     [[ -n "$s" ]] || continue
     if [[ "$s" == *'$'* ]]; then
@@ -471,10 +492,16 @@ copy_sources_taint_git() {
         BNV_GIT_COPIED=1
         return 0
       fi
-      if [[ -e "$p" || -L "$p" ]]; then
+      raw_p="$v"
+      [[ "$raw_p" == '$HOME' || "$raw_p" == '$HOME/'* ]] && raw_p="$HOME${raw_p#\$HOME}"
+      [[ "$raw_p" == /* ]] || raw_p="$CD_PREFIX/$raw_p"
+      if [[ -L "${raw_p%/}" || -L "${p%/}" ]]; then
+        BNV_GIT_COPIED=1
+        return 0
+      fi
+      if [[ -n "$recursive" && -e "$p" ]]; then
         if is_git_dir "$p" || [[ -e "$p/.git" ]] ||
-          { [[ -d "$p" ]] && ! unknown_part_tree_safe "$p"; } ||
-          { [[ -L "$p" && ! -d "$p" ]] && ! unknown_part_file_link_safe "$p"; }; then
+          { [[ -d "$p" ]] && ! unknown_part_tree_safe --no-links "$p"; }; then
           BNV_GIT_COPIED=1
           return 0
         fi

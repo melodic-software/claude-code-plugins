@@ -42,6 +42,9 @@ ln -s "$TEST_TMPDIR/cycle_bad" "$TEST_TMPDIR/cycle_bad/sub/loop"
 ln -s "$REPO/.git" "$TEST_TMPDIR/cycle_bad/sub/gitlink"
 ln -s "$TEST_TMPDIR/plain/file.txt" "$TEST_TMPDIR/filelink_ok/sub/latest.log"
 ln -s "$REPO/.git/config" "$TEST_TMPDIR/filelink_bad/sub/cfg.log"
+mkdir -p "$TEST_TMPDIR/relsrc" "$TEST_TMPDIR/other"
+ln -s ../plain "$TEST_TMPDIR/relsrc/link"
+git init -q --bare "$TEST_TMPDIR/other/plain"
 
 cases() {
   local want="$1" line
@@ -414,6 +417,10 @@ d=@T@/new/out; cp -a @T@/stage @T@/new; tar xf a.tar -C "$d"
 d=@T@/new/out; rsync -a @T@/stage/ @T@/new; tar xf a.tar -C "$d"
 d=@T@/new; rsync -a @T@/bare/ @T@/new; tar xf a.tar -C "$d"
 b=@T@/bare; d=@T@/new; cp -a "$b" @T@/new; tar xf a.tar -C "$d"
+d=@T@/other/new/link; cp -a @T@/relsrc @T@/other/new; tar xf a.tar -C "$d"
+d=@T@/other/new/link; rsync -a @T@/relsrc/ @T@/other/new; tar xf a.tar -C "$d"
+d=@T@/other/link; cp -P @T@/relsrc/link @T@/other/link; tar xf a.tar -C "$d"
+d=@T@/other/link; cp -s ../plain @T@/other/link; tar xf a.tar -C "$d"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit

@@ -608,8 +608,8 @@ copy_family_check() {
       fi
     fi
   done
-  [[ -n "$blanket" && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 1 || (${#ops[@]} == 1 && ${#tdir} > 0))) && source_scope &&
-    copy_sources_taint_git "${ops[@]:0:${#ops[@]}-(${#tdir} ? 0 : 1)}"
+  [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 1 || (${#ops[@]} == 1 && ${#tdir} > 0))) && source_scope &&
+    copy_sources_taint_git "$cmd" "${blanket:+1}" "${ops[@]:0:${#ops[@]}-(${#tdir} ? 0 : 1)}"
   return 0
 }
 
