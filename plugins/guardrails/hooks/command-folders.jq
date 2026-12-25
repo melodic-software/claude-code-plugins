@@ -118,7 +118,7 @@ def git_effect($g; $c):
               and ($r | (has_option("--patch"; "p") or has_option("--keep-index"; "k") or has_option("--staged"; "S") or has_option("--pathspec-from-file"; "")) | not)) as $whole
           | note_head("?")
           | if $whole or ($verb == "save" and ($r | options | any(test("^-[A-Za-z]*[pkS]|^--(p|k|st)")) | not))
-            then change(save(if $r | (has_option("--include-untracked"; "u") or has_option("--all"; "a")) then "all" else "tracked" end; $at; "stash")) else . end
+            then .no = .now | .ok = (.now | save(if $r | (has_option("--include-untracked"; "u") or has_option("--all"; "a")) then "all" else "tracked" end; $at; "stash")) | meet else . end
         else note_index end
     elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then . else note_index end) | first_operand as $t | note_head($t) | change(.refs = true)
     elif $g.sub | IN("checkout", "switch") then

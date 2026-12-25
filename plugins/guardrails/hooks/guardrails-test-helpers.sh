@@ -17,10 +17,6 @@ jq_crlf_free() {
 : "${PASS:=0}"
 : "${FAIL:=0}"
 
-dirty_git_repo() {
-  git init -q "$1" && printf 'x\n' >"$1/f" && git -C "$1" add f
-}
-
 ok() {
   echo "ok: $*"
   PASS=$((PASS + 1))

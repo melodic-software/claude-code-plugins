@@ -47,6 +47,15 @@ make_repo() {
     make_repo "$R/modules" && git -C "$R/modules" update-index --add --cacheinfo "160000,$(git -C "$R/clean" rev-parse HEAD),sub" &&
     git -C "$R/modules" commit -q -m sub && mkdir "$R/modules/sub" &&
     make_repo "$R/autostash" && git -C "$R/autostash" rev-parse HEAD >"$R/autostash/.git/MERGE_AUTOSTASH" &&
+    git init -q -b main "$R/ignored" && printf '.env\nsecrets/\n' >"$R/ignored/.gitignore" && echo one >"$R/ignored/f" &&
+    git -C "$R/ignored" add -A && git -C "$R/ignored" commit -q -m one &&
+    mkdir -p "$R/ignored/secrets" && echo prod >"$R/ignored/.env" && echo k >"$R/ignored/secrets/key.pem" &&
+    git -C "$R/ignored" add -f .env secrets/key.pem && git -C "$R/ignored" commit -q -m two &&
+    git -C "$R/ignored" update-ref refs/remotes/origin/main HEAD && git -C "$R/ignored" reset -q --hard HEAD~1 &&
+    mkdir -p "$R/ignored/secrets" && echo local >"$R/ignored/.env" && echo local >"$R/ignored/secrets/key.pem" &&
+    make_repo "$R/eqfilter" && printf '* filter=a=b\n' >"$R/eqfilter/.gitattributes" &&
+    git -C "$R/eqfilter" add .gitattributes && git -C "$R/eqfilter" commit -q -m attr &&
+    git -C "$R/eqfilter" config 'filter.a=b.clean' "sh -c 'echo ran > \"$R/eqfilter-ran\"; cat'" &&
     make_repo "$T/x" && echo two >"$T/x/f" && echo n >"$T/x/new.txt" && mkdir "$T/x/a" &&
     git -C "$R/host" worktree add -q "$T/linked-idle" -b linked-idle &&
     git -C "$R/host" worktree add -q "$T/linked-work" -b linked-work && echo two >"$T/linked-work/f"
@@ -86,17 +95,19 @@ esac
 
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' \
   'git clean -fdq' 'git checkout -f main' 'git switch -f same' 'git checkout -q -- . && git reset -q --hard origin/main' \
-  'cd @R/clean && git checkout -q -- .' 'git -C @R/clean reset --hard' '(cd docs && git checkout -q .)' 'git clean -fdXq build' \
+  'cd @R/clean && git checkout -q -- .' 'git -C @R/clean reset --hard' '(cd docs && git checkout -q .)' 'git clean -fdXq absent' \
   'git branch backup && git reset -q --hard origin/main' 'git restore --source=origin/main .' "bash -c 'git reset --hard'" \
   "try(){ eval \"\$1\"; git diff --stat; git checkout -q -- .; }; try 'printf b > f'" 'for r in a b; do git -C heads/$r checkout -q -- .; done'; do
   passes clean "$c"
 done
+refused clean 'git clean -fdXq build'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
   'cd @R/clean; cd @R/dirty; git reset --hard' 'cd @R/clean && git -C @R/dirty reset --hard' 'cd @R/absent; git reset --hard' 'cd @T/absent; git reset --hard' \
   '(cd @T/x); git checkout -- .' 'cd @T/x | cat; git reset --hard' 'cd @T/x && git -C @R/dirty reset --hard' 'cd @T/x && git --work-tree=@R/dirty checkout -- .' \
   'cd "$(cat dir)" && git clean -fdq' 'cd "$1" && git reset --hard' 'cd @T/x & git reset --hard' 'if true; then cd @T/x; fi; git reset --hard' \
   'git add -A; git reset --hard' 'git stash && git reset --hard && git clean -fd' 'git stash -u || true; echo x > f; git stash drop; git reset --hard' \
+  'git stash -u || git reset --hard' 'git stash -u; git reset --hard' \
   'git diff > p.patch; git reset --hard' '[ -f a ] && git stash -u; git reset --hard' 'git add -A; git commit -q -m x; git reset --hard' \
   'git add -A && git commit -q -m x | tail -1 && git reset --hard' 'git stash push -q -u -- docs && git reset --hard main' \
   'git add -A && T=$(git write-tree) && git reset --hard' 'git add -A && git diff --cached --binary > /dev/null && git reset --hard' \
@@ -123,8 +134,22 @@ refused fresh 'git clean -fdq'
 refused fresh 'git add -A; git reset --hard'
 refused incoming 'git reset -q --hard origin/main'
 refused incoming 'git checkout -f origin/main'
+refused incoming 'git reset --soft origin/main && git reset --hard'
+refused incoming 'git reset --soft origin/main && git checkout HEAD -- .'
+refused incoming 'git reset --soft origin/main && git restore --source=HEAD .'
+refused incoming 'git checkout origin/main && git reset --hard'
 passes incoming 'git reset -q --hard'
+refused ignored 'git reset -q --hard origin/main'
+refused ignored 'git checkout -f origin/main'
+refused ignored 'git switch -f origin/main'
+refused ignored 'git restore --source=origin/main .'
+refused ignored 'git reset --soft origin/main && git reset --hard'
+refused ignored 'git reset origin/main && git checkout -- .'
+refused ignored 'git clean -fx .env'
+refused ignored 'git clean -fdx secrets/'
+passes ignored 'git reset -q --hard'
 refused fresh 'git fetch -q; git reset -q --hard origin/main'
+refused logs 'git fetch -q; git reset -q --hard origin/main'
 refused staged 'git reset -q --hard'
 passes staged 'git checkout -q -- .'
 refused staged 'git reset -q; git checkout -q -- .'
@@ -132,9 +157,13 @@ refused staged 'git restore --staged f; git restore .'
 refused staged 'git restore --staged --worktree .'
 refused marked 'git reset -q --hard'
 refused marked 'git checkout -q -- .'
+refused marked 'cd docs && git reset -q --hard'
+refused marked 'git -C docs reset --hard'
 passes logs 'git clean -fdq'
 refused logs 'git clean -fdxq'
 refused logs 'git clean -fdXq'
+refused logs 'git clean -fx run.log'
+refused logs 'git clean -fX run.log'
 refused logs 'git clean -fdxq .'
 refused logs "git clean -fdxq -- ':!docs'"
 refused logs 'git checkout -q origin/main && git clean -fdq'
@@ -198,6 +227,7 @@ refused logs "git clean -fdx -- '*.log'"
 refused logs 'git clean -fdx -- docs/..'
 refused logs 'git clean -fdXq build ":(glob)**/*.log"'
 refused modules 'git reset --hard --recurse-submodules'
+refused modules 'cd docs && git reset --hard --recurse-submodules'
 passes modules 'git reset --hard'
 refused autostash 'git merge --abort; git reset --hard'
 refused autostash 'git merge --abort && git checkout -q -- .'
@@ -262,6 +292,12 @@ done
 if in_suite_shard 1; then
   expect "HOME under the temp root: a dirty scratch repository stays refused" 2 --command 'git reset --hard' --cwd "$T/x" --chdir "$T/x" -- HOME="$T"
   expect "PowerShell keeps the words-only answer" 2 --tool PowerShell --command 'git reset --hard' --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home"
+  expect "filter name holding = fails closed without running the filter" 2 --command 'git reset --hard' --cwd "$R/eqfilter" --chdir "$R/eqfilter" -- HOME="$R/home"
+  assert_file_absent "filter.a=b.clean never executed" "$R/eqfilter-ran"
+  expect "unpinned_lease=block refuses short commit id" 2 --command "git push -q --force-with-lease=b:${BASE:0:10} origin b" --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block
+  expect "unpinned_lease=block refuses rev-parse lease" 2 --command 'git push -q --force-with-lease=b:$(git rev-parse origin/main) origin b' --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block
+  expect "unpinned_lease=block refuses variable lease" 2 --command "old=$BASE; git push -q --force-with-lease=b:\$old origin b" --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block
+  expect "unpinned_lease=block allows literal full commit id" 0 --command "git push -q --force-with-lease=b:$BASE origin b" --cwd "$R/clean" --chdir "$R/clean" -- HOME="$R/home" CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_UNPINNED_LEASE=block
   guard_invoke --command 'git reset --hard' --cwd "$R/dirty" --chdir "$R/dirty" -- HOME="$R/home"
   assert_contains "the refusal names what would be lost" "$GUARD_ERR" "Git holds no copy of these in $R/dirty: f."
 fi

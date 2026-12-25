@@ -13,7 +13,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 jq_crlf_free
 while IFS= read -r name; do unset "$name"; done < <(compgen -e | grep -E '^(CLAUDE_PLUGIN_OPTION_|CLAUDE_CODE_|RUN_GUARDS_|HOOK_)')
 export CLAUDE_PLUGIN_ROOT="${HOOK_DIR%/hooks}" CLAUDE_PLUGIN_OPTION_BLOCK_REMOTE_EXEC_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true CLAUDE_PLUGIN_OPTION_BLOCK_SEMICOLON_CHAIN_ENABLED=true
-dirty_git_repo "$TEST_TMPDIR/repo"
+git init -q "$TEST_TMPDIR/repo" && printf 'x\n' >"$TEST_TMPDIR/repo/f" && git -C "$TEST_TMPDIR/repo" add f
 mkdir -p "$TEST_TMPDIR/home"
 printf 'u\n' >"$TEST_TMPDIR/repo/u"
 

@@ -250,6 +250,7 @@ reset_lease_state() {
   lease_movable=0
   lease_width_unknown=0
   lease_empty=0
+  lease_unpinned=0
   _lease_oid_width_unknown=0
   lease_seen=""
 }
@@ -262,7 +263,7 @@ check_segment() {
   local -a w=() seg=("$@")
   local discard_judged=""
   local nseg gi k x rest ch sub sub_idx staged worktree dry forced excl pos opseen
-  local if_includes lease_tracking lease_movable lease_width_unknown lease_empty lease_seen lease_ref lease_expect
+  local if_includes lease_tracking lease_movable lease_width_unknown lease_empty lease_unpinned lease_seen lease_ref lease_expect
   local -a git_locating_opts=() transfer_operands=()
   local transfer_all transfer_multiple
 
@@ -380,8 +381,10 @@ check_segment() {
                     lease_expect="${x#*=}"
                     lease_expect="${lease_expect#*:}"
                     [[ -z "$lease_expect" ]] && lease_empty=1
-                    if ! lease_expect_is_immutable "$lease_expect" && ! discard::or_refuse lease::pins_a_commit "$x" "$lease_expect" "${seg[@]}"; then
-                      if ((_lease_oid_width_unknown)); then
+                    if ! lease_expect_is_immutable "$lease_expect"; then
+                      if discard::or_refuse lease::pins_a_commit "$x" "$lease_expect" "${seg[@]}"; then
+                        lease_unpinned=1
+                      elif ((_lease_oid_width_unknown)); then
                         lease_width_unknown=1
                       else
                         lease_movable=1
@@ -411,7 +414,7 @@ check_segment() {
           "BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in." \
           "Use $PUSH_FORCE_FIX, resolving <full-sha> in a separate step"
       fi
-      if ((lease_tracking || lease_empty)) && unpinned_lease_blocked; then
+      if ((lease_tracking || lease_empty || lease_unpinned)) && unpinned_lease_blocked; then
         block "push-lease-unsafe" \
           "BLOCKED: $_unpinned_lease_source allows only a lease pinned to a full commit id; this --force-with-lease pins none." \
           "Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step"

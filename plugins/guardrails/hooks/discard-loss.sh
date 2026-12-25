@@ -127,8 +127,14 @@ discard::filters_off() {
   while IFS= read -r name; do
     case "$name" in
       submodule.recurse) DISCARD_RECURSES=1 ;;
-      filter.*.required) DISCARD_NO_FILTERS+=(-c "$name=false") ;;
-      filter.*.*) DISCARD_NO_FILTERS+=(-c "$name=") ;;
+      filter.*.required)
+        [[ "$name" != *=* ]] || return 1
+        DISCARD_NO_FILTERS+=(-c "$name=false")
+        ;;
+      filter.*.*)
+        [[ "$name" != *=* ]] || return 1
+        DISCARD_NO_FILTERS+=(-c "$name=")
+        ;;
       *) return 1 ;;
     esac
   done <<<"$names"
@@ -173,16 +179,24 @@ discard::done_before() {
 }
 
 discard::lost() {
-  local name
+  local name existing
   for name in "$@"; do
     name=${name:0:80}
-    ((${#DISCARD_LOST[@]} < 3)) && DISCARD_LOST+=("${name//[[:cntrl:]]/}")
+    name=${name//[[:cntrl:]]/}
+    for existing in ${DISCARD_LOST[@]+"${DISCARD_LOST[@]}"}; do
+      [[ "$existing" == "$name" ]] && continue 2
+    done
+    ((${#DISCARD_LOST[@]} < 3)) && DISCARD_LOST+=("$name")
     DISCARD_LOST_COUNT=$((DISCARD_LOST_COUNT + 1))
   done
 }
 
 discard::fixed_target() {
-  [[ "$1" == HEAD || "$1" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { [[ "$1" != '?' ]] && ((! DISCARD_REFS_MOVE)); }
+  if [[ "$1" == HEAD || "$1" == HEAD[~^@:]* || "$1" == @ || "$1" == @[~^:]* ]]; then
+    ((${#DISCARD_HEADS[@]} == 0))
+    return
+  fi
+  [[ "$1" =~ ^([0-9a-f]{40}|[0-9a-f]{64})$ ]] || { [[ "$1" != '?' ]] && ((! DISCARD_REFS_MOVE)); }
 }
 
 discard::overwritten() {
@@ -223,18 +237,84 @@ discard::overwritten() {
   done <<<"$out"
 }
 
+discard::overwritten_ignored_dirs() {
+  local dir="$1" target="$2" out p up line
+  shift 2
+  local -a lit=() parents=()
+  local -A parent_seen=()
+  (($#)) || return 0
+  if ! discard::fixed_target "$target" || (($# > DISCARD_MAX_PATHS)); then
+    discard::lost "$@"
+    return 0
+  fi
+  for p in "$@"; do
+    p=${p%/}
+    [[ "$p" == '"'* ]] && {
+      discard::lost "$p"
+      continue
+    }
+    lit+=(":(literal)$p")
+    up=$p
+    while [[ "$up" == */* ]]; do
+      up=${up%/*}
+      [[ -n "${parent_seen[$up]+x}" ]] && break
+      parent_seen[$up]=1
+      parents+=("$up")
+    done
+  done
+  if ((${#parents[@]})); then
+    if ! discard::git_to out -C "$DISCARD_TOP" --literal-pathspecs ls-tree --full-tree "$target" -- "${parents[@]}"; then
+      discard::lost "$@"
+      return 0
+    fi
+    while IFS= read -r line; do
+      [[ -n "$line" && "$line" != *" tree "* ]] && discard::lost "${line#*$'\t'}"
+    done <<<"$out"
+  fi
+  ((${#lit[@]})) || return 0
+  if ! discard::git_to out -C "$DISCARD_TOP" diff --cached --no-ext-diff --no-textconv --name-only --diff-filter=D "$target" -- "${lit[@]}"; then
+    discard::lost "$@"
+    return 0
+  fi
+  while IFS= read -r p; do
+    [[ -n "$p" ]] || continue
+    if [[ -e "$DISCARD_TOP/$p" || -L "$DISCARD_TOP/$p" ]]; then
+      discard::lost "$p"
+      continue
+    fi
+    up=$p
+    while [[ "$up" == */* ]]; do
+      up=${up%/*}
+      if [[ -L "$DISCARD_TOP/$up" || -f "$DISCARD_TOP/$up" ]]; then
+        discard::lost "$up"
+        break
+      fi
+    done
+  done <<<"$out"
+}
+
 discard::tracked_and_untracked() {
-  local dir="$1" kind="$2" saved="$3" index_moves="$4" out marks line x y unstaged_only=0 taken_out=0
-  local -a specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"}) untracked=()
+  local dir="$1" kind="$2" saved="$3" index_moves="$4" out marks line x y ls_dir t unstaged_only=0 taken_out=0
+  shift 4
+  local -a DISCARD_HEADS=("$@")
+  local -a specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"}) untracked=() ignored_files=() ignored_dirs=() targets=()
   [[ "$kind" == unstaged ]] && ((! index_moves)) && unstaged_only=1
   ((index_moves)) && specs=()
-  discard::git_to out -C "$dir" status --porcelain --untracked-files=all --ignore-submodules=all --no-renames -- ${specs[@]+"${specs[@]}"} || return 1
+  discard::git_to out -C "$dir" status --porcelain --ignored=matching --untracked-files=all --ignore-submodules=all --no-renames -- ${specs[@]+"${specs[@]}"} || return 1
   while IFS= read -r line; do
     [[ -n "$line" ]] || continue
     x=${line:0:1} y=${line:1:1}
     case "$x$y" in
       '??')
         untracked+=("${line:3}")
+        continue
+        ;;
+      '!!')
+        if [[ "${line:3}" == */ ]]; then
+          ignored_dirs+=("${line:3}")
+        else
+          ignored_files+=("${line:3}")
+        fi
         continue
         ;;
       ' D') continue ;;
@@ -248,18 +328,28 @@ discard::tracked_and_untracked() {
     [[ "$saved" == tracked || "$saved" == abort ]] || discard::lost "${line:3}"
   done <<<"$out"
   if ((index_moves)); then
-    discard::lost ${untracked[@]+"${untracked[@]}"}
-  elif ((! unstaged_only)) && { ((taken_out)) || [[ "$DISCARD_TARGET" != HEAD ]]; }; then
-    discard::overwritten "$dir" "$DISCARD_TARGET" ${untracked[@]+"${untracked[@]}"}
+    discard::lost ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
+  elif ((! unstaged_only)); then
+    if [[ "$DISCARD_TARGET" == HEAD && ${#DISCARD_HEADS[@]} -gt 0 ]]; then
+      targets=("${DISCARD_HEADS[@]}")
+    elif ((taken_out)) || [[ "$DISCARD_TARGET" != HEAD ]]; then
+      targets=("$DISCARD_TARGET")
+    fi
+    for t in ${targets[@]+"${targets[@]}"}; do
+      discard::overwritten "$dir" "$t" ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"}
+      discard::overwritten_ignored_dirs "$dir" "$t" ${ignored_dirs[@]+"${ignored_dirs[@]}"}
+    done
   fi
   [[ "$saved" == tracked || "$saved" == abort ]] && return 0
-  discard::git_to marks -C "$dir" ls-files -s -v -- ${specs[@]+"${specs[@]}"} || return 1
+  ls_dir=$dir
+  ((${#specs[@]} == 0)) && ls_dir=$DISCARD_TOP
+  discard::git_to marks -C "$ls_dir" ls-files -s -v -- ${specs[@]+"${specs[@]}"} || return 1
   if ((DISCARD_RECURSES)) && [[ $'\n'"$marks" =~ $'\n'.' 160000 ' ]]; then
     discard::lost "the submodules"
   fi
   if [[ $'\n'"$marks" =~ $'\n'[a-zS]' ' ]]; then
     while IFS= read -r line; do
-      [[ "$line" == [a-zS]' '* ]] && [[ -e "$dir/${line#*$'\t'}" ]] && discard::lost "${line#*$'\t'}"
+      [[ "$line" == [a-zS]' '* ]] && [[ -e "$ls_dir/${line#*$'\t'}" ]] && discard::lost "${line#*$'\t'}"
     done <<<"$marks"
   fi
   return 0
@@ -273,7 +363,7 @@ discard::ignore_rules_change() {
     [[ "$target" == HEAD ]] && continue
     discard::fixed_target "$target" || return 0
     if discard::git_to out -C "$dir" rev-parse --verify -q "$target^{commit}"; then
-      discard::git_to out -C "$dir" diff --quiet HEAD "$target" -- ':(top,glob)**/.gitignore' || return 0
+      discard::git_to out -C "$dir" diff --quiet --no-ext-diff --no-textconv HEAD "$target" -- ':(top,glob)**/.gitignore' || return 0
     elif [[ ! -e "$dir/$target" ]]; then
       return 0
     fi
@@ -282,13 +372,12 @@ discard::ignore_rules_change() {
 }
 
 discard::cleaned() {
-  local dir="$1" index_moves="$2" out line list_ignored=0
+  local dir="$1" index_moves="$2" out line rules_change=0
   shift 2
   local -a flags=(-n) specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"})
   ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
-  discard::ignore_rules_change "$dir" "$@" && list_ignored=1
-  if ((DISCARD_CLEAN_IGNORED)) && ((DISCARD_WIDE)); then list_ignored=1; fi
-  if ((list_ignored)); then
+  discard::ignore_rules_change "$dir" "$@" && rules_change=1
+  if ((rules_change || DISCARD_CLEAN_IGNORED == 1)); then
     flags+=(-x)
   elif ((DISCARD_CLEAN_IGNORED == 2)); then
     flags+=(-X)
@@ -302,13 +391,13 @@ discard::cleaned() {
   discard::git_to out -C "$dir" -c clean.requireForce=false clean "${flags[@]}" ${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"} -- ${specs[@]+"${specs[@]}"} || return 1
   while IFS= read -r line; do
     case "$line" in
-      'Would remove '*) ((DISCARD_CLEAN_IGNORED == 2 && ! list_ignored)) || discard::lost "${line#Would remove }" ;;
+      'Would remove '*) discard::lost "${line#Would remove }" ;;
       'Would skip repository '*) ((DISCARD_CLEAN_FORCE > 1)) && discard::lost "${line#Would skip repository }" ;;
       '') ;;
       *) return 1 ;;
     esac
   done <<<"$out"
-  if ((DISCARD_CLEAN_IGNORED && DISCARD_CLEAN_FORCE > 1 && ! list_ignored)); then
+  if ((DISCARD_CLEAN_IGNORED == 2 && DISCARD_CLEAN_FORCE > 1 && ! rules_change)); then
     discard::git_to out -C "$dir" -c clean.requireForce=false clean -n -d -x -- ${specs[@]+"${specs[@]}"} || return 1
     while IFS= read -r line; do
       [[ "$line" == 'Would skip repository '* ]] && discard::lost "${line#Would skip repository }"
@@ -337,7 +426,7 @@ discard::list_is_plain() {
 
 discard::judge() {
   local dir="$1" kind="$2" rc=0 missing=0 saved n i up
-  local -a heads=()
+  local -a heads=() DISCARD_HEADS=()
   local DISCARD_REFS_MOVE=0
   [[ -d "$dir" ]] || missing=1
   if ((missing)); then DISCARD_TOP=""; else discard::repository "$dir" || rc=$?; fi
@@ -384,7 +473,6 @@ discard::judge() {
     ((rc == 0)) || return 1
     dir=$up
     local -a DISCARD_SPECS=()
-    local DISCARD_WIDE=1
   elif ((rc == 1)); then
     discard::in_temp "$(cd -P -- "$dir" 2>/dev/null && pwd)" && return 0
     DISCARD_WHY="$dir is not in a git repository when this is checked."
@@ -405,7 +493,7 @@ discard::judge() {
   if [[ "$kind" == clean ]]; then
     discard::cleaned "$dir" "$n" ${heads[@]+"${heads[@]}"} || return 1
   else
-    discard::tracked_and_untracked "$dir" "$kind" "$saved" "$n" || return 1
+    discard::tracked_and_untracked "$dir" "$kind" "$saved" "$n" ${heads[@]+"${heads[@]}"} || return 1
   fi
   ((DISCARD_LOST_COUNT)) || return 0
   [[ -n "$DISCARD_LIST" ]] && discard::list_is_plain "$dir" && return 0
@@ -479,16 +567,7 @@ discard::read_clean() {
       *) specs+=("$word") ;;
     esac
   done
-  DISCARD_WIDE=1
   discard::read_specs ${specs[@]+"${specs[@]}"} || return 0
-  for word in ${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"}; do
-    is_exclude_pathspec "$word" && continue
-    if is_tree_wide_pathspec "$word" || [[ "$word" == :* || "$word" == *[*?[]* || "/$word/" == */../* ]]; then
-      DISCARD_WIDE=1
-      return 0
-    fi
-    DISCARD_WIDE=0
-  done
 }
 
 discard::is_opt() {
@@ -564,7 +643,6 @@ discard::read_target() {
   if ((unread)); then
     DISCARD_TARGET='?' DISCARD_FROM_TREE=1 specs=()
   fi
-  DISCARD_WIDE=1
   discard::read_specs ${specs[@]+"${specs[@]}"}
 }
 

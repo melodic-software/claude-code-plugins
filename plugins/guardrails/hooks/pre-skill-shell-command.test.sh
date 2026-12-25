@@ -45,7 +45,7 @@ SKILL_CMD=$(jq -r '.[0].hooks[0].command' <<<"$SKILL_ROW")
 
 WORK="$TEST_TMPDIR/work"
 mkdir -p "$WORK" "$TEST_TMPDIR/home"
-dirty_git_repo "$WORK" || bad "fixture: could not prepare work repo"
+if ! { git init -q "$WORK" && printf 'x\n' >"$WORK/f" && git -C "$WORK" add f; }; then bad "fixture: could not prepare work repo"; fi
 
 run_row() {
   local event="$1" tool="$2" command="$3" payload

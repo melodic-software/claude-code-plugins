@@ -1,5 +1,6 @@
+// test-scope: lib/hook-bash-bind.jq lib/hook-git.sh lib/hook-json.sh lib/hook-path.sh lib/hook-shell-words.sh
 // test-scope: plugins/guardrails/core/*.mjs
-// test-scope: plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
+// test-scope: plugins/guardrails/hooks/command-folders.jq plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";

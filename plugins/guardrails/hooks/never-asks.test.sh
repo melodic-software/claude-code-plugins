@@ -17,7 +17,7 @@ source "$HOOK_DIR/guardrails-test-helpers.sh"
 unset CLAUDE_CODE_SESSION_ATTENDED CLAUDE_CODE_ENTRYPOINT CLAUDE_PROJECT_DIR CLAUDE_CONFIG_DIR
 
 REPO="$TEST_TMPDIR/repo"
-dirty_git_repo "$REPO" || bad "fixture: could not create the repository"
+if ! { git init -q "$REPO" && printf 'x\n' >"$REPO/f" && git -C "$REPO" add f; }; then bad "fixture: could not create the repository"; fi
 PROJECT="$TEST_TMPDIR/project"
 mkdir -p "$PROJECT/.claude"
 SETTINGS_PAYLOAD=$(jq -n --arg fp "$PROJECT/.claude/settings.json" --arg cwd "$PROJECT" \

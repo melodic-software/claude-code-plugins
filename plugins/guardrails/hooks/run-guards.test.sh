@@ -178,7 +178,7 @@ done
 ATT_REPO="$TEST_TMPDIR/att-repo"
 HOME_BARS_TEMP_SCRATCH_RULE="$TEST_TMPDIR/home"
 mkdir -p "$HOME_BARS_TEMP_SCRATCH_RULE"
-dirty_git_repo "$ATT_REPO"
+git init -q "$ATT_REPO" && printf 'x\n' >"$ATT_REPO/f" && git -C "$ATT_REPO" add f
 ATT_ROW=(--lib lib/powershell/ps-command.sh block-no-verify.sh block-dangerous-git.sh
   block-noncanonical-commit.sh block-root-delete-target.sh block-credential-read.sh)
 att_payload() {

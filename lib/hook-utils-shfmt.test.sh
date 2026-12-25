@@ -653,25 +653,25 @@ GIT_GUARD="$_T_PLUGINS_ROOT/plugins/guardrails/hooks/block-dangerous-git.sh"
 ROOT_GUARD="$_T_PLUGINS_ROOT/plugins/guardrails/hooks/block-root-delete-target.sh"
 {
   guard_blocks 'round-4: an esac pattern inside $(…) then #' "$GIT_GUARD" \
-    'echo $(case x in a|esac) :;; esac)#; git reset --hard'
+    'echo $(case x in a|esac) :;; esac)#; git push --force'
   guard_blocks 'nested escaped backtick' "$GIT_GUARD" \
-    'echo `echo \` #\`; git reset --hard'
+    'echo `echo \` #\`; git push --force'
   guard_blocks '$(( with a backticked case, then #' "$GIT_GUARD" \
-    'echo $((`case 1 in 1) echo 1;; esac`))#; git reset --hard'
+    'echo $((`case 1 in 1) echo 1;; esac`))#; git push --force'
   guard_blocks 'extglob holding a backticked ), then #' "$GIT_GUARD" \
-    'echo @(`:)`)#; git reset --hard'
+    'echo @(`:)`)#; git push --force'
   guard_blocks '${…} holding a ), then #' "$GIT_GUARD" \
-    'echo $(echo ${x/)/})#; git reset --hard'
+    'echo $(echo ${x/)/})#; git push --force'
   guard_blocks '${…} holding a (, then #' "$GIT_GUARD" \
-    'echo $(echo ${x/(/})#; git reset --hard'
+    'echo $(echo ${x/(/})#; git push --force'
   guard_blocks 'a backtick in an abandoned $( ) in a here-doc body (git)' "$GIT_GUARD" \
-    $'cat <<E\n$(cat <<\'X\'\n`\nX\n)\nit\'s $(git reset --hard) ok\'\nE'
+    $'cat <<E\n$(cat <<\'X\'\n`\nX\n)\nit\'s $(git push --force) ok\'\nE'
   guard_blocks 'a backtick in an abandoned $( ) in a here-doc body (rm)' "$ROOT_GUARD" \
     $'cat <<E\n$(cat <<\'X\'\n`\nX\n)\nit\'s $(rm -rf /) ok\'\nE'
   guard_blocks 'apostrophes around $( ) after $(case …) in a here-doc body' "$GIT_GUARD" \
-    $'cat <<E\n$(case x in x) :;; esac) it\'s $(git reset --hard) ok\'\nE'
+    $'cat <<E\n$(case x in x) :;; esac) it\'s $(git push --force) ok\'\nE'
   guard_blocks 'apostrophes around $( ) after $(cat <<X …) in a here-doc body' "$GIT_GUARD" \
-    $'cat <<E\n$(cat <<X\nx\nX\n) it\'s $(git reset --hard) ok\'\nE'
+    $'cat <<E\n$(cat <<X\nx\nX\n) it\'s $(git push --force) ok\'\nE'
 }
 guard_run "$GIT_GUARD" Bash 'git status'
 if ((GUARD_RC == 0)); then ok 'a clean git command is allowed'; else fail "a clean git command: exit $GUARD_RC"; fi
