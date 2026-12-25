@@ -99,7 +99,12 @@ function resolveHome(args, input) {
 
 function automationHomeAtBase(git, sha, prefix) {
   if (!/^[0-9a-f]{40}$/u.test(sha)) return undefined;
-  const auto = git.with({ input: `${sha}:${prefix}automation.json\n` }, "cat-file", "--batch", "--follow-symlinks");
+  const auto = git.with(
+    { input: `${sha}:${prefix}automation.json\n` },
+    "cat-file",
+    "--batch",
+    "--follow-symlinks",
+  );
   if (auto.status !== 0 || auto.stdout.startsWith("symlink ")) return {};
   if (!/^[0-9a-f]+ blob [0-9]+\n/.test(auto.stdout)) return undefined;
   const fromRef = resolveHome(["--root", git.root, "--ref", sha, "--explain"]);

@@ -462,7 +462,10 @@ test("usage errors exit 2", () => {
 test("automation.json conventions.home at base resolves config/review.yaml", () => {
   const root = repo();
   mkdirSync(join(root, "config"), { recursive: true });
-  writeFileSync(join(root, "automation.json"), JSON.stringify({ conventions: { home: "config" } }) + "\n");
+  writeFileSync(
+    join(root, "automation.json"),
+    JSON.stringify({ conventions: { home: "config" } }) + "\n",
+  );
   writeFileSync(join(root, "config/review.yaml"), "reproduce_findings: label\n");
   git(root, "add", "automation.json", "config/review.yaml");
   git(root, "commit", "-qm", "bind config home");
@@ -471,12 +474,17 @@ test("automation.json conventions.home at base resolves config/review.yaml", () 
 
   const sub = join(root, "pkg");
   mkdirSync(join(sub, "config"), { recursive: true });
-  writeFileSync(join(sub, "automation.json"), JSON.stringify({ conventions: { home: "config" } }) + "\n");
+  writeFileSync(
+    join(sub, "automation.json"),
+    JSON.stringify({ conventions: { home: "config" } }) + "\n",
+  );
   writeFileSync(join(sub, "config/review.yaml"), "reproduce_findings: require\n");
   git(root, "add", "pkg/automation.json", "pkg/config/review.yaml");
   git(root, "commit", "-qm", "bind sub config home");
   assert.deepEqual(
-    resolved(sub, ["--base", "HEAD", ...option("reproduce_findings", "")], { CLAUDE_PROJECT_DIR: sub }),
+    resolved(sub, ["--base", "HEAD", ...option("reproduce_findings", "")], {
+      CLAUDE_PROJECT_DIR: sub,
+    }),
     ["reproduce_findings: require (pkg/config/review.yaml)"],
   );
 });
