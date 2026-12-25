@@ -1539,7 +1539,7 @@ same depth on two models):
   page's levels for the current models no longer stand in for that measure: they ask for a gain
   measured on your own evals before stepping above `high`, or for an effort sweep on them (read
   2026-11-21). The `code-xhigh` profile in
-  [`pr-pipeline.yaml`](conventions/pr-pipeline.yaml) predates this rule and holds until its effort
+  [`pr-pipeline.yaml`](../config/pr-pipeline.yaml) predates this rule and holds until its effort
   evidence is measured. We check a pinned
   lane's runs for a level set too high or too low (Pointer: when choosing or reviewing a lane's
   level, fetch

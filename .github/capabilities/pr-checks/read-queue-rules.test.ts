@@ -9,6 +9,9 @@ import { fileURLToPath } from "node:url";
 
 import { readQueueRules } from "./read-queue-rules.ts";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 const MERGE_HOLDS = fileURLToPath(
   new URL("../../scripts/pr-merge/merge-holds.mjs", import.meta.url),
 );
@@ -46,47 +49,56 @@ test("readQueueRules warns and returns ok=false on invalid SHA", () => {
   });
 });
 
-test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hold from origin SHA", () => {
-  withTempDir((dir) => {
-    const gitEnv = {
-      PATH: process.env.PATH,
-      HOME: dir,
-      GIT_CONFIG_GLOBAL: "/dev/null",
-      GIT_CONFIG_NOSYSTEM: "1",
-      GIT_AUTHOR_NAME: "t",
-      GIT_AUTHOR_EMAIL: "t@t",
-      GIT_COMMITTER_NAME: "t",
-      GIT_COMMITTER_EMAIL: "t@t",
-    };
-    const seed = join(dir, "seed");
-    const origin = join(dir, "origin.git");
-    const clone = join(dir, "clone");
-    mkdirSync(join(seed, ".github/scripts/pr-merge"), { recursive: true });
-    mkdirSync(join(seed, ".github/actions/log-api-budget"), { recursive: true });
-    mkdirSync(join(seed, "docs/conventions"), { recursive: true });
-    copyFileSync(MERGE_HOLDS, join(seed, ".github/scripts/pr-merge/merge-holds.mjs"));
-    copyFileSync(HOLD_PATH_CLASSES, join(seed, ".github/scripts/pr-merge/hold-path-classes.json"));
-    copyFileSync(API_BUDGET, join(seed, ".github/actions/log-api-budget/api-budget.bash"));
-    writeFileSync(
-      join(seed, "docs/conventions/work-items.yaml"),
-      "tracker:\n  config:\n    role_labels:\n      human-gated: hitl\n",
-    );
-    writeFileSync(join(seed, "docs/conventions/pr-pipeline.yaml"), "merge:\n  pin-hold: true\n");
-    execFileSync("git", ["init", "-q", "-b", "main", seed], { env: gitEnv });
-    execFileSync("git", ["-C", seed, "add", "-A"], { env: gitEnv });
-    execFileSync("git", ["-C", seed, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], {
-      env: gitEnv,
-    });
-    const baseSha = execFileSync("git", ["-C", seed, "rev-parse", "HEAD"], {
-      env: gitEnv,
-      encoding: "utf8",
-    }).trim();
-    execFileSync("git", ["clone", "-q", "--bare", seed, origin], { env: gitEnv });
-    execFileSync("git", ["-C", origin, "config", "uploadpack.allowAnySHA1InWant", "true"], {
-      env: gitEnv,
-    });
-    execFileSync("git", ["clone", "-q", origin, clone], { env: gitEnv });
+function seedQueueRepo(
+  dir: string,
+  files: Record<string, string>,
+): { baseSha: string; clone: string } {
+  const gitEnv = {
+    PATH: process.env.PATH,
+    HOME: dir,
+    GIT_CONFIG_GLOBAL: "/dev/null",
+    GIT_CONFIG_NOSYSTEM: "1",
+    GIT_AUTHOR_NAME: "t",
+    GIT_AUTHOR_EMAIL: "t@t",
+    GIT_COMMITTER_NAME: "t",
+    GIT_COMMITTER_EMAIL: "t@t",
+  };
+  const seed = join(dir, "seed");
+  const origin = join(dir, "origin.git");
+  const clone = join(dir, "clone");
+  mkdirSync(join(seed, ".github/scripts/pr-merge"), { recursive: true });
+  mkdirSync(join(seed, ".github/actions/log-api-budget"), { recursive: true });
+  copyFileSync(MERGE_HOLDS, join(seed, ".github/scripts/pr-merge/merge-holds.mjs"));
+  copyFileSync(HOLD_PATH_CLASSES, join(seed, ".github/scripts/pr-merge/hold-path-classes.json"));
+  copyFileSync(API_BUDGET, join(seed, ".github/actions/log-api-budget/api-budget.bash"));
+  for (const [rel, content] of Object.entries(files)) {
+    const dest = join(seed, rel);
+    mkdirSync(join(dest, ".."), { recursive: true });
+    writeFileSync(dest, content);
+  }
+  execFileSync("git", ["init", "-q", "-b", "main", seed], { env: gitEnv });
+  execFileSync("git", ["-C", seed, "add", "-A"], { env: gitEnv });
+  execFileSync("git", ["-C", seed, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], {
+    env: gitEnv,
+  });
+  const baseSha = execFileSync("git", ["-C", seed, "rev-parse", "HEAD"], {
+    env: gitEnv,
+    encoding: "utf8",
+  }).trim();
+  execFileSync("git", ["clone", "-q", "--bare", seed, origin], { env: gitEnv });
+  execFileSync("git", ["-C", origin, "config", "uploadpack.allowAnySHA1InWant", "true"], {
+    env: gitEnv,
+  });
+  execFileSync("git", ["clone", "-q", origin, clone], { env: gitEnv });
+  return { baseSha, clone };
+}
 
+test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hold from origin SHA (config/)", () => {
+  withTempDir((dir) => {
+    const { baseSha, clone } = seedQueueRepo(dir, {
+      "config/work-items.yaml": "tracker:\n  config:\n    role_labels:\n      human-gated: hitl\n",
+      "config/pr-pipeline.yaml": "merge:\n  pin-hold: true\n",
+    });
     const outFile = join(dir, "github-output");
     writeFileSync(outFile, "");
     const res = readQueueRules({
@@ -104,6 +116,55 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
     assert.equal(readFileSync(join(res.dir, "pin-hold"), "utf8").trim(), "true");
     assert.deepEqual(JSON.parse(readFileSync(join(res.dir, "tracker.json"), "utf8")), {
       config: { role_labels: { "human-gated": "hitl" } },
+    });
+  });
+});
+
+test("readQueueRules falls back to docs/conventions/ when config/ is absent", () => {
+  withTempDir((dir) => {
+    const { baseSha, clone } = seedQueueRepo(dir, {
+      "docs/conventions/work-items.yaml":
+        "tracker:\n  config:\n    role_labels:\n      human-gated: legacy-hitl\n",
+      "docs/conventions/pr-pipeline.yaml": "merge:\n  pin-hold: true\n",
+    });
+    const outFile = join(dir, "github-output");
+    writeFileSync(outFile, "");
+    const res = readQueueRules({
+      baseSha,
+      runnerTemp: join(dir, "runner"),
+      githubOutput: outFile,
+      cwd: clone,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(readFileSync(join(res.dir, "pin-hold"), "utf8").trim(), "true");
+    assert.deepEqual(JSON.parse(readFileSync(join(res.dir, "tracker.json"), "utf8")), {
+      config: { role_labels: { "human-gated": "legacy-hitl" } },
+    });
+  });
+});
+
+test("readQueueRules prefers config/ over docs/conventions/ when both exist", () => {
+  withTempDir((dir) => {
+    const { baseSha, clone } = seedQueueRepo(dir, {
+      "config/work-items.yaml":
+        "tracker:\n  config:\n    role_labels:\n      human-gated: config-hitl\n",
+      "config/pr-pipeline.yaml": "merge:\n  pin-hold: false\n",
+      "docs/conventions/work-items.yaml":
+        "tracker:\n  config:\n    role_labels:\n      human-gated: legacy-hitl\n",
+      "docs/conventions/pr-pipeline.yaml": "merge:\n  pin-hold: true\n",
+    });
+    const outFile = join(dir, "github-output");
+    writeFileSync(outFile, "");
+    const res = readQueueRules({
+      baseSha,
+      runnerTemp: join(dir, "runner"),
+      githubOutput: outFile,
+      cwd: clone,
+    });
+    assert.equal(res.ok, true);
+    assert.equal(readFileSync(join(res.dir, "pin-hold"), "utf8").trim(), "false");
+    assert.deepEqual(JSON.parse(readFileSync(join(res.dir, "tracker.json"), "utf8")), {
+      config: { role_labels: { "human-gated": "config-hitl" } },
     });
   });
 });

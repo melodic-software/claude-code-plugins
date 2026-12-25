@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/resolve-reconcile.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl docs/conventions/pr-pipeline.yaml
+# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/resolve-reconcile.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl config/pr-pipeline.yaml
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -162,7 +162,7 @@ run_resolve() {
   local out_file="$TMP_ROOT/out.$$.$RANDOM"
   : >"$out_file"
   PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out_file" \
-    TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_JSON" PIPELINE_CONFIG_FILE="$REPO_ROOT/docs/conventions/pr-pipeline.yaml" \
+    TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_JSON" PIPELINE_CONFIG_FILE="$REPO_ROOT/config/pr-pipeline.yaml" \
     "$@" bash "$SELF_DIR/$script" >/dev/null 2>"$RESOLVE_STDERR"
   cat "$out_file"
 }

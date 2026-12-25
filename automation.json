@@ -242,6 +242,7 @@
   },
   "conventions": {
     "standardsRepository": "melodic-software/standards",
+    "home": "config",
     "sourceControl": {
       "subjectPattern": "^((build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(\\(.+\\))?!?: .+|Merge .+|Revert \".+)",
       "prTitlePattern": "Same as `subject_pattern`.",

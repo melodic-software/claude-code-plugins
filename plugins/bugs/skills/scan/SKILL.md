@@ -27,7 +27,7 @@ Unless this section says otherwise, treat a failure (not a repository, git unava
 
 ## Pre-computed context
 
-Focus area config: !`ls "${CLAUDE_PROJECT_DIR:-.}/docs/conventions/bugs.yaml" 2>/dev/null || echo "absent — bundled default focus areas apply"`
+Focus area config: !`r="${CLAUDE_PROJECT_DIR:-.}"; h=$(bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "$r" 2>/dev/null || true); f=""; for p in ${h:+"$r/$h/bugs.yaml"} "$r/config/bugs.yaml" "$r/docs/conventions/bugs.yaml"; do [ -f "$p" ] && { f=$p; break; }; done; echo "${f:-absent — bundled default focus areas apply}"`
 
 Consumer gotchas:
 !`bash "${CLAUDE_PLUGIN_ROOT}/scripts/concat-gotchas.sh" --user-file '${user_config.gotchas_file}' || echo "(consumer gotchas unavailable)"`
@@ -91,11 +91,7 @@ That test is [`${CLAUDE_PLUGIN_ROOT}/reference/run-reviewed-code.md`](../../refe
 "Who counts as unattended", this plugin's copy of the marketplace contract. Every other run is
 attended. Steps 4, 6 and 7 read "unattended" this way.
 
-`areas` resolves from `docs/conventions/bugs.yaml`, the team layer, and `filing_posture` from
-`docs/conventions/work-items.yaml` (Filing posture in the reference). Keys,
-layers, and merge semantics live only in
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md). When no layer
-declares focus areas, use the bundled generic default focus areas in [`context/lenses.md`](context/lenses.md).
+`areas` resolves from `<home>/bugs.yaml` (bound convention home, fallback `docs/conventions/`), and `filing_posture` from `<home>/work-items.yaml`. Keys, layers, and merge semantics live in [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md); absent `areas` uses [`context/lenses.md`](context/lenses.md).
 
 ## Over several repositories
 
@@ -328,14 +324,9 @@ Refuted candidates are **retained with their refuting argument**: some kills are
 can overturn one, and the record stops the same dead candidate resurfacing. A gate's one-line side
 observation goes to the side observations.
 
-**Verification level.** Before the first gate, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin bugs --skill scan --file docs/conventions/bugs.yaml`
+**Verification level.** Before the first gate, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin bugs --skill scan`
 and copy its line into the run metadata ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
-`standard` and `strict` are this step as written. The gate is this skill's product, so `light`,
-and `off`, which acts as `light` here, keep the candidates but label them: dispatch no gate,
-never grade a candidate in this context instead, write `verification: skipped (<level>)` in the
-run metadata, and report every gated-set candidate in the per-finding shape with
-`**Evidence**: unverified`. An `unverified` finding is a lead for a person: it never counts toward
-the effort table's stop condition and `--track` never files it.
+`standard`/`strict` run as written. On `light`/`off`, dispatch no gate, write `verification: skipped (<level>)` in run metadata, and emit candidates with `**Evidence**: unverified` (never counts toward the stop condition or `--track`).
 
 **Done when** every candidate carries a verdict and a label or a refuting argument, and on an
 attended run each proposed check was approved and run, declined, or left unanswered.
@@ -360,10 +351,7 @@ Under `--dry-run`, skip persistence.
 
 ### Step 6. `--track` filing (explicit only)
 
-**Posture gate first.** Resolve `filing_posture` per the Filing posture section of
-[`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md): `docs/conventions/work-items.yaml`,
-else the default `manual-only`. No bugs layer is read for it. On `manual-only`, file nothing: print "filing skipped: filing_posture is manual-only
-(<layer, or bundled default>); report-only" and stop at the report. Only `allowed` continues.
+**Posture gate first.** Resolve `filing_posture` per [`${CLAUDE_PLUGIN_ROOT}/reference/config.md`](../../reference/config.md) (`<home>/work-items.yaml`, else `manual-only`). On `manual-only`, print "filing skipped: filing_posture is manual-only (<layer, or bundled default>); report-only" and stop. Only `allowed` continues.
 
 Apply the Step 7 ladder: on an interactive run file only the findings it routes to the tracker; on
 an unattended run file every verified finding. Then, presence-gated on `work-items`, invoke

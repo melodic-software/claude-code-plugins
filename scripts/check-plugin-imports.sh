@@ -368,7 +368,7 @@ done
 for c in ${crossings[@]+"${crossings[@]}"}; do
   IFS=$'\t' read -r file n sib target <<<"$c"
   [[ -n "${listed["$file $sib"]:-}" ]] && continue
-  echo "$file:$n: breaks the boundary rule \"$RULE\" (docs/conventions/architecture/README.md): resolves to $target in the $sib plugin. Give the plugin its own copy or fixture, or list the file in $exceptions with the reason." >&2
+  echo "$file:$n: breaks the boundary rule \"$RULE\" (config/architecture/README.md): resolves to $target in the $sib plugin. Give the plugin its own copy or fixture, or list the file in $exceptions with the reason." >&2
   errors=$((errors + 1))
 done
 

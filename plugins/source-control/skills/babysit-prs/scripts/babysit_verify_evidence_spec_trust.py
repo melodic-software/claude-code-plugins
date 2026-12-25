@@ -101,7 +101,7 @@ class _ReaderSpecTrustMixin:
         mp = ve.merge_policy
         text, at = self._default_branch_file(
             "pipeline-config-text",
-            mp.CONFIG_PATH,
+            mp.CONFIG_PATHS,
             "pipeline config",
             read=self._text_file,
         )

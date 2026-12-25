@@ -13,7 +13,15 @@ cd "$ROOT" || {
 . "$SCRIPT_DIR/lib/read-list.sh" || exit 2
 
 ALLOWLIST="${EM_DASH_PURGED_PATHS:-scripts/em-dash-purged-paths.txt}"
-SLOP_CONFIG="${EM_DASH_SLOP_CONFIG:-docs/conventions/ai-slop.yaml}"
+if [[ -z "${EM_DASH_SLOP_CONFIG+x}" ]]; then
+  if [[ -f config/ai-slop.yaml ]]; then
+    SLOP_CONFIG="config/ai-slop.yaml"
+  else
+    SLOP_CONFIG="docs/conventions/ai-slop.yaml"
+  fi
+else
+  SLOP_CONFIG="$EM_DASH_SLOP_CONFIG"
+fi
 DETECT="${EM_DASH_DETECT:-plugins/ai-slop/skills/audit/scripts/detect.sh}"
 
 MODE=check

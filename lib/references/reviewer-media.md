@@ -3,7 +3,7 @@
 When `/review:reviewer-media` builds a narrated walkthrough for a pull request, and the values it
 hands the voice, the renderer and the pull-request `media` action. This file is the owner doc for
 the `reviewer-media` cascade concern. The team layer is
-[`docs/conventions/reviewer-media.yaml`](../../docs/conventions/reviewer-media.yaml), validated by
+[`config/reviewer-media.yaml`](../../config/reviewer-media.yaml), validated by
 `plugins/review/schemas/reviewer-media.schema.json`.
 
 ## The policy
@@ -59,11 +59,11 @@ Layers resolve per the [config-cascade convention](../../lib/references/config-c
 layer replacing an earlier one key by key:
 
 1. defaults, above;
-2. team: `docs/conventions/reviewer-media.yaml`, read from the pull request's base commit
+2. team: `config/reviewer-media.yaml` (or `docs/conventions/reviewer-media.yaml` as fallback), read from the pull request's base commit
    (`baseRefOid`), never the working tree, so a pull request cannot configure its own media. When
    that commit is not in the clone, the layer is skipped with a warning. An invalid value is named
    and the default stands;
-3. personal override: `docs/conventions/reviewer-media.local.yaml`, applied only when untracked.
+3. personal override: `config/reviewer-media.local.yaml` (or `docs/conventions/reviewer-media.local.yaml` as fallback), applied only when untracked.
    It never sets a team-only key: one runs a command, the other spends money. Its
    `scan.extra_patterns` add to the team's list instead of replacing it, so it can only make the
    scan stricter.

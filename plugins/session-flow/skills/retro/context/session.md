@@ -100,20 +100,21 @@ docs it names. Read only the relevant ones.
 `retro_lenses` sets how many passes produce the findings below. Resolve it once, before 2A,
 lowest layer first, as `<plugin-root>/reference/config.md` "Resolution" describes: the default
 `1`; the user option `retro_lenses`, whose rendered value SKILL.md shows under "Session settings"
-(a literal, unexpanded placeholder means unset); then the repository's `docs/conventions/session-flow.yaml`, which
-wins when it sets the key. Read that file only when the git root is neither `$HOME` nor an
-ancestor of it; otherwise skip the layer and say so. Run
+(a literal, unexpanded placeholder means unset); then the repository's `<home>/session-flow.yaml`
+(resolve `<home>` via `bash "<plugin-root>/lib/resolve-convention-home.sh" --root "<git root>"`, non-zero →
+`docs/conventions`), which wins when it sets the key. Read that file only when
+the git root is neither `$HOME` nor an ancestor of it; otherwise skip the layer and say so. Run
 `node "<plugin-root>/skills/setup/scripts/setup-apply.mjs" --check --root "<git root>"` first, so
 an empty or invalid value is told apart from an absent key, then read the key with
-`bash "<plugin-root>/skills/retro/scripts/parse-concern-value.sh" "<git root>/docs/conventions/session-flow.yaml" retro_lenses`.
+`bash "<plugin-root>/skills/retro/scripts/parse-concern-value.sh" "<git root>/<home>/session-flow.yaml" retro_lenses`.
 Only `1` and `3` are valid. Any other value, `2` included, is named with its file or option, the
 key and the value, and that layer is dropped: a valid higher layer still wins, otherwise `1`,
 never a lower layer's value. The retro never stops on it. Report one line naming the value and the
-layer that supplied it, for example `retro_lenses: 3 (docs/conventions/session-flow.yaml)`.
+layer that supplied it, for example `retro_lenses: 3 (<home>/session-flow.yaml)`.
 
 **Under `1`**, first resolve the verification level with
-`bash "<plugin-root>/lib/read-verification.sh" --plugin session-flow --skill retro --file docs/conventions/session-flow.yaml`
-(run from the git root; the reader reads that file at the default branch) and report its line.
+`bash "<plugin-root>/lib/read-verification.sh" --plugin session-flow --skill retro`
+(run from the git root; the reader reads `<home>/session-flow.yaml` at the default branch, falling back to `docs/conventions/session-flow.yaml`) and report its line.
 At `standard` or `strict`, dispatch one fresh-context subagent with the inputs and brief that
 "Under `3`" below gives each lens. It runs 2A, 2B, 2D and 2E as one pass and returns
 `| Severity | Finding | Evidence | Impact |` rows. You keep 2C and Phases 3 and 4, and discard any

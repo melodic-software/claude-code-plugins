@@ -1,4 +1,4 @@
-// test-scope: docs/conventions/pr-pipeline/pr-pipeline.schema.json plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh scripts/plugin-bundles.d/contracts.txt scripts/plugin-bundles/package.json
+// test-scope: schemas/pr-pipeline/pr-pipeline.schema.json plugins/source-control/skills/babysit-prs/scripts/*.py plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/parse-concern-value.sh scripts/plugin-bundles.d/contracts.txt scripts/plugin-bundles/package.json
 // test-scope: lib/merge-readiness.sh lib/parse-concern-value.sh .github/workflows/pr-require-checks.yml .github/actions/log-api-budget/rate-limits.json .github/actions/pr-require-checks/select-tests/action.yml .github/capabilities/pr-checks/read-queue-rules.ts .github/scripts/pr-require-checks/resolve-queue-hold-options.mjs plugins/source-control/.claude-plugin/plugin.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
@@ -13,7 +13,7 @@ import { HOLD_SWITCHES } from "./merge-holds.mjs";
 
 const ROOT = REPO_ROOT;
 const MODULE = fileURLToPath(new URL("./merge-holds.mjs", import.meta.url));
-const SCHEMA_PATH = join(ROOT, "docs/conventions/pr-pipeline/pr-pipeline.schema.json");
+const SCHEMA_PATH = join(ROOT, "schemas/pr-pipeline/pr-pipeline.schema.json");
 const MERGE_READINESS_PATH = join(ROOT, "lib/merge-readiness.sh");
 function resolvePolicyDir() {
   const res = spawnSync(

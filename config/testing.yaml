@@ -1,0 +1,12 @@
+# yaml-language-server: $schema=../plugins/testing/schemas/testing.schema.json
+e2e_driver: auto
+reuse_running_instance: auto
+map_unit: part
+map_entry_points: first
+file_findings: none
+extend:
+  py-pytest:
+    assertion:
+      calls: ['self\.refused(_ops)?[[:space:]]*\(']
+  bash-harness:
+    delegation: ['gate_test::run_suite']

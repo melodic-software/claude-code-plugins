@@ -1,4 +1,4 @@
-# test-scope: docs/conventions/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/hold-path-classes.json
+# test-scope: config/pr-pipeline.yaml plugins/source-control/lib/yaml-subset.awk plugins/source-control/lib/hold-path-classes.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/merged-pr.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/postmerge/workflow-run.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/commits/until_per_page_1.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json
 # test-scope: plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_review_evidence.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_async.py plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge.py plugins/source-control/skills/babysit-prs/scripts/tests/repo_config_fake.py plugins/source-control/skills/babysit-prs/scripts/babysit_merge_prefilter.py plugins/source-control/lib/merge-holds.mjs plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
@@ -80,7 +80,7 @@ from test_babysit_postmerge import setUpModule as setUpModule
 from test_babysit_postmerge import tearDownModule as tearDownModule
 
 ROOT = pathlib.Path(__file__).resolve().parents[6]
-LIVE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
+LIVE = (ROOT / "config/pr-pipeline.yaml").read_text(encoding="utf-8")
 FIELD = 48484079
 MAIN = "c" * 40
 TRUSTED = f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={MAIN}"

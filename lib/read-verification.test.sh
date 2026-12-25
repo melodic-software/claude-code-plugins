@@ -192,6 +192,17 @@ assert_eq "a failed fetch keeps the last fetched level" \
   "verification: strict ($F verification $(at "$repo"); the fetch failed, so the last fetched copy may be stale)" \
   "$(run "$repo")"
 
+repo=$(fixture legacy_fallback $'verification: strict\n')
+mkdir -p "$repo/config"
+printf 'x\n' >"$repo/config/.gitkeep"
+printf '<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `config`.\n<!-- END GENERATED: convention-home -->\n' >"$repo/AGENTS.md"
+g -C "$repo" add -A
+g -C "$repo" commit -qm "bind config home"
+g -C "$repo" push -q origin main
+assert_eq "bound config home falls back to docs/conventions/<plugin>.yaml when config/<plugin>.yaml is absent" \
+  "verification: strict (docs/conventions/verification.yaml verification $(at "$repo"))" \
+  "$(run "$repo")"
+
 if [[ "$FAILED" -eq 0 ]]; then
   printf '\nAll %d checks passed.\n' "$CASE_NUM"
   exit 0

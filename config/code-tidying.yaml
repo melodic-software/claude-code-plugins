@@ -1,0 +1,3 @@
+# yaml-language-server: $schema=../plugins/code-tidying/schemas/code-tidying.schema.json
+tidy_max_open: 3
+comment_edit_scope: files

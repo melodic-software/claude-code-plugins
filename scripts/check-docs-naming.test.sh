@@ -151,7 +151,7 @@ exempt_name_seeds() {
 }
 # shellcheck source=../plugins/docs-naming/lib/layer-yaml.sh
 . "$LAYER_YAML"
-REPO_YAML="$SCRIPT_DIR/../docs/conventions/docs-naming.yaml"
+REPO_YAML="$SCRIPT_DIR/../config/docs-naming.yaml"
 fixture_tree::build CONFIG_DIR --no-lib --label docs-naming-config
 # shellcheck disable=SC2154 # false-positive: fixture_tree::build assigns CONFIG_DIR through a nameref
 REPO_CONFIG="$CONFIG_DIR/docs-naming.json"
@@ -175,7 +175,7 @@ drift_norm() {
   s="${s//"under $roots is $rule."/under ROOTS is RULE.}"
   s="${s//"basename is not $rule (rule:"/basename is not RULE (rule:}"
   s="${s//"rename each to $rule,"/rename each to RULE,}"
-  s="${s//" or add it to EXEMPT_NAMES in SCRIPT and to exempt_basenames in docs/conventions/docs-naming.yaml."/ EXEMPT.}"
+  s="${s//" or add it to EXEMPT_NAMES in SCRIPT and to exempt_basenames in config/docs-naming.yaml."/ EXEMPT.}"
   s="${s//" or exempt it in the docs-naming file_names configuration and re-emit this gate."/ EXEMPT.}"
   printf '%s' "$s"
 }

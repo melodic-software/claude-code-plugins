@@ -18,7 +18,7 @@ test("the pace share is a config value: rate-limits.json's github-token default,
   writeFileSync(resolved, JSON.stringify({ limits: { api: { "github-token": { pace: 0.35 } } } }));
   assert.equal(apiLimits({ resolvedPath: resolved })["github-token"].pace, 0.35);
   const schema = JSON.parse(
-    readFileSync(repoUrl("docs/conventions/pr-pipeline/pr-pipeline.schema.json"), "utf8"),
+    readFileSync(repoUrl("schemas/pr-pipeline/pr-pipeline.schema.json"), "utf8"),
   );
   assert.deepEqual(
     { ...schema.$defs["api-pool"].properties.pace, description: undefined },

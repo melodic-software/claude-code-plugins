@@ -115,7 +115,7 @@ run_cfg() {
   fi
 }
 
-DEPRECATION='deprecated.*branch_issue_pattern.*docs/conventions/source-control\.yaml'
+DEPRECATION='deprecated.*branch_issue_pattern.*config/source-control\.yaml'
 
 new_case
 run_cfg "userConfig positional only: resolves with a deprecation note" \

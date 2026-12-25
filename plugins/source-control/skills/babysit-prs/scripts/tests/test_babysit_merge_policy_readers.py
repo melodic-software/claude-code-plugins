@@ -205,7 +205,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
         return values
 
     def test_one_parse_answers_as_the_reader_run_per_key(self) -> None:
-        live = pathlib.Path(__file__).resolve().parents[6] / policy.CONFIG_PATH
+        live = pathlib.Path(__file__).resolve().parents[6] / "config/pr-pipeline.yaml"
         cases = [(name, text, self.KEYS) for name, text in self.DOCUMENTS.items()]
         cases.append(
             (

@@ -378,7 +378,7 @@ def _run_max_in_flight(
                 head,
                 lambda path, sha: (
                     _config_read._file_at(owner, name, path, sha)
-                    if path == _types.CONFIG_PATH
+                    if path in _types.CONFIG_PATHS
                     else None
                 ),
             )

@@ -4210,7 +4210,7 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
     def answer(self, args: list[str]) -> subprocess.CompletedProcess[str]:
         path = args[-1].removeprefix("repos/o/r/contents/")
         self.api_paths.append(path)
-        if path == pm.tracker_binding.YAML_PATH:
+        if path == pm.tracker_binding.PATHS[0]:
             return subprocess.CompletedProcess(["gh"], 0, binding("from-api"), "")
         return completed(returncode=1, stderr="gh: Not Found (HTTP 404)")
 
@@ -4221,14 +4221,14 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
         ):
             return (
                 pm._role_label("o", "r", strict=True),
-                pm._default_branch_text("o", "r", pm.policy.CONFIG_PATH),
+                pm._default_branch_text("o", "r", pm.policy.CONFIG_PATHS[0]),
             )
 
     def test_a_checkout_at_mains_tip_answers_with_no_contents_read(self) -> None:
         sha = self.commit(
             {
-                pm.tracker_binding.YAML_PATH: binding("from-checkout"),
-                pm.policy.CONFIG_PATH: self.PIPELINE,
+                pm.tracker_binding.PATHS[0]: binding("from-checkout"),
+                pm.policy.CONFIG_PATHS[0]: self.PIPELINE,
             }
         )
         self.assertEqual(self.read(sha), ("from-checkout", self.PIPELINE))
@@ -4239,23 +4239,23 @@ class DefaultBranchFilesFromTheBaseCheckout(unittest.TestCase):
     def test_a_checkout_at_another_commit_reads_the_contents_api(self) -> None:
         self.commit(
             {
-                pm.tracker_binding.YAML_PATH: binding("from-checkout"),
-                pm.policy.CONFIG_PATH: self.PIPELINE,
+                pm.tracker_binding.PATHS[0]: binding("from-checkout"),
+                pm.policy.CONFIG_PATHS[0]: self.PIPELINE,
             }
         )
         self.assertEqual(self.read("a" * 40), ("from-api", None))
         self.assertEqual(
             self.api_paths,
-            [pm.tracker_binding.YAML_PATH, pm.policy.CONFIG_PATH],
+            [pm.tracker_binding.PATHS[0], pm.policy.CONFIG_PATHS[0]],
             "both files read through the API when main's tip is another commit",
         )
 
     def test_a_file_the_checkout_lacks_reads_the_contents_api(self) -> None:
-        sha = self.commit({pm.policy.CONFIG_PATH: self.PIPELINE})
+        sha = self.commit({pm.policy.CONFIG_PATHS[0]: self.PIPELINE})
         self.assertEqual(self.read(sha), ("from-api", self.PIPELINE))
         self.assertEqual(
             self.api_paths,
-            [pm.tracker_binding.YAML_PATH],
+            [pm.tracker_binding.PATHS[0]],
             "only the file absent from the checkout is read through the API",
         )
 

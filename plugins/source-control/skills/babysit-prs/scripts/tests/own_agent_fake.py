@@ -116,6 +116,7 @@ class FakeGitHub:
     briefed: list[dict[str, Any]] = field(default_factory=list[dict[str, Any]])
     reads: dict[str, int] = field(default_factory=dict[str, int])
     tokens: dict[str, Any] = field(default_factory=dict[str, Any])
+    config_path: str | None = None
 
     def comment_page(self, start: int) -> dict[str, Any]:
         end = start + 100
@@ -213,11 +214,22 @@ class FakeGitHub:
     def _serve_contents(
         self, args: list[str], kwargs: dict[str, Any]
     ) -> subprocess.CompletedProcess[str] | None:
-        if args == [
-            "api",
-            f"repos/{REPO}/contents/{ve.merge_policy.CONFIG_PATH}?ref={MAIN_TIP}",
-        ]:
+        if (
+            len(args) == 2
+            and args[0] == "api"
+            and args[1]
+            in {
+                f"repos/{REPO}/contents/{p}?ref={MAIN_TIP}"
+                for p in ve.merge_policy.CONFIG_PATHS
+            }
+        ):
             if self.config_absent:
+                return self._missing(args)
+            if (
+                self.config_path is not None
+                and args[1]
+                != f"repos/{REPO}/contents/{self.config_path}?ref={MAIN_TIP}"
+            ):
                 return self._missing(args)
             content = base64.b64encode(self.config.encode()).decode()
             return self.served(
@@ -226,7 +238,7 @@ class FakeGitHub:
                 kwargs,
                 {"type": "file", "encoding": "base64", "content": content},
             )
-        if self.config_absent and args == [
+        if (self.config_absent or self.config_path is not None) and args == [
             "api",
             f"repos/{REPO}/contents?ref={MAIN_TIP}",
         ]:
@@ -248,7 +260,7 @@ class FakeGitHub:
     def _serve_binding_or_team(
         self, args: list[str]
     ) -> subprocess.CompletedProcess[str] | None:
-        if f"repos/{REPO}/contents/{tracker_binding.YAML_PATH}" in args:
+        if any(f"repos/{REPO}/contents/{p}" in args for p in tracker_binding.PATHS):
             if self.fail == "binding":
                 return subprocess.CompletedProcess(
                     args, 1, "", "gh: Server Error (HTTP 502)"
@@ -256,8 +268,11 @@ class FakeGitHub:
             if self.binding is None:
                 return self._missing(args)
             return subprocess.CompletedProcess(args, 0, self.binding, "")
-        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
-        if any(a.startswith(team) for a in args):
+        if any(
+            a.startswith(f"repos/{REPO}/contents/{p}?")
+            for p in ve.merge_policy.repo_config.YAML_CONFIG_PATHS
+            for a in args
+        ):
             return self._missing(args)
         return None
 
@@ -316,6 +331,7 @@ class _JudgeSpec:
     comments: list[dict[str, Any]] | None = None
     issue_events: list[dict[str, Any]] | None = None
     briefed: list[dict[str, Any]] | None = None
+    config_path: str | None = None
 
 
 def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
@@ -345,6 +361,7 @@ def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
         comments=spec.comments or [],
         issue_events=spec.issue_events or [],
         briefed=spec.briefed or [],
+        config_path=spec.config_path,
     )
     with (
         mock.patch.dict("os.environ", {}, clear=False) as env,

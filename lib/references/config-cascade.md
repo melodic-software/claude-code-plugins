@@ -95,9 +95,8 @@ hook, CI lane or policy floor reads is the YAML file; prose `.md` is only for mo
 with no floor. YAML never goes under `.claude/`, and there are no plugin-specific
 convention files and no `.work-item-tracker.json`. A plugin concern's schema ships at `plugins/<plugin>/schemas/<concern>.schema.json`,
 so it versions with the code that reads it; a cross-plugin contract's schema sits under
-`schemas/<name>/`, except the PR pipeline's, which is
-`docs/conventions/pr-pipeline/pr-pipeline.schema.json`. A schema error in a committed
-`docs/conventions/*.yaml` fails CI: the validation step runs with `continue-on-error: true` and
+`schemas/<name>/` (for example `schemas/pr-pipeline/pr-pipeline.schema.json`). A schema error in a committed
+`<home>/*.yaml` (`config/*.yaml` in this repository) fails CI: the validation step runs with `continue-on-error: true` and
 feeds the job's result aggregator. A runtime reader runs no validator and applies rule 5
 of the [Resolution algorithm](#resolution-algorithm). A new surface takes this form:
 no fenced config block and no folder form.
@@ -854,7 +853,7 @@ cover the other keys.
 | `rendered-views` | implements | `lib/view-settings.mjs` (`findRoot`: `CLAUDE_PROJECT_DIR`, else the nearest directory holding `.git`); the team and personal override layers apply only inside a working tree that is not the user home or above it |
 | `codebase-health`, `github`, `standards`, `testing` (`run-e2e`), `instruction-placement`, `overengineering` | prose only | model-run skills; no layer-reader script |
 | `harness-config` (`audit-pass`) | not yet | `skills/audit/scripts/audit-engine.sh`: the cwd's git toplevel, else `CLAUDE_PROJECT_DIR`, else the cwd (`lib/resolve-scopes.sh`); the convention home comes from `lib/resolve-convention-home.sh`, and the engine reads `docs/conventions` whenever it prints none (at a `home` or `non-repo` root too, rather than skipping the team and personal override layers; a broken pointer is listed in `suppressions.layers`) |
-| `bugs` | implements | `scripts/concat-gotchas.sh` classifies its root inline (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) with the same rule and skips a team or personal override path that is the file it read for the `userConfig` layer; it does not source the resolver. `/bugs:scan` reads `docs/conventions/bugs.yaml` in its skill text, with no reader script |
+| `bugs` | implements | `scripts/concat-gotchas.sh` classifies its root inline (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`) with the same rule, probes `config/bugs.{md,local.md}` then `docs/conventions/bugs.{md,local.md}`, and skips a team or personal override path that is the file it read for the `userConfig` layer; `/bugs:scan` probes `config/bugs.yaml` then `docs/conventions/bugs.yaml` |
 | `docs-naming` | implements | `scripts/resolve-config.sh` sources its `lib/config-root.sh` copy and classifies `--root` (else the git toplevel of the current directory) against `--home`; `paths` reports team and personal override as not-applicable at a `home` or `non-repo` root |
 | `ai-slop` | implements | `skills/audit/scripts/detect.sh` sources its `lib/config-root.sh` copy and classifies its root (`CLAUDE_PROJECT_DIR`, else `git rev-parse --show-toplevel`, else `pwd`) before the team and personal override reads; a team or personal override file that is the user-global file is read once |
 | `multi-agent` | implements | `scripts/resolve-roles.sh` sources its `lib/config-root.sh` copy and classifies `--root` (else `config_root_resolve`: the git toplevel of `CLAUDE_PROJECT_DIR`, of the current directory when that is unset) against `--home`; team and personal override are reported not-applicable at a `home` or `non-repo` root, and a team or personal override path that is the user layer's file is read once; `/multi-agent:setup apply --layer team` and `--layer local` refuse at a `home` or `non-repo` root |

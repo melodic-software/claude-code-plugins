@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/work-items.yaml
+# test-scope: config/work-items.yaml
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2

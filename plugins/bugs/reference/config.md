@@ -1,7 +1,7 @@
 # bugs: consumer configuration
 
 The single home for the `bugs` plugin's config-key contract. The team layer is
-`docs/conventions/bugs.yaml`, validated by [`schemas/bugs.schema.json`](../schemas/bugs.schema.json),
+`config/bugs.yaml` (or `docs/conventions/bugs.yaml` when unbound), validated by [`schemas/bugs.schema.json`](../schemas/bugs.schema.json),
 layered per the marketplace's config-cascade convention. It is read by `/bugs:scan` for focus area
 selection and rotation, by `/bugs:write` for `native_suggestions`, and verified/written by `/bugs:setup`. Filing posture is a work-items key
 ([Filing posture](#filing-posture)). All layers are
@@ -15,11 +15,12 @@ Three layers, resolved in this order, where a later layer refines an earlier one
 | Order | Layer | Path | Version control |
 |---|---|---|---|
 | 1 | `userConfig` | the file the `gotchas_file` option names (its `## Gotchas` only) | outside the worktree, so no git verdict applies |
-| 2 | team (tracked) | `${CLAUDE_PROJECT_DIR}/docs/conventions/bugs.yaml` for the keys; `${CLAUDE_PROJECT_DIR}/docs/conventions/bugs.md` for prose and `## Gotchas` | must be tracked, the only layer teammates receive |
-| 3 | personal override | `${CLAUDE_PROJECT_DIR}/docs/conventions/bugs.local.md` | must be gitignored, never staged |
+| 2 | team (tracked) | `${CLAUDE_PROJECT_DIR}/config/bugs.yaml` (fallback `docs/conventions/bugs.yaml`) for keys; `config/bugs.md` (fallback `docs/conventions/bugs.md`) for prose and `## Gotchas` | must be tracked, the only layer teammates receive |
+| 3 | personal override | `${CLAUDE_PROJECT_DIR}/config/bugs.local.md` (fallback `docs/conventions/bugs.local.md`) | must be gitignored, never staged |
 
-The team files sit in `docs/conventions/` whatever convention home the repository binds; a
-repository that binds another home still keeps them there.
+`scripts/concat-gotchas.sh` probes `config/bugs.{md,local.md}` first and falls back to
+`docs/conventions/bugs.{md,local.md}`. Ignore personal overrides with `config/**/*.local.*` and
+`docs/conventions/**/*.local.*` in `.gitignore`.
 
 Resolution anchors at the repo root, never at the CWD: `${CLAUDE_PROJECT_DIR}` when set, otherwise
 `git rev-parse --show-toplevel`. Every layer that exists is read and merged;
@@ -58,13 +59,13 @@ them. It is therefore not a recognized key, and a layer that sets it is reported
 
 ## File format
 
-The team keys are plain YAML in `docs/conventions/bugs.yaml`, checked against the schema; the
-team prose sits beside it in `docs/conventions/bugs.md`. The personal override is Markdown with a
+The team keys are plain YAML in `config/bugs.yaml` (fallback `docs/conventions/bugs.yaml`), checked against the schema; the
+team prose sits beside it in `config/bugs.md` (fallback `docs/conventions/bugs.md`). The personal override is Markdown with a
 fenced YAML block holding the same keys; prose outside the block is the consumer's own commentary,
 except a `## Gotchas` section. The `gotchas_file` file supplies only its `## Gotchas` section.
 
 ```yaml
-# docs/conventions/bugs.yaml
+# config/bugs.yaml (or docs/conventions/bugs.yaml)
 areas:
   - name: entrypoints
     globs:
@@ -77,8 +78,8 @@ areas:
 
 ### Consumer `## Gotchas` (cascade scope)
 
-A `## Gotchas` section in the `gotchas_file` file, `docs/conventions/bugs.md` or
-`docs/conventions/bugs.local.md` (outside any YAML fence) is the **local scope** for repo-specific lines the
+A `## Gotchas` section in the `gotchas_file` file, `config/bugs.md` (or `docs/conventions/bugs.md`) or
+`config/bugs.local.md` (or `docs/conventions/bugs.local.md`, outside any YAML fence) is the **local scope** for repo-specific lines the
 model should see when `/bugs:scan` or `/bugs:write` loads. Layers concatenate in cascade order after
 the bundled gotchas. Each line records a failure the model actually hit in this repository, the
 same failure-driven rule the bundled gotchas follow. Generalizable lines belong in the shipped
@@ -88,17 +89,17 @@ skill via an issue to this marketplace; see
 ## Filing posture
 
 `filing_posture` is team policy for the explicit filing argument, and it lives in the work-items
-plugin's team file, `docs/conventions/work-items.yaml` (schema
+plugin's team file, `config/work-items.yaml` (or `docs/conventions/work-items.yaml`; schema
 `plugins/work-items/schemas/work-items.schema.json`). `manual-only`, the default, means `--track`
 files nothing and prints why; a standing autonomous lane must not file into this tracker.
 `allowed` permits `--track` to file. Neither value ever makes a bare invocation file: filing always
 needs the explicit argument as well. Resolve it highest first:
 
-1. `filing_posture` in `docs/conventions/work-items.yaml`: layer `work-items`.
+1. `filing_posture` in `config/work-items.yaml` (or `docs/conventions/work-items.yaml`): layer `work-items`.
 2. The default, `manual-only`: layer `default`.
 
 A value other than `manual-only` or `allowed` is named (file, key, value) and that layer is
-skipped. No bugs layer is read for it: a `filing_posture` left in `docs/conventions/bugs.yaml` or
+skipped. No bugs layer is read for it: a `filing_posture` left in `config/bugs.yaml` (`docs/conventions/bugs.yaml`) or
 the personal override is ignored, and `/bugs:setup check` warns about it.
 
 ## Keys
@@ -107,7 +108,7 @@ the personal override is ignored, and `/bugs:setup check` warns about it.
 |---|---|---|---|
 | `areas` | list of focus area entries (sub-keys below) | bundled generic default focus areas | The rotation set `/bugs:scan` walks on a bare invocation, in declaration order. Concatenating merge with an empty-list opt-out (above). |
 | `native_suggestions` | `on` \| `off` | `off`, or before Claude Code 2.1.334 `on` | Whether `/bugs:write` suggests `/bug`, a Claude Code command only the person can run. Beats the `native_suggestions` option; the personal override beats it. A run called with `--unattended` never suggests it and with the value `on` writes `Withheld suggestion (unattended): /bug` instead. With `off` it writes neither. |
-| `verification`, `verification_skills.<skill>` | `off` \| `light` \| `standard` \| `strict` | `light` | How much independent checking `/bugs:scan` runs: `light` and `off` skip the Step 4 gate and report candidates as `unverified`. Read from `docs/conventions/bugs.yaml` on the default branch only, through `lib/read-verification.sh`; no other layer sets it, and a skill entry beats the plugin value; unlike the malformed-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md#resolution)). |
+| `verification`, `verification_skills.<skill>` | `off` \| `light` \| `standard` \| `strict` | `light` | How much independent checking `/bugs:scan` runs: `light` and `off` skip the Step 4 gate and report candidates as `unverified`. Read from `<home>/bugs.yaml` (`config/bugs.yaml`, fallback `docs/conventions/bugs.yaml`) on the default branch only, through `lib/read-verification.sh`; no other layer sets it, and a skill entry beats the plugin value; unlike the malformed-layer rule above, an invalid value at either key, a list or map, a key set twice, or a file that does not parse resolves `standard` (the floor for an invalid or unparsable value), not the default or the plugin value ([verification level](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md#resolution)). |
 
 ### `areas[]` sub-keys
 
@@ -125,6 +126,7 @@ This recursive line ignores the personal override, `docs/conventions/bugs.local.
 [config locations](config-locations.md).
 
 ```gitignore
+config/**/*.local.*
 docs/conventions/**/*.local.*
 ```
 

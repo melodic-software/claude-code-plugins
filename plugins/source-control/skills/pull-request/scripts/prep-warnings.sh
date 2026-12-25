@@ -54,13 +54,17 @@ SHA="$(git rev-parse --verify --quiet --end-of-options "$BASE^{commit}")" ||
   die 2 "the base does not resolve to a commit: $BASE"
 
 DENIED=()
+PIPELINE_CFG=config/pr-pipeline.yaml
+if ! git cat-file -e "$SHA:$PIPELINE_CFG" 2>/dev/null && git cat-file -e "$SHA:docs/conventions/pr-pipeline.yaml" 2>/dev/null; then
+  PIPELINE_CFG=docs/conventions/pr-pipeline.yaml
+fi
 if paths="$(bash "${SCRIPT_DIR%/*/*/*}/lib/parse-concern-value.sh" --strict --list --ref "$SHA" \
-  docs/conventions/pr-pipeline.yaml merge.diff-check.denied-paths 2>/dev/null)"; then
+  "$PIPELINE_CFG" merge.diff-check.denied-paths 2>/dev/null)"; then
   while IFS= read -r glob; do
     [[ -z "$glob" ]] || DENIED+=("--denied-path=$glob")
   done <<<"$paths"
 else
-  printf 'note: docs/conventions/pr-pipeline.yaml at %s could not be read; merge.diff-check.denied-paths not checked\n' "$BASE"
+  printf 'note: %s at %s could not be read; merge.diff-check.denied-paths not checked\n' "$PIPELINE_CFG" "$BASE"
 fi
 
 # shellcheck source=../../babysit-prs/scripts/babysit-python.sh
