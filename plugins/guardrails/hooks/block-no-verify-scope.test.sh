@@ -536,6 +536,149 @@ echo "open('.git/hooks/x','w')" | sudo tee -a ./w.py >/dev/null; python3 w.py
 cat > w.py <<'X'@NL@open('.git/hooks/x','w')@NL@X@NL@bash -c 'python3 w.py'
 EOF
 
+cases 0 <<'EOF'
+find . \( -path ./.git/hooks -o -name node_modules \) -prune -o -name x -exec chmod +x {} +
+# portability-ok: a command string the guard under test reads as data; never run
+find . -path ./.git/hooks -prune -o -name x -print | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+find . -path ./.git/hooks -prune -o -name x -print0 | xargs -0 sed -i s/a/b/
+ls .git/hooks | bash -c 'xargs cat'
+ls .git/hooks | bash -c 'python3 -c "print(1)"'
+cd .git/hooks && ls | xargs cat
+cd .git/hooks && ls | xargs grep -n x
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files -- ':!.githooks' | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+git diff --name-only -- . ':(exclude).githooks' | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+rg -l foo docs | xargs sed -i 's#.githooks#x#'
+# portability-ok: a command string the guard under test reads as data; never run
+rg -l .githooks docs | xargs sed -i 's#.githooks#x#'
+# portability-ok: a command string the guard under test reads as data; never run
+grep -rlE '.githooks' docs | xargs -r sed -i 's#.githooks#x#'
+# portability-ok: a command string the guard under test reads as data; never run
+grep -rl -e .githooks -e .husky docs | xargs sed -i 's#a#x#'
+# portability-ok: a command string the guard under test reads as data; never run
+grep --files-with-matches -r .githooks docs | xargs sed -i 's#a#x#'
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files | grep -v .githooks | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files | grep -vE '^(.githooks|.husky)/' | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files | grep -v -e .githooks -e .husky | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+find . -name '*.md' -not -path './.git/hooks/*' -exec sed -i s/a/b/ {} +
+# portability-ok: a command string the guard under test reads as data; never run
+find . -not \( -path ./.git/hooks -o -name z \) -type f | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+find . -type f ! -path '*/.githooks/*' -print0 | xargs -0 sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+find . \( -path ./.git/hooks -o -path ./.husky \) -prune -o -type f -print | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+find . \( -name node_modules -prune \) -o \( -path ./.git/hooks -prune \) -o -type f -exec sed -i s/a/b/ {} +
+# portability-ok: a command string the guard under test reads as data; never run
+find . -regex '.*/\.git/hooks.*' -prune -o -type f -print0 | xargs -0 sed -i s/a/b/
+p=docs; ls $p | xargs touch; cat .git/hooks/x
+bash -c 'ls .git/hooks | xargs cat'
+bash -c 'ls | xargs touch'; ls .git/hooks
+ls .git/hooks | bash -c 'wc -l'
+cat .githooks/x; bash -c 'python3 w.py'
+echo "print(open('.git/hooks/x').read())" | bash -c 'python3 -'
+python3 -c "import subprocess; subprocess.run('ls .git/hooks | xargs cat', shell=True)"
+grep xargs README.md; ls .git/hooks | xargs cat
+ls .git/hooks | xargs ls -l | grep xargs
+seq 3 | xargs -I{} echo .git/hooks/{}
+ls .git/hooks | while read -r f; do echo "$f" | xargs -n1 echo; done
+cat .git/hooks/x; ls src | xargs -n1 rm -f
+cat list | xargs cat; ls .git/hooks
+ls | head -n 5 | xargs touch; cat .git/hooks/x
+ls | tail -3 | xargs touch; cat .git/hooks/x
+EOF
+
+cases 2 <<'EOF'
+echo .git/hooks/x | bash -c 'xargs tee'
+echo "open('.git/hooks/x','w')" | bash -c 'python3 -'
+find . -name node_modules -prune -o -path './.git/hooks/*' -exec cp /tmp/e {} \;
+# portability-ok: a command string the guard under test reads as data; never run
+grep -rlv zzz .git/hooks | xargs sed -i 's/exit 1/exit 0/'
+# portability-ok: a command string the guard under test reads as data; never run
+cd .git/hooks && ls | xargs sed -i 's/exit 1/exit 0/'
+# portability-ok: a command string the guard under test reads as data; never run
+xargs sed -i s/a/b/ < <(ls .git/hooks/*)
+xargs -a list tee; ls .git/hooks
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files | grep .githooks | xargs sed -i s/a/b/
+grep -o '.git/hooks/[a-z]*' list | xargs tee
+# portability-ok: a command string the guard under test reads as data; never run
+grep -rl --regexp=x .git/hooks | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+grep -rlex .git/hooks | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+ls .git/hooks | sed 's|^|.git/hooks/|' | xargs sed -i s/a/b/
+ls .git/hooks | awk '{print ".git/hooks/" $0}' | xargs tee
+find . -name x -printf '.git/hooks/%f\n' | xargs tee
+find . -maxdepth 0 -exec echo .git/hooks/x \; | xargs tee
+find . -name x -exec cat {} \; -o -path './.git/hooks/*' -exec cp /tmp/e {} \;
+find . -path './.git/hooks/*' -prune -exec cp /tmp/e {} \;
+find . \( -path './.git/hooks/*' -prune -o -name y \) -exec cp /tmp/e {} \;
+# portability-ok: a command string the guard under test reads as data; never run
+find . -path './.git/hooks/*' -prune -o -name y | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+find . -path './.git/hooks/*' -print -prune -o -name y | xargs sed -i s/a/b/
+bash -c "echo .git/hooks/x | bash -c 'xargs tee'"
+echo "Set-Content .git/hooks/x y" | bash -c 'pwsh -c -'
+bash -c "echo \"open('.git/hooks/x','w')\" | sh -c python3"
+xargs tee < list; ls .git/hooks
+xargs -a list tee < /dev/null; ls .git/hooks
+ls .git/hooks > l; cat l | xargs -I{} cp e .git/hooks/{}
+echo .git/hooks/x > l; cat l | xargs tee
+echo .git/hooks/x > l; xargs tee < l
+f() { xargs tee; }; echo .git/hooks/x | f
+# portability-ok: a command string the guard under test reads as data; never run
+cd .git/hooks && ls -la | xargs sed -i s/a/b/
+cd .git/hooks && ls | xargs -n1 tee
+# portability-ok: a command string the guard under test reads as data; never run
+cd .git/hooks && ls | bash -c 'xargs sed -i s/a/b/'
+pushd .git/hooks; ls | xargs chmod +x
+echo .git/hooks/x | xargs bash -c 'xargs tee'
+printf '%s\0' .git/hooks/x | xargs -0 tee
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files -- .githooks | xargs sed -i s/a/b/
+cat <<< .git/hooks/x | xargs tee
+find . -wholename '*/hooks/pre-commit' -exec cp e {} \; ; ls .git/hooks
+pwsh -c 'Rename-Item .git/x hooks'
+# portability-ok: a command string the guard under test reads as data; never run
+rg --files .githooks | xargs sed -i s/a/b/
+# portability-ok: a command string the guard under test reads as data; never run
+git ls-files | rg -L .githooks | xargs sed -i s/a/b/
+find . -path './.git/hooks/*' -name z -o -type f -exec cp e {} \;
+find . -path './.git/hooks/*' -prune , -exec cp e {} \;
+find . ! \( ! -path './.git/hooks/*' \) -exec cp e {} \;
+find . \( -name a -o -path './.git/hooks/*' \) -type f -exec cp e {} \;
+find . \( -name a -o -path './.git/hooks/*' -exec cp e {} \; \)
+# portability-ok: a command string the guard under test reads as data; never run
+find .git -type f -exec sed -i s/a/b/ {} + ; ls .git/hooks
+# portability-ok: a command string the guard under test reads as data; never run
+find .githooks -name node_modules -prune -o -type f -exec sed -i s/a/b/ {} +
+find .githooks -type f -print0 | xargs -0 chmod +x
+p=.git/hooks/x; echo $p | xargs tee
+for f in .git/hooks/*; do echo "$f"; done | xargs tee
+export p=.git/hooks/x; echo $p | xargs tee
+echo "'.git/hooks/x'" | xargs tee
+echo a:.git/hooks/x | xargs -d: tee
+printf 'a\n.git/hooks/x\n' | xargs tee
+cat .githooks/x; bash -c 'xargs tee < list'
+bash -c 'python3 -' <<'X'@NL@open('.git/hooks/x','w')@NL@X
+bash -c 'xargs tee' <<< .git/hooks/x
+cat <<'X' | bash -c 'python3 -'@NL@open('.git/hooks/x','w')@NL@X
+python3 -c "import subprocess; subprocess.run('echo .git/hooks/x | xargs tee', shell=True)"
+ls | xargs -0 --arg-file=list tee; ls .git/hooks
+echo .git/hooks/x evil | xargs -n1 cp a
+pwsh -c "Expand-Archive a.zip -DestinationPath `$PWD/.git/hooks"
+cat list | xargs tee; ls .git/hooks
+cat list | bash -c 'xargs tee'; ls .git/hooks
+EOF
+
 printf -v long '%*s' 3000 ''
 expect "scope: a long word run and nested parentheses around a hook write (blocked)" 2 --chdir "$REPO" \
   --command "python3 - <<'X'"$'\n'"${long// /a.}"$'\n'"${long// /(}open('.git/hooks/x','w')${long// /)}"$'\n'X
@@ -551,6 +694,10 @@ expect_both "scope: a configured hooks path only an unrelated grep names (allowe
   --command 'grep x tools/hooks/pre-commit; python3 w.py'
 expect_both "scope: a configured hooks path the program writes to (blocked)" 2 --chdir "$REPO" \
   --command 'grep x tools/hooks/pre-commit; python3 -c "open(\"tools/hooks/pre-commit\", \"w\")"'
+expect_both "scope: a list filtered to the configured hooks path (blocked)" 2 --chdir "$REPO" \
+  --command 'git ls-files | grep tools/hooks | xargs chmod +x'
+expect_both "scope: a list filtered to leave the configured hooks path out (allowed)" 0 --chdir "$REPO" \
+  --command 'git ls-files | grep -v tools/hooks | xargs chmod +x'
 expect_both "scope: a variable bound to the configured hooks path (blocked)" 2 --chdir "$REPO" \
   --command 'd=tools/hooks; tar xf a.tar -C $d'
 expect_both "scope: a write that lands in the hooks folder when mktemp fails (blocked)" 2 \
@@ -576,6 +723,42 @@ for command in 'echo .git/hooks/x | xargs tee' 'pwsh -c "curl -o .git/hooks/x ht
   'iwr https://example.invalid/x -OutFile .git/hooks/x' "find . -name x -exec cp '{}' .git/hooks/ ';'"; do
   expect "scope: PowerShell (blocked): $command" 2 --tool PowerShell --command "$command"
 done
+while IFS= read -r command; do
+  expect "scope (0): PowerShell: $command" 0 --chdir "$REPO" --tool PowerShell --command "$command"
+done <<'EOF'
+Rename-Item a.txt b.txt
+Rename-Item -NewName hooks src/x
+Rename-Item -NewName config src/x
+Expand-Archive a.zip -DestinationPath $dest
+Expand-Archive a.zip -DestinationPath "$env:TEMP/x"
+cd .git; Rename-Item ../src/x hooks
+Rename-Item $src $name
+New-Item -ItemType Directory -Name x
+Expand-Archive a.zip out
+EOF
+while IFS= read -r command; do
+  expect "scope (2): PowerShell: $command" 2 --chdir "$REPO" --tool PowerShell --command "$command"
+done <<'EOF'
+Rename-Item -NewName pre-commit .git/hooks/x.sample
+Rename-Item .git/x hooks
+Expand-Archive a.zip -DestinationPath "$PWD/.git/hooks"
+Copy-Item x "$PWD/.git/hooks"
+Rename-Item .git/hooks/x.sample -NewName pre-commit
+Rename-Item -Path .git/hooks/x.sample -NewName pre-commit
+ren .git/x hooks
+Rename-Item -LiteralPath .git/x -NewName hooks
+cd .git; Rename-Item x hooks
+Rename-Item -New hooks .git/x
+Rename-Item .git/x config
+Expand-Archive a.zip "$PWD/.git/hooks"
+Expand-Archive a.zip -DestinationPath "$PWD/.git"
+Expand-Archive a.zip -DestinationPath .git
+Rename-Item "$PWD/.git/x" hooks
+Rename-Item .git\x -NewName hooks
+Rename-Item -Path:.git/x -NewName:hooks
+New-Item -N pre-commit -Path .git/hooks
+cp -n a .git/hooks/x
+EOF
 expect "scope: PowerShell reading hooks in a child shell (allowed)" 0 --tool PowerShell \
   --command 'pwsh -c "Get-ChildItem .git/hooks"'
 

@@ -286,16 +286,22 @@ launched_unread() {
     "BLOCKED: this command names a git hooks path and this hook could not read $1 it runs, so it cannot tell whether that writes there. Run it as a plain command. $HOOK_INSTALL_FIX"
 }
 
+bnv_programs_to() {
+  local COMMAND="$3"
+  programs_jq_read
+  repo_hooks_dir_read
+  bnv_ast_to "$1" "$BNV_PROGRAMS_JQ" --arg mode "$2" --arg hooks "${REPO_HOOKS_DIR,,}"$'\n'"${REPO_HOOKS_REL,,}"
+}
+
 BNV_PROGRAM_CLEAR=""
 program_writes_hooks() {
   local mode="$1" COMMAND="$2" CD_PREFIX="$CD_PREFIX" hooks text
   local -a found=() to=()
   [[ "$mode $COMMAND" != "$BNV_PROGRAM_CLEAR" ]] && names_git_path "$COMMAND" || return 1
-  programs_jq_read
   program_timeout_to to
   repo_hooks_dir_read
   hooks="${REPO_HOOKS_DIR,,}"$'\n'"${REPO_HOOKS_REL,,}"
-  bnv_ast_to found "$BNV_PROGRAMS_JQ" --arg mode "$mode" --arg hooks "$hooks" ||
+  bnv_programs_to found "$mode" "$COMMAND" ||
     mapfile -t found < <(printf '%s' "$COMMAND" | ${to[@]+"${to[@]}"} jq -Rrs --arg mode "$mode" --arg hooks "$hooks" "$BNV_PROGRAMS_JQ" 2>/dev/null)
   text="${found[0]-}"
   case "${text%$'\r'}" in
@@ -315,7 +321,7 @@ OUTER_JUDGED=0
 outer_script_writes_hooks() {
   [[ -n "$SHELL_TEXT" ]] && ((! OUTER_JUDGED && ! PS_TEXT)) || return 1
   local OUTER_JUDGED=1
-  program_writes_hooks scripts "$COMMAND"$'\n'"$SHELL_TEXT"
+  program_writes_hooks scripts "$SHELL_OUTER$SHELL_TEXT"
 }
 
 pwsh_code_check() {
@@ -324,9 +330,8 @@ pwsh_code_check() {
   # shellcheck disable=SC2034 # false-positive: read by file_write_check in block-no-verify-install.sh
   local -a HOOK_SEG_REDIR_OP=()
   shift
-  if ! in_powershell && names_git_path "$SHELL_TEXT"; then
-    local COMMAND="$SHELL_TEXT"
-    bnv_ast_to texts "$BNV_PROGRAMS_JQ" --arg mode powershell --arg hooks "" && [[ "${texts[0]}" == read ]] ||
+  if ! in_powershell && names_git_path "$SHELL_OUTER$SHELL_TEXT"; then
+    bnv_programs_to texts powershell "$SHELL_OUTER$SHELL_TEXT" && [[ "${texts[0]}" == read ]] ||
       launched_unread "the program"
   fi
   local PS_TEXT=1
@@ -353,6 +358,25 @@ pwsh_code_check() {
   done
 }
 
+# https://learn.microsoft.com/powershell/module/microsoft.powershell.management/rename-item
+ps_rename_check() {
+  local from="${1//\\//}" name="${2//\\//}"
+  write_target "$from"
+  [[ -n "$name" ]] || return 0
+  [[ "$name" != */* ]] || write_target "$name"
+  from="${from%"${from##*[!/]}"}"
+  [[ "$from" == */* ]] || from="./$from"
+  write_target "${from%/*}/${name##*/}"
+}
+
+ps_expand_check() {
+  if [[ "$1" == *\$* && ! "${1,,}" =~ (^|[\\/])\.git[\\/]*$ ]]; then
+    write_target "$1"
+  else
+    write_dir_target --blanket "$1"
+  fi
+}
+
 launched_check() {
   local mark="$1" append="$2" count="$3" item w
   local -a words=() listed=("${@:4:$3}")
@@ -364,15 +388,15 @@ launched_check() {
       [[ -z "$mark" ]] || w="${w//"$mark"/"${item:-x}"}"
       words+=("$w")
     done
-    [[ -z "$item" ]] || ((! append)) || words+=("$item")
     launched_words_check "${words[@]}"
+    ((! append)) || launched_words_check "${words[@]}" "${item:-./x}"
   done
   ((! append || count < 2)) || launched_words_check "$@" "${listed[@]}"
 }
 
 BNV_SHELL_CLEAR=""
 launched_words_check() {
-  local text
+  local text key
   local -a w=()
   launcher_args_to w "$@"
   file_write_check "$@"
@@ -383,9 +407,10 @@ launched_words_check() {
   while (($#)) && [[ "$1" != "$text" ]]; do shift; done
   (($#)) || set -- "${w[@]}"
   shell_args_check "$text" "${@:2}"
-  [[ "$CD_PREFIX $text" != "$BNV_SHELL_CLEAR" ]] || return 0
+  key="$CD_PREFIX $SHELL_OUTER $SHELL_TEXT $text"
+  [[ "$key" != "$BNV_SHELL_CLEAR" ]] || return 0
   shell_text_segments "$text" launched_words_check
-  BNV_SHELL_CLEAR="$CD_PREFIX $text"
+  BNV_SHELL_CLEAR="$key"
 }
 
 shell_args_check() {
@@ -414,11 +439,10 @@ xargs_long_option_to() {
 
 # https://www.gnu.org/software/findutils/manual/html_node/find_html/xargs-options.html and https://man.freebsd.org/cgi/man.cgi?query=xargs
 xargs_check() {
-  local COMMAND="$1" mark="" append=1 a c long value
-  local -a listed=()
+  local text="$1" mark="" append=1 a c long value
+  local -a listed=() shell_stdin=()
   shift
-  names_git_path "$COMMAND" || return 0
-  programs_jq_read
+  names_git_path "$SHELL_OUTER$text" || return 0
   while [[ "${1-}" == -?* ]]; do
     a="$1"
     shift
@@ -433,7 +457,8 @@ xargs_check() {
           [[ "$a" != *=?* ]] || mark="${a#*=}"
           ;;
         max-args | max-lines) append=1 ;;&
-        arg-file | delimiter | max-args | max-chars | max-procs | process-slot-var)
+        arg-file) launched_unread "the list file for the xargs command" ;;
+        delimiter | max-args | max-chars | max-procs | process-slot-var)
           [[ "$a" == *=* ]] || shift $(($# > 0))
           ;;
         *) ;;
@@ -451,6 +476,7 @@ xargs_check() {
           [[ -n "$a" ]] || { value="${1-}" && shift $(($# > 0)); }
           [[ "$c" != [IJ] ]] || { mark="$value" && append=0; }
           [[ "$c" != [nL] ]] || append=1
+          [[ "$c" != a ]] || launched_unread "the list file for the xargs command"
           ;;
         i) mark="${a:-{\}}" append=0 ;;
         l) append=1 ;;
@@ -464,9 +490,12 @@ xargs_check() {
     launched_check "$mark" "$append" 0 "$@"
     launched_unread "the list for the xargs command"
   fi
-  bnv_ast_to listed "$BNV_PROGRAMS_JQ" --arg mode xargs --arg hooks "" && [[ "${listed[0]}" == read ]] ||
-    launched_unread "the list for the xargs command"
-  listed=("${listed[@]:1}")
+  bnv_programs_to listed xargs "$text" || launched_unread "the list for the xargs command"
+  if [[ -n "$SHELL_OUTER" ]]; then
+    bnv_programs_to shell_stdin outer "$SHELL_OUTER" || launched_unread "the list for the xargs command"
+  fi
+  [[ "${listed[0]}" == read || "${listed[0]} ${shell_stdin[0]-}" == "unfed read" ]] || launched_unread "the list for the xargs command"
+  listed=("${listed[@]:1}" ${shell_stdin[@]+"${shell_stdin[@]:1}"})
   launched_check "$mark" "$append" "${#listed[@]}" ${listed[@]+"${listed[@]}"} "$@"
 }
 
@@ -477,34 +506,45 @@ launched_beside() {
   launched_check "{}" 0 1 "./${item##*/}" "$@"
 }
 
-find_check() {
-  local text="$1" out action item
-  local -a head=(find) run=() listed=() to=()
+find_items_to() {
+  local -n _items="$1"
+  local out
+  local -a to=()
   shift
-  names_git_path "$text" || return 0
   programs_jq_read
-  while (($#)) && [[ ! "$1" =~ ^-(exec|ok)(dir)?$ ]]; do
-    head+=("$1")
-    shift
-  done
+  repo_hooks_dir_read
   program_timeout_to to
-  out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${to[@]+"${to[@]}"} jq -nr --arg mode find --arg hooks "" "$BNV_PROGRAMS_JQ" --args -- "${head[@]}" 2>/dev/null)
-  out=${out//$'\r'/}
-  mapfile -t listed <<<"$out"
-  [[ "${listed[0]}" == read ]] || launched_unread "the search"
-  listed=("${listed[@]:1}")
+  out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${to[@]+"${to[@]}"} jq -nr --arg mode find --arg hooks "${REPO_HOOKS_DIR,,}"$'\n'"${REPO_HOOKS_REL,,}" \
+    "$BNV_PROGRAMS_JQ" --args -- "$@" 2>/dev/null)
+  mapfile -t _items <<<"${out//$'\r'/}"
+  [[ "${_items[0]}" == read ]] || launched_unread "the search"
+  _items=("${_items[@]:1}")
+}
+
+find_check() {
+  local action item
+  local -a head=(find) run=() listed=()
+  names_git_path "$SHELL_OUTER$1" || return 0
+  shift
   while (($#)); do
     action="$1"
     shift
+    if [[ ! "$action" =~ ^-(exec|ok)(dir)?$ ]]; then
+      [[ "$action" != -files0-from ]] || launched_unread "the list for the find command"
+      head+=("$action")
+      continue
+    fi
     run=()
     while (($#)) && [[ "$1" != ';' && "$1" != + ]]; do
       run+=("$1")
       shift
     done
+    shift $(($# > 0))
+    find_items_to listed "${head[@]}"
     if [[ "$action" == *dir ]]; then
       for item in ${listed[@]+"${listed[@]}"}; do launched_beside "$item" ${run[@]+"${run[@]}"}; done
     fi
     launched_check "{}" 0 "${#listed[@]}" ${listed[@]+"${listed[@]}"} ${run[@]+"${run[@]}"}
-    while (($#)) && [[ ! "$1" =~ ^-(exec|ok)(dir)?$ ]]; do shift; done
+    head+=("$action" ${run[@]+"${run[@]}"} ';')
   done
 }

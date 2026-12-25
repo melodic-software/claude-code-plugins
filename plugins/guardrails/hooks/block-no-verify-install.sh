@@ -501,11 +501,11 @@ require_inplace() {
     "BLOCKED: block-no-verify-inplace.sh cannot be read beside block-no-verify-install.sh, so this hook cannot check an in-place edit. Install the plugin again."
 }
 
-SHELL_TEXT=""
+SHELL_TEXT="" SHELL_OUTER=""
 PS_TEXT=0
 shell_text_segments() {
   # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
-  local SHELL_TEXT="$1" PS_TEXT=0
+  local SHELL_OUTER="$SHELL_OUTER${SHELL_TEXT:-$COMMAND}"$'\n' SHELL_TEXT="$1" PS_TEXT=0
   hook::bash_parse_segments "$1" "$2"
 }
 
@@ -885,6 +885,7 @@ ps_statement() {
       case "$n" in
         pa* | li* | lp | ps* | fi | fil | filep*) want=path ;;
         des* | outf*) want=dest ;;
+        n | ne*) [[ "$cmd" != @(rename-item|rni|ren|new-item|ni) ]] || want=name ;;
         na*) want=name ;;
         ta* | va*) want=value ;;
         en* | it* | ty* | del* | wi* | st* | filt* | inc* | exc* | cr*) want=skip ;;
@@ -914,8 +915,12 @@ ps_statement() {
       p="${paths[0]:-${pos[0]:-}}"
       [[ -n "$p" ]] && cd_track "$p"
       ;;
-    set-content | sc | add-content | ac | out-file | tee-object | tee | rename-item | rni | ren)
+    set-content | sc | add-content | ac | out-file | tee-object | tee)
       for p in ${paths[@]+"${paths[@]}"} "${pos[0]:-}"; do write_target "$p"; done
+      ;;
+    rename-item | rni | ren)
+      p="${paths[0]:-${pos[0]:-}}"
+      [[ -z "$p" ]] || { require_scope && ps_rename_check "$p" "${names[0]:-${pos[${#paths[@]} ? 0 : 1]:-}}"; }
       ;;
     new-item | ni | mkdir | md)
       for p in ${paths[@]+"${paths[@]}"} ${pos[@]+"${pos[@]}"} ${values[@]+"${values[@]}"}; do write_target "$p"; done
@@ -932,7 +937,7 @@ ps_statement() {
     invoke-webrequest | iwr | invoke-restmethod | irm | curl | wget) write_target "$dest" ;;
     expand-archive)
       [[ -n "$dest" ]] || { ((${#paths[@]})) && dest="${pos[0]:-}" || dest="${pos[1]:-}"; }
-      [[ -z "$dest" || "$dest" == *\$* ]] || write_dir_target --blanket "$dest"
+      [[ -z "$dest" ]] || { require_scope && ps_expand_check "$dest"; }
       ;;
     *) ;;
   esac

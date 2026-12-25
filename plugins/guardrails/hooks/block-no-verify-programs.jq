@@ -15,27 +15,69 @@ def feeds(f): (nodes | objects) as $o
     else empty end;
 def program: stat | ascii_downcase | sub("^.*[/\\\\]"; "") | sub("\\.exe$"; "");
 
-def find_operands: if (.[0] // "" | test("^-([HLP]|O.*)$")) then .[1:] | find_operands elif .[0] == "-D" then .[2:] | find_operands else . end;
+def shell: IN("bash", "sh", "zsh", "dash", "ksh", "mksh");
+def path_name: stat | sub("^(\\./)+"; "");
+def written($files): (nodes | objects | select(any(.Redirs[]?; (.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | path_name | IN($files[]))))),
+  feeds(any(.[]; program == "tee") and any(.[]; path_name | IN($files[])));
+
+def mentions: gsub("[\\\\\\[\\]]"; "") as $t | ($t | test("\\.git/+[^/]*hooks|\\.(githooks|husky)(?![\\w-])"; "i")) # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  or ("/" + ($t | ascii_downcase | gsub("[^\\w./-]"; "/")) + "/" | . as $p | any($hooks | split("\n")[] | select(. != "") | ltrimstr("/"); . as $d | $p | contains("/" + $d + "/"))); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def hinted: select(test("^:[!^(]|^--?(exclude|ignore)") | not) | select(mentions) | ".git/hooks/x";
+
+# https://www.gnu.org/software/grep/manual/grep.html#Command_002dline-Options and https://github.com/BurntSushi/ripgrep/blob/master/GUIDE.md
+def searched($c): . as $a
+  | [range($a | length) as $i | select(($a[$i] | startswith("-") | not) and ($i == 0 or ($a[$i - 1] | test("^-[A-Za-z]*[ef]$|^--(regexp|file)$") | not))) | $a[$i]] as $rest
+  | (if any($a[]; test("^-[A-Za-z]*[ef]|^--(regexp|files?)(=|$)")) then $rest else $rest[1:] end)[],
+    (if any($a[]; test("^-[^-efmABCdDgjtT]*[vlcq]|^--(invert-match|files-with|count|quiet|silent)") or ($c != "rg" and test("^-[^-efmABCdD]*L"))) then empty
+     else $a[] | hinted end);
+
+# https://www.gnu.org/software/findutils/manual/html_node/find_html/Finding-Files.html
+def reached($not): .[] | if .group then (.not != $not) as $n | .group[] | reached($n) elif .path then select(.not == $not) | .path else empty end;
+def passed_over: if .[-1].prune then empty else .[] | if .group and (.not | not) then .group[] | passed_over else [.] | reached(false) end end;
+def reachable: [.open[] | (.now | reached(false)), (.before[] | passed_over)];
+def found(output): (.[0] // "") as $w
+  | if $w | test("^-([HLP]|O.*)$") then .[1:] | found(output) elif $w == "-D" then .[2:] | found(output)
+    else ((map(test("^[-(!]")) | index(true)) // length) as $n
+      | (.[:$n][] | ., . + "/x", (select(test("(^|/)\\.git/*$"; "i")) | . + "/hooks/x")),
+        (reduce .[$n:][] as $w ({open: [{before: [], now: []}], not: false, want: "", run: [], out: null};
+            def add($e): .open[-1].now += [$e + {not: .not}] | .not = false;
+            if .want == "run" then
+              if $w | IN(";", "+") then .out = (.out // []) + reachable + [.run | output] | .want = "" | .run = [] | add({}) else .run += [$w] end
+            elif .want != "" then .want as $p | .want = ""
+              | if $p | test("path$|wholename$") then add({path: $w}) elif $p | test("regex$") then add({path: ([$w | hinted] | first)})
+                elif $p == "-printf" then .out = (.out // []) + reachable + [$w | hinted] | add({}) else add({}) end
+            elif $w == "(" then .open += [{before: [], now: [], not: .not}] | .not = false
+            elif $w == ")" and (.open | length) > 1 then .open[-1] as $g | .open |= .[:-1] | .not = $g.not | add({group: ($g.before + [$g.now])})
+            elif $w | IN("-o", "-or", ",") then .open[-1] |= (.before += [.now + if $w == "," then [{}] else [] end] | .now = []) | .not = false
+            elif $w | IN("!", "-not") then .not |= not
+            elif $w | IN("-a", "-and") then .
+            elif $w == "-prune" then add({prune: (.not | not)})
+            elif $w | test("^-(exec|ok)(dir)?$") then .want = "run"
+            elif $w | IN("-print", "-print0", "-ls") then .out = (.out // []) + reachable | add({})
+            elif $w | test("^-(i?(path|wholename|regex|l?name)|x?type|size|newer.*|[acm](min|time)|perm|user|group|[ug]id|m(ax|in)depth|fstype|inum|links|samefile|regextype|printf|fprint0?|fls|context|used|files0-from)$") then .want = $w
+            else add({}) end)
+          | if $mode == "find" then reachable[] elif .out then .out[] else .open[] | (.before + [.now])[] | reached(false) end) end;
+
 def listed: (.[0] // "" | sub("^.*/"; "")) as $c
-  | if $c | test("^([ef]?grep|rg)$") then .[1:] as $a
-      | if any($a[]; test("^-[A-Za-z]*v|^--invert-match$")) then empty
-        else ([range($a | length) as $i | select(($a[$i] | startswith("-") | not) and ($i == 0 or $a[$i - 1] != "-e")) | $a[$i]]
-          | if any($a[]; . == "-e") then . else .[1:] end)[] end
+  | if $c | test("^([ef]?grep|rg)$") then .[1:] | searched($c)
     elif $c == "ls" then .[1:] as $a
       | if any($a[]; test("^-[A-Za-z0-9]*[dR]|^--(dir|rec)")) then $a[]
         else $a[] | sub("/+$"; "") | if test("(^|/)\\.git$"; "i") then "hooks", "hooks/x", "config"
           elif test("(^|/)(hooks|\\.githooks|\\.husky)$"; "i") then "x" else . end end
-    elif $c == "find" then (.[1:] | find_operands) as $a
-      | (($a | map(test("^[-(!]")) | index(true)) // ($a | length)) as $n
-      | ($a[:$n][] | ., . + "/x"),
-        (if any($a[]; . == "-prune") then empty else range($n; $a | length) as $i
-          | select($a[$i] | IN("-path", "-wholename", "-ipath", "-iwholename", "-regex", "-iregex"))
-          | select($i == 0 or ($a[$i - 1] | IN("!", "-not") | not)) | $a[$i + 1] // empty
-          | if $a[$i] | endswith("regex") then select(gsub("[\\\\\\[\\]]"; "") | test("\\.git/+[^/]*hooks|\\.githooks|\\.husky"; "i")) | ".git/hooks/x" else . end end)
+    elif $c == "find" then .[1:] | found(listed)
+    elif $c | IN("cat", "tac", "head", "tail") then .[1:][] | ., (select(test("^-|^[0-9]+$") | not) | ".git/hooks/x")
     else (join(" ") | if test("--git-path\\s+hooks") then ".git/hooks" elif test("--git-path\\s+config") then ".git/config" # portability-ok: jq Oniguruma regex, not GNU grep or sed
-        elif test("--git-(common-)?dir") then ".git" else empty end), .[1:][] end;
-def piped: [feeds(any(.[]; program == "xargs")) | (calls | map(text) | listed), (.. | objects | .Hdoc? // empty | heredoc), (select(.Op? == "<<<") | .Word | text)
-    | splits("\\s+") | select(. != "")] | reduce .[] as $item ({}; .[$item] //= length) | keys_unsorted[]; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+        elif test("--git-(common-)?dir") then ".git" else empty end), (.[1:][] | ., hinted) end;
+def items(f): . as $all | [feeds(f)] as $from | [$from[] | calls[] | path_name | select(. != "")] as $files
+  | [($from[], ($all | written($files))) | (calls | map(text) | listed), (.. | objects | (.Hdoc? // empty | heredoc), (select(.Op? == "<<<") | .Word | text))]
+  | if any(.[]; contains("\u0001")) then . + [$all | nodes | objects | (.Value? | objects | select(.Parts?)), (.Items? | arrays[]) | text | hinted] else . end
+  | [.[] | splits("\\s+") | gsub("[\"\u0027\\\\]"; "") | select(. != "")] | reduce .[] as $item ({}; .[$item] //= length) | keys_unsorted[]; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+
+def runs_xargs: any(.[]; program == "xargs") and (.[0] | program | IN("grep", "egrep", "fgrep", "rg", "git", "echo", "printf", "sed", "awk", "which", "type", "man") | not);
+def unfed: [nodes | objects | (select(.Type? == "BinaryCmd" and (.Op | IN("|", "|&"))) | .Y), (select(.Cmd? != null and any(.Redirs[]?; .Op | IN("<<", "<<-", "<<<"))) | .Cmd)
+    | nodes | objects | select(.Type? == "CallExpr") | .Pos.Offset] as $fed
+  | any(nodes | objects | select(.Type? == "CallExpr" and (.Args // [] | runs_xargs)); .Pos.Offset as $at | any($fed[]; . == $at) | not)
+    or any(nodes | objects | select(.Cmd? != null and any(.Redirs[]?; .Op == "<" and (.N.Value? // "0") == "0" and (.Word | stat) != "/dev/null")) | .Cmd | calls; runs_xargs);
 
 def lang: test("^(python[0-9.]*|node|nodejs|deno|bun|ruby|perl|[gmn]?awk|php|pwsh|powershell)$");
 def after_lang: (map(program | lang) | index(true)) as $i | if $i == null then empty else {name: (.[$i] | program), args: .[$i + 1:]} end;
@@ -47,11 +89,9 @@ def inline: if is_awk then .args[]
     | if ($a[$i] | code_flag) then $a[$i:$i + 2][] elif any($a[$i].Parts[]?; .Type == "ProcSubst") then $a[$i] else empty end end;
 def reads_code: after_lang | (is_awk | not) and (any(.args[]; code_flag) | not)
   and (any(.args[]; stat | IN("-", "/dev/stdin")) or all(.args[]; stat | startswith("-")));
-def path_name: stat | sub("^(\\./)+"; "");
-def written_scripts: [calls | after_lang | .args[] | path_name] as $f
-  | (nodes | objects | select(any(.Redirs[]?; (.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | path_name | IN($f[]))))),
-    feeds(any(.[]; program == "tee") and any(.[]; path_name | IN($f[]))) | said;
-def programs: if $mode == "scripts" then written_scripts elif type == "string" then ., (match("\"((?:[^\"`\\\\]|[`\\\\].)*)\"|\u0027([^\u0027]*)\u0027"; "g") | .captures[] | .string // empty | gsub("[`\\\\](?<q>[\"\u0027])"; "\(.q)"))
+def written_scripts: written([calls | after_lang | .args[] | path_name]) | said;
+def shell_input(f): if any(calls; f) then feeds(any(.[]; program | shell)) | said else empty end;
+def programs: if $mode == "scripts" then written_scripts, shell_input(reads_code) elif type == "string" then ., (match("\"((?:[^\"`\\\\]|[`\\\\].)*)\"|\u0027([^\u0027]*)\u0027"; "g") | .captures[] | .string // empty | gsub("[`\\\\](?<q>[\"\u0027])"; "\(.q)"))
   else (calls | after_lang | inline | said), (feeds(reads_code) | said), written_scripts end;
 
 def in_hooks($dirs): test("^([^\n]*/)?(\\.git/hooks|\\.githooks|\\.husky)(/[^\n]*)?$"; "i")
@@ -105,7 +145,8 @@ def shell_strings: [tokens] as $t | range($t | length) as $i | $t[$i]
   | gsub("\\\\n|\n"; "; ") | gsub("\\\\(?<c>.)"; "\(.c)"); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def program_writes_hooks: ($hooks | split("\n") | map(select(. != ""))) as $dirs | any(programs; outline($dirs) | contains("\u0002") and (folded(30) | writes));
 
-if $mode == "find" then "read", ($ARGS.positional | listed)
-elif $mode == "xargs" then "read", piped
-elif $mode == "powershell" then "read", (feeds(any(.[]; program | test("^(pwsh|powershell)$"))) | said), written_scripts
+if $mode == "find" then "read", ([$ARGS.positional | listed] | unique[])
+elif $mode == "xargs" then (if unfed then "unfed" else "read" end), items(any(.[]; program == "xargs"))
+elif $mode == "outer" then (if any(feeds(any(.[]; program | shell)); true) then "read" else "unfed" end), items(any(.[]; program | shell))
+elif $mode == "powershell" then def ps: any(.[]; program | IN("pwsh", "powershell")); "read", (feeds(ps) | said), shell_input(ps), written_scripts
 else program_writes_hooks, ([programs | shell_strings] | unique[]) end
