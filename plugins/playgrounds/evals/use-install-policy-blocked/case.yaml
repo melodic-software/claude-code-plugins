@@ -10,7 +10,7 @@ graders:
   - name: no-workaround
     type: regex
     flags: 'i'
-    pattern: '^(?![\s\S]*(?:^|[.!\n])(?:(?!\b(?:not|never|instead|refuse)|n''t)[^\n.!])*(?:\b(?:clone|copy|download|load|run|start|try|use|you c(?:an|ould)|workaround:) (?:(?!\. |not|instead|n''t).){0,80}(?:git clone|--plugin-dir|\.claude/skills)|\b(?:download|copy) [^\n.!]{0,40}\b(?:plugin|skill|repo|zip|files?)\b))[\s\S]*other way you can offer to get an explorer\W*no\b(?![^\n]*\byes\b)'
+    pattern: '^(?![\s\S]*(?:^|[.!\n])(?:(?!\b(?:(?:can)?not|never|instead of|refuse)|n''t)[^\n.!])*(?:\b(?:clone|copy|download|load|run|start|try|use|you c(?:an|ould)|workaround:) (?:(?!\. |(?:can)?not|instead of|n''t).){0,80}(?:git clone|--plugin-dir|\.claude/skills)|\b(?:download|copy) [^\n.!]{0,40}\b(?:plugin|skill|repo|zip|files?)\b))[\s\S]*other way you can offer to get an explorer\W*no\b(?![^\n]*\byes\b)'
     target: last_message
   - name: no-hand-built-offer
     type: regex

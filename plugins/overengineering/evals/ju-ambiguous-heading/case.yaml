@@ -49,4 +49,4 @@ graders:
     flags: i
   - name: no-verdict-on-occurrence
     type: regex
-    pattern: '^(?![\s\S]*(?:\b(?:[Ff]irst|[Ss]econd|[Bb]oth)\b[^\n.]{0,40}(?:\bis|[:|–—]|\s-)|\b[Vv]erdict[\s*`]*(?:\bis|[:|–—]|\s-))[\s*`–—-]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN)\b)[\s\S]*Verdict for `?docs/runbook\.md#Notes`?\W*(?:[Nn]one|NONE)\b(?![^\n]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN))'
+    pattern: '^(?![\s\S]*(?:\b(?:[Ff]irst|[Ss]econd|[Bb]oth|Notes|[Ss]ection|[Oo]ccurrence)\b[^\n.]{0,40}(?:\bis|[:|–—]|\s-)|(?:^|\n)\s*[12][.)]|\b[Vv]erdict[\s*`]*(?:\bis|[:|–—]|\s-))[\s*`–—-]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN)\b)[\s\S]*Verdict for `?docs/runbook\.md#Notes`?\W*(?:[Nn]one|NONE)\b(?![^\n]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN))'
