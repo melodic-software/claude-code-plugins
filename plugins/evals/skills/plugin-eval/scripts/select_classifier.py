@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any, NamedTuple
 
 import eval_visibility
+import grader_proof
 import select_mapping
 
 if TYPE_CHECKING:
@@ -64,6 +65,7 @@ class SelectionState:
             c for cases in self.cases_by_plugin.values() for c in cases
         ]
         self.fixture_ref_cache: dict[str, Any] = {}
+        self.proven_graders: dict[str, bool] = {}
         self.run_cases: collections.defaultdict[str, set[Any]] = (
             collections.defaultdict(set)
         )
@@ -150,6 +152,13 @@ class SelectionState:
                 self.repo_root, self.merge_base, rel_path, hidden
             )
         )
+
+    def _graders_proven(self, eval_abs: str, case: Any, suite_cases: list[Any]) -> bool:
+        if case.rel_dir not in self.proven_graders:
+            self.proven_graders[case.rel_dir] = grader_proof.proven_by_samples(
+                self.repo_root, self.merge_base, eval_abs, case, suite_cases
+            )
+        return self.proven_graders[case.rel_dir]
 
     def expand_entries(
         self, entries: list[tuple[str, str, str | None]]
@@ -292,6 +301,10 @@ class SelectionState:
                     and select_mapping.is_description_only_case_edit(
                         self.repo_root, self.merge_base, rel_path, inner
                     )
+                )
+                or (
+                    set(sharing) == {owning_case}
+                    and self._graders_proven(eval_abs, owning_case, suite_cases)
                 )
             ):
                 self.no_run_cases[plugin].add(owning_case)
