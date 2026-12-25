@@ -114,7 +114,7 @@ rdt_repository_to() {
 # shellcheck disable=SC2154 # false-positive: COMMAND is set by block-root-delete-target.sh
 rdt_may_move_in() {
   local operand="$1" rest="$COMMAND" after gap=$'[^;&|\n]*' del='(^|[^A-Za-z0-9_.-])(rm|find|rsync|unlink|shred|truncate|dd|robocopy|rmtree|rmSync|rimraf)([^A-Za-z0-9_-]|$)'
-  local move='(^|[^A-Za-z0-9_./-])((/[a-z/]*/)?(mv|ln|mount|sudo|doas)|git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(stash[[:space:]]+(pop|branch)|mv|worktree[[:space:]]+move))([[:space:]]|$)|--remove-s'
+  local move='(^|[^A-Za-z0-9_./-])((/[a-z/]*/)?["'\'']?(mv|ln|mount|sudo|doas|rename)["'\'']?|git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(stash[[:space:]]+(pop|branch)|mv|worktree[[:space:]]+move))([[:space:]]|$)|--remove-s|--remove-files|shutil\.move|os\.rename|os\.replace|renameSync|File\.rename'
   local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)' unread='[$`{]'
   while [[ "$rest" =~ $move ]]; do
     rest="${rest#*"${BASH_REMATCH[0]}"}"
@@ -179,6 +179,13 @@ rdt_found_by_name() {
   ! rdt_is_root "${start,,}" || rdt_block "outside-tree" "$(rdt_named_target "${p%"$RDT_FOUND"}" "" "$shown")"
   for t in ${RDT_PROT_A[@]+"${RDT_PROT_A[@]}"} ${RDT_PROT_B[@]+"${RDT_PROT_B[@]}"} ${RDT_CLAUDEC[@]+"${RDT_CLAUDEC[@]}"}; do
     [[ "$t" != "$start"/?* ]] || rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), a directory holding '$t'"
+  done
+  for t in ${RDT_CLAUDEC[@]+"${RDT_CLAUDEC[@]}"}; do
+    if [[ "$start" == "$t" || "$start" == "$t"/* ]] && { [[ -z "${RDT_SPC:-}" ]] || ! rdt_within "$start" "$RDT_SPC"; }; then
+      local cl_rest="${start#"$t"}"
+      cl_rest="${cl_rest#/}"
+      [[ "$cl_rest" == */*/* ]] || rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), Claude Code's temp tree, where sessions keep their scratchpads"
+    fi
   done
   [[ "/${start,,}" != */.git ]] || rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), a .git"
   rdt_protected "$c" "${targets[k]}" 0 "" 0 0 && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), $RDT_PROT"

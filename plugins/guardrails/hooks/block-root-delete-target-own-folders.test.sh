@@ -152,6 +152,18 @@ rdt_added 'a cache variable that names a cache folder under HOME' 0 'rm -rf ~/my
 
 rdt_git "$RDT_G/two" worktree add -q "$RDT_G/two/.work/nested-wt" -b nested-wt || exit 1
 rdt_added 'an ignored folder in an added repo that holds a registered worktree' 2 'rm -rf @/two/.work'
+rdt_repo "$RDT_G/two/.venv/nested-repo" || exit 1
+rdt_added 'an ignored folder in an added repo that holds an independent nested repo' 2 'rm -rf @/two/.venv'
+
+RDT_CL_BASE="$TEST_TMPDIR/claude-test"
+RDT_CL_SESS_A="$RDT_CL_BASE/-rdt-proj/sess-a/scratchpad"
+RDT_CL_SESS_B="$RDT_CL_BASE/-rdt-proj/sess-b"
+expect_both 'own folders: find in another session dir matching scratchpad blocks' 2 \
+  --payload "$(rdt_pl "find '$RDT_CL_SESS_B' -name scratchpad -exec rm -rf {} +" "$RDT_S" "$RDT_CL_SESS_A")"
+expect_both 'own folders: find in another session dir matching a file blocks' 2 \
+  --payload "$(rdt_pl "find '$RDT_CL_SESS_B' -name x -delete" "$RDT_S" "$RDT_CL_SESS_A")"
+expect_both 'own folders: find -print0 | xargs -0 in another session dir blocks' 2 \
+  --payload "$(rdt_pl "find '$RDT_CL_SESS_B' -name x -print0 | xargs -0 rm -rf" "$RDT_S" "$RDT_CL_SESS_A")"
 
 rdt_repo "$RDT_G/partial" || exit 1
 printf '#!/usr/bin/env bash\necho ran >>"%s"\nexit 1\n' "$TEST_TMPDIR/ssh-ran" >"$TEST_TMPDIR/ssh"

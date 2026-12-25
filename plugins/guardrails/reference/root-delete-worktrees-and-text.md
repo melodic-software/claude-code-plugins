@@ -32,8 +32,8 @@ repository is ignored, so a repository cannot widen its own limits.
 - A path that does not exist yet passes, because the command itself then makes it.
 
 Everything else stays refused, and so does the delete when a git query fails or runs out of time.
-The check costs three git processes and a second parse, only for a path that was refused before. Not
-seen: a clone deeper in an ignored folder that the command deletes.
+The check costs three git processes and a second parse, only for a path that was refused before.
+A nested repository or registered worktree inside an ignored folder below the target is refused too.
 
 `git worktree remove --force` stays refused. Run it without `--force`: git then removes a worktree
 whose only extra files are ignored ones, and refuses one that is locked or holds a modified or

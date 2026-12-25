@@ -351,6 +351,16 @@ rdt_own_worktree() {
     [[ ! -e "$d/.git" && ! -L "$d/.git" ]] || return 1
     d="${d%/*}"
   done
+  if [[ -d "$t" && ! -L "$t" ]]; then
+    local left nested="" nrc=0
+    rdt_remaining_to left
+    rdt_bounded_to nested "$left" find "$t" -mindepth 1 -iname .git -print -quit || nrc=$?
+    ((nrc == 124)) && rdt_block "too-slow"
+    if [[ -n "$nested" ]]; then
+      RDT_WHY=", which holds a nested repository in $whose"
+      return 1
+    fi
+  fi
   RDT_WHY=", in another worktree of $whose, and the command may move files there before the delete"
   ! rdt_may_move_in "$2" || return 1
   RDT_WHY=", in another worktree of $whose, under a name that can stand for a different one on disk"

@@ -108,6 +108,9 @@ a file moved in before the delete|mv src/a ../other/build/ && rm -rf ../other/bu
 a file moved in before shred|mv src/a ../other/build/o && shred -u ../other/build/o
 a file moved in before truncate|mv src/a ../other/build/o && truncate -s 0 ../other/build/o
 a file moved in before dd|mv src/a ../other/build/o && dd if=/dev/null of=../other/build/o
+a file moved in by python shutil.move|python3 -c "import shutil; shutil.move('src/a','../other/build/o')"; rm -rf ../other/build/o
+a file moved in by tar --remove-files|tar --remove-files -cf /tmp/a.tar src/a && rm -rf ../other/build/o
+a file moved in by quoted mv|"mv" src/a ../other/build/o && rm -rf ../other/build/o
 a file moved into a folder that a variable names|d=../other/build/o; mv src/a $d; rm -rf $d
 a file moved in inside a loop|for i in 1 2; do rm -rf ../other/build/o; mv src/a$i ../other/build/o; done
 stashed changes brought back before the delete|cd ../other && git stash pop && rm -rf src
