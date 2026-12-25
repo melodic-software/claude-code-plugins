@@ -361,21 +361,57 @@ rdt_may_split() {
     { ((${HOOK_SEG_WORD_QUOTED[$1]:-0} != 2)) && [[ "${words[$1]}" == *['{*?[$`']* ]]; }
 }
 
-# shellcheck disable=SC2034 # false-positive: RDT_WTRM is read by rdt_check_reading in operands.sh
+# shellcheck disable=SC2088 # false-positive: matching the literal text of the operand
+rdt_placed_word() {
+  case "$1" in
+    '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) return 0 ;;
+    *) rdt_is_abs "$1" ;;
+  esac
+}
+
+# shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
+rdt_values_placed() {
+  local v
+  [[ "$TOOL_NAME" != PowerShell && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) || return 1
+  rdt_is_source_word "$1" && hook::bash_binding "$1" "$COMMAND" || return 1
+  for v in "${HOOK_BIND_VALUES[@]}"; do rdt_placed_word "$v" || return 1; done
+}
+
+# shellcheck disable=SC2088,SC2154 # false-positive: matching the literal text of the value; HOOK_BIND_* belong to hook-bash-parse.sh
+rdt_selected_folder_to() {
+  local __sf_v="${words[$2]-}"
+  if ! rdt_placed_word "$__sf_v"; then
+    rdt_values_placed "$__sf_v" && ((${#HOOK_BIND_VALUES[@]} == 1)) || return 1
+    [[ "$HOOK_BIND_KIND" != mktemp ]] || return 1
+    __sf_v="${HOOK_BIND_VALUES[0]}"
+  fi
+  case "$__sf_v" in
+    '~' | '~/'*) __sf_v="$RDT_HOME${__sf_v:1}" ;;
+    '$HOME' | '$HOME/'*) __sf_v="$RDT_HOME${__sf_v:5}" ;;
+    '${HOME}' | '${HOME}/'*) __sf_v="$RDT_HOME${__sf_v:7}" ;;
+    *) ;;
+  esac
+  [[ "$__sf_v" =~ ^${RDT_LIT_CH}+$ ]] && rdt_is_abs "$__sf_v" || return 1
+  printf -v "$1" '%s' "${__sf_v%/}"
+}
+
+# shellcheck disable=SC2034 # false-positive: RDT_WTRM, RDT_WTC and RDT_WTN are read by rdt_check_reading in operands.sh
 rdt_git_worktree_check() {
-  local k w force=0 eoo=0 rel=0
+  local k w force=0 eoo=0 rel=0 other=0 folder=""
+  local -a cs=()
   local -a op=()
   for ((k = 0; k < $1; k++)); do
     case "${words[k]}" in
-      GIT_DIR=* | GIT_WORK_TREE=* | GIT_COMMON_DIR=*) rel=1 ;;
+      GIT_DIR=* | GIT_WORK_TREE=* | GIT_COMMON_DIR=*) rel=1 other=1 ;;
       *) ;;
     esac
   done
   for ((k = $1 + 1; k < n; k++)); do
     w="${words[k]}"
     case "$w" in
-      -C | --git-dir | --work-tree) rel=1 k=$((k + 1)) ;;
-      --git-dir=* | --work-tree=*) rel=1 ;;
+      -C) rel=1 k=$((k + 1)) cs+=("$k") ;;
+      --git-dir | --work-tree) rel=1 other=1 k=$((k + 1)) ;;
+      --git-dir=* | --work-tree=*) rel=1 other=1 ;;
       -c | --namespace | --config-env | --super-prefix | --attr-source) k=$((k + 1)) ;;
       -*) ;;
       *) break ;;
@@ -407,18 +443,23 @@ rdt_git_worktree_check() {
   rdt_deleter=1
   RDT_WTRM=1
   ((RDT_ARM && (${#RDT_ORIGINS[@]} > 1 || rdt_cd_unknown || rdt_cd_refuse))) && rel=1
+  ((RDT_ARM && other == 0 && ${#cs[@]} == 1)) && rdt_selected_folder_to folder "${cs[0]}"
   for k in ${op[@]+"${op[@]}"}; do
     w="${words[k]//\\//}"
-    if ((rel && RDT_ARM)); then
-      # shellcheck disable=SC2088 # false-positive: matching the literal text of the operand
-      case "$w" in
-        '~' | '~/'* | '$HOME' | '$HOME/'* | '${HOME}' | '${HOME}/'*) ;;
-        *) rdt_is_abs "$w" || rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)" ;;
-      esac
+    RDT_WTC="$folder"
+    if ((rel && RDT_ARM)) && ! rdt_placed_word "$w" && ! rdt_values_placed "${words[k]}"; then
+      if [[ -n "$folder" && "$w" =~ ^${RDT_LIT_CH}+$ ]]; then
+        RDT_WTN="$w"
+        rdt_delete_operand "$folder/$w" 1
+        RDT_WTN=""
+        continue
+      fi
+      rdt_block "unplaceable" "'${words[k]}' (a worktree named relative to a repository the command selects)"
     fi
     rdt_delete_operand "${words[k]}" "${HOOK_SEG_WORD_QUOTED[k]:-0}"
   done
   RDT_WTRM=0
+  RDT_WTC=""
   return 0
 }
 

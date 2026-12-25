@@ -345,6 +345,8 @@ rdt_ln_emit() {
   RDT_P_REF+=(0)
   RDT_P_SUB+=(0)
   RDT_P_WT+=("${RDT_P_WT[k]}")
+  RDT_P_WTC+=("${RDT_P_WTC[k]}")
+  RDT_P_WTN+=("")
   RDT_P_MV+=("${RDT_P_MV[k]}")
   RDT_P_LINKS+=(0)
   RDT_P_WORD+=("")

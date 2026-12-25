@@ -38,9 +38,24 @@ Everything else stays refused, and so does the delete when a git query fails or 
 The check costs three git processes and a second parse, only for a path that was refused before.
 A nested repository or registered worktree inside an ignored folder below the target is refused too.
 
-`git worktree remove --force` stays refused. Run it without `--force`: git then removes a worktree
-whose only extra files are ignored ones, and refuses one that is locked or holds a modified or
-untracked file ([git-worktree](https://git-scm.com/docs/git-worktree)).
+## `git worktree remove --force`
+
+A forced removal passes for a linked worktree strictly under a temp root, the scratchpad or an
+allowed root, with its modified and untracked files. It stays refused when:
+
+- the worktree is locked
+- its `HEAD` is detached at a commit that no local branch and no remote-tracking branch holds
+- git does not report that state
+
+The guard reads the worktrees of the session's repository and of the one that a single `-C` selects.
+The `-C` folder and the operand may be variables that the command sets to a literal. After such a
+`-C`, a plain name is looked up in that repository, as git does. With a second `-C`, `--git-dir`,
+`--work-tree` or `GIT_DIR`, only an absolute operand is judged, and a name is refused. Commits that
+the same command makes before the removal are not seen.
+
+A forced removal of a worktree elsewhere stays refused. Run it without `--force`: git then removes a
+worktree whose only extra files are ignored ones, and refuses one that is locked or holds a modified
+or untracked file ([git-worktree](https://git-scm.com/docs/git-worktree)).
 
 ## Caches
 

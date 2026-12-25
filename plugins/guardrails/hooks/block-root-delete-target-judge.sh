@@ -100,6 +100,7 @@ rdt_judge_pending() {
     pq=${RDT_P_Q[k]:-0}
     wtm="${RDT_P_WT[k]:-0}"
     ((wtm)) && wtany=1
+    [[ -z "${RDT_P_WTN[k]:-}" ]] || continue
     rc=0
     rdt_place_to t "$word" "${RDT_P_Q[k]}" || rc=$?
     ((rc == 2)) && rdt_block "unplaceable" "'$word'"
@@ -227,6 +228,25 @@ rdt_judge_pending() {
   local -a wts=(${RDT_WT[@]+"${RDT_WT[@]}"}) prot=()
   if ((wtany)); then
     wtm=1
+    for ((k = 0; k < np; k++)); do
+      c="${RDT_P_WTC[k]:-}"
+      [[ -n "$c" ]] || continue
+      word="${RDT_P_WTN[k]}"
+      t=""
+      [[ ! -d "$c" ]] || rdt_tree_to t "$c"
+      [[ -n "$t$word" ]] || continue
+      [[ -n "$t" ]] || rdt_block "unplaceable" "'$word' (a worktree of '$c', where git reports no working tree)"
+      rdt_worktrees "$t"
+      hook::_rstrip_slashes_to word "$word"
+      m=0
+      for c in ${RDT_WT[@]+"${RDT_WT[@]}"}; do
+        wts+=("$c")
+        [[ "$c" != */"$word" ]] || m=$((m + 1))
+        [[ -z "$word" || "${c,,}" != */"${word,,}" ]] || rdt_add_pair "$c" whole "" "$word"
+      done
+      # git takes a name that ends one registered path, else a path: https://git-scm.com/docs/git-worktree
+      [[ -z "$word" ]] || ((m == 1 && ${#RDT_WT[@]} < MAX_WORKTREES)) || rdt_add_literal "${RDT_P_TEXT[k]}" "$word"
+    done
     for ((k = 0; k < np; k++)); do
       ((${RDT_P_WT[k]:-0})) || continue
       word="${RDT_P_TEXT[k]//\\//}"
@@ -402,6 +422,8 @@ rdt_judge_pending() {
     ((${named[k]:-0})) && continue
     ((tf[k] && l == 0)) && [[ -f "${targets[k]}" && "/${c,,}/" != */.git/* ]] && continue
     rdt_allowed "$c" "${td[k]}" "$l" || rdt_block "outside-tree" "$(rdt_named_target "$p" "" "${tw[k]}" "${tg[k]}")"
+    ((tx[k])) && rdt_worktree_kept "${targets[k]}" &&
+      rdt_block "protected-tree" "$(rdt_named_target "$p" "" "${tw[k]}"), $RDT_PROT"
   done
   return 0
 }

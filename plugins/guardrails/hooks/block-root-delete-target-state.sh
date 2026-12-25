@@ -113,6 +113,10 @@ rdt_init_state() {
   RDT_P_SUB=()
   RDT_P_WT=()
   RDT_WTRM=0
+  RDT_P_WTC=()
+  RDT_WTC=""
+  RDT_P_WTN=()
+  RDT_WTN=""
   RDT_P_MV=()
   RDT_MVSRC=0
   RDT_P_LINKS=()

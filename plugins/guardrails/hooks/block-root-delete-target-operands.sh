@@ -378,6 +378,8 @@ rdt_check_reading() {
     RDT_P_REF+=("$rdt_cd_refuse")
     RDT_P_SUB+=("$rdt_in_subst")
     RDT_P_WT+=("$RDT_WTRM")
+    RDT_P_WTC+=("$RDT_WTC")
+    RDT_P_WTN+=("$RDT_WTN")
     RDT_P_MV+=("$RDT_MVSRC")
     RDT_P_LINKS+=("$RDT_LN_N")
     RDT_P_WORD+=("$RDT_KNOWN_WORD")
