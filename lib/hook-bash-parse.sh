@@ -205,7 +205,6 @@ hook::_bps_zsh_to() {
     hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "$HOOK_BPS_TEXT_EDITS"
   fi
   case "$__hu_zt_mode" in
-    bash) __hu_zt_mode=zsh ;;
     decimals) __hu_zt_mode=bash ;;
     *) ;;
   esac
@@ -292,8 +291,12 @@ hook::_bps_shfmt_to() {
       local -a __hu_bs_to=()
       HOOK_BPS_ZSH_WHY=""
       if ((__hu_bs_st == 1)) && [[ "$__hu_bs_mode" != bash || "$2" == "$HOOK_BPS_ZSH_FOR" || "$2" == *[0-9].* ]]; then
-        [[ "$__hu_bs_mode" == bash && "$2" != "$HOOK_BPS_ZSH_FOR" ]] && __hu_bs_mode=decimals
-        hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" "$__hu_bs_mode" && return 0
+        if [[ "$__hu_bs_mode" == bash && "$2" == *[0-9].* ]]; then
+          hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" decimals && return 0
+        fi
+        if [[ "$__hu_bs_mode" != bash || "$2" == "$HOOK_BPS_ZSH_FOR" ]]; then
+          hook::_bps_zsh_to "$1" "$2" "$__hu_bs_t0" "$__hu_bs_s0" "$__hu_bs_mode" && return 0
+        fi
       fi
       if ! hook::_bps_budget_left __hu_bs_left "$__hu_bs_t0" "$__hu_bs_s0"; then
         HOOK_BPS_FAIL="shfmt rejected it but the parse used the whole ${HOOK_BPS_TIMEOUT:-5} s bound, leaving no time to read why (status $__hu_bs_st after $__hu_bs_ms ms)"
@@ -727,7 +730,8 @@ hook::_bps_trap_segment() {
         __hu_ts_q+=("${HOOK_SEG_WORD_QUOTED[__hu_ts_i - 1]:-0}")
         __hu_ts_e+=("${HOOK_SEG_WORD_EXPANDS[__hu_ts_i - 1]:-0}")
         __hu_ts_b+=("${HOOK_SEG_WORD_BARE_EXP[__hu_ts_i - 1]:-0}")
-      elif [[ "$__hu_ts_a" != *'$'* ]]; then
+      elif [[ "$__hu_ts_a" != *'$'* || "$__hu_ts_a" == /* || "$__hu_ts_a" == '~'* || "$__hu_ts_a" == *..* ]] ||
+        [[ "${__hu_ts_a,,}" =~ (^|[^a-z0-9_])\$(\{)?(home|pwd|oldpwd|userprofile|systemroot|windir|root)([^a-z0-9_]|$) ]]; then
         __hu_ts_keep=1
         __hu_ts_w+=("$__hu_ts_a")
         __hu_ts_q+=("${HOOK_SEG_WORD_QUOTED[__hu_ts_i - 1]:-0}")

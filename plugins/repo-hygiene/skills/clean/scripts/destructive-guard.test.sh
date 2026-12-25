@@ -597,6 +597,8 @@ killed=$(
   echo $?
 )
 assert_exit "kill switch allows everything" 0 "$killed"
+assert_exit "split variable on heredoc stage piped to bash still blocks" 2 \
+  "$(guard_exit $'o=\'-a log\'; tee $o <<\'E\' | bash\ngit stash drop\nE')"
 
 empty=$(
   printf '{}' | bash "$SCRIPT" >/dev/null 2>&1

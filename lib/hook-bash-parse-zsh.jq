@@ -2,16 +2,19 @@ def isword: .Parts != null and .Type != "DblQuoted";
 def letters: "(?:[/.@=*%FNDTMUGstrwxRWXAIES^-]|[oO][nLlamcdN]|[amc][Mwhms]?[+-]?[0-9]+|[Llh]?[kmgtp]?[+-]?[0-9]+|\\[-?[0-9]+(?:,-?[0-9]+)?\\]|,)";
 def runs_code: test("^\\(" + letters + "*(?:[oO]?e[^A-Za-z0-9)]|[oO]?\\+|P[^A-Za-z0-9)])");
 def group: .Type == "Lit" and (.Value | startswith("(") and endswith(")"));
-def last_group: (.Parts | length) > 1 and (.Parts[-1] | group and (.Value | contains("|") | not));
+def trailing_group: (.Parts | length) > 1 and (.Parts[-1] | group);
+def last_group: trailing_group and (.Parts[-1].Value | contains("|") | not);
 def qualified: last_group and (.Parts[-2].Value // "" | tostring | test("[?+@!]$") | not) and (.Parts[-1].Value | test("^\\(" + letters + "+\\)$"));
 def moves: last_group and (.Parts[-1].Value | contains(":"));
-def hidden_code: last_group and (.Parts[-1].Value | runs_code);
-def alternatives: .Value[1:-1] | if test("^[A-Za-z0-9_./*?:@%+=|\\[\\]-]*$") | not then null
+def alternatives: .Value[1:-1] | if test("^[A-Za-z0-9_./*?@%=-]+(\\|[A-Za-z0-9_./*?@%=-]+)*$") | not then null
   elif contains("|") then "{" + gsub("\\|"; ",") + "}" else . end;
 def unread: .Type == "Lit" and (.Value | gsub("(?s)\\\\."; "")
   | test("[<>|&;()`'\"]|^~\\[|(?:^|/)\\^.") or (test("[*?\\[]") and test(".~")));
 def unread_part($i): ($i > 0 and (.Parts[$i - 1] | group)) as $after_group | .Parts[$i] | if group then alternatives == null else unread or ($after_group and .Type == "Lit" and (.Value | startswith("#"))) end;
-def flags: .Flags.Value // "" | gsub("(?<f>[a-zA-Z]):[^:]*:"; .f) | gsub("(?<f>[a-zA-Z])\\.[^.]*\\."; .f);
+def flag_raw: .Flags.Value // "";
+def flag_tokens: flag_raw | [scan("[sjp]:[^:]*:|[sjp]\\.[^.]*\\.|[A-Za-z0-9@%#~^]")];
+def flags_valid: (flag_tokens | join("")) == flag_raw;
+def flags: flag_tokens | map(.[0:1]) | join("");
 def special: test("^(dis_)?((functions|[gs]?aliases)(\\[|$)|(commands|options)\\[)");
 def static: if (.Parts // [] | length) == 1 and (.Parts[0].Type | IN("Lit", "SglQuoted")) then .Parts[0].Value // "" else null end;
 def shell: static // "" | split("/") | last // "" | IN("sh", "bash", "zsh", "dash", "ksh");
@@ -19,7 +22,10 @@ def program: .Cmd.Args[0]? // {};
 def last_stage: if .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then .Cmd.Y else . end;
 def output: .Redirs // [] | any(.[]; (.N.Value? // "1") == "1" and (.Op | startswith(">") or startswith("&>")));
 def bash_group($i): $i > 0 and (.Parts[$i] | group) and (.Parts[$i - 1] | .Type == "Lit" and (.Value | test(if $mode == "bash" then "[?*+@!]$" else "[?+@!]$" end))) and (unread_part($i - 1) | not);
+def hidden_code: trailing_group and (qualified | not) and (bash_group((.Parts | length) - 1) | not)
+  and (((.Parts[-1] | alternatives) == null) or (.Parts[-1].Value | contains("|") | not));
 def problems:
+  (if .Type == "ParamExp" and .Flags and (flags_valid | not) then "the parameter flags (\(.Flags.Value)), which the guards do not read" else empty end),
   (if .Type == "ParamExp" and (flags | test("[eP%]")) then "the parameter flags (\(.Flags.Value)), which evaluate the value" else empty end),
   (if isword and hidden_code then "a glob qualifier that runs code" else empty end),
   (if isword and moves and any(.Parts[]; .Type != "Lit") then "a glob qualifier that changes the path" else empty end),
@@ -41,12 +47,12 @@ def switches: .Flags or .Split or .RcExpand or .IsSet or .GlobSubst or .Modifier
 def innermost: if .NestedParam then (.NestedParam | if .Type == "DblQuoted" and (.Parts | length) == 1 then .Parts[0] else . end | if .Type == "ParamExp" then innermost else . end) else . end;
 def step:
   flags as $f
-  | ([.Flags.Value // "" | scan("([sjp]):([^:]*):|([sj])\\.([^.]*)\\.") | {((.[0] // .[2])): (.[1] // .[3])}] | add // {}) as $text
+  | ([flag_tokens[] | select(length > 1) | {(.[0:1]): .[2:-1]}] | add // {}) as $text
   | {m: ([$f | scan("[LU]") | if . == "L" then "l" else "u" end] + [.Modifiers[]?.Value | select(test("^[aAehlrtu]$"))])}
   + (if $text.j != null then {j: $text.j} elif $f | contains("F") then {j: "\n"} else {} end)
   + (if $text.s != null then {s: ([$text.s | scan("(?s).") | if test("[A-Za-z0-9 ]") then . else "\\" + . end] | join("")) } elif $f | contains("f") then {s: "\n"}
      elif .Split or ($f | contains("z")) then {s: "IFS"} else {} end)
-  + (if ($f | test("[^LUFfzsj@oOinaukvMc0]")) or .IsSet or .Exp.Op == ":#" or any(.Modifiers[]?; .Value | test("^[aAehlrtu]$") | not) then {x: true} else {} end)
+  + (if ($f | test("[^LUFfzsj@kMc]")) or .IsSet or .Exp.Op == ":#" or any(.Modifiers[]?; .Value | test("^[aAehlrtu]$") | not) then {x: true} else {} end)
   | if .m == [] then del(.m) else . end;
 def changes: .m or .j != null or .x;
 def decimals:
@@ -92,7 +98,9 @@ def rewrite:
     | [$steps[] | select(.nested and (.step | changes)) | .o] as $changed
     | ([$all[] | edits($changed), decimals] | unique_by(.[0], .[1])) as $edits
     | [$all[] | select(.Type? | IN("CmdSubst", "ProcSubst", "ArithmExp", "ArithmCmd")) | [.Pos.Offset, .End.Offset]] as $live
-    | if any($edits[]; . as $e | any($live[]; .[0] >= $e[0] and .[1] <= $e[1])) then "!a substitution inside a rewritten zsh construct" else
+    | if any($edits[]; . as $e | any($live[]; .[0] >= $e[0] and .[1] <= $e[1])) then "!a substitution inside a rewritten zsh construct"
+      elif any(range(1; $edits | length); ($edits[:.] | map(.[1]) | max) > $edits[.][0]) then "!overlapping zsh constructs"
+      else
     ([$steps[] | select(.step != {})] | group_by(.o) | map(.[0].o as $o
         | {"\($o + ([$edits[] | select(.[1] <= $o) | (.[2] | length) - .[1] + .[0]] | add // 0))": (sort_by(-.at) | map(.step))}) | add // {} | tojson),
       ($edits | reverse | .[] | "\(.[0]) \(.[1]) \(.[2])") end end;
@@ -117,8 +125,9 @@ def parts: .Parts // [] | if zsh and any(.[]; .Suffix == null and .Short) then s
 def known($t): {p: [["L", $t]]};
 def as_text: if all(.p[]; .[0] == "L") then [.p[][1]] | join("") else null end;
 def glue($b): {p: (.p + $b.p)} + (. + $b | del(.p));
-def few: unique | .[:64];
-def join_env($b): reduce ($b | keys_unsorted[]) as $k (.; if .[$k] == $b[$k] then . else .[$k] = ((.[$k] // []) + $b[$k] | few) end);
+def few: unique | if length > 64 then null else . end;
+def few_words: unique | if length > 64 then [{done: [], last: {p: [["L", ""]], open: true}}] else . end;
+def join_env($b): reduce ($b | keys_unsorted[]) as $k (.; if .[$k] == $b[$k] then . elif .[$k] == null or $b[$k] == null then del(.[$k]) else (((.[$k] + $b[$k]) | few) as $v | if $v == null then del(.[$k]) else .[$k] = $v end) end);
 def ansi: if test("\\\\[^ntr\\\\'\"0]|\\\\0[0-7]") then null
   else gsub("(?s)\\\\(?<c>.)"; {n: "\n", t: "\t", r: "\r", "0": ""}[.c] // .c) end;
 def modified($m):
@@ -177,15 +186,16 @@ def feed($pieces; $st; $quoted): reduce $pieces[] as $p (.;
         | (if $quoted and any(.last.p[0:1][]?; .[0] == "L" and .[1] != "") then $u | map(del(.open)) else $u end) as $v
         | if $v == [] then . else
         reduce $v[1:][] as $f (.last = (if .last then .last | glue($v[0]) else $v[0] end); .done += [.last] | .last = $f) end]
-      | if length > 1 then few else . end end);
+      | if length > 1 then few_words else . end end);
 def readings($st; $quoted): . as $w | [{done: []}] | feed($w | parts; $st; $quoted) | map(.done + [.last // empty]);
 def scalar($st): readings($st; true) | map({f: [reduce .[1:][] as $f (.[0] // known(""); glue(known(" ")) | glue($f)) | {p}]}) | few;
 def set($n; $v): if $v == null then .env |= del(.[$n]) else .env[$n] = $v end;
 def regex_of_ifs: if . == "" then "(?!)" else "[" + ([scan("(?s).") | if test("[A-Za-z0-9 \n\t]") then . else "\\" + . end] | join("")) + "]+" end;
-def product($l): reduce $l[] as $a ([[]]; [.[] as $h | $a[] as $t | $h + [$t]] | .[:64]);
+def product($l): reduce $l[] as $a ([[]]; [.[] as $h | $a[] as $t | $h + [$t]] | .[:65]);
 def assigned($x): . as $st | $x.Name.Value as $n
-  | (if $x.Array then product([$x.Array.Elems[]? | .Value // {} | readings($st; false)]) | map({a: true, f: (add // [])}) else ($x.Value // {}) | scalar($st) end) as $v
-  | if $n == "IFS" then .ifs = ($v[0].f[0] | as_text // " \t\n" | regex_of_ifs)
+  | (if $x.Array then (product([$x.Array.Elems[]? | .Value // {} | readings($st; false)]) | if length > 64 then null else map({a: true, f: (add // [])}) end) else ($x.Value // {}) | scalar($st) end) as $v
+  | if $n == "IFS" then .ifs = ((if $v then $v[0].f[0] else null end) | as_text // " \t\n" | regex_of_ifs)
+    elif $v == null then set($n; null)
     elif $x.Index then
       ($x.Index | onelit // "" | if test("^[0-9]+$") then tonumber else null end) as $raw_idx
       | (if $raw_idx == null then null elif zsh then $raw_idx - 1 else $raw_idx end) as $idx
@@ -193,7 +203,7 @@ def assigned($x): . as $st | $x.Name.Value as $n
           .env[$n] = ((.env[$n] // [{a: true, f: []}])
             | map(.a = true | if $x.Append then .f[$idx] = ((.f[$idx] // known("")) | glue($v[0].f[0])) else .f[$idx] = $v[0].f[0] end))
         else set($n; null) end
-    elif $x.Append then .env[$n] = ([(.env[$n] // [{a: ($x.Array != null), f: []}])[] as $o | $v[]
+    elif $x.Append then set($n; [(.env[$n] // [{a: ($x.Array != null), f: []}])[] as $o | $v[]
       | if .a or $o.a then {a: true, f: ($o.f + .f)} else {f: [($o.f[0] // known("")) | glue($v[0].f[0])]} end] | few)
     else set(if $n == "argv" then "@" else $n end; $v) end;
 def reads_only: IN("echo", "print", "printf", "ls", "cat", "head", "tail", "wc", "grep", "stat", "basename", "dirname", "test", "[", ":", "true", "cd", "mkdir", "sleep");
@@ -240,7 +250,11 @@ def emitted_word($q): (.p | map(select(.[1] != ""))) as $p
   | (if ($p | length) == 0 then [["L", ""]] else $p end) as $p
   | [(if any($p[]; .[0] == "L" and (.[1] | test("[$`]"))) then 2 else $q end), ($p | length)] + ($p | add);
 def led_by_value: .Parts[0] // {} | if .Type == "DblQuoted" then led_by_value else .Type == "ParamExp" end;
-def shown($s; $t): if .left <= 0 and $t[0] != "U" then . else .left -= 1 | .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end) end;
+def shown($s; $t):
+  if $t[0] == "U" then .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end)
+  elif .left <= 0 then
+    if .left == 0 then .left = -1 | .out["\($s.Pos.Offset)"] |= (. // [] | . + [["U", "too many expanded words to check"]]) else . end
+  else .left -= 1 | .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end) end;
 def nested: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | nested else empty end;
 def says_merge: any(.. | objects | (.Value? // empty | strings), (.Args? // empty | arrays | map(onelit // "$") | join(" ")); test("(^|[^a-z])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+)*merge($|[^a-z])"));
 def statement($s):
@@ -257,7 +271,9 @@ def call($s; $c):
       | if ($name // "" | reads_only) and .fn[$name // ""] == null and $name != "print" and $name != "printf" then . else
       ($a | map(readings($st; false))) as $r
       | ($r | product(.)) as $all
-      | reduce ($all[:if .fn[$name // ""] then 16 else 64 end][]) as $w (.;
+      | (if .fn[$name // ""] then 16 else 64 end) as $limit
+      | (if ($all | length) > $limit then shown($s; ["U", "too many expanded words to check"]) else . end)
+      | reduce ($all[:$limit][]) as $w (.;
           ($w | add // []) as $f | ($f | map(as_text)) as $t
           | ($f | hides) as $hides
           | (if $hides then shown($s; ["U", $hides]) else . end)
@@ -274,6 +290,7 @@ def call($s; $c):
               else . end)
           | (if $t[$at] == "eval" then $t[$at + 1:] elif $t[$at] == "emulate" and ($t | index("-c")) then $t[($t | index("-c")) + 1:][:1] else [null] end) as $text
           | (if any($text[]; . == null) or $text == [] then . else shown($s; ["T", "eval", ($text | join(" "))]) end)
+          | (if ($t[$at] // "") | IN("eval", "source", ".") then .env = {} else . end)
           | if $t[$at] == "trap" and ($t | length) > $at + 2 and $t[$at + 1] != null then shown($s; ["T", "trap", $t[$at + 1]])
             elif $t[$at] == "alias" then reduce ($t[$at + 1:][] | select(. != null and test("^[^=]+=")) | sub("^[^=]+="; "")) as $x (.; shown($s; ["T", "eval", $x]))
             elif $t[0] != null and .fn[$t[0]] != null then called($t[0]; $f[1:])
@@ -314,7 +331,7 @@ def body($l; $again): .env as $e | statements($l) | .env = (.env | join_env($e))
     elif $t == "WhileClause" then statements($c.Cond) | body($c.Do; true)
     elif $t == "ForClause" and $c.Loop.Type == "WordIter" then inside($c.Loop.Items) | . as $st
       | ([$c.Loop.Items[]? | readings($st; false)[][]] | map(select(.open | not) | {f: [.]}) | few) as $v
-      | set($c.Loop.Name.Value; if $v == [] then null else $v end) | body($c.Do; true)
+      | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | body($c.Do; true)
     elif $t == "ForClause" then inside($c.Loop) | body($c.Do; true)
     elif $t == "CaseClause" then inside([$c.Word, [$c.Items[]?.Patterns]]) | .env as $e
       | reduce $c.Items[]? as $i (.; .env as $o | .env = $e | statements($i.Stmts) | .env = (.env | join_env($o)))

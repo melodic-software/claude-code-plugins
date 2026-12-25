@@ -152,8 +152,8 @@ guard_parse() {
     return 0
   fi
   GUARD_DEPTH=$((GUARD_DEPTH + 1))
-  local -a _gp_prev=() _gp_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
-  local _gp_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
+  local -a _gp_prev=() _gp_prev_hs=() _gp_raw_prev=() _gp_raw_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
+  local _gp_prev_hd=0 _gp_raw_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
   hook::bash_parse_segments "$1" argv_segment
   local _gp_text=$1
   [[ -n "$HOOK_BPS_ZSH_AS" && "$1" == "$HOOK_BPS_ZSH_FOR" ]] && _gp_text=$HOOK_BPS_ZSH_AS
@@ -400,12 +400,11 @@ stdin_script_reader() {
 
 argv_segment() {
   ((ARGV_HIT)) && return 0
-  local -a w=("$@") prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
-  local -a prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
+  local -a w=("$@") prev=() prev_hs=()
   local -a ops=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
   local -a targets=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
   local -a hs=()
-  local n=$# hd=0 prev_hd=$_gp_prev_hd i j name line dec
+  local n=$# hd=0 prev_hd=0 i j name line dec
   for ((j = 0; j < ${#ops[@]}; j++)); do
     case "${ops[j]}" in
       '<<' | '<<-') hd=1 ;;
@@ -413,9 +412,22 @@ argv_segment() {
       *) ;;
     esac
   done
-  _gp_prev=("$@")
-  _gp_prev_hs=(${hs[@]+"${hs[@]}"})
-  _gp_prev_hd=$hd
+  if ((${HOOK_SEG_EXTRA:-0})); then
+    prev=(${_gp_raw_prev[@]+"${_gp_raw_prev[@]}"})
+    prev_hs=(${_gp_raw_prev_hs[@]+"${_gp_raw_prev_hs[@]}"})
+    prev_hd=$_gp_raw_prev_hd
+    _gp_prev=("$@")
+  else
+    prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
+    prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
+    prev_hd=$_gp_prev_hd
+    _gp_raw_prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
+    _gp_raw_prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
+    _gp_raw_prev_hd=$_gp_prev_hd
+    _gp_prev=("$@")
+    _gp_prev_hs=(${hs[@]+"${hs[@]}"})
+    _gp_prev_hd=$hd
+  fi
   if argv_destructive "$@"; then
     ARGV_HIT=1
     return 0

@@ -55,14 +55,21 @@ rdt_segment() {
       rdt_text_feed=""
     fi
   done
+  local rdt_saved_prev="$rdt_prev"
   rdt_dec_class "$@"
   ((rdt_dec_out && rdt_sink)) && rdt_block "decoder-sink"
   ((rdt_sink_lit)) && rdt_dec_grep
   rdt_feed_class "$@"
   rdt_text_class "$@"
   rdt_check_segment "$@"
-  rdt_dec_prev=$rdt_dec_out
-  rdt_text_prev=$rdt_text_out
+  if ((${HOOK_SEG_EXTRA:-0})); then
+    [[ -n "$rdt_saved_prev" && "$rdt_prev" != open ]] && rdt_prev="$rdt_saved_prev"
+    ((rdt_dec_out)) && rdt_dec_prev=1
+    [[ -n "$rdt_text_prev" ]] || rdt_text_prev=$rdt_text_out
+  else
+    rdt_dec_prev=$rdt_dec_out
+    rdt_text_prev=$rdt_text_out
+  fi
 }
 
 rdt_dec_grep() {

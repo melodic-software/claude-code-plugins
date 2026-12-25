@@ -228,6 +228,19 @@ x=$(cat f); timeout -s KILL 5 git push ${=x}
 x=$(cat f); xargs -I {} git ${=x}
 echo 'rm -rf /' > f | sh; ls *(N)
 print 'rm -rf /' | sh; ls *(N)
+ls *(ne:'git push --force':)
+ls *(pe:'git push --force':)
+ls *(Y1e:'git push --force':)
+ls *(e:'git push --force || true':)
+ls *(+myfn)
+ls /tmp/${(f)x}/^foo; git push --force
+ls /tmp/${(s:abcdef:)x}/^foo; git push --force
+v='$(git push --force)'; echo ${(s.x:y.ej:z:)v}
+a=(log --force push); git ${(Oa)a}
+x='log --oneline'; eval 'x="push --force"'; git ${=x}
+trap 'rm -rf $HOME' EXIT; ls *(N)
+trap 'rm -rf "$HOME"/*' EXIT; ls *(N)
+for p in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 'push --force'; do git ${=p}; done
 CASES
 
 expect bash 2 <<'CASES'
@@ -254,6 +267,7 @@ set -- push --force; git $@
 t=git; $t -c core.hooksPath=x commit -m y
 for t in git; do $t -c "$k" status; done
 $t -c "$k" commit
+x='push --force'; git $x; echo $((3/2.0))
 CASES
 
 report
