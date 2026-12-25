@@ -90,7 +90,15 @@ rdt_text_segment() {
     find)
       [[ " ${w[*]:i} " == *" -delete "* || " ${w[*]:i} " =~ \ -exec(dir)?\ (/bin/)?rm\ -[A-Za-z]*[rR] ]] || return 0
       [[ " ${w[*]:i} " != *" -"*name" "* && " ${w[*]:i} " != *" -"*path" "* && " ${w[*]:i} " != *" -"*regex" "* ]] || return 0
-      for ((k = i + 1; k < n; k++)); do
+      k=$((i + 1))
+      while ((k < n)); do
+        case "${w[k]}" in
+          -H | -L | -P | -O*) k=$((k + 1)) ;;
+          -D) k=$((k + 2)) ;;
+          *) break ;;
+        esac
+      done
+      for (( ; k < n; k++)); do
         [[ "${w[k]}" != -* ]] || break
         rdt_text_operand "${w[k]}" "${q[k]:-0}"
       done

@@ -137,20 +137,41 @@ rdt_ix_beside_to() {
 }
 
 rdt_ix_bound() {
-  local line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list
+  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list
+  local -i check_cont=0
+  local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
   word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"
   list="^[[:space:]]*[(]?([^(=]*[^A-Za-z0-9_\$.(=])?${1}[[:space:]]*[],)}][^(=]*=([^=]|\$)|$RDT_NM_HEAD${1}${RDT_NM_TAIL}[^=]*=>|^[[:space:]]*${1}[[:space:]]*,?[[:space:]]*\$"
-  while IFS= read -r line; do
-    [[ "$line" =~ $is ]] || continue
-    if [[ -z "$v" && "$line" =~ $set ]]; then
-      v="${BASH_REMATCH[3]}"
-      [[ "$v" != *=* || "$v" == *mkdtemp* ]] || return 1
-    elif [[ "$line" =~ $word || "$line" =~ $op || "$line" =~ $list ]]; then
-      return 1
+  while IFS= read -r raw_line; do
+    if ((check_cont)) && [[ "$raw_line" == *[![:space:]]* ]]; then
+      [[ ! "$raw_line" =~ $js_cont ]] || return 1
+      check_cont=0
     fi
-  done <<<"${ix_m//;/$'\n'}"
+    local rest="$raw_line" has_semi
+    while :; do
+      if [[ "$rest" == *';'* ]]; then
+        line="${rest%%;*}"
+        rest="${rest#*;}"
+        has_semi=1
+      else
+        line="$rest"
+        rest=""
+        has_semi=0
+      fi
+      if [[ "$line" =~ $is ]]; then
+        if [[ -z "$v" && "$line" =~ $set ]]; then
+          v="${BASH_REMATCH[3]}"
+          [[ "$v" != *=* || "$v" == *mkdtemp* ]] || return 1
+          [[ "$lang" != js || "$has_semi" == 1 ]] || check_cont=1
+        elif [[ "$line" =~ $word || "$line" =~ $op || "$line" =~ $list ]]; then
+          return 1
+        fi
+      fi
+      ((has_semi)) || break
+    done
+  done <<<"$ix_m"
   [[ -n "$v" ]] || return 1
   RDT_IX_VAL="$v"
 }

@@ -19,7 +19,7 @@ def is_shell: IN("bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "busybox", 
 def is_launcher: IN("sudo", "doas", "env", "timeout", "nice", "ionice", "nohup", "setsid", "stdbuf", "time", "command", "builtin", "exec");
 def is_python: test("^(python|pypy)[0-9.]*$");
 def is_node: IN("node", "nodejs");
-def is_reader: IN("cat", "tee", "wc", "grep", "egrep", "fgrep", "rg", "head", "tail", "sort", "uniq", "jq", "yq", "cut", "tr", "column", "nl", "tac", "fold", "fmt", "sed", "md5sum", "sha1sum", "sha256sum", "shasum");
+def is_reader: IN("cat", "tee", "wc", "grep", "egrep", "fgrep", "rg", "head", "tail", "sort", "uniq", "jq", "yq", "cut", "tr", "column", "nl", "tac", "fold", "fmt", "md5sum", "sha1sum", "sha256sum", "shasum");
 def takes_text: IN("gh", "git", "curl", "psql", "sqlite3", "pbcopy", "xclip");
 def only_reads: is_reader or IN("git", "gh", "ls", "stat", "file", "test", "[", "diff", "cmp", "echo", "printf", "mkdir", "touch", "less", "find", "which", "type", "du", "date", "rm", "rmdir", "cd");
 def runs_program: IN("perl", "ruby", "php", "lua", "osascript", "tclsh");
@@ -117,7 +117,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
 | def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
   def used($n):
-    any($calls[]; ((.k | only_reads | not) or any(.to[]; .file)) and any(.w[]; mentions($n)))
+    any($calls[]; ((.k | only_reads | not) or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
     or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
   def written($f):
     ($f | tail) as $t | ($t | base) as $n
@@ -175,7 +175,9 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
          elif $r.k == "curl" then 1
          elif $r.k | takes_text then 2
          elif $w | reads_program then
-           ($w | language) + (if $doubtful or (flow($r.to) | . != 0 and . != 1) then "x" else "" end)
+           if $r.w != $w then
+             if $doubtful or (flow($r.to) | . != 0 and . != 1) then 4 else ($w | language) + "f" end
+           else ($w | language) + (if $doubtful or (flow($r.to) | . != 0 and . != 1) then "x" else "" end) end
          elif $w | language then 2
          else 4 end | if type == "number" then ["d", "t0", "t1", "t2", "s"][.] else . end)}]
 | sort_by(.o) | map("\(.o) \(.c)") | .[]

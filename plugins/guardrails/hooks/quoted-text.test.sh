@@ -197,5 +197,14 @@ judge 2 'refused: Node template literal with self-referential ${name} terminates
 judge 2 'refused: Python literal on next line outside parens does not join' $'python3 - <<\'E\'\nimport shutil\np = "/"\n"tmp/guard-example"\nshutil.rmtree(p)\nE'
 judge 0 'allowed: Python literal joined across newline inside parens' $'python3 - <<\'E\'\nimport shutil\nshutil.rmtree(\n  "/tmp/"\n  "guard-example"\n)\nE'
 judge 2 'refused: Python literal joined across newline inside parens targeting /etc' $'python3 - <<\'E\'\nimport shutil\nshutil.rmtree(\n  "/"\n  "etc"\n)\nE'
+judge 2 'refused: GNU sed e executing heredoc body' $'sed e <<\'E\'\necho `rm -rf /etc`\nE'
+judge 2 'refused: GNU sed s///e executing heredoc body' $'sed \'s/.*/&/e\' <<\'E\'\necho `rm -rf /etc`\nE'
+judge 2 'refused: mergePullRequest sent through $(cat q.graphql)' $'cat > q.graphql <<\'E\'\nmutation { mergePullRequest(input: {pullRequestId: "1"}) { clientMutationId } }\nE\ngh api graphql -f query="$(cat q.graphql)"'
+judge 2 'refused: clearLabelsFromLabelable sent through Q=$(cat q.graphql)' $'cat > q.graphql <<\'E\'\nmutation { clearLabelsFromLabelable(input: {labelableId: "1"}) { clientMutationId } }\nE\nQ=$(cat q.graphql); gh api graphql -f query="$Q"'
+judge 2 'refused: uv run python - with shutil.rmtree("/")' $'uv run python - <<\'E\'\nimport shutil\nshutil.rmtree("/")\nE'
+judge 2 'refused: uv run python - with os.system backticked root delete' $'uv run python - <<\'E\'\nimport os\nos.system("echo `rm -rf /`")\nE'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long Python program reading .env when credential guard is enabled' "python3 - <<'E'"$'\n'"$code"$'\nprint(open(".env").read())\nE'
+judge 2 'refused: JS multiline continuation on bound delete variable' $'node - <<\'E\'\nconst d = "build"\n  + "/../..";\nrequire("fs").rmSync(d, { recursive: true });\nE'
+judge 2 'refused: find -L / -delete in a written script' $'cat > clean.sh <<\'E\'\nfind -L / -delete\nE\nchmod +x clean.sh'
 
 report

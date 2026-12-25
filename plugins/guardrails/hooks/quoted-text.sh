@@ -74,7 +74,7 @@ qt::_cut() {
   QT_SHELL="$shell${t:at}"
 }
 
-QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|(merge|enqueue)pullrequest|enablepullrequestautomerge|(remove|delete|update|clear)label'
+QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|(merge|enqueue)pullrequest|enablepullrequestautomerge|(remove|delete|update|clear)label|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
 
 qt::within_to() {
   local -i i
