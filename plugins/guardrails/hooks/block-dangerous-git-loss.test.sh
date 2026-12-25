@@ -67,6 +67,7 @@ make_repo() {
     git -C "$R/dwim" update-ref refs/remotes/origin/topic "$(git -C "$R/dwim" rev-parse refs/remotes/origin/main)" &&
     make_repo "$R/spaces" && echo note >"$R/spaces/my notes.txt" &&
     make_repo "$R/diffrel" && echo two >"$R/diffrel/f" && git -C "$R/diffrel" config diff.relative true &&
+    make_repo "$R/diffcmd" && echo two >"$R/diffcmd/f" && git -C "$R/diffcmd" config diff.d.command /bin/true &&
     git init -q -b main "$R/rmcached" && echo base >"$R/rmcached/base" && git -C "$R/rmcached" add base && git -C "$R/rmcached" commit -q -m base &&
     echo one >"$R/rmcached/f" && git -C "$R/rmcached" add f && git -C "$R/rmcached" commit -q -m addf &&
     git -C "$R/rmcached" rm -q --cached f && echo local-edit >"$R/rmcached/f" &&
@@ -122,6 +123,10 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   passes clean "$c"
 done
 refused clean 'git clean -fdXq build'
+refused clean 'echo new-work > f && git reset --hard'
+refused clean 'echo new-work > f && git checkout -- .'
+refused clean 'echo new-work > new.txt && git clean -fd'
+passes clean 'echo new-work > f && git add -A && git commit -q -m save && git reset -q --hard'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
   'cd @R/clean; cd @R/dirty; git reset --hard' 'cd @R/clean && git -C @R/dirty reset --hard' 'cd @R/absent; git reset --hard' 'cd @T/absent; git reset --hard' \
@@ -191,7 +196,7 @@ for c in 'cd @T/x && git reset -q --hard' 'cd @T/x && git checkout -q . && git c
   'git clone -q . @T/c && cd @T/c && git checkout -q -- .' 'S=@T/x; cd $S/a; printf b > ../f; git checkout -q .' \
   'cd @T/x; for r in a b; do d=heads/$r; git -C $d checkout -q -f main; done' 'cd @T/x; back(){ git checkout -q . && git clean -fdq; }; back' \
   'D=$(mktemp -d) && git clone -q . "$D/r" && cd "$D/r" && git reset -q --hard' 'cd @T/x && git -C @R/clean reset --hard' \
-  'git stash -q -u && git reset -q --hard main && git stash pop' 'git stash -q -u && git reset -q --hard' 'git add -A && git commit -q -m x && git reset -q --hard main' \
+  'git stash -q -u && git reset -q --hard main && git stash pop' 'git stash -q -u && git reset -q --hard' '(git stash -q -u || exit 1) && git reset -q --hard' 'git add -A && git commit -q -m x && git reset -q --hard main' \
   'git add -A && T=$(git write-tree) && git reset -q --hard && git read-tree "$T"' 'git add -A && git diff --cached --binary > @T/p.patch && git reset -q --hard' \
   'git clean -nfd' 'git restore f' 'git checkout -- f' 'rm -f f; git checkout -- f' 'git reset --soft HEAD~1'; do
   passes dirty "$c"
@@ -246,6 +251,8 @@ passes staged 'git checkout -q -- .'
 refused staged 'git reset -q; git checkout -q -- .'
 refused staged 'git restore --staged f; git restore .'
 refused staged 'git restore --staged --worktree .'
+refused staged '(git diff --quiet && exit 0; git stash -u) && git reset --hard'
+refused staged '(git diff --quiet && exit; git stash -u) && git reset --hard'
 refused marked 'git reset -q --hard'
 refused marked 'git checkout -q -- .'
 refused marked 'cd docs && git reset -q --hard'
@@ -322,6 +329,7 @@ refused dir2file "git checkout -- ':!f'"
 refused dwim 'git checkout -f topic'
 passes spaces 'git reset -q --hard origin/main'
 refused diffrel 'cd docs && git add -A && git diff --cached --binary > @T/p.patch && git reset --hard'
+refused diffcmd 'git add -A && git diff --cached --binary > @T/p.patch && git reset --hard'
 refused rmcached 'git commit -qm x && git reset -q --hard HEAD~1'
 refused rmcached 'git commit -qm x && git checkout -f HEAD~1'
 refused rmcached 'git commit -qm x && git reset -q --hard main~1'
@@ -384,6 +392,7 @@ for g in 'git restore' 'git checkout'; do
   refused dirty "$g --pathspec-from-file=absent"
   refused dirty "$g --pathspec-from-file=-"
   refused dirty "node gen.mjs | $g --pathspec-from-file=-"
+  refused dirty "$g --pathspec-from-file=@R/list --no-pathspec-from-file -- ."
   refused dirty "echo . > @R/list; $g --pathspec-from-file=@R/list"
   refused dirty "echo . > @R/list; bash -c '$g --pathspec-from-file=@R/list'"
   refused dirty "echo . | tee @R/list; $g --pathspec-from-file=@R/list"
@@ -409,6 +418,9 @@ for c in "$P:origin/b origin b" "$P:HEAD origin b" "$P:main origin b" "$P:012345
   "read old; $P:\$old origin b" "old=origin/main; $P:\$old origin b" "old=\$(git ls-remote origin b | cut -f1); $P:\$old origin b" \
   "git fetch -q; old=\$(git rev-parse origin/main); $P:\$old origin b" "git fetch -q && $P:\$(git rev-parse origin/main) origin b" \
   "git reset --soft origin/main && $P:\$(git rev-parse HEAD) origin b" \
+  "git update-ref refs/heads/@SHORT origin/main && $P:@SHORT origin b" \
+  "git branch @SHORT origin/main && $P:@SHORT origin b" \
+  "old=@SHORT; git update-ref refs/heads/@SHORT origin/main && $P:\$old origin b" \
   "gh pr checkout 5 && $P:\$(git rev-parse origin/main) origin b" \
   "bash sync.sh && $P:\$(git rev-parse origin/main) origin b" \
   "awk 'BEGIN{system(\"git fetch\")}' && $P:\$(git rev-parse origin/main) origin b" \

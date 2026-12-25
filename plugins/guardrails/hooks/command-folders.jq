@@ -33,9 +33,9 @@ def join($a; $b):
     d: union($a.d; $b.d), old: union($a.old; $b.old), id: (if $a.id == $b.id then $a.id else null end),
     saved: both($a.saved; $b.saved), added: both($a.added; $b.added),
     made: both($a.made; $b.made), fresh: both($a.fresh; $b.fresh), repos: both($a.repos; $b.repos),
-    gone: union($a.gone; $b.gone), index: union($a.index; $b.index), ign_index: union($a.ign_index; $b.ign_index), committed: union($a.committed; $b.committed), head: union($a.head; $b.head),
+    gone: union($a.gone; $b.gone), index: union($a.index; $b.index), ign_index: union($a.ign_index; $b.ign_index), committed: union($a.committed; $b.committed), wrote: union($a.wrote; $b.wrote), head: union($a.head; $b.head),
     moves: union($a.moves; $b.moves), applied: union($a.applied; $b.applied), env: union($a.env; $b.env),
-    refs: ($a.refs or $b.refs), fetched: ($a.fetched or $b.fetched),
+    refs: ($a.refs or $b.refs), new_ref: ($a.new_ref or $b.new_ref), fetched: ($a.fetched or $b.fetched),
     lists: ((($a.lists + $b.lists) | keys_unsorted) as $k | reduce $k[] as $p ({}; .[$p] = (if $a.lists[$p] == $b.lists[$p] then $a.lists[$p] else "other" end)))
   } end;
 def settled($s): .ok = $s | .no = $s | .now = $s;
@@ -162,12 +162,12 @@ def git_effect($g; $c):
         | if $g.sub == "rebase" and ($a | has_option("--abort"; "")) then save("abort"; $at; "abort") else . end)
     elif $g.sub | IN("merge", "pull", "rebase", "cherry-pick", "revert", "am") then note_head("?") | change(.added = [] | .refs = true | .fetched = (.fetched or $g.sub == "pull"))
     elif $g.sub == "fetch" or ($g.sub == "remote" and ($a[0] // {} | text) == "update") then change(.refs = true | .fetched = true)
-    elif $g.sub == "branch" and any($a | options[]; test("^-[A-Za-z]*[fmMcC]|^--(force|move|copy)")) then change(.refs = true)
+    elif $g.sub == "branch" and any($a | options[]; test("^-[A-Za-z]*[fmMcC]|^--(force|move|copy)")) then change(.refs = true | .new_ref = true)
     elif $g.sub == "update-ref" then note_head("?") | change(.added = [] | .refs = true)
     elif $g.sub == "symbolic-ref" then
       if ($a | operands | length) > 1 or ($a | has_option("--delete"; "d")) then note_head("?") | change(.added = [] | .refs = true) else . end
     elif $g.sub | IN("tag", "remote") then change(.refs = true)
-    elif $g.sub == "branch" then .
+    elif $g.sub == "branch" then if ($a | operands | length) > 0 or ($a | has_option("--delete"; "d")) then change(.new_ref = true) else . end
     elif $g.sub == "restore" then if $a | has_option("--staged"; "S") then note_index else . end
     elif $g.sub == "apply" then if $a | (has_option("--index"; "") or has_option("--cached"; "") or has_option("--3way"; "3") or has_option("--intent-to-add"; "N")) then note_index else . end
     elif ($g.elsewhere | not) and $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) and all($a[]; text | test("^--(cached|staged|binary|full-index|no-color|no-ext-diff|no-textconv)$")) and all($g.keys[]; test("^diff\\."; "i") | not) and all($c.Assigns[]?; .Name.Value != "GIT_EXTERNAL_DIFF") and (any(.now.moves[]; .by == "ln") | not) then
@@ -176,9 +176,13 @@ def git_effect($g; $c):
       | (if ($out_redirs | length) == 1 and ($out_redirs[0].Op | IN(">", ">|")) and (any($c.Redirs[]?; .Op == ">&" and (.Word | text) == "1") | not) then ($out_redirs[0].Word | paths($now)) else null end) as $f
       | if $f != null and ($f | length) > 0 and all($f[]; . as $p | ($p | startswith("/dev/") | not) and all(($at // [])[]; . as $d | $p | at_or_under($d) | not)) and any(.now.added[]; .at == $at)
         then .ok = (.now | .saved += [{k: "all", at: $at, by: "patch", id: $id, to: $f}] | .added = []) | .no = (.now | .added = []) | meet
-        elif any($c.Redirs[]?; file_write_redir) then change(drop_writes)
+        elif any($c.Redirs[]?; file_write_redir) then
+          .now as $n2 | ([$c.Redirs[]? | select(file_write_redir) | .Word | paths($n2) // ["*"] | .[]]) as $wp
+          | change(drop_writes | .wrote = union(.wrote; $wp))
         else . end
-    elif $g.sub == "diff" and any($c.Redirs[]?; file_write_redir) then change(drop_writes)
+    elif $g.sub == "diff" and any($c.Redirs[]?; file_write_redir) then
+      .now as $n2 | ([$c.Redirs[]? | select(file_write_redir) | .Word | paths($n2) // ["*"] | .[]]) as $wp
+      | change(drop_writes | .wrote = union(.wrote; $wp))
     elif ($g.elsewhere | not) and ($g.sub == "init" or $g.sub == "clone" or ($g.sub == "worktree" and ($a[0] // {} | text | IN("add", "move", "remove")))) then
       .now as $now | (if $g.sub == "worktree" then $a[0] | text else $g.sub end) as $verb
       | (if $g.sub == "worktree" then $a[1:] else $a end
@@ -224,7 +228,11 @@ def target_of($now): . as $a
 
 def stmt($s):
 def stmts($l): reduce $l[]? as $s (.; stmt($s));
-def isolated(f): .now as $s | .exits as $x | .exits = null | f | join(.now; .exits) as $e | .exits = $x | (.ok |= shell_of($s)) | (.no |= shell_of($s)) | (.no = join(.no; $e | shell_of($s))) | meet;
+def isolated(f): .now as $s | .exits_ok as $xo | .exits_no as $xn | .exits_ok = null | .exits_no = null
+  | f | .exits_ok as $eo | .exits_no as $en | .exits_ok = $xo | .exits_no = $xn
+  | (.ok = join(.ok | shell_of($s); $eo | shell_of($s)))
+  | (.no = join(.no | shell_of($s); $en | shell_of($s)))
+  | meet;
 def substitutions: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | substitutions else empty end;
 def inner($x): reduce ([$x | substitutions][]) as $c (.; isolated(settled(.now) | stmts($c.Stmts)));
 def again(f): def go($i): .now as $a | f | (.now = join($a; .now)) | if .now == $a then . elif $i == 0 then change(.d = null) | f | change(.d = null) else go($i - 1) end; .now as $a | go(4) | settled(.now);
@@ -258,7 +266,11 @@ def run($c; $a):
       | stmt($body) | .now = join(.now; .returns) | settled(.now) | .pos = $pos | .returns = $ret | .depth -= 1
     elif ($w[0] | static) and .fn[$name] != null then change(.d = null | .index = ["*"] | .ign_index = ["*"])
     elif $name | IN("cd", "chdir", "pushd", "popd") then folder_change($c; $w)
-    elif $name == "exit" then .exits = join(.exits; .now) | settled(null)
+    elif $name == "exit" then
+      if ($r | length) == 1 and ($r[0] | static) and ($r[0] | text | test("^[0-9]+$")) then
+        if (($r[0] | text | tonumber) % 256) == 0 then .exits_ok = join(.exits_ok; .now) | settled(null)
+        else .exits_no = join(.exits_no; .now) | settled(null) end
+      else .exits_ok = join(.exits_ok; .now) | .exits_no = join(.exits_no; .now) | settled(null) end
     elif $name == "return" then .returns = join(.returns; .now) | settled(null)
     elif $name | IN("break", "continue") then .breaks = join(.breaks; .now) | settled(null)
     elif $name | IN("source", ".") then change(drop_writes | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
@@ -318,11 +330,18 @@ def listed_names($c): pipeline($c) as $p | ($p[0].Cmd.Args // []) as $g
   and all($p[1:][]; .Cmd.Type? == "CallExpr" and (.Cmd.Args | keeps_whole_names) and all(.Redirs[]?; .Op | IN(">", ">|", ">&")))
   and any($p[1:][]; .Cmd.Args[0] | base_name == "grep");
 def written($s): .now as $now
-  | ($s.Cmd.Type? == "CallExpr" and ((($s.Cmd.Args // []) | unwrapped($now)) as $uw | ($uw[0] // {} | base_name) == "git" and (($uw | git_call($now)).sub == "diff"))) as $is_git_diff
   | reduce ($s.Redirs[]? | select(file_write_redir) | .Word) as $t (.;
       ask_words([$t]) | ($t | paths($now)) as $p
-      | change(drop_patch($p // ["*"]) | (if $is_git_diff then . else drop_writes end)
+      | change(drop_patch($p // ["*"])
         | reduce ($p // ["*"])[] as $x (.; .lists[$x] = "other" | if $x | test("/\\.git(/|$)") then .env = union(.env; ["?"]) else . end)));
+def written_after($s): .now as $now
+  | (if $s.Cmd.Type? == "CallExpr" then ((($s.Cmd.Args // []) | unwrapped($now)) as $uw | if ($uw[0] // {} | base_name) == "git" then ($uw | git_call($now)).sub else "" end) else "" end) as $gsub
+  | reduce ($s.Redirs[]? | select(file_write_redir) | .Word) as $t (.;
+      ($t | paths($now)) as $p
+      | if $gsub == "diff" then .
+        else (.ok |= (if . == null then null else drop_writes | if $gsub | IN("show", "cat-file") then . else .wrote = union(.wrote; $p // ["*"]) end end))
+          | (.no |= (if . == null then null else drop_writes | if $gsub | IN("show", "cat-file") then . else .wrote = union(.wrote; $p // ["*"]) end end))
+          | meet end);
 
 def cmd($c; $s):
   ($c.Type? // "") as $t
@@ -352,11 +371,11 @@ def cmd($c; $s):
     else change(.d = null | .index = ["*"] | .ign_index = ["*"]) end;
 
   inner($s.Redirs) | written($s)
-  | if $s.Background or $s.Coprocess then .now as $before | isolated(cmd($s.Cmd; $s))
+  | if $s.Background or $s.Coprocess then .now as $before | isolated(cmd($s.Cmd; $s)) | written_after($s)
       | change(.saved = $before.saved | .added = [] | .made = $before.made | .fresh = $before.fresh)
-    else cmd($s.Cmd; $s) | if $s.Negated then .ok as $ok | .ok = .no | .no = $ok else . end end;
+    else cmd($s.Cmd; $s) | written_after($s) | if $s.Negated then .ok as $ok | .ok = .no | .no = $ok else . end end;
 
-{now: $start, ok: null, no: null, exits: null, returns: null, breaks: null, fn: {}, pos: null, depth: 0, n: 0, events: [], visited: {}, ask: {values: {}, folders: {}}}
+{now: $start, ok: null, no: null, exits_ok: null, exits_no: null, returns: null, breaks: null, fn: {}, pos: null, depth: 0, n: 0, events: [], visited: {}, ask: {values: {}, folders: {}}}
 | reduce $file.Stmts[]? as $s (.; stmt($s))
 | .visited as $visited
 | {

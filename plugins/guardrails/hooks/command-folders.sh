@@ -22,7 +22,7 @@ folders::left_to() {
 
 folders::start_to() {
   printf -v "$1" '%s' "$(folders::jq -nc '$ARGS.positional as $d | {d: $d, old: null, id: 0, saved: [], added: [], made: [], fresh: [], repos: [], gone: [],
-    index: [], ign_index: [], committed: [], head: [], moves: [], applied: [], env: [], refs: false, fetched: false, lists: {}}' --args "$2")"
+    index: [], ign_index: [], committed: [], wrote: [], head: [], moves: [], applied: [], env: [], refs: false, new_ref: false, fetched: false, lists: {}}' --args "$2")"
 }
 
 folders::text_to() {
