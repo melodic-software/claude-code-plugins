@@ -98,10 +98,10 @@ fi
   GITHUB_EVENT_NAME="pull_request" FAIL_CHECK=1 bash "$SCRIPT" >/dev/null 2>&1
 )
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "full check propagates failure"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "full check propagates failure" "rc=$rc"
+else
+  ok "full check propagates failure"
 fi
 
 rm -f "$TMP/args.txt"

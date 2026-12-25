@@ -152,7 +152,7 @@ maintenance, and a sample reads as a choice the skill made for the consumer. A s
 rule in ecosystem-agnostic terms and resolves the specifics at run time: from the consumer
 repository's and organization's own rules, conventions and agent instructions, which override or
 enrich the skill, and with `/discovery:research` for the current idiomatic form when the repository
-does not settle it. The order is the [ecosystem-resolution contract](contracts/ecosystem-resolution/README.md)
+does not settle it. The order is the [ecosystem-resolution contract](../lib/references/ecosystem-resolution-overview.md)
 and the skill standard's
 `/playbooks:skill-authoring`'s "Stack-specific tools" criterion;
 this rule restates neither. Detail that must persist between runs goes into the consumer's
@@ -162,7 +162,7 @@ control skill (the skill standard's "Config before a generated skill"). Three th
 
 - a tool name the skill's own behavior depends on detecting, such as a manifest, lockfile or
   config file it looks for;
-- the [kept classes](contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem) in the
+- the [kept classes](../lib/references/ecosystem-resolution-overview.md#what-may-name-an-ecosystem) in the
   ecosystem-resolution contract, such as executed adapters and security and safety floors;
 - links to the platform a skill runs on or the provider behind its adapter, which
   [skills and agents review rules](review/skills-and-agents.md) requires.
@@ -449,10 +449,10 @@ as defaults. This governs every plugin and every convention, not one class. Two 
 builds on one of the consumer's languages, frameworks, tools, libraries or commands. It takes no
 lane-1 default, however safe one looks: when the consumer's choice does not resolve, the skill
 reports it unresolved and skips the step. The named exceptions are the ecosystem-resolution
-contract's [kept classes](contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem).
+contract's [kept classes](../lib/references/ecosystem-resolution-overview.md#what-may-name-an-ecosystem).
 
 Lane 2's discovery for a consumer-tool port is the
-[ecosystem-resolution contract](contracts/ecosystem-resolution/README.md): read the record, then
+[ecosystem-resolution contract](../lib/references/ecosystem-resolution-overview.md): read the record, then
 what the repository states, then what its files imply, then ask when a person is present.
 
 A bare lane-1 hardcode in a skill declared agnostic is a defect, mechanically caught rather than
@@ -529,7 +529,7 @@ documented hand-edit, migrates to `userConfig` with the schema used honestly:
   a secret; and
 - `claude plugin install --config` documented in the plugin's setup skill for headless use,
   following the short form in the
-  [plugin-reconfiguration convention](contracts/plugin-reconfiguration/README.md), which owns
+  [plugin-reconfiguration convention](../lib/references/plugin-reconfiguration.md), which owns
   the rerun behavior, its caveats, and the verified-version record; and
 - for any `sensitive: true` option, the plugin's README documents `/plugin configure
   <plugin>@<marketplace>` as the rotation/clear path (see
@@ -939,25 +939,25 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Cross-plugin shared-source clusters | `scripts/cross-plugin-source-registry.txt` |
 | Config cascade: consumer-config layering, precedence, personal override naming, and expression form | [`lib/references/config-cascade.md`](../lib/references/config-cascade.md) |
 | Worktree placement root (`worktreeroot.path` git config vendor section) | [`plugins/source-control/reference/worktree-root-convention.md`](../plugins/source-control/reference/worktree-root-convention.md) |
-| Plugin reconfiguration: native `/plugin configure` and headless `--config` routes, plus the verified-version record | [`docs/contracts/plugin-reconfiguration/`](contracts/plugin-reconfiguration/README.md) |
+| Plugin reconfiguration: native `/plugin configure` and headless `--config` routes, plus the verified-version record | [`lib/references/plugin-reconfiguration.md`](../lib/references/plugin-reconfiguration.md) |
 | Commit-convention enforcement boundary | `lib/resolve-convention-pattern.sh` (POSIX ERE enforcement resolver) |
 | PR-body required-sections convention | `plugins/source-control/reference/config-resolution.md` and `plugins/source-control/hooks/pr-linkage-validator.sh` |
 | Ecosystem command resolution | [`lib/references/ecosystem-commands.md`](../lib/references/ecosystem-commands.md) |
-| Ecosystem resolution: how a skill finds the consumer's language, framework, tool and library choices, run kinds, the record table and carriers | [`docs/contracts/ecosystem-resolution/`](contracts/ecosystem-resolution/README.md); carrier plugins hold generated copies of its generic text |
+| Ecosystem resolution: how a skill finds the consumer's language, framework, tool and library choices, run kinds, the record table and carriers | [`lib/references/ecosystem-resolution-overview.md`](../lib/references/ecosystem-resolution-overview.md); carrier plugins hold generated copies of its generic text |
 | Hook telemetry | [`lib/references/hook-telemetry.md`](../lib/references/hook-telemetry.md) |
 | Hook observability (status/failure surfaces) | [`lib/references/hook-observability.md`](../lib/references/hook-observability.md) |
-| Hook precision (false-positive discipline) | [`docs/contracts/hook-precision/`](contracts/hook-precision/README.md) |
+| Hook precision (false-positive discipline) | [`lib/references/hook-precision.md`](../lib/references/hook-precision.md) |
 | Hook config delivery (userConfig→hook channel matrix) | [`lib/references/hook-config-delivery.md`](../lib/references/hook-config-delivery.md) |
 | Hook enablement: an on/off setting for every hook | `lib/hook-enabled.{sh,mjs}`, `lib/mod-hook-enabled.ts`, `scripts/list-hook-enablement-gaps.sh`, and `scripts/plugin-contracts/hook-enablement-and-keying.mjs` |
 | Permission-rule hygiene | [`lib/references/permission-rule-hygiene.md`](../lib/references/permission-rule-hygiene.md) |
 | Plugin-data report keying, retention, and overwrite | `lib/state-key.sh` and `scripts/plugin-contracts/hook-enablement-and-keying.mjs` |
 | On-demand dependencies (pinned lockfile, `npm ci` into the plugin data directory, no vendored bundles) | [`lib/references/on-demand-dependencies.md`](../lib/references/on-demand-dependencies.md) |
 | Prerequisites: the `prerequisites.json` schema, the `lib/prerequisites.mjs` checker, and the undeclared-tool gate | [`lib/references/prerequisites.md`](../lib/references/prerequisites.md) |
-| Repository standards index | [`docs/contracts/standards/`](contracts/standards/README.md) |
-| Enforcement ladder: the rung order, each reader's selection rule, and where boundary rules live | [`docs/contracts/enforcement-ladder/`](contracts/enforcement-ladder/README.md), with generated plugin copies |
-| PR scope budget for agent-authored improvement PRs | [`docs/contracts/pr-scope-budget/`](contracts/pr-scope-budget/README.md) |
-| Target scope: one target by default, several repositories on request, per-repository writes | [`docs/contracts/target-scope/`](contracts/target-scope/README.md), with generated plugin copies |
-| Type discipline: the type rules design, implementation and review apply | [`docs/contracts/type-discipline/`](contracts/type-discipline/README.md), with generated plugin copies |
+| Repository standards index | [`lib/references/standards.md`](../lib/references/standards.md) |
+| Enforcement ladder: the rung order, each reader's selection rule, and where boundary rules live | [`lib/references/enforcement-ladder.md`](../lib/references/enforcement-ladder.md), with generated plugin copies |
+| PR scope budget for agent-authored improvement PRs | [`lib/references/pr-scope-budget.md`](../lib/references/pr-scope-budget.md) |
+| Target scope: one target by default, several repositories on request, per-repository writes | [`lib/references/target-scope.md`](../lib/references/target-scope.md), with generated plugin copies |
+| Type discipline: the type rules design, implementation and review apply | [`lib/references/type-discipline.md`](../lib/references/type-discipline.md), with generated plugin copies |
 | Skill layout contract and evals schema | `skill-quality` plugin (contract gate + bundled schema) |
 | Review severity vocabulary | `review` plugin (`context/severity.md`) |
 | Dynamic-context (`!`) precompute: when to inject, fallback binding, `shell:` declaration | `/playbooks:skill-authoring`, which owns and states the precompute contract |
@@ -967,22 +967,22 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Plugin names and `userConfig` option text (titles, descriptions, types) | `scripts/plugin-contracts/option-naming.mjs` and [`schemas/plugin-option-naming/shared-options.json`](../schemas/plugin-option-naming/shared-options.json) |
 | Seam phrasing (presence-gated fallbacks), and references to Claude Code's own surfaces | [`lib/references/seam-phrasing.md`](../lib/references/seam-phrasing.md) |
 | Routing as data: route rows, detection by name, team routing layer, degradation | [`lib/references/routing-as-data.md`](../lib/references/routing-as-data.md) |
-| Loop-lane topology, escalation, capability tiers, loop invariants | [`docs/contracts/loop-lane/`](contracts/loop-lane/README.md) |
+| Loop-lane topology, escalation, capability tiers, loop invariants | [`lib/references/loop-lane/README.md`](../lib/references/loop-lane/README.md) |
 | PR pipeline: stages, CI lane boundaries, activity contract, merge rungs, config schema | [`lib/references/pr-pipeline.md`](../lib/references/pr-pipeline.md) |
 | Execution target: which host runs each local-lane stage, the cloud launch rule, the stage-start probe and fallback | [`lib/references/execution-target.md`](../lib/references/execution-target.md) |
 | Workspace environment: the `setup`, `up`, `info` and `down` commands a consumer declares per worktree, read from the default branch | [`lib/references/workspace-environment.md`](../lib/references/workspace-environment.md) |
 | Finding suppression (deliberately-kept audit findings) | [`lib/references/finding-suppression.md`](../lib/references/finding-suppression.md) |
 | Liveness assertion (false-green / healthy-while-dead surfaces) | [`lib/references/liveness-assertion.md`](../lib/references/liveness-assertion.md) |
-| Detector findings (non-fanout producers reaching the apply relay) | [`docs/contracts/detector-findings/`](contracts/detector-findings/README.md) |
+| Detector findings (non-fanout producers reaching the apply relay) | [`lib/references/detector-findings.md`](../lib/references/detector-findings.md) |
 | Candidate handoff: read-only `--repo`/`--json`/`--unattended` flags, the `candidate-handoff/v1` stdout envelope, Stage 1 purity, adoption by direct emission or lossless mapping | [`lib/references/candidate-handoff.md`](../lib/references/candidate-handoff.md) |
 | Fresh-eyes declaration pattern contract | `/skill-quality:check`, which owns and enforces the declaration spec |
 | How to read an upstream page, and what an absence claim needs | [`docs/official-docs.md`](official-docs.md#reading-a-page) |
 | Windows path emission across the Git Bash → native boundary | [`lib/references/windows-path-emit.md`](../lib/references/windows-path-emit.md) |
-| Pre-PR step order (where outcome verification sits) | [`docs/contracts/pre-pr-ordering/`](contracts/pre-pr-ordering/README.md) |
-| Mod authoring: pointers at the upstream mods pages, mod versus settings hook, packaging, version floor, facts upstream does not state | [`docs/contracts/mod-authoring/`](contracts/mod-authoring/README.md) |
+| Pre-PR step order (where outcome verification sits) | [`lib/references/pre-pr-ordering.md`](../lib/references/pre-pr-ordering.md) |
+| Mod authoring: pointers at the upstream mods pages, mod versus settings hook, packaging, version floor, facts upstream does not state | [`lib/references/mod-authoring.md`](../lib/references/mod-authoring.md) |
 | Always-on hook cost ceiling | [`lib/references/hook-budget.md`](../lib/references/hook-budget.md) |
 | Untrusted-content framing contract | [`lib/references/untrusted-content.md`](../lib/references/untrusted-content.md) |
-| Running reviewed code: the two consent forms, the unattended test, the downstream-probe exclusion, evidence labels and the refute-gate prompt | [`docs/contracts/run-reviewed-code/`](contracts/run-reviewed-code/README.md), with generated copies in the bugs and review plugins |
+| Running reviewed code: the two consent forms, the unattended test, the downstream-probe exclusion, evidence labels and the refute-gate prompt | [`lib/references/run-reviewed-code.md`](../lib/references/run-reviewed-code.md), with generated copies in the bugs and review plugins |
 | Record bundle: a markdown record with its diagrams and media, views kept outside | [`lib/references/record-bundle.md`](../lib/references/record-bundle.md) |
 | Reply affordance on decision-collecting artifacts | [`lib/references/rendered-views.md`](../lib/references/rendered-views.md#reply-affordance-rule) |
 | Export button on interactive HTML artifacts | [`lib/references/rendered-views.md`](../lib/references/rendered-views.md#export-button-rule) |
@@ -1134,7 +1134,7 @@ Two further axes, neither implied by the rubric above:
 
 | Question about a hook | Answer |
 |---|---|
-| Does it fire by default? | A default-on guard earns its place by measured precision, and loses it to observed false positives with no true positive; after it ships, [hook precision](contracts/hook-precision/README.md) turns each false positive into a stay-quiet test |
+| Does it fire by default? | A default-on guard earns its place by measured precision, and loses it to observed false positives with no true positive; after it ships, [hook precision](../lib/references/hook-precision.md) turns each false positive into a stay-quiet test |
 | May a `PreToolUse` hook silently rewrite tool input? | No: a `PreToolUse` hook denies or asks and never pairs `allow` with `updatedInput` (only `"ask"` may carry `updatedInput`, except the owner-approved narrow correction with no decision in `block-foreground-wait` and `block-pr-poller`) |
 | Does it belong in this plugin, or its own? | Class A (the hooks are the plugin: removing them leaves a shell) and Class B (the hook is the feature mechanism: a split severs the feature from its implementation) never split; only Class C (hooks adjunct to a skill surface) is a candidate, and a candidate still argues its own case against a second plugin to install and keep in step. The per-hook `<name>_enabled` switches already let a consumer keep a Class C plugin's skills without its hooks. The case for a split: hooks run only while the whole plugin is enabled, so a hook wanted in every session brings every skill listing with it. Split only when neither the hooks nor the skills need the other. The hooks go to `<name>-hooks`, and the skill plugin keeps its name, because that name prefixes every skill command. Neither lists the other in `dependencies`: a disabled dependency stops its dependent loading, which would couple the two again |
 
@@ -1539,7 +1539,7 @@ same depth on two models):
   page's levels for the current models no longer stand in for that measure: they ask for a gain
   measured on your own evals before stepping above `high`, or for an effort sweep on them (read
   2026-11-21). The `code-xhigh` profile in
-  [`pr-pipeline.yaml`](conventions/pr-pipeline.yaml) predates this rule and holds until its effort
+  [`pr-pipeline.yaml`](../config/pr-pipeline.yaml) predates this rule and holds until its effort
   evidence is measured. We check a pinned
   lane's runs for a level set too high or too low (Pointer: when choosing or reviewing a lane's
   level, fetch

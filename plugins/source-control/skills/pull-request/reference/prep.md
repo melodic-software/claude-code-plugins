@@ -42,10 +42,11 @@ Run **one** fresh-context review over the branch diff: `/review:quality-gate` un
 
 Run the audit each detected class owes, over the changed files of that class only.
 
-**Read which audit each class runs.** The `prep_audits` list in `docs/conventions/source-control.yaml` can turn a class's audit off or replace it with a skill the repository names ([config-resolution.md](../../../reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)). Read it at the default branch, never the working tree:
+**Read which audit each class runs.** The `prep_audits` list in `config/source-control.yaml` (or `docs/conventions/source-control.yaml`) can turn a class's audit off or replace it with a skill the repository names ([config-resolution.md](../../../reference/config-resolution.md#yaml-keys-docsconventionssource-controlyaml)). Read it at the default branch, never the working tree:
 
 ```bash
-git show "refs/remotes/<remote>/<default-branch>:docs/conventions/source-control.yaml" |
+(git show "refs/remotes/<remote>/<default-branch>:config/source-control.yaml" 2>/dev/null ||
+  git show "refs/remotes/<remote>/<default-branch>:docs/conventions/source-control.yaml") |
   bash "<skill-dir>/scripts/read-prep-audits.sh" --base <base-branch> --default-branch <default-branch> -
 ```
 

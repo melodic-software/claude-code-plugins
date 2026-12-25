@@ -1,5 +1,4 @@
-const VTT_TIMESTAMP_RANGE =
-  /(\d{2}:\d{2}:\d{2}\.\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}\.\d{3})/;
+const VTT_TIMESTAMP_RANGE = /(\d{2}:\d{2}:\d{2}\.\d{3})\s*-->\s*(\d{2}:\d{2}:\d{2}\.\d{3})/;
 const WHITESPACE_RUN = /\s+/g;
 const SENTENCE_ENDING = /[.?!]$/;
 const MIN_CUE_JOIN_OVERLAP_WORDS = 3;
@@ -64,11 +63,7 @@ export function parseVttSegment(vttText, { keepLines = false } = {}) {
       const endSec = vttTimestampToSeconds(match[2]);
       const textLines = [];
       i++;
-      while (
-        i < lines.length &&
-        lines[i].trim() !== "" &&
-        !lines[i].includes("-->")
-      ) {
+      while (i < lines.length && lines[i].trim() !== "" && !lines[i].includes("-->")) {
         const cleaned = stripVttInlineTags(lines[i].trim());
         if (cleaned && cleaned !== textLines[textLines.length - 1]) {
           textLines.push(cleaned);
@@ -92,10 +87,7 @@ export function deduplicateCues(cues) {
 
   for (const cue of cues) {
     const roundedStart = Math.round(cue.startSec * 10) / 10;
-    const normalizedText = cue.text
-      .toLowerCase()
-      .replace(WHITESPACE_RUN, " ")
-      .trim();
+    const normalizedText = cue.text.toLowerCase().replace(WHITESPACE_RUN, " ").trim();
     const key = `${roundedStart}|${normalizedText}`;
 
     if (!seen.has(key)) {
@@ -114,11 +106,7 @@ function splitWords(text) {
 export function overlapWordCount(previous, next) {
   const prevWords = splitWords(previous);
   const nextWords = splitWords(next);
-  const maxOverlap = Math.min(
-    prevWords.length,
-    nextWords.length,
-    MAX_CUE_JOIN_OVERLAP_WORDS,
-  );
+  const maxOverlap = Math.min(prevWords.length, nextWords.length, MAX_CUE_JOIN_OVERLAP_WORDS);
 
   for (let len = maxOverlap; len >= MIN_CUE_JOIN_OVERLAP_WORDS; len--) {
     const suffix = prevWords.slice(-len).join(" ").toLowerCase();
@@ -153,9 +141,7 @@ export function formatTranscript(cues) {
   let previousCueText = "";
 
   const closeParagraph = () => {
-    paragraphs.push(
-      `[${formatTimestamp(paragraphStart)}] ${currentParagraphText}`,
-    );
+    paragraphs.push(`[${formatTimestamp(paragraphStart)}] ${currentParagraphText}`);
     currentParagraphText = "";
     cuesInParagraph = 0;
   };

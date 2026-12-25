@@ -2,36 +2,90 @@
 "use strict";
 const { loadPlaywright, suite, recorder, until, joinAs } = require("./browser_harness");
 
-const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
+const q = (id, text) => ({
+  id,
+  text,
+  alternatives: [],
+  dependsOn: [],
+  purpose: "decide",
+  format: { kind: "text" },
+});
 const NEW = "https://moved.example";
 
 async function main() {
   const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_move.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
+  if (!pw) {
+    console.log("SKIP: ui_move.js needs playwright-core (npm ci, or playwright-cli on PATH)");
+    return 0;
+  }
   let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_move"), { ok } = s, rec = recorder(browser);
+  try {
+    browser = await pw.chromium.launch();
+  } catch (e) {
+    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
+    return 0;
+  }
+  const s = suite("ui_move"),
+    { ok } = s,
+    rec = recorder(browser);
   try {
     const A = await s.start("move");
-    s.apply(A.dir, [{ op: "set-title", title: "Offsite" }, { op: "open-round", questions: [q("Q1", "Where should we go?")] }]);
+    s.apply(A.dir, [
+      { op: "set-title", title: "Offsite" },
+      { op: "open-round", questions: [q("Q1", "Where should we go?")] },
+    ]);
     const stage = async (page, to, { arrive = true } = {}) => {
       const hits = [];
-      await page.context().route(`${NEW}/**`, r => { hits.push(r.request().url()); return arrive ? r.fulfill({ status: 200, contentType: "text/html", body: "<!doctype html><title>moved</title>" }) : r.abort(); });
-      await page.route(/\/api\/state/, r => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ moved: to }) }));
+      await page.context().route(`${NEW}/**`, (r) => {
+        hits.push(r.request().url());
+        return arrive
+          ? r.fulfill({
+              status: 200,
+              contentType: "text/html",
+              body: "<!doctype html><title>moved</title>",
+            })
+          : r.abort();
+      });
+      await page.route(/\/api\/state/, (r) =>
+        r.fulfill({
+          status: 200,
+          contentType: "application/json",
+          body: JSON.stringify({ moved: to }),
+        }),
+      );
       return hits;
     };
-    const stays = async page => { const at = page.url(); await page.waitForTimeout(4000); return page.url() === at; };
-    const notice = page => until(page, () => !document.querySelector(".vf-banner").hidden
-      && /moved to a new address.*stops working in about 10 minutes/.test(document.querySelector(".vf-banner-txt").textContent), null, 10000);
+    const stays = async (page) => {
+      const at = page.url();
+      await page.waitForTimeout(4000);
+      return page.url() === at;
+    };
+    const notice = (page) =>
+      until(
+        page,
+        () =>
+          !document.querySelector(".vf-banner").hidden &&
+          /moved to a new address.*stops working in about 10 minutes/.test(
+            document.querySelector(".vf-banner-txt").textContent,
+          ),
+        null,
+        10000,
+      );
 
     const ann = await rec.open(A.localUrl);
     await joinAs(ann, "Ann");
     const secret = await ann.evaluate(() => localStorage.getItem("secret"));
     await stage(ann, NEW);
-    ok("a guest's page with no unsent text moves to the new https address with its secret as a personal link",
-      await until(ann, u => location.href === u, `${NEW}/#me=${secret}`, 10000), ann.url());
+    ok(
+      "a guest's page with no unsent text moves to the new https address with its secret as a personal link",
+      await until(ann, (u) => location.href === u, `${NEW}/#me=${secret}`, 10000),
+      ann.url(),
+    );
 
-    for (const [name, field, text, chat] of [["Ed", "#vf-answer", "Somewhere with a lake."], ["Flo", ".vf-minput", "An unsent chat line", true]]) {
+    for (const [name, field, text, chat] of [
+      ["Ed", "#vf-answer", "Somewhere with a lake."],
+      ["Flo", ".vf-minput", "An unsent chat line", true],
+    ]) {
       const p = await rec.open(A.localUrl);
       await joinAs(p, name);
       const key = await p.evaluate(() => localStorage.getItem("secret"));
@@ -39,10 +93,17 @@ async function main() {
       await p.fill(field, text);
       if (chat) await p.click(".vf-chat-head .vf-icon-btn");
       await stage(p, NEW);
-      ok(`a guest with unsent text in ${field} is told the session moved and stays`, (await notice(p)) && (await stays(p)), p.url());
+      ok(
+        `a guest with unsent text in ${field} is told the session moved and stays`,
+        (await notice(p)) && (await stays(p)),
+        p.url(),
+      );
       await p.getByRole("button", { name: "Go to the new address" }).click();
-      ok(`pressing Go to the new address moves the guest with ${field} text, with its secret`,
-        await until(p, u => location.href === u, `${NEW}/#me=${key}`, 10000), p.url());
+      ok(
+        `pressing Go to the new address moves the guest with ${field} text, with its secret`,
+        await until(p, (u) => location.href === u, `${NEW}/#me=${key}`, 10000),
+        p.url(),
+      );
     }
 
     const bo = await rec.open(A.localUrl);
@@ -64,16 +125,38 @@ async function main() {
     await joinAs(di, "Di");
     const hits = await stage(di, NEW, { arrive: false });
     await di.waitForTimeout(5000);
-    ok("a move is tried once, however many polls say moved", hits.length === 1, JSON.stringify(hits));
+    ok(
+      "a move is tried once, however many polls say moved",
+      hits.length === 1,
+      JSON.stringify(hits),
+    );
 
     const newcomer = await rec.open(`${A.localUrl}#join=k3y`);
     await stage(newcomer, NEW);
-    ok("someone who has not joined moves with the invite key only",
-      await until(newcomer, u => location.href === u, `${NEW}/#join=k3y`, 10000), newcomer.url());
+    ok(
+      "someone who has not joined moves with the invite key only",
+      await until(newcomer, (u) => location.href === u, `${NEW}/#join=k3y`, 10000),
+      newcomer.url(),
+    );
   } catch (e) {
-    ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));
-  } finally { await browser.close(); }
+    ok(
+      "the suite ran to the end",
+      false,
+      String(e.stack || e)
+        .split("\n")
+        .slice(0, 3)
+        .join(" "),
+    );
+  } finally {
+    await browser.close();
+  }
   return s.finish();
 }
 
-main().then(code => process.exit(code), e => { console.error(e); process.exit(1); });
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

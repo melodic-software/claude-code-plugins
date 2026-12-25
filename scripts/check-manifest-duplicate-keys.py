@@ -95,7 +95,7 @@ def main(argv: list[str] | None = None) -> int:
         if duplicates:
             failed = True
             keys = ", ".join(repr(key) for key in duplicates)
-            plural = "s" if len(duplicates) != 1 else ""
+            plural = "" if len(duplicates) == 1 else "s"
             print(
                 f"DUPLICATE KEY{plural}: {_display(path)} defines {keys} more "
                 "than once in the same JSON object. JSON Schema validation "

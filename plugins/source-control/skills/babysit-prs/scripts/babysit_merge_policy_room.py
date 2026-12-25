@@ -159,7 +159,7 @@ def settle_shared(
     repo: str, shared: SharedPostMerge, **kwargs: Any
 ) -> tuple[SharedPostMerge | None, str | None]:
     opts = _SettleSharedOptions(**kwargs)
-    note = opts.outcome if opts.outcome is not None else {}
+    note = {} if opts.outcome is None else opts.outcome
     note.update(answer="refused", reason=None, moved=None)
     unusable = (
         _shared.shared_refusal(

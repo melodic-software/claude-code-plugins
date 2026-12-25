@@ -9,28 +9,55 @@ export const rules = [
     test(row, { bundled, installed }) {
       const rule = this.name;
       const id = JSON.stringify(row.id);
-      if (bundled.some((b) => b.id === row.id)) return result(rule, true, `id ${id} matches a bundled row`);
-      if (installed === null) return result(rule, false, `id ${id} matches no bundled row, and the installed list is unavailable to check it against`);
+      if (bundled.some((b) => b.id === row.id))
+        return result(rule, true, `id ${id} matches a bundled row`);
+      if (installed === null)
+        return result(
+          rule,
+          false,
+          `id ${id} matches no bundled row, and the installed list is unavailable to check it against`,
+        );
       const ownName = ["plugin", "skill"].includes(row.kind) && idName(row) === nameOf(row.detect);
-      if (ownName && installed.includes(row.id)) return result(rule, true, `id ${id} is an installed ${row.kind}`);
-      return result(rule, false, `id ${id} matches no bundled row and no installed plugin or skill`);
+      if (ownName && installed.includes(row.id))
+        return result(rule, true, `id ${id} is an installed ${row.kind}`);
+      return result(
+        rule,
+        false,
+        `id ${id} matches no bundled row and no installed plugin or skill`,
+      );
     },
   },
   {
     name: "no-new-tool-rows",
     test(row, { bundled }) {
       const base = bundled.find((b) => b.job === row.job && b.id === row.id);
-      if (row.kind === "tool" && base?.kind !== "tool") return result(this.name, false, `a team file may not add a kind: tool row (${row.job} ${JSON.stringify(row.id)})`);
+      if (row.kind === "tool" && base?.kind !== "tool")
+        return result(
+          this.name,
+          false,
+          `a team file may not add a kind: tool row (${row.job} ${JSON.stringify(row.id)})`,
+        );
       return result(this.name, true, "not a new tool row");
     },
   },
   {
     name: "bundled-id-keeps-kind-detect-account",
     test(row, { bundled }) {
-      const base = bundled.find((b) => b.job === row.job && b.id === row.id) ?? bundled.find((b) => b.id === row.id);
+      const base =
+        bundled.find((b) => b.job === row.job && b.id === row.id) ??
+        bundled.find((b) => b.id === row.id);
       const changed = base ? ["kind", "detect", "account"].filter((k) => row[k] !== base[k]) : [];
-      if (changed.length) return result(this.name, false, `a team row may not change ${changed.join(", ")} of bundled id ${JSON.stringify(row.id)}`);
-      return result(this.name, true, base ? "kind, detect and account match the bundled row" : "no bundled row has this id");
+      if (changed.length)
+        return result(
+          this.name,
+          false,
+          `a team row may not change ${changed.join(", ")} of bundled id ${JSON.stringify(row.id)}`,
+        );
+      return result(
+        this.name,
+        true,
+        base ? "kind, detect and account match the bundled row" : "no bundled row has this id",
+      );
     },
   },
 ];

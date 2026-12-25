@@ -132,54 +132,28 @@ recovery_tracked_diff() {
   git -C "$wt" diff "$@" --binary --no-renames --ignore-submodules=all HEAD --
 }
 
-recovery_tracked_diff_bytes() {
-  local wt="$1" b1=0 b2=0
-  b1="$(recovery_tracked_diff "$wt" 2>/dev/null | wc -c | tr -d '[:space:]')" || b1=0
-  b2="$(recovery_tracked_diff "$wt" --cached 2>/dev/null | wc -c | tr -d '[:space:]')" || b2=0
-  printf '%s\n' "$((${b1:-0} + ${b2:-0}))"
-}
-
 recovery_bytes() {
-  local tmp bytes patch_bytes
-  tmp="$(mktemp)" || {
-    printf '0\n'
-    return 0
-  }
-  if recovery_list_files "$1" "$tmp" "${@:2}"; then
-    bytes="$( (cd -- "$1" && xargs -0 -r stat --printf '%s\n' --) <"$tmp" 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
-      awk '{ s += $1 } END { print s + 0 }')"
-  else
-    bytes=0
-  fi
-  rm -f -- "$tmp"
-  patch_bytes="$(recovery_tracked_diff_bytes "$1")"
-  printf '%s\n' "$((${bytes:-0} + ${patch_bytes:-0}))"
+  local wt="$1" snap="$2" bytes patch_bytes
+  bytes="$( (cd -- "$wt" && xargs -0 -r stat --printf '%s\n' --) <"$snap/list" 2>/dev/null | # portability-ok: GNU stat only; elsewhere the archive write fails as well
+    awk '{ s += $1 } END { print s + 0 }')"
+  patch_bytes="$(cat -- "$snap/TRACKED.patch" "$snap/INDEX.patch" | wc -c)"
+  printf '%s\n' "$((${bytes:-0} + patch_bytes))"
 }
 
 recovery_archive() {
-  local wt="$1" head="$2" branch="$3" archive="$4" tmp list n entries
+  local wt="$1" head="$2" branch="$3" archive="$4" tmp="$5" list="$5/list" n entries
   local -a meta=(MANIFEST.txt)
-  tmp="$(mktemp -d)" || return 1
-  list="$tmp/list"
-  if ! recovery_tracked_diff "$wt" >"$tmp/TRACKED.patch" 2>/dev/null ||
-    ! recovery_tracked_diff "$wt" --cached >"$tmp/INDEX.patch" 2>/dev/null; then
-    rm -rf -- "$tmp"
-    return 1
-  fi
   [[ -s "$tmp/TRACKED.patch" ]] && meta+=(TRACKED.patch)
   [[ -s "$tmp/INDEX.patch" ]] && meta+=(INDEX.patch)
-  if ! recovery_list_files "$wt" "$list" "${@:5}" ||
-    ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
-      (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
+  if ! { printf 'worktree\t%s\nhead\t%s\nbranch\t%s\n' "$wt" "$head" "$branch" &&
+    (cd -- "$wt" && xargs -0 -r stat --printf '%s\t%Z\t%n\n' --) <"$list"; } >"$tmp/MANIFEST.txt" 2>/dev/null || # portability-ok: GNU stat only; elsewhere the write fails and the worktree is kept
     ! tar -czf "$archive" -C "$tmp" "${meta[@]}" -C "$wt" --null -T "$list" 2>/dev/null ||
     ! gzip -t -- "$archive" 2>/dev/null; then
-    rm -rf -- "$tmp"
     rm -f -- "$archive"
     return 1
   fi
   n="$(tr -cd '\0' <"$list" | wc -c)"
   entries="$(tar -tzf "$archive" 2>/dev/null | awk '!/\/$/ { c++ } END { print c + 0 }')"
-  rm -rf -- "$tmp"
   ((entries == n + ${#meta[@]})) || {
     rm -f -- "$archive"
     return 1
@@ -212,24 +186,29 @@ recovery_within_limits() {
 recovery_publish() (
   umask 077
   local repo="$1" wt="$2" branch="$3" head="$4" dir="$5" ref="$6" tmp archive kib name b keep=()
-  local max_mib="$7" min_pct="$8" file="$9" common identity
+  local max_mib="$7" min_pct="$8" file="$9" common identity snap=""
   shift 9
   common="$(git -C "$repo" rev-parse --path-format=absolute --git-common-dir)" || return 1
   recovery_enter_dir "$dir" "$file" || return 1
   tmp="$(mktemp -d ./.recovery.XXXXXXXX)" || return 1
-  trap 'rm -rf -- "$tmp"' EXIT
+  trap 'rm -rf -- "$tmp" ${snap:+"$snap"}' EXIT
+  snap="$(mktemp -d)" || return 1
   archive="$tmp/archive.tar.gz"
   for name in "$@"; do
     for b in ${RECOVERY_BUILD_OUTPUT[@]+"${RECOVERY_BUILD_OUTPUT[@]}"}; do [[ "$name" == "$b" ]] && continue 2; done
     keep+=("$name")
   done
-  if ((${#keep[@]} < $# && $(recovery_bytes "$wt" ${keep[@]+"${keep[@]}"}) <= max_mib * 1048576)) &&
-    recovery_archive "$wt" "$head" "$branch" "$archive" ${keep[@]+"${keep[@]}"}; then
+  recovery_tracked_diff "$wt" >"$snap/TRACKED.patch" 2>/dev/null &&
+    recovery_tracked_diff "$wt" --cached >"$snap/INDEX.patch" 2>/dev/null || return 1
+  if ((${#keep[@]} < $#)) && recovery_list_files "$wt" "$snap/list" ${keep[@]+"${keep[@]}"} &&
+    (($(recovery_bytes "$wt" "$snap") <= max_mib * 1048576)) &&
+    recovery_archive "$wt" "$head" "$branch" "$archive" "$snap"; then
     kib="$(du -k -- "$archive" | cut -f1)"
     ((kib <= max_mib * 1024)) || rm -f -- "$archive"
   fi
   if [[ ! -e "$archive" ]]; then
-    recovery_archive "$wt" "$head" "$branch" "$archive" "$@" || return 1
+    recovery_list_files "$wt" "$snap/list" "$@" &&
+      recovery_archive "$wt" "$head" "$branch" "$archive" "$snap" || return 1
     kib="$(du -k -- "$archive" | cut -f1)"
   fi
   recovery_within_limits "$kib" "$max_mib" "$min_pct" || return 1

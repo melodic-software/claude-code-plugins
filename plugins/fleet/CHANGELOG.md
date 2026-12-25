@@ -3,6 +3,29 @@
 All notable changes to the `fleet` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.1] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/hook-enabled.mjs`.
+
+## [0.8.0] - 2026-12-25
+
+### Changed
+
+- The auto mode link carries the current title of the permission modes section it opens.
+
+- Use the shared bounded stdin reader (`lib/hook-stdin-bounded.mjs`) with explicit timeout kind, timeout length, and byte cap (`#23079`).
+
+### Removed
+
+- **Breaking:** `/fleet:reach` no longer starts a turn or session in a plugin profile, because the
+  `plugin-profiles` plugin is retired.
+
+### Fixed
+
+- `/fleet:reach` no longer says that `fleet-converge` runs without a prompt. Your permission mode decides that.
+
 ## [0.7.13] - 2026-12-24
 
 ### Removed

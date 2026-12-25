@@ -111,9 +111,9 @@ def _collect_eval_state(req: EvaluateRequest) -> EvalState:
     head = pr.get("headRefOid")
     head_sha = str(head) if head else None
     head_matches = (
-        None
-        if not req.expected_head
-        else bool(head and str(head).startswith(req.expected_head))
+        bool(head and str(head).startswith(req.expected_head))
+        if req.expected_head
+        else None
     )
     labels = [
         label.get("name")

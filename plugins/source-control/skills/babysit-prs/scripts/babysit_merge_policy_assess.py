@@ -87,7 +87,9 @@ def _read_promotion_and_eligibility(
     if state.dependabot_pr:
         promo = _shared.Promotion(None, "not-read-in-pr-merge-lane")
         eligible = (
-            _dependabot.dependabot_eligibility(
+            _eligibility.Eligibility(False, "dependabot-merge-off")
+            if state.config.dependabot_mode == "off"
+            else _dependabot.dependabot_eligibility(
                 state.repo,
                 state.number,
                 pr=state.pr,
@@ -95,8 +97,6 @@ def _read_promotion_and_eligibility(
                 hold_majors=state.config.dependabot_majors == "hold",
                 branch=state.default,
             )
-            if state.config.dependabot_mode != "off"
-            else _eligibility.Eligibility(False, "dependabot-merge-off")
         )
         state.details["dependabot"] = {
             "mode": state.config.dependabot_mode,
@@ -108,9 +108,9 @@ def _read_promotion_and_eligibility(
         promo = _shared.Promotion(None, "not-read-in-pr-merge-lane")
         return promo, _read_lane_eligibility(state), True
     promo = (
-        state.opts.promotion(state.demotion.newest_created)
-        if state.opts.promotion is not None
-        else _shared.Promotion(None, "promotion-unread")
+        _shared.Promotion(None, "promotion-unread")
+        if state.opts.promotion is None
+        else state.opts.promotion(state.demotion.newest_created)
     )
     eligible = _eligibility.eligibility(state.repo, state.number, **state.readers)
     return promo, eligible, promo.promoted(rung.rung)
@@ -193,7 +193,7 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
     promo, eligible, promoted = _read_promotion_and_eligibility(state, rung)
     state.details.update(
         promotion={
-            "cells": dict(promo.cells) if promo.cells is not None else None,
+            "cells": None if promo.cells is None else dict(promo.cells),
             "reason": promo.reason,
         },
         eligibility={

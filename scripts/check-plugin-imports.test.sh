@@ -142,7 +142,7 @@ pair "a glob held as data" "$A/a.py" 'PATHS = ("plugins/beta/lib/**", "../beta/l
 
 tree "$A/run" $'#!/usr/bin/env bash\nsource "$SCRIPT_DIR/../../beta/lib/x.sh"' "$A/notes" 'source "$SCRIPT_DIR/../../beta/lib/x.sh"'
 expect_crossing "an extensionless #! script is read" "$A/run:2" plugins/beta/lib/x.sh
-if [[ $ERR != *"$A/notes"* ]]; then ok "an extensionless file with no #! is not read"; else bad "an extensionless file with no #! is not read" "$ERR"; fi
+if [[ $ERR == *"$A/notes"* ]]; then bad "an extensionless file with no #! is not read" "$ERR"; else ok "an extensionless file with no #! is not read"; fi
 
 tree "$A/a.sh" "source \"\$SCRIPT_DIR/../lib/x.sh\"
 cat \"\$SCRIPT_DIR/${_up3}docs/x.md\"
@@ -162,7 +162,7 @@ expect_pass "a listed crossing passes"
 
 tree "$A/a.sh" "$crossing" "$A/b.sh" "$crossing" scripts/plugin-imports-exceptions.txt "$A/a.sh beta 2026-11-16 agreement gate"
 expect_crossing "a crossing in a file the list does not name still fails" "$A/b.sh:2" plugins/beta/lib/x.sh
-if [[ $ERR != *"$A/a.sh:2"* ]]; then ok "the listed file is not reported"; else bad "the listed file is not reported" "$ERR"; fi
+if [[ $ERR == *"$A/a.sh:2"* ]]; then bad "the listed file is not reported" "$ERR"; else ok "the listed file is not reported"; fi
 
 tree "$A/a.sh" 'true' scripts/plugin-imports-exceptions.txt "$A/a.sh beta 2026-11-16 agreement gate"
 run_check

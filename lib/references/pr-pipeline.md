@@ -8,7 +8,7 @@ Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `con
 - **Config:** [`automation.json`](../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
 - **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
-- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml), [`pr-pipeline.schema.json`](../../docs/conventions/pr-pipeline/pr-pipeline.schema.json)
+- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml), [`pr-pipeline.schema.json`](../../schemas/pr-pipeline/pr-pipeline.schema.json)
 
 ## Lanes
 
@@ -38,7 +38,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Stages
 
-[`automation.json`](../../automation.json) (`stages`); [`pr-pipeline.schema.json`](../../docs/conventions/pr-pipeline/pr-pipeline.schema.json).
+[`automation.json`](../../automation.json) (`stages`); [`pr-pipeline.schema.json`](../../schemas/pr-pipeline/pr-pipeline.schema.json).
 
 ### Activities
 
@@ -46,7 +46,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Limits
 
-[`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml).
+[`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml).
 
 ### Models
 
@@ -140,7 +140,7 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### Changing this config
 
-Edit [`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml) retires in Slice 4i.
+Edit [`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml) retires in Slice 4i.
 
 ### Concurrency
 
@@ -172,7 +172,7 @@ GitHub merge queue, `ci-status`, and `on-pull-request-merge.yml` / `merge-pull-r
 
 ## Named readers
 
-- `docs/plugin-philosophy.md`, `docs/conventions/source-control.md`, `lib/references/lifecycle-map.md`
-- `lib/references/execution-target.md`, `docs/contracts/enforcement-ladder/README.md` and `lib/references/loop-lane/*`
+- `docs/plugin-philosophy.md`, `config/source-control.md`, `lib/references/lifecycle-map.md`
+- `lib/references/execution-target.md`, `lib/references/enforcement-ladder.md` and `lib/references/loop-lane/*`
 - `.github/lane-funding.schema.json`, `.github/scripts/pr-merge/merge-holds.test.mjs`
 - `plugins/autonomy/reference/guardrails/work-classes.md`, `plugins/source-control/skills/pull-request/reference/{create,create-body-and-gate,merge}.md`, `plugins/work-items/skills/triage/context/sweep.md`

@@ -3,12 +3,7 @@ import { pathToFileURL } from "node:url";
 
 import { appendGithubKeyValues } from "./github-io.ts";
 
-const TRANSIENT_CLASSES = new Set([
-  "rate-limit",
-  "overloaded",
-  "credit-stop",
-  "auth",
-]);
+const TRANSIENT_CLASSES = new Set(["rate-limit", "overloaded", "credit-stop", "auth"]);
 
 export interface ApplyOutcome {
   readonly anyRan: boolean;
@@ -43,12 +38,9 @@ export function resolveApplyOutcome(
   const legs = [readLeg(env, "FB"), readLeg(env, "SUB"), keyLeg];
   const anyRan = legs.some((leg) => leg.ran);
   const stagedManifest = (legs.find((leg) => leg.ran) ?? keyLeg).manifest;
-  const laneClass = (
-    legs.find((leg) => leg.ran && leg.laneClass !== "") ?? keyLeg
-  ).laneClass;
+  const laneClass = (legs.find((leg) => leg.ran && leg.laneClass !== "") ?? keyLeg).laneClass;
   const pipeIdx = stagedManifest.indexOf("|");
-  const stagedArtifact =
-    pipeIdx >= 0 ? stagedManifest.slice(0, pipeIdx) : stagedManifest;
+  const stagedArtifact = pipeIdx >= 0 ? stagedManifest.slice(0, pipeIdx) : stagedManifest;
 
   return {
     anyRan,
@@ -60,9 +52,7 @@ export function resolveApplyOutcome(
   };
 }
 
-export function main(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): number {
+export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
   const outcome = resolveApplyOutcome(env);
   appendGithubKeyValues(env.GITHUB_OUTPUT, {
     "any-ran": outcome.anyRan ? "true" : "false",

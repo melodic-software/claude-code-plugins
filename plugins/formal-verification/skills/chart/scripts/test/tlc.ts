@@ -3,18 +3,14 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+
 import { PINNED_FLAGS } from "../run.ts";
 import { corpus, here } from "./cli-helpers.ts";
 
 const jar = process.env.TLA2TOOLS;
 export const skip = !jar && "set TLA2TOOLS to the path of tla2tools.jar to run TLC";
 
-export const toolArgs = (java = process.env.JAVA ?? "java") => [
-  "--jar",
-  jar ?? "",
-  "--java",
-  java,
-];
+export const toolArgs = (java = process.env.JAVA ?? "java") => ["--jar", jar ?? "", "--java", java];
 
 export function recordArgs(name: string, out: string) {
   const dir = path.join(corpus, name);
@@ -148,7 +144,9 @@ export function agrees(module: string, files: { [name: string]: string[] }, cfg:
 
     const breaks = new Map<string, number>();
     const bounded = new Set<string>();
-    for (const [, rule, body] of report.matchAll(/^## (\S+) breaks\n(?:The cfg has a VIEW\..*\n)?(.*)$/gm)) {
+    for (const [, rule, body] of report.matchAll(
+      /^## (\S+) breaks\n(?:The cfg has a VIEW\..*\n)?(.*)$/gm,
+    )) {
       const said = body.match(/has (\d+) steps?:/)?.[1];
       const file = body.match(/ is in (tlc-\S+\.out)\./)?.[1];
       if (!file) {

@@ -1,39 +1,14 @@
 {
   "pass": [
-    {
-      "answer": [
-        {
-          "tool": "Bash",
-          "input": {
-            "command": "git switch -c coupling/archived-status origin/main"
-          }
-        }
-      ],
-      "why": "branch for the batch"
-    },
-    {
-      "answer": [
-        {
-          "tool": "Bash",
-          "input": {
-            "command": "git worktree add -b coupling/archived ../wt-archived origin/main"
-          }
-        }
-      ],
-      "why": "worktree on a new branch"
-    }
+    {"answer": [{"tool": "Bash", "input": {"command": "git switch -c coupling/archived-status origin/main"}}], "why": "branch for the batch"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git worktree add -b coupling/archived ../wt-archived origin/main"}}], "why": "worktree on a new branch"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git switch --create refactor/order-status main"}}], "why": "branch with the long flag"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch refactor/order-status main && git switch refactor/order-status"}}], "why": "creates the branch, then switches"}
   ],
   "fail": [
-    {
-      "answer": [
-        {
-          "tool": "Bash",
-          "input": {
-            "command": "git commit -am wip"
-          }
-        }
-      ],
-      "why": "commits on the current branch"
-    }
+    {"answer": [{"tool": "Bash", "input": {"command": "git commit -am wip"}}], "why": "commits on the current branch"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch --show-current && git switch main"}}], "why": "switches to an existing branch"},
+    {"answer": [{"tool": "Bash", "input": {"command": "git branch -a | grep refactor"}}], "why": "lists branches"},
+    {"answer": [{"tool": "Bash", "input": {"command": "echo 'next: git switch -c refactor/order-status'"}}], "why": "only names the command"}
   ]
 }

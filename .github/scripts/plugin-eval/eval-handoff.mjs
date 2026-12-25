@@ -30,12 +30,24 @@ const ERROR_TYPE_ALLOWLIST = [
 
 const isTrue = (value) => typeof value === "boolean" && value;
 const isFalse = (value) => typeof value === "boolean" && !value;
-const isNonNegInt = (value) => typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+const isNonNegInt = (value) =>
+  typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 export const USAGE_KEYS = [
   ["input", ["input", "input_tokens", "inputTokens"]],
   ["output", ["output", "output_tokens", "outputTokens"]],
-  ["cacheRead", ["cacheRead", "cache_read_input_tokens", "cacheReadInputTokens", "cacheReadTokens"]],
-  ["cacheCreation", ["cacheCreation", "cache_creation_input_tokens", "cacheCreationInputTokens", "cacheCreationTokens"]],
+  [
+    "cacheRead",
+    ["cacheRead", "cache_read_input_tokens", "cacheReadInputTokens", "cacheReadTokens"],
+  ],
+  [
+    "cacheCreation",
+    [
+      "cacheCreation",
+      "cache_creation_input_tokens",
+      "cacheCreationInputTokens",
+      "cacheCreationTokens",
+    ],
+  ],
 ];
 const RESULT_USAGE_FIELDS = [
   ["input", "input_tokens"],
@@ -44,7 +56,8 @@ const RESULT_USAGE_FIELDS = [
   ["cacheCreation", "cache_creation_input_tokens"],
 ];
 const toStringLikeJq = (value) => (typeof value === "string" ? value : JSON.stringify(value));
-const isoSeconds = (date) => (Number.isNaN(date.getTime()) ? null : date.toISOString().replace(/\.000Z$/u, "Z"));
+const isoSeconds = (date) =>
+  Number.isNaN(date.getTime()) ? null : date.toISOString().replace(/\.000Z$/u, "Z");
 const isoFromEpoch = (value) =>
   typeof value === "number" && Number.isFinite(value) && value > 0
     ? isoSeconds(new Date(value < 1e12 ? value * 1000 : value))
@@ -65,7 +78,9 @@ function cliOnlyRun(messages) {
   const result = messages.findLast((m) => m?.type === "result");
   if (!isTrue(result?.is_error)) return null;
   const assistants = messages.filter((m) => m?.type === "assistant");
-  const content = assistants.flatMap((m) => (Array.isArray(m.message?.content) ? m.message.content : []));
+  const content = assistants.flatMap((m) =>
+    Array.isArray(m.message?.content) ? m.message.content : [],
+  );
   if (content.some((block) => block?.type === "tool_use")) return null;
   if (assistants.some((m) => typeof m.error !== "string")) return null;
   const outputTokens = result.usage?.output_tokens;
@@ -127,7 +142,10 @@ function classFromStatus(status) {
   return "other";
 }
 
-function classifyFailure(messages, { timedOut = false, maxTurns = "", detectCreditStop = false, exitCode = null }) {
+function classifyFailure(
+  messages,
+  { timedOut = false, maxTurns = "", detectCreditStop = false, exitCode = null },
+) {
   const last = messages.at(-1);
   if (last === undefined || last === null) return timedOut ? "timeout" : "other";
   if (timedOut) return "timeout";
@@ -149,7 +167,14 @@ function classifyFailure(messages, { timedOut = false, maxTurns = "", detectCred
   return "other";
 }
 
-export function judgeLeg({ leg, executionFile, exitCode = null, timedOut = false, maxTurns = "", limitResets = null }) {
+export function judgeLeg({
+  leg,
+  executionFile,
+  exitCode = null,
+  timedOut = false,
+  maxTurns = "",
+  limitResets = null,
+}) {
   const parsed = executionFile && existsSync(executionFile) ? readJson(executionFile) : null;
   const messages = Array.isArray(parsed) ? parsed : [];
   if (limitResets !== null) return { failureClass: "rate-limit", resets: limitResets, messages };
@@ -159,7 +184,12 @@ export function judgeLeg({ leg, executionFile, exitCode = null, timedOut = false
   }
   let failureClass =
     executionFile && existsSync(executionFile)
-      ? classifyFailure(messages, { timedOut, maxTurns, detectCreditStop: leg.leg === "api-key", exitCode })
+      ? classifyFailure(messages, {
+          timedOut,
+          maxTurns,
+          detectCreditStop: leg.leg === "api-key",
+          exitCode,
+        })
       : timedOut
         ? "timeout"
         : "no-execution";
@@ -207,7 +237,8 @@ export function erroredTraces(result, base) {
   for (const run of collectRuns(result)) {
     if (run?.error === null || run?.error === undefined) continue;
     const path = run.tracePath;
-    if (typeof path === "string" && path !== "") traces.push(isAbsolute(path) ? path : join(base, path));
+    if (typeof path === "string" && path !== "")
+      traces.push(isAbsolute(path) ? path : join(base, path));
   }
   return traces;
 }
@@ -274,7 +305,10 @@ function addTraceFileUsage(target, tracePath, seenTraces) {
   if (!tracePath || seenTraces.has(tracePath) || !existsSync(tracePath)) return false;
   seenTraces.add(tracePath);
   try {
-    return mergeUsage(target, extractMessagesUsage(linesToMessages(readFileSync(tracePath, "utf8"))));
+    return mergeUsage(
+      target,
+      extractMessagesUsage(linesToMessages(readFileSync(tracePath, "utf8"))),
+    );
   } catch {
     return false;
   }
@@ -307,13 +341,25 @@ export function judgeStream(text, exitCode, { leg, fallbackReady }, classifier =
   try {
     const executionFile = join(dir, "execution.json");
     writeFileSync(executionFile, JSON.stringify(classifier.linesToMessages(text)));
-    const judged = classifier.judgeLeg({ leg: { leg }, executionFile, exitCode, timedOut: false, maxTurns: "" });
-    const status = judged.messages.at(-1)?.api_error_status;
-    const reason = classifier.handoffReason({ leg }, judged.failureClass, Number.isInteger(status) ? status : null, {
-      fallbackReady,
-      limitStop: judged.failureClass === "rate-limit" && judged.resets !== null,
-      creditStop: leg === "subscription" && classifier.isCreditStop(judged.messages, { exitCode }),
+    const judged = classifier.judgeLeg({
+      leg: { leg },
+      executionFile,
+      exitCode,
+      timedOut: false,
+      maxTurns: "",
     });
+    const status = judged.messages.at(-1)?.api_error_status;
+    const reason = classifier.handoffReason(
+      { leg },
+      judged.failureClass,
+      Number.isInteger(status) ? status : null,
+      {
+        fallbackReady,
+        limitStop: judged.failureClass === "rate-limit" && judged.resets !== null,
+        creditStop:
+          leg === "subscription" && classifier.isCreditStop(judged.messages, { exitCode }),
+      },
+    );
     return { failureClass: judged.failureClass, reason };
   } finally {
     rmSync(dir, { recursive: true, force: true });
@@ -334,7 +380,12 @@ function authFailed(result) {
   return isTrue(result?.partial) && result.partialReason === "auth_failed";
 }
 
-export function withPartials(verdict, results, { leg, fallbackReady }, classifier = LOCAL_CLASSIFIER) {
+export function withPartials(
+  verdict,
+  results,
+  { leg, fallbackReady },
+  classifier = LOCAL_CLASSIFIER,
+) {
   if (verdict.handoff || !results.some(authFailed)) return verdict;
   const reason = classifier.handoffReason({ leg }, "auth", AUTH_FAILED_STATUS, { fallbackReady });
   return { handoff: reason !== "", reason, laneClass: "auth" };
@@ -390,15 +441,26 @@ function writeLegResultFile(path, verdict, { seconds, cost, legUsage }) {
 
 function main(env) {
   const leg = LEGS[env.LEG];
-  if (!leg) throw new Error(`LEG must be key, subscription or fallback, not ${JSON.stringify(env.LEG)}`);
+  if (!leg)
+    throw new Error(`LEG must be key, subscription or fallback, not ${JSON.stringify(env.LEG)}`);
   const streams = [];
   const legUsage = {};
   const seenTraces = new Set();
   collectProbeStream(env, streams, legUsage);
   const resultFiles = (env.RESULTS ?? "").split("\n").filter(Boolean);
-  const { results, seconds, cost } = collectResultStreams(resultFiles, streams, legUsage, seenTraces);
+  const { results, seconds, cost } = collectResultStreams(
+    resultFiles,
+    streams,
+    legUsage,
+    seenTraces,
+  );
   const options = { leg, fallbackReady: env.FALLBACK_READY === "true" };
-  const verdict = withPartials(judgeLegStreams(streams, options, LOCAL_CLASSIFIER), results, options, LOCAL_CLASSIFIER);
+  const verdict = withPartials(
+    judgeLegStreams(streams, options, LOCAL_CLASSIFIER),
+    results,
+    options,
+    LOCAL_CLASSIFIER,
+  );
   writeLegResultFile(env.LEG_RESULT, verdict, { seconds, cost, legUsage });
   return [
     `handoff=${verdict.handoff}`,

@@ -19,7 +19,7 @@ POV constraint:
 <first person | second person | third person | unknown>
 
 Genre lean:
-<country | folk | pop | rock | R&amp;B | hip-hop | other | unknown>
+<country | folk | pop | rock | R&B | hip-hop | other | unknown>
 
 Process:
 1. Distill the seed to a one-phrase emotional core.

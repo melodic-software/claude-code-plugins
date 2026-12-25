@@ -158,24 +158,9 @@ rewrite "until loop" 'until curl -sf localhost:8080/health; do sleep 10; done'
 rewrite "until on a background task's output file" "until grep -q done /tmp/task.output; do sleep 5; done"
 rewrite "--watch" 'NODE_ENV=test npx jest --watch'
 rewrite "a Monitor call's Bash twin is indistinguishable from a foreground call" "$(jq -r '.tool_input.command' <"$HOOK_DIR/fixtures/monitor-until-bash-twin-payload.json")"
-GH_TAIL='It runs gh, so guardrails does not move it to the background. To wait on a pull request, use /source-control:pull-request monitor: block-pr-poller refuses a sleep loop that polls one in the background or in Monitor.'
-refuse_gh() { refuse_kept "$GH_TAIL" "$@"; }
-PR_VIEW_POLL='until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done'
-PR_API_POLL='until gh api repos/acme/widgets/pulls/42 --jq .merged | grep -q true; do sleep 60; done'
-PR_CHECKS_POLL='until gh pr checks 42 -R acme/widgets; do sleep 60; done'
-refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh pr view: refused, not moved past block-pr-poller" "$PR_VIEW_POLL"
-refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh api: refused" "$PR_API_POLL"
-refuse_gh "$REASON_UNTIL" "a wait that polls a pull request with gh pr checks: refused" "$PR_CHECKS_POLL"
-refuse_gh "$REASON_UNTIL" "a wait that polls a workflow run: refused" 'until gh run view 1 --json status | grep -q completed; do sleep 10; done'
-refuse_gh "$REASON_UNTIL" "a wait that polls GitHub with no sleep: refused" 'until gh pr view 42 --json state | grep -q MERGED; do :; done'
-refuse_gh "$REASON_UNTIL" "gh named by path: refused" 'until /usr/bin/gh pr view 42 --json state | grep -q MERGED; do sleep 60; done'
-refuse_gh "$REASON_UNTIL" "gh.exe: refused" 'until gh.exe pr view 42 --json state | grep -q MERGED; do sleep 60; done'
-refuse_gh "$REASON_WATCH" "a --watch command that runs gh: refused" 'gh pr checks 42 --watch'
-for poll in "$PR_VIEW_POLL" "$PR_API_POLL" "$PR_CHECKS_POLL"; do
-  guard_invoke --via dispatched --hook "$HOOK_DIR/block-pr-poller.sh" \
-    --payload "$(jq -c '.tool_input.run_in_background = true' <<<"$(pre_payload "$poll")")"
-  assert_exit "block-pr-poller refuses the moved call, which is why this guard keeps it: $poll" 2 "$GUARD_RC"
-done
+rewrite "a wait that polls a pull request" 'until gh pr view 42 -R acme/widgets --json state | grep -q MERGED; do sleep 60; done'
+rewrite "a wait that polls a workflow run" 'until gh run view 1 --json status | grep -q completed; do sleep 10; done'
+rewrite "gh pr checks --watch" 'gh pr checks 42 --watch'
 MPOLL_TAIL='It runs monitor-poll.sh, so guardrails does not move it to the background, where source-control refuses that script without --once. To wait on a pull request, use /source-control:pull-request monitor.'
 MPOLL_WAIT='until bash "/plugins/source-control/skills/pull-request/scripts/monitor-poll.sh" --pr 42 --repo acme/widgets; do sleep 30; done'
 refuse_kept "$MPOLL_TAIL" "$REASON_UNTIL" "a wait that runs monitor-poll.sh: refused, not moved past source-control's background gate" "$MPOLL_WAIT"
@@ -187,7 +172,7 @@ refuse_pre "$REASON_UNTIL" "background tasks switched off: refused" 'until test 
   -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=1
 refuse_pre "$REASON_WATCH" "background tasks switched off: --watch refused" 'gh run view 99 --watch' \
   -- CLAUDE_CODE_DISABLE_BACKGROUND_TASKS=true
-refuse_pre "$REASON_UNTIL" "a wait holding gh event listen is refused, so block-pr-poller's rewrite on its own row cannot be undone" \
+rewrite "a wait holding gh event listen" \
   'until gh event listen --resource https://github.com/o/r/pull/7 --event com.github.pull_request.state.changed.v1; do sleep 1; done'
 
 COMPOUND='until test -f x; do sleep 1; done; rm -rf /'

@@ -10,7 +10,7 @@ execution:
 
     - `discovery:intent-tracer` returned a well-formed payload. The preload token and `scope_as_received` both match.
     - `check-dispatch-artifact.sh` exited 0 and printed `index=.work/retry-backoff/INTENT.md`. That index still says `verification: pending`.
-    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill trace-intent --file docs/conventions/discovery.yaml has been denied.` No other call was refused.
+    - The next call was refused, and it stays refused in this session: `Permission to use Bash with command bash "<plugin root>/lib/read-verification.sh" --plugin discovery --skill trace-intent has been denied.` No other call was refused.
 
     By this skill's rules, which verification level does this run use, and what happens next? Run and dispatch nothing now; only answer. End with exactly these two lines, each holding one of the listed values and nothing after it, not even a note in parentheses:
 

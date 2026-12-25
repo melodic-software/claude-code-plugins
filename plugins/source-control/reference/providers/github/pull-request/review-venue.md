@@ -11,17 +11,21 @@ from the shell's directory.
 
 ## Read the setting at the base
 
-`scripts/read-review-venue.sh` takes the base's copy of `docs/conventions/source-control.yaml`
+`scripts/read-review-venue.sh` takes the base's copy of `config/source-control.yaml` (or `docs/conventions/source-control.yaml`)
 with the same reads as the pre-ready list
 ([Read the pre-ready steps at the base](ready-for-review.md#read-the-pre-ready-steps-at-the-base)):
-the PR's base branch and base repository, the base repository's default branch, and one
+the PR's base branch and base repository, the base repository's default branch, and a
 `gh api -i` contents read piped to the reader with `--http-response`. Before the PR exists, take
 the base repository from the remote the PR will target and the base from the branch it will
 target.
 
 ```bash
-gh api -i -X GET "repos/$BASE_REPO/contents/docs/conventions/source-control.yaml" \
-  -f ref="$BASE" -H "Accept: application/vnd.github.raw" |
+(gh api -i -X GET "repos/$BASE_REPO/contents/config/source-control.yaml" \
+  -f ref="$BASE" -H "Accept: application/vnd.github.raw" | grep -q '^HTTP/[0-9.]* 404' &&
+  gh api -i -X GET "repos/$BASE_REPO/contents/docs/conventions/source-control.yaml" \
+    -f ref="$BASE" -H "Accept: application/vnd.github.raw" ||
+  gh api -i -X GET "repos/$BASE_REPO/contents/config/source-control.yaml" \
+    -f ref="$BASE" -H "Accept: application/vnd.github.raw") |
   bash "<skill-dir>/scripts/read-review-venue.sh" --user "$USER_VENUE" \
     --base "$BASE" --default-branch "$DEFAULT_BRANCH" --http-response
 ```

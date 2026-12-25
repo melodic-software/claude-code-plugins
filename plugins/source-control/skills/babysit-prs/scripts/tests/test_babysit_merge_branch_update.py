@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/scripts/branch-update-method.sh
+# test-scope: plugins/source-control/scripts/branch-update-method.sh plugins/source-control/scripts/branch-update-method.jq
 
 from __future__ import annotations
 

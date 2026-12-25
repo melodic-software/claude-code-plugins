@@ -505,4 +505,4 @@ detection control.
 When the compare is VALID, shows no loss, and goes to a pull request a repository holds for it, end
 the comment with the repository's release record for the head it ran, if it defines one. In this
 marketplace that is the line `<!-- eval-pair verdict=no-loss validity=VALID head=<sha> -->`:
-[Cross-lane PR hold](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md#cross-lane-pr-hold).
+[Cross-lane PR hold](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md#cross-lane-pr-hold).

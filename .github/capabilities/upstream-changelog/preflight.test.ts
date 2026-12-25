@@ -5,12 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import {
-  compareSemver,
-  evaluatePreflight,
-  main,
-  parseTrackedVersion,
-} from "./preflight.ts";
+import { compareSemver, evaluatePreflight, main, parseTrackedVersion } from "./preflight.ts";
 
 const LEDGER = "**Last audited upstream state:** changelog through `2.1.340`\n";
 
@@ -118,8 +113,7 @@ test("main writes proceed output to GITHUB_OUTPUT", async (t) => {
   const code = await main(
     { EVENT_NAME: "schedule", GITHUB_OUTPUT: outFile },
     {
-      fetchImpl: async () =>
-        new Response(JSON.stringify({ version: "2.1.340" }), { status: 200 }),
+      fetchImpl: async () => new Response(JSON.stringify({ version: "2.1.340" }), { status: 200 }),
       readFile: () => LEDGER,
     },
   );

@@ -12,9 +12,15 @@ function fakePage() {
       this.pattern = pattern;
       this.handler = handler;
     },
-    async goto(url, options) { calls.push(["goto", url, options]); },
-    async waitForSelector(selector) { calls.push(["wait", selector]); },
-    async evaluate(_fn, arg) { calls.push(["evaluate", arg]); },
+    async goto(url, options) {
+      calls.push(["goto", url, options]);
+    },
+    async waitForSelector(selector) {
+      calls.push(["wait", selector]);
+    },
+    async evaluate(_fn, arg) {
+      calls.push(["evaluate", arg]);
+    },
   };
 }
 
@@ -35,7 +41,9 @@ test("openDeck blocks the network before loading, then settles the render", asyn
   const aborted = [];
   await page.handler({
     request: () => ({ url: () => "https://cdn.example/x" }),
-    abort: async (reason) => { aborted.push(reason); },
+    abort: async (reason) => {
+      aborted.push(reason);
+    },
   });
   assert.deepEqual(seen, ["https://cdn.example/x"]);
   assert.deepEqual(aborted, ["blockedbyclient"]);
@@ -44,5 +52,8 @@ test("openDeck blocks the network before loading, then settles the render", asyn
 test("openDeck applies zoom before settling", async () => {
   const page = fakePage();
   await openDeck(page, "file:///deck.html", { zoom: 1.5 });
-  assert.deepEqual(page.calls.slice(3), [["evaluate", 1.5], ["evaluate", undefined]]);
+  assert.deepEqual(page.calls.slice(3), [
+    ["evaluate", 1.5],
+    ["evaluate", undefined],
+  ]);
 });

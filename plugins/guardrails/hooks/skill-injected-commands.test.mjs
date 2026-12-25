@@ -8,6 +8,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+
 import { resolveBash } from "./exec-bash.mjs";
 
 const HOOK_DIR = import.meta.dirname;
@@ -104,19 +105,23 @@ function skillFiles() {
   return out.split("\n").filter((f) => f && !/(^|\/)(fixtures|tests?|evals|testdata)\//.test(f));
 }
 
-const row = JSON.parse(readFileSync(path.join(HOOK_DIR, "hooks.json"), "utf8")).hooks.PreSkillShellCommand[0]
-  .hooks[0];
+const row = JSON.parse(readFileSync(path.join(HOOK_DIR, "hooks.json"), "utf8")).hooks
+  .PreSkillShellCommand[0].hooks[0];
 assert.ok(!Array.isArray(row.args), "the PreSkillShellCommand row is a shell command string");
 const guards = row.command
   .split(/\s+/)
   .filter((a) => /^[a-z-]+\.sh$/.test(a) && !a.includes("/") && a !== "run-guards.sh");
 const bashExe = resolveBash(process.env, process.platform, existsSync) ?? "bash";
-const fixture = JSON.parse(readFileSync(path.join(HOOK_DIR, "fixtures/pre-skill-shell-command-payload.json"), "utf8"));
+const fixture = JSON.parse(
+  readFileSync(path.join(HOOK_DIR, "fixtures/pre-skill-shell-command-payload.json"), "utf8"),
+);
 
 const work = mkdtempSync(path.join(tmpdir(), "skill-injected-"));
 process.on("exit", () => rmSync(work, { recursive: true, force: true }));
 const env = Object.fromEntries(
-  Object.entries(gitEnv).filter(([k]) => !k.startsWith("CLAUDE_PLUGIN_OPTION_") && k !== "HOOK_TELEMETRY_SINK"),
+  Object.entries(gitEnv).filter(
+    ([k]) => !k.startsWith("CLAUDE_PLUGIN_OPTION_") && k !== "HOOK_TELEMETRY_SINK",
+  ),
 );
 Object.assign(env, {
   CLAUDE_PLUGIN_ROOT: PLUGIN_DIR,
@@ -205,7 +210,8 @@ test("every injected command passes the PreSkillShellCommand guards, or is allow
   const isAllowed = (i) => ALLOWED.some((a) => a.file === i.file && a.command === i.command);
   const bad = items.filter((i) => i.by);
   const report = bad.map(
-    (i) => `${i.file}:${i.line} (${i.form}, ${i.tool}) refused by ${i.by.join(", ") || "the dispatcher"}: ${i.command}`,
+    (i) =>
+      `${i.file}:${i.line} (${i.form}, ${i.tool}) refused by ${i.by.join(", ") || "the dispatcher"}: ${i.command}`,
   );
   console.log(
     `scanned ${files.length} files, ${items.length} injected commands ` +
@@ -218,6 +224,8 @@ test("every injected command passes the PreSkillShellCommand guards, or is allow
     [],
     "a guard refuses an injected command; fix the command or add it to ALLOWED with a reason",
   );
-  const stale = ALLOWED.filter((a) => !bad.some((i) => i.file === a.file && i.command === a.command));
+  const stale = ALLOWED.filter(
+    (a) => !bad.some((i) => i.file === a.file && i.command === a.command),
+  );
   assert.deepEqual(stale, [], "an ALLOWED entry matches no refused command; remove it");
 });

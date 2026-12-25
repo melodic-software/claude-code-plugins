@@ -74,6 +74,7 @@ PLAN_TIMEOUT_SECONDS = 600
 GATE_SUITE_PREFIXES = (
     "plugins/source-control/skills/babysit-prs/scripts/",
     "docs/conventions/pr-pipeline/",
+    "schemas/pr-pipeline/",
     ".github/actions/",
     ".github/scripts/pr-merge/",
     ".github/scripts/post-merge-demotion-alert/",

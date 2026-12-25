@@ -418,6 +418,15 @@ assert_exit "allowlisted dir skipped, sibling still flagged → exit 1" 1 "$?"
 assert_contains "unlisted sibling emitted" "$out" "plugins/alpha/README.md"
 assert_not_contains "allowlisted path not emitted" "$out" "evals/case.md"
 
+cfg_allow_repo="$(fixture_repo "plugins/alpha/evals/case.md" \
+  "see plugins/beta/skills/foo/SKILL.md")" || exit 2
+mkdir -p "$cfg_allow_repo/config"
+printf '# path<TAB>reason\nplugins/alpha/evals/\texists in config/ allowlist\n' \
+  >"$cfg_allow_repo/config/audit-encapsulation-allowlist.tsv"
+out="$(cd "$cfg_allow_repo" && bash "$SCRIPT" 2>/dev/null)"
+assert_exit "config/ allowlist skips path → exit 0" 0 "$?"
+assert_silent "config/ allowlist leaves no output" "$out"
+
 flag_allow_repo="$(fixture_repo "plugins/alpha/README.md" \
   "see plugins/beta/skills/foo/SKILL.md")" || exit 2
 printf 'plugins/alpha/README.md\ta fixture\n' >"$flag_allow_repo/list.tsv"

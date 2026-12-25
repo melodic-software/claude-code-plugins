@@ -16,7 +16,7 @@ The plugin's settings have two owners, and this skill writes neither:
 
 | Setting | Owner |
 |---|---|
-| Paths to the model checker jar, Java and the script runtime | Plugin options, set through `/plugin configure`. For headless use, the routes and caveats are in `docs/contracts/plugin-reconfiguration/README.md` of this marketplace's repository. |
+| Paths to the model checker jar, Java and the script runtime | Plugin options, set through `/plugin configure`. For headless use, the routes and caveats are in `lib/references/plugin-reconfiguration.md` of this marketplace's repository. |
 | Version pins and default bounds | The consumer's `docs/conventions/formal-verification.yaml`, keys per `${CLAUDE_PLUGIN_ROOT}/schemas/formal-verification.schema.json`; an absent key takes `${CLAUDE_PLUGIN_ROOT}/defaults.json`. |
 
 What this skill may install, and who installs the rest:

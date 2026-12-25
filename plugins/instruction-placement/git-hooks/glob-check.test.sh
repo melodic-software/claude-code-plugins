@@ -75,7 +75,7 @@ expect "pre-existing zero-match on base passes on unrelated delete" "0||" "$(che
 STUB="$WORK/stub"
 mkdir -p "$STUB"
 cp "$CHECK" "$STUB/glob-check.sh"
-cp "$PLUGIN"/lib/git-hooks/*.sh "$STUB/"
+cp "$PLUGIN"/lib/git-hooks/*.{sh,awk} "$STUB/"
 cp "$PLUGIN/scripts/check-rule-globs.sh" "$STUB/check-rule-globs.sh"
 printf '#!/usr/bin/env bash\necho INVOKED >"%s/glob-tools.ran"\nexit 2\n' "$WORK" >"$STUB/glob-tools.sh"
 chmod +x "$STUB/glob-tools.sh"

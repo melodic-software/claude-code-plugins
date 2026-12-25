@@ -34,6 +34,8 @@ Scope and recovery:
   loose files under roots are archived to <state>/reaped/unregistered/ (30-day
   retention) before deletion; empty directories and verified .git-only husks
   remove directly.
+  A worktree whose upstream branch is gone uses worktree_gone_after_hours when
+  that option is set, else the --reap-after-hours age.
 
 Remotes:
   Fetches allow only https://, ssh://, and file:// remotes (protocol.allow=never
@@ -101,6 +103,12 @@ need_value() {
   fi
 }
 
+need_positive() {
+  [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] && return
+  printf '%s: %s must be a positive integer\n' "$PROG" "$1" >&2
+  exit 2
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --dry-run)
@@ -123,18 +131,12 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --stale-days)
-      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || {
-        printf '%s: --stale-days must be a positive integer\n' "$PROG" >&2
-        exit 2
-      }
+      need_positive "$@"
       stale_days_cli="$2"
       shift 2
       ;;
     --reap-after-hours)
-      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || {
-        printf '%s: --reap-after-hours must be a positive integer\n' "$PROG" >&2
-        exit 2
-      }
+      need_positive "$@"
       hours_cli="$2"
       shift 2
       ;;
@@ -147,10 +149,7 @@ while [[ $# -gt 0 ]]; do
       shift 2
       ;;
     --jobs)
-      [[ $# -ge 2 && "$2" =~ ^[1-9][0-9]*$ ]] || {
-        printf '%s: --jobs must be a positive integer\n' "$PROG" >&2
-        exit 2
-      }
+      need_positive "$@"
       jobs="$2"
       shift 2
       ;;
@@ -206,6 +205,7 @@ done
 stale_days="${stale_days_cli:-$(resolve_stale_days)}"
 release_days="$(resolve_option worktree_held_release_days "$stale_days")"
 hours="${hours_cli:-$(resolve_option worktree_reap_after_hours 48)}"
+gone_hours="$(resolve_option worktree_gone_after_hours "$hours")"
 max_archive_mib="$(resolve_option worktree_recovery_max_archive_mib 1024)"
 min_free_percent="$(resolve_option worktree_recovery_min_free_percent 10)"
 

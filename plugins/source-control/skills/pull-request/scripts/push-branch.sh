@@ -232,14 +232,17 @@ local_default() {
 }
 
 setting_at() {
-  local d out tmp on=""
+  local d out tmp on="" sc_path=config/source-control.yaml
   d=$(local_default "$1")
   [[ -n "$d" ]] || return 0
-  out=$(git show "refs/remotes/$1/$d:docs/conventions/source-control.yaml" 2>/dev/null) || return 0
+  if ! out=$(git show "refs/remotes/$1/$d:$sc_path" 2>/dev/null); then
+    sc_path=docs/conventions/source-control.yaml
+    out=$(git show "refs/remotes/$1/$d:$sc_path" 2>/dev/null) || return 0
+  fi
   tmp=$(mktemp -d) || return 0
   mkdir -p "$tmp/docs/conventions" && printf '%s\n' "$out" >"$tmp/docs/conventions/source-control.yaml"
   on=$(bash "$CONVENTION_KEY" value "$tmp" sync_stale_base) ||
-    echo "push-branch.sh: $1/$d:docs/conventions/source-control.yaml does not parse; sync_stale_base read as false" >&2
+    echo "push-branch.sh: $1/$d:$sc_path does not parse; sync_stale_base read as false" >&2
   rm -rf "$tmp"
   echo "$on"
 }

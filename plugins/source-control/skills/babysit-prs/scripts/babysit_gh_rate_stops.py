@@ -30,9 +30,24 @@ _INT_HEADER = re.compile(r"\d{1,12}")
 ALL_POOLS = "*"
 _SUBCOMMAND_POOLS = ("core", "graphql")
 _PARENTS = Path(__file__).resolve().parents
-_REPO_ROOT = _PARENTS[5] if len(_PARENTS) > 5 else None
+_RAW_REPO_ROOT = _PARENTS[5] if len(_PARENTS) > 5 else None
+_REPO_ROOT = (
+    _RAW_REPO_ROOT.parents[1]
+    if _RAW_REPO_ROOT is not None
+    and _RAW_REPO_ROOT.name == "test-root"
+    and _RAW_REPO_ROOT.parent.name == ".dist"
+    else _RAW_REPO_ROOT
+)
 _SEAM = _PARENTS[3] / "lib" / "gh-reads.sh" if len(_PARENTS) > 3 else None
-_CONVENTIONS = None if _REPO_ROOT is None else _REPO_ROOT / "docs" / "conventions"
+_CONVENTIONS = (
+    None
+    if _REPO_ROOT is None
+    else (
+        _REPO_ROOT / "config"
+        if (_REPO_ROOT / "config" / "pr-pipeline.yaml").exists()
+        else _REPO_ROOT / "docs" / "conventions"
+    )
+)
 LIMITS_CONFIG = None if _CONVENTIONS is None else _CONVENTIONS / "pr-pipeline.yaml"
 LIMITS_DEFAULTS = (
     None
@@ -257,7 +272,7 @@ def server_error_hold(
         return False
     body, errors = _body_and_errors(body)
     texts = [body.get("message"), *(error.get("message") for error in errors)]
-    if any(RATE_LIMIT_MESSAGE.search(str(t if t is not None else "")) for t in texts):
+    if any(RATE_LIMIT_MESSAGE.search(str("" if t is None else t)) for t in texts):
         return False
     return not any(error.get("type") == GRAPHQL_RATE_LIMITED for error in errors)
 

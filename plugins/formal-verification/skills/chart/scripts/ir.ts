@@ -16,8 +16,7 @@ type StateBase = { vars: Vars; start: boolean; breaks: Rule[] };
 export type PastState = StateBase & { ends: Rule[]; past: true; excluded: boolean };
 
 export type State =
-  | (StateBase & { ends?: Rule[]; past?: undefined; excluded?: undefined })
-  | PastState;
+  (StateBase & { ends?: Rule[]; past?: undefined; excluded?: undefined }) | PastState;
 
 export type Step = { from: string; to: string; action: string };
 
@@ -236,8 +235,7 @@ export type ChartState = {
 };
 
 export type Condition =
-  | { kind: "and" | "or"; otherKeys: Set<string>[] }
-  | { kind: "tuples"; otherTuples: Set<string> };
+  { kind: "and" | "or"; otherKeys: Set<string>[] } | { kind: "tuples"; otherTuples: Set<string> };
 
 export type Arrow = {
   from: string;
@@ -438,7 +436,7 @@ const setKey = (members: Value[]) => {
     }
   if (!ascending(others)) others = others.sort(byText);
   let s = "{";
-  for (let i = 0; i < ints.length;) {
+  for (let i = 0; i < ints.length; ) {
     let j = i;
     while (j + 1 < ints.length && ints[j + 1] - ints[j] <= 1) j++;
     s += `${s.length > 1 ? "," : ""}${span(ints[i], ints[j])}`;

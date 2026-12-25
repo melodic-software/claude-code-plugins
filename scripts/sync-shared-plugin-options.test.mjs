@@ -45,7 +45,13 @@ export const BRANDING_USER_CONFIG_OPTION = Object.freeze({
 });
 `;
 
-function fixture({ alpha = ALPHA, beta = BETA, shared = SHARED, registry = VIEW_REGISTRY, extra = {} } = {}) {
+function fixture({
+  alpha = ALPHA,
+  beta = BETA,
+  shared = SHARED,
+  registry = VIEW_REGISTRY,
+  extra = {},
+} = {}) {
   const root = tempDir("shared-options-");
   const files = {
     "plugins/alpha/.claude-plugin/plugin.json": alpha,
@@ -67,14 +73,17 @@ function run(root, ...argv) {
   return { code, lines };
 }
 
-const readBeta = (root) => readFileSync(path.join(root, "plugins/beta/.claude-plugin/plugin.json"), "utf8");
+const readBeta = (root) =>
+  readFileSync(path.join(root, "plugins/beta/.claude-plugin/plugin.json"), "utf8");
 
 test("--check passes when every copy matches the source", () => {
   assert.deepEqual(run(fixture(), "--check"), { code: 0, lines: [] });
 });
 
 test("--check fails, naming the copy, when one plugin's title is edited by hand", () => {
-  const root = fixture({ beta: BETA.replace('"title": "Branding (JSON)"', '"title": "Branding JSON"') });
+  const root = fixture({
+    beta: BETA.replace('"title": "Branding (JSON)"', '"title": "Branding JSON"'),
+  });
   assert.deepEqual(run(root, "--check"), {
     code: 1,
     lines: [
@@ -100,7 +109,9 @@ test("a title-only entry leaves each plugin's own description alone", () => {
 });
 
 test("the write mode restores the source text and changes no other byte", () => {
-  const root = fixture({ beta: BETA.replace('"title": "Output directory"', '"title": "Output folder"') });
+  const root = fixture({
+    beta: BETA.replace('"title": "Output directory"', '"title": "Output folder"'),
+  });
   const { code } = run(root);
   assert.equal(code, 0);
   assert.equal(readBeta(root), BETA);
@@ -119,13 +130,17 @@ test("a source entry fewer than two plugins declare fails", () => {
   const shared = { ...SHARED, gone_key: { title: "Gone" } };
   const { code, lines } = run(fixture({ shared }), "--check");
   assert.equal(code, 1);
-  assert.deepEqual(lines, [`${SOURCE}: entry "gone_key" is declared by 0 plugins, not two or more; remove the entry`]);
+  assert.deepEqual(lines, [
+    `${SOURCE}: entry "gone_key" is declared by 0 plugins, not two or more; remove the entry`,
+  ]);
 });
 
 const readRegistry = (root) => readFileSync(path.join(root, REGISTRY), "utf8");
 
 test("--check fails when the branding constant's title differs from the source", () => {
-  const root = fixture({ registry: VIEW_REGISTRY.replace('title: "Branding (JSON)"', 'title: "Branding"') });
+  const root = fixture({
+    registry: VIEW_REGISTRY.replace('title: "Branding (JSON)"', 'title: "Branding"'),
+  });
   assert.deepEqual(run(root, "--check"), {
     code: 1,
     lines: [
@@ -136,13 +151,22 @@ test("--check fails when the branding constant's title differs from the source",
 });
 
 test("--check fails when the branding constant's description differs from the source", () => {
-  const { code, lines } = run(fixture({ registry: VIEW_REGISTRY.replace('"Shared help."', '"Own help."') }), "--check");
+  const { code, lines } = run(
+    fixture({ registry: VIEW_REGISTRY.replace('"Shared help."', '"Own help."') }),
+    "--check",
+  );
   assert.equal(code, 1);
-  assert.equal(lines[0], `${REGISTRY}: BRANDING_USER_CONFIG_OPTION description is "Own help.", want "Shared help." from ${SOURCE}`);
+  assert.equal(
+    lines[0],
+    `${REGISTRY}: BRANDING_USER_CONFIG_OPTION description is "Own help.", want "Shared help." from ${SOURCE}`,
+  );
 });
 
 test("the write mode restores the branding constant and changes no other byte", () => {
-  const drifted = VIEW_REGISTRY.replace('title: "Branding (JSON)"', 'title: "Branding"').replace('"Shared help."', '"Own help."');
+  const drifted = VIEW_REGISTRY.replace('title: "Branding (JSON)"', 'title: "Branding"').replace(
+    '"Shared help."',
+    '"Own help."',
+  );
   const root = fixture({ registry: drifted });
   assert.equal(run(root).code, 0);
   assert.equal(readRegistry(root), VIEW_REGISTRY);
@@ -151,7 +175,9 @@ test("the write mode restores the branding constant and changes no other byte", 
 test("a branding entry with no branding constant to write fails", () => {
   const { code, lines } = run(fixture({ registry: null }), "--check");
   assert.equal(code, 1);
-  assert.deepEqual(lines, [`${REGISTRY}: no BRANDING_USER_CONFIG_OPTION constant to hold the "branding" entry`]);
+  assert.deepEqual(lines, [
+    `${REGISTRY}: no BRANDING_USER_CONFIG_OPTION constant to hold the "branding" entry`,
+  ]);
 });
 
 const twoPlugins = (key, title) => ({
@@ -160,22 +186,38 @@ const twoPlugins = (key, title) => ({
 });
 
 test("a key named like an Object.prototype member with no entry still fails as missing", () => {
-  const { code, lines } = run(fixture({ ...twoPlugins("constructor", "Builder"), shared: {}, registry: null }), "--check");
+  const { code, lines } = run(
+    fixture({ ...twoPlugins("constructor", "Builder"), shared: {}, registry: null }),
+    "--check",
+  );
   assert.equal(code, 1);
-  assert.deepEqual(lines, [`${SOURCE}: userConfig "constructor" is declared by 2 plugins (alpha, beta) but has no entry; add one`]);
+  assert.deepEqual(lines, [
+    `${SOURCE}: userConfig "constructor" is declared by 2 plugins (alpha, beta) but has no entry; add one`,
+  ]);
 });
 
 test("an entry named like an Object.prototype member is checked as a plain entry", () => {
-  const root = fixture({ ...twoPlugins("toString", "Text form"), shared: { toString: { title: "Text form" } }, registry: null });
+  const root = fixture({
+    ...twoPlugins("toString", "Text form"),
+    shared: { toString: { title: "Text form" } },
+    registry: null,
+  });
   assert.deepEqual(run(root, "--check"), { code: 0, lines: [] });
 });
 
 test("a malformed entry reports one failure line", () => {
-  for (const entry of ["Output directory", null, { title: 7 }, { title: "Output directory", description: [] }]) {
+  for (const entry of [
+    "Output directory",
+    null,
+    { title: 7 },
+    { title: "Output directory", description: [] },
+  ]) {
     const root = fixture({ shared: { ...SHARED, output_dir: entry } });
     assert.deepEqual(run(root, "--check"), {
       code: 1,
-      lines: [`${SOURCE}: entry "output_dir" must be an object with a string title and an optional string description`],
+      lines: [
+        `${SOURCE}: entry "output_dir" must be an object with a string title and an optional string description`,
+      ],
     });
   }
 });
@@ -191,7 +233,10 @@ test("a source that is not a JSON object reports one failure line", () => {
 });
 
 test("a branding constant with no closing brace fails instead of hanging", () => {
-  const root = fixture({ registry: 'export const BRANDING_USER_CONFIG_OPTION = Object.freeze({\n  title: "Branding (JSON)",\n  description: "Shared help\n' });
+  const root = fixture({
+    registry:
+      'export const BRANDING_USER_CONFIG_OPTION = Object.freeze({\n  title: "Branding (JSON)",\n  description: "Shared help\n',
+  });
   for (const argv of [["--check"], []]) {
     const { code, lines } = run(root, ...argv);
     assert.equal(code, 1);
@@ -214,7 +259,9 @@ test("a shared title over 28 characters fails, since the shared source is never 
   });
   assert.deepEqual(run(root, "--check"), {
     code: 1,
-    lines: [`${SOURCE}: entry "output_dir" title "${long}" is 29 characters, over the 28-character limit; a shared title is never baselined`],
+    lines: [
+      `${SOURCE}: entry "output_dir" title "${long}" is 29 characters, over the 28-character limit; a shared title is never baselined`,
+    ],
   });
   const fits = fixture({
     alpha: ALPHA.replace('"Output directory"', '"Twenty-eight characters long"'),
@@ -237,7 +284,12 @@ test("the write mode rewrites only the named key when another key would match it
   "a.b": {"type": "string", "title": "Old", "description": "B."}}}
 `;
   const alpha = `{"name": "alpha", "userConfig": {"a.b": {"type": "string", "title": "Dotted", "description": "A."}}}\n`;
-  const root = fixture({ alpha, beta: decoy, shared: { "a.b": { title: "Dotted" } }, registry: null });
+  const root = fixture({
+    alpha,
+    beta: decoy,
+    shared: { "a.b": { title: "Dotted" } },
+    registry: null,
+  });
   assert.equal(run(root).code, 0);
   assert.equal(readBeta(root), decoy.replace('"title": "Old"', '"title": "Dotted"'));
 });

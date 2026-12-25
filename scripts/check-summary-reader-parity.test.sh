@@ -124,10 +124,10 @@ while IFS=$'\t' read -r id expect expect_yaml value_b64; do
 
   if [[ "$bash_verdict" != "$expect" ]]; then
     fail "$id: bash reader said $bash_verdict, contract says $expect"
-  elif [[ "$js_verdict" != "$expect" ]]; then
-    fail "$id: JavaScript guard said $js_verdict, contract says $expect"
-  else
+  elif [[ "$js_verdict" == "$expect" ]]; then
     ok "$id: both readers agree ($expect)"
+  else
+    fail "$id: JavaScript guard said $js_verdict, contract says $expect"
   fi
 
   if [[ "$expect" == valid && "$yaml_verdict" != roundtrip ]]; then

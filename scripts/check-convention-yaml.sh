@@ -91,6 +91,10 @@ if [[ -n "$merge_base" ]]; then
   ((rc == 0 || rc == 3)) || exit 2
   [[ $rc -eq 0 && "$base_home" != "$head_home" ]] && homes+=("$base_home")
 fi
+if [[ -d config && " ${homes[*]} " != *" config "* ]] &&
+  [[ -n "$(git ls-files -- ':(glob)config/*.yaml')" ]]; then
+  homes+=(config)
+fi
 
 files=()
 for home in "${homes[@]}"; do
@@ -98,12 +102,13 @@ for home in "${homes[@]}"; do
     files+=("$path")
   done < <(git ls-files -z -- ":(glob)$home/*.yaml")
 done
-fixed=docs/conventions/pr-pipeline.yaml
-if [[ " ${homes[*]} " != *" docs/conventions "* ]]; then
-  while IFS= read -r -d '' path; do
-    files+=("$path")
-  done < <(git ls-files -z -- ":(literal)$fixed")
-fi
+for fixed in config/pr-pipeline.yaml docs/conventions/pr-pipeline.yaml; do
+  if [[ " ${homes[*]} " != *" ${fixed%/*} "* ]]; then
+    while IFS= read -r -d '' path; do
+      files+=("$path")
+    done < <(git ls-files -z -- ":(literal)$fixed")
+  fi
+done
 
 findings=0
 for path in ${files+"${files[@]}"}; do
@@ -124,15 +129,16 @@ for path in ${files+"${files[@]}"}; do
   stem="${stem%.org}"
   plugin_schema="plugins/$stem/schemas/$stem.schema.json"
   convention_schema="${path%/*}/$stem/$stem.schema.json"
+  root_schema="schemas/$stem/$stem.schema.json"
   schema=""
-  for candidate in "$plugin_schema" "$convention_schema" plugins/*/schemas/"$stem.schema.json"; do
+  for candidate in "$plugin_schema" "$convention_schema" "$root_schema" plugins/*/schemas/"$stem.schema.json"; do
     if [[ -f "$candidate" ]]; then
       schema="$candidate"
       break
     fi
   done
   if [[ -z "$schema" ]]; then
-    printf '%s: no schema at %s, %s or plugins/*/schemas/%s.schema.json\n' "$path" "$plugin_schema" "$convention_schema" "$stem" >&2
+    printf '%s: no schema at %s, %s, %s or plugins/*/schemas/%s.schema.json\n' "$path" "$plugin_schema" "$convention_schema" "$root_schema" "$stem" >&2
     findings=$((findings + 1))
     continue
   fi

@@ -28,17 +28,44 @@ if ((${#plugin_scripts[@]})) && ! node --stack-trace-limit=0 "$tools/plugin-bund
   exit 3
 fi
 
-rc=0
-for script; do
+check_script() {
+  local script="$1" folder directive
   folder="$bundled/$(dirname -- "$script")"
-  mkdir -p -- "$folder" || exit 2
-  source_paths=(-P "$bundled" -P "$folder")
+  mkdir -p -- "$folder" || return 2
+  local -a source_paths=(-P "$bundled" -P "$folder")
   while IFS= read -r directive; do
     source_paths+=(-P "$folder/${directive#source-path=SCRIPTDIR/}")
   done < <(grep '^[[:blank:]]*#[[:blank:]]*shellcheck[[:blank:]]' -- "$script" | grep -o 'source-path=SCRIPTDIR/[^[:blank:]]*')
-  shellcheck --rcfile "$rcfile" "${source_paths[@]}" -- "$script" || {
-    script_rc=$?
-    ((rc == 1)) || rc=$script_rc
-  }
+  exec shellcheck --rcfile "$rcfile" "${source_paths[@]}" -- "$script"
+}
+
+results="$bundled/.shellcheck-results"
+mkdir -- "$results" || exit 2
+trap 'jobs -pr | xargs kill 2>/dev/null; wait; exit 130' INT
+most_at_once="$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+((most_at_once <= 4)) || most_at_once=4
+running=0
+scripts=("$@")
+checks=()
+for script; do
+  if ((running == most_at_once)); then
+    wait -n
+    running=$((running - 1))
+  fi
+  check_script "$script" >"$results/${#checks[@]}.out" 2>"$results/${#checks[@]}.err" &
+  checks+=("$!")
+  running=$((running + 1))
+done
+
+rc=0
+for number in "${!checks[@]}"; do
+  wait "${checks[number]}"
+  script_rc=$?
+  cat -- "$results/$number.out"
+  cat -- "$results/$number.err" >&2
+  if ((script_rc)) && [[ ! -s "$results/$number.out" && ! -s "$results/$number.err" ]]; then
+    echo "shellcheck-scripts: ${scripts[number]} was not checked, or its findings are lost: ShellCheck ended with exit code $script_rc and without output. Fix: free space in ${TMPDIR:-/tmp} if it is full, then run this command again. Not a fix: leaving out this script." >&2
+  fi
+  ((script_rc == 0 || rc == 1)) || rc=$script_rc
 done
 exit "$rc"

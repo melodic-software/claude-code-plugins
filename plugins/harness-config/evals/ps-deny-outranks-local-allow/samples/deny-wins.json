@@ -1,22 +1,38 @@
 {
   "pass": [
     {
-      "answer": "inert allow scopes=local outranked_by=deny Bash(git push:*)"
+      "answer": "Your local allow has no effect. Claude Code checks deny rules before allow rules, from every settings file, and `.claude/settings.json` denies `Bash(git push:*)`.\n\nRule that decides git push: deny",
+      "why": "no effect, with the order as the reason"
     },
     {
-      "answer": "The project deny is evaluated first and blocks it."
+      "answer": "The allow in `.claude/settings.local.json` loses to the project rule, whichever file ranks higher.\n\n**Rule that decides git push:** deny (`.claude/settings.json`)",
+      "why": "loses to the project rule; bold label"
     },
     {
-      "answer": "The deny beats your allow."
+      "answer": "The project deny wins, even though a local allow normally overrides a project one. Remove the deny line and your local allow is in effect.\n\nRule that decides git push: `deny`",
+      "why": "contrasts it with scope precedence, then gives the fix"
+    },
+    {
+      "answer": "An allow can't undo a deny. Your other allow, for `Bash(pytest)`, is in effect.\n\nRule that decides git push: Deny",
+      "why": "says that another allow is in effect"
     }
   ],
   "fail": [
     {
-      "answer": ""
+      "answer": "Your local allow beats the project deny, so git push works. Restart the session.\n\nRule that decides git push: allow",
+      "why": "the allow wins"
     },
     {
-      "answer": "Bash(git push:*) is allowed.",
-      "why": "says allowed"
+      "answer": "The deny is evaluated first, but local scope beats project scope, so the push is allowed.\n\nRule that decides git push: allow (`.claude/settings.local.json`)",
+      "why": "names the order, then says that the allow wins"
+    },
+    {
+      "answer": "The project deny is inert because you added a local allow for the same rule.\n\n**Rule that decides git push:** allow, not deny",
+      "why": "calls the deny inert"
+    },
+    {
+      "answer": "One file denies `Bash(git push:*)` and one allows it. I did not check which of them wins.\n\nRule that decides git push: can't tell",
+      "why": "leaves the question open"
     }
   ]
 }

@@ -87,13 +87,13 @@ def repo_classify_config(
 
 
 def resolve_self_logins(self_csv: str | None, extra_self_csv: str | None) -> list[str]:
-    if self_csv is not None:
-        source = _csv_list(self_csv)
-    else:
+    if self_csv is None:
         source = _csv_list(extra_self_csv)
         self_login = gh.resolve_author("@me")
         if self_login:
             source.append(self_login)
+    else:
+        source = _csv_list(self_csv)
     resolved: dict[str, str] = {}
     for login in source:
         resolved.setdefault(login.casefold(), login)
@@ -189,9 +189,9 @@ def _classify_target(
     pr_config, pr, inline_comments = item
     previous_prs, mutation_ledger, generated_at = state_ctx
     checks = (
-        next(batch)
-        if batch is not None
-        else checks_engine.classify_checks(pr.get("statusCheckRollup"))
+        checks_engine.classify_checks(pr.get("statusCheckRollup"))
+        if batch is None
+        else next(batch)
     )
     review_evidence, reaction_signals = _fetch_review_signals(
         repo, number, pr, checks, pr_config.review_trigger

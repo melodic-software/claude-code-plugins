@@ -264,7 +264,7 @@ only judgment input, and a hostile context then decides what the removed rule us
 diff deletes, narrows, or softens a standing instruction (`CLAUDE.md`, `AGENTS.md`, a rules file,
 a skill or agent body, a hook's block list or allowlist), check each removed rule against the
 protected classes in the
-[instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md).
+[instruction exception register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md).
 Recognition is by consequence, not phrasing: ask what breaks when the rule is absent at the moment
 it was written for. A match is a finding when nothing else in the tree still enforces it, such as
 a hook, a permission deny rule, or a validator. Name the class, the action the rule prevented, and
@@ -272,7 +272,7 @@ the request that now reaches that action with no check. That is this lane's expl
 that a mechanism still enforces is not a finding, and neither is one the diff compresses without
 changing what it forbids. The register URL is not readable with this skill's granted tools (no
 WebFetch) and the file may be absent from the checkout, so read
-`docs/contracts/instruction-exception-register/README.md` when it is present, and when it is not,
+`lib/references/instruction-exception-register.md` when it is present, and when it is not,
 fall back to recognition by consequence and say in the review that the protected-class list was not
 consulted. The `security-reviewer` agent behind
 `/review:quality-gate` security mode and `/review:fanout` carries the same lens as a pointer, so

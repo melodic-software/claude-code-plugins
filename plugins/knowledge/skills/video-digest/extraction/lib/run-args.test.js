@@ -12,7 +12,14 @@ describe("parseRunArgs", () => {
   });
 
   it("extracts a leading --work-root and strips it from the script args", () => {
-    expect(parseRunArgs(["--work-root", "/proj/docs/knowledge", "transcript/run-transcript.js", "https://x"])).toEqual({
+    expect(
+      parseRunArgs([
+        "--work-root",
+        "/proj/docs/knowledge",
+        "transcript/run-transcript.js",
+        "https://x",
+      ]),
+    ).toEqual({
       workRoot: "/proj/docs/knowledge",
       script: "transcript/run-transcript.js",
       rest: ["https://x"],
@@ -60,13 +67,18 @@ describe("parseRunArgs", () => {
 
   it("extracts --data-dir alongside --work-root in either order", () => {
     const data = "/var/fixture/claude/plugins/data/knowledge-melodic-software";
-    const expected = { dataDir: data, workRoot: "/proj", script: "watch/run-watch.js", rest: ["https://x"] };
-    expect(parseRunArgs(["--data-dir", data, "--work-root", "/proj", "watch/run-watch.js", "https://x"])).toEqual(
-      expected,
-    );
-    expect(parseRunArgs(["--work-root", "/proj", "--data-dir", data, "watch/run-watch.js", "https://x"])).toEqual(
-      expected,
-    );
+    const expected = {
+      dataDir: data,
+      workRoot: "/proj",
+      script: "watch/run-watch.js",
+      rest: ["https://x"],
+    };
+    expect(
+      parseRunArgs(["--data-dir", data, "--work-root", "/proj", "watch/run-watch.js", "https://x"]),
+    ).toEqual(expected);
+    expect(
+      parseRunArgs(["--work-root", "/proj", "--data-dir", data, "watch/run-watch.js", "https://x"]),
+    ).toEqual(expected);
   });
 
   it("throws when --data-dir has no value", () => {
@@ -156,7 +168,9 @@ describe("resolvePluginData", () => {
 
   it("keeps an inherited value naming this plugin when no flag is given", () => {
     expect(resolvePluginData(undefined, { CLAUDE_PLUGIN_DATA: knowledge })).toBe(knowledge);
-    expect(resolvePluginData(undefined, { CLAUDE_PLUGIN_DATA: `${knowledge}/` })).toBe(`${knowledge}/`);
+    expect(resolvePluginData(undefined, { CLAUDE_PLUGIN_DATA: `${knowledge}/` })).toBe(
+      `${knowledge}/`,
+    );
     const windows = "C:\\fixture\\claude\\plugins\\data\\knowledge-inline";
     expect(resolvePluginData(undefined, { CLAUDE_PLUGIN_DATA: windows })).toBe(windows);
   });
@@ -171,7 +185,9 @@ describe("resolvePluginData", () => {
   });
 
   it("throws on a placeholder that reached the script unsubstituted", () => {
-    expect(() => resolvePluginData("${CLAUDE_PLUGIN_DATA}", {})).toThrow(/unsubstituted placeholder/);
+    expect(() => resolvePluginData("${CLAUDE_PLUGIN_DATA}", {})).toThrow(
+      /unsubstituted placeholder/,
+    );
     expect(() => resolvePluginData("<plugin-data>", {})).toThrow(/unsubstituted placeholder/);
   });
 });
@@ -202,9 +218,9 @@ describe("expandPathValue", () => {
     expect(expandPathValue("${KNOWLEDGE_CORPUS_DIR}/youtube", env, home)).toBe(
       "/data/knowledge-corpus/youtube",
     );
-    expect(expandPathValue("/mnt/${KNOWLEDGE_CORPUS_DIR}", { KNOWLEDGE_CORPUS_DIR: "kc" }, home)).toBe(
-      "/mnt/kc",
-    );
+    expect(
+      expandPathValue("/mnt/${KNOWLEDGE_CORPUS_DIR}", { KNOWLEDGE_CORPUS_DIR: "kc" }, home),
+    ).toBe("/mnt/kc");
   });
 
   it("keeps Windows backslashes intact in substituted values", () => {
@@ -214,7 +230,9 @@ describe("expandPathValue", () => {
 
   it("throws on an unset or empty referenced variable", () => {
     expect(() => expandPathValue("${MISSING_DIR}", {}, home)).toThrow(/unset or empty/);
-    expect(() => expandPathValue("%MISSING_DIR%", { MISSING_DIR: "" }, home)).toThrow(/unset or empty/);
+    expect(() => expandPathValue("%MISSING_DIR%", { MISSING_DIR: "" }, home)).toThrow(
+      /unset or empty/,
+    );
   });
 
   it("throws when an expanded form yields a non-absolute path", () => {

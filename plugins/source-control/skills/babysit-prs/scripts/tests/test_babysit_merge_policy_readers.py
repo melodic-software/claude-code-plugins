@@ -205,7 +205,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
         return values
 
     def test_one_parse_answers_as_the_reader_run_per_key(self) -> None:
-        live = pathlib.Path(__file__).resolve().parents[6] / policy.CONFIG_PATH
+        live = pathlib.Path(__file__).resolve().parents[6] / "config/pr-pipeline.yaml"
         cases = [(name, text, self.KEYS) for name, text in self.DOCUMENTS.items()]
         cases.append(
             (
@@ -940,9 +940,7 @@ class CachedPullRequest(unittest.TestCase):
         }
 
     def cached(self, record: Any, head: str = "b" * 40) -> Any:
-        self.path.write_text(
-            json.dumps(record) if not isinstance(record, str) else record
-        )
+        self.path.write_text(record if isinstance(record, str) else json.dumps(record))
         return policy.cached_pull_request(str(self.path), REPO.upper(), 7, head)
 
     def test_the_same_number_and_head_serve_the_record(self) -> None:

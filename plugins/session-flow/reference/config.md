@@ -2,7 +2,8 @@
 
 The keys session-flow's skills read in their own text, one row each. A key is set per user through
 the plugin's `userConfig` option of the same name and per repository in
-`docs/conventions/session-flow.yaml`, validated by
+`<home>/session-flow.yaml` (resolve `<home>` via `lib/resolve-convention-home.sh`, fallback
+`docs/conventions/session-flow.yaml`), validated by
 [`schemas/session-flow.schema.json`](../schemas/session-flow.schema.json). No `~/.claude` file,
 `.claude/` file or personal override sets these keys. `/session-flow:setup apply` writes the repository
 file after validating it against the schema; `/session-flow:setup check` validates it. The observer and `audit_sessions_*` options are
@@ -56,7 +57,7 @@ writes such a value quoted.
 `--setting <key>=${user_config.<key>}`, and the script treats a literal unexpanded placeholder or an
 empty value as unset. The hooks read the same keys from their environment as
 `CLAUDE_PLUGIN_OPTION_<KEY>`. These keys have no repository layer and no schema entry:
-`docs/conventions/session-flow.yaml` does not set them.
+`<home>/session-flow.yaml` does not set them.
 
 `wip_commit` lets `/session-flow:handoff` make one local `chore(wip): <one-line state>` commit of
 tracked changes, and only when the user asks in this session to pause. A handoff another skill

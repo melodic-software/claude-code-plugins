@@ -9,15 +9,19 @@ CREATE_MD="$SKILL_DIR/reference/create-body-and-gate.md"
 PASS=0
 FAIL=0
 
-GATE=$(awk '
-  /^#### 2\.4\.2\.2 / { in_sec = 1; next }
-  in_sec && /^```bash$/ { in_block = 1; next }
-  in_block && /^```$/ { exit }
-  in_block { print }
-' "$CREATE_MD")
+gate_block() {
+  awk -v head="#### $1 " '
+    index($0, head) == 1 { in_sec = 1; next }
+    in_sec && /^```bash$/ { in_block = 1; next }
+    in_block && /^```$/ { exit }
+    in_block { print }
+  ' "$CREATE_MD"
+}
+GATE=$(gate_block 2.4.2.2)
 GATE="${GATE//<skill-dir>/$SKILL_DIR}"
-if [[ -z "$GATE" ]]; then
-  echo "FAIL: no bash block found under §2.4.2.2 in $CREATE_MD" >&2
+LINK_GATE=$(gate_block 2.4.2.1)
+if [[ -z "$GATE" || -z "$LINK_GATE" ]]; then
+  echo "FAIL: no bash block found under §2.4.2.1 or §2.4.2.2 in $CREATE_MD" >&2
   exit 1
 fi
 
@@ -81,6 +85,21 @@ check_configured "resolved none checks nothing" PASS ""
 check_configured "configured heading with ? present" PASS $'## What changed?\nwritten' 'What changed?'
 check_configured "configured heading with ( ) present" PASS $'## Fix (details)\nwritten' 'Fix (details)'
 check_configured "? does not make a letter optional" FAIL $'## What change\nwritten' 'What changed?'
+
+check_linkage() {
+  local name="$1" want="$2" got
+  printf '%s\n' "$3" >"$body_file"
+  # shellcheck disable=SC2034  # false-positive: the evaluated create.md block reads them
+  got=$(
+    BODY_FILE="$body_file"
+    CLOSES_LINE=""
+    (eval "$LINK_GATE") >/dev/null 2>&1 && echo PASS || echo FAIL
+  )
+  report "linkage $name" "$want" "$got" "create.md gate"
+}
+
+check_linkage "bulleted Refs: marker" PASS '- Refs: #12'
+check_linkage "bulleted Refs: marker with trailing prose" FAIL '- Refs: #12 more'
 
 check_contract() {
   local name="$1" want="$2" body="$3" got

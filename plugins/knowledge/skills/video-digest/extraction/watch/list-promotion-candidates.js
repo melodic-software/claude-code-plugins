@@ -31,9 +31,7 @@ const MIN_CANDIDATES_PER_SESSION = 3;
  * @returns {boolean}
  */
 function inSession(ts, session) {
-  return (
-    ts != null && ts >= session.startSec && ts <= (session.endSec ?? Number.POSITIVE_INFINITY)
-  );
+  return ts != null && ts >= session.startSec && ts <= (session.endSec ?? Number.POSITIVE_INFINITY);
 }
 
 /**

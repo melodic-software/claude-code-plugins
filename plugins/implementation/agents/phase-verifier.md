@@ -92,7 +92,7 @@ the verifier mid-audit, before it has decided every criterion.
 ## Model binding (the dispatch seam)
 
 The `model` frontmatter above is the structural seam binding for this verifier, held to the
-loop-lane convention's tier rule (`docs/contracts/loop-lane/README.md` §3 in this plugin's
+loop-lane convention's tier rule (`lib/references/loop-lane/README.md` §3 in this plugin's
 marketplace repository): **a judgment verdict is never on a weaker model than the work it checks**.
 It therefore binds the same current strong-tier alias as the sibling `implementer` agent: raise
 the two together, never independently. The binding is an alias, never a dated model ID, re-audited

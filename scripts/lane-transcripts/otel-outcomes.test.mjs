@@ -1,4 +1,4 @@
-// test-scope: scripts/lane-transcripts/*
+// test-scope: scripts/lane-transcripts/* scripts/plugin-bundles/package.json
 // test-scope: scripts/fixtures/ci-automation-verdict/otel-review-dispatch-telemetry.jsonl
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -7,7 +7,18 @@ import { test } from "node:test";
 
 import { LANE_WORKFLOWS } from "./pull.mjs";
 import { iso, NOW, run, seedState, sinkDir, stateOf } from "./pull-fixtures.mjs";
-import { annotation, caughtUp, DAYS, laneJob, laneRecord, laneRun, metricsRow, outcomeDeps, sinkWithRows, stamp } from "./pull-outcomes-fixtures.mjs";
+import {
+  annotation,
+  caughtUp,
+  DAYS,
+  laneJob,
+  laneRecord,
+  laneRun,
+  metricsRow,
+  outcomeDeps,
+  sinkWithRows,
+  stamp,
+} from "./pull-outcomes-fixtures.mjs";
 import { readOutcomes, readRows } from "./store.mjs";
 
 const otelArtifact = (id, name, overrides = {}) => ({
@@ -20,9 +31,20 @@ const otelArtifact = (id, name, overrides = {}) => ({
 });
 const fakeZipOf = (entries) => Buffer.from(JSON.stringify(entries));
 const REVIEW_WORKFLOW = ".github/workflows/on-pull-request-review.yml";
-const REVIEW_CREDENTIAL = { secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN", kind: "oauth-token", role: "REVIEW" };
-const reviewJob = (id, name, opts) => laneJob(id, { name, steps: [{ name: "Report stage outcome", conclusion: "success" }], ...opts });
-const stageEvent = (fields) => ({ schemaVersion: 1, eventType: "stage.completed", timestamp: iso(NOW - 3500_000), outcome: "success", ...fields });
+const REVIEW_CREDENTIAL = {
+  secret: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN",
+  kind: "oauth-token",
+  role: "REVIEW",
+};
+const reviewJob = (id, name, opts) =>
+  laneJob(id, { name, steps: [{ name: "Report stage outcome", conclusion: "success" }], ...opts });
+const stageEvent = (fields) => ({
+  schemaVersion: 1,
+  eventType: "stage.completed",
+  timestamp: iso(NOW - 3500_000),
+  outcome: "success",
+  ...fields,
+});
 
 test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lifecycle events and duplicate annotations, preserves span duration and githubCalls, and joins by jobId", () => {
   const sink = sinkWithRows([
@@ -43,7 +65,10 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
                   { key: "automation.duration_ms", value: { intValue: 42000 } },
                   { key: "automation.github_calls.github_token.requests", value: { intValue: 18 } },
                   { key: "automation.github_calls.github_token.graphql", value: { intValue: 4 } },
-                  { key: "automation.github_calls.github_token.not_modified", value: { intValue: 3 } },
+                  {
+                    key: "automation.github_calls.github_token.not_modified",
+                    value: { intValue: 3 },
+                  },
                 ],
               },
             ],
@@ -146,7 +171,11 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
   const result = run(["pull-outcomes", "--sink", sink], { deps });
   assert.equal(result.code, 0, result.err);
   const outcomes = readOutcomes(sink);
-  assert.equal(outcomes.length, 2, "keeps OTel rows without duplicating annotation copies or storing non-Claude verdict");
+  assert.equal(
+    outcomes.length,
+    2,
+    "keeps OTel rows without duplicating annotation copies or storing non-Claude verdict",
+  );
   const codeRow = outcomes.find((o) => o.check_run_id === 91001);
   assert.deepEqual(
     {
@@ -178,7 +207,11 @@ test("pull-outcomes prefers zipped automation-otel-* artifacts, deduplicates lif
     artifacts: { 5101: [otelArtifact(91001, "automation-otel-code-review-p01-primary-1")] },
   });
   assert.equal(run(["pull-outcomes", "--sink", sink], { deps: rerun }).code, 0);
-  assert.equal(rerun.calls.filter((c) => c.includes("/zip")).length, 0, "known artifact is not downloaded again");
+  assert.equal(
+    rerun.calls.filter((c) => c.includes("/zip")).length,
+    0,
+    "known artifact is not downloaded again",
+  );
 });
 
 test("pull-outcomes supports archive:false raw JSON and JSONL automation-otel-* artifacts including direct eval lane-outcome payloads", () => {
@@ -214,7 +247,11 @@ test("pull-outcomes supports archive:false raw JSON and JSONL automation-otel-* 
     },
   });
   const deps = outcomeDeps({
-    runs: { "pr-run-plugin-evals.yml": [laneRun(5202, { path: ".github/workflows/pr-run-plugin-evals.yml" })] },
+    runs: {
+      "pr-run-plugin-evals.yml": [
+        laneRun(5202, { path: ".github/workflows/pr-run-plugin-evals.yml" }),
+      ],
+    },
     artifacts: {
       5202: [
         otelArtifact(92001, "automation-otel-evals-5202-1-suite-subscription"),
@@ -222,7 +259,9 @@ test("pull-outcomes supports archive:false raw JSON and JSONL automation-otel-* 
       ],
     },
     artifactBytes: {
-      92001: Buffer.from(`${JSON.stringify({ resourceSpans: [] })}\n${JSON.stringify(evalDirect)}\n`),
+      92001: Buffer.from(
+        `${JSON.stringify({ resourceSpans: [] })}\n${JSON.stringify(evalDirect)}\n`,
+      ),
       92002: Buffer.from(JSON.stringify(rawJsonLifecycle)),
     },
   });
@@ -280,7 +319,9 @@ test("pull-outcomes falls back to check-run annotations when automation-otel-* a
       5302: [otelArtifact(93002, "automation-otel-flaky-1")],
     },
     jobs: { 5301: [laneJob(83001)] },
-    annotations: { 83001: [annotation(laneRecord({ runId: 5301, runAttempt: 1, class: "overloaded" }))] },
+    annotations: {
+      83001: [annotation(laneRecord({ runId: 5301, runAttempt: 1, class: "overloaded" }))],
+    },
     failing: [93002],
   });
   const result = run(["pull-outcomes", "--sink", sink], { deps });
@@ -295,14 +336,26 @@ test("pull-outcomes falls back to check-run annotations when automation-otel-* a
 
 test("pull-outcomes resolves lifecycle traceparent and runRef.id/attempt against captured OTLP span fixtures", () => {
   const sink = sinkDir();
-  const capturedPath = path.join(import.meta.dirname, "..", "fixtures", "ci-automation-verdict", "otel-review-dispatch-telemetry.jsonl");
-  const [spanLine, eventLine] = readFileSync(capturedPath, "utf8").trim().split(/\r?\n/).map((line) => JSON.parse(line));
+  const capturedPath = path.join(
+    import.meta.dirname,
+    "..",
+    "fixtures",
+    "ci-automation-verdict",
+    "otel-review-dispatch-telemetry.jsonl",
+  );
+  const [spanLine, eventLine] = readFileSync(capturedPath, "utf8")
+    .trim()
+    .split(/\r?\n/)
+    .map((line) => JSON.parse(line));
   spanLine.resourceSpans[0].scopeSpans[0].spans[0].attributes.push(
     { key: "automation.credential_ref", value: { stringValue: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" } },
     { key: "automation.github_calls.github_token.requests", value: { intValue: 11 } },
   );
   const { runId: _r, runAttempt: _a, ...metaWithoutDupIds } = eventLine.dispatchMetadata;
-  const capturedEvent = { ...eventLine, dispatchMetadata: { ...metaWithoutDupIds, legId: "p01-primary" } };
+  const capturedEvent = {
+    ...eventLine,
+    dispatchMetadata: { ...metaWithoutDupIds, legId: "p01-primary" },
+  };
   const runId = Number(capturedEvent.runRef.id);
   const deps = outcomeDeps({
     runs: { "on-pull-request-review.yml": [laneRun(runId, { path: REVIEW_WORKFLOW })] },
@@ -349,7 +402,11 @@ test("pull-outcomes retains annotation fallback for earlier uncovered run attemp
     traceparent: `00-${"e".repeat(32)}-${"f".repeat(16)}-01`,
     stage: "code-review",
     runRef: { id: "5401", attempt: 2 },
-    dispatchMetadata: { lane: "code-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
+    dispatchMetadata: {
+      lane: "code-review",
+      legId: "p01-primary",
+      credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN",
+    },
   });
   const deps = outcomeDeps({
     runs: { "on-pull-request-review.yml": [laneRun(5401, { attempt: 2, path: REVIEW_WORKFLOW })] },
@@ -367,14 +424,41 @@ test("pull-outcomes retains annotation fallback for earlier uncovered run attemp
       ],
     },
     annotations: {
-      85001: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5401, runAttempt: 1, class: "rate-limit", credential: REVIEW_CREDENTIAL }))],
-      85002: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5401, runAttempt: 2, outcome: "success", class: undefined, credential: REVIEW_CREDENTIAL }))],
+      85001: [
+        annotation(
+          laneRecord({
+            lane: "code-review",
+            jobId: "code-review-p01-primary",
+            runId: 5401,
+            runAttempt: 1,
+            class: "rate-limit",
+            credential: REVIEW_CREDENTIAL,
+          }),
+        ),
+      ],
+      85002: [
+        annotation(
+          laneRecord({
+            lane: "code-review",
+            jobId: "code-review-p01-primary",
+            runId: 5401,
+            runAttempt: 2,
+            outcome: "success",
+            class: undefined,
+            credential: REVIEW_CREDENTIAL,
+          }),
+        ),
+      ],
     },
   });
   const result = run(["pull-outcomes", "--sink", sink], { deps });
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(
-    readOutcomes(sink).map((o) => ({ attempt: o.run_attempt, source: o.check_run_id, cls: o.record.class ?? null })),
+    readOutcomes(sink).map((o) => ({
+      attempt: o.run_attempt,
+      source: o.check_run_id,
+      cls: o.record.class ?? null,
+    })),
     [
       { attempt: 2, source: 95002, cls: null },
       { attempt: 1, source: 85001, cls: "rate-limit" },
@@ -395,7 +479,11 @@ test("pull-outcomes falls back per leg within one attempt when a second leg's OT
     traceparent: `00-${"a".repeat(32)}-${"1".repeat(16)}-01`,
     stage: "code-review",
     runRef: { id: "5501", attempt: 1 },
-    dispatchMetadata: { lane: "code-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
+    dispatchMetadata: {
+      lane: "code-review",
+      legId: "p01-primary",
+      credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN",
+    },
   });
   const rejectedSecEvent = stageEvent({
     eventId: "evt-leg-sec-bad",
@@ -403,16 +491,51 @@ test("pull-outcomes falls back per leg within one attempt when a second leg's OT
     stage: "security-review",
     outcome: "failure",
     runRef: { id: "5501", attempt: 1 },
-    dispatchMetadata: { lane: "security-review", legId: "p01-primary", credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN" },
+    dispatchMetadata: {
+      lane: "security-review",
+      legId: "p01-primary",
+      credential: "REVIEW_CLAUDE_CODE_OAUTH_TOKEN",
+    },
   });
-  const malformedSpans = { resourceSpans: [{ scopeSpans: {} }, { scopeSpans: [{ spans: [{ spanId: "2".repeat(16), attributes: {}, startTimeUnixNano: "1.5", endTimeUnixNano: "abc" }] }] }] };
-  const secArtifact = (overrides) => otelArtifact(96002, "automation-otel-security-review-p01-primary-1", overrides);
+  const malformedSpans = {
+    resourceSpans: [
+      { scopeSpans: {} },
+      {
+        scopeSpans: [
+          {
+            spans: [
+              {
+                spanId: "2".repeat(16),
+                attributes: {},
+                startTimeUnixNano: "1.5",
+                endTimeUnixNano: "abc",
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
+  const secArtifact = (overrides) =>
+    otelArtifact(96002, "automation-otel-security-review-p01-primary-1", overrides);
   const cases = [
     { name: "missing", extraArtifacts: [], extraBytes: {} },
-    { name: "malformed spans", extraArtifacts: [secArtifact()], extraBytes: { 96002: Buffer.from(JSON.stringify(malformedSpans)) } },
+    {
+      name: "malformed spans",
+      extraArtifacts: [secArtifact()],
+      extraBytes: { 96002: Buffer.from(JSON.stringify(malformedSpans)) },
+    },
     { name: "expired", extraArtifacts: [secArtifact({ expired: true })], extraBytes: {} },
-    { name: "undecodable", extraArtifacts: [secArtifact()], extraBytes: { 96002: Buffer.from("not-json-or-zip") } },
-    { name: "rejected", extraArtifacts: [secArtifact()], extraBytes: { 96002: Buffer.from(JSON.stringify(rejectedSecEvent)) } },
+    {
+      name: "undecodable",
+      extraArtifacts: [secArtifact()],
+      extraBytes: { 96002: Buffer.from("not-json-or-zip") },
+    },
+    {
+      name: "rejected",
+      extraArtifacts: [secArtifact()],
+      extraBytes: { 96002: Buffer.from(JSON.stringify(rejectedSecEvent)) },
+    },
   ];
   for (const scenario of cases) {
     const sink = sinkWithRows([
@@ -421,7 +544,12 @@ test("pull-outcomes falls back per leg within one attempt when a second leg's OT
     ]);
     const deps = outcomeDeps({
       runs: { "on-pull-request-review.yml": [laneRun(5501, { path: REVIEW_WORKFLOW })] },
-      artifacts: { 5501: [otelArtifact(96001, "automation-otel-code-review-p01-primary-1"), ...scenario.extraArtifacts] },
+      artifacts: {
+        5501: [
+          otelArtifact(96001, "automation-otel-code-review-p01-primary-1"),
+          ...scenario.extraArtifacts,
+        ],
+      },
       artifactBytes: { 96001: Buffer.from(JSON.stringify(codeEvent)), ...scenario.extraBytes },
       jobs: {
         5501: [
@@ -430,14 +558,41 @@ test("pull-outcomes falls back per leg within one attempt when a second leg's OT
         ],
       },
       annotations: {
-        86001: [annotation(laneRecord({ lane: "code-review", jobId: "code-review-p01-primary", runId: 5501, runAttempt: 1, outcome: "success", class: undefined, credential: REVIEW_CREDENTIAL }))],
-        86002: [annotation(laneRecord({ lane: "security-review", jobId: "security-review-p01-primary", runId: 5501, runAttempt: 1, class: "overloaded", credential: REVIEW_CREDENTIAL }))],
+        86001: [
+          annotation(
+            laneRecord({
+              lane: "code-review",
+              jobId: "code-review-p01-primary",
+              runId: 5501,
+              runAttempt: 1,
+              outcome: "success",
+              class: undefined,
+              credential: REVIEW_CREDENTIAL,
+            }),
+          ),
+        ],
+        86002: [
+          annotation(
+            laneRecord({
+              lane: "security-review",
+              jobId: "security-review-p01-primary",
+              runId: 5501,
+              runAttempt: 1,
+              class: "overloaded",
+              credential: REVIEW_CREDENTIAL,
+            }),
+          ),
+        ],
       },
     });
     const result = run(["pull-outcomes", "--sink", sink], { deps });
     assert.equal(result.code, 0, `${scenario.name}: ${result.err}`);
     assert.deepEqual(
-      readOutcomes(sink).map((o) => ({ source: o.check_run_id, jobId: o.record.jobId, cls: o.record.class ?? null })),
+      readOutcomes(sink).map((o) => ({
+        source: o.check_run_id,
+        jobId: o.record.jobId,
+        cls: o.record.class ?? null,
+      })),
       [
         { source: 96001, jobId: "code-review-p01-primary", cls: null },
         { source: 86002, jobId: "security-review-p01-primary", cls: "overloaded" },
@@ -471,7 +626,11 @@ test("pull-outcomes still recovers a second job's annotation when one non-LANE_S
     runAttempt: 1,
   });
   const deps = outcomeDeps({
-    runs: { "pr-run-plugin-evals.yml": [laneRun(5601, { path: ".github/workflows/pr-run-plugin-evals.yml" })] },
+    runs: {
+      "pr-run-plugin-evals.yml": [
+        laneRun(5601, { path: ".github/workflows/pr-run-plugin-evals.yml" }),
+      ],
+    },
     artifacts: {
       5601: [
         otelArtifact(97001, "automation-otel-eval-leg-5601-1-suite-key"),
@@ -484,8 +643,16 @@ test("pull-outcomes still recovers a second job's annotation when one non-LANE_S
     },
     jobs: {
       5601: [
-        laneJob(87001, { name: "Run Eval", conclusion: "success", steps: [{ name: "Publish eval leg telemetry", conclusion: "success" }] }),
-        laneJob(87002, { name: "Check Key Credit", conclusion: "success", steps: [{ name: "Report the skipped key leg", conclusion: "success" }] }),
+        laneJob(87001, {
+          name: "Run Eval",
+          conclusion: "success",
+          steps: [{ name: "Publish eval leg telemetry", conclusion: "success" }],
+        }),
+        laneJob(87002, {
+          name: "Check Key Credit",
+          conclusion: "success",
+          steps: [{ name: "Report the skipped key leg", conclusion: "success" }],
+        }),
       ],
     },
     annotations: {
@@ -507,7 +674,11 @@ test("pull-outcomes still recovers a second job's annotation when one non-LANE_S
   const result = run(["pull-outcomes", "--sink", sink], { deps });
   assert.equal(result.code, 0, result.err);
   assert.deepEqual(
-    readOutcomes(sink).map((o) => ({ source: o.check_run_id, jobId: o.record.jobId, cls: o.record.class ?? null })),
+    readOutcomes(sink).map((o) => ({
+      source: o.check_run_id,
+      jobId: o.record.jobId,
+      cls: o.record.class ?? null,
+    })),
     [
       { source: 97001, jobId: "eval-browser-dispatch-key", cls: null },
       { source: 97002, jobId: "suite-key", cls: null },

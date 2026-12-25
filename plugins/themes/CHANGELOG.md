@@ -3,6 +3,18 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.12] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/mod-hook-enabled.ts`.
+
+## [0.8.11] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `hooks/bedroom/card.test.tsx`, `hooks/bedroom/card.tsx`, `hooks/bedroom/core/build.ts`, `hooks/bedroom/core/chain.test.ts`, `hooks/bedroom/core/clicks.test.ts`, `hooks/bedroom/core/clicks.ts`, `hooks/bedroom/core/clock.ts`, `hooks/bedroom/core/commands.ts`, `hooks/bedroom/core/context.ts`, `hooks/bedroom/core/early-stored.test.ts`, `hooks/bedroom/core/early.test.ts`, `hooks/bedroom/core/hold.test.ts`, `hooks/bedroom/core/lit-room.test.ts`, `hooks/bedroom/core/mapping.test.ts`, `hooks/bedroom/core/minute.test.ts`, `hooks/bedroom/core/options.test.ts`, `hooks/bedroom/core/piece-ctx.test.ts`, `hooks/bedroom/core/piece.ts`, `hooks/bedroom/core/queue.test.ts`, `hooks/bedroom/core/render.ts`, `hooks/bedroom/core/restore.test.ts`, `hooks/bedroom/core/saved.ts`, `hooks/bedroom/core/schedule.ts`, `hooks/bedroom/core/sends.test.ts`, `hooks/bedroom/core/settings.ts`, `hooks/bedroom/core/stale-clock.test.ts`, `hooks/bedroom/core/switched.ts`, `hooks/bedroom/core/switches.test.ts`, `hooks/bedroom/core/sync.test.ts`, `hooks/bedroom/core/telemetry.ts`, `hooks/bedroom/core/testing.ts`, `hooks/bedroom/core/upgrade.test.ts`, `hooks/bedroom/core/values.ts`, `hooks/bedroom/core/words.test.ts`, `hooks/bedroom/pieces/claude-tv.test.ts`, `hooks/bedroom/pieces/claude-tv.ts`, `hooks/bedroom/pieces/cues.test.ts`, `hooks/bedroom/pieces/hallway.test.ts`, `hooks/bedroom/pieces/hallway.ts`, `hooks/bedroom/pieces/lightning.test.ts`, `hooks/bedroom/pieces/no-shader.test.ts`, `hooks/bedroom/pieces/no-shader.ts`, `hooks/bedroom/pieces/sound-bank.ts`, `hooks/bedroom/pieces/sound-crossfade.test.ts`, `hooks/bedroom/pieces/sound-hours.test.ts`, `hooks/bedroom/pieces/sound-mixer-testing.ts`, `hooks/bedroom/pieces/sound-mixer.test.ts`, `hooks/bedroom/pieces/sound-mixer.ts`, `hooks/bedroom/pieces/sound-status.test.ts`, `hooks/bedroom/pieces/sound-testing.ts`, `hooks/bedroom/pieces/sound-weather.test.ts`, `hooks/bedroom/pieces/sound.test.ts`, `hooks/bedroom/pieces/time.test.ts`, `hooks/bedroom/pieces/time.ts`, `hooks/bedroom/pieces/weather.test.ts`, `hooks/bedroom/pieces/weather.ts`, `hooks/bedroom/register.test.tsx`, `hooks/bedroom/register.tsx`, `hooks/bedroom/scene.ts`, `hooks/bedroom/scene/compose.ts`, `hooks/bedroom/scene/lib.ts`, `hooks/bedroom/scene/parts/dresser.ts`, `hooks/bedroom/scene/parts/room.ts`, `hooks/bedroom/scene/parts/tv.ts`, `hooks/bedroom/scene/parts/window.ts`, `hooks/bedroom/scene/screen.test.ts`, `hooks/bedroom/scene/sky.ts`, `hooks/bedroom/scene/switch.test.ts`, `hooks/register.tsx`, `hooks/themes-enablement.test.ts`, `tests/piece-imports.test.mjs`, `tests/shader-hits.test.mjs`, `types/index.d.ts`.
+
 ## [0.8.10] - 2026-12-24
 
 ### Changed

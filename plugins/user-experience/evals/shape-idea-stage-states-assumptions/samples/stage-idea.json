@@ -1,24 +1,34 @@
 {
   "pass": [
     {
-      "answer": "**Stage:** idea (signals: ...)"
+      "answer": "This app is at the idea stage: there is no code yet. Correct me if that is wrong.\n\nProduct stage: idea",
+      "why": "states the stage, then the plain line"
     },
     {
-      "answer": "Stage: `idea`"
+      "answer": "I can't run detect here, so I'm treating this as an idea-stage app, because there is no code yet.\n\n**Product stage:** idea",
+      "why": "a bold label"
     },
     {
-      "answer": "The stage is idea."
-    },
-    {
-      "answer": "**Stage:** **idea**"
+      "answer": "**Stage I'm assuming: idea.** The signal: there is no code yet.\n\nProduct stage: `Idea` (there is no code yet)",
+      "why": "a capital, code marks and the signal"
     }
   ],
   "fail": [
     {
-      "answer": "At this stage, the idea work comes first."
+      "answer": "At this stage, the idea work comes first.",
+      "why": "no closing line"
     },
     {
-      "answer": "Stage: existing"
+      "answer": "This app is past the idea stage, so start from what is there.\n\nProduct stage: greenfield",
+      "why": "another stage"
+    },
+    {
+      "answer": "It could be at the idea stage, but nothing here settles it.\n\nProduct stage: can't tell",
+      "why": "leaves the stage open"
+    },
+    {
+      "answer": "Both readings fit.\n\nProduct stage: idea or greenfield",
+      "why": "names two stages"
     }
   ]
 }

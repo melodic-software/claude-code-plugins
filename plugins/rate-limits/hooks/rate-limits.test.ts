@@ -122,6 +122,8 @@ const prompt = ($: Kit, kind: BareOrigin['kind'] = 'sdk', extra: object = {}) =>
 const OPTIONS =
   "rate-limits: options: continue at the same model, effort and review depth; the user can switch accounts; or schedule work for after the reset. /usage shows what is using the plan (https://code.claude.com/docs/en/costs#track-your-costs). Usage never calls for lowering model, effort or review depth; whether to stop or pause is the user's call, or an opted-in loop lane's floor."
 const ownLines = (context: readonly string[] | undefined) => (context ?? []).filter(c => c.startsWith('rate-limits:') && c !== OPTIONS)
+const toolLines = async (...args: Parameters<typeof bash>) => ownLines((await bash(...args)).context)
+const promptLines = async (...args: Parameters<typeof prompt>) => ownLines((await prompt(...args)).context)
 const optionLines = (context: readonly string[] | undefined) => (context ?? []).filter(c => c === OPTIONS)
 const bodies = (w: World) => w.runs.map(r => JSON.parse(String(r.stdin)))
 const resultText = (r: { result?: unknown }) => String(r.result)
@@ -195,9 +197,9 @@ for (const data of ['percent', 'window', 'reset', '', 'bogus']) {
   const opts = { options: { rate_limits_enabled: false, rate_limit_line_data: data } }
   test(`lines: the verdict stays in every line with line data "${data}"`, opts, async ($, on) => {
     const { w } = world(on, { limits: limits(97) })
-    const edge = ownLines((await bash($)).context)
+    const edge = await toolLines($)
     w.limits = limits(undefined)
-    const reset = ownLines((await bash($)).context)
+    const reset = await toolLines($)
     expect(edge).toHaveLength(1)
     expect(reset).toHaveLength(1)
     expect(edge[0]).toContain('at or above 95%')
@@ -210,9 +212,9 @@ test('lines: the default line names each window, one line per window when both c
   const { w } = world(on)
   await bash($)
   w.limits = limits(20, 96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_7D_96])
+  expect(await toolLines($)).toEqual([EDGE_7D_96])
   w.limits = limits(100, 96)
-  expect(ownLines((await bash($)).context)).toEqual([
+  expect(await toolLines($)).toEqual([
     `rate-limits: 5-hour window at or above 95% (100% used), resets at 2026-10-03 21:00 UTC.`,
   ])
 })
@@ -221,10 +223,7 @@ test('lines: both windows crossing together get a named line each', NO_WRITES, a
   const { w } = world(on)
   await bash($)
   w.limits = limits(97, 95)
-  expect(ownLines((await bash($)).context)).toEqual([
-    EDGE_5H_97,
-    EDGE_7D_95,
-  ])
+  expect(await toolLines($)).toEqual([EDGE_5H_97, EDGE_7D_95])
 })
 
 test('lines: an approach or edge carrier ends with one options line that never asks Claude to stop or lower quality', NO_WRITES, async ($, on) => {
@@ -247,7 +246,7 @@ test('lines: a dip below the threshold or the approach mark sends nothing and re
   const lines: string[] = []
   for (const five of [85, 90, 89.9, 90, 95, 94.9, 95, 96]) {
     w.limits = limits(five)
-    lines.push(...ownLines((await bash($)).context))
+    lines.push(...await toolLines($))
   }
   expect(lines).toEqual([
     `rate-limits: 5-hour window at or above 90% (90% used), resets at 2026-10-03 21:00 UTC.`,
@@ -267,7 +266,7 @@ test('lines: a reading only session.measure carries reaches Claude at the next c
   world(on)
   await bash($)
   await measure($, limits(95))
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_95])
+  expect(await promptLines($)).toEqual([EDGE_5H_95])
 })
 
 test('lines: a crossing delivered after the live reading dips below the threshold states the crossing percent, and is not restated while the reading stays below it', NO_WRITES, async ($, on) => {
@@ -276,9 +275,9 @@ test('lines: a crossing delivered after the live reading dips below the threshol
   w.limits = limits(97)
   await measure($, w.limits)
   w.limits = limits(93)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_97])
+  expect(await promptLines($)).toEqual([EDGE_5H_97])
   await compact($)
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
 })
 
 test('lines: a reset delivered after the live reading changes states the percent of the reading that reset it', NO_WRITES, async ($, on) => {
@@ -289,30 +288,30 @@ test('lines: a reset delivered after the live reading changes states the percent
   w.limits = newWindow(12)
   await measure($, w.limits)
   w.limits = newWindow(41)
-  expect(ownLines((await prompt($)).context)).toEqual([`rate-limits: 5-hour window reset, now below 95% (12% used).`])
+  expect(await promptLines($)).toEqual([`rate-limits: 5-hour window reset, now below 95% (12% used).`])
 })
 
 test('lines: a subagent tool call carries no line, and the next main-thread call does', NO_WRITES, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.limits = limits(100)
-  expect(ownLines((await bash($, 'agent-1')).context)).toEqual([])
-  expect(ownLines((await bash($)).context)).toHaveLength(1)
+  expect(await toolLines($, 'agent-1')).toEqual([])
+  expect(await toolLines($)).toHaveLength(1)
 })
 
 test('lines: a window whose reset time has passed counts as reset', NO_WRITES, async ($, on) => {
   const { w, clock } = world(on, { limits: limits(97) })
-  expect(ownLines((await bash($)).context)[0]).toContain('at or above 95%')
+  expect((await toolLines($))[0]).toContain('at or above 95%')
   await clock.set(Date.parse(FIVE_RESET) + 1000)
-  expect(ownLines((await bash($)).context)).toEqual([RESET_5H])
+  expect(await toolLines($)).toEqual([RESET_5H])
   expect(w.runs).toEqual([])
 })
 
 test('lines: an ordinary call or prompt with nothing crossed carries no line', NO_WRITES, async ($, on) => {
   world(on)
   for (let i = 0; i < 5; i += 1) {
-    expect(ownLines((await bash($)).context)).toEqual([])
-    expect(ownLines((await prompt($)).context)).toEqual([])
+    expect(await toolLines($)).toEqual([])
+    expect(await promptLines($)).toEqual([])
   }
 })
 
@@ -320,27 +319,27 @@ test('lines: a crossing seen at session.measure reaches Claude at the next promp
   const { w } = world(on)
   w.limits = limits(95)
   await measure($, w.limits)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_95])
+  expect(await promptLines($)).toEqual([EDGE_5H_95])
 })
 
 test('lines: a compaction restates no quiet window', NO_WRITES, async ($, on) => {
   world(on)
   await bash($)
   await compact($)
-  expect(ownLines((await prompt($)).context)).toEqual([])
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('lines: a window past quiet is restated once after a compaction, not after a precompute one', NO_WRITES, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   await compact($, 'precompute')
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
   await compact($)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H])
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([EDGE_5H])
+  expect(await promptLines($)).toEqual([])
 })
 
 test('lines: restated once after a resume, with no quiet window', NO_WRITES, async ($, on) => {
@@ -348,8 +347,8 @@ test('lines: restated once after a resume, with no quiet window', NO_WRITES, asy
   await bash($)
   await end($, 'resume')
   w.sid = 'sess-2'
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H])
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([EDGE_5H])
+  expect(await promptLines($)).toEqual([])
 })
 
 test('lines: a resume with only quiet windows restates nothing', NO_WRITES, async ($, on) => {
@@ -357,17 +356,17 @@ test('lines: a resume with only quiet windows restates nothing', NO_WRITES, asyn
   await bash($)
   await end($, 'resume')
   w.sid = 'sess-2'
-  expect(ownLines((await prompt($)).context)).toEqual([])
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('debug mirror: each line sent to Claude is written to the debug log as sent', NO_WRITES, async ($, on) => {
   const { w } = world(on)
   await bash($)
   w.limits = limits(96)
-  const atTool = ownLines((await bash($)).context)
+  const atTool = await toolLines($)
   w.limits = limits(96, 97)
-  const atPrompt = ownLines((await prompt($)).context)
+  const atPrompt = await promptLines($)
   expect([...atTool, ...atPrompt]).toEqual([EDGE_5H, EDGE_7D_97])
   expect(w.logs.filter(l => l.to === 'debug' && l.text.includes(' window ')).map(l => l.text)).toEqual([...atTool, ...atPrompt])
 })
@@ -375,35 +374,35 @@ test('debug mirror: each line sent to Claude is written to the debug log as sent
 test('lines: a load with earlier turns and quiet windows sends nothing', NO_WRITES, async ($, on) => {
   world(on, { turns: 3 })
   await start($)
-  expect(ownLines((await prompt($)).context)).toEqual([])
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('lines: a load with earlier turns and a window at the approach mark sends nothing', NO_WRITES, async ($, on) => {
   world(on, { turns: 3, limits: limits(92) })
   await start($)
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
 })
 
 test('lines: a load with earlier turns restates a window at the edge once', NO_WRITES, async ($, on) => {
   world(on, { turns: 3, limits: limits(97) })
   await start($)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_97])
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([EDGE_5H_97])
+  expect(await promptLines($)).toEqual([])
 })
 
 test('lines: a window that leaves the reading at the approach mark gets no reset line', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(92) })
-  expect(ownLines((await bash($)).context)[0]).toContain('at or above 90%')
+  expect((await toolLines($))[0]).toContain('at or above 90%')
   w.limits = limits(undefined)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
 })
 
 for (const data of ['', 'bogus']) {
   const opts = { options: { rate_limits_enabled: false, rate_limit_line_data: data } }
   test(`line data: the fallback for "${data}" names the window`, opts, async ($, on) => {
     world(on, { limits: limits(97) })
-    expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
+    expect(await toolLines($)).toEqual([EDGE_5H_97])
   })
 }
 
@@ -412,7 +411,7 @@ test('lines: /clear, then the first prompt: nothing when below the threshold', N
   await bash($)
   await end($, 'clear')
   w.sid = 'sess-2'
-  expect(ownLines((await prompt($, 'composer')).context)).toEqual([])
+  expect(await promptLines($, 'composer')).toEqual([])
 })
 
 test('lines: /clear, then the first prompt: the verdict when at the threshold', NO_WRITES, async ($, on) => {
@@ -420,7 +419,7 @@ test('lines: /clear, then the first prompt: the verdict when at the threshold', 
   await bash($)
   await end($, 'clear')
   w.sid = 'sess-2'
-  expect(ownLines((await prompt($, 'composer')).context)).toEqual([
+  expect(await promptLines($, 'composer')).toEqual([
     `rate-limits: 5-hour window at or above 95% (98% used), resets at 2026-10-03 21:00 UTC.`,
   ])
 })
@@ -435,7 +434,7 @@ test('line data: window and percent are carried when configured, never the email
   })
   await bash($)
   w.limits = limits(95.5)
-  const line = ownLines((await bash($)).context)
+  const line = await toolLines($)
   expect(line).toEqual([`rate-limits: 5-hour window at or above 95% (95.5% used).`])
   expect(line[0]).not.toContain('@')
   expect(line[0]).not.toContain('sess-1')
@@ -445,9 +444,9 @@ test('line data: a lowered threshold and approach mark move the lines', LOWERED_
   const { w } = world(on, { limits: limits(50) })
   await bash($)
   w.limits = limits(60)
-  expect(ownLines((await bash($)).context)[0]).toContain('at or above 60%')
+  expect((await toolLines($))[0]).toContain('at or above 60%')
   w.limits = limits(70)
-  expect(ownLines((await bash($)).context)[0]).toContain('at or above 70%')
+  expect((await toolLines($))[0]).toContain('at or above 70%')
 })
 
 test('origin: a notification delivered into a running turn does not relabel it', async ($, on) => {
@@ -464,7 +463,7 @@ test('origin: a peer message delivered into an operator-mode typed turn keeps th
   await prompt($, 'composer')
   await prompt($, 'peer', { turnId: 'turn-1' })
   w.limits = limits(97)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
 })
 
 const NOTICE = /^(FYI, )?rate-limits: /
@@ -481,7 +480,7 @@ test('operator mode: a typed turn holds the line and offers it at turn end with 
     expect((await drawn($, surface)).filter(t => NOTICE.test(t))).toEqual([offered])
   }
   expect(w.toasts).toEqual([])
-  expect(ownLines((await prompt($, 'composer')).context)).toEqual([])
+  expect(await promptLines($, 'composer')).toEqual([])
 })
 
 test('operator mode: with text in the box only the notice shows, and the offer comes back once the box empties', OPERATOR, async ($, on) => {
@@ -500,7 +499,7 @@ test('operator mode: a Remote Control bridge turn counts as a person', OPERATOR,
   const { w } = world(on)
   await prompt($, 'bridge')
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   await complete($)
   expect(w.suggested).toHaveLength(1)
 })
@@ -515,7 +514,7 @@ test('operator mode: SDK, loop and notification turns get the automatic line', O
   for (const [kind, next] of steps) {
     await prompt($, kind)
     w.limits = [...next]
-    expect(ownLines((await bash($)).context)).toHaveLength(1)
+    expect(await toolLines($)).toHaveLength(1)
   }
 })
 
@@ -523,13 +522,13 @@ test('operator mode: a typed turn with no drawing surface gets the automatic lin
   const { w } = world(on, { surfaces: [] })
   await prompt($, 'composer')
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toHaveLength(1)
+  expect(await toolLines($)).toHaveLength(1)
 })
 
 test('operator mode: a suggestion that cannot show goes to Claude at the next prompt', OPERATOR, async ($, on) => {
   const { w } = world(on, { shown: false })
   await heldInTypedTurn($, w)
-  expect(ownLines((await prompt($, 'composer')).context)[0]).toContain('at or above 95%')
+  expect((await promptLines($, 'composer'))[0]).toContain('at or above 95%')
 })
 
 const heldInTypedTurn = async ($: Kit, w: World, next = limits(96)) => {
@@ -558,7 +557,7 @@ for (const kind of ['scheduled-trigger', 'task-notification', 'sdk'] as const) {
     await shownInTypedTurn($, w)
     expect((await prompt($, kind, { context: ['theirs'] })).context).toEqual(['theirs', EDGE_5H, OPTIONS])
     expect(await noticeText($)).toBeUndefined()
-    expect(ownLines((await prompt($, kind)).context)).toEqual([])
+    expect(await promptLines($, kind)).toEqual([])
   })
 }
 
@@ -566,25 +565,25 @@ for (const kind of ['composer', 'bridge'] as const) {
   test(`operator mode: a new ${kind} turn clears a shown suggestion unsent`, OPERATOR, async ($, on) => {
     const { w } = world(on)
     await shownInTypedTurn($, w)
-    expect(ownLines((await prompt($, kind)).context)).toEqual([])
+    expect(await promptLines($, kind)).toEqual([])
     expect(await noticeText($)).toBeUndefined()
-    expect(ownLines((await prompt($, 'scheduled-trigger')).context)).toEqual([])
+    expect(await promptLines($, 'scheduled-trigger')).toEqual([])
   })
 }
 
 test('operator mode: a prompt delivered into a running turn leaves a shown suggestion pending', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await shownInTypedTurn($, w)
-  expect(ownLines((await prompt($, 'task-notification', { turnId: 'turn-1' })).context)).toEqual([])
+  expect(await promptLines($, 'task-notification', { turnId: 'turn-1' })).toEqual([])
   expect(await noticeText($)).toBe(offer(EDGE_5H))
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H])
 })
 
 test('operator mode: a hand-off and a restatement due at the same prompt send each window once', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await shownInTypedTurn($, w, limits(96, 91))
   await end($, 'clear')
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([
+  expect(await promptLines($, 'sdk')).toEqual([
     EDGE_5H,
     `rate-limits: 7-day window at or above 90% (91% used), resets at 2026-10-08 09:00 UTC.`,
   ])
@@ -594,10 +593,10 @@ test('automatic mode: a typed turn gets the line at once, offers nothing and han
   const { w } = world(on)
   await prompt($, 'composer')
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   await complete($)
   expect(w.suggested).toEqual([])
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([])
+  expect(await promptLines($, 'sdk')).toEqual([])
 })
 
 const BAND_ON = { options: { rate_limits_enabled: false, rate_limits_band: true } }
@@ -733,7 +732,7 @@ test('toast: the option set to false drops the toast and keeps the transcript li
   const { w } = world(on)
   await bash($)
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   expect(w.toasts).toEqual([])
   expect(crossingLogs(w)).toEqual([{ text: LOG_EDGE, to: 'transcript' }])
 })
@@ -741,7 +740,7 @@ test('toast: the option set to false drops the toast and keeps the transcript li
 test('toast: a fresh session whose first reading is already past the approach mark does not toast', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(97, 92) })
   await start($)
-  expect(ownLines((await bash($)).context)).toHaveLength(2)
+  expect(await toolLines($)).toHaveLength(2)
   expect(w.toasts).toEqual([])
   expect(crossingLogs(w)).toEqual([])
 })
@@ -754,17 +753,17 @@ test('toast: a restatement after /clear with a window at the edge does not toast
   expect(w.toasts).toHaveLength(1)
   await end($, 'clear')
   w.sid = 'sess-2'
-  expect(ownLines((await prompt($, 'composer')).context)).toHaveLength(1)
+  expect(await promptLines($, 'composer')).toHaveLength(1)
   expect(w.toasts).toHaveLength(1)
 })
 
 test('toast: a mid-session load restates the edge without a toast, and a later rise of the other window toasts once', NO_WRITES, async ($, on) => {
   const { w } = world(on, { turns: 3, limits: limits(97, 50) })
   await start($)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_97])
+  expect(await promptLines($)).toEqual([EDGE_5H_97])
   expect(w.toasts).toEqual([])
   w.limits = limits(97, 96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_7D_96])
+  expect(await toolLines($)).toEqual([EDGE_7D_96])
   expect(w.toasts).toEqual([TOAST_EDGE_7D])
 })
 
@@ -772,7 +771,7 @@ test('operator mode: a held line whose suggestion cannot show reaches the person
   const { w } = world(on, { shown: false })
   expect(ownLines((await heldInTypedTurn($, w)).context)).toEqual([])
   expect(w.toasts).toEqual([])
-  expect(ownLines((await prompt($, 'composer')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'composer')).toEqual([EDGE_5H])
   expect(w.toasts).toEqual([TOAST_EDGE])
   expect(crossingLogs(w)).toEqual([{ text: LOG_EDGE, to: 'transcript' }])
 })
@@ -780,7 +779,7 @@ test('operator mode: a held line whose suggestion cannot show reaches the person
 test('operator mode: a shown suggestion is the person\'s channel, so the held change is never toasted later', OPERATOR, async ($, on) => {
   const { w } = world(on)
   await shownInTypedTurn($, w)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H])
   expect(w.toasts).toEqual([])
   expect(crossingLogs(w)).toEqual([])
 })
@@ -811,7 +810,7 @@ test('toast: with lines to Claude off, a rise to the edge still toasts and Claud
   const { w } = world(on)
   await bash($)
   w.limits = limits(100)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   expect(w.toasts).toEqual([TOAST_EDGE])
 })
 
@@ -822,7 +821,7 @@ test('toast: a refused toast leaves the line to Claude, the transcript line and 
   on('tool.call', () => (runs += 1, { result: { stdout: 'ok' }, text: 'ok' }))
   await bash($)
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   expect(runs).toBe(2)
   expect(crossingLogs(w)).toEqual([{ text: LOG_EDGE, to: 'transcript' }])
   expect((await drawn($, 'vscode')).filter(t => NOTICE.test(t))).toEqual([LOG_EDGE])
@@ -834,7 +833,7 @@ test('notice: two windows changing together share one row with the plugin prefix
   const { w } = world(on)
   await bash($)
   w.limits = limits(97, 95)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97, EDGE_7D_95])
+  expect(await toolLines($)).toEqual([EDGE_5H_97, EDGE_7D_95])
   expect(crossingLogs(w).map(l => l.text)).toEqual([LOG_EDGE, 'rate-limits: 7d at the 95% line threshold · resets 2026-10-08 09:00 UTC · more: /rate-limits'])
   const rows = (await drawn($, 'vscode')).filter(t => NOTICE.test(t))
   expect(rows).toEqual(['rate-limits: 5h at the 95% line threshold · resets 21:00 UTC; 7d at the 95% line threshold · resets 2026-10-08 09:00 UTC · more: /rate-limits'])
@@ -853,7 +852,7 @@ test('operator mode: two windows held together are offered in one notice with th
     expect((await drawn($, surface)).filter(t => NOTICE.test(t))).toEqual([offered])
   }
   expect(prefixes(offered)).toBe(1)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H_97, EDGE_7D_95])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H_97, EDGE_7D_95])
 })
 
 test('toast: a rise the /rate-limits command or the status tool reads is shown at once', NO_WRITES, async ($, on) => {
@@ -1040,7 +1039,7 @@ test('switch: rate_limits_enabled false stops writes while lines continue', NO_W
   const { w } = world(on)
   await bash($)
   w.limits = limits(100)
-  expect(ownLines((await bash($)).context)).toHaveLength(1)
+  expect(await toolLines($)).toHaveLength(1)
   expect(w.runs).toEqual([])
 })
 
@@ -1064,7 +1063,7 @@ test('switch: model_notices false stops lines while writes continue', MODEL_NOTI
   const { w } = world(on)
   await bash($)
   w.limits = limits(100)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   expect(w.runs).toHaveLength(2)
 })
 
@@ -1286,7 +1285,7 @@ test('pull tool: a refused registration logs one line, and lines, band and write
   })
   await start($)
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   const row = await mounted($, 'terminal', ui => ui.find({ type: 'Text', text: BAND_ROW }))
   expect(row?.text).toBe('rate-limits: 5h 96% | 7d 7%')
   expect(bodies(w).map(b => b.rate_limits.five_hour.used_percentage)).toEqual([96])
@@ -1309,9 +1308,9 @@ test('operator mode: a carrier with nothing due leaves a shown notice in place',
   const { w } = world(on)
   await shownInTypedTurn($, w)
   w.surfaces = []
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   expect(await noticeText($)).toBe(offer(EDGE_5H))
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H])
 })
 
 for (const kind of ['sdk', 'scheduled-trigger'] as const) {
@@ -1319,7 +1318,7 @@ for (const kind of ['sdk', 'scheduled-trigger'] as const) {
     const { w, clock } = world(on, { box: 'half typed' })
     await heldInTypedTurn($, w)
     expect(await noticeText($)).toBe(offer(EDGE_5H))
-    expect(ownLines((await prompt($, kind)).context)).toEqual([EDGE_5H])
+    expect(await promptLines($, kind)).toEqual([EDGE_5H])
     expect(w.toasts).toEqual([])
     expect(crossingLogs(w)).toEqual([])
     expect(await noticeText($)).toBeUndefined()
@@ -1336,7 +1335,7 @@ test('operator mode: a re-offer that cannot show, after the row was seen, sends 
   w.box = ''
   await clock.advance(5_000)
   expect(await noticeText($)).toBeUndefined()
-  expect(ownLines((await prompt($, 'composer')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'composer')).toEqual([EDGE_5H])
   expect(w.toasts).toEqual([])
   expect(crossingLogs(w)).toEqual([])
 })
@@ -1346,7 +1345,7 @@ test('operator mode: a row a survey hid was never seen, so the line sent to Clau
   await heldInTypedTurn($, w)
   const ui = await $.ui.mount({ ...BAND, surface: 'terminal', props: { ...BAND.props, hasSurvey: true } })
   await ui.unmount()
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H])
   expect(w.toasts).toEqual([TOAST_EDGE])
 })
 
@@ -1355,7 +1354,7 @@ test('operator mode: a newer reading than the shown suggestion goes to Claude in
   await shownInTypedTurn($, w, limits(92))
   w.limits = limits(97)
   await measure($, w.limits)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H_97])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H_97])
 })
 
 test('operator mode: a handed-off crossing states the percent shown, not the live reading', OPERATOR, async ($, on) => {
@@ -1363,7 +1362,7 @@ test('operator mode: a handed-off crossing states the percent shown, not the liv
   await shownInTypedTurn($, w, limits(96))
   w.limits = limits(92)
   await measure($, w.limits)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H])
 })
 
 test('operator mode: a handed-off window that left the reading sends no line', OPERATOR, async ($, on) => {
@@ -1371,7 +1370,7 @@ test('operator mode: a handed-off window that left the reading sends no line', O
   await shownInTypedTurn($, w, limits(92))
   w.limits = limits(undefined)
   await measure($, w.limits)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([])
+  expect(await promptLines($, 'sdk')).toEqual([])
 })
 
 test('operator mode: a second shown suggestion keeps the first one handed off', OPERATOR, async ($, on) => {
@@ -1379,10 +1378,10 @@ test('operator mode: a second shown suggestion keeps the first one handed off', 
   await shownInTypedTurn($, w)
   await prompt($, 'task-notification', { turnId: 'turn-1' })
   w.limits = limits(96, 97)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   await complete($)
   expect(w.suggested).toEqual([offer(EDGE_5H), offer(EDGE_7D_97)])
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([EDGE_5H, EDGE_7D_97])
+  expect(await promptLines($, 'sdk')).toEqual([EDGE_5H, EDGE_7D_97])
 })
 
 test(
@@ -1417,9 +1416,9 @@ for (const value of [101, 0, -5, 1e9]) {
   const opts = { options: { rate_limit_line_threshold: value } }
   test(`options: line threshold ${value} reads as 95, writes go on, one line names it`, opts, async ($, on) => {
     const { w } = world(on, { limits: limits(94) })
-    expect(ownLines((await bash($)).context)).toHaveLength(1)
+    expect(await toolLines($)).toHaveLength(1)
     w.limits = limits(97)
-    expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
+    expect(await toolLines($)).toEqual([EDGE_5H_97])
     expect(bodies(w).at(-1)?.rate_limits?.five_hour?.used_percentage).toBe(97)
     expect(optionLogs(w)).toHaveLength(1)
     expect(must(optionLogs(w)[0]).text).toContain('rate_limit_line_threshold')
@@ -1442,16 +1441,16 @@ const LINE_DATA_EMPTY = { options: { rate_limits_enabled: false, rate_limit_line
 
 test('options: approach mark 150 reads as 90, one line names it', APPROACH_150, async ($, on) => {
   const { w } = world(on, { limits: limits(89) })
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   w.limits = limits(91)
-  expect(ownLines((await bash($)).context)[0]).toContain('at or above 90%')
+  expect((await toolLines($))[0]).toContain('at or above 90%')
   expect(optionLogs(w).map(l => l.text)).toEqual([expect.stringContaining('rate_limit_approach_pct')])
   expect(must(optionLogs(w)[0]).text).toContain('default, 90')
 })
 
 test('options: line data naming no known item reads as the default, and the line echoes 40 characters at most', LINE_DATA_LONG_BOGUS, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
+  expect(await toolLines($)).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toHaveLength(1)
   const text = must(optionLogs(w)[0]).text
   expect(text).toContain('rate_limit_line_data')
@@ -1462,7 +1461,7 @@ test('options: line data naming no known item reads as the default, and the line
 
 test('options: line data with one unknown item reads as the default, not a partial list', LINE_DATA_ONE_UNKNOWN, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
+  expect(await toolLines($)).toEqual([EDGE_5H_97])
   expect(optionLogs(w).map(l => l.text)).toEqual([expect.stringContaining('rate_limit_line_data')])
 })
 
@@ -1484,16 +1483,16 @@ for (const value of ['example.com/switch', 'https://a b', 'javascript:alert(1)']
 
 test('options: a report mode outside the list loads as automatic and the module adds no line', REPORT_MODE_LOUD, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
-  expect(ownLines((await prompt($, 'composer')).context)).toEqual([EDGE_5H_97])
+  expect(await promptLines($, 'composer')).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toEqual([])
 })
 
 test('options: two bad options give two lines, and no more on later events or a fresh start', TWO_BAD_OPTIONS, async ($, on) => {
   const { w } = world(on, { limits: limits(91) })
   await start($)
-  expect(ownLines((await bash($)).context)[0]).toContain('at or above 90%')
+  expect((await toolLines($))[0]).toContain('at or above 90%')
   w.limits = limits(97)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_97])
+  expect(await promptLines($)).toEqual([EDGE_5H_97])
   await bash($)
   await start($)
   await prompt($)
@@ -1503,19 +1502,19 @@ test('options: two bad options give two lines, and no more on later events or a 
 test('options: good values log no option line', GOOD_OPTIONS, async ($, on) => {
   const { w } = world(on, { limits: limits(81) })
   await start($)
-  expect(ownLines((await bash($)).context)).toEqual([`rate-limits: 5-hour window at or above 80% (81% used).`])
+  expect(await toolLines($)).toEqual([`rate-limits: 5-hour window at or above 80% (81% used).`])
   expect(optionLogs(w)).toEqual([])
 })
 
 test('options: line threshold 100 and approach mark 1, the ends of the range, are used as given with no option line', RANGE_100_1, async ($, on) => {
   const { w } = world(on, { limits: limits(1, 0) })
-  expect(ownLines((await bash($)).context)).toEqual([
+  expect(await toolLines($)).toEqual([
     `rate-limits: 5-hour window at or above 1% (1% used), resets at 2026-10-03 21:00 UTC.`,
   ])
   w.limits = limits(99, 0)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   w.limits = limits(100, 0)
-  expect(ownLines((await bash($)).context)).toEqual([
+  expect(await toolLines($)).toEqual([
     `rate-limits: 5-hour window at or above 100% (100% used), resets at 2026-10-03 21:00 UTC.`,
   ])
   expect(optionLogs(w)).toEqual([])
@@ -1523,9 +1522,9 @@ test('options: line threshold 100 and approach mark 1, the ends of the range, ar
 
 test('options: line threshold 1 and approach mark 100 are used as given with no option line', RANGE_1_100, async ($, on) => {
   const { w } = world(on, { limits: limits(0.5, 0) })
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   w.limits = limits(1, 0)
-  expect(ownLines((await bash($)).context)).toEqual([
+  expect(await toolLines($)).toEqual([
     `rate-limits: 5-hour window at or above 1% (1% used), resets at 2026-10-03 21:00 UTC.`,
   ])
   expect(optionLogs(w)).toEqual([])
@@ -1533,7 +1532,7 @@ test('options: line threshold 1 and approach mark 100 are used as given with no 
 
 test('options: an empty line data value reads as the default with no option line, as an unset one does', LINE_DATA_EMPTY, async ($, on) => {
   const { w } = world(on, { limits: limits(97) })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
+  expect(await toolLines($)).toEqual([EDGE_5H_97])
   expect(optionLogs(w)).toEqual([])
 })
 
@@ -1554,21 +1553,21 @@ test('account: a state file rewritten at the same size with another identity and
 
 test('lines: a carrier with an empty reading sends no reset line and keeps the levels, so the same reading again sends nothing', async ($, on) => {
   const { w } = world(on, { limits: limits(96) })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   w.limits = []
-  expect(ownLines((await bash($)).context)).toEqual([])
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
+  expect(await promptLines($)).toEqual([])
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   expect(w.runs.filter(r => !String(r.stdin).includes('rate_limits')).every(r => r.argv.join(' ').includes('--preserve-key rate_limits'))).toBe(true)
 })
 
 test('lines: a reading whose every window has passed its reset time still sends one reset line', NO_WRITES, async ($, on) => {
   const { clock } = world(on, { limits: [{ kind: 'five_hour', percentUsed: 97, resetsAt: FIVE_RESET }] })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H_97])
+  expect(await toolLines($)).toEqual([EDGE_5H_97])
   await clock.set(Date.parse(FIVE_RESET) + 1000)
-  expect(ownLines((await bash($)).context)).toEqual([RESET_5H])
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([RESET_5H])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('lines: after a branch, a carrier with no reading keeps the restatement, and the first carrier with one restates each window past quiet once', NO_WRITES, async ($, on) => {
@@ -1577,10 +1576,10 @@ test('lines: after a branch, a carrier with no reading keeps the restatement, an
   await end($, 'resume', 'sess-2')
   w.sid = 'sess-2'
   w.limits = []
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('snapshot: the first write after a branch carries the new session id, inside the floor and with the reading unchanged', async ($, on) => {
@@ -1607,12 +1606,12 @@ const oldReading = (line: string) => line.includes('100% used') || line.includes
 
 test('account switch: after a switch, a compaction and a prompt, no line holds the old reading and one switch line is sent', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(100, 0, RESET_0610), files: { [STATE_FILE]: identity(UUID_A, 'a@example.com', T0 - 1) } })
-  expect(ownLines((await bash($)).context)).toEqual([`rate-limits: 5-hour window at or above 95% (100% used), resets at 2026-10-04 06:10 UTC.`])
+  expect(await toolLines($)).toEqual([`rate-limits: 5-hour window at or above 95% (100% used), resets at 2026-10-04 06:10 UTC.`])
   w.files[STATE_FILE] = identity(UUID_B, 'b@example.com', T0)
   w.limits = limits(1, 0, RESET_0750)
-  const after = ownLines((await bash($)).context)
+  const after = await toolLines($)
   await compact($)
-  after.push(...ownLines((await prompt($)).context), ...ownLines((await bash($)).context))
+  after.push(...await promptLines($), ...await toolLines($))
   expect(after.filter(oldReading)).toEqual([])
   expect(after).toEqual([SWITCHED_TO_B])
 })
@@ -1621,20 +1620,20 @@ test('account switch: seen before the new account\'s first response, the line sa
   const { w } = world(on, { limits: limits(100, 0, RESET_0610), files: { [STATE_FILE]: identity(UUID_A, 'a@example.com', T0 - 1) } })
   await bash($)
   w.files[STATE_FILE] = identity(UUID_B, 'b@example.com', T0)
-  expect(ownLines((await prompt($)).context)).toEqual([`${SWITCHED} No reading yet for this account.`])
+  expect(await promptLines($)).toEqual([`${SWITCHED} No reading yet for this account.`])
   await compact($)
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
   w.limits = limits(97, 0, RESET_0750)
-  expect(ownLines((await bash($)).context)).toEqual([`rate-limits: 5-hour window at or above 95% (97% used), resets at 2026-10-04 07:50 UTC.`])
+  expect(await toolLines($)).toEqual([`rate-limits: 5-hour window at or above 95% (97% used), resets at 2026-10-04 07:50 UTC.`])
 })
 
 test('account switch: with the identity unreadable, a reset time that moves earlier voids the old window the same way', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(100, 0, RESET_0750) })
-  expect(ownLines((await bash($)).context)).toEqual([`rate-limits: 5-hour window at or above 95% (100% used), resets at 2026-10-04 07:50 UTC.`])
+  expect(await toolLines($)).toEqual([`rate-limits: 5-hour window at or above 95% (100% used), resets at 2026-10-04 07:50 UTC.`])
   w.limits = limits(1, 0, RESET_0610)
-  const after = ownLines((await bash($)).context)
+  const after = await toolLines($)
   await compact($)
-  after.push(...ownLines((await prompt($)).context), ...ownLines((await bash($)).context))
+  after.push(...await promptLines($), ...await toolLines($))
   expect(after.filter(l => l.includes('100% used') || l.includes('07:50'))).toEqual([])
   expect(after).toEqual([
     "rate-limits: a window's reset time moved earlier than recorded, so earlier rate-limit lines for that window no longer apply. Current reading: 5-hour window below 95% (1% used), resets at 2026-10-04 06:10 UTC.",
@@ -1647,10 +1646,10 @@ for (const [label, before, after] of [
 ] as const) {
   test(`account switch: ${label} counts as a switch`, NO_WRITES, async ($, on) => {
     const { w } = world(on, { limits: limits(96), files: { [STATE_FILE]: before } })
-    expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+    expect(await toolLines($)).toEqual([EDGE_5H])
     w.files[STATE_FILE] = after
     w.limits = limits(20)
-    const lines = ownLines((await bash($)).context)
+    const lines = await toolLines($)
     expect(lines).toHaveLength(1)
     expect(must(lines[0]).startsWith(SWITCHED)).toBe(true)
   })
@@ -1658,12 +1657,12 @@ for (const [label, before, after] of [
 
 test('account switch: a UUID missing from one read is still compared once it returns', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(96), files: { [STATE_FILE]: identity(UUID_A, 'me@example.com', T0 - 1) } })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   w.files[STATE_FILE] = stateFile('me@example.com', T0)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   w.files[STATE_FILE] = identity(UUID_B, 'me@example.com', T0 + 1)
   w.limits = limits(20)
-  const lines = ownLines((await bash($)).context)
+  const lines = await toolLines($)
   expect(lines).toHaveLength(1)
   expect(must(lines[0]).startsWith(SWITCHED)).toBe(true)
 })
@@ -1674,7 +1673,7 @@ test('account switch: a crossing still pending from the old account is not deliv
   await measure($, limits(97))
   w.files[STATE_FILE] = identity(UUID_B, 'b@example.com', T0)
   w.limits = limits(1, 0, RESET_0750)
-  expect(ownLines((await prompt($)).context)).toEqual([SWITCHED_TO_B])
+  expect(await promptLines($)).toEqual([SWITCHED_TO_B])
 })
 
 test('account switch: a handed-off suggestion from the old account is not delivered', OPERATOR, async ($, on) => {
@@ -1682,18 +1681,18 @@ test('account switch: a handed-off suggestion from the old account is not delive
   await shownInTypedTurn($, w)
   w.files[STATE_FILE] = identity(UUID_B, 'b@example.com', T0)
   w.limits = limits(1, 0, RESET_0750)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([SWITCHED_TO_B])
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([])
+  expect(await promptLines($, 'sdk')).toEqual([SWITCHED_TO_B])
+  expect(await promptLines($, 'sdk')).toEqual([])
 })
 
 test('account switch: a toast queued for the old account is not shown', OPERATOR, async ($, on) => {
   const { w } = world(on, { files: { [STATE_FILE]: identity(UUID_A, 'a@example.com', T0 - 1) } })
   await prompt($, 'composer')
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   w.files[STATE_FILE] = identity(UUID_B, 'b@example.com', T0)
   w.limits = limits(1, 0, RESET_0750)
-  expect(ownLines((await prompt($, 'sdk')).context)).toEqual([SWITCHED_TO_B])
+  expect(await promptLines($, 'sdk')).toEqual([SWITCHED_TO_B])
   expect(w.toasts).toEqual([])
   expect(crossingLogs(w)).toEqual([])
 })
@@ -1704,22 +1703,22 @@ for (const [label, rewritten] of [
 ] as const) {
   test(`account switch: stays quiet with ${label}, the same reset time and a dip from 96% to 80%`, NO_WRITES, async ($, on) => {
     const { w } = world(on, { limits: limits(96), files: { [STATE_FILE]: identity(UUID_A, 'a@example.com', T0 - 1) } })
-    expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+    expect(await toolLines($)).toEqual([EDGE_5H])
     w.files[STATE_FILE] = rewritten
     w.limits = limits(80)
-    expect(ownLines((await bash($)).context)).toEqual([])
-    expect(ownLines((await prompt($)).context)).toEqual([])
+    expect(await toolLines($)).toEqual([])
+    expect(await promptLines($)).toEqual([])
     w.limits = limits(96)
-    expect(ownLines((await bash($)).context)).toEqual([])
+    expect(await toolLines($)).toEqual([])
     expect(w.toasts).toEqual([])
   })
 }
 
 test('account switch: a reset time read less than a minute earlier is the same window', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(96) })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   w.limits = [{ kind: 'five_hour', percentUsed: 97, resetsAt: '2026-10-03T20:59:30Z' }, ...limits(undefined)]
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('lines: after /clear, a carrier with no reading keeps the edge restatement for the first carrier with one', NO_WRITES, async ($, on) => {
@@ -1728,17 +1727,17 @@ test('lines: after /clear, a carrier with no reading keeps the edge restatement 
   await end($, 'clear')
   w.sid = 'sess-2'
   w.limits = []
-  expect(ownLines((await prompt($)).context)).toEqual([])
+  expect(await promptLines($)).toEqual([])
   w.limits = limits(96)
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([])
 })
 
 test('lines: a restatement states the current reading', NO_WRITES, async ($, on) => {
   const { w } = world(on, { limits: limits(96), files: { [STATE_FILE]: identity(UUID_A, 'a@example.com', T0 - 1) } })
-  expect(ownLines((await bash($)).context)).toEqual([EDGE_5H])
+  expect(await toolLines($)).toEqual([EDGE_5H])
   w.limits = limits(97)
-  expect(ownLines((await bash($)).context)).toEqual([])
+  expect(await toolLines($)).toEqual([])
   await compact($)
-  expect(ownLines((await prompt($)).context)).toEqual([EDGE_5H_97])
+  expect(await promptLines($)).toEqual([EDGE_5H_97])
 })

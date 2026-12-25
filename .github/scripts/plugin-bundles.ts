@@ -4,7 +4,12 @@ export {
   loadBundleManifest,
 } from "../../scripts/plugin-bundles/assembler.ts";
 export { hasPrimaryBundleManifests } from "../../scripts/plugin-bundles/manifest-files.ts";
-export type { FileStat, FsPort, GitPort, GitTreeEntry } from "../../scripts/plugin-bundles/ports.ts";
+export type {
+  FileStat,
+  FsPort,
+  GitPort,
+  GitTreeEntry,
+} from "../../scripts/plugin-bundles/ports.ts";
 export type { PluginTreeDigest, TreeFileInput } from "../../scripts/plugin-bundles/tree-digest.ts";
 export {
   computePluginTreeDigest,
