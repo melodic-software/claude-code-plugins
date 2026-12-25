@@ -12,8 +12,8 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 export const PIN = {
-  url: "https://cdn.jsdelivr.net/npm/mermaid@12.4.1/dist/mermaid.min.js",
-  integrity: "sha256-m1KT/UuT7oQQENEIkUfFhdKimn+WBQcNKg2NPDL5CCA=",
+  url: "https://cdn.jsdelivr.net/npm/mermaid@13.0.0/dist/mermaid.min.js",
+  integrity: "sha256-v4VTMtkJyKXsmUwXPgEhEN6gCf8fxdVizXNqdtSXG8U=",
 };
 
 const MARKER = /<!--\s*mermaid:\s*(.+?)\s*-->/g;
