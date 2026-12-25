@@ -3,7 +3,8 @@ def tokens: [match("(?s)#[^\\n]*|[rbfuRBFU]{0,2}(?:'''(?:\\\\.|.)*?'''|\"\"\"(?:
 def is_path: test("^[rbfRBF]{0,2}(['\"])(?:/(?:home|Users)/|[A-Za-z]:[\\\\/])[^'\"\\s]*\\1$"); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def splice($toks; f): . as $t | reduce range($toks | length) as $i ({at: 0, out: ""}; .out += $t[.at:$toks[$i].o] + ({i: $i, s: $toks[$i].s} | f) | .at = $toks[$i].e) | .out + $t[.at:];
 def mark: "\u0001\(.)\u0001";
-def file_uses($e): gsub("(?m)(?:^|;)[ \\t]*open\\(\\s*" + $e + "\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)|\\bjson\\.load\\(\\s*open\\(\\s*" + $e + "\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*" + $e + "[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*" + $e + "\\s*\\)\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\(|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|open|exists)\\("; ""); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def open_expr($e): "(?:\\bopen\\(\\s*" + $e + "[^()\\n]*\\)|(?:\\bPath\\(\\s*" + $e + "\\s*\\)|(?<![\\w.])" + $e + ")\\.open\\([^()\\n]*\\))"; # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def file_uses($e): gsub("(?m)(?:^|;)[ \\t]*" + open_expr($e) + "[ \\t]*(?=;|$)|\\bjson\\.load\\(\\s*" + open_expr($e) + "\\s*\\)|" + open_expr($e) + "\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*" + $e + "\\s*\\)\\.(?:read_text|write_text|read_bytes|write_bytes|exists)\\(|(?<![\\w.])" + $e + "\\.(?:read_text|write_text|read_bytes|write_bytes|exists)\\("; ""); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def unused($e): test("(?<!\\w)" + $e + "(?!\\w)") | not; # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def only_a_file($n): ($n | esc) as $e | . as $code
   | reduce match("\\bdef\\s+(\\w+)\\(\\s*(\\w+)"; "g") as $m (.; # portability-ok: jq Oniguruma regex, not GNU grep or sed
@@ -36,7 +37,7 @@ def chain: recurse(select(.Cmd.Type == "BinaryCmd" and (.Cmd.Op == "&&" or .Cmd.
 def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == "&>") and (.Word | lit) == "/dev/null"));
 . as $file
 | [.. | objects | select(.Cmd?.Type == "CallExpr")] as $stmts
-| (any(.. | objects | .Redirs[]?; (.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) | not) as $safe_stderr
+| ((any(.. | objects; .Op? == "|&") or any(.. | objects | .Redirs[]?; ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not))))) | not) as $safe_stderr
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
   | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
   (if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".") then empty

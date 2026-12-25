@@ -71,6 +71,8 @@ p='@/x';;s='%s' % p
 p=q='@/x';;f.write(q)
 p='@/x';;r=open(p).read()+p
 p='@/x';;f.write(open(p).name)
+p='@/x';;Path('b.md').write_text(str(Path(p).open()))
+W=Path('@/x');;open('b.md','w').write(str(W.open()))
 p='@/x';;print(locals())
 p='@/x';;s='assert x '+p
 p='@/x';;f=open('b.md','w');;assert f.write(p)
@@ -89,6 +91,8 @@ CASES
 refused "$(py "p='$A/x'" "$EDIT" 'cat > b.md')"
 refused "$(py "p='$A/x'"$'\n'"assert False, p" "$EDIT" 'python3 - 2> b.md')"
 refused "$(py "open('$A/missing.log')" "$EDIT" 'python3 - 2> b.md')"
+refused "$(py "open('$A/missing.log')" "$EDIT" 'python3 - >& b.md')"
+refused "$(printf "python3 - <<'E' |& gh pr comment 5 --body-file -\nopen('%s/missing.log')\nE" "$A")"
 refused "$(py "p='$A/x'" "cat x.py > b.md; python3 x.py; $EDIT" 'cat > x.py')"
 refused "$(py "p='$A/x'" true 'gh pr comment 5 --body-file -')"
 refused "$(py "p='$A/x'" "$EDIT" 'python3 show.py')"
@@ -178,6 +182,7 @@ gh release create v1 --notes-file=F
 gh release new v1 -n 'see @'
 gh release edit v1 --notes 'see @'
 gh release create v1 'dist/a.zip#built in @'
+gh release create v1 'dist/*.zip#built in @'
 gh pr close 5 -R o/r --comment 'see @'
 gh pr close 5 -R o/r --comment='see @'
 gh pr close 5 -c 'see @'
@@ -209,11 +214,17 @@ refused "gh release create v1 -R o/r -n 'from secret-repo'" "configured blocked 
 refused "gh release create v1 -R o/r -p -n 'https://github.com/o/secret-repo/pull/5'" "configured blocked term"
 refused "gh release create v1 -R o/r -dn 'https://github.com/o/secret-repo/pull/5'" "configured blocked term"
 refused "gh pr close 5 -R o/r -c 'see secret-repo'" "configured blocked term"
+refused "gh pr close 5 -R o/r -c'Replaced by secret-repo'" "configured blocked term"
 refused "gh pr review 5 -cR o/r -b 'see secret-repo'" "configured blocked term"
 passes "gh release create v1 -R o/secret-repo -n 'from secret-repo'"
 passes "gh release create v1 -p -R o/secret-repo -n 'from secret-repo'"
 passes "gh release create v1 -pR o/secret-repo -n 'from secret-repo'"
 passes "gh pr close 5 -R o/secret-repo -c 'see secret-repo'"
+passes "gh pr review 5 --comment -R o/secret-repo -b 'see secret-repo'"
+mkdir -p "$TEST_TMPDIR/priv" && git -C "$TEST_TMPDIR/priv" init -q && git -C "$TEST_TMPDIR/priv" remote add origin https://github.com/o/secret-repo.git
+priv_out=$(jq -nc --arg c "gh pr review 5 --comment -R o/public -b 'see secret-repo'" --arg d "$TEST_TMPDIR/priv" '{tool_name:"Bash",cwd:$d,tool_input:{command:$c}}' | bash "$HOOK_DIR/block-github-post-content.sh" 2>&1) && priv_rc=0 || priv_rc=$?
+assert_exit "refused: gh pr review --comment -R o/public from private cwd" 2 "$priv_rc"
+assert_contains "refused: gh pr review --comment -R o/public -> says why" "$priv_out" "configured blocked term"
 
 echo
 echo "block-github-post-paths: $PASS passed, $FAIL failed"

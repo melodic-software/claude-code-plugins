@@ -215,9 +215,13 @@ ghpost::gh_release() {
         continue
       fi
     fi
-    if ((pos++)) && ghpost::_literal_operand "$a"; then
-      GHPOST_ATTACH+=("$a")
+    if ((pos++)); then
       text=1
+      if ghpost::_literal_operand "$a"; then
+        GHPOST_ATTACH+=("$a")
+      else
+        GHPOST_WORDS+=("$a")
+      fi
     else
       GHPOST_WORDS+=("$a")
     fi
