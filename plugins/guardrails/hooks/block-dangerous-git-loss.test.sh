@@ -105,7 +105,9 @@ case "${TMPDIR:-}|${TMP:-}|${TEMP:-}" in
   *)
     if [[ -d /var/tmp && -w /var/tmp ]]; then
       VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)" || exit 2
-      git init -q "$VAR_TMP_REPO" || bad "fixture: could not create the /var/tmp repository"
+      if ! { git init -q "$VAR_TMP_REPO" && echo x >"$VAR_TMP_REPO/f" && git -C "$VAR_TMP_REPO" add f; }; then
+        bad "fixture: could not create the /var/tmp repository"
+      fi
       expect "a repository under /var/tmp (allowed)" 0 --command "git reset --hard" --cwd "$VAR_TMP_REPO" --chdir "$VAR_TMP_REPO" -- HOME="$R/home"
       rm -rf "$VAR_TMP_REPO"
     fi
@@ -147,6 +149,12 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A && git diff --cached --binary > @T/p.patch >&2 && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && rm @T/p.patch && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && echo x > @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && echo x >& @T/p.patch && git reset --hard' \
+  'git add -A && echo new-work > f && git commit -q -m save && git reset --hard' \
+  'git add -A && cp /dev/null f && git commit -q -m save && git reset --hard' \
+  'git stash -q -u && echo new-work > f && git reset --hard' \
+  'git add -A && git commit -q -m save && echo new-work > f && git reset --hard' \
+  'git add -A && git diff > f && git commit -q -m save && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && cp /dev/null @T/p.patch && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && tee @T/p.patch </dev/null && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && truncate -s 0 @T/p.patch && git reset --hard' \
@@ -377,8 +385,11 @@ for g in 'git restore' 'git checkout'; do
   refused dirty "$g --pathspec-from-file=-"
   refused dirty "node gen.mjs | $g --pathspec-from-file=-"
   refused dirty "echo . > @R/list; $g --pathspec-from-file=@R/list"
+  refused dirty "echo . > @R/list; bash -c '$g --pathspec-from-file=@R/list'"
   refused dirty "echo . | tee @R/list; $g --pathspec-from-file=@R/list"
+  refused dirty "echo . | tee @R/list; bash -c '$g --pathspec-from-file=@R/list'"
   refused dirty "L=@R/list; cp all \$L; $g --pathspec-from-file=\$L"
+  refused dirty "cp all @R/list; bash -c '$g --pathspec-from-file=@R/list'"
   refused dirty "git diff --name-only > @T/l; $g --pathspec-from-file=@T/l"
   refused dirty "git diff --name-only | sort > @T/l; $g --pathspec-from-file=@T/l"
   refused dirty "git diff --name-only | sed 's/.*/./' | grep xx > @T/l; $g --pathspec-from-file=@T/l"

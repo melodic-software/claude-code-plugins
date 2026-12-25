@@ -65,18 +65,21 @@ discard::leave() {
 
 discard::runs() {
   local start key i last=$((${#DISCARD_FRAME_TEXTS[@]} - 1))
+  DISCARD_WALKS=()
   folders::start_to start "$1"
   shift
   for ((i = 0; i <= last; i++)); do
     if ((i > 0)); then
       start=$(printf '%s' "$FOLDERS_RUNS" | folders::jq -c --argjson start "$start" '
         def all_of(f): [.[] | f] | if any(.[]; . == null) then null else add // [] | unique end;
+        def merge_lists: reduce .[] as $r ({}; reduce ($r.lists | keys_unsorted[]) as $k (.; .[$k] = (if has($k) and .[$k] != $r.lists[$k] then "other" else $r.lists[$k] end)));
         . as $runs | (if any($runs[]; .elsewhere) then null else all_of(.at) end) as $d
         | $start + {d: $d, gone: all_of(.gone), index: all_of(.index), ign_index: all_of(.ign_index), committed: all_of(.committed), head: all_of(.head), moves: all_of(.moves), applied: all_of(.applied),
-            env: all_of(.env), refs: any(.[]; .refs), fetched: any(.[]; .fetched)}') || return 1
+            env: all_of(.env), refs: any(.[]; .refs), fetched: any(.[]; .fetched), lists: ($runs | merge_lists)}') || return 1
     fi
     ((SECONDS < DISCARD_DEADLINE)) || return 1
     folders::walk "${DISCARD_FRAME_TEXTS[i]}" "$start" || return 1
+    DISCARD_WALKS+=("$FOLDERS_WALK")
     if ((i < last)); then key=${DISCARD_FRAME_KEYS[i + 1]}; else folders::key_to key "$@"; fi
     folders::runs_of "$key" || return 1
   done
@@ -563,9 +566,9 @@ discard::list_is_plain() {
   [[ "$DISCARD_LIST_WORD" == --* ]] && list=${list#*=}
   [[ -n "$list" ]] || return 1
   [[ "$list" == /* || "$list" =~ ^[A-Za-z]:[/\\] ]] || list="$dir/$list"
-  how=$(printf '%s\n%s' "$FOLDERS_RUNS" "$FOLDERS_WALK" | folders::jq -rs --arg list "$list" --arg word "$DISCARD_LIST" '
+  how=$(printf '%s\n' "$FOLDERS_RUNS" ${DISCARD_WALKS[@]+"${DISCARD_WALKS[@]}"} | folders::jq -rs --arg list "$list" --arg word "$DISCARD_LIST" '
     ($word | gsub("\\$(?<n>[A-Za-z_][A-Za-z0-9_]*)"; "${" + .n + "}")) as $word
-    | if ($list | sub(".*/"; "")) as $name | any(.[1].writers[]; any(splits("[/=:,]"); . == $name) or contains($word)) then "other"
+    | if ($list | sub(".*/"; "")) as $name | any(.[1:][].writers[]; any(splits("[/=:,]"); . == $name) or contains($word)) then "other"
       else [.[0][].lists | .[$list] // (if has("*") then "other" else "file" end)] | unique | if length == 1 then .[0] else "other" end end') || return 1
   [[ "$how" == names ]] && return 0
   [[ "$how" == file && -f "$list" && -s "$list" ]] || return 1

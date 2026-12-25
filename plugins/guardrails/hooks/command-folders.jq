@@ -94,6 +94,8 @@ def places: if . == null then ["*"] else . end;
 def save($k; $at; $by): .id as $id | .saved += [{k: $k, at: $at, by: $by, id: $id}];
 def drop_stash: .saved |= map(select(.by != "stash"));
 def drop_patch($ps): .saved |= map(if .by != "patch" then . elif any((.to // [])[]; . as $t | any($ps[]; . == "*" or (. as $g | $t | if $g | endswith("*") then startswith($g[:-1]) else at_or_under($g) end))) then empty else . end);
+def drop_writes: .added = [] | .saved |= map(select(.by == "abort"));
+def file_write_redir: ((.Op | IN(">", ">>", ">|", "&>", "&>>", "<>")) or (.Op == ">&" and (.Word | text | test("^([0-9]+|-)$") | not))) and (.Word | text | test("^/dev/") | not);
 
 def git_effect($g; $c):
   $g.at as $at | $g.args as $a | ($at | places) as $p | (.now.id) as $id
@@ -173,7 +175,10 @@ def git_effect($g; $c):
       | [$c.Redirs[]? | select((.Op | IN("&>", "&>>")) or ((.Op | IN(">", ">|", ">>", "<>", ">&")) and ((.N.Value? // "1") == "1")))] as $out_redirs
       | (if ($out_redirs | length) == 1 and ($out_redirs[0].Op | IN(">", ">|")) and (any($c.Redirs[]?; .Op == ">&" and (.Word | text) == "1") | not) then ($out_redirs[0].Word | paths($now)) else null end) as $f
       | if $f != null and ($f | length) > 0 and all($f[]; . as $p | ($p | startswith("/dev/") | not) and all(($at // [])[]; . as $d | $p | at_or_under($d) | not)) and any(.now.added[]; .at == $at)
-        then .ok = (.now | .saved += [{k: "all", at: $at, by: "patch", id: $id, to: $f}]) | .no = .now | meet else . end
+        then .ok = (.now | .saved += [{k: "all", at: $at, by: "patch", id: $id, to: $f}] | .added = []) | .no = (.now | .added = []) | meet
+        elif any($c.Redirs[]?; file_write_redir) then change(drop_writes)
+        else . end
+    elif $g.sub == "diff" and any($c.Redirs[]?; file_write_redir) then change(drop_writes)
     elif ($g.elsewhere | not) and ($g.sub == "init" or $g.sub == "clone" or ($g.sub == "worktree" and ($a[0] // {} | text | IN("add", "move", "remove")))) then
       .now as $now | (if $g.sub == "worktree" then $a[0] | text else $g.sub end) as $verb
       | (if $g.sub == "worktree" then $a[1:] else $a end
@@ -240,9 +245,9 @@ def folder_change($c; $a):
 
 def evaluated($a): .now as $now | .pos as $pos
   | [$a[] | pieces[] | if has("t") then .t elif has("n") then (.n as $n | if $n | IN("@", "*") then (if $pos == null or any($pos[]; . == null) then null else $pos | join(" ") end) elif $n | test("^[1-9]$") then $pos[($n | tonumber) - 1] else once_text($n) end) else null end] as $t
-  | if any($t[]; . == null) or ($t | map(. // "") | join("") | test("(^|[ \t\r\n;&|({])(cd|chdir|pushd|popd|eval|source|\\.|mv|ln|mount|rsync|exec|sh|bash|zsh|dash)[ \t\r\n]")) or ($t | map(. // "") | join("") | test("GIT_|stash")) then change(drop_patch(["*"]) | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
-    elif $t | join("") | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])") then change(drop_patch(["*"]) | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true)
-    else change(drop_patch(["*"]) | .fetched = true) end;
+  | if any($t[]; . == null) or ($t | map(. // "") | join("") | test("(^|[ \t\r\n;&|({])(cd|chdir|pushd|popd|eval|source|\\.|mv|ln|mount|rsync|exec|sh|bash|zsh|dash)[ \t\r\n]")) or ($t | map(. // "") | join("") | test("GIT_|stash")) then change(drop_writes | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
+    elif $t | join("") | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])") then change(drop_writes | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true)
+    else change(drop_writes | .fetched = true) end;
 
 def run($c; $a):
   .now as $now | ($a | unwrapped($now)) as $w | ($w[0] // {Parts: []} | program($now)) as $name | $w[1:] as $r
@@ -256,7 +261,7 @@ def run($c; $a):
     elif $name == "exit" then .exits = join(.exits; .now) | settled(null)
     elif $name == "return" then .returns = join(.returns; .now) | settled(null)
     elif $name | IN("break", "continue") then .breaks = join(.breaks; .now) | settled(null)
-    elif $name | IN("source", ".") then change(drop_patch(["*"]) | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
+    elif $name | IN("source", ".") then change(drop_writes | .d = null | .index = ["*"] | .ign_index = ["*"] | .fetched = true)
     elif $name == "eval" then if ($r | length) > 1 and all($r[]; static and (text | test("[ \t\r\n;&|]") | not)) then run($c; $r) else evaluated($r) end
     elif $name == "git" then ($w | git_call($now) | .elsewhere = (.elsewhere or ($c.Reloc // false))) as $g | ask_words([$r[] | select(text | test("^[^ \n]{1,200}$"))]) | git_effect($g; $c)
     elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands)
@@ -267,13 +272,13 @@ def run($c; $a):
           | if $r | has_option("--recursive"; "[rR]") then ([$r | operands[] | select(globs | not) | paths($now) | select(. != null and length == 1) | .[]] as $f | .fresh = union(.fresh; $f)) else . end)
     elif $name | IN("mv", "ln") or ($name == "rsync" and ($r | has_option("--remove-source-files"; ""))) or ($name == "mount") then
       ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
-      | if $name == "mv" then change(drop_patch(($m.from | places) + ($m.to | places)) | .gone = union(.gone; $m.from | places)) else . end
+      | change(drop_writes | if $name == "mv" then .gone = union(.gone; $m.from | places) else . end)
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
-      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(drop_patch(["*"]) | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else change(drop_patch(["*"]) | .fetched = true) end
+      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(drop_writes | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else change(drop_writes | .fetched = true) end
     elif ($w[0] | static) then
-      if $name | IN("echo", "printf", "true", "false", ":", "test", "[", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "stat") then . else change(drop_patch(["*"]) | .fetched = true) end
-    elif $name == "\u0001" then if $w[0] | text | contains("/") then change(drop_patch(["*"]) | .fetched = true) else change(drop_patch(["*"]) | .index = ["*"] | .ign_index = ["*"] | .fetched = true) end
-    else change(drop_patch(["*"]) | .fetched = true) end;
+      if $name | IN("echo", "printf", "true", "false", ":", "test", "[", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "stat") then . else change(drop_writes | .fetched = true) end
+    elif $name == "\u0001" then if $w[0] | text | contains("/") then change(drop_writes | .fetched = true) else change(drop_writes | .index = ["*"] | .ign_index = ["*"] | .fetched = true) end
+    else change(drop_writes | .fetched = true) end;
 
 def call($c; $stmt):
   ($c.Args // []) as $a
@@ -312,8 +317,12 @@ def listed_names($c): pipeline($c) as $p | ($p[0].Cmd.Args // []) as $g
   | ($g[0] // {} | base_name) == "git" and ($g | git_call({d: [], env: []}) as $x | ($x.sub == "diff" and ($x.args | has_option("--name-only"; "")) and ($x.args | (has_option("--cached"; "") or has_option("--staged"; "") or has_option("--relative"; "")) | not)) or $x.sub == "ls-files")
   and all($p[1:][]; .Cmd.Type? == "CallExpr" and (.Cmd.Args | keeps_whole_names) and all(.Redirs[]?; .Op | IN(">", ">|", ">&")))
   and any($p[1:][]; .Cmd.Args[0] | base_name == "grep");
-def written($s): .now as $now | reduce ($s.Redirs[]? | select(.Op | IN(">", ">>", ">|", "&>", "&>>", "<>")) | .Word | select(text | test("^/dev/") | not)) as $t (.;
-  ask_words([$t]) | ($t | paths($now)) as $p | change(drop_patch($p // ["*"]) | reduce ($p // ["*"])[] as $x (.; .lists[$x] = "other" | if $x | test("/\\.git(/|$)") then .env = union(.env; ["?"]) else . end)));
+def written($s): .now as $now
+  | ($s.Cmd.Type? == "CallExpr" and ((($s.Cmd.Args // []) | unwrapped($now)) as $uw | ($uw[0] // {} | base_name) == "git" and (($uw | git_call($now)).sub == "diff"))) as $is_git_diff
+  | reduce ($s.Redirs[]? | select(file_write_redir) | .Word) as $t (.;
+      ask_words([$t]) | ($t | paths($now)) as $p
+      | change(drop_patch($p // ["*"]) | (if $is_git_diff then . else drop_writes end)
+        | reduce ($p // ["*"])[] as $x (.; .lists[$x] = "other" | if $x | test("/\\.git(/|$)") then .env = union(.env; ["?"]) else . end)));
 
 def cmd($c; $s):
   ($c.Type? // "") as $t
