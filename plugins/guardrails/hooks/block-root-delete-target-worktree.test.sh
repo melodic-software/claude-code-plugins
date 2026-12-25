@@ -68,7 +68,7 @@ a redirect to a name that starts with /dev/null|rm -rf ../other/src >/dev/null/.
 a tool before the delete|touch ../other/node_modules/x && rm -rf ../other/node_modules
 a tool after the delete|cd ../other && rm -rf node_modules && npm install
 a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/node_modules/x)"
-work of its own in a scratch folder|cd ../other; mkdir -p build/a; cp src/a build/a; node build.mjs; rm -rf build/a; git status --short
+work of its own in a scratch folder|cd ../other; mkdir -p build/a; cp src/a build/a; echo built > build/a/out; rm -rf build/a; git status --short
 a new folder moved in after the delete|cd ../other && rm -rf build/o && mv src/new build/o
 EOF
 
@@ -108,7 +108,16 @@ a file moved in before the delete|mv src/a ../other/build/ && rm -rf ../other/bu
 a file moved in before shred|mv src/a ../other/build/o && shred -u ../other/build/o
 a file moved in before truncate|mv src/a ../other/build/o && truncate -s 0 ../other/build/o
 a file moved in before dd|mv src/a ../other/build/o && dd if=/dev/null of=../other/build/o
+a file moved in before python shutil.rmtree|mv src/a ../other/build/o; python3 -c "import shutil; shutil.rmtree('../other/build/o')"
+a file moved in before node fs.rmSync|mv src/a ../other/build/o; node -e "require('fs').rmSync('../other/build/o',{recursive:true})"
+a python move and rmtree after a clean rm|rm -rf ../other/build/o; python3 -c "import shutil; shutil.move('src/a','../other/build/o'); shutil.rmtree('../other/build/o')"
+a versioned python move and rmtree after a clean rm|rm -rf ../other/build/o; python3.12 -c "import shutil; shutil.move('src/a','../other/build/o'); shutil.rmtree('../other/build/o')"
+a nodejs move and rmSync after a clean rm|rm -rf ../other/build/o; nodejs -e "require('fs').renameSync('src/a','../other/build/o'); require('fs').rmSync('../other/build/o',{recursive:true})"
+a quoted python move and rmtree after a clean rm|rm -rf ../other/build/o; "python3" -c "import shutil; shutil.move('src/a','../other/build/o'); shutil.rmtree('../other/build/o')"
 a file moved in by python shutil.move|python3 -c "import shutil; shutil.move('src/a','../other/build/o')"; rm -rf ../other/build/o
+a file moved in by python Path.rename|python -c 'from pathlib import Path; Path("src/a").rename("../other/build/o")'; rm -rf ../other/build/o
+an uninspected script before the delete|cd ../other; mkdir -p build/a; node build.mjs; rm -rf build/a
+a file moved in inside a command substitution|rm -rf ../other/node_modules "$(mv src/a ../other/node_modules/x)"
 a file moved in by tar --remove-files|tar --remove-files -cf /tmp/a.tar src/a && rm -rf ../other/build/o
 a file moved in by quoted mv|"mv" src/a ../other/build/o && rm -rf ../other/build/o
 a file moved into a folder that a variable names|d=../other/build/o; mv src/a $d; rm -rf $d

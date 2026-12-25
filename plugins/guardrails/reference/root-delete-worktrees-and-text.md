@@ -27,8 +27,10 @@ repository is ignored, so a repository cannot widen its own limits.
   changes, such as a Git LFS file, can then count as modified when its timestamp changed, and the
   delete is refused. The check also fetches nothing, so the delete is refused when git needs an
   object that a partial clone does not hold.
-- Nothing before the delete can move other files into the folder: no `mv`, `ln`, `mount`, `sudo`,
-  `git stash pop`, `git mv` or `git worktree move`, and no such command in a loop or a function.
+- Every command before the delete is one that cannot move files into the folder (`cd`, `pushd`,
+  `popd`, `mkdir`, `cp`, `touch`, `echo`, `printf`, `cat`, `mktemp`, `ls`, `pwd`, `test`,
+  `git worktree add`, read-only `git`, or a redirect), with no loop, function, trap, or uninspected
+  program preceding or wrapping the delete.
 - A path that does not exist yet passes, because the command itself then makes it.
 
 Everything else stays refused, and so does the delete when a git query fails or runs out of time.

@@ -111,19 +111,198 @@ rdt_repository_to() {
   [[ "$__rr_line" -ef "$__rr_d/.git" ]]
 }
 
+rdt_safe_prior_seg() {
+  local seg="$1" cmd rest m0
+  local re_assign='^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
+  local re_redir='^([0-9]+)?(>>?|<>|<&|>&|&>>?)[[:space:]]*[^[:space:]]+([[:space:]]+|$)'
+  while :; do
+    seg="${seg#"${seg%%[![:space:]]*}"}"
+    seg="${seg%"${seg##*[![:space:]]}"}"
+    if [[ "$seg" == '{' || "$seg" == '{'[[:space:]]* ]]; then
+      seg="${seg#\{}"
+    elif [[ "$seg" == '}' || "$seg" == *[[:space:]]'}' ]]; then
+      seg="${seg%\}}"
+    else
+      break
+    fi
+  done
+  [[ -n "$seg" ]] || return 0
+  while [[ "$seg" =~ $re_assign ]]; do
+    m0="${BASH_REMATCH[0]}"
+    [[ ! "${m0^^}" =~ ^(PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR|LD_|GIT_|XDG_|CLAUDE_) ]] || return 1
+    seg="${seg:${#m0}}"
+  done
+  while [[ "$seg" =~ $re_redir ]]; do
+    seg="${seg:${#BASH_REMATCH[0]}}"
+  done
+  [[ -n "$seg" ]] || return 0
+  cmd="${seg%%[[:space:]]*}"
+  rest="${seg#"$cmd"}"
+  rest="${rest#"${rest%%[![:space:]]*}"}"
+  case "$cmd" in
+    cd | pushd | popd | mkdir | cp | touch | echo | printf | cat | mktemp | ls | pwd | test | '[' | true | false | ':' | rm) return 0 ;;
+    find) [[ " $rest " != *' -exec'* && " $rest " != *' -ok'* ]] ;;
+    git) [[ "$rest" =~ ^(worktree[[:space:]]+add|status|diff|log|rev-parse|branch|show|ls-files)([[:space:]]|$) ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+rdt_is_del_seg() {
+  local seg="$1" cmd
+  local re_assign='^[A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*([[:space:]]+|$)'
+  local re_redir='^([0-9]+)?(>>?|<>|<&|>&|&>>?)[[:space:]]*[^[:space:]]+([[:space:]]+|$)'
+  seg="${seg#"${seg%%[![:space:]]*}"}"
+  while [[ "$seg" == '{' || "$seg" == '{'[[:space:]]* ]]; do
+    seg="${seg#\{}"
+    seg="${seg#"${seg%%[![:space:]]*}"}"
+  done
+  while [[ "$seg" =~ $re_assign ]]; do
+    seg="${seg:${#BASH_REMATCH[0]}}"
+  done
+  while [[ "$seg" =~ $re_redir ]]; do
+    seg="${seg:${#BASH_REMATCH[0]}}"
+  done
+  cmd="${seg%%[[:space:]]*}"
+  case "$cmd" in
+    rm | find | unlink | shred | truncate | dd | robocopy | xargs | parallel) return 0 ;;
+    rsync) [[ "$seg" != *--remove-s* ]] ;;
+    *) return 1 ;;
+  esac
+}
+
+rdt_is_opaque_del_seg() {
+  local seg="$1"
+  local re_del='(rmtree|rmSync|rm_rf|remove_tree|unlink|rmdir|shred|truncate|robocopy|(^|[^A-Za-z0-9_])(rm|rd|del|remove|delete)([^A-Za-z0-9_]|$))'
+  ! rdt_is_del_seg "$seg" && ! rdt_safe_prior_seg "$seg" && [[ "$seg" =~ $re_del ]]
+}
+
 # shellcheck disable=SC2154 # false-positive: COMMAND is set by block-root-delete-target.sh
 rdt_may_move_in() {
-  local operand="$1" rest="$COMMAND" after gap=$'[^;&|\n]*' del='(^|[^A-Za-z0-9_.-])(rm|find|rsync|unlink|shred|truncate|dd|robocopy|rmtree|rmSync|rimraf)([^A-Za-z0-9_-]|$)'
-  local move='(^|[^A-Za-z0-9_./-])((/[a-z/]*/)?["'\'']?(mv|ln|mount|sudo|doas|rename)["'\'']?|git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(stash[[:space:]]+(pop|branch)|mv|worktree[[:space:]]+move))([[:space:]]|$)|--remove-s|--remove-files|shutil\.move|os\.rename|os\.replace|renameSync|File\.rename'
-  local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)' unread='[$`{]'
-  while [[ "$rest" =~ $move ]]; do
-    rest="${rest#*"${BASH_REMATCH[0]}"}"
-    [[ ! "$COMMAND" =~ $again ]] || return 0
-    if [[ "$rest" =~ $del ]]; then
-      after="${rest#*"${BASH_REMATCH[0]}"}"
-      [[ "$after" == *"$operand"* && "$after" != *'\ '* && "$after" != *$'\\\n'* ]] || return 0
+  local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)'
+  [[ ! "$COMMAND" =~ $again && "$COMMAND" != *'`'* && "$COMMAND" != *'<('* && "$COMMAND" != *'>('* ]] || return 0
+  local s="$COMMAND" len=${#COMMAND} i=0 ch q="" cur="" depth sub
+  local -a segs=() substs=() seg_sub_end=()
+  while ((i < len)); do
+    ch="${s:i:1}"
+    if [[ "$q" == "'" ]]; then
+      cur+="$ch"
+      [[ "$ch" == "'" ]] && q=""
+      i=$((i + 1))
+      continue
     fi
-    [[ ! "$rest" =~ $del$gap$unread && ! "$rest" =~ $del$gap"$operand" ]] || return 0
+    if [[ "$ch" == \\ ]]; then
+      ((i + 1 < len)) || return 0
+      cur+="${s:i:2}"
+      i=$((i + 2))
+      continue
+    fi
+    if [[ "$q" == '"' ]]; then
+      if [[ "${s:i:2}" == '$(' ]]; then
+        i=$((i + 2))
+        depth=1
+        sub=""
+        while ((i < len && depth > 0)); do
+          ch="${s:i:1}"
+          if [[ "$ch" == '(' ]]; then
+            depth=$((depth + 1))
+          elif [[ "$ch" == ')' ]]; then
+            depth=$((depth - 1))
+            ((depth == 0)) && break
+          fi
+          sub+="$ch"
+          i=$((i + 1))
+        done
+        ((depth == 0)) && [[ "$sub" != *'$('* && "$sub" != *[$';|&\n`']* && "$sub" != *'<('* && "$sub" != *'>('* ]] || return 0
+        substs+=("$sub")
+        cur+='$(_)'
+        i=$((i + 1))
+        continue
+      fi
+      cur+="$ch"
+      [[ "$ch" == '"' ]] && q=""
+      i=$((i + 1))
+      continue
+    fi
+    case "$ch" in
+      "'" | '"')
+        q="$ch"
+        cur+="$ch"
+        i=$((i + 1))
+        ;;
+      '$')
+        if [[ "${s:i:2}" == '$(' ]]; then
+          i=$((i + 2))
+          depth=1
+          sub=""
+          while ((i < len && depth > 0)); do
+            ch="${s:i:1}"
+            if [[ "$ch" == '(' ]]; then
+              depth=$((depth + 1))
+            elif [[ "$ch" == ')' ]]; then
+              depth=$((depth - 1))
+              ((depth == 0)) && break
+            fi
+            sub+="$ch"
+            i=$((i + 1))
+          done
+          ((depth == 0)) && [[ "$sub" != *'$('* && "$sub" != *[$';|&\n`']* && "$sub" != *'<('* && "$sub" != *'>('* ]] || return 0
+          substs+=("$sub")
+          cur+='$(_)'
+          i=$((i + 1))
+        else
+          cur+="$ch"
+          i=$((i + 1))
+        fi
+        ;;
+      ';' | $'\n')
+        segs+=("$cur")
+        seg_sub_end+=("${#substs[@]}")
+        cur=""
+        i=$((i + 1))
+        ;;
+      '|')
+        segs+=("$cur")
+        seg_sub_end+=("${#substs[@]}")
+        cur=""
+        [[ "${s:i:2}" == '||' ]] && i=$((i + 2)) || i=$((i + 1))
+        ;;
+      '&')
+        if [[ "${s:i:2}" == '&&' ]]; then
+          segs+=("$cur")
+          seg_sub_end+=("${#substs[@]}")
+          cur=""
+          i=$((i + 2))
+        elif [[ "${s:i:2}" == '&>' || (i -gt 0 && ("${s:i-1:1}" == '>' || "${s:i-1:1}" == '<')) ]]; then
+          cur+="$ch"
+          i=$((i + 1))
+        else
+          segs+=("$cur")
+          seg_sub_end+=("${#substs[@]}")
+          cur=""
+          i=$((i + 1))
+        fi
+        ;;
+      *)
+        cur+="$ch"
+        i=$((i + 1))
+        ;;
+    esac
+  done
+  [[ -z "$q" ]] || return 0
+  segs+=("$cur")
+  seg_sub_end+=("${#substs[@]}")
+  local last_del=-1 k sub_limit
+  for ((k = 0; k < ${#segs[@]}; k++)); do
+    rdt_is_opaque_del_seg "${segs[k]}" && return 0
+    rdt_is_del_seg "${segs[k]}" && last_del=$k
+  done
+  ((last_del >= 0)) || return 0
+  for ((k = 0; k < last_del; k++)); do
+    rdt_safe_prior_seg "${segs[k]}" || return 0
+  done
+  sub_limit="${seg_sub_end[last_del]}"
+  for ((k = 0; k < sub_limit; k++)); do
+    rdt_safe_prior_seg "${substs[k]}" || return 0
   done
   return 1
 }

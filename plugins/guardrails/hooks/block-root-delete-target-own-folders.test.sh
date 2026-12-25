@@ -106,6 +106,10 @@ done <<'EOF'
 2|a git folder beside a selected file|find . -name package.json -execdir rm -rf .git \;
 2|the git folder of a selected folder|find . -name proj -exec rm -rf {}/.git \;
 2|the parent of a selected folder|find . -name x -exec rm -rf {}/.. \;
+2|the parent of a selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}/../..
+0|the exact selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}
+2|the parent of a selected file via parallel dirname|find . -name package.json -print0 \| parallel -0 rm -rf {//}
+0|the exact selected file via parallel|find . -name x -print0 \| parallel -0 rm -rf {}
 2|a fixed folder for each selected name|find . -name x -exec rm -rf ~ \;
 0|an option before the selected name|find . -name x -exec rm -rf -- {} \;
 2|a selected folder that holds a repository|find . -name repo -exec rm -rf {} +
