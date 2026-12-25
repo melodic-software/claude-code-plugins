@@ -1,14 +1,13 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # outside-limit: stage functions read analyze_repo locals declared by audit-fleet.sh
+# shellcheck disable=SC2034,SC2154 # outside-limit: stage functions read analyze_repo locals and register contracts for audit-fleet.sh
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   printf '%s is sourced-only\n' "${BASH_SOURCE[0]##*/}" >&2
   exit 2
 fi
 
-# Reads: canonical, canonical_remote, default_branch, repo_pr_available, remote_inventory_failed,
-#        REMOTE_BRANCH_NAMES, REMOTE_BRANCH_TIPS, MERGED_PR_ROWS
-# Sets: MERGED_REMOTE_REPORTED, LS_REMOTE_ATTEMPTS, LS_REMOTE_FAILURES
+AUDIT_STAGE_READS[audit_stage_classify_merged_remote_branches]="canonical canonical_remote default_branch repo_pr_available remote_inventory_failed REMOTE_BRANCH_NAMES REMOTE_BRANCH_TIPS MERGED_PR_ROWS"
+AUDIT_STAGE_SETS[audit_stage_classify_merged_remote_branches]="MERGED_REMOTE_REPORTED LS_REMOTE_ATTEMPTS LS_REMOTE_FAILURES"
 audit_stage_classify_merged_remote_branches() {
   [[ "$repo_pr_available" == "true" && "$remote_inventory_failed" == "false" && -n "$canonical_remote" ]] || return 0
   local ri=0 remote_branch_short="" remote_tip="" pr_match="" pr_any=""
@@ -49,11 +48,8 @@ audit_stage_classify_merged_remote_branches() {
   done
 }
 
-# Reads: canonical, canonical_remote, canonical_key, github_repo, default_branch, current_branch,
-#        repo_pr_available, remote_inventory_failed, gql_owner_esc, gql_name_esc,
-#        REMOTE_BRANCH_NAMES, REMOTE_BRANCH_TIPS, WT_BRANCHES, MERGED_PR_ROWS
-# Sets: LS_REMOTE_ATTEMPTS, LS_REMOTE_FAILURES, RB_TARGET, RB_REMOTE, RB_BRANCH, RB_CLASS,
-#       RB_OID, RB_PR_NUMBER, RB_PR_URL, RB_REMOTE_KEY, RB_GITHUB_REPO
+AUDIT_STAGE_READS[classify_unmerged_remote_branches]="canonical canonical_remote canonical_key github_repo default_branch current_branch repo_pr_available remote_inventory_failed gql_owner_esc gql_name_esc REMOTE_BRANCH_NAMES REMOTE_BRANCH_TIPS WT_BRANCHES MERGED_PR_ROWS"
+AUDIT_STAGE_SETS[classify_unmerged_remote_branches]="LS_REMOTE_ATTEMPTS LS_REMOTE_FAILURES RB_TARGET RB_REMOTE RB_BRANCH RB_CLASS RB_OID RB_PR_NUMBER RB_PR_URL RB_REMOTE_KEY RB_GITHUB_REPO"
 classify_unmerged_remote_branches() {
   [[ "$repo_pr_available" == "true" && "$remote_inventory_failed" == "false" &&
     -n "$canonical_remote" && -n "$canonical_key" && -n "$github_repo" &&
@@ -169,9 +165,8 @@ classify_unmerged_remote_branches() {
   fi
 }
 
-# Reads: canonical, canonical_remote, default_branch, remote_inventory_failed,
-#        REMOTE_BRANCH_NAMES, REMOTE_BRANCH_TIPS, REMOTE_BRANCH_DATES, MERGED_REMOTE_REPORTED
-# Sets: none (emits findings via emit_finding)
+AUDIT_STAGE_READS[audit_stage_classify_remote_families]="canonical canonical_remote default_branch remote_inventory_failed REMOTE_BRANCH_NAMES REMOTE_BRANCH_TIPS REMOTE_BRANCH_DATES MERGED_REMOTE_REPORTED"
+AUDIT_STAGE_SETS[audit_stage_classify_remote_families]="findings"
 audit_stage_classify_remote_families() {
   [[ "$remote_inventory_failed" == "false" && -n "$canonical_remote" ]] || return 0
   local now_epoch="" ri=0 remote_branch_short="" remote_tip="" family="" remote_date=""

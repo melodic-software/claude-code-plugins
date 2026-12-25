@@ -16,10 +16,15 @@ source_out="$(
     . "$1" || exit 1
     for fn in analyze_repo audit_stage_resolve_identity audit_stage_collect_worktrees \
       audit_stage_collect_branches audit_stage_collect_merged_prs \
-      audit_stage_enrich_local_branches classify_worktrees classify_branches \
+      audit_stage_enrich_local_branches classify_linked_worktree_placement \
+      classify_worktrees classify_branches \
       audit_stage_classify_merged_remote_branches classify_unmerged_remote_branches \
-      audit_stage_classify_remote_families query_aliased_prs probe_live_remote_tip find_merged_pr; do
+      audit_stage_classify_remote_families push_worktree_record \
+      query_aliased_prs probe_live_remote_tip find_merged_pr; do
       declare -F "$fn" >/dev/null || { printf "MISSING:%s\n" "$fn"; exit 1; }
+      if [[ "$fn" != "analyze_repo" ]]; then
+        audit_stage_contract "$fn" >/dev/null || { printf "NO_CONTRACT:%s\n" "$fn"; exit 1; }
+      fi
     done
     printf "OK\n"
   ' _ "$SCRIPT"

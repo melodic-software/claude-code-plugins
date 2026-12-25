@@ -1,13 +1,13 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # outside-limit: stage functions read analyze_repo locals declared by audit-fleet.sh
+# shellcheck disable=SC2034,SC2154 # outside-limit: stage functions read analyze_repo locals and register contracts for audit-fleet.sh
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   printf '%s is sourced-only\n' "${BASH_SOURCE[0]##*/}" >&2
   exit 2
 fi
 
-# Reads: MERGED_PR_GRAPHQL_ALIAS_PAGE, MERGED_PR_GRAPHQL_JQ, ANY_STATE_PR_GRAPHQL_FIRST, ANY_STATE_PR_GRAPHQL_JQ
-# Sets: caller-named output variable ($4)
+AUDIT_STAGE_READS[query_aliased_prs]="MERGED_PR_GRAPHQL_ALIAS_PAGE MERGED_PR_GRAPHQL_JQ ANY_STATE_PR_GRAPHQL_FIRST ANY_STATE_PR_GRAPHQL_JQ"
+AUDIT_STAGE_SETS[query_aliased_prs]="out:4"
 query_aliased_prs() {
   local __mode="$1" __owner_esc="$2" __name_esc="$3" __out_var="$4"
   shift 4
@@ -52,8 +52,8 @@ query_aliased_prs() {
   return 0
 }
 
-# Reads: LS_REMOTE_ATTEMPTS
-# Sets: LS_REMOTE_ATTEMPTS, caller-named status ($4), oid ($5), and raw-output ($6) variables
+AUDIT_STAGE_READS[probe_live_remote_tip]="LS_REMOTE_ATTEMPTS"
+AUDIT_STAGE_SETS[probe_live_remote_tip]="LS_REMOTE_ATTEMPTS out:4,5,6"
 probe_live_remote_tip() {
   local __canonical="$1" __remote="$2" __branch="$3"
   local __status_var="$4" __oid_var="$5" __raw_var="$6"
@@ -74,8 +74,8 @@ probe_live_remote_tip() {
   return 0
 }
 
-# Reads: MERGED_PR_ROWS
-# Sets: caller-named match ($3) and any ($4) variables
+AUDIT_STAGE_READS[find_merged_pr]="MERGED_PR_ROWS"
+AUDIT_STAGE_SETS[find_merged_pr]="out:3,4"
 find_merged_pr() {
   local __want_branch="$1" __want_tip="$2" __match_var="$3" __any_var="$4"
   local __pr_row="" __pr_oid="" __match="" __any=""
@@ -92,8 +92,8 @@ find_merged_pr() {
   printf -v "$__any_var" '%s' "$__any"
 }
 
-# Reads: github_repo, GH_READY, default_branch, BRANCH_NAMES, REMOTE_BRANCH_NAMES
-# Sets: gql_owner_esc, gql_name_esc, repo_pr_available, MERGED_PR_ROWS
+AUDIT_STAGE_READS[audit_stage_collect_merged_prs]="github_repo GH_READY default_branch BRANCH_NAMES REMOTE_BRANCH_NAMES"
+AUDIT_STAGE_SETS[audit_stage_collect_merged_prs]="gql_owner_esc gql_name_esc repo_pr_available MERGED_PR_ROWS"
 audit_stage_collect_merged_prs() {
   [[ -n "$github_repo" && "$GH_READY" == "true" ]] || return 0
   local gql_owner="${github_repo%%/*}" gql_name="${github_repo#*/}"
@@ -135,9 +135,8 @@ audit_stage_collect_merged_prs() {
   fi
 }
 
-# Reads: canonical, canonical_remote, default_branch, current_branch, repo_pr_available,
-#        BRANCH_NAMES, BRANCH_TIPS, WT_BRANCHES, MERGED_PR_ROWS
-# Sets: BRANCH_ATTACHED, BRANCH_IS_MAIN, BRANCH_PROTECTED, BRANCH_PR_MATCH, BRANCH_PR_ANY, BRANCH_ANCESTRY
+AUDIT_STAGE_READS[audit_stage_enrich_local_branches]="canonical canonical_remote default_branch current_branch repo_pr_available BRANCH_NAMES BRANCH_TIPS WT_BRANCHES MERGED_PR_ROWS"
+AUDIT_STAGE_SETS[audit_stage_enrich_local_branches]="BRANCH_ATTACHED BRANCH_IS_MAIN BRANCH_PROTECTED BRANCH_PR_MATCH BRANCH_PR_ANY BRANCH_ANCESTRY"
 audit_stage_enrich_local_branches() {
   local branch_index=0 wt_index=0 branch="" tip="" attached=false is_main=false protected=false
   local pr_match="" pr_any="" ancestry_status=""

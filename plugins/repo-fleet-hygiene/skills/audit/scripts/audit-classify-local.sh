@@ -1,15 +1,13 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2154 # outside-limit: stage functions read analyze_repo locals declared by audit-fleet.sh
+# shellcheck disable=SC2034,SC2154 # outside-limit: stage functions read analyze_repo locals and register contracts for audit-fleet.sh
 
 if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   printf '%s is sourced-only\n' "${BASH_SOURCE[0]##*/}" >&2
   exit 2
 fi
 
-# Reads: canonical, WT_ORIGIN_OWNER, WT_ORIGIN_REPO, CONFIGURED_WORKTREE_ROOT,
-#        CONFIGURED_WORKTREE_ROOT_SOURCE, CONFIGURED_WORKTREE_ROOT_ORIGIN
-# Sets: root_key, repo_wt_linked, repo_wt_conforming, repo_wt_nonconforming,
-#       repo_wt_tool_owned, placement_paths
+AUDIT_STAGE_READS[classify_linked_worktree_placement]="canonical WT_ORIGIN_OWNER WT_ORIGIN_REPO CONFIGURED_WORKTREE_ROOT CONFIGURED_WORKTREE_ROOT_SOURCE CONFIGURED_WORKTREE_ROOT_ORIGIN"
+AUDIT_STAGE_SETS[classify_linked_worktree_placement]="root_key repo_wt_linked repo_wt_conforming repo_wt_nonconforming repo_wt_tool_owned placement_paths"
 classify_linked_worktree_placement() {
   local wt_path="$1" wt_branch="$2" wt_label="$3"
   local wt_owner="$WT_ORIGIN_OWNER" wt_repo="$WT_ORIGIN_REPO"
@@ -56,12 +54,8 @@ classify_linked_worktree_placement() {
   fi
 }
 
-# Reads: canonical, canonical_top, expected_common, WT_PATHS, WT_BRANCHES, WT_PRUNABLE,
-#        WT_LOCKED, WT_PRESENT, WT_PREFIX_STATUS, WT_PREFIX, WT_COMMON_DIR_STATUS,
-#        WT_COMMON_DIR, WT_ORIGIN_OWNER, WT_ORIGIN_REPO, CONFIGURED_WORKTREE_ROOT,
-#        CONFIGURED_WORKTREE_ROOT_SOURCE, CONFIGURED_WORKTREE_ROOT_ORIGIN
-# Sets: FLEET_WT_LINKED, FLEET_WT_CONFORMING, FLEET_WT_NONCONFORMING, FLEET_WT_TOOL_OWNED,
-#       FLEET_WT_UNCONFIGURED
+AUDIT_STAGE_READS[classify_worktrees]="canonical canonical_top expected_common WT_PATHS WT_BRANCHES WT_PRUNABLE WT_LOCKED WT_PRESENT WT_PREFIX_STATUS WT_PREFIX WT_COMMON_DIR_STATUS WT_COMMON_DIR WT_ORIGIN_OWNER WT_ORIGIN_REPO CONFIGURED_WORKTREE_ROOT CONFIGURED_WORKTREE_ROOT_SOURCE CONFIGURED_WORKTREE_ROOT_ORIGIN"
+AUDIT_STAGE_SETS[classify_worktrees]="FLEET_WT_LINKED FLEET_WT_CONFORMING FLEET_WT_NONCONFORMING FLEET_WT_TOOL_OWNED FLEET_WT_UNCONFIGURED"
 classify_worktrees() {
   local wt_index wt_path wt_branch wt_label is_main
   local status_handoff_targets="" status_handoff_count=0
@@ -153,10 +147,8 @@ classify_worktrees() {
   fi
 }
 
-# Reads: canonical, canonical_remote, default_branch, current_branch, remote_inventory_failed,
-#        REMOTE_BRANCH_NAMES, REMOTE_BRANCH_TIPS, BRANCH_NAMES, BRANCH_TIPS, BRANCH_ATTACHED,
-#        BRANCH_IS_MAIN, BRANCH_PROTECTED, BRANCH_PR_MATCH, BRANCH_PR_ANY, BRANCH_ANCESTRY
-# Sets: none (emits findings via emit_finding)
+AUDIT_STAGE_READS[classify_branches]="canonical canonical_remote default_branch current_branch remote_inventory_failed REMOTE_BRANCH_NAMES REMOTE_BRANCH_TIPS BRANCH_NAMES BRANCH_TIPS BRANCH_ATTACHED BRANCH_IS_MAIN BRANCH_PROTECTED BRANCH_PR_MATCH BRANCH_PR_ANY BRANCH_ANCESTRY"
+AUDIT_STAGE_SETS[classify_branches]="findings"
 classify_branches() {
   local branch_index branch tip attached is_main protected protection_reason
   local pr_match pr_any pr_num pr_oid pr_url ancestry_status push_state ri

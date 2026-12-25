@@ -6,8 +6,17 @@ if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
   exit 2
 fi
 
-# Reads: positional args (path, branch, prunable, locked)
-# Sets: WT_PATHS, WT_BRANCHES, WT_PRUNABLE, WT_LOCKED
+declare -gA AUDIT_STAGE_READS=()
+declare -gA AUDIT_STAGE_SETS=()
+
+audit_stage_contract() {
+  local fn="$1"
+  [[ -n "${AUDIT_STAGE_READS[$fn]+x}" && -n "${AUDIT_STAGE_SETS[$fn]+x}" ]] || return 1
+  printf 'reads=%s\nsets=%s\n' "${AUDIT_STAGE_READS[$fn]}" "${AUDIT_STAGE_SETS[$fn]}"
+}
+
+AUDIT_STAGE_READS[push_worktree_record]="args:path,branch,prunable,locked"
+AUDIT_STAGE_SETS[push_worktree_record]="WT_PATHS WT_BRANCHES WT_PRUNABLE WT_LOCKED"
 push_worktree_record() {
   [[ -n "$1" ]] || return 0
   WT_PATHS+=("$1")
@@ -16,10 +25,8 @@ push_worktree_record() {
   WT_LOCKED+=("$4")
 }
 
-# Reads: discovered, OVERRIDE_KEYS, OVERRIDE_PATHS, CONFIG_FILE, CONFIG_DIR, GH_READY, ACK_KEYS
-# Sets: discovered_remote, discovered_url, discovered_key, discovered_slug, canonical,
-#       canonical_remote, canonical_key, canonical_slug, override_source, expected_actual,
-#       expected_default, expected_reason, github_repo, IDENT_KEYS, IDENT_PATHS
+AUDIT_STAGE_READS[audit_stage_resolve_identity]="discovered OVERRIDE_KEYS OVERRIDE_PATHS CONFIG_FILE CONFIG_DIR GH_READY ACK_KEYS"
+AUDIT_STAGE_SETS[audit_stage_resolve_identity]="discovered_remote discovered_url discovered_key discovered_slug canonical canonical_remote canonical_key canonical_slug override_source expected_actual expected_default expected_reason github_repo IDENT_KEYS IDENT_PATHS"
 audit_stage_resolve_identity() {
   local canonical_actual="" canonical_reason=""
 
@@ -128,10 +135,8 @@ audit_stage_resolve_identity() {
   return 0
 }
 
-# Reads: canonical, canonical_remote, canonical_slug
-# Sets: expected_common, canonical_top, WT_PATHS, WT_BRANCHES, WT_PRUNABLE, WT_LOCKED,
-#       WT_ORIGIN_OWNER, WT_ORIGIN_REPO, WT_PRESENT, WT_PREFIX_STATUS, WT_PREFIX,
-#       WT_COMMON_DIR_STATUS, WT_COMMON_DIR
+AUDIT_STAGE_READS[audit_stage_collect_worktrees]="canonical canonical_remote canonical_slug"
+AUDIT_STAGE_SETS[audit_stage_collect_worktrees]="expected_common canonical_top WT_PATHS WT_BRANCHES WT_PRUNABLE WT_LOCKED WT_ORIGIN_OWNER WT_ORIGIN_REPO WT_PRESENT WT_PREFIX_STATUS WT_PREFIX WT_COMMON_DIR_STATUS WT_COMMON_DIR"
 audit_stage_collect_worktrees() {
   local canonical_bare="" wt_path="" wt_branch="" wt_prunable="false" wt_locked="false"
   local field="" worktree_status=1 wt_index=0
@@ -216,9 +221,8 @@ audit_stage_collect_worktrees() {
   return 0
 }
 
-# Reads: canonical, canonical_remote, expected_default
-# Sets: default_branch, current_branch, BRANCH_NAMES, BRANCH_TIPS,
-#       REMOTE_BRANCH_NAMES, REMOTE_BRANCH_TIPS, REMOTE_BRANCH_DATES, remote_inventory_failed
+AUDIT_STAGE_READS[audit_stage_collect_branches]="canonical canonical_remote expected_default"
+AUDIT_STAGE_SETS[audit_stage_collect_branches]="default_branch current_branch BRANCH_NAMES BRANCH_TIPS REMOTE_BRANCH_NAMES REMOTE_BRANCH_TIPS REMOTE_BRANCH_DATES remote_inventory_failed"
 audit_stage_collect_branches() {
   local ref_record="" branch="" tip="" branch_status=1 branch_inventory_valid=true
   local remote_ref_record="" remote_branch_status=1 remote_branch_short="" remote_tip="" remote_date=""
