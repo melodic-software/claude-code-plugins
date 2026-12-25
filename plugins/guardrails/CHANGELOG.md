@@ -31,6 +31,10 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - Deferred loading `hardcoded-path-patterns.sh` in `block-github-post-content.sh` until the path check runs after secret scanning, so a missing or empty path-pattern library cannot bypass secret, triage, or blocked-term checks while still reporting `rc=70` for clean posts.
 
+- `block-root-delete-target` allows a delete of unchanged or ignored paths in another worktree of the repository, and in a repository below a folder that `permissions.additionalDirectories` names in the user's settings, beside other commands.
+- `block-root-delete-target` allows a delete strictly below the user's cache folders and `/dev/shm`.
+- `block-root-delete-target` judges `find … -name <name>` with a delete by what the name can select, not by the start folder.
+
 ## [10.4.1] - 2026-12-25
 
 ### Changed

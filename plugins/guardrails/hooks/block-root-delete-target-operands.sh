@@ -303,6 +303,14 @@ rdt_check_known() {
     return 1
   fi
   known=("${HOOK_BIND_VALUES[@]}")
+  if [[ "$HOOK_BIND_KIND" == mktemp ]]; then
+    for v in "${known[@]}"; do [[ "$v" == /* || "$v" == '$HOME/'* ]] || break; done
+    if [[ "$v" == /* || "$v" == '$HOME/'* ]]; then
+      # shellcheck source=block-root-delete-target-own-folders.sh
+      source "$_RDT_DIR/block-root-delete-target-own-folders.sh" || exit 70
+      rdt_may_move_in || return 0
+    fi
+  fi
   failed=(${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"})
   for v in "${known[@]}"; do
     rdt_known_paths "${v#"${3:-}"}" "$1"
