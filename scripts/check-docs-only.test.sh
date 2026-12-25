@@ -84,7 +84,7 @@ assert_flag "mixed docs+code" false "docs/inert/example/PLAN.md" "plugins/p1/ski
 
 assert_flag "marketplace manifest (marketplace-schema reads it)" false ".claude-plugin/marketplace.json"
 assert_flag "plugin manifest (plugin-schema reads it)" false "plugins/p1/.claude-plugin/plugin.json"
-assert_flag "dependabot.yml (dependabot-schema reads it)" false ".github/dependabot.yml"
+assert_flag "dependabot.yml (check-configuration-schemas reads it)" false ".github/dependabot.yml"
 
 mk_repo repo
 out="$(cd "$repo" && bash scripts/check-docs-only.sh "does-not-exist" 2>/dev/null)"

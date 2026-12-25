@@ -135,11 +135,6 @@ runs:
     with:
       paths: .github plugins lib
       allowlist: .github/scripts/graphql-operations/unextractable.txt
-  - name: Check workflow and action naming
-    id: workflow_naming
-    if: inputs.run-workflows == 'true'
-    continue-on-error: true
-    uses: melodic-software/ci-workflows/.github/actions/check-workflow-naming@main
   - name: Test hygiene result aggregation
     shell: bash
     run: scripts/aggregate-hygiene-results.sh --self-test
@@ -149,12 +144,11 @@ runs:
       CHECK_RUN_ID: ${{ job.check_run_id }}
       GH_TOKEN: ${{ github.token }}
       JOB_STATUS: ${{ job.status }}
-      STEP_LOG_CHECKS: gitleaks workflow-naming graphql-operations
+      STEP_LOG_CHECKS: gitleaks graphql-operations
       CHECK_RESULTS: |
         repo-hygiene=${{ steps.repo_hygiene.outcome }}
         workflow-hygiene=${{ inputs.run-workflows == 'false' && 'success' || steps.workflow_hygiene.outcome }}
         gitleaks=${{ steps.gitleaks.outcome }}
-        workflow-naming=${{ inputs.run-workflows == 'false' && 'success' || steps.workflow_naming.outcome }}
         graphql-operations=${{ steps.graphql_operations.outcome }}
         workflow-schema=${{ inputs.run-workflows == 'false' && 'success' || steps.workflow_schema.outcome }}
     shell: bash

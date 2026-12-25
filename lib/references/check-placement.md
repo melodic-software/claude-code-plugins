@@ -66,8 +66,7 @@ and what reaches the model.
 - At `pre-commit`, every formatter rewrites the staged files and re-stages them. A file with
   unstaged changes is left alone and fails (see Rewrites in the runtime contract), because
   re-staging it would stage the author's unstaged hunks too.
-- A formatter too slow for the in-session ceiling (the `dotnet format` class) runs at `pre-commit`
-  only.
+- A formatter too slow for the 3 s commit budget (the `dotnet format` class) runs in CI only.
 - A format and lint plugin keeps the two concerns apart: a `format` entry that rewrites and a `lint`
   entry that reports, each resolved on its own ([Hooks run the shipped adapter](#hooks-run-the-shipped-adapter)). Formatting includes
   import ordering; no lint autofix runs in the per-edit hook or at `pre-commit`.

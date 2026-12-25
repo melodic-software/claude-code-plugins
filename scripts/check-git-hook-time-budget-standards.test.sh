@@ -99,7 +99,7 @@ printf '%s\n' 'remotes:' '  - git_url: https://github.com/melodic-software/stand
 unread_remote "a standards remote with a flow-style configs list" "no hook entry in https://github.com/melodic-software/standards"
 printf '%s\n' 'remotes:' '  - git_url: https://example.invalid/hooks' '    configs:' '      - one.yaml' >"$r/lefthook.yml"
 unread_remote "a remote that is not standards" "https://example.invalid/hooks"
-printf '%s\n' 'extends:' '  - format-grouped.yaml' >"$std_dir/components/lefthook/default.yaml"
+printf '%s\n' 'pre-commit: {jobs: [{name: one, script: one.sh}]}' >"$std_dir/components/lefthook/default.yaml"
 printf '%s\n' 'remotes:' '  - git_url: https://github.com/melodic-software/standards' '    configs:' \
   '      - components/lefthook/default.yaml' >"$r/lefthook.yml"
 unread_remote "a standards file that holds no entry the gate reads" "no hook entry in components/lefthook/default.yaml"

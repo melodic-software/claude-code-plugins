@@ -119,6 +119,96 @@ same "unread_remotes reports a remotes section written on one line" \
 same "unread_remotes prints nothing for a file it reads in full" \
   "$(standards_cache::unread_remotes "$TMP/lefthook.yml")" ""
 
+slices="$TMP/slices"
+mkdir -p "$slices/nested"
+cat >"$slices/secrets.yaml" <<'YAML'
+pre-commit:
+  jobs:
+    - name: secret-scan
+      script: secrets.sh
+YAML
+cat >"$slices/pipeline.yaml" <<'YAML'
+extends: [nested/commit-message.yaml]
+pre-commit:
+  jobs:
+    - name: pipeline
+      group:
+        piped: true
+        jobs:
+          - name: format
+            group:
+              parallel: true
+              jobs:
+                - name: format-shell
+                  script: format-shell.sh
+YAML
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: scan' '      script: scan.sh' >"$slices/nested/commit-message.yaml"
+cat >"$slices/default.yaml" <<'YAML'
+extends:
+  - secrets.yaml  # first
+  # then the rest
+  - "pipeline.yaml"
+YAML
+listed="$(standards_cache::hook_jobs default "$slices/default.yaml")"
+same "hook_jobs lists the same jobs for a file that extends others as for those files" "$listed" \
+  "$(for slice in secrets.yaml pipeline.yaml; do standards_cache::hook_jobs default "$slices/$slice"; done)"
+same "hook_jobs follows extends in block and flow lists, at every level" \
+  "$(cut -d $'\037' -f 2,3 <<<"$listed" | tr '\037' ' ')" $'pre-commit secret-scan\npre-commit format-shell\npre-push scan'
+
+mkdir -p "$slices/plugins/one" "$slices/plugins/.two"
+printf '%s\n' 'extends: ["plugins/*/hooks.yml"]' >"$slices/by-glob.yaml"
+printf '%s\n' 'extends: [secrets.yaml]' >"$slices/plugins/one/hooks.yml"
+printf '%s\n' 'pre-push:' '  jobs:' '    - name: two' '      script: two.sh' >"$slices/plugins/.two/hooks.yml"
+same "hook_jobs reads every file that a glob in extends matches, and nested names from the folder of the first file" \
+  "$(standards_cache::hook_jobs glob "$slices/by-glob.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-push two\npre-commit secret-scan'
+
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: char-a' '      script: a.sh' >"$slices/hook-a.yaml"
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: char-b' '      script: b.sh' >"$slices/hook-b.yaml"
+printf '%s\n' 'extends: ["hook-[ab].yaml"]' >"$slices/by-class-flow.yaml"
+printf '%s\n' 'extends:' '  - "hook-[ab].yaml"' >"$slices/by-class-block.yaml"
+same "hook_jobs preserves bracket character-class globs in flow extends lists" \
+  "$(standards_cache::hook_jobs cclass "$slices/by-class-flow.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-commit char-a\npre-commit char-b'
+same "hook_jobs preserves bracket character-class globs in block extends lists" \
+  "$(standards_cache::hook_jobs cclass "$slices/by-class-block.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-commit char-a\npre-commit char-b'
+
+printf '%s\n' 'extends: ["*.yaml"]' >"$slices/plugins/loop.yaml"
+if listed="$(standards_cache::hook_jobs loop "$slices/plugins/loop.yaml" 2>"$TMP/err")"; then
+  fail "hook_jobs should fail when a file extends itself, got: $listed"
+elif [[ "$(<"$TMP/err")" == *"loop.yaml more than once"*"Fix: "*"Not a fix: "* ]]; then
+  ok "hook_jobs stops and names the file when extends loads one twice"
+else
+  fail "hook_jobs on a file that extends itself said [$(<"$TMP/err")]"
+fi
+
+printf '%s\n' 'extends:' '  - secrets.yaml' '  - gone.yaml' >"$slices/broken.yaml"
+if listed="$(standards_cache::hook_jobs broken "$slices/broken.yaml" 2>"$TMP/err")"; then
+  fail "hook_jobs should fail when a file that extends names is missing, got: $listed"
+elif [[ -z "$listed" && "$(<"$TMP/err")" == *"broken.yaml: extends names gone.yaml"*"Fix: "*"Not a fix: "* ]]; then
+  ok "hook_jobs lists nothing and names the file when extends names a missing one"
+else
+  fail "hook_jobs on a missing extended file: listed [$listed], said [$(<"$TMP/err")]"
+fi
+
+printf '%s\n' '"extends" :' '- secrets.yaml' >"$slices/quoted-key.yaml"
+same "hook_jobs follows extends under a quoted key" \
+  "$(standards_cache::hook_jobs quoted "$slices/quoted-key.yaml")" "$(standards_cache::hook_jobs quoted "$slices/secrets.yaml")"
+
+unread_extends() {
+  local what=$1 line=$2 listed
+  shift 2
+  printf '%s\n' "$@" >"$slices/unread.yaml"
+  if listed="$(standards_cache::hook_jobs unread "$slices/unread.yaml" 2>"$TMP/err")"; then
+    fail "hook_jobs should fail on $what, got: $listed"
+  elif [[ -z "$listed" && "$(<"$TMP/err")" == *"unread.yaml:$line: "*"Fix: "*"Not a fix: "* ]]; then
+    ok "hook_jobs lists nothing and names the line for $what"
+  else
+    fail "hook_jobs on $what: listed [$listed], said [$(<"$TMP/err")]"
+  fi
+}
+unread_extends "a flow list that ends on a later line" 1 'extends: [secrets.yaml, # first' '  pipeline.yaml]'
+unread_extends "a flow list that starts below its key" 2 'extends:' '  [' '    secrets.yaml,' '  ]'
+unread_extends "a name that goes on below its key" 2 'extends: secrets.yaml' '  pipeline.yaml'
+
 cat >"$TMP/exclude.yml" <<'YAML'
 pre-commit:
   exclude_tags:

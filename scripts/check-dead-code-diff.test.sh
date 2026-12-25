@@ -78,6 +78,26 @@ expect "pre-existing unused exports from base are not blamed on unrelated edits"
 KNIP_BIN="$tmp/bin/knip-changed" run_check
 expect "knip finding on changed JS/TS file fails with file and export" 1 "src/app.mjs: unused export unusedExport"
 
+expect "a finding says how to fix it" 1 "Fix: delete each unused item above."
+expect "the fix covers a default export" 1 "('export default' for a default export)"
+expect "the fix covers an export list" 1 "take the name out of the 'export { }' list"
+expect "a finding says what is not a fix" 1 "Not a fix: an entry in a knip configuration"
+
+cat >"$tmp/bin/knip-reads-exports" <<'EOF'
+#!/usr/bin/env bash
+line="$(grep -n '^export const unusedExport' src/app.mjs | cut -d: -f1)"
+[[ -z "$line" ]] || finding="{\"name\":\"unusedExport\",\"line\":$line}"
+printf '{"issues":[{"file":"src/app.mjs","exports":[%s]}]}' "${finding:-}"
+EOF
+chmod +x "$tmp/bin/knip-reads-exports"
+KNIP_BIN="$tmp/bin/knip-reads-exports" run_check
+expect "a finding names the line that knip gives" 1 "src/app.mjs:9: unused export unusedExport"
+sed 's/^export const unusedExport/const unusedExport/' "$repo/src/app.mjs" >"$tmp/app.mjs"
+cp "$tmp/app.mjs" "$repo/src/app.mjs"
+git -C "$repo" commit -qam "drop the export"
+KNIP_BIN="$tmp/bin/knip-reads-exports" run_check
+expect "dropping the export, as the message says, clears the finding" 0 "0 findings."
+
 KNIP_BIN="$tmp/bin/missing-knip" run_check
 expect "missing knip degrades gracefully locally with notice" 0 "knip not installed"
 
