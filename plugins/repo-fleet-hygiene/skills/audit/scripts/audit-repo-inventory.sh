@@ -225,7 +225,11 @@ audit_stage_collect_branches() {
 
   default_branch="$expected_default"
   if [[ -z "$default_branch" && -n "$canonical_remote" ]]; then
-    default_branch="$(run_git_probe -C "$canonical" symbolic-ref "refs/remotes/$canonical_remote/HEAD" 2>/dev/null | sed "s|^refs/remotes/$canonical_remote/||" | tr -d '\r')"
+    if capture_text default_branch run_git_probe -C "$canonical" symbolic-ref "refs/remotes/$canonical_remote/HEAD"; then
+      default_branch="${default_branch#"refs/remotes/$canonical_remote/"}"
+    else
+      default_branch=""
+    fi
   fi
   if ! capture_text current_branch run_git_probe -C "$canonical" branch --show-current; then
     emit_finding current-branch-unavailable "$canonical" \

@@ -108,4 +108,40 @@ else
   fail "query_aliased_prs probe returned: $gql_page_out"
 fi
 
+remote_name_out="$(
+  bash -c '
+    . "$1" || exit 1
+    sed() {
+      printf "SED_CALLED\n"
+      return 99
+    }
+    run_git_probe() {
+      case "$3" in
+        symbolic-ref) printf "refs/remotes/%s/main\n" "$canonical_remote" ;;
+        branch) printf "main\n" ;;
+        for-each-ref)
+          if [[ "$6" == "refs/heads/" ]]; then
+            printf "main\taaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\0"
+          fi
+          ;;
+        *) return 1 ;;
+      esac
+    }
+    canonical="/fleet/repo"
+    canonical_remote="x||;eCMD;#"
+    expected_default=""
+    default_branch=""
+    current_branch=""
+    remote_inventory_failed=false
+    BRANCH_NAMES=() BRANCH_TIPS=() REMOTE_BRANCH_NAMES=() REMOTE_BRANCH_TIPS=() REMOTE_BRANCH_DATES=()
+    audit_stage_collect_branches
+    printf "default=%s\n" "$default_branch"
+  ' _ "$SCRIPT"
+)"
+if [[ "$remote_name_out" == "default=main" ]]; then
+  pass "audit_stage_collect_branches strips remote HEAD prefix as data without sed"
+else
+  fail "audit_stage_collect_branches remote-name probe returned: $remote_name_out"
+fi
+
 exit "$fails"
