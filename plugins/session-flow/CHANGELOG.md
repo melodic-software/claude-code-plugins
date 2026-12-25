@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.2] - 2026-12-25
+
+### Changed
+
+- Resolve `automation.json#conventions.home` ahead of `AGENTS.md`/`CLAUDE.md` in `convention_home.py`.
+
 ## [11.16.1] - 2026-12-25
 
 ### Changed

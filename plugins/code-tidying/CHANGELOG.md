@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.1] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/comment-keep-list.md`, `lib/references/ecosystem-resolution.md`, `lib/references/plugin-reconfiguration.md`, `lib/references/pr-scope-budget.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`.
+
 ## [3.1.0] - 2026-12-25
 
 ### Changed

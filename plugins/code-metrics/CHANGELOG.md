@@ -3,6 +3,12 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.2] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/config-locations.md`, `lib/references/ecosystem-resolution.md`, `lib/references/target-scope.md`.
+
 ## [4.0.1] - 2026-12-25
 
 ### Changed

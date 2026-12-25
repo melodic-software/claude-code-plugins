@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.5.10] - 2026-12-25
+
+### Changed
+
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`; shared `standards.md` synced.
+
 ## [4.5.9] - 2026-12-25
 
 ### Changed
