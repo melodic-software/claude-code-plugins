@@ -145,6 +145,8 @@ done <<'EOF'
 2|a spoofed maxdepth 1 after a bare plus inside -exec|find /tmp -name 'my-r*' -exec echo + -maxdepth 1 \; -delete
 2|a spoofed maxdepth 1 as the argument of find -D|find -D -maxdepth 1 /tmp -name 'my-r*' -delete
 2|a git branch rename before find -name -delete|git branch -m topic cache; find . -name cache -delete
+0|an unlisted command before find -name in a plain subfolder|make && find src -name '*.o' -delete
+0|an unlisted command before find -name in a temp subfolder|make && find /tmp/my-build -name '*.o' -delete
 2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind a slash|find ../session/ -name 'sess*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind two slashes|find ../session// -name 'sess*' -exec rm -rf {} +

@@ -138,8 +138,8 @@ rdt_safe_prior_words() {
       for w in "$@"; do
         case "$w" in
           --) break ;;
-          --archive | --no-dereference | --symbolic-link | --link | --recursive | --preserve | --preserve=*) return 1 ;;
-          -?*) [[ "$w" != --* && "$w" == *[adPslrR]* ]] && return 1 ;;
+          --archive | --backup | --backup=* | --suffix | --suffix=* | --no-dereference | --symbolic-link | --link | --recursive | --preserve | --preserve=*) return 1 ;;
+          -?*) [[ "$w" != --* && "$w" == *[abPdslrRS]* ]] && return 1 ;;
           *) ;;
         esac
       done
@@ -241,15 +241,32 @@ rdt_is_del_words() {
 }
 
 rdt_is_opaque_del_words() {
-  local cmd
+  local cmd bad_env=0
   local re_del='(rmtree|rmSync|rm_rf|remove_tree|unlink|rmdir|shred|truncate|robocopy|(^|[^A-Za-z0-9_])(rm|rd|del|remove|delete)([^A-Za-z0-9_]|$))'
-  local re_runner='^(python[0-9.]*|py|pypy[0-9.]*|node(js)?[0-9.]*|deno|bun|uv|uvx|npx|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|awk|gawk|mawk|nawk|bash|sh|zsh|dash|ksh|fish|pwsh[0-9.]*|powershell|eval|watch|wsl|cmd|sudo|doas|env|timeout|command|exec|nice|nohup|xargs|parallel|find|rm|rmdir|unlink|shred|truncate|dd|robocopy|rsync)(\.exe)?$'
-  ! rdt_is_del_words "$@" && ! rdt_safe_prior_words "$@" || return 1
-  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do shift; done
-  (($#)) || return 1
+  ! rdt_is_del_words "$@" && ! rdt_safe_prior_words "$@" && [[ "$*" =~ $re_del ]] || return 1
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do
+    [[ "${1^^}" =~ ^((PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR)|(LD|DYLD|GIT|XDG|CLAUDE)_[A-Z0-9_]*)\+?= ]] && bad_env=1
+    shift
+  done
+  ((bad_env == 0)) && (($#)) || return 0
   cmd="${1##*/}"
   cmd="${cmd,,}"
-  [[ "$cmd" =~ $re_runner && "$*" =~ $re_del ]]
+  cmd="${cmd%.exe}"
+  case "$cmd" in
+    git)
+      case "${2-}" in
+        commit | tag | notes | add | status | log | diff | show) return 1 ;;
+        *) return 0 ;;
+      esac
+      ;;
+    docker)
+      case "${2-}" in
+        rm | rmi | ps | logs | inspect | stop | kill | images) return 1 ;;
+        *) return 0 ;;
+      esac
+      ;;
+    *) return 0 ;;
+  esac
 }
 
 # shellcheck disable=SC2329 # false-positive: invoked via callback name by hook::bash_parse_segments
@@ -321,6 +338,7 @@ rdt_git_match_to() {
   local __gm_left __gm_rc=0 __gm_p __gm_list __gm_hit __gm_part
   local -a __gm_names=() __gm_parts=() __gm_stores=()
   printf -v "$1" ''
+  RDT_GIT_META=0
   [[ -d "$2" ]] || return 1
   for __gm_p in ${RDT_FIND_PATS[@]+"${RDT_FIND_PATS[@]}"}; do
     __gm_names+=(${__gm_names[@]+-o} -name "$__gm_p" -o -iname "$__gm_p")
@@ -330,6 +348,7 @@ rdt_git_match_to() {
   rdt_bounded_to __gm_list "$__gm_left" find "$2" \( -ipath '*/.git/*' \( "${__gm_names[@]}" \) -print -quit \) \
     -o \( -iname .git -print \) -o \( -ipath '*/.work/reaped' -print \) || __gm_rc=$?
   ((__gm_rc == 124)) && rdt_block "too-slow"
+  [[ -n "$__gm_list" ]] && RDT_GIT_META=1
   while IFS= read -r __gm_hit; do
     [[ -n "$__gm_hit" ]] || continue
     if [[ "${__gm_hit,,}" == */.work/reaped ]]; then
@@ -389,7 +408,9 @@ rdt_found_by_name() {
   [[ "/${start,,}" != */.git ]] || rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), a .git"
   rdt_protected "$c" "${targets[k]}" 0 "" 0 0 && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), $RDT_PROT"
   rdt_git_match_to held "${targets[k]%/*}" && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), where the name also selects '$held'"
-  rdt_may_move_in && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), and the command may change paths or git metadata before the delete"
+  if ((RDT_GIT_META)) || [[ "/${start,,}/" == */.git/* ]]; then
+    rdt_may_move_in && rdt_block "protected-tree" "$(rdt_named_target "${p%/*}" "" "$shown"), and the command may change paths or git metadata before the delete"
+  fi
   rdt_in_roots "$start" 0 0 && return 0
   targets[k]="${targets[k]%/*}"
   tw[k]="${shown%/}"

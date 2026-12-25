@@ -71,6 +71,7 @@ a substitution beside the delete|rm -rf ../other/node_modules "$(touch ../other/
 work of its own in a scratch folder|cd ../other; mkdir -p build/a; cp src/a build/a; echo built > build/a/out; rm -rf build/a; git status --short
 a new folder moved in after the delete|cd ../other && rm -rf build/o && mv src/new build/o
 a commit message naming remove after the delete|rm -rf ../other/node_modules && git commit -m "remove stale build"
+a docker rm after the delete|rm -rf ../other/node_modules && docker rm stale-box
 xargs with separate -n 1 option|find ../other/build -type f -print0 | xargs -0 -n 1 rm -f
 EOF
 
@@ -139,6 +140,17 @@ stashed changes brought back before the delete|cd ../other && git stash pop && r
 a move by git before the delete|cd ../other && git -C . mv src/a lib/a && rm -rf lib
 a link before the delete|ln -s src/a ../other/build/o && rm -rf ../other/build/o/
 a symlink-preserving cp before the delete|cp -a src/a ../other/later && rm -rf ../other/later/sub
+a backup-producing cp before deleting the backup|cp --backup=simple --suffix=.bak src/a ../other/important; rm -rf ../other/important.bak
+a short-flag backup cp before deleting the backup|cp -b src/a ../other/important; rm -rf ../other/important~
+a setsid rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; setsid rm -rf ../other/build/o
+an ionice rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; ionice -c 3 rm -rf ../other/build/o
+a systemd-run rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; systemd-run rm -rf ../other/build/o
+a stdbuf rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; stdbuf -o0 rm -rf ../other/build/o
+a busybox rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; busybox rm -rf ../other/build/o
+an npm exec rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; npm exec -- rm -rf ../other/build/o
+a docker run rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; docker run --rm alpine rm -rf ../other/build/o
+a git fetch --upload-pack rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; git fetch --upload-pack='rm -rf ../other/build/o' .
+a git push --exec rm after a clean rm and mv|rm -rf ../other/build/o; mv src/a ../other/build/o; git push --exec='rm -rf ../other/build/o' .
 a delete through sudo|sudo rm -rf ../other/node_modules
 a glob with no match before the last part|rm -rf ../other/no*such/x
 a dotdot out of the worktree|rm -rf ../other/build/../../foreign/build
