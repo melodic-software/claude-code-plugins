@@ -385,8 +385,12 @@ or from an installed plugin; a plugin-provided hook is no weaker a block than a 
 
 **Four preconditions, all of which must hold before you take it.**
 
-- **The hook is live, not merely present.** Installed and enabled is not sufficient: `disableAllHooks`
-  turns every hook off, and a managed `allowManagedHooksOnly` or a
+- **The hook is live, not merely present.** Installed and enabled is not sufficient: an effective
+  `disableAllHooks: true` turns every hook off. The effective value comes from the highest scope that
+  sets it: managed, then local, then user, then project. User outranks project only from
+  Claude Code `v2.1.353` ([changelog](https://code.claude.com/docs/en/changelog#2-1-353)); on an
+  older or unknown version, `true` in either of those two counts unless local or managed overrides it.
+  A managed `allowManagedHooksOnly` or a
   `strictPluginOnlyCustomization` value of `true` or an array that includes `"hooks"` suppresses
   non-exempt hooks outright. The key is per-surface: `true` locks skills, agents, hooks, and mcp;
   an array locks only the named surfaces. `"mcp"` blocks MCP servers from `~/.claude.json` and
