@@ -261,6 +261,18 @@ short_has() {
 
 declare -A SHELL_ALIASES=()
 
+alias_may_run_git() {
+  local t="$1" seen="$2" v val
+  for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do
+    [[ "$seen" == *$'\x1f'"$v"$'\x1f'* ]] && continue
+    [[ "$t" == *"$v"* ]] || continue
+    val="${SHELL_ALIASES[$v]}"
+    [[ "${val,,}" == *git* ]] && return 0
+    alias_may_run_git "$val" "${seen}${v}"$'\x1f' && return 0
+  done
+  return 1
+}
+
 may_run_git() {
   local t="${1//$'\\\n'/}" v
   [[ "$t" == *"\$'"* ]] && return 0
@@ -271,9 +283,7 @@ may_run_git() {
       [[ "${v,,}" == *git* ]] && return 0
     done
   fi
-  for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do
-    [[ "$t" == *"$v"* && "${SHELL_ALIASES[$v],,}" == *git* ]] && return 0
-  done
+  alias_may_run_git "$t" $'\x1f' && return 0
   return 1
 }
 
@@ -331,20 +341,20 @@ check_text() {
 }
 
 check_lifted_text() {
-  local outer_base="$HOOK_EFFECTIVE_BASE" child_shell="${3:-0}" ak
+  local outer_base="$HOOK_EFFECTIVE_BASE" alias_mode="${3:-0}" ak
   local -a saved_ak=() saved_av=()
   HOOK_EFFECTIVE_BASE="$2"
-  if ((child_shell)); then
+  if ((alias_mode)); then
     for ak in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do
       saved_ak+=("$ak")
       saved_av+=("${SHELL_ALIASES[$ak]}")
     done
-    SHELL_ALIASES=()
+    ((alias_mode == 1)) && SHELL_ALIASES=()
   fi
   discard::enter "$1" "${@:4}"
   check_text "$1"
   discard::leave
-  if ((child_shell)); then
+  if ((alias_mode)); then
     SHELL_ALIASES=()
     for ak in "${!saved_ak[@]}"; do
       SHELL_ALIASES["${saved_ak[ak]}"]="${saved_av[ak]}"
@@ -456,7 +466,7 @@ check_launched_text() {
     trap)
       [[ "${cw[1]-}" == -- ]] && k=2
       ((k + 1 < ${#cw[@]})) && [[ "${cw[k]}" != -* ]] && may_run_git "${cw[k]}" &&
-        check_lifted_text "${cw[k]}" "$launched_base" 0 "${seg[@]}"
+        check_lifted_text "${cw[k]}" "$launched_base" 2 "${seg[@]}"
       ;;
     *) return 1 ;;
   esac

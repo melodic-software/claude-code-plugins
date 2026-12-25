@@ -67,10 +67,10 @@ hook::launcher_scan() {
     if [[ "$name" == sg ]]; then
       if [[ "${a[0]-}" == - || "${a[0]-}" == -l ]]; then
         k=1
-      elif [[ "${a[0]-}" != -* ]]; then
-        k=0
-      else
+      elif [[ "${a[0]-}" == -* ]]; then
         return 0
+      else
+        k=0
       fi
       ((k + 1 < n)) || return 0
       HOOK_LAUNCHER_TEXT="${a[k + 1]}"

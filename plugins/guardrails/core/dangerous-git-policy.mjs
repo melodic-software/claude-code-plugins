@@ -227,6 +227,16 @@ function checkDynamicGitArgs(ctx, inv) {
   }
 }
 
+function aliasMayRunGit(aliases, text, seen = new Set()) {
+  for (const [name, value] of aliases) {
+    if (seen.has(name) || !text.includes(name)) continue;
+    if (/git/i.test(value)) return true;
+    seen.add(name);
+    if (aliasMayRunGit(aliases, value, seen)) return true;
+  }
+  return false;
+}
+
 function mayRunGit(ctx, text) {
   const joined = text.replaceAll("\\\n", "");
   if (joined.includes("$'")) return true;
@@ -235,11 +245,16 @@ function mayRunGit(ctx, text) {
   return (
     namesGit(bare) ||
     (bare.includes("$") && [...ctx.varState.vars.values()].some(namesGit)) ||
-    [...ctx.shellAliases].some(([name, value]) => bare.includes(name) && namesGit(value))
+    aliasMayRunGit(ctx.shellAliases, bare)
   );
 }
 
-function evaluateLiftedText(ctx, text, base, { childShell = false, frameWords = null } = {}) {
+function evaluateLiftedText(
+  ctx,
+  text,
+  base,
+  { childShell = false, isolateAliases = false, frameWords = null } = {},
+) {
   const savedBase = ctx.effectiveBase;
   const savedVars = ctx.varState;
   const savedAliases = ctx.shellAliases;
@@ -247,6 +262,8 @@ function evaluateLiftedText(ctx, text, base, { childShell = false, frameWords = 
   if (childShell) {
     ctx.varState = createShellVarState();
     ctx.shellAliases = new Map();
+  } else if (isolateAliases) {
+    ctx.shellAliases = new Map(ctx.shellAliases);
   }
   ctx.frames.push(frameWords ? [text, ...frameWords] : [text]);
   evaluateCommandText(ctx, text);
@@ -259,6 +276,59 @@ function evaluateLiftedText(ctx, text, base, { childShell = false, frameWords = 
 function trapAction(words) {
   const k = words[1] === "--" ? 2 : 1;
   return k + 1 < words.length && !words[k].startsWith("-") ? words[k] : null;
+}
+
+function applyShellAliasDef(ctx, words) {
+  for (const word of words.slice(1)) {
+    const m = /^([^!=-][^=]*)=(.*)$/s.exec(word);
+    if (m) ctx.shellAliases.set(m[1], m[2]);
+  }
+}
+
+function applyShellUnalias(ctx, words) {
+  let opts = true;
+  for (const word of words.slice(1)) {
+    if (opts && word === "--") {
+      opts = false;
+    } else if (opts && word === "-a") {
+      ctx.shellAliases.clear();
+    } else if (!opts || !word.startsWith("-")) {
+      ctx.shellAliases.delete(word);
+    }
+  }
+}
+
+function evaluateLaunchedCommand(ctx, launchedWords, base, words, segMeta) {
+  const { operand, readsStdin } = shellInput(launchedWords, ctx.platform);
+  if (operand !== null) {
+    evaluateLiftedText(ctx, operand, base, { childShell: true, frameWords: words });
+    return true;
+  }
+  if (readsStdin) {
+    const text = segMeta?.stdin ?? null;
+    if (text !== null && mayRunGit(ctx, text)) {
+      evaluateLiftedText(ctx, text, base, { childShell: true, frameWords: words });
+    }
+    return true;
+  }
+  const head = launchedWords[0];
+  if (head === "alias") {
+    applyShellAliasDef(ctx, launchedWords);
+    return true;
+  }
+  if (head === "unalias") {
+    applyShellUnalias(ctx, launchedWords);
+    return true;
+  }
+  if (head === "trap") {
+    const action = trapAction(launchedWords);
+    if (action !== null && mayRunGit(ctx, action)) {
+      evaluateLiftedText(ctx, action, base, { isolateAliases: true, frameWords: words });
+    }
+    ctx.varState.stale = true;
+    return true;
+  }
+  return false;
 }
 
 function evaluateLaunchedText(ctx, words, segMeta) {
@@ -280,47 +350,7 @@ function evaluateLaunchedText(ctx, words, segMeta) {
     ctx.varState.stale = true;
     return true;
   }
-  const { operand, readsStdin } = shellInput(launched.words, ctx.platform);
-  if (operand !== null) {
-    evaluateLiftedText(ctx, operand, base, { childShell: true, frameWords: words });
-    return true;
-  }
-  if (readsStdin) {
-    const text = segMeta?.stdin ?? null;
-    if (text !== null && mayRunGit(ctx, text)) {
-      evaluateLiftedText(ctx, text, base, { childShell: true, frameWords: words });
-    }
-    return true;
-  }
-  if (launched.words[0] === "alias") {
-    for (const word of launched.words.slice(1)) {
-      const m = /^([^!=-][^=]*)=(.*)$/s.exec(word);
-      if (m) ctx.shellAliases.set(m[1], m[2]);
-    }
-    return true;
-  }
-  if (launched.words[0] === "unalias") {
-    let opts = true;
-    for (const word of launched.words.slice(1)) {
-      if (opts && word === "--") {
-        opts = false;
-      } else if (opts && word === "-a") {
-        ctx.shellAliases.clear();
-      } else if (!opts || !word.startsWith("-")) {
-        ctx.shellAliases.delete(word);
-      }
-    }
-    return true;
-  }
-  if (launched.words[0] === "trap") {
-    const action = trapAction(launched.words);
-    if (action !== null && mayRunGit(ctx, action)) {
-      evaluateLiftedText(ctx, action, base, { frameWords: words });
-    }
-    ctx.varState.stale = true;
-    return true;
-  }
-  return false;
+  return evaluateLaunchedCommand(ctx, launched.words, base, words, segMeta);
 }
 
 function evaluateShellAlias(ctx, words, canExpand) {

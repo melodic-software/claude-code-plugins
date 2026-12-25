@@ -524,25 +524,36 @@ function runsOptionCommand(tok, short) {
   return (end < 0 ? letters : letters.slice(0, end)).includes("x");
 }
 
-function scanLauncher(name, args) {
-  if (name === "su" || name === "sg") return scanSwitchUser(name, args);
-  if (name === "runuser") {
-    const end = args.indexOf("--");
-    const own = end < 0 ? args : args.slice(0, end);
-    if (!own.some((t) => /^(?:-u|--user$|--user=)/.test(t))) return scanSwitchUser(name, args);
-  }
-  const { valueLetters: short, valueOptions: long, operands } = LAUNCHERS[name];
-  const isCommandFlag = (t) => name === "flock" && (t === "-c" || t === "--command");
+function isRunuserSwitchUser(args) {
+  const end = args.indexOf("--");
+  const own = end < 0 ? args : args.slice(0, end);
+  return !own.some((t) => /^(?:-u|--user$|--user=)/.test(t));
+}
+
+function isFlockCommandFlag(name, tok) {
+  return name === "flock" && (tok === "-c" || tok === "--command");
+}
+
+function skipLauncherOptions(name, args, short, long) {
   let k = 0;
   let execMode = false;
-  while (k < args.length && args[k].startsWith("-") && !isCommandFlag(args[k])) {
+  while (k < args.length && args[k].startsWith("-") && !isFlockCommandFlag(name, args[k])) {
     const t = args[k++];
     if (t === "--") break;
     execMode ||= runsOptionCommand(t, short);
     k += launcherOptionValueWidth(t, short, long);
   }
+  return { k, execMode };
+}
+
+function scanLauncher(name, args) {
+  if (name === "su" || name === "sg" || (name === "runuser" && isRunuserSwitchUser(args))) {
+    return scanSwitchUser(name, args);
+  }
+  const { valueLetters: short, valueOptions: long, operands } = LAUNCHERS[name];
+  let { k, execMode } = skipLauncherOptions(name, args, short, long);
   if (operands && k < args.length && (name !== "chrt" || /^[0-9]+$/.test(args[k]))) k += 1;
-  if (isCommandFlag(args[k])) {
+  if (isFlockCommandFlag(name, args[k])) {
     return k + 1 < args.length ? { text: args[k + 1] } : { skip: args.length };
   }
   if (name === "watch" && !execMode && k < args.length) return { text: args.slice(k).join(" ") };
@@ -606,6 +617,12 @@ function fallbackResult(words, fb, wrapperDirs) {
   return fb >= 0 ? { words, gi: fb, wrapperDirs } : null;
 }
 
+function spliceWithWrapperDirs({ tok, i, words, varState, platform, wrapperDirs }) {
+  const splicedRes = trySpliceVar(tok, i, words, varState, platform);
+  if (!splicedRes) return null;
+  return { ...splicedRes, wrapperDirs: [...wrapperDirs, ...splicedRes.wrapperDirs] };
+}
+
 function resolveGitIndex(inputWords, varState, platform, segMeta = null) {
   if (varState) noteShellVars(varState, inputWords, segMeta);
   let words = [...inputWords];
@@ -633,15 +650,44 @@ function resolveGitIndex(inputWords, varState, platform, segMeta = null) {
     if (isPlainNonGitWord(tok)) return fallbackResult(words, fb, wrapperDirs);
     if (!spliced && varState) {
       spliced = true;
-      const splicedRes = trySpliceVar(tok, i, words, varState, platform);
-      if (splicedRes) {
-        return { ...splicedRes, wrapperDirs: [...wrapperDirs, ...splicedRes.wrapperDirs] };
-      }
+      const merged = spliceWithWrapperDirs({ tok, i, words, varState, platform, wrapperDirs });
+      if (merged) return merged;
     }
     if (fb < 0) fb = i;
     i++;
   }
   return fallbackResult(words, fb, wrapperDirs);
+}
+
+function launchedFromUnwrap(base, unwrapped, wrapperDirs) {
+  if (unwrapped.text !== undefined) return { kind: "shell", text: unwrapped.text, wrapperDirs };
+  if (unwrapped.done) return { kind: "stop" };
+  if (base === "eval") {
+    return {
+      kind: "eval",
+      text: unwrapped.words.slice(unwrapped.nextIndex).join(" "),
+      wrapperDirs,
+    };
+  }
+  return null;
+}
+
+function launchedFromToken(tok, words, i, platform, wrapperDirs) {
+  if (isGitBinary(tok, platform)) return { kind: "stop" };
+  return isPlainNonGitWord(tok) ? { kind: "command", words: words.slice(i), wrapperDirs } : null;
+}
+
+function stepLaunched(words, i, platform, wrapperDirs) {
+  const tok = words[i];
+  if (tok.includes("=")) return { nextWords: words, nextIndex: i + 1 };
+  const base = tok.split("/").pop() ?? "";
+  const unwrapped = unwrapWrapper(base, words, i, wrapperDirs);
+  if (unwrapped) {
+    const done = launchedFromUnwrap(base, unwrapped, wrapperDirs);
+    return done ? { done } : { nextWords: unwrapped.words, nextIndex: unwrapped.nextIndex };
+  }
+  const direct = launchedFromToken(tok, words, i, platform, wrapperDirs);
+  return direct ? { done: direct } : { nextWords: words, nextIndex: i + 1 };
 }
 
 /**
@@ -653,24 +699,10 @@ export function resolveLaunched(inputWords, platform = process.platform) {
   const wrapperDirs = [];
   let i = 0;
   while (i < words.length) {
-    const tok = words[i];
-    if (tok.includes("=")) {
-      i++;
-      continue;
-    }
-    const base = tok.split("/").pop() ?? "";
-    const unwrapped = unwrapWrapper(base, words, i, wrapperDirs);
-    if (unwrapped) {
-      if (unwrapped.text !== undefined) return { kind: "shell", text: unwrapped.text, wrapperDirs };
-      if (unwrapped.done) return null;
-      words = unwrapped.words;
-      i = unwrapped.nextIndex;
-      if (base === "eval") return { kind: "eval", text: words.slice(i).join(" "), wrapperDirs };
-      continue;
-    }
-    if (isGitBinary(tok, platform)) return null;
-    if (isPlainNonGitWord(tok)) return { kind: "command", words: words.slice(i), wrapperDirs };
-    i++;
+    const step = stepLaunched(words, i, platform, wrapperDirs);
+    if (step.done) return step.done.kind === "stop" ? null : step.done;
+    words = step.nextWords;
+    i = step.nextIndex;
   }
   return null;
 }

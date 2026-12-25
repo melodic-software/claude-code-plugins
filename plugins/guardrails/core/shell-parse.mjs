@@ -718,47 +718,45 @@ function wslOperand(args) {
 }
 
 const ATTACHED_O_SHELLS = new Set(["zsh", "ksh", "mksh"]);
+const NEXT_IS_C_OPT_RE = /^-[A-Za-z]*c[A-Za-z]*$/;
+
+function shellShortFlagStep(tok, nextTok, shellBase) {
+  const isDash = /^-[A-Za-z]+$/.test(tok);
+  const isPlus = !isDash && /^\+[A-Za-z]+$/.test(tok);
+  if (!isDash && !isPlus) return { hasC: false, hasS: false, skipNext: false };
+  const attachedO = ATTACHED_O_SHELLS.has(shellBase);
+  const isAttachedOpt = attachedO && /o./.test(tok);
+  const flags = isDash ? (isAttachedOpt ? tok.slice(0, tok.indexOf("o")) : tok) : "";
+  const takesNext =
+    !isAttachedOpt && (tok.includes("o") || (shellBase === "bash" && tok.includes("O")));
+  const skipNext = takesNext && nextTok !== undefined && !NEXT_IS_C_OPT_RE.test(nextTok);
+  return { hasC: flags.includes("c"), hasS: flags.includes("s"), skipNext };
+}
+
+function isShellValueOpt(tok, shellBase) {
+  if (tok === "-O" || tok === "+O") return shellBase === "bash";
+  return SHELL_VALUE_OPTS.has(tok);
+}
 
 function readShellArgs(words, startIdx, shellBase) {
   let i = startIdx;
   let hasC = false;
   let hasS = false;
-  const attachedO = ATTACHED_O_SHELLS.has(shellBase);
   while (i < words.length) {
     const tok = words[i];
     if (tok === "--") {
       i++;
       break;
     }
-    if (SHELL_VALUE_OPTS.has(tok)) {
+    if (isShellValueOpt(tok, shellBase)) {
       i += 2;
       continue;
     }
     if (!tok.startsWith("-") && !/^\+[A-Za-z]+$/.test(tok)) break;
-    const isAttachedOpt = attachedO && /[oO]./.test(tok);
-    if (/^-[A-Za-z]+$/.test(tok)) {
-      const flags = isAttachedOpt ? tok.slice(0, tok.search(/[oO]/)) : tok;
-      hasC ||= flags.includes("c");
-      hasS ||= flags.includes("s");
-      if (
-        !isAttachedOpt &&
-        /[oO]/.test(tok) &&
-        i + 1 < words.length &&
-        !/^-[A-Za-z]*c[A-Za-z]*$/.test(words[i + 1])
-      ) {
-        i++;
-      }
-    } else if (/^\+[A-Za-z]+$/.test(tok)) {
-      if (
-        !isAttachedOpt &&
-        /[oO]/.test(tok) &&
-        i + 1 < words.length &&
-        !/^-[A-Za-z]*c[A-Za-z]*$/.test(words[i + 1])
-      ) {
-        i++;
-      }
-    }
-    i++;
+    const step = shellShortFlagStep(tok, words[i + 1], shellBase);
+    hasC ||= step.hasC;
+    hasS ||= step.hasS;
+    i += step.skipNext ? 2 : 1;
   }
   if (hasC) return { operand: i < words.length ? words[i] : null, readsStdin: false };
   const readsStdin =

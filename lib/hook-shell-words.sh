@@ -139,17 +139,21 @@ hook::shell_c_operand() {
         ((i++))
         break
         ;;
-      -o | +o | -O | +O | --rcfile | --init-file) ((i += 2)) ;;
+      -o | +o | --rcfile | --init-file) ((i += 2)) ;;
+      -O | +O)
+        if [[ "$b" == bash ]]; then ((i += 2)); else ((i++)); fi
+        ;;
       -*)
         if [[ "$t" =~ ^-[A-Za-z]+$ ]]; then
-          if [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *[oO]?* ]]; then
-            pre="${t%%[oO]*}"
+          if [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *o?* ]]; then
+            pre="${t%%o*}"
             [[ "$pre" == *c* ]] && has_c=1
             [[ "$pre" == *s* ]] && has_s=1
           else
             [[ "$t" == *c* ]] && has_c=1
             [[ "$t" == *s* ]] && has_s=1
-            if [[ "$t" == *[oO]* ]] && ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+            if { [[ "$t" == *o* ]] || { [[ "$b" == bash ]] && [[ "$t" == *O* ]]; }; } &&
+              ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
               ((i++))
             fi
           fi
@@ -158,8 +162,9 @@ hook::shell_c_operand() {
         ;;
       +[A-Za-z]*)
         if [[ "$t" =~ ^\+[A-Za-z]+$ ]]; then
-          if ! { [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *[oO]?* ]]; } &&
-            [[ "$t" == *[oO]* ]] && ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+          if ! { [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *o?* ]]; } &&
+            { [[ "$t" == *o* ]] || { [[ "$b" == bash ]] && [[ "$t" == *O* ]]; }; } &&
+            ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
             ((i++))
           fi
           ((i++))
