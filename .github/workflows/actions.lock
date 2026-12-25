@@ -195,7 +195,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-991e1c4c4102a8ac7fb1a61c948d975a8c30eb34'
+        commit: 'sha1-026d1a809298831fa8e375cc79627bcbf1032f39'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
