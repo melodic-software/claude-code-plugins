@@ -129,7 +129,7 @@ def git_effect($g; $c):
         elif $verb | IN("pop", "branch") then change(.moves += [{by: "stash", from: null, to: (if $at == null then null else $at end)}] | drop_stash) | note_index
         elif ($verb == "" or ($verb | startswith("-")) or $verb == "push" or $verb == "save") then
           (if $verb == "push" or $verb == "save" then $a[1:] else $a end) as $r
-          | (reduce $r[] as $w ({ok: true, take: false, u: false, a: false};
+          | (reduce $r[] as $w ({ok: true, take: false, mode: "tracked"};
               ($w | text) as $t
               | if .ok | not then .
                 elif ($w | all(.Parts[]?; .Type | IN("Lit", "SglQuoted", "DblQuoted")) | not) then .ok = false
@@ -137,16 +137,16 @@ def git_effect($g; $c):
                 elif $verb != "save" and ($t | IN("-m", "--message")) then .take = true
                 elif $verb != "save" and ($t | startswith("--message=")) then .
                 elif $t | IN("-q", "--quiet", "--no-quiet") then .
-                elif $t | IN("-u", "--include-untracked") then .u = true
-                elif $t | IN("-a", "--all") then .a = true
-                elif $verb != "save" and ($t | test("^-[qua]*m$")) then .take = true | (if $t | test("a") then .a = true else . end) | (if $t | test("u") then .u = true else . end)
-                elif $verb != "save" and ($t | test("^-[qua]*m.")) then (if ($t | sub("m.*$"; "")) | test("a") then .a = true else . end) | (if ($t | sub("m.*$"; "")) | test("u") then .u = true else . end)
-                elif $t | test("^-[qua]+$") then (if $t | test("a") then .a = true else . end) | (if $t | test("u") then .u = true else . end)
+                elif $t | IN("-u", "--include-untracked") then .mode = "all"
+                elif $t | IN("-a", "--all") then .mode = "everything"
+                elif $verb != "save" and ($t | test("^-[qua]*m$")) then .take = true | .mode = (reduce ($t[1:-1] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
+                elif $verb != "save" and ($t | test("^-[qua]*m.")) then .mode = (reduce (($t | sub("m.*$"; ""))[1:] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
+                elif $t | test("^-[qua]+$") then .mode = (reduce ($t[1:] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
                 elif $verb == "save" and ($t | startswith("-") | not) then .
-                else .ok = false end) | {whole: (.ok and (.take | not)), u: .u, a: .a}) as $st
+                else .ok = false end) | {whole: (.ok and (.take | not)), mode: .mode}) as $st
           | change(.added = [])
           | if ($g.elsewhere | not) and $st.whole
-            then .no = .now | .ok = (.now | save(if $st.a then "everything" elif $st.u then "all" else "tracked" end; $at; "stash")) | meet else . end
+            then .no = .now | .ok = (.now | save($st.mode; $at; "stash")) | meet else . end
         else note_index end
     elif $g.sub == "reset" then (if $a | (has_option("--hard"; "") or has_option("--soft"; "")) then change(.added = []) else note_index end) | first_operand as $t | note_head($t) | change(.refs = true)
     elif $g.sub | IN("checkout", "switch") then

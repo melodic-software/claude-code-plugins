@@ -70,6 +70,10 @@ make_repo() {
     git init -q -b main "$R/rmcached" && echo base >"$R/rmcached/base" && git -C "$R/rmcached" add base && git -C "$R/rmcached" commit -q -m base &&
     echo one >"$R/rmcached/f" && git -C "$R/rmcached" add f && git -C "$R/rmcached" commit -q -m addf &&
     git -C "$R/rmcached" rm -q --cached f && echo local-edit >"$R/rmcached/f" &&
+    make_repo "$R/udconflict" && git -C "$R/udconflict" checkout -q -b del && git -C "$R/udconflict" rm -q f &&
+    git -C "$R/udconflict" commit -q -m rmf && git -C "$R/udconflict" checkout -q main &&
+    echo ours >"$R/udconflict/f" && git -C "$R/udconflict" commit -q -am ours &&
+    { git -C "$R/udconflict" merge -q del || true; } && echo unsaved-edit >"$R/udconflict/f" &&
     make_repo "$T/x" && echo two >"$T/x/f" && echo n >"$T/x/new.txt" && mkdir "$T/x/a" &&
     ln -s "$R/dirty/p.patch" "$T/link.patch" &&
     git -C "$R/host" worktree add -q "$T/linked-idle" -b linked-idle &&
@@ -220,6 +224,9 @@ refused ignored 'git add -f .env && git add -A && git commit --allow-empty -q -m
 refused ignored 'git add -A && git commit --allow-empty -q -m x && git reset -q --hard origin/main'
 passes ignored 'git stash -a && git reset -q --hard origin/main'
 passes ignored 'git stash -a && git clean -fdx'
+refused ignored 'git stash push -a -u && git clean -fdx'
+refused ignored 'git stash push -au && git clean -fdx'
+refused ignored 'git stash -a -u && git reset -q --hard origin/main'
 refused ignored 'git clean -fx .env'
 refused ignored 'git clean -fdx secrets/'
 passes ignored 'git reset -q --hard'
@@ -310,6 +317,8 @@ refused diffrel 'cd docs && git add -A && git diff --cached --binary > @T/p.patc
 refused rmcached 'git commit -qm x && git reset -q --hard HEAD~1'
 refused rmcached 'git commit -qm x && git checkout -f HEAD~1'
 refused rmcached 'git commit -qm x && git reset -q --hard main~1'
+refused udconflict 'git checkout --ours -- .'
+refused udconflict 'git restore --ours .'
 passes clean 'mkdir -p new/t && cd new/t && git init -q && echo x > f && git add -A && git reset -q --hard'
 passes clean 'git config user.name x; git reset --hard'
 refused clean "$(printf 'for i%d in 1 2; do cd ..; ' {1..14}) git reset --hard; $(printf 'done; %.0s' {1..14})"

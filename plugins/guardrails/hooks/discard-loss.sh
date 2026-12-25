@@ -371,7 +371,7 @@ discard::tracked_and_untracked() {
   for line in ${entries[@]+"${entries[@]}"}; do
     [[ -n "$line" ]] || continue
     x=${line:0:1} y=${line:1:1} path=${line:3}
-    [[ "$y" == D ]] && deleted_wt+=("$path")
+    [[ "$y" == D && "$x" != U && "$x" != D ]] && deleted_wt+=("$path")
     case "$x$y" in
       '??')
         untracked+=("$path")
@@ -388,6 +388,10 @@ discard::tracked_and_untracked() {
       ' D') continue ;;
       'D ')
         taken_out=1
+        continue
+        ;;
+      DD | AU | UD | UA | DU | AA | UU)
+        [[ "$saved" == everything || "$saved" == all || "$saved" == tracked || "$saved" == abort ]] || discard::lost "$path"
         continue
         ;;
       *) ;;
