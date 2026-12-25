@@ -129,21 +129,30 @@ def quiet($b; $after; $w): (if .Background then null else .Cmd end | select(exit
 | select(all($seq[$b.at + 1:$at + 1][].s; quiet($b; true; $w)))
 | $b.k, $b.v'
 
+in_powershell() {
+  [[ "$TOOL_NAME" == PowerShell ]] || ((PS_TEXT))
+}
+
+program_timeout_to() {
+  local -n _timeout="$1"
+  ! command -v timeout >/dev/null 2>&1 || _timeout=(timeout "${HOOK_BPS_TIMEOUT:-5}")
+}
+
 bnv_ast_to() {
   local -n _ast="$1"
   local prog="$2" out sh
   local -a to=()
   shift 2
   _ast=()
-  [[ "$TOOL_NAME" != PowerShell ]] || return 1
+  program_timeout_to to
+  ! in_powershell || return 1
   hook::_bps_find_shfmt || return 1
   hash jq 2>/dev/null || return 1
   sh=$(hash -t shfmt) || return 1
-  command -v timeout >/dev/null 2>&1 && to=(timeout "${HOOK_BPS_TIMEOUT:-5}")
   out=$(
     set -o pipefail
     printf '%s' "$COMMAND" | ${to[@]+"${to[@]}"} "$sh" -ln bash --to-json 2>/dev/null |
-      MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -r --arg special "$HOOK_BIND_SPECIAL_RE" "$@" "$prog" 2>/dev/null
+      MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${to[@]+"${to[@]}"} jq -r --arg special "$HOOK_BIND_SPECIAL_RE" "$@" "$prog" 2>/dev/null
   ) || return 1
   out=${out//$'\r'/}
   [[ -n "$out" ]] || return 1
@@ -279,14 +288,15 @@ launched_unread() {
 
 BNV_PROGRAM_CLEAR=""
 program_writes_hooks() {
-  local COMMAND="$1" CD_PREFIX="$CD_PREFIX" hooks text
-  local -a found=()
-  [[ "$COMMAND" != "$BNV_PROGRAM_CLEAR" ]] && names_git_path "$COMMAND" || return 1
+  local mode="$1" COMMAND="$2" CD_PREFIX="$CD_PREFIX" hooks text
+  local -a found=() to=()
+  [[ "$mode $COMMAND" != "$BNV_PROGRAM_CLEAR" ]] && names_git_path "$COMMAND" || return 1
   programs_jq_read
+  program_timeout_to to
   repo_hooks_dir_read
   hooks="${REPO_HOOKS_DIR,,}"$'\n'"${REPO_HOOKS_REL,,}"
-  bnv_ast_to found "$BNV_PROGRAMS_JQ" --arg mode program --arg hooks "$hooks" ||
-    mapfile -t found < <(printf '%s' "$COMMAND" | jq -Rrs --arg mode program --arg hooks "$hooks" "$BNV_PROGRAMS_JQ" 2>/dev/null)
+  bnv_ast_to found "$BNV_PROGRAMS_JQ" --arg mode "$mode" --arg hooks "$hooks" ||
+    mapfile -t found < <(printf '%s' "$COMMAND" | ${to[@]+"${to[@]}"} jq -Rrs --arg mode "$mode" --arg hooks "$hooks" "$BNV_PROGRAMS_JQ" 2>/dev/null)
   text="${found[0]-}"
   case "${text%$'\r'}" in
     true) return 0 ;;
@@ -295,10 +305,52 @@ program_writes_hooks() {
   esac
   for text in "${found[@]:1}"; do
     text="${text%$'\r'}"
-    ! names_git_path "$text" || shell_text_segments "$text" file_write_check
+    ! names_git_path "$text" || shell_text_segments "$text" launched_words_check
   done
-  BNV_PROGRAM_CLEAR="$COMMAND"
+  BNV_PROGRAM_CLEAR="$mode $COMMAND"
   return 1
+}
+
+OUTER_JUDGED=0
+outer_script_writes_hooks() {
+  [[ -n "$SHELL_TEXT" ]] && ((! OUTER_JUDGED && ! PS_TEXT)) || return 1
+  local OUTER_JUDGED=1
+  program_writes_hooks scripts "$COMMAND"$'\n'"$SHELL_TEXT"
+}
+
+pwsh_code_check() {
+  local CD_PREFIX="$CD_PREFIX" SHELL_TEXT="$1" text="$1" t
+  local -a texts=()
+  # shellcheck disable=SC2034 # false-positive: read by file_write_check in block-no-verify-install.sh
+  local -a HOOK_SEG_REDIR_OP=()
+  shift
+  if ! in_powershell && names_git_path "$SHELL_TEXT"; then
+    local COMMAND="$SHELL_TEXT"
+    bnv_ast_to texts "$BNV_PROGRAMS_JQ" --arg mode powershell --arg hooks "" && [[ "${texts[0]}" == read ]] ||
+      launched_unread "the program"
+  fi
+  local PS_TEXT=1
+  for t in ${texts[@]+"${texts[@]:1}"}; do
+    SHELL_TEXT="$t"
+    ps_write_check "$t"
+  done
+  while (($#)); do
+    case "${1,,}" in
+      -con* | -cu*) shift $(($# > 1)) ;;
+      -c*)
+        SHELL_TEXT="${*:2}"
+        ps_write_check "$SHELL_TEXT"
+        return 0
+        ;;
+      -e | -ec | -en*) ! names_git_path "$text" || launched_unread "the encoded program" ;;
+      *[[:space:]]*)
+        SHELL_TEXT="$1"
+        ps_write_check "$1"
+        ;;
+      *) ;;
+    esac
+    shift
+  done
 }
 
 launched_check() {
@@ -318,12 +370,34 @@ launched_check() {
   ((! append || count < 2)) || launched_words_check "$@" "${listed[@]}"
 }
 
+BNV_SHELL_CLEAR=""
 launched_words_check() {
-  if hook::shell_c_operand "$@"; then
-    shell_text_segments "$HOOK_SHELL_C_OPERAND" file_write_check
-  else
-    file_write_check "$@"
-  fi
+  local text
+  local -a w=()
+  launcher_args_to w "$@"
+  file_write_check "$@"
+  hook::shell_c_operand ${w[@]+"${w[@]}"} || return 0
+  text="$HOOK_SHELL_C_OPERAND"
+  local CD_PREFIX="$CD_PREFIX"
+  set -- "${w[@]:1}"
+  while (($#)) && [[ "$1" != "$text" ]]; do shift; done
+  (($#)) || set -- "${w[@]}"
+  shell_args_check "$text" "${@:2}"
+  [[ "$CD_PREFIX $text" != "$BNV_SHELL_CLEAR" ]] || return 0
+  shell_text_segments "$text" launched_words_check
+  BNV_SHELL_CLEAR="$CD_PREFIX $text"
+}
+
+shell_args_check() {
+  local text="$1" a kind re='\$\{?[!#]*[0-9@*]|\$\{!|BASH_ARGV|(^|[^A-Za-z0-9_])(for|select)[[:space:]]+[A-Za-z_][A-Za-z0-9_]*([[:space:]]*;|[[:space:]]+do[[:space:]])'
+  shift
+  [[ "$text" =~ $re ]] || return 0
+  for a in x "$@"; do
+    path_kind_to kind "$a"
+    [[ -n "$kind" || "${a,,}" =~ (^|[\\/])\.git([\\/]|$) ]] || names_git_path "$a" ||
+      [[ "${text,,}" == *.git* && "${a,,}" =~ (^|[\\/])(hooks|config)([\\/]|$) ]] || continue
+    launched_unread "the arguments of the shell command"
+  done
 }
 
 xargs_long_option_to() {
@@ -386,17 +460,26 @@ xargs_check() {
       break
     done
   done
-  if [[ "$TOOL_NAME" != PowerShell ]]; then
-    bnv_ast_to listed "$BNV_PROGRAMS_JQ" --arg mode xargs --arg hooks "" && [[ "${listed[0]}" == read ]] ||
-      launched_unread "the list for the xargs command"
-    listed=("${listed[@]:1}")
+  if in_powershell; then
+    launched_check "$mark" "$append" 0 "$@"
+    launched_unread "the list for the xargs command"
   fi
+  bnv_ast_to listed "$BNV_PROGRAMS_JQ" --arg mode xargs --arg hooks "" && [[ "${listed[0]}" == read ]] ||
+    launched_unread "the list for the xargs command"
+  listed=("${listed[@]:1}")
   launched_check "$mark" "$append" "${#listed[@]}" ${listed[@]+"${listed[@]}"} "$@"
 }
 
+launched_beside() {
+  local CD_PREFIX="$CD_PREFIX" item="$1"
+  shift
+  [[ "$item" != */* ]] || cd_track "${item%/*}"
+  launched_check "{}" 0 1 "./${item##*/}" "$@"
+}
+
 find_check() {
-  local text="$1" out
-  local -a head=(find) run=() listed=()
+  local text="$1" out action item
+  local -a head=(find) run=() listed=() to=()
   shift
   names_git_path "$text" || return 0
   programs_jq_read
@@ -404,18 +487,23 @@ find_check() {
     head+=("$1")
     shift
   done
-  out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq -nr --arg mode find --arg hooks "" "$BNV_PROGRAMS_JQ" --args -- "${head[@]}" 2>/dev/null)
+  program_timeout_to to
+  out=$(MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' ${to[@]+"${to[@]}"} jq -nr --arg mode find --arg hooks "" "$BNV_PROGRAMS_JQ" --args -- "${head[@]}" 2>/dev/null)
   out=${out//$'\r'/}
   mapfile -t listed <<<"$out"
   [[ "${listed[0]}" == read ]] || launched_unread "the search"
   listed=("${listed[@]:1}")
   while (($#)); do
+    action="$1"
     shift
     run=()
     while (($#)) && [[ "$1" != ';' && "$1" != + ]]; do
       run+=("$1")
       shift
     done
+    if [[ "$action" == *dir ]]; then
+      for item in ${listed[@]+"${listed[@]}"}; do launched_beside "$item" ${run[@]+"${run[@]}"}; done
+    fi
     launched_check "{}" 0 "${#listed[@]}" ${listed[@]+"${listed[@]}"} ${run[@]+"${run[@]}"}
     while (($#)) && [[ ! "$1" =~ ^-(exec|ok)(dir)?$ ]]; do shift; done
   done

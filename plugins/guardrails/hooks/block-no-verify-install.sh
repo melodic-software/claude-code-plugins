@@ -495,9 +495,17 @@ require_scope() {
     "BLOCKED: block-no-verify-scope.sh cannot be read beside block-no-verify-install.sh, so this hook cannot check a command that runs another command or a program. Install the plugin again."
 }
 
+require_inplace() {
+  # shellcheck source=block-no-verify-inplace.sh
+  source "$_HOOK_SELF/block-no-verify-inplace.sh" 2>/dev/null || block "program-unreadable" \
+    "BLOCKED: block-no-verify-inplace.sh cannot be read beside block-no-verify-install.sh, so this hook cannot check an in-place edit. Install the plugin again."
+}
+
 SHELL_TEXT=""
+PS_TEXT=0
 shell_text_segments() {
-  local SHELL_TEXT="$1"
+  # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
+  local SHELL_TEXT="$1" PS_TEXT=0
   hook::bash_parse_segments "$1" "$2"
 }
 
@@ -507,12 +515,11 @@ launched_code_check() {
   case "$cmd" in
     python* | node | nodejs | deno | bun | ruby | perl | awk | gawk | mawk | nawk | php | pwsh | powershell)
       require_scope
-      program_writes_hooks "$text" &&
+      if program_writes_hooks program "$text" || outer_script_writes_hooks; then
         block "hooks-dir-write" \
           "BLOCKED: this command hands $cmd a program that writes into a git hooks directory. Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
-      [[ "$cmd" == p*w*sh* && "$TOOL_NAME" != PowerShell ]] || return 0
-      while (($#)) && [[ "${1,,}" != -c* ]]; do shift; done
-      (($# < 2)) || ps_write_check "${*:2}"
+      fi
+      [[ "$cmd" != pwsh && "$cmd" != powershell ]] || pwsh_code_check "$text" "$@"
       ;;
     xargs) require_scope && xargs_check "$text" "$@" ;;
     find) require_scope && find_check "$text" "$@" ;;
@@ -591,39 +598,6 @@ copy_family_check() {
   return 0
 }
 
-# https://www.gnu.org/software/sed/manual/sed.html#Command_002dLine-Options and https://perldoc.perl.org/perlrun
-inplace_targets() {
-  local cmd="$1" a i vals sl script=0
-  local -a args=("${@:2}") files=()
-  case "$cmd" in
-    sed) vals=efl sl=ef ;;
-    perl) vals=eEIM sl=eE ;;
-    *) vals=eIr sl=e ;;
-  esac
-  for ((i = 0; i < ${#args[@]}; i++)); do
-    a="${args[i]}"
-    case "$a" in
-      --expression=* | --file=*) script=1 ;;
-      --expression | --file | --line-length)
-        [[ "$a" != --line-length ]] && script=1
-        ((i++))
-        ;;
-      --*) ;;
-      -[A-Za-z]*)
-        if [[ "$a" =~ ^-[A-Za-z]*([$vals])$ ]]; then
-          [[ "$sl" == *"${BASH_REMATCH[1]}"* ]] && script=1
-          ((i++))
-        elif [[ "$a" =~ ^-[^$sl]*[$sl].+$ ]]; then
-          script=1
-        fi
-        ;;
-      *) files+=("$a") ;;
-    esac
-  done
-  ((script)) || files=("${files[@]:1}")
-  for a in ${files[@]+"${files[@]}"}; do write_target "$a"; done
-}
-
 dest_is_file() {
   local p="${1//\\//}"
   [[ "$p" == \~ ]] && p="$HOME"
@@ -693,9 +667,54 @@ write_dir_target() {
   done
 }
 
+launcher_args_to() {
+  local -n _launched="$1"
+  local a vf
+  shift
+  while (($#)); do
+    if [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      shift
+      continue
+    fi
+    a="${1##*/}"
+    case "$a" in
+      sudo) vf=' -u -g -C -D -h -p -r -t -R -T -U --user --group --close-from --chdir --host --prompt --role --type --chroot --command-timeout --other-user ' ;;
+      doas) vf=' -u -C ' ;;
+      env) vf=' -u -C --unset --chdir ' ;;
+      nice) vf=' -n --adjustment ' ;;
+      exec) vf=' -a ' ;;
+      time) vf=' -f -o --format --output ' ;;
+      stdbuf) vf=' -i -o -e --input --output --error ' ;;
+      ionice) vf=' -c -n -p --class --classdata --pid ' ;;
+      timeout) vf=' -s -k --signal --kill-after ' ;;
+      command | nohup | builtin) vf=' ' ;;
+      *) break ;;
+    esac
+    shift
+    while [[ "${1-}" == -* ]]; do
+      if [[ "$1" == -- ]]; then
+        shift
+        break
+      elif [[ "$a" == env && ("$1" =~ ^-[iv0]*S(.*)$ || "$1" =~ ^--split-string(=.*)?$) ]]; then
+        hook::env_s_split "${BASH_REMATCH[1]#=}"
+        [[ -n "${BASH_REMATCH[1]}" ]] || { hook::env_s_split "${2-}" && shift $(($# > 1)); }
+        shift
+        set -- ${HOOK_ENV_S_WORDS[@]+"${HOOK_ENV_S_WORDS[@]}"} "$@"
+      elif [[ "$vf" == *" $1 "* ]]; then
+        [[ "$a" == time && ("$1" == -o || "$1" == --output) ]] && write_target "${2-}"
+        shift $(($# > 1 ? 2 : 1))
+      else
+        shift
+      fi
+    done
+    [[ "$a" != timeout ]] || shift $(($# > 0))
+  done
+  _launched=("$@")
+}
+
 file_write_check() {
-  local -a w=("$@") args=()
-  local i n=$# cmd a inplace=0 kind vf
+  local -a w=() args=()
+  local i cmd a inplace=0 kind
   SEG_WORDS=("$@")
   for i in "${!HOOK_SEG_REDIR_OP[@]}"; do
     case "${HOOK_SEG_REDIR_OP[i]}" in
@@ -704,49 +723,12 @@ file_write_check() {
       *) ;;
     esac
   done
-  i=0
-  while ((i < n)); do
-    if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-      ((i++))
-      continue
-    fi
-    case "${w[i]##*/}" in
-      sudo | doas | env | command | nice | nohup | exec | builtin | time | stdbuf | ionice | timeout)
-        a="${w[i]##*/}"
-        case "$a" in
-          sudo) vf=' -u -g -C -D -h -p -r -t -T -U ' ;;
-          doas) vf=' -u -C ' ;;
-          env) vf=' -u -C -S ' ;;
-          nice) vf=' -n ' ;;
-          exec) vf=' -a ' ;;
-          time) vf=' -f -o ' ;;
-          stdbuf) vf=' -i -o -e ' ;;
-          ionice) vf=' -c -n -p ' ;;
-          timeout) vf=' -s -k ' ;;
-          *) vf=' ' ;;
-        esac
-        ((i++))
-        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
-          if [[ "${w[i]}" == -- ]]; then
-            ((i++))
-            break
-          elif [[ "$vf" == *" ${w[i]} "* ]]; then
-            [[ "$a" == time && "${w[i]}" == -o ]] && write_target "${w[i + 1]-}"
-            ((i += 2))
-          else
-            ((i++))
-          fi
-        done
-        [[ "$a" == timeout ]] && ((i++))
-        ;;
-      *) break ;;
-    esac
-  done
-  ((i < n)) || return 0
-  cmd="${w[i]##*/}"
+  launcher_args_to w "$@"
+  ((${#w[@]})) || return 0
+  cmd="${w[0]##*/}"
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
-  args=("${w[@]:i+1}")
+  args=("${w[@]:1}")
   launched_code_check "$cmd" ${args[@]+"${args[@]}"}
   case "$cmd" in
     cd | pushd | popd)
@@ -800,11 +782,12 @@ file_write_check() {
         [[ "$a" =~ ^-[A-Za-z]*i || "$a" == --in-place* ]] && inplace=1
       done
       ((inplace)) || return 0
+      require_inplace
       inplace_targets "$cmd" ${args[@]+"${args[@]}"}
       ;;
     awk | gawk)
-      [[ " ${args[*]-} " == *' -i inplace '* ]] || return 0
-      for a in "${args[@]}"; do write_target "$a"; done
+      require_inplace
+      inplace_awk_targets ${args[@]+"${args[@]}"}
       ;;
     curl | wget)
       # https://curl.se/docs/manpage.html#-o and https://www.gnu.org/software/wget/manual/wget.html#Download-Options
@@ -847,10 +830,10 @@ ps_tokens() {
 }
 
 ps_write_check() {
-  local text="${1//$'\r'/ }" t
+  local text="${1//$'\r'/ }" t and=' && '
   local -a st=()
   text="${text//$'\n'/ ; }"
-  ps_tokens "$text"
+  ps_tokens "${text//&&/"$and"}"
   for t in ${PS_TOK[@]+"${PS_TOK[@]}"} ';'; do
     case "$t" in
       ';' | '|' | '{' | '}' | '(' | ')' | '&&' | '||')
@@ -864,7 +847,7 @@ ps_write_check() {
 }
 
 ps_statement() {
-  local -a a=("$@") pos=() paths=() names=() values=()
+  local -a a=("$@") pos=() paths=() names=() values=() words=()
   local i t n cmd want="" dest="" p blanket=""
   local redir_re='^[0-9*]?[>][>]?$' redir_to_re='^[0-9*]?[>][>]?([^&].*)$' redir_any_re='^[0-9*]?[>]'
   for ((i = 0; i < ${#a[@]}; i++)); do
@@ -883,13 +866,16 @@ ps_statement() {
   cmd="${cmd##*[\\/]}"
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
-  launched_code_check "$cmd"
   for ((i = 1; i < ${#a[@]}; i++)); do
     t="${a[i]//[\'\"]/}"
     [[ "$t" =~ $redir_any_re ]] && {
       [[ "$t" =~ $redir_re ]] && ((i++))
       continue
     }
+    case "${a[i]}" in
+      \'*\' | \"*\") words+=("${a[i]:1:${#a[i]}-2}") ;;
+      *) words+=("$t") ;;
+    esac
     if [[ -z "$want" ]]; then
       if ! [[ "$t" =~ ^-([A-Za-z]+)(:(.*))?$ ]]; then
         pos+=("$t")
@@ -898,7 +884,7 @@ ps_statement() {
       n="${BASH_REMATCH[1],,}"
       case "$n" in
         pa* | li* | lp | ps* | fi | fil | filep*) want=path ;;
-        des*) want=dest ;;
+        des* | outf*) want=dest ;;
         na*) want=name ;;
         ta* | va*) want=value ;;
         en* | it* | ty* | del* | wi* | st* | filt* | inc* | exc* | cr*) want=skip ;;
@@ -917,12 +903,18 @@ ps_statement() {
     esac
     want=""
   done
+  if ((PS_TEXT)) && [[ "$cmd" != @(cd|chdir|pushd|popd) ]] && names_git_path "$SHELL_TEXT"; then
+    [[ "$cmd" != @(start-process|saps|start|invoke-expression|iex) ]] || launched_unread "the $cmd command"
+    launched_words_check "$cmd" ${words[@]+"${words[@]}"}
+  else
+    launched_code_check "$cmd" ${words[@]+"${words[@]}"}
+  fi
   case "$cmd" in
     set-location | sl | cd | chdir | push-location | pushd)
       p="${paths[0]:-${pos[0]:-}}"
       [[ -n "$p" ]] && cd_track "$p"
       ;;
-    set-content | sc | add-content | ac | out-file | tee-object | tee)
+    set-content | sc | add-content | ac | out-file | tee-object | tee | rename-item | rni | ren)
       for p in ${paths[@]+"${paths[@]}"} "${pos[0]:-}"; do write_target "$p"; done
       ;;
     new-item | ni | mkdir | md)
@@ -936,6 +928,11 @@ ps_statement() {
       p="${paths[0]:-${pos[0]:-}}"
       [[ -n "$dest" ]] || { ((${#paths[@]})) && dest="${pos[0]:-}" || dest="${pos[1]:-}"; }
       [[ -n "$dest" ]] && write_dir_target ${blanket:+"$blanket"} "$dest" ${p:+"$p"}
+      ;;
+    invoke-webrequest | iwr | invoke-restmethod | irm | curl | wget) write_target "$dest" ;;
+    expand-archive)
+      [[ -n "$dest" ]] || { ((${#paths[@]})) && dest="${pos[0]:-}" || dest="${pos[1]:-}"; }
+      [[ -z "$dest" || "$dest" == *\$* ]] || write_dir_target --blanket "$dest"
       ;;
     *) ;;
   esac

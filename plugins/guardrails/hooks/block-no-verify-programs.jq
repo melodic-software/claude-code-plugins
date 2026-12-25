@@ -49,8 +49,9 @@ def reads_code: after_lang | (is_awk | not) and (any(.args[]; code_flag) | not)
   and (any(.args[]; stat | IN("-", "/dev/stdin")) or all(.args[]; stat | startswith("-")));
 def path_name: stat | sub("^(\\./)+"; "");
 def written_scripts: [calls | after_lang | .args[] | path_name] as $f
-  | nodes | objects | select(any(.Redirs[]?; (.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | path_name | IN($f[])))) | said;
-def programs: if type == "string" then ., (match("\"((?:[^\"`\\\\]|[`\\\\].)*)\"|\u0027([^\u0027]*)\u0027"; "g") | .captures[] | .string // empty | gsub("[`\\\\](?<q>[\"\u0027])"; "\(.q)"))
+  | (nodes | objects | select(any(.Redirs[]?; (.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | path_name | IN($f[]))))),
+    feeds(any(.[]; program == "tee") and any(.[]; path_name | IN($f[]))) | said;
+def programs: if $mode == "scripts" then written_scripts elif type == "string" then ., (match("\"((?:[^\"`\\\\]|[`\\\\].)*)\"|\u0027([^\u0027]*)\u0027"; "g") | .captures[] | .string // empty | gsub("[`\\\\](?<q>[\"\u0027])"; "\(.q)"))
   else (calls | after_lang | inline | said), (feeds(reads_code) | said), written_scripts end;
 
 def in_hooks($dirs): test("^([^\n]*/)?(\\.git/hooks|\\.githooks|\\.husky)(/[^\n]*)?$"; "i")
@@ -106,4 +107,5 @@ def program_writes_hooks: ($hooks | split("\n") | map(select(. != ""))) as $dirs
 
 if $mode == "find" then "read", ($ARGS.positional | listed)
 elif $mode == "xargs" then "read", piped
+elif $mode == "powershell" then "read", (feeds(any(.[]; program | test("^(pwsh|powershell)$"))) | said), written_scripts
 else program_writes_hooks, ([programs | shell_strings] | unique[]) end

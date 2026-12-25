@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/block-no-verify-programs.jq plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
+# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/block-no-verify-programs.jq plugins/guardrails/hooks/block-no-verify-inplace.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -271,6 +271,25 @@ grep -rl '.git/hooks' docs | xargs sed -i 's#a#b#'
 find . -type f -exec grep -l .git/hooks {} + | xargs sed -i 's#.git/hooks#.githooks#'
 git ls-files | xargs grep -n .git/hooks
 ls .git/hooks | xargs -0 -n 1 -P 4 --max-args 1 -r cat
+ls .git/hooks | xargs env cat
+ls .git/hooks | xargs env sh -c 'echo hi'
+ls .git/hooks | xargs -I{} timeout 5 sh -c 'cat {}'
+ls .git/hooks | xargs -I{} sh -c 'cd .git/hooks && cat {}'; echo x > out
+cat .githooks/x; find src -name x -exec sh -c 'wc -l "$1"' _ {} \;
+cat .githooks/x; find src -name x -exec sh -c 'for f; do wc -l "$f"; done' _ {} +
+find .git/hooks -name x -execdir cat {} \;
+gawk -i inplace '/.git/{print}' a.md
+gawk -i inplace -v 'x=.git/hooks/y' '{print x}' a.md
+gawk '/inplace/' .git/hooks/x
+pwsh -c "Get-ChildItem .git/hooks"
+pwsh -c "if (Test-Path .git/hooks) { Get-Content .git/hooks/x | Select-Object -First 5 }"
+pwsh -c "cp .git/hooks/x /tmp/a"
+pwsh -c 'cp -Force a $dest'
+pwsh -c "curl -o out.txt https://example.invalid/x"; ls .git/hooks
+echo "Get-Content .git/hooks/x" | pwsh -c -
+echo .git/hooks/x | tee w.txt; python3 w.py
+tee w.py <<'X'@NL@print(open('.git/hooks/x').read())@NL@X@NL@python3 w.py
+timeout 5 cat .git/hooks/x
 git ls-files -- .githooks | xargs -I{} grep -n x {}
 python3 -c "import subprocess; subprocess.run('ls .git/hooks', shell=True)"
 python3 -c "import os; os.system('make'); print('cp a .git/hooks/x')"
@@ -465,7 +484,61 @@ awk 'BEGIN{system("cp e .git/hooks/x")}'
 awk 'BEGIN{print "x" | "tee .git/hooks/x"}'
 perl -e 'system "cp a .git/hooks/x"'
 ruby -e '`cp a .git/hooks/x`'
+find .git/hooks -type f -exec sh -c 'cp /tmp/e "$1"' _ {} \;
+find .git/hooks -type f -exec sh -c 'for f; do cp /tmp/e "$f"; done' _ {} +
+echo .git/hooks/pre-commit | xargs sh -c 'cat /tmp/e > "$0"'
+echo .git/hooks/x | xargs sh -c 'cp /tmp/e "${@}"' _
+cd .git/hooks && ls | xargs sh -c 'cp /tmp/e "$0"'
+ls .git | xargs -I{} sh -c 'cp e .git/$1/x' _ {}; cat .git/hooks/x
+ls | xargs env sh -c 'cp /tmp/e .git/hooks/pre-commit'
+find . -exec env sh -c 'cp {} .git/hooks/' \;
+ls | xargs timeout 5 sh -c 'cp x .git/hooks/'
+ls | xargs nice sh -c 'cp x .git/hooks/'
+find . -name x -exec sudo sh -c 'cp x .git/hooks/' \;
+ls | xargs sudo --user root cp -t .git/hooks
+ls | xargs env -S 'cp -t .git/hooks'
+xargs env -i A=b sh -c 'cp x .git/hooks/'
+ls | xargs sh -c "bash -c 'cp x .git/hooks/'"
+ls | xargs -I{} sh -c 'cd .git/hooks && cp /tmp/e {}'
+python3 -c "import os; os.system(\"bash -c 'cp a .git/hooks/x'\")"
+find .git/hooks -name x.sample -execdir mv x.sample x \;
+pwsh -c "curl -o .git/hooks/pre-commit https://example.invalid/x"
+pwsh -c "cd x&&wget -O .git/hooks/x https://example.invalid/x"
+pwsh -c "ls | xargs cp -t .git/hooks"
+pwsh -c "'.git/hooks/x' | xargs tee"
+pwsh -c "find . -name x -exec cp '{}' .git/hooks/ ';'"
+pwsh -c "ln -s /tmp/e .git/hooks/x"
+pwsh -NoProfile -Command "rsync -a src/ .git/hooks/"
+pwsh -c "tar xf a.tar -C .git/hooks"
+# portability-ok: a command string the guard under test reads as data; never run
+pwsh -c "sed -i s/a/b/ .git/hooks/x"
+pwsh -c "dd if=/tmp/e of=.git/hooks/x"
+pwsh -c "chmod +x .git/hooks/x"
+pwsh -ConfigurationName a -c "chmod +x .git/hooks/x"
+pwsh -c "bash -c 'cp a .git/hooks/x'"
+pwsh -c "iwr https://example.invalid/x -OutFile .git/hooks/x"
+pwsh -c "Expand-Archive a.zip -DestinationPath .git/hooks"
+pwsh -c "Rename-Item .git/hooks/x.sample x"
+pwsh -c "Start-Process curl -ArgumentList '-o .git/hooks/x https://example.invalid/x'"
+pwsh -EncodedCommand YQ==; ls .git/hooks
+powershell "Set-Content .git/hooks/x y"
+echo "Set-Content .git/hooks/x y" | pwsh -Command -
+cat > w.ps1 <<'X'@NL@Set-Content .git/hooks/x y@NL@X@NL@pwsh w.ps1
+gawk -iinplace '{print}' .git/hooks/x
+gawk -bi inplace '{print}' .git/hooks/x
+gawk --include=inplace '{print}' .git/hooks/x
+gawk --include inplace '{print}' .git/hooks/x
+gawk -i inplace -f p.awk .git/hooks/x
+gawk '@include "inplace"; {print}' .git/hooks/x
+tee w.py <<'X'@NL@open('.git/hooks/x','w')@NL@X@NL@python3 w.py
+cat <<'X' | tee w.py@NL@open('.git/hooks/x','w')@NL@X@NL@python3 w.py
+echo "open('.git/hooks/x','w')" | sudo tee -a ./w.py >/dev/null; python3 w.py
+cat > w.py <<'X'@NL@open('.git/hooks/x','w')@NL@X@NL@bash -c 'python3 w.py'
 EOF
+
+printf -v long '%*s' 3000 ''
+expect "scope: a long word run and nested parentheses around a hook write (blocked)" 2 --chdir "$REPO" \
+  --command "python3 - <<'X'"$'\n'"${long// /a.}"$'\n'"${long// /(}open('.git/hooks/x','w')${long// /)}"$'\n'X
 
 expect_both "scope: an unrelated grep beside an interpreter (allowed)" 0 \
   --command "python3 -I -c 'print(1)'; grep -rn .githooks docs"
@@ -499,6 +572,12 @@ expect "scope: PowerShell with an unrelated search beside an interpreter (allowe
   --command "python -c 'print(1)'; Select-String .githooks docs/x"
 expect "scope: PowerShell piping a hook write into python (blocked)" 2 --tool PowerShell \
   --command "'open(\".git/hooks/x\", \"w\")' | python -"
+for command in 'echo .git/hooks/x | xargs tee' 'pwsh -c "curl -o .git/hooks/x https://example.invalid/x"' \
+  'iwr https://example.invalid/x -OutFile .git/hooks/x' "find . -name x -exec cp '{}' .git/hooks/ ';'"; do
+  expect "scope: PowerShell (blocked): $command" 2 --tool PowerShell --command "$command"
+done
+expect "scope: PowerShell reading hooks in a child shell (allowed)" 0 --tool PowerShell \
+  --command 'pwsh -c "Get-ChildItem .git/hooks"'
 
 mkdir "$TEST_TMPDIR/hooks"
 for file in "$HOOK_DIR"/*; do
@@ -514,9 +593,23 @@ for command in 'python3 w.py .git/hooks/x' 'ls .git/hooks | xargs cat' 'find .gi
   assert_eq "scope: a failing jq program blocks: $command" 2 "$GUARD_RC"
   assert_contains "scope: the refusal says what it could not read: $command" "$GUARD_ERR" 'could not read'
 done
+if command -v timeout >/dev/null; then
+  echo 'last(repeat(1))' >"$TEST_TMPDIR/hooks/block-no-verify-programs.jq"
+  for command in 'python3 w.py .git/hooks/x' 'ls .git/hooks | xargs cat' 'find .git/hooks -exec cat {} +'; do
+    started=$SECONDS
+    guard_invoke --chdir "$REPO" --command "$command" -- CLAUDE_PLUGIN_OPTION_SHFMT_PARSE_TIMEOUT_SECONDS=1
+    assert_eq "scope: a jq program that never ends blocks: $command" 2 "$GUARD_RC"
+    assert_eq "scope: it blocks well inside the hook timeout: $command" 1 "$((SECONDS - started < 20))"
+  done
+fi
 rm "$TEST_TMPDIR/hooks/block-no-verify-scope.sh"
 guard_invoke --chdir "$REPO" --command 'python3 w.py .git/hooks/x'
 assert_eq "scope: a missing scope file blocks" 2 "$GUARD_RC"
 assert_contains "scope: the refusal names the missing scope file" "$GUARD_ERR" 'block-no-verify-scope.sh cannot be read'
+rm "$TEST_TMPDIR/hooks/block-no-verify-inplace.sh"
+# portability-ok: a command string the guard under test reads as data; never run
+guard_invoke --chdir "$REPO" --command 'sed -i s/a/b/ a.md'
+assert_eq "scope: a missing in-place file blocks" 2 "$GUARD_RC"
+assert_contains "scope: the refusal names the missing in-place file" "$GUARD_ERR" 'block-no-verify-inplace.sh cannot be read'
 
 report
