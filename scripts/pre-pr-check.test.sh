@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/pre-pr-check.sh scripts/shellcheck-scripts.sh scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/package.json scripts/lib/generated-checks.sh scripts/lib/pre-pr-parity.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
+# test-scope: scripts/pre-pr-check.sh scripts/shellcheck-scripts.sh scripts/plugin-bundles/shellcheck-sources.ts scripts/plugin-bundles/package.json scripts/lib/generated-checks.sh scripts/lib/pre-pr-parity.sh scripts/lib/pre-push-extra-checks.sh scripts/lib/standards-cache.sh scripts/lib/standards-cache-*.awk
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_CONFIG STANDARDS_DIR
 
@@ -421,7 +421,13 @@ repo="$TMP/test-gates"
 make_repo "$repo"
 mkdir -p "$repo/scripts"
 printf '#!/usr/bin/env bash\necho "cant-fail finding in sample.test.sh"\nexit 1\n' >"$repo/scripts/check-cant-fail-scan.sh"
-printf '#!/usr/bin/env bash\ntouch "%s"\n[[ "$1" != changed ]] || echo sample.test.sh\n' "$TMP/trace-ran" >"$repo/scripts/selection-audit.sh"
+cat >"$repo/scripts/selection-audit.sh" <<EOF
+#!/usr/bin/env bash
+printf '%s\n' "\$*" >"$TMP/trace-args.txt"
+read -t 0.1 -r _stdin_probe || true
+[[ -z "\${_stdin_probe:-}" ]] || { echo "UNEXPECTED STDIN"; exit 1; }
+exit "\${STUB_AUDIT_RC:-0}"
+EOF
 chmod +x "$repo/scripts/check-cant-fail-scan.sh" "$repo/scripts/selection-audit.sh"
 git_test_config "$repo" add scripts
 git_test_config "$repo" commit -q -m "chore: stub test gates"
@@ -450,10 +456,15 @@ else
   fail "clean test-gate run should pass (rc=$rc): $out"
 fi
 
-if [[ "$out" != *"selection-audit"* && ! -e "$TMP/trace-ran" ]]; then
-  ok "a changed test file leaves the selection trace to CI"
+if [[ "$(uname -s 2>/dev/null)" == "Linux" ]] && command -v strace >/dev/null 2>&1; then
+  trace_args="$(cat "$TMP/trace-args.txt" 2>/dev/null || true)"
+  if [[ "$out" == *"PASS  selection-audit"* && "$trace_args" == *"trace --strict"* && "$trace_args" == *"sample.test.sh"* ]]; then
+    ok "a changed test file runs selection-audit trace --strict only on modified test files with closed stdin"
+  else
+    fail "selection-audit run unexpected (args=$trace_args): $out"
+  fi
 else
-  fail "the selection trace should run only in CI: $out"
+  ok "selection-audit skipped cleanly without Linux strace"
 fi
 
 skill_repo="$TMP/skill-sizes"

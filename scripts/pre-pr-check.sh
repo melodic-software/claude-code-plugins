@@ -12,6 +12,8 @@ SCRIPT_DIR="$(cd "$SCRIPT_DIR" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/pre-pr-parity.sh" || exit 2
 # shellcheck source=lib/shell-portability-scope.sh
 . "$SCRIPT_DIR/lib/shell-portability-scope.sh" || exit 2
+# shellcheck source=lib/pre-push-extra-checks.sh
+. "$SCRIPT_DIR/lib/pre-push-extra-checks.sh" || exit 2
 # shellcheck source=lib/generated-checks.sh
 . "$SCRIPT_DIR/lib/generated-checks.sh" || exit 2
 # shellcheck source=lib/plugin-bundle-manifests.sh
@@ -212,7 +214,7 @@ if ((${#all_paths[@]} == 0)); then
   exit 0
 fi
 
-declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=() code_files=() test_files=()
+declare -a sh_files=() py_files=() js_files=() md_files=() go_files=() wf_files=() port_files=() code_files=() test_files=() selection_audit_suites=()
 need_code_comment=0
 need_docs_naming=0
 need_floor_drift=0
@@ -222,8 +224,13 @@ need_plugin_bundles=0
 need_contracts=0
 need_ratchet=0
 need_skills=0
+need_skill_sizes=0
+need_plan_lanes=0
 need_hooks=0
 need_bidi=0
+need_vocab_full=0
+need_graphql=0
+need_fixture_isolation_full=0
 declare -A need_generated=()
 
 for p in "${existing_files[@]}"; do
@@ -278,9 +285,11 @@ for p in "${existing_files[@]}"; do
   esac
 done
 
+pre_pr_parity::collect_selection_audit_suites selection_audit_suites ${test_files[@]+"${test_files[@]}"}
+
 for p in "${all_paths[@]}"; do
   case "$p" in
-    AGENTS.md | */AGENTS.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
+    AGENTS.md | */AGENTS.md | CLAUDE.md | */CLAUDE.md | .github/workflows/* | .github/actions/* | .claude/* | scripts/skills/* | docs/*)
       need_bidi=1
       ;;
     plugins/*/hooks/*) need_hooks=1 ;;
@@ -290,6 +299,12 @@ for p in "${all_paths[@]}"; do
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
   esac
+  if pre_push_extra::is_skill_size_trigger "$p"; then
+    need_skill_sizes=1
+  fi
+  if pre_push_extra::is_test_lane_trigger "$p"; then
+    need_plan_lanes=1
+  fi
   case "$p" in
     docs/* | *.md) need_docs_naming=1 ;;
     *) ;;
@@ -302,6 +317,20 @@ for p in "${all_paths[@]}"; do
   esac
   case "$p" in
     pyrightconfig.json) need_ratchet=1 ;;
+    scripts/check-vocabulary.py | scripts/vocabulary-senses.json) need_vocab_full=1 ;;
+    scripts/check-fixture-git-isolation.sh | scripts/lib/fixture-git-isolation-scan.awk | scripts/fixture-git-isolation-baseline.txt | scripts/fixture-git-global-baseline.txt)
+      need_fixture_isolation_full=1
+      ;;
+    *) ;;
+  esac
+  case "$p" in
+    .github/scripts/graphql-operations/unextractable.txt) need_graphql=1 ;;
+    .github/* | plugins/* | lib/*)
+      case "$p" in
+        *.js | *.cjs | *.mjs | *.sh | *.bash | *.yml | *.yaml | *.py) need_graphql=1 ;;
+        *) ;;
+      esac
+      ;;
     *) ;;
   esac
   generated_checks::mark need_generated "$p"
@@ -432,14 +461,43 @@ fi
 if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-cant-fail-scan.sh" ]]; then
   register_check "cant-fail-scan" "bash scripts/check-cant-fail-scan.sh $mb"
 fi
+if ((${#test_files[@]} > 0 || need_fixture_isolation_full)); then
+  if [[ -f "$ROOT/scripts/check-fixture-git-isolation.sh" ]]; then
+    if ((need_fixture_isolation_full || ${#test_files[@]} == 0)); then
+      register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --check"
+    else
+      register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --paths ${test_files[*]}"
+    fi
+  fi
+fi
 if ((${#test_files[@]})); then
-  [[ -f "$ROOT/scripts/check-fixture-git-isolation.sh" ]] && register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --check"
   [[ -f "$ROOT/scripts/check-silent-skips.sh" ]] && register_check "silent-skips" "bash scripts/check-silent-skips.sh"
   [[ -f "$ROOT/scripts/check-discriminating-test-skips.sh" ]] && register_check "discriminating-test-skips" "bash scripts/check-discriminating-test-skips.sh"
+fi
+if ((${#existing_files[@]})) && [[ -f "$ROOT/scripts/check-vocabulary.py" && -f "$ROOT/scripts/vocabulary-senses.json" ]]; then
+  if ((need_vocab_full && ! staged)); then
+    register_check "vocabulary" "python3 -I scripts/check-vocabulary.py"
+  else
+    register_check "vocabulary" "python3 -I scripts/check-vocabulary.py -- ${existing_files[*]}"
+  fi
+fi
+if ((need_graphql)) && [[ -f "$ROOT/.github/scripts/graphql-operations/unextractable.txt" || -n "${CI_WORKFLOWS_DIR:-}" ]]; then
+  register_check "graphql-operations" "fix invalid GraphQL operation or allowlist drift (see .github/scripts/graphql-operations/unextractable.txt)"
+fi
+if ((! staged)) && [[ -n "$mb" && -f "$ROOT/scripts/check-silent-revert.sh" ]]; then
+  register_check "silent-revert" "bash scripts/check-silent-revert.sh $mb..HEAD"
+fi
+if ((! staged && ${#selection_audit_suites[@]} > 0)) && [[ -f "$ROOT/scripts/selection-audit.sh" ]]; then
+  register_check "selection-audit" "timeout 240 bash scripts/selection-audit.sh trace --strict ${selection_audit_suites[*]} </dev/null"
+fi
+if ((! staged && need_plan_lanes)) && [[ -n "$mb" && -f "$ROOT/scripts/plan-test-lanes.sh" ]]; then
+  register_check "plan-test-lanes" "bash scripts/plan-test-lanes.sh --base $mb"
 fi
 if ((need_skills)); then
   ((! staged)) && [[ -f "$ROOT/scripts/check-skill-portability.sh" ]] && register_check "portability-lint" "bash scripts/check-skill-portability.sh $mb"
   [[ -f "$ROOT/scripts/check-skill-leaf-names.sh" ]] && register_check "skill-leaf-names" "bash scripts/check-skill-leaf-names.sh --check"
+fi
+if ((need_skill_sizes)); then
   [[ -f "$ROOT/scripts/check-skill-size-ratchets.sh" ]] && register_check "skill-size-ratchets" "bash scripts/check-skill-size-ratchets.sh --check"
 fi
 if ((need_hooks)); then
@@ -503,6 +561,7 @@ fi
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/pre-pr-check.XXXXXX")" || exit 2
 trap 'rm -rf "$work"' EXIT
+pre_pr_parity::ensure_assembled "$ROOT" "${check_names[@]}"
 
 run_ruff() {
   if [[ -f "$ROOT/scripts/run-ruff.sh" && -f "$ROOT/.github/requirements-ci.txt" ]]; then
@@ -560,8 +619,8 @@ run_cant_fail_scan() {
   return "$worst"
 }
 
-resolve_js_lint_script() {
-  local rel="plugins/javascript-format/git-hooks/lint.sh"
+resolve_plugin_script() {
+  local rel="$1"
   if [[ -f "$ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
     bash "$ROOT/scripts/ensure-assembled-plugins.sh" --should-use >/dev/null 2>&1; then
     bash "$ROOT/scripts/ensure-assembled-plugins.sh" --resolve "$rel"
@@ -577,7 +636,7 @@ run_js_lint() {
     printf 'SKIP tool missing: biome\n'
     return 3
   fi
-  js_lint_script="$(resolve_js_lint_script)" || return 2
+  js_lint_script="$(resolve_plugin_script "plugins/javascript-format/git-hooks/lint.sh")" || return 2
   bin_dir="${bin%/*}"
   [[ -n "$bin_dir" && "$bin_dir" != "$bin" ]] && run_path="$bin_dir:$PATH"
   if ((staged)); then
@@ -668,7 +727,24 @@ run_one() {
     pipefail-grep-q)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${sh_files[@]}" || rc=$?
       ;;
-    max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
+    fixture-git-isolation)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$need_fixture_isolation_full" ${test_files[@]+"${test_files[@]}"} || rc=$?
+      ;;
+    vocabulary)
+      vocab_full_arg=0
+      ((need_vocab_full && ! staged)) && vocab_full_arg=1
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$vocab_full_arg" "${existing_files[@]}" || rc=$?
+      ;;
+    graphql-operations)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$MAIN_ROOT" || rc=$?
+      ;;
+    silent-revert | plan-test-lanes)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" || rc=$?
+      ;;
+    selection-audit)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${selection_audit_suites[@]}" || rc=$?
+      ;;
+    max-file-lines | dead-code-diff | purged-em-dashes | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" || rc=$?
       ;;
     shfmt)
@@ -745,14 +821,17 @@ run_one() {
       typos ${cfg_args[@]+"${cfg_args[@]}"} "${existing_files[@]}" || rc=$?
       ;;
     comment-lint)
+      local cl_script="" cl_ci_script=""
+      cl_script="$(resolve_plugin_script "plugins/code-tidying/git-hooks/comment-lint.sh")" || return 2
       if ((staged)); then
-        STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" || rc=$?
+        STANDARDS_DIR="$std_dir" sh "$cl_script" || rc=$?
       else
         {
           if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" ]]; then
-            STANDARDS_DIR="$std_dir" bash "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" HEAD "$mb"
+            cl_ci_script="$(resolve_plugin_script "plugins/code-tidying/git-hooks/comment-lint-ci.sh")" || return 2
+            STANDARDS_DIR="$std_dir" bash "$cl_ci_script" HEAD "$mb"
           fi &&
-            STANDARDS_DIR="$std_dir" sh "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" --worktree
+            STANDARDS_DIR="$std_dir" sh "$cl_script" --worktree
         } || rc=$?
       fi
       ;;
@@ -835,7 +914,7 @@ run_one() {
 run_worker() {
   local idx="$1" name="$2" t0 t1 rc=0
   t0="$(now_ms)"
-  run_one "$name" >"$work/$idx.out" 2>&1 || rc=$?
+  run_one "$name" </dev/null >"$work/$idx.out" 2>&1 || rc=$?
   t1="$(now_ms)"
   printf '%s %s\n' "$rc" "$((t1 - t0))" >"$work/$idx.meta"
 }

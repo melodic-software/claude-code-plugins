@@ -9,51 +9,234 @@ cd "$SCRIPT_DIR/.." || exit 1
 
 BASELINE="scripts/fixture-git-isolation-baseline.txt"
 GBASELINE="scripts/fixture-git-global-baseline.txt"
+MAX_HARNESS_DEPTH=4
+
+usage() {
+  echo "usage: scripts/check-fixture-git-isolation.sh [--check|--list] [--paths FILE...]" >&2
+  exit 2
+}
+
 mode="check"
-case "${1:-}" in
-  "" | --check) ;;
-  --list) mode="list" ;;
-  *)
-    echo "usage: scripts/check-fixture-git-isolation.sh [--check|--list]" >&2
-    exit 2
-    ;;
-esac
+paths_mode=0
+declare -a input_paths=()
+while (($# > 0)); do
+  case "$1" in
+    --check)
+      mode="check"
+      shift
+      ;;
+    --list)
+      mode="list"
+      shift
+      ;;
+    --paths)
+      paths_mode=1
+      shift
+      (($# > 0)) || usage
+      input_paths=("$@")
+      break
+      ;;
+    *) usage ;;
+  esac
+done
+
+declare -A IS_TRACKED=() BYBASE=()
+declare -a scan_sh=()
+
+g_resolve() {
+  local tail="${2##*[\})]}" dir="" base seg
+  local -a segs out
+  [[ "$tail" =~ ^\$[A-Za-z_][A-Za-z0-9_]* ]] && tail="${tail:${#BASH_REMATCH[0]}}"
+  tail="${tail#/}"
+  [[ "$1" == */* ]] && dir="${1%/*}"
+  local -a bases=()
+  while [[ -n "$dir" ]]; do
+    bases+=("$dir")
+    [[ "$dir" == */* ]] && dir="${dir%/*}" || dir=""
+  done
+  G_RES=""
+  for base in ${bases[@]+"${bases[@]}"} ""; do
+    IFS=/ read -ra segs <<<"${base:+$base/}$tail"
+    out=()
+    for seg in "${segs[@]}"; do
+      case "$seg" in
+        "" | .) ;;
+        ..) ((${#out[@]})) && unset 'out[${#out[@]}-1]' ;;
+        *) out+=("$seg") ;;
+      esac
+    done
+    G_RES=""
+    for seg in ${out[@]+"${out[@]}"}; do G_RES+="${G_RES:+/}$seg"; done
+    if [[ -n "${IS_TRACKED[$G_RES]:-}" ]] || { ((paths_mode)) && [[ -f "$G_RES" ]]; }; then
+      return
+    fi
+  done
+  G_RES=""
+}
+
+register_sh_file() {
+  local f="$1"
+  [[ -n "$f" && -z "${IS_TRACKED[$f]:-}" ]] || return 0
+  IS_TRACKED["$f"]=1
+  BYBASE["${f##*/}"]+=" $f"
+}
+
+resolve_sh_closure() {
+  local -n _rsc_targets="$1"
+  local -A seen=() queried_base=()
+  local -a frontier=() next_frontier=() missing_globs=() found_sh=()
+  local f depth src_file raw_ref base cand
+
+  for f in "${_rsc_targets[@]}"; do
+    register_sh_file "$f"
+    if [[ -z "${seen[$f]:-}" ]]; then
+      seen["$f"]=1
+      frontier+=("$f")
+    fi
+  done
+
+  for ((depth = 0; depth < MAX_HARNESS_DEPTH && ${#frontier[@]} > 0; depth++)); do
+    next_frontier=()
+    missing_globs=()
+    while IFS=$'\t' read -r src_file raw_ref; do
+      [[ -n "$raw_ref" ]] || continue
+      g_resolve "$src_file" "$raw_ref"
+      if [[ -n "$G_RES" && -f "$G_RES" ]]; then
+        register_sh_file "$G_RES"
+        if [[ -z "${seen[$G_RES]:-}" ]]; then
+          seen["$G_RES"]=1
+          next_frontier+=("$G_RES")
+        fi
+        continue
+      fi
+      base="${raw_ref##*/}"
+      if [[ -z "${queried_base[$base]:-}" ]]; then
+        queried_base["$base"]=1
+        missing_globs+=("$base" "*/$base")
+      fi
+    done < <(awk '
+      {
+        line = $0
+        if (pending != "") { line = pending " " line; pending = "" }
+        if (line ~ /(^|[^\\])(\\\\)*\\[ \t]*$/) {
+          sub(/\\[ \t]*$/, "", line)
+          pending = line
+          next
+        }
+        if (line ~ /^[ \t]*(source|\.)[ \t]+/) {
+          rest = line
+          sub(/^[ \t]*(source|\.)[ \t]+/, "", rest)
+          if (match(rest, /[^ \t"();|&]*\.sh/)) {
+            print FILENAME "\t" substr(rest, RSTART, RLENGTH)
+          }
+        }
+      }
+    ' "${frontier[@]}" </dev/null)
+    if ((${#missing_globs[@]} > 0)); then
+      mapfile -t found_sh < <(git ls-files -- "${missing_globs[@]}" 2>/dev/null)
+      for cand in ${found_sh[@]+"${found_sh[@]}"}; do
+        [[ -f "$cand" ]] || continue
+        register_sh_file "$cand"
+        if [[ -z "${seen[$cand]:-}" ]]; then
+          seen["$cand"]=1
+          next_frontier+=("$cand")
+        fi
+      done
+    fi
+    frontier=(${next_frontier[@]+"${next_frontier[@]}"})
+  done
+
+  mapfile -t scan_sh < <(printf '%s\n' "${!seen[@]}" | LC_ALL=C sort)
+}
 
 scan() {
-  awk -v functions=<(git grep --no-color --no-line-number --no-column -hE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\(\)' -- '*.sh') \
-    -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@"
+  if ((paths_mode)); then
+    if ((${#scan_sh[@]} > 0)); then
+      awk -v functions=<(grep -hE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\(\)' -- "${scan_sh[@]}" 2>/dev/null || true) \
+        -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@" </dev/null
+    else
+      awk -v functions=/dev/null \
+        -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@" </dev/null
+    fi
+  else
+    awk -v functions=<(git grep --no-color --no-line-number --no-column -hE '^[[:space:]]*(function[[:space:]]+)?[A-Za-z_][A-Za-z0-9_:]*[[:space:]]*\(\)' -- '*.sh') \
+      -f "$SCRIPT_DIR/lib/fixture-git-isolation-scan.awk" "$@" </dev/null
+  fi
 }
 
 declare -A ISOLATING_BASENAME=() IS_FIXTURE=() CLEARS_FILE=() SCOPED=() SOURCES=()
 unchecked_temp=()
-declare -A GEV=() BYBASE=() GHARNESS=()
+declare -A GEV=() GHARNESS=() target_set=()
+declare -a tracked=() js_suites=() suites=()
 
-mapfile -t tracked < <(git ls-files '*.sh' '*.py' 2>/dev/null)
-((${#tracked[@]} > 0)) || {
-  echo "error: no tracked *.sh or *.py files found — run from inside the repository" >&2
-  exit 2
-}
-mapfile -t js_suites < <(git ls-files '*.test.mjs' '*.test.js' '*.test.cjs' '*.test.ts' 2>/dev/null)
-declare -A IS_TRACKED=()
-for f in "${tracked[@]}"; do
-  IS_TRACKED["$f"]=1
-  [[ "$f" == *.sh ]] && BYBASE["${f##*/}"]+=" $f"
-done
+if ((paths_mode)); then
+  declare -a target_sh=() target_py=() raw_suites=()
+  for p in "${input_paths[@]}"; do
+    p="${p#./}"
+    if [[ ! -f "$p" ]]; then
+      printf 'error: no such file: %s\n' "$p" >&2
+      exit 2
+    fi
+    [[ -z "${target_set[$p]:-}" ]] || continue
+    target_set["$p"]=1
+    case "$p" in
+      *.sh) target_sh+=("$p") ;;
+      *.py)
+        target_py+=("$p")
+        IS_TRACKED["$p"]=1
+        ;;
+      *.test.mjs | *.test.js | *.test.cjs | *.test.ts)
+        js_suites+=("$p")
+        IS_TRACKED["$p"]=1
+        ;;
+      *) ;;
+    esac
+    case "$p" in
+      *.test.sh | test_*.py | */test_*.py | *_test.py) raw_suites+=("$p") ;;
+      *) ;;
+    esac
+  done
+  if ((${#target_sh[@]} > 0)); then
+    resolve_sh_closure target_sh
+  fi
+  tracked=(${scan_sh[@]+"${scan_sh[@]}"} ${target_py[@]+"${target_py[@]}"})
+  if ((${#raw_suites[@]} > 0)); then
+    mapfile -t suites < <(printf '%s\n' "${raw_suites[@]}" | LC_ALL=C sort -u)
+  fi
+else
+  mapfile -t tracked < <(git ls-files '*.sh' '*.py' 2>/dev/null)
+  ((${#tracked[@]} > 0)) || {
+    echo "error: no tracked *.sh or *.py files found — run from inside the repository" >&2
+    exit 2
+  }
+  mapfile -t js_suites < <(git ls-files '*.test.mjs' '*.test.js' '*.test.cjs' '*.test.ts' 2>/dev/null)
+  for f in "${tracked[@]}"; do
+    IS_TRACKED["$f"]=1
+    [[ "$f" == *.sh ]] && BYBASE["${f##*/}"]+=" $f"
+  done
+  mapfile -t suites < <(git ls-files '*.test.sh' '*test_*.py' '*_test.py' 2>/dev/null | sort -u)
+fi
 
-while IFS=$'\t' read -r kind file extra; do
-  case "$kind" in
-    CLEARS)
-      ISOLATING_BASENAME["${file##*/}"]=1
-      CLEARS_FILE["$file"]=1
-      ;;
-    FIXTURE) IS_FIXTURE["$file"]=1 ;;
-    SCOPE) SCOPED["$file"]=1 ;;
-    SOURCE) SOURCES["$file"]="${SOURCES["$file"]:-} $extra" ;;
-    G) GEV["$file"]+=" ${extra//$'\t'/:}" ;;
-    T) unchecked_temp+=("$file:$extra") ;;
-    *) ;;
-  esac
-done < <(scan "${tracked[@]}" ${js_suites[@]+"${js_suites[@]}"})
+if ((${#tracked[@]} > 0 || ${#js_suites[@]} > 0)); then
+  while IFS=$'\t' read -r kind file extra; do
+    case "$kind" in
+      CLEARS)
+        ISOLATING_BASENAME["${file##*/}"]=1
+        CLEARS_FILE["$file"]=1
+        ;;
+      FIXTURE) IS_FIXTURE["$file"]=1 ;;
+      SCOPE) SCOPED["$file"]=1 ;;
+      SOURCE) SOURCES["$file"]="${SOURCES["$file"]:-} $extra" ;;
+      G) GEV["$file"]+=" ${extra//$'\t'/:}" ;;
+      T)
+        if ((! paths_mode)) || [[ -n "${target_set[$file]:-}" ]]; then
+          unchecked_temp+=("$file:$extra")
+        fi
+        ;;
+      *) ;;
+    esac
+  done < <(scan ${tracked[@]+"${tracked[@]}"} ${js_suites[@]+"${js_suites[@]}"})
+fi
 
 g_eval() {
   local ev kind rest ln arg state=0 fstate=0 bad="" bit late="" deferred
@@ -91,41 +274,12 @@ g_eval() {
       F) [[ -n "$late" ]] || late="$ln" ;;
       R) ((state == 3)) || [[ -n "$bad" ]] || bad="$ln" ;;
       B) [[ -n "$bad" ]] || bad="$ln" ;;
-      C) (($2 < 4)) && g_harness "$1" "$arg" $(($2 + 1)) && state=3 ;;
+      C) (($2 < MAX_HARNESS_DEPTH)) && g_harness "$1" "$arg" $(($2 + 1)) && state=3 ;;
       *) ;;
     esac
   done
   ((fstate == 3)) || [[ -n "$bad" || -z "$late" ]] || bad="$late"
   G_STATE=$state G_BAD=$bad
-}
-
-g_resolve() {
-  local tail="${2##*[\})]}" dir="" base seg
-  local -a segs out
-  [[ "$tail" =~ ^\$[A-Za-z_][A-Za-z0-9_]* ]] && tail="${tail:${#BASH_REMATCH[0]}}"
-  tail="${tail#/}"
-  [[ "$1" == */* ]] && dir="${1%/*}"
-  local -a bases=()
-  while [[ -n "$dir" ]]; do
-    bases+=("$dir")
-    [[ "$dir" == */* ]] && dir="${dir%/*}" || dir=""
-  done
-  G_RES=""
-  for base in ${bases[@]+"${bases[@]}"} ""; do
-    IFS=/ read -ra segs <<<"${base:+$base/}$tail"
-    out=()
-    for seg in "${segs[@]}"; do
-      case "$seg" in
-        "" | .) ;;
-        ..) ((${#out[@]})) && unset 'out[${#out[@]}-1]' ;;
-        *) out+=("$seg") ;;
-      esac
-    done
-    G_RES=""
-    for seg in ${out[@]+"${out[@]}"}; do G_RES+="${G_RES:+/}$seg"; done
-    [[ -n "${IS_TRACKED[$G_RES]:-}" ]] && return
-  done
-  G_RES=""
 }
 
 g_harness() {
@@ -159,18 +313,21 @@ sources_isolating_harness() {
 
 declare -A BASELINED=()
 BASELINE_ENTRIES=()
+SCOPED_BASELINE_ENTRIES=()
 if [[ -f "$BASELINE" ]]; then
   read_list::into BASELINE_ENTRIES "$BASELINE" --comments inline || exit 2
   for line in ${BASELINE_ENTRIES[@]+"${BASELINE_ENTRIES[@]}"}; do
     BASELINED["$line"]=1
+    if ((! paths_mode)) || [[ -n "${target_set[$line]:-}" ]]; then
+      SCOPED_BASELINE_ENTRIES+=("$line")
+    fi
   done
 fi
 
 violations=()
 covered=()
 
-mapfile -t suites < <(git ls-files '*.test.sh' '*test_*.py' '*_test.py' 2>/dev/null | sort -u)
-for t in "${suites[@]}"; do
+for t in ${suites[@]+"${suites[@]}"}; do
   [[ -n "${IS_FIXTURE[$t]:-}" ]] || continue
   if [[ -n "${CLEARS_FILE[$t]:-}" ]] || sources_isolating_harness "$t"; then
     covered+=("$t")
@@ -192,20 +349,24 @@ for t in "${suites[@]}"; do
 done
 
 stale=()
-read_list::stale_to stale BASELINE_ENTRIES
+read_list::stale_to stale SCOPED_BASELINE_ENTRIES
 
 declare -A GBASELINED=()
 GBASELINE_ENTRIES=()
+SCOPED_GBASELINE_ENTRIES=()
 if [[ -f "$GBASELINE" ]]; then
   read_list::into GBASELINE_ENTRIES "$GBASELINE" --comments inline || exit 2
   for line in ${GBASELINE_ENTRIES[@]+"${GBASELINE_ENTRIES[@]}"}; do
     GBASELINED["$line"]=1
+    if ((! paths_mode)) || [[ -n "${target_set[$line]:-}" ]]; then
+      SCOPED_GBASELINE_ENTRIES+=("$line")
+    fi
   done
 fi
 read_list::reset_used
 gviolations=()
 gchecked=0
-for t in "${suites[@]}" ${js_suites[@]+"${js_suites[@]}"}; do
+for t in ${suites[@]+"${suites[@]}"} ${js_suites[@]+"${js_suites[@]}"}; do
   [[ -n "${GEV[$t]:-}" && -z "${SCOPED[$t]:-}" ]] || continue
   g_eval "$t" 0
   [[ -z "$G_BAD" && " ${GEV[$t]}" == *" "[RFBD]:* ]] && gchecked=$((gchecked + 1))
@@ -219,14 +380,17 @@ for t in "${suites[@]}" ${js_suites[@]+"${js_suites[@]}"}; do
   [[ "$mode" == "list" ]] && printf 'VIOLATION   %s:%s (global config)\n' "$t" "$G_BAD"
 done
 gstale=()
-read_list::stale_to gstale GBASELINE_ENTRIES
+read_list::stale_to gstale SCOPED_GBASELINE_ENTRIES
+
+baselined_count="${#SCOPED_BASELINE_ENTRIES[@]}"
+gbaselined_count="${#SCOPED_GBASELINE_ENTRIES[@]}"
 
 if [[ "$mode" == "list" ]]; then
   ((${#unchecked_temp[@]} == 0)) || printf 'VIOLATION   %s (temporary folder)\n' "${unchecked_temp[@]}"
   printf '\n%d isolated, %d baselined, %d violating\n' \
-    "${#covered[@]}" "$((${#BASELINED[@]} - ${#stale[@]}))" "${#violations[@]}"
+    "${#covered[@]}" "$((baselined_count - ${#stale[@]}))" "${#violations[@]}"
   printf 'global config: %d baselined, %d violating\n' \
-    "$((${#GBASELINED[@]} - ${#gstale[@]}))" "${#gviolations[@]}"
+    "$((gbaselined_count - ${#gstale[@]}))" "${#gviolations[@]}"
   printf 'temporary folder: %d violating\n' "${#unchecked_temp[@]}"
   exit 0
 fi
@@ -334,6 +498,6 @@ fi
 
 if ((rc == 0)); then
   printf 'fixture git isolation: OK (%d isolated, %d baselined; %d git-running suites read no host config, %d baselined)\n' \
-    "${#covered[@]}" "${#BASELINED[@]}" "$gchecked" "${#GBASELINED[@]}"
+    "${#covered[@]}" "$baselined_count" "$gchecked" "$gbaselined_count"
 fi
 exit "$rc"

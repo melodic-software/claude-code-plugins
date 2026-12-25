@@ -444,6 +444,7 @@ class PyrightAgainstBaseTest(unittest.TestCase):
                 for path in REPO_ROOT.glob("scripts/lib/standards-cache-*.awk")
             ),
             "scripts/lib/pre-pr-parity.sh",
+            "scripts/lib/pre-push-extra-checks.sh",
             "scripts/lib/shell-portability-scope.sh",
         )
         self.write("lib/new.py", "one = 1  # reportA first\n")

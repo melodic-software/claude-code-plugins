@@ -52,4 +52,30 @@ expect "max-file-lines enforces against the base ref" 0 \
   "$lines --root $root --mode enforcing --base-ref base" \
   max-file-lines "$root" base
 
+mkdir -p "$root/scripts"
+cat >"$root/scripts/check-fixture-git-isolation.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'fgi:%s\n' "$*"
+SH
+chmod +x "$root/scripts/check-fixture-git-isolation.sh"
+expect "fixture-git-isolation runs incremental --paths when full_mode=0" 0 \
+  "fgi:--paths a.test.sh b.test.sh" \
+  fixture-git-isolation "$root" base 0 a.test.sh b.test.sh
+expect "fixture-git-isolation runs full --check when full_mode=1" 0 \
+  "fgi:--check" \
+  fixture-git-isolation "$root" base 1 a.test.sh
+
+cat >"$root/scripts/check-silent-revert.sh" <<'SH'
+#!/usr/bin/env bash
+printf 'sr:%s\n' "$*"
+SH
+chmod +x "$root/scripts/check-silent-revert.sh"
+expect "silent-revert invokes check-silent-revert.sh over mb..HEAD" 0 \
+  "sr:base..HEAD" \
+  silent-revert "$root" base
+
+expect "graphql-operations skips cleanly when CI_WORKFLOWS_DIR is missing" 3 \
+  "SKIP ci-workflows check-graphql-operations not found locally (set CI_WORKFLOWS_DIR)" \
+  graphql-operations "$root" base "$root"
+
 test_harness::report
