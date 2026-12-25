@@ -1,4 +1,4 @@
-commit a33cc158bf5c5448b34258be647af4c328b5cb34
+commit 4b0dbad9a906f346c536336c9ee257e20fcaa1b1
 100755 de480b139deb29d7dbdb9ca3568935361699df6b components/lefthook/lib/check-lib.sh lib/git-hooks/standards-check-lib.sh
 100644 27abca7d41c83a1278578d3fd5e17e5737955087 components/lefthook/lib/changed-ranges.awk lib/git-hooks/changed-ranges.awk
 100644 8e27bd63cbbb13951e5cb5c181a1354bfa284776 components/lefthook/lib/nul-blob-paths.awk lib/git-hooks/nul-blob-paths.awk
@@ -12,6 +12,6 @@ commit a33cc158bf5c5448b34258be647af4c328b5cb34
 100644 ccd3990c817ca0ae166ddbc784017822420ba90e components/lefthook/guardrails/hook-path.sh lib/hook-path.sh
 100644 1e32170e2fd75d7b6071f9a5c331888b6f328a91 components/lefthook/guardrails/hook-stdin.sh lib/hook-stdin.sh
 100755 efbb1249fe381b08f0ef15e1426f5f0488141c47 components/lefthook/guardrails/resolve-convention-pattern.sh lib/resolve-convention-pattern.sh
-100755 8b0507015a0e247245dc457b17346686d67c11f9 components/lefthook/comment-lint/resolve-convention-home.sh lib/resolve-convention-home.sh
+100755 534975a9d8f69058841738514fb75db7322625be components/lefthook/comment-lint/resolve-convention-home.sh lib/resolve-convention-home.sh
 100644 75406218cb70609f5650da066a4a0e2dba241c3a components/worktree-reap/worktree-root-legacy.sh lib/worktree-root-legacy.sh
 100755 8724e928665c25c2a8beead586ac57035d3ddcb1 components/worktree-reap/worktree-root-resolve.sh lib/worktree-root-resolve.sh

@@ -9,7 +9,7 @@ import { resolve } from "../lib/config-cascade.mjs";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const readJson = (file) => JSON.parse(readFileSync(join(root, file), "utf8"));
 
-export const resolveSettings = (projectDir, home = "docs/conventions") => {
+export const resolveSettings = (projectDir, home = undefined) => {
   const defaults = readJson("defaults.json");
   const result = resolve({
     plugin: "formal-verification",

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import re
 from pathlib import Path
 
@@ -82,7 +83,28 @@ def _convention_binding_in_doc(top: Path, candidate_name: str) -> str | None:
     return _parse_convention_home_region(text)
 
 
+def _automation_home_dir(top: Path) -> tuple[bool, Path | None]:
+    auto_file = top / "automation.json"
+    if not auto_file.is_file() or auto_file.is_symlink():
+        return (False, None)
+    try:
+        doc = json.loads(auto_file.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return (False, None)
+    conv = doc.get("conventions") if isinstance(doc, dict) else None
+    if not isinstance(conv, dict) or "home" not in conv or conv["home"] is None:
+        return (False, None)
+    raw = conv["home"]
+    if not isinstance(raw, str):
+        return (True, None)
+    rel = _valid_convention_relpath(raw)
+    return (True, _resolve_dir_within(top / rel, top) if rel is not None else None)
+
+
 def convention_home_dir(top: Path, when_declined: Path | None = None) -> Path | None:
+    bound, auto_dir = _automation_home_dir(top)
+    if bound:
+        return auto_dir
     for candidate_name in ("AGENTS.md", "CLAUDE.md"):
         binding = _convention_binding_in_doc(top, candidate_name)
         if binding == "declined":

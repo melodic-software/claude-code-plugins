@@ -254,10 +254,12 @@ hook_enabled::_valid_home() {
 }
 
 hook_enabled::_automation_home_to() {
-  local __he_root="${2%/}" __he_auto __he_raw __he_val __he_real_root __he_real_target
+  local __he_root="${2%/}" __he_auto __he_text="" __he_raw __he_val __he_real_root __he_real_target
   printf -v "$1" '%s' ""
   __he_auto="$__he_root/automation.json"
   [[ ! -L "$__he_auto" && -f "$__he_auto" && -r "$__he_auto" ]] || return 1
+  IFS= read -r -d '' __he_text <"$__he_auto" || true
+  [[ "$__he_text" == *'"conventions"'* && "$__he_text" == *'"home"'* ]] || return 1
   if command -v jq >/dev/null 2>&1; then
     { __he_raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid:" end) else "none:" end' "$__he_auto")"; } 2>/dev/null || return 1
   elif command -v node >/dev/null 2>&1; then

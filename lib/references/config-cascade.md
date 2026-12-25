@@ -301,12 +301,16 @@ content *is*, never by the author's preference:
 The criterion is applied per surface, in that surface's own migration PR, and recorded in the
 Implementers table's row. Nothing in this contract retroactively re-expresses a surface.
 
-**The convention home is bound by one pointer region, and the region is the binding.** The
-consumer's existing `AGENTS.md` or `CLAUDE.md` carries a marked pointer region naming the convention
-home (and, where the home holds several topics, pointing at its index). The default home is
-`docs/conventions`; setup creates it when missing and conforms to an existing equivalent home (for
-example a PascalCase `Documentation/`). There is no separate binding file: a plugin resolves the
-home by reading the region. The region is a **marked, machine-owned** block, the
+**The convention home is bound declaratively in `automation.json#conventions.home`, with a legacy
+fallback to the pointer region in `AGENTS.md` / `CLAUDE.md`.** When `automation.json` sets a
+non-null `conventions.home` string (a repo-relative path of `[A-Za-z0-9._-]` segments that resolves
+inside the repository without traversing a symlink), it takes precedence over any `AGENTS.md` or
+`CLAUDE.md` pointer region. An omitted or `null` `conventions.home` falls through to the marked
+pointer region in `AGENTS.md` (canonical) or `CLAUDE.md` (unless a pure `@AGENTS.md` shim), and an
+unbound repository preserves exit code `1` for `lib/resolve-convention-home.sh` (or falls back to
+`docs/conventions` for cascade readers). A non-string, invalid, missing, or symlinked
+`conventions.home` fails closed so repository layers are never silently read from a lower-precedence
+home. The region is a **marked, machine-owned** block, the
 `instruction-placement` rules-index block being the precedent, so setup can rewrite it idempotently
 without touching the operator's prose around it, and a reviewer can see the region is generated.
 The consumer's root file otherwise carries only content needed in effectively every conversation;
