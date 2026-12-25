@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
+from typing import cast
 
 DEFAULT_HOME = Path("docs") / "conventions"
 _CONVENTION_BEGIN = "<!-- BEGIN GENERATED: convention-home -->"
@@ -88,13 +89,19 @@ def _automation_home_dir(top: Path) -> tuple[bool, Path | None]:
     if not auto_file.is_file() or auto_file.is_symlink():
         return (False, None)
     try:
-        doc = json.loads(auto_file.read_text(encoding="utf-8"))
+        loaded: object = json.loads(auto_file.read_text(encoding="utf-8"))
     except (OSError, UnicodeDecodeError, json.JSONDecodeError):
         return (False, None)
-    conv = doc.get("conventions") if isinstance(doc, dict) else None
-    if not isinstance(conv, dict) or "home" not in conv or conv["home"] is None:
+    if not isinstance(loaded, dict):
         return (False, None)
-    raw = conv["home"]
+    doc = cast(dict[object, object], loaded)
+    conv_obj: object = doc.get("conventions")
+    if not isinstance(conv_obj, dict):
+        return (False, None)
+    conv = cast(dict[object, object], conv_obj)
+    if "home" not in conv or conv["home"] is None:
+        return (False, None)
+    raw: object = conv["home"]
     if not isinstance(raw, str):
         return (True, None)
     rel = _valid_convention_relpath(raw)
