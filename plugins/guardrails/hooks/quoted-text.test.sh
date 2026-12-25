@@ -330,5 +330,9 @@ judge 2 'refused: python3 - < a.txt executing written heredoc via stdin redirect
 judge 2 'refused: python3 -c < a.txt execing written heredoc via stdin redirect' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\npython3 -c \'import sys; exec(sys.stdin.read())\' < a.txt'
 judge 2 'refused: cat a.txt | python3 - executing written heredoc via pipe' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\ncat a.txt | python3 -'
 judge 2 'refused: perl < a.txt executing written heredoc via stdin redirect' $'cat > a.txt <<\'E\'\nprint `rm -rf /etc`;\nE\nperl < a.txt'
+judge 2 'refused: source executing Python-named heredoc file with backtick delete' $'cat > a.py <<\'E\'\necho `rm -rf /etc`\nE\nsource ./a.py'
+judge 2 'refused: bash executing Python-named heredoc file with backtick delete' $'cat > a.py <<\'E\'\necho `rm -rf /etc`\nE\nbash a.py'
+judge 2 'refused: long script running gh -R o/r pr merge' "cat > m.sh <<'E'"$'\n'"$words"$'\ngh -R o/r pr merge 5\nE\n./m.sh'
+judge 2 'refused: long script running gh pr -R o/r merge' "cat > m.sh <<'E'"$'\n'"$words"$'\ngh pr -R o/r merge 5\nE\n./m.sh'
 
 report

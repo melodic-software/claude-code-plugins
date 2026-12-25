@@ -29,6 +29,11 @@ rdt_text_bodies() {
         rdt_load_interp
         rdt_ix_code "${QT_CLASS[i]%f}" "${QT_TEXT[i]}"
         ;;
+      py2 | js2)
+        rdt_text_scan "${QT_TEXT[i]}" 2
+        rdt_load_interp
+        rdt_ix_code "${QT_CLASS[i]%2}" "${QT_TEXT[i]}"
+        ;;
       py | pyx | js | jsx)
         if [[ -z "${rdt_hd_seen[i]:-}" ]]; then
           rdt_load_interp

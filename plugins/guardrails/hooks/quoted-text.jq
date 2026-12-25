@@ -169,7 +169,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
             + [$calls[] | select((.k == "find" and any(.w[1:][]; IN("-exec", "-execdir", "-ok", "-okdir"))) or (.k | IN("xargs", "parallel")))
                 | .w[1:][] | kind | if is_python then "py" elif is_node then "js" else empty end]
           | .[0] // ($n | file_language)) as $p
-        | if $l < 4 and $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and reads_in($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
+        | if $l == 0 and $p != null and (any($calls[]; (.k | only_reads | not) and reads_in($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
+          elif $l < 4 and $l > 0 and $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and reads_in($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "2"
           elif $l < 3 and ($t | config) then "k"
           elif $l > 0 then $l
           elif ($f | literal | not) or used($n) then 1
