@@ -201,7 +201,7 @@
       "command": "python3 plugins/evals/skills/audit/scripts/audit-suite.py plugins/*/ --counter legacy_sets",
       "field": "legacy_sets",
       "goal": "No new legacy skills/<skill>/evals/evals.json set (docs/migration-playbook.md, evals warrant policy); the count falls as sets are converted or retired.",
-      "ceiling": 166
+      "ceiling": 162
     },
     {
       "name": "evals-cases-over-guide",

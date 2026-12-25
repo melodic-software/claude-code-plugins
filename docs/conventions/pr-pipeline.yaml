@@ -227,8 +227,6 @@ merge:
         class: gate
       - glob: ".github/scripts/pr-merge/rotation.mjs"
         class: gate
-      - glob: ".github/scripts/lib/run-title.mjs"
-        class: gate
       - glob: ".github/scripts/lib/lane-branch.mjs"
         class: gate
       - glob: ".github/scripts/post-merge-demotion-alert/file-demotion-issue.sh"
@@ -247,21 +245,21 @@ merge:
         class: enforcement
       - glob: "scripts/upstream-drift-vendored-report.sh"
         class: enforcement
-      - glob: "plugins/improvement/lib/state-key.sh"
+      - glob: "lib/state-key.sh"
         class: enforcement
       - glob: "plugins/improvement/scripts/filing-plan.mjs"
         class: enforcement
-      - glob: "plugins/architecture/lib/resolve-convention-home.sh"
+      - glob: "lib/resolve-convention-home.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/read-verification.sh"
+      - glob: "lib/read-verification.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/default-branch-file.sh"
+      - glob: "lib/default-branch-file.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/config-root.sh"
+      - glob: "lib/config-root.sh"
         class: enforcement
-      - glob: "plugins/architecture/lib/config-cascade.mjs"
+      - glob: "lib/config-cascade.mjs"
         class: enforcement
-      - glob: "plugins/architecture/lib/yaml-subset.mjs"
+      - glob: "lib/yaml-subset.mjs"
         class: enforcement
       - glob: "plugins/architecture/skills/improve/scripts/improve-settings.mjs"
         class: enforcement
