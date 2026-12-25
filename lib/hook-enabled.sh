@@ -258,8 +258,20 @@ hook_enabled::_automation_home_to() {
   printf -v "$1" '%s' ""
   __he_auto="$__he_root/automation.json"
   [[ ! -L "$__he_auto" && -f "$__he_auto" && -r "$__he_auto" ]] || return 1
-  command -v jq >/dev/null 2>&1 || return 1
-  { __he_raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid:" end) else "none:" end' "$__he_auto")"; } 2>/dev/null || return 1
+  if command -v jq >/dev/null 2>&1; then
+    { __he_raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid:" end) else "none:" end' "$__he_auto")"; } 2>/dev/null || return 1
+  elif command -v node >/dev/null 2>&1; then
+    { __he_raw="$(node -e 'const d=JSON.parse(require("node:fs").readFileSync(0,"utf8"));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;const h=c&&typeof c==="object"&&!Array.isArray(c)&&Object.hasOwn(c,"home")?c.home:null;console.log(h===null?"none:":typeof h==="string"?"one:"+h:"invalid:")' <"$__he_auto")"; } 2>/dev/null || return 1
+  elif command -v python3 >/dev/null 2>&1; then
+    { __he_raw="$(python3 -I -c 'import json,sys
+d=json.load(sys.stdin.buffer)
+c=d.get("conventions") if isinstance(d,dict) else None
+h=c.get("home") if isinstance(c,dict) else None
+print("none:" if h is None else "one:"+h if isinstance(h,str) else "invalid:")' <"$__he_auto")"; } 2>/dev/null || return 1
+  else
+    printf 'hook-enabled: conventions.home in %s was not read; it needs jq, node or python3 on PATH\n' "$__he_auto" >&2
+    return 1
+  fi
   __he_raw="${__he_raw%$'\r'}"
   case "$__he_raw" in
     none:*) return 1 ;;
