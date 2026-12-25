@@ -22,12 +22,15 @@ A refusal writes one `evidence-ocr: refused <code>: <detail>` line to stderr.
 from __future__ import annotations
 
 import argparse
+import math
 import re
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
+from collections import Counter
+from itertools import pairwise
 from pathlib import Path
 
 DEFAULT_HI = 256
@@ -42,20 +45,104 @@ SECRET_STRICT = re.compile(CREDENTIAL_NAME + r"[=:][\"']?[^\s*•]{8,}", re.I)
 SECRET_LOOSE = re.compile(
     CREDENTIAL_NAME + r"[ \t]*[=:][ \t]*[\"']?(?=[^\s*•]*\d)[^\s*•]{8,}", re.I
 )
-MIXED_RUN = r"(?=[\w.~+/-]*?(?=\d{0,7}[a-z])(?=[a-z]{0,7}\d)[a-z\d]{8})"
-B64_WORD = r"[\w.~+/-]+=*[\"',;)]*(?!\S)"
 CREDENTIAL = (
     ("email address", re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")),
-    ("bearer token", re.compile(r"bearer \S{8,}", re.I)),
-    ("bearer token", re.compile(r"bearer\s+" + MIXED_RUN + B64_WORD, re.I)),
+    ("bearer token", re.compile(r"\bbearer[ \t]+\S{8,}", re.I)),
     ("private key", re.compile(r"-----BEGIN.*?PRIVATE ?KEY-----", re.I)),
 )
+BEARER_NEXT_LINE = re.compile(r"\bbearer[ \t]*\n\s*(\S+)", re.I)
+RFC6750_TOKEN = re.compile(r"^[A-Za-z0-9._~+/-]+=*$")
+JWT_TOKEN = re.compile(r"^eyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]*$")
+UUID_TOKEN = re.compile(
+    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", re.I
+)
+HEX_TOKEN = re.compile(r"^(?:[0-9a-f]{16,}|[0-9A-F]{16,})$")
+WORD_CHUNK = re.compile(r"[A-Z](?=[a-z]*[aeiouy])[a-z]{2,}|(?=[a-z]*[aeiouy])[a-z]{3,}")
+TRAILING_DELIMS = "\"',;)]},"
 
 
 class RefusalError(Exception):
     def __init__(self, exit_code: int, code: str, detail: str):
         super().__init__(detail)
         self.exit_code, self.code, self.detail = exit_code, code, detail
+
+
+def _char_class(ch: str) -> int:
+    if ch.isupper():
+        return 1
+    if ch.islower():
+        return 2
+    if ch.isdigit():
+        return 3
+    return 0
+
+
+def _non_word_transitions(text: str) -> int:
+    classes = [_char_class(ch) for ch in text]
+    n = len(classes)
+    count = 0
+    for i in range(n - 1):
+        a, b = classes[i], classes[i + 1]
+        if not a or not b or a == b:
+            continue
+        if a == 1 and b == 2 and i + 2 < n and classes[i + 2] == 2:
+            continue
+        if (
+            a == 2
+            and b == 1
+            and i + 3 < n
+            and classes[i + 2] == 2
+            and classes[i + 3] == 2
+        ):
+            continue
+        count += 1
+    return count
+
+
+def _shannon_entropy(text: str) -> float:
+    counts = Counter(text)
+    total = len(text)
+    return -sum((c / total) * math.log2(c / total) for c in counts.values())
+
+
+def looks_like_bearer_token(raw: str) -> bool:
+    word = raw.rstrip(TRAILING_DELIMS)
+    if not word or word.startswith("/") or not RFC6750_TOKEN.match(word):
+        return False
+    core = word.rstrip("=")
+    if len(core) < 12:
+        return False
+    if JWT_TOKEN.match(core) or UUID_TOKEN.match(core):
+        return True
+    has_upper = any(c.isupper() for c in core)
+    has_lower = any(c.islower() for c in core)
+    has_digit = any(c.isdigit() for c in core)
+    if HEX_TOKEN.match(core) and has_digit and (has_upper or has_lower):
+        return True
+    transitions = _non_word_transitions(core)
+    word_ratio = sum(len(m.group(0)) for m in WORD_CHUNK.finditer(core)) / len(core)
+    if has_upper and has_lower:
+        if word.endswith("=") and transitions >= 3:
+            return True
+        if has_digit and transitions >= 4 and word_ratio < 0.6:
+            return True
+        if (
+            len(core) >= 16
+            and transitions >= 5
+            and word_ratio < 0.6
+            and _shannon_entropy(core) >= 3.5
+        ):
+            return True
+        if len(core) >= 32 and word_ratio < 0.5 and _shannon_entropy(core) >= 4.2:
+            return True
+    if has_digit and (has_upper ^ has_lower):
+        ld_transitions = sum(
+            (a.isalpha() and b.isdigit()) or (a.isdigit() and b.isalpha())
+            for a, b in pairwise(core)
+        )
+        if ld_transitions >= 5 and word_ratio < 0.55:
+            return True
+    return False
 
 
 def squeeze(text: str) -> str:
@@ -67,6 +154,11 @@ def findings(text: str, masks: list[str]) -> list[str]:
     joined = LINE_WRAP.sub("", flat)
     views = (flat, joined)
     kinds = {kind for kind, shape in CREDENTIAL for view in views if shape.search(view)}
+    if any(
+        looks_like_bearer_token(match.group(1))
+        for match in BEARER_NEXT_LINE.finditer(flat)
+    ):
+        kinds.add("bearer token")
     if SECRET_STRICT.search(flat) or any(SECRET_LOOSE.search(view) for view in views):
         kinds.add("secret assignment")
     squeezed = squeeze(flat)

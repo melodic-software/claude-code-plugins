@@ -454,12 +454,17 @@ function Complete-UnattendedResult {
             })
     }
     $json = $payload | ConvertTo-Json -Depth 6
-    foreach ($secret in $longestFirst) {
-        if ($secret) {
-            $quoted = $secret | ConvertTo-Json
-            $escaped = $quoted.Substring(1, $quoted.Length - 2)
-            $json = $json.Replace($escaped, '***')
-        }
+    $escapedLongestFirst = @(
+        $script:Secrets |
+            Where-Object { $_ } |
+            ForEach-Object {
+                $quoted = $_ | ConvertTo-Json
+                $quoted.Substring(1, $quoted.Length - 2)
+            } |
+            Sort-Object -Property Length -Descending
+    )
+    foreach ($escaped in $escapedLongestFirst) {
+        $json = $json.Replace($escaped, '***')
     }
     Set-Content -LiteralPath $out -Value $json -Encoding utf8 -WhatIf:$false
     Set-Content -LiteralPath $latest -Value $json -Encoding utf8 -WhatIf:$false

@@ -71,13 +71,20 @@ printf 'Pass''word:\n\nZq7Wm2Kx9Lp4Rt\n' >"$OCR_STUB_TEXT"
 ocr "$CAPTURES/shot.png" >/dev/null
 assert_exit "a secret on the line after its key is refused" 5 "$?"
 
-for text in 'Authorization: Bear''er\n\nZq7Wm2Kx9Lp4Rt\n' 'Bear''er\n\nabc.Zq7Wm2Kx9Lp4Rt=="\n' '-----BEGIN RSA PRIV''ATE\n\nKEY-----\n'; do
+for text in \
+  'Authorization: Bear''er\n\nZq7Wm2Kx9Lp4Rt\n' \
+  'Bear''er\n\nabc.Zq7Wm2Kx9Lp4Rt=="\n' \
+  'Bear''er\n\neyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.Zq7Wm2Kx9Lp4Rt\n' \
+  'Bear''er\n\n4f8a9c2e1b7d6035a2e4f8c1d9b037a6\n' \
+  'Bear''er\n\n550e8400-e29b-41d4-a716-446655440000\n' \
+  '-----BEGIN RSA PRIV''ATE\n\nKEY-----\n'; do
   printf '%b' "$text" >"$OCR_STUB_TEXT"
   ocr "$CAPTURES/shot.png" >/dev/null
   assert_exit "a credential split over two lines is refused: ${text%%\\*}" 5 "$?"
 done
 
-for value in Authentication https://api.example.com/v1/users /api/v1/users 2026-12-24 192.168.10.12 report-2026.pdf; do
+for value in Authentication https://api.example.com/v1/users /api/v1/users 2026-12-24 192.168.10.12 report-2026.pdf \
+  Release2026 OAuth2Client Python312 RFC6750Auth issue24142 v20261224 Windows11Pro24H2 OAuth2AccessTokenProvider; do
   printf 'Type\n\nBear''er\n\n%s\n' "$value" >"$OCR_STUB_TEXT"
   ocr "$CAPTURES/shot.png" >/dev/null
   assert_exit "a scheme name above an ordinary value is not a secret: $value" 0 "$?"

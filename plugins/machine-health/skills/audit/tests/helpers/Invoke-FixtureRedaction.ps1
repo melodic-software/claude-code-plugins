@@ -19,7 +19,9 @@ function Invoke-FixtureRedaction {
             DriveRegex      = '(?<![A-Za-z])[A-Za-z](?=:[\\/])'
             PreserveDrive   = $PreserveDriveLetter
         }
-        $visited = [System.Collections.Generic.Dictionary[object, object]]::new()
+        $visited = [System.Collections.Generic.Dictionary[object, object]]::new(
+            [System.Collections.Generic.ReferenceEqualityComparer]::Instance
+        )
         Edit-RedactedValue -Value $InputObject -Context $context -Visited $visited
     }
 }
@@ -63,7 +65,9 @@ function Edit-RedactedValue {
         $Value -is [pscustomobject]) {
         if ($Visited.ContainsKey($Value)) {
             if ($Value -is [System.IConvertible]) { return $Value }
-            return $Visited.get_Item($Value)
+            $cached = $Visited.get_Item($Value)
+            if ($cached -is [System.Collections.IList]) { return ,$cached }
+            return $cached
         }
     }
 
@@ -77,20 +81,21 @@ function Edit-RedactedValue {
     }
 
     if ($Value -is [System.Collections.IList]) {
-        $Visited.Add($Value, @())
-        $out = @($Value | ForEach-Object { Edit-RedactedValue -Value $_ -Context $Context -Visited $Visited })
-        $Visited.set_Item($Value, $out)
-        return $out
+        $out = [object[]]::new($Value.Count)
+        $Visited.Add($Value, $out)
+        for ($i = 0; $i -lt $Value.Count; $i++) {
+            $out[$i] = Edit-RedactedValue -Value $Value[$i] -Context $Context -Visited $Visited
+        }
+        return ,$out
     }
 
     if ($Value -is [pscustomobject]) {
-        $props = [ordered]@{}
-        $Visited.Add($Value, $props)
+        $out = [pscustomobject]@{}
+        $Visited.Add($Value, $out)
         foreach ($p in $Value.PSObject.Properties) {
-            $props[$p.Name] = Edit-RedactedValue -Value $p.Value -Context $Context -Visited $Visited
+            $redacted = Edit-RedactedValue -Value $p.Value -Context $Context -Visited $Visited
+            $out.PSObject.Properties.Add([psnoteproperty]::new($p.Name, $redacted))
         }
-        $out = [pscustomobject]$props
-        $Visited.set_Item($Value, $out)
         return $out
     }
 
