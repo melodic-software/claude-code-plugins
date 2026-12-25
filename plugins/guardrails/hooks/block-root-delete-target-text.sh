@@ -29,6 +29,13 @@ rdt_text_bodies() {
         rdt_load_interp
         rdt_ix_code "${QT_CLASS[i]%f}" "${QT_TEXT[i]}"
         ;;
+      py | pyx | js | jsx)
+        if [[ -z "${rdt_hd_seen[i]:-}" ]]; then
+          rdt_load_interp
+          local rdt_ix_soft=0
+          rdt_ix_code "${QT_CLASS[i]%x}" "${QT_TEXT[i]}" 1
+        fi
+        ;;
       *) ;;
     esac
   done
@@ -57,6 +64,8 @@ rdt_text_lines() {
 rdt_text_words() {
   local re=$'(^|[;&|{`"\'=:*@+-]|\\$\\()[[:space:]]*((sudo|doas|exec|command|env|timeout|nice|nohup|stdbuf|ionice|then|do|else)[[:space:]]+([^[:space:];&|)}`"\'(:]+[[:space:]]+){0,3}){0,2}(/bin/|/usr/bin/)?rm[[:space:]]+(.*)$'
   local t="${1//\\\"/}" delim rest args
+  t="${t//\$\{HOME\}/\$HOME}"
+  t="${t//\$\{home\}/\$HOME}"
   local -a words=()
   while [[ "$t" =~ $re ]]; do
     delim="${BASH_REMATCH[1]}"

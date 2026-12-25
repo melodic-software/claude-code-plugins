@@ -156,6 +156,7 @@ rdt_init_state() {
   rdt_dec_wait=0
   rdt_hd_lang=()
   rdt_hd_st=()
+  rdt_hd_seen=()
   rdt_hd_n=0
   rdt_dec_prev=0
   rdt_ps_feed=()

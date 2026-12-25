@@ -25,7 +25,12 @@ rdt_interp_check() {
     case "$w" in
       -) break ;;
       --)
-        ((k + 1 < n)) && stdin=0
+        if ((k + 1 < n)); then
+          case "${words[k + 1]}" in
+            - | /dev/stdin | /dev/fd/0 | /proc/self/fd/0) ;;
+            *) stdin=0 ;;
+          esac
+        fi
         break
         ;;
       --?*)
@@ -93,7 +98,12 @@ rdt_interp_check() {
         ((j >= 32 && j < ${#w})) && rdt_block "interp-unplaceable" "code after an option cluster too long to read (${w:0:40}...)"
         ;;
       *)
-        if ((${#code[@]} == 0)) && [[ "$w" != /dev/stdin ]]; then stdin=0; fi
+        if ((${#code[@]} == 0)); then
+          case "$w" in
+            /dev/stdin | /dev/fd/0 | /proc/self/fd/0) ;;
+            *) stdin=0 ;;
+          esac
+        fi
         break
         ;;
     esac
@@ -158,6 +168,7 @@ rdt_ix_heredocs() {
     fi
     RDT_ORIGINS=(${orig[@]+"${orig[@]:0:no}"})
     c="${cls[ix[k]]:-s}"
+    [[ "$1" != "${QT_SHELL-}" ]] || rdt_hd_seen[ix[k]]=1
     [[ "$c" != *x && "$c" != t[012] ]] || c=1
     rdt_ix_code "${lg[k]}" "${bodies[k]-}" "$c"
     RDT_ORIGINS=(${orig[@]+"${orig[@]}"})

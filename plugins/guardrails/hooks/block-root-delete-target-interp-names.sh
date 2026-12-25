@@ -15,7 +15,7 @@ RDT_NM_PY_RUN='(system|popen|getoutput|getstatusoutput|run|call|check_call|check
 RDT_NM_JS_RUN='(exec|execSync|spawn|spawnSync|execFile|execFileSync|eval|Function)'
 RDT_NM_PY_ANY='(^|[^A-Za-z0-9_])((shell|input)[[:space:]]*=[[:space:]]*[^F=[:space:]]|(communicate|pty|asyncio|getattr|importlib|__import__|__dict__|builtins|modules|_getframe|_?operator|attrgetter|methodcaller|ctypes)([^A-Za-z0-9_]|$))'
 RDT_NM_JS_ANY=$'(^|[^A-Za-z0-9_$])(shell[[:space:]]*:[[:space:]]*[^f[:space:]]|(constructor|vm|mainModule|binding|global|globalThis|Reflect|createRequire|runIn[A-Za-z]+)([^A-Za-z0-9_$]|$)|import[[:space:]]*\\(|require[[:space:]]*([^([:space:]]|\\([^)]*\\+))|\\\\u|module[.]require|\\[[[:space:]]*\001s[0-9]+\002[[:space:]]*\\+'
-RDT_NM_DECL=$'(^|[\n;])[[:space:]]*(def|(import|from|(const|let|var)[^=\n;]*=[[:space:]]*require)[^A-Za-z0-9_][^\n;]*)'
+RDT_NM_DECL=$'(^|[\n;])[[:space:]]*(def|(import|from)[^A-Za-z0-9_][^\n;]*|(const|let|var)[^=\n;]*=[[:space:]]*require[[:space:]]*\\([^)\n;]*\\))'
 RDT_NM_AS=$'import[^\n;]*[^A-Za-z0-9_](system|popen|run|call|Popen|check_[a-z]+|exec[A-Za-z]*|spawn[A-Za-z]*)([[:space:]]+as[[:space:]]|[[:space:]]*:)'
 
 RDT_NM_FEED='((^|[^A-Za-z0-9_])(input[[:space:]]*=|(communicate|execvp?e?|execlp?e?|(posix_)?spawn[a-z]*|create_subprocess_[a-z]+)[[:space:]]*\())(.*)$'
@@ -25,8 +25,8 @@ rdt_ix_strings() {
   local k t="$ix_m" rdt_ix_soft=1 lead=$'^([[:space:],[b]|\001s([0-9]+)\002)' interp_re=""
   local -i i
   case "$lang" in
-    js) interp_re='(^|[^A-Za-z0-9_$])(exec|execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync|child_process|require|import)([^A-Za-z0-9_$]|$)|\.[[:space:]]*(rm|rmdir)[[:space:]]*\(' ;;
-    py) interp_re='(^|[^A-Za-z0-9_])(rmtree|unlink|rmdir|removedirs|remove|system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__|importlib|subprocess|shutil)([^A-Za-z0-9_]|$)' ;;
+    js) interp_re='(^|[^A-Za-z0-9_$])(execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync|require|import)[[:space:]]*\(|(^|[^A-Za-z0-9_$.])exec[[:space:]]*\(|(^|[^A-Za-z0-9_$])(child_process|cp)[[:space:]]*\.[[:space:]]*exec[[:space:]]*\(|\.[[:space:]]*(rm|rmdir)[[:space:]]*\(' ;;
+    py) interp_re='(^|[^A-Za-z0-9_])(rmtree|unlink|rmdir|removedirs|remove|system|popen|run|call|check_call|check_output|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|exec|eval|compile|__import__)[[:space:]]*\(' ;;
     *) ;;
   esac
   if [[ -n "$interp_re" ]]; then
@@ -216,6 +216,7 @@ rdt_ix_beside_to() {
 }
 
 rdt_ix_bound() {
+  [[ "$lang" == py || "$lang" == js ]] || return 1
   local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth _m="${ix_m//re.compile(/}"
   local -i check_cont=0
   local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|__dict__|globalThis|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)'

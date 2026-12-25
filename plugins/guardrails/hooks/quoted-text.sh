@@ -74,7 +74,7 @@ qt::_cut() {
   QT_SHELL="$shell${t:at}"
 }
 
-QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|(merge|enqueue)pullrequest|enablepullrequestautomerge|(remove|delete|update|clear)label|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
+QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|(merge|enqueue)pullrequest|(enable|disable)pullrequestautomerge|(remove|delete|update|clear)label|gh[[:space:]]+pr[[:space:]]+merge|pulls/[0-9]+/merge|gh[[:space:]]+auth[[:space:]]+token|git[[:space:]]+credential|printenv|\$\{?[a-z0-9_]*(token|secret|api_?key|password|passwd|credential|auth)[a-z0-9_]*\}?|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
 
 qt::within_to() {
   local -i i

@@ -89,6 +89,11 @@ def git_message:
   .[1:] | until(.[0] != "-C"; .[2:])
   | (.[0] | IN("commit", "tag", "notes"))
     and ((. as $a | [range(length) | select($a[.] == "--" or $a[.] == "--file=-" or ($a[.] | IN("-F", "--file")) and $a[. + 1] == "-") | $a[.]] | .[0]) // "--") != "--";
+def git_execs:
+  (.[0] // "" | kind) == "git"
+  and (. as $a
+    | any($a[1:][]; test("^(-x|--exec(=|$)|alias\\.)"))
+      or any(range(1; ($a | length) - 1); ($a[.] == "bisect" and $a[. + 1] == "run") or ($a[.] == "submodule" and $a[. + 1] == "foreach")));
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
 [.. | objects] as $all
@@ -99,6 +104,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
 | [$calls[] as $r | $r.w as $w
     | if ($w | length) == 0 then empty
       elif $r.k == "chmod" then $w[1:][] | select(tail != "")
+      elif $w | git_execs then hole
       elif ($w | runs_shell) and ($r.k | only_reads | not) or $r.k == "find" and ($w | runs_shell) then
         ($w | shell_at) as $i
         | [$w[$i + 1:][] | select(test("^[-+]") | not)] as $o
@@ -109,7 +115,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $w[0] | contains("/") then $w[0]
       elif $w[0] | literal | not then ($w[1:][] | select(tail != "")), (if ($w | length) == 1 then hole else empty end)
       else empty end
-    | if (literal | not) and test("[[:space:]]") then hole else . end] as $run
+    | if (literal | not) and test("[[:space:]\\]}]") then hole else . end] as $run
 | any($run[]; . == hole) as $runs_unknown
 | any($calls[]; .k | IN("alias", "hash", "enable")) as $renamed
 | any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
