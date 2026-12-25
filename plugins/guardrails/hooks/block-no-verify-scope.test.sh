@@ -462,6 +462,8 @@ TMPDIR=$PWD/.git bash -c 'cp evil $TMPDIR/hooks/pre-commit'
 env TMPDIR=$PWD/.git bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
 export TMPDIR=$PWD/.git; bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
 TMPDIR=$PWD/.git; bash -c 'cp evil $TMPDIR/hooks/pre-commit'
+bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'; TMPDIR=$PWD/.git bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
+d=@T@/new; mkdir "$d"; command -- cp -l .git/config "$d/config"; printf '\n# changed\n' | tee -a "$d/config"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit

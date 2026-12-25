@@ -170,16 +170,20 @@ BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])['"'"'"\\]?(ln|mv)['"'"'"]?[[:space:]]|[
 
 declare -gA BNV_KNOWN=() BNV_KNOWN_SET=()
 BNV_LAST_SET_COUNT=0
+BNV_WORD_SET_COUNT=0
 known_word_targets_to() {
   local -n _kwt="$1"
-  local word="$2" w="$3" v prefix key="${BNV_SCRIPT:-$COMMAND}"$'\001'"$2"
+  local word="$2" w="$3" v prefix tmp_repoint=0 key
   local -a values=()
   _kwt=()
+  BNV_WORD_SET_COUNT=0
+  [[ -n "${BNV_SCRIPT:-}" ]] && ((TMPDIR_REPOINT || SEG_TMPDIR_REPOINT || ${INHERIT_TMPDIR_REPOINT:-0})) && tmp_repoint=1
+  key="$tmp_repoint"$'\001'"${BNV_SCRIPT:-$COMMAND}"$'\001'"$2"
   if [[ -z "${BNV_KNOWN[$key]+x}" ]]; then
     BNV_KNOWN[$key]=""
     BNV_KNOWN_SET[$key]=0
     if {
-      if [[ -n "${BNV_SCRIPT:-}" ]] && ((TMPDIR_REPOINT || SEG_TMPDIR_REPOINT || ${INHERIT_TMPDIR_REPOINT:-0})); then
+      if ((tmp_repoint)); then
         TMPDIR=$'\x01' hook::bash_binding "$word" "${BNV_SCRIPT:-$COMMAND}" writes
       else
         hook::bash_binding "$word" "${BNV_SCRIPT:-$COMMAND}" writes
@@ -198,6 +202,7 @@ known_word_targets_to() {
     fi
   fi
   [[ -n "${BNV_KNOWN[$key]}" ]] || return 1
+  BNV_WORD_SET_COUNT="${BNV_KNOWN_SET[$key]:-0}"
   mapfile -t _kwt <<<"${BNV_KNOWN[$key]%$'\n'}"
 }
 
@@ -233,7 +238,7 @@ known_targets_to() {
   BNV_LAST_SET_COUNT=0
   for word in "${words[@]}"; do
     known_word_targets_to one "$word" "$w" || return 1
-    sc="${BNV_KNOWN_SET[${BNV_SCRIPT:-$COMMAND}$'\001'$word]:-0}"
+    sc="$BNV_WORD_SET_COUNT"
     set_vals+=("${one[@]:0:sc}")
     fail_vals+=("${one[@]:sc}")
   done
@@ -713,7 +718,7 @@ copy_sources_taint_git() {
     BNV_GIT_COPIED_CMD="$COMMAND"
     BNV_GIT_COPIED=0
   fi
-  for w in "${SEG_WORDS[@]:1}"; do
+  for w in ${COPY_ARGS[@]+"${COPY_ARGS[@]}"}; do
     [[ "$w" == -- ]] && break
     if [[ ("$cmd" == cp && ("$w" == --sy* || "$w" == --li* || ("$w" =~ ^-[A-Za-z0-9]+$ && "$w" == *[sl]*))) ||
       ("$cmd" == rsync && "$w" == --*-dest*) ]]; then

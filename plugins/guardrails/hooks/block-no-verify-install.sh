@@ -610,8 +610,11 @@ copy_family_check() {
       fi
     fi
   done
-  [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) && "${BNV_SCRIPT:-$COMMAND}" == *'$'* ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 0)) && source_scope &&
+  if [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) && "${BNV_SCRIPT:-$COMMAND}" == *'$'* ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 0)) && source_scope; then
+    # shellcheck disable=SC2034 # false-positive: read by copy_sources_taint_git in block-no-verify-scope.sh
+    local -a COPY_ARGS=("${args[@]}")
     copy_sources_taint_git "$cmd" "${blanket:+1}" "${ops[@]:0:${#ops[@]}-((${#ops[@]} > 1 && ${#tdir} == 0) ? 1 : 0)}"
+  fi
   return 0
 }
 
