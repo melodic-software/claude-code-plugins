@@ -3,6 +3,24 @@
 All notable changes to the `codebase-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.31] - 2026-12-25
+
+### Changed
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Refresh synced `plugin-reconfiguration.md` and reference links after retiring `docs/contracts/{plugin-option-naming,retired-conventions,prerequisites,hook-telemetry}/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The verification level link in the README is now a full GitHub URL, so it opens from an installed copy.
+
+### Fixed
+
+- `/codebase-health:audit --fix` edits no audited file. When the remediation skills are absent, it leaves the findings table to the user.
+
+- `/codebase-health:audit --fix` treats "get it sorted" in the request as the handoff to the fix skills, so it does not edit the audited files itself.
+
 ## [2.0.30] - 2026-12-24
 
 ### Changed

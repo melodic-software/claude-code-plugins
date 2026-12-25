@@ -16,7 +16,7 @@ sys.path.insert(
 
 import babysit_workflow_yaml as workflow_yaml
 
-CONFIG = ROOT / "docs/conventions/pr-pipeline.yaml"
+CONFIG = ROOT / "config/pr-pipeline.yaml"
 INPUTS = (
     "peak-merges-per-hour",
     "mean-minutes-in-flight",

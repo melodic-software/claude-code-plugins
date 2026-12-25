@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/attribution.yaml
+# test-scope: config/attribution.yaml
 # test-scope: plugins/*/.claude-plugin/plugin.json plugins/*/README.md
 set -uo pipefail
 

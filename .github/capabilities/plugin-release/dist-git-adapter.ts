@@ -116,10 +116,7 @@ const runGit = (
   };
 };
 
-const resolveRemoteTarget = (
-  remote: string,
-  options: DistGitAdapterOptions,
-): string => {
+const resolveRemoteTarget = (remote: string, options: DistGitAdapterOptions): string => {
   if (options.remoteUrl && options.remoteUrl.trim().length > 0) {
     return options.remoteUrl;
   }
@@ -208,7 +205,9 @@ const verifyDistAncestry = (check: DistAncestryCheck): void => {
     check.token,
   );
   if (fetchedHistory.status !== 0) {
-    throw new Error(`Failed to fetch dist history for ancestry verification: ${fetchedHistory.stderr}`);
+    throw new Error(
+      `Failed to fetch dist history for ancestry verification: ${fetchedHistory.stderr}`,
+    );
   }
   const verified = runGit(
     check.repoRoot,
@@ -272,7 +271,12 @@ export const createDistGitPublishPort = (options: DistGitAdapterOptions): GitPub
     getRemoteRefSha(remote: string, branch: string): string | null {
       const target = resolveRemoteTarget(remote, options);
       const refName = `refs/heads/${branch}`;
-      const res = runGit(repoRoot, ["ls-remote", "--heads", target, refName], authEnv, options.token);
+      const res = runGit(
+        repoRoot,
+        ["ls-remote", "--heads", target, refName],
+        authEnv,
+        options.token,
+      );
       if (res.status !== 0) {
         throw new Error(`git ls-remote failed for ${branch}: ${res.stderr}`);
       }
@@ -296,7 +300,13 @@ export const createDistGitPublishPort = (options: DistGitAdapterOptions): GitPub
       }
       if (commitOptions.parentSha !== null) {
         const target = resolveRemoteTarget("origin", options);
-        ensureParentCommitPresent(repoRoot, target, commitOptions.parentSha, authEnv, options.token);
+        ensureParentCommitPresent(
+          repoRoot,
+          target,
+          commitOptions.parentSha,
+          authEnv,
+          options.token,
+        );
       }
       const treeOid = writeDistTreeOid(repoRoot, absSourceDir, authEnv, options.token);
       const commitArgs = ["commit-tree", treeOid];
@@ -327,7 +337,10 @@ export const createDistGitPublishPort = (options: DistGitAdapterOptions): GitPub
         throw new Error(`Refusing push to non-dist branch "${pushOptions.branch}"`);
       }
       const expectedRefspec = `${pushOptions.commitSha}:refs/heads/dist`;
-      if (pushOptions.pushArgs[1] !== pushOptions.remote || pushOptions.pushArgs[2] !== expectedRefspec) {
+      if (
+        pushOptions.pushArgs[1] !== pushOptions.remote ||
+        pushOptions.pushArgs[2] !== expectedRefspec
+      ) {
         throw new Error("Push arguments do not match expected append-only dist refspec");
       }
       const target = resolveRemoteTarget(pushOptions.remote, options);

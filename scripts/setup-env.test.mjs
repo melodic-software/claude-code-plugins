@@ -14,6 +14,7 @@ import {
 import { devNull } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, test } from "node:test";
+
 import { tempDir } from "../lib/test-tmp.mjs";
 
 for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_CONFIG"]) {
@@ -91,16 +92,10 @@ beforeEach(() => {
   mkdirSync(join(root, ".github"));
   mkdirSync(stubs);
   writeFileSync(join(root, ".python-version"), "3.99\n");
-  writeFileSync(
-    join(root, ".github/requirements-ci.txt"),
-    "pytest==9.1.1 --hash=sha256:aa\n",
-  );
+  writeFileSync(join(root, ".github/requirements-ci.txt"), "pytest==9.1.1 --hash=sha256:aa\n");
   writeFileSync(join(root, "lefthook.yml"), "");
   writeFileSync(join(root, "package-lock.json"), '{"v":1}\n');
-  writeFileSync(
-    join(root, "scripts/ci-deps/package-lock.json"),
-    '{"v":2}\n',
-  );
+  writeFileSync(join(root, "scripts/ci-deps/package-lock.json"), '{"v":2}\n');
   stub(
     "python3.99",
     `if [ "$2" = -m ] && [ "$3" = venv ]; then
@@ -116,10 +111,7 @@ fi`,
 });
 
 function shellcheck(version, folder = stubs) {
-  writeExecutable(
-    join(folder, "shellcheck"),
-    `#!/usr/bin/env bash\necho "version: ${version}"\n`,
-  );
+  writeExecutable(join(folder, "shellcheck"), `#!/usr/bin/env bash\necho "version: ${version}"\n`);
 }
 
 const source = readFileSync(script, "utf8");
@@ -131,13 +123,7 @@ function release(version) {
   mkdirSync(src, { recursive: true });
   shellcheck(version, src);
   const tarball = join(dir, "release.tar.gz");
-  spawnSync("tar", [
-    "-czf",
-    tarball,
-    "-C",
-    join(dir, "release"),
-    `shellcheck-v${version}`,
-  ]);
+  spawnSync("tar", ["-czf", tarball, "-C", join(dir, "release"), `shellcheck-v${version}`]);
   stub("curl", `cp "${tarball}" "\${@: -1}"`);
 }
 
@@ -161,10 +147,7 @@ test("--node runs only the Node step, and skips a current install", () => {
     "npm ci --no-audit --no-fund --prefix .",
     "npm ci --no-audit --no-fund --prefix scripts/ci-deps",
   ]);
-  assert.match(
-    r.stdout,
-    /setup-env: installed \.\/package-lock\.json into \.\/node_modules/,
-  );
+  assert.match(r.stdout, /setup-env: installed \.\/package-lock\.json into \.\/node_modules/);
   assert.deepEqual(run(["--node"]).calls, []);
 });
 
@@ -239,15 +222,9 @@ test("an unknown argument is a usage error", () => {
 
 test("a changed requirements file rebuilds the venv", () => {
   run();
-  writeFileSync(
-    join(root, ".github/requirements-ci.txt"),
-    "pytest==9.1.2 --hash=sha256:bb\n",
-  );
+  writeFileSync(join(root, ".github/requirements-ci.txt"), "pytest==9.1.2 --hash=sha256:bb\n");
   const r = run();
-  assert.deepEqual(r.calls, [
-    `python3.99 -I -m venv --clear ${root}/.work/venv`,
-    PIP_INSTALL,
-  ]);
+  assert.deepEqual(r.calls, [`python3.99 -I -m venv --clear ${root}/.work/venv`, PIP_INSTALL]);
 });
 
 test("SETUP_ENV_VENV places the venv", () => {
@@ -266,10 +243,7 @@ printf '#!/usr/bin/env bash\\necho "venv-python $*" >>"${log}"\\n' >"\${@: -1}/b
 chmod +x "\${@: -1}/bin/python"`,
   );
   const r = run([], { PATH: restrictedPath(HOST_TOOLS) });
-  assert.equal(
-    r.calls[0],
-    `uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`,
-  );
+  assert.equal(r.calls[0], `uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`);
   assert.equal(r.calls[1], PIP_INSTALL);
 });
 
@@ -308,11 +282,9 @@ test("an older shellcheck on PATH gets the pinned release in the venv's bin", ()
     ),
     r.calls.join("\n"),
   );
-  const installed = spawnSync(
-    join(root, ".work/venv/bin/shellcheck"),
-    ["--version"],
-    { encoding: "utf8" },
-  );
+  const installed = spawnSync(join(root, ".work/venv/bin/shellcheck"), ["--version"], {
+    encoding: "utf8",
+  });
   assert.equal(installed.stdout.trim(), `version: ${pinnedVersion}`);
   assert.ok(!run().calls.some((c) => c.startsWith("curl ")));
 });
@@ -380,33 +352,21 @@ fi
       LD_LIBRARY_PATH: ldLibraryPath,
     });
     assert.equal(r.status, 0, r.stderr);
-    assert.equal(
-      readFileSync(envFile, "utf8").trim(),
-      `LD_LIBRARY_PATH=${wantLib}`,
-    );
+    assert.equal(readFileSync(envFile, "utf8").trim(), `LD_LIBRARY_PATH=${wantLib}`);
     return r;
   };
   const assertRecordedLib = () =>
-    assert.equal(
-      readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(),
-      wantLib,
-    );
+    assert.equal(readFileSync(join(root, ".work/venv/.ld-library-path"), "utf8").trim(), wantLib);
 
   const r = runCached();
   const nonUname = r.calls.filter((c) => !c.startsWith("uname "));
-  assert.equal(
-    nonUname[0],
-    `tc-3.99.10 -I -m venv --clear ${root}/.work/venv`,
-  );
+  assert.equal(nonUname[0], `tc-3.99.10 -I -m venv --clear ${root}/.work/venv`);
   assert.equal(nonUname[1], PIP_INSTALL);
   assertRecordedLib();
 
   assert.deepEqual(runCached().calls, []);
 
-  writeFileSync(
-    join(root, ".github/requirements-ci.txt"),
-    "pytest==9.1.2 --hash=sha256:bb\n",
-  );
+  writeFileSync(join(root, ".github/requirements-ci.txt"), "pytest==9.1.2 --hash=sha256:bb\n");
   runCached();
   assertRecordedLib();
 
@@ -434,10 +394,7 @@ chmod +x "\${@: -1}/bin/python"
     HOME: home,
   });
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(
-    r.calls[0],
-    `home-uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`,
-  );
+  assert.equal(r.calls[0], `home-uv venv --quiet --seed --clear --python 3.99 ${root}/.work/venv`);
 });
 
 const HOOKS = ["pre-commit", "commit-msg", "pre-push"];
@@ -518,7 +475,21 @@ test("a failed lefthook install is reported with the missing hooks and does not 
 test("a linked worktree uses the git hooks of its main clone", () => {
   const main = join(dir, "main");
   git("init", "-q", main);
-  git("-C", main, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", "commit", "-q", "--allow-empty", "-m", "base");
+  git(
+    "-C",
+    main,
+    "-c",
+    "user.name=t",
+    "-c",
+    "user.email=t@example.invalid",
+    "-c",
+    "commit.gpgsign=false",
+    "commit",
+    "-q",
+    "--allow-empty",
+    "-m",
+    "base",
+  );
   for (const hook of HOOKS) writeExecutable(join(main, ".git/hooks", hook), "");
   const files = join(dir, "files");
   renameSync(root, files);

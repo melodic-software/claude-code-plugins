@@ -19,7 +19,10 @@ ejections_on_head() {
 }
 
 run_breaker() {
-  local cfg="${PIPELINE_CONFIG_FILE:-docs/conventions/pr-pipeline.yaml}"
+  local cfg="${PIPELINE_CONFIG_FILE:-config/pr-pipeline.yaml}"
+  if [[ ! -r $cfg && -z "${PIPELINE_CONFIG_FILE:-}" && -r docs/conventions/pr-pipeline.yaml ]]; then
+    cfg="docs/conventions/pr-pipeline.yaml"
+  fi
   if [[ ! -r $cfg ]]; then
     cfg=""
   fi

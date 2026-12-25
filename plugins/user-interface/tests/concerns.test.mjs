@@ -3,12 +3,17 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { checkConcerns } from "../scripts/lib/concerns-validate.mjs";
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..");
 const read = (p) => JSON.parse(readFileSync(join(PLUGIN, p), "utf8"));
 const table = read("reference/concerns.json");
-const opts = { pluginRoot: PLUGIN, schema: read("reference/concerns.schema.json"), routing: read("reference/routing.json") };
+const opts = {
+  pluginRoot: PLUGIN,
+  schema: read("reference/concerns.schema.json"),
+  routing: read("reference/routing.json"),
+};
 const check = (t) => checkConcerns(t, opts);
 const withRow = (edit) => {
   const t = structuredClone(table);
@@ -22,12 +27,15 @@ test("concerns.json validates", () => {
 
 test("the motion row reads the four animation spokes and both animation routing concerns", () => {
   const motion = table.concerns.find((c) => c.id === "motion");
-  assert.deepEqual(motion.spokes.map((s) => s.path), [
-    "reference/animation/catalog.md",
-    "reference/animation/behaviors.md",
-    "reference/animation/gestures.md",
-    "reference/animation/performance.md",
-  ]);
+  assert.deepEqual(
+    motion.spokes.map((s) => s.path),
+    [
+      "reference/animation/catalog.md",
+      "reference/animation/behaviors.md",
+      "reference/animation/gestures.md",
+      "reference/animation/performance.md",
+    ],
+  );
   assert.deepEqual(motion.routing_concerns, ["animation-authoring", "animation-audit"]);
   assert.deepEqual(motion.audit, { order: 6, procedure: "skills/audit/reference/motion.md" });
 });
@@ -39,12 +47,16 @@ test("an audit takes the concerns that can shut a user out first", () => {
 
 test("a missing spoke file is rejected", () => {
   const errors = check(withRow((c) => (c.spokes[0].path = "reference/animation/no-such-spoke.md")));
-  assert.deepEqual(errors, ["$.concerns[0].spokes[0].path: no file reference/animation/no-such-spoke.md"]);
+  assert.deepEqual(errors, [
+    "$.concerns[0].spokes[0].path: no file reference/animation/no-such-spoke.md",
+  ]);
 });
 
 test("a spoke path that leaves the plugin root is rejected", () => {
   const path = "reference/../../user-experience/reference/flows-ia.md";
-  assert.deepEqual(check(withRow((c) => (c.spokes[0].path = path))), [`$.concerns[0].spokes[0].path: ${path} leaves the plugin root`]);
+  assert.deepEqual(check(withRow((c) => (c.spokes[0].path = path))), [
+    `$.concerns[0].spokes[0].path: ${path} leaves the plugin root`,
+  ]);
 });
 
 test("a missing recipe or procedure file is rejected", () => {
@@ -62,12 +74,16 @@ test("a missing recipe or procedure file is rejected", () => {
 
 test("a null procedure is accepted and a non-string one rejected", () => {
   assert.deepEqual(check(withRow((c) => (c.audit.procedure = null))), []);
-  assert.deepEqual(check(withRow((c) => (c.audit.procedure = 7))), ["$.concerns[0].audit.procedure: must be null or a path"]);
+  assert.deepEqual(check(withRow((c) => (c.audit.procedure = 7))), [
+    "$.concerns[0].audit.procedure: must be null or a path",
+  ]);
 });
 
 test("an unknown routing concern is rejected", () => {
   const errors = check(withRow((c) => c.routing_concerns.push("no-such-concern")));
-  assert.deepEqual(errors, ["$.concerns[0].routing_concerns[2]: no routing.json concern no-such-concern"]);
+  assert.deepEqual(errors, [
+    "$.concerns[0].routing_concerns[2]: no routing.json concern no-such-concern",
+  ]);
 });
 
 test("a duplicate id is rejected", () => {
@@ -76,13 +92,25 @@ test("a duplicate id is rejected", () => {
 });
 
 test("an audit.order another row already holds is rejected", () => {
-  const errors = check(withRow((c, t) => t.concerns.push({ ...structuredClone(c), id: "motion-copy" })));
-  assert.deepEqual(errors, [`$.concerns[${table.concerns.length}].audit.order: duplicate order ${table.concerns[0].audit.order}, also motion`]);
+  const errors = check(
+    withRow((c, t) => t.concerns.push({ ...structuredClone(c), id: "motion-copy" })),
+  );
+  assert.deepEqual(errors, [
+    `$.concerns[${table.concerns.length}].audit.order: duplicate order ${table.concerns[0].audit.order}, also motion`,
+  ]);
 });
 
 test("rows with distinct audit.order values are accepted", () => {
   const free = Math.max(...table.concerns.map((r) => r.audit.order)) + 1;
-  const errors = check(withRow((c, t) => t.concerns.push({ ...structuredClone(c), id: "motion-copy", audit: { ...c.audit, order: free } })));
+  const errors = check(
+    withRow((c, t) =>
+      t.concerns.push({
+        ...structuredClone(c),
+        id: "motion-copy",
+        audit: { ...c.audit, order: free },
+      }),
+    ),
+  );
   assert.deepEqual(errors, []);
 });
 

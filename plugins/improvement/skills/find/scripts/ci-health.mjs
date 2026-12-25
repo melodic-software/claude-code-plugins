@@ -76,7 +76,11 @@ function formatUtcDate(date) {
   return date.toISOString().slice(0, 10);
 }
 
-export function buildDateWindows(nowMs, windowDays = DEFAULT_WINDOW_DAYS, bucketDays = DEFAULT_BUCKET_DAYS) {
+export function buildDateWindows(
+  nowMs,
+  windowDays = DEFAULT_WINDOW_DAYS,
+  bucketDays = DEFAULT_BUCKET_DAYS,
+) {
   const end = new Date(nowMs);
   end.setUTCHours(0, 0, 0, 0);
   const start = new Date(end.getTime() - (windowDays - 1) * 86400 * 1000);
@@ -226,7 +230,11 @@ export function analyzeWorkflowStatic(relPath, content, { repoHasDocs, repoHasLo
       blockLines.push({ line: j + 1, text: sub });
     }
 
-    if (actionName === "actions/cache" || actionName === "actions/cache/restore" || actionName === "actions/cache/save") {
+    if (
+      actionName === "actions/cache" ||
+      actionName === "actions/cache/restore" ||
+      actionName === "actions/cache/save"
+    ) {
       hasAnyCacheStep = true;
       let keyVal = null;
       let keyLine = idx + 1;
@@ -336,7 +344,9 @@ export function evaluateRunHistory(windowResults) {
       ? `${windowResults[0].start}..${windowResults[windowResults.length - 1].end}`
       : "";
 
-  const failures = completedRuns.filter((r) => r.conclusion === "failure" || r.conclusion === "timed_out");
+  const failures = completedRuns.filter(
+    (r) => r.conclusion === "failure" || r.conclusion === "timed_out",
+  );
   const failureRatio = failures.length / totalCompleted;
 
   const byPushWorkflowSha = new Map();
@@ -398,7 +408,9 @@ export function evaluateRunHistory(windowResults) {
           completed_runs: totalCompleted,
           failed_runs: failures.length,
           failure_ratio: Number(failureRatio.toFixed(4)),
-          per_workflow: Object.fromEntries([...perWorkflow.entries()].sort((a, b) => cmp(a[0], b[0]))),
+          per_workflow: Object.fromEntries(
+            [...perWorkflow.entries()].sort((a, b) => cmp(a[0], b[0])),
+          ),
         },
         size_hint: "M",
         human_gated: false,
@@ -434,7 +446,8 @@ export function evaluateRunHistory(windowResults) {
     const first = windowMedians[0];
     const last = windowMedians[windowMedians.length - 1];
     const deltaSec = last.medianSec - first.medianSec;
-    const ratio = first.medianSec > 0 ? last.medianSec / first.medianSec : last.medianSec > 0 ? Infinity : 1;
+    const ratio =
+      first.medianSec > 0 ? last.medianSec / first.medianSec : last.medianSec > 0 ? Infinity : 1;
     if (deltaSec >= 30 && ratio >= 1.25) {
       candidates.push(
         makeCandidate({
@@ -493,21 +506,33 @@ async function fetchRunsPage(owner, repoName, w, page, runCmd) {
   const endpoint = `repos/${owner}/${repoName}/actions/runs?created=${w.range}&exclude_pull_requests=true&per_page=${PAGE_SIZE}&page=${page}`;
   const where = `window ${w.range} page ${page}`;
   let res = await runCmd("gh", ["api", endpoint]);
-  if (res.status && !/\bHTTP 4\d\d\b/.test(res.stderr ?? "")) res = await runCmd("gh", ["api", endpoint]);
+  if (res.status && !/\bHTTP 4\d\d\b/.test(res.stderr ?? ""))
+    res = await runCmd("gh", ["api", endpoint]);
   if (res.error || res.status !== 0) {
-    const detail = (res.stderr || res.error?.message || `exit ${res.status}`).trim().split(/\r?\n/)[0];
-    return { gap: makeGap("forge-query-failed", "github-actions", `gh api failed for ${where}: ${detail}`) };
+    const detail = (res.stderr || res.error?.message || `exit ${res.status}`)
+      .trim()
+      .split(/\r?\n/)[0];
+    return {
+      gap: makeGap("forge-query-failed", "github-actions", `gh api failed for ${where}: ${detail}`),
+    };
   }
   let payload;
   try {
     payload = JSON.parse(res.stdout);
   } catch (err) {
     return {
-      gap: makeGap("forge-query-failed", "github-actions", `invalid JSON from gh api for ${where}: ${err.message}`),
+      gap: makeGap(
+        "forge-query-failed",
+        "github-actions",
+        `invalid JSON from gh api for ${where}: ${err.message}`,
+      ),
     };
   }
   const batch = Array.isArray(payload.workflow_runs) ? payload.workflow_runs : [];
-  return { batch, totalCount: Number.isFinite(payload.total_count) ? payload.total_count : batch.length };
+  return {
+    batch,
+    totalCount: Number.isFinite(payload.total_count) ? payload.total_count : batch.length,
+  };
 }
 
 async function queryGitHubRuns(owner, repoName, windows, runCmd) {
@@ -524,7 +549,9 @@ async function queryGitHubRuns(owner, repoName, windows, runCmd) {
       fetched[i][page - 1] = await fetchRunsPage(owner, repoName, w, page, runCmd);
     }
   };
-  await Promise.all(Array.from({ length: Math.min(MAX_CONCURRENT_REQUESTS, requests.length) }, worker));
+  await Promise.all(
+    Array.from({ length: Math.min(MAX_CONCURRENT_REQUESTS, requests.length) }, worker),
+  );
 
   for (const [i, w] of windows.entries()) {
     const runs = [];
@@ -663,11 +690,19 @@ export async function runCiHealth(opts, { runCmd = runReadOnlyCmdAsync } = {}) {
 
   if (!remoteInfo.isGitRepo) {
     gaps.push(
-      makeGap("not-a-repository", "git remote", "target is not a git repository; GitHub Actions run history skipped"),
+      makeGap(
+        "not-a-repository",
+        "git remote",
+        "target is not a git repository; GitHub Actions run history skipped",
+      ),
     );
   } else if (!remoteInfo.parsed) {
     gaps.push(
-      makeGap("remote-missing", "git remote", "no parseable git remote URL found; GitHub Actions run history skipped"),
+      makeGap(
+        "remote-missing",
+        "git remote",
+        "no parseable git remote URL found; GitHub Actions run history skipped",
+      ),
     );
   } else if (!remoteInfo.isGitHub) {
     gaps.push(
@@ -685,18 +720,31 @@ export async function runCiHealth(opts, { runCmd = runReadOnlyCmdAsync } = {}) {
     const ghVer = await runCmd("gh", ["--version"]);
     if (ghVer.error || ghVer.status !== 0) {
       gaps.push(
-        makeGap("tool-missing", "gh", "gh CLI not found on PATH; GitHub Actions run history unavailable"),
+        makeGap(
+          "tool-missing",
+          "gh",
+          "gh CLI not found on PATH; GitHub Actions run history unavailable",
+        ),
       );
     } else {
       const ghAuth = await runCmd("gh", ["auth", "status"]);
       if (ghAuth.error || ghAuth.status !== 0) {
         gaps.push(
-          makeGap("auth-missing", "gh", "gh CLI is not authenticated; GitHub Actions run history unavailable"),
+          makeGap(
+            "auth-missing",
+            "gh",
+            "gh CLI is not authenticated; GitHub Actions run history unavailable",
+          ),
         );
       } else {
         const nowMs = opts.now ?? Date.now();
         const windows = buildDateWindows(nowMs, opts.windowDays, opts.bucketDays);
-        const query = await queryGitHubRuns(remoteInfo.parsed.owner, remoteInfo.parsed.repoName, windows, runCmd);
+        const query = await queryGitHubRuns(
+          remoteInfo.parsed.owner,
+          remoteInfo.parsed.repoName,
+          windows,
+          runCmd,
+        );
         gaps.push(...query.gaps);
         if (query.ok) {
           ranAnyCheck = true;
@@ -728,5 +776,9 @@ export async function runCiHealth(opts, { runCmd = runReadOnlyCmdAsync } = {}) {
 }
 
 if (isMainModule(import.meta.url)) {
-  process.exitCode = await runStage1Cli(process.argv.slice(2), { parseArgs, usage, run: runCiHealth });
+  process.exitCode = await runStage1Cli(process.argv.slice(2), {
+    parseArgs,
+    usage,
+    run: runCiHealth,
+  });
 }

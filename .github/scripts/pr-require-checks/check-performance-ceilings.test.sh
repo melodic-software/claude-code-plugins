@@ -57,10 +57,10 @@ fi
   PATH="$TMP/bin:$PATH" FAIL_RATCHET=1 bash "$SCRIPT" >/dev/null 2>&1
 )
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "fails when ratchet check fails"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "fails when ratchet check fails" "rc=$rc"
+else
+  ok "fails when ratchet check fails"
 fi
 
 rm "$TMP/bin/python3"

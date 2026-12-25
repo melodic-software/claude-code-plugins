@@ -20,6 +20,7 @@ CLAUDE.local.md
 !/.npmrc
 !/plugins/knowledge/skills/*/extraction/.npmrc
 docs/conventions/**/*.local.*
+config/**/*.local.*
 
 artifacts/
 

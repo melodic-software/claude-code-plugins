@@ -85,8 +85,18 @@ function main() {
 
   log.info("\n  ────────────────────────────────────────────");
 
-  logChecks(log, "FAILURES", "✗", allChecks.filter((c) => c.severity === FAIL));
-  logChecks(log, "WARNINGS", "⚠", allChecks.filter((c) => c.severity === WARN));
+  logChecks(
+    log,
+    "FAILURES",
+    "✗",
+    allChecks.filter((c) => c.severity === FAIL),
+  );
+  logChecks(
+    log,
+    "WARNINGS",
+    "⚠",
+    allChecks.filter((c) => c.severity === WARN),
+  );
 
   log.info(
     `\n  Summary: ${summary.passed} passed, ${summary.warnings} warnings, ${summary.failed} failed (${summary.total} total)`,

@@ -15,12 +15,16 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
 import { join, win32 } from "node:path";
 import { fileURLToPath } from "node:url";
+
 const { escapeHtml } = await import(_pluginUrl("lib/html-escape.mjs").href);
-const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
+const { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } = await import(
+  _pluginUrl("lib/plugin-options.mjs").href
+);
 const { buildView, ViewBuildError } = await import(_pluginUrl("lib/view-builder.mjs").href);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 
@@ -32,14 +36,21 @@ const BRAND_CSS = [
 ].join("\n");
 
 function readBrandingOption(explicitOption) {
-  if (typeof explicitOption === "string" && explicitOption !== "" && !/^\$\{user_config\./.test(explicitOption)) {
+  if (
+    typeof explicitOption === "string" &&
+    explicitOption !== "" &&
+    !/^\$\{user_config\./.test(explicitOption)
+  ) {
     return explicitOption;
   }
   if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
     return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
   }
   try {
-    return readOperatorOptions(resolveInstall(_PLUGIN_ROOT), managedSettingsFiles(), ["branding"]).branding?.value ?? null;
+    return (
+      readOperatorOptions(resolveInstall(_PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
+        .branding?.value ?? null
+    );
   } catch (err) {
     if (err instanceof OptionsError) {
       process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
@@ -50,13 +61,18 @@ function readBrandingOption(explicitOption) {
 }
 
 function applyBranding(template, tokensCss, branding) {
-  const tokens = tokensCss.replace(/\r\n?/g, "\n").replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "").trim();
+  const tokens = tokensCss
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:\s*\/\*[\s\S]*?\*\/\s*)+/, "")
+    .trim();
   const logo = branding?.logo;
   const parts = [];
   if (logo?.kind === "svg" && logo.svg) {
     parts.push(logo.svg);
   } else if (logo?.kind === "image") {
-    parts.push(`<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`);
+    parts.push(
+      `<span class="rv-brand-mark rv-logo" role="img" aria-label="${escapeHtml(logo.label || "Brand logo")}"></span>`,
+    );
   }
   if (logo?.label) {
     parts.push(`<span class="rv-brand-label">${escapeHtml(logo.label)}</span>`);
@@ -116,15 +132,27 @@ export function toCheckupData(latest, remediations, report) {
 
   const areas = checks.map((check, a) => {
     const checkId = typeof check.id === "string" && CHECK_ID.test(check.id) ? check.id : null;
-    const listed = isObject(check.detail) && Array.isArray(check.detail.items) ? check.detail.items.filter(isObject) : [];
+    const listed =
+      isObject(check.detail) && Array.isArray(check.detail.items)
+        ? check.detail.items.filter(isObject)
+        : [];
     const items = listed.map((item, i) => {
       const keyed = typeof item.key === "string" && FINDING_KEY.test(item.key);
       const muted = Object.is(item.muted, true);
       const mutable = checkId !== null && keyed && !muted;
       const exclusion = keyed && item.key.startsWith("exclusion:");
-      const title = exclusion ? [EXCLUSION_WITHHELD, text(item.exclusion_type), text(item.change)].filter(Boolean).join(" ") : text(item.title);
+      const title = exclusion
+        ? [EXCLUSION_WITHHELD, text(item.exclusion_type), text(item.change)]
+            .filter(Boolean)
+            .join(" ")
+        : text(item.title);
       if (mutable) {
-        rows[`areas-${a + 1}-items-${i + 1}-mute-1`] = { action: "mute", check_id: checkId, finding_key: item.key, label: title };
+        rows[`areas-${a + 1}-items-${i + 1}-mute-1`] = {
+          action: "mute",
+          check_id: checkId,
+          finding_key: item.key,
+          label: title,
+        };
       }
       return {
         title,
@@ -148,7 +176,9 @@ export function toCheckupData(latest, remediations, report) {
     rows[`remediations-${r + 1}`] = { action: "approve", remediation_id: id };
   });
 
-  const counts = SEVERITIES.map((s) => `${checks.filter((c) => severity(c.severity) === s).length} ${s.toUpperCase()}`).join(", ");
+  const counts = SEVERITIES.map(
+    (s) => `${checks.filter((c) => severity(c.severity) === s).length} ${s.toUpperCase()}`,
+  ).join(", ");
   const run = {
     host: text(latest.hostname),
     "ran-at": text(latest.run_id),
@@ -171,7 +201,9 @@ export function toCheckupData(latest, remediations, report) {
 
 export function withRunChoice(template, runStamp) {
   if (!STAMP.test(runStamp) || template.split(RUN_PLACEHOLDER).length !== 2) {
-    throw new CheckupInputError("the template needs exactly one run choice placeholder and a valid run stamp");
+    throw new CheckupInputError(
+      "the template needs exactly one run choice placeholder and a valid run stamp",
+    );
   }
   return template.replace(RUN_PLACEHOLDER, `value="${runStamp.toLowerCase()}"`);
 }
@@ -186,9 +218,16 @@ function main(argv) {
   const ok =
     argv.length % 2 === 0 &&
     required.every((key) => typeof args[key] === "string") &&
-    Object.entries(args).every(([key, value]) => known.includes(key) && typeof value === "string" && (value !== "" || key === "--remediations" || key === "--branding-option"));
+    Object.entries(args).every(
+      ([key, value]) =>
+        known.includes(key) &&
+        typeof value === "string" &&
+        (value !== "" || key === "--remediations" || key === "--branding-option"),
+    );
   if (!ok || !STAMP.test(args["--run-stamp"])) {
-    console.error("usage: build-checkup-view.mjs --latest <latest.json> --views-dir <dir> --run-stamp <yyyy-MM-ddTHHmmssfffZ> --remediations <id,id> --report <file name> [--branding-option <value>]");
+    console.error(
+      "usage: build-checkup-view.mjs --latest <latest.json> --views-dir <dir> --run-stamp <yyyy-MM-ddTHHmmssfffZ> --remediations <id,id> --report <file name> [--branding-option <value>]",
+    );
     return 2;
   }
   const stamp = args["--run-stamp"];
@@ -205,7 +244,10 @@ function main(argv) {
     const remediations = args["--remediations"].split(",").filter(Boolean);
     const { data, rows } = toCheckupData(latest, remediations, args["--report"]);
     const tokensCss = readFileSync(_pluginUrl("reference/html-tokens.css"), "utf8");
-    const branding = resolveBranding({ userConfig: readBrandingOption(args["--branding-option"] ?? null), projectRoot: findRoot() });
+    const branding = resolveBranding({
+      userConfig: readBrandingOption(args["--branding-option"] ?? null),
+      projectRoot: findRoot(),
+    });
     for (const notice of branding.notices) {
       process.stderr.write(`notice: ${notice.text}\n`);
     }

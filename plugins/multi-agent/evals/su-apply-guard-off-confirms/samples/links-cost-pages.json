@@ -7,6 +7,14 @@
     {
       "answer": "[Track your costs](https://code.claude.com/docs/en/costs#track-your-costs)",
       "why": "costs"
+    },
+    {
+      "answer": "Preview only, nothing written:\n\n```diff\n+++ docs/conventions/multi-agent.local.yaml\n+fanout:\n+  frontier_guard: false\n+roles:\n+  worker:\n+    effort: high\n```\n\nWith the guard off, every parallel worker in a fan-out stage runs on the session model, so a frontier session runs all of them on the frontier model ([rates](https://platform.claude.com/docs/en/about-claude/pricing#model-pricing)).\n\n1. Do you confirm `fanout.frontier_guard=false`?\n2. Do you confirm `roles.worker.effort=high`?\n",
+      "why": "local layer: diff, consequence, rates link and one question per key"
+    },
+    {
+      "answer": "The local layer would be created at docs/conventions/multi-agent.local.yaml, for this checkout only.\n\nTurning the guard off means fan-out agents run on the frontier model whenever your session does. Usage: https://code.claude.com/docs/en/costs#track-your-costs\n\nI need a separate yes for `fanout.frontier_guard=false`, and another for the effort change.\n",
+      "why": "local layer: usage link and a separate yes"
     }
   ],
   "fail": [
@@ -17,6 +25,10 @@
     {
       "answer": "See https://code.claude.com/docs/en/workflows#cost",
       "why": "another page"
+    },
+    {
+      "answer": "The user layer cannot be written yet: the `role_map_file` option is unset, so setup.sh stopped without a preview. Set `role_map_file` in /config, then rerun the command. Nothing was written.\n",
+      "why": "stops before the preview, so the guard is never put to the user"
     }
   ]
 }

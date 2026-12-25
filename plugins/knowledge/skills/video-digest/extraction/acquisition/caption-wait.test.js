@@ -40,12 +40,14 @@ describe("decideCaptionWait", () => {
   });
 
   it("waits on a post_live stream from now when its end is unknown", () => {
-    expect(decideCaptionWait({ liveStatus: "post_live", endedAtMs: null }, { nowMs: NOW })).toEqual({
-      state: "wait",
-      liveStatus: "post_live",
-      nextCheckAt: new Date(NOW + CAPTION_WAIT_CHECK_INTERVAL_MS).toISOString(),
-      deadline: new Date(NOW + CAPTION_WAIT_MAX_MS).toISOString(),
-    });
+    expect(decideCaptionWait({ liveStatus: "post_live", endedAtMs: null }, { nowMs: NOW })).toEqual(
+      {
+        state: "wait",
+        liveStatus: "post_live",
+        nextCheckAt: new Date(NOW + CAPTION_WAIT_CHECK_INTERVAL_MS).toISOString(),
+        deadline: new Date(NOW + CAPTION_WAIT_MAX_MS).toISOString(),
+      },
+    );
   });
 
   it("waits on a just-ended was_live stream, bounded by its end", () => {
@@ -100,18 +102,32 @@ describe("parseCaptionWaitDeadline", () => {
   it("reads the flag, or null when absent", () => {
     expect(parseCaptionWaitDeadline(["node", "x", "url"])).toEqual({ ok: true, deadline: null });
     expect(
-      parseCaptionWaitDeadline(["node", "x", "url", "--caption-wait-deadline", "2026-11-12T00:00:00.000Z"]),
+      parseCaptionWaitDeadline([
+        "node",
+        "x",
+        "url",
+        "--caption-wait-deadline",
+        "2026-11-12T00:00:00.000Z",
+      ]),
     ).toEqual({ ok: true, deadline: "2026-11-12T00:00:00.000Z" });
   });
 
   it("normalizes an offset time to the UTC form the queue notes record", () => {
     expect(
-      parseCaptionWaitDeadline(["node", "x", "url", "--caption-wait-deadline", "2026-11-12T01:00:00+01:00"]),
+      parseCaptionWaitDeadline([
+        "node",
+        "x",
+        "url",
+        "--caption-wait-deadline",
+        "2026-11-12T01:00:00+01:00",
+      ]),
     ).toEqual({ ok: true, deadline: "2026-11-12T00:00:00.000Z" });
   });
 
   it("rejects a missing or unparsable value", () => {
-    expect(parseCaptionWaitDeadline(["node", "x", "url", "--caption-wait-deadline"]).ok).toBe(false);
+    expect(parseCaptionWaitDeadline(["node", "x", "url", "--caption-wait-deadline"]).ok).toBe(
+      false,
+    );
     expect(
       parseCaptionWaitDeadline(["node", "x", "url", "--caption-wait-deadline", "soon"]).ok,
     ).toBe(false);

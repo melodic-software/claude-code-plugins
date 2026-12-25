@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/code-metrics/scripts/collectors/*.py plugins/code-metrics/scripts/fixtures/* plugins/code-metrics/scripts/yaml_subset.py plugins/code-metrics/scripts/entity_free_xml.py
-# test-scope: automation.json docs/conventions/code-metrics.yaml scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
+# test-scope: automation.json config/code-metrics.yaml scripts/cross-plugin-source-registry.txt # runs from the repo root, so the config resolver reads its languages
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 

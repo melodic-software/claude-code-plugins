@@ -60,7 +60,8 @@ function buildContext(root, files, base) {
     pluginFiles: files,
     pluginFileSet: new Set(files),
     retirementManifests: files.filter(
-      (f) => relative(pluginRoot, f).split(sep).length === 2 && f.endsWith(`${sep}retirements.yaml`),
+      (f) =>
+        relative(pluginRoot, f).split(sep).length === 2 && f.endsWith(`${sep}retirements.yaml`),
     ),
     read: (p) => {
       if (!cache.has(p)) cache.set(p, readFileSync(p, "utf8"));
@@ -174,7 +175,9 @@ describe("checkRetirements", () => {
       };
       const badRes = checkRetirements(buildContext(root, files, mutatedBase));
       assert.ok(badRes.failures.some((m) => m.includes('"path" changed since origin/main')));
-      assert.ok(badRes.failures.some((m) => m.includes('record "demo-r002" was present at origin/main')));
+      assert.ok(
+        badRes.failures.some((m) => m.includes('record "demo-r002" was present at origin/main')),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -185,8 +188,12 @@ describe("checkRetirements", () => {
     try {
       const orphan = write("plugins/other/lib/check-retirements.sh", "#!/usr/bin/env bash\n");
       const res = checkRetirements(buildContext(root, [...files, orphan]));
-      assert.ok(res.failures.some((m) => m.includes('no eval covers retirement record "demo-r001"')));
-      assert.ok(res.failures.some((m) => m.includes("carried but the plugin ships no retirements.yaml")));
+      assert.ok(
+        res.failures.some((m) => m.includes('no eval covers retirement record "demo-r001"')),
+      );
+      assert.ok(
+        res.failures.some((m) => m.includes("carried but the plugin ships no retirements.yaml")),
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
@@ -271,7 +278,10 @@ describe("checkRetirements", () => {
     };
     try {
       write("lib/check-retirements.sh", "#!/usr/bin/env bash\necho canonical\n");
-      write("scripts/plugin-bundles.d/a-contracts.txt", "docs/contracts/x.md plugins/other/ref/x.md\n");
+      write(
+        "scripts/plugin-bundles.d/a-contracts.txt",
+        "docs/contracts/x.md plugins/other/ref/x.md\n",
+      );
       write(
         "scripts/plugin-bundles.d/b-shell.txt",
         "lib/check-retirements.sh plugins/demo/lib/check-retirements.sh\n",

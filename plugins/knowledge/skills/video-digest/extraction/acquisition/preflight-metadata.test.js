@@ -190,7 +190,9 @@ describe("preflightVideo", () => {
 
   it("caps a long title before escaping it, so the cap never leaves a dangling backslash", async () => {
     const title = `${"x".repeat(58)}|tail`;
-    const stdout = ["7zZy1QTvokM", title, "Austin Marchese", "@austin.marchese"].join(PREFLIGHT_FIELD_SEP);
+    const stdout = ["7zZy1QTvokM", title, "Austin Marchese", "@austin.marchese"].join(
+      PREFLIGHT_FIELD_SEP,
+    );
     const spawn = () => Promise.resolve(spawnResult({ success: true, code: 0, stdout }));
     const result = await preflightVideo(DRIVER_WATCH_URL, { spawn, env });
     expect(result.displayTitle).toBe(`${"x".repeat(58)}\\|…`);

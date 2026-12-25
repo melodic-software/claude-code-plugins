@@ -57,7 +57,7 @@ The item-side comment alone is never sufficient; stopping after step 1 leaves th
 When the comment cannot be posted, change no labels: the item keeps its raw marker and the next sweep retries it. Only a work-loop launch prompt that explicitly opts the sweep into writing `provenance: untrusted` or the autonomous-eligible role label lifts this default, and then the rules above apply. A launch prompt that grants triage mutations in general is not that opt-in.
 
 **Issue dimensions (hard, when configured).** When the repository's
-`docs/conventions/pr-pipeline.yaml` (read at `--config-ref` when given, the way "Triage settings"
+`config/pr-pipeline.yaml` (or `docs/conventions/pr-pipeline.yaml`, read at `--config-ref` when given, the way "Triage settings"
 reads) has `models.issue-dimensions`, every outcome that would apply the autonomous-eligible role
 label first assesses the item on each dimension that block's `fields` names, choosing one key of
 that dimension's table in the same block, never a name from this skill: for complexity, the key
@@ -190,7 +190,7 @@ checked and what it showed.
 Every briefed outcome posts one triage comment beside its brief, before its label edit; if it
 cannot be posted, apply no label. The needs-info and close outcomes keep their own comments. It
 carries these lines, plus any the repository's own `## Triage rules` in
-`docs/conventions/work-items.md` add:
+`config/work-items.md` (or `docs/conventions/work-items.md`) add:
 
 ````markdown
 **Triage: <outcome>**

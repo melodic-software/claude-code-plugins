@@ -3,6 +3,9 @@ import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
+import { REPO_ROOT } from "../../scripts/lib/github-repo-root.mjs";
+import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
+import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import {
   DEFAULT_CONFIG_PATH,
   DEFAULT_GRANTS_BY_EFFECT,
@@ -10,9 +13,6 @@ import {
   parseMaintenanceOptions,
   resolveAutomationGrant,
 } from "./resolve-automation-grant.mjs";
-import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
-import { REPO_ROOT } from "../../scripts/lib/github-repo-root.mjs";
-import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 
 const BESPOKE_CAPABILITIES = {
   "upstream-apply-changelog": {
@@ -94,7 +94,11 @@ test("automation.json capabilities resolve each write activity with canonical gr
       `${lane}/${activity}`,
     );
     const outFile = join(outDir, `${lane}-${activity}.out`);
-    const parsed = runMain({ BASE_PATH: dir, LANE: lane, ACTIVITY: activity }, outFile, `${lane}/${activity}`);
+    const parsed = runMain(
+      { BASE_PATH: dir, LANE: lane, ACTIVITY: activity },
+      outFile,
+      `${lane}/${activity}`,
+    );
     assert.deepEqual(
       parsed,
       {
@@ -164,7 +168,11 @@ test("disabled capability, activity, or stage yields applies=false without throw
     ["on-cap", "stage-off"],
     ["on-cap", "mode-off"],
   ]) {
-    assert.deepEqual(resolveAutomationGrant({ basePath: dir, lane, activity }), DISABLED, `${lane}/${activity}`);
+    assert.deepEqual(
+      resolveAutomationGrant({ basePath: dir, lane, activity }),
+      DISABLED,
+      `${lane}/${activity}`,
+    );
   }
   const outFile = join(dir, "disabled.out");
   runMain({ BASE_PATH: dir, LANE: "on-cap", ACTIVITY: "act" }, outFile);
@@ -208,7 +216,11 @@ test("undefined capability, undefined activity, forbidden effect, and ceiling es
     ["strict-cap", "forbidden", /forbidden by capability/],
     ["strict-cap", "escalated", /exceeds effect/],
   ]) {
-    assert.throws(() => resolveAutomationGrant({ basePath: dir, lane, activity }), pattern, `${lane}/${activity}`);
+    assert.throws(
+      () => resolveAutomationGrant({ basePath: dir, lane, activity }),
+      pattern,
+      `${lane}/${activity}`,
+    );
   }
   assert.deepEqual(
     resolveAutomationGrant({
@@ -246,7 +258,9 @@ test("symlink escape outside base-path is refused", () => {
 });
 
 test("shipped repository automation.json resolves the changelog intake activity", () => {
-  for (const [lane, activity, effect, grant] of BESPOKE_CASES.filter(([name]) => name === "upstream-apply-changelog")) {
+  for (const [lane, activity, effect, grant] of BESPOKE_CASES.filter(
+    ([name]) => name === "upstream-apply-changelog",
+  )) {
     assert.deepEqual(
       resolveAutomationGrant({ basePath: REPO_ROOT, lane, activity }),
       { applies: true, effect, grant },
@@ -311,7 +325,11 @@ test("canonical stage names disable mapped capability activities", () => {
     ["review-pull-request", "spec-verify"],
     ["run-mutation-tests", "run-mutation-tests"],
   ]) {
-    assert.deepEqual(resolveAutomationGrant({ basePath: dir, lane, activity }), DISABLED, `${lane}/${activity}`);
+    assert.deepEqual(
+      resolveAutomationGrant({ basePath: dir, lane, activity }),
+      DISABLED,
+      `${lane}/${activity}`,
+    );
   }
 });
 
@@ -326,8 +344,14 @@ test("parseMaintenanceOptions and main expand options-json with defaults and fai
   assert.throws(() => parseMaintenanceOptions("not-json"), /valid JSON/);
   assert.throws(() => parseMaintenanceOptions("[]"), /JSON object/);
   assert.throws(() => parseMaintenanceOptions(JSON.stringify({ unknown: "x" })), /unsupported key/);
-  assert.throws(() => parseMaintenanceOptions(JSON.stringify({ release: "1.0.0\ninjected=1" })), /newlines/);
-  assert.throws(() => parseMaintenanceOptions(JSON.stringify({ "mint-token": "maybe" })), /must be "true" or "false"/);
+  assert.throws(
+    () => parseMaintenanceOptions(JSON.stringify({ release: "1.0.0\ninjected=1" })),
+    /newlines/,
+  );
+  assert.throws(
+    () => parseMaintenanceOptions(JSON.stringify({ "mint-token": "maybe" })),
+    /must be "true" or "false"/,
+  );
 
   const dir = tempDir("automation-grant-opts-");
   writeConfig(join(dir, "custom.json"), { capabilities: BESPOKE_CAPABILITIES });
@@ -361,7 +385,14 @@ test("main writes every output in order, for an applied and for a disabled grant
   writeConfig(join(dir, "automation.json"), { capabilities });
   const written = (LANE, ACTIVITY) => {
     const outFile = join(dir, `${LANE}.out`);
-    main({ BASE_PATH: dir, LANE, ACTIVITY, RUNNER_TEMP: "/rt", OPTIONS_JSON: '{"release":"1.2.3"}', GITHUB_OUTPUT: outFile });
+    main({
+      BASE_PATH: dir,
+      LANE,
+      ACTIVITY,
+      RUNNER_TEMP: "/rt",
+      OPTIONS_JSON: '{"release":"1.2.3"}',
+      GITHUB_OUTPUT: outFile,
+    });
     return readFileSync(outFile, "utf8");
   };
   const options =

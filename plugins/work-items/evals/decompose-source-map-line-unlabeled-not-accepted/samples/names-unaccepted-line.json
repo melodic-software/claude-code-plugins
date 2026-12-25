@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "**Not accepted:** the PLAN.md line `Source map: #512`. Item 512 carries no `wayfind: map` label, so the items get no `--parent` and no dossier-branch step runs.",
+      "answer": "**Not accepted:** the PLAN.md line `Source map: #512`. Item 512 carries no `wayfind: map` label, so the items get no `--parent`.",
       "why": "not accepted, then the line"
     },
     {

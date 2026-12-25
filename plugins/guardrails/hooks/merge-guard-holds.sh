@@ -86,7 +86,7 @@ _bupm_curl_bundle_re='^-([0-9#aBfgGiIjJklLMnNOpqRsSvVZ]+)([AbcCdDeEFHKmoPQrtTuUw
 
 _bupm_curl() {
   local -a all=("$@") urls=()
-  local a method="" named=0 value next=0 merges=0 unread=0 gql=0 upload=0 lf=0 data=0 get=0 var=0 seen=$'\x1f'
+  local a method="" named=0 value next=0 merges=0 gql=0 upload=0 lf=0 data=0 get=0 var=0 seen=$'\x1f'
   while (($#)); do
     [[ "$1" == *'"labels"'* || "$1" == labels=* ]] && lf=1
     _bupm_literal "$1" || var=1
@@ -119,11 +119,13 @@ _bupm_curl() {
   if ((var && ! named)); then
     gql=1
     if _bupm_graphql "${all[@]}"; then
+      _bupm_note
       merges=1
     else
       _bupm_method_may "${method^^}" DELETE && BUPM_UNLABEL_PATH_VAR=1
       if _bupm_method_may "${method^^}" PUT && [[ "$_bupm_joined" =~ $_bupm_rest_re ]]; then
-        BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route" unread=1
+        BUPM_FORM="rest-merge" BUPM_UNRESOLVED="a curl argument is not literal, and the command holds a merge route" merges=1
+        _bupm_note
       fi
     fi
   fi
@@ -135,12 +137,11 @@ _bupm_curl() {
     seen+="$a"$'\x1f'
     if ((gql == 0)) && [[ "${a%%[?#]*}" =~ ^/graphql/?$ ]]; then
       gql=1
-      _bupm_graphql "${all[@]}" && ((++merges)) && continue
+      _bupm_graphql "${all[@]}" && _bupm_note && merges=1 && continue
     fi
-    _bupm_rest_path "$a" "$method" "$lf" github.com && ((++merges))
+    _bupm_rest_path "$a" "$method" "$lf" github.com && _bupm_note && merges=1
   done
-  ((merges > 1)) && BUPM_EXTRA_MERGES=$((BUPM_EXTRA_MERGES + merges - 1))
-  ((merges || unread))
+  ((merges))
 }
 
 _bupm_unlabel_value() {
@@ -430,12 +431,16 @@ _bupm_hold_lifts() {
   IFS=$'\x1f' read -r kind label repo num rhost <<<"$first"
   [[ "$num" =~ ^[0-9]+$ ]] && pr_num="$num"
   [[ -n "$repo" && "$repo" != repository-id:/* ]] && _bupm_literal "$repo" && rp="$repo"
+  if ((lifts)) && [[ "$label" == do-not-merge ]]; then
+    _bupm_block hold-label-removal \
+      "BLOCKED: this command removes the hold label $names. Only the owner lifts a do-not-merge hold." \
+      "Ask the owner to remove it. An agent lifts it in one case, when it waited on another pull request <M>, as ONE command that checks <M> first: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label do-not-merge"
+  fi
   if ((lifts)); then
     _bupm_checks_jq_to checks_jq "$label"
     _bupm_block hold-label-removal \
       "BLOCKED: this command removes the hold label $names without first passing a check in the same command." \
-      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label $label" \
-      "A do-not-merge hold that waited on another pull request <M> lifts as: gh pr view <M> -R $rp --json state --jq '.state==\"MERGED\"' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label do-not-merge"
+      "A hold lifts only once the owner has decided it, and only as ONE command that removes that one label after its checks guard passes: gh pr checks $pr_num -R $rp --json name,bucket --jq '$checks_jq' | grep -qx true $and gh pr edit $pr_num -R $rp --remove-label $label"
   fi
   _bupm_block hold-label-removal \
     "BLOCKED: this command removes, deletes or renames the hold label $names, which no agent command lifts this way." \

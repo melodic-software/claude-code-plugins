@@ -7,7 +7,6 @@ import { test } from "node:test";
 
 import {
   BudgetExhausted,
-  RateLimited,
   buildHandoffEnvelope,
   compute,
   createBudgetedGh,
@@ -15,6 +14,7 @@ import {
   main,
   percentile,
   periodOf,
+  RateLimited,
   renderMarkdown,
   resolveReadyAt,
   searchMergedSlices,
@@ -22,7 +22,12 @@ import {
 
 const makeWriter = () => {
   let buf = "";
-  return { write: (s) => { buf += s; }, text: () => buf };
+  return {
+    write: (s) => {
+      buf += s;
+    },
+    text: () => buf,
+  };
 };
 
 const runMain = (args, opts = {}) => {
@@ -112,11 +117,17 @@ test("resolveReadyAt handles non-draft PRs, draft-to-ready transitions, high unf
     resolveReadyAt({
       createdAt: "2026-01-05T00:00:00Z",
       mergedAt: "2026-01-05T10:00:00Z",
-      timelineItems: { pageInfo: { hasPreviousPage: true }, nodes: [{ __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T02:00:00Z" }] },
+      timelineItems: {
+        pageInfo: { hasPreviousPage: true },
+        nodes: [{ __typename: "ReadyForReviewEvent", createdAt: "2026-01-05T02:00:00Z" }],
+      },
     }),
     null,
   );
-  assert.equal(resolveReadyAt({ createdAt: "2026-01-05T00:00:00Z", mergedAt: "2026-01-05T10:00:00Z" }), null);
+  assert.equal(
+    resolveReadyAt({ createdAt: "2026-01-05T00:00:00Z", mergedAt: "2026-01-05T10:00:00Z" }),
+    null,
+  );
 });
 
 const SNAPSHOT_FIXTURE = {
@@ -127,13 +138,55 @@ const SNAPSHOT_FIXTURE = {
   truncated: [],
   gaps: [],
   prs: [
-    { number: 1, title: "feat: one", createdAt: "2026-01-05T01:00:00Z", readyAt: "2026-01-05T01:30:00Z", mergedAt: "2026-01-05T02:00:00Z" },
-    { number: 2, title: "feat: two", createdAt: "2026-01-06T00:00:00Z", readyAt: "2026-01-06T01:00:00Z", mergedAt: "2026-01-06T02:00:00Z" },
-    { number: 3, title: "fix: three", createdAt: "2026-01-07T00:00:00Z", readyAt: "2026-01-07T01:30:00Z", mergedAt: "2026-01-07T03:00:00Z" },
-    { number: 4, title: "feat: four", createdAt: "2026-01-12T00:00:00Z", readyAt: "2026-01-12T04:00:00Z", mergedAt: "2026-01-12T08:00:00Z" },
-    { number: 5, title: "revert(core): undo four", createdAt: "2026-01-13T00:00:00Z", readyAt: "2026-01-13T06:00:00Z", mergedAt: "2026-01-13T12:00:00Z" },
-    { number: 6, title: "feat: six", createdAt: "2026-01-14T00:00:00Z", readyAt: "2026-01-14T12:00:00Z", mergedAt: "2026-01-15T00:00:00Z" },
-    { number: 99, title: "chore: old", createdAt: "2026-01-01T00:00:00Z", readyAt: "2026-01-01T00:00:00Z", mergedAt: "2026-01-02T00:00:00Z" },
+    {
+      number: 1,
+      title: "feat: one",
+      createdAt: "2026-01-05T01:00:00Z",
+      readyAt: "2026-01-05T01:30:00Z",
+      mergedAt: "2026-01-05T02:00:00Z",
+    },
+    {
+      number: 2,
+      title: "feat: two",
+      createdAt: "2026-01-06T00:00:00Z",
+      readyAt: "2026-01-06T01:00:00Z",
+      mergedAt: "2026-01-06T02:00:00Z",
+    },
+    {
+      number: 3,
+      title: "fix: three",
+      createdAt: "2026-01-07T00:00:00Z",
+      readyAt: "2026-01-07T01:30:00Z",
+      mergedAt: "2026-01-07T03:00:00Z",
+    },
+    {
+      number: 4,
+      title: "feat: four",
+      createdAt: "2026-01-12T00:00:00Z",
+      readyAt: "2026-01-12T04:00:00Z",
+      mergedAt: "2026-01-12T08:00:00Z",
+    },
+    {
+      number: 5,
+      title: "revert(core): undo four",
+      createdAt: "2026-01-13T00:00:00Z",
+      readyAt: "2026-01-13T06:00:00Z",
+      mergedAt: "2026-01-13T12:00:00Z",
+    },
+    {
+      number: 6,
+      title: "feat: six",
+      createdAt: "2026-01-14T00:00:00Z",
+      readyAt: "2026-01-14T12:00:00Z",
+      mergedAt: "2026-01-15T00:00:00Z",
+    },
+    {
+      number: 99,
+      title: "chore: old",
+      createdAt: "2026-01-01T00:00:00Z",
+      readyAt: "2026-01-01T00:00:00Z",
+      mergedAt: "2026-01-02T00:00:00Z",
+    },
   ],
 };
 
@@ -174,18 +227,24 @@ test("offline --snapshot CLI emits JSON, Markdown, and candidate-handoff/v1 with
       throw new Error("gh must not be called in --snapshot mode");
     };
 
-    const json = runMain(["--repo", dir, "--snapshot", snapPath, "--format", "json"], { ghRunner: failGh });
+    const json = runMain(["--repo", dir, "--snapshot", snapPath, "--format", "json"], {
+      ghRunner: failGh,
+    });
     assert.equal(json.rc, 0);
     const parsed = JSON.parse(json.text);
     assert.equal(parsed.repo, "example-org/example-repo");
     assert.equal(parsed.totals.open_to_merged_hours_median, 5.5);
 
-    const md = runMain(["--repo", dir, "--snapshot", snapPath, "--format", "md"], { ghRunner: failGh });
+    const md = runMain(["--repo", dir, "--snapshot", snapPath, "--format", "md"], {
+      ghRunner: failGh,
+    });
     assert.equal(md.rc, 0);
     assert.match(md.text, /\| 2026-01-05 \| 3 \| 2 \| 2\.8 \| 1 \| 1\.4 \| 0 \| 0% \|/);
     assert.match(md.text, /\| Window \| 6 \| 5\.5 \| 18 \| 2\.75 \| 9 \| 1 \| 16\.7% \|/);
 
-    const handoff = runMain(["--repo", dir, "--snapshot", snapPath, "--json", "--unattended"], { ghRunner: failGh });
+    const handoff = runMain(["--repo", dir, "--snapshot", snapPath, "--json", "--unattended"], {
+      ghRunner: failGh,
+    });
     assert.equal(handoff.rc, 0);
     const env = JSON.parse(handoff.text);
     assert.equal(env.schema_version, "candidate-handoff/v1");
@@ -211,7 +270,10 @@ test("offline --snapshot CLI emits JSON, Markdown, and candidate-handoff/v1 with
       assert.equal(c.metrics.revert_pr_rate, 0.1667);
       assert.match(c.evidence, /revert PRs/);
     }
-    assert.equal(/author|committer|reviewer|login/i.test(`${json.text}\n${md.text}\n${handoff.text}`), false);
+    assert.equal(
+      /author|committer|reviewer|login/i.test(`${json.text}\n${md.text}\n${handoff.text}`),
+      false,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -250,12 +312,21 @@ test("fetchSnapshot adaptively splits overflowing slices, respects CALL_BUDGET, 
       });
       const offset = afterArg ? Number(afterArg) : 0;
       const pageSize = 200;
-      const nodes = inRange.slice(offset, offset + pageSize).map((p) => (queryStr.includes("timelineItems") ? p : { number: p.number, title: p.title, createdAt: p.createdAt, mergedAt: p.mergedAt }));
+      const nodes = inRange
+        .slice(offset, offset + pageSize)
+        .map((p) =>
+          queryStr.includes("timelineItems")
+            ? p
+            : { number: p.number, title: p.title, createdAt: p.createdAt, mergedAt: p.mergedAt },
+        );
       return JSON.stringify({
         data: {
           search: {
             issueCount: inRange.length,
-            pageInfo: { hasNextPage: offset + pageSize < inRange.length, endCursor: String(offset + pageSize) },
+            pageInfo: {
+              hasNextPage: offset + pageSize < inRange.length,
+              endCursor: String(offset + pageSize),
+            },
             nodes,
           },
         },
@@ -277,10 +348,25 @@ test("fetchSnapshot adaptively splits overflowing slices, respects CALL_BUDGET, 
       until,
       budget: 2,
       unattended,
-      ghRunner: () => JSON.stringify({ data: { search: { issueCount: 1500, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] } } }),
+      ghRunner: () =>
+        JSON.stringify({
+          data: {
+            search: {
+              issueCount: 1500,
+              pageInfo: { hasNextPage: false, endCursor: null },
+              nodes: [],
+            },
+          },
+        }),
     });
-    assert.ok(gaps.some((g) => g.code === "call-budget-exhausted"), `unattended: ${unattended}`);
-    assert.ok(gaps.some((g) => g.code === "ready-to-merge-budget-skipped"), `unattended: ${unattended}`);
+    assert.ok(
+      gaps.some((g) => g.code === "call-budget-exhausted"),
+      `unattended: ${unattended}`,
+    );
+    assert.ok(
+      gaps.some((g) => g.code === "ready-to-merge-budget-skipped"),
+      `unattended: ${unattended}`,
+    );
   }
 });
 
@@ -289,7 +375,8 @@ test("attended BudgetExhausted returns partial PRs as a Markdown table with PART
   try {
     let searchCalls = 0;
     const partialGh = (args) => {
-      if (args[0] === "repo" && args[1] === "view") return JSON.stringify({ nameWithOwner: "example-org/example-repo" });
+      if (args[0] === "repo" && args[1] === "view")
+        return JSON.stringify({ nameWithOwner: "example-org/example-repo" });
       searchCalls += 1;
       if (searchCalls === 1) {
         return JSON.stringify({
@@ -319,7 +406,10 @@ test("attended BudgetExhausted returns partial PRs as a Markdown table with PART
       }
       throw new Error("should not run after budget is exhausted");
     };
-    const { rc, text } = runMain([...windowArgs(dir), "--format", "md"], { budget: 1, ghRunner: partialGh });
+    const { rc, text } = runMain([...windowArgs(dir), "--format", "md"], {
+      budget: 1,
+      ghRunner: partialGh,
+    });
     assert.equal(rc, 0);
     assert.match(text, /PARTIAL \(call-budget-exhausted\):/);
     assert.match(text, /\| 2026-01-05 \| 2 \| 5 \| 5\.8 \| 5 \| 5\.8 \| 0 \| 0% \|/);
@@ -342,7 +432,9 @@ test("RateLimited and missing forge access exit non-zero interactively and emit 
     assert.equal(runMain(windowArgs(dir), { ghRunner: rateLimitedGh }).rc, 3);
     assert.equal(runMain(windowArgs(dir), { ghRunner: missingForgeGh }).rc, 1);
 
-    const rateLimited = runMain([...windowArgs(dir), "--unattended", "--json"], { ghRunner: rateLimitedGh });
+    const rateLimited = runMain([...windowArgs(dir), "--unattended", "--json"], {
+      ghRunner: rateLimitedGh,
+    });
     assert.equal(rateLimited.rc, 0);
     const envRl = JSON.parse(rateLimited.text);
     assert.equal(envRl.schema_version, "candidate-handoff/v1");
@@ -350,13 +442,17 @@ test("RateLimited and missing forge access exit non-zero interactively and emit 
     assert.deepEqual(envRl.candidates, []);
     assert.equal(envRl.gaps[0].code, "rate-limited");
 
-    const missingForge = runMain([...windowArgs(dir), "--unattended", "--handoff-json"], { ghRunner: missingForgeGh });
+    const missingForge = runMain([...windowArgs(dir), "--unattended", "--handoff-json"], {
+      ghRunner: missingForgeGh,
+    });
     assert.equal(missingForge.rc, 0);
     const envMf = JSON.parse(missingForge.text);
     assert.equal(envMf.status, "gap");
     assert.equal(envMf.gaps[0].code, "forge-unavailable");
 
-    const plainRun = runMain([...windowArgs(dir), "--unattended", "--format", "json"], { ghRunner: missingForgeGh });
+    const plainRun = runMain([...windowArgs(dir), "--unattended", "--format", "json"], {
+      ghRunner: missingForgeGh,
+    });
     assert.equal(plainRun.rc, 0);
     const plain = JSON.parse(plainRun.text);
     assert.equal(plain.gaps[0].code, "forge-unavailable");
@@ -372,7 +468,11 @@ test("searchMergedSlices records truncation at minimum slice width and usage err
     until: 1060,
     minSliceSeconds: 60,
     buildQuery: (a, b) => `merged:${a}..${b}`,
-    fetchPage: () => ({ issueCount: 1200, pageInfo: { hasNextPage: false, endCursor: null }, nodes: [] }),
+    fetchPage: () => ({
+      issueCount: 1200,
+      pageInfo: { hasNextPage: false, endCursor: null },
+      nodes: [],
+    }),
     onNode: () => {},
     onTruncated: (m) => truncated.push(m),
   });
@@ -402,8 +502,19 @@ test("both report scripts run through a symlinked path", () => {
   try {
     const link = join(dir, "scripts");
     symlinkSync(import.meta.dirname, link, "junction");
-    assert.match(execFileSync(process.execPath, [join(link, "pr-cycle-time.mjs"), "--help"], { encoding: "utf8" }), /pr-cycle-time/);
-    assert.throws(() => execFileSync(process.execPath, [join(link, "merge-risk-failures.mjs"), "--unknown"], { stdio: "pipe" }), { status: 2 });
+    assert.match(
+      execFileSync(process.execPath, [join(link, "pr-cycle-time.mjs"), "--help"], {
+        encoding: "utf8",
+      }),
+      /pr-cycle-time/,
+    );
+    assert.throws(
+      () =>
+        execFileSync(process.execPath, [join(link, "merge-risk-failures.mjs"), "--unknown"], {
+          stdio: "pipe",
+        }),
+      { status: 2 },
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-repo-root.mjs
+// test-scope: .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-limits.json lib/yaml-subset.mjs config/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json .github/scripts/lib/step-runtime.mjs .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { loadTrustedActorIdSet } from "./run-classify-ejection.ts";
 
-const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
+const PIPELINE_YAML_PATH = repoPath("config/pr-pipeline.yaml");
 const TRUSTED_ACTORS_PATH = repoPath(".github/scripts/lib/fixtures/trusted-actors.json");
 const CLI_PATH = fileURLToPath(new URL("./run-classify-ejection.ts", import.meta.url));
 

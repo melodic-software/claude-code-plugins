@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/testing/skills/audit/adapters/*.yaml .github/workflows/pr-require-checks.yml
+# test-scope: plugins/testing/skills/audit/adapters/*.yaml .github/workflows/pr-require-checks.yml scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -102,7 +102,7 @@ new_repo
 put "$r" pkg/tests/test_hollow.py "$HOLLOW_TEST"
 gate 1 "a changed test with no assertion fails" "$r" base
 has "the finding is on stderr" "$ERR" "rule-zero-assertion"
-if [[ "$OUT" != *rule-zero-assertion* ]]; then pass "the finding is not on stdout"; else bad "the finding is not on stdout" "$OUT"; fi
+if [[ "$OUT" == *rule-zero-assertion* ]]; then bad "the finding is not on stdout" "$OUT"; else pass "the finding is not on stdout"; fi
 
 new_repo
 git_test_config "$r" rm -q pkg/tests/test_base.py && git_test_config "$r" commit -qm rm >/dev/null

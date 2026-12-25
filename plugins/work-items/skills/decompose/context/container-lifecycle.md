@@ -101,8 +101,7 @@ coordination provider instead of publishing a spec that cannot travel.
   into the source document, a `**Spec container:** <qualified-id>` line under the `## Brief`
   heading of the topic's PLAN.md, after any `Source map:` line (or, for an item/conversation source, into the
   Step 5 report and a comment on the source item). When an accepted `Source map:` line made a
-  map the source item, also post the line as a comment on the map, so the container close finds
-  the map's dossier branch. Close-out runs at PR time, often in a
+  map the source item, also post the line as a comment on the map. Close-out runs at PR time, often in a
   fresh session, this recorded line is what its presence gate reads; in-session memory does
   not survive to it. The fallback discovery path (no line found) is a tracker query for an
   open item carrying the binding-resolved container label whose body cites the topic slug and
@@ -121,16 +120,8 @@ basis per execution shape, judges the container's acceptance criteria, and posts
 to the container), otherwise a manual pass against the Brief's acceptance criteria. That review
 produces the verdict; **this ritual owns the close**, a `missing` or `wrong` finding against a
 stated criterion keeps the container open and becomes a new item or a re-decompose. Close with a
-comment linking the shipping PRs and reporting the dossier branches (below). The drift doctrine: a **closed**
+comment linking the shipping PRs. The drift doctrine: a **closed**
 container leaves the active views but stays findable, so no spec sits in the repo or the open
 tracker for future agents to trust over the code; close shipped containers rather than leaving them open as
 documentation or editing a closed container into a living doc. Follow-up work is a new
 item (or a new container).
-
-**Dossier branches go with the close.** A container that stays open deletes nothing. Once the
-review passes, and before the closing comment, the same run runs the dossier-branch step,
-[`reference/dossier-branch-step.md`](../../../reference/dossier-branch-step.md), for up to two
-remote dossier branches: the container's own, and the one a `/planning:wayfind` map's closing
-comment names when that map is this container's source item (its parent, holding the
-`**Spec container:**` comment above). The closing comment and the run's report carry the step's
-report: each branch deleted, each due for deletion, and each skipped, with the reason.

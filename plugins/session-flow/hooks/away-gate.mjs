@@ -12,7 +12,10 @@ function namedDataRoot(env, platform = process.platform) {
   const configured = env.CLAUDE_PLUGIN_DATA ?? "";
   if (!configured || configured.startsWith("~")) return null;
   const separators = platform === "win32" ? /[\\/]/ : /\//;
-  const segment = configured.replace(/[\\/]+$/, "").split(separators).pop();
+  const segment = configured
+    .replace(/[\\/]+$/, "")
+    .split(separators)
+    .pop();
   return segment === PLUGIN_NAME || segment.startsWith(`${PLUGIN_NAME}-`) ? configured : null;
 }
 
@@ -64,7 +67,8 @@ function run(args, input) {
     child.stdin.on("error", () => {});
     child.stdin.end(input);
   }
-  for (const signal of ["SIGTERM", "SIGINT"]) process.on(signal, () => child.killed || child.kill(signal));
+  for (const signal of ["SIGTERM", "SIGINT"])
+    process.on(signal, () => child.killed || child.kill(signal));
   child.on("error", (err) => {
     process.stderr.write(`away-gate.mjs: could not start node: ${err.message}\n`);
     process.exit(1);

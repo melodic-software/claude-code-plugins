@@ -107,7 +107,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).
@@ -131,7 +131,7 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 scripts take the jar, Java and bounds as arguments and install nothing.
 `/formal-verification:specify` and the `formal-<area>` contract carry the text of pstack's
 `create-formal-verification-skill` and `maintain-formal-verification-skill`, except its sentence "TLA+ is the default": per
-[the ecosystem contract](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/ecosystem-resolution/README.md#what-may-name-an-ecosystem), the
+[the ecosystem contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/ecosystem-resolution-overview.md#what-may-name-an-ecosystem), the
 tool is chosen from the consumer's repository and recorded only in its `formal-<area>` skill. Those
 files are used under this license:
 

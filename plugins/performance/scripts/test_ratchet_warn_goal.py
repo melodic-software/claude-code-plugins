@@ -80,6 +80,9 @@ NEEDS_END_DATE = (
     "one spawn while no-print is still in warn mode",
     "no-print is the only one in warn mode",
     "no-print is still in the warn mode",
+    "the rule is at warn and error later",
+    "no-print is at warn and error comes later",
+    "the rule stays at warn or info until the team decides",
 )
 ALLOWED = (
     "no new findings at warning severity",
@@ -145,6 +148,10 @@ ALLOWED = (
     "warn-free build",
     "no spawn in the warn path",
     "no rule left at warn",
+    "one query for the entries that are at warn or above",
+    "one query for the logs that are at warn and error events",
+    "no warn or error level events",
+    "no warn and error severity findings",
 )
 
 

@@ -520,7 +520,7 @@ EOF
   printf '%s: set the plugin'\''s `worktree_root` directory key to place worktrees elsewhere.\n' "$PROG" >&2
 fi
 
-CONVENTION_YAML_REL="docs/conventions/source-control.yaml"
+CONVENTION_YAML_RELS=("config/source-control.yaml" "docs/conventions/source-control.yaml")
 branch_naming="verbatim"
 branch_default_type="chore"
 branch_extra_prefixes=()
@@ -528,16 +528,22 @@ branch_extra_prefixes=()
 branch_type_is_valid() { [[ "$1" =~ ^[a-z0-9]+(-[a-z0-9]+)*$ ]]; }
 
 read_branch_naming() {
-  local records key value naming="" default_type=""
-  [[ -f "$toplevel/$CONVENTION_YAML_REL" ]] || return 0
+  local records key value naming="" default_type="" rel="" cand
+  for cand in "${CONVENTION_YAML_RELS[@]}"; do
+    if [[ -f "$toplevel/$cand" ]]; then
+      rel="$cand"
+      break
+    fi
+  done
+  [[ -n "$rel" ]] || return 0
   # shellcheck source=../lib/convention-key.sh
   source "$HELPER_DIR/../lib/convention-key.sh" || {
     printf '%s: cannot load lib/convention-key.sh; keeping the branch name verbatim\n' "$PROG" >&2
     return 0
   }
-  convention_key_tracked "$toplevel" "$CONVENTION_YAML_REL" || return 0
-  if ! records="$(convention_key_records "$toplevel")"; then
-    printf '%s: the YAML parser rejected %s; keeping the branch name verbatim\n' "$PROG" "$CONVENTION_YAML_REL" >&2
+  convention_key_tracked "$toplevel" "$rel" || return 0
+  if ! records="$(convention_key_records "$toplevel" "$rel")"; then
+    printf '%s: the YAML parser rejected %s; keeping the branch name verbatim\n' "$PROG" "$rel" >&2
     return 0
   fi
   while IFS=$'\t' read -r key value; do
@@ -558,14 +564,14 @@ read_branch_naming() {
     "" | verbatim) ;;
     conventional-commits) branch_naming="$naming" ;;
     *) printf '%s: worktree_branch_naming %q in %s is not verbatim or conventional-commits; keeping the branch name verbatim\n' \
-      "$PROG" "$naming" "$CONVENTION_YAML_REL" >&2 ;;
+      "$PROG" "$naming" "$rel" >&2 ;;
   esac
   if [[ -n "$default_type" ]]; then
     if branch_type_is_valid "$default_type"; then
       branch_default_type="$default_type"
     else
       printf '%s: worktree_branch_default_type %q in %s is not one lowercase segment; using chore\n' \
-        "$PROG" "$default_type" "$CONVENTION_YAML_REL" >&2
+        "$PROG" "$default_type" "$rel" >&2
     fi
   fi
 }

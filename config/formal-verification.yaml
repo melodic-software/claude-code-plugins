@@ -1,0 +1,2 @@
+# yaml-language-server: $schema=../plugins/formal-verification/schemas/formal-verification.schema.json
+skills_dir: scripts/skills

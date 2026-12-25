@@ -169,11 +169,7 @@ function runAssembleMode(
   return 0;
 }
 
-function executeAction(
-  mode: Exclude<Mode, "help">,
-  parsed: ParsedArgs,
-  io: CliIo,
-): number {
+function executeAction(mode: Exclude<Mode, "help">, parsed: ParsedArgs, io: CliIo): number {
   const rootDir = parsed.rootDir ?? process.cwd();
   const fsPort = createNodeFsPort(rootDir);
   switch (mode) {

@@ -127,12 +127,15 @@ describe("recovery maximum frame gap", () => {
     expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(6);
   });
 
-  it.each([0, "abc"])("falls back to the medium-tier 6s default for a recorded %j", async (value) => {
-    expect(await recoverSeededSlice({ maxFrameGapSec: value })).toBe(0);
+  it.each([0, "abc"])(
+    "falls back to the medium-tier 6s default for a recorded %j",
+    async (value) => {
+      expect(await recoverSeededSlice({ maxFrameGapSec: value })).toBe(0);
 
-    expect((await readSliceJson("key-frames", "coverage-plan.json")).maxFrameGapSec).toBe(6);
-    expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(6);
-  });
+      expect((await readSliceJson("key-frames", "coverage-plan.json")).maxFrameGapSec).toBe(6);
+      expect((await readSliceJson("run-state", "watch.json")).maxFrameGapSec).toBe(6);
+    },
+  );
 });
 
 async function recoverSeededSlice(recorded = {}, info = {}) {
@@ -141,19 +144,16 @@ async function recoverSeededSlice(recorded = {}, info = {}) {
   const sheetsDir = path.join(sliceDir, "sheets");
   for (const dir of [workDir, framesDir, sheetsDir]) await fs.mkdir(dir, { recursive: true });
 
-  await writeWatchState(
-    sliceDir,
-    {
-      ...createWatchState({
-        videoId: "abc123",
-        videoSlug: "slug",
-        sourceUrl: "https://www.youtube.com/watch?v=abc123",
-        title: "T",
-        ...recorded,
-      }),
-      ...("skipResearch" in recorded ? { skipResearch: recorded.skipResearch } : {}),
-    },
-  );
+  await writeWatchState(sliceDir, {
+    ...createWatchState({
+      videoId: "abc123",
+      videoSlug: "slug",
+      sourceUrl: "https://www.youtube.com/watch?v=abc123",
+      title: "T",
+      ...recorded,
+    }),
+    ...("skipResearch" in recorded ? { skipResearch: recorded.skipResearch } : {}),
+  });
   await fs.writeFile(path.join(workDir, "abc123.mp4"), "");
   await fs.writeFile(
     path.join(workDir, "abc123.en.vtt"),
@@ -234,9 +234,9 @@ describe("recovered watch.json", () => {
       ["recovered", true],
     ]);
     expect(state.phases.harvest.metrics).toEqual({ linkCount: 0, recovered: true });
-    expect(
-      await fs.readFile(path.join(sliceDir, "source", "harvested-links.json"), "utf8"),
-    ).toBe("[]\n");
+    expect(await fs.readFile(path.join(sliceDir, "source", "harvested-links.json"), "utf8")).toBe(
+      "[]\n",
+    );
   });
 });
 
@@ -397,11 +397,6 @@ describe("stratified downsample reporting", () => {
 
     const result = downsampleSelectedFrames(selected, 4);
 
-    expect(result.selected.map((f) => f.path)).toEqual([
-      "f0.png",
-      "f2.png",
-      "f4.png",
-      "f6.png",
-    ]);
+    expect(result.selected.map((f) => f.path)).toEqual(["f0.png", "f2.png", "f4.png", "f6.png"]);
   });
 });

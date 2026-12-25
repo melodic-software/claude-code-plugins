@@ -117,9 +117,7 @@ const indexFragmentsByPlugin = (
   const byPlugin = new Map<string, ChangelogFragment[]>();
   for (const fragment of fragments) {
     if (!currentManifests.has(fragment.plugin)) {
-      throw new Error(
-        `Fragment "${fragment.path}" references unknown plugin "${fragment.plugin}"`,
-      );
+      throw new Error(`Fragment "${fragment.path}" references unknown plugin "${fragment.plugin}"`);
     }
     const existing = byPlugin.get(fragment.plugin);
     if (existing) {

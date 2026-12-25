@@ -64,7 +64,7 @@ Read `$ARGUMENTS` whole: its first word is the mode and, when the mode is `conti
 | `continue` | **Continuation** | Load `context/continuation.md`, end-of-phase continuation-mechanism router; recommend one mechanism, do not execute it |
 | `continue auto` | **Continuation (autonomous)** | The `continue` mode plus its one modifier. Consume the second token before dispatching, or this row is unreachable and `auto` silently degrades to suggest-only. Same router, plus the per-invocation license to execute the mechanism it routes to. Authorizes this invocation only, never a standing mode, and never a substitute for a routed skill's own hard gate |
 
-**The verification level, on every route into `context/pre-pr.md`** (this `pre-pr` row, `wrap-up`'s pre-PR step, or a sibling plugin that routes here): before its step 2, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin session-flow --skill workflow --file docs/conventions/session-flow.yaml` once in the session and report its line; steps 2 and 7 read that level.
+**The verification level, on every route into `context/pre-pr.md`** (this `pre-pr` row, `wrap-up`'s pre-PR step, or a sibling plugin that routes here): before its step 2, run `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin session-flow --skill workflow` once in the session and report its line; steps 2 and 7 read that level.
 
 **The retro offer, on the `wrap-up` route**: `retro_offer` is `${user_config.retro_offer}`. A surviving literal placeholder, or any value other than `off`, means `offer`. `off`: `context/wrap-up.md` offers no retro.
 
@@ -142,11 +142,12 @@ decompose published take their remaining stages, implement through ship, in a lo
 (`local`, the default) or in the repository's unattended automation lanes, such as CI workflows that
 pick up agent-ready items (`automation`). Resolve it once, when the position reaches decompose, lowest
 layer first: the default `local`; the user's option `${user_config.implementation_route}`, where a
-literal, unexpanded placeholder means unset; then the repository's
-`docs/conventions/session-flow.yaml`, which wins when it sets the key (schema:
+literal, unexpanded placeholder means unset; then the repository's `<home>/session-flow.yaml`
+(resolve `<home>` via `bash "${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh" --root "<git root>"`, non-zero → `docs/conventions`), which wins
+when it sets the key (schema:
 [`${CLAUDE_PLUGIN_ROOT}/schemas/session-flow.schema.json`](${CLAUDE_PLUGIN_ROOT}/schemas/session-flow.schema.json)).
 Read the repository value with
-`bash "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/parse-concern-value.sh" --strict "<git root>/docs/conventions/session-flow.yaml" implementation_route`,
+`bash "${CLAUDE_PLUGIN_ROOT}/skills/retro/scripts/parse-concern-value.sh" --strict "<git root>/<home>/session-flow.yaml" implementation_route`,
 and only when the working directory's git root is neither `$HOME` nor an ancestor of it; otherwise
 skip that layer and say so. Empty output means unset only when the key is absent: if
 `grep -qE '^implementation_route[[:space:]]*:' "<file>"` matches, the key is present but empty or

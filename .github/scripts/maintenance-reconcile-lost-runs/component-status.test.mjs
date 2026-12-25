@@ -2,13 +2,23 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { ACTIONS, CLAUDE_CODE, COMPONENTS, NPM_INSTALL, readComponents } from "./component-status.mjs";
+import {
+  ACTIONS,
+  CLAUDE_CODE,
+  COMPONENTS,
+  NPM_INSTALL,
+  readComponents,
+} from "./component-status.mjs";
 
-const fixture = (name) => JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
+const fixture = (name) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/${name}`, import.meta.url), "utf8"));
 const GITHUB = fixture("components.json");
 const CLAUDE = fixture("claude-components.json");
 const NPM_OUTAGE = fixture("npm-install-outage.json");
-const NPM_OK = { ...NPM_OUTAGE, components: NPM_OUTAGE.components.map((c) => ({ ...c, status: "operational" })) };
+const NPM_OK = {
+  ...NPM_OUTAGE,
+  components: NPM_OUTAGE.components.map((c) => ({ ...c, status: "operational" })),
+};
 
 const sealed = (page) =>
   Object.defineProperty({ ...page }, "status", {
@@ -17,7 +27,10 @@ const sealed = (page) =>
       throw new Error("status.indicator was read");
     },
   });
-const withStatus = (page, name, status) => ({ ...page, components: page.components.map((c) => (c.name === name ? { ...c, status } : c)) });
+const withStatus = (page, name, status) => ({
+  ...page,
+  components: page.components.map((c) => (c.name === name ? { ...c, status } : c)),
+});
 
 async function read(pages) {
   const urls = [];
@@ -58,7 +71,9 @@ test("an operational component is operational though the page's rollup reads cri
 });
 
 test("each service is read from its own component page, never the rollup", async () => {
-  const sealedAll = Object.fromEntries(Object.entries(ALL_OK).map(([url, page]) => [url, sealed(page)]));
+  const sealedAll = Object.fromEntries(
+    Object.entries(ALL_OK).map(([url, page]) => [url, sealed(page)]),
+  );
   const { urls, verdicts } = await read(sealedAll);
   assert.deepEqual(urls, [
     "https://www.githubstatus.com/api/v2/components.json",
@@ -77,16 +92,37 @@ test("each service is read from its own component page, never the rollup", async
 });
 
 test("any status but operational is degraded", async () => {
-  for (const status of ["degraded_performance", "partial_outage", "major_outage", "under_maintenance"]) {
-    const { byKey } = await read({ ...ALL_OK, [CLAUDE_CODE.url]: withStatus(CLAUDE, "Claude Code", status), [ACTIONS.url]: withStatus(GITHUB, "Actions", status) });
+  for (const status of [
+    "degraded_performance",
+    "partial_outage",
+    "major_outage",
+    "under_maintenance",
+  ]) {
+    const { byKey } = await read({
+      ...ALL_OK,
+      [CLAUDE_CODE.url]: withStatus(CLAUDE, "Claude Code", status),
+      [ACTIONS.url]: withStatus(GITHUB, "Actions", status),
+    });
     assert.equal(byKey["claude-code"].verdict, "degraded", status);
     assert.equal(byKey.actions.verdict, "degraded", status);
   }
 });
 
 test("an unreadable page, or one with no such component, is unknown and leaves the others read", async () => {
-  const groupOnly = { ...CLAUDE, components: CLAUDE.components.map((c) => (c.name === "Claude Code" ? { ...c, group: true } : c)) };
-  for (const page of [new Error("fetch failed"), null, {}, { components: "x" }, groupOnly, withStatus(CLAUDE, "Claude Code", 3)]) {
+  const groupOnly = {
+    ...CLAUDE,
+    components: CLAUDE.components.map((c) =>
+      c.name === "Claude Code" ? { ...c, group: true } : c,
+    ),
+  };
+  for (const page of [
+    new Error("fetch failed"),
+    null,
+    {},
+    { components: "x" },
+    groupOnly,
+    withStatus(CLAUDE, "Claude Code", 3),
+  ]) {
     const { byKey } = await read({ ...ALL_OK, [CLAUDE_CODE.url]: page });
     assert.equal(byKey["claude-code"].verdict, "unknown");
     assert.equal(byKey["claude-code"].status, null);

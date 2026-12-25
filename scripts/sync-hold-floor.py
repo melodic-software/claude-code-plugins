@@ -9,8 +9,8 @@ import os
 import pathlib
 import subprocess
 import sys
-from collections.abc import Callable
-from typing import cast
+from collections.abc import Callable, Iterator
+from typing import Protocol, cast
 
 sys.path.insert(
     0,
@@ -19,12 +19,15 @@ sys.path.insert(
         / "plugins/source-control/skills/babysit-prs/scripts"
     ),
 )
+sys.path.insert(0, str(ROOT))
 
 import babysit_merge_policy
 import diff_risk
 
+from scripts.eval_grader_bundle_map import load_bundle_map
+
 WORKFLOWS = ROOT / ".github/workflows"
-PIPELINE = "docs/conventions/pr-pipeline.yaml"
+PIPELINE = "config/pr-pipeline.yaml"
 GATE_WORKFLOWS = "hold-floor GATE_WORKFLOWS"
 LIFECYCLE_MAP = "lib/references/lifecycle-map.md"
 FLOOR_PINS = (
@@ -67,6 +70,17 @@ def config_rows() -> tuple[tuple[str, str, bool], ...]:
     )
 
 
+class PathRules(Protocol):
+    def glob_match(self, glob: str, path: str, /) -> bool: ...
+
+
+PATH_RULES = cast(PathRules, diff_risk)
+
+
+def held_classes() -> tuple[tuple[str, str], ...]:
+    return cast(tuple[tuple[str, str], ...], diff_risk.floor_for(config_rows()).classes)
+
+
 def undelivered_workflows() -> list[str]:
     placed = (ROOT / LIFECYCLE_MAP).read_text(encoding="utf-8")
     return [
@@ -77,6 +91,74 @@ def undelivered_workflows() -> list[str]:
         and not (WORKFLOWS / pathlib.PurePosixPath(glob).name).is_file()
         and f"`{pathlib.PurePosixPath(glob).name}`" not in placed
     ]
+
+
+WEAKEST_CLASS_FIRST = ("enforcement", "gate", "trust")
+
+
+def holds_as(kind: str, other: str) -> bool:
+    return WEAKEST_CLASS_FIRST.index(other) >= WEAKEST_CLASS_FIRST.index(kind)
+
+
+def is_repository_path(glob: str) -> bool:
+    return not {"", ".", ".."} & set(glob.split("/"))
+
+
+def misspelled_row(glob: str, kind: str) -> str:
+    return (
+        f"row {glob} (class {kind}) is not written as a path from the repository root, so the merge check can "
+        "miss the files it means. Fix: write the path as git ls-files prints it, with no slash at either end and "
+        "no empty, . or .. part; a folder ends in /**. Not a fix: deletion of the row, because the files it means "
+        "then have no hold."
+    )
+
+
+def dead_row(glob: str, kind: str) -> str:
+    return (
+        f"row {glob} (class {kind}) names a file that does not exist. Fix: if the file moved, or a bundle now "
+        f"builds it from another file, give that file a row with class {kind}; then delete this row. Not a fix: "
+        "a placeholder file at the old path, or deletion of the row while the moved file has none."
+    )
+
+
+def unheld_source(glob: str, kind: str, copy: str, source: str) -> str:
+    return (
+        f"row {glob} (class {kind}) holds {copy}, but that file is bundled from {source}, which no row holds "
+        f"with class {kind} or a stronger one ({' < '.join(WEAKEST_CLASS_FIRST)}). Fix: add a row for {source} "
+        f"with class {kind}, or raise the class of the row it has, and delete this row if it names only the "
+        "bundled file. Not a fix: deletion of this row alone, a weaker class for it, or a tracked copy of the "
+        f"bundled file, because a change to {source} then has a weaker hold or none."
+    )
+
+
+def unheld_rows() -> list[str]:
+    rows = config_rows()
+    held = held_classes()
+    bundled = load_bundle_map(ROOT)
+    found: list[str] = []
+    for glob, kind, _ in rows:
+        unheld = [
+            unheld_source(glob, kind, copy, source)
+            for copy, source in bundled.items()
+            if PATH_RULES.glob_match(glob, copy)
+            and not any(
+                holds_as(kind, other) and PATH_RULES.glob_match(row, source)
+                for row, other in held
+            )
+        ]
+        if not is_repository_path(glob):
+            found.append(misspelled_row(glob, kind))
+        elif unheld:
+            found += unheld
+        elif (
+            "*" not in glob
+            and glob not in WHOLE_FILES
+            and glob not in bundled
+            and not glob.startswith(".github/workflows/")
+            and not (ROOT / glob).is_file()
+        ):
+            found.append(dead_row(glob, kind))
+    return found
 
 
 def gate_workflows() -> list[str]:
@@ -93,7 +175,7 @@ def gate_workflows() -> list[str]:
 
 def floor_classes() -> list[tuple[str, str]]:
     return [
-        *diff_risk.floor_for(config_rows()).classes,
+        *held_classes(),
         *((g, "gate") for g in gate_workflows()),
     ]
 
@@ -246,7 +328,7 @@ def py_carry_refuses(indent: str) -> list[str]:
     return py_tuple(indent, "CARRY_REFUSES: tuple[str, ...]", carry_refuses())
 
 
-PIPELINE_SCHEMA = "docs/conventions/pr-pipeline/pr-pipeline.schema.json"
+PIPELINE_SCHEMA = "schemas/pr-pipeline/pr-pipeline.schema.json"
 NON_HOLD_SWITCH_BOOLEANS = frozenset(
     {"merge.report-only", "merge.require-verifier-verdict"}
 )
@@ -370,6 +452,26 @@ def generate(path: str, text: str) -> str:
     return "\n".join(lines)
 
 
+def read_exact(path: str) -> str:
+    with (ROOT / path).open(encoding="utf-8", newline="") as handle:
+        return handle.read()
+
+
+def write_exact(path: str, text: str) -> None:
+    file = ROOT / path
+    file.parent.mkdir(parents=True, exist_ok=True)
+    with file.open("w", encoding="utf-8", newline="") as handle:
+        handle.write(text)
+
+
+def generated_files() -> Iterator[tuple[str, str, str]]:
+    for path in BLOCKS:
+        text = read_exact(path)
+        yield path, text, generate(path, text)
+    for path, render in WHOLE_FILES.items():
+        yield path, read_exact(path) if (ROOT / path).is_file() else "", render()
+
+
 def main(argv: list[str]) -> int:
     check = argv == ["--check"]
     if argv and not check:
@@ -383,12 +485,16 @@ def main(argv: list[str]) -> int:
             "a fix: scripts/check-lifecycle-map.sh fails it."
         )
         return 1
+    if unheld := unheld_rows():
+        for problem in unheld:
+            print(f"sync-hold-floor: {PIPELINE} floor-paths: {problem}")
+        print(
+            "sync-hold-floor: after the fix, run python3 -I scripts/sync-hold-floor.py and update the pins "
+            f"in {FLOOR_PINS}."
+        )
+        return 1
     stale = 0
-    for path in BLOCKS:
-        file = ROOT / path
-        with file.open(encoding="utf-8", newline="") as handle:
-            text = handle.read()
-        want = generate(path, text)
+    for path, text, want in generated_files():
         if want == text:
             continue
         stale += 1
@@ -402,33 +508,7 @@ def main(argv: list[str]) -> int:
                 )
             )
         else:
-            with file.open("w", encoding="utf-8", newline="") as handle:
-                handle.write(want)
-            print(f"sync-hold-floor: rewrote {path}")
-    for path, render in WHOLE_FILES.items():
-        file = ROOT / path
-        if file.is_file():
-            with file.open(encoding="utf-8", newline="") as handle:
-                text = handle.read()
-        else:
-            text = ""
-        want = render()
-        if want == text:
-            continue
-        stale += 1
-        if check:
-            sys.stdout.writelines(
-                difflib.unified_diff(
-                    text.splitlines(keepends=True),
-                    want.splitlines(keepends=True),
-                    f"a/{path}",
-                    f"b/{path}",
-                )
-            )
-        else:
-            file.parent.mkdir(parents=True, exist_ok=True)
-            with file.open("w", encoding="utf-8", newline="") as handle:
-                handle.write(want)
+            write_exact(path, want)
             print(f"sync-hold-floor: rewrote {path}")
     if check and stale:
         print(

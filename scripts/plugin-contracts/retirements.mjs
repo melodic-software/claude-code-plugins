@@ -104,8 +104,10 @@ function suiteCaseHaystacks(ctx, suiteRoot) {
     const parts = relative(suiteRoot, filePath).split(sep);
     if (parts[0] === "results" || parts[0] === "mocks") continue;
     let text;
-    if (parts.length === 2 && parts[1] === "case.yaml") text = caseYamlProbeText(ctx.read(filePath));
-    else if (parts.length === 2 && parts[1] === "prompt.md") text = markdownBody(ctx.read(filePath));
+    if (parts.length === 2 && parts[1] === "case.yaml")
+      text = caseYamlProbeText(ctx.read(filePath));
+    else if (parts.length === 2 && parts[1] === "prompt.md")
+      text = markdownBody(ctx.read(filePath));
     else if (parts.length === 3 && parts[1] === "graders" && parts[2].endsWith(".md")) {
       text = markdownBody(ctx.read(filePath));
     } else continue;
@@ -133,7 +135,14 @@ function loadRetirementsAtBase(base, failures) {
   return retirementsAtBase;
 }
 
-function checkAppendOnlyAgainstBase({ manifestPath, manifestKey, records, retirementsAtBase, baseRefLabel, fail }) {
+function checkAppendOnlyAgainstBase({
+  manifestPath,
+  manifestKey,
+  records,
+  retirementsAtBase,
+  baseRefLabel,
+  fail,
+}) {
   const baseRecords = retirementsAtBase.get(manifestKey) ?? [];
   const current = new Map(records.filter((r) => r.fields.id).map((r) => [r.fields.id, r.fields]));
   for (const base of baseRecords) {
@@ -259,7 +268,12 @@ function checkSingleRetirementManifest({
   return plugin;
 }
 
-function checkBundledOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetirementPlugins, fail) {
+function checkBundledOrphanRetirementHelpers(
+  ctx,
+  pluginsWithRetirements,
+  bundledRetirementPlugins,
+  fail,
+) {
   if (bundledRetirementPlugins === null) return;
   for (const plugin of bundledRetirementPlugins) {
     if (plugin === "harness-config" || pluginsWithRetirements.has(plugin)) continue;
@@ -277,8 +291,14 @@ function checkOrphanRetirementHelpers(ctx, pluginsWithRetirements, bundledRetire
     if (plugin === "harness-config" || pluginsWithRetirements.has(plugin)) continue;
     const rest = parts.slice(1).join("/");
     if (rest === `lib/${RETIREMENTS_HELPER}`) {
-      fail(filePath, "lib/check-retirements.sh is carried but the plugin ships no retirements.yaml");
-    } else if (rest === "skills/setup/SKILL.md" && ctx.read(filePath).includes(RETIREMENTS_HELPER)) {
+      fail(
+        filePath,
+        "lib/check-retirements.sh is carried but the plugin ships no retirements.yaml",
+      );
+    } else if (
+      rest === "skills/setup/SKILL.md" &&
+      ctx.read(filePath).includes(RETIREMENTS_HELPER)
+    ) {
       fail(filePath, "references check-retirements.sh but the plugin ships no retirements.yaml");
     }
   }

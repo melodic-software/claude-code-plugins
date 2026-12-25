@@ -120,9 +120,6 @@ describe("storage invariant: mixed-source batches share one queue root", () => {
     expect(path.dirname(claimFilePath(epicFromRoot, 1))).toBe(
       path.dirname(claimFilePath(epicFromRoot, 2)),
     );
-    expect((await fs.readdir(path.join(epicDir, "claims"))).sort()).toEqual([
-      "1.json",
-      "2.json",
-    ]);
+    expect((await fs.readdir(path.join(epicDir, "claims"))).sort()).toEqual(["1.json", "2.json"]);
   });
 });

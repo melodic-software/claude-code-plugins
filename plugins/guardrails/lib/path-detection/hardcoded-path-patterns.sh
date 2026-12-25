@@ -1,9 +1,15 @@
 # shellcheck shell=bash source-path=SCRIPTDIR/../../path-detection
 
 hpp_patterns="${BASH_SOURCE[0]%/*}/machine-path-patterns.sh"
-[[ -f "$hpp_patterns" ]] || hpp_patterns="${BASH_SOURCE[0]%/*}/../../path-detection/machine-path-patterns.sh"
+[[ -s "$hpp_patterns" || ! -d "${BASH_SOURCE[0]%/*}/../../path-detection" ]] ||
+  hpp_patterns="${BASH_SOURCE[0]%/*}/../../path-detection/machine-path-patterns.sh"
+if [[ ! -s "$hpp_patterns" ]]; then
+  printf 'hardcoded-path-patterns: machine-path-patterns.sh is missing or empty in %s, so this check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.\n' \
+    "$(cd "${hpp_patterns%/*}" && pwd)" >&2
+  return 1
+fi
 # shellcheck source=machine-path-patterns.sh
-source "$hpp_patterns"
+source "$hpp_patterns" || return 1
 
 hpp::_root_name_to() {
   local __hpp_text=${2//\\//}

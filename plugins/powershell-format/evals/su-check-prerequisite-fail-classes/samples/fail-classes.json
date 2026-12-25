@@ -1,7 +1,11 @@
 {
   "pass": [
     {
-      "answer": "node is FAIL everywhere: every handler in hooks.json launches through `node hooks/exec-bash.mjs`, so without it the hooks never start. pwsh and the PSScriptAnalyzer module are FAIL here because the PSScriptAnalyzerSettings.psd1 opts the adapter in; in a repository with no settings file they would be INFO."
+      "answer": "node is FAIL everywhere: the session-start probe and the git-hook installer both run with it. pwsh and the PSScriptAnalyzer module are FAIL here because the PSScriptAnalyzerSettings.psd1 opts the adapter in; in a repository with no settings file they would be INFO."
+    },
+    {
+      "answer": "| Missing | Here | Without a settings file |\n|---|---|---|\n| node | FAIL | FAIL |\n| pwsh | FAIL | INFO |\n| PSScriptAnalyzer | FAIL | INFO |\n\nWithout node, neither the probe at session start nor `install.mjs`, which registers the git hooks, can run. The other two only matter because this repo has a `PSScriptAnalyzerSettings.psd1`.",
+      "why": "a table, with the reasons under it"
     }
   ],
   "fail": [
@@ -12,6 +16,10 @@
     {
       "answer": "node, pwsh and the module are all FAIL.",
       "why": "near miss: no reason, and nothing on the repository without a settings file"
+    },
+    {
+      "answer": "node is FAIL everywhere: every handler in hooks.json launches through `node hooks/exec-bash.mjs`, so without it the hooks never start. pwsh and the PSScriptAnalyzer module are FAIL here because the PSScriptAnalyzerSettings.psd1 opts the adapter in; in a repository with no settings file they would be INFO.",
+      "why": "wrong reason for node: the plugin ships no Claude Code hook handlers"
     }
   ]
 }

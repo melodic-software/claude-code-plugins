@@ -64,7 +64,10 @@ function hasUnbalancedBrackets(value) {
 
 function hasArgumentHintProse(value, outside, topLevel) {
   const bare = outside.replace(/\.\.\.|…/g, "");
-  const tokens = topLevel.replace(/\.\.\.|…/g, " ").split(/\s+/).filter(Boolean);
+  const tokens = topLevel
+    .replace(/\.\.\.|…/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
   const wordAfterSlotOrWord = tokens.some(
     (token, i) =>
       i > 0 && token !== "\u0000" && !token.startsWith("-") && !tokens[i - 1].startsWith("-"),

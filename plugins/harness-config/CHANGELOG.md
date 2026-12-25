@@ -5,6 +5,70 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.14.1] - 2026-12-25
+
+### Changed
+
+- The larger awk, jq and Python programs inside the shell scripts of the audit skills are now files of their own beside each script. Output and exit codes are unchanged.
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- `restatement-scan.py --help` names the format of the rows it prints. Results are the same.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+- `org-standards.sh` takes the organization's standards repository from `conventions.standardsRepository` in `automation.json` first, then from `standards_repository`. Reading it needs `jq` or `node`. A name that is not `<owner>/<repo>` now gives exit 4 with the file and the fix, not exit 3.
+
+- `org-standards.sh` reads the name of the organization's standards repository with the reader of the ecosystem records, so both follow the same rules.
+
+- Shared `detector-findings.md` synced (removed dead link to retired contract CHANGELOG); no change to this plugin's rules.
+
+- Shared `enforcement-ladder` reference copy synced (repointed `pr-pipeline` link to `lib/references/pr-pipeline.md`).
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- Simplified the `audit-permission-state` report, merge and settings-reading scripts; their output is unchanged.
+
+- Simplified the scripts behind `audit-instructions`, `audit-pass` and `audit`; their output is the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The rules of `permission-plane-lint.sh` are in their own file, `permission-plane-lint.awk`. The lint stops with exit 2 and names the file when it cannot read it.
+
+- Report an autoMode payload of `null` as an unexpected shape instead of as unparsable output.
+
+- The plugin philosophy link in `reference/agents-md-liveness.md` is now a full GitHub URL, so it opens from an installed copy.
+
+- Read ecosystem records from `automation.json#conventions.ecosystems.*` ahead of legacy `docs/conventions/ecosystems/*.yaml`.
+- The rule inventory counts each command line of an `automation.json` record, as it does for a YAML record.
+
+- `audit-instructions`: the per-message effort pointers in rows I17 and I17-b now open the page that documents that feature.
+
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
+- Share review-findings cell escaping, YAML scalar quoting, and repo-root stripping through `lib/review-findings-emit.awk` and pin all five emitters to one shared case table (`#23077`).
+
+- `audit-pass` runs the permission-state lane in every selected repository through `--repo`, and says that the run itself keeps the applying lock.
+- `audit-instructions` applies check I10 to one more fallback model that documents the refusal category, and cites the current pages for I10 and I18-a.
+- `unhobble` readd counts rows inside a same-cause group, and `audit-permission-grants` says that a clean bill needs at least one examined input.
+
+### Fixed
+
+- A refused citation no longer cuts a rule of the organization's review criteria in half. A file pattern such as `**/REVIEW-POLICY.md` in a code span is no citation, so its line stays. A citation that leaves the standards repository now leaves out its whole list item with the items under it, its paragraph with the block that a final colon introduces, or its heading with the section. The report gives the lines and the fix.
+- In the standards repository itself, the review criteria are its merged `REVIEW.md`, read once, not that file and the work tree's copy one after the other.
+
+- A file pattern in a code span that starts with two or more backticks is no citation, so its line of the organization's review criteria stays.
+
+- `/harness-config:audit` no longer compares its permission baseline with a retired permission floor. It keeps the two rules the audit uses: `settings.local.json` is not in the baseline on purpose, and a bare spelling such as `Read(.env)` counts as present.
+- `/harness-config:audit-permission-state` no longer says that `claude auto-mode config` output needs a non-strict parser, or that `defaults --label` leaves out a section with no match. Claude Code 2.1.355 does neither. The autoMode lane still needs `python3`, because its lint is written in Python.
+
 ## [7.14.0] - 2026-12-24
 
 ### Added

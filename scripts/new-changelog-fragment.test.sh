@@ -271,10 +271,10 @@ if [[ $? -eq 0 && "$(grep -c '^\.changes/alpha/' <<<"$out")" == 1 && "$(grep -c 
 else
   fail "expected one alpha and one gamma fragment from the outside copy, got: $out"
 fi
-if [[ ! -e "$f/ran-checkout-code" ]]; then
-  ok "an outside copy runs its own assemble-plugins.sh for --carriers-of, never the checkout's"
-else
+if [[ -e "$f/ran-checkout-code" ]]; then
   fail "--carriers-of ran the checkout's scripts/assemble-plugins.sh"
+else
+  ok "an outside copy runs its own assemble-plugins.sh for --carriers-of, never the checkout's"
 fi
 if [[ "$(find "$tools" | sort)" == "$tools_before" ]]; then
   ok "an outside copy writes nothing beside itself"

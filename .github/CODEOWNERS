@@ -2,10 +2,11 @@
 # from the default branch, and the plugins lanes load. Code-owner review is off by owner
 # decision, so an owner here is only requested for review. A write lane is not asked to fix a
 # path listed here, but its token can change any file; the PR is the review step
-# (docs/conventions/pr-pipeline/README.md#trust-root-paths).
+# (lib/references/pr-pipeline.md#trust-root-paths).
 
+/config/pr-pipeline.yaml @kyle-sexton
 /docs/conventions/pr-pipeline.yaml @kyle-sexton
-/docs/conventions/pr-pipeline/** @kyle-sexton
+/schemas/pr-pipeline/** @kyle-sexton
 /.github/actions/** @kyle-sexton
 /.github/standards/** @kyle-sexton
 /.github/workflows/** @kyle-sexton

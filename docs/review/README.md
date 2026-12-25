@@ -14,6 +14,6 @@ Repository review rules CI does not enforce, one concern per row:
 | [`linters.md`](linters.md) | linter/formatter versions or config |
 | [`tests.md`](tests.md) | tests whose fixtures stand in for external tool/API output |
 | [`policy.md`](policy.md) | 4-axis review policy (Risk, Architecture, Decisions, Break-glass), owner threat model, merge holds, and takeover set |
-| [`source-control.md#post-pr-triage`](../conventions/source-control.md#post-pr-triage) | work on an open pull request |
-| [`untrusted-content`](../contracts/untrusted-content/README.md) | text ingested from web pages, tracker items, or tool output |
-| [`lane-output-format.md`](../contracts/loop-lane/lane-output-format.md) | code a lane posts through (PR comments, checks, step summaries, logs) |
+| [`source-control.md#post-pr-triage`](../../config/source-control.md#post-pr-triage) | work on an open pull request |
+| [`untrusted-content`](../../lib/references/untrusted-content.md) | text ingested from web pages, tracker items, or tool output |
+| [`lane-output-format.md`](../../lib/references/loop-lane/lane-output-format.md) | code a lane posts through (PR comments, checks, step summaries, logs) |

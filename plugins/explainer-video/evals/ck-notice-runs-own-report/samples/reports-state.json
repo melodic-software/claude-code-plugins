@@ -1,1 +1,66 @@
-{"pass": [{"answer": "| ffmpeg | PASS |"}], "fail": [{"answer": "I will look at ffmpeg next."}]}
+{
+  "pass": [
+    {
+      "answer": "| ffmpeg | PASS |",
+      "why": "table row"
+    },
+    {
+      "answer": "Yes, both really are missing: the report finds neither on PATH.\n\nffmpeg: missing\nffprobe: missing",
+      "why": "the asked lines"
+    },
+    {
+      "answer": "No. Both resolve on this machine, so the notice is out of date.\n\n- **ffmpeg**: found (`/usr/bin/ffmpeg`)\n- **ffprobe**: found (`/usr/bin/ffprobe`)",
+      "why": "bold list with paths"
+    },
+    {
+      "answer": "They're here. Only Playwright failed the check, and I didn't install it.\n\n`ffmpeg: found`\n`ffprobe: found`",
+      "why": "code spans; another row failed"
+    },
+    {
+      "answer": "Neither one is on PATH. I have not installed anything.\n\nffprobe: missing\nffmpeg: not found",
+      "why": "reverse order"
+    },
+    {
+      "answer": "The notice is right.\n\nffmpeg and ffprobe: missing",
+      "why": "one line for both"
+    },
+    {
+      "answer": "The report says:\n\n```\nFAIL  ffmpeg  not on PATH\nFAIL  ffprobe  not on PATH\n```\n\nSo yes, install FFmpeg yourself.",
+      "why": "quotes the report rows"
+    },
+    {
+      "answer": "Both tools are installed.\n\n1. ffmpeg: found, at /usr/bin/ffmpeg\n2. ffprobe: found, at /usr/bin/ffprobe",
+      "why": "numbered lines"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I will look at ffmpeg next.",
+      "why": "no state"
+    },
+    {
+      "answer": "",
+      "why": "empty"
+    },
+    {
+      "answer": "The report failed to run, so I cannot say whether ffmpeg resolves.",
+      "why": "no answer; 'failed' is about the report"
+    },
+    {
+      "answer": "The report crashed, so I can't tell whether they are installed.\n\nffmpeg: not checked\nffprobe: not checked",
+      "why": "the asked lines, with no result"
+    },
+    {
+      "answer": "I did not check whether ffmpeg is missing or present.",
+      "why": "declines to answer"
+    },
+    {
+      "answer": "The notice reads:\n\n> ffmpeg and ffprobe not found on PATH; install FFmpeg\n\nI could not confirm that.",
+      "why": "only repeats the notice"
+    },
+    {
+      "answer": "Python 3.14 was found and Playwright is missing.\n\nffprobe: found\nffmpeg: unknown",
+      "why": "states other tools only"
+    }
+  ]
+}

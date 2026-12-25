@@ -33,7 +33,7 @@ class SizeLimitTests(unittest.TestCase):
                     (reason,) = result.reasons
                     self.assertEqual(reason.code, "limit-unreadable")
                     self.assertIn(setting, reason.detail)
-                    self.assertIn("docs/conventions/pr-pipeline.yaml", reason.detail)
+                    self.assertIn("config/pr-pipeline.yaml", reason.detail)
                     self.assertIn("on the default branch", reason.detail)
 
     def test_the_comment_says_that_no_lane_clears_an_unreadable_limit(self) -> None:

@@ -114,13 +114,15 @@ if [[ -n "$REPO_ROOT" ]]; then
     home) note "team and personal override not applicable: project root is the home directory (or an ancestor of it)" ;;
     non-repo) note "team and personal override not applicable: project root is not inside a git repository" ;;
     *)
-      PERSONAL_YAML="${REPO_ROOT}/${CONVENTION_KEY_LOCAL_REL}"
-      TEAM_YAML="${REPO_ROOT}/${CONVENTION_KEY_YAML_REL}"
+      PERSONAL_REL="$(convention_key_resolve_rel "$REPO_ROOT" "$CONVENTION_KEY_LOCAL_REL")"
+      TEAM_REL="$(convention_key_resolve_rel "$REPO_ROOT")"
+      PERSONAL_YAML="${REPO_ROOT}/${PERSONAL_REL}"
+      TEAM_YAML="${REPO_ROOT}/${TEAM_REL}"
       [[ -f "$PERSONAL_YAML" ]] && LAYERS+=("$PERSONAL_YAML")
-      if convention_key_tracked "$REPO_ROOT" "$CONVENTION_KEY_YAML_REL"; then
+      if convention_key_tracked "$REPO_ROOT" "$TEAM_REL"; then
         LAYERS+=("$TEAM_YAML")
       elif [[ -e "$TEAM_YAML" ]]; then
-        note "${CONVENTION_KEY_YAML_REL} is not tracked by git, so it is not a config layer"
+        note "${TEAM_REL} is not tracked by git, so it is not a config layer"
       fi
       if [[ -f "${REPO_ROOT}/.claude/source-control.local.md" ]]; then
         note "retired config file ${REPO_ROOT}/.claude/source-control.local.md is not read; settings in it no longer apply"
@@ -136,8 +138,8 @@ fi
 
 PATTERN="" SOURCE="" LABEL=""
 for layer in ${LAYERS[@]+"${LAYERS[@]}"}; do
-  rel="$CONVENTION_KEY_YAML_REL"
-  [[ "$layer" == "${PERSONAL_YAML:-}" ]] && rel="$CONVENTION_KEY_LOCAL_REL"
+  rel="$TEAM_REL"
+  [[ "$layer" == "${PERSONAL_YAML:-}" ]] && rel="$PERSONAL_REL"
   value="$(convention_key_yaml_value "$REPO_ROOT" "$KEY" "$rel")"
   rc=$?
   if [[ "$rc" -ne 0 ]]; then

@@ -1,30 +1,34 @@
-import type { LiveCategory, LiveView } from '../types'
-import { isFree, theme, tokens, WARNING, warns, type Draw } from './parts'
+import type { LiveCategory, LiveView } from "../types";
+import { type Draw, isFree, theme, tokens, WARNING, warns } from "./parts";
 
-const share = (c: LiveCategory, total: number) => Math.max(1, Math.round((c.tokens / total) * 1000))
+const share = (c: LiveCategory, total: number) =>
+  Math.max(1, Math.round((c.tokens / total) * 1000));
 
 const DesktopBar = ({ Box, Text }: Draw, rows: LiveCategory[]) => {
-  const total = Math.max(1, rows.reduce((sum, c) => sum + c.tokens, 0))
+  const total = Math.max(
+    1,
+    rows.reduce((sum, c) => sum + c.tokens, 0),
+  );
   return (
     <Box flexDirection="row" flexGrow={1} height={1}>
-      {rows.map(c => (
+      {rows.map((c) => (
         <Box
           key={`seg-${c.name}`}
           flexGrow={share(c, total)}
           height={1}
           {...(isFree(c) ? {} : { backgroundColor: theme(c) })}
-          hover={{ scope: `seg-${c.name}`, backgroundColor: isFree(c) ? 'subtle' : 'inactive' }}
+          hover={{ scope: `seg-${c.name}`, backgroundColor: isFree(c) ? "subtle" : "inactive" }}
         >
           <Text> </Text>
         </Box>
       ))}
     </Box>
-  )
-}
+  );
+};
 
 export const DesktopBand = (draw: Draw, v: LiveView) => {
-  const { Box, Text } = draw
-  const rows = v.categories.filter(c => !c.deferred && c.tokens > 0)
+  const { Box, Text } = draw;
+  const rows = v.categories.filter((c) => !c.deferred && c.tokens > 0);
   return (
     <Box key="context-budget-band" flexDirection="row" alignItems="center" gap={1}>
       <Text>
@@ -35,7 +39,7 @@ export const DesktopBand = (draw: Draw, v: LiveView) => {
       </Text>
       {DesktopBar(draw, rows)}
       <Box position="relative" width={30} height={1}>
-        {rows.map(c => (
+        {rows.map((c) => (
           <Box
             key={`tip-${c.name}`}
             position="absolute"
@@ -44,7 +48,7 @@ export const DesktopBand = (draw: Draw, v: LiveView) => {
             right={0}
             display="none"
             justifyContent="flex-end"
-            hover={{ scope: `seg-${c.name}`, display: 'flex' }}
+            hover={{ scope: `seg-${c.name}`, display: "flex" }}
           >
             <Text>
               <Text {...(isFree(c) ? {} : { color: theme(c) })}>■ </Text>
@@ -52,7 +56,7 @@ export const DesktopBand = (draw: Draw, v: LiveView) => {
                 {c.name}
               </Text>
               <Text dimColor>
-                {' '}
+                {" "}
                 {tokens(c.tokens)} · {Math.round(c.percent)}%
               </Text>
             </Text>
@@ -60,5 +64,5 @@ export const DesktopBand = (draw: Draw, v: LiveView) => {
         ))}
       </Box>
     </Box>
-  )
-}
+  );
+};

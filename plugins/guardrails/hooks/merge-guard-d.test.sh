@@ -319,8 +319,10 @@ for c in 'gh pr edit 42 --remove-label do-not-merge' 'gh pr edit 42 -R acme/widg
   "$GATE && gh pr edit 42 -R acme/widgets --remove-label needs-human; gh pr edit 43 -R acme/widgets --remove-label needs-human" \
   "gh pr view 40 -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human" \
   "$GATE && gh api -X DELETE repos/acme/widgets/issues/42/labels/do-not-merge -F x=@body"; do
-  refused_unasked "single-command lift: $c" "$c" "without first passing a check in the same command"
-  assert_contains "single-command lift, $c -> names the guarded form" "$ERR" "gh pr checks"
+  why="without first passing a check in the same command" form="gh pr checks"
+  [[ "${c,,}" =~ (--remove-label[[:space:]=]|labels/)do-not-merge ]] && why="Only the owner lifts a do-not-merge hold" form="gh pr view <M>"
+  refused_unasked "single-command lift: $c" "$c" "$why"
+  assert_contains "single-command lift, $c -> names the guarded form" "$ERR" "$form"
 done
 
 for l in $'\'\nLABEL\'' $'\'bug\nLABEL\'' "\$'bug\\rLABEL'" "'\"LABEL\"'" "'\"bug\",\"LABEL\"'"; do
@@ -360,8 +362,6 @@ cases_of flag-from-expansion
 for c in "${CASES[@]}"; do
   refused "a flag from an expansion before the subcommand: $c" "$c" "before the subcommand is not literal"
 done
-refused "a loop that merges twice" 'for v in merge merge; do gh pr $v 7 -R o/r; done' "holds 2 merges"
-refused "a loop of merge help beside a second merge" 'for v in merge; do gh pr $v 7 --help; done; gh pr merge 8 -R o/r' "holds 2 merges"
 
 scenario unresolved requested failed failed
 run "a plain merge of a blocked PR" 'gh pr merge 42 -R acme/widgets' 2
@@ -532,7 +532,7 @@ host_apart 'export GH_HOST=ghe.example.com; gh issue edit 7 -R acme/widgets --re
 host_apart 'gh api --hostname ghe.example.com -X DELETE repos/acme/widgets/issues/7/labels/needs-human'
 host_apart 'gh api -X DELETE repos/acme/widgets/issues/7/labels/needs-human --hostname=ghe.example.com'
 host_apart 'gh api --hostname ghe.example.com -X DELETE repos/{owner}/{repo}/issues/7/labels/needs-session'
-for c in 'gh api -X DELETE "repos/$R/issues/7/labels/needs-human"' 'P=repos/acme/widgets/issues/7/labels/needs-session; gh api -X DELETE "$P"' 'gh api --method "$M" "repos/$R/issues/7/labels/needs-human"' 'U=https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human; curl -X DELETE "$U"'; do
+for c in 'gh api -X DELETE "repos/$R/issues/7/labels/needs-human"' 'read -r P; gh api -X DELETE "$P"; echo needs-session' 'gh api --method "$M" "repos/$R/issues/7/labels/needs-human"' 'U=https://api.github.com/repos/acme/widgets/issues/7/labels/needs-human; curl -X DELETE "$U"'; do
   refused_unasked "a hold-label DELETE whose path an expansion builds: $c" "$c" "a path or URL that an expansion builds"
 done
 refused "a pr-verify-failed DELETE whose path an expansion builds" 'gh api -X DELETE "repos/$R/issues/7/labels/pr-verify-failed"' "removes the pr-verify-failed label"
@@ -560,17 +560,18 @@ for c in 'gh issue edit https://ghe.example.com/acme/widgets/issues/7 --remove-l
 done
 scenario none none green green
 run "do-not-merge off two pull requests in one gh pr edit" "$GATE && gh pr edit 42 43 -R acme/widgets --remove-label do-not-merge" 2
-assert_contains "do-not-merge off two pull requests -> names the label once" "$ERR" "removes the hold label do-not-merge without"
+assert_contains "do-not-merge off two pull requests -> names the label once" "$ERR" "removes the hold label do-not-merge."
 issue_scenario pull-request
 run "needs-human off two pull requests in one gh issue edit" 'gh issue edit 42 43 -R acme/widgets --remove-label needs-human' 2
 assert_contains "needs-human off two pull requests -> names the label once" "$ERR" "removes the hold label needs-human without"
 
 scenario none none green green
-run "a lone lift prints both guarded forms" 'gh pr edit 42 -R acme/widgets --remove-label needs-human' 2
+run "a lone lift of needs-human" 'gh pr edit 42 -R acme/widgets --remove-label needs-human' 2
 assert_contains "a lone lift -> prints the checks-guard lift" "$ERR" "gh pr checks 42 -R acme/widgets --json name,bucket --jq '$HUMAN_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label needs-human"
-assert_contains "a lone lift -> prints the merged-state lift" "$ERR" "gh pr view <M> -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+run "a lone lift of do-not-merge" 'gh pr edit 42 -R acme/widgets --remove-label do-not-merge' 2
+assert_contains "a lone lift of do-not-merge -> prints the merged-state lift" "$ERR" "gh pr view <M> -R acme/widgets --json state --jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
 run "a lift beside a hold that only the owner lifts" "gh pr edit 42 -R acme/widgets --remove-label 'security: outside-actor' --remove-label do-not-merge" 2
-assert_contains "a lift beside an owner hold -> prints the label an agent may lift" "$ERR" "--jq '$CHECKS_JQ' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
+assert_contains "a lift beside an owner hold -> prints the merged-state lift" "$ERR" "--jq '.state==\"MERGED\"' | grep -qx true && gh pr edit 42 -R acme/widgets --remove-label do-not-merge"
 assert_eq "needs-human jq passes when the escalated review verdict is red" "true" \
   "$(jq -r "$HUMAN_JQ" <<<'[{"name":"Tests","bucket":"pass"},{"name":"Review Pull Request / Publish Pipeline Verdict","bucket":"fail"}]')"
 assert_eq "needs-human jq waits for a pending check" "false" \
@@ -589,8 +590,8 @@ assert_eq "checks jq fails when another check is pending" "false" \
   "$(jq -r "$CHECKS_JQ" <<<'[{"name":"Tests","bucket":"pending"},{"name":"CI Status","bucket":"fail"}]')"
 
 MR5='repos/o/r/pulls/5/merge'
-refused "a REST merge route held in a variable" "X='$MR5'; gh api -X PUT \"\$X\"" "the route \$X is not literal, and the command holds a merge route"
-refused "a REST merge route held in a variable, method from an expansion" "X='$MR5'; gh api -X \"\$M\" \"\$X\"" "the route \$X is not literal"
+refused "a REST merge route held in a variable" "read -r X; gh api -X PUT \"\$X\"; echo '$MR5'" "the route \$X is not literal, and the command holds a merge route"
+refused "a REST merge route held in a variable, method from an expansion" "X='$MR5'; gh api -X \"\$M\" \"\$X\"" "the method \$M is not literal"
 refused "a curl merge URL held in a variable" "U='https://api.github.com/$MR5'; curl -X PUT \"\$U\"" "a curl argument is not literal, and the command holds a merge route"
 refused "a curl merge URL held in a variable, uploaded" "U='https://api.github.com/$MR5'; curl -T body.json \"\$U\"" "a curl argument is not literal"
 refused "a merge mutation held in a variable" "Q='mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'; gh api graphql -f query=\"\$Q\"" "a GraphQL argument is not literal, and the command holds the merge mutation mergepullrequest"
@@ -707,9 +708,12 @@ done
 refused "a curl hold-label route is kept past a later label route" "curl -X DELETE $U/repos/acme/widgets/labels/needs-human $U/repos/acme/widgets/labels/bug" "the hold label needs-human"
 refused "a curl hold-label route is kept past a later merge route" "curl -X \"\$M\" $U/repos/acme/widgets/labels/needs-human $U/$MR42" "the hold label needs-human"
 refused "a curl label-set route is kept past a later read route" "curl -X DELETE $U43/repos/acme/widgets/issues/42/labels $U/repos/acme/widgets/issues/42/reactions/1" "clears or replaces every label"
-refused "a curl call with two merge routes" "curl -X PUT $U/$MR42 $U43/$MR5" "holds 2 merges"
-refused "a curl call with a cloud auto-merge route before a merge route" "curl -X PUT $U/repos/acme/widgets/pulls/42/ccr/auto_merge $U/$MR42" "holds 2 merges"
-refused "a curl call with a merge mutation and a merge route" "curl -X PUT -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}' $U/graphql $U/$MR42" "holds 2 merges"
+for c in "curl -X PUT $U/$MR42 $U43/$MR5" "curl -X PUT $U/repos/acme/widgets/pulls/42/ccr/auto_merge $U/$MR42" \
+  "curl -X PUT -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}' $U/graphql $U/$MR42"; do
+  scenario unresolved none green green
+  run "a curl call with two merges: $c" "$c" 2
+  assert_contains "a curl call with two merges: $c -> judges the pull request" "$ERR" "Unresolved review threads"
+done
 scenario none none green green
 run "a curl merge whose Referer names the same route is one merge" "curl -X PUT -H 'Referer: $U/$MR42' $U43/$MR42" 0
 run "a curl merge mutation whose Referer names the GraphQL endpoint is one merge" "curl -H 'Referer: $U/graphql?x=1' $U43/graphql -d 'mutation{mergePullRequest(input:{pullRequestId:\"PR_x\"}){clientMutationId}}'" 0
@@ -718,7 +722,7 @@ scenario unresolved requested failed failed
 run "a # in the repository of a merge route" 'gh api -X PUT repos/acme/widgets#/pulls/42/merge' 2
 refused "GraphQL deleteLabel with an id from an expansion" "gh api graphql -f query='mutation(\$id:ID!){deleteLabel(input:{id:\$id}){clientMutationId}}' -f id=\"\$L\"" "names no literal LA_ label id"
 refused "a REST rename of a hold label whose path an expansion builds" 'gh api -X PATCH "repos/$R/labels/needs-human" -f new_name=other' "a path or URL that an expansion builds"
-refused "a REST rename of a hold label whose whole path is an expansion" 'P=repos/acme/widgets/labels/needs-human; gh api -X PATCH "$P" -f new_name=other' "a path or URL that an expansion builds"
+refused "a REST rename of a hold label whose whole path is an expansion" 'read -r P; gh api -X PATCH "$P" -f new_name=other; echo needs-human' "a path or URL that an expansion builds"
 refused "a label-set PATCH whose path an expansion builds" "gh api -X PATCH \"repos/\$R/issues/42\" -f 'labels[]=bug'" "clears or replaces every label"
 refused "a label-set PUT whose path an expansion builds" "gh api -X PUT \"repos/\$R/issues/42/labels\" -f 'labels[]=bug'" "clears or replaces every label"
 for c in 'gh api -X PATCH repos/acme/widgets/labels/bug -f new_name=defect' 'gh api repos/acme/widgets/labels/needs-human' "gh api -X POST \"repos/\$R/issues/42/labels\" -f 'labels[]=bug'" "gh api -X POST \"repos/\$R/issues\" -f title=x -f 'labels[]=bug'" "gh api -X POST \"repos/\$R/issues/42/comments\" -f body='needs-human stays'"; do

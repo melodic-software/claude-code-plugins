@@ -22,7 +22,8 @@ export function* walkFiles(root, { limit = MAX_ENTRIES, onLimit = () => {} } = {
       const path = join(dir, e.name);
       if (e.isDirectory()) {
         const lower = e.name.toLowerCase();
-        if (!lower.startsWith(".") && !SKIP_DIRS.has(lower) && !(dotnet && lower === "bin")) stack.push(path);
+        if (!lower.startsWith(".") && !SKIP_DIRS.has(lower) && !(dotnet && lower === "bin"))
+          stack.push(path);
       } else if (e.isFile()) yield path;
     }
   }

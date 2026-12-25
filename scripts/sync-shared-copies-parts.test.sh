@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/sync-shared-copies.sh scripts/shared-copy-parts.txt lib/prerequisites.mjs lib/prerequisites-manifest.mjs lib/setup-apply.mjs lib/setup-apply-repo.mjs lib/setup-apply-schema.mjs lib/yaml-subset.mjs docs/contracts/ecosystem-resolution/generic-resolution.md docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+# test-scope: scripts/sync-shared-copies.sh scripts/shared-copy-parts.txt lib/prerequisites.mjs lib/prerequisites-manifest.mjs lib/setup-apply.mjs lib/setup-apply-repo.mjs lib/setup-apply-schema.mjs lib/yaml-subset.mjs lib/references/ecosystem-resolution.md lib/ecosystem-org-record.sh
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

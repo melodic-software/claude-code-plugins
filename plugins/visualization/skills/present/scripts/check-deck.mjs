@@ -20,10 +20,21 @@ const { findRoot, gateExplicit, resolveMedium } = await import(pluginUrl("lib/vi
 
 const UNPARSED = "markup the gate cannot parse cleanly";
 const TAGS = new Set(
-  "section div p span h1 h2 h3 h4 h5 h6 ul ol li strong em b i u s small sub sup br hr blockquote aside header footer figure figcaption img table thead tbody tr th td code pre mark".split(" "),
+  "section div p span h1 h2 h3 h4 h5 h6 ul ol li strong em b i u s small sub sup br hr blockquote aside header footer figure figcaption img table thead tbody tr th td code pre mark".split(
+    " ",
+  ),
 );
-const ATTRS = new Set("class id style alt title lang dir colspan rowspan width height aria-label aria-hidden src".split(" "));
-const NAMED_ELEMENTS = { "x-embed": "a live embed", script: "a script", svg: "inline SVG", a: "a link" };
+const ATTRS = new Set(
+  "class id style alt title lang dir colspan rowspan width height aria-label aria-hidden src".split(
+    " ",
+  ),
+);
+const NAMED_ELEMENTS = {
+  "x-embed": "a live embed",
+  script: "a script",
+  svg: "inline SVG",
+  a: "a link",
+};
 const FENCED = new Set("style link iframe frame object embed form meta base".split(" "));
 const UPLOADED = /^(?:\/_blob\/[A-Za-z0-9_-]+|project\/ds\/[A-Za-z0-9_/-]+\.[a-z0-9]+)$/;
 const ENTITIES = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
@@ -36,7 +47,8 @@ export function decodeAttribute(raw) {
   let ok = true;
   const out = raw.replace(/&(#[xX][0-9A-Fa-f]+|#[0-9]+|[a-z]+);/g, (_, ref) => {
     if (!ref.startsWith("#")) return ENTITIES[ref];
-    const code = ref[1].toLowerCase() === "x" ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1));
+    const code =
+      ref[1].toLowerCase() === "x" ? Number.parseInt(ref.slice(2), 16) : Number(ref.slice(1));
     if (code === 0 || code > 0x10ffff) ok = false;
     return ok ? String.fromCodePoint(code) : "";
   });
@@ -49,7 +61,8 @@ function attributeRefusal(tag, key, raw) {
   if (!ATTRS.has(key)) return "an attribute outside the allowlist";
   const value = raw === null ? "" : decodeAttribute(raw);
   if (value === null) return UNPARSED;
-  if (key === "src" && !(tag === "img" && UPLOADED.test(value))) return "an image not uploaded by this session";
+  if (key === "src" && !(tag === "img" && UPLOADED.test(value)))
+    return "an image not uploaded by this session";
   if (key === "style" && /[(\\&]/.test(raw)) return "a style value holding (, \\, or &";
   return null;
 }
@@ -153,7 +166,8 @@ export function deckFiles(root) {
 export function titleRefusal(title) {
   if (typeof title !== "string" || title.trim() === "") return "deck.json has no title string";
   if (title.length > 200) return "the deck title is longer than 200 characters";
-  if (/[\u0000-\u001f\u007f<>\u202a-\u202e\u2066-\u2069]/.test(title)) return "the deck title holds a control character, < or >";
+  if (/[\u0000-\u001f\u007f<>\u202a-\u202e\u2066-\u2069]/.test(title))
+    return "the deck title holds a control character, < or >";
   return null;
 }
 
@@ -165,18 +179,26 @@ function workTree(dir) {
 }
 
 export function checkDeck({ root, visibility, cls, layers = {} }) {
-  const local = (exit, reason, refused) => ({ exit, result: { medium: "file", class: cls, reason, ...(refused && { refused }) } });
+  const local = (exit, reason, refused) => ({
+    exit,
+    result: { medium: "file", class: cls, reason, ...(refused && { refused }) },
+  });
   const resolved = resolve(root);
   if (lstatSync(resolved).isSymbolicLink() || realpathSync(resolved) !== resolved) {
     return local(2, `the deck root ${resolved} is or passes through a symlink; pass its real path`);
   }
   const tree = workTree(resolved);
-  if (tree) return local(2, `the deck root ${resolved} is inside the working tree ${tree}; write it outside`);
+  if (tree)
+    return local(
+      2,
+      `the deck root ${resolved} is inside the working tree ${tree}; write it outside`,
+    );
   let files;
   try {
     files = deckFiles(resolved);
   } catch (error) {
-    if (error instanceof Refused) return local(2, `${error.message}; write the deck as plain files`);
+    if (error instanceof Refused)
+      return local(2, `${error.message}; write the deck as plain files`);
     throw error;
   }
   const index = files.find(([p]) => p === "project/deck.json");
@@ -191,21 +213,55 @@ export function checkDeck({ root, visibility, cls, layers = {} }) {
   if (badTitle) return local(1, badTitle);
   if (cls === "K2") {
     const refused = k2Refusals(files);
-    if (refused.length) return local(1, "a K2 deck carries more than text in the slide format", refused);
+    if (refused.length)
+      return local(1, "a K2 deck carries more than text in the slide format", refused);
   }
-  const { argument = null, option = null, home, project = findRoot(), dataDir = process.env.CLAUDE_PLUGIN_DATA || null } = layers;
-  const resolution = resolveMedium({ producer: "visualization:present", argument, userConfig: option, projectRoot: project }, { ...(home ? { userHome: home } : {}), dataDir });
+  const {
+    argument = null,
+    option = null,
+    home,
+    project = findRoot(),
+    dataDir = process.env.CLAUDE_PLUGIN_DATA || null,
+  } = layers;
+  const resolution = resolveMedium(
+    { producer: "visualization:present", argument, userConfig: option, projectRoot: project },
+    { ...(home ? { userHome: home } : {}), dataDir },
+  );
   const { medium, preferred, decidedBy } = resolution;
   if (!mediumOf(medium)?.publishes) {
-    return { exit: 0, result: { medium, publishes: false, class: cls, reason: `${decidedBy} sets medium: ${medium}`, report: reportLines(resolution) } };
+    return {
+      exit: 0,
+      result: {
+        medium,
+        publishes: false,
+        class: cls,
+        reason: `${decidedBy} sets medium: ${medium}`,
+        report: reportLines(resolution),
+      },
+    };
   }
   const explicit = gateExplicit(resolution);
   const text = files.map(([p, t]) => `${p}\n${t}`).join("\n");
   const gate = publishGate({ explicit, visibility, text, subject: "deck" });
-  if (explicit) gate.reason = `${decidedBy} sets medium: ${preferred === "hosted" ? "hosted, treated as artifact" : "artifact"}`;
+  if (explicit)
+    gate.reason = `${decidedBy} sets medium: ${preferred === "hosted" ? "hosted, treated as artifact" : "artifact"}`;
   const named = gate.medium === "artifact" ? { title } : {};
-  const report = reportLines(gate.medium === medium ? resolution : { ...resolution, medium: gate.medium, decidedBy: `publish gate: ${gate.reason}` });
-  return { exit: 0, result: { class: cls, files: files.length, ...named, ...gate, publishes: Boolean(mediumOf(gate.medium)?.publishes), report } };
+  const report = reportLines(
+    gate.medium === medium
+      ? resolution
+      : { ...resolution, medium: gate.medium, decidedBy: `publish gate: ${gate.reason}` },
+  );
+  return {
+    exit: 0,
+    result: {
+      class: cls,
+      files: files.length,
+      ...named,
+      ...gate,
+      publishes: Boolean(mediumOf(gate.medium)?.publishes),
+      report,
+    },
+  };
 }
 
 function main(argv) {
@@ -229,7 +285,12 @@ function main(argv) {
   }
   let outcome;
   try {
-    outcome = checkDeck({ root, visibility: visibility.toUpperCase(), cls, layers: { argument, option } });
+    outcome = checkDeck({
+      root,
+      visibility: visibility.toUpperCase(),
+      cls,
+      layers: { argument, option },
+    });
   } catch (error) {
     process.stderr.write(`check-deck: ${error.message}\n`);
     return 2;
@@ -238,6 +299,10 @@ function main(argv) {
   return outcome.exit;
 }
 
-if (process.argv[1] && existsSync(process.argv[1]) && realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))) {
+if (
+  process.argv[1] &&
+  existsSync(process.argv[1]) &&
+  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
+) {
   process.exitCode = main(process.argv.slice(2));
 }

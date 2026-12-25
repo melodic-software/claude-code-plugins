@@ -80,7 +80,7 @@ standards repository. Every reader takes it from there, so there is one source a
 is a complete record: `globs` and the commands every repository of the organization runs the same way.
 
 **One helper finds it.** Every plugin that reads ecosystem records ships
-[`reference/ecosystem-org-record.sh`](../../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh), and its `--help` holds the
+[`reference/ecosystem-org-record.sh`](../ecosystem-org-record.sh), and its `--help` holds the
 usage and the exit codes. No reader looks for the file another way.
 
 - **The repository is named by `conventions.standardsRepository`** in the root `automation.json`, as
@@ -155,7 +155,7 @@ next major version of this contract, released once that sweep is complete.
 
 ## Resolution ladder (plugin behavior)
 
-Plugins resolve the command surface per [`ecosystem-resolution`](../../docs/contracts/ecosystem-resolution/README.md),
+Plugins resolve the command surface per [`ecosystem-resolution`](ecosystem-resolution-overview.md),
 which owns when a skill reads, infers, asks and records. A present
 `automation.json#conventions.ecosystems.<ecosystem>`, `docs/conventions/ecosystems/<ecosystem>.yaml` (or its legacy file, per "Legacy location") or
 org record is authoritative. The owning plugin's re-runnable `setup` action is the only writer of the
@@ -392,5 +392,5 @@ consuming plugins' version bumps (the plugin `version` is the only update-delive
 ## Named readers
 
 - `schemas/ecosystem-commands/{ecosystem,ecosystem-override}.schema.json`
-- `docs/contracts/{check-placement,config-cascade,ecosystem-resolution,enforcement-ladder}/README.md`, `docs/migration-playbook.md`
+- `lib/references/{check-placement,config-cascade,ecosystem-resolution-overview,enforcement-ladder}.md`, `docs/migration-playbook.md`
 - `plugins/toolchain/{README.md,reference/resolution-ladder.md}`, `plugins/code-metrics/reference/config.md`, `plugins/verification/skills/confirm/context/stage1-mechanical.md`

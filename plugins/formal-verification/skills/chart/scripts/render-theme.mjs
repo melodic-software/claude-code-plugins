@@ -15,10 +15,14 @@ function _findPluginRoot(fromUrl) {
 const _PLUGIN_ROOT = _findPluginRoot(import.meta.url);
 const _pluginPath = (rel) => _join(_PLUGIN_ROOT, rel);
 const _pluginUrl = (rel) => _pathToFileURL(_pluginPath(rel));
+
 import { readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } = await import(_pluginUrl("lib/plugin-options.mjs").href);
+
+const { OptionsError, managedSettingsFiles, readOperatorOptions, resolveInstall } = await import(
+  _pluginUrl("lib/plugin-options.mjs").href
+);
 const { findRoot, resolveBranding } = await import(_pluginUrl("lib/view-settings.mjs").href);
 const { isMain } = await import(_pluginUrl("scripts/settings.mjs").href);
 
@@ -26,9 +30,16 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKENS_PATH = _pluginPath("reference/html-tokens.css");
 const THEME_PATH = join(HERE, "../reference/render-theme.css");
 
-const isConfiguredOption = (value) => typeof value === "string" && value.trim() !== "" && !/^\$\{user_config\.[^}]+\}$/.test(value.trim());
+const isConfiguredOption = (value) =>
+  typeof value === "string" &&
+  value.trim() !== "" &&
+  !/^\$\{user_config\.[^}]+\}$/.test(value.trim());
 
-export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = process.env, managedFiles = managedSettingsFiles() } = {}) {
+export function readConfiguredBranding({
+  pluginRoot = _PLUGIN_ROOT,
+  env = process.env,
+  managedFiles = managedSettingsFiles(),
+} = {}) {
   if (isConfiguredOption(env.CLAUDE_PLUGIN_OPTION_BRANDING)) {
     return { value: env.CLAUDE_PLUGIN_OPTION_BRANDING, notices: [] };
   }
@@ -39,7 +50,10 @@ export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = proces
       : install;
   try {
     const opts = readOperatorOptions(effectiveInstall, managedFiles, ["branding"]);
-    return { value: isConfiguredOption(opts.branding?.value) ? opts.branding.value : null, notices: [] };
+    return {
+      value: isConfiguredOption(opts.branding?.value) ? opts.branding.value : null,
+      notices: [],
+    };
   } catch (error) {
     if (error instanceof OptionsError) return { value: null, notices: [{ text: error.message }] };
     throw error;
@@ -47,7 +61,10 @@ export function readConfiguredBranding({ pluginRoot = _PLUGIN_ROOT, env = proces
 }
 
 export function stripTokenComment(tokensCss) {
-  return tokensCss.replace(/\r\n?/g, "\n").replace(/^(?:\/\*[\s\S]*?\*\/\s*)+/, "").trim();
+  return tokensCss
+    .replace(/\r\n?/g, "\n")
+    .replace(/^(?:\/\*[\s\S]*?\*\/\s*)+/, "")
+    .trim();
 }
 
 const PELE_ROLE_MAP = [
@@ -61,7 +78,9 @@ export function peleOverrideCss(branding) {
   const sources = branding?.sources ?? {};
   const overridden = (key) => sources[key] && sources[key] !== "default";
   const roles = (scheme) =>
-    PELE_ROLE_MAP.filter(([role]) => overridden(`palette.${scheme}.${role}`)).map(([, peleProp, tokenRef]) => `${peleProp}: ${tokenRef};`);
+    PELE_ROLE_MAP.filter(([role]) => overridden(`palette.${scheme}.${role}`)).map(
+      ([, peleProp, tokenRef]) => `${peleProp}: ${tokenRef};`,
+    );
   const light = roles("light");
   if (overridden("type.sans")) {
     light.push("--pele-font: var(--sans);", "font-family: var(--pele-font);");
@@ -79,7 +98,10 @@ export function peleOverrideCss(branding) {
   return blocks.join("\n");
 }
 
-export function buildChartStyle({ userConfig = null, projectRoot = findRoot(), teamRef = null } = {}, options = {}) {
+export function buildChartStyle(
+  { userConfig = null, projectRoot = findRoot(), teamRef = null } = {},
+  options = {},
+) {
   const tokens = stripTokenComment(readFileSync(TOKENS_PATH, "utf8"));
   const theme = readFileSync(THEME_PATH, "utf8").replace(/\r\n?/g, "\n").trim();
   const branding = resolveBranding({ userConfig, projectRoot, teamRef }, options);
@@ -111,7 +133,11 @@ export function main(argv) {
     userConfig = configured.value;
     configNotices.push(...configured.notices);
   }
-  const { css, branding } = buildChartStyle({ userConfig, projectRoot: projectRoot ?? findRoot(), teamRef });
+  const { css, branding } = buildChartStyle({
+    userConfig,
+    projectRoot: projectRoot ?? findRoot(),
+    teamRef,
+  });
   for (const notice of [...configNotices, ...branding.notices]) {
     process.stderr.write(`notice: ${notice.text}\n`);
   }

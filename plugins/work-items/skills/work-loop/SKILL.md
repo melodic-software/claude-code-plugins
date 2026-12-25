@@ -27,7 +27,7 @@ Self-paced worker drain loop over one repository's backlog: claims items and aut
 
 ## Loop-lane contract (cited, never restated)
 
-Shared cross-lane contracts live in the [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/loop-lane/README.md) (three-session topology, merge ladder, escalation contract, capability tiers resolved by runtime alias only, stop shapes, `/loop` expiry, cycle budget, telemetry, no-progress counter semantics, headless-config floor, provider backoff exit 8, snapshot drain exit).
+Shared cross-lane contracts live in the [loop-lane convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/loop-lane/README.md) (three-session topology, merge ladder, escalation contract, capability tiers resolved by runtime alias only, stop shapes, `/loop` expiry, cycle budget, telemetry, no-progress counter semantics, headless-config floor, provider backoff exit 8, snapshot drain exit).
 
 ## Launch, pacing, and session budget
 

@@ -140,7 +140,7 @@ Applies in both modes, when `/code-metrics:audit-duplication` ran and its docume
 - **The candidate's next step is a lint proposal**: a check that stops the next copy. Which rung
   fits (`shared-helper`, one helper every caller goes through, or a linter rung that flags a new
   copy) is the enforcement ladder's call, made by `/corrections:codify`
-  (<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/enforcement-ladder/README.md>).
+  (<https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/enforcement-ladder.md>).
 - **No CI ceiling on a total clone count.** The trend is a ranking input, never a gate; a proposal
   targets one growing class, not the repository's total.
 - **The findings hand-off.** Write one file in the review-findings shape (frontmatter

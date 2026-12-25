@@ -1,6 +1,6 @@
 import {
-  append,
   type Arrow,
+  append,
   escapeText,
   holds,
   keysAt,

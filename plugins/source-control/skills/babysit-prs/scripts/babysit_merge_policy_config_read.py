@@ -76,8 +76,10 @@ def _unread_note(key: str, path: str, error: str) -> str:
     )
 
 
-def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
-    key, path = _types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH
+def _team_loop_merge(
+    text: str, path: str = repo_config.YAML_CONFIG_PATHS[0]
+) -> tuple[str | None, str | None]:
+    key = _types.LOOP_MERGE_KEY
     read = [(key, False)]
     values = _yaml._concern_values(text, read)
     if values is None:
@@ -86,6 +88,7 @@ def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
             f", so {key} is off",
             f"removing {key}",
             _THEN_UPDATE,
+            path=path,
         )
     found = values[key]
     if found and found[0] in _types.LOOP_MERGE_RUNG:
@@ -104,14 +107,22 @@ def _team_loop_merge(text: str) -> tuple[str | None, str | None]:
 def _resolve_loop_merge(
     file_at: Callable[[str, str], str | None], base_sha: str, notes: list[str]
 ) -> str | None:
-    try:
-        team_text = file_at(repo_config.YAML_CONFIG_PATH, base_sha)
-    except _types.PolicyReadError as exc:
-        notes.append(
-            _unread_note(_types.LOOP_MERGE_KEY, repo_config.YAML_CONFIG_PATH, str(exc))
-        )
-        return None
-    team, note = _team_loop_merge(team_text) if team_text is not None else (None, None)
+    team_text: str | None = None
+    team_path = repo_config.YAML_CONFIG_PATHS[0]
+    for path in repo_config.YAML_CONFIG_PATHS:
+        try:
+            team_text = file_at(path, base_sha)
+        except _types.PolicyReadError as exc:
+            notes.append(_unread_note(_types.LOOP_MERGE_KEY, path, str(exc)))
+            return None
+        if team_text is not None:
+            team_path = path
+            break
+    team, note = (
+        (None, None)
+        if team_text is None
+        else _team_loop_merge(team_text, path=team_path)
+    )
     if note:
         notes.append(note)
         return None
@@ -133,6 +144,7 @@ class _ConfigParser:
     text: str
     values: Mapping[str, list[str]]
     notes: list[str]
+    config_path: str = _types.CONFIG_PATHS[0]
 
     def scalar(self, key: str) -> str | None:
         found = self.values[key]
@@ -149,7 +161,7 @@ class _ConfigParser:
             _fix_note(
                 f"{key} {found}",
                 f"{fix} {key}",
-                _types.CONFIG_PATH,
+                self.config_path,
                 f"removing the setting, or {not_a_fix} to pass one change",
             )
         )
@@ -356,7 +368,7 @@ def _issue_status(parser: _ConfigParser) -> IssueStatusConfig | None:
         if invalid == issue_status.error:
             parser.notes.append(
                 _unread_note(
-                    key, _types.CONFIG_PATH, f"{invalid}, so every linked issue is held"
+                    key, parser.config_path, f"{invalid}, so every linked issue is held"
                 )
             )
         else:
@@ -860,7 +872,13 @@ def read_config_at(
         file_at = _default_file_reader(owner, name, base_sha)
     notes: list[str] = []
     loop_merge = _resolve_loop_merge(file_at, base_sha, notes)
-    text = file_at(_types.CONFIG_PATH, base_sha)
+    text: str | None = None
+    read_path = _types.CONFIG_PATHS[0]
+    for config_path in _types.CONFIG_PATHS:
+        text = file_at(config_path, base_sha)
+        if text is not None:
+            read_path = config_path
+            break
     if text is None:
         return _models.PipelineConfig(base_sha, "off", None, None, None, (), loop_merge)
     values = _yaml._concern_values(text, list(_CONFIG_CONCERN_KEYS))
@@ -868,19 +886,19 @@ def read_config_at(
         refused = repo_config.subset_text(
             _yaml.yaml_refusal(text, list(_CONFIG_CONCERN_KEYS)),
             then=_THEN_UPDATE,
-            path=_types.CONFIG_PATH,
+            path=read_path,
         )
         error = f"{_types.CONFIG_PARSE_ERROR}: {refused}"
         return _models.PipelineConfig(
             base_sha, "off", None, None, None, (), loop_merge, error
         )
-    parser = _ConfigParser(text, values, notes)
+    parser = _ConfigParser(text, values, notes, read_path)
     if parser.scalar(RETIRED_C2_KEY) not in (None, "false"):
         notes.append(
             _fix_note(
                 f"{RETIRED_C2_KEY} is retired and has no effect: no work class is read",
                 f"delete {RETIRED_C2_KEY}",
-                _types.CONFIG_PATH,
+                read_path,
                 "setting it to false, which only hides this note",
             )
         )

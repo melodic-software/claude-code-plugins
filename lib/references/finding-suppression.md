@@ -28,7 +28,7 @@ silence (there is no expiry key, per the trade recorded at the bottom).
 
 The record is layered across the cascade layers
 ([ADR 0075](../../docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md);
-[config locations](../../docs/contracts/config-cascade/locations.md)); the consuming plugin names its own surface. The first adopter, `harness-config`'s `audit` and
+[config locations](config-locations.md)); the consuming plugin names its own surface. The first adopter, `harness-config`'s `audit` and
 `audit-pass` skills, uses:
 
 | Order | Layer | Path |
@@ -37,7 +37,7 @@ The record is layered across the cascade layers
 | 2 | team (tracked) | `<home>/harness-config.yaml` (`<home>` from the convention-home pointer line, default `docs/conventions`) |
 | 3 | personal override (gitignored) | `<home>/audit-pass.local.md` |
 
-Retired `~/.claude/audit-pass.md` and `.claude/audit-pass.local.md` files are not read; see [config locations](../../docs/contracts/config-cascade/locations.md).
+Retired `~/.claude/audit-pass.md` and `.claude/audit-pass.local.md` files are not read; see [config locations](config-locations.md).
 
 In a YAML concern file the `suppressions` mapping sits at the root with the entry shape below; a
 reader that uses the shared YAML-subset parser needs the `"anchor/v1":` key quoted.

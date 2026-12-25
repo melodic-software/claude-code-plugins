@@ -6,10 +6,7 @@ import { pathToFileURL } from "node:url";
 import { appendSummary, runScript, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { createNodeFsPort, createNodeGitPort } from "../../scripts/plugin-bundles.ts";
 import { createDistGitPublishPort, fetchDistCommit, redactSecret } from "./dist-git-adapter.ts";
-import {
-  DEFAULT_DIST_AUTHOR_EMAIL,
-  DEFAULT_DIST_AUTHOR_NAME,
-} from "./dist-publisher.ts";
+import { DEFAULT_DIST_AUTHOR_EMAIL, DEFAULT_DIST_AUTHOR_NAME } from "./dist-publisher.ts";
 import type { DistReleasePipelineResult } from "./dist-release-pipeline.ts";
 import { createRepoFileDeleter, runDistReleasePipeline } from "./dist-release-pipeline.ts";
 
@@ -226,9 +223,7 @@ export const runReleasePlugins = (
     );
   }
 
-  const releasedCount = stdout
-    .split(/\r?\n/u)
-    .filter((line) => line.includes(" -> ")).length;
+  const releasedCount = stdout.split(/\r?\n/u).filter((line) => line.includes(" -> ")).length;
   const skippedJoined = skippedNames.join(" ");
 
   setOutputs(
