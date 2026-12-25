@@ -3,6 +3,12 @@
 All notable changes to the `formal-verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.26] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/chart/scripts/package-lock.json`, `skills/chart/scripts/package.json`, `skills/chart/scripts/test/differential.test.ts`.
+
 ## [0.4.25] - 2026-12-25
 
 ### Changed
