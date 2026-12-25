@@ -109,7 +109,9 @@ done <<'EOF'
 2|the parent of a selected folder|find . -name x -exec rm -rf {}/.. \;
 2|the parent of a selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}/../..
 0|the exact selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}
+2|a shell invoked by xargs with -0|find . -name package.json -print0 \| xargs -0 -n1 sh -c 'rm -rf "$0/../.git"'
 2|the parent of a selected file via parallel dirname|find . -name package.json -print0 \| parallel -0 rm -rf {//}
+2|a shell invoked by parallel with -0|find . -name package.json -print0 \| parallel -0 sh -c 'rm -rf "$1/../.git"' _ {}
 2|the parent of a selected file via parallel --dnr|find . -name package.json -print0 \| parallel -0 --dnr ,, rm -rf ,,
 2|a custom parallel -i replace string|find . -name package.json -print0 \| parallel -0 -i,, rm -rf ,,/..
 2|a custom parallel --replace string|find . -name package.json -print0 \| parallel -0 --replace=,, rm -rf ,,/..
@@ -135,6 +137,7 @@ done <<'EOF'
 2|entries of the temp folder that may be Claude's|find /tmp -maxdepth 1 -name 'c*' -exec rm -rf {} +
 2|entries of the temp folder in any letter case|find /tmp -maxdepth 1 -iname 'my-round-4*' -exec rm -rf {} +
 2|a deeper name below the temp folder|find /tmp -maxdepth 2 -name 'my-round-4*' -exec rm -rf {} +
+2|a second maxdepth overriding maxdepth 1 below the temp folder|find /tmp -maxdepth 1 -maxdepth 8 -name 'my-round-4*' -delete
 2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind a slash|find ../session/ -name 'sess*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind two slashes|find ../session// -name 'sess*' -exec rm -rf {} +
@@ -191,6 +194,10 @@ jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: [$d]}}' | tee "$RD
 rm "$RDT_AH/.claude/settings.json"
 rdt_added 'the settings files of a project grant nothing' 2 'rm -rf @/two/.venv'
 rdt_added 'a CLAUDE_CONFIG_DIR inside the project grants nothing' 2 'rm -rf @/two/.venv' "CLAUDE_CONFIG_DIR=$RDT_S/.claude"
+mkdir -p "$TEST_TMPDIR/nongit/.claude"
+jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: [$d]}}' >"$TEST_TMPDIR/nongit/.claude/settings.json"
+expect_both 'own folders: a CLAUDE_CONFIG_DIR inside a non-git cwd grants nothing' 2 --cwd "$TEST_TMPDIR/nongit" \
+  --command "rm -rf '$RDT_G/two/.venv'" -- "HOME=$RDT_AH" "CLAUDE_CONFIG_DIR=$TEST_TMPDIR/nongit/.claude"
 
 rdt_drive_probe=$(
   bash -c '

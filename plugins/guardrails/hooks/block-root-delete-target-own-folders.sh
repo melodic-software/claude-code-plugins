@@ -63,11 +63,24 @@ rdt_in_added_dir() {
   cfg="${cfg//\\//}"
   hook::_rstrip_slashes_to cfg "$cfg"
   rdt_is_local_abs "$cfg" || return 1
-  if [[ -n "${CLAUDE_CONFIG_DIR:-}" && -n "${RDT_TREEC:-}" ]]; then
+  if [[ -n "${CLAUDE_CONFIG_DIR:-}" ]]; then
     rdt_resolve_all "$cfg"
     rdt_winmap_all "${RDT_RES[$cfg]}"
     rdt_compared_to cfgc "$cfg"
-    ! rdt_within "$cfgc" "$RDT_TREEC" || return 1
+    [[ -z "${RDT_TREEC:-}" ]] || ! rdt_within "$cfgc" "$RDT_TREEC" || return 1
+    local wt cwdc
+    # shellcheck disable=SC2154 # false-positive: RDT_PROT_B is set by block-root-delete-target-judge.sh
+    for wt in ${RDT_PROT_B[@]+"${RDT_PROT_B[@]}"}; do
+      ! rdt_within "$cfgc" "$wt" || return 1
+    done
+    if [[ -n "${PAYLOAD_CWD:-}" ]] && rdt_is_local_abs "$PAYLOAD_CWD"; then
+      cwdc="${PAYLOAD_CWD//\\//}"
+      hook::_rstrip_slashes_to cwdc "$cwdc"
+      rdt_resolve_all "$cwdc"
+      rdt_winmap_all "${RDT_RES[$cwdc]}"
+      rdt_compared_to cwdc "$cwdc"
+      ! rdt_within "$cfgc" "$cwdc" || return 1
+    fi
   fi
   file="$cfg/settings.json"
   [[ -f "$file" ]] || return 1
@@ -113,8 +126,8 @@ rdt_repository_to() {
 
 rdt_safe_prior_words() {
   local w
-  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
-    [[ ! "${1^^}" =~ ^(PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR|LD_|GIT_|XDG_|CLAUDE_)= ]] || return 1
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do
+    [[ ! "${1^^}" =~ ^((PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR)|(LD|DYLD|GIT|XDG|CLAUDE)_[A-Z0-9_]*)\+?= ]] || return 1
     shift
   done
   (($#)) || return 0
@@ -142,7 +155,10 @@ rdt_safe_prior_words() {
 }
 
 rdt_is_del_words() {
-  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do shift; done
+  while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do
+    [[ ! "${1^^}" =~ ^((PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR)|(LD|DYLD|GIT|XDG|CLAUDE)_[A-Z0-9_]*)\+?= ]] || return 1
+    shift
+  done
   (($#)) || return 1
   case "$1" in
     rm | find | unlink | shred | truncate | dd | robocopy | xargs | parallel) return 0 ;;
@@ -209,13 +225,13 @@ rdt_may_move_in() {
       ((_rdt_mi_safe[__mi_i])) || return 0
     elif ((_rdt_mi_check_all && __mi_i != _rdt_mi_last_del)); then
       ((_rdt_mi_safe[__mi_i])) || return 0
-    elif ((_rdt_mi_safe[__mi_i] == 0 && _rdt_mi_del[__mi_i] == 0)); then
-      __mi_after_unsafe=1
     fi
+    ((_rdt_mi_safe[__mi_i])) || __mi_after_unsafe=1
   done
   if ((__mi_after_unsafe)); then
-    local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)'
+    local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)([[:space:]]|\()|\([[:space:]]*\)'
     [[ ! "$COMMAND" =~ $again && "$COMMAND" != *'`'* && "$COMMAND" != *'<('* && "$COMMAND" != *'>('* ]] || return 0
+    [[ "$COMMAND" != *'<<'* || "$COMMAND" != *'$('* ]] || return 0
   fi
   return 1
 }

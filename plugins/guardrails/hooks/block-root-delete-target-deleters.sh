@@ -216,6 +216,27 @@ rdt_find_scan() {
   done
   rdt_find_roots
 
+  local md_ok=0 md_bad=0 mj
+  for ((mj = $1 + 1; mj < n; mj++)); do
+    case "${words[mj]}" in
+      -exec | -execdir | -ok | -okdir)
+        while ((mj + 1 < n)); do
+          mj=$((mj + 1))
+          [[ "${words[mj]}" == ';' || "${words[mj]}" == '+' ]] && break
+        done
+        ;;
+      -maxdepth)
+        if ((mj + 1 < n)) && [[ "${words[mj + 1]}" == 1 ]]; then
+          md_ok=1
+        else
+          md_bad=1
+        fi
+        mj=$((mj + 1))
+        ;;
+      *) ;;
+    esac
+  done
+
   RDT_FIND_SW=()
   RDT_FIND_RAW=()
   RDT_FIND_SQ=()
@@ -225,7 +246,7 @@ rdt_find_scan() {
     raw="$w"
     # shellcheck disable=SC1083 # false-positive: the brace is a literal in a bracket pattern
     if ((! follow && ! files0)) && [[ -n "$w" && "$w" != *[\$\`*?[{]* ]] && ! rdt_is_root "$w" && rdt_find_by_name "$1" "$w"; then # portability-ok: a bash case-pattern bracket of escaped characters, not a GNU grep word boundary
-      if [[ "${w%/}" =~ ^(/var)?/tmp$ && " ${words[*]} " == *' -maxdepth 1 '* && "$RDT_FIND_NAME" =~ ^[A-Za-z0-9._*?-]+$ ]]; then
+      if [[ "${w%/}" =~ ^(/var)?/tmp$ ]] && ((md_ok && ! md_bad)) && [[ "$RDT_FIND_NAME" =~ ^[A-Za-z0-9._*?-]+$ ]]; then
         w="${w%/}/$RDT_FIND_NAME" sq[k]=0
       else
         w="${w%/}/$RDT_FOUND"

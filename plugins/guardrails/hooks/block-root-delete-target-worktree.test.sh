@@ -123,7 +123,13 @@ a file moved in by tar --remove-files|tar --remove-files -cf /tmp/a.tar src/a &&
 a file moved in by quoted mv|"mv" src/a ../other/build/o && rm -rf ../other/build/o
 a file moved into a folder that a variable names|d=../other/build/o; mv src/a $d; rm -rf $d
 a file moved in inside a loop|for i in 1 2; do rm -rf ../other/build/o; mv src/a$i ../other/build/o; done
+a file moved in inside a C-style for loop|for((i=0;i<2;i++)); do rm -rf ../other/build/o; mv src/a ../other/build/o; done
 a file moved in inside a while loop|while true; do rm -rf ../other/build/o; mv src/a ../other/build/o; break; done
+a file moved in by find -exec inside a while loop|while true; do rm -rf ../other/build/o; find src -name a -exec mv {} ../other/build/o \; ; break; done
+a file moved in by xargs inside a while loop|while true; do rm -rf ../other/build/o; echo src/a | xargs -I{} mv {} ../other/build/o; break; done
+a file moved in before calling a spaced-paren function|f ( ) { rm -rf ../other/build/o; }; mv src/a ../other/build/o; f
+a GIT_EXTERNAL_DIFF program before the delete|GIT_EXTERNAL_DIFF=./mv.sh git diff; rm -rf ../other/build/o
+an LD_PRELOAD library before the delete|LD_PRELOAD=./mv.so ls; rm -rf ../other/build/o
 a file moved in by find with quoted -exec|find src -type f '-exec' mv {} ../other/build/o \; ; rm -rf ../other/build/o
 stashed changes brought back before the delete|cd ../other && git stash pop && rm -rf src
 a move by git before the delete|cd ../other && git -C . mv src/a lib/a && rm -rf lib
@@ -140,6 +146,7 @@ rdt_own 'the main worktree itself from a linked one blocks' 2 'rm -rf ../repo' "
 rdt_own 'a plain comment line before the delete allowed' 0 $'# drop cache\nrm -rf ../other/node_modules'
 rdt_own 'a file moved between comments with apostrophes blocks' 2 $'mkdir -p ../other/build # don\'t fail\nmv src/a ../other/build/o # it\'s new\nrm -rf ../other/build/o'
 rdt_own 'a file moved after an ANSI-C escaped apostrophe blocks' 2 $'echo $\x27\\\x27\x27; mv src/a ../other/build/o; echo \\\x27; rm -rf ../other/build/o'
+rdt_own 'a file moved in an unquoted heredoc before the delete blocks' 2 $'cat > /dev/null <<E\n$(mv src/a ../other/build/o)\nE\nrm -rf ../other/build/o'
 rdt_own 'the git folder of the main worktree blocks' 2 'rm -rf ../repo/.git/logs' "$RDT_O"
 rdt_own 'a HOME inside the worktree blocks' 2 'rm -rf ../other/build/o' "$RDT_G/repo" "HOME=$RDT_O/home"
 expect_both 'own worktree: PowerShell keeps the refusal' 2 --tool PowerShell --cwd "$RDT_G/repo" \

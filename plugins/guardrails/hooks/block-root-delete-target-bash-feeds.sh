@@ -401,6 +401,13 @@ rdt_xargs_check() {
     k=$((k + 1))
   done
   ((k < n)) || return 0
+  local cmd0="${words[k]##*/}"
+  cmd0="${cmd0,,}"
+  cmd0="${cmd0%.exe}"
+  case "$cmd0" in
+    rm | rmdir | unlink) ;;
+    *) null=0 ;;
+  esac
   if [[ -n "$rep" ]]; then
     for ((j = k; j < n; j++)); do
       [[ "${words[j]}" == *"$rep"* && (j -eq k || "${words[j]}" != "$rep") ]] && null=0
@@ -457,6 +464,9 @@ rdt_parallel_check() {
     fi
   done
   for k in ${starts[@]+"${starts[@]}"}; do
+    HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]:k:e-k}"})
+    rdt_check_segment "${words[@]:k:e-k}"
+    HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
     text="${words[k]}"
     for ((j = k + 1; j < e; j++)); do
       text+=" ${words[j]}"
@@ -465,7 +475,13 @@ rdt_parallel_check() {
     rdt_parse "$text"
   done
   if ((${#starts[@]})); then
-    [[ "${words[starts[0]]}" == *'{'* || "${words[starts[0]]}" == *'}'* ]] && safe_rep=0
+    local pcmd="${words[starts[0]]##*/}"
+    pcmd="${pcmd,,}"
+    pcmd="${pcmd%.exe}"
+    case "$pcmd" in
+      rm | rmdir | unlink) ;;
+      *) safe_rep=0 ;;
+    esac
     for ((j = starts[0] + 1; j < e; j++)); do
       [[ ("${words[j]}" == *'{'* || "${words[j]}" == *'}'*) && "${words[j]}" != '{}' ]] && safe_rep=0
     done
