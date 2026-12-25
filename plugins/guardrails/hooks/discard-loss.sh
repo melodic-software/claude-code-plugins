@@ -666,14 +666,24 @@ discard::judge() {
   else
     discard::tracked_and_untracked "$dir" "$kind" "$saved" "$n" ${heads[@]+"${heads[@]}"} || return 1
   fi
+  local wrote_saved=0
+  if [[ "$saved" == everything ]]; then
+    [[ "$kind" != clean || "$DISCARD_CLEAN_FORCE" -le 1 ]] && wrote_saved=1
+  elif [[ "$saved" == all ]]; then
+    if [[ "$kind" == clean ]]; then
+      ((! DISCARD_CLEAN_IGNORED && ! DISCARD_CLEAN_NEG_KEEP && ! DISCARD_CLEAN_KEEP_UNKNOWN && DISCARD_CLEAN_FORCE <= 1)) && wrote_saved=1
+    elif [[ "$DISCARD_TARGET" == HEAD && "$DISCARD_REFS_MOVE" == 0 && ${#heads[@]} -eq 0 ]]; then
+      wrote_saved=1
+    fi
+  fi
   if ((! DISCARD_LOST_COUNT)); then
-    if [[ "${DISCARD_BEFORE[10]}" == true && "$saved" != everything && "$saved" != all ]]; then
+    if [[ "${DISCARD_BEFORE[10]}" == true ]] && ((! wrote_saved)); then
       DISCARD_WHY="the same command writes files in $dir first, and git may not hold them."
       return 1
     fi
     return 0
   fi
-  [[ "${DISCARD_BEFORE[10]}" != true || "$saved" == everything || "$saved" == all ]] && [[ -n "$DISCARD_LIST" && ${#DISCARD_SPECS[@]} -eq 0 ]] && discard::list_is_plain "$dir" && return 0
+  { [[ "${DISCARD_BEFORE[10]}" != true ]] || ((wrote_saved)); } && [[ -n "$DISCARD_LIST" && ${#DISCARD_SPECS[@]} -eq 0 ]] && discard::list_is_plain "$dir" && return 0
   printf -v DISCARD_WHY '%s, ' "${DISCARD_LOST[@]}"
   DISCARD_WHY=${DISCARD_WHY%, }
   ((DISCARD_LOST_COUNT > ${#DISCARD_LOST[@]})) && DISCARD_WHY+=" and $((DISCARD_LOST_COUNT - ${#DISCARD_LOST[@]})) more"

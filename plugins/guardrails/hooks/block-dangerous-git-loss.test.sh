@@ -166,6 +166,14 @@ refused clean 'printf -v GIT_DIR @R/dirty && git reset --hard'
 refused clean 'bash -c "echo x > f" && git reset --hard'
 passes clean 'cp f @T/backup && git reset -q --hard'
 passes clean 'echo new-work > f && git add -A && git commit -q -m save && git reset -q --hard'
+refused clean 'echo new-work > new.log && git stash push -u && git clean -fdx'
+refused clean 'echo new-work > new.log && git stash push -u && git clean -fdX'
+refused clean 'echo new-work > new.log && git add -A && git commit -q -m save && git clean -fdx'
+refused clean "echo new-work > new.log && git stash push -u && git clean -fd -e '!*.log'"
+refused clean 'echo new-work > new.log && git stash push -u && git reset --hard origin/main'
+refused clean 'echo new-work > new.log && git checkout same && git stash -u && git reset --hard'
+passes clean 'echo new-work > new.log && git stash -a && git clean -fdx'
+passes clean 'echo new-work > new.txt && git stash -u && git clean -fd'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \
   'cd @R/clean; cd @R/dirty; git reset --hard' 'cd @R/clean && git -C @R/dirty reset --hard' 'cd @R/absent; git reset --hard' 'cd @T/absent; git reset --hard' \
