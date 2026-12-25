@@ -194,9 +194,9 @@ resolve_user_ghq_root_to() {
     return 1
   fi
   user_git_config_mentions_ghq || return 1
-  { __pblg_val=$(hook::git_untrusted config --global --path --get ghq.root); } 2>/dev/null || __pblg_val=""
+  { __pblg_val=$(hook::git_untrusted config --global --includes --path --get ghq.root); } 2>/dev/null || __pblg_val=""
   if [[ -z "$__pblg_val" ]] && [[ -z "${GIT_CONFIG_NOSYSTEM:-}" || "${GIT_CONFIG_NOSYSTEM:-}" == "0" ]]; then
-    { __pblg_val=$(hook::git_untrusted config --system --path --get ghq.root); } 2>/dev/null || __pblg_val=""
+    { __pblg_val=$(hook::git_untrusted config --system --includes --path --get ghq.root); } 2>/dev/null || __pblg_val=""
   fi
   __pblg_val="${__pblg_val%$'\r'}"
   is_safe_abs_dir "$__pblg_val" || return 1

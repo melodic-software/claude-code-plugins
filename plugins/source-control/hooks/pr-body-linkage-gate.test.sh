@@ -890,8 +890,10 @@ EOF
   GHQ_ROOT_DIR="$WORK/ghq-root"
   GHQ_STD="$GHQ_ROOT_DIR/github.com/acme-org/standards"
   make_tagged_mock "$GHQ_STD" ghq
+  GHQ_INC="$WORK/ghq-inc.gitconfig"
+  git config --file "$GHQ_INC" ghq.root "$GHQ_ROOT_DIR"
   GHQ_CFG="$WORK/ghq.gitconfig"
-  git config --file "$GHQ_CFG" ghq.root "$GHQ_ROOT_DIR"
+  git config --file "$GHQ_CFG" include.path "$GHQ_INC"
   : >"$MOCK_LOG"
   run_env "$RES_REPO" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
   if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then
