@@ -7,7 +7,7 @@ All notable changes to the `songwriting` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`.
+- The Pat Pattison references now match the books and pages they cite: rhyme labels, vowel moves in the Title Game, the too-cold example (also in `meter-prosody`), source names and counts. Variation files have one name pattern, and the Suno grindcore row describes the vocal by sound.
 
 ## [3.4.4] - 2026-12-25
 

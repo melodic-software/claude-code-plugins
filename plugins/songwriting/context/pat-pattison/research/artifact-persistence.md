@@ -36,7 +36,7 @@ forking the plugin.
 
 ## Output-to-file conventions
 
-When the user asks for variations / multiple options, write each option to a `variations/<line>.md`
+When the user asks for variations / multiple options, write each option to a `variations/<section>-<line>.md`
 file as a labeled menu. Don't dump options inline. **"Inline dump" means the whole generated set
 pasted into chat, unlabeled and untrimmed, not candidates in chat at all.** A trimmed menu of 3-4
 candidates rendered as full-context section blocks is required in chat, per

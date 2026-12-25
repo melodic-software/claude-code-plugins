@@ -189,7 +189,7 @@ cream-and-baby-blue Maserati, and has Artie and Herbie state the two readings:
 > It doesn't matter whether we're talking about cars, rhyme schemes,
 > architecture, or lyrics.
 
-<!-- ai-slop-ignore-start: verbatim quote from Essential Guide to Lyric Form and Structure, Chapter 5 -->
+<!-- ai-slop-ignore-start: verbatim quote from Writing Better Lyrics, Chapter 20 -->
 > As a writer, you'll usually look from a car designer's perspective — from
 > function to form. You know what you want to say, so you have to design form to
 > support your ideas.
