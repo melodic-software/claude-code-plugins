@@ -7,7 +7,7 @@ All notable changes to the `coupling` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/pr-scope-budget.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`.
 
 ## [2.0.1] - 2026-12-25
 

@@ -6,6 +6,8 @@
 
 - Assemble `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md` at build time instead of committing a generated copy.
 
+- Repoint retired `docs/contracts/` references to `lib/references/` and sync shared `detector-findings.md`.
+
 ## [0.25.9] - 2026-12-25
 
 ### Changed

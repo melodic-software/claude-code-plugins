@@ -7,7 +7,7 @@ All notable changes to the `bugs` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/config-locations.md`, `lib/references/plugin-reconfiguration.md`, `lib/references/run-reviewed-code.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`.
 
 ## [3.2.3] - 2026-12-25
 

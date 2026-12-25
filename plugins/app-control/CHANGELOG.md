@@ -7,7 +7,7 @@ All notable changes to the `app-control` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `evals/flat-legacy-feature-id-resolves/case.yaml`, `evals/flat-legacy-feature-id-resolves/samples/asks-nothing.json`, `evals/flat-legacy-feature-id-resolves/samples/launches-nothing.json`.
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `evals/flat-legacy-feature-id-resolves/case.yaml`, `evals/flat-legacy-feature-id-resolves/samples/asks-nothing.json`, `evals/flat-legacy-feature-id-resolves/samples/launches-nothing.json`.
 
 ## [0.35.3] - 2026-12-25
 

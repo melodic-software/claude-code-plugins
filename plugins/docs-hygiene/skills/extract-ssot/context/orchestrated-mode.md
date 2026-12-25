@@ -175,5 +175,5 @@ already saw and skipped a site before adding it. Re-run the refutation check in
   routes a whole-repo opt-in here
 - `actions/identify.md`: the single-survey inventory this mode retains
 - `actions/batch.md`: wave grouping and dispatch policy (Step 5)
-- `docs/contracts/loop-lane/README.md` §6 (marketplace repository)
+- `lib/references/loop-lane/README.md` §6 (marketplace repository)
   owns the inline-floor rule the block above follows

@@ -2,7 +2,7 @@
 
 The one editable list of config file locations for this marketplace's plugins. Each plugin that
 teaches a location carries a generated copy at `reference/config-locations.md`; edit
-`docs/contracts/config-cascade/locations.md` in claude-code-plugins, never a copy. The [config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md)
+`lib/references/config-locations.md` in claude-code-plugins, never a copy. The [config-cascade contract](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md)
 owns the rules; this page points at them.
 
 ## The four layers
@@ -46,3 +46,9 @@ A plugin's own docs name what it reads today; the contract's
 [Implementers](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#implementers)
 table and [Deviations](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/config-cascade.md#deviations)
 section list each one.
+
+## Named readers
+
+Bundled into plugin setup skills (`scripts/plugin-bundles.d/contracts.txt`) and cited by `lib/references/config-cascade.md` and `scripts/pre-pr-check.sh`.
+
+Bundled plugins (17): `ai-slop`, `attribution`, `bugs`, `code-metrics`, `codebase-health`, `discovery`, `disk-hygiene`, `docs-naming`, `harness-config`, `improvement`, `instruction-placement`, `multi-agent`, `mutation-testing`, `overengineering`, `plugin-quality`, `source-control`, `testing`.

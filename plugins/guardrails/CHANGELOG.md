@@ -7,7 +7,7 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/plugin-reconfiguration.md`, `lib/resolve-convention-home.sh`.
 
 ## [10.4.0] - 2026-12-25
 

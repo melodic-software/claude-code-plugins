@@ -25,3 +25,9 @@ Find the row that matches the situation and make its decision.
 
 A language with no idioms file of its own uses these rules with that language's own sum types,
 narrowing and exhaustiveness check.
+
+## Named readers
+
+Bundled into design, implementation, and review plugins (`scripts/plugin-bundles.d/contracts.txt`).
+
+Bundled plugins (3): `implementation`, `planning`, `review`.

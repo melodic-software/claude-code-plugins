@@ -7,7 +7,7 @@ All notable changes to the `overengineering` plugin are documented here. Format 
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/view-settings.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/config-locations.md`, `lib/references/target-scope.md`, `lib/view-settings.mjs`.
 
 ## [2.2.6] - 2026-12-25
 

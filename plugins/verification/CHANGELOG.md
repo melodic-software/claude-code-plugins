@@ -7,7 +7,7 @@ All notable changes to the `verification` plugin are documented here. Format fol
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/ecosystem-resolution.md`, `lib/resolve-convention-home.sh`.
 
 ## [0.34.6] - 2026-12-25
 

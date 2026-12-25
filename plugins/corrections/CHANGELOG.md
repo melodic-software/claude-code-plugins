@@ -7,7 +7,7 @@ All notable changes to the `corrections` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/enforcement-ladder.md`, `lib/resolve-convention-home.sh`.
 
 ## [1.12.13] - 2026-12-25
 

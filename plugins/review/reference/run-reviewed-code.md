@@ -169,3 +169,9 @@ thread's approved run upgrades a finding to `reproduced`.
 judges one finding per dispatch, never compares or merges findings, and never rewrites the finding
 into a different one it noticed while reading; it names that observation in one line with its
 `path:line`.
+
+## Named readers
+
+Bundled into the `bugs` and `review` plugins (`scripts/plugin-bundles.d/contracts.txt`) and cited by `docs/plugin-philosophy.md`.
+
+Bundled plugins (2): `bugs`, `review`.

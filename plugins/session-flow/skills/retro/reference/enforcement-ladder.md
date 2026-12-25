@@ -1,5 +1,5 @@
 ---
-enforcement-ladder: 3.5.1
+enforcement-ladder: 3.5.2
 ---
 
 # Enforcement ladder
@@ -278,3 +278,9 @@ states which version it carries. `CHANGELOG.md` beside this file records each ch
 
 Every change to this file regenerates the copies, and each plugin that carries a copy takes a
 version bump.
+
+## Named readers
+
+Bundled into audit and review plugins (`scripts/plugin-bundles.d/contracts.txt`) and cited by `lib/references/pr-pipeline.md`.
+
+Bundled plugins (6): `architecture`, `corrections`, `formal-verification`, `harness-config`, `review`, `session-flow`.

@@ -11,7 +11,7 @@ Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/mod-hook-enabled.ts`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/mod-hook-enabled.ts`, `lib/references/plugin-reconfiguration.md`.
 
 ## [2.4.6] - 2026-12-25
 

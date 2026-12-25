@@ -9,7 +9,7 @@ Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/plugin-reconfiguration.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`.
 
 ## [0.34.7] - 2026-12-25
 

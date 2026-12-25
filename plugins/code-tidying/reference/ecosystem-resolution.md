@@ -1,5 +1,5 @@
 ---
-ecosystem-resolution: 1.4.0
+ecosystem-resolution: 1.4.1
 ---
 
 # Ecosystem resolution
@@ -10,7 +10,7 @@ follows the seven steps below and ships no choice of its own for it.
 
 This file is copied into plugins, its text unchanged under a generated header, so it contains no
 relative markdown links; neighboring files are named in backticks instead. The contract that owns
-it is `docs/contracts/ecosystem-resolution/README.md` in the marketplace repository.
+it is `lib/references/ecosystem-resolution-overview.md` in the marketplace repository.
 
 A choice here is one language, framework, tool, library or command a step depends on: the test
 runner, the linter, the formatter, the command that builds the code, the library a new check is
@@ -72,3 +72,9 @@ written with.
 An unattended run executes only a command the record holds, the repository states, or its files
 imply. It installs nothing, copies no command text out of a CI workflow file, writes no record,
 logs each command it runs as assumed with its source, and reports a tie as unresolved.
+
+## Named readers
+
+Bundled into ecosystem-aware plugins (`scripts/plugin-bundles.d/contracts.txt`) alongside `lib/ecosystem-org-record.sh` (`scripts/plugin-bundles.d/lib-shell.txt`); a new carrier registers a row in both `contracts.txt` and `lib-shell.txt`.
+
+Bundled plugins (19): `actionlint`, `bash-format`, `code-metrics`, `code-tidying`, `discovery`, `go-format`, `harness-config`, `implementation`, `improvement`, `javascript-format`, `markdown-format`, `mutation-testing`, `powershell-format`, `prototype`, `python-format`, `spelling`, `testing`, `toolchain`, `verification`.

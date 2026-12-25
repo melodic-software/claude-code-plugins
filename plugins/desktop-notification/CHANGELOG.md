@@ -7,7 +7,7 @@ All notable changes to the `desktop-notification` plugin are documented here. Fo
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `hooks/register.test.ts`, `hooks/register.ts`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/plugin-reconfiguration.md`.
 
 ## [2.0.20] - 2026-12-25
 

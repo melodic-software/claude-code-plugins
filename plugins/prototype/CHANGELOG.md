@@ -7,7 +7,7 @@ All notable changes to the `prototype` plugin are documented here. Format follow
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/ecosystem-resolution.md`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
 
 ## [1.6.0] - 2026-12-25
 

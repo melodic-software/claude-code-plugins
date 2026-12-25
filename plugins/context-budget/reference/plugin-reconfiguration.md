@@ -155,8 +155,14 @@ so each plugin whose setup skill cites this doc carries a generated copy at
 `reference/plugin-reconfiguration.md` (registered in `scripts/shared-copies.txt`), and the skill
 links that copy by a relative path such as `../../reference/plugin-reconfiguration.md#the-routes`.
 Human-facing text cites the published URL:
-<https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md>
+<https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md>
 
 The setup contract's other fixed step, retired-conventions detection in `check` and gated cleanup
 in `apply`, is conditional on the plugin shipping `retirements.yaml`, and its canonical text lives
 in the [retired-conventions convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/retired-conventions.md#the-two-fixed-setup-lines).
+
+## Named readers
+
+Bundled into plugin setup skills (`scripts/plugin-bundles.d/contracts.txt`) and synced by `scripts/sync-plugin-options-docs.py`.
+
+Bundled plugins (31): `actionlint`, `ai-briefing`, `bash-format`, `bugs`, `code-tidying`, `codebase-health`, `context-budget`, `desktop-notification`, `discipline`, `disk-hygiene`, `docs-naming`, `education`, `eol-normalizer`, `go-format`, `guardrails`, `harness-ops`, `javascript-format`, `knowledge`, `machine-health`, `markdown-format`, `mutation-testing`, `planning`, `powershell-format`, `python-format`, `rate-limits`, `repo-hygiene`, `session-flow`, `skill-quality`, `source-control`, `spelling`, `user-interface`.

@@ -7,7 +7,7 @@ All notable changes to the `multi-agent` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/config-locations.md`, `lib/resolve-convention-home.sh`.
 
 ## [8.0.3] - 2026-12-25
 

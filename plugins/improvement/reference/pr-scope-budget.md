@@ -55,3 +55,9 @@ An installed plugin cannot read this repository's `docs/`, so an adopting plugin
 generated copy at `plugins/<plugin>/reference/pr-scope-budget.md`: this file's text under a
 generated-file header, written by `scripts/sync-shared-copies.sh` and registered in
 `scripts/shared-copies.txt`. Edit this file, never a copy, then rerun the script.
+
+## Named readers
+
+Bundled into improvement skills (`scripts/plugin-bundles.d/contracts.txt`) and cited by `lib/references/target-scope.md`.
+
+Bundled plugins (3): `code-tidying`, `coupling`, `improvement`.

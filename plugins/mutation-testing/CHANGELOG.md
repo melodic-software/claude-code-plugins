@@ -9,6 +9,8 @@ All notable changes to the `mutation-testing` plugin are documented here. Format
 
 - Assemble `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md` at build time instead of committing a generated copy.
 
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`.
+
 ## [0.26.6] - 2026-12-25
 
 ### Changed

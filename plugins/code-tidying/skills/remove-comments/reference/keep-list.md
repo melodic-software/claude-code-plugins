@@ -84,3 +84,9 @@ The source does not name these.
   header, and the same text after the first line of code, is not this keep.
 - In the floor: **machine-read directives**, which are input to a tool and not prose, and
   **`TODO(#issue)`** markers, which the tracker and the debt-marker check read.
+
+## Named readers
+
+Bundled into the `code-tidying` plugin (`scripts/plugin-bundles.d/contracts.txt`) and cited by `docs/architecture/landscape.json`.
+
+Bundled plugins (1): `code-tidying`.

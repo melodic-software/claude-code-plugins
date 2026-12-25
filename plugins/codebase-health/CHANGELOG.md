@@ -7,7 +7,7 @@ All notable changes to the `codebase-health` plugin are documented here. Format 
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/config-locations.md`, `lib/references/plugin-reconfiguration.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
 
 ## [2.0.31] - 2026-12-25
 

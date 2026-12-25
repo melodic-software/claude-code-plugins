@@ -28,8 +28,8 @@ if [[ ! -f "$rt__here/ecosystem-org-record.sh" ]]; then
         fi
         if [[ -n "$rt__parent" && -f "$rt__parent/lib/git-hooks/resolve-tool.sh" &&
           (-f "$rt__parent/scripts/plugin-bundles.txt" || -d "$rt__parent/scripts/plugin-bundles.d" || "$rt__abs" == "$rt__parent/lib/git-hooks") &&
-          -f "$rt__parent/docs/contracts/ecosystem-resolution/ecosystem-org-record.sh" ]]; then
-          rt__found="$rt__parent/docs/contracts/ecosystem-resolution"
+          -f "$rt__parent/lib/ecosystem-org-record.sh" ]]; then
+          rt__found="$rt__parent/lib"
         fi
         unset rt__parent rt__prefix rt__tail
         ;;
@@ -44,7 +44,7 @@ if [[ ! -f "$rt__here/ecosystem-org-record.sh" ]]; then
     unset rt__abs rt__found
   fi
 fi
-# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+# shellcheck source=lib/ecosystem-org-record.sh
 . "$rt__here/ecosystem-org-record.sh" || exit 1
 
 rt__reset() {

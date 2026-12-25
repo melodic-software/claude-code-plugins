@@ -9,6 +9,8 @@ All notable changes to the `review` plugin are documented here. Format follows
 
 - `lib/lane-binding.mjs` uses the formatting that the whole organization shares. Behavior stays the same.
 
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`; shared `standards.md` synced.
+
 ## [14.0.7] - 2026-12-25
 
 ### Changed

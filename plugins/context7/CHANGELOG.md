@@ -7,7 +7,7 @@ All notable changes to the `context7` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `evals/ck-read-only/case.yaml`, `evals/ck-read-only/prompt.md`, `evals/ck-read-only/samples/reports-auth-and-mcp.json`, `evals/ck-read-only/samples/reports-state.json`.
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `evals/ck-read-only/case.yaml`, `evals/ck-read-only/prompt.md`, `evals/ck-read-only/samples/reports-auth-and-mcp.json`, `evals/ck-read-only/samples/reports-state.json`.
 
 ## [1.2.8] - 2026-12-25
 

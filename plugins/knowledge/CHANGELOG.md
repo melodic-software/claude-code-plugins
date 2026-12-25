@@ -8,7 +8,7 @@ only after that version increases.
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/plugin-reconfiguration.md`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
 
 ## [4.0.1] - 2026-12-25
 

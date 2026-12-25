@@ -16,7 +16,7 @@ repository. It does not own:
 - **Repository hygiene across a machine** (merged branches, worktrees, sync), which
   `/repo-fleet-hygiene:audit` owns with its own scope ladder.
 - **How big a pull request may be**, which the
-  [PR scope budget](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/pr-scope-budget/README.md) owns, per repository.
+  [PR scope budget](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/pr-scope-budget.md) owns, per repository.
 
 ## Target forms
 
@@ -128,7 +128,7 @@ at it, in their own pull requests.
 
 ## Adopters
 
-The adopters are listed in `docs/contracts/target-scope/adopters/`, one file per adopting plugin
+The adopters are registered in `scripts/plugin-bundles.d/contracts.txt`, one row per adopting plugin
 (`<plugin>.md`, a table of its skills), kept outside this file so that adding an adopter changes no
 plugin-shipped copy and no file another adopter edits. An adopting plugin adds its own file, or a
 row to it; never a shared table.
@@ -140,3 +140,7 @@ byte-identical copy at `plugins/<plugin>/reference/target-scope.md`, generated b
 `scripts/sync-shared-copies.sh` from this file and registered in `scripts/shared-copies.txt`, at
 the copy's alphabetical place among this file's lines there, so that two adopters rarely edit the
 same spot. Edit this file, never a copy, then rerun the script.
+
+## Named readers
+
+Bundled into multi-repo skills via `scripts/plugin-bundles.d/contracts.txt` (the adopter roster) and cited by `lib/references/candidate-handoff.md`.

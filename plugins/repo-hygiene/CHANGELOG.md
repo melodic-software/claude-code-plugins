@@ -7,7 +7,7 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/plugin-reconfiguration.md`, `lib/references/target-scope.md`, `lib/resolve-convention-home.sh`.
 
 ## [2.0.16] - 2026-12-25
 

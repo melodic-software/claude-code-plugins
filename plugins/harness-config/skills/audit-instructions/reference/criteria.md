@@ -2450,7 +2450,7 @@ wording as a nudge within the effort setting rather than a defect.
   relay, behind `--persist-findings`. I28's two arms carry one
   crosswalk rule id each, `harness-config/audit-instructions/rule-coercive-emphasis` (arm 1) and
   `harness-config/audit-instructions/rule-blanket-tool-default` (arm 2), both `IMPORTANT`, argued in
-  [the severity crosswalk](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md).
+  [the severity crosswalk](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/detector-findings.md).
   Arm 3 (`I28-c`) and every other check here stay report-only: no crosswalk row, no relay. I32 relays as `error`
   (`CRITICAL`) on the marketplace arm and `warning` (`IMPORTANT`) on the user and project arm. The persist mechanics,
   including the body-scope fence, are [context/persist-findings.md](../context/persist-findings.md).

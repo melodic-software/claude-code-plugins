@@ -105,8 +105,19 @@ cleanup() {
 trap cleanup EXIT
 
 policy_files="$("$BASH" "$settings" --files)"
+take_home_policy_files() {
+  local folder="$1" commit="$2" home="${3%/}" file
+  if [[ "$(git -C "$repo" cat-file -t "$commit:$home" 2>/dev/null)" == "tree" ]]; then
+    mkdir -p "$folder/$home"
+  fi
+  while IFS= read -r file; do
+    if git -C "$repo" cat-file -e "$commit:$home/$file" 2>/dev/null; then
+      git -C "$folder" restore --source="$commit" --worktree -- "$home/$file"
+    fi
+  done <<<"$policy_files"
+}
 check_out_settings() {
-  local folder="$1" commit="$2" home file
+  local folder="$1" commit="$2" home
   git -C "$repo" worktree add --quiet --no-checkout --detach "$folder" "$commit"
   git -C "$folder" read-tree "$commit"
   take() {
@@ -121,12 +132,13 @@ check_out_settings() {
   if [[ -z "$home" || "$home" == /* || "$home" == *..* ]]; then
     home=docs/conventions
   fi
-  while IFS= read -r file; do
-    take "${home%/}/$file"
-  done <<<"$policy_files"
+  RESOLVED_HOME="${home%/}"
+  take_home_policy_files "$folder" "$commit" "$RESOLVED_HOME"
 }
 check_out_settings "$tree" "$base"
+base_home="$RESOLVED_HOME"
 check_out_settings "$change" "$head"
+change_home="$RESOLVED_HOME"
 
 SETTINGS_REFUSED=4
 read_settings() {
@@ -159,6 +171,9 @@ read_settings "$tree"
 if ((settings_status == SETTINGS_REFUSED)); then
   echo "comment-lint-ci: $refused_file at the merge base holds a setting that cannot be read; taking only what cannot be read there from this change" >&2
   [[ ! -f "$change/automation.json" ]] || COMMENT_SETTINGS_REPAIR="$change/automation.json"
+  if [[ "$change_home" != "$base_home" ]]; then
+    take_home_policy_files "$tree" "$base" "$change_home"
+  fi
   if [[ -n "$change_sets_looser_level" || "$change_level_file" != *.org.yaml || "$refused_file" == *.org.yaml ]]; then
     COMMENT_LEVEL_REPAIR="$change_level"
   fi

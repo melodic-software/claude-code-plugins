@@ -7,7 +7,7 @@ All notable changes to the `machine-health` plugin are documented here. Format f
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/view-settings.mjs`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/plugin-reconfiguration.md`, `lib/view-settings.mjs`.
 
 ## [0.33.0] - 2026-12-25
 

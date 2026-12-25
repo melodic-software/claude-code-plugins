@@ -1,5 +1,11 @@
 # Changelog: evals
 
+## [1.0.2] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `skills/plugin-eval/reference/reading-results.md`.
+
 ## [1.0.1] - 2026-12-25
 
 ### Added

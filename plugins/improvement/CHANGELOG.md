@@ -7,7 +7,7 @@ All notable changes to the `improvement` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/hook-enabled.mjs`.
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`; shared `standards.md` synced.
 
 ## [1.5.8] - 2026-12-25
 

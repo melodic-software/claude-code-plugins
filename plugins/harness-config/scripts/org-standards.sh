@@ -101,9 +101,9 @@ done
 # shellcheck source=org-standards-checkout.sh
 source "$HERE/org-standards-checkout.sh"
 NAME_READER=$HERE/../reference/ecosystem-org-record.sh
-[[ -f "$NAME_READER" ]] || NAME_READER=$HERE/../docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+[[ -f "$NAME_READER" ]] || NAME_READER=$HERE/ecosystem-org-record.sh
 [[ -f "$NAME_READER" ]] || die "reference/ecosystem-org-record.sh is missing in the plugin of $0. Fix: install the plugin again"
-# shellcheck source=docs/contracts/ecosystem-resolution/ecosystem-org-record.sh
+# shellcheck source=lib/ecosystem-org-record.sh
 source "$NAME_READER"
 
 lower() { printf '%s' "$1" | tr '[:upper:]' '[:lower:]'; }

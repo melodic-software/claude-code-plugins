@@ -45,7 +45,7 @@ this doc states it, or cites this doc rather than restating a different one. Tha
 
 Binding the order does not bind the *invocation*. A cross-plugin step is still reached through a
 presence-gated reference with a stated fallback, per
-[`seam-phrasing`](../../../lib/references/seam-phrasing.md). Gating whether `/verification:confirm` runs never
+[`seam-phrasing`](seam-phrasing.md). Gating whether `/verification:confirm` runs never
 moves where it runs.
 
 ## What is not configurable
@@ -62,3 +62,9 @@ documented workflow, separately from these skills, rather than by editing a plug
 Fleet audits check, per bound surface, that no plugin states a pre-PR step order conflicting with
 the list above, and that a surface handing off to the sequence cites it rather than re-listing it
 in another order.
+
+## Named readers
+
+Bundled into PR and verification skills (`scripts/plugin-bundles.d/contracts.txt`) and cited by `docs/conformance-dimensions.md`.
+
+Bundled plugins (1): `source-control`.

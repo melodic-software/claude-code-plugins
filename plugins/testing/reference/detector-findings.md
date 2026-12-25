@@ -29,14 +29,14 @@ the current branch's findings directory, and nothing else. No fanout edit, no re
 dispatch wiring.
 
 The shape is owned by
-[`plugins/review/reference/findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md)
+[`plugins/review/reference/findings-file-shape.md`](../../plugins/review/reference/findings-file-shape.md)
 "Findings-file shape". This doc states only the part a producer needs to be consumed
 ([Where the file goes](#where-the-file-goes)), so a plugin's bundled copy works without the `review`
 plugin. What this doc owns is everything the shape alone does not settle: which fields a non-fanout producer
 must compute for itself, what coexistence between producers means, and where the boundary sits.
 
 This owner doc follows `plugin-philosophy.md`
-[Convention registry](../../../docs/plugin-philosophy.md#convention-registry): "A new cross-plugin
+[Convention registry](../../docs/plugin-philosophy.md#convention-registry): "A new cross-plugin
 convention lands in an owner doc **before a second plugin adopts it**". The crosswalk admits only a
 rule whose tier can be argued from `severity.md`'s test, which is a bar no table of thresholds can
 clear on its own.
@@ -58,9 +58,9 @@ The destination is the current branch's findings directory in the **memory slice
 committed. A producer writes where the consumer scans. A plugin ships its own copy of this contract
 and may run where the `review` plugin is not installed, so the values a producer needs are stated
 here. The consumer's statement of them is
-[`plugins/review/reference/change-set.md`](../../../plugins/review/reference/change-set.md)
+[`plugins/review/reference/change-set.md`](../../plugins/review/reference/change-set.md)
 "Findings location" and
-[`plugins/review/reference/findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md);
+[`plugins/review/reference/findings-file-shape.md`](../../plugins/review/reference/findings-file-shape.md);
 this section must agree with both, and a disagreement is a defect in this contract.
 
 - **Directory**: `<memory_dir>/reviews/<branch-slug>/`. `<memory_dir>` is `.work/` unless the
@@ -114,12 +114,12 @@ These four are therefore computed by the producer, and each has a failure mode t
    this does and does not promise: the lookup is fixed, while *which rule a candidate selects* may
    itself be a judgment. See the crosswalk's admission test, which is where that is bounded. The
    **vocabulary** is not this doc's to define. It is owned by
-   [`plugins/review/context/severity.md`](../../../plugins/review/context/severity.md) "Severity
+   [`plugins/review/context/severity.md`](../../plugins/review/context/severity.md) "Severity
    tiers", whose consumer-precedence rule binds a producer too. When the consuming project defines
    its own severity vocabulary, map to the project's tiers rather than the baseline's. A detector
    emitting a vocabulary of its own invention is non-conforming.
 2. **`Confidence` is `high` or omitted, never `low`.** The enum and its rank order are defined by
-   [`severity.md`](../../../plugins/review/context/severity.md) "Confidence axis": `high` >
+   [`severity.md`](../../plugins/review/context/severity.md) "Confidence axis": `high` >
    `medium` > `low` > `unscored`, where `unscored` means "absence of a score is NOT low
    confidence". A deterministic detector that fired is `high`. A detector has no evidence scale
    below that: `medium` and `low` grade a reviewer's partial verification, which a scan does not
@@ -159,7 +159,7 @@ the emitted file alone, without re-reading the detector:
   restated. `depth 7, limit 5` is auditable; `over the limit` is not.
 
 **The id shares its shape with, without being identical to,
-[`finding-suppression`](../../../docs/contracts/finding-suppression/README.md)'s `check:` constituent**, which that
+[`finding-suppression`](finding-suppression.md)'s `check:` constituent**, which that
 contract hashes into a `finding_id`. The two compose because they are built the same way, and a
 consumer may legitimately qualify checks at a **finer** granularity than the rule: the first adopter
 keys a suppression `check:` to the mutation operator, because a suppression retires per mutant while
@@ -168,7 +168,7 @@ a crosswalk rule classifies a disposition. Do not assume a `check:` value is a r
 ## The severity crosswalk
 
 **Rule id to tier, with the test each mapping is argued from.**
-[`severity.md`](../../../plugins/review/context/severity.md) "Severity tiers" decides a tier by test,
+[`severity.md`](../../plugins/review/context/severity.md) "Severity tiers" decides a tier by test,
 first match winning, and says outright that resemblance to an illustrative finding is not that
 argument. A bare threshold cannot evaluate those tests, because a number is not an input to "you can
 name a concrete input, caller, or subsequent otherwise-correct change that the defect makes produce a
@@ -429,7 +429,7 @@ consumer, never certainly, and no consumer may assume it.
 **No column, for the reasons the off-site column was rejected, plus one.** All three arguments above
 carry unchanged: a shape every producer writes and every consumer parses, changed for a minority of
 rows, to reach a verdict a leading token already reaches. What is new is that this table's own gate,
-[`check-detector-findings-crosswalk.sh`](../../../scripts/check-detector-findings-crosswalk.sh),
+[`check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh),
 locates the crosswalk by its exact **five-column** header and fails any row splitting into a
 different field count, so a sixth column is a gate rewrite before it is a contract change.
 
@@ -581,7 +581,7 @@ failure to avoid:
 | Outcome | Determined by | Home |
 |---|---|---|
 | The rule examined a candidate and its own stated evidence shows there is nothing to fix | the producer, per run | a **declined-candidate count** in `## Surfaces` |
-| A real finding an operator has judged and decided to keep | the operator | [`finding-suppression`](../../../docs/contracts/finding-suppression/README.md) |
+| A real finding an operator has judged and decided to keep | the operator | [`finding-suppression`](finding-suppression.md) |
 | Not-a-defect claimed without the rule's stated evidence | nothing, the claim is unsupported | **a row**, under the rule the crosswalk names for that case |
 
 - **A declined candidate is coverage, not a suppression.** Suppression is operator-authored,
@@ -647,7 +647,7 @@ consumer weighing findings against a moving tree needs it.
 ## Liveness
 
 A detector that persists findings still owes the
-[liveness-assertion contract](../../../lib/references/liveness-assertion.md) "Core contract": fail loud, or publish
+[liveness-assertion contract](liveness-assertion.md) "Core contract": fail loud, or publish
 to an agent-readable channel. Writing a conforming findings file satisfies the second limb:
 the file *is* the agent-readable channel, and the `fix` action is the agent that reads it. A detector
 that writes nothing, reports green, and had findings satisfies neither.
@@ -661,7 +661,7 @@ detector will do it too. The decision recorded here is **why that is not one cop
 thing**, and what would make it become one.
 
 **The shared-source registry cannot hold this, mechanically.**
-[`scripts/check-cross-plugin-source-drift.sh`](../../../scripts/check-cross-plugin-source-drift.sh)
+[`scripts/check-cross-plugin-source-drift.sh`](../../scripts/check-cross-plugin-source-drift.sh)
 clusters files by path-within-plugin across `plugins/*/` and compares hashes. Two consequences follow
 and neither is a preference:
 
@@ -670,7 +670,7 @@ and neither is a preference:
   check rather than recording a decision: it reports `REGISTRY STALE` and exits 1. Verified by adding
   one such line and running `--check`.
 
-Shared emitter **mechanics** live in one canonical POSIX awk library, [`lib/review-findings-emit.awk`](../../../lib/review-findings-emit.awk),
+Shared emitter **mechanics** live in one canonical POSIX awk library, [`lib/review-findings-emit.awk`](../review-findings-emit.awk),
 distributed to each script-based producer (`ai-slop`, `attribution`, `docs-hygiene`, `harness-config`,
 and `testing`) through the plugin bundle manifest. Awk producers load it ahead of their own `.awk`
 program (`awk -f .../lib/review-findings-emit.awk -f ...`), and `testing:audit`'s `cant-fail-scan.sh`
@@ -681,7 +681,7 @@ reads the optional awk variables `repo_root_pwd`, `repo_root`, and `repo_root_al
 ignores an empty one. Each producer keeps only its own intake, tiers, actions, and fail-open
 (`relativize`) vs. fail-closed
 (`strip_root`) choice for paths outside the repository. The shared case table in
-[`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh) pins bare, escaped,
+[`lib/review-findings-emit.test.sh`](../review-findings-emit.test.sh) pins bare, escaped,
 and double-escaped pipes plus YAML implicit-typed and special branch names across both the awk
 library and `cant-fail-scan.sh`'s wrappers.
 
@@ -689,10 +689,10 @@ library and `cant-fail-scan.sh`'s wrappers.
 
 | Mechanic | Owner |
 |---|---|
-| Table shape and cell escaping (spec) | [`findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md) "Findings-file shape" |
-| Shared cell escaping, YAML scalar quoting, and repo-root stripping (code) | [`lib/review-findings-emit.awk`](../../../lib/review-findings-emit.awk) + [`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh) |
-| Path relativization and the colon-free timestamp | [`findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md) "Findings-writer contract" |
-| Findings home, branch sub-path, slug rule | [`change-set.md`](../../../plugins/review/reference/change-set.md) "Findings location" |
+| Table shape and cell escaping (spec) | [`findings-file-shape.md`](../../plugins/review/reference/findings-file-shape.md) "Findings-file shape" |
+| Shared cell escaping, YAML scalar quoting, and repo-root stripping (code) | [`lib/review-findings-emit.awk`](../review-findings-emit.awk) + [`lib/review-findings-emit.test.sh`](../review-findings-emit.test.sh) |
+| Path relativization and the colon-free timestamp | [`findings-file-shape.md`](../../plugins/review/reference/findings-file-shape.md) "Findings-writer contract" |
+| Findings home, branch sub-path, slug rule | [`change-set.md`](../../plugins/review/reference/change-set.md) "Findings location" |
 | Which of those a non-fanout producer owes, and the fields it computes | this doc |
 | A rule's threshold, tier argument, disposition, and auto-applicability | this doc's crosswalk |
 
@@ -705,7 +705,7 @@ demonstrated: `mutation-testing:audit`'s persist reference reads its plugin's bu
 contract and refuses to write when it cannot read it.
 
 **Shared-helper drift is now caught mechanically** by the bundle assembly plus
-[`lib/review-findings-emit.test.sh`](../../../lib/review-findings-emit.test.sh); full emitted-file
+[`lib/review-findings-emit.test.sh`](../review-findings-emit.test.sh); full emitted-file
 conformance across prose and script producers alike remains what the deferred conformance gate in
 Enforceability closes.
 
@@ -718,7 +718,7 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | A persisted file conforms to the findings-file shape | **Deterministic when built.** Frontmatter keys and table columns are mechanically checkable. **Buildable now**: the first producer exists, so a gate has something to run against. Still unbuilt. |
 | `Confidence` is `high` or omitted, never `low` | **Deterministic when built.** A literal-value check. Folded into the same gate, and equally buildable now. |
 | `Tier` is looked up from the rule rather than hand-picked | **Detect-then-judge** when built, narrowed by the crosswalk from where it stood. Every emitted row leads with a rule id, so a gate can check that the id has a crosswalk row and that the row's tier matches the row's own. What no gate can check is whether the run selected the right rule, which for a judgment-based classifier is not a machine question at all. The fail-safe-toward-emitting criterion is what bounds it instead of a check. |
-| Every crosswalk row argues its disposition from a stated test | **Detect-then-judge**, and **BUILT**: [`scripts/check-detector-findings-crosswalk.sh`](../../../scripts/check-detector-findings-crosswalk.sh) `--check` runs in CI, failing an empty or prose-free test cell, an unqualified or duplicated rule id, and a row whose cells an unescaped pipe has shifted. Whether an argument is *sound* stays judgment. That is what the admission test carries, and no gate replaces it. |
+| Every crosswalk row argues its disposition from a stated test | **Detect-then-judge**, and **BUILT**: [`scripts/check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh) `--check` runs in CI, failing an empty or prose-free test cell, an unqualified or duplicated rule id, and a row whose cells an unescaped pipe has shifted. Whether an argument is *sound* stays judgment. That is what the admission test carries, and no gate replaces it. |
 | A row whose remediation is off-site is surfaced, not applied | **Detect-then-judge** when built. The consumption record names every surfaced row, so an off-site row appearing in the applied list is detectable; whether the fixer surfaced for the right reason is judgment. |
 | An `Auto-applicable` cell uses one of the four leading forms | **Deterministic when built.** A literal-prefix read of a cell the crosswalk gate already parses, and the one that matters most is ``No, remediated by `<invocation>` ``, whose invocation must be a runnable `/plugin:skill` form rather than a doc path. **The gate strips the code-span delimiters before matching**, per the grammar paragraph above; a gate written against the bare form would reject every conforming row, which is exactly the contract-versus-rows divergence this row exists to catch. A cell that names an owner only in trailing prose is the other drift it catches. Unbuilt; it is one condition away in that gate. |
 | Every remedy a rule emits is pinned by an assertion for the scope it fires in | **Detect-then-judge** when built, on the same split the `Tier` row draws. The mechanical half is a pairing check inside one producer: where its emit sites and its assertion set both carry the scope, those are two enumerable id-and-scope sets and a remedy no assertion names in the scope it fires in is their difference. Where either side leaves the scope unlabeled the difference is not computable at all, which is a producer-side fact rather than a gate this table can promise. What no gate can compute is whether the pinned remedy is the right one for that scope, which is the half the originating bug got wrong twice: the defect and its first fix were both remedies that were present, well formed, and correct in some scope. **Unbuilt, and not buildable in the conformance gate's shape**: a producer's assertions live in its own tree rather than in what it emits, so a gate reading emitted files sees every remedy and none of their assertions. |
@@ -804,14 +804,20 @@ adopter row is a minor bump; docs-only clarification is a patch.
 
 ## External authority
 
-- [`plugins/review/reference/findings-file-shape.md`](../../../plugins/review/reference/findings-file-shape.md): the findings-file shape; this contract states only the part the consumer admits.
-- [`plugins/review/reference/change-set.md`](../../../plugins/review/reference/change-set.md) "Findings location": the findings directory, branch slug, timestamp and self-ignore guard that "Where the file goes" states for a producer.
+- [`plugins/review/reference/findings-file-shape.md`](../../plugins/review/reference/findings-file-shape.md): the findings-file shape; this contract states only the part the consumer admits.
+- [`plugins/review/reference/change-set.md`](../../plugins/review/reference/change-set.md) "Findings location": the findings directory, branch slug, timestamp and self-ignore guard that "Where the file goes" states for a producer.
 - `/review:fanout fix`: the consumer algorithm, including merge-set construction and consumption marking.
-- [`plugins/review/context/severity.md`](../../../plugins/review/context/severity.md): the severity-tier and confidence vocabularies a producer emits, and the consumer-precedence rule that overrides the baseline.
+- [`plugins/review/context/severity.md`](../../plugins/review/context/severity.md): the severity-tier and confidence vocabularies a producer emits, and the consumer-precedence rule that overrides the baseline.
 - `/review:fanout` normalization: the five-stage reduction that applies the confidence rank order `severity.md` above owns.
-- [`docs/contracts/finding-suppression/`](../../../docs/contracts/finding-suppression/README.md): the operator-authored suppression record whose `check:` constituent a qualified rule id is, and the consent gate a producer proposes into rather than writes.
+- [`lib/references/finding-suppression.md`](finding-suppression.md): the operator-authored suppression record whose `check:` constituent a qualified rule id is, and the consent gate a producer proposes into rather than writes.
 - Pointer: [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md), the organization's severity vocabulary this repository reviews under: the live instance of the consumer-precedence override a producer maps to, cited in the crosswalk section above.
-- [`scripts/check-cross-plugin-source-drift.sh`](../../../scripts/check-cross-plugin-source-drift.sh): the shared-source cluster mechanism the emitter decision is measured against, and the gate its recheck trigger fires at.
+- [`scripts/check-cross-plugin-source-drift.sh`](../../scripts/check-cross-plugin-source-drift.sh): the shared-source cluster mechanism the emitter decision is measured against, and the gate its recheck trigger fires at.
 - `melodic-software/standards` `standards/engineering/enforceability-tiers.md`: tier vocabulary and routing rule.
-- [`liveness-assertion`](../../../lib/references/liveness-assertion.md): the fail-loud-or-agent-readable contract a detector satisfies by persisting.
-- [`plugin-philosophy` Convention registry](../../../docs/plugin-philosophy.md#convention-registry): one owner doc per shared concern, and the before-a-second-adopter deadline this doc answers.
+- [`liveness-assertion`](liveness-assertion.md): the fail-loud-or-agent-readable contract a detector satisfies by persisting.
+- [`plugin-philosophy` Convention registry](../../docs/plugin-philosophy.md#convention-registry): one owner doc per shared concern, and the before-a-second-adopter deadline this doc answers.
+
+## Named readers
+
+Bundled into detector plugins (`scripts/plugin-bundles.d/contracts.txt`) and validated by `scripts/check-detector-findings-crosswalk.sh`.
+
+Bundled plugins (6): `ai-slop`, `attribution`, `docs-hygiene`, `harness-config`, `mutation-testing`, `testing`.

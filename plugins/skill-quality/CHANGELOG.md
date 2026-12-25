@@ -7,7 +7,7 @@ All notable changes to the `skill-quality` plugin are documented here. Format fo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/plugin-reconfiguration.md`, `lib/resolve-convention-home.sh`.
 
 ## [1.5.15] - 2026-12-25
 

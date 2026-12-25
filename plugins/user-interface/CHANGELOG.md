@@ -7,7 +7,7 @@ All notable changes to the `user-interface` plugin are documented here. Format f
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`.
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/references/plugin-reconfiguration.md`, `lib/resolve-convention-home.sh`.
 
 ## [0.33.6] - 2026-12-25
 

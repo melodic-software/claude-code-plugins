@@ -7,7 +7,7 @@ All notable changes to the `planning` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/hook-enabled.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`; shared `standards.md` synced.
 
 ## [8.12.0] - 2026-12-25
 
