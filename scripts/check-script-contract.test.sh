@@ -30,7 +30,7 @@ REGISTRY=(
   "check-cross-plugin-source-drift.sh|-|-|-"
   "check-dead-code-diff.sh|-|-|-"
   "check-detector-eval-coverage.sh|jq|-|-"
-  "check-detector-findings-crosswalk.sh|-|-|-"
+  "check-detector-findings-crosswalk.sh|node|--check|-"
   "check-discriminating-test-skips.sh|-|-|-"
   "check-docs-naming.sh|git|-|docs_naming"
   "check-docs-only-gate.sh|-|-|-"

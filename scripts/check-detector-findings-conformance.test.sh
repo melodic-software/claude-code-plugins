@@ -17,9 +17,7 @@ if [[ ! -f "$SUITE" ]]; then
 fi
 
 assembled_root="$(cd "$REPO_ROOT" && bash scripts/ensure-assembled-plugins.sh --print-root)" || exit 1
-if [[ ! -f "$assembled_root/.assembled-all" ]]; then
-  (cd "$REPO_ROOT" && bash scripts/ensure-assembled-plugins.sh --from-args \
-    plugins/ai-slop plugins/attribution plugins/code-metrics plugins/docs-hygiene plugins/harness-config plugins/testing >/dev/null) || exit 1
-fi
+(cd "$REPO_ROOT" && bash scripts/ensure-assembled-plugins.sh --from-args \
+  plugins/ai-slop plugins/attribution plugins/code-metrics plugins/docs-hygiene plugins/harness-config plugins/testing >/dev/null) || exit 1
 
 PLUGIN_TEST_ASSEMBLED_ROOT="$assembled_root" exec node --test "$SUITE"
