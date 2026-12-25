@@ -491,6 +491,11 @@ discard::read_clean() {
   done
 }
 
+discard::is_opt() {
+  local full="$1" word="$2" min="$3" p=${2#--}
+  [[ "$word" == --* && ${#p} -ge $min && "$full" == "$p"* ]]
+}
+
 discard::read_target() {
   local sub="$1" word after=0 dashes=0 unread=0
   shift
@@ -528,7 +533,16 @@ discard::read_target() {
         (($#)) && shift
         ;;
       *:--hard | *:--force | *:--quiet | *:--discard-changes | *:--staged | *:--worktree | *:--detach | *:--ours | *:--theirs | *:--merge | *:--progress | *:--no-* | *:--*=*) ;;
-      *:--*) unread=1 ;;
+      checkout:--conflict | restore:--conflict | switch:--conflict | checkout:--orphan | switch:--orphan | switch:--create | switch:--force-create) (($#)) && shift ;;
+      *:--*)
+        if { [[ "$sub" == checkout || "$sub" == restore ]] && discard::is_opt conflict "$word" 1; } ||
+          { [[ "$sub" == checkout || "$sub" == switch ]] && discard::is_opt orphan "$word" 2; } ||
+          { [[ "$sub" == switch ]] && { discard::is_opt conflict "$word" 2 || discard::is_opt create "$word" 2 || discard::is_opt force-create "$word" 7; }; }; then
+          (($#)) && shift
+        else
+          unread=1
+        fi
+        ;;
       checkout:-b | checkout:-B | switch:-c | switch:-C) (($#)) && shift ;;
       *:-?*) ;;
       *) before+=("$word") ;;

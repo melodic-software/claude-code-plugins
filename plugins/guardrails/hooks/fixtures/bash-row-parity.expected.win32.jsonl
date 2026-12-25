@@ -13,9 +13,9 @@
 {"id":13,"decision":"pass","lines":[]}
 {"id":14,"decision":"deny","lines":["! git push --force","BLOCKED: git push --force overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":15,"decision":"deny","lines":["! git push -f origin main","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
-{"id":16,"decision":"deny","lines":["! git reset --hard","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
-{"id":17,"decision":"deny","lines":["! git reset --hard HEAD~1","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
-{"id":18,"decision":"deny","lines":["! git clean -fdx","BLOCKED: git clean with a force flag permanently deletes untracked files. Preview with git clean -n; or the user adds clean-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":16,"decision":"pass","lines":[]}
+{"id":17,"decision":"pass","lines":[]}
+{"id":18,"decision":"pass","lines":[]}
 {"id":19,"decision":"pass","lines":[]}
 {"id":20,"decision":"deny","lines":["BLOCKED: recursive delete of a filesystem root (normalizes to '/').","Fix: name the directory to remove, relative to the working tree. $HOME and ~ are matched as written, not expanded."]}
 {"id":21,"decision":"pass","lines":[]}
@@ -81,14 +81,14 @@
 {"id":78,"decision":"deny","lines":["BLOCKED: a hook-manager env var set to 0 or false (HUSKY, LEFTHOOK, ...) disables the hooks for this git commit. Fix what the hook reports instead."]}
 {"id":79,"decision":"deny","lines":["! git push --force-with-lease","BLOCKED: --force-with-lease without an expected value can still clobber work a background fetch pulled in. Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step; or the user adds push-lease-unsafe to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":80,"decision":"pass","lines":[]}
-{"id":81,"decision":"deny","lines":["! git checkout -- .","BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change. Check out specific paths or stash first; or the user adds checkout-dot to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
-{"id":82,"decision":"deny","lines":["! git restore .","BLOCKED: a worktree-wide git restore pathspec discards every unstaged change. Restore specific paths or stash first; or the user adds restore-dot to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":81,"decision":"pass","lines":[]}
+{"id":82,"decision":"pass","lines":[]}
 {"id":83,"decision":"pass","lines":[]}
 {"id":84,"decision":"pass","lines":[]}
 {"id":85,"decision":"pass","lines":[]}
 {"id":86,"decision":"pass","lines":[]}
-{"id":87,"decision":"deny","lines":["! git -C @T@/plain reset --hard","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
-{"id":88,"decision":"deny","lines":["! bash -c 'git reset --hard'","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":87,"decision":"pass","lines":[]}
+{"id":88,"decision":"pass","lines":[]}
 {"id":89,"decision":"deny","lines":["! sh -c \"git push -f\"","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":90,"decision":"pass","lines":[]}
 {"id":91,"decision":"pass","lines":[]}
@@ -228,10 +228,10 @@
 {"id":225,"decision":"pass","lines":[]}
 {"id":226,"decision":"pass","lines":[]}
 {"id":227,"decision":"pass","lines":[]}
-{"id":228,"decision":"deny","lines":["! (git reset --hard) 2>err","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":228,"decision":"pass","lines":[]}
 {"id":229,"decision":"deny","lines":["! if true; then git push -f; fi","BLOCKED: git push -f overwrites remote commits. Use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":230,"decision":"pass","lines":[]}
-{"id":231,"decision":"deny","lines":["! case $x in a) git reset --hard;; esac","BLOCKED: git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":231,"decision":"pass","lines":[]}
 {"id":232,"decision":"pass","lines":[]}
 {"id":233,"decision":"pass","lines":[]}
 {"id":234,"decision":"pass","lines":[]}

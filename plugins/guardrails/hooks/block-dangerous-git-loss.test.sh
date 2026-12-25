@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/command-folders.jq
+# test-scope: plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/command-folders.jq plugins/guardrails/hooks/pinned-lease.sh
 set -uo pipefail
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com
@@ -88,7 +88,7 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git clean -fdq' 'git checkout -f main' 'git switch -f same' 'git checkout -q -- . && git reset -q --hard origin/main' \
   'cd @R/clean && git checkout -q -- .' 'git -C @R/clean reset --hard' '(cd docs && git checkout -q .)' 'git clean -fdXq build' \
   'git branch backup && git reset -q --hard origin/main' 'git restore --source=origin/main .' "bash -c 'git reset --hard'" \
-  "try(){ eval \"\$1\"; git diff --stat; git checkout -q -- .; }; try 'sed -i s/a/b/ f'" 'for r in a b; do git -C heads/$r checkout -q -- .; done'; do
+  "try(){ eval \"\$1\"; git diff --stat; git checkout -q -- .; }; try 'printf b > f'" 'for r in a b; do git -C heads/$r checkout -q -- .; done'; do
   passes clean "$c"
 done
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
@@ -102,11 +102,11 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A && T=$(git write-tree) && git reset --hard' 'git add -A && git diff --cached --binary > /dev/null && git reset --hard' \
   'git reset --soft origin/main && git reset --hard' 'rm -rf @T/c; git clone -q . @T/c; cd @T/c; git reset --hard' \
   'git worktree add -q @T/w; cd @T/w; git reset --hard' 'git stash push -u -k && git reset --hard' 'git clean -fdq -- . ":!docs"' \
-  "try(){ eval \"\$1\"; git checkout -q -- .; }; try 'sed -i s/a/b/ f'" 'eval "$X"; git reset --hard' 'git -c alias.r="reset --hard" r'; do
+  "try(){ eval \"\$1\"; git checkout -q -- .; }; try 'printf b > f'" 'eval "$X"; git reset --hard' 'git -c alias.r="reset --hard" r'; do
   refused dirty "$c"
 done
-for c in 'cd @T/x && git reset -q --hard' 'cd @T/x && git checkout -q . && git clean -fdq' 'cd @T/x && (sed -i s/a/b/ f; git checkout -q -- .)' \
-  'git clone -q . @T/c && cd @T/c && git checkout -q -- .' 'S=@T/x; cd $S/a; sed -i s/a/b/ ../f; git checkout -q .' \
+for c in 'cd @T/x && git reset -q --hard' 'cd @T/x && git checkout -q . && git clean -fdq' 'cd @T/x && (printf b > f; git checkout -q -- .)' \
+  'git clone -q . @T/c && cd @T/c && git checkout -q -- .' 'S=@T/x; cd $S/a; printf b > ../f; git checkout -q .' \
   'cd @T/x; for r in a b; do d=heads/$r; git -C $d checkout -q -f main; done' 'cd @T/x; back(){ git checkout -q . && git clean -fdq; }; back' \
   'D=$(mktemp -d) && git clone -q . "$D/r" && cd "$D/r" && git reset -q --hard' 'cd @T/x && git -C @R/clean reset --hard' \
   'git stash -q -u && git reset -q --hard main && git stash pop' 'git add -A && git commit -q -m x && git reset -q --hard main' \
@@ -204,6 +204,24 @@ refused autostash 'git merge --abort && git checkout -q -- .'
 passes autostash 'git reset --hard'
 refused dirty 'git clone -q bad docs/new; mkdir docs/new; cd docs/new; git reset --hard'
 refused dirty 'cd @T/x; git reset -q --hard; cd @R/dirty; git clean -fdq'
+
+for c in 'git checkout --conflict merge -- .' 'git checkout --c merge -- .' 'git restore --conflict diff3 .' 'git restore --c merge .' \
+  'git switch -f --conflict merge main' 'git switch -f --co merge main' 'git switch -f --create newb' 'git switch -f --cr newb origin/main' \
+  'git switch -f --force-create newb' 'git switch -f --force-c newb origin/main' 'git switch -f --orphan newb' 'git switch -f --or newb' \
+  'git checkout -f --orphan newb' 'git checkout -f --or newb origin/main'; do
+  passes fresh "$c"
+  refused dirty "$c"
+done
+passes staged 'git checkout --conflict merge -- .'
+passes staged 'git restore --conflict merge .'
+refused staged 'git checkout --conflict merge HEAD -- .'
+refused incoming 'git switch -f --create newb origin/main'
+refused incoming 'git switch -f --force-create newb origin/main'
+refused incoming 'git checkout -f --orphan newb origin/main'
+refused fresh 'git switch -f --unknown-opt newb'
+passes clean 'node gen.mjs && git checkout -q -- .'
+refused dirty 'node gen.mjs && git checkout -q -- .'
+refused dirty 'bash gen.sh && git checkout -q -- .'
 
 for g in 'git restore' 'git checkout'; do
   passes clean "$g --pathspec-from-file=absent"

@@ -596,7 +596,7 @@ check_segment() {
         x="${w[k]}"
         case "$x" in
           --) break ;;
-          -c | -C | --orphan | --conflict)
+          -c | -C | --create | --force-create | --orphan | --conflict)
             ((k += 2))
             continue
             ;;
@@ -605,6 +605,12 @@ check_segment() {
             continue
             ;;
           *)
+            if [[ "$x" != *=* ]] &&
+              { abbrev_match "conflict" "$x" 2 || abbrev_match "create" "$x" 2 ||
+                abbrev_match "force-create" "$x" 7 || abbrev_match "orphan" "$x" 2; }; then
+              ((k += 2))
+              continue
+            fi
             if short_has "$x" f || abbrev_match "force" "$x" 1 ||
               abbrev_match "discard-changes" "$x" 2; then
               block_discard all "checkout-force" \
@@ -729,6 +735,7 @@ fi
 
 HOOK_ALIAS_SEEN=()
 HOOK_ALIAS_DEPTH=0
+HOOK_SHELL_C_OPERAND=""
 
 HOOK_EFFECTIVE_BASE="${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}"
 HOOK_GIT_INHERITED_LOCATING_OPTS=()

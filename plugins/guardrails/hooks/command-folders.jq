@@ -206,8 +206,8 @@ def folder_change($c; $a):
 
 def evaluated($a): .now as $now | .pos as $pos
   | [$a[] | pieces[] | if has("t") then .t elif has("n") then (.n as $n | if $n | IN("@", "*") then (if $pos == null or any($pos[]; . == null) then null else $pos | join(" ") end) elif $n | test("^[1-9]$") then $pos[($n | tonumber) - 1] else once_text($n) end) else null end] as $t
-  | if any($t[]; . == null) or ($t | map(. // "") | join("") | test("(^|[\\s;&|({])(cd|chdir|pushd|popd|eval|source|\\.|mv|ln|mount|rsync|exec|sh|bash|zsh|dash)\\s")) or ($t | map(. // "") | join("") | test("GIT_|stash")) then change(.d = null | .index = ["*"])
-    elif $t | join("") | test("\\bgit\\b") then change(.index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true)
+  | if any($t[]; . == null) or ($t | map(. // "") | join("") | test("(^|[ \t\r\n;&|({])(cd|chdir|pushd|popd|eval|source|\\.|mv|ln|mount|rsync|exec|sh|bash|zsh|dash)[ \t\r\n]")) or ($t | map(. // "") | join("") | test("GIT_|stash")) then change(.d = null | .index = ["*"])
+    elif $t | join("") | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])") then change(.index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true)
     else . end;
 
 def run($c; $a):
@@ -223,7 +223,7 @@ def run($c; $a):
     elif $name == "return" then .returns = join(.returns; .now) | settled(null)
     elif $name | IN("break", "continue") then .breaks = join(.breaks; .now) | settled(null)
     elif $name | IN("source", ".") then change(.d = null | .index = ["*"])
-    elif $name == "eval" then if ($r | length) > 1 and all($r[]; static and (text | test("[\\s;&|]") | not)) then run($c; $r) else evaluated($r) end
+    elif $name == "eval" then if ($r | length) > 1 and all($r[]; static and (text | test("[ \t\r\n;&|]") | not)) then run($c; $r) else evaluated($r) end
     elif $name == "git" then ($w | git_call($now)) as $g | ask_words([$r[] | select(text | test("^[^ \n]{1,200}$"))]) | git_effect($g; $c)
     elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands) | change(.made = union(.made; [$p[] | select(. != null and length == 1) | .[]]))
     elif $name | IN("rm", "rmdir", "unlink") then ask_words($r | operands)
@@ -234,7 +234,7 @@ def run($c; $a):
       ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
       | if $name == "mv" then change(.gone = union(.gone; $m.from | places)) else . end
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
-      if any($r[]; text | test("\\bgit\\b|(^|[\\s;&|(])(mv|ln|mount)\\s")) then change(.index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else . end
+      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(.index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else . end
     elif ($w[0] | static) then .
     elif $name == "\u0001" then if $w[0] | text | contains("/") then . else change(.index = ["*"]) end
     else . end;
