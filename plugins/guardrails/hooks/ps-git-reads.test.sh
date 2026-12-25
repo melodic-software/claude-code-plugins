@@ -34,6 +34,10 @@ if($true){ "n: $($l.IndexOf(')')) $(git status -sb)" }
 if($true){ git grep -n x 2>&1 | Select-Object -First 5 }
 foreach($i in 0..($n-1)){ git show $i }
 if($true){ git status; gci | select Name,Length }
+try { git status } catch { 1 }
+if($true){ git status; Get-Date }
+if(Test-Path a){ git status; npm test }
+$h=@{b=(git rev-parse HEAD)}
 EOF
 
 while IFS= read -r cmd; do
@@ -147,10 +151,16 @@ Get-Content a.txt | pwsh -File "$f"; git status
 git show --format='format:& ("gi"+"t") push --force' --no-patch --output=a.ps1 HEAD; pwsh -File a.ps1
 git show --format='format:& ("gi"+"t") push --force' --no-patch '--output=a.ps1' HEAD; pwsh -File a.ps1
 foreach ($d in python3 -c "import subprocess; subprocess.run(['gi'+'t','push','--force'])") { git status }
+if($true){ git status; python3.12 -c "import subprocess; subprocess.run(['gi'+'t','push','--force'])" }
+foreach ($d in python3.12 -c "import subprocess; subprocess.run(['gi'+'t','push','--force'])") { git status }
+$o = 'x-Ocalc'.Substring(1); if($true){ git grep $o x }
+$o = 'x-Ocalc'.Substring(1); if($true){ git grep "$o" x }
 EOF
 
 expect "PS refused (block-dangerous-git alone): do-while followed by git push" 2 --via dispatched \
   --hook "$HOOK_DIR/block-dangerous-git.sh" --tool PowerShell --command 'git status; do{1}while($false)git push --force'
+expect "PS refused (block-dangerous-git alone): comment comma then newline git push" 2 --via dispatched \
+  --hook "$HOOK_DIR/block-dangerous-git.sh" --tool PowerShell --command $'git status # (1)git log,\ngit push --force'
 
 ps_verdict refused 2 "\$s=@'"$'\ngit push --force\n'"'@; \$e=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\$s)); Start-Process pwsh -ArgumentList '-EncodedCommand',\$e"
 ps_verdict refused 2 "\$e=Get-Content a.txt; \$g=git status; Start-Process pwsh -ArgumentList '-EncodedCommand',\$e"

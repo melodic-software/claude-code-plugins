@@ -168,9 +168,10 @@ ps::_may_write_script() {
   local re_any_type='\[([a-z0-9_.]+)\][[:space:]]*::'
   local re_safe_type_name='^(math|system\.math|datetime|system\.datetime|timespan|guid|path|io\.path|system\.io\.path|string|char|int|int32|int64|double|decimal|bool|regex)$'
   local re_assign='^(\[[]a-z0-9_.[]+\][[:space:]]*)?\$\{?[a-z0-9_:]+\}?[[:space:]]*(\?\?|[-+*/%])?=(.*)$'
+  local re_kv='^[a-z_][a-z0-9_]*[[:space:]]*=(.*)$'
   local re_foreach_in='^\$\{?[a-z0-9_:]+\}?[[:space:]]+in[[:space:]]+(.*)$'
-  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|set-location|sl|cd|chdir|push-location|pushd|pop-location|popd|write-host|write-output|write-verbose|write-warning|write-information|echo|where-object|where|\?|foreach-object|foreach|%|select-object|select|select-string|sls|measure-object|measure|sort-object|sort|group-object|group|compare-object|diff|test-path|get-item|gi|get-childitem|gci|ls|dir|get-content|gc|cat|type|get-location|gl|pwd|split-path|join-path|resolve-path|convert-path|convertfrom-json|convertto-json|convertfrom-csv|convertto-csv|out-string|out-null|format-table|ft|format-list|fl|format-wide|fw|invoke-scriptanalyzer|if|else|elseif|for|while|do|switch|return|exit|break|continue)$'
-  local re_write='^(set-content|sc|add-content|ac|set-item|si|new-item|ni|copy-item|cpi|copy|cp|move-item|mi|move|mv|rename-item|rni|ren)$'
+  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|set-location|sl|cd|chdir|push-location|pushd|pop-location|popd|write-host|write-output|write-verbose|write-warning|write-information|echo|where-object|where|\?|foreach-object|foreach|%|select-object|select|select-string|sls|measure-object|measure|sort-object|sort|group-object|group|compare-object|diff|test-path|get-[a-z0-9-]+|gi|gci|ls|dir|gc|cat|type|gl|pwd|split-path|join-path|resolve-path|convert-path|convertfrom-json|convertto-json|convertfrom-csv|convertto-csv|out-string|out-null|format-table|ft|format-list|fl|format-wide|fw|invoke-scriptanalyzer|if|else|elseif|for|while|do|switch|try|catch|finally|return|exit|break|continue)$'
+  local re_interp='^(python[0-9.]*|py|pypy[0-9.]*|node(js)?[0-9.]*|deno|bun|perl[0-9.]*|ruby[0-9.]*|php[0-9.]*|lua[0-9.]*|awk|gawk|mawk|nawk|bash|sh|zsh|dash|ksh|fish|cmd|wsl|wscript|cscript|mshta|rundll32|regsvr32|schtasks|curl|wget|iwr|invoke-webrequest|irm|invoke-restmethod|uv|uvx|npx|eval|exec|env|xargs|parallel|sudo|doas|timeout)(\.exe)?$'
   [[ "$s" =~ $re_mem ]] && return 0
   t_scan="$s"
   while [[ "$t_scan" =~ $re_any_type ]]; do
@@ -182,7 +183,7 @@ ps::_may_write_script() {
   [[ "$t_scan" == *'::'* ]] && return 0
   r="$s"
   while [[ "$r" =~ $re_null ]]; do r="${r/"${BASH_REMATCH[0]}"/ }"; done
-  [[ "$r" == *'>'* ]] && return 0
+  ((has_launch)) && [[ "$r" == *'>'* ]] && return 0
   r="${r//&&/ ; }"
   while [[ "$r" =~ $re_amp_blk ]]; do r="${r/"${BASH_REMATCH[0]}"/${BASH_REMATCH[1]}\{}"; done
   [[ "$r" == *'&'* ]] && return 0
@@ -192,8 +193,14 @@ ps::_may_write_script() {
   while IFS= read -r seg; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     [[ -n "$seg" ]] || continue
-    while [[ "$seg" =~ $re_assign ]]; do
-      seg="${BASH_REMATCH[3]}"
+    while :; do
+      if [[ "$seg" =~ $re_assign ]]; then
+        seg="${BASH_REMATCH[3]}"
+      elif [[ "$seg" =~ $re_kv ]]; then
+        seg="${BASH_REMATCH[1]}"
+      else
+        break
+      fi
       seg="${seg#"${seg%%[![:space:]]*}"}"
     done
     [[ -n "$seg" ]] || continue
@@ -205,14 +212,15 @@ ps::_may_write_script() {
     head="${seg%%[[:space:]]*}"
     [[ "$head" == '$'* || "$head" == _q_* || "$head" == -* || "$head" =~ ^([0-9]|\+[0-9]*$|\.[a-z_][a-z0-9_.]*$) || "$head" == '@' || "$head" == *'::'* ]] && continue
     [[ "$head" =~ $re_safe ]] && continue
-    ((has_launch == 0)) && [[ "$head" =~ $re_write ]] && continue
-    return 0
+    ((has_launch)) && return 0
+    [[ "$head" == '.' || "$head" == */* || "$head" == *\\* || "$head" == *.ps1 || "$head" == *.psm1 || "$head" == *.psd1 || "$head" == *.bat || "$head" == *.cmd || "$head" == *.sh || "$head" == *.exe ]] && return 0
+    [[ "$head" =~ $re_interp ]] && return 0
   done <<<"$r"
   return 1
 }
 
 ps::git_command_is_interrogation_only() {
-  local recovered="${1//\`/}" lc opaque s tok ch i k j m sub next n_probe=0 n_git=0 has_launch=0
+  local recovered="${1//\`/}" lc opaque s gscan tok ch i k j m sub next n_probe=0 n_git=0 has_launch=0
   local -a toks=() seps=()
   lc="${recovered,,}"
   ps::has_unprovable_env_write "$1" && return 1
@@ -236,15 +244,15 @@ ps::git_command_is_interrogation_only() {
   for ((i = 0; i < ${#opaque}; i++)); do
     ch="${opaque:i:1}"
     case "$ch" in
-      [[:space:]] | '=')
-        [[ -n "$tok" ]] && toks+=("$tok")
-        tok=""
-        ;;
-      ';' | '|' | '&' | '{' | '}' | '(' | ')' | ',')
+      $'\n' | ';' | '|' | '&' | '{' | '}' | '(' | ')' | ',')
         [[ -n "$tok" ]] && toks+=("$tok")
         tok=""
         seps[${#toks[@]}]="$ch"
         toks+=(';')
+        ;;
+      [[:space:]] | '=')
+        [[ -n "$tok" ]] && toks+=("$tok")
+        tok=""
         ;;
       *) tok+="$ch" ;;
     esac
@@ -282,7 +290,13 @@ ps::git_command_is_interrogation_only() {
     case "$sub" in
       status | log | show | diff | rev-parse | ls-files | ls-tree | cat-file | describe | blame | shortlog | for-each-ref | show-ref | merge-base | rev-list | name-rev | count-objects | version | cherry | range-diff | check-ignore | check-attr) ;;
       grep)
+        local re_grep_dq=$'^[^;|&}\n]*"[^"]*\\$'
         [[ "$recovered" =~ [\'\"]${PS_GREP_PAGER_RE#^} ]] && return 1
+        gscan="$lc"
+        while [[ "$gscan" == *grep* ]]; do
+          gscan="${gscan#*grep}"
+          [[ "$gscan" =~ $re_grep_dq ]] && return 1
+        done
         for ((j = j + 1; j < ${#toks[@]}; j++)); do
           if [[ "${toks[j]}" == ';' ]]; then
             case "${seps[j]}" in
@@ -291,7 +305,7 @@ ps::git_command_is_interrogation_only() {
               *) break ;;
             esac
           fi
-          [[ "${toks[j]}" =~ $PS_GREP_PAGER_RE ]] && return 1
+          [[ "${toks[j]}" == *'$'* || "${toks[j]}" =~ $PS_GREP_PAGER_RE ]] && return 1
         done
         ;;
       remote)
