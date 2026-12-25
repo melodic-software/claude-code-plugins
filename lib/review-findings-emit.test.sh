@@ -1,11 +1,12 @@
 #!/usr/bin/env bash
-# test-scope: lib/review-findings-emit.awk plugins/testing/skills/audit/scripts/cant-fail-scan.sh
+# test-scope: lib/review-findings-emit.awk lib/suppression_lex.py plugins/testing/skills/audit/scripts/cant-fail-scan.sh plugins/code-metrics/skills/audit-suppressions/scripts/suppression_findings.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 LIB_AWK="$SCRIPT_DIR/review-findings-emit.awk"
 CFS="$REPO_ROOT/plugins/testing/skills/audit/scripts/cant-fail-scan.sh"
+PY_MOD_DIR="$REPO_ROOT/plugins/code-metrics/skills/audit-suppressions/scripts"
 
 PASS=0
 FAIL=0
@@ -39,10 +40,17 @@ cfs_eval() {
   FINDINGS_LIB_AWK="$LIB_AWK" bash -c "$CFS_HELPERS"$'\n'"$fn \"\$1\"" _ "$val"
 }
 
+py_eval() {
+  local fn="$1" val="$2"
+  python3 -B -c 'import sys; sys.path[:0] = [sys.argv[1], sys.argv[2]]; import suppression_findings as m; sys.stdout.write(getattr(m, sys.argv[3])(sys.argv[4]))' \
+    "$PY_MOD_DIR" "$REPO_ROOT/lib" "$fn" "$val"
+}
+
 run_esc_case() {
   local label="$1" input="$2" expected="$3"
   assert_eq "awk esc: $label" "$expected" "$(awk_eval esc "$input")"
   assert_eq "cant-fail-scan esc_cell: $label" "$expected" "$(cfs_eval esc_cell "$input")"
+  assert_eq "suppression_findings _cell: $label" "$expected" "$(py_eval _cell "$input")"
 }
 
 run_esc_case "plain text" "plain text" "plain text"
@@ -58,6 +66,7 @@ run_yaml_case() {
   local label="$1" input="$2" expected="$3"
   assert_eq "awk yaml_scalar: $label" "$expected" "$(awk_eval yaml_scalar "$input")"
   assert_eq "cant-fail-scan yaml_scalar: $label" "$expected" "$(cfs_eval yaml_scalar "$input")"
+  assert_eq "suppression_findings _yaml_scalar: $label" "$expected" "$(py_eval _yaml_scalar "$input")"
 }
 
 run_yaml_case "branch true" "true" '"true"'
@@ -67,6 +76,7 @@ run_yaml_case "branch false" "false" '"false"'
 run_yaml_case "branch null" "null" '"null"'
 run_yaml_case "branch tilde" "~" '"~"'
 run_yaml_case "branch yes/no/on/off" "yes" '"yes"'
+run_yaml_case "branch no" "no" '"no"'
 run_yaml_case "branch integer 123" "123" '"123"'
 run_yaml_case "branch signed integer -42" "-42" '"-42"'
 run_yaml_case "branch float 3.14" "3.14" '"3.14"'
@@ -75,6 +85,7 @@ run_yaml_case "branch hex 0x1f" "0x1f" '"0x1f"'
 run_yaml_case "branch octal 0o755" "0o755" '"0o755"'
 run_yaml_case "branch binary 0b1010" "0b1010" '"0b1010"'
 run_yaml_case "branch leading hash #x" "#x" '"#x"'
+run_yaml_case "branch leading at @foo" "@foo" '"@foo"'
 run_yaml_case "branch colon space" "a: b" '"a: b"'
 run_yaml_case "branch comment marker" "a #b" '"a #b"'
 run_yaml_case "branch trailing space" "feat/x " '"feat/x "'

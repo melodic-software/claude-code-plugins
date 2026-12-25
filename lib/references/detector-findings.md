@@ -682,8 +682,9 @@ ignores an empty one. Each producer keeps only its own intake, tiers, actions, a
 (`relativize`) vs. fail-closed
 (`strip_root`) choice for paths outside the repository. The shared case table in
 [`lib/review-findings-emit.test.sh`](../review-findings-emit.test.sh) pins bare, escaped,
-and double-escaped pipes plus YAML implicit-typed and special branch names across both the awk
-library and `cant-fail-scan.sh`'s wrappers.
+and double-escaped pipes plus YAML implicit-typed and special branch names across the awk
+library, `cant-fail-scan.sh`'s wrappers, and `code-metrics:audit-suppressions`'s
+`suppression_findings.py`.
 
 **What prevents drift is that each mechanic has exactly one owner, reached by pointer:**
 
