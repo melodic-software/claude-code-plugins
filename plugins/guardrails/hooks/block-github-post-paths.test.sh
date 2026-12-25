@@ -85,6 +85,7 @@ refused "$(py "p='$A/x'" "$EDIT" 'cat > b.md')"
 refused "$(py "p='$A/x'" "cat x.py > b.md; python3 x.py; $EDIT" 'cat > x.py')"
 refused "$(py "p='$A/x'" true 'gh pr comment 5 --body-file -')"
 refused "$(py "p='$A/x'" "$EDIT" 'python3 show.py')"
+refused "S=show.py; $(py "p='$A/x'" "$EDIT" 'python3 "$S" > b.md')"
 refused "$(py "p='$A/x'" "$EDIT" 'python3 -c "import sys; print(sys.stdin.read())"')"
 refused "$(py "see $A/x" true 'gh pr comment 5 --body-file -')"
 refused "$(py "see $A/x" "$EDIT" 'cat > b.md')"
@@ -129,7 +130,11 @@ refused "cat S; $EDIT" "GitHub PAT"
 for _pcase in \
   "p='$A/x'; q=Path(p); f.write(str(q))" \
   "p='$A/x'; print(Path(p))" \
-  "W='$A'; root=Path(W); open('b.md','w').write(f'see {root}/x')"; do
+  "W='$A'; root=Path(W); open('b.md','w').write(f'see {root}/x')" \
+  "p='$A/x'; open('b.md','w').write(str(open(p)))" \
+  "open('b.md','w').write(str(open('$A/x')))" \
+  "p='$A/x'; print(open(p))" \
+  "p='$A/x'; f=open(p); open('b.md','w').write(str(f))"; do
   refused "python3 - <<'PY'"$'\n'"$_pcase"$'\n'"PY"$'\n'"$EDIT"
 done
 
@@ -194,9 +199,13 @@ cat F; gh pr close $N
 CASES
 export GUARDRAILS_PRIVATE_REPO_NAMES=secret-repo
 refused "gh release create v1 -R o/r -n 'from secret-repo'" "configured blocked term"
+refused "gh release create v1 -R o/r -p -n 'https://github.com/o/secret-repo/pull/5'" "configured blocked term"
+refused "gh release create v1 -R o/r -dn 'https://github.com/o/secret-repo/pull/5'" "configured blocked term"
 refused "gh pr close 5 -R o/r -c 'see secret-repo'" "configured blocked term"
 refused "gh pr review 5 -cR o/r -b 'see secret-repo'" "configured blocked term"
 passes "gh release create v1 -R o/secret-repo -n 'from secret-repo'"
+passes "gh release create v1 -p -R o/secret-repo -n 'from secret-repo'"
+passes "gh release create v1 -pR o/secret-repo -n 'from secret-repo'"
 passes "gh pr close 5 -R o/secret-repo -c 'see secret-repo'"
 
 echo

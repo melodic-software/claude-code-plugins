@@ -472,7 +472,11 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             esac
             ;;
           *)
-            case "$_bgpc_t" in
+            _bgpc_opt="$_bgpc_t"
+            if [[ "$_bgpc_form" == gh-release-* && "$_bgpc_opt" =~ ^-[dp]+([nFtR].*)$ ]]; then
+              _bgpc_opt="-${BASH_REMATCH[1]}"
+            fi
+            case "$_bgpc_opt" in
               -b | --body | -t | --title | -n | --notes | --comment)
                 _bgpc_expect_content_val=1
                 ;;
@@ -484,10 +488,13 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 ;;
               -R?* | --repo=*)
                 _bgpc_is_target_arg=1
-                _bgpc_record_seg_target "$_bgpc_t"
+                _bgpc_record_seg_target "$_bgpc_opt"
                 ;;
-              -F | --body-file | --notes-file | --notes-start-tag | --target | --discussion-category | -B | --base | -H | --head | -l | --label | -m | --milestone | -p | --project | --template)
+              -F | --body-file | --notes-file | --notes-start-tag | --target | --discussion-category | -B | --base | -H | --head | -l | --label | -m | --milestone | --project | --template)
                 _bgpc_skip_noncontent_val=1
+                ;;
+              -p)
+                [[ "$_bgpc_form" == gh-release-* ]] || _bgpc_skip_noncontent_val=1
                 ;;
               -a | --assignee | -r | --reviewer)
                 [[ "$_bgpc_form" == gh-pr-review ]] || _bgpc_skip_noncontent_val=1
@@ -506,16 +513,18 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 fi
                 ;;
               *)
-                if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
-                  if ((! _bgpc_pos_target_seen)); then
-                    _bgpc_is_target_arg=1
+                if [[ "$_bgpc_form" != gh-release-* ]]; then
+                  if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
+                    if ((! _bgpc_pos_target_seen)); then
+                      _bgpc_is_target_arg=1
+                      _bgpc_pos_target_seen=1
+                    fi
+                    _bgpc_record_seg_target "$_bgpc_t"
+                  elif [[ "$_bgpc_t" == *[\$\`]* || "$_bgpc_t" == *://* ]]; then
                     _bgpc_pos_target_seen=1
+                    _bgpc_seg_had_target=1
+                    _bgpc_seg_unparsable_target=1
                   fi
-                  _bgpc_record_seg_target "$_bgpc_t"
-                elif [[ "$_bgpc_t" == *[\$\`]* || "$_bgpc_t" == *://* ]]; then
-                  _bgpc_pos_target_seen=1
-                  _bgpc_seg_had_target=1
-                  _bgpc_seg_unparsable_target=1
                 fi
                 ;;
             esac
