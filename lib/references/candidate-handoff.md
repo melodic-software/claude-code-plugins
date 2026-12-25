@@ -73,6 +73,19 @@ does not list, except `metrics`, which is open.
 | `candidates[]` | The candidates, in the producer's own order. |
 | `gaps[]` | What the run could not see. |
 
+`repo` is derived from `git -C <read-root> remote get-url origin` after stripping a trailing `/`
+and `.git`, in this order (implemented once in `lib/candidate-handoff.sh`):
+
+1. **Any URL with a scheme and a non-empty path** (`<scheme>://<authority>/<path>`, covering
+   `http`, `https`, `ssh`, `git://`, `ftp://`, and any other RFC 3986 scheme): use `<path>` after
+   the authority's `/`, dropping the scheme, any userinfo/credentials, and the host.
+2. **SCP-style remote** (`<user>@<host>:<path>` with a non-empty `<path>`): use `<path>`.
+3. **Local-path remote** (a non-empty remote containing neither `://` nor `@`, such as
+   `/path/to/repo.git` or `../upstream.git`): use the trimmed remote path.
+4. **Missing, empty, or unrecognized remote** (including a URL with no path or any `@`-bearing
+   string that is not SCP-style, so credentials never reach `repo`): fall back to the canonical
+   absolute path (`pwd -P`) of the read root.
+
 `status` agrees with the arrays, and the schema enforces it:
 
 | `status` | Means | `candidates[]` | `gaps[]` |
@@ -177,5 +190,6 @@ minor or patch bump of this doc, recorded in the changelog.
 
 ## Named readers
 
+- `lib/candidate-handoff.sh`
 - `schemas/candidate-handoff/candidate-handoff.schema.json`
 - `plugins/ai-slop/skills/audit/scripts/detect.sh`, `plugins/attribution/skills/audit/scripts/check-stamps.sh`, `plugins/instruction-placement/scripts/detect.sh`

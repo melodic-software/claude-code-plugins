@@ -4,17 +4,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-now_ms() {
-  local ms
-  ms="$(date +%s%3N 2>/dev/null)"
-  if [[ "$ms" =~ ^[0-9]+$ ]]; then
-    printf '%s\n' "$ms"
-  else
-    printf '%s000\n' "$(date +%s)"
-  fi
-}
-START_MS="$(now_ms)"
-
+# shellcheck source=./lib/candidate-handoff.sh
+. "$SCRIPT_DIR/lib/candidate-handoff.sh"
 # shellcheck source=./lib/discover.sh
 . "$SCRIPT_DIR/lib/discover.sh"
 
@@ -184,9 +175,9 @@ declare -a FILES=()
 SKIPPED=0
 SKIP_ROWS="$(mktemp)"
 ROWS="$(mktemp)"
-GAPS="$(mktemp)"
 WC_COUNTS="$(mktemp)"
-trap 'rm -f "$SKIP_ROWS" "$ROWS" "$GAPS" "$WC_COUNTS"' EXIT
+GAPS_CSV=""
+trap 'rm -f "$SKIP_ROWS" "$ROWS" "$WC_COUNTS"' EXIT
 
 skip_row() {
   printf 'SKIP\t%s\t%s\n' "$1" "$2" >>"$SKIP_ROWS"
@@ -194,7 +185,7 @@ skip_row() {
 }
 
 gap_row() {
-  printf '%s\t%s\t%s\n' "$1" "$2" "$3" >>"$GAPS"
+  GAPS_CSV+="${GAPS_CSV:+,}$(candidate_handoff_gap "$1" "$2" "$3")"
 }
 
 if ((${#EXPLICIT[@]} > 0)); then
@@ -321,27 +312,19 @@ emit_identity() {
     "$ID_FILE" "$want" "$check" "$claim" "$anchor" "${fid:0:16}" "$display"
 }
 
-repo_identity() {
-  local url
-  url="$(git remote get-url origin 2>/dev/null | tr -d '\r')"
-  url="${url%.git}"
-  if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
-    printf '%s\n' "${BASH_REMATCH[2]}"
-  elif [[ "$url" =~ ^[^@/]+@[^:]+:(.+)$ ]]; then
-    printf '%s\n' "${BASH_REMATCH[1]}"
-  elif [[ -n "$url" ]]; then
-    printf '%s\n' "$url"
-  else
-    pwd -P
-  fi
-}
-
 emit_envelope() {
   ((${#FILES[@]} > 0)) || gap_row no-markdown . "no markdown file was left to sweep under the read root"
-  local elapsed=$(($(now_ms) - START_MS))
-  ((elapsed >= 0)) || elapsed=0
-  LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3n "$ROWS" | LC_ALL=C awk -F'\t' \
-    -v repo="$(repo_identity)" -v elapsed="$elapsed" -v gapfile="$GAPS" -v nfiles="${#FILES[@]}" -f "$SCRIPT_DIR/envelope-json.awk"
+  local candidates status
+  candidates="$(LC_ALL=C sort -t $'\t' -k1,1 -k2,2 -k3,3n "$ROWS" | LC_ALL=C awk -F'\t' -f "$SCRIPT_DIR/envelope-json.awk")"
+  if [[ -z "$GAPS_CSV" ]]; then
+    status="ok"
+  elif ((${#FILES[@]} == 0)); then
+    status="gap"
+  else
+    status="partial"
+  fi
+  candidate_handoff_envelope "instruction-placement" "audit" "scripts/detect.sh" \
+    "$(candidate_handoff_repo_identity "$PWD")" "$status" "$candidates" "$GAPS_CSV"
 }
 
 if ((IDENTITY)); then

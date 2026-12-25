@@ -94,7 +94,7 @@ if ((json)); then
       [[ -n "$c" ]] && candidates+="${candidates:+,}$c"
     done <<<"${check_out[i]}"
   done
-  handoff_envelope "skills/audit/scripts/audit-spine.sh" "$(handoff_repo_identity "$read_root")" "$candidates" "$gaps" "$ran"
+  handoff_envelope "skills/audit/scripts/audit-spine.sh" "$(candidate_handoff_repo_identity "$read_root")" "$candidates" "$gaps" "$ran"
   exit 0
 fi
 
