@@ -27,6 +27,8 @@ guard::abort_boundary block-github-post-content PreToolUse open 0 2
 _bgpc_lib="${CLAUDE_PLUGIN_ROOT:-$_HOOK_SELF/..}/lib"
 # shellcheck source=../lib/github-post/github-post-body.sh
 source "$_bgpc_lib/github-post/github-post-body.sh" || exit 70
+# shellcheck source=../lib/github-post/github-post-paths.sh
+source "$_bgpc_lib/github-post/github-post-paths.sh" || exit 70
 # shellcheck source=../lib/secret-detection/secret-patterns.sh
 source "$_bgpc_lib/secret-detection/secret-patterns.sh" || exit 70
 # shellcheck source=../lib/path-detection/hardcoded-path-patterns.sh
@@ -281,6 +283,7 @@ _bgpc_strip_to() {
 }
 
 _bgpc_texts=()
+_bgpc_srcs=()
 _bgpc_term_texts=()
 _bgpc_nonseg_term_texts=()
 _bgpc_seg_term_buf=()
@@ -326,7 +329,7 @@ _bgpc_flush_seg_terms() {
           fi
         done
       fi
-    elif [[ "$_bgpc_seg_cur_form" == gh-pr-* || "$_bgpc_seg_cur_form" == gh-issue-* || "$_bgpc_seg_cur_form" == gh-discussion-* ]]; then
+    elif [[ "$_bgpc_seg_cur_form" == gh-pr-* || "$_bgpc_seg_cur_form" == gh-issue-* || "$_bgpc_seg_cur_form" == gh-discussion-* || "$_bgpc_seg_cur_form" == gh-release-* ]]; then
       if [[ ! "${COMMAND,,}" =~ $_bgpc_re_ctx_override_ci ]]; then
         if [[ -n "${GH_REPO:-}" ]]; then
           _bgpc_extract_repo_slug_to env_slug "$GH_REPO"
@@ -469,11 +472,18 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             esac
             ;;
           *)
-            case "$_bgpc_t" in
-              -b | --body | -t | --title)
+            _bgpc_opt="$_bgpc_t"
+            if [[ "$_bgpc_form" == gh-release-* && "$_bgpc_opt" =~ ^-[dp]+([nFtR].*)$ ]]; then
+              _bgpc_opt="-${BASH_REMATCH[1]}"
+            fi
+            case "$_bgpc_opt" in
+              -b | --body | -t | --title | -n | --notes)
                 _bgpc_expect_content_val=1
                 ;;
-              -b?* | --body=* | -t?* | --title=*) ;;
+              --comment)
+                [[ "$_bgpc_form" =~ -(close|reopen)$ ]] && _bgpc_expect_content_val=1
+                ;;
+              -b?* | --body=* | -t?* | --title=* | -n?* | --notes=* | --comment=*) ;;
               -R | --repo)
                 _bgpc_skip_repo_val=1
                 _bgpc_is_target_arg=1
@@ -481,16 +491,21 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 ;;
               -R?* | --repo=*)
                 _bgpc_is_target_arg=1
-                _bgpc_record_seg_target "$_bgpc_t"
+                _bgpc_record_seg_target "$_bgpc_opt"
                 ;;
-              -F | --body-file | -B | --base | -H | --head | -l | --label | -m | --milestone | -p | --project | --template)
+              -F | --body-file | --notes-file | --notes-start-tag | --target | --discussion-category | -B | --base | -H | --head | -l | --label | -m | --milestone | --project | --template)
                 _bgpc_skip_noncontent_val=1
+                ;;
+              -p)
+                [[ "$_bgpc_form" == gh-release-* ]] || _bgpc_skip_noncontent_val=1
                 ;;
               -a | --assignee | -r | --reviewer)
                 [[ "$_bgpc_form" == gh-pr-review ]] || _bgpc_skip_noncontent_val=1
                 ;;
               -*)
-                if [[ "$_bgpc_t" =~ ^-[dfwace]+R(.*)$ ]]; then
+                if [[ "$_bgpc_form" =~ -(close|reopen)$ && "$_bgpc_t" =~ ^-[a-z]*c(.*)$ ]]; then
+                  [[ -z "${BASH_REMATCH[1]}" ]] && _bgpc_expect_content_val=1
+                elif [[ "$_bgpc_t" =~ ^-[dfwace]+R(.*)$ ]]; then
                   _bgpc_is_target_arg=1
                   if [[ -z "${BASH_REMATCH[1]}" ]]; then
                     _bgpc_skip_repo_val=1
@@ -501,16 +516,18 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 fi
                 ;;
               *)
-                if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
-                  if ((! _bgpc_pos_target_seen)); then
-                    _bgpc_is_target_arg=1
+                if [[ "$_bgpc_form" != gh-release-* ]]; then
+                  if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then
+                    if ((! _bgpc_pos_target_seen)); then
+                      _bgpc_is_target_arg=1
+                      _bgpc_pos_target_seen=1
+                    fi
+                    _bgpc_record_seg_target "$_bgpc_t"
+                  elif [[ "$_bgpc_t" == *[\$\`]* || "$_bgpc_t" == *://* ]]; then
                     _bgpc_pos_target_seen=1
+                    _bgpc_seg_had_target=1
+                    _bgpc_seg_unparsable_target=1
                   fi
-                  _bgpc_record_seg_target "$_bgpc_t"
-                elif [[ "$_bgpc_t" == *[\$\`]* || "$_bgpc_t" == *://* ]]; then
-                  _bgpc_pos_target_seen=1
-                  _bgpc_seg_had_target=1
-                  _bgpc_seg_unparsable_target=1
                 fi
                 ;;
             esac
@@ -540,6 +557,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
       ;;
   esac
   _bgpc_texts+=("$_bgpc_t")
+  [[ "$_bgpc_kind" == aux ]] && _bgpc_srcs+=("${GHPOST_BODY_SRC[_bgpc_i]}") || _bgpc_srcs+=("")
   if [[ "$_bgpc_kind" == word ]]; then
     ((_bgpc_is_target_arg)) || _bgpc_seg_term_buf+=("$_bgpc_t")
   else
@@ -574,13 +592,15 @@ done
 if ((_bgpc_paths)); then
   hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
   _bgpc_viol=""
-  for _bgpc_t in ${_bgpc_texts[@]+"${_bgpc_texts[@]}"} ${_bgpc_hds[@]+"${_bgpc_hds[@]}"}; do
+  _bgpc_scan_paths() {
+    local _bgpc_t="$1" _bgpc_out _bgpc_b
+    _bgpc_found=""
     _bgpc_t="${_bgpc_t//\/home\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//\/Users\/runner\//<runner>/}"
     _bgpc_t="${_bgpc_t//Users\\runneradmin\\/<runner>\\}"
     _bgpc_t="${_bgpc_t//Users\/runneradmin\//<runner>/}"
     hpp::prefilter "$_bgpc_t" "$SCAN_ROOT"
-    [[ "$HPP_GATE" == clean ]] && continue
+    [[ "$HPP_GATE" == clean ]] && return 0
     _bgpc_out=$(
       hpp::scan_text "$_bgpc_t" "$SCAN_ROOT" ""
       printf x
@@ -591,9 +611,24 @@ if ((_bgpc_paths)); then
       if [[ "$_bgpc_b" == "$_bgpc_out" ]]; then _bgpc_out=""; else _bgpc_out="${_bgpc_out#*$'\n\n'}"; fi
       case "$_bgpc_b" in
         "Windows repo path detected:"* | "Escaped Windows repo path detected:"*) ;;
-        *) _bgpc_viol+="$_bgpc_b"$'\n\n' ;;
+        *) _bgpc_found+="$_bgpc_b"$'\n\n' ;;
       esac
     done
+  }
+  for _bgpc_i in "${!_bgpc_texts[@]}"; do
+    _bgpc_scan_paths "${_bgpc_texts[_bgpc_i]}"
+    [[ -n "$_bgpc_found" && -n "${_bgpc_srcs[_bgpc_i]}" ]] && ghpost::only_shown "${_bgpc_srcs[_bgpc_i]}" && continue
+    _bgpc_viol+="$_bgpc_found"
+  done
+  for _bgpc_i in "${!_bgpc_hds[@]}"; do
+    _bgpc_scan_paths "${_bgpc_hds[_bgpc_i]}"
+    if [[ -n "$_bgpc_found" ]] && ghpost::code_to _bgpc_t "$_bgpc_i"; then
+      for _bgpc_f in ${_bgpc_fsp[@]+"${_bgpc_fsp[@]}"}; do
+        _bgpc_strip_to _bgpc_t "$_bgpc_t" "$_bgpc_f"
+      done
+      _bgpc_scan_paths "$_bgpc_t"
+    fi
+    _bgpc_viol+="$_bgpc_found"
   done
   if [[ -n "$_bgpc_viol" ]]; then
     {
