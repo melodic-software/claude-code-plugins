@@ -511,14 +511,14 @@ discard::cleaned() {
     DISCARD_WHY="a pathspec on git clean cannot be read."
     return 1
   fi
-  if ((DISCARD_CLEAN_IGNORED == 2 && DISCARD_CLEAN_KEEP_UNKNOWN)); then
-    DISCARD_WHY="an exclude pattern on git clean -X cannot be read."
+  if [[ "$saved" != everything ]] && ((DISCARD_CLEAN_KEEP_UNKNOWN)); then
+    DISCARD_WHY="an exclude pattern on git clean cannot be read."
     return 1
   fi
   ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
   ((DISCARD_CLEAN_FORCE > 1)) && flags+=(-f -f)
-  discard::ignore_rules_change "$dir" "$@" && rules_change=1
-  ((rules_change && DISCARD_CLEAN_IGNORED == 2)) && DISCARD_CLEAN_KEEP=()
+  { ((DISCARD_CLEAN_NEG_KEEP)) || discard::ignore_rules_change "$dir" "$@"; } && rules_change=1
+  ((rules_change && (DISCARD_CLEAN_IGNORED == 2 || DISCARD_CLEAN_NEG_KEEP))) && DISCARD_CLEAN_KEEP=()
   if [[ "$saved" == everything ]]; then
     if ((DISCARD_CLEAN_FORCE > 1)); then
       discard::cleaned_nested_repos "$dir" $((rules_change || DISCARD_CLEAN_IGNORED != 0)) ${specs[@]+"${specs[@]}"} || return 1
@@ -646,7 +646,7 @@ discard::judge() {
     DISCARD_WHY="ending the merge or rebase brings autostashed changes back into $dir first."
     return 1
   fi
-  [[ "$saved" == abort && ! -d "$DISCARD_GIT_DIR/rebase-merge" && ! -d "$DISCARD_GIT_DIR/rebase-apply" ]] && saved=""
+  [[ "$saved" == abort ]] && [[ ! -d "$DISCARD_GIT_DIR/rebase-merge" ]] && { [[ ! -d "$DISCARD_GIT_DIR/rebase-apply" || -e "$DISCARD_GIT_DIR/rebase-apply/applying" ]]; } && saved=""
   [[ "$saved" == everything && "$kind" == clean && "$DISCARD_CLEAN_FORCE" -le 1 ]] && return 0
   discard::filters_off "$dir" || return 1
   if [[ "$kind" != clean && -n "$DISCARD_MAYBE_TREE" ]]; then
@@ -706,7 +706,7 @@ discard::read_clean() {
   local word rest i
   local -a specs=()
   DISCARD_TARGET=HEAD DISCARD_FROM_TREE=0 DISCARD_RECURSES=0 DISCARD_LIST="" DISCARD_SPEC_UNKNOWN=0 DISCARD_MAYBE_TREE=""
-  DISCARD_CLEAN_DIRS=0 DISCARD_CLEAN_IGNORED=0 DISCARD_CLEAN_FORCE=0 DISCARD_CLEAN_KEEP=() DISCARD_CLEAN_KEEP_UNKNOWN=0
+  DISCARD_CLEAN_DIRS=0 DISCARD_CLEAN_IGNORED=0 DISCARD_CLEAN_FORCE=0 DISCARD_CLEAN_KEEP=() DISCARD_CLEAN_KEEP_UNKNOWN=0 DISCARD_CLEAN_NEG_KEEP=0
   while (($#)); do
     word=$1
     shift
@@ -722,6 +722,7 @@ discard::read_clean() {
       --e*=*)
         word=${word#*=}
         if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
+          [[ "$word" == '!'* ]] && DISCARD_CLEAN_NEG_KEEP=1
           DISCARD_CLEAN_KEEP+=("--exclude=$word")
         else
           DISCARD_CLEAN_KEEP_UNKNOWN=1
@@ -732,6 +733,7 @@ discard::read_clean() {
         word=${1-}
         (($#)) && shift
         if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
+          [[ "$word" == '!'* ]] && DISCARD_CLEAN_NEG_KEEP=1
           DISCARD_CLEAN_KEEP+=("--exclude=$word")
         else
           DISCARD_CLEAN_KEEP_UNKNOWN=1
@@ -759,6 +761,7 @@ discard::read_clean() {
                 (($#)) && shift
               fi
               if [[ -n "$word" && "$word" != *'{'* && "$word" != '~'* ]] && discard::known_word_to word "$word"; then
+                [[ "$word" == '!'* ]] && DISCARD_CLEAN_NEG_KEEP=1
                 DISCARD_CLEAN_KEEP+=("--exclude=$word")
               else
                 DISCARD_CLEAN_KEEP_UNKNOWN=1

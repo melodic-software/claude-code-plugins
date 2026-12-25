@@ -68,6 +68,8 @@ make_repo() {
     make_repo "$R/spaces" && echo note >"$R/spaces/my notes.txt" &&
     make_repo "$R/diffrel" && echo two >"$R/diffrel/f" && git -C "$R/diffrel" config diff.relative true &&
     make_repo "$R/diffcmd" && echo two >"$R/diffcmd/f" && git -C "$R/diffcmd" config diff.d.command /bin/true &&
+    make_repo "$R/amstop" && rm -rf "$R/amstop/build" && echo two >"$R/amstop/f" && mkdir -p "$R/amstop/.git/rebase-apply" && touch "$R/amstop/.git/rebase-apply/applying" &&
+    make_repo "$R/rebasing" && rm -rf "$R/rebasing/build" && echo two >"$R/rebasing/f" && mkdir -p "$R/rebasing/.git/rebase-merge" &&
     git init -q -b main "$R/rmcached" && echo base >"$R/rmcached/base" && git -C "$R/rmcached" add base && git -C "$R/rmcached" commit -q -m base &&
     echo one >"$R/rmcached/f" && git -C "$R/rmcached" add f && git -C "$R/rmcached" commit -q -m addf &&
     git -C "$R/rmcached" rm -q --cached f && echo local-edit >"$R/rmcached/f" &&
@@ -285,12 +287,18 @@ refused logs 'git clean -fdxq'
 refused logs 'git clean -fdXq'
 refused logs 'git clean -fx run.log'
 refused logs 'git clean -fX run.log'
+refused logs "git stash push -u && git clean -fd -e '!*.log'"
+refused logs 'git stash push -u && git clean -fd -e "$1"'
+refused logs 'git clean -fd -e "$1"'
+refused logs "git clean -fd -e '!*.log'"
+passes logs "git stash -a && git clean -fd -e '!*.log'"
 refused logs 'git clean -fdxq .'
 refused logs "git clean -fdxq -- ':!docs'"
 refused logs 'git checkout -q origin/main && git clean -fdq'
 refused logs 'rm .gitignore; git clean -fdq'
 refused logs 'git -c core.excludesFile=/dev/null clean -fdq'
 refused clean 'mv @R/plain/p . ; git clean -fd'
+refused clean "find @R/plain -name 'p' -exec mv {} @R/clean/ \\; ; cd @R/clean && git clean -fd"
 refused clean 'ln -s @R/dirty l && cd l && git reset --hard'
 refused clean 'rsync -a --remove-source-files @R/plain/ docs/ ; git clean -fdq'
 refused clean 'GIT_DIR=@R/dirty/.git git reset --hard'
@@ -348,6 +356,11 @@ refused dwim 'git checkout -f topic'
 passes spaces 'git reset -q --hard origin/main'
 refused diffrel 'cd docs && git add -A && git diff --cached --binary > @T/p.patch && git reset --hard'
 refused diffcmd 'git add -A && git diff --cached --binary > @T/p.patch && git reset --hard'
+refused amstop 'git rebase --abort; git reset --hard'
+refused amstop 'git rebase --abort || git reset --hard'
+refused amstop 'git rebase --abort && git reset --hard'
+refused rebasing 'git rebase --abort; git reset --hard'
+passes rebasing 'git rebase --abort && git reset -q --hard'
 refused rmcached 'git commit -qm x && git reset -q --hard HEAD~1'
 refused rmcached 'git commit -qm x && git checkout -f HEAD~1'
 refused rmcached 'git commit -qm x && git reset -q --hard main~1'

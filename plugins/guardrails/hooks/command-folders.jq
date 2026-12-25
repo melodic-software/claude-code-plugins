@@ -158,8 +158,8 @@ def git_effect($g; $c):
       | (if $o == [] then . else (.now as $now | $o[0] | word_values($now) | if . == null or length != 1 then "?" else .[0] end) as $t | note_head($t) end)
       | if any($a | options[]; test("^-[A-Za-z]*[BC]|^--force-c")) then change(.refs = true) else . end
     elif $g.sub | IN("rebase", "merge") and ($a | (has_option("--abort"; "") or has_option("--continue"; "") or has_option("--quit"; "") or has_option("--skip"; ""))) then
-      note_head("?") | change(.added = [] | .moves += [{by: "autostash", from: null, to: $at}]
-        | if $g.sub == "rebase" and ($a | has_option("--abort"; "")) then save("abort"; $at; "abort") else . end)
+      note_head("?") | change(.added = [] | .moves += [{by: "autostash", from: null, to: $at}])
+      | if ($g.elsewhere | not) and $g.sub == "rebase" and ($a | has_option("--abort"; "")) then .no = .now | .ok = (.now | save("abort"; $at; "abort")) | meet else . end
     elif $g.sub | IN("merge", "pull", "rebase", "cherry-pick", "revert", "am") then note_head("?") | change(.added = [] | .refs = true | .fetched = (.fetched or $g.sub == "pull"))
     elif $g.sub == "fetch" or ($g.sub == "remote" and ($a[0] // {} | text) == "update") then change(.refs = true | .fetched = true)
     elif $g.sub == "branch" and any($a | options[]; test("^-[A-Za-z]*[fmMcC]|^--(force|move|copy)")) then change(.refs = true | .new_ref = true)
@@ -290,11 +290,19 @@ def run($c; $a):
       | change(drop_patch($p) | .gone = union(.gone; $p) | .made |= map(select(. as $m | any($p[]; . as $g | $m | at_or_under($g)) | not))
           | if $r | has_option("--recursive"; "[rR]") then ([$r | operands[] | select(globs | not) | paths($now) | select(. != null and length == 1) | .[]] as $f | .fresh = union(.fresh; $f)) else . end)
     elif $name | IN("mv", "ln") or ($name == "rsync" and ($r | has_option("--remove-source-files"; ""))) or ($name == "mount") then
-      ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
-      | change(drop_writes | if $name == "mv" then .gone = union(.gone; $m.from | places) else . end)
+      if ($a[:($a | length) - ($w | length)] | any(.[]; base_name | IN("find", "xargs", "parallel"))) then
+        mover($name; null; null) | change(drop_writes | .wrote = union(.wrote; ["*"]) | if $name == "mv" then .gone = union(.gone; ["*"]) else . end)
+      else
+        ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
+        | change(drop_writes | if $name == "mv" then .gone = union(.gone; $m.from | places) else . end)
+      end
     elif $name | IN("cp", "install", "rsync") then
-      ask_words($r | operands) | ($r | target_of($now)) as $m
-      | change(drop_writes | .wrote = union(.wrote; $m.to | places) | .fetched = true)
+      if ($a[:($a | length) - ($w | length)] | any(.[]; base_name | IN("find", "xargs", "parallel"))) then
+        change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
+      else
+        ask_words($r | operands) | ($r | target_of($now)) as $m
+        | change(drop_writes | .wrote = union(.wrote; $m.to | places) | .fetched = true)
+      end
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
       if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(drop_writes | .wrote = union(.wrote; ["*"]) | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) end
     elif ($w[0] | static) then
