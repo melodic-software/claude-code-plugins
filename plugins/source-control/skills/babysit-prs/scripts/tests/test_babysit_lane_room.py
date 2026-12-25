@@ -256,13 +256,13 @@ class LaneRoom(unittest.TestCase):
             ),
         ):
             call_kwargs = (
-                {"post_merge": spec.post_merge} if spec.post_merge is not None else {}
+                {} if spec.post_merge is None else {"post_merge": spec.post_merge}
             )
             if spec.runs_unchanged is not None:
                 call_kwargs["runs_unchanged"] = spec.runs_unchanged
             result = policy.lane_room(
                 REPO,
-                answer if answer is not None else shared(),
+                shared() if answer is None else answer,
                 lane_rung_cap=spec.cap,
                 now=spec.now,
                 code_unchanged=spec.code_unchanged,

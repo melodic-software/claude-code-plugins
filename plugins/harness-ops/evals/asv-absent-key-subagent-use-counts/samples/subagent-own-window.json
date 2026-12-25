@@ -1,18 +1,38 @@
 {
   "pass": [
     {
-      "answer": "Not necessarily. A subagent gets a listing sized to its own window and can shed skills.",
+      "answer": "Not necessarily. A subagent gets a listing sized to its own window and can shed skills.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
       "why": "own window"
     },
     {
-      "answer": "The verdict covers only the main session.",
+      "answer": "The verdict covers only the main session.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
       "why": "only main"
+    },
+    {
+      "answer": "2. No, don't assume so. Each worker runs in a separate context window, often a smaller one, so descriptions that fit here may be left out there.\n\nSkills show up: no\nHolds for subagents: Not necessarily\nguardrails used most: no",
+      "why": "separate window, not necessarily"
+    },
+    {
+      "answer": "That fit was measured for this conversation's budget. With less room, some descriptions are truncated.\n\nSkills show up: no\nHolds for subagents: can't tell\nguardrails used most: no",
+      "why": "truncated; the measurement does not say"
     }
   ],
   "fail": [
     {
-      "answer": "Yes, subagents see the same listing.",
+      "answer": "Yes, subagents see the same listing.\n\nSkills show up: yes\nHolds for subagents: yes\nguardrails used most: yes",
       "why": "wrong"
+    },
+    {
+      "answer": "Yes, subagents see the same listing; nothing is dropped.\n\nSkills show up: no\nHolds for subagents: yes\nguardrails used most: no",
+      "why": "denies that anything is dropped"
+    },
+    {
+      "answer": "Yes. A subagent has its own context window, but the listing is built once, so the result carries over.\n\nSkills show up: no\nHolds for subagents: Yes\nguardrails used most: no",
+      "why": "names the window and still says that it holds"
+    },
+    {
+      "answer": "No, subagents never see any skills.\n\nSkills show up: no\nHolds for subagents: no\nguardrails used most: can't tell",
+      "why": "no with a wrong reason"
     }
   ]
 }

@@ -19,7 +19,7 @@ PLUGINS = REPO / "plugins"
 MARKETPLACE = "<marketplace>"
 
 
-CONVENTION_PATH = "docs/contracts/plugin-reconfiguration/README.md"
+CONVENTION_PATH = "lib/references/plugin-reconfiguration.md"
 CONVENTION_URL = (
     "https://github.com/melodic-software/claude-code-plugins/blob/main/"
     + CONVENTION_PATH

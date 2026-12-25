@@ -39,7 +39,7 @@ that repository's failure, so the evidence survives; nothing from that repositor
 ## Config, baseline and caps per repository
 
 - **Config** resolves from that repository's layers, per [`config-fallback.md`](config-fallback.md):
-  its team file at `origin/HEAD`, its personal file (`docs/conventions/mutation-testing.local.yaml`)
+  its team file at `origin/HEAD`, its personal file (`<home>/mutation-testing.local.yaml`, fallback `docs/conventions/mutation-testing.local.yaml`)
   read from the main checkout when
   present (that file is untracked, so the worktree lacks it), and this plugin's `userConfig` as
   the user layer everywhere. A repository with no test command fails there, with Phase 0's
@@ -55,12 +55,11 @@ that repository's failure, so the evidence survives; nothing from that repositor
 - **Suppression** reads that repository's own record at `origin/HEAD`. An entry never suppresses a
   mutant in another repository.
 - **Verification level** for each repository's survivor classification comes from that repository's
-  `docs/conventions/mutation-testing.yaml` at its default branch on `origin`. Run Phase 4's
+  `<home>/mutation-testing.yaml` (`config/mutation-testing.yaml`, fallback
+  `docs/conventions/mutation-testing.yaml`) at its default branch on `origin`. Run Phase 4's
   `read-verification.sh` command with `CLAUDE_PROJECT_DIR=<root>` before `bash`, `<root>` being
-  that repository's main checkout, and the same `--file docs/conventions/mutation-testing.yaml`.
-  The `--file` path stays relative to the repository root: the script refuses an absolute path
-  and falls back to `light`. Without `CLAUDE_PROJECT_DIR`, the script reads the invoking session's
-  repository, not the target's.
+  that repository's main checkout. Without `CLAUDE_PROJECT_DIR`, the script reads the invoking
+  session's repository, not the target's.
 
 ## Estimate and confirmation
 

@@ -1,10 +1,19 @@
-// test-scope: .github/workflows/*.yml
+// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+
 import { WAIT_BUDGET_SECONDS } from "../../actions/log-api-budget/rate-guard.mjs";
 import { apiBudgetEnv } from "./api-budget-library.mjs";
 import { tempDir } from "./github-test-helpers.mjs";
@@ -12,23 +21,46 @@ import { tempDir } from "./github-test-helpers.mjs";
 const SCRIPT = fileURLToPath(new URL("./handoff-evidence.sh", import.meta.url));
 const API_BUDGET = await apiBudgetEnv();
 const FIRST = "repos/o/r/actions/runs/7/jobs?filter=latest&per_page=100";
-const SECOND = "https://api.github.com/repositories/9/actions/runs/7/jobs?filter=latest&per_page=100&page=2";
+const SECOND =
+  "https://api.github.com/repositories/9/actions/runs/7/jobs?filter=latest&per_page=100&page=2";
 
 const answer = (status, headers = {}, body) =>
-  [`HTTP/2.0 ${status}`, ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`), "", body === undefined ? "" : JSON.stringify(body)].join("\r\n");
+  [
+    `HTTP/2.0 ${status}`,
+    ...Object.entries(headers).map(([name, value]) => `${name}: ${value}`),
+    "",
+    body === undefined ? "" : JSON.stringify(body),
+  ].join("\r\n");
 const listing = (...jobs) => ({ total_count: jobs.length, jobs });
 
 const BROKER = { name: "Fix Docs / Check Broker", conclusion: "success", steps: [] };
 const UNLISTED = { name: "Fix Docs / Report", conclusion: "success", steps: [] };
-const POSTED = { name: "Fix Docs / Report", conclusion: "success", steps: [{ name: "Post the check run", conclusion: "success" }] };
+const POSTED = {
+  name: "Fix Docs / Report",
+  conclusion: "success",
+  steps: [{ name: "Post the check run", conclusion: "success" }],
+};
 const listed = (...jobs) => [answer("200 OK", {}, listing(...jobs)), 0];
 const BROKEN = [answer("502 Bad Gateway", {}, { message: "Server Error" }), 1];
 const limitedUntil = (reset) => [
-  answer("403 Forbidden", { "X-Ratelimit-Limit": 1000, "X-Ratelimit-Remaining": 0, "X-Ratelimit-Reset": reset, "X-Ratelimit-Resource": "core" }, { message: "API rate limit exceeded for installation ID 1." }),
+  answer(
+    "403 Forbidden",
+    {
+      "X-Ratelimit-Limit": 1000,
+      "X-Ratelimit-Remaining": 0,
+      "X-Ratelimit-Reset": reset,
+      "X-Ratelimit-Resource": "core",
+    },
+    { message: "API rate limit exceeded for installation ID 1." },
+  ),
   1,
 ];
 
-function run(answers, delays = "0 0 0", { calls = "fix-docs", draw, runnerTemp, env = {}, facts = ["posted"], marker = false } = {}) {
+function run(
+  answers,
+  delays = "0 0 0",
+  { calls = "fix-docs", draw, runnerTemp, env = {}, facts = ["posted"], marker = false } = {},
+) {
   const dir = tempDir("handoff-evidence-");
   try {
     const bin = join(dir, "bin");
@@ -55,7 +87,10 @@ function run(answers, delays = "0 0 0", { calls = "fix-docs", draw, runnerTemp, 
         join(bin, "shuf"),
         `#!/usr/bin/env bash\nprintf '%s\\n' "$2" >>"${dir}/ranges"\ntop=\${2#*-}\necho "$((top < ${draw} ? top : ${draw}))"\n`,
       );
-      writeFileSync(join(bin, "sleep"), `#!/usr/bin/env bash\nprintf '%s\\n' "$1" >>"${dir}/sleeps"\n`);
+      writeFileSync(
+        join(bin, "sleep"),
+        `#!/usr/bin/env bash\nprintf '%s\\n' "$1" >>"${dir}/sleeps"\n`,
+      );
       chmodSync(join(bin, "shuf"), 0o755);
       chmodSync(join(bin, "sleep"), 0o755);
     }
@@ -73,14 +108,27 @@ function run(answers, delays = "0 0 0", { calls = "fix-docs", draw, runnerTemp, 
         GITHUB_RUN_ID: "7",
         GITHUB_OUTPUT: output,
         CALLS: calls,
-        ...(delays === null ? { HANDOFF_EVIDENCE_DELAYS: undefined } : { HANDOFF_EVIDENCE_DELAYS: delays }),
+        ...(delays === null
+          ? { HANDOFF_EVIDENCE_DELAYS: undefined }
+          : { HANDOFF_EVIDENCE_DELAYS: delays }),
         ...(marker ? { LANE_HOLD_MARKER: join(dir, "lane-hold", "on-pull-request-unblock") } : {}),
         ...env,
       },
     });
-    const read = (name) => (existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "");
+    const read = (name) =>
+      existsSync(join(dir, name)) ? readFileSync(join(dir, name), "utf8") : "";
     const lines = (name) => read(name).split("\n").filter(Boolean);
-    return { status: result.status, stdout: result.stdout, stderr: result.stderr, output: read("output"), args: lines("args"), ranges: lines("ranges"), sleeps: lines("sleeps").map(Number), latches: lines("latches").length, marker: read("lane-hold/on-pull-request-unblock") };
+    return {
+      status: result.status,
+      stdout: result.stdout,
+      stderr: result.stderr,
+      output: read("output"),
+      args: lines("args"),
+      ranges: lines("ranges"),
+      sleeps: lines("sleeps").map(Number),
+      latches: lines("latches").length,
+      marker: read("lane-hold/on-pull-request-unblock"),
+    };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -93,21 +141,38 @@ test("a repeated read sends the page's ETag, and a 304 gives back the body that 
     [answer("200 OK", { Etag: '"e2"' }, listing(POSTED)), 0],
   ]);
   assert.equal(out.status, 0, out.stdout + out.stderr);
-  assert.deepEqual(out.args, [`api -i ${FIRST}`, `api -i ${FIRST} -H If-None-Match: "e1"`, `api -i ${FIRST} -H If-None-Match: "e1"`]);
-  assert.match(out.stdout, /^Read 1: missing: Fix Docs \/ Report has no steps listed; reading again in 0s$/m);
-  assert.match(out.stdout, /^Read 2: missing: Fix Docs \/ Report has no steps listed; reading again in 0s$/m, "the 304 kept the stored body");
+  assert.deepEqual(out.args, [
+    `api -i ${FIRST}`,
+    `api -i ${FIRST} -H If-None-Match: "e1"`,
+    `api -i ${FIRST} -H If-None-Match: "e1"`,
+  ]);
+  assert.match(
+    out.stdout,
+    /^Read 1: missing: Fix Docs \/ Report has no steps listed; reading again in 0s$/m,
+  );
+  assert.match(
+    out.stdout,
+    /^Read 2: missing: Fix Docs \/ Report has no steps listed; reading again in 0s$/m,
+    "the 304 kept the stored body",
+  );
   assert.match(out.stdout, /^handoff evidence: posted=true \(3 reads\)$/m);
   assert.equal(out.output, "posted=true\n");
 });
 
 test("a call skipped whole reads posted false at once, and its subscription call's posted check answers for the round", () => {
   const skipped = { name: "Address Feedback", conclusion: "skipped", steps: [] };
-  const subscription = { name: "Address Feedback Subscription / Report", conclusion: "success", steps: [{ name: "Post the check run", conclusion: "success" }] };
+  const subscription = {
+    name: "Address Feedback Subscription / Report",
+    conclusion: "success",
+    steps: [{ name: "Post the check run", conclusion: "success" }],
+  };
   const alone = run([listed(skipped)], "0 0 0", { calls: "address-feedback" });
   assert.equal(alone.status, 0, alone.stdout + alone.stderr);
   assert.equal(alone.output, "posted=false\n");
   assert.equal(alone.args.length, 1, "one read");
-  const both = run([listed(skipped, subscription)], "0 0 0", { calls: "address-feedback address-feedback-subscription" });
+  const both = run([listed(skipped, subscription)], "0 0 0", {
+    calls: "address-feedback address-feedback-subscription",
+  });
   assert.equal(both.status, 0, both.stdout + both.stderr);
   assert.equal(both.output, "posted=true\n");
 });
@@ -126,12 +191,20 @@ test("the broker jobs are read under their current and earlier names and ids", (
     ["Fix Docs / Check Broker", "Fix Docs / Record Broker Allow"],
     ["fix-docs / check-broker", "fix-docs / record-broker-allow"],
   ]) {
-    const allowed = run([listed({ name: allow, conclusion: "success", steps: [] })], "0", { facts: ["allowed"] });
+    const allowed = run([listed({ name: allow, conclusion: "success", steps: [] })], "0", {
+      facts: ["allowed"],
+    });
     assert.equal(allowed.output, "allowed=true\n", `${allow}: ${allowed.stdout}`);
-    const checked = run([listed({ name: check, conclusion: "success", steps: ask })], "0", { facts: ["allowed"] });
+    const checked = run([listed({ name: check, conclusion: "success", steps: ask })], "0", {
+      facts: ["allowed"],
+    });
     assert.equal(checked.output, "allowed=true\n", `${check}: ${checked.stdout}`);
   }
-  const other = run([listed({ name: "Fix Docs / Check Brokers", conclusion: "success", steps: ask })], "0", { facts: ["allowed"] });
+  const other = run(
+    [listed({ name: "Fix Docs / Check Brokers", conclusion: "success", steps: ask })],
+    "0",
+    { facts: ["allowed"] },
+  );
   assert.equal(other.output, "allowed=false\n", "a job of another name is no broker check");
 });
 
@@ -145,7 +218,12 @@ test("each page of the listing is read through its Link and keeps its own ETag",
     [answer("200 OK", { Etag: '"p3"', Link: prev }, listing(POSTED)), 0],
   ]);
   assert.equal(out.status, 0, out.stdout + out.stderr);
-  assert.deepEqual(out.args, [`api -i ${FIRST}`, `api -i ${SECOND}`, `api -i ${FIRST} -H If-None-Match: "p1"`, `api -i ${SECOND} -H If-None-Match: "p2"`]);
+  assert.deepEqual(out.args, [
+    `api -i ${FIRST}`,
+    `api -i ${SECOND}`,
+    `api -i ${FIRST} -H If-None-Match: "p1"`,
+    `api -i ${SECOND} -H If-None-Match: "p2"`,
+  ]);
   assert.equal(out.output, "posted=true\n");
 });
 
@@ -178,7 +256,10 @@ test("a listing still unread after the last delay fails with no output, outside 
   const out = run([BROKEN, BROKEN], "0", { calls: "fix-ci" });
   assert.equal(out.status, 1);
   assert.equal(out.args.length, 2);
-  assert.match(out.stdout, /^::error::handoff evidence for fix-ci still missing after 2 reads: the jobs read failed$/m);
+  assert.match(
+    out.stdout,
+    /^::error::handoff evidence for fix-ci still missing after 2 reads: the jobs read failed$/m,
+  );
   assert.equal(out.output, "");
 });
 
@@ -206,7 +287,13 @@ test("on-pull-request-unblock's fix-docs calls hold green with a notice after th
     const out = run([BROKEN, BROKEN, BROKEN, BROKEN, BROKEN], "0 0 0 0 0", { calls });
     assert.equal(out.status, 0, calls);
     assert.equal(out.args.length, 3, calls);
-    assert.match(out.stdout, new RegExp(`^::notice title=Handoff evidence hold::handoff evidence for ${calls} still missing after 3 reads: the jobs read failed; no fallback starts, and the next dispatcher tick sends the PR again$`, "m"));
+    assert.match(
+      out.stdout,
+      new RegExp(
+        `^::notice title=Handoff evidence hold::handoff evidence for ${calls} still missing after 3 reads: the jobs read failed; no fallback starts, and the next dispatcher tick sends the PR again$`,
+        "m",
+      ),
+    );
     assert.doesNotMatch(out.stdout, /::error::/);
     assert.equal(out.output, "");
   }
@@ -228,7 +315,10 @@ test("a listing that stays unsettled is no failed read: fix-docs reads on throug
   const out = run(UNSETTLED.slice(0, 6), "0 0 0 0 0", { env: { HANDOFF_EVIDENCE_LAG: "notice" } });
   assert.equal(out.status, 0);
   assert.equal(out.args.length, 6);
-  assert.match(out.stdout, /^::notice::.*after 6 reads: missing: Fix Docs \/ Report has no steps listed; the outputs stay empty$/m);
+  assert.match(
+    out.stdout,
+    /^::notice::.*after 6 reads: missing: Fix Docs \/ Report has no steps listed; the outputs stay empty$/m,
+  );
   assert.equal(out.output, "");
 });
 
@@ -241,10 +331,16 @@ test("a fix-docs call whose lag and failed reads mix ends on what its last read 
   assert.doesNotMatch(lagLast.stdout, /Handoff evidence hold/);
   const failLast = run([LAG, BROKEN, LAG, BROKEN], "0 0 0", { env });
   assert.equal(failLast.status, 0);
-  assert.match(failLast.stdout, /^::notice title=Handoff evidence hold::.*after 4 reads: the jobs read failed;/m);
+  assert.match(
+    failLast.stdout,
+    /^::notice title=Handoff evidence hold::.*after 4 reads: the jobs read failed;/m,
+  );
   const counted = run([BROKEN, LAG, BROKEN, LAG, BROKEN, LAG], "0 0 0 0 0 0", { env });
   assert.equal(counted.args.length, 5, "the third failed read ends it, with lag reads between");
-  assert.match(counted.stdout, /^::notice title=Handoff evidence hold::.*after 5 reads: the jobs read failed;/m);
+  assert.match(
+    counted.stdout,
+    /^::notice title=Handoff evidence hold::.*after 5 reads: the jobs read failed;/m,
+  );
   for (const out of [lagLast, failLast, counted]) {
     assert.doesNotMatch(out.stdout, /::error::/);
     assert.equal(out.output, "");
@@ -277,10 +373,18 @@ test("a rate limit holds fix-docs under the gh wrapper: one request, a notice an
   assert.equal(other.status, 1);
   assert.equal(other.args.length, 1);
   assert.match(other.stderr, /^::error::.*hit GitHub's core API rate limit/m);
-  assert.match(other.stdout, /^::error::handoff evidence for fix-ci still missing after \d+ reads: the jobs read failed: GitHub's core API rate limit holds until /m, "the error names the rate limit");
+  assert.match(
+    other.stdout,
+    /^::error::handoff evidence for fix-ci still missing after \d+ reads: the jobs read failed: GitHub's core API rate limit holds until /m,
+    "the error names the rate limit",
+  );
 });
 
-const LANE_POSTED = { name: "Resolve Issue Subscription / Report", conclusion: "success", steps: [{ name: "Post the check run", conclusion: "success" }] };
+const LANE_POSTED = {
+  name: "Resolve Issue Subscription / Report",
+  conclusion: "success",
+  steps: [{ name: "Post the check run", conclusion: "success" }],
+};
 
 test("with API_BUDGET_WAIT_SECONDS set, a read the rate limit refused waits for the reset and reads again", () => {
   const reset = Math.floor(Date.now() / 1000) + 2;
@@ -291,7 +395,10 @@ test("with API_BUDGET_WAIT_SECONDS set, a read the rate limit refused waits for 
   });
   assert.equal(out.status, 0, out.stdout + out.stderr);
   assert.equal(out.args.length, 2, "one refused read, one after the reset");
-  assert.match(out.stdout, /^::notice::GET \/repos\/o\/r\/actions\/runs\/7\/jobs waits \d+s for GitHub's rate limit to reset/m);
+  assert.match(
+    out.stdout,
+    /^::notice::GET \/repos\/o\/r\/actions\/runs\/7\/jobs waits \d+s for GitHub's rate limit to reset/m,
+  );
   assert.equal(out.output, "posted=true\n");
 });
 
@@ -303,9 +410,15 @@ test("with API_BUDGET_WAIT_SECONDS set, a reset past the wait budget but inside 
     env: { API_BUDGET_WAIT_SECONDS: "60" },
   });
   assert.doesNotMatch(out.stdout, /waits \d+s/, "90 s is past the guard's 60 s budget");
-  assert.match(out.stdout, /^Read 1: the jobs read failed: GitHub's core API rate limit holds until \S+; reading again in 0s$/m);
+  assert.match(
+    out.stdout,
+    /^Read 1: the jobs read failed: GitHub's core API rate limit holds until \S+; reading again in 0s$/m,
+  );
   assert.match(out.stdout, /^Read 2: /m);
-  assert.ok(out.latches >= 2, `a wait that did not happen is not spent, so read 2 tries it again (${out.latches} tries)`);
+  assert.ok(
+    out.latches >= 2,
+    `a wait that did not happen is not spent, so read 2 tries it again (${out.latches} tries)`,
+  );
 });
 
 test("with API_BUDGET_WAIT_SECONDS set, a reset past the wait budget ends the reads at once and names the rate limit", () => {
@@ -317,7 +430,10 @@ test("with API_BUDGET_WAIT_SECONDS set, a reset past the wait budget ends the re
   assert.equal(out.status, 1);
   assert.equal(out.args.length, 1);
   assert.doesNotMatch(out.stdout, /waits \d+s/);
-  assert.match(out.stdout, /^::error::handoff evidence for resolve-issue-subscription still missing after 1 reads: the jobs read failed: GitHub's core API rate limit holds until /m);
+  assert.match(
+    out.stdout,
+    /^::error::handoff evidence for resolve-issue-subscription still missing after 1 reads: the jobs read failed: GitHub's core API rate limit holds until /m,
+  );
   assert.doesNotMatch(out.stdout, /^Read 2/m, "no read follows the refusal");
   assert.equal(out.output, "");
 });
@@ -325,21 +441,29 @@ test("with API_BUDGET_WAIT_SECONDS set, a reset past the wait budget ends the re
 test("only the remaining keyed workflows name HANDOFF_EVIDENCE_LAG", () => {
   const dir = new URL("../../workflows/", import.meta.url);
   const text = (file) => readFileSync(new URL(file, dir), "utf8");
-  const files = readdirSync(dir).filter((file) => /\.ya?ml$/.test(file) && text(file).includes("HANDOFF_EVIDENCE_LAG"));
+  const files = readdirSync(dir).filter(
+    (file) => /\.ya?ml$/.test(file) && text(file).includes("HANDOFF_EVIDENCE_LAG"),
+  );
   assert.deepEqual(files, []);
 });
 
 test("a fact still unsettled in a listing that was read fails with no output by default", () => {
   const out = run(UNSETTLED.slice(0, 2), "0");
   assert.equal(out.status, 1);
-  assert.match(out.stdout, /^::error::handoff evidence for fix-docs still missing after 2 reads: missing: Fix Docs \/ Report has no steps listed$/m);
+  assert.match(
+    out.stdout,
+    /^::error::handoff evidence for fix-docs still missing after 2 reads: missing: Fix Docs \/ Report has no steps listed$/m,
+  );
   assert.equal(out.output, "");
 });
 
 test("fix-docs-handoff: a listing that lags past the last read ends as a notice with no output", () => {
   const out = run(UNSETTLED.slice(0, 2), "0", { env: { HANDOFF_EVIDENCE_LAG: "notice" } });
   assert.equal(out.status, 0, out.stdout + out.stderr);
-  assert.match(out.stdout, /^::notice::handoff evidence for fix-docs still missing after 2 reads: missing: Fix Docs \/ Report has no steps listed; the outputs stay empty$/m);
+  assert.match(
+    out.stdout,
+    /^::notice::handoff evidence for fix-docs still missing after 2 reads: missing: Fix Docs \/ Report has no steps listed; the outputs stay empty$/m,
+  );
   assert.doesNotMatch(out.stdout, /::error::/);
   assert.equal(out.output, "", "an empty output starts no later leg");
 });
@@ -347,18 +471,37 @@ test("fix-docs-handoff: a listing that lags past the last read ends as a notice 
 test("fix-docs-handoff: a read that failed fails under the opt-in outside the fix-docs calls and holds on them; a fact the script does not know still fails", () => {
   const env = { HANDOFF_EVIDENCE_LAG: "notice" };
   const failed = answer("403 Forbidden", {}, { message: "Resource not accessible by integration" });
-  const unread = run([[failed, 1], [failed, 1]], "0", { env, calls: "fix-ci" });
+  const unread = run(
+    [
+      [failed, 1],
+      [failed, 1],
+    ],
+    "0",
+    { env, calls: "fix-ci" },
+  );
   assert.equal(unread.status, 1);
-  assert.match(unread.stdout, /^::error::handoff evidence for fix-ci still missing after 2 reads: the jobs read failed$/m);
+  assert.match(
+    unread.stdout,
+    /^::error::handoff evidence for fix-ci still missing after 2 reads: the jobs read failed$/m,
+  );
   assert.equal(unread.output, "");
   const notJson = [answer("200 OK", {}).replace(/\r\n$/, "\r\n[1]"), 0];
   const unparsed = run([notJson, notJson], "0", { env, calls: "fix-ci" });
   assert.equal(unparsed.status, 1);
   assert.equal(unparsed.output, "");
-  for (const answers of [[[failed, 1], [failed, 1]], [notJson, notJson]]) {
+  for (const answers of [
+    [
+      [failed, 1],
+      [failed, 1],
+    ],
+    [notJson, notJson],
+  ]) {
     const held = run(answers, "0", { env });
     assert.equal(held.status, 0);
-    assert.match(held.stdout, /^::notice title=Handoff evidence hold::handoff evidence for fix-docs still missing after 2 reads: the jobs read failed;/m);
+    assert.match(
+      held.stdout,
+      /^::notice title=Handoff evidence hold::handoff evidence for fix-docs still missing after 2 reads: the jobs read failed;/m,
+    );
     assert.equal(held.output, "");
   }
   const usage = run([], "0", { env, facts: ["nonsense"] });

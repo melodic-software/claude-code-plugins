@@ -84,10 +84,27 @@ if readable "$user_opt"; then
   emit_layer "userConfig" "$user"
 fi
 if [[ -n "$root" ]]; then
-  team="$root/docs/conventions/bugs.md"
-  [[ -n "$user" && "$team" -ef "$user" ]] || emit_layer "team" "$team"
-  personal="$root/docs/conventions/bugs.local.md"
-  [[ -n "$user" && "$personal" -ef "$user" ]] || emit_layer "personal override" "$personal"
+  script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+  bound_home=""
+  if [[ -f "$script_dir/../lib/resolve-convention-home.sh" ]]; then
+    bound_home="$(bash "$script_dir/../lib/resolve-convention-home.sh" --root "$root" 2>/dev/null)" || bound_home=""
+  fi
+  team=""
+  for cand in ${bound_home:+"$bound_home/bugs.md"} "config/bugs.md" "docs/conventions/bugs.md"; do
+    if [[ -f "$root/$cand" ]]; then
+      team="$root/$cand"
+      break
+    fi
+  done
+  [[ -z "$team" ]] || [[ -n "$user" && "$team" -ef "$user" ]] || emit_layer "team" "$team"
+  personal=""
+  for cand in ${bound_home:+"$bound_home/bugs.local.md"} "config/bugs.local.md" "docs/conventions/bugs.local.md"; do
+    if [[ -f "$root/$cand" ]]; then
+      personal="$root/$cand"
+      break
+    fi
+  done
+  [[ -z "$personal" ]] || [[ -n "$user" && "$personal" -ef "$user" ]] || emit_layer "personal override" "$personal"
 fi
 
 [[ "$emitted" -eq 0 ]] && printf '(none)\n'

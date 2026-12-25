@@ -43,9 +43,14 @@ export function readSetupConfig(packageDir) {
   const { sentinel } = config;
   if (
     sentinel !== undefined &&
-    (typeof sentinel !== "string" || sentinel === "" || path.isAbsolute(sentinel) || sentinel.split(/[\\/]/).includes(".."))
+    (typeof sentinel !== "string" ||
+      sentinel === "" ||
+      path.isAbsolute(sentinel) ||
+      sentinel.split(/[\\/]/).includes(".."))
   ) {
-    throw new Error(`${packageDir}/package.json setupDeps.sentinel must be a module path under node_modules`);
+    throw new Error(
+      `${packageDir}/package.json setupDeps.sentinel must be a module path under node_modules`,
+    );
   }
   return config;
 }
@@ -65,13 +70,19 @@ const PACK_IGNORED = new Set([
   "package-lock.json",
 ]);
 const packIgnored = (name) =>
-  PACK_IGNORED.has(name) || name.startsWith("._") || name.endsWith(".orig") || /^\..*\.swp$/.test(name);
+  PACK_IGNORED.has(name) ||
+  name.startsWith("._") ||
+  name.endsWith(".orig") ||
+  /^\..*\.swp$/.test(name);
 
 export function fileDependencies(packageDir) {
   const manifest = JSON.parse(fs.readFileSync(path.join(packageDir, "package.json"), "utf8"));
   return Object.entries(manifest.dependencies ?? {})
     .filter(([, spec]) => typeof spec === "string" && spec.startsWith("file:"))
-    .map(([name, spec]) => ({ name, source: path.resolve(packageDir, spec.slice("file:".length)) }));
+    .map(([name, spec]) => ({
+      name,
+      source: path.resolve(packageDir, spec.slice("file:".length)),
+    }));
 }
 
 function packedFiles(dir) {
@@ -99,7 +110,10 @@ export function staleFileDependencies(packageDir, data) {
         want.length !== have.length ||
         want.some(
           (rel, i) =>
-            rel !== have[i] || !fs.readFileSync(path.join(source, rel)).equals(fs.readFileSync(path.join(installed, rel))),
+            rel !== have[i] ||
+            !fs
+              .readFileSync(path.join(source, rel))
+              .equals(fs.readFileSync(path.join(installed, rel))),
         )
       );
     })
@@ -108,9 +122,15 @@ export function staleFileDependencies(packageDir, data) {
 
 function forgetInstalled(data, names) {
   for (const name of names) {
-    fs.rmSync(path.join(data, "node_modules", ...name.split("/")), { recursive: true, force: true });
+    fs.rmSync(path.join(data, "node_modules", ...name.split("/")), {
+      recursive: true,
+      force: true,
+    });
   }
-  for (const lockPath of [path.join(data, "package-lock.json"), path.join(data, "node_modules", ".package-lock.json")]) {
+  for (const lockPath of [
+    path.join(data, "package-lock.json"),
+    path.join(data, "node_modules", ".package-lock.json"),
+  ]) {
     if (!fs.existsSync(lockPath)) continue;
     const lock = JSON.parse(fs.readFileSync(lockPath, "utf8"));
     if (!lock.packages) continue;
@@ -146,7 +166,9 @@ export function installPackageDeps({
     (fs.existsSync(browsersPath) &&
       fs
         .readdirSync(browsersPath)
-        .some((name) => name.startsWith("chromium-") || name.startsWith("chromium_headless_shell-")));
+        .some(
+          (name) => name.startsWith("chromium-") || name.startsWith("chromium_headless_shell-"),
+        ));
 
   const stamp = computeStamp(packageDir, vendorDir);
   const stampPath = path.join(data, config.stamp);
@@ -157,25 +179,32 @@ export function installPackageDeps({
     staleFileDependencies(packageDir, data).length === 0;
 
   if (depsCurrent && chromiumReady()) {
-    stdout.write(`${config.label} deps${config.chromium ? " and Chromium" : ""} already current.\n`);
+    stdout.write(
+      `${config.label} deps${config.chromium ? " and Chromium" : ""} already current.\n`,
+    );
     return 0;
   }
 
   if (!depsCurrent) {
     forgetInstalled(data, staleFileDependencies(packageDir, data));
     const npmCommand = process.platform === "win32" ? "npm.cmd" : "npm";
-    const result = spawn(`${npmCommand} install --omit=dev --install-links ${JSON.stringify(packageDir)}`, {
-      cwd: data,
-      stdio: "inherit",
-      shell: true,
-    });
+    const result = spawn(
+      `${npmCommand} install --omit=dev --install-links ${JSON.stringify(packageDir)}`,
+      {
+        cwd: data,
+        stdio: "inherit",
+        shell: true,
+      },
+    );
     if (result.status !== 0) {
       stderr.write("npm install failed; see output above.\n");
       return result.status ?? 1;
     }
     const stale = staleFileDependencies(packageDir, data);
     if (stale.length > 0) {
-      stderr.write(`npm install left stale copies of ${stale.join(", ")} in ${path.join(data, "node_modules")}.\n`);
+      stderr.write(
+        `npm install left stale copies of ${stale.join(", ")} in ${path.join(data, "node_modules")}.\n`,
+      );
       return 1;
     }
     fs.writeFileSync(stampPath, stamp);
@@ -233,7 +262,9 @@ export function runCli(argv, stderr = process.stderr) {
     packageDir = fs.realpathSync(path.resolve(flags["--package"]));
     const rel = path.relative(pluginRoot, packageDir);
     if (rel === "" || rel.startsWith("..") || path.isAbsolute(rel)) {
-      throw new Error(`\`--package\` must name a directory inside the knowledge plugin: ${flags["--package"]}`);
+      throw new Error(
+        `\`--package\` must name a directory inside the knowledge plugin: ${flags["--package"]}`,
+      );
     }
     readSetupConfig(packageDir);
     resolvePluginData(flags["--data-dir"], process.env);
@@ -246,7 +277,10 @@ export function runCli(argv, stderr = process.stderr) {
 
 function isMain() {
   try {
-    return Boolean(process.argv[1]) && fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url));
+    return (
+      Boolean(process.argv[1]) &&
+      fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url))
+    );
   } catch {
     return false;
   }

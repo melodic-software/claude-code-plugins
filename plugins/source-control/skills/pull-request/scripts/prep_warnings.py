@@ -79,9 +79,14 @@ def skill_cuts(found: dict[str, tuple[str, int]]) -> list[str]:
 
 
 def floor_at(base: str) -> tuple[risk.Floor, list[str]]:
-    try:
-        text = git("show", f"{base}:{policy.CONFIG_PATH}")
-    except GitError:
+    text: str | None = None
+    for path in ("config/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"):
+        try:
+            text = git("show", f"{base}:{path}")
+            break
+        except GitError:
+            continue
+    if text is None:
         return risk.floor_for(), []
     try:
         return risk.floor_for(policy.floor_paths_in(text)), []

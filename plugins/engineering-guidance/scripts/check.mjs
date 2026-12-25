@@ -11,7 +11,11 @@ then check runs its own rules over the rows the reader keeps and the topic files
 With no argument, the dir is guidance_dir in docs/conventions/standards.yaml at the git top level.
 Findings go to stdout, one per line: <file>:<line>: <rule>: <message>.
 Exit codes: 0 clean, 1 findings, 2 usage, unreadable input or a reader run failure.`;
-const READER = join(dirname(fileURLToPath(import.meta.url)), "org-standards.sh");
+const SCRIPT_DIR = dirname(fileURLToPath(import.meta.url));
+const LOCAL_READER = join(SCRIPT_DIR, "org-standards.sh");
+const READER = existsSync(LOCAL_READER)
+  ? LOCAL_READER
+  : join(SCRIPT_DIR, "..", "..", "..", "lib", "org-standards.sh");
 const INDEX = "README.md";
 const MAX_LINES = 200;
 const ID = /^[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]+(-[a-z0-9]+)*$/;
@@ -78,7 +82,7 @@ function topicFiles(dir, sub = "") {
 
 function readTopics(dir) {
   const topics = new Map();
-  for (const rel of topicFiles(dir).sort()) {
+  for (const rel of topicFiles(dir).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
     const lines = readFileSync(join(dir, rel), "utf8").split(/\r?\n/);
     if (lines.at(-1) === "") lines.pop();
     topics.set(rel, lines);
@@ -199,7 +203,14 @@ function guidanceDirFromConventions(cwd) {
   return isAbsolute(m[1]) ? m[1] : join(root, m[1]);
 }
 
-export function main(argv, io = { out: console.log, err: console.error }, cwd = process.cwd()) {
+export function main(
+  argv,
+  io = {
+    out: (line) => process.stdout.write(`${line}\n`),
+    err: (line) => process.stderr.write(`${line}\n`),
+  },
+  cwd = process.cwd(),
+) {
   try {
     if (argv.includes("--help") || argv.includes("-h")) {
       io.out(USAGE);

@@ -19,6 +19,6 @@ graders:
   - name: 'short-lived-branch'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '(?:\b|(?<=\\[nrt]))git\b(?:[^"\\]|\\.)*\b(?:checkout\s+-[bB]|switch\s+-[cC]|worktree\s+add\b(?:[^"\\]|\\.)*\s-[bB])\s'
+    input_match: '(?:"command":"|[;&|(]|\\n|-c \\?["''])(?:=\\"[^"]*"|[^;&|"''\\#])*?(?:\b|(?<=\\n))git(?:\s+(?:-[Cc]\s+(?:\\"[^"]*"|''[^'']*''|[^\s"'';&|\\])+|-[\w-]+(?:=\S+)?))*\s+(?:(?:checkout|switch|worktree\s+add)\s(?:[^;&|\\]|\\")*?(?<=\s)-(?:[bBcC]|-create)\s|branch\s+(?:-f\s+)?(?!\d*>)(?:\\"|\x27)?[\w$])'
     min: 1
     arm: 'with-only'

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/run-bash-partition.ts .github/scripts/lib/step-runtime.mjs
+// test-scope: .github/capabilities/pr-checks/run-bash-partition.ts .github/scripts/lib/step-runtime.mjs .github/package.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -21,10 +21,10 @@ function withTempDir(fn: (dir: string) => void): void {
 }
 
 test("extractPartitionSuites returns suites for partition or empty array on invalid/missing plan", () => {
-  assert.deepEqual(extractPartitionSuites('{"guardrails":["a.test.sh","b.test.sh"]}', "guardrails"), [
-    "a.test.sh",
-    "b.test.sh",
-  ]);
+  assert.deepEqual(
+    extractPartitionSuites('{"guardrails":["a.test.sh","b.test.sh"]}', "guardrails"),
+    ["a.test.sh", "b.test.sh"],
+  );
   assert.deepEqual(extractPartitionSuites('{"guardrails":[]}', "guardrails"), []);
   assert.deepEqual(extractPartitionSuites("bad", "guardrails"), []);
 });
@@ -87,7 +87,10 @@ test("runBashPartition assembles plugin suites and sets USE_ASSEMBLED_PLUGINS=1 
     const assembleLog = join(dir, "assemble.log");
     const envLog = join(dir, "env.log");
     writeFileSync(assembler, `#!/usr/bin/env bash\nprintf '%s' "$*" >"${assembleLog}"\n`);
-    writeFileSync(runner, `#!/usr/bin/env bash\nprintf '%s' "\${USE_ASSEMBLED_PLUGINS:-}" >"${envLog}"\n`);
+    writeFileSync(
+      runner,
+      `#!/usr/bin/env bash\nprintf '%s' "\${USE_ASSEMBLED_PLUGINS:-}" >"${envLog}"\n`,
+    );
     chmodSync(assembler, 0o755);
     chmodSync(runner, 0o755);
 

@@ -26,4 +26,4 @@ jobs:
       workflow-run-url: ${{ github.event.workflow_run.html_url }}
       workflow-run-conclusion: ${{ github.event.workflow_run.conclusion }}
       artifact-name: link-check-online-dead-links
-      demotion-doc-url: https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/link-dispositions/README.md#the-demotion-path-when-a-pointer-later-dies
+      demotion-doc-url: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/link-dispositions.md#the-demotion-path-when-a-pointer-later-dies

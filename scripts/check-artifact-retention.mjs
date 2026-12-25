@@ -21,9 +21,7 @@ function environmentError(message) {
 let yaml;
 let Ajv2020;
 try {
-  const requireFrom = createRequire(
-    path.join(root, "scripts/ci-deps/package.json"),
-  );
+  const requireFrom = createRequire(path.join(root, "scripts/ci-deps/package.json"));
   yaml = await import(pathToFileURL(requireFrom.resolve("yaml")).href);
   Ajv2020 = requireFrom("ajv/dist/2020").default;
 } catch {
@@ -69,20 +67,24 @@ for (const [key, row] of Object.entries(families)) {
   if (row["retention-days"] === "max") {
     const maxReader = row["max-reader"];
     if (maxReader === undefined) {
-      findings.push(`${TABLE}: family \`${key}\` says max with no max-reader, the reader that needs ${MAX_DAYS} days`);
+      findings.push(
+        `${TABLE}: family \`${key}\` says max with no max-reader, the reader that needs ${MAX_DAYS} days`,
+      );
     } else if (!readerPaths.includes(pathOf(maxReader))) {
       findings.push(`${TABLE}: family \`${key}\` max-reader ${maxReader} is none of its readers`);
     }
   }
 }
 
-const SCAN_ACTION = /^(?:(?:.*\/)?\.github\/actions\/scan-upload|melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main)$/;
+const SCAN_ACTION =
+  /^(?:(?:.*\/)?\.github\/actions\/scan-upload|melodic-software\/ci-workflows\/\.github\/actions\/scan-upload@main)$/;
 function scanOf(step) {
   const id = step.get("id");
   if (typeof id !== "string") return null;
   const condition = String(step.get("if") ?? "");
   if (id === "leak-scan") return { id, condition };
-  if (SCAN_ACTION.test(String(step.get("uses") ?? ""))) return { id, condition, path: step.get("with", true)?.get?.("path") };
+  if (SCAN_ACTION.test(String(step.get("uses") ?? "")))
+    return { id, condition, path: step.get("with", true)?.get?.("path") };
   return null;
 }
 
@@ -137,7 +139,9 @@ for (const { file, kind } of files) {
   const lineCounter = new yaml.LineCounter();
   const doc = yaml.parseDocument(readFileSync(path.join(root, file), "utf8"), { lineCounter });
   if (doc.errors.length > 0) {
-    findings.push(`${file}:${doc.errors[0].linePos?.[0]?.line ?? 1}: does not parse, so its uploads cannot be checked`);
+    findings.push(
+      `${file}:${doc.errors[0].linePos?.[0]?.line ?? 1}: does not parse, so its uploads cannot be checked`,
+    );
     continue;
   }
   if (kind === "workflow") {
@@ -149,9 +153,19 @@ for (const { file, kind } of files) {
         collect(file, lineCounter, name, pair.value.get("steps"));
         const job = pair.value.toJSON();
         const permissions = job.permissions;
-        const empty = permissions !== null && typeof permissions === "object" && !Array.isArray(permissions) && Object.keys(permissions).length === 0;
-        const checkout = (job.steps ?? []).some((step) => /^actions\/checkout@/.test(String(step?.uses ?? "")));
-        const secret = job.secrets !== undefined || (JSON.stringify(job).match(/\$\{\{[\s\S]*?\}\}/g) ?? []).some((expression) => /\bsecrets\b/.test(expression));
+        const empty =
+          permissions !== null &&
+          typeof permissions === "object" &&
+          !Array.isArray(permissions) &&
+          Object.keys(permissions).length === 0;
+        const checkout = (job.steps ?? []).some((step) =>
+          /^actions\/checkout@/.test(String(step?.uses ?? "")),
+        );
+        const secret =
+          job.secrets !== undefined ||
+          (JSON.stringify(job).match(/\$\{\{[\s\S]*?\}\}/g) ?? []).some((expression) =>
+            /\bsecrets\b/.test(expression),
+          );
         if (empty && !checkout && job.environment === undefined && !secret) {
           isolatedJobs.add(`${file}#${name}`);
         }
@@ -189,7 +203,9 @@ for (const step of steps) {
     continue;
   }
   if (claimed.length > 1) {
-    findings.push(`${label} is claimed by ${claimed.map((k) => `\`${k}\``).join(" and ")} in ${TABLE}`);
+    findings.push(
+      `${label} is claimed by ${claimed.map((k) => `\`${k}\``).join(" and ")} in ${TABLE}`,
+    );
     continue;
   }
   const [key] = claimed;
@@ -205,8 +221,13 @@ for (const step of steps) {
     return conjuncts.length === 2 && own !== "" && conjuncts[0] === `(${own})`;
   };
   if (row.scan === "upload") {
-    const viaLeakScan = step.scans.some((s) => s.id === "leak-scan") && String(step.path ?? "").includes("steps.leak-scan.outputs.dir") && gated("leak-scan");
-    const viaScanStep = step.scans.some((s) => s.path !== undefined && String(s.path) === String(step.path ?? "") && gatedBy(s));
+    const viaLeakScan =
+      step.scans.some((s) => s.id === "leak-scan") &&
+      String(step.path ?? "").includes("steps.leak-scan.outputs.dir") &&
+      gated("leak-scan");
+    const viaScanStep = step.scans.some(
+      (s) => s.path !== undefined && String(s.path) === String(step.path ?? "") && gatedBy(s),
+    );
     if (!viaLeakScan && !viaScanStep) {
       findings.push(
         `${label} has no scan before it; ${TABLE} family \`${key}\` says scan: upload, so a .github/actions/scan-upload step over the same path must come first and the upload's if: must require its clean output`,
@@ -216,8 +237,14 @@ for (const step of steps) {
     const job = `${step.file}#${step.job}`;
     if ((row["sealed-upstream"] ?? []).includes(job)) {
       sealedUpstream.add(`${key} ${job}`);
-      if (!isolatedJobs.has(job)) findings.push(`${label} is in a sealed-upstream job of family \`${key}\` that holds a checkout, a secret, an environment or permissions other than {}`);
-    } else findings.push(`${label} has no scan step before it; ${TABLE} family \`${key}\` says scan: plaintext`);
+      if (!isolatedJobs.has(job))
+        findings.push(
+          `${label} is in a sealed-upstream job of family \`${key}\` that holds a checkout, a secret, an environment or permissions other than {}`,
+        );
+    } else
+      findings.push(
+        `${label} has no scan step before it; ${TABLE} family \`${key}\` says scan: plaintext`,
+      );
   }
   const want = row["retention-days"];
   const raw = step.retention;
@@ -228,9 +255,12 @@ for (const step of steps) {
   if (row["computed-by"] !== undefined && COMPUTED.test(String(raw))) {
     continue;
   }
-  const value = typeof raw === "number" ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : Number.NaN;
+  const value =
+    typeof raw === "number" ? raw : /^\d+$/.test(String(raw)) ? Number(raw) : Number.NaN;
   if (!Number.isInteger(value)) {
-    findings.push(`${label} retention-days is not a whole number of days: ${raw}; ${TABLE} family \`${key}\` says ${said(want)}`);
+    findings.push(
+      `${label} retention-days is not a whole number of days: ${raw}; ${TABLE} family \`${key}\` says ${said(want)}`,
+    );
     continue;
   }
   if (value !== days(want)) {
@@ -241,16 +271,22 @@ for (const step of steps) {
 for (const [key, row] of Object.entries(families)) {
   for (const job of row.uploads ?? []) {
     if (!computedJobs.has(job)) {
-      findings.push(`${TABLE}: family \`${key}\` lists upload ${job}, which uploads no computed name`);
+      findings.push(
+        `${TABLE}: family \`${key}\` lists upload ${job}, which uploads no computed name`,
+      );
     }
   }
   for (const job of row["sealed-upstream"] ?? []) {
     if (!sealedUpstream.has(`${key} ${job}`)) {
-      findings.push(`${TABLE}: family \`${key}\` lists sealed-upstream ${job}, which holds no upload of it without a scan step`);
+      findings.push(
+        `${TABLE}: family \`${key}\` lists sealed-upstream ${job}, which holds no upload of it without a scan step`,
+      );
     }
   }
   if (!used.has(key)) {
-    findings.push(`${TABLE}: family \`${key}\` matches no upload step; remove the row with the upload`);
+    findings.push(
+      `${TABLE}: family \`${key}\` matches no upload step; remove the row with the upload`,
+    );
   }
 }
 

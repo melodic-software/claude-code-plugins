@@ -4,7 +4,9 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { tempDir } from "#lib/test-tmp.mjs";
+
 import { countRawValues } from "../scripts/count-raw-values.mjs";
 import { walkFiles } from "../scripts/lib/walk.mjs";
 
@@ -18,7 +20,11 @@ test("values are counted by kind, and an exact repeat is grouped by where it is 
     ".card { color: #1a1c1e; padding: 12px 16px; border-radius: 12px; }",
     ".chip { background: #1a1c1e; padding: 12px; transition: opacity 200ms cubic-bezier(0.32, 0.72, 0, 1); }",
   ]);
-  assert.deepEqual(color, { total: 2, unique: 1, values: [{ value: "#1a1c1e", count: 2, uses: { background: 1, color: 1 } }] });
+  assert.deepEqual(color, {
+    total: 2,
+    unique: 1,
+    values: [{ value: "#1a1c1e", count: 2, uses: { background: 1, color: 1 } }],
+  });
   assert.deepEqual(length, {
     total: 4,
     unique: 2,
@@ -27,8 +33,16 @@ test("values are counted by kind, and an exact repeat is grouped by where it is 
       { value: "16px", count: 1, uses: { padding: 1 } },
     ],
   });
-  assert.deepEqual(duration, { total: 1, unique: 1, values: [{ value: "200ms", count: 1, uses: { transition: 1 } }] });
-  assert.deepEqual(easing, { total: 1, unique: 1, values: [{ value: "cubic-bezier(0.32, 0.72, 0, 1)", count: 1, uses: { transition: 1 } }] });
+  assert.deepEqual(duration, {
+    total: 1,
+    unique: 1,
+    values: [{ value: "200ms", count: 1, uses: { transition: 1 } }],
+  });
+  assert.deepEqual(easing, {
+    total: 1,
+    unique: 1,
+    values: [{ value: "cubic-bezier(0.32, 0.72, 0, 1)", count: 1, uses: { transition: 1 } }],
+  });
 });
 
 test("one value written two ways is one value", () => {
@@ -55,7 +69,11 @@ test("a shadow is one value, and its parts are not counted again", () => {
     'const card = { boxShadow: "0 1px 3px rgb(0 0 0 / 0.1), 0 4px 10px -4px rgb(0 0 0 / 0.1)" };',
   ]);
   assert.deepEqual(shadow.values, [
-    { value: "0 1px 3px rgb(0 0 0 / 0.1), 0 4px 10px -4px rgb(0 0 0 / 0.1)", count: 2, uses: { "box-shadow": 1, boxShadow: 1 } },
+    {
+      value: "0 1px 3px rgb(0 0 0 / 0.1), 0 4px 10px -4px rgb(0 0 0 / 0.1)",
+      count: 2,
+      uses: { "box-shadow": 1, boxShadow: 1 },
+    },
   ]);
   assert.deepEqual(length.values, [{ value: "4px", count: 1, uses: { padding: 1 } }]);
   assert.equal(color.total, 0);
@@ -73,7 +91,13 @@ test("a color in any notation is sorted with the others, and one it cannot place
   const { color } = countRawValues([
     ".a { color: lab(50% 0 0) } .b { color: oklch(0.99 0 0) } .c { color: hsl(0 0% 1%) } .d { color: rgb(250, 250, 250) } .e { color: #000 }",
   ]);
-  assert.deepEqual(valuesOf(color), ["#000000", "hsl(0 0% 1%)", "rgb(250, 250, 250)", "oklch(0.99 0 0)", "lab(50% 0 0)"]);
+  assert.deepEqual(valuesOf(color), [
+    "#000000",
+    "hsl(0 0% 1%)",
+    "rgb(250, 250, 250)",
+    "oklch(0.99 0 0)",
+    "lab(50% 0 0)",
+  ]);
 });
 
 test("a style object, an attribute and a utility class each name the use", () => {
@@ -101,11 +125,17 @@ test("the values in one utility class are joined by underscores and each counts"
     { value: "rgb(1 2 3)", count: 1, uses: { bg: 1 } },
     { value: "#ffffff", count: 1, uses: { bg: 1 } },
   ]);
-  assert.deepEqual(shadow.values, [{ value: "0 1px 2px rgba(0,0,0,0.1)", count: 1, uses: { shadow: 1 } }]);
+  assert.deepEqual(shadow.values, [
+    { value: "0 1px 2px rgba(0,0,0,0.1)", count: 1, uses: { shadow: 1 } },
+  ]);
 });
 
 test("a hex color before an interpolation counts, and an id selector still does not", () => {
-  const { color } = countRawValues(["const A = styled.div`background: linear-gradient(#fff, ${end});`;", "a { color: #abc #{$end}; }", "#add { gap: 0 }"]);
+  const { color } = countRawValues([
+    "const A = styled.div`background: linear-gradient(#fff, ${end});`;",
+    "a { color: #abc #{$end}; }",
+    "#add { gap: 0 }",
+  ]);
   assert.deepEqual(valuesOf(color), ["#aabbcc", "#ffffff"]);
 });
 
@@ -115,7 +145,10 @@ test("an eight-digit hex in XAML and Android files has its alpha first", () => {
 });
 
 test("the same eight digits in CSS and in XAML are two colors", () => {
-  const { color } = countRawValues([".a { color: #ff000000 }", { text: '<A Fill="#ff000000" />', alphaFirst: true }]);
+  const { color } = countRawValues([
+    ".a { color: #ff000000 }",
+    { text: '<A Fill="#ff000000" />', alphaFirst: true },
+  ]);
   assert.deepEqual(color.values, [
     { value: "#000000ff", count: 1, uses: { Fill: 1 } },
     { value: "#ff000000", count: 1, uses: { color: 1 } },
@@ -123,7 +156,9 @@ test("the same eight digits in CSS and in XAML are two colors", () => {
 });
 
 test("a text shadow utility is named as one", () => {
-  const { shadow } = countRawValues(['<i className="text-shadow-[0_1px_2px_#000] shadow-[0_2px_4px_#000]" />']);
+  const { shadow } = countRawValues([
+    '<i className="text-shadow-[0_1px_2px_#000] shadow-[0_2px_4px_#000]" />',
+  ]);
   assert.deepEqual(shadow.values, [
     { value: "0 1px 2px #000", count: 1, uses: { "text-shadow": 1 } },
     { value: "0 2px 4px #000", count: 1, uses: { shadow: 1 } },
@@ -189,6 +224,7 @@ test("the build output of a .NET project is not source, and another bin folder i
   const dir = join(scratch, "dotnet");
   for (const d of ["app/bin", "app/obj", "tool/bin"]) mkdirSync(join(dir, d), { recursive: true });
   writeFileSync(join(dir, "app/App.csproj"), "");
-  for (const f of ["app/bin/a.css", "app/obj/b.css", "tool/bin/c.css"]) writeFileSync(join(dir, f), ".a { gap: 1px }\n");
+  for (const f of ["app/bin/a.css", "app/obj/b.css", "tool/bin/c.css"])
+    writeFileSync(join(dir, f), ".a { gap: 1px }\n");
   assert.equal(JSON.parse(run([dir]).stdout).files, 1);
 });

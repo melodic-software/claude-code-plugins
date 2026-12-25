@@ -178,7 +178,7 @@ The fragment + Step 1/2 inventory + Step 3 object-write material land in
 [artifact-persistence.md](artifact-persistence.md)).
 
 Once development begins, fragment material migrates to `LYRIC.md` and
-working variations to `variations/<section>.md`.
+working variations to `variations/<section>-<line>.md`.
 
 ## Cross-references
 

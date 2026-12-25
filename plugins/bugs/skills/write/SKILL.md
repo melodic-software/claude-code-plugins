@@ -193,8 +193,8 @@ severity cannot be calibrated from context, ask one question rather than invent 
 
 **Native suggestions.** Resolve `native_suggestions` by walking these layers from highest to lowest and stopping at the first one that is set:
 
-1. The personal `docs/conventions/bugs.local.md` value (in its fenced YAML block).
-2. The team `docs/conventions/bugs.yaml` value.
+1. Personal `<home>/bugs.local.md` (`${CLAUDE_PLUGIN_ROOT}/lib/resolve-convention-home.sh`, else `docs/conventions`) fenced YAML.
+2. Team `<home>/bugs.yaml` (else `docs/conventions/bugs.yaml`).
 3. `${user_config.native_suggestions}` (a literal unexpanded token means unset).
 4. None set: `on`.
 

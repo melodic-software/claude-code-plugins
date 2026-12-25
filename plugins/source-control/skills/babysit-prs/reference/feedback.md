@@ -48,7 +48,7 @@ such as `bug`, `failed`, or `not present` as blockers.
 ## Repository Triage Rubric
 
 A target repository may keep a review-bot triage rubric: the `## Review-bot triage rubric` section of
-its `docs/conventions/source-control.md`, read at the PR's base branch once per pass. Its format,
+its `config/source-control.md` (or `docs/conventions/source-control.md`), read at the PR's base branch once per pass. Its format,
 matching, confidence levels and limits are defined once in
 `<plugin-root>/reference/config-resolution.md` ("Review-bot triage rubric"); apply it as written there.
 A matching row sets the expected classification of a bot finding before the D1-D7 gates run; it never

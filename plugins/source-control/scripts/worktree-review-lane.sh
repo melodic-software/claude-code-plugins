@@ -246,11 +246,11 @@ pr_state() {
   slug="$(origin_slug)"
   if [[ -z "$slug" ]]; then
     printf 'unavailable: origin is not a GitHub repository\n'
-  elif ! gh_present; then
-    printf 'unavailable: gh is not installed\n'
-  else
+  elif gh_present; then
     run_capped 60 gh pr list -R "$slug" --head "$branch" --state all --limit 10 \
       --json number,state,url,headRefOid,isCrossRepository,mergedAt,closedAt 2>&1 || printf 'unavailable: gh pr list failed\n'
+  else
+    printf 'unavailable: gh is not installed\n'
   fi
 }
 write_prompt() {

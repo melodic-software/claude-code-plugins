@@ -262,7 +262,10 @@ export function evaluateWatchdogFindings(
   };
 
   if (input.openReleasePr) {
-    record(`release-pr:#${input.openReleasePr.number}`, evaluateReleasePr(input.openReleasePr, ctx));
+    record(
+      `release-pr:#${input.openReleasePr.number}`,
+      evaluateReleasePr(input.openReleasePr, ctx),
+    );
   }
   if (input.oldestUnconsumedFragment) {
     record(

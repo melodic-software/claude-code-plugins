@@ -32,6 +32,7 @@ HOOK_REAL="$HOOK"
 paged_hook() {
   local dir="$TEST_TMPDIR/per-page-$1"
   link_merge_guard "$dir" merge-readiness.sh resolve-convention-home.sh
+  ln -sf "$HOOK_DIR/merge-guard-targets.sh" "$HOOK_DIR/merge-guard-verdicts.sh" "$HOOK_DIR/merge-guard-targets.jq" "$dir/"
   sed "s/^MG_PER_PAGE=100\$/MG_PER_PAGE=$1/" "$HOOK_DIR/merge-readiness.sh" >"$dir/merge-readiness.sh"
   assert_eq "the $1-per-page copy rewrote the page size" 1 "$(grep -c "^MG_PER_PAGE=$1\$" "$dir/merge-readiness.sh")"
   HOOK="$dir/merge-guard.sh"

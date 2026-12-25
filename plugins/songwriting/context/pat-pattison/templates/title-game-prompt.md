@@ -125,8 +125,8 @@ Seed → next stays in long-A → next stays in long-A → next stays...
 Result: 10-15 titles all rhyming-compatible.
 
 **Adjacent-vowel cascade (triangle walk):**
-Seed at long-A → next moves to long-E (adjacent on tongue leg) → next moves
-to long-I (next adjacent) → ...
+Seed at long-E → next moves to short-ĭ (adjacent on tongue leg) → next moves
+to short-ĕ (next adjacent) → ...
 Result: a walk along the vowel triangle, surfacing related but distinct
 sonic territories.
 

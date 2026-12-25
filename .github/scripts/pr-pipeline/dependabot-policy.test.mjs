@@ -4,11 +4,9 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import {
-  classifyDependabotPolicy,
-  findProtectedPaths,
-} from "./dependabot-policy.mjs";
+
 import { tempDir } from "../lib/github-test-helpers.mjs";
+import { classifyDependabotPolicy, findProtectedPaths } from "./dependabot-policy.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI_PATH = join(HERE, "dependabot-policy.mjs");
@@ -114,16 +112,7 @@ const POLICY = {
     },
   },
   autoMerge: {
-    ecosystems: [
-      "github-actions",
-      "npm",
-      "pip",
-      "uv",
-      "nuget",
-      "dotnet-sdk",
-      "gomod",
-      "docker",
-    ],
+    ecosystems: ["github-actions", "npm", "pip", "uv", "nuget", "dotnet-sdk", "gomod", "docker"],
     publishers: {
       "actions/*": { tier: "auto" },
       "github/*": { tier: "auto" },
@@ -181,8 +170,14 @@ function singleBump({ name, from, to, updateType, headRef, files }) {
   if (headRef) sample.pr.headRef = headRef;
   if (files) sample.files = files;
   const msg = sample.commits[0].commit.message
-    .replace(/^chore\(deps\): Bump uv from 0\.13\.10 to 0\.13\.11/m, `chore(deps): Bump ${name} from ${from} to ${to}`)
-    .replace(/^Bumps \[uv\]\([^)]+\) from 0\.13\.10 to 0\.13\.11\.$/m, `Bumps [${name}](https://example.invalid/${name}) from ${from} to ${to}.`)
+    .replace(
+      /^chore\(deps\): Bump uv from 0\.13\.10 to 0\.13\.11/m,
+      `chore(deps): Bump ${name} from ${from} to ${to}`,
+    )
+    .replace(
+      /^Bumps \[uv\]\([^)]+\) from 0\.13\.10 to 0\.13\.11\.$/m,
+      `Bumps [${name}](https://example.invalid/${name}) from ${from} to ${to}.`,
+    )
     .replace(/^- dependency-name: uv$/m, `- dependency-name: ${name}`)
     .replace(/^ {2}dependency-version: 0\.13\.11$/m, `  dependency-version: ${to}`)
     .replace(/^ {2}update-type: version-update:semver-patch$/m, `  update-type: ${updateType}`);
@@ -202,7 +197,9 @@ const checkoutBump = (paths, changes = {}) =>
   });
 
 const runCli = (input, ...args) =>
-  JSON.parse(execFileSync("node", [CLI_PATH, ...args], { input: JSON.stringify(input), encoding: "utf8" }));
+  JSON.parse(
+    execFileSync("node", [CLI_PATH, ...args], { input: JSON.stringify(input), encoding: "utf8" }),
+  );
 
 test("captured PR #21075 (grouped npm patch outside protected paths) classifies as auto", () => {
   const res = classifyDependabotPolicy(fromCaptured(FIXTURE_21075));
@@ -375,7 +372,10 @@ test("takeover-set actions and credentialed/gate workflows stay protected on ver
   ]) {
     const res = classifyDependabotPolicy(checkoutBump([path]));
     assert.equal(res.tier, "review", `expected review tier for ${path}`);
-    assert.ok(res.reasons.includes(`protected-path:${path}`), `expected protected-path for ${path}`);
+    assert.ok(
+      res.reasons.includes(`protected-path:${path}`),
+      `expected protected-path for ${path}`,
+    );
     assert.deepEqual(res.protectedFiles, [path]);
   }
 });
@@ -435,7 +435,10 @@ test("v3 major bump allows auto only when excludeSemverMajor is false and tier p
 });
 
 test("unverified commit or non-workflow .github file still triggers protected-path on github-actions PR", () => {
-  const withNonWorkflow = checkoutBump([".github/workflows/pr-require-checks.yml", ".github/dependabot.yml"]);
+  const withNonWorkflow = checkoutBump([
+    ".github/workflows/pr-require-checks.yml",
+    ".github/dependabot.yml",
+  ]);
   const nonWfRes = classifyDependabotPolicy(withNonWorkflow);
   assert.equal(nonWfRes.tier, "review");
   assert.ok(nonWfRes.reasons.includes("protected-path:.github/dependabot.yml"));
@@ -445,7 +448,9 @@ test("unverified commit or non-workflow .github file still triggers protected-pa
   unverified.commits[0].commit.verification = { verified: false, reason: "unsigned" };
   const unverifiedRes = classifyDependabotPolicy(unverified);
   assert.equal(unverifiedRes.tier, "review");
-  assert.ok(unverifiedRes.reasons.includes("protected-path:.github/workflows/pr-require-checks.yml"));
+  assert.ok(
+    unverifiedRes.reasons.includes("protected-path:.github/workflows/pr-require-checks.yml"),
+  );
 });
 
 test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @microsoft/tui-test, ajv, yaml, tedious in reviewOnly", () => {
@@ -477,7 +482,8 @@ test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @mic
     from: "0.0.1",
     to: "0.0.2",
     updateType: "version-update:semver-patch",
-    headRef: "dependabot/npm_and_yarn/plugins/harness-ops/skills/control-claude-code/driver/tui-test",
+    headRef:
+      "dependabot/npm_and_yarn/plugins/harness-ops/skills/control-claude-code/driver/tui-test",
     files: [
       { filename: "plugins/harness-ops/skills/control-claude-code/driver/package-lock.json" },
     ],
@@ -497,7 +503,9 @@ test("v3 promotes @azure/identity and @playwright/cli to auto while keeping @mic
   const ajvRes = classifyDependabotPolicy(ajv);
   assert.equal(ajvRes.tier, "review");
   assert.ok(ajvRes.reasons.includes("review-only:ajv"));
-  assert.ok(ajvRes.reasons.includes("protected-path:.github/actions/resolve-config/package-lock.json"));
+  assert.ok(
+    ajvRes.reasons.includes("protected-path:.github/actions/resolve-config/package-lock.json"),
+  );
 });
 
 test("metadata mismatch between PR title/body and commit YAML forces review tier", () => {
@@ -561,9 +569,7 @@ test("CLI fails closed when automationConfigFile is missing or invalid JSON", ()
 
   const invalidDecision = decide(badCfgPath);
   assert.equal(invalidDecision.tier, "review");
-  assert.ok(
-    invalidDecision.reasons.some((r) => r.startsWith("automation-config-unreadable:")),
-  );
+  assert.ok(invalidDecision.reasons.some((r) => r.startsWith("automation-config-unreadable:")));
 });
 
 test("findProtectedPaths and CLI --check-protected match protected paths case-insensitively", () => {
@@ -571,25 +577,30 @@ test("findProtectedPaths and CLI --check-protected match protected paths case-in
     { path: ".GitHub/workflows/ci.yml" },
     { path: "docs/Codeowners" },
     { path: "automation.json" },
+    { path: "config/pr-pipeline.yaml" },
+    { path: "docs/conventions/pr-pipeline.yaml" },
     { path: "lib/cdn-pins/package.json" },
   ]);
   assert.deepEqual(direct, [
     ".GitHub/workflows/ci.yml",
     "docs/Codeowners",
     "automation.json",
+    "config/pr-pipeline.yaml",
+    "docs/conventions/pr-pipeline.yaml",
   ]);
 
   const out = runCli(
     [
       { path: ".GitHub/workflows/ci.yml" },
       { path: "automation.json" },
+      { path: "config/pr-pipeline.yaml" },
       { path: "lib/cdn-pins/package.json" },
     ],
     "--check-protected",
   );
   assert.deepEqual(out, {
-    count: 2,
-    protectedFiles: [".GitHub/workflows/ci.yml", "automation.json"],
+    count: 3,
+    protectedFiles: [".GitHub/workflows/ci.yml", "automation.json", "config/pr-pipeline.yaml"],
   });
 });
 

@@ -208,13 +208,13 @@ class _GreenMain:
     def ahead(self, base: str, head: str) -> bool:
         if (base, head) not in self.compares:
             local = None if base == head else self._local_ancestor(base, head)
-            if local is not None:
-                self.compares[base, head] = "ahead" if local else "not-ancestor"
-            else:
+            if local is None:
                 answer = self._read(
                     f"repos/{self.owner}/{self.name}/compare/{base}...{head}"
                 )
                 self.compares[base, head] = json_object(answer).get("status")
+            else:
+                self.compares[base, head] = "ahead" if local else "not-ancestor"
         return self.compares[base, head] == "ahead"
 
     def _local_ancestor(self, ancestor: str, sha: str) -> bool | None:

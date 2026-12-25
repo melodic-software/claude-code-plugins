@@ -292,10 +292,10 @@ def queue_ejection_body(head: str, count: int, runs: list[str] | None) -> str:
     ]
     if runs is None:
         lines.append("The failing merge_group runs could not be read.")
-    elif not runs:
-        lines.append("No failing merge_group run was found among the newest 100.")
-    else:
+    elif runs:
         lines += ["Failing merge_group runs:", *(f"- {url}" for url in runs)]
+    else:
+        lines.append("No failing merge_group run was found among the newest 100.")
     return "\n".join(lines)
 
 

@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,10 +14,10 @@ mk_repo() {
   local dir
   fixture_tree::build "$1" --sut "$SUT_SRC" --git || return 1
   dir="${!1}"
-  mkdir -p "$dir/docs/contracts/standards" "$dir/docs/adr"
+  mkdir -p "$dir/docs/contracts/example" "$dir/docs/adr"
   printf 'seed\n' >"$dir/docs/README.md"
   printf 'seed\n' >"$dir/docs/plugin-philosophy.md"
-  printf 'seed\n' >"$dir/docs/contracts/standards/README.md"
+  printf 'seed\n' >"$dir/docs/contracts/example/README.md"
   printf 'seed\n' >"$dir/docs/adr/0001-first.md"
   git_test_config "$dir" add -A >/dev/null
   git_test_config "$dir" commit -qm base
@@ -150,7 +151,7 @@ exempt_name_seeds() {
 }
 # shellcheck source=../plugins/docs-naming/lib/layer-yaml.sh
 . "$LAYER_YAML"
-REPO_YAML="$SCRIPT_DIR/../docs/conventions/docs-naming.yaml"
+REPO_YAML="$SCRIPT_DIR/../config/docs-naming.yaml"
 fixture_tree::build CONFIG_DIR --no-lib --label docs-naming-config
 # shellcheck disable=SC2154 # false-positive: fixture_tree::build assigns CONFIG_DIR through a nameref
 REPO_CONFIG="$CONFIG_DIR/docs-naming.json"
@@ -174,7 +175,7 @@ drift_norm() {
   s="${s//"under $roots is $rule."/under ROOTS is RULE.}"
   s="${s//"basename is not $rule (rule:"/basename is not RULE (rule:}"
   s="${s//"rename each to $rule,"/rename each to RULE,}"
-  s="${s//" or add it to EXEMPT_NAMES in SCRIPT and to exempt_basenames in docs/conventions/docs-naming.yaml."/ EXEMPT.}"
+  s="${s//" or add it to EXEMPT_NAMES in SCRIPT and to exempt_basenames in config/docs-naming.yaml."/ EXEMPT.}"
   s="${s//" or exempt it in the docs-naming file_names configuration and re-emit this gate."/ EXEMPT.}"
   printf '%s' "$s"
 }
@@ -249,7 +250,7 @@ if [[ -n "$drift_ready" ]]; then
     docs/NEW-FILE.md docs/a/snake_case.md docs/a/Mixed.md docs/a/foo..md
     docs/a/foo.md. docs/a/foo... docs/a/noext docs/a/README.md.bak
     docs/a/v1.2.schema.json docs/Foo.md docs/foo.md
-    docs/contracts/standards/readme.md docs/x/Readme.md
+    docs/contracts/example/readme.md docs/x/Readme.md
     docs/a/Bad_Name.PY "docs/x/caf"$'\303\251'".py" "docs/x/Caf"$'\303\251'".py"
     "docs/New"$'\n'"line/foo.md" "docs/new"$'\n'"line/foo.md"
     Top_Level.txt other/Bad_Name.json

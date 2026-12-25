@@ -1,4 +1,4 @@
-# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* docs/conventions/pr-pipeline.yaml lib/references/lifecycle-map.md
+# test-scope: scripts/sync-hold-floor.py .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/hold-path-classes.json .github/workflows/* config/pr-pipeline.yaml lib/references/lifecycle-map.md
 
 from __future__ import annotations
 
@@ -28,7 +28,7 @@ ROOT = (
     if _RAW_ROOT.name == "test-root" and _RAW_ROOT.parent.name == ".dist"
     else _RAW_ROOT
 )
-PIPELINE = (ROOT / "docs/conventions/pr-pipeline.yaml").read_text(encoding="utf-8")
+PIPELINE = (ROOT / "config/pr-pipeline.yaml").read_text(encoding="utf-8")
 ROWS = policy.floor_paths_in(PIPELINE)
 FLOOR = floor_for(ROWS)
 _SPEC = importlib.util.spec_from_file_location(
@@ -48,17 +48,19 @@ SHARED = {
     "**/CLAUDE.local.md",
     "**/AGENTS.md",
     "REVIEW.md",
+    "config/pr-pipeline.yaml",
     "docs/conventions/pr-pipeline.yaml",
+    "config/source-control.yaml",
     "docs/conventions/source-control.yaml",
 }
 REVIEW_SURFACE = (
-    "docs/contracts/instruction-exception-register/**",
-    "docs/contracts/untrusted-content/**",
+    "lib/references/instruction-exception-register.md",
+    "lib/references/untrusted-content.md",
     "docs/standards/**",
     "docs/review/**",
 )
 PROMPT_TEXT = (
-    "docs/conventions/work-items.md",
+    "config/work-items.md",
     ".github/scripts/plugin-eval/policy-probe-prompt.txt",
 )
 LANE_SCRIPTS = (
@@ -124,21 +126,21 @@ def _score(path: str, rows, reviewed: bool):
 
 class TheEffectiveFloorDidNotMove(unittest.TestCase):
     def test_each_glob_keeps_its_class(self):
-        self.assertEqual(len(FLOOR.classes), 269)
+        self.assertEqual(len(FLOOR.classes), 271)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "ea5f6a233bac3e053ea8047cdc2309699830ab119d138023db09179180fa01e4",
+            "25d20464eb2cef33538ecc39ae1c5854703d73b221fa3dda6a5419b8ae8e8471",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
-            FLOOR.high: "094126ee78171ce3cca900c7798c4f7bfb6d6c6bc5cfc878ec17736d45da364f",
-            FLOOR.review: "4fd67a77cbdd82283cc224d5094a92c0a3d8cc00a13f01423e0eb81d319d3b49",
-            FLOOR.author_review: "5e51b2753131e8823bccc414fb040481c3b23d24275c9ce1412144e9102db90c",
+            FLOOR.high: "554a6a936aba7b236d7fb6751e39ebbb95cd0f5f2d179a419a7b8d968eb3ef19",
+            FLOOR.review: "0d1c12cbe60c68bd0b36dd36e72c32847649d665f47628ff151c1f6287ab86c8",
+            FLOOR.author_review: "0901c0bdc3952a70a16f3f2fe59033947db97021623ef14e436acc60edd4b37b",
         }
         self.assertEqual(
             (len(FLOOR.high), len(FLOOR.review), len(FLOOR.author_review)),
-            (168, 101, 11),
+            (170, 101, 10),
         )
         for globs, pin in pins.items():
             self.assertEqual(digest(globs), pin)
@@ -210,16 +212,24 @@ class TheBuiltInFloorIsShared(unittest.TestCase):
             if g not in SHARED and not g.startswith(BABYSIT)
         ]
         self.assertEqual(moved, [])
-        self.assertEqual(len(risk.FLOOR_CLASSES), 146)
+        self.assertEqual(len(risk.FLOOR_CLASSES), 149)
 
     def test_every_other_row_sits_in_the_config(self):
-        self.assertEqual(len(ROWS), 269 - 146)
+        self.assertEqual(len(ROWS), 271 - 149)
         self.assertFalse(table(ROWS) & set(risk.FLOOR_CLASSES))
 
     def test_the_config_every_consumer_reads_is_held_by_a_built_in_row(self):
-        self.assertEqual(dict(risk.FLOOR_CLASSES).get(policy.CONFIG_PATH), "trust")
-        self.assertIn(policy.CONFIG_PATH, floor_for().high)
-        self.assertNotIn(policy.CONFIG_PATH, floor_for().author_review)
+        import babysit_repo_config as repo_config
+
+        classes = dict(risk.FLOOR_CLASSES)
+        for path in policy.CONFIG_PATHS:
+            self.assertEqual(classes.get(path), "trust")
+            self.assertIn(path, floor_for().high)
+            self.assertNotIn(path, floor_for().author_review)
+        for path in repo_config.YAML_CONFIG_PATHS:
+            self.assertEqual(classes.get(path), "gate")
+            self.assertIn(path, floor_for().high)
+            self.assertNotIn(path, floor_for().author_review)
 
     def test_no_author_lift_names_no_path_of_this_repository(self):
         self.assertLessEqual(risk._NO_AUTHOR_LIFT, SHARED)
@@ -248,8 +258,8 @@ class ReviewSurfaceRowsNeverTakeTheLift(unittest.TestCase):
         for glob, sample in zip(
             LIFT_EXEMPT_ROWS,
             (
-                "docs/contracts/instruction-exception-register/README.md",
-                "docs/contracts/untrusted-content/README.md",
+                "lib/references/instruction-exception-register.md",
+                "lib/references/untrusted-content.md",
                 "docs/standards/REVIEW.md",
                 "docs/review/README.md",
                 *PROMPT_TEXT,

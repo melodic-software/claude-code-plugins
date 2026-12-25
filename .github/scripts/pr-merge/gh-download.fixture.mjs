@@ -1,7 +1,8 @@
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const request = (url) => `echo '* Request at 2026-11-03 15:00:00 +0000 UTC'; echo "* Request to ${url}"; echo '* Request took 1ms'`;
+const request = (url) =>
+  `echo '* Request at 2026-11-03 15:00:00 +0000 UTC'; echo "* Request to ${url}"; echo '* Request took 1ms'`;
 
 function fakeGh(dir, body) {
   const bin = join(dir, "bin");

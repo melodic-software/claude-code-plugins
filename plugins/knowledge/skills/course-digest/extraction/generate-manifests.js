@@ -57,31 +57,33 @@ function classifyLesson(dedupEntry, durationSec, frameTimes) {
     intervalFrames.length > 3 &&
     dedupEntry.duplicates / dedupEntry.total > 0.8;
 
-  return frames.map(/** @returns {ClassifiedFrame} */ (frame, i) => {
-    const isScene = !frame.isInterval;
-    const position = i / Math.max(frames.length - 1, 1);
-    const measuredSec = frameTimes[frame.file]?.timestampSec ?? null;
+  return frames.map(
+    /** @returns {ClassifiedFrame} */ (frame, i) => {
+      const isScene = !frame.isInterval;
+      const position = i / Math.max(frames.length - 1, 1);
+      const measuredSec = frameTimes[frame.file]?.timestampSec ?? null;
 
-    let type = "slide";
-    let keep = true;
-    if (isScene) {
-      type = "code";
-    } else if (isTalkingHead) {
-      type = "talking-head";
-      keep = false;
-    } else if (frame.likelyDuplicate) {
-      keep = !frames[i + 1]?.likelyDuplicate;
-    }
+      let type = "slide";
+      let keep = true;
+      if (isScene) {
+        type = "code";
+      } else if (isTalkingHead) {
+        type = "talking-head";
+        keep = false;
+      } else if (frame.likelyDuplicate) {
+        keep = !frames[i + 1]?.likelyDuplicate;
+      }
 
-    return {
-      file: frame.file,
-      timestamp: Math.round(measuredSec ?? position * durationSec),
-      timestampEstimated: measuredSec === null,
-      type,
-      description: null,
-      keep,
-    };
-  });
+      return {
+        file: frame.file,
+        timestamp: Math.round(measuredSec ?? position * durationSec),
+        timestampEstimated: measuredSec === null,
+        type,
+        description: null,
+        keep,
+      };
+    },
+  );
 }
 
 const { courseDir, course } = loadCourseDir(args, { logger: log });

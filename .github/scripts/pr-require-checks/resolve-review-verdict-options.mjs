@@ -98,12 +98,7 @@ function createDefaultGh() {
 }
 
 function readTrustedActors(standardsDir) {
-  const actorsFile = path.join(
-    standardsDir,
-    "components",
-    "trusted-actors",
-    "trusted-actors.json",
-  );
+  const actorsFile = path.join(standardsDir, "components", "trusted-actors", "trusted-actors.json");
   if (!standardsDir || !existsSync(actorsFile)) {
     throw new Error(
       `trusted-actors.json could not be read at '${actorsFile}'; refusing fail-closed.`,
@@ -185,7 +180,8 @@ function readStandardsSyncExemptPaths(baseDir, log) {
     RegExp(pattern, "u");
     return `^(?:${pattern})$`;
   } catch (error) {
-    const reason = loaded.status === "missing" ? "the file is missing" : (loaded.error ?? error.message);
+    const reason =
+      loaded.status === "missing" ? "the file is missing" : (loaded.error ?? error.message);
     log(
       `::warning file=${STANDARDS_SYNC_EXEMPTIONS_FILE}::Every standards sync pull request needs the Review Pull Request verdict, because this file on the base branch cannot be read (${escapeAnnotation(reason)}). Fix: on the base branch, make it a JSON object whose exemptPathsPattern is a non-empty string that new RegExp(pattern, "u") accepts. Not a fix: widening the pattern, or deleting the file.`,
     );
@@ -193,7 +189,12 @@ function readStandardsSyncExemptPaths(baseDir, log) {
   }
 }
 
-function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId, standardsSyncExemptPaths }) {
+function buildStaticExemptBots({
+  releaseBotId,
+  standardsSyncBotId,
+  webFlowId,
+  standardsSyncExemptPaths,
+}) {
   const bots = [
     {
       login: RELEASE_BOT_LOGIN,
@@ -240,13 +241,7 @@ function buildStaticExemptBots({ releaseBotId, standardsSyncBotId, webFlowId, st
   return bots;
 }
 
-function validateDependabotEnvelope({
-  pr,
-  prNumber,
-  repo,
-  expectedHeadSha,
-  expectedChangedFiles,
-}) {
+function validateDependabotEnvelope({ pr, prNumber, repo, expectedHeadSha, expectedChangedFiles }) {
   if (!isPlainObject(pr)) {
     throw new Error(`could not read Dependabot PR #${prNumber} details; refusing fail-closed.`);
   }
@@ -362,9 +357,7 @@ function evaluateDependabotPr({
 }
 
 function isGraphqlDependabot(author) {
-  return (
-    author?.__typename === "Bot" && author?.login === DEPENDABOT_GRAPHQL_LOGIN
-  );
+  return author?.__typename === "Bot" && author?.login === DEPENDABOT_GRAPHQL_LOGIN;
 }
 
 function readQueueEntries(queuePayload) {
@@ -397,15 +390,11 @@ function readQueueEntries(queuePayload) {
 function selectQueueDependabotPrs(entries, ownPr) {
   const ownMatches = entries.filter((n) => n.pullRequest.number === ownPr);
   if (ownMatches.length !== 1) {
-    throw new Error(
-      `merge queue does not uniquely contain #${ownPr}; refusing fail-closed.`,
-    );
+    throw new Error(`merge queue does not uniquely contain #${ownPr}; refusing fail-closed.`);
   }
   const ownPos = ownMatches[0].position;
   return entries
-    .filter(
-      (n) => n.position <= ownPos && isGraphqlDependabot(n.pullRequest.author),
-    )
+    .filter((n) => n.position <= ownPos && isGraphqlDependabot(n.pullRequest.author))
     .sort((a, b) => a.position - b.position || a.pullRequest.number - b.pullRequest.number)
     .map((n) => n.pullRequest.number);
 }
@@ -419,9 +408,7 @@ async function loadDependabotPolicyModule(baseDir, dependabotId) {
     "dependabot-policy.mjs",
   );
   if (!existsSync(policyModPath)) {
-    throw new Error(
-      `dependabot-policy.mjs not found at '${policyModPath}'; refusing fail-closed.`,
-    );
+    throw new Error(`dependabot-policy.mjs not found at '${policyModPath}'; refusing fail-closed.`);
   }
   const policyMod = await import(pathToFileURL(policyModPath).href);
   if (
@@ -462,8 +449,11 @@ function validatePullRequestInputs(env, repo, baseRef) {
 
 function resolvePullRequestContext({ env, repo, standardsDir, baseDir, policyMod, gh, log }) {
   const baseRef = normalizeBranch(env.EVENT_BASE_REF);
-  const { prNumber, headSha, headRepo, prAuthor, changedFilesRaw } =
-    validatePullRequestInputs(env, repo, baseRef);
+  const { prNumber, headSha, headRepo, prAuthor, changedFilesRaw } = validatePullRequestInputs(
+    env,
+    repo,
+    baseRef,
+  );
 
   const livePr = gh.rest(`repos/${repo}/pulls/${prNumber}`);
   const liveBase = normalizeBranch(livePr?.base?.ref);
@@ -588,10 +578,14 @@ export async function resolveReviewVerdictOptions(env = process.env, deps = {}) 
   });
 
   const ctxArgs = { env, repo, standardsDir, baseDir, policyMod, gh, log };
-  const { mergeGroupExit = "", baseRef, extraOptions, dependabotBranchFileRules } =
-    eventName === "pull_request"
-      ? resolvePullRequestContext(ctxArgs)
-      : resolveMergeGroupContext(ctxArgs);
+  const {
+    mergeGroupExit = "",
+    baseRef,
+    extraOptions,
+    dependabotBranchFileRules,
+  } = eventName === "pull_request"
+    ? resolvePullRequestContext(ctxArgs)
+    : resolveMergeGroupContext(ctxArgs);
   if (mergeGroupExit) return { mergeGroupExit, options: null, optionsJson: "" };
 
   if (Object.keys(dependabotBranchFileRules).length > 0) {
@@ -651,9 +645,6 @@ async function main() {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await main();
 }

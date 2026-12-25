@@ -270,6 +270,17 @@ class LocalEnabledSince(_EnabledSinceMixin, unittest.TestCase):
         self.assertEqual(policy.newest_config_commit(REPO, base), newest)
         self.assertEqual(gh.calls, [])
 
+    def test_newest_config_commit_refuses_when_config_path_returns_502(self) -> None:
+        gh = self.fake([], {}, base=SHA)
+        gh.rest[
+            f"repos/{REPO}/commits?sha={SHA}&path=config%2Fpr-pipeline.yaml&per_page=1"
+        ] = 502
+        gh.rest[
+            f"repos/{REPO}/commits?sha={SHA}&path=docs%2Fconventions%2Fpr-pipeline.yaml&per_page=1"
+        ] = [self.commit_record(SHA, "2026-10-12T00:00:00Z")]
+        with self.assertRaises(policy.PolicyReadError):
+            policy.newest_config_commit(REPO, SHA)
+
     def test_a_deleted_pipeline_file_ends_the_enabled_run(self) -> None:
         self.pipeline(PIPELINE, "2026-10-01T00:00:00Z")
         self.pipeline(None, "2026-10-05T00:00:00Z")

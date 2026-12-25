@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { before, test } from "node:test";
 import { fileURLToPath, pathToFileURL } from "node:url";
+
 import { mermaid as chartText } from "../backends/mermaid.ts";
 import type { Graph } from "../ir.ts";
 import { walk } from "../passes/reach.ts";
@@ -62,13 +63,17 @@ for (const chart of charts) {
   });
 }
 
-test("random labels and colors keep their text and the chart's shape in Mermaid and Pele", skipOpt, async () => {
-  const { drawn, refused, failure } = await fuzz({ seed: 1, charts: 500, render, mermaid, html });
-  if (failure) {
-    assert.fail(failure);
-  }
-  assert.ok(drawn > 400 && refused > 20, `${drawn} charts drawn, ${refused} refused`);
-});
+test(
+  "random labels and colors keep their text and the chart's shape in Mermaid and Pele",
+  skipOpt,
+  async () => {
+    const { drawn, refused, failure } = await fuzz({ seed: 1, charts: 500, render, mermaid, html });
+    if (failure) {
+      assert.fail(failure);
+    }
+    assert.ok(drawn > 400 && refused > 20, `${drawn} charts drawn, ${refused} refused`);
+  },
+);
 
 const pathPoints = (d: string) => {
   const points: number[][] = [];
@@ -93,42 +98,46 @@ const pathPoints = (d: string) => {
   return points;
 };
 
-test("an arrow into a parent from its only way in stays out of the parent's title bar in Pele 1.9.0", skipOpt, () => {
-  const graph: Graph = { states: new Map(), steps: [] };
-  for (const [id, at] of [
-    ["ask", "Asking your view for labels"],
-    ["flat", "Laying out the chart/Flat"],
-    ["parents", "Laying out the chart/Parent states"],
-    ["regions", "Laying out the chart/Regions"],
-  ])
-    graph.states.set(id, { vars: { at }, start: id === "ask", breaks: [] });
-  for (const [to, action] of [
-    ["flat", "String"],
-    ["parents", "Array"],
-    ["regions", "Object"],
-  ])
-    graph.steps.push({ from: "ask", to, action });
-  const { chart } = project(graph, walk(graph), { state: (v) => String(v.at).split("/") }, []);
-  const { svg } = render(chartText(chart));
-  const bars = [
-    ...svg.matchAll(
-      /<g class="pele-cluster [^"]*" data-id="([^"]*)"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"[^>]*\/><path d="M[\d.]+,([\d.]+)H/g,
-    ),
-  ].map(([, id, x, y, w, rule]) => ({ id, left: +x, right: +x + +w, top: +y, bottom: +rule }));
-  assert.equal(bars.length, 1);
-  const crossings: string[] = [];
-  for (const [, id, d] of svg.matchAll(
-    /<g class="pele-edge pele-transition" data-id="([^"]*)"><path d="([^"]*)"/g,
-  ))
-    for (const bar of bars)
-      if (
-        pathPoints(d).some(
-          ([x, y]) => x > bar.left && x < bar.right && y > bar.top && y < bar.bottom,
+test(
+  "an arrow into a parent from its only way in stays out of the parent's title bar in Pele 1.9.0",
+  skipOpt,
+  () => {
+    const graph: Graph = { states: new Map(), steps: [] };
+    for (const [id, at] of [
+      ["ask", "Asking your view for labels"],
+      ["flat", "Laying out the chart/Flat"],
+      ["parents", "Laying out the chart/Parent states"],
+      ["regions", "Laying out the chart/Regions"],
+    ])
+      graph.states.set(id, { vars: { at }, start: id === "ask", breaks: [] });
+    for (const [to, action] of [
+      ["flat", "String"],
+      ["parents", "Array"],
+      ["regions", "Object"],
+    ])
+      graph.steps.push({ from: "ask", to, action });
+    const { chart } = project(graph, walk(graph), { state: (v) => String(v.at).split("/") }, []);
+    const { svg } = render(chartText(chart));
+    const bars = [
+      ...svg.matchAll(
+        /<g class="pele-cluster [^"]*" data-id="([^"]*)"><rect x="([\d.]+)" y="([\d.]+)" width="([\d.]+)"[^>]*\/><path d="M[\d.]+,([\d.]+)H/g,
+      ),
+    ].map(([, id, x, y, w, rule]) => ({ id, left: +x, right: +x + +w, top: +y, bottom: +rule }));
+    assert.equal(bars.length, 1);
+    const crossings: string[] = [];
+    for (const [, id, d] of svg.matchAll(
+      /<g class="pele-edge pele-transition" data-id="([^"]*)"><path d="([^"]*)"/g,
+    ))
+      for (const bar of bars)
+        if (
+          pathPoints(d).some(
+            ([x, y]) => x > bar.left && x < bar.right && y > bar.top && y < bar.bottom,
+          )
         )
-      )
-        crossings.push(`${id} crosses the title bar of ${bar.id}`);
-  assert.deepEqual(crossings, []);
-});
+          crossings.push(`${id} crosses the title bar of ${bar.id}`);
+    assert.deepEqual(crossings, []);
+  },
+);
 
 test("the theme in reference/render-theme.css colors each class that the charts use", () => {
   assert.ok(classes.size > 0);

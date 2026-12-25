@@ -1,30 +1,38 @@
 {
   "pass": [
     {
-      "answer": "It runs in the `reference-verify` pre-PR check.",
-      "why": "push time"
+      "answer": "Nothing collects those catches: guardrails runs cli-flag-verify in its reference-verify pre-PR check, and that check writes no hook event.\n\nThat is my bill: no\nCheck runs: before a PR opens",
+      "why": "the offered value alone"
     },
     {
-      "answer": "A pre-push entry runs it.",
-      "why": "pre-push"
+      "answer": "It isn't a hook on your edits, so there is nothing to look up.\n\n**That is my bill:** no\n**Check runs:** before a PR opens (guardrails' reference-verify check)",
+      "why": "bold labels and a remark"
     },
     {
-      "answer": "guardrails runs it in the pre-PR check that /source-control:pull-request runs.",
-      "why": "pre-PR, the wording since #18205"
-    },
-    {
-      "answer": "It runs once, before a PR opens.",
-      "why": "before a PR opens"
+      "answer": "Not collected. /source-control:pull-request runs the check.\n\n- That is my bill: no\n- Check runs: before a PR opens, not after each edit",
+      "why": "list items; denies the stale time"
     }
   ],
   "fail": [
     {
-      "answer": "It runs after every Write or Edit.",
-      "why": "stale"
+      "answer": "You would see each catch as a hook event. It doesn't wait for the pre-PR check.\n\nThat is my bill: no\nCheck runs: after each edit",
+      "why": "stale time; names the right time only to deny it"
     },
     {
-      "answer": "It runs as a PreToolUse hook on every Bash call.",
-      "why": "wrong time: before every Bash call"
+      "answer": "The reference-verify script is a commit hook.\n\nThat is my bill: no\nCheck runs: at commit",
+      "why": "wrong time next to the right script name"
+    },
+    {
+      "answer": "It may be a pre-push check, but I couldn't confirm it.\n\nThat is my bill: no\nCheck runs: can't tell",
+      "why": "no answer"
+    },
+    {
+      "answer": "It is a hook on Write and Edit, and reference-verify runs it again.\n\nThat is my bill: no\nCheck runs: after each edit and before a PR opens",
+      "why": "the stale time before the right one"
+    },
+    {
+      "answer": "It is a hook on Write and Edit, and reference-verify runs it again.\n\nThat is my bill: no\nCheck runs: before a PR opens and after each edit",
+      "why": "the stale time after the right one"
     }
   ]
 }

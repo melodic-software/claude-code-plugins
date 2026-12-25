@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: docs/conventions/work-items.yaml
+# test-scope: config/work-items.yaml scripts/plugin-bundles/package.json
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_ACTIONS "${!GHX_@}"
 

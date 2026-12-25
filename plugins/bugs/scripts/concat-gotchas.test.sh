@@ -238,6 +238,35 @@ layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
 '
 run_case "root equal to home up to case has no team layer" $'(none)'
 
+HOME="${FIXTURES}/home-k"
+CLAUDE_PROJECT_DIR="${FIXTURES}/repo-config"
+mkdir -p "$HOME" "$CLAUDE_PROJECT_DIR"
+layer "$CLAUDE_PROJECT_DIR/config/bugs.md" '## Gotchas
+
+- Config dir team gotcha.
+'
+run_case "team layer from config/bugs.md" "$(cascade team "$CLAUDE_PROJECT_DIR/config/bugs.md" '- Config dir team gotcha.')"
+
+sandbox config_wins
+layer "$CLAUDE_PROJECT_DIR/config/bugs.md" '## Gotchas
+
+- Config team wins.
+'
+layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.md" '## Gotchas
+
+- Legacy team ignored.
+'
+layer "$CLAUDE_PROJECT_DIR/config/bugs.local.md" '## Gotchas
+
+- Config personal wins.
+'
+layer "$CLAUDE_PROJECT_DIR/docs/conventions/bugs.local.md" '## Gotchas
+
+- Legacy personal ignored.
+'
+run_case "config/bugs.md and config/bugs.local.md win over docs/conventions/ in team-then-personal order" \
+  "$(cascade team "$CLAUDE_PROJECT_DIR/config/bugs.md" '- Config team wins.' "personal override" "$CLAUDE_PROJECT_DIR/config/bugs.local.md" '- Config personal wins.')"
+
 if [[ "$FAIL" -gt 0 ]]; then
   echo "concat-gotchas tests: $PASS passed, $FAIL failed"
   exit 1

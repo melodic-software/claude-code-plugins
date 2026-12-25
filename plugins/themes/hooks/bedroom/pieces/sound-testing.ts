@@ -1,134 +1,144 @@
-import type { Child, ChildPiece, EngineInterface } from 'claude-code'
+import type { Child, ChildPiece, EngineInterface } from "claude-code";
 
-import { readNow } from '../core/clock.js'
-import { ctxOf, usePieces } from '../core/context.js'
-import type { Ctx, Fields, Piece } from '../core/piece.js'
-import { load } from '../core/saved.js'
-import { useOptions } from '../core/settings.js'
-import { EVENING, fixturePath } from '../core/testing.js'
-import { startShader } from '../core/values.js'
-import { DEFAULT_STATE } from '../scene/lib.js'
-import { lengthOf } from './sound-bank.js'
-import { rowStarts, seasonOf } from './time.js'
-import { BEAT_MS } from './sound-mixer.js'
-import { engineCommand } from './sound.js'
+import { readNow } from "../core/clock.js";
+import { ctxOf, usePieces } from "../core/context.js";
+import type { Ctx, Fields, Piece } from "../core/piece.js";
+import { load } from "../core/saved.js";
+import { useOptions } from "../core/settings.js";
+import { EVENING, fixturePath } from "../core/testing.js";
+import { startShader } from "../core/values.js";
+import { DEFAULT_STATE } from "../scene/lib.js";
+import { engineCommand } from "./sound.js";
+import { lengthOf } from "./sound-bank.js";
+import { BEAT_MS } from "./sound-mixer.js";
+import { rowStarts, seasonOf } from "./time.js";
 
-declare function setTimeout(fn: () => void, ms: number): unknown
-export const wait = (ms: number): Promise<void> => new Promise(resolve => void setTimeout(resolve, ms))
-export const NIGHT = { time: 'night', weather: 'clear', hall: false, signal: false } as const
+declare function setTimeout(fn: () => void, ms: number): unknown;
+export const wait = (ms: number): Promise<void> =>
+  new Promise((resolve) => void setTimeout(resolve, ms));
+export const NIGHT = { time: "night", weather: "clear", hall: false, signal: false } as const;
 
-export type Ran = { seq: number; words: string[]; at: number }
+export type Ran = { seq: number; words: string[]; at: number };
 export type FakeMixer = {
-  ran: Ran[]
-  outbox: string[]
-  readySent?: boolean
-  wake?: () => void
-  ended: boolean
-  endedAt?: number
-  last: number
-  exitCode?: number
-  mute?: boolean
-  voices?: string
-}
-export const isMixerTool = (path: string): boolean => ['/win/powershell.exe', '/usr/bin/wslpath'].includes(fixturePath(path))
+  ran: Ran[];
+  outbox: string[];
+  readySent?: boolean;
+  wake?: () => void;
+  ended: boolean;
+  endedAt?: number;
+  last: number;
+  exitCode?: number;
+  mute?: boolean;
+  voices?: string;
+};
+export const isMixerTool = (path: string): boolean =>
+  ["/win/powershell.exe", "/usr/bin/wslpath"].includes(fixturePath(path));
 
 export function runLines(m: FakeMixer, text: string, at: number): void {
   const todo = text
-    .split('\n')
-    .map(line => line.trim().split(' '))
-    .filter(words => /^\d+$/.test(words[0] ?? '') && Number(words[0]) > m.last)
-  for (const words of [...todo.filter(w => w[1] === 'shot'), ...todo.filter(w => w[1] !== 'shot')]) {
-    m.ran.push({ seq: Number(words[0]), words: words.slice(1), at })
-    if (words[1] === 'voices') m.outbox.push(`voices ${words[0]}${m.voices === undefined ? '' : ` ${m.voices}`}\n`)
-    m.outbox.push(`ok ${words[0]}\n`, ...(words[1] === 'shot' ? [`sounding ${words[0]}\n`] : []))
+    .split("\n")
+    .map((line) => line.trim().split(" "))
+    .filter((words) => /^\d+$/.test(words[0] ?? "") && Number(words[0]) > m.last);
+  for (const words of [
+    ...todo.filter((w) => w[1] === "shot"),
+    ...todo.filter((w) => w[1] !== "shot"),
+  ]) {
+    m.ran.push({ seq: Number(words[0]), words: words.slice(1), at });
+    if (words[1] === "voices")
+      m.outbox.push(`voices ${words[0]}${m.voices === undefined ? "" : ` ${m.voices}`}\n`);
+    m.outbox.push(`ok ${words[0]}\n`, ...(words[1] === "shot" ? [`sounding ${words[0]}\n`] : []));
   }
-  m.last = Math.max(m.last, ...todo.map(words => Number(words[0])))
-  m.wake?.()
+  m.last = Math.max(m.last, ...todo.map((words) => Number(words[0])));
+  m.wake?.();
 }
 
-export async function readMixer(m: FakeMixer, now: () => number, beat: (wake: () => void) => void): Promise<ChildPiece> {
-  const ended = (): ChildPiece => ({ exit: { code: m.exitCode ?? 0, signal: null } })
-  if (m.ended) return ended()
+export async function readMixer(
+  m: FakeMixer,
+  now: () => number,
+  beat: (wake: () => void) => void,
+): Promise<ChildPiece> {
+  const ended = (): ChildPiece => ({ exit: { code: m.exitCode ?? 0, signal: null } });
+  if (m.ended) return ended();
   if (!m.readySent) {
-    m.readySent = true
-    return { stream: 'stdout', text: '..ready\n' }
+    m.readySent = true;
+    return { stream: "stdout", text: "..ready\n" };
   }
   while (m.mute && !m.ended) {
-    await new Promise<void>(resolve => {
-      m.wake = resolve
-    })
+    await new Promise<void>((resolve) => {
+      m.wake = resolve;
+    });
   }
-  if (m.ended) return ended()
+  if (m.ended) return ended();
   if (m.outbox.length === 0 && m.exitCode === undefined) {
-    await new Promise<void>(resolve => {
-      m.wake = resolve
-      beat(resolve)
-    })
+    await new Promise<void>((resolve) => {
+      m.wake = resolve;
+      beat(resolve);
+    });
   }
-  if (m.ended) return ended()
-  if (m.outbox.length > 0) return { stream: 'stdout', text: `.${m.outbox.splice(0).join('')}` }
+  if (m.ended) return ended();
+  if (m.outbox.length > 0) return { stream: "stdout", text: `.${m.outbox.splice(0).join("")}` };
   if (m.exitCode !== undefined) {
-    m.ended = true
-    m.endedAt = now()
-    return { exit: { code: m.exitCode, signal: null } }
+    m.ended = true;
+    m.endedAt = now();
+    return { exit: { code: m.exitCode, signal: null } };
   }
-  return { stream: 'stdout', text: '.' }
+  return { stream: "stdout", text: "." };
 }
 
 export function closeMixer(m: FakeMixer, at: number): void {
-  if (m.ended) return
-  m.ended = true
-  m.endedAt = at
-  m.wake?.()
+  if (m.ended) return;
+  m.ended = true;
+  m.endedAt = at;
+  m.wake?.();
 }
 
-export const sky: Pick<Fields, 'sun' | 'weather'> = { sun: 0, weather: 0 }
-const standIn: Piece = { name: 'stand-in', fields: () => ({ ...sky }) }
+export const sky: Pick<Fields, "sun" | "weather"> = { sun: 0, weather: 0 };
+const standIn: Piece = { name: "stand-in", fields: () => ({ ...sky }) };
 
-type Exit = { code: number | null; signal: string | null }
-type Output = AsyncGenerator<{ stream: 'stdout' | 'stderr'; text: string }, Exit>
-type Timed = { at: number; fn: () => void; isCancelled?: boolean }
-type Play = { argv: readonly string[]; at: number; endedAt?: number }
+type Exit = { code: number | null; signal: string | null };
+type Output = AsyncGenerator<{ stream: "stdout" | "stderr"; text: string }, Exit>;
+type Timed = { at: number; fn: () => void; isCancelled?: boolean };
+type Play = { argv: readonly string[]; at: number; endedAt?: number };
 export type Stand = {
-  $: EngineInterface
-  platform: string
-  path: string
-  files: Set<string>
-  exit: number | 'reject'
-  plays: Play[]
-  clips: { asset: string; gain?: number; shouldLoop?: boolean }[]
-  mixers: FakeMixer[]
-  state: Map<string, unknown>
-  calls: string[]
-  notes: () => string[]
-  ctx: () => Promise<Ctx>
-  now: () => number
-  advance: (ms: number) => Promise<void>
-  settle: () => Promise<void>
-}
+  $: EngineInterface;
+  platform: string;
+  path: string;
+  files: Set<string>;
+  exit: number | "reject";
+  plays: Play[];
+  clips: { asset: string; gain?: number; shouldLoop?: boolean }[];
+  mixers: FakeMixer[];
+  state: Map<string, unknown>;
+  calls: string[];
+  notes: () => string[];
+  ctx: () => Promise<Ctx>;
+  now: () => number;
+  advance: (ms: number) => Promise<void>;
+  settle: () => Promise<void>;
+};
 
 export async function stand(start = EVENING): Promise<Stand> {
-  let now = start
-  const timers: Timed[] = []
+  let now = start;
+  const timers: Timed[] = [];
   const later = (ms: number, fn: () => void): { cancel: () => void } => {
-    const timer: Timed = { at: now + Math.max(0, ms), fn }
-    timers.push(timer)
+    const timer: Timed = { at: now + Math.max(0, ms), fn };
+    timers.push(timer);
     return {
       cancel: () => {
-        timer.isCancelled = true
+        timer.isCancelled = true;
       },
-    }
-  }
-  const sleep = (ms: number): Promise<void> => new Promise(resolve => void later(ms, resolve))
-  const store = new Map<string, unknown>()
-  const log: string[] = []
+    };
+  };
+  const sleep = (ms: number): Promise<void> => new Promise((resolve) => void later(ms, resolve));
+  const store = new Map<string, unknown>();
+  const log: string[] = [];
   const settle = async (): Promise<void> => {
-    for (let i = 0; i < 100; i++) await Promise.resolve()
-  }
+    for (let i = 0; i < 100; i++) await Promise.resolve();
+  };
   const s: Stand = {
     $: undefined as unknown as EngineInterface,
-    platform: 'linux',
-    path: '/opt/a:/usr/bin',
+    platform: "linux",
+    path: "/opt/a:/usr/bin",
     files: new Set(),
     exit: 0,
     plays: [],
@@ -136,178 +146,204 @@ export async function stand(start = EVENING): Promise<Stand> {
     state: new Map(),
     mixers: [],
     calls: [],
-    notes: () => log.filter(line => line.includes(' sound: ')),
+    notes: () => log.filter((line) => line.includes(" sound: ")),
     ctx: async () => {
-      await readNow(s.$)
-      return ctxOf(s.$)
+      await readNow(s.$);
+      return ctxOf(s.$);
     },
     now: () => now,
     settle,
-    advance: async ms => {
-      const until = now + ms
+    advance: async (ms) => {
+      const until = now + ms;
       for (;;) {
-        await settle()
-        timers.sort((a, b) => a.at - b.at)
-        const next = timers[0]
-        if (next === undefined || next.at > until) break
-        timers.shift()
-        now = next.at
-        if (!next.isCancelled) next.fn()
+        await settle();
+        timers.sort((a, b) => a.at - b.at);
+        const next = timers[0];
+        if (next === undefined || next.at > until) break;
+        timers.shift();
+        now = next.at;
+        if (!next.isCancelled) next.fn();
       }
-      now = until
-      await settle()
+      now = until;
+      await settle();
     },
-  }
-  const ok = { stdout: '', stderr: '', isStdoutTruncated: false, isStderrTruncated: false }
-  const openMixers = new Map<Child, FakeMixer>()
+  };
+  const ok = { stdout: "", stderr: "", isStdoutTruncated: false, isStderrTruncated: false };
+  const openMixers = new Map<Child, FakeMixer>();
   async function* child(argv: readonly string[]): Output {
-    const play: Play = { argv, at: now }
-    s.plays.push(play)
-    const exit = s.exit
-    if (exit === 'reject') throw new Error('the command could not start')
-    const repeats = argv.includes('-loop')
+    const play: Play = { argv, at: now };
+    s.plays.push(play);
+    const exit = s.exit;
+    if (exit === "reject") throw new Error("the command could not start");
+    const repeats = argv.includes("-loop");
     try {
       for (let ms = 0; repeats || ms < lengthOf(fileIn(argv)); ms += 250) {
-        await sleep(250)
-        yield { stream: 'stdout', text: '.' }
+        await sleep(250);
+        yield { stream: "stdout", text: "." };
       }
-      if (exit !== 0) yield { stream: 'stderr', text: 'no audio device\n' }
-      return { code: exit, signal: null }
+      if (exit !== 0) yield { stream: "stderr", text: "no audio device\n" };
+      return { code: exit, signal: null };
     } finally {
-      play.endedAt = now
+      play.endedAt = now;
     }
   }
   const streamOf = (stream: Output) => {
-    let resolve: (value: Exit) => void = () => undefined
-    let reject: (error: unknown) => void = () => undefined
+    let resolve: (value: Exit) => void = () => undefined;
+    let reject: (error: unknown) => void = () => undefined;
     const result = new Promise<Exit>((yes, no) => {
-      resolve = yes
-      reject = no
-    })
+      resolve = yes;
+      reject = no;
+    });
     const wrapped = {
       result,
       next: async () => {
-        const step = await stream.next()
-        if (step.done) resolve(step.value)
-        return step
+        const step = await stream.next();
+        if (step.done) resolve(step.value);
+        return step;
       },
       return: async (value: unknown) => {
-        reject(new Error('closed'))
-        return stream.return(value as never)
+        reject(new Error("closed"));
+        return stream.return(value as never);
       },
       throw: (error: unknown) => stream.throw(error),
       [Symbol.asyncIterator]() {
-        return wrapped
+        return wrapped;
       },
-    }
-    return wrapped
-  }
+    };
+    return wrapped;
+  };
   s.$ = {
-    plugin: { name: 'themes', root: '/room' },
-    store: { get: async (key: string) => store.get(key), set: async (key: string, value: unknown) => void store.set(key, value) },
+    plugin: { name: "themes", root: "/room" },
+    store: {
+      get: async (key: string) => store.get(key),
+      set: async (key: string, value: unknown) => void store.set(key, value),
+    },
     state: {
       get: async ({ key }: { key: string }) => ({ value: s.state.get(key) }),
       set: async ({ key }: { key: string }, value: unknown) => void s.state.set(key, value),
     },
-    ui: { toast: () => undefined, invalidate: () => undefined, log: (text: string) => void log.push(text) },
+    ui: {
+      toast: () => undefined,
+      invalidate: () => undefined,
+      log: (text: string) => void log.push(text),
+    },
     clock: { now: async () => now, after: later },
     session: {
       info: async () => {
-        s.calls.push('session.info')
-        return { platform: s.platform, isHosted: false }
+        s.calls.push("session.info");
+        return { platform: s.platform, isHosted: false };
       },
     },
     env: {
       get: async (name: string) => {
-        s.calls.push('env.get')
-        return name === 'PATH' ? s.path : undefined
+        s.calls.push("env.get");
+        return name === "PATH" ? s.path : undefined;
       },
     },
     fs: {
       exists: async (path: string) => {
-        s.calls.push('fs.exists')
-        return s.files.has(path)
+        s.calls.push("fs.exists");
+        return s.files.has(path);
       },
       write: async () => {
-        s.calls.push('fs.write')
+        s.calls.push("fs.write");
       },
     },
     process: {
       run: async (argv: readonly string[]) => {
-        s.calls.push('process.run')
-        if (argv[0] === 'wslpath') return { exitCode: 0, ...ok, stdout: 'W:\\room\\sounds\\bedroom\n' }
-        s.plays.push({ argv, at: now, endedAt: now })
-        return { exitCode: 0, ...ok }
+        s.calls.push("process.run");
+        if (argv[0] === "wslpath")
+          return { exitCode: 0, ...ok, stdout: "W:\\room\\sounds\\bedroom\n" };
+        s.plays.push({ argv, at: now, endedAt: now });
+        return { exitCode: 0, ...ok };
       },
       spawn: ({ argv }: { argv: readonly string[] }) => {
-        s.calls.push('process.spawn')
-        return streamOf(child(argv))
+        s.calls.push("process.spawn");
+        return streamOf(child(argv));
       },
       open: async () => {
-        s.calls.push('process.open')
-        const m: FakeMixer = { ran: [], outbox: [], ended: false, last: 0 }
-        s.mixers.push(m)
-        const token = `mixer-${s.mixers.length}` as unknown as Child
-        openMixers.set(token, m)
-        return { token }
+        s.calls.push("process.open");
+        const m: FakeMixer = { ran: [], outbox: [], ended: false, last: 0 };
+        s.mixers.push(m);
+        const token = `mixer-${s.mixers.length}` as unknown as Child;
+        openMixers.set(token, m);
+        return { token };
       },
       send: async ({ token, text }: { token: Child; text?: string }) => {
-        s.calls.push('process.send')
-        const m = openMixers.get(token)
-        if (m !== undefined && text !== undefined) runLines(m, text, now)
+        s.calls.push("process.send");
+        const m = openMixers.get(token);
+        if (m !== undefined && text !== undefined) runLines(m, text, now);
       },
       read: async ({ token }: { token: Child }) => {
-        const m = openMixers.get(token)
-        if (m === undefined) return { exit: { code: 0, signal: null } }
-        return readMixer(m, () => now, wake => void later(BEAT_MS, wake))
+        const m = openMixers.get(token);
+        if (m === undefined) return { exit: { code: 0, signal: null } };
+        return readMixer(
+          m,
+          () => now,
+          (wake) => void later(BEAT_MS, wake),
+        );
       },
       close: async ({ token }: { token: Child }) => {
-        s.calls.push('process.close')
-        const m = openMixers.get(token)
-        if (m !== undefined) closeMixer(m, now)
+        s.calls.push("process.close");
+        const m = openMixers.get(token);
+        if (m !== undefined) closeMixer(m, now);
       },
     },
     audio: {
-      play: async (clip: { asset: string }, options?: { gain?: number; shouldLoop?: boolean; signal?: AbortSignal }) => {
-        s.calls.push('audio.play')
-        s.clips.push({ asset: clip.asset, gain: options?.gain, shouldLoop: options?.shouldLoop })
-        await new Promise<void>(resolve => {
-          options?.signal?.addEventListener('abort', () => resolve())
-          if (!options?.shouldLoop) later(lengthOf(clip.asset.replace('sounds/bedroom/', '')), resolve)
-        })
+      play: async (
+        clip: { asset: string },
+        options?: { gain?: number; shouldLoop?: boolean; signal?: AbortSignal },
+      ) => {
+        s.calls.push("audio.play");
+        s.clips.push({ asset: clip.asset, gain: options?.gain, shouldLoop: options?.shouldLoop });
+        await new Promise<void>((resolve) => {
+          options?.signal?.addEventListener("abort", () => resolve());
+          if (!options?.shouldLoop)
+            later(lengthOf(clip.asset.replace("sounds/bedroom/", "")), resolve);
+        });
       },
     },
-  } as unknown as EngineInterface
-  await load(s.$)
-  usePieces([standIn])
-  useOptions({})
-  return s
+  } as unknown as EngineInterface;
+  await load(s.$);
+  usePieces([standIn]);
+  useOptions({});
+  return s;
 }
 
-export const fileIn = (argv: readonly string[]): string => argv.at(-1)?.replace('/room/sounds/bedroom/', '') ?? ''
+export const fileIn = (argv: readonly string[]): string =>
+  argv.at(-1)?.replace("/room/sounds/bedroom/", "") ?? "";
 
-export const ranBy = (s: Stand): string[] => (s.mixers.at(-1)?.ran ?? []).map(r => r.words.join(' '))
+export const ranBy = (s: Stand): string[] =>
+  (s.mixers.at(-1)?.ran ?? []).map((r) => r.words.join(" "));
 export const onWindows = (s: Stand): void => {
-  s.platform = 'wsl'
-  s.files = new Set(['/opt/a/powershell.exe', '/usr/bin/wslpath'])
-}
+  s.platform = "wsl";
+  s.files = new Set(["/opt/a/powershell.exe", "/usr/bin/wslpath"]);
+};
 
 export async function quiet(s: Stand): Promise<void> {
-  await engineCommand(s.$, await s.ctx(), 'sound', ['off'])
-  for (const words of [['volume', '70'], ['pick', 'cicadas', 'auto'], ['pick', 'night', 'auto'], ['pick', 'rain', 'roof'], ['pick', 'thunder', 'storm'], ['objects', 'on']]) await engineCommand(s.$, await s.ctx(), 'sound', words)
-  await s.advance(120_000)
+  await engineCommand(s.$, await s.ctx(), "sound", ["off"]);
+  for (const words of [
+    ["volume", "70"],
+    ["pick", "cicadas", "auto"],
+    ["pick", "night", "auto"],
+    ["pick", "rain", "roof"],
+    ["pick", "thunder", "storm"],
+    ["objects", "on"],
+  ])
+    await engineCommand(s.$, await s.ctx(), "sound", words);
+  await s.advance(120_000);
 }
 
-export const KATYDIDS = 'crickets/katydids.wav'
-export const CRICKETS = 'crickets/crickets.wav'
+export const KATYDIDS = "crickets/katydids.wav";
+export const CRICKETS = "crickets/crickets.wav";
 
 export function intoRow(row: number, minutesIn: number): number {
-  const noonOfDay = new Date(2026, 10, 19, 12).getTime()
-  const { sunrise, sunset } = seasonOf(noonOfDay)
-  const start = rowStarts(sunrise, sunset)[row]!
-  return new Date(2026, 10, 19, 0, start + minutesIn, 0).getTime()
+  const noonOfDay = new Date(2026, 10, 19, 12).getTime();
+  const { sunrise, sunset } = seasonOf(noonOfDay);
+  const start = rowStarts(sunrise, sunset)[row]!;
+  return new Date(2026, 10, 19, 0, start + minutesIn, 0).getTime();
 }
 
-export function shaderAt(s: Stand, fields: Pick<Fields, 'sun' | 'weather'>): void {
-  startShader({ ...DEFAULT_STATE }, { ...fields, work: 0, zone: 0, hall: 0 }, 480, s.now())
+export function shaderAt(s: Stand, fields: Pick<Fields, "sun" | "weather">): void {
+  startShader({ ...DEFAULT_STATE }, { ...fields, work: 0, zone: 0, hall: 0 }, 480, s.now());
 }

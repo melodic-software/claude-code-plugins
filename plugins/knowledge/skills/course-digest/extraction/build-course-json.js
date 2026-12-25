@@ -58,9 +58,7 @@ export function scrapeCurriculumInBrowser({ sources, instructorFragment, instruc
   function isSkippedModuleHeading(text, el) {
     if (text.includes("COMPLETE") || text.includes("Community")) return true;
     const instructorBlock = `[class*="${instructorFragment}"]`;
-    return !!(
-      el.parentElement?.querySelector(instructorBlock) || el.closest(instructorBlock)
-    );
+    return !!(el.parentElement?.querySelector(instructorBlock) || el.closest(instructorBlock));
   }
 
   const slugPrefix = new RegExp(sources.slugPrefix);

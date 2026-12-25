@@ -1,5 +1,21 @@
 import { createHash } from "node:crypto";
-import { closeSync, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, readSync, renameSync, rmdirSync, rmSync, truncateSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+  readSync,
+  renameSync,
+  rmdirSync,
+  rmSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 
@@ -28,12 +44,14 @@ export function laneOf(workflowPath) {
 }
 
 const count = (value) => (Number.isInteger(value) && value >= 0 ? value : null);
-const amount = (value) => (typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null);
+const amount = (value) =>
+  typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : null;
 export const asString = (value) => (typeof value === "string" ? value : null);
 export const OMITTED_REASONS = ["too-large", "credential"];
 
 export function traceIdOf(runId, attempt) {
-  if (!Number.isSafeInteger(runId) || runId < 1 || !Number.isSafeInteger(attempt) || attempt < 1) return null;
+  if (!Number.isSafeInteger(runId) || runId < 1 || !Number.isSafeInteger(attempt) || attempt < 1)
+    return null;
   return createHash("sha256").update(`lane-outcome:${runId}:${attempt}`).digest("hex").slice(0, 32);
 }
 
@@ -83,13 +101,23 @@ export function transcriptMetrics(messages) {
   };
   if (!Array.isArray(messages)) return { ...empty, outcome: "unreadable" };
   const [marker] = messages;
-  if (messages.length === 1 && marker?.type === "system" && marker?.subtype === "transcript_omitted") {
-    return { ...empty, outcome: "omitted", omitted_reason: OMITTED_REASONS.includes(marker.reason) ? marker.reason : "unknown", omitted_bytes: count(marker.bytes) };
+  if (
+    messages.length === 1 &&
+    marker?.type === "system" &&
+    marker?.subtype === "transcript_omitted"
+  ) {
+    return {
+      ...empty,
+      outcome: "omitted",
+      omitted_reason: OMITTED_REASONS.includes(marker.reason) ? marker.reason : "unknown",
+      omitted_bytes: count(marker.bytes),
+    };
   }
   const init = messages.find((m) => m?.type === "system" && m?.subtype === "init");
   const result = messages.findLast((m) => m?.type === "result") ?? null;
   const usage = result?.usage ?? {};
-  const modelUsage = result?.modelUsage && typeof result.modelUsage === "object" ? result.modelUsage : {};
+  const modelUsage =
+    result?.modelUsage && typeof result.modelUsage === "object" ? result.modelUsage : {};
   const subtype = asString(result?.subtype);
   return {
     model: asString(init?.model),
@@ -105,7 +133,13 @@ export function transcriptMetrics(messages) {
     cache_read_input_tokens: count(usage.cache_read_input_tokens),
     cache_creation_input_tokens: count(usage.cache_creation_input_tokens),
     total_cost_usd: amount(result?.total_cost_usd),
-    model_usage: result ? Object.fromEntries(Object.keys(modelUsage).sort().map((name) => [name, modelShare(modelUsage[name])])) : null,
+    model_usage: result
+      ? Object.fromEntries(
+          Object.keys(modelUsage)
+            .sort()
+            .map((name) => [name, modelShare(modelUsage[name])]),
+        )
+      : null,
   };
 }
 
@@ -132,10 +166,12 @@ export function withZipFile(tmpDir, prefix, bytes, use) {
   }
 }
 
-export const decodeTranscript = (gz) => JSON.parse(gunzipSync(gz, { maxOutputLength: MAX_PLAIN }).toString("utf8"));
+export const decodeTranscript = (gz) =>
+  JSON.parse(gunzipSync(gz, { maxOutputLength: MAX_PLAIN }).toString("utf8"));
 
 export function transcriptPath({ date, lane, run_id: runId, run_attempt: attempt, job_id: jobId }) {
-  if (!DATE.test(date) || !SEGMENT.test(lane) || !JOB_ID.test(jobId)) throw new Error("bad-input: the row does not name a storable transcript");
+  if (!DATE.test(date) || !SEGMENT.test(lane) || !JOB_ID.test(jobId))
+    throw new Error("bad-input: the row does not name a storable transcript");
   return path.join("transcripts", date, lane, `${runId}-${attempt}-${jobId}.json.gz`);
 }
 
@@ -163,7 +199,9 @@ export function telemetrySpans(text, traceId) {
     }
     const found = spansOf(request);
     spans += found.length;
-    joined += found.filter((span) => typeof span?.traceId === "string" && span.traceId.toLowerCase() === traceId).length;
+    joined += found.filter(
+      (span) => typeof span?.traceId === "string" && span.traceId.toLowerCase() === traceId,
+    ).length;
   }
   return { telemetry_spans: spans, telemetry_joined_spans: joined };
 }
@@ -172,7 +210,10 @@ const completeText = (text) => text.slice(0, text.lastIndexOf("\n") + 1);
 
 function readJsonl(file) {
   if (!existsSync(file)) return [];
-  return completeText(readFileSync(file, "utf8")).split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  return completeText(readFileSync(file, "utf8"))
+    .split("\n")
+    .filter(Boolean)
+    .map((line) => JSON.parse(line));
 }
 
 export const readRows = (sink) => readJsonl(paths(sink).metrics);
@@ -202,7 +243,8 @@ function endsMidLine(file) {
 }
 
 function appendJsonl(file, row) {
-  if (existsSync(file) && endsMidLine(file)) truncateSync(file, Buffer.byteLength(completeText(readFileSync(file, "utf8"))));
+  if (existsSync(file) && endsMidLine(file))
+    truncateSync(file, Buffer.byteLength(completeText(readFileSync(file, "utf8"))));
   writeFileSync(file, `${JSON.stringify(row)}\n`, { flag: "a", mode: 0o600 });
 }
 
@@ -229,7 +271,8 @@ export function readState(sink) {
   }
 }
 
-export const writeState = (sink, state) => writeAtomic(paths(sink).state, `${JSON.stringify(state, null, 2)}\n`);
+export const writeState = (sink, state) =>
+  writeAtomic(paths(sink).state, `${JSON.stringify(state, null, 2)}\n`);
 
 function files(dir) {
   if (!existsSync(dir)) return [];
@@ -257,7 +300,8 @@ function removeEmptyDirs(dir) {
 
 function clearMissingRowRefs(sink, rows) {
   for (const row of rows) {
-    if (row.transcript && !existsSync(path.join(sink, row.transcript))) Object.assign(row, { transcript: null, pruned: row.pruned ?? "missing" });
+    if (row.transcript && !existsSync(path.join(sink, row.transcript)))
+      Object.assign(row, { transcript: null, pruned: row.pruned ?? "missing" });
     if (row.telemetry && !existsSync(path.join(sink, row.telemetry))) row.telemetry = null;
   }
 }
@@ -267,7 +311,13 @@ export function prune(sink, now = Date.now(), { capBytes = CAP_BYTES } = {}) {
   const keptOutcomes = outcomes.filter((o) => now - Date.parse(o.created_at) <= METRICS_DAYS * DAY);
   if (keptOutcomes.length < outcomes.length) writeOutcomes(sink, keptOutcomes);
   const rows = readRows(sink);
-  const byPath = new Map(rows.flatMap((row) => ["transcript", "telemetry"].filter((field) => row[field]).map((field) => [path.join(sink, row[field]), { row, field }])));
+  const byPath = new Map(
+    rows.flatMap((row) =>
+      ["transcript", "telemetry"]
+        .filter((field) => row[field])
+        .map((field) => [path.join(sink, row[field]), { row, field }]),
+    ),
+  );
   const stored = files(paths(sink).transcripts).map((f) => {
     const { row, field } = byPath.get(f.file) ?? {};
     return { ...f, row, field, at: row ? Date.parse(row.created_at) : f.mtimeMs };
@@ -277,7 +327,8 @@ export function prune(sink, now = Date.now(), { capBytes = CAP_BYTES } = {}) {
     rmSync(entry.file, { force: true });
     entry.gone = true;
     removed[reason]++;
-    if (entry.field === "transcript") Object.assign(entry.row, { transcript: null, pruned: reason });
+    if (entry.field === "transcript")
+      Object.assign(entry.row, { transcript: null, pruned: reason });
     else if (entry.field === "telemetry") entry.row.telemetry = null;
   };
   for (const entry of stored) if (now - entry.at > TRANSCRIPT_DAYS * DAY) drop(entry, "age");
@@ -301,12 +352,20 @@ function hasOutcome(row, outcome) {
   return outcome === "error" || (outcome !== "success" && (row.subtype ?? row.outcome) === outcome);
 }
 
-export function query(rows, { lane, model, outcome, class: failureClass, trace, since, until } = {}) {
-  for (const date of [since, until]) if (date !== undefined && !DATE.test(date)) throw new Error("bad-input: --since and --until take YYYY-MM-DD");
+export function query(
+  rows,
+  { lane, model, outcome, class: failureClass, trace, since, until } = {},
+) {
+  for (const date of [since, until])
+    if (date !== undefined && !DATE.test(date))
+      throw new Error("bad-input: --since and --until take YYYY-MM-DD");
   return rows.filter(
     (row) =>
       (lane === undefined || row.lane === lane || `${row.lane}/${row.job_id}` === lane) &&
-      (model === undefined || [row.model, ...(row.models ?? [])].some((m) => typeof m === "string" && m.includes(model))) &&
+      (model === undefined ||
+        [row.model, ...(row.models ?? [])].some(
+          (m) => typeof m === "string" && m.includes(model),
+        )) &&
       (outcome === undefined || hasOutcome(row, outcome)) &&
       (failureClass === undefined || row.failure_class === failureClass) &&
       (trace === undefined || row.trace_id === trace) &&
@@ -324,5 +383,11 @@ export function staleness(state, now = Date.now()) {
   const ageDays = days(state.last_success_at);
   const backlogDays = days(state.resume_cutoff_at);
   const backlogStale = backlogDays !== null && backlogDays > STALE_DAYS;
-  return { last_success_at: state.last_success_at ?? null, age_days: round(ageDays), backlog_age_days: round(backlogDays), backlog_stale: backlogStale, stale: ageDays === null || ageDays > STALE_DAYS || backlogStale };
+  return {
+    last_success_at: state.last_success_at ?? null,
+    age_days: round(ageDays),
+    backlog_age_days: round(backlogDays),
+    backlog_stale: backlogStale,
+    stale: ageDays === null || ageDays > STALE_DAYS || backlogStale,
+  };
 }

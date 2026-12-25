@@ -128,7 +128,11 @@ if ! git archive --format=tar "$BASE_REF" plugins/guardrails | tar -xf - -C "$WO
 fi
 BASE_ROOT="$WORK/base/plugins/guardrails"
 if [[ ! -f "$BASE_ROOT/hooks/hook-stdin.sh" ]]; then
-  if git archive --format=tar "$BASE_REF" lib scripts docs/contracts | tar -xf - -C "$WORK/base" 2>/dev/null &&
+  archive_paths=(lib scripts)
+  if git cat-file -e "$BASE_REF:docs/contracts" 2>/dev/null; then
+    archive_paths+=(docs/contracts)
+  fi
+  if git archive --format=tar "$BASE_REF" "${archive_paths[@]}" | tar -xf - -C "$WORK/base" 2>/dev/null &&
     [[ -f "$WORK/base/scripts/assemble-plugins.sh" ]] && plugin_bundle_manifests::exists "$WORK/base"; then
     bash "$WORK/base/scripts/assemble-plugins.sh" --plugin guardrails --out-dir .dist --root "$WORK/base" >/dev/null || exit 2
     BASE_ROOT="$WORK/base/.dist/plugins/guardrails"

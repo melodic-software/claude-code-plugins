@@ -10,9 +10,9 @@ offer to persist the answer; the headless path never waits on one.
 
 **Lane-editable config and the four sandbox conditions.** Every local lane reads some config at run
 time that the lane's own process could edit (audited in #7680). work-loop and attend-queue read
-the tracker binding (`docs/conventions/work-items.yaml`'s `tracker` mapping) from the checkout, including the role labels that
-admission matches on. The triage step they run reads `docs/conventions/work-items.yaml` and
-`docs/conventions/pr-pipeline.yaml` from the working tree when no `--config-ref` is given, and
+the tracker binding (`config/work-items.yaml`'s `tracker` mapping, or legacy `docs/conventions/work-items.yaml`) from the checkout, including the role labels that
+admission matches on. The triage step they run reads `config/work-items.yaml` and
+`config/pr-pipeline.yaml` (or legacy `docs/conventions/`) from the working tree when no `--config-ref` is given, and
 both lanes read that `work-items.yaml` for `ai_disclaimer` the same way. The
 babysit loop reads its `babysit_loop_*` keys from the `source-control` config's user-global,
 team and local layers, and reads the team layer from the working tree when the checkout is the

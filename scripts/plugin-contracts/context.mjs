@@ -38,7 +38,10 @@ export function afterFrontmatter(content) {
 export function disablesModelInvocation(frontmatter) {
   const raw = frontmatter.match(/^disable-model-invocation:(.*)$/m)?.[1];
   if (raw === undefined) return false;
-  const value = raw.replace(/\s+#.*$/, "").trim().toLowerCase();
+  const value = raw
+    .replace(/\s+#.*$/, "")
+    .trim()
+    .toLowerCase();
   return ["true", "yes", "on", "1"].includes(value);
 }
 
@@ -54,7 +57,8 @@ export function frontmatterScalar(frontmatter, key) {
     if (line !== "" && !/^\s/.test(line)) break;
     rest.push(line.trim());
   }
-  if (/^[|>](?:[1-9][+-]?|[+-][1-9]?)?$/.test(head)) return rest.join(head[0] === ">" ? " " : "\n").trim();
+  if (/^[|>](?:[1-9][+-]?|[+-][1-9]?)?$/.test(head))
+    return rest.join(head[0] === ">" ? " " : "\n").trim();
   const value = [head, ...rest].filter(Boolean).join(" ");
   if (/^".*"$/.test(value)) return JSON.parse(value);
   if (/^'.*'$/.test(value)) return value.slice(1, -1).replace(/''/g, "'");

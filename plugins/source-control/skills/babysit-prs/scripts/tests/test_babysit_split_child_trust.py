@@ -201,8 +201,11 @@ class FakeGitHub:
             for a in args
         ):
             return self.ok(args, self.actors)
-        team = f"repos/{REPO}/contents/{ve.merge_policy.repo_config.YAML_CONFIG_PATH}?"
-        if any(a.startswith(team) for a in args):
+        if any(
+            a.startswith(f"repos/{REPO}/contents/{p}?")
+            for p in ve.merge_policy.repo_config.YAML_CONFIG_PATHS
+            for a in args
+        ):
             return self.failed(args)
         raise AssertionError(f"unexpected gh call: {args}")
 
@@ -250,7 +253,7 @@ class TheSharedVectorsHold(unittest.TestCase):
                 fake = FakeGitHub(
                     data["humans"], app_id, graphql_issue(case, data["parents"])
                 )
-                identity = LANES_LOGIN if app_id is not None else None
+                identity = None if app_id is None else LANES_LOGIN
                 trusted = judge(fake, linked(case["child"]), identity)
                 self.assertIs(
                     trusted, case["expect"]["trusted"], case["expect"]["reason"]

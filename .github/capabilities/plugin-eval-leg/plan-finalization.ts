@@ -1,11 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import {
-  type EvalLegOptions,
-  readLegOptions,
-  writeGithubOutputs,
-} from "./shared.ts";
+import { type EvalLegOptions, readLegOptions, writeGithubOutputs } from "./shared.ts";
 
 export interface PlanFinalizationEnv {
   readonly MODE?: string | undefined;
@@ -40,9 +36,7 @@ export function buildFinalizationPlan(
   const isDispatch = eventName === "workflow_dispatch";
   const isWorkflowRun = eventName === "workflow_run";
   const suiteNotHandedOff =
-    mode === "suite" &&
-    env.STAGE_GO === "true" &&
-    env.JUDGE_HANDOFF !== "true";
+    mode === "suite" && env.STAGE_GO === "true" && env.JUDGE_HANDOFF !== "true";
   const suiteDispatchReady = suiteNotHandedOff && isDispatch;
 
   return {
@@ -61,9 +55,7 @@ export function buildFinalizationPlan(
   };
 }
 
-export function runPlanFinalization(
-  env: PlanFinalizationEnv = process.env,
-): FinalizationPlan {
+export function runPlanFinalization(env: PlanFinalizationEnv = process.env): FinalizationPlan {
   const options = readLegOptions(env.RUNNER_TEMP);
   const plan = buildFinalizationPlan(env, options);
   writeGithubOutputs(
