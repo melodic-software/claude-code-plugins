@@ -30,7 +30,8 @@ tar_extracts() {
 }
 
 archive_cd_track() {
-  local d="$1"
+  local d="$1" p c
+  local -a cur=() resolved=()
   if [[ "$d" == *'$'* ]]; then
     if [[ "$TOOL_NAME" != PowerShell ]] && source_scope; then
       cd_track_var "$d"
@@ -39,6 +40,20 @@ archive_cd_track() {
     fi
   else
     cd_track "$d"
+  fi
+  if [[ "$CD_PREFIX" == /* && "$CD_PREFIX" != *[\$\`]* && -d "$CD_PREFIX" ]]; then
+    p=$(CDPATH='' cd -P -- "$CD_PREFIX" 2>/dev/null && pwd -P) && [[ -n "$p" ]] && CD_PREFIX="$p"
+  elif [[ "$CD_PREFIX" == $'\x02'* ]] && source_scope; then
+    cd_candidates_to cur
+    for c in ${cur[@]+"${cur[@]}"}; do
+      if [[ "$c" == /* && "$c" != *"$BNV_UNKNOWN_PART"* && -d "$c" ]] &&
+        p=$(CDPATH='' cd -P -- "$c" 2>/dev/null && pwd -P) && [[ -n "$p" ]]; then
+        resolved+=("$p")
+      else
+        resolved+=("$c")
+      fi
+    done
+    cd_set_candidates ${resolved[@]+"${resolved[@]}"}
   fi
 }
 

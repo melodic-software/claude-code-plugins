@@ -426,9 +426,9 @@ path_kind_to() {
     return 0
   fi
   if ! cd_resolve_to p "$p"; then
-    if [[ "$lc" =~ (^|/)\.git/hooks(/|$) || "$lc" =~ (^|/)\.(githooks|husky)(/|$) || "$lc" =~ (^|/)hooks(/|$) || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
+    if [[ "$lc" =~ (^|/)(hooks|\.githooks|\.husky)(/|$) || "$HOOK_EVENTS" == *" ${lc##*/} "* ]]; then
       _pk=hooks
-    elif [[ "$lc" =~ (^|/)\.git/(worktrees/[^/]+/)?config(\.worktree)?$ || "$lc" =~ (^|/)\.?gitconfig$ || "$lc" =~ (^|/)\.config/git/config$ || "$lc" =~ (^|/)config(\.worktree)?$ ]]; then
+    elif [[ "$lc" =~ (^|/)config(\.worktree)?$ || "$lc" =~ (^|/)\.?gitconfig$ ]]; then
       _pk=config
     fi
     return 0

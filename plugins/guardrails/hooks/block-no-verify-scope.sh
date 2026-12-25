@@ -339,6 +339,10 @@ cd_resolve_cand_to() {
     return 1
   fi
   if [[ "$__crc_rel" == *"$BNV_UNKNOWN_PART"* ]]; then
+    if [[ "$__crc_rel" == "$BNV_UNKNOWN_PART"* ]] &&
+      { names_hooks_or_config || [[ "${COMMAND,,}" =~ git[_-](common[_-])?(dir|path) ]]; }; then
+      return 1
+    fi
     local CD_PREFIX="$__crc_base"
     if [[ "$__crc_rel" != /* ]]; then
       [[ "$__crc_base" == /* && "$__crc_base" != *"$BNV_UNKNOWN_PART"* && "$__crc_base" != *[\$\`]* ]] || return 1
@@ -366,15 +370,15 @@ cd_track_multi() {
   local rel="$1" c out
   local -a cur=() next=()
   cd_candidates_to cur
-  ((${#cur[@]})) || {
-    CD_PREFIX="$CD_UNKNOWN"
+  if ((${#cur[@]} == 0)); then
+    if cd_has_git_component "$rel"; then CD_PREFIX="$PWD/.git/hooks"; else CD_PREFIX="$CD_UNKNOWN"; fi
     return 0
-  }
+  fi
   for c in "${cur[@]}"; do
-    cd_resolve_cand_to out "$c" "$rel" || {
-      CD_PREFIX="$CD_UNKNOWN"
+    if ! cd_resolve_cand_to out "$c" "$rel"; then
+      if cd_has_git_component "$rel"; then CD_PREFIX="$PWD/.git/hooks"; else CD_PREFIX="$CD_UNKNOWN"; fi
       return 0
-    }
+    fi
     next+=("$out")
   done
   cd_set_candidates "${next[@]}"
@@ -505,7 +509,10 @@ known_git_path_to() {
   known_targets_to __kg_got "$2" || return 0
   for __kg_v in "${__kg_got[@]}"; do
     [[ -n "$__kg_v" ]] || continue
-    if known_path_to __kg_p "$__kg_v"; then
+    if [[ "$__kg_v" == "$BNV_UNKNOWN_PART"* ]] && names_hooks_or_config &&
+      [[ "$HOOK_EVENTS" == *" ${__kg_v##*/} "* ]]; then
+      __kg_kind=hooks
+    elif known_path_to __kg_p "$__kg_v"; then
       path_kind_to __kg_kind "$__kg_p"
     elif [[ "$__kg_v" == *"$BNV_UNKNOWN_PART"* ]]; then
       continue
@@ -895,6 +902,9 @@ write_known_dirs() {
   for v in "${got[@]}"; do
     if [[ -z "$v" ]]; then
       [[ "$dir" =~ $BNV_VAR_WORD_RE ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || true
+    elif [[ "$v" == "$BNV_UNKNOWN_PART"* ]] && names_hooks_or_config && [[ "$HOOK_EVENTS" == *" ${v##*/} "* ]]; then
+      block "hooks-dir-write" \
+        "BLOCKED: this command writes into $dir, a folder this hook cannot tell from a git hooks directory. $HOOK_INSTALL_FIX"
     elif known_path_to p "$v"; then
       write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
     elif [[ "$v" != *"$BNV_UNKNOWN_PART"* ]]; then

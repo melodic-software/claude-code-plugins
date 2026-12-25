@@ -42,9 +42,11 @@ ln -s "$TEST_TMPDIR/cycle_bad" "$TEST_TMPDIR/cycle_bad/sub/loop"
 ln -s "$REPO/.git" "$TEST_TMPDIR/cycle_bad/sub/gitlink"
 ln -s "$TEST_TMPDIR/plain/file.txt" "$TEST_TMPDIR/filelink_ok/sub/latest.log"
 ln -s "$REPO/.git/config" "$TEST_TMPDIR/filelink_bad/sub/cfg.log"
-mkdir -p "$TEST_TMPDIR/relsrc" "$TEST_TMPDIR/other"
+mkdir -p "$TEST_TMPDIR/relsrc" "$TEST_TMPDIR/other" "$TEST_TMPDIR/actual/start" "$REPO/sub"
 ln -s ../plain "$TEST_TMPDIR/relsrc/link"
 git init -q --bare "$TEST_TMPDIR/other/plain"
+git init -q --bare "$TEST_TMPDIR/actual/out"
+ln -s "$TEST_TMPDIR/actual/start" "$TEST_TMPDIR/stage/link"
 
 cases() {
   local want="$1" line
@@ -464,6 +466,10 @@ export TMPDIR=$PWD/.git; bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
 TMPDIR=$PWD/.git; bash -c 'cp evil $TMPDIR/hooks/pre-commit'
 bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'; TMPDIR=$PWD/.git bash -c 'T=$(mktemp -d); tar xf a.tar -C "$T"'
 d=@T@/new; mkdir "$d"; command -- cp -l .git/config "$d/config"; printf '\n# changed\n' | tee -a "$d/config"
+d=@T@/stage/link; tar xf a.tar -C "$d" -C ../out
+tar xf a.tar -C @T@/stage/link -C ../out
+d=$(git rev-parse --git-path hooks); cp evil $d/pre-commit
+d=$(git rev-parse --git-path hooks); echo x > $d/pre-commit
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
@@ -676,6 +682,8 @@ expect "scope (2): symlink to .git/config inside scratch under unknown component
   --command "d=$TEST_TMPDIR/filelink_bad/\$X; tar xf a.tar -C \"\$d\""
 expect "scope (2): HOME with a space does not recurse in write_known_dirs" 2 --chdir "$REPO" \
   --command 'tar xf a.tar -C "$HOME/new"; cp evil .git/hooks/pre-commit' -- "HOME=$TEST_TMPDIR/a b"
+expect "scope (2): git-dir cd then cd hooks from a repo subfolder" 2 --chdir "$REPO/sub" \
+  --command 'd=$(git rev-parse --git-dir); cd "$d"; cd hooks; cp /tmp/e/* .'
 guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
 assert_contains "scope: the refusal shows how to stop on an empty variable" "$GUARD_ERR" '${NAME:?}'
 expect "scope: TMPDIR with a space splits an unquoted mktemp folder (blocked)" 2 --chdir "$REPO" \
