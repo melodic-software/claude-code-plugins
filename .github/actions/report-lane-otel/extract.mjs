@@ -8,7 +8,14 @@ import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 const MODEL_PATTERN = /^[\w.:@[\]-]{1,100}$/u;
 const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
 const SAFE_CREDENTIAL_PATTERN = /^[A-Z][A-Z0-9_]{0,99}$/u;
-const SECRET_VALUE_PREFIXES = [/^sk-/iu, /^gh[pousr]_/u, /^github_pat_/u, /^AIza/u, /^xox[baprs]-/u, /^eyJ/u];
+const SECRET_VALUE_PREFIXES = [
+  /^sk-/iu,
+  /^gh[pousr]_/u,
+  /^github_pat_/u,
+  /^AIza/u,
+  /^xox[baprs]-/u,
+  /^eyJ/u,
+];
 const MAX_MODELS = 8;
 const ERROR_TYPE_ALLOWLIST = [
   ["authentication_error", "auth"],
@@ -140,14 +147,21 @@ function uniqueModels(names) {
 
 function collectModels(messages, lastResult) {
   const modelUsage = lastResult?.modelUsage;
-  const used = modelUsage && typeof modelUsage === "object" && !Array.isArray(modelUsage) ? Object.keys(modelUsage) : [];
-  const inits = messages.filter((msg) => msg?.type === "system" && msg.subtype === "init" && typeof msg.model === "string");
+  const used =
+    modelUsage && typeof modelUsage === "object" && !Array.isArray(modelUsage)
+      ? Object.keys(modelUsage)
+      : [];
+  const inits = messages.filter(
+    (msg) => msg?.type === "system" && msg.subtype === "init" && typeof msg.model === "string",
+  );
   return uniqueModels([...used, ...inits.map((msg) => msg.model)]);
 }
 
 function pickStopReason(lastResult, lastAssistant) {
   const subtype =
-    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success" ? lastResult.subtype : "";
+    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success"
+      ? lastResult.subtype
+      : "";
   for (const candidate of [lastResult?.stop_reason, lastAssistant?.message?.stop_reason, subtype]) {
     const clean = sanitizeToken(candidate);
     if (clean) return clean;
@@ -244,7 +258,9 @@ function resolveOptionsEnv(rawEnv) {
 }
 
 function sanitizeBoolString(raw) {
-  const trimmed = String(raw ?? "").trim().toLowerCase();
+  const trimmed = String(raw ?? "")
+    .trim()
+    .toLowerCase();
   return trimmed === "true" || trimmed === "false" ? trimmed : "";
 }
 
@@ -259,9 +275,13 @@ export function extractTelemetryMeta(rawEnv) {
   const rawAttempt = Number.parseInt(String(env.RUN_ATTEMPT ?? "1"), 10);
   const runAttempt = Number.isInteger(rawAttempt) && rawAttempt > 0 ? String(rawAttempt) : "1";
 
-  const rawOutcome = String(env.OUTCOME ?? "failure").trim().toLowerCase();
+  const rawOutcome = String(env.OUTCOME ?? "failure")
+    .trim()
+    .toLowerCase();
   const taskResult =
-    rawOutcome === "success" || rawOutcome === "skipped" || rawOutcome === "cancelled" ? rawOutcome : "failure";
+    rawOutcome === "success" || rawOutcome === "skipped" || rawOutcome === "cancelled"
+      ? rawOutcome
+      : "failure";
 
   const failureClass = resolveFailureClass(env, execution, taskResult);
 

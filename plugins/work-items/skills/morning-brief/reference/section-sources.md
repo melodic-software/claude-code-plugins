@@ -3,8 +3,8 @@
 ## Degraded sections
 
 - **Cost section:** failed sub-reads print `UNREADABLE` with fix alongside working lines (exit `6`; exit `5` only if every line failed). `ALERT` never fails exit code. Capped reads print `PARTIAL`.
-- **List caps & empty-search guard:** capped lists print `PARTIAL` (`N+` for queues, `--stuck-limit` cap on stuck, search caps). Zero-count queue/stuck searches are cross-checked against REST listing; nonzero/failed REST prints `count unavailable` on a `PARTIAL` line. A zero open agent-decided search is confirmed the same way; unconfirmed prints `PARTIAL` and keeps the bookmark.
-- **Cloud proxy REST fallback:** on GraphQL 403 ([GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)), sections 1–4 fall back to REST (`review=n/a`, up to `--pr-limit` default 50, retrying null `mergeable` per [REST pulls](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request)); Stranded findings, Stuck, Agent-decided, and Owner touches print `UNREADABLE`.
+- **List caps & empty-search guard:** capped lists print `PARTIAL` (`N+` for queues, `--stuck-limit` cap on stuck, search caps). Zero-count queue/stuck searches are cross-checked against REST listing; nonzero/failed REST prints `count unavailable` on a `PARTIAL` line.
+- **Cloud proxy REST fallback:** on GraphQL 403 ([GitHub proxy](https://code.claude.com/docs/en/cloud-environments#github-proxy)), sections 1–4 fall back to REST (`review=n/a`, up to `--pr-limit` default 50, retrying null `mergeable` per [REST pulls](https://docs.github.com/en/rest/pulls/pulls#get-a-pull-request)); Stranded findings, Stuck, and Owner touches print `UNREADABLE`.
 - **Clean PR verification:** compares each clean PR against base tip up to `--pr-limit` ([compare](https://docs.github.com/en/rest/commits/commits#compare-two-commits); [test merge commit changelog](https://github.blog/changelog/2026-02-19-changes-to-test-merge-commit-generation-for-pull-requests)); PRs that are behind base, whose comparison failed, or that fell past the cap print `UNVERIFIED` (plus `PARTIAL` if capped).
 - **Lanes day-slicing:** re-reads per UTC day when the week's search returns fewer runs than its `total_count` ([workflow runs](https://docs.github.com/en/rest/actions/workflow-runs?apiVersion=2022-11-28#list-workflow-runs-for-a-workflow)).
 
@@ -25,7 +25,6 @@ If native GitHub Issue Statuses (`GET /repos/{owner}/{repo}/planning-statuses`) 
 | Lane telemetry | Loop-lane telemetry issue comments | Per-lane `last-cycle` age (`STALE` past `--stale-hours`, default 6) and `flags:`, with `(comment by <login>)`. Logins print as each source returns them, so one App can read differently over REST and GraphQL |
 | Stranded findings | Merged PRs with unresolved review threads **created after merge** | One line per PR at worst severity + count, since older of `--stranded-days` (default 3) and bookmark |
 | Landed | Merged PRs since local `landed_at` (first run: 1 day) | Count + `--landed-sample` (default 3) evenly spaced links ("Read these"); advances `landed_at` only on complete read; `UNREADABLE` on REST |
-| Agent-decided | `agent-decided` issues since local `agent_decided_at` | Links newest `**Agent decision recorded.**` comment by lane identity; notes owner `**Decision recorded.**` returns issue to triage; `UNREADABLE` on REST |
 | Lanes | Last 7 days of lane workflow runs + job annotations (`--lane-read-limit`, default 200) | Runs, failures by class (rate-limit, max-turns, auth, shell-failed, review-unposted, other), limit stops, restarts, max/p90 turns (`CHECK` at ≥80% cap), `KEY:` alerts (`auth`/`credit-stop`), `SPEND:` API-key daily estimates ([Manage costs](https://code.claude.com/docs/en/costs#track-your-costs)), and model-usage table (`RECOMMENDED` past `--max-turns-hits`). Leaves `handoff: true` legs out of the lane rows and the model table; `KEY:`/`SPEND:` still count them |
 | Owner touches | Last `--touch-days` (default 2) UTC days via GraphQL | Operator approvals/merges/lifts, hold waits, untouched-PR share (bots/lane-identity excluded; merge is not a touch), trusted `work-items:escalation` breakdown by lane/kind/reason, top 10 items; `UNREADABLE` on REST |
 | Cost | GitHub org billing/budgets/collaborators/workflows + Azure budgets/Defender/Log Analytics/Advisor | `OK`/`ALERT`/`INFO`/`UNREADABLE` per check (nonzero net spend, Actions usage ≥ `--usage-alert-percent` default 50% (usage lines are `INFO` when included minutes/storage are unset), GitHub budgets above 0 or not stopping at their limit, non-admin collaborators, `pull_request_target`/`workflow_run` `_CLAUDE_`/inherited secrets, Azure budget/anomaly/expiry/log-cap/Defender spend/write alerts). Fixture runs stay offline unless `--org`/`--subscription` passed |
@@ -53,11 +52,6 @@ labeled event. Read both live:
 
 - **Pointer**: <https://docs.github.com/en/graphql/reference/search#query-search> and
   <https://docs.github.com/en/graphql/reference/issues#object-labeledevent>.
-
-The Agent-decided section reads the same two facts, and its closed-issue search uses the `closed:`
-qualifier with a time and a UTC offset. Read the qualifier live:
-
-- **Pointer**: <https://docs.github.com/en/search-github/searching-on-github/searching-issues-and-pull-requests#search-by-when-an-issue-or-pull-request-was-closed>.
 
 The Lanes section parses text two components write: the lane-outcome record the repo's lanes
 emit, and the action's turn-cap annotation. When a row's classes or turns look wrong, read the

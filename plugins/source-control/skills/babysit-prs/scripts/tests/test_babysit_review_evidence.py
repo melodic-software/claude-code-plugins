@@ -20,10 +20,9 @@ import babysit_review_evidence as ev
 import diff_risk as risk
 
 FLOOR_ROWS = policy.floor_paths_in(
-    (
-        pathlib.Path(__file__).resolve().parents[6]
-        / "docs/conventions/pr-pipeline.yaml"
-    ).read_text(encoding="utf-8")
+    (pathlib.Path(__file__).resolve().parents[6] / "config/pr-pipeline.yaml").read_text(
+        encoding="utf-8"
+    )
 )
 FLOOR = risk.floor_for(FLOOR_ROWS)
 
@@ -178,7 +177,7 @@ def run(
     spec = _RunSpec(**kwargs)
     attempts = spec.attempts
     if attempts is None:
-        annotations = [record(lane, sha, tail)] if tail is not None else []
+        annotations = [] if tail is None else [record(lane, sha, tail)]
         attempts = [attempt(lane, sha, 1, annotations)]
     run_id = next(_ids)
     latest = attempts[-1]
@@ -401,7 +400,7 @@ class Base(unittest.TestCase):
                 ev.BindRequest(
                     runs=runs,
                     comments=both_markers() if comments is None else comments,
-                    threads=list(threads) if threads is not None else None,
+                    threads=None if threads is None else list(threads),
                     **request,
                 )
             )
@@ -593,8 +592,8 @@ class LaneSourceTests(Base):
             "docs/standards/simpler-code.md",
             "docs/review/README.md",
             "docs/review/cost-claims.md",
-            "docs/contracts/instruction-exception-register/README.md",
-            "docs/contracts/untrusted-content/README.md",
+            "lib/references/instruction-exception-register.md",
+            "lib/references/untrusted-content.md",
             ".claude-lane/pr-context.md",
             ".github/workflows/other.yml",
             ".github/workflows/pr-review-hosted.yml.bak",
@@ -651,7 +650,7 @@ class LaneSourceTests(Base):
             ".github/actions/check-kill-switch/action.yml",
             ".github/scripts/pr-unblock/feedback-dispatch.mjs",
             ".github/scripts/x.mjs",
-            "docs/conventions/pr-pipeline.yaml",
+            "config/pr-pipeline.yaml",
         ):
             with self.subTest(path):
                 result = self.bound(path)

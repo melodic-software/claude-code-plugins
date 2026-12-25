@@ -41,7 +41,10 @@ const json = (...parts) => readFileSync(path.join(root, ...parts), "utf8");
 
 describe("frame CLIs read the lesson directory", () => {
   beforeEach(() => {
-    writeFileSync(path.join(root, "course.json"), JSON.stringify(makeCourse({ hasScreenshots: true })));
+    writeFileSync(
+      path.join(root, "course.json"),
+      JSON.stringify(makeCourse({ hasScreenshots: true })),
+    );
     mkdirSync(path.join(root, LESSON_DIR, "screenshots", "scene-01"), { recursive: true });
   });
 
@@ -80,7 +83,9 @@ describe("frame CLIs read the lesson directory", () => {
         transcriptContext: "Hello",
       },
     ];
-    expect(json(LESSON_DIR, "screenshots", "manifest.json")).toBe(JSON.stringify(manifest, null, 2));
+    expect(json(LESSON_DIR, "screenshots", "manifest.json")).toBe(
+      JSON.stringify(manifest, null, 2),
+    );
   });
 });
 
@@ -128,7 +133,9 @@ describe("runLessonExtraction", () => {
         detectResources: result({ hasDownload: false, hasVideo: true }),
         extractTranscript: result("[0:00] Hello"),
         extractHlsUrl: result("https://cdn.example/master.m3u8"),
-        extractResources: result({ downloads: [{ label: "a.zip", href: "https://x.example/a.zip" }] }),
+        extractResources: result({
+          downloads: [{ label: "a.zip", href: "https://x.example/a.zip" }],
+        }),
       },
       course,
       courseJson: path.join(root, "course.json"),
@@ -141,7 +148,11 @@ describe("runLessonExtraction", () => {
       log: { info: quiet, warn: quiet, logResult: quiet },
       modulesDir: path.join(root, "modules"),
       navigateWithFallback: async () => true,
-      page: { goto: async () => {}, waitForLoadState: async () => {}, waitForTimeout: async () => {} },
+      page: {
+        goto: async () => {},
+        waitForLoadState: async () => {},
+        waitForTimeout: async () => {},
+      },
       platformCfg: {},
       skipTitles: new Set(),
       stats,
@@ -157,7 +168,12 @@ describe("runLessonExtraction", () => {
     const resources = { downloads: [{ label: "a.zip", href: "https://x.example/a.zip" }] };
     expect(json(LESSON_DIR, "resources.json")).toBe(JSON.stringify(resources, null, 2));
     expect(frameCalls).toEqual([
-      ["https://cdn.example/master.m3u8", path.join(root, LESSON_DIR, "screenshots", "scene-01"), "", {}],
+      [
+        "https://cdn.example/master.m3u8",
+        path.join(root, LESSON_DIR, "screenshots", "scene-01"),
+        "",
+        {},
+      ],
     ]);
     expect(stats.framesExtracted).toBe(3);
     expect(course.modules[0].lessons[0].hasScreenshots).toBe(true);

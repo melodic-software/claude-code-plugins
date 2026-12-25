@@ -69,7 +69,12 @@ test("the script warns once and still writes the empty table when the jobs read 
     });
     assert.equal(run.status, 0, name);
     assert.equal(run.stdout, "", name);
-    assert.equal(run.stderr.split("::warning::Could not read this attempt's jobs; no runner tails recorded.\n").length, 2, name);
+    assert.equal(
+      run.stderr.split("::warning::Could not read this attempt's jobs; no runner tails recorded.\n")
+        .length,
+      2,
+      name,
+    );
     assert.equal(readFileSync(summary, "utf8"), formatTailTable([]), name);
   }
 });

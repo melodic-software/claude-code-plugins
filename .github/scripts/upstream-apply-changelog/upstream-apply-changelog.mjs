@@ -21,11 +21,17 @@ export function validMainArtifacts(listing) {
   return (listing?.artifacts ?? []).filter(
     (a) =>
       !a?.expired &&
-      (!a.workflow_run || (a.workflow_run.head_branch === "main" && a.workflow_run.head_repository_id === a.workflow_run.repository_id)),
+      (!a.workflow_run ||
+        (a.workflow_run.head_branch === "main" &&
+          a.workflow_run.head_repository_id === a.workflow_run.repository_id)),
   );
 }
 
-export function circuitBreakerReason({ failedArtifacts, maxTurnsArtifacts, limit = FAILURE_STRIKE_LIMIT }) {
+export function circuitBreakerReason({
+  failedArtifacts,
+  maxTurnsArtifacts,
+  limit = FAILURE_STRIKE_LIMIT,
+}) {
   const maxTurns = validMainArtifacts(maxTurnsArtifacts).length;
   if (maxTurns >= 1) return { tripped: true, reason: "max-turns", strikes: maxTurns };
   const failures = validMainArtifacts(failedArtifacts).length;
@@ -48,13 +54,15 @@ const ISSUE_TYPE = "Task";
 export const WORK_STATUS_FIELD_NAME = "Work status";
 export const DEFAULT_WORK_STATUS = "needs-triage";
 export const OWNER_DECISION_WORK_STATUS = "needs-owner-decision";
-const batchWorkStatus = (rows) => (rows.some((h) => routeOf(h) === "nomination") ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS);
+const batchWorkStatus = (rows) =>
+  rows.some((h) => routeOf(h) === "nomination") ? OWNER_DECISION_WORK_STATUS : DEFAULT_WORK_STATUS;
 const FIELD_API_VERSION = "2026-03-10";
-const keysIn = (body) => [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
+const keysIn = (body) =>
+  [...body.matchAll(/<!-- upstream-apply-changelog key=(\S+) -->/g)].map((m) => m[1]);
 export const NOMINATION_HOLD =
   "Hold: a replace nomination from the upstream-apply-changelog lane. Keeping or replacing a component is decided by a person, " +
   "or a session acting on the owner's recorded direction, so this issue has no agent-ready path. " +
-  "lib/references/seam-phrasing.md, \"Keep or retire an overlapping component\", lists the tests; removing this line lifts the hold.";
+  'lib/references/seam-phrasing.md, "Keep or retire an overlapping component", lists the tests; removing this line lifts the hold.';
 const ROUTE = {
   issue: "Route: an ordinary issue; intake and review decide any hold.",
   nomination: "Route: an owner decision to keep or replace the component, never lane work.",
@@ -104,7 +112,9 @@ const quotePlaceholders = (text) => {
 };
 const quoteLine = (line) => quotePlaceholders(line).replace(/<(?=[!?])/g, "<\\");
 const reasonOf = (h) =>
-  typeof h.reason === "string" && oneLine(h.reason) ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX)) : "none given";
+  typeof h.reason === "string" && oneLine(h.reason)
+    ? quoteLine(oneLine(h.reason).slice(0, REASON_MAX))
+    : "none given";
 const BROKEN = "broken:";
 const brokenLine = (text) => `broken task or environment, reported by the run: ${text}`;
 
@@ -121,7 +131,10 @@ export function brokenReports(warnings) {
   }
   const lines = [...counts].map(([text, n]) => (n > 1 ? `${text} (reported ${n} times)` : text));
   if (lines.length <= BROKEN_MAX) return lines;
-  return [...lines.slice(0, BROKEN_MAX), `and ${lines.length - BROKEN_MAX} more distinct broken reports`];
+  return [
+    ...lines.slice(0, BROKEN_MAX),
+    `and ${lines.length - BROKEN_MAX} more distinct broken reports`,
+  ];
 }
 
 export function routeOf(h) {
@@ -186,7 +199,9 @@ export function batchIssue(release, rows, broken = []) {
     "",
     `Batched tracking issue for ${count(rows.length, "handoff item")} from Claude Code \`v${release}\`.`,
     "",
-    ...(broken.length ? ["### Broken task or environment", "", ...broken.map((b) => `- ${b}`), ""] : []),
+    ...(broken.length
+      ? ["### Broken task or environment", "", ...broken.map((b) => `- ${b}`), ""]
+      : []),
     "## Proposed work",
     "",
   ];
@@ -222,7 +237,8 @@ export function batchIssue(release, rows, broken = []) {
   };
 }
 
-const docsLagLine = (h) => `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${quoteLine(h.title)}`;
+const docsLagLine = (h) =>
+  `docs-lag, not filed (an upstream docs gap): \`${h.key}\` ${quoteLine(h.title)}`;
 
 export const stopIssue = (release, stop) => ({
   title: `Resolve stopped Claude Code v${release} changelog plan (${stop})`,
@@ -272,7 +288,8 @@ export function publishText(plan, release) {
 
 const APP_AUTHOR = `author:app/${LANES_APP_LOGIN.replace(/\[bot\]$/, "")}`;
 const SEARCH_PAGES = 10;
-const ownOpen = (i) => i?.user?.login === LANES_APP_LOGIN && i.state === "open" && typeof i.body === "string";
+const ownOpen = (i) =>
+  i?.user?.login === LANES_APP_LOGIN && i.state === "open" && typeof i.body === "string";
 
 const COMMENT_PAGES = 10;
 
@@ -288,7 +305,8 @@ function recordCommentKeys(batch, number, open) {
 async function commentKeys(api, repo, number, open) {
   for (let page = 1; page <= COMMENT_PAGES; page++) {
     const batch = await api(`/repos/${repo}/issues/${number}/comments?per_page=100&page=${page}`);
-    if (!Array.isArray(batch)) throw new Error(`the comments on #${number} did not come back as a list`);
+    if (!Array.isArray(batch))
+      throw new Error(`the comments on #${number} did not come back as a list`);
     recordCommentKeys(batch, number, open);
     if (batch.length < 100) return;
   }
@@ -296,32 +314,42 @@ async function commentKeys(api, repo, number, open) {
 }
 
 async function legacyCommentKeys(api, repo, release, open) {
-  const q = encodeURIComponent(`repo:${repo} is:issue is:open ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
+  const q = encodeURIComponent(
+    `repo:${repo} is:issue is:open ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`,
+  );
   const items = (await api(`/search/issues?q=${q}&per_page=100`))?.items;
-  if (!Array.isArray(items)) throw new Error("the legacy release-issue search did not come back as a list");
-  for (const i of items.filter(ownOpen)) if (i.body.includes(releaseMarker(release))) await commentKeys(api, repo, i.number, open);
+  if (!Array.isArray(items))
+    throw new Error("the legacy release-issue search did not come back as a list");
+  for (const i of items.filter(ownOpen))
+    if (i.body.includes(releaseMarker(release))) await commentKeys(api, repo, i.number, open);
 }
 
 // Search returns at most 1,000 results (10 pages of 100): https://docs.github.com/en/rest/search/search#about-search
 async function openKeys(api, repo, release) {
-  const q = encodeURIComponent(`repo:${repo} is:issue is:open ${APP_AUTHOR} in:body "upstream-apply-changelog key=changelog:${release}..${release}"`);
+  const q = encodeURIComponent(
+    `repo:${repo} is:issue is:open ${APP_AUTHOR} in:body "upstream-apply-changelog key=changelog:${release}..${release}"`,
+  );
   const open = new Map();
   for (let page = 1; page <= SEARCH_PAGES; page++) {
     const items = (await api(`/search/issues?q=${q}&per_page=100&page=${page}`))?.items;
     if (!Array.isArray(items)) throw new Error("the open-key search did not come back as a list");
-    for (const i of items.filter(ownOpen)) for (const k of keysIn(i.body)) if (!open.has(k)) open.set(k, i.number);
+    for (const i of items.filter(ownOpen))
+      for (const k of keysIn(i.body)) if (!open.has(k)) open.set(k, i.number);
     if (items.length < 100) {
       await legacyCommentKeys(api, repo, release, open);
       return open;
     }
   }
-  throw new Error(`more open issues hold this release's keys than ${SEARCH_PAGES} search pages return`);
+  throw new Error(
+    `more open issues hold this release's keys than ${SEARCH_PAGES} search pages return`,
+  );
 }
 
 // GitHub drops a type the token may not set without an error
 // (https://docs.github.com/en/rest/issues/issues#create-an-issue).
 function checkFiled(filed) {
-  if (filed?.type?.name !== ISSUE_TYPE) console.log(`::warning::#${filed?.number} came back without Issue Type ${ISSUE_TYPE}`);
+  if (filed?.type?.name !== ISSUE_TYPE)
+    console.log(`::warning::#${filed?.number} came back without Issue Type ${ISSUE_TYPE}`);
 }
 
 function fieldIdFromLaneConfig() {
@@ -339,7 +367,10 @@ async function resolveWorkStatusFieldId(api, repo) {
   const owner = String(repo ?? "").split("/")[0];
   if (owner) {
     try {
-      const fields = await api(`/orgs/${owner}/issue-fields`, { allow404: true, apiVersion: FIELD_API_VERSION });
+      const fields = await api(`/orgs/${owner}/issue-fields`, {
+        allow404: true,
+        apiVersion: FIELD_API_VERSION,
+      });
       if (Array.isArray(fields)) {
         const field = fields.find((f) => f?.name === WORK_STATUS_FIELD_NAME);
         if (Number.isInteger(field?.id)) return field.id;
@@ -363,7 +394,10 @@ async function setWorkStatus(api, repo, number, value, fieldId) {
 
 async function ensureWorkStatus(api, repo, number, value, fieldId) {
   if (!Number.isInteger(number) || !Number.isInteger(fieldId)) return false;
-  const rows = await api(`/repos/${repo}/issues/${number}/issue-field-values`, { allow404: true, apiVersion: FIELD_API_VERSION });
+  const rows = await api(`/repos/${repo}/issues/${number}/issue-field-values`, {
+    allow404: true,
+    apiVersion: FIELD_API_VERSION,
+  });
   if (Array.isArray(rows) && rows.some((r) => r?.issue_field_id === fieldId)) return true;
   return setWorkStatus(api, repo, number, value, fieldId);
 }
@@ -371,14 +405,21 @@ async function ensureWorkStatus(api, repo, number, value, fieldId) {
 async function fileIssue({ api, repo, issue, status, getFieldId }) {
   const filed = await api(`/repos/${repo}/issues`, { method: "POST", body: issue });
   checkFiled(filed);
-  return Number.isInteger(filed?.number) ? setWorkStatus(api, repo, filed.number, status, await getFieldId()) : false;
+  return Number.isInteger(filed?.number)
+    ? setWorkStatus(api, repo, filed.number, status, await getFieldId())
+    : false;
 }
 
 async function fileStopNotice(api, repo, release, stop, getFieldId) {
   const marker = releaseMarker(release);
-  const q = encodeURIComponent(`repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`);
+  const q = encodeURIComponent(
+    `repo:${repo} is:issue ${APP_AUTHOR} in:body "upstream-apply-changelog release=${release}"`,
+  );
   const found = await api(`/search/issues?q=${q}&per_page=20`);
-  const issue = (found?.items ?? []).find((i) => i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker));
+  const issue = (found?.items ?? []).find(
+    (i) =>
+      i?.user?.login === LANES_APP_LOGIN && typeof i.body === "string" && i.body.includes(marker),
+  );
   const status = DEFAULT_WORK_STATUS;
   if (issue) {
     if (issue.state === "open" && Number.isInteger(issue.number)) {
@@ -387,7 +428,9 @@ async function fileStopNotice(api, repo, release, stop, getFieldId) {
     return `the stop notice #${issue.number} is already filed`;
   }
   const set = await fileIssue({ api, repo, issue: stopIssue(release, stop), status, getFieldId });
-  return set ? `filed the stop notice (${stop})` : `filed the stop notice (${stop}; work status not set)`;
+  return set
+    ? `filed the stop notice (${stop})`
+    : `filed the stop notice (${stop}; work status not set)`;
 }
 
 const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -413,11 +456,25 @@ function partitionOpenHandoffs(kept, open) {
 
 async function fileBatchIssueIfNeeded({ api, repo, release, toFile, broken, getFieldId }) {
   if (!toFile.length) return "filed 0 handoff issues";
-  const statusSet = await fileIssue({ api, repo, issue: batchIssue(release, toFile, broken), status: batchWorkStatus(toFile), getFieldId });
+  const statusSet = await fileIssue({
+    api,
+    repo,
+    issue: batchIssue(release, toFile, broken),
+    status: batchWorkStatus(toFile),
+    getFieldId,
+  });
   return `filed 1 batched handoff issue (${count(toFile.length, "row")}${statusSet ? "" : "; work status not set"})`;
 }
 
-export async function fileHandoffs({ repo, release, handoffs: planned, stop = null, api, summary = () => {}, broken = [] }) {
+export async function fileHandoffs({
+  repo,
+  release,
+  handoffs: planned,
+  stop = null,
+  api,
+  summary = () => {},
+  broken = [],
+}) {
   if (!planned.length && !stop) return "no handoffs; nothing filed";
   let fieldIdPromise = null;
   const getFieldId = () => (fieldIdPromise ??= resolveWorkStatusFieldId(api, repo));
@@ -445,17 +502,23 @@ function output(name, value) {
 
 const guardedFetch = rateLimitLatch.guard(globalThis.fetch);
 
-export async function api(path, { method = "GET", body, allow404 = false, apiVersion = "2022-11-28" } = {}) {
-  const res = await guardedFetch(`${process.env.GITHUB_API_URL || "https://api.github.com"}${path}`, {
-    method,
-    headers: {
-      authorization: `Bearer ${process.env.GH_TOKEN}`,
-      accept: "application/vnd.github+json",
-      "x-github-api-version": apiVersion,
-      ...(body ? { "content-type": "application/json" } : {}),
+export async function api(
+  path,
+  { method = "GET", body, allow404 = false, apiVersion = "2022-11-28" } = {},
+) {
+  const res = await guardedFetch(
+    `${process.env.GITHUB_API_URL || "https://api.github.com"}${path}`,
+    {
+      method,
+      headers: {
+        authorization: `Bearer ${process.env.GH_TOKEN}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": apiVersion,
+        ...(body ? { "content-type": "application/json" } : {}),
+      },
+      body: body ? JSON.stringify(body) : undefined,
     },
-    body: body ? JSON.stringify(body) : undefined,
-  });
+  );
   if (allow404 && res.status === 404) return null;
   if (!res.ok) throw new Error(`${method} ${path.split("?")[0]} answered ${res.status}`);
   return res.status === 204 ? null : res.json();
@@ -464,15 +527,18 @@ export async function api(path, { method = "GET", body, allow404 = false, apiVer
 export function releasesFromStatus(text) {
   const value = (key) => text.match(new RegExp(`^${key}: (.*)$`, "m"))?.[1]?.trim() ?? "";
   if (value("range") === "up to date") return [];
-  if (!value("cap").startsWith("within budget")) throw new Error(`changelog-status.sh reports cap: ${value("cap") || "missing"}`);
+  if (!value("cap").startsWith("within budget"))
+    throw new Error(`changelog-status.sh reports cap: ${value("cap") || "missing"}`);
   const versions = value("releases").split(/ +/).filter(Boolean);
-  if (!versions.length || !versions.every((v) => RELEASE.test(v))) throw new Error("the status file's releases line is malformed");
+  if (!versions.length || !versions.every((v) => RELEASE.test(v)))
+    throw new Error("the status file's releases line is malformed");
   return versions;
 }
 
 export const SCHEDULE_WINDOW = 10;
 
-export const scheduledCandidates = (text) => releasesFromStatus(text).reverse().slice(0, SCHEDULE_WINDOW);
+export const scheduledCandidates = (text) =>
+  releasesFromStatus(text).reverse().slice(0, SCHEDULE_WINDOW);
 
 export function newestRelease(releases) {
   const versions = releases
@@ -510,11 +576,13 @@ export function keyProblem(key, release) {
   const rest = key.slice(prefix.length);
   const colon = rest.indexOf(":");
   const lens = colon < 0 ? rest : rest.slice(0, colon);
-  if (!/^[a-z-]+$/.test(lens)) return `has a lens that is empty or has characters outside [a-z-] ${size}`;
+  if (!/^[a-z-]+$/.test(lens))
+    return `has a lens that is empty or has characters outside [a-z-] ${size}`;
   const surface = colon < 0 ? "" : rest.slice(colon + 1);
   if (!surface) return `has an empty surface ${size}`;
   if (surface.length > 200) return `has a surface over 200 characters ${size}`;
-  if (!/^[A-Za-z0-9_./-]+$/.test(surface)) return `has a surface with characters outside [A-Za-z0-9_./-] ${size}`;
+  if (!/^[A-Za-z0-9_./-]+$/.test(surface))
+    return `has a surface with characters outside [A-Za-z0-9_./-] ${size}`;
   return KEY.test(key) ? null : `does not match the key grammar ${size}`;
 }
 
@@ -540,8 +608,13 @@ export function validatePlan(plan, { release, baseSha }) {
   if (plan.range !== `${release}..${release}`) fail("range is not this run's release");
   if (plan.base_sha !== baseSha) fail("base_sha is not the commit the run checked out");
   const stopped = status === "stopped";
-  const stop_reason = stopped ? (STOP_REASONS.has(plan.stop_reason) ? plan.stop_reason : fail("stop_reason is not cap-exceeded or range-not-computed")) : null;
-  if (plan.branches !== undefined && !(Array.isArray(plan.branches) && plan.branches.length === 0)) fail("branches is not empty; this lane opens no pull request");
+  const stop_reason = stopped
+    ? STOP_REASONS.has(plan.stop_reason)
+      ? plan.stop_reason
+      : fail("stop_reason is not cap-exceeded or range-not-computed")
+    : null;
+  if (plan.branches !== undefined && !(Array.isArray(plan.branches) && plan.branches.length === 0))
+    fail("branches is not empty; this lane opens no pull request");
   const handoffs = Array.isArray(plan.handoffs) ? plan.handoffs : fail("handoffs is not a list");
   const keys = new Set();
   handoffs.forEach((h, i) => {
@@ -550,14 +623,23 @@ export function validatePlan(plan, { release, baseSha }) {
     if (badKey) fail(`${at}.key ${badKey}`);
     if (keys.has(h.key)) fail(`${at}.key repeats an earlier handoff's key`);
     keys.add(h.key);
-    if (typeof h.title !== "string" || !h.title || h.title.length > 256 || /[\r\n]/.test(h.title)) fail(`${at}.title is bad`);
+    if (typeof h.title !== "string" || !h.title || h.title.length > 256 || /[\r\n]/.test(h.title))
+      fail(`${at}.title is bad`);
     if (typeof h.body !== "string" || h.body.length > 60000) fail(`${at}.body is bad`);
     const sentence = h.required_sentence;
-    if (sentence != null && (typeof sentence !== "string" || sentence.length > SENTENCE_MAX || /[\r\n]/.test(sentence))) {
+    if (
+      sentence != null &&
+      (typeof sentence !== "string" || sentence.length > SENTENCE_MAX || /[\r\n]/.test(sentence))
+    ) {
       fail(`${at}.required_sentence is not one line of at most ${SENTENCE_MAX} characters`);
     }
   });
-  return { status, stop_reason, handoffs: handoffs.map((h) => ({ ...h, body: boundBody(h) })), broken: brokenReports(plan.warnings) };
+  return {
+    status,
+    stop_reason,
+    handoffs: handoffs.map((h) => ({ ...h, body: boundBody(h) })),
+    broken: brokenReports(plan.warnings),
+  };
 }
 
 async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
@@ -567,7 +649,10 @@ async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
   ]);
   const breaker = circuitBreakerReason({ failedArtifacts, maxTurnsArtifacts });
   if (!breaker.tripped) return false;
-  const detail = breaker.reason === "max-turns" ? "hit max-turns (1-strike stop)" : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
+  const detail =
+    breaker.reason === "max-turns"
+      ? "hit max-turns (1-strike stop)"
+      : `failed ${breaker.strikes} times (limit ${FAILURE_STRIKE_LIMIT})`;
   const line = `Claude Code ${candidate} skipped by circuit breaker: ${detail}; run manual workflow_dispatch to override`;
   console.log(`::notice::${line}`);
   appendSummary(`- ${line}`, stepSummary);
@@ -576,7 +661,9 @@ async function isTrippedByCircuitBreaker(repo, candidate, stepSummary) {
 
 async function selectGateCandidate(repo, candidates, { isManual, stepSummary }) {
   for (const candidate of candidates) {
-    const done = await api(`/repos/${repo}/actions/artifacts?per_page=1&name=${doneArtifact(candidate)}`);
+    const done = await api(
+      `/repos/${repo}/actions/artifacts?per_page=1&name=${doneArtifact(candidate)}`,
+    );
     if (alreadyProcessed(done)) {
       console.log(`Claude Code ${candidate} was already processed`);
       continue;
@@ -590,9 +677,15 @@ async function selectGateCandidate(repo, candidates, { isManual, stepSummary }) 
 async function gate(env) {
   const repo = env.GITHUB_REPOSITORY;
   const isManual = env.EVENT_NAME === "workflow_dispatch";
-  if (isManual && !RELEASE.test(env.RELEASE_INPUT ?? "")) throw new Error("the release input is not one MAJOR.MINOR.PATCH");
-  const candidates = isManual ? [env.RELEASE_INPUT] : scheduledCandidates(readFileSync(env.STATUS_FILE, "utf8"));
-  const release = await selectGateCandidate(repo, candidates, { isManual, stepSummary: env.GITHUB_STEP_SUMMARY });
+  if (isManual && !RELEASE.test(env.RELEASE_INPUT ?? ""))
+    throw new Error("the release input is not one MAJOR.MINOR.PATCH");
+  const candidates = isManual
+    ? [env.RELEASE_INPUT]
+    : scheduledCandidates(readFileSync(env.STATUS_FILE, "utf8"));
+  const release = await selectGateCandidate(repo, candidates, {
+    isManual,
+    stepSummary: env.GITHUB_STEP_SUMMARY,
+  });
   if (!release) {
     console.log("no unprocessed Claude Code release; nothing to do");
     output("proceed", "false");
@@ -600,11 +693,16 @@ async function gate(env) {
   }
   output("release", release);
   const cap = Number(env.DAILY_CAP);
-  if (!Number.isInteger(cap) || cap < 1) throw new Error("the per-day cap is not a positive whole number");
-  const recent = await api(`/repos/${repo}/actions/artifacts?per_page=100&name=${STARTED_ARTIFACT}`);
+  if (!Number.isInteger(cap) || cap < 1)
+    throw new Error("the per-day cap is not a positive whole number");
+  const recent = await api(
+    `/repos/${repo}/actions/artifacts?per_page=100&name=${STARTED_ARTIFACT}`,
+  );
   const started = startedInWindow(recent?.artifacts ?? [], Date.now());
   if (started >= cap) {
-    console.log(`::notice::upstream-apply-changelog started ${started} runs in the last 24 hours, at its cap of ${cap}; Claude Code ${release} waits`);
+    console.log(
+      `::notice::upstream-apply-changelog started ${started} runs in the last 24 hours, at its cap of ${cap}; Claude Code ${release} waits`,
+    );
     output("proceed", "false");
     return;
   }
@@ -627,11 +725,23 @@ async function publish(env) {
     summary(brokenLine(text));
   }
   if (!marksDone(plan.stop_reason)) {
-    console.log(`::notice::the plan for Claude Code v${release} stopped (${plan.stop_reason}); nothing filed, and the next run takes it again`);
+    console.log(
+      `::notice::the plan for Claude Code v${release} stopped (${plan.stop_reason}); nothing filed, and the next run takes it again`,
+    );
     output("done", "false");
     return;
   }
-  console.log(await fileHandoffs({ repo, release, handoffs: plan.handoffs, stop: plan.stop_reason, api, summary, broken: plan.broken }));
+  console.log(
+    await fileHandoffs({
+      repo,
+      release,
+      handoffs: plan.handoffs,
+      stop: plan.stop_reason,
+      api,
+      summary,
+      broken: plan.broken,
+    }),
+  );
   output("done", "true");
 }
 

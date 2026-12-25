@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -16,7 +17,7 @@ assert_contains() {
   if [[ "$2" == *"$3"* ]]; then ok "$1"; else bad "$1" "expected [$3] in [$2]"; fi
 }
 assert_not_contains() {
-  if [[ "$2" != *"$3"* ]]; then ok "$1"; else bad "$1" "unexpected [$3] in [$2]"; fi
+  if [[ "$2" == *"$3"* ]]; then bad "$1" "unexpected [$3] in [$2]"; else ok "$1"; fi
 }
 
 out=$(bash "$SCRIPT" --help 2>&1)

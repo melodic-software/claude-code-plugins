@@ -3,9 +3,9 @@
 1. Group ledger rows by suspected missing instruction. The gate: **at least two rows, same
    underlying cause.** One-off failures do not reopen a standing line; retry the task first.
    The grammar is shared with the Deletion watch: a row is one ledger line, rows that share an
-   underlying cause count as one, and the commit that acts cites the rows. The watch defines no second
-   grammar, only its own threshold: one attributed row after aggregation ends a watch, where restoring
-   here takes two. That asymmetry is this skill's rule, not the spec's: restoring is cheap and
+   underlying cause form one group, and the commit that acts cites the rows. The watch defines no second
+   grammar, only its own threshold: one attributed group ends a watch, where restoring
+   here takes two rows in one group. That asymmetry is this skill's rule, not the spec's: restoring is cheap and
    reversible, and the removal is the risky act.
 
    **Ledger grouping.** No script parses `stumbles.md` (`instruction-files.sh` handles instruction
@@ -37,7 +37,7 @@
    restore it, or restore it and open a Deletion watch or run an eval of the governed behavior: only
    one of those makes its removal permanent.
    A rule matching a protected class in the [instruction exception
-   register](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/instruction-exception-register/README.md)
+   register](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/instruction-exception-register.md)
    is restored regardless of whether the ledger logged a stumble against it. The strip itself
    is fine: it is reversible and branch-local, which is why the experiment may run over a protected
    rail at all. What the register forbids is leaving one deleted on the evidence of silence. A rail

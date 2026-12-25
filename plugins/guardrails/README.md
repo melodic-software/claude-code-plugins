@@ -1680,7 +1680,7 @@ non-literal cd) is left alone. That is a measured decision
 that still holds an expansion (`rm -rf "$X/build"`) fired on 900 of 5,926 delete-shaped commands in
 one operator's recorded corpus, and in at least 145 of them the target, with the value the command
 assigned substituted, was inside an allowed root. A blocking check ships with zero false positives
-([enforcement ladder](../../docs/contracts/enforcement-ladder/README.md)),
+([enforcement ladder](../../lib/references/enforcement-ladder.md)),
 so the guard does not refuse it. The suite replays every decision case of the retired user-level
 destructive-removal engine; where a row's expected exit differs from the engine verdict its label
 names, the difference is deliberate. A protected tree is refused ahead of
@@ -1804,7 +1804,7 @@ marketplace you installed this plugin from:
 
 - **In a session or headless:** [`/plugin` in a session](https://code.claude.com/docs/en/plugins/cli-reference#plugin-in-a-session) or
   [`claude plugin configure`](https://code.claude.com/docs/en/plugins/cli-reference#plugin-configure). The configure command is the preferred
-  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/plugin-reconfiguration/README.md), which records its limits.
+  headless route in the [plugin-reconfiguration convention](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/plugin-reconfiguration.md), which records its limits.
 - **By hand:** under [`pluginConfigs`](https://code.claude.com/docs/en/settings-reference#pluginconfigs) in your **user** settings.
 
 Do **not** uninstall the plugin to reconfigure it: see [What an uninstall deletes and keeps](https://code.claude.com/docs/en/plugins/cli-reference#what-an-uninstall-deletes-and-keeps).

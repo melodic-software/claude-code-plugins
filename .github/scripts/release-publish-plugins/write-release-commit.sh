@@ -10,7 +10,12 @@ refs="repos/$GITHUB_REPOSITORY/git/refs"
 stage=release/plugins-next
 gh api -X DELETE "$refs/heads/$stage" --silent 2>/dev/null || true
 gh api -X POST "$refs" -f ref="refs/heads/$stage" -f sha="$MAIN_SHA" --silent
-stage_paths=(plugins docs/contracts docs/conventions .changes)
+stage_paths=(plugins .changes)
+for optional_dir in docs/contracts docs/conventions; do
+  if [[ -d "$optional_dir" ]] || [[ -n "$(git ls-files -- "$optional_dir")" ]]; then
+    stage_paths+=("$optional_dir")
+  fi
+done
 if [[ -f .claude-plugin/marketplace.json ]]; then
   stage_paths+=(.claude-plugin/marketplace.json)
 fi

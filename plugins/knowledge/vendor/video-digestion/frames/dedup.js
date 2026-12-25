@@ -29,7 +29,10 @@ export function computeDHashFromGray9x8(buffer) {
   return hex;
 }
 
-function readFfmpegGray9x8(filePath, { ffmpegBin = "ffmpeg", timeoutMs = DEFAULT_FFMPEG_TIMEOUT_MS } = {}) {
+function readFfmpegGray9x8(
+  filePath,
+  { ffmpegBin = "ffmpeg", timeoutMs = DEFAULT_FFMPEG_TIMEOUT_MS } = {},
+) {
   const input = resolveSpawnInputPath(filePath);
   const args = [
     "-v",
@@ -110,11 +113,7 @@ export function isIntervalFrame(fileName) {
   return basename(fileName).startsWith("interval_");
 }
 
-const TIME_FIELDS = [
-  "timestampSource",
-  "timestampMethod",
-  "timestampErrorSec",
-];
+const TIME_FIELDS = ["timestampSource", "timestampMethod", "timestampErrorSec"];
 
 export function toFrameCandidate(input) {
   const source = typeof input === "string" ? { path: input } : input;

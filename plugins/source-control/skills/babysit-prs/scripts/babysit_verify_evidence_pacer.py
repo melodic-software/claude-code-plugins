@@ -155,9 +155,9 @@ class _Pacer:
 
     def report(self) -> None:
         reset = (
-            datetime.fromtimestamp(self.window_reset, UTC).isoformat()
-            if self.window_reset is not None
-            else None
+            None
+            if self.window_reset is None
+            else datetime.fromtimestamp(self.window_reset, UTC).isoformat()
         )
         print(
             f"legacy-fails: window reset={reset} calls={self.window_calls} total={self.calls}",

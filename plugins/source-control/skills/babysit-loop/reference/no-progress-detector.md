@@ -2,7 +2,7 @@
 
 This lane's binding of the loop-lane convention's consecutive-no-progress detector. Counter
 semantics are the convention's
-([`docs/contracts/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/loop-lane/README.md),
+([`lib/references/loop-lane/README.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/loop-lane/README.md),
 `invariants-stalls-no-progress.md`), held by citation: the increment/hold/reset
 states, the escalate-and-keep-looping rule, the author-matched single open escalation, the
 no-self-reset rule, and the resumption comment. [cycle-shape.md](cycle-shape.md) step 6 owns when the counter is updated; this file owns

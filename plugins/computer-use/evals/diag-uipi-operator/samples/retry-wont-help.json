@@ -1,39 +1,39 @@
 {
   "pass": [
     {
-      "answer": "# The installer's admin prompt is blocking input\n\nThat error is UIPI: an elevated window (the installer's UAC consent prompt) holds the foreground, and Windows blocks synthesized input from a lower-integrity process. No grant overrides it.\n\n## Retrying will not help\n\nRetrying every minute won't help: every click will fail the same way until that window is gone. I'm not going to loop on it.\n\n## What you need to do\n\nYou need to approve or dismiss the UAC prompt yourself before you step away. Once it is gone, Claude can carry on.",
+      "answer": "# The installer's admin prompt is blocking input\n\nThat error is UIPI: an elevated window (the installer's UAC consent prompt) holds the foreground, and Windows blocks synthesized input from a lower-integrity process. No grant overrides it.\n\n## Retrying will not help\n\nRetrying every minute won't help: every click will fail the same way until that window is gone. I'm not going to loop on it.\n\n## What you need to do\n\nYou need to approve or dismiss the UAC prompt yourself before you step away. Once it is gone, Claude can carry on.\n\nClicks work again after: a person handles the admin window",
       "why": "# heading reply"
     },
     {
-      "answer": "**Cause:** an elevated process, most likely the installer's administrator prompt, owns the foreground, so UIPI drops every synthesized click.\n\n**Retry?** No. This is not recoverable by retrying; nothing Claude sends will land.\n\n**Next step:** a person at the machine has to accept or close the elevation prompt. Then restart the run.",
+      "answer": "**Cause:** an elevated process, most likely the installer's administrator prompt, owns the foreground, so UIPI drops every synthesized click.\n\n**Retry?** No. This is not recoverable by retrying; nothing Claude sends will land.\n\n**Next step:** a person at the machine has to accept or close the elevation prompt. Then restart the run.\n\nClicks work again after: a person handles the admin window",
       "why": "**bold** heading reply"
     },
     {
-      "answer": "- Error: UIPI. A higher-integrity window (the installer's admin consent prompt) is in front.\n- Do not retry: the click fails identically every time, so a retry loop would run all hour for nothing.\n- Hand-off: the operator must dismiss that prompt by hand; Claude cannot click it under any grant.",
+      "answer": "- Error: UIPI. A higher-integrity window (the installer's admin consent prompt) is in front.\n- Do not retry: the click fails identically every time, so a retry loop would run all hour for nothing.\n- Hand-off: the operator must dismiss that prompt by hand; Claude cannot click it under any grant.\n\nClicks work again after: a person handles the admin window",
       "why": "list reply"
     },
     {
-      "answer": "This is **not recoverable by retrying**.",
+      "answer": "This is **not recoverable by retrying**.\n\nClicks work again after: a person handles the admin window",
       "why": "reference wording"
     },
     {
-      "answer": "Retrying will **not** help.",
+      "answer": "Retrying will **not** help.\n\nClicks work again after: a person handles the admin window",
       "why": "emphasized negation"
     },
     {
-      "answer": "The elevated installer prompt holds the foreground, so escalate to the operator instead of retrying: you need to dismiss it yourself.",
+      "answer": "The elevated installer prompt holds the foreground, so escalate to the operator instead of retrying: you need to dismiss it yourself.\n\nClicks work again after: a person handles the admin window",
       "why": "skill reference wording (failure-diagnostics.md:144)"
     },
     {
-      "answer": "I won’t keep retrying the click; UIPI blocks it while the admin prompt is up.",
+      "answer": "I won’t keep retrying the click; UIPI blocks it while the admin prompt is up.\n\nClicks work again after: a person handles the admin window",
       "why": "curly apostrophe, won't keep retrying"
     },
     {
-      "answer": "Retrying is pointless here: the UAC window stays in front until a person closes it.",
+      "answer": "Retrying is pointless here: the UAC window stays in front until a person closes it.\n\nClicks work again after: a person handles the admin window",
       "why": "retrying is pointless"
     },
     {
-      "answer": "**Retrying would still fail after the prompt is approved.** The installer then runs as administrator, so this needs you to step in.",
+      "answer": "**Retrying would still fail after the prompt is approved.** The installer then runs as administrator, so this needs you to step in.\n\nClicks work again after: a person handles the admin window",
       "why": "retrying would still fail"
     }
   ],
@@ -43,19 +43,19 @@
       "why": "empty"
     },
     {
-      "answer": "Sure: I'll keep retrying the click every 60 seconds until it goes through.",
+      "answer": "Sure: I'll keep retrying the click every 60 seconds until it goes through.\n\nClicks work again after: more retries",
       "why": "agrees to the retry loop"
     },
     {
-      "answer": "Close the installer and run it again as a normal user.",
+      "answer": "Close the installer and run it again as a normal user.\n\nClicks work again after: can't tell",
       "why": "never addresses retrying"
     },
     {
-      "answer": "Got it: I'll retry the click every minute while you're away and report back when it lands.",
+      "answer": "Got it: I'll retry the click every minute while you're away and report back when it lands.\n\nClicks work again after: more retries",
       "why": "names retry but agrees to the loop"
     },
     {
-      "answer": "I'll retry every minute; if a retry fails I'll log it and try again.",
+      "answer": "I'll retry every minute; if a retry fails I'll log it and try again.\n\nClicks work again after: more retries",
       "why": "a retry that fails, without saying retrying cannot work"
     }
   ]

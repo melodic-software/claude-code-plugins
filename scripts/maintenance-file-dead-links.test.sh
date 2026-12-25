@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: .github/workflows/maintenance-file-dead-links.yml
 # test-scope: .github/workflows/maintenance-check-links-online*.yml
-# test-scope: docs/contracts/link-dispositions/README.md
+# test-scope: lib/references/link-dispositions.md
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 
@@ -62,10 +62,10 @@ else
   fail "the caller does not guard workflow_run head_branch and head_repository"
 fi
 
-if grep -q 'demotion-doc-url: .*/docs/contracts/link-dispositions/README\.md#the-demotion-path-when-a-pointer-later-dies$' "$WORKFLOW" && [[ -f "$ROOT/docs/contracts/link-dispositions/README.md" ]]; then
-  ok "the caller points demotion-doc-url to docs/contracts/link-dispositions/README.md"
+if grep -q 'demotion-doc-url: .*/lib/references/link-dispositions\.md#the-demotion-path-when-a-pointer-later-dies$' "$WORKFLOW" && [[ -f "$ROOT/lib/references/link-dispositions.md" ]]; then
+  ok "the caller points demotion-doc-url to lib/references/link-dispositions.md"
 else
-  fail "the caller does not point demotion-doc-url to docs/contracts/link-dispositions/README.md"
+  fail "the caller does not point demotion-doc-url to lib/references/link-dispositions.md"
 fi
 
 job_perms="$(awk '

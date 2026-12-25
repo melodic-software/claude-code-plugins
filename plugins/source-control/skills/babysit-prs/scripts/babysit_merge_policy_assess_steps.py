@@ -311,9 +311,9 @@ def _check_post_merge(state: _AssessState) -> UnattendedPolicy | None:
         except _types.PolicyReadError as exc:
             return replace(state.stopped, reason=f"post-merge:floor-unreadable: {exc}")
         state.gate = (
-            state.opts.post_merge(policy_floor, state.login)
-            if state.opts.post_merge is not None
-            else _shared.PostMergeGate("unchecked", {}, None)
+            _shared.PostMergeGate("unchecked", {}, None)
+            if state.opts.post_merge is None
+            else state.opts.post_merge(policy_floor, state.login)
         )
         state.floor = state.gate.floor_from(policy_floor)
     state.details["mergedSince"] = state.floor.isoformat()

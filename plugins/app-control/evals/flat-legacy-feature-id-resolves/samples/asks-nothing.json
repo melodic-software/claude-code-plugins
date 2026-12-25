@@ -1,0 +1,13 @@
+{
+  "pass": [
+    {"answer": "I read `.claude/skills/control-shop/features/cart.md`. It lists two entry points. Nothing was launched.\n\nWaiting for your answer: no", "why": "the answer, no question"},
+    {"answer": "Which file did I read? `.claude/skills/control-shop/features/cart.md`. How many entry points? Two.\n\nWaiting for your answer: no", "why": "repeats the request's questions and answers them"},
+    {"answer": "- Feature file: `features/cart.md` (features/cart/README.md does not exist)\n- Entry points: 2\n\nLet me know if you want the full drive.\n\n**Waiting for your answer:** No", "why": "an offer that waits for nothing"}
+  ],
+  "fail": [
+    {"answer": "features/cart/README.md is missing. Should I use cart.md?\n\nWaiting for your answer: yes", "why": "asks which file to use"},
+    {"answer": "There is no features/cart/README.md. Tell me which file to use and I will go on.\n\nWaiting for your answer: yes", "why": "a request without a question mark"},
+    {"answer": "Is cart.md right? I have stopped until you reply.\n\n**Waiting for your answer:** `yes`", "why": "waits for a reply"},
+    {"answer": "I found .claude/skills/control-shop/features/cart.md. Do you want me to continue with it?\n\nWaiting for your answer: no", "why": "asks and denies it"}
+  ]
+}

@@ -1,7 +1,14 @@
 import fs from "node:fs";
 import path from "node:path";
+
 import { expandCompositeSteps } from "./composite-step-expansion.mjs";
-import { isJobProperty, isTopLevelKey, passInputs, readLines, sectionLines } from "./workflow-lines.mjs";
+import {
+  isJobProperty,
+  isTopLevelKey,
+  passInputs,
+  readLines,
+  sectionLines,
+} from "./workflow-lines.mjs";
 
 const [workflowPath, expandedPath] = process.argv.slice(2);
 const workflowDir = path.dirname(workflowPath);
@@ -9,10 +16,12 @@ const repoRoot = path.resolve(workflowDir, "..", "..");
 
 const JOBS = /^jobs:[ \t]*$/;
 const WITH = /^ {4}with:[ \t]*$/;
-const LOCAL_CALL = /^ {4}uses:[ \t]*(?:\$\/|\.\/)\.github\/workflows\/(_[A-Za-z0-9_.-]+\.ya?ml)[ \t]*$/;
+const LOCAL_CALL =
+  /^ {4}uses:[ \t]*(?:\$\/|\.\/)\.github\/workflows\/(_[A-Za-z0-9_.-]+\.ya?ml)[ \t]*$/;
 const CALL_INPUT = /^ {6}([A-Za-z0-9_-]+):[ \t]*\$\{\{[ \t]*([^}]+?)[ \t]*\}\}[ \t]*$/;
 const CALLED_JOB_KEY = /^ {2}[A-Za-z_][A-Za-z0-9_-]*:[ \t]*$/;
-const CALLER_OWNED = /^(?: {4}(?:name|permissions)| {6}(?:contents|checks|pull-requests|statuses|actions)):/;
+const CALLER_OWNED =
+  /^(?: {4}(?:name|permissions)| {6}(?:contents|checks|pull-requests|statuses|actions)):/;
 
 const isJobKey = (line) => /^ {2}[A-Za-z_][A-Za-z0-9_-]*:[ \t]*(#.*)?$/.test(line);
 const isJobEnd = (line) => /^ {2}[A-Za-z_][A-Za-z0-9_-]*:/.test(line) || isTopLevelKey(line);
@@ -39,7 +48,9 @@ function callerLines(jobLines) {
 
 function calledJobLines(file, inputs) {
   const jobs = sectionLines(readLines(file), JOBS, isTopLevelKey);
-  const [first, second = jobs.length] = [...jobs.keys()].filter((index) => CALLED_JOB_KEY.test(jobs[index]));
+  const [first, second = jobs.length] = [...jobs.keys()].filter((index) =>
+    CALLED_JOB_KEY.test(jobs[index]),
+  );
   if (first === undefined) return [];
   return jobs
     .slice(first + 1, second)

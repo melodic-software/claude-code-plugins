@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/review/skills/reviewer-media/SKILL.md
 # test-scope: plugins/review/schemas/reviewer-media.schema.json
-# test-scope: docs/conventions/reviewer-media.yaml
+# test-scope: config/reviewer-media.yaml
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

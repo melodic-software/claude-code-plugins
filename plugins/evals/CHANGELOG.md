@@ -1,5 +1,25 @@
 # Changelog: evals
 
+## [1.0.2] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `skills/plugin-eval/reference/reading-results.md`.
+
+## [1.0.1] - 2026-12-25
+
+### Added
+
+- Two grader fragments for a shell write to a file whose name the `file` parameter gives: `named_file_redirect` for a redirect, `named_file_write_command` for `tee`, `touch`, `sed -i`, `cp` and `mv`.
+
+### Changed
+
+- Prepared plugin runtime and tooling for build-time bundle assembly and dual-manifest cutover (ADR 0156).
+
+- The script that selects affected eval cases loads its helper files with plain imports; its options and output are the same.
+
+- `/evals:plugin-eval` refuses a run without a sandbox backend only when a case requests `Bash` or `PowerShell`, as Claude Code does; `Write` and `Edit` cases run.
+
 ## [1.0.0] - 2026-12-24
 
 ### Changed

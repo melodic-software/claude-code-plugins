@@ -2,38 +2,98 @@
 "use strict";
 const fs = require("node:fs");
 const path = require("node:path");
-const { loadPlaywright, suite, recorder, until, settled, snap, joinAs, png } = require("./browser_harness");
+const {
+  loadPlaywright,
+  suite,
+  recorder,
+  until,
+  settled,
+  snap,
+  joinAs,
+  png,
+} = require("./browser_harness");
 
-const PHONE = { viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true, deviceScaleFactor: 2 };
+const PHONE = {
+  viewport: { width: 390, height: 844 },
+  hasTouch: true,
+  isMobile: true,
+  deviceScaleFactor: 2,
+};
 const DESK = { viewport: { width: 1440, height: 900 } };
-const ANSWER = "my private answer words", CHAT = "a private chat line", TEXT = "The Send button does nothing on my phone";
-const CTX_KEYS = ["view", "tab", "qid", "round", "device", "browser", "viewport", "visualViewport", "build", "errors"];
-const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "decide", format: { kind: "text" } });
+const ANSWER = "my private answer words",
+  CHAT = "a private chat line",
+  TEXT = "The Send button does nothing on my phone";
+const CTX_KEYS = [
+  "view",
+  "tab",
+  "qid",
+  "round",
+  "device",
+  "browser",
+  "viewport",
+  "visualViewport",
+  "build",
+  "errors",
+];
+const q = (id, text) => ({
+  id,
+  text,
+  alternatives: [],
+  dependsOn: [],
+  purpose: "decide",
+  format: { kind: "text" },
+});
 
 function fakeViewport() {
   const t = new EventTarget();
   let kb = 0;
-  const live = { width: () => innerWidth, height: () => innerHeight - kb, offsetTop: () => 0, offsetLeft: () => 0, pageTop: () => 0, pageLeft: () => 0, scale: () => 1 };
+  const live = {
+    width: () => innerWidth,
+    height: () => innerHeight - kb,
+    offsetTop: () => 0,
+    offsetLeft: () => 0,
+    pageTop: () => 0,
+    pageLeft: () => 0,
+    scale: () => 1,
+  };
   for (const [k, f] of Object.entries(live)) Object.defineProperty(t, k, { get: f });
   Object.defineProperty(window, "visualViewport", { configurable: true, get: () => t });
-  window.__kb = up => { kb = up ? 336 : 0; t.dispatchEvent(new Event("resize")); };
+  window.__kb = (up) => {
+    kb = up ? 336 : 0;
+    t.dispatchEvent(new Event("resize"));
+  };
 }
 
 function reportBodies(page) {
   const out = [];
-  page.on("request", r => { if (r.method() === "POST" && new URL(r.url()).pathname === "/api/report") out.push({ raw: r.postData() || "", headers: r.headers() }); });
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname === "/api/report")
+      out.push({ raw: r.postData() || "", headers: r.headers() });
+  });
   return out;
 }
 
 async function main() {
   const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_report.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
+  if (!pw) {
+    console.log("SKIP: ui_report.js needs playwright-core (npm ci, or playwright-cli on PATH)");
+    return 0;
+  }
   let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_report"), { ok } = s, rec = recorder(browser);
+  try {
+    browser = await pw.chromium.launch();
+  } catch (e) {
+    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
+    return 0;
+  }
+  const s = suite("ui_report"),
+    { ok } = s,
+    rec = recorder(browser);
   try {
     const A = await s.start("report");
-    s.apply(A.dir, [{ op: "open-round", questions: [q("Q1", "Where should the order summary sit?")] }]);
+    s.apply(A.dir, [
+      { op: "open-round", questions: [q("Q1", "Where should the order summary sit?")] },
+    ]);
     const owner = await rec.open(A.ownerUrl, { context: DESK });
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     ok("uploads are off in this session", Object.is((await snap(owner)).settings.uploads, false));
@@ -42,106 +102,388 @@ async function main() {
     await joinAs(pia, "Pia");
     const secret = await pia.evaluate(() => localStorage.getItem("secret") || "");
     ok("the guest holds a secret", secret.length > 20);
-    await pia.evaluate(([a, c]) => Promise.all([window.Core.answerCiting("Q1", a, []), window.Core.chat(c)]), [ANSWER, CHAT]);
+    await pia.evaluate(
+      ([a, c]) => Promise.all([window.Core.answerCiting("Q1", a, []), window.Core.chat(c)]),
+      [ANSWER, CHAT],
+    );
     const sent = reportBodies(pia);
     await pia.locator(".vf-tab", { hasText: "More" }).tap();
     await pia.locator(".vf-msitem", { hasText: "Report a problem" }).tap();
-    ok("More opens Report a problem", await until(pia, () => !!document.querySelector(".vf-reportpop:not([hidden])")));
+    ok(
+      "More opens Report a problem",
+      await until(pia, () => !!document.querySelector(".vf-reportpop:not([hidden])")),
+    );
     const opened = await settled(pia, { rects: true });
     const list = await pia.evaluate(() => {
-      const ul = document.querySelector(".vf-reportpop .vf-rep-sent"), r = ul.getBoundingClientRect();
-      return { seen: r.height > 0 && r.top < innerHeight, head: ul.previousElementSibling?.textContent, items: [...ul.children].map(li => li.textContent) };
+      const ul = document.querySelector(".vf-reportpop .vf-rep-sent"),
+        r = ul.getBoundingClientRect();
+      return {
+        seen: r.height > 0 && r.top < innerHeight,
+        head: ul.previousElementSibling?.textContent,
+        items: [...ul.children].map((li) => li.textContent),
+      };
     });
-    ok("\"Sent with this report\" shows before Send", opened && list.seen && list.head === "Sent with this report", JSON.stringify({ still: opened, ...list }));
-    const want = [/^View: /, /^Question: Q1, round 1$/, /^Device: phone, /, /^Screen: 390 × 844; visible 390 × 844 at 1×$/, /^Page version: \w+/, /^Recent errors: /, /^Not sent: /];
-    ok("  it lists the view, question and round, device and browser, screen and visible area, build and recent errors", want.every(re => list.items.some(t => re.test(t))), list.items.join(" | "));
-    ok("  and nothing anyone wrote", !list.items.join(" ").includes(ANSWER) && !list.items.join(" ").includes(CHAT));
+    ok(
+      '"Sent with this report" shows before Send',
+      opened && list.seen && list.head === "Sent with this report",
+      JSON.stringify({ still: opened, ...list }),
+    );
+    const want = [
+      /^View: /,
+      /^Question: Q1, round 1$/,
+      /^Device: phone, /,
+      /^Screen: 390 × 844; visible 390 × 844 at 1×$/,
+      /^Page version: \w+/,
+      /^Recent errors: /,
+      /^Not sent: /,
+    ];
+    ok(
+      "  it lists the view, question and round, device and browser, screen and visible area, build and recent errors",
+      want.every((re) => list.items.some((t) => re.test(t))),
+      list.items.join(" | "),
+    );
+    ok(
+      "  and nothing anyone wrote",
+      !list.items.join(" ").includes(ANSWER) && !list.items.join(" ").includes(CHAT),
+    );
 
-    const pasteShot = (w, h, name) => pia.evaluate(async ([w, h, name]) => {
-      const c = document.createElement("canvas"); c.width = w; c.height = h; c.getContext("2d").fillRect(0, 0, w, h);
-      const dt = new DataTransfer(); dt.items.add(new File([await new Promise(r => c.toBlob(r, "image/png"))], name, { type: "image/png" }));
-      document.querySelector("#vf-rep-ta").dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
-    }, [w, h, name]);
+    const pasteShot = (w, h, name) =>
+      pia.evaluate(
+        async ([w, h, name]) => {
+          const c = document.createElement("canvas");
+          c.width = w;
+          c.height = h;
+          c.getContext("2d").fillRect(0, 0, w, h);
+          const dt = new DataTransfer();
+          dt.items.add(
+            new File([await new Promise((r) => c.toBlob(r, "image/png"))], name, {
+              type: "image/png",
+            }),
+          );
+          document
+            .querySelector("#vf-rep-ta")
+            .dispatchEvent(
+              new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }),
+            );
+        },
+        [w, h, name],
+      );
     await pasteShot(640, 400, "clip.png");
-    ok("a screenshot pasted into the report's field shows as an attachment chip", await until(pia, () => [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref")]
-      .some(li => li.textContent.includes("Screenshot, 640 × 400") && li.querySelector(".vf-ref-thumb img")?.getAttribute("src")?.startsWith("data:image/"))));
-    ok("  the sent list names it, and the field keeps no text", (await pia.locator(".vf-reportpop .vf-rep-sent li", { hasText: "Your screenshot, 640 × 400" }).count()) === 1 && (await pia.inputValue("#vf-rep-ta")) === "");
+    ok(
+      "a screenshot pasted into the report's field shows as an attachment chip",
+      await until(pia, () =>
+        [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref")].some(
+          (li) =>
+            li.textContent.includes("Screenshot, 640 × 400") &&
+            li.querySelector(".vf-ref-thumb img")?.getAttribute("src")?.startsWith("data:image/"),
+        ),
+      ),
+    );
+    ok(
+      "  the sent list names it, and the field keeps no text",
+      (await pia
+        .locator(".vf-reportpop .vf-rep-sent li", { hasText: "Your screenshot, 640 × 400" })
+        .count()) === 1 && (await pia.inputValue("#vf-rep-ta")) === "",
+    );
     await pia.locator(".vf-reportpop .vf-attdraft .vf-ref-x").tap();
-    ok("  its x takes it off", await until(pia, () => document.querySelector(".vf-reportpop .vf-attdraft").hidden && ![...document.querySelectorAll(".vf-reportpop .vf-rep-sent li")].some(li => /screenshot/.test(li.textContent))));
+    ok(
+      "  its x takes it off",
+      await until(
+        pia,
+        () =>
+          document.querySelector(".vf-reportpop .vf-attdraft").hidden &&
+          ![...document.querySelectorAll(".vf-reportpop .vf-rep-sent li")].some((li) =>
+            /screenshot/.test(li.textContent),
+          ),
+      ),
+    );
     await pia.locator(".vf-reportpop .vf-rep-attach").focus();
-    await pia.locator(".vf-reportpop input[type=file]").setInputFiles({ name: "shot.png", mimeType: "image/png", buffer: png(3200, 1800, [800, 1000]) });
-    ok("the screenshot shows in the form", await until(pia, () => !!document.querySelector(".vf-reportpop .vf-attdraft .vf-ref-thumb img")?.naturalWidth));
-    ok("  and Add screenshots stays for more, keeping focus", await until(pia, () => document.activeElement === document.querySelector(".vf-reportpop .vf-rep-attach") && !document.querySelector(".vf-reportpop .vf-rep-attach").hidden),
-      await pia.evaluate(() => document.activeElement?.className));
-    const shot = await pia.evaluate(() => { const i = document.querySelector(".vf-reportpop .vf-attdraft .vf-ref-thumb img"); return { w: i.naturalWidth, h: i.naturalHeight, src: i.src.slice(0, 30) }; });
-    ok("  re-encoded in the browser to 1600 px on its long edge", shot.w === 1600 && shot.h === 900, JSON.stringify(shot));
+    await pia
+      .locator(".vf-reportpop input[type=file]")
+      .setInputFiles({
+        name: "shot.png",
+        mimeType: "image/png",
+        buffer: png(3200, 1800, [800, 1000]),
+      });
+    ok(
+      "the screenshot shows in the form",
+      await until(
+        pia,
+        () =>
+          !!document.querySelector(".vf-reportpop .vf-attdraft .vf-ref-thumb img")?.naturalWidth,
+      ),
+    );
+    ok(
+      "  and Add screenshots stays for more, keeping focus",
+      await until(
+        pia,
+        () =>
+          document.activeElement === document.querySelector(".vf-reportpop .vf-rep-attach") &&
+          !document.querySelector(".vf-reportpop .vf-rep-attach").hidden,
+      ),
+      await pia.evaluate(() => document.activeElement?.className),
+    );
+    const shot = await pia.evaluate(() => {
+      const i = document.querySelector(".vf-reportpop .vf-attdraft .vf-ref-thumb img");
+      return { w: i.naturalWidth, h: i.naturalHeight, src: i.src.slice(0, 30) };
+    });
+    ok(
+      "  re-encoded in the browser to 1600 px on its long edge",
+      shot.w === 1600 && shot.h === 900,
+      JSON.stringify(shot),
+    );
     ok("  as WebP or JPEG", /^data:image\/(webp|jpeg);base64,/.test(shot.src), shot.src);
-    ok("  and the sent list names it", (await pia.locator(".vf-reportpop .vf-rep-sent li", { hasText: "Your screenshot, 1600 × 900" }).count()) === 1);
-    await pia.locator(".vf-reportpop input[type=file]").setInputFiles([800, 640, 320].map((w, i) => ({ name: `more${i}.png`, mimeType: "image/png", buffer: png(w, 400, [100, 200]) })));
-    ok("three more picked at once show as chips in the order picked", await until(pia, () => [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")].map(c => c.textContent).join("|")
-      === "Screenshot 1, 1600 × 900|Screenshot 2, 800 × 400|Screenshot 3, 640 × 400|Screenshot 4, 320 × 400"),
-      await pia.evaluate(() => [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")].map(c => c.textContent).join("|")));
-    ok("  the sent list names all four", (await pia.locator(".vf-reportpop .vf-rep-sent li", { hasText: /^Your screenshot \d of 4, / }).count()) === 4);
-    ok("  and at four the button goes, focus moving to the last chip", await until(pia, () => document.querySelector(".vf-reportpop .vf-rep-attach").hidden
-      && document.activeElement === document.querySelector(".vf-reportpop .vf-attdraft .vf-ref:last-child .vf-ref-img")), await pia.evaluate(() => document.activeElement?.className));
+    ok(
+      "  and the sent list names it",
+      (await pia
+        .locator(".vf-reportpop .vf-rep-sent li", { hasText: "Your screenshot, 1600 × 900" })
+        .count()) === 1,
+    );
+    await pia
+      .locator(".vf-reportpop input[type=file]")
+      .setInputFiles(
+        [800, 640, 320].map((w, i) => ({
+          name: `more${i}.png`,
+          mimeType: "image/png",
+          buffer: png(w, 400, [100, 200]),
+        })),
+      );
+    ok(
+      "three more picked at once show as chips in the order picked",
+      await until(
+        pia,
+        () =>
+          [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")]
+            .map((c) => c.textContent)
+            .join("|") ===
+          "Screenshot 1, 1600 × 900|Screenshot 2, 800 × 400|Screenshot 3, 640 × 400|Screenshot 4, 320 × 400",
+      ),
+      await pia.evaluate(() =>
+        [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")]
+          .map((c) => c.textContent)
+          .join("|"),
+      ),
+    );
+    ok(
+      "  the sent list names all four",
+      (await pia
+        .locator(".vf-reportpop .vf-rep-sent li", { hasText: /^Your screenshot \d of 4, / })
+        .count()) === 4,
+    );
+    ok(
+      "  and at four the button goes, focus moving to the last chip",
+      await until(
+        pia,
+        () =>
+          document.querySelector(".vf-reportpop .vf-rep-attach").hidden &&
+          document.activeElement ===
+            document.querySelector(".vf-reportpop .vf-attdraft .vf-ref:last-child .vf-ref-img"),
+      ),
+      await pia.evaluate(() => document.activeElement?.className),
+    );
     await pasteShot(200, 100, "fifth.png");
-    ok("  a fifth pasted one is refused by name of the limit, the four kept", await until(pia, () => /at most 4 screenshots/.test(document.querySelector(".vf-reportpop .vf-rep-err")?.textContent || ""))
-      && (await pia.locator(".vf-reportpop .vf-attdraft .vf-ref").count()) === 4);
+    ok(
+      "  a fifth pasted one is refused by name of the limit, the four kept",
+      (await until(pia, () =>
+        /at most 4 screenshots/.test(
+          document.querySelector(".vf-reportpop .vf-rep-err")?.textContent || "",
+        ),
+      )) && (await pia.locator(".vf-reportpop .vf-attdraft .vf-ref").count()) === 4,
+    );
 
     await pia.locator("#vf-rep-ta").tap();
     await pia.evaluate(() => window.__kb(true));
     ok("the keyboard comes up", await until(pia, () => "kb" in document.documentElement.dataset));
     const still = await settled(pia, { rects: true });
     const fit = await pia.evaluate(() => {
-      const vv = visualViewport, sheet = document.querySelector(".vf-reportpop"), out = [];
-      for (const sel of ["#vf-rep-ta", ".vf-reportpop button[type=submit]", ".vf-reportpop .vf-asklabel"]) {
+      const vv = visualViewport,
+        sheet = document.querySelector(".vf-reportpop"),
+        out = [];
+      for (const sel of [
+        "#vf-rep-ta",
+        ".vf-reportpop button[type=submit]",
+        ".vf-reportpop .vf-asklabel",
+      ]) {
         const r = document.querySelector(sel).getBoundingClientRect();
-        if (r.top < vv.offsetTop - 0.5 || r.bottom > vv.offsetTop + vv.height + 0.5) out.push(`${sel} ${r.top.toFixed(0)}..${r.bottom.toFixed(0)} past ${vv.height}`);
+        if (r.top < vv.offsetTop - 0.5 || r.bottom > vv.offsetTop + vv.height + 0.5)
+          out.push(`${sel} ${r.top.toFixed(0)}..${r.bottom.toFixed(0)} past ${vv.height}`);
       }
       const r = sheet.getBoundingClientRect();
-      if (r.left < -0.5 || r.right > innerWidth + 0.5 || sheet.scrollWidth > sheet.clientWidth + 1) out.push(`sheet ${r.left}..${r.right}, content ${sheet.scrollWidth} in ${sheet.clientWidth}`);
+      if (r.left < -0.5 || r.right > innerWidth + 0.5 || sheet.scrollWidth > sheet.clientWidth + 1)
+        out.push(
+          `sheet ${r.left}..${r.right}, content ${sheet.scrollWidth} in ${sheet.clientWidth}`,
+        );
       return out;
     });
-    ok("  the field, its label and Send report sit above it, nothing clipped sideways", still && fit.length === 0, (still ? "" : "not settled; ") + fit.join("; "));
+    ok(
+      "  the field, its label and Send report sit above it, nothing clipped sideways",
+      still && fit.length === 0,
+      (still ? "" : "not settled; ") + fit.join("; "),
+    );
     await pia.locator("#vf-rep-ta").fill(TEXT);
     await pia.locator(".vf-reportpop button[type=submit]").tap();
-    ok("Send report closes the form", await until(pia, () => document.querySelector(".vf-reportpop").hidden));
+    ok(
+      "Send report closes the form",
+      await until(pia, () => document.querySelector(".vf-reportpop").hidden),
+    );
     await pia.evaluate(() => window.__kb(false));
     const body = sent[0] ? JSON.parse(sent[0].raw) : {};
     ok("one report went to the server", sent.length === 1, String(sent.length));
-    ok("  carrying only text, context and the pictures", JSON.stringify(Object.keys(body).sort()) === JSON.stringify(["ctx", "images", "text"]), Object.keys(body).join(","));
-    ok("  four of them, each a data: URL", body.images?.length === 4 && body.images.every(u => /^data:image\/(webp|jpeg);base64,/.test(u)), String(body.images?.length));
-    ok("  its context only the allowed fields", Object.keys(body.ctx || {}).every(k => CTX_KEYS.includes(k)) && body.ctx?.qid === "Q1" && body.ctx?.device === "phone", JSON.stringify(body.ctx));
+    ok(
+      "  carrying only text, context and the pictures",
+      JSON.stringify(Object.keys(body).sort()) === JSON.stringify(["ctx", "images", "text"]),
+      Object.keys(body).join(","),
+    );
+    ok(
+      "  four of them, each a data: URL",
+      body.images?.length === 4 &&
+        body.images.every((u) => /^data:image\/(webp|jpeg);base64,/.test(u)),
+      String(body.images?.length),
+    );
+    ok(
+      "  its context only the allowed fields",
+      Object.keys(body.ctx || {}).every((k) => CTX_KEYS.includes(k)) &&
+        body.ctx?.qid === "Q1" &&
+        body.ctx?.device === "phone",
+      JSON.stringify(body.ctx),
+    );
     const raw = sent[0]?.raw || "";
-    ok("  never her answer, the chat, the address's fragment or her secret", !raw.includes(ANSWER) && !raw.includes(CHAT) && !raw.includes("#") && !(secret && raw.includes(secret)));
+    ok(
+      "  never her answer, the chat, the address's fragment or her secret",
+      !raw.includes(ANSWER) &&
+        !raw.includes(CHAT) &&
+        !raw.includes("#") &&
+        !(secret && raw.includes(secret)),
+    );
 
     await owner.locator(".vf-seg-btn", { hasText: /^Host$/ }).click();
     const item = owner.locator(".vf-qitem[data-t=report]");
-    ok("the owner sees it as a Problem in the Host queue", await until(owner, t => [...document.querySelectorAll(".vf-qitem[data-t=report]")].some(li => li.textContent.includes(t)), TEXT));
-    ok("  with its chip and context", (await item.locator(".vf-chip").textContent()) === "Problem" && (await item.locator(".vf-rep-sent li").count()) >= 2);
-    ok("  with one Show screenshot per picture and no picture loaded yet", (await item.locator(".vf-rep-pics button", { hasText: /^Show screenshot \d of 4$/ }).count()) === 4
-      && await owner.evaluate(() => [...document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")].every(i => !i.getAttribute("src"))));
+    ok(
+      "the owner sees it as a Problem in the Host queue",
+      await until(
+        owner,
+        (t) =>
+          [...document.querySelectorAll(".vf-qitem[data-t=report]")].some((li) =>
+            li.textContent.includes(t),
+          ),
+        TEXT,
+      ),
+    );
+    ok(
+      "  with its chip and context",
+      (await item.locator(".vf-chip").textContent()) === "Problem" &&
+        (await item.locator(".vf-rep-sent li").count()) >= 2,
+    );
+    ok(
+      "  with one Show screenshot per picture and no picture loaded yet",
+      (await item
+        .locator(".vf-rep-pics button", { hasText: /^Show screenshot \d of 4$/ })
+        .count()) === 4 &&
+        (await owner.evaluate(() =>
+          [...document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")].every(
+            (i) => !i.getAttribute("src"),
+          ),
+        )),
+    );
     await item.locator("button", { hasText: "Show screenshot 1 of 4" }).click();
-    ok("  and its first picture on request", await until(owner, () => document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")[0]?.naturalWidth === 1600));
-    ok("  only that one", await owner.evaluate(() => [...document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")].slice(1).every(i => !i.getAttribute("src"))));
+    ok(
+      "  and its first picture on request",
+      await until(
+        owner,
+        () =>
+          document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")[0]?.naturalWidth ===
+          1600,
+      ),
+    );
+    ok(
+      "  only that one",
+      await owner.evaluate(() =>
+        [...document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")]
+          .slice(1)
+          .every((i) => !i.getAttribute("src")),
+      ),
+    );
     await item.locator("button", { hasText: "Show screenshot 4 of 4" }).click();
-    ok("  then the fourth on its own button", await until(owner, () => document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")[3]?.naturalWidth === 320));
+    ok(
+      "  then the fourth on its own button",
+      await until(
+        owner,
+        () =>
+          document.querySelectorAll(".vf-qitem[data-t=report] .vf-rep-shot")[3]?.naturalWidth ===
+          320,
+      ),
+    );
     await item.locator("button", { hasText: /^Seen$/ }).click();
-    ok("Seen tells the reporter", await until(pia, () => (window.Core.snapshot()?.me?.notifications || []).some(n => n.kind === "report")));
-    ok("  and the item stays until Resolved", await until(owner, () => !!document.querySelector(".vf-qitem[data-t=report]") && ![...document.querySelectorAll(".vf-qitem[data-t=report] button")].some(b => b.textContent === "Seen")));
-    const filed = () => JSON.parse(fs.readFileSync(path.join(A.dir, "state.json"), "utf8")).log.events.filter(e => e.kind === "report-filed");
+    ok(
+      "Seen tells the reporter",
+      await until(pia, () =>
+        (window.Core.snapshot()?.me?.notifications || []).some((n) => n.kind === "report"),
+      ),
+    );
+    ok(
+      "  and the item stays until Resolved",
+      await until(
+        owner,
+        () =>
+          !!document.querySelector(".vf-qitem[data-t=report]") &&
+          ![...document.querySelectorAll(".vf-qitem[data-t=report] button")].some(
+            (b) => b.textContent === "Seen",
+          ),
+      ),
+    );
+    const filed = () =>
+      JSON.parse(fs.readFileSync(path.join(A.dir, "state.json"), "utf8")).log.events.filter(
+        (e) => e.kind === "report-filed",
+      );
     ok("the report alone wakes no Claude", filed().length === 0, JSON.stringify(filed()));
-    ok("a guest never has Ask Claude about this report", await pia.evaluate(() => !document.querySelector(".vf-rep-ask") && ![...document.querySelectorAll("button")].some(b => /Ask Claude about this report/.test(b.textContent))));
+    ok(
+      "a guest never has Ask Claude about this report",
+      await pia.evaluate(
+        () =>
+          !document.querySelector(".vf-rep-ask") &&
+          ![...document.querySelectorAll("button")].some((b) =>
+            /Ask Claude about this report/.test(b.textContent),
+          ),
+      ),
+    );
     const askBtn = item.locator("button", { hasText: "Ask Claude about this report" });
-    ok("the owner's seen Problem still offers Ask Claude about this report", await until(owner, () => document.querySelector(".vf-qitem[data-t=report]")?.textContent.includes("Seen.")) && await askBtn.isVisible());
+    ok(
+      "the owner's seen Problem still offers Ask Claude about this report",
+      (await until(owner, () =>
+        document.querySelector(".vf-qitem[data-t=report]")?.textContent.includes("Seen."),
+      )) && (await askBtn.isVisible()),
+    );
     await askBtn.click();
-    ok("  behind a confirm that says Claude proposes a fix and never acts on the report", await until(owner, () => /proposes a fix.*never acts/s.test(document.querySelector("dialog[open]")?.textContent || "")));
+    ok(
+      "  behind a confirm that says Claude proposes a fix and never acts on the report",
+      await until(owner, () =>
+        /proposes a fix.*never acts/s.test(
+          document.querySelector("dialog[open]")?.textContent || "",
+        ),
+      ),
+    );
     await owner.locator("dialog[open] button", { hasText: /^Ask Claude$/ }).click();
-    ok("  which marks it asked and hands it to Claude once", await until(owner, () => document.querySelector(".vf-qitem[data-t=report]")?.textContent.includes("Asked Claude.")
-      && ![...document.querySelectorAll(".vf-qitem[data-t=report] button")].some(b => /Ask Claude/.test(b.textContent))) && filed().length === 1 && filed()[0].text === TEXT,
-      JSON.stringify(filed()));
+    ok(
+      "  which marks it asked and hands it to Claude once",
+      (await until(
+        owner,
+        () =>
+          document
+            .querySelector(".vf-qitem[data-t=report]")
+            ?.textContent.includes("Asked Claude.") &&
+          ![...document.querySelectorAll(".vf-qitem[data-t=report] button")].some((b) =>
+            /Ask Claude/.test(b.textContent),
+          ),
+      )) &&
+        filed().length === 1 &&
+        filed()[0].text === TEXT,
+      JSON.stringify(filed()),
+    );
     await item.locator("button", { hasText: "Resolved" }).click();
-    ok("Resolved takes it out of the queue", await until(owner, () => !document.querySelector(".vf-qitem[data-t=report]")));
+    ok(
+      "Resolved takes it out of the queue",
+      await until(owner, () => !document.querySelector(".vf-qitem[data-t=report]")),
+    );
     const guest = await snap(pia);
     ok("a guest's snapshot holds no reports", !("reports" in guest));
 
@@ -149,26 +491,57 @@ async function main() {
     await joinAs(bo, "Bo");
     await bo.locator(".vf-keysbtn").click();
     await bo.locator(".vf-help-report").click();
-    ok("on a desktop, Help offers Report a problem", await until(bo, () => !!document.querySelector(".vf-reportpop:not([hidden])")));
+    ok(
+      "on a desktop, Help offers Report a problem",
+      await until(bo, () => !!document.querySelector(".vf-reportpop:not([hidden])")),
+    );
     await bo.keyboard.press("Escape");
-    await bo.route("**/api/propose", r => r.fulfill({ status: 403, contentType: "application/json", body: JSON.stringify({ ok: false, error: "ended", message: "This session has ended." }) }));
+    await bo.route("**/api/propose", (r) =>
+      r.fulfill({
+        status: 403,
+        contentType: "application/json",
+        body: JSON.stringify({ ok: false, error: "ended", message: "This session has ended." }),
+      }),
+    );
     await bo.locator(".vf-propose").click();
     await bo.locator("#vf-prop-ta").fill("Ask about delivery");
     await bo.locator(".vf-proposepop button[type=submit]").click();
-    ok("a refused action's toast offers Report this", await until(bo, () => document.querySelector(".vf-toast .vf-toast-act:not([hidden])")?.textContent === "Report this"));
-    await until(bo, () => window.Core.reportContext().errors.some(e => /HTTP 403/.test(e)));
+    ok(
+      "a refused action's toast offers Report this",
+      await until(
+        bo,
+        () =>
+          document.querySelector(".vf-toast .vf-toast-act:not([hidden])")?.textContent ===
+          "Report this",
+      ),
+    );
+    await until(bo, () => window.Core.reportContext().errors.some((e) => /HTTP 403/.test(e)));
     await bo.locator(".vf-toast-act").click();
-    ok("  which opens the form", await until(bo, () => !!document.querySelector(".vf-reportpop:not([hidden])")));
-    const errs = await bo.locator(".vf-reportpop .vf-rep-sent li", { hasText: "Recent errors:" }).textContent();
+    ok(
+      "  which opens the form",
+      await until(bo, () => !!document.querySelector(".vf-reportpop:not([hidden])")),
+    );
+    const errs = await bo
+      .locator(".vf-reportpop .vf-rep-sent li", { hasText: "Recent errors:" })
+      .textContent();
     ok("  listing that refusal among the recent errors", /api ended: HTTP 403/.test(errs), errs);
 
     await bo.evaluate(() => {
-      const real = window.createImageBitmap.bind(window), held = [];
+      const real = window.createImageBitmap.bind(window),
+        held = [];
       let open = false;
-      window.__held = held; window.__release = () => { open = true; held.splice(0).forEach(go => go()); };
-      window.createImageBitmap = (...a) => (open ? real(...a) : new Promise(r => held.push(() => r(real(...a)))));
+      window.__held = held;
+      window.__release = () => {
+        open = true;
+        held.splice(0).forEach((go) => go());
+      };
+      window.createImageBitmap = (...a) =>
+        open ? real(...a) : new Promise((r) => held.push(() => r(real(...a))));
     });
-    const pick = (w, h) => bo.locator(".vf-reportpop input[type=file]").setInputFiles({ name: `s${w}.png`, mimeType: "image/png", buffer: png(w, h, [10, 20]) });
+    const pick = (w, h) =>
+      bo
+        .locator(".vf-reportpop input[type=file]")
+        .setInputFiles({ name: `s${w}.png`, mimeType: "image/png", buffer: png(w, h, [10, 20]) });
     await pick(700, 300);
     await until(bo, () => window.__held.length === 1);
     await pick(500, 300);
@@ -180,17 +553,45 @@ async function main() {
     await until(bo, () => !!document.querySelector(".vf-reportpop:not([hidden])"));
     await bo.evaluate(() => window.__release());
     await pick(300, 200);
-    const caps = () => bo.evaluate(() => [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")].map(c => c.textContent).join("|"));
-    await until(bo, () => [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")].some(c => c.textContent.endsWith("300 × 200")));
-    ok("a screenshot queued before the report was sent does not join the next one", (await caps()) === "Screenshot, 300 × 200", await caps());
+    const caps = () =>
+      bo.evaluate(() =>
+        [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")]
+          .map((c) => c.textContent)
+          .join("|"),
+      );
+    await until(bo, () =>
+      [...document.querySelectorAll(".vf-reportpop .vf-attdraft .vf-ref-cap")].some((c) =>
+        c.textContent.endsWith("300 × 200"),
+      ),
+    );
+    ok(
+      "a screenshot queued before the report was sent does not join the next one",
+      (await caps()) === "Screenshot, 300 × 200",
+      await caps(),
+    );
 
-    const pageErrs = rec.errors.filter(m => !/Failed to load resource/.test(m));
+    const pageErrs = rec.errors.filter((m) => !/Failed to load resource/.test(m));
     ok("no page error", pageErrs.length === 0, pageErrs.slice(0, 3).join(" | "));
     ok("no CSP violation", (await rec.cspViolations()).length === 0);
   } catch (e) {
-    ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));
-  } finally { await browser.close(); }
+    ok(
+      "the suite ran to the end",
+      false,
+      String(e.stack || e)
+        .split("\n")
+        .slice(0, 3)
+        .join(" "),
+    );
+  } finally {
+    await browser.close();
+  }
   return s.finish();
 }
 
-main().then(code => process.exit(code), e => { console.error(e); process.exit(1); });
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

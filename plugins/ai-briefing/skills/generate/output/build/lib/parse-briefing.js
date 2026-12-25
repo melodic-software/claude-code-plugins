@@ -1,8 +1,9 @@
-import { unified } from "unified";
-import remarkParse from "remark-parse";
-import remarkGfm from "remark-gfm";
-import { visit } from "unist-util-visit";
 import fs from "node:fs/promises";
+
+import remarkGfm from "remark-gfm";
+import remarkParse from "remark-parse";
+import { unified } from "unified";
+import { visit } from "unist-util-visit";
 
 function flattenInline(nodes) {
   let out = "";
@@ -56,7 +57,10 @@ function parseBulletParagraph(paragraph) {
     body = dashSplit.slice(0, -1).join(" — ").trim();
   }
 
-  body = body.replace(/https?:\/\/\S+/g, "").replace(/\s+·\s+(?=$|\s)/g, " ").trim();
+  body = body
+    .replace(/https?:\/\/\S+/g, "")
+    .replace(/\s+·\s+(?=$|\s)/g, " ")
+    .trim();
 
   body = body.replace(/^[—–\-:\s]+/, "").trim();
   body = body.replace(/^\(([^)]+)\):\s*/, "($1) ");
@@ -71,16 +75,40 @@ function parseBulletParagraph(paragraph) {
   if (!headline) {
     const firstSent = body.split(/(?<=\.)\s+/)[0];
     headline = firstSent.replace(/[.!?]+$/, "").slice(0, 80);
-    body = body.slice(headline.length).replace(/^[.\s]+/, "").trim();
+    body = body
+      .slice(headline.length)
+      .replace(/^[.\s]+/, "")
+      .trim();
   }
 
   return { headline, body, urls: allLinks, date: extractDate(body, headline) };
 }
 
 const MONTHS = {
-  jan:0, january:0, feb:1, february:1, mar:2, march:2, apr:3, april:3,
-  may:4, jun:5, june:5, jul:6, july:6, aug:7, august:7, sep:8, sept:8, september:8,
-  oct:9, october:9, nov:10, november:10, dec:11, december:11,
+  jan: 0,
+  january: 0,
+  feb: 1,
+  february: 1,
+  mar: 2,
+  march: 2,
+  apr: 3,
+  april: 3,
+  may: 4,
+  jun: 5,
+  june: 5,
+  jul: 6,
+  july: 6,
+  aug: 7,
+  august: 7,
+  sep: 8,
+  sept: 8,
+  september: 8,
+  oct: 9,
+  october: 9,
+  nov: 10,
+  november: 10,
+  dec: 11,
+  december: 11,
 };
 
 function isReasonablePubDate(ms) {
@@ -110,7 +138,9 @@ function extractDate(body, headline) {
   if (paren != null) return paren;
 
   const named = monthNameMatchToMs(
-    text.match(/\b(January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:[\s-–]+\d{1,2})?(?:,\s*(\d{4}))?\b/i),
+    text.match(
+      /\b(January|February|March|April|June|July|August|September|October|November|December|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Sept|Oct|Nov|Dec)\.?\s+(\d{1,2})(?:[\s-–]+\d{1,2})?(?:,\s*(\d{4}))?\b/i,
+    ),
   );
   if (named != null) return named;
 
@@ -214,7 +244,10 @@ export async function parseBriefing(briefingPath, opts = {}) {
         if (/^Sources:/i.test(trimmed)) meta.sourcesLine = stripMetadataLabel(trimmed, "Sources");
       }
     }
-    if (n.type === "heading" && n.depth === 2) { bucketStart = i; break; }
+    if (n.type === "heading" && n.depth === 2) {
+      bucketStart = i;
+      break;
+    }
   }
 
   const buckets = {};

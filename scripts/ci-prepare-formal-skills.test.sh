@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/ci-prepare-formal-skills.sh scripts/ci-check-formal-skills.sh .github/workflows/pr-require-checks.yml plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/defaults.json plugins/formal-verification/schemas/formal-verification.schema.json
+# test-scope: scripts/ci-prepare-formal-skills.sh scripts/ci-check-formal-skills.sh .github/workflows/pr-require-checks.yml plugins/formal-verification/scripts/check.mjs plugins/formal-verification/scripts/settings.mjs plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/defaults.json plugins/formal-verification/schemas/formal-verification.schema.json scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -63,10 +63,10 @@ else
   fail "missing or stale scripts/skills/formal-demo/SKILL.md in $TARGET"
 fi
 
-if [[ ! -e "$TARGET/other/file.txt" ]]; then
-  ok "sparse-checkout excludes paths outside /scripts/skills/"
-else
+if [[ -e "$TARGET/other/file.txt" ]]; then
   fail "unexpected non-skill file checked out in $TARGET"
+else
+  ok "sparse-checkout excludes paths outside /scripts/skills/"
 fi
 
 if GIT_NO_LAZY_FETCH=1 git_test_config "$TARGET" merge-base --is-ancestor "$C1" "refs/remotes/origin/main" &&

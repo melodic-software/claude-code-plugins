@@ -8,7 +8,10 @@ import { fileURLToPath } from "node:url";
 const INLINE_APT = /apt-get[^\n]*install[^\n]*\b(bubblewrap|socat)\b/;
 
 test("the inline-apt pattern matches a known inline install line", () => {
-  assert.match('timeout 180 sudo apt-get "${apt[@]}" install -y --no-install-recommends bubblewrap socat && break', INLINE_APT);
+  assert.match(
+    'timeout 180 sudo apt-get "${apt[@]}" install -y --no-install-recommends bubblewrap socat && break',
+    INLINE_APT,
+  );
   assert.match("sudo apt-get install -y socat", INLINE_APT);
 });
 
@@ -24,7 +27,11 @@ test("no workflow or local action installs bubblewrap or socat with its own apt 
       .filter((entry) => path.basename(entry) === "action.yml")
       .map((entry) => path.join(actionsDir, entry)),
   ];
-  assert.ok(files.some((f) => f.endsWith(path.join("actions", "pr-require-checks", "test-bash", "action.yml"))));
+  assert.ok(
+    files.some((f) =>
+      f.endsWith(path.join("actions", "pr-require-checks", "test-bash", "action.yml")),
+    ),
+  );
   const inline = files.filter((f) => INLINE_APT.test(readFileSync(f, "utf8")));
   assert.deepEqual(
     inline.map((f) => path.relative(github, f)),

@@ -41,6 +41,6 @@ def unguarded_mentions(
         end = match.end()
         if match.start() > 0 and line[match.start() - 1] == "`":
             close = line.find("`", end)
-            end = close + 1 if close != -1 else end
+            end = end if close == -1 else close + 1
         if not IF_ENABLED_RE.match(line, end):
             yield match.group(0)

@@ -2,59 +2,165 @@
 "use strict";
 const { loadPlaywright, suite, recorder, until, snap, joinAs, png } = require("./browser_harness");
 
-const q = (id, text) => ({ id, text, alternatives: [], dependsOn: [], purpose: "gather", format: { kind: "text" } });
+const q = (id, text) => ({
+  id,
+  text,
+  alternatives: [],
+  dependsOn: [],
+  purpose: "gather",
+  format: { kind: "text" },
+});
 
-const headAvatar = (page, pid) => page.evaluate(p => {
-  const a = document.querySelector(`.vf-people .vf-person[data-pid="${p}"] .core-avatar`);
-  const img = a?.querySelector(":scope > img.core-avatar-img"), cs = img && getComputedStyle(img);
-  return { found: !!a, kind: (img?.getAttribute("src") || "").match(/^data:(image\/[a-z]+);/)?.[1] || "", text: a?.textContent || "",
-    round: cs ? cs.borderTopLeftRadius === "50%" && cs.objectFit === "cover" && cs.width === getComputedStyle(a).width : false };
-}, pid);
-const hasPic = (page, pid) => until(page, p => !!document.querySelector(`.vf-people .vf-person[data-pid="${p}"] .core-avatar > img.core-avatar-img[src^="data:image/"]`), pid, 15000);
-const noPic = (page, pid) => until(page, p => { const a = document.querySelector(`.vf-people .vf-person[data-pid="${p}"] .core-avatar`); return !!a && !a.querySelector("img"); }, pid, 15000);
+const headAvatar = (page, pid) =>
+  page.evaluate((p) => {
+    const a = document.querySelector(`.vf-people .vf-person[data-pid="${p}"] .core-avatar`);
+    const img = a?.querySelector(":scope > img.core-avatar-img"),
+      cs = img && getComputedStyle(img);
+    return {
+      found: !!a,
+      kind: (img?.getAttribute("src") || "").match(/^data:(image\/[a-z]+);/)?.[1] || "",
+      text: a?.textContent || "",
+      round: cs
+        ? cs.borderTopLeftRadius === "50%" &&
+          cs.objectFit === "cover" &&
+          cs.width === getComputedStyle(a).width
+        : false,
+    };
+  }, pid);
+const hasPic = (page, pid) =>
+  until(
+    page,
+    (p) =>
+      !!document.querySelector(
+        `.vf-people .vf-person[data-pid="${p}"] .core-avatar > img.core-avatar-img[src^="data:image/"]`,
+      ),
+    pid,
+    15000,
+  );
+const noPic = (page, pid) =>
+  until(
+    page,
+    (p) => {
+      const a = document.querySelector(`.vf-people .vf-person[data-pid="${p}"] .core-avatar`);
+      return !!a && !a.querySelector("img");
+    },
+    pid,
+    15000,
+  );
 
 async function main() {
   const pw = loadPlaywright();
-  if (!pw) { console.log("SKIP: ui_avatars.js needs playwright-core (npm ci, or playwright-cli on PATH)"); return 0; }
+  if (!pw) {
+    console.log("SKIP: ui_avatars.js needs playwright-core (npm ci, or playwright-cli on PATH)");
+    return 0;
+  }
   let browser;
-  try { browser = await pw.chromium.launch(); } catch (e) { console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`); return 0; }
-  const s = suite("ui_avatars"), { ok } = s, rec = recorder(browser);
+  try {
+    browser = await pw.chromium.launch();
+  } catch (e) {
+    console.log(`SKIP: no Chromium to launch (${String(e.message).split("\n")[0]})`);
+    return 0;
+  }
+  const s = suite("ui_avatars"),
+    { ok } = s,
+    rec = recorder(browser);
   try {
     const A = await s.start("avatars");
-    s.apply(A.dir, [{ op: "set-title", title: "Checkout" }, { op: "open-round", questions: [q("Q1", "Where should the order summary sit?")] }]);
+    s.apply(A.dir, [
+      { op: "set-title", title: "Checkout" },
+      { op: "open-round", questions: [q("Q1", "Where should the order summary sit?")] },
+    ]);
     const owner = await rec.open(A.ownerUrl);
     await until(owner, () => window.Core.snapshot()?.me?.role === "owner");
     await owner.evaluate(() => window.Core.saveSettings({ uploads: true, showNames: true }));
-    const ann = await rec.open(A.localUrl), annPid = await joinAs(ann, "Ann");
+    const ann = await rec.open(A.localUrl),
+      annPid = await joinAs(ann, "Ann");
     const bo = await rec.open(A.localUrl);
     await joinAs(bo, "Bo");
     await until(ann, () => Object.is(window.Core.state.settings.uploads, true));
-    await until(bo, p => !!document.querySelector(`.vf-people .vf-person[data-pid="${p}"]`), annPid, 15000);
+    await until(
+      bo,
+      (p) => !!document.querySelector(`.vf-people .vf-person[data-pid="${p}"]`),
+      annPid,
+      15000,
+    );
 
     await ann.click(`.vf-people .vf-person[data-pid="${annPid}"]`);
     await ann.waitForSelector(".vf-pcard .vf-pavatar input[type=file]", { state: "attached" });
-    ok("her card offers Choose a picture", (await ann.textContent(".vf-pcard .vf-pavatar button")) === "Choose a picture");
-    await ann.setInputFiles(".vf-pcard .vf-pavatar input[type=file]", { name: "me.png", mimeType: "image/png", buffer: png(320, 200, [40, 120]) });
-    ok("her offer is marked as a profile picture", await until(ann, () => (window.Core.snapshot().myUploads || []).some(u => u.avatar), null, 10000));
-    const uid = (await snap(ann)).myUploads.find(u => u.avatar).id;
-    ok("it arrives with no accept from the owner", await until(ann, id => window.Core.snapshot().myUploads.some(u => u.id === id && u.status.kind === "done"), uid, 20000));
-    const sent = (await snap(ann)).myUploads.find(u => u.id === uid);
+    ok(
+      "her card offers Choose a picture",
+      (await ann.textContent(".vf-pcard .vf-pavatar button")) === "Choose a picture",
+    );
+    await ann.setInputFiles(".vf-pcard .vf-pavatar input[type=file]", {
+      name: "me.png",
+      mimeType: "image/png",
+      buffer: png(320, 200, [40, 120]),
+    });
+    ok(
+      "her offer is marked as a profile picture",
+      await until(
+        ann,
+        () => (window.Core.snapshot().myUploads || []).some((u) => u.avatar),
+        null,
+        10000,
+      ),
+    );
+    const uid = (await snap(ann)).myUploads.find((u) => u.avatar).id;
+    ok(
+      "it arrives with no accept from the owner",
+      await until(
+        ann,
+        (id) =>
+          window.Core.snapshot().myUploads.some((u) => u.id === id && u.status.kind === "done"),
+        uid,
+        20000,
+      ),
+    );
+    const sent = (await snap(ann)).myUploads.find((u) => u.id === uid);
     ok("  redrawn small: at most 256 KB", sent.size <= 256 * 1024, sent.size);
 
     ok("Ann sees her own picture at once", await hasPic(ann, annPid));
-    ok("  as a circle crop", (await headAvatar(ann, annPid)).round, JSON.stringify(await headAvatar(ann, annPid)));
+    ok(
+      "  as a circle crop",
+      (await headAvatar(ann, annPid)).round,
+      JSON.stringify(await headAvatar(ann, annPid)),
+    );
     await ann.waitForSelector(".vf-pcard .vf-pavatar .vf-pop-note");
-    ok("  and her card says only she and the host see it until approved", (await ann.textContent(".vf-pcard .vf-pavatar")).includes("Only you and the host see it until the host approves it."));
+    ok(
+      "  and her card says only she and the host see it until approved",
+      (await ann.textContent(".vf-pcard .vf-pavatar")).includes(
+        "Only you and the host see it until the host approves it.",
+      ),
+    );
     const boBefore = await headAvatar(bo, annPid);
-    ok("Bo sees Ann's initials on her color while it waits", boBefore.found && boBefore.kind === "" && boBefore.text === "A", JSON.stringify(boBefore));
+    ok(
+      "Bo sees Ann's initials on her color while it waits",
+      boBefore.found && boBefore.kind === "" && boBefore.text === "A",
+      JSON.stringify(boBefore),
+    );
 
     await owner.click(`.vf-people .vf-person[data-pid="${annPid}"]`);
     await owner.waitForSelector(".vf-pcard .vf-pavatar .vf-upapprove");
-    ok("the owner's card for Ann shows the picture waiting", await until(owner, () => /^data:image\//.test(document.querySelector(".vf-pcard .vf-pavatar-prev")?.getAttribute("src") || ""), null, 10000));
+    ok(
+      "the owner's card for Ann shows the picture waiting",
+      await until(
+        owner,
+        () =>
+          /^data:image\//.test(
+            document.querySelector(".vf-pcard .vf-pavatar-prev")?.getAttribute("src") || "",
+          ),
+        null,
+        10000,
+      ),
+    );
     await owner.click(".vf-pcard .vf-pavatar .vf-upapprove");
     ok("once approved, Bo sees Ann's picture", await hasPic(bo, annPid));
     const boAfter = await headAvatar(bo, annPid);
-    ok("  a PNG, JPEG or WebP, as a circle crop", ["image/png", "image/jpeg", "image/webp"].includes(boAfter.kind) && boAfter.round, JSON.stringify(boAfter));
+    ok(
+      "  a PNG, JPEG or WebP, as a circle crop",
+      ["image/png", "image/jpeg", "image/webp"].includes(boAfter.kind) && boAfter.round,
+      JSON.stringify(boAfter),
+    );
 
     await owner.evaluate(() => window.Core.saveSettings({ showNames: false }));
     ok("with Show names off Bo sees no picture", await noPic(bo, annPid));
@@ -67,25 +173,64 @@ async function main() {
     await until(bo, () => Object.is(window.Core.state.settings.uploads, false));
     await bo.click(".vf-people .vf-person-me");
     await bo.waitForSelector(".vf-pcard .vf-pavatar");
-    ok("with Uploads off Bo's card says the host has pictures off, with no Choose a picture",
-      await until(bo, () => { const b = document.querySelector(".vf-pcard .vf-pavatar"); return !!b && b.textContent.includes("The host has pictures off in this session.") && !b.querySelector("input[type=file]"); }, null, 10000),
-      await bo.textContent(".vf-pcard .vf-pavatar"));
+    ok(
+      "with Uploads off Bo's card says the host has pictures off, with no Choose a picture",
+      await until(
+        bo,
+        () => {
+          const b = document.querySelector(".vf-pcard .vf-pavatar");
+          return (
+            !!b &&
+            b.textContent.includes("The host has pictures off in this session.") &&
+            !b.querySelector("input[type=file]")
+          );
+        },
+        null,
+        10000,
+      ),
+      await bo.textContent(".vf-pcard .vf-pavatar"),
+    );
     await owner.keyboard.press("Escape");
     await owner.click(".vf-people .vf-person-me");
-    ok("  while the owner's own card still offers Choose a picture",
-      await until(owner, () => !!document.querySelector(".vf-pcard .vf-pavatar input[type=file]"), null, 10000));
+    ok(
+      "  while the owner's own card still offers Choose a picture",
+      await until(
+        owner,
+        () => !!document.querySelector(".vf-pcard .vf-pavatar input[type=file]"),
+        null,
+        10000,
+      ),
+    );
 
-    await ann.evaluate(id => window.Core.uploadAct(id, "remove"), uid);
-    ok("removed, Bo sees Ann's initials again", await noPic(bo, annPid) && (await headAvatar(bo, annPid)).text === "A");
+    await ann.evaluate((id) => window.Core.uploadAct(id, "remove"), uid);
+    ok(
+      "removed, Bo sees Ann's initials again",
+      (await noPic(bo, annPid)) && (await headAvatar(bo, annPid)).text === "A",
+    );
     ok("  and so does Ann", await noPic(ann, annPid));
 
     ok("no page broke the server's CSP", (await rec.cspViolations()).length === 0);
-    const errs = rec.errors.filter(m => !/Failed to load resource/.test(m));
+    const errs = rec.errors.filter((m) => !/Failed to load resource/.test(m));
     ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));
   } catch (e) {
-    ok("the suite ran to the end", false, String(e.stack || e).split("\n").slice(0, 3).join(" "));
-  } finally { await browser.close(); }
+    ok(
+      "the suite ran to the end",
+      false,
+      String(e.stack || e)
+        .split("\n")
+        .slice(0, 3)
+        .join(" "),
+    );
+  } finally {
+    await browser.close();
+  }
   return s.finish();
 }
 
-main().then(code => process.exit(code), e => { console.error(e); process.exit(1); });
+main().then(
+  (code) => process.exit(code),
+  (e) => {
+    console.error(e);
+    process.exit(1);
+  },
+);

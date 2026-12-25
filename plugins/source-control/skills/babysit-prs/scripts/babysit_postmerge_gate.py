@@ -257,13 +257,7 @@ def _default_is_human(
                 proc = pm.gh_capture(["api", endpoint])
             except (RuntimeError, ValueError, OSError) as exc:
                 raise PostMergeReadError(f"{label}: {exc}") from exc
-            if proc.returncode != 0:
-                if pm.gh_http_status(proc.stderr or "") != 404:
-                    raise PostMergeReadError(
-                        f"{label}: {(proc.stderr or '').strip() or proc.returncode}"
-                    )
-                cache[login] = None
-            else:
+            if proc.returncode == 0:
                 try:
                     value = json_object(json.loads(proc.stdout)).get("permission")
                 except ValueError as exc:
@@ -272,6 +266,12 @@ def _default_is_human(
                     raise PostMergeReadError(f"{label}: no permission in the response")
                 cache[login] = value
                 pm.run_cache.put("permission", key, value, at)
+            else:
+                if pm.gh_http_status(proc.stderr or "") != 404:
+                    raise PostMergeReadError(
+                        f"{label}: {(proc.stderr or '').strip() or proc.returncode}"
+                    )
+                cache[login] = None
         return cache[login]
 
     return lambda actor: pm.policy.is_human(

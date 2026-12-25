@@ -14,10 +14,13 @@ if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
 fi
 
 PATHS=(
+  config/work-items.yaml
   docs/conventions/work-items.yaml
   .github/scripts/pr-merge/merge-holds.mjs
   .github/scripts/pr-merge/hold-path-classes.json
+  config/pr-pipeline.yaml
   docs/conventions/pr-pipeline.yaml
+  config/source-control.yaml
   docs/conventions/source-control.yaml
 )
 

@@ -3,7 +3,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TRACKER="${SCRIPT_DIR%/*/*/*}/tools/work-item-tracker/work-item-tracker.sh"
-CONFIG="docs/conventions/pr-pipeline.yaml"
+CONFIG_PATHS=("config/pr-pipeline.yaml" "docs/conventions/pr-pipeline.yaml")
+CONFIG="${CONFIG_PATHS[0]}"
 PREFIX="models.issue-dimensions.fields."
 
 die() {
@@ -44,13 +45,26 @@ TXT
 done
 [[ -n "$id" && ${#pairs[@]} -gt 0 ]] || die 2 "usage: set-dimensions.sh [--ref <ref>] [--dry-run] <item-id> <dimension>=<key> ..."
 
+text=""
 if [[ -n "$ref" ]]; then
   [[ "$ref" =~ ^[0-9a-f]{40}$ || ("$ref" =~ ^origin/[A-Za-z0-9._/-]+$ && "$ref" != *..* && "$ref" != origin/-*) ]] ||
     die 2 "invalid --ref; expected a 40-hex commit id or origin/<name>"
   git rev-parse --verify --quiet --end-of-options "$ref^{commit}" >/dev/null || die 2 "--ref does not resolve to a commit: $ref"
-  text="$(git show --end-of-options "$ref:$CONFIG" 2>/dev/null)" || text=""
+  for cand in "${CONFIG_PATHS[@]}"; do
+    if text="$(git show --end-of-options "$ref:$cand" 2>/dev/null)"; then
+      CONFIG="$cand"
+      break
+    fi
+    text=""
+  done
 else
-  text="$(cat "$CONFIG" 2>/dev/null)" || text=""
+  for cand in "${CONFIG_PATHS[@]}"; do
+    if [[ -f "$cand" ]]; then
+      CONFIG="$cand"
+      text="$(cat "$cand" 2>/dev/null)" || text=""
+      break
+    fi
+  done
 fi
 records="$(LC_ALL=C awk -f "$SCRIPT_DIR/yaml-subset.awk" <<<"$text")" ||
   die 1 "$CONFIG does not parse: $(awk -F '\t' '$1 == "error" { print "line " $2 ": " $3 }' <<<"$records")"

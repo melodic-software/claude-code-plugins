@@ -1,14 +1,26 @@
-// test-scope: .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/run-plugin-eval.sh .github/scripts/plugin-eval/run-pass.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/prepare-telemetry.ts .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json .github/workflows/pr-run-plugin-evals-leg.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl
+// test-scope: .github/scripts/plugin-eval/emit-eval-otel.mjs .github/scripts/plugin-eval/eval-handoff.mjs .github/scripts/plugin-eval/run-plugin-eval.sh .github/scripts/plugin-eval/run-pass.sh .github/scripts/lib/step-runtime.mjs .github/capabilities/package.json .github/capabilities/plugin-eval-leg/prepare-telemetry.ts .github/capabilities/plugin-eval-leg/shared.ts .github/scripts/plugin-eval/fixtures/captured-results.json .github/scripts/plugin-eval/fixtures/dispatched-results.json .github/workflows/pr-run-plugin-evals-leg.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { buildEvalSpanRecord, buildEvalTelemetryRecord, writeEvalTelemetry } from "./emit-eval-otel.mjs";
 import { REPO_ROOT_URL } from "../lib/github-test-helpers.mjs";
+import {
+  buildEvalSpanRecord,
+  buildEvalTelemetryRecord,
+  writeEvalTelemetry,
+} from "./emit-eval-otel.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./emit-eval-otel.mjs", import.meta.url));
 const REPO_ROOT = REPO_ROOT_URL;
@@ -19,13 +31,28 @@ const DISPATCHED_FIXTURE = JSON.parse(
   readFileSync(new URL("./fixtures/dispatched-results.json", import.meta.url), "utf8"),
 );
 const CAPTURED_CLAUDE_RESULT = JSON.parse(
-  readFileSync(new URL("plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json", REPO_ROOT), "utf8"),
+  readFileSync(
+    new URL(
+      "plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json",
+      REPO_ROOT,
+    ),
+    "utf8",
+  ),
 );
 const CAPTURED_JUDGE_RESULT = JSON.parse(
-  readFileSync(new URL("plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json", REPO_ROOT), "utf8"),
+  readFileSync(
+    new URL(
+      "plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json",
+      REPO_ROOT,
+    ),
+    "utf8",
+  ),
 );
 const CAPTURED_EVAL_TRACE = fileURLToPath(
-  new URL("plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl", REPO_ROOT),
+  new URL(
+    "plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl",
+    REPO_ROOT,
+  ),
 );
 
 function cloneCaptured() {
@@ -102,7 +129,10 @@ test("emits paired OTLP resourceSpans and lane-outcome records with cases[].maxT
     assert.equal(span.name, "automation.evals.plugin-eval");
     assert.equal(span.status.code, 1);
     const attrMap = Object.fromEntries(
-      span.attributes.map((a) => [a.key, a.value.stringValue ?? a.value.intValue ?? a.value.doubleValue ?? a.value.boolValue]),
+      span.attributes.map((a) => [
+        a.key,
+        a.value.stringValue ?? a.value.intValue ?? a.value.doubleValue ?? a.value.boolValue,
+      ]),
     );
     assert.equal(attrMap["cicd.pipeline.name"], "plugin-eval");
     assert.equal(attrMap["cicd.pipeline.task.name"], "plugin-eval");
@@ -122,10 +152,23 @@ test("sends the models from the result, and the job's own only when there is no 
   try {
     const captured = cloneCaptured();
     captured.cases = [];
-    const env = { MODE: "pass", OUT: work, OUTCOME: "success", EVAL_MODEL: "claude-haiku-5-5", EVAL_JUDGE_MODEL: "claude-fable-5-2", RUN_ID: "1" };
-    assert.deepEqual(buildEvalTelemetryRecord(env).models, ["claude-haiku-5-5", "claude-fable-5-2"]);
+    const env = {
+      MODE: "pass",
+      OUT: work,
+      OUTCOME: "success",
+      EVAL_MODEL: "claude-haiku-5-5",
+      EVAL_JUDGE_MODEL: "claude-fable-5-2",
+      RUN_ID: "1",
+    };
+    assert.deepEqual(buildEvalTelemetryRecord(env).models, [
+      "claude-haiku-5-5",
+      "claude-fable-5-2",
+    ]);
     writeFileSync(join(work, "aggregate-result.json"), JSON.stringify(captured));
-    assert.deepEqual(buildEvalTelemetryRecord(env).models, ["claude-sonnet-5-5", "claude-opus-5-5"]);
+    assert.deepEqual(buildEvalTelemetryRecord(env).models, [
+      "claude-sonnet-5-5",
+      "claude-opus-5-5",
+    ]);
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
@@ -231,7 +274,10 @@ test("reads captured assistant-level eval trace usage and supports LANE and MAX_
     );
 
     const expectedCost = Number(
-      (CAPTURED_FIXTURE.cases[0].arms.with[0].costUsd + CAPTURED_FIXTURE.cases[0].arms.with[1].costUsd).toFixed(6),
+      (
+        CAPTURED_FIXTURE.cases[0].arms.with[0].costUsd +
+        CAPTURED_FIXTURE.cases[0].arms.with[1].costUsd
+      ).toFixed(6),
     );
     assert.equal(rec.lane, "eval-compare");
     assert.equal(rec.legId, "compare-before-subscription");
@@ -328,23 +374,50 @@ test("usage takes the first non-null alias, rounds fractions and sums runs over 
       writeFileSync(file, JSON.stringify(doc));
       return buildEvalTelemetryRecord({ RESULTS: file }).usage;
     };
-    assert.deepEqual(usageOf({ usage: { input: null, input_tokens: 1.6, outputTokens: 2, cacheReadTokens: 3, cacheCreation: -1 } }), {
-      input: 2,
-      output: 2,
-      cacheRead: 3,
-      cacheCreation: 0,
+    assert.deepEqual(
+      usageOf({
+        usage: {
+          input: null,
+          input_tokens: 1.6,
+          outputTokens: 2,
+          cacheReadTokens: 3,
+          cacheCreation: -1,
+        },
+      }),
+      {
+        input: 2,
+        output: 2,
+        cacheRead: 3,
+        cacheCreation: 0,
+      },
+    );
+    writeFileSync(
+      join(work, "trace.jsonl"),
+      `${JSON.stringify({ type: "result", usage: { input_tokens: 5, cache_creation_input_tokens: 7 } })}\n`,
+    );
+    const runs = {
+      with: [{ usage: { output: 4 } }],
+      without: [{ tracePath: "trace.jsonl" }],
+      bad: null,
+    };
+    assert.deepEqual(usageOf({ cases: [{ arms: runs }, null] }), {
+      input: 5,
+      output: 4,
+      cacheRead: 0,
+      cacheCreation: 7,
     });
-    writeFileSync(join(work, "trace.jsonl"), `${JSON.stringify({ type: "result", usage: { input_tokens: 5, cache_creation_input_tokens: 7 } })}\n`);
-    const runs = { with: [{ usage: { output: 4 } }], without: [{ tracePath: "trace.jsonl" }], bad: null };
-    assert.deepEqual(usageOf({ cases: [{ arms: runs }, null] }), { input: 5, output: 4, cacheRead: 0, cacheCreation: 7 });
   } finally {
     rmSync(work, { recursive: true, force: true });
   }
 });
 
 test("records effort with CLAUDE_CODE_EFFORT_LEVEL env-first, EFFORT option, and producer-written effort files", async () => {
-  const { resolveTelemetryFields } = await import("../../capabilities/plugin-eval-leg/prepare-telemetry.ts");
-  const { resolveLegOptions } = await import("../../capabilities/plugin-eval-leg/resolve-options.ts");
+  const { resolveTelemetryFields } = await import(
+    "../../capabilities/plugin-eval-leg/prepare-telemetry.ts"
+  );
+  const { resolveLegOptions } = await import(
+    "../../capabilities/plugin-eval-leg/resolve-options.ts"
+  );
   const work = mkdtempSync(join(tmpdir(), "eval-otel-effort-"));
   try {
     const binDir = join(work, "bin");
@@ -372,27 +445,31 @@ exit 0
     );
     chmodSync(claudeStub, 0o755);
 
-    const suiteProduced = spawnSync("bash", [fileURLToPath(new URL("./run-plugin-eval.sh", import.meta.url))], {
-      env: {
-        PATH: `${binDir}:${process.env.PATH}`,
-        HOME: homeDir,
-        MAX_COST: "5",
-        DISPATCH: "true",
-        MODEL: "",
-        EFFORT: "high",
-        EVAL_MODEL: "claude-sonnet-5-5",
-        EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
-        RUNS: "1",
-        ALLOW_TOOLS: "",
-        TAGS: "",
-        CASE: "",
-        CASES: "",
-        REAL_SERVERS: "false",
-        SUITES: "plugins/multi-agent\tevals-selected\n",
-        OUT: outDir,
+    const suiteProduced = spawnSync(
+      "bash",
+      [fileURLToPath(new URL("./run-plugin-eval.sh", import.meta.url))],
+      {
+        env: {
+          PATH: `${binDir}:${process.env.PATH}`,
+          HOME: homeDir,
+          MAX_COST: "5",
+          DISPATCH: "true",
+          MODEL: "",
+          EFFORT: "high",
+          EVAL_MODEL: "claude-sonnet-5-5",
+          EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
+          RUNS: "1",
+          ALLOW_TOOLS: "",
+          TAGS: "",
+          CASE: "",
+          CASES: "",
+          REAL_SERVERS: "false",
+          SUITES: "plugins/multi-agent\tevals-selected\n",
+          OUT: outDir,
+        },
+        encoding: "utf8",
       },
-      encoding: "utf8",
-    });
+    );
     assert.equal(suiteProduced.status, 0, suiteProduced.stderr);
 
     const fromSuiteFile = buildEvalTelemetryRecord({
@@ -408,29 +485,36 @@ exit 0
     assert.equal(fromSuiteFile.effort, "high");
     const suiteSpan = buildEvalSpanRecord(fromSuiteFile);
     const suiteAttrs = Object.fromEntries(
-      suiteSpan.resourceSpans[0].scopeSpans[0].spans[0].attributes.map((a) => [a.key, a.value.stringValue]),
+      suiteSpan.resourceSpans[0].scopeSpans[0].spans[0].attributes.map((a) => [
+        a.key,
+        a.value.stringValue,
+      ]),
     );
     assert.equal(suiteAttrs["gen_ai.request.effort"], "high");
 
-    const passProduced = spawnSync("bash", [fileURLToPath(new URL("./run-pass.sh", import.meta.url))], {
-      env: {
-        PATH: `${binDir}:${process.env.PATH}`,
-        HOME: homeDir,
-        RUNNER_TEMP: runnerTemp,
-        CLAUDE_CODE_EFFORT_LEVEL: "medium",
-        MAX_COST: "5",
-        LANE_API_KEY: "sk-test",
-        CLAUDE_CODE_OAUTH_TOKEN: "",
-        EVAL_MODEL: "claude-sonnet-5-5",
-        EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
-        DIR: "/tmp/plugin",
-        TAGS: "",
-        CASE: "",
-        ABLATION: "none",
-        OUT: passDir,
+    const passProduced = spawnSync(
+      "bash",
+      [fileURLToPath(new URL("./run-pass.sh", import.meta.url))],
+      {
+        env: {
+          PATH: `${binDir}:${process.env.PATH}`,
+          HOME: homeDir,
+          RUNNER_TEMP: runnerTemp,
+          CLAUDE_CODE_EFFORT_LEVEL: "medium",
+          MAX_COST: "5",
+          LANE_API_KEY: "sk-test",
+          CLAUDE_CODE_OAUTH_TOKEN: "",
+          EVAL_MODEL: "claude-sonnet-5-5",
+          EVAL_JUDGE_MODEL: "claude-sonnet-5-5",
+          DIR: "/tmp/plugin",
+          TAGS: "",
+          CASE: "",
+          ABLATION: "none",
+          OUT: passDir,
+        },
+        encoding: "utf8",
       },
-      encoding: "utf8",
-    });
+    );
     assert.equal(passProduced.status, 0, passProduced.stderr);
 
     const fromPassFile = buildEvalTelemetryRecord({
@@ -446,7 +530,12 @@ exit 0
 
     const prepared = resolveTelemetryFields({
       env: { MODE: "suite", LEG: "key", JOB_STATUS: "success", RUNNER_TEMP: runnerTemp },
-      options: resolveLegOptions({ MODE: "suite", LEG: "key", EVENT_NAME: "workflow_dispatch", EFFORT: "xhigh" }),
+      options: resolveLegOptions({
+        MODE: "suite",
+        LEG: "key",
+        EVENT_NAME: "workflow_dispatch",
+        EFFORT: "xhigh",
+      }),
       verdict: null,
     });
     const fromPrepared = buildEvalTelemetryRecord({

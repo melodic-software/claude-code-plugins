@@ -10,7 +10,11 @@ import { collectRuns, readJson, USAGE_KEYS } from "./eval-handoff.mjs";
 const OUTCOMES = new Set(["success", "failure", "timeout", "skip", "cancellation"]);
 const EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max", "unset", "default"]);
 const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
-const TASK_RESULTS = new Map([["skip", "skipped"], ["cancellation", "cancelled"], ["success", "success"]]);
+const TASK_RESULTS = new Map([
+  ["skip", "skipped"],
+  ["cancellation", "cancelled"],
+  ["success", "success"],
+]);
 
 const emptyUsage = () => ({ input: 0, output: 0, cacheRead: 0, cacheCreation: 0 });
 
@@ -19,7 +23,9 @@ function nonNegNumber(value) {
 }
 
 function nonNegInt(value) {
-  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? Math.round(value) : null;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0
+    ? Math.round(value)
+    : null;
 }
 
 function parseOptionalInt(raw) {
@@ -30,7 +36,9 @@ function parseOptionalInt(raw) {
 }
 
 function parseOptionalBool(raw) {
-  const trimmed = String(raw ?? "").trim().toLowerCase();
+  const trimmed = String(raw ?? "")
+    .trim()
+    .toLowerCase();
   if (trimmed === "true") return true;
   if (trimmed === "false") return false;
   return null;
@@ -97,7 +105,9 @@ function addModelUsage(target, modelUsage, models) {
 
 function extractTraceStopReason(lastResult, lastAssistant) {
   const subtype =
-    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success" ? lastResult.subtype : "";
+    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success"
+      ? lastResult.subtype
+      : "";
   for (const candidate of [lastResult?.stop_reason, lastAssistant?.message?.stop_reason, subtype]) {
     const clean = sanitizeClosedToken(candidate);
     if (clean) return clean;
@@ -112,13 +122,22 @@ function scanTraceEntries(entries) {
   const assistantUsage = emptyUsage();
   let sawAssistantUsage = false;
   for (const entry of entries) {
-    if (entry.type === "system" && entry.subtype === "init" && typeof entry.model === "string" && entry.model.trim()) {
+    if (
+      entry.type === "system" &&
+      entry.subtype === "init" &&
+      typeof entry.model === "string" &&
+      entry.model.trim()
+    ) {
       models.push(entry.model.trim());
     } else if (entry.type === "result") {
       lastResult = entry;
     } else if (entry.type === "assistant") {
       lastAssistant = entry;
-      if (entry.message?.usage && typeof entry.message.usage === "object" && addUsageObj(assistantUsage, entry.message.usage)) {
+      if (
+        entry.message?.usage &&
+        typeof entry.message.usage === "object" &&
+        addUsageObj(assistantUsage, entry.message.usage)
+      ) {
         sawAssistantUsage = true;
       }
     }
@@ -134,9 +153,14 @@ function readTraceStats(tracePath) {
   } catch {
     return { usage, hasUsage: false, models: [], stopReason: "" };
   }
-  const { models, lastResult, lastAssistant, assistantUsage, sawAssistantUsage } = scanTraceEntries(parseJsonLines(text));
+  const { models, lastResult, lastAssistant, assistantUsage, sawAssistantUsage } = scanTraceEntries(
+    parseJsonLines(text),
+  );
   const stopReason = extractTraceStopReason(lastResult, lastAssistant);
-  if (lastResult && (addModelUsage(usage, lastResult.modelUsage, models) || addUsageObj(usage, lastResult.usage))) {
+  if (
+    lastResult &&
+    (addModelUsage(usage, lastResult.modelUsage, models) || addUsageObj(usage, lastResult.usage))
+  ) {
     return { usage, hasUsage: true, models, stopReason };
   }
   if (sawAssistantUsage) return { usage: assistantUsage, hasUsage: true, models, stopReason };
@@ -168,7 +192,9 @@ function resolveResultPaths(env) {
 }
 
 function normalizeOutcome(raw) {
-  const value = String(raw ?? "").trim().toLowerCase();
+  const value = String(raw ?? "")
+    .trim()
+    .toLowerCase();
   if (value === "skipped") return "skip";
   if (value === "cancelled") return "cancellation";
   return OUTCOMES.has(value) ? value : "failure";
@@ -178,7 +204,9 @@ function addUsageObj(target, source) {
   if (!source || typeof source !== "object") return false;
   let added = false;
   for (const [key, aliases] of USAGE_KEYS) {
-    const value = nonNegInt(aliases.map((alias) => source[alias]).find((entry) => entry !== undefined && entry !== null));
+    const value = nonNegInt(
+      aliases.map((alias) => source[alias]).find((entry) => entry !== undefined && entry !== null),
+    );
     if (value === null) continue;
     target[key] += value;
     added = true;
@@ -325,7 +353,9 @@ export function buildEvalSpanRecord(record, now = new Date()) {
                 startTimeUnixNano: `${Math.trunc(startMs)}000000`,
                 endTimeUnixNano: `${Math.trunc(endMs)}000000`,
                 attributes: otlpAttributes(attrs),
-                status: { code: record.outcome === "failure" || record.outcome === "timeout" ? 2 : 1 },
+                status: {
+                  code: record.outcome === "failure" || record.outcome === "timeout" ? 2 : 1,
+                },
               },
             ],
           },
@@ -354,7 +384,9 @@ function aggregateEvalResultFiles(resultPaths, usage, modelSet) {
 
 function optionalTelemetryFields(env, { totalTurns, collectedMaxTurns, detectedStopReason }) {
   const failureClass = sanitizeClosedToken(env.FAILURE_CLASS);
-  const maxTurns = parseOptionalInt(env.MAX_TURNS) ?? (collectedMaxTurns.length > 0 ? Math.max(...collectedMaxTurns) : null);
+  const maxTurns =
+    parseOptionalInt(env.MAX_TURNS) ??
+    (collectedMaxTurns.length > 0 ? Math.max(...collectedMaxTurns) : null);
   const handoff = parseOptionalBool(env.HANDOFF);
   const handoffReason = sanitizeClosedToken(env.HANDOFF_REASON);
   const fallbackReason = sanitizeClosedToken(env.FALLBACK_REASON);
@@ -387,7 +419,8 @@ function parseTelemetryIdentity(env) {
 }
 
 export function buildEvalTelemetryRecord(env, now = new Date()) {
-  const { lane, legId, safeRunId, safeRunAttempt, secretName, credentialKind, traceId, spanId } = parseTelemetryIdentity(env);
+  const { lane, legId, safeRunId, safeRunAttempt, secretName, credentialKind, traceId, spanId } =
+    parseTelemetryIdentity(env);
   const usage = emptyUsage();
   const modelSet = new Set();
   const resultPaths = resolveResultPaths(env);

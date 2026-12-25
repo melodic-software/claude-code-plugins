@@ -285,6 +285,13 @@ else
   lib="$HERE/hook-enabled.sh"
   repo "demo_enabled: false"
   budget "a Claude Code hook starts no process" 0 1 -- demo demo_enabled true
+  printf '{"schemaVersion":1}\n' >"$project/automation.json"
+  budget "a Claude Code hook with automation.json lacking conventions.home starts no process" 0 1 -- demo demo_enabled true
+  mkdir -p "$project/config"
+  printf 'demo_enabled: false\n' >"$project/config/demo.yaml"
+  printf '{"conventions":{"home":"config"}}\n' >"$project/automation.json"
+  budget "a Claude Code hook with automation.json conventions.home starts parser and symlink check" 3 1 -- demo demo_enabled true
+  rm -rf "$project/automation.json" "$project/config"
   lib="$installed"
   repo "demo_enabled: true"
   user_setting false

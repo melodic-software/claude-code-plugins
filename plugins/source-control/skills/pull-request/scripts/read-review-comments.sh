@@ -61,7 +61,7 @@ contents() { gh api -i -H "Accept: application/vnd.github.raw" "repos/$1/content
 collaborators=null
 read_trusted_list() {
   local source sha from="$repo" path=.github/standards/trusted-actors/trusted-actors.json
-  base_file_read_key --http-response trusted_actors_source < <(contents "$repo" "$CONVENTION_KEY_YAML_REL")
+  base_file_read_remote_yaml_key "$repo" trusted_actors_source
   [[ "$BASE_FILE_STATE" != failed ]] || return 1
   source="${BASE_FILE_VALUE:-repository}"
   if [[ "$source" == standards ]]; then

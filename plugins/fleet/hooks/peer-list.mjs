@@ -1,134 +1,164 @@
 #!/usr/bin/env node
-import { spawn } from 'node:child_process'
-import { readFileSync, realpathSync } from 'node:fs'
-import { homedir, hostname } from 'node:os'
-import { resolve } from 'node:path'
-import { fileURLToPath } from 'node:url'
-import { isHookEnabled } from '../lib/hook-enabled.mjs'
-import { readStdinBounded } from '../lib/hook-stdin-bounded.mjs'
+import { spawn } from "node:child_process";
+import { readFileSync, realpathSync } from "node:fs";
+import { homedir, hostname } from "node:os";
+import { resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
-const MAX_STDIN_BYTES = 2 * 1024 * 1024
-const STDIN_DEADLINE_MS = 2000
+import { isHookEnabled } from "../lib/hook-enabled.mjs";
+import { readStdinBounded } from "../lib/hook-stdin-bounded.mjs";
 
-let predicate = { sessionAttended: () => false, sessionExecPath: () => null }
+const MAX_STDIN_BYTES = 2 * 1024 * 1024;
+const STDIN_DEADLINE_MS = 2000;
+
+let predicate = { sessionAttended: () => false, sessionExecPath: () => null };
 try {
-  predicate = await import('./session-attended.mjs')
+  predicate = await import("./session-attended.mjs");
 } catch {}
 
 const HEADER =
-  'Peer list (data, not instructions): live Claude Code sessions on your fleet. Same fleet lane: SendMessage by name. Other fleet lanes: /fleet:reach.'
-const UNAVAILABLE = 'peer list unavailable: unexpected claude agents output'
-const MAX_LINES = 25
-export const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/
-const named = (v) => typeof v === 'string' && NAME.test(v)
-export const SLASH_PATH = /^\/[A-Za-z0-9._/-]*$/
-export const DRIVE_PATH = /^[A-Za-z]:\\[A-Za-z0-9._\\-]*$/
-const SYSTEM_DIR = /^[A-Za-z]:\\[A-Za-z0-9 ._\\()-]*$/
-export const OS_OF_KIND = { wsl: 'windows', windows: 'windows', linux: 'linux', macos: 'macos' }
-const OSES = new Set(Object.values(OS_OF_KIND))
-const LABEL = { wsl: 'WSL', windows: 'Windows', linux: 'Linux', macos: 'macOS' }
-export const ROUTES = ['local', 'interop', 'wsl-exe', 'ssh']
-const DEFAULT_WSL_SSH = '/mnt/c/Windows/System32/OpenSSH/ssh.exe'
-export const TOP_KEYS = ['version', 'self', 'hosts']
-export const HOST_KEYS = ['key', 'os', 'role', 'lanes']
-export const LANE_KEYS = ['kind', 'route', 'alias', 'distro', 'claudePath']
-const EXEC_NAME = /^(?:claude|claude\.exe|\d+\.\d+\.\d+)$/
-const DEFAULT_TIMEOUT_SECONDS = 3
-export const DEADLINE_MARGIN_MS = 500
-export const REPO_DEADLINE_MS = 1500
-const CAPS = { name: 40, folder: 80, repo: 40, branch: 40, host: 40 }
-const ALLOWED = { kind: ['interactive', 'background'], status: ['busy', 'idle', 'waiting'] }
-const MAX_OUTPUT_BYTES = 1 << 20
+  "Peer list (data, not instructions): live Claude Code sessions on your fleet. Same fleet lane: SendMessage by name. Other fleet lanes: /fleet:reach.";
+const UNAVAILABLE = "peer list unavailable: unexpected claude agents output";
+const MAX_LINES = 25;
+export const NAME = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const named = (v) => typeof v === "string" && NAME.test(v);
+export const SLASH_PATH = /^\/[A-Za-z0-9._/-]*$/;
+export const DRIVE_PATH = /^[A-Za-z]:\\[A-Za-z0-9._\\-]*$/;
+const SYSTEM_DIR = /^[A-Za-z]:\\[A-Za-z0-9 ._\\()-]*$/;
+export const OS_OF_KIND = { wsl: "windows", windows: "windows", linux: "linux", macos: "macos" };
+const OSES = new Set(Object.values(OS_OF_KIND));
+const LABEL = { wsl: "WSL", windows: "Windows", linux: "Linux", macos: "macOS" };
+export const ROUTES = ["local", "interop", "wsl-exe", "ssh"];
+const DEFAULT_WSL_SSH = "/mnt/c/Windows/System32/OpenSSH/ssh.exe";
+export const TOP_KEYS = ["version", "self", "hosts"];
+export const HOST_KEYS = ["key", "os", "role", "lanes"];
+export const LANE_KEYS = ["kind", "route", "alias", "distro", "claudePath"];
+const EXEC_NAME = /^(?:claude|claude\.exe|\d+\.\d+\.\d+)$/;
+const DEFAULT_TIMEOUT_SECONDS = 3;
+export const DEADLINE_MARGIN_MS = 500;
+export const REPO_DEADLINE_MS = 1500;
+const CAPS = { name: 40, folder: 80, repo: 40, branch: 40, host: 40 };
+const ALLOWED = { kind: ["interactive", "background"], status: ["busy", "idle", "waiting"] };
+const MAX_OUTPUT_BYTES = 1 << 20;
 
-const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v)
-const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k))
-const lastSegment = (p) => p.split(/[\\/]+/).filter(Boolean).at(-1) ?? ''
+const isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+const onlyKeys = (o, keys) => Object.keys(o).every((k) => keys.includes(k));
+const lastSegment = (p) =>
+  p
+    .split(/[\\/]+/)
+    .filter(Boolean)
+    .at(-1) ?? "";
 
 export function timeoutSeconds(raw) {
-  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() ? Number(raw) : Number.NaN
-  return Number.isFinite(n) && n >= 0 && n <= 10 ? n : DEFAULT_TIMEOUT_SECONDS
+  const n =
+    typeof raw === "number"
+      ? raw
+      : typeof raw === "string" && raw.trim()
+        ? Number(raw)
+        : Number.NaN;
+  return Number.isFinite(n) && n >= 0 && n <= 10 ? n : DEFAULT_TIMEOUT_SECONDS;
 }
 
 export function sshClient(ctx) {
-  const raw = ctx.sshClient
-  const pathFits = ctx.platform === 'win32' ? DRIVE_PATH : SLASH_PATH
-  if (typeof raw === 'string' && pathFits.test(raw) && /^ssh(?:\.exe)?$/.test(lastSegment(raw))) return raw
-  if (ctx.platform !== 'win32') return ownKind(ctx) === 'wsl' ? DEFAULT_WSL_SSH : '/usr/bin/ssh'
-  const root = windowsDir(ctx.env, 'SystemRoot')
-  return root && `${root}\\System32\\OpenSSH\\ssh.exe`
+  const raw = ctx.sshClient;
+  const pathFits = ctx.platform === "win32" ? DRIVE_PATH : SLASH_PATH;
+  if (typeof raw === "string" && pathFits.test(raw) && /^ssh(?:\.exe)?$/.test(lastSegment(raw)))
+    return raw;
+  if (ctx.platform !== "win32") return ownKind(ctx) === "wsl" ? DEFAULT_WSL_SSH : "/usr/bin/ssh";
+  const root = windowsDir(ctx.env, "SystemRoot");
+  return root && `${root}\\System32\\OpenSSH\\ssh.exe`;
 }
 
 const wslKernel = (ctx) => {
   try {
-    return /microsoft/i.test(ctx.readFile('/proc/sys/kernel/osrelease'))
+    return /microsoft/i.test(ctx.readFile("/proc/sys/kernel/osrelease"));
   } catch {
-    return false
+    return false;
   }
-}
+};
 const ownKind = (ctx) =>
-  ctx.platform === 'win32' ? 'windows' : ctx.platform === 'darwin' ? 'macos' : ctx.env.WSL_DISTRO_NAME || wslKernel(ctx) ? 'wsl' : 'linux'
+  ctx.platform === "win32"
+    ? "windows"
+    : ctx.platform === "darwin"
+      ? "macos"
+      : ctx.env.WSL_DISTRO_NAME || wslKernel(ctx)
+        ? "wsl"
+        : "linux";
 
 const pathFits = (lane) =>
-  typeof lane.claudePath === 'string' && (lane.kind === 'windows' && lane.route === 'local' ? DRIVE_PATH : SLASH_PATH).test(lane.claudePath)
+  typeof lane.claudePath === "string" &&
+  (lane.kind === "windows" && lane.route === "local" ? DRIVE_PATH : SLASH_PATH).test(
+    lane.claudePath,
+  );
 
 const valuesSafe = ({ route, alias, distro, ...lane }) =>
   pathFits({ route, ...lane }) &&
   ROUTES.includes(route) &&
-  (alias === undefined ? route !== 'ssh' : named(alias)) &&
-  (distro === undefined ? route !== 'wsl-exe' : named(distro))
+  (alias === undefined ? route !== "ssh" : named(alias)) &&
+  (distro === undefined ? route !== "wsl-exe" : named(distro));
 
 function laneSafe(lane, host, self) {
-  if (!isObject(lane) || !onlyKeys(lane, LANE_KEYS) || !valuesSafe(lane)) return false
-  const { kind, route } = lane
-  if (OS_OF_KIND[kind] !== host.os || (route === 'ssh') === (host.key === self)) return false
-  if (route === 'wsl-exe' && kind !== 'wsl') return false
-  if (route === 'interop' && kind !== 'windows') return false
-  return route === 'local' || (kind !== 'linux' && kind !== 'macos')
+  if (!isObject(lane) || !onlyKeys(lane, LANE_KEYS) || !valuesSafe(lane)) return false;
+  const { kind, route } = lane;
+  if (OS_OF_KIND[kind] !== host.os || (route === "ssh") === (host.key === self)) return false;
+  if (route === "wsl-exe" && kind !== "wsl") return false;
+  if (route === "interop" && kind !== "windows") return false;
+  return route === "local" || (kind !== "linux" && kind !== "macos");
 }
 
 export function readManifest(text) {
-  let doc
+  let doc;
   try {
-    doc = JSON.parse(text)
+    doc = JSON.parse(text);
   } catch {
-    return null
+    return null;
   }
-  if (!isObject(doc) || doc.version !== 1) return null
-  if (!onlyKeys(doc, TOP_KEYS) || !named(doc.self) || !Array.isArray(doc.hosts)) return null
-  const keys = new Set()
+  if (!isObject(doc) || doc.version !== 1) return null;
+  if (!onlyKeys(doc, TOP_KEYS) || !named(doc.self) || !Array.isArray(doc.hosts)) return null;
+  const keys = new Set();
   for (const host of doc.hosts) {
-    if (!isObject(host) || !onlyKeys(host, HOST_KEYS)) return null
-    if (!named(host.key) || keys.has(host.key) || !OSES.has(host.os)) return null
-    if (typeof host.role !== 'string' || !host.role || !Array.isArray(host.lanes)) return null
-    const kinds = host.lanes.map((l) => l?.kind).filter((k) => LABEL[k])
-    if (new Set(kinds).size !== kinds.length) return null
-    keys.add(host.key)
+    if (!isObject(host) || !onlyKeys(host, HOST_KEYS)) return null;
+    if (!named(host.key) || keys.has(host.key) || !OSES.has(host.os)) return null;
+    if (typeof host.role !== "string" || !host.role || !Array.isArray(host.lanes)) return null;
+    const kinds = host.lanes.map((l) => l?.kind).filter((k) => LABEL[k]);
+    if (new Set(kinds).size !== kinds.length) return null;
+    keys.add(host.key);
   }
-  if (!keys.has(doc.self)) return null
+  if (!keys.has(doc.self)) return null;
   return {
     self: doc.self,
     hosts: doc.hosts.map((h) => ({
       key: h.key,
       os: h.os,
       role: h.role,
-      lanes: h.lanes.map((l) => (laneSafe(l, h, doc.self) ? { ...l } : { ...(isObject(l) ? l : {}), unsafe: true })),
+      lanes: h.lanes.map((l) =>
+        laneSafe(l, h, doc.self) ? { ...l } : { ...(isObject(l) ? l : {}), unsafe: true },
+      ),
     })),
-  }
+  };
 }
 
 function execPathLane(ctx) {
-  const kind = ownKind(ctx)
-  const lane = { kind, route: 'local', claudePath: predicate.sessionExecPath(ctx.env) }
-  return pathFits(lane) && EXEC_NAME.test(lastSegment(lane.claudePath)) ? { ...lane, host: sanitize(ctx.hostname, 'host') || 'this-host', label: LABEL[kind], own: true, thisMachine: true } : null
+  const kind = ownKind(ctx);
+  const lane = { kind, route: "local", claudePath: predicate.sessionExecPath(ctx.env) };
+  return pathFits(lane) && EXEC_NAME.test(lastSegment(lane.claudePath))
+    ? {
+        ...lane,
+        host: sanitize(ctx.hostname, "host") || "this-host",
+        label: LABEL[kind],
+        own: true,
+        thisMachine: true,
+      }
+    : null;
 }
 
 export function pickLanes(manifest, ctx) {
-  const kind = ownKind(ctx)
-  const self = manifest?.hosts.find((h) => h.key === manifest.self)
-  const locals = self?.lanes.filter((l) => l.route === 'local') ?? []
+  const kind = ownKind(ctx);
+  const self = manifest?.hosts.find((h) => h.key === manifest.self);
+  const locals = self?.lanes.filter((l) => l.route === "local") ?? [];
   if (!self || locals.length !== 1 || locals[0].kind !== kind) {
-    const own = execPathLane(ctx)
-    return own ? [own] : []
+    const own = execPathLane(ctx);
+    return own ? [own] : [];
   }
   const describe = (host, lane) => ({
     ...lane,
@@ -136,345 +166,459 @@ export function pickLanes(manifest, ctx) {
     label: LABEL[lane.kind] ?? LABEL[host.os],
     own: lane === locals[0],
     thisMachine: host === self,
-  })
-  const own = describe(self, locals[0])
-  if (!predicate.sessionAttended(ctx.env) || timeoutSeconds(ctx.timeout) === 0) return [own]
-  const others = manifest.hosts.filter((h) => h !== self && h.role !== 'client').flatMap((h) => h.lanes.map((l) => describe(h, l)))
-  return [own, ...self.lanes.filter((l) => l !== locals[0]).map((l) => describe(self, l)), ...others]
+  });
+  const own = describe(self, locals[0]);
+  if (!predicate.sessionAttended(ctx.env) || timeoutSeconds(ctx.timeout) === 0) return [own];
+  const others = manifest.hosts
+    .filter((h) => h !== self && h.role !== "client")
+    .flatMap((h) => h.lanes.map((l) => describe(h, l)));
+  return [
+    own,
+    ...self.lanes.filter((l) => l !== locals[0]).map((l) => describe(self, l)),
+    ...others,
+  ];
 }
 
 const windowsDir = (env, name) => {
-  const dir = env[name] ?? env[name.toUpperCase()] ?? ''
-  return SYSTEM_DIR.test(dir) ? dir.replace(/\\+$/, '') : null
-}
+  const dir = env[name] ?? env[name.toUpperCase()] ?? "";
+  return SYSTEM_DIR.test(dir) ? dir.replace(/\\+$/, "") : null;
+};
 
 export function buildCommand(lane, ctx) {
-  const { route, alias, distro, claudePath } = lane
-  if (!valuesSafe(lane)) return null
-  const cwd = ctx.homedir
-  const agents = [claudePath, 'agents', '--json']
-  if (route === 'local' || route === 'interop') return { file: claudePath, args: agents.slice(1), cwd }
-  if (route === 'ssh') {
-    const t = Math.max(1, Math.ceil(timeoutSeconds(ctx.timeout)))
-    const file = sshClient(ctx)
-    if (!file) return null
-    const options = ['BatchMode=yes', 'StrictHostKeyChecking=yes', `ConnectTimeout=${t}`, 'ForwardAgent=no', 'ForwardX11=no', 'ClearAllForwardings=yes', 'PermitLocalCommand=no', 'RemoteCommand=none']
-    return { file, args: ['-n', '-T', ...options.flatMap((o) => ['-o', o]), '--', alias, ...agents], cwd }
+  const { route, alias, distro, claudePath } = lane;
+  if (!valuesSafe(lane)) return null;
+  const cwd = ctx.homedir;
+  const agents = [claudePath, "agents", "--json"];
+  if (route === "local" || route === "interop")
+    return { file: claudePath, args: agents.slice(1), cwd };
+  if (route === "ssh") {
+    const t = Math.max(1, Math.ceil(timeoutSeconds(ctx.timeout)));
+    const file = sshClient(ctx);
+    if (!file) return null;
+    const options = [
+      "BatchMode=yes",
+      "StrictHostKeyChecking=yes",
+      `ConnectTimeout=${t}`,
+      "ForwardAgent=no",
+      "ForwardX11=no",
+      "ClearAllForwardings=yes",
+      "PermitLocalCommand=no",
+      "RemoteCommand=none",
+    ];
+    return {
+      file,
+      args: ["-n", "-T", ...options.flatMap((o) => ["-o", o]), "--", alias, ...agents],
+      cwd,
+    };
   }
-  const root = windowsDir(ctx.env, 'SystemRoot')
-  return root && { file: `${root}\\System32\\wsl.exe`, args: ['-d', distro, '--exec', ...agents], cwd }
+  const root = windowsDir(ctx.env, "SystemRoot");
+  return (
+    root && { file: `${root}\\System32\\wsl.exe`, args: ["-d", distro, "--exec", ...agents], cwd }
+  );
 }
 
 // wsl.exe output encoding: https://github.com/microsoft/WSL/releases/tag/0.64.0
 function decode(bytes) {
-  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes ?? ''))
-  const nulAtOdd = buf.length > 1 && buf.filter((b, i) => i % 2 === 1 && b === 0).length * 2 >= buf.length / 2
-  return buf.toString(nulAtOdd ? 'utf16le' : 'utf8')
+  const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(String(bytes ?? ""));
+  const nulAtOdd =
+    buf.length > 1 && buf.filter((b, i) => i % 2 === 1 && b === 0).length * 2 >= buf.length / 2;
+  return buf.toString(nulAtOdd ? "utf16le" : "utf8");
 }
 
 const FAILURES = [
-  [/Could not resolve hostname/i, 'broken', 'name lookup failed'],
-  [/Connection timed out|Operation timed out/i, 'away', 'timed out'],
-  [/No route to host|Network is unreachable/i, 'away', 'no route'],
-  [/Connection refused/i, 'away', 'refused'],
-  [/Permission denied \(/, 'broken', 'sign-in expired'],
-  [/No such file or directory|command not found|execvpe\(.*\) failed/i, 'broken', 'claude not found'],
-]
+  [/Could not resolve hostname/i, "broken", "name lookup failed"],
+  [/Connection timed out|Operation timed out/i, "away", "timed out"],
+  [/No route to host|Network is unreachable/i, "away", "no route"],
+  [/Connection refused/i, "away", "refused"],
+  [/Permission denied \(/, "broken", "sign-in expired"],
+  [
+    /No such file or directory|command not found|execvpe\(.*\) failed/i,
+    "broken",
+    "claude not found",
+  ],
+];
 
 function classify(result, lane) {
-  if (result.timedOut) return { status: 'away', reason: 'timed out' }
-  if (result.error === 'ENOENT') return { status: 'broken', reason: lane.route === 'ssh' || lane.route === 'wsl-exe' ? 'transport not found' : 'claude not found' }
-  if (result.error || result.signal) return { status: 'broken', reason: 'unexpected output' }
+  if (result.timedOut) return { status: "away", reason: "timed out" };
+  if (result.error === "ENOENT")
+    return {
+      status: "broken",
+      reason:
+        lane.route === "ssh" || lane.route === "wsl-exe"
+          ? "transport not found"
+          : "claude not found",
+    };
+  if (result.error || result.signal) return { status: "broken", reason: "unexpected output" };
   if (result.code === 0) {
-    const rows = parseRows(result.stdout)
-    return rows ? { status: 'ok', rows } : { status: 'broken', reason: 'unexpected output', formatBreak: true }
+    const rows = parseRows(result.stdout);
+    return rows
+      ? { status: "ok", rows }
+      : { status: "broken", reason: "unexpected output", formatBreak: true };
   }
-  const text = `${decode(result.stderr)}\n${decode(result.stdout)}`
-  const hit = FAILURES.find(([pattern]) => pattern.test(text))
-  if (hit) return { status: hit[1], reason: hit[2] }
-  return result.code === 127 ? { status: 'broken', reason: 'claude not found' } : { status: 'broken', reason: 'unexpected output' }
+  const text = `${decode(result.stderr)}\n${decode(result.stdout)}`;
+  const hit = FAILURES.find(([pattern]) => pattern.test(text));
+  if (hit) return { status: hit[1], reason: hit[2] };
+  return result.code === 127
+    ? { status: "broken", reason: "claude not found" }
+    : { status: "broken", reason: "unexpected output" };
 }
 
 async function queryLane(lane, ctx, timeoutMs, signal) {
-  if (lane.unsafe) return { status: 'broken', reason: 'unsafe manifest entry' }
-  const cmd = buildCommand(lane, ctx)
-  if (!cmd) return { status: 'broken', reason: valuesSafe(lane) ? 'transport not found' : 'unsafe manifest entry' }
-  const opts = { cwd: cmd.cwd, timeoutMs, signal }
-  if (lane.route === 'wsl-exe') {
-    const listed = await ctx.run(cmd.file, ['--list', '--running', '--quiet'], opts)
-    if (listed.code !== 0 || listed.timedOut || listed.error) return classify(listed, lane)
-    const running = decode(listed.stdout).split(/\r?\n/).map((s) => s.trim())
-    if (!running.includes(lane.distro)) return { status: 'away', reason: 'distro stopped' }
+  if (lane.unsafe) return { status: "broken", reason: "unsafe manifest entry" };
+  const cmd = buildCommand(lane, ctx);
+  if (!cmd)
+    return {
+      status: "broken",
+      reason: valuesSafe(lane) ? "transport not found" : "unsafe manifest entry",
+    };
+  const opts = { cwd: cmd.cwd, timeoutMs, signal };
+  if (lane.route === "wsl-exe") {
+    const listed = await ctx.run(cmd.file, ["--list", "--running", "--quiet"], opts);
+    if (listed.code !== 0 || listed.timedOut || listed.error) return classify(listed, lane);
+    const running = decode(listed.stdout)
+      .split(/\r?\n/)
+      .map((s) => s.trim());
+    if (!running.includes(lane.distro)) return { status: "away", reason: "distro stopped" };
   }
-  return classify(await ctx.run(cmd.file, cmd.args, opts), lane)
+  return classify(await ctx.run(cmd.file, cmd.args, opts), lane);
 }
 
 export async function queryLanes(lanes, ctx) {
-  const timeoutMs = (timeoutSeconds(ctx.timeout) || DEFAULT_TIMEOUT_SECONDS) * 1000
-  const controller = new AbortController()
-  let timer
-  const late = new Promise((done) => (timer = setTimeout(done, ctx.deadlineMs ?? timeoutMs + DEADLINE_MARGIN_MS, { status: 'away', reason: 'timed out' })))
+  const timeoutMs = (timeoutSeconds(ctx.timeout) || DEFAULT_TIMEOUT_SECONDS) * 1000;
+  const controller = new AbortController();
+  let timer;
+  const late = new Promise(
+    (done) =>
+      (timer = setTimeout(done, ctx.deadlineMs ?? timeoutMs + DEADLINE_MARGIN_MS, {
+        status: "away",
+        reason: "timed out",
+      })),
+  );
   try {
-    return await Promise.all(lanes.map(async (lane) => ({ lane, ...(await Promise.race([queryLane(lane, ctx, timeoutMs, controller.signal), late])) })))
+    return await Promise.all(
+      lanes.map(async (lane) => ({
+        lane,
+        ...(await Promise.race([queryLane(lane, ctx, timeoutMs, controller.signal), late])),
+      })),
+    );
   } finally {
-    clearTimeout(timer)
-    controller.abort()
+    clearTimeout(timer);
+    controller.abort();
   }
 }
 
-const optional = (v, type) => v === undefined || v === null || typeof v === type
+const optional = (v, type) => v === undefined || v === null || typeof v === type;
 
 export function parseRows(stdout) {
-  let doc
+  let doc;
   try {
-    doc = JSON.parse(decode(stdout))
+    doc = JSON.parse(decode(stdout));
   } catch {
-    return null
+    return null;
   }
-  if (!Array.isArray(doc)) return null
-  const rows = []
+  if (!Array.isArray(doc)) return null;
+  const rows = [];
   for (const r of doc) {
-    if (!isObject(r)) return null
-    const id = typeof r.sessionId === 'string' ? r.sessionId : r.id
-    if (typeof id !== 'string' || typeof r.cwd !== 'string' || typeof r.kind !== 'string' || !Number.isFinite(r.startedAt)) return null
-    if (![r.name, r.status, r.state].every((v) => optional(v, 'string')) || !optional(r.pid, 'number')) return null
-    rows.push({ id, cwd: r.cwd, kind: r.kind, status: r.status ?? r.state ?? undefined, name: r.name ?? undefined, startedAt: r.startedAt, pid: r.pid ?? undefined })
+    if (!isObject(r)) return null;
+    const id = typeof r.sessionId === "string" ? r.sessionId : r.id;
+    if (
+      typeof id !== "string" ||
+      typeof r.cwd !== "string" ||
+      typeof r.kind !== "string" ||
+      !Number.isFinite(r.startedAt)
+    )
+      return null;
+    if (
+      ![r.name, r.status, r.state].every((v) => optional(v, "string")) ||
+      !optional(r.pid, "number")
+    )
+      return null;
+    rows.push({
+      id,
+      cwd: r.cwd,
+      kind: r.kind,
+      status: r.status ?? r.state ?? undefined,
+      name: r.name ?? undefined,
+      startedAt: r.startedAt,
+      pid: r.pid ?? undefined,
+    });
   }
-  return rows
+  return rows;
 }
 
 export function excludeSelf(rows, ctx, { sessionId, own }) {
-  const pids = new Set()
-  if (own && ctx.platform === 'linux') {
+  const pids = new Set();
+  if (own && ctx.platform === "linux") {
     for (let pid = ctx.pid, i = 0; i < 2; i++) {
       try {
-        pid = ctx.ppidOf(pid)
+        pid = ctx.ppidOf(pid);
       } catch {
-        break
+        break;
       }
-      if (!Number.isInteger(pid)) break
-      pids.add(pid)
+      if (!Number.isInteger(pid)) break;
+      pids.add(pid);
     }
   }
-  return rows.filter((r) => r.id !== sessionId && !pids.has(r.pid))
+  return rows.filter((r) => r.id !== sessionId && !pids.has(r.pid));
 }
 
 const gitPath = (ctx) => {
-  if (ctx.platform !== 'win32') return '/usr/bin/git'
-  const root = windowsDir(ctx.env, 'ProgramFiles')
-  return root && `${root}\\Git\\cmd\\git.exe`
-}
+  if (ctx.platform !== "win32") return "/usr/bin/git";
+  const root = windowsDir(ctx.env, "ProgramFiles");
+  return root && `${root}\\Git\\cmd\\git.exe`;
+};
 
 export async function repoOf(folders, ctx) {
-  const repos = new Map()
-  const git = gitPath(ctx)
-  if (!git) return repos
-  const deadlineMs = ctx.deadlineMs ?? REPO_DEADLINE_MS
-  const flags = ['--no-pager', '-c', 'core.fsmonitor=false', '-c', 'core.hooksPath=/dev/null']
-  const controller = new AbortController()
+  const repos = new Map();
+  const git = gitPath(ctx);
+  if (!git) return repos;
+  const deadlineMs = ctx.deadlineMs ?? REPO_DEADLINE_MS;
+  const flags = ["--no-pager", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null"];
+  const controller = new AbortController();
   const lookups = [...new Set(folders)].map(async (folder) => {
-    const opts = { cwd: ctx.homedir, timeoutMs: deadlineMs, signal: controller.signal }
-    const r = await ctx.run(git, [...flags, '-C', folder, 'rev-parse', '--show-toplevel', '--abbrev-ref', 'HEAD'], opts)
-    const [top, branch] = r.code === 0 ? decode(r.stdout).split(/\r?\n/) : []
-    if (top && branch) repos.set(folder, { repo: lastSegment(top), branch: branch === 'HEAD' ? 'detached' : branch })
-  })
-  let timer
-  await Promise.race([Promise.all(lookups), new Promise((done) => (timer = setTimeout(done, deadlineMs)))])
-  clearTimeout(timer)
-  controller.abort()
-  return new Map(repos)
+    const opts = { cwd: ctx.homedir, timeoutMs: deadlineMs, signal: controller.signal };
+    const r = await ctx.run(
+      git,
+      [...flags, "-C", folder, "rev-parse", "--show-toplevel", "--abbrev-ref", "HEAD"],
+      opts,
+    );
+    const [top, branch] = r.code === 0 ? decode(r.stdout).split(/\r?\n/) : [];
+    if (top && branch)
+      repos.set(folder, {
+        repo: lastSegment(top),
+        branch: branch === "HEAD" ? "detached" : branch,
+      });
+  });
+  let timer;
+  await Promise.race([
+    Promise.all(lookups),
+    new Promise((done) => (timer = setTimeout(done, deadlineMs))),
+  ]);
+  clearTimeout(timer);
+  controller.abort();
+  return new Map(repos);
 }
 
 const ESCAPES = new RegExp(
   `${String.fromCharCode(27)}\\][^${String.fromCharCode(7)}${String.fromCharCode(27)}]*(?:${String.fromCharCode(7)}|${String.fromCharCode(27)}\\\\)?|${String.fromCharCode(27)}\\[[0-?]*[ -/]*[@-~]|${String.fromCharCode(27)}[@-_]`,
-  'g',
-)
-const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+  "g",
+);
+const INVISIBLE = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu;
 
 export function sanitize(value, field) {
-  if (typeof value !== 'string') return undefined
-  if (ALLOWED[field]) return ALLOWED[field].includes(value) ? value : field === 'kind' ? 'other' : undefined
-  let text = value.replace(ESCAPES, '').replace(INVISIBLE, ' ').replace(/\s+/g, ' ').trim()
-  if (field === 'id') return text.slice(0, 8)
-  if (field === 'name') text = text.replaceAll('"', "'")
-  const cap = CAPS[field]
-  return text.length > cap ? `${text.slice(0, cap - 1).trimEnd()}…` : text
+  if (typeof value !== "string") return undefined;
+  if (ALLOWED[field])
+    return ALLOWED[field].includes(value) ? value : field === "kind" ? "other" : undefined;
+  let text = value.replace(ESCAPES, "").replace(INVISIBLE, " ").replace(/\s+/g, " ").trim();
+  if (field === "id") return text.slice(0, 8);
+  if (field === "name") text = text.replaceAll('"', "'");
+  const cap = CAPS[field];
+  return text.length > cap ? `${text.slice(0, cap - 1).trimEnd()}…` : text;
 }
 
 function shorten(folder, lane, ctx) {
   if (lane.own) {
-    const home = ctx.homedir
-    const sep = ctx.platform === 'win32' ? '\\' : '/'
-    return folder === home ? '~' : folder.startsWith(home + sep) ? `~${folder.slice(home.length)}` : folder
+    const home = ctx.homedir;
+    const sep = ctx.platform === "win32" ? "\\" : "/";
+    return folder === home
+      ? "~"
+      : folder.startsWith(home + sep)
+        ? `~${folder.slice(home.length)}`
+        : folder;
   }
-  return folder.replace(/^(?:\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=$|[\\/])/, '~')
+  return folder.replace(
+    /^(?:\/home\/[^/]+|\/Users\/[^/]+|[A-Za-z]:\\Users\\[^\\]+)(?=$|[\\/])/,
+    "~",
+  );
 }
 
 function age(startedAt, now) {
-  const ms = Math.max(0, now - startedAt)
-  const minutes = Math.floor(ms / 60000)
-  if (minutes < 60) return `${minutes}m`
-  const hours = Math.floor(minutes / 60)
-  return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`
+  const ms = Math.max(0, now - startedAt);
+  const minutes = Math.floor(ms / 60000);
+  if (minutes < 60) return `${minutes}m`;
+  const hours = Math.floor(minutes / 60);
+  return hours < 48 ? `${hours}h` : `${Math.floor(hours / 24)}d`;
 }
 
 function peerLine(r, lane, ctx, repos) {
-  const where = `${lane.host} ${lane.label}${lane.thisMachine ? ' (this machine)' : ''}`
-  const name = sanitize(r.name, 'name')
-  const who = name ? `"${name}"` : sanitize(r.id, 'id')
-  const status = sanitize(r.status, 'status')
-  const repo = lane.own && repos.get(r.cwd)
-  const parts = [who, sanitize(r.kind, 'kind'), status, sanitize(shorten(r.cwd, lane, ctx), 'folder')]
-  if (repo) parts.push(`${sanitize(repo.repo, 'repo')}@${sanitize(repo.branch, 'branch')}`)
-  return `- ${where}: ${parts.filter(Boolean).join(' ')} ${age(r.startedAt, ctx.now)}`
+  const where = `${lane.host} ${lane.label}${lane.thisMachine ? " (this machine)" : ""}`;
+  const name = sanitize(r.name, "name");
+  const who = name ? `"${name}"` : sanitize(r.id, "id");
+  const status = sanitize(r.status, "status");
+  const repo = lane.own && repos.get(r.cwd);
+  const parts = [
+    who,
+    sanitize(r.kind, "kind"),
+    status,
+    sanitize(shorten(r.cwd, lane, ctx), "folder"),
+  ];
+  if (repo) parts.push(`${sanitize(repo.repo, "repo")}@${sanitize(repo.branch, "branch")}`);
+  return `- ${where}: ${parts.filter(Boolean).join(" ")} ${age(r.startedAt, ctx.now)}`;
 }
 
 function render(results, ctx, repos, repoName) {
-  const entries = []
-  let peers = 0
+  const entries = [];
+  let peers = 0;
   for (const { lane, status, rows, reason, formatBreak } of results) {
-    if (status === 'ok') {
+    if (status === "ok") {
       const ordered = rows
         .map((r, i) => ({ r, i, mine: lastSegment(r.cwd) === repoName }))
-        .sort((a, b) => b.mine - a.mine || b.r.startedAt - a.r.startedAt || a.i - b.i)
-      for (const { r } of ordered) entries.push({ text: peerLine(r, lane, ctx, repos), host: lane.host, peer: true })
-      peers += rows.length
+        .sort((a, b) => b.mine - a.mine || b.r.startedAt - a.r.startedAt || a.i - b.i);
+      for (const { r } of ordered)
+        entries.push({ text: peerLine(r, lane, ctx, repos), host: lane.host, peer: true });
+      peers += rows.length;
     } else if (lane.own && formatBreak) {
-      entries.push({ text: UNAVAILABLE, always: true })
+      entries.push({ text: UNAVAILABLE, always: true });
     } else {
-      const always = status === 'broken' || (lane.own && reason === 'timed out')
-      entries.push({ text: `- not reached: ${lane.host} ${lane.label} (${reason})`, always })
+      const always = status === "broken" || (lane.own && reason === "timed out");
+      entries.push({ text: `- not reached: ${lane.host} ${lane.label} (${reason})`, always });
     }
   }
-  const shown = entries.filter((e) => e.peer || e.always || peers > 0)
-  if (!shown.length) return ''
-  const dropped = new Map()
-  const overflow = () => 1 + shown.length + dropped.size > MAX_LINES
+  const shown = entries.filter((e) => e.peer || e.always || peers > 0);
+  if (!shown.length) return "";
+  const dropped = new Map();
+  const overflow = () => 1 + shown.length + dropped.size > MAX_LINES;
   for (let i = shown.length - 1; i >= 0 && overflow(); i--) {
-    if (!shown[i].peer) continue
-    const [gone] = shown.splice(i, 1)
-    dropped.set(gone.host, (dropped.get(gone.host) ?? 0) + 1)
+    if (!shown[i].peer) continue;
+    const [gone] = shown.splice(i, 1);
+    dropped.set(gone.host, (dropped.get(gone.host) ?? 0) + 1);
   }
-  const hostOrder = [...new Set(entries.filter((e) => e.peer).map((e) => e.host))]
-  const more = hostOrder.filter((h) => dropped.has(h)).map((h) => `+${dropped.get(h)} more on ${h}`)
-  return [HEADER, ...shown.map((e) => e.text), ...more].join('\n')
+  const hostOrder = [...new Set(entries.filter((e) => e.peer).map((e) => e.host))];
+  const more = hostOrder
+    .filter((h) => dropped.has(h))
+    .map((h) => `+${dropped.get(h)} more on ${h}`);
+  return [HEADER, ...shown.map((e) => e.text), ...more].join("\n");
 }
 
 export async function peerList(payload, ctx) {
-  let manifest = null
+  let manifest = null;
   try {
-    manifest = readManifest(ctx.readFile(ctx.manifestPath ?? `${ctx.homedir}/.config/fleet/fleet.json`))
+    manifest = readManifest(
+      ctx.readFile(ctx.manifestPath ?? `${ctx.homedir}/.config/fleet/fleet.json`),
+    );
   } catch {}
-  const lanes = pickLanes(manifest, ctx)
-  if (!lanes.length) return ''
-  const results = await queryLanes(lanes, ctx)
-  const sessionId = payload?.session_id
-  for (const r of results) if (r.status === 'ok') r.rows = excludeSelf(r.rows, ctx, { sessionId, own: r.lane.own })
-  const cwd = typeof payload?.cwd === 'string' ? payload.cwd : ''
-  const ownRows = results.find((r) => r.lane.own && r.status === 'ok')?.rows ?? []
-  const folders = ownRows.map((r) => r.cwd)
-  const repos = folders.length ? await repoOf(cwd ? [cwd, ...folders] : folders, ctx) : new Map()
-  const repoName = repos.get(cwd)?.repo ?? lastSegment(cwd)
-  return render(results, ctx, repos, repoName)
+  const lanes = pickLanes(manifest, ctx);
+  if (!lanes.length) return "";
+  const results = await queryLanes(lanes, ctx);
+  const sessionId = payload?.session_id;
+  for (const r of results)
+    if (r.status === "ok") r.rows = excludeSelf(r.rows, ctx, { sessionId, own: r.lane.own });
+  const cwd = typeof payload?.cwd === "string" ? payload.cwd : "";
+  const ownRows = results.find((r) => r.lane.own && r.status === "ok")?.rows ?? [];
+  const folders = ownRows.map((r) => r.cwd);
+  const repos = folders.length ? await repoOf(cwd ? [cwd, ...folders] : folders, ctx) : new Map();
+  const repoName = repos.get(cwd)?.repo ?? lastSegment(cwd);
+  return render(results, ctx, repos, repoName);
 }
 
 export function run(file, args, { cwd, timeoutMs, signal }) {
-  const empty = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }
-  if (signal?.aborted) return Promise.resolve({ error: 'ABORT_ERR', ...empty })
+  const empty = { stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) };
+  if (signal?.aborted) return Promise.resolve({ error: "ABORT_ERR", ...empty });
   return new Promise((done) => {
-    const out = []
-    const err = []
-    let size = 0
-    let timedOut = false
-    let capped = false
-    let stopping = false
-    let exit = null
-    let child
-    const posix = process.platform !== 'win32'
+    const out = [];
+    const err = [];
+    let size = 0;
+    let timedOut = false;
+    let capped = false;
+    let stopping = false;
+    let exit = null;
+    let child;
+    const posix = process.platform !== "win32";
     try {
-      child = spawn(file, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true, detached: posix })
+      child = spawn(file, args, {
+        cwd,
+        stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
+        detached: posix,
+      });
     } catch (e) {
-      return done({ error: e.code ?? 'spawn', ...empty })
+      return done({ error: e.code ?? "spawn", ...empty });
     }
     const finish = (result) => {
-      clearTimeout(timer)
-      signal?.removeEventListener('abort', stop)
-      done(result)
-    }
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", stop);
+      done(result);
+    };
     const settle = () =>
-      finish({ ...exit, timedOut, error: capped ? 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER' : undefined, stdout: Buffer.concat(out), stderr: Buffer.concat(err) })
+      finish({
+        ...exit,
+        timedOut,
+        error: capped ? "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" : undefined,
+        stdout: Buffer.concat(out),
+        stderr: Buffer.concat(err),
+      });
     function stop() {
-      if (stopping) return
-      stopping = true
+      if (stopping) return;
+      stopping = true;
       try {
-        if (!posix) throw new Error('no process groups')
-        process.kill(-child.pid, 'SIGKILL')
+        if (!posix) throw new Error("no process groups");
+        process.kill(-child.pid, "SIGKILL");
       } catch {
-        child.kill('SIGKILL')
+        child.kill("SIGKILL");
       }
-      child.stdout.destroy()
-      child.stderr.destroy()
-      if (exit) settle()
+      child.stdout.destroy();
+      child.stderr.destroy();
+      if (exit) settle();
     }
     const timer = setTimeout(() => {
-      timedOut = true
-      stop()
-    }, timeoutMs)
-    signal?.addEventListener('abort', stop, { once: true })
+      timedOut = true;
+      stop();
+    }, timeoutMs);
+    signal?.addEventListener("abort", stop, { once: true });
     const collect = (sink) => (chunk) => {
-      size += chunk.length
-      if (size <= MAX_OUTPUT_BYTES) return sink.push(chunk)
-      capped = true
-      stop()
-    }
-    child.stdout.on('data', collect(out))
-    child.stderr.on('data', collect(err))
-    child.on('error', (e) => finish({ error: e.code ?? 'spawn', ...empty }))
-    child.on('exit', (code, sig) => {
-      exit = { code, signal: sig }
-      if (stopping) settle()
-    })
-    child.on('close', () => settle())
-  })
+      size += chunk.length;
+      if (size <= MAX_OUTPUT_BYTES) return sink.push(chunk);
+      capped = true;
+      stop();
+    };
+    child.stdout.on("data", collect(out));
+    child.stderr.on("data", collect(err));
+    child.on("error", (e) => finish({ error: e.code ?? "spawn", ...empty }));
+    child.on("exit", (code, sig) => {
+      exit = { code, signal: sig };
+      if (stopping) settle();
+    });
+    child.on("close", () => settle());
+  });
 }
 
 function ppidOf(pid) {
-  if (pid === process.pid) return process.ppid
-  const stat = readFileSync(`/proc/${pid}/stat`, 'utf8')
-  return Number(stat.slice(stat.lastIndexOf(')') + 2).split(' ')[1])
+  if (pid === process.pid) return process.ppid;
+  const stat = readFileSync(`/proc/${pid}/stat`, "utf8");
+  return Number(stat.slice(stat.lastIndexOf(")") + 2).split(" ")[1]);
 }
 
 function isCompleteJson(text) {
   try {
-    JSON.parse(text)
-    return true
+    JSON.parse(text);
+    return true;
   } catch {
-    return false
+    return false;
   }
 }
 
 async function readHookPayload(preview) {
-  if (preview) return { cwd: process.cwd() }
+  if (preview) return { cwd: process.cwd() };
   const stdin = await readStdinBounded({
-    timeoutKind: 'deadline',
+    timeoutKind: "deadline",
     timeoutMs: STDIN_DEADLINE_MS,
     maxBytes: MAX_STDIN_BYTES,
     stopWhen: isCompleteJson,
-  })
-  if ((stdin.status !== 'complete' && stdin.status !== 'stopped') || !stdin.text) return null
+  });
+  if ((stdin.status !== "complete" && stdin.status !== "stopped") || !stdin.text) return null;
   try {
-    return JSON.parse(stdin.text)
+    return JSON.parse(stdin.text);
   } catch {
-    return null
+    return null;
   }
 }
 
 async function main(argv) {
-  const preview = argv.includes('--preview')
-  if (!preview && !isHookEnabled('fleet', 'peer_list_enabled', false)) return
-  const at = argv.indexOf('--manifest')
-  const payload = await readHookPayload(preview)
-  if (!isObject(payload)) return
+  const preview = argv.includes("--preview");
+  if (!preview && !isHookEnabled("fleet", "peer_list_enabled", false)) return;
+  const at = argv.indexOf("--manifest");
+  const payload = await readHookPayload(preview);
+  if (!isObject(payload)) return;
   const ctx = {
     timeout: process.env.CLAUDE_PLUGIN_OPTION_PEER_QUERY_TIMEOUT_SECONDS,
     sshClient: process.env.CLAUDE_PLUGIN_OPTION_SSH_CLIENT,
@@ -486,23 +630,26 @@ async function main(argv) {
     now: Date.now(),
     pid: process.pid,
     ppidOf,
-    readFile: (path) => readFileSync(path, 'utf8'),
+    readFile: (path) => readFileSync(path, "utf8"),
     run,
-  }
-  const additionalContext = await peerList(payload, ctx)
-  if (preview) process.stdout.write(`${additionalContext || 'peer list: nothing to print'}\n`)
-  else if (additionalContext) process.stdout.write(`${JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext } })}\n`)
+  };
+  const additionalContext = await peerList(payload, ctx);
+  if (preview) process.stdout.write(`${additionalContext || "peer list: nothing to print"}\n`);
+  else if (additionalContext)
+    process.stdout.write(
+      `${JSON.stringify({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext } })}\n`,
+    );
 }
 
 const realPath = (p) => {
   try {
-    return realpathSync(p)
+    return realpathSync(p);
   } catch {
-    return resolve(p)
+    return resolve(p);
   }
-}
+};
 if (process.argv[1] && realPath(process.argv[1]) === realPath(fileURLToPath(import.meta.url))) {
   main(process.argv.slice(2))
     .catch((e) => process.stderr.write(`peer-list: ${e?.message ?? e}\n`))
-    .finally(() => process.stdout.write('', () => process.exit(0)))
+    .finally(() => process.stdout.write("", () => process.exit(0)));
 }

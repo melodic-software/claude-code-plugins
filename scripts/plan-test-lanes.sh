@@ -261,7 +261,7 @@ while IFS= read -r s; do
 done <"$WORK/selection"
 
 python_corpus() {
-  git ls-files --cached --others --exclude-standard |
+  git ls-files --cached --others --exclude-standard -- ':(glob)**/test_*.py' |
     awk '{ b = $0; sub(/.*\//, "", b) } b ~ /^test_.*\.py$/ && !/\/evals\/fixtures\//' ||
     die "listing the Python suites failed"
 }

@@ -510,8 +510,7 @@ function resolveGitAliasExpansion(sub, configEntries) {
   return { term: expansions.length > 0 ? "inline" : "none", expansions };
 }
 
-const DYNAMIC_SHELL_EXPANSION_RE =
-  /\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]|\()|`/;
+const DYNAMIC_SHELL_EXPANSION_RE = /\$(?:\{[^}]*\}|[A-Za-z_][A-Za-z0-9_]*|[0-9@*#?$!-]|\()|`/;
 
 export function hasDynamicShellExpansion(tok) {
   return DYNAMIC_SHELL_EXPANSION_RE.test(String(tok ?? ""));

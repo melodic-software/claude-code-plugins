@@ -17,7 +17,7 @@ marked `fallback` on that line.
 
 ## No config at any layer
 
-That is no team file (`docs/conventions/mutation-testing.yaml`), no local file and no `userConfig`
+That is no team file (`<home>/mutation-testing.yaml` or `docs/conventions/mutation-testing.yaml`), no local file and no `userConfig`
 value. Fall back, never refuse. The defaults are
 `tool: manual` (the single-operator protocol, SKILL.md
 Phase 2); `diff-target` from `git symbolic-ref --short refs/remotes/origin/HEAD`, never a hardcoded

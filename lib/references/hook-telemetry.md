@@ -262,5 +262,5 @@ through `hook::emit_telemetry` carries the payload's `session_id` on the envelop
 ## Named readers
 
 - `schemas/hook-telemetry/envelope.schema.json`, `lib/hook-telemetry.sh`, `lib/hook-test-sink.sh`
-- `docs/contracts/{ecosystem-commands,hook-config-delivery,hook-observability,mod-authoring}/README.md`, `docs/migration-playbook.md`, `docs/upstream/claude-code.md`
+- `lib/references/{ecosystem-commands,hook-config-delivery,hook-observability,mod-authoring}.md`, `docs/migration-playbook.md`, `docs/upstream/claude-code.md`
 - Telemetry-emitting plugins (`context-usage`, `desktop-notification`, `guardrails`, `plugin-diagnostics`, `session-flow`, `source-control`)

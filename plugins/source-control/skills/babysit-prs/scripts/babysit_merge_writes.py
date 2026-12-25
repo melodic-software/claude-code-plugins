@@ -154,9 +154,9 @@ def _write_holding_risk_comment(
     try:
         comments = bm._issue_comments(repo, number, inputs.get("comments"))
         minutes = (
-            config.risk_escalation_minutes
-            if config is not None
-            else bm.merge_policy.RISK_ESCALATION_MINUTES
+            bm.merge_policy.RISK_ESCALATION_MINUTES
+            if config is None
+            else config.risk_escalation_minutes
         )
         prior = bm._newest_marker_comment(comments, identity, RISK_MARKER)
         body, report["wholeReview"] = _whole_review_record(

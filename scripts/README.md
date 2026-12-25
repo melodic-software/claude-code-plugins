@@ -30,7 +30,7 @@ scripts/affected-tests.sh                 # list the suites covering your diff v
 scripts/affected-tests.sh --run           # ... and run them, sequentially
 scripts/affected-tests.sh --explain       # ... and say why each one was selected
 scripts/affected-tests.sh path/to/file.sh # explicit paths instead of a diff
-scripts/pre-pr-check.sh                   # parallel diff-scoped lint, format, policy-ratchets, size, and strict selection-audit checks
+scripts/pre-pr-check.sh                   # parallel diff-scoped lint, format, policy-ratchets, and size checks
 scripts/check-affected.sh [--tests]       # CI's diff-scoped hygiene gates (+ the suites), run on demand
 scripts/check-pr-contract-local.sh --title "..." --body-file <path>  # local PR title/body contract pre-flight
 ```
@@ -72,6 +72,10 @@ of the error, because there is no content left to cover. A deletion that a
 surviving suite still names (a co-located test left behind, a suite that
 references the dead path) keeps selecting those suites, which are exactly what
 fails loudly if the deletion broke something.
+
+A suite must declare the files it reads, and only CI checks that: the `Verify Test Scope` job traces
+each suite the pull request adds or changes and fails on a read that does not select the suite. To
+trace one on Linux, run `scripts/selection-audit.sh trace --strict <suite>`.
 
 `--run` alone is sequential. `--jobs N` runs N shell suites at a time, except
 those in [`run-plugin-tests-serial.txt`](run-plugin-tests-serial.txt), which

@@ -25,10 +25,14 @@ const failures = [];
 const buckets = [report.manifest, ...(Array.isArray(report.contents) ? report.contents : [])];
 for (const bucket of buckets) {
   if (!bucket || typeof bucket !== "object") continue;
-  for (const item of bucket.errors ?? []) failures.push(`error: ${item?.path ?? ""}: ${item?.message ?? ""}`);
+  for (const item of bucket.errors ?? [])
+    failures.push(`error: ${item?.path ?? ""}: ${item?.message ?? ""}`);
   for (const item of bucket.warnings ?? []) {
     const hit = mine.findIndex(
-      (e) => item?.path === e.path && typeof item?.message === "string" && item.message.startsWith(e.message_prefix),
+      (e) =>
+        item?.path === e.path &&
+        typeof item?.message === "string" &&
+        item.message.startsWith(e.message_prefix),
     );
     if (hit === -1) failures.push(`warning: ${item?.path ?? ""}: ${item?.message ?? ""}`);
     else used.add(hit);
@@ -37,7 +41,9 @@ for (const bucket of buckets) {
 
 mine.forEach((e, i) => {
   if (!used.has(i)) {
-    failures.push(`stale exemption: ${plugin} ${e.path} no longer draws its warning; remove it and revisit ${e.record}`);
+    failures.push(
+      `stale exemption: ${plugin} ${e.path} no longer draws its warning; remove it and revisit ${e.record}`,
+    );
   }
 });
 

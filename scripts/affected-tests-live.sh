@@ -52,7 +52,7 @@ select_for() {
   RC=$?
 }
 
-standards_src=docs/contracts/standards/README.md
+standards_src=lib/references/standards.md
 manifest=scripts/sync-shared-copies.sh
 manifest_rc=0
 manifest_out="$(bash "$manifest" --print-manifest)" || manifest_rc=$?
@@ -100,6 +100,9 @@ for manifest in "$REPO_ROOT"/scripts/sync-*.sh; do
     continue
   fi
   if [[ $'\n'$live_out != *$'\n'src$'\t'* ]]; then
+    if [[ "$manifest" == "$REPO_ROOT/scripts/sync-shared-copies.sh" && -z "$live_out" && $'\n'$bundle_manifest_out == *$'\n'src$'\t'* ]]; then
+      continue
+    fi
     fail "live $manifest --print-manifest did not emit a src line"
     live_missing=1
   fi
@@ -139,9 +142,9 @@ read_pairs=(
   "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/remote.mjs"
   "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/machine.mjs"
   "plugins/python-format/hooks/python-format.test.sh|lib/git-hooks/refresh.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites.mjs"
-  "plugins/python-format/hooks/python-format.test.sh|plugins/python-format/lib/prerequisites-manifest.mjs"
-  "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|plugins/code-metrics/scripts/yaml_subset.py"
+  "plugins/python-format/hooks/python-format.test.sh|lib/prerequisites.mjs"
+  "plugins/python-format/hooks/python-format.test.sh|lib/prerequisites-manifest.mjs"
+  "plugins/code-metrics/skills/audit/scripts/audit-complexity.test.sh|lib/yaml_subset.py"
   "plugins/instruction-placement/git-hooks/index-check.test.sh|plugins/instruction-placement/.claude-plugin/plugin.json"
   "lib/view-settings.test.sh|plugins/architecture/.claude-plugin/plugin.json"
   "scripts/check-data-root.test.sh|plugins/architecture/.claude-plugin/plugin.json"

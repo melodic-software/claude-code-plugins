@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/hooks/hooks.json docs/conventions/source-control.yaml
+# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/hooks/hooks.json config/source-control.yaml
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -98,7 +98,11 @@ while [[ -n "$_repo_root" && ! -f "$_repo_root/.claude-plugin/marketplace.json" 
   echo 'cannot locate repo root (.claude-plugin/marketplace.json)' >&2
   exit 2
 }
-OWNCFG=$(mkrepo owncfg "$(<"$_repo_root/docs/conventions/source-control.yaml")")
+[[ -f "$_repo_root/config/source-control.yaml" ]] || {
+  echo 'missing config/source-control.yaml in repo root' >&2
+  exit 2
+}
+OWNCFG=$(mkrepo owncfg "$(<"$_repo_root/config/source-control.yaml")")
 printf '%s\n' 'No related issue: a test' '' '## Summary' 'Why.' '' '## Fix' 'What.' '' '## Verification' 'Ran it.' '' '## Loosened checks' '' '- The pre-push budget moves to the hook budget gate, which still fails a slow hook.' '' '## Related' 'None.' >"$OWNCFG/loosened-no-issue.md"
 pass "this repository's format leaves a Loosened checks section with no linked issue to review" "gh pr create --title t --body-file loosened-no-issue.md" "$OWNCFG"
 deny "--body-file, a section missing" "gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
@@ -299,6 +303,16 @@ assert_eq "a title naming the body file -> no stale-file note" "" "$(grep 'separ
 deny "a body file named only by the flag gets the plain reason" "gh issue create --title t --body-file edited.md" "$ISSUE" 'Missing a "### Acceptance criteria" heading'
 assert_absent "a body file named only by the flag has no separate-call note" "$OUT_D" 'separate call'
 pass "a conforming body file the command also touches first" "touch good.md; gh pr create --title t --body-file good.md" "$FULL"
+
+CFG_ONLY="$TEST_TMPDIR/cfg_only"
+mkdir -p "$CFG_ONLY/config"
+git -C "$CFG_ONLY" init -q
+git -C "$CFG_ONLY" remote add origin https://github.com/acme/widgets.git
+printf 'pr_body_required_sections:\n  - Summary\n  - Fix\n' >"$CFG_ONLY/config/source-control.yaml"
+git -C "$CFG_ONLY" add config/source-control.yaml
+git -C "$CFG_ONLY" -c user.name=t -c user.email=t@t commit -q -m init
+deny "config/-only repo enforces pr_body_required_sections" "gh pr create --title t --body $(q "$NOFIX")" "$CFG_ONLY" 'Missing a "## Fix" section'
+pass "config/-only repo passes compliant body" "gh pr create --title t --body $(q "$GOOD")" "$CFG_ONLY"
 
 time_judged() {
   local t0 t1 ms

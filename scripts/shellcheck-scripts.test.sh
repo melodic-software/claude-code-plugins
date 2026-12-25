@@ -44,4 +44,67 @@ expect "the last line gives the fix" 3 "no script was checked. Fix: "
 run rc
 expect "no script is a usage error" 2 "Usage: scripts/shellcheck-scripts.sh"
 
+mkdir stub
+printf '#!/bin/sh\necho 8\n' >stub/nproc
+cat >stub/shellcheck <<'STUB'
+#!/usr/bin/env bash
+script="${*: -1}"
+mkdir -p running
+: >"running/$$"
+live=(running/*)
+echo "${#live[@]}" >>live-counts
+for ((i = 0; i < 200 && $(wc -l <live-counts) < 4; i++)); do sleep 0.05; done
+sleep 0.2
+[[ "$script" != scripts/1.sh ]] || sleep 0.5
+echo "$script first line"
+echo "$script error line" >&2
+rm "running/$$"
+[[ "$script" != scripts/2.sh ]] || exit 4
+[[ "$script" != "${FINDING_IN:-}" ]] || exit 1
+STUB
+chmod +x stub/nproc stub/shellcheck
+scripts=()
+for n in 1 2 3 4 5 6 7; do
+  scripts+=("scripts/$n.sh")
+  printf '#!/usr/bin/env bash\n' >"scripts/$n.sh"
+done
+PATH="$work/stub:$PATH" run rc "${scripts[@]}"
+most_at_once="$(sort -n live-counts | tail -n 1)"
+if [[ "$most_at_once" == 4 ]]; then ok "with 8 cores, four scripts are checked at once"; else bad "with 8 cores, four scripts are checked at once" "most at once: $most_at_once"; fi
+expect "the output stays grouped by script, in the order of the arguments" 4 "$(printf '%s first line\n%s error line\n' scripts/1.sh scripts/1.sh scripts/2.sh scripts/2.sh scripts/3.sh scripts/3.sh scripts/4.sh scripts/4.sh scripts/5.sh scripts/5.sh scripts/6.sh scripts/6.sh scripts/7.sh scripts/7.sh)"
+FINDING_IN=scripts/3.sh PATH="$work/stub:$PATH" run rc "${scripts[@]}"
+expect "a finding decides the exit code over an earlier failure" 1 ""
+
+OUT="$(ulimit -f 0 && bash "$SELF_DIR/shellcheck-scripts.sh" rc scripts/finding.sh 2>&1)"
+RC=$?
+if ((RC != 0)) && [[ "$OUT" == *"scripts/finding.sh was not checked, or its findings are lost"*"Fix: "* ]]; then
+  ok "a finding that cannot be written to the temporary folder still fails the run, and the output gives the fix"
+else
+  bad "a finding that cannot be written to the temporary folder still fails the run, and the output gives the fix" "rc=$RC out=$OUT"
+fi
+
+mkdir interrupted
+cp stub/nproc interrupted/nproc
+cat >interrupted/shellcheck <<'STUB'
+#!/usr/bin/env bash
+echo "$$" >>started
+for ((i = 0; i < 200 && $(wc -l <started) < 4; i++)); do sleep 0.05; done
+[[ "${*: -1}" != scripts/1.sh ]] || kill -INT "$PPID"
+exec sleep 20
+STUB
+chmod +x interrupted/shellcheck
+reset_interrupt=()
+if env --default-signal=INT true 2>/dev/null; then reset_interrupt=(env --default-signal=INT); fi
+PATH="$work/interrupted:$PATH" ${reset_interrupt[@]+"${reset_interrupt[@]}"} bash "$SELF_DIR/shellcheck-scripts.sh" rc "${scripts[@]}"
+RC=$?
+still_running=()
+while IFS= read -r pid; do
+  if kill -0 "$pid" 2>/dev/null; then still_running+=("$pid"); fi
+done <started
+if ((RC == 130 && $(wc -l <started) == 4 && ${#still_running[@]} == 0)); then
+  ok "an interrupt ends every ShellCheck that is running"
+else
+  bad "an interrupt ends every ShellCheck that is running" "rc=$RC started=$(wc -l <started) still running=${#still_running[@]}"
+fi
+
 test_harness::report

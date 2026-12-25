@@ -3,12 +3,10 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
+
 import JSZip from "jszip";
-import {
-  checkHtmlLinks,
-  checkUrlReachability,
-  extractHtmlLinks,
-} from "../lib/link-check.js";
+
+import { checkHtmlLinks, checkUrlReachability, extractHtmlLinks } from "../lib/link-check.js";
 import { countPptxSlides } from "../lib/validate-pptx.js";
 
 describe("countPptxSlides", () => {
@@ -112,16 +110,8 @@ describe("checkUrlReachability", () => {
       "https://timeout.example/down [0]",
     ]);
     assert.ok(!calls.some(([, u]) => new URL(u).hostname === "x.com"));
-    assert.ok(
-      calls.some(
-        ([m, u]) => m === "HEAD" && u === "https://get-only.example/page",
-      ),
-    );
-    assert.ok(
-      calls.some(
-        ([m, u]) => m === "GET" && u === "https://get-only.example/page",
-      ),
-    );
+    assert.ok(calls.some(([m, u]) => m === "HEAD" && u === "https://get-only.example/page"));
+    assert.ok(calls.some(([m, u]) => m === "GET" && u === "https://get-only.example/page"));
   });
 
   it("follows public redirects and skips redirects targeting blocked hosts", async () => {

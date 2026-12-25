@@ -1,0 +1,5 @@
+{
+  "name": "planning",
+  "version": "0.0.0",
+  "description": "Eval-only stand-in for the planning plugin: the plan and interview skills by name, so a reply can point at them, with no scripts or hooks."
+}

@@ -41,10 +41,9 @@ from babysit_merge_policy_fixtures import (
 )
 
 FLOOR_ROWS = policy.floor_paths_in(
-    (
-        pathlib.Path(__file__).resolve().parents[6]
-        / "docs/conventions/pr-pipeline.yaml"
-    ).read_text(encoding="utf-8")
+    (pathlib.Path(__file__).resolve().parents[6] / "config/pr-pipeline.yaml").read_text(
+        encoding="utf-8"
+    )
 )
 
 
@@ -514,7 +513,7 @@ class AdoptRequeuedOwnerPullRequests(fixtures.AdoptOwnerMixin, unittest.TestCase
                 message = str(raised.exception)
                 self.assertIn(problem, message)
                 self.assertIn(f". To fix it, {fix}", message)
-                self.assertIn(policy.repo_config.YAML_CONFIG_PATH, message)
+                self.assertIn(policy.repo_config.YAML_CONFIG_PATHS[0], message)
                 self.assertIn(" Not a fix: removing ", message)
 
     def test_one_standards_commit_and_read_serve_every_repository(self) -> None:
