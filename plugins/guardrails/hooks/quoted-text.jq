@@ -15,7 +15,7 @@ def is_stmt: (has("Cmd") or has("Redirs")) and (has("Type") | not);
 def is_heredoc: .Op == "<<" or .Op == "<<-";
 def on_stdin: (.N.Value // "0") == "0";
 
-def is_shell: IN("bash", "sh", "zsh", "dash", "ksh", "mksh", "fish", "busybox", "eval");
+def is_shell: IN("bash", "sh", "zsh", "dash", "ksh", "mksh", "ash", "yash", "csh", "tcsh", "rbash", "fish", "busybox", "eval");
 def is_launcher: IN("sudo", "doas", "env", "timeout", "nice", "ionice", "nohup", "setsid", "stdbuf", "time", "command", "builtin", "exec");
 def is_python: test("^(python|pypy)[0-9.]*$");
 def is_node: IN("node", "nodejs");
@@ -133,8 +133,9 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     | if (literal | not) and test("[[:space:]\\]}]") then hole else . end] as $run
 | any($run[]; . == hole) as $runs_unknown
 | any($calls[]; .k | IN("alias", "hash", "enable")) as $renamed
+| ($renamed or any($assigned[]; .Name.Value == "PATH")) as $rebound
 | any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
-| ($renamed or $moved or ($run | length) > 0 or any($assigned[]; .Name.Value == "PATH")
+| ($rebound or $moved or ($run | length) > 0
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
 | def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
   def used($n):
@@ -176,7 +177,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $s.file then written($s.file)
       elif $s.word then
         ($s.word[0] // "" | kind) as $k
-        | if ($s.word | runs_shell) or ($s.word | git_execs) then 4
+        | if $rebound or ($s.word | runs_shell) or ($s.word | git_execs) then 4
           elif $k == "git" then (if ($s.word[1:] | until(.[0] != "-C"; .[2:]) | .[0] | IN("commit", "tag", "notes")) then 1 else 4 end)
           elif $k == "gh" then (if $s.word | gh_text then 1 else 4 end)
           elif $k | takes_text then 1
@@ -185,7 +186,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
           else 4 end
       else
         ([$calls[] | select(.stmt == $s.pipe)] | .[0]) as $y
-        | if $y.k as $k | any($functions[]; . == $k) or ($y.w | runs_shell) or ($y.w | git_execs) then 4
+        | if $rebound or ($y.k as $k | any($functions[]; . == $k) or ($y.w | runs_shell) or ($y.w | git_execs)) then 4
           elif $y.k | is_reader then (if $y | writer_flag then 4 else reads($y) end)
           elif $y.k == "git" then (if $y.w | git_message then 1 else 4 end)
           elif $y.k == "gh" then (if $y.w | gh_text then 1 else 4 end)
@@ -197,7 +198,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     | ($r.w | from_runner) as $w
     | {o: .OpPos.Offset, c:
         (if .Word | quoted | not then 4
-         elif ($r.w | length) == 0 or any($functions[]; . == $r.k) then 4
+         elif $rebound or ($r.w | length) == 0 or any($functions[]; . == $r.k) then 4
          elif on_stdin | not then 2
          elif $r.k == "tee" then [flow($r.to), ($r.w[1:][] | select(startswith("-") | not) | written(.))] | worst
          elif $r.k | is_reader then (if $r | writer_flag then 4 else flow($r.to) end)

@@ -92,7 +92,7 @@ rdt_ix_interp_holes() {
 
 # shellcheck disable=SC2154 # false-positive: lang and ix_v belong to rdt_ix_code
 rdt_ix_starts_shell() {
-  local t="$ix_m" k run any shell='^(/usr)?(/bin/)?(bash|sh|zsh|dash|ksh)$'
+  local t="$ix_m" k run any shell='^(/usr)?(/bin/)?(bash|sh|zsh|dash|ksh|mksh|ash|yash|csh|tcsh|rbash|fish)$'
   case "$lang" in
     py) run="$RDT_NM_PY_RUN" any="$RDT_NM_PY_ANY" ;;
     js) run="$RDT_NM_JS_RUN" any="$RDT_NM_JS_ANY" ;;

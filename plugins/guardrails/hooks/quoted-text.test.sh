@@ -321,5 +321,10 @@ judge 2 'refused: sort -o writing heredoc to executed file' $'sort -o a.txt <<\'
 judge 2 'refused: piped sort -o writing heredoc to executed file' $'cat <<\'E\' | sort -o a.txt\necho `rm -rf /etc`\nE\nbash a.txt'
 judge 2 'refused: uniq writing heredoc to executed file' $'uniq - a.txt <<\'E\'\necho `rm -rf /etc`\nE\nbash a.txt'
 judge 2 'refused: sort -o copying written heredoc file to executed file' $'cat > a.md <<\'E\'\necho `rm -rf /etc`\nE\nsort -o b.md a.md\nbash b.md'
+judge 2 'refused: aliased cat reader executing heredoc' $'shopt -s expand_aliases\nalias cat=bash\ncat <<\'E\'\necho `rm -rf /etc`\nE'
+judge 2 'refused: aliased pipeline reader executing heredoc' $'shopt -s expand_aliases\nalias wc=bash\ncat <<\'E\' | wc\necho `rm -rf /etc`\nE'
+judge 2 'refused: PATH override on reader heredoc' $'PATH=/tmp:$PATH cat <<\'E\'\necho `rm -rf /etc`\nE'
+judge 2 'refused: ash executing written heredoc with backtick root delete' $'cat > a.md <<\'E\'\n`rm -rf /`\nE\nash a.md'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running gh.exe auth token when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\ngh.exe auth token\nE\nbash a.sh'
 
 report

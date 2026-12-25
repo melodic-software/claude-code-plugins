@@ -85,7 +85,7 @@ rdt_text_words() {
 rdt_text_segment() {
   local -a w=("$@") q=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
   local -i i=0 k n=$# recursive=0
-  local name launcher="" mk_re='^[@+-]+((/bin/|/usr/bin/)?(rm|sudo|doas|env|timeout|nice|nohup|stdbuf|ionice|exec|command|find|bash|sh|zsh|dash|ksh|mksh|fish|eval))$'
+  local name launcher="" mk_re='^[@+-]+((/bin/|/usr/bin/)?(rm|sudo|doas|env|timeout|nice|nohup|stdbuf|ionice|exec|command|find|bash|sh|zsh|dash|ksh|mksh|ash|yash|csh|tcsh|rbash|fish|eval))$'
   ((n == 0)) || [[ ! "${w[0]}" =~ $mk_re ]] || w[0]="${BASH_REMATCH[1]}"
   while ((i < n)); do
     name="${w[i]##*/}"
@@ -148,7 +148,7 @@ rdt_text_segment() {
       done
       ;;
     eval) rdt_text_scan "${w[*]:i+1}" "$rdt_tx_level" ;;
-    bash | sh | zsh | dash | ksh | mksh | fish)
+    bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | rbash | fish)
       for ((k = i + 1; k + 1 < n; k++)); do
         [[ "${w[k]}" == -* ]] || break
         [[ "${w[k]}" == --* || "${w[k]}" != *c* ]] || {
