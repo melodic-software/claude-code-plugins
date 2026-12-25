@@ -7,7 +7,7 @@ All notable changes to the `code-metrics` plugin are documented here. Format fol
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `skills/audit-coverage/scripts/audit-coverage.test.sh`, `skills/audit-duplication/scripts/audit-duplication.test.sh`, `skills/audit/scripts/audit-complexity.test.sh`.
+- Rebuilt plugin bundle for changed assembled file(s): `scripts/test_resolve_config.py`, `skills/audit-coverage/scripts/audit-coverage.test.sh`, `skills/audit-duplication/scripts/audit-duplication.test.sh`, `skills/audit/scripts/audit-complexity.test.sh`, `skills/audit/scripts/test_size_check.py`.
 
 ## [4.0.2] - 2026-12-25
 

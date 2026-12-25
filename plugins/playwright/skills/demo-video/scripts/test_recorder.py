@@ -1,4 +1,4 @@
-# test-scope: plugins/playwright/skills/demo-video/scripts/cursor_path.mjs plugins/playwright/skills/demo-video/scripts/demo_config.mjs
+# test-scope: plugins/playwright/skills/demo-video/scripts/cursor_path.mjs plugins/playwright/skills/demo-video/scripts/demo_config.mjs plugins/playwright/skills/demo-video/scripts/page_motion.mjs plugins/playwright/skills/demo-video/scripts/record.mjs
 
 import json
 import os
