@@ -18,6 +18,13 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 - `block-github-post-content` ignores a file that `cat` only shows on the terminal or sends to `/dev/null`. (#23889)
 - `block-github-post-content` and `block-fix-request-post` check release notes and titles, the comment of a closed or reopened pull request or issue, and `gh pr new` and `gh issue new`. (#24077)
 
+- PowerShell commands whose git words are all read-only pass beside script blocks, method calls,
+  `$( )` in a string and `pwsh -File`. `git grep` counts as read-only, except when it opens a pager.
+  ([#23891](https://github.com/melodic-software/claude-code-plugins/issues/23891))
+- A recursive PowerShell delete of a variable is judged by the paths behind it when the command sets
+  the variable once, or `foreach` takes it from a literal list.
+  ([#23890](https://github.com/melodic-software/claude-code-plugins/issues/23890))
+
 ## [10.4.1] - 2026-12-25
 
 ### Changed

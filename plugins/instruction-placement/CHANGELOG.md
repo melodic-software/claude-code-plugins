@@ -5,9 +5,9 @@ All notable changes to the `instruction-placement` plugin are documented here. F
 
 ## [4.0.8] - 2026-12-25
 
-### Changed
+### Fixed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`.
+- Take a fresh `move-scope-check.sh snapshot` before every move in `/instruction-placement:realign` and always pass `--before` so pre-existing uncommitted changes (such as user edits or an uncommitted suppression entry) do not block a correct move (#24099).
 
 ## [4.0.7] - 2026-12-25
 
