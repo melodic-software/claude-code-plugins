@@ -242,7 +242,13 @@ Per accepted finding, in ranked order, following the recipe for its destination:
 
 1. Re-validate the glob immediately before writing it. The repository may have changed since the
    audit, and a glob that now matches nothing must not be committed.
-2. Perform the move: create the destination, then excise the source. In that order, so an
+2. Take a fresh pre-move snapshot into a temporary file before editing:
+
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh" snapshot --root <worktree> >"$snapshot"
+   ```
+
+   Then perform the move: create the destination, then excise the source. In that order, so an
    interruption leaves content duplicated rather than deleted.
 3. Regenerate the index:
 
@@ -255,18 +261,19 @@ Per accepted finding, in ranked order, following the recipe for its destination:
 
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
    sync and its target is reachable, and the source no longer carries the moved content. Then check
-   the move touched nothing else:
+   the move touched nothing else, always passing the step 2 snapshot as `--before`:
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh" check --root <worktree> \
      --source <source> --destination <destination> --index <index-file> [--shim <shim>] \
-     [--before <snapshot>]
+     --before "$snapshot"
    ```
 
-   When earlier moves in this run are still uncommitted, take
-   `move-scope-check.sh snapshot --root <worktree>` into a temporary file before step 2 and pass it
-   as `--before`. Exit 1 names each `out-of-scope` path: the finding is `blocked`, as for any
-   failed verification.
+   Passing a fresh `--before` snapshot on every move keeps pre-existing uncommitted changes (such
+   as the user's own edits, earlier uncommitted moves in this run, or an uncommitted suppression
+   entry) from counting against this move, while any change the move itself makes outside its
+   declared paths still fails. Exit 1 names each `out-of-scope` path: the finding is `blocked`, as
+   for any failed verification.
 5. Verify empirically when the operator wants proof, or when the destination is one you are unsure
    of:
 
