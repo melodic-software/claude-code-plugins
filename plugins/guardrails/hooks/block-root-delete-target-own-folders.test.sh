@@ -122,6 +122,7 @@ done <<'EOF'
 2|parallel with bare --max-lines from a file|cat list \| parallel --max-lines rm -rf
 2|a fixed folder for each selected name|find . -name x -exec rm -rf ~ \;
 0|an option before the selected name|find . -name x -exec rm -rf -- {} \;
+2|a leading-dash operand after -- in -exec rm|find . -name cache -exec rm -rf -- -/../.git {} +
 2|a selected folder that holds a repository|find . -name repo -exec rm -rf {} +
 2|a selected folder above a repository|find . -name nest\* -exec rm -rf {} +
 2|a file moved into a folder that find empties|mv src/a @/two/build/; find @/two/build -name a -delete

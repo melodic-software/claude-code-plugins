@@ -132,6 +132,7 @@ a file moved in by find -exec inside a while loop|while true; do rm -rf ../other
 a file moved in by xargs inside a while loop|while true; do rm -rf ../other/build/o; echo src/a | xargs -I{} mv {} ../other/build/o; break; done
 a file moved in before calling a spaced-paren function|f ( ) { rm -rf ../other/build/o; }; mv src/a ../other/build/o; f
 a GIT_EXTERNAL_DIFF program before the delete|GIT_EXTERNAL_DIFF=./mv.sh git diff; rm -rf ../other/build/o
+a git diff --ext-diff helper before the delete|git diff --no-index --ext-diff a b; rm -rf ../other/build/o
 an LD_PRELOAD library before the delete|LD_PRELOAD=./mv.so ls; rm -rf ../other/build/o
 a file moved in by find with quoted -exec|find src -type f '-exec' mv {} ../other/build/o \; ; rm -rf ../other/build/o
 a file moved in and deleted by xargs sh -c|find src -name a | xargs -I{} sh -c 'mv {} ../other/build/o; rm -rf ../other/build/o'

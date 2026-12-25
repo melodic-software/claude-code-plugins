@@ -157,7 +157,7 @@ rdt_safe_prior_words() {
       ;;
     git)
       case "${2-}" in
-        status | diff | log | rev-parse | show | ls-files) return 0 ;;
+        rev-parse | ls-files) return 0 ;;
         worktree) [[ "${3-}" == add ]] ;;
         *) return 1 ;;
       esac

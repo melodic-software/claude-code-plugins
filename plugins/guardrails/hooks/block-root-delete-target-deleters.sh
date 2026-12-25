@@ -43,7 +43,7 @@ rdt_outside_git_folder() {
 
 # shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS and RDT_FIND_Z are read by own-folders.sh and bash-feeds.sh
 rdt_find_by_name() {
-  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 p0=0 nonz=0 start="$2" pattern
+  local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 p0=0 nonz=0 eoo=0 start="$2" pattern
   local -a pats=()
   while [[ "$start" == ?*/ ]]; do start="${start%/}"; done
   start="${start##*/}"
@@ -109,10 +109,17 @@ rdt_find_by_name() {
           -print | -ls) nonz=1 ;;
           -exec* | -ok*)
             [[ "${words[j + 1]-}" =~ (^|/)(rm|rmdir|unlink)(\.exe)?$ ]] || return 1
+            eoo=0
             for ((j += 2; j < n; j++)); do
               [[ "${words[j]}" != ';' ]] || break
               [[ "${words[j]}" != '+' || "${words[j - 1]}" != '{}' ]] || break
-              [[ "${words[j]}" == -* || "${words[j]}" == '{}' ]] || return 1
+              if ((eoo == 0)) && [[ "${words[j]}" == '--' ]]; then
+                eoo=1
+              elif ((eoo == 0)) && [[ "${words[j]}" == -* && "${words[j]}" != --no-preserve-root ]]; then
+                :
+              else
+                [[ "${words[j]}" == '{}' ]] || return 1
+              fi
             done
             ((j < n)) || return 1
             ;;
