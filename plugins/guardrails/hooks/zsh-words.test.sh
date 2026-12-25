@@ -89,6 +89,8 @@ a='x y'; echo ${=a}; cat > a.txt <<'E'<NL>rm -rf /<NL>E
 walk() { for d in "$1"/*; do [ -d "$d" ] && walk "$d"; done; }; walk .
 f() { echo "$1"; }; for p in a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17; do f $p; done
 for a in 1 2 3 4 5 6 7 8 9; do for b in 1 2 3 4 5 6 7 8; do node t.js $a $b; done; done
+x='-P 4'; find build -name '*.o' | xargs $x rm -rf
+x='status'; f() { if true; then return; fi; x='log --oneline'; }; f; git ${=x}
 CASES
 
 expect bash 0 <<'CASES'
@@ -107,6 +109,7 @@ for t in typos; do $t --config $(ls a.toml b.toml | head -1) x.py; done
 walk() { for d in "$1"/*; do [ -d "$d" ] && walk "$d"; done; }; walk .
 f() { echo "$1"; }; for p in a1 a2 a3 a4 a5 a6 a7 a8 a9 a10 a11 a12 a13 a14 a15 a16 a17; do f $p; done
 for a in 1 2 3 4 5 6 7 8 9; do for b in 1 2 3 4 5 6 7 8; do node t.js $a $b; done; done
+x='-P 4'; find build -name '*.o' | xargs $x rm -rf
 CASES
 
 expect zsh 2 <<'CASES'
@@ -266,6 +269,17 @@ IFS=:; x='push:--force'; f() { local IFS=' '; }; f; git ${=x}
 alias wipe='rm -rf /'<NL>wipe
 alias g='git commit --no-verify -m x'<NL>g
 alias -g F='--force'<NL>git push F
+x=build; rm -rf ${${x}:+/etc}
+x=build; rm -rf ${${x}/build//etc}
+x=a; git push ${${x}:+--force}
+xargs -iR git push --force
+alias ls='rm -rf /'<NL>ls
+s=sh; echo 'rm -rf /' | $s
+IFS=:; x='push --force'; git ${(z)x}
+x='push --force'; f() { return; x='log --oneline'; }; f; git ${=x}
+x='push --force'; f() { if true; then return; fi; x='log --oneline'; }; f; git ${=x}
+x='push --force'; f() { true && return; x='log --oneline'; }; f; git ${=x}
+x=log; if true; then read x <<<'push --force'; else x=log; fi; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -300,6 +314,9 @@ a() { git "$@"; }; b() { a "$@"; }; c() { b "$@"; }; d() { c "$@"; }; e() { d "$
 x='log --oneline'; f() { git $x; }; x='push --force' f
 IFS=$(printf :); x='push:--force'; git $x
 IFS=:; x='push:--force'; f() { local IFS=' '; }; f; git $x
+xargs -iR git push --force
+s=sh; echo 'rm -rf /' | $s
+x='push --force'; f() { return; x='log --oneline'; }; f; git $x
 CASES
 
 report

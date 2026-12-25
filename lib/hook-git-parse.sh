@@ -279,6 +279,7 @@ hook::git_resolve_index() {
                     ((_xk == ${#_xa} - 1)) && _xtake=1
                     break
                     ;;
+                  i | e | l) break ;;
                   *) ;;
                 esac
               done
@@ -306,7 +307,7 @@ hook::git_resolve_index() {
         continue
         ;;
       stdbuf | setsid | doas | ionice | taskset | chrt | chroot | flock | unshare | nsenter | setpriv | \
-        prlimit | numactl | systemd-run | su | sg | runuser | time | watch | xargs | busybox | caffeinate)
+        prlimit | numactl | systemd-run | su | sg | runuser | time | watch | busybox | caffeinate)
         hook::launcher_scan "${tok##*/}" "${w[@]:i+1}"
         if ((HOOK_LAUNCHER_HAS_TEXT)); then
           HOOK_GIT_RESOLVED_TEXT_KIND=shell

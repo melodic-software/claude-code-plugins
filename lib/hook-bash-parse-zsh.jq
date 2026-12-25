@@ -29,6 +29,7 @@ def hidden_code: . as $w | any(range(0; .Parts | length); . as $i | $w | bad_gro
 def problems:
   (if .Type == "ParamExp" and .Flags and (flags_valid | not) then "the parameter flags (\(.Flags.Value)), which the guards do not read" else empty end),
   (if .Type == "ParamExp" and (flags | test("[eP%]")) then "the parameter flags (\(.Flags.Value)), which evaluate the value" else empty end),
+  (if .Type == "ParamExp" and .NestedParam and (.Repl or .Slice or .Length or .IsSet or (.Exp and .Exp.Op != ":#")) then "a nested expansion with an outer operator" else empty end),
   (if isword and hidden_code then "a glob qualifier that runs code" else empty end),
   (if isword and moves and any(.Parts[]; .Type != "Lit") then "a glob qualifier that changes the path" else empty end),
   (if .Type == "CallExpr" then
@@ -41,7 +42,7 @@ def problems:
   (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | program | shell)
       and ((.X | last_stage | output) or any(.Y.Redirs[]?; .Op == "<")) then "a redirect of a pipe into a shell, which zsh joins," else empty end),
   (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | program | shell)
-      and any(.X | .. | objects; .Type == "CallExpr" and (.Args[0] | static) == "echo" and any(.Args[1:][]; static // "" | test("\\\\[xu0]")))
+      and any(.X | .. | objects; .Type == "CallExpr" and ((.Args[0] | static) == "echo" or ((.Args[0] | static) == "print" and (any(.Args[1:][]; static // "" | test("^-[A-Za-z]*r")) | not))) and any(.Args[1:][]; static // "" | test("\\\\[xu0]")))
     then "an escape in the text that echo prints into a shell" else empty end),
   (if any(.Redirs[]?.Word.Parts[]?; .Type == "ProcSubst" and .Op == ">(" and any(.Stmts[] | .. | objects; .Type == "CallExpr" and (.Args[0] // {} | shell)))
     then "output into a shell" else empty end);
@@ -53,7 +54,8 @@ def step:
   | {m: ([$f | scan("[LU]") | if . == "L" then "l" else "u" end] + [.Modifiers[]?.Value | select(test("^[aAehlrtu]$"))])}
   + (if $text.j != null then {j: $text.j} elif $f | contains("F") then {j: "\n"} else {} end)
   + (if $text.s != null then {s: ([$text.s | scan("(?s).") | if test("[A-Za-z0-9 ]") then . else "\\" + . end] | join("")) } elif $f | contains("f") then {s: "\n"}
-     elif .Split or ($f | contains("z")) then {s: "IFS"} else {} end)
+     elif $f | contains("z") then {s: "[ \t\n]+"}
+     elif .Split then {s: "IFS"} else {} end)
   + (if ($f | test("[^LUFfzsj@kMc]")) or .IsSet or .Exp.Op == ":#" or any(.Modifiers[]?; .Value | test("^[aAehlrtu]$") | not) then {x: true} else {} end)
   | if .m == [] then del(.m) else . end;
 def changes: .m or .j != null or .x;
@@ -129,7 +131,10 @@ def as_text: if all(.p[]; .[0] == "L") then [.p[][1]] | join("") else null end;
 def glue($b): {p: (.p + $b.p)} + (. + $b | del(.p));
 def few: unique | if length > 64 then null else . end;
 def few_words: unique | if length > 64 then [{done: [], last: {p: [["L", ""]], open: true}}] else . end;
-def join_env($b): reduce ($b | keys_unsorted[]) as $k (.; if .[$k] == $b[$k] then . elif .[$k] == null or $b[$k] == null then del(.[$k]) else (((.[$k] + $b[$k]) | few) as $v | if $v == null then del(.[$k]) else .[$k] = $v end) end);
+def join_env($b): reduce ((keys_unsorted + ($b | keys_unsorted)) | unique[]) as $k (.;
+  if .[$k] == $b[$k] then .
+  elif (has($k) | not) or ($b | has($k) | not) then del(.[$k])
+  else (((.[$k] + $b[$k]) | few) as $v | if $v == null then del(.[$k]) else .[$k] = $v end) end);
 def ansi: if test("\\\\[^ntr\\\\'\"0]|\\\\0[0-7]") then null
   else gsub("(?s)\\\\(?<c>.)"; {n: "\n", t: "\t", r: "\r", "0": ""}[.c] // .c) end;
 def modified($m):
@@ -224,7 +229,7 @@ def launcher_takes_arg($l):
   elif $l == "ionice" then test("^-[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
   elif $l == "stdbuf" then test("^-[ioe]$|^--(input|output|error)$")
   elif $l == "exec" then . == "-a"
-  elif $l | IN("xargs", "gxargs") then test("^-[^adEILnPsJRS-]*[adEILnPsJRS]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$")
+  elif $l | IN("xargs", "gxargs") then test("^-[^adEILnPsJRSiel-]*[adEILnPsJRS]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$")
   else false end;
 def program_at:
   . as $t | ($t | length) as $len
@@ -264,137 +269,147 @@ def shown($s; $t):
   else .left -= 1 | .out["\($s.Pos.Offset)"] |= (. // [] | if index([$t]) then . else . + [$t] end) end;
 def nested: if type == "object" and (.Type? | IN("CmdSubst", "ProcSubst")) then . elif type == "object" or type == "array" then .[] | nested else empty end;
 def says_merge: any(.. | objects | (.Value? // empty | strings), (.Args? // empty | arrays | map(onelit // "$") | join(" ")); test("(^|[^a-z])pr[[:space:]]+(-[^[:space:]]+[[:space:]]+)*merge($|[^a-z])"));
-def statement($s):
-def statements($l): reduce $l[]? as $x (.; statement($x));
-def apart(f): .env as $e | .ifs as $i | f | .env = $e | .ifs = $i;
-def inside($x): reduce ([$x | nested][]) as $c (.; apart(statements($c.Stmts)));
-def called($s; $name; $args; $assigns): .fn[$name] as $f
-  | def run_body($a_args):
-      .deep += 1 | .stack[$name] = true | .env["@"] as $old | .locals as $old_locals
-      | .env["@"] = [{a: true, f: $a_args}] | .locals = {}
-      | reduce ($assigns[]? | select(.Name)) as $ax (.;
-          (if (.locals | has($ax.Name.Value)) | not then
-             .locals[$ax.Name.Value] = (if $ax.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($ax.Name.Value)), val: .env[$ax.Name.Value], had_attr: (.attrs | has($ax.Name.Value))} end)
-           else . end)
-          | assigned($ax))
-      | statement($f)
-      | reduce (.locals | to_entries[]) as $e (.;
-          if $e.value.had_ifs then .ifs = $e.value.ifs
-          else (if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end)
-               | (if $e.value.had_attr then .attrs[$e.key] = true else .attrs |= del(.[$e.key]) end) end)
-      | .locals = $old_locals | set("@"; $old) | .stack |= del(.[$name]) | .deep -= 1;
-  if .stack[$name] or .deep > 3 then
-    if .used_open[$name] then .
-    else .used_open[$name] = true | run_body([range(0; $args | length) | {p: [["L", ""]], open: true}]) end
-  else .used[$name] = true | run_body($args) end;
-def call($s; $c):
-  inside([$c.Args, $c.Assigns]) | . as $st
-  | ($c.Args // [] | if zsh then without_modifiers else . end) as $a
-  | if ($a | length) == 0 then reduce $c.Assigns[]? as $x (.; assigned($x))
-    else ($a[0] | onelit) as $name
-      | if ($name // "" | reads_only) and .fn[$name // ""] == null and $name != "print" and $name != "printf" then . else
-      ($a | map(readings($st; false))) as $r
-      | ($r | product(.)) as $all
-      | (if .fn[$name // ""] then 16 else 64 end) as $limit
-      | (if ($all | length) > $limit then
-          ([range(0; $r | length) as $i | if ($r[$i] | length) > 1 then [{p: [$a[$i] | span], open: true}] else $r[$i][0] end] | add // []) as $fb
-          | ($fb | hides) as $fb_hides
-          | (if $fb_hides then shown($s; ["U", "too many expanded words to check"]) else . end)
-          | if $name != null and .fn[$name] != null then called($s; $name; $fb[1:]; $c.Assigns) else . end
-        else
-      reduce ($all[]) as $w (.;
-          ($w | add // []) as $f | ($f | map(as_text)) as $t
-          | ($f | hides) as $hides
-          | (if $hides then shown($s; ["U", $hides]) else . end)
-          | ($t | program_at) as $at
-          | (if zsh and $at > 0 and ($t[$at] // "" | test("^=[A-Za-z_]")) then shown($s; ["W", 1 + ($f | length) - $at] + ([known($t[$at][1:]), $f[$at + 1:][]] | map(emitted_word(0)) | [["0", "1", "L", "command"]] + . | add)) else . end)
-          | (if ($t[$at] // "" | split("/") | last) == "gh" and ($t | index("merge")) and (.merges or any($a[] | onelit; IN("pr", "merge"))) then .
-              elif ($a | length) != ($c.Args | length) or $a[0].Pos != $c.Args[0].Pos or any(range(0; $w | length); . as $i | ($a[$i] | any(.. | objects; .Type? == "ParamExp"))
-                and (($w[$i] | length) != 1 or any($w[$i][]; .new or (($a[$i] | led_by_value) and (.p[0] | .[0] == "L" and (.[1] | startswith("-")))))
-                  or ($t[$at] != null and ([$w[:$i + 1][] | length] | add) > $at and ([$w[:$i][] | length] | add // 0) <= $at)
-                  or (($t[$at] // "" | split("/") | last | IN("sh", "bash", "zsh", "dash", "ksh")) and all($w[$i][]; as_text != null))
-                  or any($w[$i][]; as_text as $x | $x != null and (($x | guarded_subcommand) or (.listed and ($t[$at] // "" | split("/") | last // "" | IN("rm", "find", "mv", "rsync"))))))) and ($f | length) > 0
-              then shown($s; ["W", ($f | length) + ($c.Assigns // [] | length)] + ([$c.Assigns[]? | {p: [["S", "\(.Pos.Offset):\(.End.Offset)"]]} | emitted_word(0)] | add // [])
-                + ([$w | to_entries[] | (if (.value | length) == 1 then ($a[.key] | quoting) else 0 end) as $q | .value[] | emitted_word($q)] | add))
-              else . end)
-          | (if $t[$at] == "eval" then $t[$at + 1:] elif $t[$at] == "emulate" and ($t | index("-c")) then $t[($t | index("-c")) + 1:][:1] else [null] end) as $text
-          | (if any($text[]; . == null) or $text == [] then .
-             else ($text | join(" ")) as $ev
-               | shown($s; ["T", "eval", $ev])
-               | if $t[$at] == "eval" and .aliases[$text[0]] != null then shown($s; ["T", "eval", (.aliases[$text[0]].val + (if ($text | length) > 1 then " " + ($text[1:] | join(" ")) else "" end))]) else . end end)
-          | (if ($t[$at] // "") | IN("eval", "source", ".") then .env = {} else . end)
-          | . as $cur
-          | (if ($cur.galiases | length) > 0 and any($t[]; . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line) then
-               shown($s; ["T", "eval", ($t | map(if . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line then $cur.galiases[.].val else (. // "") end) | join(" "))])
+def apart(f): .env as $e | .ifs as $i | .ret as $r | .ret_env as $re | .ret_ifs as $ri | f | .env = $e | .ifs = $i | .ret = $r | .ret_env = $re | .ret_ifs = $ri;
+def run_stmt($kind; $arg):
+  if $kind == "l" then reduce $arg[]? as $x (.; if .ret then . else run_stmt("s"; $x) end)
+  elif $kind == "i" then reduce ([$arg | nested][]) as $c (.; apart(run_stmt("l"; $c.Stmts)))
+  elif $kind == "b" then
+    .env as $e | .ifs as $fi | run_stmt("l"; $arg[0]) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false
+    | if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then .loops += 1 | run_stmt("l"; $arg[0]) | .ret = false | .loops -= 1 else . end
+  elif $kind == "if" then
+    run_stmt("l"; $arg.Cond) | .env as $e | .ifs as $fi | run_stmt("l"; $arg.Then) | .env as $y | .ifs as $yi | .ret = false | .env = $e | .ifs = $fi
+    | (if $arg.Else then run_stmt("if"; $arg.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique) | .ret = false
+  elif $kind == "fn" then
+    $arg[0] as $name | $arg[1] as $args | $arg[2] as $assigns | .fn[$name] as $f
+    | if (.stack[$name] or .deep > 3) and .used_open[$name] then .
+      else
+        (if .stack[$name] or .deep > 3 then .used_open[$name] = true | {st: ., a: [range(0; $args | length) | {p: [["L", ""]], open: true}]}
+         else .used[$name] = true | {st: ., a: $args} end) as $prep
+        | $prep.st
+        | .deep += 1 | .stack[$name] = true | .env["@"] as $old | .locals as $old_locals | .ret as $old_ret | .ret_env as $old_ret_env | .ret_ifs as $old_ret_ifs
+        | .env["@"] = [{a: true, f: $prep.a}] | .locals = {} | .ret = false | .ret_env = null | .ret_ifs = []
+        | reduce ($assigns[]? | select(.Name)) as $ax (.;
+            (if (.locals | has($ax.Name.Value)) | not then
+               .locals[$ax.Name.Value] = (if $ax.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($ax.Name.Value)), val: .env[$ax.Name.Value], had_attr: (.attrs | has($ax.Name.Value))} end)
              else . end)
-          | if $t[$at] == "trap" and ($t | length) > $at + 2 and $t[$at + 1] != null then shown($s; ["T", "trap", $t[$at + 1]])
-            elif $t[$at] == "alias" then
-              (any($t[$at + 1:][]; . != null and test("^-[A-Za-z]*[gs]"))) as $glob_alias
-              | reduce ($t[$at + 1:][] | select(. != null and test("^[^=-][^=]*="))) as $x (.;
-                  ($x | index("=")) as $eq
-                  | ($x[:$eq]) as $ak | ($x[$eq + 1:]) as $av
-                  | if $glob_alias then .galiases[$ak] = {val: $av, line: $s.Pos.Line} | shown($s; ["T", "eval", $av])
-                    else .aliases[$ak] = {val: $av, line: $s.Pos.Line} end)
-            elif $t[$at] == "unalias" then
-              if any($t[$at + 1:][]; . != null and test("^-[A-Za-z]*a")) then .aliases = {} | .galiases = {}
-              else reduce ($t[$at + 1:][] | select(. != null and (startswith("-") | not))) as $k (.; .aliases |= del(.[$k]) | .galiases |= del(.[$k])) end
-            elif $t[0] != null and .aliases[$t[0]] != null and .aliases[$t[0]].line < $s.Pos.Line then
-              shown($s; ["T", "eval", (.aliases[$t[0]].val + (if ($t | length) > 1 then " " + ($t[1:] | map(. // "") | join(" ")) else "" end))])
-            elif $t[0] != null and .fn[$t[0]] != null then called($s; $t[0]; $f[1:]; $c.Assigns)
-            else . end) end)
-      | (if $name == "set" then
-           if ($all | length) > $limit then set("@"; null)
-           else ($all | map(add[1:])) as $l
-             | ($l[0] | map(as_text)) as $t
-             | if $t[0] == "-A" and $t[1] != null then set($t[1]; $l | map({a: true, f: .[2:]}))
-               elif $t[0] == "--" then set("@"; $l | map({a: true, f: .[1:]}))
-               elif ($t | length) > 0 and ($t[0] == null or ($t[0] | test("^[-+]") | not)) then set("@"; $l | map({a: true, f: .}))
-               else . end end
-         elif $name == "shift" and .env["@"] then .env["@"] |= map(.f |= .[($a[1] // {} | onelit // "1" | tonumber? // 1):])
-         elif $name | IN("read", "unset", "mapfile", "readarray", "getopts", "vared", "print", "printf") then
-           if ($name | IN("print", "printf")) and ($a[1] // {} | onelit // "" | test("^-[A-Za-z]*v") | not) then .
-           else reduce ($a[1:][] | onelit // empty) as $n (.; set($n; null)) end
-         else . end) end end;
-def body($l; $again): .env as $e | .ifs as $fi | statements($l) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique)
-  | if $again and (.env != $e or .ifs != $fi) and .loops < 2 then .loops += 1 | statements($l) | .loops -= 1 else . end;
-  inside($s.Redirs) | ($s.Cmd // {}) as $c | ($c.Type // "") as $t
-  | .steps -= 1
-  | if .steps == 0 then shown($s; ["U", "a command past the reader step limit"])
-    elif .steps < 0 or $t == "" then .
-    elif $t == "CallExpr" then call($s; $c)
-    elif $t == "DeclClause" then
-      (.deep > 0 and (($c.Variant.Value // "") | IN("local", "typeset", "declare", "integer", "float", "readonly")) and (any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^-[A-Za-z]*g"))) | not)) as $is_local
-      | ((($c.Variant.Value // "") | IN("integer", "float")) or any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^[-+][^-]") and (test("^-[gxrap]+$") | not)))) as $has_attr
-      | inside($c.Args)
-      | reduce ($c.Args[]? | select(.Name)) as $x (.;
-          (if $is_local and ((.locals | has($x.Name.Value)) | not) then
-             .locals[$x.Name.Value] = (if $x.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($x.Name.Value)), val: .env[$x.Name.Value], had_attr: (.attrs | has($x.Name.Value))} end)
+            | assigned($ax))
+        | run_stmt("s"; $f)
+        | (if .ret_env != null then
+             if .ret then .env = .ret_env | .ifs = .ret_ifs
+             else .ret_env as $re | .env = (.env | join_env($re)) | .ifs = ((.ifs + .ret_ifs) | unique) end
            else . end)
-          | (if $has_attr then .attrs[$x.Name.Value] = true | set($x.Name.Value; null)
-             elif $x.Naked then (if $x.Name.Value == "IFS" then . else set($x.Name.Value; null) end)
-             else assigned($x) end))
-    elif $t == "Block" then statements($c.Stmts)
-    elif $t == "Subshell" then apart(statements($c.Stmts))
-    elif $t == "BinaryCmd" then
-      if $c.Op | IN("&&", "||") then statement($c.X) | .env as $e | .ifs as $fi | statement($c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique)
-      else apart(statement($c.X)) | .env as $e | .ifs as $fi | statement($c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) end
-    elif $t == "IfClause" then
-      def branches($c): statements($c.Cond) | .env as $e | .ifs as $fi | statements($c.Then) | .env as $y | .ifs as $yi | .env = $e | .ifs = $fi
-        | (if $c.Else then branches($c.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique);
-      branches($c)
-    elif $t == "WhileClause" then statements($c.Cond) | body($c.Do; true)
-    elif $t == "ForClause" and $c.Loop.Type == "WordIter" then inside($c.Loop.Items) | . as $st
-      | ([$c.Loop.Items[]? | readings($st; false)[][]] | map(select(.open | not) | {f: [.]}) | few) as $v
-      | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | body($c.Do; true)
-    elif $t == "ForClause" then inside($c.Loop) | body($c.Do; true)
-    elif $t == "CaseClause" then inside([$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi
-      | reduce $c.Items[]? as $i (.; .env as $o | .ifs as $oi | .env = $e | .ifs = $fi | statements($i.Stmts) | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique))
-    elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else statement($c.Body) end)
-    elif $t == "TimeClause" or $t == "CoprocClause" then if $c.Stmt then statement($c.Stmt) else . end
-    else inside($c) end;
-def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
-  | reduce .Stmts[]? as $s ($start; statement($s))
-  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | statement(.fn[$n]) end) | .out;
+        | reduce (.locals | to_entries[]) as $e (.;
+            if $e.value.had_ifs then .ifs = $e.value.ifs
+            else (if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end)
+                 | (if $e.value.had_attr then .attrs[$e.key] = true else .attrs |= del(.[$e.key]) end) end)
+        | .locals = $old_locals | set("@"; $old) | .ret = $old_ret | .ret_env = $old_ret_env | .ret_ifs = $old_ret_ifs | .stack |= del(.[$name]) | .deep -= 1 end
+  elif $kind == "call" then
+    $arg[0] as $s | $arg[1] as $c
+    | run_stmt("i"; [$c.Args, $c.Assigns]) | . as $st
+    | ($c.Args // [] | if zsh then without_modifiers else . end) as $a
+    | if ($a | length) == 0 then reduce $c.Assigns[]? as $x (.; assigned($x))
+      else ($a[0] | onelit) as $name
+        | if $name == "return" then .env as $ce | .ret = true | .ret_env = (if .ret_env == null then $ce else (.ret_env | join_env($ce)) end) | .ret_ifs = ((.ret_ifs + .ifs) | unique)
+          elif $name == "exit" then .ret = true
+          elif ($name // "" | reads_only) and .fn[$name // ""] == null and .aliases[$name // ""] == null and (.galiases | length) == 0 and $name != "print" and $name != "printf" then . else
+        ($a | map(readings($st; false))) as $r
+        | ($r | product(.)) as $all
+        | (if .fn[$name // ""] then 16 else 64 end) as $limit
+        | (if ($all | length) > $limit then
+            ([range(0; $r | length) as $i | if ($r[$i] | length) > 1 then [{p: [$a[$i] | span], open: true}] else $r[$i][0] end] | add // []) as $fb
+            | ($fb | hides) as $fb_hides
+            | (if $fb_hides then shown($s; ["U", "too many expanded words to check"]) else . end)
+            | if $name != null and .fn[$name] != null then run_stmt("fn"; [$name, $fb[1:], $c.Assigns]) else . end
+          else
+        reduce ($all[]) as $w (.;
+            ($w | add // []) as $f | ($f | map(as_text)) as $t
+            | ($f | hides) as $hides
+            | (if $hides then shown($s; ["U", $hides]) else . end)
+            | ($t | program_at) as $at
+            | (if zsh and $at > 0 and ($t[$at] // "" | test("^=[A-Za-z_]")) then shown($s; ["W", 1 + ($f | length) - $at] + ([known($t[$at][1:]), $f[$at + 1:][]] | map(emitted_word(0)) | [["0", "1", "L", "command"]] + . | add)) else . end)
+            | (if ($t[$at] // "" | split("/") | last) == "gh" and ($t | index("merge")) and (.merges or any($a[] | onelit; IN("pr", "merge"))) then .
+                elif ($a | length) != ($c.Args | length) or $a[0].Pos != $c.Args[0].Pos or any(range(0; $w | length); . as $i | ($a[$i] | any(.. | objects; .Type? == "ParamExp"))
+                  and (($w[$i] | length) != 1 or any($w[$i][]; .new or (($a[$i] | led_by_value) and (.p[0] | .[0] == "L" and (.[1] | startswith("-")))))
+                    or ($t[$at] != null and ([$w[:$i + 1][] | length] | add) > $at and ([$w[:$i][] | length] | add // 0) <= $at)
+                    or (($t[$at] // "" | split("/") | last | IN("sh", "bash", "zsh", "dash", "ksh")) and all($w[$i][]; as_text != null))
+                    or any($w[$i][]; as_text as $x | $x != null and (($x | guarded_subcommand) or (.listed and ($t[$at] // "" | split("/") | last // "" | IN("rm", "find", "mv", "rsync"))))))) and ($f | length) > 0
+                then shown($s; ["W", ($f | length) + ($c.Assigns // [] | length)] + ([$c.Assigns[]? | {p: [["S", "\(.Pos.Offset):\(.End.Offset)"]]} | emitted_word(0)] | add // [])
+                  + ([$w | to_entries[] | (if (.value | length) == 1 then ($a[.key] | quoting) else 0 end) as $q | .value[] | emitted_word($q)] | add))
+                else . end)
+            | (if $t[$at] == "eval" then $t[$at + 1:] elif $t[$at] == "emulate" and ($t | index("-c")) then $t[($t | index("-c")) + 1:][:1] else [null] end) as $text
+            | (if any($text[]; . == null) or $text == [] then .
+               else ($text | join(" ")) as $ev
+                 | shown($s; ["T", "eval", $ev])
+                 | if $t[$at] == "eval" and .aliases[$text[0]] != null then shown($s; ["T", "eval", (.aliases[$text[0]].val + (if ($text | length) > 1 then " " + ($text[1:] | join(" ")) else "" end))]) else . end end)
+            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env = {} else . end)
+            | . as $cur
+            | (if ($cur.galiases | length) > 0 and any($t[]; . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line) then
+                 shown($s; ["T", "eval", ($t | map(if . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line then $cur.galiases[.].val else (. // "") end) | join(" "))])
+               else . end)
+            | if $t[$at] == "trap" and ($t | length) > $at + 2 and $t[$at + 1] != null then shown($s; ["T", "trap", $t[$at + 1]])
+              elif $t[$at] == "alias" then
+                (any($t[$at + 1:][]; . != null and test("^-[A-Za-z]*[gs]"))) as $glob_alias
+                | reduce ($t[$at + 1:][] | select(. != null and test("^[^=-][^=]*="))) as $x (.;
+                    ($x | index("=")) as $eq
+                    | ($x[:$eq]) as $ak | ($x[$eq + 1:]) as $av
+                    | if $glob_alias then .galiases[$ak] = {val: $av, line: $s.Pos.Line} | shown($s; ["T", "eval", $av])
+                      else .aliases[$ak] = {val: $av, line: $s.Pos.Line} end)
+              elif $t[$at] == "unalias" then
+                if any($t[$at + 1:][]; . != null and test("^-[A-Za-z]*a")) then .aliases = {} | .galiases = {}
+                else reduce ($t[$at + 1:][] | select(. != null and (startswith("-") | not))) as $k (.; .aliases |= del(.[$k]) | .galiases |= del(.[$k])) end
+              elif $t[0] != null and .aliases[$t[0]] != null and .aliases[$t[0]].line < $s.Pos.Line then
+                shown($s; ["T", "eval", (.aliases[$t[0]].val + (if ($t | length) > 1 then " " + ($t[1:] | map(. // "") | join(" ")) else "" end))])
+              elif $t[0] != null and .fn[$t[0]] != null then run_stmt("fn"; [$t[0], $f[1:], $c.Assigns])
+              else . end) end)
+        | (if $name == "set" then
+             if ($all | length) > $limit then set("@"; null)
+             else ($all | map(add[1:])) as $l
+               | ($l[0] | map(as_text)) as $t
+               | if $t[0] == "-A" and $t[1] != null then set($t[1]; $l | map({a: true, f: .[2:]}))
+                 elif $t[0] == "--" then set("@"; $l | map({a: true, f: .[1:]}))
+                 elif ($t | length) > 0 and ($t[0] == null or ($t[0] | test("^[-+]") | not)) then set("@"; $l | map({a: true, f: .}))
+                 else . end end
+           elif $name == "shift" and .env["@"] then .env["@"] |= map(.f |= .[($a[1] // {} | onelit // "1" | tonumber? // 1):])
+           elif $name | IN("read", "unset", "mapfile", "readarray", "getopts", "vared", "print", "printf") then
+             if ($name | IN("print", "printf")) and ($a[1] // {} | onelit // "" | test("^-[A-Za-z]*v") | not) then .
+             else reduce ($a[1:][] | onelit // empty) as $n (.; set($n; null)) end
+           else . end) end end
+  else
+    $arg as $s | run_stmt("i"; $s.Redirs) | ($s.Cmd // {}) as $c | ($c.Type // "") as $t
+    | .steps -= 1
+    | if .steps == 0 then shown($s; ["U", "a command past the reader step limit"])
+      elif .steps < 0 or $t == "" then .
+      elif $t == "CallExpr" then run_stmt("call"; [$s, $c])
+      elif $t == "DeclClause" then
+        (.deep > 0 and (($c.Variant.Value // "") | IN("local", "typeset", "declare", "integer", "float", "readonly")) and (any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^-[A-Za-z]*g"))) | not)) as $is_local
+        | ((($c.Variant.Value // "") | IN("integer", "float")) or any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^[-+][^-]") and (test("^-[gxrap]+$") | not)))) as $has_attr
+        | run_stmt("i"; $c.Args)
+        | reduce ($c.Args[]? | select(.Name)) as $x (.;
+            (if $is_local and ((.locals | has($x.Name.Value)) | not) then
+               .locals[$x.Name.Value] = (if $x.Name.Value == "IFS" then {had_ifs: true, ifs: .ifs} else {had: (.env | has($x.Name.Value)), val: .env[$x.Name.Value], had_attr: (.attrs | has($x.Name.Value))} end)
+             else . end)
+            | (if $has_attr then .attrs[$x.Name.Value] = true | set($x.Name.Value; null)
+               elif $x.Naked then (if $x.Name.Value == "IFS" then . else set($x.Name.Value; null) end)
+               else assigned($x) end))
+      elif $t == "Block" then run_stmt("l"; $c.Stmts)
+      elif $t == "Subshell" then apart(run_stmt("l"; $c.Stmts))
+      elif $t == "BinaryCmd" then
+        if $c.Op | IN("&&", "||") then run_stmt("s"; $c.X) | .env as $e | .ifs as $fi | .ret = false | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false
+        else apart(run_stmt("s"; $c.X)) | .env as $e | .ifs as $fi | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false end
+      elif $t == "IfClause" then run_stmt("if"; $c)
+      elif $t == "WhileClause" then run_stmt("l"; $c.Cond) | run_stmt("b"; [$c.Do, true])
+      elif $t == "ForClause" and $c.Loop.Type == "WordIter" then run_stmt("i"; $c.Loop.Items) | . as $st
+        | ([$c.Loop.Items[]? | readings($st; false)[][]] | map(select(.open | not) | {f: [.]}) | few) as $v
+        | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | run_stmt("b"; [$c.Do, true])
+      elif $t == "ForClause" then run_stmt("i"; $c.Loop) | run_stmt("b"; [$c.Do, true])
+      elif $t == "CaseClause" then run_stmt("i"; [$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi
+        | reduce $c.Items[]? as $i (.; .env as $o | .ifs as $oi | .env = $e | .ifs = $fi | .ret = false | run_stmt("l"; $i.Stmts) | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .ret = false)
+      elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else run_stmt("s"; $c.Body) end)
+      elif $t == "TimeClause" or $t == "CoprocClause" then if $c.Stmt then run_stmt("s"; $c.Stmt) else . end
+      else run_stmt("i"; $c) end end;
+def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], ret: false, ret_env: null, ret_ifs: [], out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
+  | reduce .Stmts[]? as $s ($start; if .ret then . else run_stmt("s"; $s) end)
+  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | .ret = false | run_stmt("s"; .fn[$n]) end) | .out;
 def bash_words:
   readings_of_all as $out
   | [.. | objects] as $all

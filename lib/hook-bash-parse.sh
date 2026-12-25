@@ -137,6 +137,7 @@ HOOK_BPS_VALUE_RE=$'\\$[{A-Za-z0-9_@*]'
 HOOK_BPS_ASSIGN_RE=$'[]A-Za-z0-9_][+]?=|(^|[^A-Za-z0-9_])(for|set|function)[ \t]|[(][)]|\\$[A-Za-z0-9_@*]+:[A-Za-z]'
 HOOK_BPS_BARE_RE=$'\\$[=~^]+[A-Za-z_]'
 HOOK_BPS_WORDS_RE=$'(^|[^A-Za-z0-9_./])(eval|trap|alias|emulate|noglob|nocorrect|repeat|sched|zf_rm)[ \t]|(^|[;&|({ \t\n])(=[A-Za-z_]|-[ \t])'
+HOOK_BPS_BASH_WORDS_RE=$'(^|[^A-Za-z0-9_./])(eval|trap|alias)[ \t]'
 
 hook::bps_user_shell_runs() {
   HOOK_BPS_ZSH_FOR=$1
@@ -233,7 +234,9 @@ hook::_bps_shfmt_to() {
   HOOK_BPS_FAIL=""
   HOOK_BPS_TEXT_AS=""
   HOOK_BPS_TEXT_EDITS=""
-  if [[ "$2" =~ $HOOK_BPS_WORDS_RE || ("$2" =~ $HOOK_BPS_VALUE_RE && "$2" =~ $HOOK_BPS_ASSIGN_RE) ]]; then
+  if { [[ "$__hu_bs_mode" == bash ]] && [[ "$2" =~ $HOOK_BPS_BASH_WORDS_RE ]]; } ||
+    { [[ "$__hu_bs_mode" != bash ]] && [[ "$2" =~ $HOOK_BPS_WORDS_RE ]]; } ||
+    { [[ "$2" =~ $HOOK_BPS_VALUE_RE && "$2" =~ $HOOK_BPS_ASSIGN_RE ]]; }; then
     __hu_bs_key="$__hu_bs_mode $2"
     __hu_bs_jq=$HOOK_BPS_BOTH_JQ
   fi
