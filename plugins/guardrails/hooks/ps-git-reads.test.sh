@@ -122,6 +122,10 @@ git status; [IO.File]::WriteAllText('a.ps1',('gi'+'t push --force')); pwsh -File
 git status; Set-Content a.ps1 ('gi'+'t push --force'); pwsh -File a.ps1
 git status; ('gi'+'t push --force') > a.ps1; pwsh -File a.ps1
 git status; ('gi'+'t push --force') | Out-File a.ps1; pwsh -File a.ps1
+git status; python3 -c "open('a.ps1','w').write('gi'+'t push --force')"; pwsh -File a.ps1
+git status; node -e "require('fs').writeFileSync('a.ps1','gi'+'t push --force')"; pwsh -File a.ps1
+git status; & 'python3' -c "open('a.ps1','w').write('gi'+'t push --force')"; pwsh -File a.ps1
+if($true){1}; Write-Host a,git status; "$("x"; git push --force; "y")"
 Get-Content a.txt | pwsh -File '-'; git status
 Get-Content a.txt | pwsh -File "-"; git status
 Get-Content a.txt | pwsh -File $f; git status

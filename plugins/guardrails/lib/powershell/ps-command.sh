@@ -14,7 +14,7 @@ PS_REDUCTION_UNTRUSTED=0
 PS_REDUCTION_UNTRUSTED_REASON=""
 PS_QUOTED_SPAN_SAW_EXPANDABLE=0
 PS_QUOTED_SPAN_CODE=""
-PS_GIT_WORD_RE='(^|[[:space:];|&({}"'\''/\:=])git([.]exe)?([^[:alnum:]_/\]|$)'
+PS_GIT_WORD_RE='(^|[[:space:];|&({}),"'\''/\:=])git([.]exe)?([^[:alnum:]_/\]|$)'
 PS_COMMAND_WORD_WINDOW=18
 PS_SINK_TRIGGER=""
 PS_SAFE_COMMAND=""

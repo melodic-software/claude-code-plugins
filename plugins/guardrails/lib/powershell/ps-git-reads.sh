@@ -33,6 +33,7 @@ ps::_note_span_code() {
       esac
       i=$((i + 1))
     done
+    ((depth == 0)) || PS_QUOTED_SPAN_UNCLOSED=1
     PS_QUOTED_SPAN_CODE+=" ; ${rest:0:i}"
     rest="${rest:i}"
   done
@@ -40,12 +41,14 @@ ps::_note_span_code() {
 
 ps::_opaque_with_code_to() {
   local __oc_text __oc_code
+  PS_QUOTED_SPAN_UNCLOSED=0
   ps::opaque_quoted_spans_to __oc_text "$2"
   while [[ -n "$PS_QUOTED_SPAN_CODE" ]]; do
     ps::opaque_quoted_spans_to __oc_code "$PS_QUOTED_SPAN_CODE"
     __oc_text+=" ; $__oc_code"
   done
   printf -v "$1" '%s' "$__oc_text"
+  ((PS_QUOTED_SPAN_UNCLOSED == 0))
 }
 
 ps::_is_plain_word() {
@@ -105,7 +108,7 @@ ps::has_unprovable_env_write() {
   local env_assign='\$\{?env:[^[:space:]=]+[[:space:]]*((\?\?|[-+*/%])?=)'
   [[ "$lc" =~ $env_assign ]] && return 0
   ps::call_target_is_bare_computed "$recovered" && return 0
-  ps::_opaque_with_code_to opaque "$recovered"
+  ps::_opaque_with_code_to opaque "$recovered" || return 0
   opaque="${opaque,,}"
   [[ "$opaque" =~ $PS_CODE_MEMBER_RE || "$opaque" =~ $PS_COMPUTED_MEMBER_RE ]] && return 0
   for s in "$lc" "$opaque"; do
@@ -158,14 +161,32 @@ ps::has_unprovable_env_write() {
 }
 
 ps::_may_write_script() {
-  local s="$1" r
-  local re_cmd='(^|[^a-z0-9_$-])(set-content|sc|add-content|ac|out-file|tee-object|tee|set-item|si|new-item|ni|copy-item|cpi|copy|cp|move-item|mi|move|mv|rename-item|rni|ren|export-[a-z]+|new-object)([^a-z0-9_-]|$)'
+  local s="$1" r seg head
   local re_mem='(\.|::)[[:space:]]*(write|append|create|open|copy|move|replace|flush|save)[a-z0-9_]*[[:space:]]*\('
   local re_null='[0-9*]*>(&[0-9]|>[[:space:]]*\$null|[[:space:]]*\$null)'
-  [[ "$s" == *'::'* || "$s" =~ $re_cmd || "$s" =~ $re_mem ]] && return 0
+  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|write-host|write-output|echo|where-object|where|select-object|select|measure-object|measure|sort-object|sort|test-path|get-item|gi|get-childitem|gci|ls|dir|get-content|gc|cat|get-location|gl|pwd|split-path|join-path|resolve-path|out-string|out-null|format-table|ft|format-list|fl|if|else|elseif|foreach|foreach-object|return|exit)$'
+  [[ "$s" == *'::'* || "$s" =~ $re_mem ]] && return 0
   r="$s"
   while [[ "$r" =~ $re_null ]]; do r="${r/"${BASH_REMATCH[0]}"/ }"; done
-  [[ "$r" == *'>'* ]]
+  [[ "$r" == *'>'* ]] && return 0
+  r="${r//&&/ ; }"
+  [[ "$r" == *'&'* ]] && return 0
+  r="${r//@(/ ; }"
+  r="${r//\$(/ ; }"
+  for seg in ';' '|' '{' '}' '(' ')' $'\n'; do r="${r//"$seg"/ $'\n' }"; done
+  while IFS= read -r seg; do
+    seg="${seg#"${seg%%[![:space:]]*}"}"
+    [[ -n "$seg" ]] || continue
+    if [[ "$seg" =~ ^\$[a-z0-9_:]+[[:space:]]*=(.*)$ ]]; then
+      seg="${BASH_REMATCH[1]}"
+      seg="${seg#"${seg%%[![:space:]]*}"}"
+      [[ -n "$seg" ]] || continue
+    fi
+    head="${seg%%[[:space:]]*}"
+    [[ "$head" == '$'* || "$head" == _q_* || "$head" == -* || "$head" =~ ^[0-9]+$ || "$head" == '@' ]] && continue
+    [[ "$head" =~ $re_safe ]] || return 0
+  done <<<"$r"
+  return 1
 }
 
 ps::git_command_is_interrogation_only() {
@@ -176,7 +197,7 @@ ps::git_command_is_interrogation_only() {
   ps::has_dynamic_invocation "$1" && return 1
   s="$lc"
   if [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; then
-    ps::_opaque_with_code_to opaque "$recovered"
+    ps::_opaque_with_code_to opaque "$recovered" || return 1
     if ! ps::_may_write_script "${opaque,,}"; then
       while [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; do s="${s/"${BASH_REMATCH[0]}"/ ; }"; done
     fi
@@ -190,7 +211,7 @@ ps::git_command_is_interrogation_only() {
     s="${s#*"${BASH_REMATCH[0]}"}"
   done
   ((n_probe > 0)) || return 1
-  ps::_opaque_with_code_to opaque "$recovered"
+  ps::_opaque_with_code_to opaque "$recovered" || return 1
   tok=""
   for ((i = 0; i < ${#opaque}; i++)); do
     ch="${opaque:i:1}"
