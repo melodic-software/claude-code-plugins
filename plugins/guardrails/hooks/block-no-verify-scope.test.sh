@@ -31,6 +31,13 @@ ln -s "$REPO/.git" "$TEST_TMPDIR/pid/deep-7/sub"
 git init -q --bare "$TEST_TMPDIR/pid/bare-7"
 mkdir "$TEST_TMPDIR/home"
 git init -q --bare "$TEST_TMPDIR/home/proj.git"
+mkdir -p "$TEST_TMPDIR/plain_git/child"
+git init -q "$TEST_TMPDIR/plain_git/child"
+ln -s "$TEST_TMPDIR/plain_git" "$TEST_TMPDIR/plain_git_link"
+mkdir -p "$TEST_TMPDIR/cycle_ok/sub" "$TEST_TMPDIR/cycle_bad/sub"
+ln -s "$TEST_TMPDIR/cycle_ok" "$TEST_TMPDIR/cycle_ok/sub/loop"
+ln -s "$TEST_TMPDIR/cycle_bad" "$TEST_TMPDIR/cycle_bad/sub/loop"
+ln -s "$REPO/.git" "$TEST_TMPDIR/cycle_bad/sub/gitlink"
 
 cases() {
   local want="$1" line
@@ -138,6 +145,8 @@ T=$(mktemp -d); f() { tar xf a.tar -C "$1"; }; f "$T"
 HOME=@T@/home; r=scratch; tar xf a.tar -C ~/$r; ls .git
 r=scratch; tar xf a.tar -C ~/$r; ls .git
 ls .git; bash -c 'd=@T@/new; tar xf a.tar -C $d'
+a=$(mktemp); b=$(mktemp); chmod 600 "$a" "$b"; ls .git/hooks
+cd "$REPO"; T=$(mktemp); chmod 600 "$T"; ls .git/hooks
 EOF
 
 cases 2 <<'EOF'
@@ -341,6 +350,9 @@ d=@T@/new; dd if=a of=$d/x; d=.git/hooks; cp x $d/x
 d=.git; bash -c "d=@T@/new; tar xf a.tar -C $d"
 G=.git; d=@T@/new; ln -s $G $d; tar xf a.tar -C $d
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
+cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
+r=$(cat f); tar xf a.tar -C "@T@/plain_git/$r"
+r=$(cat f); tar xf a.tar -C "@T@/plain_git_link/$r"
 EOF
 
 expect "scope (2): absent user git config under HOME" 2 --chdir "$REPO" \
@@ -519,6 +531,29 @@ expect_both "scope: a variable bound to the configured hooks path (blocked)" 2 -
   --command 'd=tools/hooks; tar xf a.tar -C $d'
 expect_both "scope: a write that lands in the hooks folder when mktemp fails (blocked)" 2 \
   --command 'T=$(mktemp -d); tar xf a.tar -C $T .git/hooks'
+expect_both "scope: outer-expanded bash -c operand is refused (direct and dispatched)" 2 \
+  --command "d=.git; bash -c \"d=$TEST_TMPDIR/new; tar xf a.tar -C \$d\""
+
+NO_REALPATH_BIN="$TEST_TMPDIR/no-realpath-m-bin"
+mkdir -p "$NO_REALPATH_BIN"
+cat >"$NO_REALPATH_BIN/realpath" <<'STUB'
+#!/usr/bin/env bash
+for a in "$@"; do
+  [[ "$a" == -m ]] && exit 1
+done
+exit 1
+STUB
+chmod +x "$NO_REALPATH_BIN/realpath"
+expect "scope (2): relative .. to .git/hooks without GNU realpath -m" 2 --chdir "$REPO" \
+  --command 'd=.git/x/../hooks; cp evil $d/pre-commit' -- "PATH=$NO_REALPATH_BIN:$PATH"
+expect "scope (2): mktemp under .git with cd .. without GNU realpath -m" 2 --chdir "$REPO" \
+  --command 'T=$(mktemp -d .git/XXXXXX); cd $T/..; cp a hooks/pre-commit' -- "PATH=$NO_REALPATH_BIN:$PATH"
+expect "scope (2): empty mktemp in .git/hooks lets cp overwrite pre-commit" 2 --chdir "$REPO" \
+  --command 'cd .git/hooks; d=$(mktemp -d); cp evil pre-commit $d'
+expect "scope (0): symlink cycle inside scratch under unknown component terminates" 0 --chdir "$REPO" \
+  --command "d=$TEST_TMPDIR/cycle_ok/\$X; tar xf a.tar -C \$d"
+expect "scope (2): symlink cycle beside .git symlink under unknown component is blocked" 2 --chdir "$REPO" \
+  --command "d=$TEST_TMPDIR/cycle_bad/\$X; tar xf a.tar -C \$d"
 guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
 assert_contains "scope: the refusal shows how to stop on an empty variable" "$GUARD_ERR" '${NAME:?}'
 expect "scope: TMPDIR with a space splits an unquoted mktemp folder (blocked)" 2 --chdir "$REPO" \

@@ -466,7 +466,7 @@ write_target() {
   path_kind_to kind "$1"
   if [[ "$1" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && { [[ -n "$kind" ]] || names_hooks_or_config; } && source_scope; then
     known_git_path_to known "$1"
-    if [[ -z "$known" ]]; then
+    if [[ -z "$known" && -n "$kind" ]]; then
       known_scratch "$1" && return
     fi
     kind="${known:-$kind}"

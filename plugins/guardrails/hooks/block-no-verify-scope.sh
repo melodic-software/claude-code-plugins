@@ -237,9 +237,12 @@ known_targets_to() {
 }
 
 known_cd_to() {
-  local __kc_v __kc_one=""
+  local __kc_v __kc_one="" __kc_out
   local -a __kc_got=()
   known_targets_to __kc_got "$2" || return 1
+  if ((${#__kc_got[@]} > BNV_LAST_SET_COUNT)) && ! scratch_dir_to __kc_out "$CD_PREFIX"; then
+    return 1
+  fi
   for __kc_v in "${__kc_got[@]:0:BNV_LAST_SET_COUNT}"; do
     [[ -z "$__kc_one" && "$__kc_v" != *"$BNV_UNKNOWN_PART"* ]] || return 1
     __kc_one="$__kc_v"
@@ -248,14 +251,20 @@ known_cd_to() {
 }
 
 known_path_to() {
-  local __kp="${2//"$BNV_UNKNOWN_PART"/x}"
+  local __kp="${2//"$BNV_UNKNOWN_PART"/x}" __kp_r
   [[ "$__kp" == '$HOME' || "$__kp" == '$HOME/'* ]] && __kp="$HOME${__kp#\$HOME}"
   [[ "$__kp" =~ ^[A-Za-z0-9_./:@%+,=~-]+$ && "$__kp" != [A-Za-z]:* && "$__kp" != //* && "$__kp" != \~* ]] || return 1
   if [[ "$__kp" != /* ]]; then
     [[ "$CD_PREFIX" != "$CD_UNKNOWN" && "$CD_PREFIX" == /* && "$CD_PREFIX" != *[\$\`]* ]] || return 1
     __kp="$CD_PREFIX/$__kp"
   fi
-  [[ ! "$__kp" =~ (^|/)\.\.(/|$) ]] || __kp=$(realpath -m -- "$__kp" 2>/dev/null) || return 1
+  if [[ "$__kp" =~ (^|/)\.\.(/|$) ]]; then
+    if __kp_r=$(realpath -m -- "$__kp" 2>/dev/null) && [[ -n "$__kp_r" ]]; then
+      __kp="$__kp_r"
+    else
+      path_normalize_to __kp "$__kp" || return 1
+    fi
+  fi
   printf -v "$1" '%s' "$__kp"
 }
 
@@ -296,6 +305,43 @@ unknown_part_in_scratch() {
   unknown_part_matches_scratch "$out" "$name$BNV_UNKNOWN_PART$rest"
 }
 
+unknown_part_tree_safe() {
+  local root cur entry out count=0
+  scratch_dir_to root "$1" || return 1
+  local -a queue=("$root") entries=()
+  local -A seen=(["$root"]=1)
+  while ((${#queue[@]})); do
+    cur="${queue[0]}"
+    queue=("${queue[@]:1}")
+    ((++count <= 256)) || return 1
+    mapfile -d '' -t entries < <(
+      IFS=
+      set +f
+      shopt -s nullglob dotglob
+      for entry in "$cur"/*; do
+        [[ ! -d "$entry" && ! -L "$entry" ]] || printf '%s\0' "$entry"
+      done
+    )
+    for entry in ${entries[@]+"${entries[@]}"}; do
+      if [[ -L "$entry" ]]; then
+        scratch_dir_to out "$entry" || return 1
+        if [[ -d "$out" && -z "${seen[$out]+x}" ]]; then
+          seen["$out"]=1
+          queue+=("$out")
+        fi
+      else
+        ! is_git_dir "$entry" || return 1
+        [[ ! -L "$entry/hooks" && ! -L "$entry/config" && ! "${entry,,}" =~ /\.(git|githooks|husky)$ ]] || return 1
+        [[ -z "$REPO_HOOKS_DIR" || ! "$entry" -ef "$REPO_HOOKS_DIR" ]] || return 1
+        if [[ -z "${seen[$entry]+x}" ]]; then
+          seen["$entry"]=1
+          queue+=("$entry")
+        fi
+      fi
+    done
+  done
+}
+
 unknown_part_matches_scratch() {
   local dir="${1%/}" part glob="" hit out
   local -a parts=() hits=()
@@ -314,9 +360,12 @@ unknown_part_matches_scratch() {
     for hit in ${hits[@]+"${hits[@]}"}; do
       if [[ -L "$hit" ]]; then
         scratch_dir_to out "$hit" || return 1
+        [[ "$part" != *'*'* || ! -d "$out" ]] || unknown_part_tree_safe "$out" || return 1
       elif is_git_dir "$hit" || [[ -L "$hit/hooks" || -L "$hit/config" || "${hit,,}" =~ /\.(git|githooks|husky)$ ]] ||
         [[ -n "$REPO_HOOKS_DIR" && "$hit" -ef "$REPO_HOOKS_DIR" ]]; then
         return 1
+      elif [[ "$part" == *'*'* ]]; then
+        unknown_part_tree_safe "$hit" || return 1
       fi
     done
   done
@@ -331,14 +380,16 @@ script_makes_git_dir() {
   return 1
 }
 
+BNV_VAR_WORD_RE='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9])/*$|^\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9])(:?\?[^}]*)?\}/*$'
+
 known_scratch() {
-  local v p out n kind re='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9])/*$|^\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9])(:?\?[^}]*)?\}/*$'
+  local v p out n kind
   local -a got=()
   ! script_makes_git_dir || return 1
   known_targets_to got "$1" || return 1
   for v in "${got[@]}"; do
     if [[ -z "$v" ]]; then
-      [[ "$1" =~ $re ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || return 1
+      [[ "$1" =~ $BNV_VAR_WORD_RE ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || return 1
       continue
     fi
     [[ "$v" != *"$BNV_UNKNOWN_PART"* ]] || unknown_part_in_scratch "$v" || return 1
@@ -352,8 +403,8 @@ known_scratch() {
 write_judged_if_empty() {
   local n="$1" i word bare option
   local -a left=() words=("${SEG_WORDS[@]}")
-  # shellcheck disable=SC2034 # false-positive: read by file_write_check below
-  local -a HOOK_SEG_REDIR_OP=()
+  # shellcheck disable=SC2034 # false-positive: shadowed for file_write_check below
+  local -a SEG_WORDS=("${words[@]}") HOOK_SEG_REDIR_OP=()
   ((! JUDGING_EMPTY && ${#words[@]} == ${#HOOK_SEG_WORD_QUOTED[@]})) || return 1
   for i in "${!words[@]}"; do
     word="${words[i]}"
@@ -380,6 +431,7 @@ write_judged_if_empty() {
     fi
   done
   JUDGING_EMPTY=1
+  local JUDGING_EMPTY_VAR="$n"
   file_write_check "${left[@]}"
   JUDGING_EMPTY=0
 }
@@ -391,7 +443,11 @@ write_known_dirs() {
   shift 2
   known_targets_to got "$dir" || return 0
   for v in "${got[@]}"; do
-    [[ -n "$v" ]] && known_path_to p "$v" && write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
+    if [[ -z "$v" ]]; then
+      [[ "$dir" =~ $BNV_VAR_WORD_RE ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || true
+    elif known_path_to p "$v"; then
+      write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
+    fi
   done
   return 0
 }
@@ -403,7 +459,24 @@ empty_write_check() {
 }
 
 empty_write_is_safe() {
-  local p out
+  local p out v kind var
+  local -a got=()
+  if [[ "$1" == *'$'* ]]; then
+    [[ "$1" =~ $BNV_VAR_WORD_RE ]] || return 1
+    var="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
+    [[ "$var" != "${JUDGING_EMPTY_VAR:-}" ]] || return 1
+    ! script_makes_git_dir || return 1
+    known_targets_to got "$1" || return 1
+    for v in "${got[@]}"; do
+      [[ -n "$v" ]] || return 1
+      [[ "$v" != *"$BNV_UNKNOWN_PART"* ]] || unknown_part_in_scratch "$v" || return 1
+      known_path_to p "$v" || return 1
+      path_kind_to kind "$p"
+      [[ -z "$kind" ]] || return 1
+      scratch_dir_to out "$p" || return 1
+    done
+    return 0
+  fi
   [[ "$1" != *['*?[{']* ]] && cd_resolve_to p "$1" && scratch_dir_to out "$p"
 }
 
