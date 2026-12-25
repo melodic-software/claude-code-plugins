@@ -166,7 +166,7 @@ scratch_dir_to() {
 
 BNV_SHELL_SET_RE='^(STATUS|PIPESTATUS|ARGV|ARGC|LINES|COLUMNS|ERRNO|ERRNOS|GID|EGID|USERNAME|MATCH|MBEGIN|MEND|PROMPT.*|PS[0-9]|TTY.*|TRY_.*|ZSH.*)$'
 
-BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])(ln|mv)[[:space:]]|[[:space:]]--(bare|mirror)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
+BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])['"'"'"\\]?(ln|mv)['"'"'"]?[[:space:]]|[[:space:]]--(bare|mirror|separate-git-dir)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
 
 declare -gA BNV_KNOWN=() BNV_KNOWN_SET=()
 BNV_LAST_SET_COUNT=0
@@ -466,11 +466,18 @@ copy_sources_taint_git() {
       vals=("$s")
     fi
     for v in "${vals[@]}"; do
-      [[ -n "$v" && "$v" != *"$BNV_UNKNOWN_PART"* ]] || continue
-      known_path_to p "$v" || continue
-      if is_git_dir "$p" || [[ -e "$p/.git" ]]; then
+      [[ -n "$v" ]] || continue
+      if [[ "$v" == *"$BNV_UNKNOWN_PART"* || "$v" == *['*?[{']* ]] || ! known_path_to p "$v"; then
         BNV_GIT_COPIED=1
         return 0
+      fi
+      if [[ -e "$p" || -L "$p" ]]; then
+        if is_git_dir "$p" || [[ -e "$p/.git" ]] ||
+          { [[ -d "$p" ]] && ! unknown_part_tree_safe "$p"; } ||
+          { [[ -L "$p" && ! -d "$p" ]] && ! unknown_part_file_link_safe "$p"; }; then
+          BNV_GIT_COPIED=1
+          return 0
+        fi
       fi
     done
   done
@@ -565,7 +572,8 @@ write_known_dirs() {
     elif known_path_to p "$v"; then
       write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
     elif [[ "$v" != *"$BNV_UNKNOWN_PART"* ]]; then
-      write_dir_target ${flag[@]+"${flag[@]}"} "$v" "$@"
+      ((! HOME_REPOINT && ! SEG_HOME_REPOINT)) && [[ "$v" == '$HOME' || "$v" == '$HOME/'* ]] && v="$HOME${v#\$HOME}"
+      [[ "$v" != *'$'* && "$v" != "$dir" ]] && write_dir_target ${flag[@]+"${flag[@]}"} "$v" "$@"
     fi
   done
   return 0

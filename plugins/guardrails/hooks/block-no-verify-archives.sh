@@ -42,6 +42,14 @@ archive_cd_track() {
   fi
 }
 
+archive_check_one_top_stem() {
+  local stem="${1##*/}"
+  if [[ "$stem" =~ ^(.+)\.(tar(\..*)?|t(gz|az|aZ|Z|bz2?|z2|lz|zo|xz|zst))$ ]]; then
+    stem="${BASH_REMATCH[1]}"
+  fi
+  write_dir_target --blanket "${stem:-.}"
+}
+
 archive_opt_check() {
   local cmd="$1" letter="$2" takes="$3" a="$4" next="$5" dir="" is_cd=0
   ARCHIVE_OPT_CONSUMED=0
@@ -74,7 +82,7 @@ archive_opt_check() {
 
 # https://www.gnu.org/software/tar/manual/html_section/Styles.html
 archive_check() {
-  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 bare_one_top=0 archive_file="" stem
+  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 bare_one_top=0 archive_file=""
   local -a args=("${@:2}") vals=() one_top_rels=()
   local letter=C takes=bfFgHIKLNTVX
   if [[ "$cmd" == unzip ]]; then
@@ -146,14 +154,24 @@ archive_check() {
     write_dir_target --blanket "$v"
   done
   if ((bare_one_top)); then
-    if [[ -z "$archive_file" || "$archive_file" == *'$'* || "$archive_file" == *'`'* ]]; then
+    if [[ -z "$archive_file" || "$archive_file" == *'`'* ]]; then
       block "hooks-dir-write" \
         "BLOCKED: this command uses --one-top-level with an archive name this hook cannot resolve; it may extract into a git directory. $HOOK_INSTALL_FIX"
+    elif [[ "$archive_file" == *'$'* ]]; then
+      if [[ "$TOOL_NAME" != PowerShell ]] && source_scope && known_targets_to vals "$archive_file"; then
+        for v in "${vals[@]}"; do
+          if [[ -z "$v" || "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
+            block "hooks-dir-write" \
+              "BLOCKED: this command uses --one-top-level with an archive name this hook cannot resolve; it may extract into a git directory. $HOOK_INSTALL_FIX"
+          fi
+          archive_check_one_top_stem "$v"
+        done
+      else
+        block "hooks-dir-write" \
+          "BLOCKED: this command uses --one-top-level with an archive name this hook cannot resolve; it may extract into a git directory. $HOOK_INSTALL_FIX"
+      fi
+    else
+      archive_check_one_top_stem "$archive_file"
     fi
-    stem="${archive_file##*/}"
-    if [[ "$stem" =~ ^(.+)\.(tar(\..*)?|t(gz|az|aZ|Z|bz2?|z2|lz|zo|xz|zst))$ ]]; then
-      stem="${BASH_REMATCH[1]}"
-    fi
-    write_dir_target --blanket "${stem:-.}"
   fi
 }

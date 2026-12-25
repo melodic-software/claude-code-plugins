@@ -109,6 +109,8 @@ S=@T@/plain; gh api a | while read id n; do unzip -q a.zip -d $S/$n; done; ls .g
 F=$(ls *.tgz); tar xzf "$F" -C @T@/new; ls .git
 for z in *.zip; do unzip -q "$z" -d @T@/new; done; ls .git
 d=@T@/new; tar xf /tmp/pkg.tar.gz --one-top-level -C "$d"
+F=/tmp/pkg.tar.gz; d=@T@/new; tar xf "$F" --one-top-level -C "$d"
+cp a "$HOME/a b"; ls .git
 cd "$REPO" && cp -r src dist
 cd "$REPO" && tee src/hooks/useAuth.ts
 cd "$(git rev-parse --show-toplevel)" && cp -r src dist
@@ -292,7 +294,12 @@ d=@T@/new; tar xf a.tar -C $d --one-top-level=.git/hooks
 d=@T@/repo; tar xf /tmp/.git.tar --one-top-level -C "$d"
 d=@T@/repo; tar xf /tmp/.git.tlz --one-top-level -C "$d"
 d=@T@/repo; tar xf /tmp/.git.taz --one-top-level -C "$d"
+F=/tmp/.git.tar; d=@T@/repo; tar xf "$F" --one-top-level -C "$d"
+d=@T@/repo; F=$(ls *.tgz); tar xf "$F" --one-top-level -C "$d"
 d=@T@/repo; tar xf a.tar --one-top-level=.git -C "$d"
+tar xf a.tar -C "$HOME/a b"; cp evil .git/hooks/pre-commit
+d=@T@/new; "ln" -s .git $d; tar xf a.tar -C $d
+d=@T@/new; git init --separate-git-dir=@T@/new x; tar xf a.tar -C $d
 d=@T@/new; rsync -a --backup-dir=.git/x src/ $d
 d=@T@/new; rsync -a --backup-dir=.git src/ $d
 d=@T@/new; rsync -a --backup-dir @T@/repo/.git src/ $d
@@ -394,6 +401,8 @@ G=.git; d=@T@/new; ln -s $G $d; tar xf a.tar -C $d
 d=@T@/new; ln -s @T@/bare @T@/new; tar xf a.tar -C "$d"
 d=@T@/new; mv @T@/bare "$d"; tar xf a.tar -C "$d"
 d=@T@/new; cp -a @T@/bare @T@/new; tar xf a.tar -C "$d"
+d=@T@/new/out; cp -a @T@/stage @T@/new; tar xf a.tar -C "$d"
+d=@T@/new/out; rsync -a @T@/stage/ @T@/new; tar xf a.tar -C "$d"
 d=@T@/new; rsync -a @T@/bare/ @T@/new; tar xf a.tar -C "$d"
 b=@T@/bare; d=@T@/new; cp -a "$b" @T@/new; tar xf a.tar -C "$d"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
@@ -606,6 +615,8 @@ expect "scope (0): symlink to plain file inside scratch under unknown component 
   --command "d=$TEST_TMPDIR/filelink_ok/\$X; tar xf a.tar -C \$d"
 expect "scope (2): symlink to .git/config inside scratch under unknown component is blocked" 2 --chdir "$REPO" \
   --command "d=$TEST_TMPDIR/filelink_bad/\$X; tar xf a.tar -C \$d"
+expect "scope (2): HOME with a space does not recurse in write_known_dirs" 2 --chdir "$REPO" \
+  --command 'tar xf a.tar -C "$HOME/new"; cp evil .git/hooks/pre-commit' -- "HOME=$TEST_TMPDIR/a b"
 guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
 assert_contains "scope: the refusal shows how to stop on an empty variable" "$GUARD_ERR" '${NAME:?}'
 expect "scope: TMPDIR with a space splits an unquoted mktemp folder (blocked)" 2 --chdir "$REPO" \
