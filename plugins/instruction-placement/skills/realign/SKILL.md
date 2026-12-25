@@ -242,14 +242,9 @@ Per accepted finding, in ranked order, following the recipe for its destination:
 
 1. Re-validate the glob immediately before writing it. The repository may have changed since the
    audit, and a glob that now matches nothing must not be committed.
-2. Take a fresh pre-move snapshot into a temporary file before editing:
-
-   ```bash
-   "${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh" snapshot --root <worktree> >"$snapshot"
-   ```
-
-   Then perform the move: create the destination, then excise the source. In that order, so an
-   interruption leaves content duplicated rather than deleted.
+2. Snapshot (`move-scope-check.sh snapshot --root <worktree>`) to a temp file, then perform the
+   move: create the destination, then excise the source, so an interruption duplicates rather than
+   deletes content.
 3. Regenerate the index:
 
    ```bash
@@ -261,19 +256,17 @@ Per accepted finding, in ranked order, following the recipe for its destination:
 
 4. Verify statically: the destination file's frontmatter parses, its glob resolves, the index is in
    sync and its target is reachable, and the source no longer carries the moved content. Then check
-   the move touched nothing else, always passing the step 2 snapshot as `--before`:
+   the move touched nothing else:
 
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/scripts/move-scope-check.sh" check --root <worktree> \
      --source <source> --destination <destination> --index <index-file> [--shim <shim>] \
-     --before "$snapshot"
+     --before <snapshot>
    ```
 
-   Passing a fresh `--before` snapshot on every move keeps pre-existing uncommitted changes (such
-   as the user's own edits, earlier uncommitted moves in this run, or an uncommitted suppression
-   entry) from counting against this move, while any change the move itself makes outside its
-   declared paths still fails. Exit 1 names each `out-of-scope` path: the finding is `blocked`, as
-   for any failed verification.
+   Always pass step 2's snapshot so prior uncommitted edits (user work, earlier moves, or a
+   suppression entry) never block a valid move while stray edits fail. Exit 1 names each
+   `out-of-scope` path: the finding is `blocked`, as for any failed verification.
 5. Verify empirically when the operator wants proof, or when the destination is one you are unsure
    of:
 
@@ -330,9 +323,9 @@ the plugins reference,
 
 ## Related
 
-- No audit artifact exists for this branch: /instruction-placement:audit.
-- Migrating CLAUDE.md content home to AGENTS.md: /instruction-placement:migrate.
-- Opening a PR for applied moves: /source-control:pull-request.
+- Audit: /instruction-placement:audit.
+- Migrate: /instruction-placement:migrate.
+- Open PR: /source-control:pull-request.
 
 ## Gotchas
 
