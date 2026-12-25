@@ -5,7 +5,9 @@ export { CREDENTIAL_SHAPES, failedAnswer };
 
 export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch, sleep }) {
   if (typeof rawFetch !== "function") {
-    throw new TypeError("createGitHubApi needs a fetch: an importer run from a checkout passes the rate guard's");
+    throw new TypeError(
+      "createGitHubApi needs a fetch: an importer run from a checkout passes the rate guard's",
+    );
   }
   const send = retryFetch(rawFetch, { sleep });
   const repo = `${apiUrl}/repos/${repository}`;
@@ -40,9 +42,12 @@ export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch, sl
       return data;
     },
     readBranch: async (ref) => (await request(`git/ref/heads/${refPath(ref)}`)).data.object.sha,
-    createBlob: async (content) => (await request("git/blobs", "POST", { content, encoding: "base64" }, true)).data.sha,
-    createTree: async (baseTree, tree) => (await request("git/trees", "POST", { base_tree: baseTree, tree }, true)).data.sha,
-    createCommit: async (message, tree, parents) => (await request("git/commits", "POST", { message, tree, parents }, true)).data.sha,
+    createBlob: async (content) =>
+      (await request("git/blobs", "POST", { content, encoding: "base64" }, true)).data.sha,
+    createTree: async (baseTree, tree) =>
+      (await request("git/trees", "POST", { base_tree: baseTree, tree }, true)).data.sha,
+    createCommit: async (message, tree, parents) =>
+      (await request("git/commits", "POST", { message, tree, parents }, true)).data.sha,
     async updateRef(ref, sha, force) {
       await request(`git/refs/${refPath(ref)}`, "PATCH", { sha, force }, true);
     },

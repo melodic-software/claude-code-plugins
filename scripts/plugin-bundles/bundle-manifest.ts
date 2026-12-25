@@ -254,7 +254,9 @@ function parsePartLine(
   assertSafeRelativePath(canonical, "canonical", sourceLabel, lineNumber);
   assertSafeRelativePath(part, "part", sourceLabel, lineNumber);
   if (canonical === part) {
-    throw new Error(`${sourceLabel}:${lineNumber}: canonical and part must differ ("${canonical}")`);
+    throw new Error(
+      `${sourceLabel}:${lineNumber}: canonical and part must differ ("${canonical}")`,
+    );
   }
   if (posixDirname(part) !== posixDirname(canonical)) {
     throw new Error(

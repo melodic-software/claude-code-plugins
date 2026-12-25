@@ -3,14 +3,29 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { contractOnly, gateEntries, infraCause, infraOnly, reconcilerOwns, reconcilerRetries, setupFailed, stepsKnown, testedRun, timeLimitNoted } from "./infra-failure.mjs";
+import {
+  contractOnly,
+  gateEntries,
+  infraCause,
+  infraOnly,
+  reconcilerOwns,
+  reconcilerRetries,
+  setupFailed,
+  stepsKnown,
+  testedRun,
+  timeLimitNoted,
+} from "./infra-failure.mjs";
 
-const recorded = (id) => JSON.parse(readFileSync(new URL(`./fixtures/jobs-${id}.json`, import.meta.url), "utf8")).jobs;
+const recorded = (id) =>
+  JSON.parse(readFileSync(new URL(`./fixtures/jobs-${id}.json`, import.meta.url), "utf8")).jobs;
 const MIXED = recorded(39710654665);
 const job = (conclusion, ...failedSteps) => ({
   name: "lint-repo",
   conclusion,
-  steps: [{ name: "Set up job", conclusion: "success" }, ...failedSteps.map((name) => ({ name, conclusion: "failure" }))],
+  steps: [
+    { name: "Set up job", conclusion: "success" },
+    ...failedSteps.map((name) => ({ name, conclusion: "failure" })),
+  ],
 });
 
 test("a run with a real failure beside time-limit cancels is not infra-only", () => {
@@ -39,7 +54,10 @@ const stopped = (conclusion, name, ...laterFailedSteps) => {
 };
 
 test("a job whose install step was stopped is infra, even when a later step fails too", () => {
-  assert.equal(infraCause(stopped("cancelled", "Install the pinned YAML reader", "Aggregate hygiene results")), "install");
+  assert.equal(
+    infraCause(stopped("cancelled", "Install the pinned YAML reader", "Aggregate hygiene results")),
+    "install",
+  );
   assert.equal(infraCause(stopped("timed_out", "Set up Node")), "install");
 });
 
@@ -54,9 +72,15 @@ test("a failed job with no failed step lost its runner", () => {
 });
 
 test("a job whose first failed step is not an install is real", () => {
-  assert.equal(infraCause(job("failure", "Run this leg's shell suites", "Install the pinned YAML reader")), "");
+  assert.equal(
+    infraCause(job("failure", "Run this leg's shell suites", "Install the pinned YAML reader")),
+    "",
+  );
   assert.equal(infraCause(job("failure", "Set up the fixture")), "");
-  assert.equal(infraOnly([job("failure", "Install dependencies"), job("failure", "Lint markdown")]), false);
+  assert.equal(
+    infraOnly([job("failure", "Install dependencies"), job("failure", "Lint markdown")]),
+    false,
+  );
 });
 
 test("a run with no failed job, or no job listing, is not infra-only", () => {
@@ -94,26 +118,59 @@ const numbered = (...entries) => ({
   name: "lint-repo",
   conclusion: "failure",
   runner_id: 7,
-  steps: entries.map(([number, name, conclusion = "success"]) => ({ number, name, status: "completed", conclusion })),
+  steps: entries.map(([number, name, conclusion = "success"]) => ({
+    number,
+    name,
+    status: "completed",
+    conclusion,
+  })),
 });
 
 test("a numbered list is whole only when its steps run 1..n before the post steps", () => {
-  const whole = numbered([1, "Set up job"], [2, "Check out"], [3, "Test", "failure"], [38, "Post Check out"], [39, "Complete job"]);
+  const whole = numbered(
+    [1, "Set up job"],
+    [2, "Check out"],
+    [3, "Test", "failure"],
+    [38, "Post Check out"],
+    [39, "Complete job"],
+  );
   assert.equal(stepsKnown(whole), true);
   assert.equal(infraCause(whole), "");
-  const midCut = numbered([1, "Set up job"], [3, "Lint"], [38, "Post Check out"], [39, "Complete job"]);
+  const midCut = numbered(
+    [1, "Set up job"],
+    [3, "Lint"],
+    [38, "Post Check out"],
+    [39, "Complete job"],
+  );
   assert.equal(stepsKnown(midCut), false);
   assert.equal(infraCause(midCut), "", "a cut list with no failed step is not a lost runner");
-  assert.equal(stepsKnown(numbered([1, "Set up job"], [2, "Check out"], [5, "Upload the verdict"])), false);
+  assert.equal(
+    stepsKnown(numbered([1, "Set up job"], [2, "Check out"], [5, "Upload the verdict"])),
+    false,
+  );
 });
 
 test("a finished job's list is whole only when every step is done and it ends with Complete job", () => {
-  const done = { ...numbered([1, "Set up job"], [2, "Check out"], [3, "Test", "failure"], [38, "Post Check out"], [39, "Complete job"]), status: "completed" };
+  const done = {
+    ...numbered(
+      [1, "Set up job"],
+      [2, "Check out"],
+      [3, "Test", "failure"],
+      [38, "Post Check out"],
+      [39, "Complete job"],
+    ),
+    status: "completed",
+  };
   assert.equal(stepsKnown(done), true);
   const tailCut = { ...numbered([1, "Set up job"], [2, "Check out"]), status: "completed" };
   assert.equal(stepsKnown(tailCut), false);
   assert.equal(infraCause(tailCut), "", "a tail-cut list with no failed step is not a lost runner");
-  const stale = { ...done, steps: done.steps.map((s) => (s.name === "Test" ? { ...s, status: "in_progress", conclusion: null } : s)) };
+  const stale = {
+    ...done,
+    steps: done.steps.map((s) =>
+      s.name === "Test" ? { ...s, status: "in_progress", conclusion: null } : s,
+    ),
+  };
   assert.equal(stepsKnown(stale), false);
   assert.equal(infraCause(stale), "");
 });
@@ -151,7 +208,16 @@ test("a job that failed at job setup lists every step that ran, though its list 
   }
   const [failed] = recorded(45535944989).filter((j) => j.conclusion === "failure");
   const setup = (conclusion) => ({ ...failed.steps[0], conclusion });
-  assert.equal(setupFailed({ ...failed, steps: [setup("success"), { number: 2, name: "Check the trigger", status: "completed", conclusion: "failure" }] }), false);
+  assert.equal(
+    setupFailed({
+      ...failed,
+      steps: [
+        setup("success"),
+        { number: 2, name: "Check the trigger", status: "completed", conclusion: "failure" },
+      ],
+    }),
+    false,
+  );
   assert.equal(setupFailed({ ...failed, status: "in_progress", conclusion: null }), false);
   assert.equal(setupFailed({ ...failed, conclusion: "success", steps: [setup("success")] }), false);
   assert.equal(setupFailed({ ...failed, steps: [setup("success")] }), false);
@@ -159,12 +225,24 @@ test("a job that failed at job setup lists every step that ran, though its list 
 
 test("the reconciler keeps a run whose failed jobs' steps did not list, inside its re-run window and RERUN_DUE_MINUTES", () => {
   const now = Date.parse("2026-10-19T20:00:00Z");
-  const run = (attempt, created = "2026-10-19T19:00:00Z", updated = "2026-10-19T19:30:00Z") => ({ status: "completed", conclusion: "failure", run_attempt: attempt, created_at: created, updated_at: updated });
+  const run = (attempt, created = "2026-10-19T19:00:00Z", updated = "2026-10-19T19:30:00Z") => ({
+    status: "completed",
+    conclusion: "failure",
+    run_attempt: attempt,
+    created_at: created,
+    updated_at: updated,
+  });
   for (const job of [unlisted, cut]) {
     assert.match(reconcilerOwns({ run: run(1), jobs: [job] }, now), /steps did not list/);
     assert.equal(reconcilerOwns({ run: run(2), jobs: [job] }, now), "");
     assert.equal(reconcilerOwns({ run: run(1, "2026-10-18T19:00:00Z"), jobs: [job] }, now), "");
-    assert.equal(reconcilerOwns({ run: run(1, "2026-10-19T17:00:00Z", "2026-10-19T17:30:00Z"), jobs: [job] }, now), "");
+    assert.equal(
+      reconcilerOwns(
+        { run: run(1, "2026-10-19T17:00:00Z", "2026-10-19T17:30:00Z"), jobs: [job] },
+        now,
+      ),
+      "",
+    );
     assert.equal(reconcilerOwns({ run: run(1, undefined, "not a date"), jobs: [job] }, now), "");
   }
   assert.equal(reconcilerOwns({ run: run(1), jobs: [job("failure", "Lint markdown")] }, now), "");
@@ -172,10 +250,19 @@ test("the reconciler keeps a run whose failed jobs' steps did not list, inside i
 
 test("the reconciler re-runs an infra-only run at attempt 1 only", () => {
   const now = Date.parse("2026-10-19T20:00:00Z");
-  const run = (attempt) => ({ status: "completed", conclusion: "failure", run_attempt: attempt, created_at: "2026-10-19T19:00:00Z", updated_at: "2026-10-19T19:50:00Z" });
+  const run = (attempt) => ({
+    status: "completed",
+    conclusion: "failure",
+    run_attempt: attempt,
+    created_at: "2026-10-19T19:00:00Z",
+    updated_at: "2026-10-19T19:50:00Z",
+  });
   assert.equal(reconcilerRetries(run(1), now), true);
   assert.equal(reconcilerRetries(run(2), now), false);
-  assert.equal(reconcilerOwns({ run: run(2), jobs: [job("cancelled", "Install dependencies")] }, now), "");
+  assert.equal(
+    reconcilerOwns({ run: run(2), jobs: [job("cancelled", "Install dependencies")] }, now),
+    "",
+  );
 });
 
 test("a run where only ci-status ran is contract-only; a tested run is not", () => {
@@ -198,7 +285,18 @@ test("CI Status and its alias are both the aggregate: alone they are a contract-
   const skipped = { name: "lint-repo", conclusion: "skipped" };
   assert.equal(contractOnly([skipped, GATE, ALIAS]), true);
   assert.equal(infraOnly([GATE, ALIAS]), false);
-  assert.equal(infraOnly([{ ...job("cancelled"), conclusion: "cancelled", steps: [{ name: "Install dependencies", conclusion: "cancelled" }] }, GATE, ALIAS]), true);
+  assert.equal(
+    infraOnly([
+      {
+        ...job("cancelled"),
+        conclusion: "cancelled",
+        steps: [{ name: "Install dependencies", conclusion: "cancelled" }],
+      },
+      GATE,
+      ALIAS,
+    ]),
+    true,
+  );
 });
 
 test("the tested run steps past failed contract-only runs, and stops at any other run", async () => {
@@ -212,21 +310,35 @@ test("the tested run steps past failed contract-only runs, and stops at any othe
     return jobsOf.get(r.id);
   };
   const failedRun = (id) => ({ id, status: "completed", conclusion: "failure" });
-  assert.deepEqual(await testedRun([failedRun(3), failedRun(2), failedRun(1)], readJobs), { run: failedRun(2), jobs: MIXED });
+  assert.deepEqual(await testedRun([failedRun(3), failedRun(2), failedRun(1)], readJobs), {
+    run: failedRun(2),
+    jobs: MIXED,
+  });
   assert.deepEqual(read, [3, 2]);
   const green = { id: 4, status: "completed", conclusion: "success" };
   assert.deepEqual(await testedRun([green, failedRun(2)], readJobs), { run: green, jobs: null });
-  assert.equal(await testedRun(Array.from({ length: 6 }, () => failedRun(3)), readJobs), undefined);
+  assert.equal(
+    await testedRun(
+      Array.from({ length: 6 }, () => failedRun(3)),
+      readJobs,
+    ),
+    undefined,
+  );
 });
 
-const TIME_LIMITED = JSON.parse(readFileSync(new URL("./fixtures/annotations-120950643531.json", import.meta.url), "utf8"));
+const TIME_LIMITED = JSON.parse(
+  readFileSync(new URL("./fixtures/annotations-120950643531.json", import.meta.url), "utf8"),
+);
 const CANCEL_ONLY = TIME_LIMITED.filter((a) => a.message === "The operation was canceled.");
 
 test("a cancelled job's time limit is read from GitHub's annotation, not from a cancel note or a warning", () => {
   assert.equal(timeLimitNoted(TIME_LIMITED), true);
   assert.equal(timeLimitNoted(CANCEL_ONLY), false);
   assert.equal(timeLimitNoted([{ ...TIME_LIMITED[0], annotation_level: "warning" }]), false);
-  assert.equal(timeLimitNoted([{ ...TIME_LIMITED[0], message: `a test printed: ${TIME_LIMITED[0].message}` }]), false);
+  assert.equal(
+    timeLimitNoted([{ ...TIME_LIMITED[0], message: `a test printed: ${TIME_LIMITED[0].message}` }]),
+    false,
+  );
   assert.equal(timeLimitNoted(undefined), false);
 });
 
@@ -241,17 +353,26 @@ test("the reconciler keeps a lost first attempt until RERUN_DUE_MINUTES; attempt
     updated_at: updated,
   });
   for (const conclusion of ["cancelled", "timed_out", "startup_failure"]) {
-    assert.match(reconcilerOwns({ run: run(1, conclusion), jobs: null }, now), new RegExp(`attempt 1 ended ${conclusion}, re-run job re-runs it once`));
+    assert.match(
+      reconcilerOwns({ run: run(1, conclusion), jobs: null }, now),
+      new RegExp(`attempt 1 ended ${conclusion}, re-run job re-runs it once`),
+    );
   }
   assert.equal(reconcilerOwns({ run: run(2), jobs: null }, now), "");
-  assert.equal(reconcilerOwns({ run: run(1, "cancelled", "2026-10-24T16:00:00Z"), jobs: null }, now), "");
+  assert.equal(
+    reconcilerOwns({ run: run(1, "cancelled", "2026-10-24T16:00:00Z"), jobs: null }, now),
+    "",
+  );
   assert.equal(reconcilerOwns({ run: run(1, "success"), jobs: null }, now), "");
 });
 
 test("an in-flight tested run holds fix-ci only while it was created inside the lookback", () => {
   const now = Date.parse("2026-10-19T20:00:00Z");
   const going = (created) => ({ id: 1, status: "queued", run_attempt: 2, created_at: created });
-  assert.match(reconcilerOwns({ run: going("2026-10-19T19:00:00Z"), jobs: null }, now), /its result decides/);
+  assert.match(
+    reconcilerOwns({ run: going("2026-10-19T19:00:00Z"), jobs: null }, now),
+    /its result decides/,
+  );
   assert.equal(reconcilerOwns({ run: going("2026-10-18T19:00:00Z"), jobs: null }, now), "");
   assert.equal(reconcilerOwns({ run: going("not a date"), jobs: null }, now), "");
 });

@@ -5,7 +5,13 @@ import { outcomeRow, recordMatchesRunAttempt, traceIdOf, withZipFile } from "./s
 const OTEL_ARTIFACT_PREFIX = "automation-otel-";
 const MAX_TELEMETRY_PLAIN = 64 * 1024 * 1024;
 const SAFE_JSON_ENTRY = /^(?!.*\.\.)[A-Za-z0-9._/-]+\.jsonl?$/;
-const FALLBACK_REASONS = new Set(["credit-stop", "auth", "no-key", "limit-stop", "api-keys-disabled"]);
+const FALLBACK_REASONS = new Set([
+  "credit-stop",
+  "auth",
+  "no-key",
+  "limit-stop",
+  "api-keys-disabled",
+]);
 const OUTCOME_ALIASES = new Map([
   ["success", "success"],
   ["passed", "success"],
@@ -22,7 +28,8 @@ const OUTCOME_ALIASES = new Map([
   ["cancelled", "cancellation"],
   ["canceled", "cancellation"],
 ]);
-const SECRET_PATTERN = /^(?:(?:([A-Z][A-Z0-9_]{0,75})_)?CLAUDE_CODE_OAUTH_TOKEN|([A-Z][A-Z0-9_]{0,84})_CLAUDE_API_KEY)$/;
+const SECRET_PATTERN =
+  /^(?:(?:([A-Z][A-Z0-9_]{0,75})_)?CLAUDE_CODE_OAUTH_TOKEN|([A-Z][A-Z0-9_]{0,84})_CLAUDE_API_KEY)$/;
 const TRACEPARENT_PATTERN = /^[0-9a-f]{2}-([0-9a-f]{32})-([0-9a-f]{16})-[0-9a-f]{2}$/i;
 
 const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
@@ -78,7 +85,8 @@ function otlpAttrValue(attr) {
   const val = attr?.value;
   if (!isObject(val)) return undefined;
   if (typeof val.stringValue === "string") return val.stringValue;
-  if (typeof val.intValue === "number" || typeof val.intValue === "string") return toSafeInt(val.intValue);
+  if (typeof val.intValue === "number" || typeof val.intValue === "string")
+    return toSafeInt(val.intValue);
   if (typeof val.doubleValue === "number") return val.doubleValue;
   return typeof val.boolValue === "boolean" ? val.boolValue : undefined;
 }
@@ -93,7 +101,9 @@ function normalizeCallCounter(raw) {
 }
 
 const callsByToken = (githubToken, lanesApp) =>
-  githubToken || lanesApp ? { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) } : undefined;
+  githubToken || lanesApp
+    ? { ...(githubToken ? { githubToken } : {}), ...(lanesApp ? { lanesApp } : {}) }
+    : undefined;
 
 function parseGithubCallsObject(raw) {
   let obj = raw;
@@ -105,16 +115,24 @@ function parseGithubCallsObject(raw) {
     }
   }
   if (!isObject(obj)) return undefined;
-  const githubToken = normalizeCallCounter(obj.githubToken ?? obj.github_token ?? obj["github-token"]);
+  const githubToken = normalizeCallCounter(
+    obj.githubToken ?? obj.github_token ?? obj["github-token"],
+  );
   const lanesApp = normalizeCallCounter(obj.lanesApp ?? obj.lanes_app ?? obj["lanes-app"]);
   return callsByToken(githubToken, lanesApp);
 }
 
 function readTokenCounterFromAttrs(attrs, snake, camel) {
   return normalizeCallCounter({
-    requests: attrs[`automation.github_calls.${snake}.requests`] ?? attrs[`automation.github_calls.${camel}.requests`],
-    graphql: attrs[`automation.github_calls.${snake}.graphql`] ?? attrs[`automation.github_calls.${camel}.graphql`],
-    notModified: attrs[`automation.github_calls.${snake}.not_modified`] ?? attrs[`automation.github_calls.${camel}.notModified`],
+    requests:
+      attrs[`automation.github_calls.${snake}.requests`] ??
+      attrs[`automation.github_calls.${camel}.requests`],
+    graphql:
+      attrs[`automation.github_calls.${snake}.graphql`] ??
+      attrs[`automation.github_calls.${camel}.graphql`],
+    notModified:
+      attrs[`automation.github_calls.${snake}.not_modified`] ??
+      attrs[`automation.github_calls.${camel}.notModified`],
   });
 }
 
@@ -195,7 +213,8 @@ function decodeDirectDocuments(bytes) {
 }
 
 function decodeArtifactDocuments(bytes, tmpDir, deps) {
-  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > MAX_TELEMETRY_PLAIN) return [];
+  if (!Buffer.isBuffer(bytes) || bytes.length === 0 || bytes.length > MAX_TELEMETRY_PLAIN)
+    return [];
   const isZipMagic = bytes.length >= 2 && bytes[0] === 0x50 && bytes[1] === 0x4b;
   if (!isZipMagic) {
     const direct = decodeDirectDocuments(bytes);
@@ -237,7 +256,8 @@ function extractSpanEntry(span) {
   return {
     traceId: typeof span.traceId === "string" ? span.traceId : undefined,
     spanId: span.spanId,
-    parentSpanId: typeof span.parentSpanId === "string" && span.parentSpanId ? span.parentSpanId : undefined,
+    parentSpanId:
+      typeof span.parentSpanId === "string" && span.parentSpanId ? span.parentSpanId : undefined,
     durationMs: spanDurationOf(span, attrs),
     attrs,
   };
@@ -246,7 +266,9 @@ function extractSpanEntry(span) {
 function collectSpans(documents) {
   const spans = new Map();
   const rawSpans = documents.flatMap((doc) =>
-    listOf(doc.resourceSpans).flatMap((rs) => listOf(rs?.scopeSpans).flatMap((ss) => listOf(ss?.spans))),
+    listOf(doc.resourceSpans).flatMap((rs) =>
+      listOf(rs?.scopeSpans).flatMap((ss) => listOf(ss?.spans)),
+    ),
   );
   for (const span of rawSpans) {
     const entry = extractSpanEntry(span);
@@ -259,7 +281,8 @@ function deriveJobId(stage, legId, explicitJobId) {
   if (typeof explicitJobId === "string" && explicitJobId.trim()) return explicitJobId.trim();
   if (typeof legId !== "string" || !legId.trim()) return undefined;
   const cleanLeg = legId.trim();
-  if (!stage || stage === "agent-leg" || stage === "evals" || cleanLeg.startsWith(`${stage}-`)) return cleanLeg;
+  if (!stage || stage === "agent-leg" || stage === "evals" || cleanLeg.startsWith(`${stage}-`))
+    return cleanLeg;
   return `${stage}-${cleanLeg}`;
 }
 
@@ -271,7 +294,9 @@ function normalizeUsage(raw) {
     cacheRead: toSafeInt(raw.cacheRead ?? raw.cache_read_input_tokens),
     cacheCreation: toSafeInt(raw.cacheCreation ?? raw.cache_creation_input_tokens),
   };
-  const kept = Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== undefined && value >= 0));
+  const kept = Object.fromEntries(
+    Object.entries(fields).filter(([, value]) => value !== undefined && value >= 0),
+  );
   return Object.keys(kept).length > 0 ? kept : undefined;
 }
 
@@ -280,8 +305,13 @@ function assignDefined(target, fields) {
 }
 
 function assignStructuredMeta(candidate, meta) {
-  assignDefined(candidate, { handoff: toBool(meta.handoff), shellFailed: toBool(meta.shellFailed ?? meta.shell_failed) });
-  const fallbackReason = isObject(meta.fallback) ? meta.fallback.reason : (meta.fallbackReason ?? meta.fallback_reason);
+  assignDefined(candidate, {
+    handoff: toBool(meta.handoff),
+    shellFailed: toBool(meta.shellFailed ?? meta.shell_failed),
+  });
+  const fallbackReason = isObject(meta.fallback)
+    ? meta.fallback.reason
+    : (meta.fallbackReason ?? meta.fallback_reason);
   if (typeof fallbackReason === "string" && FALLBACK_REASONS.has(fallbackReason)) {
     candidate.fallback = { reason: fallbackReason };
   }
@@ -309,7 +339,21 @@ function assignNonEmptyString(target, key, value) {
 }
 
 function buildLaneCandidate(fields) {
-  const { lane, outcome, credential, meta, span, runId, runAttempt, traceId, spanId, parentSpanId, stage, legId, createdAt } = fields;
+  const {
+    lane,
+    outcome,
+    credential,
+    meta,
+    span,
+    runId,
+    runAttempt,
+    traceId,
+    spanId,
+    parentSpanId,
+    stage,
+    legId,
+    createdAt,
+  } = fields;
   if (!credential || !outcome || typeof lane !== "string") return null;
   const candidate = { v: 1, lane, outcome, credential };
   assignNonEmptyString(candidate, "activity", meta.activity);
@@ -364,7 +408,10 @@ function candidateFromDirectRecord(doc, span) {
 }
 
 function isDirectLaneRecord(doc) {
-  return doc.kind === "lane-outcome" || (doc.v === 1 && typeof doc.lane === "string" && typeof doc.outcome === "string");
+  return (
+    doc.kind === "lane-outcome" ||
+    (doc.v === 1 && typeof doc.lane === "string" && typeof doc.outcome === "string")
+  );
 }
 
 function isLifecycleEvent(doc) {
@@ -384,7 +431,8 @@ function ingestLifecycleEvent(doc, spans, state) {
     if (state.seenEventIds.has(doc.eventId)) return;
     state.seenEventIds.add(doc.eventId);
   }
-  const spanId = typeof doc.spanId === "string" ? doc.spanId : parseTraceparent(doc.traceparent).spanId;
+  const spanId =
+    typeof doc.spanId === "string" ? doc.spanId : parseTraceparent(doc.traceparent).spanId;
   if (spanId && state.seenSpanIds.has(spanId)) return;
   const span = spanId ? spans.get(spanId) : undefined;
   recordIfValid(candidateFromLifecycleEvent(doc, span), state);
@@ -428,21 +476,42 @@ function collectOtelArtifactRows({ run, artifact, extracted, tally }) {
       continue;
     }
     const stamp = createdAt ?? artifact.created_at ?? run.updated_at ?? run.created_at;
-    rows.push(outcomeRow({ run, attempt, traceId, sourceId: artifact.id, jobName: artifact.name, createdAt: stamp, record }));
+    rows.push(
+      outcomeRow({
+        run,
+        attempt,
+        traceId,
+        sourceId: artifact.id,
+        jobName: artifact.name,
+        createdAt: stamp,
+        record,
+      }),
+    );
   }
   return rows;
 }
 
 function ingestOtelArtifact({ artifact, run, known, knownRecords, coveredKeys, tally, io }) {
-  if (!Number.isSafeInteger(artifact.id) || artifact.expired || artifact.size_in_bytes > MAX_TELEMETRY_PLAIN) return;
+  if (
+    !Number.isSafeInteger(artifact.id) ||
+    artifact.expired ||
+    artifact.size_in_bytes > MAX_TELEMETRY_PLAIN
+  )
+    return;
   if (known.has(artifact.id)) {
     tally.known_artifacts++;
-    for (const held of knownRecords.get(artifact.id) ?? []) registerOtelRecord(coveredKeys, held.run_attempt, held.record);
+    for (const held of knownRecords.get(artifact.id) ?? [])
+      registerOtelRecord(coveredKeys, held.run_attempt, held.record);
     return;
   }
   const bytes = io.downloadArtifact(artifact.id);
   tally.artifacts++;
-  const extracted = extractOtelArtifactRecords({ bytes, tmpDir: io.tmpDir, deps: io.deps, validRecord: io.validRecord });
+  const extracted = extractOtelArtifactRecords({
+    bytes,
+    tmpDir: io.tmpDir,
+    deps: io.deps,
+    validRecord: io.validRecord,
+  });
   const rows = collectOtelArtifactRows({ run, artifact, extracted, tally });
   for (const row of rows) {
     io.appendOutcome({ ...row, job_records: rows.length });
@@ -458,11 +527,15 @@ export function copyRunOtelOutcomes({ run, known, knownRecords, tally, io }) {
   const coveredKeys = new Set();
   const artifacts = io.listArtifacts(run.id);
   const otelArtifacts = artifacts.filter(
-    (artifact) => typeof artifact?.name === "string" && artifact.name.startsWith(OTEL_ARTIFACT_PREFIX) && !artifact.expired,
+    (artifact) =>
+      typeof artifact?.name === "string" &&
+      artifact.name.startsWith(OTEL_ARTIFACT_PREFIX) &&
+      !artifact.expired,
   );
   if (otelArtifacts.length === 0) return coveredKeys;
   io.ensureTmpDir();
-  for (const artifact of otelArtifacts) ingestOtelArtifact({ artifact, run, known, knownRecords, coveredKeys, tally, io });
+  for (const artifact of otelArtifacts)
+    ingestOtelArtifact({ artifact, run, known, knownRecords, coveredKeys, tally, io });
   return coveredKeys;
 }
 

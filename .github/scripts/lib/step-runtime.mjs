@@ -87,13 +87,7 @@ export function appendSummary(markdown, ...rest) {
 }
 
 export function runScript(scriptPath, args = [], options = {}) {
-  const {
-    cwd,
-    env,
-    stdio = "pipe",
-    maxBuffer = DEFAULT_MAX_BUFFER,
-    fallbackStatus = 1,
-  } = options;
+  const { cwd, env, stdio = "pipe", maxBuffer = DEFAULT_MAX_BUFFER, fallbackStatus = 1 } = options;
   const result = spawnSync("bash", [scriptPath, ...args], {
     encoding: "utf8",
     maxBuffer,

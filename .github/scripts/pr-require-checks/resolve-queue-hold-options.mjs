@@ -27,16 +27,9 @@ async function defaultReadSwitches(mergeHoldsPath, pipelineJsonText) {
 }
 
 function validateTrustedActorsFile(standardsDir) {
-  const actorsFile = path.join(
-    standardsDir,
-    "components",
-    "trusted-actors",
-    "trusted-actors.json",
-  );
+  const actorsFile = path.join(standardsDir, "components", "trusted-actors", "trusted-actors.json");
   if (!standardsDir || !existsSync(actorsFile)) {
-    throw new Error(
-      `trusted-actors.json could not be read at '${actorsFile}'; re-run this run.`,
-    );
+    throw new Error(`trusted-actors.json could not be read at '${actorsFile}'; re-run this run.`);
   }
   let doc;
   try {
@@ -65,12 +58,7 @@ function validateTrustedActorsFile(standardsDir) {
 }
 
 function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
-  const workItemsPath = path.join(
-    baseConfig,
-    "docs",
-    "conventions",
-    "work-items.yaml",
-  );
+  const workItemsPath = path.join(baseConfig, "docs", "conventions", "work-items.yaml");
   if (!existsSync(workItemsPath)) {
     return null;
   }
@@ -85,12 +73,7 @@ function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
 }
 
 async function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, readSwitches) {
-  const pipelinePath = path.join(
-    baseConfig,
-    "docs",
-    "conventions",
-    "pr-pipeline.yaml",
-  );
+  const pipelinePath = path.join(baseConfig, "docs", "conventions", "pr-pipeline.yaml");
   let baselineFile = "";
   let blockBotUntrustedRemoval = true;
   if (!existsSync(pipelinePath)) {
@@ -109,10 +92,7 @@ async function readPipelineSettings(baseConfig, mergeHoldsPath, readYamlJson, re
   }
   try {
     const switches = await readSwitches(mergeHoldsPath, pipelineJsonText);
-    if (
-      isPlainObject(switches) &&
-      Object.is(switches["merge.untrusted-removal-bot-hold"], false)
-    ) {
+    if (isPlainObject(switches) && Object.is(switches["merge.untrusted-removal-bot-hold"], false)) {
       blockBotUntrustedRemoval = false;
     }
   } catch {
@@ -156,13 +136,7 @@ function validateQueueHoldEnv(env) {
     );
   }
   const actorsFile = validateTrustedActorsFile(standardsDir);
-  const mergeHoldsPath = path.join(
-    baseConfig,
-    ".github",
-    "scripts",
-    "pr-merge",
-    "merge-holds.mjs",
-  );
+  const mergeHoldsPath = path.join(baseConfig, ".github", "scripts", "pr-merge", "merge-holds.mjs");
   if (!existsSync(mergeHoldsPath) || statSync(mergeHoldsPath).size === 0) {
     throw new Error(`cannot read merge-holds.mjs at ${baseSha}; re-run this run.`);
   }
@@ -204,14 +178,9 @@ async function resolveHoldLabelsFromModule(mergeHoldsPath, baseSha, tracker) {
 export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
   const readYamlJson = deps.readYamlJson ?? defaultReadYamlJson;
   const readSwitches = deps.readSwitches ?? defaultReadSwitches;
-  const { baseSha, baseConfig, lanesAppId, actorsFile, mergeHoldsPath } =
-    validateQueueHoldEnv(env);
+  const { baseSha, baseConfig, lanesAppId, actorsFile, mergeHoldsPath } = validateQueueHoldEnv(env);
   const tracker = readTrackerConfig(baseConfig, baseSha, readYamlJson);
-  const holdLabels = await resolveHoldLabelsFromModule(
-    mergeHoldsPath,
-    baseSha,
-    tracker,
-  );
+  const holdLabels = await resolveHoldLabelsFromModule(mergeHoldsPath, baseSha, tracker);
   const { baselineFile, blockBotUntrustedRemoval } = await readPipelineSettings(
     baseConfig,
     mergeHoldsPath,
@@ -219,8 +188,7 @@ export async function resolveQueueHoldOptions(env = process.env, deps = {}) {
     readSwitches,
   );
   const killSwitchActive =
-    env.AUTOMATION_LANES_ENABLED !== "true" ||
-    env.AUTOMATION_LANES_REPO_ENABLED !== "true";
+    env.AUTOMATION_LANES_ENABLED !== "true" || env.AUTOMATION_LANES_REPO_ENABLED !== "true";
 
   const options = {
     "check-upstream-entries": true,
@@ -284,9 +252,6 @@ async function main() {
   }
 }
 
-if (
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href
-) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   await main();
 }

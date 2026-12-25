@@ -1,5 +1,12 @@
 import process from "node:process";
-import { DO_NOT_MERGE, LANES_APP_LOGIN, MERGE_HOLD_LABELS, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL } from "../pr-merge/merge-holds.mjs";
+
+import {
+  DO_NOT_MERGE,
+  LANES_APP_LOGIN,
+  MERGE_HOLD_LABELS,
+  OUTSIDE_ACTOR_LABEL,
+  PR_VERIFY_FAILED_LABEL,
+} from "../pr-merge/merge-holds.mjs";
 import { isMainModule, setOutputs } from "./step-runtime.mjs";
 
 export { DO_NOT_MERGE, LANES_APP_LOGIN, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL };
