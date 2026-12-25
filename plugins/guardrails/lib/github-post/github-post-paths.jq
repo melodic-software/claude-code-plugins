@@ -12,14 +12,16 @@ def only_a_file($n): ($n | esc) as $e | . as $code
       | if $code | gsub("\\bdef\\s+\\w+\\(\\s*" + $p + "\\b"; "") | file_uses($p) | unused($p) # portability-ok: jq Oniguruma regex, not GNU grep or sed
         then gsub("(?<![\\w.])" + $f + "\\(\\s*" + $e + "(?=\\s*[,/)])"; "") else . end) # portability-ok: jq Oniguruma regex, not GNU grep or sed
   | file_uses($e) | unused($e);
-def depth_zero($c; $off): (reduce ($c[0:$off] | scan("[(\\[{\\)\\]}]")) as $x (0; if . < 0 then . elif ($x | IN("(", "[", "{")) then . + 1 else . - 1 end)) == 0;
+def depth_zero($c; $off): ($c[0:$off] | test("\\\\[ \\t]*\\n?$") | not) and (reduce ($c[0:$off] | scan("[(\\[{\\)\\]}]")) as $x (0; if . < 0 then . elif ($x | IN("(", "[", "{")) then . + 1 else . - 1 end)) == 0;
+def strip_assert_msg: gsub("(?m)(?<h>(?:^|;)[ \\t]*assert\\b[^;\\n'\"{}]*?)[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:\\w+|'')(?:[ \\t]*,[ \\t]*(?:\\w+|''))*[ \\t]*,?[ \\t]*\\)|\\w+)[ \\t]*(?=;|$)"; .h); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def python_paths($safe_stderr): . as $text | tokens as $toks
-  | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end)
-  | if ($safe_stderr | not) or test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr)\\b|\\.name\\b") then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
-    else gsub("(?m)(?<h>(?:^|;)[ \\t]*assert\\b[^;\\n'\"{}]*?)[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:\\w+|'')(?:[ \\t]*,[ \\t]*(?:\\w+|''))*[ \\t]*,?[ \\t]*\\)|\\w+)[ \\t]*(?=;|$)"; .h) as $code # portability-ok: jq Oniguruma regex, not GNU grep or sed
-    | ([$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)"; "g") | select(depth_zero($code; .offset)) | .captures[0].string | tonumber] # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end) as $raw
+  | if ($safe_stderr | not) or ($raw | test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr|__file__|argv|__spec__|linecache|__loader__)\\b|\\.name\\b")) then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    else ($raw | strip_assert_msg) as $code
+    | ($text | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then (" " * (.s | length)) else "''" end) | strip_assert_msg) as $flat
+    | ([$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)"; "g") | select(depth_zero($flat; .offset)) | .captures[0].string | tonumber] # portability-ok: jq Oniguruma regex, not GNU grep or sed
       + [$code | match("\\bjson\\.load\\(\\s*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*\u0001([0-9]+)\u0001[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber]) as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
-    | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:\u0001([0-9]+)\u0001|(?:pathlib\\.)?Path\\([ \\t]*\u0001([0-9]+)\u0001[ \\t]*\\))[ \\t]*(?=;|$)"; "g") | select(depth_zero($code; .offset)) | {n: .captures[0].string, i: ((.captures[1].string // .captures[2].string) | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:\u0001([0-9]+)\u0001|(?:pathlib\\.)?Path\\([ \\t]*\u0001([0-9]+)\u0001[ \\t]*\\))[ \\t]*(?=;|$)"; "g") | select(depth_zero($flat; .offset)) | {n: .captures[0].string, i: ((.captures[1].string // .captures[2].string) | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | ($direct + [$sets[] | . as $s | select($code | split($s.all) | join("\n") | only_a_file($s.n)) | .i]) as $ok
     | $text | splice($toks; .i as $i | if any($ok[]; . == $i) then "0" else .s end)
     end;
