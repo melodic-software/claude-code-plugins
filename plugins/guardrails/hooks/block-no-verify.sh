@@ -217,13 +217,13 @@ check_segment() {
     # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
     local INHERIT_TMPDIR_REPOINT=$((${INHERIT_TMPDIR_REPOINT:-0} || TMPDIR_REPOINT || SEG_TMPDIR_REPOINT))
     local BNV_OUTER_EXPANDED=${BNV_OUTER_EXPANDED:-0} _sc_idx
+    # shellcheck disable=SC2154 # false-positive: set by hook::shell_c_operand in hook-shell-words.sh
     for ((_sc_idx = SHELL_C_SHIFT; _sc_idx < ${#w[@]}; _sc_idx++)); do
       if [[ "${w[_sc_idx]}" == "$HOOK_SHELL_C_OPERAND" ]] && ((${HOOK_SEG_WORD_EXPANDS[_sc_idx]:-0})); then
         BNV_OUTER_EXPANDED=1
         break
       fi
     done
-    # shellcheck disable=SC2154 # false-positive: set by hook::shell_c_operand in hook-shell-words.sh
     local BNV_SCRIPT="$HOOK_SHELL_C_OPERAND"
     hook::bash_parse_segments "$HOOK_SHELL_C_OPERAND" check_segment
     return 0

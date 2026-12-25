@@ -97,7 +97,7 @@ archive_opt_check() {
 
 # https://www.gnu.org/software/tar/manual/html_section/Styles.html
 archive_check() {
-  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 bare_one_top=0 archive_file=""
+  local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 saw_dir=0 bare_one_top=0 archive_file=""
   local -a args=("${@:2}") vals=() one_top_rels=()
   local letter=C takes=bfFgHIKLNTVX
   if [[ "$cmd" == unzip ]]; then
@@ -117,12 +117,14 @@ archive_check() {
         a="${a//[!$takes]/}"
         write_dir_target --blanket "${args[${#a} + 1]-}"
         archive_cd_track "${args[${#a} + 1]-}"
+        saw_dir=1
       fi
     fi
   fi
   for ((i = 0; i < ${#args[@]}; i++)); do
     a="${args[i]}"
     if archive_opt_check "$cmd" "$letter" "$takes" "$a" "${args[i + 1]-}"; then
+      saw_dir=1
       ((ARCHIVE_OPT_CONSUMED)) && [[ "${args[i + 1]-}" != -* ]] && ((i++))
       continue
     fi
@@ -153,13 +155,15 @@ archive_check() {
         for v in "${vals[@]}"; do
           [[ -n "$v" ]] || continue
           if [[ "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
-            ! names_hooks_or_config || block "hooks-dir-write" \
-              "BLOCKED: this command passes $a to $cmd, which may name a destination folder inside a git directory. $HOOK_INSTALL_FIX"
+            if ((saw_dir)) || [[ "$v" == -* ]] || names_hooks_or_config; then
+              block "hooks-dir-write" \
+                "BLOCKED: this command passes $a to $cmd, which may name a destination folder inside a git directory. $HOOK_INSTALL_FIX"
+            fi
             continue
           fi
           archive_opt_check "$cmd" "$letter" "$takes" "$v" "${args[i + 1]-}" || true
         done
-      elif names_hooks_or_config; then
+      elif ((saw_dir)) || [[ "$a" == -* ]] || names_hooks_or_config; then
         block "hooks-dir-write" \
           "BLOCKED: this command passes $a to $cmd, which may name a destination folder inside a git directory. $HOOK_INSTALL_FIX"
       fi

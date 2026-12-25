@@ -470,6 +470,10 @@ d=@T@/stage/link; tar xf a.tar -C "$d" -C ../out
 tar xf a.tar -C @T@/stage/link -C ../out
 d=$(git rev-parse --git-path hooks); cp evil $d/pre-commit
 d=$(git rev-parse --git-path hooks); echo x > $d/pre-commit
+d=@T@/plain; read opt; tar xf /tmp/a.tar -C "$d" "$opt"
+opt="-C$(cat f)"; d=@T@/plain; tar xf /tmp/a.tar -C "$d" "$opt"
+opt="-d .git/hooks a"; unzip -q $opt.zip
+d=@T@/plain; read opt; unzip -q -d "$d" $opt.zip
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
