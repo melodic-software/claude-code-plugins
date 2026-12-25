@@ -303,5 +303,15 @@ judge 2 'refused: find -exec python3 executing written heredoc with os.system' $
 judge 2 'refused: find -exec python3 executing written heredoc with shutil.rmtree' $'cat > a.txt <<\'E\'\nimport shutil; shutil.rmtree("/")\nE\nfind . -maxdepth 0 -exec python3 a.txt \\;'
 judge 2 'refused: piped python3 -c execing stdin heredoc' $'cat <<\'E\' | python3 -c \'import sys; exec(sys.stdin.read())\'\nimport os; os.system("echo `rm -rf /etc`")\nE'
 judge 2 'refused: direct python3 -c execing stdin heredoc' $'python3 -c \'import sys; exec(sys.stdin.read())\' <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE'
+judge 2 'refused: JS computed method name shadowing bound delete variable' $'node - <<\'E\'\nlet p = "build";\nconst obj = { ["f"](p) { require("fs").rmSync(p, {recursive:true}); } };\nobj.f("/etc");\nE'
+judge 2 'refused: JS quoted method name shadowing bound delete variable' $'node - <<\'E\'\nlet p = "build";\nconst obj = { "f"(p) { require("fs").rmSync(p, {recursive:true}); } };\nobj.f("/etc");\nE'
+judge 2 'refused: JS multiline computed method name shadowing bound delete variable' $'node - <<\'E\'\nlet p = "build";\nconst obj = {\n  ["f"](\n    x,\n    p\n  ) { require("fs").rmSync(p, {recursive:true}); }\n};\nobj.f(1, "/etc");\nE'
+judge 2 'refused: JS balanced arrow with default param shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build/out";\nconst wipe = (d, opts = {}) => {\n  fs.rmSync(d, { recursive: true, ...opts });\n};\nwipe("/");\nE'
+judge 2 'refused: JS multiline anonymous function param shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build/out";\nconst wipe = function(\n  x, d\n) {\n  fs.rmSync(d, { recursive: true });\n};\nwipe(1, "/");\nE'
+judge 2 'refused: git apply patch adding lefthook-local.yml security skip' $'cat > p.diff <<\'E\'\ndiff --git a/lefthook-local.yml b/lefthook-local.yml\nnew file mode 100644\n--- /dev/null\n+++ b/lefthook-local.yml\n@@ -0,0 +1 @@\n+exclude_tags: [security]\nE\ngit apply p.diff'
+judge 2 'refused: git am patch adding lefthook-local.yml security skip' $'cat > p.diff <<\'E\'\n+++ b/lefthook-local.yml\n+exclude_tags: [security]\nE\ngit am p.diff'
+judge 2 'refused: yq -i --from-file writing lefthook-local.yml security skip' $'cat > e.yq <<\'E\'\n.exclude_tags = ["security"]\nE\nyq -i --from-file e.yq lefthook-local.yml'
+many_hd=$(for ((i = 0; i < 40; i++)); do printf "cat > a%d.md <<'E'\nok\nE\n" "$i"; done)
+judge 2 'refused: over-cap heredoc burst followed by blocked command' "${many_hd}git push --force"
 
 report

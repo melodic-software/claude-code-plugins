@@ -95,11 +95,21 @@ def git_execs:
   and (. as $a
     | any($a[1:][]; test("^(-c|-x|--exec(=|$)|alias\\.)"))
       or any(range(1; ($a | length) - 1); ($a[.] == "bisect" and $a[. + 1] == "run") or ($a[.] == "submodule" and $a[. + 1] == "foreach")));
+def git_sub:
+  .[1:] | until(length == 0 or (.[0] | startswith("-") | not);
+    if (.[0] | IN("-C", "-c", "--git-dir", "--work-tree", "--namespace", "--super-prefix", "--config-env")) then .[2:] else .[1:] end)
+  | .[0] // "";
+def git_inert: (git_execs | not) and (git_sub | IN("add", "commit", "diff", "status", "log"));
+def writer_flag:
+  (.k == "yq" and any(.w[1:][]; test("^-[^-]*[if]|^--in-?place(=|$)|^--from-file(=|$)")))
+  or (.k == "jq" and any(.w[1:][]; test("^-[^-]*f|^--from-file(=|$)")))
+  or (.k == "sort" and any(.w[1:][]; test("^-[^-]*o|^--output(=|$)")));
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
 [.. | objects] as $all
 | [sinks([]) | .cmd = .stmt.Cmd | .w = (if .cmd.Type? == "CallExpr" then .cmd | words else [] end) | .k = (.w[0] // "" | kind)] as $calls
-| [$all[] | select(.Type? == "FuncDecl") | .Name.Value] as $functions
+| if ($calls | length) > 128 then empty else
+[$all[] | select(.Type? == "FuncDecl") | .Name.Value] as $functions
 | [$all[] | select(.Name?.Value? != null and .Value?.Parts? != null)] as $assigned
 | [$calls[] | .stmt.Redirs[]? | select(.Op == "<") | .Word | text] as $read_files
 | [$calls[] as $r | $r.w as $w
@@ -126,7 +136,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
 | def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
   def used($n):
-    any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
+    any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
     or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
   def written($f):
     ($f | tail) as $t | ($t | base) as $n
@@ -201,3 +211,4 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
          elif $w | language then 4
          else 4 end | if type == "number" then ["d", "t0", "t1", "t2", "s"][.] else . end)}]
 | sort_by(.o) | map("\(.o) \(.c)") | .[]
+end

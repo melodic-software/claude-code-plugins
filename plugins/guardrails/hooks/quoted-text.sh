@@ -18,6 +18,23 @@ QT_CLASS=()
 QT_TEXT=()
 : "${HOOK_BPS_ZSH_FOR:=}" "${HOOK_BPS_ZSH_AS:=}" "${HOOK_BPS_TIMEOUT:=5}"
 
+qt::_jq() {
+  {
+    {
+      jq -r "$QT_JQ" <&0 2>/dev/null >&3 &
+      printf '%s\n' "$!"
+      wait "$!"
+      printf '%s\n' "$?"
+    } 2>/dev/null | {
+      local p rc
+      read -r p
+      read -r -t "$HOOK_BPS_TIMEOUT" rc && exit "$rc"
+      kill "$p" 2>/dev/null
+      exit 142
+    }
+  } 3>&1
+}
+
 qt::read() {
   ((QT_READ)) && [[ "$1" == "$QT_FOR" || "$1" == "$QT_VIEW" ]] && return 0
   QT_READ=1
@@ -31,11 +48,12 @@ qt::read() {
   ((${#1} <= QT_MAX_RAW)) || return 0
   local -a HOOK_HEREDOC_BODIES=() rows=()
   hook::bash_parse_segments_shfmt "$1" : 1 || return 0
+  ((${#HOOK_HEREDOC_BODIES[@]} <= 32)) || return 0
   local text="$1" out
   [[ "$1" != "$HOOK_BPS_ZSH_FOR" ]] || text="${HOOK_BPS_ZSH_AS:-$1}"
   out=$(
     set -o pipefail
-    hook::_bps_json bash "$text" "$HOOK_BPS_TIMEOUT" | jq -r "$QT_JQ" 2>/dev/null
+    hook::_bps_json bash "$text" "$HOOK_BPS_TIMEOUT" | qt::_jq
   ) || return 0
   out="${out//$'\r'/}"
   [[ -n "$out" ]] || return 0
