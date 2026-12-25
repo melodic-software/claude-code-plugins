@@ -127,6 +127,11 @@ refused clean 'echo new-work > f && git reset --hard'
 refused clean 'echo new-work > f && git checkout -- .'
 refused clean 'echo new-work > new.txt && git clean -fd'
 refused clean 'git apply @T/work.patch && rm @T/work.patch && git reset --hard'
+refused clean 'git apply --stat --apply @T/work.patch && rm @T/work.patch && git reset --hard'
+refused clean 'git apply --check --apply @T/work.patch && git reset --hard'
+refused clean 'EXTRA=--apply; git apply --check "$EXTRA" @T/work.patch && git reset --hard'
+refused clean 'git apply --check "$(echo --apply)" @T/work.patch && git reset --hard'
+passes clean 'git apply --check @T/work.patch && git reset -q --hard'
 passes clean 'echo new-work > f && git add -A && git commit -q -m save && git reset -q --hard'
 for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -q -- .' 'git checkout -q .' 'git restore .' 'git clean -fdq' 'git clean -fdx' \
   'git checkout -f main' 'git switch -f same' 'cd @R/dirty && git checkout -q -- .' '(cd docs && git reset --hard)' "bash -c 'git reset --hard'" \

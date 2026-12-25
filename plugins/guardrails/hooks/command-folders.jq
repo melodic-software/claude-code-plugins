@@ -144,7 +144,7 @@ def git_effect($g; $c):
                 elif $verb != "save" and ($t | test("^-[qua]*m$")) then .take = true | .mode = (reduce ($t[1:-1] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
                 elif $verb != "save" and ($t | test("^-[qua]*m.")) then .mode = (reduce (($t | sub("m.*$"; ""))[1:] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
                 elif $t | test("^-[qua]+$") then .mode = (reduce ($t[1:] | split("")[]) as $ch (.mode; if $ch == "a" then "everything" elif $ch == "u" then "all" else . end))
-                elif $verb == "save" and ($t | startswith("-") | not) then .msg = true
+                elif $verb == "save" and ($w | static) and ($t | startswith("-") | not) then .msg = true
                 else .ok = false end) | {whole: (.ok and (.take | not)), mode: .mode}) as $st
           | change(.added = [])
           | if ($g.elsewhere | not) and $st.whole
@@ -170,10 +170,12 @@ def git_effect($g; $c):
     elif $g.sub == "branch" then if ($a | operands | length) > 0 or ($a | has_option("--delete"; "d")) then change(.new_ref = true) else . end
     elif $g.sub == "restore" then if $a | has_option("--staged"; "S") then note_index else . end
     elif $g.sub == "apply" then
-      if $a | (has_option("--check"; "") or has_option("--stat"; "") or has_option("--numstat"; "") or has_option("--summary"; "")) then .
+      if ($a | (has_option("--check"; "") or has_option("--stat"; "") or has_option("--numstat"; "") or has_option("--summary"; "")))
+        and all($a[]; static and ((text | startswith("-") | not) or (text | IN("--check", "--stat", "--numstat", "--summary", "-q", "--quiet", "-v", "--verbose"))))
+      then .
       else
         (if $a | (has_option("--index"; "") or has_option("--cached"; "") or has_option("--3way"; "3") or has_option("--intent-to-add"; "N")) then note_index else . end)
-        | if $a | has_option("--cached"; "") then change(drop_writes) else change(drop_writes | .wrote = union(.wrote; $p)) end
+        | change(drop_writes | .wrote = union(.wrote; $p))
       end
     elif ($g.elsewhere | not) and $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) and all($a[]; text | test("^--(cached|staged|binary|full-index|no-color|no-ext-diff|no-textconv)$")) and all($g.keys[]; test("^diff\\."; "i") | not) and all($c.Assigns[]?; .Name.Value != "GIT_EXTERNAL_DIFF") and (any(.now.moves[]; .by == "ln") | not) then
       .now as $now
