@@ -11,11 +11,11 @@ def only_a_file($n): ($n | esc) as $e | . as $code
       | if $code | gsub("\\bdef\\s+\\w+\\(\\s*" + $p + "\\b"; "") | file_uses($p) | unused($p) # portability-ok: jq Oniguruma regex, not GNU grep or sed
         then gsub("(?<![\\w.])" + $f + "\\(\\s*" + $e + "(?=\\s*[,/)])"; "") else . end) # portability-ok: jq Oniguruma regex, not GNU grep or sed
   | file_uses($e) | unused($e);
-def python_paths($strip_assert): . as $text | tokens as $toks
+def python_paths($safe_stderr): . as $text | tokens as $toks
   | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end)
-  | (if $strip_assert and (test("\\b(?:try|except|excepthook|__exit__|suppress|stderr|redirect_stderr)\\b") | not) then gsub("(?m)(?<s>^|;)[ \\t]*assert\\b[^;\\n'\"{}]*"; .s) else . end) as $code # portability-ok: jq Oniguruma regex, not GNU grep or sed
-  | if $code | test("\\b(?:locals|globals|vars|eval|exec)\\s*\\(|\\.name\\b|\\binspect\\b") then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
-    else [$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)|\\bjson\\.load\\(\\s*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*\u0001([0-9]+)\u0001[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber] as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | if ($safe_stderr | not) or test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr)\\b|\\.name\\b") then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    else gsub("(?m)(?<s>^|;)[ \\t]*assert\\b[^;\\n'\"{}]*"; .s) as $code # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    | [$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)|\\bjson\\.load\\(\\s*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*\u0001([0-9]+)\u0001[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber] as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:(?:pathlib\\.)?Path\\([ \\t]*)?\u0001([0-9]+)\u0001[ \\t]*\\)?[ \\t]*(?=;|$)"; "g") | {n: .captures[0].string, i: (.captures[1].string | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | ($direct + [$sets[] | . as $s | select($code | split($s.all) | join("\n") | only_a_file($s.n)) | .i]) as $ok
     | $text | splice($toks; .i as $i | if any($ok[]; . == $i) then "0" else .s end)
@@ -36,9 +36,9 @@ def chain: recurse(select(.Cmd.Type == "BinaryCmd" and (.Cmd.Op == "&&" or .Cmd.
 def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == "&>") and (.Word | lit) == "/dev/null"));
 . as $file
 | [.. | objects | select(.Cmd?.Type == "CallExpr")] as $stmts
-| (any(.. | objects | .Redirs[]?; (.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) | not) as $strip_assert
+| (any(.. | objects | .Redirs[]?; (.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) | not) as $safe_stderr
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
-  | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($strip_assert))\u001e"),
+  | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
   (if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".") then empty
    else [$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal) | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
      | $shown[] | . as $op

@@ -74,6 +74,7 @@ p='@/x';;f.write(open(p).name)
 p='@/x';;print(locals())
 p='@/x';;s='assert x '+p
 p='@/x';;try:;;  assert False, p;;except AssertionError as err:;;  open('b.md','w').write(str(err))
+try:;;  open('@/missing.log');;except OSError as err:;;  open('b.md','w').write(str(err))
 import sys;;sys.stderr=open('b.md','w');;p='@/x';;assert False, p
 W=Path('@');;Path('b.md').write_text(f'log in {W}')
 W=Path('@');;print(W/'x')
@@ -85,6 +86,7 @@ s="""open('@')""";;open('b.md','w').write(s)
 CASES
 refused "$(py "p='$A/x'" "$EDIT" 'cat > b.md')"
 refused "$(py "p='$A/x'"$'\n'"assert False, p" "$EDIT" 'python3 - 2> b.md')"
+refused "$(py "open('$A/missing.log')" "$EDIT" 'python3 - 2> b.md')"
 refused "$(py "p='$A/x'" "cat x.py > b.md; python3 x.py; $EDIT" 'cat > x.py')"
 refused "$(py "p='$A/x'" true 'gh pr comment 5 --body-file -')"
 refused "$(py "p='$A/x'" "$EDIT" 'python3 show.py')"
