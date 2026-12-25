@@ -150,8 +150,7 @@ rdt_ln_only_mktemp() {
   ((RDT_LN_OWNS[$n]))
 }
 
-# Two mktemp folders read as one template text, so the folder's part of the path also names its variable.
-rdt_ln_own_to() {
+rdt_ln_name_mktemp_owner_to() {
   local __lo_p="$3" __lo_n __lo_x __lo_re='^\$(\{([A-Za-z_][A-Za-z0-9_]*)(:?\?[^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))(/|$)'
   local __lo_one='^(([^/]*/)*[^/]*XXX[^/]*)(/.*)?$'
   if [[ "$2" =~ $__lo_re ]]; then
@@ -189,7 +188,7 @@ rdt_ln_values() {
   fi
   RDT_LN_VALUES=()
   for v in "${found[@]}"; do
-    rdt_ln_own_to v "$known" "$v"
+    rdt_ln_name_mktemp_owner_to v "$known" "$v"
     if [[ "$v" == *'{'* ]] && (($2 < 2 && ${#v} <= MAX_BRACE_WORD)) && rdt_brace_expand "$v"; then
       RDT_LN_VALUES+=("${RDT_BX[@]}")
     else
@@ -371,7 +370,7 @@ rdt_ln_follow() {
     ((again || RDT_P_SUB[k])) && groups=$RDT_LN_N
     ((groups)) || continue
     p="${RDT_P_TEXT[k]//\\//}"
-    rdt_ln_own_to p "${RDT_P_WORD[k]}" "$p"
+    rdt_ln_name_mktemp_owner_to p "${RDT_P_WORD[k]}" "$p"
     slash=0
     [[ "$p" == */ || "$p" == */. ]] && slash=1
     rdt_ln_absolute "$p" "${RDT_P_Q[k]}" "$no"

@@ -277,8 +277,11 @@ rdt_is_source_word() {
   return 1
 }
 
-# compgen -G reports a name with no wildcard and a trailing slash as a match, also when nothing is there.
-rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || { [[ "$1" == *[*?[\\]* ]] && compgen -G "$1" >/dev/null; }; }
+rdt_has_wildcard() { [[ "$1" == *[*?[\\]* ]]; }
+
+rdt_wildcard_matches() { rdt_has_wildcard "$1" && compgen -G "$1" >/dev/null; }
+
+rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || rdt_wildcard_matches "$1"; }
 
 rdt_known_paths() {
   RDT_BX=("$1")
