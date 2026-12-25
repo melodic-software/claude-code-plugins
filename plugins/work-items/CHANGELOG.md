@@ -9,6 +9,8 @@ All notable changes to the `work-items` plugin are documented here. Format follo
 
 - Resolve `pr-pipeline.yaml` and `work-items.yaml` from the bound convention home (`config/`) with `docs/conventions/` fallback in `set-dimensions`, `morning-brief`, and `review-precision`.
 
+- `track list` says how to fill the Type and Status columns on GitHub. `triage` writes Work status with the `set-status` command, which also accepts remapped role names.
+
 ## [23.0.1] - 2026-12-25
 
 ### Changed

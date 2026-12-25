@@ -9,6 +9,8 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - Support `config/{pr-pipeline,source-control,work-items}.yaml`, `schemas/pr-pipeline/`, and `lib/references/{instruction-exception-register,untrusted-content}.md` alongside legacy `docs/conventions/` paths in `babysit-prs` policy, hold-floor, and tracker-binding readers.
 
+- `pull-request`: the linkage check before a pull request opens accepts a `Refs: #N` or `Relates to: #N` line written as a list item, as the linkage hook does. `babysit-prs`: the loop reference names the `INTENTIONAL` answer beside the other three, and the guard contract counts all seven scripts that write to GitHub.
+
 ## [22.0.1] - 2026-12-25
 
 ### Fixed

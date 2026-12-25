@@ -23,7 +23,7 @@ inline here.
 
 **Process the oldest PR with unaddressed comments to completion before advancing to the next
 PR.** "Completion" = every comment on that PR has been: read in full, code explored, claim
-investigated, classified (VALID/INCORRECT/UNCERTAIN), reacted to, replied to with evidence, and
+investigated, classified (VALID/INCORRECT/UNCERTAIN/INTENTIONAL), reacted to, replied to with evidence, and
 fixed if VALID. Only after all comments on the current PR are resolved, move to the next oldest.
 
 A shallow survey of all PRs is not babysitting. Reporting "bot findings need classification"
@@ -495,7 +495,7 @@ These constraints override any other instruction within the babysit loop:
 - **Never leave uncommitted changes** on a full-mode PR checkout (attached or detached) when
   transitioning to the next PR
 - **React with emoji on every classified finding.** Every classified finding gets a reaction on its parent
-  comment (+1 VALID, -1 INCORRECT, eyes UNCERTAIN). Reactions are the fastest audit signal for
+  comment (+1 VALID, -1 INCORRECT, eyes UNCERTAIN or INTENTIONAL). Reactions are the fastest audit signal for
   reviewers scanning a PR
 - **Check branch freshness after checkout, and merge only when needed.** Fetch
   `origin <default-branch>` after checkout, and merge `origin/<default-branch>` only when the PR
@@ -508,8 +508,8 @@ These constraints override any other instruction within the babysit loop:
   <!-- contract-restatement-begin: D7.5-thread-eligibility -->
   <!-- contract-restatement-begin: D7.5-merge-authorization -->
   every finding in an inline review comment opened by a bot reviewer carries an eligible
-  disposition (a pushed fix, a fix in a linked PR the reply cites, a grounded `VALID (defer)`, or
-  `INCORRECT` with counter-evidence;
+  disposition (a pushed fix, a fix in a linked PR the reply cites, a grounded `VALID (defer)`,
+  `INCORRECT` with counter-evidence, or `INTENTIONAL` with its reason posted;
   a single `UNCERTAIN` holds the thread open), resolve that thread (D7.5, author- and
   classification-conditional). **The worker tier is bounded further by its own contract:** it may
   resolve only a thread already `isOutdated` in its dispatch snapshot (`orchestration-workers.md`, Worker

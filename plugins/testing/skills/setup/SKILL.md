@@ -124,7 +124,7 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
    root: `CLAUDE.md`, else `.claude/CLAUDE.md`, else `CLAUDE.local.md`, else `AGENTS.md`, else `CLAUDE.md` in
    `${CLAUDE_CONFIG_DIR:-~/.claude}` (the script's order). Which files load, and when `AGENTS.md` is
    read: [memory § When Claude Code reads AGENTS.md](https://code.claude.com/docs/en/memory#when-claude-code-reads-agents-md). Offer it as a pointer: it
-   names the `testing:test-value` skill and, when `docs/conventions/testing.md` exists, adds a line
+   names the `testing:test-value` skill and, when `<home>/testing.md` exists, adds a line
    pointing at that team file; do not paste it anywhere. A test rule a check could decide goes to
    `/corrections:codify "<the test pattern>"` (if enabled) instead of the instruction line, named for the user
    behind the same availability gate and fallback as the lint rows above.
@@ -161,7 +161,7 @@ It exits 0 with no finding, 1 when a test-lint rule is missing, 2 when a layer d
 4. Run `check` again. Offer `git add` for the file
    `apply` printed and a commit, and run each only when the user accepts. Personal overrides go in
    `<home>/testing.local.yaml`, which should be gitignored. `check` also prints the optional line
-   to paste into `CLAUDE.md` or `AGENTS.md` that points at `docs/conventions/testing.md` when that
+   to paste into `CLAUDE.md` or `AGENTS.md` that points at `<home>/testing.md` when that
    file exists; a test rule a check could decide goes to `/corrections:codify` (if enabled) instead, as
    `check`'s instruction section says.
 5. **Retired-convention cleanup.** After normal convergence, re-run detection; per finding,

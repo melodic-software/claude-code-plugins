@@ -8,7 +8,7 @@ only after that version increases.
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/read-verification.sh`.
+- `docpage-digest`: the Anthropic docs profile says that media following text in a paragraph, list item, heading, quote or figure caption stays in place instead of getting its own line.
 
 ## [4.0.2] - 2026-12-25
 

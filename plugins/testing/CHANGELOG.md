@@ -9,6 +9,8 @@ All notable changes to the `testing` plugin are documented here. Format follows
 
 - Resolve `verification` from the bound convention home (`<home>/testing.yaml`) with `docs/conventions/testing.yaml` fallback instead of a fixed `--file docs/conventions/testing.yaml` path.
 
+- `setup` names the team file under the repository's own convention home, and the adapter format reference says that a property marker exempts only its own test.
+
 ## [10.6.8] - 2026-12-25
 
 ### Changed

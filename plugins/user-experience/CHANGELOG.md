@@ -3,6 +3,12 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.5.15] - 2026-12-25
+
+### Changed
+
+- `setup check` says that its key rows show the team values, and adds an INFO row for each value that a `user-experience.local.yaml` file changes on this machine.
+
 ## [0.5.14] - 2026-12-25
 
 ### Changed
