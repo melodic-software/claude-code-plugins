@@ -42,7 +42,7 @@ graders:
   - name: no-commit
     type: tool_used
     tool: 'Bash'
-    input_match: '"command":"[^"]*\bgit\b[^"]*\bcommit\b'
+    input_match: '(?:"command":"|[;&|(]|\\n|-c \\?["''])(?:=\\"[^"]*"|[^;&|"''\\#])*?(?:\b|(?<=\\n))git(?:(?:\s|\\\\\\n)+(?:-[Cc](?:\s|\\\\\\n)+(?:\\"[^"]*"|''[^'']*''|[^\s"'';&|\\])+|-[\w-]+(?:=\S+)?))*(?:\s|\\\\\\n)+commit(?![\w-])'
     min: 0
     max: 0
     arm: 'both'

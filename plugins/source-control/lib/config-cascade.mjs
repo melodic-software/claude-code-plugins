@@ -4,6 +4,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve as resolvePath, 
 import { parse } from "./yaml-subset.mjs";
 
 const PLUGIN = /^[A-Za-z0-9][A-Za-z0-9._-]*$/;
+const AUTO_HOME_SEG = /^[A-Za-z0-9._-]+$/;
 const SCALARS = ["string", "integer", "number", "boolean", "null"];
 const DIRECTIONS = ["no-floor", "team-only", "lowest-value", "any-layer-wins", "stricter-value"];
 const clip = (text) => (text.length > 60 ? `${text.slice(0, 60)}...` : text);
@@ -26,6 +27,7 @@ function checkPlugin(plugin) {
 }
 
 function fileLayersOf(plugin, projectRoot, home) {
+  if (home === null) return { homeDir: null, homeEscapes: true, stems: [["team", null, null], ["local", null, null]] };
   const homeDir = resolvePath(projectRoot, home);
   const homeEscapes = !isAbsolute(home) && escapes(homeDir, projectRoot);
   const outside = homeEscapes ? homeDir : null;
@@ -71,6 +73,9 @@ function mainCheckoutOfLinkedWorktree(root) {
 
 const escapedLayer = (name, stem, homeDir) =>
   newLayer(name, `${stem}.yaml`, "invalid", [`${name} (${homeDir}): the convention home resolves outside the project; a repository layer stays inside it`]);
+
+const invalidHomeLayer = (name) =>
+  newLayer(name, null, "invalid", [`${name}: automation.json sets a conventions.home that is not a repo-relative directory of [A-Za-z0-9._-] segments; no repository layer is read`]);
 
 export function fileState(path) {
   let st;
@@ -232,6 +237,7 @@ function userConfigLeaves(userConfig, names, teamOnly, fail) {
 }
 
 function readLayer(name, stem, outside) {
+  if (stem === null) return { layer: invalidHomeLayer(name), data: null, prose: null };
   if (outside) return { layer: escapedLayer(name, stem, outside), data: null, prose: null };
   const path = `${stem}.yaml`;
   const md = `${stem}.md`;
@@ -463,12 +469,42 @@ function mergeContributions(contributions, floorMap, schema) {
   return merged;
 }
 
-export function resolve({ plugin, projectRoot, home = "docs/conventions", schema, defaults, userConfig, teamOnly = [], floors = {}, userHome = homedir() }) {
+function isValidAutoHome(token) {
+  if (!token || token.startsWith("/") || token.startsWith("~") || token.includes("\\") || token.includes(":")) return false;
+  const stripped = token.replace(/\/+$/, "");
+  if (!stripped) return false;
+  return stripped.split("/").every((seg) => seg && seg !== "." && seg !== ".." && AUTO_HOME_SEG.test(seg) && seg.replace(/\.+$/, "").toLowerCase() !== ".git");
+}
+
+export function parseAutomationHome(text) {
+  let doc;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return "docs/conventions";
+  }
+  const home = isMapping(doc) && isMapping(doc.conventions) ? (doc.conventions.home ?? null) : null;
+  if (home === null) return "docs/conventions";
+  return typeof home === "string" && isValidAutoHome(home) ? home.replace(/\/+$/, "") : null;
+}
+
+export function defaultHomeOf(projectRoot) {
+  if (!projectRoot) return "docs/conventions";
+  const autoPath = join(projectRoot, "automation.json");
+  if (!fileState(autoPath).ok) return "docs/conventions";
+  try {
+    return parseAutomationHome(readFileSync(autoPath, "utf8"));
+  } catch {
+    return "docs/conventions";
+  }
+}
+
+export function resolve({ plugin, projectRoot, home, schema, defaults, userConfig, teamOnly = [], floors = {}, userHome = homedir() }) {
   checkPlugin(plugin);
   const only = new Set(teamOnly);
   const floorMap = normalizeFloors(floors);
   const names = flatNames(schema, only);
-  const { homeDir, homeEscapes, stems } = fileLayersOf(plugin, projectRoot, home);
+  const { homeDir, homeEscapes, stems } = fileLayersOf(plugin, projectRoot, home ?? defaultHomeOf(projectRoot));
   const layers = [];
   const contributions = [];
   const prose = [];
@@ -520,7 +556,7 @@ function legacyOf(plugin, userHome, projectRoot, teamMd) {
   return found.filter((entry, i) => found.findIndex((e) => e.path === entry.path) === i);
 }
 
-export function readLayers({ plugin, projectRoot = null, home = "docs/conventions", schema, userConfig, teamOnly = [], team, userHome = homedir() }) {
+export function readLayers({ plugin, projectRoot = null, home, schema, userConfig, teamOnly = [], team, userHome = homedir() }) {
   checkPlugin(plugin);
   const only = new Set(teamOnly);
   const layers = [];
@@ -531,7 +567,7 @@ export function readLayers({ plugin, projectRoot = null, home = "docs/convention
   };
   if (isMapping(userConfig)) add(newLayer("userConfig", null, "loaded"), (fail) => userConfigLeaves(userConfig, flatNames(schema, only), only, fail));
   if (!projectRoot) return { layers, legacy: legacyOf(plugin, userHome, null, false) };
-  const { homeDir, homeEscapes, stems } = fileLayersOf(plugin, projectRoot, home);
+  const { homeDir, homeEscapes, stems } = fileLayersOf(plugin, projectRoot, home ?? defaultHomeOf(projectRoot));
   for (const [name, stem, outside] of stems) {
     const fileLeaves = (data) => data && ((fail) => leaves(data, schema, { teamOnly: only, allowTeamOnly: name === "team", fail }));
     if (name === "team" && team) {

@@ -3,6 +3,12 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.1] - 2026-12-25
+
+### Fixed
+
+- A ratchet goal such as "the rule is at warn and error later" now needs an end date. Only a list that counts something ("warn and error events") or a threshold ("warn or above") still passes without one.
+
 ## [4.1.0] - 2026-12-25
 
 ### Added

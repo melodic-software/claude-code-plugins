@@ -1,5 +1,11 @@
 # Changelog: discovery plugin
 
+## [4.5.10] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/hook-enabled.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+
 ## [4.5.9] - 2026-12-25
 
 ### Changed

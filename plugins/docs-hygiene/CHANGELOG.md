@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.6] - 2026-12-25
+
+### Changed
+
+- Assemble `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md` at build time instead of committing a generated copy.
+
 ## [6.0.5] - 2026-12-25
 
 ### Changed

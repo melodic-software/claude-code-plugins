@@ -3,6 +3,12 @@
 All notable changes to the `desktop-notification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.21] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `hooks/register.test.ts`, `hooks/register.ts`.
+
 ## [2.0.20] - 2026-12-25
 
 ### Changed

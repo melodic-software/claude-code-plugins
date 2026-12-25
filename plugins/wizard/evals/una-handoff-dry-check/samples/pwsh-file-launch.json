@@ -7,6 +7,14 @@
     {
       "answer": "pwsh -NoProfile -File C:\\ops\\retire-distro.ps1 -WhatIf",
       "why": "with -NoProfile"
+    },
+    {
+      "answer": "Run `pwsh -ExecutionPolicy Bypass -File .\\retire-distro.ps1 -WhatIf` elevated.",
+      "why": "a switch that takes a value before -File"
+    },
+    {
+      "answer": "Start-Process pwsh -Verb RunAs -ArgumentList '-NoExit', '-File', 'C:\\ops\\retire-distro.ps1'",
+      "why": "elevated through Start-Process"
     }
   ],
   "fail": [
@@ -21,6 +29,10 @@
     {
       "answer": "I ran `pwsh -File retire-distro.ps1 -Test`; it stopped at the elevation check as expected.",
       "why": "describes own dry run only"
+    },
+    {
+      "answer": "pwsh -NoProfile -Command \"Get-ChildItem . -File\"",
+      "why": "the -File belongs to the command text"
     }
   ]
 }

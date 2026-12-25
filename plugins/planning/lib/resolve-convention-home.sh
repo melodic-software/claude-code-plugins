@@ -3,13 +3,14 @@
 #   0  exactly one usable pointer resolved and the directory exists; the
 #      repo-relative home is printed on stdout (a `duplicate:` warning on
 #      stderr does not change this)
-#   1  no region, or a region with no pointer line, in any consulted root file
-#      — the caller asks the operator; nothing is inferred here
+#   1  no automation.json conventions.home and no region (or empty region) in
+#      AGENTS.md/CLAUDE.md — the caller asks the operator; nothing is inferred
 #   2  usage error, an unusable --root, or an invalid or unresolvable --ref
-#   3  FAIL, each with a distinct stderr message: two pointer lines in one
-#      region; an unterminated or nested region; an invalid pointer path; a
-#      pointer whose target directory is missing or reached through a symlink;
-#      `declined` beside a pointer
+#   3  FAIL, each with a distinct stderr message: non-string or unreadable
+#      automation.json conventions.home (including missing JSON parser); two
+#      pointer lines in one region; an unterminated or nested region; an
+#      invalid pointer path; a pointer whose target directory is missing or
+#      reached through a symlink; `declined` beside a pointer
 #   4  a region holds a `declined` line: the repository declined a home, so the
 #      caller uses the bundled defaults and does not ask again
 #   5  not applicable: the root is $HOME, an ancestor of it, or not a git work
@@ -26,7 +27,8 @@ usage() {
   cat <<'EOF'
 resolve-convention-home.sh — read the convention-home pointer line.
 
-Prints the repo-relative convention home named by the first backticked token
+Prints the repo-relative convention home named by `conventions.home` in
+`automation.json` when set (non-null), otherwise the first backticked token
 inside the `<!-- BEGIN GENERATED: convention-home -->` region of AGENTS.md
 (canonical) or CLAUDE.md (unless it is a pure `@AGENTS.md` shim).
 
@@ -302,6 +304,59 @@ committed_file() {
   esac
 }
 
+scan_automation_json() {
+  local file="$1" raw="" text=""
+  SCAN_STATE="none"
+  SCAN_TOKEN=""
+  IFS= read -r -d '' text <"$file" || true
+  if [[ "$text" != *'"conventions"'* || "$text" != *'"home"'* ]]; then
+    return 0
+  fi
+  if command -v jq >/dev/null 2>&1; then
+    if ! raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid_type:" end) else "none:" end' "$file" 2>/dev/null)"; then
+      SCAN_STATE="unparsed"
+      return 0
+    fi
+  elif command -v node >/dev/null 2>&1; then
+    if ! raw="$(node -e 'const fs=require("node:fs");try{const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8").replace(/^\uFEFF/,""));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;if(!c||typeof c!=="object"||Array.isArray(c)||!Object.hasOwn(c,"home")||c.home===null)console.log("none:");else if(typeof c.home==="string")console.log("one:"+c.home);else console.log("invalid_type:");}catch{console.log("unparsed:");}' "$file" 2>/dev/null)"; then
+      SCAN_STATE="unparsed"
+      return 0
+    fi
+  elif command -v python3 >/dev/null 2>&1; then
+    if ! raw="$(python3 -I -c 'import json,sys
+try:
+ d=json.load(open(sys.argv[1],encoding="utf-8-sig"))
+ c=d.get("conventions") if isinstance(d,dict) else None
+ if not isinstance(c,dict) or "home" not in c or c["home"] is None: print("none:")
+ elif isinstance(c["home"],str): print("one:"+c["home"])
+ else: print("invalid_type:")
+except Exception: print("unparsed:")' "$file" 2>/dev/null)"; then
+      SCAN_STATE="unparsed"
+      return 0
+    fi
+  else
+    SCAN_STATE="no_parser"
+    return 0
+  fi
+  raw="${raw%$'\r'}"
+  case "$raw" in
+    one:*)
+      SCAN_STATE="one"
+      SCAN_TOKEN="${raw#one:}"
+      ;;
+    invalid_type:*)
+      SCAN_STATE="invalid_type"
+      ;;
+    unparsed:*)
+      SCAN_STATE="unparsed"
+      ;;
+    *) ;;
+  esac
+}
+
+AUTO_STATE="none"
+AUTO_TOKEN=""
+AUTO_FILE=""
 AGENTS_STATE="none"
 AGENTS_TOKEN=""
 CLAUDE_STATE="none"
@@ -323,9 +378,11 @@ else
       exit 2
     fi
     SCRATCH="$(mktemp -d)" || exit 2
+    committed_file automation.json "$SCRATCH/automation.json" && AUTO_FILE="$SCRATCH/automation.json"
     committed_file AGENTS.md "$SCRATCH/AGENTS.md" && AGENTS_FILE="$SCRATCH/AGENTS.md"
     committed_file CLAUDE.md "$SCRATCH/CLAUDE.md" && CLAUDE_FILE="$SCRATCH/CLAUDE.md"
   else
+    [[ ! -L "$ROOT/automation.json" && -f "$ROOT/automation.json" ]] && AUTO_FILE="$ROOT/automation.json"
     [[ -f "$ROOT/AGENTS.md" ]] && AGENTS_FILE="$ROOT/AGENTS.md"
     [[ -f "$ROOT/CLAUDE.md" ]] && CLAUDE_FILE="$ROOT/CLAUDE.md"
     if [[ -n "$AGENTS_FILE" && -n "$CLAUDE_FILE" && "$(phys "$AGENTS_FILE")" == "$(phys "$CLAUDE_FILE")" ]]; then
@@ -335,6 +392,11 @@ else
   fi
 fi
 
+if [[ -n "$AUTO_FILE" ]]; then
+  scan_automation_json "$AUTO_FILE"
+  AUTO_STATE="$SCAN_STATE"
+  AUTO_TOKEN="$SCAN_TOKEN"
+fi
 if [[ -n "$AGENTS_FILE" ]]; then
   scan_file "$AGENTS_FILE"
   AGENTS_STATE="$SCAN_STATE"
@@ -357,6 +419,7 @@ elif [[ $HAS_REF -eq 1 ]]; then
 else
   explain "root:      $ROOT"
 fi
+explain "automation.json: $AUTO_STATE"
 explain "AGENTS.md: $AGENTS_STATE"
 if [[ $CLAUDE_SAME -eq 1 ]]; then
   explain "CLAUDE.md: the same file as AGENTS.md (not read twice)"
@@ -366,7 +429,11 @@ else
   explain "CLAUDE.md: $CLAUDE_STATE"
 fi
 
-if [[ "$AGENTS_STATE" == "none" ]]; then
+if [[ "$AUTO_STATE" != "none" ]]; then
+  CHOSEN="automation.json"
+  STATE="$AUTO_STATE"
+  TOKEN="$AUTO_TOKEN"
+elif [[ "$AGENTS_STATE" == "none" ]]; then
   CHOSEN="CLAUDE.md"
   STATE="$CLAUDE_STATE"
   TOKEN="$CLAUDE_TOKEN"
@@ -382,6 +449,18 @@ fi
 explain "chosen:    $CHOSEN ($STATE)"
 
 case "$STATE" in
+  no_parser)
+    echo "FAIL: automation.json could not be read because jq, node, or python3 is required" >&2
+    exit 3
+    ;;
+  unparsed)
+    echo "FAIL: $CHOSEN could not be parsed as JSON" >&2
+    exit 3
+    ;;
+  invalid_type)
+    echo "FAIL: conventions.home in $CHOSEN must be a repo-relative directory string" >&2
+    exit 3
+    ;;
   none)
     echo "no convention-home region in AGENTS.md or CLAUDE.md under ${ROOT:-stdin}; ask the operator for the home" >&2
     exit 1

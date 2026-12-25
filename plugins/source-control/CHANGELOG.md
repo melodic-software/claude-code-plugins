@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.0.1] - 2026-12-25
+
+### Fixed
+
+- The merge hold list names `lib/state-key.sh` and `lib/config-cascade.mjs`, the sources of two enforcement files that are no longer tracked as plugin copies.
+
 ## [22.0.0] - 2026-12-25
 
 ### Added

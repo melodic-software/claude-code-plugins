@@ -5,13 +5,15 @@ import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, open
 import { homedir } from "node:os";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { configBlockBody, readLayers } from "./config-cascade.mjs";
+import { configBlockBody, defaultHomeOf, parseAutomationHome, readLayers } from "./config-cascade.mjs";
 import { BRANDING_FONT_ENTRY_SCHEMA, BRANDING_SCHEMA, NO_PAGE, NO_PREFERENCE, PALETTE_ROLES, SCHEMA, SHIPPED_TOKENS, TYPE_STACKS, fallBack, producerOf, mediumOf, reportLines } from "./view-registry.mjs";
 
 const CONCERN = "rendered-views";
 const HOME = "docs/conventions";
-const TEAM_FILE = `${HOME}/${CONCERN}.yaml`;
-const PERSONAL_FILE = `${HOME}/${CONCERN}.local.yaml`;
+const homeFiles = (home) => {
+  const h = home || HOME;
+  return { home: h, teamFile: `${h}/${CONCERN}.yaml`, personalFile: `${h}/${CONCERN}.local.yaml` };
+};
 const HERE = dirname(fileURLToPath(import.meta.url));
 
 export function findRoot() {
@@ -83,23 +85,31 @@ const repoScopes = (root, userHome) => Boolean(root) && !within(real(userHome), 
 
 const REF = /^[A-Za-z0-9][A-Za-z0-9._/-]*$/;
 
-function teamAt(root, ref, notices) {
+function teamAt(root, ref, home, notices) {
+  const { teamFile: defaultTeamFile } = homeFiles(home);
   const sha = REF.test(ref) ? gitOut(root, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`])?.trim() : null;
   if (!sha) {
     const named = ref ? `team ref ${JSON.stringify(ref)} names no commit here` : "no team ref was given";
-    notices.push({ kind: "team-ref", text: `${named}, so ${TEAM_FILE} is not read` });
-    return { path: `${ref}:${TEAM_FILE}`, text: null, sha: null };
+    notices.push({ kind: "team-ref", text: `${named}, so ${defaultTeamFile} is not read` });
+    return { path: `${ref}:${defaultTeamFile}`, text: null, sha: null };
   }
-  return { path: `${sha.slice(0, 12)}:${TEAM_FILE}`, text: gitOut(root, ["show", `${sha}:${TEAM_FILE}`]), sha };
+  const autoText = gitOut(root, ["show", `${sha}:automation.json`]);
+  const refHome = autoText === null ? HOME : parseAutomationHome(autoText);
+  if (refHome === null) {
+    return { path: `${sha.slice(0, 12)}:automation.json`, text: null, sha };
+  }
+  const { teamFile } = homeFiles(refHome);
+  return { path: `${sha.slice(0, 12)}:${teamFile}`, text: gitOut(root, ["show", `${sha}:${teamFile}`]), sha };
 }
 
 function repoTeam(projectRoot, teamRef, userHome, notices) {
   const root = repoScopes(projectRoot, userHome) ? projectRoot : null;
-  const team = root && typeof teamRef === "string" ? teamAt(root, teamRef, notices) : undefined;
-  return { root, team };
+  const home = root ? defaultHomeOf(root) : HOME;
+  const team = root && typeof teamRef === "string" ? teamAt(root, teamRef, home, notices) : undefined;
+  return { root, home, team };
 }
 
-const checkoutOf = (personalPath) => resolve(personalPath, ...PERSONAL_FILE.split("/").map(() => ".."));
+const checkoutOf = (personalPath, personalFile) => resolve(personalPath, ...personalFile.split("/").map(() => ".."));
 
 const mediumIn = (text) => /^[ \t]*medium:[ \t]*["']?([a-z]+)["']?[ \t]*$/m.exec(text ?? "")?.[1] ?? null;
 const retiredMedium = (bytes, kind) => {
@@ -148,7 +158,11 @@ function retiredLocal(legacy) {
   );
 }
 
-const RETIRED_DESTINATION = { "claude-user": PERSONAL_FILE, "claude-project": TEAM_FILE, "claude-local": PERSONAL_FILE, "fenced-block": TEAM_FILE };
+const RETIRED_ORDER = ["claude-user", "claude-project", "claude-local", "fenced-block"];
+const retiredDestination = (home) => {
+  const { teamFile, personalFile } = homeFiles(home);
+  return { "claude-user": personalFile, "claude-project": teamFile, "claude-local": personalFile, "fenced-block": teamFile };
+};
 
 function loadRetiredSeen(state) {
   try {
@@ -158,10 +172,11 @@ function loadRetiredSeen(state) {
   }
 }
 
-function buildRetiredNotice({ path, kind, shown, value, plugin, hasMediumOption }) {
-  const to = RETIRED_DESTINATION[kind];
+function buildRetiredNotice({ path, kind, shown, value, plugin, hasMediumOption, home }) {
+  const { teamFile } = homeFiles(home);
+  const to = retiredDestination(home)[kind];
   const caveat = mediumOf(value)?.publishes
-    ? to === TEAM_FILE
+    ? to === teamFile
       ? "; a team file never publishes, so that value would be ignored there"
       : "; it publishes only while that file is untracked and gitignored"
     : "";
@@ -176,22 +191,21 @@ function buildRetiredNotice({ path, kind, shown, value, plugin, hasMediumOption 
   };
 }
 
-function retiredNotices(legacy, { plugin, hasMediumOption, root, userHome, dataDir }) {
+function retiredNotices(legacy, { plugin, hasMediumOption, root, userHome, dataDir, home }) {
   if (!legacy.length) return [];
   const key = dataDir ? stateKey(root) : null;
   const state = key && join(dataDir, "view-settings", key, "retired-notices.json");
   const seen = loadRetiredSeen(state);
   const notices = [];
   let changed = false;
-  const order = Object.keys(RETIRED_DESTINATION);
-  for (const { path, kind } of [...legacy].sort((a, b) => order.indexOf(a.kind) - order.indexOf(b.kind) || a.path.localeCompare(b.path))) {
+  for (const { path, kind } of [...legacy].sort((a, b) => RETIRED_ORDER.indexOf(a.kind) - RETIRED_ORDER.indexOf(b.kind) || a.path.localeCompare(b.path))) {
     const bytes = readBytes(path);
     if (!bytes) continue;
     const shown = retiredWhere(path, root, userHome);
     const hash = createHash("sha256").update(bytes).digest("hex");
     if (seen[shown] === hash) continue;
     [seen[shown], changed] = [hash, true];
-    notices.push(buildRetiredNotice({ path, kind, shown, value: retiredMedium(bytes, kind), plugin, hasMediumOption }));
+    notices.push(buildRetiredNotice({ path, kind, shown, value: retiredMedium(bytes, kind), plugin, hasMediumOption, home }));
   }
   if (state && changed) {
     try {
@@ -221,9 +235,10 @@ export function resolveMedium({ producer, argument = null, userConfig = null, pr
   const producerEntry = producerOf(producer);
   if (!producerEntry) throw new Error(`view-settings: unknown producer ${JSON.stringify(producer)}`);
   const notices = [];
-  const { root, team } = repoTeam(projectRoot, teamRef, userHome, notices);
-  const { layers, legacy } = readLayers({ plugin: CONCERN, projectRoot: root, schema: SCHEMA, userConfig: { medium: userConfig ?? "" }, team, userHome });
-  notices.unshift(...retiredNotices(legacy, { plugin: producer.split(":")[0], hasMediumOption: producerEntry.hasMediumOption, root, userHome, dataDir }));
+  const { root, home, team } = repoTeam(projectRoot, teamRef, userHome, notices);
+  const { personalFile } = homeFiles(home);
+  const { layers, legacy } = readLayers({ plugin: CONCERN, projectRoot: root, home, schema: SCHEMA, userConfig: { medium: userConfig ?? "" }, team, userHome });
+  notices.unshift(...retiredNotices(legacy, { plugin: producer.split(":")[0], hasMediumOption: producerEntry.hasMediumOption, root, userHome, dataDir, home }));
   const finish = (preferred, decidedBy) => {
     if (!preferred) return { preferred: null, medium: null, decidedBy, notices };
     const { medium, fell } = fallBack(preferred, producerEntry, { interactive });
@@ -238,7 +253,7 @@ export function resolveMedium({ producer, argument = null, userConfig = null, pr
   if (personal && mediumOf(personal)?.publishes) {
     const warnings = [];
     const personalPath = layers.find((l) => l.name === "local").path;
-    personalTrusted = personalOverrideApplies(checkoutOf(personalPath), personalPath, warnings, { requireIgnored: true });
+    personalTrusted = personalOverrideApplies(checkoutOf(personalPath, personalFile), personalPath, warnings, { requireIgnored: true });
     for (const w of warnings) notices.push({ kind: "ignored", text: w });
   }
   const scopes = [
@@ -834,13 +849,14 @@ function initBrandingState() {
 
 export function resolveBranding({ userConfig = null, projectRoot = null, teamRef = null } = {}, { userHome = homedir() } = {}) {
   const notices = [];
-  const { root, team } = repoTeam(projectRoot, teamRef, userHome, notices);
-  const { layers } = readLayers({ plugin: CONCERN, projectRoot: root, schema: SCHEMA, team, userHome });
+  const { root, home, team } = repoTeam(projectRoot, teamRef, userHome, notices);
+  const { personalFile } = homeFiles(home);
+  const { layers } = readLayers({ plugin: CONCERN, projectRoot: root, home, schema: SCHEMA, team, userHome });
   pushLayerInvalidNotices(layers, root, notices, (k) => k === "medium");
   const userValues = parseUserConfigBranding(userConfig, notices);
   const localLayer = layers.find((l) => l.name === "local");
   const teamLayer = layers.find((l) => l.name === "team");
-  const checkout = localLayer?.path ? checkoutOf(localLayer.path) : root;
+  const checkout = localLayer?.path ? checkoutOf(localLayer.path, personalFile) : root;
   const personalWarnings = [];
   const personalPresent = Boolean(localLayer?.path && localLayer.state === "loaded");
   const personalApplies = personalPresent && personalOverrideApplies(checkout, localLayer.path, personalWarnings, { requireIgnored: false });

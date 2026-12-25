@@ -1,5 +1,5 @@
-declare module 'claude-code' {
+declare module "claude-code" {
   interface PluginState {
-    'display-redaction': { disabled?: boolean }
+    "display-redaction": { disabled?: boolean };
   }
 }

@@ -3,6 +3,12 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.1] - 2026-12-25
+
+### Changed
+
+- `lib/lane-binding.mjs` uses the formatting that the whole organization shares. Behavior stays the same.
+
 ## [23.0.0] - 2026-12-25
 
 ### Added

@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.12.1] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/hook-enabled.mjs`, `lib/resolve-convention-home.sh`, `lib/view-settings.mjs`.
+
 ## [8.12.0] - 2026-12-25
 
 ### Changed

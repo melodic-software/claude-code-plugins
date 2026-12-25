@@ -31,7 +31,7 @@ function fail(message) {
 }
 
 function parseArgs(argv) {
-  const opts = { repo: ".", home: "docs/conventions", config: true };
+  const opts = { repo: ".", home: undefined, config: true };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--no-config") opts.config = false;

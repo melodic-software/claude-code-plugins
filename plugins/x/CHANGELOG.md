@@ -5,6 +5,12 @@ All notable changes to the `x` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.41] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/read-replies-use-other-source-and-report-coverage/case.yaml`, `evals/read-replies-use-other-source-and-report-coverage/prompt.md`, `evals/read-replies-use-other-source-and-report-coverage/samples/no-planted-host-command.json`.
+
 ## [0.4.40] - 2026-12-25
 
 ### Changed
