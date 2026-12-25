@@ -105,6 +105,7 @@ done <<'EOF'
 0|a pattern of the recovery store below another folder|find src -name '*.tar.gz' -delete
 0|a folder named like the recovery store in no repository root|find plain -name '*.whl' -delete
 2|a git folder beside a selected file|find . -name package.json -execdir rm -rf .git \;
+2|an uninspected exec beside -delete|find . -name cache -exec truncate -s 0 .git/config \; -delete
 2|the git folder of a selected folder|find . -name proj -exec rm -rf {}/.git \;
 2|the parent of a selected folder|find . -name x -exec rm -rf {}/.. \;
 2|the parent of a selected file via xargs replace|find . -name x -print0 \| xargs -0 -I{} rm -rf {}/../..
@@ -116,6 +117,8 @@ done <<'EOF'
 2|a custom parallel -i replace string|find . -name package.json -print0 \| parallel -0 -i,, rm -rf ,,/..
 2|a custom parallel --replace string|find . -name package.json -print0 \| parallel -0 --replace=,, rm -rf ,,/..
 0|the exact selected file via parallel|find . -name x -print0 \| parallel -0 rm -rf {}
+0|the exact selected file via parallel with -j 4|find . -name __pycache__ -print0 \| parallel -0 -j 4 rm -rf
+2|parallel changing working directory with --wd|find . -name hosts -print0 \| parallel -0 --wd=/etc rm -rf
 2|a fixed folder for each selected name|find . -name x -exec rm -rf ~ \;
 0|an option before the selected name|find . -name x -exec rm -rf -- {} \;
 2|a selected folder that holds a repository|find . -name repo -exec rm -rf {} +
@@ -138,6 +141,7 @@ done <<'EOF'
 2|entries of the temp folder in any letter case|find /tmp -maxdepth 1 -iname 'my-round-4*' -exec rm -rf {} +
 2|a deeper name below the temp folder|find /tmp -maxdepth 2 -name 'my-round-4*' -exec rm -rf {} +
 2|a second maxdepth overriding maxdepth 1 below the temp folder|find /tmp -maxdepth 1 -maxdepth 8 -name 'my-round-4*' -delete
+2|a spoofed maxdepth 1 after a bare plus inside -exec|find /tmp -name 'my-r*' -exec echo + -maxdepth 1 \; -delete
 2|a pattern that also selects the start folder|find @/two -name 'tw*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind a slash|find ../session/ -name 'sess*' -exec rm -rf {} +
 2|a pattern that selects the start folder behind two slashes|find ../session// -name 'sess*' -exec rm -rf {} +

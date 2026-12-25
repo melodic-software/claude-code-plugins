@@ -155,13 +155,74 @@ rdt_safe_prior_words() {
 }
 
 rdt_is_del_words() {
+  local w
   while (($#)) && [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*\+?= ]]; do
     [[ ! "${1^^}" =~ ^((PATH|IFS|CDPATH|ENV|BASH_ENV|HOME|TMPDIR)|(LD|DYLD|GIT|XDG|CLAUDE)_[A-Z0-9_]*)\+?= ]] || return 1
     shift
   done
   (($#)) || return 1
   case "$1" in
-    rm | find | unlink | shred | truncate | dd | robocopy | xargs | parallel) return 0 ;;
+    rm | unlink | shred | truncate | dd | robocopy) return 0 ;;
+    find)
+      shift
+      while (($#)); do
+        case "$1" in
+          -exec | -execdir | -ok | -okdir)
+            shift
+            (($#)) && [[ "${1##*/}" =~ ^(rm|rmdir|unlink|shred|truncate)(\.exe)?$ ]] || return 1
+            while (($#)); do
+              [[ "$1" == ';' ]] && break
+              [[ "$1" == '+' && "${w:-}" == '{}' ]] && break
+              w="$1"
+              shift
+            done
+            ;;
+          *) ;;
+        esac
+        (($#)) && shift
+      done
+      return 0
+      ;;
+    xargs)
+      shift
+      while (($#)); do
+        case "$1" in
+          --)
+            shift
+            break
+            ;;
+          --arg-file | --delimiter | --max-args | --max-chars | --max-procs | --process-slot-var)
+            shift
+            (($#)) && shift
+            ;;
+          -[0oprtx]*[adEIJLnPRSs])
+            shift
+            (($#)) && shift
+            ;;
+          -*) shift ;;
+          *) break ;;
+        esac
+      done
+      (($#)) && [[ "${1##*/}" =~ ^(rm|rmdir|unlink|shred|truncate)(\.exe)?$ ]]
+      ;;
+    parallel)
+      shift
+      while (($#)); do
+        case "$1" in
+          --)
+            shift
+            break
+            ;;
+          -j | --jobs | -P | --max-procs | -n | --max-args | -N | -L | --max-lines | --halt | --retries | --timeout | --delay | --memfree | --load | --nice | -d | --delimiter | -a | --arg-file)
+            shift
+            (($#)) && shift
+            ;;
+          -*) shift ;;
+          *) break ;;
+        esac
+      done
+      (($#)) && [[ "${1##*/}" =~ ^(rm|rmdir|unlink|shred|truncate)(\.exe)?$ ]]
+      ;;
     rsync) [[ " $* " != *' --remove-s'* ]] ;;
     *) return 1 ;;
   esac

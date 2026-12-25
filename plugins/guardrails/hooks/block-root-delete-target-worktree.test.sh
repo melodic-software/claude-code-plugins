@@ -131,6 +131,8 @@ a file moved in before calling a spaced-paren function|f ( ) { rm -rf ../other/b
 a GIT_EXTERNAL_DIFF program before the delete|GIT_EXTERNAL_DIFF=./mv.sh git diff; rm -rf ../other/build/o
 an LD_PRELOAD library before the delete|LD_PRELOAD=./mv.so ls; rm -rf ../other/build/o
 a file moved in by find with quoted -exec|find src -type f '-exec' mv {} ../other/build/o \; ; rm -rf ../other/build/o
+a file moved in and deleted by xargs sh -c|find src -name a | xargs -I{} sh -c 'mv {} ../other/build/o; rm -rf ../other/build/o'
+a file moved in and deleted by parallel sh -c|find src -name a | parallel sh -c 'mv {} ../other/build/o; rm -rf ../other/build/o'
 stashed changes brought back before the delete|cd ../other && git stash pop && rm -rf src
 a move by git before the delete|cd ../other && git -C . mv src/a lib/a && rm -rf lib
 a link before the delete|ln -s src/a ../other/build/o && rm -rf ../other/build/o/
