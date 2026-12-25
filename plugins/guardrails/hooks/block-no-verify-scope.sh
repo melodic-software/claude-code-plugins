@@ -366,16 +366,40 @@ cd_track_multi() {
   cd_set_candidates "${next[@]}"
 }
 
+cd_has_git_component() {
+  [[ "/${1,,}/" =~ /(\.git|\.githooks|\.husky|hooks)/ ]]
+}
+
+cd_track_fallback() {
+  local d="$1" v
+  shift
+  if cd_has_git_component "$d"; then
+    cd_track "$d"
+    return 0
+  fi
+  for v; do
+    if cd_has_git_component "$v"; then
+      CD_PREFIX="$PWD/.git/hooks"
+      return 0
+    fi
+  done
+  CD_PREFIX="$CD_UNKNOWN"
+}
+
 cd_track_var() {
   local d="$1" a v c out
   local -a vals=() cur=() next=()
+  if script_makes_git_dir; then
+    cd_track "$d"
+    return 0
+  fi
   if known_cd_to a "$d"; then
     cd_track "$a"
     return 0
   fi
   if known_targets_to vals "$d"; then
     if ((${#vals[@]} > BNV_LAST_SET_COUNT)) && ! cd_prefix_all_scratch; then
-      CD_PREFIX="$CD_UNKNOWN"
+      cd_track_fallback "$d" "${vals[@]}"
       return 0
     fi
     cd_candidates_to cur
@@ -384,14 +408,14 @@ cd_track_var() {
       [[ -n "$v" ]] || continue
       if [[ "$v" == /* || "$v" == '$HOME' || "$v" == '$HOME/'* ]]; then
         cd_resolve_cand_to out / "$v" || {
-          CD_PREFIX="$CD_UNKNOWN"
+          cd_track_fallback "$d" "${vals[@]}"
           return 0
         }
         next+=("$out")
       else
         for c in "${cur[@]}"; do
           cd_resolve_cand_to out "$c" "$v" || {
-            CD_PREFIX="$CD_UNKNOWN"
+            cd_track_fallback "$d" "${vals[@]}"
             return 0
           }
           next+=("$out")
@@ -399,6 +423,9 @@ cd_track_var() {
       fi
     done
     cd_set_candidates "${next[@]}"
+    if [[ "$CD_PREFIX" == "$CD_UNKNOWN" ]]; then
+      cd_track_fallback "$d" "${vals[@]}"
+    fi
     return 0
   fi
   cd_track "$d"
@@ -515,7 +542,7 @@ unknown_part_file_link_safe() {
 }
 
 unknown_part_tree_safe() {
-  local allow_links=1 root cur entry out key
+  local allow_links=1 root cur entry out key rc=0 had_ng=0 had_dg=0 had_noglob=0
   if [[ "${1-}" == --no-links ]]; then
     allow_links=0
     shift
@@ -530,35 +557,49 @@ unknown_part_tree_safe() {
   [[ -z "${BNV_TREE_OK[$key]+x}" ]] || return 0
   local -a queue=("$root") entries=()
   local -A seen=(["$root"]=1)
+  shopt -q nullglob && had_ng=1
+  shopt -q dotglob && had_dg=1
+  [[ $- == *f* ]] && had_noglob=1
+  set +f
+  shopt -s nullglob dotglob
   while ((${#queue[@]})); do
     cur="${queue[0]}"
     queue=("${queue[@]:1}")
-    ((++BNV_TREE_BUDGET <= 256)) || return 1
-    mapfile -d '' -t entries < <(
-      IFS=
-      set +f
-      shopt -s nullglob dotglob
-      for entry in "$cur"/*; do
-        [[ ! -d "$entry" && ! -L "$entry" ]] || printf '%s\0' "$entry"
-      done
-    )
+    if ((++BNV_TREE_BUDGET > 256)); then
+      rc=1
+      break
+    fi
+    entries=()
+    for entry in "$cur"/*; do
+      [[ ! -d "$entry" && ! -L "$entry" ]] || entries+=("$entry")
+    done
     for entry in ${entries[@]+"${entries[@]}"}; do
       if [[ -L "$entry" ]]; then
-        ((allow_links)) || return 1
+        if ((! allow_links)); then
+          rc=1
+          break 2
+        fi
         if [[ -d "$entry" ]]; then
-          scratch_dir_to out "$entry" || return 1
+          if ! scratch_dir_to out "$entry"; then
+            rc=1
+            break 2
+          fi
           key="$allow_links:$out"
           if [[ -z "${seen[$out]+x}" && -z "${BNV_TREE_OK[$key]+x}" ]]; then
             seen["$out"]=1
             queue+=("$out")
           fi
-        else
-          unknown_part_file_link_safe "$entry" || return 1
+        elif ! unknown_part_file_link_safe "$entry"; then
+          rc=1
+          break 2
         fi
       else
-        ! is_git_dir "$entry" || return 1
-        [[ ! -L "$entry/hooks" && ! -L "$entry/config" && ! "${entry,,}" =~ /\.(git|githooks|husky)$ ]] || return 1
-        [[ -z "$REPO_HOOKS_DIR" || ! "$entry" -ef "$REPO_HOOKS_DIR" ]] || return 1
+        if is_git_dir "$entry" ||
+          [[ -L "$entry/hooks" || -L "$entry/config" || "${entry,,}" =~ /\.(git|githooks|husky)$ ]] ||
+          [[ -n "$REPO_HOOKS_DIR" && "$entry" -ef "$REPO_HOOKS_DIR" ]]; then
+          rc=1
+          break 2
+        fi
         key="$allow_links:$entry"
         if [[ -z "${seen[$entry]+x}" && -z "${BNV_TREE_OK[$key]+x}" ]]; then
           seen["$entry"]=1
@@ -567,6 +608,10 @@ unknown_part_tree_safe() {
       fi
     done
   done
+  ((had_ng)) || shopt -u nullglob
+  ((had_dg)) || shopt -u dotglob
+  ((had_noglob)) && set -f
+  ((rc == 0)) || return 1
   for entry in "${!seen[@]}"; do
     BNV_TREE_OK["$allow_links:$entry"]=1
   done
@@ -623,7 +668,7 @@ copy_taint_set() {
 }
 
 copy_one_source_taints() {
-  local v="$1" p raw_p
+  local v="$1" p raw_p CD_PREFIX="${2:-$CD_PREFIX}"
   BNV_COPY_DEFINITE=0
   known_path_to p "$v" || return 0
   raw_p="$v"
@@ -692,10 +737,7 @@ copy_sources_taint_git() {
       if [[ "$v" != /* && "$CD_PREFIX" == "$CD_MULTI"* ]]; then
         cd_candidates_to cur
         for c in "${cur[@]}"; do
-          if [[ "$c" == *"$BNV_UNKNOWN_PART"* ]] || {
-            local CD_PREFIX="$c"
-            copy_one_source_taints "$v"
-          }; then
+          if [[ "$c" == *"$BNV_UNKNOWN_PART"* ]] || copy_one_source_taints "$v" "$c"; then
             copy_taint_set "$BNV_COPY_DEFINITE"
             return 0
           fi

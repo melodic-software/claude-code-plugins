@@ -607,7 +607,7 @@ copy_family_check() {
       fi
     fi
   done
-  [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 0)) && source_scope &&
+  [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) && "${BNV_SCRIPT:-$COMMAND}" == *'$'* ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 0)) && source_scope &&
     copy_sources_taint_git "$cmd" "${ops[@]:0:${#ops[@]}-((${#ops[@]} > 1 && ${#tdir} == 0) ? 1 : 0)}"
   return 0
 }
@@ -664,6 +664,8 @@ write_dir_target() {
     [[ -n "$d" ]] || return 0
     empty_write_check "$d"
   fi
+  ((blanket && ! JUDGING_EMPTY)) && [[ "$d" == *'$'* && "${BNV_GIT_COPIED_CMD-}" == "$COMMAND" && "${BNV_GIT_COPIED:-0}" == 1 ]] &&
+    block "hooks-dir-write" "BLOCKED: this command writes into $d after copying a git directory or unverified tree. $HOOK_INSTALL_FIX"
   if [[ "$d" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && names_hooks_or_config && source_scope; then
     write_known_dirs "$blanket" "$d" "$@"
   fi

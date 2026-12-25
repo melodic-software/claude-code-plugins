@@ -36,7 +36,7 @@ git init -q "$TEST_TMPDIR/plain_git/child"
 ln -s "$TEST_TMPDIR/plain_git" "$TEST_TMPDIR/plain_git_link"
 mkdir -p "$TEST_TMPDIR/cycle_ok/sub" "$TEST_TMPDIR/cycle_bad/sub" "$TEST_TMPDIR/filelink_ok/sub" "$TEST_TMPDIR/filelink_bad/sub" "$TEST_TMPDIR/stage"
 git init -q --bare "$TEST_TMPDIR/stage/out"
-touch "$TEST_TMPDIR/plain/file.txt"
+touch "$TEST_TMPDIR/plain/file.txt" "$TEST_TMPDIR/file.txt"
 ln -s "$TEST_TMPDIR/cycle_ok" "$TEST_TMPDIR/cycle_ok/sub/loop"
 ln -s "$TEST_TMPDIR/cycle_bad" "$TEST_TMPDIR/cycle_bad/sub/loop"
 ln -s "$REPO/.git" "$TEST_TMPDIR/cycle_bad/sub/gitlink"
@@ -131,6 +131,8 @@ D=@T@/x-$$; cd $D; tar xf a.tar -C out
 for f in *.txt; do cp "$f" dest/; done
 printf "a.txt\n" | while read f; do cp "$f" @T@/out/; done
 for i in 1 2; do rsync -a host:/srv/data/ @T@/out/; done
+cp -r "$1" build/a && cp -r static build/b
+cp -r "$SRC" @T@/a && tar xf a.tar -C @T@/other
 D=$(mktemp -d) && cd $D && for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
 D=$(mktemp -d); gh api x | while read a n; do mkdir -p "$D/$a"; unzip -q "$D/$a.zip" -d "$D/$a"; done
 mkdir -p @T@/x-$$ && git archive HEAD | tar x -C @T@/x-$$
@@ -442,6 +444,12 @@ d=@T@/out; cp @T@/plain "$d" $(echo -s); tar xf a.tar -C "$d"
 d=@T@/out; for i in 1 2; do cp -a @T@/bare/. "$d"; done
 d=@T@/new; mkdir "$d"; cp -l .git/config "$d/config"; printf '\n# changed\n' | tee -a "$d/config"
 d=@T@/new; mkdir "$d"; cp --link .git/config "$d/config"; printf '\n# changed\n' | tee -a "$d/config"
+H=$(git rev-parse --git-dir); cd "$H/hooks"; curl -O https://host/downloaded-file
+H=$(git rev-parse --git-dir); cd "$H/hooks"; cp /tmp/e/* .
+H=$(git rev-parse --git-dir); cd "$H/hooks"; echo x > out.txt
+d=@T@/new; ln -s "$PWD/.git" $d; cd $d; cp evil hooks/pre-commit
+d=@T@/new/bare; for c in @T@ @T@/plain; do cd "$c"; cp -a file.txt bare @T@/new; tar xf a.tar -C "$d"; done
+if test -f flag; then base=@T@; else base=@T@/plain; fi; cd "$base"; d=@T@/new; cp -a file.txt bare "$d"; tar xf a.tar -C "$d/bare"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
