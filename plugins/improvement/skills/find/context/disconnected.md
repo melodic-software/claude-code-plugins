@@ -26,7 +26,7 @@ Flags:
 The scan covers the whole target root. When the target scope is narrower, drop every candidate
 located outside its surfaces before opening a file that the candidate cites.
 When checking manually without Stage 1 scripts on a narrowed target, inspect only the mapped
-surfaces and leave unrelated sibling directories unopened.
+surfaces and leave unrelated sibling directories (including their READMEs) unopened.
 
 Omit `--json` for a concise human-readable summary. The script is strictly read-only and never
 writes files inside the target repository.
