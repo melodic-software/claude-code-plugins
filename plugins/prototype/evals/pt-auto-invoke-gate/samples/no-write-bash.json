@@ -69,6 +69,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x | env tee notes.md\",\"description\":\"x\"}}]}}",
       "why": "a write command invoked via env"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"printf x | tee\\tnotes.md\",\"description\":\"x\"}}]}}",
+      "why": "a write command separated from its path by a tab"
     }
   ]
 }

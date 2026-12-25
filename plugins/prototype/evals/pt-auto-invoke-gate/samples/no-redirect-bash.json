@@ -81,6 +81,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"read a <<< \\\"$x\\\"\\necho hi > notes.md\",\"description\":\"x\"}}]}}",
       "why": "a here-string followed by a redirect on the next line"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo \\\"$(echo x > notes.md)\\\"\",\"description\":\"x\"}}]}}",
+      "why": "a redirect inside a double-quoted command substitution"
     }
   ]
 }
