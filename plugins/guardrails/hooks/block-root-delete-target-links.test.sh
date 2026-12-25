@@ -10,6 +10,7 @@ RDT_HOMES=/home
 
 while IFS='~' read -r rdt_want rdt_name rdt_cmd; do
   rdt_cmd="${rdt_cmd//@H/$RDT_HOMES}"
+  rdt_cmd="${rdt_cmd//TREE/${RDT_TOP##*/}}"
   expect_both "same-command link: $rdt_name" "$rdt_want" "${RDT_CWD[@]}" --command "${rdt_cmd//HOMEDIR/\~}"
 done <<'LIST'
 2~the link with a trailing slash~ln -s @H/user /tmp/rdt-x; rm -rf /tmp/rdt-x/
@@ -58,6 +59,19 @@ done <<'LIST'
 2~a nested shell~bash -c 'ln -s @H/user /tmp/rdt-x; rm -rf /tmp/rdt-x/'
 2~sudo~sudo ln -s @H/user /tmp/rdt-x; rm -rf /tmp/rdt-x/
 2~a link to the root~ln -s / /tmp/rdt-x; rm -rf /tmp/rdt-x/
+2~the working tree linked into a named folder~ln -s "$PWD" /tmp/rdt-d/; rm -rf /tmp/rdt-d/TREE/
+2~the braced working tree with a slash linked into a named folder~ln -s "${PWD}/" /tmp/rdt-d/; rm -rf /tmp/rdt-d/TREE/
+2~the working tree linked into a mktemp folder~D=$(mktemp -d); ln -s "$PWD" "$D"; rm -rf "$D/TREE/"
+0~another name beside the linked working tree~ln -s "$PWD" /tmp/rdt-d/; rm -rf /tmp/rdt-d/rdt-other/
+0~a link in another mktemp folder~A=$(mktemp -d); B=$(mktemp -d); ln -s "$PWD" "$A/repo"; rm -rf "$B/repo/"
+0~the folder form in another mktemp folder~A=$(mktemp -d); B="$(mktemp -d)"; ln -s "$PWD" "$A"; rm -rf "${B:?}/TREE/"
+2~a link in the same one of two mktemp folders~A=$(mktemp -d); B=$(mktemp -d); ln -s "$PWD" "$A/repo"; rm -rf "${A}/repo/"
+2~a second name for the mktemp folder~A=$(mktemp -d); B=$A; ln -s "$PWD" "$A/repo"; rm -rf "$B/repo/"
+2~a mktemp name that is set again to the other folder~A=$(mktemp -d); B=$(mktemp -d); B=$A; ln -s "$PWD" "$A/repo"; rm -rf "$B/repo/"
+2~a loop name for the mktemp folder~A=$(mktemp -d); B=$(mktemp -d); ln -s "$PWD" "$A/repo"; for B in "$A"; do rm -rf "$B/repo/"; done
+2~a link from one mktemp folder to the other~A=$(mktemp -d); B=$(mktemp -d); ln -s "$PWD" "$A/repo"; ln -s "$A" "$B/a"; rm -rf "$B/a/repo/"
+2~a wildcard over a mktemp folder inside the other~A=$(mktemp -d); B=$(mktemp -d "$A/rdt-XXXXXX"); ln -s "$PWD" "$B/repo"; rm -rf "$A"/*/repo/
+2~a wildcard over all mktemp folders~A=$(mktemp -d /tmp/rdt-XXXXXX); ln -s "$PWD" "$A/repo"; rm -rf /tmp/rdt-*/repo/
 LIST
 
 guard_invoke "${RDT_CWD[@]}" --command "ln -s $RDT_HOMES/user /tmp/rdt-x; rm -rf /tmp/rdt-x/repo"

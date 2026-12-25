@@ -42,6 +42,8 @@ RDT_WT=()
 RDT_WT_GD=()
 RDT_LINKS=()
 RDT_LN_HERE=$'\001'
+RDT_LN_OWNER=$'\002'
+RDT_KNOWN_WORD=""
 RDT_LN_ABS=()
 RDT_LN_VALUES=()
 RDT_LN_KIND=""
@@ -80,6 +82,7 @@ declare -A RDT_RES=()
 declare -A RDT_WMAP=()
 declare -A RDT_TREE=()
 declare -A RDT_LN_READ=()
+declare -A RDT_LN_OWNS=()
 
 rdt_init_state() {
   rdt_depth=0
@@ -108,6 +111,8 @@ rdt_init_state() {
   RDT_P_MV=()
   RDT_MVSRC=0
   RDT_P_LINKS=()
+  RDT_P_WORD=()
+  RDT_KNOWN_WORD=""
   RDT_P_AS=()
   RDT_LN_N=0
   RDT_LW_TEXT=()
@@ -120,6 +125,7 @@ rdt_init_state() {
   RDT_LT_GROUP=()
   RDT_LT_ROLE=()
   RDT_LN_READ=()
+  RDT_LN_OWNS=()
   RDT_LS_READ=()
   RDT_LS_PATH=()
   RDT_LS_GROUP=()

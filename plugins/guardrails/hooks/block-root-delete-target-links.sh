@@ -132,9 +132,43 @@ rdt_ln_absolute() {
   for ((m = 0; m < no; m++)); do RDT_LN_ABS+=("${RDT_ORIGINS[m]}/$t"); done
 }
 
+rdt_ln_only_mktemp() {
+  local n="$1" rest="$COMMAND" head="" made='^="?\$\(mktemp[[:space:])]'
+  if [[ -z "${RDT_LN_OWNS[$n]:-}" ]]; then
+    RDT_LN_OWNS["$n"]=1
+    while [[ "$rest" == *"$n"* ]]; do
+      head+="${rest%%"$n"*}"
+      rest="${rest#*"$n"}"
+      if [[ "$head" != *[A-Za-z0-9_] && "$rest" != [A-Za-z0-9_]* && "$head" != *'$' ]] &&
+        [[ "$head" != *'${' || "$rest" == :=* || "$rest" == =* ]] && [[ ! "$rest" =~ $made ]]; then
+        RDT_LN_OWNS["$n"]=0
+        break
+      fi
+      head+="$n"
+    done
+  fi
+  ((RDT_LN_OWNS[$n]))
+}
+
+# Two mktemp folders read as one template text, so the folder's part of the path also names its variable.
+rdt_ln_own_to() {
+  local __lo_p="$3" __lo_n __lo_x __lo_re='^\$(\{([A-Za-z_][A-Za-z0-9_]*)(:?\?[^}]*)?\}|([A-Za-z_][A-Za-z0-9_]*))(/|$)'
+  local __lo_one='^(([^/]*/)*[^/]*XXX[^/]*)(/.*)?$'
+  if [[ "$2" =~ $__lo_re ]]; then
+    __lo_n="${BASH_REMATCH[2]}${BASH_REMATCH[4]}"
+    if [[ "$__lo_p" =~ $__lo_one ]]; then
+      __lo_x="${BASH_REMATCH[1]}"
+      if [[ "${__lo_x%/*}" != *XXX* || "$__lo_x" != */* ]] && rdt_ln_only_mktemp "$__lo_n"; then
+        __lo_p="$__lo_x$RDT_LN_OWNER$__lo_n${__lo_p#"$__lo_x"}"
+      fi
+    fi
+  fi
+  printf -v "$1" '%s' "$__lo_p"
+}
+
 # shellcheck disable=SC2154 # false-positive: HOOK_BIND_* belong to hook-bash-parse.sh
 rdt_ln_values() {
-  local w="$1" v
+  local w="$1" v known=""
   local -a found=("$w")
   RDT_LN_KIND=""
   if (($3)) && [[ "$TOOL_NAME" != PowerShell && "$w" == *'$'* ]]; then
@@ -150,10 +184,12 @@ rdt_ln_values() {
       mapfile -t found <<<"${RDT_LN_READ[$w]}"
       RDT_LN_KIND="${found[0]}"
       found=("${found[@]:1}")
+      known="$w"
     fi
   fi
   RDT_LN_VALUES=()
   for v in "${found[@]}"; do
+    rdt_ln_own_to v "$known" "$v"
     if [[ "$v" == *'{'* ]] && (($2 < 2 && ${#v} <= MAX_BRACE_WORD)) && rdt_brace_expand "$v"; then
       RDT_LN_VALUES+=("${RDT_BX[@]}")
     else
@@ -179,6 +215,7 @@ rdt_ln_sources() {
         RDT_LS_PATH+=("$p")
         RDT_LS_GROUP+=("$1")
         RDT_LS_GLOB+=("$RDT_PL_GLOB")
+        if rdt_is_abs "$p" && [[ "$p" != "/$RDT_LN_HERE"* ]]; then rdt_lex_to p "$p"; fi
         hook::_rstrip_slashes_to p "$p"
         p="${p##*/}"
         RDT_LS_NAME+=("${p#"$RDT_LN_HERE"}")
@@ -215,7 +252,7 @@ rdt_ln_same() {
     b="${b,,}"
   fi
   [[ "$a" != "$b" ]] || return 0
-  [[ "$a$b" == *[*?[]* ]] || return 1
+  [[ "$a$b" == *[*?["$RDT_LN_OWNER"]* ]] || return 1
   x="${a//[^\/]/}"
   y="${b//[^\/]/}"
   [[ "$x" == "$y" ]] || return 1
@@ -226,6 +263,10 @@ rdt_ln_same() {
     y="${b%%/*}"
     a="${a#*/}"
     b="${b#*/}"
+    if [[ "$x" != *"$RDT_LN_OWNER"* || "$y" != *"$RDT_LN_OWNER"* ]]; then
+      x="${x%%"$RDT_LN_OWNER"*}"
+      y="${y%%"$RDT_LN_OWNER"*}"
+    fi
     # shellcheck disable=SC2053 # false-positive: either name can be the pattern
     [[ "$x" == "$y" || "$x" == $y || "$y" == $x ]] || return 1
   done
@@ -288,7 +329,8 @@ rdt_ln_through() {
 
 # shellcheck disable=SC2034,SC2154 # false-positive: k and slash belong to rdt_ln_follow, RDT_P_AS is read by judge.sh
 rdt_ln_emit() {
-  local p="${1:-/}" q=3 norm
+  local p="${1:-/}" q=3 norm own="$RDT_LN_OWNER"
+  while [[ "$p" =~ ${own}[A-Za-z0-9_]+ ]]; do p="${p/"${BASH_REMATCH[0]}"/}"; done
   (($2)) && q=4
   if [[ "$p" == "/$RDT_LN_HERE"* ]]; then
     p="${p#"/$RDT_LN_HERE"}"
@@ -306,6 +348,7 @@ rdt_ln_emit() {
   RDT_P_WT+=("${RDT_P_WT[k]}")
   RDT_P_MV+=("${RDT_P_MV[k]}")
   RDT_P_LINKS+=(0)
+  RDT_P_WORD+=("")
   RDT_P_AS[${#RDT_P_TEXT[@]} - 1]="${RDT_P_TEXT[k]}"
   ((${#RDT_P_TEXT[@]} <= MAX_TARGETS)) || rdt_block "too-many-targets"
 }
@@ -328,6 +371,7 @@ rdt_ln_follow() {
     ((again || RDT_P_SUB[k])) && groups=$RDT_LN_N
     ((groups)) || continue
     p="${RDT_P_TEXT[k]//\\//}"
+    rdt_ln_own_to p "${RDT_P_WORD[k]}" "$p"
     slash=0
     [[ "$p" == */ || "$p" == */. ]] && slash=1
     rdt_ln_absolute "$p" "${RDT_P_Q[k]}" "$no"

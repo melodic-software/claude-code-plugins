@@ -29,6 +29,9 @@ delete that goes through such a link is judged once more as the path behind the 
   when the wildcard matches the name of the link.
 - **Allowed:** `rm -rf /tmp/x`, which removes only the link, and a delete of the folder that holds the link.
 - **The folder form:** `ln -s a /tmp/x` makes `/tmp/x/a` when `/tmp/x` is a folder, so both paths count as links.
+  `ln -s "$PWD" /tmp/x/` makes a link with the name of the working directory.
+- **Two `mktemp` folders:** a link in `"$A"` does not count for a delete in `"$B"` when the command sets each
+  name only with `$(mktemp ...)`. After `B=$A`, a loop over the name or a `read`, it counts for both.
 - **Order:** a link counts only for a delete after it. In a command with a loop, a function or a trap,
   every link counts for every delete.
 - **Not read:** a link that another program makes (`cp -s`, `mklink`, `New-Item`, a script), and a link

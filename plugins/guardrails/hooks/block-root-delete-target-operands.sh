@@ -277,7 +277,8 @@ rdt_is_source_word() {
   return 1
 }
 
-rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || compgen -G "$1" >/dev/null; }
+# compgen -G reports a name with no wildcard and a trailing slash as a match, also when nothing is there.
+rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || { [[ "$1" == *[*?[\\]* ]] && compgen -G "$1" >/dev/null; }; }
 
 rdt_known_paths() {
   RDT_BX=("$1")
@@ -286,10 +287,11 @@ rdt_known_paths() {
 
 # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
 rdt_check_known() {
-  local word="${3:-}$1" v x
+  local word="${3:-}$1" v x RDT_KNOWN_WORD=""
   local -a known=() failed=()
   [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) || return 1
   rdt_is_source_word "$word" || return 1
+  [[ -n "${3:-}" ]] || RDT_KNOWN_WORD="$word"
   if ! hook::bash_binding "$word" "$COMMAND"; then
     [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
     [[ "$HOOK_BIND_KIND" == risky ]] && ((${2:-0} == 2)) || return 1
@@ -367,6 +369,7 @@ rdt_check_reading() {
     RDT_P_WT+=("$RDT_WTRM")
     RDT_P_MV+=("$RDT_MVSRC")
     RDT_P_LINKS+=("$RDT_LN_N")
+    RDT_P_WORD+=("$RDT_KNOWN_WORD")
     # shellcheck disable=SC2034 # false-positive: RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
     ((RDT_PS_BASHC)) || RDT_P_PSDOT=1
   fi
