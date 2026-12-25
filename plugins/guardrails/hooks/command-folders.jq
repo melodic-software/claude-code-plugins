@@ -187,6 +187,8 @@ def git_effect($g; $c):
           .now as $n2 | ([$c.Redirs[]? | select(file_write_redir) | .Word | paths($n2) // ["*"] | .[]]) as $wp
           | change(drop_writes | .wrote = union(.wrote; $wp))
         else . end
+    elif ($g.sub | IN("diff", "diff-files", "diff-index", "diff-tree", "log", "show", "range-diff", "whatchanged")) and any($a[:([$a[] | text] | index("--")) // ($a | length)][]; text | test("^--output($|=)")) then
+      change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
     elif $g.sub == "diff" and any($c.Redirs[]?; file_write_redir) then
       .now as $n2 | ([$c.Redirs[]? | select(file_write_redir) | .Word | paths($n2) // ["*"] | .[]]) as $wp
       | change(drop_writes | .wrote = union(.wrote; $wp))
@@ -204,6 +206,16 @@ def git_effect($g; $c):
         else (if $verb == "init" then change(.made = union(.made; $to) | .moves += [{by: "init", from: null, to: $to}]) else . end)
           | .no = .now | .ok = (.now | .repos = union(.repos; $to) | .made = union(.made; $to)) | meet end
     elif $g.sub == "config" and any($a[]; text | test("worktree|bare|diff\\.|^[^-].*\u0001|\\$\\{"; "i")) then change(.env = union(.env; ["?"]))
+    elif ($g.sub | IN("diff", "diff-files", "diff-index", "diff-tree", "log", "show", "range-diff", "whatchanged")) and any($a[:([$a[] | text] | index("--")) // ($a | length)][]; static | not) then
+      change(drop_writes)
+    elif $g.sub == "archive" and any($a[:([$a[] | text] | index("--")) // ($a | length)][]; (static | not) or (text | test("^(--o|-[^-]*o)"))) then
+      change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
+    elif $g.sub == "bundle" and (($a[0] // {} | static and (text | IN("verify", "list-heads"))) | not) then
+      change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
+    elif $g.sub == "format-patch" and ((($a | has_option("--stdout"; "")) and all($a[]; static and (text | test("^(-[^-]*o|--output)") | not))) | not) then
+      change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
+    elif $g.sub == "config" and any($a[:([$a[] | text] | index("--")) // ($a | length)][]; text | test("^(-[^-]*f|--fil(e)?($|=))")) then
+      change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
     elif $g.sub | reads_only then .
     else note_index end;
 
@@ -306,7 +318,16 @@ def run($c; $a):
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
       if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(drop_writes | .wrote = union(.wrote; ["*"]) | .index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) end
     elif ($w[0] | static) then
-      if $name | IN("echo", "printf", "true", "false", ":", "test", "[", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "sort", "uniq", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "stat") then .
+      if $name | IN("echo", "true", "false", ":", "test", "[", "pwd", "ls", "cat", "head", "tail", "wc", "grep", "cut", "tr", "date", "basename", "dirname", "realpath", "readlink", "stat") then .
+      elif $name == "printf" then
+        if ($r | length) == 0 or (($r[0] | static) and ($r[0] | text | . == "--" or (startswith("-") | not))) then .
+        else change(drop_writes | .env = union(.env; ["?"])) end
+      elif $name == "sort" then
+        if all($r[:([$r[] | text] | index("--")) // ($r | length)][]; static and (text | test("^(--(o|co)|-[^-]*o)") | not)) then .
+        else change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) end
+      elif $name == "uniq" then
+        if all($r[]; static) and ($r | operands | length) <= 1 then .
+        else change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) end
       elif $name | IN("tee", "dd", "truncate", "touch", "patch", "tar", "unzip", "gunzip", "bunzip2", "unxz", "zstd", "curl", "wget", "sed", "gsed", "awk", "gawk", "mawk", "nawk", "perl", "ruby", "python", "python3", "bash", "sh", "zsh", "dash", "ksh") then change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true)
       else change(drop_writes | .fetched = true) end
     elif $name == "\u0001" then if $w[0] | text | contains("/") then change(drop_writes | .wrote = union(.wrote; ["*"]) | .fetched = true) else change(drop_writes | .wrote = union(.wrote; ["*"]) | .index = ["*"] | .ign_index = ["*"] | .fetched = true) end

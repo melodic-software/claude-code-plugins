@@ -138,6 +138,11 @@ refused clean 'cp @R/plain/p f && rm @R/plain/p && git reset --hard'
 refused clean 'rsync @R/plain/p f && git reset --hard'
 refused clean 'tee f </dev/null && git reset --hard'
 refused clean 'dd if=/dev/null of=f && git reset --hard'
+refused clean 'sort -o f /dev/null && git reset --hard'
+refused clean 'uniq /dev/null f && git reset --hard'
+refused clean 'git format-patch -1 && git clean -fd'
+refused clean 'git diff --output=f HEAD > @T/log && git reset --hard'
+refused clean 'printf -v GIT_DIR @R/dirty && git reset --hard'
 refused clean 'bash -c "echo x > f" && git reset --hard'
 passes clean 'cp f @T/backup && git reset -q --hard'
 passes clean 'echo new-work > f && git add -A && git commit -q -m save && git reset -q --hard'
@@ -180,6 +185,17 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A && git diff --cached --binary > @T/p.patch && dd if=/dev/null of=@T/p.patch && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && bash -c "rm @T/p.patch" && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/p.patch && sed -i.bak "d" @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && sort -o @T/p.patch /dev/null && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && sort --output=@T/p.patch /dev/null && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && sort /dev/null -uo @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && opt=-o && sort "$opt" @T/p.patch /dev/null && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && uniq /dev/null @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && uniq - @T/p.patch && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && git diff --output=@T/p.patch HEAD && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && git archive -o @T/p.patch HEAD && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && git bundle create @T/p.patch HEAD && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && git config -f @T/p.patch user.name x && git reset --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && git format-patch -o @T -1 && git reset --hard' \
   'git add -A && git diff --cached --binary > @T/link.patch && git reset --hard && git clean -fd' \
   'ln -s @R/dirty/p.patch @T/newlink.patch && git add -A && git diff --cached --binary > @T/newlink.patch && git reset --hard' \
   'cd docs && git add -A && git diff --cached --binary > ../saved.patch && git reset --hard && git clean -fd ..' \
@@ -212,6 +228,7 @@ for c in 'cd @T/x && git reset -q --hard' 'cd @T/x && git checkout -q . && git c
   'D=$(mktemp -d) && git clone -q . "$D/r" && cd "$D/r" && git reset -q --hard' 'cd @T/x && git -C @R/clean reset --hard' \
   'git stash -q -u && git reset -q --hard main && git stash pop' 'git stash -q -u && git reset -q --hard' '(git stash -q -u || exit 1) && git reset -q --hard' 'git add -A && git commit -q -m x && git reset -q --hard main' \
   'git add -A && T=$(git write-tree) && git reset -q --hard && git read-tree "$T"' 'git add -A && git diff --cached --binary > @T/p.patch && git reset -q --hard' \
+  'git add -A && git diff --cached --binary > @T/p.patch && sort -u /dev/null && uniq -u /dev/null && printf "ok\n" && git reset -q --hard' \
   'git clean -nfd' 'git restore f' 'git checkout -- f' 'rm -f f; git checkout -- f' 'git reset --soft HEAD~1'; do
   passes dirty "$c"
 done
