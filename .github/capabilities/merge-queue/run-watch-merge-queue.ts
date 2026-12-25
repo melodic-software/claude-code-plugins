@@ -28,10 +28,7 @@ import type {
   WatchdogHealthInput,
 } from "./evaluate-queue-health.ts";
 import { evaluateWatchdogFindings } from "./evaluate-queue-health.ts";
-import type {
-  MergeQueueSnapshotReader,
-  PullRequestQueueRecord,
-} from "./github-queue-reader.ts";
+import type { MergeQueueSnapshotReader, PullRequestQueueRecord } from "./github-queue-reader.ts";
 import { createGitHubQueueReader, isForeignPullRequest } from "./github-queue-reader.ts";
 import type { EscalatePrResult, PrEscalationPort } from "./pr-escalation-publisher.ts";
 import { createPrEscalationPublisher } from "./pr-escalation-publisher.ts";
@@ -59,7 +56,9 @@ export interface WatchMergeQueueCliDeps {
   readonly config?: PipelineMergeQueueConfig | undefined;
   readonly now?: (() => Date) | undefined;
   readonly oldestFragment?: UnconsumedFragmentHealth | null | undefined;
-  readonly readFileCommitTimestamp?: ((repoRoot: string, relativePath: string) => string | null) | undefined;
+  readonly readFileCommitTimestamp?:
+    | ((repoRoot: string, relativePath: string) => string | null)
+    | undefined;
   readonly writeStdout?: ((text: string) => void) | undefined;
 }
 
@@ -124,8 +123,11 @@ function listActionableFragmentCandidates(changesDir: string): readonly {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name)
     .sort();
-  const candidates: { readonly subdir: string; readonly file: string; readonly fullPath: string }[] =
-    [];
+  const candidates: {
+    readonly subdir: string;
+    readonly file: string;
+    readonly fullPath: string;
+  }[] = [];
   for (const subdir of subdirs) {
     const subdirPath = path.join(changesDir, subdir);
     const files = readdirSync(subdirPath, { withFileTypes: true })
@@ -156,7 +158,10 @@ function readActionableFragmentCandidate(
 
 export function findOldestActionableFragment(
   repoRoot: string,
-  readTimestamp: (repoRoot: string, relativePath: string) => string | null = defaultReadFileCommitTimestamp,
+  readTimestamp: (
+    repoRoot: string,
+    relativePath: string,
+  ) => string | null = defaultReadFileCommitTimestamp,
 ): UnconsumedFragmentHealth | null {
   const changesDir = path.join(repoRoot, ".changes");
   if (!existsSync(changesDir)) {
@@ -350,10 +355,7 @@ async function fetchOpenPullRequestsForWatchdog(
     return listedPrs;
   }
   const seenNumbers = new Set(listedPrs.map((pr) => pr.number));
-  return Object.freeze([
-    ...listedPrs,
-    ...releasePrs.filter((pr) => !seenNumbers.has(pr.number)),
-  ]);
+  return Object.freeze([...listedPrs, ...releasePrs.filter((pr) => !seenNumbers.has(pr.number))]);
 }
 
 interface WatchdogPublishContext {

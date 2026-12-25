@@ -21,13 +21,17 @@ import { makeCleanEnv, snapshotTree } from "./stage1-test-helpers.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./hotspots.mjs", import.meta.url));
 const BASE_ENV = { ...makeCleanEnv(), GIT_CONFIG_GLOBAL: "/dev/null", GIT_CONFIG_NOSYSTEM: "1" };
-const DEEP_SOURCE = "function f() {\n    if (1) {\n        if (2) {\n            work();\n        }\n    }\n}\n";
+const DEEP_SOURCE =
+  "function f() {\n    if (1) {\n        if (2) {\n            work();\n        }\n    }\n}\n";
 
 function makeSandbox() {
   const work = mkdtempSync(join(tmpdir(), "hotspots-test-"));
   const env = { ...BASE_ENV, GIT_CEILING_DIRECTORIES: work };
   const git = (repo, args, extra = {}) => {
-    const res = spawnSync("git", ["-C", repo, ...args], { encoding: "utf8", env: { ...env, ...extra } });
+    const res = spawnSync("git", ["-C", repo, ...args], {
+      encoding: "utf8",
+      env: { ...env, ...extra },
+    });
     assert.equal(res.status, 0, `git ${args.join(" ")} failed: ${res.stderr}`);
     return res.stdout;
   };
@@ -38,7 +42,10 @@ function makeSandbox() {
     return repo;
   };
   let seq = 0;
-  const commit = (repo, { author = "Alice Dev", email = "alice@example.com", date, files = {}, remove = [] }) => {
+  const commit = (
+    repo,
+    { author = "Alice Dev", email = "alice@example.com", date, files = {}, remove = [] },
+  ) => {
     for (const [rel, content] of Object.entries(files)) {
       const full = join(repo, rel);
       mkdirSync(dirname(full), { recursive: true });
@@ -149,7 +156,18 @@ test("validateWindow and parseArgs reject malformed windows and unknown flags", 
   for (const good of ["90 days ago", "2026-08-01", "2 weeks ago", "2026-08-01T00:00:00+00:00"]) {
     assert.equal(validateWindow(good), true, good);
   }
-  for (const bad of ["", "   ", "-1 days ago", "--exec=id", "90 days; rm -rf /", "90$(id)", "90`id`", "90'days", "90|cat", "90\ndays"]) {
+  for (const bad of [
+    "",
+    "   ",
+    "-1 days ago",
+    "--exec=id",
+    "90 days; rm -rf /",
+    "90$(id)",
+    "90`id`",
+    "90'days",
+    "90|cat",
+    "90\ndays",
+  ]) {
     assert.equal(validateWindow(bad), false, JSON.stringify(bad));
     assert.throws(() => parseArgs(["--since", bad]), /malformed/);
   }
@@ -159,8 +177,14 @@ test("validateWindow and parseArgs reject malformed windows and unknown flags", 
   assert.throws(() => parseArgs(["--top", "0"]), /positive integer/);
 
   const now = Date.parse("2026-11-28T12:00:00Z");
-  assert.equal(parseWindowCutoff("90 days ago", now), Math.floor(Date.parse("2026-08-30T12:00:00Z") / 1000));
-  assert.equal(parseWindowCutoff("2026-08-01", now), Math.floor(Date.parse("2026-08-01T00:00:00Z") / 1000));
+  assert.equal(
+    parseWindowCutoff("90 days ago", now),
+    Math.floor(Date.parse("2026-08-30T12:00:00Z") / 1000),
+  );
+  assert.equal(
+    parseWindowCutoff("2026-08-01", now),
+    Math.floor(Date.parse("2026-08-01T00:00:00Z") / 1000),
+  );
 });
 
 test("shallow clone gate stops and emits structured gap without computing churn", () => {
@@ -174,10 +198,14 @@ test("shallow clone gate stops and emits structured gap without computing churn"
       });
     }
     const shallow = join(sb.work, "shallow");
-    const clone = spawnSync("git", ["clone", "--quiet", "--depth", "1", `file://${upstream}`, shallow], {
-      encoding: "utf8",
-      env: BASE_ENV,
-    });
+    const clone = spawnSync(
+      "git",
+      ["clone", "--quiet", "--depth", "1", `file://${upstream}`, shallow],
+      {
+        encoding: "utf8",
+        env: BASE_ENV,
+      },
+    );
     assert.equal(clone.status, 0, clone.stderr);
 
     const report = sb.runJson(shallow, ["--no-config"]);
@@ -186,7 +214,10 @@ test("shallow clone gate stops and emits structured gap without computing churn"
     assert.equal(report.median_churn, null);
     assert.equal(report.median_indent, null);
     assert.deepEqual(report.hotspots, []);
-    assert.ok(report.gaps.some((g) => /shallow clone/i.test(g)), JSON.stringify(report.gaps));
+    assert.ok(
+      report.gaps.some((g) => /shallow clone/i.test(g)),
+      JSON.stringify(report.gaps),
+    );
   } finally {
     sb.cleanup();
   }
@@ -201,7 +232,10 @@ test("window clamping shrinks to actual history span when repo is younger than -
     assert.equal(tinyReport.window_clamped, true);
     assert.equal(tinyReport.shallow, false);
     assert.deepEqual(tinyReport.hotspots, []);
-    assert.ok(tinyReport.gaps.some((g) => /too short/i.test(g)), JSON.stringify(tinyReport.gaps));
+    assert.ok(
+      tinyReport.gaps.some((g) => /too short/i.test(g)),
+      JSON.stringify(tinyReport.gaps),
+    );
 
     const young = sb.initRepo("young");
     for (let i = 0; i < 6; i += 1) {
@@ -219,7 +253,10 @@ test("window clamping shrinks to actual history span when repo is younger than -
     assert.equal(clamped.status, "ok");
     assert.equal(clamped.window_clamped, true);
     assert.match(clamped.window, /^\d+d$/);
-    assert.ok(clamped.gaps.some((g) => /window clamped/i.test(g)), JSON.stringify(clamped.gaps));
+    assert.ok(
+      clamped.gaps.some((g) => /window clamped/i.test(g)),
+      JSON.stringify(clamped.gaps),
+    );
     assert.equal(clamped.hotspots.length, 1);
     assert.equal(clamped.hotspots[0].path, "src/hot.js");
   } finally {
@@ -245,10 +282,28 @@ test("bot-author exclusion filters bots on %an, keeps human noreply emails, and 
         files: { "src/core.js": `${DEEP_SOURCE}// ${i}\n` },
       });
     }
-    sb.commit(repo, { author: "Human Dev", date: isoDaysAgo(20), files: { "src/small1.js": "const a = 1;\n" } });
-    sb.commit(repo, { author: "Human Dev", date: isoDaysAgo(19), files: { "src/small2.js": "const b = 2;\n" } });
-    sb.commit(repo, { author: "Human Dev", date: isoDaysAgo(18), files: { "src/small3.js": "const c = 3;\n" } });
-    for (const bot of ["release-helper[bot]", "dependabot", "renovate", "github-actions", "noreply"]) {
+    sb.commit(repo, {
+      author: "Human Dev",
+      date: isoDaysAgo(20),
+      files: { "src/small1.js": "const a = 1;\n" },
+    });
+    sb.commit(repo, {
+      author: "Human Dev",
+      date: isoDaysAgo(19),
+      files: { "src/small2.js": "const b = 2;\n" },
+    });
+    sb.commit(repo, {
+      author: "Human Dev",
+      date: isoDaysAgo(18),
+      files: { "src/small3.js": "const c = 3;\n" },
+    });
+    for (const bot of [
+      "release-helper[bot]",
+      "dependabot",
+      "renovate",
+      "github-actions",
+      "noreply",
+    ]) {
       for (let i = 0; i < 5; i += 1) {
         sb.commit(repo, {
           author: bot,
@@ -270,14 +325,23 @@ test("bot-author exclusion filters bots on %an, keeps human noreply emails, and 
     assert.equal(def.status, "ok");
     assert.equal(def.commits_excluded_author, 25);
     assert.ok(!def.rows.some((r) => r.path === "src/bot-noisy.js"), "default bot authors excluded");
-    assert.ok(def.hotspots.some((r) => r.path === "src/core.js"), "human with @users.noreply.github.com email is kept");
+    assert.ok(
+      def.hotspots.some((r) => r.path === "src/core.js"),
+      "human with @users.noreply.github.com email is kept",
+    );
 
     const custom = sb.runJson(repo, ["--no-config", "--exclude-author", "^Sync Daemon$"]);
-    assert.ok(!custom.rows.some((r) => r.path === "src/sync.js"), "--exclude-author excludes custom author");
+    assert.ok(
+      !custom.rows.some((r) => r.path === "src/sync.js"),
+      "--exclude-author excludes custom author",
+    );
 
     const all = sb.runJson(repo, ["--no-config", "--all-authors"]);
     assert.equal(all.commits_excluded_author, 0);
-    assert.ok(all.rows.some((r) => r.path === "src/bot-noisy.js" && r.commits === 25), "--all-authors keeps bot commits");
+    assert.ok(
+      all.rows.some((r) => r.path === "src/bot-noisy.js" && r.commits === 25),
+      "--all-authors keeps bot commits",
+    );
   } finally {
     sb.cleanup();
   }
@@ -290,23 +354,24 @@ test(".gitattributes exclusions (linguist-generated, linguist-vendored, export-i
     sb.commit(repo, {
       date: isoDaysAgo(120),
       files: {
-        ".gitattributes": [
-          "gen/** linguist-generated",
-          "vendor/** linguist-vendored=true",
-          "dist/** export-ignore",
-          "gen/keep.js -linguist-generated",
-        ].join("\n") + "\n",
-        "AGENTS.md": "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conv`.\n<!-- END GENERATED: convention-home -->\n",
-        "team/conv/improvement.yaml": [
-          'churn_window: "60 days ago"',
-          "churn_exclude:",
-          '  - "(^|/)team-skip/"',
-          "churn_exclude_defaults: true",
-        ].join("\n") + "\n",
-        "team/conv/improvement.local.yaml": [
-          "churn_exclude:",
-          '  - "(^|/)local-skip/"',
-        ].join("\n") + "\n",
+        ".gitattributes":
+          [
+            "gen/** linguist-generated",
+            "vendor/** linguist-vendored=true",
+            "dist/** export-ignore",
+            "gen/keep.js -linguist-generated",
+          ].join("\n") + "\n",
+        "AGENTS.md":
+          "<!-- BEGIN GENERATED: convention-home -->\nTeam conventions live in `team/conv`.\n<!-- END GENERATED: convention-home -->\n",
+        "team/conv/improvement.yaml":
+          [
+            'churn_window: "60 days ago"',
+            "churn_exclude:",
+            '  - "(^|/)team-skip/"',
+            "churn_exclude_defaults: true",
+          ].join("\n") + "\n",
+        "team/conv/improvement.local.yaml":
+          ["churn_exclude:", '  - "(^|/)local-skip/"'].join("\n") + "\n",
       },
     });
     assert.equal(resolveConventionHome(repo), "team/conv");
@@ -329,7 +394,14 @@ test(".gitattributes exclusions (linguist-generated, linguist-vendored, export-i
     }
     sb.commit(repo, { date: isoDaysAgo(12), files: { "src/deleted.js": DEEP_SOURCE } });
     sb.commit(repo, { date: isoDaysAgo(11), remove: ["src/deleted.js"] });
-    sb.commit(repo, { date: isoDaysAgo(5), files: { "src/low1.js": "const a = 1;\n", "src/low2.js": "const b = 2;\n", "src/low3.js": "const c = 3;\n" } });
+    sb.commit(repo, {
+      date: isoDaysAgo(5),
+      files: {
+        "src/low1.js": "const a = 1;\n",
+        "src/low2.js": "const b = 2;\n",
+        "src/low3.js": "const c = 3;\n",
+      },
+    });
 
     const statusBefore = sb.git(repo, ["status", "--porcelain=v1"]);
     const gitTreeBefore = snapshotTree(join(repo, ".git"));
@@ -346,21 +418,43 @@ test(".gitattributes exclusions (linguist-generated, linguist-vendored, export-i
     const paths = new Set(report.rows.map((r) => r.path));
     assert.ok(paths.has("src/real.js"), "real code survives");
     assert.ok(paths.has("gen/keep.js"), "negated -linguist-generated survives");
-    for (const excluded of ["gen/auto.js", "vendor/lib.js", "dist/bundle.js", "team-skip/a.js", "local-skip/b.js", "cli-skip/c.js", "src/deleted.js", "bin/img.dat"]) {
+    for (const excluded of [
+      "gen/auto.js",
+      "vendor/lib.js",
+      "dist/bundle.js",
+      "team-skip/a.js",
+      "local-skip/b.js",
+      "cli-skip/c.js",
+      "src/deleted.js",
+      "bin/img.dat",
+    ]) {
       assert.ok(!paths.has(excluded), `${excluded} must be excluded`);
     }
     assert.equal(report.excluded_by_gitattributes, 3);
     assert.equal(report.binary_skipped, 1);
 
-    writeFileSync(join(repo, "team/conv/improvement.local.yaml"), "churn_exclude_defaults: false\n");
+    writeFileSync(
+      join(repo, "team/conv/improvement.local.yaml"),
+      "churn_exclude_defaults: false\n",
+    );
     const noDefaults = sb.runJson(repo);
     assert.equal(noDefaults.excluded_by_gitattributes, 0);
-    assert.ok(noDefaults.rows.some((r) => r.path === "gen/auto.js"), "churn_exclude_defaults: false disables .gitattributes exclusions");
+    assert.ok(
+      noDefaults.rows.some((r) => r.path === "gen/auto.js"),
+      "churn_exclude_defaults: false disables .gitattributes exclusions",
+    );
 
     writeFileSync(join(repo, "team/conv/improvement.local.yaml"), 'churn_window: "90; rm -rf /"\n');
     const badCfg = sb.runJson(repo);
-    assert.equal(badCfg.window, "60 days ago", "malformed local churn_window falls back to team layer");
-    assert.ok(badCfg.gaps.some((g) => /config --/.test(g)), JSON.stringify(badCfg.gaps));
+    assert.equal(
+      badCfg.window,
+      "60 days ago",
+      "malformed local churn_window falls back to team layer",
+    );
+    assert.ok(
+      badCfg.gaps.some((g) => /config --/.test(g)),
+      JSON.stringify(badCfg.gaps),
+    );
   } finally {
     sb.cleanup();
   }
@@ -377,12 +471,21 @@ test("empty repo, missing .gitattributes gap, non-JSON text mode, and error exit
     const noAttr = sb.initRepo("no-attr");
     sb.commit(noAttr, { date: isoDaysAgo(100), files: { "a.js": "const a = 1;\n" } });
     for (let i = 0; i < 4; i += 1) {
-      sb.commit(noAttr, { date: isoDaysAgo(10 - i), files: { "hot.js": `function h() {\n    if (x) {\n        y(${i});\n    }\n}\n` } });
+      sb.commit(noAttr, {
+        date: isoDaysAgo(10 - i),
+        files: { "hot.js": `function h() {\n    if (x) {\n        y(${i});\n    }\n}\n` },
+      });
     }
-    sb.commit(noAttr, { date: isoDaysAgo(3), files: { "b.js": "const b = 1;\n", "c.js": "const c = 1;\n" } });
+    sb.commit(noAttr, {
+      date: isoDaysAgo(3),
+      files: { "b.js": "const b = 1;\n", "c.js": "const c = 1;\n" },
+    });
     const noAttrReport = sb.runJson(noAttr, ["--no-config"]);
     assert.equal(noAttrReport.status, "ok");
-    assert.ok(noAttrReport.gaps.some((g) => /no mechanical files resolved/i.test(g)), JSON.stringify(noAttrReport.gaps));
+    assert.ok(
+      noAttrReport.gaps.some((g) => /no mechanical files resolved/i.test(g)),
+      JSON.stringify(noAttrReport.gaps),
+    );
 
     const textRun = sb.runCli(["--repo", noAttr, "--no-config"]);
     assert.equal(textRun.status, 0);
@@ -395,7 +498,10 @@ test("empty repo, missing .gitattributes gap, non-JSON text mode, and error exit
 
     const link = join(sb.work, "hotspots-link.mjs");
     symlinkSync(SCRIPT, link);
-    const linkRun = spawnSync(process.execPath, [link, "--help"], { encoding: "utf8", env: BASE_ENV });
+    const linkRun = spawnSync(process.execPath, [link, "--help"], {
+      encoding: "utf8",
+      env: BASE_ENV,
+    });
     assert.equal(linkRun.status, 0);
     assert.match(linkRun.stdout, /Usage: node hotspots\.mjs/);
 
@@ -423,7 +529,10 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
       const rep = sb.runJson(tiny, ["--no-config", "--since", win]);
       assert.equal(rep.status, "gap", win);
       assert.equal(rep.window_clamped, true, win);
-      assert.ok(rep.gaps.some((g) => /too short/i.test(g)), `${win}: ${JSON.stringify(rep.gaps)}`);
+      assert.ok(
+        rep.gaps.some((g) => /too short/i.test(g)),
+        `${win}: ${JSON.stringify(rep.gaps)}`,
+      );
     }
 
     const repo = sb.initRepo("ere-and-usercfg");
@@ -451,12 +560,20 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
       JSON.stringify({
         churn_window: "45 days ago",
         churn_exclude_defaults: false,
-        churn_exclude: ["(^|/)user-skip/", "generated[[:digit:]]+\\.txt$", "(^|/)[[:alnum:]_-]+\\.lock$"],
+        churn_exclude: [
+          "(^|/)user-skip/",
+          "generated[[:digit:]]+\\.txt$",
+          "(^|/)[[:alnum:]_-]+\\.lock$",
+        ],
       }),
     ]);
     assert.equal(ereRes.status, "ok");
     assert.equal(ereRes.window, "45 days ago");
-    assert.equal(ereRes.excluded_by_gitattributes, 0, "userConfig churn_exclude_defaults: false disables .gitattributes");
+    assert.equal(
+      ereRes.excluded_by_gitattributes,
+      0,
+      "userConfig churn_exclude_defaults: false disables .gitattributes",
+    );
     const erePaths = new Set(ereRes.rows.map((r) => r.path));
     assert.ok(erePaths.has("gen/auto.js"), "gen/auto.js kept when userConfig disables defaults");
     assert.ok(!erePaths.has("generated123.txt"), "POSIX [:digit:] ERE excludes generated123.txt");
@@ -477,15 +594,26 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
       }),
     ]);
     assert.equal(teamWins.window, "60 days ago", "team YAML churn_window overrides userConfig");
-    assert.equal(teamWins.excluded_by_gitattributes, 1, "team YAML churn_exclude_defaults: true overrides userConfig");
-    assert.ok(!teamWins.rows.some((r) => r.path === "user-skip/u.js"), "userConfig churn_exclude still unioned with team YAML");
-    assert.ok(!teamWins.rows.some((r) => r.path === "gen/auto.js"), "team YAML re-enables .gitattributes exclusion");
+    assert.equal(
+      teamWins.excluded_by_gitattributes,
+      1,
+      "team YAML churn_exclude_defaults: true overrides userConfig",
+    );
+    assert.ok(
+      !teamWins.rows.some((r) => r.path === "user-skip/u.js"),
+      "userConfig churn_exclude still unioned with team YAML",
+    );
+    assert.ok(
+      !teamWins.rows.some((r) => r.path === "gen/auto.js"),
+      "team YAML re-enables .gitattributes exclusion",
+    );
 
     const badHome = sb.initRepo("bad-home");
     sb.commit(badHome, {
       date: isoDaysAgo(10),
       files: {
-        "AGENTS.md": "<!-- BEGIN GENERATED: convention-home -->\nSee `.git`.\n<!-- END GENERATED: convention-home -->\n",
+        "AGENTS.md":
+          "<!-- BEGIN GENERATED: convention-home -->\nSee `.git`.\n<!-- END GENERATED: convention-home -->\n",
       },
     });
     assert.equal(resolveConventionHome(badHome), null, "shared resolver rejects .git segment");
@@ -494,7 +622,9 @@ test("history-depth gate applies to all git approxidate window formats, POSIX ER
   }
 });
 
-test("a quoted path with an emoji keeps its name in the ranking", { skip: process.platform === "win32" }, () => {
+test("a quoted path with an emoji keeps its name in the ranking", {
+  skip: process.platform === "win32",
+}, () => {
   const sb = makeSandbox();
   try {
     const repo = sb.initRepo("emoji");
@@ -502,7 +632,10 @@ test("a quoted path with an emoji keeps its name in the ranking", { skip: proces
     sb.commit(repo, { date: isoDaysAgo(3), files: { [name]: "const a = 1;\n" } });
     assert.deepEqual(sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows, []);
     sb.commit(repo, { files: { [name]: "const a = 2;\n" } });
-    assert.deepEqual(sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows.map((r) => r.path), [name]);
+    assert.deepEqual(
+      sb.runJson(repo, ["--no-config", "--since", "1 day ago"]).rows.map((r) => r.path),
+      [name],
+    );
   } finally {
     sb.cleanup();
   }

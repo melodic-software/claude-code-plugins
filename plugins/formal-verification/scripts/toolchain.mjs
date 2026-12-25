@@ -1,14 +1,24 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { droppedLine, isMain, resolveSettings } from "./settings.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
-const USAGE = "usage: toolchain.mjs <check|check-jar|resolve|install model-checker|install renderer> [--data-dir D] [--jar F] [--java F] [--runtime F] [--project-dir P]";
+const USAGE =
+  "usage: toolchain.mjs <check|check-jar|resolve|install model-checker|install renderer> [--data-dir D] [--jar F] [--java F] [--runtime F] [--project-dir P]";
 
 export const RELEASES = JSON.parse(readFileSync(join(here, "..", "releases.json"), "utf8"));
 export const MAX_DOWNLOAD_BYTES = 100 * 1024 * 1024;
@@ -38,9 +48,12 @@ export function settings(projectDir) {
 export function release(kind, s, releases = RELEASES) {
   const renderer = kind === "renderer" ? s.renderer : null;
   const { version } = renderer ?? s.model_checker;
-  if (!VERSION.test(version)) throw new Error(`${kind} version ${JSON.stringify(version)} is not a version.`);
+  if (!VERSION.test(version))
+    throw new Error(`${kind} version ${JSON.stringify(version)} is not a version.`);
   if (renderer && !PACKAGE.test(renderer.package))
-    throw new Error(`renderer package ${JSON.stringify(renderer.package)} is not an npm package name.`);
+    throw new Error(
+      `renderer package ${JSON.stringify(renderer.package)} is not an npm package name.`,
+    );
   const key = renderer ? `${renderer.package}@${version}` : version;
   const table = releases[renderer ? "renderer" : "model_checker"] ?? {};
   const entry = Object.hasOwn(table, key) ? table[key] : undefined;
@@ -58,11 +71,14 @@ export function within(base, target) {
   return target;
 }
 
-export const jarPath = (dataDir, version) => within(dataDir, join(dataDir, "toolchain", `tla2tools-${version}.jar`));
-export const rendererDir = (dataDir, pkg, version) => within(dataDir, join(dataDir, "renderer", `${pkg}-${version}`));
+export const jarPath = (dataDir, version) =>
+  within(dataDir, join(dataDir, "toolchain", `tla2tools-${version}.jar`));
+export const rendererDir = (dataDir, pkg, version) =>
+  within(dataDir, join(dataDir, "renderer", `${pkg}-${version}`));
 
 const sha256 = (file) => createHash("sha256").update(readFileSync(file)).digest("hex");
-const sri512 = (file) => `sha512-${createHash("sha512").update(readFileSync(file)).digest("base64")}`;
+const sri512 = (file) =>
+  `sha512-${createHash("sha512").update(readFileSync(file)).digest("base64")}`;
 
 export function javaMajor(text) {
   const m = /version "(\d+)(?:\.(\d+))?/.exec(text);
@@ -78,21 +94,32 @@ function probeJava(java) {
   return { found: true, major: javaMajor(`${r.stdout}${r.stderr}`) };
 }
 
-const RUNTIMES = "Node with TypeScript support (22.18 to 22.x, or 23.6 or later), Bun 1.1.5 or later, or Deno 2.0 or later";
+const RUNTIMES =
+  "Node with TypeScript support (22.18 to 22.x, or 23.6 or later), Bun 1.1.5 or later, or Deno 2.0 or later";
 const ver = (maj, min, pat) => maj * 1_000_000 + min * 1_000 + pat;
-const runtimeOk = { node: (n) => n >= ver(23, 6, 0) || (n >= ver(22, 18, 0) && n < ver(23, 0, 0)), bun: (n) => n >= ver(1, 1, 5), deno: (n) => n >= ver(2, 0, 0) };
-const runsTypeScript = (node) => spawnSync(node, ["-e", "process.exit(process.features.typescript ? 0 : 1)"], { cwd: here }).status === 0;
-const runtimeKind = (file) => (basename(file).startsWith("bun") ? "bun" : basename(file).startsWith("deno") ? "deno" : "node");
+const runtimeOk = {
+  node: (n) => n >= ver(23, 6, 0) || (n >= ver(22, 18, 0) && n < ver(23, 0, 0)),
+  bun: (n) => n >= ver(1, 1, 5),
+  deno: (n) => n >= ver(2, 0, 0),
+};
+const runsTypeScript = (node) =>
+  spawnSync(node, ["-e", "process.exit(process.features.typescript ? 0 : 1)"], { cwd: here })
+    .status === 0;
+const runtimeKind = (file) =>
+  basename(file).startsWith("bun") ? "bun" : basename(file).startsWith("deno") ? "deno" : "node";
 
 function probeRuntime(runtime) {
   const file = fromCaller(runtime);
   const r = spawnSync(file, ["--version"], { encoding: "utf8", cwd: here });
-  if (r.error || r.status !== 0) return { found: false, detail: `${runtime} --version did not run` };
+  if (r.error || r.status !== 0)
+    return { found: false, detail: `${runtime} --version did not run` };
   const line = r.stdout.trim().split("\n")[0];
   const [, a, b, c] = /(\d+)\.(\d+)\.(\d+)/.exec(line) ?? [];
   const kind = runtimeKind(runtime);
-  if (!a || !runtimeOk[kind](ver(Number(a), Number(b), Number(c)))) return { found: false, detail: `${runtime} is ${line}` };
-  if (kind === "node" && !runsTypeScript(file)) return { found: false, detail: `${runtime} is ${line} without TypeScript support` };
+  if (!a || !runtimeOk[kind](ver(Number(a), Number(b), Number(c))))
+    return { found: false, detail: `${runtime} is ${line}` };
+  if (kind === "node" && !runsTypeScript(file))
+    return { found: false, detail: `${runtime} is ${line} without TypeScript support` };
   return { found: true, detail: `${runtime} ${line}` };
 }
 
@@ -111,13 +138,20 @@ export function inspectModelChecker({ dataDir, jar, settings: s, releases = RELE
   if (!jar && unpinned) return row("FAIL", unpinned);
   if (!theJar) return row("FAIL", "No jar: pass --data-dir or set the model_checker_jar option.");
   if (!existsSync(theJar))
-    return row("FAIL", `${theJar} is missing. Type /formal-verification:setup apply install-model-checker, or set the model_checker_jar option.`);
+    return row(
+      "FAIL",
+      `${theJar} is missing. Type /formal-verification:setup apply install-model-checker, or set the model_checker_jar option.`,
+    );
   if (theJar === installed && sha256(theJar) !== pin.sha256)
-    return row("FAIL", `${theJar} does not match the pinned sha256. Type /formal-verification:setup apply install-model-checker to replace it.`);
+    return row(
+      "FAIL",
+      `${theJar} does not match the pinned sha256. Type /formal-verification:setup apply install-model-checker to replace it.`,
+    );
   return row("PASS", theJar);
 }
 
-const hasVersion = (manifest, version) => existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).version === version;
+const hasVersion = (manifest, version) =>
+  existsSync(manifest) && JSON.parse(readFileSync(manifest, "utf8")).version === version;
 
 function inspectRenderer({ dataDir, settings: s, releases }) {
   const { package: name, version } = s.renderer;
@@ -125,12 +159,17 @@ function inspectRenderer({ dataDir, settings: s, releases }) {
   let pkg = null;
   try {
     release("renderer", s, releases);
-    pkg = dataDir ? join(rendererDir(dataDir, name, version), "node_modules", name, "package.json") : null;
+    pkg = dataDir
+      ? join(rendererDir(dataDir, name, version), "node_modules", name, "package.json")
+      : null;
   } catch (error) {
     return row("INFO", error.message);
   }
   if (pkg && hasVersion(pkg, version)) return row("PASS", dirname(pkg));
-  return row("INFO", `${name} ${version} is not installed; it is needed only for an image of a chart. Type /formal-verification:setup apply install-renderer.`);
+  return row(
+    "INFO",
+    `${name} ${version} is not installed; it is needed only for an image of a chart. Type /formal-verification:setup apply install-renderer.`,
+  );
 }
 
 export function inspect({ dataDir, jar, java, runtime, settings: s, releases = RELEASES }) {
@@ -138,18 +177,38 @@ export function inspect({ dataDir, jar, java, runtime, settings: s, releases = R
   const add = (status, id, detail) => rows.push({ status, id, detail });
 
   let rt;
-  for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"]) if ((rt = probeRuntime(candidate)).found) break;
+  for (const candidate of runtime ? [runtime] : ["node", "bun", "deno"])
+    if ((rt = probeRuntime(candidate)).found) break;
   const none = runtime ? rt.detail : "no Node, Bun or Deno on PATH runs it";
-  add(rt.found ? "PASS" : "FAIL", "script-runtime", rt.found ? rt.detail : `${none}; the chart scripts need ${RUNTIMES}. Install one, or set the script_runtime option.`);
+  add(
+    rt.found ? "PASS" : "FAIL",
+    "script-runtime",
+    rt.found
+      ? rt.detail
+      : `${none}; the chart scripts need ${RUNTIMES}. Install one, or set the script_runtime option.`,
+  );
 
-  if (!/^[0-9]+$/.test(s.java.min_version)) throw new Error(`java.min_version ${JSON.stringify(s.java.min_version)} is not a Java major version.`);
-  if (!/^[1-9][0-9]*[kKmMgG]?$/.test(s.bounds.heap)) throw new Error(`bounds.heap ${JSON.stringify(s.bounds.heap)} is not a Java heap size such as 4g.`);
+  if (!/^[0-9]+$/.test(s.java.min_version))
+    throw new Error(
+      `java.min_version ${JSON.stringify(s.java.min_version)} is not a Java major version.`,
+    );
+  if (!/^[1-9][0-9]*[kKmMgG]?$/.test(s.bounds.heap))
+    throw new Error(
+      `bounds.heap ${JSON.stringify(s.bounds.heap)} is not a Java heap size such as 4g.`,
+    );
   const j = java ?? "java";
   const pj = probeJava(j);
   const min = Number(s.java.min_version);
-  if (!pj.found) add("FAIL", "java", `${pj.detail}. Install Java ${min} or later (for example ${s.java.distribution}), or set the java option. The plugin never installs Java.`);
-  else if (pj.major === null) add("INFO", "java", `${j}: could not read its version; Java ${min} or later is needed.`);
-  else if (pj.major < min) add("FAIL", "java", `${j} is Java ${pj.major}; Java ${min} or later is needed.`);
+  if (!pj.found)
+    add(
+      "FAIL",
+      "java",
+      `${pj.detail}. Install Java ${min} or later (for example ${s.java.distribution}), or set the java option. The plugin never installs Java.`,
+    );
+  else if (pj.major === null)
+    add("INFO", "java", `${j}: could not read its version; Java ${min} or later is needed.`);
+  else if (pj.major < min)
+    add("FAIL", "java", `${j} is Java ${pj.major}; Java ${min} or later is needed.`);
   else add("PASS", "java", `${j} (Java ${pj.major})`);
 
   const mc = inspectModelChecker({ dataDir, jar, settings: s, releases });
@@ -159,8 +218,15 @@ export function inspect({ dataDir, jar, java, runtime, settings: s, releases = R
   return { rows, jar: mc.jar, java: j, runtime: runtime ?? null };
 }
 
-export async function download(url, dest, matches, what, { fetchImpl = fetch, maxBytes = MAX_DOWNLOAD_BYTES, timeoutMs = DOWNLOAD_TIMEOUT_MS } = {}) {
-  if (!url.startsWith("https:")) throw new Error(`${what}: ${url} is not an https URL; nothing was downloaded.`);
+export async function download(
+  url,
+  dest,
+  matches,
+  what,
+  { fetchImpl = fetch, maxBytes = MAX_DOWNLOAD_BYTES, timeoutMs = DOWNLOAD_TIMEOUT_MS } = {},
+) {
+  if (!url.startsWith("https:"))
+    throw new Error(`${what}: ${url} is not an https URL; nothing was downloaded.`);
   const stage = mkdtempSync(join(dirname(dest), ".download-"));
   try {
     const tmp = join(stage, "file");
@@ -172,11 +238,13 @@ export async function download(url, dest, matches, what, { fetchImpl = fetch, ma
     let size = 0;
     for await (const chunk of res.body) {
       size += chunk.length;
-      if (size > maxBytes) throw new Error(`${what}: ${url} is larger than ${maxBytes} bytes; nothing was kept`);
+      if (size > maxBytes)
+        throw new Error(`${what}: ${url} is larger than ${maxBytes} bytes; nothing was kept`);
       parts.push(chunk);
     }
     writeFileSync(tmp, Buffer.concat(parts));
-    if (!matches(tmp)) throw new Error(`${what}: ${url} does not match the pinned checksum; nothing was kept`);
+    if (!matches(tmp))
+      throw new Error(`${what}: ${url} does not match the pinned checksum; nothing was kept`);
     renameSync(tmp, dest);
   } finally {
     rmSync(stage, { recursive: true, force: true });
@@ -205,7 +273,11 @@ export async function install(what, { dataDir, settings: s, releases = RELEASES,
     await download(pin.url, tarball, (f) => sri512(f) === pin.integrity, "renderer", { fetchImpl });
     rmSync(target, { recursive: true, force: true });
     mkdirSync(target, { recursive: true });
-    const x = spawnSync("tar", ["-xzf", tarball, "-C", target, "--strip-components=1", "--no-same-owner"], { encoding: "utf8", cwd: here });
+    const x = spawnSync(
+      "tar",
+      ["-xzf", tarball, "-C", target, "--strip-components=1", "--no-same-owner"],
+      { encoding: "utf8", cwd: here },
+    );
     rmSync(tarball, { force: true });
     if (x.status !== 0) {
       rmSync(target, { recursive: true, force: true });
@@ -258,10 +330,25 @@ async function main(argv) {
     console.error(`blocked: toolchain missing: ${missing.join(", ")}`);
     return 3;
   }
-  for (const [key, value] of Object.entries({ jar: found.jar, java: found.java, runtime: found.runtime }))
-    if (/['"$`\p{Cc}]/u.test(value ?? "")) throw new Error(`${key} ${JSON.stringify(value)} has a quote, $, backquote or control character, which a shell command cannot take as written.`);
+  for (const [key, value] of Object.entries({
+    jar: found.jar,
+    java: found.java,
+    runtime: found.runtime,
+  }))
+    if (/['"$`\p{Cc}]/u.test(value ?? ""))
+      throw new Error(
+        `${key} ${JSON.stringify(value)} has a quote, $, backquote or control character, which a shell command cannot take as written.`,
+      );
   const { bounds, allowed_modules } = opts.settings;
-  console.log(JSON.stringify({ jar: found.jar, java: found.java, runtime: found.runtime, bounds, allowed_modules }));
+  console.log(
+    JSON.stringify({
+      jar: found.jar,
+      java: found.java,
+      runtime: found.runtime,
+      bounds,
+      allowed_modules,
+    }),
+  );
   return 0;
 }
 
@@ -270,7 +357,9 @@ if (isMain(import.meta.url)) {
     (code) => process.exit(code),
     (error) => {
       console.error(error.message);
-      process.exit(error.message === USAGE || String(error.code).startsWith("ERR_PARSE_ARGS_") ? 2 : 1);
+      process.exit(
+        error.message === USAGE || String(error.code).startsWith("ERR_PARSE_ARGS_") ? 2 : 1,
+      );
     },
   );
 }

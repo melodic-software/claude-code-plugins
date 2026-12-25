@@ -3,6 +3,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { dirname, join, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { resolve } from "../lib/config-cascade.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -35,7 +36,8 @@ const realPath = (p) => {
   }
 };
 
-export const isMain = (metaUrl) => Boolean(process.argv[1]) && realPath(process.argv[1]) === realPath(fileURLToPath(metaUrl));
+export const isMain = (metaUrl) =>
+  Boolean(process.argv[1]) && realPath(process.argv[1]) === realPath(fileURLToPath(metaUrl));
 
 if (isMain(import.meta.url)) {
   let options;
@@ -47,7 +49,10 @@ if (isMain(import.meta.url)) {
     console.error(`${error.message}\nusage: settings.mjs [--project-dir DIR] [--home DIR]`);
     process.exit(2);
   }
-  const { values, layers, dropped } = resolveSettings(options["project-dir"] ?? process.cwd(), options.home);
+  const { values, layers, dropped } = resolveSettings(
+    options["project-dir"] ?? process.cwd(),
+    options.home,
+  );
   for (const layer of layers)
     for (const error of layer.errors ?? []) console.error(`settings: ${error}`);
   if (dropped.length) console.error(droppedLine(dropped));

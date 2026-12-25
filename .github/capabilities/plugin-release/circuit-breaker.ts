@@ -112,7 +112,9 @@ interface EjectionMetrics {
 }
 
 function normalizeSha(sha: string | null | undefined): string {
-  return String(sha ?? "").trim().toLowerCase();
+  return String(sha ?? "")
+    .trim()
+    .toLowerCase();
 }
 
 function countFailingChecks(

@@ -667,8 +667,8 @@ for key in subject_pattern pr_title_pattern; do
   assert_eq "standards: no checkout -> no enforcement of $key, and the diagnostic names the repository and the fix" "1||yes" \
     "$rc|$out|$(grep -q 'comes from acme/rules.*no checkout.*lefthook install.*Not a fix' "$ERR" && echo yes)"
 done
-assert_eq "standards: the fix sits in the 300 bytes a caller shows" yes \
-  "$(grep -q 'lefthook install' < <(head -c 300 "$ERR") && echo yes)"
+assert_eq "standards: the whole diagnostic sits in the 1000 bytes a caller shows" yes \
+  "$(cmp -s "$ERR" <(head -c 1000 "$ERR") && echo yes)"
 addpersonal "$r" "$P_BODY"
 capture run "$r"
 assert_eq "standards: no checkout -> the personal file still applies, with no diagnostic" "0|^PERSONAL-[0-9]+: .+|" "$STD"

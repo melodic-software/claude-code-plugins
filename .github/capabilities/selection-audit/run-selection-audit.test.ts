@@ -18,10 +18,7 @@ test("runRedReplay copies report.md to the run-scoped artifact path and preserve
   });
   assert.equal(rc, 1);
   assert.equal(
-    fs.readFileSync(
-      path.join(temp, "red-replay", "selection-red-replay-12345.md"),
-      "utf8",
-    ),
+    fs.readFileSync(path.join(temp, "red-replay", "selection-red-replay-12345.md"), "utf8"),
     "# Replay\n",
   );
 });
@@ -31,10 +28,5 @@ test("runRedReplay succeeds cleanly when no report.md was produced", (t) => {
   t.after(() => fs.rmSync(temp, { recursive: true, force: true }));
   const rc = runRedReplay("999", temp, () => 0);
   assert.equal(rc, 0);
-  assert.equal(
-    fs.existsSync(
-      path.join(temp, "red-replay", "selection-red-replay-999.md"),
-    ),
-    false,
-  );
+  assert.equal(fs.existsSync(path.join(temp, "red-replay", "selection-red-replay-999.md")), false);
 });

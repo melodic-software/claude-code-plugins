@@ -259,7 +259,7 @@ merge:
         class: enforcement
       - glob: "lib/config-cascade.mjs"
         class: enforcement
-      - glob: "plugins/architecture/lib/yaml-subset.mjs"
+      - glob: "lib/yaml-subset.mjs"
         class: enforcement
       - glob: "plugins/architecture/skills/improve/scripts/improve-settings.mjs"
         class: enforcement

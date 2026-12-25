@@ -209,7 +209,8 @@ ensure_convention_pattern() {
       conv_err="${conv_err#"${conv_err%%[![:space:]]*}"}"
       conv_err="${conv_err%"${conv_err##*[![:space:]]}"}"
       if [[ -n "$conv_err" || $conv_rc -ne 1 ]]; then
-        CONV_DIAG="${conv_err:0:300}"
+        CONV_DIAG="${conv_err:0:1000}"
+        [[ "$CONV_DIAG" == "$conv_err" ]] || CONV_DIAG+=" (cut at 1000 characters)"
         [[ -n "$CONV_DIAG" ]] || CONV_DIAG="exit status $conv_rc, no message"
       fi
     fi

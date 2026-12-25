@@ -190,7 +190,7 @@
   ["lib/default-branch-file.sh", "enforcement"],
   ["lib/config-root.sh", "enforcement"],
   ["lib/config-cascade.mjs", "enforcement"],
-  ["plugins/architecture/lib/yaml-subset.mjs", "enforcement"],
+  ["lib/yaml-subset.mjs", "enforcement"],
   ["plugins/architecture/skills/improve/scripts/improve-settings.mjs", "enforcement"],
   [".github/scripts/lib/github-rest.mjs", "enforcement"],
   ["plugins/work-items/scripts/charge-words.json", "enforcement"],

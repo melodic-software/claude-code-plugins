@@ -127,13 +127,13 @@ class TheEffectiveFloorDidNotMove(unittest.TestCase):
         self.assertEqual(len(FLOOR.classes), 268)
         self.assertEqual(
             digest(f"{g}\t{c}" for g, c in FLOOR.classes),
-            "0111ee1031c503a25f3327e5cc918e9e9badc97b67ba459133d2a46fea39da79",
+            "db9b37c1a82ffef3b32630a61862566137799a6f190b73fabe647784f8811b20",
         )
 
     def test_each_clearing_route_keeps_its_globs(self):
         pins = {
             FLOOR.high: "8b640dfd756318c1f57dc3536d687548c548a55784b02028dfb4808c25bd113c",
-            FLOOR.review: "31413505b619bce3931a818602f426bb290dd96076b5a2b76ec031fa08a689f4",
+            FLOOR.review: "0d1c12cbe60c68bd0b36dd36e72c32847649d665f47628ff151c1f6287ab86c8",
             FLOOR.author_review: "0901c0bdc3952a70a16f3f2fe59033947db97021623ef14e436acc60edd4b37b",
         }
         self.assertEqual(

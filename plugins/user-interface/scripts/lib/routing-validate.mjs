@@ -8,7 +8,8 @@ export function validate(s, value, at = "$") {
   const fail = (msg) => errors.push(`${at}: ${msg}`);
   const isObject = typeof value === "object" && value !== null && !Array.isArray(value);
   if ("const" in s && value !== s.const) fail(`must be ${s.const}`);
-  if (s.enum && !s.enum.includes(value)) fail(`must be one of ${s.enum.join(", ")}, got ${show(value)}`);
+  if (s.enum && !s.enum.includes(value))
+    fail(`must be one of ${s.enum.join(", ")}, got ${show(value)}`);
   if (s.type === "object" && !isObject) return [`${at}: must be an object`];
   if (s.type === "array" && !Array.isArray(value)) return [`${at}: must be an array`];
   if (s.type === "string" && typeof value !== "string") return [`${at}: must be a string`];
@@ -28,7 +29,8 @@ export function validate(s, value, at = "$") {
     if (value.length < (s.minLength ?? 0)) fail("too short");
     if (s.pattern && !new RegExp(s.pattern).test(value)) fail(`must match ${s.pattern}`);
   }
-  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity))) fail(`must be an integer >= ${s.minimum}`);
+  if (s.type === "integer" && (!Number.isInteger(value) || value < (s.minimum ?? -Infinity)))
+    fail(`must be an integer >= ${s.minimum}`);
   for (const sub of s.allOf ?? []) errors.push(...validate(sub, value, at));
   if (s.if) {
     const branch = validate(s.if, value, at).length === 0 ? s.then : s.else;

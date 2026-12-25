@@ -164,8 +164,8 @@ runs `verify`. Setup:
 The rollout ships the installer as the vendored `lib/git-hooks/install.mjs` (canonical in `lib/`,
 copied into each check plugin) and the check helpers as the vendored
 `lib/git-hooks/check-lib.sh`; this section is the contract they implement. That file adds
-`SKIP_PLUGIN_GIT_HOOKS` to `standards-check-lib.sh` and `missing-tool.sh`, the exact copies of the
-standards check lib that the installer puts beside it. The check lib also
+`SKIP_PLUGIN_GIT_HOOKS` to the standards check lib. The installer puts the parts of that lib, exact
+copies listed as `LIB_PARTS` in `lib/git-hooks/manifest.mjs`, beside it. The check lib also
 provides the partly-staged refusal helper: every rewriting check calls it before it
 rewrites, so a file with unstaged changes fails with the Rewrites message below and is left alone.
 
@@ -235,8 +235,8 @@ An entry may add an optional `assets` array: files the script reads at run time,
 config (`"assets": ["config/default-typos.toml"]`).
 
 - Each path is relative to the plugin root: no absolute path, no `..` component.
-- Base names are distinct within the entry, and none is `check-lib.sh`, `standards-check-lib.sh` or
-  `missing-tool.sh`.
+- Base names are distinct within the entry, and none is `check-lib.sh` or a name in `LIB_PARTS`
+  (`lib/git-hooks/manifest.mjs`).
 - `copy` writes each asset beside the installed script under its base name. At shared scope it
   stages the asset without the exec bit.
 
