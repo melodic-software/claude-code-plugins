@@ -223,7 +223,7 @@ rdt_ix_bound() {
   local js_with='(^|[^A-Za-z0-9_$])with[[:space:]]*\('
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
   [[ ! "$_m" =~ $dyn ]] || return 1
-  [[ "$lang" != js || ! "$_m" =~ $js_with ]] || return 1
+  [[ "$lang" != js || (! "$_m" =~ $js_with && "$_m" != *'\u'*) ]] || return 1
   set="^[[:space:]]*((const|let|var)[[:space:]]+)?${1}[[:space:]]*=[[:space:]]*([^=>[:space:]].*)\$"
   word="(^|[^A-Za-z0-9_])(for|as|def|class|function|lambda|global|nonlocal|catch|import|with|del|case|globals|vars|eval|exec)[^A-Za-z0-9_](.*[^A-Za-z0-9_\$.])?${1}$RDT_NM_TAIL"
   op="$RDT_NM_HEAD${1}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|\$)"

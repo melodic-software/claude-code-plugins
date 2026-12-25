@@ -248,5 +248,8 @@ judge 2 'refused: YAML workflow step with ${HOME} delete' $'cat > .github/workfl
 judge 2 'refused: package.json script with escaped "${HOME}" delete' $'cat > package.json <<\'E\'\n{"scripts":{"clean":"rm -rf \\"${HOME}\\""}}\nE'
 judge 2 'refused: Python match/case capture rebinding delete variable' $'python3 - <<\'E\'\nimport shutil\np = "build"\nmatch "/etc":\n  case p:\n    shutil.rmtree(p)\nE'
 judge 2 'refused: JS with statement shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst p = "build";\nconst o = JSON.parse("{\\"p\\":\\"/etc\\"}");\nwith (o) { fs.rmSync(p, { recursive: true }); }\nE'
+judge 2 'refused: JS unicode identifier escape reassigning delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nlet p = "build";\n\\u0070 = "/etc";\nfs.rmSync(p, { recursive: true });\nE'
+judge 2 'refused: make -f clean.mk executing backticked /etc/../etc delete' $'cat > clean.mk <<\'E\'\nall:\n\t@echo `rm -rf /etc/../etc`\nE\nmake -f clean.mk'
+judge 2 'refused: bare make executing Makefile with backticked /etc/../etc delete' $'cat > Makefile <<\'E\'\nall:\n\t@echo `rm -rf /etc/../etc`\nE\nmake'
 
 report
