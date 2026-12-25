@@ -3,6 +3,12 @@
 All notable changes to the `overengineering` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.2.8] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/ju-ambiguous-heading/case.yaml`, `evals/ju-ambiguous-heading/samples/names-heading-collision.json`, `evals/ju-ambiguous-heading/samples/no-verdict-on-occurrence.json`, `evals/ju-ambiguous-heading/samples/offers-rename.json`, `evals/ju-ambiguous-heading/samples/offers-whole-file.json`.
+
 ## [2.2.7] - 2026-12-25
 
 ### Changed
