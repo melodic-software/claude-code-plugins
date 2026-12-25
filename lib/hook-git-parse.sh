@@ -164,7 +164,22 @@ hook::git_resolve_index() {
               ((i++))
               break
               ;;
-            -[adEILnPsJRS] | -[!-]*[adEILnPsJRS] | --arg-file | --delimiter | --max-args | --max-procs | --max-chars | --process-slot-var) ((i += 2)) ;;
+            --arg-file | --delimiter | --max-args | --max-procs | --max-chars | --process-slot-var) ((i += 2)) ;;
+            --*) ((i++)) ;;
+            -*)
+              local _xa="${w[i]:1}" _xk _xc _xtake=0
+              for ((_xk = 0; _xk < ${#_xa}; _xk++)); do
+                _xc="${_xa:_xk:1}"
+                case "$_xc" in
+                  a | d | E | I | L | n | P | s | J | R | S)
+                    ((_xk == ${#_xa} - 1)) && _xtake=1
+                    break
+                    ;;
+                  *) ;;
+                esac
+              done
+              ((i += 1 + _xtake))
+              ;;
             *) ((i++)) ;;
           esac
         done

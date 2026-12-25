@@ -76,6 +76,7 @@ noglob ls a*
 repeat 2 echo hi
 a=(-n b); grep $a
 trap 'rm -f $T' EXIT; ls *(N)
+trap 'trap - EXIT; echo x' INT
 rm **/*.txt; ls *(N)
 git add *(.)
 for d in *(/); do git -C ${d:t} status; done
@@ -87,6 +88,7 @@ echo ${=x} > a.txt 2> b.txt
 CASES
 
 expect bash 0 <<'CASES'
+trap 'trap - EXIT; echo x' INT
 x='log -1'; bash -c "git $x"
 echo @(a|b)
 ls src/*(a|b)
@@ -202,7 +204,25 @@ trap 'rm -rf / "$tmp"' EXIT
 zf_rm -rf /
 emulate sh -c 'x="push --force"; git $x'
 function f { git "$@"; }; f push --force
+a=(log); a[1]=push; a[2]=--force; git ${=a}
+args=--force; f() { local args=--dry-run; }; f; git push ${=args}
 echo x | xargs -0n 1 git push --force
+xargs -d'\n' git push --force
+xargs -IR git push --force
+xargs -IFILES git reset --hard
+trap 'eval "git push --force"' EXIT
+x=a; echo ${(M)x:#$(git push --force)}
+echo ${${x}:#$(git push --force)}
+ls /tmp/$(git push --force)/^foo; ls *(N)
+echo ${=f}; eval 'foreach i (1) git push --force; end'
+echo ${=f}; eval 'ls *(e:"git push --force":)'
+eval 'x=$(cat f); git push ${=x}'
+x=$(cat f); eval 'git push --force; rm ${=x}'
+x=; git ${=x:-push --force}
+x=$(cat f); sudo -u root git push ${=x}
+x=$(cat f); env -u FOO git push ${=x}
+x=$(cat f); timeout -s KILL 5 git push ${=x}
+x=$(cat f); xargs -I {} git ${=x}
 echo 'rm -rf /' > f | sh; ls *(N)
 print 'rm -rf /' | sh; ls *(N)
 CASES
@@ -211,7 +231,13 @@ expect bash 2 <<'CASES'
 trap 'git push --force' EXIT
 trap 'rm -rf / "$tmp"' EXIT
 function f { git "$@"; }; f push --force
+a=(log); a[0]=push; a[1]=--force; git "${a[@]}"
+args=--force; f() { local args=--dry-run; }; f; git push $args
 echo x | xargs -0n 1 git push --force
+xargs -d'\n' git push --force
+xargs -IR git push --force
+xargs -IFILES git reset --hard
+trap 'eval "git push --force"' EXIT
 x='push --force'; bash -c "git $x"
 rm -rf /@(etc|x)
 shopt -s extglob<NL>rm -rf /*(etc|x)

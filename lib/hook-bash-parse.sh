@@ -682,6 +682,7 @@ hook::_bps_hd_check() {
 }
 
 hook::_bps_clear_segment() {
+  HOOK_SEG_EXTRA=0
   HOOK_SEG_WORD_QUOTED=()
   HOOK_SEG_WORD_EXPANDS=()
   HOOK_SEG_WORD_BARE_EXP=()
@@ -789,6 +790,7 @@ hook::bash_parse_segments_shfmt() {
     __hu_a=${__hu_ac[__hu_s]}
     __hu_c=${__hu_rc[__hu_s]}
     __hu_argv=("${__hu_wd[@]:__hu_w:__hu_a}")
+    HOOK_SEG_EXTRA=0
     HOOK_SEG_WORD_QUOTED=("${__hu_wq[@]:__hu_w:__hu_a}")
     HOOK_SEG_WORD_EXPANDS=("${__hu_we[@]:__hu_w:__hu_a}")
     HOOK_SEG_WORD_BARE_EXP=("${__hu_wb[@]:__hu_w:__hu_a}")
@@ -803,6 +805,7 @@ hook::bash_parse_segments_shfmt() {
     while ((__hu_xi < ${#__hu_xs[@]} && __hu_xs[__hu_xi] == __hu_s)); do
       __hu_a=${__hu_xc[__hu_xi++]}
       hook::_bps_clear_segment
+      HOOK_SEG_EXTRA=1
       HOOK_SEG_WORD_QUOTED=("${__hu_xq[@]:__hu_xo:__hu_a}")
       HOOK_SEG_WORD_EXPANDS=("${__hu_xe[@]:__hu_xo:__hu_a}")
       HOOK_SEG_WORD_BARE_EXP=("${__hu_xb[@]:__hu_xo:__hu_a}")
@@ -827,11 +830,18 @@ hook::bash_parse_segments_shfmt() {
     hook::bash_parse_segments_shfmt "$__hu_x" "$__hu_bcb" "$__hu_bsoft" "$__hu_hl" "$__hu_bmode" || return 1
     hook::_bps_hd_check "$__hu_hm" || return 1
   done
-  local __hu_btrap_cb=$__hu_bcb
+  [[ "$__hu_bcb" == hook::_bps_trap_segment ]] || local __hu_btrap_cb=$__hu_bcb
   for ((__hu_s = 0; __hu_s < ${#__hu_btexts[@]}; __hu_s += 2)); do
     __hu_c=$__hu_bcb
     [[ "${__hu_btexts[__hu_s]}" != trap ]] || __hu_c=hook::_bps_trap_segment
-    hook::bash_parse_segments_shfmt "${__hu_btexts[__hu_s + 1]}" "$__hu_c" 1 "the text of a trap, an alias or eval" "$__hu_bmode" || :
+    if ! hook::bash_parse_segments_shfmt "${__hu_btexts[__hu_s + 1]}" "$__hu_c" 1 "the text of a trap, an alias or eval" "$__hu_bmode"; then
+      case "$HOOK_BPS_FAIL" in
+        *'a word that zsh'* | *'more than '* | *'it parses as zsh'* | *'ran past '* | *'ended on signal'*)
+          hook::_bps_give_up || return 1
+          ;;
+        *) ;;
+      esac
+    fi
   done
   HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})
   return 0

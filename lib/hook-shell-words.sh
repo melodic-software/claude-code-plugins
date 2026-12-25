@@ -108,7 +108,7 @@ hook::env_s_split() {
 
 hook::shell_c_operand() {
   local -a w=("$@")
-  local n=${#w[@]} i=0 b t has_c=0 mode=""
+  local n=${#w[@]} i=0 b t t2 has_c=0 mode=""
   HOOK_SHELL_C_ZSH=""
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
   ((i < n)) || return 1
@@ -140,7 +140,8 @@ hook::shell_c_operand() {
         break
         ;;
       -o | +o | -O | +O | --rcfile | --init-file)
-        [[ -z "$mode" || "$t" != -o || ! "${w[i + 1],,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
+        t2="${w[i + 1]-}"
+        [[ -z "$mode" || "$t" != -o || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
         ((i += 2))
         ;;
       -*)
