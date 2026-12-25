@@ -1,5 +1,5 @@
 # test-scope: plugins/planning/.claude-plugin/plugin.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/schema/*.schema.json
-# test-scope: plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/check-sweep.sh
+# test-scope: plugins/planning/scripts/check-open-questions.sh plugins/planning/scripts/lib/check-sweep.sh plugins/planning/scripts/lib/fence.awk plugins/planning/scripts/open-questions/headings.awk plugins/planning/scripts/open-questions/rows-outside.awk plugins/planning/scripts/open-questions/section.awk lib/claude_config_dir.py
 from __future__ import annotations
 
 import argparse
