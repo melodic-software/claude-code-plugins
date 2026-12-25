@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.6] - 2026-12-25
+
+### Changed
+
+- Sync pinned `mermaid` CDN asset and SRI hash to 13.0.0.
+
 ## [2.9.5] - 2026-12-25
 
 ### Changed

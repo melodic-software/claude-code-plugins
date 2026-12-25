@@ -7,7 +7,7 @@ All notable changes to the `architecture` plugin are documented here. Format fol
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/read-verification.sh`, `lib/rendered-view.md`.
+- Sync pinned `mermaid` CDN asset and SRI hash to 13.0.0.
 
 ## [8.0.7] - 2026-12-25
 
