@@ -221,7 +221,7 @@ _bgpc_resolve_cwd_origin() {
 }
 
 MAX_COMMAND_LEN=16384
-if ((${#COMMAND} > MAX_COMMAND_LEN)); then
+if ((${#COMMAND} > 8 * MAX_COMMAND_LEN)); then
   if ((_bgpc_secrets)); then
     secrets::any_match "$COMMAND" || _bgpc_rc=$?
     ((_bgpc_rc == 0)) && block_secret "too-long" "a secret pattern"

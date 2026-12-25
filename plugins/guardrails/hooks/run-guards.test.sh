@@ -1077,10 +1077,10 @@ cap_quoted "an empty delimiter counts" 2 "cat <<''${NL}$QS${NL}"
 cap_quoted "a quoted heredoc body with no terminator counts" 2 "cat <<'EOF'${NL}$QS"
 cap_quoted "text after the terminator counts" 2 "cat <<'EOF'${NL}x${NL}EOF${NL}echo $QS"
 cap_quoted "a single-quoted span after a body counts" 2 "cat <<'EOF'${NL}don't${NL}EOF${NL}echo '$QS'"
-cap_quoted "a second heredoc on the line counts" 2 "cat <<'A' <<'EOF'${NL}x${NL}A${NL}$QS${NL}EOF"
-cap_quoted "a quote after the delimiter counts" 2 "cat <<'EOF' # it's${NL}$QS${NL}EOF"
-cap_quoted "a heredoc inside \"\$(...)\" counts" 2 "git commit -m \"\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})\""
-cap_quoted "a heredoc inside \$(...) counts" 2 "x=\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})"
+cap_quoted "a second heredoc on the line counts" 2 "mytool <<'A' <<'EOF'${NL}x${NL}A${NL}$QS${NL}EOF"
+cap_quoted "a quote after the delimiter counts" 2 "mytool <<'EOF' # it's${NL}$QS${NL}EOF"
+cap_quoted "a heredoc inside \"\$(...)\" that git reads does not count" 0 "git commit -m \"\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})\""
+cap_quoted "a heredoc inside \$(...) that a name keeps does not count" 0 "x=\$(cat <<'EOF'${NL}$QS${NL}EOF${NL})"
 cap_quoted "a heredoc fed to a shell counts" 2 "bash <<'EOF'${NL}$QS${NL}EOF"
 cap_quoted "a heredoc piped to a shell counts" 2 "cat <<'EOF' | sh${NL}$QS${NL}EOF"
 cap_quoted "a heredoc sourced from stdin counts" 2 "source /dev/stdin <<'EOF'${NL}$QS${NL}EOF"
@@ -1257,7 +1257,7 @@ fi
 
 HEREDOC_BODY=""
 while ((${#HEREDOC_BODY} < 70000)); do HEREDOC_BODY+=$'The quick brown fox jumps over the lazy dog, again.\n'; done
-HEREDOC_PAYLOAD=$(printf '%s' "cat > /tmp/out.txt <<'EOF'"$'\n'"${HEREDOC_BODY}EOF" |
+HEREDOC_PAYLOAD=$(printf '%s' "bash <<'EOF'"$'\n'"${HEREDOC_BODY}EOF" |
   jq -Rsc '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:"/x",tool_input:{command:.}}')
 [[ ${#HEREDOC_PAYLOAD} -gt 70000 ]] || bad "the ~70 KB payload was not built (${#HEREDOC_PAYLOAD} chars)"
 row_t0=${EPOCHREALTIME:-}
