@@ -58,6 +58,7 @@ UUID_TOKEN = re.compile(
 )
 HEX_TOKEN = re.compile(r"^(?:[0-9a-f]{16,}|[0-9A-F]{16,})$")
 WORD_CHUNK = re.compile(r"[A-Z](?=[a-z]*[aeiouy])[a-z]{2,}|(?=[a-z]*[aeiouy])[a-z]{3,}")
+LEADING_DELIMS = "\"'([{"
 TRAILING_DELIMS = "\"',;)]},"
 
 
@@ -105,8 +106,34 @@ def _shannon_entropy(text: str) -> float:
     return -sum((c / total) * math.log2(c / total) for c in counts.values())
 
 
+def _is_mixed_case_token(
+    core: str, *, padded: bool, has_digit: bool, word_ratio: float
+) -> bool:
+    transitions = _non_word_transitions(core)
+    if padded and transitions >= 3:
+        return True
+    if has_digit and transitions >= 4 and word_ratio < 0.6:
+        return True
+    if len(core) >= 16 and transitions >= 5 and word_ratio < 0.6:
+        return _shannon_entropy(core) >= 3.5
+    return len(core) >= 32 and word_ratio < 0.5 and _shannon_entropy(core) >= 4.2
+
+
+def _is_single_case_token(core: str, *, word_ratio: float) -> bool:
+    ld_transitions = sum(
+        (a.isalpha() and b.isdigit()) or (a.isdigit() and b.isalpha())
+        for a, b in pairwise(core)
+    )
+    if ld_transitions >= 5 and word_ratio < 0.55:
+        return True
+    if len(core) < 24:
+        return False
+    entropy = _shannon_entropy(core)
+    return entropy >= 4.2 or (word_ratio < 0.5 and entropy >= 3.8)
+
+
 def looks_like_bearer_token(raw: str) -> bool:
-    word = raw.rstrip(TRAILING_DELIMS)
+    word = raw.lstrip(LEADING_DELIMS).rstrip(TRAILING_DELIMS)
     if not word or word.startswith("/") or not RFC6750_TOKEN.match(word):
         return False
     core = word.rstrip("=")
@@ -119,29 +146,16 @@ def looks_like_bearer_token(raw: str) -> bool:
     has_digit = any(c.isdigit() for c in core)
     if HEX_TOKEN.match(core) and has_digit and (has_upper or has_lower):
         return True
-    transitions = _non_word_transitions(core)
     word_ratio = sum(len(m.group(0)) for m in WORD_CHUNK.finditer(core)) / len(core)
     if has_upper and has_lower:
-        if word.endswith("=") and transitions >= 3:
-            return True
-        if has_digit and transitions >= 4 and word_ratio < 0.6:
-            return True
-        if (
-            len(core) >= 16
-            and transitions >= 5
-            and word_ratio < 0.6
-            and _shannon_entropy(core) >= 3.5
-        ):
-            return True
-        if len(core) >= 32 and word_ratio < 0.5 and _shannon_entropy(core) >= 4.2:
-            return True
-    if has_digit and (has_upper ^ has_lower):
-        ld_transitions = sum(
-            (a.isalpha() and b.isdigit()) or (a.isdigit() and b.isalpha())
-            for a, b in pairwise(core)
+        return _is_mixed_case_token(
+            core,
+            padded=word.endswith("="),
+            has_digit=has_digit,
+            word_ratio=word_ratio,
         )
-        if ld_transitions >= 5 and word_ratio < 0.55:
-            return True
+    if has_digit and (has_upper or has_lower):
+        return _is_single_case_token(core, word_ratio=word_ratio)
     return False
 
 
