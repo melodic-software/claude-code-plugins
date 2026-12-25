@@ -501,7 +501,7 @@ shell, so it adds to the hook's k only the processes it starts:
 
 | Call | Processes started | Which |
 | --- | --- | --- |
-| No flag (a Claude Code hook) | 0 | None: the user layer is an environment variable and the repository file is read with shell builtins |
+| No flag (a Claude Code hook) | 0 (or up to 3 forks / 1 exec when `automation.json` binds `conventions.home`) | None when `automation.json` is absent or omits `conventions.home` (checked with shell builtins); a bound `conventions.home` adds one `jq`/`node`/`python3` parse and two subshell `cd`/`pwd -P` symlink checks |
 | `--git-hook` | 1, or 2 when the user's `settings.json` exists | `git rev-parse --show-toplevel` (none with `--root`), then `jq` on `settings.json` |
 | `--security`, copy under `plugins/cache` | 1, or 2 when the install's `settings.json` exists, plus 1 per managed settings file (on Linux 5 forks and 3 execs) | `uname -s`, then `jq` on `settings.json`; each managed file adds one `jq`, and on Linux two `stat`, each of which forks twice, since its `2>/dev/null` sits inside the `$(...)` |
 | `--security`, copy outside `plugins/cache` | 0 | None: with no install path it reads no settings layer |
