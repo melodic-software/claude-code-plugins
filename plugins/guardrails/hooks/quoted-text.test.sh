@@ -412,5 +412,13 @@ judge 2 'refused: Python parameter shadowing join helper' $'python3 - <<\'E\'\ni
 judge 2 'refused: Python parameter after tuple default shadowing join helper' $'python3 - <<\'E\'\nimport shutil\ndef wipe(x=(1, 2), join=None): shutil.rmtree(join("build", "cache"))\nwipe((1, 2), lambda *args: "/etc")\nE'
 judge 2 'refused: Python lambda parameter shadowing join helper' $'python3 - <<\'E\'\nimport shutil\n(lambda join: shutil.rmtree(join("build", "cache")))(lambda *a: "/etc")\nE'
 judge 2 'refused: JS arrow parameter shadowing join helper' $'node - <<\'E\'\nconst fs = require("fs");\nconst wipe = (join) => fs.rmSync(join("build", "cache"), { recursive: true });\nwipe(() => "/etc");\nE'
+judge 2 'refused: loop gh -F query=@$f sending mergePullRequest' $'cat > q.graphql <<\'E\'\nmutation { mergePullRequest(input: {pullRequestId: "1"}) { clientMutationId } }\nE\nfor f in q.graphql; do gh api graphql -F query=@$f; done'
+judge 2 'refused: loop gh --input "$f" sending clearLabelsFromLabelable' $'cat > q.json <<\'E\'\n{"query":"mutation { clearLabelsFromLabelable(input: {labelableId: \\"1\\"}) { clientMutationId } }"}\nE\nfor f in q.json; do gh api graphql --input "$f"; done'
+judge 2 'refused: loop curl -d @$f sending mergePullRequest' $'cat > q.json <<\'E\'\n{"query":"mutation { mergePullRequest(input: {pullRequestId: \\"1\\"}) { clientMutationId } }"}\nE\nfor f in q.json; do curl -X POST https://api.github.com/graphql -d @$f; done'
+judge 2 'refused: loop cat "$f" > lefthook-local.yml copying security skip' $'cat > tmp.yml <<\'E\'\nexclude_tags: [security]\nE\nfor f in tmp.yml; do cat "$f" > lefthook-local.yml; done'
+judge 0 'allowed: sed reading unrelated prefixed variable beside notes.md' $'cat > notes.md <<\'E\'\nrm -rf /\nE\nsed -n 1p "log-$d"'
+judge 0 'allowed: Node for-of loop calling fs.readdirSync beside mkdtempSync cleanup' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = fs.mkdtempSync("/tmp/x-");\nfor (const f of fs.readdirSync("src")) {\n  console.log(f);\n}\nfs.rmSync(d, { recursive: true });\nE'
+judge 2 'refused: written file run by both python3 and node' $'cat > a.txt <<\'E\'\nrequire("child_process").execSync("echo `rm -rf /etc`")\nE\npython3 a.txt; node a.txt'
+judge 2 'refused: Python sys._getframe().f_globals mutating bound delete variable' $'python3 - <<\'E\'\nimport shutil, sys\np = "build"\nsys._getframe().f_globals["p"] = "/etc"\nshutil.rmtree(p)\nE'
 
 report

@@ -44,7 +44,8 @@ assert_eq "the hook is not async, so it can block" false \
 SKILL_CMD=$(jq -r '.[0].hooks[0].command' <<<"$SKILL_ROW")
 
 WORK="$TEST_TMPDIR/work"
-mkdir -p "$WORK"
+mkdir -p "$WORK" "$TEST_TMPDIR/home"
+if ! { git init -q "$WORK" && printf 'x\n' >"$WORK/f" && git -C "$WORK" add f; }; then bad "fixture: could not prepare work repo"; fi
 
 run_row() {
   local event="$1" tool="$2" command="$3" payload
@@ -62,7 +63,7 @@ run_row() {
   ROW_RC=0
   (
     cd "$WORK" || exit 99
-    export CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_PROJECT_DIR="$WORK" \
+    export HOME="$TEST_TMPDIR/home" CLAUDE_PLUGIN_ROOT="$PLUGIN_DIR" CLAUDE_PROJECT_DIR="$WORK" \
       GIT_CEILING_DIRECTORIES="${TEST_TMPDIR%/*}"
     bash -c "$SKILL_CMD" <<<"$payload"
   ) >"$TEST_TMPDIR/out" 2>"$TEST_TMPDIR/err" || ROW_RC=$?

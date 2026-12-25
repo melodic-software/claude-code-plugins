@@ -521,6 +521,8 @@ RUN_GUARDS_BPS_ARGC=()
 RUN_GUARDS_BPS_REDC=()
 RUN_GUARDS_BPS_WORDS=()
 RUN_GUARDS_BPS_WQ=()
+RUN_GUARDS_BPS_WE=()
+RUN_GUARDS_BPS_WB=()
 RUN_GUARDS_BPS_ROP=()
 RUN_GUARDS_BPS_RFD=()
 RUN_GUARDS_BPS_RTGT=()
@@ -563,6 +565,8 @@ run_guards::bps_plain_words() {
 
 run_guards::bps_clear_seg() {
   HOOK_SEG_WORD_QUOTED=()
+  HOOK_SEG_WORD_EXPANDS=()
+  HOOK_SEG_WORD_BARE_EXP=()
   HOOK_SEG_REDIR_OP=()
   HOOK_SEG_REDIR_FD=()
   HOOK_SEG_REDIR_TARGET=()
@@ -580,6 +584,8 @@ hook::bash_parse_segments() {
     HOOK_BPS_FAIL=""
     run_guards::bps_clear_seg
     HOOK_SEG_WORD_QUOTED=("${__rg_pw_q[@]}")
+    HOOK_SEG_WORD_EXPANDS=("${__rg_pw_q[@]/*/0}")
+    HOOK_SEG_WORD_BARE_EXP=("${__rg_pw_q[@]/*/0}")
     HOOK_HEREDOC_BODIES=()
     local __rg_depth=$RUN_GUARDS_BPS_DEPTH
     if ((! __rg_depth)); then
@@ -588,6 +594,8 @@ hook::bash_parse_segments() {
       RUN_GUARDS_BPS_REDC=(0)
       RUN_GUARDS_BPS_WORDS=("${__rg_pw[@]}")
       RUN_GUARDS_BPS_WQ=("${__rg_pw_q[@]}")
+      RUN_GUARDS_BPS_WE=("${__rg_pw_q[@]/*/0}")
+      RUN_GUARDS_BPS_WB=("${__rg_pw_q[@]/*/0}")
       RUN_GUARDS_BPS_ROP=()
       RUN_GUARDS_BPS_RFD=()
       RUN_GUARDS_BPS_RTGT=()
@@ -607,7 +615,7 @@ hook::bash_parse_segments() {
     return
   fi
   local __rg_bps_cb="$2"
-  local -a __rg_bps_argc=() __rg_bps_redc=() __rg_bps_words=() __rg_bps_wq=()
+  local -a __rg_bps_argc=() __rg_bps_redc=() __rg_bps_words=() __rg_bps_wq=() __rg_bps_we=() __rg_bps_wb=()
   local -a __rg_bps_rop=() __rg_bps_rfd=() __rg_bps_rtgt=() __rg_bps_rq=() __rg_bps_ropq=()
   RUN_GUARDS_BPS_DEPTH=1
   hook::bash_parse_segments_uncached "$1" run_guards::bps_record
@@ -617,6 +625,8 @@ hook::bash_parse_segments() {
   RUN_GUARDS_BPS_REDC=(${__rg_bps_redc[@]+"${__rg_bps_redc[@]}"})
   RUN_GUARDS_BPS_WORDS=(${__rg_bps_words[@]+"${__rg_bps_words[@]}"})
   RUN_GUARDS_BPS_WQ=(${__rg_bps_wq[@]+"${__rg_bps_wq[@]}"})
+  RUN_GUARDS_BPS_WE=(${__rg_bps_we[@]+"${__rg_bps_we[@]}"})
+  RUN_GUARDS_BPS_WB=(${__rg_bps_wb[@]+"${__rg_bps_wb[@]}"})
   RUN_GUARDS_BPS_ROP=(${__rg_bps_rop[@]+"${__rg_bps_rop[@]}"})
   RUN_GUARDS_BPS_RFD=(${__rg_bps_rfd[@]+"${__rg_bps_rfd[@]}"})
   RUN_GUARDS_BPS_RTGT=(${__rg_bps_rtgt[@]+"${__rg_bps_rtgt[@]}"})
@@ -631,6 +641,8 @@ run_guards::bps_record() {
   __rg_bps_redc+=("${#HOOK_SEG_REDIR_OP[@]}")
   __rg_bps_words+=("$@")
   __rg_bps_wq+=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
+  __rg_bps_we+=(${HOOK_SEG_WORD_EXPANDS[@]+"${HOOK_SEG_WORD_EXPANDS[@]}"})
+  __rg_bps_wb+=(${HOOK_SEG_WORD_BARE_EXP[@]+"${HOOK_SEG_WORD_BARE_EXP[@]}"})
   __rg_bps_rop+=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
   __rg_bps_rfd+=(${HOOK_SEG_REDIR_FD[@]+"${HOOK_SEG_REDIR_FD[@]}"})
   __rg_bps_rtgt+=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
@@ -649,6 +661,8 @@ run_guards::bps_replay() {
     __rg_c=${RUN_GUARDS_BPS_REDC[__rg_k]}
     __rg_argv=(${RUN_GUARDS_BPS_WORDS[@]+"${RUN_GUARDS_BPS_WORDS[@]:__rg_w:__rg_a}"})
     HOOK_SEG_WORD_QUOTED=(${RUN_GUARDS_BPS_WQ[@]+"${RUN_GUARDS_BPS_WQ[@]:__rg_w:__rg_a}"})
+    HOOK_SEG_WORD_EXPANDS=(${RUN_GUARDS_BPS_WE[@]+"${RUN_GUARDS_BPS_WE[@]:__rg_w:__rg_a}"})
+    HOOK_SEG_WORD_BARE_EXP=(${RUN_GUARDS_BPS_WB[@]+"${RUN_GUARDS_BPS_WB[@]:__rg_w:__rg_a}"})
     HOOK_SEG_REDIR_OP=(${RUN_GUARDS_BPS_ROP[@]+"${RUN_GUARDS_BPS_ROP[@]:__rg_r:__rg_c}"})
     HOOK_SEG_REDIR_FD=(${RUN_GUARDS_BPS_RFD[@]+"${RUN_GUARDS_BPS_RFD[@]:__rg_r:__rg_c}"})
     HOOK_SEG_REDIR_TARGET=(${RUN_GUARDS_BPS_RTGT[@]+"${RUN_GUARDS_BPS_RTGT[@]:__rg_r:__rg_c}"})

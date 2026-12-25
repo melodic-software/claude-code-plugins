@@ -89,9 +89,11 @@ def names($n):
 def stem_lead: split(hole) | .[-2] // "" | base;
 def mentions($n):
   if literal then names($n)
-  else (tail != "" and names($n)) or (stem_lead != "" and ($n | startswith(stem_lead))) end;
+  else stem_lead as $s | (tail != "" and names($n)) or ($s != "" and ($n | startswith($s))) end;
 def mentions_or_var($n):
   mentions($n) or ((literal | not) and tail == "" and stem_lead == "");
+def mentions_var_arg($n):
+  mentions_or_var($n) or ((literal | not) and test("(^|[@=/:])" + hole));
 
 def sinks($to):
   if type == "array" then .[] | sinks($to)
@@ -192,6 +194,7 @@ any($calls[]; is_prog_call) as $has_prog
       (inline_code[])] as $prog_text
 | [$all[] | select(.Type? == "FuncDecl") | .Name.Value] as $functions
 | [$all[] | select(.Name?.Value? != null and .Value?.Parts? != null)] as $assigned
+| [$all[] | select(.Type? == "WordIter") | .Items[]?] as $loop_items
 | [$calls[] | .stmt.Redirs[]? | select(.Op == "<") | .Word | text] as $read_files
 | [$calls[] as $r | $r.w as $w
     | if ($w | length) == 0 then empty
@@ -223,18 +226,21 @@ any($calls[]; is_prog_call) as $has_prog
 | any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
 | ($rebound or $moved or ($run | length) > 0
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
-| def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
+| def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and (any($assigned[]; .Value | text | mentions($n)) or any($loop_items[]; text | mentions($n)));
   def used($n):
     $has_prog
     or any($calls[];
-        ((.k | only_reads | not) or (.k == "git" and (.w | git_inert | not)) or writer_flag) as $wild
-        | ($wild or (.k | IN("gh", "curl")) or any(.to[]; .file or .word or .name or .pipe or .lost))
-          and any(.w[1:][]; if $wild then mentions_or_var($n) else mentions($n) end))
-    or any($read_files[]; mentions_or_var($n)) or any($assigned[]; .Value | text | mentions($n));
+        ((.k | IN("echo", "printf")) | not) as $reads_arg
+        | ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost))
+          and any(.w[1:][]; if $reads_arg then mentions_var_arg($n) else mentions($n) end))
+    or any($read_files[]; mentions_var_arg($n))
+    or any($assigned[]; .Value | text | mentions($n))
+    or any($loop_items[]; text | mentions($n));
   def reads_in($n):
-    ((.k | only_reads | not) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .pipe)) as $wild
-    | any(.w[1:][]; if $wild then mentions_or_var($n) else mentions($n) end)
-      or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions_or_var($n)));
+    ((.k | IN("echo", "printf")) | not) as $reads_arg
+    | ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) as $wild
+    | any(.w[1:][]; if $wild and $reads_arg then mentions_var_arg($n) else mentions($n) end)
+      or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions_var_arg($n)));
   def imports_file($n):
     ($n | file_language) as $fl
     | $fl != null
@@ -267,16 +273,20 @@ any($calls[]; is_prog_call) as $has_prog
               | select(($w | program | . != "-" and mentions($n))
                   or (($w | reads_program) and any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))))
               | $w | language]
+            + [$calls[] | select(imports_file($n)) | .w | from_runner | language]
             + [pipe_to($n) | .w | from_runner | select(reads_program) | language]
             + [$calls[] | select((.k == "find" and any(.w[1:][]; IN("-exec", "-execdir", "-ok", "-okdir"))) or (.k | IN("xargs", "parallel")))
                 | .w[1:][] | kind | if is_python then "py" elif is_node then "js" else empty end]
-          | .[0] // ($n | file_language)) as $p
-        | if $l == 0 and $p != null and (any($calls[]; ((.k | only_reads | not) and reads_in($n)) or imports_file($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
-          elif $l < 4 and $l > 0 and $p != null and (runs($n) or any($calls[]; ((.k | only_reads | not) and reads_in($n)) or imports_file($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "2"
-          elif $l < 3 and ($t | config) then "k"
-          elif $l > 0 then $l
-          elif ($f | literal | not) or used($n) then 1
-          else 0 end
+          | map(select(. != null)) | unique) as $ps
+        | if ($ps | length) > 1 then 4
+          else ($ps[0] // ($n | file_language)) as $p
+          | if $l == 0 and $p != null and (any($calls[]; ((.k | only_reads | not) and reads_in($n)) or imports_file($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
+            elif $l < 4 and $l > 0 and $p != null and (runs($n) or any($calls[]; ((.k | only_reads | not) and reads_in($n)) or imports_file($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "2"
+            elif $l < 3 and ($t | config) then "k"
+            elif $l > 0 then $l
+            elif ($f | literal | not) or used($n) then 1
+            else 0 end
+          end
       end;
   def worst: max_by(if type == "number" then . else 2.5 end);
   def flow($to):

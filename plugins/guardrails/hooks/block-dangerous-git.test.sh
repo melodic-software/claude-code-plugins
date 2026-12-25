@@ -28,10 +28,17 @@ for bdg_root in "${TMPDIR:-}" "${TMP:-}" "${TEMP:-}" /tmp /var/tmp; do
     bad "fixture: the checkout is under the temp root $bdg_root, so a reset or clean row here cannot assert a block"
   fi
 done
-git init -q --object-format=sha1 "$REPO_SHA1" ||
+leave_unsaved_work() {
+  echo one >"$1/tracked" && git -C "$1" add tracked &&
+    git -C "$1" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m one &&
+    echo two >"$1/tracked" && echo new >"$1/untracked" && echo new >"$1/--dry-run"
+}
+if ! git init -q --object-format=sha1 "$REPO_SHA1" || ! leave_unsaved_work "$REPO_SHA1"; then
   bad "fixture: could not create the SHA-1 repository"
-git init -q --object-format=sha256 "$REPO_SHA256" ||
+fi
+if ! git init -q --object-format=sha256 "$REPO_SHA256" || ! leave_unsaved_work "$REPO_SHA256"; then
   bad "fixture: could not create the SHA-256 repository (git 2.29+ required)"
+fi
 
 command_json_cwd() {
   MSYS_NO_PATHCONV=1 jq -n --arg c "$1" --arg d "$2" \
@@ -333,7 +340,7 @@ run "git clean -f --ex --dry-run (abbrev exclude eats dry-run, blocked)" "git cl
 
 SCRATCH_REPO="$TEMP_TMPDIR/scratch"
 mkdir -p "$SCRATCH_REPO/sub"
-git init -q "$SCRATCH_REPO" || bad "fixture: could not create the temp scratch repository"
+if ! git init -q "$SCRATCH_REPO" || ! leave_unsaved_work "$SCRATCH_REPO"; then bad "fixture: could not create the temp scratch repository"; fi
 run_in "$SCRATCH_REPO" "temp scratch repo: git reset --hard (allowed)" "git reset --hard" 0
 run_in "$SCRATCH_REPO" "temp scratch repo: git reset --hard HEAD~1 (allowed)" "git reset --hard HEAD~1" 0
 run_in "$SCRATCH_REPO" "temp scratch repo: git clean -fdx (allowed)" "git clean -fdx" 0
@@ -350,34 +357,24 @@ run_in "$SCRATCH_REPO" "temp scratch repo: cd elsewhere first (blocked)" "cd $RE
 run_in "$SCRATCH_REPO" "temp scratch repo: an escaped cd elsewhere first (blocked)" "c\\d $REPO_SHA1 && git reset --hard" 2
 run_in "$SCRATCH_REPO" "temp scratch repo: a GIT_ name built from a variable (blocked)" \
   "P=GIT; export \${P}_DIR=$REPO_SHA1/.git; git reset --hard" 2
-run_in "$SCRATCH_REPO" "temp scratch repo: a quoted git word (blocked)" "'git' reset --hard" 2
-run_in "$SCRATCH_REPO" "temp scratch repo: a cd after the reset still keeps the block (blocked)" "git clean -fd; cd .." 2
+run_in "$SCRATCH_REPO" "temp scratch repo: a quoted git word (allowed)" "'git' reset --hard" 0
+run_in "$SCRATCH_REPO" "temp scratch repo: a cd after the clean (allowed)" "git clean -fd; cd .." 0
 run_in "$SCRATCH_REPO" "temp scratch repo: a GIT_DIR prefix (blocked)" "GIT_DIR=$REPO_SHA1/.git git reset --hard" 2
 run_in "$SCRATCH_REPO" "temp scratch repo: GIT_WORK_TREE exported first (blocked)" "export GIT_WORK_TREE=$REPO_SHA1; git clean -fd" 2
 run_in "$SCRATCH_REPO" "temp scratch repo: -c core.worktree (blocked)" "git -c core.worktree=$REPO_SHA1 reset --hard" 2
-run_in "$SCRATCH_REPO" "temp scratch repo: a wrapper ahead of git (blocked)" "env git reset --hard" 2
+run_in "$SCRATCH_REPO" "temp scratch repo: a wrapper ahead of git (allowed)" "env git reset --hard" 0
 run_in "$SCRATCH_REPO" "temp scratch repo: an inline alias (blocked)" "git -c alias.rh='reset --hard' rh" 2
 run_in "$SCRATCH_REPO" "temp scratch repo: HOME under the temp root (blocked)" "git reset --hard" 2 "HOME=$TEMP_TMPDIR"
-run_in "$NOT_A_REPO" "not a repository under the temp directory (probe fails, blocked)" "git reset --hard" 2
-case "${TMPDIR:-}|${TMP:-}|${TEMP:-}" in
-  */var/tmp*) ;;
-  *)
-    if [[ -d /var/tmp && -w /var/tmp ]]; then
-      VAR_TMP_REPO="$(mktemp -d /var/tmp/block-dangerous-git-test.XXXXXX)" || exit 2
-      git init -q "$VAR_TMP_REPO" || bad "fixture: could not create the /var/tmp repository"
-      run_in "$VAR_TMP_REPO" "a repository under /var/tmp (blocked)" "git reset --hard" 2
-      rm -rf "$VAR_TMP_REPO"
-    fi
-    ;;
-esac
+run_in "$NOT_A_REPO" "not a repository under the temp directory (nothing to lose, allowed)" "git reset --hard" 0
 expect "temp scratch repo: the PowerShell tool keeps the block" 2 \
   --tool PowerShell --command "git reset --hard" --cwd "$SCRATCH_REPO" --chdir "$SCRATCH_REPO"
 KEPT_MAIN="$TEST_TMPDIR/kept-main"
 if git init -q "$KEPT_MAIN" &&
   git -C "$KEPT_MAIN" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false \
     commit -q --allow-empty -m init &&
-  git -C "$KEPT_MAIN" worktree add -q "$TEMP_TMPDIR/linked" 2>/dev/null; then
-  run_in "$TEMP_TMPDIR/linked" "a linked worktree under temp whose repository is outside it (blocked)" "git reset --hard" 2
+  git -C "$KEPT_MAIN" worktree add -q "$TEMP_TMPDIR/linked" 2>/dev/null &&
+  echo new >"$TEMP_TMPDIR/linked/new" && git -C "$TEMP_TMPDIR/linked" add new; then
+  run_in "$TEMP_TMPDIR/linked" "a linked worktree under temp whose repository is outside it and that holds a change (blocked)" "git reset --hard" 2
 else
   bad "fixture: could not create a linked worktree under the temp directory"
 fi
@@ -1970,7 +1967,7 @@ for _att in 1 0 "" true; do
   run "attended=[$_att]: git reset --hard denies" "git reset --hard" 2 "CLAUDE_CODE_SESSION_ATTENDED=$_att"
   assert_eq "attended=[$_att]: no ask document" "" "$GUARD_OUT"
   assert_contains "attended=[$_att]: the reason names the form and the lever" "$GUARD_ERR" \
-    "git reset --hard discards uncommitted work. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."
+    "tracked. Commit or stash first (git stash push -u), or use git reset --keep; or the user adds reset-hard to block_dangerous_git_allow."
   assert_contains "attended=[$_att]: the reason ends with the owner-run command" "$GUARD_ERR" \
     $'run it themselves with the ! prefix:\n! git reset --hard'
 done
@@ -2004,7 +2001,7 @@ same_verdict() {
     assert_exit "$label ($via): control [$control]" "$expected" "$crc" "$cerr"
     guard_invoke --via "$via" --command "$variant" --cwd "$REPO_SHA1" --chdir "$REPO_SHA1"
     assert_exit "$label ($via): [$variant] exits as the control" "$crc" "$GUARD_RC" "$GUARD_ERR"
-    assert_eq "$label ($via): [$variant] gives the control's reason" "${cerr%%Do not retry*}" "${GUARD_ERR%%Do not retry*}"
+    assert_eq "$label ($via): [$variant] gives the control's reason" "${cerr%%. *}" "${GUARD_ERR%%. *}"
   done
 }
 

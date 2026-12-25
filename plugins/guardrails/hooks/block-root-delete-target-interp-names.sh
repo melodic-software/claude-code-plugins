@@ -316,7 +316,7 @@ rdt_ix_helper_safe() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
   local _hm="${ix_m//re.compile(/}" bs="\\" h is raw_line rest line req_re imp_re py_imp_re py_bare_imp_re def_re as_re asg_re destr_re end_name lam_re catch_re for_re case_re decl_re js_meth _po _pc _arr _after _phead _pch
   local -i has_semi pend_eq param_depth meth_depth meth_hit meth_brace _pi _pd
-  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
+  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|_getframe|f_globals|f_locals|f_builtins|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
   local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
   local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
   local lead_eq='^[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)'
@@ -433,7 +433,7 @@ rdt_ix_helper_safe() {
           fi
         elif [[ "$lang" == js && "$meth_depth" == 0 && "$line" =~ $js_meth_open ]]; then
           case "${BASH_REMATCH[4]}" in
-            if | while | switch) ;;
+            if | while | switch | for) ;;
             *)
               _after="${line#*"${BASH_REMATCH[0]}"}"
               _po="${line//[^(]/}"
@@ -478,7 +478,7 @@ rdt_ix_helper_safe() {
             return 1
           elif [[ "$lang" == py && ("$line" =~ $lam_re || "$line" =~ $case_re) ]]; then
             return 1
-          elif [[ "$lang" == js && ("$line" =~ $catch_re || ("$line" =~ $js_meth && ! "${BASH_REMATCH[4]}" =~ ^(if|while|switch)$)) ]]; then
+          elif [[ "$lang" == js && ("$line" =~ $catch_re || ("$line" =~ $js_meth && ! "${BASH_REMATCH[4]}" =~ ^(if|while|switch|for)$)) ]]; then
             return 1
           elif ((has_semi == 0)) && [[ "$line" =~ $end_name ]]; then
             pend_eq=1
@@ -495,7 +495,7 @@ rdt_ix_bound() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
   local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth js_meth_open js_meth_close end_name bs="\\" _m="${ix_m//re.compile(/}" _po _pc _arr _after
   local -i check_cont=0 pend_eq=0 param_depth=0 meth_depth=0 meth_hit=0 meth_brace=0
-  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
+  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|_getframe|f_globals|f_locals|f_builtins|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
   local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
   local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'

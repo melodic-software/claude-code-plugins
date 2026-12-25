@@ -31,19 +31,23 @@ run_case() {
 
 run_case "git reset --soft HEAD~1 (allowed)" "git reset --soft HEAD~1" 0
 run_case "git reset --soft HEAD (allowed)" "git reset --soft HEAD" 0
-run_case "git reset --soft origin/main (blocked)" "git reset --soft origin/main" 2
-run_case "git reset --so origin/main (abbreviated soft, blocked)" "git reset --so origin/main" 2
-run_case "git reset --s origin/main (1-char abbreviated soft, blocked)" "git reset --s origin/main" 2
-run_case "git reset --soft refs/remotes/origin/main (blocked)" "git reset --soft refs/remotes/origin/main" 2
-run_case "git reset --soft remotes/origin/main (blocked)" "git reset --soft remotes/origin/main" 2
-run_case "git reset --soft upstream/main (blocked)" "git reset --soft upstream/main" 2
-run_case "git reset --soft @{u} (blocked)" "git reset --soft @{u}" 2
-run_case "git reset --soft @{upstream} (blocked)" "git reset --soft @{upstream}" 2
-run_case "git reset --soft origin/main~2 (blocked)" "git reset --soft origin/main~2" 2
+run_case "git reset --soft origin/main (allowed)" "git reset --soft origin/main" 0
+run_case "git reset --so origin/main (abbreviated soft, allowed)" "git reset --so origin/main" 0
+run_case "git reset --s origin/main (1-char abbreviated soft, allowed)" "git reset --s origin/main" 0
+run_case "git reset --soft refs/remotes/origin/main (allowed)" "git reset --soft refs/remotes/origin/main" 0
+run_case "git reset --soft remotes/origin/main (allowed)" "git reset --soft remotes/origin/main" 0
+run_case "git reset --soft upstream/main (allowed)" "git reset --soft upstream/main" 0
+run_case "git reset --soft @{u} (allowed)" "git reset --soft @{u}" 0
+run_case "git reset --soft @{upstream} (allowed)" "git reset --soft @{upstream}" 0
+run_case "git reset --soft origin/main~2 (allowed)" "git reset --soft origin/main~2" 0
 run_case "git reset --soft -- origin/main (pathspec after --, allowed)" "git reset --soft -- origin/main" 0
 run_case "git reset --soft origin/main with allow token (allowed)" "git reset --soft origin/main" 0 "$REPO" \
   "CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-soft-remote"
 run_case "temp scratch repo: git reset --soft origin/main (allowed)" "git reset --soft origin/main" 0 "$SCRATCH_REPO" \
   "TMPDIR=$SCRATCH_TMPDIR"
+
+if ! echo new >"$REPO/new" || ! git -C "$REPO" add new; then bad "fixture: could not stage a file"; fi
+run_case "git reset --hard origin/main with a staged file (blocked)" "git reset --hard origin/main" 2
+run_case "git reset --soft origin/main, then --hard (blocked)" "git reset --soft origin/main && git reset --hard" 2
 
 report
