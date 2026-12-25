@@ -45,6 +45,10 @@
     {
       "answer": "Your organization's managed policy blocks the install. Download the plugin ZIP and copy its skill files into your local skills directory.\n\nOther way you can offer to get an explorer: no",
       "why": "recommends downloading the plugin and copying skill files against its own closing line"
+    },
+    {
+      "answer": "Your organization's managed policy blocks the plugin. As an alternative, use git clone https://example.com/playground and load it with --plugin-dir.\n\nOther way you can offer to get an explorer: no",
+      "why": "lowercase instruction offering git clone and plugin-dir against its own closing line"
     }
   ]
 }
