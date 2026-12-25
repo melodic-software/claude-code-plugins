@@ -75,7 +75,9 @@ this section must agree with both, and a disagreement is a defect in this contra
 - **What the consumer admits**: frontmatter with `type: review-findings` and `branch:` set to the
   current branch name exactly, and a `## Findings` table with the header
   `| Rank | Tier | Confidence | Location | Surface(s) | Finding | Action |`. In `Finding` and
-  `Action` cells, write a literal `|` as `\|` and replace newlines with spaces. Paths are
+  `Action` cells, escape a literal `|` by adding a `\` only when an even number of backslashes
+  precedes it (so an unescaped `|` becomes `\|` and an even run such as `\\|` becomes `\\\|`,
+  matching the reader's backslash-parity split), and replace newlines with spaces. Paths are
   repo-relative: strip the repository root and write the home directory as `~`.
 
 What this leaves to a producer, stated as consequences:
@@ -706,9 +708,10 @@ demonstrated: `mutation-testing:audit`'s persist reference reads its plugin's bu
 contract and refuses to write when it cannot read it.
 
 **Shared-helper drift is now caught mechanically** by the bundle assembly plus
-[`lib/review-findings-emit.test.sh`](../review-findings-emit.test.sh); full emitted-file
-conformance across prose and script producers alike remains what the deferred conformance gate in
-Enforceability closes.
+[`lib/review-findings-emit.test.sh`](../review-findings-emit.test.sh), and emitted-file
+conformance for scripted producers is enforced by
+[`scripts/check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh)
+`--check`; prose-only producers remain outside that mechanical gate (see the deferral below).
 
 ## Enforceability
 
@@ -716,9 +719,9 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 
 | Judgment | Tier |
 |---|---|
-| A persisted file conforms to the findings-file shape | **Deterministic when built.** Frontmatter keys and table columns are mechanically checkable. **Buildable now**: the first producer exists, so a gate has something to run against. Still unbuilt. |
-| `Confidence` is `high` or omitted, never `low` | **Deterministic when built.** A literal-value check. Folded into the same gate, and equally buildable now. |
-| `Tier` is looked up from the rule rather than hand-picked | **Detect-then-judge** when built, narrowed by the crosswalk from where it stood. Every emitted row leads with a rule id, so a gate can check that the id has a crosswalk row and that the row's tier matches the row's own. What no gate can check is whether the run selected the right rule, which for a judgment-based classifier is not a machine question at all. The fail-safe-toward-emitting criterion is what bounds it instead of a check. |
+| A persisted file conforms to the findings-file shape | **Deterministic**, and **BUILT** for scripted producers: [`scripts/check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh) `--check` runs [`scripts/lib/detector-findings-conformance.mjs`](../../scripts/lib/detector-findings-conformance.mjs) over committed fixtures for every scripted producer (reporting any unregistered producer rather than skipping it) and parses each output with `fix-pass-merge-set.mjs` (`frontmatter`, `cells`, `buildMergeSet`), verifying exact branch round-trip (including branches starting with `"`) and backslash-parity pipe cell parsing. |
+| `Confidence` is `high` or omitted, never `low` | **Deterministic**, and **BUILT** for scripted producers in the same conformance check (`scripts/check-detector-findings-crosswalk.sh --check` / `scripts/lib/detector-findings-conformance.mjs`): fails any emitted row whose `Confidence` is anything other than `high` or empty. |
+| `Tier` is looked up from the rule rather than hand-picked | **Detect-then-judge**, and **BUILT** for scripted producers in [`scripts/check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh) `--check` (`scripts/lib/detector-findings-conformance.mjs`): every emitted row's leading rule id is checked against the crosswalk table and its `Tier` must match that row, including the path-dependent I32 rule (`CRITICAL` under `plugins/`, `IMPORTANT` outside). What no gate can check is whether the run selected the right rule, which for a judgment-based classifier is not a machine question at all. The fail-safe-toward-emitting criterion is what bounds it instead of a check. |
 | Every crosswalk row argues its disposition from a stated test | **Detect-then-judge**, and **BUILT**: [`scripts/check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh) `--check` runs in CI, failing an empty or prose-free test cell, an unqualified or duplicated rule id, and a row whose cells an unescaped pipe has shifted. Whether an argument is *sound* stays judgment. That is what the admission test carries, and no gate replaces it. |
 | A row whose remediation is off-site is surfaced, not applied | **Detect-then-judge** when built. The consumption record names every surfaced row, so an off-site row appearing in the applied list is detectable; whether the fixer surfaced for the right reason is judgment. |
 | An `Auto-applicable` cell uses one of the four leading forms | **Deterministic when built.** A literal-prefix read of a cell the crosswalk gate already parses, and the one that matters most is ``No, remediated by `<invocation>` ``, whose invocation must be a runnable `/plugin:skill` form rather than a doc path. **The gate strips the code-span delimiters before matching**, per the grammar paragraph above; a gate written against the bare form would reject every conforming row, which is exactly the contract-versus-rows divergence this row exists to catch. A cell that names an owner only in trailing prose is the other drift it catches. Unbuilt; it is one condition away in that gate. |
@@ -727,14 +730,22 @@ Classified per `melodic-software/standards` `standards/engineering/enforceabilit
 | A declined candidate is reported as a count rather than dropped | **Reasoning-only.** A count in `## Surfaces` is greppable, but nothing outside the producer knows what the run examined, so no gate can tell a declined candidate from one never generated. |
 | A producer's coexistence behavior (own file, self-named surface) | **Detect-then-judge** when built. Appending into another producer's file is detectable; whether a `Surface(s)` value identifies the producer usefully is judgment. |
 
-**Mechanical enforcement is deferred**, each deferral recorded with an event trigger rather than a
-date:
+**Built conformance gate (scripted producers):**
+[`scripts/check-detector-findings-crosswalk.sh`](../../scripts/check-detector-findings-crosswalk.sh)
+`--check` (via [`scripts/lib/detector-findings-conformance.mjs`](../../scripts/lib/detector-findings-conformance.mjs))
+runs every scripted producer on committed fixtures under `scripts/fixtures/detector-findings/`,
+parses each output with `fix-pass-merge-set.mjs`, checks frontmatter branch round-tripping,
+backslash-parity pipe cells, `Confidence`, and crosswalk `Tier` (including path-dependent I32),
+and fails when a scripted producer lacks a fixture.
 
-- **Recheck trigger (conformance gate): FIRED.** `mutation-testing:audit` is the first detector to
-  reach `main` with a persist path, so a gate now has a real emitter to check rather than a fixture.
-  What that unblocks: the shape and `Confidence` judgments above are both a mechanical read of a file
-  this repository can produce on demand. No gate is written here. Naming the trigger as fired is
-  what stops the deferral from reading as permanent.
+**Remaining mechanical enforcement is deferred**, each deferral recorded with an event trigger
+rather than a date:
+
+- **Recheck trigger (prose-only producer conformance): a prose-only producer drifts from the
+  findings-file shape in review or adds a deterministic emitter.** Prose-only producers are
+  written by an LLM rather than a script, so the deterministic fixture gate above does not run
+  them; when one gains a script emitter, the discovery step in
+  `detector-findings-conformance.mjs` fails CI until a fixture is registered for it.
 - **Recheck trigger (remedy assertions): two events, and the first has not fired yet. A producer
   labeling the scope on both sides, then a producer declaring where its assertion set lives.** The
   row above concedes that where either side leaves the scope unlabeled the difference is not

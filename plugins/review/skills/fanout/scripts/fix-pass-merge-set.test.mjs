@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildMergeSet, cells, strictlyOlder } from "./fix-pass-merge-set.mjs";
+import { buildMergeSet, cells, frontmatter, strictlyOlder } from "./fix-pass-merge-set.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 for (const key of ["GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR"]) delete process.env[key];
@@ -384,5 +384,22 @@ describe("fix-pass-mode.md untrusted-content framing", () => {
 
   test("Step 3 shows `## Unparsed` entries as quoted producer text", () => {
     assert.match(step(3).replace(/\s+/g, " "), /`## Unparsed`[^.]*quoted producer text/);
+  });
+});
+
+describe("frontmatter unescaping and cell backslash parity", () => {
+  test("frontmatter unescapes double-quoted branch values so branches starting with a quote round-trip", () => {
+    const branch = '"quoted/branch\\x';
+    const raw = `---\ntype: review-findings\ndate: 2026-08-15T04:45:01Z\nbranch: "\\"quoted/branch\\\\x"\n---\n`;
+    assert.equal(frontmatter(raw).branch, branch);
+    const d = dir({ "f.md": findings({ branch: '"\\"quoted/branch\\\\x"' }) });
+    assert.deepEqual(kept(d, branch), ["f.md"]);
+  });
+
+  test("cells counts preceding backslashes before each pipe", () => {
+    assert.deepEqual(cells("| a\\|b | c |"), ["a|b", "c"]);
+    assert.deepEqual(cells("| a\\\\|b |"), ["a\\\\", "b"]);
+    assert.deepEqual(cells("| a\\\\\\|b | c |"), ["a\\\\|b", "c"]);
+    assert.deepEqual(cells("| a\\\\\\\\|b |"), ["a\\\\\\\\", "b"]);
   });
 });

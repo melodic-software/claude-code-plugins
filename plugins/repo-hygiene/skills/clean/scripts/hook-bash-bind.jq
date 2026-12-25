@@ -298,7 +298,8 @@ def cmd($c):
 | if $used_in_function and $runs_text then empty elif any($seen[].before | select(. != null); . as $n | any($file | .. | objects | (select(.Type? == "ForClause") | .Loop), (.Assigns?, (select(.Type? == "DeclClause") | .Args) | .[]?); .Name.Value? == $n)) then "unset" else
 [$file | .. | objects | select(.Type? == "CallExpr") | .Args[]? | select(text == $word) | .Pos.Offset] as $uses
 | if ($uses | length) == 0 or any($uses[]; . as $u | any($seen[]; .at == $u) | not)
-    or any($seen[].r; . == null or (.own | not) or (all(.failed[]?; harmless_if_empty) | not) or any(.v[]; . == "" or test("[\n\u0001]")))
+    or any($seen[].r; . == null or (.own | not) or any(.v[]; . == "" or test("[\n\u0001]")))
   then empty
-  else ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]),
+  else (if all($seen[].r.failed[]?; harmless_if_empty) then empty else "risky" end),
+    ([$seen[].r.k] | unique | if any(. == "number") then "number" elif length == 1 then .[0] else "literal" end), (reduce $seen[].r.v as $v ([]; if any(.[]; . == $v) then . else . + [$v] end) | .[][]),
     "\u0002", ([$seen[].r.failed[]? | select(. != "")] | unique[] | "=" + .), ($ran | keys_unsorted[] | "!" + .) end end

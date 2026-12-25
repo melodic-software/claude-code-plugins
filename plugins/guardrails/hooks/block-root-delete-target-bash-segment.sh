@@ -309,6 +309,13 @@ rdt_check_segment() {
       rdt_watch_check "$i"
       return 0
       ;;
+    ln)
+      if ((RDT_ARM)); then
+        rdt_load_links
+        rdt_ln_note "$i"
+      fi
+      return 0
+      ;;
     cmd)
       rdt_cmd_check "$i"
       return 0

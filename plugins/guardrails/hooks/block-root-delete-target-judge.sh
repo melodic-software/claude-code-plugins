@@ -87,6 +87,7 @@ rdt_named_temp_globs() {
 
 # shellcheck disable=SC2034 # false-positive: RDT_HOMEC and RDT_DOTS are read by judge-tree.sh
 rdt_judge_pending() {
+  ((RDT_LN_N == 0)) || rdt_ln_follow
   local np=${#RDT_P_TEXT[@]}
   ((np)) || return 0
   ((RDT_ORIGIN_OVERFLOW)) && rdt_block "too-many-origins"
@@ -103,6 +104,7 @@ rdt_judge_pending() {
     rdt_place_to t "$word" "${RDT_P_Q[k]}" || rc=$?
     ((rc == 2)) && rdt_block "unplaceable" "'$word'"
     ((rc == 0)) || continue
+    word="${RDT_P_AS[k]:-$word}"
     if ((RDT_P_SUB[k])); then
       no=${#RDT_ORIGINS[@]}
       unk=$rdt_cd_unknown

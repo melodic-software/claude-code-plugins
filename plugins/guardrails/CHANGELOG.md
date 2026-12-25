@@ -25,6 +25,10 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
   the variable once, or `foreach` takes it from a literal list.
   ([#23890](https://github.com/melodic-software/claude-code-plugins/issues/23890))
 
+- `block-root-delete-target` refuses a recursive delete that goes through a symlink the same command creates with `ln -s`, such as `ln -s ~ /tmp/x; rm -rf /tmp/x/`, when the path behind the link would be refused. Removing the link itself stays allowed.
+- `block-root-delete-target` judges a quoted path that climbs out of a `mktemp` folder, such as `"$D/../repo"`, by the `TMPDIR` that the command sets.
+- `block-root-delete-target` allows a delete with a trailing slash below a `mktemp` folder, such as `D=$(mktemp -d); rm -rf "$D/out/"`, as it does without the slash.
+
 ## [10.4.1] - 2026-12-25
 
 ### Changed

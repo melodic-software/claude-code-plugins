@@ -18,7 +18,24 @@ These stay refused:
 - a wildcard that matches more than 256 entries
 - a wildcard given to `git worktree remove --force`
 
-An entry that appears between the check and the delete is not judged.
+An entry that another program creates between the check and the delete is not judged.
+
+## A link that the same command creates
+
+The guard reads the disk before the command runs, so it also reads each `ln -s` in the command. A
+delete that goes through such a link is judged once more as the path behind the link.
+
+- **Refused:** `ln -s ~ /tmp/x; rm -rf /tmp/x/`, `rm -rf /tmp/x/repo` after it, and `rm -rf /tmp/x-*/`
+  when the wildcard matches the name of the link.
+- **Allowed:** `rm -rf /tmp/x`, which removes only the link, and a delete of the folder that holds the link.
+- **The folder form:** `ln -s a /tmp/x` makes `/tmp/x/a` when `/tmp/x` is a folder, so both paths count as links.
+  `ln -s "$PWD" /tmp/x/` makes a link with the name of the working directory.
+- **Two `mktemp` folders:** a link in `"$A"` does not count for a delete in `"$B"` when the command sets each
+  name only with `$(mktemp ...)`. After `B=$A`, a loop over the name or a `read`, it counts for both.
+- **Order:** a link counts only for a delete after it. In a command with a loop, a function or a trap,
+  every link counts for every delete.
+- **Not read:** a link that another program makes (`cp -s`, `mklink`, `New-Item`, a script), and a link
+  that the delete reaches by another spelling of its folder.
 
 ## A variable that the command sets
 
@@ -43,6 +60,8 @@ path were written out, and refuses it when one value is dangerous.
   keeps no reading after it.
 - **A `mktemp` that fails:** the name is then empty. `rm -rf "$D/"` after a `;` is refused, because it
   would mean `/`. `rm -rf "$D/x"` is refused when `/x` is a system folder or exists on the machine.
+- **A `mktemp` below a `TMPDIR` that the command sets:** a quoted `"$D/../x"` is judged as the path below
+  that `TMPDIR`.
 - **A loop that may run no round:** after `for T in $A`, an empty `$A` leaves the older `T`, so that value
   is judged too.
 - **A relative value in a function or loop:** it is refused when a later `cd` has run before the delete,

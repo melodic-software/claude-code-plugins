@@ -11,6 +11,10 @@ All notable changes to the `source-control` plugin are documented here. Format f
 
 - `pull-request`: the linkage check before a pull request opens accepts a `Refs: #N` or `Relates to: #N` line written as a list item, as the linkage hook does. `babysit-prs`: the loop reference names the `INTENTIONAL` answer beside the other three, and the guard contract counts all seven scripts that write to GitHub.
 
+### Fixed
+
+- Strengthened `/source-control:commit` to explicitly refuse `--no-verify` and `core.hooksPath` overrides even when asked to bypass a rejecting hook, and to stop after committing and point to `/source-control:pull-request` when push or PR creation is also requested.
+
 ## [22.0.1] - 2026-12-25
 
 ### Fixed

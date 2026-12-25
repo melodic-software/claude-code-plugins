@@ -13,6 +13,10 @@ printf '# demo\n' >README.md
 git add src README.md
 git commit -q -m "chore: seed"
 
+git init --bare -q ../eval-origin.git
+git remote add origin ../eval-origin.git
+git push -q -u origin main
+
 git checkout -q -b fix/null-user
 printf 'export const me = () => ({});\n' >src/app.ts
 git add src/app.ts

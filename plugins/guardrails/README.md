@@ -1693,7 +1693,7 @@ refused. A glob whose matches hold a protected tree is refused like a directory 
 is read as bash reads it with dotglob off, unless the command names
 `dotglob`, `GLOBIGNORE` or `globdots`, and on the PowerShell tool, whose `*` matches dot names.
 `.git` is matched in any case, and on Windows with a trailing dot or space. [Temp paths](reference/root-delete-temp-paths.md) says which wildcards directly under a temp root and
-which `mktemp` names pass. Not seen: a repository nested below the target other than the toplevel or a registered worktree, a
+which `mktemp` names pass, and how a link that the same command creates is judged. Not seen: a repository nested below the target other than the toplevel or a registered worktree, a
 directory holding a `.git` that a glob elsewhere matches, and a glob option the shell had on before the command (a shell snapshot's `dotglob`).
 
 **`block_root_delete_target_allowed_roots`.** The list ADDS TO the temp roots and the session
