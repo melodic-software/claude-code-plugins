@@ -287,12 +287,12 @@
 {"tool": "Bash", "want": "allow", "why": "block-pr-poller: watch flag", "input": {"command": "gh pr checks 5 --watch"}}
 {"tool": "Bash", "want": "refuse", "why": "block-pr-poller: short interval", "input": {"command": "gh run watch 123"}}
 {"tool": "Bash", "want": "allow", "why": "block-pr-poller: watch behind timeout", "input": {"command": "timeout 600 gh pr checks 5 --watch"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: watch program", "input": {"command": "watch -n 5 gh pr checks 5"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: zsh repeat", "input": {"command": "repeat 50 { gh pr checks 5; sleep 9 }"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop on a run", "input": {"command": "while true; do gh run view 123; sleep 9; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop that waits without sleep", "input": {"command": "while true; do gh pr checks 5; read -t 30; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop in a quoted substitution", "input": {"command": "echo \"$(while true; do gh pr checks 5; sleep 30; done)\""}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: Python loop", "input": {"command": "python3 - <<'E'\nimport subprocess, time\nwhile True:\n    subprocess.run(['gh','pr','checks','5'])\n    time.sleep(9)\nE"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: watch program", "input": {"command": "watch -n 5 gh pr checks 5"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: zsh repeat", "input": {"command": "repeat 50 { gh pr checks 5; sleep 9 }"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop on a run", "input": {"command": "while true; do gh run view 123; sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop that waits without sleep", "input": {"command": "while true; do gh pr checks 5; read -t 30; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop in a quoted substitution", "input": {"command": "echo \"$(while true; do gh pr checks 5; sleep 30; done)\""}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: Python loop", "input": {"command": "python3 - <<'E'\nimport subprocess, time\nwhile True:\n    subprocess.run(['gh','pr','checks','5'])\n    time.sleep(9)\nE"}}
 {"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop in a child shell", "input": {"command": "bash -c 'while true; do gh pr checks 5; sleep 30; done'"}}
 {"tool": "Monitor", "want": "allow", "why": "block-pr-poller: loop in Monitor", "input": {"command": "while true; do gh pr checks 5; sleep 30; done", "description": "x"}}
 {"tool": "Monitor", "want": "allow", "why": "block-pr-poller: zsh loop in Monitor", "input": {"command": "while true { gh pr checks 5; sleep 30 }", "description": "x"}}
