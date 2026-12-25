@@ -154,8 +154,4 @@ lib/check-lib.sh
 # BEGIN GENERATED: scripts/sync-shared-copies.sh
 # Derived from scripts/shared-copies.txt and scripts/shared-copy-parts.txt by scripts/sync-shared-copies.sh.
 # Do not edit manually between these markers.
-# Dedicated check: scripts/sync-shared-copies.sh --check. Canonical: docs/contracts/detector-findings/README.md.
-reference/detector-findings.md
-# Dedicated check: scripts/sync-shared-copies.sh --check.
-docs/contracts/detector-findings/README.md -> plugins/*/reference/detector-findings.md
 # END GENERATED: scripts/sync-shared-copies.sh
