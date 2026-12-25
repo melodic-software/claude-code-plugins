@@ -37,7 +37,7 @@
     "block_dangerous_git_unpinned_lease": {
       "type": "string",
       "title": "Unpinned lease push",
-      "description": "allow or block. allow, the default, lets block-dangerous-git pass a lease with no literal full commit id (such as --force-with-lease plus --force-if-includes, an empty expect, or a short/computed commit id). block allows only --force-with-lease=<ref>:<full-sha>. Any other value acts as allow. Team-file layer: README Option details.",
+      "description": "allow or block. allow (default) passes a lease without a literal full commit id (--force-with-lease + --force-if-includes, empty expect, or short/computed id). block allows only --force-with-lease=<ref>:<full-sha>. Any other value acts as allow. Team file: README Option details.",
       "default": "allow"
     },
     "block_no_verify_enabled": {
