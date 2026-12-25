@@ -95,13 +95,47 @@ archive_opt_check() {
   return 0
 }
 
+archive_var_bound_here() {
+  local s="$1" name re='\$\{?([A-Za-z_][A-Za-z0-9_]*)' pos_re='\$\{?([0-9]+|[@*])' eval_re='(^|[^A-Za-z0-9_])eval[[:space:]]' r1 r2
+  if [[ "$s" == *'$('* || "$s" == *'`'* || "$s" == *'${!'* || "$s" =~ $pos_re || "$COMMAND" =~ $eval_re ]]; then
+    return 0
+  fi
+  while [[ "$s" =~ $re ]]; do
+    name="${BASH_REMATCH[1]}"
+    s="${s#*"${BASH_REMATCH[0]}"}"
+    r1="(^|[^A-Za-z0-9_])${name}(\+?=|\[)"
+    r2="(^|[^A-Za-z0-9_])(for|select|read|mapfile|readarray|getopts|vared|printf)([[:space:]]+|[[:space:]][^;|&]*[^A-Za-z0-9_])${name}([^A-Za-z0-9_]|$)"
+    if [[ "$COMMAND" =~ $r1 || "$COMMAND" =~ $r2 ]]; then
+      return 0
+    fi
+  done
+  return 1
+}
+
 # https://www.gnu.org/software/tar/manual/html_section/Styles.html
 archive_check() {
   local cmd="$1" a i v CD_PREFIX="$CD_PREFIX" ARCHIVE_OPT_CONSUMED=0 old_skip=0 saw_zip=0 saw_dir=0 bare_one_top=0 archive_file=""
+  local unzip_pos_count=0 has_unzip_d=0 is_first_zip=0 safe_sole_zip=0
   local -a args=("${@:2}") vals=() one_top_rels=()
   local letter=C takes=bfFgHIKLNTVX
   if [[ "$cmd" == unzip ]]; then
     letter=d takes=IOPx
+    for ((i = 0; i < ${#args[@]}; i++)); do
+      a="${args[i]}"
+      if [[ "$a" == -d ]]; then
+        has_unzip_d=1
+        [[ "${args[i + 1]-}" != -* ]] && ((i++))
+      elif [[ "$a" =~ ^-[^$takes-]*d(.+)$ ]]; then
+        has_unzip_d=1
+      elif [[ "$a" =~ ^-[^$takes-]*d$ ]]; then
+        has_unzip_d=1
+        [[ "${args[i + 1]-}" != -* ]] && ((i++))
+      elif [[ "$a" =~ ^-[^$takes-]*[$takes]$ ]]; then
+        [[ "${args[i + 1]-}" != -* ]] && ((i++))
+      elif [[ "$a" != -* ]]; then
+        ((unzip_pos_count++))
+      fi
+    done
   else
     tar_extracts ${args[@]+"${args[@]}"} || return 0
     if [[ "${args[0]-}" =~ ^[A-Za-z0-9]+$ ]]; then
@@ -123,6 +157,8 @@ archive_check() {
   fi
   for ((i = 0; i < ${#args[@]}; i++)); do
     a="${args[i]}"
+    is_first_zip=0
+    safe_sole_zip=0
     if archive_opt_check "$cmd" "$letter" "$takes" "$a" "${args[i + 1]-}"; then
       saw_dir=1
       ((ARCHIVE_OPT_CONSUMED)) && [[ "${args[i + 1]-}" != -* ]] && ((i++))
@@ -146,16 +182,19 @@ archive_check() {
     fi
     if [[ "$cmd" == unzip && "$a" != -* ]] && ((! saw_zip)); then
       saw_zip=1
-      if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} == ${#args[@]} + 1 && HOOK_SEG_WORD_QUOTED[i + 1])); then
-        continue
-      fi
+      is_first_zip=1
     fi
     if [[ "$a" == *'$'* && ("$a" == '$'* || "$a" == -*) && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
+      if ((is_first_zip && ! saw_dir && unzip_pos_count == 1 && has_unzip_d)); then
+        if ((${#SEG_WORDS[@]} == ${#HOOK_SEG_WORD_QUOTED[@]} && ${#SEG_WORDS[@]} == ${#args[@]} + 1 && HOOK_SEG_WORD_QUOTED[i + 1])) || ! names_hooks_or_config; then
+          safe_sole_zip=1
+        fi
+      fi
       if known_targets_to vals "$a"; then
         for v in "${vals[@]}"; do
           [[ -n "$v" ]] || continue
           if [[ "$v" == *"$BNV_UNKNOWN_PART"* ]]; then
-            if ((saw_dir)) || [[ "$v" == -* ]] || names_hooks_or_config; then
+            if [[ "$v" == -* ]] || { ((! safe_sole_zip)) && { ((saw_dir)) || names_hooks_or_config || archive_var_bound_here "$a"; }; }; then
               block "hooks-dir-write" \
                 "BLOCKED: this command passes $a to $cmd, which may name a destination folder inside a git directory. $HOOK_INSTALL_FIX"
             fi
@@ -163,7 +202,7 @@ archive_check() {
           fi
           archive_opt_check "$cmd" "$letter" "$takes" "$v" "${args[i + 1]-}" || true
         done
-      elif ((saw_dir)) || [[ "$a" == -* ]] || names_hooks_or_config; then
+      elif [[ "$a" == -* ]] || { ((! safe_sole_zip)) && { ((saw_dir)) || names_hooks_or_config || archive_var_bound_here "$a"; }; }; then
         block "hooks-dir-write" \
           "BLOCKED: this command passes $a to $cmd, which may name a destination folder inside a git directory. $HOOK_INSTALL_FIX"
       fi

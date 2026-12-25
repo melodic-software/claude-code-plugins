@@ -474,6 +474,17 @@ d=@T@/plain; read opt; tar xf /tmp/a.tar -C "$d" "$opt"
 opt="-C$(cat f)"; d=@T@/plain; tar xf /tmp/a.tar -C "$d" "$opt"
 opt="-d .git/hooks a"; unzip -q $opt.zip
 d=@T@/plain; read opt; unzip -q -d "$d" $opt.zip
+d=@T@/repo; read opt; tar xf /tmp/a.tar "$opt" -C "$d"
+opt="--one-top-level=../bare"; d=@T@/plain; tar xf /tmp/a.tar "$opt" -C "$d"
+d=@T@/plain; tar xf /tmp/a.tar "$(cat f)" -C "$d"
+set -- --one-top-level=../bare; d=@T@/plain; tar xf /tmp/a.tar "$1" -C "$d"
+f() { d=@T@/plain; tar xf /tmp/a.tar "$1" -C "$d"; }; f foo; f --one-top-level=../bare
+d=@T@/plain; tar xf /tmp/a.tar "$@" -C "$d"
+opt="-d.git/hooks"; unzip -q "$opt" a.zip
+read opt; unzip -q "$opt" a.zip
+d=@T@/plain; read opt; unzip -q a.zip "$opt"
+d=@T@/plain; read opt; unzip -q a.zip "$opt" -d "$d"
+d=@T@/plain; read opt; unzip -q "$opt" a.zip -d "$d"
 d=out; tar xf a.tar -C @T@/stage -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
