@@ -5,7 +5,7 @@ def disable_all_rank($on):
   if . == "managed" then 4
   elif . == "local" then 3
   elif . == "user" then 2
-  elif . == "project" then 1
+  elif . == "project" then (if $user_outranks_project then 1 else 2 end)
   elif $on then 5
   else 0
   end;
