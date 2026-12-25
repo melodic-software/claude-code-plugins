@@ -1,4 +1,5 @@
 import { readdirSync } from "node:fs";
+
 import { jobs } from "../jobs/registry";
 
 test("every job module under jobs/ is in the registry", () => {

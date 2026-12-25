@@ -3,6 +3,36 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.7] - 2026-12-25
+
+### Changed
+
+- Resolve the default convention home from `automation.json#conventions.home` when `--home` is omitted in `improve-settings.mjs`.
+
+## [8.0.6] - 2026-12-25
+
+### Changed
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The renderers check the layout of a record with one shared reader instead of a copy each. The error messages stay the same.
+
+- Shared `enforcement-ladder` reference copy synced (repointed `pr-pipeline` link to `lib/references/pr-pipeline.md`).
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Refresh synced copies and script/doc references after moving 7 behavioral reference docs from `docs/contracts/` to `lib/references/`.
+
+- The Python and Rust manifest readers now share one quoted-string scan, table-header reader and key/value split; their output is unchanged.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- `/architecture:map-flow` now names `lib/github-remote.sh` as the file that holds its repository name helper.
+
+- The deployment map reads a repository with many JSON files much faster, because it now opens only the ones that can hold a deployment template or parameters. The map collectors share one writer for record lists and rows; their output is unchanged.
+
+- `/architecture:map-landscape` reads the owner from an origin remote with the same URL parser that recognizes GitHub remotes, so an scp-style remote with a colon later in its path keeps its owner.
+
 ## [8.0.5] - 2026-12-24
 
 ### Changed

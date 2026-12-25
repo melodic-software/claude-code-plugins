@@ -10,20 +10,12 @@ import { fileURLToPath } from "node:url";
 
 import { buildResultsList, runJudgeLeg } from "./judge-leg.ts";
 import { extractValiditySummary, runReadPass } from "./read-pass.ts";
-import {
-  OPTIONS_FILE_NAME,
-  VERDICT_FILE_NAME,
-  readJsonFile,
-  writeJsonFile,
-} from "./shared.ts";
+import { OPTIONS_FILE_NAME, readJsonFile, VERDICT_FILE_NAME, writeJsonFile } from "./shared.ts";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 
 test("buildResultsList builds pass and suite results paths accurately", () => {
-  assert.equal(
-    buildResultsList("pass", "/tmp/pass", ""),
-    "/tmp/pass/results.json",
-  );
+  assert.equal(buildResultsList("pass", "/tmp/pass", ""), "/tmp/pass/results.json");
   assert.equal(
     buildResultsList(
       "suite",
@@ -110,10 +102,7 @@ test("runJudgeLeg marks failing or missing suite verdicts as failure while keepi
     const ghOut = path.join(work, "github-output");
     fs.writeFileSync(ghOut, "", "utf8");
 
-    writeJsonFile(
-      path.join(outDir, "multi-agent", "results.json"),
-      loadCapturedVariant(1),
-    );
+    writeJsonFile(path.join(outDir, "multi-agent", "results.json"), loadCapturedVariant(1));
     const passSuite = runJudgeLeg(
       {
         MODE: "suite",
@@ -128,10 +117,7 @@ test("runJudgeLeg marks failing or missing suite verdicts as failure while keepi
     assert.equal(passSuite.verdict?.outcome, "success");
     assert.equal(passSuite.verdict?.laneClass, "");
 
-    writeJsonFile(
-      path.join(outDir, "multi-agent", "results.json"),
-      loadCapturedVariant(0.17),
-    );
+    writeJsonFile(path.join(outDir, "multi-agent", "results.json"), loadCapturedVariant(0.17));
     const failSuite = runJudgeLeg(
       {
         MODE: "suite",
@@ -200,9 +186,7 @@ test("runJudgeLeg marks failing or missing suite verdicts as failure while keepi
 
 test("extractValiditySummary retains matching bash ran line and final verdict line", () => {
   assert.equal(
-    extractValiditySummary(
-      "details line\nbash ran: with 2 of 3, without 0 of 3\nverdict: VALID\n",
-    ),
+    extractValiditySummary("details line\nbash ran: with 2 of 3, without 0 of 3\nverdict: VALID\n"),
     "bash ran: with 2 of 3, without 0 of 3\nverdict: VALID\n",
   );
   assert.equal(
@@ -245,15 +229,8 @@ test("runReadPass stages results, writes manifest verifiable by sha256sum, and i
         "utf8",
       );
       doc.cases[0].arms.with[0].tracePath = tracePath;
-      doc.cases[0].arms.without[0].tracePath = path.join(
-        outDir,
-        "run/missing/trace.jsonl",
-      );
-      fs.writeFileSync(
-        path.join(outDir, "results.json"),
-        JSON.stringify(doc),
-        "utf8",
-      );
+      doc.cases[0].arms.without[0].tracePath = path.join(outDir, "run/missing/trace.jsonl");
+      fs.writeFileSync(path.join(outDir, "results.json"), JSON.stringify(doc), "utf8");
 
       const res = runReadPass({
         OUT: outDir,
@@ -272,32 +249,36 @@ test("runReadPass stages results, writes manifest verifiable by sha256sum, and i
         new RegExp(`^manifest-sha256=${res.manifestSha256}$`, "m"),
       );
 
-      const verify = spawnSync(
-        "sha256sum",
-        ["--check", "--strict", "--quiet", "manifest.sha256"],
-        { cwd: stageDir, encoding: "utf8" },
-      );
+      const verify = spawnSync("sha256sum", ["--check", "--strict", "--quiet", "manifest.sha256"], {
+        cwd: stageDir,
+        encoding: "utf8",
+      });
       assert.equal(verify.status, 0, verify.stderr);
 
-      const hasReplies = fs.existsSync(
-        path.join(stageDir, "last-messages.jsonl"),
-      );
+      const hasReplies = fs.existsSync(path.join(stageDir, "last-messages.jsonl"));
       assert.equal(hasReplies, lane === "eval-compare", lane);
     } finally {
       fs.rmSync(work, { recursive: true, force: true });
     }
   }
 
-  for (const [runs, want] of [["1", "3"], ["5", "5"], ["7", "3"]]) {
+  for (const [runs, want] of [
+    ["1", "3"],
+    ["5", "5"],
+    ["7", "3"],
+  ]) {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "read-pass-runs-"));
     try {
       fs.writeFileSync(path.join(work, "results.json"), "{}", "utf8");
       fs.writeFileSync(path.join(work, OPTIONS_FILE_NAME), JSON.stringify({ runs }), "utf8");
       const calls: (readonly string[])[] = [];
-      runReadPass({ OUT: work, STAGE: path.join(work, "upload"), RUNNER_TEMP: work, BASE_DIR: REPO_ROOT }, (_command, args) => {
-        calls.push(args);
-        return { status: 0, stdout: "verdict: VALID\n" };
-      });
+      runReadPass(
+        { OUT: work, STAGE: path.join(work, "upload"), RUNNER_TEMP: work, BASE_DIR: REPO_ROOT },
+        (_command, args) => {
+          calls.push(args);
+          return { status: 0, stdout: "verdict: VALID\n" };
+        },
+      );
       const validity = calls.find((args) => args[0]?.endsWith("run-validity.py")) ?? [];
       assert.equal(validity[validity.indexOf("--runs") + 1], want, `runs=${runs}`);
     } finally {
@@ -308,11 +289,32 @@ test("runReadPass stages results, writes manifest verifiable by sha256sum, and i
   const decides = (passes: number, lane: string, probes: boolean, verdict = "verdict: VALID\n") => {
     const work = fs.mkdtempSync(path.join(os.tmpdir(), "read-pass-decides-"));
     try {
-      const rows = [0, 1, 2].map((run) => ({ score: run < passes ? 1 : 0, graders: [{ name: "g1", passed: run < passes }] }));
-      fs.writeFileSync(path.join(work, "results.json"), JSON.stringify({ claudeVersion: "2.1.357", suite: { modelOverride: "sonnet", judgeModel: "opus" }, cases: [{ name: "c1", arms: { with: rows } }] }), "utf8");
+      const rows = [0, 1, 2].map((run) => ({
+        score: run < passes ? 1 : 0,
+        graders: [{ name: "g1", passed: run < passes }],
+      }));
+      fs.writeFileSync(
+        path.join(work, "results.json"),
+        JSON.stringify({
+          claudeVersion: "2.1.357",
+          suite: { modelOverride: "sonnet", judgeModel: "opus" },
+          cases: [{ name: "c1", arms: { with: rows } }],
+        }),
+        "utf8",
+      );
       fs.writeFileSync(path.join(work, OPTIONS_FILE_NAME), JSON.stringify({ probes }), "utf8");
       const output = path.join(work, "output");
-      runReadPass({ OUT: work, STAGE: path.join(work, "upload"), LANE: lane, RUNNER_TEMP: work, BASE_DIR: REPO_ROOT, GITHUB_OUTPUT: output }, () => ({ status: 0, stdout: verdict }));
+      runReadPass(
+        {
+          OUT: work,
+          STAGE: path.join(work, "upload"),
+          LANE: lane,
+          RUNNER_TEMP: work,
+          BASE_DIR: REPO_ROOT,
+          GITHUB_OUTPUT: output,
+        },
+        () => ({ status: 0, stdout: verdict }),
+      );
       return /^decides=(.*)$/mu.exec(fs.readFileSync(output, "utf8"))?.[1];
     } finally {
       fs.rmSync(work, { recursive: true, force: true });

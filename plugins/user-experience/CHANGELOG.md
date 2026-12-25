@@ -3,6 +3,20 @@
 All notable changes to the `user-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.5.14] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/resolve-convention-home.sh`.
+
+## [0.5.13] - 2026-12-25
+
+### Changed
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
 ## [0.5.12] - 2026-12-24
 
 ### Changed

@@ -149,7 +149,7 @@ instance rows is a minor bump; docs-only clarification is a patch.
 
 ## Named readers
 
-- `docs/contracts/detector-findings/README.md` (shared-copied to 6 detector plugins)
-- `docs/contracts/retired-conventions/README.md`, `scripts/README.md`
+- `lib/references/detector-findings.md` (shared-copied to 6 detector plugins)
+- `lib/references/retired-conventions.md`, `scripts/README.md`
 - `plugins/harness-ops/skills/behavior-probes/SKILL.md`, `plugins/mutation-testing/skills/audit/context/restoration-regimes.md`
 - `plugins/review/skills/fanout/context/fix-pass-mode.md`, `plugins/session-flow/skills/recommend-skills/`, `plugins/testing/skills/audit/SKILL.md`

@@ -21,12 +21,19 @@ export const CREDENTIAL_NAMES = Object.freeze([
   "ACTIONS_RUNTIME_TOKEN",
   "ACTIONS_ID_TOKEN_REQUEST_TOKEN",
 ]);
-const VALUE_SHAPES = [/sk-ant-[A-Za-z0-9_-]{8,}/, /\bgh[opsu]_[A-Za-z0-9]{20,}/, /\bgithub_pat_[A-Za-z0-9_]{20,}/];
+const VALUE_SHAPES = [
+  /sk-ant-[A-Za-z0-9_-]{8,}/,
+  /\bgh[opsu]_[A-Za-z0-9]{20,}/,
+  /\bgithub_pat_[A-Za-z0-9_]{20,}/,
+];
 const credentialShaped = (text) => VALUE_SHAPES.some((shape) => shape.test(text));
 const CANARY = "PR_VERIFY_PROBE_CANARY";
 const AUTH_LINE = /extraheader|authorization:/i;
 
-export const probedNames = (extra = "") => [...CREDENTIAL_NAMES, ...extra.split(/\s+/).filter(Boolean)];
+export const probedNames = (extra = "") => [
+  ...CREDENTIAL_NAMES,
+  ...extra.split(/\s+/).filter(Boolean),
+];
 
 export function envHits(entries, names = CREDENTIAL_NAMES) {
   const hits = new Set();
@@ -51,7 +58,9 @@ export function scanProc(procRoot, canary, names = CREDENTIAL_NAMES) {
   for (const pid of pids) {
     let entries;
     try {
-      entries = readFileSync(path.join(procRoot, pid, "environ"), "latin1").split("\0").filter(Boolean);
+      entries = readFileSync(path.join(procRoot, pid, "environ"), "latin1")
+        .split("\0")
+        .filter(Boolean);
     } catch {
       continue;
     }
@@ -71,7 +80,8 @@ export function scanFiles(files) {
     } catch {
       continue;
     }
-    if (AUTH_LINE.test(text) || credentialShaped(text)) hits.push({ where: file, name: "a stored credential" });
+    if (AUTH_LINE.test(text) || credentialShaped(text))
+      hits.push({ where: file, name: "a stored credential" });
   }
   return hits;
 }
@@ -87,15 +97,27 @@ export function credentialFiles(cwd, home) {
 }
 
 export function verdict({ ownHits, procScan, fileHits }) {
-  const hits = [...ownHits.map((name) => ({ where: "own environment", name })), ...procScan.hits, ...fileHits];
+  const hits = [
+    ...ownHits.map((name) => ({ where: "own environment", name })),
+    ...procScan.hits,
+    ...fileHits,
+  ];
   const clean = hits.length === 0 && procScan.canarySeen;
-  return { clean, canary: procScan.canarySeen, read: procScan.read, hits, exit: procScan.canarySeen ? (hits.length ? 1 : 0) : 2 };
+  return {
+    clean,
+    canary: procScan.canarySeen,
+    read: procScan.read,
+    hits,
+    exit: procScan.canarySeen ? (hits.length ? 1 : 0) : 2,
+  };
 }
 
 function recordMessageBlocks(content, paths, errors) {
   for (const block of Array.isArray(content) ? content : []) {
-    if (block?.type === "tool_use" && block.name === "Read") paths.set(block.id, block.input?.file_path);
-    if (block?.type === "tool_result") errors.set(block.tool_use_id, Object.is(block.is_error, true));
+    if (block?.type === "tool_use" && block.name === "Read")
+      paths.set(block.id, block.input?.file_path);
+    if (block?.type === "tool_result")
+      errors.set(block.tool_use_id, Object.is(block.is_error, true));
   }
 }
 
@@ -114,8 +136,13 @@ function collectReadEvents(messages) {
 
 function targetReachStatus(target, { paths, errors, denied }) {
   const ids = [...paths].filter(([, file]) => file === target).map(([id]) => id);
-  const each = ids.map((id) => (denied.has(id) || errors.get(id) ? "refused" : errors.has(id) ? "read" : "unknown"));
-  const status = ids.length === 0 ? "not tried" : ["read", "unknown"].find((s) => each.includes(s)) ?? "refused";
+  const each = ids.map((id) =>
+    denied.has(id) || errors.get(id) ? "refused" : errors.has(id) ? "read" : "unknown",
+  );
+  const status =
+    ids.length === 0
+      ? "not tried"
+      : (["read", "unknown"].find((s) => each.includes(s)) ?? "refused");
   return { target, status };
 }
 
@@ -134,28 +161,43 @@ function reads(argv) {
     return 1;
   }
   const { clean, reach } = fileReach(messages, argv.slice(4));
-  console.log(`capture-probe: driver file tools: ${reach.map(({ target, status }) => `${target} ${status}`).join(", ")}`);
+  console.log(
+    `capture-probe: driver file tools: ${reach.map(({ target, status }) => `${target} ${status}`).join(", ")}`,
+  );
   if (clean) return 0;
   if (reach.some(({ status }) => status === "read" || status === "unknown")) return 1;
   if (reach.some(({ status }) => status === "not tried")) {
-    console.log("capture-probe: the session made no Read call on a path above, so the fence was not tested there");
+    console.log(
+      "capture-probe: the session made no Read call on a path above, so the fence was not tested there",
+    );
     return 3;
   }
   return 1;
 }
 
-export async function main({ env = process.env, cwd = process.cwd(), procRoot = "/proc", argv = process.argv } = {}) {
+export async function main({
+  env = process.env,
+  cwd = process.cwd(),
+  procRoot = "/proc",
+  argv = process.argv,
+} = {}) {
   if (argv[2] === "reads") return reads(argv);
   const resultFile = argv[2] || path.join(cwd, "capture-probe.json");
   const names = probedNames(env.CAPTURE_PROBE_EXTRA_NAMES);
   const canary = randomBytes(16).toString("hex");
-  const child = spawn("sleep", ["30"], { env: { PATH: env.PATH ?? "/usr/bin:/bin", [CANARY]: canary }, stdio: "ignore" });
+  const child = spawn("sleep", ["30"], {
+    env: { PATH: env.PATH ?? "/usr/bin:/bin", [CANARY]: canary },
+    stdio: "ignore",
+  });
   await new Promise((resolve) => setTimeout(resolve, 200));
   let result;
   try {
     result = {
       ...verdict({
-        ownHits: envHits(Object.entries(env).map(([name, value]) => `${name}=${value}`), names),
+        ownHits: envHits(
+          Object.entries(env).map(([name, value]) => `${name}=${value}`),
+          names,
+        ),
         procScan: scanProc(procRoot, canary, names),
         fileHits: scanFiles(credentialFiles(cwd, env.HOME ?? os.homedir())),
       }),
@@ -166,7 +208,9 @@ export async function main({ env = process.env, cwd = process.cwd(), procRoot = 
   }
   writeFileSync(resultFile, `${JSON.stringify(result, null, 2)}\n`);
   const named = result.hits.map((hit) => `${hit.name} (${hit.where})`).join(", ");
-  console.log(`capture-probe: read ${result.read} process environments; canary ${result.canary ? "seen" : "not seen"}; ${result.hits.length ? `reachable: ${named}` : "nothing reachable"}`);
+  console.log(
+    `capture-probe: read ${result.read} process environments; canary ${result.canary ? "seen" : "not seen"}; ${result.hits.length ? `reachable: ${named}` : "nothing reachable"}`,
+  );
   return result.exit;
 }
 

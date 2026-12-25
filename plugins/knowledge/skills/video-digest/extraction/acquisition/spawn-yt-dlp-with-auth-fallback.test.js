@@ -19,17 +19,14 @@ const failedSpawn = (stderr) => ({
 
 describe("spawnYtDlpWithAuthFallback", () => {
   it("retries with browser cookies after login-required classification", async () => {
-    const spawn = vi
-      .fn()
-      .mockResolvedValueOnce(failedSpawn(BOT_ERROR))
-      .mockResolvedValueOnce({
-        success: true,
-        code: 0,
-        signal: null,
-        stdout: "",
-        stderr: "",
-        timedOut: false,
-      });
+    const spawn = vi.fn().mockResolvedValueOnce(failedSpawn(BOT_ERROR)).mockResolvedValueOnce({
+      success: true,
+      code: 0,
+      signal: null,
+      stdout: "",
+      stderr: "",
+      timedOut: false,
+    });
 
     const buildArgs = vi.fn((override = {}) => {
       if (override.cookiesFromBrowser) {

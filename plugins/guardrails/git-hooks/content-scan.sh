@@ -15,7 +15,7 @@ find_part gitleaks_cfg_base gitleaks-content.toml git-hooks
 find_part gitleaks_scan gitleaks-scan.sh git-hooks
 find_part commit_ranges_awk commit-ranges.awk git-hooks
 
-HOW_TO_RESTORE='restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes)'
+HOW_TO_RESTORE='restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again'
 require_scan_program() {
   [[ -s "$1" ]] && return 0
   printf 'guardrails: %s is missing or empty in %s, so the content scan did not run. Fix: %s. Not a fix: skipping the hook or writing the file by hand.\n' \

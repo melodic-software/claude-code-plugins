@@ -49,7 +49,10 @@ test("a GET's 404 answers null; a write's 404 throws", async (t) => {
   stubFetch(t, () => new Response("", { status: 404 }));
   const call = budgetedClient(ENV);
   assert.equal(await call("GET", "/repos/o/r/issues/1"), null);
-  await assert.rejects(call("PATCH", "/repos/o/r/issues/1", {}), /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/);
+  await assert.rejects(
+    call("PATCH", "/repos/o/r/issues/1", {}),
+    /^GitHubError: PATCH \/repos\/o\/r\/issues\/1: HTTP 404$/,
+  );
 });
 
 test("a failed call throws its method, path without query, and status", async (t) => {
@@ -92,7 +95,11 @@ test("a failed call still spends its share of the budget", async (t) => {
 });
 
 test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so each call spends at most one budget unit", async (t) => {
-  const answers = [new Response("", { status: 502 }), droppedSocket(), new Response("", { status: 503 })];
+  const answers = [
+    new Response("", { status: 502 }),
+    droppedSocket(),
+    new Response("", { status: 503 }),
+  ];
   const requests = stubFetch(t, () => {
     const next = answers.shift();
     if (next instanceof Error) throw next;
@@ -101,7 +108,10 @@ test("budgetedClient does not retry 5xx, network failures, or GraphQL reads so e
   const call = budgetedClient(ENV, { budget: 5 });
   await assert.rejects(call("GET", "/repos/o/r/pulls"), /HTTP 502/);
   await assert.rejects(call("GET", "/repos/o/r/issues"), TypeError);
-  await assert.rejects(call("POST", "/graphql", { query: "query { viewer { login } }" }), /HTTP 503/);
+  await assert.rejects(
+    call("POST", "/graphql", { query: "query { viewer { login } }" }),
+    /HTTP 503/,
+  );
   assert.equal(requests.length, 3);
   assert.equal(call.used(), 3);
   assert.equal(call.remaining(), 2);

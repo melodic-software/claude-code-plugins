@@ -311,12 +311,45 @@ function isSamePhysicalFile(
   );
 }
 
+async function readAutomationConventionHome(
+  $: EngineInterface,
+  cleanRoot: string,
+): Promise<{ readonly state: string; readonly token: string }> {
+  const autoPath = `${cleanRoot}/automation.json`;
+  const st = await safeStat($, autoPath);
+  if (st === undefined) return { state: "none", token: "" };
+  if (st !== "unstubbed" && (st.isLink || st.kind !== "file")) return { state: "none", token: "" };
+  const text = await $.fs.read(autoPath).catch(() => undefined);
+  if (typeof text !== "string") return { state: "none", token: "" };
+  let doc: unknown;
+  try {
+    doc = JSON.parse(text);
+  } catch {
+    return { state: "none", token: "" };
+  }
+  if (
+    !isObject(doc) ||
+    !isObject(doc.conventions) ||
+    !Object.hasOwn(doc.conventions, "home") ||
+    doc.conventions.home === null
+  ) {
+    return { state: "none", token: "" };
+  }
+  if (typeof doc.conventions.home !== "string") return { state: "invalid", token: "" };
+  return { state: "one", token: doc.conventions.home };
+}
+
 export async function resolveConventionHome(
   $: EngineInterface,
   root: string,
 ): Promise<string | null> {
   const cleanRoot = root.replace(/[\\/]+$/, "");
   if (!cleanRoot) return "docs/conventions";
+  const autoScan = await readAutomationConventionHome($, cleanRoot);
+  if (autoScan.state !== "none") {
+    if (autoScan.state !== "one" || !isValidConventionHome(autoScan.token)) return null;
+    return verifyConventionHomeDir($, cleanRoot, autoScan.token.replace(/\/+$/, ""));
+  }
   const [agentsFile, claudeFileRaw] = await Promise.all([
     readRootFile($, `${cleanRoot}/AGENTS.md`),
     readRootFile($, `${cleanRoot}/CLAUDE.md`),

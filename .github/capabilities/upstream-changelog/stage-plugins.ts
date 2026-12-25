@@ -1,10 +1,4 @@
-import {
-  cpSync,
-  lstatSync,
-  mkdirSync,
-  readdirSync,
-  writeFileSync,
-} from "node:fs";
+import { cpSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
@@ -48,9 +42,7 @@ export function stagePlugins(options: {
   }
 }
 
-export function main(
-  env: Readonly<Record<string, string | undefined>> = process.env,
-): number {
+export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
   const stageDir = env.STAGE;
   if (!stageDir) {
     process.stdout.write("::error::STAGE is required\n");

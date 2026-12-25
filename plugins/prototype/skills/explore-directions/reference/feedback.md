@@ -184,16 +184,23 @@ When the person is done pinning notes, keep what the run directory holds before 
    plugin enabled, its artifact protocol, "Ownership and placement", owns the folder). The
    mockup stays in its run directory.
 2. **Map item.** Only when the invocation names a map item (a `/planning:wayfind` prototype item),
-   first run the repository's secrets and machine-data check, found as the
-   [evidence step](../../../context/discipline.md#evidence-step) finds it, over every file the
-   commit would add: `prototype-notes.md`, the shots and the mockup page, less any real-stack shot,
-   which may show real records and is never pushed. Only when it passes, commit those files to that
-   item's folder on the map's dossier branch and push, with the branch, folder and push as
-   `/planning:wayfind` says under "Shared files". When it fails or there is none, or nothing names
-   the branch and the folder, push nothing: the files stay in the memory slice, and your reply has
-   a line that begins with the exact words `not pushed:` followed by the reason, such as
-   `not pushed: the secrets check flagged explore-directions.html`. This branch is not the evidence
-   step's, which still leaves the mockup out.
+   prepare a self-contained copy of `prototype-notes.md` for publishing that drops checkout-local
+   `shots/<seq>.png` paths (replacing each with a short text description of what the shot shows),
+   because `put-artifact` stores documents, HTML, and links only — screenshots stay in the local
+   memory slice and are never published. First run the repository's secrets and machine-data check,
+   found as the [evidence step](../../../context/discipline.md#evidence-step) finds it, over every
+   file to be published (`prototype-notes.md` and `explore-directions.html`). Only when it passes,
+   publish those files as native issue artifacts on that item via `/work-items:track artifact put`
+   (if enabled, invoked via the Skill tool) or the work-items tracker seam's `put-artifact` verb
+   (`prototype-notes.md` with `--type generic` and `explore-directions.html` with
+   `--type embedded_html`, per `/planning:wayfind` "Shared files"). Never create or push an
+   ephemeral branch. When the secrets check fails or is missing, when nothing names the item, or
+   when `put-artifact` fails (exit `6` unavailable — fall back to summarizing in the item's
+   resolution comment; exit `7` type conflict; or any non-zero exit), copy `explore-directions.html`
+   into the memory slice beside `prototype-notes.md` before cleanup so it is not lost, publish
+   nothing further, and include a line in your reply starting with the exact words `not published:`
+   followed by the reason, such as `not published: the secrets check flagged explore-directions.html`.
+   This upload is separate from the evidence step, which still leaves the mockup out.
 3. **Cleanup.** When the session ends, run `stop` (step 7 of the first list). The run directory
    (the mockup, `actions.json`, `replies.json`, `shots/`, the `relocate-<seq>.js` scripts) goes
    only when SKILL.md step 5 carries out "When the exercise ends", after steps 1 and 2 here.

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
+
 import { parse } from "../lib/yaml-subset.mjs";
 
 export const RECORD_DIRS = ["docs/conventions/ecosystems", ".claude/ecosystems"];
@@ -24,7 +25,8 @@ export function installError(install) {
   if (path.posix.isAbsolute(lock) || lock.includes("\\") || lock.split("/").includes("..")) {
     return `install.lockfile "${lock}" must be a repo-relative path`;
   }
-  if (!LOCKFILES.has(path.posix.basename(lock))) return `install.lockfile "${lock}" is not an npm lockfile`;
+  if (!LOCKFILES.has(path.posix.basename(lock)))
+    return `install.lockfile "${lock}" is not an npm lockfile`;
   return "";
 }
 
@@ -51,7 +53,10 @@ function automationEcosystemRecords(root) {
     const out = new Map();
     for (const name of Object.keys(ecosystems).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0))) {
       if (isObject(ecosystems[name])) {
-        out.set(name, { where: `automation.json#conventions.ecosystems.${name}`, record: ecosystems[name] });
+        out.set(name, {
+          where: `automation.json#conventions.ecosystems.${name}`,
+          record: ecosystems[name],
+        });
       }
     }
     return out;
@@ -65,21 +70,30 @@ function recordFiles(root, warn, autoRecords) {
   for (const rel of RECORD_DIRS) {
     const dir = path.join(root, rel);
     if (!existsSync(dir) || !statSync(dir).isDirectory()) continue;
-    for (const file of readdirSync(dir).filter((f) => f.endsWith(".yaml") && !f.endsWith(".org.yaml")).sort()) {
+    for (const file of readdirSync(dir)
+      .filter((f) => f.endsWith(".yaml") && !f.endsWith(".org.yaml"))
+      .sort()) {
       const baseName = file.replace(/\.yaml$/, "");
       if (autoRecords.has(baseName)) continue;
-      if (dirOf.has(file)) warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
+      if (dirOf.has(file))
+        warn(`${rel}/${file} is not read: ${dirOf.get(file)}/${file} takes its place`);
       else dirOf.set(file, rel);
     }
   }
-  return [...dirOf].map(([file, rel]) => ({ where: `${rel}/${file}`, file: path.join(root, rel, file) }));
+  return [...dirOf].map(([file, rel]) => ({
+    where: `${rel}/${file}`,
+    file: path.join(root, rel, file),
+  }));
 }
 
 function orgRecordFiles(rows) {
-  return rows.split("\n").filter(Boolean).map((row) => {
-    const [org, file, where] = row.split("\t");
-    return { org, file, where };
-  });
+  return rows
+    .split("\n")
+    .filter(Boolean)
+    .map((row) => {
+      const [org, file, where] = row.split("\t");
+      return { org, file, where };
+    });
 }
 
 const declaresInstall = (text) => /^\s*(- )?install:/m.test(text);
@@ -88,8 +102,14 @@ function withoutOverriddenKeys(orgRecord, overrides) {
   const kept = { ...orgRecord };
   if (overrides.some((record) => "gates" in record)) delete kept.gates;
   if (isObject(kept.requires)) {
-    const overridden = new Set(overrides.flatMap((record) => (isObject(record.requires) ? Object.keys(record.requires) : [])));
-    kept.requires = Object.fromEntries(Object.entries(kept.requires).filter(([command]) => !overridden.has(command)));
+    const overridden = new Set(
+      overrides.flatMap((record) =>
+        isObject(record.requires) ? Object.keys(record.requires) : [],
+      ),
+    );
+    kept.requires = Object.fromEntries(
+      Object.entries(kept.requires).filter(([command]) => !overridden.has(command)),
+    );
   }
   return kept;
 }
@@ -106,7 +126,10 @@ function recordsOver(org, files, autoRecords, warn) {
       const record = parse(text);
       if (isObject(record)) overrides.push(record);
     } catch (err) {
-      if (!declaresInstall(text)) warn(`${where}: not read (${err.message}); it overrides nothing in ${org.where}. Correct the YAML in ${where}; an edit to the organization's record does not fix this`);
+      if (!declaresInstall(text))
+        warn(
+          `${where}: not read (${err.message}); it overrides nothing in ${org.where}. Correct the YAML in ${where}; an edit to the organization's record does not fix this`,
+        );
     }
   }
   return overrides;
@@ -171,7 +194,9 @@ export function listInstalls(root, warn = () => {}, orgRows = "") {
 
 export function undeclaredRootLockfile(root, declared) {
   if (declared) return "";
-  return ["npm-shrinkwrap.json", "package-lock.json"].find((f) => existsSync(path.join(root, f))) ?? "";
+  return (
+    ["npm-shrinkwrap.json", "package-lock.json"].find((f) => existsSync(path.join(root, f))) ?? ""
+  );
 }
 
 export function main(argv, out = {}) {
@@ -179,11 +204,18 @@ export function main(argv, out = {}) {
   const stderr = out.stderr ?? ((s) => process.stderr.write(`${s}\n`));
   const [mode, root, orgRows = "", ...rest] = argv;
   if (mode !== "list" || !root || rest.length || !existsSync(root)) {
-    stderr("usage: provision-prerequisites.mjs list <repo-root> [<rows of ecosystem-org-record.sh>]");
+    stderr(
+      "usage: provision-prerequisites.mjs list <repo-root> [<rows of ecosystem-org-record.sh>]",
+    );
     return 2;
   }
-  const { installs, declared } = listInstalls(root, (m) => stderr(`provision-prerequisites: ${m}`), orgRows);
-  for (const { dir, names, lockfile } of installs) stdout([dir, names.join(", "), lockfile].join("\t"));
+  const { installs, declared } = listInstalls(
+    root,
+    (m) => stderr(`provision-prerequisites: ${m}`),
+    orgRows,
+  );
+  for (const { dir, names, lockfile } of installs)
+    stdout([dir, names.join(", "), lockfile].join("\t"));
   const fallback = undeclaredRootLockfile(root, declared);
   if (fallback) stdout([".", "the root lockfile", fallback, "undeclared"].join("\t"));
   return 0;

@@ -73,11 +73,11 @@ def _fold_status_checks_rule(
 def _fold_pull_request_rule(
     params: dict[str, Any], required_reviews: int, require_thread_resolution: bool
 ) -> tuple[int, bool]:
-    if "required_approving_review_count" not in params:
-        count = 0
-    else:
+    if "required_approving_review_count" in params:
         raw = params["required_approving_review_count"]
         count = int(raw) if isinstance(raw, int) else 1
+    else:
+        count = 0
     return (
         max(required_reviews, count),
         require_thread_resolution

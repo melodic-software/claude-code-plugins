@@ -41,6 +41,7 @@ dead-code-diff run dead-code-diff
 purged-em-dashes run purged-em-dashes
 portability-lint run portability-lint
 skill-leaf-names run skill-leaf-names
+skill-size-ratchets run skill-size-ratchets
 docs-naming run docs-naming
 loop-lane-floor-drift run loop-lane-floor-drift
 hook-exec-form run hook-exec-form
@@ -119,7 +120,6 @@ plugin-manifest-presence ci-only whole-repo scanner, scripts/check-plugin-manife
 selector-live ci-only whole-repo scanner, bash scripts/affected-tests-live.sh
 skill-count-claims ci-only whole-repo scanner, scripts/check-skill-count-claims.sh --check
 skill-prose-rules ci-only whole-repo scanner, scripts/check-skill-prose-rules.sh --check
-skill-size-ratchets ci-only whole-repo scanner, scripts/check-skill-size-ratchets.sh --check
 standards-readers ci-only network check, STANDARDS_DIR=<standards> node scripts/check-standards-readers.mjs origin/main
 spoke-heading-cites ci-only whole-repo scanner, scripts/check-spoke-heading-cites.sh --check
 summary-reader-parity ci-only whole-repo scanner, bash scripts/check-summary-reader-parity.test.sh

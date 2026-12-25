@@ -25,6 +25,7 @@ comment_lint_merge_base_diff() {
     settings_path="$(bash "$tools/scripts/ensure-assembled-plugins.sh" --resolve plugins/code-tidying/scripts/comment-settings.sh)" || return 2
     comment_lint_run="$(bash "$tools/scripts/ensure-assembled-plugins.sh" --resolve "$comment_lint")" || return 2
   fi
+  [[ "$(git cat-file -t "$merge_base:${home%/}" 2>/dev/null)" == tree ]] && mkdir -p "$d/${home%/}"
   files="$(bash "$settings_path" --files)" || return 2
   while IFS= read -r f; do
     copy_from_merge_base "${home%/}/$f" || return 2

@@ -123,8 +123,8 @@ enforced by that script and covered by `run-state.test.sh`, negative tests inclu
 state digest and the input digest below by `scripts/state-digest.sh`, and §1's identity derivation
 and emitter guard by `scripts/finding-identity.sh`, each with tests beside it.
 
-Two clauses are enforced by nothing: stale-lease **adoption**, the `owner_epoch` compare-and-set,
-and the heartbeat's epoch re-read. `run-state.sh` writes `owner_epoch` into the lease and names the
+Three clauses are enforced by nothing: the applying lock above, which the run creates and checks
+itself; stale-lease **adoption**, the `owner_epoch` compare-and-set; and the heartbeat's epoch re-read. `run-state.sh` writes `owner_epoch` into the lease and names the
 partial after it, so the epoch is a value on disk rather than a notion. But nothing increments it,
 `lease heartbeat` never compares it with the writer's own, and a run performing an adoption, or
 checking its epoch at a refresh, is performing it itself. The one fence the script applies is at

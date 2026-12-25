@@ -25,12 +25,11 @@ runs the check first, then the write flow. `apply` takes the target layer as its
 
 ## The config merge model
 
-The config resolves across three layers, lowest first: the user layer (`userConfig`) → team
-(`${CLAUDE_PROJECT_DIR}/docs/conventions/mutation-testing.yaml`, a YAML file validated by
+The config resolves across three layers, lowest first: `userConfig` → team
+(`<home>/mutation-testing.yaml`, else `docs/conventions/mutation-testing.yaml`, validated by
 `${CLAUDE_PLUGIN_ROOT}/schemas/mutation-testing.schema.json`) → personal override
-(`${CLAUDE_PROJECT_DIR}/docs/conventions/mutation-testing.local.yaml`, the same keys, gitignored),
-later layers overriding scalars and unioning lists. Both files sit where
-[config locations](../../reference/config-locations.md) puts the team and personal layers.
+(`<home>/mutation-testing.local.yaml`, else `docs/conventions/mutation-testing.local.yaml`, gitignored),
+later layers overriding scalars and unioning lists ([config locations](../../reference/config-locations.md)).
 
 Old `.claude/mutation-testing.local.md` files are not read.
 
@@ -159,7 +158,7 @@ run a mutation analysis. That is `/mutation-testing:audit`.
    matching pattern. Checking only `check-ignore` is the trap: immediately after `apply` writes them
    the files are untracked but not ignored, so `check-ignore` is silent and the probe would report
    success on two files no teammate will ever receive. The personal files
-   (`docs/conventions/mutation-testing.local.yaml` and a personal arid draft) are expected to be both untracked and ignored. INFO, not FAIL. A file that does not exist is not probed: probe 6
+   (`<home>/mutation-testing.local.yaml` and a personal arid draft) are expected to be both untracked and ignored. INFO, not FAIL. A file that does not exist is not probed: probe 6
    already reports the missing config as INFO, and probe 8 the missing record.
 
 ## `apply` (idempotent)
@@ -201,7 +200,7 @@ unambiguous; ask only where the answer is genuinely the user's.
    project, with `{tests}` replaced by that project and a name filter for the test files' classes.
    Propose nothing for a runner that only filters by name; step 2 already said what that costs. The runner kinds and the `dotnet test` form are in the <!-- portability-ok: R6 kept-adapter operation - dotnet-test-selection.sh -->
    audit skill's [`tool-test-restriction.md`](../audit/context/tool-test-restriction.md).
-7. **Write the config** to `docs/conventions/mutation-testing.yaml`, the template's YAML block
+7. **Write the config** to `<home>/mutation-testing.yaml` (default `docs/conventions`), the template's YAML block
    without its Markdown, following
    [`${CLAUDE_PLUGIN_ROOT}/skills/setup/templates/config-template.md`](templates/config-template.md).
    Keep every key name as the template spells it. When that file does not exist yet and the
@@ -222,8 +221,8 @@ unambiguous; ask only where the answer is genuinely the user's.
    so the tree they are left with is a choice rather than a surprise.
 10. **Verify after remediation.** Re-run the `check` probes on what was written, including both
     halves of probe 9, tracked and not-ignored, then offer the personal override convention: personal
-    config overrides in `docs/conventions/mutation-testing.local.yaml`, and recommend the recursive
-    `docs/conventions/**/*.local.*` line in `.gitignore` if not already covered, keeping
+    config overrides in `<home>/mutation-testing.local.yaml`, and recommend the recursive
+    `<home>/**/*.local.*` line in `.gitignore` if not already covered, keeping
     `.claude/**/*.local.*` for a personal arid draft. State plainly that the same personal override pattern does not
     give personal suppressions effect: an arid entry in a `.local.md` is a draft until promoted to
     the team layer.
@@ -234,10 +233,10 @@ Re-running `apply` after everything passes changes nothing and reports "already 
 
 Steps 1 to 10 are the `team` flow. The other two layers change what is written:
 
-- **`local`** writes to `docs/conventions/mutation-testing.local.yaml` only, and only the keys the
+- **`local`** writes to `<home>/mutation-testing.local.yaml` only, and only the keys the
   user wants to override, as plain YAML without the template's team-shared header. It skips step 8, since a personal
-  suppression entry would not suppress, and step 9, since the personal override is meant to stay untracked. Before writing, run `git check-ignore -v docs/conventions/mutation-testing.local.yaml`;
-  when nothing ignores it, offer the `docs/conventions/**/*.local.*` line in `.gitignore` and write it only on
+  suppression entry would not suppress, and step 9, since the personal override is meant to stay untracked. Before writing, run `git check-ignore -v <home>/mutation-testing.local.yaml`;
+  when nothing ignores it, offer `<home>/**/*.local.*` in `.gitignore` and write it only on
   the user's acceptance.
 - **`user`** writes no file and no setting, and of `check` it runs only probe 6, so it runs no
   test command. It runs step 1, then settles only the two `userConfig` keys: `operators` as step 4
@@ -274,7 +273,7 @@ Steps 1 to 10 are the `team` flow. The other two layers change what is written:
 
 ## Output
 
-For the `team` layer, a tracked `docs/conventions/mutation-testing.yaml` and
+For the `team` layer, a tracked `<home>/mutation-testing.yaml` and
 `.claude/mutation-testing-arid.md` in the consuming repo; for `local`, the untracked personal override; for `user`, no file and the
 `/plugin configure` line. Each ends with a one-paragraph summary of what was written and how to
 re-run this setup to reconfigure; `team` and `local` also give the measured baseline suite time.

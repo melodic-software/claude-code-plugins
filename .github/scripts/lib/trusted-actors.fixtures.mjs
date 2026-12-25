@@ -18,7 +18,10 @@ export const VOCABULARY_FIXTURE = `${STANDARDS_FIXTURE}/components/github-action
 export function standardsAt(dir) {
   mkdirSync(join(dir, "components/trusted-actors"), { recursive: true });
   mkdirSync(join(dir, "components/github-actions-conventions"), { recursive: true });
-  copyFileSync(VOCABULARY_FIXTURE, join(dir, "components/github-actions-conventions/vocabulary.json"));
+  copyFileSync(
+    VOCABULARY_FIXTURE,
+    join(dir, "components/github-actions-conventions/vocabulary.json"),
+  );
   return { dir, list: join(dir, "components/trusted-actors/trusted-actors.json") };
 }
 

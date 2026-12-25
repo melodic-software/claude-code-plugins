@@ -28,7 +28,7 @@ const SKILL = join(PLUGIN, "skills/explain-change");
 const POLICY = join(SKILL, "scripts/digest-policy.mjs");
 const BUILDER = join(SKILL, "scripts/build-digest.mjs");
 const PUBLISH = join(SKILL, "scripts/publish-hosted.mjs");
-const REPO = join(PLUGIN, "../..");
+const REPO = (() => { let d = PLUGIN; while (d !== dirname(d) && !existsSync(join(d, "config/review-digest.yaml"))) d = dirname(d); return d; })();
 
 const { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer, publishGate } = await import(
   pathToFileURL(POLICY).href
@@ -203,7 +203,7 @@ describe("globs", () => {
 
 describe("team YAML file", () => {
   test("this repository's review-digest.yaml holds the shipped defaults", () => {
-    const yaml = parseYamlLayer(readFileSync(join(REPO, "docs/conventions/review-digest.yaml"), "utf8"), "team", "review-digest.yaml", []);
+    const yaml = parseYamlLayer(readFileSync(join(REPO, "config/review-digest.yaml"), "utf8"), "team", "review-digest.yaml", []);
     assert.deepEqual({ ...yaml }, { ...DEFAULTS });
   });
   test("keys, lists, numbers, an empty list and an empty string read back", () => {

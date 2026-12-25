@@ -88,7 +88,7 @@ the grade it gets with the toggle on while those entries are installed (step 10 
 `tool` line beside an `ok`, `stale` or `modified` entry): the entries run at commit outside Claude
 Code and read no toggle.
 
-1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-file-path.sh`).
+1. **Bash version.** Check against the hooks' floor, Bash 3.2 or newer (`${CLAUDE_PLUGIN_ROOT}/hooks/hook-path.sh`).
 2. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
    `node hooks/exec-bash.mjs`, so without `node` the hook does not launch and no shell edit is
    formatted in the session (`${CLAUDE_PLUGIN_ROOT}/README.md` Requirements).

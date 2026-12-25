@@ -55,7 +55,7 @@ function parseArgs(argv) {
 }
 
 const TRUSTED_ACTORS = ".github/standards/trusted-actors/trusted-actors.json";
-const SOURCE_CONTROL = "docs/conventions/source-control.yaml";
+const SOURCE_CONTROL_PATHS = ["config/source-control.yaml", "docs/conventions/source-control.yaml"];
 const SOURCES = ["repository", "standards"];
 const REPOSITORY = /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/;
 const STANDARDS_LIST = "components/trusted-actors/trusted-actors.json";
@@ -122,18 +122,26 @@ function trustedHumans(opts, root) {
   };
   let source = "repository";
   let standards;
-  const conf = committed(SOURCE_CONTROL);
+  let sourceControlPath = SOURCE_CONTROL_PATHS[0];
+  let conf = null;
+  for (const candidate of SOURCE_CONTROL_PATHS) {
+    conf = committed(candidate);
+    if (conf !== null) {
+      sourceControlPath = candidate;
+      break;
+    }
+  }
   if (conf !== null) {
     const settings = parse(conf);
     source = settings?.trusted_actors_source ?? "repository";
     standards = settings?.standards_repository;
     if (!SOURCES.includes(source))
       throw new Error(
-        `${SOURCE_CONTROL} at ${ref}: trusted_actors_source ${JSON.stringify(source)} is not one of ${SOURCES.join(", ")}`,
+        `${sourceControlPath} at ${ref}: trusted_actors_source ${JSON.stringify(source)} is not one of ${SOURCES.join(", ")}`,
       );
     if (source === "standards" && !(typeof standards === "string" && REPOSITORY.test(standards))) {
       throw new Error(
-        `${SOURCE_CONTROL} at ${ref}: trusted_actors_source standards needs standards_repository as <owner>/<repo>`,
+        `${sourceControlPath} at ${ref}: trusted_actors_source standards needs standards_repository as <owner>/<repo>`,
       );
     }
   }

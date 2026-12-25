@@ -3,6 +3,52 @@
 All notable changes to the `testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.8] - 2026-12-25
+
+### Changed
+
+- Assemble `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md` at build time instead of committing a generated copy.
+
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`.
+
+## [10.6.7] - 2026-12-25
+
+### Changed
+
+- An organization's ecosystem record is read from origin's default branch in the clone of the standards repository, not from the files checked out there. An unmerged branch or an uncommitted edit in that clone, or in the folder `STANDARDS_DIR` names, supplies no command. `STANDARDS_DIR` must name a git clone for this. When that clone is missing or its default branch holds no records, the printed line gives the command that fixes it.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The shared reader of the organization's files compares its export with the merged text itself instead of starting Git and `mkdir` for each record, so it starts fewer processes. What it prints is unchanged.
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- The jq and awk programs of the test judge, its calibration scripts and `findings-compare.sh` are in their own files. The judge does not start when its verdict program cannot be read, and the attempt names the file.
+
+- The repository that holds the organization's ecosystem records is named by `conventions.standardsRepository` in `automation.json` first, then by `standards_repository` in `docs/conventions/source-control.yaml`. Only merged text counts, as before. `none` names no repository. An `automation.json` that holds the key and cannot be read stops the lookup with one line that gives the fix; the other file does not take its place. Reading it needs `jq` or `node`.
+
+- The shared readers of the standards repository are restructured. The output of this plugin is the same.
+
+- Shared `detector-findings.md` synced (removed dead link to retired contract CHANGELOG); no change to this plugin's rules.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The program that writes the JSON report of `cant-fail-scan.sh` is in its own file, `findings-json.awk`. The scan stops with exit 2 and names the file when it cannot read it.
+
+- The `testing-hooks`, check placement and verification level links in the README are now full GitHub URLs, so they open from an installed copy.
+
+- The bundled ecosystem-resolution reference names `automation.json#conventions.ecosystems.<ecosystem>` as the team record ahead of `docs/conventions/ecosystems/<ecosystem>.yaml`.
+
+- Read repository configuration from `config/` ahead of `docs/conventions/` so repositories moving settings out of `docs/conventions/` keep the same team and personal-override behavior (`control-hub#104`).
+
+- Share review-findings cell escaping, YAML scalar quoting, and repo-root stripping through `lib/review-findings-emit.awk` and pin all five emitters to one shared case table (`#23077`).
+
+### Fixed
+
+- `/testing:plan` names the function or type of each property test, and `/testing:write` names `testing:test-value` when it rejects a property that repeats the code.
+
 ## [10.6.6] - 2026-12-24
 
 ### Changed

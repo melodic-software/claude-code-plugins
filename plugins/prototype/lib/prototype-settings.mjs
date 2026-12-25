@@ -4,6 +4,7 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve as resolvePath } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { resolve as cascade } from "./config-cascade.mjs";
 import { parse } from "./yaml-subset.mjs";
 
@@ -22,41 +23,78 @@ export function loadSchema(path = join(ROOT, "schemas/prototype.schema.json")) {
     if (node === null || typeof node !== "object") return node;
     const ref = typeof node.$ref === "string" && /^#\/\$defs\/([^/]+)$/.exec(node.$ref);
     if (ref) return inline(schema.$defs[ref[1]]);
-    return Object.fromEntries(Object.entries(node).filter(([k]) => k !== "$defs").map(([k, v]) => [k, inline(v)]));
+    return Object.fromEntries(
+      Object.entries(node)
+        .filter(([k]) => k !== "$defs")
+        .map(([k, v]) => [k, inline(v)]),
+    );
   };
   return inline(schema);
 }
 
 export function loadDefaults(schema, path = join(ROOT, "reference/levels.default.yaml")) {
-  return { level: schema.properties.level.default, levels: parse(readFileSync(path, "utf8")).levels };
+  return {
+    level: schema.properties.level.default,
+    levels: parse(readFileSync(path, "utf8")).levels,
+  };
 }
 
 const errorsOf = (out, keep) =>
-  out.layers.flatMap(({ errors, error_keys }) => errors.filter((_, i) => keep(error_keys[i] ?? null)));
+  out.layers.flatMap(({ errors, error_keys }) =>
+    errors.filter((_, i) => keep(error_keys[i] ?? null)),
+  );
 
-export function resolveLevel({ projectRoot, home, userConfig = null, prompt = null, argument = null }, { schema = loadSchema(), defaults = loadDefaults(schema) } = {}) {
+export function resolveLevel(
+  { projectRoot, home, userConfig = null, prompt = null, argument = null },
+  { schema = loadSchema(), defaults = loadDefaults(schema) } = {},
+) {
   const scratch = mkdtempSync(join(tmpdir(), "prototype-settings-"));
   try {
-    const run = (s) => cascade({ plugin: PLUGIN, projectRoot, home: home ?? scratch, schema: s, defaults, userConfig: { level: userConfig ?? "" }, userHome: scratch });
+    const run = (s) =>
+      cascade({
+        plugin: PLUGIN,
+        projectRoot,
+        home: home ?? scratch,
+        schema: s,
+        defaults,
+        userConfig: { level: userConfig ?? "" },
+        userHome: scratch,
+      });
     const first = run(schema);
     const notices = errorsOf(first, (key) => key !== "level");
     const complete = {};
-    const optional = Object.entries(schema.properties.levels.additionalProperties.properties).filter(([, d]) => d.default !== undefined).map(([k, d]) => [k, d.default]);
+    const optional = Object.entries(schema.properties.levels.additionalProperties.properties)
+      .filter(([, d]) => d.default !== undefined)
+      .map(([k, d]) => [k, d.default]);
     for (const [name, raw] of Object.entries(first.values.levels ?? {})) {
       const missing = REQUIRED.filter((d) => raw?.[d] === undefined);
-      if (!NAME.test(name)) notices.push(`level ${JSON.stringify(name)}: a level name is lowercase letters, digits and hyphens, at most 32; not a level`);
-      else if (missing.length) notices.push(`level ${name}: sets no ${missing.join(", ")}; not a level`);
-      else complete[name] = { ...Object.fromEntries([...LISTS.map((d) => [d, []]), ...optional]), ...raw };
+      if (!NAME.test(name))
+        notices.push(
+          `level ${JSON.stringify(name)}: a level name is lowercase letters, digits and hyphens, at most 32; not a level`,
+        );
+      else if (missing.length)
+        notices.push(`level ${name}: sets no ${missing.join(", ")}; not a level`);
+      else
+        complete[name] = {
+          ...Object.fromEntries([...LISTS.map((d) => [d, []]), ...optional]),
+          ...raw,
+        };
     }
     const names = Object.keys(complete);
-    const second = run({ ...schema, properties: { ...schema.properties, level: { ...schema.properties.level, enum: names } } });
+    const second = run({
+      ...schema,
+      properties: { ...schema.properties, level: { ...schema.properties.level, enum: names } },
+    });
     notices.push(...errorsOf(second, (key) => key === "level"));
 
     let level = second.values.level;
     let layer = LAYER[second.provenance.level ?? "defaults"];
-    let path = second.layers.find((l) => l.name === (second.provenance.level ?? "defaults"))?.path ?? null;
+    let path =
+      second.layers.find((l) => l.name === (second.provenance.level ?? "defaults"))?.path ?? null;
     if (!Object.hasOwn(complete, level)) {
-      notices.push(`the default level ${JSON.stringify(level)} is not a complete level; standard is used`);
+      notices.push(
+        `the default level ${JSON.stringify(level)} is not a complete level; standard is used`,
+      );
       [level, layer, path] = ["standard", "default", null];
     }
     for (const [given, from] of [
@@ -65,9 +103,13 @@ export function resolveLevel({ projectRoot, home, userConfig = null, prompt = nu
     ]) {
       if (given === null || given === undefined || given === "") continue;
       if (Object.hasOwn(complete, given)) [level, layer, path] = [given, from, null];
-      else notices.push(`${from} level ${JSON.stringify(given)} is not one of ${names.join(", ")}; ignored`);
+      else
+        notices.push(
+          `${from} level ${JSON.stringify(given)} is not one of ${names.join(", ")}; ignored`,
+        );
     }
-    const shown = path && isAbsolute(path) ? relative(projectRoot, path).split("\\").join("/") : path;
+    const shown =
+      path && isAbsolute(path) ? relative(projectRoot, path).split("\\").join("/") : path;
     const phrases = Object.fromEntries(names.map((n) => [n, complete[n].phrases]));
     return { level, layer, path: shown, definition: complete[level], phrases, notices };
   } finally {
@@ -78,7 +120,11 @@ export function resolveLevel({ projectRoot, home, userConfig = null, prompt = nu
 export const reportLine = ({ level, layer }) => `level: ${level} (${layer})`;
 
 function conventionHome(project) {
-  const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", project], { cwd: ROOT, encoding: "utf8", timeout: 15_000 });
+  const r = spawnSync("bash", [join(ROOT, "lib/resolve-convention-home.sh"), "--root", project], {
+    cwd: ROOT,
+    encoding: "utf8",
+    timeout: 15_000,
+  });
   if (r.status === 0) return { home: r.stdout.trim() };
   if (r.status === 1) return { home: DEFAULT_HOME };
   if (r.status === 4) return { home: null, why: "the repository declined a convention home" };
@@ -92,11 +138,17 @@ function gitRoot(dir) {
   return r.status === 0 ? r.stdout.trim() : dir;
 }
 
-const USAGE = "usage: prototype-settings.mjs resolve --option <user_config.level> [--prompt <name>] [--argument <name>] [--project DIR]\n";
+const USAGE =
+  "usage: prototype-settings.mjs resolve --option <user_config.level> [--prompt <name>] [--argument <name>] [--project DIR]\n";
 
 export function main(argv) {
   const [action, ...rest] = argv;
-  const flags = { "--option": "userConfig", "--prompt": "prompt", "--argument": "argument", "--project": "project" };
+  const flags = {
+    "--option": "userConfig",
+    "--prompt": "prompt",
+    "--argument": "argument",
+    "--project": "project",
+  };
   const request = {};
   for (let i = 0; i < rest.length; i += 2) {
     const key = flags[rest[i]];
@@ -106,10 +158,18 @@ export function main(argv) {
   if (action !== "resolve" || request.userConfig === undefined) return usage();
   const projectRoot = resolvePath(request.project ?? gitRoot(process.cwd()));
   const { home, why } = conventionHome(projectRoot);
-  const resolution = resolveLevel({ projectRoot, home, userConfig: request.userConfig, prompt: request.prompt, argument: request.argument });
+  const resolution = resolveLevel({
+    projectRoot,
+    home,
+    userConfig: request.userConfig,
+    prompt: request.prompt,
+    argument: request.argument,
+  });
   if (home === null) resolution.notices.unshift(`${why}, so no settings file is read`);
   const notices = resolution.notices.map((n) => `notice: ${n}`);
-  process.stdout.write(`${JSON.stringify(resolution)}\n${[reportLine(resolution), ...notices].join("\n")}\n`);
+  process.stdout.write(
+    `${JSON.stringify(resolution)}\n${[reportLine(resolution), ...notices].join("\n")}\n`,
+  );
   return 0;
 }
 

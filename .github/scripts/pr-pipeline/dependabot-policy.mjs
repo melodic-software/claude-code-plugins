@@ -7,20 +7,9 @@ export const WEB_FLOW_ID = 19864447; // magic-id: allow GitHub platform web-flow
 export const DEPENDABOT_LOGIN = "dependabot[bot]";
 
 const ACTIONS_ECOSYSTEM = "github-actions";
-const PACKAGE_ECOSYSTEMS = new Set([
-  "npm",
-  "pip",
-  "uv",
-  "nuget",
-  "dotnet-sdk",
-  "gomod",
-  "docker",
-]);
+const PACKAGE_ECOSYSTEMS = new Set(["npm", "pip", "uv", "nuget", "dotnet-sdk", "gomod", "docker"]);
 const TRUST_TIER_ORDER = Object.freeze(["own", "platform", "ecosystem"]);
-const AUTO_UPDATE_TYPES = new Set([
-  "version-update:semver-patch",
-  "version-update:semver-minor",
-]);
+const AUTO_UPDATE_TYPES = new Set(["version-update:semver-patch", "version-update:semver-minor"]);
 const METADATA_KEYS = new Set([
   "dependency-name",
   "dependency-version",
@@ -52,7 +41,7 @@ export const PROTECTED_PATH_PATTERNS = Object.freeze([
   /^(?:.*\/)?CODEOWNERS$/iu,
   /^(?:.*\/)?\.gitmodules$/iu,
   /^\.?lefthook\.yml$/iu,
-  /^docs\/conventions\/pr-pipeline\.yaml$/iu,
+  /^(?:config|docs\/conventions)\/pr-pipeline\.yaml$/iu,
 ]);
 
 const DEPENDABOT_ACTIONS_EXEMPT_PATTERN =
@@ -76,15 +65,13 @@ const MANIFEST_PATTERNS = Object.freeze({
     /(?:^|\/)action\.ya?ml$|^\.github\/workflows\/(?:[^/]+\.ya?ml|actions\.lock)$/iu,
 });
 
-const isObject = (value) =>
-  value !== null && typeof value === "object" && !Array.isArray(value);
+const isObject = (value) => value !== null && typeof value === "object" && !Array.isArray(value);
 
 const isTrue = (value) => typeof value === "boolean" && value;
 const isFalse = (value) => typeof value === "boolean" && !value;
 
 const isStringList = (value) =>
-  Array.isArray(value) &&
-  value.every((entry) => typeof entry === "string" && entry.length > 0);
+  Array.isArray(value) && value.every((entry) => typeof entry === "string" && entry.length > 0);
 
 const globToRegExp = (glob, flags = "u") =>
   new RegExp(
@@ -199,7 +186,9 @@ export function parseDependabotCommitMetadata(message, branch) {
   if (!entries) return null;
 
   const linked = collectLinkedUpdates(text);
-  const bump = /^Bumps .* from (v?\d[^ ]*|[0-9a-f]{7,40}) to (v?\d[^ ]*|[0-9a-f]{7,40})\.$/mu.exec(text);
+  const bump = /^Bumps .* from (v?\d[^ ]*|[0-9a-f]{7,40}) to (v?\d[^ ]*|[0-9a-f]{7,40})\.$/mu.exec(
+    text,
+  );
   const seen = new Map();
   const updates = [];
   for (const [index, entry] of entries.entries()) {
@@ -220,7 +209,8 @@ function findMetadataMismatch(pr, updates) {
   const claimed = new Set(claims.map((m) => `${m[1]} from ${m[2]} to ${m[3]}`));
   const actual = new Set();
   for (const update of updates) {
-    if (!update.prevVersion || !update.newVersion) return `${update.dependencyName}:missing-versions`;
+    if (!update.prevVersion || !update.newVersion)
+      return `${update.dependencyName}:missing-versions`;
     actual.add(`${update.dependencyName} from ${update.prevVersion} to ${update.newVersion}`);
   }
   for (const entry of actual) {
@@ -244,8 +234,7 @@ export function findProtectedPaths(
     const lower = p.toLowerCase();
     const matchedPrefix = prefixes.some((prefix) => lower === prefix || lower.startsWith(prefix));
     const isExempt =
-      exemptPatterns.some((re) => re.test(p)) &&
-      !denyExemptPatterns.some((re) => re.test(p));
+      exemptPatterns.some((re) => re.test(p)) && !denyExemptPatterns.some((re) => re.test(p));
     const matchedBuiltin = PROTECTED_PATH_PATTERNS.some((re) => re.test(p)) && !isExempt;
     if (matchedPrefix || matchedBuiltin) matched.add(p);
   }
@@ -290,14 +279,17 @@ function parseTrustTiers(rawTiers) {
 }
 
 function parsePolicy(policy) {
-  if (!isObject(policy) || !isObject(policy.autoMerge)) return { error: "policy-missing-autoMerge" };
+  if (!isObject(policy) || !isObject(policy.autoMerge))
+    return { error: "policy-missing-autoMerge" };
   const { publishers, ecosystems, reviewOnly = [], excludeSemverMajor } = policy.autoMerge;
   const fastTrack = policy.fastTrack ?? {};
   const actionFast = fastTrack["github-actions"] ?? [];
   const ownFast = fastTrack.own ?? [];
   const hasTrustTiers = policy.trustTiers !== undefined;
   const trustTiers = hasTrustTiers ? parseTrustTiers(policy.trustTiers) : null;
-  const validPublishers = hasTrustTiers ? publishers === undefined || isObject(publishers) : isObject(publishers);
+  const validPublishers = hasTrustTiers
+    ? publishers === undefined || isObject(publishers)
+    : isObject(publishers);
   const validReviewOnly =
     Array.isArray(reviewOnly) &&
     reviewOnly.every(
@@ -321,7 +313,9 @@ function parsePolicy(policy) {
     : [];
   return {
     ecosystems: new Set(ecosystems.map((eco) => ECOSYSTEM_MAP[eco] ?? eco)),
-    publisherAllowlist: [...new Set([...autoPublishers, ...actionFast, ...ownFast])].map((g) => globToRegExp(g)),
+    publisherAllowlist: [...new Set([...autoPublishers, ...actionFast, ...ownFast])].map((g) =>
+      globToRegExp(g),
+    ),
     ownPatterns: ownFast.map((g) => globToRegExp(g)),
     trustTiers,
     reviewOnly,
@@ -474,7 +468,8 @@ function collectPolicyReasons(input) {
 
 function collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExemptPatterns = []) {
   const reasons = [];
-  if (input.automationConfigError) reasons.push(`automation-config-unreadable:${input.automationConfigError}`);
+  if (input.automationConfigError)
+    reasons.push(`automation-config-unreadable:${input.automationConfigError}`);
   if (isFalse(repoConfig.autoTierEnabled)) reasons.push("auto-tier-disabled-by-config");
   const files = Array.isArray(input.files) ? input.files : [];
   const protectedFiles = findProtectedPaths(
@@ -483,7 +478,8 @@ function collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExem
     exemptPatterns,
     denyExemptPatterns,
   );
-  if (isTrue(input.filesTruncated) || files.length === 0) reasons.push("files-unavailable-or-truncated");
+  if (isTrue(input.filesTruncated) || files.length === 0)
+    reasons.push("files-unavailable-or-truncated");
   for (const p of protectedFiles) reasons.push(`protected-path:${p}`);
   return { filePaths: collectFilePaths(files), protectedFiles, reasons };
 }
@@ -492,7 +488,13 @@ export function classifyDependabotPolicy(input) {
   const login = String(input.pr?.authorLogin ?? "").toLowerCase();
   const idOk = input.pr?.authorId === undefined || input.pr?.authorId === DEPENDABOT_ID;
   if (login !== DEPENDABOT_LOGIN || !idOk) {
-    return { isDependabot: false, tier: "not-dependabot", reasons: [], protectedFiles: [], updates: [] };
+    return {
+      isDependabot: false,
+      tier: "not-dependabot",
+      reasons: [],
+      protectedFiles: [],
+      updates: [],
+    };
   }
 
   const rawConfig = input.repoConfig ?? input.overrides;
@@ -508,8 +510,19 @@ export function classifyDependabotPolicy(input) {
     updates.every((u) => u.packageEcosystem === ACTIONS_ECOSYSTEM);
   const exemptPatterns = verifiedActionsBump ? [DEPENDABOT_ACTIONS_EXEMPT_PATTERN] : [];
   const denyExemptPatterns = verifiedActionsBump ? DEPENDABOT_ACTIONS_DENY_PATTERNS : [];
-  const fileCheck = collectFileAndConfigReasons(input, repoConfig, exemptPatterns, denyExemptPatterns);
-  const updateReasons = checkDependabotUpdates(input, parsedPolicy, fileCheck.filePaths, repoConfig, updates);
+  const fileCheck = collectFileAndConfigReasons(
+    input,
+    repoConfig,
+    exemptPatterns,
+    denyExemptPatterns,
+  );
+  const updateReasons = checkDependabotUpdates(
+    input,
+    parsedPolicy,
+    fileCheck.filePaths,
+    repoConfig,
+    updates,
+  );
 
   const deduped = [
     ...new Set([
@@ -565,9 +578,12 @@ function loadCliRepoConfig(payload) {
     return { repoConfig: initialConfig, automationConfigError };
   }
   const loadedCfg = loadJsonIfPresent(cfgPath);
-  if (loadedCfg.status === "missing") return { repoConfig: undefined, automationConfigError: "automation-config-missing" };
-  if (loadedCfg.status === "error") return { repoConfig: undefined, automationConfigError: loadedCfg.error };
-  if (!isObject(loadedCfg.value)) return { repoConfig: undefined, automationConfigError: "automation-config-not-object" };
+  if (loadedCfg.status === "missing")
+    return { repoConfig: undefined, automationConfigError: "automation-config-missing" };
+  if (loadedCfg.status === "error")
+    return { repoConfig: undefined, automationConfigError: loadedCfg.error };
+  if (!isObject(loadedCfg.value))
+    return { repoConfig: undefined, automationConfigError: "automation-config-not-object" };
   const dep = loadedCfg.value.dependabot;
   if (dep !== undefined && !isObject(dep)) {
     return { repoConfig: undefined, automationConfigError: "automation-config-dependabot-invalid" };

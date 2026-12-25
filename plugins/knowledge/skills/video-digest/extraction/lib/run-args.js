@@ -105,7 +105,9 @@ export function buildChildEnv(baseEnv, flags = {}) {
 }
 
 const { resolvePluginData } = await import(_pluginUrl("vendor/node-launcher/run.mjs").href);
+
 export { resolvePluginData };
 
 const { expandPathValue } = await import(_pluginUrl("scripts/work-root.mjs").href);
+
 export { expandPathValue };

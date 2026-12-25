@@ -69,7 +69,7 @@ const isTracked = (root, file) =>
 export const binaryNames = (name, platform = process.platform) =>
   platform === "win32" ? [".exe", ".cmd", ".bat"].map((ext) => `${name}${ext}`) : [name];
 
-export function loadConfig({ projectRoot, home = "docs/conventions", userConfig } = {}) {
+export function loadConfig({ projectRoot, home = undefined, userConfig } = {}) {
   const result = resolve({
     plugin: "external-agents",
     projectRoot,

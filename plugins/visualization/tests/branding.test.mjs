@@ -1,12 +1,14 @@
 import { strict as assert } from "node:assert";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdtempSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { applyBranding, stripTokenComment } from "../lib/html-branding.mjs";
 import { resolveBranding } from "../lib/view-settings.mjs";
+
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
@@ -30,20 +32,21 @@ const CHROME_RULES = extract(CHROME, /\/\* rv-chrome:begin \*\/[\s\S]*?\/\* rv-c
 const TOGGLE = extract(CHROME, /<div class="rv-theme"[\s\S]*?<\/div>/);
 const COMMENT = extract(CHROME, /<section class="rv-comment"[\s\S]*?<\/section>/);
 
-const basePage = () => [
-  "<!doctype html>",
-  '<html lang="en"><head><meta charset="utf-8"><title>Visualization</title>',
-  "<style>",
-  "  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }",
-  "  body { background: var(--bg); color: var(--fg); font-family: var(--sans); }",
-  "  a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }",
-  CHROME_RULES,
-  "</style></head><body>",
-  `<div class="rv-bar">${TOGGLE}</div>`,
-  "<h1>Chart</h1>",
-  COMMENT,
-  "</body></html>",
-].join("\n");
+const basePage = () =>
+  [
+    "<!doctype html>",
+    '<html lang="en"><head><meta charset="utf-8"><title>Visualization</title>',
+    "<style>",
+    "  @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }",
+    "  body { background: var(--bg); color: var(--fg); font-family: var(--sans); }",
+    "  a:focus-visible, button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }",
+    CHROME_RULES,
+    "</style></head><body>",
+    `<div class="rv-bar">${TOGGLE}</div>`,
+    "<h1>Chart</h1>",
+    COMMENT,
+    "</body></html>",
+  ].join("\n");
 
 const renderWithCli = (cli, dir, home) => {
   const pageIn = join(dir, "in.html");
@@ -57,8 +60,11 @@ const renderWithCli = (cli, dir, home) => {
   return readFileSync(pageOut, "utf8");
 };
 
-const PNG_BYTES = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52]);
-const VALID_SVG = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Acme"><rect width="20" height="20" x="2" y="2" fill="#1D4ED8"/></svg>';
+const PNG_BYTES = Buffer.from([
+  0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+]);
+const VALID_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" role="img" aria-label="Acme"><rect width="20" height="20" x="2" y="2" fill="#1D4ED8"/></svg>';
 
 describe("visualization token layer and html-loop-closure.html", () => {
   test("html-loop-closure.html opens its style element with reference/html-tokens.css and defines no literal hex outside it", () => {
@@ -66,9 +72,16 @@ describe("visualization token layer and html-loop-closure.html", () => {
     assert.ok(style, "html-loop-closure.html must have a <style> element");
     const tokenRules = stripTokenComment(TOKENS);
     const flat = (s) => s.replace(/^[ \t]+/gm, "").trim();
-    assert.ok(flat(style).startsWith(flat(tokenRules)), "html-loop-closure.html must open with reference/html-tokens.css rules");
+    assert.ok(
+      flat(style).startsWith(flat(tokenRules)),
+      "html-loop-closure.html must open with reference/html-tokens.css rules",
+    );
     const afterTokens = flat(style).slice(flat(tokenRules).length);
-    assert.doesNotMatch(afterTokens, /#[0-9A-Fa-f]{3,8}\b/, "no literal hex palette value outside the token layer");
+    assert.doesNotMatch(
+      afterTokens,
+      /#[0-9A-Fa-f]{3,8}\b/,
+      "no literal hex palette value outside the token layer",
+    );
   });
 });
 
@@ -104,7 +117,11 @@ describe("visualization branded page rendering", () => {
     assert.ok(out.includes("--link: #1E40AF;"));
     assert.ok(out.includes("--sans: Inter, system-ui, sans-serif;"));
     assert.ok(out.includes(":root[data-theme=dark] { --accent: #60A5FA; }"));
-    assert.ok(out.includes(`<div class="rv-bar"><div class="rv-brand">${VALID_SVG}<span class="rv-brand-label">Acme</span></div>${TOGGLE}</div>`));
+    assert.ok(
+      out.includes(
+        `<div class="rv-bar"><div class="rv-brand">${VALID_SVG}<span class="rv-brand-label">Acme</span></div>${TOGGLE}</div>`,
+      ),
+    );
     assert.ok(out.includes(COMMENT));
     assert.ok(out.includes(CHROME_RULES));
     assert.ok(out.includes("prefers-reduced-motion: reduce"));
@@ -120,12 +137,27 @@ describe("visualization branded page rendering", () => {
     writeFileSync(join(dir, "docs/brand/logo.png"), PNG_BYTES);
     writeFileSync(
       join(dir, "docs/conventions/rendered-views.yaml"),
-      ['branding:', '  palette:', '    light:', '      accent: "#0F766E"', '  logo:', '    file: "docs/brand/logo.png"', '    label: "Acme Viz"', ''].join("\n"),
+      [
+        "branding:",
+        "  palette:",
+        "    light:",
+        '      accent: "#0F766E"',
+        "  logo:",
+        '    file: "docs/brand/logo.png"',
+        '    label: "Acme Viz"',
+        "",
+      ].join("\n"),
     );
     const html = renderWithCli(CLI, dir, home);
     assert.ok(html.includes("--accent: #0F766E;"));
-    assert.ok(html.includes(`.rv-logo { background-image: url(data:image/png;base64,${PNG_BYTES.toString("base64")}); }`));
-    assert.ok(html.includes('<span class="rv-brand-mark rv-logo" role="img" aria-label="Acme Viz"></span>'));
+    assert.ok(
+      html.includes(
+        `.rv-logo { background-image: url(data:image/png;base64,${PNG_BYTES.toString("base64")}); }`,
+      ),
+    );
+    assert.ok(
+      html.includes('<span class="rv-brand-mark rv-logo" role="img" aria-label="Acme Viz"></span>'),
+    );
     assert.ok(html.includes(TOGGLE));
     assert.ok(html.includes(COMMENT));
   });

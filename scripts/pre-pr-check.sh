@@ -286,6 +286,9 @@ for p in "${all_paths[@]}"; do
       need_bidi=1
       ;;
     plugins/*/hooks/*) need_hooks=1 ;;
+    *) ;;
+  esac
+  case "$p" in
     plugins/*/skills/*) need_skills=1 ;;
     *) ;;
   esac
@@ -334,7 +337,7 @@ for p in "${all_paths[@]}"; do
     *) ;;
   esac
   case "$p" in
-    plugins/* | docs/contracts/config-cascade/* | lib/references/config-cascade.md | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
+    plugins/* | lib/references/config-locations.md | lib/references/config-cascade.md | docs/plugin-artifact-protocol.md | .claude-plugin/marketplace.json | .changes/autonomy/* | scripts/validate-plugin-contracts.mjs | scripts/plugin-contracts/* | scripts/lib/sharded-baseline.mjs | scripts/org-agnosticism-tokens.txt | scripts/docs-anchor-baseline.txt | scripts/docs-anchor-baselines/* | scripts/fragment-plugins.txt | schemas/plugin-option-naming/shared-options.json | scripts/plugin-option-title-baseline.txt | scripts/skill-description-baseline.txt | scripts/sync-shared-plugin-options.mjs | lib/view-registry.mjs)
       need_contracts=1
       ;;
     *) ;;
@@ -472,9 +475,6 @@ fi
 if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/check-cant-fail-scan.sh" ]]; then
   register_check "cant-fail-scan" "bash scripts/check-cant-fail-scan.sh $mb"
 fi
-if ((${#test_files[@]} && ! staged)) && [[ -f "$ROOT/scripts/selection-audit.sh" && -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" ]]; then
-  register_check "selection-audit" "bash scripts/selection-audit.sh trace --strict <changed-suites>"
-fi
 if ((${#test_files[@]})); then
   [[ -f "$ROOT/scripts/check-fixture-git-isolation.sh" ]] && register_check "fixture-git-isolation" "bash scripts/check-fixture-git-isolation.sh --check"
   [[ -f "$ROOT/scripts/check-silent-skips.sh" ]] && register_check "silent-skips" "bash scripts/check-silent-skips.sh"
@@ -483,6 +483,7 @@ fi
 if ((need_skills)); then
   ((! staged)) && [[ -f "$ROOT/scripts/check-skill-portability.sh" ]] && register_check "portability-lint" "bash scripts/check-skill-portability.sh $mb"
   [[ -f "$ROOT/scripts/check-skill-leaf-names.sh" ]] && register_check "skill-leaf-names" "bash scripts/check-skill-leaf-names.sh --check"
+  [[ -f "$ROOT/scripts/check-skill-size-ratchets.sh" ]] && register_check "skill-size-ratchets" "bash scripts/check-skill-size-ratchets.sh --check"
 fi
 if ((need_hooks)); then
   [[ -f "$ROOT/scripts/check-hook-exec-form.sh" ]] && register_check "hook-exec-form" "bash scripts/check-hook-exec-form.sh"
@@ -705,13 +706,13 @@ run_one() {
       run_cant_fail_scan >"$out" 2>&1 || rc=$?
       ;;
     policy-ratchets)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
     pipefail-grep-q)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${sh_files[@]}" >"$out" 2>&1 || rc=$?
       ;;
-    selection-audit | max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | hook-exec-form | hooks-description | bidi-unicode)
-      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "$jobs" "$work" >"$out" 2>&1 || rc=$?
+    max-file-lines | dead-code-diff | purged-em-dashes | fixture-git-isolation | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" >"$out" 2>&1 || rc=$?
       ;;
     shfmt)
       require_tool shfmt "$out" || return 3

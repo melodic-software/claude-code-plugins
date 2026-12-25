@@ -1,4 +1,5 @@
 import { writeFileSync } from "node:fs";
+
 import { balances } from "./balances.js";
 
 function roundAmount(cents, precision) {

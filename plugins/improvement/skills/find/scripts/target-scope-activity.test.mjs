@@ -1,16 +1,35 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { measureRepoActivity, parseArgs, rankRepositories, UsageError } from "./target-scope-activity.mjs";
+import {
+  measureRepoActivity,
+  parseArgs,
+  rankRepositories,
+  UsageError,
+} from "./target-scope-activity.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
-for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_COMMON_DIR", "GIT_INDEX_FILE", "GIT_OBJECT_DIRECTORY"]) {
+for (const name of [
+  "GIT_DIR",
+  "GIT_WORK_TREE",
+  "GIT_COMMON_DIR",
+  "GIT_INDEX_FILE",
+  "GIT_OBJECT_DIRECTORY",
+]) {
   delete process.env[name];
 }
 
@@ -23,12 +42,25 @@ function findPluginRoot(startDir) {
   throw new Error(`Could not locate plugin root above ${startDir}`);
 }
 
-const TARGET_SCOPE_DOC = join(findPluginRoot(fileURLToPath(new URL(".", import.meta.url))), "reference/target-scope.md");
+const TARGET_SCOPE_DOC = join(
+  findPluginRoot(fileURLToPath(new URL(".", import.meta.url))),
+  "reference/target-scope.md",
+);
 
 function git(cwd, args, extraEnv = {}) {
   const res = spawnSync(
     "git",
-    ["-C", cwd, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args],
+    [
+      "-C",
+      cwd,
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
     {
       encoding: "utf8",
       env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", ...extraEnv },
@@ -137,7 +169,9 @@ test("shallow clone and unreadable origin/HEAD fall back cleanly after ranked re
     mkdirSync(bareDir);
     const missingDir = join(dir, "does-not-exist");
 
-    const res = rankRepositories([shallowRepo, bareDir, missingDir, fullRepo], { sortBy: "activity" });
+    const res = rankRepositories([shallowRepo, bareDir, missingDir, fullRepo], {
+      sortBy: "activity",
+    });
     assert.deepEqual(
       res.ordered.map((r) => r.repo),
       [fullRepo, shallowRepo, bareDir, missingDir],
@@ -181,7 +215,9 @@ test("synced target-scope reference documents --top-active, --sort-by activity, 
   assert.match(doc, /repo-path-missing/);
 });
 
-test("the script runs when it is started through a symlink", { skip: process.platform === "win32" }, () => {
+test("the script runs when it is started through a symlink", {
+  skip: process.platform === "win32",
+}, () => {
   const dir = mkdtempSync(join(tmpdir(), "target-scope-link-"));
   try {
     const link = join(dir, "link.mjs");

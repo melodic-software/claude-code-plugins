@@ -46,7 +46,15 @@ export const FLOATING_ACTION_REFS = new Set([
   "edge",
 ]);
 
-const FLOATING_IMAGE_TAGS = new Set(["latest", "main", "master", "edge", "nightly", "dev", "canary"]);
+const FLOATING_IMAGE_TAGS = new Set([
+  "latest",
+  "main",
+  "master",
+  "edge",
+  "nightly",
+  "dev",
+  "canary",
+]);
 
 const RUNG_MAX_CONFIDENCE = {
   1: ["high", "medium-high", "medium-low", "low"],
@@ -74,7 +82,8 @@ export function parseBoundedInt(flag, raw, max, requirement = `an integer betwee
 
 function parseIsoMs(flag, raw) {
   const ms = Date.parse(raw);
-  if (Number.isNaN(ms)) throw new CliError(`${flag} ${JSON.stringify(raw)} is not a valid ISO date`);
+  if (Number.isNaN(ms))
+    throw new CliError(`${flag} ${JSON.stringify(raw)} is not a valid ISO date`);
   return ms;
 }
 
@@ -98,7 +107,8 @@ export function parseCommonArgs(argv, extraDefaults = {}, extraHandler = null) {
     else if (flag === "--json") opts.json = true;
     else if (flag === "--unattended") opts.unattended = true;
     else if (flag === "--max-files") opts.maxFiles = parseBoundedInt(flag, nextValue(), 50000);
-    else if (flag === "--now" && Object.hasOwn(opts, "now")) opts.now = parseIsoMs(flag, nextValue());
+    else if (flag === "--now" && Object.hasOwn(opts, "now"))
+      opts.now = parseIsoMs(flag, nextValue());
     else if (extraHandler && extraHandler(flag, nextValue, opts)) continue;
     else throw new CliError(`unknown argument ${JSON.stringify(flag)}`);
   }
@@ -122,7 +132,9 @@ export async function runStage1Cli(argv, { parseArgs, usage, run }) {
       return 0;
     }
     const envelope = await run(opts);
-    process.stdout.write(opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope));
+    process.stdout.write(
+      opts.json ? `${JSON.stringify(envelope, null, 2)}\n` : formatEnvelopeText(envelope),
+    );
     return 0;
   } catch (err) {
     if (err instanceof CliError) {
@@ -162,7 +174,11 @@ export function runReadOnlyCmdAsync(bin, args) {
     const child = execFile(
       bin,
       args,
-      { encoding: "utf8", maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } },
+      {
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        env: { ...process.env, GIT_TERMINAL_PROMPT: "0" },
+      },
       (error, stdout, stderr) => {
         const exited = !error || typeof error.code === "number";
         resolve({
@@ -185,8 +201,14 @@ function remoteInfoOf(rawHost, rawPath) {
   const host = rawHost.toLowerCase();
   const pathPart = rawPath.replace(/^\/+/, "").replace(/\.git$/i, "");
   const parts = pathPart.split("/").filter(Boolean);
-  if (parts.length < 2) return { host, owner: null, repoName: null, identity: `${host}/${pathPart}` };
-  return { host, owner: parts[0], repoName: parts.slice(1).join("/"), identity: `${host}/${parts.join("/")}` };
+  if (parts.length < 2)
+    return { host, owner: null, repoName: null, identity: `${host}/${pathPart}` };
+  return {
+    host,
+    owner: parts[0],
+    repoName: parts.slice(1).join("/"),
+    identity: `${host}/${parts.join("/")}`,
+  };
 }
 
 export function parseGitRemoteUrl(raw) {
@@ -194,7 +216,9 @@ export function parseGitRemoteUrl(raw) {
   const trimmed = raw.trim();
   if (!trimmed) return null;
 
-  const scp = trimmed.includes("://") ? null : /^(?:[^@\s/]+@)?([A-Za-z0-9.-]+):([^\s]+)$/.exec(trimmed);
+  const scp = trimmed.includes("://")
+    ? null
+    : /^(?:[^@\s/]+@)?([A-Za-z0-9.-]+):([^\s]+)$/.exec(trimmed);
   if (scp) return remoteInfoOf(scp[1], scp[2]);
   try {
     const parsed = new URL(trimmed);
@@ -213,7 +237,13 @@ export function resolveGitRemoteInfo(root) {
   let urlRun = runGitReadOnly(root, ["remote", "get-url", "origin"]);
   if (urlRun.status !== 0 || !urlRun.stdout.trim()) {
     const listRun = runGitReadOnly(root, ["remote"]);
-    const first = listRun.status === 0 ? listRun.stdout.split(/\r?\n/).map((s) => s.trim()).find(Boolean) : null;
+    const first =
+      listRun.status === 0
+        ? listRun.stdout
+            .split(/\r?\n/)
+            .map((s) => s.trim())
+            .find(Boolean)
+        : null;
     if (!first) {
       return { isGitRepo: true, parsed: null, isGitHub: false };
     }
@@ -303,7 +333,9 @@ export function buildEnvelope({
   let status;
   if (!ranAnyCheck) {
     if (sortedGaps.length === 0) {
-      sortedGaps.push(makeGap("no-checks-ran", "target", "no applicable checks could run against the target"));
+      sortedGaps.push(
+        makeGap("no-checks-ran", "target", "no applicable checks could run against the target"),
+      );
     }
     status = "gap";
   } else if (sortedGaps.length > 0) {
@@ -396,7 +428,11 @@ export function walkRepoFilesWithGap(root, maxFiles, gaps) {
   const { files, truncated } = walkRepoFiles(root, { maxFiles });
   if (truncated) {
     gaps.push(
-      makeGap("file-limit-reached", "source tree", `stopped after ${maxFiles} files; pass --max-files to widen coverage`),
+      makeGap(
+        "file-limit-reached",
+        "source tree",
+        `stopped after ${maxFiles} files; pass --max-files to widen coverage`,
+      ),
     );
   }
   return files;
@@ -419,11 +455,14 @@ function shippedFile(rel) {
 const ORG_RECORD_SCRIPT = shippedFile("reference/ecosystem-org-record.sh");
 const NO_STANDARDS_REPOSITORY = 3;
 const NAMED_BUT_UNREADABLE = 4;
-const shellQuoted = (word) => (/^[A-Za-z0-9._:@/-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`);
+const shellQuoted = (word) =>
+  /^[A-Za-z0-9._:@/-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 
 function organizationRecordsFailure(found, args) {
   if (found.status === NAMED_BUT_UNREADABLE) return found.stderr.trim();
-  const cause = found.error?.message ?? `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
+  const cause =
+    found.error?.message ??
+    `bash ended with ${found.status ?? found.signal}: ${found.stderr.trim()}`;
   return `the organization's records were not read, so this report lacks them: ${cause}. Fix: make this command exit 0 or 3: bash ${args.map(shellQuoted).join(" ")}`;
 }
 
@@ -431,13 +470,17 @@ function organizationRecords(root) {
   const args = [ORG_RECORD_SCRIPT, "--root", root];
   const found = spawnSync("bash", args, { encoding: "utf8" });
   if (found.status !== 0) {
-    if (found.status !== NO_STANDARDS_REPOSITORY) process.stderr.write(`note: ${organizationRecordsFailure(found, args)}\n`);
+    if (found.status !== NO_STANDARDS_REPOSITORY)
+      process.stderr.write(`note: ${organizationRecordsFailure(found, args)}\n`);
     return [];
   }
-  return found.stdout.split("\n").filter(Boolean).map((row) => {
-    const [ecosystem, , rel] = row.split("\t");
-    return [ecosystem, rel];
-  });
+  return found.stdout
+    .split("\n")
+    .filter(Boolean)
+    .map((row) => {
+      const [ecosystem, , rel] = row.split("\t");
+      return [ecosystem, rel];
+    });
 }
 
 export function readRecordedEcosystems(root) {
@@ -452,8 +495,7 @@ export function readRecordedEcosystems(root) {
       const ecosystem = name.replace(/(?:\.local)?\.ya?ml$/i, "").toLowerCase();
       relByEcosystem.set(ecosystem, `docs/conventions/ecosystems/${name}`);
     }
-  } catch {
-  }
+  } catch {}
   try {
     const parsed = JSON.parse(readFileSync(join(root, "automation.json"), "utf8"));
     const ecosystems = parsed?.conventions?.ecosystems;
@@ -462,8 +504,7 @@ export function readRecordedEcosystems(root) {
         relByEcosystem.set(name.toLowerCase(), `automation.json#conventions.ecosystems.${name}`);
       }
     }
-  } catch {
-  }
+  } catch {}
   return [...relByEcosystem]
     .map(([ecosystem, rel]) => ({ ecosystem, rel }))
     .sort((a, b) => cmp(a.ecosystem, b.ecosystem));
@@ -566,7 +607,8 @@ export function listContainerImages(relPath, content) {
     const m = /^FROM\s+(?:--platform=\S+\s+)?(\S+)(?:\s+AS\s+(\S+))?/i.exec(stripped);
     if (!m) continue;
     const image = m[1];
-    if (image.toLowerCase() !== "scratch" && !stageAliases.has(image.toLowerCase())) images.push({ image, line: idx + 1 });
+    if (image.toLowerCase() !== "scratch" && !stageAliases.has(image.toLowerCase()))
+      images.push({ image, line: idx + 1 });
     if (m[2]) stageAliases.add(m[2].toLowerCase());
   }
   return images;

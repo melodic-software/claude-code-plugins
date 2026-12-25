@@ -11,15 +11,20 @@ export { paceDecision, paceShare } from "../check-kill-switch/budget-policy.mjs"
 export function previousRun(runs, runId) {
   const own = /^[0-9]+$/.test(String(runId ?? "")) ? Number(runId) : Number.NaN;
   if (!Number.isSafeInteger(own)) return undefined;
-  return runs.filter((run) => Number.isSafeInteger(run?.id) && run.id < own).reduce((a, b) => (a === undefined || b.id > a.id ? b : a), undefined);
+  return runs
+    .filter((run) => Number.isSafeInteger(run?.id) && run.id < own)
+    .reduce((a, b) => (a === undefined || b.id > a.id ? b : a), undefined);
 }
 
 export async function mustRun({ previous, step, jobs }) {
   if (!step) return "no PACE_WORK_STEP names this lane's work";
   if (!previous) return "no earlier scheduled run";
   const listed = (await jobs(previous.id))?.jobs;
-  if (!Array.isArray(listed)) throw new Error(`run ${previous.id}'s job listing has an unexpected shape`);
-  const did = listed.some((job) => (job?.steps ?? []).some((s) => s?.name === step && s.conclusion === "success"));
+  if (!Array.isArray(listed))
+    throw new Error(`run ${previous.id}'s job listing has an unexpected shape`);
+  const did = listed.some((job) =>
+    (job?.steps ?? []).some((s) => s?.name === step && s.conclusion === "success"),
+  );
   return did ? null : `run ${previous.id}, the last scheduled one, shows no successful \`${step}\``;
 }
 
@@ -34,7 +39,9 @@ async function evaluateStopDecision(response, env, get) {
   };
   const reason = await mustRun({ previous, step: env.PACE_WORK_STEP, jobs });
   const paced = reason === null;
-  const why = paced ? `; this tick skips its work, run ${previous.id} did the last` : `; this tick runs: ${reason}`;
+  const why = paced
+    ? `; this tick skips its work, run ${previous.id} did the last`
+    : `; this tick runs: ${reason}`;
   return { paced, why };
 }
 
@@ -48,24 +55,42 @@ async function evaluateScheduledPace(env, fetchImpl, now) {
     countRequests(fetchImpl)(`${api}/repos/${env.GITHUB_REPOSITORY}${path}`, {
       headers: githubHeaders(env.GITHUB_TOKEN),
     });
-  const response = await get(`/actions/workflows/${encodeURIComponent(file)}/runs?event=schedule&per_page=5`);
-  const header = (name) => (response.headers.has(name) ? Number(response.headers.get(name)) : Number.NaN);
-  const reading = { limit: header("x-ratelimit-limit"), remaining: header("x-ratelimit-remaining"), reset: header("x-ratelimit-reset") };
-  const decision = response.ok ? policy.decide("pace", reading, now(), { workflow: file }) : { stop: false, projected: null };
-  const { paced, why } = decision.stop ? await evaluateStopDecision(response, env, get) : { paced: false, why: "" };
+  const response = await get(
+    `/actions/workflows/${encodeURIComponent(file)}/runs?event=schedule&per_page=5`,
+  );
+  const header = (name) =>
+    response.headers.has(name) ? Number(response.headers.get(name)) : Number.NaN;
+  const reading = {
+    limit: header("x-ratelimit-limit"),
+    remaining: header("x-ratelimit-remaining"),
+    reset: header("x-ratelimit-reset"),
+  };
+  const decision = response.ok
+    ? policy.decide("pace", reading, now(), { workflow: file })
+    : { stop: false, projected: null };
+  const { paced, why } = decision.stop
+    ? await evaluateStopDecision(response, env, get)
+    : { paced: false, why: "" };
   if (decision.projected !== null) {
-    console.log(`::notice title=api-pace::github-token projected=${decision.projected} pace=${decision.share} paced=${paced}${why}`);
+    console.log(
+      `::notice title=api-pace::github-token projected=${decision.projected} pace=${decision.share} paced=${paced}${why}`,
+    );
   }
   return paced;
 }
 
-export async function main(env = process.env, { fetchImpl = fetch, now = () => Date.now() / 1000 } = {}) {
+export async function main(
+  env = process.env,
+  { fetchImpl = fetch, now = () => Date.now() / 1000 } = {},
+) {
   let paced = false;
   if (env.EVENT_NAME === "schedule") {
     try {
       paced = await evaluateScheduledPace(env, fetchImpl, now);
     } catch (error) {
-      console.log(`::warning::the pacer could not read the GITHUB_TOKEN pool (${error.message}); the tick runs`);
+      console.log(
+        `::warning::the pacer could not read the GITHUB_TOKEN pool (${error.message}); the tick runs`,
+      );
       paced = false;
     }
   }

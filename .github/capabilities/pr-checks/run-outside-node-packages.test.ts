@@ -18,10 +18,9 @@ function withTempDir(fn: (dir: string) => void): void {
 
 test("selectOutsidePackages filters space-separated packages against non-comment list lines", () => {
   const list = "# comment\n.github/scripts/lib\nscripts/lane-transcripts\n\n";
-  assert.deepEqual(
-    selectOutsidePackages("plugins/miro/server .github/scripts/lib other", list),
-    [".github/scripts/lib"],
-  );
+  assert.deepEqual(selectOutsidePackages("plugins/miro/server .github/scripts/lib other", list), [
+    ".github/scripts/lib",
+  ]);
   assert.deepEqual(selectOutsidePackages("plugins/miro/server", list), []);
 });
 
@@ -45,7 +44,10 @@ test("runOutsideNodePackages wraps suite execution with stop-commands token and 
       },
     });
     assert.equal(rc, 0);
-    assert.equal(readFileSync(join(dir, "outside-node-paths.txt"), "utf8"), ".github/scripts/lib\n");
+    assert.equal(
+      readFileSync(join(dir, "outside-node-paths.txt"), "utf8"),
+      ".github/scripts/lib\n",
+    );
     assert.equal(out, "::stop-commands::deadbeef01234567\n::deadbeef01234567::\n");
   });
 });

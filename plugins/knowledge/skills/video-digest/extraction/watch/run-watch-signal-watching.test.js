@@ -80,7 +80,13 @@ describe("run-watch interrupted during frame extraction", () => {
         success: true,
         data: createAcquisitionEnvelope({
           entries: [{ mediaPath, captionPaths: [], metadataPath, caption: null }],
-          metadata: { id: "dQw4w9WgXcQ", title: "Fixture Talk", description: "", chapters: [], comments: [] },
+          metadata: {
+            id: "dQw4w9WgXcQ",
+            title: "Fixture Talk",
+            description: "",
+            chapters: [],
+            comments: [],
+          },
           workDir,
         }),
       };

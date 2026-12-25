@@ -49,7 +49,11 @@ function findWorkflowDangerousTriggers(fileName) {
 test("every dangerous-triggers ignore in .github/zizmor.yaml names a line that holds such a trigger", () => {
   const configured = parseDangerousTriggerIgnores(readFileSync(ZIZMOR_CONFIG_PATH, "utf8"));
   assert.ok(configured.length > 0, "expected at least one dangerous-triggers ignore entry");
-  assert.equal(new Set(configured).size, configured.length, "duplicate entries in .github/zizmor.yaml");
+  assert.equal(
+    new Set(configured).size,
+    configured.length,
+    "duplicate entries in .github/zizmor.yaml",
+  );
 
   const triggers = new Set(
     readdirSync(WORKFLOWS_DIR)

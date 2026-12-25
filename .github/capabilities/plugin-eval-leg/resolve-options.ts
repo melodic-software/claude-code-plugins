@@ -53,9 +53,7 @@ export interface ResolveOptionsEnv {
   readonly EDIT_SHA256?: string | undefined;
 }
 
-export function parseOptionsObject(
-  raw: string | undefined,
-): Readonly<Record<string, unknown>> {
+export function parseOptionsObject(raw: string | undefined): Readonly<Record<string, unknown>> {
   const trimmed = (raw ?? "").trim();
   if (!trimmed) return {};
   let parsed: unknown;
@@ -131,11 +129,7 @@ export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
     prBaseSha: readStringOption(overrides, "pr-base-sha", env.PR_BASE_SHA),
     prHeadSha: readStringOption(overrides, "pr-head-sha", env.PR_HEAD_SHA),
     creditNextLeg: readStringOption(overrides, "credit-next-leg", env.CREDIT_NEXT_LEG),
-    creditNextReason: readStringOption(
-      overrides,
-      "credit-next-reason",
-      env.CREDIT_NEXT_REASON,
-    ),
+    creditNextReason: readStringOption(overrides, "credit-next-reason", env.CREDIT_NEXT_REASON),
     creditMarker: readStringOption(overrides, "credit-marker", env.CREDIT_MARKER),
     prevReason: readStringOption(overrides, "prev-reason", env.PREV_REASON),
     allowSubscription: readBoolOption(
@@ -151,12 +145,7 @@ export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
     cases: readStringOption(overrides, "cases", env.CASES),
     tags: readStringOption(overrides, "tags", env.TAGS),
     runs: readNumberStringOption(overrides, "runs", env.RUNS, "1"),
-    maxCostUsd: readNumberStringOption(
-      overrides,
-      "max-cost-usd",
-      env.MAX_COST_USD,
-      "5",
-    ),
+    maxCostUsd: readNumberStringOption(overrides, "max-cost-usd", env.MAX_COST_USD, "5"),
     deterministicOnly: readBoolOption(
       overrides,
       "deterministic-only",
@@ -171,12 +160,7 @@ export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
       false,
     ),
     debugErrors: readBoolOption(overrides, "debug-errors", env.DEBUG_ERRORS, false),
-    debugCommands: readBoolOption(
-      overrides,
-      "debug-commands",
-      env.DEBUG_COMMANDS,
-      false,
-    ),
+    debugCommands: readBoolOption(overrides, "debug-commands", env.DEBUG_COMMANDS, false),
     envScrub: readBoolOption(overrides, "env-scrub", env.ENV_SCRUB, true),
     model: readStringOption(overrides, "model", env.MODEL),
     effort: readStringOption(overrides, "effort", env.EFFORT),
@@ -185,11 +169,7 @@ export function resolveLegOptions(env: ResolveOptionsEnv): EvalLegOptions {
     advisory: readBoolOption(overrides, "advisory", env.ADVISORY, false),
     ablation: readStringOption(overrides, "ablation", env.ABLATION),
     probes: readBoolOption(overrides, "probes", env.PROBES, false),
-    editArtifactId: readStringOption(
-      overrides,
-      "edit-artifact-id",
-      env.EDIT_ARTIFACT_ID,
-    ),
+    editArtifactId: readStringOption(overrides, "edit-artifact-id", env.EDIT_ARTIFACT_ID),
     editSha256: readStringOption(overrides, "edit-sha256", env.EDIT_SHA256),
   };
 }
@@ -198,15 +178,12 @@ function flagString(value: boolean): string {
   return value ? "true" : "false";
 }
 
-export function buildOptionOutputs(
-  options: EvalLegOptions,
-): Readonly<Record<string, string>> {
+export function buildOptionOutputs(options: EvalLegOptions): Readonly<Record<string, string>> {
   const isDispatch = options.eventName === "workflow_dispatch";
   const isWorkflowRun = options.eventName === "workflow_run";
   const envScrubFlag = isWorkflowRun || options.envScrub ? "1" : "0";
   const effectiveCalibrate = isDispatch && options.calibrate;
-  const effectiveProbes =
-    options.mode === "pass" ? options.probes : isDispatch && options.probes;
+  const effectiveProbes = options.mode === "pass" ? options.probes : isDispatch && options.probes;
 
   return {
     "job-id": options.jobId,
@@ -251,9 +228,7 @@ export function buildOptionOutputs(
   };
 }
 
-export function runResolveOptions(
-  env: ResolveOptionsEnv = process.env,
-): EvalLegOptions {
+export function runResolveOptions(env: ResolveOptionsEnv = process.env): EvalLegOptions {
   const options = resolveLegOptions(env);
   if (env.RUNNER_TEMP) {
     writeJsonFile(path.join(env.RUNNER_TEMP, OPTIONS_FILE_NAME), options);

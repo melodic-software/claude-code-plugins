@@ -242,6 +242,7 @@ guard_invoke "${RDT_CWD[@]}" --command "rm -rf '$RDT_TR'/clo*" -- "TMPDIR=$RDT_T
 assert_contains "a refused match is named" "$GUARD_ERR" "/t/a/root/clone-1' (the operand"
 
 rdt_left_by_mktemp() (
+  SECONDS=0
   # shellcheck source=hook-bash-parse.sh
   source "$HOOK_DIR/hook-bash-parse.sh"
   # shellcheck source=block-root-delete-target-state.sh

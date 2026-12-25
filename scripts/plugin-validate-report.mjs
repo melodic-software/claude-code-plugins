@@ -46,7 +46,9 @@ function emitGatingHooks(label, file, gating) {
     if (!Object.is(item?.hasCatch, false)) continue;
     const where = typeof item.module === "string" ? `${item.module} ` : "";
     const hook = typeof item.hook === "string" ? item.hook : "(unnamed hook)";
-    process.stdout.write(`${label}\t${file}\twarnings\t${where}gating hook without .catch: ${hook}\n`);
+    process.stdout.write(
+      `${label}\t${file}\twarnings\t${where}gating hook without .catch: ${hook}\n`,
+    );
   }
 }
 

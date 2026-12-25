@@ -285,7 +285,7 @@ run_one_gate() {
         python3 scripts/sync-gather-block.py --check
       ;;
     code-metrics-config-reference)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-code-metrics-config-reference)|^plugins/code-metrics/|^docs/conventions/code-metrics' \
+      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-code-metrics-config-reference)|^plugins/code-metrics/|^(config|docs/conventions)/code-metrics' \
         python3 scripts/check-code-metrics-config-reference.py
       ;;
     line-citations)
@@ -339,11 +339,11 @@ run_one_gate() {
       ;;
     test-plan-corpus) gate_test_plan_corpus ;;
     selector-live)
-      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|\.d/|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
+      mg_diff::run_gate "$gate" "selector input, shared-copy manifest, or probed suite" '^scripts/(run-lint-repo-hygiene\.sh|affected-tests|assemble-plugins|ensure-assembled-plugins|plugin-bundles?(\.txt|\.d/|-parts\.txt|/)|sync-|shared-cop(ies|y-parts)\.txt|plan-test-lanes|suite-|lib/)|^lib/(hook-git\.sh|parse-concern-value\.sh|git-hooks/[^/]+\.mjs|prerequisites(-manifest)?\.mjs|yaml_subset\.py|references/standards\.md)$|^docs/(contracts|conventions)/standards/README\.md$|^\.github/([^/]+\.ya?ml$|capabilities/)|^plugins/(autonomy/reference|github|planning|work-items|python-format|code-metrics|formal-verification|instruction-placement|architecture|source-control|eol-normalizer|disk-hygiene)/|(^|/)([^/]+\.test\.(sh|js|mjs|cjs|ts)|test_[^/]+\.py)$' \
         bash scripts/affected-tests-live.sh
       ;;
     purged-em-dashes)
-      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^docs/conventions/ai-slop\.yaml$|^plugins/(ai-slop|docs-naming/skills/[^/]+/templates)/|\.md$' \
+      mg_diff::run_gate "$gate" "markdown file or em-dash detector config" '^scripts/(run-lint-repo-hygiene\.sh|check-purged-em-dashes\.sh|em-dash-purged-paths\.txt)$|^(config|docs/conventions)/ai-slop\.yaml$|^plugins/(ai-slop|docs-naming/skills/[^/]+/templates)/|\.md$' \
         scripts/check-purged-em-dashes.sh
       ;;
     vocabulary) gate_vocabulary ;;

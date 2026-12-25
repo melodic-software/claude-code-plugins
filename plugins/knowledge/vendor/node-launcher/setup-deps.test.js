@@ -58,11 +58,20 @@ describe("installPackageDeps", () => {
     assert.ok(io.calls[0].command.endsWith(JSON.stringify(pkg)));
     assert.equal(io.calls[0].options.cwd, data);
     assert.match(fs.readFileSync(path.join(data, ".fixture.stamp"), "utf8"), /^[0-9a-f]{64}$/);
-    assert.equal(io.out, `fixture extraction deps installed to ${path.join(data, "node_modules")}.\n`);
+    assert.equal(
+      io.out,
+      `fixture extraction deps installed to ${path.join(data, "node_modules")}.\n`,
+    );
 
     markInstalled(data);
     const rerun = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: rerun.stdout, spawn: rerun.spawnWith(0) });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: rerun.stdout,
+      spawn: rerun.spawnWith(0),
+    });
     assert.equal(rerun.calls.length, 0);
     assert.equal(rerun.out, "fixture extraction deps already current.\n");
   });
@@ -73,7 +82,13 @@ describe("installPackageDeps", () => {
     markInstalled(data);
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg));
     const io = streams();
-    const code = installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: io.stdout, spawn: io.spawnWith(0) });
+    const code = installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: io.stdout,
+      spawn: io.spawnWith(0),
+    });
     assert.equal(code, 0);
     assert.equal(io.calls.length, 0);
     assert.equal(io.out, "fixture extraction deps already current.\n");
@@ -84,9 +99,22 @@ describe("installPackageDeps", () => {
     const data = sandbox();
     markInstalled(data);
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg));
-    fs.writeFileSync(path.join(pkg, "package.json"), JSON.stringify({ name: "fixture", version: "2.0.0", setupDeps: { stamp: ".fixture.stamp", label: "fixture extraction" } }));
+    fs.writeFileSync(
+      path.join(pkg, "package.json"),
+      JSON.stringify({
+        name: "fixture",
+        version: "2.0.0",
+        setupDeps: { stamp: ".fixture.stamp", label: "fixture extraction" },
+      }),
+    );
     const io = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: io.stdout, spawn: io.spawnWith(0) });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: io.stdout,
+      spawn: io.spawnWith(0),
+    });
     assert.equal(io.calls.length, 1);
   });
 
@@ -100,39 +128,81 @@ describe("installPackageDeps", () => {
     markInstalled(data);
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg, vendorDir));
     const unchanged = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: unchanged.stdout, spawn: unchanged.spawnWith(0), vendorDir });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: unchanged.stdout,
+      spawn: unchanged.spawnWith(0),
+      vendorDir,
+    });
     assert.equal(unchanged.calls.length, 0);
 
     fs.writeFileSync(vendored, "export const v = 2;\n");
     const io = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: io.stdout, spawn: io.spawnWith(0), vendorDir });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: io.stdout,
+      spawn: io.spawnWith(0),
+      vendorDir,
+    });
     assert.equal(io.calls.length, 1);
     assert.match(io.calls[0].command, /^npm(\.cmd)? install --omit=dev --install-links /);
   });
 
   it("reinstalls when the package's sentinel module is missing, though the stamp is current", () => {
-    const pkg = fixturePackage({ stamp: ".fixture.stamp", label: "fixture extraction", sentinel: "@fixture/shared" });
+    const pkg = fixturePackage({
+      stamp: ".fixture.stamp",
+      label: "fixture extraction",
+      sentinel: "@fixture/shared",
+    });
     const data = sandbox();
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg));
-    fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), { recursive: true });
+    fs.mkdirSync(path.join(data, "node_modules", "@melodic", "video-digestion"), {
+      recursive: true,
+    });
     const missing = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: missing.stdout, spawn: missing.spawnWith(0) });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: missing.stdout,
+      spawn: missing.spawnWith(0),
+    });
     assert.equal(missing.calls.length, 1);
 
     fs.mkdirSync(path.join(data, "node_modules", "@fixture", "shared"), { recursive: true });
     const present = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: present.stdout, spawn: present.spawnWith(0) });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: present.stdout,
+      spawn: present.spawnWith(0),
+    });
     assert.equal(present.calls.length, 0);
     assert.equal(present.out, "fixture extraction deps already current.\n");
   });
 
   it("provisions Chromium for a package that asks for it, even when the stamp is current", () => {
-    const pkg = fixturePackage({ stamp: ".fixture.stamp", label: "fixture extraction", chromium: true });
+    const pkg = fixturePackage({
+      stamp: ".fixture.stamp",
+      label: "fixture extraction",
+      chromium: true,
+    });
     const data = sandbox();
     markInstalled(data);
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg));
     const io = streams();
-    const code = installPackageDeps({ packageDir: pkg, dataDir: data, env: { KEEP: "1" }, stdout: io.stdout, spawn: io.spawnWith(0) });
+    const code = installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: { KEEP: "1" },
+      stdout: io.stdout,
+      spawn: io.spawnWith(0),
+    });
     assert.equal(code, 0);
     assert.equal(io.calls.length, 1);
     assert.match(io.calls[0].command, /^npx(\.cmd)? playwright install chromium$/);
@@ -142,13 +212,23 @@ describe("installPackageDeps", () => {
   });
 
   it("reports deps and Chromium current together", () => {
-    const pkg = fixturePackage({ stamp: ".fixture.stamp", label: "fixture extraction", chromium: true });
+    const pkg = fixturePackage({
+      stamp: ".fixture.stamp",
+      label: "fixture extraction",
+      chromium: true,
+    });
     const data = sandbox();
     markInstalled(data);
     fs.writeFileSync(path.join(data, ".fixture.stamp"), computeStamp(pkg));
     fs.mkdirSync(path.join(data, "ms-playwright", "chromium-1234"), { recursive: true });
     const io = streams();
-    installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: io.stdout, spawn: io.spawnWith(0) });
+    installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: io.stdout,
+      spawn: io.spawnWith(0),
+    });
     assert.equal(io.calls.length, 0);
     assert.equal(io.out, "fixture extraction deps and Chromium already current.\n");
   });
@@ -157,7 +237,14 @@ describe("installPackageDeps", () => {
     const pkg = fixturePackage({ stamp: ".fixture.stamp", label: "fixture extraction" });
     const data = sandbox();
     const io = streams();
-    const code = installPackageDeps({ packageDir: pkg, dataDir: data, env: {}, stdout: io.stdout, stderr: io.stderr, spawn: io.spawnWith(5) });
+    const code = installPackageDeps({
+      packageDir: pkg,
+      dataDir: data,
+      env: {},
+      stdout: io.stdout,
+      stderr: io.stderr,
+      spawn: io.spawnWith(5),
+    });
     assert.equal(code, 5);
     assert.equal(io.err, "npm install failed; see output above.\n");
     assert.equal(fs.existsSync(path.join(data, ".fixture.stamp")), false);
@@ -168,7 +255,8 @@ describe("installPackageDeps", () => {
       path.join(data, "package-lock.json"),
       path.join(data, "node_modules", ".package-lock.json"),
     ];
-    const lockKeys = (lockPath) => Object.keys(JSON.parse(fs.readFileSync(lockPath, "utf8")).packages);
+    const lockKeys = (lockPath) =>
+      Object.keys(JSON.parse(fs.readFileSync(lockPath, "utf8")).packages);
 
     function realNpm(cache) {
       const env = {
@@ -199,7 +287,11 @@ describe("installPackageDeps", () => {
         JSON.stringify({
           name: "fixture",
           dependencies: { "@melodic/lib": "file:../../vendor/lib" },
-          setupDeps: { stamp: ".fixture.stamp", label: "fixture extraction", sentinel: "@melodic/lib" },
+          setupDeps: {
+            stamp: ".fixture.stamp",
+            label: "fixture extraction",
+            sentinel: "@melodic/lib",
+          },
         }),
       );
       const data = path.join(root, "data");
@@ -247,10 +339,18 @@ describe("installPackageDeps", () => {
       assert.equal(io.calls.length, 1);
       assert.deepEqual(seenBeforeNpm, {
         copy: false,
-        locks: lockedBefore.map((keys) => keys.filter((key) => key !== "node_modules/@melodic/lib")),
+        locks: lockedBefore.map((keys) =>
+          keys.filter((key) => key !== "node_modules/@melodic/lib"),
+        ),
       });
-      assert.equal(fs.readFileSync(path.join(installed, "clone.js"), "utf8"), "export const c = 1;\n");
-      assert.equal(io.out, `fixture extraction deps installed to ${path.join(data, "node_modules")}.\n`);
+      assert.equal(
+        fs.readFileSync(path.join(installed, "clone.js"), "utf8"),
+        "export const c = 1;\n",
+      );
+      assert.equal(
+        io.out,
+        `fixture extraction deps installed to ${path.join(data, "node_modules")}.\n`,
+      );
     });
 
     it("writes no stamp when npm leaves the installed copy stale", () => {
@@ -271,7 +371,10 @@ describe("installPackageDeps", () => {
         },
       });
       assert.equal(code, 1);
-      assert.equal(io.err, `npm install left stale copies of @melodic/lib in ${path.join(data, "node_modules")}.\n`);
+      assert.equal(
+        io.err,
+        `npm install left stale copies of @melodic/lib in ${path.join(data, "node_modules")}.\n`,
+      );
       assert.equal(fs.readFileSync(path.join(data, ".fixture.stamp"), "utf8"), "old");
     });
   });
@@ -296,21 +399,48 @@ describe("installPackageDeps", () => {
 });
 
 describe("runCli", () => {
-  const extraction = path.resolve(import.meta.dirname, "..", "..", "skills", "video-digest", "extraction");
+  const extraction = path.resolve(
+    import.meta.dirname,
+    "..",
+    "..",
+    "skills",
+    "video-digest",
+    "extraction",
+  );
 
   for (const [name, argv, message] of [
     ["a missing --package", ["--data-dir", "/d/knowledge-x"], "`--package` is required"],
-    ["an unknown argument", ["--package", extraction, "--work-root", "/p"], "unknown argument `--work-root`"],
+    [
+      "an unknown argument",
+      ["--package", extraction, "--work-root", "/p"],
+      "unknown argument `--work-root`",
+    ],
     ["a flag with no value", ["--package"], "`--package` requires a directory value"],
-    ["a package outside the plugin", ["--package", os.tmpdir()], "`--package` must name a directory inside the knowledge plugin"],
-    ["a package with no setupDeps", ["--package", import.meta.dirname], "has no setupDeps { stamp, label }"],
-    ["an unsubstituted --data-dir", ["--package", extraction, "--data-dir", "<plugin-data>"], "unsubstituted placeholder"],
+    [
+      "a package outside the plugin",
+      ["--package", os.tmpdir()],
+      "`--package` must name a directory inside the knowledge plugin",
+    ],
+    [
+      "a package with no setupDeps",
+      ["--package", import.meta.dirname],
+      "has no setupDeps { stamp, label }",
+    ],
+    [
+      "an unsubstituted --data-dir",
+      ["--package", extraction, "--data-dir", "<plugin-data>"],
+      "unsubstituted placeholder",
+    ],
   ]) {
     it(`rejects ${name} before installing anything`, () => {
       const io = streams();
       assert.equal(runCli(argv, io.stderr), 2);
       assert.ok(io.err.includes(message), io.err);
-      assert.ok(io.err.endsWith("Usage: node setup-deps.mjs --data-dir <dir> --package <extraction-package-dir>\n"));
+      assert.ok(
+        io.err.endsWith(
+          "Usage: node setup-deps.mjs --data-dir <dir> --package <extraction-package-dir>\n",
+        ),
+      );
     });
   }
 });

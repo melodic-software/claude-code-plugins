@@ -11,8 +11,7 @@ cd "$script_dir/.."
 # shellcheck source=lib/plugin-bundle-manifests.sh
 . "$script_dir/lib/plugin-bundle-manifests.sh" || exit 2
 
-home="docs/contracts/standards"
-src="$home/README.md"
+src="lib/references/standards.md"
 schema="schemas/standards/standards.schema.json"
 
 base="${1:-}"

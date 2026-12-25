@@ -1,0 +1,2 @@
+# yaml-language-server: $schema=../plugins/attribution/schemas/attribution.schema.json
+trigger_less_stamp_check: true

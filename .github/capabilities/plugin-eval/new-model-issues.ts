@@ -6,7 +6,10 @@ import { pathToFileURL } from "node:url";
 
 import { repoPath } from "../../scripts/lib/github-repo-root.mjs";
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
-import { findNewestClosedIssue, listOpenMarkedIssues } from "../merge-queue/blocker-issue-publisher.ts";
+import {
+  findNewestClosedIssue,
+  listOpenMarkedIssues,
+} from "../merge-queue/blocker-issue-publisher.ts";
 import type { GitHubClient } from "../merge-queue/github-queue-reader.ts";
 import { resolveGitHubClient } from "../merge-queue/github-queue-reader.ts";
 
@@ -39,7 +42,12 @@ export function parseNewModelCases(text: string): NewModelCases {
 
 export const newModelMarker = (model: string): string => `<!-- new-model-cases: ${model} -->`;
 
-export function newModelIssue(model: string, cases: NewModelCases["cases"], repository: string, runUrl: string) {
+export function newModelIssue(
+  model: string,
+  cases: NewModelCases["cases"],
+  repository: string,
+  runUrl: string,
+) {
   const docs = `https://github.com/${repository}/blob/main`;
   const dispatches = [...cases].map(
     ([plugin, names]) =>
@@ -130,11 +138,15 @@ export function readFamilyModels(env: NewModelEnv = process.env): string {
   const PATH = `${env.CLAUDE_BIN_DIR}${path.delimiter}${env.PATH ?? ""}`;
   return ["sonnet", "opus"]
     .map((family) =>
-      execFileSync("python3", ["-I", repoPath("plugins/evals/skills/plugin-eval/scripts/model_id.py"), family], {
-        encoding: "utf8",
-        env: { ...env, PATH },
-        stdio: ["ignore", "pipe", "inherit"],
-      }).trim(),
+      execFileSync(
+        "python3",
+        ["-I", repoPath("plugins/evals/skills/plugin-eval/scripts/model_id.py"), family],
+        {
+          encoding: "utf8",
+          env: { ...env, PATH },
+          stdio: ["ignore", "pipe", "inherit"],
+        },
+      ).trim(),
     )
     .join(" ");
 }

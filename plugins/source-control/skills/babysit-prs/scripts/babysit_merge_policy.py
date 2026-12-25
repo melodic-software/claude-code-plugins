@@ -471,6 +471,7 @@ from babysit_merge_policy_types import AUTHORITY_UNCONFIGURED as AUTHORITY_UNCON
 from babysit_merge_policy_types import AUTOMATION_LOGINS as AUTOMATION_LOGINS
 from babysit_merge_policy_types import BLOCKER_ASSOCIATIONS as BLOCKER_ASSOCIATIONS
 from babysit_merge_policy_types import CONFIG_PATH as CONFIG_PATH
+from babysit_merge_policy_types import CONFIG_PATHS as CONFIG_PATHS
 from babysit_merge_policy_types import (
     DEFAULT_BRANCH_UNREADABLE as DEFAULT_BRANCH_UNREADABLE,
 )
@@ -519,6 +520,7 @@ from babysit_merge_policy_types import StopReadError as StopReadError
 from babysit_merge_policy_types import UnattendedPolicy as UnattendedPolicy
 from babysit_merge_policy_types import _SymlinkAt as _SymlinkAt
 from babysit_merge_policy_types import _SymlinkAtError as _SymlinkAtError
+from babysit_merge_policy_types import first_config_text as first_config_text
 from babysit_merge_policy_types import hold_switch as hold_switch
 from babysit_merge_policy_types import merge_hold_labels as merge_hold_labels
 from babysit_merge_policy_types import resolve as resolve
@@ -618,6 +620,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     ".github/scripts/**",
     ".github/standards/**",
     "docs/conventions/pr-pipeline/**",
+    "schemas/pr-pipeline/**",
     "scripts/**",
     "lib/**",
     "plugins/source-control/skills/babysit-prs/scripts/**",

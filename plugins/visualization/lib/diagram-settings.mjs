@@ -4,6 +4,7 @@ import { readFileSync, realpathSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { readLayers } from "./config-cascade.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -12,7 +13,12 @@ const HOMES = ["config", "docs/conventions"];
 const SCHEMA = JSON.parse(readFileSync(join(HERE, `../schemas/${PLUGIN}.schema.json`), "utf8"));
 const KEY = "hosted_canvas";
 
-const runGit = (cwd, args) => spawnSync("git", ["-C", cwd, ...args], { encoding: "utf8", timeout: 60_000, env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" } });
+const runGit = (cwd, args) =>
+  spawnSync("git", ["-C", cwd, ...args], {
+    encoding: "utf8",
+    timeout: 60_000,
+    env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
+  });
 const git = (cwd, ...args) => {
   const r = runGit(cwd, args);
   return r.status === 0 ? r.stdout.trim() : null;
@@ -23,7 +29,9 @@ function project() {
   const inside = runGit(start, ["rev-parse", "--is-inside-work-tree"]);
   if (inside.status !== 0) {
     const outside = /not a git repository \(or any/.test(inside.stderr ?? "");
-    return outside ? { root: null } : { root: null, failed: inside.error?.code ?? inside.stderr.trim().split("\n")[0] };
+    return outside
+      ? { root: null }
+      : { root: null, failed: inside.error?.code ?? inside.stderr.trim().split("\n")[0] };
   }
   if (inside.stdout.trim() !== "true") return { root: null };
   const root = process.env.CLAUDE_PROJECT_DIR || git(start, "rev-parse", "--show-toplevel");
@@ -56,12 +64,29 @@ function committedTeamFiles(root) {
 }
 
 function readFromHome(option, root, home, team) {
-  const { layers } = readLayers({ plugin: PLUGIN, projectRoot: root, home, schema: SCHEMA, userConfig: { [KEY]: option }, team });
-  const sources = { userConfig: `the ${KEY} option`, team: team?.path ?? `${home}/${PLUGIN}.yaml`, local: `${home}/${PLUGIN}.local.yaml` };
+  const { layers } = readLayers({
+    plugin: PLUGIN,
+    projectRoot: root,
+    home,
+    schema: SCHEMA,
+    userConfig: { [KEY]: option },
+    team,
+  });
+  const sources = {
+    userConfig: `the ${KEY} option`,
+    team: team?.path ?? `${home}/${PLUGIN}.yaml`,
+    local: `${home}/${PLUGIN}.local.yaml`,
+  };
   return layers.map((layer) => {
     const at = layer.error_keys.findIndex((k) => k === null || k === KEY);
-    const invalid = at < 0 ? null : { message: layer.errors[at], file: layer.error_keys[at] === null };
-    return { source: sources[layer.name], value: layer.values[KEY], invalid, present: layer.state !== "absent" };
+    const invalid =
+      at < 0 ? null : { message: layer.errors[at], file: layer.error_keys[at] === null };
+    return {
+      source: sources[layer.name],
+      value: layer.values[KEY],
+      invalid,
+      present: layer.state !== "absent",
+    };
   });
 }
 
@@ -79,19 +104,30 @@ const shown = ({ value, source }) => `${KEY}: ${value} (${source})`;
 
 function hostedCanvas(option, { root, failed }) {
   const layers = read(option, root);
-  const denied = (list) => list.find((l) => l.value === "deny") ?? list.filter((l) => l.invalid?.file).map((l) => ({ value: "deny", source: `${l.source} could not be read` }))[0];
+  const denied = (list) =>
+    list.find((l) => l.value === "deny") ??
+    list
+      .filter((l) => l.invalid?.file)
+      .map((l) => ({ value: "deny", source: `${l.source} could not be read` }))[0];
   let found = denied(layers);
-  if (!found && failed) found = { value: "deny", source: `git could not read the repository: ${failed}` };
+  if (!found && failed)
+    found = { value: "deny", source: `git could not read the repository: ${failed}` };
   if (!found && root) {
     const committed = committedTeamFiles(root);
-    if (committed.failed) found = { value: "deny", source: `default-branch read failed: ${committed.failed}` };
+    if (committed.failed)
+      found = { value: "deny", source: `default-branch read failed: ${committed.failed}` };
     else {
-      const teamLayers = committed.files.map((f) => read(option, root, { path: `${f.path} on the default branch`, text: f.text })[1]);
+      const teamLayers = committed.files.map(
+        (f) => read(option, root, { path: `${f.path} on the default branch`, text: f.text })[1],
+      );
       layers.push(...teamLayers);
       found = denied(teamLayers);
     }
   }
-  return [...problems(layers), shown(found ?? layers.find((l) => l.value) ?? { value: "allow", source: "plugin default" })];
+  return [
+    ...problems(layers),
+    shown(found ?? layers.find((l) => l.value) ?? { value: "allow", source: "plugin default" }),
+  ];
 }
 
 const [key, flag, option = "", ...rest] = process.argv.slice(2);

@@ -3,10 +3,20 @@
 
 # --include puts the status on stdout, so a 404 reads with no stderr file: https://cli.github.com/manual/gh_api
 _mg_binding_holds() {
-  local records
-  if ! _mg_api --include -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/docs/conventions/work-items.yaml"; then
-    [[ "$MG_ERR" == *"HTTP 404"* || "${MG_OUT%%$'\n'*}" =~ ^HTTP/[0-9.]+\ 404 ]] && MG_OUT='[]' && return 0
+  local records binding_path="" candidate
+  for candidate in config/work-items.yaml docs/conventions/work-items.yaml; do
+    if _mg_api --include -H 'Accept: application/vnd.github.raw' "repos/$MG_REPO/contents/$candidate"; then
+      binding_path="$candidate"
+      break
+    fi
+    if [[ "$MG_ERR" == *"HTTP 404"* || "${MG_OUT%%$'\n'*}" =~ ^HTTP/[0-9.]+\ 404 ]]; then
+      continue
+    fi
     return 1
+  done
+  if [[ -z "$binding_path" ]]; then
+    MG_OUT='[]'
+    return 0
   fi
   MG_OUT="${MG_OUT//$'\r'/}"
   [[ "$MG_OUT" == HTTP/*$'\n\n'* ]] || {
@@ -16,7 +26,7 @@ _mg_binding_holds() {
   records="$(LC_ALL=C awk -f "$_MG_DIR/yaml-subset.awk" <<<"${MG_OUT#*$'\n\n'}" 2>/dev/null)" || {
     [[ "${records##*$'\n'}" =~ ^error$'\t'([0-9]+)$'\t' ]] &&
       _mg_refuse_merge hold-label \
-        "BLOCKED: line ${BASH_REMATCH[1]} of the tracker binding, docs/conventions/work-items.yaml, could not be parsed, so this merge is refused (--admin and --auto included)." \
+        "BLOCKED: line ${BASH_REMATCH[1]} of the tracker binding, $binding_path, could not be parsed, so this merge is refused (--admin and --auto included)." \
         "Correct that line on the default branch. This refuses the pull request that corrects it too, so a person merges that one on GitHub."
     MG_ERR="work-items.yaml did not parse"
     return 1
@@ -39,5 +49,5 @@ _mg_binding_holds() {
   [[ "$MG_OUT" == \[* ]] ||
     _mg_refuse_merge hold-label \
       "BLOCKED: the tracker binding does not give merge_hold_labels as a list of labels, so this merge is refused (--admin and --auto included)." \
-      "Correct tracker.config.merge_hold_labels in docs/conventions/work-items.yaml on the default branch. This refuses the pull request that corrects it too, so a person merges that one on GitHub."
+      "Correct tracker.config.merge_hold_labels in $binding_path on the default branch. This refuses the pull request that corrects it too, so a person merges that one on GitHub."
 }
