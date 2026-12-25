@@ -26,12 +26,12 @@ rdt_ix_strings() {
   local -i i
   case "$lang" in
     js)
-      interp_re='(^|[^A-Za-z0-9_$])(execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync)[[:space:]]*\(|(^|[^A-Za-z0-9_$.])exec[[:space:]]*\(|(^|[^A-Za-z0-9_$])(child_process|cp)[[:space:]]*\.[[:space:]]*exec[[:space:]]*\(|\.[[:space:]]*(rm|rmdir)[[:space:]]*\('
-      interp_hard='(^|[^A-Za-z0-9_$])(eval|Function|unlink|unlinkSync)[[:space:]]*\('
+      interp_re='(^|[^A-Za-z0-9_$])(execSync|spawn|spawnSync|execFile|execFileSync|eval|Function|rmSync|rmdirSync|unlink|unlinkSync|Reflect|Proxy|constructor|globalThis|window|vm|createRequire|runIn[A-Za-z]+|mainModule)[[:space:]]*[(.]|(^|[^A-Za-z0-9_$.])exec[[:space:]]*\(|(^|[^A-Za-z0-9_$])(child_process|cp)[[:space:]]*\.[[:space:]]*exec[[:space:]]*\(|\.[[:space:]]*(rm|rmdir)[[:space:]]*\(|\][[:space:]]*\('
+      interp_hard='(^|[^A-Za-z0-9_$])(eval|Function|unlink|unlinkSync|Reflect|Proxy|constructor|globalThis|window|vm|createRequire|runIn[A-Za-z]+|mainModule)[[:space:]]*[(.]|\][[:space:]]*\('
       ;;
     py)
-      interp_re='(^|[^A-Za-z0-9_])(rmtree|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*)[[:space:]]*\(|(^|[^A-Za-z0-9_])os[[:space:]]*\.[[:space:]]*(unlink|rmdir|removedirs|remove|system|popen)[[:space:]]*\(|(^|[^A-Za-z0-9_])subprocess[[:space:]]*\.[[:space:]]*(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)[[:space:]]*\(|(^|[^A-Za-z0-9_.])(unlink|rmdir|removedirs|system|popen|exec|eval|compile|__import__)[[:space:]]*\('
-      interp_hard='(^|[^A-Za-z0-9_])((posix_)?spawn[a-z]*|exec[lv][a-z]*)[[:space:]]*\(|(^|[^A-Za-z0-9_])os[[:space:]]*\.[[:space:]]*(unlink|rmdir|removedirs|remove)[[:space:]]*\(|(^|[^A-Za-z0-9_.])(unlink|rmdir|removedirs|exec|eval|compile|__import__)[[:space:]]*\('
+      interp_re='(^|[^A-Za-z0-9_])(rmtree|Popen|getoutput|getstatusoutput|(posix_)?spawn[a-z]*|exec[lv][a-z]*|getattr|importlib|__dict__|builtins|globals|locals|vars|methodcaller|attrgetter|ctypes|pty|asyncio|create_subprocess_[a-z]*)[[:space:]]*[(.]|(^|[^A-Za-z0-9_])os[[:space:]]*\.[[:space:]]*(unlink|rmdir|removedirs|remove|system|popen)[[:space:]]*\(|(^|[^A-Za-z0-9_])subprocess[[:space:]]*\.[[:space:]]*(run|call|check_call|check_output|Popen|getoutput|getstatusoutput)[[:space:]]*\(|(^|[^A-Za-z0-9_.])(unlink|rmdir|removedirs|system|popen|exec|eval|compile|__import__)[[:space:]]*\('
+      interp_hard='(^|[^A-Za-z0-9_])((posix_)?spawn[a-z]*|exec[lv][a-z]*|getattr|importlib|__dict__|builtins|globals|locals|vars|methodcaller|attrgetter|ctypes|pty|asyncio|create_subprocess_[a-z]*)[[:space:]]*[(.]|(^|[^A-Za-z0-9_])os[[:space:]]*\.[[:space:]]*(unlink|rmdir|removedirs|remove)[[:space:]]*\(|(^|[^A-Za-z0-9_.])(unlink|rmdir|removedirs|exec|eval|compile|__import__)[[:space:]]*\('
       ;;
     *) ;;
   esac

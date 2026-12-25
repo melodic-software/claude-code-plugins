@@ -154,12 +154,30 @@ def writer_flag:
   or (.k == "sort" and any(.w[1:][]; test("^-[^-]*o|^--output(=|$)|^--compress-program(=|$)")))
   or (.k == "uniq" and ([.w[1:][] | select(startswith("-") and . != "-" | not)] | length) >= 2)
   or (.k == "rg" and any(.w[1:][]; test("^--pre(=|$)")));
+def raw_text: [.. | objects | select(.Type? == "Lit" or .Type? == "SglQuoted") | .Value // ""] | join("");
+def is_prog_call: (.w | from_runner | language != null) or (.k | runs_program) or (.k | runs_local_text);
+def inline_code:
+  (.w | from_runner) as $w
+  | if ($w | language) == "py" then
+      [range(1; $w | length) | select($w[.] | test("^-[BbdEhiIOPqRsSuVvx]*c"))
+        | ($w[.] | sub("^-[BbdEhiIOPqRsSuVvx]*c"; "")) as $r | if $r != "" then $r else $w[. + 1] // empty end]
+    elif ($w | language) == "js" then
+      [range(1; $w | length) | select($w[.] | test("^(-e|-p|-pe|-ep|--eval|--print)"))
+        | if ($w[.] | test("^--(eval|print)=")) then ($w[.] | sub("^--(eval|print)="; "")) else $w[. + 1] // empty end]
+    elif (.k | runs_program) then
+      [range(1; .w | length) | select(.w[.] | test("^-[A-Za-z]*e")) | .w[. + 1] // empty]
+    else [] end;
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
 [.. | objects] as $all
 | [sinks([]) | .cmd = .stmt.Cmd | .w = (if .cmd.Type? == "CallExpr" then .cmd | words else [] end) | .k = (.w[0] // "" | kind)] as $calls
 | if ($calls | length) > 128 then empty else
-[$all[] | select(.Type? == "FuncDecl") | .Name.Value] as $functions
+any($calls[]; is_prog_call) as $has_prog
+| [$calls[] | select(is_prog_call)
+    | ((.stmt.Redirs // [])[] | select(is_heredoc) | .Hdoc // empty | raw_text),
+      ((.stmt.Redirs // [])[] | select(.Op == "<<<") | .Word | raw_text),
+      (inline_code[])] as $prog_text
+| [$all[] | select(.Type? == "FuncDecl") | .Name.Value] as $functions
 | [$all[] | select(.Name?.Value? != null and .Value?.Parts? != null)] as $assigned
 | [$calls[] | .stmt.Redirs[]? | select(.Op == "<") | .Word | text] as $read_files
 | [$calls[] as $r | $r.w as $w
@@ -173,7 +191,10 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
         | [$w[$i + 1:][] | select(test("^[-+]") | not)] as $o
         | if $r.k | IN("xargs", "find", "parallel") then hole
           elif ($o | length) > 0 then $o[0], ($o[1:][] | select(literal))
-          elif any($r.stmt.Redirs[]?; is_heredoc or .Op == "<<<") then empty
+          elif any($r.stmt.Redirs[]?; is_heredoc or .Op == "<<<") then
+            if any($r.stmt.Redirs[]?; (.Op == "<<<" and (.Word | text | literal | not))
+                or (is_heredoc and (.Word | quoted | not) and ((.Hdoc // null) == null or (.Hdoc | text | literal | not))))
+            then hole else empty end
           else [$r.stmt.Redirs[]? | select(.Op == "<") | .Word | text] | .[0] // hole end
       elif $w[0] | contains("/") then $w[0]
       elif $w[0] | literal | not then ($w[1:][] | select(tail != "")), (if ($w | length) == 1 then hole else empty end)
@@ -187,7 +208,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful
 | def runs($n): any($run[]; names($n)) or any($calls[]; .w[0] == $n) or $runs_unknown and any($assigned[]; .Value | text | mentions($n));
   def used($n):
-    any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
+    $has_prog
+    or any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
     or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
   def reads_in($n): any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)));
   def imports_file($n):
@@ -214,7 +236,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
                 or .k == "make" and ($n | IN("Makefile", "makefile", "GNUmakefile"))
                 or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))
               or any(pipe_to($n); (.k | runs_program) or (.k | runs_local_text) or writer_flag or (.w | git_execs)
-                or (.k == "git" and (.w | git_message | not)) or (.k == "gh" and (.w | gh_text | not))) then 3
+                or (.k == "git" and (.w | git_message | not)) or (.k == "gh" and (.w | gh_text | not)))
+              or any($prog_text[]; contains($n) or test("(^|[^A-Za-z0-9_$.])(system|popen|subprocess|exec|spawn|child_process|eval|bash|sh)([^A-Za-z0-9_$]|$)")) then 3
             elif any($calls[]; (.k | runs_remote_text) and reads_in($n)) or any(pipe_to($n); .k | runs_remote_text) then 2
             else 0 end)] | max) as $l
         | ([$calls[] | (.w | from_runner) as $w

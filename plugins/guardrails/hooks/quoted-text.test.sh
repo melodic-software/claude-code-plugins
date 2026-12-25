@@ -312,7 +312,17 @@ judge 2 'refused: git apply patch adding lefthook-local.yml security skip' $'cat
 judge 2 'refused: git am patch adding lefthook-local.yml security skip' $'cat > p.diff <<\'E\'\n+++ b/lefthook-local.yml\n+exclude_tags: [security]\nE\ngit am p.diff'
 judge 2 'refused: yq -i --from-file writing lefthook-local.yml security skip' $'cat > e.yq <<\'E\'\n.exclude_tags = ["security"]\nE\nyq -i --from-file e.yq lefthook-local.yml'
 many_hd=$(for ((i = 0; i < 40; i++)); do printf "cat > a%d.md <<'E'\nok\nE\n" "$i"; done)
-judge 2 'refused: over-cap heredoc burst followed by blocked command' "${many_hd}git push --force"
+many_out=""
+many_rc=0
+printf '%s' "${many_hd}"$'\n''git push --force' >"$TEST_TMPDIR/command"
+many_out=$(jq -Rsc --arg d "$TEST_TMPDIR/repo" \
+  '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$d,tool_input:{command:.}}' <"$TEST_TMPDIR/command" |
+  (cd "$HOOK_DIR" && HOME=/no-such-home/alex bash run-guards.sh "${ROW[@]}") 2>&1) || many_rc=$?
+if [[ "$many_rc" == 2 && "${many_out,,}" == *force*push* ]]; then
+  ok 'refused: over-cap heredoc burst followed by blocked forced push'
+else
+  bad "refused: over-cap heredoc burst followed by blocked forced push: rc=$many_rc out=${many_out:0:300}"
+fi
 judge 2 'refused: JS regex ending with escaped slash hiding reassignment after //' $'node - <<\'E\'\nlet p = "build";\n/https?:\\/\\//.test("https://example.com"); p = "/etc";\nrequire("fs").rmSync(p, {recursive:true});\nE'
 judge 2 'refused: JS regex with /* hiding reassignment' $'node - <<\'E\'\nlet p = "build";\n/a\\/*b/.test("a"); p = "/etc"; /* */\nrequire("fs").rmSync(p, {recursive:true});\nE'
 judge 2 'refused: JS regex with quote hiding reassignment' $'node - <<\'E\'\nlet p = "build";\n/"/.test("x"); p = "/etc"; // "\nrequire("fs").rmSync(p, {recursive:true});\nE'
@@ -363,5 +373,19 @@ judge 2 'refused: JS destructured require alias for execSync running backticked 
 judge 2 'refused: JS computed execSync call running backticked root delete' $'node - <<\'E\'\nrequire("child_process")["execSync"]("echo `rm -rf /etc`");\nE'
 judge 2 'refused: JS computed rmSync call targeting /etc' $'node - <<\'E\'\nrequire("fs")["rmSync"]("/etc", { recursive: true });\nE'
 judge 2 'refused: JS dynamic bracket call running backticked root delete' $'node - <<\'E\'\nconst m = "execSync";\nrequire("child_process")[m]("echo `rm -rf /etc`");\nE'
+judge 2 'refused: Python f-string calling getattr(os, "system")' $'python3 - <<\'E\'\nimport os\nx = f"{getattr(os, \'system\')(\'echo `rm -rf /etc`\')}"\nE'
+judge 2 'refused: Python heredoc reading hook-path list written by cat' $'cat > l.txt <<\'E\'\n.git/hooks/pre-commit\nE\npython3 - <<\'P\'\nfor p in open("l.txt"): open(p.strip(), "w").write("x")\nP'
+judge 2 'refused: Node heredoc reading hook-path list written by cat' $'cat > l.txt <<\'E\'\n.git/hooks/pre-commit\nE\nnode - <<\'P\'\nconst fs = require("fs");\nfor (const p of fs.readFileSync("l.txt", "utf8").split("\\n")) fs.writeFileSync(p, "x");\nP'
+judge 2 'refused: Python heredoc running written .txt file via os.system' $'cat > a.txt <<\'E\'\n`rm -rf /etc`\nE\npython3 - <<\'P\'\nimport os\nos.system("bash a.txt")\nP'
+judge 2 'refused: bash <<< "$x" executing heredoc captured in variable' $'x=$(cat <<\'E\'\n`rm -rf /`\nE\n)\nbash <<< "$x"'
+judge 2 'refused: bash <<< "$(cat a.md)" executing written heredoc' $'cat > a.md <<\'E\'\n`rm -rf /`\nE\nbash <<< "$(cat a.md)"'
+judge 2 'refused: bash unquoted heredoc expanding $x' $'x=$(cat <<\'E\'\n`rm -rf /`\nE\n)\nbash <<E\n$x\nE'
+judge 2 'refused: bash -euo pipefail -c running root delete in written script' $'cat > a.sh <<\'E\'\nbash -euo pipefail -c \'rm -rf /etc\'\nE\nbash a.sh'
+judge 2 'refused: bash -co pipefail running root delete in written script' $'cat > a.sh <<\'E\'\nbash -co pipefail \'rm -rf /etc\'\nE\nbash a.sh'
+long_list="items = [$(for ((i = 0; i < 350; i++)); do printf '"item_%03d", ' "$i"; done)]"
+judge 2 'refused: split os.system root delete after >2KB list literal' "python3 - <<'E'"$'\n'"import os"$'\n'"$long_list"$'\n'$'os.system(\n  "rm -rf "\n  "/"\n)\nE'
+git -C "$TEST_TMPDIR/repo" config core.hooksPath tools/hooks
+judge 2 'refused: long Python program writing to configured core.hooksPath' "python3 - <<'E'"$'\n'"$code"$'\nopen("tools/hooks/pre-commit", "w").write(t)\nE'
+git -C "$TEST_TMPDIR/repo" config --unset core.hooksPath
 
 report

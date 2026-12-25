@@ -155,13 +155,23 @@ rdt_text_segment() {
       ;;
     eval) rdt_text_scan "${w[*]:i+1}" "$rdt_tx_level" ;;
     bash | sh | zsh | dash | ksh | mksh | ash | yash | csh | tcsh | rbash | fish)
-      for ((k = i + 1; k + 1 < n; k++)); do
-        [[ "${w[k]}" == -* ]] || break
-        [[ "${w[k]}" == --* || "${w[k]}" != *c* ]] || {
-          rdt_text_scan "${w[k + 1]}" "$rdt_tx_level"
-          break
-        }
+      local want_c=0
+      for ((k = i + 1; k < n; k++)); do
+        case "${w[k]}" in
+          --)
+            k=$((k + 1))
+            break
+            ;;
+          -o | +o | -O | +O | --rcfile | --init-file) k=$((k + 1)) ;;
+          --*) ;;
+          -* | +*)
+            [[ "${w[k]}" == -*c* ]] && want_c=1
+            [[ "${w[k]}" == *[oO]* ]] && k=$((k + 1))
+            ;;
+          *) break ;;
+        esac
       done
+      ((want_c && k < n)) && rdt_text_scan "${w[k]}" "$rdt_tx_level"
       ;;
     *) ;;
   esac

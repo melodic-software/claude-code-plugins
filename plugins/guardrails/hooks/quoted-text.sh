@@ -96,15 +96,25 @@ QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|g
 
 qt::within_to() {
   local -i i
+  local hp="" cwd="${RUN_GUARDS_FIELD['.cwd']:-$PWD}"
   printf -v "$1" '%s' "$QT_VIEW"
-  ((${#QT_VIEW} > $2 && ${#QT_VIEW} <= QT_MAX_LEN)) || return 0
+  ((${#QT_TEXT[@]} > 0 && $2 > 0 && ${#QT_VIEW} > $2 && ${#QT_VIEW} <= QT_MAX_LEN)) || return 0
   [[ ! "${QT_SHELL,,}" =~ $QT_NAMES_RE ]] || return 0
+  if [[ -d "$cwd" ]]; then
+    hp=$(git -C "$cwd" config --get core.hooksPath 2>/dev/null || true)
+    hp="${hp//$'\r'/}"
+    hp="${hp#./}"
+    hp="${hp%/}"
+    hp="${hp,,}"
+  fi
+  [[ -z "$hp" || "${QT_SHELL,,}" != *"$hp"* ]] || return 0
   for i in "${!QT_TEXT[@]}"; do
     case "${QT_CLASS[i]:-}" in
       d | t0 | py | js | pyf | jsf) ;;
       *) return 0 ;;
     esac
     [[ ! "${QT_TEXT[i],,}" =~ $QT_NAMES_RE ]] || return 0
+    [[ -z "$hp" || "${QT_TEXT[i],,}" != *"$hp"* ]] || return 0
   done
   printf -v "$1" '%s' "$QT_SHELL"
 }
