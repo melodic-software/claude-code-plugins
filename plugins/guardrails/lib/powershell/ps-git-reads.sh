@@ -3,7 +3,7 @@
 [[ -n "${_GUARDRAILS_PS_GIT_READS_LOADED:-}" ]] && return 0
 _GUARDRAILS_PS_GIT_READS_LOADED=1
 
-PS_CODE_MEMBER_RE='(\.|::)[[:space:]]*(invoke[a-z0-9_]*|setenvironmentvariable|expandstring|newscriptblock|addscript|addcommand|start|run|exec|shellexecute)[[:space:]]*\(|(scriptblock|powershell)\][[:space:]]*::'
+PS_CODE_MEMBER_RE='(\.|::)[[:space:]]*(invoke[a-z0-9_]*|setenvironmentvariable|expandstring|newscriptblock|addscript|addcommand|start|run|exec|shellexecute|write[a-z0-9_]*|append[a-z0-9_]*|create[a-z0-9_]*|openwrite|copy|move|replace|save)[[:space:]]*\(|(scriptblock|powershell|(system\.)?(io\.)?(file|fileinfo|streamwriter|filestream))\][[:space:]]*::'
 PS_FILE_LAUNCH_RE='(^|[[:space:];|&({])(pwsh|powershell)([.]exe)?([[:space:]]+-(nop|noprofile|nologo|noni|noninteractive|sta|mta|(ep|ex|executionpolicy|w|windowstyle)[[:space:]]+[a-z]+))*[[:space:]]+-(f|file)[[:space:]]+([^-[:space:]$(;'\''"|&})][^[:space:];|&})]*|'\''[^-'\''][^'\'']*'\''|"([^-"$][^"]*|[^-"]*[\/][^"]*)")'
 PS_COMPUTED_MEMBER_RE='(^|[^.])(\.|::)[[:space:]]*\('
 PS_GREP_PAGER_RE='^(-[^-ABCOefm]*O|--op)'
@@ -164,8 +164,10 @@ ps::_may_write_script() {
   local s="$1" r seg head
   local re_mem='(\.|::)[[:space:]]*(write|append|create|open|copy|move|replace|flush|save)[a-z0-9_]*[[:space:]]*\('
   local re_null='[0-9*]*>(&[0-9]|>[[:space:]]*\$null|[[:space:]]*\$null)'
-  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|write-host|write-output|echo|where-object|where|select-object|select|measure-object|measure|sort-object|sort|test-path|get-item|gi|get-childitem|gci|ls|dir|get-content|gc|cat|get-location|gl|pwd|split-path|join-path|resolve-path|out-string|out-null|format-table|ft|format-list|fl|if|else|elseif|foreach|foreach-object|return|exit)$'
-  [[ "$s" == *'::'* || "$s" =~ $re_mem ]] && return 0
+  local re_safe_type='^\[(math|system\.math|datetime|system\.datetime|timespan|guid|path|io\.path|system\.io\.path|string|char|int|int32|int64|double|decimal|bool|regex)\]::'
+  local re_assign='^(\[[]a-z0-9_.[]+\][[:space:]]*)?\$\{?[a-z0-9_:]+\}?[[:space:]]*(\?\?|[-+*/%])?=(.*)$'
+  local re_safe='^(git|git\.exe|pwsh|pwsh\.exe|powershell|powershell\.exe|write-host|write-output|write-verbose|write-warning|write-information|echo|where-object|where|\?|foreach-object|foreach|%|select-object|select|select-string|sls|measure-object|measure|sort-object|sort|group-object|group|compare-object|diff|test-path|get-item|gi|get-childitem|gci|ls|dir|get-content|gc|cat|type|get-location|gl|pwd|split-path|join-path|resolve-path|convert-path|convertfrom-json|convertto-json|convertfrom-csv|convertto-csv|out-string|out-null|format-table|ft|format-list|fl|format-wide|fw|invoke-scriptanalyzer|if|else|elseif|for|while|do|switch|return|exit|break|continue)$'
+  [[ "$s" =~ $re_mem ]] && return 0
   r="$s"
   while [[ "$r" =~ $re_null ]]; do r="${r/"${BASH_REMATCH[0]}"/ }"; done
   [[ "$r" == *'>'* ]] && return 0
@@ -173,17 +175,21 @@ ps::_may_write_script() {
   [[ "$r" == *'&'* ]] && return 0
   r="${r//@(/ ; }"
   r="${r//\$(/ ; }"
-  for seg in ';' '|' '{' '}' '(' ')' $'\n'; do r="${r//"$seg"/ $'\n' }"; done
+  for seg in ';' '|' '{' '}' '(' ')' ',' $'\n'; do r="${r//"$seg"/ $'\n' }"; done
   while IFS= read -r seg; do
     seg="${seg#"${seg%%[![:space:]]*}"}"
     [[ -n "$seg" ]] || continue
-    if [[ "$seg" =~ ^\$[a-z0-9_:]+[[:space:]]*=(.*)$ ]]; then
-      seg="${BASH_REMATCH[1]}"
+    while [[ "$seg" =~ $re_assign ]]; do
+      seg="${BASH_REMATCH[3]}"
       seg="${seg#"${seg%%[![:space:]]*}"}"
-      [[ -n "$seg" ]] || continue
-    fi
+    done
+    [[ -n "$seg" ]] || continue
     head="${seg%%[[:space:]]*}"
-    [[ "$head" == '$'* || "$head" == _q_* || "$head" == -* || "$head" =~ ^[0-9]+$ || "$head" == '@' ]] && continue
+    if [[ "$head" == *'::'* ]]; then
+      [[ "$head" =~ $re_safe_type ]] || return 0
+      continue
+    fi
+    [[ "$head" == '$'* || "$head" == _q_* || "$head" == -* || "$head" =~ ^([0-9]|\+[0-9]*$|\.[a-z_][a-z0-9_.]*$) || "$head" == '@' ]] && continue
     [[ "$head" =~ $re_safe ]] || return 0
   done <<<"$r"
   return 1
@@ -195,13 +201,10 @@ ps::git_command_is_interrogation_only() {
   lc="${recovered,,}"
   ps::has_unprovable_env_write "$1" && return 1
   ps::has_dynamic_invocation "$1" && return 1
+  ps::_opaque_with_code_to opaque "$recovered" || return 1
+  ps::_may_write_script "${opaque,,}" && return 1
   s="$lc"
-  if [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; then
-    ps::_opaque_with_code_to opaque "$recovered" || return 1
-    if ! ps::_may_write_script "${opaque,,}"; then
-      while [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; do s="${s/"${BASH_REMATCH[0]}"/ ; }"; done
-    fi
-  fi
+  while [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; do s="${s/"${BASH_REMATCH[0]}"/ ; }"; done
   ps::has_launcher "$s" && return 1
   ps::call_target_is_interpolating_string "$recovered" && return 1
   s="$lc"
@@ -211,7 +214,6 @@ ps::git_command_is_interrogation_only() {
     s="${s#*"${BASH_REMATCH[0]}"}"
   done
   ((n_probe > 0)) || return 1
-  ps::_opaque_with_code_to opaque "$recovered" || return 1
   tok=""
   for ((i = 0; i < ${#opaque}; i++)); do
     ch="${opaque:i:1}"
@@ -232,6 +234,7 @@ ps::git_command_is_interrogation_only() {
   [[ -n "$tok" ]] && toks+=("$tok")
   for ((k = 0; k < ${#toks[@]}; k++)); do
     [[ "${toks[k],,}" =~ (^|[/\\:])git([.]exe)?$ ]] || continue
+    ((k == 0)) || [[ "${seps[k - 1]-}" != ',' && "${seps[k - 1]-}" != ')' ]] || continue
     n_git=$((n_git + 1))
     j=$((k + 1))
     while ((j < ${#toks[@]})); do
