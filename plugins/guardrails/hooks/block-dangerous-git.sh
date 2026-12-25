@@ -262,19 +262,21 @@ short_has() {
 declare -A SHELL_ALIASES=()
 
 alias_may_run_git() {
-  local t="$1" seen="$2" v val
+  local t="$1" v val
   for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do
-    [[ "$seen" == *$'\x1f'"$v"$'\x1f'* ]] && continue
+    [[ -n "${_mrg_seen[$v]+x}" ]] && continue
     [[ "$t" == *"$v"* ]] || continue
+    _mrg_seen["$v"]=1
     val="${SHELL_ALIASES[$v]}"
     [[ "${val,,}" == *git* ]] && return 0
-    alias_may_run_git "$val" "${seen}${v}"$'\x1f' && return 0
+    alias_may_run_git "$val" && return 0
   done
   return 1
 }
 
 may_run_git() {
   local t="${1//$'\\\n'/}" v
+  local -A _mrg_seen=()
   [[ "$t" == *"\$'"* ]] && return 0
   t="${t//[\\\'\"]/}"
   [[ "${t,,}" == *git* ]] && return 0
@@ -283,7 +285,7 @@ may_run_git() {
       [[ "${v,,}" == *git* ]] && return 0
     done
   fi
-  alias_may_run_git "$t" $'\x1f' && return 0
+  alias_may_run_git "$t" && return 0
   return 1
 }
 

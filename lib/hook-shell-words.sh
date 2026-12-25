@@ -141,7 +141,7 @@ hook::shell_c_operand() {
         ;;
       -o | +o | --rcfile | --init-file) ((i += 2)) ;;
       -O | +O)
-        if [[ "$b" == bash ]]; then ((i += 2)); else ((i++)); fi
+        if [[ "$b" == bash || "$b" == sh ]]; then ((i += 2)); else ((i++)); fi
         ;;
       -*)
         if [[ "$t" =~ ^-[A-Za-z]+$ ]]; then
@@ -152,7 +152,7 @@ hook::shell_c_operand() {
           else
             [[ "$t" == *c* ]] && has_c=1
             [[ "$t" == *s* ]] && has_s=1
-            if { [[ "$t" == *o* ]] || { [[ "$b" == bash ]] && [[ "$t" == *O* ]]; }; } &&
+            if { [[ "$t" == *o* ]] || { [[ "$b" == bash || "$b" == sh ]] && [[ "$t" == *O* ]]; }; } &&
               ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
               ((i++))
             fi
@@ -163,7 +163,7 @@ hook::shell_c_operand() {
       +[A-Za-z]*)
         if [[ "$t" =~ ^\+[A-Za-z]+$ ]]; then
           if ! { [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *o?* ]]; } &&
-            { [[ "$t" == *o* ]] || { [[ "$b" == bash ]] && [[ "$t" == *O* ]]; }; } &&
+            { [[ "$t" == *o* ]] || { [[ "$b" == bash || "$b" == sh ]] && [[ "$t" == *O* ]]; }; } &&
             ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
             ((i++))
           fi

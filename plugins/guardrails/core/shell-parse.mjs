@@ -728,13 +728,14 @@ function shellShortFlagStep(tok, nextTok, shellBase) {
   const isAttachedOpt = attachedO && /o./.test(tok);
   const flags = isDash ? (isAttachedOpt ? tok.slice(0, tok.indexOf("o")) : tok) : "";
   const takesNext =
-    !isAttachedOpt && (tok.includes("o") || (shellBase === "bash" && tok.includes("O")));
+    !isAttachedOpt &&
+    (tok.includes("o") || ((shellBase === "bash" || shellBase === "sh") && tok.includes("O")));
   const skipNext = takesNext && nextTok !== undefined && !NEXT_IS_C_OPT_RE.test(nextTok);
   return { hasC: flags.includes("c"), hasS: flags.includes("s"), skipNext };
 }
 
 function isShellValueOpt(tok, shellBase) {
-  if (tok === "-O" || tok === "+O") return shellBase === "bash";
+  if (tok === "-O" || tok === "+O") return shellBase === "bash" || shellBase === "sh";
   return SHELL_VALUE_OPTS.has(tok);
 }
 

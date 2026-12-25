@@ -44,6 +44,7 @@ run "here-doc fed to bash +e (blocked)" $'bash +e <<\'E\'\ngit push --force\nE' 
 run "here-string fed to bash +x (blocked)" "bash +x <<<'git push --force'" 2
 run "zsh -oerrexit -c force push (attached option name, blocked)" "zsh -oerrexit -c 'git push --force'" 2
 run "zsh -Oc force push (uppercase -O does not take attached name, blocked)" "zsh -Oc 'git push --force'" 2
+run "sh -O extglob -c force push (sh may be bash, blocked)" "sh -O extglob -c 'git push --force'" 2
 run "ast-grep sg -p pattern without git (allowed)" "sg -p 'console.log(\$A)' -l ts" 0
 run "timeout bash -c git status (allowed)" "timeout 60 bash -c 'git status'" 0
 run "a quoted launcher form in a message (allowed)" "git commit -m \"timeout 60 bash -c 'git push --force'\"" 0
@@ -99,6 +100,7 @@ run "backslash bypasses alias and hits real force push (blocked)" $'alias git=\'
 run "unreached alias branch does not mask force push (blocked)" $'false && alias git=\'echo git\'\ngit push --force' 2
 run "deferred trap unalias does not remove active alias (blocked)" $'alias g=\'git push --force\'\ntrap \'unalias g\' EXIT\ng' 2
 run "transitive 3-hop alias chain reaches force push (blocked)" $'alias a=b b=c c=\'git push --force\'\na' 2
+run "12 mutually referencing aliases stay linear and still block force push (blocked)" $'alias a=abcdefghijkl b=abcdefghijkl c=abcdefghijkl d=abcdefghijkl e=abcdefghijkl f=abcdefghijkl g=abcdefghijkl h=abcdefghijkl i=abcdefghijkl j=abcdefghijkl k=abcdefghijkl l=abcdefghijkl\na; git push --force' 2
 
 run "trap action (blocked)" "trap 'git push --force' EXIT" 2
 run "trap -- action, two signals (blocked)" "trap -- 'git clean -fd' INT TERM" 2

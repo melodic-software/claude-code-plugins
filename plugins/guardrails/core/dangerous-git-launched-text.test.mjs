@@ -27,6 +27,7 @@ test("reads the text a launcher, child shell, eval, here-doc, alias or trap runs
     "bash +x <<<'git push --force'",
     "zsh -oerrexit -c 'git push --force'",
     "zsh -Oc 'git push --force'",
+    "sh -O extglob -c 'git push --force'",
     "bash -c \"alias git='git status'\"\ngit push --force",
     "alias git='git status'\nunalias git\ngit push --force",
     "alias git='echo git'\n\\git push --force",
