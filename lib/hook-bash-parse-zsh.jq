@@ -318,10 +318,28 @@ def call($s; $c):
                 + ([$w | to_entries[] | (if (.value | length) == 1 then ($a[.key] | quoting) else 0 end) as $q | .value[] | emitted_word($q)] | add))
               else . end)
           | (if $t[$at] == "eval" then $t[$at + 1:] elif $t[$at] == "emulate" and ($t | index("-c")) then $t[($t | index("-c")) + 1:][:1] else [null] end) as $text
-          | (if any($text[]; . == null) or $text == [] then . else shown($s; ["T", "eval", ($text | join(" "))]) end)
+          | (if any($text[]; . == null) or $text == [] then .
+             else ($text | join(" ")) as $ev
+               | shown($s; ["T", "eval", $ev])
+               | if $t[$at] == "eval" and .aliases[$text[0]] != null then shown($s; ["T", "eval", (.aliases[$text[0]].val + (if ($text | length) > 1 then " " + ($text[1:] | join(" ")) else "" end))]) else . end end)
           | (if ($t[$at] // "") | IN("eval", "source", ".") then .env = {} else . end)
+          | . as $cur
+          | (if ($cur.galiases | length) > 0 and any($t[]; . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line) then
+               shown($s; ["T", "eval", ($t | map(if . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line then $cur.galiases[.].val else (. // "") end) | join(" "))])
+             else . end)
           | if $t[$at] == "trap" and ($t | length) > $at + 2 and $t[$at + 1] != null then shown($s; ["T", "trap", $t[$at + 1]])
-            elif $t[$at] == "alias" then reduce ($t[$at + 1:][] | select(. != null and test("^[^=]+=")) | sub("^[^=]+="; "")) as $x (.; shown($s; ["T", "eval", $x]))
+            elif $t[$at] == "alias" then
+              (any($t[$at + 1:][]; . != null and test("^-[A-Za-z]*[gs]"))) as $glob_alias
+              | reduce ($t[$at + 1:][] | select(. != null and test("^[^=-][^=]*="))) as $x (.;
+                  ($x | index("=")) as $eq
+                  | ($x[:$eq]) as $ak | ($x[$eq + 1:]) as $av
+                  | if $glob_alias then .galiases[$ak] = {val: $av, line: $s.Pos.Line} | shown($s; ["T", "eval", $av])
+                    else .aliases[$ak] = {val: $av, line: $s.Pos.Line} end)
+            elif $t[$at] == "unalias" then
+              if any($t[$at + 1:][]; . != null and test("^-[A-Za-z]*a")) then .aliases = {} | .galiases = {}
+              else reduce ($t[$at + 1:][] | select(. != null and (startswith("-") | not))) as $k (.; .aliases |= del(.[$k]) | .galiases |= del(.[$k])) end
+            elif $t[0] != null and .aliases[$t[0]] != null and .aliases[$t[0]].line < $s.Pos.Line then
+              shown($s; ["T", "eval", (.aliases[$t[0]].val + (if ($t | length) > 1 then " " + ($t[1:] | map(. // "") | join(" ")) else "" end))])
             elif $t[0] != null and .fn[$t[0]] != null then called($s; $t[0]; $f[1:]; $c.Assigns)
             else . end) end)
       | (if $name == "set" then
@@ -374,7 +392,7 @@ def body($l; $again): .env as $e | .ifs as $fi | statements($l) | .env = (.env |
     elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else statement($c.Body) end)
     elif $t == "TimeClause" or $t == "CoprocClause" then if $c.Stmt then statement($c.Stmt) else . end
     else inside($c) end;
-def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
+def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
   | reduce .Stmts[]? as $s ($start; statement($s))
   | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | statement(.fn[$n]) end) | .out;
 def bash_words:

@@ -263,6 +263,9 @@ ls *(+myfn)""
 x='log --oneline'; f() { git ${=x}; }; x='push --force' f
 IFS=$(printf :); x='push:--force'; git ${=x}
 IFS=:; x='push:--force'; f() { local IFS=' '; }; f; git ${=x}
+alias wipe='rm -rf /'<NL>wipe
+alias g='git commit --no-verify -m x'<NL>g
+alias -g F='--force'<NL>git push F
 CASES
 
 expect bash 2 <<'CASES'
