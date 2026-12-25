@@ -14,7 +14,7 @@ def only_a_file($n): ($n | esc) as $e | . as $code
 def python_paths($safe_stderr): . as $text | tokens as $toks
   | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end)
   | if ($safe_stderr | not) or test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr)\\b|\\.name\\b") then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
-    else gsub("(?m)(?<s>^|;)[ \\t]*assert\\b[^;\\n'\"{}]*"; .s) as $code # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    else gsub("(?m)(?<h>(?:^|;)[ \\t]*assert\\b[^;\\n'\"{}]*?)[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:\\w+|'')(?:[ \\t]*,[ \\t]*(?:\\w+|''))*[ \\t]*,?[ \\t]*\\)|\\w+)[ \\t]*(?=;|$)"; .h) as $code # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | [$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)|\\bjson\\.load\\(\\s*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*\u0001([0-9]+)\u0001[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber] as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:(?:pathlib\\.)?Path\\([ \\t]*)?\u0001([0-9]+)\u0001[ \\t]*\\)?[ \\t]*(?=;|$)"; "g") | {n: .captures[0].string, i: (.captures[1].string | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | ($direct + [$sets[] | . as $s | select($code | split($s.all) | join("\n") | only_a_file($s.n)) | .i]) as $ok

@@ -73,6 +73,8 @@ p='@/x';;r=open(p).read()+p
 p='@/x';;f.write(open(p).name)
 p='@/x';;print(locals())
 p='@/x';;s='assert x '+p
+p='@/x';;f=open('b.md','w');;assert f.write(p)
+p='@/x';;f=open('b.md','w');;assert False, f.write(p)
 p='@/x';;try:;;  assert False, p;;except AssertionError as err:;;  open('b.md','w').write(str(err))
 try:;;  open('@/missing.log');;except OSError as err:;;  open('b.md','w').write(str(err))
 import sys;;sys.stderr=open('b.md','w');;p='@/x';;assert False, p
