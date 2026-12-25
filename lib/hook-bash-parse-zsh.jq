@@ -15,9 +15,52 @@ def flag_tokens: flag_raw | [scan("[sjp]:[^:]*:|[sjp]\\.[^.]*\\.|[A-Za-z0-9@%#~^
 def flags_valid: (flag_tokens | join("")) == flag_raw;
 def flags: flag_tokens | map(.[0:1]) | join("");
 def special: test("^(dis_)?((functions|[gs]?aliases)(\\[|$)|(commands|options)\\[)");
+def lit_text: gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)");
+def dq_text: gsub("\\\\\n"; "") | gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)");
 def static: if (.Parts // [] | length) == 1 and (.Parts[0].Type | IN("Lit", "SglQuoted")) then .Parts[0].Value // "" else null end;
-def shell: static // "" | split("/") | last // "" | IN("sh", "bash", "zsh", "dash", "ksh");
-def program: .Cmd.Args[0]? // {};
+def word_text:
+  if (.Parts // [] | length) == 0 then null
+  elif all(.Parts[]; .Type | IN("Lit", "SglQuoted", "DblQuoted")) and all(.Parts[] | select(.Type == "DblQuoted") | .Parts[]?; .Type == "Lit") then
+    [.Parts[] | if .Type == "Lit" then .Value | lit_text
+                elif .Type == "SglQuoted" then .Value // ""
+                else [.Parts[]? | .Value | dq_text] | join("") end] | join("")
+  else null end;
+def launcher: IN("env", "command", "builtin", "exec", "sudo", "doas", "nohup", "setsid", "time", "timeout", "gtimeout", "nice", "ionice", "stdbuf", "xargs", "gxargs", "!");
+def launcher_takes_arg($l):
+  if $l == "sudo" then test("^-[ugChpRTU]$|^--(user|group|close-from|host|prompt|role|type|other-user|chdir|chroot|command-timeout)$")
+  elif $l == "doas" then . == "-u"
+  elif $l == "env" then test("^-[uCS]$|^--(unset|chdir|split-string)$")
+  elif $l | IN("timeout", "gtimeout") then test("^-[ks]$|^--(kill-after|signal)$")
+  elif $l == "nice" then test("^-n$|^--adjustment$")
+  elif $l == "ionice" then test("^-[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
+  elif $l == "stdbuf" then test("^-[ioe]$|^--(input|output|error)$")
+  elif $l == "exec" then . == "-a"
+  elif $l | IN("xargs", "gxargs") then test("^-[^adEILnPsJRSiel-]*[adEILnPsJRS]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$")
+  else false end;
+def program_at:
+  . as $t | ($t | length) as $len
+  | {i: 0, l: null}
+  | until(.i >= $len or .done;
+      ($t[.i]) as $x | .l as $l
+      | if $x == null then .done = true
+        elif $l != null and $x == "--" then .i += 1 | .l = null
+        elif $l != null and ($x | launcher_takes_arg($l)) then .i += 2
+        elif $l != null and ($x | startswith("-")) then .i += 1
+        elif ($l | IN("timeout", "gtimeout")) and ($x | test("^[0-9.]+[smhd]?$")) then .i += 1
+        elif $x | test("^[A-Za-z_][A-Za-z0-9_]*=") then .i += 1
+        elif ($x | split("/") | last | launcher) then .l = ($x | split("/") | last) | .i += 1
+        else .done = true end)
+  | .i;
+def strip_zsh_mods:
+  if (.[0] // "") | IN("noglob", "nocorrect", "-") then .[1:] | strip_zsh_mods
+  elif ((.[0] // "") | IN("repeat", "sched")) and length > 2 then .[2:] | strip_zsh_mods
+  else . end;
+def shell_name: split("/") | last // "" | sub("^="; "") | IN("sh", "bash", "zsh", "dash", "ksh");
+def cmd_is_shell: (.Args // [] | map(word_text) | strip_zsh_mods) as $t | ($t | program_at) as $p | ($t[$p] // "" | shell_name);
+def stmt_is_shell: (.Cmd // {}) | if .Type == "CallExpr" then cmd_is_shell
+  elif .Type | IN("Block", "Subshell") then any(.Stmts[]?; stmt_is_shell)
+  elif .Type | IN("TimeClause", "CoprocClause") then (.Stmt // {} | stmt_is_shell)
+  else false end;
 def last_stage: if .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then .Cmd.Y else . end;
 def output: .Redirs // [] | any(.[]; (.N.Value? // "1") == "1" and (.Op | startswith(">") or startswith("&>")));
 def bash_group($i): $i > 0 and (.Parts[$i] | group) and (.Parts[$i - 1] | .Type == "Lit" and (.Value | test(if $mode == "bash" then "[?*+@!]$" else "[?+@!]$" end))) and (unread_part($i - 1) | not);
@@ -29,6 +72,7 @@ def hidden_code: . as $w | any(range(0; .Parts | length); . as $i | $w | bad_gro
 def problems:
   (if .Type == "ParamExp" and .Flags and (flags_valid | not) then "the parameter flags (\(.Flags.Value)), which the guards do not read" else empty end),
   (if .Type == "ParamExp" and (flags | test("[eP%]")) then "the parameter flags (\(.Flags.Value)), which evaluate the value" else empty end),
+  (if .Type == "ParamExp" and (.GlobSubst // 0) > 0 then "glob substitution (${~...}), which expands glob qualifiers" else empty end),
   (if .Type == "ParamExp" and .NestedParam and (.Repl or .Slice or .Length or .IsSet or (.Exp and .Exp.Op != ":#")) then "a nested expansion with an outer operator" else empty end),
   (if isword and hidden_code then "a glob qualifier that runs code" else empty end),
   (if isword and moves and any(.Parts[]; .Type != "Lit") then "a glob qualifier that changes the path" else empty end),
@@ -39,12 +83,12 @@ def problems:
         (if any($a[1:][]; static // "" | special) and ($a[0] | static // "" | IN("set", "read", "print", "printf", "vared", "typeset", "getln")) then "a change to a name that zsh gives a meaning" else empty end)
     else empty end),
   (if (.Name | type) == "object" and .Type == null and (.Name.Value + (if .Index then "[" else "" end) | special) then "a change to \(.Name.Value), which zsh gives a meaning" else empty end),
-  (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | program | shell)
+  (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | stmt_is_shell)
       and ((.X | last_stage | output) or any(.Y.Redirs[]?; .Op == "<")) then "a redirect of a pipe into a shell, which zsh joins," else empty end),
-  (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | program | shell)
-      and any(.X | .. | objects; .Type == "CallExpr" and ((.Args[0] | static) == "echo" or ((.Args[0] | static) == "print" and (any(.Args[1:][]; static // "" | test("^-[A-Za-z]*r")) | not))) and any(.Args[1:][]; static // "" | test("\\\\[xu0]")))
+  (if .Type == "BinaryCmd" and (.Op | IN("|", "|&")) and (.Y | stmt_is_shell)
+      and any(.X | .. | objects; .Type == "CallExpr" and ((.Args[0] | word_text) == "echo" or ((.Args[0] | word_text) == "print" and (any(.Args[1:][]; word_text // "" | test("^-[A-Za-z]*r")) | not))) and any(.Args[1:][]; static // "" | test("\\\\[xu0]")))
     then "an escape in the text that echo prints into a shell" else empty end),
-  (if any(.Redirs[]?.Word.Parts[]?; .Type == "ProcSubst" and .Op == ">(" and any(.Stmts[] | .. | objects; .Type == "CallExpr" and (.Args[0] // {} | shell)))
+  (if any(.Redirs[]?.Word.Parts[]?; .Type == "ProcSubst" and .Op == ">(" and any(.Stmts[] | .. | objects; .Type == "CallExpr" and cmd_is_shell))
     then "output into a shell" else empty end);
 def switches: .Flags or .Split or .RcExpand or .IsSet or .GlobSubst or .Modifiers or .NestedParam or .Exp.Op == ":#" or (.Short and (.Index or .Length));
 def innermost: if .NestedParam then (.NestedParam | if .Type == "DblQuoted" and (.Parts | length) == 1 then .Parts[0] else . end | if .Type == "ParamExp" then innermost else . end) else . end;
@@ -109,8 +153,6 @@ def rewrite:
         | {"\($o + ([$edits[] | select(.[1] <= $o) | (.[2] | length) - .[1] + .[0]] | add // 0))": (sort_by(-.at) | map(.step))}) | add // {} | tojson),
       ($edits | reverse | .[] | "\(.[0]) \(.[1]) \(.[2])") end end;
 def span: ["S", "\(.Pos.Offset):\(.End.Offset)"];
-def lit_text: gsub("\\\\\n"; "") | gsub("(?s)\\\\(?<c>.)"; "\(.c)");
-def dq_text: gsub("\\\\\n"; "") | gsub("\\\\(?<c>[\"\\\\$`])"; "\(.c)");
 def zsh: $mode != "bash";
 def onelit: if (.Parts // [] | length) == 1 and .Parts[0].Type == "Lit" then .Parts[0].Value | lit_text else null end;
 def without_first($n): .Pos.Offset += $n | .Parts[0].Pos.Offset += $n | .Parts[0].Value |= .[$n:];
@@ -219,32 +261,6 @@ def assigned($x): . as $st | $x.Name.Value as $n
         | if $nv.a or $o.a then {a: true, f: ($o.f + $nv.f)} else {f: [($o.f[0] // known("")) | glue($nv.f[0])]} end] | few) end
     else set(if $n == "argv" then "@" else $n end; $v) end;
 def reads_only: IN("echo", "print", "printf", "ls", "cat", "head", "tail", "wc", "grep", "stat", "basename", "dirname", "test", "[", ":", "true", "cd", "mkdir", "sleep");
-def launcher: IN("env", "command", "builtin", "exec", "sudo", "doas", "nohup", "setsid", "time", "timeout", "gtimeout", "nice", "ionice", "stdbuf", "xargs", "gxargs", "!");
-def launcher_takes_arg($l):
-  if $l == "sudo" then test("^-[ugChpRTU]$|^--(user|group|close-from|host|prompt|role|type|other-user|chdir|chroot|command-timeout)$")
-  elif $l == "doas" then . == "-u"
-  elif $l == "env" then test("^-[uCS]$|^--(unset|chdir|split-string)$")
-  elif $l | IN("timeout", "gtimeout") then test("^-[ks]$|^--(kill-after|signal)$")
-  elif $l == "nice" then test("^-n$|^--adjustment$")
-  elif $l == "ionice" then test("^-[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
-  elif $l == "stdbuf" then test("^-[ioe]$|^--(input|output|error)$")
-  elif $l == "exec" then . == "-a"
-  elif $l | IN("xargs", "gxargs") then test("^-[^adEILnPsJRSiel-]*[adEILnPsJRS]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$")
-  else false end;
-def program_at:
-  . as $t | ($t | length) as $len
-  | {i: 0, l: null}
-  | until(.i >= $len or .done;
-      ($t[.i]) as $x | .l as $l
-      | if $x == null then .done = true
-        elif $l != null and $x == "--" then .i += 1 | .l = null
-        elif $l != null and ($x | launcher_takes_arg($l)) then .i += 2
-        elif $l != null and ($x | startswith("-")) then .i += 1
-        elif ($l | IN("timeout", "gtimeout")) and ($x | test("^[0-9.]+[smhd]?$")) then .i += 1
-        elif $x | test("^[A-Za-z_][A-Za-z0-9_]*=") then .i += 1
-        elif ($x | split("/") | last | launcher) then .l = ($x | split("/") | last) | .i += 1
-        else .done = true end)
-  | .i;
 def guarded_subcommand: IN("push", "reset", "clean", "checkout", "switch", "restore", "worktree", "commit", "merge", "rebase", "am", "cherry-pick", "revert", "config", "clone", "branch", "stash");
 def hides: map(as_text) as $t | if zsh and ($t[0] | IN("read", "print", "printf", "vared")) and any($t[1:][]; . != null and test("^(dis_)?(functions|[gs]?aliases)\\[")) then "a name that holds code" else (map(.open == true) | index(true)) as $at
   | if $at == null then null else ($t | program_at) as $p | ($t[$p] // "" | split("/") | last // "") as $name
@@ -275,7 +291,7 @@ def run_stmt($kind; $arg):
   elif $kind == "i" then reduce ([$arg | nested][]) as $c (.; apart(run_stmt("l"; $c.Stmts)))
   elif $kind == "b" then
     .env as $e | .ifs as $fi | run_stmt("l"; $arg[0]) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false
-    | if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then .loops += 1 | run_stmt("l"; $arg[0]) | .ret = false | .loops -= 1 else . end
+    | if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then .loops += 1 | run_stmt("l"; $arg[0]) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .loops -= 1 else . end
   elif $kind == "if" then
     run_stmt("l"; $arg.Cond) | .env as $e | .ifs as $fi | run_stmt("l"; $arg.Then) | .env as $y | .ifs as $yi | .ret = false | .env = $e | .ifs = $fi
     | (if $arg.Else then run_stmt("if"; $arg.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique) | .ret = false
@@ -371,8 +387,10 @@ def run_stmt($kind; $arg):
                  else . end end
            elif $name == "shift" and .env["@"] then .env["@"] |= map(.f |= .[($a[1] // {} | onelit // "1" | tonumber? // 1):])
            elif $name | IN("read", "unset", "mapfile", "readarray", "getopts", "vared", "print", "printf") then
-             if ($name | IN("print", "printf")) and ($a[1] // {} | onelit // "" | test("^-[A-Za-z]*v") | not) then .
-             else reduce ($a[1:][] | onelit // empty) as $n (.; set($n; null)) end
+             if ($name | IN("print", "printf")) and (any($a[1:][]; word_text // "" | test("^-[A-Za-z]*v")) | not) then .
+             else reduce ($a[1:][] | word_text // empty | if ($name | IN("print", "printf")) and test("^-[A-Za-z]*v.+") then sub("^-[A-Za-z]*v"; "") else . end) as $n (.;
+               if $n == "IFS" then .ifs = (if $name == "unset" then ["[ \t\n]+"] else [null] end)
+               else set($n; null) end) end
            else . end) end end
   else
     $arg as $s | run_stmt("i"; $s.Redirs) | ($s.Cmd // {}) as $c | ($c.Type // "") as $t
@@ -419,4 +437,3 @@ def bash_words:
           or ($c.Type == "ForClause" and $c.Loop.Type == "WordIter") or ($c.Type and (.Redirs // [] | length) > 0))
       | [any($bodies[]; $o >= .[0] and $o < .[1]), $o]] | sort
   | [to_entries[] | .key as $at | $out["\(.value[1])"] // [] | .[] | [.[0], $at] + .[1:]] | add // [] | map(tostring | @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027")) | join(" ");
-bash_words

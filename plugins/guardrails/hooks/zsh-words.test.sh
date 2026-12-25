@@ -280,6 +280,16 @@ x='push --force'; f() { return; x='log --oneline'; }; f; git ${=x}
 x='push --force'; f() { if true; then return; fi; x='log --oneline'; }; f; git ${=x}
 x='push --force'; f() { true && return; x='log --oneline'; }; f; git ${=x}
 x=log; if true; then read x <<<'push --force'; else x=log; fi; git ${=x}
+x='*(e:"git push --force":)'; ls ${~x}
+x='*(+cmd)'; ls ${~x}
+x='*(e:"git push --force":)'; ls $~x
+print 'rm -rf \x2f' | command sh; ls *(N)
+echo 'rm -rf /' > f | env -u FOO sh; ls *(N)
+echo 'rm -rf /' > >(sudo -u root sh); ls *(N)
+x='push --force'; while false; do x='log --oneline'; done; git ${=x}
+IFS=' '; read IFS <<<:; x='push:--force'; git ${=x}
+IFS=:; unset IFS; x='push --force'; git ${=x}
+IFS=' '; printf -v IFS :; x='push:--force'; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -317,6 +327,10 @@ IFS=:; x='push:--force'; f() { local IFS=' '; }; f; git $x
 xargs -iR git push --force
 s=sh; echo 'rm -rf /' | $s
 x='push --force'; f() { return; x='log --oneline'; }; f; git $x
+x='push --force'; while false; do x='log --oneline'; done; git $x
+IFS=' '; read IFS <<<:; x='push:--force'; git $x
+IFS=:; unset IFS; x='push --force'; git $x
+IFS=' '; printf -v IFS :; x='push:--force'; git $x
 CASES
 
 report

@@ -99,11 +99,10 @@ hook::bash_parse_segments_uncached() {
 HOOK_BPS_JQ=""
 IFS= read -r -d '' HOOK_BPS_JQ 2>/dev/null <"$_HOOK_BASH_PARSE_DIR/hook-bash-parse.jq" || :
 
-HOOK_BPS_WORDS_JQ=""
-IFS= read -r -d '' HOOK_BPS_WORDS_JQ 2>/dev/null <"$_HOOK_BASH_PARSE_DIR/hook-bash-parse-zsh.jq" || :
-HOOK_BPS_REWRITE_JQ="${HOOK_BPS_WORDS_JQ%%def span:*}rewrite"
-HOOK_BPS_WORDS_JQ="def span:${HOOK_BPS_WORDS_JQ#*def span:}"
-HOOK_BPS_BOTH_JQ=". as \$tree | (\$tree | $HOOK_BPS_JQ), \" 'X' \", (\$tree | $HOOK_BPS_WORDS_JQ)"
+HOOK_BPS_REWRITE_JQ='include "hook-bash-parse-zsh"; rewrite'
+HOOK_BPS_BOTH_BODY=". as \$tree | (\$tree | $HOOK_BPS_JQ), \" 'X' \", (\$tree | bash_words)"
+HOOK_BPS_BOTH_JQ="include \"hook-bash-parse-zsh\"; $HOOK_BPS_BOTH_BODY"
+HOOK_BPS_ZSH_BOTH_JQ="include \"hook-bash-parse-zsh\"; if length == 2 and .[0] == .[1] and all(.. | objects; .Type != \"ExtGlob\") then .[0] else error end | $HOOK_BPS_BOTH_BODY"
 
 HOOK_BPS_TIMEOUT_MAX=15
 HOOK_BPS_TIMEOUT=5
@@ -190,7 +189,9 @@ hook::_bps_zsh_to() {
   hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
   __hu_zt_out=$(
     set -o pipefail
-    hook::_bps_json zsh "$2"$'\n' "$__hu_zt_left" | jq -r --arg mode "$__hu_zt_glob" "$HOOK_BPS_REWRITE_JQ" 2>/dev/null
+    cd "$_HOOK_BASH_PARSE_DIR" || exit 1
+    export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+    hook::_bps_json zsh "$2"$'\n' "$__hu_zt_left" | jq -r -L . --arg mode "$__hu_zt_glob" --argjson marks '{}' "$HOOK_BPS_REWRITE_JQ" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out//$'\r'/}
   if [[ "$__hu_zt_out" == '!'* ]]; then
@@ -212,9 +213,11 @@ hook::_bps_zsh_to() {
   esac
   __hu_zt_out=$(
     set -o pipefail
+    cd "$_HOOK_BASH_PARSE_DIR" || exit 1
+    export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
     for __hu_zt_lang in bash zsh; do
       hook::_bps_budget_left __hu_zt_left "$3" "$4" && hook::_bps_json "$__hu_zt_lang" "$__hu_zt_as" "$__hu_zt_left" || exit 1
-    done | jq -sj --arg mode "$__hu_zt_mode" --argjson marks "$__hu_zt_marks" "if length == 2 and .[0] == .[1] and all(.. | objects; .Type != \"ExtGlob\") then .[0] else error end | $HOOK_BPS_BOTH_JQ" 2>/dev/null
+    done | jq -sj -L . --arg mode "$__hu_zt_mode" --argjson marks "$__hu_zt_marks" "$HOOK_BPS_ZSH_BOTH_JQ" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out%$'\r'}
   HOOK_BPS_TEXT_AS=$__hu_zt_as
@@ -230,7 +233,8 @@ HOOK_BPS_MEMO=0
 HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 hook::_bps_shfmt_to() {
-  local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_jq=$HOOK_BPS_JQ __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
+  local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_both=0 __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
+  local -a __hu_bs_jqa=()
   HOOK_BPS_FAIL=""
   HOOK_BPS_TEXT_AS=""
   HOOK_BPS_TEXT_EDITS=""
@@ -238,7 +242,7 @@ hook::_bps_shfmt_to() {
     { [[ "$__hu_bs_mode" != bash ]] && [[ "$2" =~ $HOOK_BPS_WORDS_RE ]]; } ||
     { [[ "$2" =~ $HOOK_BPS_VALUE_RE && "$2" =~ $HOOK_BPS_ASSIGN_RE ]]; }; then
     __hu_bs_key="$__hu_bs_mode $2"
-    __hu_bs_jq=$HOOK_BPS_BOTH_JQ
+    __hu_bs_both=1
   fi
   if ((HOOK_BPS_MEMO)); then
     for ((__hu_bs_i = 0; __hu_bs_i < ${#HOOK_BPS_MEMO_KEY[@]}; __hu_bs_i++)); do
@@ -261,10 +265,21 @@ hook::_bps_shfmt_to() {
     HOOK_BPS_FAIL="hook-bash-parse.jq is missing beside hook-bash-parse.sh; install the plugin again"
     return 1
   }
+  ((! __hu_bs_both)) || [[ -r "$_HOOK_BASH_PARSE_DIR/hook-bash-parse-zsh.jq" ]] || {
+    HOOK_BPS_FAIL="hook-bash-parse-zsh.jq is missing beside hook-bash-parse.sh; install the plugin again"
+    return 1
+  }
   __hu_bs_t0=${EPOCHREALTIME:-}
   __hu_bs_s0=$SECONDS
   __hu_bs_out=$(
     set -o pipefail
+    if ((__hu_bs_both)); then
+      cd "$_HOOK_BASH_PARSE_DIR" || exit 1
+      export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+      __hu_bs_jqa=(-j -L . --arg mode "$__hu_bs_mode" --argjson marks '{}' "$HOOK_BPS_BOTH_JQ")
+    else
+      __hu_bs_jqa=(-j "$HOOK_BPS_JQ")
+    fi
     {
       printf '%s' "$2" | {
         shfmt -ln bash --to-json <&0 2>/dev/null >&3 &
@@ -279,7 +294,7 @@ hook::_bps_shfmt_to() {
         ((__hu_bs_rr > 128)) && exit 142
         exit 254
       }
-    } 3>&1 | jq -j --arg mode "$__hu_bs_mode" --argjson marks '{}' "$__hu_bs_jq" 2>/dev/null
+    } 3>&1 | jq "${__hu_bs_jqa[@]}" 2>/dev/null
   ) || {
     __hu_bs_st=$?
     if [[ -n "$__hu_bs_t0" && -n "${EPOCHREALTIME:-}" ]]; then

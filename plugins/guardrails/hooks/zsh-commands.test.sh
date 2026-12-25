@@ -79,8 +79,6 @@ files=(*(N)); git add "${files[@]}"
 (( $+commands[git] )) && git status
 [[ -n ${(M)x:#a*} ]] && echo yes
 echo ${(ps:$x:)y}
-echo ${~x}
-echo ${(f)${~x}}
 rm -rf *(N)
 git add *(.)
 find *(N) -delete
@@ -147,6 +145,8 @@ echo ${(f)${(e)x}}
 echo ${x[(e)a]}
 echo ${(P)x}
 echo ${(%)x}
+echo ${~x}
+echo ${(f)${~x}}
 ${=x} --force
 rm -rf ${=x}
 git push ${=x}
@@ -176,6 +176,9 @@ echo 'rm -rf /' | sh < /dev/null; ls *(N)
 echo 'rm -rf /' > /dev/null > >(sh); ls *(N)
 echo 'rm -rf \x2f' | sh; ls *(N)
 print 'rm -rf \x2f' | sh; ls *(N)
+print 'rm -rf \x2f' | command sh; ls *(N)
+echo 'rm -rf /' > f | env -u FOO sh; ls *(N)
+echo 'rm -rf /' > >(sudo -u root sh); ls *(N)
 echo 'git push \x2d-force' | sh; ls *(N)
 echo 'rm -rf /' > >(sh); ls *(N)
 exec > >(sh); print -r -- 'rm -rf /'; ls *(N)

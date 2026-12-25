@@ -398,6 +398,18 @@ else
 fi
 check_bind "a local name keeps the outer value among the answers" '$S' 'S=/a; f() { local S=/b; }; f; ls $S' "literal /b /a"
 check_bind "a return outside a function" '$S' 'S=/a; return; ls $S' "literal /a"
+
+jq_arg_over=""
+for jq_var in HOOK_BPS_JQ HOOK_BPS_REWRITE_JQ HOOK_BPS_BOTH_JQ HOOK_BPS_ZSH_BOTH_JQ; do
+  jq_val=${!jq_var-}
+  jq_esc=${jq_val//\"/\\\"}
+  if ((${#jq_esc} >= 24000)); then jq_arg_over+="$jq_var=${#jq_esc} "; fi
+done
+if [[ -z "$jq_arg_over" ]]; then
+  ok "every inline jq program stays well below Windows's 32767-char command-line limit"
+else
+  fail "inline jq program too long for Windows CreateProcess: $jq_arg_over"
+fi
 check_bind "a value given only to one function call" '$S' 'S=/a; f() { ls $S; }; S=/b f' "literal /b"
 check_bind "the outer value after such a call" '$S' 'S=/a; f() { :; }; S=/b f; ls $S' "literal /b /a"
 check_bind "a function defined again in a subshell" '$S' 'S=/a; f() { S=/b; }; (f() { :; }); f; ls $S' none
