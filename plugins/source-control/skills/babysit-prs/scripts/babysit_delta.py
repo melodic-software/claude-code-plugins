@@ -707,9 +707,9 @@ def classify_pr(
     )
     repo, number = pr["repo"], int(pr["number"])
     checks = (
-        {**inputs.checks}
-        if inputs.checks is not None
-        else classify_checks(pr.get("statusCheckRollup"))
+        classify_checks(pr.get("statusCheckRollup"))
+        if inputs.checks is None
+        else {**inputs.checks}
     )
     gate = review_gate_state(checks, config.review_trigger)
     prev = previous or {}

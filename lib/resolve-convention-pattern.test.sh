@@ -667,8 +667,8 @@ for key in subject_pattern pr_title_pattern; do
   assert_eq "standards: no checkout -> no enforcement of $key, and the diagnostic names the repository and the fix" "1||yes" \
     "$rc|$out|$(grep -q 'comes from acme/rules.*no checkout.*lefthook install.*Not a fix' "$ERR" && echo yes)"
 done
-assert_eq "standards: the fix sits in the 300 bytes a caller shows" yes \
-  "$(grep -q 'lefthook install' < <(head -c 300 "$ERR") && echo yes)"
+assert_eq "standards: the whole diagnostic sits in the 1000 bytes a caller shows" yes \
+  "$(cmp -s "$ERR" <(head -c 1000 "$ERR") && echo yes)"
 addpersonal "$r" "$P_BODY"
 capture run "$r"
 assert_eq "standards: no checkout -> the personal file still applies, with no diagnostic" "0|^PERSONAL-[0-9]+: .+|" "$STD"
@@ -716,6 +716,43 @@ standards "$r" "subject_pattern: ''"$'\npr_title_pattern: Same as `subject_patte
 capture run "$r" pr_title_pattern
 assert_eq "standards: a PR title that defers to an empty shipped subject is reported" "1||yes" \
   "$rc|$out|$(grep -q "of acme/rules carries 'subject_pattern' with an empty value" "$ERR" && echo yes)"
+
+r="$(newrepo "")" || exit 2
+mkdir -p "$r/config"
+printf "subject_pattern: '^CFG: .+'\n" >"$r/config/source-control.yaml"
+git -C "$r" add config/source-control.yaml && git -C "$r" commit -qm "cfg"
+capture run "$r"
+assert_eq "config/source-control.yaml alone resolves" "0|^CFG: .+" "$rc|$out"
+capture layer "$r"
+assert_eq "config/source-control.yaml alone names config/" "0|config/source-control.yaml" "$rc|$out"
+
+mkdir -p "$r/docs/conventions"
+printf "subject_pattern: '^LEG: .+'\n" >"$r/docs/conventions/source-control.yaml"
+git -C "$r" add docs/conventions/source-control.yaml && git -C "$r" commit -qm "leg"
+capture run "$r"
+assert_eq "both tracked: config/ wins over docs/conventions/" "0|^CFG: .+" "$rc|$out"
+
+r="$(newrepo "")" || exit 2
+mkdir -p "$r/config" "$r/docs/conventions"
+printf "subject_pattern: '^UNTRACKED: .+'\n" >"$r/config/source-control.yaml"
+printf "subject_pattern: '^LEG: .+'\n" >"$r/docs/conventions/source-control.yaml"
+git -C "$r" add docs/conventions/source-control.yaml && git -C "$r" commit -qm "leg"
+capture run "$r"
+assert_eq "untracked config/ does not shadow tracked docs/conventions/" "0|^LEG: .+" "$rc|$out"
+
+r="$(newrepo "")" || exit 2
+mkdir -p "$r/config"
+printf 'config/**/*.local.*\n' >"$r/.gitignore"
+git -C "$r" add .gitignore && git -C "$r" commit -qm "gi"
+printf "subject_pattern: '^LOCAL: .+'\n" >"$r/config/source-control.local.yaml"
+capture run "$r"
+assert_eq "ignored config/source-control.local.yaml resolves" "0|^LOCAL: .+" "$rc|$out"
+
+wt="$TEST_TMPDIR/wt-cfg-local"
+git -C "$r" worktree add -q -b wt-cfg-local "$wt"
+capture run "$wt"
+assert_eq "linked worktree reads main checkout's config/source-control.local.yaml" "0|^LOCAL: .+" "$rc|$out"
+git -C "$r" worktree remove --force "$wt"
 
 r="$(newrepo "")" || exit 2
 capture layer "$r"

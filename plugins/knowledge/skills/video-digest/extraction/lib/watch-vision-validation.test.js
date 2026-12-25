@@ -127,7 +127,9 @@ describe("validateQualityAudit note enforcement", () => {
   it("accepts a passing row with a substantive note", () => {
     const errors = validateQualityAudit({
       reviewedAt,
-      files: [{ name: "demo.png", pass: true, note: "Sharp architecture diagram with legible labels" }],
+      files: [
+        { name: "demo.png", pass: true, note: "Sharp architecture diagram with legible labels" },
+      ],
     });
     expect(errors).toEqual([]);
   });
@@ -156,7 +158,10 @@ describe("validateWatchChecklistForCompleteSlice", () => {
 
   it("enforces the checklist once synthesis is marked, before status is complete", () => {
     const sliceDir = sliceWith(
-      { status: "synthesizing", phases: { synthesis: { completedAt: "2026-10-02T00:00:00.000Z" } } },
+      {
+        status: "synthesizing",
+        phases: { synthesis: { completedAt: "2026-10-02T00:00:00.000Z" } },
+      },
       UNTICKED,
     );
     const result = validateWatchChecklistForCompleteSlice(sliceDir);

@@ -166,8 +166,7 @@ describe.skipIf(process.platform === "win32")("clone groups and an abnormal pare
   };
 
   it("untracks a clone that finishes normally", async () => {
-    const quickSpawn = (_command, _args, options) =>
-      spawn(process.execPath, ["-e", ""], options);
+    const quickSpawn = (_command, _args, options) => spawn(process.execPath, ["-e", ""], options);
 
     await expect(
       shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", quickSpawn),
@@ -180,58 +179,67 @@ describe.skipIf(process.platform === "win32")("clone groups and an abnormal pare
     ["SIGINT", "after spawn", 0],
     ["SIGTERM", "during spawn", 1000],
     ["SIGINT", "during spawn", 1000],
-  ])("kills the clone group when the parent gets %s %s", async (signal, _when, holdMs) => {
-    const pidDir = fs.mkdtempSync(path.join(os.tmpdir(), "clone-parent-"));
-    const pidFile = path.join(pidDir, "clone.pid");
-    const parentTmp = path.join(pidDir, "tmp");
-    fs.mkdirSync(parentTmp);
-    const moduleUrl = new URL("./analyze-harvested-repos.js", import.meta.url).href;
-    const parentScript = [
-      `import { spawn } from "node:child_process";`,
-      `import fs from "node:fs";`,
-      `import { shallowCloneGitHubRepo } from ${JSON.stringify(moduleUrl)};`,
-      `const fakeSpawn = (_c, _a, options) => {`,
-      `  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], options);`,
-      `  fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
-      `  const until = Date.now() + ${holdMs};`,
-      `  while (Date.now() < until) {}`,
-      `  return child;`,
-      `};`,
-      `await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", fakeSpawn);`,
-    ].join("\n");
-    const parent = spawn(process.execPath, ["--input-type=module", "-e", parentScript], {
-      stdio: "ignore",
-      env: { ...process.env, TMPDIR: parentTmp },
-    });
-    const parentExit = new Promise((resolve) => parent.on("close", (code, sig) => resolve({ code, sig })));
+  ])(
+    "kills the clone group when the parent gets %s %s",
+    async (signal, _when, holdMs) => {
+      const pidDir = fs.mkdtempSync(path.join(os.tmpdir(), "clone-parent-"));
+      const pidFile = path.join(pidDir, "clone.pid");
+      const parentTmp = path.join(pidDir, "tmp");
+      fs.mkdirSync(parentTmp);
+      const moduleUrl = new URL("./analyze-harvested-repos.js", import.meta.url).href;
+      const parentScript = [
+        `import { spawn } from "node:child_process";`,
+        `import fs from "node:fs";`,
+        `import { shallowCloneGitHubRepo } from ${JSON.stringify(moduleUrl)};`,
+        `const fakeSpawn = (_c, _a, options) => {`,
+        `  const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 120000)"], options);`,
+        `  fs.writeFileSync(${JSON.stringify(pidFile)}, String(child.pid));`,
+        `  const until = Date.now() + ${holdMs};`,
+        `  while (Date.now() < until) {}`,
+        `  return child;`,
+        `};`,
+        `await shallowCloneGitHubRepo("https://github.com/owner/repo", "dest", fakeSpawn);`,
+      ].join("\n");
+      const parent = spawn(process.execPath, ["--input-type=module", "-e", parentScript], {
+        stdio: "ignore",
+        env: { ...process.env, TMPDIR: parentTmp },
+      });
+      const parentExit = new Promise((resolve) =>
+        parent.on("close", (code, sig) => resolve({ code, sig })),
+      );
 
-    let clone = 0;
-    try {
-      const deadline = Date.now() + 10_000;
-      const readPid = () => (fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, "utf8")) : 0);
-      while (readPid() <= 0 && Date.now() < deadline) {
-        await new Promise((resolve) => setTimeout(resolve, 50));
+      let clone = 0;
+      try {
+        const deadline = Date.now() + 10_000;
+        const readPid = () =>
+          fs.existsSync(pidFile) ? Number(fs.readFileSync(pidFile, "utf8")) : 0;
+        while (readPid() <= 0 && Date.now() < deadline) {
+          await new Promise((resolve) => setTimeout(resolve, 50));
+        }
+        clone = readPid();
+        expect(clone).toBeGreaterThan(0);
+        expect(isAlive(clone)).toBe(true);
+
+        parent.kill(signal);
+        const exit = await parentExit;
+        expect(exit).toEqual({ code: null, sig: signal });
+
+        const goneBy = Date.now() + 15_000;
+        while (isAlive(clone) && Date.now() < goneBy) {
+          await new Promise((resolve) => setTimeout(resolve, 100));
+        }
+        expect(isAlive(clone)).toBe(false);
+        expect(
+          fs.readdirSync(parentTmp).filter((name) => name.startsWith("harvest-clone-home-")),
+        ).toEqual([]);
+      } finally {
+        if (clone && isAlive(clone)) process.kill(clone);
+        parent.kill("SIGKILL");
+        fs.rmSync(pidDir, { recursive: true, force: true });
       }
-      clone = readPid();
-      expect(clone).toBeGreaterThan(0);
-      expect(isAlive(clone)).toBe(true);
-
-      parent.kill(signal);
-      const exit = await parentExit;
-      expect(exit).toEqual({ code: null, sig: signal });
-
-      const goneBy = Date.now() + 15_000;
-      while (isAlive(clone) && Date.now() < goneBy) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
-      expect(isAlive(clone)).toBe(false);
-      expect(fs.readdirSync(parentTmp).filter((name) => name.startsWith("harvest-clone-home-"))).toEqual([]);
-    } finally {
-      if (clone && isAlive(clone)) process.kill(clone);
-      parent.kill("SIGKILL");
-      fs.rmSync(pidDir, { recursive: true, force: true });
-    }
-  }, 30_000);
+    },
+    30_000,
+  );
 });
 
 describe("analyzeHarvestedRepos clone target", () => {
@@ -279,7 +287,8 @@ describe("analyzeHarvestedRepos clone target", () => {
     );
 
     const analyses = await analyzeHarvestedRepos(sliceDir, {
-      clone: async (_url, dir) => !fs.existsSync(dir) && Boolean(fs.mkdirSync(dir, { recursive: true })),
+      clone: async (_url, dir) =>
+        !fs.existsSync(dir) && Boolean(fs.mkdirSync(dir, { recursive: true })),
     });
 
     expect(analyses.map((a) => a.url)).toEqual([urls[0], urls[2]]);

@@ -1,21 +1,3 @@
-function yaml_implicit_typed(s,   l) {
-  l = tolower(s)
-  if (l ~ /^(true|false|yes|no|on|off|null|~)$/) return 1
-  if (s ~ /^[+-]?[0-9]+$/) return 1
-  if (s ~ /^[+-]?[0-9]*\.[0-9]+([eE][+-]?[0-9]+)?$/) return 1
-  if (s ~ /^[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]/) return 1
-  return 0
-}
-function yaml_scalar(s) {
-  if (s ~ /^[-?:,\[\]{}#&*!|>%@`"\047]/ || s ~ /: / || s ~ / #/ || s ~ /^$/ ||
-      s ~ /[ \t]$/ || yaml_implicit_typed(s)) {
-    gsub(/\\/, "\\\\", s)
-    gsub(/"/, "\\\"", s)
-    return "\"" s "\""
-  }
-  return s
-}
-
 function rule_tier(slug) { return "IMPORTANT" }
 function rule_confidence(slug) {
   return slug == "rule-restated-upstream-fact" ? "" : "high"
@@ -30,38 +12,6 @@ function rule_action(slug) {
   if (slug == "rule-restated-upstream-fact")
     return "Not auto-applicable: report-only, no fix pass reaches it; replace the restatement with a pointer at the point of use, or with a stamped record (the decision in its own words, a pointer, an as-of date, an observable recheck trigger) when the surface must work offline"
   return "Review by hand"
-}
-
-function esc(s,   out, i, n, c, bs) {
-  out = ""; n = length(s); i = 1
-  while (i <= n) {
-    c = substr(s, i, 1)
-    if (c == "\\") {
-      bs = 0
-      while (i <= n && substr(s, i, 1) == "\\") { bs++; i++ }
-      if (i <= n && substr(s, i, 1) == "|") {
-        if (bs % 2 == 0) bs++
-        while (bs--) out = out "\\"
-        out = out "|"
-        i++
-      } else {
-        while (bs--) out = out "\\"
-      }
-    } else if (c == "|") {
-      out = out "\\|"; i++
-    } else {
-      out = out c; i++
-    }
-  }
-  return out
-}
-
-function relativize(p) {
-  if (repo_root != "" && index(p, repo_root "/") == 1)
-    return substr(p, length(repo_root) + 2)
-  if (repo_root_alt != "" && index(p, repo_root_alt "/") == 1)
-    return substr(p, length(repo_root_alt) + 2)
-  return p
 }
 
 BEGIN { n_relay = 0; n_withheld = 0; n_ineligible = 0; n_unparsed = 0 }

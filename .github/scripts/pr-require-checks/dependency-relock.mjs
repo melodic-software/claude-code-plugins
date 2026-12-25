@@ -8,7 +8,8 @@ import { unifiedDiff } from "./unified-diff.mjs";
 const ENTRY = /^(\s*)-\s+package-ecosystem:\s*["']?([A-Za-z0-9_-]+)/;
 const KEY = /^\s*([A-Za-z0-9_-]+):\s*(.*)$/;
 const ITEM = /^\s*-\s+(.+)$/;
-const PIN = /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\[[A-Za-z0-9._,-]+\])?==([0-9][0-9A-Za-z.+!-]*)(\s*#.*)?$/;
+const PIN =
+  /^([A-Za-z0-9](?:[A-Za-z0-9._-]*[A-Za-z0-9])?)(\[[A-Za-z0-9._,-]+\])?==([0-9][0-9A-Za-z.+!-]*)(\s*#.*)?$/;
 const EXACT_VERSION = /^[0-9][0-9A-Za-z.+!-]*$/;
 
 const unquote = (value) => value.trim().replace(/^(["'])(.*)\1$/, "$2");
@@ -47,7 +48,9 @@ function applyEntryLine(state, line, indent) {
 export function parseGroups(text) {
   const entries = [];
   const state = { entry: null, section: null, group: null, field: null };
-  for (const raw of String(text ?? "").replace(/\r\n/g, "\n").split("\n")) {
+  for (const raw of String(text ?? "")
+    .replace(/\r\n/g, "\n")
+    .split("\n")) {
     const line = raw.replace(/\s+#.*$/, "");
     if (!line.trim() || line.trimStart().startsWith("#")) continue;
     const indent = indentOf(line);
@@ -67,12 +70,22 @@ export function parseGroups(text) {
   return entries.flatMap((one) =>
     one.groups
       .filter((g) => g.groupBy === "dependency-name" && g.patterns.length > 0)
-      .map((g) => ({ name: g.name, ecosystem: one.ecosystem, directories: one.directories.map((d) => d.replace(/^\/+|\/+$/g, "")), patterns: g.patterns })),
+      .map((g) => ({
+        name: g.name,
+        ecosystem: one.ecosystem,
+        directories: one.directories.map((d) => d.replace(/^\/+|\/+$/g, "")),
+        patterns: g.patterns,
+      })),
   );
 }
 
 const matches = (pattern, name) =>
-  new RegExp(`^${pattern.split("*").map((part) => normalize(part).replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join(".*")}$`).test(normalize(name));
+  new RegExp(
+    `^${pattern
+      .split("*")
+      .map((part) => normalize(part).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+      .join(".*")}$`,
+  ).test(normalize(name));
 
 function pinsOf(text) {
   const pins = new Map();
@@ -109,12 +122,19 @@ async function firstLaggingPin(behind, wanted, readText) {
 }
 
 export async function relockTarget({ files, groups, readText }) {
-  const paths = new Set(files.flatMap((file) => [file.filename, file.previous_filename]).filter(Boolean).map(String));
+  const paths = new Set(
+    files
+      .flatMap((file) => [file.filename, file.previous_filename])
+      .filter(Boolean)
+      .map(String),
+  );
   const touched = new Set([...paths].map(parentOf));
   for (const group of groups) {
     if (group.ecosystem !== "pip") continue;
     const directories = group.directories.filter((directory) => !/[*?]/.test(directory));
-    const bumped = directories.filter((directory) => paths.has(fileIn(directory, "requirements.in")));
+    const bumped = directories.filter((directory) =>
+      paths.has(fileIn(directory, "requirements.in")),
+    );
     const behind = directories.filter((directory) => !touched.has(directory));
     if (bumped.length === 0 || behind.length === 0) continue;
     const wanted = await wantedGroupPins(group, bumped, readText);
@@ -131,30 +151,48 @@ export function movePipPin(text, { name, from, to }) {
     const pin = PIN.exec(line.replace(/\r$/, ""));
     return pin && normalize(pin[1]) === normalize(name) && pin[3] === from ? [i] : [];
   });
-  if (at.length !== 1) throw new Error(`requirements.in pins ${name}==${from} ${at.length} times, not exactly one`);
+  if (at.length !== 1)
+    throw new Error(`requirements.in pins ${name}==${from} ${at.length} times, not exactly one`);
   lines[at[0]] = lines[at[0]].replace(`==${from}`, `==${to}`);
   return lines.join("\n");
 }
 
-export const COMPILE_COMMAND = "uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 -o requirements.txt";
+export const COMPILE_COMMAND =
+  "uv pip compile requirements.in --universal --generate-hashes --python-version 3.12 -o requirements.txt";
 
 export async function relockRequest(target, { readText }) {
   const inBefore = await readText(fileIn(target.directory, "requirements.in"));
   const txtBefore = await readText(fileIn(target.directory, "requirements.txt"));
-  if (inBefore === null || txtBefore === null) throw new Error(`${target.directory || "the root"} has no requirements.in and requirements.txt`);
+  if (inBefore === null || txtBefore === null)
+    throw new Error(
+      `${target.directory || "the root"} has no requirements.in and requirements.txt`,
+    );
   if (txtBefore.replace(/\r\n/g, "\n").split("\n")[1] !== `#    ${COMPILE_COMMAND}`) {
-    throw new Error(`${fileIn(target.directory, "requirements.txt")} was not compiled by \`${COMPILE_COMMAND}\``);
+    throw new Error(
+      `${fileIn(target.directory, "requirements.txt")} was not compiled by \`${COMPILE_COMMAND}\``,
+    );
   }
-  return { ...target, in_before: inBefore, in_after: movePipPin(inBefore, target), txt_before: txtBefore };
+  return {
+    ...target,
+    in_before: inBefore,
+    in_after: movePipPin(inBefore, target),
+    txt_before: txtBefore,
+  };
 }
 
 export function relockPatch(request, txtAfter) {
   const inPath = fileIn(request.directory, "requirements.in");
   const txtPath = fileIn(request.directory, "requirements.txt");
-  if (pinsOf(txtAfter.replace(/ \\$/gm, "").replace(/ ;[^\n]*$/gm, "")).get(normalize(request.name))?.version !== request.to) {
+  if (
+    pinsOf(txtAfter.replace(/ \\$/gm, "").replace(/ ;[^\n]*$/gm, "")).get(normalize(request.name))
+      ?.version !== request.to
+  ) {
     throw new Error(`the relocked requirements.txt does not pin ${request.name}==${request.to}`);
   }
-  for (const [path, before, after] of [[inPath, request.in_before, request.in_after], [txtPath, request.txt_before, txtAfter]]) {
+  for (const [path, before, after] of [
+    [inPath, request.in_before, request.in_after],
+    [txtPath, request.txt_before, txtAfter],
+  ]) {
     const why = fixContentRefusal(path, before, after);
     if (why) throw new Error(`the relock of ${path} is refused: ${why}`);
   }
@@ -167,20 +205,32 @@ function checkPipGroup(group, read, log) {
   for (const directory of group.directories) {
     const text = read(fileIn(directory, "requirements.in"));
     if (text === null) {
-      log(`::error file=.github/dependabot.yml::the ${group.name} group's ${fileIn(directory, "requirements.in")} cannot be read`);
+      log(
+        `::error file=.github/dependabot.yml::the ${group.name} group's ${fileIn(directory, "requirements.in")} cannot be read`,
+      );
       code = 1;
     } else {
       pinned.push([directory, pinsOf(text)]);
     }
   }
-  const keys = new Set(pinned.flatMap(([, pins]) => [...pins.keys()]).filter((key) => group.patterns.some((pattern) => matches(pattern, key))));
+  const keys = new Set(
+    pinned
+      .flatMap(([, pins]) => [...pins.keys()])
+      .filter((key) => group.patterns.some((pattern) => matches(pattern, key))),
+  );
   for (const key of keys) {
-    const held = pinned.filter(([, pins]) => pins.has(key)).map(([directory, pins]) => [directory, pins.get(key)]);
+    const held = pinned
+      .filter(([, pins]) => pins.has(key))
+      .map(([directory, pins]) => [directory, pins.get(key)]);
     if (new Set(held.map(([, pin]) => pin.version)).size > 1) {
-      log(`::error file=.github/dependabot.yml::the ${group.name} group pins ${held[0][1].name} at different versions: ${held.map(([directory, pin]) => `${directory} ${pin.version}`).join(", ")}; relock the directory that lags`);
+      log(
+        `::error file=.github/dependabot.yml::the ${group.name} group pins ${held[0][1].name} at different versions: ${held.map(([directory, pin]) => `${directory} ${pin.version}`).join(", ")}; relock the directory that lags`,
+      );
       code = 1;
     } else {
-      log(`${held[0][1].name}: ${held.map(([directory]) => directory).join(" and ")} pin ${held[0][1].version}`);
+      log(
+        `${held[0][1].name}: ${held.map(([directory]) => directory).join(" and ")} pin ${held[0][1].version}`,
+      );
     }
   }
   return code;
@@ -193,7 +243,10 @@ export function main(argv, { log = (line) => console.log(line) } = {}) {
     log(`${request.directory} relocked to ${request.name}==${request.to} from ${request.from}`);
     return 0;
   }
-  if (argv[0] !== "check") throw new Error("usage: dependency-relock.mjs check [root] | patch <request.json> <requirements.txt> <patch.diff>");
+  if (argv[0] !== "check")
+    throw new Error(
+      "usage: dependency-relock.mjs check [root] | patch <request.json> <requirements.txt> <patch.diff>",
+    );
   const root = argv[1] ?? ".";
   const read = (path) => {
     try {
@@ -202,9 +255,13 @@ export function main(argv, { log = (line) => console.log(line) } = {}) {
       return null;
     }
   };
-  const groups = parseGroups(read(".github/dependabot.yml")).filter((group) => group.ecosystem === "pip");
+  const groups = parseGroups(read(".github/dependabot.yml")).filter(
+    (group) => group.ecosystem === "pip",
+  );
   if (groups.length === 0) {
-    log("::error file=.github/dependabot.yml::no pip group-by dependency-name group reads, so nothing holds its directories to one pin");
+    log(
+      "::error file=.github/dependabot.yml::no pip group-by dependency-name group reads, so nothing holds its directories to one pin",
+    );
     return 1;
   }
   let code = 0;

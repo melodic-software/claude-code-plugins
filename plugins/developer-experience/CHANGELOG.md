@@ -3,6 +3,16 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.1] - 2026-12-25
+
+### Changed
+
+- The convention home resolver is the exact copy of the standards file. Its results are the same.
+
+- Refresh synced contract/reference copies and links after moving 10 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
 ## [0.8.0] - 2026-12-24
 
 ### Changed

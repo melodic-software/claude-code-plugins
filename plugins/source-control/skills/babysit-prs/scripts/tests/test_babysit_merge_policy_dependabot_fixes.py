@@ -178,7 +178,7 @@ class DependabotFixCommits(fixtures.DependabotEligibilityMixin, unittest.TestCas
             for ref, side in ((self.PARENT, before), (self.HEAD, bumped)):
                 text = ((after if ref == self.HEAD else before_text) or {}).get(path)
                 gh.rest[f"repos/{REPO}/contents/{path}?ref={ref}"] = RawText(
-                    text if text is not None else side.get(name, "")
+                    side.get(name, "") if text is None else text
                 )
 
         self.serve_fix_tree(gh, paths, lambda _ref, path: (modes or {}).get(path))

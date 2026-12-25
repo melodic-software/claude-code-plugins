@@ -21,7 +21,7 @@ export GIT_CONFIG_GLOBAL="$WORK/no-global" GIT_CONFIG_NOSYSTEM=1
 source "$PLUGIN/lib/git-hooks-test-helpers.sh"
 
 FAKE_GHP="ghp_$(printf 'A%.0s' {1..36})"
-BRANCH="dossier/GH-7579-pre-push-secrets"
+BRANCH="docs/GH-7579-pre-push-secrets"
 ZERO=0000000000000000000000000000000000000000
 
 n=0
@@ -65,7 +65,7 @@ commit_text notes.md $'line one\nline two\ntoken='"$FAKE_GHP"$'\n' "plant"
 git -C "$REPO" push -q origin "$BRANCH" >/dev/null 2>"$WORK/push.err"
 rc=$?
 echo "planted-token push of $BRANCH: exit $rc"
-expect "git push of a dossier branch with a planted token fails" yes "$( ((rc != 0)) && echo yes)"
+expect "git push of a branch with a planted token fails" yes "$( ((rc != 0)) && echo yes)"
 expect "the failure names the planted line" yes \
   "$(grep -q '^notes.md:3: secret or credential pattern: GitHub PAT (commit ' "$WORK/push.err" && echo yes)"
 expect "the remote did not get the branch" no \

@@ -139,7 +139,7 @@ if ((violations > 0)); then
     echo
     echo "A skill, agent, or plugin reference/context file declared ecosystem/forge/tracker-agnostic"
     echo "must not hardcode a stack/forge/branch/tracker default. Resolve ecosystem choices through"
-    echo "the ecosystem-resolution contract (docs/contracts/ecosystem-resolution/README.md), or —"
+    echo "the ecosystem-resolution contract (lib/references/ecosystem-resolution-overview.md), or —"
     echo "when the use is legitimate — co-locate the branch-resolution command on the line"
     echo "(detection-first), add a 'portability-ok: <rule id and reason>' comment at the site, or"
     echo "declare an inherent narrower scope with 'portability-scope: <reason>' in the file."

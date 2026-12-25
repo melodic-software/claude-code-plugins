@@ -262,11 +262,11 @@ read_list::stale_to stale_keys exempt_keys
 for key in ${stale_keys[@]+"${stale_keys[@]}"}; do
   path="${key%%|*}"
   sub="${key#*|}"
-  if [[ ! -f "$path" ]]; then
-    read_list::stale_line "$exemptions_file" "$key" "exempts $path, which no longer exists. Drop the entry."
-  else
+  if [[ -f "$path" ]]; then
     read_list::stale_line "$exemptions_file" "$key" \
       "exempts \"$sub\" in $path, but that no longer produces a mismatch; the prose was fixed or reworded, so drop the entry before it covers a future one."
+  else
+    read_list::stale_line "$exemptions_file" "$key" "exempts $path, which no longer exists. Drop the entry."
   fi
   failed=1
 done

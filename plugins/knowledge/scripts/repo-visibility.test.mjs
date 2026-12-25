@@ -5,12 +5,26 @@ import os from "node:os";
 import path from "node:path";
 import { after, before, describe, it } from "node:test";
 
-import { directoryVisibility, githubVisibility, gitRunner, main, parseGitHubRemote, userGitRunner } from "./repo-visibility.mjs";
+import {
+  directoryVisibility,
+  githubVisibility,
+  gitRunner,
+  main,
+  parseGitHubRemote,
+  userGitRunner,
+} from "./repo-visibility.mjs";
 
 const base = realpathSync(mkdtempSync(path.join(os.tmpdir(), "repo-visibility-test-")));
 const gitConfig = path.join(base, "gitconfig");
-const inherited = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")));
-const env = { ...inherited, GIT_CONFIG_GLOBAL: gitConfig, GIT_CONFIG_NOSYSTEM: "1", GIT_CEILING_DIRECTORIES: base };
+const inherited = Object.fromEntries(
+  Object.entries(process.env).filter(([name]) => !name.startsWith("GIT_")),
+);
+const env = {
+  ...inherited,
+  GIT_CONFIG_GLOBAL: gitConfig,
+  GIT_CONFIG_NOSYSTEM: "1",
+  GIT_CEILING_DIRECTORIES: base,
+};
 
 const runGit = gitRunner(env);
 
@@ -48,11 +62,23 @@ const localPushRewrite = path.join(base, "local-push-rewrite");
 const publicFirst = path.join(base, "public-first");
 
 function git(cwd, ...args) {
-  return execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", ...args], {
-    cwd,
-    env,
-    encoding: "utf8",
-  }).trim();
+  return execFileSync(
+    "git",
+    [
+      "-c",
+      "user.name=t",
+      "-c",
+      "user.email=t@example.invalid",
+      "-c",
+      "commit.gpgsign=false",
+      ...args,
+    ],
+    {
+      cwd,
+      env,
+      encoding: "utf8",
+    },
+  ).trim();
 }
 
 function repo(dir, remotes) {
@@ -72,13 +98,19 @@ before(() => {
   writeFileSync(path.join(brokenGit, ".git"), "gitdir: missing\n");
   repo(secretOnly, [["origin", SECRET]]);
   repo(openOnly, [["origin", OPEN]]);
-  repo(secondPublicRemote, [["origin", SECRET], ["pub", OPEN]]);
+  repo(secondPublicRemote, [
+    ["origin", SECRET],
+    ["pub", OPEN],
+  ]);
   repo(publicPushUrl, [["origin", SECRET]]);
   git(publicPushUrl, "remote", "set-url", "--push", "origin", OPEN);
   repo(localPushRewrite, [["origin", SECRET]]);
   git(localPushRewrite, "config", `url.${OPEN}.pushInsteadOf`, SECRET);
 
-  repo(publicFirst, [["origin", OPEN], ["mirror", SECRET]]);
+  repo(publicFirst, [
+    ["origin", OPEN],
+    ["mirror", SECRET],
+  ]);
 });
 
 after(() => rmSync(base, { recursive: true, force: true }));
@@ -128,7 +160,10 @@ describe("parseGitHubRemote", () => {
 
 describe("directoryVisibility", () => {
   it("is local outside git", () => {
-    assert.equal(directoryVisibility(loose, { runGit, runGh: fakeGh("public").runGh }).visibility, "local");
+    assert.equal(
+      directoryVisibility(loose, { runGit, runGh: fakeGh("public").runGh }).visibility,
+      "local",
+    );
   });
 
   it("is unknown when git fails where a .git exists, in the directory or an ancestor", () => {
@@ -142,13 +177,20 @@ describe("directoryVisibility", () => {
       [noRemote, missing],
       [brokenGit, runGit],
     ]) {
-      assert.equal(directoryVisibility(dir, { runGit: git, runGh: fakeGh("public").runGh }).visibility, "unknown", dir);
+      assert.equal(
+        directoryVisibility(dir, { runGit: git, runGh: fakeGh("public").runGh }).visibility,
+        "unknown",
+        dir,
+      );
     }
   });
 
   it("is local when git fails and no .git exists in the directory or any ancestor", () => {
     const dubious = () => ({ status: 128, stdout: "" });
-    assert.equal(directoryVisibility(loose, { runGit: dubious, runGh: fakeGh("public").runGh }).visibility, "local");
+    assert.equal(
+      directoryVisibility(loose, { runGit: dubious, runGh: fakeGh("public").runGh }).visibility,
+      "local",
+    );
   });
 
   it("is local in a repository with no remote", () => {
@@ -162,12 +204,17 @@ describe("directoryVisibility", () => {
       const gh = fakeGh(`${answer}\n`);
       const r = directoryVisibility(onGitHub, { runGit, runGh: gh.runGh });
       assert.deepEqual([r.visibility, r.repo, r.root], [answer, "acme/corpus", onGitHub]);
-      assert.deepEqual(gh.calls, [["api", "--hostname", "github.com", "repos/acme/corpus", "--jq", ".visibility"]]);
+      assert.deepEqual(gh.calls, [
+        ["api", "--hostname", "github.com", "repos/acme/corpus", "--jq", ".visibility"],
+      ]);
     });
   }
 
   it("judges a directory that does not exist yet by the repository it would land in", () => {
-    const r = directoryVisibility(path.join(onGitHub, "docs", "upstream"), { runGit, runGh: fakeGh("public").runGh });
+    const r = directoryVisibility(path.join(onGitHub, "docs", "upstream"), {
+      runGit,
+      runGh: fakeGh("public").runGh,
+    });
     assert.equal(r.visibility, "public");
     assert.equal(r.root, onGitHub);
   });
@@ -181,7 +228,10 @@ describe("directoryVisibility", () => {
       mkdirSync(path.dirname(masked), { recursive: true });
       writeFileSync(masked, "");
       try {
-        const r = directoryVisibility(path.join(masked, "notes"), { runGit, runGh: fakeGh("public").runGh });
+        const r = directoryVisibility(path.join(masked, "notes"), {
+          runGit,
+          runGh: fakeGh("public").runGh,
+        });
         assert.deepEqual([r.visibility, r.root], [answer, repo]);
       } finally {
         rmSync(path.dirname(masked), { recursive: true, force: true });
@@ -191,7 +241,13 @@ describe("directoryVisibility", () => {
 
   it("is unknown when gh fails, is missing, or gives any other answer", () => {
     const missing = () => ({ status: null, stdout: "", error: new Error("spawnSync gh ENOENT") });
-    for (const runGh of [fakeGh("", 1).runGh, fakeGh("null\n").runGh, fakeGh("").runGh, fakeGh("Public\n").runGh, missing]) {
+    for (const runGh of [
+      fakeGh("", 1).runGh,
+      fakeGh("null\n").runGh,
+      fakeGh("").runGh,
+      fakeGh("Public\n").runGh,
+      missing,
+    ]) {
       assert.equal(directoryVisibility(onGitHub, { runGit, runGh }).visibility, "unknown");
     }
   });
@@ -203,7 +259,10 @@ describe("directoryVisibility", () => {
   });
 
   it("reads a remote not named origin like any other", () => {
-    const r = directoryVisibility(upstreamOnly, { runGit, runGh: fakeGh({ "acme/corpus": "private" }).runGh });
+    const r = directoryVisibility(upstreamOnly, {
+      runGit,
+      runGh: fakeGh({ "acme/corpus": "private" }).runGh,
+    });
     assert.deepEqual([r.visibility, r.repo], ["private", "acme/corpus"]);
   });
 
@@ -229,24 +288,41 @@ describe("directoryVisibility", () => {
 
   it("names the first public remote when a private one follows it", () => {
     const r = directoryVisibility(publicFirst, { runGit, runGh: fakeGh(split).runGh });
-    assert.deepEqual([r.visibility, r.repo, r.reason], ["public", "acme/open", "remote origin: reported by GitHub"]);
+    assert.deepEqual(
+      [r.visibility, r.repo, r.reason],
+      ["public", "acme/open", "remote origin: reported by GitHub"],
+    );
   });
 
   it("is unknown when one remote cannot be proven and none reads public", () => {
     const gh = { "acme/secret": "private" };
-    assert.equal(directoryVisibility(secondPublicRemote, { runGit, runGh: fakeGh(gh).runGh }).visibility, "unknown");
+    assert.equal(
+      directoryVisibility(secondPublicRemote, { runGit, runGh: fakeGh(gh).runGh }).visibility,
+      "unknown",
+    );
   });
 
   it("ignores a GIT_DIR in the caller's environment that names a private repository", () => {
     const hostile = { GIT_DIR: path.join(secretOnly, ".git") };
     const runGh = fakeGh(split).runGh;
-    assert.equal(directoryVisibility(openOnly, { runGit: leakyGit(hostile), runUserGit: leakyGit(hostile), runGh }).visibility, "private");
+    assert.equal(
+      directoryVisibility(openOnly, {
+        runGit: leakyGit(hostile),
+        runUserGit: leakyGit(hostile),
+        runGh,
+      }).visibility,
+      "private",
+    );
     const r = withEnv(hostile, () => directoryVisibility(openOnly, { runGh }));
     assert.deepEqual([r.visibility, r.repo, r.root], ["public", "acme/open", openOnly]);
   });
 
   it("ignores an insteadOf rule in the caller's environment that rewrites a public URL to a private one", () => {
-    const hostile = { GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${SECRET}.insteadOf`, GIT_CONFIG_VALUE_0: OPEN };
+    const hostile = {
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `url.${SECRET}.insteadOf`,
+      GIT_CONFIG_VALUE_0: OPEN,
+    };
     const getUrl = ["-C", openOnly, "remote", "get-url", "origin"];
     assert.equal(leakyGit(hostile)(getUrl).stdout.trim(), SECRET);
     assert.equal(withEnv(hostile, () => gitRunner()(getUrl)).stdout.trim(), OPEN);
@@ -288,33 +364,66 @@ describe("the user's config and branch pointers", () => {
   });
 
   it("is public when the user's global pushInsteadOf rewrites a private push URL to a public one", () => {
-    const r = directoryVisibility(globalPushRewrite, { runGit, runUserGit, runGh: fakeGh(split).runGh });
+    const r = directoryVisibility(globalPushRewrite, {
+      runGit,
+      runUserGit,
+      runGh: fakeGh(split).runGh,
+    });
     assert.deepEqual([r.visibility, r.repo], ["public", "acme/open"]);
-    const without = directoryVisibility(globalPushRewrite, { runGit, runUserGit: noUserConfig, runGh: fakeGh(split).runGh });
+    const without = directoryVisibility(globalPushRewrite, {
+      runGit,
+      runUserGit: noUserConfig,
+      runGh: fakeGh(split).runGh,
+    });
     assert.deepEqual([without.visibility, without.repo], ["private", "acme/secret"]);
   });
 
   it("ignores the user's config injected through GIT_CONFIG_* variables", () => {
-    const injected = { ...env, GIT_CONFIG_COUNT: "1", GIT_CONFIG_KEY_0: `url.${OPEN}.pushInsteadOf`, GIT_CONFIG_VALUE_0: SECRET };
-    const r = directoryVisibility(secretOnly, { runGit, runUserGit: userGitRunner(injected), runGh: fakeGh(split).runGh });
+    const injected = {
+      ...env,
+      GIT_CONFIG_COUNT: "1",
+      GIT_CONFIG_KEY_0: `url.${OPEN}.pushInsteadOf`,
+      GIT_CONFIG_VALUE_0: SECRET,
+    };
+    const r = directoryVisibility(secretOnly, {
+      runGit,
+      runUserGit: userGitRunner(injected),
+      runGh: fakeGh(split).runGh,
+    });
     assert.deepEqual([r.visibility, r.repo], ["private", "acme/secret"]);
   });
 
   it("is public when the user's insteadOf rewrites a private fetch URL to a public one", () => {
     const gh = { "acme/secret2": "private", "acme/secret": "public", "acme/open": "private" };
-    const r = directoryVisibility(globalFetchRewrite, { runGit, runUserGit, runGh: fakeGh(gh).runGh });
+    const r = directoryVisibility(globalFetchRewrite, {
+      runGit,
+      runUserGit,
+      runGh: fakeGh(gh).runGh,
+    });
     assert.deepEqual([r.visibility, r.repo], ["public", "acme/secret"]);
-    const without = directoryVisibility(globalFetchRewrite, { runGit, runUserGit: noUserConfig, runGh: fakeGh(gh).runGh });
+    const without = directoryVisibility(globalFetchRewrite, {
+      runGit,
+      runUserGit: noUserConfig,
+      runGh: fakeGh(gh).runGh,
+    });
     assert.deepEqual([without.visibility, without.repo], ["private", "acme/secret2"]);
   });
 
   it("is public when a branch's pushRemote is a public URL rather than a remote name", () => {
-    const r = directoryVisibility(pushRemoteUrl, { runGit, runUserGit: noUserConfig, runGh: fakeGh(split).runGh });
+    const r = directoryVisibility(pushRemoteUrl, {
+      runGit,
+      runUserGit: noUserConfig,
+      runGh: fakeGh(split).runGh,
+    });
     assert.deepEqual([r.visibility, r.repo], ["public", "acme/open"]);
   });
 
   it("reads a branch remote URL in a repository with no remote, rather than local", () => {
-    const r = directoryVisibility(pointersOnly, { runGit, runUserGit: noUserConfig, runGh: fakeGh(split).runGh });
+    const r = directoryVisibility(pointersOnly, {
+      runGit,
+      runUserGit: noUserConfig,
+      runGh: fakeGh(split).runGh,
+    });
     assert.deepEqual([r.visibility, r.repo], ["public", "acme/open"]);
   });
 
@@ -322,14 +431,21 @@ describe("the user's config and branch pointers", () => {
     const STAGING = "https://github.com/acme/staging";
     const gh = { ...split, "acme/staging": "private" };
     const pushDefaultHome = path.join(base, "push-default-home");
-    const runPushDefaultGit = userGitRunner({ ...inherited, HOME: pushDefaultHome, XDG_CONFIG_HOME: path.join(pushDefaultHome, ".config") });
+    const runPushDefaultGit = userGitRunner({
+      ...inherited,
+      HOME: pushDefaultHome,
+      XDG_CONFIG_HOME: path.join(pushDefaultHome, ".config"),
+    });
     const pushRewritten = path.join(base, "pointer-push-rewritten");
     const pushPlain = path.join(base, "pointer-push-plain");
     const fetchRewritten = path.join(base, "pointer-fetch-rewritten");
 
     before(() => {
       mkdirSync(pushDefaultHome);
-      writeFileSync(path.join(pushDefaultHome, ".gitconfig"), `[remote]\n\tpushDefault = ${OPEN}\n`);
+      writeFileSync(
+        path.join(pushDefaultHome, ".gitconfig"),
+        `[remote]\n\tpushDefault = ${OPEN}\n`,
+      );
       for (const dir of [pushRewritten, pushPlain, fetchRewritten]) {
         repo(dir, [["origin", SECRET]]);
         git(dir, "config", "branch.main.pushRemote", STAGING);
@@ -340,28 +456,52 @@ describe("the user's config and branch pointers", () => {
     });
 
     it("is public when the user's global remote.pushDefault is a public URL", () => {
-      const r = directoryVisibility(secretOnly, { runGit, runUserGit: runPushDefaultGit, runGh: fakeGh(gh).runGh });
+      const r = directoryVisibility(secretOnly, {
+        runGit,
+        runUserGit: runPushDefaultGit,
+        runGh: fakeGh(gh).runGh,
+      });
       assert.deepEqual([r.visibility, r.repo], ["public", "acme/open"]);
-      const without = directoryVisibility(secretOnly, { runGit, runUserGit: noUserConfig, runGh: fakeGh(gh).runGh });
+      const without = directoryVisibility(secretOnly, {
+        runGit,
+        runUserGit: noUserConfig,
+        runGh: fakeGh(gh).runGh,
+      });
       assert.deepEqual([without.visibility, without.repo], ["private", "acme/secret"]);
     });
 
     it("is public when pushInsteadOf rewrites a private pushRemote URL to a public one", () => {
-      const r = directoryVisibility(pushRewritten, { runGit, runUserGit: noUserConfig, runGh: fakeGh(gh).runGh });
+      const r = directoryVisibility(pushRewritten, {
+        runGit,
+        runUserGit: noUserConfig,
+        runGh: fakeGh(gh).runGh,
+      });
       assert.deepEqual([r.visibility, r.repo], ["public", "acme/open"]);
-      const without = directoryVisibility(pushPlain, { runGit, runUserGit: noUserConfig, runGh: fakeGh(gh).runGh });
+      const without = directoryVisibility(pushPlain, {
+        runGit,
+        runUserGit: noUserConfig,
+        runGh: fakeGh(gh).runGh,
+      });
       assert.deepEqual([without.visibility, without.repo], ["private", "acme/secret"]);
     });
 
     it("takes the longest insteadOf prefix for a pointer URL, as git does", () => {
-      const r = directoryVisibility(fetchRewritten, { runGit, runUserGit: noUserConfig, runGh: fakeGh(gh).runGh });
+      const r = directoryVisibility(fetchRewritten, {
+        runGit,
+        runUserGit: noUserConfig,
+        runGh: fakeGh(gh).runGh,
+      });
       assert.deepEqual([r.visibility, r.repo], ["private", "acme/secret"]);
     });
   });
 
   it("keeps a branch remote of '.' and a pushDefault naming a remote out of the URL set", () => {
     for (const dir of [localTracking, namedPushDefault]) {
-      const r = directoryVisibility(dir, { runGit, runUserGit: noUserConfig, runGh: fakeGh(split).runGh });
+      const r = directoryVisibility(dir, {
+        runGit,
+        runUserGit: noUserConfig,
+        runGh: fakeGh(split).runGh,
+      });
       assert.deepEqual([r.visibility, r.repo], ["private", "acme/secret"], dir);
     }
   });
@@ -370,7 +510,11 @@ describe("the user's config and branch pointers", () => {
 describe("githubVisibility", () => {
   it("refuses a name that is not a plain GitHub name before calling gh", () => {
     const gh = fakeGh("private");
-    for (const [owner, repo] of [["..", "x"], ["acme", "a b"], ["acme", "--jq=."]]) {
+    for (const [owner, repo] of [
+      ["..", "x"],
+      ["acme", "a b"],
+      ["acme", "--jq=."],
+    ]) {
       assert.equal(githubVisibility(owner, repo, { runGh: gh.runGh }).visibility, "unknown");
     }
     assert.deepEqual(gh.calls, []);
@@ -393,11 +537,7 @@ describe("CLI", () => {
   });
 
   it("exits 2 on usage errors, printing nothing", () => {
-    for (const argv of [
-      [],
-      ["a", "b"],
-      ["--nope"],
-    ]) {
+    for (const argv of [[], ["a", "b"], ["--nope"]]) {
       const io = capture();
       assert.equal(main(argv, { ...io, runGh: fakeGh("public").runGh }), 2, argv.join(" "));
       assert.equal(io.out, "");
@@ -405,7 +545,11 @@ describe("CLI", () => {
   });
 
   it("runs as a script", () => {
-    const r = spawnSync(process.execPath, [path.join(import.meta.dirname, "repo-visibility.mjs"), loose], { env, encoding: "utf8" });
+    const r = spawnSync(
+      process.execPath,
+      [path.join(import.meta.dirname, "repo-visibility.mjs"), loose],
+      { env, encoding: "utf8" },
+    );
     assert.equal(r.status, 0, r.stderr);
     assert.equal(JSON.parse(r.stdout).visibility, "local");
   });

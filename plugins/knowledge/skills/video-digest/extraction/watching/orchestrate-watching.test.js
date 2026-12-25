@@ -245,9 +245,7 @@ describe("orchestrateWatching", () => {
           realDeduplicateFrames(inputs, options, { hashImage: hashImageFile, ...deps }),
         hashImageFile,
         createContactSheet: vi.fn(async () => null),
-        extractAnchorFrames: vi.fn(async () =>
-          [5, 15].map((t) => frameAt(`anchor_${t}.png`, t)),
-        ),
+        extractAnchorFrames: vi.fn(async () => [5, 15].map((t) => frameAt(`anchor_${t}.png`, t))),
       },
     });
 
@@ -267,16 +265,19 @@ describe("orchestrateWatching", () => {
   it.each([
     { sheets: 7, highVolume: false },
     { sheets: 8, highVolume: true },
-  ])("reports highVolume=$highVolume for $sheets contact sheets", async ({ sheets, highVolume }) => {
-    const frameCount = sheets * 16;
-    const state = await runWatching({
-      scenes: Array.from({ length: frameCount }, (_, i) => frameAt(`scene_${i}.png`, i * 20)),
-      durationSec: 3600,
-      input: { maxFrameGapSec: 3600 },
-      deps: { extractAnchorFrames: vi.fn(async () => []) },
-    });
+  ])(
+    "reports highVolume=$highVolume for $sheets contact sheets",
+    async ({ sheets, highVolume }) => {
+      const frameCount = sheets * 16;
+      const state = await runWatching({
+        scenes: Array.from({ length: frameCount }, (_, i) => frameAt(`scene_${i}.png`, i * 20)),
+        durationSec: 3600,
+        input: { maxFrameGapSec: 3600 },
+        deps: { extractAnchorFrames: vi.fn(async () => []) },
+      });
 
-    expect(state.contactSheets).toHaveLength(sheets);
-    expect(state.highVolume).toBe(highVolume);
-  });
+      expect(state.contactSheets).toHaveLength(sheets);
+      expect(state.highVolume).toBe(highVolume);
+    },
+  );
 });

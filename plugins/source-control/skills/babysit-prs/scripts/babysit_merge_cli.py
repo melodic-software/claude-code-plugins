@@ -54,9 +54,9 @@ def _resolve_unattended_cli(
         if login.casefold().endswith("[bot]")
     )
     shared = (
-        bm.postmerge.read_shared(args.postmerge_result)
-        if args.postmerge_result is not None
-        else None
+        None
+        if args.postmerge_result is None
+        else bm.postmerge.read_shared(args.postmerge_result)
     )
     try:
         with read_deadline(deadline):
@@ -107,7 +107,7 @@ def _check_plain_merge_identity(
     refuse: Callable[..., int],
 ) -> int | None:
     bm = _bm()
-    identity = unattended.agent_identity if unattended is not None else None
+    identity = None if unattended is None else unattended.agent_identity
     if not (args.merge and not args.unattended and identity):
         return None
     try:

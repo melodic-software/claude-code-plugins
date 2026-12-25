@@ -1,5 +1,15 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -7,7 +17,11 @@ import { pathToFileURL } from "node:url";
 
 export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
 export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
-export const contractFiles = (manifest) => manifest.split("\n").map((line) => line.trim()).filter(Boolean);
+export const contractFiles = (manifest) =>
+  manifest
+    .split("\n")
+    .map((line) => line.trim())
+    .filter(Boolean);
 
 export function loadContract(root) {
   const dir = mkdtempSync(join(tmpdir(), "eval-handoff-contract-"));
@@ -29,8 +43,15 @@ const ATTEMPTS = 3;
 const PIN = /^[0-9a-f]{40}$/;
 let mainTip;
 
-const LOCAL = new Set(execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" }).split("\n").filter(Boolean));
-const ENV = { ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !LOCAL.has(name))), GIT_TERMINAL_PROMPT: "0" };
+const LOCAL = new Set(
+  execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" })
+    .split("\n")
+    .filter(Boolean),
+);
+const ENV = {
+  ...Object.fromEntries(Object.entries(process.env).filter(([name]) => !LOCAL.has(name))),
+  GIT_TERMINAL_PROMPT: "0",
+};
 
 const git = (dir, ...args) =>
   execFileSync("git", ["-C", dir, ...args], {
@@ -47,7 +68,8 @@ function retried(what, run) {
     try {
       return run();
     } catch (error) {
-      if (attempt === ATTEMPTS) throw new Error(`${what} failed: ${String(error.stderr || error.message).trim()}`);
+      if (attempt === ATTEMPTS)
+        throw new Error(`${what} failed: ${String(error.stderr || error.message).trim()}`);
       pause(2000 * attempt);
     }
   }
@@ -55,9 +77,14 @@ function retried(what, run) {
 
 function commitOf(ref) {
   if (PIN.test(ref)) return ref;
-  if (ref !== "main") throw new Error(`ci-workflows ref is neither main nor a full commit sha: ${ref}`);
+  if (ref !== "main")
+    throw new Error(`ci-workflows ref is neither main nor a full commit sha: ${ref}`);
   mainTip ??= retried("git ls-remote of ci-workflows main", () => {
-    const sha = execFileSync("git", ["ls-remote", REMOTE, "refs/heads/main"], { encoding: "utf8", env: ENV, stdio: ["ignore", "pipe", "pipe"] }).split("\t")[0];
+    const sha = execFileSync("git", ["ls-remote", REMOTE, "refs/heads/main"], {
+      encoding: "utf8",
+      env: ENV,
+      stdio: ["ignore", "pipe", "pipe"],
+    }).split("\t")[0];
     if (!PIN.test(sha)) throw new Error(`no main tip in: ${sha}`);
     return sha;
   });
@@ -76,7 +103,9 @@ function pinned(pin) {
   const work = mkdtempSync(join(CACHE, `${pin}-`));
   try {
     git(work, "init", "-q");
-    retried(`git fetch of ci-workflows ${pin}`, () => git(work, "fetch", "-q", "--depth", "1", "--no-tags", REMOTE, pin));
+    retried(`git fetch of ci-workflows ${pin}`, () =>
+      git(work, "fetch", "-q", "--depth", "1", "--no-tags", REMOTE, pin),
+    );
     writeFileSync(join(work, "ready"), "");
     try {
       renameSync(work, dir);

@@ -29,10 +29,10 @@ fi
 
 GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" "$TMP/missing.sh" >/dev/null 2>&1
 rc=$?
-if [[ "$rc" -ne 0 ]]; then
-  ok "fails when pin file is missing"
-else
+if [[ "$rc" -eq 0 ]]; then
   bad "fails when pin file is missing" "rc=$rc"
+else
+  ok "fails when pin file is missing"
 fi
 
 test_harness::report

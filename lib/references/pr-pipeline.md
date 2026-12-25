@@ -8,7 +8,7 @@ Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `con
 - **Config:** [`automation.json`](../../automation.json) (runners, stages, routing, CONWIP `10/25`, OTel)
 - **Glossary:** [`automation-glossary.md`](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md)
 - **`ci-workflows` modules:** [`capabilities`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/capabilities) and [`shared`](https://github.com/melodic-software/ci-workflows/tree/main/packages/automation-core/src/shared) ([capability map](https://github.com/melodic-software/ci-workflows/blob/main/docs/automation-capability-map.md))
-- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml), [`pr-pipeline.schema.json`](../../docs/conventions/pr-pipeline/pr-pipeline.schema.json)
+- **Local (until Slice 4i):** [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml), [`pr-pipeline.schema.json`](../../schemas/pr-pipeline/pr-pipeline.schema.json)
 
 ## Lanes
 
@@ -38,7 +38,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Stages
 
-[`automation.json`](../../automation.json) (`stages`); [`pr-pipeline.schema.json`](../../docs/conventions/pr-pipeline/pr-pipeline.schema.json).
+[`automation.json`](../../automation.json) (`stages`); [`pr-pipeline.schema.json`](../../schemas/pr-pipeline/pr-pipeline.schema.json).
 
 ### Activities
 
@@ -46,7 +46,7 @@ Retained anchors (pre-Slice-4e narrative lives in git history):
 
 ### Limits
 
-[`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml).
+[`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml).
 
 ### Models
 
@@ -97,10 +97,6 @@ OIDC broker (`azure-iac`; `ci-workflows` `.github/actions/request-lane-token`).
 
 [`automation.json`](../../automation.json) (`workAdmission`); `ci-workflows` `admit-work-items.yml`.
 
-### Attended work
-
-[loop-lane](../../docs/contracts/loop-lane/README.md).
-
 ### Patch rules
 
 Retired with `resolve-config`; active grant checks live in [`automation.json`](../../automation.json).
@@ -111,8 +107,8 @@ GitHub merge queue; `.github/workflows/on-pull-request-merge.yml` (`stages.merge
 
 ### Red main
 
-- **Shared default-branch `push` recovery:** `.github/workflows/on-red-main-recovery.yml`, which the `standards` sync delivers from `components/red-main-recovery/on-red-main-recovery-canary.yml`. It invokes `melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main` with the broker grants in `automation.json` (`capabilities.recover-red-main`) for `PR Require Checks` `push` runs on `main` (and `workflow_dispatch`): culprit attribution, demotion clearance, `post-merge: reverted` labeling, and signed auto-revert pull requests.
-- **Active repo-specific plugin demotion boundary:** `.github/workflows/file-demotion-issues.yml` and `.github/scripts/post-merge-demotion-alert/` remain the active red-`main` workflow and stay repo-local while live `babysit-prs` contract suites (`scripts/post-merge-demotion-alert.test.sh`, `.github/scripts/post-merge-demotion-alert/workflow.test.mjs`, `resolve-automation-grant.test.mjs`, and `plugins/source-control/skills/babysit-prs/scripts/tests/`) depend on them. They cover `Post Merge Detect Silent Revert` (`push`), scheduled/dispatched `PR Require Checks` (non-`push`, so no trigger overlap with `on-red-main-recovery.yml`), `babysit_postmerge.py` suite quarantine judging, `lift-content v1` blocks, `merge-path` PR labeling, and 4-hour `close-cleared` reconciliation.
+- **Recovery:** `.github/workflows/on-red-main-recovery.yml` calls `recover-red-main.yml` in `melodic-software/ci-workflows`. That is the only automation that names a culprit and opens a revert pull request. It is a managed file from `melodic-software/standards`. It acts on completed scheduled runs of `PR Require Checks` on `main`, and on `workflow_dispatch`. It would also act on `push` runs, but `pr-require-checks.yml` has no `push` trigger.
+- **Demotion records:** `.github/workflows/file-demotion-issues.yml` and `.github/scripts/post-merge-demotion-alert/` stay in this repository because `babysit-prs` and `work-items` read their records. They react to the same scheduled runs, to dispatched ones, and to `Post Merge Detect Silent Revert`. They judge quarantined suites, file and close demotion records, file fix issues, and add `post-merge: reverted` to each merged pull request that a push to `main` reverts. They revert nothing.
 
 ### Review-lane holds
 
@@ -144,7 +140,7 @@ Retired in Slice 4b-1; pin/relock checks remain in `pr-require-checks.yml`.
 
 ### Changing this config
 
-Edit [`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../docs/conventions/pr-pipeline.yaml) retires in Slice 4i.
+Edit [`automation.json`](../../automation.json); [`pr-pipeline.yaml`](../../config/pr-pipeline.yaml) retires in Slice 4i.
 
 ### Concurrency
 
@@ -176,7 +172,7 @@ GitHub merge queue, `ci-status`, and `on-pull-request-merge.yml` / `merge-pull-r
 
 ## Named readers
 
-- `docs/plugin-philosophy.md`, `docs/conventions/source-control.md`, `lib/references/lifecycle-map.md`
-- `lib/references/execution-target.md`, `docs/contracts/enforcement-ladder/README.md` and `lib/references/loop-lane/*`
-- `.github/lane-funding.schema.json`, `.github/scripts/post-merge-demotion-alert/report.mjs`, `.github/scripts/pr-merge/merge-holds.test.mjs`
+- `docs/plugin-philosophy.md`, `config/source-control.md`, `lib/references/lifecycle-map.md`
+- `lib/references/execution-target.md`, `lib/references/enforcement-ladder.md` and `lib/references/loop-lane/*`
+- `.github/lane-funding.schema.json`, `.github/scripts/pr-merge/merge-holds.test.mjs`
 - `plugins/autonomy/reference/guardrails/work-classes.md`, `plugins/source-control/skills/pull-request/reference/{create,create-body-and-gate,merge}.md`, `plugins/work-items/skills/triage/context/sweep.md`

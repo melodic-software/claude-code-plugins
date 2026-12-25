@@ -26,22 +26,42 @@ export function trustedRun(run, path = "") {
   return (
     Boolean(path) &&
     run?.path === path &&
-    (run.event === "schedule" || (run.event === "workflow_dispatch" && !WAKE_TITLE.test(String(run.display_title ?? "")))) &&
+    (run.event === "schedule" ||
+      (run.event === "workflow_dispatch" && !WAKE_TITLE.test(String(run.display_title ?? "")))) &&
     run.head_branch === "main"
   );
 }
 
-const API_BUDGET_LIB = fileURLToPath(new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url));
+const API_BUDGET_LIB = fileURLToPath(
+  new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url),
+);
 
 export function countedGh(args, { token, env = process.env, stdout = "ignore", timeout } = {}) {
-  execFileSync("bash", ["-c", '. "$0" 2>/dev/null && api_budget_wrap_gh "${API_BUDGET_TOKEN:-}"; gh "$@"', API_BUDGET_LIB, ...args], {
-    env: { ...env, GH_TOKEN: token },
-    stdio: ["ignore", stdout, "inherit"],
-    ...(timeout !== undefined && { timeout, killSignal: "SIGKILL" }),
-  });
+  execFileSync(
+    "bash",
+    [
+      "-c",
+      '. "$0" 2>/dev/null && api_budget_wrap_gh "${API_BUDGET_TOKEN:-}"; gh "$@"',
+      API_BUDGET_LIB,
+      ...args,
+    ],
+    {
+      env: { ...env, GH_TOKEN: token },
+      stdio: ["ignore", stdout, "inherit"],
+      ...(timeout !== undefined && { timeout, killSignal: "SIGKILL" }),
+    },
+  );
 }
 
-export function ghDownload({ repo, token, dir, name = CURSOR_ARTIFACT, file = "cursor.json", env, shared }) {
+export function ghDownload({
+  repo,
+  token,
+  dir,
+  name = CURSOR_ARTIFACT,
+  file = "cursor.json",
+  env,
+  shared,
+}) {
   const targets = new Map();
   const byId = ghDownloadArtifact({ repo, token, dir, name, file, env });
   return (runId, other = file) => {
@@ -51,7 +71,10 @@ export function ghDownload({ repo, token, dir, name = CURSOR_ARTIFACT, file = "c
     }
     if (!targets.has(String(runId))) {
       const target = mkdtempSync(join(dir, `${name}-`));
-      countedGh(["run", "download", String(runId), "-R", repo, "-n", name, "-D", target], { token, env });
+      countedGh(["run", "download", String(runId), "-R", repo, "-n", name, "-D", target], {
+        token,
+        env,
+      });
       targets.set(String(runId), target);
     }
     return readFileSync(join(targets.get(String(runId)), other), "utf8");
@@ -66,11 +89,19 @@ function listedArtifactId({ repo, runId, name, shared }) {
   } catch {
     return undefined;
   }
-  const all = isObject(saved) ? saved[`/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`] : undefined;
-  if (!Array.isArray(all?.artifacts) || !Number.isInteger(all.total_count) || all.total_count > all.artifacts.length) {
+  const all = isObject(saved)
+    ? saved[`/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`]
+    : undefined;
+  if (
+    !Array.isArray(all?.artifacts) ||
+    !Number.isInteger(all.total_count) ||
+    all.total_count > all.artifacts.length
+  ) {
     return undefined;
   }
-  const ids = all.artifacts.filter((a) => a?.name === name && Object.is(a.expired, false) && Number.isSafeInteger(a.id)).map((a) => a.id);
+  const ids = all.artifacts
+    .filter((a) => a?.name === name && Object.is(a.expired, false) && Number.isSafeInteger(a.id))
+    .map((a) => a.id);
   return ids.length > 0 ? Math.max(...ids) : undefined;
 }
 
@@ -82,7 +113,12 @@ export function ghDownloadArtifact({ repo, token, dir, name, file, env, timeout 
       const archive = join(mkdtempSync(join(dir, `${name}-`)), "artifact.zip");
       const fd = openSync(archive, "w");
       try {
-        countedGh(["api", `repos/${repo}/actions/artifacts/${key}/zip`], { token, env, stdout: fd, timeout });
+        countedGh(["api", `repos/${repo}/actions/artifacts/${key}/zip`], {
+          token,
+          env,
+          stdout: fd,
+          timeout,
+        });
       } finally {
         closeSync(fd);
       }
@@ -90,11 +126,17 @@ export function ghDownloadArtifact({ repo, token, dir, name, file, env, timeout 
     }
     try {
       const out = join(dirname(archives.get(key)), "extracted");
-      execFileSync("unzip", ["-q", "-o", "-d", out, archives.get(key), other], { stdio: ["ignore", "ignore", "pipe"], ...(timeout !== undefined && { timeout, killSignal: "SIGKILL" }) });
+      execFileSync("unzip", ["-q", "-o", "-d", out, archives.get(key), other], {
+        stdio: ["ignore", "ignore", "pipe"],
+        ...(timeout !== undefined && { timeout, killSignal: "SIGKILL" }),
+      });
       return readFileSync(join(out, other), "utf8");
     } catch (error) {
       if (error?.status === 11) {
-        throw Object.assign(new Error(`ENOENT: no such file or directory, open '${other}' (artifact ${key})`), { code: "ENOENT", syscall: "open", path: other });
+        throw Object.assign(
+          new Error(`ENOENT: no such file or directory, open '${other}' (artifact ${key})`),
+          { code: "ENOENT", syscall: "open", path: other },
+        );
       }
       throw error;
     }
@@ -128,7 +170,11 @@ export function sharedReads(actions, path) {
 
 async function artifactsNamed({ repo, actions, runId, name }) {
   const all = await actions("GET", `/repos/${repo}/actions/runs/${runId}/artifacts?per_page=100`);
-  if (Array.isArray(all?.artifacts) && Number.isInteger(all.total_count) && all.total_count <= all.artifacts.length) {
+  if (
+    Array.isArray(all?.artifacts) &&
+    Number.isInteger(all.total_count) &&
+    all.total_count <= all.artifacts.length
+  ) {
     return all.artifacts.filter((a) => a?.name === name);
   }
   const found = await actions("GET", `/repos/${repo}/actions/runs/${runId}/artifacts?name=${name}`);
@@ -142,7 +188,9 @@ export async function newestTrustedRun(options) {
 }
 
 async function newestLiveArtifactForRun({ repo, actions, run, name, accept }) {
-  const live = (await artifactsNamed({ repo, actions, runId: run.id, name })).filter((a) => Object.is(a?.expired, false));
+  const live = (await artifactsNamed({ repo, actions, runId: run.id, name })).filter((a) =>
+    Object.is(a?.expired, false),
+  );
   if (live.length === 0 || !(await accept(run))) {
     return undefined;
   }
@@ -165,7 +213,16 @@ async function* workflowRuns({ repo, actions, file, only }) {
   }
 }
 
-export async function newestTrustedArtifact({ repo, runId, actions, name, accept = async () => true, workflow = "", trusted = (run) => trustedRun(run, workflow), event }) {
+export async function newestTrustedArtifact({
+  repo,
+  runId,
+  actions,
+  name,
+  accept = async () => true,
+  workflow = "",
+  trusted = (run) => trustedRun(run, workflow),
+  event,
+}) {
   if (!workflow) return undefined;
   const file = workflow.slice(workflow.lastIndexOf("/") + 1);
   const only = event === undefined ? "" : `&event=${event}`;
@@ -181,7 +238,13 @@ export async function newestTrustedArtifact({ repo, runId, actions, name, accept
 }
 
 export async function readCursor({ repo, runId, actions, download, shared, workflow = "" }) {
-  const id = await newestTrustedRun({ repo, runId, actions: sharedReads(actions, shared), name: CURSOR_ARTIFACT, workflow });
+  const id = await newestTrustedRun({
+    repo,
+    runId,
+    actions: sharedReads(actions, shared),
+    name: CURSOR_ARTIFACT,
+    workflow,
+  });
   if (id === undefined) {
     return undefined;
   }
@@ -205,7 +268,12 @@ export async function main({ env = process.env, actions, download } = {}) {
       throw new Error("candidates.json is not a list of PRs");
     }
     actions ??= createGitHub({ token: env.ACTIONS_TOKEN, apiUrl: env.GITHUB_API_URL || undefined });
-    download ??= ghDownload({ repo, token: env.ACTIONS_TOKEN, dir: env.RUNNER_TEMP, shared: env.PR_MERGE_READS_PATH });
+    download ??= ghDownload({
+      repo,
+      token: env.ACTIONS_TOKEN,
+      dir: env.RUNNER_TEMP,
+      shared: env.PR_MERGE_READS_PATH,
+    });
     const cursor = await readCursor({
       repo,
       runId: String(env.GITHUB_RUN_ID),
@@ -215,8 +283,8 @@ export async function main({ env = process.env, actions, download } = {}) {
       workflow: env.CARRY_WORKFLOW_PATH ?? "",
     });
     const deferred = cursor?.deferred;
-    const ordered = rotate(candidates, deferred === undefined ? cursor?.last : deferred - 1).map((c) =>
-      c.number === deferred ? { ...c, deferred: true } : c,
+    const ordered = rotate(candidates, deferred === undefined ? cursor?.last : deferred - 1).map(
+      (c) => (c.number === deferred ? { ...c, deferred: true } : c),
     );
     writeAtomic(path, JSON.stringify(ordered));
     const first = ordered[0]?.number;
@@ -227,7 +295,9 @@ export async function main({ env = process.env, actions, download } = {}) {
             `this run starts at ${first === undefined ? "no candidate" : `#${first}`}`,
     );
   } catch (error) {
-    console.log(`::warning title=rotation::${escapeCommand(error?.message ?? error)}; the gate runs in listing order`);
+    console.log(
+      `::warning title=rotation::${escapeCommand(error?.message ?? error)}; the gate runs in listing order`,
+    );
   }
   return 0;
 }

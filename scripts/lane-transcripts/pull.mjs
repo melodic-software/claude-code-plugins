@@ -86,7 +86,7 @@ export const TRANSCRIPT_CALLERS = {
   "ci-workflows/review-pull-request.yml": ["on-pull-request-review.yml"],
   "ci-workflows/run-mutation-tests.yml": ["on-mutation-tests.yml"],
   "ci-workflows/scan-architecture.yml": ["on-scan-architecture.yml"],
-  "ci-workflows/simplify-code.yml": ["on-command-label.yml", "on-simplify-code.yml"],
+  "ci-workflows/simplify-code.yml": ["on-simplify-code.yml"],
   "ci-workflows/tidy-code.yml": ["on-tidy-code.yml"],
   "ci-workflows/triage-work-item.yml": ["on-issue-triage.yml"],
   "ci-workflows/unblock-pull-request.yml": ["on-pull-request-unblock.yml"],

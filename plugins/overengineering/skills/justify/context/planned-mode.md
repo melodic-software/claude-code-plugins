@@ -20,7 +20,7 @@ Read those standards where they live rather than from memory. Resolve the standa
 repository's own (`docs/standards/README.md`, unless `docs/conventions/standards.yaml` sets `standards_dir`),
 over the org layer's when `docs/conventions/source-control.yaml` names a `standards_repository`
 (that repository's index on its `main`, read as the "Org layer" section of the standards contract,
-`docs/contracts/standards/README.md` in the marketplace repository, says). Read two entries: `simpler-code`, section "Named failure modes to avoid" (speculative generality, YAGNI), and
+`lib/references/standards.md` in the marketplace repository, says). Read two entries: `simpler-code`, section "Named failure modes to avoid" (speculative generality, YAGNI), and
 `reference-dont-duplicate`, section "Consolidation doctrine: key tests" (T3 to T5). With neither
 entry, say so, and treat an abstraction as `needed` only when its second consumer is stated and its
 shape is namable and stable.

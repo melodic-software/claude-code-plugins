@@ -79,9 +79,7 @@ export function readJsonFile<T>(filePath: string): T | null {
 }
 
 export function readLegOptions(runnerTemp: string | undefined): EvalLegOptions | null {
-  return runnerTemp
-    ? readJsonFile<EvalLegOptions>(path.join(runnerTemp, OPTIONS_FILE_NAME))
-    : null;
+  return runnerTemp ? readJsonFile<EvalLegOptions>(path.join(runnerTemp, OPTIONS_FILE_NAME)) : null;
 }
 
 export interface TrustedActorsDoc {

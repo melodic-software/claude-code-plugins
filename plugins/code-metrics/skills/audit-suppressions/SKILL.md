@@ -110,7 +110,7 @@ another skill can run it. Bare invocation and `--json` write no findings file.
   its rule ids, and the missing part); `Location` is the repo-relative `file:line`. `Tier`
   (`IMPORTANT`), `Confidence` (`high`) and the fact that neither rule is auto-applicable come from
   the two rules' rows in the detector-findings convention
-  (<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/contracts/detector-findings/README.md>,
+  (<https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/lib/references/detector-findings.md>,
   "The severity crosswalk"), never from the finding. The `Action` names where this tool keeps its
   reason, and asks for a rule id only where the tool can name one and the line names none.
 - **Coverage.** `## Surfaces` names the scope and how many suppressions were examined, and counts

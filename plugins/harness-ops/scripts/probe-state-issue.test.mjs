@@ -4,6 +4,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+
 import { tempDir } from "#lib/test-tmp.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -15,8 +16,10 @@ function repo({ team, personal } = {}) {
   const dir = tempDir("probe-state-issue-");
   spawnSync("git", ["-C", dir, "init", "-q"]);
   mkdirSync(path.join(dir, "docs", "conventions"), { recursive: true });
-  if (team !== undefined) writeFileSync(path.join(dir, "docs", "conventions", "harness-ops.yaml"), team);
-  if (personal !== undefined) writeFileSync(path.join(dir, "docs", "conventions", "harness-ops.local.yaml"), personal);
+  if (team !== undefined)
+    writeFileSync(path.join(dir, "docs", "conventions", "harness-ops.yaml"), team);
+  if (personal !== undefined)
+    writeFileSync(path.join(dir, "docs", "conventions", "harness-ops.local.yaml"), personal);
   return dir;
 }
 
@@ -37,13 +40,24 @@ test("an empty option or an unrendered placeholder is unset", () => {
 });
 
 test("the option sets it when no repository file does", () => {
-  assert.deepEqual(run(repo(), "--user-value", "acme/widgets#7"), { probe_state_issue: "acme/widgets#7", layer: "userConfig", errors: [] });
+  assert.deepEqual(run(repo(), "--user-value", "acme/widgets#7"), {
+    probe_state_issue: "acme/widgets#7",
+    layer: "userConfig",
+    errors: [],
+  });
 });
 
 test("the team file beats the option, and the personal file beats the team file", () => {
   const team = repo({ team: "probe_state_issue: acme/team#1\n" });
-  assert.deepEqual(run(team, "--user-value", "acme/widgets#7"), { probe_state_issue: "acme/team#1", layer: "team", errors: [] });
-  const personal = repo({ team: "probe_state_issue: acme/team#1\n", personal: "probe_state_issue: me/mine#2\n" });
+  assert.deepEqual(run(team, "--user-value", "acme/widgets#7"), {
+    probe_state_issue: "acme/team#1",
+    layer: "team",
+    errors: [],
+  });
+  const personal = repo({
+    team: "probe_state_issue: acme/team#1\n",
+    personal: "probe_state_issue: me/mine#2\n",
+  });
   const out = run(personal);
   assert.equal(out.probe_state_issue, "me/mine#2");
   assert.equal(out.layer, "local");

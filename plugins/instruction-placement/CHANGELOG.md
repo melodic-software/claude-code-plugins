@@ -3,6 +3,41 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.6] - 2026-12-25
+
+### Changed
+
+- The larger awk programs inside the detector, the quote check and the rule-glob check are now files of their own beside each script. The git hooks install the two that they need. Output and exit codes are unchanged, except that the detector, the index and the glob check stop with exit code 2 when an incomplete copy lacks `rule-paths.awk`.
+
+- Shared shell scripts lose the comments that turned ShellCheck rule SC2016 off. Their behavior is the same.
+
+- The git-hook check library is the exact copy of the standards one (`standards-check-lib.sh` and `missing-tool.sh`). `check-lib.sh` only adds `SKIP_PLUGIN_GIT_HOOKS`, which `--resolve` runs and `CHECKS_NO_BYPASS=1` ignore. An installed hook copy reports `stale` until it is refreshed.
+- A push to a remote without a default branch checks the whole branch instead of skipping it with a notice.
+- The message for a missing tool says that bypassing the hook is not a fix.
+
+- Updated `scripts/detect.sh` usage text to cite `docs/contracts/candidate-handoff/README.md` after removing the unused adopter stub.
+
+- Refresh synced copies and script references after moving 7 runtime reference docs from `docs/contracts/` to `lib/references/`.
+
+- Simplified the section detection and quote check scripts; their output is the same.
+
+- Updated reference links from `docs/contracts/{check-placement,config-cascade}/` to `lib/references/`.
+
+- The git-hook check library reads pre-push input with CRLF line ends. The notice that a commit is not in this clone no longer appears for one that is.
+
+- Leave markers and hints above the first heading out of the first section.
+
+- The mechanics records quote the current Claude Code docs wording, so `quote-check.sh` reads all 34 `verified` again.
+
+- The shared hook files are copied from the current standards commit. They only restructure the code, so behavior stays the same.
+
+### Fixed
+
+- Git hook setup recognizes an unedited hook copy as stale, not as locally modified, when an entry with more than eight support files gains files that are already installed. The upgrade then goes on without `--force`.
+
+- The git hooks judge the changed lines of a file whose git attributes name a `textconv` diff driver by their real line numbers. Before, a finding on such a line could pass unseen.
+- The check library keeps its two awk programs in `changed-ranges.awk` and `nul-blob-paths.awk` beside it, and a hook with a missing or empty part stops, names the folder and states a repair that also fits an installed plugin. An installed hook copy reports `stale` until it is refreshed.
+
 ## [4.0.5] - 2026-12-24
 
 ### Changed

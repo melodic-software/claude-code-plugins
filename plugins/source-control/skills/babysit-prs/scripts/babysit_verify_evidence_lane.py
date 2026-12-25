@@ -167,7 +167,7 @@ def _when(value: Any) -> datetime | None:
         when = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
     except ValueError:
         return None
-    return when if when.tzinfo is not None else None
+    return None if when.tzinfo is None else when
 
 
 UNMOVED_PROBES = ("unattributed", "reruns")

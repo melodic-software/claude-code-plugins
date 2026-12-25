@@ -1,14 +1,28 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { accessSync, constants, mkdtempSync, readFileSync, realpathSync, rmSync, statSync } from "node:fs";
+import {
+  accessSync,
+  constants,
+  mkdtempSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, resolve as resolvePath, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
+
 import { resolve } from "./lib/config-cascade.mjs";
 import { conventionHome, sayErrors } from "./lib/convention-settings.mjs";
-import { managedSettingsFiles, OptionsError, readOperatorOptions, resolveInstall } from "./lib/plugin-options.mjs";
+import {
+  managedSettingsFiles,
+  OptionsError,
+  readOperatorOptions,
+  resolveInstall,
+} from "./lib/plugin-options.mjs";
 
 const ROOT = resolvePath(dirname(realpathSync.native(fileURLToPath(import.meta.url))), "..");
 const PLUGIN = "findings-buffer";
@@ -24,10 +38,15 @@ const USER_KEYS = ["findings_buffer_adapter_repository", "findings_buffer_adapte
 const USER_SCHEMA = {
   type: "object",
   properties: {
-    findings_buffer: { type: "object", properties: { adapter_repository: { type: "string" }, adapter_path: { type: "string" } } },
+    findings_buffer: {
+      type: "object",
+      properties: { adapter_repository: { type: "string" }, adapter_path: { type: "string" } },
+    },
   },
 };
-const GIT_ENV = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")));
+const GIT_ENV = Object.fromEntries(
+  Object.entries(process.env).filter(([key]) => !key.startsWith("GIT_")),
+);
 
 const say = (text) => process.stderr.write(`findings-buffer: ${text}\n`);
 const bytes = (value) => Buffer.byteLength(JSON.stringify(value), "utf8");
@@ -46,7 +65,8 @@ function checkAdapter(base, candidate, { where, missing }) {
   for (const verb of VERBS) {
     const real = physical(join(dir, verb));
     if (real === null) return { why: `${verb} is missing` };
-    if (!real.startsWith(dir + sep) || !statSync(real).isFile()) return { why: `${verb} is not a regular file inside the adapter directory` };
+    if (!real.startsWith(dir + sep) || !statSync(real).isFile())
+      return { why: `${verb} is not a regular file inside the adapter directory` };
     try {
       accessSync(real, constants.X_OK);
     } catch {
@@ -59,16 +79,26 @@ function checkAdapter(base, candidate, { where, missing }) {
   } catch {
     return { why: "capabilities.json is missing or not JSON" };
   }
-  const major = /^(\d+)\.\d+$/.exec(typeof caps?.schema_version === "string" ? caps.schema_version : "")?.[1];
-  if (major !== "1") return { why: `capabilities.json schema_version ${JSON.stringify(caps?.schema_version)} is not 1.x` };
+  const major = /^(\d+)\.\d+$/.exec(
+    typeof caps?.schema_version === "string" ? caps.schema_version : "",
+  )?.[1];
+  if (major !== "1")
+    return {
+      why: `capabilities.json schema_version ${JSON.stringify(caps?.schema_version)} is not 1.x`,
+    };
   return { dir };
 }
 
 function pluginAdapter(token) {
   if (!NAME.test(token) || token === "." || token === "..") {
-    return { why: "not the bare name of a plugin adapter; a repository path is bound only in user scope" };
+    return {
+      why: "not the bare name of a plugin adapter; a repository path is bound only in user scope",
+    };
   }
-  return checkAdapter(ADAPTERS, join(ADAPTERS, token), { where: "the plugin's adapters directory", missing: "the plugin ships no adapter by that name" });
+  return checkAdapter(ADAPTERS, join(ADAPTERS, token), {
+    where: "the plugin's adapters directory",
+    missing: "the plugin ships no adapter by that name",
+  });
 }
 
 function git(dir, ...args) {
@@ -92,25 +122,49 @@ function userBinding(project, scratch) {
     if (!(error instanceof OptionsError)) throw error;
     return { why: error.message };
   }
-  const userConfig = Object.fromEntries(Object.entries(options).map(([key, { value }]) => [key, value]));
-  const out = resolve({ plugin: PLUGIN, projectRoot: project, home: scratch, schema: USER_SCHEMA, defaults: {}, userConfig, userHome: scratch });
+  const userConfig = Object.fromEntries(
+    Object.entries(options).map(([key, { value }]) => [key, value]),
+  );
+  const out = resolve({
+    plugin: PLUGIN,
+    projectRoot: project,
+    home: scratch,
+    schema: USER_SCHEMA,
+    defaults: {},
+    userConfig,
+    userHome: scratch,
+  });
   sayErrors(out.layers, say);
   const { adapter_repository: repository, adapter_path: path } = out.values.findings_buffer ?? {};
   if (repository === undefined && path === undefined) return null;
-  if (repository === undefined || path === undefined) return { why: `it needs both ${USER_KEYS.join(" and ")}` };
-  if (!isAbsolute(repository)) return { why: "findings_buffer_adapter_repository is not an absolute path" };
+  if (repository === undefined || path === undefined)
+    return { why: `it needs both ${USER_KEYS.join(" and ")}` };
+  if (!isAbsolute(repository))
+    return { why: "findings_buffer_adapter_repository is not an absolute path" };
   const here = owner(project);
   if (here === null) return { why: "git cannot name this checkout's repository" };
   const bound = physical(repository);
-  if (bound !== null && bound === here.top) return { why: "findings_buffer_adapter_repository names the checkout root, not the git common directory" };
+  if (bound !== null && bound === here.top)
+    return {
+      why: "findings_buffer_adapter_repository names the checkout root, not the git common directory",
+    };
   if (bound === null || bound !== here.common) return null;
-  if (!checkouts(here.common).includes(here.top)) return { why: "this directory is not a checkout or registered worktree of that repository" };
-  if (isAbsolute(path)) return { why: "findings_buffer_adapter_path is not relative to the repository root" };
-  const checked = checkAdapter(here.top, resolvePath(here.top, path), { where: "this checkout", missing: "no such directory in this checkout" });
+  if (!checkouts(here.common).includes(here.top))
+    return { why: "this directory is not a checkout or registered worktree of that repository" };
+  if (isAbsolute(path))
+    return { why: "findings_buffer_adapter_path is not relative to the repository root" };
+  const checked = checkAdapter(here.top, resolvePath(here.top, path), {
+    where: "this checkout",
+    missing: "no such directory in this checkout",
+  });
   if (checked.why) return checked;
-  for (const dir of new Set([checked.dir, ...VERBS.map((verb) => dirname(realpathSync(join(checked.dir, verb))))])) {
+  for (const dir of new Set([
+    checked.dir,
+    ...VERBS.map((verb) => dirname(realpathSync(join(checked.dir, verb)))),
+  ])) {
     const found = owner(dir);
-    if (found === null || found.top !== here.top || found.common !== here.common) return { why: "it lies inside another git repository nested in this one" };
+    if (found === null || found.top !== here.top || found.common !== here.common)
+      return { why: "it lies inside another git repository nested in this one" };
   }
   return checked;
 }
@@ -137,7 +191,10 @@ function adapter(project) {
   try {
     const user = userBinding(project, scratch);
     if (user?.dir) return user.dir;
-    if (user?.why) say(`the user-scope adapter binding is refused (${user.why}); reading the repository binding`);
+    if (user?.why)
+      say(
+        `the user-scope adapter binding is refused (${user.why}); reading the repository binding`,
+      );
     return fileBinding(project, scratch);
   } finally {
     rmSync(scratch, { recursive: true, force: true });
@@ -145,13 +202,22 @@ function adapter(project) {
 }
 
 function fileBinding(project, scratch) {
-  const schema = JSON.parse(readFileSync(join(ROOT, "schemas/findings-buffer.schema.json"), "utf8"));
+  const schema = JSON.parse(
+    readFileSync(join(ROOT, "schemas/findings-buffer.schema.json"), "utf8"),
+  );
   const { home, why } = conventionHome(ROOT, project);
   if (home === null) {
     say(`${why}, so no binding is read; using local-file`);
     return "local-file";
   }
-  const out = resolve({ plugin: PLUGIN, projectRoot: project, home, schema, defaults: { adapter: "local-file" }, userHome: scratch });
+  const out = resolve({
+    plugin: PLUGIN,
+    projectRoot: project,
+    home,
+    schema,
+    defaults: { adapter: "local-file" },
+    userHome: scratch,
+  });
   sayErrors(out.layers, say);
   const token = out.values.adapter;
   const from = out.provenance.adapter;
@@ -163,7 +229,9 @@ function fileBinding(project, scratch) {
   const file = out.layers.find((l) => l.name === from)?.path ?? `${home}/${PLUGIN}.yaml`;
   const checked = pluginAdapter(token);
   if (checked.why) {
-    say(`adapter ${JSON.stringify(token)} from ${file} is refused (${checked.why}); using local-file`);
+    say(
+      `adapter ${JSON.stringify(token)} from ${file} is refused (${checked.why}); using local-file`,
+    );
     return "local-file";
   }
   return checked.dir;
@@ -227,7 +295,11 @@ function cap(content) {
     const key = Object.keys(content)
       .sort()
       .filter((k) => k !== "truncated")
-      .reduce((a, k) => (a === null || bytes(content[k]) + k.length > bytes(content[a]) + a.length ? k : a), null);
+      .reduce(
+        (a, k) =>
+          a === null || bytes(content[k]) + k.length > bytes(content[a]) + a.length ? k : a,
+        null,
+      );
     if (key === null) break;
     delete content[key];
   }
@@ -250,8 +322,17 @@ function prepare(text) {
     }
     const { obs_id: id, ts, ...content } = row;
     cap(content);
-    const obsId = typeof id === "string" && OBS_ID.test(id) ? id : createHash("sha256").update(canonical(content)).digest("hex").slice(0, 16);
-    out.push(JSON.stringify({ obs_id: obsId, ts: typeof ts === "string" && TS.test(ts) ? ts : now, ...content }));
+    const obsId =
+      typeof id === "string" && OBS_ID.test(id)
+        ? id
+        : createHash("sha256").update(canonical(content)).digest("hex").slice(0, 16);
+    out.push(
+      JSON.stringify({
+        obs_id: obsId,
+        ts: typeof ts === "string" && TS.test(ts) ? ts : now,
+        ...content,
+      }),
+    );
   }
   return out;
 }
@@ -277,12 +358,21 @@ function dedupe(text) {
   return out;
 }
 
-const { values: opts, positionals } = parseArgs({ allowPositionals: true, options: { project: { type: "string" } } });
+const { values: opts, positionals } = parseArgs({
+  allowPositionals: true,
+  options: { project: { type: "string" } },
+});
 const command = positionals[0];
 const stdin = () => readFileSync(0, "utf8");
 const print = (rows) => process.stdout.write(rows.map((r) => `${r}\n`).join(""));
 if (command === "adapter" && positionals.length === 1) {
-  console.log(adapter(resolvePath(opts.project ?? git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd())));
+  console.log(
+    adapter(
+      resolvePath(
+        opts.project ?? git(process.cwd(), "rev-parse", "--show-toplevel") ?? process.cwd(),
+      ),
+    ),
+  );
 } else if (command === "prepare" && positionals.length === 1) {
   print(prepare(stdin()));
 } else if (command === "dedupe" && positionals.length === 1) {

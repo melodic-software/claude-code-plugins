@@ -1,3 +1,4 @@
+// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { chmodSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -73,7 +74,10 @@ test("setOutputs encodes multiline values with heredoc delimiters", () => {
     const multiline = "line one\nline two\nline three";
     const crlf = "alpha\r\nbeta";
     const payload = setOutputs({ body: multiline, windows: crlf, flat: "ok" }, outFile);
-    assert.match(payload, /^body<<EOF_[0-9a-f]{16}\nline one\nline two\nline three\nEOF_[0-9a-f]{16}\n/u);
+    assert.match(
+      payload,
+      /^body<<EOF_[0-9a-f]{16}\nline one\nline two\nline three\nEOF_[0-9a-f]{16}\n/u,
+    );
     assert.match(payload, /windows<<EOF_[0-9a-f]{16}\nalpha\r\nbeta\nEOF_[0-9a-f]{16}\n/u);
     assert.match(payload, /\nflat=ok\n$/u);
     const parsed = parseGithubOutputs(readFileSync(outFile, "utf8"));

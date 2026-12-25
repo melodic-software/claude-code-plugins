@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { lstatSync, readdirSync, readFileSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, resolve as resolvePath } from "node:path";
 import { parseArgs } from "node:util";
+
 import { escapes, fileState } from "../lib/config-cascade.mjs";
 import { parse } from "../lib/yaml-subset.mjs";
 import { isMain, resolveSettings } from "./settings.mjs";
@@ -23,7 +24,11 @@ const STALE = ["warn", "fail"];
 const GIT_ENV = { ...process.env, GIT_NO_LAZY_FETCH: "1" };
 
 const git = (dir, args) => {
-  const r = spawnSync("git", ["-C", dir, "-c", "core.quotepath=off", ...args], { encoding: "utf8", maxBuffer: 1 << 28, env: GIT_ENV });
+  const r = spawnSync("git", ["-C", dir, "-c", "core.quotepath=off", ...args], {
+    encoding: "utf8",
+    maxBuffer: 1 << 28,
+    env: GIT_ENV,
+  });
   return { ok: r.status === 0, out: r.stdout ?? "" };
 };
 const q = (s) => JSON.stringify(s);
@@ -117,7 +122,8 @@ export const frontmatter = (body) => {
       current = m[1];
       const raw = m[2].trim();
       keys[current] = /^[|>][+-]?$/.test(raw) ? "" : raw.replace(/^(["'])(.*)\1$/, "$2");
-    } else if (current && /^\s+\S/.test(line)) keys[current] = `${keys[current]} ${line.trim()}`.trim();
+    } else if (current && /^\s+\S/.test(line))
+      keys[current] = `${keys[current]} ${line.trim()}`.trim();
   }
   return keys;
 };
@@ -147,15 +153,27 @@ const givesCommand = (run, command) =>
     return l === command || l === `\`${command}\``;
   });
 
-const repoRelative = (p) => typeof p === "string" && p.trim() !== "" && !isAbsolute(p) && !/^[A-Za-z]:/.test(p) && !p.split(/[\\/]/).includes("..");
+const repoRelative = (p) =>
+  typeof p === "string" &&
+  p.trim() !== "" &&
+  !isAbsolute(p) &&
+  !/^[A-Za-z]:/.test(p) &&
+  !p.split(/[\\/]/).includes("..");
 
 const syncProblems = (data) => {
   const problems = [];
   if (!isMapping(data)) return ["sync.yaml: expected a mapping with a checks: list"];
-  if (!Array.isArray(data.checks) || data.checks.length === 0) return ["sync.yaml: checks: must be a list of at least one check"];
+  if (!Array.isArray(data.checks) || data.checks.length === 0)
+    return ["sync.yaml: checks: must be a list of at least one check"];
   if (data.outside_model !== undefined) {
-    if (!Array.isArray(data.outside_model)) problems.push("sync.yaml: outside_model: must be a list of paths");
-    else for (const p of data.outside_model) if (!repoRelative(p)) problems.push(`sync.yaml: outside_model: ${q(p)} must be a repository-relative path with no .. segment`);
+    if (!Array.isArray(data.outside_model))
+      problems.push("sync.yaml: outside_model: must be a list of paths");
+    else
+      for (const p of data.outside_model)
+        if (!repoRelative(p))
+          problems.push(
+            `sync.yaml: outside_model: ${q(p)} must be a repository-relative path with no .. segment`,
+          );
   }
   const ids = new Set();
   data.checks.forEach((entry, i) => {
@@ -168,19 +186,27 @@ const syncProblems = (data) => {
       if (ids.has(entry.id)) problems.push(`${at}: id: ${q(entry.id)} is not unique`);
       ids.add(entry.id);
     }
-    if (given("covers") && !(Array.isArray(entry.covers) && entry.covers.length > 0 && entry.covers.every(text)))
+    if (
+      given("covers") &&
+      !(Array.isArray(entry.covers) && entry.covers.length > 0 && entry.covers.every(text))
+    )
       problems.push(`${at}: covers: must be a list of at least one path`);
     if (given("commit") && !(typeof entry.commit === "string" && SHA.test(entry.commit)))
       problems.push(`${at}: commit: must be a full commit id`);
-    if (given("command") && !text(entry.command)) problems.push(`${at}: command: must be a non-empty string`);
-    if (entry.on_stale !== undefined && !STALE.includes(entry.on_stale)) problems.push(`${at}: on_stale: must be warn or fail`);
+    if (given("command") && !text(entry.command))
+      problems.push(`${at}: command: must be a non-empty string`);
+    if (entry.on_stale !== undefined && !STALE.includes(entry.on_stale))
+      problems.push(`${at}: on_stale: must be warn or fail`);
     const sb = entry.seeded_break;
     if (given("seeded_break")) {
       if (!isMapping(sb)) problems.push(`${at}: seeded_break: expected a mapping`);
       else {
-        if (!text(sb.change)) problems.push(`${at}: seeded_break.change: must be a non-empty string`);
-        if (typeof sb.caught !== "boolean") problems.push(`${at}: seeded_break.caught: must be true or false`);
-        if (!(typeof sb.commit === "string" && SHA.test(sb.commit))) problems.push(`${at}: seeded_break.commit: must be a full commit id`);
+        if (!text(sb.change))
+          problems.push(`${at}: seeded_break.change: must be a non-empty string`);
+        if (typeof sb.caught !== "boolean")
+          problems.push(`${at}: seeded_break.caught: must be true or false`);
+        if (!(typeof sb.commit === "string" && SHA.test(sb.commit)))
+          problems.push(`${at}: seeded_break.commit: must be a full commit id`);
       }
     }
   });
@@ -200,7 +226,8 @@ const checkSkill = (projectDir, dir, ctx, report) => {
   const name = basename(dir);
   const fail = (msg) => report("FAIL", name, msg);
   const warn = (msg) => report("WARN", name, msg);
-  if (kind(dir) !== "dir") return fail("folder: is a symlink or not a folder; the check reads only real folders");
+  if (kind(dir) !== "dir")
+    return fail("folder: is a symlink or not a folder; the check reads only real folders");
   const body = readGuarded(join(dir, "SKILL.md"), "SKILL.md", fail);
   if (body === null) fail("SKILL.md: missing");
   else if (body !== undefined) {
@@ -210,7 +237,8 @@ const checkSkill = (projectDir, dir, ctx, report) => {
       if (fm.name !== name) fail(`frontmatter: name must be ${q(name)}, the folder's name`);
       if (!text(fm.description)) fail("frontmatter: description: missing");
     }
-    if (!name.startsWith("formal-")) fail("folder: a formal-area skill's folder is named formal-<area>");
+    if (!name.startsWith("formal-"))
+      fail("folder: a formal-area skill's folder is named formal-<area>");
   }
   const hasBody = typeof body === "string";
   const found = hasBody ? sections(body) : new Map();
@@ -218,7 +246,10 @@ const checkSkill = (projectDir, dir, ctx, report) => {
     for (const s of SECTIONS) if (!found.has(s)) fail(`section: ## ${s} missing`);
     const order = [...found.keys()].filter((s) => SECTIONS.includes(s));
     const expected = SECTIONS.filter((s) => found.has(s));
-    if (order.join("\n") !== expected.join("\n")) fail(`section: out of order; the contract's order is ${expected.map((s) => `## ${s}`).join(", ")}`);
+    if (order.join("\n") !== expected.join("\n"))
+      fail(
+        `section: out of order; the contract's order is ${expected.map((s) => `## ${s}`).join(", ")}`,
+      );
   }
   const raw = readGuarded(join(dir, "sync.yaml"), "sync.yaml", fail);
   if (raw === undefined) return;
@@ -235,29 +266,52 @@ const checkSkill = (projectDir, dir, ctx, report) => {
   const run = found.get("Run") ?? "";
   const known = new Map();
   const exists = (commit) => {
-    if (!known.has(commit)) known.set(commit, git(projectDir, ["cat-file", "-e", `${commit}^{commit}`]).ok);
+    if (!known.has(commit))
+      known.set(commit, git(projectDir, ["cat-file", "-e", `${commit}^{commit}`]).ok);
     return known.get(commit);
   };
-  const isAncestor = (commit, ref) => exists(commit) && git(projectDir, ["merge-base", "--is-ancestor", commit, ref]).ok;
+  const isAncestor = (commit, ref) =>
+    exists(commit) && git(projectDir, ["merge-base", "--is-ancestor", commit, ref]).ok;
   for (const entry of data.checks) {
     const at = `check ${q(entry.id)}`;
-    if (hasBody && !givesCommand(run, entry.command)) fail(`${at}: no run command: ## Run does not give its command on a line of its own`);
+    if (hasBody && !givesCommand(run, entry.command))
+      fail(`${at}: no run command: ## Run does not give its command on a line of its own`);
     const ancestor = isAncestor(entry.commit, "HEAD");
     if (!ancestor) fail(`${at}: sync commit ${entry.commit} is not an ancestor of HEAD`);
     if (ctx.defaultRef)
-      for (const [label, commit] of [["sync commit", entry.commit], ["seeded-break commit", entry.seeded_break.commit]]) {
-        if (!isAncestor(commit, ctx.defaultRef)) fail(`${at}: ${label} ${commit} is not on the default branch ${q(ctx.defaultLabel)}; a squash or rebase merge will discard it`);
+      for (const [label, commit] of [
+        ["sync commit", entry.commit],
+        ["seeded-break commit", entry.seeded_break.commit],
+      ]) {
+        if (!isAncestor(commit, ctx.defaultRef))
+          fail(
+            `${at}: ${label} ${commit} is not on the default branch ${q(ctx.defaultLabel)}; a squash or rebase merge will discard it`,
+          );
       }
     const tests = entry.covers.map(matcher);
     for (const [i, pattern] of entry.covers.entries())
-      if (!ctx.headFiles.some(tests[i])) fail(`${at}: covered path ${q(pattern)} is missing at HEAD`);
+      if (!ctx.headFiles.some(tests[i]))
+        fail(`${at}: covered path ${q(pattern)} is missing at HEAD`);
     if (!ancestor) continue;
-    const diff = git(projectDir, ["diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--name-only", "-z", entry.commit, "HEAD"]);
+    const diff = git(projectDir, [
+      "diff",
+      "--no-ext-diff",
+      "--no-textconv",
+      "--no-renames",
+      "--name-only",
+      "-z",
+      entry.commit,
+      "HEAD",
+    ]);
     if (!diff.ok) {
-      fail(`${at}: git could not compare sync commit ${entry.commit} with HEAD, so a change to covered code cannot be ruled out; fetch the repository's full history`);
+      fail(
+        `${at}: git could not compare sync commit ${entry.commit} with HEAD, so a change to covered code cannot be ruled out; fetch the repository's full history`,
+      );
       continue;
     }
-    const stale = lines(diff.out).filter((f) => tests.some((t) => t(f))).sort();
+    const stale = lines(diff.out)
+      .filter((f) => tests.some((t) => t(f)))
+      .sort();
     if (stale.length === 0) continue;
     const mode = entry.on_stale ?? ctx.onStale;
     const msg = `${at}: covered code changed since sync commit ${entry.commit.slice(0, 12)}: ${stale.map(q).join(", ")}; run /formal-verification:specify refresh`;
@@ -265,7 +319,11 @@ const checkSkill = (projectDir, dir, ctx, report) => {
   }
 };
 
-export const check = (projectDir, targets = [], { home, skillsDir: skillsOption, defaultRef } = {}) => {
+export const check = (
+  projectDir,
+  targets = [],
+  { home, skillsDir: skillsOption, defaultRef } = {},
+) => {
   const out = [];
   const report = (level, name, msg) => out.push(`${level} ${q(name)}: ${msg}`);
   const top = git(projectDir, ["rev-parse", "--show-toplevel"]);
@@ -274,11 +332,29 @@ export const check = (projectDir, targets = [], { home, skillsDir: skillsOption,
   const settings = resolveSettings(projectDir, home);
   const skillsRel = skillsOption ?? settings.values.skills_dir;
   const skillsDir = resolvePath(projectDir, skillsRel);
-  const ctx = { onStale: settings.values.check.on_stale, headFiles: [], defaultRef: null, defaultLabel: defaultRef };
+  const ctx = {
+    onStale: settings.values.check.on_stale,
+    headFiles: [],
+    defaultRef: null,
+    defaultLabel: defaultRef,
+  };
   if (defaultRef !== undefined) {
-    const resolved = !defaultRef.startsWith("-") && git(projectDir, ["rev-parse", "--verify", "-q", "--end-of-options", `${defaultRef}^{commit}`]);
+    const resolved =
+      !defaultRef.startsWith("-") &&
+      git(projectDir, [
+        "rev-parse",
+        "--verify",
+        "-q",
+        "--end-of-options",
+        `${defaultRef}^{commit}`,
+      ]);
     if (resolved && resolved.ok) ctx.defaultRef = resolved.out.trim();
-    else report("WARN", "default-ref", `${q(defaultRef)} does not resolve to a commit here; the default-branch check is skipped`);
+    else
+      report(
+        "WARN",
+        "default-ref",
+        `${q(defaultRef)} does not resolve to a commit here; the default-branch check is skipped`,
+      );
   }
   const outside = (p) => {
     let at = p;
@@ -290,26 +366,39 @@ export const check = (projectDir, targets = [], { home, skillsDir: skillsOption,
   if (outside(skillsDir)) {
     out.push(`FAIL settings: the skills folder ${q(skillsRel)} is outside the repository`);
   } else {
-    entries = kind(skillsDir) === "dir" || kind(skillsDir) === "link" ? readdirSync(skillsDir).sort() : [];
+    entries =
+      kind(skillsDir) === "dir" || kind(skillsDir) === "link" ? readdirSync(skillsDir).sort() : [];
     for (const t of targets) {
       const d = resolvePath(projectDir, t);
       if (outside(d)) report("FAIL", t, "is outside the repository");
       else dirs.push(d);
     }
-    if (targets.length === 0) dirs = entries.filter((e) => e.startsWith("formal-")).map((e) => join(skillsDir, e));
+    if (targets.length === 0)
+      dirs = entries.filter((e) => e.startsWith("formal-")).map((e) => join(skillsDir, e));
     for (const e of entries) {
       const d = join(skillsDir, e);
       if (e.startsWith("formal-") || kind(d) !== "dir") continue;
       if (kind(join(d, "sync.yaml")) !== null || kind(join(d, "model")) === "dir")
-        report("WARN", e, "verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>");
+        report(
+          "WARN",
+          e,
+          "verification skill outside the contract: it holds a sync.yaml or model/ but is not named formal-<area>",
+        );
     }
-    if (dirs.length) ctx.headFiles = lines(git(projectDir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).out);
+    if (dirs.length)
+      ctx.headFiles = lines(
+        git(projectDir, ["ls-tree", "-r", "-z", "--name-only", "--full-tree", "HEAD"]).out,
+      );
     for (const d of [...dirs].sort()) checkSkill(projectDir, d, ctx, report);
   }
-  for (const layer of settings.layers) for (const error of layer.errors ?? []) out.push(`WARN settings: ${q(error)}`);
+  for (const layer of settings.layers)
+    for (const error of layer.errors ?? []) out.push(`WARN settings: ${q(error)}`);
   const failures = out.filter((l) => l.startsWith("FAIL ")).length;
   const warnings = out.filter((l) => l.startsWith("WARN ")).length;
-  const counted = dirs.length === 0 ? `no formal-<area> skill under ${q(skillsRel)}` : `${dirs.length} formal-<area> skill(s)`;
+  const counted =
+    dirs.length === 0
+      ? `no formal-<area> skill under ${q(skillsRel)}`
+      : `${dirs.length} formal-<area> skill(s)`;
   out.push(`formal-verification check: ${counted}, ${failures} failure(s), ${warnings} warning(s)`);
   return { code: failures ? 1 : 0, out };
 };
@@ -319,17 +408,28 @@ if (isMain(import.meta.url)) {
   try {
     parsed = parseArgs({
       allowPositionals: true,
-      options: { "project-dir": { type: "string" }, home: { type: "string" }, "skills-dir": { type: "string" }, "default-ref": { type: "string" } },
+      options: {
+        "project-dir": { type: "string" },
+        home: { type: "string" },
+        "skills-dir": { type: "string" },
+        "default-ref": { type: "string" },
+      },
     });
   } catch (error) {
-    console.error(`${error.message}\nusage: check.mjs [--project-dir DIR] [--home DIR] [--skills-dir DIR] [--default-ref REF] [SKILL_DIR...]`);
+    console.error(
+      `${error.message}\nusage: check.mjs [--project-dir DIR] [--home DIR] [--skills-dir DIR] [--default-ref REF] [SKILL_DIR...]`,
+    );
     process.exit(2);
   }
-  const { code, out } = check(resolvePath(parsed.values["project-dir"] ?? process.cwd()), parsed.positionals, {
-    home: parsed.values.home,
-    skillsDir: parsed.values["skills-dir"],
-    defaultRef: parsed.values["default-ref"],
-  });
+  const { code, out } = check(
+    resolvePath(parsed.values["project-dir"] ?? process.cwd()),
+    parsed.positionals,
+    {
+      home: parsed.values.home,
+      skillsDir: parsed.values["skills-dir"],
+      defaultRef: parsed.values["default-ref"],
+    },
+  );
   process.stdout.write(`${out.join("\n")}\n`);
   process.exit(code);
 }

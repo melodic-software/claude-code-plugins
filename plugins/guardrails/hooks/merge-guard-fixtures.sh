@@ -78,12 +78,18 @@ repositories/[0-9]*) f=repository.json ;;
     echo '{"artifacts":[]}' >"$fix/$f"
   fi
   ;;
-*/contents/docs/conventions/work-items.yaml)
+*/contents/config/work-items.yaml | */contents/docs/conventions/work-items.yaml)
   [[ -f "$fix/contents_binding_error" ]] && { echo "gh: HTTP 500" >&2; exit 1; }
+  if [[ "$endpoint" == */contents/config/work-items.yaml && -f "$fix/contents_legacy_only" ]]; then
+    echo "gh: Not Found (HTTP 404)" >&2; exit 1
+  fi
   f=contents_work-items.yaml
   ;;
 */contents/*)
   [[ -f "$fix/contents_error" ]] && { echo "gh: HTTP 500" >&2; exit 1; }
+  if [[ "$endpoint" == */contents/config/*.yaml* && -f "$fix/contents_legacy_only" ]]; then
+    echo "gh: Not Found (HTTP 404)" >&2; exit 1
+  fi
   f="contents_$(basename "${endpoint%%\?*}")"
   ;;
 */git/ref/heads/main) f=ref_heads_main.json ;;
@@ -101,7 +107,11 @@ repositories/[0-9]*) f=repository.json ;;
 */actions/runs/[0-9]*) f="run_$(cut -d/ -f6 <<<"$endpoint").json" ;;
 */actions/runs\?*) f=runs_list.json ;;
 */pulls\?*) f=pulls_list.json ;;
-*/pulls/[0-9]*) f=pr.json ;;
+*/pulls/[0-9]*)
+  f=pr.json
+  n="${endpoint##*/pulls/}"
+  [[ -f "$fix/pr_$n.json" ]] && f="pr_$n.json"
+  ;;
 */issues/[0-9]*)
   f=issue.json
   n="${endpoint##*/issues/}"

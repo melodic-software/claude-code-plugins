@@ -44,11 +44,13 @@ resolve_configs() {
       repository=$(AUTOMATION_CONVENTIONS_DIR="${auto_conventions%/*}" bash -c '. "$1" && automation_conventions_get "$2" "$3"' _ "$auto_conventions" automation.json conventions.standardsRepository 2>/dev/null) || repository=""
     fi
     if [[ -z $repository ]]; then
-      repository=$(bash "$parser" docs/conventions/source-control.yaml standards_repository)
+      local sc_cfg=config/source-control.yaml
+      [[ -f $sc_cfg ]] || sc_cfg=docs/conventions/source-control.yaml
+      repository=$(bash "$parser" "$sc_cfg" standards_repository)
     fi
     [[ $repository =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] ||
       {
-        echo "$me: no standards checkout (STANDARDS_DIR), no conventions.standardsRepository in automation.json, and no standards_repository in docs/conventions/source-control.yaml" >&2
+        echo "$me: no standards checkout (STANDARDS_DIR), no conventions.standardsRepository in automation.json, and no standards_repository in config/source-control.yaml or docs/conventions/source-control.yaml" >&2
         exit 2
       }
     standards=$(mktemp --suffix=.toml)

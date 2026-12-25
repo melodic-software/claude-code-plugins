@@ -33,8 +33,8 @@ LANE_SOURCE_PREFIXES = (
     ".github/workflows/",
     "docs/standards/",
     "docs/review/",
-    "docs/contracts/instruction-exception-register/",
-    "docs/contracts/untrusted-content/",
+    "lib/references/instruction-exception-register.md",
+    "lib/references/untrusted-content.md",
     ".claude-lane/",
 )
 LANE_SOURCE_SEGMENT = ".claude"

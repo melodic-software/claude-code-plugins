@@ -2,11 +2,16 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+LIB_AWK="${SCRIPT_DIR%/*/*/*}/lib/review-findings-emit.awk"
 for needed in declared-tier.jq unsearched-findings.jq finding-records.jq findings-file.awk; do
   [[ -r "$SCRIPT_DIR/$needed" ]] && continue
   echo "emit-findings.sh: cannot read $SCRIPT_DIR/$needed; reinstall the attribution plugin" >&2
   exit 2
 done
+[[ -r "$LIB_AWK" ]] || {
+  echo "emit-findings.sh: cannot read $LIB_AWK; reinstall the attribution plugin" >&2
+  exit 2
+}
 # shellcheck source=lib.sh
 source "$SCRIPT_DIR/lib.sh"
 
@@ -133,7 +138,8 @@ RECORDS="$(jq -r -f "$SCRIPT_DIR/finding-records.jq" "$REPORT" 2>/dev/null)" || 
 
 LC_ALL=C awk -F'\t' \
   -v branch="$BRANCH" -v date_utc="$DATE_UTC" -v corpus_files="$CORPUS_FILES" \
-  -v repo_root="$REPO_ROOT" -v repo_root_alt="$REPO_ROOT_ALT" -f "$SCRIPT_DIR/findings-file.awk" <<<"$RECORDS" >"$OUT" || {
+  -v repo_root="$REPO_ROOT" -v repo_root_alt="$REPO_ROOT_ALT" \
+  -f "$LIB_AWK" -f "$SCRIPT_DIR/findings-file.awk" <<<"$RECORDS" >"$OUT" || {
   echo "emit-findings.sh: failed to write $OUT" >&2
   exit 5
 }

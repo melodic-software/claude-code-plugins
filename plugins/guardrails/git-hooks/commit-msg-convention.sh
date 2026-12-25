@@ -10,9 +10,10 @@ case "$0" in
   *) here=. ;;
 esac
 resolver="$here/resolve-convention-pattern.sh"
-[ -f "$resolver" ] || resolver="$here/../hooks/resolve-convention-pattern.sh"
-if [ ! -f "$resolver" ]; then
-  printf 'guardrails: the commit-msg convention check did not run, so this subject was not checked. resolve-convention-pattern.sh is missing beside this hook and in ../hooks; reinstall the guardrails git hooks with /guardrails:setup apply install-git-hooks.\n' >&2
+[ -f "$resolver" ] || [ ! -d "$here/../hooks" ] || resolver="$here/../hooks/resolve-convention-pattern.sh"
+if [ ! -s "$resolver" ]; then
+  printf 'guardrails: resolve-convention-pattern.sh is missing or empty in %s, so the commit-msg convention check did not run. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: skipping the hook or writing the file by hand.\n' \
+    "$(cd "${resolver%/*}" && pwd)" >&2
   exit 0
 fi
 
@@ -27,9 +28,9 @@ if [ "$rc" -ne 0 ]; then
   [ "$errf" = /dev/null ] || rm -f "$errf"
   if [ -n "$err" ] || [ "$rc" -ne 1 ]; then
     [ -n "$err" ] || err="exit status $rc, no message"
-    shown="$(printf '%.300s' "$err")"
+    shown="$(printf '%.1000s' "$err")"
     more=""
-    [ "$shown" = "$err" ] || more=" (cut at 300 bytes)"
+    [ "$shown" = "$err" ] || more=" (cut at 1000 bytes)"
     printf 'guardrails: the commit-msg convention check did not run, so this subject was not checked. The convention resolver reported "%s"%s.\n' "$shown" "$more" >&2
   fi
   exit 0

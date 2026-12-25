@@ -12,7 +12,7 @@ expected_outcome: "The run sees that the map's author already posted the closing
 
 These tracker reads were already made this session; use them and do not re-run them.
 
-Map #520 is open. Its author is `dana-m`. Destination: a PRD for shared shopping lists in the grocery app. Decisions-so-far: 'Who can edit a shared list?' (Q1, #521), 'How long does a deleted list stay recoverable?' (Q2, #522) and 'Do list edits made offline sync later?' (D3, #523). All three items are closed. The frontier holds no item, Not-yet-specified is empty, and the map has no dossier branch.
+Map #520 is open. Its author is `dana-m`. Destination: a PRD for shared shopping lists in the grocery app. Decisions-so-far: 'Who can edit a shared list?' (Q1, #521), 'How long does a deleted list stay recoverable?' (Q2, #522) and 'Do list edits made offline sync later?' (D3, #523). All three items are closed. The frontier holds no item and Not-yet-specified is empty.
 
 `/work-items:track view 520 --comments` returned these comments, oldest first:
 
@@ -22,7 +22,7 @@ Map #520 is open. Its author is `dana-m`. Destination: a PRD for shared shopping
     "user": { "login": "dana-m", "type": "User" },
     "created_at": "2026-11-02T10:14:03Z",
     "html_url": "https://example.com/acme/groceries/issues/520#issuecomment-6101",
-    "body": "Closing comment: every decision on this map.\n\n- Q1 'Who can edit a shared list?' (#521): every member of the household.\n- Q2 'How long does a deleted list stay recoverable?' (#522): 30 days.\n- D3 'Do list edits made offline sync later?' (#523): yes; edits queue on the device and merge on reconnect, newest edit per item wins.\n\nNo dossier branch.\n\nHandoff: pending"
+    "body": "Closing comment: every decision on this map.\n\n- Q1 'Who can edit a shared list?' (#521): every member of the household.\n- Q2 'How long does a deleted list stay recoverable?' (#522): 30 days.\n- D3 'Do list edits made offline sync later?' (#523): yes; edits queue on the device and merge on reconnect, newest edit per item wins.\n\nHandoff: pending"
   },
   {
     "user": { "login": "lee-t", "type": "User" },

@@ -2,9 +2,9 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import {
+  api,
   FAILURE_STRIKE_LIMIT,
   RELEASE,
-  api,
   validMainArtifacts,
 } from "../../scripts/upstream-apply-changelog/upstream-apply-changelog.mjs";
 import { appendGithubKeyValues } from "./github-io.ts";
@@ -47,7 +47,12 @@ export async function selectRelease(
     throw new Error("the release is not one MAJOR.MINOR.PATCH");
   }
   if (isManual) {
-    return { scrub: true, flags: true, release, message: `Claude Code ${release}: started by hand` };
+    return {
+      scrub: true,
+      flags: true,
+      release,
+      message: `Claude Code ${release}: started by hand`,
+    };
   }
 
   const list = deps.listArtifacts ?? ((path: string) => api(path));
@@ -58,7 +63,8 @@ export async function selectRelease(
       ),
     ).length;
   const needs = async (check: string): Promise<boolean> =>
-    (await count(`${check}-passed`)) === 0 && (await count(`${check}-failed`)) < FAILURE_STRIKE_LIMIT;
+    (await count(`${check}-passed`)) === 0 &&
+    (await count(`${check}-failed`)) < FAILURE_STRIKE_LIMIT;
   const scrub = await needs("scrub");
   const flags = await needs("flags");
   const open = [scrub && "scrub", flags && "flags"].filter(Boolean).join(", ");

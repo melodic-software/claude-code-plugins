@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-import { parseArgs } from 'node:util';
-import { drivenAccount } from '../driver/driver.mjs';
+import { parseArgs } from "node:util";
+
+import { drivenAccount } from "../driver/driver.mjs";
 
 const HELP = `node cli/account.mjs [--session <name>]
 
@@ -13,7 +14,9 @@ Exit: 0 printed, 1 no session or several running, or the session could not name 
 let session;
 let help;
 try {
-  ({ values: { session, help } } = parseArgs({ options: { session: { type: 'string' }, help: { type: 'boolean' } } }));
+  ({
+    values: { session, help },
+  } = parseArgs({ options: { session: { type: "string" }, help: { type: "boolean" } } }));
 } catch (err) {
   console.error(`account: ${err.message}; node cli/account.mjs --help shows its flags`);
   process.exit(2);
@@ -23,7 +26,7 @@ if (help) {
   process.exit(0);
 }
 try {
-  console.log((await drivenAccount(session)).join('\n'));
+  console.log((await drivenAccount(session)).join("\n"));
 } catch (err) {
   console.error(`account: ${err.message}`);
   process.exit(err.code === 2 ? 2 : 1);

@@ -9,7 +9,7 @@ line).
 
 Guidance is advice. It sits below every standards layer, a standard wins a clash, and review cites
 it only as an advisory finding, never a blocker:
-[Guidance layer](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/contracts/standards/README.md#guidance-layer).
+[Guidance layer](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/standards.md#guidance-layer).
 
 ## Skills
 

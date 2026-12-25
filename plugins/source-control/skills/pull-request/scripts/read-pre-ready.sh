@@ -69,8 +69,7 @@ fi
 [[ "$base" == "$default" ]] || fail_closed "base $base is not the default branch $default"
 
 if [[ "$mode" == --repo ]]; then
-  base_file_load --http-response < <(gh api -i -X GET "repos/$repo/contents/$CONVENTION_KEY_YAML_REL" \
-    -f ref="$base" -H "Accept: application/vnd.github.raw" 2>/dev/null)
+  base_file_load_remote_yaml "$repo" "$base"
 else
   base_file_load "$mode"
 fi

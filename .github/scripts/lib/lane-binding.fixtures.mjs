@@ -66,15 +66,24 @@ export function zipOf(files) {
   return Buffer.concat([...locals, dir, end]);
 }
 
-export function fakeActions(runs, pull = { head: { ref: BRANCH, repo: { full_name: REPOSITORY } } }) {
+export function fakeActions(
+  runs,
+  pull = { head: { ref: BRANCH, repo: { full_name: REPOSITORY } } },
+) {
   const calls = [];
   const blobs = new Map();
   let next = 1;
   for (const run of Object.values(runs)) {
     for (const artifact of run.artifacts ?? []) {
       artifact.id = next++;
-      const lines = [...artifact.entries, ...(Object.is(artifact.complete, false) ? [] : [{ complete: true }])];
-      blobs.set(artifact.id, zipOf({ [RECORD_FILE]: lines.map((e) => JSON.stringify(e)).join("\n") }));
+      const lines = [
+        ...artifact.entries,
+        ...(Object.is(artifact.complete, false) ? [] : [{ complete: true }]),
+      ];
+      blobs.set(
+        artifact.id,
+        zipOf({ [RECORD_FILE]: lines.map((e) => JSON.stringify(e)).join("\n") }),
+      );
     }
   }
   return {
@@ -101,7 +110,11 @@ export function fakeActions(runs, pull = { head: { ref: BRANCH, repo: { full_nam
     },
     listArtifacts: async (id) => {
       calls.push(["artifacts", id]);
-      return (runs[id]?.artifacts ?? []).map(({ id: artifactId, name, expired }) => ({ id: artifactId, name, expired: Object.is(expired, true) }));
+      return (runs[id]?.artifacts ?? []).map(({ id: artifactId, name, expired }) => ({
+        id: artifactId,
+        name,
+        expired: Object.is(expired, true),
+      }));
     },
     download: async (id) => {
       calls.push(["download", id]);
@@ -109,4 +122,3 @@ export function fakeActions(runs, pull = { head: { ref: BRANCH, repo: { full_nam
     },
   };
 }
-

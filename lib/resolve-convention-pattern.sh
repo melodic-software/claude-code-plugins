@@ -5,10 +5,14 @@ readonly CC_ERE='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)
 readonly PR_DEFERRAL='Same as `subject_pattern`.'
 
 readonly AUTOMATION_JSON_REL="automation.json"
-readonly TEAM_YAML_REL="docs/conventions/source-control.yaml"
-readonly PERSONAL_YAML_REL="docs/conventions/source-control.local.yaml"
+readonly TEAM_YAML_CONFIG_REL="config/source-control.yaml"
+readonly TEAM_YAML_LEGACY_REL="docs/conventions/source-control.yaml"
+readonly PERSONAL_YAML_CONFIG_REL="config/source-control.local.yaml"
+readonly PERSONAL_YAML_LEGACY_REL="docs/conventions/source-control.local.yaml"
 readonly WELL_KNOWN_NEUTRAL="docs/conventions/source-control/commit-convention.yml"
 readonly SHIPPED_NEUTRAL="components/commit-convention/commit-convention.yml"
+TEAM_YAML_REL="$TEAM_YAML_LEGACY_REL"
+PERSONAL_YAML_REL="$PERSONAL_YAML_LEGACY_REL"
 
 case "${1:-}" in
   --help | -h)
@@ -54,16 +58,12 @@ case "$0" in
   */*) self_dir="${0%/*}" ;;
   *) self_dir=. ;;
 esac
-HELPERS="$self_dir"
-[ -f "$HELPERS/yaml-subset.awk" ] || HELPERS="$self_dir/../lib"
+HELPERS="$self_dir/../lib"
+[ -d "$HELPERS" ] || HELPERS="$self_dir"
+for helper in yaml-subset.awk standards-checkout.sh automation-conventions.sh; do
+  [ ! -f "$self_dir/$helper" ] || HELPERS="$self_dir"
+done
 readonly YAML_PARSER="$HELPERS/yaml-subset.awk"
-AUTOMATION_HELPER=0
-if [ -f "$HELPERS/automation-conventions.sh" ]; then
-  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
-  # shellcheck source=../lib/automation-conventions.sh
-  . "$HELPERS/automation-conventions.sh"
-  AUTOMATION_HELPER=1
-fi
 
 nl='
 '
@@ -74,6 +74,11 @@ bom="$(printf '\357\273\277')"
 disable() {
   printf 'resolve-convention-pattern: %s\n' "$1" >&2
   exit 1
+}
+
+require_helper() {
+  [ -s "$HELPERS/$1" ] ||
+    disable "enforcement disabled: $1 is missing or empty in $(cd "$HELPERS" && pwd), so $2 was not read. Fix: restore it from Git or run the sync that writes it; for an installed or fetched hook, repeat the install with --force (lefthook install --force for a folder in lefthook-remotes); for an installed plugin, uninstall that plugin and install it again. Not a fix: deleting the setting or writing the file by hand."
 }
 
 rcp_git() {
@@ -146,9 +151,7 @@ load_yaml() {
   YAML_REL="${3:-$1}"
   YAML_PATH="$file_root/$1"
   in_repo_or_exit "$1" "$2"
-  if [ ! -f "$YAML_PARSER" ]; then
-    disable "cannot read $1: its parser, yaml-subset.awk, is not beside the resolver; enforcement disabled."
-  fi
+  require_helper yaml-subset.awk "$YAML_REL"
   if ! YAML_RECORDS="$(LC_ALL=C awk -v STRICT=1 -f "$YAML_PARSER" <"$YAML_PATH" 2>/dev/null)"; then
     yaml_err="${YAML_RECORDS##*"$nl"}"
     yaml_err="${yaml_err#error"$tab"}"
@@ -157,8 +160,12 @@ load_yaml() {
 }
 
 AUTOMATION_ACTIVE=0
-if [ "$AUTOMATION_HELPER" -eq 1 ] && tracked_file "$AUTOMATION_JSON_REL"; then
+if [ -f "$HELPERS/automation-conventions.sh" ] && tracked_file "$AUTOMATION_JSON_REL"; then
   in_repo_or_exit "$AUTOMATION_JSON_REL" "the automation file"
+  require_helper automation-conventions.sh "$AUTOMATION_JSON_REL"
+  AUTOMATION_CONVENTIONS_DIR="$HELPERS"
+  # shellcheck source=../lib/automation-conventions.sh
+  . "$HELPERS/automation-conventions.sh"
   AUTOMATION_ACTIVE=1
 fi
 
@@ -200,7 +207,11 @@ automation_lookup() {
   AUTOMATION_READ="$AUTOMATION_READ$1 "
 }
 
-if tracked_file "$TEAM_YAML_REL"; then
+if tracked_file "$TEAM_YAML_CONFIG_REL"; then
+  TEAM_YAML_REL="$TEAM_YAML_CONFIG_REL"
+  load_yaml "$TEAM_YAML_REL" "the team file"
+elif tracked_file "$TEAM_YAML_LEGACY_REL"; then
+  TEAM_YAML_REL="$TEAM_YAML_LEGACY_REL"
   load_yaml "$TEAM_YAML_REL" "the team file"
 fi
 
@@ -384,9 +395,7 @@ read_named() {
     ?*/?*) ;;
     *) return 0 ;;
   esac
-  if [ ! -f "$HELPERS/standards-checkout.sh" ]; then
-    disable "cannot find the checkout of $VAL: standards-checkout.sh is not beside the resolver; enforcement disabled."
-  fi
+  require_helper standards-checkout.sh "the convention of $VAL"
   # shellcheck source=../lib/standards-checkout.sh
   . "$HELPERS/standards-checkout.sh"
   if find_standards_checkout "$repo_root" "$VAL" "$SHIPPED_NEUTRAL"; then
@@ -429,12 +438,29 @@ main_checkout() {
   MAIN_ROOT="$mc_main"
 }
 
+resolve_personal_in() {
+  if [ -e "$1/$PERSONAL_YAML_CONFIG_REL" ] || [ -L "$1/$PERSONAL_YAML_CONFIG_REL" ]; then
+    PERSONAL_YAML_REL="$PERSONAL_YAML_CONFIG_REL"
+    return 0
+  fi
+  if [ -e "$1/$PERSONAL_YAML_LEGACY_REL" ] || [ -L "$1/$PERSONAL_YAML_LEGACY_REL" ]; then
+    PERSONAL_YAML_REL="$PERSONAL_YAML_LEGACY_REL"
+    return 0
+  fi
+  return 1
+}
+
 read_personal() {
-  personal_layer="$PERSONAL_YAML_REL"
+  PERSONAL_YAML_REL=""
   personal_label="the personal file"
-  if [ ! -e "$repo_root/$PERSONAL_YAML_REL" ] && [ ! -L "$repo_root/$PERSONAL_YAML_REL" ]; then
+  if resolve_personal_in "$repo_root"; then
+    personal_layer="$PERSONAL_YAML_REL"
+  else
     main_checkout
-    if [ -z "$MAIN_ROOT" ] || [ ! -f "$MAIN_ROOT/$PERSONAL_YAML_REL" ]; then
+    if [ -z "$MAIN_ROOT" ] || ! resolve_personal_in "$MAIN_ROOT"; then
+      return 0
+    fi
+    if [ ! -f "$MAIN_ROOT/$PERSONAL_YAML_REL" ] && [ ! -L "$MAIN_ROOT/$PERSONAL_YAML_REL" ]; then
       return 0
     fi
     file_root="$MAIN_ROOT"

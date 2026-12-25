@@ -1,1 +1,1 @@
-export const BUILD = 'time-weather-sound-10'
+export const BUILD = "time-weather-sound-10";

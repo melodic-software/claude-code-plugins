@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs docs/conventions/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
+// test-scope: .github/capabilities/merge-queue/run-watch-merge-queue.ts .github/capabilities/merge-queue/evaluate-queue-health.ts .github/capabilities/merge-queue/blocker-issue-publisher.ts .github/capabilities/merge-queue/pr-escalation-publisher.ts .github/capabilities/merge-queue/run-classify-ejection.ts .github/capabilities/merge-queue/classify-ejection.ts .github/capabilities/merge-queue/queue-ref.ts .github/capabilities/merge-queue/github-queue-reader.ts .github/capabilities/merge-queue/config.ts .github/capabilities/merge-queue/fixtures/open-prs-queue-state-page.json .github/scripts/lib/github-client.mjs .github/scripts/lib/github-request-core.mjs .github/scripts/lib/retry-core.mjs .github/scripts/lib/step-runtime.mjs .github/actions/log-api-budget/rate-guard.mjs .github/scripts/pr-pipeline/dependabot-policy.mjs lib/yaml-subset.mjs config/pr-pipeline.yaml .github/scripts/lib/github-repo-root.mjs
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -22,7 +22,7 @@ type PublishBlockerRequest = Parameters<BlockerIssuePort["publishBlocker"]>[0];
 type CloseBlockerRequest = Parameters<BlockerIssuePort["closeResolvedBlocker"]>[0];
 type EscalatePrRequest = Parameters<PrEscalationPort["escalatePr"]>[0];
 
-const PIPELINE_YAML_PATH = repoPath("docs/conventions/pr-pipeline.yaml");
+const PIPELINE_YAML_PATH = repoPath("config/pr-pipeline.yaml");
 
 const REPO = "melodic-software/claude-code-plugins";
 const SHA_A = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
@@ -179,15 +179,27 @@ test("dry-run evaluates stale release PR, stale fragment, and stranded regular P
       createdAt: "2026-12-16T18:00:00Z",
       author: Object.freeze({ databaseId: 337859524, login: "melodic-release[bot]", type: "Bot" }),
       removalEvents: Object.freeze([
-        Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T03:00:00Z" }),
-        Object.freeze({ reason: "failed_checks", beforeCommitOid: SHA_A, createdAt: "2026-12-17T04:00:00Z" }),
+        Object.freeze({
+          reason: "failed_checks",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T03:00:00Z",
+        }),
+        Object.freeze({
+          reason: "failed_checks",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T04:00:00Z",
+        }),
       ]),
     }),
     makeOpenPr({
       number: 22455,
       headRefName: "feat/conflict",
       removalEvents: Object.freeze([
-        Object.freeze({ reason: "merge_conflict", beforeCommitOid: SHA_A, createdAt: "2026-12-17T10:30:00Z" }),
+        Object.freeze({
+          reason: "merge_conflict",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T10:30:00Z",
+        }),
       ]),
     }),
   ];
@@ -266,7 +278,11 @@ test("live mode publishes blockers, escalates stranded PRs, and auto-closes frag
       number: 22455,
       headRefName: "feat/conflict",
       removalEvents: Object.freeze([
-        Object.freeze({ reason: "merge_conflict", beforeCommitOid: SHA_A, createdAt: "2026-12-17T10:30:00Z" }),
+        Object.freeze({
+          reason: "merge_conflict",
+          beforeCommitOid: SHA_A,
+          createdAt: "2026-12-17T10:30:00Z",
+        }),
       ]),
     }),
   ];

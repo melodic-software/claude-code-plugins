@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import path from "node:path";
 import test from "node:test";
 
-import { activeProfile, configDir, deckPath, stateRoot, validateProfileName } from "../lib/paths.js";
+import {
+  activeProfile,
+  configDir,
+  deckPath,
+  stateRoot,
+  validateProfileName,
+} from "../lib/paths.js";
 
 function withEnvironment(values, fn) {
   const keys = Object.keys(values);

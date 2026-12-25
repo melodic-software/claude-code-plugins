@@ -1,5 +1,12 @@
 import process from "node:process";
-import { DO_NOT_MERGE, LANES_APP_LOGIN, MERGE_HOLD_LABELS, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL } from "../pr-merge/merge-holds.mjs";
+
+import {
+  DO_NOT_MERGE,
+  LANES_APP_LOGIN,
+  MERGE_HOLD_LABELS,
+  OUTSIDE_ACTOR_LABEL,
+  PR_VERIFY_FAILED_LABEL,
+} from "../pr-merge/merge-holds.mjs";
 import { isMainModule, setOutputs } from "./step-runtime.mjs";
 
 export { DO_NOT_MERGE, LANES_APP_LOGIN, OUTSIDE_ACTOR_LABEL, PR_VERIFY_FAILED_LABEL };
@@ -8,8 +15,6 @@ export const ACTIONS_BOT_ID = 41898282; // magic-id: allow GitHub platform githu
 
 export const AGENT_READY = "agent-ready";
 export const NEEDS_PROTOTYPE = "needs-prototype";
-export const ATTENDED = "attended";
-export const HOST_RUN = "host-run";
 export const NEEDS_HUMAN = "needs-human";
 
 export const REFINE_MARKER = "<!-- intake-triage refinement -->";

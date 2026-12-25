@@ -1,17 +1,21 @@
 #!/usr/bin/env node
 
-import { existsSync, readFileSync, readdirSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { pathToFileURL } from "node:url";
 import process from "node:process";
+import { pathToFileURL } from "node:url";
 
-import { findMarkerBlock, markerForms, syncMarkerBlock, wrapMarkerBlock } from "./lib/marker-block.mjs";
+import {
+  findMarkerBlock,
+  markerForms,
+  syncMarkerBlock,
+  wrapMarkerBlock,
+} from "./lib/marker-block.mjs";
 
 const argv = process.argv.slice(2);
 const check = argv.includes("--check");
 const rootFlag = argv.indexOf("--root");
-const root =
-  rootFlag === -1 ? join(import.meta.dirname, "..") : argv[rootFlag + 1];
+const root = rootFlag === -1 ? join(import.meta.dirname, "..") : argv[rootFlag + 1];
 if (rootFlag !== -1 && (!root || root.startsWith("--"))) {
   fail(["--root requires a directory argument"]);
 }
@@ -20,15 +24,14 @@ const OUTPUT_PATH = join(root, "docs", "skill-cheat-sheet.md");
 const FORMS = markerForms("cheatsheet", "Run node scripts/generate-cheatsheet.mjs");
 const FORMS_TEXT = FORMS.map((f) => `${f.start} ... ${f.end}`).join(" or ");
 
-const config = await import(
-  pathToFileURL(join(root, "scripts", "cheatsheet-config.mjs")).href
-);
+const config = await import(pathToFileURL(join(root, "scripts", "cheatsheet-config.mjs")).href);
+const { STAGES, CADENCES, EXCLUDED_PLUGINS, EXCLUDED_SKILL_NAME, EXCLUDED_SKILLS, summaryError } =
+  config;
 const {
-  STAGES, CADENCES, EXCLUDED_PLUGINS, EXCLUDED_SKILL_NAME, EXCLUDED_SKILLS,
-  summaryError,
-} = config;
-const {
-  REVIEW_PR_MAP = [], REVIEW_PR_MAP_HEADING = "", REVIEW_PR_AUDIENCES = [], REVIEW_PR_POSTS = [],
+  REVIEW_PR_MAP = [],
+  REVIEW_PR_MAP_HEADING = "",
+  REVIEW_PR_AUDIENCES = [],
+  REVIEW_PR_POSTS = [],
   STAGE_COMMANDS = [],
 } = config;
 const stageSlugs = new Set(STAGES.map((s) => s.slug));
@@ -128,7 +131,10 @@ function stripNestedBrackets(alt) {
     prev = text;
     text = text.replace(/[[<][^[\]<>]*[\]>]/g, "");
   }
-  return text.replace(/…|\.\.\./g, "").trim().split(/\s+/);
+  return text
+    .replace(/…|\.\.\./g, "")
+    .trim()
+    .split(/\s+/);
 }
 
 function actionWords(hint) {
@@ -141,7 +147,9 @@ function actionWords(hint) {
   const flagLed = lead.startsWith("-") && leadValue !== undefined && !leadValue.startsWith("-");
   if (flagLed || bare.some(([first]) => first.includes("="))) return [];
   const words = bare
-    .filter(([first, ...rest]) => /^[a-z][a-z0-9-]*$/.test(first) && rest.every((t) => t.startsWith("-")))
+    .filter(
+      ([first, ...rest]) => /^[a-z][a-z0-9-]*$/.test(first) && rest.every((t) => t.startsWith("-")),
+    )
     .map(([first]) => first);
   return [...new Set(words)];
 }
@@ -155,8 +163,9 @@ function sectionLines(lines, heading, nextHeading = /^## /) {
 
 function successorTokens(bodyLines) {
   const text = (sectionLines(bodyLines, "## Next", /^#{1,2} /) ?? []).join("\n");
-  const tokens = [...text.matchAll(/(?<![\w./:-])\/([a-z0-9][a-z0-9-]*):([a-z0-9][a-z0-9-]*)/g)]
-    .map((m) => `${m[1]}/${m[2]}`);
+  const tokens = [
+    ...text.matchAll(/(?<![\w./:-])\/([a-z0-9][a-z0-9-]*):([a-z0-9][a-z0-9-]*)/g),
+  ].map((m) => `${m[1]}/${m[2]}`);
   return [...new Set(tokens)];
 }
 
@@ -199,7 +208,9 @@ for (const s of skills) {
 
   if (reason !== undefined) {
     if (stage !== undefined || summary !== undefined || cadence !== undefined) {
-      errors.push(`${key}: excluded (${reason}) but carries workflow-stage/summary/cadence metadata`);
+      errors.push(
+        `${key}: excluded (${reason}) but carries workflow-stage/summary/cadence metadata`,
+      );
     }
     continue;
   }
@@ -234,13 +245,16 @@ for (const row of REVIEW_PR_MAP) {
     continue;
   }
   for (const a of row.audience) {
-    if (!REVIEW_PR_AUDIENCES.includes(a)) errors.push(`review map: ${row.skill} has unknown audience "${a}"`);
+    if (!REVIEW_PR_AUDIENCES.includes(a))
+      errors.push(`review map: ${row.skill} has unknown audience "${a}"`);
   }
   if (!REVIEW_PR_POSTS.includes(row.posts)) {
     errors.push(`review map: ${row.skill} has unknown posts value "${row.posts}"`);
   }
   if (!readFileSync(skill.path, "utf8").includes(row.basis)) {
-    errors.push(`review map: ${row.skill} no longer contains its basis quote "${row.basis}"; re-check "posts"`);
+    errors.push(
+      `review map: ${row.skill} no longer contains its basis quote "${row.basis}"; re-check "posts"`,
+    );
   }
   mapRows.push({ ...row, plugin: skill.plugin, name: skill.skill });
 }
@@ -261,7 +275,8 @@ for (const entry of STAGE_COMMANDS) {
     const command = `\`/${skill.plugin}:${skill.skill}\``;
     const runs = (entry.runs ?? []).map(({ claim, basis }) => {
       const at = lines.findIndex((l) => l.includes(basis));
-      if (at === -1) errors.push(`${id} (${entry.skill}) no longer contains its basis quote "${basis}"`);
+      if (at === -1)
+        errors.push(`${id} (${entry.skill}) no longer contains its basis quote "${basis}"`);
       return `${command}: ${claim} ([\`${rel}:${at + 1}\`](../${rel}))`;
     });
     const also = (entry.also ?? []).flatMap(({ when, skill: key }) => {
@@ -286,7 +301,13 @@ if (errors.length > 0) fail(errors);
 
 const TASK_KINDS_HEADING = "Task kinds";
 const stepsPath = join(
-  root, "plugins", "session-flow", "skills", "workflow", "context", "steps.md",
+  root,
+  "plugins",
+  "session-flow",
+  "skills",
+  "workflow",
+  "context",
+  "steps.md",
 );
 if (!existsSync(stepsPath)) fail([`spine source missing: ${stepsPath}`]);
 const stepsLines = readFileSync(stepsPath, "utf8").split(/\r?\n/);
@@ -314,14 +335,20 @@ if (spineErrors.length > 0) fail(spineErrors);
 
 const stageByName = new Map(
   workflowStages.map((s, i) => [
-    stepHeadings[i].replace(/^\d+\.\s+/, "").split(/:|\s\(/)[0].trim(),
+    stepHeadings[i]
+      .replace(/^\d+\.\s+/, "")
+      .split(/:|\s\(/)[0]
+      .trim(),
     s,
   ]),
 );
 const conditionBySlug = new Map(
   workflowStages.map((s, i) => [s.slug, stepHeadings[i].match(/\(conditional: ([^)]*)\)/)?.[1]]),
 );
-const stepsProse = stepsLines.join("\n").split(/\n\s*\n/).map((p) => p.replace(/\s*\n\s*/g, " "));
+const stepsProse = stepsLines
+  .join("\n")
+  .split(/\n\s*\n/)
+  .map((p) => p.replace(/\s*\n\s*/g, " "));
 const leadIn = [
   "A conditional stage runs only when its trigger holds",
   "Stages 2-4 are detours",
@@ -338,18 +365,30 @@ if (!kindsLines) fail([`${stepsPath} has no Task kinds table (## ${TASK_KINDS_HE
 const kindRows = kindsLines
   .filter((l) => l.trim().startsWith("|"))
   .slice(2)
-  .map((l) => l.trim().replace(/^\||\|$/g, "").split("|").map((c) => c.trim()));
+  .map((l) =>
+    l
+      .trim()
+      .replace(/^\||\|$/g, "")
+      .split("|")
+      .map((c) => c.trim()),
+  );
 if (kindRows.length === 0) fail([`${stepsPath} has no Task kinds table rows`]);
 const kindErrors = [];
 const kinds = kindRows.map(([kind, enters = "", skips = "", why = ""]) => {
   const resolve = (list) =>
     list === "None"
       ? []
-      : list.split(",").map((n) => n.trim()).map((name) => {
-          const stage = stageByName.get(name);
-          if (!stage) kindErrors.push(`task kinds: "${kind}" names stage "${name}", which steps.md does not define`);
-          return { name, stage };
-        });
+      : list
+          .split(",")
+          .map((n) => n.trim())
+          .map((name) => {
+            const stage = stageByName.get(name);
+            if (!stage)
+              kindErrors.push(
+                `task kinds: "${kind}" names stage "${name}", which steps.md does not define`,
+              );
+            return { name, stage };
+          });
   return { kind, enters: resolve(enters), skips: resolve(skips), why };
 });
 if (kindErrors.length > 0) fail(kindErrors);

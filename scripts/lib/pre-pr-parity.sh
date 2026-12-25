@@ -1,28 +1,5 @@
 #!/usr/bin/env bash
 
-pre_pr_parity::run_selection_audit() {
-  local root="$1" mb="$2" jobs="$3" work_dir="$4"
-  local -a suites=()
-  local changed_out="" changed_rc=0
-  changed_out="$(bash "$root/scripts/selection-audit.sh" changed --base "$mb" 2>&1)" || changed_rc=$?
-  if ((changed_rc != 0)); then
-    printf '%s\n' "$changed_out"
-    return "$changed_rc"
-  fi
-  while IFS= read -r line; do
-    [[ -n "$line" && "$line" != selection-audit:* ]] && suites+=("$line")
-  done <<<"$changed_out"
-  if ((${#suites[@]} == 0)); then
-    printf 'selection-audit: 0 traceable changed suite(s).\n'
-    return 0
-  fi
-  if ! command -v strace >/dev/null 2>&1; then
-    printf 'SKIP tool missing: strace (Linux only; CI Verify Test Scope covers selection-audit)\n'
-    return 3
-  fi
-  bash "$root/scripts/selection-audit.sh" trace --strict --jobs "$jobs" --out "$work_dir/selection-audit" "${suites[@]}"
-}
-
 pre_pr_parity::run_standards_node() {
   local root="$1" rel_cli="$2" label="$3"
   shift 3
@@ -73,10 +50,9 @@ pre_pr_parity::run_bidi_unicode() {
 }
 
 pre_pr_parity::dispatch() {
-  local name="$1" root="$2" mb="$3" jobs="$4" work_dir="$5"
-  shift 5
+  local name="$1" root="$2" mb="$3"
+  shift 3
   case "$name" in
-    selection-audit) pre_pr_parity::run_selection_audit "$root" "$mb" "$jobs" "$work_dir" ;;
     policy-ratchets) pre_pr_parity::run_policy_ratchets "$root" "$mb" "$@" ;;
     max-file-lines) pre_pr_parity::run_max_file_lines "$root" "$mb" ;;
     pipefail-grep-q) bash "$root/scripts/check-pipefail-grep-q.sh" "$@" ;;
@@ -87,6 +63,7 @@ pre_pr_parity::dispatch() {
     discriminating-test-skips) bash "$root/scripts/check-discriminating-test-skips.sh" ;;
     portability-lint) bash "$root/scripts/check-skill-portability.sh" "$mb" ;;
     skill-leaf-names) bash "$root/scripts/check-skill-leaf-names.sh" --check ;;
+    skill-size-ratchets) bash "$root/scripts/check-skill-size-ratchets.sh" --check ;;
     hook-exec-form) bash "$root/scripts/check-hook-exec-form.sh" ;;
     hooks-description) bash "$root/scripts/check-hooks-description.sh" ;;
     bidi-unicode) pre_pr_parity::run_bidi_unicode "$root" ;;

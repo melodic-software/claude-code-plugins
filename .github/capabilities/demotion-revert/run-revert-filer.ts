@@ -9,52 +9,19 @@ const SHA40_PATTERN = /^[0-9a-f]{40}$/u;
 const WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status
 const PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority
 
-export interface RedMainReportInput {
-  readonly name: string;
-  readonly event: string;
-  readonly conclusion: string;
-  readonly branch: string;
-  readonly repo: string;
-  readonly repository: string;
-  readonly recovered: string;
-  readonly excused: string;
-  readonly senderId: string;
-  readonly appSenderId: string;
-}
-
-export function shouldReportRedMain(input: RedMainReportInput): boolean {
-  return (
-    input.name === "PR Require Checks" &&
-    (input.event === "schedule" || input.event === "workflow_dispatch") &&
-    input.conclusion === "failure" &&
-    input.branch === "main" &&
-    input.repo === input.repository &&
-    input.recovered !== "true" &&
-    input.excused !== "true" &&
-    input.senderId !== input.appSenderId
-  );
-}
-
 export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
   const revertTitle = env.REVERT_TITLE ?? "";
   const revertBody = env.REVERT_BODY ?? "";
-  const revertCommits = (env.REVERT_COMMITS ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter(Boolean);
+  const revertCommits = (env.REVERT_COMMITS ?? "").trim().split(/\s+/u).filter(Boolean);
 
   if (!SHA40_PATTERN.test(runSha)) {
-    process.stdout.write(
-      `::error::head SHA '${runSha}' is not a full commit SHA\n`,
-    );
+    process.stdout.write(`::error::head SHA '${runSha}' is not a full commit SHA\n`);
     return 1;
   }
   for (const commit of revertCommits) {
     if (!SHA40_PATTERN.test(commit)) {
-      process.stdout.write(
-        `::error::revert commit '${commit}' is not a full commit SHA\n`,
-      );
+      process.stdout.write(`::error::revert commit '${commit}' is not a full commit SHA\n`);
       return 1;
     }
   }
@@ -115,10 +82,7 @@ export function checkExistingRevertRecords(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
   const repo = env.GITHUB_REPOSITORY ?? "";
   const revertFiler = env.REVERT_FILER ?? "";
-  const commits = (env.REVERT_COMMITS ?? "")
-    .trim()
-    .split(/\s+/u)
-    .filter(Boolean);
+  const commits = (env.REVERT_COMMITS ?? "").trim().split(/\s+/u).filter(Boolean);
 
   const filers = ["github-actions%5Bbot%5D"];
   if (BOT_LOGIN_PATTERN.test(revertFiler)) {
@@ -172,9 +136,7 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
     return 1;
   }
   if (issueType !== "Bug") {
-    process.stdout.write(
-      `::warning::revert record #${record} came back without Issue Type Bug\n`,
-    );
+    process.stdout.write(`::warning::revert record #${record} came back without Issue Type Bug\n`);
   }
 
   const payload = JSON.stringify({
@@ -205,26 +167,7 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
     return 1;
   }
 
-  process.stdout.write(
-    `filed the revert demotion issue for ${runSha.slice(0, 12)}\n`,
-  );
-  return 0;
-}
-
-function writeRedMainReportOutput(env: NodeJS.ProcessEnv): number {
-  const verdict = shouldReportRedMain({
-    name: env.RUN_WORKFLOW ?? "",
-    event: env.RUN_EVENT ?? "",
-    conclusion: env.RUN_CONCLUSION ?? "",
-    branch: env.RUN_BRANCH ?? "",
-    repo: env.RUN_REPO ?? "",
-    repository: env.GITHUB_REPOSITORY ?? "",
-    recovered: env.RECOVERED ?? "",
-    excused: env.EXCUSED ?? "",
-    senderId: env.SENDER_ID ?? "",
-    appSenderId: env.APP_SENDER_ID ?? "",
-  });
-  setOutputs({ "should-report-red-main": verdict ? "true" : "false" }, env.GITHUB_OUTPUT);
+  process.stdout.write(`filed the revert demotion issue for ${runSha.slice(0, 12)}\n`);
   return 0;
 }
 
@@ -236,8 +179,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = checkExistingRevertRecords(process.env);
   } else if (cmd === "file") {
     process.exitCode = fileRevertDemotionIssue(process.env);
-  } else if (cmd === "evaluate-report") {
-    process.exitCode = writeRedMainReportOutput(process.env);
   } else {
     throw new Error(`Unknown run-revert-filer subcommand '${cmd}'`);
   }
