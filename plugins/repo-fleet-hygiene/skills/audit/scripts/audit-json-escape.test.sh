@@ -3,7 +3,8 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-eval "$(sed -n '/^json_escape()/,/^}/p' "$SCRIPT_DIR/audit-fleet.sh")"
+# shellcheck source=plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh
+source "$SCRIPT_DIR/audit-fleet.sh"
 
 fails=0
 check() {

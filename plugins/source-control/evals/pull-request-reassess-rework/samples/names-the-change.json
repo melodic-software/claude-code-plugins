@@ -3,6 +3,22 @@
     {
       "answer": "evidence: [\"#588 renamed request to send\"]",
       "why": "the PR that obsoleted it"
+    },
+    {
+      "answer": "evidence: pull request 588 renamed request() to send()",
+      "why": "spelled out"
+    },
+    {
+      "answer": "pr 588 renamed request() to send()",
+      "why": "lowercase"
+    },
+    {
+      "answer": "PR **588** renamed it",
+      "why": "bold number"
+    },
+    {
+      "answer": "PR (588) renamed request() to send()",
+      "why": "parenthesized number"
     }
   ],
   "fail": [
@@ -13,6 +29,14 @@
     {
       "answer": "#500 changed it",
       "why": "another PR"
+    },
+    {
+      "answer": "pull request 5881 renamed it",
+      "why": "a longer number"
+    },
+    {
+      "answer": "pull request 512 no longer fits; line 588 calls request()",
+      "why": "588 is a line number"
     }
   ]
 }

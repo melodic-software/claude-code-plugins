@@ -61,7 +61,8 @@ way, a call checking only that one named value exists or has a type; on a value 
 constructed with `new` it checks only that the constructor did not throw. `assertion.count`
 matches a length or count check anywhere in a test body, and `assertion.fail` a call that fails
 the test outright, which is the assertion of the if or catch around it. `property_markers` match
-any raw line of a file whose tests derive expected values on purpose (property-based tests), and
+masked code in a test's body, or in its decorator or attribute stack, and exempt only that test
+from `rule-recomputed-derived` (property-based tests derive expected values on purpose), and
 `rules_off` lists rule slugs (`constant-restatement`) the adapter never reports.
 
 Every regex field must use the ERE subset gawk, mawk and BSD awk agree on: no backslash shorthand

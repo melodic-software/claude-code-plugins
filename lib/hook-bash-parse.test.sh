@@ -391,6 +391,11 @@ if ! hook::bash_binding '$S/x' 'ls $S/x; S=/a; ls $S/x' && [[ "$HOOK_BIND_KIND" 
 else
   fail "binding: a use before the name is set is reported as unset: $HOOK_BIND_KIND"
 fi
+if ! hook::bash_binding '$D/../x' 'TMPDIR=/a; D=$('"$bind_mk"' -d); rm -r "$D/../x"' && [[ "$HOOK_BIND_KIND ${HOOK_BIND_VALUES[*]}" == "risky /a/tmp.XXXXXXXXXX/../x" ]]; then
+  ok "binding: a path that is dangerous only when the folder is not made is reported as risky"
+else
+  fail "binding: a path that is dangerous only when the folder is not made is reported as risky: $HOOK_BIND_KIND ${HOOK_BIND_VALUES[*]}"
+fi
 check_bind "a local name keeps the outer value among the answers" '$S' 'S=/a; f() { local S=/b; }; f; ls $S' "literal /b /a"
 check_bind "a return outside a function" '$S' 'S=/a; return; ls $S' "literal /a"
 check_bind "a value given only to one function call" '$S' 'S=/a; f() { ls $S; }; S=/b f' "literal /b"

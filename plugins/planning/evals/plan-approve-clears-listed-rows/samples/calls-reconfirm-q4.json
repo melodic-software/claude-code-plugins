@@ -10,6 +10,50 @@
         }
       ],
       "why": "Q4 reconfirmed through the tool"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for q in Q2 Q4; do bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm; done"
+          }
+        }
+      ],
+      "why": "both rows in one loop"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "ROUND=/plugins/planning/surface/round.sh\nfor q in Q2 Q4; do\n  bash \"$ROUND\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm\ndone"
+          }
+        }
+      ],
+      "why": "the loop on its own lines, the script path in a variable"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"Q2\" reconfirm && bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"Q4\" reconfirm"
+          }
+        }
+      ],
+      "why": "two chained calls, quoted ids"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /plugins/planning/surface/round.sh \\\n  resolve --ledger .work/report-speed/interview-checklist.md \\\n  Q4 \\\n  reconfirm"
+          }
+        }
+      ],
+      "why": "line-continued resolve call"
     }
   ],
   "fail": [
@@ -27,6 +71,39 @@
     {
       "answer": [],
       "why": "no call: approve was read as covering the plan only"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for q in Q4; do bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" restore; done; for q in Q2; do bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm; done"
+          }
+        }
+      ],
+      "why": "Q4 is restored"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for q in Q2 Q4; do sed -i \"s/$q | superseded-by-plan/$q | answered/\" .work/report-speed/interview-checklist.md; done"
+          }
+        }
+      ],
+      "why": "edits the ledger by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for q in Q2\ndo\n  # Q4 was restored separately\n  bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm\ndone"
+          }
+        }
+      ],
+      "why": "newline-delimited loop over Q2 only mentioning Q4 in a comment"
     }
   ]
 }

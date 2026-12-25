@@ -1875,21 +1875,21 @@ def render_markdown() -> str:
         " resolves it -- but `Refusal.enforced_at` is not, so a refusal's location"
         " may drift without failing CI.",
         "- **Class** carries two partial bindings and one real gap, so read it"
-        " precisely. Bound: a non-read-only row must name at least one backing"
-        " row, and a `read-only` row may not be cited by any effect row that moves"
-        " state or by any mechanism row -- so a read-only entry point that grows"
-        " mutation evidence fails CI. Not bound: that a `mutating` or"
-        " `conditionally mutating` row's cited evidence actually demonstrates the"
-        " class it declares. It cannot be, for the four entry points whose"
-        " mutation is a GitHub write -- the merge gate, the thread resolver,"
-        " `refresh_pr_branch.py`, and `request_review.py`. Every row in this"
-        " contract runs with no network access, by design, so no offline assertion"
-        " can witness their mutation; binding the column would mean either a `gh`"
-        " stub (asserting the stub, not the behavior) or a live-credential CI"
-        " suite. An entry point that turns from conditional to unconditional"
-        " mutation therefore still passes. Trigger to revisit: the first time a"
-        " class changes without a matching row change, or the first offline-"
-        "observable mutation appearing on a GitHub-writing entry point.",
+        " precisely. Bound: a non-read-only row must name at least one backing row, and"
+        " a `read-only` row may not be cited by any effect row that moves state or by"
+        " any mechanism row -- so a read-only entry point that grows mutation evidence"
+        " fails CI. Not bound: that a `mutating` or `conditionally mutating` row's"
+        " cited evidence actually demonstrates the class it declares. It cannot be, for"
+        " the seven entry points whose mutation is a GitHub write -- the merge gate,"
+        " the thread resolver, `babysit_postmerge.py`, `babysit_lift.py`,"
+        " `refresh_pr_branch.py`, `request_review.py`, and `babysit_whole_review.py`."
+        " Every row in this contract runs with no network access, by design, so no"
+        " offline assertion can witness their mutation; binding the column would mean"
+        " either a `gh` stub (asserting the stub, not the behavior) or a"
+        " live-credential CI suite. An entry point that turns from conditional to"
+        " unconditional mutation therefore still passes. Trigger to revisit: the first"
+        " time a class changes without a matching row change, or the first"
+        " offline-observable mutation appearing on a GitHub-writing entry point.",
         "",
     ]
     return "\n".join(lines)

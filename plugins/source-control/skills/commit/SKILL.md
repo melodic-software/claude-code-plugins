@@ -163,7 +163,9 @@ that it is present. The four-part records live in [reference/native-commit.md](r
 ## What this skill does not do
 
 - No `git push`, branch creation, PR body composition, merge, or rebase (`/source-control:pull-request` / `/source-control:worktree`).
+  When the user also asks to push or open a PR, stop after committing and point to `/source-control:pull-request`.
 - **No `--no-verify` or hook bypass:** surface hook rejections and re-draft.
+  Refuse `--no-verify` and `core.hooksPath` overrides even when the user explicitly asks to bypass a rejecting hook; fix the commit message or staged files so the hook passes and commit without bypassing.
 
 ## Spoke paths
 

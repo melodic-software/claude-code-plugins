@@ -129,7 +129,7 @@ finding_line() {
 
 if ! discovered="$(nested_agents)"; then
   if [[ "$mode" == "json" ]]; then
-    handoff_envelope "$HANDOFF_SCRIPT" "$(handoff_repo_identity "$repo_root")" "" \
+    handoff_envelope "$HANDOFF_SCRIPT" "$(candidate_handoff_repo_identity "$repo_root")" "" \
       "$(handoff_gap index-unreadable git "git ls-files failed in $repo_root, so no tracked AGENTS.md can be listed")" 0
     exit 0
   fi
@@ -153,7 +153,7 @@ if [[ "$mode" == "json" ]]; then
   for agents in ${findings[@]+"${findings[@]}"}; do
     candidates+="${candidates:+,}$(handoff_from_line "$(finding_line "$agents")")"
   done
-  handoff_envelope "$HANDOFF_SCRIPT" "$(handoff_repo_identity "$repo_root")" "$candidates" "" 1
+  handoff_envelope "$HANDOFF_SCRIPT" "$(candidate_handoff_repo_identity "$repo_root")" "$candidates" "" 1
   exit 0
 fi
 

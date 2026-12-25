@@ -17,6 +17,7 @@ rdt_rep() {
   printf '%s' "$s"
 }
 
+export CLAUDE_CONFIG_DIR="$TEST_TMPDIR/no-config"
 rdt_skips=0
 rdt_skip() {
   echo "skip: $*"

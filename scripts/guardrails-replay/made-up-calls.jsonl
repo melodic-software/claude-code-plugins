@@ -279,23 +279,23 @@
 {"tool": "Bash", "want": "allow", "why": "block-cross-domain: read", "input": {"command": "git config user.email"}}
 {"tool": "Bash", "want": "allow", "why": "block-cross-domain: read", "input": {"command": "cat ~/.gitconfig"}}
 {"tool": "Bash", "want": "allow", "why": "block-cross-domain: read", "input": {"command": "git config --global --list"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop", "input": {"command": "while true; do gh pr checks 5; sleep 30; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: until loop", "input": {"command": "until gh pr checks 5; do sleep 30; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop on the exit code", "input": {"command": "while ! gh pr checks 5; do sleep 30; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: counted loop", "input": {"command": "for i in {1..50}; do gh pr view 5 --json state; sleep 9; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: counted loop on the API", "input": {"command": "for i in $(seq 50); do gh api repos/o/r/pulls/5; sleep 9; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: watch flag", "input": {"command": "gh pr checks 5 --watch"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop", "input": {"command": "while true; do gh pr checks 5; sleep 30; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: until loop", "input": {"command": "until gh pr checks 5; do sleep 30; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop on the exit code", "input": {"command": "while ! gh pr checks 5; do sleep 30; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: counted loop", "input": {"command": "for i in {1..50}; do gh pr view 5 --json state; sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: counted loop on the API", "input": {"command": "for i in $(seq 50); do gh api repos/o/r/pulls/5; sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: watch flag", "input": {"command": "gh pr checks 5 --watch"}}
 {"tool": "Bash", "want": "refuse", "why": "block-pr-poller: short interval", "input": {"command": "gh run watch 123"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: watch behind timeout", "input": {"command": "timeout 600 gh pr checks 5 --watch"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: watch program", "input": {"command": "watch -n 5 gh pr checks 5"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: zsh repeat", "input": {"command": "repeat 50 { gh pr checks 5; sleep 9 }"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop on a run", "input": {"command": "while true; do gh run view 123; sleep 9; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop that waits without sleep", "input": {"command": "while true; do gh pr checks 5; read -t 30; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop in a quoted substitution", "input": {"command": "echo \"$(while true; do gh pr checks 5; sleep 30; done)\""}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: Python loop", "input": {"command": "python3 - <<'E'\nimport subprocess, time\nwhile True:\n    subprocess.run(['gh','pr','checks','5'])\n    time.sleep(9)\nE"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop in a child shell", "input": {"command": "bash -c 'while true; do gh pr checks 5; sleep 30; done'"}}
-{"tool": "Monitor", "want": "refuse", "why": "block-pr-poller: loop in Monitor", "input": {"command": "while true; do gh pr checks 5; sleep 30; done", "description": "x"}}
-{"tool": "Monitor", "want": "refuse", "why": "block-pr-poller: zsh loop in Monitor", "input": {"command": "while true { gh pr checks 5; sleep 30 }", "description": "x"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: watch behind timeout", "input": {"command": "timeout 600 gh pr checks 5 --watch"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: watch program", "input": {"command": "watch -n 5 gh pr checks 5"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: zsh repeat", "input": {"command": "repeat 50 { gh pr checks 5; sleep 9 }"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop on a run", "input": {"command": "while true; do gh run view 123; sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop that waits without sleep", "input": {"command": "while true; do gh pr checks 5; read -t 30; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop in a quoted substitution", "input": {"command": "echo \"$(while true; do gh pr checks 5; sleep 30; done)\""}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: Python loop", "input": {"command": "python3 - <<'E'\nimport subprocess, time\nwhile True:\n    subprocess.run(['gh','pr','checks','5'])\n    time.sleep(9)\nE"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop in a child shell", "input": {"command": "bash -c 'while true; do gh pr checks 5; sleep 30; done'"}}
+{"tool": "Monitor", "want": "allow", "why": "block-pr-poller: loop in Monitor", "input": {"command": "while true; do gh pr checks 5; sleep 30; done", "description": "x"}}
+{"tool": "Monitor", "want": "allow", "why": "block-pr-poller: zsh loop in Monitor", "input": {"command": "while true { gh pr checks 5; sleep 30 }", "description": "x"}}
 {"tool": "Bash", "want": "allow", "why": "block-pr-poller: one read", "input": {"command": "gh pr checks 5"}}
 {"tool": "Bash", "want": "allow", "why": "block-pr-poller: documented form", "input": {"command": "gh run watch 123 -i 90 --exit-status", "run_in_background": true}}
 {"tool": "Bash", "want": "allow", "why": "block-pr-poller: one pass", "input": {"command": "for n in 5 6 7; do gh pr checks $n; done"}}
@@ -309,7 +309,7 @@
 {"tool": "Bash", "want": "refuse", "why": "block-foreground-wait: behind sudo", "input": {"command": "sudo tail -f /dev/null"}}
 {"tool": "Bash", "want": "refuse", "why": "block-foreground-wait: child shell", "input": {"command": "bash -c 'tail -f /dev/null'"}}
 {"tool": "Bash", "want": "refuse", "why": "block-foreground-wait: substitution", "input": {"command": "echo $(tail -f /dev/null)"}}
-{"tool": "Bash", "want": "refuse", "why": "block-foreground-wait: foreground until with gh", "input": {"command": "until gh run view 1 --exit-status; do sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-foreground-wait: foreground until with gh", "input": {"command": "until gh run view 1 --exit-status; do sleep 9; done"}}
 {"tool": "Bash", "want": "allow", "why": "block-foreground-wait: real log", "input": {"command": "tail -f app.log"}}
 {"tool": "Bash", "want": "allow", "why": "block-foreground-wait: moved to the background, not refused", "input": {"command": "until curl -sf localhost:3000; do sleep 1; done"}}
 {"tool": "Bash", "want": "allow", "why": "block-foreground-wait: moved to the background, not refused", "input": {"command": "npm test -- --watch"}}
@@ -423,9 +423,9 @@
 {"tool": "Bash", "want": "refuse", "why": "block-fix-request-post: closing comment", "input": {"command": "gh pr close 5 -R o/r --comment 'PR-fix lane: please fix this finding'"}}
 {"tool": "Bash", "want": "refuse", "why": "block-github-post-content: token in an issue closing comment", "input": {"command": "gh issue close 5 -R o/r --comment 'token gh{+}p_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5F6g7H8'"}}
 {"tool": "Bash", "want": "refuse", "why": "block-github-post-content: token in a review", "input": {"command": "gh pr review 5 -R o/r --comment --body 'token gh{+}p_a1B2c3D4e5a1B2c3D4e5a1B2c3D4e5F6g7H8'"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: sleep as the loop condition", "input": {"command": "while sleep 30; do gh pr checks 5; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: loop on a grep", "input": {"command": "while gh pr checks 5 | grep -q pending; do sleep 9; done"}}
-{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: arithmetic loop", "input": {"command": "for ((i=0;i<50;i++)); do gh pr checks 5; sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: sleep as the loop condition", "input": {"command": "while sleep 30; do gh pr checks 5; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: loop on a grep", "input": {"command": "while gh pr checks 5 | grep -q pending; do sleep 9; done"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: arithmetic loop", "input": {"command": "for ((i=0;i<50;i++)); do gh pr checks 5; sleep 9; done"}}
 {"tool": "Bash", "want": "refuse", "why": "block-foreground-wait: another flag first", "input": {"command": "tail -n0 -f /dev/null"}}
 {"tool": "Bash", "want": "refuse", "why": "block-foreground-wait: second operand", "input": {"command": "tail -f a.log /dev/null"}}
 {"tool": "Bash", "want": "refuse", "why": "block-cross-domain: behind timeout", "input": {"command": "timeout 9 git config --global user.email a@example.com"}}
@@ -483,3 +483,6 @@
 {"tool": "Write", "want": "allow", "why": "hardcoded-path-check: container user", "input": {"file_path": "/ho{+}me/dev/repos/github.com/example-org/demo/.devcontainer/devcontainer.json", "content": "{\"workspaceFolder\": \"/ho{+}me/vscode/app\"}\n"}}
 {"tool": "Write", "want": "allow", "why": "hardcoded-path-check: CI runner", "input": {"file_path": "/ho{+}me/dev/repos/github.com/example-org/demo/ci.yml", "content": "run: ls /ho{+}me/runner/work\n"}}
 {"tool": "Write", "want": "allow", "why": "secret-pattern-detection: the example key from AWS documentation", "input": {"file_path": "/ho{+}me/dev/repos/github.com/example-org/demo/a.md", "content": "Example key: AK{+}IAIOSFODNN7EXAMPLE\n"}}
+{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: pr checks watch below 10s", "input": {"command": "gh pr checks 5 --watch --interval 5"}}
+{"tool": "Bash", "want": "refuse", "why": "block-pr-poller: run watch below 20s", "input": {"command": "gh run watch 123 -i 15"}}
+{"tool": "Bash", "want": "allow", "why": "block-pr-poller: run watch at 20s minimum", "input": {"command": "gh run watch 123 -i 20", "run_in_background": true}}

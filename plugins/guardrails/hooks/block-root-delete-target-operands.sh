@@ -277,7 +277,11 @@ rdt_is_source_word() {
   return 1
 }
 
-rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || compgen -G "$1" >/dev/null; }
+rdt_has_wildcard() { [[ "$1" == *[*?[\\]* ]]; }
+
+rdt_wildcard_matches() { rdt_has_wildcard "$1" && compgen -G "$1" >/dev/null; }
+
+rdt_on_disk() { [[ -e "$1" || -L "$1" ]] || rdt_wildcard_matches "$1"; }
 
 rdt_known_paths() {
   RDT_BX=("$1")
@@ -286,15 +290,27 @@ rdt_known_paths() {
 
 # shellcheck disable=SC2154 # false-positive: rdt_depth and rdt_in_subst belong to the scanner that calls this, HOOK_BIND_* to hook-bash-parse.sh
 rdt_check_known() {
-  local word="${3:-}$1" v x
+  local word="${3:-}$1" v x RDT_KNOWN_WORD=""
   local -a known=() failed=()
   [[ "$TOOL_NAME" != "PowerShell" && "$1" == *'$'* ]] && ((rdt_depth == 1 && rdt_in_subst == 0 && ${rdt_hd_run:-0} == 0)) || return 1
   rdt_is_source_word "$word" || return 1
+  [[ -n "${3:-}" ]] || RDT_KNOWN_WORD="$word"
   if ! hook::bash_binding "$word" "$COMMAND"; then
     [[ "$HOOK_BIND_KIND" == unset ]] && ((${2:-0} < 2)) && rdt_block "bare-variable" "$1"
+    [[ "$HOOK_BIND_KIND" == risky ]] && ((${2:-0} == 2)) || return 1
+    known=("${HOOK_BIND_VALUES[@]}")
+    for v in "${known[@]}"; do rdt_check_reading "${v#"${3:-}"}" "$2" "$1" "" ""; done
     return 1
   fi
   known=("${HOOK_BIND_VALUES[@]}")
+  if [[ "$HOOK_BIND_KIND" == mktemp ]]; then
+    for v in "${known[@]}"; do [[ "$v" == /* || "$v" == '$HOME/'* ]] || break; done
+    if [[ "$v" == /* || "$v" == '$HOME/'* ]]; then
+      # shellcheck source=block-root-delete-target-own-folders.sh
+      source "$_RDT_DIR/block-root-delete-target-own-folders.sh" || exit 70
+      rdt_may_move_in || return 0
+    fi
+  fi
   failed=(${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"})
   for v in "${known[@]}"; do
     rdt_known_paths "${v#"${3:-}"}" "$1"
@@ -363,6 +379,8 @@ rdt_check_reading() {
     RDT_P_SUB+=("$rdt_in_subst")
     RDT_P_WT+=("$RDT_WTRM")
     RDT_P_MV+=("$RDT_MVSRC")
+    RDT_P_LINKS+=("$RDT_LN_N")
+    RDT_P_WORD+=("$RDT_KNOWN_WORD")
     # shellcheck disable=SC2034 # false-positive: RDT_P_PSDOT is read by rdt_judge_pending in judge.sh
     ((RDT_PS_BASHC)) || RDT_P_PSDOT=1
   fi

@@ -153,7 +153,7 @@ fi
 
 store=""
 otel_store_to store "$repo_dir"
-REPO_ID="$(obs_repo_identity "${repo_dir:-$PWD}")"
+REPO_ID="$(candidate_handoff_repo_identity "${repo_dir:-$PWD}")"
 
 command -v duckdb >/dev/null 2>&1 || cannot_evaluate "duckdb not found" "tool-missing" "duckdb"
 [[ -f "$store/cc-logs.json" ]] || cannot_evaluate "no logs store at $store/cc-logs.json" "otel-store-absent" "$store/cc-logs.json"

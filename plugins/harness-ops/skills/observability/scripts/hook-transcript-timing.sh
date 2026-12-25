@@ -114,7 +114,7 @@ if [[ -n "$enabled_path" ]]; then
   enabled="$(tr -d '\r' <"$enabled_path")"
 fi
 
-REPO_ID="$(obs_repo_identity "${repo_dir:-$PWD}")"
+REPO_ID="$(candidate_handoff_repo_identity "${repo_dir:-$PWD}")"
 
 if ! command -v jq >/dev/null 2>&1; then
   if ((json_mode == 1)); then
@@ -158,5 +158,5 @@ jq -cnR -f "$SCRIPT_DIR/hook-timing-json.jq" \
   --arg budgets "$budgets" \
   --arg repo "$REPO_ID" \
   --argjson unattended "$unattended" \
-  --argjson start_ms "$OBS_START_MS" \
+  --argjson start_ms "$CANDIDATE_HANDOFF_START_MS" \
   --argjson pre_gaps "[$pre_gaps_csv]" "${paths[@]}"
