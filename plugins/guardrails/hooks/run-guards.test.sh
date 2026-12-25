@@ -178,7 +178,7 @@ done
 ATT_REPO="$TEST_TMPDIR/att-repo"
 HOME_BARS_TEMP_SCRATCH_RULE="$TEST_TMPDIR/home"
 mkdir -p "$HOME_BARS_TEMP_SCRATCH_RULE"
-git init -q "$ATT_REPO"
+git init -q "$ATT_REPO" && printf 'x\n' >"$ATT_REPO/f" && git -C "$ATT_REPO" add f
 ATT_ROW=(--lib lib/powershell/ps-command.sh block-no-verify.sh block-dangerous-git.sh
   block-noncanonical-commit.sh block-root-delete-target.sh block-credential-read.sh)
 att_payload() {
@@ -369,15 +369,15 @@ att_seed() {
     bash "$DISPATCH" ${1:+"$1"} "${ATT_ROW[@]}" <<<"$(att_payload "$2")" 2>"$TEST_TMPDIR/err") || RC=$?
 }
 if [[ -n "$LS_LIST" && -x "$SHIM/jq" ]]; then
-  att_seed "" 'git reset --hard' 'git reset --hard' "$LS_LIST"
-  assert_exit "a forged seed without --bps-seeded is ignored: reset --hard still denies" 2 "$RC"
+  att_seed "" 'git push --force' 'git push --force' "$LS_LIST"
+  assert_exit "a forged seed without --bps-seeded is ignored: push --force still denies" 2 "$RC"
   : >"$SPAWN_LOG"
   att_seed --bps-seeded 'git status' 'git status' "$(seed_list 'git status')"
   assert_eq "a seeded call allows as before" "" "$(hsd permissionDecision)"
   assert_eq "a seeded call runs no jq in bash (no parse)" "" "$(cat "$SPAWN_LOG")"
   : >"$SPAWN_LOG"
-  att_seed --bps-seeded 'git reset --hard && true' 'git status' "$(seed_list 'git status')"
-  assert_exit "a seed keyed to other text is not used: reset --hard denies" 2 "$RC"
+  att_seed --bps-seeded 'git push --force && true' 'git status' "$(seed_list 'git status')"
+  assert_exit "a seed keyed to other text is not used: push --force denies" 2 "$RC"
   assert_eq "a seed keyed to other text: bash parses (one jq)" "jq" "$(cat "$SPAWN_LOG")"
 else
   bad "need the seed list and the jq shim to test --bps-seeded"
