@@ -1,7 +1,8 @@
+// test-scope: lib/hook-bash-bind.jq
 // test-scope: plugins/guardrails/core/*.mjs
 // test-scope: plugins/guardrails/hooks/block-dangerous-git.mjs
-// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/refuse.sh
-// test-scope: plugins/guardrails/lib/powershell/ps-command.sh
+// test-scope: plugins/guardrails/hooks/abort-boundary.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/command-folders.jq plugins/guardrails/hooks/command-folders.sh plugins/guardrails/hooks/dangerous-git-local-source.sh plugins/guardrails/hooks/discard-loss.sh plugins/guardrails/hooks/guard-requires.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq plugins/guardrails/hooks/hook-git-parse.sh plugins/guardrails/hooks/hook-git.sh plugins/guardrails/hooks/hook-json.sh plugins/guardrails/hooks/hook-output.sh plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/hook-shell-words.sh plugins/guardrails/hooks/hook-stdin.sh plugins/guardrails/hooks/hook-telemetry.sh plugins/guardrails/hooks/pinned-lease.sh plugins/guardrails/hooks/refuse.sh
+// test-scope: plugins/guardrails/lib/powershell/ps-command.sh plugins/guardrails/lib/powershell/ps-git-reads.sh
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { once } from "node:events";
@@ -85,6 +86,12 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoSha1], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha256", repoSha256], { env: cleanGitEnv });
     execFileSync("git", ["init", "-q", "--object-format=sha1", repoScratch], { env: cleanGitEnv });
+    for (const repo of [repoSha1, repoSha256]) {
+      writeFileSync(path.join(repo, "tracked"), "one\n");
+      execFileSync("git", ["-C", repo, "add", "tracked"], { env: cleanGitEnv });
+      writeFileSync(path.join(repo, "tracked"), "two\n");
+      writeFileSync(path.join(repo, "untracked"), "new\n");
+    }
 
     lps = path.join(workDir, "local-source");
     const git = (...args) => execFileSync("git", args, { env: cleanGitEnv, encoding: "utf8" });
@@ -521,6 +528,12 @@ describe("hooks/block-dangerous-git.mjs adapter and parity with block-dangerous-
       { cmd: "git checkout --pathspec-from-file=paths" },
       { cmd: "git switch -f main" },
       { cmd: "git switch --discard-changes main" },
+      { cmd: "git switch -f --create topic" },
+      { cmd: "git switch -f --force-create topic" },
+      { cmd: "git switch -f --orphan topic" },
+      { cmd: "git switch -f --conflict merge main" },
+      { cmd: "git checkout --conflict merge -- ." },
+      { cmd: "git restore --conflict diff3 ." },
       { cmd: "git restore ." },
       { cmd: "git restore --staged ." },
       { cmd: "git restore --staged --worktree ." },

@@ -20,7 +20,7 @@
     "unpinned_lease": {
       "enum": ["allow", "block"],
       "default": "allow",
-      "description": "Whether hooks/block-dangerous-git.sh passes a force-with-lease push that pins no full commit id (--force-with-lease plus --force-if-includes, or an empty expect). allow (default) passes it; block allows only --force-with-lease=<ref>:<full-sha>. The block_dangerous_git_unpinned_lease option set to block also blocks it. Any other value keeps allow."
+      "description": "Whether hooks/block-dangerous-git.sh passes a force-with-lease push that pins no literal full commit id (--force-with-lease plus --force-if-includes, an empty expect, or on Bash a unique short commit id, single-assignment commit-id variable, or git rev-parse of a commit already seen on HEAD). allow (default) passes it; block allows only --force-with-lease=<ref>:<full-sha>. The block_dangerous_git_unpinned_lease option set to block also blocks it. Any other value keeps allow."
     }
   }
 }

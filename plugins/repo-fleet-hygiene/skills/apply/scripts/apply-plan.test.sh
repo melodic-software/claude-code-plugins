@@ -743,7 +743,7 @@ if [[ -f "$HOOK" ]] && command -v jq >/dev/null 2>&1; then
   }
   rf_cmd="git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:$RF_A"
   assert_true "block-dangerous-git allows the lease-guarded delete" test "$(hook_rc "$rf_cmd")" -eq 0
-  assert_true "block-dangerous-git still blocks an abbreviated lease (fixture discriminates)" test "$(hook_rc "git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:${RF_A:0:12}")" -eq 2
+  assert_true "block-dangerous-git still blocks a moving ref lease (fixture discriminates)" test "$(hook_rc "git -C $RF_REPO push origin --delete refs/heads/feat/a --force-with-lease=refs/heads/feat/a:origin/feat/a")" -eq 2
 else
   printf 'SKIP: guardrails hook or jq unavailable; lease-guarded delete not checked against block-dangerous-git\n'
 fi
