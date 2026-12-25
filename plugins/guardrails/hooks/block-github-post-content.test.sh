@@ -406,4 +406,33 @@ assert_exit "the secret grep dies on the first body only: the second still block
 dead_grep "gh pr comment 1 --body '$TOK $HOME_PATH'"
 assert_exit "the secret grep dies: the path half still blocks" 2 "$RC"
 
+DAMAGED_ROOT="$TEST_TMPDIR/damaged-root"
+mkdir -p "$DAMAGED_ROOT/lib"
+cp -R "$HOOK_DIR/../lib/github-post" "$HOOK_DIR/../lib/secret-detection" "$HOOK_DIR/../lib/path-detection" "$DAMAGED_ROOT/lib/"
+: >"$DAMAGED_ROOT/lib/path-detection/machine-path-patterns.sh"
+run_damaged() { RC=0 && OUT=$(env CLAUDE_PLUGIN_ROOT="$DAMAGED_ROOT" "${@:2}" bash "$HOOK" <<<"$(payload Bash "$1")" 2>&1) || RC=$?; }
+run_damaged "gh pr comment 1 --body '$TOK'"
+assert_exit "empty machine-path-patterns.sh: planted token in post still blocks" 2 "$RC"
+assert_contains "empty machine-path-patterns.sh: planted token reports secret block" "$OUT" "secret/credential"
+run_damaged "gh pr comment 1 --body '$TOK' $(printf 'x%.0s' {1..17000})"
+assert_exit "empty machine-path-patterns.sh: over-length post holding secret still blocks" 2 "$RC"
+run_damaged "gh pr comment 1 --body 'See my-private-repo'" GUARDRAILS_PRIVATE_REPO_NAMES=my-private-repo
+assert_exit "empty machine-path-patterns.sh: blocked term still blocks" 2 "$RC"
+run_damaged "gh pr comment 1 --body 'hello'"
+assert_exit "empty machine-path-patterns.sh: clean post reports rc=70 and fails open" 0 "$RC"
+assert_contains "empty machine-path-patterns.sh: clean post prints rc=70 notice" "$OUT" "$NOTICE"
+run_damaged "gh pr comment 1 --body 'hello'" CLAUDE_PLUGIN_OPTION_DENY_ON_CRASH=block-github-post-content
+assert_exit "empty machine-path-patterns.sh: clean post denied under deny_on_crash" 2 "$RC"
+RC=0 && OUT=$(env CLAUDE_PLUGIN_ROOT="$DAMAGED_ROOT" bash "$HOOK_DIR/run-guards.sh" block-fix-request-post.sh block-github-post-content.sh <<<"$(payload Bash "gh pr comment 1 --body '$TOK'")" 2>&1) || RC=$?
+assert_exit "empty machine-path-patterns.sh via run-guards.sh: planted token still blocks" 2 "$RC"
+: >"$DAMAGED_ROOT/lib/path-detection/hardcoded-path-patterns.sh"
+run_damaged "gh pr comment 1 --body '$TOK'"
+assert_exit "empty hardcoded-path-patterns.sh: planted token still blocks" 2 "$RC"
+run_damaged "gh pr comment 1 --body 'hello'"
+assert_exit "empty hardcoded-path-patterns.sh: clean post reports rc=70 and fails open" 0 "$RC"
+assert_contains "empty hardcoded-path-patterns.sh: clean post prints rc=70 notice" "$OUT" "$NOTICE"
+rm -f "$DAMAGED_ROOT/lib/path-detection/hardcoded-path-patterns.sh"
+run_damaged "gh pr comment 1 --body '$TOK'"
+assert_exit "missing hardcoded-path-patterns.sh: planted token still blocks" 2 "$RC"
+
 report
