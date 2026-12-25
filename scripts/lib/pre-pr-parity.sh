@@ -182,7 +182,10 @@ pre_pr_parity::run_selection_audit() {
   else
     out="$(bash "$root/scripts/selection-audit.sh" trace --strict --budget "$budget_sec" --jobs "$jobs" "$@" </dev/null 2>&1)" || rc=$?
   fi
-  if ((rc == 1)) && [[ "$out" == *"not traced (budget)"* && "$out" == *"No gap:"* ]]; then
+  if ((rc == 1)) &&
+    [[ "$out" != *"**Trace error**"* && "$out" != *"not checked: selector exit"* ]] &&
+    [[ "$out" == *"No gap:"* ]] &&
+    { [[ "$out" =~ [1-9][0-9]*\ not\ traced\ \(budget\) ]] || [[ "$out" == *"not checked: audit budget spent"* ]]; }; then
     printf 'SKIP selection-audit budget exhausted locally (%ss budget); left to CI\n' "$budget_sec"
     return 3
   fi

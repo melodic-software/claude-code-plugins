@@ -176,6 +176,9 @@ fi
 if [[ "${STUB_AUDIT_READ_STDIN:-0}" == "1" ]]; then
   cat >/dev/null
 fi
+if [[ -n "${STUB_AUDIT_REPORT:-}" ]]; then
+  printf '%s\n' "$STUB_AUDIT_REPORT"
+fi
 echo "AUDIT_ARGS=$*"
 exit "${STUB_AUDIT_RC:-0}"
 SH
@@ -212,7 +215,23 @@ if [[ "$(uname -s 2>/dev/null)" == "Linux" ]] && command -v strace >/dev/null 2>
   fi
 
   rc=0
-  out="$(cd "$repo" && STUB_AUDIT_RC=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+  out="$(cd "$repo" && STUB_AUDIT_RC=1 STUB_AUDIT_REPORT=$'Commit abc, shard 0/1, 1 suite(s): 1 traced, 0 not traced (budget).\n**Trace error**\nNo gap: every file a traced suite read selects that suite.' PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+  if ((rc == 1)) && [[ "$out" == *"FAIL  selection-audit"* && "$out" == *"**Trace error**"* ]]; then
+    ok "selection-audit fails on Trace error even when report prints 0 not traced (budget) and No gap"
+  else
+    fail "selection-audit trace error should fail (rc=$rc): $out"
+  fi
+
+  rc=0
+  out="$(cd "$repo" && STUB_AUDIT_RC=1 STUB_AUDIT_REPORT=$'Commit abc, shard 0/1, 2 suite(s): 1 traced, 1 not traced (budget).\n**Not traced, so not checked**\nNo gap: every file a traced suite read selects that suite.' PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+  if ((rc == 0)) && [[ "$out" == *"SKIP  selection-audit"* && "$out" == *"budget exhausted locally"* ]]; then
+    ok "selection-audit skips cleanly when nonzero suites are untraced for budget with no gaps or trace errors"
+  else
+    fail "selection-audit nonzero budget skip unexpected (rc=$rc): $out"
+  fi
+
+  rc=0
+  out="$(cd "$repo" && STUB_AUDIT_RC=1 STUB_AUDIT_REPORT=$'Commit abc, shard 0/1, 1 suite(s): 1 traced, 0 not traced (budget).\n**Gaps**: 1' PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
   if ((rc == 1)) && [[ "$out" == *"FAIL  selection-audit"* ]]; then
     ok "selection-audit still fails on real selection gaps"
   else
