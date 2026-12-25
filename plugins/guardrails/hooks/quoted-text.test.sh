@@ -317,5 +317,9 @@ judge 2 'refused: JS regex ending with escaped slash hiding reassignment after /
 judge 2 'refused: JS regex with /* hiding reassignment' $'node - <<\'E\'\nlet p = "build";\n/a\\/*b/.test("a"); p = "/etc"; /* */\nrequire("fs").rmSync(p, {recursive:true});\nE'
 judge 2 'refused: JS regex with quote hiding reassignment' $'node - <<\'E\'\nlet p = "build";\n/"/.test("x"); p = "/etc"; // "\nrequire("fs").rmSync(p, {recursive:true});\nE'
 judge 2 'refused: JS arrow followed by multiline method on same line shadowing delete variable' $'node - <<\'E\'\nconst fs = require("fs");\nconst d = "build";\nconst o = { a: () => 1, wipe(\n  x, d\n) { fs.rmSync(d, { recursive: true }); } };\no.wipe(1, "/");\nE'
+judge 2 'refused: sort -o writing heredoc to executed file' $'sort -o a.txt <<\'E\'\necho `rm -rf /etc`\nE\nbash a.txt'
+judge 2 'refused: piped sort -o writing heredoc to executed file' $'cat <<\'E\' | sort -o a.txt\necho `rm -rf /etc`\nE\nbash a.txt'
+judge 2 'refused: uniq writing heredoc to executed file' $'uniq - a.txt <<\'E\'\necho `rm -rf /etc`\nE\nbash a.txt'
+judge 2 'refused: sort -o copying written heredoc file to executed file' $'cat > a.md <<\'E\'\necho `rm -rf /etc`\nE\nsort -o b.md a.md\nbash b.md'
 
 report

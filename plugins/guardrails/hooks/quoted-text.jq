@@ -103,7 +103,9 @@ def git_inert: (git_execs | not) and (git_sub | IN("add", "commit", "diff", "sta
 def writer_flag:
   (.k == "yq" and any(.w[1:][]; test("^-[^-]*[if]|^--in-?place(=|$)|^--from-file(=|$)")))
   or (.k == "jq" and any(.w[1:][]; test("^-[^-]*f|^--from-file(=|$)")))
-  or (.k == "sort" and any(.w[1:][]; test("^-[^-]*o|^--output(=|$)")));
+  or (.k == "sort" and any(.w[1:][]; test("^-[^-]*o|^--output(=|$)|^--compress-program(=|$)")))
+  or (.k == "uniq" and ([.w[1:][] | select(startswith("-") and . != "-" | not)] | length) >= 2)
+  or (.k == "rg" and any(.w[1:][]; test("^--pre(=|$)")));
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
 [.. | objects] as $all
@@ -145,7 +147,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $n == "" then (if $runs_unknown then 3 else 2 end)
       else
         ([($t | risk), (if $renamed or runs($n) then 3 else 0 end),
-          ([$calls[] | select(((.k | copies) or .k != "tee" and any(.to[]; .file // "/dev/null" | . != "/dev/null")) and any(.w[]; mentions($n)))
+          ([$calls[] | select(((.k | copies) or writer_flag or .k != "tee" and any(.to[]; .file // "/dev/null" | . != "/dev/null"))
+              and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))))
             | if ($run | length) > 0 then 3 else 2, (.w[1:][], (.to[] | .file // empty) | risk) end] | max // 0),
           (if any($calls[]; (.k | runs_program) and (.w | first_operand("^-[IMmrlF]$"; "^-[A-Za-z]*e") | . != "-" and mentions($n))
               or (.k | runs_local_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))
@@ -183,7 +186,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       else
         ([$calls[] | select(.stmt == $s.pipe)] | .[0]) as $y
         | if $y.k as $k | any($functions[]; . == $k) or ($y.w | runs_shell) or ($y.w | git_execs) then 4
-          elif $y.k | is_reader then reads($y)
+          elif $y.k | is_reader then (if $y | writer_flag then 4 else reads($y) end)
           elif $y.k == "git" then (if $y.w | git_message then 1 else 4 end)
           elif $y.k == "gh" then (if $y.w | gh_text then 1 else 4 end)
           elif $y.k | takes_text then 1
@@ -197,7 +200,7 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
          elif ($r.w | length) == 0 or any($functions[]; . == $r.k) then 4
          elif on_stdin | not then 2
          elif $r.k == "tee" then [flow($r.to), ($r.w[1:][] | select(startswith("-") | not) | written(.))] | worst
-         elif $r.k | is_reader then flow($r.to)
+         elif $r.k | is_reader then (if $r | writer_flag then 4 else flow($r.to) end)
          elif $r.k | IN("read", "mapfile", "readarray") then flow([{name: true}])
          elif ($r.k | takes_text) and ($r.to[0].pipe // {} | [sinks([])] | any(.stmt.Cmd | select(.Type? == "CallExpr") | words | runs_shell)) then 4
          elif $r.k == "gh" then (if $r.w | gh_text then 1 else 4 end)
