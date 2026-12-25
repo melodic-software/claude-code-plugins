@@ -68,8 +68,7 @@ def ask_words($ws): reduce ($ws[] | select(asks) | home_text) as $t (.; .ask.val
 def ask_paths($ps): reduce ($ps // [])[] as $p (.; if $folders | has($p) then . else .ask.folders[$p] = true end);
 
 def was_removed($p): any(.gone[]; . == "*" or (. as $g | $p | if $g | endswith("*") then startswith($g[:-1]) else at_or_under($g) end));
-def is_there($p): ($p | test("XXX"))
-  or ($folders[$p] == "here" and (was_removed($p) | not))
+def is_there($p): ($folders[$p] == "here" and (was_removed($p) | not))
   or ($folders[$p] | IN("here", "can")) and any(.made[]; at_or_under($p));
 
 def operands: . as $w | reduce range(0; length) as $i ({out: [], rest: false}; ($w[$i] | text) as $t
@@ -105,11 +104,22 @@ def git_effect($g; $c):
       then change(.index = union(.index; $p) | .added = [{at: $at, id: $id}])
       else note_index end
     elif $g.sub == "commit" then
-      (([$a[] | text] | index("--")) == null
-        and [range(0; $a | length) | select(($a[.] | text | startswith("-") | not) and (. == 0 or ($a[. - 1] | text | test("^(-[A-Za-z]*[mFCct]|--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message))$") | not)))] == []
-        and ($a | (has_option("--dry-run"; "") or has_option("--only"; "o") or has_option("--patch"; "p") or has_option("--interactive"; "") or has_option("--pathspec-from-file"; "") or has_option("--short"; "") or has_option("--porcelain"; "")) | not)) as $whole
+      (reduce $a[] as $w ({ok: true, take: false, all: false};
+        ($w | text) as $t
+        | if .ok | not then .
+          elif ($w | all(.Parts[]?; .Type | IN("Lit", "SglQuoted", "DblQuoted")) | not) then .ok = false
+          elif .take then .take = false
+          elif $t | test("^--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message)$") then .take = true
+          elif $t | test("^--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message|gpg-sign)=") then .
+          elif $t == "--all" then .all = true
+          elif $t | IN("--quiet", "--verbose", "--signoff", "--no-signoff", "--amend", "--no-amend", "--edit", "--no-edit", "--allow-empty", "--no-allow-empty", "--allow-empty-message", "--no-allow-empty-message", "--reset-author", "--no-verify", "--verify", "--no-post-rewrite", "--post-rewrite", "--no-status", "--gpg-sign", "--no-gpg-sign") then .
+          elif $t | test("^-[aqvsne]*[mFCct]$") then .take = true | (if $t | test("a") then .all = true else . end)
+          elif $t | test("^-[aqvsne]*[mFCct].") then (if ($t | sub("[mFCct].*$"; "")) | test("a") then .all = true else . end)
+          elif $t | test("^-[aqvsne]+$") then (if $t | test("a") then .all = true else . end)
+          elif $t | test("^-[aqvsne]*S") then (if ($t | sub("S.*$"; "")) | test("a") then .all = true else . end)
+          else .ok = false end) | {whole: (.ok and (.take | not)), all: .all}) as $cm
       | .no = (.now | .added = []) | .ok = (.now
-        | (if $whole and any(.added[]; .at == $at) then save("all"; $at; "commit") elif $whole and ($a | has_option("--all"; "a")) then save("tracked"; $at; "commit") else . end)
+        | (if $cm.whole and any(.added[]; .at == $at) then save("all"; $at; "commit") elif $cm.whole and $cm.all then save("tracked"; $at; "commit") else . end)
         | .added = []) | meet
     elif $g.sub == "stash" then ($a[0] // {} | text) as $verb
       | if $verb | IN("list", "show", "create", "store") then .
@@ -261,6 +271,11 @@ def call($c; $stmt):
             | select((.w[0] | base_name) == "git") | .g = (.w | git_call($now)) | select(.g.sub == "write-tree")
             | select(.o as $o | .n as $n | any($file | .. | objects | select(.Type? == "ParamExp" and .Param.Value == $n); .Pos.Offset > $o))][0]) as $t
         | if $t != null and any(.now.added[]; .at == $t.g.at) then change(save("all"; $t.g.at; "tree")) else . end
+        | ([$c.Assigns[]? | select((.Value.Parts // []) | length == 1) | .Name.Value as $n | select(set_once($n) != null) | .Value.Parts[0] | if .Type == "DblQuoted" and ((.Parts // []) | length) == 1 then .Parts[0] else . end
+            | select(.Type == "CmdSubst" and (.Stmts | length) == 1 and .Stmts[0].Cmd.Type? == "CallExpr" and ((.Stmts[0] | .Background or .Negated) | not) and ((.Stmts[0].Cmd.Assigns // []) | length) == 0)
+            | .Stmts[0].Cmd.Args | select(length > 0 and (.[0] | base_name) == "mktemp" and any(.[1:][]; text | test("^(-[A-Za-z]*d|--directory)$"))) | $values["${\($n)}"] // empty | .[]
+            | if absolute then lexical elif $now.d == null then empty else ($now.d[] + "/" + . | lexical) end]) as $mk
+        | if $mk != [] and .fn.mktemp == null then .no = .now | .ok = (.now | .made = union(.made; $mk)) | meet else . end
       else
         ($a | unwrapped($now)) as $w
         | ($w[0] // {Parts: []} | program($now)) as $name

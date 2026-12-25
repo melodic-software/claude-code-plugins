@@ -61,6 +61,11 @@ make_repo() {
     git -C "$R/eqfilter" config 'filter.a=b.clean' "sh -c 'echo ran > \"$R/eqfilter-ran\"; cat'" &&
     make_repo "$R/nested" && git init -q -b main "$R/nested/child" && echo k >"$R/nested/child/k" &&
     git -C "$R/nested/child" add k && git -C "$R/nested/child" commit -q -m init &&
+    make_repo "$R/file2dir" && rm "$R/file2dir/f" && mkdir "$R/file2dir/f" && echo x >"$R/file2dir/f/x" &&
+    make_repo "$R/dir2file" && rm -rf "$R/dir2file/docs" && echo x >"$R/dir2file/docs" &&
+    make_repo "$R/dwim" && echo two >"$R/dwim/f" &&
+    git -C "$R/dwim" update-ref refs/remotes/origin/topic "$(git -C "$R/dwim" rev-parse refs/remotes/origin/main)" &&
+    make_repo "$R/spaces" && echo note >"$R/spaces/my notes.txt" &&
     make_repo "$T/x" && echo two >"$T/x/f" && echo n >"$T/x/new.txt" && mkdir "$T/x/a" &&
     git -C "$R/host" worktree add -q "$T/linked-idle" -b linked-idle &&
     git -C "$R/host" worktree add -q "$T/linked-work" -b linked-work && echo two >"$T/linked-work/f"
@@ -121,6 +126,13 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A --pathspec-from-file=@R/list && git commit -q -m x && git reset --hard' \
   'git add -A -N && git commit --allow-empty -q -m x && git reset --hard' \
   'git add -A && git commit --amend --only -q -m x && git reset --hard' \
+  'git add -A && git commit --long && git reset --hard' \
+  'git add -A && git commit -z && git reset --hard' \
+  'git add -A && git commit --branch && git reset --hard' \
+  'cd /srv/XXX; git reset --hard' \
+  'cd @T/absent.XXXXXX; git clean -fd' \
+  'D=$(mktemp -d); cd "$D"; git reset --hard' \
+  'D=$(mktemp -d) && cd "$D/absent"; git reset --hard' \
   'git add -A && git diff --cached --binary -- docs > @T/p.patch && git reset --hard' \
   'git checkout ./ docs' \
   'cd docs && git clean -fd "$1"' \
@@ -248,6 +260,16 @@ refused clean 'eval "cd @R/dirty"; git reset --hard'
 refused dirty 'git rm -rq --cached .; git clean -fd'
 refused fresh 'git stash -q -u && git stash pop -q && git clean -fd'
 passes clean 'git init -q @T/n && cd @T/n && git clean -fdx'
+passes dirty 'D=$(mktemp -d) && cd "$D" && git init -q && git reset -q --hard'
+refused file2dir 'git reset --hard'
+refused file2dir 'git checkout -- .'
+refused file2dir 'git restore .'
+refused dir2file 'git reset --hard'
+refused dir2file 'git checkout -- .'
+refused dir2file 'git restore .'
+refused dir2file "git checkout -- ':!f'"
+refused dwim 'git checkout -f topic'
+passes spaces 'git reset -q --hard origin/main'
 passes clean 'mkdir -p new/t && cd new/t && git init -q && echo x > f && git add -A && git reset -q --hard'
 passes clean 'git config user.name x; git reset --hard'
 refused clean "$(printf 'for i%d in 1 2; do cd ..; ' {1..14}) git reset --hard; $(printf 'done; %.0s' {1..14})"

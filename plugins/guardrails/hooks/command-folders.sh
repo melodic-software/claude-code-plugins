@@ -10,6 +10,16 @@ declare -A FOLDERS_VALUE_CACHE=() FOLDERS_WALK_CACHE=()
 
 folders::jq() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq "$@" 2>/dev/null; }
 
+folders::left_to() {
+  local __fl_cap="$2" __fl_left
+  if [[ -n "${DISCARD_DEADLINE:-}" ]]; then
+    __fl_left=$((DISCARD_DEADLINE - SECONDS))
+    ((__fl_left > 0)) || return 1
+    ((__fl_left < __fl_cap)) && __fl_cap=$__fl_left
+  fi
+  printf -v "$1" '%s' "$__fl_cap"
+}
+
 folders::start_to() {
   printf -v "$1" '%s' "$(folders::jq -nc '$ARGS.positional as $d | {d: $d, old: null, id: 0, saved: [], added: [], made: [], fresh: [], repos: [], gone: [],
     index: [], ign_index: [], head: [], moves: [], applied: [], env: [], refs: false, fetched: false, lists: {}}' --args "$2")"
@@ -23,11 +33,12 @@ folders::text_to() {
 
 # shellcheck disable=SC2154 # false-positive: hook::bash_binding sets the HOOK_BIND names
 folders::values() {
-  local word="$1" key="$1"$'\x1f'"$2" v
+  local word="$1" key="$1"$'\x1f'"$2" v left
   FOLDERS_VALUES=()
   if [[ -z "${FOLDERS_VALUE_CACHE[$key]+x}" ]]; then
+    folders::left_to left "${HOOK_BPS_TIMEOUT:-5}" || return 1
     FOLDERS_VALUE_CACHE[$key]=""
-    ((${#FOLDERS_VALUE_CACHE[@]} <= FOLDERS_MAX_VALUES)) && hook::bash_binding "$word" "$2" &&
+    ((${#FOLDERS_VALUE_CACHE[@]} <= FOLDERS_MAX_VALUES)) && HOOK_BPS_TIMEOUT=$left hook::bash_binding "$word" "$2" &&
       [[ "$HOOK_BIND_KIND" == literal || "$HOOK_BIND_KIND" == for || "$HOOK_BIND_KIND" == mktemp ]] &&
       for v in "${HOOK_BIND_VALUES[@]}" ${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"}; do
         [[ "$v" == '$HOME'* ]] && v="${HOME:-}${v#\$HOME}"
@@ -56,7 +67,7 @@ folders::state_to() {
 }
 
 folders::walk() {
-  local text key="$1"$'\x1f'"$2" tree out values='{}' folders='{}' cdpath=false round item state
+  local text key="$1"$'\x1f'"$2" tree out values='{}' folders='{}' cdpath=false round item state left
   local -a asked=() found=()
   if [[ -n "${FOLDERS_WALK_CACHE[$key]+x}" ]]; then
     FOLDERS_WALK=${FOLDERS_WALK_CACHE[$key]}
@@ -67,10 +78,12 @@ folders::walk() {
   FOLDERS_WALK_CACHE[$key]=""
   folders::text_to text "$1"
   hook::_bps_find_shfmt || return 1
-  tree=$(hook::_bps_json bash "$text" "${HOOK_BPS_TIMEOUT:-5}") && [[ -n "$tree" ]] || return 1
+  folders::left_to left "${HOOK_BPS_TIMEOUT:-5}" || return 1
+  tree=$(hook::_bps_json bash "$text" "$left") && [[ -n "$tree" ]] || return 1
   [[ -n "${CDPATH:-}" || "$text" == *CDPATH* ]] && cdpath=true
   for ((round = 0; round < FOLDERS_MAX_ROUNDS; round++)); do
-    IFS= read -r -d '' -t "$FOLDERS_SECONDS" out < <(
+    folders::left_to left "$FOLDERS_SECONDS" || return 1
+    IFS= read -r -d '' -t "$left" out < <(
       export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
       exec jq -j --argjson start "$2" --argjson values "$values" --argjson folders "$folders" --arg home "${HOME:-}" \
         --argjson cdpath "$cdpath" -f "$FOLDERS_DIR/command-folders.jq" <<<"$tree" 2>/dev/null
@@ -88,6 +101,7 @@ folders::walk() {
     fi
     for item in "${asked[@]}"; do
       if [[ "$item" == v* ]]; then
+        folders::left_to left "${HOOK_BPS_TIMEOUT:-5}" || return 1
         folders::values "${item#v}" "$text"
         found+=("$item" "${#FOLDERS_VALUES[@]}" ${FOLDERS_VALUES[@]+"${FOLDERS_VALUES[@]/#/=}"})
       else

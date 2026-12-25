@@ -6,7 +6,9 @@ _DISCARD_HERE="${BASH_SOURCE[0]%/*}"
 declare -F folders::walk >/dev/null || source "$_DISCARD_HERE/command-folders.sh" || return 70
 
 DISCARD_SECONDS=20
+DISCARD_MAX_SECONDS=45
 DISCARD_DEADLINE=""
+DISCARD_DEADLINE_ABS=""
 DISCARD_MAX_FOLDERS=16
 DISCARD_MAX_PATHS=500
 DISCARD_WHY=""
@@ -95,6 +97,31 @@ discard::git_to() {
   __dg_out=${__dg_out%$'\n'*}
   printf -v "$__dg_dest" '%s' "${__dg_out%$'\n'}"
   return "$__dg_left"
+}
+
+discard::git_z_to() {
+  local -n __dgz_dest="$1"
+  shift
+  local __dgz_left=$((DISCARD_DEADLINE - SECONDS)) __dgz_rec __dgz_rc=124
+  __dgz_dest=()
+  ((__dgz_left > 0)) || return 124
+  while :; do
+    __dgz_left=$((DISCARD_DEADLINE - SECONDS))
+    if ((__dgz_left <= 0)) || ! IFS= read -r -d '' -t "$__dgz_left" __dgz_rec; then
+      __dgz_rc=124
+      break
+    fi
+    if [[ "$__dgz_rec" == $'\x1f'* ]]; then
+      __dgz_rc=${__dgz_rec#$'\x1f'}
+      break
+    fi
+    __dgz_dest+=("$__dgz_rec")
+  done < <(
+    export LC_ALL=C GIT_NO_LAZY_FETCH=1 GIT_TERMINAL_PROMPT=0
+    hook::git_untrusted --no-optional-locks -c core.quotePath=false ${DISCARD_NO_FILTERS[@]+"${DISCARD_NO_FILTERS[@]}"} "$@" 2>/dev/null
+    printf '\x1f%s\0' "$?"
+  )
+  return "$__dgz_rc"
 }
 
 discard::in_temp() {
@@ -220,7 +247,7 @@ discard::overwritten() {
   fi
   for p in "$@"; do
     p=${p%/}
-    [[ "$p" == '"'* ]] && {
+    [[ "$p" == *[$'\n"\\']* ]] && {
       discard::lost "$p"
       continue
     }
@@ -258,7 +285,7 @@ discard::overwritten_ignored_dirs() {
   fi
   for p in "$@"; do
     p=${p%/}
-    [[ "$p" == '"'* ]] && {
+    [[ "$p" == *[$'\n"\\']* ]] && {
       discard::lost "$p"
       continue
     }
@@ -303,26 +330,27 @@ discard::overwritten_ignored_dirs() {
 }
 
 discard::tracked_and_untracked() {
-  local dir="$1" kind="$2" saved="$3" index_moves="$4" out marks line x y ls_dir t unstaged_only=0 taken_out=0
+  local dir="$1" kind="$2" saved="$3" index_moves="$4" marks line x y path ls_dir t dp cp ctrim up ign_out unstaged_only=0 taken_out=0
   shift 4
   local -a DISCARD_HEADS=("$@")
-  local -a specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"}) untracked=() ignored_files=() ignored_dirs=() targets=()
+  local -a specs=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"}) entries=() untracked=() ignored_files=() ignored_dirs=() deleted_wt=() check_paths=() targets=()
   [[ "$kind" == unstaged ]] && ((! index_moves)) && unstaged_only=1
   ((index_moves)) && specs=()
-  discard::git_to out -C "$dir" status --porcelain --ignored=matching --untracked-files=all --ignore-submodules=all --no-renames -- ${specs[@]+"${specs[@]}"} || return 1
-  while IFS= read -r line; do
+  discard::git_z_to entries -C "$dir" status --porcelain -z --ignored=matching --untracked-files=all --ignore-submodules=all --no-renames -- ${specs[@]+"${specs[@]}"} || return 1
+  for line in ${entries[@]+"${entries[@]}"}; do
     [[ -n "$line" ]] || continue
-    x=${line:0:1} y=${line:1:1}
+    x=${line:0:1} y=${line:1:1} path=${line:3}
+    [[ "$y" == D ]] && deleted_wt+=("$path")
     case "$x$y" in
       '??')
-        untracked+=("${line:3}")
+        untracked+=("$path")
         continue
         ;;
       '!!')
-        if [[ "${line:3}" == */ ]]; then
-          ignored_dirs+=("${line:3}")
+        if [[ "$path" == */ ]]; then
+          ignored_dirs+=("$path")
         else
-          ignored_files+=("${line:3}")
+          ignored_files+=("$path")
         fi
         continue
         ;;
@@ -334,9 +362,33 @@ discard::tracked_and_untracked() {
       *) ;;
     esac
     ((unstaged_only)) && [[ "$y" == ' ' || "$y" == D ]] && continue
-    [[ "$saved" == everything || "$saved" == all || "$saved" == tracked || "$saved" == abort ]] || discard::lost "${line:3}"
-  done <<<"$out"
+    [[ "$saved" == everything || "$saved" == all || "$saved" == tracked || "$saved" == abort ]] || discard::lost "$path"
+  done
   if [[ "$saved" != everything ]]; then
+    if ((${#deleted_wt[@]})); then
+      check_paths=(${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"})
+      [[ "$saved" != all ]] && check_paths+=(${untracked[@]+"${untracked[@]}"})
+      for dp in "${deleted_wt[@]}"; do
+        for cp in ${check_paths[@]+"${check_paths[@]}"}; do
+          ctrim=${cp%/}
+          if [[ "$dp" == "$ctrim" || "$ctrim" == "$dp"/* || "$dp" == "$ctrim"/* ]]; then
+            discard::lost "$cp"
+          fi
+        done
+        if ((${#specs[@]})); then
+          up=$dp
+          while [[ "$up" == */* ]]; do
+            up=${up%/*}
+            if [[ -L "$DISCARD_TOP/$up" || -f "$DISCARD_TOP/$up" ]]; then
+              if [[ "$saved" != all ]] || { discard::git_to ign_out -C "$DISCARD_TOP" check-ignore -- "$up" && [[ -n "$ign_out" ]]; }; then
+                discard::lost "$up"
+              fi
+              break
+            fi
+          done
+        fi
+      done
+    fi
     if ((index_moves)) && [[ "$saved" != all ]]; then
       discard::lost ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
     elif ((index_moves > 1)); then
@@ -444,10 +496,11 @@ discard::cleaned() {
     flags+=(-X)
   fi
   if ((index_moves)) && [[ "$saved" != all ]]; then
-    discard::git_to out -C "$dir" status --porcelain --untracked-files=no --ignore-submodules=all --no-renames -- || return 1
-    while IFS= read -r line; do
+    local -a st_entries=()
+    discard::git_z_to st_entries -C "$dir" status --porcelain -z --untracked-files=no --ignore-submodules=all --no-renames -- || return 1
+    for line in ${st_entries[@]+"${st_entries[@]}"}; do
       [[ -n "$line" && "${line:0:2}" != ' D' && "${line:0:2}" != 'D ' ]] && discard::lost "${line:3}"
-    done <<<"$out"
+    done
   fi
   discard::git_to out -C "$dir" -c clean.requireForce=false clean "${flags[@]}" ${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"} -- ${specs[@]+"${specs[@]}"} || return 1
   while IFS= read -r line; do
@@ -546,14 +599,15 @@ discard::judge() {
   [[ "$saved" == everything && "$kind" == clean && "$DISCARD_CLEAN_FORCE" -le 1 ]] && return 0
   discard::filters_off "$dir" || return 1
   if [[ "$kind" != clean && -n "$DISCARD_MAYBE_TREE" ]]; then
-    if discard::fixed_target "$DISCARD_MAYBE_TREE"; then
-      if discard::git_to rev_out -C "$dir" rev-parse --verify -q --end-of-options "${DISCARD_MAYBE_TREE}^{tree}" && [[ -n "$rev_out" ]]; then
-        DISCARD_TARGET=$DISCARD_MAYBE_TREE
-        kind=all
-        ((${#DISCARD_SPECS[@]})) && DISCARD_SPECS=("${DISCARD_SPECS[@]:1}")
-      fi
-    else
+    if discard::fixed_target "$DISCARD_MAYBE_TREE" &&
+      discard::git_to rev_out -C "$dir" rev-parse --verify -q --end-of-options "${DISCARD_MAYBE_TREE}^{tree}" && [[ -n "$rev_out" ]]; then
       DISCARD_TARGET=$DISCARD_MAYBE_TREE
+      kind=all
+      ((${#DISCARD_SPECS[@]})) && DISCARD_SPECS=("${DISCARD_SPECS[@]:1}")
+    elif [[ "$DISCARD_MAYBE_TREE" == '?' ]] || ! discard::fixed_target "$DISCARD_MAYBE_TREE" ||
+      { [[ ! -e "$dir/$DISCARD_MAYBE_TREE" && ! -L "$dir/$DISCARD_MAYBE_TREE" ]] &&
+        ! discard::git_to rev_out -C "$dir" ls-files --error-unmatch -- "$DISCARD_MAYBE_TREE"; }; then
+      DISCARD_TARGET='?'
       kind=all
       DISCARD_SPECS=()
     fi
@@ -745,7 +799,9 @@ discard::decide() {
   local kind="$1" sub="$2" n="$3" dirs dir IFS=$' \t\n'
   shift 3
   local -a seg=("${@:1:n}") args=("${@:n+1}")
-  : "${DISCARD_DEADLINE:=$((SECONDS + DISCARD_SECONDS))}"
+  : "${DISCARD_DEADLINE_ABS:=$((SECONDS + DISCARD_MAX_SECONDS))}"
+  local DISCARD_DEADLINE="${DISCARD_DEADLINE:-$((SECONDS + DISCARD_SECONDS))}"
+  ((DISCARD_DEADLINE > DISCARD_DEADLINE_ABS)) && DISCARD_DEADLINE=$DISCARD_DEADLINE_ABS
   DISCARD_WHY="the folder it works in is not known."
   printf -v DISCARD_TEXT_ALL '%s\n' "${DISCARD_FRAME_TEXTS[@]}"
   [[ -d "${HOOK_CWD:-${CLAUDE_PROJECT_DIR:-.}}" ]] || return 1
