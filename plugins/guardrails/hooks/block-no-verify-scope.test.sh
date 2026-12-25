@@ -34,10 +34,13 @@ git init -q --bare "$TEST_TMPDIR/home/proj.git"
 mkdir -p "$TEST_TMPDIR/plain_git/child"
 git init -q "$TEST_TMPDIR/plain_git/child"
 ln -s "$TEST_TMPDIR/plain_git" "$TEST_TMPDIR/plain_git_link"
-mkdir -p "$TEST_TMPDIR/cycle_ok/sub" "$TEST_TMPDIR/cycle_bad/sub"
+mkdir -p "$TEST_TMPDIR/cycle_ok/sub" "$TEST_TMPDIR/cycle_bad/sub" "$TEST_TMPDIR/filelink_ok/sub" "$TEST_TMPDIR/filelink_bad/sub"
+touch "$TEST_TMPDIR/plain/file.txt"
 ln -s "$TEST_TMPDIR/cycle_ok" "$TEST_TMPDIR/cycle_ok/sub/loop"
 ln -s "$TEST_TMPDIR/cycle_bad" "$TEST_TMPDIR/cycle_bad/sub/loop"
 ln -s "$REPO/.git" "$TEST_TMPDIR/cycle_bad/sub/gitlink"
+ln -s "$TEST_TMPDIR/plain/file.txt" "$TEST_TMPDIR/filelink_ok/sub/latest.log"
+ln -s "$REPO/.git/config" "$TEST_TMPDIR/filelink_bad/sub/cfg.log"
 
 cases() {
   local want="$1" line
@@ -275,11 +278,19 @@ d=@T@/new; bash -c 'tar xf a.tar -C $d'
 d=@T@/new; tar xf a.tar -C $d -C .git
 d=@T@/new; cp -rt .git x $d
 T=$(mktemp -d); a='/tmp/tmp.*'; tar xf l.tar -C $a; tar xf a.tar -C $T
+d=@T@/new; tar xf a.tar -C $d --one-top-level="$PWD/.git/x"
 d=@T@/new; tar xf a.tar -C $d --one-top-level=.git/hooks
+d=@T@/new; rsync -a --backup-dir=.git/x src/ $d
+d=@T@/new; rsync -a --backup-dir=.git src/ $d
+d=@T@/new; rsync -a --backup-dir @T@/repo/.git src/ $d
+b=@T@/repo/.git; d=@T@/new; rsync -a --backup-dir=$b src/ $d
+d=@T@/repo/sub; rsync -a --backup-dir=../.git src/ $d
 d=@T@/new; rsync -a --backup-dir=.git/hooks src/ $d
 d=@T@/new; rsync -a --backup-dir .git/hooks src/ $d
 d=@T@/new; rsync -ab --backup-dir @T@/repo/.git/hooks src/ $d
 b=.git/hooks; d=@T@/new; rsync -a --backup-dir $b src/ $d
+X=--directory=@T@/repo/.git; d=@T@/new; tar xf a.tar -C $d $X
+for d in a .git/hooks; do cd $d; cp x pre-commit; done
 d=@T@/new; tar xf a.tar -C $d -C@T@/repo/.git
 r=$(echo ../../repo/.git); tar xf a.tar -C @T@/plain/$r
 d=@T@/new; tar xf a.tar -C $d --direc @T@/repo/.git
@@ -349,6 +360,7 @@ d=@T@/new; unzip -q a.zip -d$d; d=.git; unzip -q b.zip -d $d
 d=@T@/new; dd if=a of=$d/x; d=.git/hooks; cp x $d/x
 d=.git; bash -c "d=@T@/new; tar xf a.tar -C $d"
 G=.git; d=@T@/new; ln -s $G $d; tar xf a.tar -C $d
+d=@T@/new; ln -s @T@/bare @T@/new; tar xf a.tar -C "$d"
 d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 cd .git; T=$(mktemp -d @T@/gone/x.XXXX); cd "$T"; cp evil hooks/pre-commit
 r=$(cat f); tar xf a.tar -C "@T@/plain_git/$r"
@@ -554,6 +566,10 @@ expect "scope (0): symlink cycle inside scratch under unknown component terminat
   --command "d=$TEST_TMPDIR/cycle_ok/\$X; tar xf a.tar -C \$d"
 expect "scope (2): symlink cycle beside .git symlink under unknown component is blocked" 2 --chdir "$REPO" \
   --command "d=$TEST_TMPDIR/cycle_bad/\$X; tar xf a.tar -C \$d"
+expect "scope (0): symlink to plain file inside scratch under unknown component is allowed" 0 --chdir "$REPO" \
+  --command "d=$TEST_TMPDIR/filelink_ok/\$X; tar xf a.tar -C \$d"
+expect "scope (2): symlink to .git/config inside scratch under unknown component is blocked" 2 --chdir "$REPO" \
+  --command "d=$TEST_TMPDIR/filelink_bad/\$X; tar xf a.tar -C \$d"
 guard_invoke --chdir "$REPO" --command 'T=$(mktemp -d); cp -r evil "$T/../x" $T'
 assert_contains "scope: the refusal shows how to stop on an empty variable" "$GUARD_ERR" '${NAME:?}'
 expect "scope: TMPDIR with a space splits an unquoted mktemp folder (blocked)" 2 --chdir "$REPO" \

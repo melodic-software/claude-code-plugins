@@ -528,8 +528,8 @@ opaque_writer_check() {
 
 # https://www.gnu.org/software/coreutils/manual/html_node/Target-directory.html and https://download.samba.org/pub/rsync/rsync.1
 copy_family_check() {
-  local cmd="$1" a i c j short long tdir="" value had=0 last blanket=""
-  local -a args=("${@:2}") ops=()
+  local cmd="$1" a i c j short long tdir="" value had=0 last="" blanket="" b dest
+  local -a args=("${@:2}") ops=() bdirs=()
   case "$cmd" in
     install)
       short=tSmog
@@ -552,12 +552,12 @@ copy_family_check() {
       had=1
     elif [[ "$a" == --*=* ]]; then
       [[ "${a%%=*}" == --target-directory && "$cmd" != rsync ]] && tdir="${a#*=}"
-      [[ "${a%%=*}" == --backup-dir ]] && write_dir_target "${a#*=}"
+      [[ "${a%%=*}" == --backup-dir ]] && bdirs+=("${a#*=}")
     elif [[ "$a" == --* ]]; then
       [[ "$a" == --recursive || "$a" == --archive ]] && blanket=--blanket
       if [[ "$long" == *" $a "* ]]; then
         [[ "$a" == --target-directory && "$cmd" != rsync ]] && tdir="${args[i + 1]-}"
-        [[ "$a" == --backup-dir ]] && write_dir_target "${args[i + 1]-}"
+        [[ "$a" == --backup-dir ]] && bdirs+=("${args[i + 1]-}")
         ((i++))
       fi
     elif [[ "$a" =~ ^-[A-Za-z0-9]+$ ]]; then
@@ -595,6 +595,17 @@ copy_family_check() {
       write_target "$last"
     fi
   fi
+  dest="${tdir:-$last}"
+  for b in ${bdirs[@]+"${bdirs[@]}"}; do
+    write_dir_target --blanket "$b"
+    if [[ "$cmd" == rsync && -n "$dest" && "$b" != /* && "$b" != . ]]; then
+      if [[ "$b" != *'$'* ]]; then
+        write_dir_target --blanket "${dest%/}/$b"
+      elif [[ "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && source_scope; then
+        write_known_backup_dir "$dest" "$b"
+      fi
+    fi
+  done
   return 0
 }
 
@@ -671,6 +682,16 @@ write_dir_target() {
     fi
     write_target "$t" "$d"
   done
+  if ((blanket)); then
+    local _wdt_p="$d"
+    if [[ "$d" != *'$'* && "$d" != *'`'* ]] && cd_resolve_to _wdt_p "$d"; then
+      [[ "$_wdt_p" != /* || "$_wdt_p" != */.* ]] || path_normalize_to _wdt_p "$_wdt_p"
+    fi
+    if [[ "${_wdt_p,,}/" =~ (^|/)\.git/ ]]; then
+      block "hooks-dir-write" \
+        "BLOCKED: this command writes files into a git directory ($d), whose hooks git runs with no permission check. $HOOK_INSTALL_FIX"
+    fi
+  fi
 }
 
 file_write_check() {
@@ -747,8 +768,15 @@ file_write_check() {
         '' | home) cd_track "$HOME" ;;
         unknown) CD_PREFIX="$CD_UNKNOWN" ;;
         *)
-          [[ "$kind" == *'$'* ]] && source_scope && known_cd_to a "$kind" && kind="$a"
-          cd_track "$kind"
+          if [[ "$kind" == *'$'* ]]; then
+            if source_scope && known_cd_to a "$kind"; then
+              cd_track "$a"
+            else
+              CD_PREFIX="$CD_UNKNOWN"
+            fi
+          else
+            cd_track "$kind"
+          fi
           ;;
       esac
       ;;

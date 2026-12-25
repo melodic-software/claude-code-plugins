@@ -166,7 +166,7 @@ scratch_dir_to() {
 
 BNV_SHELL_SET_RE='^(STATUS|PIPESTATUS|ARGV|ARGC|LINES|COLUMNS|ERRNO|ERRNOS|GID|EGID|USERNAME|MATCH|MBEGIN|MEND|PROMPT.*|PS[0-9]|TTY.*|TRY_.*|ZSH.*)$'
 
-BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])ln[[:space:]][^;|&'$'\n'']*(\.git([^A-Za-z0-9_-]|$)|git-(common-)?dir|git-path|[\$\`*?\[])|[[:space:]]--(bare|mirror)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
+BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])ln[[:space:]]|[[:space:]]--(bare|mirror)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
 
 declare -gA BNV_KNOWN=() BNV_KNOWN_SET=()
 BNV_LAST_SET_COUNT=0
@@ -305,15 +305,39 @@ unknown_part_in_scratch() {
   unknown_part_matches_scratch "$out" "$name$BNV_UNKNOWN_PART$rest"
 }
 
+BNV_TREE_CMD=""
+BNV_TREE_BUDGET=0
+declare -gA BNV_TREE_OK=()
+
+unknown_part_file_link_safe() {
+  local p="$1" tgt dir hops=0 out
+  while [[ -L "$p" ]]; do
+    ((++hops <= 40)) || return 1
+    tgt=$(readlink -- "$p" 2>/dev/null) || return 1
+    [[ "$tgt" == /* ]] && p="$tgt" || p="${p%/*}/$tgt"
+  done
+  [[ -e "$p" && ! -d "$p" ]] || return 1
+  dir="${p%/*}"
+  [[ -n "$dir" ]] || dir=/
+  dir=$(CDPATH='' cd -P -- "$dir" 2>/dev/null && pwd -P) || return 1
+  scratch_dir_to out "$dir"
+}
+
 unknown_part_tree_safe() {
-  local root cur entry out count=0
+  local root cur entry out
+  if [[ "$BNV_TREE_CMD" != "$COMMAND" ]]; then
+    BNV_TREE_CMD="$COMMAND"
+    BNV_TREE_BUDGET=0
+    BNV_TREE_OK=()
+  fi
   scratch_dir_to root "$1" || return 1
+  [[ -z "${BNV_TREE_OK[$root]+x}" ]] || return 0
   local -a queue=("$root") entries=()
   local -A seen=(["$root"]=1)
   while ((${#queue[@]})); do
     cur="${queue[0]}"
     queue=("${queue[@]:1}")
-    ((++count <= 256)) || return 1
+    ((++BNV_TREE_BUDGET <= 256)) || return 1
     mapfile -d '' -t entries < <(
       IFS=
       set +f
@@ -324,21 +348,28 @@ unknown_part_tree_safe() {
     )
     for entry in ${entries[@]+"${entries[@]}"}; do
       if [[ -L "$entry" ]]; then
-        scratch_dir_to out "$entry" || return 1
-        if [[ -d "$out" && -z "${seen[$out]+x}" ]]; then
-          seen["$out"]=1
-          queue+=("$out")
+        if [[ -d "$entry" ]]; then
+          scratch_dir_to out "$entry" || return 1
+          if [[ -z "${seen[$out]+x}" && -z "${BNV_TREE_OK[$out]+x}" ]]; then
+            seen["$out"]=1
+            queue+=("$out")
+          fi
+        else
+          unknown_part_file_link_safe "$entry" || return 1
         fi
       else
         ! is_git_dir "$entry" || return 1
         [[ ! -L "$entry/hooks" && ! -L "$entry/config" && ! "${entry,,}" =~ /\.(git|githooks|husky)$ ]] || return 1
         [[ -z "$REPO_HOOKS_DIR" || ! "$entry" -ef "$REPO_HOOKS_DIR" ]] || return 1
-        if [[ -z "${seen[$entry]+x}" ]]; then
+        if [[ -z "${seen[$entry]+x}" && -z "${BNV_TREE_OK[$entry]+x}" ]]; then
           seen["$entry"]=1
           queue+=("$entry")
         fi
       fi
     done
+  done
+  for entry in "${!seen[@]}"; do
+    BNV_TREE_OK["$entry"]=1
   done
 }
 
@@ -359,8 +390,12 @@ unknown_part_matches_scratch() {
     )
     for hit in ${hits[@]+"${hits[@]}"}; do
       if [[ -L "$hit" ]]; then
-        scratch_dir_to out "$hit" || return 1
-        [[ "$part" != *'*'* || ! -d "$out" ]] || unknown_part_tree_safe "$out" || return 1
+        if [[ -d "$hit" ]]; then
+          scratch_dir_to out "$hit" || return 1
+          [[ "$part" != *'*'* ]] || unknown_part_tree_safe "$out" || return 1
+        else
+          unknown_part_file_link_safe "$hit" || return 1
+        fi
       elif is_git_dir "$hit" || [[ -L "$hit/hooks" || -L "$hit/config" || "${hit,,}" =~ /\.(git|githooks|husky)$ ]] ||
         [[ -n "$REPO_HOOKS_DIR" && "$hit" -ef "$REPO_HOOKS_DIR" ]]; then
         return 1
@@ -434,6 +469,16 @@ write_judged_if_empty() {
   local JUDGING_EMPTY_VAR="$n"
   file_write_check "${left[@]}"
   JUDGING_EMPTY=0
+}
+
+write_known_backup_dir() {
+  local dest="${1%/}" b="$2" v
+  local -a vals=()
+  known_targets_to vals "$b" || return 0
+  for v in "${vals[@]}"; do
+    [[ -n "$v" && "$v" != /* && "$v" != . ]] && write_dir_target --blanket "$dest/$v"
+  done
+  return 0
 }
 
 write_known_dirs() {
