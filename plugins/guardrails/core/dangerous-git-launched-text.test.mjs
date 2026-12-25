@@ -25,6 +25,11 @@ test("reads the text a launcher, child shell, eval, here-doc, alias or trap runs
     "bash +euo pipefail -c 'git push --force'",
     "bash +e <<'E'\ngit push --force\nE",
     "bash +x <<<'git push --force'",
+    "zsh -oerrexit -c 'git push --force'",
+    "bash -c \"alias git='git status'\"\ngit push --force",
+    "alias git='git status'\nunalias git\ngit push --force",
+    "alias git='echo git'\n\\git push --force",
+    "false && alias git='echo git'\ngit push --force",
     "stdbuf -oL git push --force",
     "xargs -0 -n 1 git push --force",
     "su - bob -c 'git push --force'",
@@ -51,6 +56,10 @@ test("reads the text a launcher, child shell, eval, here-doc, alias or trap runs
     "cat <<'E'\ngit push --force\nE",
     "alias gp='git push --force'",
     "trap 'rm -f x' EXIT",
+    "sg -p 'console.log($A)' -l ts",
+    "bash -c \"alias g='git push --force'\"\ng status",
+    "alias g='git push --force'\nunalias g\ng status",
+    "alias g='git push --force'\nunalias -a\ng status",
   ]) {
     assert.equal(evalPure(command).decision, "allow", command);
   }

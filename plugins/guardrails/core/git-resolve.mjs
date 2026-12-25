@@ -490,6 +490,13 @@ function unwrapBuiltinWrapper(base, words, idx) {
   return { words, nextIndex: i };
 }
 
+function scanSgPositional(args) {
+  const first = args[0];
+  if (!first) return { skip: args.length };
+  const at = first === "-" || first === "-l" ? 2 : first.startsWith("-") ? -1 : 1;
+  return at > 0 && at < args.length ? { text: args[at] } : { skip: args.length };
+}
+
 function scanSwitchUser(name, args) {
   for (let k = 0; k < args.length; k += 1) {
     const t = args[k];
@@ -499,8 +506,7 @@ function scanSwitchUser(name, args) {
       return k + 1 < args.length ? { text: args[k + 1] } : { skip: args.length };
     }
   }
-  const at = name === "sg" ? (args[0] === "-" || args[0] === "-l" ? 2 : 1) : args.length;
-  return at < args.length ? { text: args[at] } : { skip: args.length };
+  return name === "sg" ? scanSgPositional(args) : { skip: args.length };
 }
 
 function launcherOptionValueWidth(tok, short, long) {
@@ -762,7 +768,7 @@ function materializeGitArgs(words, gi, varState) {
         /\$(?:\{([A-Za-z_][A-Za-z0-9_]*)\}|([A-Za-z_][A-Za-z0-9_]*))/g,
         (match, braced, bare) => {
           const val = lookupProvenLiteralVar(braced || bare, varState);
-          return val !== null ? val : match;
+          return val === null ? match : val;
         },
       );
       out.push(replaced);

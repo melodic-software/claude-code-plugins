@@ -19,13 +19,13 @@ import {
 import {
   collectGitLocatingOpts,
   defaultListRemotes,
+  defaultReadDiscardLoss,
   defaultReadFetchAll,
   defaultReadLocalSourceState,
   defaultReadObjectFormat,
   defaultReadRemoteGroup,
   defaultReadRemoteUrl,
   defaultReadTeamUnpinnedLease,
-  defaultReadDiscardLoss,
   extractInheritedLocatingOpts,
 } from "./git-probes.mjs";
 import { hasDynamicShellExpansion } from "./git-resolve.mjs";
@@ -242,11 +242,16 @@ function mayRunGit(ctx, text) {
 function evaluateLiftedText(ctx, text, base, { childShell = false, frameWords = null } = {}) {
   const savedBase = ctx.effectiveBase;
   const savedVars = ctx.varState;
+  const savedAliases = ctx.shellAliases;
   ctx.effectiveBase = base;
-  if (childShell) ctx.varState = createShellVarState();
+  if (childShell) {
+    ctx.varState = createShellVarState();
+    ctx.shellAliases = new Map();
+  }
   ctx.frames.push(frameWords ? [text, ...frameWords] : [text]);
   evaluateCommandText(ctx, text);
   ctx.frames.pop();
+  ctx.shellAliases = savedAliases;
   ctx.varState = savedVars;
   ctx.effectiveBase = savedBase;
 }
@@ -264,7 +269,9 @@ function evaluateLaunchedText(ctx, words, segMeta) {
     launched.wrapperDirs.flatMap((dir) => ["-C", dir]),
   );
   if (launched.kind === "shell") {
-    evaluateLiftedText(ctx, launched.text, base, { childShell: true, frameWords: words });
+    if (mayRunGit(ctx, launched.text)) {
+      evaluateLiftedText(ctx, launched.text, base, { childShell: true, frameWords: words });
+    }
     return true;
   }
   if (launched.kind === "eval") {
@@ -289,6 +296,19 @@ function evaluateLaunchedText(ctx, words, segMeta) {
     for (const word of launched.words.slice(1)) {
       const m = /^([^!=-][^=]*)=(.*)$/s.exec(word);
       if (m) ctx.shellAliases.set(m[1], m[2]);
+    }
+    return true;
+  }
+  if (launched.words[0] === "unalias") {
+    let opts = true;
+    for (const word of launched.words.slice(1)) {
+      if (opts && word === "--") {
+        opts = false;
+      } else if (opts && word === "-a") {
+        ctx.shellAliases.clear();
+      } else if (!opts || !word.startsWith("-")) {
+        ctx.shellAliases.delete(word);
+      }
     }
     return true;
   }
@@ -380,9 +400,9 @@ function evaluateCommandText(ctx, commandText) {
   const aliasesFromBefore = new Set(ctx.shellAliases.keys());
   const canExpandAlias = (name) => commandText.includes("\n") || aliasesFromBefore.has(name);
   for (let i = 0; i < parsed.segments.length; i += 1) {
-    if (!evaluateShellAlias(ctx, parsed.segments[i], canExpandAlias)) {
-      evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
-    }
+    evaluateShellAlias(ctx, parsed.segments[i], canExpandAlias);
+    if (ctx.hardStop) return;
+    evaluateSegment(ctx, parsed.segments[i], meta[i] ?? null);
     if (ctx.hardStop) return;
   }
 }

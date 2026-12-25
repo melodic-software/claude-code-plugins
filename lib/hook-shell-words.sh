@@ -109,7 +109,7 @@ hook::env_s_split() {
 # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::shell_c_operand() {
   local -a w=("$@")
-  local n=${#w[@]} i=0 b t has_c=0 has_s=0
+  local n=${#w[@]} i=0 b t pre has_c=0 has_s=0
   HOOK_SHELL_READS_STDIN=0
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
   ((i < n)) || return 1
@@ -142,15 +142,26 @@ hook::shell_c_operand() {
       -o | +o | -O | +O | --rcfile | --init-file) ((i += 2)) ;;
       -*)
         if [[ "$t" =~ ^-[A-Za-z]+$ ]]; then
-          [[ "$t" == *c* ]] && has_c=1
-          [[ "$t" == *s* ]] && has_s=1
-          [[ "$t" == *[oO]* ]] && ((i++))
+          if [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *[oO]?* ]]; then
+            pre="${t%%[oO]*}"
+            [[ "$pre" == *c* ]] && has_c=1
+            [[ "$pre" == *s* ]] && has_s=1
+          else
+            [[ "$t" == *c* ]] && has_c=1
+            [[ "$t" == *s* ]] && has_s=1
+            if [[ "$t" == *[oO]* ]] && ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+              ((i++))
+            fi
+          fi
         fi
         ((i++))
         ;;
       +[A-Za-z]*)
         if [[ "$t" =~ ^\+[A-Za-z]+$ ]]; then
-          [[ "$t" == *[oO]* ]] && ((i++))
+          if ! { [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *[oO]?* ]]; } &&
+            [[ "$t" == *[oO]* ]] && ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+            ((i++))
+          fi
           ((i++))
         else
           break

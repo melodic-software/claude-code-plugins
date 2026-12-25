@@ -106,10 +106,11 @@ else
 fi
 if hook::shell_c_operand bash +e -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]] &&
   hook::shell_c_operand bash +euo pipefail -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]] &&
-  ! hook::shell_c_operand bash +e && ((HOOK_SHELL_READS_STDIN)); then
-  ok "shell_c_operand handles + short flags and bundled +o"
+  ! hook::shell_c_operand bash +e && ((HOOK_SHELL_READS_STDIN)) &&
+  hook::shell_c_operand zsh -oerrexit -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]]; then
+  ok "shell_c_operand handles + short flags, bundled +o, and zsh attached -o"
 else
-  fail "shell_c_operand + flags"
+  fail "shell_c_operand + flags / zsh -o"
 fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

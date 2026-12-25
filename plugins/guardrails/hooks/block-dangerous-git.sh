@@ -325,17 +325,31 @@ check_text() {
     ((command_order_names_body)) && same=("${same[nth]}")
     for entry in ${same[@]+"${same[@]}"}; do
       hook::_c_locale heredoc_body_to body "$text" "$entry"
-      may_run_git "$body" && check_lifted_text "$body" "${DOC_BASES[j]}"
+      may_run_git "$body" && check_lifted_text "$body" "${DOC_BASES[j]}" 1
     done
   done
 }
 
 check_lifted_text() {
-  local outer_base="$HOOK_EFFECTIVE_BASE"
+  local outer_base="$HOOK_EFFECTIVE_BASE" child_shell="${3:-0}" ak
+  local -a saved_ak=() saved_av=()
   HOOK_EFFECTIVE_BASE="$2"
-  discard::enter "$1" "${@:3}"
+  if ((child_shell)); then
+    for ak in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do
+      saved_ak+=("$ak")
+      saved_av+=("${SHELL_ALIASES[$ak]}")
+    done
+    SHELL_ALIASES=()
+  fi
+  discard::enter "$1" "${@:4}"
   check_text "$1"
   discard::leave
+  if ((child_shell)); then
+    SHELL_ALIASES=()
+    for ak in "${!saved_ak[@]}"; do
+      SHELL_ALIASES["${saved_ak[ak]}"]="${saved_av[ak]}"
+    done
+  fi
   HOOK_EFFECTIVE_BASE="$outer_base"
 }
 
@@ -379,9 +393,8 @@ check_parsed_segment() {
         local -a outer_seen=(${HOOK_SHELL_ALIAS_SEEN[@]+"${HOOK_SHELL_ALIAS_SEEN[@]}"})
         HOOK_SHELL_ALIAS_SEEN+=("$name")
         guard::alias_reexpand_admit shell "$alias_text" &&
-          check_lifted_text "$alias_text" "$HOOK_EFFECTIVE_BASE" "$@"
+          check_lifted_text "$alias_text" "$HOOK_EFFECTIVE_BASE" 0 "$@"
         HOOK_SHELL_ALIAS_SEEN=(${outer_seen[@]+"${outer_seen[@]}"})
-        return 0
       fi
     fi
   fi
@@ -390,19 +403,20 @@ check_parsed_segment() {
 
 # shellcheck disable=SC2329 # false-positive: called from check_segment, which the parse callback reaches
 check_launched_text() {
-  local kind="$HOOK_GIT_RESOLVED_TEXT_KIND" launched_base dir k=1
+  local kind="$HOOK_GIT_RESOLVED_TEXT_KIND" launched_base dir k=1 opts=1
   local -a cw=() dirs=()
   for dir in ${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"}; do
     dirs+=(-C "$dir")
   done
   hook::git_effective_dir_to launched_base ${dirs[@]+"${dirs[@]}"}
   if [[ "$kind" == shell ]]; then
-    check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" "${seg[@]}"
+    may_run_git "$HOOK_GIT_RESOLVED_TEXT" &&
+      check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" 1 "${seg[@]}"
     return 0
   fi
   if [[ "$kind" == eval ]] && may_run_git "$HOOK_GIT_RESOLVED_TEXT"; then
     HOOK_SHELL_VARS_STALE=""
-    check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" "${seg[@]}"
+    check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" 0 "${seg[@]}"
     # shellcheck disable=SC2034 # false-positive: read by hook::shell_vars_note
     HOOK_SHELL_VARS_STALE=1
     return 0
@@ -410,12 +424,12 @@ check_launched_text() {
   ((HOOK_GIT_RESOLVED_STOP >= 0)) || return 1
   cw=("${HOOK_GIT_RESOLVED_WORDS[@]:HOOK_GIT_RESOLVED_STOP}")
   if hook::shell_c_operand "${cw[@]}"; then
-    check_lifted_text "$HOOK_SHELL_C_OPERAND" "$launched_base" "${seg[@]}"
+    check_lifted_text "$HOOK_SHELL_C_OPERAND" "$launched_base" 1 "${seg[@]}"
     return 0
   fi
   if ((HOOK_SHELL_READS_STDIN)); then
     if [[ "$seg_stdin" == text ]]; then
-      may_run_git "$seg_text" && check_lifted_text "$seg_text" "$launched_base" "${seg[@]}"
+      may_run_git "$seg_text" && check_lifted_text "$seg_text" "$launched_base" 1 "${seg[@]}"
     elif [[ -n "$seg_stdin" ]]; then
       DOC_WANTED+=("$seg_stdin")
       DOC_BASES+=("$launched_base")
@@ -428,10 +442,21 @@ check_launched_text() {
         [[ "$dir" == [!=-]*=* ]] && SHELL_ALIASES["${dir%%=*}"]="${dir#*=}"
       done
       ;;
+    unalias)
+      for dir in "${cw[@]:1}"; do
+        if ((opts)) && [[ "$dir" == -- ]]; then
+          opts=0
+        elif ((opts)) && [[ "$dir" == -a ]]; then
+          SHELL_ALIASES=()
+        elif ((! opts)) || [[ "$dir" != -* ]]; then
+          [[ -n "$dir" ]] && unset 'SHELL_ALIASES[$dir]'
+        fi
+      done
+      ;;
     trap)
       [[ "${cw[1]-}" == -- ]] && k=2
       ((k + 1 < ${#cw[@]})) && [[ "${cw[k]}" != -* ]] && may_run_git "${cw[k]}" &&
-        check_lifted_text "${cw[k]}" "$launched_base" "${seg[@]}"
+        check_lifted_text "${cw[k]}" "$launched_base" 0 "${seg[@]}"
       ;;
     *) return 1 ;;
   esac

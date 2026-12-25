@@ -42,6 +42,8 @@ run "bash +e -c force push (blocked)" "bash +e -c 'git push --force'" 2
 run "bash +euo pipefail -c force push (blocked)" "bash +euo pipefail -c 'git push --force'" 2
 run "here-doc fed to bash +e (blocked)" $'bash +e <<\'E\'\ngit push --force\nE' 2
 run "here-string fed to bash +x (blocked)" "bash +x <<<'git push --force'" 2
+run "zsh -oerrexit -c force push (attached option name, blocked)" "zsh -oerrexit -c 'git push --force'" 2
+run "ast-grep sg -p pattern without git (allowed)" "sg -p 'console.log(\$A)' -l ts" 0
 run "timeout bash -c git status (allowed)" "timeout 60 bash -c 'git status'" 0
 run "a quoted launcher form in a message (allowed)" "git commit -m \"timeout 60 bash -c 'git push --force'\"" 0
 run_in "$REPO_SHA1" "env -C <sha256-repo> bash -c pinned lease (measured where the shell runs, blocked)" \
@@ -87,6 +89,13 @@ run "shell alias used in a later eval on its own line (blocked)" "alias g=git; e
 run "shell alias used on the line that defines it (no shell expands it there, allowed)" "alias g=git; g push --force" 0
 run "shell alias defined, never used (allowed)" "alias gp='git push --force'" 0
 run "shell alias of git, read-only use (allowed)" $'alias git=\'git --no-pager\'\ngit log' 0
+run "alias inside bash -c does not mask parent force push (blocked)" $'bash -c "alias git=\'git status\'"\ngit push --force' 2
+run "alias inside bash -c does not leak to parent (allowed)" $'bash -c "alias g=\'git push --force\'"\ng status' 0
+run "unalias removes tracked git alias (blocked)" $'alias git=\'git status\'\nunalias git\ngit push --force' 2
+run "unalias removes tracked dangerous alias (allowed)" $'alias g=\'git push --force\'\nunalias g\ng status' 0
+run "unalias -a clears tracked dangerous aliases (allowed)" $'alias g=\'git push --force\'\nunalias -a\ng status' 0
+run "backslash bypasses alias and hits real force push (blocked)" $'alias git=\'echo git\'\n\\git push --force' 2
+run "unreached alias branch does not mask force push (blocked)" $'false && alias git=\'echo git\'\ngit push --force' 2
 
 run "trap action (blocked)" "trap 'git push --force' EXIT" 2
 run "trap -- action, two signals (blocked)" "trap -- 'git clean -fd' INT TERM" 2

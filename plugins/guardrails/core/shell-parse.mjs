@@ -84,7 +84,7 @@ export function resolveShfmt(env = process.env, platform = process.platform) {
 }
 
 function decodeUnicodeCodePoint(hexDigits) {
-  const cp = parseInt(hexDigits, 16);
+  const cp = Number.parseInt(hexDigits, 16);
   if (cp === 0) return "\0";
   if (cp > 0x10ffff) return "";
   if (cp >= 0xd800 && cp <= 0xdfff) return "\ufffd";
@@ -94,7 +94,8 @@ function decodeUnicodeCodePoint(hexDigits) {
 function decodeAnsiEscape(str, code, idx) {
   if (code === "x") {
     const m = /^[0-9a-fA-F]{1,2}/.exec(str.slice(idx + 1));
-    if (m) return { text: String.fromCharCode(parseInt(m[0], 16)), nextIndex: idx + m[0].length };
+    if (m)
+      return { text: String.fromCharCode(Number.parseInt(m[0], 16)), nextIndex: idx + m[0].length };
   }
   if (code === "u" || code === "U") {
     const len = code === "u" ? 4 : 8;
@@ -104,7 +105,7 @@ function decodeAnsiEscape(str, code, idx) {
   if (code >= "0" && code <= "7") {
     const m = /^[0-7]{1,3}/.exec(str.slice(idx));
     return {
-      text: String.fromCharCode(parseInt(m[0], 8) & 0xff),
+      text: String.fromCharCode(Number.parseInt(m[0], 8) & 0xff),
       nextIndex: idx + m[0].length - 1,
     };
   }
@@ -716,10 +717,13 @@ function wslOperand(args) {
     .join(" ");
 }
 
-function readShellArgs(words, startIdx) {
+const ATTACHED_O_SHELLS = new Set(["zsh", "ksh", "mksh"]);
+
+function readShellArgs(words, startIdx, shellBase) {
   let i = startIdx;
   let hasC = false;
   let hasS = false;
+  const attachedO = ATTACHED_O_SHELLS.has(shellBase);
   while (i < words.length) {
     const tok = words[i];
     if (tok === "--") {
@@ -731,12 +735,28 @@ function readShellArgs(words, startIdx) {
       continue;
     }
     if (!tok.startsWith("-") && !/^\+[A-Za-z]+$/.test(tok)) break;
+    const isAttachedOpt = attachedO && /[oO]./.test(tok);
     if (/^-[A-Za-z]+$/.test(tok)) {
-      hasC ||= tok.includes("c");
-      hasS ||= tok.includes("s");
-      if (/[oO]/.test(tok)) i++;
+      const flags = isAttachedOpt ? tok.slice(0, tok.search(/[oO]/)) : tok;
+      hasC ||= flags.includes("c");
+      hasS ||= flags.includes("s");
+      if (
+        !isAttachedOpt &&
+        /[oO]/.test(tok) &&
+        i + 1 < words.length &&
+        !/^-[A-Za-z]*c[A-Za-z]*$/.test(words[i + 1])
+      ) {
+        i++;
+      }
     } else if (/^\+[A-Za-z]+$/.test(tok)) {
-      if (/[oO]/.test(tok)) i++;
+      if (
+        !isAttachedOpt &&
+        /[oO]/.test(tok) &&
+        i + 1 < words.length &&
+        !/^-[A-Za-z]*c[A-Za-z]*$/.test(words[i + 1])
+      ) {
+        i++;
+      }
     }
     i++;
   }
@@ -757,7 +777,7 @@ export function shellInput(words, platform = process.platform) {
     return { operand: wslOperand(words.slice(i + 1)), readsStdin: false };
   }
   if (platform === "win32") base = base.toLowerCase().replace(/\.exe$/, "");
-  return SHELL_BINS.has(base) ? readShellArgs(words, i + 1) : none;
+  return SHELL_BINS.has(base) ? readShellArgs(words, i + 1, base) : none;
 }
 
 export function shellCOperand(words, platform = process.platform) {
