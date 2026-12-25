@@ -39,6 +39,12 @@ run "printed: ruby -e (blocked)" "ruby -e 'puts \"git push --force\"' | sh" 2
 run "printed: a program with more strings than are read (blocked)" \
   "python3 -c '$(printf 'print("git status %s");' {1..33})' | sh" 2
 assert_contains "printed: the too-long refusal says so" "$GUARD_ERR" "prints into a shell is too long to check"
+run "printed: an assignment alone after an echo keeps the check going (blocked)" \
+  "echo start; X=1; git push --force 2>&1 | jq ." 2
+run "printed: an assignment alone after an echo (allowed)" "echo start; X=1; git status | jq ." 0
+run "printed: a quote closed by the variable (blocked)" "x=\"'; git push --force #'\"; echo \"echo '\$x\" | sh" 2
+run "printed: an option from a variable (blocked)" "o=--force; echo \"git push \$o\" | sh" 2
+run "printed: a harmless option from a variable (allowed)" "o=--short; echo \"git status \$o\" | sh" 0
 run "printed: a harmless command into sh (allowed)" "echo 'ls' | sh" 0
 run "printed: a harmless git command into sh (allowed)" "echo 'git status' | sh" 0
 run "printed: a harmless program into sh (allowed)" "python3 -c 'print(\"git status\")' | sh" 0
@@ -52,5 +58,6 @@ run "printed: into a shell that reads a file (allowed)" "echo 'git push --force'
 run "printed: into a file (allowed)" "echo 'git push --force' > notes.txt | sh" 0
 run "printed: a program that hides the command (not covered, allowed)" \
   "python3 -c 'import os; getattr(os, \"sys\" + \"tem\")(\"git \" + \"push --force\")' | sh" 0
+run "printed: before the last command of a group (not covered, allowed)" "{ echo 'git push --force'; echo done; } | sh" 0
 
 report

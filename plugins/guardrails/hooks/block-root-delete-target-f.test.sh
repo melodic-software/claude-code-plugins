@@ -274,6 +274,8 @@ expect_both 'a mktemp binding read with :- / blocks' 2 "${RDT_CWD[@]}" --command
 expect_both 'printed: zsh print into sh blocks' 2 --command "print 'rm -rf /' | sh"
 expect_both 'printed: a variable into sh blocks' 2 --command "o='rm -rf /'; echo \$o | sh"
 expect_both 'printed: a variable as a printf argument blocks' 2 --command "o='rm -rf'; printf '%s /' \"\$o\" | sh"
+expect_both 'printed: a quote closed by the variable blocks' 2 --command "x=\"'; rm -rf / #'\"; echo \"echo '\$x\" | sh"
+expect_both 'printed: a target from a variable blocks' 2 --command "o=/; echo \"rm -rf \$o\" | sh"
 expect_both 'printed: a python heredoc into bash blocks' 2 --command $'python3 - <<\'E\' | bash\nprint(\'rm -rf /\')\nE'
 expect_both 'printed: python -c into sh blocks' 2 --command "python3 -c 'print(\"rm -rf /\")' | sh"
 expect_both 'printed: python behind env into sh blocks' 2 --command "env python3 -c 'print(\"rm -rf /\")' | sh"

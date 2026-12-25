@@ -56,24 +56,25 @@ rdt_sink_check() {
   ((s || k >= n)) || [[ "${words[k]}" == /dev/stdin || "${words[k]}" == /dev/fd/0 || "${words[k]}" == /proc/self/fd/0 ]] || return 0
   ((${rdt_dec_feed:-0})) && rdt_block "decoder-sink"
   ((open && k >= n)) && rdt_sink=1
-  local r hd prog="" has=0 dec=0
+  local r hd has=0 dec
+  local -a progs=()
   rdt_stdin_redir
   r=$RDT_IN_R hd=$RDT_IN_HD
   if ((r >= 0)); then
     case "${HOOK_SEG_REDIR_OP[r]}" in
       '<<' | '<<-') [[ -n "${rdt_hd_at-}" ]] && rdt_hd_prog "$((rdt_hd_at + hd))" "${HOOK_SEG_REDIR_TARGET[r]-}" sh ;;
       '<<<')
-        prog="${HOOK_SEG_REDIR_TARGET[r]-}"
-        has=1
+        progs=("t${HOOK_SEG_REDIR_TARGET[r]-}")
         ;;
       *) ;;
     esac
   else
     case "${rdt_text_feed:-}" in
-      [et]*)
-        prog="${rdt_text_feed:1}"
-        has=1
-        [[ "$rdt_text_feed" == e* ]] && dec=1
+      [et]*) progs=("$rdt_text_feed") ;;
+      p*)
+        w="${rdt_text_feed#*:}"
+        c="${rdt_text_feed%%:*}"
+        progs=("${w:0:${c:1}}" "${w:${c:1}}")
         ;;
       h*)
         w="${rdt_text_feed:1}"
@@ -92,6 +93,7 @@ rdt_sink_check() {
       *) ;;
     esac
   fi
+  has=${#progs[@]}
   for ((c = 0; c < ${#HOOK_SEG_REDIR_OP[@]}; c++)); do
     ((c == r && has)) && continue
     [[ "${HOOK_SEG_REDIR_OP[c]}" == '<<<' && "${HOOK_SEG_REDIR_FD[c]:-0}" == 0 ]] || continue
@@ -106,7 +108,11 @@ rdt_sink_check() {
     rdt_charge_scan "$w"
     rdt_parse "$w"
   done
-  ((has)) && rdt_shell_prog "$prog" "$dec"
+  for w in ${progs[@]+"${progs[@]}"}; do
+    dec=0
+    [[ "$w" == e* ]] && dec=1
+    rdt_shell_prog "${w:1}" "$dec"
+  done
   HOOK_SEG_WORD_QUOTED=(${q0[@]+"${q0[@]}"})
   return 0
 }

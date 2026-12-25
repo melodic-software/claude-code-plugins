@@ -137,7 +137,7 @@ function printedFeed(head, words, vars) {
   if (raw?.tooLong || expanded.every((w, i) => w === words[i])) return raw;
   const read = printedText(head, expanded);
   if (!raw || read?.tooLong) return read;
-  return read ? { ...raw, text: `${raw.text}\n${read.text}` } : raw;
+  return read ? { ...raw, expanded: read } : raw;
 }
 
 export function unwrapLaunchers(words) {

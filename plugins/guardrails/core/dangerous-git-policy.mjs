@@ -334,6 +334,7 @@ function evaluatePrintedFeed(ctx, feed, heredocs) {
     evaluatePrintedText(ctx, feed.text);
     const decoded = feed.escapes ? decodeEscapes(feed.text) : feed.text;
     if (decoded !== feed.text) evaluatePrintedText(ctx, decoded);
+    if (feed.expanded) evaluatePrintedFeed(ctx, feed.expanded, heredocs);
   }
 }
 

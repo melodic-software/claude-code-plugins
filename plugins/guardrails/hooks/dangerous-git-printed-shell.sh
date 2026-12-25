@@ -42,9 +42,15 @@ judge_printed_code() {
 }
 
 judge_printed_feed() {
-  local text="${1:1}" decoded
+  local text="${1:1}" decoded len
   case "$1" in
     x) refuse_printed ;;
+    p*)
+      len="${text%%:*}"
+      text="${text#*:}"
+      judge_printed_feed "${text:0:len}"
+      judge_printed_feed "${text:len}"
+      ;;
     [et]*)
       judge_printed_text "$text"
       if [[ "$1" == e* && "$text" == *\\* ]]; then

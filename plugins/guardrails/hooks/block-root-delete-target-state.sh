@@ -70,9 +70,9 @@ RDT_PS_COMMON=(debug verbose erroraction warningaction informationaction progres
   errorvariable warningvariable informationvariable outvariable outbuffer pipelinevariable
   db vb ea wa infa proga ev wv iv ov ob pv)
 
-declare -A RDT_RES=()
-declare -A RDT_WMAP=()
-declare -A RDT_TREE=()
+declare -gA RDT_RES=()
+declare -gA RDT_WMAP=()
+declare -gA RDT_TREE=()
 
 rdt_init_state() {
   rdt_depth=0

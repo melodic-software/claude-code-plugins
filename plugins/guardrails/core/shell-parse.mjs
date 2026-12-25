@@ -83,7 +83,7 @@ export function resolveShfmt(env = process.env, platform = process.platform) {
 }
 
 function decodeUnicodeCodePoint(hexDigits) {
-  const cp = parseInt(hexDigits, 16);
+  const cp = Number.parseInt(hexDigits, 16);
   if (cp === 0) return "\0";
   if (cp > 0x10ffff) return "";
   if (cp >= 0xd800 && cp <= 0xdfff) return "\ufffd";
@@ -93,7 +93,7 @@ function decodeUnicodeCodePoint(hexDigits) {
 function decodeAnsiEscape(str, code, idx) {
   if (code === "x") {
     const m = /^[0-9a-fA-F]{1,2}/.exec(str.slice(idx + 1));
-    if (m) return { text: String.fromCharCode(parseInt(m[0], 16)), nextIndex: idx + m[0].length };
+    if (m) return { text: String.fromCharCode(Number.parseInt(m[0], 16)), nextIndex: idx + m[0].length };
   }
   if (code === "u" || code === "U") {
     const len = code === "u" ? 4 : 8;
@@ -103,7 +103,7 @@ function decodeAnsiEscape(str, code, idx) {
   if (code >= "0" && code <= "7") {
     const m = /^[0-7]{1,3}/.exec(str.slice(idx));
     return {
-      text: String.fromCharCode(parseInt(m[0], 8) & 0xff),
+      text: String.fromCharCode(Number.parseInt(m[0], 8) & 0xff),
       nextIndex: idx + m[0].length - 1,
     };
   }

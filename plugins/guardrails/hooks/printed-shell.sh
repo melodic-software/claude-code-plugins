@@ -118,7 +118,7 @@ guard::printed_feed_to() {
     if [[ -z "$__pf_raw" || "$__pf_exp" == x ]]; then
       __pf_raw="$__pf_exp"
     elif [[ -n "$__pf_exp" ]]; then
-      __pf_raw+=$'\n'"${__pf_exp:1}"
+      __pf_raw="p${#__pf_raw}:$__pf_raw$__pf_exp"
     fi
   fi
   printf -v "$__pf_dest" '%s' "$__pf_raw"
@@ -133,8 +133,8 @@ guard::printed_stdout_kept() {
 }
 
 guard::printed_shell_reads_stdin() {
-  local c="${1##*/}" stdin_re='^/(dev/stdin|dev/fd/0|proc/self/fd/0)$'
   (($#)) || return 1
+  local c="${1##*/}" stdin_re='^/(dev/stdin|dev/fd/0|proc/self/fd/0)$'
   shift
   c="${c,,}"
   case "${c%.exe}" in
