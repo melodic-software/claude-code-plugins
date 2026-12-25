@@ -7,7 +7,7 @@ All notable changes to the `docs-naming` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for changed assembled file(s): `skills/generate-file-name-gate/scripts/emit-gate.test.sh`.
+- Share `lib/candidate-handoff.sh` for `candidate-handoff/v1` clock, RFC 8259 control-byte JSON escaping, repository identity, and envelope printing.
 
 ## [0.11.12] - 2026-12-25
 

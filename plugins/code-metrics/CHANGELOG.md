@@ -5,9 +5,9 @@ All notable changes to the `code-metrics` plugin are documented here. Format fol
 
 ## [4.0.3] - 2026-12-25
 
-### Changed
+### Fixed
 
-- Rebuilt plugin bundle for changed assembled file(s): `scripts/test_resolve_config.py`, `skills/audit-coverage/scripts/audit-coverage.test.sh`, `skills/audit-duplication/scripts/audit-duplication.test.sh`, `skills/audit/scripts/audit-complexity.test.sh`, `skills/audit/scripts/test_size_check.py`.
+- Quote YAML-special branch names and use backslash-parity pipe escaping in `audit-suppressions`'s `suppression_findings.py` so its `review-findings` output matches `lib/review-findings-emit.awk`.
 
 ## [4.0.2] - 2026-12-25
 

@@ -87,9 +87,41 @@ class Row(NamedTuple):
     action: str
 
 
+_YAML_IMPLICIT_BOOL = frozenset(
+    {"true", "false", "yes", "no", "on", "off", "null", "~"}
+)
+_YAML_IMPLICIT_PATTERNS = (
+    re.compile(r"\A[+-]?[0-9]+\Z"),
+    re.compile(r"\A[+-]?[0-9]*\.[0-9]+([eE][+-]?[0-9]+)?\Z"),
+    re.compile(r"\A[0-9]{4}-[0-9]{2}-[0-9]{2}"),
+    re.compile(r"\A0[xXoObB][0-9a-fA-F_]+\Z"),
+)
+_YAML_QUOTE_PATTERN = re.compile(r"\A[-?:,\[\]{}#&*!|>%@`\"']|: | #|\A\Z|[ \t]\Z")
+
+
+def _yaml_scalar(value: str) -> str:
+    if (
+        value.lower() in _YAML_IMPLICIT_BOOL
+        or any(pat.search(value) for pat in _YAML_IMPLICIT_PATTERNS)
+        or _YAML_QUOTE_PATTERN.search(value)
+    ):
+        escaped = value.replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{escaped}"'
+    return value
+
+
 def _cell(value: object) -> str:
-    text = str(value).replace("\\", "\\\\").replace("|", "\\|")
-    return text.replace("\r", " ").replace("\n", " ")
+    text = str(value).replace("\r", " ").replace("\n", " ")
+    if "|" not in text:
+        return text
+    out: list[str] = []
+    run = 0
+    for ch in text:
+        if ch == "|" and run % 2 == 0:
+            out.append("\\")
+        out.append(ch)
+        run = run + 1 if ch == "\\" else 0
+    return "".join(out)
 
 
 def _wildcards(found: Suppression) -> str:
@@ -270,7 +302,7 @@ def main(argv: list[str]) -> int:
         "---",
         "type: review-findings",
         f"date: {now.strftime('%Y-%m-%dT%H:%M:%SZ')}",
-        f"branch: {branch}",
+        f"branch: {_yaml_scalar(branch)}",
         "---",
         "",
         "## Findings",

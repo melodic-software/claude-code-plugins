@@ -7,7 +7,7 @@ All notable changes to the `harness-memory` plugin are documented here. Format f
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`.
+- Share `lib/candidate-handoff.sh` for `candidate-handoff/v1` clock, RFC 8259 control-byte JSON escaping, repository identity, and envelope printing.
 
 ## [2.9.5] - 2026-12-25
 

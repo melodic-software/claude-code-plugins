@@ -7,7 +7,7 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/read-verification.sh`.
+- Share `lib/candidate-handoff.sh` for `candidate-handoff/v1` clock, RFC 8259 control-byte JSON escaping, repository identity, and envelope printing.
 
 ## [16.0.1] - 2026-12-25
 
