@@ -68,7 +68,9 @@
 # which is this tool working.
 .github/*
 .gitattributes
+plugins/.gitattributes
 scripts/.gitattributes
+vendor/.gitattributes
 .gitignore
 .gitleaksignore
 .lycheeignore
