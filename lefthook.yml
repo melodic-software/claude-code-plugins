@@ -15,8 +15,6 @@ pre-commit:
   skip:
     - merge
     - rebase
-  exclude_tags:
-    - standards-comment-lint
 
 pre-push:
   jobs:
