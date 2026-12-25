@@ -1691,7 +1691,6 @@ fi
 classifier_probe() {
   bash -c '
     . "$1" || exit 1
-    eval "$(sed -n "/^print_collapsed_target_detail()/,/^}/p" "$1")"
     run_git_probe() {
       printf "PROBE LEAK: git %s\n" "$*"
       return 127
@@ -1968,7 +1967,6 @@ fi
 display_probe_script="$TMP/display-probe.sh"
 cat >"$display_probe_script" <<'EOF'
 . "$1"
-eval "$(sed -n "/^repo_kind_counts_text()/,/^}/p" "$1")"
 F_KIND=(merged-branch)
 F_REPO_IDX=(1)
 print_field Branch "feature/café-über"
@@ -1996,7 +1994,6 @@ done
 verdict_probe="$(
   bash -c '
     . "$1"
-    eval "$(sed -n "/^repo_verdict()/,/^}/p" "$1")"
     F_KIND=(locked-worktree merged-pr-tip-drift)
     F_CONF=(HIGH MEDIUM)
     F_TARGET=("/tmp/locked" "/tmp/drift")
@@ -2012,7 +2009,6 @@ fi
 verdict_probe_actionable="$(
   bash -c '
     . "$1"
-    eval "$(sed -n "/^repo_verdict()/,/^}/p" "$1")"
     F_KIND=(merged-local-branch locked-worktree)
     F_CONF=(HIGH HIGH)
     F_TARGET=("repo :: feature/x" "/tmp/locked")
@@ -2028,7 +2024,7 @@ fi
 
 dh_probe="$(
   SCRIPT="$SCRIPT" BARE_LIVE="$TMP/bare-live" BARE_PURE="$TMP/bare-pure" bash -c '
-    eval "$(sed -n "/^has_nested_git_entry()/,/^}/p" "$SCRIPT")"
+    . "$SCRIPT"
     if has_nested_git_entry "$BARE_LIVE"; then
       printf "live-yes\n"
     else
@@ -2051,7 +2047,7 @@ fi
 
 bare_record_probe="$(
   SCRIPT="$SCRIPT" bash -c '
-    eval "$(sed -n "/^record_bare_live_tree()/,/^}/p" "$SCRIPT")"
+    . "$SCRIPT"
     BARE_LIVE_TREE_PATHS=()
     BARE_LIVE_TREE_EVIDENCE=()
     BARE_LIVE_TREE_COMMON_KEYS=()
@@ -2399,7 +2395,6 @@ skip_rejected "empty fleet.skip hard-fails with a named error" \
   "invalid fleet.skip value (expected a bare directory name): (empty)" \
   --config "$TMP/config/empty-skip.conf"
 
-eval "$(sed -n '/^graphql_string_escape() {/,/^}/p' "$SCRIPT")"
 gql_escaped="$(graphql_string_escape $'feat"}){x}\\')"
 if [[ "$gql_escaped" == $'feat\\"}){x}\\\\' ]]; then
   pass_case "a quote or backslash in a GraphQL string value cannot close the literal"
