@@ -173,7 +173,13 @@ Describe 'Scaffold -- Invoke-FixtureRedaction' {
         $cyclic = [System.Collections.ArrayList]::new()
         [void]$cyclic.Add('G:\loop')
         [void]$cyclic.Add($cyclic)
-        $payload = [pscustomobject]@{ First = $shared; Second = $shared; Items = $list; Again = $list; Cyclic = $cyclic }
+        $payload = [pscustomobject]@{
+            First  = $shared
+            Second = $shared
+            Items  = $list
+            Again  = $list
+            Cyclic = $cyclic
+        }
         $out = Invoke-FixtureRedaction -InputObject $payload
         $out.First.Path, $out.Second.Path, $out.First.Owner.Path | Should -Be (@('__DRIVE__:\other') * 3)
         $out.First.Owner | Should -BeOfType [pscustomobject]

@@ -66,7 +66,7 @@ function Edit-RedactedValue {
         if ($Visited.ContainsKey($Value)) {
             if ($Value -is [System.IConvertible]) { return $Value }
             $cached = $Visited.get_Item($Value)
-            if ($cached -is [System.Collections.IList]) { return ,$cached }
+            if ($cached -is [System.Collections.IList]) { return , $cached }
             return $cached
         }
     }
@@ -86,7 +86,7 @@ function Edit-RedactedValue {
         for ($i = 0; $i -lt $Value.Count; $i++) {
             $out[$i] = Edit-RedactedValue -Value $Value[$i] -Context $Context -Visited $Visited
         }
-        return ,$out
+        return , $out
     }
 
     if ($Value -is [pscustomobject]) {
