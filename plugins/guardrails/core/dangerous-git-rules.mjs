@@ -51,7 +51,7 @@ export function recordFinding(ctx, form, msg, fix) {
 
 function recordDiscard(ctx, inv, kind, { form, msg, fix }) {
   if (ctx.allowSet.has(form)) return;
-  if (ctx.tool === "Bash" && inv.discard?.kind !== kind) {
+  if (ctx.tool === "Bash" && ctx.aliasDepth === 0 && inv.discard?.kind !== kind) {
     const answer = ctx.readDiscardLoss({
       cwd: ctx.cwd,
       frames: ctx.frames,

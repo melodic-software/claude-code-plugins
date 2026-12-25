@@ -77,7 +77,7 @@ block() {
 block_discard() {
   local kind="$1" form="$2"
   allowed "$form" && return 0
-  if [[ "$TOOL_NAME" != Bash ]]; then
+  if [[ "$TOOL_NAME" != Bash ]] || ((HOOK_ALIAS_DEPTH > 0)); then
     DISCARD_WHY=""
   elif [[ "$discard_judged" != "$kind" ]]; then
     discard_judged="$kind"

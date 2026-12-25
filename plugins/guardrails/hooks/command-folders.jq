@@ -90,7 +90,7 @@ def git_call($now):
   | (if any(.keys[]; test("^core\\.worktree"; "i")) then .elsewhere = true else . end)
   | {sub: ($w[.i] // {} | text), args: $w[.i + 1:], at, elsewhere, keys};
 
-def reads_only: IN("archive", "blame", "bundle", "cat-file", "check-attr", "check-ignore", "clean", "clone", "commit-tree", "config", "count-objects", "describe", "diff", "diff-files", "diff-index", "diff-tree", "for-each-ref", "format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "log", "ls-files", "ls-remote", "ls-tree", "maintenance", "merge-base", "merge-tree", "name-rev", "notes", "push", "range-diff", "reflog", "rev-list", "rev-parse", "shortlog", "show", "show-ref", "status", "symbolic-ref", "var", "verify-commit", "version", "worktree", "write-tree");
+def reads_only: IN("archive", "blame", "bundle", "cat-file", "check-attr", "check-ignore", "clean", "clone", "commit-tree", "config", "count-objects", "describe", "diff", "diff-files", "diff-index", "diff-tree", "for-each-ref", "format-patch", "fsck", "gc", "grep", "hash-object", "help", "init", "log", "ls-files", "ls-remote", "ls-tree", "maintenance", "merge-base", "merge-tree", "name-rev", "notes", "push", "range-diff", "reflog", "rev-list", "rev-parse", "shortlog", "show", "show-ref", "status", "var", "verify-commit", "version", "worktree", "write-tree");
 def places: if . == null then ["*"] else . end;
 def save($k; $at; $by): .id as $id | .saved += [{k: $k, at: $at, by: $by, id: $id}];
 def drop_stash: .saved |= map(select(.by != "stash"));
@@ -101,12 +101,13 @@ def git_effect($g; $c):
     def note_index: change(.index = union(.index; $p) | .ign_index = union(.ign_index; $p) | .added = []);
     def first_operand: ($a | operands | .[0]) as $o | if $o == null then "HEAD" else (.now as $now | $o | word_values($now) | if . == null or length != 1 then "?" else .[0] end) end;
     if $g.sub | IN("add", "stage") then
-      if ($a | operands | length) == 0 and ($a | has_option("--all"; "A")) and ($a | (has_option("--dry-run"; "n") or has_option("--force"; "f")) | not)
+      if ($a | length) > 0 and all($a[]; text | test("^(-[Av]+|--all|--verbose)$")) and ($a | has_option("--all"; "A"))
       then change(.index = union(.index; $p) | .added = [{at: $at, id: $id}])
       else note_index end
     elif $g.sub == "commit" then
-      ([range(0; $a | length) | select(($a[.] | text | startswith("-") | not) and (. == 0 or ($a[. - 1] | text | test("^(-[A-Za-z]*[mFCct]|--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message))$") | not)))] == []
-        and ($a | has_option("--dry-run"; "") | not)) as $whole
+      (([$a[] | text] | index("--")) == null
+        and [range(0; $a | length) | select(($a[.] | text | startswith("-") | not) and (. == 0 or ($a[. - 1] | text | test("^(-[A-Za-z]*[mFCct]|--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message))$") | not)))] == []
+        and ($a | (has_option("--dry-run"; "") or has_option("--only"; "o") or has_option("--patch"; "p") or has_option("--interactive"; "") or has_option("--pathspec-from-file"; "") or has_option("--short"; "") or has_option("--porcelain"; "")) | not)) as $whole
       | .no = (.now | .added = []) | .ok = (.now
         | (if $whole and any(.added[]; .at == $at) then save("all"; $at; "commit") elif $whole and ($a | has_option("--all"; "a")) then save("tracked"; $at; "commit") else . end)
         | .added = []) | meet
@@ -136,11 +137,14 @@ def git_effect($g; $c):
     elif $g.sub | IN("merge", "pull", "rebase", "cherry-pick", "revert", "am") then note_head("?") | change(.added = [] | .refs = true | .fetched = (.fetched or $g.sub == "pull"))
     elif $g.sub == "fetch" or ($g.sub == "remote" and ($a[0] // {} | text) == "update") then change(.refs = true | .fetched = true)
     elif $g.sub == "branch" and any($a | options[]; test("^-[A-Za-z]*[fmMcC]|^--(force|move|copy)")) then change(.refs = true)
-    elif $g.sub | IN("tag", "update-ref", "remote") then change(.refs = true)
+    elif $g.sub == "update-ref" then note_head("?") | change(.added = [] | .refs = true)
+    elif $g.sub == "symbolic-ref" then
+      if ($a | operands | length) > 1 or ($a | has_option("--delete"; "d")) then note_head("?") | change(.added = [] | .refs = true) else . end
+    elif $g.sub | IN("tag", "remote") then change(.refs = true)
     elif $g.sub == "branch" then .
     elif $g.sub == "restore" then if $a | has_option("--staged"; "S") then note_index else . end
     elif $g.sub == "apply" then if $a | (has_option("--index"; "") or has_option("--cached"; "") or has_option("--3way"; "3") or has_option("--intent-to-add"; "N")) then note_index else . end
-    elif $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) then
+    elif $g.sub == "diff" and ($a | (has_option("--cached"; "") or has_option("--staged"; "")) and has_option("--binary"; "")) and all($a[]; text | test("^--(cached|staged|binary|full-index|no-color|no-ext-diff|no-textconv)$")) then
       .now as $now | [$c.Redirs[]? | select(.Op | IN(">", ">|")) | select((.N.Value? // "1") == "1") | .Word | paths($now)] as $f
       | if ($f | length) == 1 and $f[0] != null and all($f[0][]; . as $p | ($p | startswith("/dev/") | not) and all(($at // [])[]; . as $d | $p | at_or_under($d) | not)) and any(.now.added[]; .at == $at)
         then .ok = (.now | save("all"; $at; "patch")) | .no = .now | meet else . end

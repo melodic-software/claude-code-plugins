@@ -289,25 +289,20 @@ out of scope until such a signal exists.
   `block-exported-msys-pathconv` do not re-parse a `-c` operand at all, and
   `block-root-delete-target` judges a relative target from the payload `cwd`,
   not from `wsl --cd`.
-- **`block-dangerous-git` scope boundaries (not bypasses).** Three cases are
-  often filed together; only one is a live bypass (#2151 item A, inherited
-  `--git-dir`/`--work-tree` in a `!` alias body). The other two are
-  **documented limits** of static argv matching:
-  - **Shell `cd` relocation.** `cd <other-repo> && git push …` runs the
-    push from a directory no `-C`/`--git-dir` names. Evaluating it requires
-    arbitrary shell word expansion, which this guard deliberately does not
-    do.
-  - **False block from a non-repository base.** When the session root is
-    not itself a repository, a shell `cd` into a repo and a pinned
-    `--force-with-lease` can be blocked because the width probe cannot
-    resolve a repository at the guard's computed base. That is fail-closed
-    scope, not a bypass.
+- **`block-dangerous-git` scope boundaries (not bypasses).** On the Bash tool,
+  discards and the short, variable and `rev-parse` lease forms follow `cd`
+  through `command-folders`; two static limits remain:
+  - **Shell `cd` relocation for other checks.** `cd <other-repo> && git push …`
+    runs non-discard checks (such as local-source and literal-id hash-width
+    probes) from the payload `cwd` unless `-C`/`--git-dir` names the repo.
+  - **False block from a non-repository base.** When the session root is not a
+    repository, a literal full-SHA `--force-with-lease` after a shell `cd` can
+    fail closed because the width probe checks the payload `cwd`.
 - **Forced `git clean` has one owner: `block-dangerous-git`.** It blocks a
   forced clean outside the exceptions its row lists (a dry-run flag, a clean
-  wholly under the temp directory, the `clean-force` allow-list entry).
-  `block-root-delete-target` has no `git clean` arm and never judges a clean's
-  target, so one guard decides the command and a clean is never allowed just
-  because its target sits inside the session's tree.
+  where git already holds every affected file or under a temp root, or the
+  `clean-force` allow-list entry). `block-root-delete-target` has no `git clean`
+  arm, so one guard decides the command.
 - **`block-root-delete-target` stays active alongside Claude Code's native `rm`
   checks.** Claude Code's built-in recursive-delete guard
   ([changelog 2.1.347](https://code.claude.com/docs/en/changelog#2-1-347),

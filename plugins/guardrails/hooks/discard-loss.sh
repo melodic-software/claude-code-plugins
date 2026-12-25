@@ -334,28 +334,29 @@ discard::tracked_and_untracked() {
       *) ;;
     esac
     ((unstaged_only)) && [[ "$y" == ' ' || "$y" == D ]] && continue
-    [[ "$saved" == all || "$saved" == tracked || "$saved" == abort ]] || discard::lost "${line:3}"
+    [[ "$saved" == everything || "$saved" == all || "$saved" == tracked || "$saved" == abort ]] || discard::lost "${line:3}"
   done <<<"$out"
-  if ((index_moves)) && [[ "$saved" != all ]]; then
-    discard::lost ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
-  elif ((index_moves > 1)); then
-    discard::lost ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
-  elif ((! unstaged_only)); then
-    if [[ "$DISCARD_TARGET" == HEAD && ${#DISCARD_HEADS[@]} -gt 0 ]]; then
-      targets=("${DISCARD_HEADS[@]}")
-    elif ((taken_out)) || [[ "$DISCARD_TARGET" != HEAD ]]; then
-      targets=("$DISCARD_TARGET")
-    fi
-    for t in ${targets[@]+"${targets[@]}"}; do
-      if [[ "$saved" == all ]]; then
-        discard::overwritten "$dir" "$t" ${ignored_files[@]+"${ignored_files[@]}"}
-      else
-        discard::overwritten "$dir" "$t" ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"}
+  if [[ "$saved" != everything ]]; then
+    if ((index_moves)) && [[ "$saved" != all ]]; then
+      discard::lost ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
+    elif ((index_moves > 1)); then
+      discard::lost ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
+    elif ((! unstaged_only)); then
+      if [[ "$DISCARD_TARGET" == HEAD && ${#DISCARD_HEADS[@]} -gt 0 ]]; then
+        targets=("${DISCARD_HEADS[@]}")
+      elif ((taken_out)) || [[ "$DISCARD_TARGET" != HEAD ]]; then
+        targets=("$DISCARD_TARGET")
       fi
-      discard::overwritten_ignored_dirs "$dir" "$t" ${ignored_dirs[@]+"${ignored_dirs[@]}"}
-    done
+      for t in ${targets[@]+"${targets[@]}"}; do
+        if [[ "$saved" == all ]]; then
+          discard::overwritten "$dir" "$t" ${ignored_files[@]+"${ignored_files[@]}"}
+        else
+          discard::overwritten "$dir" "$t" ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"}
+        fi
+        discard::overwritten_ignored_dirs "$dir" "$t" ${ignored_dirs[@]+"${ignored_dirs[@]}"}
+      done
+    fi
   fi
-  [[ "$saved" == all || "$saved" == tracked || "$saved" == abort ]] && return 0
   ls_dir=$dir
   ((${#specs[@]} == 0)) && ls_dir=$DISCARD_TOP
   discard::git_to marks -C "$ls_dir" ls-files -s -v -- ${specs[@]+"${specs[@]}"} || return 1
@@ -482,9 +483,9 @@ discard::list_is_plain() {
 }
 
 discard::judge() {
-  local dir="$1" kind="$2" rc=0 missing=0 saved n i up
-  local -a heads=() DISCARD_HEADS=()
-  local DISCARD_REFS_MOVE=0
+  local dir="$1" kind="$2" rc=0 missing=0 saved n i up rev_out
+  local -a heads=() DISCARD_HEADS=() DISCARD_SPECS=(${DISCARD_SPECS[@]+"${DISCARD_SPECS[@]}"})
+  local DISCARD_REFS_MOVE=0 DISCARD_TARGET="${DISCARD_TARGET:-HEAD}"
   [[ -d "$dir" ]] || missing=1
   if ((missing)); then DISCARD_TOP=""; else discard::repository "$dir" || rc=$?; fi
   DISCARD_WHY="git did not say in time what it would lose in $dir."
@@ -542,8 +543,21 @@ discard::judge() {
     return 1
   fi
   [[ "$saved" == abort && ! -d "$DISCARD_GIT_DIR/rebase-merge" && ! -d "$DISCARD_GIT_DIR/rebase-apply" ]] && saved=""
-  [[ "$saved" == everything && ! ("$kind" == clean && "$DISCARD_CLEAN_FORCE" -gt 1) ]] && return 0
+  [[ "$saved" == everything && "$kind" == clean && "$DISCARD_CLEAN_FORCE" -le 1 ]] && return 0
   discard::filters_off "$dir" || return 1
+  if [[ "$kind" != clean && -n "$DISCARD_MAYBE_TREE" ]]; then
+    if discard::fixed_target "$DISCARD_MAYBE_TREE"; then
+      if discard::git_to rev_out -C "$dir" rev-parse --verify -q --end-of-options "${DISCARD_MAYBE_TREE}^{tree}" && [[ -n "$rev_out" ]]; then
+        DISCARD_TARGET=$DISCARD_MAYBE_TREE
+        kind=all
+        ((${#DISCARD_SPECS[@]})) && DISCARD_SPECS=("${DISCARD_SPECS[@]:1}")
+      fi
+    else
+      DISCARD_TARGET=$DISCARD_MAYBE_TREE
+      kind=all
+      DISCARD_SPECS=()
+    fi
+  fi
   DISCARD_LOST=() DISCARD_LOST_COUNT=0
   n=${DISCARD_BEFORE[4]}
   if [[ "$kind" == clean ]]; then
@@ -582,7 +596,7 @@ discard::read_specs() {
 discard::read_clean() {
   local word rest i
   local -a specs=()
-  DISCARD_FROM_TREE=0 DISCARD_RECURSES=0 DISCARD_LIST="" DISCARD_SPEC_UNKNOWN=0
+  DISCARD_TARGET=HEAD DISCARD_FROM_TREE=0 DISCARD_RECURSES=0 DISCARD_LIST="" DISCARD_SPEC_UNKNOWN=0 DISCARD_MAYBE_TREE=""
   DISCARD_CLEAN_DIRS=0 DISCARD_CLEAN_IGNORED=0 DISCARD_CLEAN_FORCE=0 DISCARD_CLEAN_KEEP=()
   while (($#)); do
     word=$1
@@ -635,7 +649,7 @@ discard::read_target() {
   local sub="$1" word after=0 dashes=0 unread=0
   shift
   local -a before=() specs=()
-  DISCARD_TARGET=HEAD DISCARD_FROM_TREE=0 DISCARD_RECURSES=0 DISCARD_LIST="" DISCARD_LIST_NUL=0
+  DISCARD_TARGET=HEAD DISCARD_FROM_TREE=0 DISCARD_RECURSES=0 DISCARD_LIST="" DISCARD_LIST_NUL=0 DISCARD_MAYBE_TREE=""
   while (($#)); do
     word=$1
     shift
@@ -694,9 +708,17 @@ discard::read_target() {
     reset | switch) ((${#before[@]})) && DISCARD_TARGET=${before[0]} ;;
     restore) specs=(${before[@]+"${before[@]}"} ${specs[@]+"${specs[@]}"}) ;;
     *)
-      if ((${#before[@]})) && { ((dashes || ${#before[@]} > 1)) || [[ "${before[0]}" != [.:/*?]* ]]; } && [[ "${before[0]}" != :* && "${before[0]}" != . ]]; then
-        DISCARD_TARGET=${before[0]} DISCARD_FROM_TREE=1
-        before=("${before[@]:1}")
+      if ((${#before[@]})); then
+        if ((dashes)); then
+          DISCARD_TARGET=${before[0]} DISCARD_FROM_TREE=1
+          before=("${before[@]:1}")
+        elif [[ "${before[0]}" != :* && "${before[0]}" != . ]]; then
+          if discard::known_word_to DISCARD_MAYBE_TREE "${before[0]}"; then
+            [[ "$DISCARD_MAYBE_TREE" == -* ]] && DISCARD_MAYBE_TREE='?'
+          else
+            DISCARD_MAYBE_TREE='?'
+          fi
+        fi
       fi
       specs=(${before[@]+"${before[@]}"} ${specs[@]+"${specs[@]}"})
       ;;
@@ -704,7 +726,7 @@ discard::read_target() {
   discard::known_word_to DISCARD_TARGET "$DISCARD_TARGET" || DISCARD_TARGET='?'
   [[ "$DISCARD_TARGET" == -* ]] && DISCARD_TARGET='?'
   if ((unread)); then
-    DISCARD_TARGET='?' DISCARD_FROM_TREE=1 specs=()
+    DISCARD_TARGET='?' DISCARD_FROM_TREE=1 DISCARD_MAYBE_TREE="" specs=()
   fi
   discard::read_specs ${specs[@]+"${specs[@]}"}
 }

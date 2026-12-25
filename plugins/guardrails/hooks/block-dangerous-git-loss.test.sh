@@ -38,6 +38,9 @@ make_repo() {
     echo n >"$R/fresh/new.txt" && echo n >"$R/incoming/theirs.txt" &&
     echo two >"$R/staged/f" && git -C "$R/staged" add f &&
     git -C "$R/marked" update-index --assume-unchanged f && echo two >"$R/marked/f" &&
+    make_repo "$R/marked2" && git -C "$R/marked2" update-index --assume-unchanged f &&
+    echo two >"$R/marked2/f" && echo changed >"$R/marked2/docs/d.md" &&
+    make_repo "$R/headsdirty" && echo two >"$R/headsdirty/heads/a/a" &&
     echo l >"$R/logs/run.log" &&
     printf 'inner/\n' >>"$R/host/.gitignore" && git -C "$R/host" commit -q -am ignore &&
     git -C "$R/host" worktree add -q "$R/host/inner/work" -b work && echo two >"$R/host/inner/work/f" &&
@@ -115,6 +118,11 @@ for c in 'git reset -q --hard' 'git reset -q --hard origin/main' 'git checkout -
   'git add -A && git reset HEAD -- f && git commit --allow-empty -m x && git reset --hard' \
   'git add -A && git restore --staged f && git commit --allow-empty -m x && git reset --hard' \
   'git add -A && git rm --cached f && git commit -m x && git reset --hard' \
+  'git add -A --pathspec-from-file=@R/list && git commit -q -m x && git reset --hard' \
+  'git add -A -N && git commit --allow-empty -q -m x && git reset --hard' \
+  'git add -A && git commit --amend --only -q -m x && git reset --hard' \
+  'git add -A && git diff --cached --binary -- docs > @T/p.patch && git reset --hard' \
+  'git checkout ./ docs' \
   'cd docs && git clean -fd "$1"' \
   'git add -A && T=$(git write-tree) && git reset --hard' 'git add -A && git diff --cached --binary > /dev/null && git reset --hard' \
   'git reset --soft origin/main && git reset --hard' 'rm -rf @T/c; git clone -q . @T/c; cd @T/c; git reset --hard' \
@@ -147,6 +155,9 @@ refused incoming 'git reset --soft origin/main && git reset --hard'
 refused incoming 'git reset --soft origin/main && git checkout HEAD -- .'
 refused incoming 'git reset --soft origin/main && git restore --source=HEAD .'
 refused incoming 'git checkout origin/main && git reset --hard'
+refused incoming 'git update-ref HEAD origin/main && git reset --hard'
+refused incoming 'git symbolic-ref HEAD refs/remotes/origin/main && git reset --hard'
+passes incoming 'git symbolic-ref HEAD && git reset -q --hard'
 passes incoming 'git reset -q --hard'
 refused ignored 'git reset -q --hard origin/main'
 refused ignored 'git checkout -f origin/main'
@@ -176,6 +187,11 @@ refused marked 'git reset -q --hard'
 refused marked 'git checkout -q -- .'
 refused marked 'cd docs && git reset -q --hard'
 refused marked 'git -C docs reset --hard'
+refused marked2 'git commit -qam x && git reset --hard'
+refused marked2 'git add -A && git commit -q -m x && git reset --hard'
+refused marked2 'git stash -a && git reset --hard'
+refused headsdirty 'cd docs && git checkout ../heads .'
+refused clean "cd @R/clean && git reset --hard; cd @R/dirty; git -c alias.x='!git reset --hard' x"
 passes logs 'git clean -fdq'
 refused logs 'git clean -fdxq'
 refused logs 'git clean -fdXq'
