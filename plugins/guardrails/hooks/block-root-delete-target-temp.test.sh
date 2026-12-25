@@ -135,6 +135,10 @@ done <<'EOF'
 2|a function run by mapfile|clean() { rm -rf "$1"; }; clean /var/tmp/x; mapfile -C 'clean /etc' -c 1 a < b
 0|a function that is only printed|clean() { rm -rf "$1"; }; declare -f clean; clean /var/tmp/x
 2|a path below a value from another program|S=$(cat f); rm -rf $S/x
+2|the temp folder of all sessions, named by the user number|T=/tmp/claude-$UID; rm -rf "$T"
+0|a temp folder named by the process number|T=/tmp/probe-$$; mkdir $T; rm -rf "$T"
+2|a home folder that the command sets|HOME=/etc; T=~/x; rm -rf "$T"
+0|a temp folder variable set again later|rm -rf $TMPDIR/x; TMPDIR=/var/tmp/y make
 2|a function named command|T=/var/tmp/x; command() { T=/; }; command ls; rm -rf $T
 2|a negated group that a failed redirect skips|T=/; ! { T=/var/tmp/x; } > /missing/f && rm -rf $T
 0|a here-doc for bash|D=$(mktemp -d); bash <<'E'\ntrue\nE\nrm -r $D
@@ -256,7 +260,7 @@ rdt_left_by_mktemp() (
   # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
   rdt_block() { exit 2; }
   # shellcheck disable=SC2034 # false-positive: read by rdt_check_known
-  TOOL_NAME=Bash RDT_T0=-1 COMMAND="D=\$(mktemp -d); rm -rf $1" rdt_depth=1 rdt_in_subst=0 RDT_SRC_WORDS=(rm -rf "$1")
+  SECONDS=0 TOOL_NAME=Bash RDT_T0=-1 COMMAND="D=\$(mktemp -d); rm -rf $1" rdt_depth=1 rdt_in_subst=0 RDT_SRC_WORDS=(rm -rf "$1")
   rdt_check_known "$1" 0 && exit 0
   exit 9
 )

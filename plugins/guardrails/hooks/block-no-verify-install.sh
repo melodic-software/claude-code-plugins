@@ -273,6 +273,8 @@ shell_c_words_to() {
       esac
     done
   fi
+  # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+  SHELL_C_SHIFT=$i
   _scw=("${w[@]:i}")
 }
 
@@ -459,13 +461,21 @@ cd_track() {
 }
 
 write_target() {
-  local kind shown="${2:-$1}"
+  local kind known="" shown="${2:-$1}" where="a git hooks directory (${2:-$1})"
   ((JUDGING_EMPTY)) && empty_write_check "$1"
   path_kind_to kind "$1"
+  if [[ "$1" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && { [[ -n "$kind" ]] || names_hooks_or_config; } && source_scope; then
+    known_git_path_to known "$1"
+    if [[ -z "$known" ]]; then
+      known_scratch "$1" && return
+    fi
+    kind="${known:-$kind}"
+    [[ -n "$known" ]] || names_git_path "$1" || where="$shown, a folder this hook cannot tell from a git hooks directory"
+  fi
   case "$kind" in
     hooks)
       block "hooks-dir-write" \
-        "BLOCKED: this command writes into a git hooks directory ($shown). Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
+        "BLOCKED: this command writes into $where. Git runs what lands there on a later commit, merge or checkout, with no permission check. $HOOK_INSTALL_FIX"
       ;;
     config)
       block "git-config-write" \
@@ -479,10 +489,11 @@ write_target() {
   esac
 }
 
-empty_write_check() {
-  [[ -z "$1" ]] || empty_write_is_safe "$1" ||
-    block "hooks-dir-write" \
-      "BLOCKED: if mktemp fails, its variable is empty and this command writes to $1, which this hook cannot tell from a git hooks directory. Write the variable as \"\${NAME:?}\", which stops the command when it is empty. $HOOK_INSTALL_FIX"
+names_hooks_or_config() {
+  local lc="${COMMAND,,}"
+  [[ "$lc" =~ \.git([^a-z0-9_-]|$)|hooks|husky|gitconfig ]] && return 0
+  repo_hooks_dir_read
+  [[ -n "$REPO_HOOKS_REL" && "$lc" == *"${REPO_HOOKS_REL,,}"* ]]
 }
 
 source_scope() {
@@ -541,10 +552,12 @@ copy_family_check() {
       had=1
     elif [[ "$a" == --*=* ]]; then
       [[ "${a%%=*}" == --target-directory && "$cmd" != rsync ]] && tdir="${a#*=}"
+      [[ "${a%%=*}" == --backup-dir ]] && write_dir_target "${a#*=}"
     elif [[ "$a" == --* ]]; then
       [[ "$a" == --recursive || "$a" == --archive ]] && blanket=--blanket
       if [[ "$long" == *" $a "* ]]; then
         [[ "$a" == --target-directory && "$cmd" != rsync ]] && tdir="${args[i + 1]-}"
+        [[ "$a" == --backup-dir ]] && write_dir_target "${args[i + 1]-}"
         ((i++))
       fi
     elif [[ "$a" =~ ^-[A-Za-z0-9]+$ ]]; then
@@ -627,33 +640,8 @@ dest_is_file() {
   [[ ! -d "$p" ]]
 }
 
-# https://www.gnu.org/software/tar/manual/html_section/Operations.html
-tar_extracts() {
-  local a other=0 first=1
-  for a; do
-    case "$a" in
-      --extract | --get) return 0 ;;
-      --create | --list | --append | --update | --diff | --compare | --delete | --catenate | --concatenate) other=1 ;;
-      --*) ;;
-      -*)
-        [[ "$a" =~ ^-[A-Za-z0-9]+$ ]] || continue
-        [[ "$a" == *x* ]] && return 0
-        [[ "$a" == *[ctrudA]* ]] && other=1
-        ;;
-      *)
-        if ((first)) && [[ "$a" =~ ^[A-Za-z]+$ ]]; then
-          [[ "$a" == *x* ]] && return 0
-          [[ "$a" == *[ctrudA]* ]] && other=1
-        fi
-        ;;
-    esac
-    first=0
-  done
-  ((! other))
-}
-
 write_dir_target() {
-  local d s t kind blanket=0 bound fix
+  local d s t kind blanket=0 fix
   local -a targets=()
   [[ "${1:-}" == --blanket ]] && blanket=1 && shift
   d="$1"
@@ -661,6 +649,9 @@ write_dir_target() {
   if ((JUDGING_EMPTY)); then
     [[ -n "$d" ]] || return 0
     empty_write_check "$d"
+  fi
+  if [[ "$d" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && names_hooks_or_config && source_scope; then
+    write_known_dirs "$blanket" "$d" "$@"
   fi
   targets=("$d")
   ((blanket)) && targets+=("$d/hooks/x" "$d/config")
@@ -671,14 +662,9 @@ write_dir_target() {
   for t in "${targets[@]}"; do
     path_kind_to kind "$t"
     [[ -n "$kind" ]] || continue
-    if [[ "$d" == '$'* && "$TOOL_NAME" != PowerShell ]] && source_scope && bound_dir_to bound "$d"; then
-      set -- "$bound" "$@"
-      ((blanket)) && set -- --blanket "$@"
-      write_dir_target "$@"
-      return
-    fi
+    [[ "$d" == *'$'* && "$TOOL_NAME" != PowerShell ]] && source_scope && known_scratch "$d" && return
     if [[ "$d" =~ ^\$([A-Za-z_][A-Za-z0-9_]*|\{[^/}]*\})/*$ ]]; then
-      fix="Set the variable once in the same command, to a literal path or to \$(mktemp -d), outside any git directory, and run nothing but mkdir on that folder before the write."
+      fix="Set the variable in the same command, to a literal path or to \$(mktemp -d), outside any git directory."
       [[ "$TOOL_NAME" == PowerShell ]] && fix="Spell the destination out as a literal path outside any git directory."
       block "hooks-dir-write" \
         "BLOCKED: this command writes files into $d, a folder this hook cannot tell from a git directory, whose hooks git runs with no permission check. $fix $HOOK_INSTALL_FIX"
@@ -760,7 +746,10 @@ file_write_check() {
       case "$kind" in
         '' | home) cd_track "$HOME" ;;
         unknown) CD_PREFIX="$CD_UNKNOWN" ;;
-        *) cd_track "$kind" ;;
+        *)
+          [[ "$kind" == *'$'* ]] && source_scope && known_cd_to a "$kind" && kind="$a"
+          cd_track "$kind"
+          ;;
       esac
       ;;
     tee | chmod)
@@ -773,16 +762,9 @@ file_write_check() {
       copy_family_check "$cmd" ${args[@]+"${args[@]}"}
       ;;
     tar | unzip | bsdtar)
-      [[ "$cmd" == unzip ]] || tar_extracts ${args[@]+"${args[@]}"} || return 0
-      for ((i = 0; i < ${#args[@]}; i++)); do
-        a="${args[i]}"
-        case "$a" in
-          -C | --directory) write_dir_target --blanket "${args[i + 1]-}" ;;
-          -d) [[ "$cmd" == unzip ]] && write_dir_target --blanket "${args[i + 1]-}" ;;
-          --directory=*) write_dir_target --blanket "${a#*=}" ;;
-          *) ;;
-        esac
-      done
+      # shellcheck source=block-no-verify-archives.sh
+      source "$_HOOK_SELF/block-no-verify-archives.sh" || exit 70
+      archive_check "$cmd" ${args[@]+"${args[@]}"}
       ;;
     dd)
       for a in ${args[@]+"${args[@]}"}; do

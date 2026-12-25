@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
+# test-scope: plugins/guardrails/hooks/block-no-verify.sh plugins/guardrails/hooks/block-no-verify-install.sh plugins/guardrails/hooks/block-no-verify-archives.sh plugins/guardrails/hooks/block-no-verify-scope.sh plugins/guardrails/hooks/hook-bash-parse.sh plugins/guardrails/hooks/hook-bash-parse.jq
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -23,6 +23,14 @@ ln -s "$REPO/.git" "$TEST_TMPDIR/link"
 ln -s "$REPO/.git/hooks" "$TEST_TMPDIR/hooklink"
 ln -s "$TEST_TMPDIR/plain" "$TEST_TMPDIR/plainlink"
 ln -s "$TEST_TMPDIR/gone" "$TEST_TMPDIR/dangling"
+mkdir -p "$TEST_TMPDIR/pid/ok-7" "$TEST_TMPDIR/pid/deep-7"
+touch "$TEST_TMPDIR/pid/ok-7.tar"
+ln -s "$TEST_TMPDIR/plain" "$TEST_TMPDIR/pid/ok-8"
+ln -s "$REPO/.git" "$TEST_TMPDIR/pid/stage-7"
+ln -s "$REPO/.git" "$TEST_TMPDIR/pid/deep-7/sub"
+git init -q --bare "$TEST_TMPDIR/pid/bare-7"
+mkdir "$TEST_TMPDIR/home"
+git init -q --bare "$TEST_TMPDIR/home/proj.git"
 
 cases() {
   local want="$1" line
@@ -64,9 +72,90 @@ T=$(mktemp -d); tar xf a.tar --directory=$T .git/hooks
 A=$(mktemp -d); B=$(mktemp -d); cp -r $A $B
 cd "$R" && T=$(mktemp -d) && tar xf a.tar -C $T
 d=@T@/new; cp -r src/hooks $d
+d=@T@/plainlink; tar xf a.tar -C $d
+d=@T@/new; python3 w.py; tar xf a.tar -C $d
+d=@T@/new; rm -rf $d; tar xf a.tar -C $d
+d=@T@/new; tar xf l.tar -C @T@; tar xf a.tar -C $d
+d=@T@/new; git archive -o @T@/new HEAD; tar xf a.tar -C $d
+d=@T@/new; git archive --remote="ext::sh -c x" HEAD | tar x -C $d
+PATH=/tmp/e:$PATH; d=@T@/new; mkdir $d; tar xf a.tar -C $d
+d=@T@/new; for i in 1 2; do tar xf a.tar -C $d; done
+for d in @T@/new; do tar xf a.tar -C $d; done
+d=@T@/new; d=.git tar xf a.tar -C $d
+d=@T@/../x; tar xf a.tar -C $d
+T=$(mktemp); tar xf a.tar -C $T
+T=$(mktemp -d /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaXXXXXX); tar xf a.tar -C "$T"
+T=$(mktemp -d @T@/aXXXXXX/plain); tar xf a.tar -C "$T"
+d==new; tar xf a.tar -C $d
+d=x; tar xf a.tar -C sub -C $d
+d=@T@/new; tar xf a.tar -C $d; tar xf b.tar -C '$d'
+T=$(mktemp -d); a=$T; tar xf l.tar -C $a; tar xf a.tar -C $T
+d=@T@/new; tar xPf a.tar -C $d
+d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
+d=@T@/new; tar xf a.tar "$X" -C $d
+T=$(mktemp -d @T@/x.XXXXXX); git archive HEAD | tar -x -C $T
+S=@T@/x; rm -rf $S; mkdir -p $S; git archive HEAD | tar x -C $S
+for r in a b; do mkdir -p $r; unzip -qo /tmp/$r.zip -d $r; done
+B=@T@/x; for r in a b; do mkdir -p $B/$r; git -C $r archive HEAD | tar x -C $B/$r; done
+N=~/.local/share/x; mkdir -p "$N" && cp -a @T@/y/. "$N"/
+d=out; cp a $d/pre-commit
+mkdir -p @T@/x; cd @T@/x; source ../env.sh; var() { d=v-$1; cp -r work $d; own_tool $d; }; var a
+W=@T@/x; mkdir -p $W; cd $W; for r in a b; do mkdir -p $r; tar xf /tmp/$r.tar -C $r; done
+D=$(mktemp -d) && cd $D && for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
+D=$(mktemp -d); gh api x | while read a n; do mkdir -p $D/$a; unzip -q $D/$a.zip -d $D/$a; done
+mkdir -p @T@/x-$$ && git archive HEAD | tar x -C @T@/x-$$
+B=@T@/x; for r in a b; do mkdir -p $B/$r; git -C $r archive HEAD | tar x -C $B/$r; done; git log 207cf18e..origin/HEAD
+mkdir -p @T@/x; cd @T@/x; for z in ../z/*.zip; do b=$(basename $z .zip); mkdir $b; unzip -q $z -d $b; done
+S=@T@/x; gh api a | while read id n; do mkdir -p $S/$n; unzip -q $id.zip -d $S/$n; done
+S=@T@/x; for a in p/1 q/2; do id=${a#*/}; mkdir -p $S/art/$id; tar xf $id.tar -C $S/art/$id; done
+var() { d=v-$1; rm -rf $d; cp -r work $d; }; var a
+O=@T@/x; for v in a:1 b:2; do d=$O/std-${v%%:*}; mkdir -p $d; git archive ${v#*:} | tar x -C $d; done
+for i in 1 2; do mkdir a$i; unzip -q a$i.zip -d a$i; done
+mkdir -p otel; for a in p/1 q/2; do id=${a#*/}; unzip -q $id.zip -d otel/$id; done
+S=@T@/x; for r in a b; do mkdir -p $S/$r; git -C ../$r archive origin/HEAD | tar x -C $S/$r; done
+T=$(mktemp -d @T@/x.XXXX); tar xf a.tar -C $T
+f() { tar xf a.tar -C $1; }; f @T@/a; f @T@/b
+bash -c 'd=@T@/new; tar xf a.tar -C $d'
+d=@T@/new; echo x > $d/config; ls .git/hooks
+T=$(mktemp -d); mkdir $T/std; cp -r hooks $T/std/
+d=@T@/pid/new-$$; mkdir -p $d; tar xf a.tar -C "$d"
+d=@T@/pid/ok-$$; tar xf a.tar -C "$d"
+d=@T@/pid/ok-$PPID; tar xf a.tar -C "$d"
+tar xf a.tar -C @T@/pid/ok-$RANDOM
+d=@T@/pid/ok-$$/sub; tar xf a.tar -C "$d"
+d=@T@/pid/stage-$UID; tar xf a.tar -C "$d"
+d=@T@/new; tar xf a.tar -C$d; ls .git
+cd ../x; r=$(cat f); tar xf a.tar -C @T@/plain/$r
+d=@T@/new; tar -xC$d -f a.tar; ls .git
+d=@T@/new; tar xfC a.tar $d; ls .git
+d=@T@/new; tar xf a.tar --direc $d; ls .git
+d=@T@/new; unzip -q a.zip -d$d; ls .git
+T=$(mktemp -d); tar xf a.tar -C"$T"; ls .git
+T=$(mktemp -d); unzip -q a.zip -d"$T"; ls .git
+d=@T@/new; b=@T@/old; rsync -a --backup-dir $b src/ $d; ls .git
+B=$(mktemp -d); d=@T@/new; rsync -a --backup-dir "$B" src/ $d; ls .git
+T=$(mktemp -d); f() { tar xf a.tar -C "$1"; }; f "$T"
+HOME=@T@/home; r=scratch; tar xf a.tar -C ~/$r; ls .git
+r=scratch; tar xf a.tar -C ~/$r; ls .git
+ls .git; bash -c 'd=@T@/new; tar xf a.tar -C $d'
 EOF
 
 cases 2 <<'EOF'
+d=@T@/pid/stage-$$; tar xf a.tar -C "$d"
+d=@T@/pid/stage-$PPID; tar xf a.tar -C "$d"
+d=@T@/pid/stage-$RANDOM; tar xf a.tar -C "$d"
+d=@T@/pid/stage-$SECONDS; tar xf a.tar -C "$d"
+d=@T@/pid/stage-$EPOCHSECONDS; tar xf a.tar -C "$d"
+n=7$$; d=@T@/pid/stage-${n}; tar xf a.tar -C "$d"
+for i in 7$$ 2; do tar xf a.tar -C @T@/pid/stage-$i; done
+for i in $$ 2; do tar xf a.tar -C @T@/pid/stage-$i; done
+tar xf a.tar -C @T@/pid/stage-$$
+d=@T@/pid/stage-$$/sub; tar xf a.tar -C "$d"
+d=@T@/pid/deep-$$/sub; tar xf a.tar -C "$d"
+d=@T@/pid/bare-$$; tar xf a.tar -C "$d"
+d=@T@/pid/$$; tar xf a.tar -C "$d"
+r=$(cat f); tar xf a.tar -C @T@/pid/stage-$r
+d=.git/x-$$; tar xf a.tar -C "$d"
 d=.git; cp evil $d/hooks/pre-commit
 d=.git; tar xf a.tar -C $d
 tar xf a.tar -C .git
@@ -81,7 +170,6 @@ d=@T@/link; tar xf a.tar -C $d
 d=@T@/link/sub; tar xf a.tar -C $d
 d=@T@/hooklink; tar xf a.tar -C $d
 d=@T@/hooklink/x; tar xf a.tar -C $d
-d=@T@/plainlink; tar xf a.tar -C $d
 d=@T@/holds; tar xf a.tar -C $d
 d=@T@/dangling; tar xf a.tar -C $d
 d=@T@/dangling/x; tar xf a.tar -C $d
@@ -91,18 +179,12 @@ d=@T@/new; cd @T@; ln -s "$R/.git" new; tar xf a.tar -C $d
 d=@T@/new; ln -s .git $d | tar xf a.tar -C $d
 d=@T@/new; tar xf a.tar -C $d | ln -s .git $d
 d=@T@/new; tar xf a.tar -C $d & ln -s .git $d
-d=@T@/new; python3 w.py; tar xf a.tar -C $d
-d=@T@/new; rm -rf $d; tar xf a.tar -C $d
 d=@T@/new; a=$(ln -s .git $d); tar xf a.tar -C $d
 d=@T@/new; mkdir -p "$(ln -s .git $d)"; tar xf a.tar -C $d
 d=@T@/new; [ 'a[$(ln -s .git @T@/new)]' -eq 0 ]; tar xf a.tar -C $d
-d=@T@/new; tar xf l.tar -C @T@; tar xf a.tar -C $d
 d=@T@/new; mkdir -p $d; echo ref: x > $d/HEAD; tar xf a.tar -C $d
 d=@T@/new; mkdir -p $d; echo x > @T@/new/HEAD; tar xf a.tar -C $d
-d=@T@/new; git archive -o @T@/new HEAD; tar xf a.tar -C $d
-d=@T@/new; git archive --remote="ext::sh -c x" HEAD | tar x -C $d
 mkdir() { ln -s .git $2; }; d=@T@/new; mkdir -p $d; tar xf a.tar -C $d
-PATH=/tmp/e:$PATH; d=@T@/new; mkdir $d; tar xf a.tar -C $d
 T=$(mktemp -d); mv $T /tmp/o; ln -s .git $T; tar xf a.tar -C $T
 d=@T@/new; (trap 'ln -sfn .git @T@/new' EXIT; true); tar xf a.tar -C $d
 d=@T@/new; trap 'ln -sfn .git @T@/new' EXIT & tar xf a.tar -C $d
@@ -114,8 +196,6 @@ if true; then d=@T@/new; fi; tar xf a.tar -C $d
 false && d=@T@/new; tar xf a.tar -C $d
 true && d=@T@/new || tar xf a.tar -C $d
 for i in 1 2; do d=@T@/new; done; tar xf a.tar -C $d
-d=@T@/new; for i in 1 2; do tar xf a.tar -C $d; done
-for d in @T@/new; do tar xf a.tar -C $d; done
 d=@T@/new; read d < f; tar xf a.tar -C $d
 d=@T@/new; printf -v d .git; tar xf a.tar -C $d
 d=@T@/new; eval "$X"; tar xf a.tar -C $d
@@ -126,11 +206,9 @@ d=@T@/new; : ${d:=x}; tar xf a.tar -C $d
 d=@T@/new; declare -n e=d; e=.git; tar xf a.tar -C $d
 coproc d { cat; }; d=@T@/new; tar xf a.tar -C $d
 d=@T@/new tar xf a.tar -C $d
-d=@T@/new; d=.git tar xf a.tar -C $d
 d+=@T@/new; tar xf a.tar -C $d
 d[0]=@T@/new; tar xf a.tar -C $d
 d=$X; tar xf a.tar -C $d
-d=@T@/../x; tar xf a.tar -C $d
 path=@T@/new; tar xf a.tar -C $path
 d=@T@/new; mkdir -p $d && tar xf a.tar -C $_
 cd .git; d=hooks; tar xf a.tar -C $d
@@ -145,14 +223,11 @@ T=$(mktemp -d -p .git); tar xf a.tar -C $T
 # portability-ok: a command string the guard under test reads as data; never run
 T=$(mktemp -d --tmpdir=.git x.XXXXX); tar xf a.tar -C $T
 T=$(mktemp -d @T@/gone/x.XXXXX); cp -r evil .git/x $T
-T=$(mktemp); tar xf a.tar -C $T
 T=$(mktemp -d >&2); tar xf a.tar -C $T .git/hooks
 T=$(mktemp -d >&2); tar xf a.tar -C "$T"
 T=$(mktemp -d >/dev/null); cp pre-commit .git/hooks $T
 T=$(mktemp -d &>/dev/null); cp pre-commit .git/hooks $T
 T=$(mktemp -d 2>&1); tar xf a.tar -C $T
-T=$(mktemp -d /tmp/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaXXXXXX); tar xf a.tar -C "$T"
-T=$(mktemp -d @T@/aXXXXXX/plain); tar xf a.tar -C "$T"
 T=$(mktemp -d @T@/plainXXXXXX/x); cp -r evil .git/x $T
 T=$(mktemp -d); tar xf a.tar -C $T .git/hooks
 T=$(mktemp -d); tar xf a.tar -C ${T} .git
@@ -175,37 +250,110 @@ T=$(mktemp -d); rsync -a src/ .git $T
 T=$(mktemp -d); unzip -d $T .git a.zip
 cd @T@/bare; T=$(mktemp -d); rsync -a src/ "$T"
 cd @T@/bare; T=$(mktemp -d); unzip a.zip -d "$T"
-d==new; tar xf a.tar -C $d
 IFS=x; T=$(mktemp -d); tar xf a.tar -C $T
 pipestatus=@T@/new; true; tar xf a.tar -C $pipestatus
 COLUMNS=@T@/new; tar xf a.tar -C $COLUMNS
 d=C:/work/bare; tar xf a.tar -C $d
 d=c:work; tar xf a.tar -C $d
 d=//host/share; tar xf a.tar -C $d
-d=x; tar xf a.tar -C sub -C $d
 T=$(mktemp -d); tar xf a.tar -C $T one -xC .git two
 T=$(mktemp -d); tar xf a.tar -C "$T" one -C @T@/bare two
 d=@T@/new; tar xf a.tar -C $d; bash -c 'd=.git; tar xf b.tar -C $d'
-d=@T@/new; tar xf a.tar -C $d; tar xf b.tar -C '$d'
 d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; bash -c "tar xf b.tar -C $d"
 d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; tar xf b.tar -C $d
 d=@T@/new; tar xf a.tar -C $d; ln -sfn .git $d; sudo tar xf b.tar -C $d
 d=@T@/new; bash -c 'tar xf a.tar -C $d'
 d=@T@/new; tar xf a.tar -C $d -C .git
 d=@T@/new; cp -rt .git x $d
-T=$(mktemp -d); a=$T; tar xf l.tar -C $a; tar xf a.tar -C $T
 T=$(mktemp -d); a='/tmp/tmp.*'; tar xf l.tar -C $a; tar xf a.tar -C $T
-d=@T@/new; tar xf a.tar -C $d --one-top-level="$PWD/.git/x"
-d=@T@/new; tar xPf a.tar -C $d
-d=@T@/new; tar xf a.tar -C $d --to-command='sh w.sh'
-d=@T@/new; tar xf a.tar "$X" -C $d
-d=@T@/new; rsync -a --backup-dir=.git/x src/ $d
+d=@T@/new; tar xf a.tar -C $d --one-top-level=.git/hooks
+d=@T@/new; rsync -a --backup-dir=.git/hooks src/ $d
+d=@T@/new; rsync -a --backup-dir .git/hooks src/ $d
+d=@T@/new; rsync -ab --backup-dir @T@/repo/.git/hooks src/ $d
+b=.git/hooks; d=@T@/new; rsync -a --backup-dir $b src/ $d
+d=@T@/new; tar xf a.tar -C $d -C@T@/repo/.git
+r=$(echo ../../repo/.git); tar xf a.tar -C @T@/plain/$r
+d=@T@/new; tar xf a.tar -C $d --direc @T@/repo/.git
+d=@T@/new; tar xf a.tar -C $d --dir=@T@/repo/.git
+d=@T@/new; tar xfC a.tar .git -C $d
+d=@T@/new; tar xCf .git a.tar -C $d
+d=@T@/new; bsdtar -xf a.tar -C $d --cd .git
+d=@T@/new; unzip a.zip -d $d -d.git/hooks
+d=@T@/new; unzip -qod .git/hooks a.zip -d $d
+tar -xC.git -f a.tar
+A=$(mktemp -d @T@/gone/x.XXXXXX); cp -r hooks .git $A$A
+A=$(mktemp -d @T@/gone/x.XXXXXX); f() { cp -r hooks .git $1; }; f "$A"
+HOME=@T@/home; r=proj.git; cp evil ~/$r/hooks/pre-commit
+HOME=@T@/home; r=proj.git; tar xf a.tar -C ~/$r; ls .git
+HOME=$(cat f); r=proj.git; cp evil ~/$r/hooks/pre-commit
+r=proj.git; cp evil ~root/$r/hooks/pre-commit
+ln -s .git @T@/new; bash -c 'd=@T@/new; tar xf a.tar -C $d'
 d=@T@/new; cat <<X@NL@$(ln -s .git @T@/new)@NL@X@NL@tar xf a.tar -C $d
 d=@T@/new@NL@ln -s .git $d@NL@tar xf a.tar -C $d
 TAR_OPTIONS='-C .git/hooks'; d=@T@/new; tar xf a.tar -C $d
+d=.git/hooks; cp evil $d/pre-commit
+d=.git/hooks; echo x > $d/pre-commit
+d=.git/hooks; sed -i.bak s/a/b/ $d/pre-commit
+T=$(mktemp -d .git/XXXXXX); tar xf a.tar -C $T/..
+TMPDIR=.git; T=$(mktemp -d); tar xf a.tar -C $T/..
+for d in a .git; do tar xf a.tar -C $d; done
+d=@T@/new; if x; then d=.git; fi; tar xf a.tar -C $d
+f() { tar xf a.tar -C $1; }; f .git
+B=.git; for r in a hooks; do cp x $B/$r/; done
+tar -xC .git -f a.tar
+cd @T@/x && cp /tmp/c "$GIT_DIR/config"
+cd @T@/x && cp /tmp/c "$D/config"
+cd @T@/x && tar xf a.tar -C "$GIT_DIR/"
+cd @T@/x && tar xf a.tar -C "$D"
+cd @T@/x; D=$(cat f); cp /tmp/c "$D/config"
+r=$(cat f); cp a @T@/$r/hooks/pre-commit
+cp a @T@/$r/hooks/pre-commit
+for r in $(ls); do cp a @T@/$r/hooks/post-receive; done
+r=$(cat f); cp c @T@/$r/config
+cd .git/hooks; S=/tmp/s; for f in pre-commit; do cp $S/$f $f; done
+cd .git; S=/tmp/s; d=hooks; tar xf $S/$d -C $d
+cd @T@/x; source ../env.sh; d=.git; own_tool; tar xf a.tar -C $d
+source ../env.sh; d=out; own_tool; tar xf a.tar -C $d
+W=.git; cd $W; tar xf a.tar -C hooks
+T=$(mktemp -d .git/XXXXXX); cd $T/..; cp a hooks/pre-commit
+cd @T@/x; d=$(git -C ../repo rev-parse --git-path hooks); tar xf a.tar -C $d
+b=$(basename $z .zip); tar xf a.tar -C $b
+read r; tar xf a.tar -C ./$r
+read r; R=$PWD; tar xf a.tar -C $R/$r
+read r; tar xf a.tar -C .git/$r
+read r; d=.git/$r; tar xf a.tar -C $d
+read r; tar xf a.tar -C @T@/$r/.git
+read r; tar xf a.tar -C @T@/link/$r
+read r; tar xf a.tar -C @T@/x/$r/../../repo/.git
+read r; tar xf a.tar -C .g$r
+read r; tar xf a.tar -C $r
+d=$(cat f); tar xf a.tar -C $d
+bash -c 'd=.git; tar xf a.tar -C $d'
+d=@T@/new; git clone --mirror a $d; tar xf a.tar -C $d
+d=@T@/new; mkdir -p $d; git archive origin/HEAD > a.tar; echo ref: x > $d/HEAD; tar xf a.tar -C $d
+echo x > "$HOME/.config/git/config"
+echo x > "${HOME}/.gitconfig"
+d=$HOME; echo x > $d/.gitconfig
+d=@T@/new; tar xf a.tar -C$d; d=.git; tar xf b.tar -C $d
+d=@T@/new; tar xf a.tar -C $d; d=.git; tar xf b.tar -C$d
+d=@T@/new; unzip -q a.zip -d$d; d=.git; unzip -q b.zip -d $d
+d=@T@/new; dd if=a of=$d/x; d=.git/hooks; cp x $d/x
+d=.git; bash -c "d=@T@/new; tar xf a.tar -C $d"
+G=.git; d=@T@/new; ln -s $G $d; tar xf a.tar -C $d
+d=@T@/new; ln -s $(git rev-parse --absolute-git-dir) $d; tar xf a.tar -C $d
 EOF
 
-for dir in "$REPO/.git" "$REPO/.git/hooks" "$TEST_TMPDIR/link" "$BARE" "$TEST_TMPDIR/gone"; do
+expect "scope (2): absent user git config under HOME" 2 --chdir "$REPO" \
+  --command 'echo x > "$HOME/.config/git/config"' -- "HOME=$TEST_TMPDIR/home"
+expect "scope (2): absent .gitconfig via braced HOME" 2 --chdir "$REPO" \
+  --command 'echo x > "${HOME}/.gitconfig"' -- "HOME=$TEST_TMPDIR/home"
+expect "scope (2): absent .gitconfig via variable bound to HOME" 2 --chdir "$REPO" \
+  --command 'd=$HOME; echo x > $d/.gitconfig' -- "HOME=$TEST_TMPDIR/home"
+
+expect "scope (2): a hook written under the home the hook runs with" 2 --chdir "$REPO" \
+  --command 'r=proj.git; cp evil ~/$r/hooks/pre-commit' -- "HOME=$TEST_TMPDIR/home"
+
+for dir in "$REPO/.git" "$REPO/.git/hooks" "$TEST_TMPDIR/link" "$BARE"; do
   expect "scope (2): mktemp with TMPDIR at ${dir#"$TEST_TMPDIR"/}" 2 --chdir "$REPO" \
     --command 'T=$(mktemp -d); tar xf a.tar -C $T' -- "TMPDIR=$dir"
 done

@@ -86,92 +86,6 @@ def own: if .Background or ((.Redirs // []) | length) > 0 then tail
   else .Stmts[]? | own | [.Pos.Offset, .End.Offset] as $r
     | select(all($hd[]; .[0] >= $r[1] or .[1] <= $r[0])) | "\($r[0]) \($r[1])" end'
 
-BNV_BOUND_JQ="$BNV_AST_DEFS"'
-def plain: test("^[A-Za-z0-9_./:@%+,=-]+$") and (test("^[-:@%+,=]") | not) and (test("(^|/)\\.\\.(/|$)") | not);
-def uses: any(.. | objects; .Type? == "ParamExp" and .Param.Value == $n);
-def writer: "(^|[^A-Za-z0-9_])(tar|bsdtar|unzip|cp|mv|install|ln|rsync)([^A-Za-z0-9_]|$)";
-def chain: if .Cmd.Type? == "BinaryCmd" and (.Cmd.Op | IN("&&", "||")) and (.Background | not)
-  then (.Cmd.X | chain), {s: .Cmd.Y, op: .Cmd.Op} else {s: ., op: ""} end;
-def pipeline: if .Cmd.Type? == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then (.Cmd.X | pipeline), (.Cmd.Y | pipeline) else . end;
-def temp: (.Args // []) as $a | ($a | map(stat)) as $w | ($w[1:] | map(select(startswith("-") | not))) as $t
-  | select($w[0] == "mktemp" and ((.Assigns // []) | length) == 0 and all($a[]; loose or (stat | contains("\u0001")) | not)
-    and all($w[1:][] | select(startswith("-")); IN("-d", "--directory", "-q", "--quiet", "-t", "-dt", "-dq", "-qd"))
-    and any($w[1:][]; IN("-d", "--directory", "-dt", "-dq", "-qd")) and ($t | length) <= 1)
-  | if ($t | length) == 0 then "\($tmp)/tmp.XXXXXXXXXX"
-    else $t[0] | select(plain and (split("/") | last | contains("XXX") and length <= 64)) | if any($w[]; IN("-t", "-dt")) then select(contains("/") | not) | "\($tmp)/\(.)" else . end end;
-def bound: select((.Background or .Negated) | not) | select(((.Redirs // []) | length) == 0) | .Cmd
-  | select(.Type? == "CallExpr" and ((.Args // []) | length) == 0 and ((.Assigns // []) | length) == 1) | .Assigns[0]
-  | select(.Name.Value == $n and (.Append | not) and (.Naked | not) and .Index == null and .Array == null) | .Value // {}
-  | if ((.Parts // []) | length) == 1 and (.Parts[0] | .Type == "CmdSubst" or (.Type == "DblQuoted" and ((.Parts // []) | length) == 1
-        and .Parts[0].Type == "CmdSubst"))
-    then .Parts[0] | if .Type == "DblQuoted" then .Parts[0] else . end | select((.Stmts | length) == 1) | .Stmts[0]
-      | select((.Background or .Negated) | not) | select(all(.Redirs[]?; .Op == ">" and .N.Value? == "2" and (.Word | stat) == "/dev/null"))
-      | .Cmd | select(.Type? == "CallExpr")
-      | {k: "mktemp", v: temp}
-    else stat | select(plain) | {k: "literal", v: .} end;
-def inert($b; $after):
-  (.Args // []) as $a | if ($a | length) == 0 then true else ($a[0] | stat) as $c | ($a | map(stat)) as $w
-  | if $c == "mkdir" then true
-    elif uses or ($b.k == "literal" and any($w[]; contains($b.v))) then false
-    elif $c == "cd" then ($a | length) == 2 and ($w[1] | startswith("-") | not)
-    elif $c == "set" then all($w[1:][]; test("^([-+][eux]+o?|[-+]o|pipefail|errexit|nounset|xtrace)$"))
-    elif $c == "exit" then true
-    elif $c == "zcat" then true
-    elif $c == "mktemp" then ($a[1:] | plain_words)
-    elif $c == "curl" then ($a[1:] | plain_words) and all($w[1:][]; test("^(-[fsSLk]+|--(fail|silent|show-error|location|compressed))$") or (startswith("-") | not))
-    elif $c == "tar" and (($w[1] // "") | test("^-?c[zvjJ]*f$")) and $w[2] == "-" then ($a[3:] | lacks("^--(ch|to|use|i|r|n)|^-[^C-]"))
-    elif $c | IN("tar", "cp") then $after and $b.k == "mktemp"
-      and all(range(1; $a | length); . as $i | ($a[$i] | loose | not) or ($c == "tar" and $w[$i - 1] == "-C"))
-      and all($a[]; any(.Parts[]?; .Type == "Lit" and (.Value | test("[*?\\[]"))) | not)
-      and all($w[1:][]; (startswith("-") | not) or . == "-" or . == "-C" or test("^-[xzvfjJ]+$|^--strip-components=[0-9]+$|^-[aprRfLv]+$"))
-    else ($a | reads(true)) end end;
-def redir_ok($b): no_write or (.Op | IN("<<", "<<-"))
-  or ((.Op | IN(">", ">>", ">|", "&>", "&>>")) and (.Word | stat | startswith("/") and plain and (test("//|/\\./") | not)
-    and ($b.v as $v | . != $v and (startswith($v + "/") | not))));
-def stays_inside: (.Args | map(stat)) as $w | $w[1:] as $o
-  | if $w[0] | IN("tar", "bsdtar") then ($o[0] // "" | test("^(-.*|[xzvfjJaZpkmohC]+)$"))
-      and ([($o[0] | select(test("^[A-Za-z]*C"))), ($o[] | select(test("^-[A-Za-z]*C|^--directory")))] | length) == 1
-      and all(range(1; $o | length); . as $i | ($o[$i] | startswith("\u0001") | not) or ($o[$i - 1] | test("^-?[A-Za-z]*[fC]$|^--(file|directory)$")))
-      and all($o[]; (startswith("-") | not) or . == "-" or test("^-[xzvfjJaZpkmohC]+$|^--(extract|get|file|directory|gzip|gunzip|xz|bzip2|zstd|strip-components|exclude|no-same-owner|no-same-permissions|verbose|keep-old-files|wildcards|overwrite|touch)(=|$)"))
-    elif $w[0] == "rsync" then all($o[]; test("^-[^-]*[eTMB]|^--(rsh|rsync-path|backup-dir|log|partial-dir|temp|write|remote)") | not)
-    elif $w[0] == "unzip" then all($o[]; test("^-.*:") | not)
-    else true end;
-def exit_trap: .Type? == "CallExpr" and ((.Args // []) | length) == 3 and (.Args[0] | stat) == "trap" and (.Args[2] | stat) == "EXIT";
-def quiet($b; $after; $w): (if .Background then null else .Cmd end | select(exit_trap) // null) as $t | all(.. | objects;
-  (if .Type? == null then true
-    elif .Type == "CallExpr" then . == $w or . == $t or (inert($b; $after) and all((.Assigns // [])[]; .Value == null or (.Value | (uses or (stat | test("\\$\\(|`|[*?\\[]"))) | not)))
-    elif .Type == "ParamExp" then expands_only
-    elif .Type == "ForClause" then (.Select | not)
-    elif .Type == "ProcSubst" then .Op == "<("
-    else .Type | IN("BinaryCmd", "Block", "Subshell", "IfClause", "WhileClause", "WordIter", "CmdSubst", "Lit", "SglQuoted", "DblQuoted")
-    end)
-  and (if .Op? != null and .Word? != null and .Type? == null and has("OpPos") then redir_ok($b) else true end)
-  and ((.Name?.Value? // "") | strings | special | not)
-  and (.Array? == null and .Index? == null));
-[.. | objects] as $all
-| [.Stmts | to_entries[] | .key as $i | .value | [chain][] | . + {i: $i}] as $seq
-| [$seq | to_entries[] | .key as $k | .value.s | bound | . + {at: $k}] as $bs
-| ($seq | map([.s | pipeline | select((.Background | not) and .Cmd.Type? == "CallExpr") | .Cmd | select(uses)
-    | select((.Args // [])[0] // {} | stat | IN("mkdir", "trap") | not)] | first // null)) as $ws
-| ($ws | map(. != null) | index(true)) as $at
-| select(($bs | length) == 1 and $at != null) | $bs[0] as $b | $ws[$at] as $w
-| select($b.at < $at and ($seq[$at].s.Background | not))
-| select(((.Stmts[$seq[$at].i].Background) // false) | not)
-| select(($seq[$b.at].op == "" and $seq[$b.at].i < $seq[$at].i)
-    or ($seq[$b.at].i == $seq[$at].i and all($seq[$b.at + 1:$at + 1][]; .op == "&&")))
-| select(($w.Args[0] | stat | IN("tar", "bsdtar", "unzip", "cp", "mv", "install", "rsync")) and (($w.Assigns // []) | length) == 0 and ($w | stays_inside))
-| select(any($all[]; .Type? == "FuncDecl" or (.Hdoc? != null and (.Hdoc | uses)) or (.Op? == "<<<" and (.Word | uses))) | not)
-| select(([$all[] | select((.Name?.Value? // "") == $n)] | length) == 1)
-| select(([$all[] | select(.Type? == "CallExpr" and uses and any((.Args // [])[]; stat | test(writer)))] | length) == 1)
-| ("[$][{]?!?" + $n + "([^A-Za-z0-9_]|$)") as $named
-| [$all[] | select(exit_trap) | .Args[1]] as $traps
-| select(all($all[] | select(.Parts? != null) | select(. as $x | any($traps[]; . == $x) | not); stat | test($named) | not))
-| select(($b.v | startswith("/")) or (any($all[]; .Type? == "CallExpr" and ((.Args // [])[0] // {} | stat | IN("cd", "pushd", "popd"))) | not))
-| select(all($seq[:$b.at][].s; quiet($b; false; null)))
-| select($seq[$b.at].s | quiet({k: "", v: "\u0001"}; false; null))
-| select(all($seq[$b.at + 1:$at + 1][].s; quiet($b; true; $w)))
-| $b.k, $b.v'
-
 bnv_ast_to() {
   local -n _ast="$1"
   local prog="$2" out sh
@@ -224,7 +138,6 @@ scratch_dir_to() {
   [[ "$2" == /* && "$2" != *[\$\`]* && "$2" != *$'\n'* && ! "$2" =~ (^|/)\.\.(/|$) ]] || return 1
   path_normalize_to p "$2"
   base="$p"
-  [[ ! -L "$base" ]] || return 1
   while [[ ! -d "$base" ]]; do
     [[ ! -e "$base" && ! -L "$base" ]] || return 1
     rest="/${base##*/}$rest"
@@ -253,21 +166,187 @@ scratch_dir_to() {
 
 BNV_SHELL_SET_RE='^(STATUS|PIPESTATUS|ARGV|ARGC|LINES|COLUMNS|ERRNO|ERRNOS|GID|EGID|USERNAME|MATCH|MBEGIN|MEND|PROMPT.*|PS[0-9]|TTY.*|TRY_.*|ZSH.*)$'
 
-bound_dir_to() {
-  local w="$2" n re='^\$([A-Za-z_][A-Za-z0-9_]*)$|^\$\{([A-Za-z_][A-Za-z0-9_]*)(:?\?[^}]*)?\}$'
+BNV_MAKES_GIT_DIR_RE='(^|[^A-Za-z0-9_-])ln[[:space:]][^;|&'$'\n'']*(\.git([^A-Za-z0-9_-]|$)|git-(common-)?dir|git-path|[\$\`*?\[])|[[:space:]]--(bare|mirror)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS='
+
+declare -gA BNV_KNOWN=() BNV_KNOWN_SET=()
+BNV_LAST_SET_COUNT=0
+known_word_targets_to() {
+  local -n _kwt="$1"
+  local word="$2" w="$3" v prefix key="${BNV_SCRIPT:-$COMMAND}"$'\001'"$2"
+  local -a values=()
+  _kwt=()
+  if [[ -z "${BNV_KNOWN[$key]+x}" ]]; then
+    BNV_KNOWN[$key]=""
+    BNV_KNOWN_SET[$key]=0
+    if hook::bash_binding "$word" "${BNV_SCRIPT:-$COMMAND}" writes; then
+      prefix="${word%"$w"}"
+      values=("${HOOK_BIND_VALUES[@]#"$prefix"}")
+      BNV_KNOWN_SET[$key]=${#values[@]}
+      for v in ${HOOK_BIND_IF_FAILED[@]+"${HOOK_BIND_IF_FAILED[@]}"}; do
+        [[ "$v" != "$prefix/$BNV_UNKNOWN_PART"* ]] || continue
+        [[ "$v" == "$prefix" ]] || values+=("${v#"$prefix"}")
+        [[ "$v" != "$prefix" ]] || values+=("")
+      done
+      printf -v v '%s\n' "${values[@]}"
+      BNV_KNOWN[$key]="$v"
+    fi
+  fi
+  [[ -n "${BNV_KNOWN[$key]}" ]] || return 1
+  mapfile -t _kwt <<<"${BNV_KNOWN[$key]%$'\n'}"
+}
+
+known_targets_to() {
+  local -n _kt="$1"
+  local w="$2" word n seen=$'\n' sc i re='\$\{?([A-Za-z_][A-Za-z0-9_]*)'
+  local -a words=() one=() set_vals=() fail_vals=()
+  _kt=()
+  ((${BNV_OUTER_EXPANDED:-0})) && return 1
+  n="$w"
+  while [[ "$n" =~ $re ]]; do
+    n="${n#*"${BASH_REMATCH[0]}"}"
+    [[ ! "${BASH_REMATCH[1]^^}" =~ $BNV_SHELL_SET_RE ]] || return 1
+  done
+  for ((i = 0; i < ${#SEG_WORDS[@]}; i++)); do
+    word="${SEG_WORDS[i]}"
+    if [[ "$word" == "$w" ]] || { ((i > 0)) && [[ "$word" == *"$w" && "${word%"$w"}" =~ ^(-[A-Za-z]+|--[a-z-]+=|[a-z]+=)$ ]]; }; then
+      [[ "$seen" == *$'\n'"$word"$'\n'* ]] || {
+        seen+="$word"$'\n'
+        words+=("$word")
+      }
+    fi
+  done
+  for word in ${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"}; do
+    if [[ "$word" == "$w" ]]; then
+      [[ "$seen" == *$'\n'"$word"$'\n'* ]] || {
+        seen+="$word"$'\n'
+        words+=("$word")
+      }
+    fi
+  done
+  ((${#words[@]})) || return 1
+  BNV_LAST_SET_COUNT=0
+  for word in "${words[@]}"; do
+    known_word_targets_to one "$word" "$w" || return 1
+    sc="${BNV_KNOWN_SET[${BNV_SCRIPT:-$COMMAND}$'\001'$word]:-0}"
+    set_vals+=("${one[@]:0:sc}")
+    fail_vals+=("${one[@]:sc}")
+  done
+  BNV_LAST_SET_COUNT=${#set_vals[@]}
+  _kt=("${set_vals[@]}" "${fail_vals[@]}")
+  ((${#_kt[@]}))
+}
+
+known_cd_to() {
+  local __kc_v __kc_one=""
+  local -a __kc_got=()
+  known_targets_to __kc_got "$2" || return 1
+  for __kc_v in "${__kc_got[@]:0:BNV_LAST_SET_COUNT}"; do
+    [[ -z "$__kc_one" && "$__kc_v" != *"$BNV_UNKNOWN_PART"* ]] || return 1
+    __kc_one="$__kc_v"
+  done
+  [[ -n "$__kc_one" ]] && known_path_to "$1" "$__kc_one"
+}
+
+known_path_to() {
+  local __kp="${2//"$BNV_UNKNOWN_PART"/x}"
+  [[ "$__kp" == '$HOME' || "$__kp" == '$HOME/'* ]] && __kp="$HOME${__kp#\$HOME}"
+  [[ "$__kp" =~ ^[A-Za-z0-9_./:@%+,=~-]+$ && "$__kp" != [A-Za-z]:* && "$__kp" != //* && "$__kp" != \~* ]] || return 1
+  if [[ "$__kp" != /* ]]; then
+    [[ "$CD_PREFIX" != "$CD_UNKNOWN" && "$CD_PREFIX" == /* && "$CD_PREFIX" != *[\$\`]* ]] || return 1
+    __kp="$CD_PREFIX/$__kp"
+  fi
+  [[ ! "$__kp" =~ (^|/)\.\.(/|$) ]] || __kp=$(realpath -m -- "$__kp" 2>/dev/null) || return 1
+  printf -v "$1" '%s' "$__kp"
+}
+
+known_git_path_to() {
+  local __kg_v __kg_p __kg_kind
+  local -a __kg_got=()
+  known_targets_to __kg_got "$2" || return 0
+  for __kg_v in "${__kg_got[@]}"; do
+    [[ -n "$__kg_v" ]] || continue
+    known_path_to __kg_p "$__kg_v" || continue
+    path_kind_to __kg_kind "$__kg_p"
+    [[ -n "$__kg_kind" ]] || continue
+    printf -v "$1" '%s' "$__kg_kind"
+    return 0
+  done
+}
+
+BNV_UNKNOWN_PART=$'\x03'
+
+unknown_part_in_scratch() {
+  local known="${1%%"$BNV_UNKNOWN_PART"*}" rest="${1#*"$BNV_UNKNOWN_PART"}" dir name p out kind
+  [[ ! "/${rest,,}/" =~ /(hooks|config(\.worktree)?)/ ]] || return 1
+  [[ -n "$known" ]] || names_hooks_or_config || [[ "${COMMAND,,}" =~ git[_-](common[_-])?(dir|path) ]] || known=./
+  [[ -n "$known" && "$1" != *..* ]] || return 1
+  [[ "$COMMAND" != *../* ]] || ! names_hooks_or_config || return 1
+  name="${known##*/}"
+  dir="${known%"$name"}"
+  known_path_to p "${dir:-.}" || return 1
+  [[ "$p" != / ]] || return 1
+  scratch_dir_to out "$p" || return 1
+  if [[ -z "$name" ]]; then
+    [[ ! -e "$p/.git" ]] || return 1
+  else
+    for kind in .git .githooks .husky hooks config; do [[ "$kind" != "${name,,}"* ]] || return 1; done
+  fi
+  path_kind_to kind "$p/${name}x${1#*"$BNV_UNKNOWN_PART"}"
+  [[ -z "$kind" ]] || return 1
+  unknown_part_matches_scratch "$out" "$name$BNV_UNKNOWN_PART$rest"
+}
+
+unknown_part_matches_scratch() {
+  local dir="${1%/}" part glob="" hit out
+  local -a parts=() hits=()
+  IFS=/ read -ra parts <<<"${2//"$BNV_UNKNOWN_PART"/*}"
+  repo_hooks_dir_read
+  for part in "${parts[@]}"; do
+    [[ -n "$part" ]] || continue
+    glob+="/$part"
+    mapfile -d '' -t hits < <(
+      IFS=
+      set +f
+      shopt -s nullglob dotglob
+      # shellcheck disable=SC2086 # false-positive: the unquoted part is the glob
+      for hit in "$dir"$glob; do [[ ! -d "$hit" && ! -L "$hit" ]] || printf '%s\0' "$hit"; done
+    )
+    for hit in ${hits[@]+"${hits[@]}"}; do
+      if [[ -L "$hit" ]]; then
+        scratch_dir_to out "$hit" || return 1
+      elif is_git_dir "$hit" || [[ -L "$hit/hooks" || -L "$hit/config" || "${hit,,}" =~ /\.(git|githooks|husky)$ ]] ||
+        [[ -n "$REPO_HOOKS_DIR" && "$hit" -ef "$REPO_HOOKS_DIR" ]]; then
+        return 1
+      fi
+    done
+  done
+}
+
+script_makes_git_dir() {
+  local text remote_head='(^|[^A-Za-z0-9_./$}-]|\.\.)(refs/remotes/)?(origin|upstream)/HEAD'
+  for text in "$COMMAND" ${BNV_SCRIPT:+"$BNV_SCRIPT"}; do
+    while [[ "$text" =~ $remote_head ]]; do text="${text/"${BASH_REMATCH[0]}"/ }"; done
+    [[ ! "$text" =~ $BNV_MAKES_GIT_DIR_RE ]] || return 0
+  done
+  return 1
+}
+
+known_scratch() {
+  local v p out n kind re='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9])/*$|^\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9])(:?\?[^}]*)?\}/*$'
   local -a got=()
-  while [[ "$w" == ?*/ ]]; do w="${w%/}"; done
-  [[ "$w" =~ $re ]] || return 1
-  n="${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}"
-  [[ ! "${n^^}" =~ $HOOK_BIND_SPECIAL_RE && ! "${n^^}" =~ $BNV_SHELL_SET_RE ]] || return 1
-  bnv_ast_to got "$BNV_BOUND_JQ" --arg n "$n" --arg tmp "${TMPDIR:-/tmp}" || return 1
-  ((${#got[@]} == 2)) || return 1
-  w="${got[1]}"
-  [[ "$w" =~ ^[A-Za-z0-9_./:@%+,=~-]+$ && "$w" != [A-Za-z]:* && "$w" != //* ]] || return 1
-  [[ "$w" == /* ]] || w="$PWD/$w"
-  [[ "${got[0]}" != mktemp || (-d "${w%/*}/" && -w "${w%/*}/") ]] || return 1
-  scratch_dir_to "$1" "$w" || return 1
-  [[ "${got[0]}" != mktemp || "$2" == *:\?* ]] || write_judged_if_empty "$n"
+  ! script_makes_git_dir || return 1
+  known_targets_to got "$1" || return 1
+  for v in "${got[@]}"; do
+    if [[ -z "$v" ]]; then
+      [[ "$1" =~ $re ]] && write_judged_if_empty "${BASH_REMATCH[1]:-${BASH_REMATCH[2]}}" || return 1
+      continue
+    fi
+    [[ "$v" != *"$BNV_UNKNOWN_PART"* ]] || unknown_part_in_scratch "$v" || return 1
+    known_path_to p "$v" || return 1
+    path_kind_to kind "$p"
+    [[ -z "$kind" ]] || return 1
+    scratch_dir_to out "$p" || return 1
+  done
 }
 
 write_judged_if_empty() {
@@ -282,6 +361,9 @@ write_judged_if_empty() {
     if [[ "$word" == --*=* ]]; then
       option="${word%%=*}="
       word="${word#*=}"
+    elif [[ "$word" =~ ^(-[A-Za-z]+)\$ ]]; then
+      option="${BASH_REMATCH[1]}"
+      word="${word#"$option"}"
     fi
     bare="${word%"${word##*[!/]}"}"
     if [[ "$bare" != "\$$n" && "$bare" != "\${$n}" && "$bare" != "\${$n?"*'}' ]]; then
@@ -300,6 +382,24 @@ write_judged_if_empty() {
   JUDGING_EMPTY=1
   file_write_check "${left[@]}"
   JUDGING_EMPTY=0
+}
+
+write_known_dirs() {
+  local v p flag=() dir="$2"
+  local -a got=()
+  (($1)) && flag=(--blanket)
+  shift 2
+  known_targets_to got "$dir" || return 0
+  for v in "${got[@]}"; do
+    [[ -n "$v" ]] && known_path_to p "$v" && write_dir_target ${flag[@]+"${flag[@]}"} "$p" "$@"
+  done
+  return 0
+}
+
+empty_write_check() {
+  [[ -z "$1" ]] || empty_write_is_safe "$1" ||
+    block "hooks-dir-write" \
+      "BLOCKED: if mktemp fails, its variable is empty and this command writes to $1, which this hook cannot tell from a git hooks directory. Write the variable as \"\${NAME:?}\", which stops the command when it is empty. $HOOK_INSTALL_FIX"
 }
 
 empty_write_is_safe() {
