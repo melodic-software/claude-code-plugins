@@ -205,8 +205,20 @@ resolve_user_ghq_root_to() {
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+canonical_dir_to() {
+  local __pblcd_dest="$1" __pblcd_dir="$2" __pblcd_out=""
+  printf -v "$__pblcd_dest" '%s' ""
+  [[ -n "$__pblcd_dir" && -d "$__pblcd_dir" ]] || return 1
+  { __pblcd_out=$(cd -P -- "$__pblcd_dir" && pwd -P); } 2>/dev/null || return 1
+  [[ -n "$__pblcd_out" ]] || return 1
+  printf -v "$__pblcd_dest" '%s' "$__pblcd_out"
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 resolve_standards_cli_to() {
   local __pblc_dest="$1" __pblc_rel="components/repo-preflight/cli.mjs" __pblc_cand="" __pblc_cdir="" __pblc_ghq="" __pblc_slug=""
+  local __pblc_real_cand="" __pblc_real_repo="" __pblc_real_cdir=""
   printf -v "$__pblc_dest" '%s' ""
 
   if [[ -n "${STANDARDS_DIR:-}" ]] && is_safe_abs_dir "$STANDARDS_DIR"; then
@@ -230,9 +242,16 @@ resolve_standards_cli_to() {
   if resolve_standards_slug_to __pblc_slug && resolve_user_ghq_root_to __pblc_ghq; then
     __pblc_cand="${__pblc_ghq%/}/github.com/$__pblc_slug/$__pblc_rel"
     if [[ -f "$__pblc_cand" ]] &&
-      ! path_inside_repo "$__pblc_cand" "$REPO_ROOT" &&
-      ! { [[ "$__pblc_cdir" == */.git ]] && path_inside_repo "$__pblc_cand" "${__pblc_cdir%/.git}"; }; then
-      printf -v "$__pblc_dest" '%s' "$__pblc_cand"
+      canonical_dir_to __pblc_real_cand "${__pblc_cand%/*}" &&
+      canonical_dir_to __pblc_real_repo "$REPO_ROOT" &&
+      ! path_inside_repo "$__pblc_real_cand" "$__pblc_real_repo"; then
+      if [[ -n "$__pblc_cdir" ]]; then
+        canonical_dir_to __pblc_real_cdir "$__pblc_cdir" || return 1
+        if [[ "$__pblc_real_cdir" == */.git ]] && path_inside_repo "$__pblc_real_cand" "${__pblc_real_cdir%/.git}"; then
+          return 1
+        fi
+      fi
+      printf -v "$__pblc_dest" '%s' "$__pblc_real_cand/${__pblc_cand##*/}"
       return 0
     fi
   fi

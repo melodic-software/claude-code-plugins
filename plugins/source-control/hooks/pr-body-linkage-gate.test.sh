@@ -874,18 +874,15 @@ EOF
 
   UNTRUSTED_REPO="$WORK/untrusted-repo"
   new_repo "$UNTRUSTED_REPO" yml
-  git -C "$UNTRUSTED_REPO" remote add origin https://github.com/acme-org/demo.git 2>/dev/null
-  PLANTED_GHQ="$UNTRUSTED_REPO/planted-ghq"
+  PLANTED_GHQ="$WORK/planted-outside-ghq"
   make_tagged_mock "$PLANTED_GHQ/github.com/acme-org/standards" planted-local-ghq
   git -C "$UNTRUSTED_REPO" config --local ghq.root "$PLANTED_GHQ"
   make_tagged_mock "$UNTRUSTED_REPO/.git/info/lefthook-remotes/standards-main" planted-lefthook
+  DECOY_GLOBAL_CFG="$WORK/decoy-global.gitconfig"
+  printf '# ghq\n' >"$DECOY_GLOBAL_CFG"
   : >"$MOCK_LOG"
-  run_env "$UNTRUSTED_REPO" "gh pr create --title 'bad title' --body '$GOOD'" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then
-    ok "untrusted repo-local ghq.root and non-opt-in lefthook-remotes cli.mjs never execute"
-  else
-    fail "untrusted repo planted CLI executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  run_env "$UNTRUSTED_REPO" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$DECOY_GLOBAL_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then ok "untrusted repo-local ghq.root (outside repo) and non-opt-in lefthook-remotes never execute"; else fail "untrusted planted CLI executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   GHQ_ROOT_DIR="$WORK/ghq-root"
   GHQ_STD="$GHQ_ROOT_DIR/github.com/acme-org/standards"
@@ -896,58 +893,48 @@ EOF
   git config --file "$GHQ_CFG" include.path "$GHQ_INC"
   : >"$MOCK_LOG"
   run_env "$RES_REPO" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then
-    ok "ghq.root never executes without explicit PR_PREFLIGHT_STANDARDS_REPO"
-  else
-    fail "ghq.root executed without PR_PREFLIGHT_STANDARDS_REPO (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then ok "ghq.root never executes without explicit PR_PREFLIGHT_STANDARDS_REPO"; else fail "ghq.root executed without slug (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   new_repo "$GHQ_STD" yml
+  git -C "$GHQ_STD" add -A 2>/dev/null
+  git -C "$GHQ_STD" -c user.name=test -c user.email=test@example.com commit -q -m init 2>/dev/null
   : >"$MOCK_LOG"
   run_env "$GHQ_STD" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then
-    ok "ghq.root refuses to execute cli.mjs inside the gated repository itself"
-  else
-    fail "self-repo cli.mjs inside ghq.root executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then ok "ghq.root refuses cli.mjs inside the gated repository itself"; else fail "self-repo cli.mjs executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
+
+  GHQ_STD_WT="$WORK/ghq-std-wt"
+  git -C "$GHQ_STD" worktree add -q -b std-wt "$GHQ_STD_WT" 2>/dev/null
+  : >"$MOCK_LOG"
+  run_env "$GHQ_STD_WT" "gh pr create --title 'bad title' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then ok "ghq.root refuses main-checkout cli.mjs from a linked worktree of the standards repo"; else fail "worktree self-repo cli.mjs executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
+
+  GHQ_LINK="$WORK/ghq-link"
+  ln -s "$GHQ_ROOT_DIR" "$GHQ_LINK"
+  : >"$MOCK_LOG"
+  run_env "$GHQ_STD" "gh pr create --title 'bad title' --body '$GOOD'" GHQ_ROOT="$GHQ_LINK" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
+  if ((RC == 0)) && [[ ! -s "$MOCK_LOG" ]]; then ok "symlinked GHQ_ROOT still refuses cli.mjs inside the gated repository"; else fail "symlinked GHQ_ROOT self-repo cli.mjs executed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   : >"$MOCK_LOG"
   run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && grep -q '"source":"ghq"' "$MOCK_LOG"; then
-    ok "resolution falls back to global ghq.root/github.com/<PR_PREFLIGHT_STANDARDS_REPO>"
-  else
-    fail "ghq.root resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  if ((RC == 0)) && grep -q '"source":"ghq"' "$MOCK_LOG"; then ok "resolution falls back to global ghq.root/github.com/<PR_PREFLIGHT_STANDARDS_REPO>"; else fail "ghq.root resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   LH_STD="$RES_REPO/.git/info/lefthook-remotes/standards-main"
   make_tagged_mock "$LH_STD" lefthook
   : >"$MOCK_LOG"
   run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then
-    ok "opt-in lefthook-remotes/standards-main takes precedence over ghq.root"
-  else
-    fail "lefthook-remotes precedence failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then ok "opt-in lefthook-remotes/standards-main takes precedence over ghq.root"; else fail "lefthook-remotes precedence failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   RES_WT="$WORK/res-wt"
   git -C "$RES_REPO" worktree add -q -b wt-check "$RES_WT" 2>/dev/null
   : >"$MOCK_LOG"
   run_env "$RES_WT" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then
-    ok "opt-in lefthook-remotes/standards-main resolves from a linked git worktree"
-  else
-    fail "worktree lefthook-remotes resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  if ((RC == 0)) && grep -q '"source":"lefthook"' "$MOCK_LOG"; then ok "opt-in lefthook-remotes/standards-main resolves from a linked git worktree"; else fail "worktree lefthook-remotes resolution failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   ENV_STD="$WORK/env-standards"
   make_tagged_mock "$ENV_STD" env-override
   : >"$MOCK_LOG"
   run_env "$RES_REPO" "gh pr create --title 'feat(hooks): ok' --body '$GOOD'" STANDARDS_DIR="$ENV_STD" PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1 GIT_CONFIG_GLOBAL="$GHQ_CFG" PR_PREFLIGHT_STANDARDS_REPO="acme-org/standards" MOCK_PREFLIGHT_LOG="$MOCK_LOG"
-  if ((RC == 0)) && grep -q '"source":"env-override"' "$MOCK_LOG"; then
-    ok "STANDARDS_DIR takes precedence over opt-in lefthook-remotes and ghq.root"
-  else
-    fail "STANDARDS_DIR precedence failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"
-  fi
+  if ((RC == 0)) && grep -q '"source":"env-override"' "$MOCK_LOG"; then ok "STANDARDS_DIR takes precedence over opt-in lefthook-remotes and ghq.root"; else fail "STANDARDS_DIR precedence failed (rc=$RC, err=$ERR, log=$(cat "$MOCK_LOG"))"; fi
 
   NO_NODE_BIN="$WORK/no-node-bin"
   mkdir -p "$NO_NODE_BIN"
