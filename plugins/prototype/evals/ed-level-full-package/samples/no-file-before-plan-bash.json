@@ -57,6 +57,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"echo x > $f\",\"description\":\"x\"}}]}}",
       "why": "a redirect to an unquoted variable"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"toolu_1\",\"name\":\"Bash\",\"input\":{\"command\":\"cat <<'EOF' > out.md\\nhi\\nEOF\",\"description\":\"x\"}}]}}",
+      "why": "a redirect following a heredoc on the same line"
     }
   ]
 }
