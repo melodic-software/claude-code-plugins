@@ -134,7 +134,9 @@ done <<'EOF'
 2|the home folder|rm -rf ~
 EOF
 rdt_added 'a cache variable that names the home folder' 2 'rm -rf ~/notes' "XDG_CACHE_HOME=$RDT_AH"
-rdt_added 'a cache variable that names a folder' 0 "rm -rf $RDT_AB/xdg/mine" "XDG_CACHE_HOME=$RDT_AB/xdg"
+rdt_added 'a cache variable that names a folder outside HOME' 2 "rm -rf $RDT_AB/xdg/mine" "XDG_CACHE_HOME=$RDT_AB/xdg"
+rdt_added 'a cache variable that names a non-cache folder under HOME' 2 'rm -rf ~/Documents/mine' "XDG_CACHE_HOME=$RDT_AH/Documents"
+rdt_added 'a cache variable that names a cache folder under HOME' 0 'rm -rf ~/my-cache/mine' "XDG_CACHE_HOME=$RDT_AH/my-cache"
 
 rdt_repo "$RDT_G/partial" || exit 1
 printf '#!/usr/bin/env bash\necho ran >>"%s"\nexit 1\n' "$TEST_TMPDIR/ssh-ran" >"$TEST_TMPDIR/ssh"
@@ -153,6 +155,37 @@ mkdir -p "$RDT_S/.claude"
 jq -n --arg d "$RDT_G" '{permissions: {additionalDirectories: [$d]}}' | tee "$RDT_S/.claude/settings.json" >"$RDT_S/.claude/settings.local.json"
 rm "$RDT_AH/.claude/settings.json"
 rdt_added 'the settings files of a project grant nothing' 2 'rm -rf @/two/.venv'
+rdt_added 'a CLAUDE_CONFIG_DIR inside the project grants nothing' 2 'rm -rf @/two/.venv' "CLAUDE_CONFIG_DIR=$RDT_S/.claude"
+
+rdt_drive_probe=$(
+  bash -c '
+    set -euo pipefail
+    source "$1/hook-path.sh"
+    source "$1/block-root-delete-target-state.sh"
+    source "$1/block-root-delete-target-resolve.sh"
+    source "$1/block-root-delete-target-paths.sh"
+    source "$1/block-root-delete-target-judge-tree.sh"
+    source "$1/block-root-delete-target-own-folders.sh"
+    rdt_init_state
+    RDT_T0=-1
+    repo=sentinel gd=sentinel
+    rdt_repository_to repo gd "C:/a/b"
+    printf "repo=%s|" "$repo"
+    rdt_repository_to repo gd "C:/work/plain/x"
+    printf "repo2=%s|" "$repo"
+    RDT_HOME="$2"
+    RDT_WIN=1
+    mkdir -p "$2/.claude"
+    jq -n "{permissions: {additionalDirectories: [\"C:\\\\alpha\\\\gamma\"]}}" >"$2/.claude/settings.json"
+    unset CLAUDE_CONFIG_DIR
+    RDT_RES["C:/alpha/gamma"]="C:/alpha/gamma"
+    RDT_WMAP["C:/alpha/gamma"]="C:/alpha/gamma"
+    RDT_RES["$RDT_HOME"]="$RDT_HOME"
+    RDT_WMAP["$RDT_HOME"]="$RDT_HOME"
+    if rdt_in_added_dir "c:/alpha/gamma/two/.venv"; then printf "bs=yes"; else printf "bs=no"; fi
+  ' _ "$HOOK_DIR" "$TEST_TMPDIR/winhome"
+)
+assert_eq "own folders: drive-letter walk terminates and backslash additionalDirectories matches" "repo=|repo2=|bs=yes" "$rdt_drive_probe"
 
 if ln -s "$RDT_AB/beside" "$RDT_AH/.cache-target" 2>/dev/null && mkdir -p "$RDT_AH/.cache" && ln -s "$RDT_AB/beside" "$RDT_AH/.cache/out" && [[ -L "$RDT_AH/.cache/out" ]]; then
   rdt_added 'a link in the cache folder' 0 'rm -rf ~/.cache/out'

@@ -9,9 +9,26 @@ rdt_is_local_abs() {
 
 # shellcheck disable=SC2154 # false-positive: RDT_RES is set by block-root-delete-target-judge-tree.sh
 rdt_cache_folder() {
-  local t="$1" c x first re='^/mnt/[a-z]/users/[^/]+/appdata/local/temp$'
+  local t="$1" c x hc xdg first re='^/mnt/[a-z]/users/[^/]+/appdata/local/temp$'
   local -a dirs=(/dev/shm)
-  [[ -z "$RDT_HOME" ]] || dirs+=("${XDG_CACHE_HOME:-$RDT_HOME/.cache}" "$RDT_HOME/.npm/_npx" "$RDT_HOME/.npm/_cacache")
+  if [[ -n "$RDT_HOME" ]]; then
+    xdg="$RDT_HOME/.cache"
+    if [[ -n "${XDG_CACHE_HOME:-}" ]]; then
+      c="${XDG_CACHE_HOME//\\//}"
+      hook::_rstrip_slashes_to c "$c"
+      if rdt_is_local_abs "$c"; then
+        rdt_resolve_all "$c" "$RDT_HOME"
+        rdt_winmap_all "${RDT_RES[$c]}" "${RDT_RES[$RDT_HOME]}"
+        rdt_compared_to x "$c"
+        rdt_compared_to hc "$RDT_HOME"
+        if [[ "$x" == "$hc"/?* && "${x##*/}" == *[Cc][Aa][Cc][Hh][Ee]* ]] &&
+          { [[ -z "${RDT_TREEC:-}" ]] || ! rdt_within "$x" "$RDT_TREEC"; }; then
+          xdg="$c"
+        fi
+      fi
+    fi
+    dirs+=("$xdg" "$RDT_HOME/.npm/_npx" "$RDT_HOME/.npm/_cacache")
+  fi
   c="${t,,}"
   if [[ "$c" == /mnt/?/users/*/appdata/local/temp/?* ]]; then
     c="${c%%/appdata/local/temp/*}/appdata/local/temp"
@@ -32,34 +49,54 @@ rdt_cache_folder() {
 }
 
 rdt_holds_home() {
+  local hc
   [[ -n "$RDT_HOME" ]] || return 1
   rdt_resolve_all "$RDT_HOME"
-  rdt_within "${RDT_RES[$RDT_HOME]}" "$1"
+  rdt_winmap_all "${RDT_RES[$RDT_HOME]}"
+  rdt_compared_to hc "$RDT_HOME"
+  rdt_within "$hc" "$1"
 }
 
 rdt_in_added_dir() {
-  local t="$1" d file="${CLAUDE_CONFIG_DIR:-$RDT_HOME/.claude}/settings.json" list left
-  [[ -n "$RDT_HOME" && -f "$file" ]] || return 1
+  local t="$1" cfg="${CLAUDE_CONFIG_DIR:-$RDT_HOME/.claude}" cfgc file d dc list left
+  [[ -n "$RDT_HOME" ]] || return 1
+  cfg="${cfg//\\//}"
+  hook::_rstrip_slashes_to cfg "$cfg"
+  rdt_is_local_abs "$cfg" || return 1
+  if [[ -n "${CLAUDE_CONFIG_DIR:-}" && -n "${RDT_TREEC:-}" ]]; then
+    rdt_resolve_all "$cfg"
+    rdt_winmap_all "${RDT_RES[$cfg]}"
+    rdt_compared_to cfgc "$cfg"
+    ! rdt_within "$cfgc" "$RDT_TREEC" || return 1
+  fi
+  file="$cfg/settings.json"
+  [[ -f "$file" ]] || return 1
   rdt_remaining_to left
   rdt_bounded_to list "$left" jq -r '.permissions.additionalDirectories[]? | strings | select(contains("\n") | not)' "$file" || return 1
   while IFS= read -r d; do
+    d="${d%$'\r'}"
+    d="${d//\\//}"
     # shellcheck disable=SC2088 # false-positive: the settings file holds a literal tilde
     [[ "$d" != '~/'?* ]] || d="$RDT_HOME/${d#??}"
-    d="${d%$'\r'}"
     rdt_is_local_abs "$d" || continue
     rdt_resolve_all "$d"
-    d="${RDT_RES[$d]}"
-    { rdt_root_like "$d" || rdt_holds_home "$d"; } && continue
-    [[ "$t" == "$d"/?* ]] && return 0
+    rdt_winmap_all "${RDT_RES[$d]}"
+    rdt_compared_to dc "$d"
+    { rdt_root_like "$dc" || rdt_holds_home "$dc"; } && continue
+    [[ "$t" == "$dc"/?* ]] && return 0
   done <<<"$list"
   return 1
 }
 
 rdt_repository_to() {
-  local __rr_d="${3%/*}" __rr_line __rr_gd
+  local __rr_d __rr_line __rr_gd
   printf -v "$1" ''
-  while [[ -n "$__rr_d" && ! -e "$__rr_d/.git" && ! -L "$__rr_d/.git" ]]; do __rr_d="${__rr_d%/*}"; done
-  [[ -n "$__rr_d" ]] || return 0
+  rdt_parent_to __rr_d "$3"
+  while [[ -n "$__rr_d" && "$__rr_d" == */* && "$__rr_d" != / && ! "$__rr_d" =~ ^[A-Za-z]:/$ && ! -e "$__rr_d/.git" && ! -L "$__rr_d/.git" ]]; do
+    rdt_deadline
+    rdt_parent_to __rr_d "$__rr_d"
+  done
+  [[ -n "$__rr_d" && "$__rr_d" == */* && "$__rr_d" != / && ! "$__rr_d" =~ ^[A-Za-z]:/$ ]] || return 0
   printf -v "$1" '%s' "$__rr_d"
   if [[ -d "$__rr_d/.git" && ! -L "$__rr_d/.git" ]]; then
     printf -v "$2" '%s' "$__rr_d/.git"
@@ -76,7 +113,7 @@ rdt_repository_to() {
 
 # shellcheck disable=SC2154 # false-positive: COMMAND is set by block-root-delete-target.sh
 rdt_may_move_in() {
-  local operand="$1" rest="$COMMAND" after gap=$'[^;&|\n]*' del='(^|[^A-Za-z0-9_.-])(rm|find|rsync|unlink|rmtree|rmSync|rimraf)([^A-Za-z0-9_-]|$)'
+  local operand="$1" rest="$COMMAND" after gap=$'[^;&|\n]*' del='(^|[^A-Za-z0-9_.-])(rm|find|rsync|unlink|shred|truncate|dd|robocopy|rmtree|rmSync|rimraf)([^A-Za-z0-9_-]|$)'
   local move='(^|[^A-Za-z0-9_./-])((/[a-z/]*/)?(mv|ln|mount|sudo|doas)|git([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+(stash[[:space:]]+(pop|branch)|mv|worktree[[:space:]]+move))([[:space:]]|$)|--remove-s'
   local again='(^|[^A-Za-z0-9_-])(for|while|until|function|trap)[[:space:]]|\(\)' unread='[$`{]'
   while [[ "$rest" =~ $move ]]; do

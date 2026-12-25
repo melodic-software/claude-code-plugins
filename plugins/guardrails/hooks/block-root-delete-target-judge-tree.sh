@@ -287,7 +287,7 @@ rdt_allowed() {
   ((${tx[k]:-0} == 0 && $2 == 0)) || return 1
   # shellcheck source=block-root-delete-target-own-folders.sh
   source "$_RDT_DIR/block-root-delete-target-own-folders.sh" || exit 70
-  rdt_cache_folder "$1" || rdt_own_worktree "${targets[k]}" "${tw[k]}"
+  rdt_cache_folder "$1" || rdt_own_worktree "${targets[k]}" "${tw[k]}" "$1"
 }
 
 # shellcheck disable=SC2034 # false-positive: RDT_WHY is read by messages.sh
@@ -302,7 +302,7 @@ rdt_own_worktree() {
   done
   if [[ -z "$w" ]]; then
     whose="a repository in an additional directory"
-    rdt_in_added_dir "$t" || return 1
+    rdt_in_added_dir "${3:-$t}" || return 1
     if [[ ! -e "$t" && ! -L "$t" ]]; then
       ! rdt_may_move_in "$2"
       return

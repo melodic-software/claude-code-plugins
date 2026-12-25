@@ -10,8 +10,8 @@ command made.
 The guard allows a delete under the git toplevel of the session's folder. A recursive `rm` from the
 Bash tool also passes in another worktree of the same repository, main or linked, and in a repository
 below a folder that `permissions.additionalDirectories` names in the user's own `settings.json`, when
-all of this holds. A project's settings do not count, because a repository could then widen its own
-limits.
+all of this holds. A project's settings do not count, and a `CLAUDE_CONFIG_DIR` inside the session's
+repository is ignored, so a repository cannot widen its own limits.
 
 - The path is strictly inside the worktree, and the `.git` of that worktree points back to its entry
   in the repository's registry.
@@ -41,9 +41,10 @@ untracked file ([git-worktree](https://git-scm.com/docs/git-worktree)).
 
 ## Caches
 
-A delete passes strictly below the user's cache folder (`$XDG_CACHE_HOME`, else `~/.cache`),
-`~/.npm/_npx`, `~/.npm/_cacache`, `/dev/shm`, and under WSL the Windows temp folder. The folders
-themselves and the names that start with `claude` stay refused.
+A delete passes strictly below the user's cache folder (`$XDG_CACHE_HOME` when it resolves strictly
+below `HOME` to a cache folder outside the session's repository, else `~/.cache`), `~/.npm/_npx`,
+`~/.npm/_cacache`, `/dev/shm`, and under WSL the Windows temp folder. The folders themselves and the
+names that start with `claude` stay refused.
 
 ## `find` with a name
 

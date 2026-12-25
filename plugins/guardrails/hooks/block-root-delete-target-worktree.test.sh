@@ -105,6 +105,9 @@ a change hidden by assume-unchanged in another letter case|rm -rf ../dirty/LIB
 a Windows short name|rm -rf ../other/NODE_M~1
 a name outside ASCII|rm -rf ../other/büild
 a file moved in before the delete|mv src/a ../other/build/ && rm -rf ../other/build/o
+a file moved in before shred|mv src/a ../other/build/o && shred -u ../other/build/o
+a file moved in before truncate|mv src/a ../other/build/o && truncate -s 0 ../other/build/o
+a file moved in before dd|mv src/a ../other/build/o && dd if=/dev/null of=../other/build/o
 a file moved into a folder that a variable names|d=../other/build/o; mv src/a $d; rm -rf $d
 a file moved in inside a loop|for i in 1 2; do rm -rf ../other/build/o; mv src/a$i ../other/build/o; done
 stashed changes brought back before the delete|cd ../other && git stash pop && rm -rf src
