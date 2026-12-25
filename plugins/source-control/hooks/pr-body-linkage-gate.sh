@@ -100,37 +100,100 @@ is_dynamic() {
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+is_safe_abs_dir() {
+  local p="${1//\\//}"
+  [[ -n "$p" ]] || return 1
+  [[ "$p" == /* || "$p" =~ ^[A-Za-z]:/ ]] || return 1
+  [[ "/$p/" != *"/../"* ]] || return 1
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
 resolve_git_common_dir_to() {
-  local __pbl_dest="$1" root="$2" line="" gitdir="" commondir=""
-  printf -v "$__pbl_dest" '%s' ""
-  [[ -n "$root" ]] || return 1
-  if [[ -d "$root/.git" ]]; then
-    printf -v "$__pbl_dest" '%s' "$root/.git"
+  local __pblgd_dest="$1" __pblgd_root="$2" __pblgd_line="" __pblgd_gitdir="" __pblgd_cdir=""
+  printf -v "$__pblgd_dest" '%s' ""
+  [[ -n "$__pblgd_root" ]] || return 1
+  if [[ -d "$__pblgd_root/.git" ]]; then
+    printf -v "$__pblgd_dest" '%s' "$__pblgd_root/.git"
     return 0
   fi
-  if [[ -f "$root/.git" ]]; then
-    IFS= read -r line <"$root/.git" 2>/dev/null || return 1
-    line="${line%$'\r'}"
-    [[ "$line" == "gitdir: "* ]] || return 1
-    gitdir="${line#gitdir: }"
-    [[ "$gitdir" == /* || "$gitdir" =~ ^[A-Za-z]:[\\/] ]] || gitdir="$root/$gitdir"
-    if [[ -f "$gitdir/commondir" ]]; then
-      IFS= read -r commondir <"$gitdir/commondir" 2>/dev/null || commondir=""
-      commondir="${commondir%$'\r'}"
-      if [[ -n "$commondir" ]]; then
-        [[ "$commondir" == /* || "$commondir" =~ ^[A-Za-z]:[\\/] ]] || commondir="$gitdir/$commondir"
-        printf -v "$__pbl_dest" '%s' "$commondir"
+  if [[ -f "$__pblgd_root/.git" ]]; then
+    IFS= read -r __pblgd_line <"$__pblgd_root/.git" 2>/dev/null || return 1
+    __pblgd_line="${__pblgd_line%$'\r'}"
+    [[ "$__pblgd_line" == "gitdir: "* ]] || return 1
+    __pblgd_gitdir="${__pblgd_line#gitdir: }"
+    [[ "$__pblgd_gitdir" == /* || "$__pblgd_gitdir" =~ ^[A-Za-z]:[\\/] ]] || __pblgd_gitdir="$__pblgd_root/$__pblgd_gitdir"
+    if [[ -f "$__pblgd_gitdir/commondir" ]]; then
+      IFS= read -r __pblgd_cdir <"$__pblgd_gitdir/commondir" 2>/dev/null || __pblgd_cdir=""
+      __pblgd_cdir="${__pblgd_cdir%$'\r'}"
+      if [[ -n "$__pblgd_cdir" ]]; then
+        [[ "$__pblgd_cdir" == /* || "$__pblgd_cdir" =~ ^[A-Za-z]:[\\/] ]] || __pblgd_cdir="$__pblgd_gitdir/$__pblgd_cdir"
+        printf -v "$__pblgd_dest" '%s' "$__pblgd_cdir"
         return 0
       fi
     fi
-    printf -v "$__pbl_dest" '%s' "$gitdir"
+    printf -v "$__pblgd_dest" '%s' "$__pblgd_gitdir"
     return 0
   fi
   return 1
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
-git_config_mentions_ghq() {
+resolve_origin_owner_to() {
+  local __pblo_dest="$1" __pblo_cdir="$2" __pblo_cfg="" __pblo_line="" __pblo_in=0 __pblo_url="" __pblo_rest="" __pblo_owner=""
+  local __pblo_sec_re='^[[:space:]]*\[remote[[:space:]]+"origin"\][[:space:]]*$'
+  local __pblo_hdr_re='^[[:space:]]*\['
+  local __pblo_url_re='^[[:space:]]*url[[:space:]]*=[[:space:]]*(.+)$'
+  printf -v "$__pblo_dest" '%s' ""
+  __pblo_cfg="${__pblo_cdir%/}/config"
+  [[ -f "$__pblo_cfg" && -r "$__pblo_cfg" ]] || return 1
+  while IFS= read -r __pblo_line; do
+    __pblo_line="${__pblo_line%$'\r'}"
+    if [[ "$__pblo_line" =~ $__pblo_sec_re ]]; then
+      __pblo_in=1
+      continue
+    fi
+    if ((__pblo_in)) && [[ "$__pblo_line" =~ $__pblo_hdr_re ]]; then
+      break
+    fi
+    if ((__pblo_in)) && [[ "$__pblo_line" =~ $__pblo_url_re ]]; then
+      __pblo_url="${BASH_REMATCH[1]}"
+      __pblo_url="${__pblo_url%"${__pblo_url##*[![:space:]]}"}"
+      break
+    fi
+  done <"$__pblo_cfg"
+  [[ -n "$__pblo_url" ]] || return 1
+  case "$__pblo_url" in
+    *github.com/*) __pblo_rest="${__pblo_url#*github.com/}" ;;
+    *github.com:*) __pblo_rest="${__pblo_url#*github.com:}" ;;
+    *) return 1 ;;
+  esac
+  __pblo_owner="${__pblo_rest%%/*}"
+  [[ "$__pblo_owner" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$__pblo_owner" != "." && "$__pblo_owner" != ".." ]] || return 1
+  printf -v "$__pblo_dest" '%s' "$__pblo_owner"
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+resolve_standards_slug_to() {
+  local __pbls_dest="$1" __pbls_cdir="$2" __pbls_slug="${PR_PREFLIGHT_STANDARDS_REPO:-}" __pbls_owner=""
+  printf -v "$__pbls_dest" '%s' ""
+  if [[ -n "$__pbls_slug" ]]; then
+    if [[ "$__pbls_slug" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]*/[A-Za-z0-9][A-Za-z0-9_.-]*$ && "$__pbls_slug" != *".."* ]]; then
+      printf -v "$__pbls_dest" '%s' "$__pbls_slug"
+      return 0
+    fi
+    return 1
+  fi
+  if [[ -n "$__pbls_cdir" ]] && resolve_origin_owner_to __pbls_owner "$__pbls_cdir"; then
+    printf -v "$__pbls_dest" '%s' "$__pbls_owner/standards"
+    return 0
+  fi
+  return 1
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+user_git_config_mentions_ghq() {
   local cfg text=""
   local -a configs=()
   if [[ -n "${GIT_CONFIG_GLOBAL+x}" ]]; then
@@ -141,7 +204,6 @@ git_config_mentions_ghq() {
   if [[ -z "${GIT_CONFIG_NOSYSTEM:-}" || "${GIT_CONFIG_NOSYSTEM:-}" == "0" ]]; then
     configs+=("/etc/gitconfig")
   fi
-  [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/.git/config" ]] && configs+=("$REPO_ROOT/.git/config")
   for cfg in "${configs[@]}"; do
     [[ -f "$cfg" && -s "$cfg" ]] || continue
     text=""
@@ -154,43 +216,55 @@ git_config_mentions_ghq() {
 }
 
 # shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
-resolve_standards_cli_to() {
-  local __pbl_dest="$1" rel="components/repo-preflight/cli.mjs" cand="" common_dir="" ghq_root=""
-  printf -v "$__pbl_dest" '%s' ""
-
-  if [[ -n "${STANDARDS_DIR:-}" ]]; then
-    cand="${STANDARDS_DIR%/}/$rel"
-    if [[ -f "$cand" ]]; then
-      printf -v "$__pbl_dest" '%s' "$cand"
-      return 0
-    fi
-  fi
-
-  if resolve_git_common_dir_to common_dir "$REPO_ROOT" && [[ -n "$common_dir" ]]; then
-    cand="${common_dir%/}/info/lefthook-remotes/standards-main/$rel"
-    if [[ -f "$cand" ]]; then
-      printf -v "$__pbl_dest" '%s' "$cand"
-      return 0
-    fi
-  fi
-
+resolve_user_ghq_root_to() {
+  local __pblg_dest="$1" __pblg_val=""
+  printf -v "$__pblg_dest" '%s' ""
   if [[ -n "${GHQ_ROOT:-}" ]]; then
-    cand="${GHQ_ROOT%/}/github.com/melodic-software/standards/$rel"
-    if [[ -f "$cand" ]]; then
-      printf -v "$__pbl_dest" '%s' "$cand"
+    if is_safe_abs_dir "$GHQ_ROOT"; then
+      printf -v "$__pblg_dest" '%s' "$GHQ_ROOT"
+      return 0
+    fi
+    return 1
+  fi
+  user_git_config_mentions_ghq || return 1
+  { __pblg_val=$(hook::git_untrusted config --global --path --get ghq.root); } 2>/dev/null || __pblg_val=""
+  if [[ -z "$__pblg_val" ]] && [[ -z "${GIT_CONFIG_NOSYSTEM:-}" || "${GIT_CONFIG_NOSYSTEM:-}" == "0" ]]; then
+    { __pblg_val=$(hook::git_untrusted config --system --path --get ghq.root); } 2>/dev/null || __pblg_val=""
+  fi
+  __pblg_val="${__pblg_val%$'\r'}"
+  is_safe_abs_dir "$__pblg_val" || return 1
+  printf -v "$__pblg_dest" '%s' "$__pblg_val"
+  return 0
+}
+
+# shellcheck disable=SC2329  # false-positive: hook::bash_parse_segments calls check_segment by name, which reaches this
+resolve_standards_cli_to() {
+  local __pblc_dest="$1" __pblc_rel="components/repo-preflight/cli.mjs" __pblc_cand="" __pblc_cdir="" __pblc_ghq="" __pblc_slug=""
+  printf -v "$__pblc_dest" '%s' ""
+
+  if [[ -n "${STANDARDS_DIR:-}" ]] && is_safe_abs_dir "$STANDARDS_DIR"; then
+    __pblc_cand="${STANDARDS_DIR%/}/$__pblc_rel"
+    if [[ -f "$__pblc_cand" ]]; then
+      printf -v "$__pblc_dest" '%s' "$__pblc_cand"
       return 0
     fi
   fi
 
-  if git_config_mentions_ghq; then
-    { ghq_root=$(hook::git_untrusted -C "$REPO_ROOT" config --path --get ghq.root); } 2>/dev/null || ghq_root=""
-    ghq_root="${ghq_root%$'\r'}"
-    if [[ -n "$ghq_root" ]]; then
-      cand="${ghq_root%/}/github.com/melodic-software/standards/$rel"
-      if [[ -f "$cand" ]]; then
-        printf -v "$__pbl_dest" '%s' "$cand"
-        return 0
-      fi
+  resolve_git_common_dir_to __pblc_cdir "$REPO_ROOT" || __pblc_cdir=""
+
+  if [[ "${PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE:-0}" == "1" ]] && [[ -n "$__pblc_cdir" ]]; then
+    __pblc_cand="${__pblc_cdir%/}/info/lefthook-remotes/standards-main/$__pblc_rel"
+    if [[ -f "$__pblc_cand" ]]; then
+      printf -v "$__pblc_dest" '%s' "$__pblc_cand"
+      return 0
+    fi
+  fi
+
+  if resolve_user_ghq_root_to __pblc_ghq && resolve_standards_slug_to __pblc_slug "$__pblc_cdir"; then
+    __pblc_cand="${__pblc_ghq%/}/github.com/$__pblc_slug/$__pblc_rel"
+    if [[ -f "$__pblc_cand" ]]; then
+      printf -v "$__pblc_dest" '%s' "$__pblc_cand"
+      return 0
     fi
   fi
 
@@ -201,6 +275,10 @@ resolve_standards_cli_to() {
 delegate_preflight_pr() {
   local cli="$1" has_title="$2" title="$3" body="$4" body_file="$5"
   local eff_title="$title" use_file="$body_file" tmp_file="" out="" rc=0 jq_filter="" msgs="" line=""
+  local -a runner=(node)
+  if command -v timeout >/dev/null 2>&1; then
+    runner=(timeout 3 node)
+  fi
   if ((has_title == 0)); then
     eff_title="chore(pr): body-only check"
   fi
@@ -209,7 +287,7 @@ delegate_preflight_pr() {
     printf '%s' "$body" >"$tmp_file"
     use_file="$tmp_file"
   fi
-  { out=$(node "$cli" pr --repo "$REPO_ROOT" --title "$eff_title" --body-file "$use_file" --json); } 2>/dev/null || rc=$?
+  { out=$("${runner[@]}" "$cli" pr --repo "$REPO_ROOT" --title "$eff_title" --body-file "$use_file" --json); } 2>/dev/null || rc=$?
   [[ -n "$tmp_file" ]] && rm -f "$tmp_file"
 
   if ((rc == 0)); then
@@ -219,6 +297,9 @@ delegate_preflight_pr() {
   if ((rc != 1)); then
     return 2
   fi
+
+  jq -e '.ok == false and (.diagnostics | type == "array") and ([.diagnostics[]? | select(.severity == "error")] | length > 0)' \
+    >/dev/null 2>&1 <<<"$out" || return 2
 
   if ((has_title)); then
     jq_filter='.diagnostics[]? | select(.severity == "error") | .message'

@@ -28,7 +28,7 @@
     "pr_body_linkage_gate_enabled": {
       "type": "boolean",
       "title": "PR-body-linkage-gate hook",
-      "description": "Blocks a gh pr create or gh pr edit whose statically readable PR body carries a negated closing reference (does not close #N), which GitHub still closes on merge. A missing closing line or section is advisory and passes. On by default. A body the hook cannot read statically always passes.",
+      "description": "Blocks a gh pr create or gh pr edit that violates the repository's PR contract. When a user-configured standards checkout (STANDARDS_DIR, opt-in lefthook-remotes/standards-main via PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1, or global ghq.root/GHQ_ROOT) provides components/repo-preflight/cli.mjs and node is on PATH, delegates title and body validation to that CLI (blocking on title and body errors; body-only gh pr edit ignores title errors). Otherwise falls back to the local validator, which blocks only negated closing references (does not close #N). On by default. A body the hook cannot read statically always passes.",
       "default": true
     },
     "pr_linkage_mcp_gate_enabled": {
