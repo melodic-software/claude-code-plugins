@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 _standards_cache_dir="$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}" && pwd)" || return 1
-for _standards_cache_program in remotes hook-jobs glob-to-ere; do
+for _standards_cache_program in remotes hook-jobs glob-to-ere extends; do
   [[ -f "$_standards_cache_dir/standards-cache-$_standards_cache_program.awk" ]] || {
     echo "standards-cache.sh: standards-cache-$_standards_cache_program.awk is missing beside it. Fix: restore the file from Git. Not a fix: skipping the check that reads it." >&2
     return 1
@@ -76,26 +76,7 @@ standards_cache::exclude_tags() {
 }
 
 standards_cache::_extends() {
-  awk '
-    function emit(v, a, n, i) {
-      sub(/(^|[ \t]+)#.*/, "", v); gsub(/[][\042\047]/, "", v)
-      n = split(v, a, /[ \t]*,[ \t]*/)
-      for (i = 1; i <= n; i++) { gsub(/^[ \t]+|[ \t]+$/, "", a[i]); if (a[i] != "") print a[i] }
-    }
-    /^[ \t]*(#|$)/ { next }
-    /^[^ \t#-]/ && !unclosed {
-      on = sub(/^["\047]?extends["\047]?[ \t]*:[ \t]*/, "")
-      if (!on) next
-      list = $0; sub(/(^|[ \t]+)#.*/, "", list)
-      unclosed = (list ~ /^\[/ && list !~ /\][ \t]*$/)
-      if (!unclosed) { emit($0); next }
-    }
-    on && !unclosed && sub(/^[ \t]*-[ \t]+/, "") { emit($0); next }
-    on {
-      print FILENAME ":" FNR ": this extends list is in a form that cannot be read here, so the hook jobs cannot be listed. Fix: put each file on its own line under extends:, as \"  - name.yaml\". Not a fix: taking a file out of extends." >"/dev/stderr"
-      exit 1
-    }
-  ' "$1"
+  awk -f "$_standards_cache_dir/standards-cache-extends.awk" "$1"
 }
 
 standards_cache::hook_jobs() {

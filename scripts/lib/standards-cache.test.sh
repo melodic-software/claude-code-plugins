@@ -162,6 +162,15 @@ printf '%s\n' 'pre-push:' '  jobs:' '    - name: two' '      script: two.sh' >"$
 same "hook_jobs reads every file that a glob in extends matches, and nested names from the folder of the first file" \
   "$(standards_cache::hook_jobs glob "$slices/by-glob.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-push two\npre-commit secret-scan'
 
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: char-a' '      script: a.sh' >"$slices/hook-a.yaml"
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: char-b' '      script: b.sh' >"$slices/hook-b.yaml"
+printf '%s\n' 'extends: ["hook-[ab].yaml"]' >"$slices/by-class-flow.yaml"
+printf '%s\n' 'extends:' '  - "hook-[ab].yaml"' >"$slices/by-class-block.yaml"
+same "hook_jobs preserves bracket character-class globs in flow extends lists" \
+  "$(standards_cache::hook_jobs cclass "$slices/by-class-flow.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-commit char-a\npre-commit char-b'
+same "hook_jobs preserves bracket character-class globs in block extends lists" \
+  "$(standards_cache::hook_jobs cclass "$slices/by-class-block.yaml" | cut -d $'\037' -f 2,3 | tr '\037' ' ')" $'pre-commit char-a\npre-commit char-b'
+
 printf '%s\n' 'extends: ["*.yaml"]' >"$slices/plugins/loop.yaml"
 if listed="$(standards_cache::hook_jobs loop "$slices/plugins/loop.yaml" 2>"$TMP/err")"; then
   fail "hook_jobs should fail when a file extends itself, got: $listed"
