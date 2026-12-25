@@ -184,14 +184,17 @@ hook::_bps_zsh_edit_to() {
 hook::_bps_zsh_to() {
   local __hu_zt_left __hu_zt_out __hu_zt_as
   HOOK_BPS_ZSH_WHY=""
-  local __hu_zt_marks __hu_zt_mode=$5 __hu_zt_glob=$5
-  [[ "$2" != *[kK][sS][hH]*[gG][lL][oO][bB]* && "$2" != *emulate* ]] || __hu_zt_glob=bash
+  local __hu_zt_marks __hu_zt_mode=$5 __hu_zt_glob=zsh
+  [[ "$5" != decimals ]] || __hu_zt_glob=decimals
+  [[ "$__hu_zt_glob" == decimals || ("$2" != *[kK][sS][hH]*[gG][lL][oO][bB]* && "$2" != *emulate*) ]] || __hu_zt_glob=bash
+  local -a __hu_zt_to=()
   hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
+  declare -F jq >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1 || __hu_zt_to=(timeout "$__hu_zt_left")
   __hu_zt_out=$(
     set -o pipefail
     cd "$_HOOK_BASH_PARSE_DIR" || exit 1
     export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
-    hook::_bps_json zsh "$2"$'\n' "$__hu_zt_left" | jq -r -L . --arg mode "$__hu_zt_glob" --argjson marks '{}' "$HOOK_BPS_REWRITE_JQ" 2>/dev/null
+    hook::_bps_json zsh "$2"$'\n' "$__hu_zt_left" | ${__hu_zt_to[@]+"${__hu_zt_to[@]}"} jq -r -L . --arg mode "$__hu_zt_glob" --argjson marks '{}' "$HOOK_BPS_REWRITE_JQ" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out//$'\r'/}
   if [[ "$__hu_zt_out" == '!'* ]]; then
@@ -211,13 +214,16 @@ hook::_bps_zsh_to() {
     decimals) __hu_zt_mode=bash ;;
     *) ;;
   esac
+  hook::_bps_budget_left __hu_zt_left "$3" "$4" || return 1
+  __hu_zt_to=()
+  declare -F jq >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1 || __hu_zt_to=(timeout "$__hu_zt_left")
   __hu_zt_out=$(
     set -o pipefail
     cd "$_HOOK_BASH_PARSE_DIR" || exit 1
     export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
     for __hu_zt_lang in bash zsh; do
       hook::_bps_budget_left __hu_zt_left "$3" "$4" && hook::_bps_json "$__hu_zt_lang" "$__hu_zt_as" "$__hu_zt_left" || exit 1
-    done | jq -sj -L . --arg mode "$__hu_zt_mode" --argjson marks "$__hu_zt_marks" "$HOOK_BPS_ZSH_BOTH_JQ" 2>/dev/null
+    done | ${__hu_zt_to[@]+"${__hu_zt_to[@]}"} jq -sj -L . --arg mode "$__hu_zt_mode" --argjson marks "$__hu_zt_marks" "$HOOK_BPS_ZSH_BOTH_JQ" 2>/dev/null
   ) || return 1
   __hu_zt_out=${__hu_zt_out%$'\r'}
   HOOK_BPS_TEXT_AS=$__hu_zt_as
@@ -234,7 +240,7 @@ HOOK_BPS_MEMO_KEY=()
 HOOK_BPS_MEMO_VAL=()
 hook::_bps_shfmt_to() {
   local __hu_bs_mode=${3:-bash} __hu_bs_key=$2 __hu_bs_both=0 __hu_bs_out __hu_bs_st __hu_bs_i __hu_bs_t0 __hu_bs_s0 __hu_bs_ms=unknown __hu_bs_rr __hu_bs_left __hu_bs_sh
-  local -a __hu_bs_jqa=()
+  local -a __hu_bs_jqa=() __hu_bs_jto=()
   HOOK_BPS_FAIL=""
   HOOK_BPS_TEXT_AS=""
   HOOK_BPS_TEXT_EDITS=""
@@ -276,6 +282,7 @@ hook::_bps_shfmt_to() {
     if ((__hu_bs_both)); then
       cd "$_HOOK_BASH_PARSE_DIR" || exit 1
       export MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*'
+      declare -F jq >/dev/null 2>&1 || ! command -v timeout >/dev/null 2>&1 || __hu_bs_jto=(timeout "${HOOK_BPS_TIMEOUT:-5}")
       __hu_bs_jqa=(-j -L . --arg mode "$__hu_bs_mode" --argjson marks '{}' "$HOOK_BPS_BOTH_JQ")
     else
       __hu_bs_jqa=(-j "$HOOK_BPS_JQ")
@@ -294,7 +301,7 @@ hook::_bps_shfmt_to() {
         ((__hu_bs_rr > 128)) && exit 142
         exit 254
       }
-    } 3>&1 | jq "${__hu_bs_jqa[@]}" 2>/dev/null
+    } 3>&1 | ${__hu_bs_jto[@]+"${__hu_bs_jto[@]}"} jq "${__hu_bs_jqa[@]}" 2>/dev/null
   ) || {
     __hu_bs_st=$?
     if [[ -n "$__hu_bs_t0" && -n "${EPOCHREALTIME:-}" ]]; then
@@ -302,6 +309,8 @@ hook::_bps_shfmt_to() {
     fi
     if ((__hu_bs_st == 142)); then
       HOOK_BPS_FAIL="shfmt ran past ${HOOK_BPS_TIMEOUT:-5} s (status 142 after $__hu_bs_ms ms)"
+    elif ((__hu_bs_st == 124)); then
+      HOOK_BPS_FAIL="jq ran past ${HOOK_BPS_TIMEOUT:-5} s (status 124 after $__hu_bs_ms ms)"
     elif ((__hu_bs_st == 254)); then
       HOOK_BPS_FAIL="shfmt's exit status never reached its reader, which hit end of input after $__hu_bs_ms ms, inside the ${HOOK_BPS_TIMEOUT:-5} s bound (status 254)"
     elif ((__hu_bs_st > 128)); then

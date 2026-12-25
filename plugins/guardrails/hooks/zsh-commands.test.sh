@@ -138,6 +138,8 @@ ls *(/e:x:)
 ls *(N)(e:x:)
 ls *(P:x:)
 ls $x(e:y:)
+ls ?(e.f.)
+ls ?(e_f_)
 echo ${(e)x}
 echo ${(fe)x}
 echo "${(e)x}"

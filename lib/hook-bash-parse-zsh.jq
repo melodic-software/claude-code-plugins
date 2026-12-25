@@ -25,30 +25,46 @@ def word_text:
                 elif .Type == "SglQuoted" then .Value // ""
                 else [.Parts[]? | .Value | dq_text] | join("") end] | join("")
   else null end;
-def launcher: IN("env", "command", "builtin", "exec", "sudo", "doas", "nohup", "setsid", "time", "timeout", "gtimeout", "nice", "ionice", "stdbuf", "xargs", "gxargs", "!");
+def launcher: IN("env", "command", "builtin", "exec", "sudo", "doas", "nohup", "setsid", "time", "timeout", "gtimeout", "nice", "ionice", "stdbuf", "xargs", "gxargs", "!", "caffeinate", "flock", "watch", "taskset", "chrt", "chroot", "unshare", "nsenter", "setpriv", "prlimit", "numactl", "systemd-run", "runuser", "busybox");
 def launcher_takes_arg($l):
-  if $l == "sudo" then test("^-[ugChpRTU]$|^--(user|group|close-from|host|prompt|role|type|other-user|chdir|chroot|command-timeout)$")
-  elif $l == "doas" then . == "-u"
+  if $l == "sudo" then test("^-[ugChpRTUD]$|^--(user|group|close-from|host|prompt|role|type|other-user|chdir|chroot|command-timeout)$")
+  elif $l == "doas" then test("^-[uC]$")
   elif $l == "env" then test("^-[uCS]$|^--(unset|chdir|split-string)$")
   elif $l | IN("timeout", "gtimeout") then test("^-[ks]$|^--(kill-after|signal)$")
   elif $l == "nice" then test("^-n$|^--adjustment$")
   elif $l == "ionice" then test("^-[cnpPu]$|^--(class|classdata|pid|pgid|uid)$")
   elif $l == "stdbuf" then test("^-[ioe]$|^--(input|output|error)$")
   elif $l == "exec" then . == "-a"
+  elif $l == "flock" then test("^-[wE]$|^--(wait|timeout|conflict-exit-code)$")
+  elif $l == "taskset" then test("^-[cp]$|^--(cpu-list|pid)$")
+  elif $l == "chrt" then test("^-[TPDUX]$|^--(sched-runtime|sched-period|sched-deadline|clamp-min|clamp-max)$")
+  elif $l == "chroot" then test("^--(userspec|groups)$")
+  elif $l == "unshare" then test("^-[RwSGl]$|^--(root|wd|setuid|setgid|load-interp|map-user|map-users|map-group|map-groups|propagation|setgroups|monotonic|boottime)$")
+  elif $l == "nsenter" then test("^-[tSG]$|^--(target|setuid|setgid)$")
+  elif $l == "setpriv" then test("^--(ambient-caps|in[h]-caps|bounding-set|ruid|euid|rgid|egid|reuid|regid|groups|securebits|pdeathsig|selinux-label|apparmor-profile)$")
+  elif $l == "prlimit" then test("^-[po]$|^--(pid|output)$")
+  elif $l == "numactl" then test("^-[iwpPcNCmSfoLMI]$|^--(interleave|weighted-interleave|preferred|preferred-many|cpubind|cpunodebind|physcpubind|membind|shm|file|offset|length|shmmode|shmid)$")
+  elif $l == "systemd-run" then test("^-[HMCupE]$|^--(host|machine|capsule|unit|property|description|slice|service-type|uid|gid|nice|working-directory|setenv|on-active|on-boot|on-startup|on-unit-active|on-unit-inactive|on-calendar|timer-property|path-property|socket-property)$")
+  elif $l == "runuser" then test("^-[ugGs]$|^--(user|group|supp-group|shell)$")
+  elif $l == "watch" then test("^-[n]$|^--interval$")
+  elif $l == "caffeinate" then test("^-[tw]$")
   elif $l | IN("xargs", "gxargs") then test("^-[^adEILnPsJRSiel-]*[adEILnPsJRS]$|^--(arg-file|delimiter|max-args|max-procs|max-chars|process-slot-var)$")
   else false end;
+def launcher_operands: if IN("flock", "taskset", "chrt", "chroot", "timeout", "gtimeout") then 1 else 0 end;
 def program_at:
   . as $t | ($t | length) as $len
-  | {i: 0, l: null}
+  | {i: 0, l: null, op: 0}
   | until(.i >= $len or .done;
       ($t[.i]) as $x | .l as $l
       | if $x == null then .done = true
-        elif $l != null and $x == "--" then .i += 1 | .l = null
-        elif $l != null and ($x | launcher_takes_arg($l)) then .i += 2
-        elif $l != null and ($x | startswith("-")) then .i += 1
-        elif ($l | IN("timeout", "gtimeout")) and ($x | test("^[0-9.]+[smhd]?$")) then .i += 1
+        elif $l != null and $x == "--" then .i += 1 | .l = null | .op = 0
+        elif $l != null and ($x | launcher_takes_arg($l)) then
+          .i += 2 | if $l == "taskset" and ($x | test("^-[cp]$|^--(cpu-list|pid)$")) then .op = 0 else . end
+        elif $l != null and ($x | startswith("-")) then
+          .i += 1 | if $l == "taskset" and ($x | test("^-[cp]|^--(cpu-list|pid)=")) then .op = 0 else . end
+        elif $l != null and .op > 0 then .i += 1 | .op -= 1 | if .op == 0 then .l = null else . end
         elif $x | test("^[A-Za-z_][A-Za-z0-9_]*=") then .i += 1
-        elif ($x | split("/") | last | launcher) then .l = ($x | split("/") | last) | .i += 1
+        elif ($x | split("/") | last | launcher) then ($x | split("/") | last) as $nl | .l = $nl | .op = ($nl | launcher_operands) | .i += 1
         else .done = true end)
   | .i;
 def strip_zsh_mods:
@@ -64,10 +80,11 @@ def stmt_is_shell: (.Cmd // {}) | if .Type == "CallExpr" then cmd_is_shell
 def last_stage: if .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then .Cmd.Y else . end;
 def output: .Redirs // [] | any(.[]; (.N.Value? // "1") == "1" and (.Op | startswith(">") or startswith("&>")));
 def bash_group($i): $i > 0 and (.Parts[$i] | group) and (.Parts[$i - 1] | .Type == "Lit" and (.Value | test(if $mode == "bash" then "[?*+@!]$" else "[?+@!]$" end))) and (unread_part($i - 1) | not);
+def qual_risk: (.Value | contains("|") | not) and (.Value | test("[eP+]"));
 def bad_group($i): .Parts[$i] as $p | ($p | group)
   and ($i > 0)
   and (($i == (.Parts | length) - 1 and qualified) | not)
-  and ((($p | alternatives) == null) or (($p.Value | contains("|") | not) and (bash_group($i) | not)));
+  and ((($p | alternatives) == null) or (($p.Value | contains("|") | not) and ((bash_group($i) | not) or ($mode != "bash" and ($p | qual_risk)))));
 def hidden_code: . as $w | any(range(0; .Parts | length); . as $i | $w | bad_group($i));
 def has_backslash: any(.. | objects | select(.Type? | IN("Lit", "SglQuoted")); (.Value // "") | contains("\\"));
 def print_raw:
@@ -311,6 +328,9 @@ def merge_brk($e; $fi):
      else .brk_env as $be | .env = (.env | join_env($be)) | .ifs = ((.ifs + .brk_ifs) | unique) end
    else . end)
   | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false | .brk_lvl = 0 | .brk_env = null | .brk_ifs = [];
+def without_builtin:
+  if (.[0] // {} | word_text) == "builtin" then (if (.[1] // {} | word_text) == "--" then .[2:] else .[1:] end) | without_builtin
+  else . end;
 def run_stmt($kind; $arg):
   if $kind == "l" then reduce $arg[]? as $x (.; if .ret or .brk then . else run_stmt("s"; $x) end)
   elif $kind == "i" then reduce ([$arg | nested][]) as $c (.; apart(run_stmt("l"; $c.Stmts))) | forget_exp($arg)
@@ -320,10 +340,11 @@ def run_stmt($kind; $arg):
     | run_stmt("l"; $arg[0])
     | (.brk_lvl - 1) as $p1_lvl | .brk_env as $p1_env | .brk_ifs as $p1_ifs
     | merge_brk($e; $fi)
+    | (if $arg[2] then run_stmt("l"; $arg[2]) else . end)
     | (if $arg[1] and (.env != $e or .ifs != $fi) and .loops < 2 then
          .loops += 1 | run_stmt("l"; $arg[0])
          | (.brk_lvl - 1) as $p2_lvl | .brk_env as $p2_env | .brk_ifs as $p2_ifs
-         | merge_brk($e; $fi) | .loops -= 1
+         | merge_brk($e; $fi) | (if $arg[2] then run_stmt("l"; $arg[2]) else . end) | .loops -= 1
          | {st: ., lvl: (if $p2_lvl > $p1_lvl then $p2_lvl else $p1_lvl end),
             benv: (if $p1_lvl > 0 and $p2_lvl > 0 then ($p1_env | join_env($p2_env)) elif $p2_lvl > 0 then $p2_env elif $p1_lvl > 0 then $p1_env else null end),
             bifs: ((if $p1_lvl > 0 then $p1_ifs else [] end) + (if $p2_lvl > 0 then $p2_ifs else [] end) | unique)}
@@ -367,20 +388,20 @@ def run_stmt($kind; $arg):
     | run_stmt("i"; [$c.Args, $c.Assigns]) | . as $st
     | ($c.Args // [] | if zsh then without_modifiers else . end) as $a
     | if ($a | length) == 0 then reduce $c.Assigns[]? as $x (.; assigned($x))
-      else ($a[0] | onelit) as $name
-        | if $name == "return" then
+      else ($a | without_builtin) as $bargs | ($bargs[0] // {} | word_text) as $bname | ($a[0] | onelit) as $name
+        | if $bname == "return" then
             if .deep == 0 then .
             else .env as $ce | .ret = true | .ret_env = (if .ret_env == null then $ce else (.ret_env | join_env($ce)) end) | .ret_ifs = ((.ret_ifs + .ifs) | unique) end
-          elif $name | IN("break", "continue") then
+          elif $bname | IN("break", "continue") then
             if .in_loop == 0 then .
             else
-              (if ($a | length) < 2 then 1
-               else ($a[1] | word_text // "" | if test("^[1-9][0-9]*$") then (tonumber | if . > 64 then 64 else . end) else null end) // .in_loop end) as $lvl
+              (if ($bargs | length) < 2 then 1
+               else ($bargs[1] | word_text // "" | if test("^[1-9][0-9]*$") then (tonumber | if . > 64 then 64 else . end) else null end) // .in_loop end) as $lvl
               | .env as $ce | .brk = true
               | .brk_lvl = (if $lvl > .brk_lvl then $lvl else .brk_lvl end)
               | .brk_env = (if .brk_env == null then $ce else (.brk_env | join_env($ce)) end)
               | .brk_ifs = ((.brk_ifs + .ifs) | unique) end
-          elif $name == "exit" then .ret = true
+          elif $bname == "exit" then .ret = true
           elif ($name // "" | reads_only) and .fn[$name // ""] == null and .aliases[$name // ""] == null and (.galiases | length) == 0 and $name != "print" and $name != "printf" then . else
         ($a | map(readings($st; false))) as $r
         | ($r | product(.)) as $all
@@ -411,10 +432,11 @@ def run_stmt($kind; $arg):
                else ($text | join(" ")) as $ev
                  | shown($s; ["T", "eval", $ev])
                  | if $t[$at] == "eval" and .aliases[$text[0]] != null then shown($s; ["T", "eval", (.aliases[$text[0]].val + (if ($text | length) > 1 then " " + ($text[1:] | join(" ")) else "" end))]) else . end end)
-            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env |= map_values(null) | .ifs = [null] else . end)
+            | (if ($t[$at] // "") | IN("eval", "source", ".") then .env |= map_values(null) else . end)
             | . as $cur
             | (if ($cur.galiases | length) > 0 and any($t[]; . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line) then
                  shown($s; ["T", "eval", ($t | map(if . != null and ($cur.galiases[.].line? // 999999999) < $s.Pos.Line then $cur.galiases[.].val else (. // "") end) | join(" "))])
+                 | .env |= map_values(null)
                else . end)
             | if $t[$at] == "trap" and ($t | length) > $at + 2 and $t[$at + 1] != null then shown($s; ["T", "trap", $t[$at + 1]])
               elif $t[$at] == "alias" then
@@ -429,28 +451,27 @@ def run_stmt($kind; $arg):
                 else reduce ($t[$at + 1:][] | select(. != null and (startswith("-") | not))) as $k (.; .aliases |= del(.[$k]) | .galiases |= del(.[$k])) end
               elif $t[0] != null and .aliases[$t[0]] != null and .aliases[$t[0]].line < $s.Pos.Line then
                 shown($s; ["T", "eval", (.aliases[$t[0]].val + (if ($t | length) > 1 then " " + ($t[1:] | map(. // "") | join(" ")) else "" end))])
+                | .env |= map_values(null)
               elif $t[0] != null and .fn[$t[0]] != null then run_stmt("fn"; [$t[0], $f[1:], $c.Assigns])
               else . end) end)
-        | (if $name == "set" then
+        | (if $bname == "set" then
              if ($all | length) > $limit then set("@"; null)
-             else ($all | map(add[1:])) as $l
+             else ($all | map(add[($a | length) - ($bargs | length) + 1:])) as $l
                | ($l[0] | map(as_text)) as $t
                | if $t[0] == "-A" and $t[1] != null then set($t[1]; $l | map({a: true, f: .[2:]}))
                  elif $t[0] == "--" then set("@"; $l | map({a: true, f: .[1:]}))
                  elif ($t | length) > 0 and ($t[0] == null or ($t[0] | test("^[-+]") | not)) then set("@"; $l | map({a: true, f: .}))
                  else . end end
-           elif $name == "shift" and .env["@"] then .env["@"] |= map(.f |= .[($a[1] // {} | onelit // "1" | tonumber? // 1):])
-           elif $name | IN("read", "unset", "mapfile", "readarray", "getopts", "vared", "print", "printf") then
-             if ($name | IN("print", "printf")) and (any($a[1:][]; word_text // "" | test("^-[A-Za-z]*v")) | not) then .
-             else reduce ($a[1:][] | word_text // empty | if ($name | IN("print", "printf")) and test("^-[A-Za-z]*v.+") then sub("^-[A-Za-z]*v"; "") else . end) as $n (.;
-               if $n == "IFS" then .ifs = (if $name == "unset" then ["[ \t\n]+"] else [null] end)
+           elif $bname == "shift" and .env["@"] then .env["@"] |= map(.f |= .[($bargs[1] // {} | onelit // "1" | tonumber? // 1):])
+           elif $bname | IN("read", "unset", "mapfile", "readarray", "getopts", "vared", "print", "printf") then
+             if ($bname | IN("print", "printf")) and (any($bargs[1:][]; word_text // "" | test("^-[A-Za-z]*v")) | not) then .
+             else reduce ($bargs[1:][] | word_text // empty | if ($bname | IN("print", "printf")) and test("^-[A-Za-z]*v.+") then sub("^-[A-Za-z]*v"; "") else . end) as $n (.;
+               if $n == "IFS" then .ifs = (if $bname == "unset" then ["[ \t\n]+"] else [null] end)
                else set($n; null) end) end
            else . end) end end
-  else
-    $arg as $s | run_stmt("i"; $s.Redirs) | ($s.Cmd // {}) as $c | ($c.Type // "") as $t
-    | .steps -= 1
-    | if .steps == 0 then shown($s; ["U", "a command past the reader step limit"])
-      elif .steps < 0 or $t == "" then .
+  elif $kind == "body" then
+    $arg[0] as $s | $arg[1] as $c | ($c.Type // "") as $t
+    | if $t == "" then .
       elif $t == "CallExpr" then run_stmt("call"; [$s, $c])
       elif $t == "DeclClause" then
         (.deep > 0 and (($c.Variant.Value // "") | IN("local", "typeset", "declare", "integer", "float", "readonly")) and (any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^-[A-Za-z]*g"))) | not)) as $is_local
@@ -469,25 +490,45 @@ def run_stmt($kind; $arg):
         if $c.Op | IN("&&", "||") then run_stmt("s"; $c.X) | .env as $e | .ifs as $fi | .ret = false | .brk = false | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false
         else apart(run_stmt("s"; $c.X)) | .env as $e | .ifs as $fi | run_stmt("s"; $c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) | .ret = false | .brk = false end
       elif $t == "IfClause" then run_stmt("if"; $c)
-      elif $t == "WhileClause" then run_stmt("l"; $c.Cond) | run_stmt("b"; [$c.Do, true])
+      elif $t == "WhileClause" then run_stmt("l"; $c.Cond) | run_stmt("b"; [$c.Do, true, $c.Cond])
       elif $t == "ForClause" and $c.Loop.Type == "WordIter" then run_stmt("i"; $c.Loop.Items) | . as $st
         | ([$c.Loop.Items[]? | readings($st; false)[][]] | map(select(.open | not) | {f: [.]}) | few) as $v
         | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | run_stmt("b"; [$c.Do, true])
       elif $t == "ForClause" then run_stmt("i"; $c.Loop) | run_stmt("b"; [$c.Do, true])
       elif $t == "CaseClause" then run_stmt("i"; [$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi
-        | reduce $c.Items[]? as $i (.; .env as $o | .ifs as $oi | .env = $e | .ifs = $fi | .ret = false | .brk = false | run_stmt("l"; $i.Stmts) | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .ret = false | .brk = false)
+        | reduce $c.Items[]? as $i ({st: ., fe: $e, ffi: $fi, fall: false};
+            .st as $prev | .fe as $fe | .ffi as $ffi | .fall as $fall
+            | ($prev | .env as $o | .ifs as $oi
+               | .env = (if $fall then ($e | join_env($fe)) else $e end)
+               | .ifs = (if $fall then (($fi + $ffi) | unique) else $fi end)
+               | .ret = false | .brk = false
+               | run_stmt("l"; $i.Stmts)
+               | .env as $end_e | .ifs as $end_fi
+               | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique) | .ret = false | .brk = false
+               | {st: ., fe: $end_e, ffi: $end_fi, fall: ($i.Op // "" | IN(";&", ";;&", ";|"))}))
+        | .st
       elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else run_stmt("s"; $c.Body) end)
-      elif $t == "TimeClause" or $t == "CoprocClause" then if $c.Stmt then run_stmt("s"; $c.Stmt) else . end
-      else run_stmt("i"; $c) end end;
-def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], ret: false, ret_env: null, ret_ifs: [], brk: false, brk_lvl: 0, brk_env: null, brk_ifs: [], in_loop: 0, out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
+      elif $t == "TimeClause" then if $c.Stmt then run_stmt("s"; $c.Stmt) else . end
+      elif $t == "CoprocClause" then if $c.Stmt then apart(run_stmt("s"; $c.Stmt)) else . end
+      else run_stmt("i"; $c) end
+  else
+    $arg as $s | run_stmt("i"; $s.Redirs) | ($s.Cmd // {}) as $c
+    | .steps -= 1
+    | if .steps == 0 then .hit_limit = true | shown($s; ["U", "a command past the reader step limit"])
+      elif .steps < 0 then .
+      elif $s.Background then apart(run_stmt("body"; [$s, $c]))
+      else run_stmt("body"; [$s, $c]) end end;
+def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, aliases: {}, galiases: {}, locals: {}, stack: {}, used_open: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], ret: false, ret_env: null, ret_ifs: [], brk: false, brk_lvl: 0, brk_env: null, brk_ifs: [], in_loop: 0, out: {}, hit_limit: false, left: 512, steps: 4000, deep: 0, loops: 0} as $start
   | reduce .Stmts[]? as $s ($start; if .ret then . else run_stmt("s"; $s) end)
-  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | .ret = false | .brk = false | .deep = 1 | run_stmt("s"; .fn[$n]) | .deep = 0 end) | .out;
+  | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | .ret = false | .brk = false | .deep = 1 | run_stmt("s"; .fn[$n]) | .deep = 0 end)
+  | {out, hit_limit};
 def bash_words:
-  readings_of_all as $out
+  readings_of_all as $res | $res.out as $out
   | [.. | objects] as $all
   | [$all[] | .Hdoc.Pos.Offset? as $from | select($from != null) | [$from, .Hdoc.End.Offset]] as $bodies
   | [$all[] | select((has("Cmd") or has("Redirs")) and (has("Type") | not)) | .Pos.Offset as $o | (.Cmd // {}) as $c
       | select(($c.Type == "CallExpr" and ($c.Assigns or $c.Args)) or ($c.Type | IN("DeclClause", "LetClause", "TestClause", "CaseClause"))
           or ($c.Type == "ForClause" and $c.Loop.Type == "WordIter") or ($c.Type and (.Redirs // [] | length) > 0))
       | [any($bodies[]; $o >= .[0] and $o < .[1]), $o]] | sort
-  | [to_entries[] | .key as $at | $out["\(.value[1])"] // [] | .[] | [.[0], $at] + .[1:]] | add // [] | map(tostring | @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027")) | join(" ");
+  | ([to_entries[] | .key as $at | $out["\(.value[1])"] // [] | .[] | [.[0], $at] + .[1:]] + (if $res.hit_limit then [["U", 0, "a command past the reader step limit"]] else [] end))
+  | add // [] | map(tostring | @sh | gsub("\n"; "\u0027$\u0027\\n\u0027\u0027") | gsub("\r"; "\u0027$\u0027\\r\u0027\u0027")) | join(" ");

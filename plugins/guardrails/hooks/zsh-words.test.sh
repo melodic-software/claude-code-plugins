@@ -301,6 +301,16 @@ x=--force; : ${x:=--dry-run}; git push $x
 x='log --oneline'; for i in 1; do x='push --force'; break; x='log --oneline'; done; git ${=x}
 x='log --oneline'; for i in 1; do x='push --force'; if true; then break; fi; x='log --oneline'; done; git ${=x}
 x='log --oneline'; for i in 1; do for j in 1; do x='push --force'; break 2; done; x='log --oneline'; done; git ${=x}
+x='push origin main'; until git ${=x}; do x='push --force origin main'; done
+x='log --oneline'; alias f='x="push --force"'<NL>f<NL>git ${=x}
+x='log --oneline'; builtin read x <<<'push --force'; git ${=x}
+ls ?(e.f.)
+ls ?(e_f_)
+x=$(cat f); caffeinate git push ${=x}
+x=$(cat f); flock /tmp/l git push ${=x}
+x='push --force'; x='log --oneline' & git ${=x}
+x='log --oneline'; case a in a) x='push --force' ;& b) git ${=x};; esac
+a() { b; b; b; b; b; b; b; b; }; b() { c; c; c; c; c; c; c; c; }; c() { d; d; d; d; d; d; d; d; }; d() { if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; if true; then :; fi; }; a; git ${=x}
 CASES
 
 expect bash 2 <<'CASES'
@@ -348,6 +358,10 @@ x='push --force'; return; git $x
 x=--force; : ${x:=--dry-run}; git push $x
 x='log --oneline'; for i in 1; do x='push --force'; break; x='log --oneline'; done; git $x
 x='log --oneline'; for i in 1; do for j in 1; do x='push --force'; break 2; done; x='log --oneline'; done; git $x
+x='push origin main'; until git $x; do x='push --force origin main'; done
+x=/tmp/a; builtin read x <<<'/'; rm -rf $x
+x='push --force'; x='log --oneline' & git $x
+x='log --oneline'; case a in a) x='push --force' ;& b) git $x;; esac
 CASES
 
 report
