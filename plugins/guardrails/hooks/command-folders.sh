@@ -12,7 +12,7 @@ folders::jq() { MSYS_NO_PATHCONV=1 MSYS2_ARG_CONV_EXCL='*' jq "$@" 2>/dev/null; 
 
 folders::start_to() {
   printf -v "$1" '%s' "$(folders::jq -nc '$ARGS.positional as $d | {d: $d, old: null, id: 0, saved: [], added: [], made: [], fresh: [], repos: [], gone: [],
-    index: [], head: [], moves: [], applied: [], env: [], refs: false, fetched: false, lists: {}}' --args "$2")"
+    index: [], ign_index: [], head: [], moves: [], applied: [], env: [], refs: false, fetched: false, lists: {}}' --args "$2")"
 }
 
 folders::text_to() {

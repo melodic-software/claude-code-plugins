@@ -70,7 +70,7 @@ discard::runs() {
       start=$(printf '%s' "$FOLDERS_RUNS" | folders::jq -c --argjson start "$start" '
         def all_of(f): [.[] | f] | if any(.[]; . == null) then null else add // [] | unique end;
         . as $runs | (if any($runs[]; .elsewhere) then null else all_of(.at) end) as $d
-        | $start + {d: $d, gone: all_of(.gone), index: all_of(.index), head: all_of(.head), moves: all_of(.moves), applied: all_of(.applied),
+        | $start + {d: $d, gone: all_of(.gone), index: all_of(.index), ign_index: all_of(.ign_index), head: all_of(.head), moves: all_of(.moves), applied: all_of(.applied),
             env: all_of(.env), refs: any(.[]; .refs), fetched: any(.[]; .fetched)}') || return 1
     fi
     ((SECONDS < DISCARD_DEADLINE)) || return 1
@@ -145,7 +145,7 @@ discard::read_reals() {
   local -a reals=()
   while IFS= read -r path; do
     [[ -d "$path" ]] && reals+=("$path" "$(cd -P -- "$path" 2>/dev/null && pwd)")
-  done < <(printf '%s' "$FOLDERS_RUNS" | folders::jq -r '[.[] | .index[], (.moves[].to // [] | .[]), .head[].at[]] | unique | .[]')
+  done < <(printf '%s' "$FOLDERS_RUNS" | folders::jq -r '[.[] | .index[], .ign_index[], (.moves[].to // [] | .[]), .head[].at[]] | unique | .[]')
   DISCARD_REALS=$(folders::jq -nc '$ARGS.positional | [range(0; length; 2) as $i | {key: .[$i], value: .[$i + 1]} | select(.value != "")] | from_entries' --args ${reals[@]+"${reals[@]}"})
 }
 
@@ -169,7 +169,7 @@ discard::done_before() {
     | [$runs[] | . as $run | [.saved[] | select(.at == $run.at and ((.at | length) == 1 or (.id != null and .id == $run.id))) | .k]] as $saved
     | [any($runs[]; .elsewhere or .at == null),
         (if all($saved[]; any(.[]; . == "everything")) then "everything" elif all($saved[]; any(.[]; IN("everything", "all"))) then "all" elif all($saved[]; any(.[]; IN("everything", "all", "tracked"))) then "tracked" elif all($saved[]; any(.[]; . == "abort")) then "abort" else "" end),
-        ($moved | (. - ["init"])[0] // .[0] // ""), any($moves[]; .by == "autostash"), any($runs[].index[]; here), any($runs[]; .refs),
+        ($moved | (. - ["init"])[0] // .[0] // ""), any($moves[]; .by == "autostash"), (if any($runs[].ign_index[]; here) then 2 elif any($runs[].index[]; here) then 1 else 0 end), any($runs[]; .refs),
         all($runs[]; any(.fresh[]; . as $f | $dir | within($f))), all($runs[]; any(.repos[]; . as $f | $dir | within($f))),
         ([$moves[] | select(.by != "autostash") | .from // [] | .[]] | unique | length), ([$moves[] | select(.by != "autostash") | .from // [] | .[]] | unique | .[]),
         ([$runs[].head[] | select(any(.at[]; here)) | .t] | unique | .[]), ([$runs[].keys[]] | unique | "", .[])]
@@ -338,6 +338,8 @@ discard::tracked_and_untracked() {
   done <<<"$out"
   if ((index_moves)) && [[ "$saved" != all ]]; then
     discard::lost ${untracked[@]+"${untracked[@]}"} ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
+  elif ((index_moves > 1)); then
+    discard::lost ${ignored_files[@]+"${ignored_files[@]}"} ${ignored_dirs[@]+"${ignored_dirs[@]}"}
   elif ((! unstaged_only)); then
     if [[ "$DISCARD_TARGET" == HEAD && ${#DISCARD_HEADS[@]} -gt 0 ]]; then
       targets=("${DISCARD_HEADS[@]}")
@@ -393,6 +395,15 @@ discard::cleaned() {
   if ((DISCARD_SPEC_UNKNOWN)); then
     DISCARD_WHY="a pathspec on git clean cannot be read."
     return 1
+  fi
+  if [[ "$saved" == everything ]]; then
+    if ((DISCARD_CLEAN_FORCE > 1)); then
+      discard::git_to out -C "$dir" -c clean.requireForce=false clean -n -d -x ${DISCARD_CLEAN_KEEP[@]+"${DISCARD_CLEAN_KEEP[@]}"} -- ${specs[@]+"${specs[@]}"} || return 1
+      while IFS= read -r line; do
+        [[ "$line" == 'Would skip repository '* ]] && discard::lost "${line#Would skip repository }"
+      done <<<"$out"
+    fi
+    return 0
   fi
   ((DISCARD_CLEAN_DIRS)) && flags+=(-d)
   discard::ignore_rules_change "$dir" "$@" && rules_change=1
@@ -507,11 +518,10 @@ discard::judge() {
     return 1
   fi
   [[ "$saved" == abort && ! -d "$DISCARD_GIT_DIR/rebase-merge" && ! -d "$DISCARD_GIT_DIR/rebase-apply" ]] && saved=""
-  [[ "$saved" == everything ]] && return 0
+  [[ "$saved" == everything && ! ("$kind" == clean && "$DISCARD_CLEAN_FORCE" -gt 1) ]] && return 0
   discard::filters_off "$dir" || return 1
   DISCARD_LOST=() DISCARD_LOST_COUNT=0
-  n=0
-  [[ "${DISCARD_BEFORE[4]}" == true ]] && n=1
+  n=${DISCARD_BEFORE[4]}
   if [[ "$kind" == clean ]]; then
     discard::cleaned "$dir" "$saved" "$n" ${heads[@]+"${heads[@]}"} || return 1
   else

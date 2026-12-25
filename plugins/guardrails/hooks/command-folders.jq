@@ -33,7 +33,7 @@ def join($a; $b):
     d: union($a.d; $b.d), old: union($a.old; $b.old), id: (if $a.id == $b.id then $a.id else null end),
     saved: both($a.saved; $b.saved), added: both($a.added; $b.added),
     made: both($a.made; $b.made), fresh: both($a.fresh; $b.fresh), repos: both($a.repos; $b.repos),
-    gone: union($a.gone; $b.gone), index: union($a.index; $b.index), head: union($a.head; $b.head),
+    gone: union($a.gone; $b.gone), index: union($a.index; $b.index), ign_index: union($a.ign_index; $b.ign_index), head: union($a.head; $b.head),
     moves: union($a.moves; $b.moves), applied: union($a.applied; $b.applied), env: union($a.env; $b.env),
     refs: ($a.refs or $b.refs), fetched: ($a.fetched or $b.fetched),
     lists: ((($a.lists + $b.lists) | keys_unsorted) as $k | reduce $k[] as $p ({}; .[$p] = (if $a.lists[$p] == $b.lists[$p] then $a.lists[$p] else "other" end)))
@@ -98,10 +98,12 @@ def drop_stash: .saved |= map(select(.by != "stash"));
 def git_effect($g; $c):
   $g.at as $at | $g.args as $a | ($at | places) as $p | (.now.id) as $id
   | def note_head($t): change(.head += [{at: $p, t: $t}] | .head |= unique);
-    def note_index: change(.index = union(.index; $p) | .added = []);
+    def note_index: change(.index = union(.index; $p) | .ign_index = union(.ign_index; $p) | .added = []);
     def first_operand: ($a | operands | .[0]) as $o | if $o == null then "HEAD" else (.now as $now | $o | word_values($now) | if . == null or length != 1 then "?" else .[0] end) end;
-    if $g.sub | IN("add", "stage") then note_index
-      | if ($a | operands | length) == 0 and ($a | has_option("--all"; "A")) and ($a | (has_option("--dry-run"; "n") or has_option("--force"; "f")) | not) then change(.added = [{at: $at, id: $id}]) else . end
+    if $g.sub | IN("add", "stage") then
+      if ($a | operands | length) == 0 and ($a | has_option("--all"; "A")) and ($a | (has_option("--dry-run"; "n") or has_option("--force"; "f")) | not)
+      then change(.index = union(.index; $p) | .added = [{at: $at, id: $id}])
+      else note_index end
     elif $g.sub == "commit" then
       ([range(0; $a | length) | select(($a[.] | text | startswith("-") | not) and (. == 0 or ($a[. - 1] | text | test("^(-[A-Za-z]*[mFCct]|--(message|file|author|date|template|cleanup|fixup|squash|trailer|reuse-message|reedit-message))$") | not)))] == []
         and ($a | has_option("--dry-run"; "") | not)) as $whole
@@ -208,8 +210,8 @@ def folder_change($c; $a):
 
 def evaluated($a): .now as $now | .pos as $pos
   | [$a[] | pieces[] | if has("t") then .t elif has("n") then (.n as $n | if $n | IN("@", "*") then (if $pos == null or any($pos[]; . == null) then null else $pos | join(" ") end) elif $n | test("^[1-9]$") then $pos[($n | tonumber) - 1] else once_text($n) end) else null end] as $t
-  | if any($t[]; . == null) or ($t | map(. // "") | join("") | test("(^|[ \t\r\n;&|({])(cd|chdir|pushd|popd|eval|source|\\.|mv|ln|mount|rsync|exec|sh|bash|zsh|dash)[ \t\r\n]")) or ($t | map(. // "") | join("") | test("GIT_|stash")) then change(.d = null | .index = ["*"])
-    elif $t | join("") | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])") then change(.index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true)
+  | if any($t[]; . == null) or ($t | map(. // "") | join("") | test("(^|[ \t\r\n;&|({])(cd|chdir|pushd|popd|eval|source|\\.|mv|ln|mount|rsync|exec|sh|bash|zsh|dash)[ \t\r\n]")) or ($t | map(. // "") | join("") | test("GIT_|stash")) then change(.d = null | .index = ["*"] | .ign_index = ["*"])
+    elif $t | join("") | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])") then change(.index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true)
     else . end;
 
 def run($c; $a):
@@ -219,12 +221,12 @@ def run($c; $a):
       .fn[$name] as $body | .pos as $pos | .returns as $ret
       | .pos = [$r[] | if static then text else null end] | .depth += 1 | .returns = null
       | stmt($body) | .now = join(.now; .returns) | settled(.now) | .pos = $pos | .returns = $ret | .depth -= 1
-    elif ($w[0] | static) and .fn[$name] != null then change(.d = null | .index = ["*"])
+    elif ($w[0] | static) and .fn[$name] != null then change(.d = null | .index = ["*"] | .ign_index = ["*"])
     elif $name | IN("cd", "chdir", "pushd", "popd") then folder_change($c; $w)
     elif $name == "exit" then .exits = join(.exits; .now) | settled(null)
     elif $name == "return" then .returns = join(.returns; .now) | settled(null)
     elif $name | IN("break", "continue") then .breaks = join(.breaks; .now) | settled(null)
-    elif $name | IN("source", ".") then change(.d = null | .index = ["*"])
+    elif $name | IN("source", ".") then change(.d = null | .index = ["*"] | .ign_index = ["*"])
     elif $name == "eval" then if ($r | length) > 1 and all($r[]; static and (text | test("[ \t\r\n;&|]") | not)) then run($c; $r) else evaluated($r) end
     elif $name == "git" then ($w | git_call($now)) as $g | ask_words([$r[] | select(text | test("^[^ \n]{1,200}$"))]) | git_effect($g; $c)
     elif $name | IN("mkdir") then [$r | operands[] | paths($now)] as $p | ask_words($r | operands) | change(.made = union(.made; [$p[] | select(. != null and length == 1) | .[]]))
@@ -236,9 +238,9 @@ def run($c; $a):
       ask_words($r | operands) | ($r | target_of($now)) as $m | mover($name; $m.from; $m.to)
       | if $name == "mv" then change(.gone = union(.gone; $m.from | places)) else . end
     elif ($name | IN("bash", "sh", "zsh", "dash", "ksh")) and any($r | options[]; test("^-[A-Za-z]*c")) then
-      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(.index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else . end
+      if any($r[]; text | test("(^|[^A-Za-z0-9_])git($|[^A-Za-z0-9_])|(^|[ \t\r\n;&|(])(mv|ln|mount)[ \t\r\n]")) then change(.index = ["*"] | .ign_index = ["*"] | .head = [{at: ["*"], t: "?"}] | .refs = true | .fetched = true | .moves += [{by: "shell", from: null, to: null}]) else . end
     elif ($w[0] | static) then .
-    elif $name == "\u0001" then if $w[0] | text | contains("/") then . else change(.index = ["*"]) end
+    elif $name == "\u0001" then if $w[0] | text | contains("/") then . else change(.index = ["*"] | .ign_index = ["*"]) end
     else . end;
 
 def call($c; $stmt):
@@ -301,7 +303,7 @@ def cmd($c; $s):
           + (if any($c.Args[]?; .Naked and .Name == null and (.Value | static | not)) then ["?"] else [] end)) as $names
       | change(.env = union(.env; $names))
     elif $t | IN("TestClause", "ArithmCmd", "LetClause") then inner($c) | settled(.now)
-    else change(.d = null | .index = ["*"]) end;
+    else change(.d = null | .index = ["*"] | .ign_index = ["*"]) end;
 
   inner($s.Redirs) | written($s)
   | if $s.Background or $s.Coprocess then .now as $before | isolated(cmd($s.Cmd; $s))
