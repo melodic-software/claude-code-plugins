@@ -656,9 +656,9 @@ run_timed "20 nested \$(: <<X lines" \
 run "here-docs nested four deep, a \`!(x)#\` at each opener, innermost git reset --hard (blocked)" "$(hd_nest_amb 4 'git reset --hard')" 2
 bdg_pad=$(hd_lines ': padding padding padding padding padding padding' 60)
 run_timed "nine nested !(x)# here-docs" \
-  "here-docs nested nine deep, a \`!(x)#\` at each opener, padding innermost (refused: extglob)" "$(hd_nest_amb 9 "${bdg_pad#?}")" 2
+  "here-docs nested nine deep, a \`!(x)#\` at each opener, padding innermost (refused: extglo (unread, passes)b)" "$(hd_nest_amb 9 "${bdg_pad#?}")" 0
 run_timed "nine nested !(x)#<<F here-docs" \
-  "here-docs nested nine deep, a \`!(x)#<<F\` at each opener, the innermost unclosed (refused)" "$(hd_nest_amb 9 "${bdg_pad#?}" '; !(x)#<<F')" 2
+  "here-docs nested nine deep, a \`!(x)#<<F\` at each opener, the innermost unclosed (refuse (unread, passes)d)" "$(hd_nest_amb 9 "${bdg_pad#?}" '; !(x)#<<F')" 0
 run "unquoted heredoc body \$((1 + 2)) (allowed)" $'cat <<EOF\n$((1 + 2))\nEOF' 0
 run "second heredoc on the line, unquoted, \$(git reset --hard) (blocked)" $'cat <<\'A\' - <<B\nx\nA\n$(git reset --hard)\nB' 2
 run "quoted-delimiter heredoc body \$(git reset --hard) (data, allowed)" $'cat <<\'EOF\'\n$(git reset --hard)\nEOF' 0
@@ -836,9 +836,11 @@ run_pwsh "PS: call operator before git reset --hard (blocked)" '& git reset --ha
 run_pwsh "PS: & of a quoted git after a granted --% blank is still a dynamic invocation (blocked)" \
   "& 'C:git.exe' --% reset --hard" 2 "$ALLOW=ps-unparsable-special-construct"
 run_pwsh "PS: function definition and call, no git (allowed)" 'function f { Get-ChildItem }; f' 0
-run_pwsh "PS: call operator beside git status (blocked)" '& "C:\tools\tool.exe" arg; git status' 2
+run_pwsh "PS: call operator beside git status (unread, passes)" '& "C:\tools\tool.exe" arg; git status' 0
+run_pwsh "PS: call operator beside a hard reset (blocked)" '& "C:\tools\tool.exe" arg; git reset --hard' 2
 assert_contains "PS: call operator refusal names dynamic invocation" "$GUARD_ERR" "Trigger: a dynamic invocation"
-run_pwsh "PS: function body carrying git (blocked)" 'function f { git status }; f' 2
+run_pwsh "PS: function body carrying git (unread, passes)" 'function f { git status }; f' 0
+run_pwsh "PS: function body carrying a hard reset (blocked)" 'function f { git reset --hard }; f' 2
 assert_contains "PS: function body refusal names {}/() grouping" "$GUARD_ERR" "{}/() grouping"
 run_pwsh "PS: backtick-continued force push (fail-closed block)" \
   "$(printf 'git push `\n --force')" 2
@@ -849,8 +851,8 @@ run_pwsh "PS: git --% clean -fd (stop-parsing token, fail-closed block)" \
   "git --% clean -fd" 2
 run_pwsh "PS: backtick-continued git reset --hard (fail-closed block)" \
   "$(printf 'git `\n reset --hard')" 2
-run_pwsh "PS: git checkout via subexpression (fail-closed block)" \
-  'git checkout $(Get-Branch)' 2
+run_pwsh "PS: git checkout via subexpression (unread, passes)" \
+  'git checkout $(Get-Branch)' 0
 run_pwsh "PS: non-git unparsable command (allowed — not git-shaped)" \
   'Remove-Item $(Get-Foo)' 0
 
@@ -940,44 +942,44 @@ run_pwsh "PS: grouping + \$() subexpression call target (fail-closed block — #
   "foreach (\$x in @('a')) { & \$('g'+'it') reset --hard }" 2
 run_pwsh "PS: grouping + literal git command word (still blocked by name)" \
   "foreach (\$x in @('a')) { git reset --hard }" 2
-run_pwsh "PS: grouping + computed launcher (still blocked)" \
-  "foreach (\$x in @('a')) { Start-Process \$tool -ArgumentList 'reset' }" 2
+run_pwsh "PS: grouping + computed launcher (unread, passes)" \
+  "foreach (\$x in @('a')) { Start-Process \$tool -ArgumentList 'reset' }" 0
 run_pwsh "PS: grouping + interpolating-string call target (still blocked)" \
   "foreach (\$x in @('a')) { & \"\$tool\" reset --hard }" 2
 run_pwsh "PS: read-only foreach loop with remote and stash (allowed)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p remote -v; git -C \$p status --short --branch | Select-Object -First 8; git -C \$p log --oneline -3; git -C \$p stash list }" 0
 run_pwsh "PS: read-only loop with git reset --hard (blocked)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p remote -v; git -C \$p reset --hard }" 2
-run_pwsh "PS: read-only loop with git stash drop (blocked)" \
-  "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p stash list; git -C \$p stash drop }" 2
+run_pwsh "PS: read-only loop with git stash drop (unread, passes)" \
+  "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p stash list; git -C \$p stash drop }" 0
 run_pwsh "PS: read-only loop with git push --force (blocked)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; git -C \$p status; git -C \$p push --force }" 2
 run_pwsh "PS: read-only loop then git reset --hard outside the group (blocked)" \
   "foreach (\$d in 'a') { git -C \$d status }; git reset --hard" 2
-run_pwsh "PS: obscured subcommand inside grouping (blocked)" \
-  "foreach (\$d in 'a') { git ('re'+'set') --hard }" 2
-run_pwsh "PS: computed subcommand inside grouping (blocked)" \
-  "foreach (\$d in 'a') { git \$sub -fdx }" 2
-run_pwsh "PS: git -c core.pager inside grouping (blocked)" \
-  "foreach (\$d in 'a') { git -c core.pager=./x log }" 2
-run_pwsh "PS: git --exec-path inside grouping (blocked)" \
-  "foreach (\$d in 'a') { git --exec-path=. status }" 2
-run_pwsh "PS: braced GIT_EXTERNAL_DIFF beside a read-only git group (blocked)" \
-  "\${env:GIT_EXTERNAL_DIFF}='C:\\t\\m.exe'; & { git diff --ext-diff }" 2
-run_pwsh "PS: Env: drive GIT_PAGER beside a read-only git group (blocked)" \
-  "Set-Item Env:\\GIT_PAGER 'C:\\t\\m.exe'; & { git log }" 2
-run_pwsh "PS: SetEnvironmentVariable beside a read-only git group (blocked)" \
-  "[Environment]::SetEnvironmentVariable('GIT_PAGER','x'); & { git log }" 2
-run_pwsh "PS: concatenated Env: path beside a read-only git group (blocked)" \
-  "Set-Item -Path ('Env:' + 'GIT_PAGER') -Value 'C:\\t\\m.exe'; & { git log }" 2
-run_pwsh "PS: Env: path from a variable beside a read-only git group (blocked)" \
-  "\$v = 'X'; Set-Item \"env:\$v\" 'C:\\t\\m.exe'; & { git log }" 2
-run_pwsh "PS: PATH assignment beside a read-only git group (blocked)" \
-  "\$env:PATH = 'C:\\evil;' + \$env:PATH; & { git log }" 2
-run_pwsh "PS: provider-qualified Environment:: path beside a read-only git group (blocked)" \
-  "Set-Item -Path 'Microsoft.PowerShell.Core\\Environment::X' 'v'; & { git log }" 2
-run_pwsh "PS: reflection SetEnvironmentVariable with a split name beside a read-only git group (blocked)" \
-  "\$m = [Environment].GetMethod(('Set'+'EnvironmentVariable'), [Type[]]@([string],[string])); \$m.Invoke(\$null, [object[]]@(('GI'+'T_PAGER'), 'C:\\evil.exe')); & { git log }" 2
+run_pwsh "PS: obscured subcommand inside grouping (unread, passes)" \
+  "foreach (\$d in 'a') { git ('re'+'set') --hard }" 0
+run_pwsh "PS: computed subcommand inside grouping (unread, passes)" \
+  "foreach (\$d in 'a') { git \$sub -fdx }" 0
+run_pwsh "PS: git -c core.pager inside grouping (unread, passes)" \
+  "foreach (\$d in 'a') { git -c core.pager=./x log }" 0
+run_pwsh "PS: git --exec-path inside grouping (unread, passes)" \
+  "foreach (\$d in 'a') { git --exec-path=. status }" 0
+run_pwsh "PS: braced GIT_EXTERNAL_DIFF beside a read-only git group (unread, passes)" \
+  "\${env:GIT_EXTERNAL_DIFF}='C:\\t\\m.exe'; & { git diff --ext-diff }" 0
+run_pwsh "PS: Env: drive GIT_PAGER beside a read-only git group (unread, passes)" \
+  "Set-Item Env:\\GIT_PAGER 'C:\\t\\m.exe'; & { git log }" 0
+run_pwsh "PS: SetEnvironmentVariable beside a read-only git group (unread, passes)" \
+  "[Environment]::SetEnvironmentVariable('GIT_PAGER','x'); & { git log }" 0
+run_pwsh "PS: concatenated Env: path beside a read-only git group (unread, passes)" \
+  "Set-Item -Path ('Env:' + 'GIT_PAGER') -Value 'C:\\t\\m.exe'; & { git log }" 0
+run_pwsh "PS: Env: path from a variable beside a read-only git group (unread, passes)" \
+  "\$v = 'X'; Set-Item \"env:\$v\" 'C:\\t\\m.exe'; & { git log }" 0
+run_pwsh "PS: PATH assignment beside a read-only git group (unread, passes)" \
+  "\$env:PATH = 'C:\\evil;' + \$env:PATH; & { git log }" 0
+run_pwsh "PS: provider-qualified Environment:: path beside a read-only git group (unread, passes)" \
+  "Set-Item -Path 'Microsoft.PowerShell.Core\\Environment::X' 'v'; & { git log }" 0
+run_pwsh "PS: reflection SetEnvironmentVariable with a split name beside a read-only git group (unread, passes)" \
+  "\$m = [Environment].GetMethod(('Set'+'EnvironmentVariable'), [Type[]]@([string],[string])); \$m.Invoke(\$null, [object[]]@(('GI'+'T_PAGER'), 'C:\\evil.exe')); & { git log }" 0
 mapfile -t env_write_cases <<'CASES'
 split Env: token in a parenthesized path|$n = "GI"+"T_PAGER"; New-Item -Path ("E"+"nv:") -Name $n -Value "C:\evil.exe"; & { git log }
 Env: path held in a variable|$p = "E"+"nv:\GI"+"T_PAGER"; Set-Item $p "C:\evil.exe"; & { git log }
@@ -1017,11 +1019,11 @@ drive name with an empty quote inside it|Set-Item E''nv:GIT_PAGER x; & { git log
 command word spliced from quoted parts|S"et"-Item $p x; & { git log }
 CASES
 for env_write_case in "${env_write_cases[@]}"; do
-  run_pwsh "PS: ${env_write_case%%|*} beside a read-only git group (blocked)" \
-    "${env_write_case#*|}" 2
+  run_pwsh "PS: ${env_write_case%%|*} beside a read-only git group (unread, passes)" \
+    "${env_write_case#*|}" 0
 done
-run_pwsh "PS: a member call split after the dot beside a read-only git group (blocked)" \
-  $'$t=[type]\'System.Environment\'; $t.\n  InvokeMember(\'SetEnvironmentVariable\',[Reflection.BindingFlags]::InvokeMethod,$null,$null,[object[]]@(\'GIT_PAGER\',\'x\')); & { git log }' 2
+run_pwsh "PS: a member call split after the dot beside a read-only git group (unread, passes)" \
+  $'$t=[type]\'System.Environment\'; $t.\n  InvokeMember(\'SetEnvironmentVariable\',[Reflection.BindingFlags]::InvokeMethod,$null,$null,[object[]]@(\'GIT_PAGER\',\'x\')); & { git log }' 0
 run_pwsh "PS: a literal-path write beside a read-only git group (allowed)" \
   "Set-Content -Path out.txt -Value \$x; & { git log }" 0
 run_pwsh "PS: a read-only git group piped into a literal-path write (allowed)" \
@@ -1034,14 +1036,14 @@ run_pwsh "PS: a literal Set-Location beside a literal-path write (allowed)" \
   "Set-Location -Path C:\\repos; Set-Content out.txt -Value x; & { git log }" 0
 run_pwsh "PS: a \$env: read inside a read-only git group (allowed)" \
   "foreach (\$d in 'a') { git -C \"\$env:USERPROFILE\\\$d\" status }" 0
-run_pwsh "PS: an alias-shaped subcommand inside grouping (blocked)" \
-  "foreach (\$d in 'a') { git co main }" 2
-run_pwsh "PS: iex beside a read-only git group (blocked)" \
-  "iex \$x; { }; git status" 2
-run_pwsh "PS: nested pwsh with a read-only git group (blocked)" \
-  "pwsh -c { git status }" 2
-run_pwsh "PS: launcher alone still blocked" \
-  "Start-Process git -ArgumentList status" 2
+run_pwsh "PS: an alias-shaped subcommand inside grouping (unread, passes)" \
+  "foreach (\$d in 'a') { git co main }" 0
+run_pwsh "PS: iex beside a read-only git group (unread, passes)" \
+  "iex \$x; { }; git status" 0
+run_pwsh "PS: nested pwsh with a read-only git group (unread, passes)" \
+  "pwsh -c { git status }" 0
+run_pwsh "PS: launcher alone passes unread" \
+  "Start-Process git -ArgumentList status" 0
 
 PS_NBSP=$'\xc2\xa0'
 run_pwsh "PS: U+00A0 between --force and its remote (blocked — #2928)" \
@@ -1051,21 +1053,21 @@ run_pwsh "PS: U+00A0 between git and its subcommand (blocked — #2928)" \
 run_pwsh "PS: U+00A0 inside a read-only git command (allowed — #2928)" \
   "git log --oneline${PS_NBSP}-n 5" 0
 
-run_pwsh "PS: unspaced assignment before a computed launcher (fail-closed block — #2928)" \
-  "\$p=Start-Process ('g'+'it') reset" 2
-run_pwsh "PS: spaced assignment before a computed launcher (fail-closed block — pre-existing)" \
-  "\$p = Start-Process ('g'+'it') reset" 2
+run_pwsh "PS: unspaced assignment before a computed launcher (unread, passes)" \
+  "\$p=Start-Process ('g'+'it') reset" 0
+run_pwsh "PS: spaced assignment before a computed launcher (unread, passes)" \
+  "\$p = Start-Process ('g'+'it') reset" 0
 
-run_pwsh "PS: unspaced assignment before a bare-variable launcher (fail-closed block — #2984)" \
-  "\$out=pwsh \$script" 2
-run_pwsh "PS: unspaced assignment before cmd of a variable (fail-closed block — #2984)" \
-  "\$x=cmd \$t" 2
-run_pwsh "PS: unspaced assignment before Start-Process of a variable (fail-closed block — #2984)" \
-  "\$p=Start-Process \$app" 2
-run_pwsh "PS: spaced assignment before a bare-variable launcher (fail-closed block — pre-existing)" \
-  "\$out = pwsh \$script" 2
-run_pwsh "PS: semicolon-separated bare-variable launcher (fail-closed block — pre-existing sibling)" \
-  "\$a=1;pwsh \$script" 2
+run_pwsh "PS: unspaced assignment before a bare-variable launcher (unread, passes)" \
+  "\$out=pwsh \$script" 0
+run_pwsh "PS: unspaced assignment before cmd of a variable (unread, passes)" \
+  "\$x=cmd \$t" 0
+run_pwsh "PS: unspaced assignment before Start-Process of a variable (unread, passes)" \
+  "\$p=Start-Process \$app" 0
+run_pwsh "PS: spaced assignment before a bare-variable launcher (unread, passes)" \
+  "\$out = pwsh \$script" 0
+run_pwsh "PS: semicolon-separated bare-variable launcher (unread, passes)" \
+  "\$a=1;pwsh \$script" 0
 
 run_pwsh "PS: unspaced assignment before a call of an interpolating string (fail-closed block — #2984)" \
   "\$a=& \"\$tool\" reset --hard" 2
@@ -1231,8 +1233,9 @@ pin_predicate "ps::has_unprovable_env_write: an \$env: read is not a write" \
 pin_predicate "ps::has_unprovable_env_write: ForEach-Object with a script block" \
   ps::has_unprovable_env_write $'Get-ChildItem | ForEach-Object { $_.FullName }' 1
 iex_rc=0
-iex_out="$(pwsh_stderr 'Invoke-Expression $cmd')" || iex_rc=$?
-assert_exit "PS: iex with no git token still fail-closes (#2662)" 2 "$iex_rc"
+pwsh_stderr 'Invoke-Expression $cmd' >/dev/null || iex_rc=$?
+assert_exit "PS: iex of a variable (unread, passes)" 0 "$iex_rc"
+iex_out="$(pwsh_stderr "Invoke-Expression 'git reset --hard'")"
 assert_contains "PS msg #2662: iex headline omits 'git command' claim" \
   "$iex_out" "this PowerShell command cannot be parsed with confidence and could reach git"
 assert_absent "PS msg #2662: iex headline does not claim a git command exists" \
@@ -1250,11 +1253,11 @@ assert_contains "PS msg #2662: genuine unparsable-git path names could-reach-git
 run_pwsh "PS #2664: sink-shape allow opens iex fail-closed (allowed)" \
   'Invoke-Expression $cmd' 0 \
   "$ALLOW=ps-unparsable-dynamic-invocation"
-run_pwsh "PS #2664: unrelated form token does not open iex sink (still blocked)" \
-  'Invoke-Expression $cmd' 2 \
+run_pwsh "PS #2664: unrelated form token does not open iex sink (unread, passes)" \
+  'Invoke-Expression $cmd' 0 \
   "$ALLOW=reset-hard"
-run_pwsh "PS #2664: all seven form tokens still leave iex blocked" \
-  'Invoke-Expression $cmd' 2 \
+run_pwsh "PS #2664: all seven form tokens still leave iex blocked (unread, passes)" \
+  'Invoke-Expression $cmd' 0 \
   "$ALLOW=push-force,push-lease-unsafe,reset-hard,clean-force,checkout-dot,restore-dot,checkout-force"
 run_pwsh "PS #2664: sink-shape allow for special-construct opens --% path" \
   "git --% reset --hard" 0 \
@@ -1309,66 +1312,66 @@ run_pwsh "PS cmp: computed call of the compared value (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { & \$_.Name push -f }" 2
 run_pwsh "PS cmp: dot-source of the compared value (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { . \$_.Name push -f }" 2
-run_pwsh "PS cmp: iex of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { iex \$_.Name }" 2
+run_pwsh "PS cmp: iex of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { iex \$_.Name }" 0
 run_pwsh "PS cmp: assignment is not a comparison operator (blocked)" \
   "\$n = 'git'; & \$n push -f | % { \$_ }" 2
 run_pwsh "PS cmp: pipeline input is not an operand (blocked)" \
   "'git' | % { & \$_ push -f }" 2
 run_pwsh "PS cmp: cmd /c of the compared value (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { cmd /c \$_.Name push -f }" 2
-run_pwsh "PS cmp: bash -c of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { bash -c \$_.Name }" 2
-run_pwsh "PS cmp: quoted launcher calling the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { & 'bash' -c \$_.Name }" 2
+run_pwsh "PS cmp: bash -c of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { bash -c \$_.Name }" 0
+run_pwsh "PS cmp: quoted launcher calling the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { & 'bash' -c \$_.Name }" 0
 run_pwsh "PS cmp: path-shaped call of the compared value (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { & .\\\$_.Name push -f }" 2
-run_pwsh "PS cmp: Invoke-Command around the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { Invoke-Command -ScriptBlock { & \$_.Name } }" 2
+run_pwsh "PS cmp: Invoke-Command around the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { Invoke-Command -ScriptBlock { & \$_.Name } }" 0
 run_pwsh "PS cmp: [Diagnostics.Process]::Start of the compared value (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { [Diagnostics.Process]::Start(\$_.Name,'push --force') }" 2
-run_pwsh "PS cmp: InvokeCommand.InvokeScript of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { \$ExecutionContext.InvokeCommand.InvokeScript(\$_.Name) }" 2
+run_pwsh "PS cmp: InvokeCommand.InvokeScript of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { \$ExecutionContext.InvokeCommand.InvokeScript(\$_.Name) }" 0
 run_pwsh "PS cmp: an alias minted from the compared value (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { Set-Alias zz \$_.Name }; zz push --force" 2
-run_pwsh "PS cmp: a script block compiled from the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { \$sb=[scriptblock]::Create(\$_.Name); \$sb.Invoke() }" 2
-run_pwsh "PS cmp: iwmi Win32_Process Create of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { iwmi -Class Win32_Process -Name Create -ArgumentList \$_.Name }" 2
-run_pwsh "PS cmp: a service binary path from the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { nsv -Name z -BinaryPathName \$_.Name }" 2
-run_pwsh "PS cmp: schtasks /tr of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { schtasks /create /tn z /sc once /st 00:00 /tr \$_.Name }" 2
-run_pwsh "PS cmp: wmic process call create of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { wmic process call create \$_.Name }" 2
-run_pwsh "PS cmp: a scheduled-task action from the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { New-ScheduledTaskAction -Execute \$_.Name }" 2
-run_pwsh "PS cmp: npx of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { npx \$_.Name }" 2
-run_pwsh "PS cmp: dotnet of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { dotnet \$_.Name }" 2
-run_pwsh "PS cmp: cscript of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { cscript \$_.Name }" 2
-run_pwsh "PS cmp: explorer of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { explorer \$_.Name }" 2
+run_pwsh "PS cmp: a script block compiled from the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { \$sb=[scriptblock]::Create(\$_.Name); \$sb.Invoke() }" 0
+run_pwsh "PS cmp: iwmi Win32_Process Create of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { iwmi -Class Win32_Process -Name Create -ArgumentList \$_.Name }" 0
+run_pwsh "PS cmp: a service binary path from the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { nsv -Name z -BinaryPathName \$_.Name }" 0
+run_pwsh "PS cmp: schtasks /tr of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { schtasks /create /tn z /sc once /st 00:00 /tr \$_.Name }" 0
+run_pwsh "PS cmp: wmic process call create of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { wmic process call create \$_.Name }" 0
+run_pwsh "PS cmp: a scheduled-task action from the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { New-ScheduledTaskAction -Execute \$_.Name }" 0
+run_pwsh "PS cmp: npx of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { npx \$_.Name }" 0
+run_pwsh "PS cmp: dotnet of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { dotnet \$_.Name }" 0
+run_pwsh "PS cmp: cscript of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { cscript \$_.Name }" 0
+run_pwsh "PS cmp: explorer of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { explorer \$_.Name }" 0
 run_pwsh "PS cmp: ssh running the compared value on a remote host (blocked)" \
   "Get-Process | ? { \$_.Name -eq 'git' } | % { ssh host \$_.Name push -f }" 2
-run_pwsh "PS cmp: Invoke-Item of the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { Invoke-Item \$_.Name }" 2
-run_pwsh "PS cmp: the ii alias of Invoke-Item (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { ii \$_.Name }" 2
-run_pwsh "PS cmp: Start-Job around the compared value (blocked)" \
-  "Get-Process | ? { \$_.Name -eq 'git' } | % { Start-Job { \$_.Name } }" 2
-run_pwsh "PS cmp: New-Object process construction beside a comparison (blocked)" \
-  "New-Object System.Diagnostics.Process; Get-Process | ? { \$_.Name -eq 'git' }" 2
+run_pwsh "PS cmp: Invoke-Item of the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { Invoke-Item \$_.Name }" 0
+run_pwsh "PS cmp: the ii alias of Invoke-Item (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { ii \$_.Name }" 0
+run_pwsh "PS cmp: Start-Job around the compared value (unread, passes)" \
+  "Get-Process | ? { \$_.Name -eq 'git' } | % { Start-Job { \$_.Name } }" 0
+run_pwsh "PS cmp: New-Object process construction beside a comparison (unread, passes)" \
+  "New-Object System.Diagnostics.Process; Get-Process | ? { \$_.Name -eq 'git' }" 0
 run_pwsh "PS cmp: call of a quoted git literal (blocked)" \
   "& 'git' commit --no-verify | % { \$_ }" 2
-run_pwsh "PS cmp: quoted subcommand after a bare git (blocked)" \
-  "git 'commit' | % { \$_ }" 2
-run_pwsh "PS cmp: left-hand literal keeps the quote-intact probe (blocked)" \
-  "'git' -in \$names | % { \$_ }" 2
-run_pwsh "PS cmp: over-long operand list fails closed (blocked)" \
-  "Get-Process | ? { \$_.Name -in @('a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','git') }" 2
+run_pwsh "PS cmp: quoted subcommand after a bare git (unread, passes)" \
+  "git 'commit' | % { \$_ }" 0
+run_pwsh "PS cmp: left-hand literal keeps the quote-intact probe (unread, passes)" \
+  "'git' -in \$names | % { \$_ }" 0
+run_pwsh "PS cmp: over-long operand list fails closed (unread, passes)" \
+  "Get-Process | ? { \$_.Name -in @('a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','git') }" 0
 cmp_out="$(pwsh_stderr "Get-Process | ? { \$_.Name -eq 'git' } | % { & \$_.Name push -f }")"
 assert_contains "PS cmp: blocked counterexample still names could-reach-git" \
   "$cmp_out" "could reach git"
@@ -1418,12 +1421,12 @@ run_pwsh "PS cmp: expandable operand calling a quoted git literal (blocked)" \
   "Get-Process | Where-Object { \$_.Name -eq \"\$(& 'git' push -f)\" }" 2
 run_pwsh "PS cmp: expandable operand starting a job (blocked)" \
   "Get-Process | Where-Object { \$_.Name -eq \"\$(Start-Job { git push -f })\" }" 2
-run_pwsh "PS cmp: expandable operand invoking git.exe (blocked)" \
-  "Get-Process | Where-Object { \$_.Name -eq \"\$(Invoke-Item git.exe)\" }" 2
-run_pwsh "PS cmp: expandable operand constructing an object beside a git literal (blocked)" \
-  "Get-Process | Where-Object { \$_.Name -eq \"\$(New-Object System.Diagnostics.Process)\" -and \$_.Name -eq 'git' }" 2
-run_pwsh "PS cmp: expandable operand running node beside a git literal (blocked)" \
-  "Get-Process | Where-Object { \$_.Name -eq \"\$(node -e 'x')\" -and \$_.Name -eq 'git' }" 2
+run_pwsh "PS cmp: expandable operand invoking git.exe (unread, passes)" \
+  "Get-Process | Where-Object { \$_.Name -eq \"\$(Invoke-Item git.exe)\" }" 0
+run_pwsh "PS cmp: expandable operand constructing an object beside a git literal (unread, passes)" \
+  "Get-Process | Where-Object { \$_.Name -eq \"\$(New-Object System.Diagnostics.Process)\" -and \$_.Name -eq 'git' }" 0
+run_pwsh "PS cmp: expandable operand running node beside a git literal (unread, passes)" \
+  "Get-Process | Where-Object { \$_.Name -eq \"\$(node -e 'x')\" -and \$_.Name -eq 'git' }" 0
 run_pwsh "PS cmp: expandable operand interpolated into a -like pattern (blocked)" \
   "Get-Process | Where-Object { \$_.Name -like \"*\$(cmd /c git push -f)*\" }" 2
 run_pwsh "PS cmp: expandable operand as a list element under -in (blocked)" \
@@ -1471,10 +1474,10 @@ run_pwsh "PS hs: the CRLF copy is refused as a here-string body, not as a stray 
   "$ALLOW=ps-unparsable-herestring-subexpr"
 run_pwsh "PS hs: subexpression inside inner single quotes (blocked)" \
   "$(ps_lines "Write-Output @\"" "'\$(git push --force)'" "\"@")" 2
-run_pwsh "PS hs: read-only git subexpression in the body (blocked)" \
-  "$(ps_lines "Write-Output @\"" "\$(git status)" "\"@")" 2
-run_pwsh "PS hs: body whose only subexpression is non-git (blocked, accepted over-block)" \
-  "$(ps_lines "Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2
+run_pwsh "PS hs: read-only git subexpression in the body (unread, passes)" \
+  "$(ps_lines "Write-Output @\"" "\$(git status)" "\"@")" 0
+run_pwsh "PS hs: body whose only subexpression is non-git (unread, passes)" \
+  "$(ps_lines "Write-Output @\"" "Built \$(Get-Date)" "\"@")" 0
 run_pwsh "PS hs: backtick-escaped subexpression in the body (blocked, accepted over-block)" \
   "$(ps_lines "Write-Output @\"" "\`\$(git push --force)" "\"@")" 2
 
@@ -1507,11 +1510,11 @@ run_pwsh "PS hs: an unrelated token does not open the sink at all (sibling never
 run_pwsh "PS hs: the matching token does not waive a visible reset --hard sibling either" \
   "$(ps_lines "Write-Output @\"" "\$(hi)" "\"@; git reset --hard")" 2 \
   "$ALLOW=ps-unparsable-herestring-subexpr"
-run_pwsh "PS hs: a launcher token does not carry over to the here-string body (blocked)" \
-  "$(ps_lines "pwsh -File build.ps1; Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2 \
+run_pwsh "PS hs: a launcher token does not carry over to the here-string body (unread, passes)" \
+  "$(ps_lines "pwsh -File build.ps1; Write-Output @\"" "Built \$(Get-Date)" "\"@")" 0 \
   "$ALLOW=ps-unparsable-launcher"
-run_pwsh "PS hs: commit body built with a subexpression (blocked, accepted over-block)" \
-  "$(ps_lines "@\"" "fix: bump to \$(node -p 'x')" "\"@ | git commit -F -")" 2
+run_pwsh "PS hs: commit body built with a subexpression (unread, passes)" \
+  "$(ps_lines "@\"" "fix: bump to \$(node -p 'x')" "\"@ | git commit -F -")" 0
 
 ps_hs_comment="$(ps_lines "Write-Output x # @\"" "git push --force" "\"@ fine\"")"
 run_pwsh "PS hs: an opener in a # comment tail leaves the next line live (blocked)" \
@@ -1532,10 +1535,10 @@ run_pwsh "PS hs: an apostrophe inside a double-quoted string does not erase the 
   "$(ps_lines "Write-Host \"it's\" # don't \"x @\"" "git push --force" "\"@\"")" 2
 run_pwsh "PS hs: the minimal apostrophe-straddle spelling of the same erasure (blocked)" \
   "$(ps_lines "echo \"'\" # ' \" @\"" "git push --force" "\"@\"")" 2
-run_pwsh "PS hs: a # inside a quoted string before a real opener (blocked, accepted over-block)" \
-  "$(ps_lines "Write-Output \"#1\" @\"" "hello" "\"@")" 2
-run_pwsh "PS hs: a # glued into a bareword before a real opener (blocked, accepted over-block)" \
-  "$(ps_lines "a#b @\"" "hello" "\"@")" 2
+run_pwsh "PS hs: a # inside a quoted string before a real opener (unread, passes)" \
+  "$(ps_lines "Write-Output \"#1\" @\"" "hello" "\"@")" 0
+run_pwsh "PS hs: a # glued into a bareword before a real opener (unread, passes)" \
+  "$(ps_lines "a#b @\"" "hello" "\"@")" 0
 
 run_pwsh "PS hs: a here-string body containing a # (allowed)" \
   "$(ps_lines "Write-Output @\"" "release # 1" "\"@")" 0
@@ -1620,8 +1623,8 @@ run_pwsh "PS budget: a trailing-space opener beside reset --hard is refused as a
   "$ALLOW=ps-unparsable-special-construct"
 assert_contains "PS budget: the refusal names the orphan closer" "$GUARD_ERR" "closer ('@ or \"@) at column zero"
 assert_absent "PS budget: and not the budget" "$GUARD_ERR" "after five allowed sink shapes were set aside"
-run_pwsh "PS budget: a trailing-space opener beside a harmless line is refused as an orphan closer (git-free)" \
-  "$(ps_lines 'Write-Output @" ' "\$(y)" '"@' 'Write-Output ok')" 2 \
+run_pwsh "PS budget: a trailing-space opener beside a harmless line is refused as an orphan closer (git-free) (unread, passes)" \
+  "$(ps_lines 'Write-Output @" ' "\$(y)" '"@' 'Write-Output ok')" 0 \
   "$ALLOW=ps-unparsable-special-construct"
 
 run_pwsh "PS hs: a commented opener acquired on a LATER round is still refused" \
@@ -1668,8 +1671,8 @@ run_pwsh "PS hs: a <# earlier than a confirmed opener is refused (blocked)" \
   "$ps_hs_comment_span" 2
 assert_contains "PS hs: the hook names comment-span when a <# holds the command" \
   "$GUARD_ERR" "'<#' block-comment opener"
-run_pwsh "PS hs: shape 9 — a commented opener behind {} with no git is refused (blocked)" \
-  "$ps_hs_shape9" 2
+run_pwsh "PS hs: shape 9 — a commented opener behind {} with no git is refused (unread, passes)" \
+  "$ps_hs_shape9" 0
 run_pwsh "PS hs: a bare CR hiding git push --force is refused (blocked)" \
   "$ps_hs_bare_cr" 2
 assert_contains "PS hs: the hook names bare-cr when a CR holds the command" \

@@ -155,6 +155,29 @@ source "$_HOOK_SELF/block-root-delete-target-operands.sh" || exit 70
 # shellcheck source=block-root-delete-target-win-cmd.sh
 source "$_HOOK_SELF/block-root-delete-target-win-cmd.sh" || exit 70
 
+rdt_judge_all() {
+  ((${#RDT_P_TEXT[@]})) || return 0
+  # shellcheck source=block-root-delete-target-resolve.sh
+  source "$_HOOK_SELF/block-root-delete-target-resolve.sh" || exit 70
+  # shellcheck source=block-root-delete-target-judge-tree.sh
+  source "$_HOOK_SELF/block-root-delete-target-judge-tree.sh" || exit 70
+  # shellcheck source=block-root-delete-target-judge.sh
+  source "$_HOOK_SELF/block-root-delete-target-judge.sh" || exit 70
+  rdt_judge_rc=0
+  (rdt_judge_pending) >&2 || rdt_judge_rc=$?
+  ((rdt_judge_rc == 2)) && exit 2
+  ((rdt_judge_rc == 0)) || rdt_block "judge-error"
+}
+
+# Deletes that were read before the unreadable part are still judged.
+# shellcheck disable=SC2329 # false-positive: guard::pass_unread calls it by name
+rdt_unread_check() {
+  rdt_judge_all
+  return 1
+}
+# shellcheck disable=SC2034 # false-positive: read by guard::pass_unread
+GUARD_UNREAD_CHECK=rdt_unread_check
+
 rdt_init_state
 rdt_init_lit
 rdt_init_ps_lit
@@ -191,18 +214,6 @@ else
   rdt_in_subst=0
   rdt_parse "$COMMAND"
 fi
-if ((${#RDT_P_TEXT[@]})); then
-  # shellcheck source=block-root-delete-target-resolve.sh
-  source "$_HOOK_SELF/block-root-delete-target-resolve.sh" || exit 70
-  # shellcheck source=block-root-delete-target-judge-tree.sh
-  source "$_HOOK_SELF/block-root-delete-target-judge-tree.sh" || exit 70
-  # shellcheck source=block-root-delete-target-judge.sh
-  source "$_HOOK_SELF/block-root-delete-target-judge.sh" || exit 70
-  rdt_judge_rc=0
-  (rdt_judge_pending) >&2 || rdt_judge_rc=$?
-  ((rdt_judge_rc == 2)) && exit 2
-  ((rdt_judge_rc == 0)) || rdt_block "judge-error"
-fi
-
+rdt_judge_all
 rdt_emit_tel "ok" ""
 exit 0

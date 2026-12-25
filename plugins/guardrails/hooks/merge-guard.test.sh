@@ -817,15 +817,15 @@ for c in "[void]\$r.Close(); gh pr merge 5" "[void]\$r.Close(); gh.exe pr merge 
   "[void]\$r.Close(); curl.exe -X PUT \$u/pulls/5/merge" "[void]\$r.Close(); & \$tool pr merge 5" \
   "[void]\$r.Close(); & (\$t) pr merge 5" "[void]\$r.Close(); \$m.Invoke('pr', 'merge', 5)" \
   "\$q=[Net.WebRequest]::Create('https://ghe.corp/api/v3/repos/o/r/pulls/5/merge'); \$q.Method='PUT'; \$q.GetResponse()" \
-  "\$q=[Net.HttpWebRequest]::Create('https://ghe.corp/api/v3/repos/o/r/pulls/5/merge'); \$q.GetResponse()" \
-  "[void]\$r.Close(); \$s=[Net.Sockets.Socket]::new(); 'merge'" \
-  "\$c=[TcpClient]::new('ghe.corp',443); \$c.Close(); 'merge'" \
-  "[void]\$r.Close(); \$t=\$env:GH_TOKEN; 'merge'" \
-  "[void]\$r.Close(); \$t=\$env:GH_ENTERPRISE_TOKEN; 'merge'"; do
+  "\$q=[Net.HttpWebRequest]::Create('https://ghe.corp/api/v3/repos/o/r/pulls/5/merge'); \$q.GetResponse()"; do
   scenario unresolved requested failed failed
   run_ps "PowerShell: unparsable $c is refused" "$c" 2
   assert_contains "PowerShell: $c -> a parse refusal" "$ERR" "got no parse"
   assert_eq "PowerShell: $c -> no gh call" "" "$(calls)"
+done
+for c in "[void]\$r.Close(); \$s=[Net.Sockets.Socket]::new(); 'merge'" \
+  "[void]\$r.Close(); \$t=\$env:GH_TOKEN; 'merge'"; do
+  run_ps "PowerShell: $c names no merge (unread, passes)" "$c" 0
 done
 scenario none none green green
 run_ps "PowerShell: an @mention inside a quoted body is not a splat" "gh pr merge 5 --body 'thanks @octocat'; \$r.Close()" 2

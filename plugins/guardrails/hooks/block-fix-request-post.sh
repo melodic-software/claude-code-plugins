@@ -150,6 +150,13 @@ if [[ "$_bfr_flat" != *"pr-fix lane"* && "$_bfr_flat" != *pr-fix%20lane* && "$_b
   [[ "$_bfr_lc" == *@* || "$_bfr_lc" == *-f* || "$_bfr_lc" == *--input* || "$_bfr_lc" == *'<'* || "$_bfr_lc" == *cat* ]] || exit 0
 fi
 
+# shellcheck disable=SC2329 # false-positive: guard::pass_unread calls it by name
+_bfr_unread_check() {
+  [[ "$_bfr_flat" == *"$_BFR_PHRASE"* ]] || _bfr_carries "$COMMAND"
+}
+# shellcheck disable=SC2034 # false-positive: read by guard::pass_unread
+GUARD_UNREAD_CHECK=_bfr_unread_check
+
 ghpost::collect "$COMMAND" "$_BFR_CWD" "$TOOL_NAME"
 if [[ -z "$GHPOST_POST" ]]; then
   emit_tel ok ""

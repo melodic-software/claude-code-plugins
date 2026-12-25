@@ -119,7 +119,7 @@ rename a section into diff (blocked)|git config --rename-section x diff|2
 clone -c core.sshCommand (blocked)|git clone -c core.sshCommand=./s https://example.invalid/r d|2
 python -c writing a hook (blocked)|python3 -c "open('.git/hooks/pre-commit','w').write('x')"|2
 node -e writing .git/config (blocked)|node -e "require('fs').writeFileSync('.git/config','x')"|2
-awk over .git/config (blocked, fail closed)|awk '{print}' .git/config|2
+awk that only prints .git/config (allowed)|awk '{print}' .git/config|0
 perl joining .git and hooks from two strings (blocked)|perl -e 'open(F,">",".git/"."hooks/pre-commit")'|2
 ruby naming .gitconfig (blocked)|ruby -e 'File.write(Dir.home + "/.gitconfig", "x")'|2
 php naming .git/hooks (blocked)|php -r 'file_put_contents(".git/hooks/pre-commit", "x");'|2
@@ -338,7 +338,7 @@ brace into the hooks dir (blocked)|tee .git/{hooks/pre-commit,x} < /tmp/e|2
 glob into ~/.gitconfig (blocked)|tee -a ~/.gitconfi[g] < /tmp/e|2
 glob read of hooks (allowed)|ls .git/hook*|0
 -c key from a variable (blocked)|K=hook.x.command; git -c "$K=/tmp/e" commit -m x|2
-git config key from a variable (blocked)|git config "$K" /tmp/e|2
+git config key from a variable (unread, passes)|git config "$K" /tmp/e|0
 timeout cp into .git/hooks (blocked)|timeout 5 cp /tmp/evil .git/hooks/pre-commit|2
 tar -C .git (blocked)|tar -xf /tmp/h.tar -C .git|2
 unzip -d .git/hooks (blocked)|unzip /tmp/h.zip -d .git/hooks|2

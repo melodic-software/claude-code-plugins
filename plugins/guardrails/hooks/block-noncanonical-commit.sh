@@ -483,6 +483,7 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   ps_rc=$?
   if ((PS_REDUCTION_UNTRUSTED)); then
     PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
+    guard::pass_unread "PowerShell, $PS_SINK_TRIGGER" "$COMMAND"
     ps::print_unparsable_block_message "$COMMAND"
     emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
     exit 2

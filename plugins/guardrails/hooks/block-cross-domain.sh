@@ -1095,6 +1095,18 @@ if [[ -n "$BCD_CWD_DOMAIN" ]] && ((BCD_FOREIGN_MARKER)); then
   done
 fi
 
+# The text of an unreadable command still shows which domains and identity settings it names.
+# shellcheck disable=SC2329 # false-positive: guard::pass_unread calls it by name
+bcd::unread_check() {
+  ((BCD_WRITES)) && bcd::text_redirs
+  ((${#BCD_WRITE_DENY[@]} || ${#BCD_IDENTITY_DENY[@]} || ${#BCD_AUTH_DENY[@]} || ${#BCD_CONFIG_DENY[@]} || ${#BCD_DENY[@]})) && return 0
+  ((BCD_UNREAD_FOREIGN || BCD_FOREIGN_MARKER))
+}
+BCD_UNREAD_FOREIGN=0
+[[ "$BCD_NAMED" == " " || "$BCD_NAMED" == " $BCD_CWD_DOMAIN " ]] || BCD_UNREAD_FOREIGN=1
+# shellcheck disable=SC2034 # false-positive: read by guard::pass_unread
+GUARD_UNREAD_CHECK=bcd::unread_check
+
 if [[ "$TOOL_NAME" == Bash ]]; then
   bcd::trace parse
   BCD_NAMED=" "

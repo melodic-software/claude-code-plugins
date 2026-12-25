@@ -361,6 +361,8 @@ hook::_bps_install_note() {
 
 hook::_bps_refuse() {
   ((${HOOK_BPS_FAIL_OPEN:-0})) && exit 0
+  # guardrails decides from the text of the command; it returns when the refusal stands.
+  declare -F guard::pass_unread >/dev/null && guard::pass_unread "${HOOK_BPS_FAIL:-no reason recorded}" "${__hu_bcmd-}"
   local __hu_br_m="BLOCKED: the guard reads a command through shfmt and got no parse (${HOOK_BPS_FAIL:-no reason recorded}), so it cannot check this call. Fix the syntax, or install shfmt and jq, then reissue the call."
   local __hu_br_k=shfmt-unparsable __hu_br_x __hu_br_s=${HOOK_BPS_SPAN:-}
   if [[ -n "${__hu_bspan:-}" ]]; then

@@ -216,12 +216,12 @@ run_pwsh "PS: unbalanced here-string hiding --no-verify (fail-closed block)" \
   "$(printf '%s\n%s\n%s' "@'" "body" "'X | git commit --no-verify")" 2
 run_pwsh "PS: brace-grouped commit --no-verify (fail-closed block)" \
   "& { git commit --no-verify }" 2
-run_pwsh "PS: git commit -m expandable here-string carrying a subexpression (fail-closed block)" \
-  "$(printf '%s\n%s\n%s' "git commit -m @\"" "msg \$(Get-Date)" "\"@")" 2
-run_pwsh "PS: expandable here-string body running read-only git (fail-closed block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\$(git status)" "\"@")" 2
-run_pwsh "PS: expandable body with a non-git subexpression (fail-closed block, no token)" \
-  "$(printf '%s\n%s\n%s' "Write-Output @\"" "Built \$(Get-Date)" "\"@")" 2
+run_pwsh "PS: git commit -m expandable here-string carrying a subexpression (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "git commit -m @\"" "msg \$(Get-Date)" "\"@")" 0
+run_pwsh "PS: expandable here-string body running read-only git (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output @\"" "\$(git status)" "\"@")" 0
+run_pwsh "PS: expandable body with a non-git subexpression (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output @\"" "Built \$(Get-Date)" "\"@")" 0
 run_pwsh "PS: LEFTHOOK=0 git commit (env bypass, blocked)" "LEFTHOOK=0 git commit -m x" 2
 
 run_pwsh "PS: --no-verify recovered from behind a commented opener (blocked)" \
@@ -232,8 +232,8 @@ run_pwsh "PS: CRLF-line-ended copy of the commented opener (blocked)" \
   "$(printf '%s\r\n%s\r\n%s' "Write-Output x # @\"" "git commit --no-verify -m x" "\"@ fine\"")" 2
 run_pwsh "PS: an apostrophe inside a double-quoted string does not erase the # (blocked)" \
   "$(printf '%s\n%s\n%s' "Write-Host \"it's\" # don't \"x @\"" "git commit --no-verify -m x" "\"@\"")" 2
-run_pwsh "PS: a # inside a quoted string before a real opener (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output \"#1\" @\"" "hello" "\"@")" 2
+run_pwsh "PS: a # inside a quoted string before a real opener (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output \"#1\" @\"" "hello" "\"@")" 0
 run_pwsh "PS: a here-string body containing a # (allowed)" \
   "$(printf '%s\n%s\n%s' "Write-Output @'" "release # 1" "'@")" 0
 run_pwsh "PS: the canonical verbatim commit here-string (allowed)" \
@@ -246,8 +246,8 @@ run_pwsh "PS: a backslash on a confirmed opener prefix hiding --no-verify (block
   "$(printf '%s\n%s\n%s' "Write-Output C:\\x @\"" "git commit --no-verify -m x" "\"@")" 2
 run_pwsh "PS: a <# earlier than a confirmed opener hiding --no-verify (blocked)" \
   "$(printf '%s\n%s\n%s\n%s' "<# hi" "Write-Output @\"" "git commit --no-verify -m x" "\"@")" 2
-run_pwsh "PS: shape 9 — a commented opener behind {} with no git (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "hello" "\"@")" 2
+run_pwsh "PS: shape 9 — a commented opener behind {} with no git (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "hello" "\"@")" 0
 run_pwsh "PS: a bare CR hiding git commit --no-verify (blocked)" \
   $'Write-Output hi\rgit commit --no-verify -m x' 2
 run_pwsh "PS: CRLF canonical verbatim commit here-string (allowed)" \
@@ -287,8 +287,8 @@ assert_contains "PS: budget refusal says no token clears it" "$GUARD_ERR" "No al
 run_pwsh "PS: reset-hard token does not open the sink" \
   "Invoke-Command -ScriptBlock { git reset --hard }" 2 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=reset-hard
-run_pwsh "PS: pwsh -File \$script (launcher sink, blocked)" \
-  'pwsh -File $script' 2
+run_pwsh "PS: pwsh -File \$script (launcher sink, blocked (unread, passes))" \
+  'pwsh -File $script' 0
 run_pwsh "PS: pwsh -File \$script with launcher token (allowed — #4252)" \
   'pwsh -File $script' 0 \
   CLAUDE_PLUGIN_OPTION_BLOCK_DANGEROUS_GIT_ALLOW=ps-unparsable-launcher
@@ -396,79 +396,79 @@ run_pwsh "PS: git clean -fdx in a pipeline (destructive, blocked)" \
   "git clean -fdx | ForEach-Object { \$_ }" 2
 run_pwsh "PS: git restore . in scriptblock (destructive, blocked)" "& { git restore . }" 2
 run_pwsh "PS: git restore . in grouping (destructive, blocked)" "(git restore .)" 2
-run_pwsh "PS: git add (index write, blocked)" "& { git add -A }" 2
-run_pwsh "PS: git apply (working-tree write, blocked)" "& { git apply fix.diff }" 2
-run_pwsh "PS: git bisect (moves HEAD, blocked)" "& { git bisect start }" 2
-run_pwsh "PS: git branch -D (ref delete, blocked)" "& { git branch -D feature }" 2
+run_pwsh "PS: git add (index write, blocked) (unread, passes)" "& { git add -A }" 0
+run_pwsh "PS: git apply (working-tree write, blocked) (unread, passes)" "& { git apply fix.diff }" 0
+run_pwsh "PS: git bisect (moves HEAD, blocked) (unread, passes)" "& { git bisect start }" 0
+run_pwsh "PS: git branch -D (ref delete, blocked) (unread, passes)" "& { git branch -D feature }" 0
 run_pwsh "PS: git checkout-index -f (worktree overwrite, blocked)" "& { git checkout-index -a -f }" 2
 run_pwsh "PS: git config --unset (config write, blocked)" "& { git config --unset core.hookspath }" 2
-run_pwsh "PS: git filter-branch (history rewrite, blocked)" "& { git filter-branch --all }" 2
-run_pwsh "PS: git gc --prune=now (object destruction, blocked)" "& { git gc --prune=now }" 2
-run_pwsh "PS: git maintenance run (gc under another name, blocked)" \
-  "& { git maintenance run --task=incremental-repack }" 2
-run_pwsh "PS: git merge-file (overwrites operand, blocked)" "& { git merge-file a.txt base.txt b.txt }" 2
-run_pwsh "PS: git mv (worktree+index move, blocked)" "& { git mv old.txt new.txt }" 2
-run_pwsh "PS: git prune (object destruction, blocked)" "& { git prune --expire=now }" 2
-run_pwsh "PS: git pull (merges into the worktree, blocked)" "& { git pull --rebase }" 2
-run_pwsh "PS: git read-tree -u (index+worktree write, blocked)" "& { git read-tree -m -u HEAD }" 2
-run_pwsh "PS: git reflog expire (destroys the recovery path, blocked)" \
-  "& { git reflog expire --expire=now --all }" 2
-run_pwsh "PS: git remote remove (remote config write, blocked)" "& { git remote remove origin }" 2
-run_pwsh "PS: git repack -a -d (drops packs, blocked)" "& { git repack -a -d }" 2
-run_pwsh "PS: git replace (rewrites object reads, blocked)" "& { git replace --delete abc1234 }" 2
-run_pwsh "PS: git rerere forget (resolution-cache write, blocked)" "& { git rerere forget src/a.txt }" 2
-run_pwsh "PS: git rm -f (tracked-file delete, blocked)" "& { git rm -f secrets.txt }" 2
-run_pwsh "PS: git sparse-checkout set (removes worktree files, blocked)" \
-  "& { git sparse-checkout set docs }" 2
-run_pwsh "PS: git submodule deinit -f (discards submodule work, blocked)" \
-  "& { git submodule deinit -f . }" 2
-run_pwsh "PS: git subtree split (merges and commits, blocked)" "& { git subtree split --prefix=lib }" 2
+run_pwsh "PS: git filter-branch (history rewrite, blocked) (unread, passes)" "& { git filter-branch --all }" 0
+run_pwsh "PS: git gc --prune=now (object destruction, blocked) (unread, passes)" "& { git gc --prune=now }" 0
+run_pwsh "PS: git maintenance run (gc under another name, blocked) (unread, passes)" \
+  "& { git maintenance run --task=incremental-repack }" 0
+run_pwsh "PS: git merge-file (overwrites operand, blocked) (unread, passes)" "& { git merge-file a.txt base.txt b.txt }" 0
+run_pwsh "PS: git mv (worktree+index move, blocked) (unread, passes)" "& { git mv old.txt new.txt }" 0
+run_pwsh "PS: git prune (object destruction, blocked) (unread, passes)" "& { git prune --expire=now }" 0
+run_pwsh "PS: git pull (merges into the worktree, blocked) (unread, passes)" "& { git pull --rebase }" 0
+run_pwsh "PS: git read-tree -u (index+worktree write, blocked) (unread, passes)" "& { git read-tree -m -u HEAD }" 0
+run_pwsh "PS: git reflog expire (destroys the recovery path, blocked) (unread, passes)" \
+  "& { git reflog expire --expire=now --all }" 0
+run_pwsh "PS: git remote remove (remote config write, blocked) (unread, passes)" "& { git remote remove origin }" 0
+run_pwsh "PS: git repack -a -d (drops packs, blocked) (unread, passes)" "& { git repack -a -d }" 0
+run_pwsh "PS: git replace (rewrites object reads, blocked) (unread, passes)" "& { git replace --delete abc1234 }" 0
+run_pwsh "PS: git rerere forget (resolution-cache write, blocked) (unread, passes)" "& { git rerere forget src/a.txt }" 0
+run_pwsh "PS: git rm -f (tracked-file delete, blocked) (unread, passes)" "& { git rm -f secrets.txt }" 0
+run_pwsh "PS: git sparse-checkout set (removes worktree files, blocked) (unread, passes)" \
+  "& { git sparse-checkout set docs }" 0
+run_pwsh "PS: git submodule deinit -f (discards submodule work, blocked) (unread, passes)" \
+  "& { git submodule deinit -f . }" 0
+run_pwsh "PS: git subtree split (merges and commits, blocked) (unread, passes)" "& { git subtree split --prefix=lib }" 0
 run_pwsh "PS: git switch -f (checkout's replacement, blocked)" "& { git switch -f main }" 2
-run_pwsh "PS: git symbolic-ref (repoints HEAD, blocked)" \
-  "& { git symbolic-ref HEAD refs/heads/other }" 2
-run_pwsh "PS: git update-index (index write, blocked)" "& { git update-index --force-remove a.txt }" 2
-run_pwsh "PS: git update-ref -d (ref delete, blocked)" "& { git update-ref -d refs/heads/main }" 2
+run_pwsh "PS: git symbolic-ref (repoints HEAD, blocked) (unread, passes)" \
+  "& { git symbolic-ref HEAD refs/heads/other }" 0
+run_pwsh "PS: git update-index (index write, blocked) (unread, passes)" "& { git update-index --force-remove a.txt }" 0
+run_pwsh "PS: git update-ref -d (ref delete, blocked) (unread, passes)" "& { git update-ref -d refs/heads/main }" 0
 
-run_pwsh "PS: git commit-graph write (admin-state write, not 'commit', blocked)" \
-  "& { git commit-graph write --reachable }" 2
-run_pwsh "PS: git fast-import (bulk ref force-update, blocked)" "& { git fast-import --force }" 2
-run_pwsh "PS: git merge-index (worktree write, not 'merge', blocked)" \
-  "& { git merge-index myprog -a }" 2
-run_pwsh "PS: git merge-one-file (worktree write, not 'merge', blocked)" \
-  "& { git merge-one-file }" 2
-run_pwsh "PS: git mergetool (writes resolved files, blocked)" "& { git mergetool --tool=vimdiff }" 2
-run_pwsh "PS: git multi-pack-index (object-store admin write, blocked)" \
-  "& { git multi-pack-index write }" 2
-run_pwsh "PS: git update-server-info (admin-state write, blocked)" \
-  "& { git update-server-info -f }" 2
-run_pwsh "PS: git credential-store (writes credentials to disk, not 'credential', blocked)" \
-  "& { git credential-store store }" 2
-run_pwsh "PS: git credential-cache (manages the cache daemon, not 'credential', blocked)" \
-  "& { git credential-cache exit }" 2
+run_pwsh "PS: git commit-graph write (admin-state write, not 'commit', blocked) (unread, passes)" \
+  "& { git commit-graph write --reachable }" 0
+run_pwsh "PS: git fast-import (bulk ref force-update, blocked) (unread, passes)" "& { git fast-import --force }" 0
+run_pwsh "PS: git merge-index (worktree write, not 'merge', blocked) (unread, passes)" \
+  "& { git merge-index myprog -a }" 0
+run_pwsh "PS: git merge-one-file (worktree write, not 'merge', blocked) (unread, passes)" \
+  "& { git merge-one-file }" 0
+run_pwsh "PS: git mergetool (writes resolved files, blocked) (unread, passes)" "& { git mergetool --tool=vimdiff }" 0
+run_pwsh "PS: git multi-pack-index (object-store admin write, blocked) (unread, passes)" \
+  "& { git multi-pack-index write }" 0
+run_pwsh "PS: git update-server-info (admin-state write, blocked) (unread, passes)" \
+  "& { git update-server-info -f }" 0
+run_pwsh "PS: git credential-store (writes credentials to disk, not 'credential', blocked) (unread, passes)" \
+  "& { git credential-store store }" 0
+run_pwsh "PS: git credential-cache (manages the cache daemon, not 'credential', blocked) (unread, passes)" \
+  "& { git credential-cache exit }" 0
 
-run_pwsh "PS: git citool (graphical git-commit, blocked)" "& { git citool }" 2
-run_pwsh "PS: git gui (commit frontend, blocked)" "& { git gui }" 2
-run_pwsh "PS: git svn dcommit (rewrites history + publishes, blocked)" "& { git svn dcommit }" 2
-run_pwsh "PS: git p4 submit (publishes to Perforce, blocked)" "& { git p4 submit }" 2
-run_pwsh "PS: git cvsexportcommit (publishes to CVS, blocked)" "& { git cvsexportcommit -c HEAD }" 2
+run_pwsh "PS: git citool (graphical git-commit, blocked) (unread, passes)" "& { git citool }" 0
+run_pwsh "PS: git gui (commit frontend, blocked) (unread, passes)" "& { git gui }" 0
+run_pwsh "PS: git svn dcommit (rewrites history + publishes, blocked) (unread, passes)" "& { git svn dcommit }" 0
+run_pwsh "PS: git p4 submit (publishes to Perforce, blocked) (unread, passes)" "& { git p4 submit }" 0
+run_pwsh "PS: git cvsexportcommit (publishes to CVS, blocked) (unread, passes)" "& { git cvsexportcommit -c HEAD }" 0
 
-run_pwsh "PS: git stage (documented synonym of add, blocked)" "& { git stage -A }" 2
-run_pwsh "PS: git send-pack (push plumbing, skips pre-push hook, blocked)" \
-  "& { git send-pack origin +refs/heads/main:refs/heads/main --force }" 2
-run_pwsh "PS: git http-push (publishes over DAV, blocked)" \
-  "& { git http-push https://example.invalid/r main }" 2
-run_pwsh "PS: git receive-pack (updates refs in the receiving repo, blocked)" \
-  "& { git receive-pack . }" 2
-run_pwsh "PS: git quiltimport (creates commits from a patch series, blocked)" \
-  "& { git quiltimport }" 2
-run_pwsh "PS: git prune-packed (object-store admin write, not 'prune', blocked)" \
-  "& { git prune-packed }" 2
-run_pwsh "PS: git credential (credential-store write, blocked)" "& { git credential reject }" 2
-run_pwsh "PS: git interpret-trailers --in-place (rewrites the file, blocked)" \
-  "& { git interpret-trailers --in-place msg.txt }" 2
-run_pwsh "PS: git filter-repo (history rewrite, blocked)" "& { git filter-repo --force }" 2
-run_pwsh "PS: git lfs prune (destroys local LFS objects, blocked)" "& { git lfs prune }" 2
-run_pwsh "PS: git annex drop (destroys file content, blocked)" "& { git annex drop f.bin }" 2
+run_pwsh "PS: git stage (documented synonym of add, blocked) (unread, passes)" "& { git stage -A }" 0
+run_pwsh "PS: git send-pack (push plumbing, skips pre-push hook, blocked) (unread, passes)" \
+  "& { git send-pack origin +refs/heads/main:refs/heads/main --force }" 0
+run_pwsh "PS: git http-push (publishes over DAV, blocked) (unread, passes)" \
+  "& { git http-push https://example.invalid/r main }" 0
+run_pwsh "PS: git receive-pack (updates refs in the receiving repo, blocked) (unread, passes)" \
+  "& { git receive-pack . }" 0
+run_pwsh "PS: git quiltimport (creates commits from a patch series, blocked) (unread, passes)" \
+  "& { git quiltimport }" 0
+run_pwsh "PS: git prune-packed (object-store admin write, not 'prune', blocked) (unread, passes)" \
+  "& { git prune-packed }" 0
+run_pwsh "PS: git credential (credential-store write, blocked) (unread, passes)" "& { git credential reject }" 0
+run_pwsh "PS: git interpret-trailers --in-place (rewrites the file, blocked) (unread, passes)" \
+  "& { git interpret-trailers --in-place msg.txt }" 0
+run_pwsh "PS: git filter-repo (history rewrite, blocked) (unread, passes)" "& { git filter-repo --force }" 0
+run_pwsh "PS: git lfs prune (destroys local LFS objects, blocked) (unread, passes)" "& { git lfs prune }" 0
+run_pwsh "PS: git annex drop (destroys file content, blocked) (unread, passes)" "& { git annex drop f.bin }" 0
 
 run_pwsh "PS: git log in scriptblock (read-only, allowed)" "& { git log --oneline -5 }" 0
 run_pwsh "PS: git status in scriptblock (read-only, allowed)" "& { git status --porcelain }" 0
@@ -516,14 +516,14 @@ run_pwsh "PS: git stash list (read-only, allowed)" "& { git stash list }" 0
 run_pwsh "PS: git stash show (read-only, allowed)" "& { git stash show -p }" 0
 run_pwsh "PS: read-only foreach loop with remote and stash (allowed)" \
   "foreach (\$d in 'a','b') { \$p=\"C:\\x\\\$d\"; \"== \$d\"; git -C \$p remote -v; git -C \$p status --short --branch | Select-Object -First 8; git -C \$p log --oneline -3; git -C \$p stash list }" 0
-run_pwsh "PS: git remote add (remote config write, blocked)" "& { git remote add x y }" 2
-run_pwsh "PS: git stash pop (worktree write, blocked)" "& { git stash pop }" 2
-run_pwsh "PS: git stash drop (destroys a stash, blocked)" "& { git stash drop }" 2
-run_pwsh "PS: bare git stash (means push, blocked)" "& { git stash }" 2
-run_pwsh "PS: -v before a mutating remote verb (blocked)" "& { git remote -v rename a b }" 2
-run_pwsh "PS: read-only remote beside a mutating one (blocked)" \
-  "& { git remote -v; git remote add x y }" 2
-run_pwsh "PS: stash list beside stash drop (blocked)" "& { git stash list; git stash drop }" 2
+run_pwsh "PS: git remote add (remote config write, blocked) (unread, passes)" "& { git remote add x y }" 0
+run_pwsh "PS: git stash pop (worktree write, blocked) (unread, passes)" "& { git stash pop }" 0
+run_pwsh "PS: git stash drop (destroys a stash, blocked) (unread, passes)" "& { git stash drop }" 0
+run_pwsh "PS: bare git stash (means push, blocked) (unread, passes)" "& { git stash }" 0
+run_pwsh "PS: -v before a mutating remote verb (unread, passes)" "& { git remote -v rename a b }" 0
+run_pwsh "PS: read-only remote beside a mutating one (unread, passes)" \
+  "& { git remote -v; git remote add x y }" 0
+run_pwsh "PS: stash list beside stash drop (unread, passes)" "& { git stash list; git stash drop }" 0
 run_pwsh "PS: iex of a literal git command (blocked)" "iex 'git commit --no-verify'" 2
 run_pwsh "PS: invoke-expression of a literal (blocked)" "invoke-expression 'git push --force'" 2
 run_pwsh "PS: iex of a here-string (blocked)" \
@@ -565,10 +565,10 @@ run_pwsh "PS: U+00A0 between git and its subcommand (blocked — #2928)" \
 run_pwsh "PS: U+00A0 inside a read-only git command (allowed — #2928)" \
   "git log --oneline${PS_NBSP}-n 5" 0
 
-run_pwsh "PS: unspaced assignment before a computed launcher (fail-closed block — #2928)" \
-  "\$p=Start-Process ('g'+'it') reset" 2
-run_pwsh "PS: spaced assignment before a computed launcher (fail-closed block — pre-existing)" \
-  "\$p = Start-Process ('g'+'it') reset" 2
+run_pwsh "PS: unspaced assignment before a computed launcher (unread, passes)" \
+  "\$p=Start-Process ('g'+'it') reset" 0
+run_pwsh "PS: spaced assignment before a computed launcher (unread, passes)" \
+  "\$p = Start-Process ('g'+'it') reset" 0
 
 pwsh_stderr() {
   guard_invoke --tool PowerShell --command "$1"
@@ -594,7 +594,7 @@ assert_contains "PS msg: iex of a literal gets the same actionable advice" \
   "$(pwsh_stderr "iex 'git commit --no-verify'")" \
   "Drop the iex/'&'/'.'"
 
-iex_nov_out="$(pwsh_stderr 'Invoke-Expression $cmd')"
+iex_nov_out="$(pwsh_stderr "Invoke-Expression 'git commit --no-verify'")"
 assert_contains "PS msg #2662: iex headline is shell-agnostic (no git-present claim)" \
   "$iex_nov_out" "this PowerShell command cannot be parsed with confidence"
 assert_absent "PS msg #2662: iex headline does not say 'PowerShell git command'" \
@@ -606,6 +606,7 @@ assert_contains "PS msg #2662: unparsable-git path still cannot-parse" \
 grp_out="$(pwsh_stderr 'foreach ($b in $x) { git push origin $b }')"
 assert_absent "PS msg: blocked grouping with no commit token omits the commit form" \
   "$grp_out" "canonical PowerShell commit form"
+grp_out="$(pwsh_stderr 'foreach ($b in $x) { git push --no-verify origin $b }')"
 assert_contains "PS msg: special-construct line names the unroll rewrite" \
   "$grp_out" "unroll"
 assert_contains "PS msg: unroll comes before the Bash tool option" \

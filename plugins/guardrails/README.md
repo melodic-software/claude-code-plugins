@@ -244,16 +244,18 @@ out of scope until such a signal exists.
   `git NAME` commits without the flag being judged; and a PowerShell comment
   holding an assignment (`# $env:LEFTHOOK=0`) beside a commit still blocks,
   because comments are not stripped.
-- **PowerShell that bash cannot parse.** `block-cross-domain` reads a
-  PowerShell command through the same bash parser, so when the command names
-  `gh`, `az`, a root or an identity marker and shfmt cannot read it as bash, the
-  guard refuses it (exit 2, `got no parse`). Three common idioms hit this:
-  `$env:GH_TOKEN = (gh auth token)`, `$env:GH_TOKEN=(Get-Content tok)` and
-  `$a = @('x'); az account show`. A command the guard cannot parse is refused,
-  not allowed unchecked. Run the command through the Bash tool instead, or write
-  it so it parses: assign the value first
-  (`$t = gh auth token; $env:GH_TOKEN = $t`) or drop the `@( )`
-  (`$a = 'x'; az account show`).
+- **A command that a guard cannot read passes, unless its text names a danger.**
+  When shfmt gives no parse, or PowerShell holds a construct the git guards cannot
+  tokenize, the guard checks the text. It refuses when the text names a guarded action
+  (`core/guarded-text.txt` lists them), a write to a git hooks folder, or a recursive
+  delete of anything but a plain path below the working directory: a variable, `~`,
+  `..`, an absolute path, or any path after a `cd`. Every other command passes, with one
+  notice to the model that names what was not read. The cost is that a command disguised
+  on purpose gets through. These stay refused: a call when shfmt itself is missing,
+  a command over a length limit, a payload that cannot be parsed, decoded text piped into a
+  shell, and unreadable text inside a program that names a delete command.
+  `block-cross-domain` refuses `$env:GH_TOKEN = (gh auth token)` this way; assign the
+  value first (`$t = gh auth token; $env:GH_TOKEN = $t`).
 - **Argv-grammar-faithful matching (and its residual).** `block-no-verify` and
   `block-dangerous-git` share one parser (in `hooks/hook-bash-parse.sh`, `hooks/hook-shell-words.sh`, and `hooks/hook-git-parse.sh`)
   that parses the command the way the shell builds argv, segmenting on
@@ -332,16 +334,16 @@ out of scope until such a signal exists.
   the dispatcher every guard that refuses it shares one deny reason, so the
   refusal is printed once per call; so are the jq-missing denial, a shared git
   alias refusal and the PowerShell unparsable-command message.
-- **Read-only git inside PowerShell grouping passes; anything else in it is
-  refused.** A PowerShell command carrying a construct the git guards cannot
+- **Read-only git inside PowerShell grouping passes without a notice; anything else in
+  it goes to the text check above.** A PowerShell command carrying a construct the git guards cannot
   tokenize (`{}` / `()`, a backtick, `--%`, a subexpression) goes to a
-  fail-closed sink. `block-dangerous-git` lets it through when every git
+  sink. `block-dangerous-git` lets it through when every git
   invocation is a built-in interrogator (`status`, `log`, `show`, `diff`,
   `rev-parse`, `ls-files`, `remote` alone or `remote -v`, `remote show`,
   `stash list`, and similar), optionally behind `-C <path>`, so
   `foreach ($d in 'a','b') { git -C $d status; git -C $d log --oneline -3 }`
   runs. A `-c` override, `--exec-path`, a computed or obscured subcommand, an
-  alias, `fetch`, `grep` or any mutating verb keeps the whole command blocked,
+  alias, `fetch`, `grep` or any mutating verb sends the whole command to the text check,
   as does an environment write the guard cannot prove has a plain literal
   target: `Set-Item`, `New-Item` or `Set-Content` with a path that is computed,
   held in a variable, splatted or piped in, an `Env:` provider path, a

@@ -148,8 +148,12 @@ hookspath_write_check() {
     return 0
   fi
   ((${#pos[@]} >= 2)) || return 0
-  [[ "${pos[0]}" == *[\$\`]* ]] && block "hook-config" \
-    "BLOCKED: git config ${pos[0]} names its key through an expansion this hook cannot read, so it may set a hook key. Spell the key out. $HOOK_INSTALL_FIX"
+  if [[ "${pos[0]}" == *[\$\`]* ]]; then
+    guard::text_names_danger "$COMMAND" && block "hook-config" \
+      "BLOCKED: git config ${pos[0]} names its key through an expansion this hook cannot read, and the command names a guarded action, so it may set a hook key. Spell the key out. $HOOK_INSTALL_FIX"
+    guard::unread_notice "a git config key named through an expansion"
+    return 0
+  fi
   if [[ "${pos[0],,}" != core.hookspath ]]; then
     hook_config_pair "${pos[0]}" "${pos[1]}" || return 0
     block "hook-config" \

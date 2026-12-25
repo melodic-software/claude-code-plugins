@@ -685,27 +685,27 @@ refuses_at() {
 GD="$_T_PLUGINS_ROOT/plugins/guardrails/hooks"
 {
   CLAUDE_PLUGIN_OPTION_BLOCK_CD_PREFIX_ENABLED=true refuses_at 'top-level parse in a guard' "$GD/block-cd-prefix.sh" Bash \
-    'cd /tmp; x[1]=2 echo hi' 'cd /tmp; x=2 echo hi'
+    'cd /tmp; x[1]=2 git push --force' 'cd /tmp; x=2 echo hi'
   refuses_at 'an sh -c operand re-parsed from a callback' "$GIT_GUARD" Bash \
-    "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"
+    "bash -c 'x[1]=2 git push --force'" "bash -c 'x=2 git status'"
   refuses_at "an sh -c operand re-parsed from block-no-verify's callback" "$GD/block-no-verify.sh" Bash \
-    "bash -c 'x[1]=2 git status'" "bash -c 'x=2 git status'"
+    "bash -c 'x[1]=2 git push --force'" "bash -c 'x=2 git status'"
   refuses_at "a git alias body re-parsed from block-no-verify's alias callback" "$GD/block-no-verify.sh" Bash \
-    "git -c 'alias.st=status \"' st" "git -c 'alias.st=status' st"
+    "git -c 'alias.st=push --force \"' st" "git -c 'alias.st=status' st"
   guard_blocks "an alias body re-parsed by block-no-verify runs commit --no-verify" "$GD/block-no-verify.sh" \
     "git -c 'alias.ci=commit --no-verify' ci -m x"
   refuses_at 'the PowerShell reduction parsed by a guard' "$GD/block-convention-violation.sh" PowerShell \
-    'x[1]=2 git status' 'x=2 git status'
+    'x[1]=2 git push --force' 'x=2 git status'
   refuses_at 'the shared library entry (github-post)' "$GD/block-github-post-content.sh" Bash \
-    'x[1]=2 gh pr comment 1 --body hi' 'x=2 gh pr comment 1 --body hi'
+    'x[1]=2 gh pr comment 1 --body hi; git push --force' 'x=2 gh pr comment 1 --body hi'
   refuses_at 'the dispatcher shared parse' "$GD/run-guards.sh" Bash \
-    'x[1]=2 git status' 'x=2 git status' block-dangerous-git.sh block-no-verify.sh block-cd-prefix.sh
+    'x[1]=2 git push --force' 'x=2 git status' block-dangerous-git.sh block-no-verify.sh block-cd-prefix.sh
   refuses_at 'a callback name passed to a library (worktree-path-lib)' \
     "$_T_PLUGINS_ROOT/plugins/source-control/hooks/worktree-add-containment-gate.sh" Bash \
     "bash -c 'x[1]=2 git worktree add $_T_TMP/x'" "bash -c 'x=2 git worktree add $_T_TMP/x'"
   printf '#!/usr/bin/env bash\nd() { if (($1)); then d $(($1 - 1)); else exit 0; fi; }\nd 100\n' >"$_T_TMP/deep0.sh"
   refuses_at 'the forked rest of the chain after a deep exit' "$GD/run-guards.sh" Bash \
-    'x[1]=2 git status' 'x=2 git status' "$_T_TMP/deep0.sh" block-dangerous-git.sh
+    'x[1]=2 git push --force' 'x=2 git status' "$_T_TMP/deep0.sh" block-dangerous-git.sh
   refuses_at 'repo-hygiene destructive-guard' \
     "$_T_PLUGINS_ROOT/plugins/repo-hygiene/skills/clean/scripts/destructive-guard.sh" Bash \
     'x[1]=2 echo hi' 'x=2 echo hi'

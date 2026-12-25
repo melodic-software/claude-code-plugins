@@ -1,0 +1,37 @@
+# Guarded actions, as they look in the text of a command that a guard cannot parse.
+# Each line: the option of the guard that owns the action, a space, and an extended regular expression
+# that bash and JavaScript read alike: no named character classes, no lookaround.
+# It is matched against one simple command: lower case, one space between words, a space at each end,
+# no quotes, and `/` for a backslash. Recursive deletes and writes to a git hooks folder need more than one word read, so they are in code.
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?push .*(--force|--mirror|--delete|--prune| -[a-z0-9]*[fd][a-z0-9]* | [+:][^ ])
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?reset (.* )?(--hard|--soft (.* )?[^ ]*(/|\$|@))
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?clean (.* )?(--force|-[a-z]*f[a-z]*) 
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?(checkout|switch) (.* )?(--force|--discard-changes|-[a-z]*f[a-z]*) 
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?(checkout|restore) (.* )?([^ ]*/)?([.]{1,2}/?|[*]|:/[^ ]*|:[(!^][^ ]*|--pathspec-from-file[^ ]*) 
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?checkout-index (.* )?(--force|-[a-z]*f[a-z]*) 
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?read-tree (.* )?--reset
+BLOCK_DANGEROUS_GIT [ /=:]git(.exe)? (.* )?(clone|fetch|pull) (.* )?[^ ]*ext::
+BLOCK_DANGEROUS_GIT [ /=](push .*--(force|mirror|delete)|push (.* )?-[a-z]*f |reset .*--hard)
+BLOCK_DANGEROUS_GIT [ /=]--(force|mirror) .*[ /:]git(.exe)? (.* )?push 
+BLOCK_NO_VERIFY (commit|push|merge) .*--no-verif
+BLOCK_NO_VERIFY [ /=:]git(.exe)? (.* )?commit (.* )?-[aepqsv]*n[a-z]* 
+BLOCK_NO_VERIFY core[.]hookspath
+BLOCK_NO_VERIFY [ /=:]hook[.][^ ]*[.](command|event|enabled)
+BLOCK_NO_VERIFY (lefthook|husky|pre_commit[a-z_]*|simple_git_hooks|skip_simple_git_hooks)[}]? ?= ?(0|false|no|off|\$)
+BLOCK_NO_VERIFY [ /=:](lefthook|husky|pre_commit[a-z_]*|simple_git_hooks|skip_simple_git_hooks) (0|false|no|off) 
+BLOCK_NO_VERIFY (lefthook_exclude|skip_plugin_git_hooks|git_config_(count|key|value|parameters|global|system)[a-z0-9_]*|git_template_dir)[}]? ?=
+BLOCK_NO_VERIFY [ /=:]git(.exe)? (.* )?config (.* )?(hook[.]|include(if)?[.]|alias[.]|init[.]templatedir|core[.](fsmonitor|sshcommand|editor|pager))
+BLOCK_CROSS_DOMAIN [ /=:]git(.exe)? (.* )?config (.* )?(user[.](email|name|signingkey|useconfigonly)|credential[.]|includeif[.]|gpg[.])[^ ]* [^ ]
+BLOCK_CROSS_DOMAIN (gh_token|gh_enterprise_token|gh_config_dir)[}]? ?=
+BLOCK_CROSS_DOMAIN [ /]gh(.exe)? auth (switch|login|logout) 
+MERGE_GUARD [ /=](pr|stack) (.* )?merge 
+MERGE_GUARD /pulls/[^ ]*/(merge|ccr/auto_merge)
+MERGE_GUARD (mergepullrequest|enablepullrequestautomerge|enqueuepullrequest|mergebranch|removelabelsfromlabelable|clearlabelsfromlabelable|deletelabel|updatelabel)
+MERGE_GUARD --remove-label
+MERGE_GUARD [ /]gh(.exe)? (.* )?label (.* )?(edit|delete) 
+MERGE_GUARD (-x ?|--method[ =]|--request[ =]|-method )(delete|put|patch).*/labels
+MERGE_GUARD /labels.*(-x ?|--method[ =]|--request[ =]|-method )(delete|put|patch)
+BLOCK_LANE_PR_DISABLE_AUTO (--disable-auto|disablepullrequestautomerge)
+BLOCK_PR_POLLER [ /]gh(.exe)? (.* )?run (.* )?watch 
+BLOCK_PR_POLLER [ /]gh(.exe)? (.* )?checks (.* )?--watch .*(--interval|-i)[ =]?([0-9]|\$) 
+BLOCK_FOREGROUND_WAIT [ /]tail .*(-[a-z]*f|--follow).*/dev/null

@@ -551,7 +551,7 @@ _bupm_gh_group() {
       ;;
   esac
   _bupm_gh_at '|edit|merge|delete|' "$@"
-  if [[ "$kind" == pr && -n "$BUPM_AT_VAR" ]]; then
+  if [[ "$kind" == pr && -n "$BUPM_AT_VAR" ]] && _bupm_names_merge; then
     BUPM_FORM=gh-pr-merge
     BUPM_UNRESOLVED="the gh pr flag $BUPM_AT_VAR before the subcommand is not literal"
     _bupm_note
@@ -580,7 +580,7 @@ _bupm_gh_group() {
         *) ;;
       esac
     done
-    if [[ "$kind" == pr ]] && ((hits == 0)) && ! _bupm_literal "$w"; then
+    if [[ "$kind" == pr ]] && ((hits == 0)) && ! _bupm_literal "$w" && _bupm_names_merge; then
       BUPM_FORM=gh-pr-merge
       BUPM_UNRESOLVED="the gh pr subcommand $w is not literal"
       _bupm_note
@@ -588,6 +588,13 @@ _bupm_gh_group() {
     fi
   done
   return "$rc"
+}
+
+# A gh pr subcommand that an expansion builds is refused only when the command holds the word merge.
+_bupm_names_merge() {
+  [[ "$_bupm_joined" == *merge* ]] && return 0
+  guard::unread_notice "a gh pr subcommand built by an expansion"
+  return 1
 }
 
 _bupm_command() {

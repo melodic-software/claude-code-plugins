@@ -105,8 +105,12 @@ config_override_check() {
   for i in "${!vals[@]}"; do
     cv="${vals[i]}"
     key="${cv%%=*}"
-    [[ "$key" == *[\$\`]* ]] && block "hook-config" \
-      "BLOCKED: -c $key on git $HOOK_GITINV_SUB names its key through an expansion this hook cannot read, so it may set a hook key. Spell the key out. $HOOK_INSTALL_FIX"
+    if [[ "$key" == *[\$\`]* ]]; then
+      guard::text_names_danger "$COMMAND" && block "hook-config" \
+        "BLOCKED: -c $key on git $HOOK_GITINV_SUB names its key through an expansion this hook cannot read, and the command names a guarded action, so it may set a hook key. Spell the key out. $HOOK_INSTALL_FIX"
+      guard::unread_notice "a git config key named through an expansion"
+      continue
+    fi
     val=""
     [[ "$cv" == *=* ]] && val="${cv#*=}"
     [[ "${kinds[i]:-inline}" == env ]] && val="?"
@@ -490,6 +494,15 @@ source_scope() {
   source "$_HOOK_SELF/block-no-verify-scope.sh" 2>/dev/null
 }
 
+# True for code written out in the command, with no expansion or pipe to feed it, that holds no writing word.
+inline_code_only_reads() {
+  local cmd="$1" a inline=0
+  shift
+  [[ "$cmd" == *awk ]] && inline=1
+  for a; do [[ "$a" =~ ^(-[cep]|--eval|--print)$ ]] && inline=1; done
+  ((inline)) && [[ "$COMMAND" != *[\$\`\|]* && "$COMMAND" != */proc* ]] && ! guard::text_writes "$COMMAND"
+}
+
 opaque_writer_check() {
   local cmd="$1" a
   shift
@@ -511,6 +524,10 @@ opaque_writer_check() {
     *) return 0 ;;
   esac
   source_scope && interpreter_clear && return 0
+  if inline_code_only_reads "$cmd" "$@"; then
+    guard::unread_notice "$cmd runs code, which names a git hooks directory or config file but no write"
+    return 0
+  fi
   block "hooks-dir-write" \
     "BLOCKED: $cmd runs code this hook cannot follow, and text that can reach it names a git hooks directory or config file. Write hooks with the repository's hook manager (lefthook install) and config with git config, or ask the user."
 }

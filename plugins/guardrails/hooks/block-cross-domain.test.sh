@@ -475,7 +475,8 @@ conf_no_parse 'PowerShell: $env:GH_TOKEN set from a subexpression, which bash ca
   '$env:GH_TOKEN = (gh auth token)'
 conf_no_parse 'PowerShell: $env:GH_TOKEN= set from a subexpression, which bash cannot parse' \
   '$env:GH_TOKEN=(Get-Content tok)'
-conf_no_parse 'PowerShell: an array before az, which bash cannot parse' "\$a = @('x'); az account show"
+conf 'PowerShell: an array before az (unread, passes)' allow "$A_CWD" "\$a = @('x'); az account show" \
+  "GH_CONFIG_DIR=$GH_A"
 conf 'PowerShell: $env:GH_TOKEN set from a variable assigned first, which bash parses' allow "$A_CWD" \
   '$t = gh auth token; $env:GH_TOKEN = $t' "GH_CONFIG_DIR=$GH_A"
 conf 'PowerShell: a plain value before az, which bash parses' allow "$A_CWD" "\$a = 'x'; az account show" \

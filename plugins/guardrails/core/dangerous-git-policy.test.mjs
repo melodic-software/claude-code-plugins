@@ -501,6 +501,35 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     );
     assert.equal(evalPs("git status\rgit push --force").ruleId, "powershell-unparsable-bare-cr");
   });
+
+  test("passes an unreadable command with a notice unless its text names a guarded action", () => {
+    const evalAs = (tool, command, extra = {}) =>
+      evaluateDangerousGitCommand({ command, cwd: "/tmp", tool, allow: "", ...extra });
+    for (const [tool, command] of [
+      ["Bash", "git add *(.)"],
+      ["Bash", "echo ("],
+      ["PowerShell", "if ($?) { git commit -m 'fix: a' }"],
+      ["PowerShell", "git log -5 | ForEach-Object { git show $_; git add $_ }"],
+    ]) {
+      const verdict = evalAs(tool, command);
+      assert.equal(verdict.decision, "allow", command);
+      assert.match(verdict.warnings.join("\n"), /could not read this command/, command);
+    }
+    for (const [tool, command] of [
+      ["Bash", "git push --force; ls (a|b)*"],
+      ["Bash", "git commit --no-verify -m x; ls (a|b)*"],
+      ["PowerShell", "if ($true) { git reset --hard }"],
+      ["PowerShell", "& 'C:git.exe' reset --hard"],
+    ]) {
+      assert.equal(evalAs(tool, command).decision, "deny", command);
+    }
+    const parseSegments = () => ({
+      ok: false,
+      error: "shfmt is not on PATH",
+      reason: "BLOCKED: shfmt is not on PATH",
+    });
+    assert.equal(evalAs("Bash", "git status", { parseSegments }).decision, "deny");
+  });
 });
 
 describe("real git repositories and standalone CLI", () => {

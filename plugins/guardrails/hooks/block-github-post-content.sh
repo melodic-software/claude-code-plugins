@@ -232,6 +232,24 @@ if ((${#COMMAND} > MAX_COMMAND_LEN)); then
   exit 0
 fi
 
+# In an unreadable command that posts, a secret, a machine path or a private term anywhere counts.
+# shellcheck disable=SC2329 # false-positive: guard::pass_unread calls it by name
+_bgpc_unread_check() {
+  local LC_ALL=C lc="${COMMAND,,}" rc=0
+  [[ "$lc" =~ (^|[^a-z0-9_-])(comment|create|edit|review|close|merge|api|curl|gh_[a-z]+_artifact_publish)([^a-z0-9_-]|$) ]] || return 1
+  if ((_bgpc_secrets)); then
+    secrets::any_match "$COMMAND" || rc=$?
+    ((rc == 1)) || return 0
+  fi
+  _bgpc_match_triage "$COMMAND" && return 0
+  _bgpc_match_blocked_term "$COMMAND" && return 0
+  ((_bgpc_paths)) || return 1
+  hpp::resolve_scan_root "${CLAUDE_PROJECT_DIR:-}"
+  [[ -n "$(hpp::scan_text "$COMMAND" "$SCAN_ROOT" "")" ]]
+}
+# shellcheck disable=SC2034 # false-positive: read by guard::pass_unread
+GUARD_UNREAD_CHECK=_bgpc_unread_check
+
 ghpost::collect "$COMMAND" "$_BGPC_CWD" "$TOOL_NAME"
 if [[ -z "$GHPOST_POST" ]]; then
   emit_tel ok "" ""

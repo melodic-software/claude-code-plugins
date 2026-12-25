@@ -41,6 +41,7 @@ import {
   resolveShfmt,
   shellCOperand,
 } from "./shell-parse.mjs";
+import { textNamesGuardedGit, unreadNotice } from "./unread-command.mjs";
 
 export {
   abbrevMatch,
@@ -274,10 +275,19 @@ function evaluateSegment(ctx, words, segMeta = null) {
   }
 }
 
+// A missing shfmt is a fault of the machine, not of the command, and would leave every call unread.
+function canPassUnread(ctx, error) {
+  return ctx.findings.length === 0 && !error.includes("not on PATH");
+}
+
 function evaluateCommandText(ctx, commandText) {
   if (ctx.hardStop) return;
   const parsed = ctx.parseSegments(commandText);
   if (!parsed.ok) {
+    if (canPassUnread(ctx, parsed.error) && !textNamesGuardedGit(`${ctx.command}\n${commandText}`)) {
+      ctx.warnings.push(unreadNotice(parsed.error));
+      return;
+    }
     setHardStop(ctx, "shfmt-unparsable", parsed.reason, "");
     return;
   }

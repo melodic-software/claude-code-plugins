@@ -3,6 +3,11 @@
 [[ -n "${_GUARDRAILS_ABORT_BOUNDARY_LOADED:-}" ]] && return 0
 readonly _GUARDRAILS_ABORT_BOUNDARY_LOADED=1
 
+_GUARD_LIB_DIR="${BASH_SOURCE[0]%/*}"
+[[ "$_GUARD_LIB_DIR" == "${BASH_SOURCE[0]}" ]] && _GUARD_LIB_DIR=.
+# shellcheck source=unread-command.sh
+source "$_GUARD_LIB_DIR/unread-command.sh"
+
 _GAB_NAME=""
 _GAB_EVENT=""
 _GAB_POSTURE="open"
@@ -92,6 +97,7 @@ guard::_ps_refuse() {
   elif [[ "$text" =~ $gh_re ]]; then
     advice=' Run gh posts and merges from the Bash tool with literal arguments.'
   fi
+  guard::pass_unread "$why" "${__hu_bcmd-}"
   guard::say_once ps-unparsable "BLOCKED: the guard reads PowerShell through a bash parser and got no parse ($why), so it cannot check this call. PowerShell construct: ${what#, }.$advice"
   exit 2
 }
@@ -168,6 +174,10 @@ guard::bad_switch_notice() {
 }
 
 guard::abort_boundary() {
+  # shellcheck disable=SC2034 # false-positive: read by guard::pass_unread
+  GUARD_UNREAD_CHECK=""
+  # shellcheck disable=SC2034 # false-positive: read by hook::refuse_flush
+  HOOK_REFUSE_PENDING=()
   _GAB_NAME="$1"
   _GAB_EVENT="$2"
   case "$3" in

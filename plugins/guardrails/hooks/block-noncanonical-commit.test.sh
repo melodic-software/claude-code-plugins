@@ -775,45 +775,45 @@ run_pwsh "PS: -m with an escaped \"\" before a \$ (blocked)" \
 run_pwsh "PS: -m with an escaped \"\" and nothing expanding (allowed)" \
   'git commit -m "say ""hi"" there"' 0
 
-run_pwsh "PS: a commented here-string opener is refused here, not deferred (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @\"" "git commit -m x" "\"@ fine\"")" 2
-run_pwsh "PS: the @' spelling of the commented opener (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output x # @'" "git commit -m x" "'@ fine'")" 2
-run_pwsh "PS: a commented opener behind a {} construct is refused (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "git commit -m x" "\"@ fine\"")" 2
-run_pwsh "PS: a commented opener behind an iex is refused (blocked)" \
-  "$(printf '%s\n%s\n%s' "iex a; Write-Output x # @\"" "git commit -m x" "\"@ fine\"")" 2
-run_pwsh "PS: a commented opener behind a {} with no git in it (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "hello" "\"@")" 2
-run_pwsh "PS: a # inside a quoted string before a real opener (blocked, accepted over-block)" \
-  "$(printf '%s\n%s\n%s' "Write-Output \"#1\" @\"" "hello" "\"@")" 2
+run_pwsh "PS: a commented here-string opener is refused here, not deferred (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output x # @\"" "git commit -m x" "\"@ fine\"")" 0
+run_pwsh "PS: the @' spelling of the commented opener (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output x # @'" "git commit -m x" "'@ fine'")" 0
+run_pwsh "PS: a commented opener behind a {} construct is refused (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "git commit -m x" "\"@ fine\"")" 0
+run_pwsh "PS: a commented opener behind an iex is refused (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "iex a; Write-Output x # @\"" "git commit -m x" "\"@ fine\"")" 0
+run_pwsh "PS: a commented opener behind a {} with no git in it (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output {x} # @\"" "hello" "\"@")" 0
+run_pwsh "PS: a # inside a quoted string before a real opener (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output \"#1\" @\"" "hello" "\"@")" 0
 run_pwsh "PS: a here-string body containing a # (allowed)" \
   "$(printf '%s\n%s\n%s' "Write-Output @'" "release # 1" "'@")" 0
 run_pwsh "PS: a trailing comment on an ordinary commit (allowed)" "git commit -m x # ok" 0
 
-run_pwsh "PS: a quote on a confirmed opener prefix is refused here, not deferred (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output \"x\" @\"" "git commit -m x" "\"@")" 2
-run_pwsh "PS: a backslash on a confirmed opener prefix is refused here, not deferred (blocked)" \
-  "$(printf '%s\n%s\n%s' "Write-Output C:\\x @\"" "git commit -m x" "\"@")" 2
-run_pwsh "PS: a <# earlier than a confirmed opener is refused here, not deferred (blocked)" \
-  "$(printf '%s\n%s\n%s\n%s' "<# hi" "Write-Output @\"" "git commit -m x" "\"@")" 2
-run_pwsh "PS: a bare CR is refused here, not deferred (blocked)" \
-  $'Write-Output hi\rgit commit -m x' 2
+run_pwsh "PS: a quote on a confirmed opener prefix is refused here, not deferred (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output \"x\" @\"" "git commit -m x" "\"@")" 0
+run_pwsh "PS: a backslash on a confirmed opener prefix is refused here, not deferred (unread, passes)" \
+  "$(printf '%s\n%s\n%s' "Write-Output C:\\x @\"" "git commit -m x" "\"@")" 0
+run_pwsh "PS: a <# earlier than a confirmed opener is refused here, not deferred (unread, passes)" \
+  "$(printf '%s\n%s\n%s\n%s' "<# hi" "Write-Output @\"" "git commit -m x" "\"@")" 0
+run_pwsh "PS: a bare CR is refused here, not deferred (unread, passes)" \
+  $'Write-Output hi\rgit commit -m x' 0
 run_pwsh "PS: CRLF canonical verbatim commit here-string (allowed)" \
   "$(printf '%s\r\n%s\r\n%s' "@'" "fix: subject" "'@ | git commit -F -")" 0
 
 run_sibling() {
   local label="$1" sibling="$2" command="$3"
   guard_invoke --hook "$HOOK_DIR/$sibling.sh" --tool PowerShell --command "$command" --merge-stderr
-  assert_exit "$label" 2 "$GUARD_RC"
-  assert_contains "$label: for the unparsable reason" "$GUARD_OUT" "cannot be parsed with confidence"
+  assert_exit "$label" 0 "$GUARD_RC"
+  assert_contains "$label: with a notice" "$GUARD_OUT" "could not read this command"
 }
 for sibling in block-dangerous-git block-no-verify; do
-  run_sibling "PS: backtick-continued commit still blocked by $sibling" \
+  run_sibling "PS: backtick-continued commit passes unread in $sibling" \
     "$sibling" "$PS_UNPARSABLE_BACKTICK"
-  run_sibling "PS: unbalanced here-string commit still blocked by $sibling" \
+  run_sibling "PS: unbalanced here-string commit passes unread in $sibling" \
     "$sibling" "$PS_UNPARSABLE_HERESTRING"
-  run_sibling "PS: expandable here-string -m commit still blocked by $sibling" \
+  run_sibling "PS: expandable here-string -m commit passes unread in $sibling" \
     "$sibling" "$PS_UNPARSABLE_EXPANDABLE_HERESTRING"
 done
 

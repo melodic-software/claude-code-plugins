@@ -11,6 +11,7 @@ import {
   LAUNCHER_PATTERN,
   walkQuotedSpans,
 } from "./ps-env-check.mjs";
+import { textNamesGuardedGit, unreadNotice } from "./unread-command.mjs";
 
 const PS_HERESTRING_PLACEHOLDER = "__GUARDRAILS_PS_HERESTRING__";
 const TOKEN_SEPARATING_SPACES_RE =
@@ -468,13 +469,18 @@ export function preprocessPowerShellCommand(ctx) {
   let attempts = 0;
   let res = classifyPowerShellGitCommand(command, { rawPayload: ctx.rawPayload });
   while (res.status === "block") {
-    if (res.untrusted) {
-      return denyUnparsable(res.untrustedReason || "herestring-comment-char", res.herestringQuote);
-    }
-    if (attempts > 4) return denyPowerShell("budget-exhausted", PS_SINK_BUDGET_MESSAGE);
-    const trigger = res.trigger || "unknown";
-    if (!ctx.allowSet.has(`ps-unparsable-${trigger}`)) {
-      return denyUnparsable(trigger, res.herestringQuote);
+    const trigger = res.untrusted
+      ? res.untrustedReason || "herestring-comment-char"
+      : res.trigger || "unknown";
+    const granted = !res.untrusted && ctx.allowSet.has(`ps-unparsable-${trigger}`);
+    if (!granted || attempts > 4) {
+      if (!textNamesGuardedGit(ctx.command)) {
+        ctx.warnings.push(unreadNotice(`PowerShell, ${trigger}`));
+        return { action: "allow", command: "" };
+      }
+      return granted || (!res.untrusted && attempts > 4)
+        ? denyPowerShell("budget-exhausted", PS_SINK_BUDGET_MESSAGE)
+        : denyUnparsable(trigger, res.herestringQuote);
     }
     command = blankPowerShellSinkOpaqueRegions(command, trigger);
     if (!command.trim()) return { action: "allow", command: "" };

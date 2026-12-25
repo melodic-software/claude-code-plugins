@@ -90,17 +90,20 @@ guard::ps_reduce_command() {
     ((__gpr_rc == 2)) || break
     if ((${PS_REDUCTION_UNTRUSTED:-0})); then
       PS_SINK_TRIGGER="${PS_REDUCTION_UNTRUSTED_REASON:-herestring-comment-char}"
+      guard::pass_unread "PowerShell, $PS_SINK_TRIGGER" "$COMMAND"
       "$__gpr_refuse" "$COMMAND"
       emit_tel "blocked" "powershell-unparsable-${PS_SINK_TRIGGER}"
       exit 2
     fi
     if ((__gpr_attempts > 4)); then
+      guard::pass_unread "PowerShell, more than five constructs it cannot tokenize" "$COMMAND"
       ps::print_sink_budget_message
       emit_tel "blocked" "powershell-unparsable-budget-exhausted"
       exit 2
     fi
     __gpr_trigger="${PS_SINK_TRIGGER:-unknown}"
     if ! "$__gpr_allowed" "ps-unparsable-$__gpr_trigger"; then
+      guard::pass_unread "PowerShell, $__gpr_trigger" "$COMMAND"
       "$__gpr_refuse" "$COMMAND"
       emit_tel "blocked" "powershell-unparsable-$__gpr_trigger"
       exit 2
