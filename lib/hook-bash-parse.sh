@@ -205,6 +205,7 @@ hook::_bps_zsh_to() {
     hook::_c_locale hook::_bps_zsh_edit_to __hu_zt_as "$2" "$HOOK_BPS_TEXT_EDITS"
   fi
   case "$__hu_zt_mode" in
+    bash) __hu_zt_mode=zsh-split ;;
     decimals) __hu_zt_mode=bash ;;
     *) ;;
   esac
@@ -775,9 +776,16 @@ hook::bash_parse_segments_shfmt() {
     __hu_bcmd=$HOOK_BPS_ZSH_AS
   else
     hook::_bps_shfmt_to __hu_bout "$__hu_bcmd" "$__hu_bmode" || hook::_bps_give_up || return 1
-    if [[ -n "$HOOK_BPS_TEXT_AS" ]] ||
-      { [[ "$__hu_bmode" != bash && "$__hu_bcmd" =~ $HOOK_BPS_BARE_RE ]] && hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0" "$__hu_bmode"; }; then
+    if [[ -n "$HOOK_BPS_TEXT_AS" ]]; then
       hook::_bps_read_as
+    elif [[ "$__hu_bmode" != bash && "$__hu_bcmd" =~ $HOOK_BPS_BARE_RE ]]; then
+      if hook::_bps_zsh_to __hu_bout "$__hu_bcmd" "$__hu_bt0" "$__hu_bs0" "$__hu_bmode"; then
+        hook::_bps_read_as
+      else
+        [[ -n "$HOOK_BPS_FAIL" ]] || HOOK_BPS_FAIL="a zsh expansion the guards do not read"
+        [[ -z "$HOOK_BPS_ZSH_WHY" ]] || hook::_bps_zsh_why
+        hook::_bps_give_up || return 1
+      fi
     fi
   fi
   eval "__hu_bt=($__hu_bout)"
@@ -848,12 +856,7 @@ hook::bash_parse_segments_shfmt() {
     __hu_c=$__hu_bcb
     [[ "${__hu_btexts[__hu_s]}" != trap ]] || __hu_c=hook::_bps_trap_segment
     if ! hook::bash_parse_segments_shfmt "${__hu_btexts[__hu_s + 1]}" "$__hu_c" 1 "the text of a trap, an alias or eval" "$__hu_bmode"; then
-      case "$HOOK_BPS_FAIL" in
-        *'a word that zsh'* | *'more than '* | *'it parses as zsh'* | *'ran past '* | *'ended on signal'*)
-          hook::_bps_give_up || return 1
-          ;;
-        *) ;;
-      esac
+      hook::_bps_give_up || return 1
     fi
   done
   HOOK_HEREDOC_BODIES=(${__hu_hb[@]+"${__hu_hb[@]}"})

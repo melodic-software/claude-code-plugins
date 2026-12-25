@@ -326,6 +326,10 @@ hook::git_alias_expansion() {
 
 hook::git_program_is_another() {
   local v
+  [[ -z "${HOOK_BPS_SPAN:-}" && -z "${__hu_bspan:-}" ]] || return 1
+  if [[ -n "${__hu_bcmd:-}" && "$__hu_bcmd" != "${COMMAND-}" ]]; then
+    [[ -n "${HOOK_BPS_ZSH_AS:-}" && "${COMMAND-}" == "${HOOK_BPS_ZSH_FOR:-}" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_AS" ]] || return 1
+  fi
   declare -F hook::bash_binding >/dev/null && hook::bash_binding "$1" "${COMMAND-}" || return 1
   # shellcheck disable=SC2154 # false-positive: set by hook::bash_binding
   ((${#HOOK_BIND_VALUES[@]} > 0)) || return 1

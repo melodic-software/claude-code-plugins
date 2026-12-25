@@ -241,6 +241,15 @@ x='log --oneline'; eval 'x="push --force"'; git ${=x}
 trap 'rm -rf $HOME' EXIT; ls *(N)
 trap 'rm -rf "$HOME"/*' EXIT; ls *(N)
 for p in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39 40 41 42 43 44 45 46 47 48 49 50 51 52 53 54 55 56 57 58 59 60 61 62 63 64 'push --force'; do git ${=p}; done
+ls *?(e:'git push --force':)
+ls ?(+myfn)
+ls *(e:'git push --force':) # emulate
+read x; x+=' origin'; git push ${=x}
+for f in --all --force; do x='push '; x+=$f; git ${=x}; done
+typeset -l x='PUSH --FORCE'; git ${=x}
+typeset -l x; x='PUSH --FORCE'; git ${=x}
+x='push:--force'; IFS=:; if false; then IFS=' '; fi; git ${=x}
+a() { git "$@"; }; b() { a "$@"; }; c() { b "$@"; }; d() { c "$@"; }; e() { d "$@"; }; e push --force
 CASES
 
 expect bash 2 <<'CASES'
@@ -268,6 +277,10 @@ t=git; $t -c core.hooksPath=x commit -m y
 for t in git; do $t -c "$k" status; done
 $t -c "$k" commit
 x='push --force'; git $x; echo $((3/2.0))
+for f in --all --force; do x='push '; x+=$f; git $x; done
+eval 'ls @(a|b); git push --force'
+t=typos; $t x; bash -c 't=$(echo git); $t -c alias.p="push -f" p'
+a() { git "$@"; }; b() { a "$@"; }; c() { b "$@"; }; d() { c "$@"; }; e() { d "$@"; }; e push --force
 CASES
 
 report

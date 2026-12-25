@@ -152,7 +152,7 @@ guard_parse() {
     return 0
   fi
   GUARD_DEPTH=$((GUARD_DEPTH + 1))
-  local -a _gp_prev=() _gp_prev_hs=() _gp_raw_prev=() _gp_raw_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
+  local -a _gp_prev_lines=() _gp_prev_hs=() _gp_raw_prev_lines=() _gp_raw_prev_hs=() _gp_feeds=() _gp_subs=() _gp_bodies=()
   local _gp_prev_hd=0 _gp_raw_prev_hd=0 _gp_hd_feed=0 _gp_s _gp_e _gp_start _gp_end
   hook::bash_parse_segments "$1" argv_segment
   local _gp_text=$1
@@ -400,11 +400,11 @@ stdin_script_reader() {
 
 argv_segment() {
   ((ARGV_HIT)) && return 0
-  local -a w=("$@") prev=() prev_hs=()
+  local -a w=("$@") prev_lines=() prev_hs=()
   local -a ops=(${HOOK_SEG_REDIR_OP[@]+"${HOOK_SEG_REDIR_OP[@]}"})
   local -a targets=(${HOOK_SEG_REDIR_TARGET[@]+"${HOOK_SEG_REDIR_TARGET[@]}"})
   local -a hs=()
-  local n=$# hd=0 prev_hd=0 i j name line dec
+  local n=$# hd=0 prev_hd=0 i j name line dec cur_line=""
   for ((j = 0; j < ${#ops[@]}; j++)); do
     case "${ops[j]}" in
       '<<' | '<<-') hd=1 ;;
@@ -412,19 +412,24 @@ argv_segment() {
       *) ;;
     esac
   done
+  for ((j = 1; j < n; j++)); do
+    hook::ansi_c_decode_to dec "${w[j]}"
+    cur_line+="$dec "
+  done
   if ((${HOOK_SEG_EXTRA:-0})); then
-    prev=(${_gp_raw_prev[@]+"${_gp_raw_prev[@]}"})
+    prev_lines=(${_gp_raw_prev_lines[@]+"${_gp_raw_prev_lines[@]}"})
     prev_hs=(${_gp_raw_prev_hs[@]+"${_gp_raw_prev_hs[@]}"})
     prev_hd=$_gp_raw_prev_hd
-    _gp_prev=("$@")
+    [[ -z "$cur_line" ]] || _gp_prev_lines+=("$cur_line")
   else
-    prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
+    prev_lines=(${_gp_prev_lines[@]+"${_gp_prev_lines[@]}"})
     prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
     prev_hd=$_gp_prev_hd
-    _gp_raw_prev=(${_gp_prev[@]+"${_gp_prev[@]}"})
+    _gp_raw_prev_lines=(${_gp_prev_lines[@]+"${_gp_prev_lines[@]}"})
     _gp_raw_prev_hs=(${_gp_prev_hs[@]+"${_gp_prev_hs[@]}"})
     _gp_raw_prev_hd=$_gp_prev_hd
-    _gp_prev=("$@")
+    _gp_prev_lines=()
+    [[ -z "$cur_line" ]] || _gp_prev_lines+=("$cur_line")
     _gp_prev_hs=(${hs[@]+"${hs[@]}"})
     _gp_prev_hd=$hd
   fi
@@ -460,12 +465,10 @@ argv_segment() {
   for line in ${hs[@]+"${hs[@]}"} ${prev_hs[@]+"${prev_hs[@]}"}; do
     guard_parse "$line"
   done
-  line=""
-  for ((j = 1; j < ${#prev[@]}; j++)); do
-    hook::ansi_c_decode_to dec "${prev[j]}"
-    line+="$dec "
+  for line in ${prev_lines[@]+"${prev_lines[@]}"}; do
+    guard_parse "$line"
+    ((ARGV_HIT)) && return 0
   done
-  [[ -z "$line" ]] || guard_parse "$line"
   return 0
 }
 

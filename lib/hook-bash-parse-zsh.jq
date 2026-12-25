@@ -1,6 +1,5 @@
 def isword: .Parts != null and .Type != "DblQuoted";
 def letters: "(?:[/.@=*%FNDTMUGstrwxRWXAIES^-]|[oO][nLlamcdN]|[amc][Mwhms]?[+-]?[0-9]+|[Llh]?[kmgtp]?[+-]?[0-9]+|\\[-?[0-9]+(?:,-?[0-9]+)?\\]|,)";
-def runs_code: test("^\\(" + letters + "*(?:[oO]?e[^A-Za-z0-9)]|[oO]?\\+|P[^A-Za-z0-9)])");
 def group: .Type == "Lit" and (.Value | startswith("(") and endswith(")"));
 def trailing_group: (.Parts | length) > 1 and (.Parts[-1] | group);
 def last_group: trailing_group and (.Parts[-1].Value | contains("|") | not);
@@ -22,8 +21,8 @@ def program: .Cmd.Args[0]? // {};
 def last_stage: if .Cmd.Type == "BinaryCmd" and (.Cmd.Op | IN("|", "|&")) then .Cmd.Y else . end;
 def output: .Redirs // [] | any(.[]; (.N.Value? // "1") == "1" and (.Op | startswith(">") or startswith("&>")));
 def bash_group($i): $i > 0 and (.Parts[$i] | group) and (.Parts[$i - 1] | .Type == "Lit" and (.Value | test(if $mode == "bash" then "[?*+@!]$" else "[?+@!]$" end))) and (unread_part($i - 1) | not);
-def hidden_code: trailing_group and (qualified | not) and (bash_group((.Parts | length) - 1) | not)
-  and (((.Parts[-1] | alternatives) == null) or (.Parts[-1].Value | contains("|") | not));
+def hidden_code: trailing_group and (qualified | not)
+  and (((.Parts[-1] | alternatives) == null) or ((.Parts[-1].Value | contains("|") | not) and (bash_group((.Parts | length) - 1) | not)));
 def problems:
   (if .Type == "ParamExp" and .Flags and (flags_valid | not) then "the parameter flags (\(.Flags.Value)), which the guards do not read" else empty end),
   (if .Type == "ParamExp" and (flags | test("[eP%]")) then "the parameter flags (\(.Flags.Value)), which evaluate the value" else empty end),
@@ -162,18 +161,18 @@ def param($st; $quoted):
      elif .Exp and (.Exp.Op | IN(":-", ":?")) and ($st.env[$r.n] == null or any($st.env[$r.n][]; (.f | length) == 0 or any(.f[]; as_text == ""))) then null
      else $st.env[$r.n] end) as $values
   | ($p.Param.Value == "*" or $sub == "[*]" or ($p.Param.Value != "@" and $sub != "[@]")) as $joins
-  | if $values == null then null else [$values[] |
+  | if $values == null then null else [$values[] | $st.ifs[] as $ifs |
       .a as $list | (if $r.i then [.f[$r.i - 1] // empty]
        elif $r.all or ($sub | IN("[@]", "[*]")) or (.a and zsh and ($sub | startswith("[") | not)) then .f | if $quoted and $joins then steps([{j: " "}]; "") else . end
        elif $sub | test("^\\[-?[0-9]+\\]$") then ($sub[1:-1] | tonumber) as $i | if .a then [.f[if zsh and $i > 0 then $i - 1 else $i end] // empty] elif zsh then null else .f end
        elif $sub | startswith("[") then null
        elif .a then .f[:1]
        else .f end)
-      | if . == null then null else steps($steps; $st.ifs)
+      | if . == null then null else steps($steps; $ifs)
           | if . == null then [{p: [$p | span], open: true}]
             elif any($steps[]; .m or .j != null) then map(.new = true) else . end
           | if $list then map(.listed = true) else . end
-          | if $quoted or ($mode == "zsh") then . else [.[] | cut($st.ifs) | .[]] end end] end
+          | if $quoted or ($mode == "zsh") then . else [.[] | cut($ifs) | .[]] end end] end
   | if . == null or any(.[]; . == null) then [[{p: [$p | span]} + (if any($k[]?; .s != null) or (zsh and ($sub | startswith("[")) and any($st.env[$r.n][]?; .a)) then {open: true} else {} end) + (if $sub | startswith(":") then {new: true} else {} end)]] else . end;
 def feed($pieces; $st; $quoted): reduce $pieces[] as $p (.;
   (if $p.Type == "Lit" then [[known($p.Value | if $quoted then dq_text else lit_text end)]]
@@ -194,8 +193,8 @@ def regex_of_ifs: if . == "" then "(?!)" else "[" + ([scan("(?s).") | if test("[
 def product($l): reduce $l[] as $a ([[]]; [.[] as $h | $a[] as $t | $h + [$t]] | .[:65]);
 def assigned($x): . as $st | $x.Name.Value as $n
   | (if $x.Array then (product([$x.Array.Elems[]? | .Value // {} | readings($st; false)]) | if length > 64 then null else map({a: true, f: (add // [])}) end) else ($x.Value // {}) | scalar($st) end) as $v
-  | if $n == "IFS" then .ifs = ((if $v then $v[0].f[0] else null end) | as_text // " \t\n" | regex_of_ifs)
-    elif $v == null then set($n; null)
+  | if $n == "IFS" then .ifs = (if $v == null or ($v | length) == 0 then ["[ \t\n]+"] else ([$v[].f[0] | as_text // " \t\n" | regex_of_ifs] | unique) end)
+    elif $v == null or .attrs[$n] then set($n; null)
     elif $x.Index then
       ($x.Index | onelit // "" | if test("^[0-9]+$") then tonumber else null end) as $raw_idx
       | (if $raw_idx == null then null elif zsh then $raw_idx - 1 else $raw_idx end) as $idx
@@ -203,8 +202,10 @@ def assigned($x): . as $st | $x.Name.Value as $n
           .env[$n] = ((.env[$n] // [{a: true, f: []}])
             | map(.a = true | if $x.Append then .f[$idx] = ((.f[$idx] // known("")) | glue($v[0].f[0])) else .f[$idx] = $v[0].f[0] end))
         else set($n; null) end
-    elif $x.Append then set($n; [(.env[$n] // [{a: ($x.Array != null), f: []}])[] as $o | $v[]
-      | if .a or $o.a then {a: true, f: ($o.f + .f)} else {f: [($o.f[0] // known("")) | glue($v[0].f[0])]} end] | few)
+    elif $x.Append then
+      if .env[$n] == null then set($n; null)
+      else set($n; [.env[$n][] as $o | $v[] as $nv
+        | if $nv.a or $o.a then {a: true, f: ($o.f + $nv.f)} else {f: [($o.f[0] // known("")) | glue($nv.f[0])]} end] | few) end
     else set(if $n == "argv" then "@" else $n end; $v) end;
 def reads_only: IN("echo", "print", "printf", "ls", "cat", "head", "tail", "wc", "grep", "stat", "basename", "dirname", "test", "[", ":", "true", "cd", "mkdir", "sleep");
 def launcher: IN("env", "command", "builtin", "exec", "sudo", "doas", "nohup", "setsid", "time", "timeout", "gtimeout", "nice", "ionice", "stdbuf", "xargs", "gxargs", "!");
@@ -261,8 +262,9 @@ def statement($s):
 def statements($l): reduce $l[]? as $x (.; statement($x));
 def apart(f): .env as $e | .ifs as $i | f | .env = $e | .ifs = $i;
 def inside($x): reduce ([$x | nested][]) as $c (.; apart(statements($c.Stmts)));
-def called($name; $args): .fn[$name] as $f | .used[$name] = true
-  | if .deep > 3 then . else .deep += 1 | .env["@"] as $old | .locals as $old_locals | .env["@"] = [{a: true, f: $args}] | .locals = {} | statement($f) | reduce (.locals | to_entries[]) as $e (.; if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end) | .locals = $old_locals | set("@"; $old) | .deep -= 1 end;
+def called($s; $name; $args): .fn[$name] as $f
+  | if .deep > 3 then shown($s; ["U", "nested function calls past the depth limit"])
+    else .used[$name] = true | .deep += 1 | .env["@"] as $old | .locals as $old_locals | .env["@"] = [{a: true, f: $args}] | .locals = {} | statement($f) | reduce (.locals | to_entries[]) as $e (.; (if $e.value.had then .env[$e.key] = $e.value.val else .env |= del(.[$e.key]) end) | (if $e.value.had_attr then .attrs[$e.key] = true else .attrs |= del(.[$e.key]) end)) | .locals = $old_locals | set("@"; $old) | .deep -= 1 end;
 def call($s; $c):
   inside([$c.Args, $c.Assigns]) | . as $st
   | ($c.Args // [] | if zsh then without_modifiers else . end) as $a
@@ -293,7 +295,7 @@ def call($s; $c):
           | (if ($t[$at] // "") | IN("eval", "source", ".") then .env = {} else . end)
           | if $t[$at] == "trap" and ($t | length) > $at + 2 and $t[$at + 1] != null then shown($s; ["T", "trap", $t[$at + 1]])
             elif $t[$at] == "alias" then reduce ($t[$at + 1:][] | select(. != null and test("^[^=]+=")) | sub("^[^=]+="; "")) as $x (.; shown($s; ["T", "eval", $x]))
-            elif $t[0] != null and .fn[$t[0]] != null then called($t[0]; $f[1:])
+            elif $t[0] != null and .fn[$t[0]] != null then called($s; $t[0]; $f[1:])
             else . end)
       | (if $name == "set" then ($all | map(add[1:])) as $l
            | ($l[0] | map(as_text)) as $t
@@ -306,8 +308,8 @@ def call($s; $c):
            if ($name | IN("print", "printf")) and ($a[1] // {} | onelit // "" | test("^-[A-Za-z]*v") | not) then .
            else reduce ($a[1:][] | onelit // empty) as $n (.; set($n; null)) end
          else . end) end end;
-def body($l; $again): .env as $e | statements($l) | .env = (.env | join_env($e))
-  | if $again and .env != $e and .loops < 2 then .loops += 1 | statements($l) | .loops -= 1 else . end;
+def body($l; $again): .env as $e | .ifs as $fi | statements($l) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique)
+  | if $again and (.env != $e or .ifs != $fi) and .loops < 2 then .loops += 1 | statements($l) | .loops -= 1 else . end;
   inside($s.Redirs) | ($s.Cmd // {}) as $c | ($c.Type // "") as $t
   | .steps -= 1
   | if .steps == 0 then shown($s; ["U", "a command past the reader step limit"])
@@ -315,30 +317,33 @@ def body($l; $again): .env as $e | statements($l) | .env = (.env | join_env($e))
     elif $t == "CallExpr" then call($s; $c)
     elif $t == "DeclClause" then
       (.deep > 0 and (($c.Variant.Value // "") | IN("local", "typeset", "declare", "integer", "float", "readonly")) and (any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^-[A-Za-z]*g"))) | not)) as $is_local
+      | ((($c.Variant.Value // "") | IN("integer", "float")) or any($c.Args[]?; (.Naked // false) and (.Value? | onelit // "" | test("^[-+][^-]") and (test("^-[gxrap]+$") | not)))) as $has_attr
       | inside($c.Args)
       | reduce ($c.Args[]? | select(.Name)) as $x (.;
-          (if $is_local and ((.locals | has($x.Name.Value)) | not) then .locals[$x.Name.Value] = {had: (.env | has($x.Name.Value)), val: .env[$x.Name.Value]} else . end)
-          | if $x.Naked then set($x.Name.Value; null) else assigned($x) end)
+          (if $is_local and ((.locals | has($x.Name.Value)) | not) then .locals[$x.Name.Value] = {had: (.env | has($x.Name.Value)), val: .env[$x.Name.Value], had_attr: (.attrs | has($x.Name.Value))} else . end)
+          | (if $has_attr then .attrs[$x.Name.Value] = true | set($x.Name.Value; null)
+             elif $x.Naked then set($x.Name.Value; null)
+             else assigned($x) end))
     elif $t == "Block" then statements($c.Stmts)
     elif $t == "Subshell" then apart(statements($c.Stmts))
     elif $t == "BinaryCmd" then
-      if $c.Op | IN("&&", "||") then statement($c.X) | .env as $e | statement($c.Y) | .env = (.env | join_env($e))
-      else apart(statement($c.X)) | .env as $e | statement($c.Y) | .env = (.env | join_env($e)) end
+      if $c.Op | IN("&&", "||") then statement($c.X) | .env as $e | .ifs as $fi | statement($c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique)
+      else apart(statement($c.X)) | .env as $e | .ifs as $fi | statement($c.Y) | .env = (.env | join_env($e)) | .ifs = ((.ifs + $fi) | unique) end
     elif $t == "IfClause" then
-      def branches($c): statements($c.Cond) | .env as $e | statements($c.Then) | .env as $y | .env = $e
-        | (if $c.Else then branches($c.Else) else . end) | .env = (.env | join_env($y));
+      def branches($c): statements($c.Cond) | .env as $e | .ifs as $fi | statements($c.Then) | .env as $y | .ifs as $yi | .env = $e | .ifs = $fi
+        | (if $c.Else then branches($c.Else) else . end) | .env = (.env | join_env($y)) | .ifs = ((.ifs + $yi) | unique);
       branches($c)
     elif $t == "WhileClause" then statements($c.Cond) | body($c.Do; true)
     elif $t == "ForClause" and $c.Loop.Type == "WordIter" then inside($c.Loop.Items) | . as $st
       | ([$c.Loop.Items[]? | readings($st; false)[][]] | map(select(.open | not) | {f: [.]}) | few) as $v
       | set($c.Loop.Name.Value; if $v == null or $v == [] then null else $v end) | body($c.Do; true)
     elif $t == "ForClause" then inside($c.Loop) | body($c.Do; true)
-    elif $t == "CaseClause" then inside([$c.Word, [$c.Items[]?.Patterns]]) | .env as $e
-      | reduce $c.Items[]? as $i (.; .env as $o | .env = $e | statements($i.Stmts) | .env = (.env | join_env($o)))
+    elif $t == "CaseClause" then inside([$c.Word, [$c.Items[]?.Patterns]]) | .env as $e | .ifs as $fi
+      | reduce $c.Items[]? as $i (.; .env as $o | .ifs as $oi | .env = $e | .ifs = $fi | statements($i.Stmts) | .env = (.env | join_env($o)) | .ifs = ((.ifs + $oi) | unique))
     elif $t == "FuncDecl" then (if $c.Name then .fn[$c.Name.Value] = $c.Body else statement($c.Body) end)
     elif $t == "TimeClause" or $t == "CoprocClause" then if $c.Stmt then statement($c.Stmt) else . end
     else inside($c) end;
-def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, locals: {}, fn: {}, used: {}, ifs: "[ \t\n]+", out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
+def readings_of_all: says_merge as $merges | {merges: $merges, env: {}, attrs: {}, locals: {}, fn: {}, used: {}, ifs: ["[ \t\n]+"], out: {}, left: 512, steps: 20000, deep: 0, loops: 0} as $start
   | reduce .Stmts[]? as $s ($start; statement($s))
   | reduce (.fn | keys_unsorted[]) as $n (.; if .used[$n] then . else .env |= del(.["@"]) | statement(.fn[$n]) end) | .out;
 def bash_words:
