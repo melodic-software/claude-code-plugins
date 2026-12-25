@@ -101,7 +101,7 @@ node run.js --skip-emit
 **Emitter overrides** (passed through `run.js` too):
 
 ```bash
-node emit-slides-data.js --meeting-n 21 --briefing ../meetings/meeting-21.md --date 2026-05-22
+node emit-slides-data.js --meeting-n 21 --date 2026-05-22
 ```
 
 `validate.js` exits non-zero on blocking issues only and prints warnings without blocking. The script's `issues.blocking` and `issues.warnings` pushes are the authority for which is which; read them rather than assuming from this file. **Treat warnings as overseer-review items.** The AI reads the audit and decides whether to ship or iterate.
@@ -281,7 +281,7 @@ When the build step of `/ai-briefing:generate` hits `--format slides|html`, the 
 cd output/build
 
 # 1. Emit slides-data.js from briefing markdown (mechanical)
-node emit-slides-data.js --meeting-n {N} --briefing ../meetings/meeting-{N}.md --date YYYY-MM-DD
+node emit-slides-data.js --meeting-n {N} --date YYYY-MM-DD
 
 # 2. AI REVIEW — read slides-data.js
 #    - tier assignments (HIGH vs MED vs LOW reasonable?)

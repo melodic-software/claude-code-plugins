@@ -104,7 +104,7 @@ no cost value.
   its query-side join.
 - **Interface tokens:** binds the shipped `autonomy.work_item.url` join attribute and the
   return record's task-boundary fields; escalation telemetry rides the telemetry contract's
-  custom-namespace mechanism, its exact namespace token read from that contract at build.
+  custom-namespace mechanism, its exact namespace token [the escalation leaf](escalation.md)'s.
 
 ## Session, resume, and caps
 

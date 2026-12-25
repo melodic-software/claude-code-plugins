@@ -37,8 +37,6 @@ plugins/ai-slop/skills/audit/context/persist-findings.md 2 # pending: the steps 
 plugins/ai-slop/skills/audit/context/rubric-fanout.md 1 # pending: the line names a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/architecture/skills/map-landscape/reference/scope-modes.md 1 # pending: the command runs a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/attribution/skills/audit/context/persist-findings.md 1 # pending: the command runs a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
-plugins/corrections/skills/codify/actions/group.md 2 # pending: the steps run bundled scripts through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
-plugins/corrections/skills/codify/actions/note.md 1 # pending: the step runs a bundled tool through ${CLAUDE_PLUGIN_ROOT}; render the plugin root in SKILL.md and cite it instead
 plugins/docs-hygiene/skills/audit-noise/context/persist-findings.md 1 # pending: the command runs a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/docs-naming/skills/realign-file-names/context/apply-recipe.md 1 # pending: the command runs a bundled script through ${CLAUDE_SKILL_DIR}; cite <skill-dir>/scripts/... instead
 plugins/playwright/skills/playwright/actions/update.md 2 # pending: the commands run a bundled script through ${CLAUDE_PLUGIN_ROOT}; cite <skill-dir>/scripts/... instead
