@@ -3,6 +3,12 @@
 All notable changes to the `firecrawl` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.11] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`.
+
 ## [0.10.10] - 2026-12-25
 
 ### Changed

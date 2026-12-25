@@ -3,6 +3,12 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.5] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/references/ecosystem-resolution.md`, `lib/references/type-discipline.md`, `lib/resolve-convention-home.sh`.
+
 ## [1.5.4] - 2026-12-25
 
 ### Changed

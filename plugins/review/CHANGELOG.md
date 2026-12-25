@@ -3,6 +3,14 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.8] - 2026-12-25
+
+### Changed
+
+- `lib/lane-binding.mjs` uses the formatting that the whole organization shares. Behavior stays the same.
+
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`; shared `standards.md` synced.
+
 ## [14.0.7] - 2026-12-25
 
 ### Changed

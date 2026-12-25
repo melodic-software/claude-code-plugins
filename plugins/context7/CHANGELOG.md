@@ -3,6 +3,12 @@
 All notable changes to the `context7` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.2.9] - 2026-12-25
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `evals/ck-read-only/case.yaml`, `evals/ck-read-only/prompt.md`, `evals/ck-read-only/samples/reports-auth-and-mcp.json`, `evals/ck-read-only/samples/reports-state.json`.
+
 ## [1.2.8] - 2026-12-25
 
 ### Changed

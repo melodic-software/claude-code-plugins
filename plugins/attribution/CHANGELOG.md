@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.25.19] - 2026-12-25
+
+### Changed
+
+- Assemble `reference/detector-findings.md` from `docs/contracts/detector-findings/README.md` at build time instead of committing a generated copy.
+
+- Repoint retired `docs/contracts/` references to `lib/references/` and `lib/ecosystem-org-record.sh`.
+
 ## [0.25.18] - 2026-12-25
 
 ### Changed
