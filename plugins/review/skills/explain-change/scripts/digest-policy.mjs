@@ -2,15 +2,43 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+
 import { pluginUrl } from "./plugin-root.mjs";
 import { effectiveVisibility, prFromFacts } from "./repo-visibility.mjs";
-const { findSecret, publishGate: sharedGate } = await import(pluginUrl("lib/publish-gate.mjs").href);
-const { findRoot, gateExplicit, resolveMedium: resolveViewMedium } = await import(pluginUrl("lib/view-settings.mjs").href);
-const { mediumOf, reportLines } = await import(pluginUrl("lib/view-registry.mjs").href);
-const { DEFAULTS, LEVELS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, POLICIES, addSetting, decide, globMatcher, isSha, parseYamlLayer, readFacts, resolveDigestConfig } =
-  await import(pluginUrl("lib/review-digest.mjs").href);
 
-export { DEFAULTS, MAX_GLOB_LENGTH, MAX_RISK_PATHS, decide, findSecret, globMatcher, parseYamlLayer };
+const { findSecret, publishGate: sharedGate } = await import(
+  pluginUrl("lib/publish-gate.mjs").href
+);
+const {
+  findRoot,
+  gateExplicit,
+  resolveMedium: resolveViewMedium,
+} = await import(pluginUrl("lib/view-settings.mjs").href);
+const { mediumOf, reportLines } = await import(pluginUrl("lib/view-registry.mjs").href);
+const {
+  DEFAULTS,
+  LEVELS,
+  MAX_GLOB_LENGTH,
+  MAX_RISK_PATHS,
+  POLICIES,
+  addSetting,
+  decide,
+  globMatcher,
+  isSha,
+  parseYamlLayer,
+  readFacts,
+  resolveDigestConfig,
+} = await import(pluginUrl("lib/review-digest.mjs").href);
+
+export {
+  DEFAULTS,
+  decide,
+  findSecret,
+  globMatcher,
+  MAX_GLOB_LENGTH,
+  MAX_RISK_PATHS,
+  parseYamlLayer,
+};
 export function resolveMedium(option, baseOid) {
   const teamRef = isSha(baseOid) ? baseOid : "";
   const resolution = resolveViewMedium(
@@ -51,7 +79,9 @@ function gateMain(argv) {
     }
   }
   if (!facts) {
-    process.stderr.write("usage: digest-policy.mjs --publish-gate --facts <facts.json> [--explicit] [--source-repo <owner/repo>]... < diff\n");
+    process.stderr.write(
+      "usage: digest-policy.mjs --publish-gate --facts <facts.json> [--explicit] [--source-repo <owner/repo>]... < diff\n",
+    );
     return 2;
   }
   const diff = readFileSync(0, "utf8");
@@ -63,15 +93,24 @@ function gateMain(argv) {
 }
 
 function parseArgs(argv) {
-  const opts = { policy: null, event: "review", blastRadius: "", requested: false, option: null, settings: {} };
+  const opts = {
+    policy: null,
+    event: "review",
+    blastRadius: "",
+    requested: false,
+    option: null,
+    settings: {},
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const [flag, next] = [argv[i], argv[i + 1]];
     if (flag === "--requested") opts.requested = true;
     else if (flag === "--setting" && addSetting(opts.settings, next)) i += 1;
     else if (flag === "--policy" && POLICIES.includes(next)) [opts.policy, i] = [next, i + 1];
-    else if (flag === "--event" && ["ready", "review"].includes(next)) [opts.event, i] = [next, i + 1];
+    else if (flag === "--event" && ["ready", "review"].includes(next))
+      [opts.event, i] = [next, i + 1];
     else if (flag === "--option" && next !== undefined) [opts.option, i] = [next, i + 1];
-    else if (flag === "--blast-radius" && LEVELS.includes(next?.toUpperCase())) [opts.blastRadius, i] = [next.toUpperCase(), i + 1];
+    else if (flag === "--blast-radius" && LEVELS.includes(next?.toUpperCase()))
+      [opts.blastRadius, i] = [next.toUpperCase(), i + 1];
     else return null;
   }
   return opts;

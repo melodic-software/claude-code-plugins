@@ -219,7 +219,12 @@ jobs_of() {
 
 jobs=()
 for c in "${configs[@]}"; do
-  mapfile -t config_jobs < <(jobs_of "$c")
+  if ! listed="$(jobs_of "$c")" && [[ "$c" != remote:* ]]; then
+    echo "GIT HOOK TIME BUDGET: $c: its hook jobs cannot be listed, so none of them would be timed. Fix: correct what the line above names. Not a fix: taking the entry or the file out." >&2
+    exit 2
+  fi
+  config_jobs=()
+  [[ -z "$listed" ]] || mapfile -t config_jobs <<<"$listed"
   jobs+=("${config_jobs[@]}")
   ((${#config_jobs[@]})) || [[ "$c" != remote:* ]] || unread+=("${c#remote:}")
 done
@@ -329,7 +334,7 @@ not_timed() {
   echo "WARNING: lefthook.yml: $what, so their time is not measured. $fix"
 }
 ((${#unread[@]} == 0)) || not_timed "this gate can read no hook entry in ${unread[*]}" \
-  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form scripts/lib/standards-cache-hook-jobs.awk does not read, such as extends, teach it that form. Not a fix: removing the remote or the file."
+  "Fix: write a remote as '- git_url: <url>' with 'configs:' and one '- <path>' a line under it. For a file in a form scripts/lib/standards-cache-hook-jobs.awk does not read, such as jobs written on one line, teach it that form. Not a fix: removing the remote or the file."
 ((${#other_remotes[@]} == 0)) || not_timed "it loads hooks from ${other_remotes[*]}, and this gate times only the melodic-software/standards remote" \
   "Fix: move the hooks to melodic-software/standards, or make this gate find that remote. Not a fix: a form of the remote this gate does not see."
 if ((${#not_found[@]})) && [[ -n "$std_dir" ]]; then

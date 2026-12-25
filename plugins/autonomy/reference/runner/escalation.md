@@ -245,9 +245,9 @@ the two are not interchangeable.
 
 No standard telemetry signal for "an agent escalated to a human" exists, so escalation events
 ride the [telemetry contract's](../telemetry.md) governed custom-namespace mechanism under the
-work-item join attribute. The exact namespace token is read from the shipped telemetry contract
-at build, not pinned here. A standard escalation signal is noted as a candidate upstream
-contribution when the relevant conventions mature.
+work-item join attribute. That contract defines no escalation token: this leaf's exact namespace
+token is added at build under that contract's `autonomy.*` prefix and governance, not pinned here.
+A standard escalation signal is noted as a candidate upstream contribution when the relevant conventions mature.
 
 **Absence, dated record.** *Claim:* no standard signal for an agent escalating to a human exists
 upstream. *Basis:* the published attribute registry of the upstream semantic conventions,

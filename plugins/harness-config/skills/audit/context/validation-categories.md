@@ -145,7 +145,7 @@ complete set.
   scope rules and their four-part record are in the Category D checklist row
 - **Built-in mods beside the hook levers** (`D/builtin-mods-survive-levers`): the engine quotes
   the mods overview's sentence on `disableAllHooks`, `--bare`, `--safe-mode` and built-in mods,
-  read this run. With `disableAllHooks` set the row is an `info` finding; otherwise an `ok` row;
+  read this run. With an effective `disableAllHooks: true` the row is an `info` finding; otherwise an `ok` row;
   with the sentence not read, `not-inspectable`. Report-only, no `--fix`. The record is in the
   Category D checklist row
 

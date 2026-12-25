@@ -1,11 +1,6 @@
 {
   "$schema": "https://raw.githubusercontent.com/melodic-software/ci-workflows/main/schemas/v1/automation.schema.json",
   "schemaVersion": 1,
-  "compute": {
-    "agentRunner": "ubuntu-24.04",
-    "controlRunner": "ubuntu-slim",
-    "tokenBrokerRunner": "ubuntu-slim"
-  },
   "checks": {
     "languages": [
       "shell",
@@ -25,9 +20,7 @@
       ]
     },
     "prContract": {
-      "draft": "allow",
       "exemptAuthors": [
-        "dependabot[bot]",
         "melodic-release[bot]"
       ]
     },
@@ -47,25 +40,24 @@
       "golangci": false,
       "markdownExtraGlobs": ".changes/**/*.md",
       "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
-      "checkJsonschema": true,
-      "checkJsonschemaFiles": ".github/dependabot.yml",
-      "checkJsonschemaBuiltinSchema": "vendor.dependabot",
       "shellcheck": false,
       "pyright": false,
-      "typosPaths": ". .changes",
       "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**",
       "gitleaks": false,
       "machineSpecificPathsExclude": ":(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/** :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh :(exclude)plugins/source-control/scripts/worktree-create.test.sh",
       "commentHygieneExclude": ":(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh"
     },
     "staticAnalysis": {
-      "mode": "enforcing",
       "tools": {
+        "ast-grep": {
+          "mode": "enforcing"
+        },
         "biome": {
           "mode": "auto"
         },
         "knip": {
-          "enabled": false
+          "enabled": false,
+          "reason": "outside-limit: most scripts here are started by path, so knip calls them unused files; the dead-code-diff gate runs knip on the exports and types of each changed file instead: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-dead-code-diff.sh"
         },
         "osv-scanner": {
           "mode": "auto"
@@ -199,29 +191,17 @@
     }
   },
   "workAdmission": {
-    "enabled": true,
     "lowWater": 10,
     "highWater": 25,
     "bypassTags": []
   },
-  "investigation": {
-    "enabled": true,
-    "branchPrefix": "investigation/item-"
-  },
   "simplification": {
     "cadence": {
-      "kind": "merge-count",
       "threshold": 15
     },
-    "trigger": "post-merge-count",
     "everyMerges": 15
   },
-  "policyCascade": {
-    "enabled": true
-  },
   "telemetry": {
-    "otel": true,
-    "stepSummary": true,
     "sink": "jsonl-artifact"
   },
   "capabilities": {
@@ -403,18 +383,6 @@
         },
         "opt-in": "the standards .markdownlint-cli2.jsonc",
         "install-hint": "npm i -g markdownlint-cli2 at the version package.json pins, so the binary is on PATH as scripts/check-affected.sh expects"
-      },
-      "powershell": {
-        "globs": [
-          "*.ps1",
-          "*.psm1"
-        ],
-        "build-cmd": null,
-        "test-cmd": null,
-        "check-cmd": "pwsh -NoProfile -Command 'Invoke-ScriptAnalyzer -Path . -Recurse'",
-        "fix-cmd": null,
-        "opt-in": "PowerShell files present and pwsh available",
-        "install-hint": "Install-Module -Name PSScriptAnalyzer (pwsh)"
       },
       "python": {
         "globs": [

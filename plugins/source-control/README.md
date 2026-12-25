@@ -199,12 +199,30 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
 ### `pr-body-linkage-gate`
 
 A `PreToolUse` hook on the Bash tool. When a `gh pr create` / `gh pr edit`
-carries a PR body the hook can read statically, it blocks the call only when
-that body carries a negated closing reference (`does not close #N`), which
-GitHub's parser still closes on merge, and names each one with the `Refs: #N`
-line to use instead. The rest of the repository's PR-body contract step (a closing line and
-non-empty `## Summary`, `## Fix`, `## Verification` and `## Related` sections)
-is advisory in CI, so a body missing any of it passes.
+carries a PR body the hook can read statically, it validates the pull request
+through one of two paths:
+
+- **Delegated `repo-preflight` CLI** (when `node` is on `PATH` and
+  `components/repo-preflight/cli.mjs` resolves from a user-controlled standards
+  checkout): runs `node <cli.mjs> pr --repo <repo> --title ... --body-file ... --json`
+  under a 3 s timeout and blocks on any reported error diagnostic, including
+  PR title errors (for body-only `gh pr edit` calls with no `--title`, title
+  diagnostics are ignored). Lookup order:
+  1. `STANDARDS_DIR` (absolute path)
+  2. `<git-common-dir>/info/lefthook-remotes/standards-main` (only when the user
+     explicitly opts in via `PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1`, preventing
+     untrusted repositories from executing bundled code)
+  3. `<ghq root>/github.com/<PR_PREFLIGHT_STANDARDS_REPO>` from `GHQ_ROOT` or
+     global/system `ghq.root` (never repo-local `.git/config`) when the user
+     explicitly sets `PR_PREFLIGHT_STANDARDS_REPO=<owner>/<repo>` and the
+     resolved path lies outside the gated repository and its main checkout
+- **Offline fallback** (`pr-linkage-validator.sh`, used when no standards CLI
+  resolves, `node` is unavailable, or the CLI crashes/times out/exits 2):
+  blocks only when the body carries a negated closing reference
+  (`does not close #N`), which GitHub's parser still closes on merge, and names
+  each one with the `Refs: #N` line to use instead. Missing closing lines or
+  sections stay advisory in the fallback path.
+
 `/source-control:pull-request create` already gates its own body; this covers
 the calls that bypass the skill.
 
@@ -251,8 +269,13 @@ more about contention than about the hook. Counted with
 | Path | clone-family | `execve` |
 | --- | --- | --- |
 | A `gh` call with no `pr` in it | 7 | 2 |
-| `gh pr create` with a readable body (allow or block) | 10 | 4 |
+| `gh pr create` with a readable body, offline fallback path (allow or block) | 10 | 4 |
 | `pr-linkage-mcp-gate`, an MCP create (allow or block) | 11 | 4 |
+
+When the delegated `repo-preflight` CLI path activates, it additionally spawns
+`node` (under `timeout 3` when available), `jq`, `mktemp`/`rm` for inline
+bodies, and (when `GHQ_ROOT` is unset) `git config` for global/system
+`ghq.root`; that path is not held to the offline spawn-budget ceiling.
 
 Two of each `execve` count belong to [`lib/hook-stdin.sh`](../../lib/hook-stdin.sh) / [`lib/hook-git.sh`](../../lib/hook-git.sh), not to these hooks:
 one `jq -e .` validating the payload and one `git rev-parse` resolving the repo
@@ -574,7 +597,7 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `pr_body_linkage_gate_enabled` | boolean | `true` | Blocks a gh pr create or gh pr edit whose statically readable PR body carries a negated closing reference (does not close #N), which GitHub still closes on merge. A missing closing line or section is advisory and passes. On by default. A body the hook cannot read statically always passes. |
+| `pr_body_linkage_gate_enabled` | boolean | `true` | Delegates gh pr create/edit title and body checks to repo-preflight cli.mjs via STANDARDS_DIR, opt-in lefthook-remotes, or global ghq.root + PR_PREFLIGHT_STANDARDS_REPO (body-only edits skip title); else falls back to blocking negated closing references. On by default. |
 | `pr_linkage_mcp_gate_enabled` | boolean | `true` | Blocks a GitHub MCP create_pull_request or update_pull_request whose PR body carries a negated closing reference, covering sessions that open PRs without the gh CLI. On by default. Enforced only for the repository the origin remote names. |
 | `linkage_gate_uses_pattern` | string | *(none)* | A POSIX ERE; the two PR-linkage hooks run only in a repository where a .github/workflows file matches it, usually the uses: line of its PR-body check. The repository docs/conventions/source-control.yaml value wins. Unset: neither hook gates any repository. |
 | `branch_issue_pattern` | string | *(none)* | Deprecated fallback: set branch_issue_pattern in docs/conventions/source-control.yaml instead, which wins. A POSIX ERE whose last capture group extracts the numeric GitHub issue number from the branch name. Absent: the built-in `<type>/<N>-<slug>` (and `routine-issue-<N>`) convention. |

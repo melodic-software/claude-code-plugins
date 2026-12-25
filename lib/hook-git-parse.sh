@@ -33,13 +33,117 @@ hook::wrapper_chdir_record() {
   fi
 }
 
-# shellcheck disable=SC2034 # false-positive: hook::wrapper_chdir_record writes env_ci and sudo_ci by name
+hook::launcher_scan() {
+  local name="$1" short="" long="" operands=0 k=0 j t width exec_mode=0 IFS=$' \t\n'
+  shift
+  local -a a=("$@")
+  local n=$#
+  HOOK_LAUNCHER_SKIP=$n
+  HOOK_LAUNCHER_TEXT=""
+  HOOK_LAUNCHER_HAS_TEXT=0
+
+  if [[ "$name" == runuser ]]; then
+    for t in "$@"; do
+      [[ "$t" == -- ]] && break
+      [[ "$t" == -u* || "$t" == --user || "$t" == --user=* ]] && exec_mode=1
+    done
+  fi
+  if [[ "$name" == su || "$name" == sg ]] || { [[ "$name" == runuser ]] && ((! exec_mode)); }; then
+    for ((k = 0; k < n; k++)); do
+      t="${a[k]}"
+      if [[ "$t" == --command=* || "$t" == --session-command=* ]]; then
+        HOOK_LAUNCHER_TEXT="${t#*=}"
+      elif [[ "$t" == --command || "$t" == --session-command || "$t" =~ ^-[flmpPT]*c$ ]]; then
+        ((k + 1 < n)) || return 0
+        HOOK_LAUNCHER_TEXT="${a[k + 1]}"
+      elif [[ "$t" =~ ^-[flmpPT]*c(.+)$ ]]; then
+        HOOK_LAUNCHER_TEXT="${BASH_REMATCH[1]}"
+      else
+        continue
+      fi
+      HOOK_LAUNCHER_HAS_TEXT=1
+      return 0
+    done
+    if [[ "$name" == sg ]]; then
+      if [[ "${a[0]-}" == - || "${a[0]-}" == -l ]]; then
+        k=1
+      elif [[ "${a[0]-}" == -* ]]; then
+        return 0
+      else
+        k=0
+      fi
+      ((k + 1 < n)) || return 0
+      HOOK_LAUNCHER_TEXT="${a[k + 1]}"
+      HOOK_LAUNCHER_HAS_TEXT=1
+    fi
+    return 0
+  fi
+
+  k=0
+  case "$name" in
+    stdbuf) short=ioe long=" --input --output --error " ;;
+    doas) short=uC ;;
+    ionice) short=cnpPu long=" --class --classdata --pid --pgid --uid " ;;
+    taskset) operands=1 ;;
+    chrt) short=TPDUX long=" --sched-runtime --sched-period --sched-deadline --clamp-min --clamp-max " operands=1 ;;
+    chroot) long=" --userspec --groups " operands=1 ;;
+    flock) short=wE long=" --wait --timeout --conflict-exit-code " operands=1 ;;
+    unshare) short=RwSGl long=" --root --wd --setuid --setgid --load-interp --map-user --map-users --map-group --map-groups --propagation --setgroups --monotonic --boottime " ;;
+    nsenter) short=tSG long=" --target --setuid --setgid " ;;
+    setpriv) long=" --ambient-caps --in""h-caps --bounding-set --ruid --euid --rgid --egid --reuid --regid --groups --securebits --pdeathsig --selinux-label --apparmor-profile " ;;
+    prlimit) short=po long=" --pid --output " ;;
+    numactl) short=iwpPcNCmSfoLMI long=" --interleave --weighted-interleave --preferred --preferred-many --cpubind --cpunodebind --physcpubind --membind --shm --file --offset --length --shmmode --shmid " ;;
+    systemd-run) short=HMCupE long=" --host --machine --capsule --unit --property --description --slice --service-type --uid --gid --nice --working-directory --setenv --on-active --on-boot --on-startup --on-unit-active --on-unit-inactive --on-calendar --timer-property --path-property --socket-property " ;;
+    runuser) short=ugGsw long=" --user --group --supp-group --shell --whitelist-environment " ;;
+    time) short=of long=" --format --output " ;;
+    watch) short=nqs long=" --interval --equexit --shotsdir " ;;
+    xargs) short=adEILnPs long=" --arg-file --delimiter --max-args --max-procs --max-chars " ;;
+    caffeinate) short=tw ;;
+    *) ;;
+  esac
+  while ((k < n)) && [[ "${a[k]}" == -* ]]; do
+    t="${a[k]}"
+    [[ "$name" == flock && ("$t" == -c || "$t" == --command) ]] && break
+    ((k++))
+    [[ "$t" == -- ]] && break
+    width=0
+    if [[ "$t" == --* ]]; then
+      [[ "$t" == --exec ]] && exec_mode=1
+      [[ "$long" == *" $t "* ]] && width=1
+    else
+      for ((j = 1; j < ${#t}; j++)); do
+        [[ "${t:j:1}" == x ]] && exec_mode=1
+        [[ -n "$short" && "$short" == *"${t:j:1}"* ]] || continue
+        ((j == ${#t} - 1)) && width=1
+        break
+      done
+    fi
+    ((k += width))
+  done
+  if ((operands && k < n)) && [[ "$name" != chrt || "${a[k]}" =~ ^[0-9]+$ ]]; then ((k++)); fi
+  if [[ "$name" == flock && ("${a[k]-}" == -c || "${a[k]-}" == --command) ]]; then
+    ((k + 1 < n)) || return 0
+    HOOK_LAUNCHER_TEXT="${a[k + 1]}"
+    HOOK_LAUNCHER_HAS_TEXT=1
+  elif [[ "$name" == watch ]] && ((! exec_mode && k < n)); then
+    HOOK_LAUNCHER_TEXT="${a[*]:k}"
+    HOOK_LAUNCHER_HAS_TEXT=1
+  else
+    HOOK_LAUNCHER_SKIP=$k
+  fi
+  return 0
+}
+
+# shellcheck disable=SC2034 # false-positive: hook::wrapper_chdir_record writes env_ci and sudo_ci by name, and guards read the rest
 hook::git_resolve_index() {
   [[ -n "${HOOK_SHELL_VARS_FROZEN:-}" ]] || hook::shell_vars_note "$@"
   HOOK_GIT_RESOLVED_WORDS=("$@")
   HOOK_GIT_RESOLVED_GI=-1
   HOOK_GIT_RESOLVED_OPAQUE=0
   HOOK_GIT_RESOLVED_WRAPPER_DIRS=()
+  HOOK_GIT_RESOLVED_STOP=-1
+  HOOK_GIT_RESOLVED_TEXT=""
+  HOOK_GIT_RESOLVED_TEXT_KIND=""
   # shellcheck disable=SC2178 # false-positive: a nameref to an array, not a string
   local -n w=HOOK_GIT_RESOLVED_WORDS
   local n=${#w[@]} i=0 tok fb=-1 spliced=0
@@ -195,11 +299,21 @@ hook::git_resolve_index() {
           ((i++))
         done
         ((i < n)) && [[ "${w[i]}" == "--" ]] && ((i++))
+        if [[ "${tok##*/}" == eval && -z "$HOOK_GIT_RESOLVED_TEXT_KIND" ]]; then
+          HOOK_GIT_RESOLVED_TEXT_KIND="eval"
+          printf -v HOOK_GIT_RESOLVED_TEXT '%s ' "${w[@]:i}"
+        fi
         continue
         ;;
-      time)
-        ((i++))
-        ((i < n)) && [[ "${w[i]}" == "-p" ]] && ((i++))
+      stdbuf | setsid | doas | ionice | taskset | chrt | chroot | flock | unshare | nsenter | setpriv | \
+        prlimit | numactl | systemd-run | su | sg | runuser | time | watch | xargs | busybox | caffeinate)
+        hook::launcher_scan "${tok##*/}" "${w[@]:i+1}"
+        if ((HOOK_LAUNCHER_HAS_TEXT)); then
+          HOOK_GIT_RESOLVED_TEXT_KIND=shell
+          HOOK_GIT_RESOLVED_TEXT=$HOOK_LAUNCHER_TEXT
+          break
+        fi
+        ((i += 1 + HOOK_LAUNCHER_SKIP))
         continue
         ;;
       repeat)
@@ -216,6 +330,7 @@ hook::git_resolve_index() {
           return 0
         fi
         if [[ "$tok" != *[\$\`\(]* || "${tok##*[/\\]}" =~ ^[A-Za-z0-9._+-]+$ ]]; then
+          HOOK_GIT_RESOLVED_STOP=$i
           break
         fi
         if ((! spliced)) && [[ -n "$HOOK_SHELL_VARS_ON" && -z "${HOOK_SHELL_VARS_FROZEN:-}${HOOK_SHELL_VARS[IFS]+x}" &&
@@ -227,7 +342,7 @@ hook::git_resolve_index() {
           esac
           if [[ -n "$var" && -n "${HOOK_SHELL_VARS[$var]+x}" && "${HOOK_SHELL_VARS[$var]}" != '$' ]]; then
             local -a split=() _gri_saved=("${w[@]}") _gri_saved_dirs=(${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]+"${HOOK_GIT_RESOLVED_WRAPPER_DIRS[@]}"})
-            local opaque_sub=-1
+            local opaque_sub=-1 _gri_text="$HOOK_GIT_RESOLVED_TEXT" _gri_text_kind="$HOOK_GIT_RESOLVED_TEXT_KIND"
             spliced=1
             read -r -d '' -a split <<<"${HOOK_SHELL_VARS[$var]}"
             HOOK_SHELL_VARS_FROZEN=1 hook::git_resolve_index "${_gri_saved[@]}" &&
@@ -244,6 +359,9 @@ hook::git_resolve_index() {
             HOOK_GIT_RESOLVED_WRAPPER_DIRS=(${_gri_saved_dirs[@]+"${_gri_saved_dirs[@]}"})
             HOOK_GIT_RESOLVED_GI=-1
             HOOK_GIT_RESOLVED_OPAQUE=0
+            HOOK_GIT_RESOLVED_STOP=-1
+            HOOK_GIT_RESOLVED_TEXT=$_gri_text
+            HOOK_GIT_RESOLVED_TEXT_KIND=$_gri_text_kind
           fi
         fi
         ((fb >= 0)) || fb=$i

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 _standards_cache_dir="$(CDPATH='' cd -- "${BASH_SOURCE[0]%/*}" && pwd)" || return 1
-for _standards_cache_program in remotes hook-jobs glob-to-ere; do
+for _standards_cache_program in remotes hook-jobs glob-to-ere extends; do
   [[ -f "$_standards_cache_dir/standards-cache-$_standards_cache_program.awk" ]] || {
     echo "standards-cache.sh: standards-cache-$_standards_cache_program.awk is missing beside it. Fix: restore the file from Git. Not a fix: skipping the check that reads it." >&2
     return 1
@@ -75,7 +75,55 @@ standards_cache::exclude_tags() {
   ' "$1"
 }
 
+standards_cache::_extends() {
+  awk -f "$_standards_cache_dir/standards-cache-extends.awk" "$1"
+}
+
 standards_cache::hook_jobs() {
+  local cfg="$1" root="${2%/*}" all="" own names name file matches
+  local -a pending=("$2") matched extended
+  local -A read_files=()
+  while ((${#pending[@]})); do
+    file="${pending[0]}"
+    pending=("${pending[@]:1}")
+    if [[ -n "${read_files[$file]:-}" ]]; then
+      echo "$2: extends loads $file more than once, which Lefthook refuses, so the hook jobs cannot be listed. Fix: name each file in one extends list only. Not a fix: a copy of the file under another name." >&2
+      return 1
+    fi
+    read_files[$file]=1
+    own="$(standards_cache::_own_jobs "$cfg" "$file")" || return 1
+    all+="${own:+$own$'\n'}"
+    names="$(standards_cache::_extends "$file")" || return 1
+    extended=()
+    while IFS= read -r name; do
+      [[ -n "$name" ]] || continue
+      if ! matches="$(standards_cache::_extended_files "$root" "$name")"; then
+        echo "$file: extends names $name, but no file under $root matches it, so the hook jobs cannot be listed. Lefthook reads every name from that folder, also in a nested file. Fix: correct the name if the file moved, or use a checkout that has it. Not a fix: taking a file that still exists out of extends." >&2
+        return 1
+      fi
+      mapfile -t matched <<<"$matches"
+      extended+=("${matched[@]}")
+    done <<<"$names"
+    pending=("${extended[@]}" "${pending[@]}")
+  done
+  printf '%s' "$all"
+}
+
+standards_cache::_extended_files() (
+  shopt -s dotglob nullglob
+  IFS=""
+  pattern="$2"
+  [[ "$pattern" == /* ]] || pattern="$1/$pattern"
+  matched_none=1
+  for match in $pattern; do
+    [[ -f "$match" ]] || continue
+    printf '%s\n' "$match"
+    matched_none=0
+  done
+  return "$matched_none"
+)
+
+standards_cache::_own_jobs() {
   awk -v cfg="$1" -f "$_standards_cache_dir/standards-cache-hook-jobs.awk" "$2"
 }
 

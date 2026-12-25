@@ -45,6 +45,19 @@ else
   fail "git_invocation sudo -iu: gi=$HOOK_GITINV_GI sub=$HOOK_GITINV_SUB"
 fi
 
+launched() {
+  local label="$1" expected="$2"
+  shift 2
+  hook::git_resolve_index "$@" || true
+  local got="gi=$HOOK_GIT_RESOLVED_GI stop=$HOOK_GIT_RESOLVED_STOP kind=$HOOK_GIT_RESOLVED_TEXT_KIND text=$HOOK_GIT_RESOLVED_TEXT"
+  if [[ "$got" == "$expected" ]]; then ok "$label"; else fail "$label: $got"; fi
+}
+launched "a launcher's option values are not its command" "gi=4 stop=-1 kind= text=" stdbuf -o L -eL git push
+launched "a launcher's operand is not its command" "gi=3 stop=-1 kind= text=" taskset -c 0-3 git push
+launched "the command a launcher runs is recorded when it is not git" "gi=-1 stop=2 kind= text=" timeout 60 bash -c 'git push'
+launched "su -c gives shell text" "gi=-1 stop=-1 kind=shell text=git push" su - bob -c 'git push'
+launched "eval gives its joined words and still resolves git" "gi=1 stop=-1 kind=eval text=git push " eval git push
+
 if hook::git_subcommand_ignores_alias status && ! hook::git_subcommand_ignores_alias co; then
   ok "git_subcommand_ignores_alias distinguishes builtins from aliases"
 else

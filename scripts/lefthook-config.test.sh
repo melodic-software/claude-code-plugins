@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lefthook.yml scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml
+# test-scope: lefthook.yml scripts/pre-push-branch-checks.sh .lefthook/remote-entry.sh .lefthook/commit-msg/guardrails-commit-msg-convention.sh .lefthook/pre-push/guardrails-pre-push-content.sh .lefthook/pre-commit/code-tidying-comment-lint.sh .lefthook/pre-commit/guardrails-pre-commit-content.sh .lefthook/pre-commit/instruction-placement-glob-check.sh .lefthook/pre-commit/instruction-placement-index-check.sh plugins/guardrails/git-hooks/** plugins/guardrails/hooks/** plugins/guardrails/lib/** plugins/code-tidying/git-hooks/lefthook-remote.yml plugins/instruction-placement/git-hooks/lefthook-remote.yml scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -45,17 +45,18 @@ else
   fail "lefthook.yml must not disable standards-pre-push-content"
 fi
 
-if grep -q 'components/lefthook/format-grouped\.yaml' "$CONFIG" &&
-  grep -q 'components/lefthook/lint-grouped\.yaml' "$CONFIG"; then
-  ok "lefthook.yml uses grouped standards format and lint configs"
+standards_configs="$(standards_cache::remote_configs "$CONFIG")"
+if [[ "$standards_configs" == components/lefthook/default.yaml ]]; then
+  ok "lefthook.yml takes every standards job from default.yaml alone"
 else
-  fail "lefthook.yml must reference components/lefthook/format-grouped.yaml and lint-grouped.yaml"
+  fail "lefthook.yml: remotes must list components/lefthook/default.yaml and no other standards file, got: ${standards_configs//$'\n'/ }. Fix: list only default.yaml, which loads the other files. Not a fix: listing one of them beside it, which runs its jobs twice."
 fi
 
-if awk '/^pre-commit:/ { in_pc = 1; next } /^[^ #]/ { in_pc = 0 } in_pc && /^[[:space:]]+piped:[[:space:]]*true$/ { found = 1 } END { exit !found }' "$CONFIG"; then
-  ok "lefthook.yml sets pre-commit piped: true"
+pre_commit="$(awk '/^pre-commit:/ { on = 1; next } /^[^ #]/ { on = 0 } on' "$CONFIG")"
+if grep -qE '^  parallel:[[:space:]]*true$' <<<"$pre_commit" && ! grep -qE '^  piped:' <<<"$pre_commit"; then
+  ok "lefthook.yml runs the secret scan beside the format and lint jobs (pre-commit parallel: true, not piped)"
 else
-  fail "lefthook.yml must set pre-commit piped: true so formatters finish before linters"
+  fail "lefthook.yml: pre-commit must set parallel: true and no piped, so that the secret scan runs beside the format and lint jobs. Fix: replace piped: with parallel: true; the shared pipeline itself keeps formatters before linters. Not a fix: leaving both keys out, which runs the jobs one after another."
 fi
 
 left_to_ci="$(standards_cache::exclude_tags "$CONFIG" | grep -vx $'pre-commit\tstandards-comment-lint' | tr '\t\n' ' ,')"
@@ -99,9 +100,7 @@ if command -v lefthook >/dev/null 2>&1; then
     "$std/.lefthook/pre-commit" \
     "$std/.lefthook/pre-push" \
     "$std/.lefthook/commit-msg"
-  for cfg in security format-grouped lint-grouped comment-lint instruction-placement; do
-    printf 'pre-commit:\n  jobs: []\n' >"$std/components/lefthook/$cfg.yaml"
-  done
+  printf 'extends:\n  - guardrails-hooks.yaml\n' >"$std/components/lefthook/default.yaml"
   guardrails_src="$REPO_ROOT/plugins/guardrails"
   if [[ -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
     bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
@@ -116,7 +115,7 @@ if command -v lefthook >/dev/null 2>&1; then
   cp "$REPO_ROOT/lib/hook-json.sh" "$REPO_ROOT/lib/hook-stdin.sh" "$REPO_ROOT/lib/hook-git.sh" "$REPO_ROOT/lib/hook-path.sh" "$REPO_ROOT/lib/resolve-convention-pattern.sh" "$std/lib/"
   cp "$REPO_ROOT/.lefthook/remote-entry.sh" "$std/.lefthook/"
   cp "$REPO_ROOT/.lefthook/pre-push/guardrails-pre-push-content.sh" "$std/.lefthook/pre-push/standards-pre-push-content.sh"
-  cat >"$std/components/lefthook/guardrails.yaml" <<'EOF'
+  cat >"$std/components/lefthook/guardrails-hooks.yaml" <<'EOF'
 pre-push:
   jobs:
     - name: standards-pre-push-content

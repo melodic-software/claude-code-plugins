@@ -21,7 +21,11 @@ if (argv[0] === "app-server") {
       if (!line.trim()) continue;
       received.push(line);
       let msg;
-      try { msg = JSON.parse(line); } catch { continue; }
+      try {
+        msg = JSON.parse(line);
+      } catch {
+        continue;
+      }
       if (msg.id === 1 && !replied) {
         replied = true;
         appendFileSync(scenario.record, `${JSON.stringify({ argv, stdin_lines: received })}\n`);
@@ -37,7 +41,11 @@ if (argv[0] === "app-server") {
     }
   });
   process.stdin.on("end", () => {
-    if (!replied) appendFileSync(scenario.record, `${JSON.stringify({ argv, stdin_lines: received, eof_before_reply: true })}\n`);
+    if (!replied)
+      appendFileSync(
+        scenario.record,
+        `${JSON.stringify({ argv, stdin_lines: received, eof_before_reply: true })}\n`,
+      );
     if (hangTimer) clearTimeout(hangTimer);
     process.exit(spec.exit ?? 0);
   });
@@ -60,7 +68,10 @@ if (argv[0] === "app-server") {
     const asked = argv.join(" ");
     if (scenario.help_empty?.includes(asked)) process.exit(0);
     const file = scenario.help?.[asked];
-    if (file) (scenario.help_stderr?.includes(asked) ? process.stderr : process.stdout).write(readFileSync(file, "utf8"));
+    if (file)
+      (scenario.help_stderr?.includes(asked) ? process.stderr : process.stdout).write(
+        readFileSync(file, "utf8"),
+      );
     process.exit(file ? 0 : 2);
   }
   if (scenario.stdout_file) process.stdout.write(readFileSync(scenario.stdout_file, "utf8"));

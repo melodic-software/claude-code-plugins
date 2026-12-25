@@ -166,4 +166,29 @@ else
   fail "the run: entry should check the push clone's 14-file fixture range, not the real checkout's change, held: $(cat "$r/rec/range" 2>/dev/null)"
 fi
 
+r="$TMP/extends"
+make_root "$r" ':' ':'
+mkdir -p "$r/hooks" "$r/scripts"
+printf '%s\n' 'pre-commit:' '  jobs:' '    - name: slow-extended' '      run: scripts/slow.sh' >"$r/hooks/a.yml"
+printf '%s\n' '#!/bin/sh' 'sleep 3' >"$r/scripts/slow.sh"
+chmod +x "$r/scripts/slow.sh"
+extending() {
+  printf '%s\n' 'skip_lfs: true' "extends: [\"$1\"]" >"$r/lefthook.yml"
+  g "$r" add -A && g "$r" commit -q -m "extend $1"
+  out="$(GITHUB_ACTIONS=true gate --root "$r" --force --runs 1 --budget-ms 500 2>&1)"
+  rc=$?
+}
+extending 'hooks/*.yml'
+if ((rc == 1)) && [[ "$out" == *"slow-extended"*"over its scaled budget"* ]]; then
+  ok "a slow job of a file that a glob in extends matches fails the gate"
+else
+  fail "the job of the extended file should be over the budget (rc=$rc): $out"
+fi
+extending 'hooks/gone.yml'
+if ((rc == 2)) && [[ "$out" == *"extends names hooks/gone.yml"*"lefthook.yml: its hook jobs cannot be listed"*"Fix: "*"Not a fix: "* && "$out" != *"not applicable"* ]]; then
+  ok "a root config whose jobs cannot be listed stops the gate"
+else
+  fail "an unreadable extends entry should exit 2 (rc=$rc): $out"
+fi
+
 test_harness::report

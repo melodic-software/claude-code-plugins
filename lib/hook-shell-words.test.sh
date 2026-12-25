@@ -99,5 +99,25 @@ else
   fail "shell_vars_note failed"
 fi
 
+if hook::shell_c_operand bash -euo pipefail -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]]; then
+  ok "shell_c_operand steps over the value of a bundled -o"
+else
+  fail "shell_c_operand -euo pipefail -c"
+fi
+if ! hook::shell_c_operand bash -euo pipefail && ((HOOK_SHELL_READS_STDIN)) &&
+  ! hook::shell_c_operand bash x.sh && ((! HOOK_SHELL_READS_STDIN)); then
+  ok "shell_c_operand tells a shell reading standard input from one running a script"
+else
+  fail "shell_c_operand HOOK_SHELL_READS_STDIN=$HOOK_SHELL_READS_STDIN"
+fi
+if hook::shell_c_operand bash +e -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]] &&
+  hook::shell_c_operand bash +euo pipefail -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]] &&
+  ! hook::shell_c_operand bash +e && ((HOOK_SHELL_READS_STDIN)) &&
+  hook::shell_c_operand zsh -oerrexit -c 'git push' && [[ "$HOOK_SHELL_C_OPERAND" == "git push" ]]; then
+  ok "shell_c_operand handles + short flags, bundled +o, and zsh attached -o"
+else
+  fail "shell_c_operand + flags / zsh -o"
+fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

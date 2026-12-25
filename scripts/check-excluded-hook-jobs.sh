@@ -115,6 +115,7 @@ fi
 jobs=()
 for cfg in "${plugin_configs[@]}"; do
   [[ -f "$cfg" ]] || continue
+  listed_jobs="$(standards_cache::hook_jobs "" "$cfg")" || exit 2
   while IFS=$'\037' read -r _ ev name _ kind script group _; do
     [[ "$ev" == pre-commit && "$kind" == script ]] || continue
     group="${group#:}"
@@ -128,7 +129,7 @@ for cfg in "${plugin_configs[@]}"; do
       exit 2
     }
     jobs+=("plugin"$'\037'"$name"$'\037'"$target")
-  done < <(standards_cache::hook_jobs "" "$cfg")
+  done <<<"$listed_jobs"
 done
 
 std_dir=""
@@ -144,6 +145,7 @@ if ((${#want[@]} > 0)); then
         echo "EXCLUDED HOOK JOBS: lefthook.yml loads $rcfg, which $std_dir does not have. Fix: correct the path under remotes if the file moved, or update that checkout. Not a fix: dropping a file that still exists from lefthook.yml." >&2
         exit 2
       }
+      listed_jobs="$(standards_cache::hook_jobs "" "$std_dir/$rcfg")" || exit 2
       while IFS=$'\037' read -r _ ev name runner kind script group _ _ args globs excludes; do
         [[ "$ev" == pre-commit && "$kind" == script ]] || continue
         group="${group#:}"
@@ -154,7 +156,7 @@ if ((${#want[@]} > 0)); then
           exit 2
         }
         jobs+=("remote"$'\037'"$name"$'\037'"$script"$'\037'"${runner:-sh}"$'\037'"$args"$'\037'"$globs"$'\037'"$excludes")
-      done < <(standards_cache::hook_jobs "" "$std_dir/$rcfg")
+      done <<<"$listed_jobs"
     done
   fi
 fi

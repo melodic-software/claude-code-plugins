@@ -10,7 +10,7 @@ Usage: `/corrections:codify group [--by <field>[,<field>...]] [--since <UTC ISO-
 
 ## 1. Read the buffer grouped
 
-Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/group-findings.mjs" --rows` from inside the repository,
+Run `node "<plugin-root>/scripts/group-findings.mjs" --rows` from inside the repository,
 with `--by <value>` and `--since <value>` when given. It runs `buffer.sh read`, so the call asks
 first. It keeps only rows whose `ts` is at or after `--since`, groups the rows by the `--by` fields
 (default `producer`, the row's source). It prints the keys on its first line, then the occurrence
@@ -26,7 +26,7 @@ inside a row is grouped like any other text, never run. See
 
 ## 2. Read the threshold
 
-Run `node "${CLAUDE_PLUGIN_ROOT}/scripts/codify-settings.mjs"` from inside the repository and report
+Run `node "<plugin-root>/scripts/codify-settings.mjs"` from inside the repository and report
 the value and the layer it prints, as `actions/codify.md` section 1 does.
 
 ## 3. Show the field groups

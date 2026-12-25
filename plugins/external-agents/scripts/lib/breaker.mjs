@@ -1,12 +1,17 @@
 import { rmSync } from "node:fs";
 import { join } from "node:path";
+
 import { readState, writeState } from "./state-file.mjs";
 
 const file = (dataDir, product) => join(dataDir, "breaker", `${product}.json`);
 
 export const readBreaker = (dataDir, product) => readState(file(dataDir, product));
 
-export function openBreaker(dataDir, product, { failureClass, reason, now, resetAt, cooldownHours }) {
+export function openBreaker(
+  dataDir,
+  product,
+  { failureClass, reason, now, resetAt, cooldownHours },
+) {
   const state = {
     product,
     class: failureClass,

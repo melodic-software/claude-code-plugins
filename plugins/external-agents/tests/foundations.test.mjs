@@ -4,10 +4,11 @@ import { mkdirSync, readdirSync, readFileSync, realpathSync, writeFileSync } fro
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, test } from "node:test";
-import { loadConfig, pluginRoot, USER_OPTIONS } from "../scripts/lib/config.mjs";
-import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
+
 import { resolveBinary, unavailableMessage } from "../scripts/lib/binary.mjs";
+import { loadConfig, pluginRoot, USER_OPTIONS } from "../scripts/lib/config.mjs";
 import { listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "../scripts/lib/jobs.mjs";
+import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { scratch } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -27,40 +28,80 @@ describe("config", () => {
       if (node.default !== undefined) documented.push([path, node.default]);
       for (const [key, child] of Object.entries(node.properties ?? {})) walk(child, [...path, key]);
     };
-    walk(JSON.parse(readFileSync(join(pluginRoot, "schemas", "external-agents.schema.json"), "utf8")), []);
+    walk(
+      JSON.parse(readFileSync(join(pluginRoot, "schemas", "external-agents.schema.json"), "utf8")),
+      [],
+    );
     assert.ok(documented.length >= 7, "the schema documents the bundled defaults");
     for (const [path, value] of documented) {
-      assert.deepEqual(path.reduce((v, k) => v?.[k], values), value, path.join("."));
+      assert.deepEqual(
+        path.reduce((v, k) => v?.[k], values),
+        value,
+        path.join("."),
+      );
       assert.equal(provenance[path.join(".")], "defaults", path.join("."));
     }
     assert.equal(values.codex.model, undefined);
   });
 
   test("the options read from the operator's settings are the ones plugin.json declares", () => {
-    assert.deepEqual(USER_OPTIONS, ["antigravity_uses_task_mode", "antigravity_uses_investigate_mode", "codex_uses_task_mode", "codex_uses_investigate_mode"]);
+    assert.deepEqual(USER_OPTIONS, [
+      "antigravity_uses_task_mode",
+      "antigravity_uses_investigate_mode",
+      "codex_uses_task_mode",
+      "codex_uses_investigate_mode",
+    ]);
   });
 
   test("binary_path is taken only from the personal layer, and only when absolute", () => {
     const root = dir("binary-path");
     const home = dir("binary-path", "docs", "conventions");
-    writeFileSync(join(home, "external-agents.yaml"), "schema: 1\ncodex:\n  binary_path: /tmp/team-chosen\n");
+    writeFileSync(
+      join(home, "external-agents.yaml"),
+      "schema: 1\ncodex:\n  binary_path: /tmp/team-chosen\n",
+    );
     const team = loadConfig({ projectRoot: root });
-    assert.equal(team.values.codex.binary_path, undefined, "a committed team file never picks the executable");
-    assert.ok(team.errors.some((e) => e.includes("codex.binary_path")), team.errors.join("\n"));
-    writeFileSync(join(home, "external-agents.local.yaml"), "schema: 1\ncodex:\n  binary_path: relative/codex\n");
+    assert.equal(
+      team.values.codex.binary_path,
+      undefined,
+      "a committed team file never picks the executable",
+    );
+    assert.ok(
+      team.errors.some((e) => e.includes("codex.binary_path")),
+      team.errors.join("\n"),
+    );
+    writeFileSync(
+      join(home, "external-agents.local.yaml"),
+      "schema: 1\ncodex:\n  binary_path: relative/codex\n",
+    );
     const relative = loadConfig({ projectRoot: root });
     assert.equal(relative.values.codex.binary_path, undefined);
-    assert.ok(relative.errors.some((e) => e.includes("absolute")), relative.errors.join("\n"));
+    assert.ok(
+      relative.errors.some((e) => e.includes("absolute")),
+      relative.errors.join("\n"),
+    );
     const absolute = join(root, "bin", "codex");
-    writeFileSync(join(home, "external-agents.local.yaml"), `schema: 1\ncodex:\n  binary_path: "${absolute.replace(/\\/g, "/")}"\n`);
-    assert.equal(loadConfig({ projectRoot: root }).values.codex.binary_path, absolute.replace(/\\/g, "/"));
+    writeFileSync(
+      join(home, "external-agents.local.yaml"),
+      `schema: 1\ncodex:\n  binary_path: "${absolute.replace(/\\/g, "/")}"\n`,
+    );
+    assert.equal(
+      loadConfig({ projectRoot: root }).values.codex.binary_path,
+      absolute.replace(/\\/g, "/"),
+    );
   });
 
   test("team layer refines a key and personal layer refines the team", () => {
     const root = dir("layered");
     const home = dir("layered", "docs", "conventions");
-    writeFileSync(join(home, "external-agents.yaml"), "schema: 1\ncodex:\n  model: team-model\n  uses:\n    task:\n      mode: read-only\n");
-    writeFileSync(join(home, "external-agents.local.yaml"), "schema: 1\ncodex:\n  model: my-model\n");
+    writeFileSync(
+      join(home, "external-agents.yaml"),
+      "schema: 1\ncodex:\n  model: team-model\n  uses:\n    task:\n      mode: read-only\n",
+    );
+    writeFileSync(
+      join(home, "external-agents.local.yaml"),
+      "schema: 1\ncodex:\n  model: my-model\n",
+    );
     const { values, provenance } = loadConfig({ projectRoot: root });
     assert.equal(values.codex.uses.task.mode, "read-only");
     assert.equal(provenance["codex.uses.task.mode"], "team");
@@ -70,10 +111,16 @@ describe("config", () => {
 
   test("an invalid team value is reported and the default stands", () => {
     const root = dir("invalid");
-    writeFileSync(join(dir("invalid", "docs", "conventions"), "external-agents.yaml"), "schema: 1\ncodex:\n  uses:\n    review:\n      mode: write\n");
+    writeFileSync(
+      join(dir("invalid", "docs", "conventions"), "external-agents.yaml"),
+      "schema: 1\ncodex:\n  uses:\n    review:\n      mode: write\n",
+    );
     const { values, errors } = loadConfig({ projectRoot: root });
     assert.equal(values.codex.uses.review.mode, "read-only");
-    assert.ok(errors.some((e) => e.includes("codex.uses.review.mode")), errors.join("\n"));
+    assert.ok(
+      errors.some((e) => e.includes("codex.uses.review.mode")),
+      errors.join("\n"),
+    );
   });
 });
 
@@ -113,7 +160,14 @@ describe("provider record", () => {
     version: { args: ["--version"] },
     unset_model: "skip-with-notice",
     prompt: { form: "-p={prompt}" },
-    output: { kind: "json_envelope", status_field: "status", success_value: "SUCCESS", message_field: "response", thread_field: "conversation_id", error_field: "error" },
+    output: {
+      kind: "json_envelope",
+      status_field: "status",
+      success_value: "SUCCESS",
+      message_field: "response",
+      thread_field: "conversation_id",
+      error_field: "error",
+    },
     modes: {
       "read-only": {
         enforcement: "approval-denial",
@@ -180,7 +234,13 @@ describe("provider record", () => {
 });
 
 describe("binary resolution", () => {
-  const record = { product: "demo", binary: { name: "demo", candidates: { win32: ["{LOCALAPPDATA}/Demo/demo.exe", "{APPDATA}/npm/demo.cmd"] } } };
+  const record = {
+    product: "demo",
+    binary: {
+      name: "demo",
+      candidates: { win32: ["{LOCALAPPDATA}/Demo/demo.exe", "{APPDATA}/npm/demo.cmd"] },
+    },
+  };
 
   test("binary_path wins over every candidate", () => {
     const fake = join(dir("bin-override"), "custom-demo");
@@ -190,13 +250,21 @@ describe("binary resolution", () => {
     mkdirSync(join(local, "Demo"), { recursive: true });
     writeFileSync(join(local, "Demo", "demo.exe"), "");
     writeFileSync(join(onPath, "demo.exe"), "");
-    const found = resolveBinary(record, { binaryPath: fake, platform: "win32", env: { LOCALAPPDATA: local, PATH: onPath, PATHEXT: ".EXE" } });
+    const found = resolveBinary(record, {
+      binaryPath: fake,
+      platform: "win32",
+      env: { LOCALAPPDATA: local, PATH: onPath, PATHEXT: ".EXE" },
+    });
     assert.equal(found.path, fake);
     assert.equal(found.source, "binary_path");
   });
 
   test("a binary_path that does not exist is reported, never skipped", () => {
-    const found = resolveBinary(record, { binaryPath: join(scratch, "missing"), platform: "linux", env: { PATH: "" } });
+    const found = resolveBinary(record, {
+      binaryPath: join(scratch, "missing"),
+      platform: "linux",
+      env: { PATH: "" },
+    });
     assert.equal(found.path, null);
     assert.match(found.tried.join(" "), /missing/);
   });
@@ -225,19 +293,29 @@ describe("binary resolution", () => {
   test("PATH is searched last, with PATHEXT on Windows", win32Only, () => {
     const onPath = dir("path-only");
     writeFileSync(join(onPath, "demo.exe"), "");
-    const found = resolveBinary(record, { platform: "win32", env: { PATH: onPath, PATHEXT: ".EXE;.CMD" } });
+    const found = resolveBinary(record, {
+      platform: "win32",
+      env: { PATH: onPath, PATHEXT: ".EXE;.CMD" },
+    });
     assert.equal(found.path, join(onPath, "demo.exe"));
     assert.equal(found.source, "PATH");
   });
 
-  test("on POSIX a PATH file without the execute bit is passed over for a runnable one", posixOnly, () => {
-    const first = dir("posix-path-plain");
-    const second = dir("posix-path-runnable");
-    writeFileSync(join(first, "demo"), "", { mode: 0o644 });
-    writeFileSync(join(second, "demo"), "", { mode: 0o755 });
-    const found = resolveBinary(record, { platform: process.platform, env: { PATH: `${first}:${second}` } });
-    assert.equal(found.path, join(second, "demo"));
-  });
+  test(
+    "on POSIX a PATH file without the execute bit is passed over for a runnable one",
+    posixOnly,
+    () => {
+      const first = dir("posix-path-plain");
+      const second = dir("posix-path-runnable");
+      writeFileSync(join(first, "demo"), "", { mode: 0o644 });
+      writeFileSync(join(second, "demo"), "", { mode: 0o755 });
+      const found = resolveBinary(record, {
+        platform: process.platform,
+        env: { PATH: `${first}:${second}` },
+      });
+      assert.equal(found.path, join(second, "demo"));
+    },
+  );
 
   test("a missing binary gives the unavailable message that points to update", () => {
     const found = resolveBinary(record, { platform: "linux", env: { PATH: dir("empty-path") } });
@@ -255,7 +333,19 @@ describe("job store", () => {
     const key = repoKey(repo);
     assert.match(key, /^[0-9a-f]{16}$/);
     const worktree = join(scratch, "repo-wt");
-    execFileSync("git", ["-C", repo, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "--allow-empty", "-m", "init"]);
+    execFileSync("git", [
+      "-C",
+      repo,
+      "-c",
+      "user.email=t@example.com",
+      "-c",
+      "user.name=t",
+      "commit",
+      "-q",
+      "--allow-empty",
+      "-m",
+      "init",
+    ]);
     execFileSync("git", ["-C", repo, "worktree", "add", "-q", "--detach", worktree]);
     assert.equal(repoKey(worktree), key, "a worktree shares its repository's key");
     assert.equal(repoKey(realpathSync(tmpdir())), "no-repo");
@@ -267,13 +357,27 @@ describe("job store", () => {
     for (let i = 0; i < 4; i += 1) {
       const id = newJobId(Date.UTC(2026, 10, 21, 12, 0, i));
       ids.push(id);
-      writeJob(data, "k1", { id, product: "codex", status: "ok", started_at: new Date(Date.UTC(2026, 10, 21, 12, 0, i)).toISOString() });
+      writeJob(data, "k1", {
+        id,
+        product: "codex",
+        status: "ok",
+        started_at: new Date(Date.UTC(2026, 10, 21, 12, 0, i)).toISOString(),
+      });
       writeFileSync(join(data, "jobs", "k1", `${id}.log`), "log");
     }
-    writeJob(data, "k1", { id: "running-one", status: "running", started_at: "2026-01-01T00:00:00.000Z" });
+    writeJob(data, "k1", {
+      id: "running-one",
+      status: "running",
+      started_at: "2026-01-01T00:00:00.000Z",
+    });
     assert.equal(readJob(data, "k1", ids[2]).id, ids[2]);
     assert.equal(readJob(data, "k1", "absent"), null);
-    assert.deepEqual(listJobs(data, "k1").map((j) => j.id).slice(0, 4), [...ids].reverse());
+    assert.deepEqual(
+      listJobs(data, "k1")
+        .map((j) => j.id)
+        .slice(0, 4),
+      [...ids].reverse(),
+    );
     pruneJobs(data, "k1", 2);
     const left = readdirSync(join(data, "jobs", "k1")).sort();
     assert.ok(left.includes(`${ids[3]}.json`) && left.includes(`${ids[2]}.json`));

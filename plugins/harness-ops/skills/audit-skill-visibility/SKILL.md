@@ -63,6 +63,8 @@ python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/audit_skill
 
 `scripts/skill-events.sh` emits JSONL skill invocations from OTEL `skill_activated` (hot+cold, needs `duckdb`, `T-full` tier; requires `OTEL_LOG_TOOL_DETAILS=1` or plugin names are withheld placeholders; pointer: [monitoring: skill activated event](https://code.claude.com/docs/en/monitoring-usage#skill-activated-event)), falling back to session transcripts (`T-local` tier). Report the source printed on stderr.
 
+From v2.1.352, `OTEL_LOG_TOOL_NAMES` also logs skill/plugin names without inputs.
+
 ```bash
 bash "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/skill-events.sh" \
   | python3 "${CLAUDE_PLUGIN_ROOT}/skills/audit-skill-visibility/scripts/audit_skill_visibility.py" --skill-events -

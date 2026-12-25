@@ -106,10 +106,12 @@ hook::env_s_split() {
   ((have)) && HOOK_ENV_S_WORDS+=("$word")
 }
 
+# shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::shell_c_operand() {
   local -a w=("$@")
-  local n=${#w[@]} i=0 b t t2 has_c=0 mode=""
+  local n=${#w[@]} i=0 b t t2 pre has_c=0 has_s=0 mode=""
   HOOK_SHELL_C_ZSH=""
+  HOOK_SHELL_READS_STDIN=0
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
   ((i < n)) || return 1
   b="${w[i]##*/}"
@@ -139,20 +141,58 @@ hook::shell_c_operand() {
         ((i++))
         break
         ;;
-      -o | +o | -O | +O | --rcfile | --init-file)
+      -o | +o | --rcfile | --init-file)
         t2="${w[i + 1]-}"
         [[ -z "$mode" || "$t" != -o || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
         ((i += 2))
         ;;
+      -O | +O)
+        if [[ "$b" == bash || "$b" == sh ]]; then ((i += 2)); else ((i++)); fi
+        ;;
       -*)
-        [[ "$t" =~ ^-[A-Za-z]+$ && "$t" == *c* ]] && has_c=1
-        [[ -z "$mode" || ! "$t" =~ ^-[A-Za-z]*y ]] || mode=zsh-split
+        if [[ "$t" =~ ^-[A-Za-z]+$ ]]; then
+          if [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *o?* ]]; then
+            pre="${t%%o*}"
+            [[ "$pre" == *c* ]] && has_c=1
+            [[ "$pre" == *s* ]] && has_s=1
+            t2="${t#*o}"
+            [[ -z "$mode" || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
+            [[ -z "$mode" || "$pre" != *y* ]] || mode=zsh-split
+          else
+            [[ "$t" == *c* ]] && has_c=1
+            [[ "$t" == *s* ]] && has_s=1
+            [[ -z "$mode" || "$t" != *y* ]] || mode=zsh-split
+            if { [[ "$t" == *o* ]] || { [[ "$b" == bash || "$b" == sh ]] && [[ "$t" == *O* ]]; }; } &&
+              ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+              t2="${w[i + 1]-}"
+              [[ -z "$mode" || "$t" != *o* || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
+              ((i++))
+            fi
+          fi
+        fi
         ((i++))
+        ;;
+      +[A-Za-z]*)
+        if [[ "$t" =~ ^\+[A-Za-z]+$ ]]; then
+          if ! { [[ "$b" == zsh || "$b" == ksh || "$b" == mksh ]] && [[ "$t" == *o?* ]]; } &&
+            { [[ "$t" == *o* ]] || { [[ "$b" == bash || "$b" == sh ]] && [[ "$t" == *O* ]]; }; } &&
+            ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+            ((i++))
+          fi
+          ((i++))
+        else
+          break
+        fi
         ;;
       *) break ;;
     esac
   done
-  ((has_c && i < n)) || return 1
+  if ((! has_c)); then
+    ((has_s || i >= n)) || [[ "${w[i]}" == /dev/stdin || "${w[i]}" == /dev/fd/0 || "${w[i]}" == /proc/self/fd/0 ]] &&
+      HOOK_SHELL_READS_STDIN=1
+    return 1
+  fi
+  ((i < n)) || return 1
   HOOK_SHELL_C_OPERAND="${w[i]}"
   # shellcheck disable=SC2034 # false-positive: read by hook-bash-parse.sh
   HOOK_SHELL_C_ZSH=$mode
