@@ -141,6 +141,8 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
   def used($n):
     any($calls[]; ((.k | only_reads | not) or (.k | IN("gh", "curl")) or (.k == "git" and (.w | git_inert | not)) or writer_flag or any(.to[]; .file or .word or .name or .pipe or .lost)) and any(.w[]; mentions($n)))
     or any($read_files[]; mentions($n)) or any($assigned[]; .Value | text | mentions($n));
+  def reads_in($n): any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)));
+  def pipe_to($n): [$calls[] | select(reads_in($n)) | .to[] | .pipe // empty] as $ps | $calls[] | select(.stmt as $st | any($ps[]; . == $st));
   def written($f):
     ($f | tail) as $t | ($t | base) as $n
     | if $f == "/dev/null" then 0
@@ -148,20 +150,26 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
       elif $n == "" then (if $runs_unknown then 3 else 2 end)
       else
         ([($t | risk), (if $renamed or runs($n) then 3 else 0 end),
-          ([$calls[] | select(((.k | copies) or writer_flag or .k != "tee" and any(.to[]; .file // "/dev/null" | . != "/dev/null"))
-              and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))))
+          ([$calls[] | select(((.k | copies) or writer_flag or .k != "tee" and any(.to[]; .file // "/dev/null" | . != "/dev/null")) and reads_in($n))
             | if ($run | length) > 0 then 3 else 2, (.w[1:][], (.to[] | .file // empty) | risk) end] | max // 0),
-          (if any($calls[]; (.k | runs_program) and (.w | first_operand("^-[IMmrlF]$"; "^-[A-Za-z]*e") | . != "-" and mentions($n))
-              or (.k | runs_local_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))
+          (if any($calls[]; (.w | from_runner | language != null and (reads_program | not)) and any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n))))
+              or any(pipe_to($n); .w | from_runner | language != null and (reads_program | not)) then 4
+            elif any($calls[]; ((.k | runs_program) or (.k | runs_local_text)) and reads_in($n)
                 or .k == "make" and ($n | IN("Makefile", "makefile", "GNUmakefile"))
-                or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))) then 3
-            elif any($calls[]; (.k | runs_remote_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n))))) then 2
+                or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))
+              or any(pipe_to($n); (.k | runs_program) or (.k | runs_local_text) or writer_flag or (.w | git_execs)
+                or (.k == "git" and (.w | git_message | not)) or (.k == "gh" and (.w | gh_text | not))) then 3
+            elif any($calls[]; (.k | runs_remote_text) and reads_in($n)) or any(pipe_to($n); .k | runs_remote_text) then 2
             else 0 end)] | max) as $l
-        | ([$calls[] | .w | from_runner | select(program | . != "-" and mentions($n)) | language]
+        | ([$calls[] | (.w | from_runner) as $w
+              | select(($w | program | . != "-" and mentions($n))
+                  or (($w | reads_program) and any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))))
+              | $w | language]
+            + [pipe_to($n) | .w | from_runner | select(reads_program) | language]
             + [$calls[] | select((.k == "find" and any(.w[1:][]; IN("-exec", "-execdir", "-ok", "-okdir"))) or (.k | IN("xargs", "parallel")))
                 | .w[1:][] | kind | if is_python then "py" elif is_node then "js" else empty end]
           | .[0] // ($n | file_language)) as $p
-        | if $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and any(.w[]; mentions($n)))) then $p + "f"
+        | if $l < 4 and $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and reads_in($n)) or any(pipe_to($n); .w | from_runner | reads_program)) then $p + "f"
           elif $l < 3 and ($t | config) then "k"
           elif $l > 0 then $l
           elif ($f | literal | not) or used($n) then 1

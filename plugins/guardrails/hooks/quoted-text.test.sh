@@ -326,5 +326,9 @@ judge 2 'refused: aliased pipeline reader executing heredoc' $'shopt -s expand_a
 judge 2 'refused: PATH override on reader heredoc' $'PATH=/tmp:$PATH cat <<\'E\'\necho `rm -rf /etc`\nE'
 judge 2 'refused: ash executing written heredoc with backtick root delete' $'cat > a.md <<\'E\'\n`rm -rf /`\nE\nash a.md'
 CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running gh.exe auth token when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\ngh.exe auth token\nE\nbash a.sh'
+judge 2 'refused: python3 - < a.txt executing written heredoc via stdin redirect' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\npython3 - < a.txt'
+judge 2 'refused: python3 -c < a.txt execing written heredoc via stdin redirect' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\npython3 -c \'import sys; exec(sys.stdin.read())\' < a.txt'
+judge 2 'refused: cat a.txt | python3 - executing written heredoc via pipe' $'cat > a.txt <<\'E\'\nimport os; os.system("echo `rm -rf /etc`")\nE\ncat a.txt | python3 -'
+judge 2 'refused: perl < a.txt executing written heredoc via stdin redirect' $'cat > a.txt <<\'E\'\nprint `rm -rf /etc`;\nE\nperl < a.txt'
 
 report
