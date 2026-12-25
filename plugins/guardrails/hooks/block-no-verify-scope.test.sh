@@ -337,6 +337,9 @@ cd ../x; r=$(cat f); tar xf a.tar -C @T@/plain/$r
 cd ../x; r=$(cat f); tar xf a.tar -C "@T@/plain/"$r
 r=$(cat f); d=@T@/plain/$r; tar xf a.tar -C $d
 IFS=1; tar xf a.tar -C @T@/pid/ok-$RANDOM
+RANDOMsuffix=$(cat f); tar xf a.tar -C @T@/plain/$RANDOMsuffix
+RANDOM_1=$(cat f); tar xf a.tar -C @T@/plain/$RANDOM_1
+tar xf a.tar -C @T@/plain/`id`-$RANDOM
 d=@T@/new; tar xf a.tar -C $d --direc @T@/repo/.git
 d=@T@/new; tar xf a.tar -C $d --dir=@T@/repo/.git
 d=@T@/new; tar xfC a.tar .git -C $d

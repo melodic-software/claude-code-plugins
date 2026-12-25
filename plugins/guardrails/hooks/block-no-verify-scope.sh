@@ -310,10 +310,10 @@ known_git_path_to() {
     [[ -n "$__kg_v" ]] || continue
     if known_path_to __kg_p "$__kg_v"; then
       path_kind_to __kg_kind "$__kg_p"
-    elif [[ "$__kg_v" != *"$BNV_UNKNOWN_PART"* ]]; then
-      path_kind_to __kg_kind "$__kg_v"
-    else
+    elif [[ "$__kg_v" == *"$BNV_UNKNOWN_PART"* ]]; then
       continue
+    else
+      path_kind_to __kg_kind "$__kg_v"
     fi
     [[ -n "$__kg_kind" ]] || continue
     printf -v "$1" '%s' "$__kg_kind"
@@ -497,12 +497,14 @@ script_makes_git_dir() {
 BNV_VAR_WORD_RE='^\$([A-Za-z_][A-Za-z0-9_]*|[0-9])/*$|^\$\{([A-Za-z_][A-Za-z0-9_]*|[0-9])(:?\?[^}]*)?\}/*$'
 
 word_only_numeric_vars() {
-  local s="$1"
-  [[ "$COMMAND" != *IFS=* ]] || return 1
-  while [[ "$s" =~ \$((\$|PPID|UID|EUID|RANDOM|SECONDS|EPOCHSECONDS)|\{(\$|PPID|UID|EUID|RANDOM|SECONDS|EPOCHSECONDS)\}) ]]; do
-    s="${s/"${BASH_REMATCH[0]}"/}"
+  local s="$1" re='^([^$`]*)(\$\$|\$\{\$\}|\$\{(PPID|UID|EUID|RANDOM|SECONDS|EPOCHSECONDS)\}|\$(PPID|UID|EUID|RANDOM|SECONDS|EPOCHSECONDS))(.*)$'
+  [[ "$COMMAND" != *IFS* ]] || return 1
+  while [[ "$s" == *'$'* ]]; do
+    [[ "$s" =~ $re ]] || return 1
+    [[ -z "${BASH_REMATCH[4]}" || "${BASH_REMATCH[5]}" != [A-Za-z0-9_]* ]] || return 1
+    s="${BASH_REMATCH[5]}"
   done
-  [[ "$s" != *'$'* ]]
+  [[ "$s" != *'`'* ]]
 }
 
 word_is_quoted() {
