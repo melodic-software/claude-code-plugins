@@ -73,7 +73,7 @@ ALLOWED = {
     ),
     "contract-brief": (
         "docs/guide.md",
-        "The Brief cites lib/references/loop-lane/README.md.",
+        "The Brief cites docs/contracts/example.",
     ),
 }
 

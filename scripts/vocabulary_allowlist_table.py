@@ -617,7 +617,7 @@ ALLOWLIST = [
     phrase(
         "contract-brief",
         r"\bdocs/contracts\b|\bcontracts/[\w-]+|\bversioned contracts?\b",
-        "The Brief cites lib/references/loop-lane/README.md.",
+        "The Brief cites docs/contracts/example.",
     ),
     phrase(
         "contract-brief",
