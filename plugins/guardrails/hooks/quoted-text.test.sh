@@ -280,5 +280,14 @@ judge 2 'refused: clean.mk -rm -rf /etc/../etc recipe followed by make -f clean.
 judge 2 'refused: script with plain rm -rf / run through flock' $'cat > a.sh <<\'E\'\nrm -rf /\nE\nflock l bash a.sh'
 CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running jq env when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\njq -n env\nE\nbash a.sh'
 CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running reg query /s when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\nreg query HKCU /s\nE\nbash a.sh'
+judge 2 'refused: sqlite3 pipeline with .shell backtick delete' $'cat <<\'E\' | sqlite3 :memory:\n.shell echo `rm -rf /etc`\nE'
+judge 2 'refused: psql pipeline with \\! backtick delete' $'cat <<\'E\' | psql\n\\! echo `rm -rf /etc`\nE'
+judge 2 'refused: Python redefined join helper returning /etc' $'python3 - <<\'E\'\nimport shutil\ndef join(*args): return "/etc"\nshutil.rmtree(join("build", "cache"))\nE'
+judge 2 'refused: Python backslash continuation splitting for-loop rebinding' $'python3 - <<\'E\'\nimport shutil\np = "build"\nfor \\\n  p in ["/etc"]:\n  shutil.rmtree(p)\nE'
+judge 0 'allowed: Dockerfile with apt cache cleanup followed by docker build' $'cat > Dockerfile <<\'E\'\nRUN apt-get update && rm -rf /var/lib/apt/lists/*\nE\ndocker build -f Dockerfile .'
+judge 2 'refused: Python multiline param list where shadowed var is not first' $'python3 - <<\'E\'\nimport shutil\nd = "build/out"\ndef wipe(\n  x, d\n):\n  shutil.rmtree(d)\nwipe(1, "/")\nE'
+judge 2 'refused: Python multiline param list with trailing comma where shadowed var is not first' $'python3 - <<\'E\'\nimport shutil\nd = "build/out"\ndef wipe(\n  x, d,\n):\n  shutil.rmtree(d)\nwipe(1, "/")\nE'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script printing SSH_PRIVATE_KEY when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\necho $SSH_PRIVATE_KEY\nE\nbash a.sh'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long script running git -C . credential fill when credential guard is enabled' "cat > a.sh <<'E'"$'\n'"$words"$'\ngit -C . credential fill\nE\nbash a.sh'
 
 report

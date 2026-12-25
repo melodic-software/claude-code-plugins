@@ -20,10 +20,11 @@ def is_launcher: IN("sudo", "doas", "env", "timeout", "nice", "ionice", "nohup",
 def is_python: test("^(python|pypy)[0-9.]*$");
 def is_node: IN("node", "nodejs");
 def is_reader: IN("cat", "tee", "wc", "grep", "egrep", "fgrep", "rg", "head", "tail", "sort", "uniq", "jq", "yq", "cut", "tr", "column", "nl", "tac", "fold", "fmt", "md5sum", "sha1sum", "sha256sum", "shasum");
-def takes_text: IN("gh", "git", "curl", "psql", "sqlite3", "pbcopy", "xclip");
+def takes_text: IN("gh", "git", "curl", "pbcopy", "xclip");
 def only_reads: is_reader or IN("git", "gh", "ls", "stat", "file", "test", "[", "diff", "cmp", "echo", "printf", "mkdir", "touch", "less", "find", "which", "type", "du", "date", "rm", "rmdir", "cd");
 def runs_program: IN("perl", "ruby", "php", "lua", "osascript", "tclsh");
-def runs_text: IN("make", "just", "ssh", "docker", "podman", "kubectl", "su", "runuser", "chroot", "script", "tmux", "screen", "flock", "watch");
+def runs_local_text: IN("make", "just", "su", "runuser", "chroot", "script", "tmux", "screen", "flock", "watch");
+def runs_remote_text: IN("ssh", "docker", "podman", "kubectl");
 def copies: IN("cp", "mv", "ln", "install", "rsync");
 
 def past_launcher:
@@ -135,9 +136,11 @@ def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", 
           ([$calls[] | select(((.k | copies) or .k != "tee" and any(.to[]; .file // "/dev/null" | . != "/dev/null")) and any(.w[]; mentions($n)))
             | if ($run | length) > 0 then 3 else 2, (.w[1:][], (.to[] | .file // empty) | risk) end] | max // 0),
           (if any($calls[]; (.k | runs_program) and (.w | first_operand("^-[IMmrlF]$"; "^-[A-Za-z]*e") | . != "-" and mentions($n))
-              or (.k | runs_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))
+              or (.k | runs_local_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n)))
                 or .k == "make" and ($n | IN("Makefile", "makefile", "GNUmakefile"))
-                or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))) then 3 else 0 end)] | max) as $l
+                or .k == "just" and ($n | IN("justfile", "Justfile", ".justfile")))) then 3
+            elif any($calls[]; (.k | runs_remote_text) and (any(.w[]; mentions($n)) or any(.stmt.Redirs[]?; .Op == "<" and (.Word | text | mentions($n))))) then 2
+            else 0 end)] | max) as $l
         | ([$calls[] | .w | from_runner | select(program | . != "-" and mentions($n)) | language] | .[0] // ($n | file_language)) as $p
         | if $p != null and (runs($n) or any($calls[]; (.k | only_reads | not) and any(.w[]; mentions($n)))) then $p + "f"
           elif $l < 3 and ($t | config) then "k"

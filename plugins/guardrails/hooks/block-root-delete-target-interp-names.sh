@@ -156,9 +156,15 @@ rdt_ix_value() {
     rdt_ix_value "$RDT_IX_VAL" "$depth"
     return
   elif [[ "$e" =~ $tmp ]]; then
+    part="${BASH_REMATCH[3]}"
+    op="${BASH_REMATCH[2]:-}"
+    rdt_ix_helper_safe ${op:+"$op"} "$part" || return 1
     v=/tmp
   elif rdt_ix_one_call "$e" && [[ "$e" =~ $py_new ]]; then
-    rdt_ix_split "${BASH_REMATCH[2]}" 0
+    part="${BASH_REMATCH[2]}"
+    op="${BASH_REMATCH[1]:-}"
+    rdt_ix_helper_safe ${op:+tempfile} mkdtemp || return 1
+    rdt_ix_split "$part" 0
     args=(${RDT_IX_ARGS[@]+"${RDT_IX_ARGS[@]}"})
     dir=/tmp
     for a in ${args[@]+"${args[@]}"}; do
@@ -174,15 +180,26 @@ rdt_ix_value() {
     done
     rdt_ix_beside_to v "$dir" "new-temp-folder"
   elif rdt_ix_one_call "$e" && [[ "$e" =~ $js_new ]]; then
-    rdt_ix_split "${BASH_REMATCH[2]}" 0
+    part="${BASH_REMATCH[2]}"
+    op="${BASH_REMATCH[1]%.}"
+    rdt_ix_helper_safe ${op:+"$op"} mkdtempSync || return 1
+    rdt_ix_split "$part" 0
     ((${#RDT_IX_ARGS[@]} >= 1)) || return 1
     rdt_ix_value "${RDT_IX_ARGS[0]}" "$depth" || return 1
     v="${RDT_IX_VAL}new-temp-folder"
   elif [[ "$e" =~ $same ]]; then
-    rdt_ix_value "${BASH_REMATCH[3]}" "$depth"
+    part="${BASH_REMATCH[3]}"
+    op="${BASH_REMATCH[2]:-}"
+    a="${BASH_REMATCH[1]##*.}"
+    rdt_ix_helper_safe ${op:+pathlib} "$a" || return 1
+    rdt_ix_value "$part" "$depth"
     return
   elif rdt_ix_one_call "$e" && [[ "$e" =~ $join ]]; then
-    rdt_ix_split "${BASH_REMATCH[3]}" 0
+    part="${BASH_REMATCH[3]}"
+    op="${BASH_REMATCH[2]:-}"
+    a="${BASH_REMATCH[1]:-}"
+    rdt_ix_helper_safe ${op:+os} ${a:+path} join || return 1
+    rdt_ix_split "$part" 0
     for part in ${RDT_IX_ARGS[@]+"${RDT_IX_ARGS[@]}"}; do
       rdt_ix_value "$part" "$depth" || return 1
       rdt_ix_beside_to v "$v" "$RDT_IX_VAL"
@@ -215,7 +232,6 @@ rdt_ix_beside_to() {
   fi
 }
 
-# A nested quote ends the lexer's string early, so the rest of a hole can sit in any later string.
 rdt_ix_hole_binds() {
   local s="" code="" v opens closes gap head='(^|[.]{3}|[^A-Za-z0-9_$.])' sep=$'\001' re
   local -i i seen=0 torn=0
@@ -244,7 +260,6 @@ rdt_ix_hole_binds() {
   re='\\u(00[3-7]|[{]0*[3-7][0-9A-Fa-f][}])'
   [[ ! "$code" =~ $re ]] || return 0
   gap=$'([[:space:]]|/[*]([^*]|[*]+[^*/])*[*]+/|//[^\n]*\n)*'
-  # `dir=${dir}` is prose: no expression starts with `${`.
   v="=$gap([^=>\$/[:space:]]|/[^*/]|\\\$([^{]|\$)|\$)"
   re="$head$1$gap([-+*/%&|^]|[*][*]|&&|[|][|]|[?][?]|<<|>>>?)?$v"
   [[ ! "$s" =~ $re ]] || return 0
@@ -254,15 +269,84 @@ rdt_ix_hole_binds() {
   [[ "$s" =~ $re ]]
 }
 
+rdt_ix_helper_safe() {
+  [[ "$lang" == py || "$lang" == js ]] || return 1
+  local _hm="${ix_m//re.compile(/}" bs="\\" h raw_line rest line req_re imp_re py_imp_re def_re as_re asg_re
+  local -i has_semi
+  local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
+  local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
+  local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
+  if [[ "$lang" == py ]]; then
+    _hm="${_hm//"$bs"$'\r\n'/ }"
+    _hm="${_hm//"$bs"$'\n'/ }"
+  fi
+  [[ ! "$_hm" =~ $dyn ]] || return 1
+  [[ "$lang" != js || (! "$_hm" =~ $js_with && "$_hm" != *'\u'*) ]] || return 1
+  [[ "$lang" != py || ! "$_hm" =~ $py_star ]] || return 1
+  for h in "$@"; do
+    ! rdt_ix_hole_binds "$h" "$dyn" || return 1
+    def_re="(^|[^A-Za-z0-9_\$.])(def|class|function)[[:space:]]+\\*?${h}([^A-Za-z0-9_\$]|$)"
+    as_re="(^|[^A-Za-z0-9_\$.])as[[:space:]]+${h}([^A-Za-z0-9_\$]|$)"
+    [[ ! "$_hm" =~ $def_re && ! "$_hm" =~ $as_re ]] || return 1
+    asg_re="(^|[^A-Za-z0-9_\$])${h}[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)"
+    req_re=$'^[[:space:]]*(const|let|var)[[:space:]]+([^=:\n;]*[^A-Za-z0-9_$:])?'"${h}"$'([^A-Za-z0-9_$][^=\n;]*)?=[[:space:]]*require[[:space:]]*\\([[:space:]]*\001s([0-9]+)\002[[:space:]]*\\)[[:space:]]*$'
+    imp_re=$'import[^\n;]*([^A-Za-z0-9_$])'"${h}"$'([^A-Za-z0-9_$])[^\n;]*from[[:space:]]*\001s([0-9]+)\002'
+    py_imp_re="^[[:space:]]*from[[:space:]]+([A-Za-z0-9_.]+)[[:space:]]+import[[:space:]]+(.*[^A-Za-z0-9_])?${h}([^A-Za-z0-9_]|$)"
+    while IFS= read -r raw_line; do
+      rest="$raw_line"
+      while :; do
+        if [[ "$rest" == *';'* ]]; then
+          line="${rest%%;*}"
+          rest="${rest#*;}"
+          has_semi=1
+        else
+          line="$rest"
+          rest=""
+          has_semi=0
+        fi
+        if [[ "$lang" == py && "$line" =~ $py_imp_re ]]; then
+          case "${BASH_REMATCH[1]}" in
+            os | os.path | posixpath | ntpath | pathlib | tempfile) ;;
+            *) return 1 ;;
+          esac
+        fi
+        if [[ "$lang" == js && "$line" =~ $imp_re ]]; then
+          case "${ix_v[BASH_REMATCH[3]]}" in
+            fs | node:fs | os | node:os | path | node:path) ;;
+            *) return 1 ;;
+          esac
+        fi
+        if [[ "$line" =~ $asg_re ]]; then
+          if [[ "$lang" == js && "$line" =~ $req_re ]]; then
+            case "${ix_v[BASH_REMATCH[4]]}" in
+              fs | node:fs | os | node:os | path | node:path) ;;
+              *) return 1 ;;
+            esac
+          else
+            return 1
+          fi
+        fi
+        ((has_semi)) || break
+      done
+    done <<<"$_hm"
+  done
+  return 0
+}
+
 rdt_ix_bound() {
   [[ "$lang" == py || "$lang" == js ]] || return 1
-  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth end_name _m="${ix_m//re.compile(/}"
-  local -i check_cont=0 pend_eq=0
+  local raw_line line v="" is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" set word op list js_meth end_name bs="\\" _m="${ix_m//re.compile(/}" _po _pc
+  local -i check_cont=0 pend_eq=0 param_depth=0
   local dyn='(^|[^A-Za-z0-9_$])(exec|eval|compile|globals|locals|vars|setattr|delattr|getattr|__dict__|__builtins__|builtins|__import__|importlib|inspect|ctypes|globalThis|window|Reflect|Proxy|Function)([^A-Za-z0-9_$]|$)|sys\.modules'
   local py_star='(^|[^A-Za-z0-9_])import([[:space:]]|\\)*[*]'
   local js_with='(^|[^A-Za-z0-9_$])(with[[:space:]]*\(|global([^A-Za-z0-9_$]|$))'
   local js_cont='^[[:space:]]*([+.?[(:,]|(\|\||&&))'
   local lead_eq='^[[:space:]]*(:[^=]*|[-+*/|&^%@?:<>]+)?=([^=]|$)'
+  local param_start='(^|[^A-Za-z0-9_$.])(def|function)[[:space:]]+[^(\n]*\('
+  if [[ "$lang" == py ]]; then
+    _m="${_m//"$bs"$'\r\n'/ }"
+    _m="${_m//"$bs"$'\n'/ }"
+  fi
   [[ ! "$_m" =~ $dyn ]] || return 1
   [[ "$lang" != js || (! "$_m" =~ $js_with && "$_m" != *'\u'*) ]] || return 1
   [[ "$lang" != py || ! "$_m" =~ $py_star ]] || return 1
@@ -293,6 +377,20 @@ rdt_ix_bound() {
         rest=""
         has_semi=0
       fi
+      if ((param_depth > 0)); then
+        [[ ! "$line" =~ $is ]] || return 1
+        _po="${line//[^(]/}"
+        _pc="${line//[^)]/}"
+        param_depth=$((param_depth + ${#_po} - ${#_pc}))
+        ((param_depth >= 0)) || param_depth=0
+      elif [[ "$line" =~ $param_start ]]; then
+        [[ ! "$line" =~ $is ]] || return 1
+        _po="${line//[^(]/}"
+        _pc="${line//[^)]/}"
+        if ((${#_po} > ${#_pc})); then
+          param_depth=$((${#_po} - ${#_pc}))
+        fi
+      fi
       if [[ "$line" =~ $is ]]; then
         if [[ -z "$v" && "$line" =~ $set ]]; then
           v="${BASH_REMATCH[3]}"
@@ -308,7 +406,7 @@ rdt_ix_bound() {
       fi
       ((has_semi)) || break
     done
-  done <<<"$ix_m"
+  done <<<"$_m"
   [[ -n "$v" ]] || return 1
   RDT_IX_VAL="$v"
 }
