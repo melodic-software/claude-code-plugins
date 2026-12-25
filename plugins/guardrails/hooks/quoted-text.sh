@@ -92,11 +92,12 @@ qt::_cut() {
   QT_SHELL="$shell${t:at}"
 }
 
-QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|exclude_tags|skip[[:space:]]*:|only[[:space:]]*:|(merge|enqueue)pullrequest|(enable|disable)pullrequestautomerge|(remove|delete|update|clear)label|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+merge|pulls/[^[:space:]/]+/merge|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+auth([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+token|git(\.exe)?[[:space:]][^;&|]*credential|git-credential-|printenv|jq[[:space:]][^;&|]*env|\$env|reg(\.exe)?[[:space:]]+query|\$\{?[a-z0-9_]*(token|secret|api_?key|private_?key|access_?key|password|passwd|credential|auth)[a-z0-9_]*\}?|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
+QT_NAMES_RE='\.git[\\/'"'"'"]|\.gitconfig|\.config[\\/]+git|\.githooks|\.husky|git-common-dir|git-path|hookspath|lefthook[_-](exclude|local)|exclude_tags|skip[[:space:]]*:|only[[:space:]]*:|(merge|enqueue)pullrequest|(enable|disable)pullrequestautomerge|update(pullrequest|issue)|labelids|(remove|delete|update|clear)label|remove-label|issues/[^[:space:]]*labels|labels/|label[[:space:]]+(delete|edit)|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+pr([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+merge|pulls/[^[:space:]/]+/(ccr/auto_)?merge|gh(\.exe)?([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+auth([[:space:]]+-[^[:space:]]+([[:space:]]+[^-[:space:]][^[:space:]]*)?)*[[:space:]]+token|git(\.exe)?[[:space:]][^;&|]*credential|git-credential-|printenv|jq[[:space:]][^;&|]*env|\$env|reg(\.exe)?[[:space:]]+query|\$\{?[a-z0-9_]*(token|secret|api_?key|private_?key|access_?key|password|passwd|credential|auth)[a-z0-9_]*\}?|(^|[^a-z0-9_])(\.env([^a-z0-9_]|$)|[._]netrc|\.git-credentials|\.credentials\.json|\.docker[\\/]+config\.json|\.ssh[\\/]+id_|\.aws[\\/]+credentials)'
 
 qt::within_to() {
   local -i i
-  local hp="" cwd="${RUN_GUARDS_FIELD['.cwd']:-$PWD}"
+  local hp="" h="" top="" top_p="" hp_abs="" hp_p="" rel="" cwd="${RUN_GUARDS_FIELD['.cwd']:-$PWD}"
+  local -a hps=()
   printf -v "$1" '%s' "$QT_VIEW"
   ((${#QT_TEXT[@]} > 0 && $2 > 0 && ${#QT_VIEW} > $2 && ${#QT_VIEW} <= QT_MAX_LEN)) || return 0
   [[ ! "${QT_SHELL,,}" =~ $QT_NAMES_RE ]] || return 0
@@ -105,16 +106,53 @@ qt::within_to() {
     hp="${hp//$'\r'/}"
     hp="${hp#./}"
     hp="${hp%/}"
-    hp="${hp,,}"
+    if [[ -n "$hp" && "$hp" != /dev/null ]]; then
+      hps+=("${hp,,}")
+      top=$(git -C "$cwd" rev-parse --show-toplevel 2>/dev/null || true)
+      top="${top//$'\r'/}"
+      top="${top%/}"
+      hp_abs="${hp//\\//}"
+      [[ "$hp_abs" == \~/* ]] && hp_abs="$HOME/${hp_abs#\~/}"
+      [[ "$hp_abs" == /* || -z "$top" ]] || hp_abs="$top/$hp_abs"
+      hp_abs="${hp_abs%/}"
+      [[ -n "$hp_abs" && "${hp_abs,,}" != "${hp,,}" ]] && hps+=("${hp_abs,,}")
+      if [[ -n "$top" && "$hp_abs" == "$top"/* ]]; then
+        rel="${hp_abs#"$top"/}"
+        [[ -n "$rel" ]] && hps+=("${rel,,}")
+      fi
+      if [[ -n "$top" && -d "$top" ]]; then
+        top_p=$(CDPATH='' cd -P -- "$top" 2>/dev/null && pwd -P) || top_p=""
+        top_p="${top_p%/}"
+      fi
+      if [[ -n "$hp_abs" && -d "$hp_abs" ]]; then
+        hp_p=$(CDPATH='' cd -P -- "$hp_abs" 2>/dev/null && pwd -P) || hp_p=""
+        hp_p="${hp_p%/}"
+        [[ -n "$hp_p" ]] && hps+=("${hp_p,,}")
+        if [[ -n "$top_p" && "$hp_p" == "$top_p"/* ]]; then
+          rel="${hp_p#"$top_p"/}"
+          [[ -n "$rel" ]] && hps+=("${rel,,}")
+        fi
+      else
+        [[ "$hp_abs" == *..* ]] && return 0
+        if [[ -n "$top_p" && "$hp_abs" == "$top_p"/* ]]; then
+          rel="${hp_abs#"$top_p"/}"
+          [[ -n "$rel" ]] && hps+=("${rel,,}")
+        fi
+      fi
+    fi
   fi
-  [[ -z "$hp" || "${QT_SHELL,,}" != *"$hp"* ]] || return 0
+  for h in ${hps[@]+"${hps[@]}"}; do
+    [[ "${QT_SHELL,,}" != *"$h"* ]] || return 0
+  done
   for i in "${!QT_TEXT[@]}"; do
     case "${QT_CLASS[i]:-}" in
       d | t0 | py | js | pyf | jsf) ;;
       *) return 0 ;;
     esac
     [[ ! "${QT_TEXT[i],,}" =~ $QT_NAMES_RE ]] || return 0
-    [[ -z "$hp" || "${QT_TEXT[i],,}" != *"$hp"* ]] || return 0
+    for h in ${hps[@]+"${hps[@]}"}; do
+      [[ "${QT_TEXT[i],,}" != *"$h"* ]] || return 0
+    done
   done
   printf -v "$1" '%s' "$QT_SHELL"
 }

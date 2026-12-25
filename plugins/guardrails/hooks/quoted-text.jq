@@ -167,6 +167,10 @@ def inline_code:
     elif (.k | runs_program) then
       [range(1; .w | length) | select(.w[.] | test("^-[A-Za-z]*e")) | .w[. + 1] // empty]
     else [] end;
+def exec_env_re:
+  "PATH|BASH_ENV|ENV|ZDOTDIR|CDPATH|PROMPT_COMMAND|PS4|FPATH|BASH_FUNC_[^[:space:]'\"=]*|PYTHONSTARTUP|PYTHONPATH|NODE_OPTIONS|NODE_PATH|PERL5OPT|PERL5LIB|RUBYOPT|RUBYLIB|LD_PRELOAD|DYLD_INSERT_LIBRARIES|GIT_(SSH|SSH_COMMAND|EDITOR|SEQUENCE_EDITOR|PAGER|EXEC_PATH|EXTERNAL_DIFF|ASKPASS|CONFIG_[^[:space:]'\"=]*)|MAKEFLAGS|GNUMAKEFLAGS";
+def exec_env_name:
+  test("^(" + exec_env_re + ")$");
 def gh_text: .[1] | IN("pr", "issue", "api", "release", "gist", "label", "run", "workflow", "repo", "search", "project");
 
 [.. | objects] as $all
@@ -202,7 +206,11 @@ any($calls[]; is_prog_call) as $has_prog
     | if (literal | not) and test("[[:space:]\\]}]") then hole else . end] as $run
 | any($run[]; . == hole) as $runs_unknown
 | any($calls[]; .k | IN("alias", "hash", "enable")) as $renamed
-| ($renamed or any($assigned[]; .Name.Value == "PATH")) as $rebound
+| ($renamed
+    or any($assigned[]; .Name.Value | exec_env_name)
+    or any($calls[]; any((.cmd.Args // [])[] | text;
+        (test("^[A-Za-z_][A-Za-z0-9_]*=") and (split("=")[0] | exec_env_name))
+        or test("(^|[[:space:]'\"]|\\\\_)(" + exec_env_re + ")=")))) as $rebound
 | any($calls[]; .k == "" and any(.stmt.Redirs[]?; .Op | startswith(">")) and any(.cmd.Args[]?; text | kind == "exec")) as $moved
 | ($rebound or $moved or ($run | length) > 0
     or any($calls[]; (.k | copies) and any(.w[1:][]; kind | is_python or is_node))) as $doubtful

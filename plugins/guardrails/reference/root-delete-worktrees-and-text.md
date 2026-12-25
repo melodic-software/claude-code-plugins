@@ -68,14 +68,15 @@ by `quoted-text.jq` (`data`, `text`, `config`, `program`, or `shell`) so that no
 not scanned as Bash commands:
 
 - **Data (`cat` or `tee` to a plain literal file that nothing in the command runs, copies, moves, or
-  links):** set aside before shell parsing and excluded from the command length limit and
-  substitution count. Guards on GitHub-posted text still inspect every body up to 131,072
-  characters.
+  links):** set aside before shell parsing and excluded from the 16384-character shell ceiling and
+  substitution count (applies to commands of at most 131,072 characters and 32 heredocs). Guards on
+  GitHub-posted text still inspect every body up to 131,072 characters.
 - **Python or Node programs (up to 65,536 characters):** lexed as programs by `block-root-delete-target`
   rather than scanned for arbitrary backtick spans. Plain strings, comments, or backticked delete
   examples that a Python or Node program only prints or stores pass when the program does not
   trigger shell-capable scanning, and single-file removals (`os.remove`, `os.unlink`, `unlinkSync`)
-  pass just like non-recursive `rm`. Actual recursive deleter calls (`shutil.rmtree`, `fs.rmSync`,
+  pass just like non-recursive `rm` (except inside an f-string or template interpolation hole, where
+  they are refused regardless of path). Actual recursive deleter calls (`shutil.rmtree`, `fs.rmSync`,
   `fs.rm`, `fs.rmdirSync`, `fs.rmdir`) and shell/process launchers (`os.system`, `subprocess.*`,
   `child_process.*`) are still judged, resolving names assigned once, joined paths, and temp
   folders. Backticked or `$(...)` delete text in any string is judged as shell whenever the program
@@ -83,9 +84,10 @@ not scanned as Bash commands:
   argument, `shell=`, `eval`/`exec`, dynamic lookup such as `getattr`, or a shell name as a string),
   when its output may reach a shell, or when the body is a shell-run script (`perl`, `ruby`,
   `sh`/`bash`, or a file the same command executes); otherwise it is ignored.
-- **Text and config/task files:** scanned for literal root, home, or system deletes in scripts the
-  same command writes and runs, in startup/task files, and in text passed to `gh`, `git`, or `curl`
-  or written to a file that a later command in the call uses.
+- **Text and config/task files:** stay under the 16,384-character shell ceiling and are scanned for
+  literal root, home, or system deletes in scripts the same command writes and runs, in
+  startup/task files, and in text passed to `gh`, `git`, or `curl` or written to a file that a
+  later command in the call uses.
 
 Perl and Ruby execute backticks themselves, so backticks in Perl or Ruby programs are still judged
 as shell.

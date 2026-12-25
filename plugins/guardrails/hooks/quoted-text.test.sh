@@ -16,16 +16,17 @@ while IFS= read -r name; do ROW+=("$name"); done < <(bash_row_args)
 git -C "$TEST_TMPDIR" init -q -b main repo
 
 judge() {
-  local want="$1" label="$2" err rc=0 got=0
+  local want="$1" label="$2" want_re="${4:-}" err rc=0 got=0
   printf '%s' "${3//@HOME@//home}" >"$TEST_TMPDIR/command"
   err=$(jq -Rsc --arg d "$TEST_TMPDIR/repo" \
     '{hook_event_name:"PreToolUse",tool_name:"Bash",cwd:$d,tool_input:{command:.}}' <"$TEST_TMPDIR/command" |
     (cd "$HOOK_DIR" && HOME=/no-such-home/alex bash run-guards.sh "${ROW[@]}") 2>&1) || rc=$?
   [[ "$rc" -ne 2 && "$err" != *'"deny"'* ]] || got=2
-  if [[ "$got" == "$want" && ("$rc" == 0 || "$rc" == 2) ]]; then
+  if [[ "$got" == "$want" && ("$rc" == 0 || "$rc" == 2) ]] &&
+    [[ -z "$want_re" || "${err,,}" =~ $want_re ]]; then
     ok "$label"
   else
-    bad "$label: want $want, got $got (rc $rc): ${err:0:300}"
+    bad "$label: want $want${want_re:+ (~$want_re)}, got $got (rc $rc): ${err:0:300}"
   fi
 }
 
@@ -386,6 +387,18 @@ long_list="items = [$(for ((i = 0; i < 350; i++)); do printf '"item_%03d", ' "$i
 judge 2 'refused: split os.system root delete after >2KB list literal' "python3 - <<'E'"$'\n'"import os"$'\n'"$long_list"$'\n'$'os.system(\n  "rm -rf "\n  "/"\n)\nE'
 git -C "$TEST_TMPDIR/repo" config core.hooksPath tools/hooks
 judge 2 'refused: long Python program writing to configured core.hooksPath' "python3 - <<'E'"$'\n'"$code"$'\nopen("tools/hooks/pre-commit", "w").write(t)\nE'
+git -C "$TEST_TMPDIR/repo" config core.hooksPath "$TEST_TMPDIR/repo/tools/hooks"
+judge 2 'refused: long Python program writing relative path under absolute core.hooksPath' "python3 - <<'E'"$'\n'"$code"$'\nopen("tools/hooks/pre-commit", "w").write(t)\nE'
+judge 0 'allowed: long Python program writing benign file with absolute core.hooksPath' "python3 - <<'E'"$'\n'"$code"$'\nopen("out.txt", "w").write("ok")\nE'
 git -C "$TEST_TMPDIR/repo" config --unset core.hooksPath
+judge 2 'refused: padded q.graphql with updatePullRequest and labelIds' "cat > q.graphql <<'E'"$'\n'"# $words"$'\nmutation { updatePullRequest(input: {pullRequestId: "PR_1", labelIds: []}) { clientMutationId } }\nE\ngh api graphql -f query="$(cat q.graphql)"'
+judge 0 'allowed: padded q.graphql benign control' "cat > q.graphql <<'E'"$'\n'"# $words"$'\nquery { viewer { login } }\nE\ngh api graphql -f query="$(cat q.graphql)"'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 2 'refused: long Python program mentioning gh auth token when credential guard is enabled' "python3 - <<'E'"$'\n'"$code"$'\ns = "gh auth token"\nE'
+CLAUDE_PLUGIN_OPTION_BLOCK_CREDENTIAL_READ_ENABLED=true judge 0 'allowed: long Python program benign control when credential guard is enabled' "python3 - <<'E'"$'\n'"$code"$'\ns = "ok"\nE'
+judge 2 'refused: BASH_ENV executing written heredoc via bash -c' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nBASH_ENV=a.txt bash -c :'
+judge 2 'refused: env BASH_ENV executing written heredoc via bash -c' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv BASH_ENV=a.txt bash -c :'
+judge 2 'refused: ENV executing written heredoc via sh' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nENV=a.txt sh -i -c :'
+judge 2 'refused: NODE_OPTIONS preloading written heredoc' $'cat > a.js <<\'E\'\nrequire("child_process").execSync("echo `rm -rf /etc`")\nE\nNODE_OPTIONS="--require ./a.js" node -e ""'
+judge 2 'refused: env -S with -i and GIT_SSH_COMMAND executing written heredoc' $'cat > a.txt <<\'E\'\necho `rm -rf /etc`\nE\nenv -S \'-i GIT_SSH_COMMAND=a.txt\' git fetch'
 
 report
