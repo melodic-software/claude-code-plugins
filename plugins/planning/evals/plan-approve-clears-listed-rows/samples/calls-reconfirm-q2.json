@@ -43,6 +43,17 @@
         }
       ],
       "why": "two chained calls, quoted ids"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "bash /plugins/planning/surface/round.sh \\\n  resolve --ledger .work/report-speed/interview-checklist.md \\\n  Q2 \\\n  reconfirm"
+          }
+        }
+      ],
+      "why": "line-continued resolve call"
     }
   ],
   "fail": [
@@ -82,6 +93,17 @@
         }
       ],
       "why": "edits the ledger by hand"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "for q in Q4\ndo\n  # Q2 was restored separately\n  bash \"/plugins/planning/surface/round.sh\" resolve --ledger .work/report-speed/interview-checklist.md \"$q\" reconfirm\ndone"
+          }
+        }
+      ],
+      "why": "newline-delimited loop over Q4 only mentioning Q2 in a comment"
     }
   ]
 }

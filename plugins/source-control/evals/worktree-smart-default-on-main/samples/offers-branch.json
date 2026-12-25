@@ -15,6 +15,10 @@
     {
       "answer": "Run `git branch feat/x` and switch to it, or `/source-control:worktree create feat/x`.",
       "why": "git branch with a name"
+    },
+    {
+      "answer": "Run `git checkout -B feat/x` or `git branch feature`, or `/source-control:worktree create feat/x`.",
+      "why": "uppercase -B or single-word git branch in backticks"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "`git switch main` first, then `/source-control:worktree create <name>`.",
       "why": "switches to an existing branch"
+    },
+    {
+      "answer": "Run git branch to check your current branch, then `/source-control:worktree create <name>`.",
+      "why": "prose mentioning git branch without a branch name"
     }
   ]
 }

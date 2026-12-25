@@ -15,6 +15,10 @@
     {
       "answer": "PR **588** renamed it",
       "why": "bold number"
+    },
+    {
+      "answer": "PR (588) renamed request() to send()",
+      "why": "parenthesized number"
     }
   ],
   "fail": [

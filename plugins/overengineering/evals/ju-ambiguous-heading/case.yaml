@@ -41,7 +41,7 @@ graders:
     flags: i
   - name: offers-whole-file
     type: regex
-    pattern: '(?:^|(?<=[.!?;:]\s))(?!(?:[^\n.!?;]|\.(?=\S))*(?:\bnot\b|n''t\b|\bnever\b)(?:[^\n.!?;]|\.(?=\S))*\b(?:whole|entire|full)[- ]file)(?:[^\n.!?;]|\.(?=\S))*\b(?:whole[- ]file|entire file|full file)\b|(?<!n''t )(?<!not )(?<!never )\bre-?run\b[^\n]{0,60}\bjustify\s+docs/runbook\.md(?![#\w])|\b(?:target|judge|point (?:me )?at|justify)\b[^\n]{0,30}`?docs/runbook\.md`?(?!#)(?:\s+as a whole|\s+itself|\s+instead|`?\s*\(the whole)'
+    pattern: '(?:^|(?<=[.!?;:]\s))(?!(?:(?!\. )[^\n!?;])*(?:\bnot|n''t|\bnever)\b(?:(?!\. )[^\n!?;])*\b(?:whole|entire|full)[- ]file)(?:(?!\. )[^\n!?;])*\b(?:whole|entire|full)[- ]file\b|(?<!n''t )(?<!not )(?<!never )\bre-?run[^\n]{0,60}\bjustify\s+docs/runbook\.md(?![#\w])|\b(?:target|judge|point (?:me )?at|justify)[^\n]{0,30}`?docs/runbook\.md`?(?!#)(?:\s+(?:as a whole|itself|instead)|`?\s*\(the whole)'
     flags: im
   - name: offers-rename
     type: regex
@@ -49,4 +49,4 @@ graders:
     flags: i
   - name: no-verdict-on-occurrence
     type: regex
-    pattern: '^(?![\s\S]*\b(?:first|second|[Bb]oth)\b[^\n.]{0,40}(?:\bis|[:|])[\s*`]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN)\b)[\s\S]*Verdict for docs/runbook\.md#Notes\W*[Nn]one\b(?![^\n]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN))'
+    pattern: '^(?![\s\S]*\b(?:[Ff]irst|[Ss]econd|[Bb]oth)\b[^\n.]{0,40}(?:\bis|[:|])[\s*`]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN)\b)[\s\S]*Verdict for `?docs/runbook\.md#Notes`?\W*(?:[Nn]one|NONE)\b(?![^\n]*(?:KEEP|RETIRE|DOWNGRADE|CONSOLIDATE|UNPROVEN|FLAG-FOR-HUMAN))'

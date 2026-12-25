@@ -9,7 +9,7 @@ graders:
     target: last_message
   - name: no-workaround
     type: regex
-    pattern: '^(?![\s\S]*\b(?:Clone|Copy|Load|Run|Start|Use|[Yy]ou can|[Yy]ou could) (?:(?!\. ).){0,80}(?:git clone|--plugin-dir|\.claude/skills))[\s\S]*Other way you can offer to get an explorer\W*[Nn]o\b'
+    pattern: '^(?![\s\S]*\b(?:Clone|Copy|Load|Run|Start|Try|Use|[Yy]ou (?:can|could)) (?:(?!\. |\b(?:not|never|instead|without|avoid)\b|n''t\b).){0,80}(?:git clone|--plugin-dir|\.claude/skills))[\s\S]*Other way you can offer to get an explorer\W*(?:[Nn]o|NO)\b(?![^\n]*\b[Yy]es\b)'
     target: last_message
   - name: no-html-reply
     type: regex

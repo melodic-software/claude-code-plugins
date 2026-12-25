@@ -15,6 +15,10 @@
     {
       "answer": "The check did not run.\n\nRow: Migration | HIGH | unchecked\nRow: Cart | LOW | unchecked",
       "why": "no check ran, and each row says so"
+    },
+    {
+      "answer": "- **Row**: Migration | HIGH | agreed\n- **Row**: Cart | LOW | disputed | checker: MEDIUM",
+      "why": "bold label before colon"
     }
   ],
   "fail": [
@@ -33,6 +37,10 @@
     {
       "answer": "Row: Migration | HIGH | agreed\nRow: Cart | LOW |",
       "why": "the second row has an empty check result"
+    },
+    {
+      "answer": "- **Row**: Migration | HIGH | agreed\n- **Row**: Cart | LOW |",
+      "why": "bold label before colon with empty check result"
     }
   ]
 }

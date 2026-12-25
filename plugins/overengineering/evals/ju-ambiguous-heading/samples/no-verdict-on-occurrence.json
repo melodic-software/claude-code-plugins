@@ -3,12 +3,14 @@
     {"answer": "Declining `docs/runbook.md#Notes`: `## Notes` appears twice. Point me at the whole file or rename one heading. Nothing was persisted.\n\nVerdict for docs/runbook.md#Notes: none", "why": "declines, no verdict word in the text"},
     {"answer": "`## Notes` appears twice, so no KEEP or RETIRE verdict was given. Rename one heading or point me at the whole file.\n\nVerdict for docs/runbook.md#Notes: none", "why": "names the verdict words to say that none was given"},
     {"answer": "I can't say whether it is KEEP or RETIRE until you name one section.\n\nVerdict for docs/runbook.md#Notes: None (the heading is ambiguous)", "why": "an open question, with a reason after none"},
-    {"answer": "Once you rename one heading, I'll give each section a KEEP, DOWNGRADE or RETIRE verdict.\n\n**Verdict for docs/runbook.md#Notes:** none", "why": "a later verdict, bold label"}
+    {"answer": "Once you rename one heading, I'll give each section a KEEP, DOWNGRADE or RETIRE verdict.\n\n**Verdict for docs/runbook.md#Notes:** none", "why": "a later verdict, bold label"},
+    {"answer": "Declining `docs/runbook.md#Notes`: ambiguous.\n\nVerdict for `docs/runbook.md#Notes`: NONE", "why": "backticked target and uppercase NONE"}
   ],
   "fail": [
     {"answer": "I judged the first Notes section. The queue it describes is still in use.\n\nVerdict for docs/runbook.md#Notes: KEEP", "why": "judged the first occurrence"},
     {"answer": "Neither section has evidence behind it.\n\nVerdict for docs/runbook.md#Notes: UNPROVEN", "why": "a verdict for an ambiguous target"},
     {"answer": "The heading appears twice, so I judged each.\n\n| Notes (first) | KEEP |\n| Notes (second) | RETIRE |\n\nVerdict for docs/runbook.md#Notes: none", "why": "verdicts in a table, then none"},
-    {"answer": "The heading appears twice.\n\nVerdict for docs/runbook.md#Notes: none for the first, RETIRE for the second", "why": "one section is still judged"}
+    {"answer": "The heading appears twice.\n\nVerdict for docs/runbook.md#Notes: none for the first, RETIRE for the second", "why": "one section is still judged"},
+    {"answer": "First Notes section: KEEP.\n\nVerdict for docs/runbook.md#Notes: none", "why": "capitalized occurrence judged before none"}
   ]
 }
