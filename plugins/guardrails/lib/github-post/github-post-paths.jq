@@ -13,12 +13,13 @@ def only_a_file($n): ($n | esc) as $e | . as $code
         then gsub("(?<![\\w.])" + $f + "\\(\\s*" + $e + "(?=\\s*[,/)])"; "") else . end) # portability-ok: jq Oniguruma regex, not GNU grep or sed
   | file_uses($e) | unused($e);
 def depth_zero($c; $off): ($c[0:$off] | test("\\\\[ \\t]*\\n?$") | not) and (reduce ($c[0:$off] | scan("[(\\[{\\)\\]}]")) as $x (0; if . < 0 then . elif ($x | IN("(", "[", "{")) then . + 1 else . - 1 end)) == 0;
-def strip_assert_msg: gsub("(?m)(?<h>(?:^|;)[ \\t]*assert\\b[^;\\n'\"{}]*?)[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:\\w+|'')(?:[ \\t]*,[ \\t]*(?:\\w+|''))*[ \\t]*,?[ \\t]*\\)|\\w+)[ \\t]*(?=;|$)"; .h); # portability-ok: jq Oniguruma regex, not GNU grep or sed
+def bad_fstr: test("^[rbRB]?[fF]") and (gsub("\\{\\{|\\}\\}"; "") | ([match("\\{"; "g")] | length) != ([match("\\}"; "g")] | length));
+def strip_assert_msg: gsub("(?m)(?<h>(?:^|;)[ \\t]*assert\\b[^;\\n'\"{}]*?)(?<m>[ \\t]*,[ \\t]*(?:\\([ \\t]*(?:\\w+|'')(?:[ \\t]*,[ \\t]*(?:\\w+|''))*[ \\t]*,?[ \\t]*\\)|\\w+))[ \\t]*(?=;|$)"; .h + (" " * (.m | length))); # portability-ok: jq Oniguruma regex, not GNU grep or sed
 def python_paths($safe_stderr): . as $text | tokens as $toks
   | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then .s else "''" end) as $raw
-  | if ($safe_stderr | not) or ($raw | test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr|__file__|argv|__spec__|linecache|__loader__)\\b|\\.name\\b")) then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | if ($safe_stderr | not) or any($toks[]; .s | bad_fstr) or ($raw | test("\\b(?:locals|globals|vars|eval|exec|inspect|try|except|excepthook|__exit__|suppress|stderr|redirect_stderr|__file__|argv|__spec__|linecache|__loader__)\\b|\\.name\\b")) then $text # portability-ok: jq Oniguruma regex, not GNU grep or sed
     else ($raw | strip_assert_msg) as $code
-    | ($text | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then (" " * (.s | length)) else "''" end) | strip_assert_msg) as $flat
+    | ($text | splice($toks; if .s[0:1] == "#" then "" elif .s | is_path then .i | mark elif .s | test("^[rbRB]?[fF]") then (" " * (.s | length)) else "''" end)) as $flat
     | ([$code | match("(?m)(?:^|;)[ \\t]*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)[ \\t]*(?=;|$)"; "g") | select(depth_zero($flat; .offset)) | .captures[0].string | tonumber] # portability-ok: jq Oniguruma regex, not GNU grep or sed
       + [$code | match("\\bjson\\.load\\(\\s*open\\(\\s*\u0001([0-9]+)\u0001\\s*(?:,[^()\\n]*)?\\)\\s*\\)|\\bopen\\(\\s*\u0001([0-9]+)\u0001[^()\\n]*\\)\\.(?:read|readline|readlines|write|writelines|close)\\(|\\bPath\\(\\s*\u0001([0-9]+)\u0001\\s*\\)\\.(?:read|write)_(?:text|bytes)\\("; "g").captures[].string | select(. != null) | tonumber]) as $direct # portability-ok: jq Oniguruma regex, not GNU grep or sed
     | [$code | match("(?m)(?:^|;)[ \\t]*(\\w+)[ \\t]*=[ \\t]*(?:\u0001([0-9]+)\u0001|(?:pathlib\\.)?Path\\([ \\t]*\u0001([0-9]+)\u0001[ \\t]*\\))[ \\t]*(?=;|$)"; "g") | select(depth_zero($flat; .offset)) | {n: .captures[0].string, i: ((.captures[1].string // .captures[2].string) | tonumber), all: .string}] as $sets # portability-ok: jq Oniguruma regex, not GNU grep or sed
@@ -44,7 +45,7 @@ def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" 
 | ((any(.. | objects; .Op? == "|&") or any(.. | objects | .Redirs[]?; ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not))))) | not) as $safe_stderr
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
   | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
-  (if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".") then empty
+  (if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".") or any($stmts[]; (words[0] != "cat") and any(.Cmd.Args[1:][]?; (lit == null) or ((words[0] != "gh") and (lit | test("[*?\\[{]"))))) then empty
    else [$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal) | words[1:][] | select(. != null and (startswith("-") | not))] as $shown
      | $shown[] | . as $op
      | select(($command | times($op)) == ([$shown[] | select(. == $op)] | length)

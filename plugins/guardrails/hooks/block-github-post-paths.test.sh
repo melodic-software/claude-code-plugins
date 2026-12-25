@@ -91,6 +91,8 @@ d=dict(;;  title=f'1) {t}',;;  body='@/x.log';;);;json.dump(d, open('b.md','w'))
 s=T.format(a=f'1) {x}',;;  open('@/x.log');;);;open('b.md','w').write(s)
 s = \;;p = '@/x';;open('b.md','w').write(s)
 p='@/x';;open('b.md','w').write(open(__file__).read())
+p='@/x';;open('b.md','w').write(f'{d['k']} in {p}')
+assert s.count(f'{a}') == 1, some_long_name;;d=dict(;;  body='@/x.log';;);;json.dump(d, open('b.md','w'))
 p='@';;def ed(q):;;  print(q);;ed(p)
 s='''it's;;p='@';;''';;open('b.md','w').write(s)
 s="""open('@')""";;open('b.md','w').write(s)
@@ -131,6 +133,7 @@ cp F x.txt; mv x.txt b.md; $EDIT
 cp F x.txt; gh pr comment 5 --body "\$(head -5 x.txt)"
 ln -s F x.txt; gh pr edit 5 --body-file x.txt
 B=\$(cat F); gh pr comment 5 -R o/r --body "\$B"
+cat F; gh pr comment 5 --body "\$(head ?)"
 gh pr edit 5 -R o/r --body-file F
 { cat F; echo x; } > b.md; $EDIT
 { cat F; } | gh pr edit 5 --body-file -
