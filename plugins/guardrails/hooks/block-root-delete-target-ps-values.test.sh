@@ -193,6 +193,9 @@ $x="$env:TEMP\a"; $PSDefaultParameterValues['Set-Item:Path']='vari'+'able:x'; Se
 $x="$env:TEMP\a"; $x`~~='C:\Users'; Remove-Item $x -Recurse
 $x="$env:TEMP\a"; $x`~~+='\..\..'; Remove-Item $x -Recurse
 $env:TEMP`~~='C:\Users'; $x="$env:TEMP\Public"; Remove-Item $x -Recurse
+$x="$env:TEMP\a"; $x,~~$y='C:\Users','b'; Remove-Item $x -Recurse
+$env:TEMP,~~$y='C:\Users','b'; $x="$env:TEMP\Public"; Remove-Item $x -Recurse
+$h="$env:TEMP\a"; $g="$h$h$h$h"; $f="$g$g$g$g"; $e="$f$f$f$f"; $d="$e$e$e$e"; $c="$d$d$d$d"; $b="$c$c$c$c"; $a="$b$b$b$b"; Remove-Item $a -Recurse
 EOF
 
 expect_both 'PS values: a known temp folder without a cwd blocks as today' 2 --tool PowerShell \

@@ -118,6 +118,14 @@ if($true){ git status }; "$(<#)#> Set-Item $p x)"
 git grep (Get-Content pat.txt) -Ocalc src
 if($true){ git grep x,-Ocalc }
 if($true){ git grep x 2>&1 -Ocalc }
+git status; [IO.File]::WriteAllText('a.ps1',('gi'+'t push --force')); pwsh -File a.ps1
+git status; Set-Content a.ps1 ('gi'+'t push --force'); pwsh -File a.ps1
+git status; ('gi'+'t push --force') > a.ps1; pwsh -File a.ps1
+git status; ('gi'+'t push --force') | Out-File a.ps1; pwsh -File a.ps1
+Get-Content a.txt | pwsh -File '-'; git status
+Get-Content a.txt | pwsh -File "-"; git status
+Get-Content a.txt | pwsh -File $f; git status
+Get-Content a.txt | pwsh -File "$f"; git status
 EOF
 
 ps_verdict refused 2 "\$s=@'"$'\ngit push --force\n'"'@; \$e=[Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes(\$s)); Start-Process pwsh -ArgumentList '-EncodedCommand',\$e"

@@ -12,6 +12,8 @@ RDT_PV_OUT=()
 RDT_PV_OUT_KIND=each
 RDT_PV_MAX=64
 RDT_PV_DEPTH=8
+RDT_PV_CALLS=0
+RDT_PV_CALL_MAX=64
 RDT_PV_NAME='[A-Za-z_][A-Za-z0-9_]*'
 RDT_PV_AUTO_RE='^(_|args|consolefilename|enabledexperimentalfeatures|error|event[a-z]*|executioncontext|false|foreach|home|host|input|is(coreclr|linux|macos|windows)|lastexitcode|matches|myinvocation|nestedpromptlevel|null|ofs|pid|profile|ps[a-z]*|pwd|sender|shellid|stacktrace|switch|this|true|[a-z]*preference)$'
 RDT_PV_ENV_RE='^(TEMP|TMP|TMPDIR|HOME|USERPROFILE|LOCALAPPDATA|APPDATA|PROGRAMDATA|PUBLIC|SYSTEMROOT|WINDIR|SYSTEMDRIVE)$'
@@ -143,18 +145,22 @@ rdt_pv_lex_to() {
 
 # shellcheck disable=SC2034,SC2154 # false-positive: the lexer moves "at" through a nameref; COMMAND is set by the guard that sources this file
 rdt_pv_ready() {
-  local q at=0
+  local q at=0 cm=$',[ \t]*\n[ \t]*'
   if [[ "$RDT_PV_STATE" != new ]]; then
     [[ "$RDT_PV_STATE" == yes ]]
     return
   fi
   RDT_PV_STATE=no
+  RDT_PV_CALLS=0
   [[ ! "${COMMAND,,}" =~ $RDT_PV_RAW_RE ]] || return 1
   for q in $'\xe2\x80\x98' $'\xe2\x80\x99' $'\xe2\x80\x9a' $'\xe2\x80\x9b' $'\xe2\x80\x9c' $'\xe2\x80\x9d' $'\xe2\x80\x9e'; do
     [[ "$COMMAND" != *"$q"* ]] || return 1
   done
   rdt_pv_lex_to RDT_PV_CODE at "$COMMAND" 0 || return 1
   RDT_PV_CODE="${RDT_PV_CODE,,}"
+  while [[ "$RDT_PV_CODE" =~ $cm ]]; do
+    RDT_PV_CODE="${RDT_PV_CODE/"${BASH_REMATCH[0]}"/, }"
+  done
   rdt_pv_call_names || return 1
   for q in "$RDT_PV_WORD_RE" "$RDT_PV_PARAM_RE" "$RDT_PV_SOURCE_RE" "$RDT_PV_JOIN_RE" "$RDT_PV_CALL_RE" "$RDT_PV_COMPUTED_CALL_RE"; do
     [[ ! "$RDT_PV_CODE" =~ $q ]] || return 1
@@ -296,6 +302,7 @@ rdt_pv_text() {
   [[ "${RDT_PV_KIND[$1]}" != dark ]] || return 1
   [[ "${RDT_PV_KIND[$1]}" == open ]] || return 0
   while [[ "$s" == *'$'* ]]; do
+    rdt_deadline
     pre="${s%%'$'*}"
     s="${s:${#pre}}"
     if [[ "$s" =~ $re_env ]]; then
@@ -405,6 +412,9 @@ rdt_pv_count_to() {
 rdt_pv_name() {
   local n="${1,,}" code="$RDT_PV_CODE" sets loops rest tail re
   local use="\\\$${1,,}([^a-z0-9_]|\$)"
+  rdt_deadline
+  RDT_PV_CALLS=$((RDT_PV_CALLS + 1))
+  ((RDT_PV_CALLS <= RDT_PV_CALL_MAX)) || return 1
   (($2 <= RDT_PV_DEPTH)) || return 1
   [[ ! "$n" =~ $RDT_PV_AUTO_RE ]] || return 1
   for re in ":${n}([^a-z0-9_]|\$)" "\\\$${n}[[:space:]]*[,)][^;|{}"$'\n'"]*="; do
@@ -436,6 +446,7 @@ rdt_ps_known() {
   [[ "$1" =~ $re ]] || return 1
   v="${BASH_REMATCH[2]}${BASH_REMATCH[3]}"
   rdt_pv_ready || return 1
+  RDT_PV_CALLS=0
   rdt_pv_name "$v" 0 || return 1
   for v in "${RDT_PV_OUT[@]}"; do
     case "${v//\\//}" in

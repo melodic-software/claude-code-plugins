@@ -4,7 +4,7 @@
 _GUARDRAILS_PS_GIT_READS_LOADED=1
 
 PS_CODE_MEMBER_RE='(\.|::)[[:space:]]*(invoke[a-z0-9_]*|setenvironmentvariable|expandstring|newscriptblock|addscript|addcommand|start|run|exec|shellexecute)[[:space:]]*\(|(scriptblock|powershell)\][[:space:]]*::'
-PS_FILE_LAUNCH_RE='(^|[[:space:];|&({])(pwsh|powershell)([.]exe)?([[:space:]]+-(nop|noprofile|nologo|noni|noninteractive|sta|mta|(ep|ex|executionpolicy|w|windowstyle)[[:space:]]+[a-z]+))*[[:space:]]+-(f|file)[[:space:]]+[^-[:space:]]'
+PS_FILE_LAUNCH_RE='(^|[[:space:];|&({])(pwsh|powershell)([.]exe)?([[:space:]]+-(nop|noprofile|nologo|noni|noninteractive|sta|mta|(ep|ex|executionpolicy|w|windowstyle)[[:space:]]+[a-z]+))*[[:space:]]+-(f|file)[[:space:]]+([^-[:space:]$(;'\''"|&})][^[:space:];|&})]*|'\''[^-'\''][^'\'']*'\''|"([^-"$][^"]*|[^-"]*[\/][^"]*)")'
 PS_COMPUTED_MEMBER_RE='(^|[^.])(\.|::)[[:space:]]*\('
 PS_GREP_PAGER_RE='^(-[^-ABCOefm]*O|--op)'
 
@@ -157,6 +157,17 @@ ps::has_unprovable_env_write() {
   ((write_head && dyn_cd))
 }
 
+ps::_may_write_script() {
+  local s="$1" r
+  local re_cmd='(^|[^a-z0-9_$-])(set-content|sc|add-content|ac|out-file|tee-object|tee|set-item|si|new-item|ni|copy-item|cpi|copy|cp|move-item|mi|move|mv|rename-item|rni|ren|export-[a-z]+|new-object)([^a-z0-9_-]|$)'
+  local re_mem='(\.|::)[[:space:]]*(write|append|create|open|copy|move|replace|flush|save)[a-z0-9_]*[[:space:]]*\('
+  local re_null='[0-9*]*>(&[0-9]|>[[:space:]]*\$null|[[:space:]]*\$null)'
+  [[ "$s" == *'::'* || "$s" =~ $re_cmd || "$s" =~ $re_mem ]] && return 0
+  r="$s"
+  while [[ "$r" =~ $re_null ]]; do r="${r/"${BASH_REMATCH[0]}"/ }"; done
+  [[ "$r" == *'>'* ]]
+}
+
 ps::git_command_is_interrogation_only() {
   local recovered="${1//\`/}" lc opaque s tok ch i k j sub next n_probe=0 n_git=0
   local -a toks=() seps=()
@@ -164,7 +175,12 @@ ps::git_command_is_interrogation_only() {
   ps::has_unprovable_env_write "$1" && return 1
   ps::has_dynamic_invocation "$1" && return 1
   s="$lc"
-  while [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; do s="${s/"${BASH_REMATCH[0]}"/ ; }"; done
+  if [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; then
+    ps::_opaque_with_code_to opaque "$recovered"
+    if ! ps::_may_write_script "${opaque,,}"; then
+      while [[ "$s" =~ $PS_FILE_LAUNCH_RE ]]; do s="${s/"${BASH_REMATCH[0]}"/ ; }"; done
+    fi
+  fi
   ps::has_launcher "$s" && return 1
   ps::call_target_is_interpolating_string "$recovered" && return 1
   s="$lc"
