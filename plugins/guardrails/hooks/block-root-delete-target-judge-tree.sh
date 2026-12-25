@@ -521,6 +521,28 @@ rdt_protected() {
   return 1
 }
 
+# shellcheck disable=SC2034 # false-positive: RDT_PROT is read by rdt_judge_pending in judge.sh, RDT_FORCED_RM by messages.sh
+rdt_worktree_kept() {
+  local w="$1" gd line
+  local -a rdt_no_filters=()
+  [[ -e "$w/.git" && ! -d "$w/.git" ]] || return 1
+  RDT_PROT="a worktree whose state git did not report"
+  rdt_read_line_to line "$w/.git" && [[ "$line" == "gitdir: "?* ]] || return 0
+  gd="${line#gitdir: }"
+  rdt_is_abs "$gd" || gd="$w/$gd"
+  if [[ -e "$gd/locked" || -L "$gd/locked" ]]; then
+    RDT_PROT="a locked worktree"
+    return 0
+  fi
+  rdt_read_line_to line "$gd/HEAD" || return 0
+  # A reftable repository keeps this placeholder in HEAD: https://git-scm.com/docs/reftable
+  [[ "$line" == "ref: refs/heads/"?* && "$line" != "ref: refs/heads/.invalid" ]] && return 1
+  rdt_worktree_git_to line "$gd" "$w" rev-list -n 1 HEAD --not --branches --remotes || return 0
+  [[ -n "$line" ]] || return 1
+  RDT_FORCED_RM=2
+  RDT_PROT="a worktree with commits that no branch or remote has"
+}
+
 rdt_reaped_store() {
   local r="$1" s="$1" h rest off=0
   ((RDT_WIN)) && s="${s,,}"

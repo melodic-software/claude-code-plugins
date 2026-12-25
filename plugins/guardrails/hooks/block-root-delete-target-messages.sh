@@ -22,6 +22,9 @@ rdt_place_msg_to() {
   if ((RDT_FORCED_RM)); then
     fix='Fix: run git worktree remove without --force. Git then removes a worktree whose only extra files are ignored ones, and refuses one that is locked or holds a modified or untracked file.'
   fi
+  if ((RDT_FORCED_RM == 2)); then
+    fix='Fix: put the commits on a branch first (git branch <name> <commit>), then remove the worktree.'
+  fi
   printf -v "$1" '%s\n' "$head" "$fix" "$last"
 }
 

@@ -11,6 +11,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 
 - The README names Claude OAuth tokens among the secrets that the `secret-pattern-detection` hook blocks.
 
+- `block-root-delete-target` refuses `git worktree remove --force` of a locked worktree, and of one with a detached commit that no branch or remote has, also under a temp root. (#23897)
+
 ### Fixed
 
 - `block-pr-poller` no longer refuses a loop that sleeps and reads a pull request, or a `gh event listen` with a shorter event list, and no longer rewrites that list. One rule is left, on how often a watch reads GitHub: `gh run watch` needs `-i 20` or more (90 before), and `gh pr checks --watch` is refused only when it names an interval below 10 seconds or one that cannot be read.
@@ -57,6 +59,8 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 - Refuse a literal root, home or system delete in a script that the same command writes and runs, and in a startup file, a git hook or a task file.
 
 - `block-dangerous-git` now refuses a guarded git command behind more launchers (`stdbuf`, `setsid`, `flock`, `xargs` and others), in a `bash -c` that a launcher runs, and in the text of `eval`, `trap`, a here-doc or here-string fed to a shell, or a shell alias the same command defines and uses. `bash -euo pipefail -c '…'` is read too. The other git guards step over the same launchers in front of `git`. (#24072)
+
+- `block-root-delete-target` allows `git -C <repository> worktree remove --force <worktree>` for a linked worktree under a temp root, also when the command sets the repository or the worktree in a variable. (#23897)
 
 ## [10.4.1] - 2026-12-25
 
