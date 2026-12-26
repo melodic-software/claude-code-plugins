@@ -202,6 +202,7 @@ run learns is placed per Lessons below.
    absolute, has a `..` segment or starts in a symlink that leads outside that directory is an
    `index-glob` finding and is never resolved.
    Report only what the rules find, never a finding that might apply.
+   Add no "outside the rules" notes about other files or features.
 2. Judge the copied recipe, which the script cannot: a hub or feature section that repeats the
    commands or steps of a recipe kept elsewhere instead of naming it, against the contract's
    "Driver commands". First read where each recipe is kept: the `run-<name>` and verify project
@@ -303,23 +304,22 @@ Both can record how to launch the app, so "set up how to run this app" can reach
 
 **Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
-**Routing.** When create's Launch falls back to the documented start command, offer it to the person in the report:
+Routing. When create's Launch falls back to the documented start command, offer it to the person in the report:
 If /run-skill-generator is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it, [records](reference/naming.md#upstream-recipes)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to record a launch recipe the hub can name in place of the start command.
 Under `--unattended`, write `Withheld suggestion (unattended): /run-skill-generator` in the report instead, and do not ask.
 
-**Mutation gate.** `/run-skill-generator` writes a `run-<unit>` skill into the repository; this skill never runs it and never writes into that skill's directory.
+Mutation gate. `/run-skill-generator` writes a `run-<unit>` skill into the repository; this skill never runs it and never writes into that skill's directory.
 
 ## Next
 
-- A seeded feature needs driving with evidence: /app-control:drive `<app>` `<feature>`.
-- Create left a send step unproven and `config/defaults.json` is now committed:
-  /app-control:drive `<app>` `<feature>`.
-- The app changed after the control skill was written: /app-control:map refresh.
+- Seeded feature ready to drive with evidence: /app-control:drive `<app>` `<feature>`.
+- Send step left unproven, `config/defaults.json` committed: /app-control:drive `<app>` `<feature>`.
+- App changed after map was written: /app-control:map refresh.
 
 ## Related
 
-- Refresh found a product regression: /bugs:write.
-- Non-driving repo lesson surfaced: /corrections:codify.
+- Product regression found: /bugs:write.
+- Non-driving lesson surfaced: /corrections:codify.
 
 ## Gotchas
 

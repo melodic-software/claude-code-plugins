@@ -103,7 +103,7 @@ playwright-cli run-code "async page => {
 ```bash
 # Step 1: interactive login, save state
 playwright-cli -s=login open https://app.example.com/login --persistent
-playwright-cli -s=login snapshot
+playwright-cli -s=login snapshot --filename=<artifacts>/login.yml
 playwright-cli -s=login fill e1 "user@example.com"
 bash "<skill-dir>/scripts/fill-secret.sh" login e2 E2E_TEST_PASSWORD --submit
 playwright-cli -s=login state-save auth.json

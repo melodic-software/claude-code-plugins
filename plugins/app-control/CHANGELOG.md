@@ -5,9 +5,9 @@ All notable changes to the `app-control` plugin are documented here. Format foll
 
 ## [0.35.5] - 2026-12-26
 
-### Changed
+### Fixed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
+- Clarify `/app-control:map check` to omit outside-the-rules notes about other files or features.
 
 ## [0.35.4] - 2026-12-25
 

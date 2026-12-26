@@ -44,7 +44,7 @@ are fixed upstream, never in this sweep; filter them out before fixing.
 ### testing-audit
 
 - skill: testing:audit
-- args: .
+- args:
 - applies-when: repo has tests in JavaScript, TypeScript, Python, or C# <!-- portability-ok: R6 kept-adapter language applicability for testing:audit -->
 - checked: true
 

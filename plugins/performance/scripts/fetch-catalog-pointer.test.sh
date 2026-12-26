@@ -92,7 +92,7 @@ assert_eq "no catalog pointer run calls curl" "0" "$called"
 assert_eq "the catalog pointers read every fixture page and no other" \
   "$(cd "$PLUGIN" && find evals/fixtures/catalog-pages -type f | LC_ALL=C sort)" \
   "$(LC_ALL=C sort -u <<<"${read_pages%$'\n'}")"
-assert_eq "the fixture holds the 73 pinned pages" "73" \
+assert_eq "the fixture holds the 70 pinned pages" "70" \
   "$(find "$SHARED" -type f | wc -l | tr -d ' ')"
 
 assert_contains "areas.md fetches a catalog pointer through the script" \

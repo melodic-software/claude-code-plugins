@@ -6,6 +6,8 @@
 
 - Resolve `verification` from the bound convention home (`<home>/session-flow.yaml`) with `docs/conventions/session-flow.yaml` fallback instead of a fixed `--file docs/conventions/session-flow.yaml` path.
 
+- The workflow steps say that a closed wayfind map of build items goes to `/planning:plan` before decompose, unless its decisions already read as slices.
+
 ## [11.16.2] - 2026-12-25
 
 ### Changed

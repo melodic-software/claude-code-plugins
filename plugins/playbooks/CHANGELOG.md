@@ -12,6 +12,8 @@ only after that version increases.
 
 - The skill-authoring guide gives `docs/conventions/<plugin>.md` as the example file for repository-specific gotchas.
 
+- `/playbooks:repo-sweep` runs `/testing:audit` without a path argument, which that audit does not take.
+
 ## [0.44.2] - 2026-12-25
 
 ### Changed

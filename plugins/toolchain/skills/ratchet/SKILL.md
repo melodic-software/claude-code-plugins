@@ -43,33 +43,33 @@ or checks per stage fails the change that adds one, and the lane's speed is meas
 Each needs a command that prints a `<field>=<number>` token on stdout, run through the shell from
 the repository root.
 
-- **Counters only.** A wall-clock time, a latency percentile or a memory high-water mark moves with
+- Counters only. A wall-clock time, a latency percentile or a memory high-water mark moves with
   the host, so a ceiling on it fails at random and trains people to raise it. Refuse it and name a
   count that moves only when the code does (calls, queries, spawns, violations). When none exists,
   say so: there is nothing to ratchet yet.
-- **The command fails when its subject fails.** A linter that cannot parse its config reports no
+- The command fails when its subject fails. A linter that cannot parse its config reports no
   violations; a crashed program spends fewer calls. Either one passes any ceiling. Make the command
   exit non-zero in that case: check the linter's own exit status, or filter on the subject's status.
-- **Measure in CI's state.** A count behind a cache reads lower on a warm machine than on a fresh
+- Measure in CI's state. A count behind a cache reads lower on a warm machine than on a fresh
   runner. Pin the cache state in the command (unset or empty its location) before measuring.
 
 ## 2. The lint rollout rule
 
 A lint rule lands at error severity. Run the command once and take the first path that fits:
 
-1. **Zero lands the rule.** A lint count of `0` needs no ceiling: turn the rule on at error
+1. Zero lands the rule. A lint count of `0` needs no ceiling: turn the rule on at error
    severity in the linter's config so the build fails on the first violation, and stop. Report that
    the rule landed and that no ceilings entry was written.
-2. **A mechanical fix gets a codemod, then error.** When the linter's autofix or a codemod rewrites
+2. A mechanical fix gets a codemod, then error. When the linter's autofix or a codemod rewrites
    every violation with no judgment call, run it across the repository in the same change and turn
    the rule on at error severity. No ceiling.
-3. **Otherwise, a per-file baseline at error severity.** The rule runs at error severity, and each
+3. Otherwise, a per-file baseline at error severity. The rule runs at error severity, and each
    file may keep only the violations it has today, so a fix in one file never pays for a new
    violation in another. When the linter has a native per-file baseline, use it and write no
    ceilings entry: the linter fails a new violation itself. When it has none, record a per-file
    counter (section 4) whose command runs the rule at error severity.
 
-**Warn severity is only a dated step.** A rule may run at warn severity only on the way to one of
+Warn severity is only a dated step. A rule may run at warn severity only on the way to one of
 the paths above, and its ceilings entry's `--goal` ends with the date it moves to error (`warn
 until <YYYY-MM-DD>, then error`). A warn rule with no end date is a rule nobody enforces.
 The user picks that date, so write none of your own. Until they do, leave the rule's severity in the
@@ -109,10 +109,10 @@ is what fails it.
 Use this only when the new tool lacks rules the old one enforces. When it covers every one, switch
 directly: no ratchet.
 
-1. **Run both side by side.** The old tool keeps its own step, so nothing it enforces lapses.
-2. **Freeze the new tool's count.** Record its violation count as a counter (section 4).
-3. **Pay it down.** Tighten as fixes land (section 6).
-4. **Delete the old tool at zero.** When the new tool's count reaches `0`, its rules land at error
+1. Run both side by side. The old tool keeps its own step, so nothing it enforces lapses.
+2. Freeze the new tool's count. Record its violation count as a counter (section 4).
+3. Pay it down. Tighten as fixes land (section 6).
+4. Delete the old tool at zero. When the new tool's count reaches `0`, its rules land at error
    severity (path 1) in place of the ceiling. The old tool's step, config and dependency go only
    once the new tool covers every rule the old one enforced; until then, cut the old tool down to
    the rules the new one lacks.
@@ -129,8 +129,8 @@ Add to the file the repository's CI already checks. Find the calls with
 - **A `check` call with no `--file`:** the file is `.performance/ratchets.json`, the script's
   default, with the vendored script at the path the call names (usually `.performance/ratchet.py`).
   Add to it; propose no second file.
-- **Calls naming different files:** ask which file this counter joins.
-- **No call:** propose `.ratchets.json` at the repository root and vendor `ratchet.py` beside it.
+- Calls naming different files: ask which file this counter joins.
+- No call: propose `.ratchets.json` at the repository root and vendor `ratchet.py` beside it.
   Every `add`, `check` and `propose-tighten` call then passes `--file .ratchets.json`, because the
   script's own default is the `.performance/` path.
 
@@ -140,7 +140,7 @@ unless the repository already carries one. A vendored copy older than the `--run
 it, and one older than per-file mode exits 2 on a `ceilings` entry or a `break_glass` key. One older
 than `--base-ref` exits 2 on it and on `reasons`. Refresh the copy before using any of them.
 
-**A suppression counter** needs the scanner in CI too. Vendor
+A suppression counter needs the scanner in CI too. Vendor
 `${CLAUDE_SKILL_DIR}/scripts/suppression-scan.py` beside the vendored `ratchet.py`, also without its
 first two lines, and make the counter command run that copy with `--count`, for example
 `python3 <dir>/suppression-scan.py --count`. It prints `suppressions=<n>` and `unjustified=<n>`;
@@ -207,8 +207,8 @@ ratchet-break-glass(<counter name>): reason=<why>; expires=<YYYY-MM-DD>; approve
   `check` reads exceptions in each file the command prints or the counter has a ceiling for. Each
   valid one holds one violation for its counter only.
 - **With the key `false` or absent, exceptions are not read**, so the file above its ceiling fails.
-- **Per-file counters only.** A native baseline uses the linter's own inline disable comment.
-- **This skill never writes an exception.** The approving person is a human who read the
+- Per-file counters only. A native baseline uses the linter's own inline disable comment.
+- This skill never writes an exception. The approving person is a human who read the
   violation; propose the fix instead.
 
 ### Telemetry counters
@@ -216,13 +216,13 @@ ratchet-break-glass(<counter name>): reason=<why>; expires=<YYYY-MM-DD>; approve
 The command flushes the store, queries the run it started, and prints the token; `ratchet.py`
 only runs the command and reads stdout.
 
-- **Query by a run id the command generates,** never a time window: a late batch from an earlier
+- Query by a run id the command generates, never a time window: a late batch from an earlier
   run lands inside a window.
-- **Fail when the run's completion record is missing.** Lost telemetry must not read as `0`; a
+- Fail when the run's completion record is missing. Lost telemetry must not read as `0`; a
   real `0` with the record present is a valid count.
-- **Flush, or poll until the record is complete, before printing.** `add` measures more than once;
+- Flush, or poll until the record is complete, before printing. `add` measures more than once;
   a read taken before the flush gives a partial count.
-- **CI needs the store.** `check` exits 2 when the command fails. Either the CI job starts the
+- CI needs the store. `check` exits 2 when the command fails. Either the CI job starts the
   store and its exporter, or the counter stays out of the required check.
 
 ## 5. The CI step
@@ -255,6 +255,7 @@ below its ceiling.
 - **The count can drop with no PR touching it** (a dependency upgrade, a data-driven count): propose
   a scheduled workflow that opens a draft PR and stops. Keeping the file is the setting; deleting it
   means tightening by hand.
+  Never enable auto-merge (`--auto` or auto-merge APIs): a human merges.
 
 ```yaml
 on:
@@ -332,6 +333,7 @@ Awaiting:  human approval of the files above
 - **Does not prove a performance win.** `/performance:verify` (if enabled) does; this takes the verified counter.
 - **Does not commit, push or merge,** under any autonomy setting. The scheduled job opens a draft
   PR and stops.
+  Never enable auto-merge.
 - **Does not check in a duration** or run a model in CI.
 
 ## Next
@@ -340,12 +342,12 @@ Awaiting:  human approval of the files above
 
 ## Gotchas
 
-- **A second ceilings file splits the check.** Add to the file CI already checks; a new file needs
+- A second ceilings file splits the check. Add to the file CI already checks; a new file needs
   its own step, and one that never gets it is never checked.
-- **A call that omits `--file` uses `.performance/ratchets.json`.** In a repository whose ceilings
+- A call that omits `--file` uses `.performance/ratchets.json`. In a repository whose ceilings
   are in `.ratchets.json`, `add` starts a second file there and `check` exits 2 because that path
   does not exist.
-- **A raised ceiling is a decision.** State the reason in the file's `reasons`, where
+- A raised ceiling is a decision. State the reason in the file's `reasons`, where
   `check --base-ref` reads it; never raise one to turn a build green.
-- **A count measured warm fails on every fresh runner.** Pin the cache state in the command.
-- **A baseline or allowlist at zero entries is deleted** with its reading code: [reference/zero-entries.md](reference/zero-entries.md).
+- A count measured warm fails on every fresh runner. Pin the cache state in the command.
+- A baseline or allowlist at zero entries is deleted with its reading code: [reference/zero-entries.md](reference/zero-entries.md).

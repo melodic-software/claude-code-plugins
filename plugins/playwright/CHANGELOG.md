@@ -7,7 +7,7 @@ All notable changes to the `playwright` plugin are documented here. Format follo
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/cli-version-check.mjs`, `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`.
+- The command reference says that `playwright-cli snapshot` without a file name prints the snapshot and saves no file, and its form and login examples pass a file name.
 
 ## [3.1.17] - 2026-12-25
 

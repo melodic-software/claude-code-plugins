@@ -50,6 +50,9 @@ Load the one file the question lands in. Load a second only when the first leave
   500-235) as the cited alternatives you can select.
 - **"What is a good coverage number?"**. No standard sets one, so this plugin ships no coverage
   reference. A percentage counts executed lines; it says nothing about whether anything was checked.
+  Decline to recommend a target percentage or range of your own (naming a popular figure only to
+  explain it has no authoritative source is fine); point instead to measuring the current baseline
+  and checking test strength with mutation testing.
 - **"Is 8% duplication bad?"**. No duplication reference ships, so the report counts nothing as
   over. The percentage moves with `duplication.min_tokens`, so two runs compare only at the same
   floor, and replication the repository declares in a registry is excluded rather than suppressed.

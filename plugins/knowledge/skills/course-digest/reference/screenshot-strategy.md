@@ -139,7 +139,7 @@ Generate a JSON manifest per lesson pairing frames with transcript context. This
 
 - `file`: Frame filename
 - `timestamp`: Estimated video timestamp in seconds
-- `timestampEstimated`: `true` if linearly interpolated (scene frames), `false` if derived from extraction interval
+- `timestampEstimated`: `true` if linearly interpolated, `false` if read from `frame-times.json`
 - `type`: Classification category (`code`, `slide`, `talking-head`)
 - `description`: One-line description (null until visual analysis fills it)
 - `keep`: Boolean, true for unique valuable content, false for duplicates/talking-head
@@ -158,7 +158,7 @@ Measured across a full code-heavy course extraction. Re-check any row that stops
 | **`page.evaluate()` for shadow DOM detection** | `locator.isVisible()` fails on web components (mux-player). Use `document.querySelector()` via evaluate |
 | **Dedup is perceptual-hash based** | `classify-frames.js --phase dedup` flags a frame as a likely duplicate when its perceptual hash is within `DEFAULT_MAX_HAMMING_DISTANCE` (in `@melodic/video-digestion/frames/dedup`) of the last kept frame of the same capture type (interval or scene) |
 | **Scene threshold 0.1 is the only viable value** | 0.2 catches almost nothing for screencast content. The cliff is dramatic |
-| **Timestamp estimation is approximate for scene frames** | Linear interpolation across video duration. Accurate for interval frames (fixed fps), approximate for scene-detected frames |
+| **A timestamp is exact only when it was recorded** | A frame listed in `frame-times.json` uses its recorded time; any other frame is linearly interpolated across the video duration |
 
 ## File size management
 

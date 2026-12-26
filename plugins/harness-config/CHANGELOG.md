@@ -5,13 +5,19 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
-## [7.14.3] - 2026-12-26
+## [7.15.0] - 2026-12-26
+
+### Added
+
+- `audit-permission-state` (`permission-plane-lint.awk`): added `C6-mcpParam` to report the three MCP parameter rule shapes Claude Code v2.1.352+ skips when loading settings (`mcp__<server>(...)`, `mcp__<server>__*(...)`, and MCP `allow` rules with parentheses).
 
 ### Changed
 
 - Resolve `harness-config` configuration from the bound convention home (`automation.json#conventions.home` / `config/`) with `docs/conventions/` fallback.
 
 - The permission grant check reports a settings file whose `permissions.allow` is not a list as not read, and `--check` and `--strict` exit 2 for it.
+
+- `draft-auto-mode-rules`: warned in Phase 2 and Phase 4 to keep secrets out of `soft_deny` and `hard_deny` rule text because Claude can read and quote deny rules in auto mode (Claude Code v2.1.353).
 
 ### Fixed
 

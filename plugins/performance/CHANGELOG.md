@@ -7,7 +7,7 @@ All notable changes to the `performance` plugin are documented here. Format foll
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/docs-cache-notes.sh`, `lib/docs-lookup-procedure.md`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
+- Thirteen rows of the `/performance:go-faster` catalog now point at addresses that its docs fetcher can read, four rows whose sources could not be read or were self-declared unsourced were removed, and the harness rules name the check that catches a patch that changed nothing.
 
 ## [0.19.2] - 2026-12-25
 

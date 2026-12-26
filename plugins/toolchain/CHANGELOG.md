@@ -9,6 +9,10 @@ All notable changes to the `toolchain` plugin are documented here. Format follow
 
 - `check --propose-records`: the pull request command passes `--hold` without a value, as `/source-control:pull-request` defines it.
 
+### Fixed
+
+- Forbid enabling auto-merge on a pull request proposed by `/toolchain:ratchet`.
+
 ## [4.1.1] - 2026-12-25
 
 ### Fixed

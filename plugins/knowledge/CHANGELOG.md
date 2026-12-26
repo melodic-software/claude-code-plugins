@@ -10,6 +10,8 @@ only after that version increases.
 
 - `docpage-digest`: the Anthropic docs profile says that media following text in a paragraph, list item, heading, quote or figure caption stays in place instead of getting its own line.
 
+- The `/knowledge:course-digest` screenshot guide says that a frame time is exact only when `frame-times.json` holds it.
+
 ## [4.0.2] - 2026-12-25
 
 ### Changed

@@ -9,6 +9,8 @@ All notable changes to the `harness-ops` plugin are documented here. Format foll
 
 - Share `lib/candidate-handoff.sh` for `candidate-handoff/v1` clock, RFC 8259 control-byte JSON escaping, repository identity, and envelope printing.
 
+- `inventory`: noted under MCP coverage that connected MCP servers can supply skills invoked as `<server>:<skill>` that never appear in static reads (Claude Code v2.1.353).
+
 ### Fixed
 
 - Documented `OTEL_LOG_TOOL_NAMES` (from Claude Code v2.1.352) alongside `OTEL_LOG_TOOL_DETAILS=1` in `audit-skill-visibility/SKILL.md`.
