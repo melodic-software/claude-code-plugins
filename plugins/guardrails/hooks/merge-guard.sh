@@ -13,6 +13,10 @@ guard::abort_boundary merge-guard PreToolUse open 0 2
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-git.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+[[ -n "${_HOOK_UTILS_LOADED:-}${_HOOK_SHELL_WORDS_LOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-git-parse.sh
+[[ -n "${_HOOK_UTILS_LOADED:-}${_HOOK_GIT_PARSE_LOADED:-}" ]] || source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
@@ -78,7 +82,10 @@ _bupm_norm_host() {
   return 0
 }
 
-_bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
+_bupm_literal() {
+  [[ "$1" != *'$'* && "$1" != *'`'* ]] || return 1
+  [[ -z "${_bupm_xargs_repl-}" || "$1" != *"$_bupm_xargs_repl"* ]]
+}
 
 emit_tel() { guard::emit_form_tel merge-guard "$@"; }
 
@@ -295,6 +302,9 @@ _bupm_gh_pr_merge() {
       BUPM_FORM=gh-pr-merge BUPM_AUTO=$auto BUPM_REPO="$repo" BUPM_SEL="$sel" BUPM_ADMIN=$admin BUPM_ADMIN_VAR="$admin_var"
       _bupm_literal "$repo" || why="the repository $repo is not literal"
       _bupm_literal "$sel" || why="the pull request $sel is not literal"
+      if ((${_bupm_via_xargs:-0})) && [[ -z "$sel" || ! "$sel" =~ ^[0-9]+$ ]]; then
+        why="xargs supplies the pull request"
+      fi
       BUPM_UNRESOLVED="$why"
       _bupm_note
     done
@@ -590,25 +600,62 @@ _bupm_gh_group() {
   return "$rc"
 }
 
+_BUPM_SHELL_DEPTH=0
+
+_bupm_reparse_child() {
+  local text="$1"
+  ((_BUPM_SHELL_DEPTH < 5)) || return 1
+  local bare="${text,,}"
+  bare="${bare//$'\\\n'/}"
+  bare="${bare//[\"\'\\]/}"
+  [[ "$bare" =~ $_bupm_pre_re ]] || return 1
+  ((_BUPM_SHELL_DEPTH++))
+  hook::bash_parse_segments "$text" _bupm_segment
+  ((_BUPM_SHELL_DEPTH--))
+  return 0
+}
+
 _bupm_command() {
-  while (($#)); do
-    case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        shift
-        ;;
-    esac
-  done
-  (($#)) || return 1
-  local cmd="${1##*/}"
+  local -a w=("$@")
+  ((${#w[@]})) || return 1
+  hook::git_resolve_index "${w[@]}" || true
+  if [[ -n "${HOOK_GIT_RESOLVED_TEXT-}" ]]; then
+    _bupm_reparse_child "$HOOK_GIT_RESOLVED_TEXT"
+    return
+  fi
+  local _bupm_via_xargs=0 _bupm_in_xargs=0 _bupm_xargs_repl="${_bupm_xargs_repl-}" _bupm_li _bupm_lw _bupm_raw
+  if ((HOOK_GIT_RESOLVED_STOP >= 0)); then
+    for ((_bupm_li = 0; _bupm_li < HOOK_GIT_RESOLVED_STOP; _bupm_li++)); do
+      _bupm_raw="${HOOK_GIT_RESOLVED_WORDS[_bupm_li]}"
+      _bupm_lw="${_bupm_raw##*/}"
+      _bupm_lw="${_bupm_lw,,}"
+      if [[ "${_bupm_lw%.exe}" == xargs || "${_bupm_lw%.exe}" == gxargs ]]; then
+        _bupm_via_xargs=1 _bupm_in_xargs=1
+      elif ((_bupm_in_xargs)); then
+        case "$_bupm_raw" in
+          -I | -J) ((_bupm_li + 1 < HOOK_GIT_RESOLVED_STOP)) && _bupm_xargs_repl="${HOOK_GIT_RESOLVED_WORDS[++_bupm_li]}" ;;
+          -I?* | -J?*) _bupm_xargs_repl="${_bupm_raw:2}" ;;
+          -i | --replace) _bupm_xargs_repl="{}" ;;
+          --replace=*) _bupm_xargs_repl="${_bupm_raw#--replace=}" ;;
+          *) ;;
+        esac
+      fi
+    done
+    w=("${HOOK_GIT_RESOLVED_WORDS[@]:HOOK_GIT_RESOLVED_STOP}")
+  else
+    return 1
+  fi
+  if hook::shell_c_operand "${w[@]}"; then
+    _bupm_reparse_child "$HOOK_SHELL_C_OPERAND"
+    return
+  fi
+  local cmd="${w[0]##*/}"
   cmd="${cmd##*\\}"
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
-  shift
   case "$cmd" in
-    gh) _bupm_gh "$@" ;;
-    curl) _bupm_curl "$@" ;;
+    gh) _bupm_gh "${w[@]:1}" ;;
+    curl) _bupm_curl "${w[@]:1}" ;;
     *) return 1 ;;
   esac
 }

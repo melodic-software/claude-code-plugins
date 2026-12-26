@@ -655,7 +655,6 @@ plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_prefi
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_rate_limit_rerun.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_report_only_state.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_review_settle.py 1
-plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_skip.py 1
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_merge_unattended.py 2
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge.py 56
 plugins/source-control/skills/babysit-prs/scripts/tests/test_babysit_postmerge_contains.py 1

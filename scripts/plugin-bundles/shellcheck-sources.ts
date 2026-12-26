@@ -7,7 +7,9 @@ import { loadBundleManifest } from "./assembler.ts";
 
 const [outDir, ...scripts] = process.argv.slice(2);
 if (outDir === undefined) {
-  throw new Error("usage: shellcheck-sources.ts <folder that receives the bundled files> <script>...");
+  throw new Error(
+    "usage: shellcheck-sources.ts <folder that receives the bundled files> <script>...",
+  );
 }
 
 const checkout = createNodeFsPort(process.cwd());

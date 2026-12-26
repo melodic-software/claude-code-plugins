@@ -193,7 +193,7 @@ test("a value in the answer cannot start a workflow command", async () => {
   assert.match(line, /resource=core 0A  error  x$/);
 });
 
-async function runMain(env, answer, { rateLimits, resolved, nowMs = NOW_MS } = {}) {
+async function runMain(env, answer, { rateLimits, nowMs = NOW_MS } = {}) {
   const dir = tempDir("kill-switch-");
   try {
     const outputPath = path.join(dir, "output");
@@ -202,11 +202,6 @@ async function runMain(env, answer, { rateLimits, resolved, nowMs = NOW_MS } = {
     if (rateLimits !== undefined) {
       limitsPath = path.join(dir, "rate-limits.json");
       writeFileSync(limitsPath, typeof rateLimits === "string" ? rateLimits : JSON.stringify(rateLimits));
-    }
-    let resolvedPath;
-    if (resolved !== undefined) {
-      resolvedPath = path.join(dir, "resolved.json");
-      writeFileSync(resolvedPath, JSON.stringify(resolved));
     }
     let clock = nowMs;
     const lines = [];
@@ -217,7 +212,7 @@ async function runMain(env, answer, { rateLimits, resolved, nowMs = NOW_MS } = {
     };
     const { calls, fetchImpl } = recordingFetch(answer);
     await main(
-      { GITHUB_OUTPUT: outputPath, BUDGET_TOKEN: "t", ...(resolvedPath && { RESOLVED_CONFIG: resolvedPath }), ...env },
+      { GITHUB_OUTPUT: outputPath, BUDGET_TOKEN: "t", ...env },
       { fetchImpl, now: () => clock, sleep, log: (line) => lines.push(line), ...(limitsPath && { rateLimits: limitsPath }) },
     );
     return { calls, lines, sleeps, outputs: readOutputs(readFileSync(outputPath, "utf8")) };
@@ -348,7 +343,6 @@ const limitsWith = (fields) => {
   for (const [key, value] of Object.entries(fields)) if (value === undefined) delete limits["github-token"][key];
   return limits;
 };
-const configWith = (fields) => ({ limits: { api: { "github-token": fields } } });
 const DEFER = { ...OFF, DEFER_CHECK: "true", RUN_ATTEMPT: "1" };
 
 test("the shipped defer gate is defer-project 0.3 over a 15-minute horizon", async () => {
@@ -449,17 +443,15 @@ test("a re-run attempt never defers and makes no budget read", async () => {
   }
 });
 
-test("defer-project 0 turns deferral off, from rate-limits.json or the resolved config, with no budget read", async () => {
+test("defer-project 0 in rate-limits.json turns deferral off with no budget read", async () => {
   const fromFile = await runMain(DEFER, empty, { rateLimits: limitsWith({ "defer-project": 0 }) });
   assert.deepEqual([fromFile.calls.length, fromFile.outputs.cause], [0, "ok"]);
-  const fromConfig = await runMain(DEFER, empty, { resolved: configWith({ "defer-project": 0 }) });
-  assert.deepEqual([fromConfig.calls.length, fromConfig.outputs.cause], [0, "ok"]);
 });
 
-test("the resolved config overrides the shipped share and horizon", async () => {
+test("rate-limits.json controls the defer share and horizon", async () => {
   const why = "30 min in, 3000 used, 2000 left: 5 min ahead leaves 2000 - 500 = 1500, 0.3 of 5000";
-  assert.equal((await runMain(DEFER, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.35, "defer-run-minutes": 5 }) })).outputs.cause, "defer", why);
-  assert.equal((await runMain(DEFER, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.25, "defer-run-minutes": 5 }) })).outputs.cause, "ok", why);
+  assert.equal((await runMain(DEFER, reading(2000, 1800), { rateLimits: limitsWith({ "defer-project": 0.35, "defer-run-minutes": 5 }) })).outputs.cause, "defer", why);
+  assert.equal((await runMain(DEFER, reading(2000, 1800), { rateLimits: limitsWith({ "defer-project": 0.25, "defer-run-minutes": 5 }) })).outputs.cause, "ok", why);
 });
 
 test("the shipped horizon for defer-job review is 8 minutes", async () => {
@@ -473,19 +465,19 @@ test("the shipped horizon for defer-job pr-merge is 6 minutes, and an unset job 
   assert.deepEqual([other.minutes, other.labels.minutes], [15, "defer-run-minutes"]);
 });
 
-test("a conventions override of the job's horizon key changes the projection", async () => {
+test("changing the job's horizon key in rate-limits.json changes the projection", async () => {
   const why = "30 min in, 3000 used, 2000 left: 5 min ahead leaves 1500, 0.3 of 5000; 6 min ahead leaves 1400, 0.28";
   const job = { ...DEFER, DEFER_JOB: "pr-merge" };
-  const shipped = await runMain(job, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.29 }) });
+  const shipped = await runMain(job, reading(2000, 1800), { rateLimits: limitsWith({ "defer-project": 0.29 }) });
   assert.equal(shipped.outputs.cause, "defer", why);
   assert.ok(shipped.lines.some((line) => line.includes("6 min ahead, against defer-project=0.29 (defer-run-minutes-pr-merge=6)")));
-  const overridden = await runMain(job, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.29, "defer-run-minutes-pr-merge": 5 }) });
-  assert.equal(overridden.outputs.cause, "ok", why);
-  assert.ok(overridden.lines.some((line) => line.includes("(defer-run-minutes-pr-merge=5)")));
+  const changed = await runMain(job, reading(2000, 1800), { rateLimits: limitsWith({ "defer-project": 0.29, "defer-run-minutes-pr-merge": 5 }) });
+  assert.equal(changed.outputs.cause, "ok", why);
+  assert.ok(changed.lines.some((line) => line.includes("(defer-run-minutes-pr-merge=5)")));
 });
 
 test("the gate's defer-minutes input sets the job's horizon over defer-run-minutes", async () => {
-  const { lines, outputs } = await runMain({ ...DEFER, DEFER_MINUTES: "5" }, reading(2000, 1800), { resolved: configWith({ "defer-project": 0.35 }) });
+  const { lines, outputs } = await runMain({ ...DEFER, DEFER_MINUTES: "5" }, reading(2000, 1800), { rateLimits: limitsWith({ "defer-project": 0.35 }) });
   assert.equal(outputs.cause, "defer");
   assert.ok(lines.some((line) => line.includes("5 min ahead, against defer-project=0.35 (defer-minutes=5)")));
 });
@@ -495,9 +487,9 @@ test("a defer gate that cannot be set up proceeds with a warning and no budget r
     ["fractional defer-minutes", { DEFER_MINUTES: "1.5" }, {}],
     ["defer-minutes 0", { DEFER_MINUTES: "0" }, {}],
     ["a defer-job that is no key suffix", { DEFER_JOB: "Pr Merge" }, {}],
-    ["a fractional job horizon in the config", { DEFER_JOB: "pr-merge" }, { resolved: configWith({ "defer-run-minutes-pr-merge": 0.5 }) }],
-    ["a share over 1 in the config", {}, { resolved: configWith({ "defer-project": 2 }) }],
-    ["a fractional horizon in the config", {}, { resolved: configWith({ "defer-run-minutes": 2.5 }) }],
+    ["a fractional job horizon in rate-limits.json", { DEFER_JOB: "pr-merge" }, { rateLimits: limitsWith({ "defer-run-minutes-pr-merge": 0.5 }) }],
+    ["a share over 1 in rate-limits.json", {}, { rateLimits: limitsWith({ "defer-project": 2 }) }],
+    ["a fractional horizon in rate-limits.json", {}, { rateLimits: limitsWith({ "defer-run-minutes": 2.5 }) }],
   ]) {
     const { calls, lines, outputs } = await runMain({ ...DEFER, ...env }, empty, options);
     assert.deepEqual([calls.length, outputs.cause], [0, "ok"], label);

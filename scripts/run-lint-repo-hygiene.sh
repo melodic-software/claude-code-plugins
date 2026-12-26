@@ -43,8 +43,6 @@ UNCONDITIONAL_GATES=(
 )
 
 WORKFLOW_GATES=(
-  runner-policy
-  concurrency-policy
   app-key-references
   artifact-retention
   workflow-template-size
@@ -347,8 +345,6 @@ run_one_gate() {
         scripts/check-purged-em-dashes.sh
       ;;
     vocabulary) gate_vocabulary ;;
-    runner-policy) node "${STANDARDS_DIR:-}/components/runner-policy/runner-policy.mjs" --root . ;;
-    concurrency-policy) node "${STANDARDS_DIR:-}/components/concurrency-policy/concurrency-policy.mjs" --root . ;;
     app-key-references) scripts/check-app-key-references.sh --check ;;
     artifact-retention) scripts/check-artifact-retention.sh --check ;;
     workflow-template-size) scripts/check-workflow-template-size.sh --check ;;

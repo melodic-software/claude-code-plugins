@@ -254,13 +254,9 @@ rdt_left_by_mktemp() (
   source "$HOOK_DIR/block-root-delete-target-state.sh"
   # shellcheck source=block-root-delete-target-operands.sh
   source "$HOOK_DIR/block-root-delete-target-operands.sh"
-  # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
   rdt_on_disk() { [[ "$1" == /app/src || "$1" == '/app/s*' ]]; }
-  # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
   rdt_check_reading() { :; }
-  # shellcheck disable=SC2329 # false-positive: called by rdt_check_known
   rdt_block() { exit 2; }
-  # shellcheck disable=SC2034 # false-positive: read by rdt_check_known
   SECONDS=0 TOOL_NAME=Bash RDT_T0=-1 COMMAND="D=\$(mktemp -d); rm -rf $1" rdt_depth=1 rdt_in_subst=0 RDT_SRC_WORDS=(rm -rf "$1")
   rdt_check_known "$1" 0 && exit 0
   exit 9

@@ -129,36 +129,22 @@ function readDefaults(path) {
 }
 
 export function apiLimitsOrBuiltIn({
-  resolvedPath = process.env.RESOLVED_CONFIG,
   defaultsPath = DEFAULTS,
   log = (line) => process.stdout.write(`${line}\n`),
 } = {}) {
   try {
-    return apiLimits({ resolvedPath, defaultsPath });
+    return apiLimits({ defaultsPath });
   } catch (error) {
     log(
       `::warning::rate-limits.json could not be read (${error?.code ?? error?.message}); planning to the built-in defaults, the values that file ships`,
     );
-    return apiLimits({ resolvedPath, defaultsPath: null });
+    return apiLimits({ defaultsPath: null });
   }
 }
 
-export function apiLimits({
-  resolvedPath = process.env.RESOLVED_CONFIG,
-  defaultsPath = DEFAULTS,
-} = {}) {
+export function apiLimits({ defaultsPath = DEFAULTS } = {}) {
   const defaults = defaultsPath === null ? BUILT_IN_LIMITS : readDefaults(defaultsPath);
-  let set = {};
-  if (resolvedPath) {
-    try {
-      set = JSON.parse(readFileSync(resolvedPath, "utf8"))?.limits?.api ?? {};
-    } catch {
-      set = {};
-    }
-  }
-  return Object.fromEntries(
-    API_POOLS.map((name) => [name, { ...defaults[name], ...(set[name] ?? {}) }]),
-  );
+  return Object.fromEntries(API_POOLS.map((name) => [name, { ...defaults[name] }]));
 }
 
 const pathOf = (url) => String(url).replace(/^[a-z]+:\/\/[^/]+/i, "");

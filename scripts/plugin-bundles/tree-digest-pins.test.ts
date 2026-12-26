@@ -20,14 +20,17 @@ function digestOf(plugin: string, script: string): PluginTreeDigest {
 describe("plugin digest values", () => {
   it("keeps the byte framing of the tree digest and the file digests", () => {
     const digest = digestOf("alpha", "echo ok\n");
-    assert.deepEqual([digest.sha256, ...digest.fileDigests], [
-      "dc9054094558eb49a310523563c559076a7bbb7502a20a862c12a9b51f0e6584",
+    assert.deepEqual(
+      [digest.sha256, ...digest.fileDigests],
       [
-        ".claude-plugin/plugin.json",
-        "af89389e3cfcb60e4d77033a93c571b14a38c3a9e29fe36ec7cd57fb5016a1f5",
+        "dc9054094558eb49a310523563c559076a7bbb7502a20a862c12a9b51f0e6584",
+        [
+          ".claude-plugin/plugin.json",
+          "af89389e3cfcb60e4d77033a93c571b14a38c3a9e29fe36ec7cd57fb5016a1f5",
+        ],
+        ["scripts/run.sh", "42edc2f608174af9498c7061aae885e9d378983c50a95ccb12cf8438efb50c15"],
       ],
-      ["scripts/run.sh", "42edc2f608174af9498c7061aae885e9d378983c50a95ccb12cf8438efb50c15"],
-    ]);
+    );
   });
 
   it("reports the digest of each side, and null for a missing side", () => {

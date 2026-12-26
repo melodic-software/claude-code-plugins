@@ -22,12 +22,12 @@ const DEFAULTS_PATH = new URL("./rate-limits.json", import.meta.url);
 test("defaults come from rate-limits.json: a changed default changes the module's", () =>
   withDir((dir) => {
     const defaults = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
-    const live = apiLimits({ resolvedPath: "", defaultsPath: DEFAULTS_PATH });
+    const live = apiLimits({ defaultsPath: DEFAULTS_PATH });
     defaults["lanes-app"]["read-floor"] = 0.25;
     defaults["content-creation"]["per-minute"] = 7;
     const path = join(dir, "rate-limits.json");
     writeFileSync(path, JSON.stringify(defaults));
-    const changed = apiLimits({ resolvedPath: "", defaultsPath: path });
+    const changed = apiLimits({ defaultsPath: path });
     assert.equal(changed["lanes-app"]["read-floor"], 0.25);
     assert.notEqual(live["lanes-app"]["read-floor"], 0.25);
     assert.equal(changed["content-creation"]["per-minute"], 7);
@@ -69,14 +69,11 @@ test("a missing or invalid rate-limits.json throws, so the latch warns that the 
       }),
       "an unknown field": JSON.stringify({ ...valid, graphql: { ...valid.graphql, floor: 0.1 } }),
     };
-    assert.throws(
-      () => apiLimits({ resolvedPath: "", defaultsPath: join(dir, "missing.json") }),
-      "missing",
-    );
+    assert.throws(() => apiLimits({ defaultsPath: join(dir, "missing.json") }), "missing");
     for (const [name, text] of Object.entries(edits)) {
       const path = join(dir, "rate-limits.json");
       writeFileSync(path, text);
-      assert.throws(() => apiLimits({ resolvedPath: "", defaultsPath: path }), name);
+      assert.throws(() => apiLimits({ defaultsPath: path }), name);
     }
   }));
 
@@ -122,17 +119,3 @@ test("the schema states no limits.api default: rate-limits.json holds the only c
     "start-gate stays valid in rate-limits.json",
   );
 });
-
-test("a resolved config's limits.api overrides the rate-limits.json default for that field only", () =>
-  withDir((dir) => {
-    const path = join(dir, "resolved.json");
-    writeFileSync(
-      path,
-      JSON.stringify({ limits: { api: { "lanes-app": { "read-floor": 0.3 } } } }),
-    );
-    const limits = apiLimits({ resolvedPath: path });
-    const defaults = apiLimits({ resolvedPath: "" });
-    assert.equal(limits["lanes-app"]["read-floor"], 0.3);
-    assert.equal(limits["lanes-app"].plan, defaults["lanes-app"].plan);
-    assert.deepEqual(limits["github-token"], defaults["github-token"]);
-  }));

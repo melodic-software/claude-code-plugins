@@ -1,6 +1,5 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -10,12 +9,8 @@ import { apiLimits } from "./rate-guard.mjs";
 
 const NOW = 1_800_000_000;
 
-test("the pace share is a config value: rate-limits.json's github-token default, under limits.api", () => {
-  assert.equal(apiLimits({ resolvedPath: "" })["github-token"].pace, 0.2);
-  const dir = tempDir("pace-config-");
-  const resolved = join(dir, "resolved.json");
-  writeFileSync(resolved, JSON.stringify({ limits: { api: { "github-token": { pace: 0.35 } } } }));
-  assert.equal(apiLimits({ resolvedPath: resolved })["github-token"].pace, 0.35);
+test("the pace share is rate-limits.json's github-token default and matches the schema shape", () => {
+  assert.equal(apiLimits()["github-token"].pace, 0.2);
   const schema = JSON.parse(
     readFileSync(repoUrl("schemas/pr-pipeline/pr-pipeline.schema.json"), "utf8"),
   );
@@ -153,11 +148,7 @@ test("a workflow's own pace share replaces pace for that workflow alone, and pac
   assert.equal(paceShare(limits, "pr-merge.yml"), 0.3);
   assert.equal(paceShare(limits, "work-unblock.yml"), 0.2);
   assert.equal(paceShare({ ...limits, pace: 0 }, "pr-merge.yml"), 0);
-  assert.equal(
-    paceShare(apiLimits({ resolvedPath: "" })["github-token"], "pr-merge.yml"),
-    0.3,
-    "the shipped value",
-  );
+  assert.equal(paceShare(apiLimits()["github-token"], "pr-merge.yml"), 0.3, "the shipped value");
 });
 
 test("a window projected to 25% left paces pr-merge's sweep and no other lane", async () => {
@@ -334,45 +325,7 @@ test("any other event, an unreadable answer or a failed read is never paced", as
   assert.match(failed.lines.join("\n"), /::warning::/);
 });
 
-const READ_RUN = `yq -o=json '{"limits": {"api": (.limits.api // {})}}' .base/docs/conventions/pr-pipeline.yaml >"$RUNNER_TEMP/pace-config.json"`;
-
-test("pace: 0 in the base config turns the pacer off", async () => {
-  const dir = tempDir("pace-off-");
-  mkdirSync(join(dir, ".base/docs/conventions"), { recursive: true });
-  const read = (yaml) => {
-    writeFileSync(join(dir, ".base/docs/conventions/pr-pipeline.yaml"), yaml);
-    const result = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", READ_RUN], {
-      cwd: dir,
-      env: { PATH: process.env.PATH, RUNNER_TEMP: dir },
-      encoding: "utf8",
-    });
-    assert.equal(result.status, 0, result.stderr);
-    return join(dir, "pace-config.json");
-  };
-  const low = github({ runs: PAIR, steps: { 8: "success" } }).fetchImpl;
-  const off = await run(
-    { RESOLVED_CONFIG: read("limits:\n  api:\n    github-token:\n      pace: 0\n") },
-    low,
-  );
-  assert.equal(off.output, "paced=false\n");
-  assert.deepEqual(off.lines, []);
-  assert.equal(
-    (await run({ RESOLVED_CONFIG: read("limits:\n  wip-cap: 12\n") }, low)).output,
-    "paced=true\n",
-  );
-  assert.equal(
-    apiLimits({ resolvedPath: read("lanes: {}\n") })["github-token"].pace,
-    0.2,
-    "no limits section",
-  );
-});
-
-test("an override of pace-pr-merge never reaches the pacer: that share is read from rate-limits.json alone", async () => {
-  const resolved = join(tempDir("pace-override-"), "resolved.json");
-  writeFileSync(
-    resolved,
-    JSON.stringify({ limits: { api: { "github-token": { "pace-pr-merge": 0.9 } } } }),
-  );
+test("pace-pr-merge is read from rate-limits.json", async () => {
   const headers = {
     "x-ratelimit-limit": "5000",
     "x-ratelimit-remaining": "4000",
@@ -381,7 +334,6 @@ test("an override of pace-pr-merge never reaches the pacer: that share is read f
   const fetchImpl = async () => new Response(JSON.stringify({ workflow_runs: PAIR }), { headers });
   const got = await run(
     {
-      RESOLVED_CONFIG: resolved,
       GITHUB_WORKFLOW_REF: "o/r/.github/workflows/pr-merge.yml@refs/heads/main",
     },
     fetchImpl,

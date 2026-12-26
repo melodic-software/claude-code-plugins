@@ -30,10 +30,8 @@ models:
     sizes:
       small:
         base-turns: 75
-        timeout-minutes: 65
       medium:
         base-turns: 150
-        timeout-minutes: 115
       large: split
     complexity:
       low: 1
@@ -147,9 +145,6 @@ merge:
     - scripts/shared-copy-parts.txt
     - scripts/docs-only-paths.txt
   risk-escalation-minutes: 60
-  skip-unchanged:
-    max-minutes: 0
-    max-skips: 3
   max-verify-fails: 3
   earlier-fail-supersede: latest-pass
   verify-cap-attempts: 1
@@ -157,9 +152,6 @@ merge:
   verify-authors: lane
   pin-hold: false
   verify-approval-lift: false
-  lane-source-hold: false
-  escalation-freeze-on-comment: false
-  escalation-trusted-push: false
   vouch-provenance-hold: false
   dependabot:
     mode: enforce

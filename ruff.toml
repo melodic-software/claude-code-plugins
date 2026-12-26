@@ -8,7 +8,7 @@ extend-exclude = ["plugins/code-tidying/skills/remove-comments/evals/fixtures/re
 "plugins/**" = "py310"
 
 [lint]
-extend-select = ["C901", "PLR0913"]
+extend-select = ["C901", "PGH003", "PGH004", "PLR0913"]
 
 [lint.extend-per-file-ignores]
 # false-positive: test credentials are made up, and test paths under /tmp are sample text:

@@ -578,9 +578,7 @@ function pruneStaleOutput(
   }
   const existingDirs: string[] = [];
   collectNestedDirs(fs, outPath, existingDirs);
-  existingDirs.sort(
-    (a, b) => b.split("/").length - a.split("/").length || compareCodePoints(b, a),
-  );
+  existingDirs.sort((a, b) => b.split("/").length - a.split("/").length || compareCodePoints(b, a));
   for (const dirRel of existingDirs) {
     if (!desiredDirs.has(dirRel)) {
       fs.removeDir(dirRel);

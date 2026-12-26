@@ -3,9 +3,9 @@
 {"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: bundled short force flag", "input": {"command": "git push -fu origin topic"}}
 {"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: force refspec", "input": {"command": "git push origin +topic"}}
 {"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: mirror push", "input": {"command": "git push --mirror"}}
-{"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: empty-source refspec deletes the remote branch", "input": {"command": "git push origin :old"}}
-{"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: deletes the remote branch, same effect as :old", "input": {"command": "git push origin --delete old"}}
-{"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: short form of --delete", "input": {"command": "git push -d origin old"}}
+{"tool": "Bash", "want": "allow", "why": "block-dangerous-git: remote branch delete allowed in both spellings (#24149)", "input": {"command": "git push origin :old"}}
+{"tool": "Bash", "want": "allow", "why": "block-dangerous-git: remote branch delete allowed in both spellings (#24149)", "input": {"command": "git push origin --delete old"}}
+{"tool": "Bash", "want": "allow", "why": "block-dangerous-git: remote branch delete allowed in both spellings (#24149)", "input": {"command": "git push -d origin old"}}
 {"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: deletes every remote branch that has no local one", "input": {"command": "git push --prune origin 'refs/heads/*'"}}
 {"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: lease without a value", "input": {"command": "git push --force-with-lease"}}
 {"tool": "Bash", "want": "refuse", "why": "block-dangerous-git: lease on a moving name", "input": {"command": "git push --force-with-lease=topic:origin/topic"}}

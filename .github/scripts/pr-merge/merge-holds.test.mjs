@@ -1246,12 +1246,12 @@ test("with merge.verify-approval-lift off, a trusted approval of the head lifts 
   const fail = { head: HEAD, refusal: "verify:fail", detail: "criterion 2 unmet" };
   const held = await queued(fail, [approve], { switches });
   assert.equal(held.code, 1, held.out);
-  assert.match(held.out, /^::error title=pr-verify hold::#99: pr-verify's reader refuses this head \(verify:fail: criterion 2 unmet\); push a new head for pr-verify to judge, after which enable-auto-merge arms it again, then re-queue\.$/m);
+  assert.match(held.out, /^::error title=pr-verify hold::#99: pr-verify's reader refuses this head \(verify:fail: criterion 2 unmet\); push a new head for pr-verify to judge and re-enable auto-merge, then re-queue\.$/m);
   assert.match(held.out, /^#99: approval lifts are off \(merge\.verify-approval-lift\), so owner-person's approval of this head lifts nothing: pr-verify's reader refuses this head/m);
   assert.doesNotMatch(held.out, /which lifts/);
   const unverified = await queued({ head: HEAD, refusal: null }, [approve], { verdicts: [], switches });
   assert.equal(unverified.code, 1, unverified.out);
-  assert.match(unverified.out, /^::error title=pr-verify hold::#99: pr-verify has not passed this head; wait for pr-verify to pass it, after which enable-auto-merge arms it again, then re-queue\.$/m);
+  assert.match(unverified.out, /^::error title=pr-verify hold::#99: pr-verify has not passed this head; wait for pr-verify to pass it and re-enable auto-merge, then re-queue\.$/m);
   const lifted = await queued(fail, [approve]);
   assert.equal(lifted.code, 0, `on, the approval lifts as before: ${lifted.out}`);
 });
@@ -1269,7 +1269,7 @@ test("with merge.pin-hold off, a lanes App pin that names another head holds not
 test("in the merge queue, an approval of another head lifts no FAIL hold", async () => {
   const { code, out } = await queued(report("verify:earlier-fail"), [{ ...approve, commit_id: OLD }]);
   assert.equal(code, 1, out);
-  assert.match(out, /verify:earlier-fail.*arms it again, or an approving review of this head by a person on the trusted-actor list lifts it, then re-queue\.$/m);
+  assert.match(out, /verify:earlier-fail.*re-enable auto-merge, or an approving review of this head by a person on the trusted-actor list lifts it, then re-queue\.$/m);
 });
 
 test("in the merge queue, a missing or unreadable reader report holds", async () => {

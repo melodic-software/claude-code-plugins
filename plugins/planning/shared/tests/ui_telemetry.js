@@ -539,15 +539,13 @@ async function main() {
 
     const stub = await rec.open(A.localUrl);
     const ws = await watch(stub);
-    await stub
-      .context()
-      .route("**/web-vitals.attribution.iife.js", (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: "text/javascript",
-          body: "window.webVitals = { onINP(cb, o) { window.stubInp = [cb, o]; }, onLCP(cb, o) { window.stubLcp = [cb, o]; } };",
-        }),
-      );
+    await stub.context().route("**/web-vitals.attribution.iife.js", (r) =>
+      r.fulfill({
+        status: 200,
+        contentType: "text/javascript",
+        body: "window.webVitals = { onINP(cb, o) { window.stubInp = [cb, o]; }, onLCP(cb, o) { window.stubLcp = [cb, o]; } };",
+      }),
+    );
     await stub.reload();
     await joinAs(stub, "Cy");
     ok(

@@ -48,13 +48,7 @@ _BFV_TARGET=""
 _BFV_BODY=""
 _BFV_BODY_FILE=""
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data
-  hook::json_str_object_to data tool "$TOOL_NAME" form "$_BFV_FORM"
-  hook::emit_telemetry "block-body-format-violation" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_form_tel block-body-format-violation "$1" "$_BFV_FORM"; }
 
 _bfv_slug_to() {
   local -n __bfv_slug="$1"

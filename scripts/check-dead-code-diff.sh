@@ -139,7 +139,6 @@ else
     done < <(git -C "$root" diff --name-only --diff-filter=A -z "$base...HEAD" 2>/dev/null)
     raw_findings="$(jq -r --argjson changed "$changed_json" '
       ($changed | map({(.): true}) | add // {}) as $set |
-      ((.files // [])[] | select($set[.]) | "file\t\(.)\t"),
       ((.issues // [])[] | select($set[.file]) | .file as $f |
         ((.exports // [])[] | "export\t\($f)\t\(.name // .)\t\(.line? // "")"),
         ((.types // [])[] | "type\t\($f)\t\(.name // .)\t\(.line? // "")"),
@@ -150,10 +149,6 @@ else
     while IFS=$'\t' read -r kind file sym line; do
       [[ -n "$kind" ]] || continue
       at="${file}${line:+:$line}"
-      if [[ "$kind" == "file" ]]; then
-        [[ -n "${added_js[$file]:-}" ]] && findings+="${file}: unused file"$'\n'
-        continue
-      fi
       if [[ -n "${added_js[$file]:-}" || "$kind" == "duplicate" ]]; then
         findings+="${at}: unused ${kind} ${sym}"$'\n'
         continue

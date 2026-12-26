@@ -313,8 +313,11 @@ describe("pure dangerous-git policy evaluation (DI, zero git spawn)", () => {
     assert.equal(evalPure("git push origin +HEAD:main").ruleId, "push-force");
     assert.equal(evalPure("git push --mirror backup").ruleId, "push-force");
     assert.equal(evalPure("git push --m backup").ruleId, "push-force");
-    assert.equal(evalPure("git push origin :feature").ruleId, "push-delete");
-    assert.equal(evalPure("git push origin -- :feature").ruleId, "push-delete");
+    assert.equal(evalPure("git push origin :feature").decision, "allow");
+    assert.equal(evalPure("git push origin -- :feature").decision, "allow");
+    assert.equal(evalPure("git push origin :a :b").decision, "allow");
+    assert.equal(evalPure("git push origin --force :feature").ruleId, "push-force");
+    assert.equal(evalPure("git push origin +main :old").ruleId, "push-force");
     assert.equal(evalPure("git push origin :").decision, "allow");
     assert.equal(evalPure("git push origin main:main").decision, "allow");
     assert.equal(evalPure("git push --dry-run --force origin main").decision, "allow");
@@ -757,21 +760,17 @@ describe("real git repositories and standalone CLI", () => {
     assert.equal(denyRes.ruleId, "push-force");
   });
 
-  test("blocks git push --delete / -d including abbreviations and bundles, respecting negation and dry-run", () => {
+  test("allows git push --delete / -d and :branch alike while still blocking force pushes", () => {
     for (const cmd of [
       "git push --delete origin feature",
       "git push -d origin feature",
       "git push --de origin feature",
       "git push --del origin feature",
       "git push -ud origin feature",
+      "git push origin --delete a b",
+      "git push origin :a :b",
       "git push --no-delete --delete origin feature",
       "git push --dry-run --no-dry-run --delete origin feature",
-    ]) {
-      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
-      assert.equal(res.decision, "deny", cmd);
-      assert.equal(res.ruleId, "push-delete", cmd);
-    }
-    for (const cmd of [
       "git push --delete --no-delete origin feature",
       "git push -d --no-de origin feature",
       "git push --dry-run --delete origin feature",
@@ -782,12 +781,15 @@ describe("real git repositories and standalone CLI", () => {
       const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
       assert.equal(res.decision, "allow", cmd);
     }
-    const allowed = evaluateDangerousGitCommand({
-      command: "git push --delete origin feature",
-      cwd: repoSha1,
-      allow: "push-delete",
-    });
-    assert.equal(allowed.decision, "allow");
+    for (const cmd of [
+      "git push --force --delete origin feature",
+      "git push -fd origin feature",
+      "git push origin +main :old",
+    ]) {
+      const res = evaluateDangerousGitCommand({ command: cmd, cwd: repoSha1 });
+      assert.equal(res.decision, "deny", cmd);
+      assert.equal(res.ruleId, "push-force", cmd);
+    }
   });
 
   test("materializes proven literal variables and fails closed on unresolved git expansions", () => {
