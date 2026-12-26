@@ -878,4 +878,5 @@ run "export SKIP=gitleaks; export -n SKIP; git commit -m x (export -n removes SK
 run "export HUSKY=1; bash -c 'HUSKY=0; git commit -m test' (child shell keeps export attribute of safe HUSKY=1, blocked)" "export HUSKY=1; bash -c 'HUSKY=0; git commit -m test'" 2
 run "export SKIP=; bash -c 'SKIP=gitleaks; git commit -m test' (child shell keeps export attribute of empty SKIP, blocked)" "export SKIP=; bash -c 'SKIP=gitleaks; git commit -m test'" 2
 run "export HUSKY=0; env -u HUSKY bash -c 'HUSKY=0; git commit -m test' (env -u strips export attribute for child, allowed)" "export HUSKY=0; env -u HUSKY bash -c 'HUSKY=0; git commit -m test'" 0
+run "export HUSKY=0; env -uHUSKY bash -c 'git commit -m x' (attached env -uHUSKY clears inherited bypass for child, allowed)" "export HUSKY=0; env -uHUSKY bash -c 'git commit -m x'" 0
 report

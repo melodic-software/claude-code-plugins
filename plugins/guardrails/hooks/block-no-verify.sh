@@ -251,7 +251,7 @@ env_assign_check() {
       ;;
     SKIP)
       [[ "$ek" == SKIP ]] || return 0
-      if [[ "${2:-}" == segment ]]; then
+      if [[ "${2:-}" == segment || "${2:-}" == env-only ]]; then
         SEG_SKIP_SET=1
         SEG_SKIP_ENV="${val:+$1}"
       else
@@ -287,7 +287,7 @@ env_assign_check() {
       if [[ "${name,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
         local _hm_v=""
         [[ "${val,,}" == 0 || "${val,,}" == false ]] && _hm_v="$1"
-        if [[ "${2:-}" == segment ]]; then
+        if [[ "${2:-}" == segment || "${2:-}" == env-only ]]; then
           SEG_HM_MAP[$ek]="$_hm_v"
         else
           HM_ENV_SHELL_MAP[$ek]="$_hm_v"
@@ -443,6 +443,8 @@ env_config_check() {
           SEG_ENV_CLEAR=1
         elif ((is_env)) && [[ "${w[i]}" == --unset=* ]]; then
           unsets+=("${w[i]#--unset=}")
+        elif ((is_env)) && [[ "${w[i]}" == -u?* ]]; then
+          unsets+=("${w[i]#-u}")
         elif ((is_env)) && [[ "${w[i]}" == -u || "${w[i]}" == --unset ]]; then
           ((i + 1 < n)) && unsets+=("${w[++i]}")
         elif [[ "$vf" == *" ${w[i]} "* ]]; then
@@ -454,8 +456,10 @@ env_config_check() {
       done
       if ((has_cmd)); then
         for j in ${unsets[@]+"${unsets[@]}"}; do env_unset_segment "$j"; done
+        for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" segment; done
+      else
+        for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" env-only; done
       fi
-      for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" segment; done
       ;;
     *) ;;
   esac
