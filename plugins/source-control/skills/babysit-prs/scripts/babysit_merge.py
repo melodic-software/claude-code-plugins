@@ -82,8 +82,7 @@ _EXTERNAL_MODULES = (
 _REEXPORT_MAP = (
     (
         babysit_gh,
-        "GraphQLUnavailableError collect_lane_runs collect_main_review_counts "
-        "collect_main_review_pending collect_main_reviews fetch_issue_comments "
+        "GraphQLUnavailableError collect_lane_runs fetch_issue_comments "
         "fetch_paginated_api fetch_pull_request_commits "
         "fetch_pull_request_review_comments fetch_pull_request_reviews "
         "fetch_review_threads gh_capture gh_http_status gh_json gh_json_graphql "

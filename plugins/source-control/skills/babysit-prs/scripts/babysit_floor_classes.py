@@ -15,7 +15,6 @@ FLOOR_CLASSES: tuple[tuple[str, str], ...] = (
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh_budget.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh_lanes.py", "enforcement"),
-    ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh_main_reviews.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh_pr_meta.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh_pr_view.py", "enforcement"),
     ("plugins/source-control/skills/babysit-prs/scripts/babysit_gh_pulls.py", "enforcement"),

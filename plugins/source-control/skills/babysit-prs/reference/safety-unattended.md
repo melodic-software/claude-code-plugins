@@ -100,12 +100,10 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    that quotes the owner after `verbatim:` (and links its owner-decisions row when `owner_decisions_record` is configured)
    (`cost_decision`). Only a person clears `secret-exposure-review`, `agent-surface-review`,
    `permission-widening-review` and `privileged-trigger-review`. A pull request that changes a lane
-   source binds its review lanes only on `pr-review-main.yml`'s verdict from main
-   (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
-   (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
-   `main-review-stop:<reason>`; while that review may still come for the head
-   (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
-   security lane carries no CRITICAL count, so the hold waits rather than escalating.
+   source (other than a proven read-only workflow) leaves every review lane unbound as
+   `lane-source-changed` (`babysit_review_evidence.needs_main_review`) while preserving any carried
+   `CRITICAL` count from earlier security-lane runs, so the hold routes to a person rather than
+   auto-merging.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With
 `--merge`, under the identity only: a kill-switch, unreadable-default-branch, post-merge or rung

@@ -2372,126 +2372,6 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
         method.assert_not_called()
 
 
-class MainReviewInputTests(unittest.TestCase):
-    def reviews(self, changed: list[str]) -> tuple[Any, Any, list[Any]]:
-        calls: list[Any] = []
-
-        def collect(repo, names, workflow, branch, _env):
-            calls.append((repo, names, workflow, branch))
-            return [{"lane": "claude-review"}]
-
-        tree = "e" * 40
-        with (
-            mock.patch.object(merge, "repository_default_branch", return_value="main"),
-            mock.patch.object(
-                merge, "gh_json", return_value={"tree": {"sha": tree}}
-            ) as read,
-            mock.patch.object(merge, "collect_main_reviews", side_effect=collect),
-            mock.patch.object(merge, "_force_pushed_heads", return_value=["b" * 40]),
-            mock.patch.object(
-                merge,
-                "collect_main_review_counts",
-                side_effect=lambda _repo, shas, names, _env: (
-                    calls.append(("critical-counts", dict(shas), names))
-                    or {
-                        HEAD: {
-                            "claude-review": [(2, 0), ("stop", "too-large")],
-                            "claude-security-review": [(1, 0), None],
-                        },
-                        "b" * 40: {
-                            "claude-security-review": [(3, 1), ("stop", "binary")],
-                        },
-                    }
-                ),
-            ),
-            mock.patch.object(
-                merge,
-                "collect_main_review_pending",
-                side_effect=lambda repo, head, review, require, _env: (
-                    calls.append(("pending", repo, head, review, require))
-                    or {"review_runs": [{"id": 1}], "require_runs": None}
-                ),
-            ),
-        ):
-            reviews, context = merge._main_reviews(
-                "owner/repo",
-                5,
-                HEAD,
-                changed,
-                None,
-                None,
-                None,
-                [HEAD],
-                floor=merge.diff_risk.floor_for(),
-            )
-        calls.extend(read.call_args_list)
-        return reviews, context, calls
-
-    def test_no_lane_source_reads_nothing(self) -> None:
-        self.assertEqual(self.reviews(["app.py"]), (None, None, []))
-
-    def test_a_lane_source_collects_by_the_heads_tree(self) -> None:
-        reviews, context, calls = self.reviews(["app.py", ".github/workflows/x.yml"])
-        tree = "e" * 40
-        self.assertEqual(reviews, [{"lane": "claude-review"}])
-        self.assertEqual(
-            context,
-            {
-                "repo": "owner/repo",
-                "pr": 5,
-                "tree": tree,
-                "branch": "main",
-                "carried_critical": {"claude-review": 0, "claude-security-review": 1},
-                "head_records": {
-                    "claude-review": [[2, 0]],
-                    "claude-security-review": [[1, 0]],
-                },
-                "head_stops": {
-                    "claude-review": ["too-large"],
-                    "claude-security-review": [],
-                },
-                "review_runs": [{"id": 1}],
-                "require_runs": None,
-            },
-        )
-        self.assertIn(
-            (
-                "pending",
-                "owner/repo",
-                HEAD,
-                ".github/workflows/pr-review-main.yml",
-                ".github/workflows/pr-require-checks.yml",
-            ),
-            calls,
-        )
-        self.assertEqual(
-            calls[1],
-            (
-                "critical-counts",
-                {
-                    "claude-review": [HEAD],
-                    "claude-security-review": [HEAD, HEAD, "b" * 40],
-                },
-                {
-                    "claude-review": "pr-review-main: claude-review",
-                    "claude-security-review": "pr-review-main: claude-security-review",
-                },
-            ),
-        )
-        self.assertEqual(
-            calls[0],
-            (
-                "owner/repo",
-                {
-                    "claude-review": f"pr-review-main-claude-review-5-{tree}",
-                    "claude-security-review": f"pr-review-main-claude-security-review-5-{tree}",
-                },
-                ".github/workflows/pr-review-main.yml",
-                "main",
-            ),
-        )
-
-
 class LaneRunsReadTests(unittest.TestCase):
     def lanes_listed(self, changed: list[str]) -> list[Any]:
         listed: list[Any] = []
@@ -2511,7 +2391,6 @@ class LaneRunsReadTests(unittest.TestCase):
                     listed.extend(lanes) or []
                 ),
             ),
-            mock.patch.object(merge, "_main_reviews", return_value=(None, None)),
         ):
             merge._lane_evidence(
                 "owner/repo",
