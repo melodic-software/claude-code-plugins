@@ -82,7 +82,10 @@ _bupm_norm_host() {
   return 0
 }
 
-_bupm_literal() { [[ "$1" != *'$'* && "$1" != *'`'* ]]; }
+_bupm_literal() {
+  [[ "$1" != *'$'* && "$1" != *'`'* ]] || return 1
+  [[ -z "${_bupm_xargs_repl-}" || "$1" != *"$_bupm_xargs_repl"* ]]
+}
 
 emit_tel() { guard::emit_form_tel merge-guard "$@"; }
 
@@ -620,12 +623,23 @@ _bupm_command() {
     _bupm_reparse_child "$HOOK_GIT_RESOLVED_TEXT"
     return
   fi
-  local _bupm_via_xargs=0 _bupm_li _bupm_lw
+  local _bupm_via_xargs=0 _bupm_in_xargs=0 _bupm_xargs_repl="" _bupm_li _bupm_lw _bupm_raw
   if ((HOOK_GIT_RESOLVED_STOP >= 0)); then
     for ((_bupm_li = 0; _bupm_li < HOOK_GIT_RESOLVED_STOP; _bupm_li++)); do
-      _bupm_lw="${HOOK_GIT_RESOLVED_WORDS[_bupm_li]##*/}"
+      _bupm_raw="${HOOK_GIT_RESOLVED_WORDS[_bupm_li]}"
+      _bupm_lw="${_bupm_raw##*/}"
       _bupm_lw="${_bupm_lw,,}"
-      [[ "${_bupm_lw%.exe}" == xargs || "${_bupm_lw%.exe}" == gxargs ]] && _bupm_via_xargs=1
+      if [[ "${_bupm_lw%.exe}" == xargs || "${_bupm_lw%.exe}" == gxargs ]]; then
+        _bupm_via_xargs=1 _bupm_in_xargs=1
+      elif ((_bupm_in_xargs)); then
+        case "$_bupm_raw" in
+          -I | -J) ((_bupm_li + 1 < HOOK_GIT_RESOLVED_STOP)) && _bupm_xargs_repl="${HOOK_GIT_RESOLVED_WORDS[++_bupm_li]}" ;;
+          -I?* | -J?*) _bupm_xargs_repl="${_bupm_raw:2}" ;;
+          -i | --replace) _bupm_xargs_repl="{}" ;;
+          --replace=*) _bupm_xargs_repl="${_bupm_raw#--replace=}" ;;
+          *) ;;
+        esac
+      fi
     done
     w=("${HOOK_GIT_RESOLVED_WORDS[@]:HOOK_GIT_RESOLVED_STOP}")
   else

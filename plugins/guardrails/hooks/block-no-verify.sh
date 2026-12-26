@@ -325,6 +325,17 @@ _env_promote_export() {
   fi
 }
 
+_env_unexport() {
+  local ek
+  _env_key ek "$1"
+  if [[ "$ek" == SKIP ]]; then
+    SKIP_EXPORTED=0
+    SKIP_ENV_CARRY=""
+  elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+    unset "HM_ENV_CARRY_MAP[$ek]"
+  fi
+}
+
 env_config_check() {
   local -a w=("$@")
   local i=0 j n=$# scope=segment
@@ -336,10 +347,24 @@ env_config_check() {
   ((i < n)) || return 0
   case "${w[i]##*/}" in
     export)
+      local _exp_un=0 _exp_flags=1
       for ((i++; i < n; i++)); do
-        [[ "${w[i]}" == -- ]] && continue
-        [[ "${w[i]}" == -* ]] && continue
-        if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+        if ((_exp_flags)) && [[ "${w[i]}" == -- ]]; then
+          _exp_flags=0
+          continue
+        elif ((_exp_flags)) && [[ "${w[i]}" == -* ]]; then
+          [[ "${w[i]}" == *n* ]] && _exp_un=1
+          continue
+        fi
+        _exp_flags=0
+        if ((_exp_un)); then
+          if [[ "${w[i]}" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then
+            _env_unexport "${BASH_REMATCH[1]}"
+            env_assign_check "${w[i]}" shell
+          elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            _env_unexport "${w[i]}"
+          fi
+        elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
           env_assign_check "${w[i]}" export
         elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
           _env_promote_export "${w[i]}"
@@ -347,13 +372,25 @@ env_config_check() {
       done
       ;;
     declare | typeset | readonly | local)
-      local _dec_sc=shell
+      local _dec_sc=shell _dec_un=0 _dec_flags=1
       for ((i++; i < n; i++)); do
-        if [[ "${w[i]}" == -* && "${w[i]}" != -- ]]; then
-          [[ "${w[i]}" == *x* ]] && _dec_sc="export"
+        if ((_dec_flags)) && [[ "${w[i]}" == -- ]]; then
+          _dec_flags=0
+          continue
+        elif ((_dec_flags)) && [[ "${w[i]}" == [-+]* ]]; then
+          [[ "${w[i]}" == -*x* ]] && _dec_sc="export" _dec_un=0
+          [[ "${w[i]}" == +*x* ]] && _dec_sc="shell" _dec_un=1
           continue
         fi
-        if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+        _dec_flags=0
+        if ((_dec_un)); then
+          if [[ "${w[i]}" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then
+            _env_unexport "${BASH_REMATCH[1]}"
+            env_assign_check "${w[i]}" shell
+          elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            _env_unexport "${w[i]}"
+          fi
+        elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
           env_assign_check "${w[i]}" "$_dec_sc"
         elif [[ "$_dec_sc" == export && "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
           _env_promote_export "${w[i]}"
@@ -372,9 +409,18 @@ env_config_check() {
       done
       ;;
     unset)
-      local _u
+      local _u _unset_fn=0 _unset_flags=1
       for ((i++; i < n; i++)); do
-        [[ "${w[i]}" == -* ]] && continue
+        if ((_unset_flags)) && [[ "${w[i]}" == -- ]]; then
+          _unset_flags=0
+          continue
+        elif ((_unset_flags)) && [[ "${w[i]}" == -* ]]; then
+          [[ "${w[i]}" == *f* ]] && _unset_fn=1
+          [[ "${w[i]}" == *v* ]] && _unset_fn=0
+          continue
+        fi
+        _unset_flags=0
+        ((_unset_fn)) && continue
         _env_key _u "${w[i]}"
         if [[ "$_u" == SKIP ]]; then
           SKIP_ENV_CARRY="" SKIP_ENV_SHELL="" SKIP_EXPORTED=0
@@ -385,12 +431,11 @@ env_config_check() {
       ;;
     env | sudo)
       local -a assigns=() unsets=()
-      local vf=' -u -C --unset --chdir ' is_env=1
+      local vf=' -u -C --unset --chdir ' is_env=1 has_cmd=0
       if [[ "${w[i]##*/}" == sudo ]]; then
         vf=' -u -g -C -D -h -p -r -t -T -U '
         is_env=0
       fi
-      scope=shell
       for ((i++; i < n; i++)); do
         if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
           assigns+=("${w[i]}")
@@ -403,14 +448,14 @@ env_config_check() {
         elif [[ "$vf" == *" ${w[i]} "* ]]; then
           ((i++))
         elif [[ "${w[i]}" != -* ]]; then
-          scope=segment
+          has_cmd=1
           break
         fi
       done
-      if [[ "$scope" == segment ]]; then
+      if ((has_cmd)); then
         for j in ${unsets[@]+"${unsets[@]}"}; do env_unset_segment "$j"; done
       fi
-      for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" "$scope"; done
+      for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" segment; done
       ;;
     *) ;;
   esac

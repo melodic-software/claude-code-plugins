@@ -887,6 +887,12 @@ assert_contains "xargs -n1 gh pr merge: explains xargs" "$ERR" "xargs supplies t
 dispatched "$(command_json 'gh pr list --json number --jq .[].number | xargs -I{} gh pr merge {} --squash')" "" merge-guard.sh
 assert_exit "xargs -I{} gh pr merge: blocked as unresolved" 2 "$RC"
 assert_contains "xargs -I{} gh pr merge: explains xargs" "$ERR" "xargs supplies the pull request"
+dispatched "$(command_json 'echo 5 | xargs -I{} gh api -X PUT repos/o/r/pulls/{}/merge')" "" merge-guard.sh
+assert_exit "xargs -I{} gh api REST merge: blocked as unresolved" 2 "$RC"
+dispatched "$(command_json 'echo do-not-merge | xargs -I{} gh pr edit 5 -R o/r --remove-label {}')" "" merge-guard.sh
+assert_exit "xargs -I{} gh pr edit --remove-label {}: blocked as non-literal" 2 "$RC"
+dispatched "$(command_json 'echo do-not-merge | xargs gh pr edit 5 -R o/r --remove-label')" "" merge-guard.sh
+assert_exit "xargs gh pr edit --remove-label (trailing arg): blocked as non-literal" 2 "$RC"
 
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"

@@ -866,4 +866,10 @@ run "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test' (child shell empt
 run "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test (child shell unset does not leak to parent, blocked)" "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test" 2
 run "export HUSKY=0; bash -c 'export HUSKY; git commit -m test' (value-less re-export preserves inherited HUSKY=0, blocked)" "export HUSKY=0; bash -c 'export HUSKY; git commit -m test'" 2
 run "export SKIP=gitleaks; bash -c 'export SKIP; git commit -m test' (value-less re-export preserves inherited SKIP, blocked)" "export SKIP=gitleaks; bash -c 'export SKIP; git commit -m test'" 2
+run "export HUSKY=0; env HUSKY=1; git commit -m x (assignment-only env does not clear parent HUSKY=0, blocked)" "export HUSKY=0; env HUSKY=1; git commit -m x" 2
+run "export HUSKY=0; unset -f HUSKY; git commit -m x (unset -f targets functions, leaves HUSKY=0 exported, blocked)" "export HUSKY=0; unset -f HUSKY; git commit -m x" 2
+run "export SKIP=gitleaks; unset -f SKIP; git commit -m x (unset -f targets functions, leaves SKIP exported, blocked)" "export SKIP=gitleaks; unset -f SKIP; git commit -m x" 2
+run "export HUSKY=0; export -n HUSKY; git commit -m x (export -n removes export attribute, allowed)" "export HUSKY=0; export -n HUSKY; git commit -m x" 0
+run "export HUSKY=0; export -n HUSKY; export HUSKY; git commit -m x (re-export after export -n restores bypass, blocked)" "export HUSKY=0; export -n HUSKY; export HUSKY; git commit -m x" 2
+run "export SKIP=gitleaks; export -n SKIP; git commit -m x (export -n removes SKIP export attribute, allowed)" "export SKIP=gitleaks; export -n SKIP; git commit -m x" 0
 report

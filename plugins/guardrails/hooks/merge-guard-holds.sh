@@ -147,7 +147,7 @@ _bupm_curl() {
 _bupm_unlabel_value() {
   local l v
   local -a ls
-  if [[ "$2" != graphql ]] && ! _bupm_literal "$1"; then
+  if [[ "$2" != graphql ]] && { ! _bupm_literal "$1" || { ((${_bupm_via_xargs:-0})) && [[ -z "$1" ]]; }; }; then
     BUPM_UNLABEL_VAR=1
     return
   fi
