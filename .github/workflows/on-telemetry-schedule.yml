@@ -2,7 +2,7 @@ name: On Telemetry Schedule
 
 on:
   schedule:
-    - cron: "13 5 * * *"
+    - cron: "13 5 * * 1"
   workflow_dispatch:
     inputs:
       lookback-days:
