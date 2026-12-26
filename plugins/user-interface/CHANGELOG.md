@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.9] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `tests/count-raw-values.test.sh`, `tests/focus-path.test.sh`, `tests/review.test.sh`.
+
 ## [0.33.8] - 2026-12-26
 
 ### Changed

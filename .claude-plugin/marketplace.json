@@ -365,7 +365,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/powershell-format",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Formats the lines a commit adds to PowerShell files with Invoke-Formatter at git pre-commit, only where a PSScriptAnalyzerSettings.psd1 governs the file; PSScriptAnalyzer linting runs in CI. No lint autofix runs, and hooks never run an ecosystem record's command.",
       "author": {
@@ -381,7 +381,7 @@
         "linter",
         "hook"
       ],
-      "version": "4.1.11",
+      "version": "4.1.12",
       "category": "development",
       "tags": [
         "powershell",
@@ -1101,7 +1101,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/work-items",
         "ref": "dist",
-        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Work items through a provider-neutral tracker seam (github, local-markdown, jira, gitea, linear adapters): track (dashboard, creation, race-safe claims, recurring checks, stale-lease audits), scan-todos, decompose (plans to vertical slices), ship (one spec container), triage (intake, unsolicited PRs), work, work-loop (autonomous drain), attend-queue (escalations), morning-brief (read-only daily view), onboard-adapter (new trackers), measure-delivery (DORA metrics), and setup (binds a provider).",
       "author": {
@@ -1120,7 +1120,7 @@
         "orchestration",
         "skill"
       ],
-      "version": "23.0.3",
+      "version": "23.0.4",
       "category": "project-management",
       "tags": [
         "work-items",
@@ -1421,7 +1421,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/session-flow",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Session lifecycle: workflow (next stage), handoff (save-point, resume prompt), continue-in-background, keep-going (resume after a stall), find-handoff, clean-stop, retro and running-retro, audit-sessions, audit-friction, orient (where the session stands), orchestrate, reanchor (verify assumptions), reconcile (retire finished work), recommend-skills, tidy-work (.work tiers), step-away (run unattended, report on return), go-with-recommendations (accept after an evidence check), check, setup.",
       "author": {
@@ -1455,7 +1455,7 @@
         "skill",
         "retro"
       ],
-      "version": "11.16.3",
+      "version": "11.16.4",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -1968,7 +1968,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/speech",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Text-to-speech narration. The narrate skill turns a script into narration.wav plus words.json, with start and end times per word. The default backend runs Kokoro-82M locally. The optional elevenlabs backend sends text to the third-party ElevenLabs API (ELEVENLABS_API_KEY or key_wrapper) after showing character count against your quota, caching repeats; an organization can forbid it. You install espeak-ng (GPL-3.0); a hook installs Python packages, setup the models, check.py reports gaps.",
       "author": {
@@ -1987,7 +1987,7 @@
         "skill",
         "audio"
       ],
-      "version": "2.1.11",
+      "version": "2.1.12",
       "category": "audio",
       "tags": [
         "speech",
@@ -2048,7 +2048,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/animation",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Hand-drawn-style 2D animation as code, rendered in headless Chromium by an ink brush engine. rotoscope copies a reference clip drawing by drawing: trace to vector paths, render, measure against the source (XOR, SSIM), and fit per-shot brush overrides. learn-style measures a clip into a style pack (ships woodcut-ink) and checks films against it. produce turns a brief into approved boards, a shot list, frames, and a delivered file. setup checks ffmpeg, Node, Chromium, and Python.",
       "author": {
@@ -2066,7 +2066,7 @@
         "canvas",
         "skill"
       ],
-      "version": "3.0.22",
+      "version": "3.0.23",
       "category": "visual-arts",
       "tags": [
         "animation",
@@ -2160,7 +2160,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/source-control",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
       "author": {
@@ -2182,7 +2182,7 @@
         "delivery",
         "skill"
       ],
-      "version": "22.1.0",
+      "version": "23.0.0",
       "category": "development",
       "tags": [
         "git",
@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.12.3",
+      "version": "8.12.4",
       "category": "design",
       "tags": [
         "planning",
@@ -3879,7 +3879,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/user-interface",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
       },
       "description": "Front door for interface design: terminal and CLI output, TUIs, prompt themes, Claude Code mods, web and app UI. design detects the project's own design system and the design tools installed, routes each concern to the best present source with the project first, and supplies its own guidance where nothing covers the concern. audit reviews interface code read-only by concern; glossary is a reverse term lookup. Terminal guidance is its own contribution.",
       "author": {
@@ -3898,7 +3898,7 @@
         "routing",
         "skill"
       ],
-      "version": "0.33.8",
+      "version": "0.33.9",
       "category": "presentation",
       "tags": [
         "user-interface",

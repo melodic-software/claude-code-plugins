@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.4] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `scripts/tests/test_away.py`.
+
 ## [11.16.3] - 2026-12-26
 
 ### Changed
