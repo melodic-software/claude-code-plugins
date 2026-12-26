@@ -441,7 +441,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/guardrails",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
       },
       "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
       "author": {
@@ -461,7 +461,7 @@
         "pull-request",
         "hook"
       ],
-      "version": "10.5.0",
+      "version": "10.5.1",
       "category": "security",
       "tags": [
         "guard",
@@ -2160,7 +2160,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/source-control",
         "ref": "dist",
-        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
+        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
       },
       "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
       "author": {
@@ -2182,7 +2182,7 @@
         "delivery",
         "skill"
       ],
-      "version": "23.0.0",
+      "version": "23.0.1",
       "category": "development",
       "tags": [
         "git",
@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
+        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.12.4",
+      "version": "8.12.5",
       "category": "design",
       "tags": [
         "planning",
@@ -2320,7 +2320,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/engineering-guidance",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
       },
       "description": "Loads, adds and checks advisory engineering guidance (principles, patterns, practices, architectures) that the org standards repository and a person's subscribed repositories publish. Ships no guidance itself: skills route a problem by meaning to the topics that fit, write one position into a named guidance checkout and open a pull request there, and check a guidance dir's index and topic files.",
       "author": {
@@ -2337,7 +2337,7 @@
         "standards",
         "skill"
       ],
-      "version": "1.0.22",
+      "version": "1.0.23",
       "category": "design",
       "tags": [
         "engineering-guidance",
@@ -2392,7 +2392,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/review",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
       },
       "description": "Code-review toolkit: nine agents, read-only over the reviewed code, plus orchestration skills for the quality gate and fan-out, a pull-request change digest with an interactive view (/review:explain-change), a merge-risk rating with a demote-only flag (/review:merge-risk), a fan-out sweep workflow (/review:fanout-sweep), and a CI security lane command (/review:security-review) for org reusable workflows.",
       "author": {
@@ -2413,7 +2413,7 @@
         "ci-audit",
         "fanout"
       ],
-      "version": "14.0.9",
+      "version": "14.0.10",
       "category": "quality",
       "tags": [
         "review",
@@ -3671,7 +3671,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/improvement",
         "ref": "dist",
-        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
+        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
       },
       "description": "Find and make improvements to anything, from one method to a whole feature. find ranks evidence-cited candidates by value-to-effort and hands the pick to planning; improve ships one improvement, measured against the repo's standards and, when the focus asks for it, current upstream guidance, as one small draft PR. Both run unattended on a schedule.",
       "author": {
@@ -3689,7 +3689,7 @@
         "skill",
         "audit"
       ],
-      "version": "1.5.11",
+      "version": "1.5.12",
       "category": "quality",
       "tags": [
         "improvement",

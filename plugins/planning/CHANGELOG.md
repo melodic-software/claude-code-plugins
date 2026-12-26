@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.12.5] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `shared/tests/ui_myreports.js`, `shared/tests/ui_report.js`, `shared/tests/ui_surfaces.js`, `shared/tests/ui_telemetry.js`.
+
 ## [8.12.4] - 2026-12-26
 
 ### Changed
