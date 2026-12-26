@@ -448,6 +448,9 @@ from babysit_merge_policy_shared import worktree_roots as worktree_roots
 from babysit_merge_policy_standards import _READS_STANDARDS as _READS_STANDARDS
 from babysit_merge_policy_standards import _STANDARDS_SHA as _STANDARDS_SHA
 from babysit_merge_policy_standards import _STANDARDS_TEXT as _STANDARDS_TEXT
+from babysit_merge_policy_standards import (
+    _TRUSTED_HUMAN_POLICY as _TRUSTED_HUMAN_POLICY,
+)
 from babysit_merge_policy_standards import _TRUSTED_IDS as _TRUSTED_IDS
 from babysit_merge_policy_standards import AUTHOR_NOT_OWNER as AUTHOR_NOT_OWNER
 from babysit_merge_policy_standards import _standards_keys as _standards_keys
@@ -463,6 +466,9 @@ from babysit_merge_policy_standards import standards_sha as standards_sha
 from babysit_merge_policy_standards import synced_file as synced_file
 from babysit_merge_policy_standards import team_yaml_at as team_yaml_at
 from babysit_merge_policy_standards import trusted_actors as trusted_actors
+from babysit_merge_policy_standards import (
+    trusted_human_policy as trusted_human_policy,
+)
 from babysit_merge_policy_standards import trusted_listing as trusted_listing
 from babysit_merge_policy_types import _RECORD_LINE as _RECORD_LINE
 from babysit_merge_policy_types import _SEPARATOR as _SEPARATOR
