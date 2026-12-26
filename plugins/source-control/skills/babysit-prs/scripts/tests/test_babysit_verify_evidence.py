@@ -665,7 +665,7 @@ class FakeGitHub:
                 json.dumps(self.records[name]), encoding="utf-8"
             )
             return ok("")
-        user_path = next((a for a in args if a.startswith("users/")), None)
+        user_path = next((a for a in args if a.startswith(("users/", "orgs/"))), None)
         if user_path is not None:
             return missing()
         path = next(a for a in args if a.startswith("repos/"))
@@ -4013,7 +4013,7 @@ class RunArtifactsGitHub(FakeGitHub):
     def rest(
         self, args: list[str], ok: Any, missing: Any, kwargs: dict[str, Any]
     ) -> subprocess.CompletedProcess[str]:
-        user_path = next((a for a in args if a.startswith("users/")), None)
+        user_path = next((a for a in args if a.startswith(("users/", "orgs/"))), None)
         if user_path is not None:
             return missing()
         path = next(a for a in args if a.startswith("repos/"))

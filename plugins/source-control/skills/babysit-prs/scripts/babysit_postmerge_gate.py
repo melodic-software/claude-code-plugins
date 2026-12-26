@@ -239,6 +239,7 @@ class _PostMergePermissionReader:
         self._pm = pm
         self._cache: dict[str, str | None] = {}
         self._user_ids: dict[str, int | None] = {}
+        self._org_members: dict[str, bool] = {}
         self._trusted_loaded = False
         self._trusted: Collection[int] | None = None
 
@@ -315,6 +316,20 @@ class _PostMergePermissionReader:
             self._trusted = self._pm.policy.trusted_human_policy(self._repo)
             self._trusted_loaded = True
         return self._trusted
+
+    def org_member(self, login: str) -> bool:
+        if login not in self._org_members:
+            owner, _ = _split_repo(self._repo)
+            try:
+                proc = self._pm.gh_capture(
+                    ["api", f"orgs/{owner}/members/{quote(login, safe='')}"]
+                )
+                self._org_members[login] = (
+                    proc.returncode == 0 and not (proc.stdout or "").strip()
+                )
+            except (RuntimeError, ValueError, OSError):
+                self._org_members[login] = False
+        return self._org_members[login]
 
 
 def _default_is_human(

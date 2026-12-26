@@ -42,7 +42,7 @@ def counted_requests(
                     continue
             else:
                 listed = type(uid) is int and uid > 0 and uid in trusted_humans
-                org_member = bool(trusted_humans) and assoc in TRUSTED_ASSOCIATIONS
+                org_member = assoc in TRUSTED_ASSOCIATIONS
                 if not (listed or org_member):
                     continue
         lines = str(comment.get("body") or "").replace("\r", "").split("\n")

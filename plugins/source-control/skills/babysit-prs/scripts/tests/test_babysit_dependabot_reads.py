@@ -61,6 +61,12 @@ class CountedRequests(unittest.TestCase):
             "created_at": at,
             "body": body,
         }
+        public_member = {
+            "user": {"login": "org-member", "id": 555},
+            "author_association": "MEMBER",
+            "created_at": at,
+            "body": body,
+        }
         self.assertNotIn("COLLABORATOR", dependabot.TRUSTED_ASSOCIATIONS)
         listed = frozenset({42, 101})
         self.assertEqual(
@@ -80,6 +86,12 @@ class CountedRequests(unittest.TestCase):
                 [listed_collab, private_member], (), trusted_humans=frozenset()
             ),
             [],
+        )
+        self.assertEqual(
+            dependabot.counted_requests(
+                [public_member], (), trusted_humans=frozenset()
+            ),
+            [(SHA, ts)],
         )
         self.assertEqual(
             dependabot.counted_requests([unlisted_collab], (), trusted_humans=None),

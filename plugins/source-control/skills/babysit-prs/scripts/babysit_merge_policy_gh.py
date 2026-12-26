@@ -239,6 +239,7 @@ class _PermissionReader:
         self._owner, self._name = _split_repo(repo)
         self._cache: dict[str, tuple[str | None, datetime]] = {}
         self._user_ids: dict[str, int | None] = {}
+        self._org_members: dict[str, bool] = {}
         self._trusted_humans = trusted_humans
 
     def __call__(self, login: str) -> str | None:
@@ -298,6 +299,12 @@ class _PermissionReader:
             self._trusted_humans = _standards.trusted_human_policy(self._repo)
         return cast(Collection[int] | None, self._trusted_humans)
 
+    def org_member(self, login: str) -> bool:
+        if login not in self._org_members:
+            status, payload = _get(f"orgs/{self._owner}/members/{login}")
+            self._org_members[login] = status == 200 and payload is None
+        return self._org_members[login]
+
 
 def permission_reader(repo: str) -> Permission:
     return _PermissionReader(repo)
@@ -326,6 +333,24 @@ def _trusted_humans_for(perm: Permission) -> Collection[int] | None:
     return None
 
 
+def _is_org_member(actor: Mapping[str, Any], login: str, perm: Permission) -> bool:
+    assoc = actor.get("authorAssociation") or actor.get("author_association")
+    if assoc in ("OWNER", "MEMBER"):
+        return True
+    checker = getattr(perm, "org_member", None)
+    return bool(checker(login)) if callable(checker) else False
+
+
+def is_trusted_writer(actor: Mapping[str, Any], login: str, perm: Permission) -> bool:
+    listed = _trusted_humans_for(perm)
+    if listed is None:
+        return True
+    uid = _actor_user_id(actor, login, perm)
+    if uid is not None and uid in listed:
+        return True
+    return _is_org_member(actor, login, perm)
+
+
 def is_human(
     actor: Any,
     *,
@@ -348,11 +373,7 @@ def is_human(
     try:
         if perm(login) not in _types.WRITE_PERMISSIONS:
             return False
-        listed = _trusted_humans_for(perm)
-        if listed is None:
-            return True
-        uid = _actor_user_id(actor, login, perm)
-        return uid is not None and uid in listed
+        return is_trusted_writer(actor, login, perm)
     except _types.PolicyReadError:
         return False
 
@@ -542,6 +563,7 @@ __all__ = (
     "human_reader",
     "is_human",
     "is_owner_repo_pair",
+    "is_trusted_writer",
     "names_nothing",
     "permission_reader",
     "pull_request",
