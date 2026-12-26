@@ -5,11 +5,11 @@ import re
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 from datetime import datetime
-from typing import Any, TypeGuard, cast
+from typing import Any
 
 import babysit_lane_binding as lane_binding
 import babysit_merge_settings as settings
-from diff_risk import LONG_LINE_BYTES, Floor, LaneEvidence, glob_match
+from diff_risk import Floor, LaneEvidence, glob_match
 
 _time = lane_binding._time
 
@@ -46,57 +46,6 @@ LANE_SOURCE_NAMES = (
     "REVIEW.md",
     ".gitattributes",
 )
-
-MAIN_REVIEW_WORKFLOW = ".github/workflows/pr-review-main.yml"
-MAIN_REVIEW_PREFIX = "pr-review-main"
-MAIN_REVIEW_SCHEMA = 1
-MAIN_REVIEW_TITLE = "PR Review Main"
-MAIN_REVIEW_PENDING = "main-review-pending"
-REQUIRE_CHECKS_WORKFLOW = ".github/workflows/pr-require-checks.yml"
-
-
-def main_review_title(pr: int, head: str) -> str:
-    return f"{MAIN_REVIEW_TITLE} #{pr} {head}"
-
-
-def main_review_pending(head: str, context: Mapping[str, Any] | None) -> bool:
-    if not isinstance(context, Mapping):
-        return False
-    pr, branch = context.get("pr"), context.get("branch")
-    listed: dict[str, list[Mapping[str, Any]]] = {
-        key: [cast(Mapping[str, Any], run) for run in runs if isinstance(run, Mapping)]
-        if isinstance(runs := context.get(key), list | tuple)
-        else []
-        for key in ("require_runs", "review_runs")
-    }
-    require = [
-        run
-        for run in listed["require_runs"]
-        if run.get("path") == REQUIRE_CHECKS_WORKFLOW
-        and run.get("event") == "pull_request"
-        and run.get("head_sha") == head
-        and isinstance(run.get("id"), int)
-    ]
-    if require and max(require, key=_run_order).get("status") != "completed":
-        return True
-    if not _count(pr):
-        return False
-    return any(
-        run.get("path") == MAIN_REVIEW_WORKFLOW
-        and run.get("event") == "workflow_run"
-        and run.get("head_branch") == branch
-        and run.get("display_title") == main_review_title(pr, head)
-        and run.get("status") != "completed"
-        for run in listed["review_runs"]
-    )
-
-
-def main_review_check(lane: str) -> str:
-    return f"{MAIN_REVIEW_PREFIX}: {lane}"
-
-
-def main_review_name(lane: str, pr: int, tree: str) -> str:
-    return f"{MAIN_REVIEW_PREFIX}-{lane}-{pr}-{tree}"
 
 
 WORKFLOW_PATH_RE = re.compile(r"^\.github/workflows/([a-z0-9][a-z0-9_-]*)\.yml$")
@@ -302,8 +251,6 @@ class BindRequest:
     retargeted_at: str | None = None
     head_file: Callable[[str, str], str | None] | None = None
     base_sha: str | None = None
-    main_reviews: Sequence[Mapping[str, Any]] | None = None
-    main_context: Mapping[str, Any] | None = None
 
 
 @dataclass(frozen=True)
@@ -384,8 +331,7 @@ def bind(request: BindRequest) -> tuple[LaneEvidence, ...]:
             changed_paths, request.head_file, request.base_sha, request.floor
         ):
             return tuple(
-                _main_lane(lane, request.main_reviews, request.main_context, scoped)
-                for lane in LANES
+                _unbound(lane, "lane-source-changed", scoped) for lane in LANES
             )
         claimed: set[str] = set()
         return tuple(_bind_lane(lane, scoped, claimed) for lane in LANES)
@@ -406,157 +352,6 @@ def needs_main_review(
     return not all(_readonly_candidate(path, floor) for path in sources) or not all(
         readonly_workflow(path, head_file, base_sha, floor) for path in sources
     )
-
-
-def _main_lane(
-    lane: str,
-    records: Sequence[Mapping[str, Any]] | None,
-    context: Mapping[str, Any] | None,
-    scope: _EvidenceScope,
-) -> LaneEvidence:
-    head = scope.head
-    try:
-        found = _main_bound(lane, head, records, context, scope.after)
-    except Exception:
-        found = None
-    recorded = _recorded_critical(lane, context)
-    reason = "lane-source-changed"
-    if found is None and (stop := _head_stop(lane, context)):
-        reason = f"main-review-stop:{stop}"
-    elif found is None and main_review_pending(head, context):
-        return LaneEvidence(lane, False, MAIN_REVIEW_PENDING, None, False, None)
-    if lane != SEVERITY_LANE:
-        if found is None or recorded is None:
-            return _unbound(lane, reason, scope)
-        return LaneEvidence(lane, True, None, found[0], False, None)
-    left = _carried_blocking(scope)
-    if found is None or recorded is None:
-        held = max(left or 0, recorded or 0)
-        return LaneEvidence(lane, False, reason, None, False, held or None)
-    findings, critical = found
-    blocking = max(critical, left or 0)
-    return LaneEvidence(lane, True, None, max(findings, blocking), False, blocking)
-
-
-def _head_stop(lane: str, context: Mapping[str, Any] | None) -> str | None:
-    found = context.get("head_stops") if isinstance(context, Mapping) else None
-    stops = found.get(lane) if isinstance(found, Mapping) else None
-    if not isinstance(stops, list | tuple):
-        return None
-    return next((each for each in stops if isinstance(each, str) and each), None)
-
-
-def _recorded_critical(lane: str, context: Mapping[str, Any] | None) -> int | None:
-    found = context.get("carried_critical") if isinstance(context, Mapping) else None
-    value = found.get(lane) if isinstance(found, Mapping) else None
-    return value if _count(value) else None
-
-
-def _main_bound(
-    lane: str,
-    head: str,
-    records: Sequence[Mapping[str, Any]] | None,
-    context: Mapping[str, Any] | None,
-    after: datetime | None = None,
-) -> tuple[int, int] | None:
-    if not isinstance(records, list | tuple) or not isinstance(context, Mapping):
-        return None
-    found = [
-        (*each, record["run"])
-        for record in records
-        if (each := _main_review_counted(lane, record, context)) is not None
-    ]
-    head_records = context.get("head_records")
-    recorded = head_records.get(lane) if isinstance(head_records, Mapping) else None
-    if not isinstance(recorded, list | tuple):
-        return None
-    if not any(
-        done
-        and verdict["head_sha"] == head
-        and [verdict["findings"], verdict["critical"]] in [list(r) for r in recorded]
-        and _created_after(run, after)
-        for verdict, done, run in found
-    ):
-        return None
-    counted = [verdict for verdict, _, _ in found]
-    return (
-        max(verdict["findings"] for verdict in counted),
-        max(verdict["critical"] for verdict in counted),
-    )
-
-
-def _count(value: Any) -> TypeGuard[int]:
-    return (
-        isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= 10**6
-    )
-
-
-def _main_review_counted(
-    lane: str, record: Any, context: Mapping[str, Any]
-) -> tuple[Mapping[str, Any], bool] | None:
-    repo, pr, tree, branch = (context.get(k) for k in ("repo", "pr", "tree", "branch"))
-    if not (
-        isinstance(repo, str)
-        and repo
-        and _count(pr)
-        and isinstance(tree, str)
-        and SHA_RE.match(tree)
-        and isinstance(branch, str)
-        and branch
-        and isinstance(record, Mapping)
-        and record.get("lane") == lane
-    ):
-        return None
-    artifact, run, verdict = (record.get(k) for k in ("artifact", "run", "verdict"))
-    if not (
-        isinstance(artifact, Mapping)
-        and isinstance(run, Mapping)
-        and isinstance(verdict, Mapping)
-    ):
-        return None
-    source = artifact.get("workflow_run")
-    run_id = run.get("id")
-    head_sha = run.get("head_sha")
-    if not (
-        artifact.get("name") == main_review_name(lane, pr, tree)
-        and artifact.get("expired") is not True
-        and isinstance(source, Mapping)
-        and isinstance(run_id, int)
-        and not isinstance(run_id, bool)
-        and source.get("id") == run_id
-        and run.get("path") == MAIN_REVIEW_WORKFLOW
-        and run.get("event") == "workflow_run"
-        and run.get("head_branch") == branch
-        and _full_name(run.get("repository")) == repo
-        and _full_name(run.get("head_repository")) == repo
-        and isinstance(head_sha, str)
-        and SHA_RE.match(head_sha)
-        and record.get("on_branch") is True
-    ):
-        return None
-    done = run.get("status") == "completed" and run.get("conclusion") == "success"
-    findings, critical = verdict.get("findings"), verdict.get("critical")
-    reviewed = verdict.get("head_sha")
-    longest = verdict.get("max_line_bytes")
-    if not (
-        _count(longest)
-        and longest <= LONG_LINE_BYTES
-        and verdict.get("schema") == MAIN_REVIEW_SCHEMA
-        and verdict.get("lane") == lane
-        and verdict.get("pr") == pr
-        and verdict.get("tree") == tree
-        and isinstance(reviewed, str)
-        and SHA_RE.match(reviewed)
-        and _count(findings)
-        and _count(critical)
-        and critical <= findings
-    ):
-        return None
-    return verdict, done
-
-
-def _full_name(repository: Any) -> Any:
-    return repository.get("full_name") if isinstance(repository, Mapping) else None
 
 
 def lane_source(path: Any) -> bool:
