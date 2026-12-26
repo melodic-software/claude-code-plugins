@@ -522,6 +522,19 @@ describe("assemblePlugins", () => {
       write("plugins/alpha/hooks/tool", "back-to-file\n");
       assemblePlugins(nodeFs);
       assert.equal(nodeFs.readTextFile(".dist/plugins/alpha/hooks/tool"), "back-to-file\n");
+
+      const outTool = path.join(tmpRoot, ".dist/plugins/alpha/hooks/tool");
+      const strayLink = path.join(tmpRoot, ".dist/plugins/alpha/hooks/stray-link");
+      const orphanTmp = path.join(tmpRoot, ".dist/plugins/alpha/hooks/.tool.tmp.99999.0");
+      fsNode.rmSync(outTool);
+      fsNode.symlinkSync(path.join(tmpRoot, "plugins/alpha/hooks/tool"), outTool);
+      fsNode.symlinkSync(path.join(tmpRoot, "plugins/alpha/hooks/tool"), strayLink);
+      fsNode.writeFileSync(orphanTmp, "orphan\n");
+      assemblePlugins(nodeFs);
+      assert.equal(fsNode.lstatSync(outTool).isSymbolicLink(), false);
+      assert.equal(fsNode.existsSync(strayLink), false, "stray output symlink should be pruned");
+      assert.equal(fsNode.existsSync(orphanTmp), false, "orphan temp file should be pruned");
+      assert.equal(nodeFs.readTextFile(".dist/plugins/alpha/hooks/tool"), "back-to-file\n");
     } finally {
       fsNode.rmSync(tmpRoot, { recursive: true, force: true });
     }

@@ -83,10 +83,16 @@ function resolveConfinedPath(rootDir: string, relPath: string): string {
   return absPath;
 }
 
+function resolveConfinedRemovalTarget(rootDir: string, relPath: string): string {
+  const absPath = resolveLexicalInsideRoot(rootDir, relPath);
+  assertNoSymlinkAncestors(rootDir, path.dirname(absPath), relPath);
+  return absPath;
+}
+
 function walkDirEntries(currentAbs: string, currentRel: string, collected: string[]): void {
   const entries = fs.readdirSync(currentAbs, { withFileTypes: true });
   for (const entry of entries) {
-    if (SKIPPED_DIRS.has(entry.name) || /^\..*\.tmp\.\d+\.\d+$/u.test(entry.name)) {
+    if (SKIPPED_DIRS.has(entry.name)) {
       continue;
     }
     const nextAbs = path.join(currentAbs, entry.name);
@@ -205,7 +211,7 @@ export function createNodeFsPort(rootDir: string): FsPort {
       fs.mkdirSync(absPath, { recursive: true });
     },
     removeDir(relPath: string): void {
-      const absPath = resolveConfinedPath(normalizedRoot, relPath);
+      const absPath = resolveConfinedRemovalTarget(normalizedRoot, relPath);
       fs.rmSync(absPath, { recursive: true, force: true });
     },
     listFiles,
