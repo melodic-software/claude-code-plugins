@@ -400,7 +400,7 @@ function filterEach(filter, inputs) {
 }
 
 test("api_budget_classify decides every rate-guard vector", () => {
-  const floor = apiLimits({ resolvedPath: "" })["github-token"]["read-floor"];
+  const floor = apiLimits()["github-token"]["read-floor"];
   assert.ok(VECTORS.vectors.length > 0, "rate-guard.vectors.json holds vectors");
   const { results, stderr } = filterEach(
     "$API_BUDGET_CLASSIFY",

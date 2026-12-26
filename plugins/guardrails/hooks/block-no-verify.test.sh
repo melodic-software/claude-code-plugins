@@ -802,4 +802,81 @@ run_pwsh "PS: Remove-Item env:SKIP_PLUGIN_GIT_HOOKS (remove, allowed)" "Remove-I
 run_pwsh "PS: Write-Host '\$env:SKIP_PLUGIN_GIT_HOOKS=1' (quoted literal, allowed)" "Write-Host '\$env:SKIP_PLUGIN_GIT_HOOKS=1'" 0
 run_pwsh "PS: git commit -m '\$env:SKIP_PLUGIN_GIT_HOOKS=1' (commit message literal, allowed)" "git commit -m '\$env:SKIP_PLUGIN_GIT_HOOKS=1'" 0
 run_pwsh "PS: echo \$env:SKIP_PLUGIN_GIT_HOOKS (read var, allowed)" "echo \$env:SKIP_PLUGIN_GIT_HOOKS" 0
+
+run "rm .git/hooks/pre-commit (hook removal, blocked)" "rm .git/hooks/pre-commit" 2
+run "rm -f .git/hooks/pre-push (forced hook removal, blocked)" "rm -f .git/hooks/pre-push" 2
+run "mv .git/hooks .git/hooks.off (moving hooks dir, blocked)" "mv .git/hooks .git/hooks.off" 2
+run "mv .git/hooks/pre-commit /tmp/backup/ (moving active hook out, blocked)" "mv .git/hooks/pre-commit /tmp/backup/" 2
+run "export LEFTHOOK=0; git commit -m x (exported hook disable, blocked)" "export LEFTHOOK=0; git commit -m x" 2
+run "SKIP=gitleaks git commit -m x (inline SKIP env, blocked)" "SKIP=gitleaks git commit -m x" 2
+run "export SKIP=gitleaks; git commit -m x (exported SKIP env, blocked)" "export SKIP=gitleaks; git commit -m x" 2
+run "env SKIP=gitleaks git commit -m x (env SKIP, blocked)" "env SKIP=gitleaks git commit -m x" 2
+run "git commit --no-verif -m x (abbreviated --no-verify, blocked)" "git commit --no-verif -m x" 2
+run "git commit --no-veri -m x (shortest unambiguous --no-verify, blocked)" "git commit --no-veri -m x" 2
+run "git push --no-verif origin main (abbreviated --no-verify on push, blocked)" "git push --no-verif origin main" 2
+run "ls .git/hooks (listing hooks dir, allowed)" "ls .git/hooks" 0
+run "rm notes/pre-commit (non-hook file named pre-commit, allowed)" "rm notes/pre-commit" 0
+run "rm .git/hooks/pre-commit.sample (inert sample file, allowed)" "rm .git/hooks/pre-commit.sample" 0
+run "export SKIP=1; ls (SKIP without git commit/push, allowed)" "export SKIP=1; ls" 0
+run "export LEFTHOOK=0; unset LEFTHOOK; git commit -m x (unset before commit, allowed)" "export LEFTHOOK=0; unset LEFTHOOK; git commit -m x" 0
+run "SKIP='' git commit -m x (empty SKIP, allowed)" "SKIP='' git commit -m x" 0
+run "git commit --no-edit -m x (unrelated --no- flag, allowed)" "git commit --no-edit -m x" 0
+run "git commit --no-verbose -m x (--no-verbose is not --no-verify, allowed)" "git commit --no-verbose -m x" 0
+run "export LEFTHOOK=0; export HUSKY=1; git commit -m x (other manager set keeps LEFTHOOK=0, blocked)" "export LEFTHOOK=0; export HUSKY=1; git commit -m x" 2
+run "export HUSKY=0; unset LEFTHOOK; git commit -m x (unsetting another manager keeps HUSKY=0, blocked)" "export HUSKY=0; unset LEFTHOOK; git commit -m x" 2
+run "export LEFTHOOK=0; env LEFTHOOK=1 git commit -m x (command-local override re-enables hook manager, allowed)" "export LEFTHOOK=0; env LEFTHOOK=1 git commit -m x" 0
+run "export LEFTHOOK=0; env -u LEFTHOOK git commit -m x (env -u clears carried hook disable, allowed)" "export LEFTHOOK=0; env -u LEFTHOOK git commit -m x" 0
+run "export SKIP=pre-commit; env SKIP= git commit -m x (command-local empty SKIP clears carried SKIP, allowed)" "export SKIP=pre-commit; env SKIP= git commit -m x" 0
+run "LEFTHOOK=0 bash -c 'git commit -m x' (child shell inherits LEFTHOOK=0, blocked)" "LEFTHOOK=0 bash -c 'git commit -m x'" 2
+run "SKIP=gitleaks bash -c 'git commit -m x' (child shell inherits SKIP, blocked)" "SKIP=gitleaks bash -c 'git commit -m x'" 2
+run "LEFTHOOK=0 bash -c 'LEFTHOOK=1 git commit -m x' (inner local override re-enables hook manager, allowed)" "LEFTHOOK=0 bash -c 'LEFTHOOK=1 git commit -m x'" 0
+run "git push -o -- --no-verify origin main (-- as -o value does not stop --no-verify scan, blocked)" "git push -o -- --no-verify origin main" 2
+run "git commit --trailer -- --no-verify -m x (-- as --trailer value does not stop --no-verify scan, blocked)" "git commit --trailer -- --no-verify -m x" 2
+run "d=\$(mktemp -d); rm \"\$d/config\" (scratch config remove, allowed)" 'd=$(mktemp -d); rm "$d/config"' 0
+run "d=\$(mktemp -d); rm -rf \"\$d/hooks\" (scratch hooks remove, allowed)" 'd=$(mktemp -d); rm -rf "$d/hooks"' 0
+run "d=\$(mktemp -d); mv \"\$d/config\" \"\$d/out\" (scratch config move, allowed)" 'd=$(mktemp -d); mv "$d/config" "$d/out"' 0
+run "env -S 'LEFTHOOK=0 git commit -m x' (env -S hook disable, blocked)" 'env -S "LEFTHOOK=0 git commit -m x"' 2
+run "timeout 10 env LEFTHOOK=0 git commit -m x (wrapped env hook disable, blocked)" "timeout 10 env LEFTHOOK=0 git commit -m x" 2
+run "timeout 10 env SKIP=gitleaks git commit -m x (wrapped env SKIP, blocked)" "timeout 10 env SKIP=gitleaks git commit -m x" 2
+run "sudo env LEFTHOOK=0 git commit -m x (sudo env hook disable, blocked)" "sudo env LEFTHOOK=0 git commit -m x" 2
+run "env -u FOO env LEFTHOOK=0 git commit -m x (nested env hook disable, blocked)" "env -u FOO env LEFTHOOK=0 git commit -m x" 2
+run "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x' (child shell sees outer override, allowed)" "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x'" 0
+run "git commit -o --no-verify --amend -m test (-o on commit is --only boolean, blocked)" "git commit -o --no-verify --amend -m test" 2
+run "git commit -o -n -m x f (-o on commit does not swallow -n, blocked)" "git commit -o -n -m x f" 2
+run "git commit --mess -- --no-verify (abbreviated --message consumes --, blocked)" "git commit --mess -- --no-verify" 2
+run "git commit --m -- --no-verify (3-char --m consumes --, blocked)" "git commit --m -- --no-verify" 2
+run "git commit --pathspec-from-file=f --pathspec-file-nul --no-verify -m x (--pathspec-file-nul is boolean, blocked)" "git commit --pathspec-from-file=f --pathspec-file-nul --no-verify -m x" 2
+run "git push --push-opt -- --no-verify origin main (abbreviated --push-option consumes --, blocked)" "git push --push-opt -- --no-verify origin main" 2
+run "git push -uo -- --no-verify origin main (bundled push -uo consumes --, blocked)" "git push -uo -- --no-verify origin main" 2
+case "${OSTYPE:-}" in
+  msys* | cygwin*) _bnv_case_rc=0 ;;
+  *) _bnv_case_rc=2 ;;
+esac
+run "LEFTHOOK=0 lefthook=1 git commit -m x (case-sensitive env override on POSIX, folded on Windows)" "LEFTHOOK=0 lefthook=1 git commit -m x" "$_bnv_case_rc"
+run "LEFTHOOK=0 env -u lefthook git commit -m x (case-sensitive env -u on POSIX, folded on Windows)" "LEFTHOOK=0 env -u lefthook git commit -m x" "$_bnv_case_rc"
+run "SKIP=3; git commit -m x (unexported bare SKIP assignment, allowed)" "SKIP=3; git commit -m x" 0
+run "LEFTHOOK=0; git commit -m x (unexported bare LEFTHOOK assignment, allowed)" "LEFTHOOK=0; git commit -m x" 0
+run "LEFTHOOK=0; export LEFTHOOK; git commit -m x (promoted export LEFTHOOK, blocked)" "LEFTHOOK=0; export LEFTHOOK; git commit -m x" 2
+run "declare -x LEFTHOOK=0; git commit -m x (declare -x exports hook disable, blocked)" "declare -x LEFTHOOK=0; git commit -m x" 2
+run "set -a; LEFTHOOK=0; git commit -m x (set -a exports hook disable, blocked)" "set -a; LEFTHOOK=0; git commit -m x" 2
+run "rm -rf packages/*/* (ordinary nested glob cleanup, allowed)" 'rm -rf packages/*/*' 0
+run "mv src/*/* dest/ (ordinary nested glob move, allowed)" 'mv src/*/* dest/' 0
+run "rm -rf .git/* (glob inside .git, blocked)" 'rm -rf .git/*' 2
+run "export HUSKY=0; bash -c 'unset HUSKY; git commit -m test' (child shell unset clears inherited bypass, allowed)" "export HUSKY=0; bash -c 'unset HUSKY; git commit -m test'" 0
+run "export HUSKY=0; bash -c 'export HUSKY=1; git commit -m test' (child shell safe export clears inherited bypass, allowed)" "export HUSKY=0; bash -c 'export HUSKY=1; git commit -m test'" 0
+run "export SKIP=gitleaks; bash -c 'unset SKIP; git commit -m test' (child shell unset clears inherited SKIP, allowed)" "export SKIP=gitleaks; bash -c 'unset SKIP; git commit -m test'" 0
+run "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test' (child shell empty SKIP clears inherited SKIP, allowed)" "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test'" 0
+run "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test (child shell unset does not leak to parent, blocked)" "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test" 2
+run "export HUSKY=0; bash -c 'export HUSKY; git commit -m test' (value-less re-export preserves inherited HUSKY=0, blocked)" "export HUSKY=0; bash -c 'export HUSKY; git commit -m test'" 2
+run "export SKIP=gitleaks; bash -c 'export SKIP; git commit -m test' (value-less re-export preserves inherited SKIP, blocked)" "export SKIP=gitleaks; bash -c 'export SKIP; git commit -m test'" 2
+run "export HUSKY=0; env HUSKY=1; git commit -m x (assignment-only env does not clear parent HUSKY=0, blocked)" "export HUSKY=0; env HUSKY=1; git commit -m x" 2
+run "export HUSKY=0; unset -f HUSKY; git commit -m x (unset -f targets functions, leaves HUSKY=0 exported, blocked)" "export HUSKY=0; unset -f HUSKY; git commit -m x" 2
+run "export SKIP=gitleaks; unset -f SKIP; git commit -m x (unset -f targets functions, leaves SKIP exported, blocked)" "export SKIP=gitleaks; unset -f SKIP; git commit -m x" 2
+run "export HUSKY=0; export -n HUSKY; git commit -m x (export -n removes export attribute, allowed)" "export HUSKY=0; export -n HUSKY; git commit -m x" 0
+run "export HUSKY=0; export -n HUSKY; export HUSKY; git commit -m x (re-export after export -n restores bypass, blocked)" "export HUSKY=0; export -n HUSKY; export HUSKY; git commit -m x" 2
+run "export SKIP=gitleaks; export -n SKIP; git commit -m x (export -n removes SKIP export attribute, allowed)" "export SKIP=gitleaks; export -n SKIP; git commit -m x" 0
+run "export HUSKY=1; bash -c 'HUSKY=0; git commit -m test' (child shell keeps export attribute of safe HUSKY=1, blocked)" "export HUSKY=1; bash -c 'HUSKY=0; git commit -m test'" 2
+run "export SKIP=; bash -c 'SKIP=gitleaks; git commit -m test' (child shell keeps export attribute of empty SKIP, blocked)" "export SKIP=; bash -c 'SKIP=gitleaks; git commit -m test'" 2
+run "export HUSKY=0; env -u HUSKY bash -c 'HUSKY=0; git commit -m test' (env -u strips export attribute for child, allowed)" "export HUSKY=0; env -u HUSKY bash -c 'HUSKY=0; git commit -m test'" 0
+run "export HUSKY=0; env -uHUSKY bash -c 'git commit -m x' (attached env -uHUSKY clears inherited bypass for child, allowed)" "export HUSKY=0; env -uHUSKY bash -c 'git commit -m x'" 0
 report

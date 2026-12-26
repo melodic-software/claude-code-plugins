@@ -589,4 +589,70 @@ run_stub "reenter-exit.sh" 'guard::abort_boundary stub-reenter PreToolUse open 0
 assert_eq "handler body exit: exactly one notice line" 1 "$(count_notices "$ERR")"
 assert_exit "handler body exit: that exit is final" 99 "$RC"
 
+TEL_OUT="$TEST_TMPDIR/form-tel.jsonl"
+TEL_SINK="$TEST_TMPDIR/form-tel-sink.sh"
+cat >"$TEL_SINK" <<EOF
+#!/usr/bin/env bash
+cat >>"$TEL_OUT"
+EOF
+chmod +x "$TEL_SINK"
+
+rm -f "$TEL_OUT"
+(
+  cd "$TEST_TMPDIR" || exit 99
+  export CLAUDE_PROJECT_DIR="$TEST_TMPDIR" HOOK_TELEMETRY_SINK="$TEL_SINK"
+  # shellcheck source=abort-boundary.sh
+  source "$HOOK_DIR/abort-boundary.sh"
+  # shellcheck source=hook-json.sh
+  source "$HOOK_DIR/hook-json.sh"
+  # shellcheck source=hook-telemetry.sh
+  source "$HOOK_DIR/hook-telemetry.sh"
+  TOOL_NAME=Bash
+  start="${EPOCHREALTIME:-1000.000000}"
+  guard::emit_form_tel block-github-post-content blocked gh-comment check secret
+  wait
+)
+assert_eq "emit_form_tel: writes one telemetry record when enabled" 1 "$(wc -l <"$TEL_OUT" 2>/dev/null || echo 0)"
+assert_eq "emit_form_tel: hook name preserved" "block-github-post-content" "$(jq -r '.hook // empty' "$TEL_OUT")"
+assert_eq "emit_form_tel: hook_event preserved" "PreToolUse" "$(jq -r '.hook_event // empty' "$TEL_OUT")"
+assert_eq "emit_form_tel: status preserved" "blocked" "$(jq -r '.status // empty' "$TEL_OUT")"
+assert_eq "emit_form_tel: tool preserved" "Bash" "$(jq -r '.data.tool // empty' "$TEL_OUT")"
+assert_eq "emit_form_tel: form preserved" "gh-comment" "$(jq -r '.data.form // empty' "$TEL_OUT")"
+assert_eq "emit_form_tel: extra check field preserved" "secret" "$(jq -r '.data.check // empty' "$TEL_OUT")"
+assert_eq "emit_form_tel: subject field omitted" "false" "$(jq -r '.data | has("subject")' "$TEL_OUT")"
+
+rm -f "$TEL_OUT"
+(
+  cd "$TEST_TMPDIR" || exit 99
+  export CLAUDE_PROJECT_DIR="$TEST_TMPDIR" HOOK_TELEMETRY_SINK=""
+  # shellcheck source=abort-boundary.sh
+  source "$HOOK_DIR/abort-boundary.sh"
+  # shellcheck source=hook-json.sh
+  source "$HOOK_DIR/hook-json.sh"
+  # shellcheck source=hook-telemetry.sh
+  source "$HOOK_DIR/hook-telemetry.sh"
+  TOOL_NAME=Bash
+  start="${EPOCHREALTIME:-1000.000000}"
+  guard::emit_form_tel block-body-format-violation blocked gh-pr-create
+  wait
+)
+assert_eq "emit_form_tel: writes nothing when telemetry is off" "0" "$([[ -f "$TEL_OUT" ]] && wc -l <"$TEL_OUT" || echo 0)"
+
+rm -f "$TEL_OUT"
+(
+  cd "$TEST_TMPDIR" || exit 99
+  export CLAUDE_PROJECT_DIR="$TEST_TMPDIR" HOOK_TELEMETRY_SINK="$TEL_SINK"
+  # shellcheck source=abort-boundary.sh
+  source "$HOOK_DIR/abort-boundary.sh"
+  # shellcheck source=hook-json.sh
+  source "$HOOK_DIR/hook-json.sh"
+  # shellcheck source=hook-telemetry.sh
+  source "$HOOK_DIR/hook-telemetry.sh"
+  TOOL_NAME=Bash
+  start=""
+  guard::emit_form_tel block-body-format-violation blocked gh-pr-create
+  wait
+)
+assert_eq "emit_form_tel: writes nothing when start is empty" "0" "$([[ -f "$TEL_OUT" ]] && wc -l <"$TEL_OUT" || echo 0)"
+
 report

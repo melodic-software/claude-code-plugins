@@ -140,14 +140,13 @@ function resolveDeferHorizon(entry, minutes, job) {
 
 export async function deferGate({
   rateLimits = RATE_LIMITS,
-  resolvedPath = "",
   minutes = "",
   job = "",
   log = print,
 } = {}) {
   try {
     const { apiLimits } = await import(RATE_GUARD);
-    const entry = apiLimits({ resolvedPath, defaultsPath: rateLimits })["github-token"];
+    const entry = apiLimits({ defaultsPath: rateLimits })["github-token"];
     const share = entry?.["defer-project"];
     if (share === 0) {
       log("check-kill-switch: github-token defer-project is 0, so deferral is off");
@@ -177,24 +176,12 @@ export function paceDecision(reading, share, now) {
     : { paced: projected < share, projected: Math.round(projected * 100) / 100 };
 }
 
-async function paceLimits(resolvedPath, defaultsPath, log) {
-  const { apiLimits, apiLimitsOrBuiltIn, FILE_ONLY_FIELDS } = await import(RATE_GUARD);
-  let builtIn = false;
-  const warn = (line) => {
-    builtIn = true;
-    log(line);
-  };
-  const merged = apiLimitsOrBuiltIn({ resolvedPath, defaultsPath, log: warn })["github-token"];
-  const file = apiLimits({ resolvedPath: "", defaultsPath: builtIn ? null : defaultsPath })[
-    "github-token"
-  ];
-  return {
-    ...merged,
-    ...Object.fromEntries(FILE_ONLY_FIELDS.map((field) => [field, file[field]])),
-  };
+async function paceLimits(defaultsPath, log) {
+  const { apiLimitsOrBuiltIn } = await import(RATE_GUARD);
+  return apiLimitsOrBuiltIn({ defaultsPath, log })["github-token"];
 }
 
-export function budgetPolicy({ resolvedPath, defaultsPath = RATE_LIMITS, log = print } = {}) {
+export function budgetPolicy({ defaultsPath = RATE_LIMITS, log = print } = {}) {
   const setups = new Map();
   const load = {
     start: async ({ project = false } = {}) => {
@@ -210,14 +197,13 @@ export function budgetPolicy({ resolvedPath, defaultsPath = RATE_LIMITS, log = p
     defer: async ({ job = "", minutes = "" } = {}) => {
       const gate = await deferGate({
         rateLimits: defaultsPath,
-        resolvedPath: resolvedPath ?? "",
         minutes,
         job,
         log,
       });
       return gate && { share: null, projection: gate, title: "defer-gate" };
     },
-    pace: async () => ({ limits: await paceLimits(resolvedPath, defaultsPath, log) }),
+    pace: async () => ({ limits: await paceLimits(defaultsPath, log) }),
   };
   return {
     async ready(kind, options) {

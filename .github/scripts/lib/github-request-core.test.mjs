@@ -197,7 +197,7 @@ test("all three clients throw GitHubError with status and redacted detail, and i
     ],
     {
       encoding: "utf8",
-      env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" },
+      env: { ...process.env, RUNNER_TEMP: "", API_BUDGET_HOLD: "" },
     },
   );
   assert.equal(rest429.status, 1, "rate-guard sets exitCode=1 on HTTP 429");
