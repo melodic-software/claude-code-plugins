@@ -29,57 +29,70 @@ Stdlib only; Python 3.10+.
 from __future__ import annotations
 
 import argparse
-import contextlib
-import functools
 import json
 import os
-import re
 import sys
-from collections.abc import Callable, Iterator, Mapping
-from datetime import datetime, timedelta, timezone
-from enum import Enum
+from collections.abc import Callable, Mapping
+from datetime import datetime, timezone
 from pathlib import Path
-from typing import Any, NamedTuple, TypeVar
+from typing import Any, NamedTuple
 
 sys.path.insert(0, str((SCRIPT := Path(__file__).resolve()).parent))
+import away_report
+import away_stale
 import plugin_paths
 from away_files import scan_files as scan_files
 from away_launch import launch_warnings
+from away_redact import WITHHELD as WITHHELD
+from away_redact import clean as clean
+from away_redact import describe_tail as describe_tail
+from away_redact import describe_tool as describe_tool
+from away_redact import join_continued as join_continued
+from away_redact import one_line as one_line
+from away_redact import redact as redact
 from away_schedule import AwayError as AwayError
 from away_schedule import local_report_by as local_report_by
 from away_schedule import next_report_by as next_report_by
 from away_schedule import parse_instant as parse_instant
-
-DEFAULT_PLUGIN_ROOT = SCRIPT.parent.parent
-RULES = Path("skills") / "step-away" / "reference" / "rules.md"
-REPORTS_DIR = "away-reports"
-SESSION_RE = re.compile(r"[A-Za-z0-9_-]{1,128}")
-LOCK_WAIT_SECONDS = 10.0
-GIT_TIMEOUT_SECONDS = 10
-DETAIL_LIMIT = 300
-FIELD_LIMIT = 200
-LIST_LIMIT = 10
-SCAN_BUDGET_SECONDS = 60.0
-TRANSCRIPT_BUDGET_SECONDS = 20.0
-LISTING_RESERVE_SECONDS = 5.0
-COMMAND_READ_LIMIT = 4096
-EXPIRES_AFTER = timedelta(days=1)
+from away_state import COMMAND_READ_LIMIT as COMMAND_READ_LIMIT
+from away_state import DEFAULT_PLUGIN_ROOT as DEFAULT_PLUGIN_ROOT
+from away_state import DETAIL_LIMIT as DETAIL_LIMIT
+from away_state import EXPIRES_AFTER as EXPIRES_AFTER
+from away_state import FIELD_LIMIT as FIELD_LIMIT
+from away_state import GIT_TIMEOUT_SECONDS as GIT_TIMEOUT_SECONDS
+from away_state import LIST_LIMIT as LIST_LIMIT
+from away_state import LISTING_RESERVE_SECONDS as LISTING_RESERVE_SECONDS
+from away_state import LOCK_WAIT_SECONDS as LOCK_WAIT_SECONDS
+from away_state import MOVES as MOVES
+from away_state import REPORTS_DIR as REPORTS_DIR
+from away_state import RULES as RULES
+from away_state import SCAN_BUDGET_SECONDS as SCAN_BUDGET_SECONDS
+from away_state import SESSION_RE as SESSION_RE
+from away_state import TRANSCRIPT_BUDGET_SECONDS as TRANSCRIPT_BUDGET_SECONDS
+from away_state import Paths as Paths
+from away_state import Status as Status
+from away_state import append_refusals as append_refusals
+from away_state import clear_held as _clear_held
+from away_state import config_dir as config_dir
+from away_state import expired as expired
+from away_state import git_toplevel as git_toplevel
+from away_state import locked as locked
+from away_state import move as move
+from away_state import now_iso as now_iso
+from away_state import read_refused as read_refused
+from away_state import read_state as read_state
+from away_state import realpath as _realpath
+from away_state import remove_dirs as _remove_dirs
+from away_state import report_name as report_name
+from away_state import run_git as _git
+from away_state import session_paths as session_paths
+from away_state import status_of as status_of
+from away_state import update_state as update_state
+from away_state import valid_session as valid_session
+from away_state import write_atomic as write_atomic
+from away_state import write_state as write_state
 
 KINDS = ("bed", "break", "trip", "until")
-
-
-class Status(str, Enum):
-    ACTIVE = "active"
-    ENDED = "ended"
-    DELIVERED = "delivered"
-
-
-MOVES: dict[Status | None, frozenset[Status]] = {
-    None: frozenset({Status.ACTIVE}),
-    Status.ACTIVE: frozenset({Status.ACTIVE, Status.ENDED}),
-    Status.ENDED: frozenset({Status.ACTIVE, Status.ENDED, Status.DELIVERED}),
-    Status.DELIVERED: frozenset({Status.ACTIVE, Status.DELIVERED}),
-}
 
 SETTING_DEFAULTS = {
     "away_night_start": "21:00",
@@ -94,7 +107,6 @@ POSTURE_NOTE = (
     "Orchestrator posture is on: invoke /session-flow:orchestrate if its imperatives are not in context, "
     "and follow the Orchestrator posture section of the away rules."
 )
-T = TypeVar("T")
 
 
 def resolve_settings(env: Mapping[str, str], pairs: list[str]) -> dict[str, str]:
@@ -139,393 +151,6 @@ def _given(value: str) -> bool:
 data_root = plugin_paths.data_root
 
 
-class Paths(NamedTuple):
-    dir: Path
-    state: Path
-    refused: Path
-    lock: Path
-    plugin_root: Path
-    root: Path
-
-    @property
-    def rules(self) -> Path:
-        return self.plugin_root / RULES
-
-
-def session_paths(root: Path, session: str, plugin_root: Path) -> Paths:
-    directory = root / "away" / session
-    return Paths(
-        directory,
-        directory / "state.json",
-        directory / "refused.jsonl",
-        directory / "lock",
-        plugin_root,
-        root,
-    )
-
-
-def valid_session(value: object) -> bool:
-    return isinstance(value, str) and SESSION_RE.fullmatch(value) is not None
-
-
-@contextlib.contextmanager
-def locked(path: Path, wait: float = LOCK_WAIT_SECONDS) -> Iterator[None]:
-    with plugin_paths.file_lock(path, wait) as held:
-        if not held:
-            raise TimeoutError(f"{path} stayed locked for {wait} seconds")
-        yield
-
-
-def write_atomic(path: Path, text: str) -> None:
-    if not plugin_paths.write_atomic(path, text):
-        raise OSError(
-            f"{path} stayed held by another reader through every replace retry"
-        )
-
-
-def write_state(paths: Paths, state: Mapping) -> None:
-    write_atomic(paths.state, json.dumps(state, indent=2) + "\n")
-
-
-def read_state(paths: Paths) -> dict | None:
-    try:
-        state = json.loads(paths.state.read_text(encoding="utf-8"))
-    except FileNotFoundError:
-        return None
-    return state if isinstance(state, dict) else None
-
-
-def update_state(paths: Paths, change: Callable[[dict], T]) -> T:
-    with locked(paths.lock):
-        state = read_state(paths)
-        if state is None:
-            raise AwayError("no away state for this session")
-        result = change(state)
-        write_state(paths, state)
-        return result
-
-
-def status_of(state: Mapping | None) -> Status | None:
-    return Status(state["status"]) if state else None
-
-
-def expired(state: Mapping, now: datetime) -> bool:
-    """Active with a report-by time more than EXPIRES_AFTER past; hooks/away-gate.mjs mirrors this."""
-    if state.get("status") != Status.ACTIVE.value or not isinstance(
-        state.get("report_by"), str
-    ):
-        return False
-    try:
-        return parse_instant(state["report_by"]) + EXPIRES_AFTER < now
-    except ValueError:
-        return False
-
-
-def move(state: Mapping | None, target: Status) -> None:
-    current = status_of(state)
-    if target not in MOVES[current]:
-        raise AwayError(
-            f"cannot move an absence from {current.value if current else 'none'} to {target.value}"
-        )
-
-
-def now_iso() -> str:
-    return datetime.now(timezone.utc).isoformat()
-
-
-def read_refused(paths: Paths) -> list[dict]:
-    try:
-        lines = paths.refused.read_text(encoding="utf-8").splitlines()
-    except FileNotFoundError:
-        return []
-    entries = []
-    for line in lines:
-        with contextlib.suppress(ValueError):
-            entry = json.loads(line)
-            if isinstance(entry, dict) and isinstance(entry.get("id"), str):
-                entries.append(entry)
-    return entries
-
-
-def _id_number(entry: Mapping) -> int:
-    match = re.fullmatch(r"R(\d+)", str(entry.get("id", "")))
-    return int(match[1]) if match else 0
-
-
-def append_refusals(
-    paths: Paths, entries: list[dict], unless_seen: str | None = None
-) -> list[str]:
-    with locked(paths.lock):
-        existing = read_refused(paths)
-        seen = {entry.get(unless_seen) for entry in existing} if unless_seen else set()
-        number = max((_id_number(entry) for entry in existing), default=0)
-        ids, lines = [], []
-        for entry in entries:
-            if unless_seen and entry.get(unless_seen) in seen:
-                continue
-            number += 1
-            record = {"id": f"R{number}", "ts": now_iso(), **entry}
-            ids.append(record["id"])
-            lines.append(json.dumps(record) + "\n")
-        if lines:
-            if not paths.refused.exists():
-                write_atomic(paths.refused, "")
-            with paths.refused.open("a", encoding="utf-8") as handle:
-                handle.write("".join(lines))
-                handle.flush()
-                os.fsync(handle.fileno())
-        return ids
-
-
-_REDACTOR = None
-
-
-WITHHELD = "(withheld: the redaction rules did not load)"
-
-
-def _redactor():
-    global _REDACTOR
-    if _REDACTOR is None:
-        import redact as redact_module
-
-        _REDACTOR = redact_module.load_redactor()
-    return _REDACTOR
-
-
-def redact(text: str, limit: int = DETAIL_LIMIT) -> str:
-    excerpt = _redactor().excerpt(" ".join(text.split()), limit)
-    return excerpt if excerpt is not None else WITHHELD
-
-
-def one_line(value: object) -> str:
-    """A name from outside (a file name, an agent label) as one report line: control characters
-    and line separators escaped."""
-
-    def escaped(match: re.Match[str]) -> str:
-        code = ord(match.group())
-        return f"\\x{code:02x}" if code < 0x100 else f"\\u{code:04x}"
-
-    return re.sub(r"[\x00-\x1f\x7f\x85\u2028\u2029]", escaped, str(value))
-
-
-def clean(value: object, limit: int = FIELD_LIMIT) -> str | None:
-    return None if value is None else redact(str(value), limit)
-
-
-def _redact_leaves(value: object) -> object:
-    if isinstance(value, str):
-        return _redactor().redact(value) if not _redactor().fail_closed else WITHHELD
-    if isinstance(value, dict):
-        return {key: _redact_leaves(item) for key, item in value.items()}
-    if isinstance(value, list):
-        return [_redact_leaves(item) for item in value]
-    return value
-
-
-_QUOTED_PART = r"""'[^'\n]{0,200}'|"(?:[^"\\\n]|\\.){0,200}"|\\."""
-_EXPANSION = (
-    r"""\$\{[^}]*?(?:\$\(|`).*|\$\{(?:[^}'"\\\n]|"""
-    + _QUOTED_PART
-    + r"""){0,200}\}|\$\{.*"""
-    r"""|\$\(.*"""
-    r"""|`(?:[^`]*(?<=\\)`.*|[^`]*(?:`|$))"""
-)
-_SHELL_WORD = (
-    r"""(?:\$\$|\\"(?:[^\\]|\\[^"])*(?:\\")?|\\'(?:[^\\]|\\[^'])*(?:\\')?"""
-    r"""|\$'(?:[^'\\]|\\.)*(?:'|\\?$)|'[^']*(?:'|$)|"(?:[^"\\]|\\.)*?(?:\$[({]|`).*|"(?:[^"\\]|\\.)*(?:"|\\?$)|"""
-    + _EXPANSION
-    + r"""|\\\\[;&|]|\\.|[^\s'"\\;&|])+"""
-)
-_CUT_URL_LOGIN = re.compile(
-    r"(?i)(?<![a-z0-9+.-])([a-z][a-z0-9+.-]{0,30}://)[^\s:/@]*(?::\S*)?(?!\S)"
-)
-_EXPANDS = re.compile(r"[^\s;&|]*?(?:\$[({]|`)")
-_GAP = r"""(?:[\s=]|\\\n|(?(q)(?<=[\w-])(?P=q)(?=[\s=])|(?!)))"""
-_FLAG_START = r"""\s(?P<q>['"](?=-))?"""
-
-
-def _credential_flags(flags: str) -> re.Pattern[str]:
-    return re.compile(rf"(?={_FLAG_START}(?:{flags})(?P<v>{_SHELL_WORD}))", re.S)
-
-
-@functools.cache
-def _credentials() -> tuple[tuple[re.Pattern[str], re.Pattern[str]], ...]:
-    return (
-        (
-            re.compile(""),
-            _credential_flags(
-                rf"--(?i:[\w-]{{0,31}}(?:password|passwd|passphrase|token|otp|secret|key|credential)s?|proxy-user){_GAP}+"
-            ),
-        ),
-        (
-            re.compile(r"\bcurl\b"),
-            _credential_flags(
-                rf"-[aBfgGiIjJklLMnNOpqRsSvVZ0-9#]{{0,10}}[EUu]{_GAP}*"
-                rf"|--(?:user|oauth2-bearer|(?:proxy-)?(?:pass|cert|tlspassword)){_GAP}+"
-            ),
-        ),
-        (
-            re.compile(r"\bgh\b.{0,2000}?\ssecret\b", re.S),
-            _credential_flags(rf"-b{_GAP}*|--body{_GAP}+"),
-        ),
-        (
-            re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
-            _credential_flags(rf"--value{_GAP}+"),
-        ),
-        (
-            re.compile(r"\baz\b.{0,2000}?\ssecret\s+set\b", re.S),
-            re.compile(
-                rf"(?={_FLAG_START}--secrets{_GAP}+(?P<v>{_SHELL_WORD}(?:[ \t]+(?![-&|;]){_SHELL_WORD})*))",
-                re.S,
-            ),
-        ),
-        (
-            re.compile(r"\baws\b.{0,2000}?\s(?:secretsmanager|ssm)\b", re.S),
-            _credential_flags(
-                rf"--(?:secret-string|secret-binary|value|cli-input-json|cli-input-yaml){_GAP}+"
-            ),
-        ),
-        (
-            re.compile(r"\b(?:kubectl|oc)\b.{0,2000}?\screate\b", re.S),
-            _credential_flags(rf"--from-literal{_GAP}+"),
-        ),
-        (
-            re.compile(r"\baws\b.{0,2000}?\sconfigure\s+set\b", re.S),
-            _credential_flags(rf"[\w.]{{0,40}}(?:secret|token)[\w.]{{0,40}}{_GAP}+"),
-        ),
-        (
-            re.compile(
-                r"\bsshpass\b|\b(?:docker|podman|helm|az|oc|cf)\b.{0,2000}?\slogin\b",
-                re.S,
-            ),
-            _credential_flags(rf"-v*p{_GAP}*"),
-        ),
-    )
-
-
-_CONTINUED = re.compile(r"(?<!\\)((?:\\\\)*)\\\n")
-
-
-def join_continued(command: str) -> str:
-    """The command with each continued line joined the way bash joins it: with nothing between."""
-    return _CONTINUED.sub(r"\1", command)
-
-
-def _tool_start(tool: re.Pattern[str], text: str, every_tool: bool) -> int | None:
-    if every_tool:
-        return 0
-    named = tool.search(text)
-    return None if named is None else named.start()
-
-
-def _hide_credentials(
-    command: str, limit: int = COMMAND_READ_LIMIT, every_tool: bool = False
-) -> str:
-    withheld = len(command) - limit
-    every_tool = every_tool or withheld > 0
-    command = command[:limit]
-    dropped = {
-        at
-        for match in _CONTINUED.finditer(command)
-        for at in (match.end() - 2, match.end() - 1)
-    }
-    kept = [at for at in range(len(command)) if at not in dropped]
-    spans = sorted(
-        (
-            places[match.start("v")],
-            len(command)
-            if _EXPANDS.match(text, match.start("v"))
-            else places[match.end("v") - 1] + 1,
-        )
-        for places in ([range(len(command)), kept] if dropped else [kept])
-        for text in ["".join(command[at] for at in places)]
-        for tool, flags in _credentials()
-        if (start := _tool_start(tool, text, every_tool)) is not None
-        for match in flags.finditer(text, start)
-    )
-    shown: list[str] = []
-    at = 0
-    for start, end in spans:
-        if start >= at:
-            shown += [command[at:start], "<redacted:flag-credential>"]
-        at = max(at, end)
-    if withheld <= 0:
-        return "".join([*shown, command[at:]])
-    rest = command[at:]
-    end = len(rest) - rest.endswith("\n")
-    rest_kept = [pos - at for pos in kept if pos >= at]
-    cuts = [
-        places[m.end(1) - 1] + 1
-        for places in ([range(len(rest)), rest_kept] if dropped else [range(len(rest))])
-        for text in ["".join(rest[pos] for pos in places)]
-        for text_end in [len(text) - text.endswith("\n")]
-        for m in _CUT_URL_LOGIN.finditer(text, 0, text_end)
-        if m.end() == text_end
-    ]
-    if cuts:
-        rest = rest[: min(cuts)] + "<redacted:url-credential>" + rest[end:]
-    return "".join([*shown, rest, f" <withheld: {withheld} more characters>"])
-
-
-def describe_tool(name: object, tool_input: object) -> str:
-    tool = clean(name)
-    if isinstance(tool_input, dict) and isinstance(tool_input.get("file_path"), str):
-        return f"{tool} {redact(tool_input['file_path'])}"
-    if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        command = _hide_credentials(tool_input["command"])
-        return redact(command.replace("\\\n", " "))
-    return redact(f"{tool} {json.dumps(_redact_leaves(tool_input), sort_keys=True)}")
-
-
-_TAIL_MARK = "\x1e"
-
-
-def describe_tail(command: str) -> str:
-    if len(command) > 2 * COMMAND_READ_LIMIT:
-        command = join_continued(command)
-    cut = len(command) > 2 * COMMAND_READ_LIMIT
-    head = command[:COMMAND_READ_LIMIT]
-    if cut:
-        command = command.replace(_TAIL_MARK, " ")
-        command = (
-            f"{command[:COMMAND_READ_LIMIT]}{_TAIL_MARK}{command[-COMMAND_READ_LIMIT:]}"
-        )
-    hidden = _hide_credentials(command, len(command), every_tool=cut)
-    if cut and _TAIL_MARK not in hidden:
-        hidden = _hide_credentials(head, every_tool=True)
-    elif cut:
-        head, tail = hidden.split(_TAIL_MARK, 1)
-        head = (
-            head.rsplit("\n", 1)[0]
-            if "\n" in head
-            else re.sub(r"""(?:\s*\S*(?:['"`]|\$[({]).*)?\S*$""", "", head)
-        )
-        tail = (
-            re.sub(r"""^(?:.*['"`)}])?""", "", tail.split("\n", 1)[1], flags=re.S)
-            if "\n" in tail
-            else re.sub(r"""^(?:\\.|\S)*(?:\s+(?:\\.|\S)*)?(?:.*['"`)}])?""", "", tail)
-        )
-        hidden = f"{head} … {tail}"
-    text = _redactor().excerpt(" ".join(hidden.split()), len(hidden))
-    return WITHHELD if text is None else "…" + text[-(DETAIL_LIMIT - 1) :]
-
-
-def _git(directory: str | Path, *args: str):
-    return plugin_paths.run_git(directory, *args, timeout=GIT_TIMEOUT_SECONDS)
-
-
-def git_toplevel(cwd: Path) -> Path | None:
-    result = _git(cwd, "rev-parse", "--show-toplevel")
-    if result is None or result.returncode != 0 or not result.stdout.strip():
-        return None
-    return Path(result.stdout.strip())
-
-
-def report_name(session: str) -> str:
-    stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
-    return f"{stamp}-{session[:8]}.md"
-
-
 def choose_report_path(launch_root: Path | None, state_dir: Path, session: str) -> Path:
     if launch_root is not None:
         relative = f".work/away/{report_name(session)}"
@@ -533,11 +158,6 @@ def choose_report_path(launch_root: Path | None, state_dir: Path, session: str) 
         if ignored is not None and ignored.returncode == 0:
             return launch_root / relative
     return state_dir / "report.md"
-
-
-def config_dir(env: Mapping[str, str]) -> Path:
-    configured = env.get("CLAUDE_CONFIG_DIR", "")
-    return Path(configured) if configured else Path.home() / ".claude"
 
 
 def watched_folders(settings: Mapping[str, str]) -> list[str]:
@@ -550,8 +170,6 @@ def watched_folders(settings: Mapping[str, str]) -> list[str]:
 
 
 def _start_offsets(session: str) -> dict[str, int]:
-    import away_report
-
     transcript = away_report.find_transcript(os.environ, session)
     return {} if transcript is None else away_report.start_offsets(transcript)
 
@@ -609,7 +227,6 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
         report = Path(state["report_path"])
         report.parent.mkdir(parents=True, exist_ok=True)
         state.setdefault("report_dir", _realpath(report.parent))
-        import away_report
 
         if reconciling and report.exists():
             text = report.read_text(encoding="utf-8")
@@ -629,13 +246,6 @@ def cmd_start(args: argparse.Namespace, paths: Paths) -> int:
     return 0
 
 
-def _realpath(path: Path) -> str:
-    try:
-        return str(path.resolve())
-    except (OSError, RuntimeError):
-        return str(path)
-
-
 def require_state(paths: Paths) -> dict:
     state = read_state(paths)
     if state is None:
@@ -652,8 +262,6 @@ def cmd_status(args: argparse.Namespace, paths: Paths) -> int:
 
 
 def cmd_check(_args: argparse.Namespace, paths: Paths) -> int:
-    import away_report
-
     result = away_report.check_report(require_state(paths), paths)
     for name, ok in result.criteria.items():
         print(f"criterion={name} status={'pass' if ok else 'fail'}")
@@ -662,15 +270,11 @@ def cmd_check(_args: argparse.Namespace, paths: Paths) -> int:
 
 
 def cmd_refresh(args: argparse.Namespace, paths: Paths) -> int:
-    import away_report
-
     away_report.refresh(require_state(paths), paths, files=args.files)
     return 0
 
 
 def cmd_end(_args: argparse.Namespace, paths: Paths) -> int:
-    import away_report
-
     state = require_state(paths)
     move(state, Status.ENDED)
     if status_of(state) is Status.ENDED:
@@ -688,35 +292,6 @@ def cmd_end(_args: argparse.Namespace, paths: Paths) -> int:
         write_atomic(beside, report.read_text(encoding="utf-8"))
     print(f"status=ended\nreport={report}")
     return 0
-
-
-def _clear_held(paths: Paths, state: Mapping) -> Path:
-    report, beside = Path(state["report_path"]), paths.dir / "report.md"
-    inside = _realpath(report.parent) == _realpath(paths.dir)
-    if (inside or not report.exists()) and beside.exists():
-        lasting = paths.root / REPORTS_DIR / report_name(paths.dir.name)
-        lasting.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        write_state(paths, dict(state, report_path=str(lasting)))
-        Path(beside).replace(lasting)
-        report = lasting
-    for path in (
-        beside,
-        paths.refused,
-        paths.state,
-        *(() if os.name == "nt" else (paths.lock,)),
-    ):
-        with contextlib.suppress(FileNotFoundError):
-            path.unlink()
-    return report
-
-
-def _remove_dirs(paths: Paths) -> None:
-    if os.name == "nt":
-        with contextlib.suppress(OSError):
-            paths.lock.unlink()
-    for directory in (paths.dir, paths.dir.parent):
-        with contextlib.suppress(OSError):
-            directory.rmdir()
 
 
 def sweep_delivered(root: Path, plugin_root: Path) -> None:
@@ -900,8 +475,6 @@ def on_stop(hook: Hook) -> dict | None:
             "prompt is refused instead of judged by auto mode. Tell the person now, before they leave, and "
             "offer to continue in auto mode. Then carry on."
         )
-    import away_report
-
     try:
         away_report.refresh(state, paths, files=False)
     except Exception as exc:
@@ -1096,8 +669,6 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     if args.command == "stale":
-        import away_stale
-
         return away_stale.cmd_stale(args, root)
     paths = session_paths(root, args.session, DEFAULT_PLUGIN_ROOT)
     try:

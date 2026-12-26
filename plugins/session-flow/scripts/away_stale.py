@@ -8,7 +8,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import NamedTuple
 
-import away
+import away_state
 
 
 class StaleEntry(NamedTuple):
@@ -27,16 +27,18 @@ def _age(directory: Path, now: float) -> timedelta:
 
 
 def _stale_reason(state: Mapping | None, age: timedelta, now: datetime) -> str | None:
-    if state is not None and away.expired(state, now):
+    if state is not None and away_state.expired(state, now):
         return "report-by-passed"
-    if age <= away.EXPIRES_AFTER:
+    if age <= away_state.EXPIRES_AFTER:
         return None
     if state is None:
         return "no-state"
     status = state.get("status")
-    if status == away.Status.ACTIVE.value:
+    if status == away_state.Status.ACTIVE.value:
         return None
-    return "report-not-shown" if status == away.Status.ENDED.value else "untouched"
+    return (
+        "report-not-shown" if status == away_state.Status.ENDED.value else "untouched"
+    )
 
 
 def _status_text(state: Mapping | None) -> str:
@@ -48,7 +50,7 @@ def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
         directories = sorted(
             p
             for p in (root / "away").iterdir()
-            if p.is_dir() and away.valid_session(p.name)
+            if p.is_dir() and away_state.valid_session(p.name)
         )
     except OSError:
         return []
@@ -67,11 +69,11 @@ def stale_entries(root: Path, plugin_root: Path) -> list[StaleEntry]:
             )
             continue
         try:
-            state = away.read_state(
-                away.session_paths(root, directory.name, plugin_root)
+            state = away_state.read_state(
+                away_state.session_paths(root, directory.name, plugin_root)
             )
         except (OSError, ValueError):
-            if age > away.EXPIRES_AFTER:
+            if age > away_state.EXPIRES_AFTER:
                 found.append(
                     StaleEntry(directory.name, "unreadable", "unreadable-state", age)
                 )
@@ -102,15 +104,15 @@ def _age_text(age: timedelta) -> str:
 
 
 def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
-    paths = away.session_paths(root, session, plugin_root)
+    paths = away_state.session_paths(root, session, plugin_root)
     now = datetime.now(timezone.utc)
     try:
         age_before_lock_resets_it = _age(paths.dir, now.timestamp())
     except FileNotFoundError:
         return None
-    with away.locked(paths.lock, wait=0):
+    with away_state.locked(paths.lock, wait=0):
         try:
-            state = away.read_state(paths)
+            state = away_state.read_state(paths)
         except (OSError, ValueError):
             state = None
         if _stale_reason(state, age_before_lock_resets_it, now) is None:
@@ -123,13 +125,13 @@ def clear_entry(root: Path, plugin_root: Path, session: str) -> Path | None:
             if isinstance(report_path, str) and report_path
             else beside,
         )
-        report = away._clear_held(paths, held)
-    away._remove_dirs(paths)
+        report = away_state.clear_held(paths, held)
+    away_state.remove_dirs(paths)
     return report
 
 
 def cmd_stale(args: argparse.Namespace, root: Path) -> int:
-    entries = stale_entries(root, away.DEFAULT_PLUGIN_ROOT)
+    entries = stale_entries(root, away_state.DEFAULT_PLUGIN_ROOT)
     for entry in entries:
         print(
             f"session={entry.session} status={entry.status} age={_age_text(entry.age)} reason={entry.reason}"
@@ -146,7 +148,7 @@ def cmd_stale(args: argparse.Namespace, root: Path) -> int:
     failed = 0
     for entry in entries:
         try:
-            report = clear_entry(root, away.DEFAULT_PLUGIN_ROOT, entry.session)
+            report = clear_entry(root, away_state.DEFAULT_PLUGIN_ROOT, entry.session)
         except (OSError, TimeoutError, KeyError, TypeError, ValueError) as exc:
             failed += 1
             print(f"kept={entry.session} error={type(exc).__name__}")

@@ -10,6 +10,18 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from interview_lookup import (
+    latest_decision as latest_decision,
+)
+from interview_lookup import (
+    natural as natural,
+)
+from interview_lookup import (
+    newest_decision as newest_decision,
+)
+from interview_lookup import (
+    set_aside as set_aside,
+)
 from interview_responses import proposal_answer, release_user_holds
 from interview_state import unchecked_constraints
 from interview_store import (
@@ -368,11 +380,6 @@ def held_terminal(q, answer, note, at):
     return {"decision": decision, "alt": key, "text": text, "updatedAt": at}
 
 
-def natural(qid: str) -> Any:
-    m = re.match(r"^([A-Za-z]*)([0-9]*)(.*)$", qid)
-    return (m.group(1), int(m.group(2) or 0), m.group(3))
-
-
 DECLINED = "the user declined Claude's proposal"
 
 
@@ -401,27 +408,6 @@ def read(d):
 
 def hold_label(q):
     return "awaiting user" if q.get("waitingBy") == "user" else "waits on"
-
-
-def set_aside(q, x):
-    if "seq" in x and q.get("setAsideSeq") is not None:
-        return x["seq"] <= q["setAsideSeq"]
-    if "rev" in x and q.get("setAsideRev") is not None:
-        return x["rev"] <= q["setAsideRev"]
-    return x["updatedAt"] <= (q.get("setAsideAt") or "")
-
-
-def newest_decision(q, responses, aside):
-    cands = [
-        x
-        for x in (responses.get(q["id"]), q.get("terminal"))
-        if x and x.get("updatedAt") and set_aside(q, x) == aside
-    ]
-    return max(cands, key=lambda x: x["updatedAt"]) if cands else None
-
-
-def latest_decision(q: dict[str, Any], responses: dict[str, Any]) -> Any:
-    return newest_decision(q, responses, aside=False)
 
 
 def pending_validation(rec, events):

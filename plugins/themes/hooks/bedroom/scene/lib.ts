@@ -1,4 +1,5 @@
-import type { Look, Stop } from "./sky.js";
+export type Look = { sun: number; weather: number };
+export type Stop = readonly [number, string, number?];
 
 export type Part = {
   style?: string;
