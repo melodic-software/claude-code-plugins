@@ -870,6 +870,32 @@ scenario resolved none green green
 dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh
 assert_exit "a clean merge after an event wait: runs" 0 "$RC"
 
+dispatched "$(command_json 'timeout 60 gh pr edit 5 -R o/r --remove-label do-not-merge')" "" merge-guard.sh
+assert_exit "timeout launcher lifting hold label: blocked" 2 "$RC"
+dispatched "$(command_json "bash -c 'gh pr edit 5 -R o/r --remove-label do-not-merge'")" "" merge-guard.sh
+assert_exit "bash -c lifting hold label: blocked" 2 "$RC"
+dispatched "$(command_json "timeout 60 bash -c 'gh pr edit 5 -R o/r --remove-label do-not-merge'")" "" merge-guard.sh
+assert_exit "timeout + bash -c lifting hold label: blocked" 2 "$RC"
+dispatched "$(command_json 'timeout 60 gh pr view 5 -R o/r')" "" merge-guard.sh
+assert_exit "timeout launcher running gh pr view: allowed" 0 "$RC"
+dispatched "$(command_json 'timeout 60 gh pr edit 5 -R o/r --add-label do-not-merge')" "" merge-guard.sh
+assert_exit "timeout launcher adding hold label: allowed" 0 "$RC"
+scenario none none green green
+dispatched "$(command_json 'gh pr list --json number --jq .[].number | xargs -n1 gh pr merge --squash')" "" merge-guard.sh
+assert_exit "xargs -n1 gh pr merge: blocked as unresolved" 2 "$RC"
+assert_contains "xargs -n1 gh pr merge: explains xargs" "$ERR" "xargs supplies the pull request"
+dispatched "$(command_json 'gh pr list --json number --jq .[].number | xargs -I{} gh pr merge {} --squash')" "" merge-guard.sh
+assert_exit "xargs -I{} gh pr merge: blocked as unresolved" 2 "$RC"
+assert_contains "xargs -I{} gh pr merge: explains xargs" "$ERR" "xargs supplies the pull request"
+dispatched "$(command_json 'echo 5 | xargs -I{} gh api -X PUT repos/o/r/pulls/{}/merge')" "" merge-guard.sh
+assert_exit "xargs -I{} gh api REST merge: blocked as unresolved" 2 "$RC"
+dispatched "$(command_json 'echo do-not-merge | xargs -I{} gh pr edit 5 -R o/r --remove-label {}')" "" merge-guard.sh
+assert_exit "xargs -I{} gh pr edit --remove-label {}: blocked as non-literal" 2 "$RC"
+dispatched "$(command_json 'echo do-not-merge | xargs gh pr edit 5 -R o/r --remove-label')" "" merge-guard.sh
+assert_exit "xargs gh pr edit --remove-label (trailing arg): blocked as non-literal" 2 "$RC"
+dispatched "$(command_json "echo do-not-merge | xargs -I{} bash -c 'gh pr edit 5 -R o/r --remove-label {}'")" "" merge-guard.sh
+assert_exit "xargs -I{} bash -c --remove-label {}: blocked as non-literal" 2 "$RC"
+
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"
 ((FAIL == 0))

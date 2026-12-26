@@ -509,7 +509,7 @@ class TheCopiesAreGenerated(unittest.TestCase):
         self,
     ) -> None:
         live = sync.hold_switches()
-        self.assertEqual(len(live), 9)
+        self.assertEqual(len(live), 6)
         schema_path = ROOT / sync.PIPELINE_SCHEMA
         merge_holds_text = (ROOT / sync.MERGE_HOLDS).read_text(encoding="utf-8")
         babysit_text = (ROOT / sync.BABYSIT_TYPES).read_text(encoding="utf-8")

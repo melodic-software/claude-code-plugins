@@ -70,13 +70,7 @@ _BGPC_CWD="${HOOK_JQ_FIELDS[2]:-$PWD}"
 _bgpc_re_cli='(^|[^a-z0-9_.-])(gh|curl|gh_pr_artifact_publish|gh_issue_artifact_publish)(\.exe)?([^a-z0-9_-]|$)'
 [[ "${COMMAND,,}" =~ $_bgpc_re_cli ]] || exit 0
 
-emit_tel() {
-  [[ -n "$start" ]] || return 0
-  hook::telemetry_enabled || return 0
-  local data
-  hook::json_str_object_to data tool "$TOOL_NAME" form "$2" check "$3"
-  hook::emit_telemetry "block-github-post-content" "PreToolUse" "$1" "$start" "$data" "${CLAUDE_PROJECT_DIR:-}"
-}
+emit_tel() { guard::emit_form_tel block-github-post-content "$1" "$2" check "$3"; }
 
 block_secret() {
   printf '%s\n' \

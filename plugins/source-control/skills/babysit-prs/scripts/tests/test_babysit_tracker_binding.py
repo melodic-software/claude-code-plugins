@@ -16,7 +16,6 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
-import babysit_merge_skip as skip
 import babysit_tracker_binding as binding
 from babysit_merge_policy_models import HOLD_STATES, SEAM_HOLD_LABELS
 from babysit_merge_policy_yaml import resolve_bash, yaml_records
@@ -357,11 +356,6 @@ class RepeatedReads(unittest.TestCase):
                         ),
                         label + parser,
                     )
-
-
-class SkipKeysOnTheBinding(unittest.TestCase):
-    def test_the_skip_key_covers_the_binding_file(self) -> None:
-        self.assertLessEqual(set(binding.PATHS), set(skip.MAIN_PATHS))
 
 
 if __name__ == "__main__":

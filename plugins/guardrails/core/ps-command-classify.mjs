@@ -262,8 +262,7 @@ export function classifyPowerShellGitCommand(cmd, options = {}) {
     if (hs.untrusted || hs.expandable) return result("block", trigger);
     const cannotReachGit =
       !mightInvokeGit(hs.blanked) ||
-      (trigger === "special-construct" &&
-        isGitInterrogationOnly(hs.blanked));
+      (trigger === "special-construct" && isGitInterrogationOnly(hs.blanked));
     return result(cannotReachGit ? "skip" : "block", trigger);
   }
   if (hs.untrusted) return result("block", hs.untrustedReason || "herestring-comment-char");
