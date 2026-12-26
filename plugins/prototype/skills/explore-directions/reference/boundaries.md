@@ -27,19 +27,12 @@ command: build without asking.
 **Mutation gate.** The canvas persists under the user's account; the capture discipline records
 the winning key and notes only.
 
-## Built-in `ClaudeDesign` tool
+## Retired standalone Claude Design (`claude.ai/design`)
 
-A request to mock up a page can name a Claude Design project the person already has, and then it
-means that project, not a new mockup. What the tool and this skill each do is in
-[claude-design-tool.md](claude-design-tool.md) "The two compared".
-
-**Routing.** Otherwise this skill builds its variants as [SKILL.md](../SKILL.md) describes. The tool is the project's editor;
-this skill is the throwaway comparison.
-
-**Mutation gate.** A `ClaudeDesign` write changes a project the person's team shares. A first write
-asks the person for a one-time project approval, or goes through the tool's plan step. The tool
-refuses writes in some execution contexts, which the probe record in
-[claude-design-tool.md](claude-design-tool.md) lists. The four-part records live in that file.
+Standalone Claude Design at `claude.ai/design` closed in Claude Code v2.1.349, so the former
+`ClaudeDesign` project-editor routing is retired (record:
+[claude-design-tool.md](claude-design-tool.md)). Hand-editable design canvases now live as Design
+Artifacts via the bundled `/design` skill above.
 
 ## Marketplace `playground` plugin
 

@@ -30,8 +30,9 @@ this plugin fires on requests for an interactive parameter explorer whose output
 returns as a prompt. Generation and templates belong entirely to the upstream skill: wrapping it
 rather than rebuilding it lets consumers inherit upstream fixes, and losing the dependency only
 degrades this plugin to guidance. Upstream defects found here are recorded as consumer guidance in
-the consumer notes, never filed upstream, and the design-sync commands stay unintegrated until an
-operator adopts claude.ai/design or upstream documents them.
+the consumer notes, never filed upstream, and [`/design-sync`](https://code.claude.com/docs/en/artifacts#move-a-design-system-from-standalone-claude-design)
+(which now targets Design System artifacts on claude.ai after standalone `claude.ai/design` closed
+in Claude Code v2.1.349) remains outside this playground wrapper's scope.
 
 ## Provenance
 

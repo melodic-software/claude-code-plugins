@@ -1,5 +1,5 @@
 ---
-description: "Prefer ClaudeDesign when it resolves in this session for an existing claude.ai/design project; use this for 3 throwaway page/UI variants. Use when: 'mock up a page', 'how should it look', 'screen layout', 'compare motion options'. Not for logic: /prototype:pressure-test; explorers: /playgrounds:use (if installed from its marketplace)."
+description: "Build 3 throwaway page/UI variants to settle layout, hierarchy, or motion. Use when: 'mock up a page', 'how should it look', 'screen layout', 'compare motion options'. Not for logic: /prototype:pressure-test; explorers: /playgrounds:use (if installed from its marketplace)."
 argument-hint: "[vary [<variant>]|combine [<base>]|controls [<variant>]] [--medium <value>] [--level <name>] [scope]"
 user-invocable: true
 disable-model-invocation: false
@@ -413,9 +413,6 @@ Before acting on a row, read [reference/boundaries.md](reference/boundaries.md) 
   [reference/bundled-design.md](reference/bundled-design.md). A `design` entry in your skill
   listing is a local skill shadowing the bundled one: make no offer, and tell the user a local
   `design` skill shadows the bundled canvas command.
-- **`ClaudeDesign` (built-in tool)**: for an existing claude.ai/design project the person names,
-  links or asks for, use the tool when it resolves; write only to that project, only after they
-  asked, and report a refusal without retrying around it. Detail: [reference/claude-design-tool.md](reference/claude-design-tool.md).
 - **`playground` (marketplace plugin)**: a parameter explorer that hands back a prompt is its job,
   not this skill's. How the two differ and the routing rule: [reference/native-playground.md](reference/native-playground.md).
 

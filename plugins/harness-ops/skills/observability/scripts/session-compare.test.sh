@@ -101,7 +101,8 @@ if command -v duckdb >/dev/null 2>&1; then
   assert_not_contains "a session not asked for is left out" "$flat" "9999"
   assert_contains "cost columns" "$flat" "session metric_usd events_usd gap_usd api_requests status"
   assert_contains "events short of the metric (doubleValue and intValue micros counted)" "$flat" "s-a 1.000000 0.600000 0.400000 2 events short"
-  assert_contains "events short names the upstream bug" "$out" "anthropics/claude-code#98193"
+  assert_contains "events short names the upstream bug scoped to pre-2.1.349" "$out" "anthropics/claude-code#98193"
+  assert_contains "events short scopes the explanation to pre-2.1.349" "$out" "2.1.349"
   assert_contains "metric equal to events matches (stringValue cost counted)" "$flat" "s-b 0.500000 0.500000 0.000000 1 match"
   assert_contains "the context line links the monitoring docs, then the post section" "$out" \
     "Context: measure with https://code.claude.com/docs/en/monitoring-usage (token and cost counters); correlate: \"What a task costs on Opus 5.5\", https://claude.dev/blog/what-a-task-costs-on-opus-5-5/#measure-it-yourself"

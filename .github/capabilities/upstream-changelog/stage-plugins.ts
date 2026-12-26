@@ -1,7 +1,17 @@
-import { cpSync, lstatSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  copyFileSync,
+  cpSync,
+  lstatSync,
+  mkdirSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
 import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
+
+import { createNodeFsPort, loadBundleManifest } from "../../scripts/plugin-bundles.ts";
 
 export const STAGED_PLUGINS = ["harness-ops"] as const;
 
@@ -21,6 +31,31 @@ export function findFirstSymlink(rootDir: string): string | null {
   return null;
 }
 
+function overlayPluginBundles(baseDir: string, plugin: string, dest: string): void {
+  const fsPort = createNodeFsPort(baseDir);
+  const { manifest } = loadBundleManifest(fsPort);
+  const entries = manifest.byPlugin.get(plugin) ?? [];
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedDest = path.resolve(dest);
+  for (const entry of entries) {
+    const stat = fsPort.lstat(entry.canonical);
+    if (stat === null || stat.isSymbolicLink || !stat.isFile) {
+      throw new Error(
+        `cannot stage "${entry.destination}": canonical "${entry.canonical}" is missing or not a regular file`,
+      );
+    }
+    const sourcePath = path.resolve(resolvedBase, entry.canonical);
+    const targetPath = path.resolve(resolvedDest, entry.pluginRelPath);
+    const targetRel = path.relative(resolvedDest, targetPath);
+    if (targetRel.startsWith("..") || path.isAbsolute(targetRel)) {
+      throw new Error(`bundled file escapes staged plugin directory: ${entry.destination}`);
+    }
+    mkdirSync(path.dirname(targetPath), { recursive: true });
+    copyFileSync(sourcePath, targetPath);
+    chmodSync(targetPath, stat.mode & 0o777);
+  }
+}
+
 export function stagePlugins(options: {
   readonly baseDir: string;
   readonly stageDir: string;
@@ -33,6 +68,7 @@ export function stagePlugins(options: {
     const source = path.join(baseDir, "plugins", plugin);
     const dest = path.join(pluginsOut, plugin);
     cpSync(source, dest, { recursive: true, verbatimSymlinks: true });
+    overlayPluginBundles(baseDir, plugin, dest);
     writeFileSync(path.join(dest, ".mcp.json"), '{"mcpServers":{}}\n', "utf8");
   }
 

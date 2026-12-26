@@ -248,9 +248,10 @@ offer asks the person to confirm `/design`'s description reads "Make a new
 Design artifact from a brief" before running it for a canvas.
 
 The identity string the offer quotes, and the finding that `/design` is a
-user-only design-Artifact creator rather than the claude.ai/design hub (whose text
-belongs to the separate `ClaudeDesign` tool), come from the same probe: the
-2026-09-29 extraction and the 2026-09-30 string search of the same binary.
+user-only design-Artifact creator (standalone `claude.ai/design` and its former
+`ClaudeDesign` hub closed in v2.1.349), come from the same probe: the
+2026-09-29 extraction and the 2026-09-30 string search of the 2.1.285 binary
+(standalone closure verified on v2.1.358, 2026-12-26).
 
 ## Third-party visualization plugins
 

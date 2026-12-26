@@ -299,7 +299,7 @@ is added. Evals are **warranted, not mandatory**: a skill ships them only when t
 **Warrant rule.** A skill **warrants** evals when it carries a judgment-bearing behavioral contract
 that could silently regress: how it triggers, how it routes an ambiguous request, when it refuses,
 or the shape of what it emits. A skill is an explicit **skip** when it is pure-reference (answers
-from a knowledge corpus with no decision contract, such as `playbooks:fable-5` or `tdd`). A **hook**
+from a knowledge corpus with no decision contract, such as `playbooks:boris` or `tdd`). A **hook**
 plugin is a skip only in the case its rationale actually describes: deterministic, silent-always-on,
 guarded by `.test.sh`, **no skill carrying a judgment-bearing contract**. The condition is the
 absence of that contract, not the invocation mode. Stating it by invocation mode does not work, because a
@@ -943,13 +943,13 @@ claude --plugin-dir ./plugins/<name>
 Reintegration (below) covers a repo that already ran an in-repo copy and now switches to the plugin. A
 **brand-new** repo adopting the marketplace for the first time follows this checklist:
 
-1. **Register the marketplace, checked in for clones.** Interactive: the trust dialog on first
-   `/plugin` use registers the marketplace and installs enabled plugins. For project-wide adoption,
-   declare the marketplace in the project's checked-in `.claude/settings.json` `extraKnownMarketplaces`
-   (headless: `claude plugin marketplace add <repo> --scope project`). A bare `claude plugin marketplace
-   add <repo>` writes to *user* settings, so a fresh clone or CI agent on another machine would carry the
-   enabled plugin but have no registered marketplace to resolve it from. Mirror the Reintegration
-   cutover, which pairs both fields in the project settings.
+1. **Register the marketplace, checked in for clones.** Declare the marketplace in checked-in
+   `.claude/settings.json` `extraKnownMarketplaces` (headless: `claude plugin marketplace add <repo> --scope project`;
+   without `--scope project` it writes user settings only). Enabling a plugin in project settings does
+   **not** auto-install or load it on session start: each collaborator installs it in their clone
+   (`claude plugin install <name>@<marketplace> --scope project`, or `--scope user`), apart from the
+   documented exceptions ([plugins loading](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)).
+   Mirror the Reintegration cutover, which pairs both fields in project settings.
 2. **Enable at project scope** so every clone inherits it: declare `enabledPlugins` in the same
    checked-in `.claude/settings.json` (choose user scope instead for machine-wide, not per-repo).
 3. **Install and seed config.** Pass every option on the install command: `claude plugin
@@ -1001,20 +1001,17 @@ options to a published plugin for a single consumer's low-value nicety.
 
 **Cutover checklist:**
 
-1. Register the marketplace in the consumer's `extraKnownMarketplaces` and enable the plugin in
-   `enabledPlugins` (project `settings.json`, so clones inherit it on trust, and the interactive trust prompt
-   both registers and installs the enabled plugin for **local** collaborators). **Headless CI** and other
-   non-interactive runs with **remote/git-sourced** catalogs have no such prompt, and registering a
-   marketplace does not install its plugins, so do both explicitly at project scope: `claude plugin
-   marketplace add <repo> --scope project` then `claude plugin install <plugin>@<marketplace> --scope
-   project --config KEY=VALUE …`, seeding every
-   non-default `userConfig` toggle on that install command. To change a value
-   later, and to read it back before reporting it as applied, follow step 3 of
-   [Fresh-consumer onboarding](#fresh-consumer-onboarding).
-   **Exception:** a `directory`/`file` relative-path entry in checked-in project settings resolves
-   against the repo checkout (cloud sessions included). See
-   [`docs/cloud-sessions.md`](cloud-sessions.md). Otherwise the marketplace is known but the plugin is absent, and step 3's
-   verify edit would run with no plugin hook.
+1. Register the marketplace in `extraKnownMarketplaces` and enable the plugin in `enabledPlugins`
+   (project `settings.json`). A plugin enabled only in project settings does **not** load until each
+   person installs it in their clone (`claude plugin install <plugin>@<marketplace> --scope project`,
+   or `--scope user`), apart from the documented exceptions ([plugins loading](https://code.claude.com/docs/en/plugins/loading#enabled-in-project-settings-but-not-installed)):
+   seed directories, relative-path plugins in local-path marketplaces, or `/reload-plugins` (and
+   `CLAUDE_CODE_SYNC_PLUGIN_INSTALL=1` for `-p`) on relative-path plugins in an added git marketplace
+   (see [`docs/cloud-sessions.md`](cloud-sessions.md)). In **headless CI** with **remote/git-sourced**
+   catalogs, run `claude plugin marketplace add <repo> --scope project` then `claude plugin install
+   <plugin>@<marketplace> --scope project --config KEY=VALUE …`, seeding every non-default `userConfig`
+   toggle; to change or verify values, follow step 3 of [Fresh-consumer onboarding](#fresh-consumer-onboarding).
+   Otherwise the marketplace is known but the plugin is absent, and step 3's verify edit runs unguarded.
 2. Interactively, `/plugin configure` adjusts `userConfig` toggles at any time; keep the
    `HOOK_TELEMETRY_SINK` wiring and the sink script (the bridge), adapting the sink for any
    observability-contract divergence.

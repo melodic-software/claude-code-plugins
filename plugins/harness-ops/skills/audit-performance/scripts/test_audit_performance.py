@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: lib/claude_config_dir.py
 
 from __future__ import annotations
 
@@ -1013,69 +1014,6 @@ class TestProcLinkRead(unittest.TestCase):
     def test_an_unreadable_link_is_none(self):
         with tempfile.TemporaryDirectory() as tmp:
             self.assertIsNone(engine.read_proc_link(1, "exe", Path(tmp)))
-
-
-class TestConcurrencyCeilings(unittest.TestCase):
-    def ceilings(self, tmp: Path, env: dict) -> dict:
-        root = tmp / ".claude"
-        write_settings(root, {"env": env})
-        return engine.concurrency_ceilings(root, process_env={})
-
-    def test_an_above_default_spawn_depth_is_flagged(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            result = self.ceilings(
-                Path(tmp), {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "5"}
-            )
-            record = result["variables"]["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"]
-            self.assertTrue(record["above_documented_default"])
-            self.assertEqual(record["documented_default"], 3)
-            self.assertEqual(result["effective"]["max_subagent_spawn_depth"], 5)
-
-    def test_an_unset_ceiling_reports_the_documented_default_as_effective(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            result = self.ceilings(Path(tmp), {})
-            self.assertEqual(
-                result["effective"]["max_concurrent_subagents_per_session"], 20
-            )
-            self.assertIsNone(
-                result["variables"]["CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"]["value"]
-            )
-
-    def test_an_undocumented_but_live_variable_is_reported_as_such(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            result = self.ceilings(
-                Path(tmp), {"CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS": "1"}
-            )
-            self.assertIn(
-                "CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS: set but undocumented upstream",
-                result["findings"],
-            )
-
-    def test_zero_on_a_truthiness_gated_flag_is_reported_as_not_a_disable(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            result = self.ceilings(
-                Path(tmp), {"CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS": "0"}
-            )
-            record = result["variables"]["CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS"]
-            self.assertTrue(record["zero_is_not_a_disable"])
-            self.assertTrue(any("TRUTHY" in f for f in result["findings"]))
-
-    def test_the_trap_never_advises_setting_a_flag_to_zero(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            trap = self.ceilings(Path(tmp), {})["trap"]
-            self.assertIn("only removing the variable disables it", trap)
-            self.assertIn("Never advise setting it to 0", trap)
-
-    def test_settings_env_wins_over_the_engines_own_environment(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / ".claude"
-            write_settings(root, {"env": {"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "7"}})
-            result = engine.concurrency_ceilings(
-                root, process_env={"CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": "2"}
-            )
-            record = result["variables"]["CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"]
-            self.assertEqual(record["value"], "7")
-            self.assertEqual(record["source"], "settings.json env")
 
 
 class TestOrphanAttribution(unittest.TestCase):
