@@ -243,7 +243,9 @@ declare -A bumped_candidate
 declare -A shipped_changed
 declare -A manifest_edited
 declare -A consumed_fragment
+declare -A dist_pin_changed
 declare -A added_headings
+marketplace_touched=""
 touched_changelogs=()
 head_commit=HEAD
 if git rev-parse -q --verify 'HEAD^2' >/dev/null 2>&1 && git merge-base --is-ancestor 'HEAD^1' "$base" 2>/dev/null; then
@@ -288,6 +290,9 @@ for path in ${diff_paths[@]+"${diff_paths[@]}"}; do
         rest="${path#.changes/}"
         consumed_fragment["${rest%%/*}"]=1
       fi
+      ;;
+    .claude-plugin/marketplace.json)
+      marketplace_touched=1
       ;;
     docs/conventions/*/CHANGELOG.md | docs/contracts/*/CHANGELOG.md)
       rest="${path#docs/*/}"
@@ -363,6 +368,35 @@ fragment_release=0
 release_pr=""
 if changelog_fragments::is_release_pr; then
   release_pr=1
+fi
+
+if [[ -n "$release_pr" && -n "$marketplace_touched" ]] && head_has ".claude-plugin/marketplace.json"; then
+  _mp_dist_shas() {
+    local ref="$1" body=""
+    rev_show "$ref" ".claude-plugin/marketplace.json" body
+    printf '%s\n' "$body" | jq -r '.plugins[]? | select((.source | type) == "object" and .source.source == "git-subdir" and .source.ref == "dist" and ((.source.sha // "") | test("^[0-9a-f]{40}$"))) | [.name, .source.sha] | @tsv'
+  }
+  declare -A base_dist_sha=()
+  if git cat-file -e "$merge_base:.claude-plugin/marketplace.json" 2>/dev/null; then
+    if ! base_dist_rows="$(_mp_dist_shas "$merge_base")"; then
+      echo "check-changelog-parity: failed to parse .claude-plugin/marketplace.json at $merge_base; refusing to pass without checking." >&2
+      exit 2
+    fi
+    while IFS=$'\t' read -r _mp_name _mp_sha; do
+      _mp_sha="${_mp_sha%$'\r'}"
+      [[ -n "${_mp_name:-}" ]] && base_dist_sha["$_mp_name"]="$_mp_sha"
+    done <<<"$base_dist_rows"
+  fi
+  if ! head_dist_rows="$(_mp_dist_shas "$head_commit")"; then
+    echo "check-changelog-parity: failed to parse .claude-plugin/marketplace.json at $head_commit; refusing to pass without checking." >&2
+    exit 2
+  fi
+  while IFS=$'\t' read -r _mp_name _mp_sha; do
+    _mp_sha="${_mp_sha%$'\r'}"
+    if [[ -n "${_mp_name:-}" && "${base_dist_sha[$_mp_name]:-}" != "$_mp_sha" ]]; then
+      dist_pin_changed["$_mp_name"]=1
+    fi
+  done <<<"$head_dist_rows"
 fi
 
 declare -A rename_source=()
@@ -485,7 +519,7 @@ for manifest in ${manifests[@]+"${manifests[@]}"}; do
     continue
   fi
 
-  if [[ -z "${shipped_changed[$name]:-}" && -z "${manifest_edited[$name]:-}" && -z "${consumed_fragment[$name]:-}" && -z "${no_op_bump["$name@$head_version"]:-}" ]]; then
+  if [[ -z "${shipped_changed[$name]:-}" && -z "${manifest_edited[$name]:-}" && -z "${consumed_fragment[$name]:-}" && -z "${dist_pin_changed[$name]:-}" && -z "${no_op_bump["$name@$head_version"]:-}" ]]; then
     echo "BUMP WITHOUT CHANGE: $name went $base_version -> $head_version but this change set touches nothing under plugins/$name/ besides plugin.json and CHANGELOG.md; ship the change with the bump, or name '$name@$head_version' in $NO_OP_BUMPS if the re-release is deliberate." >&2
     empty_bump=$((empty_bump + 1))
   fi
