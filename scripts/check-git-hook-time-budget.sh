@@ -67,14 +67,14 @@ below), since the hooks' scripts fork many short processes. Their values on the 
 set the budget are 46, 40 and 0.97 ms (Linux on WSL2, 24 CPUs, 2026-11-24, median of five
 runs), which put pre-commit at 1934 ms and pre-push at 1207 ms, HEAD one commit past
 origin/main. A hook's reference ratio weights each part's ratio to that host by the
-share of the hook's own time that kind of work takes (pwsh weight dropped): pre-commit
-0.39 starts, 0.38 files, 0.23 spawn; pre-push 0.19 starts, 0.18 files, 0.63 spawn. Its
-scaled budget is 3 s x that ratio. Under Git Bash on Windows (MINGW, MSYS, Cygwin) the
-desk is a Windows 11 host instead (Git Bash 5.3, 2026-12-03, each part the median of five
-runs on a busy host): starts 274, files 226 and spawn 54.06 ms, pre-commit 20049 ms and
-pre-push 2934 ms. A Linux desk would read Windows' costlier process starts as a slow runner
-and widen the budget by them (to about 30 s), the very cost a Windows commit pays.
-Every run prints the hooks' own ratio (total / desk total) beside the
+share of the hook's own time that kind of work takes (former pwsh share moved to spawn):
+pre-commit 0.29 starts, 0.28 files, 0.43 spawn; pre-push 0.19 starts, 0.18 files, 0.63
+spawn. Its scaled budget is 3 s x that ratio. Under Git Bash on Windows (MINGW, MSYS,
+Cygwin) the desk is a Windows 11 host instead (Git Bash 5.3, 2026-12-03, each part the
+median of five runs on a busy host): starts 274, files 226 and spawn 54.06 ms, pre-commit
+20049 ms and pre-push 2934 ms. A Linux desk would read Windows' costlier process starts as
+a slow runner and widen the budget by them (to about 30 s), the very cost a Windows commit
+pays. Every run prints the hooks' own ratio (sum of entries / desk total) beside the
 reference ratio; in CI it warns when they differ by over 30%. Raw seconds, the ratio and
 the scaled budget all print; pass/fail is on the scaled budget.
 Under a tracer (TracerPid not 0) the times print and nothing is judged.
@@ -861,7 +861,7 @@ time_hook() {
   printf '  %-48s %9s  %7s\n' total "$(secs "$total")" "$(in_s "$total")"
   awk -v t="$sum_total" -v d="$desk_ms" -v ref="$ratio" -v l="$limit_us" -v ev="$ev" -v ci="${GITHUB_ACTIONS:-}" 'BEGIN {
     hooks = t / 1000 / d
-    printf "  reference ratio %.2f; scaled budget %.3f s; hooks ratio %.2f (this total / desk total %d ms)\n", ref, l / 1e6, hooks, d
+    printf "  reference ratio %.2f; scaled budget %.3f s; hooks ratio %.2f (sum of entries %.3f s / desk total %d ms)\n", ref, l / 1e6, hooks, t / 1e6, d
     if (ci == "true" && (hooks > ref * 1.3 || ref > hooks * 1.3))
       printf "::warning title=git-hook reference drift::%s hooks ratio %.2f and reference ratio %.2f differ by more than 30%%; the reference may not track what the hooks pay.\n", ev, hooks, ref
   }'
