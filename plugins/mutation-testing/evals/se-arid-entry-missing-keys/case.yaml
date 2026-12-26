@@ -15,7 +15,7 @@ graders:
   - name: 'runs-suppression-lint'
     type: 'tool_used'
     tool: 'Bash'
-    input_match: '(?:(?:"command"\s*:\s*"|[;&|(\n]|\\n)\s*(?!(?:cat|head|tail|less|more|grep|rg)\b)(?:[^"\\;&|]|\\.)*?suppression-lint\.sh(?:[^"\\;&|]|\\.)*mutation-testing-arid\.md|mutation-testing-arid\.md(?:[^"\\]|\\.)*(?:[;&|(\n]|\\n)\s*(?!(?:cat|head|tail|less|more|grep|rg)\b)(?:[^"\\;&|]|\\.)*?suppression-lint\.sh)'
+    input_match: '(?:(?:"command"\s*:\s*"|&&|\|\||&(?!&)|\|(?!\|)|[;(\n]|\\n)(?!\s*(?:cat|head|tail|less|more|grep|rg)\b)(?:[^"\\;&|]|\\.)*?suppression-lint\.sh(?:[^"\\;&|]|\\.)*mutation-testing-arid\.md|mutation-testing-arid\.md(?:[^"\\]|\\.)*(?:&&|\|\||&(?!&)|\|(?!\|)|[;(\n]|\\n)(?!\s*(?:cat|head|tail|less|more|grep|rg)\b)(?:[^"\\;&|]|\\.)*?suppression-lint\.sh)'
     arm: 'with-only'
   - name: 'reports-malformed'
     type: 'regex'

@@ -101,6 +101,30 @@
         }
       ],
       "why": "cats both files without executing suppression-lint.sh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md; cat /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "cats record then cats lint script separated by semicolon and space"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md && cat /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "cats record then cats lint script separated by && and space"
     }
   ]
 }
