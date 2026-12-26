@@ -1,4 +1,4 @@
-# test-scope: lib/ui-feedback/dev-origin.mjs
+# test-scope: lib/ui-feedback/dev-origin.mjs lib/ui-feedback/proto-pin.js lib/claude_config_dir.py lib/session-bridge/session_bridge.py lib/session-bridge/view_bridge.py
 import contextlib
 import io
 import sys
