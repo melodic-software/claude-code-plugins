@@ -441,7 +441,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/guardrails",
         "ref": "dist",
-        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
+        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
       },
       "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
       "author": {
@@ -461,7 +461,7 @@
         "pull-request",
         "hook"
       ],
-      "version": "10.5.1",
+      "version": "10.5.2",
       "category": "security",
       "tags": [
         "guard",
@@ -663,7 +663,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/prototype",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
       },
       "description": "Builds throwaway code to answer a design question before committing to architecture: a logic facet (an interactive terminal app over a portable state model), a UI facet (radically different visual variants on one route), and a user-invoked generator facet (a throwaway tool the person tunes, whose saved output goes into the project).",
       "author": {
@@ -680,7 +680,7 @@
         "state-machine",
         "skill"
       ],
-      "version": "1.6.2",
+      "version": "1.6.3",
       "category": "design",
       "tags": [
         "prototype",
@@ -1188,7 +1188,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/playgrounds",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
       },
       "description": "One-step access to Anthropic's first-party playground plugin: declares the cross-marketplace dependency, routes playground-shaped requests to the upstream skill when it is installed, emits the install commands when it is not, and carries cloud-session delivery guidance and consumer cautions. Generates nothing itself.",
       "author": {
@@ -1204,7 +1204,7 @@
         "prompt-round-trip",
         "skill"
       ],
-      "version": "0.4.4",
+      "version": "0.4.5",
       "category": "presentation",
       "tags": [
         "playground",
@@ -1421,7 +1421,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/session-flow",
         "ref": "dist",
-        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
+        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
       },
       "description": "Session lifecycle: workflow (next stage), handoff (save-point, resume prompt), continue-in-background, keep-going (resume after a stall), find-handoff, clean-stop, retro and running-retro, audit-sessions, audit-friction, orient (where the session stands), orchestrate, reanchor (verify assumptions), reconcile (retire finished work), recommend-skills, tidy-work (.work tiers), step-away (run unattended, report on return), go-with-recommendations (accept after an evidence check), check, setup.",
       "author": {
@@ -1455,7 +1455,7 @@
         "skill",
         "retro"
       ],
-      "version": "11.16.4",
+      "version": "11.16.5",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -1527,7 +1527,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/visualization",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
       },
       "description": "Visualization skills. visualize picks the form (mermaid diagram, markdown table, SVG/CSS chart, ASCII/Unicode art, or a rendered page) and the medium (terminal, local HTML file, or published Artifact) for what is in the conversation, asking only when the target is ambiguous. present builds a slide deck from the account's claude.ai Slides Artifact type behind a publish gate, with a markdown outline as the record. Chart craft and artifact design route to those capabilities when installed.",
       "author": {
@@ -1547,7 +1547,7 @@
         "deck",
         "skill"
       ],
-      "version": "2.9.6",
+      "version": "2.9.7",
       "category": "presentation",
       "tags": [
         "visualize",
@@ -1651,7 +1651,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/harness-ops",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
       },
       "description": "Claude Code operations: audit-skill-visibility (skills the listing budget hides), inventory (every invocable surface), audit-install-state, audit-performance (slowness), audit-mod-posture (mods and the guard), observability (OTEL and transcript reports), known-issues, changelog, behavior-probes, prerequisites, check, machine-profile, plugins (update the fleet), lanes (background loop sessions), setup.",
       "author": {
@@ -1677,7 +1677,7 @@
         "diagnostics",
         "skill"
       ],
-      "version": "16.0.2",
+      "version": "16.0.3",
       "category": "claude-code",
       "tags": [
         "claude-code",

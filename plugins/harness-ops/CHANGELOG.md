@@ -3,6 +3,13 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.0.3] - 2026-12-26
+
+### Fixed
+
+- Update `audit_performance.py` concurrent-subagent default from 20 to the v2.1.349 memory-based defaults (64, or 32 with 4 GB RAM or less).
+- Scope the `observability` compare `events short` explanation and `anthropics/claude-code#98193` reference to pre-2.1.349 sessions.
+
 ## [16.0.2] - 2026-12-26
 
 ### Changed

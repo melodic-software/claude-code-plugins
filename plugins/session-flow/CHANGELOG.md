@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.5] - 2026-12-26
+
+### Fixed
+
+- Update `away_launch.py` and `step-away` documentation so the sandbox network prompt warning reflects Claude Code v2.1.349 behavior (command fails at once and a card asks after the turn; older versions waited mid-command).
+
 ## [11.16.4] - 2026-12-26
 
 ### Changed

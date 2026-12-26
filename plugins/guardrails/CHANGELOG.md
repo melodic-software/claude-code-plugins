@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.2] - 2026-12-26
+
+### Changed
+
+- Update `block-foreground-wait` documentation to reflect that from Claude Code v2.1.349 long foreground `sleep` commands run and move to the background at their timeout or on a message instead of being blocked natively.
+
 ## [10.5.1] - 2026-12-26
 
 ### Changed

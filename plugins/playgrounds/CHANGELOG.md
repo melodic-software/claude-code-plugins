@@ -3,6 +3,12 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.5] - 2026-12-26
+
+### Changed
+
+- Update the `playgrounds` README boundary note for `/design-sync` after standalone `claude.ai/design` closed in Claude Code v2.1.349 and upstream documented Design System artifact sync.
+
 ## [0.4.4] - 2026-12-26
 
 ### Changed

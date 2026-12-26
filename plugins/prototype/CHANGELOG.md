@@ -3,6 +3,12 @@
 All notable changes to the `prototype` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.6.3] - 2026-12-26
+
+### Changed
+
+- Retire `ClaudeDesign` routing in `explore-directions` after standalone `claude.ai/design` closed in Claude Code v2.1.349.
+
 ## [1.6.2] - 2026-12-26
 
 ### Changed
