@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.12.4] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `shared/tests/test_answer_rules.py`, `surface/surface-ui-c-listen.test.sh`, `surface/surface-ui-c.test.sh`.
+
 ## [8.12.3] - 2026-12-26
 
 ### Changed
