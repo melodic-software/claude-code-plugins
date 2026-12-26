@@ -289,7 +289,7 @@ A PR that references an issue without closing it carries `Refs: #N` (or `Relates
 
 Before creating the PR, run two independent checks against the body file `$BODY_FILE`: the closing-keyword and negated-closer check (§2.4.2.1) and the required-section check (§2.4.2.2, generic: it reads `pr_body_required_sections`, never a hardcoded section list). Both must pass. When the repository ships `scripts/check-pr-contract-local.sh`, also run it against `$BODY_FILE` to check the repository's full local PR contract (title, linkage, required sections, and changed-files list coverage) before calling `gh pr create`.
 
-A PR create or edit command issued **outside** this skill should run the optional [`melodic-software/gh-preflight`](https://github.com/melodic-software/gh-preflight) `gh` extension (`gh preflight pr` / `gh preflight pr create`, when installed) or the repository's `scripts/check-pr-contract-local.sh` (where shipped) before opening the PR; CI's PR-body contract check remains the authoritative enforcement backstop.
+A PR create or edit command issued **outside** this skill should run the repository's local PR-contract preflight command where shipped (for example `scripts/check-pr-contract-local.sh` or an installed PR-preflight `gh` extension) before opening the PR; CI's PR-body contract check remains the authoritative enforcement backstop.
 
 #### 2.4.2.1 Verify closing-keyword line
 
