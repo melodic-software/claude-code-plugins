@@ -97,7 +97,6 @@ hook::launcher_scan() {
     runuser) short=ugGsw long=" --user --group --supp-group --shell --whitelist-environment " ;;
     time) short=of long=" --format --output " ;;
     watch) short=nqs long=" --interval --equexit --shotsdir " ;;
-    xargs) short=adEILnPs long=" --arg-file --delimiter --max-args --max-procs --max-chars " ;;
     caffeinate) short=tw ;;
     *) ;;
   esac
@@ -260,6 +259,36 @@ hook::git_resolve_index() {
         ((i < n)) && [[ "${w[i]}" =~ ^[0-9]+([.][0-9]+)?(s|m|h|d)?$ ]] && ((i++))
         continue
         ;;
+      xargs | gxargs)
+        ((i++))
+        while ((i < n)) && [[ "${w[i]}" == -* ]]; do
+          case "${w[i]}" in
+            --)
+              ((i++))
+              break
+              ;;
+            --arg-file | --delimiter | --max-args | --max-procs | --max-chars | --process-slot-var) ((i += 2)) ;;
+            --*) ((i++)) ;;
+            -*)
+              local _xa="${w[i]:1}" _xk _xc _xtake=0
+              for ((_xk = 0; _xk < ${#_xa}; _xk++)); do
+                _xc="${_xa:_xk:1}"
+                case "$_xc" in
+                  a | d | E | I | L | n | P | s | J | R | S)
+                    ((_xk == ${#_xa} - 1)) && _xtake=1
+                    break
+                    ;;
+                  i | e | l) break ;;
+                  *) ;;
+                esac
+              done
+              ((i += 1 + _xtake))
+              ;;
+            *) ((i++)) ;;
+          esac
+        done
+        continue
+        ;;
       command | exec | builtin | eval | !)
         ((i++))
         while ((i < n)) && [[ "${w[i]}" == -* && "${w[i]}" != "--" ]]; do
@@ -277,7 +306,7 @@ hook::git_resolve_index() {
         continue
         ;;
       stdbuf | setsid | doas | ionice | taskset | chrt | chroot | flock | unshare | nsenter | setpriv | \
-        prlimit | numactl | systemd-run | su | sg | runuser | time | watch | xargs | busybox | caffeinate)
+        prlimit | numactl | systemd-run | su | sg | runuser | time | watch | busybox | caffeinate)
         hook::launcher_scan "${tok##*/}" "${w[@]:i+1}"
         if ((HOOK_LAUNCHER_HAS_TEXT)); then
           HOOK_GIT_RESOLVED_TEXT_KIND=shell
@@ -287,7 +316,11 @@ hook::git_resolve_index() {
         ((i += 1 + HOOK_LAUNCHER_SKIP))
         continue
         ;;
-      if | then | elif | else | while | until | for | do | case | select | coproc | '{' | '}')
+      repeat)
+        ((i += 2))
+        continue
+        ;;
+      if | then | elif | else | while | until | for | do | case | select | coproc | noglob | nocorrect | - | '{' | '}')
         ((i++))
         continue
         ;;
@@ -409,6 +442,20 @@ hook::git_alias_expansion() {
   return 1
 }
 
+hook::git_program_is_another() {
+  local v
+  [[ -z "${HOOK_BPS_SPAN:-}" && -z "${__hu_bspan:-}" ]] || return 1
+  if [[ -n "${__hu_bcmd:-}" && "$__hu_bcmd" != "${COMMAND-}" ]]; then
+    [[ -n "${HOOK_BPS_ZSH_AS:-}" && "${COMMAND-}" == "${HOOK_BPS_ZSH_FOR:-}" && "$__hu_bcmd" == "$HOOK_BPS_ZSH_AS" ]] || return 1
+  fi
+  declare -F hook::bash_binding >/dev/null && hook::bash_binding "$1" "${COMMAND-}" || return 1
+  # shellcheck disable=SC2154 # false-positive: set by hook::bash_binding
+  ((${#HOOK_BIND_VALUES[@]} > 0)) || return 1
+  for v in "${HOOK_BIND_VALUES[@]}"; do
+    if [[ ! "$v" =~ ^[A-Za-z0-9._/+-]+$ ]] || hook::git_is_bin "$v"; then return 1; fi
+  done
+}
+
 # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::git_invocation() {
   HOOK_GITINV_GI=-1
@@ -433,6 +480,11 @@ hook::git_invocation() {
   HOOK_GITINV_SUB_IDX=$HOOK_GIT_SUB_IDX
   HOOK_GITINV_CONFIG_VALUES=(${HOOK_GIT_CONFIG_VALUES[@]+"${HOOK_GIT_CONFIG_VALUES[@]}"})
   HOOK_GITINV_CONFIG_KINDS=(${HOOK_GIT_CONFIG_VALUE_KINDS[@]+"${HOOK_GIT_CONFIG_VALUE_KINDS[@]}"})
+
+  if ((HOOK_GITINV_OPAQUE && ${#HOOK_GITINV_CONFIG_VALUES[@]})) && ! hook::git_subcommand_ignores_alias "$HOOK_GITINV_SUB" &&
+    hook::git_program_is_another "${HOOK_GITINV_WORDS[HOOK_GITINV_GI]}"; then
+    return 1
+  fi
 
   hook::git_alias_expansion "$HOOK_GITINV_SUB"
   case $? in

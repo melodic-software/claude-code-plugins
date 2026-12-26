@@ -403,8 +403,8 @@ rdt_su_operand() {
 
 # shellcheck disable=SC2034 # false-positive: local frame variables read by rdt_segment, rdt_sink_check, and rdt_ix_heredocs
 rdt_parse() {
-  local rdt_feed_in="$rdt_seg_feed" rdt_prev="" rdt_flat=1 b=$'\\' t="$1" rdt_hd_n=0
-  local rdt_dec_prev="${rdt_dec_feed:-0}" rdt_sink=0 rdt_text_prev="${rdt_text_feed:-}"
+  local rdt_feed_in="$rdt_seg_feed" rdt_prev="" rdt_raw_prev="" rdt_flat=1 b=$'\\' t="$1" rdt_hd_n=0
+  local rdt_dec_prev="${rdt_dec_feed:-0}" rdt_raw_dec_prev="${rdt_dec_feed:-0}" rdt_sink=0 rdt_text_prev="${rdt_text_feed:-}" rdt_raw_text_prev="${rdt_text_feed:-}"
   local rdt_sink_lit=0 rdt_dec_wait=0
   [[ "$rdt_text_prev" == h* ]] && rdt_text_prev=""
   local rdt_bq=$'(^|[;&|(\n])[[:space:]]*((then|do|else|elif|if|while|until|!|\\{)[[:space:]]+)*`'

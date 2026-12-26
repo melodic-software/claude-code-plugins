@@ -1,6 +1,6 @@
 # Changelog: docs-hygiene plugin
 
-## [6.0.7] - 2026-12-25
+## [6.0.7] - 2026-12-26
 
 ### Changed
 

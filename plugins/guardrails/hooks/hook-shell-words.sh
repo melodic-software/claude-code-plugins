@@ -109,7 +109,8 @@ hook::env_s_split() {
 # shellcheck disable=SC2034 # false-positive: read by the guard that sources this file
 hook::shell_c_operand() {
   local -a w=("$@")
-  local n=${#w[@]} i=0 b t pre has_c=0 has_s=0
+  local n=${#w[@]} i=0 b t t2 pre has_c=0 has_s=0 mode=""
+  HOOK_SHELL_C_ZSH=""
   HOOK_SHELL_READS_STDIN=0
   while ((i < n)) && [[ "${w[i]}" == *=* && "${w[i]}" != -* ]]; do ((i++)); done
   ((i < n)) || return 1
@@ -128,7 +129,8 @@ hook::shell_c_operand() {
     *) ;;
   esac
   case "$b" in
-    bash | sh | zsh | dash | ksh | mksh) ;;
+    zsh) mode=zsh ;;
+    bash | sh | dash | ksh | mksh) ;;
     *) return 1 ;;
   esac
   ((i++))
@@ -139,7 +141,11 @@ hook::shell_c_operand() {
         ((i++))
         break
         ;;
-      -o | +o | --rcfile | --init-file) ((i += 2)) ;;
+      -o | +o | --rcfile | --init-file)
+        t2="${w[i + 1]-}"
+        [[ -z "$mode" || "$t" != -o || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
+        ((i += 2))
+        ;;
       -O | +O)
         if [[ "$b" == bash || "$b" == sh ]]; then ((i += 2)); else ((i++)); fi
         ;;
@@ -149,11 +155,17 @@ hook::shell_c_operand() {
             pre="${t%%o*}"
             [[ "$pre" == *c* ]] && has_c=1
             [[ "$pre" == *s* ]] && has_s=1
+            t2="${t#*o}"
+            [[ -z "$mode" || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
+            [[ -z "$mode" || "$pre" != *y* ]] || mode=zsh-split
           else
             [[ "$t" == *c* ]] && has_c=1
             [[ "$t" == *s* ]] && has_s=1
+            [[ -z "$mode" || "$t" != *y* ]] || mode=zsh-split
             if { [[ "$t" == *o* ]] || { [[ "$b" == bash || "$b" == sh ]] && [[ "$t" == *O* ]]; }; } &&
               ((i + 1 < n)) && ! [[ "${w[i + 1]}" =~ ^-[A-Za-z]*c[A-Za-z]*$ ]]; then
+              t2="${w[i + 1]-}"
+              [[ -z "$mode" || "$t" != *o* || ! "${t2,,}" =~ ^sh_?word_?split$ ]] || mode=zsh-split
               ((i++))
             fi
           fi
@@ -182,6 +194,8 @@ hook::shell_c_operand() {
   fi
   ((i < n)) || return 1
   HOOK_SHELL_C_OPERAND="${w[i]}"
+  # shellcheck disable=SC2034 # false-positive: read by hook-bash-parse.sh
+  HOOK_SHELL_C_ZSH=$mode
   return 0
 }
 

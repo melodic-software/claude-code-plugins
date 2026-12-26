@@ -201,6 +201,7 @@ hash jq 2>/dev/null
 
 if ((RUN_GUARDS_SEEDED)) && [[ -n "${HOOK_BPS_SEED_KEY+x}" && -n "${HOOK_BPS_SEED_VAL+x}" ]]; then
   HOOK_BPS_MEMO_KEY+=("$HOOK_BPS_SEED_KEY")
+  HOOK_BPS_MEMO_MODE+=("")
   HOOK_BPS_MEMO_VAL+=("$HOOK_BPS_SEED_VAL")
 fi
 unset HOOK_BPS_SEED_KEY HOOK_BPS_SEED_VAL
@@ -518,6 +519,7 @@ RUN_GUARDS_BPS_HAVE=0
 RUN_GUARDS_BPS_KEY=""
 RUN_GUARDS_BPS_DEPTH=0
 RUN_GUARDS_BPS_ARGC=()
+RUN_GUARDS_BPS_EXTRA=()
 RUN_GUARDS_BPS_REDC=()
 RUN_GUARDS_BPS_WORDS=()
 RUN_GUARDS_BPS_WQ=()
@@ -539,6 +541,7 @@ run_guards::bps_plain_words() {
   __rg_pw=()
   __rg_pw_q=()
   [[ -n "$__rg_s" && "$__rg_s" != *$__rg_nonprint* ]] || return 1
+  [[ -z "${HOOK_BPS_WORDS_RE-}" || ! "$__rg_s" =~ $HOOK_BPS_WORDS_RE ]] || return 1
   [[ "$__rg_s" =~ $__rg_re_ws ]] && __rg_s="${__rg_s:${#BASH_REMATCH[0]}}"
   while [[ -n "$__rg_s" ]]; do
     case "$__rg_s" in
@@ -564,6 +567,7 @@ run_guards::bps_plain_words() {
 }
 
 run_guards::bps_clear_seg() {
+  HOOK_SEG_EXTRA=0
   HOOK_SEG_WORD_QUOTED=()
   HOOK_SEG_WORD_EXPANDS=()
   HOOK_SEG_WORD_BARE_EXP=()
@@ -591,6 +595,7 @@ hook::bash_parse_segments() {
     if ((! __rg_depth)); then
       RUN_GUARDS_BPS_KEY=$1
       RUN_GUARDS_BPS_ARGC=("${#__rg_pw[@]}")
+      RUN_GUARDS_BPS_EXTRA=(0)
       RUN_GUARDS_BPS_REDC=(0)
       RUN_GUARDS_BPS_WORDS=("${__rg_pw[@]}")
       RUN_GUARDS_BPS_WQ=("${__rg_pw_q[@]}")
@@ -615,13 +620,14 @@ hook::bash_parse_segments() {
     return
   fi
   local __rg_bps_cb="$2"
-  local -a __rg_bps_argc=() __rg_bps_redc=() __rg_bps_words=() __rg_bps_wq=() __rg_bps_we=() __rg_bps_wb=()
+  local -a __rg_bps_argc=() __rg_bps_extra=() __rg_bps_redc=() __rg_bps_words=() __rg_bps_wq=() __rg_bps_we=() __rg_bps_wb=()
   local -a __rg_bps_rop=() __rg_bps_rfd=() __rg_bps_rtgt=() __rg_bps_rq=() __rg_bps_ropq=()
   RUN_GUARDS_BPS_DEPTH=1
   hook::bash_parse_segments_uncached "$1" run_guards::bps_record
   RUN_GUARDS_BPS_DEPTH=0
   RUN_GUARDS_BPS_KEY=$1
   RUN_GUARDS_BPS_ARGC=(${__rg_bps_argc[@]+"${__rg_bps_argc[@]}"})
+  RUN_GUARDS_BPS_EXTRA=(${__rg_bps_extra[@]+"${__rg_bps_extra[@]}"})
   RUN_GUARDS_BPS_REDC=(${__rg_bps_redc[@]+"${__rg_bps_redc[@]}"})
   RUN_GUARDS_BPS_WORDS=(${__rg_bps_words[@]+"${__rg_bps_words[@]}"})
   RUN_GUARDS_BPS_WQ=(${__rg_bps_wq[@]+"${__rg_bps_wq[@]}"})
@@ -638,6 +644,7 @@ hook::bash_parse_segments() {
 
 run_guards::bps_record() {
   __rg_bps_argc+=("$#")
+  __rg_bps_extra+=("${HOOK_SEG_EXTRA:-0}")
   __rg_bps_redc+=("${#HOOK_SEG_REDIR_OP[@]}")
   __rg_bps_words+=("$@")
   __rg_bps_wq+=(${HOOK_SEG_WORD_QUOTED[@]+"${HOOK_SEG_WORD_QUOTED[@]}"})
@@ -659,6 +666,7 @@ run_guards::bps_replay() {
   for ((__rg_k = 0; __rg_k < ${#RUN_GUARDS_BPS_ARGC[@]}; __rg_k++)); do
     __rg_a=${RUN_GUARDS_BPS_ARGC[__rg_k]}
     __rg_c=${RUN_GUARDS_BPS_REDC[__rg_k]}
+    HOOK_SEG_EXTRA=${RUN_GUARDS_BPS_EXTRA[__rg_k]:-0}
     __rg_argv=(${RUN_GUARDS_BPS_WORDS[@]+"${RUN_GUARDS_BPS_WORDS[@]:__rg_w:__rg_a}"})
     HOOK_SEG_WORD_QUOTED=(${RUN_GUARDS_BPS_WQ[@]+"${RUN_GUARDS_BPS_WQ[@]:__rg_w:__rg_a}"})
     HOOK_SEG_WORD_EXPANDS=(${RUN_GUARDS_BPS_WE[@]+"${RUN_GUARDS_BPS_WE[@]:__rg_w:__rg_a}"})

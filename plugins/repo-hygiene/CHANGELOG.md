@@ -3,13 +3,15 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [2.0.18] - 2026-12-25
+## [2.0.18] - 2026-12-26
 
 ### Fixed
 
 - The shared shell reader reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
 
 - The clean skill's destructive-command guard reads the script in `bash -euo pipefail -c '…'`; it took `pipefail` for the script before. (#24072)
+
+- The shared command reader judges zsh syntax by the words zsh makes of it, and shows the guards the words of a split variable, an array, `$@` or `eval`.
 
 ## [2.0.17] - 2026-12-25
 

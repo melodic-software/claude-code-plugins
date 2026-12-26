@@ -3,7 +3,7 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [10.5.0] - 2026-12-25
+## [10.5.0] - 2026-12-26
 
 ### Changed
 
@@ -61,6 +61,11 @@ All notable changes to the `guardrails` plugin are documented here. Format follo
 - `block-dangerous-git` now refuses a guarded git command behind more launchers (`stdbuf`, `setsid`, `flock`, `xargs` and others), in a `bash -c` that a launcher runs, and in the text of `eval`, `trap`, a here-doc or here-string fed to a shell, or a shell alias the same command defines and uses. `bash -euo pipefail -c '…'` is read too. The other git guards step over the same launchers in front of `git`. (#24072)
 
 - `block-root-delete-target` allows `git -C <repository> worktree remove --force <worktree>` for a linked worktree under a temp root, also when the command sets the repository or the worktree in a variable. (#23897)
+
+- Commands in zsh syntax are judged by the words zsh makes of them, not refused for their form. Split variables (`${=x}`), parameter flags, glob qualifiers and groups, `print`, here-documents beside zsh words, and decimal arithmetic no longer stop a command ([#23871](https://github.com/melodic-software/claude-code-plugins/issues/23871), [#23875](https://github.com/melodic-software/claude-code-plugins/issues/23875)).
+- Every guard now sees the words of a split variable, an array, `$@`, a function's arguments, a loop item and the text of `eval` (standalone text without carrying outer variable bindings into single-quoted `eval`), `trap` or an alias, in bash and in zsh. `x='push --force'; git $x` is refused in bash, and `git ${=x}` in zsh.
+- `xargs git push --force`, `noglob git …`, `repeat 3 git …` and `=git …` are judged as the git command they run.
+- `$t --config …` is no longer read as git when the command sets `t` to another program ([#24037](https://github.com/melodic-software/claude-code-plugins/issues/24037)).
 
 ## [10.4.1] - 2026-12-25
 

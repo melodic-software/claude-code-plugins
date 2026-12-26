@@ -9,6 +9,7 @@ _RDT_DIR="${BASH_SOURCE[0]%/*}"
 [[ -n "${_RDT_STATE_LOADED:-}" ]] || source "$_RDT_DIR/block-root-delete-target-state.sh" || exit 70
 
 rdt_segment() {
+  local rdt_is_extra=${HOOK_SEG_EXTRA:-0}
   local -a rdt_sw=() rdt_sq=()
   local rdt_si rdt_sx rdt_sqv
   for ((rdt_si = 1; rdt_si <= $#; rdt_si++)); do
@@ -30,8 +31,18 @@ rdt_segment() {
   done
   HOOK_SEG_WORD_QUOTED=(${rdt_sq[@]+"${rdt_sq[@]}"})
   set -- ${rdt_sw[@]+"${rdt_sw[@]}"}
-  local rdt_seg_feed="$rdt_feed_in" j rdt_hd_at="$rdt_hd_n" rdt_dec_feed="$rdt_dec_prev" rdt_dec_out=0
-  local rdt_text_feed="$rdt_text_prev" rdt_text_out="" rdt_head_i=1 rdt_head
+  local rdt_in_prev="$rdt_prev" rdt_in_dec="$rdt_dec_prev" rdt_in_text="$rdt_text_prev"
+  if ((rdt_is_extra)); then
+    rdt_in_prev="$rdt_raw_prev"
+    rdt_in_dec="$rdt_raw_dec_prev"
+    rdt_in_text="$rdt_raw_text_prev"
+  else
+    rdt_raw_prev="$rdt_prev"
+    rdt_raw_dec_prev="$rdt_dec_prev"
+    rdt_raw_text_prev="$rdt_text_prev"
+  fi
+  local rdt_seg_feed="$rdt_feed_in" j rdt_hd_at="$rdt_hd_n" rdt_dec_feed="$rdt_in_dec" rdt_dec_out=0
+  local rdt_text_feed="$rdt_in_text" rdt_text_out="" rdt_head_i=1 rdt_head
   while ((rdt_head_i <= $#)) && [[ "${!rdt_head_i}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do
     rdt_head_i=$((rdt_head_i + 1))
   done
@@ -42,9 +53,9 @@ rdt_segment() {
   rdt_head_i=$((rdt_head_i - 1))
   if ((rdt_flat == 0)); then
     rdt_seg_feed=open
-  elif [[ -n "$rdt_prev" ]]; then
-    rdt_seg_feed="$rdt_prev"
-    [[ "$rdt_feed_in" == none || "$rdt_feed_in" == "$rdt_prev" ]] || rdt_seg_feed=open
+  elif [[ -n "$rdt_in_prev" ]]; then
+    rdt_seg_feed="$rdt_in_prev"
+    [[ "$rdt_feed_in" == none || "$rdt_feed_in" == "$rdt_in_prev" ]] || rdt_seg_feed=open
   fi
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     [[ "${HOOK_SEG_REDIR_OP[j]}" == '<<' || "${HOOK_SEG_REDIR_OP[j]}" == '<<-' ]] && rdt_hd_n=$((rdt_hd_n + 1))
@@ -55,14 +66,21 @@ rdt_segment() {
       rdt_text_feed=""
     fi
   done
+  local rdt_saved_prev="$rdt_prev"
   rdt_dec_class "$@"
   ((rdt_dec_out && rdt_sink)) && rdt_block "decoder-sink"
   ((rdt_sink_lit)) && rdt_dec_grep
   rdt_feed_class "$@"
   rdt_text_class "$@"
   rdt_check_segment "$@"
-  rdt_dec_prev=$rdt_dec_out
-  rdt_text_prev=$rdt_text_out
+  if ((rdt_is_extra)); then
+    [[ -n "$rdt_saved_prev" && "$rdt_prev" != open ]] && rdt_prev="$rdt_saved_prev"
+    ((rdt_dec_out)) && rdt_dec_prev=1
+    [[ -n "$rdt_text_prev" ]] || rdt_text_prev=$rdt_text_out
+  else
+    rdt_dec_prev=$rdt_dec_out
+    rdt_text_prev=$rdt_text_out
+  fi
 }
 
 rdt_dec_grep() {

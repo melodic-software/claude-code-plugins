@@ -5,7 +5,7 @@ All notable changes to the `discipline` plugin are documented here. Format follo
 
 Entries below `0.9.0` were released under the plugin's former name, `re-anchor`.
 
-## [0.34.9] - 2026-12-25
+## [0.34.9] - 2026-12-26
 
 ### Changed
 
