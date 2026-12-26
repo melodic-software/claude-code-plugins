@@ -96,6 +96,12 @@ def _decision_comment(
             return None
         if ctx.permission(login) != "admin":
             return None
+        actor = {
+            "id": json_object(comment.get("user")).get("id"),
+            "author_association": comment.get("author_association"),
+        }
+        if not _gh.is_trusted_writer(actor, login, ctx.permission):
+            return None
         node = _gh._graphql(
             _notices.COMMENT_EDITED, "cost decision", id=str(comment.get("node_id"))
         ).get("node")

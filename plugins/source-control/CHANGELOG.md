@@ -3,6 +3,20 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.0] - 2026-12-26
+
+### Removed
+
+- **Breaking**: Retired the Claude-only PR-linkage `PreToolUse` hooks (`pr-body-linkage-gate.sh`, `pr-linkage-mcp-gate.sh`), their `hooks/pr-linkage-validator.sh` and `hooks/pr-linkage-scope.sh` helpers, and their `userConfig` options (`pr_body_linkage_gate_enabled`, `pr_linkage_mcp_gate_enabled`, `linkage_gate_uses_pattern`). This plugin no longer checks PR bodies created outside `/source-control:pull-request`; supply your own harness-agnostic preflight (such as `gh preflight`, `AGENTS.md`, or `lefthook`) or CI check instead. The repository-level `linkage_gate_uses_pattern` key in `docs/conventions/source-control.yaml` stays valid (used by `guardrails`), and `/source-control:pull-request` retains its skill-side section, negated-closer, and gate-line checks in `scripts/check-body-sections.sh` and `scripts/check-gate-lines.sh`.
+
+### Fixed
+
+- Remove the dead `pr-review-main.yml` artifact/check-run/pending-run reader (`babysit_gh_main_reviews.py` and `babysit_merge_evidence._main_reviews`) while keeping the fail-closed `lane-source-changed` hold and carried `CRITICAL` tracking for lane-source pull requests.
+
+### Security
+
+- `babysit-prs`: require listed human user IDs from the configured trusted-actors list (`trusted_actors_source` / `standards_repository` or `.github/standards/trusted-actors/trusted-actors.json`) in granting checks (`is_human` and Dependabot `counted_requests`) so unlisted outside collaborators with write/admin access are not treated as trusted people, while keeping private organization members (even when reported as `CONTRIBUTOR`), repositories without a list, and blocking checks (`BLOCKER_ASSOCIATIONS`) working as documented ([#23762](https://github.com/melodic-software/claude-code-plugins/issues/23762)).
+
 ## [22.1.0] - 2026-12-26
 
 ### Changed

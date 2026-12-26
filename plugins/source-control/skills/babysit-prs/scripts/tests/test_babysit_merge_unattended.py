@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/scripts/branch-update-method.sh plugins/source-control/scripts/branch-update-method.jq plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/main_review_runs.json plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/require_checks_runs.json plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
+# test-scope: plugins/source-control/scripts/branch-update-method.sh plugins/source-control/scripts/branch-update-method.jq plugins/source-control/skills/babysit-prs/scripts/tests/fixtures/review_evidence/probe_rerun_after_success.json plugins/source-control/lib/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json plugins/source-control/skills/babysit-prs/scripts/babysit_delta.py plugins/source-control/skills/babysit-prs/scripts/babysit_lease.py plugins/source-control/skills/babysit-prs/scripts/guarded_mutation.py plugins/source-control/skills/babysit-prs/scripts/refresh_pr_branch.py
 
 from __future__ import annotations
 
@@ -980,6 +980,11 @@ class Unattended(unittest.TestCase):
             ("entry_hold", self._entry_hold, (policy,)),
             ("_lane_evidence", self._lane_evidence, (merge,)),
             ("trusted_actors", self._trusted_actors, (policy_standards, policy)),
+            (
+                "trusted_human_policy",
+                lambda *_a, **_k: None,
+                (policy_standards, policy),
+            ),
             ("fetch_paginated_api", self._paginated, (merge, gh_transport)),
             ("recheck_opt_in", lambda *_a, **_k: self.opt_in_recheck, (policy,)),
             ("_checkout", _returning(pathlib.Path("/checkout")), (merge,)),
@@ -5772,42 +5777,3 @@ class DependabotMajorEscalation(unittest.TestCase):
                 )
                 self.assertEqual(self.calls, [])
                 self.assertNotIn("majorEscalation", out)
-
-
-class AdoptionHoldLabel(unittest.TestCase):
-    def run_assess(self, authority: str, label: Any) -> mock.Mock:
-        assess = mock.Mock(return_value="policy")
-        with (
-            mock.patch.object(merge.merge_policy, "assess", assess),
-            mock.patch.object(merge, "human_gated_label", label),
-            mock.patch.object(merge, "score_unattended", lambda *a: a[2]),
-        ):
-            merge.assess_unattended(
-                "o/r", 7, self_logins=frozenset(), authority=authority
-            )
-        return assess
-
-    def test_the_lane_passes_the_resolved_label(self) -> None:
-        assess = self.run_assess(policy.PR_MERGE, mock.Mock(return_value="awaiting"))
-        self.assertEqual(assess.call_args.kwargs["human_gated"], "awaiting")
-
-    def test_an_unreadable_label_adopts_nothing(self) -> None:
-        unreadable = mock.Mock(side_effect=postmerge.PostMergeReadError("x"))
-        assess = self.run_assess(policy.PR_MERGE, unreadable)
-        self.assertIsNone(assess.call_args.kwargs["human_gated"])
-
-    def test_the_local_lane_reads_no_label(self) -> None:
-        label = mock.Mock(side_effect=AssertionError)
-        assess = self.run_assess(policy.LOCAL_BABYSIT, label)
-        self.assertIsNone(assess.call_args.kwargs["human_gated"])
-
-    def test_the_policy_proves_unchanged_runs_with_the_post_merge_reader(
-        self,
-    ) -> None:
-        assess = self.run_assess(policy.PR_MERGE, mock.Mock(return_value=None))
-        runs_unchanged = assess.call_args.kwargs["runs_unchanged"]
-        with mock.patch.object(
-            postmerge, "pending_runs_unchanged", return_value=True
-        ) as proof:
-            self.assertTrue(runs_unchanged(mock.sentinel.answer, "main"))
-        proof.assert_called_once_with("o/r", mock.sentinel.answer, "main")

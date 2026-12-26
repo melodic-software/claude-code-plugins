@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh
+# test-scope: plugins/source-control/lib/parse-concern-value.sh .github/scripts/pr-merge/merge-holds.mjs plugins/source-control/lib/hold-path-classes.json
 
 from __future__ import annotations
 
@@ -22,6 +22,7 @@ import babysit_merge_policy as policy
 import babysit_merge_policy_fixtures as fixtures
 import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_shared as policy_shared
+import babysit_merge_policy_standards as policy_standards
 from babysit_merge_policy_fixtures import (
     HUMANS,
     IDENTITY,
@@ -284,6 +285,288 @@ class IsHuman(unittest.TestCase):
                 user(OPERATOR), repo=REPO, agent_identity=IDENTITY, permission=broken
             )
         )
+
+    def _trusted_permission(
+        self, listed: frozenset[int] | None, role: str | None = None
+    ) -> Any:
+        class _Perm:
+            def __call__(self, login: str) -> str | None:
+                return HUMANS(login) if role is None else role
+
+            def trusted_humans(self) -> frozenset[int] | None:
+                return listed
+
+        return _Perm()
+
+    def test_unlisted_outside_collaborator_with_write_or_admin_is_not_human(
+        self,
+    ) -> None:
+        perm = self._trusted_permission(frozenset({101}))
+        self.assertFalse(
+            policy.is_human(
+                {"__typename": "User", "login": "maintainer", "databaseId": 202},
+                repo=REPO,
+                agent_identity=IDENTITY,
+                permission=perm,
+            )
+        )
+        self.assertFalse(
+            policy.is_human(
+                {"__typename": "User", "login": OPERATOR, "id": 303},
+                repo=REPO,
+                agent_identity=IDENTITY,
+                permission=perm,
+            )
+        )
+
+    def test_listed_collaborator_and_private_org_member_are_human(self) -> None:
+        perm = self._trusted_permission(frozenset({101, 404}))
+        self.assertTrue(
+            policy.is_human(
+                {"__typename": "User", "login": "maintainer", "databaseId": 404},
+                repo=REPO,
+                agent_identity=IDENTITY,
+                permission=perm,
+            )
+        )
+        self.assertTrue(
+            policy.is_human(
+                {
+                    "__typename": "User",
+                    "login": OPERATOR,
+                    "databaseId": 101,
+                    "author_association": "CONTRIBUTOR",
+                },
+                repo=REPO,
+                agent_identity=IDENTITY,
+                permission=perm,
+            )
+        )
+
+    def test_unreadable_trusted_list_fails_closed_and_absent_list_allows_write(
+        self,
+    ) -> None:
+        self.assertFalse(
+            policy.is_human(
+                {"__typename": "User", "login": OPERATOR, "databaseId": 101},
+                repo=REPO,
+                agent_identity=IDENTITY,
+                permission=self._trusted_permission(frozenset()),
+            )
+        )
+        self.assertTrue(
+            policy.is_human(
+                {"__typename": "User", "login": "maintainer"},
+                repo=REPO,
+                agent_identity=IDENTITY,
+                permission=self._trusted_permission(None),
+            )
+        )
+
+    def test_blocking_associations_keep_collaborator_wide(self) -> None:
+        self.assertIn("COLLABORATOR", policy.BLOCKER_ASSOCIATIONS)
+
+    def test_trusted_human_policy_end_to_end_via_permission_reader(self) -> None:
+        fixtures.standards_cleared(self)
+        policy_standards.clear_trusted_human_policy_cache()
+        self.addCleanup(policy_standards.clear_trusted_human_policy_cache)
+        gh = GhFake()
+        gh.rest[f"repos/{REPO}"] = {"default_branch": "main"}
+        gh.rest[f"repos/{REPO}/git/ref/heads/main"] = {
+            "ref": "refs/heads/main",
+            "object": {"sha": fixtures.MAIN_TIP},
+        }
+        gh.rest[
+            f"repos/{REPO}/contents/{fixtures.TEAM_YAML}?ref={fixtures.MAIN_TIP}"
+        ] = fixtures.file_payload(fixtures.OPTED_IN)
+        gh.rest[f"repos/{fixtures.STANDARDS_REPO}/git/ref/heads/main"] = (
+            fixtures.STANDARDS_HEAD
+        )
+        gh.rest[
+            f"repos/{fixtures.STANDARDS_REPO}/contents/{policy.STANDARDS_TRUSTED_ACTORS}?ref={fixtures.STANDARDS_SHA}"
+        ] = fixtures.file_payload(
+            json.dumps(
+                {
+                    "version": 1,
+                    "actors": [
+                        {"id": 101, "login": OPERATOR, "kind": "human"},
+                    ],
+                }
+            )
+        )
+        gh.rest[f"repos/{REPO}/collaborators/{OPERATOR}/permission"] = {
+            "permission": "admin",
+            "user": {"id": 101, "login": OPERATOR},
+        }
+        gh.rest[f"repos/{REPO}/collaborators/outside-collab/permission"] = {
+            "permission": "write",
+            "user": {"id": 999, "login": "outside-collab"},
+        }
+        gh.rest[f"repos/{REPO}/collaborators/org-member/permission"] = {
+            "permission": "write",
+            "user": {"id": 555, "login": "org-member"},
+        }
+        gh.rest["orgs/owner/members/outside-collab"] = 404
+        gh.rest["orgs/owner/members/org-member"] = fixtures.RawText("")
+        with (
+            mock.patch.object(policy_gh, "gh_capture", side_effect=gh),
+            mock.patch.dict("os.environ", {policy_gh.DEFAULT_BRANCH_ENV: "main"}),
+        ):
+            fixtures.run_cache_file(self)
+            reader = policy_gh.human_reader(REPO, IDENTITY)
+            self.assertTrue(reader(user(OPERATOR)))
+            self.assertTrue(reader(user("org-member")))
+            self.assertFalse(reader(user("outside-collab")))
+        fixtures.standards_cleared(self)
+        gh_unreadable = GhFake()
+        gh_unreadable.rest[f"repos/{REPO}"] = {"default_branch": "main"}
+        gh_unreadable.rest[f"repos/{REPO}/git/ref/heads/main"] = {
+            "ref": "refs/heads/main",
+            "object": {"sha": fixtures.MAIN_TIP},
+        }
+        gh_unreadable.rest[
+            f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={fixtures.MAIN_TIP}"
+        ] = 500
+        gh_unreadable.rest[f"repos/{REPO}/collaborators/org-member/permission"] = {
+            "permission": "write",
+            "user": {"id": 555, "login": "org-member"},
+        }
+        gh_unreadable.rest[f"repos/{REPO}/collaborators/outside-collab/permission"] = {
+            "permission": "write",
+            "user": {"id": 999, "login": "outside-collab"},
+        }
+        gh_unreadable.rest["orgs/owner/members/org-member"] = fixtures.RawText("")
+        gh_unreadable.rest["orgs/owner/members/outside-collab"] = 404
+        with (
+            mock.patch.object(policy_gh, "gh_capture", side_effect=gh_unreadable),
+            mock.patch.dict("os.environ", {policy_gh.DEFAULT_BRANCH_ENV: "main"}),
+        ):
+            fixtures.run_cache_file(self)
+            reader = policy_gh.human_reader(REPO, IDENTITY)
+            self.assertTrue(reader(user("org-member")))
+            self.assertFalse(reader(user("outside-collab")))
+
+    def test_trusted_human_policy_direct_states(self) -> None:
+        cases: list[tuple[str, dict[str, Any], frozenset[int] | None]] = [
+            ("absent-copy", {}, None),
+            (
+                "repo-copy-humans-only",
+                {
+                    f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={fixtures.MAIN_TIP}": fixtures.file_payload(
+                        json.dumps(
+                            {
+                                "version": 1,
+                                "actors": [
+                                    {"id": 101, "login": OPERATOR, "kind": "human"},
+                                    {"id": 202, "login": IDENTITY, "kind": "app"},
+                                ],
+                            }
+                        )
+                    )
+                },
+                frozenset({101}),
+            ),
+            (
+                "malformed-json",
+                {
+                    f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={fixtures.MAIN_TIP}": fixtures.file_payload(
+                        "{not-json"
+                    )
+                },
+                frozenset(),
+            ),
+            (
+                "wrong-version",
+                {
+                    f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={fixtures.MAIN_TIP}": fixtures.file_payload(
+                        json.dumps({"version": 2, "actors": []})
+                    )
+                },
+                frozenset(),
+            ),
+            (
+                "read-error",
+                {
+                    f"repos/{REPO}/contents/{policy.TRUSTED_ACTORS_PATH}?ref={fixtures.MAIN_TIP}": 500
+                },
+                frozenset(),
+            ),
+            (
+                "standards-missing-file",
+                {
+                    f"repos/{REPO}/contents/{fixtures.TEAM_YAML}?ref={fixtures.MAIN_TIP}": fixtures.file_payload(
+                        fixtures.OPTED_IN
+                    ),
+                    f"repos/{fixtures.STANDARDS_REPO}/git/ref/heads/main": fixtures.STANDARDS_HEAD,
+                    f"repos/{fixtures.STANDARDS_REPO}/contents/{policy.STANDARDS_TRUSTED_ACTORS}?ref={fixtures.STANDARDS_SHA}": 404,
+                },
+                frozenset(),
+            ),
+        ]
+        for label, extra, expected in cases:
+            with self.subTest(label=label):
+                fixtures.standards_cleared(self)
+                gh = GhFake()
+                gh.rest[f"repos/{REPO}/contents?ref={fixtures.MAIN_TIP}"] = []
+                gh.rest[
+                    f"repos/{fixtures.STANDARDS_REPO}/contents?ref={fixtures.STANDARDS_SHA}"
+                ] = []
+                gh.rest.update(extra)
+                with mock.patch.object(policy_gh, "gh_capture", side_effect=gh):
+                    self.assertEqual(
+                        policy_standards.trusted_human_policy(REPO, fixtures.MAIN_TIP),
+                        expected,
+                    )
+
+    def test_cost_decision_rejects_unlisted_admin_collaborator(self) -> None:
+        link = f"https://github.com/{REPO}/pull/5#issuecomment-77"
+        comment = {
+            "id": 77,
+            "node_id": "IC_77",
+            "issue_url": f"https://api.github.com/repos/{REPO}/issues/5",
+            "html_url": link,
+            "created_at": "2026-10-02T00:00:00Z",
+            "performed_via_github_app": None,
+            "user": {"login": "outside-admin", "type": "User", "id": 999},
+            "author_association": "COLLABORATOR",
+            "body": (
+                "**Decision recorded.** Cost: approve the larger runner for #5.\n\n"
+                'Owner, verbatim: "Approve it."'
+            ),
+        }
+        pr = {
+            "number": 5,
+            "created_at": "2026-10-01T00:00:00Z",
+            "body": f"Decision: {link}",
+            "head": {"sha": "a" * 40, "ref": "fix/cost", "repo": {"full_name": REPO}},
+            "base": {"sha": "b" * 40, "ref": "main"},
+        }
+        gh = GhFake()
+        gh.rest[f"repos/{REPO}/issues/comments/77"] = comment
+        gh.graphql["PolicyCommentEdited"] = {"node": {"lastEditedAt": None}}
+        with (
+            mock.patch.object(policy_gh, "gh_capture", side_effect=gh),
+            mock.patch("babysit_merge_policy_cost._carries", return_value=True),
+        ):
+            self.assertIsNone(
+                policy.cost_decision(
+                    REPO,
+                    pr,
+                    None,
+                    permission=self._trusted_permission(frozenset({101}), "admin"),
+                    agent_identity=IDENTITY,
+                )
+            )
+            self.assertEqual(
+                policy.cost_decision(
+                    REPO,
+                    pr,
+                    None,
+                    permission=self._trusted_permission(frozenset({999}), "admin"),
+                    agent_identity=IDENTITY,
+                ),
+                link,
+            )
 
 
 class ResolveIdentity(unittest.TestCase):

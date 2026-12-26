@@ -8,10 +8,34 @@ import re
 from collections import Counter
 from collections.abc import Callable, Collection, Iterable, Sequence
 from dataclasses import dataclass, field, replace
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import quote
 
+from babysit_dependabot_requests import (
+    _FALLBACK_TRUSTED_ASSOCIATIONS as _FALLBACK_TRUSTED_ASSOCIATIONS,
+)
+from babysit_dependabot_requests import (
+    _REQUEST_MARKER as _REQUEST_MARKER,
+)
+from babysit_dependabot_requests import (
+    REBASE_COMMAND as REBASE_COMMAND,
+)
+from babysit_dependabot_requests import (
+    RECREATE_COMMAND as RECREATE_COMMAND,
+)
+from babysit_dependabot_requests import (
+    REQUEST_COOLDOWN as REQUEST_COOLDOWN,
+)
+from babysit_dependabot_requests import (
+    TRUSTED_ASSOCIATIONS as TRUSTED_ASSOCIATIONS,
+)
+from babysit_dependabot_requests import (
+    _when_utc as _when_utc,
+)
+from babysit_dependabot_requests import (
+    counted_requests as counted_requests,
+)
 from babysit_util import dig, json_object
 
 AUTO = "auto"
@@ -111,10 +135,7 @@ def is_dependabot(login: Any) -> bool:
 
 REBASE_HOLD = "dependabot-rebase-requested"
 EDITED_HOLD = "dependabot-branch-edited"
-REBASE_COMMAND = "@dependabot rebase"
-RECREATE_COMMAND = "@dependabot recreate"
 COMPARE_FILES_LIMIT = 300
-TRUSTED_ASSOCIATIONS = frozenset({"OWNER", "MEMBER", "COLLABORATOR"})
 Get = Callable[[str], Any]
 
 
@@ -128,38 +149,6 @@ def rebase_marker(base_sha: str) -> str:
 
 def rebase_body(base_sha: str, command: str = REBASE_COMMAND) -> str:
     return f"{command}\n{rebase_marker(base_sha)}"
-
-
-_REQUEST_MARKER = re.compile(
-    r"^<!-- babysit-dependabot-rebase base=([0-9a-f]{40}) -->$"
-)
-REQUEST_COOLDOWN = timedelta(hours=1)
-
-
-def counted_requests(
-    comments: Iterable[Any], identities: Collection[str] = ()
-) -> list[tuple[str, datetime | None]]:
-    own = {i.casefold() for i in identities}
-    found = []
-    for comment in map(json_object, comments):
-        login = str(json_object(comment.get("user")).get("login") or "").casefold()
-        if (
-            comment.get("author_association") not in TRUSTED_ASSOCIATIONS
-            and login not in own
-        ):
-            continue
-        lines = str(comment.get("body") or "").replace("\r", "").split("\n")
-        marker = _REQUEST_MARKER.match(lines[1] if len(lines) > 1 else "")
-        if marker and lines[0] in (REBASE_COMMAND, RECREATE_COMMAND):
-            found.append((marker.group(1), _when_utc(comment.get("created_at"))))
-    return found
-
-
-def _when_utc(text: Any) -> datetime | None:
-    try:
-        return datetime.fromisoformat(str(text).replace("Z", "+00:00"))
-    except ValueError:
-        return None
 
 
 def is_signed_dependabot_commit(item: Any) -> bool:
@@ -226,6 +215,7 @@ class RebaseOptions:
     identities: Collection[str] = ()
     conflicting: bool = False
     now: datetime | None = None
+    trusted_humans: Collection[int] | None = None
 
 
 DEFAULT_REBASE_OPTIONS = RebaseOptions()
@@ -238,7 +228,7 @@ def rebase_request(
     get: Get,
     options: RebaseOptions = DEFAULT_REBASE_OPTIONS,
 ) -> tuple[str, str | None, str]:
-    requests = counted_requests(comments, options.identities)
+    requests = counted_requests(comments, options.identities, options.trusted_humans)
     if any(base == target.base_sha for base, _ in requests):
         return (
             REBASE_HOLD,

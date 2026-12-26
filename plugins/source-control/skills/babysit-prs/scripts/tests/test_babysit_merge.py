@@ -1874,6 +1874,11 @@ class RefreshRunHarness(unittest.TestCase):
                 refresh.repo_policy, "fallback_from_args", return_value={}
             ),
             _candidate_reads(pr, queue, gh_json),
+            mock.patch.object(
+                refresh.postmerge.policy,
+                "trusted_human_policy",
+                return_value=frozenset({101}),
+            ),
             mock.patch.object(refresh, "fetch_paginated_api", side_effect=paginated),
         ):
             return refresh.run_locked(
@@ -1881,101 +1886,6 @@ class RefreshRunHarness(unittest.TestCase):
                 pathlib.Path("state"),
                 pathlib.Path("state.json"),
             )
-
-
-class RefreshAsksDependabotToRebase(RefreshRunHarness):
-    def test_a_dependabot_head_gets_a_rebase_comment_not_an_update(self) -> None:
-        result = self._run()
-        self.assertEqual(
-            self.writes,
-            [["api", "-X", "POST", self.COMMENTS, "-f", f"body={self.BODY}"]],
-        )
-        self.assertEqual(len(self.leases), 1)
-        self.assertEqual(result["rebase"], "@dependabot rebase")
-        self.assertEqual(result["held"], "dependabot-rebase-requested")
-        self.assertIs(result["eligible"], False)
-
-    def test_a_stray_base_merge_gets_a_recreate(self) -> None:
-        result = self._run(commits=(DEPENDABOT_COMMIT, STRAY_MERGE))
-        self.assertEqual(
-            self.writes,
-            [["api", "-X", "POST", self.COMMENTS, "-f", f"body={self.RECREATE}"]],
-        )
-        self.assertEqual(result["held"], "dependabot-rebase-requested")
-
-    def test_a_real_edit_posts_nothing_and_holds_as_edited(self) -> None:
-        for commit in (FIX_COMMIT, EDITED_MERGE):
-            with self.subTest(commit=commit["sha"]):
-                result = self._run(commits=(DEPENDABOT_COMMIT, commit))
-                self.assertEqual(self.writes, [])
-                self.assertEqual(self.leases, [])
-                self.assertEqual(result["held"], "dependabot-branch-edited")
-
-    def test_the_same_base_tip_is_not_asked_twice(self) -> None:
-        for body in (self.BODY, self.RECREATE):
-            with self.subTest(body=body):
-                result = self._run(
-                    comments=[
-                        {"id": 1, "body": body, "author_association": "COLLABORATOR"}
-                    ],
-                    commits=(DEPENDABOT_COMMIT, STRAY_MERGE),
-                )
-                self.assertEqual(self.writes, [])
-                self.assertEqual(result["rebase"], "none")
-
-    def test_an_outsiders_marker_does_not_suppress_the_request(self) -> None:
-        self._run(comments=[{"id": 1, "body": self.BODY, "author_association": "NONE"}])
-        self.assertEqual(
-            self.writes,
-            [["api", "-X", "POST", self.COMMENTS, "-f", f"body={self.BODY}"]],
-        )
-
-    def test_a_live_human_stop_posts_nothing(self) -> None:
-        with (
-            mock.patch.object(
-                refresh, "human_stop_blocks_automation", side_effect=[False, True]
-            ),
-            self.assertRaisesRegex(
-                RuntimeError, "human review stop is active; refusing branch refresh"
-            ),
-        ):
-            self._run()
-        self.assertEqual(self.writes, [])
-        self.assertEqual(self.leases, [])
-
-    def test_a_dry_run_posts_nothing(self) -> None:
-        result = self._run(apply=False)
-        self.assertEqual(self.writes, [])
-        self.assertEqual(self.leases, [])
-        self.assertEqual(result["rebase"], "would-request @dependabot rebase")
-
-    def test_the_lane_apps_own_request_is_not_repeated(self) -> None:
-        own = {
-            "id": 1,
-            "body": self.BODY,
-            "author_association": "NONE",
-            "user": {"login": "agent-lanes[bot]", "type": "Bot"},
-        }
-        result = self._run(comments=[own], acting="agent-lanes[bot]")
-        self.assertEqual(self.writes, [])
-        self.assertEqual(result["rebase"], "none")
-
-    def test_a_conflicting_dependabot_head_is_refused_as_before(self) -> None:
-        with self.assertRaisesRegex(
-            RuntimeError, "merge conflict; refusing branch refresh"
-        ):
-            self._run(mergeable="CONFLICTING")
-        self.assertEqual(self.writes, [])
-
-    def test_a_dependabot_head_passes_the_refresh_gates_first(self) -> None:
-        with self.assertRaisesRegex(RuntimeError, "merge queue"):
-            self._run(queue=True)
-        self.assertEqual(self.writes, [])
-
-    def test_a_non_dependabot_head_is_still_updated(self) -> None:
-        self._run(head_ref="feature/x", author="octocat")
-        [update] = self.writes
-        self.assertIn(f"repos/{self.REPO}/pulls/{PR_NUMBER}/update-branch", update)
 
 
 class RefreshFollowsTheBranchUpdateDecision(RefreshRunHarness):
@@ -2372,126 +2282,6 @@ class RepoPolicyReachesTheGate(unittest.TestCase):
         method.assert_not_called()
 
 
-class MainReviewInputTests(unittest.TestCase):
-    def reviews(self, changed: list[str]) -> tuple[Any, Any, list[Any]]:
-        calls: list[Any] = []
-
-        def collect(repo, names, workflow, branch, _env):
-            calls.append((repo, names, workflow, branch))
-            return [{"lane": "claude-review"}]
-
-        tree = "e" * 40
-        with (
-            mock.patch.object(merge, "repository_default_branch", return_value="main"),
-            mock.patch.object(
-                merge, "gh_json", return_value={"tree": {"sha": tree}}
-            ) as read,
-            mock.patch.object(merge, "collect_main_reviews", side_effect=collect),
-            mock.patch.object(merge, "_force_pushed_heads", return_value=["b" * 40]),
-            mock.patch.object(
-                merge,
-                "collect_main_review_counts",
-                side_effect=lambda _repo, shas, names, _env: (
-                    calls.append(("critical-counts", dict(shas), names))
-                    or {
-                        HEAD: {
-                            "claude-review": [(2, 0), ("stop", "too-large")],
-                            "claude-security-review": [(1, 0), None],
-                        },
-                        "b" * 40: {
-                            "claude-security-review": [(3, 1), ("stop", "binary")],
-                        },
-                    }
-                ),
-            ),
-            mock.patch.object(
-                merge,
-                "collect_main_review_pending",
-                side_effect=lambda repo, head, review, require, _env: (
-                    calls.append(("pending", repo, head, review, require))
-                    or {"review_runs": [{"id": 1}], "require_runs": None}
-                ),
-            ),
-        ):
-            reviews, context = merge._main_reviews(
-                "owner/repo",
-                5,
-                HEAD,
-                changed,
-                None,
-                None,
-                None,
-                [HEAD],
-                floor=merge.diff_risk.floor_for(),
-            )
-        calls.extend(read.call_args_list)
-        return reviews, context, calls
-
-    def test_no_lane_source_reads_nothing(self) -> None:
-        self.assertEqual(self.reviews(["app.py"]), (None, None, []))
-
-    def test_a_lane_source_collects_by_the_heads_tree(self) -> None:
-        reviews, context, calls = self.reviews(["app.py", ".github/workflows/x.yml"])
-        tree = "e" * 40
-        self.assertEqual(reviews, [{"lane": "claude-review"}])
-        self.assertEqual(
-            context,
-            {
-                "repo": "owner/repo",
-                "pr": 5,
-                "tree": tree,
-                "branch": "main",
-                "carried_critical": {"claude-review": 0, "claude-security-review": 1},
-                "head_records": {
-                    "claude-review": [[2, 0]],
-                    "claude-security-review": [[1, 0]],
-                },
-                "head_stops": {
-                    "claude-review": ["too-large"],
-                    "claude-security-review": [],
-                },
-                "review_runs": [{"id": 1}],
-                "require_runs": None,
-            },
-        )
-        self.assertIn(
-            (
-                "pending",
-                "owner/repo",
-                HEAD,
-                ".github/workflows/pr-review-main.yml",
-                ".github/workflows/pr-require-checks.yml",
-            ),
-            calls,
-        )
-        self.assertEqual(
-            calls[1],
-            (
-                "critical-counts",
-                {
-                    "claude-review": [HEAD],
-                    "claude-security-review": [HEAD, HEAD, "b" * 40],
-                },
-                {
-                    "claude-review": "pr-review-main: claude-review",
-                    "claude-security-review": "pr-review-main: claude-security-review",
-                },
-            ),
-        )
-        self.assertEqual(
-            calls[0],
-            (
-                "owner/repo",
-                {
-                    "claude-review": f"pr-review-main-claude-review-5-{tree}",
-                    "claude-security-review": f"pr-review-main-claude-security-review-5-{tree}",
-                },
-                ".github/workflows/pr-review-main.yml",
-                "main",
-            ),
-        )
-
-
 class LaneRunsReadTests(unittest.TestCase):
     def lanes_listed(self, changed: list[str]) -> list[Any]:
         listed: list[Any] = []
@@ -2511,7 +2301,6 @@ class LaneRunsReadTests(unittest.TestCase):
                     listed.extend(lanes) or []
                 ),
             ),
-            mock.patch.object(merge, "_main_reviews", return_value=(None, None)),
         ):
             merge._lane_evidence(
                 "owner/repo",

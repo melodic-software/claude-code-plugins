@@ -25,21 +25,6 @@ from babysit_gh_lanes import lane_run_key as lane_run_key
 from babysit_gh_lanes import lane_run_value as lane_run_value
 from babysit_gh_lanes import run_search_capped as run_search_capped
 from babysit_gh_lanes import split_created_window as split_created_window
-from babysit_gh_main_reviews import MAIN_REVIEW_CHECK_TITLE as MAIN_REVIEW_CHECK_TITLE
-from babysit_gh_main_reviews import MAIN_REVIEW_STOP_TITLE as MAIN_REVIEW_STOP_TITLE
-from babysit_gh_main_reviews import MainReviewRecord as MainReviewRecord
-from babysit_gh_main_reviews import (
-    collect_main_review_counts as collect_main_review_counts,
-)
-from babysit_gh_main_reviews import (
-    collect_main_review_critical as collect_main_review_critical,
-)
-from babysit_gh_main_reviews import (
-    collect_main_review_pending as collect_main_review_pending,
-)
-from babysit_gh_main_reviews import collect_main_reviews as collect_main_reviews
-from babysit_gh_main_reviews import main_review_critical as main_review_critical
-from babysit_gh_main_reviews import main_review_stop as main_review_stop
 from babysit_gh_pr_meta import base_requires_merge_queue as base_requires_merge_queue
 from babysit_gh_pr_meta import compare_shows_behind as compare_shows_behind
 from babysit_gh_pr_meta import fetch_base_compare as fetch_base_compare

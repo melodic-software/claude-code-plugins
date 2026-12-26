@@ -216,9 +216,6 @@ A held create then runs [Label a held PR over REST](#label-a-held-pr-over-rest).
 `--method POST` and `-X POST` are the same flag. Section numbers (§2.2, §2.7) are the create
 phase's.
 
-The REST form has no hook backstop: `pr-body-linkage-gate.sh` matches `gh pr create` /
-`gh pr edit` and names `gh api …/pulls` among the invocations it deliberately does not see.
-
 ## PR identity
 
 ```bash

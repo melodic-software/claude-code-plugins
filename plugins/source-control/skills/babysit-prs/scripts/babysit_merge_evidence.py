@@ -3,7 +3,7 @@ from __future__ import annotations
 import importlib
 import sys
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import KW_ONLY, dataclass
+from dataclasses import dataclass
 from datetime import datetime
 from types import ModuleType
 from typing import Any
@@ -12,8 +12,6 @@ import diff_risk
 from babysit_gh import (
     GraphQLUnavailableError,
     LaneRunOptions,
-    main_review_critical,
-    main_review_stop,
     pull_request_commits_once,
 )
 from babysit_merge_constants import HeadPusherUnproven
@@ -129,18 +127,6 @@ def lane_evidence(
             permission=req.permission,
         )
 
-    main_reviews, main_context = bm._main_reviews(
-        req.repo,
-        req.number,
-        head_sha,
-        req.changed_paths,
-        head_file,
-        base_sha,
-        read_env,
-        [str(item.get("sha")) for item in commits],
-        main=main,
-        floor=req.floor,
-    )
     lanes = bm.review_evidence.bind(
         bm.review_evidence.BindRequest(
             head_sha=head_sha,
@@ -152,8 +138,6 @@ def lane_evidence(
             retargeted_at=_retargeted_at(timeline),
             head_file=head_file,
             base_sha=base_sha,
-            main_reviews=main_reviews,
-            main_context=main_context,
             floor=req.floor,
         )
     )
@@ -177,107 +161,8 @@ def _retargeted_at(timeline: Sequence[Mapping[str, Any]]) -> str | None:
         return ""
 
 
-@dataclass(frozen=True)
-class _MainReviewsRequest:
-    repo: str
-    number: int
-    head_sha: str
-    changed_paths: Sequence[str] | None
-    head_file: Any
-    base_sha: Any
-    read_env: Mapping[str, str] | None
-    pull_request_heads: Sequence[str] = ()
-    _: KW_ONLY
-    main: bool | None = None
-    floor: diff_risk.Floor
-
-
-def _main_reviews(
-    *args: Any, **kwargs: Any
-) -> tuple[list[dict[str, Any]] | None, dict[str, Any] | None]:
-    req = _MainReviewsRequest(*args, **kwargs)
-    bm = _bm()
-    main = (
-        bm.review_evidence.needs_main_review(
-            req.changed_paths, req.head_file, req.base_sha, req.floor
-        )
-        if req.main is None
-        else req.main
-    )
-    if not main:
-        return None, None
-    branch = bm.repository_default_branch(req.repo)
-    if not branch:
-        return None, None
-    commit = json_object(
-        bm.gh_json(
-            ["api", f"repos/{req.repo}/git/commits/{req.head_sha}"], req.read_env
-        )
-        if req.read_env
-        else bm.gh_json(["api", f"repos/{req.repo}/git/commits/{req.head_sha}"])
-    )
-    tree = json_object(commit.get("tree")).get("sha")
-    if not isinstance(tree, str):
-        return None, None
-    names = {
-        lane: bm.review_evidence.main_review_name(lane, req.number, tree)
-        for lane in bm.review_evidence.LANES
-    }
-    reviews = bm.collect_main_reviews(
-        req.repo, names, bm.review_evidence.MAIN_REVIEW_WORKFLOW, branch, req.read_env
-    )
-    checks = {
-        lane: bm.review_evidence.main_review_check(lane)
-        for lane in bm.review_evidence.LANES
-    }
-    every = [
-        req.head_sha,
-        *req.pull_request_heads,
-        *bm._force_pushed_heads(req.repo, req.number),
-    ]
-    counts = bm.collect_main_review_counts(
-        req.repo,
-        {
-            lane: every if lane == bm.review_evidence.SEVERITY_LANE else [req.head_sha]
-            for lane in checks
-        },
-        checks,
-        req.read_env,
-    )
-    on_head = counts.get(req.head_sha, {})
-    return reviews, {
-        "repo": req.repo,
-        "pr": req.number,
-        "tree": tree,
-        "branch": branch,
-        "carried_critical": main_review_critical(counts, checks),
-        "head_records": {
-            lane: [
-                list(c)
-                for c in on_head.get(lane, ())
-                if c is not None and main_review_stop(c) is None
-            ]
-            for lane in checks
-        },
-        "head_stops": {
-            lane: sorted(
-                {s for c in on_head.get(lane, ()) if (s := main_review_stop(c))}
-            )
-            for lane in checks
-        },
-        **bm.collect_main_review_pending(
-            req.repo,
-            req.head_sha,
-            bm.review_evidence.MAIN_REVIEW_WORKFLOW,
-            bm.review_evidence.REQUIRE_CHECKS_WORKFLOW,
-            req.read_env,
-        ),
-    }
-
-
 __all__ = [
     "_lane_evidence",
-    "_main_reviews",
     "_retargeted_at",
     "lane_evidence",
 ]

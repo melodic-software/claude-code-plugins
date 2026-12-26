@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/powershell-format/.claude-plugin/plugin.json plugins/powershell-format/prerequisites.json plugins/powershell-format/lib/prerequisites.mjs
 # test-scope: plugins/powershell-format/git-hooks/psscriptanalyzer.ps1 plugins/powershell-format/git-hooks/format.sh plugins/powershell-format/git-hooks/lint.sh
-# test-scope: plugins/powershell-format/git-hooks/adapters.sh plugins/powershell-format/lib/git-hooks/check-lib.sh plugins/powershell-format/lib/git-hooks/resolve-tool.sh
+# test-scope: plugins/powershell-format/git-hooks/adapters.sh plugins/powershell-format/lib/git-hooks/check-lib.sh plugins/powershell-format/lib/git-hooks/resolve-tool.sh lib/ecosystem-org-record.sh lib/git-hooks/missing-tool.sh lib/git-hooks/standards-check-lib.sh plugins/powershell-format/git-hooks/entries.json
 
 set -uo pipefail
 

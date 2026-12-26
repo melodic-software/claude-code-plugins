@@ -100,6 +100,7 @@ UNSET_YAML = (
     *policy.CONFIG_PATHS,
     *policy.repo_config.YAML_CONFIG_PATHS,
     *policy.tracker_binding.PATHS,
+    policy.TRUSTED_ACTORS_PATH,
 )
 STANDARDS_SHA = "5" * 40
 STANDARDS_REPO = "example-org/standards"
@@ -155,7 +156,7 @@ DEPENDABOT_EMAIL = "49699333+dependabot[bot]@users.noreply.github.com"
 
 
 def standards_cleared(case: unittest.TestCase) -> None:
-    for cache in ("_READS_STANDARDS", "_STANDARDS_SHA", "_STANDARDS_TEXT"):
+    for cache in policy_standards.STANDARDS_CACHES:
         case.enterContext(
             mock.patch.object(
                 policy_standards, cache, type(getattr(policy_standards, cache))()

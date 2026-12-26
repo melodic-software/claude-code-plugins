@@ -23,8 +23,6 @@
       "need": "required",
       "for": [
         "hook:monitor-poll-background-gate.sh",
-        "hook:pr-body-linkage-gate.sh",
-        "hook:pr-linkage-mcp-gate.sh",
         "hook:session-end-release-claims.sh",
         "hook:worktree-add-claim.sh",
         "hook:worktree-add-containment-gate.sh",
@@ -224,7 +222,6 @@
       "kind": "cli",
       "need": "required",
       "for": [
-        "hook:pr-body-linkage-gate.sh",
         "hook:worktree-add-claim.sh",
         "hook:worktree-add-containment-gate.sh"
       ],
@@ -240,7 +237,7 @@
           "min": "3.14.1"
         }
       },
-      "degrade": "With shfmt missing, pr-body-linkage-gate.sh and worktree-add-containment-gate.sh deny the commands they read, and worktree-add-claim.sh, which runs after the command, leaves it unclaimed; a shfmt older than v3.14.1 may read commands differently.",
+      "degrade": "With shfmt missing, worktree-add-containment-gate.sh denies the commands it reads, and worktree-add-claim.sh, which runs after the command, leaves it unclaimed; a shfmt older than v3.14.1 may read commands differently.",
       "install": {
         "docs": "https://github.com/mvdan/sh#shfmt"
       }
@@ -250,7 +247,6 @@
       "kind": "cli",
       "need": "optional",
       "for": [
-        "hook:pr-body-linkage-gate.sh",
         "hook:worktree-add-claim.sh",
         "hook:worktree-add-containment-gate.sh"
       ],
@@ -267,7 +263,7 @@
           "below": "3.15.0"
         }
       },
-      "degrade": "pr-body-linkage-gate.sh, worktree-add-containment-gate.sh and worktree-add-claim.sh are verified on shfmt v3.14.1 through v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the gates deny those calls, and it accepts a here-doc with no closing line, which the gates refuse on every version. Use v3.14.1.",
+      "degrade": "worktree-add-containment-gate.sh and worktree-add-claim.sh are verified on shfmt v3.14.1 through v3.14.x. v3.15.0 rejects some valid bash (mvdan/sh#1494, fixed upstream after v3.15.0), so the gates deny those calls, and it accepts a here-doc with no closing line, which the gates refuse on every version. Use v3.14.1.",
       "install": {
         "docs": "https://github.com/mvdan/sh#shfmt"
       }

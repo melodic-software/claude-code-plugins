@@ -1,4 +1,4 @@
-# test-scope: plugins/animation/requirements.in
+# test-scope: plugins/animation/requirements.in plugins/animation/scripts/pydeps.json
 # test-scope: plugins/animation/.claude-plugin/plugin.json plugins/animation/skills/rotoscope/scripts/roto.js
 import subprocess
 import sys

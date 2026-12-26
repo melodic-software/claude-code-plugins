@@ -60,7 +60,15 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    README's "The pr-merge lane"), idleness read from trusted-actor activity
    (`trusted_activity`) and the head's arrival (`_head_last_seen`), never the raw `updated_at`
    any commenter moves; an OWNER, MEMBER or COLLABORATOR account's changes-requested review or a
-   person's hold-phrase comment still counts. The decision records why
+   person's hold-phrase comment still counts. For granting checks (`is_human`, cost decisions
+   `cost_decision`, and Dependabot `counted_requests`), organization owners and members always count
+   when verified by association or organization membership; when the repository configures a
+   trusted-actors list (`trusted_actors_source` / `standards_repository` or
+   `.github/standards/trusted-actors/trusted-actors.json`), an outside collaborator counts only when
+   listed by numeric user id (which also recognizes private organization members GitHub may report
+   as `CONTRIBUTOR`), and an unreadable list counts no unlisted outside collaborator; repositories
+   without a list keep write-permission behavior, while blocking checks (`BLOCKER_ASSOCIATIONS`)
+   stay wide (`OWNER`, `MEMBER`, `COLLABORATOR`). The decision records why
    as `eligibility.adoption`; its path
    floor scores only changed paths a commit not the author's own (verified, author and, for a
    person, committer) touched (`foreign_paths`). The lane's
@@ -78,13 +86,13 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    No work class is read: the only class-named check is the trust hold, which refuses an issue
    carrying `provenance: untrusted`, or one a non-human removed it from. Eligibility
    also needs the linked issue vouched for by a human (`issue-not-vouched:<why>` otherwise): a
-   write-access human wrote it and no non-human, or anyone through an App, retitled it
+   trusted human (per the trusted-human rule above) wrote it and no non-human, or anyone through an App, retitled it
    (`title-edited-by-non-human`) or edited its body since (`body-edited-by-non-human`; an edit history read short or with a deleted edit refuses too),
    or one applied the tracker's admission label (`agent-ready` unless the tracker binding
    maps the `autonomous-eligible` role, read at the base branch through
    `scripts/babysit_tracker_binding.py`) in person with no body edit or
    title change after (`title-edited-after-label`). Either suffices. Who applied that label,
-   and who retitled or edited a write-access human's issue, count only with
+   and who retitled or edited a trusted human's issue, count only with
    `merge.vouch-provenance-hold: true` (default off, which logs each act it skips): then a
    human's issue a non-human edited or renamed is vouched for again once a person re-applies the
    label after the edit, and an issue the lanes App both filed and admitted refuses as
@@ -100,12 +108,10 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    that quotes the owner after `verbatim:` (and links its owner-decisions row when `owner_decisions_record` is configured)
    (`cost_decision`). Only a person clears `secret-exposure-review`, `agent-surface-review`,
    `permission-widening-review` and `privileged-trigger-review`. A pull request that changes a lane
-   source binds its review lanes only on `pr-review-main.yml`'s verdict from main
-   (`babysit_review_evidence._main_bound`); a designed stop that review recorded on the head
-   (`verdict=none reason=<reason>`) binds nothing and names the unbound reason
-   `main-review-stop:<reason>`; while that review may still come for the head
-   (`babysit_review_evidence.main_review_pending`) the reason is `main-review-pending` and the
-   security lane carries no CRITICAL count, so the hold waits rather than escalating.
+   source (other than a proven read-only workflow) leaves every review lane unbound as
+   `lane-source-changed` (`babysit_review_evidence.needs_main_review`) while preserving any carried
+   `CRITICAL` count from earlier security-lane runs, so the hold routes to a person rather than
+   auto-merging.
 
 Check-only (no `--merge`) writes nothing and reports the whole decision under `unattended`. With
 `--merge`, under the identity only: a kill-switch, unreadable-default-branch, post-merge or rung
@@ -190,8 +196,7 @@ Named residuals:
   an arm between the gate's disarm check and its enqueue.
 - The pull request's author can apply the opt-in and admission labels, and remove the
   untrusted-provenance label:
-  provenance asks only that a human with write permission did so in person, within write-access
-  trust.
+  provenance asks only that a trusted human (per the trusted-human rule above) did so in person.
   Label provenance also cannot tell the operator from an agent driving the operator's own `gh`
   token.
 - The post-enqueue room check reuses the unverified count the gate read. An identity entry that

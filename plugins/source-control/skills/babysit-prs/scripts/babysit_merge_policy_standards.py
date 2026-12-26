@@ -19,6 +19,73 @@ AUTHOR_NOT_OWNER = "author-not-owner"
 
 _TRUSTED_IDS: dict[tuple[str, ...], tuple[tuple[int, ...], tuple[int, ...]]] = {}
 
+_TRUSTED_HUMAN_POLICY: dict[tuple[str, str], frozenset[int] | None] = {}
+
+STANDARDS_CACHES = (
+    "_READS_STANDARDS",
+    "_STANDARDS_SHA",
+    "_STANDARDS_TEXT",
+    "_TRUSTED_HUMAN_POLICY",
+)
+
+
+def clear_trusted_human_policy_cache() -> None:
+    _TRUSTED_HUMAN_POLICY.clear()
+
+
+def _parse_trusted_listing(text: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
+    try:
+        listing = json_object(json.loads(text or "{}"))
+    except ValueError as exc:
+        raise _types.PolicyReadError(
+            f"{_types.TRUSTED_ACTORS_PATH} at {ref}: {exc}"
+        ) from exc
+    actors = [json_object(a) for a in json_array(listing.get("actors"))]
+    if listing.get("version") != 1 or not all(
+        type(a.get("id")) is int and a["id"] > 0 for a in actors
+    ):
+        raise _types.PolicyReadError(
+            f"{_types.TRUSTED_ACTORS_PATH} at {ref} is absent or invalid"
+        )
+    return tuple((a["id"], a.get("login"), a.get("kind")) for a in actors)
+
+
+def trusted_human_policy(repo: str, ref: str | None = None) -> frozenset[int] | None:
+    try:
+        owner, name = _gh._split_repo(repo)
+        resolved_ref = ref or _carry.base_tip(owner, name, _gh._default_branch(repo))
+    except _types.PolicyReadError:
+        return frozenset()
+    key = (repo, resolved_ref)
+    if key in _TRUSTED_HUMAN_POLICY:
+        return _TRUSTED_HUMAN_POLICY[key]
+    try:
+        source, standards_repo = _standards_keys(
+            team_yaml_at(owner, name, resolved_ref)
+        )
+        if source == "standards":
+            text = standards_file(
+                _standards_repo(standards_repo), _types.STANDARDS_TRUSTED_ACTORS
+            )
+            if text is None:
+                result: frozenset[int] | None = frozenset()
+            else:
+                actors = _parse_trusted_listing(text, resolved_ref)
+                result = frozenset(i for i, _, kind in actors if kind == "human")
+        else:
+            text = _config_read._file_at(
+                owner, name, _types.TRUSTED_ACTORS_PATH, resolved_ref
+            )
+            if text is None:
+                result = None
+            else:
+                actors = _parse_trusted_listing(text, resolved_ref)
+                result = frozenset(i for i, _, kind in actors if kind == "human")
+    except _types.PolicyReadError:
+        result = frozenset()
+    _TRUSTED_HUMAN_POLICY[key] = result
+    return result
+
 
 def trusted_actors(
     repo: str, ref: str, exclude: Collection[str] = ()
@@ -182,39 +249,29 @@ def synced_file(req: _SyncedFileRequest) -> str | None:
 
 def trusted_listing(repo: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
     owner, name = _gh._split_repo(repo)
-    try:
-        text = synced_file(
-            _SyncedFileRequest(
-                owner,
-                name,
-                _types.TRUSTED_ACTORS_PATH,
-                _types.STANDARDS_TRUSTED_ACTORS,
-                ref,
-            )
+    text = synced_file(
+        _SyncedFileRequest(
+            owner,
+            name,
+            _types.TRUSTED_ACTORS_PATH,
+            _types.STANDARDS_TRUSTED_ACTORS,
+            ref,
         )
-        listing = json_object(json.loads(text or "{}"))
-    except ValueError as exc:
-        raise _types.PolicyReadError(
-            f"{_types.TRUSTED_ACTORS_PATH} at {ref}: {exc}"
-        ) from exc
-    actors = [json_object(a) for a in json_array(listing.get("actors"))]
-    if listing.get("version") != 1 or not all(
-        type(a.get("id")) is int and a["id"] > 0 for a in actors
-    ):
-        raise _types.PolicyReadError(
-            f"{_types.TRUSTED_ACTORS_PATH} at {ref} is absent or invalid"
-        )
-    return tuple((a["id"], a.get("login"), a.get("kind")) for a in actors)
+    )
+    return _parse_trusted_listing(text or "{}", ref)
 
 
 __all__ = (
     "AUTHOR_NOT_OWNER",
+    "STANDARDS_CACHES",
     "_READS_STANDARDS",
     "_STANDARDS_SHA",
     "_STANDARDS_TEXT",
+    "_TRUSTED_HUMAN_POLICY",
     "_TRUSTED_IDS",
     "_standards_keys",
     "_standards_repo",
+    "clear_trusted_human_policy_cache",
     "names_standards",
     "opts_in_to_standards",
     "reads_standards",
@@ -224,5 +281,6 @@ __all__ = (
     "synced_file",
     "team_yaml_at",
     "trusted_actors",
+    "trusted_human_policy",
     "trusted_listing",
 )

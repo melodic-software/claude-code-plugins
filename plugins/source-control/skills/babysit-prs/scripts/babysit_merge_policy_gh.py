@@ -8,7 +8,7 @@ from collections.abc import Callable, Collection, Iterable, Mapping
 from datetime import UTC, datetime
 from functools import partial
 from pathlib import Path
-from typing import Any
+from typing import Any, cast
 
 import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config_read as _config_read
@@ -226,35 +226,129 @@ def _rest_actor(actor: Any) -> dict[str, Any] | None:
 
 Permission = Callable[[str], str | None]
 
+_UNSET = object()
 
-def permission_reader(repo: str) -> Permission:
-    owner, name = _split_repo(repo)
-    cache: dict[str, tuple[str | None, datetime]] = {}
 
-    def read(login: str) -> str | None:
-        if login not in cache:
-            key = f"{owner}/{name}|{login.casefold()}"
+class _PermissionReader:
+    def __init__(
+        self,
+        repo: str,
+        trusted_humans: Collection[int] | object | None = _UNSET,
+    ) -> None:
+        self._repo = repo
+        self._owner, self._name = _split_repo(repo)
+        self._cache: dict[str, tuple[str | None, datetime]] = {}
+        self._user_ids: dict[str, int | None] = {}
+        self._org_members: dict[str, bool] = {}
+        self._trusted_humans = trusted_humans
+
+    def __call__(self, login: str) -> str | None:
+        if login not in self._cache:
+            key = f"{self._owner}/{self._name}|{login.casefold()}"
             shared = run_cache.get_dated("permission", key, run_cache.MAX_AGE)
             if shared is not None and isinstance(shared[0], str):
-                cache[login] = shared
+                self._cache[login] = shared
             else:
                 at = run_cache.now()
                 status, payload = _get(
-                    f"repos/{owner}/{name}/collaborators/{login}/permission"
+                    f"repos/{self._owner}/{self._name}/collaborators/{login}/permission"
                 )
                 value = (
                     payload.get("permission")
                     if status == 200 and is_json_object(payload)
                     else None
                 )
-                cache[login] = (value if isinstance(value, str) else None, at)
+                user_obj = (
+                    json_object(payload.get("user"))
+                    if status == 200 and is_json_object(payload)
+                    else {}
+                )
+                uid = user_obj.get("id")
+                if type(uid) is int and uid > 0:
+                    self._user_ids[login] = uid
+                    run_cache.put("user-id", login.casefold(), uid, at)
+                self._cache[login] = (value if isinstance(value, str) else None, at)
                 if isinstance(value, str):
                     run_cache.put("permission", key, value, at)
-        value, at = cache[login]
+        value, at = self._cache[login]
         run_cache.note(at)
         return value
 
-    return read
+    def user_id(self, login: str) -> int | None:
+        if login not in self._user_ids:
+            cached = run_cache.get("user-id", login.casefold(), run_cache.MAX_AGE)
+            if type(cached) is int and cached > 0:
+                self._user_ids[login] = cached
+            else:
+                status, payload = _get(f"users/{login}")
+                uid = (
+                    payload.get("id")
+                    if status == 200 and is_json_object(payload)
+                    else None
+                )
+                resolved = uid if type(uid) is int and uid > 0 else None
+                self._user_ids[login] = resolved
+                if resolved is not None:
+                    run_cache.put("user-id", login.casefold(), resolved)
+        return self._user_ids[login]
+
+    def trusted_humans(self) -> Collection[int] | None:
+        if self._trusted_humans is _UNSET:
+            import babysit_merge_policy_standards as _standards
+
+            self._trusted_humans = _standards.trusted_human_policy(self._repo)
+        return cast(Collection[int] | None, self._trusted_humans)
+
+    def org_member(self, login: str) -> bool:
+        if login not in self._org_members:
+            status, payload = _get(f"orgs/{self._owner}/members/{login}")
+            self._org_members[login] = status == 200 and payload is None
+        return self._org_members[login]
+
+
+def permission_reader(repo: str) -> Permission:
+    return _PermissionReader(repo)
+
+
+def _positive_int(value: Any) -> int | None:
+    return value if type(value) is int and value > 0 else None
+
+
+def _actor_user_id(
+    actor: Mapping[str, Any], login: str, perm: Permission
+) -> int | None:
+    uid = _positive_int(actor.get("databaseId")) or _positive_int(actor.get("id"))
+    if uid is not None:
+        return uid
+    reader = getattr(perm, "user_id", None)
+    if callable(reader):
+        return _positive_int(reader(login))
+    return None
+
+
+def _trusted_humans_for(perm: Permission) -> Collection[int] | None:
+    reader = getattr(perm, "trusted_humans", None)
+    if callable(reader):
+        return cast(Collection[int] | None, reader())
+    return None
+
+
+def _is_org_member(actor: Mapping[str, Any], login: str, perm: Permission) -> bool:
+    assoc = actor.get("authorAssociation") or actor.get("author_association")
+    if assoc in ("OWNER", "MEMBER"):
+        return True
+    checker = getattr(perm, "org_member", None)
+    return bool(checker(login)) if callable(checker) else False
+
+
+def is_trusted_writer(actor: Mapping[str, Any], login: str, perm: Permission) -> bool:
+    listed = _trusted_humans_for(perm)
+    if listed is None:
+        return True
+    uid = _actor_user_id(actor, login, perm)
+    if uid is not None and uid in listed:
+        return True
+    return _is_org_member(actor, login, perm)
 
 
 def is_human(
@@ -275,10 +369,11 @@ def is_human(
         excluded |= {_login_key(agent_identity)}
     if _login_key(login) in excluded:
         return False
+    perm = permission or permission_reader(repo)
     try:
-        return (permission or permission_reader(repo))(
-            login
-        ) in _types.WRITE_PERMISSIONS
+        if perm(login) not in _types.WRITE_PERMISSIONS:
+            return False
+        return is_trusted_writer(actor, login, perm)
     except _types.PolicyReadError:
         return False
 
@@ -468,6 +563,7 @@ __all__ = (
     "human_reader",
     "is_human",
     "is_owner_repo_pair",
+    "is_trusted_writer",
     "names_nothing",
     "permission_reader",
     "pull_request",
