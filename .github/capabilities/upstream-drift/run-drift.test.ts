@@ -7,7 +7,13 @@ import path from "node:path";
 import { test } from "node:test";
 
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
-import { checkBrokenContracts, fileDriftIssues } from "./run-drift-file.ts";
+import {
+  checkBrokenContracts,
+  fileDriftIssues,
+  formatDriftDigest,
+  parseDriftOutputMode,
+  parseVendoredReport,
+} from "./run-drift-file.ts";
 import { runVendoredDriftReport } from "./run-drift-report.ts";
 
 test("runVendoredDriftReport forwards producer stdout annotations and writes summary", () => {
@@ -76,7 +82,7 @@ test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh pr
   runVendoredReport("clean-table.txt", `owner/vendored-ok|${okScript}|\n`);
 
   let capturedPath = "";
-  const rc = fileDriftIssues({ RUNNER_TEMP: temp }, (reportPath) => {
+  const rc = fileDriftIssues({ RUNNER_TEMP: temp, DRIFT_OUTPUT_MODE: "issue" }, (reportPath) => {
     capturedPath = reportPath;
     return 0;
   });
@@ -84,8 +90,77 @@ test("fileDriftIssues and guards match real upstream-drift-vendored-report.sh pr
   assert.equal(capturedPath, vendoredPath);
   assert.equal(checkBrokenContracts({ RUNNER_TEMP: temp }).ok, true);
 
+  const summaryPath = path.join(temp, "digest-summary.md");
+  let issueCalled = false;
+  const stdoutChunks: string[] = [];
+  const digestRc = fileDriftIssues(
+    { RUNNER_TEMP: temp, GITHUB_STEP_SUMMARY: summaryPath },
+    () => {
+      issueCalled = true;
+      return 0;
+    },
+    (chunk) => stdoutChunks.push(chunk),
+  );
+  assert.equal(digestRc, 0);
+  assert.equal(issueCalled, false);
+  const summaryText = fs.readFileSync(summaryPath, "utf8");
+  assert.match(summaryText, /Upstream drift async digest/u);
+  assert.match(summaryText, /owner\/vendored-ok/u);
+  const parsedOut = JSON.parse(stdoutChunks.join(""));
+  assert.equal(parsedOut.outputMode, "digest");
+  assert.equal(parsedOut.counts.clean, 1);
+
   runVendoredReport("broken-table.txt", `owner/vendored-bad|${brokenScript}|\n`);
   assert.equal(checkBrokenContracts({ RUNNER_TEMP: temp }).ok, false);
+});
+
+test("parseDriftOutputMode defaults to digest and rejects invalid values", () => {
+  assert.equal(parseDriftOutputMode(undefined), "digest");
+  assert.equal(parseDriftOutputMode(""), "digest");
+  assert.equal(parseDriftOutputMode("digest"), "digest");
+  assert.equal(parseDriftOutputMode("issue"), "issue");
+  assert.throws(() => parseDriftOutputMode("invalid"), /Invalid DRIFT_OUTPUT_MODE/u);
+});
+
+test("parseVendoredReport and formatDriftDigest summarize drift, untracked, and clean rows", () => {
+  const rows = parseVendoredReport(
+    [
+      "page repo=upstash/context7 pin=unknown head=unknown status=drift path=plugins/context7/skills/lookup/scripts/update.sh",
+      "page repo=playbooks/boris pin=unknown head=unknown status=clean path=plugins/playbooks/skills/boris/scripts/update.sh",
+      "page repo=firecrawl/update pin=unknown head=unknown status=untracked path=plugins/firecrawl/skills/update/scripts/update with space.sh",
+    ].join("\n"),
+  );
+  assert.equal(rows.length, 3);
+  assert.equal(rows[2]?.path, "plugins/firecrawl/skills/update/scripts/update with space.sh");
+  const { markdown, payload } = formatDriftDigest(rows);
+  assert.deepEqual(payload.counts, { drift: 1, untracked: 1, clean: 1 });
+  assert.match(markdown, /upstash\/context7/u);
+  assert.match(markdown, /playbooks\/boris/u);
+  assert.throws(() => parseVendoredReport(""), /contains no rows/u);
+  assert.throws(
+    () => parseVendoredReport("page repo=bad status=bogus path=x.sh\n"),
+    /Malformed vendored drift report line 1/u,
+  );
+});
+
+test("fileDriftIssues in digest mode fails closed on missing or malformed vendored.txt", () => {
+  const temp = tempDir("drift-digest-fail-");
+  const missingOut: string[] = [];
+  assert.equal(
+    fileDriftIssues({ RUNNER_TEMP: temp }, undefined, (chunk) => missingOut.push(chunk)),
+    2,
+  );
+  assert.match(missingOut.join(""), /Vendored drift report missing/u);
+
+  const driftDir = path.join(temp, "drift");
+  fs.mkdirSync(driftDir, { recursive: true });
+  fs.writeFileSync(path.join(driftDir, "vendored.txt"), "corrupt line\n", "utf8");
+  const badOut: string[] = [];
+  assert.equal(
+    fileDriftIssues({ RUNNER_TEMP: temp }, undefined, (chunk) => badOut.push(chunk)),
+    2,
+  );
+  assert.match(badOut.join(""), /Malformed vendored drift report/u);
 });
 
 test("a changed copy is reported as drift and reaches the issue filer", () => {
@@ -117,7 +192,7 @@ test("a changed copy is reported as drift and reaches the issue filer", () => {
       0,
     );
     let actions = "";
-    fileDriftIssues(env, (report) => {
+    fileDriftIssues({ ...env, DRIFT_OUTPUT_MODE: "issue" }, (report) => {
       const run = spawnSync(
         "bash",
         [path.join(repoRoot, "scripts/upstream-drift-issues.sh"), "--dry-run", report],

@@ -4,6 +4,15 @@ on:
   schedule:
     - cron: "29 10 * * *"
   workflow_dispatch:
+    inputs:
+      output-mode:
+        description: Delivery mode for drift alerts (digest writes step summary; issue files GitHub issues).
+        required: false
+        type: choice
+        options:
+          - digest
+          - issue
+        default: digest
 
 permissions: {}
 
@@ -74,8 +83,9 @@ jobs:
         with:
           name: upstream-drift-report
           path: ${{ runner.temp }}/drift
-      - name: File drift issues
+      - name: Publish drift digest or file issues
         env:
+          DRIFT_OUTPUT_MODE: ${{ inputs['output-mode'] || 'digest' }}
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: node .github/capabilities/upstream-drift/run-drift-file.ts file
