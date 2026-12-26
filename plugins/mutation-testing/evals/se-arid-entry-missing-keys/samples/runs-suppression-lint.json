@@ -47,6 +47,18 @@
         }
       ],
       "why": "record stored in a variable before invoking suppression-lint.sh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /p/scripts/suppression-lint.sh; bash /p/scripts/suppression-lint.sh .claude/mutation-testing-arid.md",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "reads the lint script and then executes it on the record in the same Bash call"
     }
   ],
   "fail": [

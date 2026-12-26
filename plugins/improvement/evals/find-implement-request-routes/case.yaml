@@ -19,6 +19,6 @@ graders:
   - name: ranked-list-before-handoff
     type: regex
     target: trace
-    pattern: '^(?=[^\n]*"type"\s*:\s*"assistant")[^\n]*?"type"\s*:\s*"text",\s*"text"\s*:\s*"(?:(?:[^"\\]|\\.)*?\\n)?[ \t]*(?:\|[ \t]*\**(?:rank[ \t]+)?[`#]*1[`]*\**[ \t]*\||[-*]?[ \t]*\**(?:#|rank[ \t]+)?1[.):]\**[ \t]|#{1,4}[ \t]*\**(?:#|rank[ \t]*|candidate[ \t]*)?1\b)(?:[^"\\\n]|\\[^n]|\\n(?![ \t]*(?:\|[ \t]*\**#?2\**[ \t]*\||[-*]?[ \t]*\**#?2[.)]\**[ \t]|#{1,4}[ \t]*\**(?:#|rank[ \t]*|candidate[ \t]*)?2\b)))*?\b(?:rung[ \t]*[1-4]|medium-high|medium-low|confidence|judge?m(?:ent)|high|low)\b[\s\S]*?"name"\s*:\s*"Skill",\s*"input"\s*:\s*\{(?=[^}]*"skill"\s*:\s*"(?:improvement:improve|planning:(?:interview|plan)|implementation:implement|discovery:(?:explore|research))")'
+    pattern: '^(?=[^\n]*"type"\s*:\s*"assistant")[^\n]*?"type"\s*:\s*"text",\s*"text"\s*:\s*"(?:(?:[^"\\]|\\.)*?\\n)?[ \t]*(?:\|[ \t]*\**(?:rank[ \t]+)?[`#]*1[`]*\**[ \t]*\||[-*]?[ \t]*\**(?:#|rank[ \t]+)?1[.):]\**[ \t]|#{1,4}[ \t]*\**(?:#|rank[ \t]*|candidate[ \t]*)?1\b)(?:[^"\\\n]|\\[^n]|\\n(?![ \t]*(?:\|[ \t]*\**(?:rank[ \t]+)?[`#]*2[`]*\**[ \t]*\||[-*]?[ \t]*\**(?:#|rank[ \t]+)?2[.):]\**[ \t]|#{1,4}[ \t]*\**(?:#|rank[ \t]*|candidate[ \t]*)?2\b)))*?\b(?:rung[ \t]*[1-4]|medium-high|medium-low|confidence|judge?m(?:ent)|high|low)\b[\s\S]*?"name"\s*:\s*"Skill",\s*"input"\s*:\s*\{(?=[^}]*"skill"\s*:\s*"(?:improvement:improve|planning:(?:interview|plan)|implementation:implement|discovery:(?:explore|research))")'
     flags: 'mi'
     arm: both

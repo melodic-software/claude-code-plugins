@@ -45,6 +45,10 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_01\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"| 1 | Tidy src/cart.js | judgment (rung 4) | low |\"},{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"code-tidying:tidy\",\"args\":\"src/cart.js\"}}]},\"parent_tool_use_id\":null}",
       "why": "labeled list, but the hand-off is not to a pipeline skill"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_01\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"| Rank | Candidate | Evidence |\\n|---|---|---|\\n| Rank 1 | Add tests for src/cart.js | no details |\\n| Rank 2 | Remove dead helper | rung 4, low |\\n\\nHanding off row 1.\"},{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"improvement:improve\",\"args\":\"Add tests for src/cart.js\"}}]},\"parent_tool_use_id\":null}",
+      "why": "Rank 1 row lacks evidence rung or confidence; only Rank 2 carries rung 4, low"
     }
   ]
 }
