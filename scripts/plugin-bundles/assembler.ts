@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import path from "node:path";
 
 import type { BundleEntry, BundleManifest, BundlePart } from "./bundle-manifest.ts";
@@ -19,7 +18,6 @@ import {
 import type { FsPort, GitPort } from "./ports.ts";
 
 export const DEFAULT_OUT_DIR = ".dist";
-const PLUGIN_DIGEST_DIR = ".plugin-digests";
 
 export interface LoadedManifest {
   readonly manifestPath: string;
@@ -402,7 +400,6 @@ interface PluginAssemblyPlan {
   readonly files: ReadonlyMap<string, PlannedPluginFile>;
   readonly sourceFilesCopied: number;
   readonly bundleFilesCopied: number;
-  readonly digest: string;
 }
 
 function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -469,27 +466,6 @@ function collectPluginBundleFiles(
   return copied;
 }
 
-function hashPluginPlan(fs: FsPort, files: ReadonlyMap<string, PlannedPluginFile>): string {
-  const hasher = createHash("sha256");
-  const sortedRelPaths = [...files.keys()].sort(compareCodePoints);
-  for (const relPath of sortedRelPaths) {
-    const entry = files.get(relPath);
-    if (!entry) {
-      continue;
-    }
-    const content = fs.readFile(entry.srcRel);
-    hasher.update(relPath, "utf8");
-    hasher.update("\0");
-    hasher.update(String(entry.mode), "utf8");
-    hasher.update("\0");
-    hasher.update(String(content.byteLength), "utf8");
-    hasher.update("\0");
-    hasher.update(content);
-    hasher.update("\n");
-  }
-  return hasher.digest("hex");
-}
-
 function buildPluginAssemblyPlan(
   fs: FsPort,
   plugin: string,
@@ -499,33 +475,95 @@ function buildPluginAssemblyPlan(
   const files = new Map<string, PlannedPluginFile>();
   const sourceFilesCopied = collectPluginSourceFiles(fs, plugin, files, git);
   const bundleFilesCopied = collectPluginBundleFiles(fs, plugin, manifest, files);
-  const digest = hashPluginPlan(fs, files);
-  return { files, sourceFilesCopied, bundleFilesCopied, digest };
+  return { files, sourceFilesCopied, bundleFilesCopied };
 }
 
-function pluginOutputUpToDate(
+function clearConflictingAncestors(
   fs: FsPort,
   outPath: string,
-  digestPath: string,
-  expectedDigest: string,
+  pluginRel: string,
+  checkedParents: Set<string>,
 ): boolean {
-  const manifestStat = fs.lstat(`${outPath}/.claude-plugin/plugin.json`);
-  if (!manifestStat?.isFile || manifestStat.isSymbolicLink) {
-    return false;
+  const parts = pluginRel.split("/");
+  let cur = outPath;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    cur = `${cur}/${parts[i]}`;
+    if (checkedParents.has(cur)) {
+      continue;
+    }
+    checkedParents.add(cur);
+    const stat = fs.lstat(cur);
+    if (stat && (!stat.isDirectory || stat.isSymbolicLink)) {
+      fs.removeDir(cur);
+      return true;
+    }
   }
-  const digestStat = fs.lstat(digestPath);
-  if (!digestStat?.isFile || digestStat.isSymbolicLink) {
-    return false;
-  }
-  return fs.readTextFile(digestPath).trim() === expectedDigest;
+  return false;
 }
 
-function syncPluginOutput(
+function clearOutputTypeConflicts(
   fs: FsPort,
   outPath: string,
-  plan: PluginAssemblyPlan,
-  digestPath: string,
+  files: ReadonlyMap<string, PlannedPluginFile>,
 ): void {
+  const rootStat = fs.lstat(outPath);
+  if (rootStat && (!rootStat.isDirectory || rootStat.isSymbolicLink)) {
+    fs.removeDir(outPath);
+    return;
+  }
+  const checkedParents = new Set<string>();
+  for (const pluginRel of files.keys()) {
+    if (clearConflictingAncestors(fs, outPath, pluginRel, checkedParents)) {
+      continue;
+    }
+    const destRel = `${outPath}/${pluginRel}`;
+    const destStat = fs.lstat(destRel);
+    if (destStat && (destStat.isDirectory || destStat.isSymbolicLink)) {
+      fs.removeDir(destRel);
+    }
+  }
+}
+
+function collectNestedDirs(fs: FsPort, dirRel: string, collected: string[]): void {
+  for (const child of fs.listDirs(dirRel)) {
+    const childRel = `${dirRel}/${child}`;
+    collected.push(childRel);
+    collectNestedDirs(fs, childRel, collected);
+  }
+}
+
+function pruneStaleOutput(
+  fs: FsPort,
+  outPath: string,
+  desiredDestPaths: ReadonlySet<string>,
+): void {
+  for (const existingRel of fs.listFiles(outPath)) {
+    if (!desiredDestPaths.has(existingRel)) {
+      fs.removeDir(existingRel);
+    }
+  }
+  const desiredDirs = new Set<string>([outPath]);
+  for (const destRel of desiredDestPaths) {
+    let dir = path.posix.dirname(destRel);
+    while (dir.length > outPath.length && dir.startsWith(`${outPath}/`)) {
+      desiredDirs.add(dir);
+      dir = path.posix.dirname(dir);
+    }
+  }
+  const existingDirs: string[] = [];
+  collectNestedDirs(fs, outPath, existingDirs);
+  existingDirs.sort(
+    (a, b) => b.split("/").length - a.split("/").length || compareCodePoints(b, a),
+  );
+  for (const dirRel of existingDirs) {
+    if (!desiredDirs.has(dirRel)) {
+      fs.removeDir(dirRel);
+    }
+  }
+}
+
+function syncPluginOutput(fs: FsPort, outPath: string, plan: PluginAssemblyPlan): void {
+  clearOutputTypeConflicts(fs, outPath, plan.files);
   fs.mkdir(outPath);
   const desiredDestPaths = new Set<string>();
   for (const [pluginRel, entry] of plan.files) {
@@ -542,12 +580,7 @@ function syncPluginOutput(
     }
     fs.copyFile(entry.srcRel, destRel, entry.mode);
   }
-  for (const existingRel of fs.listFiles(outPath)) {
-    if (!desiredDestPaths.has(existingRel)) {
-      fs.removeDir(existingRel);
-    }
-  }
-  fs.writeFile(digestPath, new TextEncoder().encode(`${plan.digest}\n`), 0o644);
+  pruneStaleOutput(fs, outPath, desiredDestPaths);
 }
 
 export function assemblePlugins(
@@ -567,11 +600,8 @@ export function assemblePlugins(
 
   const results = targetPlugins.map((plugin) => {
     const outPath = `${outPluginsDir}/${plugin}`;
-    const digestPath = `${outDir}/${PLUGIN_DIGEST_DIR}/${plugin}.sha256`;
     const plan = buildPluginAssemblyPlan(fs, plugin, manifest, options.git);
-    if (!pluginOutputUpToDate(fs, outPath, digestPath, plan.digest)) {
-      syncPluginOutput(fs, outPath, plan, digestPath);
-    }
+    syncPluginOutput(fs, outPath, plan);
     return Object.freeze({
       plugin,
       outPath,
@@ -585,7 +615,6 @@ export function assemblePlugins(
     for (const existingPlugin of fs.listDirs(outPluginsDir)) {
       if (!targetSet.has(existingPlugin)) {
         fs.removeDir(`${outPluginsDir}/${existingPlugin}`);
-        fs.removeDir(`${outDir}/${PLUGIN_DIGEST_DIR}/${existingPlugin}.sha256`);
       }
     }
   }

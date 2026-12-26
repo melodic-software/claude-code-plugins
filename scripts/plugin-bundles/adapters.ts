@@ -138,7 +138,11 @@ export function createNodeFsPort(rootDir: string): FsPort {
         mode: stat.mode,
       };
     } catch (error) {
-      if (error instanceof Error && "code" in error && error.code === "ENOENT") {
+      if (
+        error instanceof Error &&
+        "code" in error &&
+        (error.code === "ENOENT" || error.code === "ENOTDIR")
+      ) {
         return null;
       }
       throw error;

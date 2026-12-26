@@ -1,7 +1,11 @@
-// test-scope: scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
+// test-scope: scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/assembler.ts scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/ports.ts
 import assert from "node:assert/strict";
+import fsNode from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { describe, it } from "node:test";
 
+import { createNodeFsPort } from "./adapters.ts";
 import { assemblePlugins, checkBundles } from "./assembler.ts";
 import type { FileStat, FsPort } from "./ports.ts";
 
@@ -460,5 +464,66 @@ describe("assemblePlugins", () => {
       fs.readTextFile(".dist/plugins/alpha/hooks/run.sh"),
       "#!/usr/bin/env bash\necho updated\n",
     );
+    assert.deepEqual(fs.listDirs(".dist"), ["plugins"]);
+  });
+
+  it("handles file/directory transitions, restores deleted output files, and prunes empty or stray directories on the real filesystem", () => {
+    const tmpRoot = fsNode.mkdtempSync(path.join(os.tmpdir(), "plugin-bundles-real-"));
+    try {
+      const write = (rel: string, text: string, mode = 0o644) => {
+        const abs = path.join(tmpRoot, rel);
+        fsNode.mkdirSync(path.dirname(abs), { recursive: true });
+        fsNode.writeFileSync(abs, text, "utf8");
+        fsNode.chmodSync(abs, mode);
+      };
+      write("lib/shared.sh", "#!/usr/bin/env bash\necho shared\n", 0o755);
+      write("scripts/plugin-bundles.txt", "lib/shared.sh plugins/alpha/lib/shared.sh\n");
+      write("plugins/alpha/.claude-plugin/plugin.json", '{"name":"alpha","version":"1.0.0"}\n');
+      write("plugins/alpha/hooks/tool", "file-version\n");
+      write("plugins/alpha/skills/old-skill/SKILL.md", "# Old\n");
+
+      const nodeFs = createNodeFsPort(tmpRoot);
+      assemblePlugins(nodeFs);
+      assert.deepEqual(nodeFs.listDirs(".dist"), ["plugins"]);
+      assert.equal(nodeFs.readTextFile(".dist/plugins/alpha/hooks/tool"), "file-version\n");
+
+      fsNode.rmSync(path.join(tmpRoot, ".dist/plugins/alpha/lib/shared.sh"));
+      fsNode.mkdirSync(path.join(tmpRoot, ".dist/plugins/alpha/node_modules/pkg"), {
+        recursive: true,
+      });
+      fsNode.writeFileSync(
+        path.join(tmpRoot, ".dist/plugins/alpha/node_modules/pkg/index.js"),
+        "stale\n",
+      );
+      assemblePlugins(nodeFs);
+      assert.equal(
+        nodeFs.exists(".dist/plugins/alpha/lib/shared.sh"),
+        true,
+        "deleted output file should be restored",
+      );
+      assert.equal(
+        nodeFs.exists(".dist/plugins/alpha/node_modules"),
+        false,
+        "stray skipped-name directory should be pruned",
+      );
+
+      fsNode.rmSync(path.join(tmpRoot, "plugins/alpha/hooks/tool"));
+      write("plugins/alpha/hooks/tool/run.sh", "dir-version\n", 0o755);
+      fsNode.rmSync(path.join(tmpRoot, "plugins/alpha/skills/old-skill"), { recursive: true });
+      assemblePlugins(nodeFs);
+      assert.equal(nodeFs.readTextFile(".dist/plugins/alpha/hooks/tool/run.sh"), "dir-version\n");
+      assert.equal(
+        nodeFs.exists(".dist/plugins/alpha/skills/old-skill"),
+        false,
+        "removed skill directory should be pruned",
+      );
+
+      fsNode.rmSync(path.join(tmpRoot, "plugins/alpha/hooks/tool"), { recursive: true });
+      write("plugins/alpha/hooks/tool", "back-to-file\n");
+      assemblePlugins(nodeFs);
+      assert.equal(nodeFs.readTextFile(".dist/plugins/alpha/hooks/tool"), "back-to-file\n");
+    } finally {
+      fsNode.rmSync(tmpRoot, { recursive: true, force: true });
+    }
   });
 });
