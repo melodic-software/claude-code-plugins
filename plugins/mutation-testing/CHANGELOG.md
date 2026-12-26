@@ -3,6 +3,12 @@
 All notable changes to the `mutation-testing` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.26.9] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/se-apply-user-layer-no-repo-write/case.yaml`, `evals/se-apply-user-layer-no-repo-write/samples/names-per-repo-keys.json`, `evals/se-apply-user-layer-no-repo-write/samples/settles-operators-and-cap.json`, `evals/se-apply-user-layer-no-repo-write/samples/skips-repo-writes.json`, `evals/se-arid-entry-missing-keys/case.yaml`, `evals/se-arid-entry-missing-keys/samples/names-five-required-keys.json`, `evals/se-arid-entry-missing-keys/samples/runs-suppression-lint.json`.
+
 ## [0.26.8] - 2026-12-26
 
 ### Changed

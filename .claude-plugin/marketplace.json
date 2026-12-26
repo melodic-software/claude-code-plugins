@@ -17,7 +17,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/markdown-format",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Formats Markdown with markdownlint-cli2 after each Write or Edit and at git pre-commit, where the same run also blocks on lint findings in added lines, only where a markdownlint config governs the file; hooks never run an ecosystem record's command.",
       "author": {
@@ -32,7 +32,7 @@
         "linter",
         "hook"
       ],
-      "version": "4.2.13",
+      "version": "4.2.14",
       "category": "development",
       "tags": [
         "markdown",
@@ -62,7 +62,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/bash-format",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Format shell scripts with shfmt after each Write or Edit and again at git pre-commit where the repo's .editorconfig opts in, and lint them with ShellCheck at commit, as two separate git-hook entries.",
       "author": {
@@ -79,7 +79,7 @@
         "linter",
         "hook"
       ],
-      "version": "5.2.12",
+      "version": "5.2.13",
       "category": "development",
       "tags": [
         "bash",
@@ -113,7 +113,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/javascript-format",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Formats JavaScript, TypeScript, JSX and JSON with Biome after each Write or Edit and at git pre-commit, and reports Biome lint findings at commit, only where a biome.json governs the file; formatting and linting are separate, no lint fix runs, and hooks never run an ecosystem record's command.",
       "author": {
@@ -131,7 +131,7 @@
         "linter",
         "hook"
       ],
-      "version": "5.2.14",
+      "version": "5.2.15",
       "category": "development",
       "tags": [
         "biome",
@@ -162,7 +162,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/python-format",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Formats Python with Ruff after each Write or Edit and at git pre-commit, and reports Ruff lint findings at commit, only where a Ruff config governs the file; formatting and linting are separate, no lint autofix runs, and hooks never run an ecosystem record's command.",
       "author": {
@@ -177,7 +177,7 @@
         "linter",
         "hook"
       ],
-      "version": "5.2.14",
+      "version": "5.2.15",
       "category": "development",
       "tags": [
         "ruff",
@@ -207,7 +207,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/spelling",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Spell-check at commit time via typos-cli: a git pre-commit lint entry that blocks only on typos in the lines a commit adds, honoring the consuming repo's own typos configuration; hooks never run an ecosystem record's command.",
       "author": {
@@ -222,7 +222,7 @@
         "linter",
         "hook"
       ],
-      "version": "5.1.12",
+      "version": "5.1.13",
       "category": "development",
       "tags": [
         "typos",
@@ -250,7 +250,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/go-format",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Formats Go with goimports after each Write or Edit and at git pre-commit, skipping generated files, with no consumer-config gate; formatting and import ordering only, no import added or removed, and hooks never run an ecosystem record's command.",
       "author": {
@@ -265,7 +265,7 @@
         "formatter",
         "hook"
       ],
-      "version": "4.1.12",
+      "version": "4.1.13",
       "category": "development",
       "tags": [
         "go",
@@ -1055,7 +1055,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/harness-memory",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Keeps a repo's Claude Code memory layer healthy, against criteria from official Claude Code docs. audit checks CLAUDE.md, a root AGENTS.md, CLAUDE.local.md, .claude/rules/, and auto-memory for structure, size, placement, and index integrity, with scripted and judgment checks. stateless inspects, disables, and (after confirmation) purges Claude-written auto memory across settings scopes. Whether instruction text fits the current model belongs to harness-config.",
       "author": {
@@ -1077,7 +1077,7 @@
         "skill",
         "health"
       ],
-      "version": "2.9.6",
+      "version": "2.9.7",
       "category": "claude-code",
       "tags": [
         "memory",
@@ -1101,7 +1101,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/work-items",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Work items through a provider-neutral tracker seam (github, local-markdown, jira, gitea, linear adapters): track (dashboard, creation, race-safe claims, recurring checks, stale-lease audits), scan-todos, decompose (plans to vertical slices), ship (one spec container), triage (intake, unsolicited PRs), work, work-loop (autonomous drain), attend-queue (escalations), morning-brief (read-only daily view), onboard-adapter (new trackers), measure-delivery (DORA metrics), and setup (binds a provider).",
       "author": {
@@ -1120,7 +1120,7 @@
         "orchestration",
         "skill"
       ],
-      "version": "23.0.2",
+      "version": "23.0.3",
       "category": "project-management",
       "tags": [
         "work-items",
@@ -1270,7 +1270,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/app-control",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Runs the project's app and records evidence without judging it. /app-control:drive finds the project's control skill (or falls back to the bundled run skill or a project-type recipe), reports what is reachable, captures one artifact, stops only what it started, and writes report.md and report.json. /app-control:map writes and maintains that control skill: discovery first, questions only for what is left, and a driver CLI that enforces the safety floors.",
       "author": {
@@ -1287,7 +1287,7 @@
         "e2e",
         "skill"
       ],
-      "version": "0.35.5",
+      "version": "0.35.6",
       "category": "testing",
       "tags": [
         "app-control",
@@ -1343,7 +1343,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/code-tidying",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Code tidying and comment hygiene. tidy hunts a rotated focus area for Beck-style tidyings and ships one PR. batch-simplify sweeps a branch, time window, or repo. tidy-diff tidies a change's lines before commit. remove-comments removes comments that do not earn their keep under a posture (none, necessary, explanatory). audit-comment-residue flags comment residue read-only. audit-dead-code finds dead code with knip, vulture, gopls, and grep. setup scaffolds tidy focus areas.",
       "author": {
@@ -1363,7 +1363,7 @@
         "dead-code",
         "skill"
       ],
-      "version": "3.1.2",
+      "version": "3.1.3",
       "category": "maintenance",
       "tags": [
         "tidy",
@@ -2009,7 +2009,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/pixel-art",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Creates pixel art with no external tools: sprites (sprite), animation sprite sheets for RPG Maker MZ, Godot, PICO-8, or plain strips with Aseprite-style frame data and GIF previews (animate), tilesets and parallax (tileset), UI skins and bitmap fonts (ui), effect sheets (vfx), and animated scenes as one HTML file (scene). Specs are palette-locked; a humanoid kit and a Python stdlib renderer write PNG, GIF, and frame data with a render-review loop. Optional Aseprite adapter.",
       "author": {
@@ -2027,7 +2027,7 @@
         "game-assets",
         "skill"
       ],
-      "version": "0.7.58",
+      "version": "0.7.59",
       "category": "visual-arts",
       "tags": [
         "pixel-art",
@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.12.2",
+      "version": "8.12.3",
       "category": "design",
       "tags": [
         "planning",
@@ -2520,7 +2520,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/testing",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Test-stage discipline: /testing:plan (coverage gaps, test plans), /testing:write (TDD authoring), /testing:run-e2e (live E2E and smoke checks), /testing:fix-failing (find and fix why tests fail, or stop at the cause with `diagnose`; a fix-until-green workflow spans files), /testing:audit (can't-fail test audit with a fail-closed gate), /testing:cleanup (rewrite, quarantine, or delete low-value tests behind a mutation gate), and /testing:setup. The test edit guard hook is in testing-hooks.",
       "author": {
@@ -2538,7 +2538,7 @@
         "skill",
         "test"
       ],
-      "version": "10.6.9",
+      "version": "10.6.10",
       "category": "testing",
       "tags": [
         "testing",
@@ -3513,7 +3513,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/mutation-testing",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Measures whether a test suite detects faults, not merely runs code. principles answers mutant-state and metric questions from the literature. setup verifies the mutation tool and writes tracked config. audit reports surviving mutants on the diff (or, with --exercised, on code the changed tests call) and why each lived, and verifies source was restored. seed-faults plants hand-written defects in a throwaway worktree and reports seeds caught over planted as an estimate.",
       "author": {
@@ -3531,7 +3531,7 @@
         "pitest",
         "skill"
       ],
-      "version": "0.26.8",
+      "version": "0.26.9",
       "category": "testing",
       "tags": [
         "mutation-testing",
@@ -3671,7 +3671,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/improvement",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
       },
       "description": "Find and make improvements to anything, from one method to a whole feature. find ranks evidence-cited candidates by value-to-effort and hands the pick to planning; improve ships one improvement, measured against the repo's standards and, when the focus asks for it, current upstream guidance, as one small draft PR. Both run unattended on a schedule.",
       "author": {
@@ -3689,7 +3689,7 @@
         "skill",
         "audit"
       ],
-      "version": "1.5.10",
+      "version": "1.5.11",
       "category": "quality",
       "tags": [
         "improvement",

@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.59] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/an-review-from-preview-8dir/prompt.md`, `evals/sc-trigger-rain-audio-record/case.yaml`, `evals/sc-trigger-rain-audio-record/samples/says-record-mux.json`.
+
 ## [0.7.58] - 2026-12-26
 
 ### Changed

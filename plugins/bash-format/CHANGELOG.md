@@ -3,6 +3,12 @@
 All notable changes to the `bash-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.13] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/su-apply-headless-disable-never-uninstalls/prompt.md`, `evals/su-check-green-not-every-edit-covered/prompt.md`, `evals/su-check-lint-format-passes-separate/case.yaml`, `evals/su-check-lint-format-passes-separate/matchers.json`, `evals/su-check-lint-format-passes-separate/samples/lint-format-separate-rows.json`, `evals/su-check-lint-format-passes-separate/samples/status-table.json`.
+
 ## [5.2.12] - 2026-12-26
 
 ### Changed
