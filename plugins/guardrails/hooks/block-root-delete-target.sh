@@ -69,9 +69,11 @@ rdt_ix_soft=0
 if [[ "$TOOL_NAME" == "Bash" ]]; then
   # shellcheck source=quoted-text.sh
   source "$_HOOK_SELF/quoted-text.sh" || exit 70
+  [[ "$COMMAND" == "${HOOK_BPS_ZSH_FOR-}" ]] || hook::bps_user_shell_runs "$COMMAND"
   qt::read "$COMMAND"
   RDT_VIEW="$QT_VIEW"
   COMMAND="$QT_SHELL"
+  [[ "$COMMAND" == "${HOOK_BPS_ZSH_FOR-}" ]] || hook::bps_user_shell_runs "$COMMAND"
 fi
 MAX_SUBST_DEPTH=32
 MAX_SEGMENT_DEPTH=24

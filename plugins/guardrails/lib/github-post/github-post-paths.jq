@@ -41,11 +41,26 @@ def is_code($command; $stmts): words as $w
 def chain: recurse(select(.Cmd.Type == "BinaryCmd" and (.Cmd.Op == "&&" or .Cmd.Op == "||")) | .Cmd.X, .Cmd.Y);
 def to_terminal: all(.Redirs[]?; .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == "&>") and (.Word | lit) == "/dev/null"));
 def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | sub("/+$"; "")) + "/")));
+def write_target: [.Redirs[] | select((.Op == ">" or .Op == ">>" or .Op == ">|") and ((.N.Value? // "1") == "1"))] | if length == 1 then .[0].Word | lit else null end;
+def write_only_redirs: all(.Redirs[]?; .Hdoc != null or .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == ">|") and ((.N.Value? // "1") == "1")));
+def reads_stdin_gh: words as $w | ($w[0] == "gh" or ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))) and any($w[1:][]; . == null or . == "-" or . == "/dev/stdin" or . == "/dev/fd/0" or test("^(-F|--body-file|--notes-file|--input)=?(-|/dev/stdin|/dev/fd/0)$"));
 . as $file
 | [.. | objects | select(.Cmd?.Type == "CallExpr")] as $stmts
 | ((any(.. | objects; .Op? == "|&") or any(.. | objects | .Redirs[]?; ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not))))) | not) as $safe_stderr
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
   | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
+  ([$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words == ["cat"] and write_only_redirs and (write_target != null) and any(.Redirs[]?; .Hdoc != null and any(.Word.Parts[]; .Type != "Lit")))] as $local_hdocs
+   | if ($local_hdocs | length) == 0
+        or any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
+        or any($stmts[]; reads_stdin_gh)
+        or any($stmts[]; (.Pos.Offset as $po | any($local_hdocs[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty
+     else $local_hdocs[] | . as $s | (write_target) as $dst
+       | select(($dst | test("^/dev/|[*?\\[{]") | not)
+         and ($command | times($dst)) == 1
+         and ($dst | last_part | . as $b | ($command | times($b)) == 1)
+         and (any($stmts[]; (.Pos.Offset as $po | $po != $s.Pos.Offset) and (words[0] as $c | ($c | IN("gh", "cd", "true", "false") | not) and any(.Cmd.Args[1:][]?; lit as $a | $a != null and ($a | startswith("-") | not) and ($a | parent_of($dst))))) | not))
+       | .Redirs[] | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
+       | "H\u001f\(.Hdoc.Pos.Offset)\u001f\u001e" end),
   ([$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words[0] == "cat" and to_terminal)] as $top_cats
    | if any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
         or any($stmts[]; (.Pos.Offset as $po | any($top_cats[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty

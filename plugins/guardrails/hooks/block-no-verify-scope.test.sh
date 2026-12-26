@@ -760,5 +760,13 @@ guard_invoke --command 'Z=1; cp -r src $dest'
 assert_contains "scope: Bash is told to bind the variable" "$GUARD_ERR" 'mktemp -d'
 expect "scope: PowerShell keeps the whole-command check (blocked)" 2 --tool PowerShell \
   --command "python -c 'print(1)'; Select-String .githooks docs/x"
+expect "scope (0): timeout-wrapped read-only grep of ~/.gitconfig piped to head beside pwsh" 0 --chdir "$REPO" \
+  --command 'timeout 50 grep -rIlE "foo|bar" ~/.gitconfig 2>/dev/null | head -20; timeout 50 pwsh.exe -NoProfile -Command "Get-Date"' # portability-ok: payload text fed to the guard, never run
+expect "scope (0): timeout-wrapped read-only grep of .git/config piped to head beside python3" 0 --chdir "$REPO" \
+  --command 'timeout 30 grep -iE "foo|bar" .git/config 2>/dev/null | head -10; python3 -c "print(1)"'
+expect "scope (2): timeout-wrapped echo naming .git/hooks beside python3 still blocks" 2 --chdir "$REPO" \
+  --command 'timeout 50 echo .git/hooks/pre-commit; python3 w.py'
+expect "scope (2): timeout-wrapped grep piped into python3 still blocks" 2 --chdir "$REPO" \
+  --command 'timeout 50 grep -iE "foo" .git/config | python3 w.py'
 
 report

@@ -159,9 +159,23 @@ assert_eq "head: the EVENTS-LIMIT line prints once" 1 "$(grep -c EVENTS-LIMIT <<
 
 export STUB_SUBS_LIST='[{"id":"sub_old_9","resourceUrl":"https://github.com/acme/app/pull/9"}]'
 export STUB_SUBS_GQL='{"data":{"s0":{"state":"CLOSED"}}}'
+new_state
+printf '%s\n' "$OTHER" "$OTHER" "$SHA" >"$STATE/heads"
+printf '%s\n' "0" >"$STATE/runs"
+: >"$STATE/queue"
+printf '%s\n' "LIMIT422" "EXIT 1" >"$STATE/events.1"
+printf '%s\n' "ATTACH" "EVENT" "HANG" >"$STATE/events.2"
+wait_in_state head --pr 5 --sha "$SHA"
+assert_exit "head: HTTP 422 auto-prunes terminal subscriptions and retries event stream once" 0 "$RC"
+assert_eq "head: HTTP 422 prune-and-retry opens a second listen" 2 "$(count listen.n)"
+assert_eq "head: HTTP 422 prune-and-retry succeeds without sleeping" none "$(slept)"
+assert_not_contains "head: HTTP 422 prune-and-retry does not print EVENTS-LIMIT when retry attaches" "$OUT" "EVENTS-LIMIT"
+assert_eq "head: HTTP 422 prune-and-retry deleted the terminal subscription" "sub_old_9" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
+
 run_wait "$OTHER$NL$SHA" 0 "" "LIMIT422${NL}EXIT 1" head --pr 5 --sha "$SHA"
-assert_exit "head: bare HTTP 422 Subscription limit exceeded falls back cleanly" 0 "$RC"
-assert_contains "head: bare HTTP 422 reports EVENTS-LIMIT" "$OUT" "ready-wait: EVENTS-LIMIT"
+assert_exit "head: bare HTTP 422 Subscription limit exceeded falls back cleanly after retry also fails" 0 "$RC"
+assert_eq "head: bare HTTP 422 tries listen twice when prune frees a subscription" 2 "$(count listen.n)"
+assert_contains "head: bare HTTP 422 reports EVENTS-LIMIT when retry also hits limit" "$OUT" "ready-wait: EVENTS-LIMIT"
 assert_eq "head: bare HTTP 422 auto-prunes terminal subscriptions" "sub_old_9" "$(cat "$STATE/subs-deleted" 2>/dev/null || true)"
 
 run_wait "$OTHER$NL$SHA" 0 "" "ERR422${NL}EXIT 1" head --pr 5 --sha "$SHA"

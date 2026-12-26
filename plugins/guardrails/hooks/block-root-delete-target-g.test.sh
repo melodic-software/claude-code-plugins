@@ -238,4 +238,11 @@ expect_both 'reaped store: a .[w]ork glob from the checkout blocks' 2 --cwd "$RD
 expect_both 'reaped store: PS the store blocks' 2 --tool PowerShell "${RDT_CWD[@]}" \
   --command "Remove-Item -Recurse '$RDT_RC/.work/reaped'"
 
+expect_both 'zsh after a non-shell quoted heredoc passes under zsh' 0 "${RDT_CWD[@]}" \
+  --command $'cat >> state.md <<\'EOF\'\nnotes\nEOF\nfor p in "a b"; do set -- ${(z)p}; git -C "/tmp/$2" status; done' \
+  -- SHELL=/usr/bin/zsh
+expect_both 'zsh recursive root delete after a non-shell quoted heredoc still blocks under zsh' 2 "${RDT_CWD[@]}" \
+  --command $'cat >> state.md <<\'EOF\'\nnotes\nEOF\nfor p in "rm /"; do set -- ${(z)p}; $1 -rf $2; done' \
+  -- SHELL=/usr/bin/zsh
+
 rdt_finish

@@ -81,7 +81,7 @@ For continuous all-PR fleet management, use `/source-control:babysit-prs`.
 
 - **Merge mode:** squash by default ([merge.md](reference/merge.md) §4.2; follow repo convention).
 - **Stack or separate:** before `create` builds on another open PR, decide whether to stack or open sequential PRs using "When to stack" in [stacked-prs.md](../../reference/stacked-prs.md).
-- **Monitor cadence:** 90 s REST poll via Monitor watch or `run_in_background` (never foreground `sleep`/`until` or blocking CLI checks watch; report pending jobs as queued/running first; [API budget](../../reference/providers/github/README.md#api-budget)). Dispatched subagents stop after `ready` and report head SHA.
+- **Monitor cadence:** `gh event listen` via `monitor-poll.sh` (prune-on-422, 90 s fallback) in Monitor/`run_in_background`; no `sleep`/`until`/`gh pr view` loops ([API budget](../../reference/providers/github/README.md#api-budget)). Subagents stop at `ready` with head SHA.
 - **Required reviewers:** `create` requests no reviewers (§2.4.3).
 
 ## PR identity resolution
@@ -245,4 +245,4 @@ Replace `<skill-dir>` = `${CLAUDE_SKILL_DIR}`, `<plugin-root>` = `${CLAUDE_PLUGI
 - **Check mergeable before polling CI** (conflicts prevent new CI runs; [`pull_request`](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#pull_request)).
 - **Judge review lanes by output (B2), not green check rows**; never merge with unclassified `FAILURE` checks (`merge_guard_ignored_checks` or fix; [readiness.md](reference/readiness.md)); observe 2-min cooldown (Gate 5); security scans always block; discover actors dynamically.
 - **Unrelated uncommitted changes:** before staging, offer to stash only this session's own leftovers with `git stash push -u -m "<unique-tag>" -- <files>` ([create.md](reference/create.md) §2.3.1); a post-merge worktree transition stashes per [merge.md](reference/merge.md) §4.3. Restore by SHA with `git stash apply <sha>`, never `pop`. Never stash another session's WIP.
-- **Wait tiers:** local CLI checks (1) push channel (forge-events MCP), (2) `Monitor` tool with `timeout_ms` (`TaskStop` to cancel), (3) `run_in_background` poll ([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)). Cloud (`CLAUDE_CODE_REMOTE=true`) polls every 90 s.
+- **Wait tiers:** local CLI (1) push channel (forge-events MCP), (2) `Monitor` (`timeout_ms`, `TaskStop`) running `monitor-poll.sh` (`gh event listen` + prune-on-422), (3) `run_in_background` ([conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)). Cloud (`CLAUDE_CODE_REMOTE=true`): 90 s poll.

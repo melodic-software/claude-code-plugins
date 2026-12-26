@@ -55,6 +55,12 @@ passes "$(py "p='$A/x'" "$EDIT" 'python3 -I -')"
 passes "$(py "p='$A/x'"$'\n'"open(p)" "python3 /tmp/w/x.py && $EDIT" 'cat > /tmp/w/x.py')"
 passes "gh pr comment 5 -R o/r --body \"\$x\"; $(py "import json"$'\n'"json.load(open('$A/runs.json'))" true)"
 passes "$(py "s=open('$A/t.md').read()"$'\n'"with open('$A/b.md','w') as f: f.write(s)" "gh pr edit 5 -R o/r --body-file $A/b.md")"
+passes "$(py "import pathlib"$'\n'"pathlib.Path('$A/b.md').write_text('clean body')" "git push 2>&1 | tail -1 && gh pr edit 5 -R o/r --body-file $A/b.md")"
+refused "$(py "import pathlib"$'\n'"pathlib.Path('$A/b.md').write_text('see $A/leak')" "git push 2>&1 | tail -1 && gh pr edit 5 -R o/r --body-file $A/b.md")"
+passes "$EDIT; cat >> $WD/local-state.md <<'E'"$'\n'"rm -rf $A/.npm/_npx/abc"$'\n'"E"
+refused "$EDIT; cat >> b.md <<'E'"$'\n'"see $A/leak"$'\n'"E"
+refused "gh pr edit 5 -R o/r --body-file \"\$F\"; cat >> $WD/local-state.md <<'E'"$'\n'"see $A/leak"$'\n'"E"
+refused "$EDIT; cat >> $WD/local-state.md <<'E'"$'\n'"token $TOK"$'\n'"E" "GitHub PAT"
 
 while IFS= read -r code; do
   code="${code//@/$A}"

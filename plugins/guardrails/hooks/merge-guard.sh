@@ -743,7 +743,7 @@ else
     return 1
   }
   _bupm_strip_bodies() {
-    local e s t q c d pre body at=0 out=""
+    local e s t q c d pre body at=0 out="" bail=0
     _bupm_text="$COMMAND"
     ((BUPM_SHELL)) && return 0
     for e in ${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"}; do
@@ -756,16 +756,17 @@ else
       c="${e%% *}"
       d="${e#* }"
       pre="${COMMAND:at:s-at}"
-      [[ "$out$pre" == *'`'* || "$out$pre" == *'$('* || "$out$pre" == *'${'* ||
-        "$out$pre" == *'$['* || "$out$pre" == *'(('* || "$out$pre" == *'[['* ]] && {
-        _bupm_body_bt=1
-        break
-      }
       body="${COMMAND:s:t-s}"
+      if ((! bail)) && [[ "$out$pre" == *'`'* || "$out$pre" == *'$('* || "$out$pre" == *'${'* ||
+        "$out$pre" == *'$['* || "$out$pre" == *'(('* || "$out$pre" == *'[['* ]]; then
+        bail=1
+      fi
       out+="$pre"
       at=$t
-      [[ "$q" == 1 && "$c" == 1 && "$d" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ &&
-        "$body" != *$'\\\n'* && ! "${body,,}" =~ $_bupm_gql_re ]] && continue
+      if ((! bail)) && [[ "$q" == 1 && "$c" == 1 && "$d" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ &&
+        "$body" != *$'\\\n'* && ! "${body,,}" =~ $_bupm_gql_re ]]; then
+        continue
+      fi
       [[ "$body" == *'`'* ]] && _bupm_body_bt=1
       out+="$body"
     done
