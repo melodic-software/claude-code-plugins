@@ -228,7 +228,7 @@ done
 declare -A excluded=()
 while IFS= read -r x; do excluded[$x]=1; done < <(standards_cache::exclude_tags "$config")
 excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3##*:}]:-}") ]]; }
-declare -A hook_parallel=([pre - commit]=0 [pre - push]=0)
+declare -A hook_parallel=(["pre-commit"]=0 ["pre-push"]=0)
 while IFS= read -r x; do [[ -n "$x" ]] && hook_parallel[$x]=1; done < <(awk '
   /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); next }
   (ev == "pre-commit" || ev == "pre-push") && /^[ \t]{2}parallel:[ \t]*true([ \t]*(#.*)?)$/ { print ev }

@@ -38,10 +38,7 @@
       "yamllint"
     ],
     "runChecks": {
-      "golangci": {
-        "enabled": false,
-        "reason": "outside-limit: repository has no Go module (only standalone plugin Go examples); gofmt runs via standards pre-commit: https://github.com/melodic-software/claude-code-plugins/blob/main/lefthook.yml"
-      },
+      "golangci": false,
       "markdownExtraGlobs": ".changes/**/*.md",
       "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
       "shellcheck": {
@@ -68,6 +65,10 @@
         },
         "biome": {
           "mode": "auto"
+        },
+        "golangci": {
+          "enabled": false,
+          "reason": "outside-limit: repository has no Go module (only standalone plugin Go examples); gofmt runs via standards pre-commit: https://github.com/melodic-software/claude-code-plugins/blob/main/lefthook.yml"
         },
         "knip": {
           "enabled": false,

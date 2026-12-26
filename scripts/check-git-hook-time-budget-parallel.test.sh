@@ -14,6 +14,14 @@ GATE="$ROOT/scripts/check-git-hook-time-budget.sh"
 TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
+case "$(uname -s)" in
+  MINGW* | MSYS* | CYGWIN*) x=4 ;;
+  *) x=1 ;;
+esac
+gitleaks_sleep="$(awk "BEGIN { printf \"%.2f\", 0.40 * $x }")"
+stage_sleep="$(awk "BEGIN { printf \"%.2f\", 0.25 * $x }")"
+budget_ms=$((750 * x))
+
 make_repo() {
   local dir=$1 parallel_line=$2
   mkdir -p "$dir/.lefthook/pre-commit" "$dir/.lefthook/pre-push"
@@ -59,31 +67,31 @@ pre-push:
       script: push.sh
       runner: sh
 EOF
-  printf '%s\n' '#!/bin/sh' 'sleep 0.25' >"$dir/std/.lefthook/pre-commit/gitleaks.sh"
-  printf '%s\n' '#!/bin/sh' 'sleep 0.15' >"$dir/std/.lefthook/pre-commit/fmt.sh"
-  printf '%s\n' '#!/bin/sh' 'sleep 0.15' >"$dir/std/.lefthook/pre-commit/lint.sh"
+  printf '%s\n' '#!/bin/sh' "sleep $gitleaks_sleep" >"$dir/std/.lefthook/pre-commit/gitleaks.sh"
+  printf '%s\n' '#!/bin/sh' "sleep $stage_sleep" >"$dir/std/.lefthook/pre-commit/fmt.sh"
+  printf '%s\n' '#!/bin/sh' "sleep $stage_sleep" >"$dir/std/.lefthook/pre-commit/lint.sh"
   printf '%s\n' '#!/bin/sh' 'exit 0' >"$dir/std/.lefthook/pre-push/push.sh"
   chmod +x "$dir/std/.lefthook/pre-commit/"*.sh "$dir/std/.lefthook/pre-push/"*.sh
 }
 
 r_par="$TMP/par"
 make_repo "$r_par" "  parallel: true"
-out="$(STANDARDS_DIR="$r_par/std" bash "$GATE" --root "$r_par" --force --runs 1 --sizes 120 --budget-ms 450 --ref-ms 1000 2>&1)"
+out="$(STANDARDS_DIR="$r_par/std" bash "$GATE" --root "$r_par" --force --runs 1 --sizes 120 --budget-ms "$budget_ms" --ref-ms 1000 2>&1)"
 rc=$?
 if ((rc == 0)); then
   ok "pre-commit parallel: true counts longest top-level path (max(gitleaks, format+lint)) instead of summing"
 else
-  bad "pre-commit parallel: true should pass at 450ms when max(0.25, 0.15+0.15)=0.30s < 0.45s < sum 0.55s" "rc=$rc out=$out"
+  bad "pre-commit parallel: true should pass at ${budget_ms}ms when max(${gitleaks_sleep}, 2*${stage_sleep}) < budget < sum" "rc=$rc out=$out"
 fi
 
 r_seq="$TMP/seq"
 make_repo "$r_seq" "  piped: false"
-out="$(STANDARDS_DIR="$r_seq/std" bash "$GATE" --root "$r_seq" --force --runs 1 --sizes 120 --budget-ms 450 --ref-ms 1000 2>&1)"
+out="$(STANDARDS_DIR="$r_seq/std" bash "$GATE" --root "$r_seq" --force --runs 1 --sizes 120 --budget-ms "$budget_ms" --ref-ms 1000 2>&1)"
 rc=$?
 if ((rc == 1)) && [[ "$out" == *"FAIL: pre-commit took "* ]]; then
-  ok "without pre-commit parallel: true, top-level units still sum (0.55s > 0.45s fails)"
+  ok "without pre-commit parallel: true, top-level units still sum and fail over budget"
 else
-  bad "sequential pre-commit should sum and fail at 450ms" "rc=$rc out=$out"
+  bad "sequential pre-commit should sum and fail at ${budget_ms}ms" "rc=$rc out=$out"
 fi
 
 no_pwsh_bin="$TMP/no-pwsh-bin"
