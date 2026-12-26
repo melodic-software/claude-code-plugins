@@ -55,6 +55,8 @@ lib_missing() {
   exit 2
 }
 
+# shellcheck source=lib/run-capped.sh
+. "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
 # shellcheck source=lib/worktree-plugin.sh
 . "$SCRIPT_DIR/lib/worktree-plugin.sh" 2>/dev/null || lib_missing worktree-plugin.sh
 # shellcheck source=lib/worktree-verdicts.sh
@@ -75,6 +77,8 @@ lib_missing() {
 . "$SCRIPT_DIR/lib/worktree-in-use.sh" 2>/dev/null || lib_missing worktree-in-use.sh
 # shellcheck source=lib/worktree-reap-log.sh
 . "$SCRIPT_DIR/lib/worktree-reap-log.sh" 2>/dev/null || lib_missing worktree-reap-log.sh
+# shellcheck source=lib/worktree-reap-remove.sh
+. "$SCRIPT_DIR/lib/worktree-reap-remove.sh" 2>/dev/null || lib_missing worktree-reap-remove.sh
 # shellcheck source=lib/worktree-cleanup-ops.sh
 . "$SCRIPT_DIR/lib/worktree-cleanup-ops.sh" 2>/dev/null || lib_missing worktree-cleanup-ops.sh
 
@@ -222,6 +226,7 @@ now="${WORKTREE_REAP_NOW:-$(date +%s)}"
   exit 2
 }
 fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
+validate_timeout_seconds "$fetch_timeout" WORKTREE_REAP_FETCH_TIMEOUT "$PROG" || exit 2
 
 if ! $on_windows && realpath -e / >/dev/null 2>&1; then
   canon_dir() { realpath -e -- "$1" 2>/dev/null; }
@@ -233,22 +238,6 @@ if find / -maxdepth 0 -printf '' >/dev/null 2>&1; then
 else
   find_printf=false
 fi
-timeout_bin=""
-for t in timeout gtimeout; do
-  command -v "$t" >/dev/null 2>&1 && {
-    timeout_bin="$t"
-    break
-  }
-done
-with_timeout() {
-  local secs="$1"
-  shift
-  if [[ -n "$timeout_bin" ]]; then
-    "$timeout_bin" "$secs" "$@" 9>&-
-  else
-    "$@" 9>&-
-  fi
-}
 
 win_processes=""
 read_win_processes() {
@@ -497,11 +486,6 @@ apply_stale_batch() {
   for s_path; do
     [[ -n "${FACT["$s_path|stale_rc"]+x}" ]] || worktree_apply_stale_fact "$s_path" unread
   done
-}
-
-relock_candidate() {
-  [[ "${cand_locked[$1]:-no}" == yes ]] || return 0
-  git -C "$repo" worktree lock ${cand_reason[$1]:+--reason "${cand_reason[$1]}"} "$1" >/dev/null 2>&1 || true
 }
 
 mapfile -t repo_list < <(printf '%s\n' "${!repos[@]}" | sort)
@@ -836,87 +820,38 @@ for repo in "${repo_list[@]}"; do
           local idx="$1" p="${to_remove[$1]}"
           local br="${cand_branch[$p]}" hd="${cand_head[$p]}" v="${rm_verdict[$p]}"
           local res_file="$rm_res_dir/r.$idx"
-          local rec_slug="" pre_fp="" guard_reason="" cur_touch=""
+          local rec_slug="" pre_fp=""
           [[ -f "$res_file" ]] && return 0
           # shellcheck source=/dev/null
           if [[ ! -s "$rm_res_dir/rec.$idx.env" ]] || ! source "$rm_res_dir/rec.$idx.env" 2>/dev/null; then
             rm_result keep recovery-failed kept
             return 0
           fi
-          if ! worktree_claim_guard "$repo"; then
-            rm_result keep claim-busy kept
-            return 0
+          worktree_remove_guarded \
+            --repo "$repo" \
+            --path "$p" \
+            --branch "$br" \
+            --head "$hd" \
+            --verdict "$v" \
+            --rec-slug "$rec_slug" \
+            --pre-fp "$pre_fp" \
+            --now "$now" \
+            --stale-days "$stale_days" \
+            --release-days "$release_days" \
+            --idle-minutes "$idle_minutes" \
+            --scripts "$scripts" \
+            --locked "${cand_locked[$p]:-no}" \
+            --lock-reason "${cand_reason[$p]:-}" \
+            --caller-session-id "$caller_sid" \
+            --on-windows "$on_windows" \
+            --carried-mode status-only \
+            --windows-mode trash-mv \
+            --chmod-retry true || true
+          if $on_windows && [[ "$REMOVE_OUTCOME" == removed && "$REMOVE_GONE_PATH" != "$p" ]]; then
+            printf '%s\n' "$REMOVE_GONE_PATH" >"$rm_res_dir/trash.$idx"
           fi
-          if ! cleanup_recheck_before_remove "$p" "$br" "$v"; then
-            rm_result keep "${guard_reason:-changed}" kept
-            return 0
-          fi
-          if [[ "${cand_locked[$p]:-no}" == yes ]] &&
-            ! bash "$scripts/worktree-claim.sh" stale "$p" --repo-dir "$repo" --idle-minutes "$idle_minutes" ${caller_sid:+--caller-session-id "$caller_sid"} >/dev/null 2>&1; then
-            rm_result keep lock-went-live kept
-            return 0
-          fi
-          if ! worktree_removal_guard "$p" "$br" "$hd"; then
-            rm_result keep "${guard_reason:-process-scan}" kept
-            return 0
-          fi
-          if ! recovery_valid "$repo" "$rec_slug" "$hd" "$now"; then
-            rm_result keep recovery-changed kept
-            return 0
-          fi
-          if [[ "${FACT["$p|stale_aged"]:-no}" == yes ]]; then
-            cur_touch="$(worktree_last_touch_epoch "$p" 2>/dev/null || true)"
-            if ! worktree_epoch_is_stale "$cur_touch" "$now" "$stale_days"; then
-              rm_result keep tree-touched-after-scan kept
-              return 0
-            fi
-          fi
-          if [[ "$(worktree_content_fingerprint "$p")" != "$pre_fp" ]]; then
-            rm_result keep tree-changed-after-archive kept
-            return 0
-          fi
-          if [[ "${cand_locked[$p]:-no}" == yes ]]; then
-            if ! git -C "$repo" worktree unlock "$p" >/dev/null 2>&1; then
-              rm_result remove unlock-failed kept
-              return 0
-            fi
-          fi
-          if $on_windows; then
-            if [[ "$v" != "remove aged-force" && -n "$(git -C "$p" status --porcelain 2>/dev/null)" ]]; then
-              relock_candidate "$p"
-              rm_result keep dirty-before-remove kept
-              return 0
-            fi
-            local trash_dest="$p.cleanup-trash-$$"
-            if ! mv -- "$p" "$trash_dest" 2>/dev/null; then
-              relock_candidate "$p"
-              rm_result remove rename-refused kept
-              return 0
-            fi
-            printf '%s\n' "$trash_dest" >"$rm_res_dir/trash.$idx"
-            rm_result remove "${v#* }" removed
-            return 0
-          fi
-          local rm_rc=0
-          local -a rm_cmd=(git -C "$repo" worktree remove)
-          [[ "$v" == "remove aged-force" ]] && rm_cmd+=(--force)
-          "${rm_cmd[@]}" "$p" >/dev/null 2>&1 || rm_rc=$?
-          if ((rm_rc != 0)); then
-            chmod -R u+w -- "$p" 2>/dev/null || true
-            rm_rc=0
-            "${rm_cmd[@]}" "$p" >/dev/null 2>&1 || rm_rc=$?
-          fi
-          if ((rm_rc != 0)); then
-            relock_candidate "$p"
-            rm_result remove "${v#* }" remove-failed
-            return 0
-          fi
-          if [[ -e "$p" ]]; then
-            rm_result remove "${v#* }" husk
-          else
-            rm_result remove "${v#* }" removed
-          fi
-        } 8>&-
+          rm_result "$REMOVE_VERDICT" "$REMOVE_REASON" "$REMOVE_OUTCOME"
+        }
 
         run_bounded_pool "$jobs" prep_recovery_worker "${!to_remove[@]}"
         for ri in "${!to_remove[@]}"; do

@@ -418,4 +418,100 @@ assert_eq "gone upstream, WORKTREE_GONE_AFTER_HOURS above the commit age: kept" 
 assert_eq "gone upstream, worktree_gone_after_hours in settings.json: removed" "remove landed" \
   "$(CLAUDE_CONFIG_DIR="$CFG_GONE" gone_verdict)"
 
+assert_eq "shared removal SSOT: cleanup defines no relock_candidate or cleanup_recheck_before_remove" "" \
+  "$(grep -nE '^[[:space:]]*(relock_candidate|cleanup_recheck_before_remove)[[:space:]]*\(\)' "$CLEANUP" "$SCRIPT_DIR/lib/worktree-cleanup-ops.sh" || true)"
+assert_contains "shared removal SSOT: cleanup delegates guarded removal to worktree_remove_guarded" \
+  "$(cat "$CLEANUP")" "worktree_remove_guarded"
+
+latest_cleanup_run() {
+  find "$XDG_STATE_HOME/worktree-reap/cleanup" -maxdepth 1 -type f -name 'cleanup-[0-9]*.jsonl' 2>/dev/null | sort | tail -n 1
+}
+outcome_in() {
+  jq -rs --arg n "$1" '.[] | select(.type=="worktree" and (.path | endswith("/" + $n))) | "\(.verdict) \(.reason) \(.outcome)"' "$2"
+}
+
+LIVE_GIT_BIN="$TEST_TMPDIR/live-parity-git"
+mkdir -p "$LIVE_GIT_BIN"
+cat >"$LIVE_GIT_BIN/git" <<'EOF'
+#!/usr/bin/env bash
+if [[ "$3" == worktree && "$4" == remove && "$*" == *"/live-remove-failed"* ]]; then
+  exit 1
+fi
+if [[ " $* " == *' update-ref '* && " $* " == *' refs/reaped/'* ]]; then
+  "$REAL_GIT" "$@" || exit 1
+  for arg in "$@"; do
+    [[ "$arg" == refs/reaped/*/feat/live-* ]] || continue
+    case_name="${arg##*/feat/}"
+    wt="$LIVE_PARITY_ROOT/$case_name"
+    case "$case_name" in
+      live-lock-went-live)
+        mkdir -p "$LIVE_PARITY_CFG/projects/-live"
+        touch "$LIVE_PARITY_CFG/projects/-live/live-awake.jsonl"
+        ;;
+      live-head-moved)
+        printf 'late-commit\n' >"$wt/late.txt"
+        "$REAL_GIT" -C "$wt" add late.txt >/dev/null 2>&1
+        "$REAL_GIT" -C "$wt" -c user.email=t@t.t -c user.name=t -c commit.gpgsign=false commit -qm late >/dev/null 2>&1
+        ;;
+      live-tree-changed)
+        printf 'late-edit\n' >>"$wt/README.md"
+        touch -d "@$LIVE_PARITY_OLD" "$wt/README.md"
+        ;;
+      *) ;;
+    esac
+  done
+  exit 0
+fi
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$LIVE_GIT_BIN/git"
+
+setup_live_parity_root() {
+  local tag="$1" repo _org
+  local root="$TEST_TMPDIR/root-live-$tag" cfg="$TEST_TMPDIR/cfg-live-$tag"
+  IFS=$'\t' read -r repo _org < <(mkrepo_with_origin) || exit 2
+  mkdir -p "$root" "$cfg/projects/-live" "$cfg/sessions" "$cfg/plugins"
+  printf '{"plugins":{}}\n' >"$cfg/plugins/installed_plugins.json"
+  for c in live-lock-went-live live-head-moved live-tree-changed live-remove-failed; do
+    add_wt "$repo" "feat/$c" "$root/$c"
+    age_wt "$root/$c" "$AGE_OLD"
+  done
+  git -C "$repo" worktree lock --reason "$(make_lock_reason live-awake)" "$root/live-lock-went-live"
+  git -C "$repo" worktree lock --reason "$(make_lock_reason live-fail-lock)" "$root/live-remove-failed"
+  printf '%s\t%s\n' "$root" "$cfg"
+}
+
+IFS=$'\t' read -r ROOT_LIVE_REAP CFG_LIVE_REAP < <(setup_live_parity_root reap)
+PATH="$LIVE_GIT_BIN:$PATH" REAL_GIT="$REAL_GIT" LIVE_PARITY_ROOT="$ROOT_LIVE_REAP" LIVE_PARITY_CFG="$CFG_LIVE_REAP" LIVE_PARITY_OLD="$AGE_OLD" \
+  CLAUDE_CONFIG_DIR="$CFG_LIVE_REAP" WORKTREE_IN_USE_CLAUDE_DIR="$CFG_LIVE_REAP" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+  WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  WORKTREE_REAP_NOW="$NOW_BASE" bash "$REAP" --no-log --no-pr-proof --no-cache --root "$ROOT_LIVE_REAP" >/dev/null 2>&1 || true
+RUN_LIVE_REAP="$(latest_run)"
+
+IFS=$'\t' read -r ROOT_LIVE_CLEAN CFG_LIVE_CLEAN < <(setup_live_parity_root cleanup)
+PATH="$LIVE_GIT_BIN:$PATH" REAL_GIT="$REAL_GIT" LIVE_PARITY_ROOT="$ROOT_LIVE_CLEAN" LIVE_PARITY_CFG="$CFG_LIVE_CLEAN" LIVE_PARITY_OLD="$AGE_OLD" \
+  CLAUDE_CONFIG_DIR="$CFG_LIVE_CLEAN" WORKTREE_IN_USE_CLAUDE_DIR="$CFG_LIVE_CLEAN" WORKTREE_IN_USE_CODEX_DIR="$EMPTY_CODEX" \
+  WORKTREE_IN_USE_ANTIGRAVITY_DIR="$EMPTY_AGY" HOSTNAME="$HOST_NAME" WORKTREE_REAP_PROC_ROOT="$PROC_OK" \
+  WORKTREE_REAP_NOW="$NOW_BASE" bash "$CLEANUP" --no-log --no-lock --no-pr-proof --jobs 1 --root "$ROOT_LIVE_CLEAN" >/dev/null 2>&1 || true
+RUN_LIVE_CLEAN="$(latest_cleanup_run)"
+
+for spec in \
+  "live-lock-went-live:keep lock-went-live kept" \
+  "live-head-moved:keep head-moved kept" \
+  "live-tree-changed:keep tree-changed-after-archive kept" \
+  "live-remove-failed:remove landed remove-failed"; do
+  cname="${spec%%:*}"
+  want="${spec#*:}"
+  got_r="$(outcome_in "$cname" "$RUN_LIVE_REAP")"
+  got_c="$(outcome_in "$cname" "$RUN_LIVE_CLEAN")"
+  assert_eq "live parity ($cname): reap and cleanup agree on verdict/reason/outcome" "$got_r" "$got_c"
+  assert_eq "live parity ($cname): matches expected '$want'" "$want" "$got_c"
+  assert_dir_exists "live parity ($cname): reap preserves worktree" "$ROOT_LIVE_REAP/$cname"
+  assert_dir_exists "live parity ($cname): cleanup preserves worktree" "$ROOT_LIVE_CLEAN/$cname"
+done
+assert_file_exists "live parity (remove-failed): reap relocks worktree" \
+  "$(git -C "$ROOT_LIVE_REAP/live-remove-failed" rev-parse --absolute-git-dir)/locked"
+assert_file_exists "live parity (remove-failed): cleanup relocks worktree" \
+  "$(git -C "$ROOT_LIVE_CLEAN/live-remove-failed" rev-parse --absolute-git-dir)/locked"
+
 [[ $FAILED -eq 0 ]] || exit 1
