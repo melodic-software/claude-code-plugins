@@ -42,6 +42,8 @@ del _leaked_git_var
 
 _base: Any = test_away
 _away: Any = test_away.away
+_away_files: Any = _away.away_report.away_files
+_away_state: Any = _away.away_report.away_state
 
 
 def context_of(output: str) -> str:
@@ -636,7 +638,7 @@ class AwayLifecycleTests(unittest.TestCase):
 
         with (
             mock.patch.dict(os.environ, {"CLAUDE_PLUGIN_DATA": str(ctx.data)}),
-            mock.patch.object(_away, "scan_files", interrupted),
+            mock.patch.object(_away_files, "scan_files", interrupted),
             self.assertRaises(KeyboardInterrupt),
         ):
             _away.main(["end", "--session", SESSION])
@@ -709,7 +711,7 @@ class AwayLifecycleTests(unittest.TestCase):
         ctx.start()
         (ctx.home / "a" / "b").mkdir(parents=True)
         with (
-            mock.patch.object(_away, "SCAN_BUDGET_SECONDS", 0.0),
+            mock.patch.object(_away_state, "SCAN_BUDGET_SECONDS", 0.0),
             ctx.in_process_env(),
         ):
             assert _away.scan_files([str(ctx.home)], 0.0, set(), 0.0).complete is False
@@ -740,7 +742,7 @@ class AwayLifecycleTests(unittest.TestCase):
 
         with (
             ctx.in_process_env(),
-            mock.patch.object(_away, "scan_files", killed),
+            mock.patch.object(_away_files, "scan_files", killed),
             self.assertRaises(KeyboardInterrupt),
         ):
             _away.main(["refresh", "--session", SESSION, "--files"])

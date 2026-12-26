@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/fixtures/workflow-agent-denied-call.jsonl plugins/session-flow/scripts/tests/test_away.py
+# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh plugins/session-flow/scripts/tests/fixtures/workflow-agent-denied-call.jsonl plugins/session-flow/scripts/tests/test_away.py lib/redact.py vendor/gitleaks/gitleaks-rules.json
 from __future__ import annotations
 
 import itertools
@@ -17,6 +17,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 import away
+import away_redact
 import away_report
 from test_away import (
     CLASSIFIER_TEXT,
@@ -468,7 +469,7 @@ class ReportTests(unittest.TestCase):
         described = mock.Mock(return_value="git push origin x")
         with (
             mock.patch.object(away_report, "FILES_LIMIT", 3),
-            mock.patch.object(away, "describe_tool", described),
+            mock.patch.object(away_redact, "describe_tool", described),
         ):
             lines, unchecked = away_report.external_lines(many, float("inf"))
         assert described.call_count == 3 and lines[-1] == "- … and 6 more"

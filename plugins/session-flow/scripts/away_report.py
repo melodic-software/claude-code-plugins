@@ -11,7 +11,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, NamedTuple
 
-import away
+import away_files
+import away_redact
+import away_schedule
+import away_state
 import dialect
 
 FILES_LIMIT = 200
@@ -212,7 +215,7 @@ def _needs_you_ok(lines: list[str]) -> bool:
 def _since(
     state: Mapping[str, Any], entries: list[dict[str, Any]]
 ) -> list[dict[str, Any]]:
-    started = away.parse_instant(state["started"])
+    started = away_schedule.parse_instant(state["started"])
     return [
         entry
         for entry in entries
@@ -224,7 +227,7 @@ def _instant_or_none(value: object) -> datetime | None:
     if not isinstance(value, str):
         return None
     try:
-        return away.parse_instant(value)
+        return away_schedule.parse_instant(value)
     except ValueError:
         return None
 
@@ -257,7 +260,7 @@ def open_tasks(task_file: str | None) -> list[str]:
     return open_items
 
 
-def check_report(state: Mapping, paths: away.Paths) -> Check:
+def check_report(state: Mapping, paths: away_state.Paths) -> Check:
     try:
         text = Path(state["report_path"]).read_text(encoding="utf-8")
     except OSError:
@@ -270,7 +273,7 @@ def check_report(state: Mapping, paths: away.Paths) -> Check:
         "headings": -1 not in positions and positions == sorted(positions),
         "needs_you": bool(text) and _needs_you_ok(lines),
         "blocks_fresh": bool(text)
-        and _blocks_fresh(text, _since(state, away.read_refused(paths))),
+        and _blocks_fresh(text, _since(state, away_state.read_refused(paths))),
     }
     return Check(criteria, open_tasks(state.get("task_file")))
 
@@ -402,11 +405,11 @@ def scan_transcripts(
                     {
                         "event": "AutoModeDenial",
                         "tool_use_id": event["tool_use_id"],
-                        "tool_name": away.clean(use.name) if use else None,
-                        "detail": away.describe_tool(use.name, use.input)
+                        "tool_name": away_redact.clean(use.name) if use else None,
+                        "detail": away_redact.describe_tool(use.name, use.input)
                         if use
                         else "(tool call not found)",
-                        "reason": away.clean(event.get("reason")),
+                        "reason": away_redact.clean(event.get("reason")),
                         "agent": agent,
                     }
                 )
@@ -419,14 +422,14 @@ def _external_part(use: ToolUse) -> str | None:
     command = use.input.get("command") if isinstance(use.input, dict) else None
     if not isinstance(command, str):
         return None
-    limit = away.COMMAND_READ_LIMIT
+    limit = away_state.COMMAND_READ_LIMIT
     parts = [("head", command[:limit])]
     if len(command) > limit:
         parts.append(("tail", command[-limit:]))
         if len(command) <= 2 * limit:
             parts.append(("head", command))
     for part, text in parts:
-        forms = {text, away.join_continued(text), text.replace("\\\n", " ")}
+        forms = {text, away_redact.join_continued(text), text.replace("\\\n", " ")}
         if any(pattern.search(form) for pattern in EXTERNAL_PATTERNS for form in forms):
             return part
     return "long" if len(command) > 2 * limit else None
@@ -438,14 +441,14 @@ def is_external(use: ToolUse) -> bool:
 
 def _detail(use: ToolUse, part: str) -> str:
     if part == "whole":
-        return away.one_line(use.name)
+        return away_redact.one_line(use.name)
     command = use.input["command"] if isinstance(use.input, dict) else ""
     text = (
-        away.describe_tail(command)
+        away_redact.describe_tail(command)
         if part == "tail"
-        else away.describe_tool(use.name, use.input)
+        else away_redact.describe_tool(use.name, use.input)
     )
-    if len(command) > 2 * away.COMMAND_READ_LIMIT:
+    if len(command) > 2 * away_state.COMMAND_READ_LIMIT:
         text += " (long command; only its start and end were read)"
     return text
 
@@ -463,7 +466,7 @@ def external_lines(uses: list[ToolUse], deadline: float) -> tuple[list[str], lis
         found += 1
         if found <= FILES_LIMIT:
             lines.append(
-                f"- {away.one_line(use.ts)} {away.one_line(use.agent)}: {_detail(use, part)}"
+                f"- {away_redact.one_line(use.ts)} {away_redact.one_line(use.agent)}: {_detail(use, part)}"
             )
     if found > FILES_LIMIT:
         lines.append(f"- … and {found - FILES_LIMIT} more")
@@ -483,7 +486,7 @@ def run_roots(state: Mapping, cwds: set[str]) -> set[str]:
     launch = state.get("launch_root")
     if launch:
         roots.add(str(Path(launch).resolve()))
-        listed = away._git(launch, "worktree", "list", "--porcelain")
+        listed = away_state.run_git(launch, "worktree", "list", "--porcelain")
         if listed is not None and listed.returncode == 0:
             for line in listed.stdout.splitlines():
                 if line.startswith("worktree "):
@@ -500,23 +503,23 @@ def _limited(lines: list[str], limit: int) -> list[str]:
 
 
 def find_transcript(env: Mapping[str, str], session: str) -> Path | None:
-    found = sorted((away.config_dir(env) / "projects").glob(f"*/{session}.jsonl"))
+    found = sorted((away_state.config_dir(env) / "projects").glob(f"*/{session}.jsonl"))
     return found[0] if found else None
 
 
-def refresh(state: dict, paths: away.Paths, files: bool) -> None:
-    started = away.parse_instant(state["started"])
+def refresh(state: dict, paths: away_state.Paths, files: bool) -> None:
+    started = away_schedule.parse_instant(state["started"])
     stopped: list[str] = []
     if state.get("transcript_path"):
         transcript = Path(state["transcript_path"])
     else:
         transcript = find_transcript(os.environ, state["session_id"])
     if transcript is not None and transcript.is_file():
-        deadline = time.monotonic() + away.TRANSCRIPT_BUDGET_SECONDS
+        deadline = time.monotonic() + away_state.TRANSCRIPT_BUDGET_SECONDS
         scan = scan_transcripts(
             transcript,
             started,
-            deadline - away.LISTING_RESERVE_SECONDS,
+            deadline - away_state.LISTING_RESERVE_SECONDS,
             state.get("scan_offsets") or {},
         )
         offsets = scan.offsets
@@ -524,8 +527,8 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         def keep_offsets(current: dict[str, Any]) -> None:
             current["scan_offsets"] = offsets
 
-        away.update_state(paths, keep_offsets)
-        away.append_refusals(paths, scan.denials, unless_seen="tool_use_id")
+        away_state.update_state(paths, keep_offsets)
+        away_state.append_refusals(paths, scan.denials, unless_seen="tool_use_id")
         listed, unchecked = external_lines(scan.uses, deadline)
         externals = [
             "Found by known command patterns, so an action of another shape can be missing.",
@@ -535,11 +538,11 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         cwds = scan.cwds
         unread = list(dict.fromkeys([*scan.unread, *unchecked]))
         if unread:
-            names = [away.one_line(a) for a in unread[: away.LIST_LIMIT]]
+            names = [away_redact.one_line(a) for a in unread[: away_state.LIST_LIMIT]]
             more = len(unread) - len(names)
             names += [f"and {more} more"] if more > 0 else []
             stopped = [
-                f"- Transcript scan stopped after {away.TRANSCRIPT_BUDGET_SECONDS:g} s; "
+                f"- Transcript scan stopped after {away_state.TRANSCRIPT_BUDGET_SECONDS:g} s; "
                 f"incomplete. Not read to the end: {'; '.join(names)}."
             ]
             externals += stopped
@@ -550,9 +553,9 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         cwds = set()
 
     refused = []
-    for entry in _since(state, away.read_refused(paths)):
+    for entry in _since(state, away_state.read_refused(paths)):
         where = (
-            f" in {away.one_line(entry['agent'])}"
+            f" in {away_redact.one_line(entry['agent'])}"
             if entry.get("agent") not in (None, "main")
             else ""
         )
@@ -573,8 +576,11 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         "- Scan in progress; if this line stays, the scan was cut short and the list is incomplete."
     ]
     write_blocks(state, blocks)
-    scan = away.scan_files(
-        watched, started.timestamp(), run_roots(state, cwds), away.SCAN_BUDGET_SECONDS
+    scan = away_files.scan_files(
+        watched,
+        started.timestamp(),
+        run_roots(state, cwds),
+        away_state.SCAN_BUDGET_SECONDS,
     )
     seconds = time.monotonic() - clock
     file_lines = [
@@ -583,11 +589,11 @@ def refresh(state: dict, paths: away.Paths, files: bool) -> None:
         "",
     ]
     file_lines += _limited(
-        [f"- {away.one_line(path)}" for path in scan.files], FILES_LIMIT
+        [f"- {away_redact.one_line(path)}" for path in scan.files], FILES_LIMIT
     ) or ["None."]
     if not scan.complete:
         file_lines.append(
-            f"- Scan stopped after {away.SCAN_BUDGET_SECONDS:g} s; the list is incomplete."
+            f"- Scan stopped after {away_state.SCAN_BUDGET_SECONDS:g} s; the list is incomplete."
         )
     write_blocks(state, {"files": file_lines})
 
@@ -612,6 +618,6 @@ def write_blocks(state: Mapping, blocks: Mapping[str, list[str]]) -> None:
     text = report.read_text(encoding="utf-8") if report.exists() else skeleton(state)
     for name, lines in blocks.items():
         text = replace_block(text, name, render_block(name, lines))
-    away.write_atomic(
+    away_state.write_atomic(
         report, dialect.americanize(text, report.parent, keep=SCRIPT_OWNED_RE)[0]
     )

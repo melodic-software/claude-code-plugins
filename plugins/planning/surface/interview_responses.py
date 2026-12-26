@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
+from interview_lookup import latest_decision
 from interview_store import objects
 
 DECISIONS = {"accept", "alt", "own", "defer", "hedged", "reopen"}
@@ -182,8 +183,6 @@ def rebuild_responses(
 def open_prereqs(
     doc: dict[str, Any], r: dict[str, Any], q: dict[str, Any]
 ) -> list[str]:
-    from exporters import latest_decision
-
     qs = {x.get("id"): x for x in objects(doc.get("questions"))}
     needs: list[str] = q.get("dependsOn") or []
     responses: dict[str, Any] = r.get("responses") or {}

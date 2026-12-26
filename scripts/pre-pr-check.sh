@@ -231,6 +231,7 @@ need_bidi=0
 need_vocab_full=0
 need_graphql=0
 need_fixture_isolation_full=0
+need_import_cycles=0
 declare -A need_generated=()
 
 for p in "${existing_files[@]}"; do
@@ -317,6 +318,7 @@ for p in "${all_paths[@]}"; do
   esac
   case "$p" in
     pyrightconfig.json) need_ratchet=1 ;;
+    scripts/check-import-cycles.py | scripts/test_check_import_cycles.py) need_import_cycles=1 ;;
     scripts/check-vocabulary.py | scripts/vocabulary-senses.json) need_vocab_full=1 ;;
     scripts/check-fixture-git-isolation.sh | scripts/lib/fixture-git-isolation-scan.awk | scripts/fixture-git-isolation-baseline.txt | scripts/fixture-git-global-baseline.txt)
       need_fixture_isolation_full=1
@@ -328,6 +330,15 @@ for p in "${all_paths[@]}"; do
     .github/* | plugins/* | lib/*)
       case "$p" in
         *.js | *.cjs | *.mjs | *.sh | *.bash | *.yml | *.yaml | *.py) need_graphql=1 ;;
+        *) ;;
+      esac
+      ;;
+    *) ;;
+  esac
+  case "$p" in
+    plugins/* | lib/*)
+      case "$p" in
+        *.py | *.ts | *.tsx | *.mts | *.cts | *.js | *.jsx | *.mjs | *.cjs) need_import_cycles=1 ;;
         *) ;;
       esac
       ;;
@@ -545,6 +556,9 @@ if [[ -n "${need_generated["cheatsheet"]:-}" && -f "$ROOT/scripts/generate-cheat
 fi
 if ((need_ratchet)) && [[ -f "$ROOT/scripts/lint-ratchet.py" ]]; then
   register_check "lint-ratchets" "python3 scripts/lint-ratchet.py pyright --base-ref ${mb:-HEAD}"
+fi
+if ((need_import_cycles)) && [[ -f "$ROOT/scripts/check-import-cycles.py" ]]; then
+  register_check "import-cycles" "python3 scripts/check-import-cycles.py"
 fi
 
 if ((list_only)); then
@@ -902,6 +916,10 @@ run_one() {
     lint-ratchets)
       require_tool python3 || return 3
       python3 "$ROOT/scripts/lint-ratchet.py" pyright --root "$ROOT" --base-ref "${mb:-HEAD}" || rc=$?
+      ;;
+    import-cycles)
+      require_tool python3 || return 3
+      python3 "$ROOT/scripts/check-import-cycles.py" --root "$ROOT" || rc=$?
       ;;
     *)
       printf 'pre-pr-check: unknown check: %s\n' "$name"

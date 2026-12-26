@@ -1,7 +1,6 @@
-import { hexToRgb, rgbToHex } from "./lib.js";
+import { hexToRgb, type Look, rgbToHex, type Stop } from "./lib.js";
 
-export type Look = { sun: number; weather: number };
-export type Stop = readonly [number, string, number?];
+export type { Look, Stop };
 
 export const DUSK_SKY: Stop[] = [
   [0, "#08112c"],

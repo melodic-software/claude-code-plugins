@@ -705,6 +705,10 @@ pyright_touched="$(grep -cE '(^pyrightconfig\.json|\.pyi?)$' <<<"$all_raw")"
 local_parity_gate "$pyright_touched" "$tools/scripts/lint-ratchet.py" lint-ratchet-pyright "no Python file or pyrightconfig.json changed, or checker absent" &&
   run_check lint-ratchet-pyright "python3 scripts/lint-ratchet.py pyright --base-ref $merge_base" python3 "$tools/scripts/lint-ratchet.py" pyright --base-ref "$merge_base"
 
+import_cycles_touched="$(grep -cE '(^scripts/(check-import-cycles\.py|test_check_import_cycles\.py)$|^(plugins|lib)/.*\.(py|ts|tsx|mts|cts|js|jsx|mjs|cjs)$)' <<<"$all_raw")"
+local_parity_gate "$import_cycles_touched" "$tools/scripts/check-import-cycles.py" import-cycles "no Python or JS/TS file under plugins/ or lib/ changed, or checker absent" &&
+  run_check import-cycles "python3 scripts/check-import-cycles.py" python3 "$tools/scripts/check-import-cycles.py" --root "$top"
+
 local_parity_gate "$((${#code_files[@]} > 0))" "$tools/scripts/check-dead-code-diff.sh" dead-code-diff "no changed code file or checker absent" &&
   run_check dead-code-diff "bash scripts/check-dead-code-diff.sh --base $merge_base" bash "$tools/scripts/check-dead-code-diff.sh" --base "$merge_base"
 

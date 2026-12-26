@@ -5,6 +5,7 @@ import heapq
 from dataclasses import dataclass, field
 from typing import Any
 
+from interview_lookup import natural
 from interview_responses import DECISIONS, handled_check, proposal_answer
 from interview_store import objects
 
@@ -64,8 +65,6 @@ def unchecked_constraints(doc: dict[str, Any]) -> dict[str, list[str]]:
 
 
 def answer_order(questions: list[Any], threshold: int) -> list[str]:
-    from exporters import natural
-
     path = [
         q
         for q in objects(questions)

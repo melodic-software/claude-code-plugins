@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import quote
 
+from interview_lookup import latest_decision
 from interview_responses import (
     DECISIONS,
     chain_end,
@@ -763,8 +764,6 @@ class Hub(LoopbackWatcher):
         derived_info: tuple[Any, Any, Any, Any],
         chains: dict[str, Any],
     ) -> None:
-        from exporters import latest_decision
-
         derived, changed, waits, changed_by = derived_info
         for x in q.get("questions") or []:
             if not isinstance(x, dict):
