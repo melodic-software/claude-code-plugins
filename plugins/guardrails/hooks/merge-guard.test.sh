@@ -880,6 +880,13 @@ dispatched "$(command_json 'timeout 60 gh pr view 5 -R o/r')" "" merge-guard.sh
 assert_exit "timeout launcher running gh pr view: allowed" 0 "$RC"
 dispatched "$(command_json 'timeout 60 gh pr edit 5 -R o/r --add-label do-not-merge')" "" merge-guard.sh
 assert_exit "timeout launcher adding hold label: allowed" 0 "$RC"
+scenario none none green green
+dispatched "$(command_json 'gh pr list --json number --jq .[].number | xargs -n1 gh pr merge --squash')" "" merge-guard.sh
+assert_exit "xargs -n1 gh pr merge: blocked as unresolved" 2 "$RC"
+assert_contains "xargs -n1 gh pr merge: explains xargs" "$ERR" "xargs supplies the pull request"
+dispatched "$(command_json 'gh pr list --json number --jq .[].number | xargs -I{} gh pr merge {} --squash')" "" merge-guard.sh
+assert_exit "xargs -I{} gh pr merge: blocked as unresolved" 2 "$RC"
+assert_contains "xargs -I{} gh pr merge: explains xargs" "$ERR" "xargs supplies the pull request"
 
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"

@@ -841,4 +841,27 @@ run "timeout 10 env SKIP=gitleaks git commit -m x (wrapped env SKIP, blocked)" "
 run "sudo env LEFTHOOK=0 git commit -m x (sudo env hook disable, blocked)" "sudo env LEFTHOOK=0 git commit -m x" 2
 run "env -u FOO env LEFTHOOK=0 git commit -m x (nested env hook disable, blocked)" "env -u FOO env LEFTHOOK=0 git commit -m x" 2
 run "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x' (child shell sees outer override, allowed)" "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x'" 0
+run "git commit -o --no-verify --amend -m test (-o on commit is --only boolean, blocked)" "git commit -o --no-verify --amend -m test" 2
+run "git commit -o -n -m x f (-o on commit does not swallow -n, blocked)" "git commit -o -n -m x f" 2
+run "git commit --mess -- --no-verify (abbreviated --message consumes --, blocked)" "git commit --mess -- --no-verify" 2
+run "git push --push-opt -- --no-verify origin main (abbreviated --push-option consumes --, blocked)" "git push --push-opt -- --no-verify origin main" 2
+case "${OSTYPE:-}" in
+  msys* | cygwin*) _bnv_case_rc=0 ;;
+  *) _bnv_case_rc=2 ;;
+esac
+run "LEFTHOOK=0 lefthook=1 git commit -m x (case-sensitive env override on POSIX, folded on Windows)" "LEFTHOOK=0 lefthook=1 git commit -m x" "$_bnv_case_rc"
+run "LEFTHOOK=0 env -u lefthook git commit -m x (case-sensitive env -u on POSIX, folded on Windows)" "LEFTHOOK=0 env -u lefthook git commit -m x" "$_bnv_case_rc"
+run "SKIP=3; git commit -m x (unexported bare SKIP assignment, allowed)" "SKIP=3; git commit -m x" 0
+run "LEFTHOOK=0; git commit -m x (unexported bare LEFTHOOK assignment, allowed)" "LEFTHOOK=0; git commit -m x" 0
+run "LEFTHOOK=0; export LEFTHOOK; git commit -m x (promoted export LEFTHOOK, blocked)" "LEFTHOOK=0; export LEFTHOOK; git commit -m x" 2
+run "declare -x LEFTHOOK=0; git commit -m x (declare -x exports hook disable, blocked)" "declare -x LEFTHOOK=0; git commit -m x" 2
+run "set -a; LEFTHOOK=0; git commit -m x (set -a exports hook disable, blocked)" "set -a; LEFTHOOK=0; git commit -m x" 2
+run "rm -rf packages/*/* (ordinary nested glob cleanup, allowed)" 'rm -rf packages/*/*' 0
+run "mv src/*/* dest/ (ordinary nested glob move, allowed)" 'mv src/*/* dest/' 0
+run "rm -rf .git/* (glob inside .git, blocked)" 'rm -rf .git/*' 2
+run "export HUSKY=0; bash -c 'unset HUSKY; git commit -m test' (child shell unset clears inherited bypass, allowed)" "export HUSKY=0; bash -c 'unset HUSKY; git commit -m test'" 0
+run "export HUSKY=0; bash -c 'export HUSKY=1; git commit -m test' (child shell safe export clears inherited bypass, allowed)" "export HUSKY=0; bash -c 'export HUSKY=1; git commit -m test'" 0
+run "export SKIP=gitleaks; bash -c 'unset SKIP; git commit -m test' (child shell unset clears inherited SKIP, allowed)" "export SKIP=gitleaks; bash -c 'unset SKIP; git commit -m test'" 0
+run "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test' (child shell empty SKIP clears inherited SKIP, allowed)" "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test'" 0
+run "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test (child shell unset does not leak to parent, blocked)" "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test" 2
 report

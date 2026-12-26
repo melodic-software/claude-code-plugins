@@ -76,8 +76,6 @@ HOME_REPOINT=0 SEG_HOME_REPOINT=0 TMPDIR_REPOINT=0 SEG_TMPDIR_REPOINT=0
 SHELL_C_WORDS=()
 declare -A ENV_CFG_KEYS=()
 declare -A ENV_CFG_VALUES=()
-declare -A HM_ENV_CARRY_MAP=()
-declare -A SEG_HM_MAP=()
 # shellcheck disable=SC2034 # false-positive: set and read by block-no-verify.sh
 SAW_GIT=0
 REPO_HOOKS_DIR=""
@@ -170,158 +168,6 @@ env_config_pairs_check() {
     block "config-env" \
       "BLOCKED: GIT_CONFIG_KEY_$n=$k hands git a hook key or a command it runs through the environment, so git runs it with no permission check. $HOOK_INSTALL_FIX"
   done
-  return 0
-}
-
-env_assign_check() {
-  local name="${1%%=*}" val="${1#*=}" uname
-  uname="${name^^}"
-  case "$uname" in
-    GIT_CONFIG_KEY_[0-9]*)
-      ENV_CFG_KEYS[${uname#GIT_CONFIG_KEY_}]="$val"
-      return 0
-      ;;
-    GIT_CONFIG_VALUE_[0-9]*)
-      ENV_CFG_VALUES[${uname#GIT_CONFIG_VALUE_}]="$val"
-      return 0
-      ;;
-    GIT_CONFIG_PARAMETERS) config_params_judge "$val" || return 0 ;;
-    LEFTHOOK_EXCLUDE)
-      [[ "$val" == *[\$\`]* ]] || return 0
-      block "lefthook-content-skip" \
-        "BLOCKED: $name=$val sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
-      ;;
-    SKIP_PLUGIN_GIT_HOOKS)
-      case "${val,,}" in
-        '' | 0 | false) return 0 ;;
-        *) ;;
-      esac
-      block "plugin-hook-skip" \
-        "BLOCKED: $name=$val skips plugin git hooks via SKIP_PLUGIN_GIT_HOOKS. $BYPASS_FIX"
-      ;;
-    SKIP)
-      if [[ "${2:-}" == segment ]]; then
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        SEG_SKIP_SET=1
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        SEG_SKIP_ENV="${val:+$1}"
-      else
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        SKIP_ENV_CARRY="${val:+$1}"
-      fi
-      return 0
-      ;;
-    GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_TEMPLATE_DIR | HOME | XDG_CONFIG_HOME)
-      [[ "$uname" == GIT_CONFIG_* ]] &&
-        [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
-      if [[ "${2:-}" == segment ]]; then
-        SEG_HOME_REPOINT=1
-      else
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        HOME_REPOINT=1
-      fi
-      return 0
-      ;;
-    TMPDIR)
-      if [[ "${2:-}" == segment ]]; then
-        SEG_TMPDIR_REPOINT=1
-      else
-        TMPDIR_REPOINT=1
-      fi
-      return 0
-      ;;
-    *)
-      if [[ "${name,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
-        if [[ "${val,,}" == 0 || "${val,,}" == false ]]; then
-          if [[ "${2:-}" == segment ]]; then
-            SEG_HM_MAP[$uname]="$1"
-          else
-            # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-            HM_ENV_CARRY_MAP[$uname]="$1"
-          fi
-        elif [[ "${2:-}" == segment ]]; then
-          SEG_HM_MAP[$uname]=""
-        else
-          unset "HM_ENV_CARRY_MAP[$uname]"
-        fi
-      fi
-      return 0
-      ;;
-  esac
-  block "config-env" \
-    "BLOCKED: $name=$val hands git a hook key, a command or another config file through the environment, so git runs it with no permission check. $HOOK_INSTALL_FIX"
-}
-
-env_unset_segment() {
-  local uname="${1^^}"
-  if [[ "$uname" == SKIP ]]; then
-    # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-    SEG_SKIP_SET=1
-    # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-    SEG_SKIP_ENV=""
-  elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
-    SEG_HM_MAP[$uname]=""
-  fi
-}
-
-env_config_check() {
-  local -a w=("$@")
-  local i=0 j n=$# scope=segment
-  # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-  SEG_HOME_REPOINT=0 SEG_TMPDIR_REPOINT=0 SEG_SKIP_ENV="" SEG_SKIP_SET=0 SEG_ENV_CLEAR=0
-  # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-  SEG_HM_MAP=()
-  while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do ((i++)); done
-  ((i < n)) || scope=carry
-  for ((j = 0; j < i; j++)); do env_assign_check "${w[j]}" "$scope"; done
-  ((i < n)) || return 0
-  case "${w[i]##*/}" in
-    export | declare | typeset | readonly | local)
-      for ((i++; i < n; i++)); do
-        [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] && env_assign_check "${w[i]}" carry
-      done
-      ;;
-    unset)
-      local _u
-      for ((i++; i < n; i++)); do
-        _u="${w[i]^^}"
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        [[ "$_u" == SKIP ]] && SKIP_ENV_CARRY=""
-        [[ "${w[i],,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]] && unset "HM_ENV_CARRY_MAP[$_u]"
-      done
-      ;;
-    env | sudo)
-      local -a assigns=() unsets=()
-      local vf=' -u -C --unset --chdir ' is_env=1
-      if [[ "${w[i]##*/}" == sudo ]]; then
-        vf=' -u -g -C -D -h -p -r -t -T -U '
-        is_env=0
-      fi
-      scope=carry
-      for ((i++; i < n; i++)); do
-        if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
-          assigns+=("${w[i]}")
-        elif ((is_env)) && [[ "${w[i]}" == -i || "${w[i]}" == --ignore-environment ]]; then
-          # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-          SEG_ENV_CLEAR=1
-        elif ((is_env)) && [[ "${w[i]}" == --unset=* ]]; then
-          unsets+=("${w[i]#--unset=}")
-        elif ((is_env)) && [[ "${w[i]}" == -u || "${w[i]}" == --unset ]]; then
-          ((i + 1 < n)) && unsets+=("${w[++i]}")
-        elif [[ "$vf" == *" ${w[i]} "* ]]; then
-          ((i++))
-        elif [[ "${w[i]}" != -* ]]; then
-          scope=segment
-          break
-        fi
-      done
-      if [[ "$scope" == segment ]]; then
-        for j in ${unsets[@]+"${unsets[@]}"}; do env_unset_segment "$j"; done
-      fi
-      for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" "$scope"; done
-      ;;
-    *) ;;
-  esac
   return 0
 }
 
@@ -586,6 +432,19 @@ known_mv_remove_scratch() {
   return 0
 }
 
+# shellcheck disable=SC2053 # false-positive: unquoted right side is a glob pattern under test
+_glob_remove_hits_git() {
+  local g="${1//\\//}" c
+  local -a comps=()
+  [[ "$g" =~ (^|/)\.(githooks|husky)(/|$) || "$g" =~ (^|/)\.?gitconf || "$g" =~ (^|/)\.config/git(/|$) ]] && return 0
+  IFS=/ read -ra comps <<<"$g"
+  for c in "${comps[@]}"; do
+    [[ "$c" == .git || "$c" == *?.git || ("$c" == .* && (.git == $c || .githooks == $c || .husky == $c)) ]] && return 0
+    [[ "$c" == hooks || "$c" == *hook* ]] && return 0
+  done
+  return 1
+}
+
 remove_hook_target() {
   local p="$1" lc kind known=""
   [[ -n "$p" ]] || return 0
@@ -609,8 +468,10 @@ remove_hook_target() {
         "BLOCKED: this command removes or moves a git config file ($p), which can disable configured hooks. $BYPASS_FIX"
       ;;
     glob)
-      block "hooks-dir-remove" \
-        "BLOCKED: this command removes or moves a glob or brace pattern ($p) that may match a git hooks directory or config file. Spell the path out."
+      if _glob_remove_hits_git "$lc"; then
+        block "hooks-dir-remove" \
+          "BLOCKED: this command removes or moves a glob or brace pattern ($p) that may match a git hooks directory or config file. Spell the path out."
+      fi
       ;;
     *) ;;
   esac

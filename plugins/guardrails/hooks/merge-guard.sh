@@ -299,6 +299,9 @@ _bupm_gh_pr_merge() {
       BUPM_FORM=gh-pr-merge BUPM_AUTO=$auto BUPM_REPO="$repo" BUPM_SEL="$sel" BUPM_ADMIN=$admin BUPM_ADMIN_VAR="$admin_var"
       _bupm_literal "$repo" || why="the repository $repo is not literal"
       _bupm_literal "$sel" || why="the pull request $sel is not literal"
+      if ((${_bupm_via_xargs:-0})) && [[ -z "$sel" || ! "$sel" =~ ^[0-9]+$ ]]; then
+        why="xargs supplies the pull request"
+      fi
       BUPM_UNRESOLVED="$why"
       _bupm_note
     done
@@ -617,7 +620,13 @@ _bupm_command() {
     _bupm_reparse_child "$HOOK_GIT_RESOLVED_TEXT"
     return
   fi
+  local _bupm_via_xargs=0 _bupm_li _bupm_lw
   if ((HOOK_GIT_RESOLVED_STOP >= 0)); then
+    for ((_bupm_li = 0; _bupm_li < HOOK_GIT_RESOLVED_STOP; _bupm_li++)); do
+      _bupm_lw="${HOOK_GIT_RESOLVED_WORDS[_bupm_li]##*/}"
+      _bupm_lw="${_bupm_lw,,}"
+      [[ "${_bupm_lw%.exe}" == xargs || "${_bupm_lw%.exe}" == gxargs ]] && _bupm_via_xargs=1
+    done
     w=("${HOOK_GIT_RESOLVED_WORDS[@]:HOOK_GIT_RESOLVED_STOP}")
   else
     return 1
