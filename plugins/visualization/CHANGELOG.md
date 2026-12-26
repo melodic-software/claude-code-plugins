@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.7] - 2026-12-26
+
+### Changed
+
+- Retire `ClaudeDesign` routing in `visualize` after standalone `claude.ai/design` closed in Claude Code v2.1.349.
+
 ## [2.9.6] - 2026-12-26
 
 ### Changed
