@@ -86,7 +86,7 @@ function resolveConfinedPath(rootDir: string, relPath: string): string {
 function walkDirEntries(currentAbs: string, currentRel: string, collected: string[]): void {
   const entries = fs.readdirSync(currentAbs, { withFileTypes: true });
   for (const entry of entries) {
-    if (SKIPPED_DIRS.has(entry.name)) {
+    if (SKIPPED_DIRS.has(entry.name) || /^\..*\.tmp\.\d+\.\d+$/u.test(entry.name)) {
       continue;
     }
     const nextAbs = path.join(currentAbs, entry.name);
@@ -102,6 +102,30 @@ function walkDirEntries(currentAbs: string, currentRel: string, collected: strin
 
 export function createNodeFsPort(rootDir: string): FsPort {
   const normalizedRoot = path.resolve(rootDir);
+  let atomicTmpSeq = 0;
+
+  const writeAtomically = (
+    destAbs: string,
+    writeTmp: (tmpAbs: string) => void,
+    mode?: number,
+  ): void => {
+    const dir = path.dirname(destAbs);
+    fs.mkdirSync(dir, { recursive: true });
+    const tmpAbs = path.join(
+      dir,
+      `.${path.basename(destAbs)}.tmp.${process.pid}.${atomicTmpSeq++}`,
+    );
+    try {
+      writeTmp(tmpAbs);
+      if (mode !== undefined) {
+        fs.chmodSync(tmpAbs, mode & 0o777);
+      }
+      fs.renameSync(tmpAbs, destAbs);
+    } catch (error) {
+      fs.rmSync(tmpAbs, { force: true });
+      throw error;
+    }
+  };
 
   const lstat = (relPath: string): FileStat | null => {
     const absPath = resolveLexicalInsideRoot(normalizedRoot, relPath);
@@ -164,19 +188,13 @@ export function createNodeFsPort(rootDir: string): FsPort {
     },
     writeFile(relPath: string, content: Uint8Array, mode?: number): void {
       const absPath = resolveConfinedPath(normalizedRoot, relPath);
-      fs.mkdirSync(path.dirname(absPath), { recursive: true });
-      fs.writeFileSync(absPath, content);
-      if (mode !== undefined) {
-        fs.chmodSync(absPath, mode & 0o777);
-      }
+      writeAtomically(absPath, (tmpAbs) => fs.writeFileSync(tmpAbs, content), mode);
     },
     copyFile(srcRelPath: string, destRelPath: string, mode?: number): void {
       const srcAbs = resolveConfinedPath(normalizedRoot, srcRelPath);
       const destAbs = resolveConfinedPath(normalizedRoot, destRelPath);
-      fs.mkdirSync(path.dirname(destAbs), { recursive: true });
-      fs.copyFileSync(srcAbs, destAbs);
       const targetMode = mode ?? fs.lstatSync(srcAbs).mode;
-      fs.chmodSync(destAbs, targetMode & 0o777);
+      writeAtomically(destAbs, (tmpAbs) => fs.copyFileSync(srcAbs, tmpAbs), targetMode);
     },
     mkdir(relPath: string): void {
       const absPath = resolveConfinedPath(normalizedRoot, relPath);

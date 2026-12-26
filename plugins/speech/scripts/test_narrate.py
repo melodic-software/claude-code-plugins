@@ -1,3 +1,4 @@
+# test-scope: plugins/speech/scripts/pydeps.json
 import json
 import os
 import shutil

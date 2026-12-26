@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/org-standards.sh lib/org-standards-test-helpers.sh plugins/harness-config/skills/audit-automation-gaps/scripts/rule-inventory.sh lib/fixtures/standards-shaped/index.txt lib/fixtures/standards-shaped/review.txt
+# test-scope: lib/org-standards.sh lib/org-standards-test-helpers.sh plugins/harness-config/skills/audit-automation-gaps/scripts/rule-inventory.sh lib/fixtures/standards-shaped/index.txt lib/fixtures/standards-shaped/review.txt scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 # shellcheck source=org-standards-test-helpers.sh

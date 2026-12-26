@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import path from "node:path";
 
 import type { BundleEntry, BundleManifest, BundlePart } from "./bundle-manifest.ts";
@@ -18,6 +19,7 @@ import {
 import type { FsPort, GitPort } from "./ports.ts";
 
 export const DEFAULT_OUT_DIR = ".dist";
+const PLUGIN_DIGEST_DIR = ".plugin-digests";
 
 export interface LoadedManifest {
   readonly manifestPath: string;
@@ -391,7 +393,36 @@ function listPluginSourceFiles(fs: FsPort, plugin: string, git?: GitPort): reado
   return fs.listFiles(pluginDir);
 }
 
-function copyPluginSourceTree(fs: FsPort, plugin: string, outPath: string, git?: GitPort): number {
+interface PlannedPluginFile {
+  readonly srcRel: string;
+  readonly mode: number;
+}
+
+interface PluginAssemblyPlan {
+  readonly files: ReadonlyMap<string, PlannedPluginFile>;
+  readonly sourceFilesCopied: number;
+  readonly bundleFilesCopied: number;
+  readonly digest: string;
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) {
+    return false;
+  }
+  for (let i = 0; i < a.byteLength; i += 1) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function collectPluginSourceFiles(
+  fs: FsPort,
+  plugin: string,
+  files: Map<string, PlannedPluginFile>,
+  git?: GitPort,
+): number {
   const pluginPrefix = `plugins/${plugin}/`;
   let copied = 0;
   for (const srcRel of listPluginSourceFiles(fs, plugin, git)) {
@@ -406,17 +437,17 @@ function copyPluginSourceTree(fs: FsPort, plugin: string, outPath: string, git?:
       continue;
     }
     const pluginRel = srcRel.startsWith(pluginPrefix) ? srcRel.slice(pluginPrefix.length) : srcRel;
-    fs.copyFile(srcRel, `${outPath}/${pluginRel}`, stat.mode);
+    files.set(pluginRel, { srcRel, mode: stat.mode & 0o777 });
     copied += 1;
   }
   return copied;
 }
 
-function overlayPluginBundles(
+function collectPluginBundleFiles(
   fs: FsPort,
   plugin: string,
   manifest: BundleManifest,
-  outPath: string,
+  files: Map<string, PlannedPluginFile>,
 ): number {
   const bundleEntries = manifest.byPlugin.get(plugin) ?? [];
   let copied = 0;
@@ -432,10 +463,91 @@ function overlayPluginBundles(
         `cannot assemble "${entry.destination}": canonical "${entry.canonical}" is missing or not a regular file`,
       );
     }
-    fs.copyFile(entry.canonical, `${outPath}/${entry.pluginRelPath}`, stat.mode);
+    files.set(entry.pluginRelPath, { srcRel: entry.canonical, mode: stat.mode & 0o777 });
     copied += 1;
   }
   return copied;
+}
+
+function hashPluginPlan(fs: FsPort, files: ReadonlyMap<string, PlannedPluginFile>): string {
+  const hasher = createHash("sha256");
+  const sortedRelPaths = [...files.keys()].sort(compareCodePoints);
+  for (const relPath of sortedRelPaths) {
+    const entry = files.get(relPath);
+    if (!entry) {
+      continue;
+    }
+    const content = fs.readFile(entry.srcRel);
+    hasher.update(relPath, "utf8");
+    hasher.update("\0");
+    hasher.update(String(entry.mode), "utf8");
+    hasher.update("\0");
+    hasher.update(String(content.byteLength), "utf8");
+    hasher.update("\0");
+    hasher.update(content);
+    hasher.update("\n");
+  }
+  return hasher.digest("hex");
+}
+
+function buildPluginAssemblyPlan(
+  fs: FsPort,
+  plugin: string,
+  manifest: BundleManifest,
+  git?: GitPort,
+): PluginAssemblyPlan {
+  const files = new Map<string, PlannedPluginFile>();
+  const sourceFilesCopied = collectPluginSourceFiles(fs, plugin, files, git);
+  const bundleFilesCopied = collectPluginBundleFiles(fs, plugin, manifest, files);
+  const digest = hashPluginPlan(fs, files);
+  return { files, sourceFilesCopied, bundleFilesCopied, digest };
+}
+
+function pluginOutputUpToDate(
+  fs: FsPort,
+  outPath: string,
+  digestPath: string,
+  expectedDigest: string,
+): boolean {
+  const manifestStat = fs.lstat(`${outPath}/.claude-plugin/plugin.json`);
+  if (!manifestStat?.isFile || manifestStat.isSymbolicLink) {
+    return false;
+  }
+  const digestStat = fs.lstat(digestPath);
+  if (!digestStat?.isFile || digestStat.isSymbolicLink) {
+    return false;
+  }
+  return fs.readTextFile(digestPath).trim() === expectedDigest;
+}
+
+function syncPluginOutput(
+  fs: FsPort,
+  outPath: string,
+  plan: PluginAssemblyPlan,
+  digestPath: string,
+): void {
+  fs.mkdir(outPath);
+  const desiredDestPaths = new Set<string>();
+  for (const [pluginRel, entry] of plan.files) {
+    const destRel = `${outPath}/${pluginRel}`;
+    desiredDestPaths.add(destRel);
+    const existingStat = fs.lstat(destRel);
+    if (
+      existingStat?.isFile &&
+      !existingStat.isSymbolicLink &&
+      (existingStat.mode & 0o777) === entry.mode &&
+      bytesEqual(fs.readFile(destRel), fs.readFile(entry.srcRel))
+    ) {
+      continue;
+    }
+    fs.copyFile(entry.srcRel, destRel, entry.mode);
+  }
+  for (const existingRel of fs.listFiles(outPath)) {
+    if (!desiredDestPaths.has(existingRel)) {
+      fs.removeDir(existingRel);
+    }
+  }
+  fs.writeFile(digestPath, new TextEncoder().encode(`${plan.digest}\n`), 0o644);
 }
 
 export function assemblePlugins(
@@ -450,21 +562,33 @@ export function assemblePlugins(
   );
   const isFullAssembly = !options.plugins?.length;
   const targetPlugins = resolveTargetPlugins(fs, options.plugins);
-
-  if (isFullAssembly) {
-    const outPluginsDir = `${outDir}/plugins`;
-    fs.removeDir(outPluginsDir);
-    fs.mkdir(outPluginsDir);
-  }
+  const outPluginsDir = `${outDir}/plugins`;
+  fs.mkdir(outPluginsDir);
 
   const results = targetPlugins.map((plugin) => {
-    const outPath = `${outDir}/plugins/${plugin}`;
-    fs.removeDir(outPath);
-    fs.mkdir(outPath);
-    const sourceFilesCopied = copyPluginSourceTree(fs, plugin, outPath, options.git);
-    const bundleFilesCopied = overlayPluginBundles(fs, plugin, manifest, outPath);
-    return Object.freeze({ plugin, outPath, sourceFilesCopied, bundleFilesCopied });
+    const outPath = `${outPluginsDir}/${plugin}`;
+    const digestPath = `${outDir}/${PLUGIN_DIGEST_DIR}/${plugin}.sha256`;
+    const plan = buildPluginAssemblyPlan(fs, plugin, manifest, options.git);
+    if (!pluginOutputUpToDate(fs, outPath, digestPath, plan.digest)) {
+      syncPluginOutput(fs, outPath, plan, digestPath);
+    }
+    return Object.freeze({
+      plugin,
+      outPath,
+      sourceFilesCopied: plan.sourceFilesCopied,
+      bundleFilesCopied: plan.bundleFilesCopied,
+    });
   });
+
+  if (isFullAssembly) {
+    const targetSet = new Set(targetPlugins);
+    for (const existingPlugin of fs.listDirs(outPluginsDir)) {
+      if (!targetSet.has(existingPlugin)) {
+        fs.removeDir(`${outPluginsDir}/${existingPlugin}`);
+        fs.removeDir(`${outDir}/${PLUGIN_DIGEST_DIR}/${existingPlugin}.sha256`);
+      }
+    }
+  }
 
   return Object.freeze({
     manifestPath,

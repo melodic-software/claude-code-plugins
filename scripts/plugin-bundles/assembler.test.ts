@@ -421,4 +421,44 @@ describe("assemblePlugins", () => {
       ),
     );
   });
+
+  it("skips rewriting unchanged plugins and updates changed plugins without deleting output directories", () => {
+    const fs = seedFixture();
+    let copyCount = 0;
+    let removeDirCalls: string[] = [];
+    const origCopy = fs.copyFile.bind(fs);
+    const origRemoveDir = fs.removeDir.bind(fs);
+    fs.copyFile = (src, dest, mode) => {
+      copyCount += 1;
+      origCopy(src, dest, mode);
+    };
+    fs.removeDir = (rel) => {
+      removeDirCalls.push(rel);
+      origRemoveDir(rel);
+    };
+
+    assemblePlugins(fs, { plugins: ["alpha"] });
+    const firstCopies = copyCount;
+    assert.ok(firstCopies > 0);
+    assert.equal(removeDirCalls.includes(".dist/plugins/alpha"), false);
+
+    copyCount = 0;
+    removeDirCalls = [];
+    assemblePlugins(fs, { plugins: ["alpha"] });
+    assert.equal(copyCount, 0, "unchanged plugin assembly should skip copying");
+    assert.equal(removeDirCalls.length, 0, "unchanged plugin assembly should delete nothing");
+
+    fs.addFile("plugins/alpha/hooks/run.sh", "#!/usr/bin/env bash\necho updated\n", 0o755);
+    assemblePlugins(fs, { plugins: ["alpha"] });
+    assert.equal(copyCount, 1, "changed plugin should rewrite only the modified file");
+    assert.equal(
+      removeDirCalls.includes(".dist/plugins/alpha"),
+      false,
+      "updating a plugin must never delete its output folder",
+    );
+    assert.equal(
+      fs.readTextFile(".dist/plugins/alpha/hooks/run.sh"),
+      "#!/usr/bin/env bash\necho updated\n",
+    );
+  });
 });

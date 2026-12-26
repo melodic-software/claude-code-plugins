@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1,
+  "vars": [
+    {
+      "name": "KEY_CREDIT_WINDOW_HOURS",
+      "description": "Base cool-down window in hours after a Claude API key hits a credit stop (defaults to 1 hour when unset)."
+    }
+  ]
+}

@@ -261,7 +261,7 @@ trace_one() {
   start="$(date +%s)"
   PYTHONPYCACHEPREFIX="$bytecode" timeout -k 10 600 strace -f -y -z -qq --seccomp-bpf -e "trace=$trace_syscalls" -e signal=none \
     -o "$out/strace.$key" "${runner[@]}" >"$out/logs/$key.log" 2>&1 || rc=$?
-  reads "$out/strace.$key" "$ROOT" | grep -vxF -e "$suite" -e package.json -e pyproject.toml -e .node-version -e .github/npm-fetch.npmrc |
+  reads "$out/strace.$key" "$ROOT" | grep -vxF -e "$suite" -e package.json -e pyproject.toml -e .node-version -e .github/npm-fetch.npmrc -e scripts/plugin-bundles/package.json |
     grep -vE '(^|/)\.git(ignore|attributes)$' |
     awk 'NR == FNR { t[$0] = 1; next } t[$0]' "$out/tracked" - >"$out/reads/$key"
   rm -rf "$out/strace.$key" "${bytecode:?}"
