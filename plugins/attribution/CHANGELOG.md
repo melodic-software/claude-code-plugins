@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.21] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/candidate-handoff.sh`, `lib/json-escape.sh`.
+
 ## [0.25.20] - 2026-12-26
 
 ### Changed

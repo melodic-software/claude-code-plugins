@@ -441,7 +441,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/guardrails",
         "ref": "dist",
-        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
       "author": {
@@ -461,7 +461,7 @@
         "pull-request",
         "hook"
       ],
-      "version": "10.5.2",
+      "version": "10.5.3",
       "category": "security",
       "tags": [
         "guard",
@@ -561,7 +561,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/architecture",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "improve scans for module friction through three lenses: deepening (shallow modules, seam leaks, locality gaps), boundaries (recorded rules against manifest references) and conventions (unwritten conventions proposed as rules). improve-layout checks whether files that change together live together. enforce-boundaries proves a check per recorded boundary rule. The map-* skills draw landscape, dependency, C4, sequence, data and deployment views. adr records, audits and prunes ADRs.",
       "author": {
@@ -590,7 +590,7 @@
         "data",
         "deployment"
       ],
-      "version": "8.0.8",
+      "version": "8.0.9",
       "category": "design",
       "tags": [
         "architecture",
@@ -913,7 +913,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/docs-naming",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "File-name toolkit that plans, applies, and enforces a casing rule across a tracked tree: setup (the one configuration file), audit-file-names (read-only inventory plus the reference sweep, writing the rename plan), realign-file-names (the executor, one human acceptance per file), and generate-file-name-gate (emits the standalone check that keeps the tree from drifting back).",
       "author": {
@@ -931,7 +931,7 @@
         "gate",
         "skill"
       ],
-      "version": "0.11.13",
+      "version": "0.11.14",
       "category": "maintenance",
       "tags": [
         "documentation",
@@ -1009,7 +1009,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/harness-config",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Configuration health for a repo's Claude Code: audit (settings, .mcp.json, hooks, plugins, permission drift), audit-automation-gaps, audit-permission-grants, audit-permission-state (effective rules with provenance), draft-auto-mode-rules (prints an autoMode block), audit-instructions (instructions the model no longer needs, conflicts), audit-prompting-postures, audit-pass (one ordered, resumable pass), unhobble (strip instructions, re-add what evidence earns), and setup.",
       "author": {
@@ -1031,7 +1031,7 @@
         "mcp",
         "rules"
       ],
-      "version": "7.15.0",
+      "version": "7.15.1",
       "category": "claude-code",
       "tags": [
         "settings",
@@ -1055,7 +1055,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/harness-memory",
         "ref": "dist",
-        "sha": "69149644dee87d57d739fa9461cc6deb7d7be7aa"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Keeps a repo's Claude Code memory layer healthy, against criteria from official Claude Code docs. audit checks CLAUDE.md, a root AGENTS.md, CLAUDE.local.md, .claude/rules/, and auto-memory for structure, size, placement, and index integrity, with scripted and judgment checks. stateless inspects, disables, and (after confirmation) purges Claude-written auto memory across settings scopes. Whether instruction text fits the current model belongs to harness-config.",
       "author": {
@@ -1077,7 +1077,7 @@
         "skill",
         "health"
       ],
-      "version": "2.9.7",
+      "version": "2.9.8",
       "category": "claude-code",
       "tags": [
         "memory",
@@ -1101,7 +1101,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/work-items",
         "ref": "dist",
-        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Work items through a provider-neutral tracker seam (github, local-markdown, jira, gitea, linear adapters): track (dashboard, creation, race-safe claims, recurring checks, stale-lease audits), scan-todos, decompose (plans to vertical slices), ship (one spec container), triage (intake, unsolicited PRs), work, work-loop (autonomous drain), attend-queue (escalations), morning-brief (read-only daily view), onboard-adapter (new trackers), measure-delivery (DORA metrics), and setup (binds a provider).",
       "author": {
@@ -1120,7 +1120,7 @@
         "orchestration",
         "skill"
       ],
-      "version": "23.0.4",
+      "version": "23.0.5",
       "category": "project-management",
       "tags": [
         "work-items",
@@ -1421,7 +1421,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/session-flow",
         "ref": "dist",
-        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Session lifecycle: workflow (next stage), handoff (save-point, resume prompt), continue-in-background, keep-going (resume after a stall), find-handoff, clean-stop, retro and running-retro, audit-sessions, audit-friction, orient (where the session stands), orchestrate, reanchor (verify assumptions), reconcile (retire finished work), recommend-skills, tidy-work (.work tiers), step-away (run unattended, report on return), go-with-recommendations (accept after an evidence check), check, setup.",
       "author": {
@@ -1455,7 +1455,7 @@
         "skill",
         "retro"
       ],
-      "version": "11.16.5",
+      "version": "11.16.6",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -1651,7 +1651,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/harness-ops",
         "ref": "dist",
-        "sha": "412dd6f9c43320321434d384e8b2e68cd4b18e4e"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Claude Code operations: audit-skill-visibility (skills the listing budget hides), inventory (every invocable surface), audit-install-state, audit-performance (slowness), audit-mod-posture (mods and the guard), observability (OTEL and transcript reports), known-issues, changelog, behavior-probes, prerequisites, check, machine-profile, plugins (update the fleet), lanes (background loop sessions), setup.",
       "author": {
@@ -1677,7 +1677,7 @@
         "diagnostics",
         "skill"
       ],
-      "version": "16.0.3",
+      "version": "16.0.4",
       "category": "claude-code",
       "tags": [
         "claude-code",
@@ -2048,7 +2048,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/animation",
         "ref": "dist",
-        "sha": "9c430b0307fc454b5d82aaef6cfb32a686942ad4"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Hand-drawn-style 2D animation as code, rendered in headless Chromium by an ink brush engine. rotoscope copies a reference clip drawing by drawing: trace to vector paths, render, measure against the source (XOR, SSIM), and fit per-shot brush overrides. learn-style measures a clip into a style pack (ships woodcut-ink) and checks films against it. produce turns a brief into approved boards, a shot list, frames, and a delivered file. setup checks ffmpeg, Node, Chromium, and Python.",
       "author": {
@@ -2066,7 +2066,7 @@
         "canvas",
         "skill"
       ],
-      "version": "3.0.23",
+      "version": "3.0.24",
       "category": "visual-arts",
       "tags": [
         "animation",
@@ -2160,7 +2160,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/source-control",
         "ref": "dist",
-        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
       "author": {
@@ -2182,7 +2182,7 @@
         "delivery",
         "skill"
       ],
-      "version": "23.0.1",
+      "version": "23.0.2",
       "category": "development",
       "tags": [
         "git",
@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "ad7af39001231f540bd3e05a8c995038cf73ea15"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.12.5",
+      "version": "8.12.6",
       "category": "design",
       "tags": [
         "planning",
@@ -2630,7 +2630,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/performance",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Measurement-first optimization that refuses to report what the data does not support. go-faster sweeps the whole process for evidenced ways to go faster. target ranks candidates by evidence quality. goal sets realistic and ideal targets and computes the floor first. snapshot captures interleaved baseline and post runs on a qualified host and refuses wall-clock claims from a noisy one. verify re-derives results in a fresh context. protect locks in a counter win with a CI ceiling.",
       "author": {
@@ -2649,7 +2649,7 @@
         "interleaved-ab",
         "skill"
       ],
-      "version": "0.19.3",
+      "version": "0.19.4",
       "category": "verification",
       "tags": [
         "performance",
@@ -3037,7 +3037,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/disk-hygiene",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Context-aware disk hygiene for arbitrary directory trees: inventories orphaned and temporary artifacts, classifies evidence into review tiers, and offers exact-path cleanup only after a fresh safety preview and explicit per-tier approval. The target is read-only by default; OS-managed paths, links and mount points, VCS-tracked content without the complete checkout evidence bundle, changed entries, and live-handle uncertainty fail closed.",
       "author": {
@@ -3055,7 +3055,7 @@
         "skill",
         "maintenance"
       ],
-      "version": "4.0.13",
+      "version": "4.0.14",
       "category": "maintenance",
       "tags": [
         "disk",
@@ -3125,7 +3125,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/skill-quality",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Skill-authoring QA tooling (skill-quality:check): a static contract checker running thirty deterministic checks over a Claude Code skill (frontmatter, invocation mode, description, listing cap, trigger keywords, line caps, broken refs, markdownlint, gotchas, evals), a shared skill-listing budget reporter, a schema check with an eval-quality lint for legacy per-skill evals.json files (new cases: /evals:validate), and a measure-invocation harness that scores description auto-invocation probes.",
       "author": {
@@ -3142,7 +3142,7 @@
         "evals",
         "audit"
       ],
-      "version": "1.5.17",
+      "version": "1.5.18",
       "category": "claude-code",
       "tags": [
         "skill",
@@ -3242,7 +3242,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/ai-slop",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Detects and removes AI-writing tells (slop) in tracked markdown, commit messages, PR bodies, interface copy and pasted prose: em dashes, emoji formatting, AI vocabulary, negative parallelisms, chatbot phrases, filler, hedging, citation artifacts and model-era phrases, from a catalog based on Wikipedia's Signs of AI writing plus a graded model-vocabulary inventory. Read-only audit by default (detector plus judgment rubric); an explicit fix action rewrites findings behind a semantic-diff guard.",
       "author": {
@@ -3262,7 +3262,7 @@
         "audit",
         "skill"
       ],
-      "version": "0.25.11",
+      "version": "0.25.12",
       "category": "quality",
       "tags": [
         "ai-slop",
@@ -3710,7 +3710,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/instruction-placement",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Routes agent instructions to the surface that loads them at the right time. audit finds conventions narrower than the always-loaded CLAUDE.md or AGENTS.md, or stranded in docs Claude never loads, and proposes a destination with a validated paths glob; safety content is never demoted. realign applies each move and regenerates an index. check verifies globs and index. migrate moves content to AGENTS.md with a CLAUDE.md shim. setup registers a git pre-commit entry that fails on a stale rules index.",
       "author": {
@@ -3730,7 +3730,7 @@
         "realign",
         "skill"
       ],
-      "version": "4.0.8",
+      "version": "4.0.9",
       "category": "claude-code",
       "tags": [
         "instruction-placement",
@@ -3753,7 +3753,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/attribution",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
       },
       "description": "Finds prose in tracked markdown that restates content an external source owns (vendor docs, blogs, articles) without attribution, confirms the source, and converts the copy into a pointer, a citation, or a dated stamped record. Documentation attribution, not software supply chain. Scripts do only mechanical work; judgment is LLM work. Read-only audit by default; explicit fix and sweep actions apply changes behind a semantic-diff guard and live pointer checks.",
       "author": {
@@ -3773,7 +3773,7 @@
         "audit",
         "skill"
       ],
-      "version": "0.25.20",
+      "version": "0.25.21",
       "category": "quality",
       "tags": [
         "provenance",

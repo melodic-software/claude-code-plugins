@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.6] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `scripts/tests/test_tidy_work_concerns.py`.
+
 ## [11.16.5] - 2026-12-26
 
 ### Fixed

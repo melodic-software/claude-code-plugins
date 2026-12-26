@@ -3,6 +3,19 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.2] - 2026-12-26
+
+### Changed
+
+- Break the import cycles around `babysit_merge_policy_gh` and `babysit_merge_policy_types`, expose public GitHub helper names across sibling policy modules, remove facade imports from `babysit_merge_policy_green_main`, `babysit_check_inputs`, and `babysit_postmerge_suites`, and add an AST import-graph guard test.
+
+### Fixed
+
+- Source the shared bounded `with_timeout` helper from `lib/run-capped.sh` and validate `WORKTREE_REAP_FETCH_TIMEOUT` identically in `worktree-cleanup.sh` so fetches cannot hang without `timeout`/`gtimeout` while holding the host lock.
+- Delegate the guarded worktree removal sequence in `worktree-cleanup.sh` to the shared `worktree_remove_guarded` helper in `lib/worktree-reap-remove.sh`, eliminating duplicate guard, unlock, remove, and relock logic across cleanup and reap.
+
+- Replace a private-repository issue link in the GitHub pull request merge reference with neutral ruleset configuration guidance.
+
 ## [23.0.1] - 2026-12-26
 
 ### Changed
