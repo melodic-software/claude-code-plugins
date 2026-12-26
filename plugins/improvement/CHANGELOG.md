@@ -3,6 +3,12 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.12] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/find/scripts/dependency-staleness.mjs`.
+
 ## [1.5.11] - 2026-12-26
 
 ### Changed

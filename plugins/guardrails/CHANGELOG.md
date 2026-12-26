@@ -3,6 +3,19 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.1] - 2026-12-26
+
+### Changed
+
+- Allow both remote branch deletion spellings (`git push origin :branch` and `git push --delete`/`-d`) while continuing to refuse force pushes and `--prune`.
+
+### Fixed
+
+- Block additional git hook bypass forms (`rm`/`rmdir`/`unlink`/`mv` of active hooks, carried `export LEFTHOOK=0`/`SKIP=...` on commit/push, and unambiguous `--no-verify` abbreviations) while keeping `.sample` hook cleanup allowed.
+- Unwrap launchers and child shells in `merge-guard.sh` so lifting hold labels behind `timeout`, `env`, `sudo`, or `bash -c` is refused.
+- Consolidate guardrails tool-and-form telemetry emission through `guard::emit_form_tel`.
+- Remove dead ShellCheck suppressions in `block-root-delete-target-temp.test.sh`.
+
 ## [10.5.0] - 2026-12-26
 
 ### Changed

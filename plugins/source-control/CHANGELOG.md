@@ -3,6 +3,16 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.1] - 2026-12-26
+
+### Changed
+
+- Update merge-hold messages to direct contributors to re-enable auto-merge rather than referencing the removed `enable-auto-merge` job.
+
+### Removed
+
+- Remove unused `babysit_merge_skip.py` helper and stale `merge.skip-unchanged` pipeline configuration, along with retired hold-policy floor keys and dead `RESOLVED_CONFIG` API-limit overrides.
+
 ## [23.0.0] - 2026-12-26
 
 ### Removed

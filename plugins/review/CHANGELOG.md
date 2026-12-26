@@ -3,6 +3,12 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.10] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/fanout/scripts/fix-pass-merge-set.test.mjs`, `tests/review-digest-config.test.mjs`.
+
 ## [14.0.9] - 2026-12-26
 
 ### Changed
