@@ -864,4 +864,6 @@ run "export HUSKY=0; bash -c 'export HUSKY=1; git commit -m test' (child shell s
 run "export SKIP=gitleaks; bash -c 'unset SKIP; git commit -m test' (child shell unset clears inherited SKIP, allowed)" "export SKIP=gitleaks; bash -c 'unset SKIP; git commit -m test'" 0
 run "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test' (child shell empty SKIP clears inherited SKIP, allowed)" "export SKIP=gitleaks; bash -c 'SKIP=; git commit -m test'" 0
 run "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test (child shell unset does not leak to parent, blocked)" "export HUSKY=0; bash -c 'unset HUSKY'; git commit -m test" 2
+run "export HUSKY=0; bash -c 'export HUSKY; git commit -m test' (value-less re-export preserves inherited HUSKY=0, blocked)" "export HUSKY=0; bash -c 'export HUSKY; git commit -m test'" 2
+run "export SKIP=gitleaks; bash -c 'export SKIP; git commit -m test' (value-less re-export preserves inherited SKIP, blocked)" "export SKIP=gitleaks; bash -c 'export SKIP; git commit -m test'" 2
 report

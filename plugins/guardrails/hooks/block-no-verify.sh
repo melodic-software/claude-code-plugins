@@ -493,8 +493,11 @@ check_segment() {
     effective_skip_env_to _next_skip
     [[ -n "$_next_skip" ]] && _next_skip_exp=1
     local -A HM_ENV_CARRY_MAP=() HM_ENV_SHELL_MAP=()
-    for _hk in "${!_next_hm[@]}"; do HM_ENV_CARRY_MAP[$_hk]="${_next_hm[$_hk]}"; done
-    local SKIP_ENV_CARRY="$_next_skip" SKIP_ENV_SHELL="" SKIP_EXPORTED=$_next_skip_exp ALLEXPORT=0
+    for _hk in "${!_next_hm[@]}"; do
+      HM_ENV_CARRY_MAP[$_hk]="${_next_hm[$_hk]}"
+      HM_ENV_SHELL_MAP[$_hk]="${_next_hm[$_hk]}"
+    done
+    local SKIP_ENV_CARRY="$_next_skip" SKIP_ENV_SHELL="$_next_skip" SKIP_EXPORTED=$_next_skip_exp ALLEXPORT=0
     local BNV_OUTER_EXPANDED=${BNV_OUTER_EXPANDED:-0} _sc_idx
     # shellcheck disable=SC2154 # false-positive: set by hook::shell_c_operand in hook-shell-words.sh
     for ((_sc_idx = SHELL_C_SHIFT; _sc_idx < ${#w[@]}; _sc_idx++)); do
