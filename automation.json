@@ -42,11 +42,21 @@
       "golangci": false,
       "markdownExtraGlobs": ".changes/**/*.md",
       "lycheeOfflineExclude": "(^|/)plugins/attribution/skills/audit/evals/fixtures/golden/ (^|/)scripts/fixtures/hooks-lifecycle-table\\.md$",
-      "shellcheck": false,
-      "pyright": false,
+      "shellcheck": {
+        "enabled": false,
+        "reason": "outside-limit: pr-require-checks runs Lint Shell and Check Plugins with repository-specific ShellCheck sharding and standards config: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/workflows/pr-require-checks.yml"
+      },
+      "pyright": {
+        "enabled": false,
+        "reason": "outside-limit: pr-require-checks runs diff-scoped pyright ratchet via scripts/lint-ratchet.py: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/lint-ratchet.py"
+      },
       "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**",
-      "gitleaks": false,
+      "gitleaks": {
+        "enabled": false,
+        "reason": "outside-limit: pr-require-checks Lint Repo invokes the shared ci-workflows gitleaks composite directly: https://github.com/melodic-software/claude-code-plugins/blob/main/.github/workflows/pr-require-checks.yml"
+      },
       "machineSpecificPathsExclude": ":(exclude)plugins/autonomy/skills/setup/evals/fixtures/security-binding/** :(exclude)plugins/autonomy/skills/setup/scripts/check-security-binding.fixtures.test.manifest.json :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/permission-plane-lint.test.sh :(exclude)plugins/harness-config/skills/audit-permission-state/scripts/automode-entry-diff.test.sh :(exclude)plugins/source-control/scripts/worktree-create.test.sh",
+      "commentLintMaxFindings": 0,
       "commentHygieneExclude": ":(exclude)plugins/code-tidying/skills/remove-comments/scripts/detect.test.sh :(exclude)plugins/code-tidying/skills/remove-comments/evals/fixtures/residue-snippet.py :(exclude)plugins/implementation/evals/completion-open-decisions/scaffold.sh :(exclude)plugins/implementation/evals/id-invalid-attempt-count-takes-default/scaffold.sh :(exclude)plugins/implementation/evals/im-observability-runtime-code/scaffold.sh :(exclude)plugins/implementation/evals/im-repo-dispatch-chains-dispatch/scaffold.sh :(exclude)plugins/implementation/evals/implement-light-skips-verifier/scaffold.sh :(exclude)plugins/implementation/evals/verification-strict-verifies-mechanical/scaffold.sh :(exclude)plugins/implementation/evals/verify-mechanical-phases-on/scaffold.sh"
     },
     "staticAnalysis": {
@@ -57,6 +67,10 @@
         "biome": {
           "mode": "auto"
         },
+        "golangci": {
+          "enabled": false,
+          "reason": "outside-limit: repository has no Go module (only standalone plugin Go examples); gofmt runs via standards pre-commit: https://github.com/melodic-software/claude-code-plugins/blob/main/lefthook.yml"
+        },
         "knip": {
           "enabled": false,
           "reason": "outside-limit: most scripts here are started by path, so knip calls them unused files; the dead-code-diff gate runs knip on the exports and types of each changed file instead: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-dead-code-diff.sh"
@@ -65,7 +79,8 @@
           "mode": "auto"
         },
         "ty": {
-          "enabled": false
+          "enabled": false,
+          "reason": "outside-limit: Python type checking is enforced via pyright in scripts/lint-ratchet.py rather than duplicating with ty: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/lint-ratchet.py"
         }
       }
     }
@@ -245,8 +260,7 @@
         "^/\\*[[:space:]]*rv-chrome:(begin|end)[[:space:]]*\\*/$",
         "^/\\*(EMBED|WAV):[^*]+\\*/$",
         "^<!-- The (canonical|bundled) [^ ]+ is inlined whole here; elided from this fixture\\. -->$",
-        "^(#|//)[[:space:]]*magic-id:[[:space:]]*allow[[:space:]]+[^[:space:]]",
-        "^(#|//)[[:space:]]*literal-ban:[[:space:]]*allow[[:space:]]+[a-z0-9-]+[[:space:]]+[^[:space:]]"
+        "^(#|//)[[:space:]]*magic-id:[[:space:]]*allow[[:space:]]+[^[:space:]]"
       ],
       "exclude": [
         "plugins/*/skills/*/vendor/**",
@@ -312,6 +326,11 @@
               "name": "shellcheck",
               "probe": "command -v shellcheck",
               "hint": "the install-hint of this record"
+            },
+            {
+              "name": "node",
+              "probe": "command -v node",
+              "hint": "node 24 or later"
             }
           ]
         },
