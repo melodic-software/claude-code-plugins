@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: lib/candidate-handoff.sh
+# test-scope: lib/json-escape.sh
 # test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 # test-scope: plugins/harness-memory/skills/audit/scripts/* plugins/harness-memory/skills/audit/scripts/lib/*
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh plugins/harness-ops/skills/observability/otel/otel-sql.sh plugins/harness-ops/skills/observability/scripts/probe-observability-state.sh

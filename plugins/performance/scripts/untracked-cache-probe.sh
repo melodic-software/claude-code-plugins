@@ -4,6 +4,10 @@ set -uo pipefail
 
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_OBJECT_DIRECTORY
 
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/performance/lib/json-escape.sh
+source "${SCRIPT_DIR%/*}/lib/json-escape.sh"
+
 PREFIX="untracked-cache-probe."
 ROOT=""
 EXPLICIT_ROOT=0
@@ -63,16 +67,6 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\t'/\\t}"
-  printf '%s' "$s"
-}
-
 emit_volumes() {
   VOLUMES_EMITTED=1
   if ((JSON_OUT == 0)); then
@@ -85,14 +79,14 @@ not_checked() {
   if ((JSON_OUT)); then
     if ((VOLUMES_EMITTED)); then
       printf '{"result":"not-checked","reason_code":"%s","reason":"%s","volume":"%s","scratch_volume":"%s"}\n' \
-        "$(json_escape "$code")" \
-        "$(json_escape "$reason")" \
-        "$(json_escape "${REPO_VOLUME:-unknown}")" \
-        "$(json_escape "${SCRATCH_VOLUME:-unknown}")"
+        "$(json_escaped "$code")" \
+        "$(json_escaped "$reason")" \
+        "$(json_escaped "${REPO_VOLUME:-unknown}")" \
+        "$(json_escaped "${SCRATCH_VOLUME:-unknown}")"
     else
       printf '{"result":"not-checked","reason_code":"%s","reason":"%s"}\n' \
-        "$(json_escape "$code")" \
-        "$(json_escape "$reason")"
+        "$(json_escaped "$code")" \
+        "$(json_escaped "$reason")"
     fi
   else
     printf 'result=not-checked\nreason_code=%s\nreason=%s\n' "$code" "$reason"
@@ -104,10 +98,10 @@ emit_outcome() {
   local status="$1" detail="$2"
   if ((JSON_OUT)); then
     printf '{"result":"%s","volume":"%s","scratch_volume":"%s","detail":"%s"}\n' \
-      "$(json_escape "$status")" \
-      "$(json_escape "${REPO_VOLUME:-unknown}")" \
-      "$(json_escape "${SCRATCH_VOLUME:-unknown}")" \
-      "$(json_escape "$detail")"
+      "$(json_escaped "$status")" \
+      "$(json_escaped "${REPO_VOLUME:-unknown}")" \
+      "$(json_escaped "${SCRATCH_VOLUME:-unknown}")" \
+      "$(json_escaped "$detail")"
   else
     printf 'detail=%s\nresult=%s\n' "$detail" "$status"
   fi

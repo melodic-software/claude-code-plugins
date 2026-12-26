@@ -9,17 +9,8 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-now_ms() {
-  local ms
-  ms="$(date +%s%3N 2>/dev/null)"
-  if [[ "$ms" =~ ^[0-9]+$ ]]; then
-    printf '%s\n' "$ms"
-  else
-    printf '%s000\n' "$(date +%s)"
-  fi
-}
-
-START_MS="$(now_ms)"
+# shellcheck source=plugins/work-items/lib/candidate-handoff.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/candidate-handoff.sh"
 
 err() { printf 'delivery-metrics: %s\n' "$*" >&2; }
 usage() {
@@ -109,46 +100,10 @@ BUCKET="${BUCKET:-week}"
   exit 2
 }
 
-elapsed_ms() {
-  local end diff
-  end="$(now_ms)"
-  diff=$((end - START_MS))
-  ((diff < 0)) && diff=0
-  printf '%s\n' "$diff"
-}
-
-json_escape() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\n'/\\n}"
-  s="${s//$'\r'/}"
-  printf '%s' "$s"
-}
-
-repo_identity() {
-  local abs url=""
-  abs="$(cd "$REPO" && pwd -P)"
-  if command -v git >/dev/null 2>&1; then
-    url="$(git -C "$REPO" remote get-url origin 2>/dev/null || true)"
-  fi
-  if [[ -n "$url" ]]; then
-    url="${url%.git}"
-    if [[ "$url" =~ ^(https?|ssh)://[^/]+/(.+)$ ]]; then
-      url="${BASH_REMATCH[2]}"
-    elif [[ "$url" =~ ^[^@]+@[^:]+:(.+)$ ]]; then
-      url="${BASH_REMATCH[1]}"
-    fi
-    printf '%s\n' "$url"
-    return 0
-  fi
-  printf '%s\n' "$abs"
-}
-
 emit_gap() {
   local code="$1" surface="$2" detail="$3" repo_id ms
-  repo_id="$(repo_identity)"
-  ms="$(elapsed_ms)"
+  repo_id="$(candidate_handoff_repo_identity "$REPO")"
+  ms="$(candidate_handoff_elapsed_ms)"
   if command -v jq >/dev/null 2>&1; then
     jq -n \
       --arg repo "$repo_id" \
@@ -169,8 +124,15 @@ emit_gap() {
         gaps: [{code: $code, surface: $surface, detail: $detail}]
       }'
   else
-    printf '{"schema_version":"candidate-handoff/v1","producer":{"plugin":"work-items","skill":"measure-delivery","script":"skills/measure-delivery/scripts/delivery-metrics.sh"},"repo":"%s","status":"gap","elapsed_ms":%s,"candidates":[],"gaps":[{"code":"%s","surface":"%s","detail":"%s"}]}\n' \
-      "$(json_escape "$repo_id")" "$ms" "$(json_escape "$code")" "$(json_escape "$surface")" "$(json_escape "$detail")"
+    candidate_handoff_envelope \
+      "work-items" \
+      "measure-delivery" \
+      "skills/measure-delivery/scripts/delivery-metrics.sh" \
+      "$repo_id" \
+      "gap" \
+      "" \
+      "$(candidate_handoff_gap "$code" "$surface" "$detail")" \
+      "$ms"
   fi
   exit 0
 }
@@ -290,8 +252,8 @@ while IFS=$'\t' read -r deploy named; do
 done < <(sort -u "$TMP/named")
 
 IS_SHALLOW="$(git -C "$REPO" rev-parse --is-shallow-repository 2>/dev/null || echo false)"
-REPO_ID="$(repo_identity)"
-ELAPSED_NOW="$(elapsed_ms)"
+REPO_ID="$(candidate_handoff_repo_identity "$REPO")"
+ELAPSED_NOW="$(candidate_handoff_elapsed_ms)"
 
 jq -n \
   --rawfile raw "$TMP/deploys" \
