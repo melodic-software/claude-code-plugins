@@ -405,7 +405,8 @@ export function evaluateCheckout(ctx, words, subIdx, inv) {
       );
       break;
     }
-    const skip = checkPathspecFromFile(discard, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
+    const skip =
+      checkPathspecFromFile(discard, x, "checkout-dot", "checkout") || checkoutOptionStep(x);
     if (skip) {
       k += skip;
       continue;
@@ -736,7 +737,8 @@ export function evaluateRestore(ctx, words, subIdx, inv) {
       );
       break;
     }
-    const skip = checkPathspecFromFile(discard, x, "restore-dot", "restore") || restoreOptionStep(x);
+    const skip =
+      checkPathspecFromFile(discard, x, "restore-dot", "restore") || restoreOptionStep(x);
     if (skip) {
       k += skip;
       continue;

@@ -24,7 +24,11 @@ const { parse: parseYamlSubset } = await import(
 );
 
 const IGNORED_CONCLUSIONS = new Set(["skipped", "cancelled", "neutral"]);
-const ALLOWED_WORKFLOW_RUN_EVENTS = new Set(["pull_request", "pull_request_target", "workflow_dispatch"]);
+const ALLOWED_WORKFLOW_RUN_EVENTS = new Set([
+  "pull_request",
+  "pull_request_target",
+  "workflow_dispatch",
+]);
 const SKIP = Object.freeze({ proceed: "false", "download-standards": "false" });
 
 export function loadSelfMergingAppIds(configFile) {
@@ -57,7 +61,10 @@ function isAllowedPrActor(event, pr, selfMergingAppIds) {
 function isEligiblePrTarget(event, repository, repositoryId, selfMergingAppIds) {
   const pr = event?.pull_request;
   if (!pr || pr.draft) return false;
-  if (pr.head?.repo?.full_name !== repository || String(pr.head?.repo?.id ?? "") !== String(repositoryId)) {
+  if (
+    pr.head?.repo?.full_name !== repository ||
+    String(pr.head?.repo?.id ?? "") !== String(repositoryId)
+  ) {
     return false;
   }
   if (event.action === "unlabeled" && event.label?.name !== "do-not-merge") return false;
@@ -105,7 +112,9 @@ export function evaluateMergeTrigger({
   const selfMergingSet =
     selfMergingAppIds instanceof Set ? selfMergingAppIds : new Set(selfMergingAppIds);
   if (eventName === "workflow_dispatch") {
-    return ref === "refs/heads/main" ? { proceed: "true", "download-standards": "true" } : { ...SKIP };
+    return ref === "refs/heads/main"
+      ? { proceed: "true", "download-standards": "true" }
+      : { ...SKIP };
   }
   if (eventName === "pull_request_target") {
     return isEligiblePrTarget(event, repository, repositoryId, selfMergingSet)
@@ -119,7 +128,9 @@ export function evaluateMergeTrigger({
 }
 
 export function main(env = process.env) {
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8")) : {};
+  const event = env.GITHUB_EVENT_PATH
+    ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, "utf8"))
+    : {};
   const selfMergingAppIds = loadSelfMergingAppIds(env.PIPELINE_CONFIG_FILE ?? "");
   const result = evaluateMergeTrigger({
     eventName: env.GITHUB_EVENT_NAME ?? "",

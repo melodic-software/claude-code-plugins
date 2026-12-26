@@ -2,10 +2,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 
 export const TEAM_CONFIG_REL = "docs/conventions/guardrails.yaml";
-export const TEAM_CONFIG_CANDIDATES = Object.freeze([
-  "config/guardrails.yaml",
-  TEAM_CONFIG_REL,
-]);
+export const TEAM_CONFIG_CANDIDATES = Object.freeze(["config/guardrails.yaml", TEAM_CONFIG_REL]);
 const GIT_UNTRUSTED_ARGS = [
   "--no-pager",
   "-c",
@@ -105,7 +102,13 @@ function readToplevelOrGitDir(locatingOpts, run) {
   return "";
 }
 
-export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts, run = spawnSync, sub = "") {
+export function defaultReadLocalSourceState(
+  chdirOpts,
+  sourcePath,
+  locatingOpts,
+  run = spawnSync,
+  sub = "",
+) {
   let baseOpts = chdirOpts;
   if (sub !== "clone" && !sourcePath.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(sourcePath)) {
     const top = readToplevelOrGitDir(locatingOpts, run);
@@ -118,7 +121,13 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts,
   const shallowRes = defaultGitRun([...prefix, "rev-parse", "--is-shallow-repository"], run);
   const shallow = shallowRes.status === 0 && stdoutText(shallowRes) === "true";
   const configRes = defaultGitRun(
-    [...prefix, "config", "--local", "--get-regexp", "^(extensions\\.partialclone|remote\\..*\\.promisor)$"],
+    [
+      ...prefix,
+      "config",
+      "--local",
+      "--get-regexp",
+      "^(extensions\\.partialclone|remote\\..*\\.promisor)$",
+    ],
     run,
   );
   let partial = false;
@@ -143,7 +152,10 @@ export function defaultReadLocalSourceState(chdirOpts, sourcePath, locatingOpts,
 }
 
 export function defaultReadRemoteUrl(locatingOpts, name, run = spawnSync) {
-  const res = defaultGitRun([...locatingOpts, "ls-remote", "--get-url", ...(name ? ["--", name] : [])], run);
+  const res = defaultGitRun(
+    [...locatingOpts, "ls-remote", "--get-url", ...(name ? ["--", name] : [])],
+    run,
+  );
   if (res.status !== 0) return name || "";
   return stdoutText(res);
 }
@@ -338,10 +350,7 @@ export function parseTeamYamlDenyOnCrash(yamlText) {
 }
 
 function readTeamCandidateUnpinnedLease(root, rel, run) {
-  const showRes = defaultGitRun(
-    ["-C", root, "show", `refs/remotes/origin/HEAD:${rel}`],
-    run,
-  );
+  const showRes = defaultGitRun(["-C", root, "show", `refs/remotes/origin/HEAD:${rel}`], run);
   if (showRes.status !== 0) return null;
   const parsed = parseTeamYamlUnpinnedLease(showRes.stdout);
   const warning = parsed.warning?.replace(TEAM_CONFIG_REL, rel);
@@ -362,10 +371,11 @@ export function defaultReadTeamUnpinnedLease(cwd, run = spawnSync) {
     .map((e) => e.warning)
     .filter(Boolean)
     .join("\n");
-  const chosen =
-    entries.find((e) => e.state === "block") ??
+  const chosen = entries.find((e) => e.state === "block") ??
     entries.find((e) => e.state !== "unset") ?? { state: "unset" };
-  const base = chosen.source ? { state: chosen.state, source: chosen.source } : { state: chosen.state };
+  const base = chosen.source
+    ? { state: chosen.state, source: chosen.source }
+    : { state: chosen.state };
   return warning ? { ...base, warning } : base;
 }
 
@@ -397,14 +407,7 @@ function scanLocatingOpts(gi, subIdx, words, keepChdir) {
   return opts;
 }
 
-export function collectGitLocatingOpts({
-  gi,
-  subIdx,
-  words,
-  base,
-  wrapperDirs,
-  inheritedOpts,
-}) {
+export function collectGitLocatingOpts({ gi, subIdx, words, base, wrapperDirs, inheritedOpts }) {
   return [
     "-C",
     base,

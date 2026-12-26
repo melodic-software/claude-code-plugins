@@ -70,9 +70,7 @@ function readTrackerConfig(baseConfig, baseSha, readYamlJson) {
     const raw = readYamlJson(workItemsPath, ".tracker");
     return raw === "" ? null : JSON.parse(raw);
   } catch {
-    throw new Error(
-      `cannot read the human-gated role label from work-items.yaml at ${baseSha}`,
-    );
+    throw new Error(`cannot read the human-gated role label from work-items.yaml at ${baseSha}`);
   }
 }
 
@@ -134,9 +132,7 @@ function validateQueueHoldEnv(env) {
     throw new Error(`the base commit '${baseSha}' is not a commit SHA.`);
   }
   if (!baseConfig || !existsSync(baseConfig) || !statSync(baseConfig).isDirectory()) {
-    throw new Error(
-      `could not read config/work-items.yaml at ${baseSha}; re-run this run.`,
-    );
+    throw new Error(`could not read config/work-items.yaml at ${baseSha}; re-run this run.`);
   }
   if (!POSITIVE_INT_RE.test(lanesAppIdRaw)) {
     throw new Error(

@@ -4,6 +4,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
+
 import { tempDir } from "../lib/test-tmp.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
@@ -40,7 +41,11 @@ const packageFiles = (folder) => {
   const fixture = { name: "fixture", version: "1.0.0" };
   return {
     [`${folder}/package.json`]: JSON.stringify(fixture),
-    [`${folder}/package-lock.json`]: JSON.stringify({ ...fixture, lockfileVersion: 3, packages: { "": fixture } }),
+    [`${folder}/package-lock.json`]: JSON.stringify({
+      ...fixture,
+      lockfileVersion: 3,
+      packages: { "": fixture },
+    }),
   };
 };
 
@@ -52,12 +57,16 @@ const checkoutStep = (inputs) => ({
 function writeStandards(folder, { records, checkedOut, patterns = [] }) {
   const steps = [
     checkoutStep({ "sparse-checkout": checkedOut.join("\n") }),
-    ...patterns.map((pattern) => checkoutStep({ "sparse-checkout": pattern, "sparse-checkout-cone-mode": false })),
+    ...patterns.map((pattern) =>
+      checkoutStep({ "sparse-checkout": pattern, "sparse-checkout-cone-mode": false }),
+    ),
   ];
   writeFiles(folder, {
     ...packageFiles("distribution"),
     ...packageFiles(COMMIT_TEST_PACKAGE),
-    ".github/workflows/checks.yml": JSON.stringify({ jobs: { policies: { steps: [{ parallel: steps }] } } }),
+    ".github/workflows/checks.yml": JSON.stringify({
+      jobs: { policies: { steps: [{ parallel: steps }] } },
+    }),
     "docs/conventions/ecosystems/ecosystem-commands.test.mjs": `
       import { existsSync } from "node:fs";
       const found = ${JSON.stringify(records)}.some((file) => existsSync(process.env.CLAUDE_CODE_PLUGINS_DIR + "/" + file));
@@ -120,7 +129,10 @@ test("names a moved file that standards still reads at its old place", () => {
   move(repositories.change, RECORD, MOVED_RECORD);
   const { status, stderr } = check(repositories);
   assert.equal(status, 1, stderr);
-  assert.match(stderr, new RegExp(`${RECORD} moved to ${MOVED_RECORD}\\. .*Fix: first merge .* Not a fix: `));
+  assert.match(
+    stderr,
+    new RegExp(`${RECORD} moved to ${MOVED_RECORD}\\. .*Fix: first merge .* Not a fix: `),
+  );
 });
 
 test("asks to correct a file here when only its content broke a check", () => {
@@ -128,12 +140,20 @@ test("asks to correct a file here when only its content broke a check", () => {
   writeFiles(repositories.change, { [HOOK]: "echo planted; exit 1\n" });
   const { status, stderr } = check(repositories);
   assert.equal(status, 1, stderr);
-  assert.match(stderr, new RegExp(`planted\n[^]*::error::${HOOK} changed\\. .*Fix: correct the files here .* Not a fix: `));
+  assert.match(
+    stderr,
+    new RegExp(
+      `planted\n[^]*::error::${HOOK} changed\\. .*Fix: correct the files here .* Not a fix: `,
+    ),
+  );
 });
 
 test("asks to update a branch from main when main changed the same folders later", () => {
   const repositories = setUp({
-    standards: { records: [MOVED_RECORD], checkedOut: [...READS_OLD_PLACE.checkedOut, "schemas/records"] },
+    standards: {
+      records: [MOVED_RECORD],
+      checkedOut: [...READS_OLD_PLACE.checkedOut, "schemas/records"],
+    },
   });
   move(repositories.origin, RECORD, MOVED_RECORD);
   git(repositories.origin, "commit", "--quiet", "--message=move");
@@ -141,7 +161,12 @@ test("asks to update a branch from main when main changed the same folders later
   writeFiles(repositories.change, { [GUIDANCE_CHECK]: "process.exitCode = 0;\n" });
   const { status, stderr } = check(repositories);
   assert.equal(status, 1, stderr);
-  assert.match(stderr, new RegExp(`::error::${GUIDANCE_CHECK} changed\\. .*Fix: main changed .* first update this branch`));
+  assert.match(
+    stderr,
+    new RegExp(
+      `::error::${GUIDANCE_CHECK} changed\\. .*Fix: main changed .* first update this branch`,
+    ),
+  );
   assert.doesNotMatch(stderr, / moved to | is gone/);
 });
 
@@ -167,7 +192,9 @@ test("passes a move that standards already follows", () => {
 });
 
 test("reads the folders of standards beside a checkout by file pattern", () => {
-  const repositories = setUp({ standards: { ...READS_OLD_PLACE, patterns: ["*.py\n/pyrightconfig.json"] } });
+  const repositories = setUp({
+    standards: { ...READS_OLD_PLACE, patterns: ["*.py\n/pyrightconfig.json"] },
+  });
   writeFiles(repositories.change, { [GUIDANCE_CHECK]: "process.exitCode = 0;\n" });
   const { status, stdout, stderr } = check(repositories);
   assert.equal(status, 0, stderr);
@@ -175,7 +202,9 @@ test("reads the folders of standards beside a checkout by file pattern", () => {
 });
 
 test("fails a move to a folder that standards does not check out", () => {
-  const repositories = setUp({ standards: { ...READS_OLD_PLACE, records: [RECORD, MOVED_RECORD] } });
+  const repositories = setUp({
+    standards: { ...READS_OLD_PLACE, records: [RECORD, MOVED_RECORD] },
+  });
   move(repositories.change, RECORD, MOVED_RECORD);
   const { status, stderr } = check(repositories);
   assert.equal(status, 1, stderr);
@@ -199,7 +228,12 @@ test("says that a move is unchecked when the check fails with main too", () => {
   move(repositories.change, RECORD, MOVED_RECORD);
   const { status, stdout, stderr } = check(repositories);
   assert.equal(status, 0, stderr);
-  assert.match(stdout, new RegExp(`the record is missing[^]*::warning::.*unchecked by it\\. ${RECORD} moved to ${MOVED_RECORD}`));
+  assert.match(
+    stdout,
+    new RegExp(
+      `the record is missing[^]*::warning::.*unchecked by it\\. ${RECORD} moved to ${MOVED_RECORD}`,
+    ),
+  );
 });
 
 test("starts no check when standards reads none of the changed files", () => {
@@ -212,10 +246,19 @@ test("starts no check when standards reads none of the changed files", () => {
 
 test("passes an unrelated change after standards renames a test and removes a package", () => {
   const repositories = setUp();
-  renameSync(path.join(repositories.standardsDir, COMMIT_TEST), path.join(repositories.standardsDir, "renamed.test.sh"));
+  renameSync(
+    path.join(repositories.standardsDir, COMMIT_TEST),
+    path.join(repositories.standardsDir, "renamed.test.sh"),
+  );
   rmSync(path.join(repositories.standardsDir, COMMIT_TEST_PACKAGE), { recursive: true });
   writeFiles(repositories.change, { "README.md": "changed\n" });
   const { status, stdout, stderr } = check(repositories);
   assert.equal(status, 0, stderr);
-  assert.match(stdout, new RegExp(`::warning::${COMMIT_TEST} is no longer in .*unchecked by it.*\n^No file changed`, "m"));
+  assert.match(
+    stdout,
+    new RegExp(
+      `::warning::${COMMIT_TEST} is no longer in .*unchecked by it.*\n^No file changed`,
+      "m",
+    ),
+  );
 });

@@ -20,8 +20,15 @@ const ECOSYSTEM_TEST = "docs/conventions/ecosystems/ecosystem-commands.test.mjs"
 const GUIDANCE_CHECK = "plugins/engineering-guidance/scripts/check.mjs";
 const COMMIT_TEST = "components/commit-convention/commit-convention.test.sh";
 const READERS = [
-  { name: ECOSYSTEM_TEST, file: ECOSYSTEM_TEST, start: () => [process.execPath, "--test", ECOSYSTEM_TEST] },
-  { name: `guidance (with ${GUIDANCE_CHECK})`, start: (checkout) => [process.execPath, join(checkout, GUIDANCE_CHECK), "guidance"] },
+  {
+    name: ECOSYSTEM_TEST,
+    file: ECOSYSTEM_TEST,
+    start: () => [process.execPath, "--test", ECOSYSTEM_TEST],
+  },
+  {
+    name: `guidance (with ${GUIDANCE_CHECK})`,
+    start: (checkout) => [process.execPath, join(checkout, GUIDANCE_CHECK), "guidance"],
+  },
   { name: COMMIT_TEST, file: COMMIT_TEST, start: () => ["bash", COMMIT_TEST], ownCheckout: true },
 ];
 
@@ -33,7 +40,8 @@ const runGit = async (folder, ...args) =>
 
 function findCheckoutSteps(node) {
   if (typeof node !== "object" || node === null) return [];
-  const isOurs = String(node.uses).startsWith("actions/checkout@") && node.with?.repository === THIS_REPOSITORY;
+  const isOurs =
+    String(node.uses).startsWith("actions/checkout@") && node.with?.repository === THIS_REPOSITORY;
   return isOurs ? [node.with] : Object.values(node).flatMap(findCheckoutSteps);
 }
 
@@ -63,7 +71,16 @@ async function checkOut({ folder, url, uploadPack, sparseFolders = [] }) {
   await run("git", ["init", "--quiet", folder]);
   await runGit(folder, "config", "remote.origin.url", url);
   if (uploadPack) await runGit(folder, "config", "remote.origin.uploadpack", uploadPack);
-  await runGit(folder, "fetch", "--quiet", "--depth=1", "--no-tags", "--filter=blob:none", "origin", "HEAD");
+  await runGit(
+    folder,
+    "fetch",
+    "--quiet",
+    "--depth=1",
+    "--no-tags",
+    "--filter=blob:none",
+    "origin",
+    "HEAD",
+  );
   if (sparseFolders.length > 0) await runGit(folder, "sparse-checkout", "set", ...sparseFolders);
   await runGit(folder, "checkout", "--quiet", "--detach", "FETCH_HEAD");
   return folder;
@@ -107,7 +124,9 @@ async function runReader(reader, { standards, ciWorkflows, checkout, url, upload
 }
 
 async function readChanges(root, base) {
-  const fields = (await runGit(root, "diff", "-z", "--name-status", "--find-renames=100%", `${base}...HEAD`)).split("\0");
+  const fields = (
+    await runGit(root, "diff", "-z", "--name-status", "--find-renames=100%", `${base}...HEAD`)
+  ).split("\0");
   const changes = [];
   while (fields.length > 1) {
     const [status, file] = fields.splice(0, 2);
@@ -128,7 +147,9 @@ function isPresent(standards, { file }) {
 function readFoldersOf(standards, { file, ownCheckout }, sparseFolders) {
   if (!ownCheckout) return sparseFolders;
   const text = readFileSync(join(standards, file), "utf8");
-  return [...text.matchAll(/sparse-checkout set ([^;&\n]+)/g)].flatMap(([, folders]) => folders.trim().split(/\s+/));
+  return [...text.matchAll(/sparse-checkout set ([^;&\n]+)/g)].flatMap(([, folders]) =>
+    folders.trim().split(/\s+/),
+  );
 }
 
 const isInside = (folders, file) => folders.some((folder) => file?.startsWith(`${folder}/`));
@@ -137,13 +158,20 @@ function selectReaders(readers, changes) {
   if (changes.some(({ file }) => file === THIS_CHECK)) return readers;
   return readers.filter(
     ({ folders }) =>
-      folders.length === 0 || changes.some(({ file, target }) => isInside(folders, file) || isInside(folders, target)),
+      folders.length === 0 ||
+      changes.some(({ file, target }) => isInside(folders, file) || isInside(folders, target)),
   );
 }
 
 async function installPackages(standards) {
-  const present = PACKAGES.map((folder) => join(standards, folder)).filter((folder) => existsSync(folder));
-  await Promise.all(present.map((folder) => run("npm", ["ci", "--prefix", folder, "--ignore-scripts", "--no-audit", "--no-fund"])));
+  const present = PACKAGES.map((folder) => join(standards, folder)).filter((folder) =>
+    existsSync(folder),
+  );
+  await Promise.all(
+    present.map((folder) =>
+      run("npm", ["ci", "--prefix", folder, "--ignore-scripts", "--no-audit", "--no-fund"]),
+    ),
+  );
 }
 
 function describeFile({ file, target, gone }) {
@@ -159,7 +187,9 @@ function describeChanges(changes) {
 }
 
 function findRelevantChanges(changes, folders) {
-  const read = changes.filter(({ file, target }) => isInside(folders, file) || isInside(folders, target));
+  const read = changes.filter(
+    ({ file, target }) => isInside(folders, file) || isInside(folders, target),
+  );
   const gone = read.filter((change) => change.gone && isInside(folders, change.file));
   return { described: describeChanges(gone.length > 0 ? gone : read), hasGone: gone.length > 0 };
 }
@@ -212,12 +242,16 @@ async function checkReaders({ root, base, standards, scratch }) {
   );
   const failed = results.filter(({ passed }) => !passed);
   if (failed.length === 0) {
-    report(`These checks of melodic-software/standards pass with this change: ${readers.map(({ name }) => name).join(", ")}.`);
+    report(
+      `These checks of melodic-software/standards pass with this change: ${readers.map(({ name }) => name).join(", ")}.`,
+    );
     return 0;
   }
 
   const main = { url: await runGit(root, "remote", "get-url", "origin") };
-  const mainCheckout = await retry(() => checkOut({ ...main, folder: join(scratch, "main"), sparseFolders }));
+  const mainCheckout = await retry(() =>
+    checkOut({ ...main, folder: join(scratch, "main"), sparseFolders }),
+  );
   const broken = await Promise.all(
     failed.map(async ({ reader, output }) => {
       const { folders, name } = reader;
@@ -245,10 +279,20 @@ const scratch = mkdtempSync(join(tmpdir(), "standards-readers-"));
 try {
   const [base] = process.argv.slice(2);
   const { STANDARDS_DIR: standards } = process.env;
-  if (!standards) throw new Error("STANDARDS_DIR is not set. Fix: set it to a checkout of melodic-software/standards at main.");
-  process.exitCode = await checkReaders({ root: await runGit(".", "rev-parse", "--show-toplevel"), base, standards, scratch });
+  if (!standards)
+    throw new Error(
+      "STANDARDS_DIR is not set. Fix: set it to a checkout of melodic-software/standards at main.",
+    );
+  process.exitCode = await checkReaders({
+    root: await runGit(".", "rev-parse", "--show-toplevel"),
+    base,
+    standards,
+    scratch,
+  });
 } catch (error) {
-  reportError(`::error::check-standards-readers could not run, so nothing was checked: ${error.stderr || error.message}`);
+  reportError(
+    `::error::check-standards-readers could not run, so nothing was checked: ${error.stderr || error.message}`,
+  );
   process.exitCode = 2;
 } finally {
   rmSync(scratch, { recursive: true, force: true });

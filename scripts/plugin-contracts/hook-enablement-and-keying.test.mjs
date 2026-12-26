@@ -85,11 +85,7 @@ describe("checkHookEnablementAndKeying", () => {
 
     const res = checkHookEnablementAndKeying(ctx);
     assert.ok(!res.failures.some((m) => m.includes("plugins/good/")));
-    assertFailure(
-      res.failures,
-      "plugins/missing/hooks/hooks.json",
-      "no boolean *_enabled option",
-    );
+    assertFailure(res.failures, "plugins/missing/hooks/hooks.json", "no boolean *_enabled option");
     assertFailure(
       res.failures,
       "plugins/wrongtype/.claude-plugin/plugin.json",

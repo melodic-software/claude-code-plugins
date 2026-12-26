@@ -198,13 +198,11 @@ async function main() {
       ),
     );
     await pia.locator(".vf-reportpop .vf-rep-attach").focus();
-    await pia
-      .locator(".vf-reportpop input[type=file]")
-      .setInputFiles({
-        name: "shot.png",
-        mimeType: "image/png",
-        buffer: png(3200, 1800, [800, 1000]),
-      });
+    await pia.locator(".vf-reportpop input[type=file]").setInputFiles({
+      name: "shot.png",
+      mimeType: "image/png",
+      buffer: png(3200, 1800, [800, 1000]),
+    });
     ok(
       "the screenshot shows in the form",
       await until(
@@ -239,15 +237,13 @@ async function main() {
         .locator(".vf-reportpop .vf-rep-sent li", { hasText: "Your screenshot, 1600 × 900" })
         .count()) === 1,
     );
-    await pia
-      .locator(".vf-reportpop input[type=file]")
-      .setInputFiles(
-        [800, 640, 320].map((w, i) => ({
-          name: `more${i}.png`,
-          mimeType: "image/png",
-          buffer: png(w, 400, [100, 200]),
-        })),
-      );
+    await pia.locator(".vf-reportpop input[type=file]").setInputFiles(
+      [800, 640, 320].map((w, i) => ({
+        name: `more${i}.png`,
+        mimeType: "image/png",
+        buffer: png(w, 400, [100, 200]),
+      })),
+    );
     ok(
       "three more picked at once show as chips in the order picked",
       await until(

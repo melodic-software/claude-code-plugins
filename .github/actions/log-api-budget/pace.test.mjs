@@ -148,11 +148,7 @@ test("a workflow's own pace share replaces pace for that workflow alone, and pac
   assert.equal(paceShare(limits, "pr-merge.yml"), 0.3);
   assert.equal(paceShare(limits, "work-unblock.yml"), 0.2);
   assert.equal(paceShare({ ...limits, pace: 0 }, "pr-merge.yml"), 0);
-  assert.equal(
-    paceShare(apiLimits()["github-token"], "pr-merge.yml"),
-    0.3,
-    "the shipped value",
-  );
+  assert.equal(paceShare(apiLimits()["github-token"], "pr-merge.yml"), 0.3, "the shipped value");
 });
 
 test("a window projected to 25% left paces pr-merge's sweep and no other lane", async () => {

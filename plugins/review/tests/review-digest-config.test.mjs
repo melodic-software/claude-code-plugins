@@ -130,10 +130,16 @@ describe("review-digest config/ dual-read", () => {
       "config/review-digest.local.yaml": 'digest_policy: "off"\n',
     });
     mkdirSync(join(repo, "docs/conventions"), { recursive: true });
-    writeFileSync(join(repo, "docs/conventions/review-digest.local.yaml"), 'digest_policy: "offer"\n');
+    writeFileSync(
+      join(repo, "docs/conventions/review-digest.local.yaml"),
+      'digest_policy: "offer"\n',
+    );
 
     const resolved = withProjectDir(repo, () => resolveDigestConfig(baseOid));
     assert.equal(resolved.config.digest_policy.value, "offer");
-    assert.match(resolved.config.digest_policy.source, /docs\/conventions\/review-digest\.local\.yaml$/);
+    assert.match(
+      resolved.config.digest_policy.source,
+      /docs\/conventions\/review-digest\.local\.yaml$/,
+    );
   });
 });

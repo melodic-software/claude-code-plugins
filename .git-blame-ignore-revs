@@ -7,3 +7,21 @@
 4e2d5a4c7c725878b80a884b362f7e524109d0e4
 # (#23634) style: format PowerShell files with the shared PSScriptAnalyzer settings
 7a5a0a79dd6f637d064920e9b7be7bd2c6b7931e
+# (#24095) style: format JavaScript with the shared Biome settings, part 1 of 7
+c6d5ba6f98e5c16f7ff883a0ab2ac7fb6a66edfc
+# (#24100) style: format JavaScript and TypeScript, part 2 of 7
+01b08bad5e2ba8a7d9609dfb5522c6ac7cd74397
+# (#24094) style: format JavaScript and TypeScript, part 3 of 7
+202b6fb8783626fa6769ff4071ca81aadfe2a422
+# (#24098) style: format the JavaScript of the themes, multi-agent and user-experience plugins
+3b8ada4dcd7e4d80aab3a256695a0ed3ca9ea659
+# (#24129) style: format the JavaScript of the knowledge plugin
+0367575a32ba075025f41f59c927352788ecb3c2
+# (#24097) style: format the kill switch, API budget and grant actions
+7bd5364ab554b9016b392f510b3e0ca5318004e4
+# (#24096) style: format the shared libraries, external-agents and review scripts
+52786719e7bc27008ee134c7e005cdfdb635dc3b
+# (#24112) style: format JavaScript and TypeScript, part 6 of 7
+2fab1fcccb1010b70a65eacb38f684bfcde271a7
+# (#24108) style: format JavaScript and TypeScript, part 7 of 7
+3c9635a517e9a0f41011417d790a775cd6b7b619

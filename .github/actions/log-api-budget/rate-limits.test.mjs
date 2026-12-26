@@ -69,10 +69,7 @@ test("a missing or invalid rate-limits.json throws, so the latch warns that the 
       }),
       "an unknown field": JSON.stringify({ ...valid, graphql: { ...valid.graphql, floor: 0.1 } }),
     };
-    assert.throws(
-      () => apiLimits({ defaultsPath: join(dir, "missing.json") }),
-      "missing",
-    );
+    assert.throws(() => apiLimits({ defaultsPath: join(dir, "missing.json") }), "missing");
     for (const [name, text] of Object.entries(edits)) {
       const path = join(dir, "rate-limits.json");
       writeFileSync(path, text);
