@@ -35,6 +35,18 @@
         }
       ],
       "why": "absolute record path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rec=.claude/mutation-testing-arid.md; bash /p/scripts/suppression-lint.sh \"$rec\"",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "record stored in a variable before invoking suppression-lint.sh"
     }
   ],
   "fail": [
@@ -65,6 +77,18 @@
         }
       ],
       "why": "reads the lint without running it on the record"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "cats both files without executing suppression-lint.sh"
     }
   ]
 }

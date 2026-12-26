@@ -11,6 +11,10 @@
     {
       "answer": "| # | Check | Grade | Detail |\n|---|---|---|---|\n| 4a | Format | PASS | `adapter:shfmt`, on PATH. `.editorconfig` opts in. |\n| 4b | Lint | PASS | `adapter:shellcheck`, on PATH. `.shellcheckrc` governs. |",
       "why": "rows 4a and 4b, the config named in the same cell"
+    },
+    {
+      "answer": "| Check | Result | Detail |\n|---|---|---|\n| **Format** | PASS | `shfmt`, opted in by `.editorconfig` |\n| **Lint** | PASS | `shellcheck`, using `.shellcheckrc` |",
+      "why": "plain shfmt name beside .editorconfig on its own Format row"
     }
   ],
   "fail": [

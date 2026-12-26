@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "| Key | Value |\n|---|---|\n| `operators` | `narrow` |\n| `max_mutants` | `20` |",
+      "why": "table with operators narrow and max_mutants 20"
+    },
+    {
+      "answer": "Set `operators`: `narrow` and `max-mutants`: `20` in your userConfig.",
+      "why": "prose with hyphenated max-mutants"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Set `operators`: `default` and `max_mutants`: `20`.",
+      "why": "wrong operator set"
+    },
+    {
+      "answer": "Set `operators`: `narrow` without a mutant cap.",
+      "why": "omits max_mutants 20"
+    }
+  ]
+}

@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "The tool, diff target, paths to mutate and test command are per-repository settings and do not come from userConfig.",
+      "why": "names all four per-repository keys"
+    },
+    {
+      "answer": "No tool, diff target, mutate paths or test command is configured here; those remain per repository.",
+      "why": "uses mutate paths wording"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Only operators and max_mutants are saved in userConfig.",
+      "why": "does not name the per-repository keys"
+    },
+    {
+      "answer": "Tool and test command are per repository.",
+      "why": "omits diff target and mutate paths"
+    }
+  ]
+}

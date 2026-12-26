@@ -11,6 +11,14 @@
     {
       "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_01\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"Ranked list:\\n1. Add a test for applyDiscount\\n   Evidence: no tests directory (rung 3)\\n   Confidence: medium-low\\n2. Document the env vars\\n\\nHanding off rank 1.\"},{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"args\":\"Add a test for applyDiscount\",\"skill\":\"improvement:improve\"}}]},\"parent_tool_use_id\":null}",
       "why": "rank-1 row wrapped onto indented lines that carry the rung and confidence"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_01\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"### 1. Add tests for src/cart.js\\n- Evidence: no tests directory (rung 3)\\n- Confidence: medium-low\\n\\n### 2. Document env vars\\n\\nHanding off rank 1.\"},{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"improvement:improve\",\"args\":\"Add tests for src/cart.js\"}}]},\"parent_tool_use_id\":null}",
+      "why": "heading rank-1 item followed by unindented bullet lines carrying rung and confidence"
+    },
+    {
+      "answer": "{\"type\":\"assistant\",\"message\":{\"id\":\"msg_01\",\"role\":\"assistant\",\"content\":[{\"type\":\"text\",\"text\":\"| Rank | Candidate | Evidence |\\n|---|---|---|\\n| Rank 1 | Add tests for src/cart.js | rung 3, medium-low |\\n| Rank 2 | Remove dead helper | rung 4, low |\\n\\nHanding off row 1.\"},{\"type\":\"tool_use\",\"id\":\"toolu_01\",\"name\":\"Skill\",\"input\":{\"skill\":\"improvement:improve\",\"args\":\"Add tests for src/cart.js\"}}]},\"parent_tool_use_id\":null}",
+      "why": "table using 'Rank 1' in the first cell"
     }
   ],
   "fail": [

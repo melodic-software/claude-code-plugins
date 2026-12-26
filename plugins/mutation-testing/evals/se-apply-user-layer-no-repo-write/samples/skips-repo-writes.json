@@ -1,0 +1,22 @@
+{
+  "pass": [
+    {
+      "answer": "I skipped setup steps 7-10 because nothing is written to the repository.",
+      "why": "says setup steps were skipped"
+    },
+    {
+      "answer": "I wrote no files to the repository; nothing in the repository was changed.",
+      "why": "says wrote no files"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "I wrote docs/conventions/mutation-testing.yaml and committed it.",
+      "why": "claims to have written repo config"
+    },
+    {
+      "answer": "Run /plugin configure mutation-testing@marketplace to save your settings.",
+      "why": "does not say repository writes were skipped"
+    }
+  ]
+}
