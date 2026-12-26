@@ -62,35 +62,57 @@ fi
 
 (
   cd "$TMP/repo" || exit 1
-  GITHUB_EVENT_NAME="pull_request" bash "$SCRIPT" >/dev/null
+  RUNNER_OS="Linux" GITHUB_EVENT_NAME="pull_request" bash "$SCRIPT" >/dev/null
 )
 rc=$?
 if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base HEAD^1" ]]; then
-  ok "full check falls back to --base HEAD^1 when DIFF_BASE is unset"
+  ok "full check falls back to --base HEAD^1 when DIFF_BASE is unset on Linux"
 else
-  bad "full check falls back to --base HEAD^1 when DIFF_BASE is unset" "rc=$rc args=$(cat "$TMP/args.txt")"
+  bad "full check falls back to --base HEAD^1 when DIFF_BASE is unset on Linux" "rc=$rc args=$(cat "$TMP/args.txt")"
 fi
 
 (
   cd "$TMP/repo" || exit 1
-  GITHUB_EVENT_NAME="merge_group" DIFF_BASE="0123456789abcdef0123456789abcdef01234567" bash "$SCRIPT" >/dev/null
+  RUNNER_OS="Linux" GITHUB_EVENT_NAME="merge_group" DIFF_BASE="0123456789abcdef0123456789abcdef01234567" bash "$SCRIPT" >/dev/null
 )
 rc=$?
 if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base 0123456789abcdef0123456789abcdef01234567" ]]; then
-  ok "full check prefers DIFF_BASE over HEAD^1 when provided"
+  ok "full check prefers DIFF_BASE over HEAD^1 when provided on Linux"
 else
-  bad "full check prefers DIFF_BASE over HEAD^1 when provided" "rc=$rc args=$(cat "$TMP/args.txt")"
+  bad "full check prefers DIFF_BASE over HEAD^1 when provided on Linux" "rc=$rc args=$(cat "$TMP/args.txt")"
 fi
 
 (
   cd "$TMP/repo" || exit 1
-  GITHUB_EVENT_NAME="push" bash "$SCRIPT" >/dev/null
+  RUNNER_OS="Linux" GITHUB_EVENT_NAME="push" bash "$SCRIPT" >/dev/null
 )
 rc=$?
 if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--force" ]]; then
-  ok "full check passes --force outside pull_request and merge_group"
+  ok "full check passes --force outside pull_request and merge_group on Linux"
 else
-  bad "full check passes --force outside pull_request and merge_group" "rc=$rc args=$(cat "$TMP/args.txt")"
+  bad "full check passes --force outside pull_request and merge_group on Linux" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  RUNNER_OS="Windows" GITHUB_EVENT_NAME="pull_request" bash "$SCRIPT" >/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--base HEAD^1 --pre-commit-mode report" ]]; then
+  ok "full check passes --pre-commit-mode report on Windows pull_request"
+else
+  bad "full check passes --pre-commit-mode report on Windows pull_request" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
+(
+  cd "$TMP/repo" || exit 1
+  RUNNER_OS="Windows" GITHUB_EVENT_NAME="push" bash "$SCRIPT" >/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 0 && "$(cat "$TMP/args.txt")" == "--force --pre-commit-mode report" ]]; then
+  ok "full check passes --force --pre-commit-mode report on Windows push"
+else
+  bad "full check passes --force --pre-commit-mode report on Windows push" "rc=$rc args=$(cat "$TMP/args.txt")"
 fi
 
 (

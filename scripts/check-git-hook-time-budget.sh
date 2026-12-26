@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=lib/plugin-hook-assets.sh
 . "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
-base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce
+base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce reported=0
 parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
@@ -841,6 +841,7 @@ time_hook() {
     echo "  not judged: a tracer (pid $tracer) slows every syscall"
   elif ((total > limit_us)); then
     if [[ "$ev" == pre-commit && "$pre_commit_mode" == report ]]; then
+      reported=1
       echo "NOTICE: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us") ($slow_at) (report mode; see lib/references/check-placement.md)."
     else
       over=1
@@ -884,4 +885,8 @@ echo
 if ((over)); then
   exit 1
 fi
-echo "GIT HOOK TIME BUDGET: every hook is within its budget."
+if ((reported)); then
+  echo "GIT HOOK TIME BUDGET: enforced hooks are within budget; pre-commit exceeded its budget (report mode)."
+else
+  echo "GIT HOOK TIME BUDGET: every hook is within its budget."
+fi

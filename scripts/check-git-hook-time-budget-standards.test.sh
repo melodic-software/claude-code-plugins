@@ -212,13 +212,13 @@ else
   fail "a missing tool should only be reported locally (rc=$rc): $out"
 fi
 
-printf '%s\n' '#!/bin/sh' 'sleep 0.25' >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
-out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 150 --ref-ms 1000 --pre-commit-mode report 2>&1)"
+printf '%s\n' '#!/bin/sh' "sleep $((1 * x))" >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms $((500 * x)) --ref-ms 1000 --pre-commit-mode report 2>&1)"
 rc=$?
-if ((rc == 0)) && [[ "$out" == *"NOTICE: pre-commit took "*"report mode"* ]]; then
-  ok "--pre-commit-mode report prints a notice instead of failing when pre-commit is over budget"
+if ((rc == 0)) && [[ "$out" == *"NOTICE: pre-commit took "*"report mode"* && "$out" == *"enforced hooks are within budget; pre-commit exceeded its budget (report mode)"* && "$out" != *"every hook is within its budget"* ]]; then
+  ok "--pre-commit-mode report prints a notice and closing summary without claiming every hook is within budget"
 else
-  fail "--pre-commit-mode report should exit 0 with notice on over-budget pre-commit (rc=$rc): $out"
+  fail "--pre-commit-mode report should exit 0 with notice and accurate summary on over-budget pre-commit (rc=$rc): $out"
 fi
 
 out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 1 --ref-ms 1000 --pre-commit-mode report 2>&1)"
