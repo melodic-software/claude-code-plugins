@@ -32,8 +32,9 @@ head wait reads once more when its stream times out. queue re-attaches every 600
 after each attach is the safety read that sees the pull request leave the queue, which sends no
 event. Where no stream attaches (gh older than 2.105.0, or an account without GitHub Event
 Streams), they read every 10 s instead (queue: every 90 s); when gh rejected the stream with the
-error it gives when the account's event subscription limit may have been reached, an EVENTS-LIMIT
-line on stderr says so. No event marks a workflow run's
+error it gives when the account's event subscription limit may have been reached, it prunes
+terminal-PR subscriptions through terminal-pr-subscriptions.sh and retries once before printing an
+EVENTS-LIMIT line on stderr and falling back to timer reads. No event marks a workflow run's
 registration, so push-runs and ready-run read the run list, over REST like the head reads, where
 an unchanged answer is a 304 that costs no rate limit.
 
@@ -103,46 +104,61 @@ stop_listener() {
 trap stop_listener EXIT
 
 prune_terminal_subscriptions() {
-  local prune_script="$SCRIPT_DIR/terminal-pr-subscriptions.sh" id
-  [[ -f "$prune_script" ]] || return 0
+  local prune_script="$SCRIPT_DIR/terminal-pr-subscriptions.sh" id pruned=0
+  [[ -f "$prune_script" ]] || return 1
   while IFS= read -r id; do
     [[ -n "$id" ]] || continue
-    gh event subscription delete "$id" >/dev/null 2>&1 || true
+    gh event subscription delete "$id" >/dev/null 2>&1 && pruned=$((pruned + 1))
   done < <(bash "$prune_script" 2>/dev/null)
+  ((pruned > 0))
 }
 
 wait_events() {
-  local line rc=1 limit=$ATTACH_TIMEOUT limit_seen=0
-  exec 3< <(
-    (
-      printf '__PID__ %s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
-      exec gh event listen --follow --resource "$URL" --event "$GH_PR_EVENT_TYPES" --timeout "${1}s" 2>&1
+  local end=$((SECONDS + $1)) attempt=0 rem line rc limit hit_limit
+  while ((attempt < 2)); do
+    rem=$((end - SECONDS))
+    ((rem > 0)) || return 1
+    attempt=$((attempt + 1))
+    rc=1
+    limit=$ATTACH_TIMEOUT
+    hit_limit=0
+    exec 3< <(
+      (
+        printf '__PID__ %s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
+        exec gh event listen --follow --resource "$URL" --event "$GH_PR_EVENT_TYPES" --timeout "${rem}s" 2>&1
+      )
+      printf '__EXIT__ %s\n' "$?"
     )
-    printf '__EXIT__ %s\n' "$?"
-  )
-  while IFS= read -r -t "$limit" line <&3; do
-    case "$line" in
-      "__PID__ "*) LISTENER=${line#__PID__ } ;;
-      "__EXIT__ 8") rc=8 && break ;;
-      "__EXIT__ "*) break ;;
-      *"Listening for events."* | "{"*)
-        limit=$(($1 + 10))
-        "$2" && rc=0 && break
-        ;;
-      # https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
-      *"subscription limit may have been reached"* | *"Subscription limit exceeded"* | *"HTTP 422"*[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]* | *[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]*"HTTP 422"*)
-        if ((limit_seen == 0)); then
-          limit_seen=1
-          prune_terminal_subscriptions
-          printf "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit; reading on a timer instead\n" >&2
-        fi
-        ;;
-      *) ;;
-    esac
+    while IFS= read -r -t "$limit" line <&3; do
+      case "$line" in
+        "__PID__ "*) LISTENER=${line#__PID__ } ;;
+        "__EXIT__ 8") rc=8 && break ;;
+        "__EXIT__ "*) break ;;
+        *"Listening for events."* | "{"*)
+          limit=$((rem + 10))
+          "$2" && rc=0 && break
+          ;;
+        # https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
+        *"subscription limit may have been reached"* | *"Subscription limit exceeded"* | *"HTTP 422"*[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]* | *[Ss][Uu][Bb][Ss][Cc][Rr][Ii][Pp][Tt][Ii][Oo][Nn]*"HTTP 422"*)
+          hit_limit=1
+          ;;
+        *) ;;
+      esac
+    done
+    stop_listener
+    exec 3<&-
+    if ((rc == 0 || rc == 8)); then
+      return "$rc"
+    fi
+    if ((hit_limit == 1)); then
+      if ((attempt == 1)) && prune_terminal_subscriptions && ((end - SECONDS > 0)); then
+        continue
+      fi
+      printf "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit; reading on a timer instead\n" >&2
+    fi
+    return "$rc"
   done
-  stop_listener
-  exec 3<&-
-  return "$rc"
+  return 1
 }
 
 poll_head() {

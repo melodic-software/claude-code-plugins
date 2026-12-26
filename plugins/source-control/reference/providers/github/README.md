@@ -238,8 +238,9 @@ follows this cadence:
   limit may have been reached", or `monitor-poll.sh` or `ready-wait.sh` prints an `EVENTS-LIMIT`
   line, delete the event subscriptions of merged and closed PRs
   ([Delete the event subscriptions of merged and closed PRs](pull-request/merge.md#delete-the-event-subscriptions-of-merged-and-closed-prs)),
-  then retry the listen once (the pull-request monitor re-arms its watch; `ready-wait.sh` has
-  already read on a timer, so it takes no retry). When it fails that way again, wait without events
+  then retry the listen once (both `monitor-poll.sh` and `ready-wait.sh` prune terminal-PR
+  subscriptions automatically via `terminal-pr-subscriptions.sh` and retry once before printing
+  `EVENTS-LIMIT` and falling back to timer reads). When it fails that way again, wait without events
   as **Waiting** says and report that the wait polls.
 
 Pointer: [best practices for using the REST API](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api),

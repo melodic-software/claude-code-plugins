@@ -566,6 +566,15 @@ unresolvable "backtick in a ruby -e program naming a merge" "ruby -e 'puts \`gh 
 unresolvable "backtick in a php -r program naming a merge" "php -r 'echo \`gh pr merge 7 -R o/r --admin\`;'"
 unresolvable "backtick in a versioned perl naming a merge" "/usr/bin/perl5.36 -e 'print \`gh pr merge 7 -R o/r --admin\`'"
 unresolvable "backtick in an unquoted heredoc body before a merge" $'cat <<EOF\n\'`id`\'\nEOF\ngh pr merge 5 -R acme/widgets'
+run_clean "single-quoted backtick before a clean quoted heredoc and merge -> checked, not refused" \
+  $'sed -i \'s/old/`main`/\' notes.md && python3 - <<\'E\'\nprint(1)\nE\ngh pr merge 42 -R acme/widgets --squash' 0 # portability-ok: payload text fed to the guard, never run
+assert_contains "single-quoted backtick before clean heredoc -> read the PR" "$(calls)" "pulls/42"
+run_open "single-quoted backtick before a clean quoted heredoc, unresolved thread -> readiness still refuses" \
+  $'sed -i \'s/old/`main`/\' notes.md && python3 - <<\'E\'\nprint(1)\nE\ngh pr merge 42 -R acme/widgets --squash' 2 # portability-ok: payload text fed to the guard, never run
+unresolvable "single-quoted backtick before an unquoted heredoc containing a backtick and merge" \
+  $'sed -i \'s/old/`main`/\' notes.md && cat <<EOF\n`id`\nEOF\ngh pr merge 42 -R acme/widgets --squash' # portability-ok: payload text fed to the guard, never run
+unresolvable "nested heredoc inside command substitution before a backtick merge" \
+  $'x=$(cat <<A\n$(cat <<B\nfoo\nB\n)\nA\n)\ngh pr merge 5`echo 0` -R acme/widgets'
 run_clean "two literal merges with &&" 'gh pr merge 1 -R acme/widgets --squash && gh pr merge 2 -R acme/widgets --squash' 0
 run_clean "gh pr merge, then a REST merge" 'gh pr merge 1 -R acme/widgets && gh api -X PUT repos/acme/widgets/pulls/2/merge' 0
 unresolvable "a literal merge, then a variable merge" 'gh pr merge 1 -R acme/widgets && gh pr merge $n -R acme/widgets'

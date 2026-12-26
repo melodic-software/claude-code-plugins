@@ -59,8 +59,16 @@ def quiet:
     elif $c == "git" then all($a[]; stat | IN("rev-parse", "check-ignore", "describe", "for-each-ref") | not)
       and ($a | longs("no-pager|stat|shortstat|numstat|summary|name-only|name-status|oneline|cached|staged|follow|colou?r|no-color|graph|all|decorate|short|porcelain|branch|branches|tags|remotes|untracked-files|ignored|abbrev-commit|max-count|since|until|after|before|author|grep|merges|no-merges|first-parent|reverse|patch|no-patch|exit-code|quiet|check|word-diff|unified|function-context|diff-filter|find-renames|ignore-all-space|ignore-space-change|others|modified|deleted|exclude-standard|error-unmatch|full-name|line-number|ignore-case|count|files-with-matches|is-ancestor|no-ext-diff|no-textconv"))
     else false end;
+def unwrap_timeout:
+  if length >= 3 and (.[0] | stat) == "timeout" then
+    .[1:] |
+    (if (.[0] | stat) | IN("--foreground", "--preserve-status", "-v", "--verbose") then .[1:] else . end) |
+    (if length >= 3 and ((.[0] | stat) | IN("-k", "-s", "--kill-after", "--signal")) and (.[1] | stat | test("^[A-Za-z0-9._+-]+$")) then .[2:]
+     elif length >= 2 and (.[0] | stat | test("^--(kill-after|signal)=[A-Za-z0-9._+-]+$")) then .[1:] else . end) |
+    if length >= 2 and (.[0] | stat | test("^[0-9]+(\\.[0-9]+)?[smhd]?$")) then .[1:] else [] end
+  else . end;
 def reader: (.Background | not) and (.Cmd.Type? == "CallExpr") and ((.Cmd.Assigns // []) | length) == 0
-  and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | reads(false) and quiet) and all(.Redirs[]?; no_write and .Op != "<<<")
+  and ((.Cmd.Args // []) | length) > 0 and (.Cmd.Args | unwrap_timeout | length > 0 and reads(false) and quiet) and all(.Redirs[]?; no_write and .Op != "<<<")
   and all(.. | objects | select(.Type? != null); (.Type | IN("CallExpr", "Lit", "SglQuoted", "DblQuoted", "ParamExp"))
     and (.Type != "ParamExp" or expands_only));
 def tail: if .Background then empty

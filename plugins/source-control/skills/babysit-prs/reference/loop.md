@@ -154,8 +154,9 @@ Before monitoring work on each PR, arm event delivery, in order:
    filter for `<N>` (health checks + arming per
    [pull-request monitor-auto-watch.md](../../pull-request/reference/monitor-auto-watch.md) §3.0.05)
 3. **Monitor-tool fallback:** channel absent/unhealthy → arm one Monitor watch for the session
-   over every PR it waits on in the repository, never one per PR, re-armed at each deadline (90s
-   REST poll, never a blocking checks watch
+   over every PR it waits on in the repository, never one per PR, re-armed at each deadline
+   (`monitor-poll.sh`, which attaches `gh event listen` per PR with automatic prune-on-422 via
+   `terminal-pr-subscriptions.sh` and 90 s conditional REST poll fallback; never a blocking checks watch
    ([GitHub](../../../reference/providers/github/babysit-prs/loop.md#per-pr-rescan-reads)); arming
    pattern, including the several-PR watch, per
    [pull-request monitor-auto-watch.md](../../pull-request/reference/monitor-auto-watch.md) §3.0.1). When this PR is

@@ -139,7 +139,7 @@
     "block_pr_poller_enabled": {
       "type": "boolean",
       "title": "PR-poller guard",
-      "description": "Denies a Monitor or Bash (foreground or background) loop that sleeps and polls a pull request, a gh event listen on one without the monitor's full event set, gh pr checks --watch, and gh run watch under -i 90, pointing at /source-control:pull-request monitor. monitor-poll.sh passes. On by default.",
+      "description": "Denies a Monitor or Bash command running gh run watch below -i 20 (or without a literal interval) or gh pr checks --watch below -i 10 (or with an unreadable interval). On by default.",
       "default": true
     },
     "block_root_delete_target_enabled": {
@@ -217,7 +217,7 @@
     "block_foreground_wait_enabled": {
       "type": "boolean",
       "title": "Foreground-wait guard",
-      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs gh or monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
+      "description": "Moves a foreground Bash command that waits with an until loop or a --watch flag to the background (run_in_background). Denies it where that cannot apply, such as an injected skill command, and when it runs monitor-poll.sh. A call with run_in_background set to true passes. On by default.",
       "default": true
     },
     "block_foreground_wait_script_runners": {

@@ -410,9 +410,9 @@ run_guards::show_command() {
     block-root-delete-target.sh | block-noncanonical-commit.sh | block-convention-violation.sh) text="$QT_VIEW" ;;
     *) ;;
   esac
-  [[ "$text" != "${RUN_GUARDS_FIELD['.tool_input.command']-}" ]] || return 0
+  [[ "$text" == "${RUN_GUARDS_FIELD['.tool_input.command']-}" && "$text" == "${HOOK_BPS_ZSH_FOR-}" ]] && return 0
   RUN_GUARDS_FIELD['.tool_input.command']="$text"
-  hook::bps_user_shell_runs "$text"
+  [[ "$text" == "${HOOK_BPS_ZSH_FOR-}" ]] || hook::bps_user_shell_runs "$text"
 }
 
 RUN_GUARDS_OVERLONG=0
