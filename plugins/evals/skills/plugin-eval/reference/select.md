@@ -112,6 +112,25 @@ selects every case of the skill.
 Which skill a case tests comes from the plugin's shared `case_skills.py` rule, the same rule
 `/evals:validate` reads, so the two never disagree on a case.
 
+## Sample-proven graders
+
+A grader change runs its case, with one exception: a deterministic grader change that recorded
+answers prove goes to `affected-no-run:`. All of these must hold, and any doubt keeps the run:
+
+- The case's changed files are only `case.yaml` (its `graders` list), `graders/*.md`,
+  `matchers.json` and `samples/*.json`. Nothing else in the plugin, or in a sibling plugin the case
+  loads, changed outside other cases' folders. No other case reads the changed files, and no file
+  of the case names them or shows them to the agent.
+- Each changed grader is a `regex`, `tool_used` or `file_exists` grader, and only its `pattern`,
+  `flags`, `match`, `input_match`, `min`, `max`, `path` or `exists` changed. A `regex` grader reads
+  the last message or one file, not `trace`, `files` or `mock_calls`. A Skill or Agent grader still
+  names the same skill or agent.
+- `samples/<grader>.json` holds a must-pass and a must-fail answer, and every answer it held before
+  under the same label.
+- The old grader sorts at least one sample wrong. The new one sorts them all correctly, with no
+  `/evals:validate` finding. Patterns run under `bun`, the JavaScript engine of the CLI, so without
+  `bun` on PATH a changed pattern keeps the run.
+
 ## Section covers
 
 A case directory may hold a `covers.txt` that names the skill text its graders guard: one

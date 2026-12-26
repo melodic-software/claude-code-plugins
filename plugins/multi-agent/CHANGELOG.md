@@ -9,6 +9,8 @@ All notable changes to the `multi-agent` plugin are documented here. Format foll
 
 - The three `mechanical-edit` routing cases are removed: they compared models on synthetic files, and that comparison is decided.
 
+- The five `routing/review` cases are removed: they compared models on synthetic files, and that comparison is decided.
+
 ## [8.0.4] - 2026-12-25
 
 ### Changed
