@@ -304,22 +304,22 @@ Both can record how to launch the app, so "set up how to run this app" can reach
 
 **Native suggestions** are on unless the per-user value `${user_config.native_suggestions}` is `off` (a literal unexpanded token means unset; any value but `on` or `off` is named and dropped); with none set they are on. When off, skip the offer below and write nothing in its place, not even a note that it was skipped or why.
 
-**Routing.** When create's Launch falls back to the documented start command, offer it to the person in the report:
+Routing. When create's Launch falls back to the documented start command, offer it to the person in the report:
 If /run-skill-generator is available in your session (gate basis: `disableBundledSkills` or a `skillOverrides` entry can hide it, [records](reference/naming.md#upstream-recipes)) and native suggestions are on (`native_suggestions`, [Configuration](../../README.md#configuration)), run it to record a launch recipe the hub can name in place of the start command.
 Under `--unattended`, write `Withheld suggestion (unattended): /run-skill-generator` in the report instead, and do not ask.
 
-**Mutation gate.** `/run-skill-generator` writes a `run-<unit>` skill into the repository; this skill never runs it and never writes into that skill's directory.
+Mutation gate. `/run-skill-generator` writes a `run-<unit>` skill into the repository; this skill never runs it and never writes into that skill's directory.
 
 ## Next
 
-- Drive a feature: /app-control:drive `<app>` `<feature>`.
-- Re-drive after committing `config/defaults.json`: /app-control:drive `<app>` `<feature>`.
-- App changed: /app-control:map refresh.
+- Seeded feature ready to drive with evidence: /app-control:drive `<app>` `<feature>`.
+- Send step left unproven, `config/defaults.json` committed: /app-control:drive `<app>` `<feature>`.
+- App changed after map was written: /app-control:map refresh.
 
 ## Related
 
-- Product regression: /bugs:write.
-- Non-driving lesson: /corrections:codify.
+- Product regression found: /bugs:write.
+- Non-driving lesson surfaced: /corrections:codify.
 
 ## Gotchas
 

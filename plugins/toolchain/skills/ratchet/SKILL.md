@@ -11,7 +11,7 @@ metadata:
 
 # Ratchet
 
-Arguments. `[<counter, rule or claim>]`. e.g. /toolchain:ratchet the no-floating-promises rule
+**Arguments.** `[<counter, rule or claim>]`. e.g. /toolchain:ratchet the no-floating-promises rule
 
 ## Purpose
 
@@ -255,7 +255,7 @@ below its ceiling.
 - **The count can drop with no PR touching it** (a dependency upgrade, a data-driven count): propose
   a scheduled workflow that opens a draft PR and stops. Keeping the file is the setting; deleting it
   means tightening by hand.
-  Never enable auto-merge (`gh pr merge --auto` or `enable-pull-request-automerge`): a human merges.
+  Never enable auto-merge (`--auto` or auto-merge APIs): a human merges.
 
 ```yaml
 on:
@@ -338,13 +338,13 @@ Awaiting:  human approval of the files above
 
 ## Next
 
-`/source-control:pull-request`
+`/source-control:pull-request` with the approved files.
 
 ## Gotchas
 
 - A second ceilings file splits the check. Add to the file CI already checks; a new file needs
   its own step, and one that never gets it is never checked.
-- **A call that omits `--file` uses `.performance/ratchets.json`.** In a repository whose ceilings
+- A call that omits `--file` uses `.performance/ratchets.json`. In a repository whose ceilings
   are in `.ratchets.json`, `add` starts a second file there and `check` exits 2 because that path
   does not exist.
 - A raised ceiling is a decision. State the reason in the file's `reasons`, where
