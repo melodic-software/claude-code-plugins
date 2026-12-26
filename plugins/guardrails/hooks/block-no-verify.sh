@@ -57,6 +57,10 @@ done
 [[ -n "$HM_ALT" ]] || HM_ALT="lefthook"
 
 PS_HM_ENV_DISABLED=0
+HM_ENV_CARRY=""
+SEG_HM_ENV=""
+SKIP_ENV_CARRY=""
+SEG_SKIP_ENV=""
 
 emit_tel() { guard::emit_subject_tel block-no-verify "$@"; }
 
@@ -267,7 +271,26 @@ check_segment() {
     lc="${w[k],,}"
     [[ "$lc" =~ ^(${HM_ALT})[_a-z0-9]*=(0|false)$ ]] && block "hook-manager-env" \
       "BLOCKED: ${w[k]} disables the hook manager for this git $sub. $BYPASS_FIX"
+    [[ "$lc" =~ ^skip=.+$ ]] && block "hook-manager-env" \
+      "BLOCKED: ${w[k]} skips hooks via SKIP for this git $sub. $BYPASS_FIX"
   done
+
+  if [[ -n "$SEG_HM_ENV" ]]; then
+    block "hook-manager-env" \
+      "BLOCKED: $SEG_HM_ENV disables the hook manager for this git $sub. $BYPASS_FIX"
+  fi
+  if [[ -n "$HM_ENV_CARRY" ]]; then
+    block "hook-manager-env" \
+      "BLOCKED: $HM_ENV_CARRY disables the hook manager for this git $sub. $BYPASS_FIX"
+  fi
+  if [[ -n "$SEG_SKIP_ENV" ]]; then
+    block "hook-manager-env" \
+      "BLOCKED: $SEG_SKIP_ENV skips hooks via SKIP for this git $sub. $BYPASS_FIX"
+  fi
+  if [[ -n "$SKIP_ENV_CARRY" ]]; then
+    block "hook-manager-env" \
+      "BLOCKED: $SKIP_ENV_CARRY skips hooks via SKIP for this git $sub. $BYPASS_FIX"
+  fi
 
   ((PS_HM_ENV_DISABLED)) && block "hook-manager-env" \
     "BLOCKED: a hook-manager env var set to 0 or false (HUSKY, LEFTHOOK, ...) disables the hooks for this git $sub. $BYPASS_FIX"
@@ -277,6 +300,7 @@ check_segment() {
   while ((k < nseg)); do
     x="${w[k]}"
     case "$x" in
+      --) break ;;
       -m | --message | -F | --file | -t | --template | -c | -C | --author | --date)
         ((k += 2))
         continue
@@ -287,7 +311,7 @@ check_segment() {
         ;;
       *) ;;
     esac
-    [[ "$x" == "--no-verify" ]] && block "no-verify" "$nv_msg"
+    [[ "$x" == "--no-verify" || "$x" == "--no-verif" || "$x" == "--no-veri" ]] && block "no-verify" "$nv_msg"
     if [[ "$sub" == "commit" && "$x" =~ ^-[A-Za-z]+$ ]]; then
       rest="${x#-}"
       for ((ch = 0; ch < ${#rest}; ch++)); do
@@ -429,6 +453,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   # shellcheck source=guard-requires.sh
   declare -F guard::require_libs >/dev/null || source "$_HOOK_SELF/guard-requires.sh"
   guard::require_libs
+  # shellcheck source=block-no-verify-ps.sh
+  source "$_HOOK_SELF/block-no-verify-ps.sh" || exit 70
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
   ps_env_sets_plugin_hook_skip "$COMMAND" && block "plugin-hook-skip" \
     "BLOCKED: this PowerShell command sets SKIP_PLUGIN_GIT_HOOKS to bypass plugin git hooks. $BYPASS_FIX"

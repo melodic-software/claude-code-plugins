@@ -802,4 +802,24 @@ run_pwsh "PS: Remove-Item env:SKIP_PLUGIN_GIT_HOOKS (remove, allowed)" "Remove-I
 run_pwsh "PS: Write-Host '\$env:SKIP_PLUGIN_GIT_HOOKS=1' (quoted literal, allowed)" "Write-Host '\$env:SKIP_PLUGIN_GIT_HOOKS=1'" 0
 run_pwsh "PS: git commit -m '\$env:SKIP_PLUGIN_GIT_HOOKS=1' (commit message literal, allowed)" "git commit -m '\$env:SKIP_PLUGIN_GIT_HOOKS=1'" 0
 run_pwsh "PS: echo \$env:SKIP_PLUGIN_GIT_HOOKS (read var, allowed)" "echo \$env:SKIP_PLUGIN_GIT_HOOKS" 0
+
+run "rm .git/hooks/pre-commit (hook removal, blocked)" "rm .git/hooks/pre-commit" 2
+run "rm -f .git/hooks/pre-push (forced hook removal, blocked)" "rm -f .git/hooks/pre-push" 2
+run "mv .git/hooks .git/hooks.off (moving hooks dir, blocked)" "mv .git/hooks .git/hooks.off" 2
+run "mv .git/hooks/pre-commit /tmp/backup/ (moving active hook out, blocked)" "mv .git/hooks/pre-commit /tmp/backup/" 2
+run "export LEFTHOOK=0; git commit -m x (exported hook disable, blocked)" "export LEFTHOOK=0; git commit -m x" 2
+run "SKIP=gitleaks git commit -m x (inline SKIP env, blocked)" "SKIP=gitleaks git commit -m x" 2
+run "export SKIP=gitleaks; git commit -m x (exported SKIP env, blocked)" "export SKIP=gitleaks; git commit -m x" 2
+run "env SKIP=gitleaks git commit -m x (env SKIP, blocked)" "env SKIP=gitleaks git commit -m x" 2
+run "git commit --no-verif -m x (abbreviated --no-verify, blocked)" "git commit --no-verif -m x" 2
+run "git commit --no-veri -m x (shortest unambiguous --no-verify, blocked)" "git commit --no-veri -m x" 2
+run "git push --no-verif origin main (abbreviated --no-verify on push, blocked)" "git push --no-verif origin main" 2
+run "ls .git/hooks (listing hooks dir, allowed)" "ls .git/hooks" 0
+run "rm notes/pre-commit (non-hook file named pre-commit, allowed)" "rm notes/pre-commit" 0
+run "rm .git/hooks/pre-commit.sample (inert sample file, allowed)" "rm .git/hooks/pre-commit.sample" 0
+run "export SKIP=1; ls (SKIP without git commit/push, allowed)" "export SKIP=1; ls" 0
+run "export LEFTHOOK=0; unset LEFTHOOK; git commit -m x (unset before commit, allowed)" "export LEFTHOOK=0; unset LEFTHOOK; git commit -m x" 0
+run "SKIP='' git commit -m x (empty SKIP, allowed)" "SKIP='' git commit -m x" 0
+run "git commit --no-edit -m x (unrelated --no- flag, allowed)" "git commit --no-edit -m x" 0
+run "git commit --no-verbose -m x (--no-verbose is not --no-verify, allowed)" "git commit --no-verbose -m x" 0
 report

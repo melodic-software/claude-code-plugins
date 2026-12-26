@@ -870,6 +870,17 @@ scenario resolved none green green
 dispatched "$LISTEN_MERGE_PAYLOAD" CLAUDE_CODE_SESSION_ATTENDED=1 merge-guard.sh
 assert_exit "a clean merge after an event wait: runs" 0 "$RC"
 
+dispatched "$(command_json 'timeout 60 gh pr edit 5 -R o/r --remove-label do-not-merge')" "" merge-guard.sh
+assert_exit "timeout launcher lifting hold label: blocked" 2 "$RC"
+dispatched "$(command_json "bash -c 'gh pr edit 5 -R o/r --remove-label do-not-merge'")" "" merge-guard.sh
+assert_exit "bash -c lifting hold label: blocked" 2 "$RC"
+dispatched "$(command_json "timeout 60 bash -c 'gh pr edit 5 -R o/r --remove-label do-not-merge'")" "" merge-guard.sh
+assert_exit "timeout + bash -c lifting hold label: blocked" 2 "$RC"
+dispatched "$(command_json 'timeout 60 gh pr view 5 -R o/r')" "" merge-guard.sh
+assert_exit "timeout launcher running gh pr view: allowed" 0 "$RC"
+dispatched "$(command_json 'timeout 60 gh pr edit 5 -R o/r --add-label do-not-merge')" "" merge-guard.sh
+assert_exit "timeout launcher adding hold label: allowed" 0 "$RC"
+
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"
 ((FAIL == 0))

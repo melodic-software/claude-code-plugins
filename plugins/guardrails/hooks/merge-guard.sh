@@ -13,6 +13,10 @@ guard::abort_boundary merge-guard PreToolUse open 0 2
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-json.sh" || exit 70
 # shellcheck source=hook-git.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-git.sh" || exit 70
+# shellcheck source=hook-shell-words.sh
+[[ -n "${_HOOK_UTILS_LOADED:-}${_HOOK_SHELL_WORDS_LOADED:-}" ]] || source "$_HOOK_SELF/hook-shell-words.sh" || exit 70
+# shellcheck source=hook-git-parse.sh
+[[ -n "${_HOOK_UTILS_LOADED:-}${_HOOK_GIT_PARSE_LOADED:-}" ]] || source "$_HOOK_SELF/hook-git-parse.sh" || exit 70
 # shellcheck source=hook-bash-parse.sh
 [[ -n "${_RG_PRELOADED:-}" ]] || source "$_HOOK_SELF/hook-bash-parse.sh" || exit 70
 # shellcheck source=hook-stdin.sh
@@ -590,25 +594,45 @@ _bupm_gh_group() {
   return "$rc"
 }
 
+_BUPM_SHELL_DEPTH=0
+
+_bupm_reparse_child() {
+  local text="$1"
+  ((_BUPM_SHELL_DEPTH < 5)) || return 1
+  local bare="${text,,}"
+  bare="${bare//$'\\\n'/}"
+  bare="${bare//[\"\'\\]/}"
+  [[ "$bare" =~ $_bupm_pre_re ]] || return 1
+  ((_BUPM_SHELL_DEPTH++))
+  hook::bash_parse_segments "$text" _bupm_segment
+  ((_BUPM_SHELL_DEPTH--))
+  return 0
+}
+
 _bupm_command() {
-  while (($#)); do
-    case "$1" in
-      '{' | '}' | '!' | then | do | else | elif | if | while | until | command | time | exec | nohup | -p | --) shift ;;
-      *)
-        [[ "$1" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || break
-        shift
-        ;;
-    esac
-  done
-  (($#)) || return 1
-  local cmd="${1##*/}"
+  local -a w=("$@")
+  ((${#w[@]})) || return 1
+  hook::git_resolve_index "${w[@]}" || true
+  if [[ -n "${HOOK_GIT_RESOLVED_TEXT-}" ]]; then
+    _bupm_reparse_child "$HOOK_GIT_RESOLVED_TEXT"
+    return
+  fi
+  if ((HOOK_GIT_RESOLVED_STOP >= 0)); then
+    w=("${HOOK_GIT_RESOLVED_WORDS[@]:HOOK_GIT_RESOLVED_STOP}")
+  else
+    return 1
+  fi
+  if hook::shell_c_operand "${w[@]}"; then
+    _bupm_reparse_child "$HOOK_SHELL_C_OPERAND"
+    return
+  fi
+  local cmd="${w[0]##*/}"
   cmd="${cmd##*\\}"
   cmd="${cmd,,}"
   cmd="${cmd%.exe}"
-  shift
   case "$cmd" in
-    gh) _bupm_gh "$@" ;;
-    curl) _bupm_curl "$@" ;;
+    gh) _bupm_gh "${w[@]:1}" ;;
+    curl) _bupm_curl "${w[@]:1}" ;;
     *) return 1 ;;
   esac
 }
