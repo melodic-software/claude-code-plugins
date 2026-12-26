@@ -28,6 +28,8 @@ import investigated_catalog
 import policy_cascade
 import ranking_signals
 import yaml_subset
+from hygiene_lib import plan_preview as _plan_preview
+from hygiene_lib import state_io as _state_io
 from hygiene_lib._runtime import activate_facade, bind_facade
 from hygiene_lib.cli_handlers import build_parser as _build_parser
 from hygiene_lib.cli_handlers import (
@@ -48,7 +50,6 @@ from hygiene_lib.handoff_apply import (
     recycle_handoff_path,
     unlink_handoff_path,
 )
-from hygiene_lib.plan_preview import preview
 from hygiene_lib.plan_validation import validate_handoff_paths
 from hygiene_lib.removal import (
     anchored_remove,
@@ -151,7 +152,7 @@ def _prepare_preview_or_apply(
     args: argparse.Namespace, snapshot: dict[str, Any]
 ) -> int | tuple[dict[str, Any], dict[str, Any], Path]:
     plan, plan_path, inline = resolve_preview_plan(args, snapshot)
-    checked = preview(snapshot, plan)
+    checked = _plan_preview.preview(snapshot, plan)
     if inline:
         write_json(plan_path, plan)
     if args.command == "preview":
@@ -196,6 +197,7 @@ def main(argv: list[str] | None = None) -> int:
     global DATA_ROOT_OVERRIDE
     args = build_parser().parse_args(argv)
     DATA_ROOT_OVERRIDE = args.data_root
+    _state_io.DATA_ROOT_OVERRIDE = args.data_root
     try:
         with activate_facade(globals()):
             snapshot = _dispatch_readonly_or_load_snapshot(args)
@@ -239,6 +241,7 @@ def main(argv: list[str] | None = None) -> int:
         )
     finally:
         DATA_ROOT_OVERRIDE = None
+        _state_io.DATA_ROOT_OVERRIDE = None
 
 
 bind_facade(globals())

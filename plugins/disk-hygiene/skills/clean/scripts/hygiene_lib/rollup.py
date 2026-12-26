@@ -10,7 +10,7 @@ from typing import Any
 
 import ranking_signals
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import platform_fs, policy_rules
 from hygiene_lib.constants import (
     FILE_ATTRIBUTE_SPARSE_FILE,
     QUIET_ROOT_CHILDREN_SCAN_NOTE,
@@ -18,7 +18,6 @@ from hygiene_lib.constants import (
     ST_BLOCKS_BYTES,
     HygieneError,
 )
-from hygiene_lib.platform_fs import windows_escaping_path
 
 
 @dataclass(frozen=True)
@@ -97,10 +96,10 @@ def scan_stdout_payload(payload: dict[str, Any], quiet: bool) -> dict[str, Any]:
 
 
 def allocated_size_from_stat(info: os.stat_result) -> int | None:
-    blocks = getattr(info, "st_blocks", None)
+    blocks = platform_fs.st_blocks_from_stat(info)
     if blocks is None:
         return None
-    return int(blocks) * ST_BLOCKS_BYTES
+    return blocks * ST_BLOCKS_BYTES
 
 
 def metadata(
@@ -113,7 +112,7 @@ def metadata(
 ) -> dict[str, Any]:
     if info is None:
         info = path.lstat()
-    attributes = int(getattr(info, "st_file_attributes", 0))
+    attributes = platform_fs.file_attributes_from_stat(info)
     nlink = int(info.st_nlink)
     allocated = allocated_size_from_stat(info)
     if kind == "directory":
@@ -123,9 +122,9 @@ def metadata(
     qualifiers: list[str] = []
     if not walked:
         qualifiers.append("not-walked")
-    if engine.is_cloud_placeholder_stat(info):
+    if platform_fs.is_cloud_placeholder_stat(info):
         qualifiers.append("cloud-placeholder")
-    if kind == "file" and engine.is_virtual_disk_name(path.name):
+    if kind == "file" and policy_rules.is_virtual_disk_name(path.name):
         qualifiers.append("virtual-disk")
     if kind == "file" and nlink > 1:
         qualifiers.append("hardlinked")
@@ -300,15 +299,7 @@ def child_rollup_rows(
 
 
 def inventory_parent_paths(paths: Iterable[str]) -> set[str]:
-    parents: set[str] = set()
-    for path in paths:
-        if not isinstance(path, str):
-            continue
-        parent = path.rpartition("/")[0]
-        while parent and parent not in parents:
-            parents.add(parent)
-            parent = parent.rpartition("/")[0]
-    return parents
+    return platform_fs.inventory_parent_paths(paths)
 
 
 def empty_directory_paths(
@@ -360,7 +351,7 @@ def entry_map(snapshot: dict[str, Any]) -> dict[str, dict[str, Any]]:
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
             raise HygieneError("every snapshot entry must be an object with a path")
-        if windows_escaping_path(entry["path"]):
+        if platform_fs.windows_escaping_path(entry["path"]):
             raise HygieneError(
                 f"snapshot entry path can leave the target: {entry['path']}"
             )

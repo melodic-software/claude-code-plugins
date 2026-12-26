@@ -8,22 +8,17 @@ from typing import Any, ParamSpec, TypeVar
 
 import policy_cascade
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import constants, platform_fs, state_io
 from hygiene_lib.constants import (
     NANOSECONDS_PER_DAY,
     HygieneError,
 )
-from hygiene_lib.platform_fs import normcase_str
-from hygiene_lib.protection import glob_matches
-from hygiene_lib.rollup import inventory_parent_paths
-from hygiene_lib.state_io import load_json
 
 _P = ParamSpec("_P")
 _T = TypeVar("_T")
 
 convention_home = policy_cascade.convention_home
 user_policy_path = policy_cascade.user_policy_path
-_same_file = policy_cascade.same_file
 standing_policy_paths = policy_cascade.standing_policy_paths
 repository_policy_paths = policy_cascade.repository_policy_paths
 
@@ -41,30 +36,30 @@ def _translate_policy_errors(func: Callable[_P, _T]) -> Callable[_P, _T]:
 
 @_translate_policy_errors
 def baseline_policy() -> dict[str, Any]:
-    return policy_cascade.baseline_policy(engine.BASELINE_POLICY)
+    return policy_cascade.baseline_policy(constants.BASELINE_POLICY)
 
 
 @_translate_policy_errors
 def baseline_protected_names() -> set[str]:
-    return set(policy_cascade.baseline_protected_names(engine.BASELINE_POLICY))
+    return set(policy_cascade.baseline_protected_names(constants.BASELINE_POLICY))
 
 
 @_translate_policy_errors
 def snapshot_protected_exact_names(snapshot: dict[str, Any]) -> frozenset[str]:
     return policy_cascade.snapshot_protected_exact_names(
-        snapshot, baseline_path=engine.BASELINE_POLICY
+        snapshot, baseline_path=constants.BASELINE_POLICY
     )
 
 
 @_translate_policy_errors
 def baseline_protected_name_globs() -> tuple[str, ...]:
-    return policy_cascade.baseline_protected_name_globs(engine.BASELINE_POLICY)
+    return policy_cascade.baseline_protected_name_globs(constants.BASELINE_POLICY)
 
 
 @_translate_policy_errors
 def is_virtual_disk_name(name: str) -> bool:
     return policy_cascade.is_virtual_disk_name(
-        name, baseline_path=engine.BASELINE_POLICY
+        name, baseline_path=constants.BASELINE_POLICY
     )
 
 
@@ -78,8 +73,8 @@ def load_policy(
         overlay_path,
         project_dir,
         user_policy,
-        baseline_path=engine.BASELINE_POLICY,
-        standing_paths_fn=engine.standing_policy_paths,
+        baseline_path=constants.BASELINE_POLICY,
+        standing_paths_fn=standing_policy_paths,
     )
 
 
@@ -113,7 +108,7 @@ def rule_age_facts(
         while "/" in parent:
             parent = parent.rsplit("/", 1)[0]
             newest[parent] = max(newest.get(parent, 0), entry_age_ns(entry, key))
-    return newest, unknown | inventory_parent_paths(unknown)
+    return newest, unknown | platform_fs.inventory_parent_paths(unknown)
 
 
 def rule_in_flight_reason(
@@ -185,7 +180,7 @@ def apply_rules(
 
 
 def load_in_flight_refs(path: Path) -> list[dict[str, str]]:
-    data = load_json(path)
+    data = state_io.load_json(path)
     if set(data) != {"references"} or not isinstance(data["references"], list):
         raise HygieneError(
             f"in-flight refs file must be an object with only a references array: {path}"
@@ -210,7 +205,7 @@ def load_in_flight_refs(path: Path) -> list[dict[str, str]]:
 
 
 def _ref_key(path: str) -> str:
-    return normcase_str(path).replace("\\", "/").strip("/")
+    return platform_fs.normcase_str(path).replace("\\", "/").strip("/")
 
 
 def apply_in_flight_refs(
@@ -271,7 +266,7 @@ def _matching_validated_hints(
     relative: str, name: str, hints: list[dict[str, Any]], kind: str | None
 ) -> list[dict[str, str]]:
     matches = []
-    current_os = engine.os_key()
+    current_os = platform_fs.os_key()
     for hint in hints:
         if "all" not in hint["os"] and current_os not in hint["os"]:
             continue
@@ -279,7 +274,7 @@ def _matching_validated_hints(
         if kind is not None and entry_types is not None and kind not in entry_types:
             continue
         subject = name if hint["kind"] == "name_glob" else relative
-        if glob_matches(subject, hint["pattern"]):
+        if policy_cascade.glob_matches(subject, hint["pattern"]):
             matches.append(
                 {
                     "id": hint["id"],

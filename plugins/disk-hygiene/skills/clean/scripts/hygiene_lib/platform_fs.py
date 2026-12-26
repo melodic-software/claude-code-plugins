@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import ctypes
 import functools
 import ntpath
 import os
@@ -11,9 +12,10 @@ import shutil
 import stat
 import subprocess
 import sys
+from collections.abc import Iterable
 from pathlib import Path, PurePosixPath, PureWindowsPath
+from typing import Any, cast
 
-from hygiene_lib._runtime import engine
 from hygiene_lib.constants import (
     _LINUX_SYSTEM_ROOTS,
     _MACOS_SYSTEM_ROOTS,
@@ -100,14 +102,29 @@ def is_within(path: Path, parent: Path) -> bool:
         return False
 
 
+def file_attributes_from_stat(info: os.stat_result) -> int:
+    try:
+        return int(cast(Any, info).st_file_attributes or 0)
+    except AttributeError:
+        return 0
+
+
+def st_blocks_from_stat(info: os.stat_result) -> int | None:
+    try:
+        blocks = cast(Any, info).st_blocks
+    except AttributeError:
+        return None
+    return None if blocks is None else int(blocks)
+
+
 def is_linkish_stat(info: os.stat_result) -> bool:
     if stat.S_ISLNK(info.st_mode):
         return True
-    return bool(getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
+    return bool(file_attributes_from_stat(info) & FILE_ATTRIBUTE_REPARSE_POINT)
 
 
 def is_cloud_placeholder_stat(info: os.stat_result) -> bool:
-    return bool(getattr(info, "st_file_attributes", 0) & CLOUD_PLACEHOLDER_ATTRIBUTES)
+    return bool(file_attributes_from_stat(info) & CLOUD_PLACEHOLDER_ATTRIBUTES)
 
 
 def link_and_cloud_state(path: Path) -> tuple[bool, bool]:
@@ -115,17 +132,17 @@ def link_and_cloud_state(path: Path) -> tuple[bool, bool]:
         info = path.lstat()
     except OSError:
         return False, False
-    return engine.is_linkish_stat(info), engine.is_cloud_placeholder_stat(info)
+    return is_linkish_stat(info), is_cloud_placeholder_stat(info)
 
 
 def is_linkish(path: Path) -> bool:
-    return engine.link_and_cloud_state(path)[0]
+    return link_and_cloud_state(path)[0]
 
 
 def has_linkish_component(path: Path, stop: Path | None = None) -> bool:
     current = path
     while True:
-        if engine.is_linkish(current):
+        if is_linkish(current):
             return True
         if current == stop or current.parent == current:
             return False
@@ -141,7 +158,7 @@ def resolve_audit_target(value: str) -> Path:
     return target.resolve(strict=True)
 
 
-def _decode_mountinfo_path(value: str) -> str:
+def decode_mountinfo_path(value: str) -> str:
     return os.fsdecode(
         _MOUNTINFO_OCTAL_ESCAPE.sub(
             lambda match: bytes([int(match[1], 8)]), os.fsencode(value)
@@ -149,8 +166,23 @@ def _decode_mountinfo_path(value: str) -> str:
     )
 
 
+_decode_mountinfo_path = decode_mountinfo_path
+
+
+def inventory_parent_paths(paths: Iterable[object]) -> set[str]:
+    parents: set[str] = set()
+    for path in paths:
+        if not isinstance(path, str):
+            continue
+        parent = path.rpartition("/")[0]
+        while parent and parent not in parents:
+            parents.add(parent)
+            parent = parent.rpartition("/")[0]
+    return parents
+
+
 def linux_mount_points() -> tuple[set[Path], str | None]:
-    if engine.os_key() != "linux":
+    if os_key() != "linux":
         return set(), None
     try:
         lines = Path("/proc/self/mountinfo").read_text(encoding="utf-8").splitlines()
@@ -170,10 +202,10 @@ def linux_mount_points() -> tuple[set[Path], str | None]:
 def mount_state(
     path: Path, known_linux_mounts: set[Path] | None = None
 ) -> tuple[bool, str | None]:
-    if engine.os_key() == "linux":
+    if os_key() == "linux":
         points = known_linux_mounts
         if points is None:
-            points, error = engine.linux_mount_points()
+            points, error = linux_mount_points()
             if error:
                 return False, error
         return path.absolute() in points, None
@@ -186,7 +218,7 @@ def mount_state(
 def windows_drive_roots() -> list[Path]:
     if os.name != "nt":
         return []
-    rt_ctypes = engine.ctypes
+    rt_ctypes: Any = ctypes
     get_logical_drives = rt_ctypes.WinDLL(
         "kernel32", use_last_error=True
     ).GetLogicalDrives
@@ -202,13 +234,16 @@ def windows_drive_roots() -> list[Path]:
     ]
 
 
-def _same_directory(left: Path, right: Path | None) -> bool:
+def same_directory(left: Path, right: Path | None) -> bool:
     if right is None:
         return False
     try:
         return left.samefile(right)
     except OSError:
         return normcase_str(realpath_str(left)) == normcase_str(realpath_str(right))
+
+
+_same_directory = same_directory
 
 
 @functools.cache
@@ -246,7 +281,7 @@ def _windows_env_roots() -> list[Path]:
 def system_roots(
     platform_key: str | None = None, windows_roots: list[Path] | None = None
 ) -> list[Path]:
-    current_platform = platform_key or engine.os_key()
+    current_platform = platform_key or os_key()
     if current_platform == "windows":
         roots: list[Path] = _windows_env_roots()
         drive_roots = (
@@ -263,9 +298,9 @@ def system_roots(
 def os_drive_markers(
     platform_key: str | None = None, windows_roots: list[Path] | None = None
 ) -> list[Path]:
-    current_platform = platform_key or engine.os_key()
+    current_platform = platform_key or os_key()
     if current_platform != "windows":
-        return engine.system_roots(current_platform)
+        return system_roots(current_platform)
     markers = _windows_env_roots()
     drive_roots = windows_roots if windows_roots is not None else windows_drive_roots()
     for drive_root in drive_roots:
@@ -283,7 +318,7 @@ def is_os_managed_target(
     markers: list[Path] | None = None,
 ) -> bool:
     target_abs = target.absolute()
-    for root in roots if roots is not None else engine.system_roots():
+    for root in roots if roots is not None else system_roots():
         if is_within(target_abs, root.absolute()):
             return True
     for marker in markers if markers is not None else os_drive_markers():
@@ -359,16 +394,16 @@ def is_wsl() -> bool:
 def virtual_disk_attachment(path: Path) -> list[str] | None:
     if os.name == "nt":
         return windows_disk_image_mounts(path)
-    if engine.os_key() == "linux":
-        mounts = engine.linux_loop_mounts(path)
-        if mounts is None and engine.is_wsl():
+    if os_key() == "linux":
+        mounts = linux_loop_mounts(path)
+        if mounts is None and is_wsl():
             raise OSError("WSL cannot see the Windows host's disk attachments")
         return mounts
     raise OSError("no virtual-disk attach probe on this platform")
 
 
 def windows_escaping_path(relative: str) -> bool:
-    if engine.os_key() != "windows":
+    if os_key() != "windows":
         return False
     for part in PurePosixPath(relative).parts:
         pure = PureWindowsPath(part)

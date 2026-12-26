@@ -1,4 +1,4 @@
-# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py lib/claude_config_dir.py
 from __future__ import annotations
 
 import shutil
@@ -10,7 +10,7 @@ from typing import Any
 from unittest import mock
 
 import hygiene
-from hygiene_lib import scanner, vcs_evidence, vcs_probes
+from hygiene_lib import handles, scanner, vcs_evidence, vcs_probes
 
 ENGINE: Any = hygiene
 HEAD = {"name": "main", "sha": "a" * 40}
@@ -46,7 +46,7 @@ class VcsFailurePathTests(unittest.TestCase):
             mock.patch.object(
                 vcs_evidence, "_verify_repo_boundary", return_value=self.checkout
             ),
-            mock.patch.object(hygiene, "run_git", return_value=clean),
+            mock.patch.object(vcs_probes, "run_git", return_value=clean),
             mock.patch.object(vcs_evidence, "local_head_shas", return_value=heads),
             mock.patch.object(vcs_evidence, "stash_shas", return_value=stashes),
         ):
@@ -129,10 +129,12 @@ class VcsFailurePathTests(unittest.TestCase):
         snapshot = ENGINE.scan_tree(self.target, ENGINE.load_policy(None))
         failed = subprocess.TimeoutExpired("probe", 20)
         with (
-            mock.patch.object(ENGINE, "execution_blockers", return_value=[]),
-            mock.patch.object(ENGINE, "tracked_blocker", side_effect=[failed, None]),
+            mock.patch.object(handles, "execution_blockers", return_value=[]),
             mock.patch.object(
-                ENGINE, "candidate_handle_state", side_effect=[failed, ("clear", None)]
+                vcs_probes, "tracked_blocker", side_effect=[failed, None]
+            ),
+            mock.patch.object(
+                handles, "candidate_handle_state", side_effect=[failed, ("clear", None)]
             ),
         ):
             result = ENGINE.preview(

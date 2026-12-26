@@ -13,13 +13,14 @@ import data_root_state
 import engine_grammar
 import investigated_catalog
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import platform_fs
 from hygiene_lib.constants import (
     APPROVAL_TOKEN_HEX_LENGTH,
     PLUGIN_ROOT,
     HygieneError,
 )
-from hygiene_lib.platform_fs import normcase_str
+
+DATA_ROOT_OVERRIDE: str | None = None
 
 
 def emit(payload: dict[str, Any], code: int = 0) -> int:
@@ -38,7 +39,7 @@ def load_json(path: Path) -> dict[str, Any]:
 
 
 def _data_root_override() -> str | None:
-    return engine.get("DATA_ROOT_OVERRIDE")
+    return DATA_ROOT_OVERRIDE
 
 
 def _data_root() -> Path:
@@ -100,7 +101,7 @@ def annotate_investigated_catalog(snapshot: dict[str, Any]) -> None:
 def catalog_target_is_positional(snapshot: dict[str, Any]) -> bool:
     if snapshot.get("root_children_mode"):
         return True
-    home = engine.user_home()
+    home = platform_fs.user_home()
     if home is None:
         return False
     try:
@@ -142,9 +143,9 @@ def close_clean_runs(ended: Path | None = None) -> None:
             )
             if not close and ended is not None:
                 recorded = json.loads(marker.read_text(encoding="utf-8"))["ends_with"]
-                close = isinstance(recorded, str) and normcase_str(
+                close = isinstance(recorded, str) and platform_fs.normcase_str(
                     Path(recorded).resolve(strict=False)
-                ) == normcase_str(ended)
+                ) == platform_fs.normcase_str(ended)
             if close:
                 marker.unlink(missing_ok=True)
     except (OSError, ValueError, TypeError, KeyError):

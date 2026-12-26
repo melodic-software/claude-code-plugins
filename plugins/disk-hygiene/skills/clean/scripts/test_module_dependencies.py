@@ -12,7 +12,27 @@ ENGINE_LIB = SCRIPTS / "hygiene_lib"
 PACKAGE = "hygiene_lib"
 
 MIGRATED: dict[str, set[str]] = {
+    "handles": {"constants", "platform_fs"},
+    "plan_preview": {
+        "constants",
+        "handles",
+        "plan_validation",
+        "platform_fs",
+        "policy_rules",
+        "protection",
+        "rollup",
+        "root_children",
+        "state_io",
+        "vcs_probes",
+    },
+    "plan_validation": {"constants", "rollup", "state_io"},
+    "platform_fs": {"constants"},
     "platform_probes": {"platform_fs"},
+    "policy_rules": {"constants", "platform_fs", "state_io"},
+    "protection": {"constants", "platform_fs", "policy_rules"},
+    "rollup": {"constants", "platform_fs", "policy_rules"},
+    "root_children": {"constants", "platform_fs", "policy_rules", "protection"},
+    "state_io": {"constants", "platform_fs"},
     "vcs_probes": {"constants", "platform_fs", "platform_probes"},
 }
 NAMESPACE_LOOKUPS = {
@@ -87,6 +107,42 @@ def registered_exports() -> dict[str, set[str]]:
     return exports
 
 
+def uses_facade(tree: ast.Module) -> bool:
+    for module, _ in package_imports(tree):
+        if module in {"_runtime", "hygiene"}:
+            return True
+    return any(True for _ in module_attributes(tree, {"engine"}))
+
+
+def find_cycle(graph: dict[str, set[str]]) -> list[str]:
+    state: dict[str, int] = {}
+    stack: list[str] = []
+
+    def dfs(node: str) -> list[str]:
+        state[node] = 1
+        stack.append(node)
+        for nxt in sorted(graph.get(node, ())):
+            if nxt not in graph:
+                continue
+            nxt_state = state.get(nxt, 0)
+            if nxt_state == 1:
+                return [*stack[stack.index(nxt) :], nxt]
+            if nxt_state == 0:
+                found = dfs(nxt)
+                if found:
+                    return found
+        stack.pop()
+        state[node] = 2
+        return []
+
+    for node in sorted(graph):
+        if state.get(node, 0) == 0:
+            found = dfs(node)
+            if found:
+                return found
+    return []
+
+
 class MigratedModuleTests(unittest.TestCase):
     def test_each_migrated_module_imports_only_its_declared_modules(self) -> None:
         for name, declared in MIGRATED.items():
@@ -96,6 +152,26 @@ class MigratedModuleTests(unittest.TestCase):
                 self.assertEqual(
                     declared, {module for module, _ in package_imports(tree)}
                 )
+
+    def test_every_migrated_dependency_is_migrated_or_a_leaf_without_facade(
+        self,
+    ) -> None:
+        for name, declared in MIGRATED.items():
+            for dep in sorted(declared):
+                with self.subTest(module=name, dependency=dep):
+                    if dep in MIGRATED:
+                        continue
+                    tree = parse(ENGINE_LIB / f"{dep}.py")
+                    self.assertFalse(
+                        uses_facade(tree),
+                        f"{name} imports non-migrated module {dep} that uses the facade",
+                    )
+                    self.assertEqual(
+                        set(),
+                        {module for module, _ in package_imports(tree)},
+                        f"{name} imports non-migrated non-leaf module {dep}",
+                    )
+        self.assertEqual([], find_cycle(MIGRATED))
 
     def test_no_migrated_module_looks_a_name_up_in_a_namespace(self) -> None:
         for name in MIGRATED:
@@ -131,7 +207,10 @@ class MigratedModuleTests(unittest.TestCase):
         taken: set[str] = set()
         for name in MIGRATED:
             tree = parse(ENGINE_LIB / f"{name}.py")
-            taken.update(symbol for _, symbol in package_imports(tree) if symbol)
+            imports = list(package_imports(tree))
+            whole = {module for module, symbol in imports if symbol is None}
+            taken.update(symbol for _, symbol in imports if symbol)
+            taken.update(symbol for _, symbol in module_attributes(tree, whole))
         for path in (SCRIPTS / "hygiene.py", *ENGINE_LIB.glob("*.py")):
             if path.stem in skipped:
                 continue

@@ -17,22 +17,26 @@ SCRIPT_DIR = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPT_DIR))
 
 hygiene = importlib.import_module("hygiene")
+handles = importlib.import_module("hygiene_lib.handles")
+plan_preview = importlib.import_module("hygiene_lib.plan_preview")
+policy_rules = importlib.import_module("hygiene_lib.policy_rules")
+vcs_probes = importlib.import_module("hygiene_lib.vcs_probes")
 
 
 class EmptiedContainerTest(unittest.TestCase):
     def setUp(self) -> None:
-        stubs: dict[str, object] = {
-            "standing_policy_paths": [],
-            "handle_state": ("clear", None),
-            "tracked_blocker": None,
-        }
-        for name, value in stubs.items():
-            patcher = mock.patch.object(hygiene, name, return_value=value)
+        stubs: tuple[tuple[object, str, object], ...] = (
+            (policy_rules, "standing_policy_paths", []),
+            (handles, "handle_state", ("clear", None)),
+            (vcs_probes, "tracked_blocker", None),
+        )
+        for owner, name, value in stubs:
+            patcher = mock.patch.object(owner, name, return_value=value)
             self.addCleanup(patcher.stop)
             patcher.start()
 
     def test_unreadable_emptied_container_is_contested_not_drifted(self) -> None:
-        original = hygiene.current_descendants
+        original = plan_preview.current_descendants
         for error, reason in (
             (PermissionError(13, "access denied"), "needs-elevation"),
             (OSError(5, "input/output error"), "filesystem-state-unverified"),
@@ -55,7 +59,7 @@ class EmptiedContainerTest(unittest.TestCase):
                     return original(target, path, **options)
 
                 with mock.patch.object(
-                    hygiene, "current_descendants", side_effect=descendants
+                    plan_preview, "current_descendants", side_effect=descendants
                 ):
                     result = hygiene.handoff_verify(snapshot, ["outer/junk.tmp"])
                 self.assertEqual(

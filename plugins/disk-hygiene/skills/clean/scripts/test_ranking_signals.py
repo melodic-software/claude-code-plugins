@@ -1,4 +1,4 @@
-# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py lib/claude_config_dir.py
 from __future__ import annotations
 
 import copy
@@ -13,6 +13,7 @@ from unittest import mock
 
 import hygiene
 import ranking_signals as ranking
+from hygiene_lib import handles, plan_preview, platform_fs, policy_rules, vcs_probes
 
 SEC = 1_000_000_000
 HOUR = 3600 * SEC
@@ -234,8 +235,11 @@ class AnnotateTests(unittest.TestCase):
 
 class ScanRankingTests(unittest.TestCase):
     def setUp(self) -> None:
-        for name in ("standing_policy_paths", "system_roots"):
-            self.enterContext(mock.patch.object(hygiene, name, return_value=[]))
+        for owner, name in (
+            (policy_rules, "standing_policy_paths"),
+            (platform_fs, "system_roots"),
+        ):
+            self.enterContext(mock.patch.object(owner, name, return_value=[]))
 
     def scan_fixture(self, **options: Any) -> dict:
         temporary = tempfile.TemporaryDirectory()
@@ -352,16 +356,16 @@ class ScanRankingTests(unittest.TestCase):
         results = []
         with (
             mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(set(), None)
+                platform_fs, "linux_mount_points", return_value=(set(), None)
             ),
-            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(handles, "execution_blockers", return_value=[]),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             mock.patch.object(
-                hygiene, "candidate_handle_state", return_value=("clear", None)
+                handles, "candidate_handle_state", return_value=("clear", None)
             ),
         ):
             for variant in (snapshot, stripped, forged):
-                result = hygiene.preview(variant, plan)
+                result = plan_preview.preview(variant, plan)
                 result.pop("approval_token")
                 results.append(result)
         self.assertEqual("ready-for-explicit-approval", results[0]["status"])

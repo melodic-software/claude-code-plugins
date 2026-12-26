@@ -1,4 +1,4 @@
-# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py lib/claude_config_dir.py
 from __future__ import annotations
 
 import dataclasses
@@ -119,7 +119,7 @@ class SystemProbeTests(unittest.TestCase):
     def test_nested_non_git_vcs_marker_is_flagged_and_fails_closed(self) -> None:
         target = self.assert_nested_marker_flagged(".hg")
         self.assertEqual(
-            "vcs-state-unverified", hygiene.tracked_blocker(target, target)
+            "vcs-state-unverified", vcs_probes.tracked_blocker(target, target)
         )
 
     def test_enclosing_non_git_vcs_marker_is_flagged(self) -> None:

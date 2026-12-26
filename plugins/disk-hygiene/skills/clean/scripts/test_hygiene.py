@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/SKILL.md plugins/disk-hygiene/hooks/hooks.json plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py lib/claude_config_dir.py
 
 from __future__ import annotations
 
@@ -33,6 +33,23 @@ from contextlib import chdir as chdir_context
 from pathlib import Path, PurePosixPath, PureWindowsPath
 from typing import Any, ClassVar, cast
 from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from hygiene_lib import (
+    constants,
+    handles,
+    plan_preview,
+    platform_fs,
+    policy_rules,
+    protection,
+    rollup,
+    root_children,
+    scanner,
+    state_io,
+    vcs_probes,
+)
 
 for _leaked_git_var in (
     "GIT_DIR",
@@ -149,16 +166,21 @@ def same_target(target: Path | None) -> Callable[[Path], bool]:
 
 def preview_ready(snapshot: dict[str, Any], plan: dict[str, Any]):
     with (
-        mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-        mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-        mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+        mock.patch.object(handles, "handle_state", return_value=("clear", None)),
+        mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
+        mock.patch.object(handles, "execution_blockers", return_value=[]),
     ):
         return hygiene.preview(snapshot, plan)
 
 
 def refuse_call(name: str):
+    owners = {
+        "current_descendants": plan_preview,
+        "tracked_blocker": vcs_probes,
+        "candidate_handle_state": handles,
+    }
     return mock.patch.object(
-        hygiene,
+        owners.get(name, hygiene),
         name,
         side_effect=AssertionError(
             f"an already-blocked, unvisited candidate must not trigger {name}, "
@@ -178,7 +200,9 @@ class StatWithAttributes:
 
 class HygieneTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
+        patcher = mock.patch.object(
+            policy_rules, "standing_policy_paths", return_value=[]
+        )
         self.addCleanup(patcher.stop)
         patcher.start()
 
@@ -239,7 +263,7 @@ class HygieneTests(unittest.TestCase):
             ("FAILED-WRITE.TMP", "common-temp-file"),
         ):
             matched = {
-                hint["id"] for hint in hygiene.matching_hints(name, name, policy)
+                hint["id"] for hint in policy_rules.matching_hints(name, name, policy)
             }
             self.assertIn(expected, matched, name)
 
@@ -250,10 +274,11 @@ class HygieneTests(unittest.TestCase):
             ("x.lock", "common-lock-file"),
         ):
             as_dir = {
-                h["id"] for h in hygiene.matching_hints(name, name, policy, "directory")
+                h["id"]
+                for h in policy_rules.matching_hints(name, name, policy, "directory")
             }
             as_file = {
-                h["id"] for h in hygiene.matching_hints(name, name, policy, "file")
+                h["id"] for h in policy_rules.matching_hints(name, name, policy, "file")
             }
             self.assertNotIn(hint_id, as_dir, name)
             self.assertIn(hint_id, as_file, name)
@@ -291,7 +316,9 @@ class HygieneTests(unittest.TestCase):
         policy = hygiene.load_policy(None)
 
         def ids(name: str, kind: str) -> set[str]:
-            return {h["id"] for h in hygiene.matching_hints(name, name, policy, kind)}
+            return {
+                h["id"] for h in policy_rules.matching_hints(name, name, policy, kind)
+            }
 
         self.assertIn("common-temp-directory", ids("tmp-x", "link"))
         self.assertIn("common-temp-file", ids("x.tmp", "link"))
@@ -312,7 +339,7 @@ class HygieneTests(unittest.TestCase):
             ("file", []),
             ("directory", []),
         ):
-            matched = hygiene.matching_hints("a.x", "a.x", only, kind)
+            matched = policy_rules.matching_hints("a.x", "a.x", only, kind)
             self.assertEqual(expected, [h["id"] for h in matched], kind)
 
     def test_scan_hints_a_symlink_by_its_name(self) -> None:
@@ -350,16 +377,18 @@ class HygieneTests(unittest.TestCase):
 
     def test_platform_scoped_hints_are_also_case_insensitive(self) -> None:
         policy = hygiene.load_policy(None)
-        with mock.patch.object(hygiene, "os_key", return_value="windows"):
+        with mock.patch.object(platform_fs, "os_key", return_value="windows"):
             for name in ("Thumbs.db", "thumbs.db", "THUMBS.DB"):
                 matched = {
-                    hint["id"] for hint in hygiene.matching_hints(name, name, policy)
+                    hint["id"]
+                    for hint in policy_rules.matching_hints(name, name, policy)
                 }
                 self.assertIn("windows-explorer-metadata", matched, name)
-        with mock.patch.object(hygiene, "os_key", return_value="macos"):
+        with mock.patch.object(platform_fs, "os_key", return_value="macos"):
             for name in (".DS_Store", ".ds_store"):
                 matched = {
-                    hint["id"] for hint in hygiene.matching_hints(name, name, policy)
+                    hint["id"]
+                    for hint in policy_rules.matching_hints(name, name, policy)
                 }
                 self.assertIn("macos-finder-metadata", matched, name)
 
@@ -369,11 +398,11 @@ class HygieneTests(unittest.TestCase):
         def device_hints(name: str, kind: str = "file") -> set[str]:
             return {
                 hint["id"]
-                for hint in hygiene.matching_hints(name, name, policy, kind)
+                for hint in policy_rules.matching_hints(name, name, policy, kind)
                 if hint["id"].startswith("windows-device-name-")
             }
 
-        with mock.patch.object(hygiene, "os_key", return_value="linux"):
+        with mock.patch.object(platform_fs, "os_key", return_value="linux"):
             for name in (
                 "nul",
                 "NUL",
@@ -390,7 +419,7 @@ class HygieneTests(unittest.TestCase):
                 self.assertFalse(device_hints(name), name)
             self.assertFalse(device_hints("nul", "directory"))
         for other in ("windows", "macos"):
-            with mock.patch.object(hygiene, "os_key", return_value=other):
+            with mock.patch.object(platform_fs, "os_key", return_value=other):
                 self.assertFalse(device_hints("nul"), other)
 
     def test_windows_junk_class_hints_match_on_windows_only(self) -> None:
@@ -401,17 +430,17 @@ class HygieneTests(unittest.TestCase):
             ("myapp-updater", "directory", "windows-electron-updater-cache"),
         )
         for os_name, expect in (("windows", True), ("linux", False)):
-            with mock.patch.object(hygiene, "os_key", return_value=os_name):
+            with mock.patch.object(platform_fs, "os_key", return_value=os_name):
                 for name, kind, hint_id in rows:
                     matched = {
                         h["id"]
-                        for h in hygiene.matching_hints(name, name, policy, kind)
+                        for h in policy_rules.matching_hints(name, name, policy, kind)
                     }
                     self.assertEqual(expect, hint_id in matched, (os_name, name))
-        with mock.patch.object(hygiene, "os_key", return_value="windows"):
+        with mock.patch.object(platform_fs, "os_key", return_value="windows"):
             as_file = {
                 h["id"]
-                for h in hygiene.matching_hints(
+                for h in policy_rules.matching_hints(
                     "myapp-updater", "myapp-updater", policy, "file"
                 )
             }
@@ -425,12 +454,12 @@ class HygieneTests(unittest.TestCase):
             ".claude.json.tmp.9552.9bfba4e83eaa",
         ):
             matched = {
-                hint["id"] for hint in hygiene.matching_hints(name, name, policy)
+                hint["id"] for hint in policy_rules.matching_hints(name, name, policy)
             }
             self.assertIn("atomic-write-staging-remnant", matched, name)
         matched = {
             hint["id"]
-            for hint in hygiene.matching_hints(
+            for hint in policy_rules.matching_hints(
                 ".claude.json.tmp.9552.9bfba4e83eaa",
                 ".claude.json.tmp.9552.9bfba4e83eaa",
                 policy,
@@ -732,7 +761,7 @@ class HygieneTests(unittest.TestCase):
                 ],
             )
             with mock.patch.object(
-                hygiene, "standing_policy_paths", return_value=[user, project]
+                policy_rules, "standing_policy_paths", return_value=[user, project]
             ):
                 policy = hygiene.load_policy(None)
             (rule,) = policy["rules"]
@@ -911,7 +940,7 @@ class HygieneTests(unittest.TestCase):
                 rules=[{"match": {"hint_id": "nope"}, "preselect": True}],
             )
             with mock.patch.object(
-                hygiene, "standing_policy_paths", return_value=[user, project]
+                policy_rules, "standing_policy_paths", return_value=[user, project]
             ):
                 layered = hygiene.load_policy(None)
             self.assertEqual(
@@ -924,7 +953,7 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual([True], [rule["preselect"] for rule in explicit["rules"]])
             result = hygiene.baseline_policy()
             with self.assertRaises(hygiene.HygieneError):
-                hygiene.apply_policy_overlay(result, broken)
+                policy_rules.apply_policy_overlay(result, broken)
             self.assertEqual([], result["rules"])
             self.assertEqual(["baseline"], result["policy_sources"])
 
@@ -950,7 +979,7 @@ class HygieneTests(unittest.TestCase):
                         hygiene.HygieneError, "elevation must be one of"
                     ),
                 ):
-                    hygiene.apply_policy_overlay(result, path)
+                    policy_rules.apply_policy_overlay(result, path)
                 self.assertEqual("never", result["elevation"])
             v1 = self._overlay(temporary, "v1.json", version=1, elevation="never")
             with self.assertRaisesRegex(hygiene.HygieneError, "unknown policy fields"):
@@ -967,7 +996,9 @@ class HygieneTests(unittest.TestCase):
             )
             project_file.write_text("version: 2\n", encoding="utf-8")
             with mock.patch.object(
-                hygiene, "standing_policy_paths", return_value=[user_file, project_file]
+                policy_rules,
+                "standing_policy_paths",
+                return_value=[user_file, project_file],
             ):
                 self.assertEqual(
                     "uac-prompt", hygiene.load_policy(None, project)["elevation"]
@@ -1102,13 +1133,13 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("old.stage", tier="low")
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 mock.patch.object(
-                    hygiene,
+                    handles,
                     "execution_blockers",
-                    return_value=[hygiene.PLATFORM_BLOCKER],
+                    return_value=[constants.PLATFORM_BLOCKER],
                 ),
             ):
                 result = hygiene.preview(snapshot, plan)
@@ -1131,7 +1162,7 @@ class HygieneTests(unittest.TestCase):
                 rules=[{"match": {"hint_id": "common-temp-file"}, "preselect": False}],
             )
             with mock.patch.object(
-                hygiene, "standing_policy_paths", return_value=[user, project]
+                policy_rules, "standing_policy_paths", return_value=[user, project]
             ):
                 policy = hygiene.load_policy(None)
             entry = hygiene.entry_map(hygiene.scan_tree(root.resolve(), policy))[
@@ -1451,7 +1482,7 @@ class HygieneTests(unittest.TestCase):
             plan_path = base / "plan.json"
             snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
             plan_path.write_text(json.dumps(plan), encoding="utf-8")
-            token = hygiene.approval_token(snapshot, plan)
+            token = state_io.approval_token(snapshot, plan)
             refusals = {
                 "--confirm-tier must match": ("medium", token),
                 "approval token does not match": ("low", "0" * 24),
@@ -1461,10 +1492,10 @@ class HygieneTests(unittest.TestCase):
                 with (
                     self.subTest(message),
                     mock.patch.object(
-                        hygiene, "handle_state", return_value=("clear", None)
+                        handles, "handle_state", return_value=("clear", None)
                     ),
-                    mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                    mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                    mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
+                    mock.patch.object(handles, "execution_blockers", return_value=[]),
                     mock.patch.object(hygiene, "apply_plan") as apply_plan,
                     redirect_stdout(output),
                 ):
@@ -1585,13 +1616,15 @@ class HygieneTests(unittest.TestCase):
     def test_protection_glob_is_absolute_accepts_posix_drive_letter_and_unc(
         self,
     ) -> None:
-        self.assertTrue(hygiene.protection_glob_is_absolute("/srv/shared/keep/**"))
-        self.assertTrue(hygiene.protection_glob_is_absolute("C:/eSupport"))
-        self.assertTrue(hygiene.protection_glob_is_absolute("C:\\eSupport"))
-        self.assertTrue(hygiene.protection_glob_is_absolute("\\\\srv\\share\\keep"))
-        self.assertTrue(hygiene.protection_glob_is_absolute("//srv/share/keep"))
-        self.assertFalse(hygiene.protection_glob_is_absolute("eSupport"))
-        self.assertFalse(hygiene.protection_glob_is_absolute("client-deliverables/**"))
+        self.assertTrue(protection.protection_glob_is_absolute("/srv/shared/keep/**"))
+        self.assertTrue(protection.protection_glob_is_absolute("C:/eSupport"))
+        self.assertTrue(protection.protection_glob_is_absolute("C:\\eSupport"))
+        self.assertTrue(protection.protection_glob_is_absolute("\\\\srv\\share\\keep"))
+        self.assertTrue(protection.protection_glob_is_absolute("//srv/share/keep"))
+        self.assertFalse(protection.protection_glob_is_absolute("eSupport"))
+        self.assertFalse(
+            protection.protection_glob_is_absolute("client-deliverables/**")
+        )
 
     def test_backslash_drive_letter_glob_covers_forward_slash_path(self) -> None:
         path = PurePosixPath("C:/Legal/contract.docx")
@@ -1768,14 +1801,14 @@ class HygieneTests(unittest.TestCase):
             expected = [{"glob": "hold/**", "reason": "counsel hold"}]
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 blocked = hygiene.apply_plan(snapshot, plan)
                 with mock.patch.object(
-                    hygiene,
+                    plan_preview,
                     "preview",
                     return_value={"status": "ready-for-explicit-approval"},
                 ):
@@ -1809,7 +1842,7 @@ class HygieneTests(unittest.TestCase):
     def test_python_311_reparse_attribute_is_linkish(self) -> None:
         info = types.SimpleNamespace(
             st_mode=0o100644,
-            st_file_attributes=hygiene.FILE_ATTRIBUTE_REPARSE_POINT,
+            st_file_attributes=constants.FILE_ATTRIBUTE_REPARSE_POINT,
         )
         with mock.patch.object(Path, "lstat", return_value=info):
             self.assertTrue(hygiene.is_linkish(Path("fixture")))
@@ -1838,10 +1871,10 @@ class HygieneTests(unittest.TestCase):
         target = Path("X:/target")
         placeholder = target / "photo.heic"
         with (
-            mock.patch.object(hygiene, "is_volume_root", return_value=False),
-            mock.patch.object(hygiene, "mount_state", return_value=(False, None)),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=False),
+            mock.patch.object(platform_fs, "mount_state", return_value=(False, None)),
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "link_and_cloud_state",
                 side_effect=lambda path: (False, path == placeholder),
             ),
@@ -1854,10 +1887,10 @@ class HygieneTests(unittest.TestCase):
         target = Path("X:/cloud-target")
         child = target / "notes.txt"
         with (
-            mock.patch.object(hygiene, "is_volume_root", return_value=False),
-            mock.patch.object(hygiene, "mount_state", return_value=(False, None)),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=False),
+            mock.patch.object(platform_fs, "mount_state", return_value=(False, None)),
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "link_and_cloud_state",
                 side_effect=lambda path: (False, path == target),
             ),
@@ -1908,9 +1941,9 @@ class HygieneTests(unittest.TestCase):
             "c.qcow2",
             "boot.IMG",
         ):
-            self.assertTrue(hygiene.is_virtual_disk_name(name), name)
+            self.assertTrue(policy_rules.is_virtual_disk_name(name), name)
         for name in ("vhdx", "notes.txt", "disk.img.bak", "initrd.img-6.1.0"):
-            self.assertFalse(hygiene.is_virtual_disk_name(name), name)
+            self.assertFalse(policy_rules.is_virtual_disk_name(name), name)
 
     def test_scan_qualifies_and_protects_a_disk_image_but_not_a_plain_file(
         self,
@@ -1958,7 +1991,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "Dev.vhdx").write_bytes(b"x" * 4096)
             (root / "plain.dat").write_bytes(b"x" * 7)
-            with mock.patch.object(hygiene, "virtual_disk_attachment", **probe):
+            with mock.patch.object(platform_fs, "virtual_disk_attachment", **probe):
                 snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
         self.assertEqual(7, snapshot["target_reclaimable_local_bytes"])
         return hygiene.entry_map(snapshot)["Dev.vhdx"]
@@ -2002,13 +2035,13 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("Dev.vhdx")
             with (
                 mock.patch.object(
-                    hygiene, "virtual_disk_attachment", side_effect=timeout
+                    platform_fs, "virtual_disk_attachment", side_effect=timeout
                 ),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             ):
                 snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
                 result = hygiene.preview(snapshot, plan)
@@ -2025,13 +2058,13 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("Dev.vhdx")
             with (
                 mock.patch.object(
-                    hygiene, "virtual_disk_attachment", return_value=None
+                    platform_fs, "virtual_disk_attachment", return_value=None
                 ) as probe,
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             ):
                 snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
                 probe.reset_mock()
@@ -2062,15 +2095,19 @@ class HygieneTests(unittest.TestCase):
             )
             self.assertEqual(
                 ["/mnt/my disk"],
-                hygiene.linux_loop_mounts(image, sys_block, mountinfo),
+                platform_fs.linux_loop_mounts(image, sys_block, mountinfo),
             )
             self.assertIsNone(
-                hygiene.linux_loop_mounts(base / "detached.vhdx", sys_block, mountinfo)
+                platform_fs.linux_loop_mounts(
+                    base / "detached.vhdx", sys_block, mountinfo
+                )
             )
             mountinfo.write_text("", encoding="utf-8")
-            self.assertEqual([], hygiene.linux_loop_mounts(image, sys_block, mountinfo))
+            self.assertEqual(
+                [], platform_fs.linux_loop_mounts(image, sys_block, mountinfo)
+            )
             with self.assertRaises(OSError):
-                hygiene.linux_loop_mounts(image, base / "missing", mountinfo)
+                platform_fs.linux_loop_mounts(image, base / "missing", mountinfo)
 
     @unittest.skipUnless(
         hygiene.os_key() == "linux", "the Linux route is not taken elsewhere"
@@ -2085,8 +2122,10 @@ class HygieneTests(unittest.TestCase):
                 root.mkdir()
                 (root / "Dev.vhdx").write_bytes(b"x" * 4096)
                 with (
-                    mock.patch.object(hygiene, "is_wsl", return_value=wsl),
-                    mock.patch.object(hygiene, "linux_loop_mounts", return_value=None),
+                    mock.patch.object(platform_fs, "is_wsl", return_value=wsl),
+                    mock.patch.object(
+                        platform_fs, "linux_loop_mounts", return_value=None
+                    ),
                 ):
                     snapshot = hygiene.scan_tree(
                         root.resolve(), hygiene.load_policy(None)
@@ -2098,7 +2137,7 @@ class HygieneTests(unittest.TestCase):
         with mock.patch.object(
             hygiene.platform, "release", return_value="6.6.0-microsoft-standard-WSL2"
         ):
-            self.assertTrue(hygiene.is_wsl())
+            self.assertTrue(platform_fs.is_wsl())
 
     def test_windows_probe_parses_output_and_fails_closed(self) -> None:
         def run(stdout: str, returncode: int = 0) -> mock.Mock:
@@ -2117,7 +2156,9 @@ class HygieneTests(unittest.TestCase):
                 with mock.patch.object(
                     hygiene.subprocess, "run", return_value=run(stdout)
                 ) as called:
-                    self.assertEqual(expected, hygiene.windows_disk_image_mounts(image))
+                    self.assertEqual(
+                        expected, platform_fs.windows_disk_image_mounts(image)
+                    )
                 self.assertEqual(
                     str(image), called.call_args.kwargs["env"]["DISK_HYGIENE_IMAGE"]
                 )
@@ -2126,18 +2167,18 @@ class HygieneTests(unittest.TestCase):
                     mock.patch.object(hygiene.subprocess, "run", return_value=bad),
                     self.assertRaises(ValueError),
                 ):
-                    hygiene.windows_disk_image_mounts(image)
+                    platform_fs.windows_disk_image_mounts(image)
         with (
             mock.patch.object(hygiene.shutil, "which", return_value=None),
             self.assertRaises(OSError),
         ):
-            hygiene.windows_disk_image_mounts(image)
+            platform_fs.windows_disk_image_mounts(image)
 
     def test_tenant_cloud_sync_root_name_is_protected(self) -> None:
-        names = hygiene.baseline_protected_names()
+        names = policy_rules.baseline_protected_names()
         for spelling in ("OneDrive - Contoso", "onedrive - contoso"):
-            self.assertTrue(hygiene.has_protected_name(Path(spelling), names))
-        self.assertFalse(hygiene.has_protected_name(Path("OneDriver"), names))
+            self.assertTrue(protection.has_protected_name(Path(spelling), names))
+        self.assertFalse(protection.has_protected_name(Path("OneDriver"), names))
 
     def test_cloud_sync_root_blocks_descendant_inventory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -2188,7 +2229,7 @@ class HygieneTests(unittest.TestCase):
             )
 
     def test_empty_directory_count_is_linear_and_excludes_error_paths(self) -> None:
-        entries = [
+        entries: list[dict[str, Any]] = [
             {
                 "path": f"d{i:04d}",
                 "kind": "directory",
@@ -2223,7 +2264,7 @@ class HygieneTests(unittest.TestCase):
         )
         self.assertEqual(
             200,
-            hygiene.empty_directory_count(entries, error_paths={"unreadable"}),
+            rollup.empty_directory_count(entries, error_paths={"unreadable"}),
         )
         parents = hygiene.inventory_parent_paths(
             entry["path"] for entry in entries if isinstance(entry.get("path"), str)
@@ -2251,14 +2292,14 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(1, snapshot["empty_directory_count"])
             plan = plan_for("orphan-empty")
             with (
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "hard_protection", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
+                mock.patch.object(protection, "hard_protection", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
             ):
                 preview = hygiene.preview(snapshot, plan)
@@ -2344,34 +2385,11 @@ class HygieneTests(unittest.TestCase):
     def test_reparse_in_any_target_component_is_rejected(self) -> None:
         target = Path("root") / "junction" / "child"
         with mock.patch.object(
-            hygiene,
+            platform_fs,
             "is_linkish",
             side_effect=lambda path: path.name == "junction",
         ):
-            self.assertTrue(hygiene.has_linkish_component(target))
-
-    def test_windows_system_folders_are_protected_on_every_drive(self) -> None:
-        roots = {
-            str(path).replace("\\", "/").casefold()
-            for path in hygiene.system_roots(
-                platform_key="windows", windows_roots=[Path("C:/"), Path("D:/")]
-            )
-        }
-        self.assertIn("c:/system volume information", roots)
-        self.assertIn("d:/system volume information", roots)
-        self.assertIn("d:/$recycle.bin", roots)
-
-    def test_os_drive_markers_exclude_per_volume_metadata(self) -> None:
-        markers = {
-            str(path).replace("\\", "/").casefold()
-            for path in hygiene.os_drive_markers(
-                platform_key="windows", windows_roots=[Path("C:/"), Path("D:/")]
-            )
-        }
-        self.assertIn("d:/windows", markers)
-        self.assertIn("d:/programdata", markers)
-        self.assertNotIn("d:/system volume information", markers)
-        self.assertNotIn("d:/$recycle.bin", markers)
+            self.assertTrue(platform_fs.has_linkish_component(target))
 
     def test_os_managed_target_flags_drive_holding_os_install(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -2414,15 +2432,15 @@ class HygieneTests(unittest.TestCase):
     def test_hard_protection_reasons_about_volume_root_purpose(self) -> None:
         path, target = Path("X:/"), Path("Y:/")
         with (
-            mock.patch.object(hygiene, "is_volume_root", return_value=True),
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=True),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=True),
         ):
             self.assertIn(
                 "os-managed-root", hygiene.hard_protection(path, target, set())
             )
         with (
-            mock.patch.object(hygiene, "is_volume_root", return_value=True),
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=True),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=False),
         ):
             self.assertNotIn(
                 "os-managed-root", hygiene.hard_protection(path, target, set())
@@ -2434,19 +2452,21 @@ class HygieneTests(unittest.TestCase):
         target, child, nested = Path("X:/"), Path("X:/scratch"), Path("X:/mnt")
         with (
             mock.patch.object(
-                hygiene, "is_volume_root", side_effect=lambda p: p == target
+                platform_fs, "is_volume_root", side_effect=lambda p: p == target
             ),
-            mock.patch.object(hygiene, "is_linkish", return_value=False),
+            mock.patch.object(platform_fs, "is_linkish", return_value=False),
         ):
             with mock.patch.object(
-                hygiene, "mount_state", side_effect=lambda p, *_a: (p == target, None)
+                platform_fs,
+                "mount_state",
+                side_effect=lambda p, *_a: (p == target, None),
             ):
                 child_reasons = hygiene.hard_protection(child, target, set())
             self.assertNotIn("target-is-mount-point", child_reasons)
             self.assertNotIn("nested-mount-point", child_reasons)
 
             with mock.patch.object(
-                hygiene,
+                platform_fs,
                 "mount_state",
                 side_effect=lambda p, *_a: (p in {target, nested}, None),
             ):
@@ -2466,9 +2486,9 @@ class HygieneTests(unittest.TestCase):
     def test_linux_mountinfo_detects_same_device_bind_mount_target(self) -> None:
         target = Path("/srv/bound")
         with (
-            mock.patch.object(hygiene, "os_key", return_value="linux"),
+            mock.patch.object(platform_fs, "os_key", return_value="linux"),
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "linux_mount_points",
                 return_value=({target.absolute()}, None),
             ),
@@ -2483,7 +2503,9 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = plan_for("orphan.tmp")
             with (
-                mock.patch.object(hygiene, "mount_state", return_value=(True, None)),
+                mock.patch.object(
+                    platform_fs, "mount_state", return_value=(True, None)
+                ),
                 self.assertRaisesRegex(hygiene.HygieneError, "mount point"),
             ):
                 hygiene.preview(snapshot, plan)
@@ -2497,17 +2519,17 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("bound")
             mount_points = {bound.resolve()}
             with (
-                mock.patch.object(hygiene, "os_key", return_value="linux"),
+                mock.patch.object(platform_fs, "os_key", return_value="linux"),
                 mock.patch.object(
-                    hygiene,
+                    platform_fs,
                     "linux_mount_points",
                     return_value=(mount_points, None),
                 ),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn("nested-mount-point", result["candidates"][0]["blockers"])
@@ -2550,9 +2572,9 @@ class HygieneTests(unittest.TestCase):
             home = base / "home"
             (home / "Music" / "album").mkdir(parents=True)
             path = home / "Music" / "album" / "track.tmp"
-            with mock.patch.object(hygiene, "user_home", return_value=home):
+            with mock.patch.object(platform_fs, "user_home", return_value=home):
                 reasons = hygiene.hard_protection(
-                    path, base, hygiene.baseline_protected_names()
+                    path, base, policy_rules.baseline_protected_names()
                 )
             self.assertIn("baseline-protected-name", reasons)
 
@@ -2563,10 +2585,10 @@ class HygieneTests(unittest.TestCase):
             moved.mkdir(parents=True)
             recorded = frozenset({moved})
             with mock.patch.object(
-                hygiene, "known_shell_folder_paths", return_value=recorded
+                platform_fs, "known_shell_folder_paths", return_value=recorded
             ):
                 reasons = hygiene.hard_protection(
-                    moved / "draft.md", base, hygiene.baseline_protected_names()
+                    moved / "draft.md", base, policy_rules.baseline_protected_names()
                 )
             self.assertIn("baseline-protected-name", reasons)
 
@@ -2580,11 +2602,11 @@ class HygieneTests(unittest.TestCase):
                 linked_home.symlink_to(real_home, target_is_directory=True)
             except OSError:
                 self.skipTest("symlinks unavailable")
-            with mock.patch.object(hygiene, "user_home", return_value=linked_home):
+            with mock.patch.object(platform_fs, "user_home", return_value=linked_home):
                 reasons = hygiene.hard_protection(
                     real_home / "Music" / "track.tmp",
                     base,
-                    hygiene.baseline_protected_names(),
+                    policy_rules.baseline_protected_names(),
                 )
             self.assertIn("baseline-protected-name", reasons)
 
@@ -2614,7 +2636,7 @@ class HygieneTests(unittest.TestCase):
             base = Path(temporary)
             data_root = base / "plugin-data"
             data_root.mkdir()
-            with mock.patch.object(hygiene, "DATA_ROOT_OVERRIDE", str(data_root)):
+            with mock.patch.object(state_io, "DATA_ROOT_OVERRIDE", str(data_root)):
                 self.assertEqual(
                     (data_root / "run" / "snapshot.json").resolve(),
                     hygiene.state_output_path(data_root / "run" / "snapshot.json"),
@@ -2627,7 +2649,7 @@ class HygieneTests(unittest.TestCase):
             data_root = Path(temporary) / "plugin-data"
             data_root.mkdir()
             with (
-                mock.patch.object(hygiene, "DATA_ROOT_OVERRIDE", None),
+                mock.patch.object(state_io, "DATA_ROOT_OVERRIDE", None),
                 mock.patch.dict(
                     "os.environ", {"CLAUDE_PLUGIN_DATA": str(data_root)}, clear=False
                 ),
@@ -2660,24 +2682,24 @@ class HygieneTests(unittest.TestCase):
         is_target = same_target(target)
 
         patches = [
-            mock.patch.object(hygiene, "is_volume_root", side_effect=is_target),
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
+            mock.patch.object(platform_fs, "is_volume_root", side_effect=is_target),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=False),
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "mount_state",
                 side_effect=lambda path, *_args, **_kwargs: (is_target(path), None),
             ),
         ]
         if target is not None:
             patches += [
-                mock.patch.object(hygiene, "system_roots", return_value=[]),
+                mock.patch.object(platform_fs, "system_roots", return_value=[]),
                 self._windows_volume_owned_names_patch(),
             ]
         return patches
 
     def _windows_volume_owned_names_patch(self) -> object:
         return mock.patch.object(
-            hygiene,
+            root_children,
             "volume_root_os_owned_names",
             return_value={
                 name.casefold()
@@ -2723,15 +2745,15 @@ class HygieneTests(unittest.TestCase):
 
     def test_large_scan_reasons_flags_non_os_volume_root(self) -> None:
         with (
-            mock.patch.object(hygiene, "is_volume_root", return_value=True),
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=True),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=False),
         ):
             self.assertEqual(
                 ["non-os-volume-root"], hygiene.large_scan_reasons(Path("X:/"))
             )
         with (
-            mock.patch.object(hygiene, "is_volume_root", return_value=True),
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=True),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=True),
         ):
             self.assertEqual([], hygiene.large_scan_reasons(Path("X:/")))
 
@@ -2741,7 +2763,11 @@ class HygieneTests(unittest.TestCase):
             code, payload = self._scan_target(
                 target,
                 data_root,
-                [mock.patch.object(hygiene, "is_os_managed_target", return_value=True)],
+                [
+                    mock.patch.object(
+                        platform_fs, "is_os_managed_target", return_value=True
+                    )
+                ],
             )
             self.assertEqual(2, code)
             self.assertIn("OS-managed roots", payload["error"])
@@ -2759,15 +2785,15 @@ class HygieneTests(unittest.TestCase):
 
         return [
             mock.patch.object(
-                hygiene, "is_volume_root", side_effect=lambda path: is_target(path)
+                platform_fs, "is_volume_root", side_effect=lambda path: is_target(path)
             ),
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "is_os_managed_target",
                 side_effect=lambda path, *_args, **_kwargs: is_target(path),
             ),
-            mock.patch.object(hygiene, "mount_state", side_effect=mount_state),
-            mock.patch.object(hygiene, "system_roots", return_value=[]),
+            mock.patch.object(platform_fs, "mount_state", side_effect=mount_state),
+            mock.patch.object(platform_fs, "system_roots", return_value=[]),
             self._windows_volume_owned_names_patch(),
         ]
 
@@ -2940,10 +2966,12 @@ class HygieneTests(unittest.TestCase):
             (target / "other").mkdir()
             (target / "loose.tmp").write_text("x", encoding="utf-8")
             self.enterContext(
-                mock.patch.object(hygiene, "is_os_managed_target", return_value=False)
+                mock.patch.object(
+                    platform_fs, "is_os_managed_target", return_value=False
+                )
             )
             self.enterContext(
-                mock.patch.object(hygiene, "handle_state", return_value=("clear", None))
+                mock.patch.object(handles, "handle_state", return_value=("clear", None))
             )
             bounded = hygiene.scan_tree(
                 target.resolve(), hygiene.load_policy(None), max_depth=1
@@ -3028,18 +3056,20 @@ class HygieneTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "vc_redist.x64.exe"
             path.write_text("installer", encoding="utf-8")
-            self.assertIsNone(hygiene.root_child_skip_reason(path, exact_names=set()))
+            self.assertIsNone(
+                root_children.root_child_skip_reason(path, exact_names=set())
+            )
 
     def test_root_child_hidden_file_reports_hidden(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "secret.txt"
             path.write_text("x", encoding="utf-8")
             with self._root_child_lstat_with_attributes(
-                {"secret.txt": hygiene.FILE_ATTRIBUTE_HIDDEN}
+                {"secret.txt": constants.FILE_ATTRIBUTE_HIDDEN}
             ):
                 self.assertEqual(
                     "hidden",
-                    hygiene.root_child_skip_reason(path, exact_names=set()),
+                    root_children.root_child_skip_reason(path, exact_names=set()),
                 )
 
     def test_root_child_system_file_reports_system(self) -> None:
@@ -3047,11 +3077,11 @@ class HygieneTests(unittest.TestCase):
             path = Path(temporary) / "weird.sys"
             path.write_text("x", encoding="utf-8")
             with self._root_child_lstat_with_attributes(
-                {"weird.sys": hygiene.FILE_ATTRIBUTE_SYSTEM}
+                {"weird.sys": constants.FILE_ATTRIBUTE_SYSTEM}
             ):
                 self.assertEqual(
                     "system",
-                    hygiene.root_child_skip_reason(path, exact_names=set()),
+                    root_children.root_child_skip_reason(path, exact_names=set()),
                 )
 
     def test_root_child_symlinked_file_reports_reparse(self) -> None:
@@ -3065,7 +3095,7 @@ class HygieneTests(unittest.TestCase):
                 self.skipTest(f"symlink unavailable: {exc}")
             self.assertEqual(
                 "symlink-junction-or-reparse-point",
-                hygiene.root_child_skip_reason(link, exact_names=set()),
+                root_children.root_child_skip_reason(link, exact_names=set()),
             )
 
     def test_root_child_cloud_placeholder_file_is_withheld(self) -> None:
@@ -3077,7 +3107,7 @@ class HygieneTests(unittest.TestCase):
             ):
                 self.assertEqual(
                     "cloud-placeholder",
-                    hygiene.root_child_skip_reason(path, exact_names=set()),
+                    root_children.root_child_skip_reason(path, exact_names=set()),
                 )
 
     def test_root_child_disk_image_file_is_withheld(self) -> None:
@@ -3086,42 +3116,46 @@ class HygieneTests(unittest.TestCase):
             path.write_bytes(b"x")
             self.assertEqual(
                 "virtual-disk",
-                hygiene.root_child_skip_reason(path, exact_names=set()),
+                root_children.root_child_skip_reason(path, exact_names=set()),
             )
 
     def test_linux_swapfile_is_os_owned_by_name(self) -> None:
         self.assertTrue(
-            hygiene.volume_root_os_owned_file_name_matches("swapfile", "linux")
+            root_children.volume_root_os_owned_file_name_matches("swapfile", "linux")
         )
         self.assertTrue(
-            hygiene.volume_root_os_owned_file_name_matches("vmlinuz-6.1.0", "linux")
+            root_children.volume_root_os_owned_file_name_matches(
+                "vmlinuz-6.1.0", "linux"
+            )
         )
         self.assertTrue(
-            hygiene.volume_root_os_owned_file_name_matches("initrd.img-6.1.0", "linux")
+            root_children.volume_root_os_owned_file_name_matches(
+                "initrd.img-6.1.0", "linux"
+            )
         )
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "swapfile"
             path.write_text("x", encoding="utf-8")
-            with mock.patch.object(hygiene, "os_key", return_value="linux"):
+            with mock.patch.object(platform_fs, "os_key", return_value="linux"):
                 self.assertEqual(
                     "os-owned",
-                    hygiene.root_child_skip_reason(path, exact_names=set()),
+                    root_children.root_child_skip_reason(path, exact_names=set()),
                 )
 
     def test_linux_swap_img_is_os_owned_by_name(self) -> None:
         self.assertTrue(
-            hygiene.volume_root_os_owned_file_name_matches("swap.img", "linux")
+            root_children.volume_root_os_owned_file_name_matches("swap.img", "linux")
         )
         self.assertTrue(
-            hygiene.volume_root_os_owned_file_name_matches("Swap.IMG", "linux")
+            root_children.volume_root_os_owned_file_name_matches("Swap.IMG", "linux")
         )
         with tempfile.TemporaryDirectory() as temporary:
             path = Path(temporary) / "swap.img"
             path.write_text("x", encoding="utf-8")
-            with mock.patch.object(hygiene, "os_key", return_value="linux"):
+            with mock.patch.object(platform_fs, "os_key", return_value="linux"):
                 self.assertEqual(
                     "os-owned",
-                    hygiene.root_child_skip_reason(path, exact_names=set()),
+                    root_children.root_child_skip_reason(path, exact_names=set()),
                 )
 
     def test_root_child_selected_file_appears_in_entries_and_rollup(self) -> None:
@@ -3165,7 +3199,7 @@ class HygieneTests(unittest.TestCase):
             os.mkfifo(path)
             self.assertEqual(
                 "not-regular-file-or-directory",
-                hygiene.root_child_skip_reason(path, exact_names=set()),
+                root_children.root_child_skip_reason(path, exact_names=set()),
             )
 
     def test_root_child_hidden_selection_reports_hidden_not_not_a_directory(
@@ -3178,7 +3212,7 @@ class HygieneTests(unittest.TestCase):
             patches = [
                 *self._os_managed_volume_root_patches(target),
                 self._root_child_lstat_with_attributes(
-                    {"secret.txt": hygiene.FILE_ATTRIBUTE_HIDDEN}
+                    {"secret.txt": constants.FILE_ATTRIBUTE_HIDDEN}
                 ),
             ]
             code, payload = self._scan_target(
@@ -3201,11 +3235,11 @@ class HygieneTests(unittest.TestCase):
         is_target = same_target(target)
 
         self.enterContext(
-            mock.patch.object(hygiene, "is_volume_root", side_effect=is_target)
+            mock.patch.object(platform_fs, "is_volume_root", side_effect=is_target)
         )
         self.enterContext(
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "is_os_managed_target",
                 side_effect=lambda path, *_args, **_kwargs: is_target(path),
             )
@@ -3233,7 +3267,7 @@ class HygieneTests(unittest.TestCase):
     def test_preview_of_selected_root_file_is_unsupported_on_windows(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
             snapshot, plan = self._selected_root_file_case(Path(temporary) / "os-root")
-            with mock.patch.object(hygiene, "os_key", return_value="windows"):
+            with mock.patch.object(platform_fs, "os_key", return_value="windows"):
                 result = hygiene.preview(snapshot, plan)
             self.assertEqual("blocked", result["status"])
             self.assertIn(
@@ -3272,21 +3306,21 @@ class HygieneTests(unittest.TestCase):
             is_target = same_target(target)
 
             with (
-                mock.patch.object(hygiene, "is_volume_root", side_effect=is_target),
+                mock.patch.object(platform_fs, "is_volume_root", side_effect=is_target),
                 mock.patch.object(
-                    hygiene,
+                    platform_fs,
                     "is_os_managed_target",
                     side_effect=lambda path, *_args, **_kwargs: is_target(path),
                 ),
                 mock.patch.object(
-                    hygiene,
+                    platform_fs,
                     "mount_state",
                     side_effect=lambda path, *_a, **_k: (is_target(path), None),
                 ),
-                mock.patch.object(hygiene, "system_roots", return_value=[]),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(platform_fs, "system_roots", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
                 mock.patch.object(
-                    hygiene,
+                    handles,
                     "handle_state",
                     return_value=("open", "lsof-reported-open-file"),
                 ),
@@ -3368,8 +3402,8 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(0, code)
             self.assertEqual("scan-complete", payload["status"])
             self.assertNotIn("children_rollup", payload)
-            self.assertEqual(hygiene.QUIET_ROOT_CHILDREN_SCAN_NOTE, payload["note"])
-            self.assertNotEqual(hygiene.QUIET_SCAN_NOTE, payload["note"])
+            self.assertEqual(constants.QUIET_ROOT_CHILDREN_SCAN_NOTE, payload["note"])
+            self.assertNotEqual(constants.QUIET_SCAN_NOTE, payload["note"])
             self.assertIn("never walked", payload["note"])
             self.assertIn("root_children_skipped", payload["note"])
             self.assertIn("empty_directory_count", payload)
@@ -3486,7 +3520,7 @@ class HygieneTests(unittest.TestCase):
             self.assertTrue((data_root / "snapshot.json").exists())
 
     def test_linux_volume_root_os_owned_includes_conventional_roots(self) -> None:
-        owned = hygiene.volume_root_os_owned_names("linux")
+        owned = root_children.volume_root_os_owned_names("linux")
         for name in (
             "bin",
             "boot",
@@ -3512,13 +3546,17 @@ class HygieneTests(unittest.TestCase):
             (target / "srv").mkdir()
             (target / "root").mkdir()
             patches = [
-                mock.patch.object(hygiene, "is_volume_root", return_value=True),
-                mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
-                mock.patch.object(hygiene, "os_key", return_value="linux"),
-                mock.patch.object(hygiene, "mount_state", return_value=(False, None)),
-                mock.patch.object(hygiene, "system_roots", return_value=[]),
+                mock.patch.object(platform_fs, "is_volume_root", return_value=True),
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "is_os_managed_target", return_value=True
+                ),
+                mock.patch.object(platform_fs, "os_key", return_value="linux"),
+                mock.patch.object(
+                    platform_fs, "mount_state", return_value=(False, None)
+                ),
+                mock.patch.object(platform_fs, "system_roots", return_value=[]),
+                mock.patch.object(
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
             ]
             code, payload = self._scan_target(
@@ -3563,12 +3601,14 @@ class HygieneTests(unittest.TestCase):
                 target,
                 data_root,
                 [
-                    mock.patch.object(hygiene, "is_volume_root", return_value=False),
                     mock.patch.object(
-                        hygiene, "is_os_managed_target", return_value=True
+                        platform_fs, "is_volume_root", return_value=False
                     ),
                     mock.patch.object(
-                        hygiene, "mount_state", return_value=(False, None)
+                        platform_fs, "is_os_managed_target", return_value=True
+                    ),
+                    mock.patch.object(
+                        platform_fs, "mount_state", return_value=(False, None)
                     ),
                 ],
                 extra_args=["--root-children"],
@@ -3662,9 +3702,9 @@ class HygieneTests(unittest.TestCase):
 
     def _home_patches(self) -> list[Any]:
         return [
-            mock.patch.object(hygiene, "is_volume_root", return_value=False),
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
-            mock.patch.object(hygiene, "mount_state", return_value=(False, None)),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=False),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=False),
+            mock.patch.object(platform_fs, "mount_state", return_value=(False, None)),
         ]
 
     def test_root_children_on_home_plans_a_loose_file_and_a_folder_together(
@@ -3703,7 +3743,7 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual("file", by_path["loose.tmp"]["kind"])
             self.assertEqual(9, by_path["loose.tmp"]["logical_size"])
             plan = plan_for("loose.tmp", "scratch/orphan.tmp")
-            with mock.patch.object(hygiene, "execution_blockers", return_value=[]):
+            with mock.patch.object(handles, "execution_blockers", return_value=[]):
                 ready = hygiene.preview(snapshot, plan)
                 self.assertEqual("ready-for-explicit-approval", ready["status"])
                 (target / "loose.tmp").unlink()
@@ -3781,7 +3821,7 @@ class HygieneTests(unittest.TestCase):
                 root.resolve(), policy, root_children=["scratch"]
             )
             inventoried["root_children_skipped"] = []
-            with mock.patch.object(hygiene, "execution_blockers", return_value=[]):
+            with mock.patch.object(handles, "execution_blockers", return_value=[]):
                 result = hygiene.preview(
                     inventoried,
                     plan_for("scratch/deep/orphan.tmp"),
@@ -3822,19 +3862,19 @@ class HygieneTests(unittest.TestCase):
             is_target = same_target(target)
 
             with (
-                mock.patch.object(hygiene, "is_volume_root", side_effect=is_target),
+                mock.patch.object(platform_fs, "is_volume_root", side_effect=is_target),
                 mock.patch.object(
-                    hygiene,
+                    platform_fs,
                     "is_os_managed_target",
                     side_effect=lambda path, *_args, **_kwargs: is_target(path),
                 ),
                 mock.patch.object(
-                    hygiene,
+                    platform_fs,
                     "mount_state",
                     side_effect=lambda path, *_a, **_k: (is_target(path), None),
                 ),
-                mock.patch.object(hygiene, "system_roots", return_value=[]),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(platform_fs, "system_roots", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertEqual("ready-for-explicit-approval", result["status"])
@@ -3852,11 +3892,13 @@ class HygieneTests(unittest.TestCase):
                 data_root,
                 [
                     mock.patch.object(
-                        hygiene, "is_os_managed_target", return_value=False
+                        platform_fs, "is_os_managed_target", return_value=False
                     ),
-                    mock.patch.object(hygiene, "is_volume_root", return_value=False),
                     mock.patch.object(
-                        hygiene, "mount_state", return_value=(True, None)
+                        platform_fs, "is_volume_root", return_value=False
+                    ),
+                    mock.patch.object(
+                        platform_fs, "mount_state", return_value=(True, None)
                     ),
                 ],
             )
@@ -3868,11 +3910,11 @@ class HygieneTests(unittest.TestCase):
     def _mount_point_target_patches(self, mounts: set[Path]) -> list[object]:
         resolved = {path.resolve() for path in mounts}
         return [
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
-            mock.patch.object(hygiene, "is_volume_root", return_value=False),
-            mock.patch.object(hygiene, "system_roots", return_value=[]),
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=False),
+            mock.patch.object(platform_fs, "is_volume_root", return_value=False),
+            mock.patch.object(platform_fs, "system_roots", return_value=[]),
             mock.patch.object(
-                hygiene,
+                platform_fs,
                 "mount_state",
                 side_effect=lambda path, *_args: (
                     Path(path).resolve() in resolved,
@@ -3930,9 +3972,9 @@ class HygieneTests(unittest.TestCase):
                 for path in [root, *root.rglob("*")]
             }
             cache: dict = {}
-            real = hygiene._node_protection
+            real = protection.node_protection
             with mock.patch.object(
-                hygiene, "_node_protection", side_effect=real
+                protection, "node_protection", side_effect=real
             ) as counted:
                 cached = {
                     path: hygiene.hard_protection(path, root, names, node_cache=cache)
@@ -4004,7 +4046,9 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = plan_for("orphan.tmp")
             with (
-                mock.patch.object(hygiene, "is_os_managed_target", return_value=True),
+                mock.patch.object(
+                    platform_fs, "is_os_managed_target", return_value=True
+                ),
                 self.assertRaisesRegex(hygiene.HygieneError, "OS-managed root"),
             ):
                 hygiene.preview(snapshot, plan)
@@ -4017,9 +4061,13 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = plan_for("orphan.tmp")
             with (
-                mock.patch.object(hygiene, "is_volume_root", return_value=True),
-                mock.patch.object(hygiene, "is_os_managed_target", return_value=False),
-                mock.patch.object(hygiene, "mount_state", return_value=(True, None)),
+                mock.patch.object(platform_fs, "is_volume_root", return_value=True),
+                mock.patch.object(
+                    platform_fs, "is_os_managed_target", return_value=False
+                ),
+                mock.patch.object(
+                    platform_fs, "mount_state", return_value=(True, None)
+                ),
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertEqual("high", result["tier"])
@@ -4041,7 +4089,7 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = plan_for("tracked.tmp")
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertEqual("blocked", result["status"])
@@ -4065,7 +4113,7 @@ class HygieneTests(unittest.TestCase):
                 entry["protected_reasons"] = []
             plan = plan_for("tracked.tmp")
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn("vcs-tracked-content", result["candidates"][0]["blockers"])
@@ -4105,9 +4153,9 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("Documents")
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn(
@@ -4125,9 +4173,9 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("OneDrive - Contoso")
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn(
@@ -4151,10 +4199,10 @@ class HygieneTests(unittest.TestCase):
                 plan = plan_for(path)
                 with (
                     mock.patch.object(
-                        hygiene, "handle_state", return_value=("clear", None)
+                        handles, "handle_state", return_value=("clear", None)
                     ),
-                    mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                    mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                    mock.patch.object(handles, "execution_blockers", return_value=[]),
+                    mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 ):
                     result = hygiene.preview(snapshot, plan)
                     report = hygiene.apply_plan(snapshot, plan)
@@ -4177,9 +4225,9 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertEqual([], result["candidates"][0]["blockers"])
@@ -4195,7 +4243,7 @@ class HygieneTests(unittest.TestCase):
             item.write_text("after and changed", encoding="utf-8")
             plan = plan_for("orphan.tmp")
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn("changed-since-scan", result["candidates"][0]["blockers"])
@@ -4213,7 +4261,7 @@ class HygieneTests(unittest.TestCase):
             altered = json.loads(json.dumps(plan))
             altered["candidates"][0]["reason"] = "different evidence"
             self.assertNotEqual(
-                result["approval_token"], hygiene.approval_token(snapshot, altered)
+                result["approval_token"], state_io.approval_token(snapshot, altered)
             )
 
     def test_apply_without_execute_preserves_target(self) -> None:
@@ -4229,13 +4277,13 @@ class HygieneTests(unittest.TestCase):
             plan_path = base / "plan.json"
             snapshot_path.write_text(json.dumps(snapshot), encoding="utf-8")
             plan_path.write_text(json.dumps(plan), encoding="utf-8")
-            token = hygiene.approval_token(snapshot, plan)
+            token = state_io.approval_token(snapshot, plan)
             output = io.StringIO()
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 redirect_stdout(output),
             ):
                 code = hygiene.main(
@@ -4271,7 +4319,7 @@ class HygieneTests(unittest.TestCase):
             output = io.StringIO()
             with (
                 mock.patch.object(
-                    hygiene,
+                    plan_preview,
                     "preview",
                     return_value={
                         "status": "ready-for-explicit-approval",
@@ -4314,22 +4362,22 @@ class HygieneTests(unittest.TestCase):
             root_info = root.lstat()
             with (
                 mock.patch.object(
-                    hygiene,
+                    vcs_probes,
                     "tracked_blocker",
                     side_effect=["vcs-tracked-content"],
                 ),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
                 mock.patch.object(
-                    hygiene,
+                    plan_preview,
                     "preview",
                     return_value={
                         "status": "ready-for-explicit-approval",
                         "candidates": [],
                     },
                 ),
-                mock.patch.object(hygiene, "hard_protection", return_value=[]),
+                mock.patch.object(protection, "hard_protection", return_value=[]),
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(hygiene.os, "open", return_value=100),
                 mock.patch.object(hygiene.os, "fstat", return_value=root_info),
@@ -4337,7 +4385,7 @@ class HygieneTests(unittest.TestCase):
                 mock.patch.object(hygiene.os, "O_DIRECTORY", 0x10000, create=True),
                 mock.patch.object(hygiene.os, "O_NOFOLLOW", 0x20000, create=True),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(hygiene, "anchored_remove") as remove,
             ):
@@ -4371,7 +4419,7 @@ class HygieneTests(unittest.TestCase):
                     raise outcome
                 return outcome
 
-            def handles(
+            def probe_handles(
                 path: Path, open_paths: set[Path] | None = None
             ) -> tuple[str, str | None]:
                 del open_paths
@@ -4381,10 +4429,10 @@ class HygieneTests(unittest.TestCase):
                 return outcome
 
             with (
-                mock.patch.object(hygiene, "tracked_blocker", side_effect=tracked),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", side_effect=tracked),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
                 mock.patch.object(
-                    hygiene,
+                    plan_preview,
                     "preview",
                     return_value={
                         "status": "ready-for-explicit-approval",
@@ -4392,17 +4440,17 @@ class HygieneTests(unittest.TestCase):
                     },
                 ),
                 mock.patch.object(
-                    hygiene, "hard_protection", side_effect=lambda *_a, **_k: []
+                    protection, "hard_protection", side_effect=lambda *_a, **_k: []
                 ),
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(hygiene.os, "open", return_value=100),
                 mock.patch.object(hygiene.os, "fstat", return_value=root_info),
                 mock.patch.object(hygiene.os, "close"),
                 mock.patch.object(hygiene.os, "O_DIRECTORY", 0x10000, create=True),
                 mock.patch.object(hygiene.os, "O_NOFOLLOW", 0x20000, create=True),
-                mock.patch.object(hygiene, "handle_state", side_effect=handles),
+                mock.patch.object(handles, "handle_state", side_effect=probe_handles),
                 mock.patch.object(hygiene, "anchored_remove") as remove,
             ):
                 report = hygiene.apply_plan(snapshot, plan)
@@ -4448,7 +4496,7 @@ class HygieneTests(unittest.TestCase):
             plan = plan_for("orphan.tmp")
             with (
                 mock.patch.object(
-                    hygiene,
+                    handles,
                     "execution_blockers",
                     return_value=["execution-platform-unsupported"],
                 ),
@@ -4505,14 +4553,14 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = plan_for("candidate")
             with (
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "hard_protection", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
+                mock.patch.object(protection, "hard_protection", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
             ):
                 report = hygiene.apply_plan(snapshot, plan)
@@ -4538,14 +4586,14 @@ class HygieneTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             plan = plan_for("orphan-empty")
             with (
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "hard_protection", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
+                mock.patch.object(protection, "hard_protection", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
             ):
                 report = hygiene.apply_plan(snapshot, plan)
@@ -4575,7 +4623,7 @@ class HygieneTests(unittest.TestCase):
             self.assertEqual(["deep"], snapshot["truncated_paths"])
             plan = plan_for("deep")
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn(
@@ -4637,7 +4685,7 @@ class HygieneTests(unittest.TestCase):
             root.mkdir(parents=True)
             (root / ".git").mkdir()
             with mock.patch.object(
-                hygiene, "hard_protection", side_effect=lambda *_a, **_k: []
+                protection, "hard_protection", side_effect=lambda *_a, **_k: []
             ):
                 snapshot = hygiene.scan_tree(
                     root.resolve(), hygiene.load_policy(None), max_depth=1
@@ -4662,7 +4710,7 @@ class HygieneTests(unittest.TestCase):
             )
             plan = plan_for("empty")
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.preview(snapshot, plan)
             blockers = result["candidates"][0]["blockers"]
@@ -4681,7 +4729,7 @@ class HygieneTests(unittest.TestCase):
             (root / "empty" / "arrived.txt").write_text("late", encoding="utf-8")
             plan = plan_for("empty")
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.preview(snapshot, plan)
             self.assertIn("changed-since-scan", result["candidates"][0]["blockers"])
@@ -4828,19 +4876,19 @@ class HygieneTests(unittest.TestCase):
             target = root.resolve()
             policy = hygiene.load_policy(None)
             with mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(set(), None)
+                platform_fs, "linux_mount_points", return_value=(set(), None)
             ):
                 ordinary = hygiene.scan_tree(target, policy)
-                for name in (
-                    "matching_hints",
-                    "annotate_tracked",
-                    "children_rollup",
-                    "reclaimable_local_bytes",
-                    "empty_directory_paths",
-                    "empty_file_count",
+                for owner, name in (
+                    (scanner, "_matching_validated_hints"),
+                    (vcs_probes, "annotate_tracked"),
+                    (scanner, "children_rollup"),
+                    (scanner, "reclaimable_local_bytes"),
+                    (scanner, "empty_directory_paths"),
+                    (scanner, "empty_file_count"),
                 ):
                     self.enterContext(
-                        mock.patch.object(hygiene, name, side_effect=AssertionError)
+                        mock.patch.object(owner, name, side_effect=AssertionError)
                     )
                 sizes = hygiene.scan_tree(target, policy, sizes_only=True)
             self.assertNotEqual([], ordinary["entries"])
@@ -4901,7 +4949,7 @@ class HygieneTests(unittest.TestCase):
             target = root.resolve()
             policy = hygiene.load_policy(None)
             with mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(set(), None)
+                platform_fs, "linux_mount_points", return_value=(set(), None)
             ):
                 ordinary = hygiene.scan_tree(target, policy, max_depth=1)
                 cut = hygiene.scan_tree(target, policy, max_depth=1, sizes_only=True)
@@ -4931,7 +4979,7 @@ class HygieneTests(unittest.TestCase):
 
             with (
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(hygiene.os, "scandir", scandir),
             ):
@@ -4960,7 +5008,7 @@ class HygieneTests(unittest.TestCase):
 
             with (
                 mock.patch.object(
-                    hygiene, "linux_mount_points", return_value=(set(), None)
+                    platform_fs, "linux_mount_points", return_value=(set(), None)
                 ),
                 mock.patch.object(hygiene.os, "scandir", scandir),
             ):
@@ -4975,7 +5023,9 @@ class HygieneTests(unittest.TestCase):
             root.mkdir()
             (root / "file.txt").write_text("x", encoding="utf-8")
             with mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(set(), "mountinfo failed")
+                platform_fs,
+                "linux_mount_points",
+                return_value=(set(), "mountinfo failed"),
             ):
                 snapshot = hygiene.scan_tree(
                     root.resolve(), hygiene.load_policy(None), sizes_only=True
@@ -4987,7 +5037,7 @@ class HygieneTests(unittest.TestCase):
             root, data_root = self._scan_dirs(temporary, "target")
             (root / "file.txt").write_text("x", encoding="utf-8")
             with mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(set(), None)
+                platform_fs, "linux_mount_points", return_value=(set(), None)
             ):
                 code, payload = run_scan(
                     root, data_root / "snapshot.json", data_root, "--sizes-only"
@@ -5096,7 +5146,7 @@ class HygieneTests(unittest.TestCase):
         home = Path("/Users") / "alice"
         self.assertNotEqual(os.fspath(target), os.fspath(home))
         with (
-            mock.patch.object(hygiene, "user_home", return_value=home),
+            mock.patch.object(platform_fs, "user_home", return_value=home),
             mock.patch("os.path.samefile", return_value=True) as samefile,
         ):
             reasons = hygiene.large_scan_reasons(target)
@@ -5106,7 +5156,7 @@ class HygieneTests(unittest.TestCase):
     def test_home_match_treats_unstattable_home_as_no_match(self) -> None:
         with (
             mock.patch.object(
-                hygiene, "user_home", return_value=Path("/home") / "missing"
+                platform_fs, "user_home", return_value=Path("/home") / "missing"
             ),
             mock.patch("os.path.samefile", side_effect=FileNotFoundError),
         ):
@@ -5152,7 +5202,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         self.link(self.stale / "alias.txt", "data/real.txt")
         self.link(self.stale / "data-link", self.stale / "data", directory=True)
         self.enterContext(
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None))
+            mock.patch.object(handles, "handle_state", return_value=("clear", None))
         )
         snapshot, plan, result = self.preview()
         self.assertEqual("ready-for-explicit-approval", result["status"], result)
@@ -5219,8 +5269,8 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
         Path(alias).unlink()
         self.link(alias, self.base)
         with (
-            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(handles, "execution_blockers", return_value=[]),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
         ):
             report = hygiene.apply_plan(snapshot, plan, ready)
         self.assertTrue(alias.exists() or alias.is_symlink())
@@ -5230,7 +5280,7 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
     def test_windows_host_keeps_blocking_inner_links(self) -> None:
         alias = self.stale / "alias.txt"
         self.link(alias, "data/real.txt")
-        with mock.patch.object(hygiene, "os_key", return_value="windows"):
+        with mock.patch.object(platform_fs, "os_key", return_value="windows"):
             self.assertFalse(hygiene.is_unlinkable_inner_link(alias, self.stale))
             reasons = hygiene.hard_protection(
                 alias, self.target, set(), set(), candidate=self.stale
@@ -5246,10 +5296,10 @@ class InnerSymlinkCandidateTests(unittest.TestCase):
 
         def reparse_lstat(path: Path) -> StatWithAttributes:
             return StatWithAttributes(
-                os.lstat(path), hygiene.FILE_ATTRIBUTE_REPARSE_POINT
+                os.lstat(path), constants.FILE_ATTRIBUTE_REPARSE_POINT
             )
 
-        with mock.patch.object(hygiene, "os_key", return_value="linux"):
+        with mock.patch.object(platform_fs, "os_key", return_value="linux"):
             with mock.patch.object(
                 Path, "lstat", autospec=True, side_effect=plain_lstat
             ):
@@ -5392,7 +5442,7 @@ class ChildrenRollupTests(unittest.TestCase):
             root.mkdir(parents=True)
             (root / ".git").mkdir()
             with mock.patch.object(
-                hygiene, "hard_protection", side_effect=lambda *_a, **_k: []
+                protection, "hard_protection", side_effect=lambda *_a, **_k: []
             ):
                 snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             rollup = self.rollup_by_name(snapshot)
@@ -5643,7 +5693,7 @@ class ScanOutputVerbosityTests(unittest.TestCase):
         )
         rows = cast("list[dict[str, object]]", default["children_rollup"])
         self.assertEqual(5, len(rows))
-        self.assertNotEqual(hygiene.QUIET_SCAN_NOTE, default["note"])
+        self.assertNotEqual(constants.QUIET_SCAN_NOTE, default["note"])
         self.assertIn("children_rollup carries one row", str(default["note"]))
 
     def test_quiet_drops_the_rollup_and_keeps_every_decision_field(self) -> None:
@@ -5657,7 +5707,7 @@ class ScanOutputVerbosityTests(unittest.TestCase):
             len(cast("list[object]", default["truncated_paths"])),
             quiet["truncated_paths"],
         )
-        self.assertEqual(hygiene.QUIET_SCAN_NOTE, quiet["note"])
+        self.assertEqual(constants.QUIET_SCAN_NOTE, quiet["note"])
         self.assertIn("snapshot", quiet)
 
     def test_quiet_reports_truncated_paths_as_a_count(self) -> None:
@@ -6105,15 +6155,19 @@ class StandingPolicyTests(unittest.TestCase):
         def explode(_project_dir):
             raise AssertionError("validation must not touch standing policy")
 
-        with mock.patch.object(hygiene, "standing_policy_paths", side_effect=explode):
-            names = hygiene.baseline_protected_names()
+        with mock.patch.object(
+            policy_rules, "standing_policy_paths", side_effect=explode
+        ):
+            names = policy_rules.baseline_protected_names()
         self.assertIn("NTUSER.DAT", names)
 
     def test_baseline_ships_agent_leak_signatures(self) -> None:
-        with mock.patch.object(hygiene, "standing_policy_paths", return_value=[]):
+        with mock.patch.object(policy_rules, "standing_policy_paths", return_value=[]):
             policy = hygiene.load_policy(None)
         matched = {
-            name: [hint["id"] for hint in hygiene.matching_hints(name, name, policy)]
+            name: [
+                hint["id"] for hint in policy_rules.matching_hints(name, name, policy)
+            ]
             for name in (
                 ".claude.json.tmp.25020.a926d229fa70",
                 "temp_git_clone_1234",
@@ -6126,13 +6180,13 @@ class StandingPolicyTests(unittest.TestCase):
         self.assertIn("agent-temp-git-scratch", matched["temp_git_clone_1234"])
 
     def test_baseline_ships_no_hint_for_managed_state(self) -> None:
-        with mock.patch.object(hygiene, "standing_policy_paths", return_value=[]):
+        with mock.patch.object(policy_rules, "standing_policy_paths", return_value=[]):
             policy = hygiene.load_policy(None)
         ids = {hint["id"] for hint in policy["hints"]}
         self.assertNotIn("pulumi-writability-probe", ids)
         self.assertEqual(
             [],
-            hygiene.matching_hints(
+            policy_rules.matching_hints(
                 ".pulumi-write-test-42", ".pulumi-write-test-42", policy
             ),
         )
@@ -6152,8 +6206,8 @@ class StdlibShadowingTests(unittest.TestCase):
 
     def scan(self, target: Path, home: Path, max_depth: int | None = None):
         with (
-            mock.patch.object(hygiene, "standing_policy_paths", return_value=[]),
-            mock.patch.object(hygiene, "user_home", return_value=home),
+            mock.patch.object(policy_rules, "standing_policy_paths", return_value=[]),
+            mock.patch.object(platform_fs, "user_home", return_value=home),
         ):
             policy = hygiene.load_policy(None)
             snapshot = hygiene.scan_tree(target, policy, max_depth)
@@ -6214,7 +6268,7 @@ class StdlibShadowingTests(unittest.TestCase):
                 {"path": "__pycache__", "kind": "directory"},
             ]
             with (
-                mock.patch.object(hygiene, "user_home", return_value=home),
+                mock.patch.object(platform_fs, "user_home", return_value=home),
                 mock.patch.object(hygiene.sys, "platform", "win32"),
             ):
                 findings = hygiene.annotate_stdlib_shadowing(entries, home)
@@ -6474,7 +6528,7 @@ class StorageSenseTempThresholdTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             temp_root = self.temp_fixture(Path(temporary))
             with mock.patch.object(
-                hygiene, "is_cloud_placeholder_stat", return_value=True
+                platform_fs, "is_cloud_placeholder_stat", return_value=True
             ):
                 zone = hygiene.measure_temp_zone(temp_root)
         self.assertEqual(0, zone["logical_bytes"])
@@ -6534,8 +6588,8 @@ class WindowsHandleProbeNativeTests(unittest.TestCase):
             path = Path(temporary) / "held.tmp"
             path.write_bytes(b"held")
             with Path(path).open("rb"):
-                self.assertEqual("open", hygiene.windows_handle_state(path)[0])
-            self.assertEqual("clear", hygiene.windows_handle_state(path)[0])
+                self.assertEqual("open", handles.windows_handle_state(path)[0])
+            self.assertEqual("clear", handles.windows_handle_state(path)[0])
 
 
 class LeastObservableEnginePathTests(unittest.TestCase):
@@ -6558,8 +6612,8 @@ class LeastObservableEnginePathTests(unittest.TestCase):
         self, probe: Path, create_result: int, error_code: int = 0
     ):
         fake, dll = self.fake_windows_ctypes(create_result, error_code)
-        with mock.patch.object(hygiene, "ctypes", fake):
-            return hygiene.windows_handle_state(probe), dll
+        with mock.patch.object(handles, "ctypes", fake):
+            return handles.windows_handle_state(probe), dll
 
     def test_windows_handle_sharing_violation_codes_map_to_open(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -6617,9 +6671,9 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             _, directory_dll = self.windows_handle_probe(directory, 42)
             _, file_dll = self.windows_handle_probe(probe, 42)
         for dll in (directory_dll, file_dll):
-            self.assertEqual(hygiene.DELETE, dll.CreateFileW.call_args.args[1])
+            self.assertEqual(constants.DELETE, dll.CreateFileW.call_args.args[1])
             self.assertEqual(0, dll.CreateFileW.call_args.args[2])
-        self.assertEqual(0x00010000, hygiene.DELETE)
+        self.assertEqual(0x00010000, constants.DELETE)
 
     @staticmethod
     def lsof_result(returncode: int, stdout: str = "", stderr: str = ""):
@@ -6627,7 +6681,9 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             returncode=returncode, stdout=stdout, stderr=stderr
         )
 
-    def posix_handle_probe(self, path: Path, result=None, side_effect=None):
+    def posix_handle_probe(
+        self, path: Path, result: Any = None, side_effect: Any = None
+    ) -> tuple[tuple[str, str | None], dict[str, list[str]]]:
         captured: dict[str, list[str]] = {}
 
         def fake_run(command, **_kwargs):
@@ -6640,13 +6696,13 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             mock.patch.object(hygiene.shutil, "which", return_value="/usr/bin/lsof"),
             mock.patch.object(hygiene.subprocess, "run", side_effect=fake_run),
         ):
-            return hygiene.posix_handle_state(path), captured
+            return handles.posix_handle_state(path), captured
 
     def test_posix_handle_without_lsof_fails_closed(self) -> None:
         with mock.patch.object(hygiene.shutil, "which", return_value=None):
             self.assertEqual(
                 ("unverified", "lsof-not-found"),
-                hygiene.posix_handle_state(Path("/anywhere")),
+                handles.posix_handle_state(Path("/anywhere")),
             )
 
     def test_posix_handle_open_file_reported_by_lsof(self) -> None:
@@ -6675,7 +6731,7 @@ class LeastObservableEnginePathTests(unittest.TestCase):
                     return_value=self.lsof_result(1, stdout=f"p2388915\nn{held}\n"),
                 ),
             ):
-                state = hygiene.posix_handle_state(directory, reported)
+                state = handles.posix_handle_state(directory, reported)
         self.assertEqual(("open", "lsof-reported-open-file"), state)
         self.assertEqual({held}, reported)
 
@@ -6784,28 +6840,12 @@ class LeastObservableEnginePathTests(unittest.TestCase):
             state,
         )
 
-    def test_mountinfo_decoder_decodes_octal_escapes(self) -> None:
-        self.assertEqual(
-            "/mnt/data disk", hygiene._decode_mountinfo_path("/mnt/data\\040disk")
-        )
-        self.assertEqual("/mnt/a\tb", hygiene._decode_mountinfo_path("/mnt/a\\011b"))
-        self.assertEqual(
-            "/mnt/back\\slash", hygiene._decode_mountinfo_path("/mnt/back\\134slash")
-        )
-        self.assertEqual(
-            "/mnt/two  spaces",
-            hygiene._decode_mountinfo_path("/mnt/two\\040\\040spaces"),
-        )
-
-    def test_mountinfo_decoder_leaves_non_octal_sequences_verbatim(self) -> None:
-        self.assertEqual("/plain/path", hygiene._decode_mountinfo_path("/plain/path"))
-        self.assertEqual("/mnt/x\\81a", hygiene._decode_mountinfo_path("/mnt/x\\81a"))
-        self.assertEqual("/mnt/x\\04", hygiene._decode_mountinfo_path("/mnt/x\\04"))
-
 
 class TargetRootIdentityTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
+        patcher = mock.patch.object(
+            policy_rules, "standing_policy_paths", return_value=[]
+        )
         self.addCleanup(patcher.stop)
         patcher.start()
 
@@ -6844,21 +6884,21 @@ class TargetRootIdentityTests(unittest.TestCase):
     @staticmethod
     def enter_apply_patches(stack: ExitStack, root_stat) -> None:
         patches = (
-            mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+            mock.patch.object(handles, "execution_blockers", return_value=[]),
             mock.patch.object(
-                hygiene,
+                plan_preview,
                 "preview",
                 return_value={
                     "status": "ready-for-explicit-approval",
                     "candidates": [],
                 },
             ),
-            mock.patch.object(hygiene, "hard_protection", return_value=[]),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(protection, "hard_protection", return_value=[]),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(set(), None)
+                platform_fs, "linux_mount_points", return_value=(set(), None)
             ),
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
             mock.patch.object(hygiene.os, "open", return_value=100),
             mock.patch.object(hygiene.os, "fstat", return_value=root_stat),
             mock.patch.object(hygiene.os, "close"),
@@ -6911,7 +6951,9 @@ class PreviewPlatformBlockerExitTests(unittest.TestCase):
     NAMES = ("junk0.tmp", "junk1.tmp")
 
     def setUp(self) -> None:
-        patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
+        patcher = mock.patch.object(
+            policy_rules, "standing_policy_paths", return_value=[]
+        )
         self.addCleanup(patcher.stop)
         patcher.start()
         temporary = tempfile.TemporaryDirectory()
@@ -6929,9 +6971,9 @@ class PreviewPlatformBlockerExitTests(unittest.TestCase):
     def preview_cli(self, platform: list[str]) -> tuple[int, dict[str, Any]]:
         output = io.StringIO()
         with (
-            mock.patch.object(hygiene, "execution_blockers", return_value=platform),
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(handles, "execution_blockers", return_value=platform),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             redirect_stdout(output),
         ):
             status = hygiene.main(
@@ -6952,25 +6994,25 @@ class PreviewPlatformBlockerExitTests(unittest.TestCase):
         return {item["path"]: item["blockers"] for item in payload["candidates"]}
 
     def test_platform_only_blocker_exits_zero_and_names_the_manual_lane(self) -> None:
-        status, payload = self.preview_cli([hygiene.PLATFORM_BLOCKER])
+        status, payload = self.preview_cli([constants.PLATFORM_BLOCKER])
         self.assertEqual(0, status)
         self.assertEqual("blocked", payload["status"])
         self.assertEqual("manual-handoff-lane", payload["outcome"])
         self.assertIsNone(payload["approval_token"])
         self.assertEqual(
-            {name: [hygiene.PLATFORM_BLOCKER] for name in self.NAMES},
+            {name: [constants.PLATFORM_BLOCKER] for name in self.NAMES},
             self.blockers(payload),
         )
 
     def test_a_path_blocker_beside_the_platform_blocker_still_exits_three(self) -> None:
         (self.root / self.NAMES[0]).write_text("changed after scan", encoding="utf-8")
-        status, payload = self.preview_cli([hygiene.PLATFORM_BLOCKER])
+        status, payload = self.preview_cli([constants.PLATFORM_BLOCKER])
         self.assertEqual(3, status)
         self.assertEqual("blocked", payload["outcome"])
         self.assertEqual(
             {
-                self.NAMES[0]: ["changed-since-scan", hygiene.PLATFORM_BLOCKER],
-                self.NAMES[1]: [hygiene.PLATFORM_BLOCKER],
+                self.NAMES[0]: ["changed-since-scan", constants.PLATFORM_BLOCKER],
+                self.NAMES[1]: [constants.PLATFORM_BLOCKER],
             },
             self.blockers(payload),
         )
@@ -6990,10 +7032,10 @@ class PreviewPlatformBlockerExitTests(unittest.TestCase):
         output = io.StringIO()
         with (
             mock.patch.object(
-                hygiene, "execution_blockers", return_value=[hygiene.PLATFORM_BLOCKER]
+                handles, "execution_blockers", return_value=[constants.PLATFORM_BLOCKER]
             ),
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             mock.patch.object(hygiene, "apply_plan") as apply_plan,
             redirect_stdout(output),
         ):
@@ -7021,15 +7063,17 @@ class PreviewPlatformBlockerExitTests(unittest.TestCase):
 
 class HandoffVerifyTests(unittest.TestCase):
     def setUp(self) -> None:
-        patcher = mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
+        patcher = mock.patch.object(
+            policy_rules, "standing_policy_paths", return_value=[]
+        )
         self.addCleanup(patcher.stop)
         patcher.start()
 
     @staticmethod
     def clear_probe_mocks():
         return (
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
         )
 
     def verify_with_confirmed_remote(
@@ -7041,9 +7085,9 @@ class HandoffVerifyTests(unittest.TestCase):
             "repository": "example/project",
         }
         with (
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
             mock.patch.object(
-                hygiene, "verify_github_remote_head", return_value=(True, evidence)
+                vcs_probes, "verify_github_remote_head", return_value=(True, evidence)
             ),
         ):
             return hygiene.handoff_verify(
@@ -7058,7 +7102,7 @@ class HandoffVerifyTests(unittest.TestCase):
             handle, vcs = self.clear_probe_mocks()
             with (
                 mock.patch.object(
-                    hygiene, "virtual_disk_attachment", return_value=None
+                    platform_fs, "virtual_disk_attachment", return_value=None
                 ) as probe,
                 handle,
                 vcs,
@@ -7141,10 +7185,10 @@ class HandoffVerifyTests(unittest.TestCase):
 
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(
-                    hygiene, "verify_github_remote_head", side_effect=confirm
+                    vcs_probes, "verify_github_remote_head", side_effect=confirm
                 ),
             ):
                 result = hygiene.handoff_verify(
@@ -7181,7 +7225,7 @@ class HandoffVerifyTests(unittest.TestCase):
             self.create_checkout(target)
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
             with mock.patch.object(
-                hygiene, "handle_state", return_value=("clear", None)
+                handles, "handle_state", return_value=("clear", None)
             ):
                 result = hygiene.handoff_verify(snapshot, ["checkout"])
             verdict = result["verdicts"][0]
@@ -7241,10 +7285,10 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(
-                    hygiene,
+                    vcs_probes,
                     "verify_github_remote_head",
                     return_value=(
                         False,
@@ -7300,10 +7344,10 @@ class HandoffVerifyTests(unittest.TestCase):
 
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(
-                    hygiene, "verify_github_remote_head", side_effect=confirm
+                    vcs_probes, "verify_github_remote_head", side_effect=confirm
                 ),
             ):
                 result = hygiene.handoff_verify(
@@ -7426,7 +7470,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 after_scan(checkout)
             mount = (
                 mock.patch.object(
-                    hygiene,
+                    platform_fs,
                     "mount_state",
                     side_effect=lambda path, *_: (path.name == "checkout", None),
                 )
@@ -7434,8 +7478,8 @@ class HandoffVerifyTests(unittest.TestCase):
                 else nullcontext()
             )
             with (
-                mock.patch.object(hygiene, "handle_state", return_value=handle),
-                mock.patch.object(hygiene, "verify_github_remote_head") as remote,
+                mock.patch.object(handles, "handle_state", return_value=handle),
+                mock.patch.object(vcs_probes, "verify_github_remote_head") as remote,
                 mount,
             ):
                 result = hygiene.handoff_verify(
@@ -7550,7 +7594,7 @@ class HandoffVerifyTests(unittest.TestCase):
 
     def verify_evidence(self, target: Path, approved: list[str], evidence):
         snapshot = hygiene.scan_tree(target.resolve(), hygiene.load_policy(None))
-        with mock.patch.object(hygiene, "handle_state", return_value=("clear", None)):
+        with mock.patch.object(handles, "handle_state", return_value=("clear", None)):
             result = hygiene.handoff_verify(snapshot, approved, evidence)
         return {item["path"]: item for item in result["verdicts"]}
 
@@ -7672,9 +7716,9 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("open", "win32-error-32")
+                    handles, "handle_state", return_value=("open", "win32-error-32")
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             ):
                 result = hygiene.handoff_verify(snapshot, ["busy.tmp"])
             verdict = result["verdicts"][0]
@@ -7692,10 +7736,10 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(
-                    hygiene, "tracked_blocker", return_value="vcs-tracked-content"
+                    vcs_probes, "tracked_blocker", return_value="vcs-tracked-content"
                 ),
             ):
                 result = hygiene.handoff_verify(snapshot, ["tracked.tmp"])
@@ -7711,11 +7755,11 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene,
+                    handles,
                     "handle_state",
                     return_value=("unverified", "lsof-not-found"),
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             ):
                 result = hygiene.handoff_verify(snapshot, ["murky.tmp"])
             verdict = result["verdicts"][0]
@@ -7752,7 +7796,9 @@ class HandoffVerifyTests(unittest.TestCase):
             (root / "junk.tmp").write_text("stale", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
-                mock.patch.object(hygiene, "same_object_identity", return_value=False),
+                mock.patch.object(
+                    plan_preview, "same_object_identity", return_value=False
+                ),
                 self.assertRaisesRegex(hygiene.HygieneError, "replaced"),
             ):
                 hygiene.handoff_verify(snapshot, ["junk.tmp"])
@@ -7795,7 +7841,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 handle,
                 vcs,
                 mock.patch.object(
-                    hygiene,
+                    plan_preview,
                     "current_descendants",
                     side_effect=PermissionError(13, "access denied"),
                 ),
@@ -7830,10 +7876,10 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(
-                    hygiene,
+                    vcs_probes,
                     "tracked_blocker",
                     side_effect=subprocess.TimeoutExpired("git", 20),
                 ),
@@ -7863,7 +7909,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 handle,
                 vcs,
                 mock.patch.object(
-                    hygiene,
+                    plan_preview,
                     "current_descendants",
                     return_value={"stale-cache", "stale-cache/sealed.tmp"},
                 ),
@@ -7884,11 +7930,11 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene,
+                    handles,
                     "handle_state",
                     side_effect=FileNotFoundError(2, "lsof vanished"),
                 ),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
             ):
                 result = hygiene.handoff_verify(snapshot, ["first.tmp", "second.tmp"])
             self.assertEqual(2, len(result["verdicts"]))
@@ -8275,7 +8321,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 ["gone", "drifted"], [item["verdict"] for item in payload["verdicts"]]
             )
             with mock.patch.object(
-                hygiene, "hard_protection", return_value={"baseline-protected-name"}
+                protection, "hard_protection", return_value={"baseline-protected-name"}
             ):
                 status, payload = self.handoff_verify_cli(
                     temporary, [names[0], names[2]]
@@ -8357,18 +8403,18 @@ class HandoffVerifyTests(unittest.TestCase):
                     plan = plan_for("junk.tmp")
                     with (
                         mock.patch.object(
-                            hygiene,
+                            plan_preview,
                             "same_stat_identity",
                             wraps=hygiene.same_stat_identity,
                         ) as comparator,
                         mock.patch.object(
-                            hygiene, "handle_state", return_value=("clear", None)
+                            handles, "handle_state", return_value=("clear", None)
                         ),
                         mock.patch.object(
-                            hygiene, "tracked_blocker", return_value=None
+                            vcs_probes, "tracked_blocker", return_value=None
                         ),
                         mock.patch.object(
-                            hygiene, "execution_blockers", return_value=[]
+                            handles, "execution_blockers", return_value=[]
                         ),
                     ):
                         if surface == "preview":
@@ -8445,10 +8491,10 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
                 mock.patch.object(
-                    hygiene, "tracked_blocker", return_value="vcs-tracked-content"
+                    vcs_probes, "tracked_blocker", return_value="vcs-tracked-content"
                 ),
             ):
                 result = hygiene.handoff_verify(snapshot, ["outer/junk.tmp"])
@@ -8621,7 +8667,7 @@ class HandoffVerifyTests(unittest.TestCase):
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             (container / "first.tmp").unlink()
             seen: list[set[str]] = []
-            original = hygiene.candidate_handle_state
+            original = handles.candidate_handle_state
 
             def record_paths(
                 target: Path, path: Path, expected_paths: set[str]
@@ -8634,7 +8680,7 @@ class HandoffVerifyTests(unittest.TestCase):
                 handle,
                 vcs,
                 mock.patch.object(
-                    hygiene, "candidate_handle_state", side_effect=record_paths
+                    handles, "candidate_handle_state", side_effect=record_paths
                 ),
             ):
                 result = hygiene.handoff_verify(
@@ -8685,7 +8731,7 @@ class HandoffVerifyTests(unittest.TestCase):
             with (
                 handle,
                 vcs,
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
             ):
                 report = hygiene.apply_plan(snapshot, plan)
             self.assertEqual([], report["skipped"])
@@ -8745,8 +8791,8 @@ class HandoffApplyTests(unittest.TestCase):
         self.target.mkdir()
         (self.target / "keep.txt").write_text("keep\n", encoding="utf-8")
         for patcher in (
-            mock.patch.object(hygiene, "standing_policy_paths", return_value=[]),
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
+            mock.patch.object(policy_rules, "standing_policy_paths", return_value=[]),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
         ):
             self.addCleanup(patcher.stop)
             patcher.start()
@@ -8821,7 +8867,7 @@ class HandoffApplyTests(unittest.TestCase):
             return True, {"sha": sha, "remote": remote, "repository": "example/project"}
 
         with mock.patch.object(
-            hygiene, "verify_github_remote_head", side_effect=confirm
+            vcs_probes, "verify_github_remote_head", side_effect=confirm
         ):
             report = self.apply(self.snapshot(), HandoffVerifyTests.vcs_configuration())
         self.assertEqual("completed", report["status"], report["skipped"])
@@ -8921,19 +8967,19 @@ class HandoffApplyTests(unittest.TestCase):
         cases = {
             "live-handle": (
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("open", "pid 1")
+                    handles, "handle_state", return_value=("open", "pid 1")
                 ),
                 "locked",
             ),
             "tracked-state-unverified": (
                 mock.patch.object(
-                    hygiene, "tracked_blocker", return_value="vcs-state-unverified"
+                    vcs_probes, "tracked_blocker", return_value="vcs-state-unverified"
                 ),
                 "protected",
             ),
             "git-not-found": (
                 mock.patch.object(
-                    hygiene, "tracked_blocker", return_value="git-not-found"
+                    vcs_probes, "tracked_blocker", return_value="git-not-found"
                 ),
                 "protected",
             ),
@@ -8979,7 +9025,7 @@ class HandoffApplyTests(unittest.TestCase):
         with (
             mock.patch.object(hygiene, "handoff_verify", return_value=canned),
             mock.patch.object(
-                hygiene, "linux_mount_points", return_value=(real | {mounted}, None)
+                platform_fs, "linux_mount_points", return_value=(real | {mounted}, None)
             ),
         ):
             report = self.apply(snapshot, evidence)
@@ -9123,7 +9169,7 @@ class HandoffApplyPlatformTests(unittest.TestCase):
             junk.write_text("stale", encoding="utf-8")
             snapshot = hygiene.scan_tree(root.resolve(), hygiene.load_policy(None))
             with (
-                mock.patch.object(hygiene, "os_key", return_value="macos"),
+                mock.patch.object(platform_fs, "os_key", return_value="macos"),
                 mock.patch.object(hygiene, "handoff_verify") as verify,
             ):
                 report = hygiene.handoff_apply(snapshot, ["junk.tmp"], "medium", {})
@@ -9132,17 +9178,17 @@ class HandoffApplyPlatformTests(unittest.TestCase):
             self.assertEqual([], report["removed"])
             self.assertEqual([], report["verdicts"])
             self.assertFalse(report["permanent_delete_used"])
-            self.assertEqual(hygiene.PLATFORM_BLOCKER, report["skipped"][0]["detail"])
+            self.assertEqual(constants.PLATFORM_BLOCKER, report["skipped"][0]["detail"])
             self.assertTrue(junk.exists())
 
     def test_windows_routes_to_the_recycle_bin_lane(self) -> None:
-        with mock.patch.object(hygiene, "os_key", return_value="windows"):
+        with mock.patch.object(platform_fs, "os_key", return_value="windows"):
             self.assertEqual(
                 (hygiene.HANDOFF_REMOVAL_RECYCLE, []), hygiene.handoff_removal()
             )
-        with mock.patch.object(hygiene, "os_key", return_value="macos"):
+        with mock.patch.object(platform_fs, "os_key", return_value="macos"):
             self.assertEqual(
-                (hygiene.HANDOFF_REMOVAL_UNLINK, [hygiene.PLATFORM_BLOCKER]),
+                (hygiene.HANDOFF_REMOVAL_UNLINK, [constants.PLATFORM_BLOCKER]),
                 hygiene.handoff_removal(),
             )
 
@@ -9161,9 +9207,9 @@ class HandoffApplyBatchTests(unittest.TestCase):
         for name in (*self.MEDIUM, "scratch.log", "notes.txt"):
             (self.target / name).write_text(f"{name}\n", encoding="utf-8")
         for patcher in (
-            mock.patch.object(hygiene, "standing_policy_paths", return_value=[]),
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+            mock.patch.object(policy_rules, "standing_policy_paths", return_value=[]),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
         ):
             self.addCleanup(patcher.stop)
             patcher.start()
@@ -10750,7 +10796,8 @@ class GuardTests(unittest.TestCase):
                 )
             )
             for name, value in stubs.items():
-                stack.enter_context(mock.patch.object(hygiene, name, value))
+                owner = plan_preview if name == "preview" else hygiene
+                stack.enter_context(mock.patch.object(owner, name, value))
             stack.enter_context(redirect_stdout(io.StringIO()))
             return hygiene.main([*argv, "--data-root", root])
 
@@ -15589,7 +15636,7 @@ class EngineGrammarTests(unittest.TestCase):
         )
 
     def test_tier_vocabulary_has_one_origin(self) -> None:
-        self.assertIs(hygiene.TIERS, self.grammar.TIERS)
+        self.assertIs(constants.TIERS, self.grammar.TIERS)
         apply_spec = self.grammar.subcommand("apply")
         assert apply_spec is not None
         tier = apply_spec.flag("--confirm-tier")
@@ -16371,11 +16418,11 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
             set(grammar.ENGINE_OWNED_DIRS),
         )
         self.assertEqual("clean-runs", guard._run_marker_path("/r", "s").parent.name)
-        hygiene.DATA_ROOT_OVERRIDE = str(self.data_root)
+        state_io.DATA_ROOT_OVERRIDE = str(self.data_root)
         try:
             catalog = hygiene.catalog_paths()
         finally:
-            hygiene.DATA_ROOT_OVERRIDE = None
+            state_io.DATA_ROOT_OVERRIDE = None
         self.assertEqual(
             {path.name.casefold() for path in catalog},
             set(grammar.ENGINE_OWNED_FILES),
@@ -16388,72 +16435,6 @@ class EngineOwnedStateTests(EngineFileArgumentCase):
                 self.assertEqual("scan", self.classify("scan", *words))
                 code, payload = self.engine("scan", *words)
                 self.assertEqual(0, code, payload)
-
-
-class WindowsEscapingEntryTests(unittest.TestCase):
-    ESCAPING = (
-        "C:/Escaped/victim",
-        "C:\\Escaped\\victim",
-        "C:victim",
-        "\\Escaped\\victim",
-        "//server/share/victim",
-        "\\\\server\\share\\victim",
-        "..\\outside\\victim",
-        "sub\\..\\..\\outside\\victim",
-    )
-
-    @staticmethod
-    def snapshot_with(path: str) -> dict[str, Any]:
-        return {"entries": [{"path": "ok.tmp"}, {"path": path}]}
-
-    def test_escaping_forms_really_leave_a_windows_target(self) -> None:
-        for value in self.ESCAPING:
-            with self.subTest(path=value):
-                joined = ntpath.normpath(
-                    ntpath.join("D:\\target", *PurePosixPath(value).parts)
-                )
-                self.assertFalse(joined.startswith("D:\\target\\"), joined)
-
-    def test_snapshot_entry_that_can_leave_the_target_is_refused_on_windows(
-        self,
-    ) -> None:
-        with mock.patch.object(hygiene, "os_key", return_value="windows"):
-            for value in self.ESCAPING:
-                with (
-                    self.subTest(path=value),
-                    self.assertRaisesRegex(hygiene.HygieneError, "leave the target"),
-                ):
-                    hygiene.entry_map(self.snapshot_with(value))
-            self.assertEqual(
-                {"ok.tmp", "a/b.txt"},
-                set(hygiene.entry_map(self.snapshot_with("a/b.txt"))),
-            )
-
-    def test_vcs_evidence_repository_path_cannot_leave_the_approved_path(
-        self,
-    ) -> None:
-        with mock.patch.object(hygiene, "os_key", return_value="windows"):
-            for value in (
-                "checkout/..\\..\\outside",
-                "checkout/C:\\Escaped",
-                "checkout/\\x",
-            ):
-                with self.subTest(path=value):
-                    payload = {
-                        "version": 1,
-                        "repositories": [
-                            {"path": value, "remote": None, "stash_copies": []}
-                        ],
-                    }
-                    with self.assertRaisesRegex(
-                        hygiene.HygieneError, "outside approved"
-                    ):
-                        hygiene.validate_vcs_evidence(payload, ["checkout"])
-
-    def test_the_same_names_stay_legal_on_linux(self) -> None:
-        with mock.patch.object(hygiene, "os_key", return_value="linux"):
-            entries = hygiene.entry_map(self.snapshot_with("C:\\Escaped\\victim"))
-        self.assertIn("C:\\Escaped\\victim", entries)
 
 
 class InventoryCommandTests(unittest.TestCase):
@@ -16469,7 +16450,7 @@ class InventoryCommandTests(unittest.TestCase):
             mock.patch.object(Path, "home", return_value=base / "home")
         )
         self.enterContext(
-            mock.patch.object(hygiene, "is_os_managed_target", return_value=False)
+            mock.patch.object(platform_fs, "is_os_managed_target", return_value=False)
         )
         self.running = self.enterContext(
             mock.patch.object(
@@ -16675,7 +16656,7 @@ class InventoryCommandTests(unittest.TestCase):
         self.write("plain/file.txt")
         mounted = {self.target / "bind"}
         with mock.patch.object(
-            hygiene, "linux_mount_points", return_value=(mounted, None)
+            platform_fs, "linux_mount_points", return_value=(mounted, None)
         ):
             code, summary = self.run_inventory("--deep")
         self.assertEqual(0, code, summary)
@@ -16691,7 +16672,7 @@ class InventoryCommandTests(unittest.TestCase):
         self.write("child/bind/inside.txt", "12345")
         mounted = {self.target / "child" / "bind"}
         with mock.patch.object(
-            hygiene, "linux_mount_points", return_value=(mounted, None)
+            platform_fs, "linux_mount_points", return_value=(mounted, None)
         ):
             code, summary = self.run_inventory()
         self.assertEqual(0, code, summary)
@@ -16706,7 +16687,9 @@ class InventoryCommandTests(unittest.TestCase):
     def test_unreadable_mountinfo_is_reported_not_hidden(self) -> None:
         self.write("a.txt")
         with mock.patch.object(
-            hygiene, "linux_mount_points", return_value=(set(), "cannot read mountinfo")
+            platform_fs,
+            "linux_mount_points",
+            return_value=(set(), "cannot read mountinfo"),
         ):
             code, summary = self.run_inventory("--deep")
         self.assertEqual(0, code, summary)
@@ -16715,7 +16698,7 @@ class InventoryCommandTests(unittest.TestCase):
     def test_readable_mountinfo_reports_no_error(self) -> None:
         self.write("a.txt")
         with mock.patch.object(
-            hygiene, "linux_mount_points", return_value=({self.target / "x"}, None)
+            platform_fs, "linux_mount_points", return_value=({self.target / "x"}, None)
         ):
             _, summary = self.run_inventory("--deep")
         self.assertIsNone(summary["mount_state_error"])
@@ -16756,7 +16739,7 @@ class InventoryCommandTests(unittest.TestCase):
         for path in (dead, live, legacy):
             path.write_text("partial", encoding="utf-8")
         with mock.patch.object(
-            hygiene, "process_alive", side_effect=lambda pid: pid != 999999
+            handles, "process_alive", side_effect=lambda pid: pid != 999999
         ):
             code, summary = self.run_inventory("--deep")
         self.assertEqual(0, code, summary)
@@ -16959,11 +16942,11 @@ class ApplyPlanSnapshotExactNamesRegressionTests(unittest.TestCase):
                 "candidates": [{"path": "parent", "blockers": []}],
             }
             with (
-                mock.patch.object(hygiene, "preview", return_value=fake_preview),
-                mock.patch.object(hygiene, "execution_blockers", return_value=[]),
-                mock.patch.object(hygiene, "tracked_blocker", return_value=None),
+                mock.patch.object(plan_preview, "preview", return_value=fake_preview),
+                mock.patch.object(handles, "execution_blockers", return_value=[]),
+                mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
                 mock.patch.object(
-                    hygiene, "handle_state", return_value=("clear", None)
+                    handles, "handle_state", return_value=("clear", None)
                 ),
             ):
                 report = hygiene.apply_plan(snapshot, plan)
@@ -17055,7 +17038,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
                 self.batch.mkdir(exist_ok=True)
                 snapshot, plan = self.fixture(files)
                 with mock.patch.object(
-                    hygiene, "tracked_blocker", wraps=hygiene.tracked_blocker
+                    vcs_probes, "tracked_blocker", wraps=vcs_probes.tracked_blocker
                 ) as tracked:
                     report = self.apply(snapshot, plan, [(1, "", ""), (1, "", "")])
                 self.assertEqual("completed", report["status"], report["skipped"])
@@ -17207,7 +17190,7 @@ class ApplyPerCandidateProbeTests(unittest.TestCase):
             self.assertEqual("held", holder.stdout.readline().strip())
             return checked
 
-        with mock.patch.object(hygiene, "preview", side_effect=preview_then_hold):
+        with mock.patch.object(plan_preview, "preview", side_effect=preview_then_hold):
             report = hygiene.apply_plan(snapshot, plan)
         self.assertEqual(1, len(holders), "the file is held only after preview")
         self.assertEqual(
@@ -17268,7 +17251,9 @@ class HygieneFacadeDecompositionTests(unittest.TestCase):
             (root / "a.tmp").write_text("x", encoding="utf-8")
             (root / "b.tmp").write_text("y", encoding="utf-8")
             with (
-                mock.patch.object(fresh, "standing_policy_paths", return_value=[]),
+                mock.patch.object(
+                    policy_rules, "standing_policy_paths", return_value=[]
+                ),
                 mock.patch.object(fresh, "MAX_SNAPSHOT_ENTRIES", 1),
             ):
                 policy = fresh.load_policy(None)

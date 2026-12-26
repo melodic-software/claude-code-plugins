@@ -4,6 +4,7 @@ import contextlib
 import contextvars
 import ctypes
 import functools
+import sys
 import types
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -11,6 +12,7 @@ from typing import Any
 _active_facade: contextvars.ContextVar[dict[str, Any] | None] = contextvars.ContextVar(
     "disk_hygiene_active_facade", default=None
 )
+_bound_owners: dict[int, dict[str, tuple[types.ModuleType, Any, Any]]] = {}
 
 
 class EngineFacadeProxy:
@@ -33,7 +35,14 @@ class EngineFacadeProxy:
     def __getattr__(self, name: str) -> Any:
         namespace = self._current()
         if name in namespace:
-            return namespace[name]
+            current = namespace[name]
+            bound = _bound_owners.get(id(namespace), {}).get(name)
+            if bound is not None and current is bound[2]:
+                owner, original, _ = bound
+                live = getattr(owner, name, original)
+                if live is not original:
+                    return live
+            return current
         if name == "ctypes":
             return ctypes
         raise AttributeError(f"engine facade has no attribute {name!r}")
@@ -70,9 +79,17 @@ def _bind_callable(
 
 def bind_facade(namespace: dict[str, Any]) -> None:
     engine.bind(namespace)
+    if id(namespace) in _bound_owners:
+        return
     skip = {"bind_facade", "activate_facade", "build_public_exports"}
+    owners: dict[str, tuple[types.ModuleType, Any, Any]] = {}
     for name, value in list(namespace.items()):
         if name in skip or not isinstance(value, types.FunctionType):
             continue
         if value.__module__.startswith("hygiene_lib."):
-            namespace[name] = _bind_callable(value, namespace)
+            owner = sys.modules.get(value.__module__)
+            wrapped = _bind_callable(value, namespace)
+            namespace[name] = wrapped
+            if owner is not None and getattr(owner, name, None) is value:
+                owners[name] = (owner, value, wrapped)
+    _bound_owners[id(namespace)] = owners

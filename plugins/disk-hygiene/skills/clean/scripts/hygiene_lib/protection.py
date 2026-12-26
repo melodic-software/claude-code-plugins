@@ -7,25 +7,33 @@ from typing import Any
 
 import policy_cascade
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import platform_fs, policy_rules
 from hygiene_lib.constants import (
     FILE_ATTRIBUTE_REPARSE_POINT,
     SHELL_FOLDER_NAMES,
     VCS_NAMES,
-)
-from hygiene_lib.platform_fs import (
-    VIRTUAL_DISK_PROBE_ERRORS,
-    _same_directory,
-    is_within,
 )
 
 glob_matches = policy_cascade.glob_matches
 protection_glob_pattern = policy_cascade.protection_glob_pattern
 protection_glob_entry = policy_cascade.protection_glob_entry
 merge_protection_matches = policy_cascade.merge_protection_matches
-protection_matches_field = policy_cascade.protection_matches_field
-protection_glob_is_absolute = policy_cascade.protection_glob_is_absolute
-consumer_protection_matches = policy_cascade.consumer_protection_matches
+
+
+def protection_matches_field(matches: list[dict[str, str]]) -> dict[str, Any]:
+    return policy_cascade.protection_matches_field(matches)
+
+
+def protection_glob_is_absolute(pattern: str) -> bool:
+    return policy_cascade.protection_glob_is_absolute(pattern)
+
+
+def consumer_protection_matches(
+    path: Path, target: Path, globs: list[dict[str, str]]
+) -> list[dict[str, str]]:
+    return policy_cascade.consumer_protection_matches(path, target, globs)
+
+
 _LINK_REASON = "symlink-junction-or-reparse-point"
 
 
@@ -47,7 +55,7 @@ def has_protected_name(path: Path, exact_names: Iterable[str]) -> bool:
         or name.startswith("ntuser.dat")
         or any(
             glob_matches(name, pattern)
-            for pattern in engine.baseline_protected_name_globs()
+            for pattern in policy_rules.baseline_protected_name_globs()
         )
     )
 
@@ -57,17 +65,17 @@ def has_placed_protected_name(
 ) -> bool:
     name = path.name.casefold()
     if any(
-        name == known.name.casefold() and _same_directory(path, known)
-        for known in engine.known_shell_folder_paths()
+        name == known.name.casefold() and platform_fs.same_directory(path, known)
+        for known in platform_fs.known_shell_folder_paths()
     ):
         return True
     if not has_protected_name(path, exact_names):
         return False
     if path.name.casefold() not in SHELL_FOLDER_NAMES:
         return True
-    return _same_directory(path.parent, target) or _same_directory(
-        path.parent, engine.user_home()
-    )
+    return platform_fs.same_directory(
+        path.parent, target
+    ) or platform_fs.same_directory(path.parent, platform_fs.user_home())
 
 
 def has_protected_path_component(path: Path, exact_names: Iterable[str]) -> bool:
@@ -90,21 +98,21 @@ def snapshot_protection_globs(snapshot: dict[str, Any]) -> list[dict[str, str]]:
 
 
 def is_unlinkable_inner_link(path: Path, candidate: Path) -> bool:
-    if path == candidate or not is_within(path, candidate):
+    if path == candidate or not platform_fs.is_within(path, candidate):
         return False
-    if engine.os_key() == "windows":
+    if platform_fs.os_key() == "windows":
         return False
     try:
         info = path.lstat()
         if not stat.S_ISLNK(info.st_mode) or (
-            getattr(info, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT
+            platform_fs.file_attributes_from_stat(info) & FILE_ATTRIBUTE_REPARSE_POINT
         ):
             return False
         resolved = path.resolve(strict=True)
         root = candidate.resolve(strict=True)
     except (OSError, RuntimeError):
         return False
-    return is_within(resolved, root)
+    return platform_fs.is_within(resolved, root)
 
 
 def _link_admission(
@@ -114,10 +122,10 @@ def _link_admission(
         return admitted_links.__contains__
     if candidate is None:
         return None
-    return lambda current: engine.is_unlinkable_inner_link(current, candidate)
+    return lambda current: is_unlinkable_inner_link(current, candidate)
 
 
-def _node_protection(
+def node_protection(
     current: Path,
     target: Path,
     folded_names: _CasefoldedNames,
@@ -125,18 +133,18 @@ def _node_protection(
     path_is_target: bool,
 ) -> tuple[str, ...]:
     reasons: list[str] = []
-    linkish, cloud_placeholder = engine.link_and_cloud_state(current)
+    linkish, cloud_placeholder = platform_fs.link_and_cloud_state(current)
     if linkish:
         reasons.append(_LINK_REASON)
     if cloud_placeholder and (current != target or path_is_target):
         reasons.append("cloud-placeholder")
-    mounted, mount_error = engine.mount_state(current, known_linux_mounts)
+    mounted, mount_error = platform_fs.mount_state(current, known_linux_mounts)
     if mount_error:
         reasons.append("mount-state-unverified")
     elif mounted:
         if current != target:
             reasons.append("nested-mount-point")
-        elif not engine.is_volume_root(target):
+        elif not platform_fs.is_volume_root(target):
             reasons.append("target-is-mount-point")
     if current != target:
         if has_placed_protected_name(current, folded_names, target):
@@ -146,13 +154,16 @@ def _node_protection(
     return tuple(reasons)
 
 
+_node_protection = node_protection
+
+
 def _virtual_disk_reasons(path: Path) -> list[str]:
-    if not engine.is_virtual_disk_name(path.name) or path.is_dir():
+    if not policy_rules.is_virtual_disk_name(path.name) or path.is_dir():
         return []
     reasons = ["virtual-disk"]
     try:
-        mounts = engine.virtual_disk_attachment(path)
-    except VIRTUAL_DISK_PROBE_ERRORS:
+        mounts = platform_fs.virtual_disk_attachment(path)
+    except platform_fs.VIRTUAL_DISK_PROBE_ERRORS:
         reasons.append("virtual-disk-attach-unverified")
     else:
         if mounts is not None:
@@ -172,11 +183,11 @@ def _ancestor_nodes(
 ) -> list[tuple[Path, tuple[str, ...]]]:
     nodes: list[tuple[Path, tuple[str, ...]]] = []
     current = path
-    while is_within(current, target):
+    while platform_fs.is_within(current, target):
         key = (current, path == target if current == target else None)
         node = None if node_cache is None else node_cache.get(key)
         if node is None:
-            node = engine._node_protection(
+            node = node_protection(
                 current, target, folded_names, known_linux_mounts, path == target
             )
             if node_cache is not None:
@@ -225,7 +236,7 @@ def hard_protection(
     reasons: list[str] = []
     if path == target:
         reasons.append("target-root")
-    if engine.is_volume_root(path) and engine.is_os_managed_target(path):
+    if platform_fs.is_volume_root(path) and platform_fs.is_os_managed_target(path):
         reasons.append("os-managed-root")
     reasons.extend(_virtual_disk_reasons(path))
     reasons.extend(
@@ -235,9 +246,11 @@ def hard_protection(
         )
     )
     roots = (
-        known_system_roots if known_system_roots is not None else engine.system_roots()
+        known_system_roots
+        if known_system_roots is not None
+        else platform_fs.system_roots()
     )
     path_abs = path.absolute()
-    if any(is_within(path_abs, root.absolute()) for root in roots):
+    if any(platform_fs.is_within(path_abs, root.absolute()) for root in roots):
         reasons.append("os-managed-root")
     return sorted(set(reasons))

@@ -1,4 +1,4 @@
-# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py
+# test-scope: plugins/disk-hygiene/skills/clean/scripts/hygiene_lib/*.py lib/claude_config_dir.py
 from __future__ import annotations
 
 import io
@@ -13,6 +13,7 @@ from unittest import mock
 
 import hygiene
 import investigated_catalog as catalog
+from hygiene_lib import handles, platform_fs, vcs_probes
 
 TARGET = "/scan-target"
 
@@ -560,9 +561,9 @@ class CatalogCommandTest(unittest.TestCase):
     def run_main(self, *argv: str) -> tuple[int, dict]:
         output = io.StringIO()
         with (
-            mock.patch.object(hygiene, "handle_state", return_value=("clear", None)),
-            mock.patch.object(hygiene, "tracked_blocker", return_value=None),
-            mock.patch.object(hygiene, "system_roots", return_value=[]),
+            mock.patch.object(handles, "handle_state", return_value=("clear", None)),
+            mock.patch.object(vcs_probes, "tracked_blocker", return_value=None),
+            mock.patch.object(platform_fs, "system_roots", return_value=[]),
             redirect_stdout(output),
         ):
             code = hygiene.main([*argv, "--data-root", str(self.data)])
@@ -633,7 +634,7 @@ class CatalogCommandTest(unittest.TestCase):
 
     def test_a_home_target_marks_loose_root_entries_out_of_place(self) -> None:
         snapshot = self.scan("snapshot.json")
-        with mock.patch.object(hygiene, "user_home", return_value=self.target):
+        with mock.patch.object(platform_fs, "user_home", return_value=self.target):
             code, result = self.run_catalog(snapshot)
         self.assertEqual(0, code)
         self.assertEqual(
@@ -646,7 +647,7 @@ class CatalogCommandTest(unittest.TestCase):
         snapshot = json.loads(self.scan("snapshot.json").read_text(encoding="utf-8"))
         snapshot["target"] = str(link)
         path = self.write("linked.json", snapshot)
-        with mock.patch.object(hygiene, "user_home", return_value=self.target):
+        with mock.patch.object(platform_fs, "user_home", return_value=self.target):
             code, result = self.run_catalog(path)
         self.assertEqual(0, code)
         self.assertIn("out-of-place", result["uncataloged"][0]["reasons"])

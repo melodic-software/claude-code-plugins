@@ -8,7 +8,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import platform_fs, policy_rules, protection
 from hygiene_lib.constants import (
     FILE_ATTRIBUTE_HIDDEN,
     FILE_ATTRIBUTE_SYSTEM,
@@ -20,8 +20,6 @@ from hygiene_lib.constants import (
     WINDOWS_VOLUME_SYSTEM_NAMES,
     HygieneError,
 )
-from hygiene_lib.platform_fs import _windows_env_roots, is_within
-from hygiene_lib.protection import has_protected_name
 
 _MACOS_OS_OWNED_NAMES = (
     "System",
@@ -63,12 +61,12 @@ _LINUX_OS_OWNED_NAMES = (
 
 
 def volume_root_os_owned_names(platform_key: str | None = None) -> set[str]:
-    current = platform_key or engine.os_key()
+    current = platform_key or platform_fs.os_key()
     if current == "windows":
         names: Iterable[str] = (
             WINDOWS_VOLUME_SYSTEM_NAMES
             | WINDOWS_OS_ROOT_EXTRA_NAMES
-            | {root.name for root in _windows_env_roots()}
+            | {root.name for root in platform_fs._windows_env_roots()}
         )
     elif current == "macos":
         names = _MACOS_OS_OWNED_NAMES
@@ -81,7 +79,7 @@ def volume_root_os_owned_file_name_matches(
     name: str,
     platform_key: str | None = None,
 ) -> bool:
-    current = platform_key or engine.os_key()
+    current = platform_key or platform_fs.os_key()
     folded = name.casefold()
     if current == "windows":
         return folded in WINDOWS_OS_ROOT_FILE_NAMES
@@ -93,7 +91,7 @@ def volume_root_os_owned_file_name_matches(
 
 
 def volume_root_home_container_name(platform_key: str | None = None) -> str:
-    return "home" if (platform_key or engine.os_key()) == "linux" else "Users"
+    return "home" if (platform_key or platform_fs.os_key()) == "linux" else "Users"
 
 
 def root_child_listing_fields(info: os.stat_result | None) -> dict[str, Any]:
@@ -110,8 +108,8 @@ def root_child_listing_fields(info: os.stat_result | None) -> dict[str, Any]:
         "logical_size": int(info.st_size),
         "mtime": int(info.st_mtime_ns),
     }
-    if engine.os_key() == "windows":
-        fields["attributes"] = int(getattr(info, "st_file_attributes", 0) or 0)
+    if platform_fs.os_key() == "windows":
+        fields["attributes"] = platform_fs.file_attributes_from_stat(info)
     return fields
 
 
@@ -137,7 +135,7 @@ def withheld_home_container_note(skipped: list[dict[str, Any]]) -> str:
     )
     if withheld is None:
         return ""
-    home = engine.user_home()
+    home = platform_fs.user_home()
     home_text = str(home) if home is not None else "the current user's home directory"
     return (
         f" {withheld} is withheld as OS-owned; the current user's home "
@@ -156,9 +154,7 @@ def _strict_volume_root_name_reason(
         return "hidden"
     folded = name.casefold()
     owned = (
-        os_owned_names
-        if os_owned_names is not None
-        else engine.volume_root_os_owned_names()
+        os_owned_names if os_owned_names is not None else volume_root_os_owned_names()
     )
     if is_dir and folded in owned:
         return "os-owned"
@@ -166,7 +162,7 @@ def _strict_volume_root_name_reason(
         return "os-owned"
     if name.startswith("$"):
         return "os-owned"
-    attributes = int(getattr(info, "st_file_attributes", 0) or 0)
+    attributes = platform_fs.file_attributes_from_stat(info)
     if attributes & FILE_ATTRIBUTE_HIDDEN:
         return "hidden"
     if attributes & FILE_ATTRIBUTE_SYSTEM:
@@ -176,7 +172,10 @@ def _strict_volume_root_name_reason(
 
 def _strict_volume_root_path_reason(path: Path, is_regular_or_dir: bool) -> str | None:
     path_abs = path.absolute()
-    if any(is_within(path_abs, root.absolute()) for root in engine.system_roots()):
+    if any(
+        platform_fs.is_within(path_abs, root.absolute())
+        for root in platform_fs.system_roots()
+    ):
         return "os-owned"
     if not is_regular_or_dir:
         return "not-regular-file-or-directory"
@@ -186,9 +185,9 @@ def _strict_volume_root_path_reason(path: Path, is_regular_or_dir: bool) -> str 
 def _root_child_stat_reason(
     info: os.stat_result, strict_volume_root: bool
 ) -> tuple[str | None, bool, bool]:
-    if engine.is_linkish_stat(info):
+    if platform_fs.is_linkish_stat(info):
         return "symlink-junction-or-reparse-point", False, False
-    if engine.is_cloud_placeholder_stat(info):
+    if platform_fs.is_cloud_placeholder_stat(info):
         return "cloud-placeholder", False, False
     is_dir = stat.S_ISDIR(info.st_mode)
     is_reg = stat.S_ISREG(info.st_mode)
@@ -200,7 +199,7 @@ def _root_child_stat_reason(
 def _root_child_mount_reason(
     path: Path, known_linux_mounts: set[Path] | None
 ) -> str | None:
-    mounted, mount_error = engine.mount_state(path, known_linux_mounts)
+    mounted, mount_error = platform_fs.mount_state(path, known_linux_mounts)
     if mount_error:
         return "mount-state-unverified"
     if mounted:
@@ -232,9 +231,9 @@ def root_child_skip_reason(
         )
         if name_reason is not None:
             return name_reason
-    if is_reg and engine.is_virtual_disk_name(name):
+    if is_reg and policy_rules.is_virtual_disk_name(name):
         return "virtual-disk"
-    if has_protected_name(path, exact_names):
+    if protection.has_protected_name(path, exact_names):
         return "baseline-protected-name"
     mount_reason = _root_child_mount_reason(path, known_linux_mounts)
     if mount_reason is not None:
@@ -252,7 +251,7 @@ def enumerate_root_children(
     strict_volume_root: bool = True,
 ) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
     exact_names = set(policy["protected_exact_names"])
-    os_owned = engine.volume_root_os_owned_names()
+    os_owned = volume_root_os_owned_names()
     admitted: list[dict[str, Any]] = []
     skipped: list[dict[str, Any]] = []
     try:
@@ -286,7 +285,7 @@ def enumerate_root_children(
 
 
 def root_child_names_case_sensitive(platform_key: str | None = None) -> bool:
-    return (platform_key or engine.os_key()) == "linux"
+    return (platform_key or platform_fs.os_key()) == "linux"
 
 
 def root_child_key(name: str, sensitive: bool) -> str:
