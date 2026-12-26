@@ -37,12 +37,60 @@ JS_LEX_RE = re.compile(
     r"""|(?P<str>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")"""
     r"""|(?P<tpl_open>`(?:\\.|[^`\\$]|\$(?!\{))*\$\{)"""
     r"""|(?P<tpl_full>`(?:\\.|[^`\\$]|\$(?!\{))*`)"""
+    r"""|(?P<arrow>=>)"""
     r"""|(?P<id>[A-Za-z_$][A-Za-z0-9_$]*)"""
-    r"""|(?P<punct>[(){};,.*=])"""
+    r"""|(?P<num>[0-9]+(?:\.[0-9]+)?)"""
+    r"""|(?P<punct>[(){}\[\];,.:=!&|^+\-*~<>?%])"""
+    r"""|(?P<slash>/)"""
 )
 JS_TPL_TAIL_RE = re.compile(r"""(?:\\.|[^`\\$]|\$(?!\{))*(?P<end>\$\{|`)""")
 JS_DECL_KEYWORDS = frozenset(
     {"const", "let", "var", "function", "class", "default", "interface", "enum"}
+)
+JS_REGEX_PREFIX_PUNCT = frozenset(
+    {
+        "(",
+        "[",
+        "{",
+        ",",
+        ";",
+        ":",
+        "=",
+        "!",
+        "?",
+        "&",
+        "|",
+        "^",
+        "+",
+        "-",
+        "*",
+        "/",
+        "%",
+        "~",
+        "<",
+        ">",
+        "=>",
+    }
+)
+JS_REGEX_PREFIX_KEYWORDS = frozenset(
+    {
+        "return",
+        "case",
+        "throw",
+        "in",
+        "of",
+        "typeof",
+        "void",
+        "delete",
+        "new",
+        "else",
+        "do",
+        "yield",
+        "await",
+        "instanceof",
+        "export",
+        "default",
+    }
 )
 
 
@@ -115,6 +163,31 @@ def _resolve_in_base(
         hit = _match_submodule(base, parts, name, src, tracked)
         if hit is not None:
             targets.add(hit)
+    return targets
+
+
+def _resolve_relative_import(
+    src: Path,
+    base: Path,
+    module: str,
+    names: list[str],
+    tracked: set[Path],
+) -> set[Path]:
+    parts = [part for part in module.split(".") if part] if module else []
+    if parts:
+        return _resolve_in_base(src, base, parts, names, tracked)
+    targets: set[Path] = set()
+    unresolved = False
+    for name in names:
+        hit = _match_submodule(base, [], name, src, tracked)
+        if hit is None:
+            unresolved = True
+        else:
+            targets.add(hit)
+    if unresolved or not names:
+        pkg_init = base / "__init__.py"
+        if pkg_init in tracked and pkg_init != src:
+            targets.add(pkg_init)
     return targets
 
 
@@ -213,20 +286,79 @@ def build_python_graph(py_files: list[Path], root: Path) -> dict[Path, set[Path]
             continue
         pkg_bases = _package_roots(src, root, tracked)
         for module, level, names in imports:
-            bases = [_relative_base(src, level)] if level else pkg_bases
-            graph[src].update(_resolve_py_import(src, bases, module, names, tracked))
+            if level:
+                base = _relative_base(src, level)
+                graph[src].update(
+                    _resolve_relative_import(src, base, module, names, tracked)
+                )
+            else:
+                graph[src].update(
+                    _resolve_py_import(src, pkg_bases, module, names, tracked)
+                )
     return graph
+
+
+def _can_precede_regex(tokens: list[tuple[str, str]]) -> bool:
+    if not tokens:
+        return True
+    kind, val = tokens[-1]
+    if kind == "ID":
+        return val in JS_REGEX_PREFIX_KEYWORDS
+    if kind == "P":
+        return val in JS_REGEX_PREFIX_PUNCT
+    return False
+
+
+def _consume_regex_literal(text: str, pos: int) -> int | None:
+    i = pos
+    n = len(text)
+    in_class = False
+    while i < n:
+        ch = text[i]
+        if ch in ("\n", "\r"):
+            return None
+        if ch == "\\":
+            if i + 1 >= n or text[i + 1] in ("\n", "\r"):
+                return None
+            i += 2
+            continue
+        if ch == "[":
+            in_class = True
+        elif ch == "]" and in_class:
+            in_class = False
+        elif ch == "/" and not in_class:
+            i += 1
+            while i < n and text[i].isalpha():
+                i += 1
+            return i
+        i += 1
+    return None
 
 
 def _consume_template_tail(
     text: str, pos: int, tpl_depths: list[int], brace_depth: int
-) -> int:
+) -> tuple[int, bool]:
     tail = JS_TPL_TAIL_RE.match(text, pos)
     if tail is None:
-        return len(text)
+        return len(text), True
     if tail.group("end") == "${":
         tpl_depths.append(brace_depth)
-    return tail.end()
+        return tail.end(), False
+    return tail.end(), True
+
+
+def _lex_simple_token(kind: str | None, raw: str) -> tuple[str, str] | None:
+    if kind == "str":
+        return ("STR", raw[1:-1])
+    if kind == "id":
+        return ("ID", raw)
+    if kind == "tpl_full":
+        return ("TPL", "")
+    if kind == "num":
+        return ("NUM", raw)
+    if kind == "arrow":
+        return ("P", "=>")
+    return None
 
 
 def _tokenize_js(text: str) -> list[tuple[str, str]]:
@@ -241,17 +373,27 @@ def _tokenize_js(text: str) -> list[tuple[str, str]]:
             break
         pos = match.end()
         kind = match.lastgroup
-        if kind in ("comment", "tpl_full"):
+        if kind == "comment":
+            continue
+        if kind == "slash":
+            regex_end = (
+                _consume_regex_literal(text, pos)
+                if _can_precede_regex(tokens)
+                else None
+            )
+            if regex_end is None:
+                tokens.append(("P", "/"))
+            else:
+                pos = regex_end
+                tokens.append(("REGEX", ""))
             continue
         if kind == "tpl_open":
             tpl_depths.append(brace_depth)
             tokens.append(("TPL", ""))
             continue
-        if kind == "str":
-            tokens.append(("STR", match.group(0)[1:-1]))
-            continue
-        if kind == "id":
-            tokens.append(("ID", match.group(0)))
+        simple = _lex_simple_token(kind, match.group(0))
+        if simple is not None:
+            tokens.append(simple)
             continue
         ch = match.group(0)
         if ch == "{":
@@ -259,7 +401,9 @@ def _tokenize_js(text: str) -> list[tuple[str, str]]:
         elif ch == "}":
             if tpl_depths and tpl_depths[-1] == brace_depth:
                 tpl_depths.pop()
-                pos = _consume_template_tail(text, pos, tpl_depths, brace_depth)
+                pos, closed = _consume_template_tail(text, pos, tpl_depths, brace_depth)
+                if closed:
+                    tokens.append(("TPL", ""))
                 continue
             brace_depth = max(0, brace_depth - 1)
         tokens.append(("P", ch))

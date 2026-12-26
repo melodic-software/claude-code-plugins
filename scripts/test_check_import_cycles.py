@@ -115,6 +115,47 @@ class ImportCycleCheckerTest(unittest.TestCase):
         self.assertIn("plugins/demo/foo.gen.ts", err)
         self.assertIn("plugins/demo/bar.ts", err)
 
+    def test_js_regex_literals_do_not_corrupt_scanning(self) -> None:
+        regex_with_import = {
+            "plugins/demo/a.ts": 'export const pattern = /import(".")/;\nexport const x = 1;',
+            "plugins/demo/index.ts": "import { x } from './a.js';\nexport const y = x;",
+        }
+        code, out, err = run_checker(regex_with_import, "--no-allowlist")
+        self.assertEqual(code, 0, out + err)
+
+        backtick_regex_then_real_cycle = {
+            "plugins/demo/a.ts": (
+                "export const re = /`/g;\n"
+                "export async function load() { return import('./b.js'); }"
+            ),
+            "plugins/demo/b.ts": "import { re } from './a.js';\nexport const copy = re;",
+        }
+        code, _out, err = run_checker(backtick_regex_then_real_cycle, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+        backtick_regex_then_template = {
+            "plugins/demo/a.ts": (
+                "export const re = /`/g;\n"
+                'export const snippet = `import "./b.js";`;\n'
+                "export const x = 1;"
+            ),
+            "plugins/demo/b.ts": "import { x } from './a.js';\nexport const y = x;",
+        }
+        code, out, err = run_checker(backtick_regex_then_template, "--no-allowlist")
+        self.assertEqual(code, 0, out + err)
+
+    def test_python_relative_import_from_package_init_detects_cycle(self) -> None:
+        files = {
+            "plugins/pkg/__init__.py": "VERSION = '1.0'\nfrom .a import run",
+            "plugins/pkg/a.py": "from . import VERSION\ndef run() -> str: return VERSION",
+        }
+        code, _out, err = run_checker(files, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/pkg/__init__.py", err)
+        self.assertIn("plugins/pkg/a.py", err)
+
     def test_allowlist_permits_contained_cycle_and_rejects_escape(self) -> None:
         contained = {
             "plugins/legacy/a.py": "import b",
