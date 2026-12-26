@@ -3,6 +3,12 @@
 All notable changes to the `wizard` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.10.37] - 2026-12-26
+
+### Changed
+
+- The unattended script template redacts the longest secret first and removes the whole JSON form of each secret, so the result file stays valid JSON.
+
 ## [0.10.36] - 2026-12-25
 
 ### Changed

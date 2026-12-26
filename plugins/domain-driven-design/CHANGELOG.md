@@ -3,6 +3,12 @@
 All notable changes to the `domain-driven-design` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.5] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/yaml-subset.mjs`.
+
 ## [0.12.4] - 2026-12-25
 
 ### Changed

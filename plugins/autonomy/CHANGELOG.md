@@ -3,6 +3,12 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.7] - 2026-12-26
+
+### Changed
+
+- The runner escalation and seams references say that the telemetry contract defines no escalation token and that the escalation leaf adds it at build.
+
 ## [7.0.6] - 2026-12-25
 
 ### Changed

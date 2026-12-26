@@ -7,6 +7,12 @@ adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 Versions 0.6.38 and 0.6.40 were reserved by parallel changes and never published.
 
+## [2.4.8] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/mod-hook-enabled.ts`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`.
+
 ## [2.4.7] - 2026-12-25
 
 ### Changed

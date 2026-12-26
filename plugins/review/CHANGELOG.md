@@ -3,6 +3,22 @@
 All notable changes to the `review` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [14.0.9] - 2026-12-26
+
+### Changed
+
+- Resolve `review` configuration from the bound convention home (`automation.json#conventions.home` / `config/`) with `docs/conventions/` fallback.
+
+- Read `config/source-control.yaml` with fallback to `docs/conventions/source-control.yaml` in `loosened-check-settings.mjs`, and repoint `instruction-exception-register` references to `lib/references/instruction-exception-register.md`.
+
+- The JavaScript and TypeScript files use the formatting and import order that the whole organization shares. Behavior stays the same.
+
+- `/review:security-review` names the current locations of the trust check, the lane token grant and the kill switch configuration.
+
+### Fixed
+
+- Unescape double-quoted frontmatter scalars (`\"`, `\\`) and count preceding backslashes when parsing escaped table pipes in `fix-pass-merge-set.mjs` so branches starting with quotes and backslash-pipe cells round-trip with `lib/review-findings-emit.awk`.
+
 ## [14.0.8] - 2026-12-25
 
 ### Changed

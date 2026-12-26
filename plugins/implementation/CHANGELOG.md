@@ -3,6 +3,20 @@
 All notable changes to the `implementation` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.6] - 2026-12-26
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/implementation.yaml`) with `docs/conventions/implementation.yaml` fallback instead of a fixed `--file docs/conventions/implementation.yaml` path.
+
+- The settings table of `/implementation:implement-dispatch` says that `native_suggestions` resolves `on` when an invalid layer is dropped and no valid higher layer is set.
+
+### Fixed
+
+- Warned in `implement-dispatch/reference/command-evidence.md` not to count an empty `PostToolUse` success from a backgrounded subagent command (Claude Code v2.1.352) as command evidence.
+
+- Clarify `/implementation:implement` completion **Choices made** to state why each option was chosen.
+
 ## [1.5.5] - 2026-12-25
 
 ### Changed

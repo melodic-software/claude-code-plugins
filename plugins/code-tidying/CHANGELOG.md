@@ -3,6 +3,14 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.2] - 2026-12-26
+
+### Changed
+
+- The exclusions reference states why `override` needs no go-ahead in `remove-comments` and `batch-simplify`: a named path or a resolved diff, safe mode on the whole-repository rung of `remove-comments`, repo mode's own confirmation in `batch-simplify`, and a report that names every lifted path.
+
+- `tidy` (`areas/self-update.md`): include `skills/*/actions/**.md` in the self-update scope so action reference files under `skills/` match the plugin layout.
+
 ## [3.1.1] - 2026-12-25
 
 ### Changed

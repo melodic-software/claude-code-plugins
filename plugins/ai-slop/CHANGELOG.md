@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.11] - 2026-12-26
+
+### Changed
+
+- Share `lib/candidate-handoff.sh` for `candidate-handoff/v1` clock, RFC 8259 control-byte JSON escaping, repository identity, and envelope printing.
+
 ## [0.25.10] - 2026-12-25
 
 ### Changed

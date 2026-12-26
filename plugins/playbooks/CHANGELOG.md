@@ -4,6 +4,16 @@ All notable changes to the `playbooks` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [0.44.3] - 2026-12-26
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/playbooks.yaml`) with `docs/conventions/playbooks.yaml` fallback instead of a fixed `--file docs/conventions/playbooks.yaml` path.
+
+- The skill-authoring guide gives `docs/conventions/<plugin>.md` as the example file for repository-specific gotchas.
+
+- `/playbooks:repo-sweep` runs `/testing:audit` without a path argument, which that audit does not take.
+
 ## [0.44.2] - 2026-12-25
 
 ### Changed

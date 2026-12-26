@@ -3,6 +3,12 @@
 All notable changes to the `verification` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.34.8] - 2026-12-26
+
+### Changed
+
+- Resolve `verification` from the bound convention home (`<home>/verification.yaml`) with `docs/conventions/verification.yaml` fallback instead of a fixed `--file docs/conventions/verification.yaml` path.
+
 ## [0.34.7] - 2026-12-25
 
 ### Changed

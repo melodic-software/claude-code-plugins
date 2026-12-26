@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.7] - 2026-12-26
+
+### Changed
+
+- Read `config/audit-encapsulation-allowlist.tsv` before falling back to `docs/conventions/audit-encapsulation-allowlist.tsv` in `audit-encapsulation/scripts/detect.sh`.
+
 ## [6.0.6] - 2026-12-25
 
 ### Changed

@@ -3,6 +3,28 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [22.1.0] - 2026-12-26
+
+### Changed
+
+- Support `config/{pr-pipeline,source-control,work-items}.yaml`, `schemas/pr-pipeline/`, and `lib/references/{instruction-exception-register,untrusted-content}.md` alongside legacy `docs/conventions/` paths in `babysit-prs` policy, hold-floor, and tracker-binding readers.
+
+- `pull-request`: the linkage check before a pull request opens accepts a `Refs: #N` or `Relates to: #N` line written as a list item, as the linkage hook does. `babysit-prs`: the loop reference names the `INTENTIONAL` answer beside the other three, and the guard contract counts all seven scripts that write to GitHub.
+
+- Delegate `pr-body-linkage-gate.sh` PR title and body validation to `components/repo-preflight/cli.mjs pr --repo <dir> --title ... --body-file ... --json` (under a 3 s timeout) when `node` is on `PATH` and a user-controlled standards checkout resolves (`STANDARDS_DIR`, opt-in `<git-common-dir>/info/lefthook-remotes/standards-main` via `PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1`, or global/system `ghq.root`/`GHQ_ROOT` with `PR_PREFLIGHT_STANDARDS_REPO` outside the gated repository). Delegated runs block on every reported error diagnostic, including PR title errors (body-only `gh pr edit` calls ignore title errors), and fall back cleanly to `pr-linkage-validator.sh` when the CLI is absent, crashes, times out, or exits 2.
+
+- The evidence capture scan reads a bearer token or private key header that continues on the next line.
+
+### Fixed
+
+- Strengthened `/source-control:commit` to explicitly refuse `--no-verify` and `core.hooksPath` overrides even when asked to bypass a rejecting hook, and to stop after committing and point to `/source-control:pull-request` when push or PR creation is also requested.
+
+- The shared shell reader reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
+
+- The worktree hooks recognize a git command behind more launchers, such as `stdbuf`, `setsid`, `flock` and `xargs`. (#24072)
+
+- The shared command reader judges zsh syntax by the words zsh makes of it, and shows the guards the words of a split variable, an array, `$@` or `eval`.
+
 ## [22.0.1] - 2026-12-25
 
 ### Fixed

@@ -3,6 +3,12 @@
 All notable changes to the `developer-experience` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.3] - 2026-12-26
+
+### Changed
+
+- The setup skill's exit table covers a repository that declined a convention home.
+
 ## [0.8.2] - 2026-12-25
 
 ### Changed

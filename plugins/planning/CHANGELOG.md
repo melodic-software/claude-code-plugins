@@ -3,6 +3,18 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.12.2] - 2026-12-26
+
+### Changed
+
+- Resolve `planning.yaml` and `implementation.yaml` from the bound convention home (`<home>/`) with `docs/conventions/` fallback in `/planning:plan`.
+
+- `/planning:setup` says that `apply` writes outside the settings file only through the convention-home offer.
+
+### Fixed
+
+- Clarify `/planning:interview` entry gate so naming the skill alone does not override the quick-change skip.
+
 ## [8.12.1] - 2026-12-25
 
 ### Changed

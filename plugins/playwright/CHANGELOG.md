@@ -3,6 +3,12 @@
 All notable changes to the `playwright` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.18] - 2026-12-26
+
+### Changed
+
+- The command reference says that `playwright-cli snapshot` without a file name prints the snapshot and saves no file, and its form and login examples pass a file name.
+
 ## [3.1.17] - 2026-12-25
 
 ### Changed

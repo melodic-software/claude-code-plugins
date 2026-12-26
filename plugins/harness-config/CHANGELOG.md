@@ -5,6 +5,29 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.15.0] - 2026-12-26
+
+### Added
+
+- `audit-permission-state` (`permission-plane-lint.awk`): added `C6-mcpParam` to report the three MCP parameter rule shapes Claude Code v2.1.352+ skips when loading settings (`mcp__<server>(...)`, `mcp__<server>__*(...)`, and MCP `allow` rules with parentheses).
+
+### Changed
+
+- Resolve `harness-config` configuration from the bound convention home (`automation.json#conventions.home` / `config/`) with `docs/conventions/` fallback.
+
+- The permission grant check reports a settings file whose `permissions.allow` is not a list as not read, and `--check` and `--strict` exit 2 for it.
+
+- `draft-auto-mode-rules`: warned in Phase 2 and Phase 4 to keep secrets out of `soft_deny` and `hard_deny` rule text because Claude can read and quote deny rules in auto mode (Claude Code v2.1.353).
+
+### Fixed
+
+- Resolve `disableAllHooks` by Claude Code v2.1.353 settings precedence (`managed` > `local` > `user` > `project`) in `audit-engine.sh` instead of treating `true` in any lower scope as disabling all hooks. On an older or unreadable CLI version, `true` in either the user or the project scope still counts unless the local or managed scope overrides it.
+
+- Exempted `mcp__` parameter rules from `C6-colonStar` and `C6-colonStarAmbiguous` in `permission-plane-lint.awk` to match `criteria.md` and Claude Code v2.1.352.
+- Added the v2.1.352 auto-mode recursive-delete exception to `audit-permission-state/reference/criteria.md`.
+
+- `audit-instructions` (`reference/criteria.md` I10): credited [Refusal categories](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction) rather than the Thinking page or `#refusal-response` for the `reasoning_extraction` refusal category.
+
 ## [7.14.2] - 2026-12-25
 
 ### Changed

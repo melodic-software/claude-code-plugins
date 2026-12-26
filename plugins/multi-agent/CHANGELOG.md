@@ -3,6 +3,14 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.5] - 2026-12-26
+
+### Changed
+
+- The three `mechanical-edit` routing cases are removed: they compared models on synthetic files, and that comparison is decided.
+
+- The five `routing/review` cases are removed: they compared models on synthetic files, and that comparison is decided.
+
 ## [8.0.4] - 2026-12-25
 
 ### Changed
