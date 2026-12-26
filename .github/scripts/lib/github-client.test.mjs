@@ -608,7 +608,7 @@ test("a read that rides out a short rate limit leaves the process green", () => 
   const run = spawnSync(process.execPath, ["--input-type=module", "-e", script], {
     cwd: REPO_ROOT,
     encoding: "utf8",
-    env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: "" },
+    env: { ...process.env, RUNNER_TEMP: "", API_BUDGET_HOLD: "" },
   });
   assert.match(run.stdout, /read=\[\{"number":7\}\]/);
   assert.doesNotMatch(run.stdout, /::error::/);

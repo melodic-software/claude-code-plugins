@@ -11,17 +11,12 @@ const SHIPPED = JSON.parse(
   readFileSync(new URL("../log-api-budget/rate-limits.json", import.meta.url), "utf8"),
 );
 
-function files({ defaults = SHIPPED, override = null } = {}) {
+function files({ defaults = SHIPPED } = {}) {
   const dir = tempDir("budget-policy-");
   const defaultsPath = path.join(dir, "rate-limits.json");
-  const resolvedPath = path.join(dir, "resolved.json");
   if (defaults !== null)
     writeFileSync(defaultsPath, typeof defaults === "string" ? defaults : JSON.stringify(defaults));
-  writeFileSync(
-    resolvedPath,
-    JSON.stringify({ limits: { api: { "github-token": override ?? {} } } }),
-  );
-  return { dir, defaultsPath, resolvedPath };
+  return { dir, defaultsPath };
 }
 
 function policyOf(paths) {
@@ -57,10 +52,8 @@ test("start stops under its share and builds the decision line from the reading"
   }
 });
 
-test("start reads the defaults file alone, so an override of a file-only field never reaches it", async () => {
-  const { dir, ...paths } = files({
-    override: { "start-gate": 0.9, "start-project": 0.9, "start-run-minutes": 1 },
-  });
+test("start reads the defaults file alone", async () => {
+  const { dir, ...paths } = files();
   try {
     const { policy } = policyOf(paths);
     assert.equal(await policy.ready("start", { project: true }), true);
@@ -119,8 +112,8 @@ test("defer is not ready on an unreadable defaults file, and stops on the projec
   }
 });
 
-test("pace takes the workflow's own share from the defaults file, never from an override, and returns no line", async () => {
-  const { dir, ...paths } = files({ override: { pace: 0.25, "pace-pr-merge": 0.9 } });
+test("pace takes the workflow's own share from the defaults file and returns no line", async () => {
+  const { dir, ...paths } = files();
   try {
     const { policy } = policyOf(paths);
     assert.equal(await policy.ready("pace"), true);
@@ -134,7 +127,10 @@ test("pace takes the workflow's own share from the defaults file, never from an 
       line: null,
       share: SHIPPED["github-token"]["pace-pr-merge"],
     });
-    assert.equal(policy.decide("pace", reading, NOW, { workflow: "work-unblock.yml" }).share, 0.25);
+    assert.equal(
+      policy.decide("pace", reading, NOW, { workflow: "work-unblock.yml" }).share,
+      SHIPPED["github-token"].pace,
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

@@ -17,7 +17,6 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_gh
 import babysit_merge as merge
-import babysit_merge_skip as skip
 import test_babysit_merge as base
 import test_babysit_review_evidence as evidence_tests
 from repo_config_fake import RepoConfigFake
@@ -155,8 +154,7 @@ class RerunRateLimitedReview(unittest.TestCase):
 
     def test_an_attempt_still_running_is_read_again_by_the_next_gate(self) -> None:
         report, posts = self._run(attempt_conclusion=None)
-        self.assert_held(report, posts)
-        self.assertFalse(report["reason"].startswith(skip.STABLE_RERUNS), report)
+        self.assert_held(report, posts, "has not concluded yet")
 
     def test_before_the_reset_a_rate_limit_waits(self) -> None:
         report, posts = self._run(now="2026-10-09T14:59:00Z")

@@ -177,7 +177,7 @@ test("each job that holds the job token and calls no guarded client ends with th
 test("ci-status sets the shell read floor to the read-floor default", () => {
   const floor = /\n {6}API_BUDGET_READ_FLOOR: "?([0-9.]+)"?\n/.exec(CI);
   assert.ok(floor, "ci-status sets API_BUDGET_READ_FLOOR");
-  assert.equal(Number(floor[1]), apiLimits({ resolvedPath: "" })["github-token"]["read-floor"]);
+  assert.equal(Number(floor[1]), apiLimits()["github-token"]["read-floor"]);
 });
 
 test("every path list naming rate-guard.mjs also names rate-limits.json", () => {

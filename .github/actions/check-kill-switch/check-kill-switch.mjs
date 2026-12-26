@@ -18,7 +18,6 @@ const OPTION_SPECS = [
   ["defer", "DEFER_CHECK", "false"],
   ["defer-minutes", "DEFER_MINUTES", ""],
   ["defer-job", "DEFER_JOB", ""],
-  ["resolved-config", "RESOLVED_CONFIG", ""],
   ["wait-seconds", "WAIT_SECONDS", ""],
   ["stop-notice", "STOP_NOTICE", ""],
   ["lane", "LANE", ""],
@@ -373,7 +372,6 @@ export async function main(
 ) {
   const env = resolveKillSwitchEnv(rawEnv);
   const policy = budgetPolicy({
-    resolvedPath: env.RESOLVED_CONFIG ?? "",
     defaultsPath: rateLimits,
     log,
   });

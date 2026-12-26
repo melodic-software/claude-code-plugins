@@ -377,7 +377,7 @@ reads the file itself, through a script where the key names one below.
   [stuck-checks.md](../skills/babysit-prs/reference/stuck-checks.md), "Routing: Never Auto-Fix" and
   [safety-merge-lanes.md](../skills/babysit-prs/reference/safety-merge-lanes.md) say.
 - `trusted_actors_source` and `standards_repository`: where `/source-control:babysit-prs`, the pr-merge lane gate
-  (`babysit_merge_policy.py`, `babysit_verify_evidence.py`, `babysit_merge_skip.py`) read the
+  (`babysit_merge_policy.py`, `babysit_verify_evidence.py`) read the
   trusted-actors list and the Dependabot
   policy. `trusted_actors_source: standards` reads
   `components/trusted-actors/trusted-actors.json` from the `owner/repo` that

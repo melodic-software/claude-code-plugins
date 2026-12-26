@@ -45,7 +45,7 @@
         "api": {
           "type": "object",
           "additionalProperties": false,
-          "description": "GitHub API margins per pool, each a share of the limit its x-ratelimit-limit header reports. A graphql call reads `graphql`; any other call reads the entry its token names. The values in force are in .github/actions/log-api-budget/rate-limits.json. The rate guard overrides them only from the file RESOLVED_CONFIG names, which no workflow sets, so a value set here changes nothing.",
+          "description": "GitHub API margins per pool, each a share of the limit its x-ratelimit-limit header reports. A graphql call reads `graphql`; any other call reads the entry its token names. Workflows read .github/actions/log-api-budget/rate-limits.json directly; babysit_gh_rate_guard.py reads only writer-pause and read-floor from here over those defaults, and any other field set here changes nothing.",
           "properties": {
             "github-token": {
               "$ref": "#/$defs/api-pool",
@@ -320,15 +320,9 @@
               {
                 "type": "object",
                 "additionalProperties": false,
-                "required": ["base-turns", "timeout-minutes"],
+                "required": ["base-turns"],
                 "properties": {
-                  "base-turns": { "type": "integer", "minimum": 1, "description": "Turns at complexity factor 1, which triage compares with the brief's work. It caps no run." },
-                  "timeout-minutes": {
-                    "type": "integer",
-                    "minimum": 1,
-                    "maximum": 360,
-                    "description": "Nothing reads it: no job takes its timeout from here."
-                  }
+                  "base-turns": { "type": "integer", "minimum": 1, "description": "Turns at complexity factor 1, which triage compares with the brief's work. It caps no run." }
                 }
               }
             ]
@@ -484,25 +478,6 @@
             "reader-runs-per-hour": { "type": "integer", "minimum": 1, "description": "Runs an hour that read the lanes pull requests." }
           }
         },
-        "skip-unchanged": {
-          "type": "object",
-          "additionalProperties": false,
-          "description": "babysit_merge_skip.py reports a candidate the last run refused on unchanged inputs with that refusal, marked carried, so that it is not gated again; a skip only repeats a refusal. No workflow runs that script now. 0 in either key: no skips.",
-          "properties": {
-            "max-minutes": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 60,
-              "description": "Minutes after a refusal was judged at which the candidate is gated again, unchanged or not."
-            },
-            "max-skips": {
-              "type": "integer",
-              "minimum": 0,
-              "default": 3,
-              "description": "Runs in a row that may skip a candidate before one gates it again, unchanged or not."
-            }
-          }
-        },
         "max-queue-ejections": {
           "type": "integer",
           "minimum": 1,
@@ -570,21 +545,6 @@
           "type": "boolean",
           "default": false,
           "description": "true lets an approving review of the head by a person on the trusted-actor list lift the local merge guard's hold on a pr-verify FAIL at that head. Absent or false: a FAIL at the head holds until a new head, or a later pass on the same change."
-        },
-        "lane-source-hold": {
-          "type": "boolean",
-          "default": true,
-          "description": "No gate reads it, so its value holds and lifts nothing. scripts/sync-hold-floor.py still copies its default into the generated HOLD_SWITCHES tables."
-        },
-        "escalation-freeze-on-comment": {
-          "type": "boolean",
-          "default": false,
-          "description": "No gate reads it, so its value holds and lifts nothing. scripts/sync-hold-floor.py still copies its default into the generated HOLD_SWITCHES tables."
-        },
-        "escalation-trusted-push": {
-          "type": "boolean",
-          "default": false,
-          "description": "No gate reads it, so its value holds and lifts nothing. scripts/sync-hold-floor.py still copies its default into the generated HOLD_SWITCHES tables."
         },
         "vouch-provenance-hold": {
           "type": "boolean",
