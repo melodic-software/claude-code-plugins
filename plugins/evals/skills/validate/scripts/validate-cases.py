@@ -332,6 +332,7 @@ PY_ONLY_GROUPS = (
 BRACE_QUANTIFIER = re.compile(r"\{[0-9]+(?:,[0-9]*)?\}")
 
 JS_ENGINES = ("node", "bun")
+ENGINE_OPTIONS = {"bun": [f"--config={Path(__file__).with_name('empty-bunfig.toml')}"]}
 NODE_TIMEOUT_SECONDS = 30
 NODE_PROBE = r"""
 let raw = "";
@@ -1749,14 +1750,13 @@ def check_js_syntax(case, path, target: RegexField, findings):
 
 
 def run_node_probe(jobs, engine="node"):
-    """Run `jobs` through `engine`'s RegExp. Returns (results, None) or
-    (None, reason), and (None, None) when the engine is not on PATH."""
+    """(results, None), (None, reason), or (None, None) when `engine` is not on PATH."""
     executable = shutil.which(engine)
     if executable is None:
         return None, None
     try:
         done = subprocess.run(  # noqa: S603  # false-positive: an argument list, no shell
-            [executable, "-e", NODE_PROBE],
+            [executable, *ENGINE_OPTIONS.get(engine, ()), "-e", NODE_PROBE],
             input=json.dumps(jobs),
             capture_output=True,
             text=True,
