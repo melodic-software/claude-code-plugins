@@ -51,6 +51,11 @@ export function parseVendoredReport(content: string): readonly DriftRow[] {
       );
     }
     const [, repo, status, scriptPath] = match;
+    if (!repo || !status || !scriptPath) {
+      throw new Error(
+        `Malformed vendored drift report line ${index + 1}: ${rawLine}`,
+      );
+    }
     rows.push({ repo, status, path: scriptPath });
   }
   if (rows.length === 0) {
