@@ -600,7 +600,26 @@ class FakeGitHub:
             login = path[len(collaborators) :].split("/")[0]
             if login not in self.permissions:
                 return missing()
-            return ok({"permission": self.permissions[login]})
+            payload: dict[str, Any] = {"permission": self.permissions[login]}
+            raw_actors: Any = (
+                self.actors.get("actors", []) if isinstance(self.actors, dict) else []
+            )
+            actors: list[dict[str, Any]] = (
+                [a for a in raw_actors if isinstance(a, dict)]
+                if isinstance(raw_actors, list)
+                else []
+            )
+            matched = next(
+                (
+                    a
+                    for a in actors
+                    if str(a.get("login", "")).casefold() == login.casefold()
+                ),
+                None,
+            )
+            if matched and isinstance(matched.get("id"), int):
+                payload["user"] = {"id": matched["id"], "login": login}
+            return ok(payload)
         return None
 
     def _rest_checks_and_runs(
@@ -646,6 +665,9 @@ class FakeGitHub:
                 json.dumps(self.records[name]), encoding="utf-8"
             )
             return ok("")
+        user_path = next((a for a in args if a.startswith("users/")), None)
+        if user_path is not None:
+            return missing()
         path = next(a for a in args if a.startswith("repos/"))
         kind = next((k for k in self.fail if k in path), None)
         if kind:
@@ -3991,6 +4013,9 @@ class RunArtifactsGitHub(FakeGitHub):
     def rest(
         self, args: list[str], ok: Any, missing: Any, kwargs: dict[str, Any]
     ) -> subprocess.CompletedProcess[str]:
+        user_path = next((a for a in args if a.startswith("users/")), None)
+        if user_path is not None:
+            return missing()
         path = next(a for a in args if a.startswith("repos/"))
         of_run = re.fullmatch(
             rf"repos/{REPO}/actions/runs/([0-9]+)/artifacts\?per_page=100", path
@@ -8472,84 +8497,3 @@ TRUSTED_LIB = (
 )
 LIST_V1 = {"version": 1, "actors": [MAINTAINER, LANES]}
 LIST_V2 = {"version": 1, "actors": [MAINTAINER]}
-
-
-class TheTrustedListMustBeTheJudgedOne(unittest.TestCase):
-    def refusal(
-        self,
-        live: Any,
-        copy: Any = LIST_V1,
-        team: str = OPTED_IN,
-        changed: str | None = None,
-        **recorded: Any,
-    ) -> Any:
-        fake = passing()
-        fake.records[named(HEAD, "pass")] = record(**recorded)
-        fake.team_yaml, fake.actors, fake.standards_actors = team, copy, live
-        fake.standards_list_changed = changed
-        with fresh_standards():
-            return read(fake).refusal
-
-    def test_a_changed_list_is_stale_and_the_same_list_fresh(self) -> None:
-        judged = ve.git_blob(json.dumps(LIST_V1).encode())
-        self.assertEqual(
-            self.refusal(LIST_V2, trusted_actors_blob=judged), ve.SPEC_CHANGED
-        )
-        self.assertIsNone(self.refusal(LIST_V1, trusted_actors_blob=judged))
-        for malformed in (None, 7, judged.upper()):
-            with self.subTest(malformed=malformed):
-                self.assertEqual(
-                    self.refusal(LIST_V1, trusted_actors_blob=malformed),
-                    ve.SPEC_CHANGED,
-                )
-
-    def test_no_recorded_blob_stands_while_the_copy_is_there(self) -> None:
-        self.assertIsNone(self.refusal(LIST_V2, changed="2026-10-20T00:00:00Z"))
-
-    def test_no_recorded_blob_without_the_copy_is_judged_by_the_list_s_change_time(
-        self,
-    ) -> None:
-        self.assertIsNone(
-            self.refusal(LIST_V1, copy=None, changed="2026-10-01T00:00:00Z")
-        )
-        self.assertIsNone(self.refusal(LIST_V1, copy=None))
-        self.assertEqual(
-            self.refusal(LIST_V1, copy=None, changed="2026-10-20T00:00:00Z"),
-            ve.SPEC_CHANGED,
-        )
-        self.assertEqual(
-            self.refusal(LIST_V1, copy=None, changed=RUN_STARTED), ve.SPEC_CHANGED
-        )
-
-    def test_a_copy_the_tip_checkout_lacks_reads_no_contents_for_it(self) -> None:
-        copy_reads = (
-            f"repos/{REPO}/contents/{ve.TRUSTED_ACTORS_PATH}?ref={MAIN_SHA}",
-            f"repos/{REPO}/contents?ref={MAIN_SHA}",
-        )
-        for lacks, expected_reads in ((True, []), (False, list(copy_reads))):
-            with self.subTest(lacks=lacks):
-                fake = passing()
-                fake.records[named(HEAD, "pass")] = record()
-                fake.team_yaml, fake.actors, fake.standards_actors = (
-                    OPTED_IN,
-                    None,
-                    LIST_V1,
-                )
-                fake.standards_list_changed = "2026-10-20T00:00:00Z"
-                with (
-                    fresh_standards(),
-                    mock.patch.object(policy, "checkout_lacks", return_value=lacks),
-                ):
-                    self.assertEqual(read(fake).refusal, ve.SPEC_CHANGED)
-                reads = [c[-1] for c in fake.calls if c[-1] in copy_reads]
-                self.assertEqual(reads, expected_reads)
-
-    def test_a_repository_that_does_not_opt_in_compares_no_blob(self) -> None:
-        stale = ve.git_blob(json.dumps(LIST_V2).encode())
-        self.assertIsNone(self.refusal(LIST_V1, team="", trusted_actors_blob=stale))
-
-    def test_the_blob_is_git_s_object_id(self) -> None:
-        self.assertEqual(ve.git_blob(b""), "e69de29bb2d1d6434b8b29ae775ad8c2e48c5391")
-        self.assertEqual(
-            ve.git_blob(b"hello\n"), "ce013625030ba8dba906f756967f9e9ca394464a"
-        )

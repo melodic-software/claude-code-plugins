@@ -233,47 +233,95 @@ def pending_runs_unchanged(
         return False
 
 
-def _default_is_human(
-    repo: str, identity: str, self_logins: Collection[str]
-) -> IsHuman:
-    pm = _pm()
-    cache: dict[str, str | None] = {}
+class _PostMergePermissionReader:
+    def __init__(self, repo: str, pm: Any) -> None:
+        self._repo = repo
+        self._pm = pm
+        self._cache: dict[str, str | None] = {}
+        self._user_ids: dict[str, int | None] = {}
+        self._trusted_loaded = False
+        self._trusted: Collection[int] | None = None
 
-    def permission(login: str) -> str | None:
-        if login not in cache:
-            owner, name = _split_repo(repo)
+    def __call__(self, login: str) -> str | None:
+        if login not in self._cache:
+            owner, name = _split_repo(self._repo)
             key = f"{owner}/{name}|{login.casefold()}"
-            shared = pm.run_cache.get_dated("permission", key, pm.run_cache.MAX_AGE)
+            shared = self._pm.run_cache.get_dated(
+                "permission", key, self._pm.run_cache.MAX_AGE
+            )
             if shared is not None and isinstance(shared[0], str):
-                pm.run_cache.note(shared[1])
-                cache[login] = shared[0]
-                return cache[login]
-            at = pm.run_cache.now()
+                self._pm.run_cache.note(shared[1])
+                self._cache[login] = shared[0]
+                return self._cache[login]
+            at = self._pm.run_cache.now()
             endpoint = (
                 f"repos/{owner}/{name}/collaborators/{quote(login, safe='')}/permission"
             )
             label = f"permission of {login}"
             try:
-                proc = pm.gh_capture(["api", endpoint])
+                proc = self._pm.gh_capture(["api", endpoint])
             except (RuntimeError, ValueError, OSError) as exc:
                 raise PostMergeReadError(f"{label}: {exc}") from exc
             if proc.returncode == 0:
                 try:
-                    value = json_object(json.loads(proc.stdout)).get("permission")
+                    payload = json_object(json.loads(proc.stdout))
+                    value = payload.get("permission")
                 except ValueError as exc:
                     raise PostMergeReadError(f"{label}: {exc}") from exc
                 if not isinstance(value, str):
                     raise PostMergeReadError(f"{label}: no permission in the response")
-                cache[login] = value
-                pm.run_cache.put("permission", key, value, at)
+                uid = json_object(payload.get("user")).get("id")
+                if type(uid) is int and uid > 0:
+                    self._user_ids[login] = uid
+                    self._pm.run_cache.put("user-id", login.casefold(), uid, at)
+                self._cache[login] = value
+                self._pm.run_cache.put("permission", key, value, at)
             else:
-                if pm.gh_http_status(proc.stderr or "") != 404:
+                if self._pm.gh_http_status(proc.stderr or "") != 404:
                     raise PostMergeReadError(
                         f"{label}: {(proc.stderr or '').strip() or proc.returncode}"
                     )
-                cache[login] = None
-        return cache[login]
+                self._cache[login] = None
+        return self._cache[login]
 
+    def user_id(self, login: str) -> int | None:
+        if login not in self._user_ids:
+            cached = self._pm.run_cache.get(
+                "user-id", login.casefold(), self._pm.run_cache.MAX_AGE
+            )
+            if type(cached) is int and cached > 0:
+                self._user_ids[login] = cached
+            else:
+                try:
+                    proc = self._pm.gh_capture(
+                        ["api", f"users/{quote(login, safe='')}"]
+                    )
+                    payload = (
+                        json_object(json.loads(proc.stdout))
+                        if proc.returncode == 0
+                        else {}
+                    )
+                except (RuntimeError, ValueError, OSError):
+                    payload = {}
+                uid = payload.get("id")
+                resolved = uid if type(uid) is int and uid > 0 else None
+                self._user_ids[login] = resolved
+                if resolved is not None:
+                    self._pm.run_cache.put("user-id", login.casefold(), resolved)
+        return self._user_ids[login]
+
+    def trusted_humans(self) -> Collection[int] | None:
+        if not self._trusted_loaded:
+            self._trusted = self._pm.policy.trusted_human_policy(self._repo)
+            self._trusted_loaded = True
+        return self._trusted
+
+
+def _default_is_human(
+    repo: str, identity: str, self_logins: Collection[str]
+) -> IsHuman:
+    pm = _pm()
+    permission = _PostMergePermissionReader(repo, pm)
     return lambda actor: pm.policy.is_human(
         actor,
         repo=repo,

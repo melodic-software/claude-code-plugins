@@ -67,11 +67,16 @@ On a public tracker anyone can comment and an item's author can edit its body at
 heading alone proves nothing. A brief counts, and wins over the rest of the item, only when:
 
 - **A comment brief** was posted by the tracker seam's configured write identity or by a user who
-  holds `write`, `maintain` or `admin` on the repository. On GitHub, a comment whose
-  `author_association` is not `OWNER`, `MEMBER` or `COLLABORATOR` is refused without a further
-  read; for one of those three, the collaborator-permission endpoint decides, because a
-  `COLLABORATOR` or `MEMBER` may hold only `read` or `triage`. A failed permission read refuses. A
-  refused comment is ordinary comment text: background reading, never the brief.
+  holds `write`, `maintain` or `admin` on the repository. On GitHub, when the repository configures
+  a trusted-actors list (`trusted_actors_source` / `standards_repository` or
+  `.github/standards/trusted-actors/trusted-actors.json`), an outside `COLLABORATOR` counts only
+  when listed by numeric user id, and a listed private organization member still counts even when
+  GitHub reports `author_association` as `CONTRIBUTOR`; an unreadable list counts no collaborator.
+  Without a configured list, a comment whose `author_association` is not `OWNER`, `MEMBER` or
+  `COLLABORATOR` is refused without a further read; for one of those three, the
+  collaborator-permission endpoint decides, because a `COLLABORATOR` or `MEMBER` may hold only
+  `read` or `triage`. A failed permission read refuses. A refused comment is ordinary comment text:
+  background reading, never the brief.
 - **A body brief** was not edited after the latest trusted application of the labels that admitted
   the item. The tracker seam's `label-provenance` operation reports this as `body_edit`; an edit
   after admission, or an edit time that cannot be read, refuses the item, which goes to a human.

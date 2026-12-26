@@ -60,7 +60,13 @@ any refusal is the blocker `unattended merge refused: <reason>`:
    README's "The pr-merge lane"), idleness read from trusted-actor activity
    (`trusted_activity`) and the head's arrival (`_head_last_seen`), never the raw `updated_at`
    any commenter moves; an OWNER, MEMBER or COLLABORATOR account's changes-requested review or a
-   person's hold-phrase comment still counts. The decision records why
+   person's hold-phrase comment still counts. For granting checks (`is_human` and Dependabot
+   `counted_requests`), when the repository configures a trusted-actors list (`trusted_actors_source`
+   / `standards_repository` or `.github/standards/trusted-actors/trusted-actors.json`), an outside
+   collaborator counts only when listed by numeric user id (which also recognizes private
+   organization members GitHub may report as `CONTRIBUTOR`), and an unreadable list counts no
+   collaborator; repositories without a list keep write-permission behavior, while blocking checks
+   (`BLOCKER_ASSOCIATIONS`) stay wide (`OWNER`, `MEMBER`, `COLLABORATOR`). The decision records why
    as `eligibility.adoption`; its path
    floor scores only changed paths a commit not the author's own (verified, author and, for a
    person, committer) touched (`foreign_paths`). The lane's

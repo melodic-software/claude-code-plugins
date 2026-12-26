@@ -296,7 +296,10 @@ def request_dependabot_rebase(
         comments,
         commits,
         lambda ep: gh_json(["api", ep]),
-        dependabot.RebaseOptions(identities=(acting_login(),)),
+        dependabot.RebaseOptions(
+            identities=(acting_login(),),
+            trusted_humans=postmerge.policy.trusted_human_policy(repo, tip),
+        ),
     )
     result: dict[str, object] = {
         "key": key,

@@ -367,6 +367,7 @@ def request_dependabot_rebase(
                 identities=(str(inputs.get("identity") or ""),),
                 conflicting=json_object(inputs.get("pr")).get("mergeable_state")
                 == "dirty",
+                trusted_humans=bm.merge_policy.trusted_human_policy(repo, tip),
             ),
         )
         if body is None:
