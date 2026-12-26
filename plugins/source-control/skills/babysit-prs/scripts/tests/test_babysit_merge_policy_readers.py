@@ -84,7 +84,7 @@ class ConcernValuesAnswers(unittest.TestCase):
     def setUp(self) -> None:
         self.argvs: list[list[str]] = []
         self.fail = False
-        real = policy_gh.run_command
+        real = policy_yaml.run_command
 
         def counting(argv: list[str], options: Any) -> Any:
             self.argvs.append(argv)
@@ -92,7 +92,7 @@ class ConcernValuesAnswers(unittest.TestCase):
                 raise OSError("reader unavailable")
             return real(argv, options)
 
-        patcher = mock.patch.object(policy_gh, "run_command", counting)
+        patcher = mock.patch.object(policy_yaml, "run_command", counting)
         patcher.start()
         self.addCleanup(patcher.stop)
 
@@ -142,8 +142,8 @@ class ConcernValuesAnswers(unittest.TestCase):
     def test_a_given_runner_reads_every_time(self) -> None:
         keys = [("merge.rung", False)]
         text = "merge:\n  rung: given\n"
-        policy._concern_values(text, keys, run=policy_gh.run_command)
-        policy._concern_values(text, keys, run=policy_gh.run_command)
+        policy._concern_values(text, keys, run=policy_yaml.run_command)
+        policy._concern_values(text, keys, run=policy_yaml.run_command)
         self.assertEqual(len(self.argvs), 2)
 
 
@@ -229,7 +229,7 @@ class ConcernValuesMatchTheSharedReader(unittest.TestCase):
                 self.assertNotIsInstance(expected, str, "the reader itself failed")
                 outcomes.add("rejected" if expected is None else "read")
                 self.assertEqual(
-                    policy._read_concern_values(text, keys, policy_gh.run_command),
+                    policy._read_concern_values(text, keys, policy_yaml.run_command),
                     expected,
                 )
         self.assertEqual(outcomes, {"read", "rejected"})

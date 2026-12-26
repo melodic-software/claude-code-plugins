@@ -18,22 +18,22 @@ class KillSwitch:
 
 
 def _variables_readable(owner: str, name: str) -> bool:
-    status, _ = _gh._get(f"repos/{owner}/{name}/actions/variables?per_page=1")
+    status, _ = _gh.get(f"repos/{owner}/{name}/actions/variables?per_page=1")
     return status == 200
 
 
 def _variable(owner: str, name: str, variable: str) -> tuple[int | None, str | None]:
-    status, payload = _gh._get(f"repos/{owner}/{name}/actions/variables/{variable}")
+    status, payload = _gh.get(f"repos/{owner}/{name}/actions/variables/{variable}")
     value = payload.get("value") if is_json_object(payload) else None
     return status, value if isinstance(value, str) else None
 
 
 def read_kill_switch(repo: str) -> KillSwitch:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     if not _variables_readable(owner, name):
         return KillSwitch(False, "variables-unreadable")
     try:
-        org = _gh._paginated(
+        org = _gh.paginated(
             f"repos/{owner}/{name}/actions/organization-variables?per_page=100",
             "organization variables",
             items_key="variables",
@@ -76,7 +76,7 @@ class RungCap:
 
 
 def read_rung_cap(repo: str) -> RungCap:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     if not _variables_readable(owner, name):
         return RungCap("off", "variables-unreadable")
     status, value = _variable(owner, name, _types.RUNG_CAP_VARIABLE)
@@ -117,11 +117,11 @@ def resolve_identity(
         return Identity(None, "agent-identity-unconfigured")
     if (
         not _types.IDENTITY_RE.fullmatch(login)
-        or _gh._login_key(login) in _types.SHARED_BOTS
+        or _gh.login_key(login) in _types.SHARED_BOTS
     ):
         return Identity(None, "agent-identity-invalid")
-    selves = {_gh._login_key(s) for s in self_logins}
-    if _gh._login_key(login) in selves:
+    selves = {_gh.login_key(s) for s in self_logins}
+    if _gh.login_key(login) in selves:
         return Identity(None, "agent-identity-self-login")
     acting = (acting_login or "").strip()
     if not acting:
@@ -132,7 +132,7 @@ def resolve_identity(
 
 
 def read_acting_login() -> str:
-    data = _gh._graphql("query PolicyViewer{viewer{login}}", "acting login")
+    data = _gh.gh_query("query PolicyViewer{viewer{login}}", "acting login")
     login = json_object(data.get("viewer")).get("login")
     if not isinstance(login, str) or not login:
         raise _types.PolicyReadError("acting login: the viewer has no login")

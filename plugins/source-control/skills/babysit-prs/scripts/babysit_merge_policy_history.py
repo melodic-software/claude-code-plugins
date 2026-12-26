@@ -154,7 +154,7 @@ def _api_path_history(
     owner: str, name: str, base_sha: str, cfg_path: str
 ) -> Iterator[tuple[str, str]]:
     for page in range(1, CONFIG_HISTORY_PAGES + 1):
-        status, payload = _gh._get(
+        status, payload = _gh.get(
             f"repos/{owner}/{name}/commits?sha={base_sha}"
             f"&path={quote(cfg_path, safe='')}"
             f"&per_page={CONFIG_HISTORY_LIMIT}&page={page}"
@@ -175,7 +175,7 @@ def _api_path_history(
 
 
 def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     streams = [
         _api_path_history(owner, name, base_sha, cfg_path)
         for cfg_path in _types.CONFIG_PATHS
@@ -188,7 +188,7 @@ def _api_history(repo: str, base_sha: str) -> Iterator[tuple[str, str]]:
             return
         best_idx, (sha, date) = max(
             candidates,
-            key=lambda pair: _gh._time(pair[1][1].replace("Z", "+00:00")),
+            key=lambda pair: _gh.parse_time(pair[1][1].replace("Z", "+00:00")),
         )
         if sha not in seen:
             seen.add(sha)
@@ -234,7 +234,7 @@ def enabled_since(repo: str, base_sha: str, authority: str | None = None) -> dat
         raise _types.PolicyReadError(
             f"{_types.CONFIG_PATH} at {base_sha} does not enable the path"
         )
-    return _gh._time(start.replace("Z", "+00:00")).astimezone(UTC)
+    return _gh.parse_time(start.replace("Z", "+00:00")).astimezone(UTC)
 
 
 def merged_since_floor(
@@ -247,7 +247,7 @@ def merged_since_floor(
 
 
 def pulumi_dirs_at(repo: str, pr: Mapping[str, Any]) -> tuple[str, ...] | None:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     base = str(json_object(pr.get("base")).get("sha"))
     try:
         if not _types.SHA_RE.fullmatch(base):

@@ -228,10 +228,10 @@ def carried(head_files: list[dict[str, object]], **opts: Any) -> list[str]:
         return fx.timeline
 
     with contextlib.ExitStack() as stack:
-        stack.enter_context(mock.patch.object(policy_gh, "_get", side_effect=get))
+        stack.enter_context(mock.patch.object(policy_gh, "get", side_effect=get))
         if any(r.get("state") == "DISMISSED" for r in fx.reviews):
             stack.enter_context(
-                mock.patch.object(policy_gh, "_paginated", side_effect=paginated)
+                mock.patch.object(policy_gh, "paginated", side_effect=paginated)
             )
         return policy.carried_lifters(
             REPO,
@@ -553,7 +553,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
         for answer in ((404, None), (200, {"object": {"sha": "main"}})):
             with (
                 self.subTest(answer),
-                mock.patch.object(policy_gh, "_get", return_value=answer),
+                mock.patch.object(policy_gh, "get", return_value=answer),
             ):
                 self.assertEqual(
                     policy.carried_lifters(
@@ -568,7 +568,7 @@ class ALiftCarriesOverABaseMerge(unittest.TestCase):
 
     def test_a_label_removal_lifts_nothing(self) -> None:
         with (
-            mock.patch.object(policy_gh, "_paginated", side_effect=AssertionError),
+            mock.patch.object(policy_gh, "paginated", side_effect=AssertionError),
             mock.patch.object(
                 policy_config_read, "_file_at", side_effect=AssertionError
             ),

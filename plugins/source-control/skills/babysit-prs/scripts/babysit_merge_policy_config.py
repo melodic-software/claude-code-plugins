@@ -5,6 +5,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, fields, replace
 from typing import Any, cast
 
+import babysit_merge_policy_carry as _carry
 import babysit_merge_policy_config_read as _config_read
 import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
@@ -19,6 +20,7 @@ from babysit_merge_policy_config_read import (
     rung_code,
 )
 from babysit_merge_policy_models import IssueStatusConfig, PipelineConfig
+from babysit_util import json_object
 
 AUTHORITY_DIFFERS = "authority-differs"
 
@@ -146,6 +148,67 @@ def config_at(repo: str, sha: str) -> PipelineConfig:
     return config
 
 
+MAX_IN_FLIGHT_SECTION = "max-in-flight"
+
+
+def default_branch_head(repo: str, branch: str | None = None) -> tuple[str, str]:
+    owner, name = _gh.split_repo(repo)
+    branch = branch or _gh.default_branch(repo)
+    try:
+        return branch, _carry.base_tip(owner, name, branch)
+    except _types.PolicyReadError:
+        raise _types.PolicyReadError(
+            f"{repo}: the head of {branch} could not be read"
+        ) from None
+
+
+_default_branch_head = default_branch_head
+
+
+def run_max_in_flight(
+    repo: str,
+    branch: str,
+    head: str | None,
+    base: PipelineConfig,
+    *,
+    shared: bool = True,
+) -> tuple[int, str]:
+    cached = (
+        run_cache.get(MAX_IN_FLIGHT_SECTION, repo, run_cache.MAX_AGE)
+        if shared
+        else None
+    )
+    if type(cached) is int and cached >= 1:
+        return cached, "default-branch"
+    owner, name = _gh.split_repo(repo)
+    try:
+        if head is None:
+            head = _carry.base_tip(owner, name, branch)
+        config = (
+            base
+            if head == base.base_sha
+            else _config_read.read_config_at(
+                repo,
+                head,
+                lambda path, sha: (
+                    _config_read._file_at(owner, name, path, sha)
+                    if path in _types.CONFIG_PATHS
+                    else None
+                ),
+            )
+        )
+    except _types.PolicyReadError:
+        return base.max_in_flight, "base"
+    if config.error:
+        return base.max_in_flight, "base"
+    if shared:
+        run_cache.put(MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
+    return config.max_in_flight, "default-branch"
+
+
+_run_max_in_flight = run_max_in_flight
+
+
 def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConfig:
     cached = _cached_config(
         run_cache.get(DEFAULT_BRANCH_CONFIG_SECTION, repo, run_cache.MAX_AGE)
@@ -153,7 +216,7 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
     if cached is not None:
         SHARED_HEAD_CONFIGS[repo] = cached.base_sha
         return cached
-    _, head = _gh._default_branch_head(repo, branch)
+    _, head = default_branch_head(repo, branch)
     config = config_at(repo, head)
     if config.error:
         raise _types.StopReadError(
@@ -161,8 +224,37 @@ def _default_branch_config(repo: str, branch: str | None = None) -> PipelineConf
             f"{_types.CONFIG_PATH} at the default branch head {head}: {config.error}",
         )
     run_cache.put(DEFAULT_BRANCH_CONFIG_SECTION, repo, asdict(config))
-    run_cache.put(_gh.MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
+    run_cache.put(MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
     return config
+
+
+def resolve(repo: str, number: int | None = None) -> _types.UnattendedPolicy:
+    if number is None:
+        _, sha = default_branch_head(repo)
+    else:
+        sha = str(json_object(_gh.pull_request(repo, number).get("base")).get("sha"))
+    config = _config_read.read_config_at(repo, sha)
+    if config.error:
+        raise _types.PolicyReadError(f"{_types.CONFIG_PATH} at {sha}: {config.error}")
+    configs = [config]
+    if number is not None:
+        configs.append(_default_branch_config(repo))
+    identities: list[str] = []
+    for c in configs:
+        login = (c.agent_identity or "").strip()
+        if login and login.casefold() not in {i.casefold() for i in identities}:
+            identities.append(login)
+    reason = (
+        _types.NOT_ASSESSED
+        if _models.enabled_authority(config)
+        else _types.AUTHORITY_UNCONFIGURED
+    )
+    return _types.UnattendedPolicy(
+        reason,
+        identities[0] if identities else None,
+        None if number is None else {"agentIdentities": identities},
+        enabled=False,
+    )
 
 
 def pin_holds(repo: str) -> bool:
@@ -247,18 +339,24 @@ __all__ = (
     "BASE_KEPT_FIELDS",
     "CONFIG_AT_SECTION",
     "DEFAULT_BRANCH_CONFIG_SECTION",
+    "MAX_IN_FLIGHT_SECTION",
     "SHARED_HEAD_CONFIGS",
     "EffectiveRung",
     "_cached_config",
     "_cached_issue_status",
     "_cap",
     "_default_branch_config",
+    "_default_branch_head",
+    "_run_max_in_flight",
     "_union",
     "_vouch_bot_hold",
     "config_at",
+    "default_branch_head",
     "effective_rung",
     "lane_identity",
     "pin_holds",
+    "resolve",
+    "run_max_in_flight",
     "rung_code",
     "stricter_config",
     "vouch_provenance_holds",

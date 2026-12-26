@@ -37,7 +37,7 @@ def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
     def files(sha: str) -> list[str] | None:
         if not _types.SHA_RE.fullmatch(sha):
             return None
-        status, payload = _gh._get(f"repos/{owner}/{name}/commits/{sha}")
+        status, payload = _gh.get(f"repos/{owner}/{name}/commits/{sha}")
         listing = json_object(payload).get("files")
         if (
             status != 200
@@ -52,7 +52,7 @@ def _commit_files(owner: str, name: str) -> Callable[[str], list[str] | None]:
 
 def _ci_status(owner: str, name: str, head: str) -> str:
     def read(check: str) -> tuple[int | None, list[dict[str, Any]]]:
-        status, payload = _gh._get(
+        status, payload = _gh.get(
             f"repos/{owner}/{name}/commits/{head}/check-runs"
             f"?check_name={quote(check)}&app_id={_dependabot_files.ACTIONS_APP_ID}&filter=latest&per_page=100"
         )
@@ -66,7 +66,7 @@ def _ci_status(owner: str, name: str, head: str) -> str:
     if status != 200 or not _types.SHA_RE.fullmatch(head):
         return "unreadable"
     try:
-        started = [_gh._time(r.get("started_at")) for r in runs]
+        started = [_gh.parse_time(r.get("started_at")) for r in runs]
     except _types.PolicyReadError:
         started = []
     if started:
@@ -108,7 +108,7 @@ def _dependabot_precheck(
         f"{owner}/{name}",
         number,
         json_object(pr.get("head")).get("sha"),
-        lambda: _gh._paginated(
+        lambda: _gh.paginated(
             f"repos/{owner}/{name}/pulls/{number}/commits?per_page=100",
             f"#{number} commits",
         ),
@@ -142,12 +142,12 @@ def _dependabot_review_and_gates(
     opts: _DependabotOptions,
     state: tuple[list[dict[str, Any]], str, Any],
 ) -> Eligibility:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     commits, ci, tier = state
     head = str(json_object(opts.pr.get("head")).get("sha") or "")
     lane_commits = None
     if tier.tier != dependabot.AUTO:
-        comments = _gh._paginated(
+        comments = _gh.paginated(
             f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
             f"#{number} comments",
         )
@@ -182,7 +182,7 @@ def _dependabot_review_and_gates(
 
 def dependabot_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     opts = _DependabotOptions(**kwargs)
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     try:
         main_sha = opts.main_sha or _dependabot_files._dependabot_main_sha(
             repo, opts.branch

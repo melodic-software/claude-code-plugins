@@ -101,7 +101,7 @@ def _window_start(at: datetime) -> str:
     at = at.astimezone(UTC)
     if at.microsecond:
         at = at.replace(microsecond=0) + timedelta(seconds=1)
-    return _gh._stamp(at)
+    return _gh.stamp(at)
 
 
 @dataclass(frozen=True)
@@ -217,10 +217,10 @@ class SharedPostMerge:
 def newest_config_commit(repo: str, sha: str) -> str:
     local = _history._local_history(sha)
     if local is None:
-        owner, name = _gh._split_repo(repo)
+        owner, name = _gh.split_repo(repo)
         found: list[tuple[str, str]] = []
         for cfg_path in _types.CONFIG_PATHS:
-            status, commits = _gh._get(
+            status, commits = _gh.get(
                 f"repos/{owner}/{name}/commits?sha={sha}"
                 f"&path={quote(cfg_path, safe='')}&per_page=1"
             )
@@ -237,9 +237,9 @@ def newest_config_commit(repo: str, sha: str) -> str:
         if found:
             found.sort(
                 key=lambda item: (
-                    _gh._time(item[1].replace("Z", "+00:00"))
+                    _gh.parse_time(item[1].replace("Z", "+00:00"))
                     if item[1]
-                    else _gh._time("1970-01-01T00:00:00+00:00")
+                    else _gh.parse_time("1970-01-01T00:00:00+00:00")
                 ),
                 reverse=True,
             )
@@ -258,24 +258,26 @@ def newest_config_commit(repo: str, sha: str) -> str:
 def _demotion_changed(
     owner: str, name: str, shared: SharedPostMerge, identity: str
 ) -> bool:
-    since = _gh._stamp(shared.computed_at - SINCE_CLOCK_MARGIN)
-    status, issues = _gh._get(
+    since = _gh.stamp(shared.computed_at - SINCE_CLOCK_MARGIN)
+    status, issues = _gh.get(
         f"repos/{owner}/{name}/issues?state=all&since={since}&per_page=100"
     )
     if status != 200 or not is_json_array(issues) or len(issues) >= 100:
         return True
-    filers = {_gh._login_key(_types.DEMOTION_FILER), _gh._login_key(identity)}
+    filers = {_gh.login_key(_types.DEMOTION_FILER), _gh.login_key(identity)}
     for issue in map(json_object, issues):
         if "pull_request" in issue:
             continue
         if issue.get("number") in shared.demotion.records:
             return True
-        if _gh._login_key(json_object(issue.get("user")).get("login")) not in filers:
+        if _gh.login_key(json_object(issue.get("user")).get("login")) not in filers:
             continue
         if _types.DEMOTION_MARKER in str(issue.get("body") or ""):
             return True
         try:
-            if _gh._time(issue.get("updated_at")) != _gh._time(issue.get("created_at")):
+            if _gh.parse_time(issue.get("updated_at")) != _gh.parse_time(
+                issue.get("created_at")
+            ):
                 return True
         except _types.PolicyReadError:
             return True
@@ -287,7 +289,7 @@ def _shared_age_refusal(shared: SharedPostMerge, age: timedelta) -> str | None:
         return "stale"
     excuse = shared.gate.report.get("excusesExpireAt")
     try:
-        if excuse is not None and shared.computed_at + age >= _gh._time(excuse):
+        if excuse is not None and shared.computed_at + age >= _gh.parse_time(excuse):
             return "excuse-expired"
     except _types.PolicyReadError:
         return "excuse-expired"
@@ -351,15 +353,15 @@ def _shared_merge_refusal(
 def shared_refusal(repo: str, shared: SharedPostMerge, **kwargs: Any) -> str | None:
     opts = _SharedRefusalOptions(**kwargs)
     age = (opts.now or datetime.now(UTC)) - shared.computed_at
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     binding = (
         (
-            _gh._login_key(shared.identity) != _gh._login_key(opts.identity),
+            _gh.login_key(shared.identity) != _gh.login_key(opts.identity),
             "identity-differs",
         ),
         (
-            {_gh._login_key(s) for s in shared.self_logins}
-            != {_gh._login_key(s) for s in opts.self_logins},
+            {_gh.login_key(s) for s in shared.self_logins}
+            != {_gh.login_key(s) for s in opts.self_logins},
             "self-logins-differ",
         ),
         (shared.lane_merges_only != opts.lane, "lane-differs"),

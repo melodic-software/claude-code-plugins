@@ -415,20 +415,22 @@ def _loop_value(key: str, value: str, owner_repo: str) -> str:
 def _shared_yaml_values(
     text: str, keys: list[tuple[str, bool]], *, keep_slash: bool = False
 ) -> dict[str, list[str]] | None:
-    import babysit_merge_policy as policy
+    import babysit_merge_policy_types as policy_types
+    import babysit_merge_policy_yaml as policy_yaml
 
     try:
-        return policy._concern_values(text, keys, keep_slash=keep_slash)
-    except policy.PolicyReadError as exc:
+        return policy_yaml._concern_values(text, keys, keep_slash=keep_slash)
+    except policy_types.PolicyReadError as exc:
         raise RepoConfigError(f"{YAML_CONFIG_PATH}: {exc}") from exc
 
 
 def _shared_yaml_refusal(text: str, keys: list[tuple[str, bool]]) -> str:
-    import babysit_merge_policy as policy
+    import babysit_merge_policy_types as policy_types
+    import babysit_merge_policy_yaml as policy_yaml
 
     try:
-        return policy.yaml_refusal(text, keys)
-    except policy.PolicyReadError as exc:
+        return policy_yaml.yaml_refusal(text, keys)
+    except policy_types.PolicyReadError as exc:
         raise RepoConfigError(f"{YAML_CONFIG_PATH}: {exc}") from exc
 
 

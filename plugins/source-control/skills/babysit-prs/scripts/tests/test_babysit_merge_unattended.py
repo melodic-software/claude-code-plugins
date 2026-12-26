@@ -950,14 +950,14 @@ class Unattended(unittest.TestCase):
             argv += ["--merge", "--expected-head", HEAD]
         argv += list(flags)
         out = io.StringIO()
-        self._outer_get = policy_gh._get
+        self._outer_get = policy_gh.get
         self._real_paginated = merge.fetch_paginated_api
 
         fakes: list[Fake] = [
             ("argv", argv, (sys,)),
-            ("_get", self._get, (policy_gh,)),
+            ("get", self._get, (policy_gh,)),
             ("pull_request", _returning(pr_record), (policy_gh, policy)),
-            ("_default_branch", self._default_branch, (policy_gh, policy)),
+            ("default_branch", self._default_branch, (policy_gh, policy)),
             ("read_config_at", self._read_config_at, (policy_config_read, policy)),
             ("read_acting_login", _returning(self.acting), (policy_controls,)),
             ("credential_refusal", _returning(self.credentials), (policy_controls,)),
@@ -1414,7 +1414,7 @@ class LaneMode(LaneHarness):
         }
         patcher = mock.patch.object(
             policy_gh,
-            "_graphql",
+            "gh_query",
             return_value={"repository": {"pullRequest": node}},
         )
         patcher.start()
@@ -3326,7 +3326,7 @@ class TheQueueSweepIsSharedPerRun(Unattended):
         with (
             mock.patch("babysit_run_cache.now", side_effect=lambda: clock[0]),
             mock.patch.object(
-                policy_gh, "_get", return_value=(200, {"permission": "write"})
+                policy_gh, "get", return_value=(200, {"permission": "write"})
             ),
         ):
             merge.run_cache.put("permission", f"owner/repo|{OPERATOR_LOGIN}", "write")
@@ -3805,13 +3805,13 @@ class ReasonsComment(Unattended):
 
     def test_an_unresolved_default_branch_tip_is_no_lift(self) -> None:
         self.escalated_earlier()
-        head = self.main_head
+        tip = ("main", self.main_head)
         del self.tips["main"]
         self.timeline = [
             self.unlabeled("owner-person", "User", self.WRITTEN + timedelta(minutes=30))
         ]
-        with mock.patch.object(
-            policy_gh, "_default_branch_head", return_value=("main", head)
+        with mock.patch(
+            "babysit_merge_policy_config.default_branch_head", return_value=tip
         ):
             _, out = self.run_main()
         self.assertEqual(self.log, [self.LABEL])

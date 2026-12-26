@@ -14,6 +14,7 @@ from unittest import mock
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy_gh as policy_gh
+import babysit_merge_policy_history as policy_history
 import babysit_postmerge as pm
 
 for _leaked_git_var in (
@@ -140,7 +141,9 @@ class Contains(AncestryRepo):
         api = api or ApiCompare(self.root)
         for patcher in (
             mock.patch.object(pm, "gh_capture", api),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=checkouts),
+            mock.patch.object(
+                policy_history, "_history_checkouts", return_value=checkouts
+            ),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -336,7 +339,9 @@ class FirstParentChain(unittest.TestCase):
         for patcher in (
             mock.patch.object(pm, "gh_capture", ApiCompare(self.root)),
             mock.patch.object(pm, "run_command", run),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=checkouts),
+            mock.patch.object(
+                policy_history, "_history_checkouts", return_value=checkouts
+            ),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -485,7 +490,9 @@ class TipMoved(unittest.TestCase):
     ) -> list[bool]:
         with (
             mock.patch.object(pm, "gh_capture", api),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=clones),
+            mock.patch.object(
+                policy_history, "_history_checkouts", return_value=clones
+            ),
         ):
             ctx = pm._Context(
                 owner="example-org", name="example-repo", identity="x", branch="main"
@@ -541,7 +548,9 @@ class TipMoved(unittest.TestCase):
         api = LiveRepo(self.live)
         with (
             mock.patch.object(pm, "gh_capture", api),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=[current]),
+            mock.patch.object(
+                policy_history, "_history_checkouts", return_value=[current]
+            ),
         ):
             ctx = pm._Context(
                 owner="example-org", name="example-repo", identity="x", branch="main"
@@ -575,8 +584,10 @@ class GreenMainAncestry(AncestryRepo):
             return 200, json.loads(done.stdout)
 
         for patcher in (
-            mock.patch.object(policy_gh, "_get", get),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=checkouts),
+            mock.patch.object(policy_gh, "get", get),
+            mock.patch.object(
+                policy_history, "_history_checkouts", return_value=checkouts
+            ),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
@@ -637,7 +648,9 @@ class NewestDispatchLacks(AncestryRepo):
 
         with (
             mock.patch.object(pm, "gh_capture", listing),
-            mock.patch.object(pm.policy, "_history_checkouts", return_value=checkouts),
+            mock.patch.object(
+                policy_history, "_history_checkouts", return_value=checkouts
+            ),
         ):
             answer = pm.newest_dispatch_lacks("example-org/example-repo", "main", lane)
         self.assertEqual(len(calls), 1)

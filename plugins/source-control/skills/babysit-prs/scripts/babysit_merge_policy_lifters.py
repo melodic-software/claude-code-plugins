@@ -60,7 +60,7 @@ class _CarryReader:
         return _carry._cap_diffs(self.owner, self.name, specs, compares)
 
     def tree(self, commit: str) -> Any:
-        status, answer = _gh._get(
+        status, answer = _gh.get(
             f"repos/{self.owner}/{self.name}/git/trees/{commit}?recursive=1"
         )
         if status != 200:
@@ -95,7 +95,7 @@ def _read_dismissed_reviews(
         return {}
     try:
         return _carry.auto_dismissed(
-            _gh._paginated(
+            _gh.paginated(
                 f"repos/{owner}/{name}/issues/{pr.get('number')}/timeline?per_page=100",
                 f"#{pr.get('number')} timeline",
             )
@@ -190,13 +190,13 @@ def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
     base = json_object(req.pr.get("base")).get("ref")
     if not isinstance(base, str) or not _notices.BASE_BRANCH.fullmatch(base):
         return []
-    owner, name = _gh._split_repo(req.repo)
+    owner, name = _gh.split_repo(req.repo)
     reader = _CarryReader(owner, name)
     dismissed = _read_dismissed_reviews(owner, name, req.pr, req.reviews, req.humans)
     lifts = lifts_of(req.reviews, req.humans, dismissed)
     lifters: set[str] = set()
     try:
-        status, now_pr = _gh._get(f"repos/{owner}/{name}/pulls/{req.pr.get('number')}")
+        status, now_pr = _gh.get(f"repos/{owner}/{name}/pulls/{req.pr.get('number')}")
         now_head = json_object(json_object(now_pr).get("head"))
         if (
             status != 200
@@ -205,7 +205,7 @@ def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
         ):
             return []
         carrying = (
-            any(s != sha for _, s, _ in lifts) and _gh._default_branch(req.repo) == base
+            any(s != sha for _, s, _ in lifts) and _gh.default_branch(req.repo) == base
         )
         tip = _carry.carry_base_tip(owner, name, base) if carrying else ""
         ctx = _LiftEvalContext(

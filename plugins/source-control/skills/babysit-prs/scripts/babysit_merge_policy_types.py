@@ -6,8 +6,6 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from babysit_util import json_object
-
 AUTHORITY_UNCONFIGURED = "authority-unconfigured"
 
 
@@ -69,13 +67,20 @@ UNTRUSTED_PROVENANCE_LABEL = "provenance: untrusted"
 OPT_IN_LABEL = "merge: agent-allowed"
 
 
-def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
-    import babysit_merge_policy as _policy
+# BEGIN merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/merge-hold-labels.json
+MERGE_HOLD_LABELS = (
+    "do-not-merge",
+    "pr-verify-failed",
+    "security: outside-actor",
+)
+# END merge-hold-labels MERGE_HOLD_LABELS: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
-    known = {label.casefold() for label in _policy.MERGE_HOLD_LABELS}
+
+def merge_hold_labels(extra: Iterable[object] = ()) -> tuple[str, ...]:
+    known = {label.casefold() for label in MERGE_HOLD_LABELS}
     listed = (x.strip() for x in extra if isinstance(x, str) and x.strip())
     return (
-        *_policy.MERGE_HOLD_LABELS,
+        *MERGE_HOLD_LABELS,
         *(x for x in listed if x.casefold() not in known),
     )
 
@@ -190,6 +195,9 @@ MERGED_PAGE_LIMIT = 30
 ISSUES_PAGE_LIMIT = 10
 
 
+ACTIVITY_PAGES = 20
+
+
 class PolicyReadError(RuntimeError):
     pass
 
@@ -231,39 +239,8 @@ class UnattendedPolicy:
         }
 
 
-def resolve(repo: str, number: int | None = None) -> UnattendedPolicy:
-    import babysit_merge_policy_config as _config
-    import babysit_merge_policy_config_read as _config_read
-    import babysit_merge_policy_gh as _gh
-    import babysit_merge_policy_models as _models
-
-    if number is None:
-        _, sha = _gh._default_branch_head(repo)
-    else:
-        sha = str(json_object(_gh.pull_request(repo, number).get("base")).get("sha"))
-    config = _config_read.read_config_at(repo, sha)
-    if config.error:
-        raise PolicyReadError(f"{CONFIG_PATH} at {sha}: {config.error}")
-    configs = [config]
-    if number is not None:
-        configs.append(_config._default_branch_config(repo))
-    identities: list[str] = []
-    for c in configs:
-        login = (c.agent_identity or "").strip()
-        if login and login.casefold() not in {i.casefold() for i in identities}:
-            identities.append(login)
-    reason = (
-        NOT_ASSESSED if _models.enabled_authority(config) else AUTHORITY_UNCONFIGURED
-    )
-    return UnattendedPolicy(
-        reason,
-        identities[0] if identities else None,
-        None if number is None else {"agentIdentities": identities},
-        enabled=False,
-    )
-
-
 __all__ = (
+    "ACTIVITY_PAGES",
     "AUTHORITY_UNCONFIGURED",
     "AUTOMATION_LOGINS",
     "BLOCKER_ASSOCIATIONS",
@@ -285,6 +262,7 @@ __all__ = (
     "MAX_IN_FLIGHT_CEILING",
     "MERGED_PAGE_LIMIT",
     "MERGED_PAGE_SIZE",
+    "MERGE_HOLD_LABELS",
     "NOT_ASSESSED",
     "OPT_IN_LABEL",
     "ORG_SWITCH",
@@ -315,5 +293,4 @@ __all__ = (
     "first_config_text",
     "hold_switch",
     "merge_hold_labels",
-    "resolve",
 )

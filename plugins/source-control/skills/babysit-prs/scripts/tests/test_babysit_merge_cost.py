@@ -238,10 +238,10 @@ def _served(
         return comment_for(endpoint)
 
     with (
-        mock.patch.object(policy_gh, "_get", side_effect=get),
-        mock.patch.object(policy_gh, "_get_pages", side_effect=lanes.get_pages),
-        mock.patch.object(policy_gh, "_paginated", side_effect=lanes.paginated),
-        mock.patch.object(policy_gh, "_graphql", side_effect=graphql),
+        mock.patch.object(policy_gh, "get", side_effect=get),
+        mock.patch.object(policy_gh, "get_pages", side_effect=lanes.get_pages),
+        mock.patch.object(policy_gh, "paginated", side_effect=lanes.paginated),
+        mock.patch.object(policy_gh, "gh_query", side_effect=graphql),
     ):
         yield
 
@@ -969,8 +969,8 @@ class CostDecision(unittest.TestCase):
             raise policy.PolicyReadError("permission unreadable")
 
         with (
-            mock.patch.object(policy_gh, "_get", return_value=(200, _comment())),
-            mock.patch.object(policy_gh, "_graphql") as graphql,
+            mock.patch.object(policy_gh, "get", return_value=(200, _comment())),
+            mock.patch.object(policy_gh, "gh_query") as graphql,
         ):
             decision = policy.cost_decision(
                 REPO,
@@ -1009,9 +1009,9 @@ class CostDecision(unittest.TestCase):
                 mock.patch.object(
                     merge_holds_cli, "merge_holds_eval", side_effect=fail_on
                 ),
-                mock.patch.object(policy_gh, "_get", return_value=(200, _comment())),
+                mock.patch.object(policy_gh, "get", return_value=(200, _comment())),
                 mock.patch.object(
-                    policy_gh, "_graphql", return_value={"node": {"lastEditedAt": None}}
+                    policy_gh, "gh_query", return_value={"node": {"lastEditedAt": None}}
                 ),
             ):
                 decision = policy.cost_decision(

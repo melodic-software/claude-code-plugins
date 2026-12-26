@@ -10,11 +10,10 @@ from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
 
-import babysit_merge_policy_gh as _gh
 import babysit_merge_policy_models as _models
 import babysit_merge_policy_types as _types
 from babysit_merge_policy_models import IssueStatusConfig
-from babysit_util import CommandOptions
+from babysit_util import CommandOptions, run_command
 from diff_risk import FloorRows, floor_rows
 
 _SHELL_NAMES = frozenset({"bash.exe", "sh.exe", "bash", "sh"})
@@ -105,12 +104,12 @@ def _concern_values(
         tuple(keys),
         keep_slash,
         str(_types.PARSER),
-        _gh.run_command,
+        run_command,
         tuple(sorted(os.environ.items())),
     )
     found = _CONCERN_ANSWERS.get(key)
     if found is None:
-        found = _read_concern_values(text, keys, _gh.run_command, keep_slash)
+        found = _read_concern_values(text, keys, run_command, keep_slash)
         if found is None:
             return None
         _CONCERN_ANSWERS[key] = found
@@ -165,7 +164,7 @@ def yaml_refusal(
     keys: list[tuple[str, bool]],
     run: Callable[..., Any] | None = None,
 ) -> str:
-    proc = _run_reader(text, run or _gh.run_command)
+    proc = _run_reader(text, run or run_command)
     output = proc.stdout.decode("utf-8", "replace")
     if proc.returncode != 0:
         return _refused_line(output) or f"no line named: {proc.stderr.strip()}"
@@ -347,7 +346,7 @@ def yaml_records(text: str) -> dict[str, str]:
         document = Path(tmp) / "concern.yaml"
         try:
             document.write_text(text, encoding="utf-8")
-            proc = _gh.run_command(
+            proc = run_command(
                 [
                     bash,
                     "-c",

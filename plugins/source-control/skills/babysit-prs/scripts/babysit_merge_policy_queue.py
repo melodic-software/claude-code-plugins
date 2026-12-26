@@ -36,9 +36,9 @@ def _collect_merged_nodes(
     nodes: list[dict[str, Any]], since: datetime, found: list[dict[str, Any]]
 ) -> bool:
     for pr in nodes:
-        if _gh._time(pr.get("updatedAt")) < since:
+        if _gh.parse_time(pr.get("updatedAt")) < since:
             return True
-        if _gh._time(pr.get("mergedAt")) >= since:
+        if _gh.parse_time(pr.get("mergedAt")) >= since:
             found.append(pr)
     return False
 
@@ -51,7 +51,7 @@ def _merged_since(
     for _ in range(_types.MERGED_PAGE_LIMIT):
         nodes, info = _merged_page(owner, name, branch, cursor)
         done = _collect_merged_nodes(nodes, since, found)
-        if done or not _gh._has_next_page(info, "merged pull requests"):
+        if done or not _gh.has_next_page(info, "merged pull requests"):
             break
         cursor = info.get("endCursor")
         if not isinstance(cursor, str) or not cursor:
@@ -71,7 +71,7 @@ def _merged_since(
 def _merged_page(
     owner: str, name: str, branch: str, cursor: str | None
 ) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    data = _gh._graphql(
+    data = _gh.gh_query(
         RECENT_MERGES_QUERY,
         "merged pull requests",
         o=owner,
@@ -174,7 +174,7 @@ def _count_queued_entries(
     name: str,
     opts: _InFlightOptions,
 ) -> tuple[frozenset[int] | None, int, InFlight | None]:
-    data = _gh._graphql(MERGE_QUEUE, "merge queue", o=owner, r=name, b=opts.branch)
+    data = _gh.gh_query(MERGE_QUEUE, "merge queue", o=owner, r=name, b=opts.branch)
     queue = json_object(json_object(data.get("repository")).get("mergeQueue"))
     entries = json_object(queue.get("entries"))
     nodes = [json_object(n) for n in json_array(entries.get("nodes"))]
@@ -195,7 +195,7 @@ def _count_queued_entries(
                 count,
                 InFlight(False, f"entry-enqueuer-unknown:#{number}", queued),
             )
-        if _gh._login_key(enqueuer.get("login")) == _gh._login_key(opts.agent_identity):
+        if _gh.login_key(enqueuer.get("login")) == _gh.login_key(opts.agent_identity):
             count += 1
             if count >= opts.max_in_flight:
                 return (
@@ -240,7 +240,7 @@ def _count_unverified_merges(
 
 def in_flight(repo: str, **kwargs: Any) -> InFlight:
     opts = _InFlightOptions(**kwargs)
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     if not opts.agent_identity:
         return InFlight(False, "agent-identity-unconfigured")
     if opts.merged_since is None:
@@ -288,7 +288,7 @@ def _member_discussion(
 
 
 def _discussion_login(item: dict[str, Any]) -> str:
-    return str((_gh._rest_actor(item.get("user")) or {}).get("login") or "unknown")
+    return str((_gh.rest_actor(item.get("user")) or {}).get("login") or "unknown")
 
 
 def _human_blockers(owner: str, name: str, number: int, identity: str) -> list[str]:
@@ -313,7 +313,7 @@ def _opt_in_hold(
     if labels is None:
         raise _types.PolicyReadError(f"#{pr.get('number')}: labels unreadable")
     number = int(pr.get("number") or 0)
-    at = _gh._time(enqueued_at)
+    at = _gh.parse_time(enqueued_at)
     reads = _issue_status.TrustReads(owner, name, human, {})
     events = sorted(
         (
@@ -322,18 +322,18 @@ def _opt_in_hold(
             if e.get("event") in ("labeled", "unlabeled")
             and json_object(e.get("label")).get("name") == _types.OPT_IN_LABEL
         ),
-        key=lambda e: _gh._time(e.get("created_at")),
+        key=lambda e: _gh.parse_time(e.get("created_at")),
     )
     present = False
     for event in events:
-        if _gh._time(event.get("created_at")) > at:
+        if _gh.parse_time(event.get("created_at")) > at:
             break
         present = event.get("event") == "labeled"
     if _types.OPT_IN_LABEL not in labels:
         return "opt-in-label-removed" if present else None
     if events and events[-1].get("event") == "unlabeled":
         return "opt-in-label-removed"
-    if not any(_gh._time(e.get("created_at")) > at for e in events):
+    if not any(_gh.parse_time(e.get("created_at")) > at for e in events):
         return None
     untrusted = _issue_status._label_provenance(
         reads, number, _types.OPT_IN_LABEL, None
@@ -358,10 +358,10 @@ def entry_hold(repo: str, number: int, identity: str, **kwargs: Any) -> str | No
     from babysit_postmerge import PostMergeReadError
 
     opts = _EntryHoldOptions(**kwargs)
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     human = _gh.human_reader(repo, identity, opts.self_logins, opts.permission)
     try:
-        data = _gh._graphql(ENTRY_HOLD_QUERY, f"#{number}", o=owner, r=name, n=number)
+        data = _gh.gh_query(ENTRY_HOLD_QUERY, f"#{number}", o=owner, r=name, n=number)
         pr = json_object(json_object(data.get("repository")).get("pullRequest"))
         labels = _issue_status._label_names(pr)
         events = json_array(json_object(pr.get("timelineItems")).get("nodes"))

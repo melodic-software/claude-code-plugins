@@ -76,7 +76,7 @@ def _candidate_issues(owner: str, name: str, filer: str) -> list[int]:
     numbers: list[int] = []
     cursor: str | None = None
     for _ in range(_types.ISSUES_PAGE_LIMIT):
-        data = _gh._graphql(
+        data = _gh.gh_query(
             ISSUES_BY_AUTHOR,
             f"issues by {filer}",
             o=owner,
@@ -99,7 +99,7 @@ def _candidate_issues(owner: str, name: str, filer: str) -> list[int]:
             ):
                 numbers.append(node["number"])
         info = json_object(page.get("pageInfo"))
-        if not _gh._has_next_page(info, f"issues by {filer}"):
+        if not _gh.has_next_page(info, f"issues by {filer}"):
             return numbers
         cursor = info.get("endCursor")
         if not isinstance(cursor, str) or not cursor:
@@ -119,7 +119,7 @@ def _demotion_records(owner: str, name: str, numbers: list[int]) -> dict[int, An
         f"fragment d on Issue{{{DEMOTION_FIELDS}}}"
     )
     try:
-        data = _gh._graphql(query, f"issues #{numbers[0]}+", o=owner, r=name)
+        data = _gh.gh_query(query, f"issues #{numbers[0]}+", o=owner, r=name)
     except _types.PolicyReadError:
         return {}
     repository = json_object(data.get("repository"))
@@ -170,9 +170,10 @@ def _edits_refusal(issue: dict[str, Any], human: Callable[[Any], bool]) -> str |
         and author.get("login")
         and editor.get("login")
         and editor.get("__typename") == author.get("__typename")
-        and _gh._login_key(editor.get("login")) == _gh._login_key(author.get("login"))
+        and _gh.login_key(editor.get("login")) == _gh.login_key(author.get("login"))
         and all(
-            _gh._time(e.get("editedAt")) >= _gh._time(earliest.get("editedAt"))
+            _gh.parse_time(e.get("editedAt"))
+            >= _gh.parse_time(earliest.get("editedAt"))
             for e in nodes
         )
     )
@@ -188,7 +189,7 @@ def _fetch_demotion_issue(
     if number in batch:
         issue = batch[number]
     else:
-        data = _gh._graphql(
+        data = _gh.gh_query(
             DEMOTION_RECORD, f"issue #{number}", o=owner, r=name, n=number
         )
         issue = json_object(json_object(data.get("repository")).get("issue"))
@@ -256,7 +257,7 @@ def read_demotion(
     permission: _gh.Permission | None = None,
     now: datetime | None = None,
 ) -> Demotion:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     filers = [
         _types.DEMOTION_FILER,
         *([agent_identity.strip()] if agent_identity else []),
@@ -282,13 +283,13 @@ def read_demotion(
             if hold and recovered is None:
                 if held is None:
                     held = Demotion(True, f"#{number} {hold}", tuple(records))
-                    held_since = _gh._time(issue.get("createdAt"))
+                    held_since = _gh.parse_time(issue.get("createdAt"))
                 continue
-            created.append(_gh._time(issue.get("createdAt")))
+            created.append(_gh.parse_time(issue.get("createdAt")))
             if recovered is not None:
                 cleared.append(recovered)
                 continue
-            cleared.append(_gh._time(_newest_close(issue).get("createdAt")))
+            cleared.append(_gh.parse_time(_newest_close(issue).get("createdAt")))
         complete = True
     except _types.PolicyReadError as exc:
         return held or Demotion(True, f"demotion-unreadable: {exc}", tuple(records))

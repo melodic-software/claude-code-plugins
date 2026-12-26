@@ -6512,7 +6512,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
             "author": {"__typename": "Bot", "login": "dependabot"},
         }
         graphql = mock.Mock(return_value={"repository": {"pullRequest": node}})
-        with mock.patch.object(policy_gh, "_graphql", graphql):
+        with mock.patch.object(policy_gh, "gh_query", graphql):
             code, out = self.lane()
         self.assert_no_merge(code)
         self.assertEqual(out["unattended"]["reason"], "ineligible:dependency-manager")
@@ -6586,7 +6586,7 @@ class LaneRequiresAVerdict(unattended.Unattended):
             "closingIssuesReferences": {"totalCount": 1, "nodes": [issue]},
         }
         reads: list[tuple[Any, str, Any]] = [
-            (policy_gh, "_graphql", {"repository": {"pullRequest": node}}),
+            (policy_gh, "gh_query", {"repository": {"pullRequest": node}}),
             (policy_cost, "_base_refusal", None),
             (policy_issue_status, "_timeline", []),
         ]

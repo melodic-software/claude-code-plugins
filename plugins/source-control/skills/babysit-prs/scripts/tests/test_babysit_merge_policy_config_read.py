@@ -18,7 +18,6 @@ import babysit_merge_policy as policy
 import babysit_merge_policy_config as policy_config
 import babysit_merge_policy_config_read as config_read
 import babysit_merge_policy_fixtures as fixtures
-import babysit_merge_policy_gh as policy_gh
 import babysit_merge_policy_models as policy_models
 import babysit_merge_policy_standards as policy_standards
 import babysit_merge_policy_types as policy_types
@@ -889,7 +888,9 @@ class IssueStatusConfigRead(unittest.TestCase):
             'models:\n  issue-status:\n    field-id: 1\n    options:\n      "2": ready\n'
             "    order:\n      - ready\n"
         )
-        with mock.patch.object(policy_gh, "run_command", side_effect=OSError("no awk")):
+        with mock.patch.object(
+            policy_yaml, "run_command", side_effect=OSError("no awk")
+        ):
             failed = policy._issue_status_config(text)
         assert failed is not None
         self.assertIn("no awk", failed.error or "")

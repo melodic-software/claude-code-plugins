@@ -6,7 +6,7 @@ from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
-import babysit_merge_policy as merge_policy
+import babysit_merge_policy_history as _history
 from babysit_util import CommandOptions, run_command
 
 SHA_RE = re.compile(r"[0-9a-f]{40}")
@@ -48,7 +48,7 @@ def _registry_paths_at(root: Path, rev: str) -> tuple[str, ...]:
 
 
 def _git(root: Path, *args: str) -> str | None:
-    return merge_policy._git(root, *args)
+    return _history._git(root, *args)
 
 
 def _rows(text: str) -> set[tuple[str, str]]:
@@ -72,7 +72,7 @@ def _diff_names(
 
 def _full_history_clone(roots: Iterable[Path], tip_ref: str) -> tuple[Path, str] | None:
     for checkout in roots:
-        root = merge_policy._full_history_root(checkout)
+        root = _history._full_history_root(checkout)
         if root is None:
             continue
         tip = (
@@ -161,7 +161,7 @@ def _resolve_merge_base(
     if not SHA_RE.fullmatch(head) or not BRANCH_RE.fullmatch(branch):
         return {"state": "unknown", "reason": "the head or base is not a plain name"}
     found = _full_history_clone(
-        merge_policy._history_checkouts() if roots is None else roots,
+        _history._history_checkouts() if roots is None else roots,
         f"refs/remotes/origin/{branch}",
     )
     if found is None:

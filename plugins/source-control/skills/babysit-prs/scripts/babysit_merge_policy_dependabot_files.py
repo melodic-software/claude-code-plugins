@@ -57,7 +57,7 @@ def _dependabot_pushes(*args: Any, **kwargs: Any) -> str | None:
     req = _DependabotPushesRequest(*args, **kwargs)
     head = json_object(req.pr.get("head"))
     ref = quote(f"refs/heads/{head.get('ref')}", safe="")
-    activities = _gh._paginated(
+    activities = _gh.paginated(
         f"repos/{req.owner}/{req.name}/activity?ref={ref}&per_page=100",
         f"#{req.number} pushes",
     )
@@ -120,7 +120,7 @@ def _dependabot_content(
         extra.update(touched)
     if config is None:
         return "dependabot-config-unreadable", None, None
-    listing = _gh._pull_files(req.owner, req.name, req.number)
+    listing = _gh.pull_files(req.owner, req.name, req.number)
     changed = req.pr.get("changed_files")
     if not isinstance(changed, int) or changed != len(listing):
         return "dependabot-content:files-incomplete", None, None
@@ -179,7 +179,7 @@ class _FixCommitRequest:
 
 def _fix_commit_refusal(*args: Any, **kwargs: Any) -> str | None:
     req = _FixCommitRequest(*args, **kwargs)
-    status, payload = _gh._get(f"repos/{req.owner}/{req.name}/commits/{req.sha}")
+    status, payload = _gh.get(f"repos/{req.owner}/{req.name}/commits/{req.sha}")
     detail = json_object(payload)
     listing = detail.get("files")
     parents = json_array(detail.get("parents"))
@@ -198,7 +198,7 @@ def _fix_commit_refusal(*args: Any, **kwargs: Any) -> str | None:
     def entry_at(ref: str, path: str) -> Any:
         folder = posixpath.dirname(path)
         if (ref, folder) not in trees:
-            data = _gh._graphql(
+            data = _gh.gh_query(
                 FIX_TREE,
                 f"{ref[:12]} tree",
                 o=req.owner,

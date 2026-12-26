@@ -22,15 +22,15 @@ from babysit_util import json_array, json_object
 def _claimed_before(
     owner: str, name: str, issue: int, identity: str, created: datetime
 ) -> bool:
-    comments = _gh._paginated(
+    comments = _gh.paginated(
         f"repos/{owner}/{name}/issues/{issue}/comments?per_page=100",
         f"#{issue} comments",
     )
     for comment in comments:
         poster = json_object(comment.get("user"))
-        if poster.get("type") != "Bot" or _gh._login_key(
+        if poster.get("type") != "Bot" or _gh.login_key(
             poster.get("login")
-        ) != _gh._login_key(identity):
+        ) != _gh.login_key(identity):
             continue
         body = str(comment.get("body") or "").strip()
         if not (body.startswith(_types.LEASE_MARKER) and body.endswith("-->")):
@@ -41,8 +41,8 @@ def _claimed_before(
             continue
         holder = json_object(lease).get("holder")
         if (
-            _gh._login_key(holder) == _gh._login_key(identity)
-            and _gh._time(comment.get("created_at")) < created
+            _gh.login_key(holder) == _gh.login_key(identity)
+            and _gh.parse_time(comment.get("created_at")) < created
         ):
             return True
     return False
@@ -53,7 +53,7 @@ def _lane_authored(pr: Mapping[str, Any], agent_identity: str | None) -> bool:
     return bool(
         agent_identity
         and author.get("__typename") == "Bot"
-        and _gh._login_key(author.get("login")) == _gh._login_key(agent_identity)
+        and _gh.login_key(author.get("login")) == _gh.login_key(agent_identity)
     )
 
 
@@ -150,7 +150,7 @@ def _author_vouch_refusal(
 ) -> str | None:
     owner, name, number = reads.owner, reads.name, issue["number"]
     renames = [
-        _gh._rest_actor(e.get("actor"))
+        _gh.rest_actor(e.get("actor"))
         for e in reads.timeline(number)
         if e.get("event") == "renamed" and _issue_status._not_in_person(e, reads.human)
     ]
@@ -162,7 +162,7 @@ def _author_vouch_refusal(
         return refusal
     if not issue.get("lastEditedAt"):
         return None
-    data = _gh._graphql(
+    data = _gh.gh_query(
         _demotion.DEMOTION_RECORD, f"issue #{number}", o=owner, r=name, n=number
     )
     record = json_object(json_object(data.get("repository")).get("issue"))
@@ -197,13 +197,13 @@ def _label_vouch_refusal(
     if untrusted:
         return f"issue-not-vouched:{untrusted}"
     labeled = max(
-        (_gh._time(e.get("created_at")) for e in reads.labeled(number, applied)),
+        (_gh.parse_time(e.get("created_at")) for e in reads.labeled(number, applied)),
         default=None,
     )
     if labeled is None:
         return "issue-not-vouched:no-labeled-event"
     if any(
-        e.get("event") == "renamed" and _gh._time(e.get("created_at")) > labeled
+        e.get("event") == "renamed" and _gh.parse_time(e.get("created_at")) > labeled
         for e in reads.timeline(number)
     ):
         return "issue-not-vouched:title-edited-after-label"
@@ -218,7 +218,7 @@ def recheck_opt_in(
     self_logins: Collection[str] = frozenset(),
     permission: _gh.Permission | None = None,
 ) -> str | None:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     human = _gh.human_reader(repo, agent_identity, self_logins, permission)
     try:
         pr = _eligibility._pull_request_node(owner, name, number)
