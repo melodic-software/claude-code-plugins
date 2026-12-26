@@ -19,7 +19,9 @@ function Invoke-FixtureRedaction {
             DriveRegex      = '(?<![A-Za-z])[A-Za-z](?=:[\\/])'
             PreserveDrive   = $PreserveDriveLetter
         }
-        $visited = [System.Collections.Generic.HashSet[object]]::new()
+        $visited = [System.Collections.Generic.Dictionary[object, object]]::new(
+            [System.Collections.Generic.ReferenceEqualityComparer]::Instance
+        )
         Edit-RedactedValue -Value $InputObject -Context $context -Visited $visited
     }
 }
@@ -32,7 +34,7 @@ function Edit-RedactedValue {
         [Parameter(Mandatory)] $Context,
         [Parameter(Mandatory)]
         [AllowEmptyCollection()]
-        [System.Collections.Generic.HashSet[object]] $Visited
+        [System.Collections.Generic.Dictionary[object, object]] $Visited
     )
 
     if ($null -eq $Value) { return $null }
@@ -61,12 +63,17 @@ function Edit-RedactedValue {
     if ($Value -is [System.Collections.IDictionary] -or
         $Value -is [System.Collections.IList] -or
         $Value -is [pscustomobject]) {
-        if ($Visited.Contains($Value)) { return $Value }
-        [void]$Visited.Add($Value)
+        if ($Visited.ContainsKey($Value)) {
+            if ($Value -is [System.IConvertible]) { return $Value }
+            $cached = $Visited.get_Item($Value)
+            if ($cached -is [System.Collections.IList]) { return , $cached }
+            return $cached
+        }
     }
 
     if ($Value -is [System.Collections.IDictionary]) {
         $out = [ordered]@{}
+        $Visited.Add($Value, $out)
         foreach ($k in $Value.Keys) {
             $out[$k] = Edit-RedactedValue -Value $Value[$k] -Context $Context -Visited $Visited
         }
@@ -74,15 +81,22 @@ function Edit-RedactedValue {
     }
 
     if ($Value -is [System.Collections.IList]) {
-        return @($Value | ForEach-Object { Edit-RedactedValue -Value $_ -Context $Context -Visited $Visited })
+        $out = [object[]]::new($Value.Count)
+        $Visited.Add($Value, $out)
+        for ($i = 0; $i -lt $Value.Count; $i++) {
+            $out[$i] = Edit-RedactedValue -Value $Value[$i] -Context $Context -Visited $Visited
+        }
+        return , $out
     }
 
     if ($Value -is [pscustomobject]) {
-        $props = [ordered]@{}
+        $out = [pscustomobject]@{}
+        $Visited.Add($Value, $out)
         foreach ($p in $Value.PSObject.Properties) {
-            $props[$p.Name] = Edit-RedactedValue -Value $p.Value -Context $Context -Visited $Visited
+            $redacted = Edit-RedactedValue -Value $p.Value -Context $Context -Visited $Visited
+            $out.PSObject.Properties.Add([psnoteproperty]::new($p.Name, $redacted))
         }
-        return [pscustomobject]$props
+        return $out
     }
 
     return $Value

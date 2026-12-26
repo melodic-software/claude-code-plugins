@@ -366,7 +366,8 @@ test('a reader may request sections of its own page only; a skeptic may request 
 
 test('internal and private addresses are never read, from seeds or from searchers', async () => {
   const internal = ['http://localhost/x', 'http://127.0.0.1/x', 'http://169.254.169.254/latest', 'http://10.0.0.5/x',
-    'http://192.168.1.1/x', 'http://172.20.0.1/x', 'http://[::1]/x', 'http://intranet/x', 'http://svc.internal/x']
+    'http://192.168.1.1/x', 'http://172.20.0.1/x', 'http://[::1]/x', 'http://intranet/x', 'http://svc.internal/x',
+    'https://wiki.corp/x', 'https://api.svc/x', 'https://printer.home.arpa/x', 'https://198.18.0.1/x', 'https://198.19.255.254/x', 'https://192.0.0.8/x']
   const reply = answering({ 'search:1': { sources: internal.map(url => ({ url, tier: 0 })) } })
   const { calls } = await run({ question: 'q', sources: internal }, { reply })
   const reads = readUrls(calls)
@@ -388,7 +389,8 @@ test('URLs a parser could read as an internal host are refused', async () => {
 })
 
 test('public hosts and public dotted-quad addresses are accepted', async () => {
-  const ok = ['https://docs.example.com/a?b=1#c', 'https://8.8.8.8/x', 'http://example.org:8080/']
+  const ok = ['https://docs.example.com/a?b=1#c', 'https://8.8.8.8/x', 'http://example.org:8080/', 'https://corp.example.com/svc',
+    'https://home.arpa.example/x', 'https://198.20.0.1/x', 'https://192.0.1.1/x']
   const { calls } = await run({ question: 'q', sources: ok })
   const reads = readUrls(calls)
   for (const u of ok) assert.ok(reads.includes(u), u)

@@ -233,4 +233,18 @@ run_sep "$r" base_rm
 assert_eq "repointing experimental.evals while gutting matchers.json exits 1" "$RC" "1"
 assert_contains "catches gutted matchers.json across repoint" "$ERR" "removed matcher entry for grader 'cmd-check'"
 
+r="$TMP/non-ascii-grader-removed"
+make_repo "$r" || exit 2
+printf -- '---\ntype: regex\npattern: ACCENT\n---\n' >"$r/plugins/alpha/evals/group/sub/nested-case/graders/é.md"
+commit_all "$r" "seed grader with a non-ASCII name"
+git_test_config "$r" branch -f base_na >/dev/null || exit 2
+trim_skill "$r"
+commit_all "$r" "trim skill and keep the grader"
+run_sep "$r" base_na
+assert_eq "keeping a grader with a non-ASCII name exits 0" "$RC" "0"
+rm "$r/plugins/alpha/evals/group/sub/nested-case/graders/é.md"
+commit_all "$r" "remove grader with a non-ASCII name"
+run_sep "$r" base_na
+assert_eq "removing a grader with a non-ASCII name exits 1" "$RC" "1"
+
 test_harness::report
