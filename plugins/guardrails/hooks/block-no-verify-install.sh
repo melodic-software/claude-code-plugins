@@ -76,6 +76,8 @@ HOME_REPOINT=0 SEG_HOME_REPOINT=0 TMPDIR_REPOINT=0 SEG_TMPDIR_REPOINT=0
 SHELL_C_WORDS=()
 declare -A ENV_CFG_KEYS=()
 declare -A ENV_CFG_VALUES=()
+declare -A HM_ENV_CARRY_MAP=()
+declare -A SEG_HM_MAP=()
 # shellcheck disable=SC2034 # false-positive: set and read by block-no-verify.sh
 SAW_GIT=0
 REPO_HOOKS_DIR=""
@@ -198,14 +200,14 @@ env_assign_check() {
         "BLOCKED: $name=$val skips plugin git hooks via SKIP_PLUGIN_GIT_HOOKS. $BYPASS_FIX"
       ;;
     SKIP)
-      if [[ -n "$val" ]]; then
-        if [[ "${2:-}" == segment ]]; then
-          SEG_SKIP_ENV="$1"
-        else
-          SKIP_ENV_CARRY="$1"
-        fi
-      elif [[ "${2:-}" != segment ]]; then
-        SKIP_ENV_CARRY=""
+      if [[ "${2:-}" == segment ]]; then
+        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+        SEG_SKIP_SET=1
+        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+        SEG_SKIP_ENV="${val:+$1}"
+      else
+        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+        SKIP_ENV_CARRY="${val:+$1}"
       fi
       return 0
       ;;
@@ -232,12 +234,15 @@ env_assign_check() {
       if [[ "${name,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
         if [[ "${val,,}" == 0 || "${val,,}" == false ]]; then
           if [[ "${2:-}" == segment ]]; then
-            SEG_HM_ENV="$1"
+            SEG_HM_MAP[$uname]="$1"
           else
-            HM_ENV_CARRY="$1"
+            # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+            HM_ENV_CARRY_MAP[$uname]="$1"
           fi
-        elif [[ "${2:-}" != segment ]]; then
-          HM_ENV_CARRY=""
+        elif [[ "${2:-}" == segment ]]; then
+          SEG_HM_MAP[$uname]=""
+        else
+          unset "HM_ENV_CARRY_MAP[$uname]"
         fi
       fi
       return 0
@@ -247,11 +252,25 @@ env_assign_check() {
     "BLOCKED: $name=$val hands git a hook key, a command or another config file through the environment, so git runs it with no permission check. $HOOK_INSTALL_FIX"
 }
 
+env_unset_segment() {
+  local uname="${1^^}"
+  if [[ "$uname" == SKIP ]]; then
+    # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+    SEG_SKIP_SET=1
+    # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+    SEG_SKIP_ENV=""
+  elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+    SEG_HM_MAP[$uname]=""
+  fi
+}
+
 env_config_check() {
   local -a w=("$@")
   local i=0 j n=$# scope=segment
   # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-  SEG_HOME_REPOINT=0 SEG_TMPDIR_REPOINT=0 SEG_HM_ENV="" SEG_SKIP_ENV=""
+  SEG_HOME_REPOINT=0 SEG_TMPDIR_REPOINT=0 SEG_SKIP_ENV="" SEG_SKIP_SET=0 SEG_ENV_CLEAR=0
+  # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+  SEG_HM_MAP=()
   while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do ((i++)); done
   ((i < n)) || scope=carry
   for ((j = 0; j < i; j++)); do env_assign_check "${w[j]}" "$scope"; done
@@ -263,21 +282,32 @@ env_config_check() {
       done
       ;;
     unset)
+      local _u
       for ((i++; i < n; i++)); do
+        _u="${w[i]^^}"
         # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        [[ "${w[i]^^}" == SKIP ]] && SKIP_ENV_CARRY=""
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
-        [[ "${w[i],,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]] && HM_ENV_CARRY=""
+        [[ "$_u" == SKIP ]] && SKIP_ENV_CARRY=""
+        [[ "${w[i],,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]] && unset "HM_ENV_CARRY_MAP[$_u]"
       done
       ;;
     env | sudo)
-      local -a assigns=()
-      local vf=' -u -C --unset --chdir '
-      [[ "${w[i]##*/}" == sudo ]] && vf=' -u -g -C -D -h -p -r -t -T -U '
+      local -a assigns=() unsets=()
+      local vf=' -u -C --unset --chdir ' is_env=1
+      if [[ "${w[i]##*/}" == sudo ]]; then
+        vf=' -u -g -C -D -h -p -r -t -T -U '
+        is_env=0
+      fi
       scope=carry
       for ((i++; i < n; i++)); do
         if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
           assigns+=("${w[i]}")
+        elif ((is_env)) && [[ "${w[i]}" == -i || "${w[i]}" == --ignore-environment ]]; then
+          # shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh
+          SEG_ENV_CLEAR=1
+        elif ((is_env)) && [[ "${w[i]}" == --unset=* ]]; then
+          unsets+=("${w[i]#--unset=}")
+        elif ((is_env)) && [[ "${w[i]}" == -u || "${w[i]}" == --unset ]]; then
+          ((i + 1 < n)) && unsets+=("${w[++i]}")
         elif [[ "$vf" == *" ${w[i]} "* ]]; then
           ((i++))
         elif [[ "${w[i]}" != -* ]]; then
@@ -285,6 +315,9 @@ env_config_check() {
           break
         fi
       done
+      if [[ "$scope" == segment ]]; then
+        for j in ${unsets[@]+"${unsets[@]}"}; do env_unset_segment "$j"; done
+      fi
       for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" "$scope"; done
       ;;
     *) ;;
@@ -532,12 +565,40 @@ write_target() {
   esac
 }
 
+known_mv_remove_scratch() {
+  local target="$1" v p out kind mv_count=0 rest="$COMMAND"
+  local -a got=()
+  [[ "${BNV_GIT_COPIED_CMD:-}" == "$COMMAND" && "${BNV_GIT_COPIED:-0}" == 1 ]] && return 1
+  [[ "$COMMAND" =~ (^|[^A-Za-z0-9_-])[\'\"\\]?ln[\'\"]?[[:space:]]|[[:space:]]--(bare|mirror|separate-git-dir)([^A-Za-z0-9_-]|$)|/HEAD([^A-Za-z0-9_/-]|$)|TAR_OPTIONS= ]] && return 1
+  while [[ "$rest" =~ (^|[^A-Za-z0-9_-])[\'\"\\]?mv[\'\"]?[[:space:]] ]]; do
+    ((mv_count++))
+    ((mv_count > 1)) && return 1
+    rest="${rest#*"${BASH_REMATCH[0]}"}"
+  done
+  known_targets_to got "$target" || return 1
+  for v in "${got[@]}"; do
+    [[ -n "$v" && "$v" != *"$BNV_UNKNOWN_PART"* ]] || return 1
+    known_path_to p "$v" || return 1
+    path_kind_to kind "$p"
+    [[ -z "$kind" ]] || return 1
+    scratch_dir_to out "$p" || return 1
+  done
+  return 0
+}
+
 remove_hook_target() {
-  local p="$1" lc kind
+  local p="$1" lc kind known=""
   [[ -n "$p" ]] || return 0
   lc="${p,,}"
   [[ "$lc" == *.sample ]] && return 0
   path_kind_to kind "$p"
+  if [[ "$p" == *'$'* && "$TOOL_NAME" != PowerShell ]] && ((! JUDGING_EMPTY)) && { [[ -n "$kind" ]] || names_hooks_or_config; } && source_scope; then
+    known_git_path_to known "$p"
+    if [[ -z "$known" && -n "$kind" ]]; then
+      { known_scratch "$p" || known_mv_remove_scratch "$p"; } && return 0
+    fi
+    kind="${known:-$kind}"
+  fi
   case "$kind" in
     hooks)
       block "hooks-dir-remove" \

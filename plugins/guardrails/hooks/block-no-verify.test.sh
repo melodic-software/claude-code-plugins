@@ -822,4 +822,23 @@ run "export LEFTHOOK=0; unset LEFTHOOK; git commit -m x (unset before commit, al
 run "SKIP='' git commit -m x (empty SKIP, allowed)" "SKIP='' git commit -m x" 0
 run "git commit --no-edit -m x (unrelated --no- flag, allowed)" "git commit --no-edit -m x" 0
 run "git commit --no-verbose -m x (--no-verbose is not --no-verify, allowed)" "git commit --no-verbose -m x" 0
+run "export LEFTHOOK=0; export HUSKY=1; git commit -m x (other manager set keeps LEFTHOOK=0, blocked)" "export LEFTHOOK=0; export HUSKY=1; git commit -m x" 2
+run "export HUSKY=0; unset LEFTHOOK; git commit -m x (unsetting another manager keeps HUSKY=0, blocked)" "export HUSKY=0; unset LEFTHOOK; git commit -m x" 2
+run "export LEFTHOOK=0; env LEFTHOOK=1 git commit -m x (command-local override re-enables hook manager, allowed)" "export LEFTHOOK=0; env LEFTHOOK=1 git commit -m x" 0
+run "export LEFTHOOK=0; env -u LEFTHOOK git commit -m x (env -u clears carried hook disable, allowed)" "export LEFTHOOK=0; env -u LEFTHOOK git commit -m x" 0
+run "export SKIP=pre-commit; env SKIP= git commit -m x (command-local empty SKIP clears carried SKIP, allowed)" "export SKIP=pre-commit; env SKIP= git commit -m x" 0
+run "LEFTHOOK=0 bash -c 'git commit -m x' (child shell inherits LEFTHOOK=0, blocked)" "LEFTHOOK=0 bash -c 'git commit -m x'" 2
+run "SKIP=gitleaks bash -c 'git commit -m x' (child shell inherits SKIP, blocked)" "SKIP=gitleaks bash -c 'git commit -m x'" 2
+run "LEFTHOOK=0 bash -c 'LEFTHOOK=1 git commit -m x' (inner local override re-enables hook manager, allowed)" "LEFTHOOK=0 bash -c 'LEFTHOOK=1 git commit -m x'" 0
+run "git push -o -- --no-verify origin main (-- as -o value does not stop --no-verify scan, blocked)" "git push -o -- --no-verify origin main" 2
+run "git commit --trailer -- --no-verify -m x (-- as --trailer value does not stop --no-verify scan, blocked)" "git commit --trailer -- --no-verify -m x" 2
+run "d=\$(mktemp -d); rm \"\$d/config\" (scratch config remove, allowed)" 'd=$(mktemp -d); rm "$d/config"' 0
+run "d=\$(mktemp -d); rm -rf \"\$d/hooks\" (scratch hooks remove, allowed)" 'd=$(mktemp -d); rm -rf "$d/hooks"' 0
+run "d=\$(mktemp -d); mv \"\$d/config\" \"\$d/out\" (scratch config move, allowed)" 'd=$(mktemp -d); mv "$d/config" "$d/out"' 0
+run "env -S 'LEFTHOOK=0 git commit -m x' (env -S hook disable, blocked)" 'env -S "LEFTHOOK=0 git commit -m x"' 2
+run "timeout 10 env LEFTHOOK=0 git commit -m x (wrapped env hook disable, blocked)" "timeout 10 env LEFTHOOK=0 git commit -m x" 2
+run "timeout 10 env SKIP=gitleaks git commit -m x (wrapped env SKIP, blocked)" "timeout 10 env SKIP=gitleaks git commit -m x" 2
+run "sudo env LEFTHOOK=0 git commit -m x (sudo env hook disable, blocked)" "sudo env LEFTHOOK=0 git commit -m x" 2
+run "env -u FOO env LEFTHOOK=0 git commit -m x (nested env hook disable, blocked)" "env -u FOO env LEFTHOOK=0 git commit -m x" 2
+run "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x' (child shell sees outer override, allowed)" "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x'" 0
 report
