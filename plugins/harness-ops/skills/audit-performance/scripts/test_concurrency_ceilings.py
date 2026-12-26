@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# test-scope: plugins/harness-ops/skills/audit-performance/scripts/concurrency_ceilings.py plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py
+# test-scope: plugins/harness-ops/skills/audit-performance/scripts/concurrency_ceilings.py plugins/harness-ops/skills/audit-performance/scripts/settings_io.py plugins/harness-ops/skills/audit-performance/scripts/audit_performance.py
 
 from __future__ import annotations
 

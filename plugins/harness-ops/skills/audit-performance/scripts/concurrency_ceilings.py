@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-import json
 import os
 import sys
 from collections.abc import Mapping
 from pathlib import Path
 from typing import TypedDict
+
+from settings_io import configured_env, read_json
 
 CONCURRENT_SUBAGENTS_DEFAULT_HIGH_RAM = 64
 CONCURRENT_SUBAGENTS_DEFAULT_LOW_RAM = 32
@@ -46,28 +47,6 @@ class _RequiredConcurrencyCeilingsReport(TypedDict):
 
 class ConcurrencyCeilingsReport(_RequiredConcurrencyCeilingsReport, total=False):
     error: str
-
-
-def _read_settings_json(path: Path) -> tuple[dict[str, object] | None, str | None]:
-    if not path.is_file():
-        return None, None
-    try:
-        parsed: object = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-        return None, f"{path.name}: {exc}"
-    if not isinstance(parsed, dict):
-        return None, None
-    return {str(k): v for k, v in parsed.items()}, None
-
-
-def _configured_env(
-    name: str, settings_env: Mapping[str, object], env: Mapping[str, str]
-) -> tuple[str | None, str | None]:
-    if name in settings_env:
-        return str(settings_env[name]), "settings.json env"
-    if name in env:
-        return str(env[name]), "engine process environment"
-    return None, None
 
 
 def _host_total_memory_bytes() -> int | None:
@@ -134,7 +113,7 @@ def concurrency_ceilings(
     memory_bytes = (
         _host_total_memory_bytes() if total_memory_bytes is None else total_memory_bytes
     )
-    settings, error = _read_settings_json(root / "settings.json")
+    settings, error = read_json(root / "settings.json")
     raw_env = (settings or {}).get("env")
     settings_env: dict[str, object] = (
         {str(k): v for k, v in raw_env.items()} if isinstance(raw_env, dict) else {}
@@ -146,7 +125,7 @@ def concurrency_ceilings(
         memory_bytes
     )
     for name, documented_default in defaults.items():
-        value, source = _configured_env(name, settings_env, env)
+        value, source = configured_env(name, settings_env, env)
         record: CeilingVariableRecord = {
             "value": value,
             "source": source,

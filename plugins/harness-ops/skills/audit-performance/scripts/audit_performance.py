@@ -24,6 +24,15 @@ from typing import Any, NamedTuple, cast
 
 from concurrency_ceilings import concurrency_ceilings
 from install_scope import install_applies, scope_rank
+from settings_io import (
+    ALLOWLISTED_READS as ALLOWLISTED_READS,
+)
+from settings_io import (
+    configured_env as _configured_env,
+)
+from settings_io import (
+    read_json,
+)
 
 if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
     sys.path.insert(0, str(_LIB_DIR))
@@ -52,13 +61,6 @@ MIN_PYTHON = (3, 11)
 ACTIVE_SESSION_WINDOW_S = 3600
 STALE_SWEEP_DAYS = 2.0
 SUBPROCESS_TIMEOUT_S = 20
-
-ALLOWLISTED_READS = (
-    "settings.json",
-    ".last-cleanup",
-    "hooks.json",
-    "installed_plugins.json",
-)
 
 PROC_TEXT_READS = frozenset({"status", "stat"})
 PROC_LINK_READS = frozenset({"exe"})
@@ -1222,18 +1224,6 @@ def process_census(records: list[dict] | None = None, error: str | None = None) 
     return census
 
 
-def read_json(path: Path) -> tuple[dict | None, str | None]:
-    if path.name not in ALLOWLISTED_READS:
-        raise AssertionError(f"content read outside the allowlist: {path.name}")
-    if not path.is_file():
-        return None, None
-    try:
-        parsed = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError, UnicodeDecodeError) as exc:
-        return None, f"{path.name}: {exc}"
-    return parsed if isinstance(parsed, dict) else None, None
-
-
 def flatten_hook_block(hooks_block: dict, source: str) -> list[dict]:
     entries: list[dict] = []
     if not isinstance(hooks_block, dict):
@@ -1760,16 +1750,6 @@ def statusline_config(root: Path) -> dict:
         "invocation_shape_findings": invocation_shape({"command": command, "args": []}),
         "note": note + HARNESS_WRAPPER_NOTE,
     }
-
-
-def _configured_env(
-    name: str, settings_env: dict, env: dict
-) -> tuple[str | None, str | None]:
-    if name in settings_env:
-        return str(settings_env[name]), "settings.json env"
-    if name in env:
-        return str(env[name]), "engine process environment"
-    return None, None
 
 
 def shell_resolution(root: Path, process_env: dict | None = None) -> dict:

@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/upstream-changelog/stage-plugins.ts .github/workflows/_upstream-apply-changelog-leg.yml scripts/plugin-bundles/*
+// test-scope: .github/capabilities/upstream-changelog/stage-plugins.ts .github/workflows/_upstream-apply-changelog-leg.yml .github/scripts/plugin-bundles.ts .github/package.json scripts/plugin-bundles/*
 import assert from "node:assert/strict";
 import {
   chmodSync,
