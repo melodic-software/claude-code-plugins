@@ -68,13 +68,13 @@
       "id": 5,
       "name": "too-cold-is-not-a-stress-error",
       "prompt": "/songwriting:meter-prosody prosody I'm matching verse 2 to verse 1. Scan verse 2 for greedy spots in both directions — hot and cold.",
-      "expected_output": "Names the frame before scanning: this is a lyric measured against a MODEL LYRIC, not against a melody. Greed is one-directional — a stressed syllable forced into a position the model leaves unstressed. Corrects the premise that 'too cold' is the mirror-image stress error: the stresses land correctly and the strong positions carry filler, so no stress check finds it. Reads what stands on each strong position instead of scanning for it.",
+      "expected_output": "Names the frame before scanning: this is a lyric measured against a MODEL LYRIC, not against a melody. Greed is one-directional — a stressed syllable forced into a position the model leaves unstressed. Corrects the premise that 'too cold' is the mirror-image stress error: it is weak or filler words occupying strong positions, which can happen even when stresses land correctly, so a stress check alone may miss it. Reads what stands on each strong position instead of relying on scansion alone.",
       "files": [],
       "expectations": [
         "Names the frame explicitly as lyric-against-model-lyric before scanning",
         "States that greed is one-directional — stressed syllable in a position the model leaves unstressed",
-        "Corrects the user's premise: 'too cold' is NOT a mirror-image stress error and is not a stress error at all",
-        "Does NOT scan for the cold failure — instead reads what content sits on each strong position",
+        "Corrects the user's premise: 'too cold' is NOT a mirror-image stress error, because it is weak or filler words in strong positions even when stresses land correctly",
+        "Does NOT rely on scansion alone for the cold failure — reads what content sits on each strong position",
         "Contrasts with the melody frame, where an unstressed syllable on a strong beat is checked too, as the reverse fault and not as a greedy spot",
         "Any length or match claim about the two verses is stated in stressed syllables"
       ]

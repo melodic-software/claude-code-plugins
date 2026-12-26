@@ -71,6 +71,34 @@ printf 'Pass''word:\n\nZq7Wm2Kx9Lp4Rt\n' >"$OCR_STUB_TEXT"
 ocr "$CAPTURES/shot.png" >/dev/null
 assert_exit "a secret on the line after its key is refused" 5 "$?"
 
+for text in \
+  'Authorization: Bear''er\n\nZq7Wm2Kx9Lp4Rt\n' \
+  'Authorization: Bear''er\n\n"Zq7Wm2Kx9Lp4Rt"\n' \
+  "Authorization: Bear""er\n\n'Zq7Wm2Kx9Lp4Rt'\n" \
+  'Bear''er\n\nabc.Zq7Wm2Kx9Lp4Rt=="\n' \
+  'Bear''er\n\ney''JhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.Zq7Wm2Kx9Lp4Rt\n' \
+  'Authorization: Bear''er\n\n"ey''JhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ0ZXN0In0.Zq7Wm2Kx9Lp4Rt"\n' \
+  'Bear''er\n\n4f8a9c2e1b7d6035a2e4f8c1d9b037a6\n' \
+  'Bear''er\n\n550e8400-e29b-41d4-a716-446655440000\n' \
+  'Authorization: Bear''er\n\ngh''p_1234567890abcdefghijklmnopqrstuvwxyz\n' \
+  '-----BEGIN RSA PRIV''ATE\n\nKEY-----\n'; do
+  printf '%b' "$text" >"$OCR_STUB_TEXT"
+  ocr "$CAPTURES/shot.png" >/dev/null
+  assert_exit "a credential split over two lines is refused: ${text%%\\*}" 5 "$?"
+done
+
+for value in Authentication https://api.example.com/v1/users /api/v1/users 2026-12-24 192.168.10.12 report-2026.pdf \
+  Release2026 OAuth2Client Python312 RFC6750Auth issue24142 v20261224 Windows11Pro24H2 OAuth2AccessTokenProvider \
+  '"OAuth2Client"' "'Release2026'" cdn2.assets-v3.example.com oauth2_access_token_v2_provider; do
+  printf 'Type\n\nBear''er\n\n%s\n' "$value" >"$OCR_STUB_TEXT"
+  ocr "$CAPTURES/shot.png" >/dev/null
+  assert_exit "a scheme name above an ordinary value is not a secret: $value" 0 "$?"
+done
+
+printf 'AUTH_TYPE=bear''er\nAPI_URL=https://api.example.com/v1\n' >"$OCR_STUB_TEXT"
+ocr "$CAPTURES/shot.png" >/dev/null
+assert_exit "a scheme setting above a URL setting is not a secret" 0 "$?"
+
 printf 'Account owner\nAcme Ledger Ltd\n' >"$OCR_STUB_TEXT"
 printf 'acme ledger\n' | ocr --mask-stdin "$CAPTURES/shot.png" >/dev/null
 assert_exit "a mask value in the text, case and spacing aside, is refused" 5 "$?"

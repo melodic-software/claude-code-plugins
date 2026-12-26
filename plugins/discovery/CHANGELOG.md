@@ -8,6 +8,8 @@
 
 - The research discipline records a topic left unverified by lost web access in the `Gaps` section instead of an undefined `verification:` value.
 
+- The deep research workflow reads only public hosts, by the same address rules as the knowledge plugin.
+
 ## [4.5.10] - 2026-12-25
 
 ### Changed

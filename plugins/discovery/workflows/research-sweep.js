@@ -53,7 +53,8 @@ function isPublicUrl(u) {
   const host = m[1].toLowerCase().replace(/\.$/, '')
   const labels = host.split('.')
   if (labels.length < 2 || labels.some(l => !l)) return false
-  if (/(^|\.)(localhost|local|internal|localdomain|home|lan)$/.test(host)) return false
+  if (/(^|\.)(localhost|local|internal|localdomain|home|lan|corp|svc)$/.test(host)) return false
+  if (/(^|\.)home\.arpa$/.test(host)) return false
   const numeric = l => /^(0x[0-9a-f]*|\d+)$/.test(l)
   if (!labels.every(numeric)) {
     if (numeric(labels[labels.length - 1])) return false
@@ -63,9 +64,10 @@ function isPublicUrl(u) {
     return true
   }
   if (labels.length !== 4 || !labels.every(l => /^(0|[1-9]\d{0,2})$/.test(l) && Number(l) <= 255)) return false
-  const [a, b] = labels.map(Number)
+  const [a, b, c] = labels.map(Number)
   return !(a === 0 || a === 10 || a === 127 || a >= 224 || (a === 169 && b === 254) ||
-    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127))
+    (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 100 && b >= 64 && b <= 127) ||
+    (a === 198 && (b === 18 || b === 19)) || (a === 192 && b === 0 && c === 0))
 }
 
 const askedAngles = strings(input.angles)

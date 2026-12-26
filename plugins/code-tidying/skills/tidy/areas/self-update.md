@@ -6,6 +6,7 @@ The recursive focus area: tidy operating on its own plugin files. **Maintainer-f
 
 ```text
 skills/*/SKILL.md
+skills/*/actions/**.md
 skills/*/areas/**.md
 skills/*/templates/**.md
 skills/*/reference/**.md

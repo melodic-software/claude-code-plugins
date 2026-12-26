@@ -455,6 +455,11 @@ scan_settings_allow() {
     unparsable_settings=$((unparsable_settings + 1))
     return 0
   fi
+  if ! tr -d '\r' <"$file" | jq -e '.permissions.allow | . == null or type == "array"' >/dev/null 2>&1; then
+    scope_status+=("$short: permissions.allow IS NOT A LIST — its rules were not read")
+    unparsable_settings=$((unparsable_settings + 1))
+    return 0
+  fi
   while IFS= read -r rule; do
     [[ -n "$rule" ]] || continue
     n=$((n + 1))

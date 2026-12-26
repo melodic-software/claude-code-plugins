@@ -7,7 +7,7 @@ All notable changes to the `wizard` plugin are documented here. Format follows
 
 ### Changed
 
-- Rebuilt plugin bundle for updated shared source(s): `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`.
+- The unattended script template redacts the longest secret first and removes the whole JSON form of each secret, so the result file stays valid JSON.
 
 ## [0.10.36] - 2026-12-25
 
