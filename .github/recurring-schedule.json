@@ -4,6 +4,7 @@
       "id": "model-release-recheck",
       "title": "Recheck what a new Claude model changes: effort levels and gates",
       "cadence": "monthly",
+      "outputMode": "digest",
       "area": [],
       "category": "general",
       "triggers": ["claude-model-release"],
