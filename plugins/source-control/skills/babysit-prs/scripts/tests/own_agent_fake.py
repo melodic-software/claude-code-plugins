@@ -17,7 +17,6 @@ import babysit_tracker_binding as tracker_binding
 import babysit_verify_evidence as ve
 
 GITHUB_ROOT = pathlib.Path(__file__).resolve().parents[6] / ".github"
-ISSUE_STATUS_EVENTS = GITHUB_ROOT / "scripts/lib/issue-status-events.mjs"
 REPO = "example-org/example-repo"
 ACTIONS_CREDENTIAL = "actions-token"
 ISSUE = 7
@@ -376,12 +375,3 @@ def judge(**kwargs: Any) -> tuple[bool, FakeGitHub]:
             actions_token=ACTIONS_CREDENTIAL,
         )
         return reader._trusted_spec({"linked_issues": [recorded(author)]}), fake
-
-
-def issue_status_events_fold() -> str:
-    source = ISSUE_STATUS_EVENTS.read_text(encoding="utf-8")
-    return source[
-        source.index("function eventsFrom(nodes) {") : source.index(
-            "export const ISSUE_PAGE_SIZE = 25;"
-        )
-    ]

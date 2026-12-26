@@ -186,7 +186,7 @@ export function pinHold(items, head, { unpins = false } = {}) {
   if (pin === undefined) {
     return null;
   }
-  const again = `enable-auto-merge judges and pins this head before it arms it again, or ${APPROVAL_LIFTS}, then re-queue`;
+  const again = `re-verify this head and re-enable auto-merge, or ${APPROVAL_LIFTS}, then re-queue`;
   const unpin = UNPIN_RE.test(pinLine(pin));
   if (!unedited(pin)) {
     return `the lanes App's newest ${unpin ? "unpin" : "pin"} comment was edited, or its edit time did not read, so the head its arm judged does not read; ${again}`;
@@ -238,9 +238,6 @@ export const pathHold = (files, holdPaths, on = true) => pathHoldKind(files, hol
 export const HOLD_SWITCHES = Object.freeze({
   "merge.diff-check.high-path-floor": false,
   "merge.diff-check.path-holds": false,
-  "merge.escalation-freeze-on-comment": false,
-  "merge.escalation-trusted-push": false,
-  "merge.lane-source-hold": true,
   "merge.pin-hold": false,
   "merge.untrusted-removal-bot-hold": true,
   "merge.verify-approval-lift": false,
@@ -1301,7 +1298,7 @@ export function switchHold(pull, { appId, enabled, repoEnabled, items = null } =
   const switched = "the lanes kill switch is on (AUTOMATION_LANES_ENABLED or AUTOMATION_LANES_REPO_ENABLED is not 'true')";
   return app
     ? `#${pull.number}: ${switched}, so no lanes App pull request merges; it merges once both read 'true' and ci-status is re-run, which the lost-runs reconciler does when this is the run's only failure.`
-    : `#${pull.number}: ${switched}, and the lanes App armed this pull request (its newest pin record is a pin), so it does not merge; it leaves the merge queue, and enable-auto-merge arms it again once both read 'true' and pr-verify still passes its head.`;
+    : `#${pull.number}: ${switched}, and the lanes App armed this pull request (its newest pin record is a pin), so it does not merge; it leaves the merge queue — re-enable auto-merge or re-queue once both read 'true' and pr-verify still passes its head.`;
 }
 
 export function queueHolds({ pull, tracker = null, lanes = {} } = {}) {
@@ -1424,12 +1421,12 @@ function recordVerifierPassOutcome({ number, unverified, relinked, verifyLifters
     console.log(`#${number}: no verifier hold: pr-verify passed this head.`);
   } else if (!unverified && verifyLifters.length === 0) {
     unlifted(relinked);
-    verifier.push(`${relinked}; pr-verify does not judge this head again, so push a new head for it to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
+    verifier.push(`${relinked}; pr-verify does not judge this head again, so push a new head for it to judge and re-enable auto-merge${lift}, then re-queue`);
   } else if (verifyLifters.length) {
     console.log(`#${number}: no verifier hold: ${verifyLifters.join(", ")} approved this head, which lifts '${unverified}'.`);
   } else {
     unlifted(unverified);
-    verifier.push(`${unverified}; wait for pr-verify to pass it, after which enable-auto-merge arms it again${lift}, then re-queue`);
+    verifier.push(`${unverified}; wait for pr-verify to pass it and re-enable auto-merge${lift}, then re-queue`);
   }
 }
 
@@ -1442,7 +1439,7 @@ function recordVerifierFailOutcome({ number, evidence, head, verifyLifters, lift
     console.log(`#${number}: no pr-verify FAIL hold: ${verifyLifters.join(", ")} approved this head, which lifts '${escape(failed)}'.`);
   } else {
     unlifted(failed);
-    verifier.push(`${failed}; push a new head for pr-verify to judge, after which enable-auto-merge arms it again${lift}, then re-queue`);
+    verifier.push(`${failed}; push a new head for pr-verify to judge and re-enable auto-merge${lift}, then re-queue`);
   }
 }
 

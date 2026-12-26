@@ -48,7 +48,7 @@ async function evaluateStopDecision(response, env, get) {
 async function evaluateScheduledPace(env, fetchImpl, now) {
   const file = /\/\.github\/workflows\/([^/@]+)@/.exec(env.GITHUB_WORKFLOW_REF ?? "")?.[1];
   if (!file) throw new Error("GITHUB_WORKFLOW_REF names no workflow file");
-  const policy = budgetPolicy({ resolvedPath: env.RESOLVED_CONFIG });
+  const policy = budgetPolicy();
   await policy.ready("pace");
   const api = env.GITHUB_API_URL ?? GITHUB_API_URL;
   const get = (path) =>

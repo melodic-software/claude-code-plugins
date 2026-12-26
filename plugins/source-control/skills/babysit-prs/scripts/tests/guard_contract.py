@@ -49,7 +49,6 @@ REVIEW_CLI = "skills/babysit-prs/scripts/request_review.py"
 SNAPSHOT_CLI = "skills/babysit-prs/scripts/pr_queue_snapshot.py"
 FINDINGS_CLI = "skills/babysit-prs/scripts/babysit_findings.py"
 PREFILTER_CLI = "skills/babysit-prs/scripts/babysit_merge_prefilter.py"
-SKIP_CLI = "skills/babysit-prs/scripts/babysit_merge_skip.py"
 SETTINGS_CLI = "skills/babysit-prs/scripts/babysit_merge_settings.py"
 VERIFY_EVIDENCE_CLI = "skills/babysit-prs/scripts/babysit_verify_evidence.py"
 WHOLE_REVIEW_CLI = "skills/babysit-prs/scripts/babysit_whole_review.py"
@@ -1499,21 +1498,6 @@ ENTRY_POINTS: tuple[EntryPoint, ...] = (
             "`show` reads the trust and cost settings from the operator's user "
             "and managed settings files and prints them as JSON. No GitHub call "
             "and no write on any path."
-        ),
-        backed_by=(),
-    ),
-    EntryPoint(
-        path=SKIP_CLI,
-        wrapper=None,
-        mutation=READ_ONLY,
-        mutates_what="nothing on GitHub",
-        gate="n/a",
-        claim=(
-            "Reads GitHub (one GraphQL query per 20 candidates, the artifact "
-            "listing) and writes only the local files its arguments name: the "
-            "kept candidates, the skipped rows, the keys and the refusal store, "
-            "plus the artifact listing `BABYSIT_VERIFY_LISTING` names. "
-            "No GitHub write on any path."
         ),
         backed_by=(),
     ),

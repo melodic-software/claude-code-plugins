@@ -15,7 +15,7 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
 const NOW = VECTORS.vector_now * 1000;
 const ROOT = process.getuid?.() === 0;
-const READ_FLOOR = apiLimits({ resolvedPath: "" })["github-token"]["read-floor"];
+const READ_FLOOR = apiLimits()["github-token"]["read-floor"];
 
 async function withDir(fn) {
   const dir = tempDir("rate-guard-");
@@ -144,7 +144,7 @@ function latchFor({ now = NOW, hold = false, budgetMs } = {}) {
     fail: () => {
       failed += 1;
     },
-    limits: () => apiLimits({ resolvedPath: "" }),
+    limits: () => apiLimits(),
     stopFile: null,
     sleep: async (ms) => {
       waits.push(ms);
@@ -401,7 +401,7 @@ test("a call in flight while a latching answer is still being read is not sent",
       },
       log: () => {},
       fail: () => {},
-      limits: () => apiLimits({ resolvedPath: "" }),
+      limits: () => apiLimits(),
       stopFile: null,
     });
     const guarded = latch.guard(async (url) => {
@@ -486,7 +486,7 @@ test("github-token's read floor is a share of the header's limit: 4050 of 5000 r
 const nearZero = (remaining, extra = {}) => reading(remaining, { "x-ratelimit-resource": "core", ...extra });
 
 test("stop-floor defaults to 0.02 for every pool", () => {
-  for (const [name, fields] of Object.entries(apiLimits({ resolvedPath: "" }))) {
+  for (const [name, fields] of Object.entries(apiLimits())) {
     assert.equal(fields["stop-floor"], 0.02, name);
   }
 });
@@ -498,7 +498,7 @@ test("at or under the stop floor of the header's limit, the pool stops until its
       const lines = [];
       let failed = 0;
       const gh = fakeGitHub([nearZero(remaining), [200]]);
-      const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => (failed += 1), limits: () => apiLimits({ resolvedPath: "" }), stopFile });
+      const latch = createRateLimitLatch({ now: () => NOW, log: (line) => lines.push(line), fail: () => (failed += 1), limits: () => apiLimits(), stopFile });
       const fetch = latch.guard(gh.fetch);
       assert.equal((await fetch(URL_A)).status, 200, "the answer that reached the floor is returned");
       await assert.rejects(fetch(URL_B), (error) => error instanceof RateLimitStop && error.message.includes("2026-10-23T10:33:20Z"));
@@ -572,12 +572,14 @@ test("a missing or unreadable limit, remaining or reset never stops on the stop 
   assert.deepEqual(lines.filter((line) => line.startsWith("::error::")), []);
 });
 
-test("limits.api overrides the stop floor: at 0 only an empty pool stops", () =>
+test("stop-floor 0 in rate-limits.json lets a 1-left pool pass", () =>
   withDir(async (dir) => {
-    const path = join(dir, "resolved.json");
-    writeFileSync(path, JSON.stringify({ limits: { api: { "github-token": { "stop-floor": 0 } } } }));
+    const defaults = apiLimits();
+    defaults["github-token"]["stop-floor"] = 0;
+    const path = join(dir, "rate-limits.json");
+    writeFileSync(path, JSON.stringify(defaults));
     const gh = fakeGitHub([nearZero(1), nearZero(1)]);
-    const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => assert.fail("no stop at 1 left with a stop floor of 0"), limits: () => apiLimits({ resolvedPath: path }), stopFile: null });
+    const latch = createRateLimitLatch({ now: () => NOW, log: () => {}, fail: () => assert.fail("no stop at 1 left with a stop floor of 0"), limits: () => apiLimits({ defaultsPath: path }), stopFile: null });
     const fetch = latch.guard(gh.fetch);
     await fetch(URL_A);
     await fetch(URL_B);
@@ -633,14 +635,14 @@ test("without readable rate-limit defaults the read floor is still checked", asy
 
 test("apiLimitsOrBuiltIn plans an unreadable rate-limits.json to the built-in defaults, with a warning", () => {
   const lines = [];
-  const limits = apiLimitsOrBuiltIn({ resolvedPath: "", defaultsPath: "/nonexistent/rate-limits.json", log: (line) => lines.push(line) });
-  assert.deepEqual(limits, apiLimits({ resolvedPath: "" }));
+  const limits = apiLimitsOrBuiltIn({ defaultsPath: "/nonexistent/rate-limits.json", log: (line) => lines.push(line) });
+  assert.deepEqual(limits, apiLimits());
   assert.equal(lines.length, 1);
   assert.match(lines[0], /^::warning::rate-limits\.json could not be read \(ENOENT\); planning to the built-in defaults/);
 });
 
 test("the built-in defaults are the values rate-limits.json ships", () => {
-  assert.deepEqual(apiLimits({ resolvedPath: "", defaultsPath: null }), apiLimits({ resolvedPath: "" }));
+  assert.deepEqual(apiLimits({ defaultsPath: null }), apiLimits());
 });
 
 test("one limit stops every helper in the process, and the process exits red unless the step holds", () => {
@@ -662,7 +664,7 @@ test("one limit stops every helper in the process, and the process exits red unl
     process.exitCode = 0;
   `;
   const root = REPO_ROOT;
-  const run = (hold) => spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: root, encoding: "utf8", env: { ...process.env, RESOLVED_CONFIG: "", RUNNER_TEMP: "", API_BUDGET_HOLD: hold } });
+  const run = (hold) => spawnSync(process.execPath, ["--input-type=module", "-e", script], { cwd: root, encoding: "utf8", env: { ...process.env, RUNNER_TEMP: "", API_BUDGET_HOLD: hold } });
   const red = run("");
   assert.match(red.stdout, /sent=1 refused=RateLimitStop/);
   assert.match(red.stdout, /::error::GET \/repos\/o\/r|::error::GET https:\/\/api\.github\.com\/repos\/o\/r /);

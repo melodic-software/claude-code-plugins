@@ -36,7 +36,7 @@ inputs:
     description: >
       JSON object carrying non-secret kebab-case kill-switch options (value,
       repo-value, budget, project, defer, defer-minutes, defer-job,
-      resolved-config, wait-seconds, stop-notice, lane, base-path,
+      wait-seconds, stop-notice, lane, base-path,
       standards-path, force, done-job). Secret `token` must be passed as a
       dedicated input.
     required: false
@@ -85,7 +85,6 @@ runs:
         DEFER_CHECK: "false"
         DEFER_MINUTES: ""
         DEFER_JOB: ""
-        RESOLVED_CONFIG: ""
         RUN_ATTEMPT: ${{ github.run_attempt }}
         WAIT_SECONDS: ""
         BUDGET_TOKEN: ${{ inputs.token }}

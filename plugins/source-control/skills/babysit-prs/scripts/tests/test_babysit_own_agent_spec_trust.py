@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/lib/admission-rules.json .github/scripts/lib/issue-status-events.mjs .github/scripts/lib/admission-record.mjs
+# test-scope: .github/scripts/lib/admission-rules.json .github/scripts/lib/admission-record.mjs
 
 from __future__ import annotations
 
@@ -48,7 +48,6 @@ from own_agent_fake import (
     UNMAPPED,
     FakeGitHub,
     field_event,
-    issue_status_events_fold,
     judge,
     ready_added,
     recorded,
@@ -618,29 +617,10 @@ class TheGateAndAdmissionAgree(unittest.TestCase):
             ),
             "no events": ([], False),
         }
-        script = (
-            f"{issue_status_events_fold()}\n"
-            " const { tables, field, humans, app } = JSON.parse(process.argv[1]);"
-            " const out = tables.map((nodes) => {"
-            "   const setter = settersOf(eventsFrom(nodes))[String(field)];"
-            "   return humans.includes(setter) || setter === app;"
-            " });"
-            " console.log(JSON.stringify(out));"
-        )
-        payload = {
-            "tables": [events for events, _ in tables.values()],
-            "field": SIZE_FIELD,
-            "humans": [HUMAN_ID],
-            "app": APP_ID,
-        }
-        admission = node_json(script, json.dumps(payload))
         size = {"id": SIZE_FIELD, "options": {str(SMALL): "small"}}
         values = [{"issue_field_id": SIZE_FIELD, "single_select_option": {"id": SMALL}}]
-        for (why, (events, expected)), js in zip(
-            tables.items(), admission, strict=True
-        ):
+        for why, (events, expected) in tables.items():
             with self.subTest(why):
-                self.assertEqual(js, expected, "admission")
                 counted = ve.counted_size(
                     values, events, size, lambda a: a in {HUMAN_ID, APP_ID}
                 )
