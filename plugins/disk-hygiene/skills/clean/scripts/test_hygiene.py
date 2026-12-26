@@ -46,6 +46,7 @@ from hygiene_lib import (
     protection,
     rollup,
     root_children,
+    scanner,
     state_io,
     vcs_probes,
 )
@@ -2389,17 +2390,6 @@ class HygieneTests(unittest.TestCase):
             side_effect=lambda path: path.name == "junction",
         ):
             self.assertTrue(platform_fs.has_linkish_component(target))
-
-    def test_windows_system_folders_are_protected_on_every_drive(self) -> None:
-        roots = {
-            str(path).replace("\\", "/").casefold()
-            for path in hygiene.system_roots(
-                platform_key="windows", windows_roots=[Path("C:/"), Path("D:/")]
-            )
-        }
-        self.assertIn("c:/system volume information", roots)
-        self.assertIn("d:/system volume information", roots)
-        self.assertIn("d:/$recycle.bin", roots)
 
     def test_os_managed_target_flags_drive_holding_os_install(self) -> None:
         with tempfile.TemporaryDirectory() as temporary:
@@ -4890,12 +4880,12 @@ class HygieneTests(unittest.TestCase):
             ):
                 ordinary = hygiene.scan_tree(target, policy)
                 for owner, name in (
-                    (policy_rules, "matching_hints"),
+                    (scanner, "_matching_validated_hints"),
                     (vcs_probes, "annotate_tracked"),
-                    (rollup, "children_rollup"),
-                    (rollup, "reclaimable_local_bytes"),
-                    (rollup, "empty_directory_paths"),
-                    (rollup, "empty_file_count"),
+                    (scanner, "children_rollup"),
+                    (scanner, "reclaimable_local_bytes"),
+                    (scanner, "empty_directory_paths"),
+                    (scanner, "empty_file_count"),
                 ):
                     self.enterContext(
                         mock.patch.object(owner, name, side_effect=AssertionError)

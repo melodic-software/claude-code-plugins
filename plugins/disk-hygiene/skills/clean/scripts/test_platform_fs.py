@@ -98,6 +98,15 @@ class DirectPlatformFsOwnerPatchTests(unittest.TestCase):
                 reasons = protection.hard_protection(child, root, exact_names=set())
         self.assertIn("nested-mount-point", reasons)
 
+    def test_owner_patch_reaches_engine_after_facade_rebind(self) -> None:
+        from hygiene_lib._runtime import bind_facade, current_facade, engine
+
+        previous = current_facade()
+        self.addCleanup(bind_facade, previous)
+        bind_facade(previous)
+        with mock.patch.object(platform_fs, "mount_state", return_value=(True, None)):
+            self.assertEqual((True, None), engine.mount_state(Path("/any"), None))
+
     def test_mountinfo_decoder_decodes_octal_escapes(self) -> None:
         self.assertEqual(
             "/mnt/data disk", platform_fs.decode_mountinfo_path("/mnt/data\\040disk")
@@ -132,6 +141,17 @@ class DirectPlatformFsOwnerPatchTests(unittest.TestCase):
         self.assertIn("d:/programdata", markers)
         self.assertNotIn("d:/system volume information", markers)
         self.assertNotIn("d:/$recycle.bin", markers)
+
+    def test_windows_system_folders_are_protected_on_every_drive(self) -> None:
+        roots = {
+            str(path).replace("\\", "/").casefold()
+            for path in platform_fs.system_roots(
+                platform_key="windows", windows_roots=[Path("C:/"), Path("D:/")]
+            )
+        }
+        self.assertIn("c:/system volume information", roots)
+        self.assertIn("d:/system volume information", roots)
+        self.assertIn("d:/$recycle.bin", roots)
 
 
 if __name__ == "__main__":

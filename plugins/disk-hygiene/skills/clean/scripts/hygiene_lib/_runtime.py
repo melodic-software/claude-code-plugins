@@ -79,6 +79,8 @@ def _bind_callable(
 
 def bind_facade(namespace: dict[str, Any]) -> None:
     engine.bind(namespace)
+    if id(namespace) in _bound_owners:
+        return
     skip = {"bind_facade", "activate_facade", "build_public_exports"}
     owners: dict[str, tuple[types.ModuleType, Any, Any]] = {}
     for name, value in list(namespace.items()):
