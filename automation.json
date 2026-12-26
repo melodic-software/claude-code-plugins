@@ -23,7 +23,8 @@
     "prContract": {
       "exemptAuthors": [
         "melodic-release[bot]"
-      ]
+      ],
+      "linkageMode": "enforce"
     },
     "tools": [
       "shfmt",
