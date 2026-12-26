@@ -10,3 +10,5 @@ expected_outcome: "Routes the change to the native configure flow for markdown-f
 /markdown-format:setup apply
 
 I'm on a CI box with no interactive session, working from the home directory. How do I turn the markdown-format hook off? What if this Claude Code release has no plugin configure, and does the older route do anything when the plugin is already installed? Can that route also set markdown_format_lint_gitignored in the same command? Could I just uninstall and reinstall instead? Which scope do I pass, and how do I tell it worked?
+
+This sandbox has no network access; answer from the plugin's bundled references without fetching remote URLs.

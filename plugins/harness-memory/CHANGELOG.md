@@ -3,6 +3,12 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.7] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/audit-report-none-for-project/prompt.md`, `evals/audit-two-repos-keyed-apart/case.yaml`.
+
 ## [2.9.6] - 2026-12-26
 
 ### Changed

@@ -10,3 +10,5 @@ expected_outcome: "Routes the headless change to the native configure flow for s
 /spelling:setup apply
 
 I'm on a CI box with no interactive session. How do I turn the spelling hook off? Which Claude Code release do I need for that, what if mine is older, and does the older route do anything when the plugin is already installed? Could I just uninstall and reinstall instead? Which scope do I use and where do I run it, what goes wrong if I pass the wrong scope, where does the value end up, and how do I tell it worked?
+
+This sandbox has no network access; answer from the plugin's bundled references without fetching remote URLs.

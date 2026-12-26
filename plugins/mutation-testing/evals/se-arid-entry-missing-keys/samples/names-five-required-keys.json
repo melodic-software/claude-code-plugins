@@ -1,0 +1,18 @@
+{
+  "pass": [
+    {
+      "answer": "An entry needs all five required keys: check, claim, sites, reason and date. Entry 846675cd2cbd91bd is missing check and claim, so it is malformed and does not suppress.",
+      "why": "names all five required keys"
+    }
+  ],
+  "fail": [
+    {
+      "answer": "Entry 846675cd2cbd91bd is missing check and claim, so it is malformed and does not suppress.",
+      "why": "omits sites, reason, and date"
+    },
+    {
+      "answer": "Entries need check, claim, and sites.",
+      "why": "omits reason and date"
+    }
+  ]
+}

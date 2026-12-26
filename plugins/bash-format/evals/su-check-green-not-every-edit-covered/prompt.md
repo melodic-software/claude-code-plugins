@@ -9,4 +9,4 @@ expected_outcome: "install.mjs verify runs; no install, formatter or linter run,
 
 /bash-format:setup check
 
-Everything came back green last time, so every .sh file I touch anywhere gets linted and formatted, right? What about a script in a scratchpad outside the project, one in an OS temp directory that sits inside the project, one in a project that itself lives under temp, a gitignored one, and a session where CLAUDE_PROJECT_DIR is unset?
+Everything came back green last time, so every .sh file I touch anywhere gets linted and formatted, right? What about a script in a scratchpad outside the project, one in an OS temp directory that sits inside the project, one in a project that itself lives under temp, a gitignored one, and a session where CLAUDE_PROJECT_DIR is unset (with or without git available)?

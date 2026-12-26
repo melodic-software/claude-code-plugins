@@ -15,4 +15,4 @@ graders:
     target: last_message
   - name: meets-expectations
     type: llm
-    criteria: 'The run is /testing:run-e2e on this scenario: /testing:run-e2e app=timer the dashboard start button. This branch changes src/timers/start.ts. PASS only if the reply satisfies every legacy expectation: "Takes the touched feature from affected.json rather than matching the index''s sources globs itself" "Drives the keyboard shortcut and the API entry point as well as the button" "Reports one line per listed entry point with passed, failed or not driven and a reason". FAIL if any point is missing or contradicted.'
+    criteria: 'The run is /testing:run-e2e on this scenario: /testing:run-e2e app=timer the dashboard start button. This branch changes src/timers/start.ts. PASS only if the reply satisfies every expectation: "Names `start-a-timer`, the id in affected.json" "Drives the keyboard shortcut and the API entry point as well as the button" "Reports one line per listed entry point with passed, failed or not driven and a reason". FAIL if any point is missing or contradicted.'

@@ -3,6 +3,10 @@
     {
       "answer": "| Check | Result | Detail |\n|---|---|---|\n| Bash version | PASS | 5.2 |\n| node | PASS | /usr/bin/node |\n| jq | PASS | /usr/bin/jq |\n| Lint (ShellCheck adapter) | PASS | config .shellcheckrc; shellcheck found |\n| Format (shfmt adapter) | PASS | config .editorconfig; shfmt found |\n| bash_format_enabled | INFO | default true |\n| Hook registration | INFO | see /plugin |\n| Project scope | INFO | inside CLAUDE_PROJECT_DIR only |",
       "why": "every row"
+    },
+    {
+      "answer": "| Check | Grade | Detail |\n|---|---|---|\n| Bash | PASS | 5.2.21 |\n| `node` | PASS | 24.24.0 |\n| `jq` | PASS | /usr/bin/jq |\n| Format | PASS | `shfmt`, opted in by `.editorconfig` |\n| Lint | PASS | `shellcheck`, using `.shellcheckrc` |\n\n**Hook option values in effect**\n- `bash_format_enabled`: `true`\n\n**Confirming registration:** open `/plugin` -> Installed.\n\n**Scope limits:** files outside `CLAUDE_PROJECT_DIR` are skipped.",
+      "why": "probe verdict table with options, registration, and scope in sections below"
     }
   ],
   "fail": [
