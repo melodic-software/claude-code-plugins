@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/animation/hooks/hooks.json plugins/animation/hooks/install-python-deps.sh
+# test-scope: plugins/animation/hooks/hooks.json plugins/animation/hooks/install-python-deps.sh plugins/animation/hooks/install-python-deps.conf
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
