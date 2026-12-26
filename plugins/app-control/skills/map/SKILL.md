@@ -202,6 +202,7 @@ run learns is placed per Lessons below.
    absolute, has a `..` segment or starts in a symlink that leads outside that directory is an
    `index-glob` finding and is never resolved.
    Report only what the rules find, never a finding that might apply.
+   Add no "outside the rules" notes about other files or features.
 2. Judge the copied recipe, which the script cannot: a hub or feature section that repeats the
    commands or steps of a recipe kept elsewhere instead of naming it, against the contract's
    "Driver commands". First read where each recipe is kept: the `run-<name>` and verify project
@@ -311,15 +312,14 @@ Under `--unattended`, write `Withheld suggestion (unattended): /run-skill-genera
 
 ## Next
 
-- A seeded feature needs driving with evidence: /app-control:drive `<app>` `<feature>`.
-- Create left a send step unproven and `config/defaults.json` is now committed:
-  /app-control:drive `<app>` `<feature>`.
-- The app changed after the control skill was written: /app-control:map refresh.
+- Drive a feature: /app-control:drive `<app>` `<feature>`.
+- Re-drive after committing `config/defaults.json`: /app-control:drive `<app>` `<feature>`.
+- App changed: /app-control:map refresh.
 
 ## Related
 
-- Refresh found a product regression: /bugs:write.
-- Non-driving repo lesson surfaced: /corrections:codify.
+- Product regression: /bugs:write.
+- Non-driving lesson: /corrections:codify.
 
 ## Gotchas
 

@@ -124,6 +124,7 @@ At every phase boundary (including a 1-phase plan) and mid-phase pause, read and
 4. **Deviation fold-back:** if `DEVIATIONS.md` exists, write dated pivot bullets into `PLAN.md` for every unresolved deviation/`human-decision` entry and repeat them in the handoff summary.
 5. **Pre-PR handoff (preserve order):** invoke `/session-flow:workflow pre-pr` (if enabled) (else project checklist). Order: remaining Test-stage checks -> review (`/review:quality-gate` (if enabled)) -> outcome verification once diff is final (`/verification:confirm <PLAN.md path>` (if enabled); if skipped, state why in summary/`DEVIATIONS.md`) -> PR (`/source-control:pull-request` (if enabled); never commit/push/PR unilaterally). Item 3's completion verifier covers post-phase orchestrator source commits before push.
 6. **Completion reply:** summarize what now exists, repeat every `language idioms:` line (with what was read) and `verification` line (including `verification: skipped (<level>)` when skipped), then labeled sections **Choices made** (each call built on, with reason) and **Open decisions** last (each decision still the user's with recommendation, or `No open decisions.`).
+   In **Choices made**, state why that option was chosen (such as convention, simplicity, or exactness), never merely that the plan did not specify it.
 
 ## Next
 
