@@ -22,6 +22,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, NamedTuple, cast
 
+from concurrency_ceilings import concurrency_ceilings
 from install_scope import install_applies, scope_rank
 
 if str(_LIB_DIR := Path(__file__).resolve().parents[3] / "lib") not in sys.path:
@@ -188,13 +189,6 @@ HARNESS_WRAPPER_NOTE = (
     "sentences changes, when the `shell` field's accepted-value list changes, or when `args` "
     "gains a documented no-shell variant for shell form.)"
 )
-
-CONCURRENCY_ENV_DEFAULTS = {
-    "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS": 20,
-    "CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH": 3,
-    "CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS": None,
-}
-TRUTHINESS_GATED_ENV = frozenset({"CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS"})
 
 KERNEL_OBJECT_TYPES = (
     "Token",
@@ -1776,69 +1770,6 @@ def _configured_env(
     if name in env:
         return str(env[name]), "engine process environment"
     return None, None
-
-
-def concurrency_ceilings(root: Path, process_env: dict | None = None) -> dict:
-    env = os.environ if process_env is None else process_env
-    settings, error = read_json(root / "settings.json")
-    settings_env = (settings or {}).get("env") or {}
-    ceilings: dict = {"variables": {}, "findings": []}
-    if error:
-        ceilings["error"] = error
-    for name, documented_default in CONCURRENCY_ENV_DEFAULTS.items():
-        value, source = _configured_env(name, settings_env, env)
-        record: dict = {
-            "value": value,
-            "source": source,
-            "documented_default": documented_default,
-            "documented": documented_default is not None,
-            "truthiness_gated": name in TRUTHINESS_GATED_ENV,
-        }
-        if value is not None and documented_default is None:
-            ceilings["findings"].append(f"{name}: set but undocumented upstream")
-        elif value is not None:
-            try:
-                above = int(value) > documented_default
-            except ValueError:
-                above = None
-            record["above_documented_default"] = above
-            if above:
-                ceilings["findings"].append(f"{name}: above the documented default")
-        if value == "0" and name in TRUTHINESS_GATED_ENV:
-            record["zero_is_not_a_disable"] = True
-            ceilings["findings"].append(
-                f'{name}: set to "0", which is TRUTHY in JavaScript and does not disable it'
-            )
-        ceilings["variables"][name] = record
-
-    def effective(name: str) -> int | str | None:
-        record = ceilings["variables"][name]
-        value = record["value"]
-        if value is None:
-            return record["documented_default"]
-        try:
-            return int(value)
-        except ValueError:
-            return value
-
-    ceilings["effective"] = {
-        "max_concurrent_subagents_per_session": effective(
-            "CLAUDE_CODE_MAX_CONCURRENT_SUBAGENTS"
-        ),
-        "max_subagent_spawn_depth": effective("CLAUDE_CODE_MAX_SUBAGENT_SPAWN_DEPTH"),
-        "note": (
-            "Depth multiplies against the per-session concurrency limit, and every subagent "
-            "carries the same statusline and hook fan-out as its parent."
-        ),
-    }
-    ceilings["trap"] = (
-        "CLAUDE_CODE_EXPERIMENTAL_OBSERVER_AGENTS is read through a JavaScript truthiness test on "
-        'the raw string, and the string "0" is truthy. Setting it to 0 reads like a disable in a '
-        "settings file and is a silent no-op; only removing the variable disables it. Never advise "
-        "setting it to 0. The two numeric caps are compared as integers: never present any value "
-        "or unsetting as disabling either cap."
-    )
-    return ceilings
 
 
 def shell_resolution(root: Path, process_env: dict | None = None) -> dict:

@@ -859,6 +859,24 @@ def test_managed_base_follows_program_files(monkeypatch):
     )
 
 
+def test_sandbox_enabled_warning_reflects_v2_1_349_network_card(
+    tmp_path: Path,
+) -> None:
+    config = tmp_path / "config"
+    config.mkdir()
+    (config / "settings.json").write_text(
+        '{"sandbox": {"enabled": true}}', encoding="utf-8"
+    )
+    warnings = away_launch.launch_warnings(
+        config, tmp_path / "project", managed=tmp_path / "managed.json"
+    )
+    sandbox_warnings = [w for w in warnings if "sandboxing is on" in w]
+    assert len(sandbox_warnings) == 1, warnings
+    assert "fails at once" in sandbox_warnings[0]
+    assert "card asks after the turn" in sandbox_warnings[0]
+    assert "will wait for the person" not in sandbox_warnings[0]
+
+
 def test_parallel_refusals(ctx):
     ctx.start()
     with ThreadPoolExecutor(max_workers=16) as pool:

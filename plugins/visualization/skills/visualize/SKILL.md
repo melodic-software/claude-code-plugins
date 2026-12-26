@@ -1,5 +1,5 @@
 ---
-description: "When the built-in ClaudeDesign tool resolves in this session and the person names, links, or asks for work in an existing claude.ai/design project, prefer it; this skill renders its own output. Decide the best visual form (mermaid, table, chart, sketch, page) and medium, then render. Use when asked to visualize, diagram, chart, draw, sketch, or render something. Not for chart craft."
+description: "Decide the best visual form (mermaid, table, chart, sketch, page) and medium, then render. Use when asked to visualize, diagram, chart, draw, sketch, or render something. Not for chart craft."
 argument-hint: "[<medium>] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -342,26 +342,6 @@ which owns the remaining surface facts.
 - **Recheck trigger**: a release makes the `design` registration model-invocable, changes its
   description (the identity string the offer quotes), changes its gating, or splits or merges its
   registrations.
-
-A request to draw a layout or a deck can name a Claude Design project the person already has, and
-then it means that project, not a new render:
-
-- **`ClaudeDesign` (built-in tool)**: the editor for a claude.ai/design project the person
-  already has; the model calls it by name. A new Design artifact comes from the bundled `design`
-  skill above, which the person runs
-  ([Artifacts: Draft a design canvas](https://code.claude.com/docs/en/artifacts#draft-a-design-canvas)).
-- **This skill (marketplace plugin)**: picks the form and medium and renders its own output.
-
-**Routing:** when the person names or links an existing claude.ai/design project, or asks for the
-work to go into one, and the `ClaudeDesign` tool resolves in this session, use that tool for the
-project's files. Otherwise this skill renders its own output. The tool is the project's
-editor; this skill is the form and medium router.
-
-**Mutation gate:** a `ClaudeDesign` write changes a project the person's team shares. Write only
-to the project the person named, and only after they asked for the change. When the tool asks for
-an approval or refuses a write, report it and never retry around it. The approval and refusal
-cases are probed behavior recorded in
-[context/claude-design-tool.md](context/claude-design-tool.md#the-built-in-claudedesign-tool-verification-record).
 
 The **charts mod**, built-in `cc-plugin-easel`, overlaps this skill on one form: a chart in the transcript. Where it loads and how it is turned off live on the upstream pages that [context/easel-mod.md](context/easel-mod.md) points to, beside the records behind this routing.
 **Routing:** when a transcript chart of quantities is asked for and the mod's chart tool resolves in this session, use that tool; this skill keeps every other form and medium, and draws its own chart wherever the mod is absent. It never switches the mod on or off.

@@ -188,8 +188,9 @@ evidence is checked.
   <https://code.claude.com/docs/en/hooks#limits-on-skill-hooks>; for which hooks get the plugin
   data directory, <https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>;
   the live run behind the choice is in this skill's pull request, melodic-software/claude-code-plugins#17337.
-- Warn the person at launch that a sandboxed command's network prompt is not ours to refuse.
-  Pointer: when checking which prompts reach the hook, fetch
+- Warn the person at launch that a sandboxed command's network prompt is not ours to refuse
+  (from v2.1.349 the command fails at once and a card asks after the turn; older versions waited
+  mid-command). Pointer: when checking which prompts reach the hook, fetch
   <https://code.claude.com/docs/en/hooks#permissionrequest>.
 - Before launching an absence in a bypass-permission mode, check how that mode treats a
   PermissionRequest hook: fetch

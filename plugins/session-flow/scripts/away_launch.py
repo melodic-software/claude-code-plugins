@@ -74,7 +74,7 @@ def launch_warnings(
     if value is True:
         warnings.append(
             f"sandboxing is on ({path}): a sandboxed command's network prompt cannot be refused by a "
-            "hook and will wait for the person."
+            "hook (from v2.1.349 it fails at once and a card asks after the turn; older versions wait mid-command)."
         )
     warnings.append(
         "keep the machine awake: after a long sleep the usage-limit resume waits for Enter."

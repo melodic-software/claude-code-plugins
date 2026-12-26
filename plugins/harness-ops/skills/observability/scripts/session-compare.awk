@@ -39,7 +39,7 @@ END {
     printf cfmt, f[2], sprintf("%.6f", f[4]), sprintf("%.6f", f[5]), sprintf("%.6f", (f[8] == "match") ? 0 : f[6]), f[7], f[8]
   }
   if ("events short" in status)
-    print "events short: api_request events can be missing for requests whose response contains text, and for side queries (anthropics/claude-code#98193); compare costs on metric_usd."
+    print "events short: before Claude Code 2.1.349, api_request events could be missing for text responses, cancelled/failed turns, and background requests (closed anthropics/claude-code#98193); on 2.1.349+, check for dropped log exports; compare costs on metric_usd."
   if ("events exceed metric" in status)
     print "events exceed metric: unexplained; look for a duplicate export or two Collectors writing one store."
 }
