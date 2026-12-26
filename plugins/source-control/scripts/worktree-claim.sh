@@ -143,7 +143,7 @@ resolve_session_id() {
     printf '%s' "$sid"
     return 0
   fi
-  for name in CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID; do
+  for name in CLAUDE_CODE_SESSION_ID CLAUDE_SESSION_ID AGENT_SESSION_ID ANTIGRAVITY_CONVERSATION_ID CODEX_THREAD_ID; do
     sid="${!name:-}"
     if [[ -n "$sid" && "$sid" != "\${$name}" ]]; then
       printf '%s' "$sid"
@@ -328,7 +328,7 @@ case "$cmd" in
     ;;
   release)
     [[ -n "$path" ]] || die_usage 'release requires a path'
-    [[ -n "$session_id" ]] || die_usage 'release needs --session-id or CLAUDE_CODE_SESSION_ID to prove ownership'
+    [[ -n "$session_id" ]] || die_usage 'release needs --session-id, CLAUDE_CODE_SESSION_ID, or AGENT_SESSION_ID to prove ownership'
     ;;
   handover)
     [[ -n "$path" ]] || die_usage 'handover requires a path'
@@ -337,7 +337,7 @@ case "$cmd" in
     ;;
   take)
     [[ -n "$path" ]] || die_usage 'take requires a path'
-    [[ -n "$session_id" ]] || die_usage 'take needs --session-id or CLAUDE_CODE_SESSION_ID to name the session it takes the worktree for'
+    [[ -n "$session_id" ]] || die_usage 'take needs --session-id, CLAUDE_CODE_SESSION_ID, or AGENT_SESSION_ID to name the session it takes the worktree for'
     ;;
   *)
     printf '%s: unknown verb: %s\n' "$PROG" "$cmd" >&2
