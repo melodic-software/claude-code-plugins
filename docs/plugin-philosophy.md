@@ -941,7 +941,7 @@ doc before a second plugin adopts it. Fleet audits check conformance per row.
 | Worktree placement root (`worktreeroot.path` git config vendor section) | [`plugins/source-control/reference/worktree-root-convention.md`](../plugins/source-control/reference/worktree-root-convention.md) |
 | Plugin reconfiguration: native `/plugin configure` and headless `--config` routes, plus the verified-version record | [`lib/references/plugin-reconfiguration.md`](../lib/references/plugin-reconfiguration.md) |
 | Commit-convention enforcement boundary | `lib/resolve-convention-pattern.sh` (POSIX ERE enforcement resolver) |
-| PR-body required-sections convention | `plugins/source-control/reference/config-resolution.md` and `plugins/source-control/hooks/pr-linkage-validator.sh` |
+| PR-body required-sections convention | `plugins/source-control/reference/config-resolution.md` and `plugins/source-control/skills/pull-request/scripts/check-body-sections.sh` |
 | Ecosystem command resolution | [`lib/references/ecosystem-commands.md`](../lib/references/ecosystem-commands.md) |
 | Ecosystem resolution: how a skill finds the consumer's language, framework, tool and library choices, run kinds, the record table and carriers | [`lib/references/ecosystem-resolution-overview.md`](../lib/references/ecosystem-resolution-overview.md); carrier plugins hold generated copies of its generic text |
 | Hook telemetry | [`lib/references/hook-telemetry.md`](../lib/references/hook-telemetry.md) |

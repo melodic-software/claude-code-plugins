@@ -48,7 +48,6 @@ scripts/check-git-hook-time-budget-tree-growth.test.sh
 # Always-on hooks assert the marketplace latency budget (lib/references/hook-budget.md).
 plugins/desktop-notification/hooks/desktop-notification.test.sh
 plugins/markdown-format/hooks/markdown-format.test.sh
-plugins/source-control/hooks/pr-body-linkage-gate.test.sh
 
 # The listing-budget reporter times its own whole-marketplace pass.
 plugins/skill-quality/scripts/check-listing-budget.test.sh

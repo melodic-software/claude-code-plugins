@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: plugins/source-control/hooks/hooks.json plugins/source-control/hooks/*.sh lib/hook-bash-parse.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -193,5 +194,40 @@ assert_allow "disabled by the kill switch, a nested target passes" "$REPO" \
   CLAUDE_PLUGIN_OPTION_WORKTREE_ADD_CONTAINMENT_GATE_ENABLED=false
 
 assert_file_absent "no worktree materialized by any blocked case" "$REPO/wt-nested/.git"
+
+HOOKS_JSON="$SCRIPT_DIR/hooks.json"
+BPS_MAX=$(sed -n 's/^HOOK_BPS_TIMEOUT_MAX=\([0-9]*\)$/\1/p' "$SCRIPT_DIR/hook-bash-parse.sh")
+if [[ "$BPS_MAX" =~ ^[1-9][0-9]*$ ]]; then
+  pass "hook-bash-parse.sh declares HOOK_BPS_TIMEOUT_MAX ($BPS_MAX s)"
+else
+  _fail_with "hook-bash-parse.sh declares HOOK_BPS_TIMEOUT_MAX" "got '$BPS_MAX'"
+fi
+BPS_FN=$(sed -n '/^hook::_bps_shfmt_to() {$/,/^}$/p' "$SCRIPT_DIR/hook-bash-parse.sh")
+BPS_READS=$(grep -cE '(shfmt|"\$__hu_bs_sh") -ln (bash|zsh)' <<<"$BPS_FN")
+BPS_SHARED=$(grep -cF '(timeout "$__hu_bs_left")' <<<"$BPS_FN")
+BPS_BOUNDS=$((BPS_READS - BPS_SHARED))
+if ((BPS_READS > 0 && BPS_BOUNDS > 0)); then
+  pass "hook::_bps_shfmt_to reads through shfmt $BPS_READS times, $BPS_SHARED on remaining time: $BPS_BOUNDS full bound(s)"
+else
+  _fail_with "hook::_bps_shfmt_to shfmt read bounds" "$BPS_READS reads and $BPS_SHARED shared give no bound count"
+fi
+rows_checked=0
+while IFS=$'\t' read -r row_script row_timeout; do
+  row_script=${row_script##*/}
+  grep -q 'source "$HOOK_DIR/hook-bash-parse.sh"' "$SCRIPT_DIR/$row_script" || continue
+  rows_checked=$((rows_checked + 1))
+  row_cap=$(sed -n 's/^hook::bps_cap_timeout \([0-9]*\)$/\1/p' "$SCRIPT_DIR/$row_script")
+  row_cap=${row_cap:-$BPS_MAX}
+  if ((BPS_BOUNDS * row_cap + 4 <= row_timeout)); then
+    pass "$row_script: $BPS_BOUNDS shfmt read bound(s) of $row_cap s leave 4 s of its $row_timeout s row timeout"
+  else
+    _fail_with "$row_script shfmt timeout budget" "$BPS_BOUNDS bound(s) of $row_cap s do not leave 4 s of $row_timeout s; call hook::bps_cap_timeout"
+  fi
+done < <(jq -r '.hooks[][] | .hooks[] | select(.args != null) | [(.args[] | select(endswith(".sh"))), (.timeout // 600)] | @tsv' "$HOOKS_JSON" | tr -d '\r')
+if ((rows_checked >= 2)); then
+  pass "checked shfmt timeout budget across $rows_checked source-control hook row(s)"
+else
+  _fail_with "source-control shfmt hook row floor" "only $rows_checked hook rows run a script that reads commands through shfmt"
+fi
 
 [[ $FAILED -eq 0 ]] || exit 1

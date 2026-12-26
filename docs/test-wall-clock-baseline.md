@@ -117,5 +117,4 @@ it overlapped other load on the host and is not a baseline). `audit-fleet.test.s
 | `plugins/playwright/skills/demo-video/scripts/demo-video.test.sh` | 266 | 0 |
 | `plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh` | 34 | 268 |
 | `plugins/skill-quality/scripts/check-listing-budget.test.sh` | 1 | 28 |
-| `plugins/source-control/hooks/pr-body-linkage-gate.test.sh` | 13 | 60 |
 | `plugins/testing/skills/audit/scripts/cant-fail-scan.test.sh` | 128 | 1069 |
