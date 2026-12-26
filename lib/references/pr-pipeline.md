@@ -1,6 +1,6 @@
 # PR pipeline
 
-Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`, `control-hub#39`).
+Vertical-slice pointer hub for CI and automation lanes (`#20855`, `#20856`).
 
 ## Canonical sources
 
@@ -152,7 +152,7 @@ Replaced by `.github/workflows/on-work-admission.yml`, `.github/workflows/on-tel
 
 ### Adoption
 
-Tracked in `control-hub#39`.
+Tracked in the cross-repository automation rollout tracker.
 
 ### Classifier gaps
 

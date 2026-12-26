@@ -76,8 +76,8 @@ Like the setup contract below, **this is a normative target, not a description o
 Enforcement is the token classes in `scripts/org-agnosticism-tokens.txt`, one data file. Every
 site either reads it or is a documented narrowing/extension of it:
 
-- **fleet-id / fleet-key**: marketplace id, `melodic-software/github-iac`, and `MELODIC_*` keys,
-  across every plugin skill `.md` (`scripts/validate-plugin-contracts.mjs`).
+- **fleet-id / fleet-key**: marketplace id, publisher infra repo path, and `MELODIC_*` keys, across
+  plugin skill/reference `.md` and `lib/references/` `.md` (`scripts/validate-plugin-contracts.mjs`).
 - **setup**: setup-skill files must not bind to a marketplace name (same validator).
 - **autonomy**: a stricter extension covering the bare organization name and fleet repo names,
   scoped to the `autonomy` plugin (`plugin.json` `author` remains exempt).

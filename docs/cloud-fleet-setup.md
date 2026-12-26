@@ -54,9 +54,9 @@ What the environment has to provide for the fleet's repositories:
 
 A repository that keeps an instruction file keeps `AGENTS.md`, with no `CLAUDE.md` shim.
 
-Out of scope: archived repos, and personal `kyle-sexton/*` repositories (a session can
-attach repos from only one owner; audit those from a session started on a `kyle-sexton` repo if
-they ever matter).
+Out of scope: archived repos, and personal `<owner>/*` repositories (a session can attach repos
+from only one owner; audit personal repositories from a session started on that owner if they ever
+matter).
 
 ## Step 1: the shared environment (claude.ai UI, one time)
 
