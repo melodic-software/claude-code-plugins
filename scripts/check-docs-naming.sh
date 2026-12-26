@@ -40,7 +40,7 @@ data = sys.stdin.buffer.read().decode("utf-8", "surrogateescape")
 sys.stdout.buffer.write(data.lower().encode("utf-8", "surrogateescape"))'
 
 NAME_RE='^[a-z0-9]+([.-][a-z0-9]+)*\.[a-z0-9]+$'
-EXEMPT_NAMES=' README.md CHANGELOG.md INDEX.md LICENSE.md AGENTS.md CLAUDE.md SKILL.md CONTRIBUTING.md SECURITY.md REVIEW.md CODE_OF_CONDUCT.md CONTRACT.md STYLE.md TODO.md PLAN.md '
+EXEMPT_NAMES=' README.md CHANGELOG.md INDEX.md LICENSE.md AGENTS.md CLAUDE.md SKILL.md CONTRIBUTING.md SECURITY.md REVIEW.md CODE_OF_CONDUCT.md CONTRACT.md STYLE.md TODO.md PLAN.md GLOSSARY.md GLOSSARY-MAP.md '
 offenders=()
 
 paths=()

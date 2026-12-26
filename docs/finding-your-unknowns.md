@@ -9,7 +9,8 @@ rules the methodology produced live in the
 [rendered-views contract](../lib/references/rendered-views.md#loop-closure-and-the-export-obligation). It also owns the
 pattern catalog and the boundaries (when HTML, when not; what deliberately stays
 un-codified). Sibling docs: `plugin-philosophy.md` (governance),
-`glossary.md` (vocabulary), `migration-playbook.md` (delivery).
+`migration-playbook.md` (delivery); repository vocabulary lives in
+[GLOSSARY.md](../GLOSSARY.md) and [GLOSSARY-MAP.md](../GLOSSARY-MAP.md).
 
 **Sources.** The material derives from public posts by their named author (see
 [Sources](#sources-and-citation-shape)). This doc stores no text from them, quoted or

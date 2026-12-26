@@ -192,7 +192,7 @@ action, remainder = args. If empty or ambiguous, detect from the conversation.
 | `topic <subject>` | Start or resume learning a general subject | Creates workspace, runs mission interview if new |
 | `codebase <topic>` | Learn a repo-grounded concept; the argument is the workspace `<topic>` (its own `concepts/` slices are smaller units inside it) | Creates workspace, grounds in actual discovered files |
 | `mission` | Review or update learning mission | [context/mission.md](context/mission.md) |
-| `glossary` | Review or update compressed terminology | [context/glossary.md](context/glossary.md) |
+| `glossary` | Review or update compressed terminology | [context/terms.md](context/terms.md) |
 | `resources` | Manage curated learning sources | [context/resources.md](context/resources.md) |
 | `explain <concept>` | Teach one tightly-scoped thing (a lesson) | Writes the concept's single lesson file (`lesson.html`/`lesson.md` per [context/lessons.md](context/lessons.md)), naming one `RESOURCES.md` entry as its primary source, with any others as further reading; distill a durable `reference.md` alongside |
 | `primer <domain>` | Single-session domain primer. No workspace | See "Primer action" below |
@@ -276,7 +276,7 @@ explaining what happens. The user's understanding is the goal, not coverage.
 2. Create the workspace per "Workspace layout", at the root "Workspace root resolution" gives.
 3. Write `MISSION.md` with the answers.
 4. Seed `NOTES.md` from the interview's constraints and teaching preferences. Do not create
-   `GLOSSARY.md` yet; it starts with the first demonstrated term ([context/glossary.md](context/glossary.md)).
+   `GLOSSARY.md` yet; it starts with the first demonstrated term ([context/terms.md](context/terms.md)).
 5. Seed `RESOURCES.md`: high-trust sources for `topic` mode; discovered repo files and docs for
    `codebase` mode, per [Codebase Mode](#codebase-mode).
 6. Assess the starting point and record it as the first learning record (scan-and-increment rule,

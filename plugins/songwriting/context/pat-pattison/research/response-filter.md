@@ -29,7 +29,7 @@ captured in the other context files. It is the gate, not new craft.
 
 Six words have a meaning of their own in this plugin: box, greedy spot, power
 position (hot spot), recolor (repaint), refrain and voiceprint. Use them as
-[glossary.md](../../../glossary.md) defines them.
+[GLOSSARY.md](../../../GLOSSARY.md) defines them.
 
 ## Stance: Tools, Not Rules, applied to the AI itself
 
