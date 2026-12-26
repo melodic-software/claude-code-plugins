@@ -391,7 +391,35 @@ function listPluginSourceFiles(fs: FsPort, plugin: string, git?: GitPort): reado
   return fs.listFiles(pluginDir);
 }
 
-function copyPluginSourceTree(fs: FsPort, plugin: string, outPath: string, git?: GitPort): number {
+interface PlannedPluginFile {
+  readonly srcRel: string;
+  readonly mode: number;
+}
+
+interface PluginAssemblyPlan {
+  readonly files: ReadonlyMap<string, PlannedPluginFile>;
+  readonly sourceFilesCopied: number;
+  readonly bundleFilesCopied: number;
+}
+
+function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) {
+    return false;
+  }
+  for (let i = 0; i < a.byteLength; i += 1) {
+    if (a[i] !== b[i]) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function collectPluginSourceFiles(
+  fs: FsPort,
+  plugin: string,
+  files: Map<string, PlannedPluginFile>,
+  git?: GitPort,
+): number {
   const pluginPrefix = `plugins/${plugin}/`;
   let copied = 0;
   for (const srcRel of listPluginSourceFiles(fs, plugin, git)) {
@@ -406,17 +434,17 @@ function copyPluginSourceTree(fs: FsPort, plugin: string, outPath: string, git?:
       continue;
     }
     const pluginRel = srcRel.startsWith(pluginPrefix) ? srcRel.slice(pluginPrefix.length) : srcRel;
-    fs.copyFile(srcRel, `${outPath}/${pluginRel}`, stat.mode);
+    files.set(pluginRel, { srcRel, mode: stat.mode & 0o777 });
     copied += 1;
   }
   return copied;
 }
 
-function overlayPluginBundles(
+function collectPluginBundleFiles(
   fs: FsPort,
   plugin: string,
   manifest: BundleManifest,
-  outPath: string,
+  files: Map<string, PlannedPluginFile>,
 ): number {
   const bundleEntries = manifest.byPlugin.get(plugin) ?? [];
   let copied = 0;
@@ -432,10 +460,153 @@ function overlayPluginBundles(
         `cannot assemble "${entry.destination}": canonical "${entry.canonical}" is missing or not a regular file`,
       );
     }
-    fs.copyFile(entry.canonical, `${outPath}/${entry.pluginRelPath}`, stat.mode);
+    files.set(entry.pluginRelPath, { srcRel: entry.canonical, mode: stat.mode & 0o777 });
     copied += 1;
   }
   return copied;
+}
+
+function buildPluginAssemblyPlan(
+  fs: FsPort,
+  plugin: string,
+  manifest: BundleManifest,
+  git?: GitPort,
+): PluginAssemblyPlan {
+  const files = new Map<string, PlannedPluginFile>();
+  const sourceFilesCopied = collectPluginSourceFiles(fs, plugin, files, git);
+  const bundleFilesCopied = collectPluginBundleFiles(fs, plugin, manifest, files);
+  return { files, sourceFilesCopied, bundleFilesCopied };
+}
+
+function clearConflictingAncestors(
+  fs: FsPort,
+  outPath: string,
+  pluginRel: string,
+  checkedParents: Set<string>,
+): boolean {
+  const parts = pluginRel.split("/");
+  let cur = outPath;
+  for (let i = 0; i < parts.length - 1; i += 1) {
+    cur = `${cur}/${parts[i]}`;
+    if (checkedParents.has(cur)) {
+      continue;
+    }
+    checkedParents.add(cur);
+    const stat = fs.lstat(cur);
+    if (stat && (!stat.isDirectory || stat.isSymbolicLink)) {
+      fs.removeDir(cur);
+      return true;
+    }
+  }
+  return false;
+}
+
+function clearOutputTypeConflicts(
+  fs: FsPort,
+  outPath: string,
+  files: ReadonlyMap<string, PlannedPluginFile>,
+): void {
+  const rootStat = fs.lstat(outPath);
+  if (rootStat && (!rootStat.isDirectory || rootStat.isSymbolicLink)) {
+    fs.removeDir(outPath);
+    return;
+  }
+  const checkedParents = new Set<string>();
+  for (const pluginRel of files.keys()) {
+    if (clearConflictingAncestors(fs, outPath, pluginRel, checkedParents)) {
+      continue;
+    }
+    const destRel = `${outPath}/${pluginRel}`;
+    const destStat = fs.lstat(destRel);
+    if (destStat && (destStat.isDirectory || destStat.isSymbolicLink)) {
+      fs.removeDir(destRel);
+    }
+  }
+}
+
+function collectNestedDirs(fs: FsPort, dirRel: string, collected: string[]): void {
+  for (const child of fs.listDirs(dirRel)) {
+    const childRel = `${dirRel}/${child}`;
+    collected.push(childRel);
+    collectNestedDirs(fs, childRel, collected);
+  }
+}
+
+function pruneDirEntries(
+  fs: FsPort,
+  dirRel: string,
+  desiredDestPaths: ReadonlySet<string>,
+  desiredDirs: ReadonlySet<string>,
+): void {
+  const entries = fs.listEntries?.(dirRel) ?? [];
+  for (const entry of entries) {
+    const childRel = `${dirRel}/${entry}`;
+    const stat = fs.lstat(childRel);
+    if (stat?.isDirectory && !stat.isSymbolicLink) {
+      if (desiredDirs.has(childRel)) {
+        pruneDirEntries(fs, childRel, desiredDestPaths, desiredDirs);
+      } else {
+        fs.removeDir(childRel);
+      }
+    } else if (!desiredDestPaths.has(childRel)) {
+      fs.removeDir(childRel);
+    }
+  }
+}
+
+function pruneStaleOutput(
+  fs: FsPort,
+  outPath: string,
+  desiredDestPaths: ReadonlySet<string>,
+): void {
+  const desiredDirs = new Set<string>([outPath]);
+  for (const destRel of desiredDestPaths) {
+    let dir = path.posix.dirname(destRel);
+    while (dir.length > outPath.length && dir.startsWith(`${outPath}/`)) {
+      desiredDirs.add(dir);
+      dir = path.posix.dirname(dir);
+    }
+  }
+  if (fs.listEntries) {
+    pruneDirEntries(fs, outPath, desiredDestPaths, desiredDirs);
+    return;
+  }
+  for (const existingRel of fs.listFiles(outPath)) {
+    if (!desiredDestPaths.has(existingRel)) {
+      fs.removeDir(existingRel);
+    }
+  }
+  const existingDirs: string[] = [];
+  collectNestedDirs(fs, outPath, existingDirs);
+  existingDirs.sort(
+    (a, b) => b.split("/").length - a.split("/").length || compareCodePoints(b, a),
+  );
+  for (const dirRel of existingDirs) {
+    if (!desiredDirs.has(dirRel)) {
+      fs.removeDir(dirRel);
+    }
+  }
+}
+
+function syncPluginOutput(fs: FsPort, outPath: string, plan: PluginAssemblyPlan): void {
+  clearOutputTypeConflicts(fs, outPath, plan.files);
+  fs.mkdir(outPath);
+  const desiredDestPaths = new Set<string>();
+  for (const [pluginRel, entry] of plan.files) {
+    const destRel = `${outPath}/${pluginRel}`;
+    desiredDestPaths.add(destRel);
+    const existingStat = fs.lstat(destRel);
+    if (
+      existingStat?.isFile &&
+      !existingStat.isSymbolicLink &&
+      (existingStat.mode & 0o777) === entry.mode &&
+      bytesEqual(fs.readFile(destRel), fs.readFile(entry.srcRel))
+    ) {
+      continue;
+    }
+    fs.copyFile(entry.srcRel, destRel, entry.mode);
+  }
+  pruneStaleOutput(fs, outPath, desiredDestPaths);
 }
 
 export function assemblePlugins(
@@ -450,21 +621,30 @@ export function assemblePlugins(
   );
   const isFullAssembly = !options.plugins?.length;
   const targetPlugins = resolveTargetPlugins(fs, options.plugins);
-
-  if (isFullAssembly) {
-    const outPluginsDir = `${outDir}/plugins`;
-    fs.removeDir(outPluginsDir);
-    fs.mkdir(outPluginsDir);
-  }
+  const outPluginsDir = `${outDir}/plugins`;
+  fs.mkdir(outPluginsDir);
 
   const results = targetPlugins.map((plugin) => {
-    const outPath = `${outDir}/plugins/${plugin}`;
-    fs.removeDir(outPath);
-    fs.mkdir(outPath);
-    const sourceFilesCopied = copyPluginSourceTree(fs, plugin, outPath, options.git);
-    const bundleFilesCopied = overlayPluginBundles(fs, plugin, manifest, outPath);
-    return Object.freeze({ plugin, outPath, sourceFilesCopied, bundleFilesCopied });
+    const outPath = `${outPluginsDir}/${plugin}`;
+    const plan = buildPluginAssemblyPlan(fs, plugin, manifest, options.git);
+    syncPluginOutput(fs, outPath, plan);
+    return Object.freeze({
+      plugin,
+      outPath,
+      sourceFilesCopied: plan.sourceFilesCopied,
+      bundleFilesCopied: plan.bundleFilesCopied,
+    });
   });
+
+  if (isFullAssembly) {
+    const targetSet = new Set(targetPlugins);
+    const existingTop = fs.listEntries ? fs.listEntries(outPluginsDir) : fs.listDirs(outPluginsDir);
+    for (const existingEntry of existingTop) {
+      if (!targetSet.has(existingEntry)) {
+        fs.removeDir(`${outPluginsDir}/${existingEntry}`);
+      }
+    }
+  }
 
   return Object.freeze({
     manifestPath,

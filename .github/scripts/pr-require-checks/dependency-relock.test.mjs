@@ -1,4 +1,3 @@
-// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

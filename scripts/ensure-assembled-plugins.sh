@@ -54,7 +54,13 @@ link_repo_root_siblings() {
       *) ;;
     esac
     if [[ -L "$test_root/$entry" ]]; then
-      rm -f "$test_root/$entry"
+      [[ "$(readlink "$test_root/$entry" 2>/dev/null || true)" == "$real_root/$entry" ]] && continue
+      local tmp_link="$test_root/.link-${entry}.$$"
+      rm -f "$tmp_link"
+      if MSYS=winsymlinks:nativestrict ln -s "$real_root/$entry" "$tmp_link" 2>/dev/null && mv -Tf "$tmp_link" "$test_root/$entry" 2>/dev/null; then
+        continue
+      fi
+      rm -f "$tmp_link" "$test_root/$entry"
     elif [[ -e "$test_root/$entry" ]]; then
       continue
     fi
@@ -71,7 +77,9 @@ assemble_while_locked() {
   bash "$SCRIPT_DIR/assemble-plugins.sh" "$@" --out-dir "$TEST_OUT_DIR" --root "$REPO_ROOT"
   link_repo_root_siblings
   if [[ "${1:-}" == "--all" ]]; then
-    printf '%s\n' "$$" >"$REPO_ROOT/$TEST_OUT_DIR/.assembled-all"
+    local tmp_marker="$REPO_ROOT/$TEST_OUT_DIR/.assembled-all.tmp.$$"
+    printf '%s\n' "$$" >"$tmp_marker"
+    mv -f "$tmp_marker" "$REPO_ROOT/$TEST_OUT_DIR/.assembled-all"
   fi
 }
 

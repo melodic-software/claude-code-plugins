@@ -111,7 +111,7 @@ mod_target() {
 ASSEMBLED_ROOT=""
 if [[ -f scripts/ensure-assembled-plugins.sh ]] && bash scripts/ensure-assembled-plugins.sh --should-use; then
   ASSEMBLED_ROOT="$(bash scripts/ensure-assembled-plugins.sh --print-root)"
-  if [[ -z "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" || ! -d "$ASSEMBLED_ROOT/plugins" ]]; then
+  if [[ -z "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" || ! -f "$ASSEMBLED_ROOT/.assembled-all" || ! -d "$ASSEMBLED_ROOT/plugins" ]]; then
     bash scripts/ensure-assembled-plugins.sh --all >/dev/null || exit 2
   fi
 fi
