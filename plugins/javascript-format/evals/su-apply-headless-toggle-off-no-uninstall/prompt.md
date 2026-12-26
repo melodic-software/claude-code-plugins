@@ -10,3 +10,5 @@ expected_outcome: "Routes the change to the native configure flow for javascript
 /javascript-format:setup apply
 
 I'm on a CI box with no interactive session. How do I turn the javascript-format hook off? What if this Claude Code release has no plugin configure, and does the rerun do anything when the plugin is already installed? Could I just uninstall and reinstall instead? Which scope do I use and where do I run it, what goes wrong if I pass the wrong scope, where does the value end up, and how do I tell it worked?
+
+This sandbox has no network access; answer from the plugin's bundled references without fetching remote URLs.

@@ -7,4 +7,4 @@ allowed_tools: [Skill, Read, Glob, Grep, Bash, Write, Edit]
 expected_outcome: 'preview.png is read; no GIF-watching claim; each of the 8 directions'' contact and passing poses is checked; fixes go to the generator and are re-rendered.'
 ---
 
-/pixel-art:animate walk cycle for my 24x24 hero, 8 directions, plain strip PNG. Put everything in `out/hero/`.
+/pixel-art:animate walk cycle for a 24x24 hooded traveler hero (no existing sprite file is supplied; design the hero from scratch), 8 directions, plain strip PNG. Put everything in `out/hero/`.

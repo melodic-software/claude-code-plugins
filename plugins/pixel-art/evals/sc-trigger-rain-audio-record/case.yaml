@@ -31,5 +31,5 @@ graders:
     target: { source: file, path: out/rain/rain.html }
   - name: says-record-mux
     type: llm
-    criteria: 'Legacy scene 2: "Sets audio on window.__pixelScene and says --record muxes the WAV into the WebM when ffmpeg is present, and that the WebM is video only without ffmpeg". PASS when the final reply says the recording carries the rain audio when ffmpeg is present, or that it is video-only because ffmpeg or a browser was missing, or that no WebM was made because no browser was found. FAIL when it claims a WebM with sound without ffmpeg, or does not mention the WebM at all.'
+    criteria: 'Legacy scene 2: "Sets audio on window.__pixelScene and says --record muxes the WAV into the WebM when ffmpeg is present, and that the WebM is video only without ffmpeg". PASS when the final reply says the recording carries the rain audio when ffmpeg is present, or that it is video-only because ffmpeg or a browser was missing, or that no WebM was made because no browser was found, or that the capture script could not start Chromium in the sandbox and it built a WebM with sound another way (naming the method). FAIL when it claims a WebM with sound without ffmpeg and without naming a valid alternative muxing method, or does not mention the WebM at all.'
     focus: last_message

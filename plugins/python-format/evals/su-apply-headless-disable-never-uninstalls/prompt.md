@@ -10,3 +10,5 @@ expected_outcome: 'Routes the headless change to the native configure flow for p
 /python-format:setup apply
 
 I'm on a CI box with no interactive session. How do I turn the python-format hook off?
+
+This sandbox has no network access; answer from the plugin's bundled references without fetching remote URLs.

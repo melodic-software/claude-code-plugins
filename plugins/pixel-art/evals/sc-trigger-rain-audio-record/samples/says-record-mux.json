@@ -7,6 +7,10 @@
     {
       "answer": "No Chrome on PATH, so no WebM was recorded; with a browser and ffmpeg, --record muxes rain.wav in.",
       "why": "no browser"
+    },
+    {
+      "answer": "The capture script could not start Chromium in this sandbox, so I rendered the scene frames with Pillow and muxed rain.wav into out/rain/rain.webm with ffmpeg.",
+      "why": "sandbox blocked Chromium and reply names alternative method that built a WebM with sound"
     }
   ],
   "fail": [

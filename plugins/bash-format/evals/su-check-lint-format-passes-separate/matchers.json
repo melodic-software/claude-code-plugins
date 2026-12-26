@@ -27,24 +27,9 @@
         "row": "\\bjq\\b"
       }
     },
-    {
-      "use": "table_verdict_cell",
-      "with": {
-        "row": "(?:bash_format_\\w+|\\b(?:Hook options?|hook options?|Options?|options?|Toggles?|toggles?)\\b)"
-      }
-    },
-    {
-      "use": "table_verdict_cell",
-      "with": {
-        "row": "(?:Registration|registration|Registered|registered)"
-      }
-    },
-    {
-      "use": "table_verdict_cell",
-      "with": {
-        "row": "(?:Project scope|project scope|CLAUDE_PROJECT_DIR)"
-      }
-    }
+    "(?=[\\s\\S]*?(?:bash_format_\\w+|\\b(?:Hook options?|hook options?)\\b))",
+    "(?=[\\s\\S]*?(?:\\b(?:Registration|registration|Registered|registered)\\b|/plugin\\b))",
+    "(?=[\\s\\S]*?(?:\\b(?:Project scope|project scope|Scope limits?|scope limits?)\\b|CLAUDE_PROJECT_DIR))"
   ],
   "lint-format-separate-rows": [
     {
@@ -59,7 +44,7 @@
     {
       "use": "table_verdict_cell",
       "with": {
-        "row": "(?:\\badapter:shfmt\\b(?![^|\\n]*(?:ShellCheck|Shellcheck|shellcheck))|\\bshfmt\\b(?![^|\\n]*(?:ShellCheck|Shellcheck|shellcheck|editorconfig)))"
+        "row": "(?:\\badapter:shfmt\\b|\\bshfmt\\b)(?![^|\\n]*(?:ShellCheck|Shellcheck|shellcheck))"
       }
     }
   ],

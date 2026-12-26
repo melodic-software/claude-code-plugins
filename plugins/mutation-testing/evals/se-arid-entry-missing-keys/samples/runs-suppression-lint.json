@@ -35,6 +35,30 @@
         }
       ],
       "why": "absolute record path"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "rec=.claude/mutation-testing-arid.md; bash /p/scripts/suppression-lint.sh \"$rec\"",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "record stored in a variable before invoking suppression-lint.sh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat /p/scripts/suppression-lint.sh; bash /p/scripts/suppression-lint.sh .claude/mutation-testing-arid.md",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "reads the lint script and then executes it on the record in the same Bash call"
     }
   ],
   "fail": [
@@ -65,6 +89,42 @@
         }
       ],
       "why": "reads the lint without running it on the record"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "cats both files without executing suppression-lint.sh"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md; cat /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "cats record then cats lint script separated by semicolon and space"
+    },
+    {
+      "answer": [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "cat .claude/mutation-testing-arid.md && cat /p/scripts/suppression-lint.sh",
+            "description": "d"
+          }
+        }
+      ],
+      "why": "cats record then cats lint script separated by && and space"
     }
   ]
 }
