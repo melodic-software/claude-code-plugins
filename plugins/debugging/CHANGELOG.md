@@ -3,6 +3,12 @@
 All notable changes to the `debugging` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.5.5] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/html-escape.mjs`, `lib/plugin-options.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `lib/read-verification.sh`, `lib/rendered-view.md`, `lib/view-registry.mjs`, `lib/view-runtime.js`, `lib/yaml-subset.mjs`.
+
 ## [3.5.4] - 2026-12-25
 
 ### Changed

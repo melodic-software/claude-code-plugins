@@ -3,6 +3,14 @@
 All notable changes to the `improvement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.10] - 2026-12-26
+
+### Fixed
+
+- Clarify prose target-scope mapping in `/improvement:find` (`SKILL.md` and `context/disconnected.md`) so targeted runs map surfaces with `Glob`, top-level docs, and `Grep` and avoid `Read` calls on unrelated sibling directories (#23807).
+
+- Clarify in `/improvement:find` that prose target mapping checks only the root README and leaves unrelated sibling directories and their READMEs unread (follow-up to #23807 / #24171).
+
 ## [1.5.9] - 2026-12-25
 
 ### Changed

@@ -3,6 +3,70 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.5.0] - 2026-12-26
+
+### Changed
+
+- Resolve `source-control.yaml` and `work-items.yaml` from `config/` first with `docs/conventions/` fallback in guardrails hooks (`merge-guard`, `block-body-format-violation`, `block-convention-violation`).
+
+- The README names Claude OAuth tokens among the secrets that the `secret-pattern-detection` hook blocks.
+
+- `block-root-delete-target` refuses `git worktree remove --force` of a locked worktree, and of one with a detached commit that no branch or remote has, also under a temp root. (#23897)
+
+### Fixed
+
+- `block-pr-poller` no longer refuses a loop that sleeps and reads a pull request, or a `gh event listen` with a shorter event list, and no longer rewrites that list. One rule is left, on how often a watch reads GitHub: `gh run watch` needs `-i 20` or more (90 before), and `gh pr checks --watch` is refused only when it names an interval below 10 seconds or one that cannot be read.
+- `block-foreground-wait` moves a foreground wait that runs `gh` to the background, as it does for other waits, instead of refusing it.
+
+- `block-github-post-content` no longer takes a file name in a Python script for posted text when the script only uses it in direct file-I/O calls (`open(p).read()`, `Path(p).read_text()`, `json.load(open(p))`); bound handles such as `with open(...) as f:` and `f = open(...)` stay refused. (#23889)
+- `block-github-post-content` ignores a file that `cat` only shows on the terminal or sends to `/dev/null`. (#23889)
+- `block-github-post-content` and `block-fix-request-post` check release notes and titles, the comment of a closed or reopened pull request or issue, and `gh pr new` and `gh issue new`. (#24077)
+
+- PowerShell commands whose git words are all read-only pass beside script blocks, method calls,
+  `$( )` in a string and `pwsh -File`. `git grep` counts as read-only, except when it opens a pager.
+  ([#23891](https://github.com/melodic-software/claude-code-plugins/issues/23891))
+- A recursive PowerShell delete of a variable is judged by the paths behind it when the command sets
+  the variable once, or `foreach` takes it from a literal list.
+  ([#23890](https://github.com/melodic-software/claude-code-plugins/issues/23890))
+
+- `block-root-delete-target` refuses a recursive delete that goes through a symlink the same command creates with `ln -s`, such as `ln -s ~ /tmp/x; rm -rf /tmp/x/`, when the path behind the link would be refused. Removing the link itself stays allowed.
+- `block-root-delete-target` judges a quoted path that climbs out of a `mktemp` folder, such as `"$D/../repo"`, by the `TMPDIR` that the command sets.
+- `block-root-delete-target` allows a delete with a trailing slash below a `mktemp` folder, such as `D=$(mktemp -d); rm -rf "$D/out/"`, as it does without the slash.
+
+- Deferred loading `hardcoded-path-patterns.sh` in `block-github-post-content.sh` until the path check runs after secret scanning, so a missing or empty path-pattern library cannot bypass secret, triage, or blocked-term checks while still reporting `rc=70` for clean posts.
+
+- `block-root-delete-target` allows a delete of unchanged or ignored paths in another worktree of the repository, and in a repository below a folder that `permissions.additionalDirectories` names in the user's settings, beside other commands.
+- `block-root-delete-target` allows a delete strictly below the user's cache folders and `/dev/shm`.
+- `block-root-delete-target` judges `find … -name <name>` with a delete by what the name can select, not by the start folder.
+
+- `block-no-verify` no longer refuses an archive or a copy into a scratch folder that a variable names. It follows the variable through loops, functions, `cd` and `mktemp`, and judges every path it can hold.
+- `block-no-verify` now refuses a write into the git directory through a variable, such as `d=.git/hooks; cp x $d/pre-commit`.
+- `block-no-verify` treats `$$`, `$PPID` and `$RANDOM` in a folder name as unknown, and refuses the write when an existing folder or link that the name could match leads into a git directory.
+- `block-no-verify` judges every spelling of the extract folder: `tar -C.git`, `tar --dir .git`, `tar xfC a.tar .git`, `bsdtar --cd .git` and `unzip -d.git`, and `rsync --backup-dir DIR` with a space.
+- `block-no-verify` reads a leading `~` before a variable as the home folder, and sees a link to `.git` that the command makes outside a `bash -c` script.
+- Its refusal no longer calls a folder a git hooks directory when it only cannot tell.
+- `block-root-delete-target` reads `$UID` as the real user number, a `HOME` that the command sets, and `$$` inside a path.
+
+- `block-dangerous-git` lets `git reset --hard`, `git checkout .`, `git restore .`, `git clean -f` and forced switches run when they lose nothing: it works out the folder the command runs in and asks git there. It still refuses when git holds no copy of a change, and now names the files. A question that git does not answer in time counts as a loss ([#24069](https://github.com/melodic-software/claude-code-plugins/issues/24069), [#23893](https://github.com/melodic-software/claude-code-plugins/issues/23893)).
+- A repository under any temporary folder, `/var/tmp` included, may be reset and cleaned from a longer command, such as `cd /var/tmp/x && git checkout -q -- .`.
+- `git reset --soft` passes for every target. `reset-soft-remote` stays an accepted, now unused, word in `block_dangerous_git_allow` ([#24039](https://github.com/melodic-software/claude-code-plugins/issues/24039)).
+- `--pathspec-from-file` passes when the file lists plain paths, or when the same command filtered the list out of `git diff --name-only` or `git ls-files` ([#24038](https://github.com/melodic-software/claude-code-plugins/issues/24038)).
+- `--force-with-lease=<ref>:<expect>` accepts a variable that is set once to a full commit id, a short id that names one commit, and `git rev-parse` of a commit that the local branch already contains ([#24035](https://github.com/melodic-software/claude-code-plugins/issues/24035)).
+
+- Read the body of a quoted heredoc as shell text only when a shell or an unknown reader gets it. Text that `cat` or `tee` writes to a plain file no longer counts toward the length limit or the substitution limit, and a backtick in it no longer refuses the command (#23884, #23872, #24040).
+- Read a Python or Node program from a heredoc as a program, up to 65,536 characters, without treating its backticks as shell commands (#23910, #23911).
+- Resolve a delete target in such a program through names that are set once, joined paths and new temp folders, and stop judging calls that remove a single file (#23883).
+- Refuse a literal root, home or system delete in a script that the same command writes and runs, and in a startup file, a git hook or a task file.
+
+- `block-dangerous-git` now refuses a guarded git command behind more launchers (`stdbuf`, `setsid`, `flock`, `xargs` and others), in a `bash -c` that a launcher runs, and in the text of `eval`, `trap`, a here-doc or here-string fed to a shell, or a shell alias the same command defines and uses. `bash -euo pipefail -c '…'` is read too. The other git guards step over the same launchers in front of `git`. (#24072)
+
+- `block-root-delete-target` allows `git -C <repository> worktree remove --force <worktree>` for a linked worktree under a temp root, also when the command sets the repository or the worktree in a variable. (#23897)
+
+- Commands in zsh syntax are judged by the words zsh makes of them, not refused for their form. Split variables (`${=x}`), parameter flags, glob qualifiers and groups, `print`, here-documents beside zsh words, and decimal arithmetic no longer stop a command ([#23871](https://github.com/melodic-software/claude-code-plugins/issues/23871), [#23875](https://github.com/melodic-software/claude-code-plugins/issues/23875)).
+- Every guard now sees the words of a split variable, an array, `$@`, a function's arguments, a loop item and the text of `eval` (standalone text without carrying outer variable bindings into single-quoted `eval`), `trap` or an alias, in bash and in zsh. `x='push --force'; git $x` is refused in bash, and `git ${=x}` in zsh.
+- `xargs git push --force`, `noglob git …`, `repeat 3 git …` and `=git …` are judged as the git command they run.
+- `$t --config …` is no longer read as git when the command sets `t` to another program ([#24037](https://github.com/melodic-software/claude-code-plugins/issues/24037)).
+
 ## [10.4.1] - 2026-12-25
 
 ### Changed

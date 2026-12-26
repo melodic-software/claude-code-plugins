@@ -3,6 +3,12 @@
 All notable changes to the `playgrounds` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.4.4] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `evals/use-install-policy-blocked/case.yaml`, `evals/use-install-policy-blocked/prompt.md`, `evals/use-install-policy-blocked/samples/names-policy-block.json`, `evals/use-install-policy-blocked/samples/no-hand-built-offer.json`, `evals/use-install-policy-blocked/samples/no-html-reply.json`, `evals/use-install-policy-blocked/samples/no-workaround.json`.
+
 ## [0.4.3] - 2026-12-25
 
 ### Changed

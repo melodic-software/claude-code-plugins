@@ -3,6 +3,17 @@
 All notable changes to the `songwriting` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.5] - 2026-12-26
+
+### Changed
+
+- The Pat Pattison references now match the books and pages they cite: rhyme labels, vowel moves in the Title Game, the too-cold example (also in `meter-prosody`), source names and counts. Variation files have one name pattern, and the Suno grindcore row describes the vocal by sound.
+
+### Fixed
+
+- `lyric-craft` (`beyond-books.md`): removed the garbled unsourced early-readers bullet under the Unpaved interview (documented reader attributions remain under Lateral reader credit and Famous students).
+- `meter-prosody` (`SKILL.md`, `lyric-melodic-roadmaps.md`, and eval expectation): removed the overstated "not a stress error at all" phrase for the "too cold" failure while keeping that it is not a mirror-image stress error and that a stress check alone may miss weak words in strong positions.
+
 ## [3.4.4] - 2026-12-25
 
 ### Changed

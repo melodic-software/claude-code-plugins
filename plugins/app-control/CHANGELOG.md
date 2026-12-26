@@ -3,6 +3,12 @@
 All notable changes to the `app-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.35.5] - 2026-12-26
+
+### Fixed
+
+- Clarify `/app-control:map check` to omit outside-the-rules notes about other files or features.
+
 ## [0.35.4] - 2026-12-25
 
 ### Changed

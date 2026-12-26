@@ -3,6 +3,14 @@
 All notable changes to the `code-metrics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.3] - 2026-12-26
+
+### Fixed
+
+- Quote YAML-special branch names and use backslash-parity pipe escaping in `audit-suppressions`'s `suppression_findings.py` so its `review-findings` output matches `lib/review-findings-emit.awk`.
+
+- Clarify `/code-metrics:principles` coverage guidance to decline recommending a target percentage.
+
 ## [4.0.2] - 2026-12-25
 
 ### Changed

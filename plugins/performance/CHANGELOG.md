@@ -3,6 +3,12 @@
 All notable changes to the `performance` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.19.3] - 2026-12-26
+
+### Changed
+
+- Thirteen rows of the `/performance:go-faster` catalog now point at addresses that its docs fetcher can read, four rows whose sources could not be read or were self-declared unsourced were removed, and the harness rules name the check that catches a patch that changed nothing.
+
 ## [0.19.2] - 2026-12-25
 
 ### Fixed

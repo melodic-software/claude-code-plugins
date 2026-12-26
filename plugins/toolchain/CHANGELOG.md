@@ -3,6 +3,16 @@
 All notable changes to the `toolchain` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.1.2] - 2026-12-26
+
+### Changed
+
+- `check --propose-records`: the pull request command passes `--hold` without a value, as `/source-control:pull-request` defines it.
+
+### Fixed
+
+- Forbid enabling auto-merge on a pull request proposed by `/toolchain:ratchet`.
+
 ## [4.1.1] - 2026-12-25
 
 ### Fixed

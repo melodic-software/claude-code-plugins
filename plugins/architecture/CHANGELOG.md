@@ -3,6 +3,12 @@
 All notable changes to the `architecture` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.0.8] - 2026-12-26
+
+### Changed
+
+- Sync pinned `mermaid` CDN asset and SRI hash to 13.0.0.
+
 ## [8.0.7] - 2026-12-25
 
 ### Changed

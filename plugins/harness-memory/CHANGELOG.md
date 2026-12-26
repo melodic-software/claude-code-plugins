@@ -3,6 +3,16 @@
 All notable changes to the `harness-memory` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.6] - 2026-12-26
+
+### Changed
+
+- Share `lib/candidate-handoff.sh` for `candidate-handoff/v1` clock, RFC 8259 control-byte JSON escaping, repository identity, and envelope printing.
+
+### Fixed
+
+- Warned in `stateless` `official-guidance.md` and `context/purge.md` that slug collisions (`my_app` vs `my-app`) share one default auto-memory store.
+
 ## [2.9.5] - 2026-12-25
 
 ### Changed

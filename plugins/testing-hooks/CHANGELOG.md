@@ -3,6 +3,12 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.16] - 2026-12-26
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/exec-bash.mjs`, `lib/prerequisites-manifest.mjs`, `lib/prerequisites.mjs`, `plugins/testing/skills/audit/scripts/cant-fail-config-layers.sh`, `plugins/testing/skills/audit/scripts/cant-fail-scan.sh`.
+
 ## [0.1.15] - 2026-12-25
 
 ### Changed
