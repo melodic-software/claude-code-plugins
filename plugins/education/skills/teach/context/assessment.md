@@ -28,7 +28,7 @@ length and formatting weight, so the presentation never points at the answer (de
 
 | What happened | Where it goes |
 |---|---|
-| A term was defined | `GLOSSARY.md` ([glossary.md](glossary.md)); a record does not repeat the definition |
+| A term was defined | `GLOSSARY.md` ([terms.md](terms.md)); a record does not repeat the definition |
 | A running account of the session | Not kept; a record exists to change a later teaching choice |
 | A concept was taught, with no sign yet that it landed | Nowhere yet; record it once the learner shows it |
 

@@ -27,6 +27,8 @@ exempt_basenames:
   - "STYLE.md"
   - "TODO.md"
   - "PLAN.md"
+  - "GLOSSARY.md"
+  - "GLOSSARY-MAP.md"
 exempt_paths: []
 exempt_extensions:
   - "py"
