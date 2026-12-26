@@ -5,6 +5,8 @@ shopt -s inherit_errexit
 actions="${API_BUDGET_SCRIPT:?API_BUDGET_SCRIPT is required: run setup-api-budget first}"
 actions="${actions%/*}/.."
 analysis="$actions/check-static-analysis"
+ACTIONLINT_WINDOWS_VERSION="1.17.1"
+ACTIONLINT_WINDOWS_AMD64_SHA256="7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8"
 
 read_pin() {
   local tool=$1 file=$2 expression=$3 version
@@ -32,12 +34,16 @@ install_wheel() {
 }
 
 install_windows_release() {
-  local tool=$1 version=$2 release=$3 asset=$4 checksums=$5 bin work
+  local tool=$1 version=$2 release=$3 asset=$4 checksum_spec=$5 bin work
   bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/$tool-bin"
   work="$(mktemp -d "$RUNNER_TEMP/$tool.XXXXXXXX")"
   curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$work/$asset" "$release/$asset"
-  curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$work/$checksums" "$release/$checksums"
-  (cd "$work" && tr -d '\r' <"$checksums" | grep -E "[ *]$asset\$" | sha256sum -c -)
+  if [[ "$checksum_spec" == sha256:* ]]; then
+    printf '%s  %s\n' "${checksum_spec#sha256:}" "$asset" | (cd "$work" && sha256sum -c -)
+  else
+    curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$work/$checksum_spec" "$release/$checksum_spec"
+    (cd "$work" && tr -d '\r' <"$checksum_spec" | grep -E "[ *]$asset\$" | sha256sum -c -)
+  fi
   mkdir -p "$bin"
   if [[ "$asset" == *.zip ]]; then
     (cd "$work" && python -I -m zipfile -e "$asset" unpacked)
@@ -88,8 +94,12 @@ for tool in "$@"; do
     actionlint)
       require_windows actionlint
       version="$(read_action_pin actionlint)"
+      if [[ "$version" != "$ACTIONLINT_WINDOWS_VERSION" ]]; then
+        echo "::error::install-hook-linters.sh: actionlint pin is $version, but Windows SHA-256 is pinned for $ACTIONLINT_WINDOWS_VERSION. Fix: update ACTIONLINT_WINDOWS_VERSION and ACTIONLINT_WINDOWS_AMD64_SHA256 together." >&2
+        exit 1
+      fi
       install_windows_release actionlint "$version" "https://github.com/kjanat/actionlint/releases/download/v$version" \
-        "actionlint_${version}_windows_amd64.zip" "actionlint_${version}_checksums.txt"
+        "actionlint_${version}_windows_amd64.zip" "sha256:$ACTIONLINT_WINDOWS_AMD64_SHA256"
       ;;
     *)
       echo "::error::install-hook-linters.sh: unknown linter $tool" >&2

@@ -14,7 +14,7 @@ trap 'rm -rf "$TMP"' EXIT
 
 actions="$TMP/ci workflows/.github/actions"
 mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/check-static-analysis/tools"
-for pin in 'zizmor 1.2.3' 'actionlint 5.6.7'; do
+for pin in 'zizmor 1.2.3' 'actionlint 1.17.1'; do
   mkdir -p "$actions/${pin% *}"
   cat >"$actions/${pin% *}/action.yml" <<EOF_ACTION
 inputs:
@@ -70,6 +70,16 @@ case "$url" in
   *) write_tool "$out" 4.5.6 ;;
 esac
 EOF_CURL
+cat >"$TMP/bin/sha256sum" <<'EOF_SHA'
+#!/usr/bin/env bash
+if [[ -n "${STUB_SHA256:-}" ]]; then
+  read -r line
+  want="${line%% *}"
+  [[ "$want" == "$STUB_SHA256" ]] || { echo "checksum mismatch" >&2; exit 1; }
+  exit 0
+fi
+exec /usr/bin/sha256sum "$@"
+EOF_SHA
 for tool in 'zizmor 1.2.3' 'yamllint 2.3.4' 'ast-grep 3.4.5'; do
   printf '%s\n' '#!/usr/bin/env bash' "echo '$tool'" >"$TMP/bin/${tool% *}"
 done
@@ -104,14 +114,33 @@ else
   bad "Windows installs zizmor and the hadolint release binary" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
 fi
 
-install_linters Windows actionlint
-if [[ "$rc" -eq 0 && "$calls" == *"/v5.6.7/actionlint_5.6.7_windows_amd64.zip"* ]] &&
+ACTIONLINT_PIN_SHA256="7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8"
+STUB_SHA256="$ACTIONLINT_PIN_SHA256" install_linters Windows actionlint
+if [[ "$rc" -eq 0 && "$calls" == *"/v1.17.1/actionlint_1.17.1_windows_amd64.zip"* && "$calls" != *"checksums"* ]] &&
   [[ -x "$TMP/rt/actionlint-bin/actionlint.exe" ]] &&
   grep -q 'actionlint-bin$' "$TMP/path"; then
-  ok "Windows installs actionlint from its release archive at the pinned version"
+  ok "Windows installs actionlint verified against its pinned SHA-256 without downloading release checksums"
 else
-  bad "Windows installs actionlint" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+  bad "Windows installs actionlint with pinned SHA-256" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
 fi
+
+rm -r "$TMP/rt/actionlint-bin"
+install_linters Windows actionlint
+if [[ "$rc" -ne 0 && ! -s "$TMP/path" ]]; then
+  ok "an actionlint archive that does not match the pinned SHA-256 is refused"
+else
+  bad "an actionlint SHA-256 mismatch should fail" "rc=$rc out=$out"
+fi
+
+cp "$actions/actionlint/action.yml" "$TMP/actionlint.yml.bak"
+sed 's/default: 1\.17\.1/default: 9.9.9/' "$TMP/actionlint.yml.bak" >"$actions/actionlint/action.yml"
+install_linters Windows actionlint
+if [[ "$rc" -ne 0 && "$out" == *"9.9.9"*"1.17.1"* && -z "$calls" ]]; then
+  ok "an actionlint version bump without updating the pinned Windows SHA-256 fails closed before download"
+else
+  bad "an unpinned actionlint version should fail closed" "rc=$rc out=$out calls=$calls"
+fi
+mv "$TMP/actionlint.yml.bak" "$actions/actionlint/action.yml"
 
 install_linters Linux actionlint
 if [[ "$rc" -eq 2 && "$out" == *"Windows only"*"Fix: "*"Not a fix: "* && -z "$calls" ]]; then

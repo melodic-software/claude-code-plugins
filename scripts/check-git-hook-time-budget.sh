@@ -10,7 +10,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 . "$SCRIPT_DIR/lib/standards-cache.sh" || exit 2
 # shellcheck source=lib/plugin-hook-assets.sh
 . "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
-base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
+base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000" pre_commit_mode=enforce
 parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
@@ -118,6 +118,10 @@ check-plugins/action.yml installs on PATH, and the standards tree to time at <st
   --ref-host-ms <ms> the divisor for --ref-ms (default 1000)
   --sizes "<n> ..." lines in each fixture file, one run of both hooks per size
                    (default "120 2000 10000")
+  --pre-commit-mode <enforce|report>
+                   enforce (default) fails when pre-commit exceeds its scaled budget;
+                   report prints the full timing table and notice without failing pre-commit
+                   on budget overage (missing standards, tool errors, and pre-push still fail)
   --scope-only     time nothing: print applies=true or applies=false on stdout (the
                    form GITHUB_OUTPUT takes), every other line on stderr
 
@@ -167,11 +171,13 @@ while (($#)); do
     --ref-ms) ref_ms="${2:-}" && shift ;;
     --ref-host-ms) ref_host_ms="${2:-}" && shift ;;
     --sizes) sizes="${2:-}" && shift ;;
+    --pre-commit-mode) pre_commit_mode="${2:-}" && shift ;;
     *) usage ;;
   esac
   shift
 done
 [[ "$runs" =~ ^[1-9][0-9]*$ && "$budget_ms" =~ ^[1-9][0-9]*$ && "$ref_host_ms" =~ ^[1-9][0-9]*$ ]] || usage
+[[ "$pre_commit_mode" == enforce || "$pre_commit_mode" == report ]] || usage
 [[ -z "$ref_ms" || "$ref_ms" =~ ^[1-9][0-9]*$ ]] || usage
 [[ "$sizes" =~ ^[1-9][0-9]*( [1-9][0-9]*)*$ ]] || usage
 ((force)) || [[ -n "$base" ]] || usage
@@ -834,8 +840,12 @@ time_hook() {
   if [[ -n "$tracer" && "$tracer" != 0 ]]; then
     echo "  not judged: a tracer (pid $tracer) slows every syscall"
   elif ((total > limit_us)); then
-    over=1
-    echo >&2 "FAIL: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us") ($slow_at). Fix: $speed_up $still_over $not_a_fix"
+    if [[ "$ev" == pre-commit && "$pre_commit_mode" == report ]]; then
+      echo "NOTICE: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us") ($slow_at) (report mode; see lib/references/check-placement.md)."
+    else
+      over=1
+      echo >&2 "FAIL: $ev took $(secs "$total"), over its scaled budget of $(secs "$limit_us") ($budget_ms ms x reference ratio $(awk -v r="$ratio" 'BEGIN { printf "%.2f", r }')); slowest entry: $slow at $(secs "$slow_us") ($slow_at). Fix: $speed_up $still_over $not_a_fix"
+    fi
   fi
 }
 

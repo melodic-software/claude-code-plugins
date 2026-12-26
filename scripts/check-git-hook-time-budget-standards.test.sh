@@ -212,4 +212,29 @@ else
   fail "a missing tool should only be reported locally (rc=$rc): $out"
 fi
 
+printf '%s\n' '#!/bin/sh' 'sleep 0.25' >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 150 --ref-ms 1000 --pre-commit-mode report 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ "$out" == *"NOTICE: pre-commit took "*"report mode"* ]]; then
+  ok "--pre-commit-mode report prints a notice instead of failing when pre-commit is over budget"
+else
+  fail "--pre-commit-mode report should exit 0 with notice on over-budget pre-commit (rc=$rc): $out"
+fi
+
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 1 --ref-ms 1000 --pre-commit-mode report 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: pre-push took "* ]]; then
+  ok "--pre-commit-mode report still enforces pre-push budget"
+else
+  fail "--pre-commit-mode report should still fail when pre-push is over budget (rc=$rc): $out"
+fi
+
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 1 --ref-ms 1000 --pre-commit-mode bogus 2>&1)"
+rc=$?
+if ((rc == 2)); then
+  ok "invalid --pre-commit-mode value exits 2"
+else
+  fail "invalid --pre-commit-mode should exit 2 (rc=$rc): $out"
+fi
+
 test_harness::report

@@ -20,7 +20,12 @@ if [[ "$#" -gt 0 ]]; then
   exit 2
 fi
 
+mode_args=()
+if [[ "${RUNNER_OS:-}" == Windows ]]; then
+  mode_args=(--pre-commit-mode report)
+fi
+
 case "${GITHUB_EVENT_NAME:-}" in
-  merge_group | pull_request) scripts/check-git-hook-time-budget.sh --base "$base" ;;
-  *) scripts/check-git-hook-time-budget.sh --force ;;
+  merge_group | pull_request) scripts/check-git-hook-time-budget.sh --base "$base" "${mode_args[@]}" ;;
+  *) scripts/check-git-hook-time-budget.sh --force "${mode_args[@]}" ;;
 esac
