@@ -117,6 +117,25 @@ END {
       continue
     }
 
+    is_mcp = (tool ~ /^mcp__/)
+    if (is_mcp && spec_status == "ok") {
+      mcp_rest = substr(tool, 6)
+      mcp_sep = index(mcp_rest, "__")
+      mcp_tool = (mcp_sep > 1) ? substr(mcp_rest, mcp_sep + 2) : ""
+      if (kind == "allow") {
+        finding("error", "C6-mcpParam", scope, text " — Claude Code skips an MCP allow rule with parentheses when loading settings (v2.1.352+); MCP parameter rules apply to deny and ask rules only")
+        continue
+      }
+      if (mcp_sep <= 1) {
+        finding("error", "C6-mcpParam", scope, text " — Claude Code skips an MCP parameter rule for a whole server or missing server name (v2.1.352+); name one tool in mcp__<server>__<tool>(param:value) form")
+        continue
+      }
+      if (mcp_tool == "" || index(mcp_rest, "*") > 0) {
+        finding("error", "C6-mcpParam", scope, text " — Claude Code skips an MCP parameter rule for a tool or server wildcard pattern (v2.1.352+); name one exact tool in mcp__<server>__<tool>(param:value) form")
+        continue
+      }
+    }
+
     if (body == "") continue
 
     pfx = prefix_of(body)
@@ -134,7 +153,6 @@ END {
     before = (cs > 1) ? substr(body, cs - 1, 1) : ""
     refspec_colon = (before ~ /[ \t]/ || (before == "*" && substr(body, cs + 2, 1) == "*"))
     mid_colon_star = (cs > 0 && cs + 1 < length(body) && !refspec_colon && !(substr(body, 1, 1) == "*" && body !~ /[ \t]/))
-    is_mcp = (tool ~ /^mcp__/)
     is_param_shape = (pfx ~ /^[A-Za-z_][A-Za-z0-9_]*$/) && (value_of(body) !~ /[ \t]/)
     is_param_only = (tool SUBSEP pfx) in param_only
     is_documented = (tool SUBSEP pfx) in documented_param
@@ -182,5 +200,5 @@ END {
   }
   if (n_unread_surfaces > 0)
     print "LINT-NOTE: " n_unread_surfaces + 0 " surface(s) across " n_unread_scopes + 0 " scope(s) could not be read: " unread_list ". Their configuration was never linted, so a finding count of " n_findings + 0 " covers the surfaces that WERE read and is not a clean bill for the plane."
-  print "lint summary findings=" n_findings + 0 " checks_run=12 status=" (n_unread_surfaces > 0 ? "incomplete" : "read")
+  print "lint summary findings=" n_findings + 0 " checks_run=13 status=" (n_unread_surfaces > 0 ? "incomplete" : "read")
 }
