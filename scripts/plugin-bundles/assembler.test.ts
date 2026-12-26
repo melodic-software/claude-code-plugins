@@ -525,14 +525,28 @@ describe("assemblePlugins", () => {
 
       const outTool = path.join(tmpRoot, ".dist/plugins/alpha/hooks/tool");
       const strayLink = path.join(tmpRoot, ".dist/plugins/alpha/hooks/stray-link");
+      const strayNodeModulesLink = path.join(tmpRoot, ".dist/plugins/alpha/node_modules");
+      const strayRootFile = path.join(tmpRoot, ".dist/plugins/stray.txt");
       const orphanTmp = path.join(tmpRoot, ".dist/plugins/alpha/hooks/.tool.tmp.99999.0");
       fsNode.rmSync(outTool);
       fsNode.symlinkSync(path.join(tmpRoot, "plugins/alpha/hooks/tool"), outTool);
       fsNode.symlinkSync(path.join(tmpRoot, "plugins/alpha/hooks/tool"), strayLink);
+      fsNode.symlinkSync(path.join(tmpRoot, "plugins/alpha/hooks"), strayNodeModulesLink);
+      fsNode.writeFileSync(strayRootFile, "stray\n");
       fsNode.writeFileSync(orphanTmp, "orphan\n");
       assemblePlugins(nodeFs);
       assert.equal(fsNode.lstatSync(outTool).isSymbolicLink(), false);
       assert.equal(fsNode.existsSync(strayLink), false, "stray output symlink should be pruned");
+      assert.equal(
+        fsNode.existsSync(strayNodeModulesLink),
+        false,
+        "stale skipped-name symlink should be pruned",
+      );
+      assert.equal(
+        fsNode.existsSync(strayRootFile),
+        false,
+        "stray file directly under .dist/plugins should be pruned",
+      );
       assert.equal(fsNode.existsSync(orphanTmp), false, "orphan temp file should be pruned");
       assert.equal(nodeFs.readTextFile(".dist/plugins/alpha/hooks/tool"), "back-to-file\n");
     } finally {

@@ -182,6 +182,16 @@ export function createNodeFsPort(rootDir: string): FsPort {
     return dirs;
   };
 
+  const listEntries = (relDir: string): readonly string[] => {
+    const absDir = resolveConfinedPath(normalizedRoot, relDir);
+    if (!fs.existsSync(absDir)) {
+      return [];
+    }
+    const names = fs.readdirSync(absDir);
+    names.sort(compareCodePoints);
+    return names;
+  };
+
   return {
     exists(relPath: string): boolean {
       const absPath = resolveLexicalInsideRoot(normalizedRoot, relPath);
@@ -216,6 +226,7 @@ export function createNodeFsPort(rootDir: string): FsPort {
     },
     listFiles,
     listDirs,
+    listEntries,
   };
 }
 

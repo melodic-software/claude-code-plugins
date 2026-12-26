@@ -532,22 +532,48 @@ function collectNestedDirs(fs: FsPort, dirRel: string, collected: string[]): voi
   }
 }
 
+function pruneDirEntries(
+  fs: FsPort,
+  dirRel: string,
+  desiredDestPaths: ReadonlySet<string>,
+  desiredDirs: ReadonlySet<string>,
+): void {
+  const entries = fs.listEntries?.(dirRel) ?? [];
+  for (const entry of entries) {
+    const childRel = `${dirRel}/${entry}`;
+    const stat = fs.lstat(childRel);
+    if (stat?.isDirectory && !stat.isSymbolicLink) {
+      if (desiredDirs.has(childRel)) {
+        pruneDirEntries(fs, childRel, desiredDestPaths, desiredDirs);
+      } else {
+        fs.removeDir(childRel);
+      }
+    } else if (!desiredDestPaths.has(childRel)) {
+      fs.removeDir(childRel);
+    }
+  }
+}
+
 function pruneStaleOutput(
   fs: FsPort,
   outPath: string,
   desiredDestPaths: ReadonlySet<string>,
 ): void {
-  for (const existingRel of fs.listFiles(outPath)) {
-    if (!desiredDestPaths.has(existingRel)) {
-      fs.removeDir(existingRel);
-    }
-  }
   const desiredDirs = new Set<string>([outPath]);
   for (const destRel of desiredDestPaths) {
     let dir = path.posix.dirname(destRel);
     while (dir.length > outPath.length && dir.startsWith(`${outPath}/`)) {
       desiredDirs.add(dir);
       dir = path.posix.dirname(dir);
+    }
+  }
+  if (fs.listEntries) {
+    pruneDirEntries(fs, outPath, desiredDestPaths, desiredDirs);
+    return;
+  }
+  for (const existingRel of fs.listFiles(outPath)) {
+    if (!desiredDestPaths.has(existingRel)) {
+      fs.removeDir(existingRel);
     }
   }
   const existingDirs: string[] = [];
@@ -612,9 +638,10 @@ export function assemblePlugins(
 
   if (isFullAssembly) {
     const targetSet = new Set(targetPlugins);
-    for (const existingPlugin of fs.listDirs(outPluginsDir)) {
-      if (!targetSet.has(existingPlugin)) {
-        fs.removeDir(`${outPluginsDir}/${existingPlugin}`);
+    const existingTop = fs.listEntries ? fs.listEntries(outPluginsDir) : fs.listDirs(outPluginsDir);
+    for (const existingEntry of existingTop) {
+      if (!targetSet.has(existingEntry)) {
+        fs.removeDir(`${outPluginsDir}/${existingEntry}`);
       }
     }
   }

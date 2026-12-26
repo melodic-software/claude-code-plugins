@@ -16,6 +16,7 @@ export interface FsPort {
   removeDir(relPath: string): void;
   listFiles(relDir: string): readonly string[];
   listDirs(relDir: string): readonly string[];
+  listEntries?(relDir: string): readonly string[];
 }
 
 export interface GitTreeEntry {
