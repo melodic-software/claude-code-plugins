@@ -8,6 +8,7 @@ import tempfile
 from pathlib import Path
 from types import ModuleType
 
+import babysit_merge_policy_history as _history
 from babysit_postmerge_constants import (
     _BASH_ADVISORY,
     _BASH_FAIL,
@@ -34,15 +35,14 @@ def _pm() -> ModuleType:
 
 
 def _full_history_clones() -> list[Path]:
-    policy = _pm().policy
     roots: list[Path] = []
-    for checkout in policy._history_checkouts():
-        top = policy._git(checkout, "rev-parse", "--show-toplevel")
+    for checkout in _history._history_checkouts():
+        top = _history._git(checkout, "rev-parse", "--show-toplevel")
         if not top or not top.strip():
             continue
         root = Path(top.strip())
         if root not in roots and (
-            policy._git(root, "rev-parse", "--is-shallow-repository") == "false\n"
+            _history._git(root, "rev-parse", "--is-shallow-repository") == "false\n"
         ):
             roots.append(root)
     return roots
@@ -102,12 +102,11 @@ def suite_failures(log: str, kind: str) -> frozenset[str] | None:
 
 
 def _clone_with_commits(base_sha: str, head_sha: str) -> Path | None:
-    policy = _pm().policy
     return next(
         (
             r
-            for r in policy._clones_holding(head_sha)
-            if policy._git(r, "cat-file", "-e", f"{base_sha}^{{commit}}") is not None
+            for r in _history._clones_holding(head_sha)
+            if _history._git(r, "cat-file", "-e", f"{base_sha}^{{commit}}") is not None
         ),
         None,
     )
@@ -158,8 +157,7 @@ def affected_suites(base_sha: str, head_sha: str) -> frozenset[str] | None:
     root = _clone_with_commits(base_sha, head_sha)
     if root is None:
         return None
-    policy = _pm().policy
-    diff = policy._git(
+    diff = _history._git(
         root, "diff", "--name-only", "-z", "--no-renames", base_sha, head_sha
     )
     changed = [path for path in (diff or "").split("\0") if path]
@@ -168,14 +166,14 @@ def affected_suites(base_sha: str, head_sha: str) -> frozenset[str] | None:
     with tempfile.TemporaryDirectory(prefix="postmerge-affected-") as tmp:
         tree = Path(tmp) / "tree"
         if (
-            policy._git(root, "worktree", "add", "--detach", str(tree), base_sha)
+            _history._git(root, "worktree", "add", "--detach", str(tree), base_sha)
             is None
         ):
             return None
         try:
             return _run_plan_in_worktree(tree, changed)
         finally:
-            policy._git(root, "worktree", "remove", "--force", str(tree))
+            _history._git(root, "worktree", "remove", "--force", str(tree))
 
 
 __all__ = [

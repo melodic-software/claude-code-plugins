@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash
+# test-scope: .github/scripts/post-merge-demotion-alert/newer-green.bash plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_green_main.py
 # test-scope: .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/close-cleared-records.sh
 # test-scope: .github/workflows/file-demotion-issues.yml .github/automation-lanes.json .github/capabilities/package.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs .github/scripts/post-merge-demotion-alert/retry-undelivered.sh
 # test-scope: .github/scripts/post-merge-demotion-alert/failing-checks.mjs .github/scripts/maintenance-reconcile-lost-runs/infra-failure.mjs .github/scripts/post-merge-demotion-alert/handoff.bash
@@ -209,7 +209,7 @@ case "$endpoint" in
     [[ "${STUB_FAIL_COMMIT_READ:-}" != 1 ]] || exit 1
     fixture="$STUB_DIR/commit.json"
     ;;
-  */contents/*/babysit_merge_policy.py\?ref=main) exec cat "$STUB_DIR/policy.py" ;;
+  */contents/*/babysit_merge_policy_green_main.py\?ref=main) exec cat "$STUB_DIR/policy.py" ;;
   */contents/*) exec cat "$STUB_DIR/pipeline.yaml" ;;
   graphql)
     printf '%s\n' "${fields[@]}" >"$STUB_DIR/graphql.$n"
@@ -2783,7 +2783,7 @@ clock_stub="$TMP_ROOT/closebin/$(basename "$(command -v date)")"
 printf '#!/usr/bin/env bash\nif [[ "$*" == "-u +%%s" ]]; then echo 1793577600; else exec %q "$@"; fi\n' \
   "$(command -v date)" >"$clock_stub"
 chmod +x "$clock_stub"
-POLICY_PY="$ROOT/plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py"
+POLICY_PY="$ROOT/plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_green_main.py"
 run_close() {
   rm -rf "$TMP_ROOT/stub"
   mkdir -p "$TMP_ROOT/stub" "$TMP_ROOT/work"
@@ -2982,7 +2982,7 @@ fi
 for policy in '' 'GREEN_SPAN = timedelta(hours=7)'; do
   printf '%s\n' "$policy" >"$TMP_ROOT/policy.py"
   POLICY_FILE="$TMP_ROOT/policy.py" PIPELINE="$PIPE" run_close "$SCHEDULE_REC"
-  if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"could not be read from babysit_merge_policy.py: no record closed"* ]] &&
+  if [[ "$RC" -eq 0 && -z "$(closed)" && "$OUT" == *"could not be read from babysit_merge_policy_green_main.py: no record closed"* ]] &&
     ! grep -q 'status=success' <<<"$LOG"; then
     ok "close-cleared closes nothing when main's GREEN_SPAN and GREEN_SPANS do not read (policy '${policy:-empty}')"
   else

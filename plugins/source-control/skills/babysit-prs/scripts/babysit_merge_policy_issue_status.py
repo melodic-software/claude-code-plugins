@@ -45,7 +45,7 @@ class TrustReads:
 
 def _not_in_person(event: dict[str, Any], human: Callable[[Any], bool]) -> bool:
     return (
-        not human(_gh._rest_actor(event.get("actor")))
+        not human(_gh.rest_actor(event.get("actor")))
         or event.get("performed_via_github_app") is not None
     )
 
@@ -56,8 +56,8 @@ def _label_provenance(
     events = reads.labeled(number, label)
     if not events:
         return "no-labeled-event"
-    latest = max(events, key=lambda e: _gh._time(e.get("created_at")))
-    actor = _gh._rest_actor(latest.get("actor"))
+    latest = max(events, key=lambda e: _gh.parse_time(e.get("created_at")))
+    actor = _gh.rest_actor(latest.get("actor"))
     labeler = (
         (None if latest.get("performed_via_github_app") is None else "labeler-via-app")
         if reads.human(actor)
@@ -68,7 +68,9 @@ def _label_provenance(
         or _config._vouch_bot_hold(reads.owner, reads.name, number, labeler)
     ):
         return labeler
-    if edited_at and _gh._time(edited_at) > _gh._time(latest.get("created_at")):
+    if edited_at and _gh.parse_time(edited_at) > _gh.parse_time(
+        latest.get("created_at")
+    ):
         return "body-edited-after-label"
     return None
 
@@ -77,7 +79,7 @@ def _timeline(
     owner: str, name: str, number: int, timelines: dict[int, list[dict[str, Any]]]
 ) -> list[dict[str, Any]]:
     if number not in timelines:
-        timelines[number] = _gh._paginated(
+        timelines[number] = _gh.paginated(
             f"repos/{owner}/{name}/issues/{number}/timeline?per_page=100",
             f"#{number} timeline",
         )
@@ -274,8 +276,8 @@ def issue_status(
 ) -> str | None:
     if config.error:
         raise _types.PolicyReadError(config.error)
-    owner, name = _gh._split_repo(repo)
-    data = _gh._graphql(
+    owner, name = _gh.split_repo(repo)
+    data = _gh.gh_query(
         ISSUE_STATUS_QUERY, f"#{number} Work status", o=owner, r=name, n=number
     )
     issue = json_object(data.get("repository")).get("issue")
@@ -383,8 +385,8 @@ class _IssueStatusSetSinceRequest:
 
 def issue_status_set_since(*args: Any, **kwargs: Any) -> bool:
     req = _IssueStatusSetSinceRequest(*args, **kwargs)
-    owner, name = _gh._split_repo(req.repo)
-    data = _gh._graphql(
+    owner, name = _gh.split_repo(req.repo)
+    data = _gh.gh_query(
         ISSUE_STATUS_QUERY,
         f"#{req.number} Work status",
         o=owner,
@@ -406,9 +408,9 @@ def issue_status_set_since(*args: Any, **kwargs: Any) -> bool:
             in ("IssueFieldAddedEvent", "IssueFieldChangedEvent")
             and _on_field(event, "issueField", req.config)
             and _event_state(event) == req.state
-            and _gh._login_key(json_object(event.get("actor")).get("login"))
-            == _gh._login_key(req.login)
-            and _gh._time(event.get("createdAt")) >= req.since
+            and _gh.login_key(json_object(event.get("actor")).get("login"))
+            == _gh.login_key(req.login)
+            and _gh.parse_time(event.get("createdAt")) >= req.since
         ):
             return True
     if len(events) >= FIELD_EVENT_WINDOW:

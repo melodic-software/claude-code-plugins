@@ -52,8 +52,8 @@ def _parse_trusted_listing(text: str, ref: str) -> tuple[tuple[int, Any, Any], .
 
 def trusted_human_policy(repo: str, ref: str | None = None) -> frozenset[int] | None:
     try:
-        owner, name = _gh._split_repo(repo)
-        resolved_ref = ref or _carry.base_tip(owner, name, _gh._default_branch(repo))
+        owner, name = _gh.split_repo(repo)
+        resolved_ref = ref or _carry.base_tip(owner, name, _gh.default_branch(repo))
     except _types.PolicyReadError:
         return frozenset()
     key = (repo, resolved_ref)
@@ -97,9 +97,7 @@ def trusted_actors(
         except _types.PolicyReadError:
             actors = ()
         humans = tuple(i for i, _, kind in actors if kind == "human")
-        kept = tuple(
-            i for i, login, _ in actors if _gh._login_key(login) not in exclude
-        )
+        kept = tuple(i for i, login, _ in actors if _gh.login_key(login) not in exclude)
         _TRUSTED_IDS[key] = (kept, humans)
     return _TRUSTED_IDS[key]
 
@@ -151,7 +149,7 @@ def _standards_keys(text: str | None) -> tuple[str | None, str]:
 
 def _standards_repo(repo: str) -> str:
     try:
-        _gh._split_repo(repo)
+        _gh.split_repo(repo)
     except _types.PolicyReadError as exc:
         raise _types.PolicyReadError(
             repo_config.fix_text(
@@ -190,7 +188,7 @@ def reads_standards(
 def standards_sha(repo: str) -> str:
     if repo not in _STANDARDS_SHA:
         try:
-            _STANDARDS_SHA[repo] = _carry.base_tip(*_gh._split_repo(repo), "main")
+            _STANDARDS_SHA[repo] = _carry.base_tip(*_gh.split_repo(repo), "main")
         except _types.PolicyReadError as exc:
             raise _types.PolicyReadError(f"{repo}: {exc}") from exc
     return _STANDARDS_SHA[repo]
@@ -199,7 +197,7 @@ def standards_sha(repo: str) -> str:
 def standards_file(repo: str, path: str) -> str | None:
     key = (repo, path)
     if key not in _STANDARDS_TEXT:
-        owner, name = _gh._split_repo(repo)
+        owner, name = _gh.split_repo(repo)
         sha = standards_sha(repo)
         text = _history.checkout_file_at(path, sha, _history.STANDARDS_CHECKOUT_ENV)
         _STANDARDS_TEXT[key] = (
@@ -209,9 +207,9 @@ def standards_file(repo: str, path: str) -> str | None:
 
 
 def standards_list_changed_at(repo: str) -> str | None:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     sha = standards_sha(repo)
-    status, payload = _gh._get(
+    status, payload = _gh.get(
         f"repos/{owner}/{name}/commits?path={_types.STANDARDS_TRUSTED_ACTORS}&sha={sha}&per_page=1"
     )
     if status != 200 or not isinstance(payload, list):
@@ -248,7 +246,7 @@ def synced_file(req: _SyncedFileRequest) -> str | None:
 
 
 def trusted_listing(repo: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     text = synced_file(
         _SyncedFileRequest(
             owner,
@@ -259,6 +257,9 @@ def trusted_listing(repo: str, ref: str) -> tuple[tuple[int, Any, Any], ...]:
         )
     )
     return _parse_trusted_listing(text or "{}", ref)
+
+
+_gh.register_trusted_humans_loader(lambda repo: trusted_human_policy(repo))
 
 
 __all__ = (

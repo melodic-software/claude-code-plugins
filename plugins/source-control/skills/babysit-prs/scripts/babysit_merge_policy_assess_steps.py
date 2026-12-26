@@ -178,7 +178,7 @@ def _check_identity_and_switch(state: _AssessState) -> UnattendedPolicy | None:
 def _check_default_branch_config(state: _AssessState) -> UnattendedPolicy | None:
     opts = state.opts
     try:
-        default = _gh._default_branch(state.repo, shared=True)
+        default = _gh.default_branch(state.repo, shared=True)
     except _types.PolicyReadError:
         return replace(state.stopped, reason=_types.DEFAULT_BRANCH_UNREADABLE)
     state.default = default
@@ -286,7 +286,7 @@ def _publish_shared(
 def _check_post_merge(state: _AssessState) -> UnattendedPolicy | None:
     reuse, share = _resolve_shared_reuse(state)
     computed_at = datetime.now(UTC)
-    owner, name = _gh._split_repo(state.repo)
+    owner, name = _gh.split_repo(state.repo)
     if share is not None and reuse is None:
         with contextlib.suppress(_types.PolicyReadError):
             state.head = _carry.base_tip(owner, name, state.default)

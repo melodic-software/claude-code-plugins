@@ -30,11 +30,11 @@ from diff_risk import AUTHOR_REVIEW_CLASSES, FLOOR_ROW_CLASSES, MAX_COUNT, Floor
 def _file_at(
     owner: str, name: str, path: str, sha: str, *, probe: bool = True
 ) -> str | None:
-    status, payload = _gh._get(f"repos/{owner}/{name}/contents/{path}?ref={sha}")
+    status, payload = _gh.get(f"repos/{owner}/{name}/contents/{path}?ref={sha}")
     if status == 404 and not probe:
         return None
     if status == 404:
-        root, _ = _gh._get(f"repos/{owner}/{name}/contents?ref={sha}")
+        root, _ = _gh.get(f"repos/{owner}/{name}/contents?ref={sha}")
         if root == 200:
             return None
         raise _types.PolicyReadError(
@@ -863,7 +863,7 @@ def read_config_at(
     base_sha: str,
     file_at: Callable[[str, str], str | None] | None = None,
 ) -> PipelineConfig:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     if not _types.SHA_RE.fullmatch(base_sha or ""):
         raise _types.PolicyReadError(
             f"base SHA is not a 40-hex commit id: {base_sha!r}"

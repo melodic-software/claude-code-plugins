@@ -53,8 +53,8 @@ class _MovedRequest:
 
 
 def _moved(req: _MovedRequest) -> str | None:
-    owner, name = _gh._split_repo(req.repo)
-    _, head = _gh._default_branch_head(req.repo, req.default)
+    owner, name = _gh.split_repo(req.repo)
+    _, head = _config.default_branch_head(req.repo, req.default)
     if head != req.shared.main_sha:
         return "head-moved"
     if _shared.newest_config_commit(req.repo, head) != req.shared.config_sha:
@@ -121,7 +121,7 @@ def _recompute_shared(
 ) -> SharedPostMerge | None:
     self_logins: frozenset[str] = frozenset()
     computed_at = now or datetime.now(UTC)
-    _, head = _gh._default_branch_head(repo, default)
+    _, head = _config.default_branch_head(repo, default)
     config_sha = _shared.newest_config_commit(repo, head)
     demotion = _read_demotion_as(repo, identity, self_logins)
     policy_floor = _history.merged_since_floor(repo, head, demotion, _models.PR_MERGE)
@@ -235,7 +235,7 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
     if shared is None:
         return LaneRoom(unreadable="post-merge answer missing or unreadable")
     try:
-        default = _gh._default_branch(repo, shared=True)
+        default = _gh.default_branch(repo, shared=True)
         config = _config._default_branch_config(repo, default)
     except _types.PolicyReadError as exc:
         return LaneRoom(unreadable=f"config: {exc}")
@@ -275,7 +275,7 @@ def lane_room(repo: str, shared: SharedPostMerge | None, **kwargs: Any) -> LaneR
     )
     if rung.rung == "off":
         return room(refusal=f"rung-off:{rung.limited_by}")
-    flight_cap, _ = _gh._run_max_in_flight(repo, default, config.base_sha, config)
+    flight_cap, _ = _config.run_max_in_flight(repo, default, config.base_sha, config)
     flight = _queue.in_flight(
         repo,
         agent_identity=identity,

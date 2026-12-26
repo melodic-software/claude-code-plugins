@@ -10,9 +10,6 @@ from functools import partial
 from pathlib import Path
 from typing import Any, cast
 
-import babysit_merge_policy_carry as _carry
-import babysit_merge_policy_config_read as _config_read
-import babysit_merge_policy_notices as _notices
 import babysit_merge_policy_types as _types
 import babysit_run_cache as run_cache
 from babysit_gh_pulls import is_owner_repo_pair
@@ -23,7 +20,6 @@ from babysit_gh_transport import (
     gh_api_with_headers,
     gh_capture,
 )
-from babysit_merge_policy_models import PipelineConfig
 from babysit_util import (
     dig,
     is_json_array,
@@ -33,25 +29,25 @@ from babysit_util import (
 )
 
 
-def _split_repo(repo: str) -> tuple[str, str]:
+def split_repo(repo: str) -> tuple[str, str]:
     owner, _, name = repo.partition("/")
     if not is_owner_repo_pair(owner, name):
         raise _types.PolicyReadError(f"not an owner/repo pair: {repo!r}")
     return owner, name
 
 
-def _get(endpoint: str, env: Mapping[str, str] | None = None) -> tuple[int | None, Any]:
-    return _gh_api(["api", endpoint], env)
+def get(endpoint: str, env: Mapping[str, str] | None = None) -> tuple[int | None, Any]:
+    return gh_api(["api", endpoint], env)
 
 
-def _get_pages(
+def get_pages(
     endpoint: str, env: Mapping[str, str] | None = None
 ) -> tuple[int | None, Any]:
     deadline = time.monotonic() + gh_timeout_seconds()
     pages: list[Any] = []
     cursors: set[str] = set()
     path = endpoint
-    while len(cursors) < _notices.ACTIVITY_PAGES:
+    while len(cursors) < _types.ACTIVITY_PAGES:
         left = deadline - time.monotonic()
         if left <= 0:
             return None, None
@@ -81,11 +77,11 @@ def _get_pages(
         cursors.add(after[1])
         path = f"{endpoint}&after={after[1]}"
     raise _types.PolicyReadError(
-        f"the branch's push history runs past {_notices.ACTIVITY_PAGES} pages"
+        f"the branch's push history runs past {_types.ACTIVITY_PAGES} pages"
     )
 
 
-def _gh_api(args: list[str], env: Mapping[str, str] | None) -> tuple[int | None, Any]:
+def gh_api(args: list[str], env: Mapping[str, str] | None) -> tuple[int | None, Any]:
     try:
         proc = gh_capture(args, env_overrides=env)
     except (RuntimeError, ValueError, OSError):
@@ -98,7 +94,7 @@ def _gh_api(args: list[str], env: Mapping[str, str] | None) -> tuple[int | None,
         return None, None
 
 
-def _paginated(
+def paginated(
     endpoint: str,
     label: str,
     items_key: str | None = None,
@@ -123,13 +119,13 @@ def _paginated(
         raise _types.PolicyReadError(f"{label}: {exc}") from exc
 
 
-def _pull_files(owner: str, name: str, number: Any) -> list[dict[str, Any]]:
-    return _paginated(
+def pull_files(owner: str, name: str, number: Any) -> list[dict[str, Any]]:
+    return paginated(
         f"repos/{owner}/{name}/pulls/{number}/files?per_page=100", f"#{number} files"
     )
 
 
-def _both_sides(entries: Iterable[Mapping[str, Any]]) -> set[str]:
+def both_sides(entries: Iterable[Mapping[str, Any]]) -> set[str]:
     return {
         path
         for entry in entries
@@ -162,7 +158,7 @@ def names_nothing(text: Any, field: str) -> bool:
     )
 
 
-def _graphql(
+def gh_query(
     query: str, label: str, missing: str | None = None, **variables: str | int | None
 ) -> dict[str, Any]:
     args = ["api", "graphql", "-f", f"query={query}"]
@@ -192,11 +188,11 @@ def _graphql(
     return payload["data"]
 
 
-def _login_key(login: Any) -> str:
+def login_key(login: Any) -> str:
     return str(login or "").strip().casefold().removesuffix("[bot]")
 
 
-def _time(value: Any) -> datetime:
+def parse_time(value: Any) -> datetime:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError as exc:
@@ -206,18 +202,18 @@ def _time(value: Any) -> datetime:
     return parsed
 
 
-def _stamp(moment: datetime) -> str:
+def stamp(moment: datetime) -> str:
     return moment.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def _has_next_page(info: dict[str, Any], label: str) -> bool:
+def has_next_page(info: dict[str, Any], label: str) -> bool:
     more = info.get("hasNextPage")
     if not isinstance(more, bool):
         raise _types.PolicyReadError(f"{label}: a page without a boolean hasNextPage")
     return more
 
 
-def _rest_actor(actor: Any) -> dict[str, Any] | None:
+def rest_actor(actor: Any) -> dict[str, Any] | None:
     actor = json_object(actor)
     if not actor:
         return None
@@ -225,8 +221,15 @@ def _rest_actor(actor: Any) -> dict[str, Any] | None:
 
 
 Permission = Callable[[str], str | None]
+TrustedHumansLoader = Callable[[str], Collection[int] | None]
 
 _UNSET = object()
+_trusted_humans_loader: TrustedHumansLoader | None = None
+
+
+def register_trusted_humans_loader(loader: TrustedHumansLoader | None) -> None:
+    global _trusted_humans_loader
+    _trusted_humans_loader = loader
 
 
 class _PermissionReader:
@@ -236,7 +239,7 @@ class _PermissionReader:
         trusted_humans: Collection[int] | object | None = _UNSET,
     ) -> None:
         self._repo = repo
-        self._owner, self._name = _split_repo(repo)
+        self._owner, self._name = split_repo(repo)
         self._cache: dict[str, tuple[str | None, datetime]] = {}
         self._user_ids: dict[str, int | None] = {}
         self._org_members: dict[str, bool] = {}
@@ -250,7 +253,7 @@ class _PermissionReader:
                 self._cache[login] = shared
             else:
                 at = run_cache.now()
-                status, payload = _get(
+                status, payload = get(
                     f"repos/{self._owner}/{self._name}/collaborators/{login}/permission"
                 )
                 value = (
@@ -280,7 +283,7 @@ class _PermissionReader:
             if type(cached) is int and cached > 0:
                 self._user_ids[login] = cached
             else:
-                status, payload = _get(f"users/{login}")
+                status, payload = get(f"users/{login}")
                 uid = (
                     payload.get("id")
                     if status == 200 and is_json_object(payload)
@@ -294,14 +297,15 @@ class _PermissionReader:
 
     def trusted_humans(self) -> Collection[int] | None:
         if self._trusted_humans is _UNSET:
-            import babysit_merge_policy_standards as _standards
-
-            self._trusted_humans = _standards.trusted_human_policy(self._repo)
+            loader = _trusted_humans_loader
+            if loader is None:
+                raise _types.PolicyReadError("trusted-humans loader is not registered")
+            self._trusted_humans = loader(self._repo)
         return cast(Collection[int] | None, self._trusted_humans)
 
     def org_member(self, login: str) -> bool:
         if login not in self._org_members:
-            status, payload = _get(f"orgs/{self._owner}/members/{login}")
+            status, payload = get(f"orgs/{self._owner}/members/{login}")
             self._org_members[login] = status == 200 and payload is None
         return self._org_members[login]
 
@@ -364,10 +368,10 @@ def is_human(
     login = actor.get("login")
     if not isinstance(login, str) or not _types.USER_LOGIN_RE.fullmatch(login):
         return False
-    excluded = _types.AUTOMATION_LOGINS | {_login_key(s) for s in self_logins}
+    excluded = _types.AUTOMATION_LOGINS | {login_key(s) for s in self_logins}
     if agent_identity:
-        excluded |= {_login_key(agent_identity)}
-    if _login_key(login) in excluded:
+        excluded |= {login_key(agent_identity)}
+    if login_key(login) in excluded:
         return False
     perm = permission or permission_reader(repo)
     try:
@@ -402,7 +406,7 @@ SHARED_DEFAULT_BRANCHES: set[str] = set()
 DEFAULT_BRANCH_ENV = "BABYSIT_DEFAULT_BRANCH"
 
 
-def _default_branch(repo: str, *, shared: bool = False) -> str:
+def default_branch(repo: str, *, shared: bool = False) -> str:
     cached = (
         run_cache.get(DEFAULT_BRANCH_SECTION, repo, run_cache.MAX_AGE)
         if shared
@@ -419,8 +423,8 @@ def _default_branch(repo: str, *, shared: bool = False) -> str:
         and ".." not in event
     ):
         return event
-    owner, name = _split_repo(repo)
-    status, payload = _get(f"repos/{owner}/{name}")
+    owner, name = split_repo(repo)
+    status, payload = get(f"repos/{owner}/{name}")
     branch = (
         payload.get("default_branch")
         if status == 200 and is_json_object(payload)
@@ -432,72 +436,17 @@ def _default_branch(repo: str, *, shared: bool = False) -> str:
     return branch
 
 
-def _default_branch_head(repo: str, branch: str | None = None) -> tuple[str, str]:
-    owner, name = _split_repo(repo)
-    branch = branch or _default_branch(repo)
-    try:
-        return branch, _carry.base_tip(owner, name, branch)
-    except _types.PolicyReadError:
-        raise _types.PolicyReadError(
-            f"{repo}: the head of {branch} could not be read"
-        ) from None
-
-
-MAX_IN_FLIGHT_SECTION = "max-in-flight"
-
-
-def _run_max_in_flight(
-    repo: str,
-    branch: str,
-    head: str | None,
-    base: PipelineConfig,
-    *,
-    shared: bool = True,
-) -> tuple[int, str]:
-    cached = (
-        run_cache.get(MAX_IN_FLIGHT_SECTION, repo, run_cache.MAX_AGE)
-        if shared
-        else None
-    )
-    if type(cached) is int and cached >= 1:
-        return cached, "default-branch"
-    owner, name = _split_repo(repo)
-    try:
-        if head is None:
-            head = _carry.base_tip(owner, name, branch)
-        config = (
-            base
-            if head == base.base_sha
-            else _config_read.read_config_at(
-                repo,
-                head,
-                lambda path, sha: (
-                    _config_read._file_at(owner, name, path, sha)
-                    if path in _types.CONFIG_PATHS
-                    else None
-                ),
-            )
-        )
-    except _types.PolicyReadError:
-        return base.max_in_flight, "base"
-    if config.error:
-        return base.max_in_flight, "base"
-    if shared:
-        run_cache.put(MAX_IN_FLIGHT_SECTION, repo, config.max_in_flight)
-    return config.max_in_flight, "default-branch"
-
-
 def pull_request(repo: str, number: int) -> dict[str, Any]:
-    owner, name = _split_repo(repo)
-    status, payload = _get(f"repos/{owner}/{name}/pulls/{number}")
+    owner, name = split_repo(repo)
+    status, payload = get(f"repos/{owner}/{name}/pulls/{number}")
     pr = json_object(payload) if status == 200 else {}
-    if not _pull_request_shaped(pr):
+    if not pull_request_shaped(pr):
         raise _types.PolicyReadError(f"#{number} could not be read (status {status})")
     record_pull_request_total(repo, number, pr["head"]["sha"], pr.get("commits"))
     return pr
 
 
-def _pull_request_shaped(pr: dict[str, Any]) -> bool:
+def pull_request_shaped(pr: dict[str, Any]) -> bool:
     base, head = json_object(pr.get("base")), json_object(pr.get("head"))
     return bool(
         _types.SHA_RE.fullmatch(str(base.get("sha")))
@@ -516,7 +465,7 @@ def cached_pull_request(
         pr = json.loads(Path(path).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return None
-    if not is_json_object(pr) or not _pull_request_shaped(pr):
+    if not is_json_object(pr) or not pull_request_shaped(pr):
         return None
     full = dig(pr, "base", "repo", "full_name")
     if (
@@ -534,41 +483,40 @@ def cached_pull_request(
 __all__ = (
     "DEFAULT_BRANCH_ENV",
     "DEFAULT_BRANCH_SECTION",
-    "MAX_IN_FLIGHT_SECTION",
     "SHARED_DEFAULT_BRANCHES",
     "Permission",
-    "_both_sides",
-    "_default_branch",
-    "_default_branch_head",
-    "_get",
-    "_get_pages",
-    "_gh_api",
-    "_graphql",
-    "_has_next_page",
-    "_login_key",
-    "_paginated",
-    "_pull_files",
-    "_pull_request_shaped",
-    "_rest_actor",
-    "_run_max_in_flight",
-    "_split_repo",
-    "_stamp",
-    "_time",
+    "TrustedHumansLoader",
+    "both_sides",
     "cached_pull_request",
+    "default_branch",
     "flatten_paginated_items",
+    "get",
+    "get_pages",
+    "gh_api",
     "gh_api_with_headers",
     "gh_capture",
     "gh_http_status",
+    "gh_query",
     "gh_timeout_seconds",
+    "has_next_page",
     "human_reader",
     "is_human",
     "is_owner_repo_pair",
     "is_trusted_writer",
+    "login_key",
     "names_nothing",
+    "paginated",
+    "parse_time",
     "permission_reader",
+    "pull_files",
     "pull_request",
     "pull_request_commits_once",
+    "pull_request_shaped",
     "record_pull_request_total",
+    "register_trusted_humans_loader",
+    "rest_actor",
     "run_command",
     "single_attempt",
+    "split_repo",
+    "stamp",
 )

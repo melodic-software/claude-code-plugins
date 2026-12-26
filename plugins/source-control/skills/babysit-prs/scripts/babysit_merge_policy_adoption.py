@@ -45,7 +45,7 @@ def trusted_activity(
     timeline: Sequence[Any],
     actor_ids: Collection[int],
 ) -> str:
-    stamps = [_gh._time(pr.get("created_at"))]
+    stamps = [_gh.parse_time(pr.get("created_at"))]
     for raw in timeline:
         event = json_object(raw)
         if event.get("event") not in ACTIVITY_EVENTS:
@@ -72,7 +72,7 @@ def trusted_activity(
                 raise _types.PolicyReadError(
                     f"{event.get('event')} event time unreadable"
                 )
-            stamps.extend(_gh._time(t) for t in times)
+            stamps.extend(_gh.parse_time(t) for t in times)
     return max(stamps).isoformat()
 
 
@@ -136,7 +136,7 @@ def adoption_refusal(
 
     def idle(read: Callable[[], Any]) -> bool:
         try:
-            return opts.now - _gh._time(read()) >= timedelta(hours=idle_hours)
+            return opts.now - _gh.parse_time(read()) >= timedelta(hours=idle_hours)
         except _types.PolicyReadError:
             return False
 
@@ -153,7 +153,7 @@ def adoption_refusal(
 
 def _head_committed(owner: str, name: str, pr: Mapping[str, Any]) -> Any:
     sha = str(json_object(pr.get("head")).get("sha") or "")
-    status, payload = _gh._get(f"repos/{owner}/{name}/commits/{sha}")
+    status, payload = _gh.get(f"repos/{owner}/{name}/commits/{sha}")
     commit = json_object(payload) if status == 200 else {}
     if not _types.SHA_RE.fullmatch(sha) or commit.get("sha") != sha:
         raise _types.PolicyReadError(
@@ -182,17 +182,16 @@ def lane_queued_at_head(
 def lane_toggled_at_head(
     repo: str, number: int, identity: str, head: str, node_id: str
 ) -> bool:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     try:
-        comments = _gh._paginated(
+        comments = _gh.paginated(
             f"repos/{owner}/{name}/issues/{number}/comments?per_page=100",
             f"#{number} comments",
         )
         mine = [
             item
             for item in comments
-            if _queue.actor_key(_gh._rest_actor(item.get("user")))
-            == identity.casefold()
+            if _queue.actor_key(_gh.rest_actor(item.get("user"))) == identity.casefold()
             and whole_review.RISK_MARKER
             in [line.rstrip() for line in str(item.get("body") or "").split("\n")[:2]]
         ]
@@ -241,9 +240,9 @@ def requeued_by_person(
     if requeued is not False and not (requeued is True and queued_at_head()):
         return False
     try:
-        _gh._time(item.get("removedAt"))
-        enqueued = _gh._time(enqueue.get("createdAt"))
-        return _gh._time(head_last_seen()) <= enqueued and quiet_since(enqueued)
+        _gh.parse_time(item.get("removedAt"))
+        enqueued = _gh.parse_time(enqueue.get("createdAt"))
+        return _gh.parse_time(head_last_seen()) <= enqueued and quiet_since(enqueued)
     except _types.PolicyReadError:
         return False
 
@@ -253,7 +252,7 @@ def _head_last_seen(owner: str, name: str, pr: Mapping[str, Any]) -> str:
     sha, ref = str(head.get("sha") or ""), head.get("ref")
     if not _types.SHA_RE.fullmatch(sha) or not isinstance(ref, str) or not ref:
         raise _types.PolicyReadError(f"head {sha!r} on {ref!r} unreadable")
-    status, payload = _gh._get(
+    status, payload = _gh.get(
         f"repos/{owner}/{name}/commits/{sha}/check-suites"
         f"?app_id={_dependabot_files.ACTIONS_APP_ID}&per_page=100"
     )
@@ -270,7 +269,7 @@ def _head_last_seen(owner: str, name: str, pr: Mapping[str, Any]) -> str:
     ]
     if not seen:
         raise _types.PolicyReadError(f"head {sha} has no check suite on {ref}")
-    return max(seen, key=_gh._time)
+    return max(seen, key=_gh.parse_time)
 
 
 __all__ = (

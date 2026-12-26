@@ -24,7 +24,7 @@ def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
     return [
         item
         for kind in ("issues/{n}/comments", "pulls/{n}/reviews", "pulls/{n}/comments")
-        for item in _gh._paginated(
+        for item in _gh.paginated(
             f"repos/{owner}/{name}/{kind.format(n=number)}?per_page=100",
             f"#{number} {kind.split('/')[-1]}",
         )
@@ -34,13 +34,13 @@ def _discussion(owner: str, name: str, number: int) -> list[dict[str, Any]]:
 def _people_discussion(
     owner: str, name: str, number: int, identity: str
 ) -> Iterator[dict[str, Any]]:
-    skip = {_gh._login_key(identity), *_types.AUTOMATION_LOGINS}
+    skip = {_gh.login_key(identity), *_types.AUTOMATION_LOGINS}
     for item in _discussion(owner, name, number):
-        author = _gh._rest_actor(item.get("user"))
+        author = _gh.rest_actor(item.get("user"))
         login = str((author or {}).get("login") or "")
         if (
             actor_kind({"author": author}) == "human"
-            and _gh._login_key(login) not in skip
+            and _gh.login_key(login) not in skip
         ):
             yield item
 
@@ -51,7 +51,7 @@ def _quiet_since(
     for item in _people_discussion(owner, name, number, identity):
         stamps = [item.get(k) for k in ("created_at", "updated_at", "submitted_at")]
         stamps = [s for s in stamps if s]
-        if not stamps or any(_gh._time(s) >= since for s in stamps):
+        if not stamps or any(_gh.parse_time(s) >= since for s in stamps):
             return False
     return True
 
@@ -114,7 +114,7 @@ def _lane_adoption(
                 opts.adoption_owner_ids,
             ),
             _adoption._head_last_seen(owner, name, opts.pr),
-            key=_gh._time,
+            key=_gh.parse_time,
         ),
         idle_hours=opts.adoption_idle_hours,
         owner_ids=opts.adoption_owner_ids,
@@ -143,7 +143,7 @@ def _lane_adoption(
 
 def lane_eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     opts = _LaneEligibilityOptions(**kwargs)
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     issue_number = None
     adoption = None
     body_is_intent = False
@@ -198,7 +198,7 @@ def recheck_lane_issue(
     holds: Collection[str] = (),
     status: Callable[[int], str | None] | None = None,
 ) -> str | None:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     try:
         node = _eligibility._pull_request_node(owner, name, number)
         if not node:

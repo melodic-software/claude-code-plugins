@@ -617,7 +617,7 @@ class DemotionChanged(unittest.TestCase):
             floor=datetime.fromisoformat(ENABLED_AT),
             gate=gate(),
         )
-        with mock.patch.object(policy_gh, "_get", return_value=(200, [issue])):
+        with mock.patch.object(policy_gh, "get", return_value=(200, [issue])):
             return policy._demotion_changed("owner", "repo", answer, IDENTITY)
 
     def filed(self, **fields: Any) -> dict[str, Any]:

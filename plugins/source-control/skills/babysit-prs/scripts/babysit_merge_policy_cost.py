@@ -22,7 +22,7 @@ def _carries(repo: str, pr: Mapping[str, Any], comment: Mapping[str, Any]) -> bo
     base = json_object(pr.get("base")).get("ref")
     if not isinstance(base, str) or not _notices.BASE_BRANCH.fullmatch(base):
         return False
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     try:
         tip = _carry.carry_base_tip(owner, name, base)
         decided = _notices._noticed_head(
@@ -75,13 +75,13 @@ def _decision_comment(
     target = entry["target"]
     if target not in ctx.covered:
         return None
-    status, comment = _gh._get(
+    status, comment = _gh.get(
         f"repos/{ctx.owner}/{ctx.name}/issues/comments/{entry['commentId']}"
     )
     if status != 200 or not is_json_object(comment):
         return None
     login = json_object(comment.get("user")).get("login")
-    if not isinstance(login, str) or _gh._login_key(login) in ctx.excluded:
+    if not isinstance(login, str) or _gh.login_key(login) in ctx.excluded:
         return None
     try:
         if not _cli.merge_holds_eval(
@@ -102,7 +102,7 @@ def _decision_comment(
         }
         if not _gh.is_trusted_writer(actor, login, ctx.permission):
             return None
-        node = _gh._graphql(
+        node = _gh.gh_query(
             _notices.COMMENT_EDITED, "cost decision", id=str(comment.get("node_id"))
         ).get("node")
     except _types.PolicyReadError:
@@ -123,9 +123,9 @@ def cost_decision(
     **kwargs: Any,
 ) -> str | None:
     opts = _CostDecisionOptions(**kwargs)
-    owner, name = _gh._split_repo(repo)
-    excluded = {_gh._login_key(opts.agent_identity)} | {
-        _gh._login_key(x) for x in opts.self_logins
+    owner, name = _gh.split_repo(repo)
+    excluded = {_gh.login_key(opts.agent_identity)} | {
+        _gh.login_key(x) for x in opts.self_logins
     }
     ctx = _CostScanContext(
         owner=owner,
@@ -179,7 +179,7 @@ LANE_CLASS = "C2"
 def _base_refusal(
     owner: str, name: str, node: Mapping[str, Any], *, shared: bool = False
 ) -> str | None:
-    branch = _gh._default_branch(f"{owner}/{name}", shared=shared)
+    branch = _gh.default_branch(f"{owner}/{name}", shared=shared)
     base = node.get("baseRefName")
     return None if base == branch else f"base-not-default:{base}"
 
@@ -189,10 +189,10 @@ def _denied_path_refusal(
 ) -> str | None:
     if not denied:
         return None
-    listing = _gh._pull_files(owner, name, number)
+    listing = _gh.pull_files(owner, name, number)
     if not isinstance(changed, int) or changed != len(listing):
         return "changed-files-incomplete"
-    paths = sorted(_gh._both_sides(listing))
+    paths = sorted(_gh.both_sides(listing))
     hits = [p for p in paths if any(glob_match(glob, p) for glob in denied)]
     return f"denied-path:{','.join(hits)}" if hits else None
 

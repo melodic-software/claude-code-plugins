@@ -116,7 +116,7 @@ def _content_present(
 
 
 def _canary_green_at(owner: str, name: str, sha: str) -> bool:
-    status, answer = _gh._get(CANARY_RUNS.format(owner, name, sha))
+    status, answer = _gh.get(CANARY_RUNS.format(owner, name, sha))
     if status != 200:
         raise _types.PolicyReadError(f"canary runs at {sha}: {status}")
     return any(
@@ -146,7 +146,7 @@ def _acknowledged_since(
     owner, name, tip = green.owner, green.name, green.main_tip()
     if not culprits <= _acknowledged(owner, name, tip):
         return None
-    until = _gh._stamp(created - timedelta(seconds=1))
+    until = _gh.stamp(created - timedelta(seconds=1))
     commits = json_array(
         green._read(f"repos/{owner}/{name}/commits?sha={tip}&until={until}&per_page=1")
     )
@@ -249,8 +249,9 @@ def _qualifying_reference_merge(
         ).casefold()
         != expected_repo
         or not _types.SHA_RE.fullmatch(oid)
-        or _gh._time(pull.get("mergedAt")) <= ctx.created
-        or _gh._time(node.get("referencedAt")) > _gh._time(pull.get("mergedAt"))
+        or _gh.parse_time(pull.get("mergedAt")) <= ctx.created
+        or _gh.parse_time(node.get("referencedAt"))
+        > _gh.parse_time(pull.get("mergedAt"))
         or not trusted_actor
         or (
             ctx.signal == "read-back"
@@ -260,7 +261,7 @@ def _qualifying_reference_merge(
         )
     ):
         return None
-    return _gh._time(pull.get("mergedAt")), oid, pull.get("number")
+    return _gh.parse_time(pull.get("mergedAt")), oid, pull.get("number")
 
 
 def _reference_merge_lift(
@@ -289,6 +290,36 @@ def _reference_merge_lift(
     return None
 
 
+LIFT_PULL = (
+    "number merged mergedAt baseRefName stack{baseRefName} headRefOid mergeCommit{oid} "
+    "repository{nameWithOwner} comments(first:100){pageInfo{hasNextPage} "
+    "nodes{author{__typename login} body createdAt lastEditedAt}}"
+)
+
+
+def _lift_query(with_pull: bool) -> str:
+    references = (
+        "issue(number:$n){timelineItems(itemTypes:[CROSS_REFERENCED_EVENT],first:100){"
+        "pageInfo{hasNextPage} nodes{... on CrossReferencedEvent{referencedAt "
+        "actor{__typename login} source{"
+        "__typename ... on PullRequest{" + LIFT_PULL + "}}}}} "
+        "comments(first:100){pageInfo{hasNextPage} "
+        "nodes{author{__typename login} body lastEditedAt}}}"
+    )
+    pull = " pullRequest(number:$p){" + LIFT_PULL + "}" if with_pull else ""
+    return (
+        "query PolicyRecordLift($o:String!,$r:String!,$n:Int!"
+        + (",$p:Int!" if with_pull else "")
+        + "){repository(owner:$o,name:$r){"
+        + references
+        + pull
+        + "}}"
+    )
+
+
+lift_query = _lift_query
+
+
 def _lift(
     issue: dict[str, Any],
     human: Callable[[Any], bool],
@@ -300,7 +331,7 @@ def _lift(
     if marker is None or _demotion._edits_refusal(issue, human):
         return None
     sha, signal = marker
-    created = _gh._time(issue.get("createdAt"))
+    created = _gh.parse_time(issue.get("createdAt"))
     culprits = {
         c
         for line in body.split("\n")
@@ -323,11 +354,9 @@ def _lift(
         if signal == "read-back"
         else None
     )
-    import babysit_merge_policy as _policy
-
     data = json_object(
-        _gh._graphql(
-            _policy.lift_query(number is not None),
+        _gh.gh_query(
+            lift_query(number is not None),
             f"issue #{issue.get('number')} references",
             o=green.owner,
             r=green.name,
@@ -374,6 +403,7 @@ __all__ = (
     "LIFT_BLOCK_LIMIT",
     "LIFT_EVIDENCE",
     "LIFT_HASH",
+    "LIFT_PULL",
     "PIN_LINE",
     "RECORD_CULPRIT",
     "RECORD_PULL",
@@ -384,10 +414,12 @@ __all__ = (
     "_content_present",
     "_filer_bodies",
     "_lift",
+    "_lift_query",
     "_lifted_at",
     "_line_counts",
     "lift_block",
     "lift_evidence",
+    "lift_query",
     "line_hash",
     "read_lift_block",
 )

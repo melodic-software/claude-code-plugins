@@ -37,7 +37,7 @@ def _tree_entries(
                     entry.partition("\t") for entry in listing.split("\0") if entry
                 )
             }
-    status, payload = _gh._get(f"repos/{owner}/{name}/git/trees/{sha}?recursive=1")
+    status, payload = _gh.get(f"repos/{owner}/{name}/git/trees/{sha}?recursive=1")
     if status != 200 or not is_json_object(payload):
         raise _types.PolicyReadError(
             f"the tree at {sha} could not be read (status {status})"
@@ -65,7 +65,7 @@ def _changed_files(
     number, head = pr.get("number"), pr.get("headRefOid")
     if not _types.SHA_RE.fullmatch(str(head)):
         raise _types.PolicyReadError(f"#{number}: no head commit")
-    listing = _gh._pull_files(owner, name, number)
+    listing = _gh.pull_files(owner, name, number)
     head_tree = _tree_entries(owner, name, str(head))
     base_tree = _tree_entries(owner, name, base_sha)
     complete = (
@@ -159,7 +159,7 @@ def files_capped(pr: Mapping[str, Any]) -> bool:
 def changed_files(
     repo: str, pr: Mapping[str, Any]
 ) -> tuple[tuple[ChangedFile, ...], bool]:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     shaped = {
         "number": pr.get("number"),
         "headRefOid": json_object(pr.get("head")).get("sha"),
@@ -185,10 +185,10 @@ def _own_commit(commit: Mapping[str, Any], user: Mapping[str, Any]) -> bool:
 def foreign_paths(
     repo: str, pr: Mapping[str, Any], changed: Collection[str]
 ) -> frozenset[str] | None:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     user = json_object(pr.get("user"))
     try:
-        commits = _gh._paginated(
+        commits = _gh.paginated(
             f"repos/{owner}/{name}/pulls/{pr.get('number')}/commits?per_page=100",
             f"#{pr.get('number')} commits",
         )
@@ -198,13 +198,13 @@ def foreign_paths(
         for commit in commits:
             if _own_commit(commit, user):
                 continue
-            status, payload = _gh._get(
+            status, payload = _gh.get(
                 f"repos/{owner}/{name}/commits/{commit.get('sha')}"
             )
             files = json_array(json_object(payload).get("files"))
             if status != 200 or len(files) >= 300:
                 return None
-            paths |= _gh._both_sides(map(json_object, files))
+            paths |= _gh.both_sides(map(json_object, files))
     except _types.PolicyReadError:
         return None
     return frozenset(paths.intersection(changed))
@@ -276,7 +276,7 @@ def _text_at(owner: str, name: str, path: str, sha: str) -> str | None:
 def with_contents(
     repo: str, pr: Mapping[str, Any], files: tuple[ChangedFile, ...]
 ) -> tuple[ChangedFile, ...]:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     base = json_object(pr.get("base")).get("sha")
     head = json_object(pr.get("head")).get("sha")
     read = []
@@ -326,7 +326,7 @@ def _read_called_text(owner: str, name: str, path: str, base: Any) -> str | None
 def called_texts(
     repo: str, pr: Mapping[str, Any], files: tuple[ChangedFile, ...]
 ) -> tuple[tuple[str, str | None], ...]:
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     base = json_object(pr.get("base")).get("sha")
     return tuple(
         (path, _read_called_text(owner, name, path, base))

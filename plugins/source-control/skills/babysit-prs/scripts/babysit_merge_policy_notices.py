@@ -96,10 +96,10 @@ def _lane_change_in(
     )
     if not _types.SHA_RE.fullmatch(base) or not _types.SHA_RE.fullmatch(head):
         return why
-    from_status, from_entries = _gh._get(
+    from_status, from_entries = _gh.get(
         f"repos/{owner}/{name}/contents/.github/workflows?ref={base}", env
     )
-    to_status, to_entries = _gh._get(
+    to_status, to_entries = _gh.get(
         f"repos/{owner}/{name}/contents/.github/workflows?ref={head}", env
     )
     return _eval_text(
@@ -145,7 +145,7 @@ class _NoticeScanContext:
 def _vet_noticed_head(ctx: _NoticeScanContext, head: str, vetted: set[str]) -> bool:
     if head in vetted:
         return True
-    status, compare = _gh._get(
+    status, compare = _gh.get(
         f"repos/{ctx.owner}/{ctx.name}/compare/{ctx.base}...{head}", ctx.env
     )
     if status != 200:
@@ -162,7 +162,7 @@ def _run_cost_notices(
     checks: Collection[str],
     head: str,
 ) -> list[tuple[str, Any]]:
-    jobs = _gh._paginated(
+    jobs = _gh.paginated(
         f"repos/{ctx.owner}/{ctx.name}/actions/runs/{run_id}/jobs?filter=all&per_page=100",
         f"run {run_id} jobs",
         items_key="jobs",
@@ -174,7 +174,7 @@ def _run_cost_notices(
         if job.get("name") not in checks or done is None or done >= ctx.cutoff:
             continue
         found += cost_notices(
-            _gh._paginated(
+            _gh.paginated(
                 f"repos/{ctx.owner}/{ctx.name}/check-runs/{job.get('id')}/annotations?per_page=100",
                 f"job {job.get('id')} annotations",
                 env=ctx.env,
@@ -194,7 +194,7 @@ def _scan_lane_notices(
     file, checks = lane
     heads: list[str] = []
     notices: list[tuple[str, Any]] = []
-    runs = _gh._paginated(
+    runs = _gh.paginated(
         f"repos/{ctx.owner}/{ctx.name}/actions/workflows/{file}/runs"
         f"?event=pull_request&branch={quote(branch, safe='')}&per_page=100",
         f"{file} runs",
@@ -246,7 +246,7 @@ def _noticed_head(owner: str, name: str, branch: Any, base: str, at: Any) -> str
     if decided is None:
         return None
     ref = quote(f"refs/heads/{branch}", safe="")
-    status, pages = _gh._get_pages(
+    status, pages = _gh.get_pages(
         f"repos/{owner}/{name}/activity?ref={ref}&direction=desc&per_page=100", ctx.env
     )
     if status != 200:
@@ -255,7 +255,7 @@ def _noticed_head(owner: str, name: str, branch: Any, base: str, at: Any) -> str
     return decided if unran_head(activity, ran, decided, at) is None else None
 
 
-ACTIVITY_PAGES = 20
+ACTIVITY_PAGES = _types.ACTIVITY_PAGES
 
 
 def branch_activity(pages: Any) -> list[Any] | None:

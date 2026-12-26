@@ -130,7 +130,7 @@ def listed_tip(owner: str, name: str, base: str) -> str | None:
 def base_tip(owner: str, name: str, base: str) -> str:
     sha = listed_tip(owner, name, base)
     if sha is None:
-        status, answer = _gh._get(f"repos/{owner}/{name}/git/ref/heads/{base}")
+        status, answer = _gh.get(f"repos/{owner}/{name}/git/ref/heads/{base}")
         sha = dig(answer, "object", "sha")
         if (
             status != 200
@@ -188,7 +188,7 @@ def remembered_base_tip(owner: str, name: str, base: str) -> str:
 
 
 def _compare(owner: str, name: str, spec: str) -> Any:
-    status, answer = _gh._get(f"repos/{owner}/{name}/compare/{spec}")
+    status, answer = _gh.get(f"repos/{owner}/{name}/compare/{spec}")
     if status != 200:
         raise _types.PolicyReadError(f"compare {spec} is unreadable")
     return answer

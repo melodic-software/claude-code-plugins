@@ -606,8 +606,8 @@ class ForeignPaths(unittest.TestCase):
             return (200, {"files": files[sha]}) if sha in files else (502, None)
 
         with (
-            mock.patch.object(policy_gh, "_paginated", return_value=commits),
-            mock.patch.object(policy_gh, "_get", side_effect=get),
+            mock.patch.object(policy_gh, "paginated", return_value=commits),
+            mock.patch.object(policy_gh, "get", side_effect=get),
         ):
             return policy.foreign_paths(REPO, pr or owner_pr(), self.CHANGED)
 
@@ -668,10 +668,10 @@ class ForeignPaths(unittest.TestCase):
         for commit, files, expected in cases:
             with (
                 self.subTest(commit=commit["sha"], parents=len(commit["parents"])),
-                mock.patch.object(policy_gh, "_paginated", return_value=[commit]),
+                mock.patch.object(policy_gh, "paginated", return_value=[commit]),
                 mock.patch.object(
                     policy_gh,
-                    "_get",
+                    "get",
                     return_value=(200, {"files": files[commit["sha"]]}),
                 ),
             ):
@@ -781,7 +781,7 @@ class ForeignPaths(unittest.TestCase):
         self.assertIsNone(self.paths([lane], {"l1": [{"filename": "x"}] * 300}))
         self.assertIsNone(self.paths([self.commit("a", OWNER_ID)] * 250, {}))
         with mock.patch.object(
-            policy_gh, "_paginated", side_effect=policy.PolicyReadError("502")
+            policy_gh, "paginated", side_effect=policy.PolicyReadError("502")
         ):
             self.assertIsNone(policy.foreign_paths(REPO, owner_pr(), self.CHANGED))
 

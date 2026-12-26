@@ -223,7 +223,7 @@ class LaneRoom(unittest.TestCase):
             return spec.flight or policy.InFlight(True, None, frozenset({11}), 0, 2)
 
         with (
-            mock.patch.object(policy_gh, "_default_branch", return_value="main"),
+            mock.patch.object(policy_gh, "default_branch", return_value="main"),
             mock.patch.object(
                 policy_config,
                 "_default_branch_config",
@@ -231,7 +231,7 @@ class LaneRoom(unittest.TestCase):
                 return_value=spec.cfg or config(),
             ),
             mock.patch.object(
-                policy_gh, "_run_max_in_flight", return_value=(5, "default-branch")
+                policy_config, "run_max_in_flight", return_value=(5, "default-branch")
             ),
             mock.patch.object(policy_queue, "in_flight", side_effect=in_flight),
             mock.patch.object(
@@ -241,11 +241,11 @@ class LaneRoom(unittest.TestCase):
                 policy_shared, "newest_config_commit", return_value=spec.config_commit
             ),
             mock.patch.object(
-                policy_gh, "_get", return_value=(200, {"object": {"sha": MAIN}})
+                policy_gh, "get", return_value=(200, {"object": {"sha": MAIN}})
             ),
             mock.patch.object(
-                policy_gh,
-                "_default_branch_head",
+                policy_config,
+                "default_branch_head",
                 side_effect=spec.head_error,
                 return_value=("main", spec.head),
             ),
@@ -1001,10 +1001,10 @@ class SettleShared(unittest.TestCase):
         with (
             mock.patch.object(policy_shared, "newest_config_commit", return_value=MAIN),
             mock.patch.object(
-                policy_gh, "_get", return_value=(200, {"object": {"sha": spec.head}})
+                policy_gh, "get", return_value=(200, {"object": {"sha": spec.head}})
             ),
             mock.patch.object(
-                policy_gh, "_default_branch_head", return_value=("main", spec.head)
+                policy_config, "default_branch_head", return_value=("main", spec.head)
             ),
             mock.patch.object(policy_queue, "_merged_since", return_value=merges),
             mock.patch.object(policy_queue, "derive_auto_merge", side_effect=derive),
@@ -1710,7 +1710,7 @@ class SettleCommand(unittest.TestCase):
         with (
             mock.patch.object(ve.postmerge, "read_shared", return_value=report),
             mock.patch.object(policy, "check_code_unchanged", return_value=True),
-            mock.patch.object(policy_gh, "_get", side_effect=AssertionError("read")),
+            mock.patch.object(policy_gh, "get", side_effect=AssertionError("read")),
             mock.patch.object(pm, "_read", side_effect=AssertionError("read")),
             mock.patch.object(policy, "settle_shared") as settle,
         ):
@@ -1786,7 +1786,7 @@ class SettleCommand(unittest.TestCase):
             mock.patch.object(
                 policy, "settle_shared", return_value=("answer", None)
             ) as settle,
-            mock.patch.object(policy_gh, "_get", side_effect=AssertionError("read")),
+            mock.patch.object(policy_gh, "get", side_effect=AssertionError("read")),
             mock.patch.object(pm, "_read", side_effect=AssertionError("read")),
         ):
             code, out = run_settle(*flags)

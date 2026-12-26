@@ -34,7 +34,7 @@ def _read_lane_eligibility(state: _AssessState) -> Any:
     if state.config.adoption_idle_hours is not None:
         with contextlib.suppress(_types.PolicyReadError):
             head = _config._default_branch_config(state.repo, state.default).base_sha
-            skip = {_gh._login_key(state.inputs["identity"]), "dependabot"}
+            skip = {_gh.login_key(state.inputs["identity"]), "dependabot"}
             trusted = _standards.trusted_actors(state.repo, head, exclude=skip)
     state.inputs["trusted_humans"] = trusted[1]
     state.inputs["issue_holds"] = _issue_status.issue_hold_labels(
@@ -151,7 +151,7 @@ def assess(repo: str, number: int, **kwargs: Any) -> UnattendedPolicy:
             promoted=state.lane,
             inputs=state.inputs,
         )
-    flight_cap, cap_source = _gh._run_max_in_flight(
+    flight_cap, cap_source = _config.run_max_in_flight(
         repo,
         state.default,
         state.head if isinstance(state.head, str) else None,

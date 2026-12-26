@@ -431,10 +431,10 @@ BLOCKS = {
         "carry-refuses CARRY_REFUSES": js_carry_refuses,
     },
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py": {
-        "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
         "carry-refuses CARRY_REFUSES": py_carry_refuses,
     },
     BABYSIT_TYPES: {
+        "merge-hold-labels MERGE_HOLD_LABELS": py_hold_labels,
         "hold-switches HOLD_SWITCHES": py_hold_switches,
     },
     MERGE_READINESS: {

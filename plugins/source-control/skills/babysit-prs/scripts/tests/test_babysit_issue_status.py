@@ -723,7 +723,7 @@ class TheCappedClose(unittest.TestCase):
                 policy_config, "_default_branch_config", return_value=main
             ),
             mock.patch.object(policy_issue_status, "issue_status", side_effect=read),
-            mock.patch.object(policy_gh, "_graphql", return_value=events),
+            mock.patch.object(policy_gh, "gh_query", return_value=events),
         ):
             return ve_capped_close(
                 reader,

@@ -43,13 +43,13 @@ class _EligibilityOptions:
 
 
 def _pull_request_node(owner: str, name: str, number: int) -> dict[str, Any]:
-    data = _gh._graphql(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
+    data = _gh.gh_query(ELIGIBILITY, f"#{number}", o=owner, r=name, n=number)
     return json_object(json_object(data.get("repository")).get("pullRequest"))
 
 
 def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
     opts = _EligibilityOptions(**kwargs)
-    owner, name = _gh._split_repo(repo)
+    owner, name = _gh.split_repo(repo)
     human = _gh.human_reader(
         repo, opts.agent_identity, opts.self_logins, opts.permission
     )
@@ -89,7 +89,7 @@ def eligibility(repo: str, number: int, **kwargs: Any) -> Eligibility:
             name,
             issue_number,
             str(opts.agent_identity),
-            _gh._time(pr.get("createdAt")),
+            _gh.parse_time(pr.get("createdAt")),
         ):
             return Eligibility(False, "claim-missing")
     except _types.PolicyReadError as exc:
@@ -141,8 +141,8 @@ def _linked_issue(pr: dict[str, Any], repo: str) -> tuple[dict[str, Any], str | 
     number, refusal = refs_issue(pr.get("body"))
     if number is None:
         return {}, refusal
-    owner, name = _gh._split_repo(repo)
-    data = _gh._graphql(
+    owner, name = _gh.split_repo(repo)
+    data = _gh.gh_query(
         REFS_ISSUE, f"#{number}", "issueOrPullRequest", o=owner, r=name, n=number
     )
     repository = data.get("repository")
