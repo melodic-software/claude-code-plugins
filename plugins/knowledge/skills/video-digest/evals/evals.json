@@ -23,6 +23,7 @@
         "Invokes run.mjs watch/run-watch.js (node ${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs)",
         "Writes watch.json phase-map and continuation-prompt.md",
         "Merges on-screen URLs into source/harvested-links.json",
+        "Emits repo-applicability menu under .work/<watch-epic>/<video-slug>/recommendations/menu.md",
         "Does NOT auto-implement or auto-file issues from synthesis"
       ],
       "files": [
