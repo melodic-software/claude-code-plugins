@@ -723,3 +723,14 @@ lib/candidate-handoff.sh plugins/docs-naming/lib/candidate-handoff.sh
 lib/candidate-handoff.sh plugins/harness-memory/skills/audit/scripts/lib/candidate-handoff.sh
 lib/candidate-handoff.sh plugins/harness-ops/skills/observability/otel/candidate-handoff.sh
 lib/candidate-handoff.sh plugins/instruction-placement/scripts/lib/candidate-handoff.sh
+lib/candidate-handoff.sh plugins/work-items/lib/candidate-handoff.sh
+lib/json-escape.sh plugins/ai-slop/skills/audit/scripts/lib/json-escape.sh
+lib/json-escape.sh plugins/architecture/lib/json-escape.sh
+lib/json-escape.sh plugins/attribution/lib/json-escape.sh
+lib/json-escape.sh plugins/docs-naming/lib/json-escape.sh
+lib/json-escape.sh plugins/harness-config/lib/json-escape.sh
+lib/json-escape.sh plugins/harness-memory/skills/audit/scripts/lib/json-escape.sh
+lib/json-escape.sh plugins/harness-ops/skills/observability/otel/json-escape.sh
+lib/json-escape.sh plugins/instruction-placement/scripts/lib/json-escape.sh
+lib/json-escape.sh plugins/performance/lib/json-escape.sh
+lib/json-escape.sh plugins/work-items/lib/json-escape.sh

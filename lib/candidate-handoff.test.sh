@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: lib/candidate-handoff.sh
+# test-scope: lib/json-escape.sh
 # test-scope: schemas/candidate-handoff/candidate-handoff.schema.json
 # test-scope: plugins/harness-memory/skills/audit/scripts/* plugins/harness-memory/skills/audit/scripts/lib/*
 # test-scope: plugins/harness-ops/skills/observability/otel/handoff.sh plugins/harness-ops/skills/observability/otel/otel-sql.sh plugins/harness-ops/skills/observability/scripts/probe-observability-state.sh
@@ -7,6 +8,7 @@
 # test-scope: plugins/attribution/skills/audit/scripts/check-stamps.sh plugins/attribution/skills/audit/scripts/lib.sh plugins/attribution/skills/audit/scripts/*.awk plugins/attribution/lib/*
 # test-scope: plugins/docs-naming/skills/audit-file-names/scripts/* plugins/docs-naming/scripts/* plugins/docs-naming/lib/*
 # test-scope: plugins/instruction-placement/scripts/detect.sh plugins/instruction-placement/scripts/detect-sections.awk plugins/instruction-placement/scripts/envelope-json.awk plugins/instruction-placement/scripts/lib/*
+# test-scope: plugins/work-items/skills/measure-delivery/scripts/delivery-metrics.sh plugins/work-items/skills/measure-delivery/scripts/delivery-metrics.jq plugins/work-items/lib/*
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIES GIT_CONFIG CLAUDE_PROJECT_DIR CC_OTEL_STORE
 
@@ -108,6 +110,7 @@ LISTED_SCRIPTS=(
   "plugins/attribution/skills/audit/scripts/check-stamps.sh"
   "plugins/docs-naming/skills/audit-file-names/scripts/inventory.sh"
   "plugins/instruction-placement/scripts/detect.sh"
+  "plugins/work-items/skills/measure-delivery/scripts/delivery-metrics.sh"
 )
 for rel in "${LISTED_SCRIPTS[@]}"; do
   hits="$(grep -En '^[[:space:]]*(function[[:space:]]+)?[a-z_]*repo_identity[[:space:]]*\(\)' "$REPO_ROOT/$rel" || true)"
@@ -160,6 +163,9 @@ run_producer_repo() {
     instruction-placement)
       out="$(bash "$PLUGINS/instruction-placement/scripts/detect.sh" --repo "$dir" --json --unattended 2>/dev/null)" || rc=$?
       ;;
+    work-items)
+      out="$(bash "$PLUGINS/work-items/skills/measure-delivery/scripts/delivery-metrics.sh" --repo "$dir" --json --unattended 2>/dev/null)" || rc=$?
+      ;;
     *) return 2 ;;
   esac
   if ((rc != 0)); then
@@ -169,7 +175,7 @@ run_producer_repo() {
   jq -r '.repo' <<<"$out" 2>/dev/null || printf '__INVALID_JSON__'
 }
 
-PRODUCERS=(harness-memory harness-ops ai-slop attribution docs-naming instruction-placement)
+PRODUCERS=(harness-memory harness-ops ai-slop attribution docs-naming instruction-placement work-items)
 TABLE_CASES=(
   "https|https://github.com/acme/widgets.git|acme/widgets"
   "ssh|ssh://git@github.com:22/acme/widgets.git|acme/widgets"

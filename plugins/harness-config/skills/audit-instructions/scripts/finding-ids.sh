@@ -3,6 +3,8 @@ set -uo pipefail
 
 PROG="finding-ids.sh"
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=plugins/harness-config/lib/json-escape.sh
+source "${SCRIPT_DIR%/*/*/*}/lib/json-escape.sh"
 FI="$SCRIPT_DIR/../../audit-pass/scripts/finding-identity.sh"
 CHECK_PREFIX="harness-config/audit-instructions/"
 
@@ -174,13 +176,6 @@ surface_of() {
 
 line_context() {
   LC_ALL=C awk -v want="$2" -f "$SCRIPT_DIR/line-context.awk" -- "$1"
-}
-
-json_str() {
-  local s="$1"
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  printf '"%s"' "$s"
 }
 
 refuse() {

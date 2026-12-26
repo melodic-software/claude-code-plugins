@@ -3,6 +3,10 @@
 [[ -z "${_CANDIDATE_HANDOFF_LOADED:-}" ]] || return 0
 _CANDIDATE_HANDOFF_LOADED=1
 
+_CANDIDATE_HANDOFF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# shellcheck source=lib/json-escape.sh
+. "$_CANDIDATE_HANDOFF_DIR/json-escape.sh"
+
 candidate_handoff_now_ms() {
   local ms
   ms="$(date +%s%3N 2>/dev/null || true)"
@@ -23,29 +27,11 @@ candidate_handoff_elapsed_ms() {
 }
 
 candidate_handoff_json_escape() {
-  local s="$1" code oct hex ch
-  s="${s//\\/\\\\}"
-  s="${s//\"/\\\"}"
-  s="${s//$'\t'/\\t}"
-  s="${s//$'\r'/\\r}"
-  s="${s//$'\n'/\\n}"
-  if [[ "$s" == *[[:cntrl:]]* ]]; then
-    for ((code = 1; code <= 31; code++)); do
-      case "$code" in
-        9 | 10 | 13) continue ;;
-        *) ;;
-      esac
-      printf -v oct '%03o' "$code"
-      printf -v hex '%02x' "$code"
-      printf -v ch '%b' "\\0$oct"
-      s="${s//"$ch"/\\u00$hex}"
-    done
-  fi
-  printf '%s' "$s"
+  json_escaped "$1"
 }
 
 candidate_handoff_json_str() {
-  printf '"%s"' "$(candidate_handoff_json_escape "$1")"
+  json_str "$1"
 }
 
 candidate_handoff_repo_identity() {

@@ -382,7 +382,7 @@ else
   noawk="$TMP/no-envelope-awk"
   mkdir -p "$noawk/lib"
   cp "$SCRIPT" "$SCRIPT_DIR/detect-sections.awk" "$noawk/"
-  cp "$SCRIPT_DIR/lib/candidate-handoff.sh" "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$SCRIPT_DIR/lib/rule-paths.awk" "$noawk/lib/"
+  cp "$SCRIPT_DIR/lib/candidate-handoff.sh" "$SCRIPT_DIR/lib/json-escape.sh" "$SCRIPT_DIR/lib/discover.sh" "$SCRIPT_DIR/lib/rule-frontmatter.awk" "$SCRIPT_DIR/lib/rule-paths.awk" "$noawk/lib/"
   json="$(bash "$noawk/detect.sh" --repo "$ho" --json 2>/dev/null)"
   assert_eq "a copy without envelope-json.awk still exits 0 under --json" "0" "$?"
   assert_handoff_valid "a missing-envelope-awk envelope validates" "$json"
