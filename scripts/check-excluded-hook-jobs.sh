@@ -146,7 +146,7 @@ if ((${#want[@]} > 0)); then
         exit 2
       }
       listed_jobs="$(standards_cache::hook_jobs "" "$std_dir/$rcfg")" || exit 2
-      while IFS=$'\037' read -r _ ev name runner kind script group _ _ args globs excludes; do
+      while IFS=$'\037' read -r _ ev name runner kind script group _ _ args globs excludes _; do
         [[ "$ev" == pre-commit && "$kind" == script ]] || continue
         group="${group#:}"
         selected "$name" "$group" || continue

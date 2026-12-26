@@ -59,22 +59,19 @@ An entry named in the root's scripts/git-hook-budget-exempt.txt (one name a line
 still runs and is judged like any other, but stays outside its hook's total at the largest
 --sizes size only; at every smaller size it counts like any other entry.
 
-The budget is calibrated per hook, so a slower runner does not flake: four reference
+The budget is calibrated per hook, so a slower runner does not flake: three reference
 parts that run none of the hooks' code and do not grow with the repository are timed in
-the same run: pwsh (one start compiling a one-line type with Add-Type, since a bare start
-misses the assembly load and JIT the hooks pay, without timing a tool the hooks run),
-starts (bare python3, node, bash, git), files (git status over a generated 400-file tree,
-one node process reading and parsing it), each median of 5, and spawn (S, below), since
-the hooks' scripts fork many short processes. Their values on the host that set the
-budget are 307, 46, 40 and 0.97 ms (Linux on WSL2, 24 CPUs, 2026-11-24, median of five
+the same run: starts (bare python3, node, bash, git), files (git status over a generated
+400-file tree, one node process reading and parsing it), each median of 5, and spawn (S,
+below), since the hooks' scripts fork many short processes. Their values on the host that
+set the budget are 46, 40 and 0.97 ms (Linux on WSL2, 24 CPUs, 2026-11-24, median of five
 runs), which put pre-commit at 1934 ms and pre-push at 1207 ms, HEAD one commit past
 origin/main. A hook's reference ratio weights each part's ratio to that host by the
-share of the hook's own time that kind of work takes, fitted to a CI run where pwsh ran
-2.7x the host, spawn 2.1x and starts and files 0.93x: pre-commit 0.26 pwsh, 0.29 starts,
-0.28 files, 0.17 spawn; pre-push 0.19 starts, 0.18 files, 0.63 spawn, no pwsh. Its scaled
-budget is 3 s x that ratio. Under Git Bash on Windows (MINGW, MSYS, Cygwin) the desk is a
-Windows 11 host instead (Git Bash 5.3, 2026-12-03, each part the median of five runs on a
-busy host): pwsh 736, starts 274, files 226 and spawn 54.06 ms, pre-commit 20049 ms and
+share of the hook's own time that kind of work takes (pwsh weight dropped): pre-commit
+0.39 starts, 0.38 files, 0.23 spawn; pre-push 0.19 starts, 0.18 files, 0.63 spawn. Its
+scaled budget is 3 s x that ratio. Under Git Bash on Windows (MINGW, MSYS, Cygwin) the
+desk is a Windows 11 host instead (Git Bash 5.3, 2026-12-03, each part the median of five
+runs on a busy host): starts 274, files 226 and spawn 54.06 ms, pre-commit 20049 ms and
 pre-push 2934 ms. A Linux desk would read Windows' costlier process starts as a slow runner
 and widen the budget by them (to about 30 s), the very cost a Windows commit pays.
 Every run prints the hooks' own ratio (total / desk total) beside the
@@ -231,6 +228,11 @@ done
 declare -A excluded=()
 while IFS= read -r x; do excluded[$x]=1; done < <(standards_cache::exclude_tags "$config")
 excluded_here() { [[ -n "${excluded[$1$'\t'$2]:-}" || (-n "$3" && -n "${excluded[$1$'\t'${3##*:}]:-}") ]]; }
+declare -A hook_parallel=([pre - commit]=0 [pre - push]=0)
+while IFS= read -r x; do [[ -n "$x" ]] && hook_parallel[$x]=1; done < <(awk '
+  /^[^ #]/ { ev = $0; sub(/:.*/, "", ev); next }
+  (ev == "pre-commit" || ev == "pre-push") && /^[ \t]{2}parallel:[ \t]*true([ \t]*(#.*)?)$/ { print ev }
+' "$config")
 declare -A exempt=()
 if [[ -f "$ROOT/scripts/git-hook-budget-exempt.txt" ]]; then
   while read -r x _; do [[ -z "$x" || "$x" == \#* ]] || exempt[$x]=1; done <"$ROOT/scripts/git-hook-budget-exempt.txt"
@@ -358,9 +360,6 @@ refdir="$(mktemp -d)" || exit 2
 pp="$(mktemp -d)" || exit 2
 trap 'rm -rf "$fx" "$refdir" "$pp"' EXIT
 
-part_pwsh() {
-  pwsh -NoProfile -NonInteractive -Command "Add-Type -TypeDefinition 'public static class A { public static int F() { return 1; } }'" >/dev/null
-}
 part_starts() {
   python3 -c 0
   node -e 0
@@ -380,16 +379,17 @@ part_files() {
 ratio_of() {
   awk -v s="$1" -v m="${parts_ms[*]}" -v h="$parts_host_ms" 'BEGIN {
     split(s, a, " "); split(m, b, " "); split(h, c, " ")
-    for (i = 1; i <= 4; i++) r += a[i] * b[i] / c[i]
+    for (i = 2; i <= 4; i++) r += a[i] * b[i - 1] / c[i]
     printf "%.4f", r
   }'
 }
+share_commit="0 0.39 0.38 0.23"
 if [[ -n "$ref_ms" ]]; then
   ratio_commit="$(awk -v a="$ref_ms" -v b="$ref_host_ms" 'BEGIN { printf "%.4f", a / b }')"
   ratio_push=$ratio_commit
   ref_line="reference workload: $ref_ms ms; reference host: $ref_host_ms ms; ratio $(awk -v r="$ratio_commit" 'BEGIN { printf "%.2f", r }') for both hooks"
 else
-  for tool in pwsh python3 node; do
+  for tool in python3 node; do
     command -v "$tool" >/dev/null 2>&1 || {
       echo "GIT HOOK TIME BUDGET: $tool is not installed, so the reference workload cannot run." >&2
       exit 2
@@ -400,19 +400,19 @@ else
   for ((i = 0; i < ref_files; i++)); do
     printf '{"name": "item-%d", "lines": ["one", "two", "three"], "n": %d}\n' "$i" "$i" >"$refdir/tree/$((i % 20))-$i.json"
   done
-  : >"$refdir/pwsh" && : >"$refdir/starts" && : >"$refdir/files"
+  : >"$refdir/starts" && : >"$refdir/files"
   for _ in 1 2 3 4 5; do
-    for p in pwsh starts files; do
+    for p in starts files; do
       t0=$(now_us)
       "part_$p"
       echo $((($(now_us) - t0) / 1000)) >>"$refdir/$p"
     done
   done
-  parts_ms=("$(median <"$refdir/pwsh")" "$(median <"$refdir/starts")" "$(median <"$refdir/files")" "$(awk -v s="$S" 'BEGIN { printf "%.2f", s / 1e3 }')")
+  parts_ms=("$(median <"$refdir/starts")" "$(median <"$refdir/files")" "$(awk -v s="$S" 'BEGIN { printf "%.2f", s / 1e3 }')")
   ratio_commit="$(ratio_of "$share_commit")"
   ratio_push="$(ratio_of "$share_push")"
-  read -r h_pwsh h_starts h_files h_spawn <<<"$parts_host_ms"
-  ref_line="reference workload: $((parts_ms[0] + parts_ms[1] + parts_ms[2])) ms: pwsh ${parts_ms[0]} ms (desk $h_pwsh), starts ${parts_ms[1]} ms (desk $h_starts), files ${parts_ms[2]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[3]} ms (desk $h_spawn); $platform desk"
+  read -r _ h_starts h_files h_spawn <<<"$parts_host_ms"
+  ref_line="reference workload: $((parts_ms[0] + parts_ms[1])) ms: starts ${parts_ms[0]} ms (desk $h_starts), files ${parts_ms[1]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[2]} ms (desk $h_spawn); $platform desk"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
 deadline_ms=""
@@ -651,7 +651,7 @@ time_rows() {
   for _ in $(seq 1 "$runs"); do
     [[ -z "$tree" ]] || { g read-tree "$tree" && g checkout-index -a -f; }
     for ((c = a; c < b; c++)); do
-      IFS=$'\037' read -r cfg _ name runner kind val _ _ _ args globs excludes <<<"${rows[c]}"
+      IFS=$'\037' read -r cfg _ name runner kind val _ _ _ args globs excludes _ <<<"${rows[c]}"
       t0=$(now_us)
       (cd "$repo" && run_entry "$cfg" "$runner" "$kind" "$val" "$ev" "$args" "$globs" "$excludes" "$@" <<<"$push_ref") >>"$fx/.git/m$c.log" 2>&1 || echo "$?" >>"$fx/.git/m$c.rc"
       echo $(($(now_us) - t0)) >>"$fx/.git/m$c.us"
@@ -701,20 +701,46 @@ unit_outcome() {
   done
 }
 
+sum_or_longest() {
+  local ev_name=$1
+  shift
+  if ((hook_parallel[$ev_name] == 1)); then
+    local -A lane_us=()
+    local idx=0 entry tg u key max_u=0
+    for entry in "$@"; do
+      IFS=$'\037' read -r tg u <<<"$entry"
+      key="${tg:-#$idx}"
+      lane_us[$key]=$((${lane_us[$key]:-0} + u))
+      ((lane_us[$key] > max_u)) && max_u=${lane_us[$key]}
+      ((idx++))
+    done
+    printf '%s' "$max_u"
+  else
+    local entry u sum_u=0
+    for entry in "$@"; do
+      IFS=$'\037' read -r _ u <<<"$entry"
+      sum_u=$((sum_u + u))
+    done
+    printf '%s' "$sum_u"
+  fi
+}
+
 time_total_again() {
-  local row a b parallel first at outcome counted_rows name us parts
+  local row a b parallel first at outcome counted_rows name top_grp us parts
+  local -a entries=()
   echo "  the total of $(secs "$total") is over the $(secs "$limit_us") budget: counted entries timed again, each judged on its lower time"
-  total=0 slow_us=0
+  slow_us=0
   for row in "${units[@]}"; do
-    IFS=$'\037' read -r a b parallel first at outcome counted_rows name <<<"$row"
+    IFS=$'\037' read -r a b parallel first at outcome counted_rows name top_grp <<<"$row"
     time_rows "$a" "$b" "$@"
     IFS=' ' read -r -a parts <<<"$counted_rows"
     us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
     echo "  $name timed again: $(secs "$us")"
     if ((us > first)) || [[ "$(unit_outcome "$a" "$b")" != "$outcome" ]]; then us=$first; fi
-    total=$((total + us))
+    entries+=("$top_grp"$'\037'"$us")
     ((us > slow_us)) && slow_us=$us && slow=$name && slow_at=$at
   done
+  total="$(sum_or_longest "$ev" "${entries[@]}")"
 }
 
 entry_file() {
@@ -729,12 +755,12 @@ entry_file() {
 }
 
 time_hook() {
-  local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
+  local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 top_grp total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
   local i j k n us unit_us unit_name unit_at part_us ex shipped lenient limit_us parallel
   local desk_ms=$desk_commit_ms ratio=$ratio_commit
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
   limit_us="$(limit_of "$ratio")"
-  local -a rows=() again=() units=() parts
+  local -a rows=() again=() units=() total_entries=() parts
   shift 3
   [[ "$repo" == "$fx" ]] && tree="$(g write-tree)"
   push_ref="refs/heads/hook-budget-check $(git -C "$repo" rev-parse HEAD) refs/heads/hook-budget-check $zero"
@@ -747,7 +773,7 @@ time_hook() {
   n=${#rows[@]}
   i=0
   while ((i < n)); do
-    IFS=$'\037' read -r _ _ name _ _ _ grp piped gpar _ <<<"${rows[i]}"
+    IFS=$'\037' read -r _ _ name _ _ _ grp piped gpar _ _ _ top_grp <<<"${rows[i]}"
     j=$((i + 1))
     if [[ -n "$grp" && ("$piped" == 1 || "$gpar" == 1) ]]; then
       while ((j < n)); do
@@ -804,12 +830,13 @@ time_hook() {
         unit_name="group ${grp##*:}"
         printf '  %-48s %9s  %7s\n' "$unit_name total" "$(secs "$unit_us")" "$(in_s "$unit_us")"
       fi
-      total=$((total + unit_us))
+      total_entries+=("$top_grp"$'\037'"$unit_us")
       ((unit_us > slow_us)) && slow_us=$unit_us && slow=$unit_name && slow_at=$unit_at
-      units+=("$i"$'\037'"$j"$'\037'"$parallel"$'\037'"$unit_us"$'\037'"$unit_at"$'\037'"$(unit_outcome "$i" "$j")"$'\037'"${parts[*]}"$'\037'"$unit_name")
+      units+=("$i"$'\037'"$j"$'\037'"$parallel"$'\037'"$unit_us"$'\037'"$unit_at"$'\037'"$(unit_outcome "$i" "$j")"$'\037'"${parts[*]}"$'\037'"$unit_name"$'\037'"$top_grp")
     fi
     i=$j
   done
+  ((${#total_entries[@]})) && total="$(sum_or_longest "$ev" "${total_entries[@]}")"
   time_again "$@"
   if [[ -z "$slow" ]]; then
     echo "  no entry ran"

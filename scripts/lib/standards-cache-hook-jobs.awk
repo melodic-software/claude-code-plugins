@@ -1,10 +1,10 @@
 function flush() {
-  if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped, gpar, args, globs, excludes
+  if (kind != "") printf "%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\037%s\n", cfg, ev, (name == "" ? val : name), runner, kind, val, (gind >= 0 ? cfg ":" gname : ""), piped, gpar, args, globs, excludes, (pind >= 0 && ppiped == 1 ? cfg ":" pname : "")
   name = ""; runner = ""; kind = ""; val = ""; args = ""; globs = ""; excludes = ""
 }
 function value(line) { sub(/^[^:]*:[ \t]*/, "", line); sub(/[ \t]+#.*/, "", line); gsub(/^["\047]|["\047][ \t]*$/, "", line); return line }
-BEGIN { gind = -1; piped = 0; gpar = 0; in_list = "" }
-/^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; gpar = 0; in_list = ""; next }
+BEGIN { gind = -1; piped = 0; gpar = 0; pind = -1; pname = ""; ppiped = 0; in_list = "" }
+/^[^ #]/ { flush(); ev = $0; sub(/:.*/, "", ev); gind = -1; piped = 0; gpar = 0; pind = -1; pname = ""; ppiped = 0; in_list = ""; next }
 ev != "pre-commit" && ev != "pre-push" { next }
 /^[ \t]*(#|$)/ { next }
 in_list != "" {
@@ -23,9 +23,13 @@ in_list != "" {
 /^[ \t]*-[ \t]/ {
   flush(); match($0, /^[ \t]*/); item = RLENGTH
   if (gind >= 0 && item <= gind) { gind = -1; piped = 0; gpar = 0 }
+  if (pind >= 0 && item <= pind) { pind = -1; pname = ""; ppiped = 0 }
   sub(/-/, " ")
 }
-/^[ \t]+group:/ { gname = name; gind = item; piped = 0; gpar = 0; name = ""; next }
+/^[ \t]+group:/ {
+  if (gind >= 0 && item > gind && pind < 0) { pind = gind; pname = gname; ppiped = piped }
+  gname = name; gind = item; piped = 0; gpar = 0; name = ""; next
+}
 /^[ \t]+piped:[ \t]*true/ { if (gind >= 0) piped = 1; next }
 /^[ \t]+parallel:[ \t]*true/ { if (gind >= 0) gpar = 1; next }
 /^[ \t]+(tags|glob|exclude|skip):/ {
