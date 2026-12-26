@@ -52,11 +52,13 @@ workflows:
         - 'actions/checkout@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-scan-codeql.yml': []
+    '.github/workflows/on-ad-hoc-agent.yml': []
     '.github/workflows/on-claude-code-release.yml':
         - 'actions/checkout@v7'
         - 'actions/upload-artifact@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/on-command-label.yml': []
+    '.github/workflows/on-gardening-schedule.yml': []
     '.github/workflows/on-issue-triage.yml': []
     '.github/workflows/on-mutation-tests.yml': []
     '.github/workflows/on-pull-request-merge.yml':
@@ -195,7 +197,7 @@ dependencies:
         repo_id: 846733598
     'melodic-software/ci-workflows@main':
         ref: 'main'
-        commit: 'sha1-4aa76d994b1b8f185da3289f89da0c6d87826b91'
+        commit: 'sha1-18be2d6d690d7eaf7ddb81873e51abbc178c4f33'
         owner_id: 58273638
         repo_id: 1277198087
         uses:
