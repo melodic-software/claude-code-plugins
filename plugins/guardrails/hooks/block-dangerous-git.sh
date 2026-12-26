@@ -67,9 +67,13 @@ allowed() {
   [[ "$list" == *,"$tok",* ]]
 }
 
+RAW_BLOCKED_FORMS=" "
+
 block() {
   local form="$1"
   allowed "$form" && return 0
+  if ((${HOOK_SEG_EXTRA:-0})) && [[ "$RAW_BLOCKED_FORMS" == *" $form "* ]]; then return 0; fi
+  ((${HOOK_SEG_EXTRA:-0})) || RAW_BLOCKED_FORMS+="$form "
   emit_tel "blocked" "$form"
   hook::refuse_queue "$2 $3; or the user adds $form to block_dangerous_git_allow."
 }
@@ -77,6 +81,7 @@ block() {
 block_discard() {
   local kind="$1" form="$2"
   allowed "$form" && return 0
+  if ((${HOOK_SEG_EXTRA:-0})) && [[ "$RAW_BLOCKED_FORMS" == *" $form "* ]]; then return 0; fi
   if [[ "$TOOL_NAME" != Bash ]] || ((HOOK_ALIAS_DEPTH > 0)); then
     DISCARD_WHY=""
   elif [[ "$discard_judged" != "$kind" ]]; then
@@ -317,7 +322,6 @@ check_text() {
   for v in ${SHELL_ALIASES[@]+"${!SHELL_ALIASES[@]}"}; do ALIASES_FROM_BEFORE["$v"]=1; done
   hook::bash_parse_segments "$text" check_parsed_segment
   ((${#DOC_WANTED[@]})) || return 0
-  [[ -n "$HOOK_BPS_ZSH_AS" && "$text" == "$HOOK_BPS_ZSH_FOR" ]] && text=$HOOK_BPS_ZSH_AS
   bodies=(${HOOK_HEREDOC_BODIES[@]+"${HOOK_HEREDOC_BODIES[@]}"})
   for j in "${!DOC_WANTED[@]}"; do
     want=${DOC_WANTED[j]}
@@ -478,6 +482,7 @@ check_launched_text() {
 check_segment() {
   local -a w=() seg=("$@")
   local discard_judged=""
+  ((${HOOK_SEG_EXTRA:-0})) || RAW_BLOCKED_FORMS=" "
   local nseg gi k x rest ch sub sub_idx staged worktree dry forced excl pos opseen
   local if_includes lease_tracking lease_movable lease_width_unknown lease_empty lease_unpinned lease_seen lease_ref lease_expect
   local -a git_locating_opts=() transfer_operands=()

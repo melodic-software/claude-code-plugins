@@ -79,6 +79,12 @@ else
   fail "shell_c_operand failed: ${HOOK_SHELL_C_OPERAND:-}"
 fi
 
+if hook::shell_c_operand zsh -o; then
+  fail "shell_c_operand unexpectedly matched trailing zsh -o"
+else
+  ok "shell_c_operand returns 1 cleanly on trailing zsh -o under set -u"
+fi
+
 if hook::wsl_operand -d Ubuntu --exec git push --force && [[ "$HOOK_SHELL_C_OPERAND" == "git push --force" ]]; then
   ok "wsl_operand extracts wsl --exec command"
 else

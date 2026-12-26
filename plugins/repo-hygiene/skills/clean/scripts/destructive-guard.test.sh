@@ -80,7 +80,8 @@ assert_exit "--help exits 0" 0 $?
 assert_not_contains "--help offers no ack prefix" "$help_out" "CLEAN_GUARD_ACK"
 
 for cmd in 'for d in *(/); do git -C $d status; done' 'echo ${(f)"$(git branch)"}' 'x=a; ls ${=x}' \
-  'echo "$(ls *(N))"' 'echo "a $(echo "$(ls *(N))") b"'; do
+  'echo "$(ls *(N))"' 'echo "a $(echo "$(ls *(N))") b"' \
+  'zsh -c "ls *(N)"' 'ls *(N); zsh -c "ls *(N)"'; do
   assert_exit "allows a harmless zsh command: $cmd" 0 "$(guard_exit "$cmd")"
 done
 for cmd in \
@@ -92,8 +93,8 @@ for cmd in \
   'echo "$(ls *(N); git clean -fdx)"' \
   'echo "$(echo "$(ls *(N); git clean -fdx)")"' \
   'bash -c "ls *(N)"' \
-  'zsh -c "ls *(N)"' \
-  'ls *(N); zsh -c "ls *(N)"' \
+  'zsh -c "rm -rf *(N)"' \
+  'ls *(N); zsh -c "rm -rf *(N)"' \
   'rm -rf *(N)' \
   'print "rm -rf build" | sh; ls *(N)'; do
   assert_exit "blocks a destructive or unread zsh command: $cmd" 2 "$(guard_exit "$cmd")"
@@ -596,6 +597,16 @@ killed=$(
   echo $?
 )
 assert_exit "kill switch allows everything" 0 "$killed"
+assert_exit "split variable on heredoc stage piped to bash still blocks" 2 \
+  "$(guard_exit $'o=\'-a log\'; tee $o <<\'E\' | bash\ngit stash drop\nE')"
+assert_exit "nested zsh -c here-doc after glob qualifier blocks git stash drop" 2 \
+  "$(guard_exit $'zsh -c \'ls *(N)\nsh <<E\ngit stash drop\nE\'')"
+assert_exit "outer zsh here-doc after glob qualifier blocks git stash drop" 2 \
+  "$(SHELL=/bin/zsh guard_exit $'ls *(N)\nsh <<E\ngit stash drop\nE')"
+assert_exit "multi-value loop piped to sh blocks even when harmless value sorts last" 2 \
+  "$(guard_exit "for x in 'rm -rf build' 'seq 3'; do printf '%s ' \$x | sh; done")"
+assert_exit "multi-value loop piped to sh blocks even when comment prefix sorts last" 2 \
+  "$(guard_exit "for x in '' '#'; do printf '%s\n' \"\$x rm -rf build\" | sh; done")"
 
 empty=$(
   printf '{}' | bash "$SCRIPT" >/dev/null 2>&1

@@ -94,7 +94,7 @@ out=$(hook::bash_parse_segments 'echo ${(f)x}' collect 2>&1) || rc=$?
 if [[ "$rc" -eq 2 && "$out" == *'${(flags)NAME}'* ]]; then ok "zsh parameter flags refuse with their hint"; else fail "zsh flags: rc=$rc out=$out"; fi
 
 guard_words_of_zsh() {
-  local IFS=' '
+  local IFS=' ' SHELL=/bin/zsh CLAUDE_CODE_SHELL=""
   segs=()
   hook::bps_user_shell_runs "$1"
   if hook::bash_parse_segments_shfmt "$1" collect 1 >/dev/null 2>&1; then
@@ -111,13 +111,13 @@ done <<'CASES'
 for x in ${=f}; do echo $x; done => for x in ${f}|echo $x|
 echo "${(@f)$(git branch)}" b => echo $(git branch) b|git branch|
 echo ${(f)"$(git branch)"} => echo $(git branch)|git branch|
-echo $x[1]$y[2] ${(f)${x:h}} => echo ${x[1]}${y[2]} ${x}|
+echo $x[1]$y[2] ${(f)${x:h}} => echo ${x[1]}${y[2]} ${x:0}|
 echo ${(f)$(echo ${=x} *(N))} => echo $(echo ${x} *)|echo ${x} *|
-echo ${(M)x:#a*} $#y ${(k)m[a]} => echo ${x} ${#y} ${m[a]}|
+echo ${(M)x:#a*} $#y ${(k)m[a]} => echo ${x:0} ${#y} ${m[a]}|
 ls é*(N) ${(f)é} => refused
 ls é*(N) b*(.om[1,3]) => ls é* b*|
-ls *(a|b) => refused
-rm *(N) => refused
+ls *(a|b) => ls *{a,b}|
+rm *(N) => rm *|
 CASES
 rc=0
 hook::bps_user_shell_runs 'ls *(N)'
@@ -398,6 +398,18 @@ else
 fi
 check_bind "a local name keeps the outer value among the answers" '$S' 'S=/a; f() { local S=/b; }; f; ls $S' "literal /b /a"
 check_bind "a return outside a function" '$S' 'S=/a; return; ls $S' "literal /a"
+
+jq_arg_over=""
+for jq_var in HOOK_BPS_JQ HOOK_BPS_REWRITE_JQ HOOK_BPS_BOTH_JQ HOOK_BPS_ZSH_BOTH_JQ; do
+  jq_val=${!jq_var-}
+  jq_esc=${jq_val//\"/\\\"}
+  if ((${#jq_esc} >= 24000)); then jq_arg_over+="$jq_var=${#jq_esc} "; fi
+done
+if [[ -z "$jq_arg_over" ]]; then
+  ok "every inline jq program stays well below Windows's 32767-char command-line limit"
+else
+  fail "inline jq program too long for Windows CreateProcess: $jq_arg_over"
+fi
 check_bind "a value given only to one function call" '$S' 'S=/a; f() { ls $S; }; S=/b f' "literal /b"
 check_bind "the outer value after such a call" '$S' 'S=/a; f() { :; }; S=/b f; ls $S' "literal /b /a"
 check_bind "a function defined again in a subshell" '$S' 'S=/a; f() { S=/b; }; (f() { :; }); f; ls $S' none

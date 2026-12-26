@@ -60,7 +60,7 @@ qt::read() {
   mapfile -t rows <<<"$out"
   ((${#rows[@]} == ${#HOOK_HEREDOC_BODIES[@]})) || return 0
   [[ "${rows[*]}" == *' '[!s]* ]] || return 0
-  hook::_c_locale qt::_cut "$text"
+  hook::_c_locale qt::_cut "$1"
 }
 
 qt::_cut() {
