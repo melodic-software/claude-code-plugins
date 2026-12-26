@@ -229,6 +229,21 @@ expect "handoff non-git: gap status and exit 0" \
   '[.schema_version, .status, (.candidates | length), .gaps[0].code]' \
   '["candidate-handoff/v1","gap",0,"not-a-repository"]'
 
+NOJQ_BIN="$TMP/no-jq-bin"
+mkdir -p "$NOJQ_BIN"
+for tool in bash git date tr dirname iconv; do
+  tpath="$(command -v "$tool" 2>/dev/null || true)"
+  [[ -n "$tpath" ]] && ln -s "$tpath" "$NOJQ_BIN/$tool"
+done
+R_NOJQ="$TMP/repo-nojq"
+mkdir -p "$R_NOJQ"
+git init -q -b main "$R_NOJQ"
+git -C "$R_NOJQ" remote add origin "https://github.com/acme/widgets.git"
+OUT="$(PATH="$NOJQ_BIN" bash "$S" --repo "$R_NOJQ" --json --unattended)" || fail "handoff no-jq exited non-zero"
+expect "handoff no-jq: emits valid candidate-handoff/v1 gap with shared repo identity" \
+  '[.schema_version, .status, .repo, .gaps[0].code, .gaps[0].surface]' \
+  '["candidate-handoff/v1","gap","acme/widgets","tool-missing","jq"]'
+
 R_ODD="$TMP/repo-odd"
 git init -q -b main "$R_ODD"
 go() { git_in "$R_ODD" "$@"; }
