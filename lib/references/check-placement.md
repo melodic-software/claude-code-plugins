@@ -596,6 +596,21 @@ copies of `hook-utils.sh`), 45 files (`5fdcd660b4`, 24 `.mjs`, 12 workflows); 28
 | guardrails `pre-push-content` | pre-push | 0.54 s (3 files); 0.67 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
 | guardrails `pre-commit-content` and `pre-push-content`, files streamed from `git cat-file --batch` with no stream temp file (before; after) | pre-commit; pre-push | 9.98 s; 1.89 s (pre-commit), 10.41 s; 1.87 s (pre-push), p50 of 5; 1 file 0.94-1.10 s either way | 86 files | Windows, Git Bash (`git 2.56.0.windows.4`) | 2026-11-29 |
 | guardrails `reference-verify` | pre-PR check (moved from pre-push) | 43.6-66.8 s (3 files); 47.5 s (32 files) | `8da0aa01d2`; `81495b571d` | Windows, Git Bash | 2026-11-21 |
+| shared `standards` hooks (`a62c9c3d`, `standards#1634` parallel groups) | pre-commit (report mode on Windows CI); pre-push (enforced) | `pre-commit` summed: 3.857 s (120 L), 3.898 s (2k L), 5.542 s (10k L) vs 2.339 s scaled budget; `pre-push`: 2.132 s, 2.152 s, 2.228 s vs 2.314 s budget (PASS) | 120; 2,000; 10,000 lines | Windows runner (`windows-latest`, S = 45.05 ms) | 2026-12-26 |
+
+On Windows CI after `melodic-software/standards#1634` (`a62c9c3d`, parallel `standards-format` and
+`standards-lint` groups inside the piped `standards-pipeline`), `pre-push` passes at all three
+fixture sizes (2.132 s, 2.152 s, 2.228 s against 2.314 s), and both security/secret hooks stay well
+under budget locally (`standards-gitleaks` 0.735 s, `standards-pre-commit-content` 1.068 s at
+10,000 lines). Because `S = 45.05 ms` on Windows (46x Linux) and `standards-pipeline` runs format
+then lint in sequence, even `standards-format-js` (1.095 s) plus `standards-lint-js` (1.289 s)
+alone reaches 2.384 s against the 2.339 s budget, while the largest single-hook overages are
+`standards-yamllint` (2.957 s at 10k L), `standards-format-markdown` (2.505 s at 10k L), and
+`standards-comment-lint` (2.181 s at 120 L, 1.875 s at 10k L). Windows CI therefore keeps missing
+standards checkouts, tool errors, and `pre-push` strictly enforced while running `pre-commit` in
+`--pre-commit-mode report` (Linux `pre-commit` stays strictly enforced) until an owner decision
+either raises the Windows commit ceiling or moves `standards-yamllint`,
+`standards-format-markdown`, and `standards-comment-lint` to CI-only on Windows.
 
 On Linux WSL2, `reference-verify` took 1.25 s on the 28-file sample and 10.6 s on 44 files,
 and `lint-full` 11.8 s on 44 files, both over the 3 s push budget, so both run in CI and the pre-PR

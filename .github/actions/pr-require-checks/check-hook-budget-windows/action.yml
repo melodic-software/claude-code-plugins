@@ -51,7 +51,7 @@ runs:
     run: bash .github/scripts/pr-require-checks/install-windows-hook-tools.sh ruff pygments
   - name: Install the linters of the shared git hooks at the versions ci-workflows pins
     shell: bash
-    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint
+    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint actionlint
   - name: Save the pinned tool downloads
     if: github.ref == 'refs/heads/main' && steps.tools_cache.outputs.cache-hit != 'true'
     uses: actions/cache/save@v6
@@ -66,8 +66,14 @@ runs:
       npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
+  - name: Check out the standards commit the hooks come from
+    id: standards
+    uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+    with:
+      ref: ${{ env.STANDARDS_COMMIT || 'main' }}
   - name: Verify every git hook stays within its time budget on Windows
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
+      STANDARDS_DIR: ${{ steps.standards.outputs.path }}
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh

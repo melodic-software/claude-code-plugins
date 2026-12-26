@@ -13,17 +13,20 @@ TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
 actions="$TMP/ci workflows/.github/actions"
-mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/zizmor" "$actions/check-static-analysis/tools"
-cat >"$actions/zizmor/action.yml" <<'EOF_ACTION'
+mkdir -p "$TMP/bin" "$TMP/rt" "$actions/setup-api-budget" "$actions/check-static-analysis/tools"
+for pin in 'zizmor 1.2.3' 'actionlint 1.17.1'; do
+  mkdir -p "$actions/${pin% *}"
+  cat >"$actions/${pin% *}/action.yml" <<EOF_ACTION
 inputs:
   token:
-    default: ${{ github.token }}
+    default: \${{ github.token }}
   version:
-    description: Exact zizmor version to install.
-    default: 1.2.3
+    description: Exact version to install.
+    default: ${pin#* }
   sha256:
     default: abc
 EOF_ACTION
+done
 echo 'const PINNED_YAMLLINT_VERSION = "2.3.4";' >"$actions/check-static-analysis/tools/yamllint.mjs"
 echo 'const PINNED_AST_GREP_VERSION = "3.4.5";' >"$actions/check-static-analysis/tools/ast-grep.mjs"
 cat >"$actions/check-static-analysis/install-hadolint.sh" <<EOF_HADOLINT
@@ -35,6 +38,7 @@ EOF_HADOLINT
 cat >"$TMP/bin/python" <<EOF_PYTHON
 #!/usr/bin/env bash
 echo "python \$*" >>"$TMP/calls.log"
+[[ "\$*" != *zipfile* ]] || exec python3 "\$@"
 exit "\${FAIL_PIP:-0}"
 EOF_PYTHON
 cat >"$TMP/bin/curl" <<'EOF_CURL'
@@ -48,16 +52,34 @@ while (($#)); do
   shift
 done
 echo "curl $url" >>"$CALLS"
-exe='#!/usr/bin/env bash
-echo "Haskell Dockerfile Linter 4.5.6"'
+write_tool() { printf '%s\n' '#!/usr/bin/env bash' "echo 'version $2'" >"$1"; }
 case "$url" in
-  */checksums.sha256)
-    sum="$(printf '%s\n' "$exe" | sha256sum | cut -d ' ' -f 1)"
-    printf '%s  other-file\n%s *hadolint-windows-x86_64.exe\n' "$sum" "${BAD_SUM:-$sum}" >"$out"
+  *checksums*)
+    asset="$(cd "${out%/*}" && find . -name '*.zip' -o -name 'hadolint-*.exe')"
+    asset="${asset#./}"
+    sum="${BAD_SUM:-$(sha256sum <"${out%/*}/$asset" | cut -d ' ' -f 1)}"
+    printf '%s  other-file\n%s *%s\n' "$sum" "$sum" "$asset" >"$out"
     ;;
-  *) printf '%s\n' "$exe" >"$out" ;;
+  *.zip)
+    tool="${url##*/}" version="${url%/*}"
+    tool="${tool%%[_-]windows*}" version="${version##*/v}"
+    tool="${tool%"_$version"}"
+    write_tool "${out%/*}/$tool.exe" "$version"
+    python3 -m zipfile -c "$out" "${out%/*}/$tool.exe"
+    ;;
+  *) write_tool "$out" 4.5.6 ;;
 esac
 EOF_CURL
+cat >"$TMP/bin/sha256sum" <<'EOF_SHA'
+#!/usr/bin/env bash
+if [[ -n "${STUB_SHA256:-}" ]]; then
+  read -r line
+  want="${line%% *}"
+  [[ "$want" == "$STUB_SHA256" ]] || { echo "checksum mismatch" >&2; exit 1; }
+  exit 0
+fi
+exec /usr/bin/sha256sum "$@"
+EOF_SHA
 for tool in 'zizmor 1.2.3' 'yamllint 2.3.4' 'ast-grep 3.4.5'; do
   printf '%s\n' '#!/usr/bin/env bash' "echo '$tool'" >"$TMP/bin/${tool% *}"
 done
@@ -90,6 +112,41 @@ if [[ "$rc" -eq 0 && "$calls" == *"zizmor==1.2.3"*"/v4.5.6/hadolint-windows-x86_
   ok "Windows installs zizmor and the hadolint release binary at the pinned versions"
 else
   bad "Windows installs zizmor and the hadolint release binary" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+fi
+
+ACTIONLINT_PIN_SHA256="7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8"
+STUB_SHA256="$ACTIONLINT_PIN_SHA256" install_linters Windows actionlint
+if [[ "$rc" -eq 0 && "$calls" == *"/v1.17.1/actionlint_1.17.1_windows_amd64.zip"* && "$calls" != *"checksums"* ]] &&
+  [[ -x "$TMP/rt/actionlint-bin/actionlint.exe" ]] &&
+  grep -q 'actionlint-bin$' "$TMP/path"; then
+  ok "Windows installs actionlint verified against its pinned SHA-256 without downloading release checksums"
+else
+  bad "Windows installs actionlint with pinned SHA-256" "rc=$rc out=$out calls=$calls path=$(cat "$TMP/path")"
+fi
+
+rm -r "$TMP/rt/actionlint-bin"
+install_linters Windows actionlint
+if [[ "$rc" -ne 0 && ! -s "$TMP/path" ]]; then
+  ok "an actionlint archive that does not match the pinned SHA-256 is refused"
+else
+  bad "an actionlint SHA-256 mismatch should fail" "rc=$rc out=$out"
+fi
+
+cp "$actions/actionlint/action.yml" "$TMP/actionlint.yml.bak"
+sed 's/default: 1\.17\.1/default: 9.9.9/' "$TMP/actionlint.yml.bak" >"$actions/actionlint/action.yml"
+install_linters Windows actionlint
+if [[ "$rc" -ne 0 && "$out" == *"9.9.9"*"1.17.1"* && -z "$calls" ]]; then
+  ok "an actionlint version bump without updating the pinned Windows SHA-256 fails closed before download"
+else
+  bad "an unpinned actionlint version should fail closed" "rc=$rc out=$out calls=$calls"
+fi
+mv "$TMP/actionlint.yml.bak" "$actions/actionlint/action.yml"
+
+install_linters Linux actionlint
+if [[ "$rc" -eq 2 && "$out" == *"Windows only"*"Fix: "*"Not a fix: "* && -z "$calls" ]]; then
+  ok "Linux is sent to the ci-workflows action for actionlint"
+else
+  bad "actionlint on Linux should exit 2 before any download" "rc=$rc out=$out calls=$calls"
 fi
 
 rm -r "$TMP/rt/hadolint-bin"

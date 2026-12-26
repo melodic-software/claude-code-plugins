@@ -54,6 +54,25 @@ if ((rc == 0)) && [[ "$out" == *"standards-format-shell"*"every hook is within i
 else
   fail "the CI run with a standards checkout should pass (rc=$rc): $out"
 fi
+STANDARDS_DIR="" ci_gate --root "$r" --force
+if ((rc == 2)) && [[ "$out" == *"FAIL: lefthook.yml: there is no standards checkout"*"format-grouped.yaml components/lefthook/guardrails.yaml,"*"Fix: "*"Not a fix: "* ]]; then
+  ok "in CI a missing standards checkout stops the gate"
+else
+  fail "a missing standards checkout should exit 2 in CI (rc=$rc): $out"
+fi
+mkdir -p "$TMP/failing-cygpath" "$TMP/gate-tmp" "$TMP/caller-clone"
+printf '%s\n' '#!/bin/sh' 'echo MINGW64_NT-10.0' >"$TMP/failing-cygpath/uname"
+printf '%s\n' '#!/bin/sh' 'exit 1' >"$TMP/failing-cygpath/cygpath"
+chmod +x "$TMP/failing-cygpath/"*
+g "$TMP/caller-clone" init -q
+cp "$TMP/caller-clone/.git/config" "$TMP/caller-config"
+out="$(cd "$TMP/caller-clone" && PATH="$TMP/failing-cygpath:$PATH" TMPDIR="$TMP/gate-tmp" STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 2>&1)"
+rc=$?
+if ((rc == 2)) && cmp -s "$TMP/caller-config" "$TMP/caller-clone/.git/config" && [[ -z "$(ls -A "$TMP/gate-tmp")" ]]; then
+  ok "a failed Windows path conversion stops the gate before it writes to the caller's clone, and leaves no temporary directory"
+else
+  fail "a failed cygpath should exit 2 with the caller's git config unchanged (rc=$rc, left: $(ls -A "$TMP/gate-tmp"), config: $(cat "$TMP/caller-clone/.git/config")): $out"
+fi
 mv "$std_dir/components/lefthook/guardrails.yaml" "$TMP/moved-guardrails.yaml"
 STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force
 if ((rc == 2)) && [[ "$out" == *"FAIL: lefthook.yml: $std_dir does not have the standards files it loads: components/lefthook/guardrails.yaml,"*"Fix: "*"Not a fix: "* ]]; then
@@ -191,6 +210,31 @@ if ((rc == 0)) && [[ "$out" == *"skipped: some-checker is not installed"* ]]; th
   ok "locally the same missing tool is reported as skipped"
 else
   fail "a missing tool should only be reported locally (rc=$rc): $out"
+fi
+
+printf '%s\n' '#!/bin/sh' "sleep $((1 * x))" >"$std_dir/.lefthook/pre-commit/standards-format-shell.sh"
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms $((500 * x)) --ref-ms 1000 --pre-commit-mode report 2>&1)"
+rc=$?
+if ((rc == 0)) && [[ "$out" == *"NOTICE: pre-commit took "*"report mode"* && "$out" == *"enforced hooks are within budget; pre-commit exceeded its budget (report mode)"* && "$out" != *"every hook is within its budget"* ]]; then
+  ok "--pre-commit-mode report prints a notice and closing summary without claiming every hook is within budget"
+else
+  fail "--pre-commit-mode report should exit 0 with notice and accurate summary on over-budget pre-commit (rc=$rc): $out"
+fi
+
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 1 --ref-ms 1000 --pre-commit-mode report 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: pre-push took "* ]]; then
+  ok "--pre-commit-mode report still enforces pre-push budget"
+else
+  fail "--pre-commit-mode report should still fail when pre-push is over budget (rc=$rc): $out"
+fi
+
+out="$(STANDARDS_DIR="$std_dir" gate --root "$r" --force --runs 1 --sizes 120 --budget-ms 1 --ref-ms 1000 --pre-commit-mode bogus 2>&1)"
+rc=$?
+if ((rc == 2)); then
+  ok "invalid --pre-commit-mode value exits 2"
+else
+  fail "invalid --pre-commit-mode should exit 2 (rc=$rc): $out"
 fi
 
 test_harness::report

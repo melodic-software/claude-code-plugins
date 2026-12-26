@@ -5,6 +5,8 @@ shopt -s inherit_errexit
 actions="${API_BUDGET_SCRIPT:?API_BUDGET_SCRIPT is required: run setup-api-budget first}"
 actions="${actions%/*}/.."
 analysis="$actions/check-static-analysis"
+ACTIONLINT_WINDOWS_VERSION="1.17.1"
+ACTIONLINT_WINDOWS_AMD64_SHA256="7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8"
 
 read_pin() {
   local tool=$1 file=$2 expression=$3 version
@@ -31,26 +33,45 @@ install_wheel() {
   require_version "$tool" "$version"
 }
 
-install_hadolint_windows() {
-  local version=$1 bin asset=hadolint-windows-x86_64.exe release work
-  release="https://github.com/hadolint/hadolint/releases/download/v$version"
-  bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/hadolint-bin"
-  work="$(mktemp -d "$RUNNER_TEMP/hadolint.XXXXXXXX")"
+install_windows_release() {
+  local tool=$1 version=$2 release=$3 asset=$4 checksum_spec=$5 bin work
+  bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/$tool-bin"
+  work="$(mktemp -d "$RUNNER_TEMP/$tool.XXXXXXXX")"
   curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$work/$asset" "$release/$asset"
-  curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$work/checksums.sha256" "$release/checksums.sha256"
-  (cd "$work" && tr -d '\r' <checksums.sha256 | grep -E "[ *]$asset\$" | sha256sum -c -)
+  if [[ "$checksum_spec" == sha256:* ]]; then
+    printf '%s  %s\n' "${checksum_spec#sha256:}" "$asset" | (cd "$work" && sha256sum -c -)
+  else
+    curl -fSL --no-progress-meter --retry 7 --retry-all-errors -o "$work/$checksum_spec" "$release/$checksum_spec"
+    (cd "$work" && tr -d '\r' <"$checksum_spec" | grep -E "[ *]$asset\$" | sha256sum -c -)
+  fi
   mkdir -p "$bin"
-  mv "$work/$asset" "$bin/hadolint.exe"
-  chmod +x "$bin/hadolint.exe"
-  require_version "$bin/hadolint.exe" "$version"
+  if [[ "$asset" == *.zip ]]; then
+    (cd "$work" && python -I -m zipfile -e "$asset" unpacked)
+    mv "$work/unpacked/$tool.exe" "$bin/$tool.exe"
+  else
+    mv "$work/$asset" "$bin/$tool.exe"
+  fi
+  chmod +x "$bin/$tool.exe"
+  require_version "$bin/$tool.exe" "$version"
   if command -v cygpath >/dev/null 2>&1; then bin="$(cygpath -w "$bin")"; fi
   echo "$bin" >>"${GITHUB_PATH:?GITHUB_PATH is required}"
+}
+
+require_windows() {
+  [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]] || {
+    echo "::error::install-hook-linters.sh: $1 is installed here on Windows only. Fix: use the ci-workflows action $1 on this runner. Not a fix: a second download here." >&2
+    exit 2
+  }
+}
+
+read_action_pin() {
+  read_pin "$1" "$actions/$1/action.yml" '/^  version:/,/^  [a-z]/s/^    default: //p'
 }
 
 for tool in "$@"; do
   case "$tool" in
     zizmor)
-      version="$(read_pin zizmor "$actions/zizmor/action.yml" '/^  version:/,/^  [a-z]/s/^    default: //p')"
+      version="$(read_action_pin zizmor)"
       install_wheel zizmor zizmor "$version"
       ;;
     yamllint)
@@ -64,10 +85,21 @@ for tool in "$@"; do
     hadolint)
       if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
         version="$(read_pin hadolint "$analysis/install-hadolint.sh" 's/^version="\(.*\)"$/\1/p')"
-        install_hadolint_windows "$version"
+        install_windows_release hadolint "$version" "https://github.com/hadolint/hadolint/releases/download/v$version" \
+          hadolint-windows-x86_64.exe checksums.sha256
       else
         bash "$analysis/install-hadolint.sh"
       fi
+      ;;
+    actionlint)
+      require_windows actionlint
+      version="$(read_action_pin actionlint)"
+      if [[ "$version" != "$ACTIONLINT_WINDOWS_VERSION" ]]; then
+        echo "::error::install-hook-linters.sh: actionlint pin is $version, but Windows SHA-256 is pinned for $ACTIONLINT_WINDOWS_VERSION. Fix: update ACTIONLINT_WINDOWS_VERSION and ACTIONLINT_WINDOWS_AMD64_SHA256 together." >&2
+        exit 1
+      fi
+      install_windows_release actionlint "$version" "https://github.com/kjanat/actionlint/releases/download/v$version" \
+        "actionlint_${version}_windows_amd64.zip" "sha256:$ACTIONLINT_WINDOWS_AMD64_SHA256"
       ;;
     *)
       echo "::error::install-hook-linters.sh: unknown linter $tool" >&2

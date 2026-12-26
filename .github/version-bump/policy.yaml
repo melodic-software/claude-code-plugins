@@ -77,3 +77,15 @@ tools:
       - file: .github/scripts/pr-require-checks/install-windows-hook-tools.sh
         path: {regex: '^SHELLCHECK_SHA256="([0-9a-f]{64})"$'}
         digest: {assetFile: 'shellcheck-v{version}.zip'}
+
+  actionlint:
+    class: third-party
+    line: minor
+    file: .github/scripts/pr-require-checks/install-hook-linters.sh
+    version: {regex: '^ACTIONLINT_WINDOWS_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
+    source: {type: github-release, repo: kjanat/actionlint, tagPrefix: v}
+    verify:
+      checksums: {asset: 'actionlint_{version}_checksums.txt', algo: sha256}
+    fields:
+      - path: {regex: '^ACTIONLINT_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
+        digest: {asset: 'actionlint_{version}_windows_amd64.zip'}

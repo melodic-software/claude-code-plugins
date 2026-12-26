@@ -283,6 +283,7 @@ jobs:
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_hook_budget_windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
+    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     permissions: { contents: read }
     defaults: { run: { shell: bash } }
     steps:
