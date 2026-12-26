@@ -3,8 +3,15 @@
 from __future__ import annotations
 
 import ast
+import sys
 import unittest
 from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+import babysit_merge_policy_gh as _policy_gh
+import babysit_merge_policy_types as _policy_types
 
 SCRIPTS_DIR = Path(__file__).resolve().parent.parent
 
@@ -218,6 +225,35 @@ class TestBabysitMergePolicyImports(unittest.TestCase):
             "sibling modules must call public names on babysit_merge_policy_gh:\n"
             + "\n".join(violations),
         )
+
+    def test_unregistered_trusted_humans_loader_fails_closed(self) -> None:
+        reader = _policy_gh.permission_reader("owner/repo")
+        actor = {
+            "__typename": "User",
+            "login": "outside-writer",
+            "databaseId": 99999,
+            "authorAssociation": "COLLABORATOR",
+        }
+
+        def fake_get(endpoint: str) -> tuple[int, dict[str, str] | None]:
+            if endpoint.endswith("/permission"):
+                return (200, {"permission": "write"})
+            return (404, None)
+
+        with (
+            mock.patch.object(_policy_gh, "_trusted_humans_loader", None),
+            mock.patch.object(_policy_gh, "get", side_effect=fake_get),
+        ):
+            with self.assertRaises(_policy_types.PolicyReadError):
+                _policy_gh.is_trusted_writer(actor, "outside-writer", reader)
+            self.assertFalse(
+                _policy_gh.is_human(
+                    actor,
+                    repo="owner/repo",
+                    agent_identity=None,
+                    permission=_policy_gh.permission_reader("owner/repo"),
+                )
+            )
 
 
 if __name__ == "__main__":

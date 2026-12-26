@@ -298,7 +298,9 @@ class _PermissionReader:
     def trusted_humans(self) -> Collection[int] | None:
         if self._trusted_humans is _UNSET:
             loader = _trusted_humans_loader
-            self._trusted_humans = None if loader is None else loader(self._repo)
+            if loader is None:
+                raise _types.PolicyReadError("trusted-humans loader is not registered")
+            self._trusted_humans = loader(self._repo)
         return cast(Collection[int] | None, self._trusted_humans)
 
     def org_member(self, login: str) -> bool:

@@ -26,11 +26,11 @@ if ! tip="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/main" --jq .object.sh
   exit 0
 fi
 policy="$(gh api -H 'Accept: application/vnd.github.raw' \
-  "repos/$GITHUB_REPOSITORY/contents/plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py?ref=main")" || policy=''
+  "repos/$GITHUB_REPOSITORY/contents/plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy_green_main.py?ref=main")" || policy=''
 span_days="$(sed -n 's/^GREEN_SPAN = timedelta(days=\([1-9][0-9]*\))$/\1/p' <<<"$policy")"
 spans="$(sed -n 's/^GREEN_SPANS = \([1-9][0-9]*\)$/\1/p' <<<"$policy")"
 if [[ ! "$span_days" =~ ^[1-9][0-9]*$ || ! "$spans" =~ ^[1-9][0-9]*$ ]]; then
-  echo "::warning::GREEN_SPAN or GREEN_SPANS could not be read from babysit_merge_policy.py: no record closed"
+  echo "::warning::GREEN_SPAN or GREEN_SPANS could not be read from babysit_merge_policy_green_main.py: no record closed"
   exit 0
 fi
 span_s=$((span_days * 86400))
