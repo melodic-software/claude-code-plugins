@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 # shellcheck source=lib/plugin-hook-assets.sh
 . "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
 base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
-parts_host_ms="307 46 40 0.97" share_commit="0.26 0.29 0.28 0.17" share_push="0 0.19 0.18 0.63"
+parts_host_ms="46 40 0.97" share_commit="0.39 0.38 0.23" share_push="0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
   MINGW* | MSYS* | CYGWIN*) platform=windows ;;
@@ -19,7 +19,7 @@ case "$(uname -s 2>/dev/null)" in
 esac
 if [[ "$platform" == windows ]]; then
   unset MSYS_NO_PATHCONV MSYS2_ARG_CONV_EXCL
-  parts_host_ms="736 274 226 54.06" desk_commit_ms=20049 desk_push_ms=2934
+  parts_host_ms="274 226 54.06" desk_commit_ms=20049 desk_push_ms=2934
 fi
 
 usage() {
@@ -379,11 +379,10 @@ part_files() {
 ratio_of() {
   awk -v s="$1" -v m="${parts_ms[*]}" -v h="$parts_host_ms" 'BEGIN {
     split(s, a, " "); split(m, b, " "); split(h, c, " ")
-    for (i = 2; i <= 4; i++) r += a[i] * b[i - 1] / c[i]
+    for (i = 1; i <= 3; i++) r += a[i] * b[i] / c[i]
     printf "%.4f", r
   }'
 }
-share_commit="0 0.39 0.38 0.23"
 if [[ -n "$ref_ms" ]]; then
   ratio_commit="$(awk -v a="$ref_ms" -v b="$ref_host_ms" 'BEGIN { printf "%.4f", a / b }')"
   ratio_push=$ratio_commit
@@ -411,7 +410,7 @@ else
   parts_ms=("$(median <"$refdir/starts")" "$(median <"$refdir/files")" "$(awk -v s="$S" 'BEGIN { printf "%.2f", s / 1e3 }')")
   ratio_commit="$(ratio_of "$share_commit")"
   ratio_push="$(ratio_of "$share_push")"
-  read -r _ h_starts h_files h_spawn <<<"$parts_host_ms"
+  read -r h_starts h_files h_spawn <<<"$parts_host_ms"
   ref_line="reference workload: $((parts_ms[0] + parts_ms[1])) ms: starts ${parts_ms[0]} ms (desk $h_starts), files ${parts_ms[1]} ms (desk $h_files), median of 5 each; spawn S ${parts_ms[2]} ms (desk $h_spawn); $platform desk"
 fi
 limit_of() { awk -v b="$budget_ms" -v r="$1" 'BEGIN { printf "%.0f", b * 1000 * r }'; }
@@ -725,22 +724,32 @@ sum_or_longest() {
   fi
 }
 
+sum_entries() {
+  local entry u sum_u=0
+  for entry in "$@"; do
+    IFS=$'\037' read -r _ u <<<"$entry"
+    sum_u=$((sum_u + u))
+  done
+  printf '%s' "$sum_u"
+}
+
 time_total_again() {
-  local row a b parallel first at outcome counted_rows name top_grp us parts
+  local row a b parallel first at outcome counted_rows name lane us parts
   local -a entries=()
   echo "  the total of $(secs "$total") is over the $(secs "$limit_us") budget: counted entries timed again, each judged on its lower time"
   slow_us=0
   for row in "${units[@]}"; do
-    IFS=$'\037' read -r a b parallel first at outcome counted_rows name top_grp <<<"$row"
+    IFS=$'\037' read -r a b parallel first at outcome counted_rows name lane <<<"$row"
     time_rows "$a" "$b" "$@"
     IFS=' ' read -r -a parts <<<"$counted_rows"
     us="$(unit_time "$parallel" "${parts[@]}")" || exit 2
     echo "  $name timed again: $(secs "$us")"
     if ((us > first)) || [[ "$(unit_outcome "$a" "$b")" != "$outcome" ]]; then us=$first; fi
-    entries+=("$top_grp"$'\037'"$us")
+    entries+=("$lane"$'\037'"$us")
     ((us > slow_us)) && slow_us=$us && slow=$name && slow_at=$at
   done
   total="$(sum_or_longest "$ev" "${entries[@]}")"
+  sum_total="$(sum_entries "${entries[@]}")"
 }
 
 entry_file() {
@@ -755,7 +764,7 @@ entry_file() {
 }
 
 time_hook() {
-  local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 top_grp total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
+  local ev=$1 what=$2 repo=$3 line cfg e name kind val grp piped gpar g2 top_grp lane total=0 sum_total=0 slow="" slow_us=0 slow_at="" tree="" push_ref
   local i j k n us unit_us unit_name unit_at part_us ex shipped lenient limit_us parallel
   local desk_ms=$desk_commit_ms ratio=$ratio_commit
   [[ "$ev" == pre-push ]] && desk_ms=$desk_push_ms && ratio=$ratio_push
@@ -830,13 +839,17 @@ time_hook() {
         unit_name="group ${grp##*:}"
         printf '  %-48s %9s  %7s\n' "$unit_name total" "$(secs "$unit_us")" "$(in_s "$unit_us")"
       fi
-      total_entries+=("$top_grp"$'\037'"$unit_us")
+      lane="${top_grp:-$grp}"
+      total_entries+=("$lane"$'\037'"$unit_us")
       ((unit_us > slow_us)) && slow_us=$unit_us && slow=$unit_name && slow_at=$unit_at
-      units+=("$i"$'\037'"$j"$'\037'"$parallel"$'\037'"$unit_us"$'\037'"$unit_at"$'\037'"$(unit_outcome "$i" "$j")"$'\037'"${parts[*]}"$'\037'"$unit_name"$'\037'"$top_grp")
+      units+=("$i"$'\037'"$j"$'\037'"$parallel"$'\037'"$unit_us"$'\037'"$unit_at"$'\037'"$(unit_outcome "$i" "$j")"$'\037'"${parts[*]}"$'\037'"$unit_name"$'\037'"$lane")
     fi
     i=$j
   done
-  ((${#total_entries[@]})) && total="$(sum_or_longest "$ev" "${total_entries[@]}")"
+  if ((${#total_entries[@]})); then
+    total="$(sum_or_longest "$ev" "${total_entries[@]}")"
+    sum_total="$(sum_entries "${total_entries[@]}")"
+  fi
   time_again "$@"
   if [[ -z "$slow" ]]; then
     echo "  no entry ran"
@@ -846,7 +859,7 @@ time_hook() {
     time_total_again "$@"
   fi
   printf '  %-48s %9s  %7s\n' total "$(secs "$total")" "$(in_s "$total")"
-  awk -v t="$total" -v d="$desk_ms" -v ref="$ratio" -v l="$limit_us" -v ev="$ev" -v ci="${GITHUB_ACTIONS:-}" 'BEGIN {
+  awk -v t="$sum_total" -v d="$desk_ms" -v ref="$ratio" -v l="$limit_us" -v ev="$ev" -v ci="${GITHUB_ACTIONS:-}" 'BEGIN {
     hooks = t / 1000 / d
     printf "  reference ratio %.2f; scaled budget %.3f s; hooks ratio %.2f (this total / desk total %d ms)\n", ref, l / 1e6, hooks, d
     if (ci == "true" && (hooks > ref * 1.3 || ref > hooks * 1.3))

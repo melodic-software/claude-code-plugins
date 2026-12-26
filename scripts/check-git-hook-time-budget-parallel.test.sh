@@ -94,6 +94,75 @@ else
   bad "sequential pre-commit should sum and fail at ${budget_ms}ms" "rc=$rc out=$out"
 fi
 
+r_plain="$TMP/plain-group"
+make_repo "$r_plain" "  parallel: true"
+cat >"$r_plain/std/components/lefthook/default.yaml" <<'EOF'
+pre-commit:
+  jobs:
+    - name: plain-seq
+      group:
+        jobs:
+          - name: step-a
+            script: fmt.sh
+            runner: sh
+          - name: step-b
+            script: lint.sh
+            runner: sh
+    - name: piped-mixed
+      group:
+        piped: true
+        jobs:
+          - name: direct-job
+            script: gitleaks.sh
+            runner: sh
+          - name: nested-par
+            group:
+              parallel: true
+              jobs:
+                - name: nested-step
+                  script: fmt.sh
+                  runner: sh
+pre-push:
+  jobs:
+    - name: standards-pre-push-content
+      script: push.sh
+      runner: sh
+EOF
+mixed_budget_ms=$((550 * x))
+out="$(STANDARDS_DIR="$r_plain/std" bash "$GATE" --root "$r_plain" --force --runs 1 --sizes 120 --budget-ms "$mixed_budget_ms" --ref-ms 1000 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: pre-commit took "* ]]; then
+  ok "under parallel: true, a piped group sums a direct job with its nested group (0.65*x > 0.55*x fails)"
+else
+  bad "piped group with direct job + nested group should sum and fail at ${mixed_budget_ms}ms" "rc=$rc out=$out"
+fi
+cat >"$r_plain/std/components/lefthook/default.yaml" <<'EOF'
+pre-commit:
+  jobs:
+    - name: plain-seq
+      group:
+        jobs:
+          - name: step-a
+            script: fmt.sh
+            runner: sh
+          - name: step-b
+            script: lint.sh
+            runner: sh
+pre-push:
+  jobs:
+    - name: standards-pre-push-content
+      script: push.sh
+      runner: sh
+EOF
+plain_budget_ms=$((380 * x))
+out="$(STANDARDS_DIR="$r_plain/std" bash "$GATE" --root "$r_plain" --force --runs 1 --sizes 120 --budget-ms "$plain_budget_ms" --ref-ms 1000 2>&1)"
+rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL: pre-commit took "* ]]; then
+  ok "under parallel: true, a plain sequential group sums its members (0.50*x > 0.38*x fails)"
+else
+  bad "plain sequential group should sum its members and fail at ${plain_budget_ms}ms" "rc=$rc out=$out"
+fi
+
 no_pwsh_bin="$TMP/no-pwsh-bin"
 mkdir -p "$no_pwsh_bin"
 for cmd in bash sh git awk sed grep tr cut sort head tail cat mkdir rm cp mv ln paste seq date stat tee mktemp chmod find realpath dirname basename env jq wc python3 node sleep; do

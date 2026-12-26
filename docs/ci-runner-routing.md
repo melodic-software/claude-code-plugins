@@ -39,7 +39,7 @@ Workflow source contains no organization runner label, host name, or GitHub
 App identifier. Each reusable workflow from `melodic-software/ci-workflows` is
 called at `@main` and has an approved contract in
 [`components/runner-policy/policy.json`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/policy.json)
-of `melodic-software/standards`, which the `lint-repo` job's runner-policy step
+of `melodic-software/standards`, which `PR Run Checks` (`check-workflow-policies`)
 reads at the run's standards commit. No call passes a machine: each shared job
 names its own role.
 

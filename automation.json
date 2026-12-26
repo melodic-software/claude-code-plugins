@@ -47,7 +47,7 @@
       },
       "pyright": {
         "enabled": false,
-        "reason": "outside-limit: pr-require-checks runs diff-scoped pyright ratchet via scripts/check-lint-ratchets.sh: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-lint-ratchets.sh"
+        "reason": "outside-limit: pr-require-checks runs diff-scoped pyright ratchet via scripts/lint-ratchet.py: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/lint-ratchet.py"
       },
       "typosExclude": "plugins/*/skills/*/vendor/** plugins/*/tools/*/vendor/** plugins/testing/skills/audit/evals/judge-calibration/cases/** plugins/developer-experience/evals/sources/labels/**",
       "gitleaks": {
@@ -79,7 +79,7 @@
         },
         "ty": {
           "enabled": false,
-          "reason": "outside-limit: Python type checking is enforced via pyright in scripts/check-lint-ratchets.sh rather than duplicating with ty: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/check-lint-ratchets.sh"
+          "reason": "outside-limit: Python type checking is enforced via pyright in scripts/lint-ratchet.py rather than duplicating with ty: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/lint-ratchet.py"
         }
       }
     }

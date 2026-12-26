@@ -94,7 +94,7 @@ runs:
   - name: Install locked root Biome and CI helper toolchains
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --ci-deps
-  - name: Install pinned runner-policy and workflow-check dependencies
+  - name: Install pinned standards root packages for workflow checks
     if: inputs.run-workflows == 'true'
     env:
       STANDARDS_DIR: ${{ steps.standards.outputs.path }}
