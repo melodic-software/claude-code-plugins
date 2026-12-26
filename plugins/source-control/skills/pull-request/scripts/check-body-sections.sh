@@ -23,7 +23,6 @@ linkage::chomp_to() {
 _PLV_CHOMP_TAIL_ERE=$'[^\n]\n+$'
 _PLV_ALL_NEWLINES_ERE=$'^\n+$'
 
-umask 077
 _PR_LINKAGE_HERESTRING_MAX=16000
 
 linkage::split_lines() {
@@ -31,10 +30,7 @@ linkage::split_lines() {
     readarray -t LINKAGE_LINES <<<"$1"
     return 0
   fi
-  local __plv_file="${TMPDIR:-/tmp}/pr-body-sections-lines.$$"
-  printf '%s\n' "$1" >"$__plv_file"
-  readarray -t LINKAGE_LINES <"$__plv_file"
-  rm -f "$__plv_file"
+  readarray -t LINKAGE_LINES < <(printf '%s\n' "$1")
 }
 
 strip_html_comments_to() {
@@ -298,9 +294,19 @@ linkage::problems() {
   ((${#LINKAGE_PROBLEMS[@]} == 0))
 }
 
+linkage::negated_problems() {
+  linkage::scan_body "$1" || :
+  ((${#LINKAGE_PROBLEMS[@]} == 0))
+}
+
 body=$(cat)
 if [[ "${1:-}" == "--contract" ]]; then
   linkage::problems "$body" && exit 0
+  printf '%s\n' "${LINKAGE_PROBLEMS[@]}" >&2
+  exit 1
+fi
+if [[ "${1:-}" == "--negated-only" ]]; then
+  linkage::negated_problems "$body" && exit 0
   printf '%s\n' "${LINKAGE_PROBLEMS[@]}" >&2
   exit 1
 fi

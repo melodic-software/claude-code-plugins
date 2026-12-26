@@ -242,7 +242,7 @@ spelling (including `git -C <dir> worktree add`, wrapped forms, and extra
 spaces between the words) reaches them, except a tab or a line continuation right after
 `worktree`, which skips the hook. Every other Bash call, including
 `git worktree list` and a path that merely contains `worktree`, starts neither hook
-process. The same best-effort caveat applies: a command containing `$()`, a
+process. Best-effort caveat: a command containing `$()`, a
 backtick or `$VAR` spawns both processes whatever its text, since the filter cannot see
 what the substitution expands to.
 
@@ -333,14 +333,14 @@ off.
 
 ## Requirements
 
-- **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the PR-linkage and worktree gates
+- **shfmt v3.14.x (v3.14.1 or later, below v3.15.0)**, which the worktree gates
   read commands through. Without it the gates deny the commands they read, naming the cause. They
   also read simple zsh words, and refuse other zsh syntax. The
   setup check warns on v3.15.0 and later, which rejects some valid bash
   ([mvdan/sh#1494](https://github.com/mvdan/sh/issues/1494)); use v3.14.x.
 - **Node.js** on `PATH`, installed yourself: every hook row launches through
   `node hooks/exec-bash.mjs`, and this plugin does not count on a Claude Code install to provide
-  `node`. Without `node` the hooks do not launch and the PR-linkage and worktree gates are not
+  `node`. Without `node` the hooks do not launch and the worktree gates are not
   enforced. The setup `check` reports whether `node` resolves. For what Claude Code itself
   requires, see [Advanced setup: System requirements](https://code.claude.com/docs/en/setup#system-requirements).
 - **The `claude` CLI** on the hooks' `PATH`, for `worktree-remove-gate`: it reaps install records

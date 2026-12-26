@@ -283,17 +283,17 @@ A body passed at PR creation fully overrides the repository's PR template ([GitH
 - **Closing-keyword line** (`${CLOSES_LINE}` at top): always populated by §2.4.0 (branch-derived `Closes #N`, the multi-issue prompt, or the orphan-PR opt-out) and asserted by the §2.4.2 gate before create. It is required and always present, independent of `pr_body_required_sections`.
 - **`## Related` section**: present when `Related` is in the resolved `${REQUIRED_SECTIONS[@]}` (literal `N/A`, replaced by `${REFS_LINES}` when related-but-not-closed references exist: sibling PRs, ADRs, decision-log entries), or ad hoc when `${REFS_LINES}` is non-empty though `Related` is not required. Absent under the `briefing` default (no config) with no refs to carry. The issue this PR *closes* always belongs on the closing-keyword line, not here.
 
-A PR that references an issue without closing it carries `Refs: #N` (or `Relates to: #N`) alone on its own line, which satisfies the §2.4.2 pre-create gate and the repository's `check-contract` step; the accepted forms are checked by [`scripts/check-body-sections.sh`](../scripts/check-body-sections.sh). A `Refs #N` without the colon, and the `Refs #Y — <why>` bullets `${REFS_LINES}` carries into `## Related`, are not linkage. A closing keyword under a negation (`does not close #N`) still registers as a closing reference on GitHub, so CI blocks it; use the `Refs:` line instead. A real `Closes #N` (the common path) meets linkage; a PR that closes nothing needs a `Refs: #N` line or a `No related issue:` line.
+A PR that references an issue without closing it carries `Refs: #N` (or `Relates to: #N`) alone on its own line (optionally with a Markdown list marker `-`, `*`, or `+`, and optional `owner/repo` prefix), matching `NON_CLOSING_REGEX` in §2.4.2.1 below (and enforced under `--contract` by [`scripts/check-body-sections.sh`](../scripts/check-body-sections.sh)). A `Refs #N` without the colon, and the `Refs #Y — <why>` bullets `${REFS_LINES}` carries into `## Related`, are not linkage. A closing keyword under a negation (`does not close #N`) still registers as a closing reference on GitHub, so §2.4.2.1 (`check-body-sections.sh --negated-only`) and CI block it; use the `Refs:` line instead. A real `Closes #N` (the common path) meets linkage; a PR that closes nothing needs a `Refs: #N` line or a `No related issue:` line.
 
 ### 2.4.2 Pre-create gate
 
-Before creating the PR, run two independent checks against the body file `$BODY_FILE`: the closing-keyword check and the required-section check (generic: it reads `pr_body_required_sections`, never a hardcoded section list). Both must pass. When the repository ships `scripts/check-pr-contract-local.sh`, also run it against `$BODY_FILE` to check the repository's full local PR contract (title, linkage, required sections, and changed-files list coverage) before calling `gh pr create`.
+Before creating the PR, run two independent checks against the body file `$BODY_FILE`: the closing-keyword and negated-closer check (§2.4.2.1) and the required-section check (§2.4.2.2, generic: it reads `pr_body_required_sections`, never a hardcoded section list). Both must pass. When the repository ships `scripts/check-pr-contract-local.sh`, also run it against `$BODY_FILE` to check the repository's full local PR contract (title, linkage, required sections, and changed-files list coverage) before calling `gh pr create`.
 
-A PR create or edit command issued **outside** this skill should run the harness-agnostic `gh preflight pr` / `gh preflight pr create` CLI (or the repository's `scripts/check-pr-contract-local.sh`) before opening the PR; CI's PR-body contract check remains the authoritative enforcement backstop.
+A PR create or edit command issued **outside** this skill should run the optional [`melodic-software/gh-preflight`](https://github.com/melodic-software/gh-preflight) `gh` extension (`gh preflight pr` / `gh preflight pr create`, when installed) or the repository's `scripts/check-pr-contract-local.sh` (where shipped) before opening the PR; CI's PR-body contract check remains the authoritative enforcement backstop.
 
 #### 2.4.2.1 Verify closing-keyword line
 
-Grep `$BODY_FILE` for a valid closing keyword, a non-closing `Refs:` marker, an opt-out marker, or a link line §2.4.0 took from the bound tracker's adapter (whose grammar need not be GitHub's). This catches a §2.4.0 fall-through (issue-existence check failed without the orphan-PR prompt running, user dismissed the prompt, `$CLOSES_LINE` empty) so no PR ships without a linkage signal.
+Grep `$BODY_FILE` for a valid closing keyword, a non-closing `Refs:` marker, an opt-out marker, or a link line §2.4.0 took from the bound tracker's adapter (whose grammar need not be GitHub's), then verify no negated closing reference (`does not close #N`) appears outside code or comments. This catches both a §2.4.0 fall-through (issue-existence check failed without the orphan-PR prompt running, user dismissed the prompt, `$CLOSES_LINE` empty) and a negated closer that GitHub would still auto-close on merge.
 
 ```bash
 # Case-insensitive — covers ALL 9 valid keywords (close/closes/closed/fix/
@@ -323,6 +323,11 @@ else
   echo "⚠ PR body lacks a native closing keyword (Closes/Fixes/Resolves #N, case-insensitive, optional colon), a non-closing \"Refs: #N\" (or \"Relates to: #N\") on its own line, and a \"No related issue:\" opt-out." >&2
   echo "  Re-run §2.4.0's orphan-PR prompt to choose: Closes #N | Refs: #N | No related issue: <reason>" >&2
   echo "  Aborting PR creation. (Silent proceed would orphan the PR from any tracked issue.)" >&2
+  exit 1
+fi
+
+if ! bash "<skill-dir>/scripts/check-body-sections.sh" --negated-only <"$BODY_FILE"; then
+  echo "  Aborting PR creation. Replace each negated closing reference with 'Refs: #N' on its own line." >&2
   exit 1
 fi
 ```
