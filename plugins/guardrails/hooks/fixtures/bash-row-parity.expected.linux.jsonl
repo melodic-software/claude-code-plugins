@@ -95,7 +95,7 @@
 {"id":92,"decision":"pass","lines":[]}
 {"id":93,"decision":"pass","lines":[]}
 {"id":94,"decision":"pass","lines":[]}
-{"id":95,"decision":"deny","lines":["! git push origin :topic","BLOCKED: the push refspec :topic has an empty source, so it deletes that ref on the remote (a lone : is the matching push and passes). Leave the remote ref, or ask the user to delete it; or the user adds push-delete to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
+{"id":95,"decision":"pass","lines":[]}
 {"id":96,"decision":"deny","lines":["! git push origin +main","BLOCKED: a leading + on a push refspec is a force-push. Drop the +, or use --force-with-lease=<ref>:<full-sha>; or the user adds push-force to block_dangerous_git_allow.","Do not retry it another way. A fix this message names is allowed. If it is still needed, ask the owner to run it themselves with the ! prefix:"]}
 {"id":97,"decision":"pass","lines":[]}
 {"id":98,"decision":"pass","lines":[]}
