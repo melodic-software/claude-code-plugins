@@ -202,13 +202,13 @@ security impact that merge carries; part 3 checks the gates that still run after
 that widens nothing is not a finding for touching a control. A widening finding says which control and what now gets
 through:
 
-- it widens who passes the trusted-trigger check (in this repository
-  `.github/actions/check-trusted-trigger/`, which reads the trusted-actor list);
+- it widens who passes the trusted-trigger check (`check-trusted-trigger` in
+  ci-workflows, which reads the trusted-actor list);
 - it widens the scope of the lanes App token a workflow requests or the broker mints (in this
-  repository `.github/actions/request-lane-token/`, or a workflow's token request);
+  repository `.github/actions/setup-maintenance-write/`, or a workflow's token request);
 - it leaves the lanes kill switch unable to stop a lane: a read that no longer fails closed, a
   lane that no longer consults it, or an output a lane no longer honors (in this repository
-  `.github/actions/check-kill-switch/`);
+  `.github/actions/check-kill-switch/` and `.github/automation-lanes.json`);
 - it widens what the token broker's signer process grants: a token's scope or permissions, which
   lanes or activities get one, an activity's effect, or what an activity's session may invoke (a
   skill added to its allowlist, judged by the tools that skill grants against those already
