@@ -307,10 +307,10 @@ env_unset_segment() {
   local ek
   _env_key ek "$1"
   if [[ "$ek" == SKIP ]]; then
-    SEG_SKIP_SET=1
+    SEG_SKIP_SET=2
     SEG_SKIP_ENV=""
   elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
-    SEG_HM_MAP[$ek]=""
+    SEG_HM_MAP[$ek]=$'\x01'
   fi
 }
 
@@ -462,27 +462,12 @@ env_config_check() {
   return 0
 }
 
-_is_value_long_opt() {
-  local sub="$1" opt="$2" o
-  [[ "$opt" == --?* && "$opt" != *=* && ${#opt} -ge 4 ]] || return 1
-  local -a opts=()
-  if [[ "$sub" == "push" ]]; then
-    opts=(--push-option --repo --receive-pack --exec)
-  else
-    opts=(--message --file --template --reuse-message --reedit-message --author --date --trailer --cleanup --fixup --squash --pathspec-from-file)
-  fi
-  for o in "${opts[@]}"; do
-    [[ "$o" == "$opt"* ]] && return 0
-  done
-  return 1
-}
-
 effective_hm_env_to() {
   local -n _ehm_out="$1"
   local k
   _ehm_out=""
   for k in "${!SEG_HM_MAP[@]}"; do
-    if [[ -n "${SEG_HM_MAP[$k]}" ]]; then
+    if [[ -n "${SEG_HM_MAP[$k]}" && "${SEG_HM_MAP[$k]}" != $'\x01' ]]; then
       _ehm_out="${SEG_HM_MAP[$k]}"
       return 0
     fi
@@ -524,19 +509,25 @@ check_segment() {
     local _hk
     if ((! SEG_ENV_CLEAR)); then
       for _hk in "${!HM_ENV_CARRY_MAP[@]}"; do
-        [[ -n "${HM_ENV_CARRY_MAP[$_hk]}" ]] && _next_hm[$_hk]="${HM_ENV_CARRY_MAP[$_hk]}"
+        _next_hm[$_hk]="${HM_ENV_CARRY_MAP[$_hk]}"
       done
     fi
     for _hk in "${!SEG_HM_MAP[@]}"; do
-      if [[ -n "${SEG_HM_MAP[$_hk]}" ]]; then
-        _next_hm[$_hk]="${SEG_HM_MAP[$_hk]}"
-      else
+      if [[ "${SEG_HM_MAP[$_hk]}" == $'\x01' ]]; then
         unset "_next_hm[$_hk]"
+      else
+        _next_hm[$_hk]="${SEG_HM_MAP[$_hk]}"
       fi
     done
     local _next_skip="" _next_skip_exp=0
     effective_skip_env_to _next_skip
-    [[ -n "$_next_skip" ]] && _next_skip_exp=1
+    if ((SEG_SKIP_SET == 1)); then
+      _next_skip_exp=1
+    elif ((SEG_SKIP_SET == 2 || SEG_ENV_CLEAR)); then
+      _next_skip_exp=0
+    else
+      _next_skip_exp=$SKIP_EXPORTED
+    fi
     local -A HM_ENV_CARRY_MAP=() HM_ENV_SHELL_MAP=()
     for _hk in "${!_next_hm[@]}"; do
       HM_ENV_CARRY_MAP[$_hk]="${_next_hm[$_hk]}"
@@ -634,36 +625,44 @@ check_segment() {
     x="${w[k]}"
     if [[ "$sub" == "push" ]]; then
       case "$x" in
-        -o | --push-option | --repo | --receive-pack | --exec)
-          ((k += 2))
+        --*=*)
+          ((k++))
           continue
           ;;
-        --push-option=* | --repo=* | --receive-pack=* | --exec=*)
-          ((k++))
+        -o | --pu* | --rep* | --rece* | --ex*)
+          ((k += 2))
           continue
           ;;
         --) break ;;
         *) ;;
       esac
+      if [[ "$x" =~ ^-[A-Za-z]+$ ]]; then
+        rest="${x#-}"
+        for ((ch = 0; ch < ${#rest}; ch++)); do
+          if [[ "${rest:ch:1}" == o ]]; then
+            if ((ch + 1 < ${#rest})); then
+              ((k++))
+            else
+              ((k += 2))
+            fi
+            continue 2
+          fi
+        done
+      fi
     else
       case "$x" in
-        -m | --message | -F | --file | -t | --template | -c | -C | --author | --date | \
-          --trailer | --cleanup | --fixup | --squash | --pathspec-from-file)
-          ((k += 2))
+        --*=*)
+          ((k++))
           continue
           ;;
-        --message=* | --file=* | --template=* | --author=* | --date=* | \
-          --trailer=* | --cleanup=* | --fixup=* | --squash=* | --pathspec-from-file=*)
-          ((k++))
+        -m | --m* | -F | --fi* | -t | --te* | --tr* | -c | -C | --reu* | --ree* | --au* | \
+          --da* | --cl* | --sq* | --pathspec-fr* | -U | --uni* | --inter-h*)
+          ((k += 2))
           continue
           ;;
         --) break ;;
         *) ;;
       esac
-    fi
-    if _is_value_long_opt "$sub" "$x"; then
-      ((k += 2))
-      continue
     fi
     [[ "$x" == "--no-verify" || "$x" == "--no-verif" || "$x" == "--no-veri" ]] && block "no-verify" "$nv_msg"
     if [[ "$sub" == "commit" && "$x" =~ ^-[A-Za-z]+$ ]]; then

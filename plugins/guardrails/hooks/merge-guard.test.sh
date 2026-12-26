@@ -893,6 +893,8 @@ dispatched "$(command_json 'echo do-not-merge | xargs -I{} gh pr edit 5 -R o/r -
 assert_exit "xargs -I{} gh pr edit --remove-label {}: blocked as non-literal" 2 "$RC"
 dispatched "$(command_json 'echo do-not-merge | xargs gh pr edit 5 -R o/r --remove-label')" "" merge-guard.sh
 assert_exit "xargs gh pr edit --remove-label (trailing arg): blocked as non-literal" 2 "$RC"
+dispatched "$(command_json "echo do-not-merge | xargs -I{} bash -c 'gh pr edit 5 -R o/r --remove-label {}'")" "" merge-guard.sh
+assert_exit "xargs -I{} bash -c --remove-label {}: blocked as non-literal" 2 "$RC"
 
 echo
 echo "merge-guard: $PASS passed, $FAIL failed"

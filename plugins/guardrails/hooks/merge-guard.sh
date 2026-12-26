@@ -623,7 +623,7 @@ _bupm_command() {
     _bupm_reparse_child "$HOOK_GIT_RESOLVED_TEXT"
     return
   fi
-  local _bupm_via_xargs=0 _bupm_in_xargs=0 _bupm_xargs_repl="" _bupm_li _bupm_lw _bupm_raw
+  local _bupm_via_xargs=0 _bupm_in_xargs=0 _bupm_xargs_repl="${_bupm_xargs_repl-}" _bupm_li _bupm_lw _bupm_raw
   if ((HOOK_GIT_RESOLVED_STOP >= 0)); then
     for ((_bupm_li = 0; _bupm_li < HOOK_GIT_RESOLVED_STOP; _bupm_li++)); do
       _bupm_raw="${HOOK_GIT_RESOLVED_WORDS[_bupm_li]}"

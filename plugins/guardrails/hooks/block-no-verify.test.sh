@@ -844,7 +844,10 @@ run "export LEFTHOOK=0; env LEFTHOOK=1 bash -c 'git commit -m x' (child shell se
 run "git commit -o --no-verify --amend -m test (-o on commit is --only boolean, blocked)" "git commit -o --no-verify --amend -m test" 2
 run "git commit -o -n -m x f (-o on commit does not swallow -n, blocked)" "git commit -o -n -m x f" 2
 run "git commit --mess -- --no-verify (abbreviated --message consumes --, blocked)" "git commit --mess -- --no-verify" 2
+run "git commit --m -- --no-verify (3-char --m consumes --, blocked)" "git commit --m -- --no-verify" 2
+run "git commit --pathspec-from-file=f --pathspec-file-nul --no-verify -m x (--pathspec-file-nul is boolean, blocked)" "git commit --pathspec-from-file=f --pathspec-file-nul --no-verify -m x" 2
 run "git push --push-opt -- --no-verify origin main (abbreviated --push-option consumes --, blocked)" "git push --push-opt -- --no-verify origin main" 2
+run "git push -uo -- --no-verify origin main (bundled push -uo consumes --, blocked)" "git push -uo -- --no-verify origin main" 2
 case "${OSTYPE:-}" in
   msys* | cygwin*) _bnv_case_rc=0 ;;
   *) _bnv_case_rc=2 ;;
@@ -872,4 +875,7 @@ run "export SKIP=gitleaks; unset -f SKIP; git commit -m x (unset -f targets func
 run "export HUSKY=0; export -n HUSKY; git commit -m x (export -n removes export attribute, allowed)" "export HUSKY=0; export -n HUSKY; git commit -m x" 0
 run "export HUSKY=0; export -n HUSKY; export HUSKY; git commit -m x (re-export after export -n restores bypass, blocked)" "export HUSKY=0; export -n HUSKY; export HUSKY; git commit -m x" 2
 run "export SKIP=gitleaks; export -n SKIP; git commit -m x (export -n removes SKIP export attribute, allowed)" "export SKIP=gitleaks; export -n SKIP; git commit -m x" 0
+run "export HUSKY=1; bash -c 'HUSKY=0; git commit -m test' (child shell keeps export attribute of safe HUSKY=1, blocked)" "export HUSKY=1; bash -c 'HUSKY=0; git commit -m test'" 2
+run "export SKIP=; bash -c 'SKIP=gitleaks; git commit -m test' (child shell keeps export attribute of empty SKIP, blocked)" "export SKIP=; bash -c 'SKIP=gitleaks; git commit -m test'" 2
+run "export HUSKY=0; env -u HUSKY bash -c 'HUSKY=0; git commit -m test' (env -u strips export attribute for child, allowed)" "export HUSKY=0; env -u HUSKY bash -c 'HUSKY=0; git commit -m test'" 0
 report
