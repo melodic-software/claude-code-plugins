@@ -3,6 +3,12 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.14] - 2026-12-26
+
+### Changed
+
+- Migrate `platform_fs`, `protection`, `plan_preview`, and their transitive lower-layer dependencies (`handles`, `state_io`, `rollup`, `plan_validation`, `policy_rules`, `root_children`) off the runtime `engine` facade proxy to direct imports, enforce dependency closure and acyclicity in `test_module_dependencies.py`, trim migrated-only exports from `facade_exports.py`, and move migrated test patches to their owning modules.
+
 ## [4.0.13] - 2026-12-26
 
 ### Changed

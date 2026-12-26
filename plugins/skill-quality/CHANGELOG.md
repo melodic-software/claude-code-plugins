@@ -3,6 +3,12 @@
 All notable changes to the `skill-quality` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.18] - 2026-12-26
+
+### Fixed
+
+- Remove a personal account handle from the recorded owner-decision note in the invocation probes reference.
+
 ## [1.5.17] - 2026-12-26
 
 ### Changed

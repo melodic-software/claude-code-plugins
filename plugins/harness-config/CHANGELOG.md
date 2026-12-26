@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.15.1] - 2026-12-26
+
+### Fixed
+
+- Share the RFC 8259 JSON string escaper from `lib/json-escape.sh` across `architecture`, `harness-config`, `performance`, and `work-items`, and use the shared `lib/candidate-handoff.sh` repository identity and gap envelope helpers in `delivery-metrics.sh`.
+
 ## [7.15.0] - 2026-12-26
 
 ### Added
