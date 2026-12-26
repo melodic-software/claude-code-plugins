@@ -72,7 +72,6 @@ session-flow/audit_sessions_drift_versions Drift vanish window (versions)
 session-flow/recall_report_kinds Recall incident and report kinds
 session-flow/away_report_by_workday Away report-by time, workdays
 session-flow/away_report_by_day_off Away report-by time, days off
-source-control/linkage_gate_uses_pattern PR-linkage hooks workflow pattern (ERE)
 source-control/branch_issue_pattern Branch-to-issue pattern (ERE)
 source-control/fetch_logs_max_bytes CI log fetch size cap (bytes)
 source-control/worktree_held_release_days Held worktree release age (days)

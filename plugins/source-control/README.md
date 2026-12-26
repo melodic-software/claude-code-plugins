@@ -16,8 +16,6 @@ convention setup. The PR lifecycle also resolves merge conflicts.
   - [`/source-control:setup`](#source-controlsetup)
   - [Prerequisite check](#prerequisite-check)
 - [Hooks](#hooks)
-  - [`pr-body-linkage-gate`](#pr-body-linkage-gate)
-  - [`pr-linkage-mcp-gate`](#pr-linkage-mcp-gate)
   - [`monitor-poll-background-gate`](#monitor-poll-background-gate)
   - [`worktree-add-claim`](#worktree-add-claim)
   - [`session-end-release-claims`](#session-end-release-claims)
@@ -195,129 +193,6 @@ In a session that loads a mod, don't rely on this plugin's `PreToolUse` hooks al
   and
   [precedence among rules, hooks, and mods](https://code.claude.com/docs/en/permissions#precedence-among-rules-hooks-and-mods)
   live for how a mod can skip or override these hooks.
-
-### `pr-body-linkage-gate`
-
-A `PreToolUse` hook on the Bash tool. When a `gh pr create` / `gh pr edit`
-carries a PR body the hook can read statically, it validates the pull request
-through one of two paths:
-
-- **Delegated `repo-preflight` CLI** (when `node` is on `PATH` and
-  `components/repo-preflight/cli.mjs` resolves from a user-controlled standards
-  checkout): runs `node <cli.mjs> pr --repo <repo> --title ... --body-file ... --json`
-  under a 3 s timeout and blocks on any reported error diagnostic, including
-  PR title errors (for body-only `gh pr edit` calls with no `--title`, title
-  diagnostics are ignored). Lookup order:
-  1. `STANDARDS_DIR` (absolute path)
-  2. `<git-common-dir>/info/lefthook-remotes/standards-main` (only when the user
-     explicitly opts in via `PR_PREFLIGHT_ALLOW_LEFTHOOK_REMOTE=1`, preventing
-     untrusted repositories from executing bundled code)
-  3. `<ghq root>/github.com/<PR_PREFLIGHT_STANDARDS_REPO>` from `GHQ_ROOT` or
-     global/system `ghq.root` (never repo-local `.git/config`) when the user
-     explicitly sets `PR_PREFLIGHT_STANDARDS_REPO=<owner>/<repo>` and the
-     resolved path lies outside the gated repository and its main checkout
-- **Offline fallback** (`pr-linkage-validator.sh`, used when no standards CLI
-  resolves, `node` is unavailable, or the CLI crashes/times out/exits 2):
-  blocks only when the body carries a negated closing reference
-  (`does not close #N`), which GitHub's parser still closes on merge, and names
-  each one with the `Refs: #N` line to use instead. Missing closing lines or
-  sections stay advisory in the fallback path.
-
-`/source-control:pull-request create` already gates its own body; this covers
-the calls that bypass the skill.
-
-Enforcement is keyed to the consuming repository's own policy: it runs only
-where one of the repo's `.github/workflows/*.yml` / `*.yaml` files matches
-`linkage_gate_uses_pattern`, a POSIX ERE naming the line that wires in the
-repository's PR-body contract step, set in `docs/conventions/source-control.yaml`
-or as the userConfig value of that name (the YAML wins). Unset, the hook gates
-no repository. A body the hook
-cannot read statically always passes: an unexpanded variable, an absent body
-flag, a body flag with no value, an unreadable file, a `--repo`-targeted
-invocation, or a call following a `cd`/`pushd` on the same command line, which
-moves the directory the workflow scan and any relative `--body-file` resolved
-against. Set `pr_body_linkage_gate_enabled` to `false` to turn it off.
-
-The registration is three entries, each with an `if` filter: `Bash(*pr *create*)`,
-`Bash(*pr *new*)` and `Bash(*pr *edit*)`. The hook process is spawned only for a command
-line whose text carries `pr` and a space, followed later by one of those words (Claude Code checks each
-subcommand of a compound command, and runs the hook regardless when it cannot tell what
-a command expands to). The leading wildcard is deliberate: the `if` field matches the
-command name, so a narrower `Bash(gh pr create*)` never launched the gate for a wrapped call
-such as `env GH_TOKEN=x gh pr create`, `sudo gh pr create` or
-`bash -c "cd x && gh pr create"`, whose first word is not `gh`. The phrase form also
-reaches `gh -R o/r pr create` and the `gh pr new` alias. The space-then-wildcard between
-the words is deliberate too: `gh pr  create` (two spaces) still reaches the gate, and the
-space after `pr` keeps a bare `*` from matching `pr` and `create` inside unrelated words
-such as `cp report.txt prod_create/`; the `if` glob has no word boundaries. A tab or a
-line continuation right after `pr` does not match, so that spelling skips the hook, though
-the gate's tokenizer would accept it. Every other `gh` call
-(`gh pr view`, `gh run list`) does not start the gate, and neither does a plain
-`git status`. What the filter cannot see is a `pr create`, `pr new` or `pr edit`
-that only appears after a `$()`, a backtick or a `$VAR` expands;
-Claude Code spawns the hook regardless for such a command, so the gate still judges
-it.
-
-#### Measured cost
-
-Its share of the [hook budget](../../lib/references/hook-budget.md),
-counted as kernel process creations rather than wall time: the host that
-reported this hook timing out pays 0.3-0.9 s per spawn, so wall time there says
-more about contention than about the hook. Counted with
-`strace -f -e trace=clone,clone3,fork,vfork,execve`, telemetry sink off:
-
-| Path | clone-family | `execve` |
-| --- | --- | --- |
-| A `gh` call with no `pr` in it | 7 | 2 |
-| `gh pr create` with a readable body, offline fallback path (allow or block) | 10 | 4 |
-| `pr-linkage-mcp-gate`, an MCP create (allow or block) | 11 | 4 |
-
-When the delegated `repo-preflight` CLI path activates, it additionally spawns
-`node` (under `timeout 3` when available), `jq`, `mktemp`/`rm` for inline
-bodies, and (when `GHQ_ROOT` is unset) `git config` for global/system
-`ghq.root`; that path is not held to the offline spawn-budget ceiling.
-
-Two of each `execve` count belong to [`lib/hook-stdin.sh`](../../lib/hook-stdin.sh) / [`lib/hook-git.sh`](../../lib/hook-git.sh), not to these hooks:
-one `jq -e .` validating the payload and one `git rev-parse` resolving the repo
-root. The gates themselves spend one batched `jq` over the whole payload, plus,
-on the MCP surface only, the `git remote get-url` its origin-match scope guard
-needs. A repository whose team YAML names `linkage_gate_uses_pattern` adds one
-`awk` that parses it. `hooks/pr-linkage-spawn-budget.test.sh` holds these numbers as ceilings
-with no headroom, and proves itself non-vacuous against three mutants.
-
-#### Telemetry (opt-in)
-
-The hook emits one structured
-[hook-telemetry](../../lib/references/hook-telemetry.md) envelope per
-run to whatever `HOOK_TELEMETRY_SINK` names. Carrying `status` (`blocked` on a
-block, `ok` otherwise), `duration_ms`, and a `data` payload of labels only: the
-outcome and which body form was read (`body-literal`, `body-file`,
-`stdin-heredoc`, `body-substitution`). Never the PR body, the command, or a
-path. Unset `HOOK_TELEMETRY_SINK` → no-op.
-
-### `pr-linkage-mcp-gate`
-
-The MCP-surface sibling of `pr-body-linkage-gate`: a `PreToolUse` hook on the
-GitHub MCP server's `create_pull_request` / `update_pull_request` tools, which
-is how cloud/remote sessions open PRs: `gh pr create` there is either absent or
-refused by the cloud GitHub proxy (see
-[docs/cloud-sessions.md](../../docs/cloud-sessions.md#github-mcp-tools-vs-the-gh-cli)). It
-covers both the `mcp__github__<tool>` names and the
-`mcp__plugin_<plugin>_github__<tool>` names of a plugin-bundled server.
-It blocks only the same negated closing reference, under the same authority (a
-workflow in the consuming repository's own `.github/workflows/` that matches
-`linkage_gate_uses_pattern`), with the same block message. The MCP payload hands over the body as a plain JSON field, so the
-Bash sibling's static-readability caveats don't apply here; the scope guards
-that remain are the workflow scan above, an origin-remote match on the call's
-`owner`/`repo` (another repository's PR is not this repo's policy), and an
-`update_pull_request` that carries no `body` field, which changes nothing CI
-already validated and passes. A `create_pull_request` with no `body` at all
-is judged as an empty body and passes. Set `pr_linkage_mcp_gate_enabled` to
-`false` to turn it off.
-
-Telemetry matches the sibling's: one envelope per run (`ok`/`blocked`,
-`duration_ms`, and the tool name as its only data label), only when
-`HOOK_TELEMETRY_SINK` is set.
 
 ### `monitor-poll-background-gate`
 
@@ -506,9 +381,6 @@ The plugin-scope finding-classification gate accepts extra posting identities vi
 
 ### Option details
 
-**`linkage_gate_uses_pattern`.** A pattern bash cannot compile, or a team YAML that does not
-parse, turns both PR-linkage hooks off with a note on stderr.
-
 **`branch_issue_pattern`.** Deprecated fallback: set the key in
 `docs/conventions/source-control.yaml` instead. The last capture group must resolve to
 digits (`Closes #N` honors only a numeric issue). Set it for a non-default branch scheme that places the number differently, for
@@ -597,9 +469,6 @@ these and hands them to the plugin, see [User configuration](https://code.claude
 
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
-| `pr_body_linkage_gate_enabled` | boolean | `true` | Delegates gh pr create/edit title and body checks to repo-preflight cli.mjs via STANDARDS_DIR, opt-in lefthook-remotes, or global ghq.root + PR_PREFLIGHT_STANDARDS_REPO (body-only edits skip title); else falls back to blocking negated closing references. On by default. |
-| `pr_linkage_mcp_gate_enabled` | boolean | `true` | Blocks a GitHub MCP create_pull_request or update_pull_request whose PR body carries a negated closing reference, covering sessions that open PRs without the gh CLI. On by default. Enforced only for the repository the origin remote names. |
-| `linkage_gate_uses_pattern` | string | *(none)* | A POSIX ERE; the two PR-linkage hooks run only in a repository where a .github/workflows file matches it, usually the uses: line of its PR-body check. The repository docs/conventions/source-control.yaml value wins. Unset: neither hook gates any repository. |
 | `branch_issue_pattern` | string | *(none)* | Deprecated fallback: set branch_issue_pattern in docs/conventions/source-control.yaml instead, which wins. A POSIX ERE whose last capture group extracts the numeric GitHub issue number from the branch name. Absent: the built-in `<type>/<N>-<slug>` (and `routine-issue-<N>`) convention. |
 | `pr_open_state` | string | `"ready"` | State /source-control:pull-request create leaves a PR in. ready (default) runs the ready action's gates and flips it; draft leaves it for ready to flip later. A repository's pr_open_state in docs/conventions/source-control.yaml wins over this value; a request for a draft wins over both. |
 | `review_venue` | string | `"auto"` | Who reviews a PR before the ready flip. auto (default) reviews locally only where no healthy CI lane does; local always reviews locally; ci leaves it to the CI lanes; both does both. A repository's review_venue in docs/conventions/source-control.yaml wins over this value. |
@@ -693,13 +562,9 @@ For a Claude Code release without `plugin configure`, see [Plugin install](https
 
 ## Security
 
-- Local hooks only (the ones under [Hooks](#hooks)), no MCP servers, no telemetry
-  unless you opt in (see [Telemetry](#telemetry-opt-in)), no outbound network beyond `git` and `gh`
-  against the repository the session already targets. The PR-linkage gates read only the
-  command or MCP payload they gate, the body file a command names, and the
-  repository's own workflow directory; they run only local `git` reads
-  (`git rev-parse`, and `git remote get-url` on the MCP surface), never `gh` or a
-  network call. The worktree hooks run local `git worktree` commands (a claim lock,
+- Local hooks only (the ones under [Hooks](#hooks)), no MCP servers, no telemetry,
+  and no outbound network beyond `git` and `gh` against the repository the session
+  already targets. The worktree hooks run local `git worktree` commands (a claim lock,
   and in `worktree-remove-gate` unlock and remove) and `claude plugin uninstall`
   through the reap script.
 - Writes to GitHub (comments, reactions, thread resolution, PR creation,

@@ -227,7 +227,7 @@ Append each accepted `Closes #X` line to `${CLOSES_LINE}` (newline-separated); c
 2. `Refs: #<N>`: reference an issue this PR does not close, on a line of its own
 3. `No related issue: <reason>` for an orphan PR, no linkage
 
-`Refs: #N` (or `Relates to: #N`) counts as linkage only with the colon and alone on its line; the exact accepted forms are in the header of [`hooks/pr-linkage-validator.sh`](../../../hooks/pr-linkage-validator.sh). A `Refs #N` without the colon is not linkage at the §2.4.2 pre-create gate or in CI, and a `Refs #N — <why>` entry collected into `${REFS_LINES}` (§2.4.1) is a `## Related` bullet, so a PR carrying only those still needs one of the three options above.
+`Refs: #N` (or `Relates to: #N`) counts as linkage only with the colon and alone on its line; the exact accepted forms are checked by [`scripts/check-body-sections.sh`](../scripts/check-body-sections.sh). A `Refs #N` without the colon is not linkage at the §2.4.2 pre-create gate or in CI, and a `Refs #N — <why>` entry collected into `${REFS_LINES}` (§2.4.1) is a `## Related` bullet, so a PR carrying only those still needs one of the three options above.
 
 When option 2 is chosen, read that issue's body and open sub-issues for §2.4.1's `## Remaining`
 section ([GitHub](../../../reference/providers/github/pull-request/create.md#refs-issue-read));

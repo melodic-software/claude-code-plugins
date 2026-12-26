@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/*/prerequisites.json plugins/*/.claude-plugin/plugin.json
+# test-scope: plugins/*/prerequisites.json plugins/*/.claude-plugin/plugin.json scripts/plugin-bundles.d/contracts.txt scripts/plugin-bundles/package.json
 # test-scope: lib/hook-json.sh lib/hook-output.sh lib/hook-telemetry.sh
 # test-scope: plugins/formal-verification/defaults.json plugins/formal-verification/releases.json plugins/formal-verification/lib/config-cascade.mjs plugins/formal-verification/lib/yaml-subset.mjs plugins/formal-verification/schemas/formal-verification.schema.json plugins/formal-verification/scripts/settings.mjs plugins/formal-verification/scripts/toolchain.mjs
 set -uo pipefail

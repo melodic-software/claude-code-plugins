@@ -359,14 +359,12 @@ reads the file itself, through a script where the key names one below.
   is a property of the machine, not the repository. Set it only where the reaper runs on a
   schedule, or merged worktrees pile up. `skills/pull-request/scripts/merged-branch-disposition.sh`
   reads the substituted value; anything but `true` is off, and another value is reported.
-- `linkage_gate_uses_pattern`: the POSIX ERE that turns on the PR-body linkage hooks
-  (`hooks/pr-body-linkage-gate.sh`, `hooks/pr-linkage-mcp-gate.sh`): each runs only in a
-  repository where a `.github/workflows/*.yml` or `*.yaml` file matches it, usually the `uses:`
-  line of the step that checks PR bodies in CI. Resolution, lowest first: unset, which gates no
-  repository; the `linkage_gate_uses_pattern` `userConfig` value; the key in
-  `docs/conventions/source-control.yaml` in the session's working tree, read by
-  `hooks/pr-linkage-scope.sh` with the shared parser. A YAML the parser rejects, or a pattern bash
-  cannot compile, turns both hooks off with a note on stderr.
+- `linkage_gate_uses_pattern`: the POSIX ERE matched against `.github/workflows/*.yml` and
+  `*.yaml` files (usually the `uses:` line of the CI PR-body check step) to turn on the PR-body
+  opener rule in the guardrails plugin's `block-body-format-violation` hook. No `userConfig`
+  option and no skill or hook in this plugin reads it; `guardrails` reads it from the tracked
+  team file and the git-ignored personal override. A pattern bash cannot compile leaves the
+  opener rule off with a note on stderr.
 - `runner_policy_paths`, `org_settings_repo` and `review_lane_producer_repo`: where
   `/source-control:babysit-prs` routes a CI finding. `runner_policy_paths` lists the
   repository-relative files that record the approved runner labels; `org_settings_repo` is the

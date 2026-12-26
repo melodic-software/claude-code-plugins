@@ -6,11 +6,6 @@
 set -uo pipefail
 export LC_ALL=C
 
-_sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-# shellcheck source=plugins/source-control/hooks/pr-linkage-validator.sh
-source "${_sd%/*/*/*}/hooks/pr-linkage-validator.sh"
-unset _sd
-
 die() {
   printf 'check-gate-lines: %s\n' "$1" >&2
   exit 2
@@ -21,6 +16,7 @@ for f in "$1" "$2"; do
   [[ -f "$f" && -r "$f" ]] || die "cannot read $(printf '%q' "$f")"
 done
 
+CLOSING_ERE='(close[sd]?|fix(es|ed)?|resolve[sd]?)[[:blank:]]*:?[[:blank:]]*([a-z0-9_.-]+/[a-z0-9_.-]+)?#[0-9]+'
 CLOSING_URL_ERE='(close[sd]?|fix(es|ed)?|resolve[sd]?):?[[:blank:]]*https?://github\.com/[a-z0-9_.-]+/[a-z0-9_.-]+/issues/[0-9]+'
 
 gate_lines() {

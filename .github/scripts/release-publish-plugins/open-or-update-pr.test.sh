@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/release-publish-plugins/open-or-update-pr.sh plugins/source-control/skills/pull-request/scripts/check-body-sections.sh plugins/source-control/hooks/pr-linkage-validator.sh
+# test-scope: .github/scripts/release-publish-plugins/open-or-update-pr.sh plugins/source-control/skills/pull-request/scripts/check-body-sections.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null
