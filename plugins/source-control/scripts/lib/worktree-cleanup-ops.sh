@@ -130,27 +130,6 @@ verify_discovery_control() {
   [[ "$found" == *"/worktrees/planted/gitdir"* ]]
 }
 
-cleanup_recheck_before_remove() {
-  local p="$1" br="$2" expected_v="$3" inc_out="" inc_rc=0 inc_st="" h_out="" h_rc=0 h_new="" h_aged=no
-  if ! worktree_skip_guard_checks "$p" "$br"; then
-    inc_out="$(bash "$scripts/worktree-include.sh" diff "$p" --main-root "$repo" --worktree-only 2>/dev/null)" || inc_rc=$?
-    ((inc_rc == 1)) && inc_st="$(cut -f1 <<<"${inc_out%%$'\n'*}")"
-    worktree_apply_carried_facts "$p" "$inc_rc" "$inc_st"
-    if ((inc_rc == 0 || inc_rc == 1)); then
-      h_out="$(bash "$scripts/worktree-held-files.sh" "$p" --main-root "$repo" ${REGEN_ARGS[@]+"${REGEN_ARGS[@]}"} --newest-ctime 2>&1)" || h_rc=$?
-      h_new="$(printf '%s\n' "$h_out" | sed -n 's/^# newest-ctime \([0-9][0-9]*\)$/\1/p')"
-      worktree_held_files_aged "$h_rc" "$h_new" "$now" "$release_days" && h_aged=yes
-      worktree_apply_held_facts "$p" "$h_rc" "$h_new" "$h_aged"
-    fi
-  fi
-  decide "$p" 1
-  if [[ "$DECISION" != "$expected_v" ]]; then
-    guard_reason="${DECISION#* }"
-    return 1
-  fi
-  return 0
-}
-
 cleanup_orphaned_branches() {
   local repo="$1" br tip ct def_br="" def_ref="" base_ref="" _wp _wh wb _b _wl _lk _lr _pr
   local is_merged rec_slug rec_ref common_dir=""
