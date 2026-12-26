@@ -347,7 +347,7 @@ to share, so the diff driver tests them on the tool token instead.
 
 ## The permission-plane lint
 
-Twelve checks over one question: the operator wrote something believing it takes effect, and it does
+Thirteen checks over one question: the operator wrote something believing it takes effect, and it does
 not. Several also emit a startup warning upstream; the added value here is reading every scope at
 once, before a session, and naming the file the dead entry is in.
 
@@ -369,6 +369,7 @@ fixed all three.
 | `C6-malformed` | Fires on text after a specifier's closing parenthesis, as in `Bash(ls) x`, and on an unclosed specifier. A parenthesis inside the specifier does not fire, so `Edit(./Finance (2024)/**)` is one rule. **Pointer**: when deciding which rule shapes are accepted and how trailing text is treated, fetch [permissions: permission rule syntax](https://code.claude.com/docs/en/permissions#permission-rule-syntax) live. |
 | `C6-literalPath` | A Read or Edit path that is not a usable gitignore pattern, such as an unclosed `[`. As a deny or ask rule it protects only that literal path; as an allow rule it grants nothing |
 | `C6-assignStar` | Fires, as a warning, on a Bash **allow** rule with a `*` in the value of a leading variable assignment, as in `Bash(PORT=* npm run dev)` or `Bash(CI=1 PORT=3* npm start)`, since Claude Code warns at startup on that shape from v2.1.323. The changelog states the warning and not what the rule then matches, so the finding claims only the warning. Silent on a deny or ask rule, on PowerShell, on an `=` after the command name (`--port=*`), on a bare variable name with no `=` (`Bash(NODE_ENV*)`), and on a trailing `:*`, which is the end-of-pattern prefix syntax and not part of the value (`Bash(NODE_ENV=production:*)`); a `*` before it still fires (`Bash(PORT=3*:*)`). **Pointer**: the [2.1.323 changelog entry](https://code.claude.com/docs/en/changelog#2-1-323). **As of** 2026-11-21. **Recheck when** that entry changes, or the [Bash wrappers](https://code.claude.com/docs/en/permissions#process-wrappers) section starts documenting how an allow rule's assignment wildcard matches |
+| `C6-mcpParam` | Fires on an `mcp__` rule with parentheses that Claude Code skips when loading a settings file (v2.1.352+): a parameter rule on a whole server (`mcp__github(repo:x)`), a parameter rule on a wildcard tool pattern (`mcp__github__*(repo:x)`), or any MCP **allow** rule with parentheses. Silent on bare MCP rules without parentheses (`mcp__github`, `mcp__github__*`, `mcp__github__search`) and on single-tool MCP `deny` or `ask` parameter rules (`mcp__github__create_pull_request(repo:*-private)`). **Pointer**: [Match a parameter on an MCP tool](https://code.claude.com/docs/en/permissions#match-a-parameter-on-an-mcp-tool). **As of** 2026-12-25. **Recheck when** that section changes which MCP parameter shapes Claude Code skips |
 
 The version boundaries and field lists a row names are the ones its script emits; before acting
 on one, read it at the row's pointer.

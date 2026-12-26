@@ -83,7 +83,7 @@ assert_not_contains "the default names no oracle section" "$OUT" "oracle"
 assert_not_contains "the default names no critique section" "$OUT" "critique"
 
 assert_contains "the entry diff keeps its status token" "$OUT" "entry-diff summary allow_before="
-assert_contains "the plane lint keeps its status token" "$OUT" "checks_run=12 status="
+assert_contains "the plane lint keeps its status token" "$OUT" "checks_run=13 status="
 assert_contains "the diff keeps its own DIFF-NOTE records" "$OUT" "DIFF-NOTE:"
 
 STUB_DIR="$(mktemp -d)" || exit 2

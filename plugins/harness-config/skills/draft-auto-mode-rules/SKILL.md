@@ -154,6 +154,10 @@ Ask about one entry at a time. For each, you need five things, and the fourth is
    entry excludes; `environment` entries need none. The classifier uses this reason for commands the entry does not list. Write it on
    the `why` line, and put the condition from item 4 in the `covered` line.
 
+Keep secrets, tokens, and credentials out of `soft_deny` and `hard_deny` text: in auto mode Claude
+can read deny rules from settings and quote them in replies
+([Claude can read your deny rules](https://code.claude.com/docs/en/auto-mode-config#claude-can-read-your-deny-rules)).
+
 Stop when they say stop. A short correct block beats a long vague one.
 
 ## Phase 3: Compose
@@ -198,6 +202,10 @@ Two things to say while handing it over:
 - **Merging into an existing block is theirs to do.** If they already have an `autoMode` section, the
   drafted sections replace what they paste over. Point them at the audit sibling to confirm the result
   rather than assuming it merged.
+
+Also remind the operator to keep secrets out of `soft_deny` and `hard_deny` entries: in auto mode
+Claude can read deny rules and quote them in replies
+([Claude can read your deny rules](https://code.claude.com/docs/en/auto-mode-config#claude-can-read-your-deny-rules)).
 
 ## Related
 

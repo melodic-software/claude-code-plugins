@@ -180,7 +180,7 @@ assert_contains "the winPath finding gives the working form" "$OUT" "//c/**"
 assert_contains "every finding carries a severity" "$OUT" "finding error ["
 assert_eq "every finding line has a bracketed check id" \
   "$(count_matching "$OUT" '^finding ')" "$(count_matching "$OUT" '^finding [a-z]+ \[C[0-9]')"
-assert_contains "the summary states how many checks ran" "$OUT" "checks_run=12"
+assert_contains "the summary states how many checks ran" "$OUT" "checks_run=13"
 
 C6_CLEAN=$(
   printf '%s\n' "$SURFACES"
@@ -575,13 +575,35 @@ MCP_PARAM=$(
     'rule user settings ask mcp__github__search(query:*foo bar)' \
     'rule user settings deny mcp__github__create_pull_request(repo:*-private)' \
     'rule user settings ask mcp__github__create_pull_request(repo:*-private)' \
+    'rule user settings allow mcp__github' \
+    'rule user settings allow mcp__github__*' \
+    'rule user settings allow mcp__github__search' \
+    'rule user settings deny mcp__github(repo:x)' \
+    'rule user settings ask mcp__my_server(repo:x)' \
+    'rule user settings deny mcp____search(repo:x)' \
+    'rule user settings deny mcp__git*__search(repo:x)' \
+    'rule user settings deny mcp__github__*(repo:x)' \
+    'rule user settings ask mcp__github__create_*(repo:x)' \
+    'rule user settings allow mcp__github__search(query:foo)' \
+    'rule user settings allow mcp__github(repo:x)' \
     'rule user settings deny Bash(git:* push)'
 )
 OUT=$(lint "$MCP_PARAM")
 assert_eq "MCP parameter rules do not fire C6-colonStar while Bash mid-colon-star still does" 1 "$(count_matching "$OUT" '\[C6-colonStar\]')"
 assert_eq "MCP parameter rules do not fire C6-colonStarAmbiguous" 0 "$(count_matching "$OUT" '\[C6-colonStarAmbiguous\]')"
-assert_not_contains "mcp__github__search(query:*foo bar) is not flagged" "$OUT" "mcp__github__search"
-assert_not_contains "mcp__github__create_pull_request(repo:*-private) is not flagged" "$OUT" "mcp__github__create_pull_request"
+assert_eq "the skipped MCP parameter shapes fire C6-mcpParam" 8 "$(count_matching "$OUT" '\[C6-mcpParam\]')"
+assert_contains "whole-server MCP parameter rule fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__github(repo:x)"
+assert_contains "whole-server MCP name with underscore fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__my_server(repo:x)"
+assert_contains "empty-server MCP parameter rule fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp____search(repo:x)"
+assert_contains "wildcard-server MCP parameter rule fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__git*__search(repo:x)"
+assert_contains "tool-pattern MCP parameter rule fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__github__*(repo:x)"
+assert_contains "prefix-wildcard MCP tool parameter rule fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__github__create_*(repo:x)"
+assert_contains "MCP allow rule with parentheses fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__github__search(query:foo)"
+assert_contains "whole-server MCP allow rule with parentheses fires C6-mcpParam" "$OUT" "[C6-mcpParam] user mcp__github(repo:x)"
+assert_not_contains "valid deny mcp__github__search(query:*foo bar) is not flagged" "$OUT" "mcp__github__search(query:*foo bar)"
+assert_not_contains "valid deny mcp__github__create_pull_request(repo:*-private) is not flagged" "$OUT" "mcp__github__create_pull_request(repo:*-private)"
+assert_not_contains "bare MCP allow rules without parentheses are not flagged" "$OUT" "[C6-mcpParam] user mcp__github "
+assert_not_contains "bare MCP wildcard allow without parentheses is not flagged" "$OUT" "[C6-mcpParam] user mcp__github__* "
 assert_contains "Bash(git:* push) still fires C6-colonStar" "$OUT" "[C6-colonStar] user Bash(git:* push)"
 
 PARTIAL="$TEST_TMPDIR/partial"
