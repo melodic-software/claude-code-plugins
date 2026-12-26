@@ -1,0 +1,58 @@
+name: On Gardening Schedule
+
+on:
+  schedule:
+    - cron: "17 6 * * 1"
+    - cron: "17 6 * * 3"
+    - cron: "17 6 * * 5"
+  workflow_dispatch:
+    inputs:
+      capability:
+        description: Scheduled gardening capability (simplify-code, tidy-code, scan-architecture, doc-ablation, retro-audit, or perf-hill-climb).
+        required: false
+        type: choice
+        options:
+          - simplify-code
+          - tidy-code
+          - scan-architecture
+          - doc-ablation
+          - retro-audit
+          - perf-hill-climb
+        default: simplify-code
+      mode:
+        description: Execution mode (readonly emits artifacts only; draft-pr opens a draft PR on verified diff).
+        required: false
+        type: choice
+        options: [readonly, draft-pr]
+        default: readonly
+      base_branch:
+        description: Target base branch for analysis or draft PR creation.
+        required: false
+        type: string
+        default: main
+
+permissions: {}
+
+jobs:
+  run-gardening-schedule:
+    name: Run Gardening Schedule
+    if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+    cache-mode: none
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      issues: read
+      pull-requests: read
+    uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main
+    with:
+      capability: ${{ inputs.capability || (github.event.schedule == '17 6 * * 3' && 'perf-hill-climb') || (github.event.schedule == '17 6 * * 5' && 'doc-ablation') || 'simplify-code' }}
+      mode: ${{ inputs.mode || 'readonly' }}
+      base-branch: ${{ inputs.base_branch || 'main' }}
+      options-json: ${{ format('{{"role":"automations","config-path":"automation.json","broker-url":{0},"broker-audience":{1}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE)) }}
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.AUTOMATIONS_CLAUDE_CODE_OAUTH_TOKEN }}
+      FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.FALLBACK_CLAUDE_CODE_OAUTH_TOKEN }}
