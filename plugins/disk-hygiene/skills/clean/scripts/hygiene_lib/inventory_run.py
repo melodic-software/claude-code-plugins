@@ -11,6 +11,7 @@ from typing import Any
 
 import deep_inventory
 
+from hygiene_lib import state_io
 from hygiene_lib._runtime import engine
 from hygiene_lib.constants import (
     INVENTORY_PARTIAL,
@@ -99,7 +100,9 @@ def run_inventory(
     home = Path.home().resolve()
     deep = deep_flag or target == home
     stamp = dt.datetime.now(dt.timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    data_root_override = engine.get("DATA_ROOT_OVERRIDE") or ""
+    data_root_override = (
+        engine.get("DATA_ROOT_OVERRIDE") or state_io.DATA_ROOT_OVERRIDE or ""
+    )
     rows_path = state_output_path(
         Path(data_root_override) / "inventory" / f"inventory-{stamp}.jsonl"
     )

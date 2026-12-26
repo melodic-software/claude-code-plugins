@@ -17,6 +17,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "lib"))
 
 import hint_conditions
 import hygiene
+from hygiene_lib import plan_preview, platform_fs, policy_rules
 
 ZERO = ""
 PLACEHOLDERS = {
@@ -155,7 +156,7 @@ class HomeLeftoverCatalogTest(unittest.TestCase):
         self.home.mkdir()
         stack.enter_context(mock.patch.dict(os.environ, {"HOME": str(self.home)}))
         stack.enter_context(
-            mock.patch.object(hygiene, "standing_policy_paths", return_value=[])
+            mock.patch.object(policy_rules, "standing_policy_paths", return_value=[])
         )
         self.stack = stack
 
@@ -330,7 +331,7 @@ class HomeLeftoverCatalogTest(unittest.TestCase):
 
     def test_an_unknown_home_keeps_the_token_store_and_the_scan_completes(self) -> None:
         build(self.home, {".mcp-auth": ("tokens.json", "{}")})
-        with mock.patch.object(hygiene, "user_home", return_value=None):
+        with mock.patch.object(platform_fs, "user_home", return_value=None):
             entry = hygiene.entry_map(self.scan())[".mcp-auth"]
         self.assertEqual(set(), hint_ids(entry))
         self.assertEqual(
@@ -367,7 +368,7 @@ class HomeLeftoverCatalogTest(unittest.TestCase):
                 }
             ],
         }
-        result = hygiene.preview(snapshot, plan)
+        result = plan_preview.preview(snapshot, plan)
         self.assertEqual("blocked", result["status"])
         self.assertIsNone(result["approval_token"])
         self.assertTrue(
@@ -404,11 +405,12 @@ class HomeLeftoverCatalogTest(unittest.TestCase):
 
 class WindowsPathPatternTest(unittest.TestCase):
     def matched(self, relative: str, kind: str, os_name: str) -> set[str]:
-        policy = hygiene.load_policy(None)
-        with mock.patch.object(hygiene, "os_key", return_value=os_name):
+        policy = policy_rules.load_policy(None)
+        with mock.patch.object(platform_fs, "os_key", return_value=os_name):
             name = relative.rsplit("/", 1)[-1]
             return {
-                h["id"] for h in hygiene.matching_hints(relative, name, policy, kind)
+                h["id"]
+                for h in policy_rules.matching_hints(relative, name, policy, kind)
             }
 
     def test_cross_platform_hints_match_under_the_windows_profile(self) -> None:

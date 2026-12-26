@@ -6,7 +6,17 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Any
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import (
+    handles,
+    plan_validation,
+    platform_fs,
+    policy_rules,
+    protection,
+    rollup,
+    root_children,
+    state_io,
+    vcs_probes,
+)
 from hygiene_lib.constants import (
     ENGINE_ID,
     GIT_METADATA_NAME,
@@ -15,47 +25,23 @@ from hygiene_lib.constants import (
     TIER_RANK,
     HygieneError,
 )
-from hygiene_lib.handles import handle_state_contest_reason
-from hygiene_lib.plan_validation import validate_plan
-from hygiene_lib.platform_fs import IO_AND_SUBPROCESS_ERRORS, has_linkish_component
-from hygiene_lib.policy_rules import (
-    baseline_protected_names,
-    snapshot_protected_exact_names,
-)
-from hygiene_lib.protection import (
-    _casefold_names,
-    consumer_protection_matches,
-    has_protected_path_component,
-    protection_matches_field,
-    snapshot_protection_globs,
-)
-from hygiene_lib.rollup import (
-    entry_is_empty_directory,
-    entry_logical_file_bytes,
-    entry_map,
-    overlaps_truncated,
-    reclaimable_local_bytes,
-    subtree_names,
-)
-from hygiene_lib.root_children import root_child_key, root_child_names_case_sensitive
-from hygiene_lib.state_io import approval_token
 
 
 def current_descendants(
     root: Path, candidate: Path, *, opaque_git_metadata: bool = False
 ) -> set[str]:
     paths: set[str] = set()
-    known_mounts, mount_error = engine.linux_mount_points()
+    known_mounts, mount_error = platform_fs.linux_mount_points()
     if mount_error:
         raise HygieneError(mount_error)
 
     def visit(path: Path) -> None:
         paths.add(path.relative_to(root).as_posix())
-        mounted, error = engine.mount_state(path, known_mounts)
+        mounted, error = platform_fs.mount_state(path, known_mounts)
         if error:
             raise HygieneError(error)
         stop_descent = (
-            engine.is_linkish(path)
+            platform_fs.is_linkish(path)
             or not path.is_dir()
             or mounted
             or (opaque_git_metadata and path.name.casefold() == GIT_METADATA_NAME)
@@ -76,11 +62,11 @@ def same_identity(path: Path, entry: dict[str, Any]) -> bool:
         info = path.lstat()
     except OSError:
         return False
-    return engine.same_stat_identity(info, entry)
+    return same_stat_identity(info, entry)
 
 
 def same_stat_identity(info: os.stat_result, entry: dict[str, Any]) -> bool:
-    if engine.is_linkish_stat(info):
+    if platform_fs.is_linkish_stat(info):
         kind = "link"
     elif stat.S_ISDIR(info.st_mode):
         kind = "directory"
@@ -89,7 +75,7 @@ def same_stat_identity(info: os.stat_result, entry: dict[str, Any]) -> bool:
     else:
         kind = "other"
     if kind == "directory":
-        return engine.same_object_identity(info, entry)
+        return same_object_identity(info, entry)
     checks = (
         kind == entry.get("kind"),
         info.st_size == entry.get("stat_size"),
@@ -125,7 +111,9 @@ def same_open_object(left: os.stat_result, right: os.stat_result) -> bool:
 
 
 def _validate_root_children_snapshot(snapshot: dict[str, Any], target: Path) -> None:
-    if engine.is_os_managed_target(target) and not engine.is_volume_root(target):
+    if platform_fs.is_os_managed_target(target) and not platform_fs.is_volume_root(
+        target
+    ):
         raise HygieneError(
             "root-children snapshot of an OS-managed target must remain a volume root"
         )
@@ -137,7 +125,9 @@ def _validate_root_children_snapshot(snapshot: dict[str, Any], target: Path) -> 
 
 
 def _verify_snapshot_target_identity(target: Path, snapshot: dict[str, Any]) -> None:
-    if has_protected_path_component(target, baseline_protected_names()):
+    if protection.has_protected_path_component(
+        target, policy_rules.baseline_protected_names()
+    ):
         raise HygieneError(
             "snapshot target is now a protected shell-folder or profile-hive root"
         )
@@ -146,7 +136,7 @@ def _verify_snapshot_target_identity(target: Path, snapshot: dict[str, Any]) -> 
         info = target.lstat()
     except OSError as exc:
         raise HygieneError(f"target root state is unverified: {exc}") from exc
-    if not engine.same_object_identity(info, identity):
+    if not same_object_identity(info, identity):
         raise HygieneError("target root was replaced since the snapshot")
 
 
@@ -159,19 +149,19 @@ def resolve_snapshot_target(snapshot: dict[str, Any]) -> tuple[Path, set[Path]]:
     ):
         raise HygieneError("unsupported snapshot version")
     target_input = Path(snapshot.get("target", "")).absolute()
-    if has_linkish_component(target_input):
+    if platform_fs.has_linkish_component(target_input):
         raise HygieneError("snapshot target now traverses a link or reparse point")
     target = target_input.resolve(strict=True)
-    known_mounts, mount_error = engine.linux_mount_points()
-    target_mounted, target_mount_error = engine.mount_state(target, known_mounts)
+    known_mounts, mount_error = platform_fs.linux_mount_points()
+    target_mounted, target_mount_error = platform_fs.mount_state(target, known_mounts)
     if mount_error or target_mount_error:
         raise HygieneError("snapshot target mount state is unverified")
     root_children_mode = bool(snapshot.get("root_children_mode"))
-    if engine.is_os_managed_target(target) and not root_children_mode:
+    if platform_fs.is_os_managed_target(target) and not root_children_mode:
         raise HygieneError("snapshot target is now an OS-managed root")
     if root_children_mode:
         _validate_root_children_snapshot(snapshot, target)
-    if target_mounted and not engine.is_volume_root(target):
+    if target_mounted and not platform_fs.is_volume_root(target):
         raise HygieneError("snapshot target is a mount point")
     _verify_snapshot_target_identity(target, snapshot)
     return target, known_mounts
@@ -212,7 +202,7 @@ def _preview_subtree_checks(
             blockers.append("changed-since-scan")
         if name != relative:
             blockers.extend(
-                engine.hard_protection(
+                protection.hard_protection(
                     current,
                     ctx.target,
                     ctx.exact_names,
@@ -221,7 +211,7 @@ def _preview_subtree_checks(
                     candidate=ctx.target.joinpath(*PurePosixPath(relative).parts),
                 )
             )
-        matches = consumer_protection_matches(current, ctx.target, ctx.globs)
+        matches = protection.consumer_protection_matches(current, ctx.target, ctx.globs)
         if matches:
             blockers.append("consumer-protected-path")
             consumer_matches.extend(matches)
@@ -263,7 +253,7 @@ def _preview_current_descendants(
     if "truncated-not-inventoried" in blockers:
         return expected_paths
     try:
-        return engine.current_descendants(ctx.target, path)
+        return current_descendants(ctx.target, path)
     except PermissionError:
         blockers.append("needs-elevation")
         return set()
@@ -274,8 +264,8 @@ def _preview_current_descendants(
 
 def tracked_blocker_or_unverified(path: Path, target: Path) -> str | None:
     try:
-        return engine.tracked_blocker(path, target)
-    except IO_AND_SUBPROCESS_ERRORS:
+        return vcs_probes.tracked_blocker(path, target)
+    except platform_fs.IO_AND_SUBPROCESS_ERRORS:
         return "vcs-state-unverified"
 
 
@@ -283,8 +273,8 @@ def candidate_handle_state_or_unverified(
     target: Path, path: Path, expected_paths: set[str]
 ) -> tuple[str, str | None]:
     try:
-        return engine.candidate_handle_state(target, path, expected_paths)
-    except IO_AND_SUBPROCESS_ERRORS:
+        return handles.candidate_handle_state(target, path, expected_paths)
+    except platform_fs.IO_AND_SUBPROCESS_ERRORS:
         return "unverified", "handle-probe-failed"
 
 
@@ -302,7 +292,7 @@ def _preview_live_state_blockers(
     state, detail = candidate_handle_state_or_unverified(
         ctx.target, path, expected_paths
     )
-    handle_reason = handle_state_contest_reason(state, None)
+    handle_reason = handles.handle_state_contest_reason(state, None)
     if handle_reason is not None:
         blockers.append(handle_reason)
     return state, detail
@@ -313,27 +303,27 @@ def _preview_candidate(
 ) -> dict[str, Any]:
     relative = candidate["path"]
     path = ctx.target.joinpath(*PurePosixPath(relative).parts)
-    blockers = engine.hard_protection(
+    blockers = protection.hard_protection(
         path,
         ctx.target,
         ctx.exact_names,
         ctx.known_mounts,
         known_system_roots=ctx.known_system_roots,
     )
-    blockers.extend(engine.execution_blockers())
+    blockers.extend(handles.execution_blockers())
     if candidate["owner"] != "unmanaged":
         blockers.append("native-managed-report-only")
-    if overlaps_truncated(relative, ctx.truncated_paths):
+    if rollup.overlaps_truncated(relative, ctx.truncated_paths):
         blockers.append("truncated-not-inventoried")
     if ctx.snapshot.get("root_children_mode"):
         parts = PurePosixPath(relative).parts
         if (
             not parts
-            or root_child_key(parts[0], ctx.root_children_sensitive)
+            or root_children.root_child_key(parts[0], ctx.root_children_sensitive)
             not in ctx.selected_root_children
         ):
             blockers.append("outside-root-children-selection")
-    expected_paths = subtree_names(relative, ctx.entries)
+    expected_paths = rollup.subtree_names(relative, ctx.entries)
     current_paths = _preview_current_descendants(ctx, path, expected_paths, blockers)
     if current_paths != expected_paths:
         blockers.append("changed-since-scan")
@@ -342,9 +332,9 @@ def _preview_candidate(
     blockers = sorted(set(blockers))
     candidate_entry = ctx.entries[relative]
     logical_bytes = sum(
-        entry_logical_file_bytes(ctx.entries[name]) for name in expected_paths
+        rollup.entry_logical_file_bytes(ctx.entries[name]) for name in expected_paths
     )
-    reclaimable_bytes = reclaimable_local_bytes(
+    reclaimable_bytes = rollup.reclaimable_local_bytes(
         [ctx.entries[name] for name in expected_paths]
     )
     return {
@@ -355,23 +345,27 @@ def _preview_candidate(
         "reason": candidate["reason"],
         "why_not_work_product": candidate["why_not_work_product"],
         "risk": candidate["risk"],
-        "empty_directory": entry_is_empty_directory(candidate_entry, ctx.entries),
+        "empty_directory": rollup.entry_is_empty_directory(
+            candidate_entry, ctx.entries
+        ),
         "logical_bytes": logical_bytes,
         "reclaimable_local_bytes": reclaimable_bytes,
         "handle_state": state,
         "handle_detail": detail,
         "blockers": blockers,
-        **protection_matches_field(consumer_matches),
+        **protection.protection_matches_field(consumer_matches),
     }
 
 
 def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
     target, known_mounts = resolve_snapshot_target(snapshot)
-    entries = entry_map(snapshot)
-    candidates = validate_plan(plan, entries)
-    root_children_sensitive = root_child_names_case_sensitive(snapshot.get("platform"))
+    entries = rollup.entry_map(snapshot)
+    candidates = plan_validation.validate_plan(plan, entries)
+    root_children_sensitive = root_children.root_child_names_case_sensitive(
+        snapshot.get("platform")
+    )
     selected_root_children = {
-        root_child_key(name, root_children_sensitive)
+        root_children.root_child_key(name, root_children_sensitive)
         for name in snapshot.get("root_children_selected", [])
         if isinstance(name, str)
     }
@@ -382,9 +376,13 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
         known_mounts=known_mounts,
         entries=entries,
         truncated_paths=snapshot_truncated_paths(snapshot),
-        exact_names=_casefold_names(snapshot_protected_exact_names(snapshot)),
-        known_system_roots=tuple(root.absolute() for root in engine.system_roots()),
-        globs=snapshot_protection_globs(snapshot),
+        exact_names=protection._casefold_names(
+            policy_rules.snapshot_protected_exact_names(snapshot)
+        ),
+        known_system_roots=tuple(
+            root.absolute() for root in platform_fs.system_roots()
+        ),
+        globs=protection.snapshot_protection_globs(snapshot),
         root_children_sensitive=root_children_sensitive,
         selected_root_children=selected_root_children,
     )
@@ -410,7 +408,7 @@ def preview(snapshot: dict[str, Any], plan: dict[str, Any]) -> dict[str, Any]:
         "reclaimable_local_bytes": sum(
             item["reclaimable_local_bytes"] for item in results
         ),
-        "approval_token": None if blocked else approval_token(snapshot, plan),
+        "approval_token": None if blocked else state_io.approval_token(snapshot, plan),
         "warning": (
             "Safe tidiness is the primary objective; reclaimable bytes are "
             "secondary. Approval is valid only for this tier, exact plan, and "

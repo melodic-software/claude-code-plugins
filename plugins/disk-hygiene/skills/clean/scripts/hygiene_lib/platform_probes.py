@@ -14,8 +14,22 @@ class PlatformProbes:
     mount_state: Callable[[Path, set[Path] | None], tuple[bool, str | None]]
 
 
+def _system_is_linkish(path: Path) -> bool:
+    return platform_fs.is_linkish(path)
+
+
+def _system_linux_mount_points() -> tuple[set[Path], str | None]:
+    return platform_fs.linux_mount_points()
+
+
+def _system_mount_state(
+    path: Path, known_linux_mounts: set[Path] | None = None
+) -> tuple[bool, str | None]:
+    return platform_fs.mount_state(path, known_linux_mounts)
+
+
 SYSTEM_PROBES = PlatformProbes(
-    is_linkish=platform_fs.is_linkish,
-    linux_mount_points=platform_fs.linux_mount_points,
-    mount_state=platform_fs.mount_state,
+    is_linkish=_system_is_linkish,
+    linux_mount_points=_system_linux_mount_points,
+    mount_state=_system_mount_state,
 )

@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+import ctypes
 import os
 import shutil
 import subprocess
 from pathlib import Path, PurePosixPath
+from typing import Any
 
-from hygiene_lib._runtime import engine
+from hygiene_lib import platform_fs
 from hygiene_lib.constants import (
     DELETE,
     FILE_ATTRIBUTE_NORMAL,
@@ -15,7 +17,6 @@ from hygiene_lib.constants import (
     STDERR_DETAIL_MAX_CHARS,
     SUBPROCESS_TIMEOUT_DEFAULT_SECONDS,
 )
-from hygiene_lib.platform_fs import is_within
 
 _WIN32_SHARING_VIOLATION_CODES = {32, 33}
 _WIN32_ELEVATION_CODES = {5, 1314}
@@ -24,7 +25,7 @@ _WIN32_ERROR_INVALID_PARAMETER = 87
 
 
 def execution_blockers() -> list[str]:
-    if engine.os_key() != "linux":
+    if platform_fs.os_key() != "linux":
         return [PLATFORM_BLOCKER]
     required = (os.open, os.stat, os.unlink, os.rmdir)
     has_dirfd_primitives = (
@@ -35,12 +36,12 @@ def execution_blockers() -> list[str]:
     )
     if not has_dirfd_primitives:
         return ["dirfd-anchoring-unavailable"]
-    _, error = engine.linux_mount_points()
+    _, error = platform_fs.linux_mount_points()
     return ["mount-state-unverified"] if error else []
 
 
 def windows_handle_state(path: Path) -> tuple[str, str | None]:
-    rt_ctypes = engine.ctypes
+    rt_ctypes: Any = ctypes
     kernel32 = rt_ctypes.WinDLL("kernel32", use_last_error=True)
     create_file = kernel32.CreateFileW
     create_file.argtypes = [
@@ -120,11 +121,9 @@ def candidate_handle_state(
     target: Path, path: Path, expected_paths: set[str]
 ) -> tuple[str, str | None]:
     if os.name != "nt":
-        return engine.handle_state(path)
+        return handle_state(path)
     for relative in sorted(expected_paths):
-        state, detail = engine.handle_state(
-            target.joinpath(*PurePosixPath(relative).parts)
-        )
+        state, detail = handle_state(target.joinpath(*PurePosixPath(relative).parts))
         if state != "clear":
             return state, f"{relative}: {detail or state}"
     return "clear", None
@@ -135,7 +134,7 @@ def candidate_handle_skips(
 ) -> dict[str, dict[str, str]]:
     reported: set[Path] = set()
     path = target.joinpath(*PurePosixPath(relative).parts)
-    state, detail = engine.handle_state(path, open_paths=reported)
+    state, detail = handle_state(path, open_paths=reported)
     if state == "clear":
         return {}
     outcome = {"open": "locked", "needs_elevation": "needs-elevation"}.get(
@@ -147,7 +146,7 @@ def candidate_handle_skips(
         root = path.resolve()
         mapped: set[str] = set()
         for open_path in reported:
-            if not is_within(open_path, root):
+            if not platform_fs.is_within(open_path, root):
                 break
             name = PurePosixPath(relative, *open_path.relative_to(root).parts)
             if name.as_posix() not in known:
@@ -168,7 +167,7 @@ def process_alive(pid: int) -> bool:
     if pid <= 0:
         return True
     if os.name == "nt":
-        rt_ctypes = engine.ctypes
+        rt_ctypes: Any = ctypes
         kernel32 = rt_ctypes.WinDLL("kernel32", use_last_error=True)
         kernel32.OpenProcess.argtypes = [
             rt_ctypes.c_uint32,

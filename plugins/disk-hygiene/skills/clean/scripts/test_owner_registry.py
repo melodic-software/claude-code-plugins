@@ -24,6 +24,14 @@ if str(SCRIPTS := Path(__file__).resolve().parent) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import inventory_classifiers
+from hygiene_lib import (
+    constants,
+    handles,
+    platform_fs,
+    policy_rules,
+    state_io,
+    vcs_probes,
+)
 
 ENGINE_PATH = SCRIPTS / "hygiene.py"
 _spec = importlib.util.spec_from_file_location("hygiene", ENGINE_PATH)
@@ -207,14 +215,14 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
     def setUp(self) -> None:
         stack = ExitStack()
         self.addCleanup(stack.close)
-        for name, value in (
-            ("standing_policy_paths", []),
-            ("execution_blockers", []),
-            ("handle_state", ("clear", None)),
-            ("tracked_blocker", None),
-            ("system_roots", []),
+        for owner, name, value in (
+            (policy_rules, "standing_policy_paths", []),
+            (handles, "execution_blockers", []),
+            (handles, "handle_state", ("clear", None)),
+            (vcs_probes, "tracked_blocker", None),
+            (platform_fs, "system_roots", []),
         ):
-            stack.enter_context(mock.patch.object(hygiene, name, return_value=value))
+            stack.enter_context(mock.patch.object(owner, name, return_value=value))
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.base = Path(temporary.name)
@@ -295,14 +303,15 @@ class RegistryGrantsNoApprovalTest(unittest.TestCase):
     def test_token_is_a_function_of_snapshot_and_plan_alone(self) -> None:
         self.assertEqual(
             ["snapshot", "plan"],
-            list(inspect.signature(hygiene.approval_token).parameters),
+            list(inspect.signature(state_io.approval_token).parameters),
         )
         path = registry_matches()[0][0]
         plan = plan_for(path)
         token = hygiene.preview(self.snapshot, plan)["approval_token"]
-        self.assertEqual(hygiene.approval_token(self.snapshot, plan), token)
+        self.assertEqual(state_io.approval_token(self.snapshot, plan), token)
         self.assertNotEqual(
-            token, hygiene.approval_token(self.snapshot, plan_for(path, tier="medium"))
+            token,
+            state_io.approval_token(self.snapshot, plan_for(path, tier="medium")),
         )
 
     def test_the_plan_list_is_bound_to_the_snapshot_not_the_registry(self) -> None:
@@ -754,9 +763,11 @@ class BaselinePolicyUnchangedTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             bundle = Path(temporary) / "baseline-policy.json"
             shutil.copyfile(REFERENCE / "baseline-policy.json", bundle)
-            with mock.patch.object(hygiene, "standing_policy_paths", return_value=[]):
+            with mock.patch.object(
+                policy_rules, "standing_policy_paths", return_value=[]
+            ):
                 with_registry = hygiene.load_policy(None)
-                with mock.patch.object(hygiene, "BASELINE_POLICY", bundle):
+                with mock.patch.object(constants, "BASELINE_POLICY", bundle):
                     without_registry = hygiene.load_policy(None)
         self.assertEqual(without_registry, with_registry)
         self.assertEqual(["baseline"], with_registry["policy_sources"])
