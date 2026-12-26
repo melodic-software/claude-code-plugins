@@ -77,7 +77,9 @@ assemble_while_locked() {
   bash "$SCRIPT_DIR/assemble-plugins.sh" "$@" --out-dir "$TEST_OUT_DIR" --root "$REPO_ROOT"
   link_repo_root_siblings
   if [[ "${1:-}" == "--all" ]]; then
-    printf '%s\n' "$$" >"$REPO_ROOT/$TEST_OUT_DIR/.assembled-all"
+    local tmp_marker="$REPO_ROOT/$TEST_OUT_DIR/.assembled-all.tmp.$$"
+    printf '%s\n' "$$" >"$tmp_marker"
+    mv -f "$tmp_marker" "$REPO_ROOT/$TEST_OUT_DIR/.assembled-all"
   fi
 }
 

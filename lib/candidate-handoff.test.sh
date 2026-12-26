@@ -13,8 +13,12 @@ unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_CEILING_DIRECTORIE
 LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$LIB/.." && pwd)"
 PLUGINS="$REPO_ROOT/plugins"
-if [[ -n "${PLUGIN_TEST_ASSEMBLED_ROOT:-}" && -d "$PLUGIN_TEST_ASSEMBLED_ROOT/plugins" ]]; then
-  PLUGINS="$PLUGIN_TEST_ASSEMBLED_ROOT/plugins"
+_CAND_ASSEMBLED="${PLUGIN_TEST_ASSEMBLED_ROOT:-}"
+if [[ -n "$_CAND_ASSEMBLED" && "$_CAND_ASSEMBLED" != /* ]]; then
+  _CAND_ASSEMBLED="$REPO_ROOT/$_CAND_ASSEMBLED"
+fi
+if [[ -n "$_CAND_ASSEMBLED" && -f "$_CAND_ASSEMBLED/.assembled-all" && -d "$_CAND_ASSEMBLED/plugins" ]]; then
+  PLUGINS="$_CAND_ASSEMBLED/plugins"
 elif [[ -f "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" ]] &&
   bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --should-use 2>/dev/null; then
   bash "$REPO_ROOT/scripts/ensure-assembled-plugins.sh" --all >/dev/null || exit 2
