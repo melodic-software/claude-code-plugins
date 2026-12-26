@@ -161,6 +161,8 @@ load_report() {
 }
 # shellcheck source=lib/worktree-verdicts.sh
 . "$SCRIPT_DIR/lib/worktree-verdicts.sh" 2>/dev/null || lib_missing worktree-verdicts.sh
+# shellcheck source=lib/run-capped.sh
+. "$SCRIPT_DIR/lib/run-capped.sh" 2>/dev/null || lib_missing run-capped.sh
 
 dry_run=false
 hours=""
@@ -289,10 +291,7 @@ now="${WORKTREE_REAP_NOW:-$(date +%s)}"
   exit 2
 }
 fetch_timeout="${WORKTREE_REAP_FETCH_TIMEOUT:-180}"
-[[ "$fetch_timeout" =~ ^[1-9][0-9]*$ ]] || {
-  printf '%s: WORKTREE_REAP_FETCH_TIMEOUT must be a positive integer\n' "$PROG" >&2
-  exit 2
-}
+validate_timeout_seconds "$fetch_timeout" WORKTREE_REAP_FETCH_TIMEOUT "$PROG" || exit 2
 
 fallbacks=()
 if ! $on_windows && realpath -e / >/dev/null 2>&1; then
@@ -307,37 +306,9 @@ else
   find_printf=false
   fallbacks+=("find -printf: readlink")
 fi
-timeout_bin=""
-for t in timeout gtimeout; do
-  command -v "$t" >/dev/null 2>&1 && {
-    timeout_bin="$t"
-    break
-  }
-done
-[[ -n "$timeout_bin" ]] || fallbacks+=("timeout: shell watchdog")
-with_timeout() {
-  local secs="$1" pid dog rc
-  shift
-  if [[ -n "$timeout_bin" ]]; then
-    "$timeout_bin" "$secs" "$@" 9>&-
-    return
-  fi
-  set -m
-  "$@" </dev/null 9>&- &
-  pid=$!
-  (
-    sleep "$secs"
-    kill -TERM -- "-$pid"
-    kill -CONT -- "-$pid"
-  ) </dev/null >/dev/null 2>&1 9>&- &
-  dog=$!
-  set +m
-  wait "$pid"
-  rc=$?
-  kill -- "-$dog" 2>/dev/null
-  wait "$dog" 2>/dev/null
-  return "$rc"
-}
+if ! command -v timeout >/dev/null 2>&1 && ! command -v gtimeout >/dev/null 2>&1; then
+  fallbacks+=("timeout: shell watchdog")
+fi
 
 # shellcheck source=lib/worktree-facts.sh
 . "$SCRIPT_DIR/lib/worktree-facts.sh" 2>/dev/null || lib_missing worktree-facts.sh
