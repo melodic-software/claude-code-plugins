@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import { admits, evaluate } from "./gate-expression.mjs";
-import { REPO_ROOT_URL, ciDepsRequire } from "./github-test-helpers.mjs";
+import { ciDepsRequire, REPO_ROOT_URL } from "./github-test-helpers.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
 
@@ -16,15 +16,28 @@ const SWITCHES_ON = { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_EN
 const ELIGIBLE = { proceed: "true", "pr-number": "7" };
 
 const dispatch = { event_name: "workflow_dispatch", ref: "refs/heads/main", event: {} };
-const finishedRun = (conclusion) => ({ event_name: "workflow_run", ref: "refs/heads/main", event: { workflow_run: { conclusion } } });
+const finishedRun = (conclusion) => ({
+  event_name: "workflow_run",
+  ref: "refs/heads/main",
+  event: { workflow_run: { conclusion } },
+});
 
-const unblockCall = ({ github, vars = SWITCHES_ON, verdict = "", failed = false, resolved = ELIGIBLE }) => {
-  const starts = (job, needs, status) => admits(jobs[job].if ?? "", { github, vars, needs }, { status });
+const unblockCall = ({
+  github,
+  vars = SWITCHES_ON,
+  verdict = "",
+  failed = false,
+  resolved = ELIGIBLE,
+}) => {
+  const starts = (job, needs, status) =>
+    admits(jobs[job].if ?? "", { github, vars, needs }, { status });
   const verifies = starts("verify-trigger", {}, "success");
   const needs = { "verify-trigger": { outputs: { proceed: verifies ? verdict : "" } } };
   const status = verifies && !failed ? "success" : "failure";
   needs["resolve-unblock"] = { outputs: starts("resolve-unblock", needs, status) ? resolved : {} };
-  return starts("unblock-pull-request", needs, status) ? `called with ${evaluate(unblock.with["verify-proceed"], { needs })}` : "not called";
+  return starts("unblock-pull-request", needs, status)
+    ? `called with ${evaluate(unblock.with["verify-proceed"], { needs })}`
+    : "not called";
 };
 
 const VERDICT = `\${{ needs.verify-trigger.outputs.proceed || 'false' }}`;
@@ -33,7 +46,8 @@ const PASSES_THE_VERDICT =
   `Fix: list verify-trigger in needs, and set verify-proceed to "${VERDICT}". ` +
   "Not a fix: a fixed value, or leaving the input to its default.";
 
-const MANUAL_RUN = "a manual run calls the unblock workflow only from main, with both lane switches on and proceed == 'true' from verify-trigger";
+const MANUAL_RUN =
+  "a manual run calls the unblock workflow only from main, with both lane switches on and proceed == 'true' from verify-trigger";
 const FINISHED_RUN =
   "a finished run calls the unblock workflow with 'false', although verify-trigger is skipped (hence !cancelled()), and only with both lane switches on, a listed conclusion and an eligible pull request";
 
@@ -60,20 +74,35 @@ test("a manual run calls the unblock workflow only with an accepted verdict", ()
 });
 
 test("a manual run whose verification is skipped does not call the unblock workflow", () => {
-  expectCall("not called", MANUAL_RUN, { github: { ...dispatch, ref: "refs/heads/feature" }, verdict: "true" });
+  expectCall("not called", MANUAL_RUN, {
+    github: { ...dispatch, ref: "refs/heads/feature" },
+    verdict: "true",
+  });
   for (const name of Object.keys(SWITCHES_ON)) {
-    expectCall("not called", MANUAL_RUN, { github: dispatch, verdict: "true", vars: { ...SWITCHES_ON, [name]: "false" } });
+    expectCall("not called", MANUAL_RUN, {
+      github: dispatch,
+      verdict: "true",
+      vars: { ...SWITCHES_ON, [name]: "false" },
+    });
   }
 });
 
 test("a finished run of a pull request still calls the unblock workflow, with no manual verdict", () => {
-  for (const conclusion of ["success", "failure"]) expectCall("called with false", FINISHED_RUN, { github: finishedRun(conclusion) });
+  for (const conclusion of ["success", "failure"])
+    expectCall("called with false", FINISHED_RUN, { github: finishedRun(conclusion) });
 });
 
 test("a finished run calls nothing while a switch is off, or without an eligible pull request", () => {
   const github = finishedRun("failure");
-  for (const name of Object.keys(SWITCHES_ON)) expectCall("not called", FINISHED_RUN, { github, vars: { ...SWITCHES_ON, [name]: "false" } });
+  for (const name of Object.keys(SWITCHES_ON))
+    expectCall("not called", FINISHED_RUN, { github, vars: { ...SWITCHES_ON, [name]: "false" } });
   expectCall("not called", FINISHED_RUN, { github: finishedRun("cancelled") });
-  expectCall("not called", FINISHED_RUN, { github, resolved: { proceed: "false", "pr-number": "7" } });
-  expectCall("not called", FINISHED_RUN, { github, resolved: { proceed: "true", "pr-number": "" } });
+  expectCall("not called", FINISHED_RUN, {
+    github,
+    resolved: { proceed: "false", "pr-number": "7" },
+  });
+  expectCall("not called", FINISHED_RUN, {
+    github,
+    resolved: { proceed: "true", "pr-number": "" },
+  });
 });

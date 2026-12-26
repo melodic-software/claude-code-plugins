@@ -21,12 +21,17 @@ const writeSources = (files: Readonly<Record<string, string>>): readonly string[
     for (const [relPath, text] of Object.entries(files)) {
       writeFile(root, relPath, text);
     }
-    execFileSync(process.execPath, [program, "out", "plugins/alpha/run.sh", "scripts/run.sh"], { cwd: root });
+    execFileSync(process.execPath, [program, "out", "plugins/alpha/run.sh", "scripts/run.sh"], {
+      cwd: root,
+    });
     return fs
       .readdirSync(path.join(root, "out"), { recursive: true, withFileTypes: true })
       .filter((entry) => entry.isFile())
       .map((entry) => path.join(entry.parentPath, entry.name))
-      .map((file) => `${path.relative(root, file).split(path.sep).join("/")}=${fs.readFileSync(file, "utf8")}`)
+      .map(
+        (file) =>
+          `${path.relative(root, file).split(path.sep).join("/")}=${fs.readFileSync(file, "utf8")}`,
+      )
       .sort();
   } finally {
     fs.rmSync(root, { recursive: true, force: true });

@@ -5,6 +5,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
+
 import { evaluateDangerousGitCommand } from "./dangerous-git-policy.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";

@@ -5,10 +5,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, it } from "node:test";
 
-import {
-  hasPrimaryBundleManifests,
-  listAllBundleManifestFiles,
-} from "./manifest-files.ts";
+import { hasPrimaryBundleManifests, listAllBundleManifestFiles } from "./manifest-files.ts";
 
 function makeTempRepo() {
   const root = mkdtempSync(path.join(tmpdir(), "manifest-files-unit-"));
@@ -29,7 +26,10 @@ describe("manifest-files", () => {
 
       write("scripts/plugin-bundles.txt", "lib/root.sh plugins/root/lib/root.sh\n");
       write("scripts/plugin-bundles.d/b-lib.txt", "# comment only\n");
-      write("scripts/plugin-bundles.d/a-contracts.txt", "docs/contracts/x.md plugins/alpha/ref/x.md\n");
+      write(
+        "scripts/plugin-bundles.d/a-contracts.txt",
+        "docs/contracts/x.md plugins/alpha/ref/x.md\n",
+      );
       write("scripts/plugin-bundles.d/notes.md", "ignored\n");
       write("scripts/shared-copies.txt", "lib/old.sh plugins/beta/lib/old.sh\n");
 

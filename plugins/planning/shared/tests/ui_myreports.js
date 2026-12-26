@@ -156,13 +156,11 @@ async function main() {
     );
 
     await pia.waitForTimeout(1200);
-    await pia
-      .locator(".vf-myrep input[type=file]")
-      .setInputFiles({
-        name: "shot.png",
-        mimeType: "image/png",
-        buffer: png(3200, 1800, [800, 1000]),
-      });
+    await pia.locator(".vf-myrep input[type=file]").setInputFiles({
+      name: "shot.png",
+      mimeType: "image/png",
+      buffer: png(3200, 1800, [800, 1000]),
+    });
     ok(
       "the picked screenshot shows as an attachment chip",
       await until(
@@ -196,13 +194,11 @@ async function main() {
       JSON.stringify(shot),
     );
 
-    await pia
-      .locator(".vf-myrep input[type=file]")
-      .setInputFiles({
-        name: "big.png",
-        mimeType: "image/png",
-        buffer: png(3200, 1800, [800, 1000]),
-      });
+    await pia.locator(".vf-myrep input[type=file]").setInputFiles({
+      name: "big.png",
+      mimeType: "image/png",
+      buffer: png(3200, 1800, [800, 1000]),
+    });
     await pia
       .locator(".vf-myrep input[type=file]")
       .setInputFiles({ name: "small.png", mimeType: "image/png", buffer: png(64, 48, [16, 16]) });

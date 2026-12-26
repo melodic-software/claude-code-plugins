@@ -54,16 +54,10 @@ function seedFixture({
   if (legacyWorkItemsYaml !== null || legacyPipelineYaml !== null) {
     mkdirSync(path.join(baseConfig, "docs/conventions"), { recursive: true });
     if (legacyWorkItemsYaml !== null) {
-      writeFileSync(
-        path.join(baseConfig, "docs/conventions/work-items.yaml"),
-        legacyWorkItemsYaml,
-      );
+      writeFileSync(path.join(baseConfig, "docs/conventions/work-items.yaml"), legacyWorkItemsYaml);
     }
     if (legacyPipelineYaml !== null) {
-      writeFileSync(
-        path.join(baseConfig, "docs/conventions/pr-pipeline.yaml"),
-        legacyPipelineYaml,
-      );
+      writeFileSync(path.join(baseConfig, "docs/conventions/pr-pipeline.yaml"), legacyPipelineYaml);
     }
   }
   if (!omitMergeHolds) {

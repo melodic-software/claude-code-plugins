@@ -4,12 +4,13 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
+
 import {
   DEFAULT_CROSSWALK_DOC,
   DEFAULT_REPO_ROOT,
   discoverScriptedProducers,
-  parseCrosswalk,
   PRODUCER_FIXTURES,
+  parseCrosswalk,
   QUOTE_BRANCH,
   runConformanceGate,
   validateFindingsFile,
@@ -36,7 +37,8 @@ describe("detector-findings conformance gate", () => {
     const result = runConformanceGate({
       repoRoot: DEFAULT_REPO_ROOT,
       crosswalkPath: DEFAULT_CROSSWALK_DOC,
-      assembledRoot: process.env.PLUGIN_TEST_ASSEMBLED_ROOT || join(DEFAULT_REPO_ROOT, ".dist/test-root"),
+      assembledRoot:
+        process.env.PLUGIN_TEST_ASSEMBLED_ROOT || join(DEFAULT_REPO_ROOT, ".dist/test-root"),
       discover: false,
     });
     assert.deepEqual(result.errors, []);
@@ -48,33 +50,43 @@ describe("detector-findings conformance gate", () => {
   test("rejects a row whose rule id has no crosswalk row", () => {
     const errors = validateFindingsFile({
       text: sampleDoc({
-        rows: ["| 1 | IMPORTANT | high | docs/a.md:1 | s | demo/audit/rule-not-in-crosswalk: x | fix |"],
+        rows: [
+          "| 1 | IMPORTANT | high | docs/a.md:1 | s | demo/audit/rule-not-in-crosswalk: x | fix |",
+        ],
       }),
       expectedBranch: QUOTE_BRANCH,
       crosswalk,
       producerId: "test-producer",
     });
-    assert.ok(errors.some((e) => e.includes("has no crosswalk row")), errors.join("\n"));
+    assert.ok(
+      errors.some((e) => e.includes("has no crosswalk row")),
+      errors.join("\n"),
+    );
   });
 
   test("rejects a row whose tier disagrees with its crosswalk row", () => {
     const errors = validateFindingsFile({
       text: sampleDoc({
-        rows: ["| 1 | SUGGESTION | high | docs/a.md:1 | ai-slop:audit | ai-slop/audit/rule-chatbot-artifacts: x | fix |"],
+        rows: [
+          "| 1 | SUGGESTION | high | docs/a.md:1 | ai-slop:audit | ai-slop/audit/rule-chatbot-artifacts: x | fix |",
+        ],
       }),
       expectedBranch: QUOTE_BRANCH,
       crosswalk,
       producerId: "test-producer",
     });
-    assert.ok(errors.some((e) => e.includes('crosswalk requires "IMPORTANT"')), errors.join("\n"));
+    assert.ok(
+      errors.some((e) => e.includes('crosswalk requires "IMPORTANT"')),
+      errors.join("\n"),
+    );
   });
 
   test("enforces path-dependent I32 tier on both marketplace and user/project arms", () => {
     const okBoth = validateFindingsFile({
       text: sampleDoc({
         rows: [
-          "| 1 | CRITICAL |  | plugins/demo/skills/s/SKILL.md:6 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target=\"/x:y\" | fix |",
-          "| 2 | IMPORTANT |  | CLAUDE.md:3 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target=\"/x:y\" | fix |",
+          '| 1 | CRITICAL |  | plugins/demo/skills/s/SKILL.md:6 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target="/x:y" | fix |',
+          '| 2 | IMPORTANT |  | CLAUDE.md:3 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target="/x:y" | fix |',
         ],
       }),
       expectedBranch: QUOTE_BRANCH,
@@ -86,39 +98,50 @@ describe("detector-findings conformance gate", () => {
     const wrongMarket = validateFindingsFile({
       text: sampleDoc({
         rows: [
-          "| 1 | IMPORTANT |  | plugins/demo/skills/s/SKILL.md:6 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target=\"/x:y\" | fix |",
+          '| 1 | IMPORTANT |  | plugins/demo/skills/s/SKILL.md:6 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target="/x:y" | fix |',
         ],
       }),
       expectedBranch: QUOTE_BRANCH,
       crosswalk,
       producerId: "test-i32-market",
     });
-    assert.ok(wrongMarket.some((e) => e.includes('crosswalk requires "CRITICAL"')), wrongMarket.join("\n"));
+    assert.ok(
+      wrongMarket.some((e) => e.includes('crosswalk requires "CRITICAL"')),
+      wrongMarket.join("\n"),
+    );
 
     const wrongProject = validateFindingsFile({
       text: sampleDoc({
         rows: [
-          "| 1 | CRITICAL |  | CLAUDE.md:3 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target=\"/x:y\" | fix |",
+          '| 1 | CRITICAL |  | CLAUDE.md:3 | harness-config:audit-instructions | harness-config/audit-instructions/rule-route-to-absent-skill target="/x:y" | fix |',
         ],
       }),
       expectedBranch: QUOTE_BRANCH,
       crosswalk,
       producerId: "test-i32-project",
     });
-    assert.ok(wrongProject.some((e) => e.includes('crosswalk requires "IMPORTANT"')), wrongProject.join("\n"));
+    assert.ok(
+      wrongProject.some((e) => e.includes('crosswalk requires "IMPORTANT"')),
+      wrongProject.join("\n"),
+    );
   });
 
   test("rejects Confidence values other than high or empty", () => {
     for (const bad of ["low", "medium"]) {
       const errors = validateFindingsFile({
         text: sampleDoc({
-          rows: [`| 1 | IMPORTANT | ${bad} | docs/a.md:1 | ai-slop:audit | ai-slop/audit/rule-chatbot-artifacts: x | fix |`],
+          rows: [
+            `| 1 | IMPORTANT | ${bad} | docs/a.md:1 | ai-slop:audit | ai-slop/audit/rule-chatbot-artifacts: x | fix |`,
+          ],
         }),
         expectedBranch: QUOTE_BRANCH,
         crosswalk,
         producerId: `test-conf-${bad}`,
       });
-      assert.ok(errors.some((e) => e.includes("invalid Confidence")), errors.join("\n"));
+      assert.ok(
+        errors.some((e) => e.includes("invalid Confidence")),
+        errors.join("\n"),
+      );
     }
   });
 
@@ -129,7 +152,10 @@ describe("detector-findings conformance gate", () => {
       crosswalk,
       producerId: "test-branch",
     });
-    assert.ok(errors.some((e) => e.includes("branch round-trip mismatch")), errors.join("\n"));
+    assert.ok(
+      errors.some((e) => e.includes("branch round-trip mismatch")),
+      errors.join("\n"),
+    );
   });
 
   test("preserves pipes preceded by one and by two backslashes without shifting columns", () => {
@@ -151,7 +177,10 @@ describe("detector-findings conformance gate", () => {
       crosswalk,
       producerId: "test-header",
     });
-    assert.ok(errors.some((e) => e.includes("Findings table header")), errors.join("\n"));
+    assert.ok(
+      errors.some((e) => e.includes("Findings table header")),
+      errors.join("\n"),
+    );
   });
 
   test("rejects an invalid duplicate row even when a later row at the same location is valid", () => {
@@ -166,8 +195,14 @@ describe("detector-findings conformance gate", () => {
       crosswalk,
       producerId: "test-dup",
     });
-    assert.ok(errors.some((e) => e.includes("invalid Confidence")), errors.join("\n"));
-    assert.ok(errors.some((e) => e.includes('crosswalk requires "IMPORTANT"')), errors.join("\n"));
+    assert.ok(
+      errors.some((e) => e.includes("invalid Confidence")),
+      errors.join("\n"),
+    );
+    assert.ok(
+      errors.some((e) => e.includes('crosswalk requires "IMPORTANT"')),
+      errors.join("\n"),
+    );
   });
 
   test("reports a newly added scripted producer that lacks a conformance fixture", () => {
@@ -187,7 +222,11 @@ describe("detector-findings conformance gate", () => {
     });
     assert.equal(result.ok, false);
     assert.ok(
-      result.errors.some((e) => e.includes("UNREGISTERED PRODUCER") && e.includes("plugins/new-detector/skills/audit/scripts/emit-findings.sh")),
+      result.errors.some(
+        (e) =>
+          e.includes("UNREGISTERED PRODUCER") &&
+          e.includes("plugins/new-detector/skills/audit/scripts/emit-findings.sh"),
+      ),
       result.errors.join("\n"),
     );
   });

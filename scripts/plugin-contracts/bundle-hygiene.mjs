@@ -68,7 +68,10 @@ function findReferencedSiblingPrograms(ctx, canonical) {
     if (!existsSync(join(ctx.root, ...siblingRel.split("/")))) {
       continue;
     }
-    const viaLibRe = new RegExp(`(?<![A-Za-z0-9_.-])lib/${escapeRegExp(programName)}(?![A-Za-z0-9_.-])`, "u");
+    const viaLibRe = new RegExp(
+      `(?<![A-Za-z0-9_.-])lib/${escapeRegExp(programName)}(?![A-Za-z0-9_.-])`,
+      "u",
+    );
     siblings.set(siblingRel, viaLibRe.test(canonicalText));
   }
   return [...siblings.entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
@@ -78,7 +81,15 @@ function entryManifestPath(ctx, entry, fallbackManifestFull) {
   return entry.sourceFile ? join(ctx.root, ...entry.sourceFile.split("/")) : fallbackManifestFull;
 }
 
-function verifyProgramRegistered({ ctx, entry, programRel, allowsLib, combinedDestinations, manifestFull, fail }) {
+function verifyProgramRegistered({
+  ctx,
+  entry,
+  programRel,
+  allowsLib,
+  combinedDestinations,
+  manifestFull,
+  fail,
+}) {
   const programName = programRel.slice(programRel.lastIndexOf("/") + 1);
   const beside = joinPosix(posixDirname(entry.destination), programName);
   const inLib = `plugins/${entry.plugin}/lib/${programName}`;
@@ -109,7 +120,15 @@ function verifyBundledShellProgramsRegistered({
       referencedByCanonical.set(entry.canonical, referenced);
     }
     for (const [programRel, allowsLib] of referenced) {
-      verifyProgramRegistered({ ctx, entry, programRel, allowsLib, combinedDestinations, manifestFull, fail });
+      verifyProgramRegistered({
+        ctx,
+        entry,
+        programRel,
+        allowsLib,
+        combinedDestinations,
+        manifestFull,
+        fail,
+      });
     }
   }
 }
@@ -140,7 +159,8 @@ export function checkBundleHygiene(ctx) {
     return result;
   }
 
-  const manifestLabel = primaryFiles.length === 1 ? primaryFiles[0] : `${PRIMARY_MANIFEST_DIR}/*.txt`;
+  const manifestLabel =
+    primaryFiles.length === 1 ? primaryFiles[0] : `${PRIMARY_MANIFEST_DIR}/*.txt`;
   const manifestFull = join(ctx.root, ...primaryFiles[0].split("/"));
   const fail = (filePath, message) => result.failures.push(ctx.formatPath(filePath, message));
   const fsPort = createNodeFsPort(ctx.root);

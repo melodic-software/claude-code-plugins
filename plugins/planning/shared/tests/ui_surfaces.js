@@ -72,11 +72,9 @@ async function main() {
       );
     }
 
-    await owner
-      .context()
-      .grantPermissions(["clipboard-read", "clipboard-write"], {
-        origin: new URL(A.ownerUrl).origin,
-      });
+    await owner.context().grantPermissions(["clipboard-read", "clipboard-write"], {
+      origin: new URL(A.ownerUrl).origin,
+    });
     await owner.click(".vf-sharebtn");
     await owner.locator(".vf-share button", { hasText: "Copy link" }).click();
     ok(

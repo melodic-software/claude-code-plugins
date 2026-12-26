@@ -1,6 +1,17 @@
 #!/usr/bin/env node
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, posix } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -35,15 +46,20 @@ export function runReader(dir) {
       encoding: "utf8",
       env: { ...process.env, STANDARDS_DIR: root, ORG_STANDARDS_CACHE: join(root, ".cache") },
     });
-    if (r.error) throw new UsageError(`cannot run the standards reader with bash: ${r.error.message}`);
+    if (r.error)
+      throw new UsageError(`cannot run the standards reader with bash: ${r.error.message}`);
     const back = (s) => s.replaceAll(copy, dir).replaceAll(root, dir);
     const notes = r.stderr
       .split("\n")
       .filter((l) => l.startsWith("org-standards: "))
       .map((l) => {
         const text = l.slice("org-standards: ".length);
-        const m = text.startsWith(`${copy}/${INDEX}:`) && /^:(?:(\d+):)? ([\s\S]*)$/.exec(text.slice(`${copy}/${INDEX}`.length));
-        return m ? { line: Number(m[1] ?? 1), message: back(m[2]) } : { line: 1, message: back(text) };
+        const m =
+          text.startsWith(`${copy}/${INDEX}:`) &&
+          /^:(?:(\d+):)? ([\s\S]*)$/.exec(text.slice(`${copy}/${INDEX}`.length));
+        return m
+          ? { line: Number(m[1] ?? 1), message: back(m[2]) }
+          : { line: 1, message: back(text) };
       });
     if (r.status !== 0) return { notes, keptRows: [], exitCode: r.status };
     const keptRows = readFileSync(r.stdout.trim(), "utf8")
@@ -62,7 +78,11 @@ function sourceLines(dir, keptRows, notes) {
   const dropped = new Set(notes.map((n) => n.line));
   const candidates = readFileSync(join(dir, INDEX), "utf8")
     .split("\n")
-    .map((text, i) => ({ first: text.split("|")[1]?.trim(), line: i + 1, piped: text.includes("|") }))
+    .map((text, i) => ({
+      first: text.split("|")[1]?.trim(),
+      line: i + 1,
+      piped: text.includes("|"),
+    }))
     .filter((c) => c.piped && !dropped.has(c.line));
   let at = 0;
   return keptRows.map((row) => {
@@ -112,7 +132,12 @@ function readPositions(topics) {
 function idShape({ rows }) {
   return rows
     .filter((r) => !ID.test(r.id))
-    .map((r) => ({ file: INDEX, line: r.line, rule: "id-shape", message: `${r.id} is not area.topic (lowercase kebab-case parts)` }));
+    .map((r) => ({
+      file: INDEX,
+      line: r.line,
+      rule: "id-shape",
+      message: `${r.id} is not area.topic (lowercase kebab-case parts)`,
+    }));
 }
 
 function listedTwice(rule, field) {
@@ -121,7 +146,16 @@ function listedTwice(rule, field) {
     return rows.flatMap((r) => {
       const first = seen.get(r[field]);
       if (!first) seen.set(r[field], r);
-      return first ? [{ file: INDEX, line: r.line, rule, message: `${r[field]} is also listed at line ${first.line}` }] : [];
+      return first
+        ? [
+            {
+              file: INDEX,
+              line: r.line,
+              rule,
+              message: `${r[field]} is also listed at line ${first.line}`,
+            },
+          ]
+        : [];
     });
   };
 }
@@ -129,8 +163,13 @@ function listedTwice(rule, field) {
 function missingFile({ dir, rows }) {
   return rows.flatMap((r) => {
     const path = join(dir, r.file);
-    if (!existsSync(path)) return [{ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} does not exist` }];
-    return statSync(path).isFile() ? [] : [{ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} is not a file` }];
+    if (!existsSync(path))
+      return [
+        { file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} does not exist` },
+      ];
+    return statSync(path).isFile()
+      ? []
+      : [{ file: INDEX, line: r.line, rule: "missing-file", message: `${r.file} is not a file` }];
   });
 }
 
@@ -144,7 +183,12 @@ function fileUnlisted({ rows, topics }) {
 function frontmatter({ topics }) {
   return [...topics]
     .filter(([, lines]) => lines[0]?.trim() === "---")
-    .map(([file]) => ({ file, line: 1, rule: "frontmatter", message: "a topic file holds no frontmatter" }));
+    .map(([file]) => ({
+      file,
+      line: 1,
+      rule: "frontmatter",
+      message: "a topic file holds no frontmatter",
+    }));
 }
 
 function tooLong({ topics }) {
@@ -163,7 +207,12 @@ function positionInTwoFiles({ positions }) {
     const first = held[0];
     return held
       .filter((p) => p.file !== first.file)
-      .map((p) => ({ file: p.file, line: p.line, rule: "position-in-two-files", message: `also in ${first.file}:${first.line}` }));
+      .map((p) => ({
+        file: p.file,
+        line: p.line,
+        rule: "position-in-two-files",
+        message: `also in ${first.file}:${first.line}`,
+      }));
   });
 }
 
@@ -179,17 +228,35 @@ const RULES = [
 ];
 
 export function check(dir, reader = runReader) {
-  if (!existsSync(join(dir, INDEX))) throw new UsageError(`no guidance index: ${join(dir, INDEX)} does not exist`);
+  if (!existsSync(join(dir, INDEX)))
+    throw new UsageError(`no guidance index: ${join(dir, INDEX)} does not exist`);
   const { notes, keptRows, exitCode } = reader(dir);
   if (exitCode !== 0 && exitCode !== NO_USABLE_INDEX) {
-    throw new UsageError(`the standards reader failed (exit ${exitCode}):${notes.map((n) => `\n${n.message}`).join("")}`);
+    throw new UsageError(
+      `the standards reader failed (exit ${exitCode}):${notes.map((n) => `\n${n.message}`).join("")}`,
+    );
   }
-  const readerFindings = notes.map((n) => ({ file: INDEX, line: n.line, rule: "reader", message: n.message }));
+  const readerFindings = notes.map((n) => ({
+    file: INDEX,
+    line: n.line,
+    rule: "reader",
+    message: n.message,
+  }));
   if (exitCode === NO_USABLE_INDEX && !readerFindings.length) {
-    readerFindings.push({ file: INDEX, line: 1, rule: "reader", message: "the standards reader found no usable index and gave no reason" });
+    readerFindings.push({
+      file: INDEX,
+      line: 1,
+      rule: "reader",
+      message: "the standards reader found no usable index and gave no reason",
+    });
   }
   const topics = readTopics(dir);
-  const model = { dir, rows: sourceLines(dir, keptRows, notes), topics, positions: readPositions(topics) };
+  const model = {
+    dir,
+    rows: sourceLines(dir, keptRows, notes),
+    topics,
+    positions: readPositions(topics),
+  };
   if (exitCode === NO_USABLE_INDEX) return { model, findings: readerFindings };
   return { model, findings: [...readerFindings, ...RULES.flatMap((rule) => rule(model))] };
 }
@@ -198,7 +265,9 @@ function guidanceDirFromConventions(cwd) {
   const top = spawnSync("git", ["rev-parse", "--show-toplevel"], { cwd, encoding: "utf8" });
   const root = top.status === 0 ? top.stdout.trim() : cwd;
   const file = join(root, "docs", "conventions", "standards.yaml");
-  const m = existsSync(file) && /^guidance_dir:\s*["']?([^"'#\s]+)["']?\s*(#.*)?$/m.exec(readFileSync(file, "utf8"));
+  const m =
+    existsSync(file) &&
+    /^guidance_dir:\s*["']?([^"'#\s]+)["']?\s*(#.*)?$/m.exec(readFileSync(file, "utf8"));
   if (!m) throw new UsageError(`no guidance dir given and no guidance_dir in ${file}\n${USAGE}`);
   return isAbsolute(m[1]) ? m[1] : join(root, m[1]);
 }
@@ -221,7 +290,9 @@ export function main(
     const { model, findings } = check(dir);
     for (const f of findings) io.out(`${join(dir, f.file)}:${f.line}: ${f.rule}: ${f.message}`);
     if (findings.length) return 1;
-    io.err(`check: ok (${new Set(model.rows.map((r) => r.id)).size} ids, ${model.topics.size} topic files)`);
+    io.err(
+      `check: ok (${new Set(model.rows.map((r) => r.id)).size} ids, ${model.topics.size} topic files)`,
+    );
     return 0;
   } catch (e) {
     if (e instanceof UsageError) {
@@ -233,4 +304,5 @@ export function main(
   }
 }
 
-if (import.meta.url === pathToFileURL(process.argv[1]).href) process.exitCode = main(process.argv.slice(2));
+if (import.meta.url === pathToFileURL(process.argv[1]).href)
+  process.exitCode = main(process.argv.slice(2));

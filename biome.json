@@ -2,12 +2,6 @@
   "$schema": "https://biomejs.dev/schemas/2.6.11/schema.json",
   "root": true,
   "extends": ["./.github/standards/biome/biome.json"],
-  "formatter": {
-    "enabled": false
-  },
-  "assist": {
-    "enabled": false
-  },
   "vcs": {
     "enabled": true,
     "clientKind": "git",
@@ -25,6 +19,95 @@
   "overrides": [
     {
       "includes": [
+        ".github/actions/check-kill-switch/check-kill-switch.test.mjs",
+        ".github/actions/log-api-budget/log-api-budget.test.mjs",
+        ".github/actions/log-api-budget/rate-guard.test.mjs",
+        ".github/scripts/plugin-eval/workflow.test.mjs",
+        ".github/scripts/pr-merge/merge-holds.mjs",
+        ".github/scripts/pr-merge/merge-holds.test.mjs",
+        ".github/scripts/pr-unblock/dependency-classify.test.mjs",
+        ".github/scripts/upstream-apply-changelog/upstream-apply-changelog.test.mjs",
+        "lib/config-cascade.test.mjs",
+        "lib/exec-bash.mjs",
+        "lib/git-hooks/*.mjs",
+        "lib/prerequisites.test.mjs",
+        "lib/publish-gate.test.mjs",
+        "lib/setup-apply.mjs",
+        "lib/ui-feedback/host.mjs",
+        "lib/ui-feedback/proto-pin.js",
+        "lib/view-builder.mjs",
+        "lib/view-settings.mjs",
+        "plugins/architecture/scripts/deepening-report.mjs",
+        "plugins/autonomy/skills/setup/scripts/check-security-binding.mjs",
+        "plugins/context-budget/skills/audit/scripts/measure.mjs",
+        "plugins/context-usage/hooks/context-usage.test.ts",
+        "plugins/context-usage/hooks/register.tsx",
+        "plugins/discovery/tests/research-sweep.test.mjs",
+        "plugins/external-agents/tests/runner.test.mjs",
+        "plugins/fleet/hooks/peer-list.test.mjs",
+        "plugins/formal-verification/skills/chart/scripts/test/chart.test.ts",
+        "plugins/guardrails/core/dangerous-git-policy.test.mjs",
+        "plugins/harness-ops/skills/control-claude-code/driver/driver.mjs",
+        "plugins/harness-ops/skills/control-claude-code/driver/driver.test.mjs",
+        "plugins/improvement/skills/find/scripts/ci-health.test.mjs",
+        "plugins/knowledge/tests/docpage-digest-batch.test.mjs",
+        "plugins/multi-agent/skills/route/scripts/vendor-decide.test.mjs",
+        "plugins/multi-agent/tests/drift-audit.test.mjs",
+        "plugins/planning/shared/tests/align.js",
+        "plugins/planning/shared/tests/ui_acceptance.js",
+        "plugins/planning/shared/tests/ui_composer.js",
+        "plugins/planning/shared/tests/ui_formats.js",
+        "plugins/planning/shared/tests/ui_layout.js",
+        "plugins/planning/shared/tests/ui_proto.js",
+        "plugins/planning/shared/web/core.js",
+        "plugins/rate-limits/hooks/rate-limits.test.ts",
+        "plugins/review/tests/explain-change.test.mjs",
+        "plugins/review/tests/fanout-sweep.test.mjs",
+        "plugins/session-flow/hooks/observer-harness.test.ts",
+        "plugins/session-flow/hooks/observer-live.test.ts",
+        "plugins/session-flow/hooks/observer-machine.test.ts",
+        "plugins/session-flow/hooks/observer-machine.ts",
+        "plugins/session-flow/hooks/observer-rules.test.ts",
+        "plugins/session-flow/hooks/register.tsx",
+        "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.mjs",
+        "plugins/source-control/skills/babysit-loop/scripts/publish-promotion-evidence.test.mjs",
+        "plugins/themes/hooks/bedroom/pieces/sound.ts",
+        "plugins/themes/hooks/bedroom/scene/parts/desk.ts",
+        "plugins/toolchain/skills/check/scripts/lane-record.mjs",
+        "plugins/toolchain/skills/check/scripts/lane-record.test.mjs",
+        "plugins/user-experience/tests/detect.test.mjs",
+        "plugins/user-interface/tests/detect.test.mjs",
+        "scripts/lane-transcripts/pull.mjs",
+        "scripts/lane-transcripts/pull.test.mjs"
+      ],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      }
+    },
+    {
+      "includes": [
+        "plugins/*/skills/*/vendor/**",
+        "plugins/*/workflows/*.js",
+        "plugins/planning/shared/web/web-vitals.attribution.iife.js",
+        "plugins/planning/surface/tests/prelude.js",
+        "plugins/planning/surface/tests/ui_*.js",
+        "plugins/prototype/skills/explore-directions/scripts/*-browser*.js",
+        "plugins/testing/skills/audit/evals/fixtures/**",
+        "plugins/themes/hooks/bedroom/{lights,core/signals.gen,pieces/index}.ts",
+        "plugins/themes/hooks/make-colors.{js,d.ts}"
+      ],
+      "formatter": {
+        "enabled": false
+      },
+      "assist": {
+        "enabled": false
+      }
+    },
+    {
+      "includes": [
         "lib/view-runtime.js",
         "plugins/*/lib/view-runtime.js",
         "**/{ui-feedback,notes-bridge}/{controls,proto-pin}.js",
@@ -36,7 +119,12 @@
       "linter": {
         "rules": {
           "suspicious": {
-            "noConsole": { "level": "error", "options": { "allow": [] } }
+            "noConsole": {
+              "level": "error",
+              "options": {
+                "allow": []
+              }
+            }
           }
         }
       }

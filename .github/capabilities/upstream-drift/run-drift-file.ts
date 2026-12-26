@@ -30,9 +30,7 @@ export function parseDriftOutputMode(raw: string | undefined): DriftOutputMode {
   if (normalized === "digest" || normalized === "issue") {
     return normalized;
   }
-  throw new Error(
-    `Invalid DRIFT_OUTPUT_MODE '${normalized}' (expected 'digest' or 'issue')`,
-  );
+  throw new Error(`Invalid DRIFT_OUTPUT_MODE '${normalized}' (expected 'digest' or 'issue')`);
 }
 
 const VENDORED_LINE_RE =
@@ -46,15 +44,11 @@ export function parseVendoredReport(content: string): readonly DriftRow[] {
     }
     const match = VENDORED_LINE_RE.exec(rawLine);
     if (!match) {
-      throw new Error(
-        `Malformed vendored drift report line ${index + 1}: ${rawLine}`,
-      );
+      throw new Error(`Malformed vendored drift report line ${index + 1}: ${rawLine}`);
     }
     const [, repo, status, scriptPath] = match;
     if (!repo || !status || !scriptPath) {
-      throw new Error(
-        `Malformed vendored drift report line ${index + 1}: ${rawLine}`,
-      );
+      throw new Error(`Malformed vendored drift report line ${index + 1}: ${rawLine}`);
     }
     rows.push({ repo, status, path: scriptPath });
   }
