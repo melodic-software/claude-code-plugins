@@ -88,8 +88,8 @@ listed as skipped with the tool, outside the total; under GITHUB_ACTIONS=true it
 the gate with the tool's name, since CI installs every hook tool first. An entry whose glob
 matches no fixture file does the same. Under GITHUB_ACTIONS=true, and with --standards, a
 remote this gate cannot time stops it: one that is not melodic-software/standards, one whose
-configs it cannot read, or a config that holds no entry it can read or that the standards
-checkout does not have. Otherwise, or with no standards checkout, that is a warning.
+configs it cannot read, a config that holds no entry it can read or that the standards
+checkout does not have, or a missing standards checkout. Otherwise that is a warning.
 
   scripts/check-git-hook-time-budget.sh [--base <ref> | --force] [--root <dir>]
                                         [--runs <n>] [--budget-ms <ms>] [--scope-only]
@@ -341,7 +341,8 @@ if ((${#not_found[@]})) && [[ -n "$std_dir" ]]; then
   not_timed "$std_dir does not have the standards files it loads: ${not_found[*]}" \
     "Fix: correct the path under remotes if the file moved, or use a standards checkout that has it. Not a fix: dropping a file that still exists from lefthook.yml."
 elif ((${#not_found[@]})); then
-  echo "WARNING: lefthook.yml: there is no standards checkout with the files it loads: ${not_found[*]}, so their time is not measured. Run lefthook install to fetch them, or set STANDARDS_DIR to a checkout of melodic-software/standards."
+  not_timed "there is no standards checkout with the files it loads: ${not_found[*]}" \
+    "Fix: check out melodic-software/standards and set STANDARDS_DIR to it; in a clone, lefthook install also fetches it. Not a fix: dropping the files from lefthook.yml."
 fi
 ((${#jobs[@]})) || not_applicable "$no_entry"
 
@@ -356,7 +357,12 @@ S="$(for _ in {1..21}; do t0=$(now_us) && bash -c : && echo $(($(now_us) - t0));
 fx="$(mktemp -d)" || exit 2
 refdir="$(mktemp -d)" || exit 2
 pp="$(mktemp -d)" || exit 2
-trap 'rm -rf "$fx" "$refdir" "$pp"' EXIT
+temp_dirs=("$fx" "$refdir" "$pp")
+trap 'rm -rf "${temp_dirs[@]}"' EXIT
+if [[ "$platform" == windows ]]; then
+  fx="$(cygpath -m "$fx")" || exit 2
+  pp="$(cygpath -m "$pp")" || exit 2
+fi
 
 part_pwsh() {
   pwsh -NoProfile -NonInteractive -Command "Add-Type -TypeDefinition 'public static class A { public static int F() { return 1; } }'" >/dev/null
@@ -541,7 +547,7 @@ run_entry() {
     return
   fi
   if [[ "$cfg" == remote:* ]]; then
-    dir="$PWD/.git/info/lefthook-remotes/standards"
+    dir="$repo/.git/info/lefthook-remotes/standards"
   elif [[ "$cfg" == lefthook.yml ]]; then
     dir="$ROOT"
   else
@@ -852,7 +858,7 @@ for n in $sizes; do ((n > size_max)) && size_max=$n; done
 for n in $sizes; do
   size_now=$n
   write_fixture "$fx" "$n"
-  g add -A && g update-index --chmod=+x src/one.sh src/two.sh || exit 2
+  g add -A && g update-index --chmod=+x src/one.sh src/two.sh src/shell-tool || exit 2
   time_hook pre-commit "staged fixture files of $n lines each" "$fx"
   p checkout -q --detach "$head_sha" || exit 2
   write_fixture "$pp/repo/hook-budget-fixture" "$n"
