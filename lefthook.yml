@@ -17,6 +17,7 @@ pre-commit:
     - rebase
 
 pre-push:
+  parallel: true
   jobs:
     - name: branch-checks
       run: scripts/pre-push-branch-checks.sh {1}

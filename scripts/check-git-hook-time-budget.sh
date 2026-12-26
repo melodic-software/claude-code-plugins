@@ -11,7 +11,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
 # shellcheck source=lib/plugin-hook-assets.sh
 . "$SCRIPT_DIR/lib/plugin-hook-assets.sh" || exit 2
 base="" force=0 scope_only=0 standards_only=0 runs=3 budget_ms=3000 ref_ms="" ref_host_ms=1000 ref_files=400 sizes="120 2000 10000"
-parts_host_ms="46 40 0.97" share_commit="0.39 0.38 0.23" share_push="0.19 0.18 0.63"
+parts_host_ms="46 40 0.97" share_commit="0.29 0.28 0.43" share_push="0.19 0.18 0.63"
 desk_commit_ms=1934 desk_push_ms=1207 zero=0000000000000000000000000000000000000000
 case "$(uname -s 2>/dev/null)" in
   MINGW* | MSYS* | CYGWIN*) platform=windows ;;
