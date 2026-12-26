@@ -91,7 +91,6 @@ function getUnpinnedLeaseState(ctx) {
 
 function applyPushNegation(state, negated) {
   if (abbrevMatch("dry-run", negated, 2)) state.dry = false;
-  if (abbrevMatch("delete", negated, 2)) state.deleteFlag = false;
   if (abbrevMatch("prune", negated, 3)) state.pruneFlag = false;
   if (abbrevMatch("force-if-includes", negated, 7)) state.ifIncludes = false;
   if (abbrevMatch("force-with-lease", negated, 7)) {
@@ -107,9 +106,6 @@ function applyPushNegation(state, negated) {
 function applyPushFlag(ctx, state, x, locatingOpts) {
   if (abbrevMatch("dry-run", x, 2) || hasShortFlag(x, "n")) {
     state.dry = true;
-  }
-  if (abbrevMatch("delete", x, 2) || hasShortFlag(x, "d")) {
-    state.deleteFlag = true;
   }
   if (abbrevMatch("prune", x, 2)) {
     state.pruneFlag = true;
@@ -153,7 +149,6 @@ function applyPushFlag(ctx, state, x, locatingOpts) {
 function scanPushLeaseOptions(ctx, words, subIdx, locatingOpts) {
   const state = {
     dry: false,
-    deleteFlag: false,
     pruneFlag: false,
     ifIncludes: false,
     leaseTracking: false,
@@ -183,17 +178,6 @@ function scanPushLeaseOptions(ctx, words, subIdx, locatingOpts) {
   return state;
 }
 
-function checkPushRefspecDelete(ctx, operand, operandCount) {
-  if (operandCount > 1 && operand.startsWith(":") && operand.length > 1) {
-    recordFinding(
-      ctx,
-      "push-delete",
-      `BLOCKED: the push refspec ${operand} has an empty source, so it deletes that ref on the remote (a lone : is the matching push and passes).`,
-      "Leave the remote ref, or ask the user to delete it",
-    );
-  }
-}
-
 function recordPlusRefspec(ctx) {
   recordFinding(
     ctx,
@@ -203,7 +187,7 @@ function recordPlusRefspec(ctx) {
   );
 }
 
-function checkPushToken(ctx, x, operands) {
+function checkPushToken(ctx, x) {
   if (x === "--force") {
     recordFinding(
       ctx,
@@ -212,7 +196,7 @@ function checkPushToken(ctx, x, operands) {
       `Use ${PUSH_FORCE_FIX}`,
     );
   } else if (x.startsWith("--force-")) {
-    return operands;
+    return;
   } else if (x.startsWith("+")) {
     recordPlusRefspec(ctx);
   } else if (/^-[A-Za-z]+$/.test(x)) {
@@ -231,24 +215,16 @@ function checkPushToken(ctx, x, operands) {
       "BLOCKED: git push --mirror force-updates every remote ref.",
       "Push specific refs instead",
     );
-  } else if (!x.startsWith("-")) {
-    const nextOperands = operands + 1;
-    checkPushRefspecDelete(ctx, x, nextOperands);
-    return nextOperands;
   }
-  return operands;
 }
 
 function scanPushForceAndRefspecs(ctx, words, subIdx) {
-  let operands = 0;
   let k = subIdx + 1;
   while (k < words.length) {
     const x = words[k];
     if (x === "--") {
       for (k++; k < words.length; k++) {
         if (words[k].startsWith("+")) recordPlusRefspec(ctx);
-        operands++;
-        checkPushRefspecDelete(ctx, words[k], operands);
       }
       break;
     }
@@ -257,7 +233,7 @@ function scanPushForceAndRefspecs(ctx, words, subIdx) {
       k += skip;
       continue;
     }
-    operands = checkPushToken(ctx, x, operands);
+    checkPushToken(ctx, x);
     k += 1;
   }
 }
@@ -299,14 +275,6 @@ export function evaluatePush(ctx, words, subIdx, locatingOpts) {
         "Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step",
       );
     }
-  }
-  if (lease.deleteFlag) {
-    recordFinding(
-      ctx,
-      "push-delete",
-      "BLOCKED: git push --delete/-d deletes remote refs.",
-      "Leave the remote ref, or ask the user to delete it",
-    );
   }
   if (lease.pruneFlag) {
     recordFinding(

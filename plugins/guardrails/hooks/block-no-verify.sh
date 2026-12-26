@@ -57,6 +57,16 @@ done
 [[ -n "$HM_ALT" ]] || HM_ALT="lefthook"
 
 PS_HM_ENV_DISABLED=0
+declare -A HM_ENV_CARRY_MAP=()
+declare -A HM_ENV_SHELL_MAP=()
+declare -A SEG_HM_MAP=()
+SKIP_ENV_CARRY=""
+SKIP_ENV_SHELL=""
+SKIP_EXPORTED=0
+ALLEXPORT=0
+SEG_SKIP_ENV=""
+SEG_SKIP_SET=0
+SEG_ENV_CLEAR=0
 
 emit_tel() { guard::emit_subject_tel block-no-verify "$@"; }
 
@@ -205,9 +215,292 @@ alias_recheck_shell() {
   check_segment "$@" ${ALIAS_TAIL[@]+"${ALIAS_TAIL[@]}"}
 }
 
+_env_key() {
+  case "${OSTYPE:-}" in
+    msys* | cygwin*) printf -v "$1" '%s' "${2^^}" ;;
+    *) printf -v "$1" '%s' "$2" ;;
+  esac
+}
+
+env_assign_check() {
+  local name="${1%%=*}" val="${1#*=}" uname ek
+  uname="${name^^}"
+  _env_key ek "$name"
+  case "$uname" in
+    GIT_CONFIG_KEY_[0-9]*)
+      ENV_CFG_KEYS[${uname#GIT_CONFIG_KEY_}]="$val"
+      return 0
+      ;;
+    GIT_CONFIG_VALUE_[0-9]*)
+      ENV_CFG_VALUES[${uname#GIT_CONFIG_VALUE_}]="$val"
+      return 0
+      ;;
+    GIT_CONFIG_PARAMETERS) config_params_judge "$val" || return 0 ;;
+    LEFTHOOK_EXCLUDE)
+      [[ "$val" == *[\$\`]* ]] || return 0
+      block "lefthook-content-skip" \
+        "BLOCKED: $name=$val sets LEFTHOOK_EXCLUDE from a value this hook cannot read, so it may drop a guardrails content scan. Spell the excluded jobs out. $LEFTHOOK_CONTENT_SKIP_MSG"
+      ;;
+    SKIP_PLUGIN_GIT_HOOKS)
+      case "${val,,}" in
+        '' | 0 | false) return 0 ;;
+        *) ;;
+      esac
+      block "plugin-hook-skip" \
+        "BLOCKED: $name=$val skips plugin git hooks via SKIP_PLUGIN_GIT_HOOKS. $BYPASS_FIX"
+      ;;
+    SKIP)
+      [[ "$ek" == SKIP ]] || return 0
+      if [[ "${2:-}" == segment || "${2:-}" == env-only ]]; then
+        SEG_SKIP_SET=1
+        SEG_SKIP_ENV="${val:+$1}"
+      else
+        SKIP_ENV_SHELL="${val:+$1}"
+        if [[ "${2:-}" == export ]] || ((ALLEXPORT || SKIP_EXPORTED)); then
+          SKIP_EXPORTED=1
+          SKIP_ENV_CARRY="${val:+$1}"
+        fi
+      fi
+      return 0
+      ;;
+    GIT_CONFIG_GLOBAL | GIT_CONFIG_SYSTEM | GIT_TEMPLATE_DIR | HOME | XDG_CONFIG_HOME)
+      [[ "$uname" == GIT_CONFIG_* ]] &&
+        [[ "$val" == /dev/null || "$val" == "\${$uname:-/dev/null}" || "$val" == "\${$uname-/dev/null}" ]] && return 0
+      if [[ "${2:-}" == segment ]]; then
+        SEG_HOME_REPOINT=1
+      else
+        # shellcheck disable=SC2034 # false-positive: read by block-no-verify-install.sh and block-no-verify-scope.sh
+        HOME_REPOINT=1
+      fi
+      return 0
+      ;;
+    TMPDIR)
+      if [[ "${2:-}" == segment ]]; then
+        SEG_TMPDIR_REPOINT=1
+      else
+        # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
+        TMPDIR_REPOINT=1
+      fi
+      return 0
+      ;;
+    *)
+      if [[ "${name,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+        local _hm_v=""
+        [[ "${val,,}" == 0 || "${val,,}" == false ]] && _hm_v="$1"
+        if [[ "${2:-}" == segment || "${2:-}" == env-only ]]; then
+          SEG_HM_MAP[$ek]="$_hm_v"
+        else
+          HM_ENV_SHELL_MAP[$ek]="$_hm_v"
+          if [[ "${2:-}" == export ]] || ((ALLEXPORT)) || [[ -v "HM_ENV_CARRY_MAP[$ek]" ]]; then
+            HM_ENV_CARRY_MAP[$ek]="$_hm_v"
+          fi
+        fi
+      fi
+      return 0
+      ;;
+  esac
+  block "config-env" \
+    "BLOCKED: $name=$val hands git a hook key, a command or another config file through the environment, so git runs it with no permission check. $HOOK_INSTALL_FIX"
+}
+
+env_unset_segment() {
+  local ek
+  _env_key ek "$1"
+  if [[ "$ek" == SKIP ]]; then
+    SEG_SKIP_SET=2
+    SEG_SKIP_ENV=""
+  elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+    SEG_HM_MAP[$ek]=$'\x01'
+  fi
+}
+
+_env_promote_export() {
+  local ek
+  _env_key ek "$1"
+  if [[ "$ek" == SKIP ]]; then
+    SKIP_EXPORTED=1
+    SKIP_ENV_CARRY="$SKIP_ENV_SHELL"
+  elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+    HM_ENV_CARRY_MAP[$ek]="${HM_ENV_SHELL_MAP[$ek]:-}"
+  fi
+}
+
+_env_unexport() {
+  local ek
+  _env_key ek "$1"
+  if [[ "$ek" == SKIP ]]; then
+    SKIP_EXPORTED=0
+    SKIP_ENV_CARRY=""
+  elif [[ "${1,,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+    unset "HM_ENV_CARRY_MAP[$ek]"
+  fi
+}
+
+env_config_check() {
+  local -a w=("$@")
+  local i=0 j n=$# scope=segment
+  SEG_HOME_REPOINT=0 SEG_TMPDIR_REPOINT=0 SEG_SKIP_ENV="" SEG_SKIP_SET=0 SEG_ENV_CLEAR=0
+  SEG_HM_MAP=()
+  while ((i < n)) && [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do ((i++)); done
+  ((i < n)) || scope=shell
+  for ((j = 0; j < i; j++)); do env_assign_check "${w[j]}" "$scope"; done
+  ((i < n)) || return 0
+  case "${w[i]##*/}" in
+    export)
+      local _exp_un=0 _exp_flags=1
+      for ((i++; i < n; i++)); do
+        if ((_exp_flags)) && [[ "${w[i]}" == -- ]]; then
+          _exp_flags=0
+          continue
+        elif ((_exp_flags)) && [[ "${w[i]}" == -* ]]; then
+          [[ "${w[i]}" == *n* ]] && _exp_un=1
+          continue
+        fi
+        _exp_flags=0
+        if ((_exp_un)); then
+          if [[ "${w[i]}" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then
+            _env_unexport "${BASH_REMATCH[1]}"
+            env_assign_check "${w[i]}" shell
+          elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            _env_unexport "${w[i]}"
+          fi
+        elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+          env_assign_check "${w[i]}" export
+        elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+          _env_promote_export "${w[i]}"
+        fi
+      done
+      ;;
+    declare | typeset | readonly | local)
+      local _dec_sc=shell _dec_un=0 _dec_flags=1
+      for ((i++; i < n; i++)); do
+        if ((_dec_flags)) && [[ "${w[i]}" == -- ]]; then
+          _dec_flags=0
+          continue
+        elif ((_dec_flags)) && [[ "${w[i]}" == [-+]* ]]; then
+          [[ "${w[i]}" == -*x* ]] && _dec_sc="export" _dec_un=0
+          [[ "${w[i]}" == +*x* ]] && _dec_sc="shell" _dec_un=1
+          continue
+        fi
+        _dec_flags=0
+        if ((_dec_un)); then
+          if [[ "${w[i]}" =~ ^([A-Za-z_][A-Za-z0-9_]*)= ]]; then
+            _env_unexport "${BASH_REMATCH[1]}"
+            env_assign_check "${w[i]}" shell
+          elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+            _env_unexport "${w[i]}"
+          fi
+        elif [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+          env_assign_check "${w[i]}" "$_dec_sc"
+        elif [[ "$_dec_sc" == export && "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*$ ]]; then
+          _env_promote_export "${w[i]}"
+        fi
+      done
+      ;;
+    set)
+      for ((i++; i < n; i++)); do
+        case "${w[i]}" in
+          -a) ALLEXPORT=1 ;;
+          +a) ALLEXPORT=0 ;;
+          -o) [[ "${w[i + 1]:-}" == allexport ]] && ALLEXPORT=1 && ((i++)) ;;
+          +o) [[ "${w[i + 1]:-}" == allexport ]] && ALLEXPORT=0 && ((i++)) ;;
+          *) ;;
+        esac
+      done
+      ;;
+    unset)
+      local _u _unset_fn=0 _unset_flags=1
+      for ((i++; i < n; i++)); do
+        if ((_unset_flags)) && [[ "${w[i]}" == -- ]]; then
+          _unset_flags=0
+          continue
+        elif ((_unset_flags)) && [[ "${w[i]}" == -* ]]; then
+          [[ "${w[i]}" == *f* ]] && _unset_fn=1
+          [[ "${w[i]}" == *v* ]] && _unset_fn=0
+          continue
+        fi
+        _unset_flags=0
+        ((_unset_fn)) && continue
+        _env_key _u "${w[i]}"
+        if [[ "$_u" == SKIP ]]; then
+          SKIP_ENV_CARRY="" SKIP_ENV_SHELL="" SKIP_EXPORTED=0
+        elif [[ "${w[i],,}" =~ ^(${HM_ALT})[_a-z0-9]*$ ]]; then
+          unset "HM_ENV_CARRY_MAP[$_u]" "HM_ENV_SHELL_MAP[$_u]"
+        fi
+      done
+      ;;
+    env | sudo)
+      local -a assigns=() unsets=()
+      local vf=' -u -C --unset --chdir ' is_env=1 has_cmd=0
+      if [[ "${w[i]##*/}" == sudo ]]; then
+        vf=' -u -g -C -D -h -p -r -t -T -U '
+        is_env=0
+      fi
+      for ((i++; i < n; i++)); do
+        if [[ "${w[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+          assigns+=("${w[i]}")
+        elif ((is_env)) && [[ "${w[i]}" == -i || "${w[i]}" == --ignore-environment ]]; then
+          SEG_ENV_CLEAR=1
+        elif ((is_env)) && [[ "${w[i]}" == --unset=* ]]; then
+          unsets+=("${w[i]#--unset=}")
+        elif ((is_env)) && [[ "${w[i]}" == -u?* ]]; then
+          unsets+=("${w[i]#-u}")
+        elif ((is_env)) && [[ "${w[i]}" == -u || "${w[i]}" == --unset ]]; then
+          ((i + 1 < n)) && unsets+=("${w[++i]}")
+        elif [[ "$vf" == *" ${w[i]} "* ]]; then
+          ((i++))
+        elif [[ "${w[i]}" != -* ]]; then
+          has_cmd=1
+          break
+        fi
+      done
+      if ((has_cmd)); then
+        for j in ${unsets[@]+"${unsets[@]}"}; do env_unset_segment "$j"; done
+        for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" segment; done
+      else
+        for j in ${assigns[@]+"${assigns[@]}"}; do env_assign_check "$j" env-only; done
+      fi
+      ;;
+    *) ;;
+  esac
+  return 0
+}
+
+effective_hm_env_to() {
+  local -n _ehm_out="$1"
+  local k
+  _ehm_out=""
+  for k in "${!SEG_HM_MAP[@]}"; do
+    if [[ -n "${SEG_HM_MAP[$k]}" && "${SEG_HM_MAP[$k]}" != $'\x01' ]]; then
+      _ehm_out="${SEG_HM_MAP[$k]}"
+      return 0
+    fi
+  done
+  ((SEG_ENV_CLEAR)) && return 0
+  for k in "${!HM_ENV_CARRY_MAP[@]}"; do
+    [[ -v "SEG_HM_MAP[$k]" ]] && continue
+    if [[ -n "${HM_ENV_CARRY_MAP[$k]}" ]]; then
+      _ehm_out="${HM_ENV_CARRY_MAP[$k]}"
+      return 0
+    fi
+  done
+  return 0
+}
+
+effective_skip_env_to() {
+  local -n _esk_out="$1"
+  if ((SEG_SKIP_SET)); then
+    _esk_out="$SEG_SKIP_ENV"
+  elif ((SEG_ENV_CLEAR)); then
+    _esk_out=""
+  else
+    _esk_out="$SKIP_ENV_CARRY"
+  fi
+}
+
 check_segment() {
   local -a w=("$@")
-  local nseg gi k x lc ch rest sub sub_idx cv
+  local nseg k x ch rest sub sub_idx cv _eff_hm="" _eff_skip=""
 
   env_config_check "$@"
   file_write_check "$@"
@@ -216,6 +509,35 @@ check_segment() {
     local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || HOME_REPOINT || SEG_HOME_REPOINT))
     # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
     local INHERIT_TMPDIR_REPOINT=$((${INHERIT_TMPDIR_REPOINT:-0} || TMPDIR_REPOINT || SEG_TMPDIR_REPOINT))
+    local -A _next_hm=()
+    local _hk
+    if ((! SEG_ENV_CLEAR)); then
+      for _hk in "${!HM_ENV_CARRY_MAP[@]}"; do
+        _next_hm[$_hk]="${HM_ENV_CARRY_MAP[$_hk]}"
+      done
+    fi
+    for _hk in "${!SEG_HM_MAP[@]}"; do
+      if [[ "${SEG_HM_MAP[$_hk]}" == $'\x01' ]]; then
+        unset "_next_hm[$_hk]"
+      else
+        _next_hm[$_hk]="${SEG_HM_MAP[$_hk]}"
+      fi
+    done
+    local _next_skip="" _next_skip_exp=0
+    effective_skip_env_to _next_skip
+    if ((SEG_SKIP_SET == 1)); then
+      _next_skip_exp=1
+    elif ((SEG_SKIP_SET == 2 || SEG_ENV_CLEAR)); then
+      _next_skip_exp=0
+    else
+      _next_skip_exp=$SKIP_EXPORTED
+    fi
+    local -A HM_ENV_CARRY_MAP=() HM_ENV_SHELL_MAP=()
+    for _hk in "${!_next_hm[@]}"; do
+      HM_ENV_CARRY_MAP[$_hk]="${_next_hm[$_hk]}"
+      HM_ENV_SHELL_MAP[$_hk]="${_next_hm[$_hk]}"
+    done
+    local SKIP_ENV_CARRY="$_next_skip" SKIP_ENV_SHELL="$_next_skip" SKIP_EXPORTED=$_next_skip_exp ALLEXPORT=0
     local BNV_OUTER_EXPANDED=${BNV_OUTER_EXPANDED:-0} _sc_idx
     # shellcheck disable=SC2154 # false-positive: set by hook::shell_c_operand in hook-shell-words.sh
     for ((_sc_idx = SHELL_C_SHIFT; _sc_idx < ${#w[@]}; _sc_idx++)); do
@@ -238,11 +560,35 @@ check_segment() {
   SAW_GIT=1
   ((SEG_HOME_REPOINT || ${INHERIT_REPOINT:-0})) && block "config-env" \
     "BLOCKED: this git command runs with HOME, XDG_CONFIG_HOME, GIT_CONFIG_GLOBAL, GIT_CONFIG_SYSTEM or GIT_TEMPLATE_DIR repointed, so git reads config or hook templates this hook never saw. $HOOK_INSTALL_FIX"
-  gi=$HOOK_GITINV_GI
+  local lc gi=$HOOK_GITINV_GI _env_in=0 _tk
   w=("${HOOK_GITINV_WORDS[@]}")
   nseg=${#w[@]}
   sub=$HOOK_GITINV_SUB
   sub_idx=$HOOK_GITINV_SUB_IDX
+  for ((k = 0; k < gi; k++)); do
+    _tk="${w[k]}"
+    if [[ "$_tk" == *=* && "$_tk" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+      env_assign_check "$_tk" segment
+    elif [[ "${_tk##*/}" == env ]]; then
+      _env_in=1
+    elif ((_env_in)); then
+      case "$_tk" in
+        -i | --ignore-environment)
+          SEG_ENV_CLEAR=1
+          SEG_HM_MAP=()
+          SEG_SKIP_SET=1
+          SEG_SKIP_ENV=""
+          ;;
+        -u | --unset)
+          ((k + 1 < gi)) && env_unset_segment "${w[++k]}"
+          ;;
+        --unset=*) env_unset_segment "${_tk#--unset=}" ;;
+        -u?*) env_unset_segment "${_tk#-u}" ;;
+        -*) ;;
+        *) _env_in=0 ;;
+      esac
+    fi
+  done
   config_override_check
   case "$sub" in
     commit | push) ;;
@@ -263,11 +609,16 @@ check_segment() {
       "BLOCKED: a core.hooksPath override disables every git hook. $BYPASS_FIX"
   done
 
-  for ((k = 0; k < gi; k++)); do
-    lc="${w[k],,}"
-    [[ "$lc" =~ ^(${HM_ALT})[_a-z0-9]*=(0|false)$ ]] && block "hook-manager-env" \
-      "BLOCKED: ${w[k]} disables the hook manager for this git $sub. $BYPASS_FIX"
-  done
+  effective_hm_env_to _eff_hm
+  if [[ -n "$_eff_hm" ]]; then
+    block "hook-manager-env" \
+      "BLOCKED: $_eff_hm disables the hook manager for this git $sub. $BYPASS_FIX"
+  fi
+  effective_skip_env_to _eff_skip
+  if [[ -n "$_eff_skip" ]]; then
+    block "hook-manager-env" \
+      "BLOCKED: $_eff_skip skips hooks via SKIP for this git $sub. $BYPASS_FIX"
+  fi
 
   ((PS_HM_ENV_DISABLED)) && block "hook-manager-env" \
     "BLOCKED: a hook-manager env var set to 0 or false (HUSKY, LEFTHOOK, ...) disables the hooks for this git $sub. $BYPASS_FIX"
@@ -276,18 +627,48 @@ check_segment() {
   k=$((sub_idx + 1))
   while ((k < nseg)); do
     x="${w[k]}"
-    case "$x" in
-      -m | --message | -F | --file | -t | --template | -c | -C | --author | --date)
-        ((k += 2))
-        continue
-        ;;
-      --message=* | --file=* | --template=* | --author=* | --date=*)
-        ((k++))
-        continue
-        ;;
-      *) ;;
-    esac
-    [[ "$x" == "--no-verify" ]] && block "no-verify" "$nv_msg"
+    if [[ "$sub" == "push" ]]; then
+      case "$x" in
+        --*=*)
+          ((k++))
+          continue
+          ;;
+        -o | --pu* | --rep* | --rece* | --ex*)
+          ((k += 2))
+          continue
+          ;;
+        --) break ;;
+        *) ;;
+      esac
+      if [[ "$x" =~ ^-[A-Za-z]+$ ]]; then
+        rest="${x#-}"
+        for ((ch = 0; ch < ${#rest}; ch++)); do
+          if [[ "${rest:ch:1}" == o ]]; then
+            if ((ch + 1 < ${#rest})); then
+              ((k++))
+            else
+              ((k += 2))
+            fi
+            continue 2
+          fi
+        done
+      fi
+    else
+      case "$x" in
+        --*=*)
+          ((k++))
+          continue
+          ;;
+        -m | --m* | -F | --fi* | -t | --te* | --tr* | -c | -C | --reu* | --ree* | --au* | \
+          --da* | --cl* | --sq* | --pathspec-fr* | -U | --uni* | --inter-h*)
+          ((k += 2))
+          continue
+          ;;
+        --) break ;;
+        *) ;;
+      esac
+    fi
+    [[ "$x" == "--no-verify" || "$x" == "--no-verif" || "$x" == "--no-veri" ]] && block "no-verify" "$nv_msg"
     if [[ "$sub" == "commit" && "$x" =~ ^-[A-Za-z]+$ ]]; then
       rest="${x#-}"
       for ((ch = 0; ch < ${#rest}; ch++)); do
@@ -429,6 +810,8 @@ if [[ "$TOOL_NAME" == "PowerShell" ]]; then
   # shellcheck source=guard-requires.sh
   declare -F guard::require_libs >/dev/null || source "$_HOOK_SELF/guard-requires.sh"
   guard::require_libs
+  # shellcheck source=block-no-verify-ps.sh
+  source "$_HOOK_SELF/block-no-verify-ps.sh" || exit 70
   ps_env_disables_hook_manager "$COMMAND" && PS_HM_ENV_DISABLED=1
   ps_env_sets_plugin_hook_skip "$COMMAND" && block "plugin-hook-skip" \
     "BLOCKED: this PowerShell command sets SKIP_PLUGIN_GIT_HOOKS to bypass plugin git hooks. $BYPASS_FIX"

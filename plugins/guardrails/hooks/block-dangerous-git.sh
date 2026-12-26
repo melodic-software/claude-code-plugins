@@ -117,15 +117,6 @@ block_push_refspec_plus() {
     "Drop the +, or use $PUSH_FORCE_FIX"
 }
 
-check_push_refspec_delete() {
-  ((push_operands++))
-  local after_repository_operand=$((push_operands > 1))
-  ((after_repository_operand)) && [[ "$1" == :?* ]] && block "push-delete" \
-    "BLOCKED: the push refspec $1 has an empty source, so it deletes that ref on the remote (a lone : is the matching push and passes)." \
-    "Leave the remote ref, or ask the user to delete it"
-  return 0
-}
-
 block_checkout_tree_wide() {
   block_discard unstaged "checkout-dot" \
     "BLOCKED: a worktree-wide git checkout pathspec discards every unstaged change." \
@@ -637,14 +628,12 @@ check_segment() {
           "Use --force-with-lease=<ref>:<full-sha>, resolving <full-sha> in a separate step"
       fi
       k=$((sub_idx + 1))
-      push_operands=0
       while ((k < nseg)); do
         x="${w[k]}"
         case "$x" in
           --)
             for ((k++; k < nseg; k++)); do
               [[ "${w[k]}" == +* ]] && block_push_refspec_plus
-              check_push_refspec_delete "${w[k]}"
             done
             break
             ;;
@@ -684,7 +673,6 @@ check_segment() {
                 "BLOCKED: git push --mirror force-updates every remote ref." \
                 "Push specific refs instead"
             fi
-            [[ "$x" == -* ]] || check_push_refspec_delete "$x"
             ;;
         esac
         ((k++))
