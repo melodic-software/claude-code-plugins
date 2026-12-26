@@ -3,6 +3,12 @@
 All notable changes to the `education` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.4.14] - 2026-12-26
+
+### Changed
+
+- Rename `skills/teach/context/glossary.md` (learner workspace glossary format spec) to `skills/teach/context/terms.md` and update its links so it does not collide with repository `GLOSSARY.md` discovery under `glossary-policy`.
+
 ## [3.4.13] - 2026-12-26
 
 ### Changed
