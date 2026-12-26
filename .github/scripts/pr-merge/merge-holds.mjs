@@ -186,7 +186,7 @@ export function pinHold(items, head, { unpins = false } = {}) {
   if (pin === undefined) {
     return null;
   }
-  const again = `re-verify this head and re-enable auto-merge, or ${APPROVAL_LIFTS}, then re-queue`;
+  const again = `${APPROVAL_LIFTS}, or the unattended merge path pins this head when it enqueues it; then re-queue`;
   const unpin = UNPIN_RE.test(pinLine(pin));
   if (!unedited(pin)) {
     return `the lanes App's newest ${unpin ? "unpin" : "pin"} comment was edited, or its edit time did not read, so the head its arm judged does not read; ${again}`;

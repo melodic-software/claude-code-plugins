@@ -154,7 +154,7 @@ class RerunRateLimitedReview(unittest.TestCase):
 
     def test_an_attempt_still_running_is_read_again_by_the_next_gate(self) -> None:
         report, posts = self._run(attempt_conclusion=None)
-        self.assert_held(report, posts)
+        self.assert_held(report, posts, "has not concluded yet")
 
     def test_before_the_reset_a_rate_limit_waits(self) -> None:
         report, posts = self._run(now="2026-10-09T14:59:00Z")
