@@ -114,8 +114,10 @@ prune_terminal_subscriptions() {
 }
 
 wait_events() {
-  local attempt=0 line rc limit hit_limit
+  local end=$((SECONDS + $1)) attempt=0 rem line rc limit hit_limit
   while ((attempt < 2)); do
+    rem=$((end - SECONDS))
+    ((rem > 0)) || return 1
     attempt=$((attempt + 1))
     rc=1
     limit=$ATTACH_TIMEOUT
@@ -123,7 +125,7 @@ wait_events() {
     exec 3< <(
       (
         printf '__PID__ %s\n' "${BASHPID:-$(sh -c 'echo "$PPID"')}"
-        exec gh event listen --follow --resource "$URL" --event "$GH_PR_EVENT_TYPES" --timeout "${1}s" 2>&1
+        exec gh event listen --follow --resource "$URL" --event "$GH_PR_EVENT_TYPES" --timeout "${rem}s" 2>&1
       )
       printf '__EXIT__ %s\n' "$?"
     )
@@ -133,7 +135,7 @@ wait_events() {
         "__EXIT__ 8") rc=8 && break ;;
         "__EXIT__ "*) break ;;
         *"Listening for events."* | "{"*)
-          limit=$(($1 + 10))
+          limit=$((rem + 10))
           "$2" && rc=0 && break
           ;;
         # https://github.com/cli/cli/blob/v2.107.0/pkg/cmd/event/client/client.go#L34 (ErrSubscriptionLimit since gh 2.105.0)
@@ -149,7 +151,7 @@ wait_events() {
       return "$rc"
     fi
     if ((hit_limit == 1)); then
-      if ((attempt == 1)) && prune_terminal_subscriptions; then
+      if ((attempt == 1)) && prune_terminal_subscriptions && ((end - SECONDS > 0)); then
         continue
       fi
       printf "ready-wait: EVENTS-LIMIT — gh rejected the event stream, possibly for the account's subscription limit; reading on a timer instead\n" >&2

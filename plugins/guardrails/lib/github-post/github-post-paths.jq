@@ -44,15 +44,32 @@ def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | 
 def write_target: [.Redirs[] | select((.Op == ">" or .Op == ">>" or .Op == ">|") and ((.N.Value? // "1") == "1"))] | if length == 1 then .[0].Word | lit else null end;
 def write_only_redirs: all(.Redirs[]?; .Hdoc != null or .N.Value == "2" or ((.Op == ">" or .Op == ">>" or .Op == ">|") and ((.N.Value? // "1") == "1")));
 def reads_stdin_gh: words as $w | ($w[0] == "gh" or ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))) and any($w[1:][]; . == null or . == "-" or . == "/dev/stdin" or . == "/dev/fd/0" or test("^(-F|--body-file|--notes-file|--input)=?(-|/dev/stdin|/dev/fd/0)$"));
+def has_glob_file_opt: words as $w
+  | any(range(1; $w | length); . as $i | ($w[$i] // "") as $a | ($w[$i - 1] // "") as $prev
+    | ($a | test("[*?\\[{]")) and (
+        ($prev | IN("-F", "--body-file", "--notes-file", "--input", "--field", "-d", "--data", "--data-ascii", "--data-binary", "--json", "--data-urlencode", "--expand-data", "-T", "--upload-file"))
+        or ($a | test("^(-F|--body-file|--notes-file|--input|--field|-d|--data|--data-ascii|--data-binary|--json|--data-urlencode|--expand-data|-T|--upload-file)"))
+        or ($a | test("(^|[^[:space:]=]*=)@"))
+      ));
+def bad_stderr_redir: ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not)));
+def wraps_stderr($stmt; $all):
+  any($all[]; ((.Pos.Offset? // -1) as $p | (.End.Offset? // -1) as $e | $p >= 0 and $p <= $stmt.Pos.Offset and $e >= ($stmt.Cmd.End.Offset // $stmt.End.Offset))
+    and (.Op? == "|&" or any(.Redirs[]?; bad_stderr_redir)));
+def safe_stderr_for($s; $stmts; $all):
+  (any($stmts[]; (words[0] == "exec") and any(.Redirs[]?; bad_stderr_redir))
+   or wraps_stderr($s; $all)
+   or (($s | words == ["cat"]) and (($s | target) as $t | $t != null and ($t | last_part) as $name
+       | any($stmts[]; (words as $rw | ($rw[0] | python) and (($rw | operand // "") | last_part) == $name) and wraps_stderr(.; $all))))) | not;
 . as $file
-| [.. | objects | select(.Cmd?.Type == "CallExpr")] as $stmts
-| ((any(.. | objects; .Op? == "|&") or any(.. | objects | .Redirs[]?; ((.N.Value == "2" or .Op == "&>" or .Op == "&>>") and ((.Word | lit) != "/dev/null")) or (.Op == ">&" and .N == null and ((.Word | lit) as $w | $w == null or ($w | test("^[0-9]+$|^-$|^/dev/null$") | not))))) | not) as $safe_stderr
+| [.. | objects] as $all
+| [$all[] | select(.Cmd?.Type == "CallExpr")] as $stmts
 | ($stmts[] | . as $s | .Redirs[]? | select(.Hdoc != null and any(.Word.Parts[]; .Type != "Lit"))
-  | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths($safe_stderr))\u001e"),
+  | select($s | is_code($command; $stmts)) | "H\u001f\(.Hdoc.Pos.Offset)\u001f\([.Hdoc.Parts[].Value] | join("") | python_paths(safe_stderr_for($s; $stmts; $all)))\u001e"),
   ([$file.Stmts[] | chain | select(.Cmd.Type == "CallExpr" and words == ["cat"] and write_only_redirs and (write_target != null) and any(.Redirs[]?; .Hdoc != null and any(.Word.Parts[]; .Type != "Lit")))] as $local_hdocs
    | if ($local_hdocs | length) == 0
         or any($stmts[] | words; IN(.[]; "exec", "eval", "source") or .[0] == ".")
         or any($stmts[]; reads_stdin_gh)
+        or any($stmts[]; has_glob_file_opt)
         or any($stmts[]; (.Pos.Offset as $po | any($local_hdocs[]; .Pos.Offset == $po) | not) and (words[0] as $c | any(.Cmd.Args[1:][]?; (lit == null) or ($c != "gh" and (lit | test("[*?\\[{]")))))) then empty
      else $local_hdocs[] | . as $s | (write_target) as $dst
        | select(($dst | test("^/dev/|[*?\\[{]") | not)

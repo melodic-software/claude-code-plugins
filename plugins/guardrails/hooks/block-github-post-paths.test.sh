@@ -57,8 +57,11 @@ passes "gh pr comment 5 -R o/r --body \"\$x\"; $(py "import json"$'\n'"json.load
 passes "$(py "s=open('$A/t.md').read()"$'\n'"with open('$A/b.md','w') as f: f.write(s)" "gh pr edit 5 -R o/r --body-file $A/b.md")"
 passes "$(py "import pathlib"$'\n'"pathlib.Path('$A/b.md').write_text('clean body')" "git push 2>&1 | tail -1 && gh pr edit 5 -R o/r --body-file $A/b.md")"
 refused "$(py "import pathlib"$'\n'"pathlib.Path('$A/b.md').write_text('see $A/leak')" "git push 2>&1 | tail -1 && gh pr edit 5 -R o/r --body-file $A/b.md")"
+refused "$(py "Path('$A/b.md')" "gh pr edit 5 -R o/r --body-file $A/b.md" "cat > $A/b.md")"
+refused "{ python3 - <<'E'"$'\n'"open('$A/missing.log')"$'\n'"E"$'\n'"} 2> b.md; $EDIT"
 passes "$EDIT; cat >> $WD/local-state.md <<'E'"$'\n'"rm -rf $A/.npm/_npx/abc"$'\n'"E"
 refused "$EDIT; cat >> b.md <<'E'"$'\n'"see $A/leak"$'\n'"E"
+refused "cat > body.md <<'E'"$'\n'"see $A/leak"$'\n'"E"$'\n'"gh pr edit 5 -R o/r --body-file bod?.md"
 refused "gh pr edit 5 -R o/r --body-file \"\$F\"; cat >> $WD/local-state.md <<'E'"$'\n'"see $A/leak"$'\n'"E"
 refused "$EDIT; cat >> $WD/local-state.md <<'E'"$'\n'"token $TOK"$'\n'"E" "GitHub PAT"
 

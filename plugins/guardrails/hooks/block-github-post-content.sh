@@ -254,7 +254,7 @@ fi
 _bgpc_strip_to() {
   local -n __bgpc_o="$1"
   local t="$2" f="$3" out="" pre q
-  local re_target='(open\([[:space:]]*|Path\([[:space:]]*|>>?[[:space:]]*)(["'"'"']?)$'
+  local re_target='(open\([[:space:]]*|>>?[[:space:]]*)(["'"'"']?)$'
   while [[ "$t" == *"$f"* ]]; do
     pre="${t%%"$f"*}"
     t="${t#*"$f"}"
