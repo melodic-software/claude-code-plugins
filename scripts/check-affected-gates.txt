@@ -37,6 +37,7 @@ max-file-lines run max-file-lines
 cant-fail-scan run cant-fail-scan
 pipefail-grep-q run pipefail-grep-q
 lint-ratchets run lint-ratchet-pyright
+import-cycles run import-cycles
 dead-code-diff run dead-code-diff
 purged-em-dashes run purged-em-dashes
 portability-lint run portability-lint

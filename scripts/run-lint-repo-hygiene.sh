@@ -8,6 +8,7 @@ UNCONDITIONAL_GATES=(
   test-plan-corpus
   selector-live
   lint-ratchets
+  import-cycles
   vocabulary
   contract-clause-coverage
   convention-yaml-schema
@@ -321,6 +322,10 @@ run_one_gate() {
     lint-ratchets)
       mg_diff::run_gate "$gate" "Python file or Pyright config" '^scripts/run-lint-repo-hygiene\.sh$|^pyrightconfig\.json$|\.pyi?$' \
         gate_lint_ratchets
+      ;;
+    import-cycles)
+      mg_diff::run_gate "$gate" "Python or JS/TS file under plugins/ or lib/, or cycle checker" '^scripts/(run-lint-repo-hygiene\.sh|check-import-cycles\.py|test_check_import_cycles\.py)$|^(plugins|lib)/.*\.(py|ts|tsx|mts|cts|js|jsx|mjs|cjs)$' \
+        python3 scripts/check-import-cycles.py
       ;;
     no-magic-ids)
       mg_gate "$gate" '\.(mjs|cjs|js|ts|tsx|py|sh|ps1|go|cs|ya?ml)$' \

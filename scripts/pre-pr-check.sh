@@ -318,7 +318,7 @@ for p in "${all_paths[@]}"; do
   esac
   case "$p" in
     pyrightconfig.json) need_ratchet=1 ;;
-    scripts/check-import-cycles.py) need_import_cycles=1 ;;
+    scripts/check-import-cycles.py | scripts/test_check_import_cycles.py) need_import_cycles=1 ;;
     scripts/check-vocabulary.py | scripts/vocabulary-senses.json) need_vocab_full=1 ;;
     scripts/check-fixture-git-isolation.sh | scripts/lib/fixture-git-isolation-scan.awk | scripts/fixture-git-isolation-baseline.txt | scripts/fixture-git-global-baseline.txt)
       need_fixture_isolation_full=1

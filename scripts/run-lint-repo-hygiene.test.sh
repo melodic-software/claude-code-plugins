@@ -18,15 +18,15 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 
 gates="$(bash "$SCRIPT" --list-gates)"
 count="$(printf '%s\n' "$gates" | grep -c '[^[:space:]]')"
-if [[ "$count" -eq 39 ]]; then
-  ok "--list-gates prints all 39 consolidated lint-repo hygiene gates"
+if [[ "$count" -eq 40 ]]; then
+  ok "--list-gates prints all 40 consolidated lint-repo hygiene gates"
 else
-  bad "--list-gates prints all 39 consolidated lint-repo hygiene gates" "got count=$count"
+  bad "--list-gates prints all 40 consolidated lint-repo hygiene gates" "got count=$count"
 fi
 
 missing=""
 for gate in adr-numbers app-key-references artifact-retention literal-ban-policy dead-code-diff lint-ratchets \
-  vocabulary test-plan-corpus skill-prose-rules eval-raw-transcripts eval-upload-scan; do
+  import-cycles vocabulary test-plan-corpus skill-prose-rules eval-raw-transcripts eval-upload-scan; do
   grep -qxF -- "$gate" <<<"$gates" || missing+=" $gate"
 done
 if [[ -z "$missing" ]]; then

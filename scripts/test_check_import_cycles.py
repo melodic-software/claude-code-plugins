@@ -81,6 +81,40 @@ class ImportCycleCheckerTest(unittest.TestCase):
         code, out, err = run_checker(files, "--no-allowlist")
         self.assertEqual(code, 0, out + err)
 
+    def test_js_string_and_template_literals_do_not_trigger_false_cycle(self) -> None:
+        files = {
+            "plugins/demo/a.ts": (
+                "export const snippet = `\n"
+                'import "./b.js";\n'
+                'import { x } from "./b.js";\n'
+                "`;\n"
+                "export const quoted = \"import './b.js';\";\n"
+                "export const x = 1;"
+            ),
+            "plugins/demo/b.ts": "import { x } from './a.js';\nexport const y = x;",
+        }
+        code, out, err = run_checker(files, "--no-allowlist")
+        self.assertEqual(code, 0, out + err)
+
+    def test_dotted_typescript_basenames_detect_cycles(self) -> None:
+        with_js_ext = {
+            "plugins/demo/signals.gen.ts": "import { x } from './consumer.js';\nexport const s = x;",
+            "plugins/demo/consumer.ts": "import { s } from './signals.gen.js';\nexport const x = s;",
+        }
+        code, _out, err = run_checker(with_js_ext, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/signals.gen.ts", err)
+        self.assertIn("plugins/demo/consumer.ts", err)
+
+        extensionless = {
+            "plugins/demo/foo.gen.ts": "import { x } from './bar';\nexport const f = x;",
+            "plugins/demo/bar.ts": "import { f } from './foo.gen';\nexport const x = f;",
+        }
+        code, _out, err = run_checker(extensionless, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/foo.gen.ts", err)
+        self.assertIn("plugins/demo/bar.ts", err)
+
     def test_allowlist_permits_contained_cycle_and_rejects_escape(self) -> None:
         contained = {
             "plugins/legacy/a.py": "import b",

@@ -32,14 +32,17 @@ JS_EXTENSION_MAP: dict[str, tuple[str, ...]] = {
     ".mjs": (".mts", ".mjs"),
     ".cjs": (".cts", ".cjs"),
 }
-JS_TOKEN_RE = re.compile(
-    r"""'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`|//[^\n]*|/\*[\s\S]*?\*/"""
+JS_LEX_RE = re.compile(
+    r"""(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)"""
+    r"""|(?P<str>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")"""
+    r"""|(?P<tpl_open>`(?:\\.|[^`\\$]|\$(?!\{))*\$\{)"""
+    r"""|(?P<tpl_full>`(?:\\.|[^`\\$]|\$(?!\{))*`)"""
+    r"""|(?P<id>[A-Za-z_$][A-Za-z0-9_$]*)"""
+    r"""|(?P<punct>[(){};,.*=])"""
 )
-JS_IMPORT_RE = re.compile(
-    r"""(?:^|[;\s])(?:import|export)\s+(?:type\s+)?(?:[^;'"]*?\s+from\s+)?['"](\.[^'"]+)['"]"""
-    r"""|\brequire\s*\(\s*['"](\.[^'"]+)['"]\s*\)"""
-    r"""|\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)""",
-    re.MULTILINE,
+JS_TPL_TAIL_RE = re.compile(r"""(?:\\.|[^`\\$]|\$(?!\{))*(?P<end>\$\{|`)""")
+JS_DECL_KEYWORDS = frozenset(
+    {"const", "let", "var", "function", "class", "default", "interface", "enum"}
 )
 
 
@@ -215,10 +218,121 @@ def build_python_graph(py_files: list[Path], root: Path) -> dict[Path, set[Path]
     return graph
 
 
-def strip_js_comments(text: str) -> str:
-    return JS_TOKEN_RE.sub(
-        lambda m: " " if m.group(0).startswith("/") else m.group(0), text
-    )
+def _consume_template_tail(
+    text: str, pos: int, tpl_depths: list[int], brace_depth: int
+) -> int:
+    tail = JS_TPL_TAIL_RE.match(text, pos)
+    if tail is None:
+        return len(text)
+    if tail.group("end") == "${":
+        tpl_depths.append(brace_depth)
+    return tail.end()
+
+
+def _tokenize_js(text: str) -> list[tuple[str, str]]:
+    tokens: list[tuple[str, str]] = []
+    tpl_depths: list[int] = []
+    brace_depth = 0
+    pos = 0
+    length = len(text)
+    while pos < length:
+        match = JS_LEX_RE.search(text, pos)
+        if match is None:
+            break
+        pos = match.end()
+        kind = match.lastgroup
+        if kind in ("comment", "tpl_full"):
+            continue
+        if kind == "tpl_open":
+            tpl_depths.append(brace_depth)
+            tokens.append(("TPL", ""))
+            continue
+        if kind == "str":
+            tokens.append(("STR", match.group(0)[1:-1]))
+            continue
+        if kind == "id":
+            tokens.append(("ID", match.group(0)))
+            continue
+        ch = match.group(0)
+        if ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            if tpl_depths and tpl_depths[-1] == brace_depth:
+                tpl_depths.pop()
+                pos = _consume_template_tail(text, pos, tpl_depths, brace_depth)
+                continue
+            brace_depth = max(0, brace_depth - 1)
+        tokens.append(("P", ch))
+    return tokens
+
+
+def _is_clause_stopper(kind: str, val: str, depth: int) -> bool:
+    if kind == "ID":
+        return depth == 0 and val in JS_DECL_KEYWORDS
+    if kind == "P":
+        return val not in ("{", "}", ",", "*")
+    return not (kind == "STR" and depth > 0)
+
+
+def _scan_clause_from(
+    tokens: list[tuple[str, str]], idx: int
+) -> tuple[str | None, int]:
+    depth = 0
+    n = len(tokens)
+    while idx < n:
+        kind, val = tokens[idx]
+        if kind == "P" and val == "{":
+            depth += 1
+        elif kind == "P" and val == "}":
+            depth -= 1
+            if depth < 0:
+                return None, idx
+        elif depth == 0 and kind == "ID" and val == "from":
+            if idx + 1 < n and tokens[idx + 1][0] == "STR":
+                return tokens[idx + 1][1], idx + 2
+            return None, idx + 1
+        elif _is_clause_stopper(kind, val, depth):
+            return None, idx
+        idx += 1
+    return None, idx
+
+
+def _extract_js_specifiers(text: str) -> list[str]:
+    tokens = _tokenize_js(text)
+    specs: list[str] = []
+    n = len(tokens)
+    i = 0
+    while i < n:
+        kind, val = tokens[i]
+        is_member = i > 0 and tokens[i - 1] == ("P", ".")
+        if kind != "ID" or is_member:
+            i += 1
+            continue
+        if (
+            val in ("require", "import")
+            and i + 3 < n
+            and tokens[i + 1] == ("P", "(")
+            and tokens[i + 2][0] == "STR"
+            and tokens[i + 3] in (("P", ")"), ("P", ","))
+        ):
+            spec = tokens[i + 2][1]
+            if spec.startswith("."):
+                specs.append(spec)
+            i += 4
+            continue
+        if val == "import" and i + 1 < n and tokens[i + 1][0] == "STR":
+            spec = tokens[i + 1][1]
+            if spec.startswith("."):
+                specs.append(spec)
+            i += 2
+            continue
+        if val in ("import", "export"):
+            spec, i = _scan_clause_from(tokens, i + 1)
+            if spec and spec.startswith("."):
+                specs.append(spec)
+            continue
+        i += 1
+    return specs
 
 
 def _norm_relative(parent: Path, spec: str) -> Path:
@@ -233,14 +347,18 @@ def _norm_relative(parent: Path, spec: str) -> Path:
 def _resolve_js_import(src: Path, spec: str, tracked: set[Path]) -> Path | None:
     raw = _norm_relative(src.parent, spec)
     candidates: list[Path]
-    if raw.suffix in JS_EXTENSION_MAP:
+    if spec in (".", "..") or spec.endswith("/"):
+        candidates = [raw / f"index{ext}" for ext in JS_EXTENSIONS]
+    elif raw.suffix in JS_EXTENSION_MAP:
         stem = raw.with_suffix("")
-        candidates = [stem.with_suffix(ext) for ext in JS_EXTENSION_MAP[raw.suffix]]
-    elif raw.suffix:
-        candidates = [raw]
+        candidates = [
+            stem.with_name(stem.name + ext) for ext in JS_EXTENSION_MAP[raw.suffix]
+        ]
     else:
-        candidates = [raw.with_suffix(ext) for ext in JS_EXTENSIONS] + [
-            raw / f"index{ext}" for ext in JS_EXTENSIONS
+        candidates = [
+            raw,
+            *(raw.with_name(raw.name + ext) for ext in JS_EXTENSIONS),
+            *(raw / f"index{ext}" for ext in JS_EXTENSIONS),
         ]
     for cand in candidates:
         if cand in tracked and cand != src:
@@ -259,11 +377,7 @@ def build_js_graph(js_files: list[Path]) -> dict[Path, set[Path]]:
             and "require" not in raw_text
         ):
             continue
-        text = strip_js_comments(raw_text)
-        for match in JS_IMPORT_RE.finditer(text):
-            spec = match.group(1) or match.group(2) or match.group(3)
-            if not spec:
-                continue
+        for spec in _extract_js_specifiers(raw_text):
             target = _resolve_js_import(src, spec, tracked)
             if target is not None:
                 graph[src].add(target)
