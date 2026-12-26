@@ -199,8 +199,8 @@ AI review checks are not required checks the new head can merge on `CI Status` a
 auto-merge is reported, as [confirm queue entry](#confirm-queue-entry) does. Before
 pushing to a PR with auto-merge armed, disarm it with
 `gh pr merge <pr_number> -R <owner>/<repo> --disable-auto`, and re-arm it only after the reviews
-pass on the new head. Making the AI review checks required in rulesets is tracked in
-[melodic-software/github-iac#734](https://github.com/melodic-software/github-iac/issues/734).
+pass on the new head. Enforcing AI review checks as required status checks belongs in the target
+repository's branch ruleset configuration.
 
 GitHub's rulesets and required checks, and the guardrails merge guard, are the merge gate. A merge
 that GitHub or the permission layer refuses is reported with its error text, and the session moves

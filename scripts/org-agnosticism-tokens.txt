@@ -7,8 +7,8 @@
 # Format: blank lines and lines beginning with `#` are ignored. Every other
 # line is `<class> <ERE>` (one space). Classes:
 #
-#   fleet-id   — marketplace id / publisher repo path, every plugin skill .md
-#   fleet-key  — publisher-prefixed configuration keys, every plugin skill .md
+#   fleet-id   — marketplace id / publisher repo path, plugin skill/reference and lib/references .md
+#   fleet-key  — publisher-prefixed configuration keys, plugin skill/reference and lib/references .md
 #   setup      — setup-skill files must not bind to a marketplace name
 #   autonomy   — autonomy plugin (stricter extension: bare org + fleet repos)
 #   github     — github plugin prose (extension: this plugin's markdown).

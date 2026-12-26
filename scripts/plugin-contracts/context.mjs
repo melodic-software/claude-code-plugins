@@ -287,6 +287,10 @@ export function createContext({
   const pluginFiles = gitFilesUnder(root, "plugins", env) ?? filesUnder(pluginRoot);
   const pluginFileSet = new Set(pluginFiles);
   const pluginPrefix = pluginRoot + sep;
+  const libReferencesRoot = join(root, "lib", "references");
+  const libReferenceFiles = (
+    gitFilesUnder(root, "lib/references", env) ?? filesUnder(libReferencesRoot)
+  ).filter((filePath) => filePath.endsWith(".md"));
 
   const filesByPlugin = new Map();
   for (const filePath of pluginFiles) {
@@ -364,6 +368,7 @@ export function createContext({
     pluginRoot,
     pluginFiles,
     pluginFileSet,
+    libReferenceFiles,
     filesIn,
     pluginPathParts,
     setupSkills,

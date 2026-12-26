@@ -146,16 +146,27 @@ function checkSetupAndOrgTokens(ctx, fail) {
     }
   }
 
-  for (const filePath of ctx.pluginFiles.filter((p) => /[\\/]skills[\\/].*\.md$/.test(p))) {
+  const orgAgnosticMarkdownFiles = [
+    ...ctx.pluginFiles.filter((p) => {
+      if (!p.endsWith(".md")) return false;
+      const section = ctx.pluginPathParts(p)[1];
+      return section === "skills" || section === "reference";
+    }),
+    ...ctx.libReferenceFiles,
+  ];
+  for (const filePath of orgAgnosticMarkdownFiles) {
     const content = ctx.read(filePath);
     if (ctx.orgTokens.fleetId?.test(content)) {
       fail(
         filePath,
-        "reusable skill content must not require publisher-specific runtime identifiers",
+        "reusable skill and reference content must not require publisher-specific runtime identifiers",
       );
     }
     if (ctx.orgTokens.fleetKey?.test(content)) {
-      fail(filePath, "reusable skill content must not introduce publisher-prefixed configuration");
+      fail(
+        filePath,
+        "reusable skill and reference content must not introduce publisher-prefixed configuration",
+      );
     }
   }
 }

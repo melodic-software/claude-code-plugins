@@ -9,10 +9,6 @@ freely; the renderer appends it and never overwrites it.
 | `claude-code-plugins` | This repository. The plugin marketplace and its skills. |
 | `ci-workflows` | The reusable workflows and composite actions every lane here calls. |
 | `standards` | The engineering conventions this repository restates and defers to. |
-| `github-iac` | GitHub organization and repository configuration as code. |
-| `provisioning` | Machine provisioning. |
-| `dotfiles` | Developer environment setup. |
-| `knowledge-corpus` | Source material the writing and research skills draw on. |
 | `anthropics/claude-code` | The CLI these plugins target. External, read-only. |
 | `actions/checkout` | The GitHub Action that checks a repository out in the jobs that need its files. External, read-only. |
 
