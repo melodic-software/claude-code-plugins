@@ -76,8 +76,8 @@ tsc ci-only ci-workflows run-checks
 yamllint ci-only ci-workflows run-checks
 workflow-schema ci-only ci-workflows composite: check-jsonschema
 graphql-operations ci-only ci-workflows composite
-runner-policy ci-only node check over the workflows, see its step in the workflow
-concurrency-policy ci-only node check over the workflows, node standards/components/concurrency-policy/concurrency-policy.mjs --root .
+runner-policy ci-only ci-workflows run-checks
+concurrency-policy ci-only ci-workflows run-checks
 queued-pr ci-only merge queue only
 changelog-fragments-release ci-only release pull request only, scripts/check-changelog-fragments.sh --check-release <base>
 vendor-version-bump ci-only scripts/check-vendor-version-bump.sh --check-bump <base>

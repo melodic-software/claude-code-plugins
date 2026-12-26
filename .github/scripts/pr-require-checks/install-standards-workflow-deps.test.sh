@@ -27,11 +27,10 @@ PATH="$TMP/bin:$PATH" STANDARDS_DIR="/std" bash "$SCRIPT"
 rc=$?
 if [[ "$rc" -eq 0 ]] &&
   grep -qxF -- 'ci --prefix /std --ignore-scripts' "$TMP/npm.log" &&
-  grep -qxF -- 'ci --prefix /std/components/runner-policy' "$TMP/npm.log" &&
-  grep -qxF -- 'ci --prefix /std/components/concurrency-policy' "$TMP/npm.log"; then
-  ok "installs standards root, runner-policy, and concurrency-policy packages"
+  [[ "$(wc -l <"$TMP/npm.log")" -eq 1 ]]; then
+  ok "installs standards root package with --ignore-scripts"
 else
-  bad "installs standards root, runner-policy, and concurrency-policy packages" "rc=$rc"
+  bad "installs standards root package with --ignore-scripts" "rc=$rc log=$(cat "$TMP/npm.log")"
 fi
 
 PATH="$TMP/bin:$PATH" bash -c 'unset STANDARDS_DIR; bash "$1"' _ "$SCRIPT" >/dev/null 2>&1
@@ -42,12 +41,12 @@ else
   ok "fails when STANDARDS_DIR is unset"
 fi
 
-PATH="$TMP/bin:$PATH" STANDARDS_DIR="/std" FAIL_ON="concurrency-policy" bash "$SCRIPT" >/dev/null 2>&1
+PATH="$TMP/bin:$PATH" STANDARDS_DIR="/std" FAIL_ON="--ignore-scripts" bash "$SCRIPT" >/dev/null 2>&1
 rc=$?
 if [[ "$rc" -eq 0 ]]; then
-  bad "propagates component npm ci failure" "rc=$rc"
+  bad "propagates npm ci failure" "rc=$rc"
 else
-  ok "propagates component npm ci failure"
+  ok "propagates npm ci failure"
 fi
 
 test_harness::report
