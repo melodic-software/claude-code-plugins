@@ -1037,12 +1037,12 @@ cited refusal category is documented per model; promotion gate unmet, see "Unsco
   `display: "summarized"` (Thinking). A send-to-user tool remains the path when the reasoning has to
   reach the user as ordinary response text.
 - **Source:** Fable 5 guide, "Recommended scaffolding changes" (the `reasoning_extraction` refusal
-  category on Claude Fable 5). Corroborated by the Thinking page, which documents the same refusal
-  category for the same model. That second citation does **not** move the promotion gate: its own
-  section names both Claude Fable 5 and Claude Mythos 5 for the adjacent raw-chain-of-thought
-  property, then names Fable 5 alone for the refusal. That is a sentence-adjacent chance to widen,
-  declined, so the narrower scope is deliberate. The pre-scan's tag, field, notes and in-full shapes
-  come from the refusal categories page, "Reasoning extraction".
+  category on Claude Fable 5), and [Refusal categories, Reasoning
+  extraction](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction)
+  (which documents the `reasoning_extraction` refusal category, its trigger shapes, and per-model
+  coverage). The Thinking page covers structured `thinking` blocks as the remediation path, not the
+  refusal category itself. The pre-scan's tag, field, notes and in-full shapes come from the refusal
+  categories page, "Reasoning extraction".
 
   **The model scope is positively sourced**: [Reasoning
   extraction](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction)
@@ -1052,10 +1052,10 @@ cited refusal category is documented per model; promotion gate unmet, see "Unsco
   trigger is owed.
 
 - **Widened to `fable-5-1` on 2026-09-03.**
-  The widening rests on the refusal categories of the refusals and fallback page, which
-  lists Fable 5.1. Pointer: [Refusals and fallback, What a refusal
-  looks like](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response).
-  Recheck trigger: that section stops covering the `reasoning_extraction`
+  The widening rests on the refusal categories documentation, which covers `reasoning_extraction`.
+  Pointer: [Refusal categories, Reasoning
+  extraction](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories#reasoning-extraction).
+  Recheck trigger: that page stops covering the `reasoning_extraction`
   category for Fable 5.1.
 - **Widened to `opus-5-5` on 2026-09-23:** the Opus 5.5 guide, "Safeguard refusals", documents the
   `reasoning_extraction` category for that model, and how server-side fallback handles those
@@ -1112,8 +1112,8 @@ cited refusal category is documented per model; promotion gate unmet, see "Unsco
   (the note above its first heading, which carries no heading id on the rendered page, so the link
   is to the page) and [Fable 5 guide, recommended scaffolding
   changes](https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/prompting-claude-fable-5#recommended-scaffolding-changes);
-  for the categories themselves, see [refusals and fallback: refusal
-  response](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback#refusal-response).
+  for the categories themselves, see [Refusal
+  categories](https://platform.claude.com/docs/en/build-with-claude/refusals-and-fallback/reference/categories).
   Recheck trigger: a model-agnostic page stating that every current model
   declines reasoning extraction.
 - **Scratchpad form added 2026-10-04.** The vendor post on what a task costs on Opus 5.5 names a

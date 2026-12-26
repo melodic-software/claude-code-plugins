@@ -274,9 +274,6 @@ Verified episodes with distinctive craft material:
 
 - Concentrated quote anthology: verbs-as-amplifiers, melody-lyric
   marriage rule, "songs are not your children" pod philosophy
-- Pre-7-day-intensive promotional interview revealing Janelle Monáe
-  - Justin Tranter + Justin Bieber (via Mayer) as readers of *Writing
-  Better Lyrics* (2009)
 
 ### American Blues Scene
 
