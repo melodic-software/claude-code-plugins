@@ -3,12 +3,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { escapeHtml, stampPage, validateRenderedPage } from "./html-escape.mjs";
-import {
-  managedSettingsFiles,
-  OptionsError,
-  readOperatorOptions,
-  resolveInstall,
-} from "./plugin-options.mjs";
+import { readBrandingOption } from "./plugin-options.mjs";
 import { findRoot, resolveBranding } from "./view-settings.mjs";
 
 export { stampPage };
@@ -21,31 +16,6 @@ const REPORT_BRAND_CSS = [
   ".rv-brand-label { margin: 0; font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
 ].join("\n");
 
-function readBrandingOption(explicitOption) {
-  if (
-    typeof explicitOption === "string" &&
-    explicitOption !== "" &&
-    !/^\$\{user_config\./.test(explicitOption)
-  ) {
-    return explicitOption;
-  }
-  if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    return (
-      readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
-      return null;
-    }
-    throw err;
-  }
-}
-
 function readTokensCss() {
   return readFileSync(TOKENS_URL, "utf8")
     .replace(/\r\n?/g, "\n")
@@ -56,7 +26,7 @@ function readTokensCss() {
 export function loadBranding(brandingOption) {
   const tokens = readTokensCss();
   const branding = resolveBranding({
-    userConfig: readBrandingOption(brandingOption),
+    userConfig: readBrandingOption(PLUGIN_ROOT, brandingOption),
     projectRoot: findRoot(),
   });
   for (const notice of branding.notices) {

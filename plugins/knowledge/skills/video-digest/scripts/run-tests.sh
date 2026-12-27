@@ -1,34 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-usage() {
-  cat <<'EOF'
-usage: run-tests.sh [install|build|test|all]
-
-  install  npm ci
-  build    npm run build
-  test     npm test
-  all      install, build, then test (default)
-
-exit codes: 0 success; 2 unknown subcommand; otherwise the failing npm step's status
-EOF
-}
-
-cd "$(dirname "${BASH_SOURCE[0]}")/../extraction"
-
-case "${1:-all}" in
-  -h | --help) usage ;;
-  install) npm ci ;;
-  build) npm run build ;;
-  test) npm test ;;
-  all)
-    npm ci
-    npm run build
-    npm test
-    ;;
-  *)
-    echo "run-tests.sh: unknown subcommand '$1'" >&2
-    usage >&2
-    exit 2
-    ;;
-esac
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+PLUGIN_ROOT="${SCRIPT_DIR%/*/*/*}"
+exec bash "$PLUGIN_ROOT/scripts/run-extraction-tests.sh" --skill video-digest "$@"
