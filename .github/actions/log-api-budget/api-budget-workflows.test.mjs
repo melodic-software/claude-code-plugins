@@ -180,7 +180,7 @@ test("ci-status sets the shell read floor to the read-floor default", () => {
   assert.equal(Number(floor[1]), apiLimits()["github-token"]["read-floor"]);
 });
 
-test("every path list naming rate-guard.mjs also names rate-limits.json", () => {
+test("every path list naming rate-guard.mjs also names its sibling modules and rate-limits.json", () => {
   const dir = new URL("../../workflows/", import.meta.url);
   let lists = 0;
   for (const file of readdirSync(dir).filter((name) => name.endsWith(".yml"))) {
@@ -196,12 +196,13 @@ test("every path list naming rate-guard.mjs also names rate-limits.json", () => 
       while (start > 0 && inList(lines[start - 1])) start -= 1;
       while (end + 1 < lines.length && inList(lines[end + 1])) end += 1;
       lists += 1;
-      assert.ok(
-        lines
-          .slice(start, end + 1)
-          .some((other) => /log-api-budget\/rate-limits\.json$/.test(other)),
-        `${file}:${at + 1} lists rate-guard.mjs without rate-limits.json`,
-      );
+      const slice = lines.slice(start, end + 1);
+      for (const required of ["rate-limits.json", "rate-limits.mjs", "rate-limit-classify.mjs"]) {
+        assert.ok(
+          slice.some((other) => other.endsWith(`log-api-budget/${required}`)),
+          `${file}:${at + 1} lists rate-guard.mjs without ${required}`,
+        );
+      }
     });
   }
   assert.ok(lists >= 1, `found ${lists} lists naming rate-guard.mjs`);
