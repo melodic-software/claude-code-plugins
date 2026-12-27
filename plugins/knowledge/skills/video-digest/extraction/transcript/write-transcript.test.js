@@ -561,7 +561,7 @@ so I opened clawed code today
     expect(files[path.join(sliceDir, "source", "transcript.txt")]).toContain("spoken words");
   });
 
-  it("the asr rung runs without an initialPrompt (the lexicon is repair-only)", async () => {
+  it("the asr rung hints only the caller's terms (the lexicon is repair-only)", async () => {
     let seenOptions;
     const options = asrCandidateOptions();
     const result = await writeEnvelopeTranscriptArtifacts(
@@ -573,6 +573,7 @@ so I opened clawed code today
           workDir: "/w",
         }),
         transcriptStrategy: "captions",
+        speechTerms: ["frustum"],
       },
       fakeIo(
         {},
@@ -588,8 +589,33 @@ so I opened clawed code today
     );
 
     expect(result.transcripts[0].strategy).toBe("asr");
-    expect(seenOptions).toBeDefined();
-    expect(seenOptions).not.toHaveProperty("initialPrompt");
+    expect(seenOptions.termHints).toEqual(["frustum"]);
+  });
+
+  it("leaves the words of an engine that takes term hints alone", async () => {
+    const options = asrCandidateOptions();
+    const result = await writeEnvelopeTranscriptArtifacts(
+      {
+        ...options,
+        envelope: createAcquisitionEnvelope({
+          entries: [entry({ mediaPath: "/w/a.mp4" })],
+          metadata: { ...metadata, title: "Industrial Light", description: "Books" },
+          workDir: "/w",
+        }),
+      },
+      fakeIo(
+        {},
+        {
+          detectAsr: async () => ({ ...(await asrDetected()), engine: { takesTermHints: true } }),
+          runAsr: async () => ({
+            success: true,
+            cues: [{ startSec: 0, endSec: 2, text: "It looks right now" }],
+          }),
+        },
+      ),
+    );
+
+    expect(result.transcripts[0].repairedTermCount).toBe(0);
   });
 
   it("asr cues pass through repairCues and repairedTermCount counts the repairs", async () => {

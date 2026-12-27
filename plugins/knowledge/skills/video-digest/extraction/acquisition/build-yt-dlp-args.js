@@ -4,6 +4,7 @@ export const YT_DLP_SUB_LANGS = "en-orig,en.*,-live_chat";
 export const YT_DLP_SKIP_TRANSLATED_SUBS = "skip=translated_subs";
 export const YT_DLP_SUB_FORMAT = "vtt";
 export const YT_DLP_VIDEO_FORMAT = "bestvideo[height<=1080]+bestaudio/best[height<=1080]";
+export const YT_DLP_AUDIO_FORMAT = "bestaudio/best";
 export const YT_DLP_RETRIES = "3";
 export const YT_DLP_FRAGMENT_RETRIES = "3";
 export const YT_DLP_SLEEP_REQUESTS_SEC = "1";
@@ -26,7 +27,7 @@ export function allowTranslatedSubs(extractorArgs) {
 }
 
 /**
- * @typedef {'full' | 'video-only' | 'transcript' | 'captions-only'} AcquisitionMode
+ * @typedef {'full' | 'video-only' | 'audio-only' | 'transcript' | 'captions-only'} AcquisitionMode
  */
 
 /**
@@ -165,6 +166,8 @@ export function buildYtDlpArgs(
 
   if (mode === "transcript" || mode === "captions-only") {
     args.push("--skip-download");
+  } else if (mode === "audio-only") {
+    args.push("-f", YT_DLP_AUDIO_FORMAT);
   } else {
     args.push("-f", YT_DLP_VIDEO_FORMAT, "--remux-video", "mp4");
     if (downloadSection) {

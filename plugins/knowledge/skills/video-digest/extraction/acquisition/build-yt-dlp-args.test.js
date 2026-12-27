@@ -5,6 +5,7 @@ import { adapterSourceDeclarations } from "./acquire.js";
 import {
   buildYtDlpArgs,
   resolveYtDlpAuthArgs,
+  YT_DLP_AUDIO_FORMAT,
   YT_DLP_SUB_FORMAT,
   YT_DLP_SUB_LANGS,
   YT_DLP_VIDEO_FORMAT,
@@ -64,6 +65,15 @@ describe("buildYtDlpArgs", () => {
     expect(args).not.toContain("--skip-download");
     expect(args).toContain("-f");
     expect(args).toContain("--remux-video");
+  });
+
+  it("downloads only audio, without captions, in audio-only mode", () => {
+    const args = build("audio-only");
+
+    expect(args[args.indexOf("-f") + 1]).toBe(YT_DLP_AUDIO_FORMAT);
+    expect(args).not.toContain("--write-subs");
+    expect(args).not.toContain("--remux-video");
+    expect(args).not.toContain("--skip-download");
   });
 
   it("bounds the media download to a section only when media is downloaded", () => {

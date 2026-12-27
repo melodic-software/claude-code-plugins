@@ -15,7 +15,9 @@ import { primaryEntry, UnsupportedSourceError } from "../adapters/adapter-contra
 import { acquireMedia, resolveSourceAdapter } from "../adapters/registry.js";
 import { runMain } from "../lib/run-main.js";
 import { resolveWorkRoot } from "../lib/work-root.js";
+import { detectAsrCapability } from "./asr-transcribe.js";
 import { deriveVideoSlug, resolveWorkSliceDir } from "./derive-video-slug.js";
+import { parseSpeechTerms } from "./speech-terms.js";
 import { parseTranscriptStrategyOverride } from "./transcript-strategy.js";
 import { writeEnvelopeTranscriptArtifacts } from "./write-transcript.js";
 
@@ -26,13 +28,18 @@ export async function runTranscriptCli(argv) {
   const url = argv[2];
   if (!url || url.startsWith("--")) {
     writeStderr(
-      "Usage: node transcript/run-transcript.js <video-url> [--transcript-strategy <captions|captions+repair|asr>] [--caption-wait-deadline <iso>]",
+      "Usage: node transcript/run-transcript.js <video-url> [--transcript-strategy <captions|captions+repair|asr>] [--speech-terms <file>] [--caption-wait-deadline <iso>]",
     );
     return 1;
   }
   const strategyArg = parseTranscriptStrategyOverride(argv);
   if (!strategyArg.ok) {
     writeStderr(strategyArg.error);
+    return 1;
+  }
+  const termsArg = await parseSpeechTerms(argv);
+  if (!termsArg.ok) {
+    writeStderr(termsArg.error);
     return 1;
   }
   const waitArg = parseCaptionWaitDeadline(argv);
@@ -56,9 +63,13 @@ export async function runTranscriptCli(argv) {
   const workDir = await fs.mkdtemp(path.join(os.tmpdir(), "video-extraction-"));
 
   try {
+    const asrDetection = strategyArg.override === "asr" ? await detectAsrCapability() : null;
+    if (asrDetection) writeStderr(`transcript: speech engine: ${asrDetection.detail}`);
+    const transcribesAudio = Boolean(asrDetection?.available);
     const acquisition = await acquireMedia(url, {
       workDir,
-      mode: "transcript",
+      mode: transcribesAudio ? "audio-only" : "transcript",
+      skipCaptionWait: transcribesAudio,
       captionWaitDeadline: waitArg.deadline,
     });
     if (acquisition.captionWait?.state === "wait") {
@@ -78,16 +89,21 @@ export async function runTranscriptCli(argv) {
     const videoSlug = deriveVideoSlug(metadata.title, sliceKey);
     const sliceDir = resolveWorkSliceDir(resolveWorkRoot(), videoSlug);
 
-    const written = await writeEnvelopeTranscriptArtifacts({
-      sliceDir,
-      envelope,
-      sourceUrl: url,
-      sliceKey,
-      transcriptStrategy: adapter.transcriptStrategy,
-      strategyOverride: strategyArg.override,
-      harvestedLinks: adapter.harvestLinks(metadata),
-    });
+    const written = await writeEnvelopeTranscriptArtifacts(
+      {
+        sliceDir,
+        envelope,
+        sourceUrl: url,
+        sliceKey,
+        transcriptStrategy: adapter.transcriptStrategy,
+        strategyOverride: strategyArg.override,
+        harvestedLinks: adapter.harvestLinks(metadata),
+        speechTerms: termsArg.terms,
+      },
+      asrDetection ? { detectAsr: async () => asrDetection } : {},
+    );
     const primary = primaryEntry(envelope);
+    const mediaDownloaded = envelope.entries.some((entry) => Boolean(entry.mediaPath));
     const primaryTranscript =
       written.transcripts.find((entry) => entry.entryIndex === written.primaryEntryIndex) ??
       written.transcripts[0] ??
@@ -108,7 +124,8 @@ export async function runTranscriptCli(argv) {
           cleanedAutoCaptions: primaryTranscript?.cleanedAutoCaptions ?? false,
           transcriptStrategy: primaryTranscript?.strategy ?? null,
           transcriptDegradation: written.transcriptDegradation,
-          videoDownloaded: envelope.entries.some((entry) => Boolean(entry.mediaPath)),
+          videoDownloaded: !transcribesAudio && mediaDownloaded,
+          audioDownloaded: transcribesAudio && mediaDownloaded,
           transcripts: written.transcripts.map(({ cues, ...row }) => row),
         },
         null,

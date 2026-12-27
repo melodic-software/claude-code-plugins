@@ -66,7 +66,7 @@ export function resolveSourceAdapter(url) {
 
 /**
  * @param {string} url
- * @param {{workDir: string, mode: 'full'|'transcript', captionWaitDeadline?: string|null, timeRange?: import('../lib/time-range.js').TimeRange|null, skipCaptionWait?: boolean}} options
+ * @param {{workDir: string, mode: 'full'|'audio-only'|'transcript', captionWaitDeadline?: string|null, timeRange?: import('../lib/time-range.js').TimeRange|null, skipCaptionWait?: boolean}} options
  * @param {object} [deps]
  * @returns {Promise<AcquireOutcome>}
  */

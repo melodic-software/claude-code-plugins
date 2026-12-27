@@ -5,6 +5,7 @@ import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
 
 import { adapterSourceDeclarations } from "../acquisition/acquire.js";
+import { YT_DLP_AUDIO_FORMAT } from "../acquisition/build-yt-dlp-args.js";
 import { PREFLIGHT_FIELD_SEP, preflightVideo } from "../acquisition/preflight-metadata.js";
 import { spawnYtDlpWithAuthFallback } from "../acquisition/spawn-yt-dlp-with-auth-fallback.js";
 import { writeEnvelopeTranscriptArtifacts } from "../transcript/write-transcript.js";
@@ -399,6 +400,15 @@ describe("convertSrtToVtt", () => {
 
 describe("acquireXMedia (fixture-driven, offline)", () => {
   const workDir = path.join("/fixture", "x-work");
+
+  it("takes audio, not video, in audio-only mode", async () => {
+    const { deps, spawn } = createFixtureDeps(workDir, [SINGLE_VIDEO_PROBE_PASS, MEDIA_PASS]);
+    const result = await acquireXMedia(STATUS_URL, { workDir, mode: "audio-only", deps });
+
+    expect(result.data.entries[0].mediaPath).toBe(path.join(workDir, `${MEDIA_ID}.mp4`));
+    const mediaArgs = spawn.mock.calls[1][1];
+    expect(mediaArgs[mediaArgs.indexOf("-f") + 1]).toBe(YT_DLP_AUDIO_FORMAT);
+  });
 
   it("single video (full): 1 -> single-entry collection, never a bare object", async () => {
     const { deps, spawn } = createFixtureDeps(workDir, [SINGLE_VIDEO_PROBE_PASS, MEDIA_PASS]);

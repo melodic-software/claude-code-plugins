@@ -90,6 +90,15 @@ describe("preflight.mjs", () => {
     },
   );
 
+  it.skipIf(process.platform === "win32")(
+    "falls back to the host's VIDEO_DIGEST_ASR_PYTHON when the option is empty",
+    () => {
+      const stub = stubPython("host-python");
+      const result = runPreflight(["--asr-python", ""], { VIDEO_DIGEST_ASR_PYTHON: stub });
+      expect(result.stdout).toContain(`VibeVoice: available (via ${stub})`);
+    },
+  );
+
   const ytDlpFixturesDir = path.join(import.meta.dirname, "acquisition", "fixtures");
 
   function stubYtDlp(fixtureName) {

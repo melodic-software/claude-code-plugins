@@ -690,10 +690,10 @@ export async function acquireXMedia(url, context) {
 
   /** @type {number | null} */
   let mediaPassMs = null;
-  if (mode === "full" && inspected.twitterVideos.length > 0) {
+  if (mode !== "transcript" && inspected.twitterVideos.length > 0) {
     await sleep(resolveAcquirePhaseGapMs());
     const mediaStarted = Date.now();
-    const mediaPass = await runPass("video-only");
+    const mediaPass = await runPass(mode === "audio-only" ? "audio-only" : "video-only");
     if (!mediaPass.success) {
       return failX(spawnFailureDetail(mediaPass) || "yt-dlp media pass failed");
     }
@@ -725,7 +725,7 @@ export async function acquireXMedia(url, context) {
     const artifacts = matchEntryArtifacts(files, String(video.info.id));
     const captionResult = selectCaptionFile(artifacts.captionPaths, X_CAPTION_CLASS);
     return {
-      mediaPath: mode === "full" ? artifacts.mediaPath : "",
+      mediaPath: mode === "transcript" ? "" : artifacts.mediaPath,
       captionPaths: artifacts.captionPaths,
       metadataPath: video.path,
       caption: captionResult.success ? captionResult.selection : null,

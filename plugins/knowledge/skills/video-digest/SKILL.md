@@ -63,6 +63,7 @@ Read a spoke **only when its condition holds**. These are mutually exclusive by 
 | `context/watch-pipeline.md` | when running the **watch** action (or `resume` into it), the full per-phase procedure |
 | `context/workflow.md` | when you want the watch phase-flow diagram + phase summary table |
 | `context/watch-queue.md` | when running any **queue** action, or dequeuing via `watch` / `watch <n>`. Claim protocol and preflight decision table |
+| `context/speech-engines.md` | when asking for the `asr` transcript rung, passing a term list, or installing a speech engine |
 | `context/output-contract.md` | when about to write or stage slice artifacts, or when a non-default `library_dir` work root is configured |
 | `context/quality-gates.md` | when grading a phase or a finished slice against binary criteria |
 | `context/synthesis-contract.md` | when harvesting decks, or when applying the frame promotion bar |
@@ -95,7 +96,7 @@ repository). Writes stay in the slice and temp directories; subagent briefs carr
 | (empty) | Name the actions below and ask which to run. |
 | `queue <url> [url...]` | Append URLs to epic `.work/<watch-epic>/QUEUE.md`; dedupe by slice key, plus the range for a ranged row (`--from`/`--to`). |
 | `queue list` | Show `QUEUE.md` table + active `claims/*.json` stubs. |
-| `transcript <url>` | Captions only. No video download. Runs acquisition + transcript pipeline. |
+| `transcript <url>` | Captions, or a speech engine's transcript with `--transcript-strategy asr`. No video download. |
 | `watch` | Dequeue the first claimable queue row (FIFO; a row awaiting captions waits for its next check). Claim stub → bootstrap → full pipeline. |
 | `watch <n>` | Dequeue queue row `#n` only (parallel path across terminals). |
 | `watch <url>` | Full pipeline: download → frame selection → vision absorption → link harvest → research agenda → repo-applicability synthesis. |
@@ -113,16 +114,17 @@ dispatchable action of its own); pass multiple `--target <repo>` flags for cross
 node "${CLAUDE_PLUGIN_ROOT}/skills/video-digest/extraction/run.mjs" --data-dir "${CLAUDE_PLUGIN_DATA}" transcript/run-transcript.js "<url>"
 ```
 
-1. **Acquire**. Captions + info JSON (`--skip-download`)
+1. **Acquire**. Captions + info JSON (`--skip-download`). With `--transcript-strategy asr` and a
+   detected speech engine: the audio track + info JSON, and no captions
 2. **Caption ladder**. Per-source rungs; stop and surface if exhausted, since this action
-   downloads no media for `asr` to fall back on (see the source spoke). A live stream whose
+   downloads audio only when `asr` is asked for (see the source spoke). A live stream whose
    captions are still in processing exits `3` instead: report its
    `captions pending, next check at <time>` line (caption wait: the YouTube spoke)
 3. **Transcribe**. Strategy-driven: `captions` | `captions+repair` | `asr`. The source layer
    declares the per-source default; `--transcript-strategy <value>` overrides it. When the
    resolved strategy cannot run, the digest proceeds without a transcript and the reason is
    recorded in the `transcriptDegradation` provenance field, never silently.
-4. **Parse**. WebVTT → `[M:SS]` paragraph `transcript.txt`
+4. **Parse**. WebVTT or speech cues → `[M:SS]` paragraph `transcript.txt`
 5. **Write**. `.work/<watch-epic>/<video-slug>/source/transcript.txt` + `<video-slug>/README.md` stub
    (journey template: `templates/readme-journey.md`)
 
@@ -342,37 +344,10 @@ path from `context/gotchas.md`. Do not continue without frames, and do not switc
 that action. A source with no video at all (the 0-video X result above) is not a failed download
 and keeps its text-only path.
 
-**Optional. Faster-whisper** (`large-v3`, `batch_size=8`): powers the `asr` transcript rung,
-selected automatically for caption-absent entries (a `watch` whose caption ladder is exhausted
-proceeds caption-less with the downloaded video; a failed or rate-limited caption download
-still stops, and a live stream inside its caption wait exits `3` and is held, per
-`context/watch-queue.md`) and available on request via
-`--transcript-strategy asr` even when captions exist. Either way it runs under `watch` only. ASR
-needs the media file and the `transcript` action never downloads media. Detected at runtime
-through the machine's Python (the `asr_python` interpreter from the table above when set, then
-`python`, `python3`, or `py`. Whichever imports `faster_whisper`)
-and **never auto-installed**. When it is absent the pipeline degrades explicitly rather than
-failing: it falls back to a caption strategy where a caption exists, otherwise completes the
-digest without a transcript, and either way records the reason in the `transcriptDegradation`
-field (`watch.json` phase metrics and the CLI's stdout JSON), never silently.
-
-**Faster-whisper install recipe.** A default Python that refuses `pip install --user` (PEP 668,
-externally managed) needs a virtual environment. Run these yourself; the skill never does. Replace
-`<dir>` with a directory of your choice, then set the `asr_python` option to the venv's interpreter
-(`<dir>/bin/python`, or `<dir>\Scripts\python.exe` on Windows): <!-- portability-ok: Windows path, not a shell regex -->
-
-```bash
-uv venv <dir> --python 3.13  # prereq-ok: user-run recipe; the skill never runs uv
-uv pip install --python <dir> faster-whisper nvidia-cublas-cu12 nvidia-cudnn-cu12 "av<19"  # prereq-ok: user-run recipe; the skill never runs uv
-```
-
-The `nvidia-*` wheels supply the CUDA libraries for GPU runs; skip them for CPU-only. On Windows the
-runner script adds each `site-packages/nvidia/*/bin` directory as a DLL directory, so no PATH edit is
-needed. The recipe pins `av` for faster-whisper's audio decoding; the live state is
-[SYSTRAN/faster-whisper#1589](https://github.com/SYSTRAN/faster-whisper/issues/1589) and its fix,
-[SYSTRAN/faster-whisper#1495](https://github.com/SYSTRAN/faster-whisper/pull/1495), merged but in
-no release as of 2026-10-20. Recheck when a faster-whisper release ships that includes #1495, then
-drop the pin.
+**Optional. A speech engine**, VibeVoice or faster-whisper, powers the `asr` transcript rung. It is
+detected at runtime and **never auto-installed**. Without one, the run falls back to captions where
+they exist and records the reason in `transcriptDegradation`, never silently. Engine choice, speaker
+labels, term lists and install recipes: `context/speech-engines.md`.
 
 ## Eval fixtures
 

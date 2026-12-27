@@ -13,10 +13,10 @@ from unittest import mock
 
 HERE = Path(__file__).resolve().parent
 SPEC = importlib.util.spec_from_file_location(
-    "asr_transcribe", HERE / "asr_transcribe.py"
+    "faster_whisper_transcribe", HERE / "faster_whisper_transcribe.py"
 )
-asr_transcribe = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(asr_transcribe)
+faster_whisper_transcribe = importlib.util.module_from_spec(SPEC)
+SPEC.loader.exec_module(faster_whisper_transcribe)
 
 
 class AddNvidiaDllDirectoriesCase(unittest.TestCase):
@@ -39,7 +39,7 @@ class AddNvidiaDllDirectoriesCase(unittest.TestCase):
             mock.patch.object(sys, "path", [str(self.plain), str(self.site)]),
             mock.patch.object(os, "add_dll_directory", added.append, create=True),
         ):
-            asr_transcribe.add_nvidia_dll_directories()
+            faster_whisper_transcribe.add_nvidia_dll_directories()
         return added
 
     def test_windows_adds_each_existing_nvidia_bin_directory(self):

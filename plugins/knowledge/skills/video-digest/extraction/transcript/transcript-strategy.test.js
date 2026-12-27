@@ -61,6 +61,19 @@ describe("resolveTranscriptStrategy", () => {
     expect(plan.degradation).toContain("without a transcript");
   });
 
+  it("names the missing engine, not the missing media, when asr was asked for", () => {
+    const plan = resolve({
+      adapterDefault: "captions",
+      override: "asr",
+      captionPresent: true,
+      asrAvailable: false,
+      mediaAvailable: false,
+    });
+    expect(plan.strategy).toBe("captions");
+    expect(plan.degradation).toContain("VibeVoice or faster-whisper");
+    expect(plan.degradation).not.toContain("media file");
+  });
+
   it("degrades explicitly when asr is available but the media file was not downloaded", () => {
     const plan = resolve({
       adapterDefault: "captions+repair",

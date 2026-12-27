@@ -71,8 +71,8 @@
     },
     "asr_python": {
       "type": "string",
-      "title": "Python interpreter for faster-whisper",
-      "description": "Path to the Python interpreter that imports faster_whisper, probed before python, python3 and py on PATH (video-digest's optional ASR rung). Use it when the default Python refuses pip install --user. Empty by default. Nothing is installed.",
+      "title": "Speech engine Python",
+      "description": "Path to the Python interpreter that runs VibeVoice or faster-whisper for video-digest's optional ASR rung, probed before python, python3 and py on PATH. Empty by default. Nothing is installed.",
       "default": ""
     },
     "branding": {

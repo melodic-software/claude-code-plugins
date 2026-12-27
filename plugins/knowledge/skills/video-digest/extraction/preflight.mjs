@@ -5,9 +5,13 @@ import path from "node:path";
 
 import { parseYtDlpEjsProbe, YT_DLP_EJS_LOCAL_REMEDIATION } from "./acquisition/yt-dlp-ejs.js";
 import { parseRunArgs, resolvePluginData } from "./lib/run-args.js";
+import { PYTHON_CANDIDATES, SPEECH_ENGINES } from "./transcript/speech-engines.js";
 
-function probe(command, args) {
-  const result = spawnSync(command, args, { encoding: "utf8", timeout: 15000 });
+const TOOL_TIMEOUT_MS = 15_000;
+const SPEECH_ENGINE_TIMEOUT_MS = 60_000;
+
+function probe(command, args, timeout = TOOL_TIMEOUT_MS) {
+  const result = spawnSync(command, args, { encoding: "utf8", timeout });
   if (result.error || result.status !== 0) return undefined;
   return (result.stdout || result.stderr).split(/\r?\n/)[0].trim() || "found";
 }
@@ -66,14 +70,22 @@ lines.push(`ffmpeg: ${ffmpeg ?? "MISSING - install ffmpeg (watch action only)"}`
 const magick = probe("magick", ["-version"]);
 lines.push(`ImageMagick: ${magick ?? "MISSING - install ImageMagick 7 (watch action only)"}`);
 
-const configuredPython = [asrPython, process.env.CLAUDE_PLUGIN_OPTION_ASR_PYTHON]
+const configuredPython = [
+  asrPython,
+  process.env.CLAUDE_PLUGIN_OPTION_ASR_PYTHON,
+  process.env.VIDEO_DIGEST_ASR_PYTHON,
+]
   .map((value) => value?.trim())
   .find((value) => value && !value.includes("${"));
-const whisper = [configuredPython, "python", "python3", "py"]
-  .filter(Boolean)
-  .find((python) => probe(python, ["-c", "import faster_whisper"]) !== undefined);
-lines.push(
-  `faster-whisper: ${whisper ? `available (via ${whisper})` : "not found (optional; the asr transcript rung degrades)"}`,
-);
+for (const engine of SPEECH_ENGINES) {
+  const python = [configuredPython, ...PYTHON_CANDIDATES]
+    .filter(Boolean)
+    .find(
+      (candidate) => probe(candidate, engine.probeArgs, SPEECH_ENGINE_TIMEOUT_MS) !== undefined,
+    );
+  lines.push(
+    `${engine.label}: ${python ? `available (via ${python})` : "not found (optional; the asr transcript rung needs one speech engine)"}`,
+  );
+}
 
 process.stdout.write(`${lines.join("\n")}\n`);

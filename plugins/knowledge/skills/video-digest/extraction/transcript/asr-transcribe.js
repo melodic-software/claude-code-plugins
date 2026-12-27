@@ -1,28 +1,20 @@
-import path from "node:path";
-
 import { spawnAsync } from "@melodic/video-digestion/shared/process";
+
+import { PYTHON_CANDIDATES, SPEECH_ENGINE_LABELS, SPEECH_ENGINES } from "./speech-engines.js";
 
 /** @import { SpawnResult } from '../acquisition/acquire-with-retry.js' */
 /** @import { TranscriptCue } from '../watching/models.js' */
-
-export const ASR_MODEL = "large-v3";
-export const ASR_BATCH_SIZE = 8;
+/** @import { SpeechEngine } from './speech-engines.js' */
 
 const ASR_PYTHON_ENV = "VIDEO_DIGEST_ASR_PYTHON";
 
-const PYTHON_CANDIDATES = Object.freeze(["python", "python3", "py"]);
-
-const DETECT_ARGS = Object.freeze([
-  "-c",
-  "import faster_whisper; print(faster_whisper.__version__)",
-]);
-
-const ASR_SCRIPT_PATH = path.join(import.meta.dirname, "asr_transcribe.py");
+const PROBE_TIMEOUT_MS = 60_000;
 
 /**
  * @typedef {Object} AsrDetection
  * @property {boolean} available
  * @property {string|null} python
+ * @property {SpeechEngine|null} engine
  * @property {string|null} version
  * @property {string} detail
  */
@@ -39,6 +31,28 @@ export function resetAsrDetectionCache() {
  */
 
 /**
+ * @param {SpawnFn} spawn
+ * @param {string} python
+ * @returns {Promise<{ detection: AsrDetection|null, attempts: string[] }>}
+ */
+async function probeInterpreter(spawn, python) {
+  /** @type {string[]} */
+  const attempts = [];
+  for (const engine of SPEECH_ENGINES) {
+    const result = await spawn(python, [...engine.probeArgs], { timeout: PROBE_TIMEOUT_MS });
+    if (result.success) {
+      const version = (result.stdout ?? "").trim() || null;
+      const detail = `${engine.label} ${version ?? "(unknown version)"} via ${python}`;
+      return { detection: { available: true, python, engine, version, detail }, attempts };
+    }
+    const reason = (result.stderr ?? "").trim() || result.error || "not importable";
+    attempts.push(`${python}, ${engine.label}: ${reason}`);
+    if (result.error) break;
+  }
+  return { detection: null, attempts };
+}
+
+/**
  * @param {{ spawn?: SpawnFn, env?: NodeJS.ProcessEnv }} [deps]
  * @returns {Promise<AsrDetection>}
  */
@@ -51,26 +65,19 @@ export async function detectAsrCapability({ spawn = spawnAsync, env = process.en
   /** @type {string[]} */
   const attempts = [];
   for (const candidate of candidates) {
-    const result = await spawn(candidate, [...DETECT_ARGS], { timeout: 30_000 });
-    if (result.success) {
-      const version = (result.stdout ?? "").trim() || null;
-      cachedDetection = {
-        available: true,
-        python: candidate,
-        version,
-        detail: `faster-whisper ${version ?? "(unknown version)"} via ${candidate}`,
-      };
+    const probed = await probeInterpreter(spawn, candidate);
+    if (probed.detection) {
+      cachedDetection = probed.detection;
       return cachedDetection;
     }
-    attempts.push(
-      `${candidate}: ${(result.stderr ?? "").trim() || result.error || "not importable"}`,
-    );
+    attempts.push(...probed.attempts);
   }
   cachedDetection = {
     available: false,
     python: null,
+    engine: null,
     version: null,
-    detail: `faster-whisper not detected (${attempts.join("; ")})`,
+    detail: `${SPEECH_ENGINE_LABELS} not detected (${attempts.join("; ")})`,
   };
   return cachedDetection;
 }
@@ -81,6 +88,7 @@ export async function detectAsrCapability({ spawn = spawnAsync, env = process.en
  * @property {TranscriptCue[]} [cues]
  * @property {{ startSec: number, endSec: number, word: string }[]} [words]
  * @property {string} [language]
+ * @property {string} [model]
  * @property {string} [error]
  */
 
@@ -88,27 +96,19 @@ export async function detectAsrCapability({ spawn = spawnAsync, env = process.en
  * @param {Object} options
  * @param {string} options.mediaPath
  * @param {string} options.python
- * @param {string|null} [options.initialPrompt]
+ * @param {SpeechEngine} options.engine
+ * @param {readonly string[]} [options.termHints]
  * @param {SpawnFn} [options.spawn]
  * @returns {Promise<AsrTranscription>}
  */
 export async function runAsrTranscription({
   mediaPath,
   python,
-  initialPrompt = null,
+  engine,
+  termHints = [],
   spawn = spawnAsync,
 }) {
-  const args = [
-    ASR_SCRIPT_PATH,
-    "--media",
-    mediaPath,
-    "--model",
-    ASR_MODEL,
-    "--batch-size",
-    String(ASR_BATCH_SIZE),
-    ...(initialPrompt ? ["--initial-prompt", initialPrompt] : []),
-  ];
-  const result = await spawn(python, args, {});
+  const result = await spawn(python, engine.transcribeArgs({ mediaPath, termHints }), {});
   if (!result.success) {
     return {
       success: false,
@@ -133,7 +133,9 @@ export async function runAsrTranscription({
   ) {
     return { success: false, error: "ASR output JSON has no segments array" };
   }
-  const record = /** @type {{ segments: unknown[], language?: unknown }} */ (parsed);
+  const record = /** @type {{ segments: unknown[], language?: unknown, model?: unknown }} */ (
+    parsed
+  );
 
   /** @type {TranscriptCue[]} */
   const cues = [];
@@ -151,7 +153,12 @@ export async function runAsrTranscription({
     }
     const text = seg.text.trim();
     if (text) {
-      cues.push({ startSec: seg.start, endSec: seg.end, text });
+      cues.push({
+        startSec: seg.start,
+        endSec: seg.end,
+        text,
+        ...(typeof seg.speaker === "number" ? { speaker: seg.speaker } : {}),
+      });
     }
     if (Array.isArray(seg.words)) {
       for (const wordEntry of seg.words) {
@@ -173,5 +180,6 @@ export async function runAsrTranscription({
     cues,
     words,
     ...(typeof record.language === "string" ? { language: record.language } : {}),
+    ...(typeof record.model === "string" ? { model: record.model } : {}),
   };
 }

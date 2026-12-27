@@ -1,12 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
-  ASR_BATCH_SIZE,
-  ASR_MODEL,
   detectAsrCapability,
   resetAsrDetectionCache,
   runAsrTranscription,
 } from "./asr-transcribe.js";
+import {
+  FASTER_WHISPER_BATCH_SIZE,
+  FASTER_WHISPER_MODEL,
+  PYTHON_CANDIDATES,
+  SPEECH_ENGINES,
+} from "./speech-engines.js";
+
+const [vibeVoice, fasterWhisper] = SPEECH_ENGINES;
 
 function spawnResult(overrides = {}) {
   return {
@@ -25,7 +31,29 @@ afterEach(() => {
 });
 
 describe("detectAsrCapability", () => {
-  it("reports available via the first interpreter that imports faster-whisper", async () => {
+  it("prefers the most accurate engine that an interpreter can run", async () => {
+    const spawn = vi
+      .fn()
+      .mockResolvedValue(spawnResult({ success: true, code: 0, stdout: "5.27.1\n" }));
+    const detection = await detectAsrCapability({ spawn });
+    expect(detection.engine).toBe(vibeVoice);
+    expect(spawn.mock.calls[0][1]).toEqual([...vibeVoice.probeArgs]);
+  });
+
+  it("falls back to the next engine in the same interpreter", async () => {
+    const spawn = vi
+      .fn()
+      .mockResolvedValueOnce(spawnResult({ code: 3, stderr: "needs a CUDA GPU" }))
+      .mockResolvedValueOnce(spawnResult({ success: true, code: 0, stdout: "1.2.1\n" }));
+    const detection = await detectAsrCapability({
+      spawn,
+      env: { VIDEO_DIGEST_ASR_PYTHON: "/venv/bin/python" },
+    });
+    expect(detection.engine).toBe(fasterWhisper);
+    expect(detection.python).toBe("/venv/bin/python");
+  });
+
+  it("reports available via the first interpreter that exists", async () => {
     const spawn = vi
       .fn()
       .mockResolvedValueOnce(spawnResult({ error: "ENOENT" }))
@@ -44,8 +72,9 @@ describe("detectAsrCapability", () => {
     const detection = await detectAsrCapability({ spawn });
     expect(detection.available).toBe(false);
     expect(detection.python).toBeNull();
+    expect(detection.engine).toBeNull();
     expect(detection.detail).toContain("not detected");
-    expect(spawn).toHaveBeenCalledTimes(3);
+    expect(spawn).toHaveBeenCalledTimes(PYTHON_CANDIDATES.length * SPEECH_ENGINES.length);
   });
 
   it("probes a configured interpreter before the PATH candidates", async () => {
@@ -93,9 +122,9 @@ describe("detectAsrCapability", () => {
 });
 
 describe("runAsrTranscription", () => {
-  it("invokes the helper with the pinned model and batch size and parses cues", async () => {
+  it("runs faster-whisper with the pinned model and batch size, without term hints", async () => {
     const payload = {
-      model: ASR_MODEL,
+      model: FASTER_WHISPER_MODEL,
       language: "en",
       segments: [
         {
@@ -116,7 +145,8 @@ describe("runAsrTranscription", () => {
     const result = await runAsrTranscription({
       mediaPath: "/w/clip.mp4",
       python: "python",
-      initialPrompt: "Claude Code, MySkills",
+      engine: fasterWhisper,
+      termHints: ["Claude Code", "MySkills"],
       spawn,
     });
 
@@ -124,26 +154,48 @@ describe("runAsrTranscription", () => {
     expect(command).toBe("python");
     expect(args).toContain("--media");
     expect(args).toContain("/w/clip.mp4");
-    expect(args).toContain(ASR_MODEL);
-    expect(args).toContain(String(ASR_BATCH_SIZE));
-    expect(args).toContain("--initial-prompt");
-    expect(args[0]).toMatch(/asr_transcribe\.py$/);
+    expect(args).toContain(FASTER_WHISPER_MODEL);
+    expect(args).toContain(String(FASTER_WHISPER_BATCH_SIZE));
+    expect(args.join(" ")).not.toContain("MySkills");
+    expect(args[0]).toMatch(/faster_whisper_transcribe\.py$/);
 
     expect(result.success).toBe(true);
     expect(result.cues).toEqual([{ startSec: 0, endSec: 2.5, text: "hello world" }]);
     expect(result.words).toHaveLength(2);
     expect(result.language).toBe("en");
+    expect(result.model).toBe(FASTER_WHISPER_MODEL);
   });
 
-  it("omits --initial-prompt when no prompt is given", async () => {
+  it("passes term hints to VibeVoice and keeps its speaker numbers", async () => {
+    const segments = [
+      { start: 0, end: 1, text: "Who built it?", speaker: 0 },
+      { start: 1, end: 2, text: "I did.", speaker: 1 },
+      { start: 2, end: 3, text: "(crosstalk)" },
+    ];
     const spawn = vi
       .fn()
       .mockResolvedValue(
-        spawnResult({ success: true, code: 0, stdout: JSON.stringify({ segments: [] }) }),
+        spawnResult({ success: true, code: 0, stdout: JSON.stringify({ segments }) }),
       );
-    await runAsrTranscription({ mediaPath: "/w/clip.mp4", python: "python", spawn });
-    const [, args] = spawn.mock.calls[0];
-    expect(args).not.toContain("--initial-prompt");
+    const run = (termHints) =>
+      runAsrTranscription({
+        mediaPath: "/w/clip.webm",
+        python: "python",
+        engine: vibeVoice,
+        termHints,
+        spawn,
+      });
+
+    const result = await run(["form·Z", "--odd"]);
+    expect(spawn.mock.calls[0][1]).toContain("--terms=form·Z, --odd");
+    expect(result.cues).toEqual([
+      { startSec: 0, endSec: 1, text: "Who built it?", speaker: 0 },
+      { startSec: 1, endSec: 2, text: "I did.", speaker: 1 },
+      { startSec: 2, endSec: 3, text: "(crosstalk)" },
+    ]);
+
+    await run([]);
+    expect(spawn.mock.calls[1][1].join(" ")).not.toContain("--terms");
   });
 
   it("surfaces a helper failure as an error result, never a throw", async () => {
@@ -153,6 +205,7 @@ describe("runAsrTranscription", () => {
     const result = await runAsrTranscription({
       mediaPath: "/w/clip.mp4",
       python: "python",
+      engine: fasterWhisper,
       spawn,
     });
     expect(result.success).toBe(false);
@@ -166,6 +219,7 @@ describe("runAsrTranscription", () => {
     const result = await runAsrTranscription({
       mediaPath: "/w/clip.mp4",
       python: "python",
+      engine: fasterWhisper,
       spawn,
     });
     expect(result.success).toBe(false);
