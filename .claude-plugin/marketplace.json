@@ -1101,7 +1101,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/work-items",
         "ref": "dist",
-        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
+        "sha": "b504cf38b67916a7347de4bde0f09f53a4050937"
       },
       "description": "Work items through a provider-neutral tracker seam (github, local-markdown, jira, gitea, linear adapters): track (dashboard, creation, race-safe claims, recurring checks, stale-lease audits), scan-todos, decompose (plans to vertical slices), ship (one spec container), triage (intake, unsolicited PRs), work, work-loop (autonomous drain), attend-queue (escalations), morning-brief (read-only daily view), onboard-adapter (new trackers), measure-delivery (DORA metrics), and setup (binds a provider).",
       "author": {
@@ -1120,7 +1120,7 @@
         "orchestration",
         "skill"
       ],
-      "version": "23.0.5",
+      "version": "23.0.6",
       "category": "project-management",
       "tags": [
         "work-items",
@@ -1884,7 +1884,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/songwriting",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "b504cf38b67916a7347de4bde0f09f53a4050937"
       },
       "description": "Songwriting craft companion: nine concern-scoped lyric-craft skills (workflow router, rhyme, object-writing, metaphor, meter-prosody, song-form, co-write, revise, practice) applying Pat Pattison's methods, with an object-writing agent that performs the sensory exercise itself and per-skill emission boundaries that route generation to the skill that owns it, plus Suno prompts (style, tagged lyrics, genre templates, troubleshooting) and making and editing songs in Suno through its MCP server.",
       "author": {
@@ -1904,7 +1904,7 @@
         "skill",
         "domain"
       ],
-      "version": "3.4.5",
+      "version": "3.4.6",
       "category": "audio",
       "tags": [
         "songwriting",
@@ -2909,7 +2909,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/education",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "b504cf38b67916a7347de4bde0f09f53a4050937"
       },
       "description": "Learning tools. teach is a multi-session coach for a general subject or a repo-grounded concept through the Knowledge-Skills-Wisdom progression, with persistent per-topic state, and also a single-session domain primer. explain is a one-shot plain-language explainer. illustrate explains a concept or codebase topic as diagrams: a markdown record plus an interactive page. quiz-me checks your comprehension of a completed change. setup validates the plugin's configuration.",
       "author": {
@@ -2932,7 +2932,7 @@
         "comprehension",
         "skill"
       ],
-      "version": "3.4.13",
+      "version": "3.4.14",
       "category": "learning",
       "tags": [
         "teach",
