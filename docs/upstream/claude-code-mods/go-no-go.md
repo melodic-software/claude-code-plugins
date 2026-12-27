@@ -14,8 +14,9 @@ is the frozen evidence, dated and never current state.
 
 ## The verdict rule
 
-[ADR 0052](../../adr/0052-adopt-claude-code-mods.md) decides: mods are adopted with no policy
-narrowing of what a mod may do. Criterion 5 is replaced by the check under
+[ADR 0052](../../adr/0052-adopt-claude-code-mods.md) decides: mods are adopted for
+Claude-Code-native UI and telemetry surfaces under capability governance, while guardrails stay out
+of mods. Criterion 5 is replaced by the check under
 [Criterion 5 as replaced](#criterion-5-as-replaced). A run records each criterion's state. A
 criterion that changes state is a reason to re-derive ADR 0052, not a verdict by itself.
 
@@ -520,10 +521,10 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
   verdict hold. If a re-derivation changes either, rewrite the record, or replace it with a new one
   and delete it.
 
-**Guard conversion is a parity question, not a criterion.** ADR 0052 sets one rule on
-converting a guard hook to a mod: a guard moves into a mod
-only when the mod matches every behavior of the hook it replaces, and a settings hook stays where it
-must run with mods off. Passing criteria says a consumer who installs one of this repository's
+**Guard conversion is barred by ADR 0052, not a criterion.** ADR 0052 narrows mods to
+Claude-Code-native UI and telemetry surfaces and keeps guardrails out of Claude-Code-only mods
+(behavior that must run with mods off stays a settings hook, and UI/telemetry conversions must
+match every replaced behavior). Passing criteria says a consumer who installs one of this repository's
 plugins gets a working mod, which is a distribution question. Whether a *guard*, a hook whose whole
 job is to refuse, is as strong as a mod is answered by that parity check. A guard written as a mod
 is fail-open on throw and on overrun unless it attaches `.catch(() => ({ deny }))`. Two structural

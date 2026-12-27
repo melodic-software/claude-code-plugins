@@ -1,6 +1,6 @@
 # Cap every external CLI run at a configured mode, enforced by one runner
 
-External CLIs act in repositories with operator credentials outside Claude Code's permissions and hooks. One shared runner starts every delegated run over declarative provider records, treating each use's configured mode as both default and ceiling so callers can request less access, never more. Reviews remain read-only, write runs stay inside each CLI's command sandbox, and any refused action marks the run blocked rather than succeeding silently.
+External CLIs act in repositories with operator credentials outside Claude Code's permissions and hooks. One shared runner starts every delegated run over declarative provider records, treating each use's configured mode as both default and ceiling so callers can request less access, never more. Reviews remain read-only, write runs stay inside each CLI's command sandbox unless an Antigravity run passes `--unsandboxed auto`, and any refused action marks the run blocked rather than succeeding silently.
 
 ## Considered options
 
@@ -12,4 +12,4 @@ External CLIs act in repositories with operator credentials outside Claude Code'
 ## Consequences
 
 - Reviews warn rather than stop when a branch edits Codex (`.codex/`) or Antigravity (`.agents/`) config, since MCP servers and hooks there run outside the command sandbox.
-- Because write mode currently unlocks Antigravity's unsandboxed flag, a follow-up decouples `--unsandboxed` into an operator-only gate unreachable from committed YAML and defaults sandboxed Antigravity tasks to write like Codex.
+- Because write mode currently unlocks `--unsandboxed auto`, a follow-up moves it behind an operator-only gate unreachable from committed YAML and defaults sandboxed Antigravity tasks to write.
