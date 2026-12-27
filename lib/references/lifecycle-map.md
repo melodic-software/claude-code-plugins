@@ -74,8 +74,8 @@ pass by hand, read-only, when the backlog has grown.
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
-| Admit work items (`on-work-admission.yml`) | own run after `on-pull-request-merge.yml` | orchestrator | no | `schedule`; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; open issues and PRs | admission decision under CONWIP caps, as workflow outputs and a step summary (changes no issue); OTel telemetry artifact | no runs yet | `admit-work-items` in `melodic-software/ci-workflows` |
-| Implement work item (`on-work-implement.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | `issues` `field_added` (`Work status` = `agent-ready`); `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; issue and open PRs | draft PR on feature branch; OTel telemetry artifact | no runs yet | `implement-work-item` in `melodic-software/ci-workflows` |
+| Admit work items (`on-work-admission.yml`) | own run after `post-merge-detect-silent-revert.yml` | orchestrator | no | `schedule`; `post-merge-detect-silent-revert.yml` completes a `push` run on `main`; `workflow_dispatch` | `automation.json`; open issues and PRs | admission decision under CONWIP caps, as workflow outputs and a step summary (changes no issue); OTel telemetry artifact | no runs yet | `admit-work-items` in `melodic-software/ci-workflows` |
+| Implement work item (`on-work-implement.yml`) | own run after `post-merge-detect-silent-revert.yml` | git host | yes | `issues` `field_added` (`Work status` = `agent-ready`); `post-merge-detect-silent-revert.yml` completes a `push` run on `main`; `workflow_dispatch` | `automation.json`; issue and open PRs | draft PR on feature branch; OTel telemetry artifact | no runs yet | `implement-work-item` in `melodic-software/ci-workflows` |
 
 ## Pull request checks and reviews
 
@@ -136,7 +136,7 @@ pass by hand, read-only, when the backlog has grown.
 | Monitor merge-queue signals (`maintenance-monitor-signals.yml`) | own run | observability | no | schedule, every 2 hours; `workflow_dispatch` | `config/pr-pipeline.yaml`; trusted-actors list; open PRs and `.changes/` fragments | stale release PR and unconsumed fragment blocker issues; stranded PR escalations | no runs yet | none: no model |
 | Scan code with CodeQL (`maintenance-scan-codeql.yml`) | own run | runner | no | schedule, daily; `workflow_dispatch` | `main` HEAD and last scan age; central `codeql-config.yaml` | CodeQL SARIF analysis upload (skips when unchanged and fresh) | no runs yet | none: no model |
 | Tidy code by area (`on-tidy-code.yml`) | own run | git host | yes | schedule, daily; `workflow_dispatch` | `automation.json`; open tidy PRs; when each area was last tidied | tidy PRs; OTel telemetry artifact | no runs yet | `tidy-code` in `melodic-software/ci-workflows` |
-| Simplify code (`on-simplify-code.yml`) | own run after `on-pull-request-merge.yml` | git host | yes | schedule, daily; `on-pull-request-merge.yml` completes on `main`; `workflow_dispatch` | `automation.json`; main merge window; open PRs | periodic `chore/simplify-batch` PR when threshold reached; OTel telemetry artifact | no runs yet | `simplify-code` in `melodic-software/ci-workflows` |
+| Simplify code (`on-simplify-code.yml`) | own run after `post-merge-detect-silent-revert.yml` | git host | yes | schedule, daily; `post-merge-detect-silent-revert.yml` completes a `push` run on `main`; `workflow_dispatch` | `automation.json`; main merge window; open PRs | periodic `chore/simplify-batch` PR when threshold reached; OTel telemetry artifact | no runs yet | `simplify-code` in `melodic-software/ci-workflows` |
 | Scan architecture (`on-scan-architecture.yml`) | own run | tracker | yes | schedule, daily; `workflow_dispatch` | `automation.json`; repository at `main`; open issues | architecture/improvement issues filed by the lanes App; OTel telemetry artifact | no runs yet | `scan-architecture` in `melodic-software/ci-workflows` |
 | Analyze telemetry (`on-telemetry-schedule.yml`) | own run | observability | no | schedule; `workflow_dispatch` | `automation.json`; workflow run telemetry | zero-LLM telemetry summary and bottleneck analysis | no runs yet | `analyze-telemetry` in `melodic-software/ci-workflows` |
 
@@ -223,7 +223,7 @@ there is no extra push or review round. Every other pass waits until after the m
 [#17133](https://github.com/melodic-software/claude-code-plugins/issues/17133)). The model lane a
 merge starts:
 
-- `on-work-implement.yml` and `on-simplify-code.yml`, via `workflow_run` when `On Pull Request Merge` completes successfully on `main`. Both validate triggers via `verify-trigger.yml@main` and run only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` read `true`; `automation.json` holds their stage toggles (`stages.work-implementation`, `stages.code-simplification`) and admission limits (`workAdmission`).
+- `on-work-implement.yml` and `on-simplify-code.yml`, via `workflow_run` when `Post Merge Detect Silent Revert` completes a `push` run successfully on `main`. Both validate triggers via `verify-trigger.yml@main` and run only while `AUTOMATION_LANES_ENABLED` / `AUTOMATION_LANES_REPO_ENABLED` read `true`; `automation.json` holds their stage toggles (`stages.work-implementation`, `stages.code-simplification`) and admission limits (`workAdmission`).
 
 ## Is a lifecycle UI needed?
 

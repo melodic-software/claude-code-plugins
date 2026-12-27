@@ -4,7 +4,7 @@ on:
   issues:
     types: [field_added]
   workflow_run:
-    workflows: [On Pull Request Merge]
+    workflows: [Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -25,7 +25,8 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
         || github.event.issue_field_value.option.name == 'agent-ready'
-        || github.event.workflow_run.conclusion == 'success')
+        || (github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'))
     concurrency:
       group: on-work-implement-verify-${{ inputs['issue-number'] || github.event.issue.number || 'allocate' }}
       cancel-in-progress: true
@@ -36,7 +37,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      options-json: '{"app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/on-pull-request-merge.yml","trusted-workflow-run-job":"Merge Pull Request"}'
+      options-json: '{"app-field-name":"Work status","app-field-option-name":"agent-ready","trusted-workflow-run-path":".github/workflows/post-merge-detect-silent-revert.yml","trusted-workflow-run-job":"Silent-Revert Canary","trusted-workflow-run-events":"push"}'
 
   implement-work-item:
     name: Implement Work Item
