@@ -3,6 +3,7 @@
 # test-scope: plugins/planning/surface/schema/*
 # test-scope: plugins/planning/.claude-plugin/plugin.json
 # test-scope: plugins/planning/lib/config-cascade.mjs plugins/planning/lib/view-registry.mjs plugins/planning/lib/view-settings.mjs plugins/planning/lib/yaml-subset.mjs
+# test-scope: automation.json lib/claude_config_dir.py plugins/planning/surface/session-bridge.conf
 set -u
 export WATCH_ID=suite
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)

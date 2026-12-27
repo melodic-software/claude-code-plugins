@@ -1,3 +1,4 @@
+# test-scope: lib/claude_config_dir.py lib/redact.py lib/transcript_sources.py vendor/gitleaks/gitleaks-rules.json
 from __future__ import annotations
 
 import json
