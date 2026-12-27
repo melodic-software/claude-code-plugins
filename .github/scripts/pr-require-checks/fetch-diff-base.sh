@@ -33,8 +33,7 @@ is_base_reachable() {
 
 fetch_shallow_target() {
   local spec="$1"
-  git fetch --no-tags --filter=blob:none --depth=1 "$REMOTE" "$spec" >/dev/null 2>&1 ||
-    git fetch --no-tags --depth=1 "$REMOTE" "$spec" >/dev/null 2>&1
+  git fetch --no-tags --depth=1 "$REMOTE" "$spec" >/dev/null 2>&1
 }
 
 deepen_until_reachable() {
@@ -57,22 +56,18 @@ deepen_until_reachable() {
       break
     fi
     if [[ -n "$head_ref" ]]; then
-      git fetch --no-tags --filter=blob:none --deepen="$step" "$REMOTE" "$head_ref" >/dev/null 2>&1 ||
-        git fetch --no-tags --deepen="$step" "$REMOTE" "$head_ref" >/dev/null 2>&1 || true
+      git fetch --no-tags --deepen="$step" "$REMOTE" "$head_ref" >/dev/null 2>&1 || true
     fi
-    git fetch --no-tags --filter=blob:none --deepen="$step" "$REMOTE" "$fetch_spec" >/dev/null 2>&1 ||
-      git fetch --no-tags --deepen="$step" "$REMOTE" "$fetch_spec" >/dev/null 2>&1 || true
+    git fetch --no-tags --deepen="$step" "$REMOTE" "$fetch_spec" >/dev/null 2>&1 || true
     if is_base_reachable "$target_ref"; then
       return 0
     fi
   done
 
   if [[ "$(git rev-parse --is-shallow-repository 2>/dev/null || echo false)" == "true" ]]; then
-    git fetch --prune --unshallow --no-tags --filter=blob:none "$REMOTE" >/dev/null 2>&1 ||
-      git fetch --prune --unshallow --no-tags "$REMOTE" >/dev/null 2>&1 || true
+    git fetch --prune --unshallow --no-tags "$REMOTE" >/dev/null 2>&1 || true
   fi
-  git fetch --no-tags --filter=blob:none "$REMOTE" "$fetch_spec" >/dev/null 2>&1 ||
-    git fetch --no-tags "$REMOTE" "$fetch_spec" >/dev/null 2>&1 || true
+  git fetch --no-tags "$REMOTE" "$fetch_spec" >/dev/null 2>&1 || true
 }
 
 case "$EVENT_NAME" in

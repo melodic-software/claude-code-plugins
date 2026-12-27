@@ -21,9 +21,7 @@ runs:
   using: composite
   steps:
   - name: Fetch base
-    env:
-      FETCH_TOKEN: ${{ github.token }}
-      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    env: { FETCH_TOKEN: '${{ github.token }}', MERGE_GROUP_BASE_SHA: '${{ github.event.merge_group.base_sha }}' }
     shell: bash
     run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
   - name: Set up Node

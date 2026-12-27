@@ -86,17 +86,13 @@ jobs:
       fail-fast: false
       matrix:
         partition: ${{ fromJSON(needs.select-tests.outputs.shell_partitions || '["1/1"]') }}
-    env:
-      STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
+    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/lint-shell
-        with:
-          lane-base: ${{ needs.select-tests.outputs.lane_base }}
-          standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
-          shard: ${{ matrix.partition }}
+        with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}', shard: '${{ matrix.partition }}' }
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
@@ -108,15 +104,28 @@ jobs:
     if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 19
-    permissions: { contents: read, pull-requests: read }
-    outputs: { queued-pr-waited: '${{ steps.run.outputs.queued-pr-waited }}' }
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      queued-pr-waited: ${{ steps.run.outputs.queued-pr-waited }}
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}', QUEUE_REUSE_ENABLED: '${{ vars.QUEUE_REUSE_ENABLED }}' }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
+      - name: Guard managed files
+        uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
+      - name: Return the tree to the checked-out commit
+        run: bash .github/scripts/pr-require-checks/restore-checked-out-tree.sh
       - id: run
         uses: $/.github/actions/pr-require-checks/check-plugins
         with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}', run-manifests: '${{ needs.select-tests.outputs.run_manifests }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
+      - name: Log the API budget at the end
+        if: always()
+        timeout-minutes: 1
+        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+        with: { mode: report, tokens: github-token }
   check-hook-budget-linux:
     name: Check Hook Budget Linux
     needs: [select-tests]
@@ -127,7 +136,8 @@ jobs:
     env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
     steps:
       - uses: actions/checkout@v7
-        with: { persist-credentials: false }
+        with:
+          persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/check-hook-budget-linux
         with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', standards-sha: '${{ needs.select-tests.outputs.standards_sha }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
   check-catalog:
@@ -187,12 +197,7 @@ jobs:
       fail-fast: false
       matrix:
         partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions || '["none"]') }}
-    env:
-      PARTITION: ${{ matrix.partition }}
-      PLAN: ${{ needs.select-tests.outputs.bash_plan }}
-      PARTITION_NEEDS: ${{ needs.select-tests.outputs.bash_needs }}
-      HYBRID_SKIP_PY: ${{ needs.select-tests.outputs.bash_hybrid_skip_py }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
+    env: { PARTITION: '${{ matrix.partition }}', PLAN: '${{ needs.select-tests.outputs.bash_plan }}', PARTITION_NEEDS: '${{ needs.select-tests.outputs.bash_needs }}', HYBRID_SKIP_PY: '${{ needs.select-tests.outputs.bash_hybrid_skip_py }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -242,11 +247,7 @@ jobs:
       fail-fast: false
       matrix:
         partition: ${{ fromJSON(needs.select-tests.outputs.python_partitions || '["none"]') }}
-    env:
-      PARTITION: ${{ matrix.partition }}
-      PLAN: ${{ needs.select-tests.outputs.python_plan }}
-      PARTITION_NEEDS: ${{ needs.select-tests.outputs.python_needs }}
-      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
+    env: { PARTITION: '${{ matrix.partition }}', PLAN: '${{ needs.select-tests.outputs.python_plan }}', PARTITION_NEEDS: '${{ needs.select-tests.outputs.python_needs }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
     steps:
       - uses: actions/checkout@v7
         with:

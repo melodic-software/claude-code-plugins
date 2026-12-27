@@ -24,21 +24,11 @@ outputs:
 runs:
   using: composite
   steps:
-  - name: Guard managed files
-    uses: melodic-software/ci-workflows/.github/actions/check-managed-files@main
-  - name: Return the tree to the checked-out commit
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/restore-checked-out-tree.sh
   - name: Load the API budget library
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
     if: inputs.run-tests == 'true'
-    env:
-      FETCH_TOKEN: ${{ github.token }}
-      LANE_BASE: ${{ inputs.lane-base }}
-      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
+    uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
   - name: Set up Python
     if: inputs.run-tests == 'true'
     uses: actions/setup-python@v7
@@ -165,9 +155,3 @@ runs:
         manifest-duplicate-keys=${{ inputs.run-manifests == 'false' && 'success' || steps.duplicate_keys.outcome }}
     shell: bash
     run: scripts/aggregate-hygiene-results.sh
-  - name: Log the API budget at the end
-    if: always()
-    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-    with:
-      mode: report
-      tokens: github-token

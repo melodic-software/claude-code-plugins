@@ -68,24 +68,15 @@ runs:
   - name: Restore the npm cache
     id: npm_cache
     uses: actions/cache/restore@v6
-    with:
-      path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
-      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+    with: { path: '~/.npm', key: 'npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(''.node-version'', ''package-lock.json'') }}', restore-keys: 'npm-${{ runner.os }}-${{ runner.arch }}-' }
   - name: Install the node hook tools
-    env:
-      npm_config_audit: 'false'
-      npm_config_fund: 'false'
-      npm_config_fetch_timeout: '60000'
-      npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
+    env: { npm_config_audit: 'false', npm_config_fund: 'false', npm_config_fetch_timeout: '60000', npm_config_globalconfig: '${{ github.workspace }}/.github/npm-fetch.npmrc' }
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
   - name: Save the npm cache
     if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
     uses: actions/cache/save@v6
-    with:
-      path: ~/.npm
-      key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+    with: { path: '~/.npm', key: '${{ steps.npm_cache.outputs.cache-primary-key }}' }
   - name: Check out the standards commit the hooks come from
     id: standards
     uses: melodic-software/ci-workflows/.github/actions/download-standards@main

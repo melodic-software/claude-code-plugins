@@ -22,19 +22,10 @@ runs:
   steps:
   - name: Load the API budget library
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-  - name: Fetch full history for scheduled gitleaks scan
-    if: contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name))
+  - name: Fetch base
     uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
     with:
-      full-blobs: true
-  - name: Fetch base
-    if: ${{ !contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) }}
-    env:
-      FETCH_TOKEN: ${{ github.token }}
-      LANE_BASE: ${{ inputs.lane-base }}
-      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
+      full-blobs: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) }}
   - name: Set up Python
     uses: actions/setup-python@v7
     with:
@@ -81,7 +72,7 @@ runs:
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
     with:
-      options-json: ${{ contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) && format('{{"config":".gitleaks.toml","standards-ref":{0},"scan-mode":"git","log-opts":"HEAD"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) || format('{{"config":".gitleaks.toml","standards-ref":{0},"scan-mode":"dir"}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
+      options-json: ${{ format('{{"config":".gitleaks.toml","standards-ref":{0},"scan-mode":"git","log-opts":{1}}}', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main'), toJSON(contains(',schedule,workflow_dispatch,', format(',{0},', github.event_name)) && 'HEAD' || '')) }}
   - name: Install lychee
     uses: melodic-software/ci-workflows/.github/actions/install-lychee@main
   - name: Validate workflows

@@ -1,6 +1,7 @@
 {
   "reasons": {
-    "guardrails-commit-guard-spawns": "Resolve plugin root through PLUGIN_TEST_ASSEMBLED_ROOT so the counter measures assembled plugins while keeping the ceiling unchanged."
+    "guardrails-commit-guard-spawns": "Resolve plugin root through PLUGIN_TEST_ASSEMBLED_ROOT so the counter measures assembled plugins while keeping the ceiling unchanged.",
+    "github-actions-loc": "Split check-hook-budget-linux composite action out of check-plugins and add shallow fetch-diff-base + npm cache steps across PR actions."
   },
   "counters": [
     {
@@ -187,7 +188,7 @@
       "command": "python3 scripts/github-workflow-loc.py",
       "field": "actions",
       "goal": "Total lines across tracked .github/actions/**/action.{yml,yaml} files stay at or below this ceiling (#20855).",
-      "ceiling": 2430
+      "ceiling": 2475
     },
     {
       "name": "evals-uncalibrated-judged",

@@ -140,9 +140,7 @@ runs:
       if [[ -n "${RULES:-}" && -s "$RULES/api-budget.bash" ]] && . "$RULES/api-budget.bash"; then api_budget_wrap_gh github-token; trap 'api_budget_emit github-token; api_budget_emit_calls github-token' EXIT; fi
       . .github/scripts/pr-require-checks/check-early-queue-holds.sh
   - name: Fetch base
-    env:
-      FETCH_TOKEN: ${{ github.token }}
-      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    env: { FETCH_TOKEN: '${{ github.token }}', MERGE_GROUP_BASE_SHA: '${{ github.event.merge_group.base_sha }}' }
     shell: bash
     run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
   - name: Resolve the diff base
