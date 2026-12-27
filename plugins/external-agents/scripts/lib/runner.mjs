@@ -144,10 +144,11 @@ export function setup(opts) {
   }
   const projectRoot = git(ctx.cwd, ["rev-parse", "--show-toplevel"])?.trim() || ctx.cwd;
   const bound = conventionHome(projectRoot);
-  const user =
-    opts.userConfig === undefined
-      ? operatorUserConfig(opts.operatorSettings)
-      : { userConfig: opts.userConfig, problem: null };
+  const user = operatorUserConfig({
+    ...opts.operatorSettings,
+    workspace: [projectRoot, ...(opts.addDirs ?? [])],
+    product: record.product,
+  });
   const config = loadConfig({ projectRoot, home: bound.home, userConfig: user.userConfig });
   if (bound.problem) config.errors.push(`convention home: ${bound.problem}; reading ${bound.home}`);
   if (user.problem) config.errors.push(`userConfig: ${user.problem}`);
@@ -155,6 +156,7 @@ export function setup(opts) {
     ctx,
     record,
     config,
+    unsandboxed: user.unsandboxed,
     settings: config.values[record.product] ?? {},
     notices: config.errors.map((e) => `config: ${e}`),
     announced: [],
@@ -179,11 +181,12 @@ function checkAddDirs(dirs) {
   }
 }
 
-function fenceFor(record, { mode, command, use, requested, addDirs = [], unsandboxed }) {
+function fenceFor({ record, unsandboxed: grant }, opts, { mode, command }) {
+  const { mode: requested, use, addDirs = [], unsandboxed } = opts;
   const spec = record.modes[mode];
   const asked = [
     addDirs.length ? "--add-dir" : null,
-    unsandboxed !== undefined ? "--unsandboxed" : null,
+    unsandboxed === undefined ? null : "--unsandboxed",
   ].filter(Boolean);
   if (mode !== "write" && asked.length) {
     const ceiling =
@@ -197,13 +200,15 @@ function fenceFor(record, { mode, command, use, requested, addDirs = [], unsandb
     );
   if (mode !== "write") return { spec, fence: null };
   if (unsandboxed === undefined) return { spec, fence: "sandbox" };
-  const variant = spec.unsandboxed?.[unsandboxed];
-  if (!variant) {
+  if (!Object.hasOwn(spec.unsandboxed ?? {}, unsandboxed)) {
     const names = Object.keys(spec.unsandboxed ?? {});
     throw refuse(
       `${record.product} has no --unsandboxed ${JSON.stringify(unsandboxed)}${names.length ? `; it takes ${names.join(", ")}` : ""}`,
     );
   }
+  if (!grant.enabled)
+    throw refuse(`--unsandboxed requires ${grant.option} in user or managed settings`);
+  const variant = spec.unsandboxed[unsandboxed];
   const { unsandboxed: _variants, fallback_warning: _sandboxed, ...shared } = spec;
   return { spec: { ...shared, ...variant }, fence: `unsandboxed ${unsandboxed}` };
 }
@@ -613,14 +618,7 @@ export async function run(opts) {
     }
     const mode = modeFor(record, state.settings, opts.use, opts.mode, state.notices);
     const command = thread ? "resume" : "run";
-    const { spec, fence } = fenceFor(record, {
-      mode,
-      command,
-      use: opts.use,
-      requested: opts.mode,
-      addDirs,
-      unsandboxed: opts.unsandboxed,
-    });
+    const { spec, fence } = fenceFor(state, opts, { mode, command });
     const { job, message } = await launch(state, {
       use: opts.use,
       mode,

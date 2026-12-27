@@ -11,7 +11,7 @@ const USAGE = `usage: external-agents <command> [options]
   run <product> --use task|investigate [--mode read-only|write] [--model M] [--effort E]
                 [--resume <thread-id>|--last] [--prompt-file F]   (prompt on stdin without --prompt-file)
                 [--add-dir <absolute dir>]...   (write runs: another writable directory, repeatable)
-                [--unsandboxed <name>]          (write runs: an opt-in the provider declares, such as antigravity's auto)
+                [--unsandboxed <name>]          (write runs only, requires operator permission for the provider, such as antigravity's auto)
   review <product> --base <ref> [--model M] [--effort E] [--brief-file F] [--council]
                 (--council: skipped when <product>.council.enabled is false)
   status [<job>]

@@ -17,6 +17,7 @@ import {
   fakeLauncher,
   fixtures,
   scratch,
+  withoutInstalledCLIs,
 } from "./support/world.mjs";
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -723,10 +724,8 @@ describe("usage", () => {
       join(w.cwd, "docs", "conventions", "external-agents.local.yaml"),
       fakeLauncher(w, ...launcher).yaml,
     );
-    return {
-      options: { cwd: w.cwd, env: { ...w.opts.env, CLAUDE_PLUGIN_DATA: dataDir } },
-      calls: w.calls,
-    };
+    const env = { ...withoutInstalledCLIs(w), CLAUDE_PLUGIN_DATA: dataDir };
+    return { options: { cwd: w.cwd, env }, calls: w.calls };
   }
 
   test("Codex usage sends initialize, initialized and account/rateLimits/read, ignores notifications, normalizes percent used, and prints no account or plan fields", async () => {

@@ -16,6 +16,7 @@ import {
   cliEnv,
   gitRepo,
   launched,
+  operatorSettings,
   scratch,
   withoutLimit,
   world,
@@ -24,8 +25,9 @@ import {
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
+const readOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
+
 describe("write fences and extra writable directories", () => {
-  const agyWrite = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: write\n";
   const agy = (w, extra) => agyOpts(w, { use: "task", mode: "write", prompt: "fix it", ...extra });
   const dirs = (w, ...names) =>
     names.map((name) => {
@@ -43,6 +45,11 @@ describe("write fences and extra writable directories", () => {
     toolPermission: "proceed-in-sandbox",
     allowNonWorkspaceAccess: false,
   };
+  const granted = (w, extra) =>
+    agy(w, {
+      operatorSettings: operatorSettings({ antigravity_unsandboxed_enabled: true }),
+      ...extra,
+    });
   const AUTO_FALLBACK =
     "warning: --mode auto is not available for this account; continuing in the default mode.\n";
   function refusedBeforeStart(w, got, pattern) {
@@ -126,9 +133,10 @@ describe("write fences and extra writable directories", () => {
       await run({ ...w.opts, use: "task", mode: "read-only", addDirs: [a], prompt: "x" }),
       /needs a write run/,
     );
-    const lowered = await run(agy(w, { addDirs: [a] }));
+    const limited = world({}, { team: readOnly });
+    const lowered = await run(agy(limited, { addDirs: [a] }));
     refusedBeforeStart(
-      w,
+      limited,
       lowered,
       /^antigravity: refused: --add-dir needs a write run, and this run is read-only because antigravity\.uses\.task\.mode is read-only/,
     );
@@ -164,14 +172,15 @@ describe("write fences and extra writable directories", () => {
     );
   });
 
-  test("an antigravity write run is fenced by default: accept-edits, the terminal sandbox, and its --add-dir values", async () => {
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } },
-      { local: agyWrite },
-    );
+  test("an unconfigured task uses the shipped agy write sandbox by default", async () => {
+    const w = world({
+      envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" },
+    });
     const [a] = dirs(w, "shared");
-    const got = await run(agy(w, { addDirs: [a] }));
-    const { job } = got;
+    const { job } = await run(
+      agyOpts(w, { providersRoot: undefined, use: "task", prompt: "fix it", addDirs: [a] }),
+    );
+    assert.equal(job.mode, "write");
     assert.deepEqual(cliArgs(job).map(withoutLimit), [
       "--mode",
       "accept-edits",
@@ -197,10 +206,9 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("a resumed antigravity write run keeps the fence and takes --add-dir", async () => {
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } },
-      { local: agyWrite },
-    );
+    const w = world({
+      envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" },
+    });
     const [a] = dirs(w, "shared");
     await run(agy(w));
     const { job } = await run(agy(w, { last: true, addDirs: [a] }));
@@ -216,10 +224,7 @@ describe("write fences and extra writable directories", () => {
   test("an outside-the-sandbox request the fenced run cannot prompt for is recorded blocked-by-mode", async () => {
     const refusal =
       'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for\n';
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "" }, stderr: refusal },
-      { local: agyWrite },
-    );
+    const w = world({ envelope: { status: "SUCCESS", response: "" }, stderr: refusal });
     const got = await run(agy(w));
     assert.equal(got.job.status, "blocked-by-mode");
     assert.equal(got.job.fence, "sandbox");
@@ -231,8 +236,8 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("--unsandboxed auto restores --mode auto with workspace-only settings, records the fence, and passes agy a per-run log file", async () => {
-    const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { local: agyWrite });
-    const { job } = await run(agy(w, { unsandboxed: "auto" }));
+    const w = world({ envelope: { status: "SUCCESS", response: "done" } });
+    const { job } = await run(granted(w, { unsandboxed: "auto" }));
     const folder = folderOf(w, job);
     assert.deepEqual(cliArgs(job).map(withoutLimit), [
       "--mode",
@@ -254,53 +259,44 @@ describe("write fences and extra writable directories", () => {
   });
 
   test("--unsandboxed is refused on a read-only run and for a name the provider does not declare", async () => {
-    const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { local: agyWrite });
+    const w = world({ envelope: { status: "SUCCESS", response: "done" } });
     refusedBeforeStart(
       w,
-      await run(agy(w, { use: "investigate", mode: undefined, unsandboxed: "auto" })),
+      await run(granted(w, { use: "investigate", mode: undefined, unsandboxed: "auto" })),
       /^antigravity: refused: --unsandboxed needs a write run, and this run is read-only\n/,
     );
     refusedBeforeStart(
       w,
-      await run(agy(w, { unsandboxed: "full" })),
+      await run(granted(w, { unsandboxed: "full" })),
       /^antigravity: refused: antigravity has no --unsandboxed "full"; it takes auto\n/,
     );
   });
 
   test("the auto-mode warning is a fallback notice only when agy's log for the run never applied auto mode", async () => {
-    const applied = world(
-      {
-        envelope: { status: "SUCCESS", response: "done" },
-        stderr: AUTO_FALLBACK,
-        log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\nsilent auth succeeded\nSetCycleMode called: auto\n",
-      },
-      { local: agyWrite },
-    );
-    const ok = await run(agy(applied, { unsandboxed: "auto" }));
+    const applied = world({
+      envelope: { status: "SUCCESS", response: "done" },
+      stderr: AUTO_FALLBACK,
+      log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\nsilent auth succeeded\nSetCycleMode called: auto\n",
+    });
+    const ok = await run(granted(applied, { unsandboxed: "auto" }));
     assert.equal(ok.job.status, "ok");
     assert.deepEqual(ok.job.notices, [
       'the CLI warned "--mode auto is not available", but its log shows the mode was applied ("SetCycleMode called: auto")',
     ]);
 
-    const fellBack = world(
-      {
-        envelope: { status: "SUCCESS", response: "done" },
-        stderr: AUTO_FALLBACK,
-        log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\n",
-      },
-      { local: agyWrite },
-    );
-    const fallback = await run(agy(fellBack, { unsandboxed: "auto" }));
+    const fellBack = world({
+      envelope: { status: "SUCCESS", response: "done" },
+      stderr: AUTO_FALLBACK,
+      log: "printmode.go:903 --mode auto is unavailable (rollout flag off)\n",
+    });
+    const fallback = await run(granted(fellBack, { unsandboxed: "auto" }));
     assert.equal(fallback.job.status, "ok", "a notice-level warning never changes the status");
     assert.deepEqual(fallback.job.notices, ["the CLI warned: --mode auto is not available"]);
     assert.match(fallback.stderr, /^notice: the CLI warned: --mode auto is not available$/m);
   });
 
   test("the auto-mode warning is no notice on the default fence, which never asks for auto", async () => {
-    const w = world(
-      { envelope: { status: "SUCCESS", response: "done" }, stderr: AUTO_FALLBACK },
-      { local: agyWrite },
-    );
+    const w = world({ envelope: { status: "SUCCESS", response: "done" }, stderr: AUTO_FALLBACK });
     assert.deepEqual((await run(agy(w))).job.notices, []);
   });
 
@@ -323,67 +319,28 @@ describe("write fences and extra writable directories", () => {
 
 describe("the antigravity_uses_task_mode userConfig option", () => {
   const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
-  const readOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
-  const task = (w, userConfig) =>
-    run(agyOpts(w, { use: "task", mode: "write", prompt: "fix it", userConfig }));
-
-  test("unset, a task run asking for write runs read-only", async () => {
-    const { job } = await task(world(ok), {});
-    assert.equal(job.mode, "read-only");
-    assert.ok(
-      job.notices.some((n) => n.includes("antigravity.uses.task.mode is read-only")),
-      job.notices.join("\n"),
-    );
-  });
-
-  test("set to write, a task run writes inside agy's sandbox", async () => {
-    const { job } = await task(world(ok), { antigravity_uses_task_mode: "write" });
-    assert.equal(job.mode, "write");
-    assert.equal(job.fence, "sandbox");
-    assert.deepEqual(cliArgs(job).slice(0, 2), ["--mode", "accept-edits"]);
-  });
-
-  test("a team or personal file setting read-only wins over userConfig write", async () => {
-    for (const layer of ["team", "local"]) {
-      const { job } = await task(world(ok, { [layer]: readOnly }), {
-        antigravity_uses_task_mode: "write",
-      });
-      assert.equal(job.mode, "read-only", layer);
-    }
-  });
-
-  test("an invalid value is reported and the read-only default stands", async () => {
-    const { job } = await task(world(ok), { antigravity_uses_task_mode: "yes" });
-    assert.equal(job.mode, "read-only");
-    assert.ok(
-      job.notices.some((n) => n.includes("antigravity.uses.task.mode")),
-      job.notices.join("\n"),
-    );
-  });
-
-  test("the value is read from pluginConfigs in the operator's user settings, and a broken file reads as unset", () => {
-    const settings = join(scratch, "user-settings.json");
-    const install = {
-      pluginId: "external-agents@melodic-software",
-      name: "external-agents",
-      userSettings: settings,
-    };
-    writeFileSync(
-      settings,
-      JSON.stringify({
-        pluginConfigs: {
-          "external-agents@melodic-software": { options: { antigravity_uses_task_mode: "write" } },
-        },
+  test("the operator can lower task mode to read-only", async () => {
+    const { job } = await run(
+      agyOpts(world(ok), {
+        use: "task",
+        mode: "write",
+        prompt: "fix it",
+        operatorSettings: operatorSettings({ antigravity_uses_task_mode: "read-only" }),
       }),
     );
-    assert.deepEqual(operatorUserConfig({ install, managed: () => [] }), {
-      userConfig: { antigravity_uses_task_mode: "write" },
-      problem: null,
-    });
-    writeFileSync(settings, "{not json");
-    const broken = operatorUserConfig({ install, managed: () => [] });
-    assert.deepEqual(broken.userConfig, {});
-    assert.match(broken.problem, /not valid JSON.*userConfig layer is not read/);
+    assert.equal(job.mode, "read-only");
+    assert.match(job.notices.join("\n"), /antigravity\.uses\.task\.mode is read-only/);
+  });
+
+  test("a personal file setting read-only wins over the operator mode", async () => {
+    const { job } = await run(
+      agyOpts(world(ok, { local: readOnly }), {
+        use: "task",
+        prompt: "fix it",
+        operatorSettings: operatorSettings({ antigravity_uses_task_mode: "write" }),
+      }),
+    );
+    assert.equal(job.mode, "read-only");
   });
 
   test("an unreadable managed-settings directory reads as unset instead of aborting the run", () => {

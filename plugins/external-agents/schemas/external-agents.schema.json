@@ -52,7 +52,7 @@
       }
     },
     "antigravity": {
-      "description": "Settings for the Google Antigravity CLI (agy).",
+      "description": "Settings for the Google Antigravity CLI (agy). Neither team nor personal YAML can grant --unsandboxed auto. Only the operator option antigravity_unsandboxed_enabled can permit it on a write run.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -68,7 +68,7 @@
             "task": {
               "type": "object",
               "additionalProperties": false,
-              "properties": { "mode": { "type": "string", "enum": ["read-only", "write"], "default": "read-only", "description": "Default and ceiling for task runs. Write is opt-in (ADR 0119), here or once per machine through the plugin option antigravity_uses_task_mode; a write run is fenced by agy's terminal sandbox unless the run passes --unsandboxed auto." } }
+              "properties": { "mode": { "type": "string", "enum": ["read-only", "write"], "default": "write", "description": "Default and ceiling for task runs. Tasks default to workspace writes with agy's terminal sandbox." } }
             },
             "investigate": {
               "type": "object",

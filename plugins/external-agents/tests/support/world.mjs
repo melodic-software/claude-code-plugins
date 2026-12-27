@@ -54,6 +54,14 @@ export const noOperatorSettings = {
   install: { pluginId: null, name: null, userSettings: null },
   managed: () => [],
 };
+const pluginId = "external-agents@test-market";
+export function operatorSettings(options, folder = mkdtempSync(join(scratch, "operator-"))) {
+  const userSettings = join(folder, "settings.json");
+  const text = JSON.stringify({ pluginConfigs: { [pluginId]: { options } } });
+  writeFileSync(userSettings, text);
+  return { install: { pluginId, name: "external-agents", userSettings }, managed: () => [] };
+}
+
 export const isolation = join(tests, "support", "no-operator-settings.mjs");
 export const cli = (args, options) =>
   spawnSync(
@@ -71,9 +79,8 @@ export const cliEnv = (dataDir = join(scratch, "external-agents-cli-data")) => (
   CLAUDE_PLUGIN_DATA: dataDir,
 });
 
-let count = 0;
 export function world(scenario = {}, { local, team } = {}) {
-  const root = join(scratch, `w${(count += 1)}`);
+  const root = mkdtempSync(join(scratch, "w-"));
   const cwd = join(root, "cwd");
   const dataDir = join(root, "data");
   const home = join(cwd, "docs", "conventions");
@@ -116,6 +123,15 @@ export const agyOpts = (w, extra) => ({
   model: "m1",
   ...extra,
 });
+export const withoutInstalledCLIs = (w) => ({
+  ...w.opts.env,
+  HOME: w.dataDir,
+  LOCALAPPDATA: w.dataDir,
+  APPDATA: w.dataDir,
+  PATH: w.dataDir,
+  Path: w.dataDir,
+});
+
 export function fakeLauncher(w, name, product = "codex", fake = fakeCodex) {
   const windows = process.platform === "win32";
   const dir = join(dirname(w.cwd), "tools");

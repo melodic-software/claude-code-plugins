@@ -12,7 +12,7 @@ import { classify } from "../scripts/lib/outcome.mjs";
 import { pidStartTime } from "../scripts/lib/process.mjs";
 import { loadProvider, validateProvider } from "../scripts/lib/provider.mjs";
 import { cancel, dataDirFor, HOLD_RULE, holdRuleFor, installedDataDir, result, review, run, status } from "../scripts/lib/runner.mjs";
-import { agyOpts, assertNoBypass, clean, cli, cliArgs, cliEnv, completed, events, fakeCmd, fakeLauncher, fixture, fixtures, gitRepo, isolation, launched, opened, repoRootFrom, said, scratch, THREAD, withoutLimit, world } from "./support/world.mjs";
+import { agyOpts, assertNoBypass, clean, cli, cliArgs, cliEnv, completed, events, fakeCmd, fakeLauncher, fixture, fixtures, gitRepo, isolation, launched, opened, operatorSettings, repoRootFrom, said, scratch, THREAD, withoutInstalledCLIs, withoutLimit, world } from "./support/world.mjs";
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
@@ -458,55 +458,52 @@ describe("use modes set once per machine through the plugin options", () => {
   const ok = { envelope: { status: "SUCCESS", response: "done", conversation_id: "conv-1" } };
   const downgrade = /notice: write was requested, but antigravity\.uses\.task\.mode is read-only, so this run is read-only/;
   const teamReadOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
-  let files = 0;
-  const userSettings = (text) => {
-    const file = join(scratch, `user-settings-${(files += 1)}.json`);
-    writeFileSync(file, text);
-    return { install: { pluginId: "external-agents@test-market", name: "external-agents", userSettings: file }, managed: () => [] };
-  };
-  const withOptions = (options) => userSettings(JSON.stringify({ pluginConfigs: { "external-agents@test-market": { options } } }));
-
   test("a user-settings write with no repository files runs agy's task write with no downgrade notice", async () => {
-    const got = await run(agy(world(ok), withOptions({ antigravity_uses_task_mode: "write" })));
+    const got = await run(agy(world(ok), operatorSettings({ antigravity_uses_task_mode: "write" })));
     assert.equal(got.job.mode, "write");
     assert.doesNotMatch(got.stderr, downgrade);
   });
 
   test("a team file's read-only beats the user-settings write and prints the notice", async () => {
-    const got = await run(agy(world(ok, { team: teamReadOnly }), withOptions({ antigravity_uses_task_mode: "write" })));
+    const got = await run(agy(world(ok, { team: teamReadOnly }), operatorSettings({ antigravity_uses_task_mode: "write" })));
     assert.equal(got.job.mode, "read-only");
     assert.match(got.stderr, downgrade);
   });
 
-  test("with no option set, agy's task stays read-only and Codex's task writes", async () => {
-    const unset = withOptions({});
+  test("with no option set, both tasks default to write", async () => {
+    const unset = operatorSettings({});
     const agyRun = await run(agy(world(ok), unset));
-    assert.equal(agyRun.job.mode, "read-only");
-    assert.match(agyRun.stderr, downgrade);
+    assert.equal(agyRun.job.mode, "write");
+    assert.doesNotMatch(agyRun.stderr, downgrade);
     const w = world({ stdout: clean, final: "done" });
     assert.equal((await run({ ...w.opts, operatorSettings: unset, use: "task", prompt: "fix it" })).job.mode, "write");
   });
 
   test("an invalid stored value is a config notice and the key takes the team value, else the default", async () => {
-    const bad = withOptions({ antigravity_uses_task_mode: "yes" });
+    const bad = operatorSettings({ antigravity_uses_task_mode: "yes" });
     const alone = await run(agy(world(ok), bad));
     assert.match(alone.stderr, /notice: config: userConfig: "antigravity\.uses\.task\.mode": "yes" is not one of "read-only", "write"/);
-    assert.equal(alone.job.mode, "read-only");
-    const teamWrite = await run(agy(world(ok, { team: teamReadOnly.replace("read-only", "write") }), bad));
-    assert.equal(teamWrite.job.mode, "write");
+    assert.equal(alone.job.mode, "write");
+    const team = await run(agy(world(ok, { team: teamReadOnly }), bad));
+    assert.equal(team.job.mode, "read-only");
   });
 
   test("a settings file that cannot be read is a config notice and sets no option", async () => {
-    const got = await run(agy(world(ok), userSettings("{ not json")));
+    const broken = operatorSettings({});
+    writeFileSync(broken.install.userSettings, "{ not json");
+    const got = await run(agy(world(ok), broken));
     assert.match(got.stderr, /notice: config: userConfig: settings file .* is not valid JSON .*; the userConfig layer is not read/);
-    assert.equal(got.job.mode, "read-only");
+    assert.equal(got.job.mode, "write");
+    assert.equal(got.job.fence, "sandbox");
   });
 
-  test("each option's manifest default is the mode the cascade resolves with the option unset", () => {
+  test("each mode option's manifest default is the mode the cascade resolves with the option unset", () => {
     const declared = JSON.parse(readFileSync(join(here, "..", ".claude-plugin", "plugin.json"), "utf8")).userConfig;
     const { values, provenance } = loadConfig({ projectRoot: world().cwd, userConfig: {} });
-    assert.equal(Object.keys(declared).length, 4);
-    for (const [key, option] of Object.entries(declared)) {
+    const { antigravity_unsandboxed_enabled: grant, ...modes } = declared;
+    assert.equal(grant.type, "boolean");
+    assert.equal(grant.default, false);
+    for (const [key, option] of Object.entries(modes)) {
       const [product, , use] = key.split("_");
       assert.equal(option.default, values[product].uses[use].mode, key);
       assert.equal(provenance[`${product}.uses.${use}.mode`], "defaults", key);
@@ -525,9 +522,9 @@ describe("use modes set once per machine through the plugin options", () => {
   });
 
   test("a managed settings file applies with no user settings location, as for a --plugin-dir copy", async () => {
-    const managed = withOptions({ antigravity_uses_task_mode: "write" });
+    const managed = operatorSettings({ antigravity_uses_task_mode: "read-only" });
     const got = await run(agy(world(ok), { install: { pluginId: null, name: "external-agents", userSettings: null }, managed: () => [managed.install.userSettings] }));
-    assert.equal(got.job.mode, "write");
+    assert.equal(got.job.mode, "read-only");
   });
 });
 
@@ -765,11 +762,7 @@ describe("timeout, cancel and status", () => {
 
 describe("which executable runs", () => {
   const windows = process.platform === "win32";
-  function lookupOnly(w) {
-    const empty = join(w.cwd, "..", "empty");
-    mkdirSync(empty, { recursive: true });
-    return { ...w.opts, binary: undefined, env: { ...w.opts.env, PATH: empty, Path: empty, LOCALAPPDATA: empty, APPDATA: empty } };
-  }
+  const lookupOnly = (w) => ({ ...w.opts, binary: undefined, env: withoutInstalledCLIs(w) });
   const localFile = "docs/conventions/external-agents.local.yaml";
 
   test("a binary_path in an untracked personal file is the executable that runs", async () => {

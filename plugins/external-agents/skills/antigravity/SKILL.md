@@ -30,7 +30,7 @@ Antigravity.
 
 | Action | Command | Read |
 |---|---|---|
-| `run` (default): a task (may write) or an investigation (read-only) | `external-agents run antigravity --use task --mode write [--add-dir <dir>]... [--unsandboxed auto] --prompt-file <file>`, or `--use investigate` | [reference/run.md](reference/run.md) |
+| `run` (default): a task (may write) or an investigation (read-only) | `external-agents run antigravity --use task --mode write [--add-dir <dir>]... [--unsandboxed auto] --prompt-file <file>`, or `--use investigate --mode read-only` | [reference/run.md](reference/run.md) |
 | `review`: agy reviews this branch, read-only | `external-agents review antigravity --base <ref> [--brief-file <file>]` | [reference/run.md](reference/run.md#review) |
 | `status`, `result`, `cancel` | `external-agents status [<job>]`, `result <job>`, `cancel <job>` | [reference/jobs.md](reference/jobs.md) |
 | `update`: readiness, CLI facts, version and routing check | `external-agents update antigravity` | [reference/update.md](reference/update.md) |
@@ -62,11 +62,9 @@ in [scripts/lib/runner.mjs](../../scripts/lib/runner.mjs)), naming the labels in
 `hold_rule.labels`. While it is on, never ask agy for what it forbids: hold labels, merges and
 review threads stay with you.
 
-Before a write task, decide its fence (details in [reference/run.md](reference/run.md#run)):
-every directory outside the worktree it will write, each passed with `--add-dir` and named in the
-prompt (none when the worktree is enough), and whether it needs a command outside agy's sandbox,
-such as network access or a system service. Pass `--unsandboxed auto` only then, and say why in
-the prompt.
+Keep writes inside the workspace by default. Before adding a directory or requesting
+`--unsandboxed auto`, follow [the write fence decision](reference/run.md#run). Never edit
+settings to grant permission or widen the mode.
 
 ## Background runs
 
@@ -83,24 +81,24 @@ process tree; stopping the background Bash task alone may leave agy running.
 
 ## Gotchas
 
-- **Write is opt-in.** Every use runs read-only until the user sets
-  `antigravity.uses.task.mode: write` in `<home>/external-agents.yaml` or `.local.yaml`, or once
-  per machine through the plugin option `antigravity_uses_task_mode`, which those files override
-  (ADR 0119). Pass `--mode write` with a task that should change files: under a read-only ceiling
-  it runs read-only and prints a notice naming that key, and an `--add-dir` or `--unsandboxed` on
-  it is refused. Relay the notice, and never set the key yourself.
+- **Tasks default to sandboxed writes.** Investigations default to read-only and reviews always
+  run read-only. Pass `--mode write` for a task that should edit files. If the ceiling lowers it
+  to read-only, relay the notice naming `antigravity.uses.task.mode`.
+- **Write mode alone cannot authorize `--unsandboxed auto`.** The operator must grant
+  `antigravity_unsandboxed_enabled` in user or managed settings outside the workspace. If the
+  runner refuses the flag (exit `2`), relay the refusal and stop. There is no job to inspect.
 - **A refused action makes the run `blocked-by-mode`, even with a full answer.** agy keeps going
   after a refusal and may still answer well; the command records the run `blocked-by-mode`, exits
   `3` and prints the answer. Relay the answer, name the refused actions from the first line, and
   never report a task done.
-- **`--unsandboxed auto` lifts the fence for the whole run.** Treat the run as able to reach the
+- **Auto mode can allow commands outside the sandbox.** Treat the run as able to reach the
   disk and network beyond the worktree, unbounded by `--add-dir`; how agy decides on such a
   command is in
   [Terminal sandbox § CLI permissions integration](https://antigravity.google/docs/sandbox#cli-permissions-integration). Never ask agy, fenced or not, to push, open or
   merge pull requests, or run `gh` or `az`; Claude Code stays the only actor for those.
 - **A refused out-of-sandbox command is `blocked-by-mode`, not a reason to opt out.** Relay the
-  refused command. Rerun with `--unsandboxed auto` only when the task truly needs it (the
-  decision above), and say so in the reply.
+  refused command. Before any rerun, apply the [same decision](reference/run.md#run) and
+  explain it in the reply.
 - **Read the auto-mode notice as the command words it.** On an `--unsandboxed auto` run the
   command checks agy's own log for the run behind agy's auto-mode warning
   ([observation](https://github.com/melodic-software/claude-code-plugins/issues/18213)). A notice

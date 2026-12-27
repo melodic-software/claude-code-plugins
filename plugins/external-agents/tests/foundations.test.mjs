@@ -48,6 +48,7 @@ describe("config", () => {
     assert.deepEqual(USER_OPTIONS, [
       "antigravity_uses_task_mode",
       "antigravity_uses_investigate_mode",
+      "antigravity_unsandboxed_enabled",
       "codex_uses_task_mode",
       "codex_uses_investigate_mode",
     ]);
