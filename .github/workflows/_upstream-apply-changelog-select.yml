@@ -41,8 +41,9 @@ defaults:
 jobs:
   select-release:
     name: Select Release
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
+    cache-mode: none
     permissions:
       actions: read
       contents: read

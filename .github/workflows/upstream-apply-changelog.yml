@@ -18,7 +18,7 @@ jobs:
   check-latest-release:
     name: Check Latest Release
     if: github.ref == 'refs/heads/main'
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 2
     cache-mode: none
     permissions: { contents: read }
@@ -62,7 +62,7 @@ jobs:
     name: Report Refused Trigger
     needs: verify-trigger
     if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
@@ -142,7 +142,7 @@ jobs:
     name: Resolve Apply Outcome
     needs: [select-release, apply-changelog, apply-changelog-subscription, apply-changelog-fallback]
     if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { contents: read }
@@ -197,9 +197,9 @@ jobs:
     name: Publish
     needs: [select-release, scan]
     if: ${{ !cancelled() && needs.scan.outputs.clean == 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 15
-    cache-mode: read
+    cache-mode: none
     permissions: { contents: read, id-token: write }
     outputs: { done: "${{ steps.publish.outputs.done }}" }
     env:
@@ -250,7 +250,7 @@ jobs:
     name: Record Failure
     needs: [select-release, resolve-apply-outcome, publish]
     if: ${{ !cancelled() && needs.resolve-apply-outcome.outputs.record-failure == 'true' && needs.publish.outputs.done != 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: {}
