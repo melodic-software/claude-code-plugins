@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 
 export const DEFAULT_BASELINE_REL = "scripts/banned-suffix-baseline.txt";
 const SOURCE_EXT_RE = /\.(?:[cm]?js|[cm]?ts|py|sh|bash|ps1|go)$/u;
-const EXCLUDED_DIR_RE = /(?:^|\/)(?:fixtures|evals|vendor|testdata)\//u;
+const EXCLUDED_DIR_RE =
+  /(?:^|\/)(?:fixtures|(?<!^plugins\/)evals|vendor|testdata)\/|^plugins\/evals\/long-tasks\//u;
 const TEST_OR_FIXTURE_FILE_RE =
   /(?:\.test\.|(?:^|\/)test_|_test\.|(?:^|[/_-])test[-_]helpers?\.|(?:^|\/)cli-helpers\.|(?:^|\/)test-git-helpers\.)/iu;
 export const BANNED_SUFFIX_RE =
@@ -89,38 +90,44 @@ function usage() {
   ].join("\n");
 }
 
-export function main(argv, { stdout = process.stdout, stderr = process.stderr } = {}) {
+function parseCliArgs(argv) {
   let rootDir = process.cwd();
   let baselineOverride = null;
+  let showHelp = false;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--help" || arg === "-h") {
-      stdout.write(`${usage()}\n`);
-      return 0;
+      showHelp = true;
+      continue;
     }
     if (arg === "--check") continue;
-    if (arg === "--root") {
+    if (arg === "--root" || arg === "--baseline") {
       if (i + 1 >= argv.length) {
-        stderr.write("check-banned-suffixes: --root requires a directory\n");
-        return 2;
+        return { error: `check-banned-suffixes: ${arg} requires a value\n` };
       }
-      rootDir = path.resolve(argv[++i]);
+      const resolved = path.resolve(argv[++i]);
+      if (arg === "--root") rootDir = resolved;
+      else baselineOverride = resolved;
       continue;
     }
-    if (arg === "--baseline") {
-      if (i + 1 >= argv.length) {
-        stderr.write("check-banned-suffixes: --baseline requires a path\n");
-        return 2;
-      }
-      baselineOverride = path.resolve(argv[++i]);
-      continue;
-    }
-    stderr.write(`check-banned-suffixes: unknown option: ${arg}\n`);
+    return { error: `check-banned-suffixes: unknown option: ${arg}\n` };
+  }
+  return { rootDir, baselineOverride, showHelp, error: null };
+}
+
+export function main(argv, { stdout = process.stdout, stderr = process.stderr } = {}) {
+  const parsed = parseCliArgs(argv);
+  if (parsed.error) {
+    stderr.write(parsed.error);
     return 2;
   }
+  if (parsed.showHelp) {
+    stdout.write(`${usage()}\n`);
+    return 0;
+  }
 
-  const baselinePath = baselineOverride ?? path.join(rootDir, DEFAULT_BASELINE_REL);
-  const result = evaluateBannedSuffixes({ rootDir, baselinePath });
+  const baselinePath = parsed.baselineOverride ?? path.join(parsed.rootDir, DEFAULT_BASELINE_REL);
+  const result = evaluateBannedSuffixes({ rootDir: parsed.rootDir, baselinePath });
 
   if (result.ok) {
     stdout.write(

@@ -35,6 +35,7 @@ test("matchBannedSuffix identifies banned noise words and ignores tests/fixtures
   assert.equal(matchBannedSuffix("plugins/demo/fixtures/sample-utils.js"), null);
   assert.equal(matchBannedSuffix("plugins/demo/vendor/third-party/utils.js"), null);
   assert.equal(matchBannedSuffix("plugins/demo/evals/case/utils.sh"), null);
+  assert.equal(matchBannedSuffix("plugins/evals/scripts/case_utils.py"), "utils");
 });
 
 test("evaluateBannedSuffixes fails on new banned-suffix files and stale baseline entries", () => {
