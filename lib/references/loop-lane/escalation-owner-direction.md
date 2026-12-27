@@ -1,29 +1,37 @@
 # The owner's standing direction
 
-The owner's standing direction for every session and lane, 2026-10-28, verbatim. Section 2 is
-quoted in [When work stops for the owner](escalation-owner-stops.md), sections 3 and 10 (2026-10-29)
-are quoted in [escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md), and section 6 is
+Default operating principles for sessions and automated lanes. Owner-stop conditions are documented
+in [When work stops for the owner](escalation-owner-stops.md), cost and phase policies live in
+[escalation-owner-cost-and-phase.md](escalation-owner-cost-and-phase.md), and change-friendly design
+principles live in
 [design-for-change](https://github.com/melodic-software/standards/blob/main/standards/engineering/design-for-change.md).
 
-<!-- spellchecker:off -->
-> **1. Decide from evidence**
->
-> - Decide on facts, data and metrics; use /discovery:research when a question needs outside sources. State the basis of each decision.
-> - When the evidence settles a question, act on it. Do not ask me.
->
-> **4. Throughput**
->
-> - Aim for the highest throughput with the least friction that is safe, within GitHub, infrastructure and Claude rate limits.
-> - Find and remove overhead and churn: redundant runs, repeated work, needless holds and manual steps.
->
-> **5. Efficiency**
->
-> - Trigger work only when needed. Prefer events (the Hollywood principle: "don't call us, we'll call you") to polling, and batch where possible.
-> - No redundant runs or duplicate work across sessions.
-> - Respect GitHub API rate limits and Claude API/OAuth subscription limits; spend time, orchestration and execution carefully.
-> - Store only what is needed. Give every artifact, log, cache and stored file a retention policy so nothing grows unbounded, above all where it could cost money.
->
-> **7. Use of Time**
->
-> If you're waiting on a PR, another session, an eval, or anything that you report as "YOU" waiting on: Make sure you have proper monitoring so you don't waste time and can immediately do your work as soon as it is unblocked/ready.
-<!-- spellchecker:on -->
+## Decide from evidence
+
+- Base decisions on facts, data, and metrics; use external research when local evidence is
+  insufficient, and state the basis of each decision.
+- When evidence settles a question within existing intent, act on it rather than escalating for
+  confirmation.
+
+## Throughput
+
+- Maximize safe throughput with minimal friction while respecting platform, infrastructure, and
+  model provider rate limits.
+- Identify and remove operational overhead and churn: redundant runs, repeated work, unnecessary
+  holds, and avoidable manual steps.
+
+## Efficiency
+
+- Trigger work only when needed. Prefer event-driven dispatch (the Hollywood principle) over
+  polling, and batch operations where possible.
+- Avoid redundant runs or duplicate work across concurrent sessions.
+- Respect API rate limits and model subscription budgets; allocate orchestration and execution
+  carefully.
+- Store only what is needed, and attach retention policies to artifacts, logs, caches, and stored
+  files so storage does not grow unbounded or incur avoidable charges.
+
+## Use of time
+
+- When waiting on a pull request, another session, an evaluation, or any external condition, set up
+  event-driven monitoring or notifications so work resumes as soon as the blocker clears rather than
+  sitting idle.

@@ -6,19 +6,15 @@ plugin, the marketplace catalog, or this repository's own tooling are all in sco
 
 ## Reporting a Vulnerability
 
-Please do **not** report security vulnerabilities through public GitHub issues, discussions, or pull requests.
+Follow the organization-wide disclosure process in
+[melodic-software/.github `SECURITY.md`](https://github.com/melodic-software/.github/blob/main/SECURITY.md)
+(do **not** report security vulnerabilities through public GitHub issues, discussions, or pull
+requests).
 
-Report them privately through GitHub's [private vulnerability reporting](https://docs.github.com/en/code-security/security-advisories/guidance-on-reporting-and-writing-information-about-vulnerabilities/privately-reporting-a-security-vulnerability):
-
-1. Open the **Security** tab of this repository.
-2. Click **Report a vulnerability** and complete the advisory form.
-
-If private reporting is not available, email **<security@melodicsoftware.com>** instead.
-
-Please include enough detail to reproduce and assess the issue: the affected plugin and version (from its
-`plugin.json`), the impact, and reproduction steps. If the report concerns a plugin that executes code (a hook)
-or connects to a remote MCP server, note the specific command, endpoint, or data flow involved. We will
-acknowledge your report and keep you informed as we investigate and address it.
+When filing a report for this repository, please include the affected plugin and version (from its
+`plugin.json`), the impact, and reproduction steps. If the report concerns a plugin that executes
+code (a hook) or connects to a remote MCP server, note the specific command, endpoint, or data flow
+involved.
 
 ## Supported Versions
 
