@@ -283,8 +283,11 @@ def distinct_list(path: str, noun: str, key: Callable[[str], str] = str) -> list
 
 
 def js_list(indent: str, name: str, items: list[str]) -> list[str]:
-    listed = ", ".join(json.dumps(x) for x in items)
-    return [f"{indent}export const {name} = Object.freeze([{listed}]);"]
+    return [
+        f"{indent}export const {name} = Object.freeze([",
+        *(f"{indent}  {json.dumps(x)}," for x in items),
+        f"{indent}]);",
+    ]
 
 
 def py_tuple(indent: str, declaration: str, items: list[str]) -> list[str]:
@@ -427,7 +430,11 @@ def render_builtin_hold_path_classes_json() -> str:
     return "[\n" + ",\n".join(rows) + "\n]\n"
 
 
-MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
+MERGE_HOLDS_MODULES = ".github/scripts/pr-merge/merge-holds"
+COST_FLOOR_MODULE = f"{MERGE_HOLDS_MODULES}/hold-paths.mjs"
+HOLD_SWITCHES_MODULE = f"{MERGE_HOLDS_MODULES}/hold-switches.mjs"
+HOLD_LABELS_MODULE = f"{MERGE_HOLDS_MODULES}/label-holds.mjs"
+CARRY_REFUSES_MODULE = f"{MERGE_HOLDS_MODULES}/approval-carry.mjs"
 HOLD_PATH_CLASSES_JSON = ".github/scripts/pr-merge/hold-path-classes.json"
 PLUGIN_HOLD_PATH_CLASSES_JSON = "plugins/source-control/lib/hold-path-classes.json"
 BABYSIT_TYPES = (
@@ -446,12 +453,10 @@ PENDING_SYNCED_FILES = frozenset(
 )
 BLOCKS = {
     PIPELINE: {GATE_WORKFLOWS: gate_workflow_rows},
-    MERGE_HOLDS: {
-        "hold-floor COST_PATHS": cost_rows,
-        "hold-switches HOLD_SWITCHES": js_hold_switches,
-        "merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels,
-        "carry-refuses CARRY_REFUSES": js_carry_refuses,
-    },
+    COST_FLOOR_MODULE: {"hold-floor COST_PATHS": cost_rows},
+    HOLD_SWITCHES_MODULE: {"hold-switches HOLD_SWITCHES": js_hold_switches},
+    HOLD_LABELS_MODULE: {"merge-hold-labels MERGE_HOLD_LABELS": js_hold_labels},
+    CARRY_REFUSES_MODULE: {"carry-refuses CARRY_REFUSES": js_carry_refuses},
     "plugins/source-control/skills/babysit-prs/scripts/babysit_merge_policy.py": {
         "carry-refuses CARRY_REFUSES": py_carry_refuses,
     },

@@ -1,4 +1,4 @@
-# test-scope: .github/scripts/pr-merge/merge-holds.mjs plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh plugins/work-items/skills/triage/scripts/yaml-subset.awk
+# test-scope: .github/scripts/pr-merge/hold-path-classes.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs plugins/work-items/tools/work-item-tracker/lib/binding.sh plugins/work-items/tools/work-item-tracker/lib/labels.sh plugins/work-items/skills/triage/scripts/yaml-subset.awk
 from __future__ import annotations
 
 import contextlib

@@ -1,12 +1,16 @@
 import { spawnSync } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const SHA40_RE = /^[0-9a-f]{40}$/u;
+const RULE_BUNDLE_DIR = ".github/scripts/pr-merge";
+const RULE_BUNDLE_MANIFEST = `${RULE_BUNDLE_DIR}/rule-bundle.json`;
+const RULE_FILE_RE = /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/u;
+const PRE_MANIFEST_RULE_FILES: readonly string[] = ["merge-holds.mjs", "hold-path-classes.json"];
 
 export interface ReadQueueRulesOptions {
   readonly baseSha: string;
@@ -28,6 +32,36 @@ function gitShow(cwd: string, spec: string): string | null {
     maxBuffer: 16 * 1024 * 1024,
   });
   return res.status === 0 ? res.stdout : null;
+}
+
+function parseRuleFiles(manifest: string): readonly string[] | null {
+  try {
+    const files: unknown = JSON.parse(manifest);
+    const listed =
+      Array.isArray(files) &&
+      files.length > 0 &&
+      files.every((file) => typeof file === "string" && RULE_FILE_RE.test(file));
+    return listed ? files : null;
+  } catch {
+    return null;
+  }
+}
+
+function readRuleBundle(cwd: string, baseSha: string): ReadonlyMap<string, string> | null {
+  const manifest = gitShow(cwd, `${baseSha}:${RULE_BUNDLE_MANIFEST}`);
+  const files = manifest === null ? PRE_MANIFEST_RULE_FILES : parseRuleFiles(manifest);
+  if (files === null) {
+    return null;
+  }
+  const bundle = new Map<string, string>();
+  for (const file of files) {
+    const content = gitShow(cwd, `${baseSha}:${RULE_BUNDLE_DIR}/${file}`);
+    if (content === null) {
+      return null;
+    }
+    bundle.set(file, content);
+  }
+  return bundle;
 }
 
 function yqToJson(yamlPath: string, expr: string): string | null {
@@ -95,20 +129,17 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     return unreadable();
   }
 
-  const mergeHolds = gitShow(cwd, `${baseSha}:.github/scripts/pr-merge/merge-holds.mjs`);
-  const holdPathClasses = gitShow(
-    cwd,
-    `${baseSha}:.github/scripts/pr-merge/hold-path-classes.json`,
-  );
+  const ruleBundle = readRuleBundle(cwd, baseSha);
   const apiBudget = gitShow(cwd, `${baseSha}:.github/actions/log-api-budget/api-budget.bash`);
-  if (mergeHolds === null || apiBudget === null) {
+  if (ruleBundle === null || apiBudget === null) {
     return unreadable();
   }
 
   mkdirSync(dir, { recursive: true });
-  writeFileSync(join(dir, "merge-holds.mjs"), mergeHolds);
-  if (holdPathClasses !== null) {
-    writeFileSync(join(dir, "hold-path-classes.json"), holdPathClasses);
+  for (const [file, content] of ruleBundle) {
+    const path = join(dir, file);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, content);
   }
   writeFileSync(join(dir, "api-budget.bash"), apiBudget);
 

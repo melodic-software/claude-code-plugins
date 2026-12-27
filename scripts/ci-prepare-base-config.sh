@@ -13,11 +13,13 @@ if [[ ! "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
   exit 1
 fi
 
-PATHS=(
+RULE_BUNDLE_DIR=.github/scripts/pr-merge
+RULE_BUNDLE_MANIFEST="$RULE_BUNDLE_DIR/rule-bundle.json"
+PRE_MANIFEST_RULE_FILES=(merge-holds.mjs hold-path-classes.json)
+
+CONFIG_PATHS=(
   config/work-items.yaml
   docs/conventions/work-items.yaml
-  .github/scripts/pr-merge/merge-holds.mjs
-  .github/scripts/pr-merge/hold-path-classes.json
   config/pr-pipeline.yaml
   docs/conventions/pr-pipeline.yaml
   config/source-control.yaml
@@ -52,12 +54,36 @@ if ! git -C "$repo" cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
   git -C "$repo" "${auth[@]}" fetch --no-tags --depth=1 origin "$BASE_SHA"
 fi
 
+copy_from_base() {
+  mkdir -p "$TARGET_DIR/$(dirname "$1")"
+  git -C "$repo" show "$BASE_SHA:$1" >"$TARGET_DIR/$1"
+}
+
+rule_files=("${PRE_MANIFEST_RULE_FILES[@]}")
+if git -C "$repo" cat-file -e "$BASE_SHA:$RULE_BUNDLE_MANIFEST" 2>/dev/null; then
+  listed="$(git -C "$repo" show "$BASE_SHA:$RULE_BUNDLE_MANIFEST" | jq -er '
+    if type == "array" and length > 0
+      and all(.[]; type == "string" and test("^[A-Za-z0-9_-][A-Za-z0-9_.-]*(/[A-Za-z0-9_-][A-Za-z0-9_.-]*)*$"))
+    then .[] else error("not a list of relative file paths") end')" || {
+    echo "::error::$RULE_BUNDLE_MANIFEST at $BASE_SHA does not list the merge-hold rule files." >&2
+    exit 1
+  }
+  mapfile -t rule_files <<<"$listed"
+fi
+
 rm -rf "$TARGET_DIR"
 mkdir -p "$TARGET_DIR"
 
-for rel in "${PATHS[@]}"; do
+for rel in "${CONFIG_PATHS[@]}"; do
   if git -C "$repo" cat-file -e "$BASE_SHA:$rel" 2>/dev/null; then
-    mkdir -p "$TARGET_DIR/$(dirname "$rel")"
-    git -C "$repo" show "$BASE_SHA:$rel" >"$TARGET_DIR/$rel"
+    copy_from_base "$rel"
   fi
+done
+
+for file in "${rule_files[@]}"; do
+  if ! git -C "$repo" cat-file -e "$BASE_SHA:$RULE_BUNDLE_DIR/$file" 2>/dev/null; then
+    echo "::error::merge-hold rule file '$RULE_BUNDLE_DIR/$file' is missing at $BASE_SHA." >&2
+    exit 1
+  fi
+  copy_from_base "$RULE_BUNDLE_DIR/$file"
 done
