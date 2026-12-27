@@ -3,9 +3,7 @@ import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
-import { NPM_LATEST_URL, readLatestClaudeCodeRelease } from "./npm-latest-release.ts";
-
-export { NPM_LATEST_URL };
+import { readLatestClaudeCodeRelease } from "./npm-latest-release.ts";
 
 const SEMVER_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const TRACKED_VERSION_RE =

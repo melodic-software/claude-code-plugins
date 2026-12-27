@@ -1,5 +1,5 @@
 export const NPM_LATEST_URL = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
-export const NPM_FETCH_TIMEOUT_MS = 15_000;
+const NPM_FETCH_TIMEOUT_MS = 15_000;
 
 export type NpmLatestReleaseResult =
   | { readonly ok: true; readonly version: string }
