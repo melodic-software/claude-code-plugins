@@ -328,6 +328,14 @@ remove_if_unchanged() {
     printf '  deleting aged branch %s at commit %s\n' "$branch" "$head"
     worktree_delete_branch_at_tip "$repo" "$branch" "$head" ||
       printf '  kept branch %s: git refused to delete it\n' "$branch"
+  elif [[ "${FACT["$path|risk"]:-}" == landed ]] && recovery_valid "$repo" "$rec_slug" "$head" "$now"; then
+    if ! git -C "$repo" branch -d --end-of-options "$branch" 2>/dev/null; then
+      if worktree_delete_branch_at_tip "$repo" "$branch" "$head"; then
+        printf '  deleted landed branch %s at commit %s\n' "$branch" "$head"
+      else
+        printf '  kept branch %s: git refused to delete it\n' "$branch"
+      fi
+    fi
   else
     git -C "$repo" branch -d --end-of-options "$branch" ||
       printf '  kept branch %s: git refused to delete it\n' "$branch"
