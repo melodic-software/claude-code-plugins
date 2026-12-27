@@ -2,6 +2,7 @@
 # test-scope: plugins/*/scripts/check-hook-registration.sh
 # test-scope: plugins/discovery/hooks/hooks.json plugins/multi-agent/hooks/hooks.json
 # test-scope: plugins/discovery/hooks/webfetch-truncation.mjs plugins/discovery/lib/hook-enabled.mjs plugins/multi-agent/hooks/drift-checker-fetch-gate.mjs
+# test-scope: lib/hook-stdin-bounded.mjs scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 unset CLAUDE_PLUGIN_OPTION_WEBFETCH_TRUNCATION_ENABLED CLAUDE_PROJECT_DIR
 

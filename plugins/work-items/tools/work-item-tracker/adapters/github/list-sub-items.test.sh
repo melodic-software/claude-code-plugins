@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: config/work-items.yaml
+# test-scope: config/work-items.yaml lib/automation-conventions-query.jq
 set -uo pipefail
 
 TMP_ROOT="$(mktemp -d)" || exit 2

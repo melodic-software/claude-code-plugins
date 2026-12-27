@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# test-scope: lib/claude_config_dir.py
 from __future__ import annotations
 
 import contextlib

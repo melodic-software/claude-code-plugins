@@ -6,6 +6,7 @@
 # test-scope: lib/redact.py lib/transcript_reader.py lib/friction_scan.py lib/claude_projects.py plugins/session-flow/scripts/claude_projects.py
 # test-scope: lib/session_record.py lib/transcript_ingest.py lib/transcript_limits.py lib/transcript_run.py lib/transcript_sources.py lib/transcript_values.py plugins/session-flow/scripts/session_record.py plugins/session-flow/scripts/transcript_ingest.py plugins/session-flow/scripts/transcript_limits.py plugins/session-flow/scripts/transcript_run.py plugins/session-flow/scripts/transcript_sources.py plugins/session-flow/scripts/transcript_values.py
 # test-scope: plugins/session-flow/scripts/handoff_chain.py plugins/session-flow/scripts/publish.py plugins/session-flow/skills/audit-friction/scripts/friction.py plugins/session-flow/scripts/store_writer.py
+# test-scope: plugins/session-flow/scripts/plugin_paths.py
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 1

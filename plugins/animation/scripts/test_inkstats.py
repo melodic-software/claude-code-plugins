@@ -1,4 +1,4 @@
-# test-scope: plugins/animation/requirements.in
+# test-scope: plugins/animation/requirements.in plugins/animation/scripts/pydeps.json
 import itertools
 import json
 import os

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/improvement/skills/find/SKILL.md plugins/improvement/scripts/org-standards.sh plugins/improvement/reference/standards-contract.md lib/standards-loader-test-helpers.sh
+# test-scope: plugins/improvement/skills/find/SKILL.md plugins/improvement/scripts/org-standards.sh plugins/improvement/reference/standards-contract.md lib/standards-loader-test-helpers.sh scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 _repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
