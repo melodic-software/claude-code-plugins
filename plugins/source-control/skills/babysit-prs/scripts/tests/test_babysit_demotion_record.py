@@ -127,6 +127,28 @@ class FailingChecks(unittest.TestCase):
                     sorted(baseline), case.get("expect_baseline", case["expect"])
                 )
 
+    def test_check_key_collapses_lint_shell_shards_only(self) -> None:
+        self.assertEqual(
+            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+            "lint-shell: shellcheck failed",
+        )
+        self.assertEqual(
+            pm.check_key("Lint Shell (3/4): shellcheck failed"),
+            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+        )
+        self.assertEqual(
+            pm.check_key("Lint Shell: shellcheck failed"),
+            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+        )
+        self.assertEqual(
+            pm.check_key("lint-shell (2/4): shellcheck failed"),
+            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+        )
+        self.assertEqual(pm.check_key("Test Bash (3)"), "test-bash (3)")
+        self.assertEqual(
+            pm.check_key("Test Python (planning)"), "test-python (planning)"
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
