@@ -43,7 +43,6 @@ launch_hygiene() {
 launch_hygiene "skill_leaf_names" "skill-leaf-names" "$leaf_names_script --check"
 launch "eval_quality_test" 1 bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-evals-quality.test.sh)"'
 launch_hygiene "skills_hygiene" "skills-hygiene" "bash $hygiene_script"
-launch "listing_budget_test" 1 bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-listing-budget.test.sh)"'
 launch "invocation_probe_test" 1 bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/measure-invocation.test.sh)"'
 launch "validate_invocation_probes" 1 bash .github/scripts/pr-require-checks/validate-invocation-probes.sh
 launch_hygiene "portability" "portability-lint" "bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice \"changed skill files against\" $portability_script"
@@ -68,6 +67,20 @@ for i in "${!task_names[@]}"; do
     fi
   fi
 done
+
+run_serial_listing_budget_test() {
+  local listing_rc=0
+  bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-listing-budget.test.sh)"' >"$work/listing_budget_test.log" 2>&1 || listing_rc=$?
+  printf '::group::listing_budget_test\n'
+  cat "$work/listing_budget_test.log"
+  printf '::endgroup::\n'
+  if ((listing_rc != 0)); then
+    echo "::error title=listing_budget_test failed::check-skills serial task 'listing_budget_test' exited ${listing_rc}"
+    hard_fail=1
+  fi
+}
+
+run_serial_listing_budget_test
 
 if [[ -n "$github_output" ]]; then
   {

@@ -112,7 +112,7 @@ jobs:
       pull-requests: read
     outputs:
       queued-pr-waited: ${{ steps.run.outputs.queued-pr-waited }}
-    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}' }
+    env: { STANDARDS_COMMIT: '${{ needs.select-tests.outputs.standards_sha }}', QUEUE_REUSE_ENABLED: '${{ vars.QUEUE_REUSE_ENABLED }}' }
     steps:
       - uses: actions/checkout@v7
         with:
