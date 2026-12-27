@@ -117,7 +117,7 @@ Parse `$ARGUMENTS` for the action (first token); remaining tokens are lane names
 |---|---|---|
 | `start` (default) | Yes | Pull + marketplace update, then launch every configured lane **not already running** on the host its execution target names; a `mods:` line per lane ([Mods state](#mods-state)) |
 | `restart [lane...]` | Yes | Pull + marketplace update, then stop-and-relaunch each target lane (all, or named) on the host its execution target names; a `mods:` line per lane |
-| `status` | No | Per-lane table: model, effort, running/stopped, and the live sessionId; a `mods:` line per lane |
+| `status` | No | Per-lane table: model, effort, running/stopped, live sessionId, non-zero `.claude/lane-problems/*.json` count (when present), and a `mods:` line per lane |
 | `stop [lane...]` | Yes | Stop each running target lane (all, or named) via `claude stop <sessionId>` |
 | `run-once <lane>` | Yes | One headless `claude -p` pass of the lane on the local host its execution target names, under a per-lane lock; the entry a scheduler calls |
 | `print-schedule [--write-script] [lane...]` | `--write-script` only | Print Task Scheduler and cron entries for lanes with a `schedule`; `--write-script` writes the per-lane script each entry calls |

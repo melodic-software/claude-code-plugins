@@ -33,9 +33,9 @@ for key in type shell timeout onFailure; do
   assert_eq "the hook's $key is the PreToolUse Bash|PowerShell hook's" \
     "$(jq -c ".[0].hooks[0].$key" <<<"$PRE_ROW")" "$(jq -c ".[0].hooks[0].$key" <<<"$SKILL_ROW")"
 done
-assert_eq "the hook's command is the PreToolUse Bash|PowerShell hook's, plus block-foreground-wait" \
+assert_eq "the hook's command matches the PreToolUse Bash|PowerShell hook's" \
   "$(jq -r '.[0].hooks[0].command' <<<"$PRE_ROW")" \
-  "$(jq -r '.[0].hooks[0].command | sub(" block-foreground-wait\\.sh"; "")' <<<"$SKILL_ROW")"
+  "$(jq -r '.[0].hooks[0].command' <<<"$SKILL_ROW")"
 assert_eq "a failed or timed-out hook blocks the command" '"block"' \
   "$(jq -c '.[0].hooks[0].onFailure' <<<"$SKILL_ROW")"
 assert_eq "the hook is not async, so it can block" false \

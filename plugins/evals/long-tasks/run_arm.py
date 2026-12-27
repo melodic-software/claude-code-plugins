@@ -22,7 +22,7 @@ import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any, cast
 
@@ -198,6 +198,21 @@ def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
     for key, value in CONTAINMENT.items():
         merged[key] = {**cast(Json, merged.get(key) or {}), **value}
     return merged
+
+
+def time_limit_line(timeout_s: int, max_turns: int, now: datetime | None = None) -> str:
+    started = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
+    deadline = started + timedelta(seconds=timeout_s)
+    remaining_min = max(1, timeout_s // 60)
+    started_s = started.strftime("%Y-%m-%dT%H:%M:%SZ")
+    deadline_s = deadline.strftime("%Y-%m-%dT%H:%M:%SZ")
+    unit = "minute" if remaining_min == 1 else "minutes"
+    return (
+        f"Time limit: started_at={started_s}, deadline_at={deadline_s} "
+        f"({remaining_min} {unit}, "
+        f"max_turns={max_turns}). Before then, finish verification and give "
+        "your result, or report what is done so far and what is left."
+    )
 
 
 def claude_command(
@@ -581,10 +596,14 @@ class Runner:
         prepare_workspace(task, workspace, arm.get("agents_md_append"))
         instructions_log = run_dir / "instructions.jsonl"
         settings = isolation_settings(arm, instructions_log)
-        cmd = claude_command(
-            str(self.args.claude), arm, task, str(task["prompt"]), settings
-        )
         timeout_s = int(task.get("timeout_s", DEFAULT_TIMEOUT_S))
+        max_turns = int(arm.get("max_turns") or task.get("max_turns", 120))
+        prompt = (
+            str(task["prompt"]).rstrip()
+            + "\n\n"
+            + time_limit_line(timeout_s, max_turns)
+        )
+        cmd = claude_command(str(self.args.claude), arm, task, prompt, settings)
         env = run_env(arm, timeout_s)
         output = stream_run(cmd, workspace, env, timeout_s, run_dir)
         metrics = stream_metrics.summarize(output.events, output.latency_s)

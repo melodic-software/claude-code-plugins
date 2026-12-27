@@ -286,3 +286,43 @@ test("the hook process denies through PreToolUse JSON and stays quiet when its o
     rmSync(project, { recursive: true, force: true });
   }
 });
+
+test("hooks.json pre-filter skips ordinary calls without spawning node and still denies plugin-folder calls", () => {
+  const hooks = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8"));
+  const cmd = hooks.hooks.PreToolUse[0].hooks[0].command;
+  const project = mkdtempSync(join(tmpdir(), "own-folder-prefilter-"));
+  try {
+    const runShell = (command, extraEnv = {}) =>
+      spawnSync("bash", ["-c", cmd], {
+        input: JSON.stringify({
+          hook_event_name: "PreToolUse",
+          tool_name: "Bash",
+          cwd: project,
+          tool_input: { command },
+        }),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT,
+          CLAUDE_PROJECT_DIR: project,
+          CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED: "",
+          ...extraEnv,
+        },
+      });
+    const benign = runShell("git status", { PATH: "/usr/bin:/bin" });
+    assert.equal(benign.status, 0);
+    assert.equal(benign.stdout, "");
+    const denied = runShell(`ls "${PLUGIN_ROOT}/skills"`);
+    assert.equal(denied.status, 0);
+    const out = JSON.parse(denied.stdout).hookSpecificOutput;
+    assert.equal(out.permissionDecision, "deny");
+    assert.match(out.permissionDecisionReason, DENIED);
+    const disabled = runShell(`ls "${PLUGIN_ROOT}/skills"`, {
+      CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED: "false",
+    });
+    assert.equal(disabled.status, 0);
+    assert.equal(disabled.stdout, "");
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});

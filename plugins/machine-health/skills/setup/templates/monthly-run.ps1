@@ -172,6 +172,11 @@ try {
     $psi.RedirectStandardOutput = $true
     $psi.RedirectStandardError = $true
     $psi.StandardOutputEncoding = $psi.StandardErrorEncoding = [System.Text.UTF8Encoding]::new($false)
+    $startedAtUtc = [DateTime]::UtcNow
+    $deadlineAtUtc = $startedAtUtc.AddSeconds($TimeoutSeconds)
+    $psi.Environment['MACHINE_HEALTH_STARTED_AT_UTC'] = $startedAtUtc.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+    $psi.Environment['MACHINE_HEALTH_DEADLINE_UTC'] = $deadlineAtUtc.ToString('yyyy-MM-ddTHH:mm:ssZ', [Globalization.CultureInfo]::InvariantCulture)
+    $psi.Environment['MACHINE_HEALTH_TIMEOUT_SECONDS'] = [string]$TimeoutSeconds
     $runClock = [System.Diagnostics.Stopwatch]::StartNew()
     try {
         $process = [System.Diagnostics.Process]::Start($psi)

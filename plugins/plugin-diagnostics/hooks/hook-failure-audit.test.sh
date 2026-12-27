@@ -739,4 +739,27 @@ printf '%s' '{"session_id":"s","transcript_path":"/no/such.jsonl","hook_event_na
     bash -c "$row_cmd" >/dev/null 2>&1 || row_rc=$?
 assert_exit "the registered command line runs the hook and exits 0" 0 "$row_rc"
 
+DATA_FLOG="$TEST_TMPDIR/data-flog"
+T_FLOG="$TEST_TMPDIR/flog.jsonl"
+make_transcript "$T_FLOG"
+run_hook "$T_FLOG" "$DATA_FLOG" >/dev/null
+FLOG="$DATA_FLOG/hook-failure-audit/failures.jsonl"
+if [[ -f "$FLOG" ]]; then
+  ok "fallback JSONL failures.jsonl written when HOOK_TELEMETRY_SINK is unset"
+  assert_eq "failures.jsonl records harness-problem.v1 schema" "harness-problem.v1" \
+    "$(jq -r '.schema' "$FLOG" | head -n 1)"
+  assert_eq "failures.jsonl records silentFailure true" "true" \
+    "$(jq -r '.silentFailure' "$FLOG" | head -n 1)"
+else
+  bad "fallback JSONL failures.jsonl missing after detected failure"
+fi
+
+DATA_FLOG_CLEAN="$TEST_TMPDIR/data-flog-clean"
+run_hook "$T_CLEAN" "$DATA_FLOG_CLEAN" >/dev/null
+if [[ -e "$DATA_FLOG_CLEAN/hook-failure-audit/failures.jsonl" ]]; then
+  bad "clean transcript unexpectedly created failures.jsonl"
+else
+  ok "clean transcript does not create failures.jsonl"
+fi
+
 report

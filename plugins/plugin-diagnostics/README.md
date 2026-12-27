@@ -93,7 +93,14 @@ there is still unmeasured for this row, so its spawn-equivalents (hook wall
 divided by the same-run S) are still owed.
 
 The audit also emits the [hook-telemetry envelope](../../lib/references/hook-telemetry.md) as
-`hook-failure-audit`, which reaches a sink only where `HOOK_TELEMETRY_SINK` names one.
+`hook-failure-audit` (when `HOOK_TELEMETRY_SINK` names a sink) and appends a compact
+`harness-problem.v1` record to `${CLAUDE_PLUGIN_DATA}/hook-failure-audit/failures.jsonl` whenever
+unsurfaced hook failures are detected, so single-turn `-p` and scheduled runs never lose failure
+diagnostics even when no telemetry sink is wired.
+
+When a plugin's prerequisite probe crashes or exits non-zero without emitting a notice,
+`prerequisites-fleet.mjs` surfaces a diagnostic `systemMessage` naming the failing plugin and its
+exit reason instead of dropping the failure silently.
 
 ## Install
 

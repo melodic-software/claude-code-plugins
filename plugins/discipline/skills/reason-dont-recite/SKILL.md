@@ -1,7 +1,7 @@
 ---
-description: "Re-anchor: inherited content, doc, design, legacy code are evidence, never self-justifying authority; stop reciting docs or coasting on precedent and re-derive why it is this way or actually right. Use when 'reason don't recite', 'challenge that convention', 'question the inherited design'. Not for past reasoning: /discovery:trace-intent."
+description: "Re-anchor first-principles discipline: treat inherited docs, conventions, and legacy code as evidence rather than authority and challenge precedent."
 user-invocable: true
-disable-model-invocation: false
+disable-model-invocation: true
 metadata:
   discipline-batch: situational  # only when inherited/legacy content is in play
   discipline-batch-rank: 40

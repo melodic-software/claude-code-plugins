@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/markdown-format/git-hooks/format.sh plugins/markdown-format/git-hooks/merge-hunks.mjs
 # test-scope: plugins/markdown-format/.claude-plugin/plugin.json plugins/markdown-format/hooks/hooks.json plugins/markdown-format/prerequisites.json plugins/markdown-format/git-hooks/markdown-gates.sh
-# test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/lib/git-hooks/resolve-tool.sh
+# test-scope: plugins/markdown-format/git-hooks/adapters.sh plugins/markdown-format/lib/git-hooks/resolve-tool.sh plugins/markdown-format/git-hooks/entries.json
 
 set -uo pipefail
 
@@ -314,13 +314,13 @@ expect_file "an escaping node_modules/.bin symlink is not run" "$NO_NL" "$REPO_E
 REPO_IGN="$WORK/gitignored"
 new_md_repo "$REPO_IGN"
 git -C "$REPO_IGN" config core.excludesFile /dev/null
-printf '.work/\n' >"$REPO_IGN/.gitignore"
-mkdir -p "$REPO_IGN/.work"
-printf '%s' "$NO_NL" >"$REPO_IGN/.work/scratch.md"
-run_edit "$REPO_IGN/.work/scratch.md" >/dev/null
-expect_file "gitignored: file not rewritten" "$NO_NL" "$REPO_IGN/.work/scratch.md"
-fire "$(payload Edit "$REPO_IGN/.work/scratch.md")" CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_LINT_GITIGNORED=true >/dev/null
-expect_file "gitignored + markdown_format_lint_gitignored=true: file fixed" "$FIXED" "$REPO_IGN/.work/scratch.md"
+printf 'scratch-ignored/\n' >"$REPO_IGN/.gitignore"
+mkdir -p "$REPO_IGN/scratch-ignored"
+printf '%s' "$NO_NL" >"$REPO_IGN/scratch-ignored/scratch.md"
+run_edit "$REPO_IGN/scratch-ignored/scratch.md" >/dev/null
+expect_file "gitignored: file not rewritten" "$NO_NL" "$REPO_IGN/scratch-ignored/scratch.md"
+fire "$(payload Edit "$REPO_IGN/scratch-ignored/scratch.md")" CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_LINT_GITIGNORED=true >/dev/null
+expect_file "gitignored + markdown_format_lint_gitignored=true: file fixed" "$FIXED" "$REPO_IGN/scratch-ignored/scratch.md"
 
 OUTSIDE="$WORK/outside-tree"
 mkdir -p "$OUTSIDE"
@@ -368,6 +368,23 @@ printf '%s' "$NO_NL" >"$REPO_RC/a.md"
 fire "$(payload Edit "$REPO_RC/a.md")" PATH="$WORK/record-bin:$PATH" >/dev/null
 expect_file "with a record, the adapter formats the file" "$FIXED" "$REPO_RC/a.md"
 expect "the record command was not called" "no" "$([[ -e "$WORK/record-ran" ]] && echo yes || echo no)"
+
+REPO_EX="$WORK/excluded-dirs"
+new_md_repo "$REPO_EX"
+mkdir -p "$REPO_EX/.claude/plugins/data/plugin-quality/pkt" "$REPO_EX/.work/task" "$REPO_EX/custom-data/pkt"
+printf '%s' "$NO_NL" >"$REPO_EX/.claude/plugins/data/plugin-quality/pkt/audit-notes.md"
+printf '%s' "$NO_NL" >"$REPO_EX/.work/task/notes.md"
+printf '%s' "$NO_NL" >"$REPO_EX/custom-data/pkt/evidence.md"
+fire "$(payload Write "$REPO_EX/.claude/plugins/data/plugin-quality/pkt/audit-notes.md")" >/dev/null
+expect_file "files under */.claude/plugins/data/* are left untouched" "$NO_NL" \
+  "$REPO_EX/.claude/plugins/data/plugin-quality/pkt/audit-notes.md"
+fire "$(payload Write "$REPO_EX/.work/task/notes.md")" >/dev/null
+expect_file "files under */.work/* are left untouched" "$NO_NL" \
+  "$REPO_EX/.work/task/notes.md"
+fire "$(payload Write "$REPO_EX/custom-data/pkt/evidence.md")" \
+  CLAUDE_PLUGIN_DATA="$REPO_EX/custom-data" >/dev/null
+expect_file "files under CLAUDE_PLUGIN_DATA are left untouched" "$NO_NL" \
+  "$REPO_EX/custom-data/pkt/evidence.md"
 
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then

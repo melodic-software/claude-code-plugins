@@ -119,7 +119,9 @@ our probe found and how to re-measure it). When a script can do the job, run the
 | Background session | `--bg --name <name> "<prompt>"`, not `-p`, with `< /dev/null` on an SSH row; manage with `claude agents --json --all`, `stop <id>`, `rm <id>` | none: it is in `<agent-args>` | tested on R2, trusted directory only |
 
 - Give every prompt the whole task: what done looks like, and what should make it stop and report.
-  Nobody answers a question a headless turn asks. When the task touches a PR, issue or branch a
+  Nobody answers a question a headless turn asks. Include `started_at`/`deadline_at`/`max_turns`
+  when bounded, and point headless `-p`/`--bg` runs at `lib/report-harness-problem.sh` for harness
+  defects. When the task touches a PR, issue or branch a
   session holds, get that session's name and put it in the prompt, and never tell the target to
   take the work over on its own judgment.
 - **Query and wait has no one-turn form.** Never wait on a `notify_when_idle` notice from a `-p`

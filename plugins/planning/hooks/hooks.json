@@ -1,5 +1,5 @@
 {
-  "description": "Denies a Bash, Glob or Grep call aimed at the planning plugin's own folder and points the agent at Read, unless the Bash call runs one of the plugin's scripts through bash, sh, node or python3. A session whose working directory contains the plugin's source, or sits inside it, passes through, as does every call outside the folder.",
+  "description": "Denies a Bash, Glob or Grep call aimed at the planning plugin's own folder and points the agent at Read, unless the Bash call runs one of the plugin's scripts through bash, sh, node or python3. A zero-fork shell pre-filter exits immediately on ordinary calls that do not reference planning, CLAUDE_PLUGIN_ROOT, or plugins/cache; a session whose working directory contains the plugin's source, or sits inside it, passes through.",
   "hooks": {
     "PreToolUse": [
       {
@@ -7,8 +7,8 @@
         "hooks": [
           {
             "type": "command",
-            "command": "node",
-            "args": ["${CLAUDE_PLUGIN_ROOT}/hooks/own-folder-gate.mjs"],
+            "shell": "bash",
+            "command": "if [ \"${CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED:-true}\" != true ]; then exit 0; fi; p=; while IFS= read -r l; do p=\"$p$l \"; done; p=\"$p$l\"; case \"$p\" in *[Pp][Ll][Aa][Nn][Nn][Ii][Nn][Gg]*|*CLAUDE_PLUGIN_ROOT*|*\"${CLAUDE_PLUGIN_ROOT}\"*|*plugins/cache*|*plugins\\\\cache*) ;; *) exit 0 ;; esac; printf '%s' \"$p\" | exec node \"${CLAUDE_PLUGIN_ROOT}/hooks/own-folder-gate.mjs\"",
             "timeout": 10
           }
         ]

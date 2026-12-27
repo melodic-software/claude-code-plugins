@@ -77,29 +77,77 @@ export function planProbes(roots, config, managed, env) {
   return plan;
 }
 
+function pluginLabel(root) {
+  try {
+    const name = JSON.parse(
+      readFileSync(path.join(root, ".claude-plugin", "plugin.json"), "utf8"),
+    ).name;
+    if (typeof name === "string" && name) return name;
+  } catch {}
+  return path.basename(root);
+}
+
+function cleanStderr(raw) {
+  let out = "";
+  for (const ch of String(raw || "")) {
+    const code = ch.charCodeAt(0);
+    out += code < 0x20 || code === 0x7f ? " " : ch;
+  }
+  return out.replace(/\s+/g, " ").trim().slice(0, 160);
+}
+
+function parseSystemMessages(stdout) {
+  const messages = [];
+  for (const line of stdout.split("\n")) {
+    try {
+      const message = JSON.parse(line).systemMessage;
+      if (typeof message === "string" && message) messages.push(message);
+    } catch {}
+  }
+  return messages;
+}
+
+function failureNotice(label, code, signal, err) {
+  if (signal) {
+    return `plugin-diagnostics: prerequisite probe for ${label} stopped on ${signal} (timeout or signal).`;
+  }
+  if (code !== 0) {
+    const detail = cleanStderr(err);
+    return `plugin-diagnostics: prerequisite probe for ${label} exited ${code}${detail ? `: ${detail}` : ""}.`;
+  }
+  return null;
+}
+
 function runProbe({ root, env }, input) {
+  const label = pluginLabel(root);
   return new Promise((resolve) => {
     const child = spawn(
       process.execPath,
       [path.join(root, "lib", "prerequisites.mjs"), "probe", root],
       {
         env,
-        stdio: ["pipe", "pipe", "ignore"],
+        stdio: ["pipe", "pipe", "pipe"],
         timeout: CHILD_TIMEOUT_MS,
       },
     );
     let out = "";
+    let err = "";
     child.stdout.on("data", (chunk) => {
       out += chunk;
     });
-    child.on("error", () => resolve([]));
-    child.on("close", () => {
-      const messages = [];
-      for (const line of out.split("\n")) {
-        try {
-          const message = JSON.parse(line).systemMessage;
-          if (typeof message === "string" && message) messages.push(message);
-        } catch {}
+    child.stderr.on("data", (chunk) => {
+      if (err.length < 512) err += chunk;
+    });
+    child.on("error", (e) => {
+      resolve([
+        `plugin-diagnostics: prerequisite probe failed to launch for ${label} (${e.code || e.message}).`,
+      ]);
+    });
+    child.on("close", (code, signal) => {
+      const messages = parseSystemMessages(out);
+      if (messages.length === 0) {
+        const notice = failureNotice(label, code, signal, err);
+        if (notice) messages.push(notice);
       }
       resolve(messages);
     });
@@ -137,6 +185,9 @@ if (
   realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
 ) {
   const input = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
-  const message = await main({ input }).catch(() => "");
+  const message = await main({ input }).catch((err) => {
+    const detail = cleanStderr(err?.message || String(err));
+    return `plugin-diagnostics: prerequisites-fleet failed (${detail || "unknown error"}).`;
+  });
   if (message) process.stdout.write(`${JSON.stringify({ systemMessage: message })}\n`);
 }

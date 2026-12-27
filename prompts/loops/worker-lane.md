@@ -59,16 +59,18 @@ Fill every `{{...}}` variable per [variables-and-injection.md](variables-and-inj
 > Your cycle report leads with escalated items.
 >
 > **Time pacing and harness problem reporting.** Nobody is watching stdout.
-> When running under a wall-clock or cycle budget, check elapsed time
-> (`date -u`) between items and parallelize independent subagents when
-> behind schedule rather than cutting verification short. When you encounter
-> a harness or environment problem outside any single backlog item (missing
-> file or script, broken credential, stale rate-limit snapshot, silent tool
-> failure, or env mismatch), write a structured record to
-> `.claude/lane-problems/<UTC-stamp>-work-loop.json` carrying
+> Launch budget (fill at launch when bounded, or `unbounded`):
+> `started_at={{STARTED_AT}}`, `deadline_at={{DEADLINE_AT}}`,
+> `remaining_minutes={{BUDGET_MINUTES}}`, `max_turns={{MAX_TURNS}}`.
+> Check elapsed time (`date -u`) against `deadline_at` between items and
+> parallelize independent subagents when behind schedule rather than cutting
+> verification short. When you encounter a harness or environment problem
+> outside any single backlog item (missing file or script, broken credential,
+> stale rate-limit snapshot, silent tool failure, or env mismatch), record it
+> via `lib/report-harness-problem.sh --lane work-loop --repo "{{REPO}}" --kind <kind> --summary "<detail>" --bridge-findings-buffer`
+> (falling back to `.claude/lane-problems/<UTC-stamp>-work-loop.json` carrying
 > `{"schema":"loop-lane/harness-problems@1","lane":"work-loop","repo":"{{REPO}}","written_at":"<UTC>","harnessProblems":["<kind>: <detail>"]}`
-> (capped at 10 entries, <=300 chars each, matching `ci-workflows`
-> `run-result.v1.json` `harnessProblems`) and mention the count in the cycle
+> capped at 10 entries, <=300 chars each) and mention the count in the cycle
 > report.
 >
 > **One exception: a skill that defines its own return shape wins.** Where a

@@ -66,6 +66,17 @@ End the turn only when the goal is met, or when you are blocked on something onl
 person who launched you can supply. If you are blocked, say what you are blocked on and
 what you already tried. That message is the whole value of the stop.
 
+Time budget and pacing: when the launch brief provides `started_at`, `deadline_at`,
+remaining minutes, or `max_turns`, check `date -u` between major steps and pace work so
+verification finishes cleanly within the budget rather than rushing or cutting checks short.
+
+Harness problem reporting: non-item environment or harness defects (missing script, broken
+credential, silent tool failure returning empty output without an error, hook misbehavior,
+or env mismatch) are not backlog blockers and must not vanish into unread stdout. Append a
+redacted record through `lib/report-harness-problem.sh` (writing the local lane-problems
+directory in `loop-lane/harness-problems@1` / `harness-problem.v1` shape, or the sink named
+in your launch brief) and report the non-zero count in your summary.
+
 Recovering is part of the work: retry after an error, and go find the information you
 are missing, rather than ending the turn to report either one. Recovering stops at
 anything put in your way on purpose. A protected path, a refused permission, or a safety

@@ -1,7 +1,7 @@
 ---
-description: "Re-anchor cooperative communication quality (Grice maxim plus AI transparency): audit recent response and artifact for completeness (neither too little nor too much), relevance (stay on topic), clarity (clear, not vague, answer the question), and disclosed boundary. Use when 'mind your maxims', 'answer what I asked', 'you buried the answer'."
+description: "Re-anchor cooperative communication quality (Grice maxims and transparency) and audit recent replies for completeness, relevance, and clarity."
 user-invocable: true
-disable-model-invocation: false
+disable-model-invocation: true
 metadata:
   discipline-batch: core  # every session communicates with the user
   discipline-batch-rank: 100

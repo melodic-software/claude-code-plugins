@@ -272,4 +272,18 @@ describe("prerequisites-fleet", {
       undefined,
     );
   });
+
+  test("a crashing prerequisite probe emits a diagnostic notice instead of resolving silently", async () => {
+    const f = fleet({ plugins: [{ name: "broken", sessionProbe: {} }] });
+    const brokenRoot = f.rootOf("broken");
+    writeFileSync(
+      path.join(brokenRoot, "lib", "prerequisites.mjs"),
+      'process.stderr.write("boom syntax\\n"); process.exit(2);\n',
+    );
+    const message = await f.run("crash-1");
+    assert.match(
+      message,
+      /plugin-diagnostics: prerequisite probe for broken exited 2: boom syntax\./,
+    );
+  });
 });

@@ -233,4 +233,31 @@ DATA=$(jq -cn --arg session_id "$SESSION_ID" --argjson new "$NEW" --argjson tota
 hook::emit_telemetry "hook-failure-audit" "Stop" "error" \
   "$START" "$DATA" "${CLAUDE_PROJECT_DIR:-}"
 
+if [[ -n "$MARKER_DIR" && ! -L "$MARKER_DIR" ]]; then
+  FAILURES_LOG="$MARKER_DIR/failures.jsonl"
+  if [[ ! -L "$FAILURES_LOG" ]]; then
+    NOW_UTC=""
+    printf -v NOW_UTC '%(%Y-%m-%dT%H:%M:%SZ)T' -1 2>/dev/null || NOW_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
+    RECORD=$(jq -cn \
+      --arg recordedAt "$NOW_UTC" \
+      --arg session_id "$SESSION_ID" \
+      --arg detail "$DETAIL" \
+      --argjson new "$NEW" \
+      --argjson total "${TOTAL:-0}" \
+      '{
+        schema: "harness-problem.v1",
+        category: "silent-failure",
+        tool: "hook-failure-audit",
+        silentFailure: true,
+        summary: ($detail | .[0:300]),
+        subjects: ([$new[].hookName] | unique),
+        total: $total,
+        recordedAt: $recordedAt
+      } + (if $session_id == "" then {} else {session_id: $session_id} end)' 2>/dev/null) || RECORD=""
+    if [[ -n "$RECORD" ]]; then
+      printf '%s\n' "$RECORD" >>"$FAILURES_LOG" 2>/dev/null || :
+    fi
+  fi
+fi
+
 exit 0

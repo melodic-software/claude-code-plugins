@@ -74,16 +74,19 @@ until one of those exits rather than finishing.
 > lines would discard exactly what the parent acts on.
 >
 > **Time pacing and harness problem reporting.** Nobody is watching stdout.
-> When running under a wall-clock or cycle budget, check elapsed time
-> (`date -u`) between PRs and parallelize independent subagents when behind
-> schedule rather than skipping gates. When you encounter a harness or
-> environment problem outside any single PR (missing script, broken
-> credential, stale rate-limit snapshot, silent tool failure, or env
-> mismatch), write a structured record to
-> `.claude/lane-problems/<UTC-stamp>-babysit-loop.json` carrying
+> Launch budget (fill at launch when bounded, or `unbounded`):
+> `started_at={{STARTED_AT}}`, `deadline_at={{DEADLINE_AT}}`,
+> `remaining_minutes={{BUDGET_MINUTES}}`, `max_turns={{MAX_TURNS}}`.
+> Check elapsed time (`date -u`) against `deadline_at` between PRs and
+> parallelize independent subagents when behind schedule rather than skipping
+> gates. When you encounter a harness or environment problem outside any
+> single PR (missing script, broken credential, stale rate-limit snapshot,
+> silent tool failure, or env mismatch), record it via
+> `lib/report-harness-problem.sh --lane babysit-loop --repo "{{REPO}}" --kind <kind> --summary "<detail>" --bridge-findings-buffer`
+> (falling back to `.claude/lane-problems/<UTC-stamp>-babysit-loop.json`
+> carrying
 > `{"schema":"loop-lane/harness-problems@1","lane":"babysit-loop","repo":"{{REPO}}","written_at":"<UTC>","harnessProblems":["<kind>: <detail>"]}`
-> (capped at 10 entries, <=300 chars each, matching `ci-workflows`
-> `run-result.v1.json` `harnessProblems`) and mention the count in the cycle
+> capped at 10 entries, <=300 chars each) and mention the count in the cycle
 > report.
 >
 > **Work classes are not yours to set, in either surface.** Never apply or

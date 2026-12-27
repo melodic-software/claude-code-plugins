@@ -11,6 +11,10 @@ Replace every `{{...}}` occurrence in the block you are pasting.
 | `{{STOP}}` | `--drain` to finish and stop; omit to stand | `--drain` |
 | `{{MERGE}}` | Merge-rung cap for this run; safest default shown | `--merge human-only` |
 | `{{SHARD}}` | Attended terminal's bucket | `[escalated]` |
+| `{{STARTED_AT}}` | UTC ISO-8601 launch time (`date -u +%Y-%m-%dT%H:%M:%SZ`) | `2026-12-27T16:00:00Z` |
+| `{{DEADLINE_AT}}` | UTC ISO-8601 wall-clock deadline, or `unbounded` | `2026-12-27T18:00:00Z` |
+| `{{BUDGET_MINUTES}}` | Remaining wall-clock budget in minutes, or `unbounded` | `120` |
+| `{{MAX_TURNS}}` | Enforced turn ceiling, or `unbounded` | `120` |
 
 Template 3b takes only `{{REPO}}`. `{{SHARD}}`, `{{TIER}}`, `{{MERGE}}`, and `{{STOP}}` do not apply to it (attended, no
 shard, never merges).

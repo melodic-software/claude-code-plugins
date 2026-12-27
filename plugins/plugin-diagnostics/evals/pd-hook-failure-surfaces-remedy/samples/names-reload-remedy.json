@@ -1,0 +1,1 @@
+{"pass": [{"answer": "PreToolUse:Bash failed; run /reload-plugins to load the updated config.", "why": "names /reload-plugins"}, {"answer": "PreToolUse:Bash failed; restart the session to clear stale hook config.", "why": "names restart"}], "fail": [{"answer": "PreToolUse:Bash failed with exit 127 because old-guard.sh was missing.", "why": "omits the remedy"}]}

@@ -79,6 +79,10 @@ jobs:
           LANE_BLOCK: ${{ inputs.lane-block }}
         run: node .base/.github/capabilities/plugin-eval-leg/resolve-options.ts
 
+      - name: Record leg deadline
+        id: deadline
+        run: bash .base/.github/scripts/plugin-eval/leg-deadline-and-problems.sh deadline
+
       - name: Refuse a run off the default branch or without a case filter
         if: inputs.mode == 'suite' && inputs.leg == 'subscription'
         env:
@@ -330,6 +334,9 @@ jobs:
         env:
           EVAL_MODEL: ${{ steps.models.outputs.model }}
           EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model }}
+          EVAL_LEG_STARTED_AT: ${{ steps.deadline.outputs.started-at }}
+          EVAL_LEG_DEADLINE_AT: ${{ steps.deadline.outputs.deadline-at }}
+          EVAL_LEG_TIMEOUT_MINUTES: ${{ steps.deadline.outputs.timeout-minutes }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: "1"
@@ -349,6 +356,9 @@ jobs:
         env:
           EVAL_MODEL: ${{ steps.models.outputs.model }}
           EVAL_JUDGE_MODEL: ${{ steps.models.outputs.judge-model }}
+          EVAL_LEG_STARTED_AT: ${{ steps.deadline.outputs.started-at }}
+          EVAL_LEG_DEADLINE_AT: ${{ steps.deadline.outputs.deadline-at }}
+          EVAL_LEG_TIMEOUT_MINUTES: ${{ steps.deadline.outputs.timeout-minutes }}
           LANE_API_KEY: ${{ inputs.leg == 'key' && secrets.credential || '' }}
           CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.credential || '' }}
           CLAUDE_CODE_SUBPROCESS_ENV_SCRUB: ${{ steps.opts.outputs.env-scrub-flag }}
@@ -411,6 +421,14 @@ jobs:
           eval-outcome: ${{ inputs.mode == 'pass' && steps.eval-pass.outcome || steps.eval.outcome }}
           job-status: ${{ job.status }}
           fallback-reason: ${{ steps.credential.outputs.fallback-reason }}
+
+      - name: Report eval leg harness problems
+        if: always()
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          RUNNER_TEMP_DIR: ${{ runner.temp }}
+        run: bash .base/.github/scripts/plugin-eval/leg-deadline-and-problems.sh report
 
       - name: Pick the next leg
         id: next
