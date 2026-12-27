@@ -3,6 +3,12 @@
 All notable changes to the `testing-hooks` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.1.18] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `plugins/testing/hooks/scanner-run.sh`, `plugins/testing/scripts/resolve-config.sh`, `plugins/testing/skills/audit/scripts/cant-fail-config-layers.sh`.
+
 ## [0.1.17] - 2026-12-27
 
 ### Changed

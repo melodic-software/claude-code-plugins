@@ -3,6 +3,12 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.0] - 2026-12-27
+
+### Added
+
+- Inherit organization `pr_body_required_sections` and body format defaults from `docs/conventions/source-control.org.yaml` in `standards_repository` when local `source-control.yaml` omits a key.
+
 ## [10.5.5] - 2026-12-27
 
 ### Changed

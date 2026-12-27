@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.9] - 2026-12-27
+
+### Changed
+
+- Derive or disable installed `session-flow@*` plugin entries dynamically in `resume_eval.py` instead of hardcoding `session-flow@melodic-software`.
+
 ## [11.16.8] - 2026-12-27
 
 ### Changed

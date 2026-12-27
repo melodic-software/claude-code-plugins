@@ -3,6 +3,21 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.0] - 2026-12-27
+
+### Added
+
+- Inherit organization `source-control.org.yaml` defaults (`pr_body_required_sections`, `babysit_loop_*`) from `standards_repository` in `convention-key.sh` and `babysit_repo_config.py`, with selective local override precedence.
+
+### Changed
+
+- Resolve `CLAUDE_CONFIG_DIR` in `worktree-discover.sh` and generalize standards checkout resolution in bundled `resolve-convention-pattern.sh` / `standards-checkout.sh`.
+- Externalize repository-specific `carry_refuses` and `corpus_trigger_patterns` globs out of `source-control` production scripts into repository configuration (`config/pr-pipeline.yaml` and `config/source-control.yaml`), keeping only universal VCS/CI defaults in the plugin.
+
+### Fixed
+
+- Collapse sharded `Lint Shell (<partition>)` / `lint-shell (<partition>)` job names in `babysit_postmerge_ctx_checks.py` and `babysit_postmerge_models.py` (`check_key`) so post-merge regression comparisons stay invariant across shard shifts and pre-sharding baselines. (#24277)
+
 ## [23.0.4] - 2026-12-27
 
 ### Changed
