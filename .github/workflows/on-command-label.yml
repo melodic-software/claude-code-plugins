@@ -22,22 +22,25 @@ jobs:
   verify-trigger:
     name: Verify Trigger
     if: >-
+      vars.AUTOMATION_LANES_ENABLED == 'true' &&
+      vars.AUTOMATION_LANES_REPO_ENABLED == 'true' &&
       github.event.sender.type != 'Bot' &&
-      (github.event_name != 'issues' || contains(',needs-exploration,needs-research,', format(',{0},', github.event.label.name)))
+      (github.event_name != 'issues' || github.event.label.name == 'needs-exploration' || github.event.label.name == 'needs-research')
     cache-mode: none
     permissions:
       actions: read
       contents: read
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    with:
+      options-json: '{"app-label":"needs-exploration,needs-research"}'
 
   explore:
     name: Explore
     needs: [verify-trigger]
     if: >-
-      !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (inputs['command-label'] == 'needs-exploration' || github.event.label.name == 'needs-exploration')
+      (inputs['command-label'] || github.event.label.name) == 'needs-exploration'
     concurrency:
       group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-explore
       cancel-in-progress: false
@@ -58,9 +61,8 @@ jobs:
     name: Research
     needs: [verify-trigger]
     if: >-
-      !cancelled() &&
       needs.verify-trigger.outputs.proceed == 'true' &&
-      (inputs['command-label'] == 'needs-research' || github.event.label.name == 'needs-research')
+      (inputs['command-label'] || github.event.label.name) == 'needs-research'
     concurrency:
       group: on-command-label-${{ inputs['issue-number'] || github.event.issue.number || github.run_id }}-research
       cancel-in-progress: false
