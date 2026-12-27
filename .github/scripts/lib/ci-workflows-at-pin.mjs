@@ -113,7 +113,7 @@ export async function fetchAtPin(ref, path) {
   return git(pinned(sha), "show", `${sha}:${path}`);
 }
 
-export async function importAtPin(ref, path, sources = [".github/actions"]) {
+export async function importAtPin(ref, path, sources = CONTRACT_SOURCES) {
   const sha = commitOf(ref);
   const root = mkdtempSync(join(tmpdir(), "ci-workflows-module-"));
   process.once("exit", () => rmSync(root, { recursive: true, force: true }));

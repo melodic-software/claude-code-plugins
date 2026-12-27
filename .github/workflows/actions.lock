@@ -101,7 +101,9 @@ workflows:
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/pr-scan-dependencies.yml': []
     '.github/workflows/pr-test-platforms.yml':
+        - 'actions/cache@v6'
         - 'actions/checkout@v7'
+        - 'actions/setup-go@v7'
         - 'actions/setup-node@v7'
         - 'actions/setup-python@v7'
         - 'melodic-software/ci-workflows@main'

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/lint-repo/action.yml .github/actions/pr-require-checks/lint-shell/action.yml .github/actions/pr-require-checks/check-plugins/action.yml .github/actions/pr-require-checks/check-skills/action.yml scripts/aggregate-hygiene-results.sh
+# test-scope: .github/workflows/pr-require-checks.yml .github/actions/pr-require-checks/lint-repo/action.yml .github/actions/pr-require-checks/lint-shell/action.yml .github/actions/pr-require-checks/check-plugins/action.yml .github/actions/pr-require-checks/check-hook-budget-linux/action.yml .github/actions/pr-require-checks/check-skills/action.yml scripts/aggregate-hygiene-results.sh
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -83,7 +83,7 @@ if [[ -z "$reader" ]]; then
   bad 'the workflow wiring check needs python3 with PyYAML (.github/requirements-ci.txt)'
 else
   wiring=$(
-    "$reader" - "$WORKFLOW" "$ROOT/.github/actions/pr-require-checks/lint-repo/action.yml" "$ROOT/.github/actions/pr-require-checks/lint-shell/action.yml" "$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml" "$ROOT/.github/actions/pr-require-checks/check-skills/action.yml" <<'PY' 2>&1
+    "$reader" - "$WORKFLOW" "$ROOT/.github/actions/pr-require-checks/lint-repo/action.yml" "$ROOT/.github/actions/pr-require-checks/lint-shell/action.yml" "$ROOT/.github/actions/pr-require-checks/check-plugins/action.yml" "$ROOT/.github/actions/pr-require-checks/check-hook-budget-linux/action.yml" "$ROOT/.github/actions/pr-require-checks/check-skills/action.yml" <<'PY' 2>&1
 import os
 import re
 import sys

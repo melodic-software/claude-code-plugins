@@ -18,6 +18,7 @@ export const RENAMED_JOBS = Object.freeze({
   "lint-repo-tree": "Lint Repo Tree",
   "lint-shell": "Lint Shell",
   "check-plugins": "Check Plugins",
+  "check-hook-budget-linux": "Check Hook Budget Linux",
   "check-catalog": "Check Catalog",
   "check-skills": "Check Skills",
   "test-bash": "Test Bash",
