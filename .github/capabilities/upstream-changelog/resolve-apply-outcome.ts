@@ -3,7 +3,13 @@ import { pathToFileURL } from "node:url";
 
 import { appendGithubKeyValues } from "./github-io.ts";
 
-const TRANSIENT_CLASSES = new Set(["rate-limit", "overloaded", "credit-stop", "auth"]);
+const TRANSIENT_CLASSES = new Set([
+  "rate-limit",
+  "overloaded",
+  "credit-stop",
+  "auth",
+  "install-failed",
+]);
 
 export interface ApplyOutcome {
   readonly anyRan: boolean;

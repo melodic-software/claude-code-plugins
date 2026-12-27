@@ -50,7 +50,7 @@ test("resolveApplyOutcome follows fallback -> subscription -> key precedence for
 });
 
 test("resolveApplyOutcome suppresses record-failure for transient classes and when no leg ran", () => {
-  for (const transient of ["rate-limit", "overloaded", "credit-stop", "auth"]) {
+  for (const transient of ["rate-limit", "overloaded", "credit-stop", "auth", "install-failed"]) {
     const out = resolveApplyOutcome({
       KEY_RESULT: "failure",
       KEY_CLASS: transient,
