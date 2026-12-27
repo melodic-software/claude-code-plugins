@@ -1,6 +1,6 @@
 # Glossary
 
-Words that clash between plugins and that no single plugin can settle. See [GLOSSARY-MAP.md](GLOSSARY-MAP.md) for all repository glossaries. Organization automation words, such as lane and stage, are in the [automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md). Songwriting words are in the [songwriting glossary](plugins/songwriting/GLOSSARY.md). Naming rule: split a concept into its core responsibilities and name each piece so the pieces compose. Rename a misleading name before adding a word. If the code disagrees with an entry, the code wins: report it.
+Words that clash between plugins and that no single plugin can settle. See [GLOSSARY-MAP.md](GLOSSARY-MAP.md) for all repository glossaries. Organization automation words, such as lane, stage, and [harness](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md#harness), are in the [automation glossary](https://github.com/melodic-software/standards/blob/main/standards/process/automation-glossary.md). Songwriting words are in the [songwriting glossary](plugins/songwriting/GLOSSARY.md). Naming rule: split a concept into its core responsibilities and name each piece so the pieces compose. Rename a misleading name before adding a word. If the code disagrees with an entry, the code wins: report it.
 
 ## Brief
 
@@ -9,10 +9,6 @@ The agreed statement of what one engineering task must achieve, locked before pl
 ## Frontier
 
 The work items ready to take now: open, unblocked and unassigned, never a container or map that groups other items. In an interview, it is the questions that wait for no open decision. The model level of the same name is defined in [model levels](https://github.com/melodic-software/standards/blob/main/components/model-routing/README.md).
-
-## Harness
-
-The program that runs a model as an agent, such as Claude Code or Codex CLI. Code that runs a test, eval or benchmark is a test harness.
 
 ## Phase Boundary
 

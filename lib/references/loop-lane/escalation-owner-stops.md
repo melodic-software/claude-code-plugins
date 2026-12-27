@@ -1,31 +1,37 @@
 # When work stops for the owner
 
-The owner's rule, 2026-10-27, verbatim, with reason 3 as the owner reworded it on 2026-10-28:
+Once a work item is agent-ready and its intent and vision are codified in the work-item contract,
+lanes proceed autonomously. Work stops for human intervention only when one of the configured
+owner-stop conditions below applies:
 
-<!-- spellchecker:off -->
-> "I (the human) should only ever be in the loop or involved via signals like needs-human / needs-decision labels if there is 1. A change in original intent/vision 2. Something comes up during implementation (things don't always go to plan, new findings while doing the actual work) that alters intent/vision or the primary design 3. A real HIGH/CRITICAL security or cost risk, as defined in section 3. Everything else needs to move through the factory floor, the conveyer belt autonomously once work has been deemed agent ready and intent/vision have been translated, expressed and codified in the work item contract. Any changes from that intent/vision are what require my intervention."
->
-> "Any actual security risks, like tokens/secrets being leaked, things that would compromise my accounts, $$$, etc. particularly if the repository is public."
-<!-- spellchecker:on -->
+1. **Intent or vision change**: original intent or vision changes, or the work item cannot answer an
+   intent question.
+2. **Implementation-time design change**: a finding during implementation alters original intent,
+   vision, or the primary design.
+3. **HIGH or CRITICAL security or billing risk**: a concrete security risk (such as leaked tokens or
+   secrets, or account compromise, especially in a public repository) or any change that can incur
+   direct billing or paid spend.
 
-| Reason | Label | Lane that decides |
+| Reason | Hold signal (configured per consumer) | Lane that decides |
 |---|---|---|
-| Original intent or vision changes, or the item cannot answer an intent question | `needs-owner-decision`, `Flags: intent` | Issue triage (`on-issue-triage.yml`) |
-| A finding during implementation alters intent, vision or the primary design | human-gated role label (`needs-human` by default) | The lane doing the work: `work-loop`, `work-resolve-issue`, or pr-verify once address-feedback's [round cap](../pr-pipeline.md#loop-caps) is spent |
-| A HIGH or CRITICAL security issue, such as leaked tokens or secrets, an account compromise, or real money at risk (the repository is public) | human-gated role label for an existing weakness; `needs-owner-decision`, `Flags: security` for work whose result would carry one | Intake triage for issues; the security review lane for pull requests |
-| Anything that can bill the owner | human-gated role label, `Flags: cost` | Intake triage for issues; for pull requests, the cost hold ci-status runs (`costHold` in [`merge-holds.mjs`](../../../.github/scripts/pr-merge/merge-holds.mjs)), which clears only on an owner cost decision comment that quotes the owner verbatim |
+| Original intent or vision changes, or the item cannot answer an intent question | Configured owner-decision hold (for example, `needs-owner-decision` or the tracker's human-gated role label) | Intake triage |
+| A finding during implementation alters intent, vision, or the primary design | Human-gated role label (`needs-human` by default, resolved via the tracker binding) | The lane doing the work (`work-loop`, issue-resolution lane, or verification once feedback rounds reach the configured [round cap](../pr-pipeline.md#loop-caps)) |
+| A HIGH or CRITICAL security risk (leaked tokens or secrets, account compromise, or exposed financial risk) | Human-gated role label for an existing weakness; owner-decision hold for work whose result would introduce one | Intake triage for issues; the security review lane for pull requests |
+| Anything that can incur direct billing or paid spend | Human-gated role label or configured cost hold | Intake triage for issues; for pull requests, the configured merge-gate cost hold, which clears only on an explicit recorded owner cost decision |
 
-Before a security concern is raised as a question, a plan or a stop, it names the surface that runs
-today, or that the work would ship, and is exposed, and in what mode. With none, it is recorded in one line with the condition
-that would make it matter, and nothing is asked.
+Before raising a security concern as a question, plan, or stop, name the concrete surface that runs
+today (or that the work would ship), how it is exposed, and in what mode. Without a concrete
+exposed surface, record the condition that would make it matter in one line and continue without
+blocking.
 
-A choice of means or a design detail is none of these reasons: the lane doing the work decides it
-on evidence, as the owner's standing direction "Decide from evidence" says. The issue lane's pre-edit pushback reaches the owner only when the run
-names `cause: intent` (or `intent-change`), or a hold code (`security-risk`, `cost-risk`,
-`design-change`, `intent-change`) in its reason or its cause. Any other pushback goes back through
-intake triage once, whose own intent, security and cost rules decide whether it stops
-(`.github/scripts/work-resolve-issue/stop-routes.json`
-`pushback-means`, `retries: 1`); a second one fails. A pushback whose words (its reason, its
-summary or a not-done item) or cause name a security risk marks its intake comment `security`;
-when that intake round is spent, it holds for the owner as `security-risk`. The mark does not
-carry over to later runs: intake triage re-judged it before admitting the issue again.
+A choice of implementation means or a routine design detail is not an owner stop: the lane doing
+the work decides it on evidence, per
+[The owner's standing direction](escalation-owner-direction.md#the-owners-standing-direction).
+Pre-edit pushback from an implementation lane stops for the owner only when it declares an
+owner-stop cause (`intent-change`, `design-change`, `security-risk`, or `cost-risk`). Any other
+pushback routes back through intake triage up to the repository's configured retry limit, where
+intake's intent, security, and cost rules decide whether to stop or re-admit the item; exceeding
+that retry limit fails the run. A pushback whose reason, summary, or cause names a security risk
+flags the intake round for security review and holds as `security-risk` if that retry budget is
+exhausted; once intake triage re-admits the issue, that temporary flag does not carry over to later
+runs.

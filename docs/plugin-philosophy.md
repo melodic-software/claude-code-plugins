@@ -1399,8 +1399,7 @@ when a role may route to it and the effort it then runs at.
   [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases). For
   where the `sonnet` row's model fits against `opus`, see the
   [models overview: compare models](https://platform.claude.com/docs/en/about-claude/models/overview#latest-models-comparison)
-  and [model config: available models](https://code.claude.com/docs/en/model-config#available-models)
-  (correlate with <https://claude.dev/blog/building-with-claude-sonnet-5-5>).
+  and [model config: available models](https://code.claude.com/docs/en/model-config#available-models).
 - **Recheck trigger:** any new model on Claude Code's model page.
 
 Row 1 is relative to the checked work by construction: a verdict on work done at the top tier runs
@@ -1511,16 +1510,17 @@ same depth on two models):
   than depth, subagent sweeps included, and never for a lane that changes code, verifies a
   change, or does work likely to hit edge cases (the [effort floor](#effort-floor)). Never on the
   `haiku` alias: the [routing rubric](../plugins/multi-agent/reference/routing-rubric.md) owns
-  whether a lane may route there and at what level. The two ladders also do not compose on that alias. Haiku 5.5 takes an effort
-  level on the Anthropic API, while `haiku` still resolves to Haiku 4.5, which takes none, on
-  Amazon Bedrock, Google Cloud's Agent Platform (Vertex AI), Microsoft Foundry and Claude Platform
-  on AWS, so one pin does not mean one level across our operators (Pointer: when a lane weighs a
-  pin on the `haiku` alias, fetch
+  whether a lane may route there and at what level. The two ladders also do not compose uniformly on
+  that alias: across providers (Anthropic API, Amazon Bedrock, Google Cloud Vertex AI, Microsoft
+  Foundry, and Claude Platform on AWS), the `haiku` alias can resolve to model revisions with
+  different effort-level support, so a single effort pin does not guarantee the same depth across
+  all operators (Pointer: when a lane weighs a pin on the `haiku` alias, fetch
   [model config: model aliases](https://code.claude.com/docs/en/model-config#model-aliases) and
-  [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level) live;
-  for what a lower level trades away, see
+  [model config: adjust effort level](https://code.claude.com/docs/en/model-config#adjust-effort-level)
+  live; for what a lower level trades away, see
   [effort: how effort works](https://platform.claude.com/docs/en/build-with-claude/effort#how-effort-works).
-  As of: 2026-11-09. Recheck trigger: Haiku 4.5 retires, or a provider maps `haiku` to Haiku 5.5).
+  Recheck trigger: any provider changes which model revision the `haiku` alias resolves to, or
+  changes effort-level support on `haiku`).
 - **Every other named agent pins the level its work's task row gives it**, never below `medium`
   for code-changing or verifying work (the [effort floor](#effort-floor); the per-pin rows under
   pinned agents name each row). Only a skill with no consequential output omits the pin and
