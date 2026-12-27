@@ -86,33 +86,43 @@ describe("pure helpers", () => {
     );
   });
 
-  it("detects config-cascade capability only when both cascade and readOperatorOptions appear", () => {
+  it("detects config-cascade capability only when all manifest userConfig keys are forwarded", () => {
     assert.equal(
       hasConfigCascadeCapability(['import { resolve } from "./config-cascade.mjs";']),
       false,
     );
     assert.equal(
       hasConfigCascadeCapability([
-        'import { resolve } from "./config-cascade.mjs";\nreadOperatorOptions(install, files, keys);',
+        'import { resolve } from "./config-cascade.mjs";\nreadOperatorOptions(install, files, ["branding"]);',
+      ]),
+      false,
+    );
+    assert.equal(
+      hasConfigCascadeCapability([
+        'import { resolve } from "./config-cascade.mjs";\nconst keys = Object.keys(manifest.userConfig);\nreadOperatorOptions(install, files, keys);',
       ]),
       true,
     );
   });
 
-  it("identifies unused keys cleanly across env, template, bare, uppercase, and dynamic schema leaves", () => {
+  it("enforces identifier boundaries on CLAUDE_PLUGIN_OPTION_* and explicit tokens in markdown", () => {
     const unused = findUnusedDeclaredConfigKeys(
-      ["env_key", "tpl_key", "bare_key", "upper_key", "cascade_key", "ghost_key"],
+      ["env_key", "enabled", "tpl_key", "bare_key", "upper_key", "cascade_key", "medium"],
       {
-        activeTexts: [
+        codeTexts: [
           'echo "$CLAUDE_PLUGIN_OPTION_ENV_KEY"',
-          `Use \${user_config.tpl_key}`,
+          'echo "$CLAUDE_PLUGIN_OPTION_ENABLED_EXTRA"',
           "const value = userConfig.bare_key;",
           '{"run_if_unset_or_true": "UPPER_KEY"}',
+        ],
+        markdownTexts: [
+          `Use \${user_config.tpl_key}`,
+          "Set severity to medium when reviewing findings.",
         ],
         dynamicSchemaLeafKeys: new Set(["cascade_key"]),
       },
     );
-    assert.deepEqual(unused, ["ghost_key"]);
+    assert.deepEqual(unused, ["enabled", "medium"]);
   });
 });
 
@@ -147,7 +157,7 @@ describe("checkOptionUsage", () => {
           "export const flag = process.env.CLAUDE_PLUGIN_OPTION_BUNDLED_OPT;\n",
         "scripts/plugin-bundles.txt": "lib/shared-runner.mjs plugins/alpha/lib/shared-runner.mjs\n",
         "plugins/beta/scripts/config.mjs":
-          'import { resolve } from "../lib/config-cascade.mjs";\nreadOperatorOptions(a, b, keys);\nresolve({});\n',
+          'import { resolve } from "../lib/config-cascade.mjs";\nconst keys = Object.keys(readJson(".claude-plugin/plugin.json").userConfig);\nreadOperatorOptions(a, b, keys);\nresolve({});\n',
         "plugins/beta/schemas/beta.schema.json": JSON.stringify({
           type: "object",
           properties: {
@@ -172,13 +182,18 @@ describe("checkOptionUsage", () => {
     }
   });
 
-  it("fails with A2 diagnostic when key appears only in README.md, CHANGELOG.md, tests, or evals", () => {
+  it("rejects keys mentioned only in docs, tests/fixtures dirs, markdown prose, prefix collisions, or fixed-subset cascade", () => {
     const fx = makeUsageFixture({
       manifests: {
         demo: {
           name: "demo",
           userConfig: {
             orphan_key: { type: "boolean", default: false },
+            helper_only: { type: "string", default: "x" },
+            fixture_only: { type: "string", default: "y" },
+            enabled: { type: "boolean", default: true },
+            medium: { type: "string", default: "html" },
+            unread_schema_key: { type: "string", default: "z" },
           },
         },
       },
@@ -187,15 +202,36 @@ describe("checkOptionUsage", () => {
         "plugins/demo/CHANGELOG.md": "- Added orphan_key.\n",
         "plugins/demo/hooks/check.test.sh": "CLAUDE_PLUGIN_OPTION_ORPHAN_KEY=true\n",
         "plugins/demo/skills/run/evals/evals.json": `{"prompt":"\${user_config.orphan_key}"}\n`,
-        "plugins/demo/schemas/demo.schema.json":
-          '{"type":"object","properties":{"orphan_key":{"type":"boolean"}}}\n',
+        "plugins/demo/tests/support/helper.mjs":
+          "export const x = process.env.CLAUDE_PLUGIN_OPTION_HELPER_ONLY;\n",
+        "plugins/demo/tests/fixtures/settings.json": '{"fixture_only": "val"}\n',
+        "plugins/demo/hooks/prefix.sh": 'echo "$CLAUDE_PLUGIN_OPTION_ENABLED_EXTRA"\n',
+        "plugins/demo/skills/audit/SKILL.md": "Report medium severity findings cleanly.\n",
+        "plugins/demo/scripts/subset.mjs":
+          'import { resolve } from "../lib/config-cascade.mjs";\nreadOperatorOptions(a, b, ["other"]);\nresolve({});\n',
+        "plugins/demo/schemas/demo.schema.json": JSON.stringify({
+          type: "object",
+          properties: { unread_schema_key: { type: "string" } },
+        }),
       },
     });
     try {
       const result = checkOptionUsage(fx.ctx);
-      assert.equal(result.failures.length, 1);
-      assert.match(result.failures[0], /userConfig "orphan_key" is not read by any file/u);
-      assert.match(result.failures[0], /Fix: read CLAUDE_PLUGIN_OPTION_ORPHAN_KEY/u);
+      for (const key of [
+        "orphan_key",
+        "helper_only",
+        "fixture_only",
+        "enabled",
+        "medium",
+        "unread_schema_key",
+      ]) {
+        assert.ok(
+          result.failures.some((f) => f.includes(`userConfig "${key}" is not read by any file`)),
+          `expected failure for ${key}`,
+        );
+      }
+      assert.equal(result.failures.length, 6);
+      assert.match(result.failures[0], /Fix: read CLAUDE_PLUGIN_OPTION_/u);
       assert.match(result.failures[0], /Not a fix: /u);
     } finally {
       fx.cleanup();

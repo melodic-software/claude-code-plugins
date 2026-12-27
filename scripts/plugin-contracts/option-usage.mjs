@@ -10,13 +10,24 @@ export const USAGE_BASELINE = "scripts/plugin-option-usage-baseline.txt";
 const TEXT_FILE_RE =
   /\.(?:md|sh|bash|py|mjs|cjs|js|ts|tsx|mts|cts|json|jsonc|yaml|yml|ps1|jq|txt|toml)$/iu;
 const TEST_FILE_RE = /(?:\.test\.[^/]+|_test\.[^/]+|(?:^|\/)test_[^/]+\.py)$/u;
+const NON_RUNTIME_SEGMENTS = new Set([
+  "evals",
+  "tests",
+  "test",
+  "__tests__",
+  "fixtures",
+  "testdata",
+]);
+const MANIFEST_USERCONFIG_KEYS_RE = /Object\.keys\([^\n;]*\.userConfig\b/u;
 
 function isNonRuntimeRelativePath(parts) {
   const rel = parts.join("/");
   if (rel === ".claude-plugin/plugin.json" || rel === "README.md" || rel === "CHANGELOG.md") {
     return true;
   }
-  if (parts[0] === "schemas" || parts.includes("evals")) return true;
+  if (parts[0] === "schemas" || parts.some((segment) => NON_RUNTIME_SEGMENTS.has(segment))) {
+    return true;
+  }
   return TEST_FILE_RE.test(rel);
 }
 
@@ -56,34 +67,45 @@ export function flattenSchemaLeafKeys(schema) {
   return leaves;
 }
 
-export function hasConfigCascadeCapability(activeTexts) {
+export function hasConfigCascadeCapability(ownCodeTexts) {
   let hasCascade = false;
   let hasOperatorOptions = false;
-  for (const text of activeTexts) {
+  let hasAllManifestKeys = false;
+  for (const text of ownCodeTexts) {
     if (text.includes("config-cascade.mjs")) hasCascade = true;
     if (text.includes("readOperatorOptions")) hasOperatorOptions = true;
-    if (hasCascade && hasOperatorOptions) return true;
+    if (MANIFEST_USERCONFIG_KEYS_RE.test(text)) hasAllManifestKeys = true;
+    if (hasCascade && hasOperatorOptions && hasAllManifestKeys) return true;
   }
   return false;
 }
 
-function isDeclaredKeyConsumed(key, combinedText, dynamicSchemaLeafKeys) {
+function matchesEnvVar(text, upper) {
+  return new RegExp(
+    `(?<![A-Za-z0-9_])CLAUDE_PLUGIN_OPTION_${escapeRegExp(upper)}(?![A-Za-z0-9_])`,
+    "u",
+  ).test(text);
+}
+
+function isDeclaredKeyConsumed(key, combinedCode, combinedMarkdown, dynamicSchemaLeafKeys) {
   if (dynamicSchemaLeafKeys.has(key)) return true;
   const upper = key.toUpperCase();
-  if (combinedText.includes(`CLAUDE_PLUGIN_OPTION_${upper}`)) return true;
-  if (combinedText.includes(`\${user_config.${key}}`)) return true;
-  if (new RegExp(`\\b${escapeRegExp(key)}\\b`, "u").test(combinedText)) return true;
-  return new RegExp(`\\b${escapeRegExp(upper)}\\b`, "u").test(combinedText);
+  const tpl = `\${user_config.${key}}`;
+  if (combinedCode.includes(tpl) || combinedMarkdown.includes(tpl)) return true;
+  if (matchesEnvVar(combinedCode, upper) || matchesEnvVar(combinedMarkdown, upper)) return true;
+  if (new RegExp(`\\b${escapeRegExp(key)}\\b`, "u").test(combinedCode)) return true;
+  return new RegExp(`\\b${escapeRegExp(upper)}\\b`, "u").test(combinedCode);
 }
 
 export function findUnusedDeclaredConfigKeys(
   declaredKeys,
-  { activeTexts, dynamicSchemaLeafKeys = new Set() },
+  { codeTexts = [], markdownTexts = [], dynamicSchemaLeafKeys = new Set() },
 ) {
-  const combinedText = activeTexts.join("\n");
+  const combinedCode = codeTexts.join("\n");
+  const combinedMarkdown = markdownTexts.join("\n");
   const unused = [];
   for (const key of declaredKeys) {
-    if (!isDeclaredKeyConsumed(key, combinedText, dynamicSchemaLeafKeys)) {
+    if (!isDeclaredKeyConsumed(key, combinedCode, combinedMarkdown, dynamicSchemaLeafKeys)) {
       unused.push(key);
     }
   }
@@ -119,11 +141,18 @@ function collectDynamicSchemaLeaves(ctx, schemaPaths) {
   return leaves;
 }
 
-export function collectPluginActiveSurface(ctx, plugin, bundledCanonicals = new Set()) {
-  const activeTexts = [];
+function appendSurfaceFile(rel, content, buckets) {
+  if (rel.endsWith(".md")) {
+    buckets.markdownTexts.push(content);
+    return;
+  }
+  buckets.codeTexts.push(content);
+  if (buckets.ownCodeTexts) buckets.ownCodeTexts.push(content);
+}
+
+function collectPluginOwnedSurface(ctx, plugin, buckets) {
   const schemaPaths = [];
   const pluginDir = join(ctx.pluginRoot, plugin);
-
   for (const filePath of ctx.filesIn(pluginDir)) {
     const relParts = ctx.pluginPathParts(filePath).slice(1);
     const rel = relParts.join("/");
@@ -132,20 +161,36 @@ export function collectPluginActiveSurface(ctx, plugin, bundledCanonicals = new 
       continue;
     }
     if (isNonRuntimeRelativePath(relParts) || !TEXT_FILE_RE.test(rel)) continue;
-    activeTexts.push(ctx.read(filePath));
+    appendSurfaceFile(rel, ctx.read(filePath), buckets);
   }
+  return schemaPaths;
+}
 
+function collectBundledSurface(ctx, bundledCanonicals, buckets) {
   for (const canonical of bundledCanonicals) {
     if (!TEXT_FILE_RE.test(canonical)) continue;
     const fullPath = join(ctx.root, ...canonical.split("/"));
-    if (existsSync(fullPath)) activeTexts.push(ctx.read(fullPath));
+    if (!existsSync(fullPath)) continue;
+    appendSurfaceFile(canonical, ctx.read(fullPath), buckets);
   }
+}
 
-  const dynamicSchemaLeafKeys = hasConfigCascadeCapability(activeTexts)
+export function collectPluginActiveSurface(ctx, plugin, bundledCanonicals = new Set()) {
+  const ownCodeTexts = [];
+  const codeTexts = [];
+  const markdownTexts = [];
+  const schemaPaths = collectPluginOwnedSurface(ctx, plugin, {
+    ownCodeTexts,
+    codeTexts,
+    markdownTexts,
+  });
+  collectBundledSurface(ctx, bundledCanonicals, { codeTexts, markdownTexts });
+
+  const dynamicSchemaLeafKeys = hasConfigCascadeCapability(ownCodeTexts)
     ? collectDynamicSchemaLeaves(ctx, schemaPaths)
     : new Set();
 
-  return { activeTexts, dynamicSchemaLeafKeys };
+  return { codeTexts, markdownTexts, dynamicSchemaLeafKeys };
 }
 
 function loadUsageBaseline(ctx, failures) {
