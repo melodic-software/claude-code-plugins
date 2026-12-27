@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 set -uo pipefail
 
+leaf_names_script="${LEAF_NAMES_SCRIPT:-scripts/check-skill-leaf-names.sh}"
+portability_script="${PORTABILITY_SCRIPT:-scripts/check-skill-portability.sh}"
 hygiene_script="${SKILLS_HYGIENE_SCRIPT:-scripts/run-check-skills-hygiene.sh}"
-run_skill_checker="${RUN_SKILL_CHECKER:-true}"
 github_output="${GITHUB_OUTPUT:-}"
 
 if [[ -f scripts/ensure-assembled-plugins.sh ]] &&
@@ -39,16 +40,13 @@ launch_hygiene() {
   launch "$name" 0 bash scripts/run-hygiene-gate.sh "$gate" "$tmp_script"
 }
 
-launch_hygiene "skill_leaf_names" "skill-leaf-names" "scripts/check-skill-leaf-names.sh --check"
+launch_hygiene "skill_leaf_names" "skill-leaf-names" "$leaf_names_script --check"
 launch "eval_quality_test" 1 bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-evals-quality.test.sh)"'
 launch_hygiene "skills_hygiene" "skills-hygiene" "bash $hygiene_script"
-if [[ "$run_skill_checker" == "true" ]]; then
-  launch "skill_verb_contract" 1 bash .github/scripts/pr-require-checks/run-skill-verb-contract.sh
-fi
 launch "listing_budget_test" 1 bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/check-listing-budget.test.sh)"'
 launch "invocation_probe_test" 1 bash -c 'bash "$(bash scripts/ensure-assembled-plugins.sh --resolve plugins/skill-quality/scripts/measure-invocation.test.sh)"'
 launch "validate_invocation_probes" 1 bash .github/scripts/pr-require-checks/validate-invocation-probes.sh
-launch_hygiene "portability" "portability-lint" 'bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice "changed skill files against" scripts/check-skill-portability.sh'
+launch_hygiene "portability" "portability-lint" "bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh --notice \"changed skill files against\" $portability_script"
 launch "aggregate_self_test" 1 scripts/aggregate-hygiene-results.sh --self-test
 
 declare -A outcomes=()

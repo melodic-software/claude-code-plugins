@@ -42,6 +42,7 @@ run_hook_budget_windows${TAB}\${{ steps.${DETECT_STEP_ID}.outputs.docs_only != '
 DATA_TABLE="\
 lane_base${TAB}\${{ steps.base.outputs.ref }}
 standards_sha${TAB}\${{ steps.standards.outputs.sha }}
+shell_partitions${TAB}\${{ steps.shell_shards.outputs.partitions }}
 bash_partitions${TAB}\${{ steps.plan.outputs.bash_partitions }}
 bash_plan${TAB}\${{ steps.plan.outputs.bash_plan }}
 bash_needs${TAB}\${{ steps.plan.outputs.bash_needs }}
@@ -56,6 +57,7 @@ selection_partitions${TAB}\${{ steps.shards.outputs.list }}
 selection_needs${TAB}\${{ steps.shards.outputs.needs }}
 playwright_cache_key${TAB}\${{ steps.playwright_key.outputs.key }}"
 MATRIX_READS="\
+partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.shell_partitions || '[\"1/1\"]') }}
 partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.bash_partitions || '[\"none\"]') }}
 partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.python_partitions || '[\"none\"]') }}
 partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.node_partitions || '[\"none\"]') }}
@@ -63,7 +65,9 @@ partition: \${{ fromJSON(needs.${RESOLVER_JOB}.outputs.selection_partitions || '
 AGGREGATE_JOB="ci-status"
 LANE_OPT_OUT="lane-coverage-ok:"
 JOB_GATE_DRAFT="\${{ github.event.pull_request.draft != true }}"
+JOB_GATE_DRAFT_GUARDED="\${{ !cancelled() && needs.${RESOLVER_JOB}.result == 'success' && github.event.pull_request.draft != true }}"
 job_gate_skip() { printf '%s' "\${{ github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
+job_gate_skip_guarded() { printf '%s' "\${{ !cancelled() && needs.${RESOLVER_JOB}.result == 'success' && github.event.pull_request.draft != true && needs.${RESOLVER_JOB}.outputs.run_$1 == 'true' }}"; }
 SKIP_CHECK_STEP_ID="lanes"
 SKIP_CHECKED_RESULTS="\${{ steps.${SKIP_CHECK_STEP_ID}.outputs.results }}"
 REFERENCE_PREFIX="needs.${RESOLVER_JOB}.outputs."
@@ -451,8 +455,9 @@ while IFS= read -r refjob; do
   is_required "$refjob" || continue
   while IFS="$TAB" read -r cjob ctext; do
     [[ "$cjob" == "$refjob" ]] || continue
-    [[ "$ctext" == "$JOB_GATE_DRAFT" ]] && continue
-    if lane="$(lane_to_row "$refjob")" && table_has "run_$lane" && [[ "$ctext" == "$(job_gate_skip "$lane")" ]]; then
+    [[ "$ctext" == "$JOB_GATE_DRAFT" || "$ctext" == "$JOB_GATE_DRAFT_GUARDED" ]] && continue
+    if lane="$(lane_to_row "$refjob")" && table_has "run_$lane" &&
+      [[ "$ctext" == "$(job_gate_skip "$lane")" || "$ctext" == "$(job_gate_skip_guarded "$lane")" ]]; then
       skip_lanes+="$refjob"$'\n'
       continue
     fi
@@ -491,7 +496,7 @@ while IFS="$TAB" read -r sjob svalue; do
   report "A SKIPPED LANE NEVER PASSES: job '$AGGREGATE_JOB' sets treat-skipped-as: $svalue. Use 'fail' or exactly $SKIP_AS_DRAFT."
 done <<<"$REC_SKIPAS"
 if [[ "$skipas_seen" -eq 0 ]] &&
-  awk -F '\t' -v j="$JOB_GATE_DRAFT" '$2 == j { f = 1 } END { exit !f }' <<<"$REC_JOBIF"; then
+  awk -F '\t' -v j="$JOB_GATE_DRAFT" -v g="$JOB_GATE_DRAFT_GUARDED" '$2 == j || $2 == g { f = 1 } END { exit !f }' <<<"$REC_JOBIF"; then
   report "A SKIPPED LANE NEVER PASSES: a lane carries the draft gate but job '$AGGREGATE_JOB' sets no treat-skipped-as, whose default passes a skip. Set it to 'fail' or exactly $SKIP_AS_DRAFT."
 fi
 

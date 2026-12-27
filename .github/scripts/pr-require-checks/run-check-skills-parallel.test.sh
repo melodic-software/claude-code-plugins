@@ -35,8 +35,7 @@ make_stub "scripts/aggregate-hygiene-results.sh" 'echo agg-ok; exit "${AGG_RC:-0
 make_stub "plugins/skill-quality/scripts/check-evals-quality.test.sh" 'echo evals-ok'
 make_stub "plugins/skill-quality/scripts/check-listing-budget.test.sh" 'echo budget-ok'
 make_stub "plugins/skill-quality/scripts/measure-invocation.test.sh" 'echo probe-test-ok'
-make_stub ".github/scripts/pr-require-checks/run-skill-verb-contract.sh" 'echo verb-ok; exit "${VERB_RC:-0}"'
-make_stub ".github/scripts/pr-require-checks/validate-invocation-probes.sh" 'echo probes-ok'
+make_stub ".github/scripts/pr-require-checks/validate-invocation-probes.sh" 'echo probes-ok; exit "${PROBES_RC:-0}"'
 make_stub ".github/scripts/pr-require-checks/run-pr-diff-gate.sh" 'echo port-ok; exit "${PORT_RC:-0}"'
 
 : >"$TMP/out"
@@ -63,7 +62,7 @@ else
 fi
 
 : >"$TMP/out"
-(cd "$repo" && VERB_RC=1 RUNNER_TEMP="$TMP/r3" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" >/dev/null 2>&1)
+(cd "$repo" && PROBES_RC=1 RUNNER_TEMP="$TMP/r3" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT" >/dev/null 2>&1)
 rc=$?
 if [[ "$rc" -eq 1 ]]; then
   ok "hard check failure exits non-zero"

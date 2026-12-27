@@ -34,7 +34,7 @@ outputs:
     value: ${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
   shell_partitions:
     description: Forwarded output `shell_partitions`.
-    value: ${{ steps.shell_shards.outputs.partitions || '["1/1"]' }}
+    value: ${{ steps.shell_shards.outputs.partitions }}
   run_check_tests:
     description: Forwarded output `run_check_tests`.
     value: ${{ steps.base.outputs.ref == '' }}

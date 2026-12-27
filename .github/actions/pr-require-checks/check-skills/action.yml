@@ -59,10 +59,17 @@ runs:
     if: inputs.run-tests == 'true'
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
-      RUN_SKILL_CHECKER: ${{ inputs.run-skill-checker }}
+      LEAF_NAMES_SCRIPT: scripts/check-skill-leaf-names.sh
+      PORTABILITY_SCRIPT: scripts/check-skill-portability.sh
       SKILLS_HYGIENE_SCRIPT: scripts/run-check-skills-hygiene.sh
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-check-skills-parallel.sh
+  - name: Gate every skill on description/verb-contract polarity (check 25)
+    if: inputs.run-skill-checker == 'true'
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/run-skill-verb-contract.sh
   - name: Validate every eval set against the bundled schema
     id: evals_schema
     if: inputs.run-tests == 'true'

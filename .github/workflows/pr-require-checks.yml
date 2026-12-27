@@ -75,7 +75,7 @@ jobs:
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
   lint-shell:
-    name: Lint Shell (${{ matrix.shard }})
+    name: Lint Shell (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ !cancelled() && needs.select-tests.result == 'success' && github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
     runs-on: ubuntu-24.04-arm
@@ -84,7 +84,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ${{ fromJSON(needs.select-tests.outputs.shell_partitions || '["1/1"]') }}
+        partition: ${{ fromJSON(needs.select-tests.outputs.shell_partitions || '["1/1"]') }}
     env:
       STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
@@ -95,7 +95,7 @@ jobs:
         with:
           lane-base: ${{ needs.select-tests.outputs.lane_base }}
           standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
-          shard: ${{ matrix.shard }}
+          shard: ${{ matrix.partition }}
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1

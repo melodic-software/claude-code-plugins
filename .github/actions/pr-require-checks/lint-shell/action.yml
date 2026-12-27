@@ -74,7 +74,6 @@ runs:
     run: bash .github/scripts/pr-require-checks/select-changed-shell.sh
   - name: Lint shell scripts
     id: shellcheck
-    if: steps.changed_shell.outputs.empty != 'true'
     continue-on-error: true
     uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
     with:
@@ -98,7 +97,7 @@ runs:
       CHECK_RESULTS: |
         shell-hygiene=${{ !(inputs.shard == '1/1' || startsWith(inputs.shard, '1/')) && 'success' || steps.shell_hygiene.outcome }}
         shell-portability-lint=${{ !(inputs.shard == '1/1' || startsWith(inputs.shard, '1/')) && 'success' || steps.shell_portability.outcome }}
-        shellcheck=${{ steps.changed_shell.outputs.empty == 'true' && 'success' || steps.shellcheck.outcome }}
+        shellcheck=${{ steps.shellcheck.outcome }}
         lint-full=${{ !(inputs.shard == '1/1' || startsWith(inputs.shard, '1/')) && 'success' || steps.lint_full.outcome }}
     shell: bash
     run: scripts/aggregate-hygiene-results.sh
