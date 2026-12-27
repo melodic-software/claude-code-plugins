@@ -3,6 +3,16 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.0] - 2026-12-27
+
+### Added
+
+- Inherit organization `work-items.org.yaml` tracker defaults (`schema_version`, `provider`, `lease_ttl_hours`) from `standards_repository` in `work-item-tracker/lib/binding.sh`, with selective local deep-merge override precedence.
+
+### Changed
+
+- Resolve user-scope Claude configuration paths via `CLAUDE_CONFIG_DIR` (falling back to `$HOME/.claude`) across runtime scripts instead of hardcoding `$HOME/.claude`.
+
 ## [23.0.7] - 2026-12-27
 
 ### Changed

@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.5] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `lib/standards-checkout.sh`, `scripts/comment-settings.sh`.
+
 ## [3.1.4] - 2026-12-27
 
 ### Changed
