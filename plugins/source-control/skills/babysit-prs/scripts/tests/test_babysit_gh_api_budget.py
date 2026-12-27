@@ -315,9 +315,9 @@ _VECTORS_PATH = (
     _CLI_VECTORS if _CLI_VECTORS.is_file() else _BUDGET_DIR / "rate-guard.vectors.json"
 )
 VECTORS = json.loads(_VECTORS_PATH.read_text(encoding="utf-8"))
-_CLASSIFY_PATH = _BUDGET_DIR / "rate-limit-classify.mjs"
+_LIMITS_PATH = _BUDGET_DIR / "rate-limits.mjs"
 RATE_GUARD = (
-    _CLASSIFY_PATH if _CLASSIFY_PATH.is_file() else _BUDGET_DIR / "rate-guard.mjs"
+    _LIMITS_PATH if _LIMITS_PATH.is_file() else _BUDGET_DIR / "rate-guard.mjs"
 ).read_text(encoding="utf-8")
 
 
