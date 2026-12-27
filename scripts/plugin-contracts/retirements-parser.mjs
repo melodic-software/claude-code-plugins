@@ -1,6 +1,5 @@
 import { escapeRegExp } from "./context.mjs";
 
-export const RETIREMENTS_FILE = "retirements.yaml";
 export const RETIREMENTS_HELPER = "check-retirements.sh";
 
 export const RETIREMENT_KEYS = Object.freeze([
