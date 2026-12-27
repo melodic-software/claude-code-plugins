@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Fetch', detail: 'one docs-fetcher per source page reads it fresh and raw; checkers judge from those slices' },
     { title: 'Find', detail: 'per area (repo mode) a file reader then a web checker; per default owner (defaults mode) a web checker' },
-    { title: 'Verify', detail: 'independent skeptics per batch try to refute each finding; a finding stands on a majority; verification light or off skips them and reports every finding unverified' },
+    { title: 'Verify', detail: 'independent skeptic(s) per batch try to refute each finding (default 1 under standard; 3 under strict or args.skeptics); a finding stands on a majority; verification light or off skips them and reports every finding unverified' },
   ],
 }
 
@@ -25,7 +25,11 @@ const AREA_CAP = 60
 const FILE_CAP = 15
 const VERIFY_CAP = 60
 const BATCH = 6
-const SKEPTICS = 3
+const SKEPTICS = Number.isInteger(input.skeptics)
+  ? Math.min(5, Math.max(1, input.skeptics))
+  : input.verification === 'strict'
+    ? 3
+    : 1
 const MAJORITY = Math.floor(SKEPTICS / 2) + 1
 const MAX_CONCURRENT = Number.isInteger(input.maxConcurrent)
   ? Math.min(16, Math.max(1, input.maxConcurrent))

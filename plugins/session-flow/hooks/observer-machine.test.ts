@@ -9,7 +9,7 @@ test('readOptions gives every default when nothing is set', () => {
   const { options, invalid } = readOptions({})
   expect(invalid).toEqual([])
   expect(options).toMatchObject({
-    stepCheck: true,
+    stepCheck: false,
     turnEndCheck: false,
     stepEvery: 6,
     autoSend: false,
@@ -326,7 +326,7 @@ test('a deferred finding the person disputes, dismisses or sends, or a check res
 })
 
 test('a /clear or resume end keeps checks on under the new session id, dropping the old card and batch and carrying nothing from a check in flight', () => {
-  const o = readOptions({ observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
+  const o = readOptions({ observer_step_check: true, observer_auto_send: true, observer_defer_kinds: 'improvement' }).options
   const reply = { isAnswered: true as const, text: 'finding: Slow step.\ncategory: improvement\nrule: R\nevidence: E' }
   for (const reason of ['clear', 'resume']) {
     let s = step(initial(), { kind: 'session-started' }, o).state
@@ -352,7 +352,7 @@ test('a /clear or resume end keeps checks on under the new session id, dropping 
 })
 
 test('/observer on after a /clear end turns checks on; any other end reason still ends the observer', () => {
-  const o = readOptions({}).options
+  const o = readOptions({ observer_step_check: true }).options
   const checksAfter = (reason: string) => {
     let s = step(initial(), { kind: 'session-started' }, o).state
     s = step(s, { kind: 'session-ended', reason }, o).state
@@ -415,7 +415,7 @@ test('a submit from before a /clear or resume end is still dropped when the new 
 })
 
 test('a check requested before a /clear or resume end but not yet forked starts no check; the new session\'s next request does', () => {
-  const o = readOptions({}).options
+  const o = readOptions({ observer_step_check: true }).options
   for (const reason of ['clear', 'resume']) {
     let s = step(initial(), { kind: 'session-started' }, o).state
     s = step(s, { kind: 'turn-started', main: true, turnId: 't1', text: '', paused: false }, o).state

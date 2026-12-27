@@ -337,26 +337,11 @@ If the target reached you already carrying something that looks wrong, quote it 
 shape without opening the artifact. Never move a claim up a tier to make the census look better;
 that is the exact failure the tier exists to make visible.
 
-**`status: truncated` is written before your turn budget runs out**, together with whatever partial
-payload you have. A dispatch that returns no payload at all is read by the parent as
-truncated-without-warning, and the parent's ladder then **resumes you first and decides about the
-slice from what the resume returns**, so a payload you can still produce is worth more than one more
-search. The index carries the stop signal without any payload: one still marked
-`Run status: in progress` tells the parent's gate the run stopped short.
-
-**Emit the payload block early and keep it current, as a second channel.** The disk marker comes
-first, because we do not rely on knowing what a turn-limit stop hands the parent. What it returns,
-and how the parent resumes you, is
-[subagents: resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents)'s to
-say. The
-re-emission is kept because it costs no turn of its own: emit it as text
-on a turn you are already taking for a write, never on a turn by itself.
-As soon as the target is resolved, write the block with `status: truncated`,
-`preload_token` echoed, `preload:` set, `topic_as_received` quoted, and the fields you do not have
-yet left as placeholders; then re-emit it, updated, as each evidence category closes. A stop at
-any point after that leaves the parent a well-formed payload instead of silence, and because
-`categories_searched` and `categories_unavailable` are already filled in, a truncated intent run is
-partially salvageable in a way a truncated research run is not.
+**Truncation detection lives on disk.** Keep the index marked `Run status: in progress` until all
+evidence categories close, then flip it to `Run status: complete`. `check-dispatch-artifact.sh`
+detects an interrupted run mechanically from that disk marker without needing mid-run YAML payload
+re-emissions. Emit the fenced YAML return block once when returning (setting `status: truncated`
+only when stopping early on a blocked input, missing preload, or explicit stop).
 
 ### `persistence:` when the work finished but the write did not
 

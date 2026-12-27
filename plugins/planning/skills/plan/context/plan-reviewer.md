@@ -7,11 +7,11 @@ Fresh-context plan stress-test for `/planning:plan` Step 3. The producing planne
 Fill the template's tagged slots with:
 
 - The plan draft (or the in-progress `PLAN.md`)
-- Design artifacts from the topic's `design/` directory, or `design-resolution.md`
+- Design artifacts from the topic's `design/` directory, `design-resolution.md` or the Tier C line in `PLAN.md`
 - The Brief / conversation goal
 - The consuming project's review conventions (its review checklist or rules files), when it declares them
 
-The sub-agent prompt also carries, after the template text, the divergence-escalation clause `/implementation:implement-dispatch` owns (its worker-brief item 2).
+Append the divergence-escalation clause from `/implementation:implement-dispatch` brief item 1.1 (Explicit scope fence & divergence-escalation clause) after the template.
 
 ## Sub-agent prompt template
 
@@ -23,7 +23,7 @@ The sub-agent prompt also carries, after the template text, the divergence-escal
 {{the Brief, or the conversation goal}}
 </brief>
 <design>
-{{the design artifacts or design-resolution.md, or "none"}}
+{{the design artifacts, design-resolution.md, Tier C line or "none"}}
 </design>
 <plan>
 {{the plan draft or in-progress PLAN.md}}
@@ -62,7 +62,7 @@ the finding; a tool behavior you did not probe is an assumption, and the finding
 - Bug-fix plans — does the test strategy name the regression test (level + rough assertion), or document an explicit carve-out?
 - Names reveal responsibility — vague role-suffixes (Manager, Helper, Util, Processor) on planned types/files?
 - Does the planned file list or design place one fact or rule in several files, or build what existing code already does?
-- Principle and reversibility threads: the Design section or design artifacts record them resolved, directional or tagged-deferred (a prototype names them deferred); a missing one is a finding, except under an early-exit `design-resolution.md`, which carries neither
+- Principle and reversibility threads: the Design section or design artifacts record them resolved, directional or tagged-deferred (a prototype names them deferred); a missing one is a finding, except when `design-resolution.md` records an early exit or `PLAN.md` records `Design: none (Tier C: <reason>)`
 - Variation verdicts: every external system the plan touches has a verdict in the Design section of abstract now or contain now, and a `leave inline` verdict on an external system is a finding (leave inline is for internal one-offs only); no provider name reaches domain code, storage, or a public contract under a contain verdict; no planned abstraction exposes implementation types in its signatures
 
 ### Plan mechanics

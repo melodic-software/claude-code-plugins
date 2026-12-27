@@ -30,24 +30,22 @@ other code depends on; behavior is the interview's Brief, and files and symbols 
 
 Depth scales to the work:
 
-- Single-file fix → early-exit: write `design-resolution.md` with `outcome: early-exit`, tier `C`,
-  and reason. Then invoke `/planning:design-handoff` via the Skill tool, which writes PLAN.md's
-  one-line `## Design` record and hands off to `/planning:plan`
+- Single-file fix (Tier C) → record `Design: none (Tier C: <reason>)` in `PLAN.md` and proceed
+  to `/planning:plan` without a separate artifact or design handoff
 - New module → light-form (1-2 discussion rounds, basic type sketch)
 - Large library or system → full-form (multiple sessions, all phases, all artifact types)
 
-The stage always runs; early-exit is a valid outcome. **Gate artifact:** Tier C and light Tier B
-early-exits must produce `design-resolution.md` in the topic's design slice
-(`<memory_dir>/<topic-slug>/design/`, default `.work/`) so `/planning:plan`'s prerequisite check
-can verify the gate without conversation memory.
+**Gate artifact:** The Tier C line in `PLAN.md` suffices. A Tier B early exit must produce
+`design-resolution.md` with its type sketch in the topic's design slice
+(`<memory_dir>/<topic-slug>/design/`, default `.work/`).
 
 ### design-resolution.md (early-exit artifact)
 
 ```markdown
 ---
 outcome: early-exit
-tier: C
-reason: <one line, e.g. single-file bugfix, docs-only>
+tier: B
+reason: <one line, e.g. localized contract change>
 ---
 
 Tier B (required): the type sketch, inline or as a link to type-inventory.md.
@@ -99,7 +97,7 @@ Parse `$ARGUMENTS` for scope and action:
 
 Phases may interleave. Track which have produced artifacts and which have open questions.
 
-All artifacts live in `<memory_dir>/<topic-slug>/design/` (default `.work/`), never committed;
+Except for the Tier C line in `PLAN.md`, design artifacts live in `<memory_dir>/<topic-slug>/design/` (default `.work/`), never committed;
 `/planning:plan`'s gate reads the gate files (`design-threads.md`, `design-resolution.md`) from
 there. Placement:
 [`${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md`](${CLAUDE_PLUGIN_ROOT}/reference/artifact-protocol.md).

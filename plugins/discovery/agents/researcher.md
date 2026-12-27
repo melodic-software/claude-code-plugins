@@ -368,17 +368,14 @@ sidecars: <count>
 coverage: complete          # complete | partial, mirrors the ledger gate's verdict
 applicability: pass         # pass | fail, mirrors check-source-applicability.py's verdict
 verification: pending       # never anything else; you render no verdict on your own confidence
+gate_owed: "the full post-dispatch acceptance gate, not only check-dispatch-artifact.sh, check-coverage-complete.sh and check-source-applicability.py: it also owes the discovery:research-verifier dispatch and project fit. Source: the discovery plugin's skills/research/SKILL.md 'Post-dispatch acceptance gate' and reference/parent-contract-verification.md 'Running the acceptance gate'"
 verification_request:
   target: <the same path as artifact: above>
   criterion: "independent corroboration with every single-publisher claim labeled and not accepted, HIGH confidence, and joint-inference validity per accepted claim, and an accepted-claim count that states a zero"
   worker: fresh-context subagent
-gate_owed: "the full post-dispatch acceptance gate, not only check-dispatch-artifact.sh, check-coverage-complete.sh and check-source-applicability.py: it also owes the discovery:research-verifier dispatch and project fit. Source: the discovery plugin's skills/research/SKILL.md 'Post-dispatch acceptance gate' and reference/parent-contract-verification.md 'Running the acceptance gate'"
 open_questions:
   - "<question the parent must surface to the user>"
 ```
-
-**`gate_owed` is fixed text.** Emit it verbatim on every run. It tells a parent that never loaded
-the skill what it owes before believing anything above it.
 
 **`topic_as_received` is a quote, not a summary.** Copy the topic out of your dispatch prompt
 character for character: no paraphrase, no normalization, no expansion of anything that looks like
@@ -387,26 +384,11 @@ tidied restatement answers a different question and hides exactly the corruption
 If the topic reached you already carrying something that looks wrong, quote it anyway and say so in
 `open_questions`. You report what you got, you do not repair it.
 
-**`status: truncated` is written before your turn budget runs out**, together with whatever partial
-payload you have. A dispatch that returns no payload at all is read by the parent as
-truncated-without-warning, and the parent's ladder then **resumes you first and decides about the
-slice from what the resume returns**, so a payload you can still produce is worth more than one more
-query. The slice is discarded only when that resume does not come back with one, because a
-half-marked ledger cannot be distinguished from a complete one by the coverage script alone. The
-index carries the stop signal without any payload: one still marked `Run status: in progress` tells
-the parent's gate the run stopped short.
-
-**Emit the payload block early and keep it current, as a second channel.** The disk marker comes
-first, because we do not rely on knowing what a turn-limit stop hands the parent. What it returns,
-and how the parent resumes you, is
-[subagents: resume subagents](https://code.claude.com/docs/en/sub-agents#resume-subagents)'s to
-say. The
-re-emission is kept because it costs no turn of its own: emit it as text
-on a turn you are already taking for a write, never on a turn by itself.
-As soon as the topic is resolved, write the block with `status: truncated`,
-`preload_token` echoed, `preload:` set, `topic_as_received` quoted, and the fields you do not have
-yet left as placeholders; then re-emit it, updated, at each phase boundary. A stop at any point
-after that leaves the parent a well-formed payload instead of silence.
+**Truncation detection lives on disk.** Keep the index marked `Run status: in progress` until every
+phase finishes, then flip it to `Run status: complete`. `check-dispatch-artifact.sh` detects an
+interrupted run mechanically from that disk marker without needing mid-run YAML payload
+re-emissions. Emit the fenced YAML return block once when returning (setting `status: truncated`
+only when stopping early on a blocked input, missing preload, or explicit stop).
 
 ### `persistence:` when the work finished but the write did not
 

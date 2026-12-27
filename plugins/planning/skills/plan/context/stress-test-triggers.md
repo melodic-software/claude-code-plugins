@@ -1,8 +1,8 @@
 # Stress-Test Trigger Criteria
 
-Under `plan_stress_test`'s `auto`, these criteria decide which fresh-context reviews a plan gets: a matching trigger, or a MEDIUM or higher blast radius, runs the Step 3 `plan-reviewer` when SKILL.md's "Reviewer" gate reaches `auto`; `/planning:devils-advocate` (Step 4) runs in addition only at a HIGH or CRITICAL blast radius, or when the user asks for a stress-test. A trigger alone never runs Step 4. The other values decide without these criteria (context/create.md Step 3b). The goal is to catch plans that carry enough risk to warrant adversarial review, without reviewing every trivial change.
+Under `plan_stress_test: auto`, HIGH or CRITICAL plans and explicit stress-test requests go to Step 4 `/planning:devils-advocate` alone. Otherwise, MEDIUM plans, LOW plans with a trigger and explicit plan review requests go to Step 3 `plan-reviewer` alone, subject to SKILL.md's "Reviewer" gate (including the `plan-panel` skip). Other LOW plans skip both. `verification: strict` or `plan_stress_test: both` selects both reviews. See context/create.md Step 3b for overrides.
 
-## Triggers: run the plan-reviewer at any blast radius when any of these match
+## Triggers for reviewing a LOW plan
 
 - **Infrastructure changes:** hooks, CI/CD workflows, build configuration, deployment scripts, MCP server config. These affect every session or every build
 - **Architecture decisions affecting multiple projects:** new shared libraries, dependency direction changes, layer boundary modifications
@@ -34,7 +34,7 @@ Ask these questions:
 2. **Are other developers/sessions affected?** Shared config, hooks, CI: HIGH
 3. **Is it reversible?** Git revert works: LOWER. Database migration, published API: HIGHER
 4. **Are there automated checks?** Analyzer rules, architecture tests, CI gates reduce risk
-5. **Does it touch undocumented behavior?** If yes, treat it as a trigger regardless of scope (the plan-reviewer runs; Step 4 still needs HIGH or CRITICAL)
+5. **Does it touch undocumented behavior?** If yes, treat it as a trigger regardless of scope. Use the routing above
 
 Combine into: LOW / MEDIUM / HIGH / CRITICAL
 

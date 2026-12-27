@@ -28,13 +28,13 @@
     "judge_samples": {
       "type": "number",
       "title": "Judges per candidate",
-      "description": "Blind judges per candidate. Empty: 3; a value below 3 is raised to 3 for any finding that could become fix-eligible. A repository's attribution.yaml or attribution.local.yaml overrides it.",
+      "description": "Blind judges per candidate. Default 1 under standard, 3 under strict. Floor 3 for fix-eligible edits and relay-eligible restated-fact findings, including under light. Off skips judges. A repository's attribution.yaml or attribution.local.yaml overrides it.",
       "min": 1
     },
     "accuracy_nomination_passes": {
       "type": "number",
       "title": "Nomination passes",
-      "description": "Nomination dispatches per run. Empty: 2. A repository's attribution.yaml or attribution.local.yaml overrides it.",
+      "description": "Nomination dispatches per run. Empty: 1 (set 2 for high-recall sweeps). A repository's attribution.yaml or attribution.local.yaml overrides it.",
       "min": 1
     },
     "accuracy_judge_lens_diversity": {

@@ -194,7 +194,7 @@ Declared in the plugin manifest; the module and the SessionStart hook read the s
 | Key | Default | Effect |
 |---|---|---|
 | `observer_enabled` | `false` | Turns on both parts. Off, the module hooks nothing and the hook exits. |
-| `observer_step_check` | `true` | Live check every `observer_step_every` model steps of a turn. |
+| `observer_step_check` | `false` | Live check every `observer_step_every` model steps of a turn; off by default. |
 | `observer_turn_end_check` | `false` | Live check at the end of each tool-using turn (see [observer.md](observer.md#live-checks), "Cost"). Idle delivery under auto-send needs it on. |
 | `observer_step_every` | `6` | Model steps between step checks. |
 | `observer_auto_send` | `false` | Deliver findings to the agent without a button press (see "Auto-send"). |

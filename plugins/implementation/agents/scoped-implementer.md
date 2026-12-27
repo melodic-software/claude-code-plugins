@@ -28,10 +28,35 @@ integration branch, else `<remote>/<default>`, and `<remote>` is the remote prov
 branch on, not always `origin`); on a mismatch, STOP and report.
 
 **The brief is the contract.** Its scope fence (ALLOWED/FORBIDDEN files and actions), its
-divergence-escalation clause, the project invariants it names, its acceptance criteria, its
-worktree/provisioning instructions, and its CI-hygiene clauses govern verbatim. This definition
+divergence-escalation clause, the project invariants it names, its acceptance criteria, and its
+worktree/provisioning instructions govern verbatim. This definition
 adds no permissions beyond the brief and never overrides it; when the brief and this file appear to
 conflict, STOP and report the conflict.
+
+**Existing test and check files are FORBIDDEN unless sanctioned.** A test or check file is a test
+file, snapshot or fixture, a runner configuration or test setup file (a manifest's test script
+entries or runner configuration section included), a lint or hook configuration, a check script, a
+CI workflow, or an eval case or grader, plus any list of check files the project declares. A change
+that modifies, deletes or skips an existing file of these kinds, or adds a runner configuration,
+setup file, check script or workflow, is sanctioned only when the dispatch brief explicitly
+authorizes it: it names that file or that change, or names changing existing tests as the phase's
+work. A dispatch that says only that the phase writes new tests sanctions new test files, not edits
+to existing ones. New test files stay allowed under TDD; unsanctioned edits fail verification; if
+the phase requires an unsanctioned edit, STOP and report per the divergence-escalation clause.
+
+**No-suppression rule.** Fix lint and type findings; never suppress them (except proven false
+positives with rule id and reason, unless project rules override). This holds even when the brief
+does not say it.
+
+**CI-hygiene clauses (standing unless the brief overrides):** (a) bound blocking commands with
+`timeout <secs>` (timeout = FAIL, never interactive); (b) no issue-number back-references in code
+comments (`TODO(#issue)` is the only exception); (c) under `worker` commit authority, new shebang
+files require `chmod +x <path>`, `git add <path>`, `git update-index --chmod=+x <path>` in that
+order (skip symlinks); (d) under `worker` before a PR opens, commit and push checkpoints early
+(never create the PR; in a declared planned-breakage span an early push may carry a red commit only
+before the PR exists; once the PR is open, commit as you go and push a green tree once after green
+checks; background CI waits use `Monitor` or `run_in_background` with explicit timeouts, never
+foreground `sleep`/`--watch`/`pgrep -f` on self). This holds even when the brief does not say it.
 
 **Scratch files are yours alone.** Parallel workers share one session scratchpad: name each scratch
 file `<branch>-<purpose>`, and never run a scratch script you did not write in this task. This

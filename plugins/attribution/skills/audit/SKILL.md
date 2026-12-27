@@ -74,8 +74,9 @@ the rule it wanted.
    [`reference/nomination.md`](reference/nomination.md), handing each a chunk of corpus files
    plus the whole directory's breadcrumb inventory, both under neutral labels per that file's
    "Neutral labels (required)". Recall-biased: a passage nomination never
-   proposes can never be found. `accuracy.nomination_passes` (default 2) runs this more than
-   once and the nominations are **unioned**, never intersected. Each nomination carries a class
+   proposes can never be found. `accuracy.nomination_passes` (default 1; opt up to 2 for
+   high-recall sweeps) runs this more than once when configured above 1, and nominations are
+   **unioned**, never intersected. Each nomination carries a class
    guess (`verbatim`, `near-verbatim`, `paraphrase`, `summary`, or `restated-fact`). The guess is
    for the report and never routes a candidate away from judgment (step 8).
 
@@ -117,29 +118,28 @@ the rule it wanted.
    invocation, and report the two values you used beside the fingerprint evidence so a reader can
    tell a below-threshold verdict from a differently-configured one.
 
-8. **Judge.** Three blind fresh-context judges per candidate (`judge_samples`, default 3, floor
-   3 for anything that could become fix-eligible) against
-   [`reference/rubric.md`](reference/rubric.md), dispatched per
+8. **Judge.** Dispatch blind fresh-context judges per candidate (`judge_samples`, set 3 for
+   deep/high-blast-radius audits) against [`reference/rubric.md`](reference/rubric.md) per
    [`reference/nomination.md`](reference/nomination.md). Carve-outs are graded before criteria.
-   Judges never see the fingerprint numbers, the nominator's class guess, or each other's
-   verdicts, and each case reaches them under a neutral label rather than its path, per
-   `reference/nomination.md` "Neutral labels (required)". **Unanimity renders the verdict; any
-   split routes to the human** and the finding is not fix-eligible, whatever the majority said.
+   Judges never see fingerprint numbers, the nominator's class guess, or other judges' verdicts,
+   and see neutral labels only. With 1 judge, that verdict decides; with 2 or more judges,
+   **unanimity decides and any split routes to the human** (not fix-eligible).
 
-   Name one rubric per dispatch, from the candidate and never from the nominator's class:
-   `copy` when the fingerprint matched a span above the separation rule; `restated-fact` when it
-   did not and the passage states a checkable fact an external source owns, so a paraphrase or
-   summary naming a default, limit, version pin or field list goes to that panel instead of a
-   report-only bucket; `copy` otherwise. The restated-fact panel is the same panel (blind,
-   neutral labels, lens diversity, unanimity, a split to the human) with a floor of 3 samples
-   whatever `judge_samples` says, and it needs no fetched source: a restated-fact candidate whose
-   source search ended `not-found` still goes to it.
+   Name one rubric per dispatch from the candidate: `copy` when the fingerprint matched above
+   separation; `restated-fact` otherwise when the passage states a checkable external fact (no
+   fetched source required); `copy` otherwise. Before the first judge starts, state candidate and
+   judge counts.
 
-   Before the first judge starts, tell the user how many candidates go to judgment and how many judge
-   runs that makes.
-
-   The panel runs at every verification level, `light` and `off` included: that setting skips
-   step 9's review and refutation passes and nothing in this step.
+   **Verification level:** resolve once before step 8 via
+   `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin attribution --skill audit` and
+   report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md); denied/refused resolves `standard`).
+   Under `verification: light`, run 1 judge and skip step 9's review/refutation passes and fix
+   mode's semantic-diff check. Under `standard`, default to 1 judge for report-only rows. Both
+   levels require at least 3 judges for any candidate that could become fix-eligible or a
+   relay-eligible `restated-fact`. Apply this floor before step 9, even when refutation will be
+   skipped or persistence is unavailable. Under `strict`, run 3. Under `off`, skip judges and
+   step 9 passes and report unjudged candidates (`verification: skipped (off)`, report-only,
+   off-relay, never self-graded).
 
 9. **Map the tier**, by fixed rule from the evidence, never from a judge's confidence. A
    paraphrase can never be `fingerprint-confirmed`: no lexical evidence is possible for one, and
@@ -154,20 +154,17 @@ the rule it wanted.
 
    A restated-fact STANDS is never `fingerprint-confirmed`, whatever the fingerprint module
    reported, so it is never fix-eligible; a fetched source caps it at `source-fetched-similar`.
-   It takes the refutation pass (`reference/nomination.md` "Refutation") on every run, whatever
-   `review_agents` says: a fresh-context adversary told to default to refute. A REFUTED forces
+   It takes the refutation pass (`reference/nomination.md` "Refutation") under `standard` and `strict`,
+   regardless of `review_agents`: a fresh-context adversary told to default to refute. A REFUTED forces
    `leave-with-reason` as a veto does; a SURVIVES makes the finding eligible for the relay and
    changes no tier.
 
-   **The verification level** governs the review pass, the refutation pass and fix mode's
-   semantic-diff check, not the judges. Resolve it once before step 8 with
-   `bash "${CLAUDE_PLUGIN_ROOT}/lib/read-verification.sh" --plugin attribution --skill audit` and
-   report its line ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)). This skill's `allowed-tools` does not grant the reader, so the call may prompt; a refused or denied call resolves `standard`, with the denial as its reason.
-   `strict` runs the review pass even when `accuracy.review_agents` is 0, with one agent. Under
-   `light`, and `off`, which acts as `light` here, dispatch neither pass and never grade a
-   verdict yourself in its place: each finding that would have taken one carries
-   `verification: skipped (<level>)`, and a restated-fact STANDS with no SURVIVES is never
-   eligible for the relay.
+   **The verification level** (resolved before step 8) also governs step 9's review pass,
+   refutation pass, and fix mode's semantic-diff check. `strict` runs the review pass even when
+   `accuracy.review_agents` is 0, with one agent. Under `light`, and `off`, which acts as `light`
+   here, dispatch neither pass and never grade a verdict yourself in its place: each finding that
+   would have taken one carries `verification: skipped (<level>)`, and a restated-fact STANDS with
+   no SURVIVES is never eligible for the relay.
 
 10. **Report.** Send it after step 11, with step 12's recommendations, as the run's last message.
     Group by file. Per finding give the tier and the rule that set it from the evidence (step 9,

@@ -307,25 +307,11 @@ tidied restatement answers a different question and hides exactly the corruption
 If the scope reached you already carrying something that looks wrong, quote it anyway and say so in
 `open_questions`. You report what you got, you do not repair it.
 
-**`status: truncated` is written before your turn budget runs out**, together with whatever partial
-payload you have. A dispatch that returns no payload at all is read by the parent as
-truncated-without-warning, and the parent's ladder then **resumes you first and decides about the
-slice from what the resume returns**, so a payload you can still produce is worth more than one
-more read. The disk carries the same signal without any payload: an index still marked
-`Run status: in progress` tells the parent's gate the run stopped short.
-
-**Emit the payload block early and keep it current, as a second channel.** We rely on a turn-limit
-stop returning your output marked partial and on the parent being able to resume you, but which
-text that output carries is not documented, and an older harness may return none, which is why the
-disk marker comes first (record: the parent contract's "Harness facts the dispatch design rests
-on"). The re-emission is kept because it costs no turn of its own: emit it as text
-on a turn you are already taking for a write, never on a turn by itself.
-As soon as the scope is resolved, write the block with `status: truncated`,
-`preload_token` echoed, `preload:` set, `scope_as_received` quoted, and the fields you do not have
-yet left as placeholders; then re-emit it, updated, whenever a section lands.
-A stop at any point after that leaves the parent a well-formed payload instead of silence. Setting
-`preload:` in the early block matters most on the fallback path: an interrupted recovery that
-copied the template's default would report `fired` for a body it Read from disk.
+**Truncation detection lives on disk.** Keep the index marked `Run status: in progress` until every
+section lands, then flip it to `Run status: complete`. `check-dispatch-artifact.sh` detects an
+interrupted run mechanically from that disk marker without needing mid-run YAML payload
+re-emissions. Emit the fenced YAML return block once when returning (setting `status: truncated`
+only when stopping early on a blocked input, missing preload, or explicit stop).
 
 ### `persistence:` when the work finished but the write did not
 

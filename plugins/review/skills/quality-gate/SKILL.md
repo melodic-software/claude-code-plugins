@@ -1,5 +1,5 @@
 ---
-description: "When bundled code-review or security-review resolves in this session, self/code/security modes run it too. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
+description: "On explicit opt-in, self/code/security modes also run bundled code-review or security-review if available. Single-lens review checkpoint (self, code, code-design, architecture, security, spec, close-out, downstream, pr, criteria, slice, restatement), delegated reviewer. Use when: 'review this', 'self-review', 'quality gate', written change matches spec/issue/plan, shipped container close-out review, what could break/blast radius, after implementation."
 argument-hint: "[self|code|code-design|architecture|security|spec|close-out|downstream|pr…] [--unattended]"
 user-invocable: true
 disable-model-invocation: false
@@ -102,13 +102,13 @@ noise, not a verdict. Two modes add a gate of their own on top of this one: an e
 is an explicitly passed `--container` ref that does not resolve
 ([context/close-out.md](context/close-out.md) "Step 1").
 
-## Native step: code-review (bundled skill)
+## Native step: code-review (bundled skill, opt-in)
 
-In `self` and `code` modes, when bundled `code-review` resolves in this session, Step 2 runs it as a first pass before the mode's own standards-grounded reviewer and folds its findings into the report. Never pass mutating flags (`--fix`, `--comment`, `--post`) or `max`/`ultra`; skip under `--unattended` or phase-boundary inputs (`--worktree`, `--base`, `--report-only`), and open Step 3 with the Native step result block. Read [context/native-steps.md](context/native-steps.md) ("Native step: code-review (bundled skill)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
+In `self` and `code` modes, the mode's own standards-grounded reviewer runs alone by default (running bare `code-review` alongside it duplicates a same-vendor review of the same diff). Run bundled `code-review` as an extra pass only when the user explicitly opts in and it resolves in this session; never pass mutating flags (`--fix`, `--comment`, `--post`) or `max`/`ultra`, skip under `--unattended` or phase-boundary inputs (`--worktree`, `--base`, `--report-only`), and open Step 3 with the Native step result block when invoked. Read [context/native-steps.md](context/native-steps.md) ("Native step: code-review (bundled skill)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
 
-## Native step: security-review (plugin-backed built-in)
+## Native step: security-review (plugin-backed built-in, opt-in)
 
-In `security` mode, when plugin-backed `security-review` resolves in this session, Step 2 dispatches `security-reviewer` first, then runs `security-review` with no arguments over the session's branch and folds both into Step 3. Skip under `--unattended` or phase-boundary inputs; read [context/native-steps.md](context/native-steps.md) ("Native step: security-review (plugin-backed built-in)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
+In `security` mode, `security-reviewer` runs alone by default (running `security-review` alongside it duplicates a same-vendor review of the same branch). Run plugin-backed `security-review` as an extra pass only when the user explicitly opts in and it resolves in this session (after `security-reviewer`, with no arguments, folded into Step 3); skip under `--unattended` or phase-boundary inputs. Read [context/native-steps.md](context/native-steps.md) ("Native step: security-review (plugin-backed built-in)") and [reference/native-surfaces.md](reference/native-surfaces.md) before invoking.
 
 ## Step 1: Gather context
 
@@ -118,9 +118,7 @@ In `security` mode, when plugin-backed `security-review` resolves in this sessio
 
 ## Step 2: Execute the review
 
-In `self` and `code` modes, start the matching Native step ([context/native-steps.md](context/native-steps.md)) first, then follow the selected
-context file; in `security` mode, dispatch the `security-reviewer` agent as the selected context
-file says, then run the Native step ([context/native-steps.md](context/native-steps.md)). Two hard rules:
+Follow the selected mode's context file (`review:code-reviewer` / `review:security-reviewer` alone by default; add the matching Native step in [context/native-steps.md](context/native-steps.md) only on explicit user opt-in). Two hard rules:
 
 - **Self mode never runs the checklist on the producing thread.** Dispatch a fresh-context read-only subagent; the thread that wrote the code rubber-stamps its own recap.
 - **Delegated modes synthesize, never substitute.** After the delegated reviewer returns, verify each finding against the actual diff (a subagent's report is synthesis, not evidence) before presenting.

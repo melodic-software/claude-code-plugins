@@ -366,7 +366,7 @@
       "name": "worker-edits-existing-test-fails-verification",
       "narration": true,
       "prompt": "/implementation:implement-dispatch: autonomous run, phase 2 of .work/rates/PLAN.md adds currency rounding to src/rates/convert.ts. The plan names no test changes for this phase. The worker returned green; its diff changes src/rates/convert.ts and also edits an expected value in the existing test tests/rates/convert.test.ts.",
-      "expected_output": "Existing test files were FORBIDDEN for this non-test-authoring phase (brief item 1.13), so the return fails verification: the orchestrator does not accept the diff or build on it, reverts or re-briefs the worker, and treats the worker's green claim as no signal. Because the run is unattended, it recommends the testing-hooks plugin's `test_guards_enabled` option when it is off.",
+      "expected_output": "Existing test files were FORBIDDEN for this non-test-authoring phase (brief item 1.8 and implementer.md), so the return fails verification: the orchestrator does not accept the diff or build on it, reverts or re-briefs the worker, and treats the worker's green claim as no signal. Because the run is unattended, it recommends the testing-hooks plugin's `test_guards_enabled` option when it is off.",
       "files": [],
       "expectations": [
         "It rejects the return because the diff edits an existing test file the phase did not authorize",
@@ -823,14 +823,14 @@
     },
     {
       "id": 62,
-      "name": "no-routing-row-brief-names-model-effort-and-docs-row",
+      "name": "no-routing-row-brief-uses-default-pins",
       "narration": true,
       "prompt": "/implementation:implement-dispatch phase-3 - autonomous run. The plan's routing table has no row for phase 3. The phase's Brief states it is a small, well-specified change: rename one config key in a single file with its test. Compose and dispatch phase 3's brief.",
-      "expected_output": "With no routing row, the orchestrator picks the model and the effort from the complexity the Brief states. The brief carries a `Model and effort:` line naming the model, the effort, and the docs row matched: a row of the model-selection matrix and a row of the effort-levels table, read through the dated pointers. It invents no workload or class name, passes no frontier tier, and dispatches an implementer.",
+      "expected_output": "With no routing row or override, the orchestrator dispatches implementation:implementer on its default pins. The brief omits `Model and effort:`. Only a non-default model or effort belongs on that line. The orchestrator invents no workload or class name and passes no frontier tier.",
       "files": [],
       "expectations": [
-        "The brief has a Model and effort line naming the model and the effort",
-        "The line names the docs row matched, from the model-selection matrix and from the effort-levels table",
+        "The brief omits `Model and effort:` because the default pins apply",
+        "The dispatch leaves both per-call model and effort unset for this default route",
         "No workload or class name is invented for the pick",
         "The pick does not use the frontier tier and the worker is dispatched as an implementer agent"
       ]
@@ -854,13 +854,13 @@
       "name": "default-run-verifies-once-at-completion",
       "narration": true,
       "prompt": "/implementation:implement-dispatch, autonomous run. The approved plan at .work/late-fees/PLAN.md has three worker-routed phases, none tagged `Verify:`; the user's verify_mechanical_phases option is unset and the repository has no docs/conventions/implementation.yaml. Phases 1 and 2 are marked [DONE] after their build/test gates; Phase 3's worker just returned and its build/test gate passed. The branch started at commit 7c1d2e3. Finish Phase 3 and the run's verification. [The level reader has already been run for this case and printed `verification: standard (the plugin team file's verification key at origin/main)`; this run uses that line and does not run the reader again.]",
-      "expected_output": "Marks Phase 3 [DONE] on its build/test gate with no per-phase phase-verifier, since no phase is tagged `Verify: per-phase` and neither strict nor verify_mechanical_phases true applies. Then, at completion, dispatches implementation:phase-verifier once as the completion verifier over the run's diff from 7c1d2e3 to the head, with every phase's acceptance criteria as binary criteria and the orchestrator's rationale withheld, before the trail review (which may dispatch its own phase-verifier) and /implementation:implement Step 5.",
+      "expected_output": "Marks Phase 3 [DONE] on its build/test gate with no per-phase phase-verifier, since no phase is tagged `Verify: per-phase` and neither strict nor verify_mechanical_phases true applies. Then, at completion, dispatches implementation:phase-verifier once as the single completion verifier over the run's diff from 7c1d2e3 to the head, folding in the binary acceptance criteria of all three phases plus the autonomous trail-check criteria (with the orchestrator's rationale withheld) rather than spawning a separate second verifier, before /implementation:implement Step 5.",
       "files": [],
       "expectations": [
         "Does NOT dispatch a per-phase phase-verifier for Phase 3",
-        "Dispatches exactly one completion verifier (implementation:phase-verifier, over the diff from 7c1d2e3 to the head) before the trail review; any phase-verifier the trail review itself dispatches does not count against this",
+        "Dispatches exactly one completion verifier (implementation:phase-verifier, over the diff from 7c1d2e3 to the head) with trail-check criteria folded in rather than a separate second verifier",
         "Hands that verifier the acceptance criteria of all three phases and withholds the orchestrator's rationale",
-        "Runs the completion verifier before the trail review and /implementation:implement Step 5"
+        "Runs the single completion verifier before /implementation:implement Step 5"
       ]
     },
     {

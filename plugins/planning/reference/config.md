@@ -170,12 +170,14 @@ lowest first: the default, the `userConfig` option of the same name, the team fi
 - `proposal`: whether to adopt a new approach or mechanism.
 - `plan`: how to build an approach that is already settled; any draft that fits neither above.
 
-Its values:
+`verification: strict` runs both steps. Otherwise the Step 3 verification gate applies to these values:
 
-- `auto`: the `plan-reviewer` agent when Step 3b's blast radius is MEDIUM or higher, a trigger
-  matches, or the user asks for a review; `/planning:devils-advocate` in plan-review mode in addition
-  only when the blast radius is HIGH or CRITICAL or the user asks for a stress-test. A LOW plan with
-  no trigger runs neither.
+- `auto`: mutually exclusive by blast radius (one fresh-context review pass per draft). Runs the
+  `plan-reviewer` agent alone when Step 3b's blast radius is MEDIUM, a LOW plan matches a trigger,
+  or the user asks for a plan review (skipped when `plan-panel` already synthesized the draft with
+  at least 1 judge); runs `/planning:devils-advocate` in plan-review mode alone (skipping
+  `plan-reviewer`) when the blast radius is HIGH or CRITICAL or the user asks for a stress-test.
+  A LOW plan with no trigger runs neither.
 - `reviewer`: the `plan-reviewer` agent only, whatever the blast radius.
 - `devils-advocate`: `/planning:devils-advocate` only, whatever the blast radius.
 - `both`: both, whatever the blast radius.

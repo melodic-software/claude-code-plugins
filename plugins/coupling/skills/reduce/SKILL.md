@@ -275,21 +275,6 @@ skill is ever extended to judge work its own session produced outside those gate
 - **Does not chase decoupling for its own sake.** A dependency on something stable and owned
   is not a finding; see the not-a-finding list in the model.
 
-## Composition
-
-Graceful degradation: where a named collaborator is not enabled, inline the equivalent
-work or present the handoff manually; never skip silently. Every skill named in the `Then` column
-is invoked via the Skill tool.
-
-| When | Then |
-|------|------|
-| Route-step candidate needs design exploration | `/architecture:improve` (if enabled); else summarize the candidate for a design session |
-| Deferred or route-step items need tracking | `/work-items:track add` (if enabled); else the repo's own tracker; else present the list |
-| Batch needs build/test verification | `/toolchain:check` (if enabled); else the project's own commands |
-| Shipping a PR | `/source-control:pull-request create` (if enabled); else the repo's own PR convention |
-| A docs finding is pure prose dedup | `/docs-hygiene:extract-ssot` (if enabled) owns the extraction; else apply per the remediation catalog |
-| A `change` is an identifier rename, not a value | `/docs-hygiene:rename-references` (if enabled) owns the sweep; else run `change` and review each row; records still stay |
-
 ## Next
 
 /verification:confirm
@@ -303,6 +288,7 @@ It runs the repo's build, test and lint.
 - Identifier rename: /docs-hygiene:rename-references.
 - Duplicate-writer rule: /corrections:codify.
 - Other tidying: /code-tidying:tidy.
+- Optional collaborators when enabled (gracefully fall back to repo conventions or inline work when disabled): `/work-items:track add` (if enabled), `/toolchain:check` (if enabled), and `/source-control:pull-request create` (if enabled).
 
 ## Gotchas
 

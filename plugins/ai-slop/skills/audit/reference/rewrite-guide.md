@@ -104,8 +104,8 @@ A rewrite that swaps one tell for another is not a fix:
 Read the text once for what it's actually trying to say. You can't rewrite a sentence you
 haven't understood; you'll preserve the slop's shape. Sweep in order: words, then sentences, then
 punctuation and formatting, then claims. Each layer hides behind the one above it. A puffed-up
-claim is hard to see until the vocabulary around it is plain. The voice pass and the closing
-reread below come last; any semantic-diff verification follows them.
+claim is hard to see until the vocabulary around it is plain. The voice pass below comes last.
+Any semantic-diff verification follows it.
 
 ## Plain speech
 
@@ -134,7 +134,7 @@ Literal replacements, by rule:
 | | "facilitate" | "help" |
 | | "in the event that" | "if" |
 | | "numerous" | "many" |
-| Judgment rows: the self-audit and any sentence a fix touches, whether or not a rule fired | "delve into" | "dig into", "look at" |
+| Judgment rows: any sentence a fix touches, whether or not a rule fired | "delve into" | "dig into", "look at" |
 | | "crucial", "pivotal" | "important", or name the consequence |
 | | "foster", "cultivate" | "build", "grow" |
 | | "enhance" | "improve", or the specific change |
@@ -268,12 +268,3 @@ fails this guide's improve-it-anyway test and is the evasion posture the guide r
 
 This section never overrides meaning preservation: voice is added in how a kept claim is
 phrased, never by inventing new claims during a fix pass.
-
-## Self-audit
-
-Last pass over each rewritten file, before any semantic-diff verification: read it asking "what
-still makes this read machine-written?" and fix what surfaces, whether or not a rule flagged
-it: a leftover "leverage", a triad that came back, a word from the judgment rows above, a
-paragraph with no verdict in it, a figure still in a sentence rewritten for one. Then read it once more; what that second read finds is fixed or
-reported, and the self-audit ends there. Findings from this pass are reported like rubric findings
-(quoted text, catalog entry when one fits).

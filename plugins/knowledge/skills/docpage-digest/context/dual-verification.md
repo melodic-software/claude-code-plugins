@@ -72,7 +72,7 @@ ordered `PASS`, `PASS-WITH-FINDINGS`, `FAIL`, `BLOCKED`; when one arm is `FAIL` 
 The verdict records what was open when the arm returned, and stays as written. Each `medium` or
 `low` finding is then either fixed in a corrections round or **deferred to the interview
 handoff**, and deferral does not block Phase 4 completion: with no `high` finding open, the phase
-completes on `PASS` or `PASS-WITH-FINDINGS` from both arms. Record each deferral in the round's
+completes on `PASS` or `PASS-WITH-FINDINGS` from every arm that ran (both arms normally, or Verifier A alone with the recorded single-arm degradation condition). Record each deferral in the round's
 applied record, and carry it into `interview-handoff.md` with its severity and the verifiers'
 verdict state. A `high` finding is never deferred, and one that cannot be corrected (a source
 ambiguity, or an arm disagreement) goes to the operator as a stop, not to the handoff. A finding
@@ -110,11 +110,12 @@ floor exactly as silently as no record at all. A verdict likewise lands in
 `<work-root>/verification/` or it did not happen: one written to a session scratchpad is unreachable
 by every later round.
 
-**Each correction round sweeps every fixed class twice.** For each class of defect the round
-fixed, the round searches the digest set for other occurrences of that class, then runs a second
-search for the same class worded differently (other terms or another pattern), so one wording's
-blind spot cannot pass as a zero. The applied record carries both commands and their raw counts,
-in the replayable form below.
+**Correction sweeps match defect scope.** When a correction fixes a systematic defect class that
+could recur across the digest set (such as a dropped qualifier pattern or a repeated term error),
+search the digest set for other occurrences of that class; run a second differently-worded search
+only when the defect class has varied phrasings (localized or cosmetic single-row fixes need no
+double sweep). Record each sweep command and its raw count in the applied record in the replayable
+form below.
 
 **A correction points at claim labels; it does not re-paraphrase a conditional rule.** When a
 finding says Summary or Implications prose dropped part of a conditional rule (an exception, a
@@ -169,10 +170,11 @@ resting on materially different absence bases, are defects to resolve or to disc
 deliberate look finds them.)
 
 **Degraded-verifier fallback (never silent):** when the cross-vendor verifier is unavailable
-(not installed, sandbox-broken, quota), substitute a second same-vendor verifier briefed as an
-adversarial refuter, and record the degradation and its reason in the verdict file header. A
-verification record that hides its degraded provenance is worse than a missing one. That rule
-covers a *missing* cross-vendor arm, not a session that cannot spawn.
+(not installed, sandbox-broken, quota), align with `docpage-digest-batch.js`: run Verifier A alone
+rather than spawning a redundant same-vendor Verifier B (which repeats Verifier A without
+cross-vendor independence), and record the single-arm degradation and its reason in the verdict
+file header. A verification record that hides its degraded provenance is worse than a missing one.
+That rule covers a *missing* cross-vendor arm, not a session that cannot spawn.
 
 **Subagent-death / usage-limit ladder.** The one ladder text, including how a concurrency
 refusal is handled and what the inline rung may not do, is in

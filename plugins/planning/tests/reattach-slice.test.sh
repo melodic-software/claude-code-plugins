@@ -28,6 +28,8 @@ assert_gate() {
 }
 
 load_hub plan
+assert_gate 'or `PLAN.md` records `Design: none (Tier C: <reason>)`'
+assert_gate 'Only under `auto`, skip Step 3 if `plan-panel` already synthesized the draft with at least 1 judge.'
 assert_gate 'Hard-to-reverse decisions escalate early'
 assert_gate 'Route a phase to an agent team only when'
 assert_gate '### Step 4.7: Outcome gate'
@@ -46,7 +48,8 @@ assert_gate 'ask one question'
 load_hub design
 assert_gate 'Never autonomously decide design.'
 assert_gate 'is withheld, recorded as a `deferred` thread'
-assert_gate 'must produce `design-resolution.md`'
+assert_gate 'record `Design: none (Tier C: <reason>)` in `PLAN.md`'
+assert_gate $'A Tier B early exit must produce\n`design-resolution.md` with its type sketch'
 assert_gate '## Handoff gate (`handoff` action)'
 assert_gate 'This skill carries no gate criteria of its own'
 

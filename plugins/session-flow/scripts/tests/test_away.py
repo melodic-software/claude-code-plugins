@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh vendor/gitleaks/gitleaks-rules.json
+# test-scope: plugins/session-flow/hooks/run-away-hook.sh plugins/session-flow/lib/python-probe.sh vendor/gitleaks/gitleaks-rules.json lib/redact.py
 from __future__ import annotations
 
 import json
@@ -9,6 +9,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -960,6 +961,37 @@ def refreshed(ctx: Away) -> str:
     result = ctx.cli("refresh")
     assert result.returncode == 0, result.stderr
     return ctx.report_text()
+
+
+def test_time_context_before_and_after_deadline() -> None:
+    started = "2026-06-01T08:00:00Z"
+    due = "2026-06-01T11:10:00Z"
+    before = datetime(2026, 6, 1, 9, 5, tzinfo=timezone.utc)
+    after = datetime(2026, 6, 1, 11, 27, tzinfo=timezone.utc)
+    assert away.time_context(started, due, now=before) == (
+        "Elapsed: 1h05m; remaining until report_by (2026-06-01T11:10:00Z): 2h05m."
+    )
+    assert away.time_context(started, due, now=after) == (
+        "Elapsed: 3h27m; past report_by (2026-06-01T11:10:00Z) by 17m."
+    )
+
+
+def test_hook_surfaces_elapsed_and_remaining_time(ctx: Away) -> None:
+    future = (datetime.now(timezone.utc) + timedelta(hours=2)).isoformat()
+    task = ctx.repo / "tasks.md"
+    task.write_text("- [ ] finish batch\n", encoding="utf-8")
+    ctx.start("--kind", "until", "--until", future, "--task-file", str(task))
+    ups: dict[str, Any] = json.loads(ctx.hook("UserPromptSubmit", "user_prompt_loop"))
+    additional = str(ups["hookSpecificOutput"]["additionalContext"])
+    assert "Elapsed:" in additional, additional
+    assert "remaining until report_by" in additional, additional
+
+    stop_raw = ctx.hook("Stop", "stop")
+    assert stop_raw, "Stop blocks on open task"
+    stop_payload: dict[str, Any] = json.loads(stop_raw)
+    reason = str(stop_payload["reason"])
+    assert "Elapsed:" in reason, reason
+    assert "remaining until report_by" in reason, reason
 
 
 def block(text: str, name: str) -> str:

@@ -135,11 +135,11 @@ fact names its best guess, and nothing depends on the guess being right: the dis
 the rubric from the candidate ("Which rubric a dispatch applies" below), so no class sends a
 candidate to a report-only bucket or away from judgment.
 
-**Multiple passes.** `accuracy.nomination_passes` (default 2) runs this dispatch more than once
-and **unions** the nominations. Union, never intersection: intersecting two recall-biased passes
-converts them into a precision filter and discards the recall the passes were spawned to buy.
-Deduplicate on overlapping ranges in the same file, keeping the wider range and merging the
-candidate URL lists.
+**Multiple passes.** `accuracy.nomination_passes` (default 1; opt up to 2 for high-recall sweeps)
+runs this dispatch more than once when configured above 1 and **unions** the nominations. Union,
+never intersection: intersecting two recall-biased passes converts them into a precision filter and
+discards the recall the passes were spawned to buy. Deduplicate on overlapping ranges in the same
+file, keeping the wider range and merging the candidate URL lists.
 
 ## Judgment
 
@@ -185,12 +185,16 @@ other judges. It never means blind to the material the criteria are defined over
 Handing a judge the fingerprint containment tells it the answer and turns three samples into one
 sample repeated, which measures nothing.
 
-**Sampling.** `judge_samples` (default 3, floor 3 for any finding that could become
-fix-eligible). Unanimity renders the verdict; **any split routes to the human** and the finding
-is not fix-eligible, whatever the majority said. A split is a real signal about the candidate,
-not noise to be averaged away. **The floor of 3 holds for every restated-fact panel**, which is
-never fix-eligible but is relay-eligible on unanimity: a `judge_samples` below 3 is raised to 3
-for that rubric.
+**Sampling.** `judge_samples` defaults to 1 independent blind judge under `standard` for
+report-only rows. Before step 9, raise the count to at least 3 for any finding that could become
+fix-eligible or a relay-eligible `restated-fact`, even without a source or a writable relay.
+`strict` and deep/high-blast-radius audits also opt up to 3. With 1 judge, that verdict decides;
+with 2 or more judges, unanimity renders the verdict and **any split routes to the human** (not
+fix-eligible, whatever the majority said). A split is a real signal about the candidate, not noise
+to be averaged away. Under `verification: light`, run 1 judge (still raised to 3 for potential
+fixes and `restated-fact` relay candidates) and skip step 9's review/refutation passes and fix
+mode's semantic-diff check. Under `verification: off`, skip judges and report candidates unjudged
+(`verification: skipped (off)`).
 
 **Lens diversity.** With `accuracy.judge_lens_diversity` on (the default), give each judge a
 distinct reading stance rather than the same prompt three times. Same rubric, same criteria,

@@ -111,6 +111,9 @@ bundle or beside the markdown record they explain
      `<out>/script.txt`, and `<file>` (`<dir>/storyboard.json`), never your notes on them. It
      returns each frame whose text is cut off or unreadable, or that does not show what its
      paragraph or moment says. A returned frame sends you back to step 2.
+   - **Retry cap:** cap the Step 5 / Step 6 render-fix QC loop at **max 2 retries** (3 total render
+     passes). If defects remain after the second retry, stop looping and report the remaining
+     flagged frames and contact-sheet paths to the caller for adjustment.
    - Under `light`, and `off`, which acts as `light` here, dispatch no subagent and never give that
      verdict yourself in its place: the report writes `verification: skipped (<level>)` and says
      the frames were not independently judged. `stills.py`'s checks run at every level.

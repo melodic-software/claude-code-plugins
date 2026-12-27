@@ -97,7 +97,9 @@ this session.
      `Workflow({ name: "multi-agent:drift-audit", args: { mode, pointers, targets, roles, maxConcurrent, asOf, verification } })`.
      `mode` is `defaults` or `repo`. `verification` is the step 4 level: under
      `light` or `off` the workflow dispatches no skeptic, and every finding
-     comes back `unverified`, so no diff is proposed. `asOf` is today's date as `YYYY-MM-DD`, used
+     comes back `unverified`, so no diff is proposed; under `standard` it
+     dispatches 1 independent skeptic per batch (opt up to 3 via `strict` or
+     explicit `skeptics: 3`). `asOf` is today's date as `YYYY-MM-DD`, used
      in the proposed `as_of` lines. `maxConcurrent` is an optional wave size,
      clamped to 1-16, default 4. `upstream` is an optional list of extra source
      URLs; in `repo` mode, leaving it out uses the workflow's built-in sources of
