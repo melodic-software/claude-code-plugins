@@ -3,6 +3,13 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.3] - 2026-12-27
+
+### Fixed
+
+- Retry `gh event listen` once in `ready-wait.sh` after `terminal-pr-subscriptions.sh` prunes terminal PR subscriptions on HTTP 422 subscription-limit errors, matching `monitor-poll.sh` before falling back to timer reads. (#24239)
+- Update `pull-request/SKILL.md`, `babysit-prs/reference/loop.md`, and `reference/providers/github/README.md` to lead with `gh event listen` + prune-on-422 rather than 90 s REST polling. (#24239)
+
 ## [23.0.2] - 2026-12-26
 
 ### Changed

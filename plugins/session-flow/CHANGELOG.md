@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.7] - 2026-12-27
+
+### Changed
+
+- Extract shared away state and redaction helpers into `scripts/away_state.py` and `scripts/away_redact.py` to remove circular imports between `away.py`, `away_report.py`, and `away_stale.py`.
+
 ## [11.16.6] - 2026-12-26
 
 ### Changed

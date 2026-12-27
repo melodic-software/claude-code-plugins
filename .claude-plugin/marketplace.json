@@ -441,7 +441,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/guardrails",
         "ref": "dist",
-        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
       "author": {
@@ -461,7 +461,7 @@
         "pull-request",
         "hook"
       ],
-      "version": "10.5.3",
+      "version": "10.5.4",
       "category": "security",
       "tags": [
         "guard",
@@ -1421,7 +1421,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/session-flow",
         "ref": "dist",
-        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "Session lifecycle: workflow (next stage), handoff (save-point, resume prompt), continue-in-background, keep-going (resume after a stall), find-handoff, clean-stop, retro and running-retro, audit-sessions, audit-friction, orient (where the session stands), orchestrate, reanchor (verify assumptions), reconcile (retire finished work), recommend-skills, tidy-work (.work tiers), step-away (run unattended, report on return), go-with-recommendations (accept after an evidence check), check, setup.",
       "author": {
@@ -1455,7 +1455,7 @@
         "skill",
         "retro"
       ],
-      "version": "11.16.6",
+      "version": "11.16.7",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -1884,7 +1884,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/songwriting",
         "ref": "dist",
-        "sha": "b504cf38b67916a7347de4bde0f09f53a4050937"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "Songwriting craft companion: nine concern-scoped lyric-craft skills (workflow router, rhyme, object-writing, metaphor, meter-prosody, song-form, co-write, revise, practice) applying Pat Pattison's methods, with an object-writing agent that performs the sensory exercise itself and per-skill emission boundaries that route generation to the skill that owns it, plus Suno prompts (style, tagged lyrics, genre templates, troubleshooting) and making and editing songs in Suno through its MCP server.",
       "author": {
@@ -1904,7 +1904,7 @@
         "skill",
         "domain"
       ],
-      "version": "3.4.6",
+      "version": "3.4.7",
       "category": "audio",
       "tags": [
         "songwriting",
@@ -2160,7 +2160,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/source-control",
         "ref": "dist",
-        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
       "author": {
@@ -2182,7 +2182,7 @@
         "delivery",
         "skill"
       ],
-      "version": "23.0.2",
+      "version": "23.0.3",
       "category": "development",
       "tags": [
         "git",
@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "ed56115352cd262d78bd8cb210eff0a1bb5d8c79"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.12.6",
+      "version": "8.12.7",
       "category": "design",
       "tags": [
         "planning",
@@ -2281,7 +2281,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/domain-driven-design",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "Domain-driven-design practice skills. Today it owns a consuming project's ubiquitous-language glossary: finds and reads it for other skills, seeds a first one from the code with a person accepting each term, resolves ambiguous or overloaded terms, records canonical language and rejected synonyms, and checks code, copy and error messages for rejected words, within already-known bounded contexts.",
       "author": {
@@ -2299,7 +2299,7 @@
         "bounded-contexts",
         "skill"
       ],
-      "version": "0.12.5",
+      "version": "0.12.6",
       "category": "design",
       "tags": [
         "ddd",
@@ -4030,7 +4030,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/themes",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "3dc793a23ebe361a171372a3c5be0ad87c78f74b"
       },
       "description": "Backdrop themes for the Claude Code desktop app. The first, bedroom, is a teenager's bedroom in the country, about 2004, drawn as one SVG with a lighting shader that follows the time of day and the weather. It has a hallway, a television that reacts to Claude, sound (off by default), things to click (television, VCR, console, computer, lamps) and a /bedroom command.",
       "author": {
@@ -4046,7 +4046,7 @@
         "shader",
         "svg"
       ],
-      "version": "0.8.13",
+      "version": "0.8.14",
       "category": "claude-code",
       "tags": [
         "mod",
