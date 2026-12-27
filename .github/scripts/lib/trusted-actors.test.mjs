@@ -86,7 +86,7 @@ const RECORDED_ON_MAIN = {
   "id-negative": ["!Error"],
   "id-string": ["!Error"],
   "id-float": ["!Error"],
-  "id-unsafe": [{ ids: [U], humans: [U], logins: [["owner", U]] }],
+  "id-unsafe": ["!Error"],
   "kind-unknown": ["!Error"],
   "login-number": ["!Error"],
   "login-case": [{ ids: [7, 10], humans: [7, 10], logins: [["owner", 10]] }],

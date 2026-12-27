@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/lib/*.mjs
+// test-scope: .github/scripts/lib/*.mjs .github/scripts/lib/standards-github-api-client/*.mjs
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readdirSync, readFileSync } from "node:fs";
