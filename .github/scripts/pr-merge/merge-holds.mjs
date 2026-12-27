@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
-import { posix } from "node:path";
+import { existsSync, readFileSync } from "node:fs";
+import { dirname, join, posix } from "node:path";
 import process from "node:process";
-import { pathToFileURL } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const isSha = (value) => /^[0-9a-f]{40}$/.test(String(value));
 const isRepo = (value) => /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(String(value));
@@ -263,11 +263,7 @@ export const holdSwitches = (config) =>
   );
 
 export function readHoldSwitches(path) {
-  try {
-    return holdSwitches(JSON.parse(readFileSync(path, "utf8")));
-  } catch {
-    return holdSwitches(undefined);
-  }
+  return holdSwitches(readJsonFile(path));
 }
 
 export function switchesCli([configFile] = []) {
@@ -655,21 +651,17 @@ export function baseMergesOnly(then, now, from, inBase = new Set()) {
   );
 }
 
-export function baseMergeCarry(then, now, from, ...rest) {
-  let inBase = [];
-  let diffs = null;
-  let changed;
-  if (
-    rest.length === 1 &&
-    !Array.isArray(rest[0]) &&
-    rest[0] &&
-    typeof rest[0] === "object" &&
-    ("inBase" in rest[0] || "diffs" in rest[0] || "changed" in rest[0])
-  ) {
-    ({ inBase = [], diffs = null, changed } = rest[0]);
-  } else {
-    [inBase = [], diffs = null, changed] = rest;
+function unpackOptions(rest, keys, matchKeys = null) {
+  const first = rest[0];
+  const isObject = rest.length === 1 && first && typeof first === "object" && !Array.isArray(first) && !(first instanceof Set);
+  if (isObject && (!matchKeys || matchKeys.some((key) => key in first))) {
+    return first;
   }
+  return Object.fromEntries(keys.map((key, index) => [key, rest[index]]));
+}
+
+export function baseMergeCarry(then, now, from, ...rest) {
+  const { inBase = [], diffs = null, changed } = unpackOptions(rest, ["inBase", "diffs", "changed"], ["inBase", "diffs", "changed"]);
   const whole = diffs === null || (Array.isArray(diffs) && Number.isInteger(changed) && diffFiles(diffs[1])?.length === changed);
   return whole && baseMergesOnly(then, now, from, new Set(inBase)) && sameNetChange(then, now, diffs);
 }
@@ -699,31 +691,19 @@ function sameModes(merges, trees) {
 }
 
 export function approvalCarry(then, now, from, inBase, ...rest) {
-  let merges;
-  let based;
-  let dismissal = null;
-  let trees = null;
-  let holdPaths;
-  let diffs = null;
-  let mergeDiffs = null;
-  let floor = null;
-  if (
-    rest.length === 1 &&
-    rest[0] &&
-    typeof rest[0] === "object" &&
-    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0] || "floor" in rest[0])
-  ) {
-    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null } = rest[0]);
-  } else {
-    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null] = rest;
-  }
+  const opts = unpackOptions(
+    rest,
+    ["merges", "based", "dismissal", "trees", "holdPaths", "diffs", "mergeDiffs", "floor", "carryRefuses"],
+    ["merges", "based", "holdPaths", "diffs", "floor", "carryRefuses"],
+  );
+  const { merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null, carryRefuses } = opts;
   const pushed = (commits) => dismissal === null || (commits ?? []).some((c) => c?.sha === dismissal);
   const merged = baseMergesOnly(then, now, from, new Set(inBase)) && pushed(newCommits(then, now)) && (sameNetChange(then, now, diffs) || exactBaseCarry(merges, based, trees, mergeDiffs));
-  return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null, floor) && pushed(listedCommits(merges)));
+  return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null, floor, carryRefuses) && pushed(listedCommits(merges)));
 }
 
 // BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
-export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "docs/conventions/pr-pipeline/**", "schemas/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/source-control/lib/merge-holds.mjs", "plugins/source-control/lib/hold-path-classes.json", "plugins/performance/scripts/**", "plugins/harness-ops/skills/inventory/scripts/**", "plugins/ai-briefing/skills/generate/scripts/**", "plugins/harness-config/skills/audit-permission-state/scripts/**", "plugins/knowledge/skills/course-digest/scripts/**", "plugins/knowledge/skills/video-digest/scripts/**", "plugins/skill-quality/scripts/**", "plugins/source-control/scripts/**", "plugins/testing/skills/check-visual-parity/scripts/**", "plugins/testing/skills/run-e2e/scripts/**", "plugins/testing/scripts/**", ".github/recurring-schedule.json", ".github/standards-sync-review-exempt.json", "docs/upstream/**", "plugins/evals/skills/validate/scripts/**", "plugins/evals/skills/plugin-eval/scripts/**", "plugins/testing/evals/browser-probe/**", "plugins/work-items/scripts/**", "plugins/work-items/tools/work-item-tracker/**", "plugins/harness-ops/skills/changelog/scripts/**", "plugins/instruction-placement/scripts/**", "plugins/app-control/scripts/**", "plugins/formal-verification/scripts/**", "plugins/formal-verification/lib/**", "plugins/formal-verification/defaults.json", "plugins/formal-verification/schemas/**", "plugins/code-metrics/scripts/**", "plugins/code-metrics/skills/audit/scripts/**", "plugins/work-items/skills/triage/scripts/**", "plugins/work-items/skills/triage/schemas/**", "plugins/guardrails/git-hooks/reference-verify.sh", "plugins/bash-format/git-hooks/lint-full.sh", "plugins/code-tidying/git-hooks/comment-lint-ci.sh"]);
+export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "config/pr-pipeline.yaml", "docs/conventions/pr-pipeline/**", "schemas/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/source-control/lib/merge-holds.mjs", "plugins/source-control/lib/hold-path-classes.json", "plugins/source-control/scripts/**"]);
 // END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 const matchesHoldGlob = (path, glob) => {
@@ -732,19 +712,18 @@ const matchesHoldGlob = (path, glob) => {
   return candidates.some((each) => matchesHoldPath(path, each));
 };
 
-export function ungatedSince(merges, holdPaths, diff = null, floor = null) {
+export function ungatedSince(merges, holdPaths, diff = null, floor = null, carryRefuses = undefined) {
   const listed = merges?.files;
   if (merges?.status !== "ahead" || merges.behind_by !== 0 || listedCommits(merges) === null || !Array.isArray(listed)) return false;
   const files = listed.length >= COMPARE_FILES ? diffFiles(diff) : listed;
   if (files !== listed && !diffCovers(merges, files)) return false;
-  if (!files.every((f) => typeof f?.filename === "string")) return false;
+  if (!files.every((f) => typeof f?.filename === "string") || (carryRefuses !== undefined && (!Array.isArray(carryRefuses) || !carryRefuses.every((g) => typeof g === "string" && g !== "")))) return false;
   const paths = files.flatMap((f) => [f.filename, ...(typeof f.previous_filename === "string" ? [f.previous_filename] : [])]);
+  const refuses = carryRefuses === undefined ? CARRY_REFUSES : [...CARRY_REFUSES, ...carryRefuses];
   if (Array.isArray(floor)) {
-    if (!Array.isArray(holdPaths)) return false;
-    const globs = [...floor, ...holdPaths, ...CARRY_REFUSES];
-    return !paths.some((path) => globs.some((glob) => matchesHoldGlob(path, glob)));
+    return Array.isArray(holdPaths) && !paths.some((path) => [...floor, ...holdPaths, ...refuses].some((glob) => matchesHoldGlob(path, glob)));
   }
-  const loaded = [...REVIEW_FLOOR, ...CARRY_REFUSES].map(undot);
+  const loaded = [...REVIEW_FLOOR, ...refuses].map(undot);
   return Array.isArray(holdPaths) && pathHold(paths, holdPaths) === null && !paths.some((path) => matchesFolded(undot(path), loaded));
 }
 
@@ -798,10 +777,10 @@ export function liftsOf(reviews, humans, dismissed = new Map()) {
 
 function parseLiftersOptions(rest) {
   if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
-    return { humans: rest[0].humans, holdPaths: rest[0].holdPaths, mainTip: rest[0].mainTip };
+    return { humans: rest[0].humans, holdPaths: rest[0].holdPaths, mainTip: rest[0].mainTip, carryRefuses: rest[0].carryRefuses };
   }
   const [humans, holdPaths, opts = {}] = rest;
-  return { humans, holdPaths, mainTip: opts?.mainTip };
+  return { humans, holdPaths, mainTip: opts?.mainTip, carryRefuses: opts?.carryRefuses };
 }
 
 function makeLiftReaders(github, repo) {
@@ -819,7 +798,7 @@ function makeLiftReaders(github, repo) {
   return { compare, whole, tree };
 }
 
-async function evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal, holdPaths, readers }) {
+async function evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal, holdPaths, carryRefuses, readers }) {
   const sha40 = (value) => (isSha(value) ? value : null);
   const [then, now] = [await readers.whole(`${tip}...${sha}`), await readers.whole(`${tip}...${head}`)];
   const diffs = await capDiffs(github, repo, [`${tip}...${sha}`, `${tip}...${head}`], [then, now]);
@@ -833,15 +812,15 @@ async function evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal
     mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`, `${from}...${to}`], [merges, based]);
     trees = [await readers.tree(head), await readers.tree(to)];
   }
-  if (approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, diffs, mergeDiffs })) return true;
-  if (holdPaths === undefined) return false;
+  if (approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, diffs, mergeDiffs, carryRefuses })) return true;
+  if (holdPaths === undefined || carryRefuses === null) return false;
   if (merges === null) merges = await readers.whole(`${sha}...${head}`).catch(() => null);
   if (mergeDiffs === null && merges !== null) mergeDiffs = await capDiffs(github, repo, [`${sha}...${head}`], [merges]).catch(() => null);
-  return approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs });
+  return approvalCarry(then, now, sha, inBase, { merges, based, dismissal, trees, holdPaths, diffs, mergeDiffs, carryRefuses });
 }
 
 export async function liftersOf(github, repo, number, head, ...rest) {
-  const { humans, holdPaths, mainTip } = parseLiftersOptions(rest);
+  const { humans, holdPaths, mainTip, carryRefuses } = parseLiftersOptions(rest);
   try {
     const pull = await github("GET", `/repos/${repo}/pulls/${number}`);
     const base = pull?.base?.ref;
@@ -858,7 +837,7 @@ export async function liftersOf(github, repo, number, head, ...rest) {
     for (const { login, sha, dismissal } of lifts) {
       if (sha === head) {
         if (dismissal === null) lifters.add(login);
-      } else if (carrying && (await evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal, holdPaths, readers }))) {
+      } else if (carrying && (await evaluateCarryLift({ github, repo, pull, head, tip, sha, dismissal, holdPaths, carryRefuses, readers }))) {
         lifters.add(login);
       }
     }
@@ -905,15 +884,6 @@ async function carries({ github, actions, repo, comment, head, base, branch, num
   } catch {
     return false;
   }
-}
-
-function parseCostDecisionOptions(rest, github) {
-  if (rest.length === 1 && !(rest[0] instanceof Set) && rest[0] && typeof rest[0] === "object") {
-    const { humans, head, actions = github, missing = null } = rest[0];
-    return { humans, head, actions, missing };
-  }
-  const [humans, head, actions = github, missing = null] = rest;
-  return { humans, head, actions, missing };
 }
 
 function linkedIssueOf(pull, body, repo) {
@@ -1000,7 +970,7 @@ async function collectDecisions({ github, repo, links, number, pull, body, human
 }
 
 export async function costDecision(github, repo, number, body, ...rest) {
-  const { humans, head, actions, missing } = parseCostDecisionOptions(rest, github);
+  const { humans, head, actions = github, missing = null } = unpackOptions(rest, ["humans", "head", "actions", "missing"]);
   const links = extractDecisionLinks(body, repo);
   if (!links.length) return null;
   const [owner, name] = repo.split("/");
@@ -1062,15 +1032,7 @@ export function pathLifters(items, humans, head) {
 }
 
 export function holds(files, holdPaths, ...rest) {
-  let lifters = [];
-  let decision = null;
-  let pathHolds = true;
-  let missing = [];
-  if (rest.length === 1 && !Array.isArray(rest[0]) && rest[0] && typeof rest[0] === "object") {
-    ({ lifters = [], decision = null, pathHolds = true, missing = [] } = rest[0]);
-  } else {
-    [lifters = [], decision = null, pathHolds = true, missing = []] = rest;
-  }
+  const { lifters = [], decision = null, pathHolds = true, missing = [] } = unpackOptions(rest, ["lifters", "decision", "pathHolds", "missing"]);
   const reasons = [];
   const pathReason = pathHold(files, holdPaths, pathHolds);
   const readable = Array.isArray(files) && Array.isArray(holdPaths);
@@ -1142,13 +1104,21 @@ const escape = (text) => String(text).replaceAll("%", "%25").replaceAll("\r", "%
 export const humansOf = (actors) =>
   new Set(actors.filter((actor) => actor?.kind === "human" && Number.isInteger(actor?.id)).map(({ id }) => id));
 
-function linkOf(file, body, repo) {
+function readJsonFile(path, fallback = undefined) {
+  if (!path) return fallback;
   try {
-    const { record, closing } = JSON.parse(readFileSync(file, "utf8"));
-    return linkHold(record, body, closing, repo);
+    return JSON.parse(readFileSync(path, "utf8"));
   } catch {
+    return fallback;
+  }
+}
+
+function linkOf(file, body, repo) {
+  const parsed = readJsonFile(file);
+  if (!parsed || typeof parsed !== "object") {
     return "its issue link could not be checked against its verifier pass";
   }
+  return linkHold(parsed.record, body, parsed.closing, repo);
 }
 
 export function changeOf(line) {
@@ -1188,13 +1158,22 @@ export function unblockStops(statuses) {
 
 export const TRACKER_BINDING_PATH = "config/work-items.yaml";
 
+function runYqJson(text, query) {
+  return execFileSync("yq", ["-o=json", "-I=0", query, "-"], {
+    input: text,
+    encoding: "utf8",
+    timeout: 30_000,
+    maxBuffer: 1 << 20,
+  });
+}
+
 export function trackerBindingText(path) {
   const text = readFileSync(path, "utf8");
   if (!String(path).endsWith(".yaml")) {
     return text;
   }
   try {
-    return execFileSync("yq", ["-o=json", "-I=0", ".tracker", "-"], { input: text, encoding: "utf8", timeout: 30_000, maxBuffer: 1 << 20 });
+    return runYqJson(text, ".tracker");
   } catch (error) {
     throw new Error(`yq could not read ${path}: ${error.code ?? error.message}`);
   }
@@ -1333,13 +1312,7 @@ export async function queuedPinHold({ pull, comments, reviews, appId, pinHolds =
   return `#${pull.number}: ${held}.`;
 }
 
-function pullAuthor(path) {
-  try {
-    return JSON.parse(readFileSync(path, "utf8"))?.user ?? null;
-  } catch {
-    return null;
-  }
-}
+const pullAuthor = (path) => readJsonFile(path)?.user ?? null;
 
 const lines = (file) => readFileSync(file, "utf8").split("\n").filter((line) => line.trim());
 
@@ -1395,14 +1368,7 @@ function parseMainArgs(argv) {
   return { number, bodyFile, discussionFile, filesFile, deniedFile, actorsFile, head, verdictsFile, linkFile, evidenceFile };
 }
 
-function readEvidenceFile(evidenceFile) {
-  if (!evidenceFile) return undefined;
-  try {
-    return JSON.parse(readFileSync(evidenceFile, "utf8"));
-  } catch {
-    return undefined;
-  }
-}
+const readEvidenceFile = (evidenceFile) => readJsonFile(evidenceFile);
 
 function resolveUnverifiedReason(records, evidence, head, repo) {
   const unverified = verdictHold(records, repo);
@@ -1491,18 +1457,9 @@ const EVAL_OPS = Object.freeze({
   "base-merge-carry": ({ then, now, start, inBase = [], diffs = null, changed }) =>
     baseMergeCarry(then, now, start, { inBase: asArray(inBase), diffs, changed: changed === null ? undefined : changed }),
   "exact-base-carry": ({ merges, based, trees = null, diffs = null }) => exactBaseCarry(merges, based, trees, diffs),
-  "ungated-since": ({ merges, holdPaths, diff = null, floor = null }) => ungatedSince(merges, holdPaths, diff, floor),
-  "approval-carry": ({ then, now, start, inBase = [], merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null }) =>
-    approvalCarry(then, now, start, asArray(inBase), {
-      merges,
-      based,
-      dismissal,
-      trees,
-      holdPaths: holdPaths === null ? undefined : holdPaths,
-      diffs,
-      mergeDiffs,
-      floor,
-    }),
+  "ungated-since": ({ merges, holdPaths, diff = null, floor = null, carryRefuses }) => ungatedSince(merges, holdPaths, diff, floor, carryRefuses),
+  "approval-carry": ({ then, now, start, inBase = [], merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null, carryRefuses }) =>
+    approvalCarry(then, now, start, asArray(inBase), { merges, based, dismissal, trees, holdPaths: holdPaths === null ? undefined : holdPaths, diffs, mergeDiffs, floor, carryRefuses }),
   "names-pull": ({ text, number }) => namesPull(text, number),
   "decision-gaps": ({ body }) => decisionGaps(body),
   "decision-links": ({ body, repo }) => extractDecisionLinks(body, repo),
@@ -1587,12 +1544,44 @@ function dispatchSubcommand(argv) {
   return undefined;
 }
 
-async function evaluatePathHolds({ github, repo, number, head, files, holdPaths, approved, humans, decision, missing, pathHolds }) {
+function resolveCarryRefusesFile(env) {
+  if (env.CARRY_REFUSES_FILE) return env.CARRY_REFUSES_FILE;
+  const baseDir = env.BASE_CONFIG || join(dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+  return ["config/pr-pipeline.yaml", "docs/conventions/pr-pipeline.yaml"]
+    .map((rel) => join(baseDir, rel))
+    .find((candidate) => existsSync(candidate));
+}
+
+function extractCarryRefuses(doc) {
+  let cur = doc;
+  if (!Array.isArray(cur)) {
+    for (const key of ["merge", "diff-check", "carry-refuses"]) {
+      if (!cur || typeof cur !== "object" || Array.isArray(cur)) return null;
+      if (!Object.hasOwn(cur, key)) return [];
+      cur = cur[key];
+    }
+  }
+  return Array.isArray(cur) && cur.every((glob) => typeof glob === "string" && glob !== "") ? cur : null;
+}
+
+function readCarryRefuses(env = process.env) {
+  const file = resolveCarryRefusesFile(env);
+  if (!file) return env.BASE_CONFIG ? null : [];
+  try {
+    const raw = readFileSync(file, "utf8");
+    const doc = JSON.parse(/\.(?:ya?ml)$/i.test(String(file)) ? runYqJson(raw, ".") : raw);
+    return extractCarryRefuses(doc);
+  } catch {
+    return null;
+  }
+}
+
+async function evaluatePathHolds({ github, repo, number, head, files, holdPaths, carryRefuses, approved, humans, decision, missing, pathHolds }) {
   const skipped = pathHolds ? null : pathHoldKind(files, holdPaths);
   if (skipped) console.log(`#${number}: path holds are off (merge.diff-check.path-holds), so nothing holds it for this: ${escape(skipped.reason)}.`);
   const held = pathHold(files, holdPaths, pathHolds);
   const lifted = !approved.length && held && Array.isArray(holdPaths) && isRepo(repo)
-    ? await liftersOf(github, repo, Number(number), head, { humans, holdPaths })
+    ? await liftersOf(github, repo, Number(number), head, { humans, holdPaths, carryRefuses })
     : { lifters: [] };
   const lifters = approved.length ? approved : lifted.lifters;
   const reasons = holds(files, holdPaths, { lifters, decision, pathHolds, missing });
@@ -1634,7 +1623,7 @@ export async function main(argv = process.argv.slice(2), { env = process.env, gi
         console.log(`#${number}: approval lifts are off (merge.verify-approval-lift), so ${approved.join(", ")}'s approval of this head lifts nothing: ${escape(reason)}.`);
       }
     };
-    const reasons = await evaluatePathHolds({ github, repo, number, head, files, holdPaths, approved, humans, decision, missing, pathHolds });
+    const reasons = await evaluatePathHolds({ github, repo, number, head, files, holdPaths, carryRefuses: readCarryRefuses(env), approved, humans, decision, missing, pathHolds });
     const verifier = evaluateVerifierHolds({ number, head, body, repo, env, verdictsFile, linkFile, evidenceFile, files, verifyLifters, unlifted });
     const pinHeld = await evaluatePinHold({ github, items, head, approved, pinHolds, number, verdictsFile });
     logHoldResults({ number, reasons, verifier, pinHeld });

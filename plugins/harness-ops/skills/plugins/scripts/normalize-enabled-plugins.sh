@@ -107,7 +107,7 @@ if [[ -n "$REPORT_PROJECT" ]]; then
   exit 0
 fi
 
-FILE="${FILE:-${FLEET_STATE_USER_SETTINGS:-$HOME/.claude/settings.json}}"
+FILE="${FILE:-${FLEET_STATE_USER_SETTINGS:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/settings.json}}"
 
 if [[ ! -f "$FILE" ]]; then
   echo "missing-file keys=0"

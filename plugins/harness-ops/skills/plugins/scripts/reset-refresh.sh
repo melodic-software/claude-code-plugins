@@ -8,7 +8,7 @@
 
 set -uo pipefail
 
-CLAUDE_DIR="$HOME/.claude"
+CLAUDE_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
 PLUGINS_DIR="$CLAUDE_DIR/plugins"
 INSTALLED_JSON="$PLUGINS_DIR/installed_plugins.json"
 MARKETPLACES_JSON="$PLUGINS_DIR/known_marketplaces.json"

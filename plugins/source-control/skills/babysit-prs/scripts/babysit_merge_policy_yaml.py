@@ -222,6 +222,29 @@ def floor_paths_in(text: str) -> FloorRows:
     return _FLOOR_ROWS[text]
 
 
+def carry_refuses_in(text: str) -> tuple[str, ...]:
+    rows = _records_below(text, "merge.diff-check.carry-refuses")
+    return tuple(
+        rows[k] for k in sorted((k for k in rows if k.isdecimal()), key=int) if rows[k]
+    )
+
+
+def corpus_trigger_patterns_in(text: str) -> tuple[tuple[str, str], ...]:
+    rows = _records_below(text, "corpus_trigger_patterns")
+    if not rows:
+        return ()
+    indices = sorted(
+        {int(prefix) for key in rows if (prefix := key.partition(".")[0]).isdecimal()}
+    )
+    result: list[tuple[str, str]] = []
+    for idx in indices:
+        pattern = rows.get(f"{idx}.pattern", "").strip()
+        reason = rows.get(f"{idx}.reason", "").strip()
+        if pattern and reason:
+            result.append((pattern, reason))
+    return tuple(result)
+
+
 _ISSUE_STATUS: dict[str, IssueStatusConfig | None] = {}
 
 
@@ -414,6 +437,8 @@ __all__ = (
     "_reader_lines",
     "_records_below",
     "_shared_bash",
+    "carry_refuses_in",
+    "corpus_trigger_patterns_in",
     "floor_paths_in",
     "resolve_bash",
     "yaml_records",

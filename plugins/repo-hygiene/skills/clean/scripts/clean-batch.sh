@@ -116,8 +116,9 @@ plugin_data_dir() {
     printf '%s\n' "$CLAUDE_PLUGIN_DATA"
     return 0
   fi
-  [[ -n "${HOME:-}" ]] || fail_usage "cannot place the batch plan: no --data-dir and HOME is not set (use --batch-plan FILE)"
-  printf '%s\n' "$HOME/.claude/plugins/data/repo-hygiene"
+  local cfg_dir="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
+  [[ -n "$cfg_dir" ]] || fail_usage "cannot place the batch plan: no --data-dir and neither CLAUDE_CONFIG_DIR nor HOME is set (use --batch-plan FILE)"
+  printf '%s\n' "${cfg_dir%/}/plugins/data/repo-hygiene"
 }
 
 TIER=""

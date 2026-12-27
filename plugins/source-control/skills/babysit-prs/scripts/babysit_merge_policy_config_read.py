@@ -798,6 +798,14 @@ CONFIG_FIELDS: tuple[ConfigField, ...] = (
         many=True,
     ),
     ConfigField(
+        "carry_refuses",
+        _is_texts,
+        _joined("carry_refuses"),
+        _listed("merge.diff-check.carry-refuses"),
+        "merge.diff-check.carry-refuses",
+        many=True,
+    ),
+    ConfigField(
         "check_inputs",
         _is_texts,
         "main's additions go to `head_check_inputs` instead",

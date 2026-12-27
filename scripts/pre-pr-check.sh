@@ -232,6 +232,7 @@ need_vocab_full=0
 need_graphql=0
 need_fixture_isolation_full=0
 need_import_cycles=0
+need_claude_config_dir=0
 declare -A need_generated=()
 
 for p in "${existing_files[@]}"; do
@@ -318,6 +319,7 @@ for p in "${all_paths[@]}"; do
   esac
   case "$p" in
     pyrightconfig.json) need_ratchet=1 ;;
+    scripts/check-claude-config-dir.py | scripts/check-claude-config-dir.test.sh) need_claude_config_dir=1 ;;
     scripts/check-import-cycles.py | scripts/test_check_import_cycles.py) need_import_cycles=1 ;;
     scripts/check-vocabulary.py | scripts/vocabulary-senses.json) need_vocab_full=1 ;;
     scripts/check-fixture-git-isolation.sh | scripts/lib/fixture-git-isolation-scan.awk | scripts/fixture-git-isolation-baseline.txt | scripts/fixture-git-global-baseline.txt)
@@ -330,6 +332,15 @@ for p in "${all_paths[@]}"; do
     .github/* | plugins/* | lib/*)
       case "$p" in
         *.js | *.cjs | *.mjs | *.sh | *.bash | *.yml | *.yaml | *.py) need_graphql=1 ;;
+        *) ;;
+      esac
+      ;;
+    *) ;;
+  esac
+  case "$p" in
+    plugins/*)
+      case "$p" in
+        *.sh | *.bash | *.py | *.mjs | *.js | *.ts | *.tsx | *.cjs) need_claude_config_dir=1 ;;
         *) ;;
       esac
       ;;
@@ -560,6 +571,9 @@ fi
 if ((need_import_cycles)) && [[ -f "$ROOT/scripts/check-import-cycles.py" ]]; then
   register_check "import-cycles" "python3 scripts/check-import-cycles.py"
 fi
+if ((need_claude_config_dir)) && [[ -f "$ROOT/scripts/check-claude-config-dir.py" ]]; then
+  register_check "claude-config-dir" "python3 scripts/check-claude-config-dir.py"
+fi
 
 if ((list_only)); then
   for name in "${check_names[@]}"; do
@@ -585,27 +599,6 @@ run_ruff() {
   else
     return 127
   fi
-}
-
-run_exec_bit() {
-  local p first_line entry mode bad=0
-  for p in "${existing_files[@]}"; do
-    first_line=""
-    IFS= read -r first_line <"$p" 2>/dev/null || true
-    [[ "$first_line" == '#!'* ]] || continue
-    entry="$(git -c core.quotePath=false ls-files --stage -- "$p" 2>/dev/null || true)"
-    if [[ -n "$entry" ]]; then
-      mode="${entry%% *}"
-      if [[ "$mode" == "100644" ]]; then
-        printf '%s has a shebang but git index mode is 100644. Fix: run "chmod +x -- %s && git update-index --chmod=+x -- %s", then commit.\n' "$p" "${p@Q}" "${p@Q}"
-        bad=1
-      fi
-    elif [[ ! -x "$p" ]]; then
-      printf '%s has a shebang but is not executable. Fix: run "chmod +x -- %s".\n' "$p" "${p@Q}"
-      bad=1
-    fi
-  done
-  return "$bad"
 }
 
 run_cant_fail_scan() {
@@ -718,7 +711,7 @@ run_one() {
   local -a cfg_args=()
   case "$name" in
     exec-bit)
-      run_exec_bit || rc=$?
+      pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${existing_files[@]}" || rc=$?
       ;;
     lychee-offline)
       if ! command -v lychee >/dev/null 2>&1; then
@@ -758,7 +751,7 @@ run_one() {
     selection-audit)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" "${selection_audit_suites[@]}" || rc=$?
       ;;
-    max-file-lines | dead-code-diff | purged-em-dashes | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
+    claude-config-dir | max-file-lines | dead-code-diff | purged-em-dashes | silent-skips | discriminating-test-skips | portability-lint | skill-leaf-names | skill-size-ratchets | hook-exec-form | hooks-description | bidi-unicode)
       pre_pr_parity::dispatch "$name" "$ROOT" "$mb" || rc=$?
       ;;
     shfmt)

@@ -265,6 +265,36 @@ pre_pr_parity::ensure_assembled() {
   export PLUGIN_TEST_ASSEMBLED_ROOT="$root/$test_root"
 }
 
+pre_pr_parity::run_exec_bit() {
+  local p first_line entry mode bad=0
+  for p in "$@"; do
+    first_line=""
+    IFS= read -r first_line <"$p" 2>/dev/null || true
+    [[ "$first_line" == '#!'* ]] || continue
+    entry="$(git -c core.quotePath=false ls-files --stage -- "$p" 2>/dev/null || true)"
+    if [[ -n "$entry" ]]; then
+      mode="${entry%% *}"
+      if [[ "$mode" == "100644" ]]; then
+        printf '%s has a shebang but git index mode is 100644. Fix: run "chmod +x -- %s && git update-index --chmod=+x -- %s", then commit.\n' "$p" "${p@Q}" "${p@Q}"
+        bad=1
+      fi
+    elif [[ ! -x "$p" ]]; then
+      printf '%s has a shebang but is not executable. Fix: run "chmod +x -- %s".\n' "$p" "${p@Q}"
+      bad=1
+    fi
+  done
+  return "$bad"
+}
+
+pre_pr_parity::run_claude_config_dir() {
+  local root="$1"
+  if ! command -v python3 >/dev/null 2>&1; then
+    printf 'SKIP tool missing: python3\n'
+    return 3
+  fi
+  python3 -I "$root/scripts/check-claude-config-dir.py" --root "$root" </dev/null
+}
+
 pre_pr_parity::dispatch() {
   local name="$1" root="$2" mb="$3"
   shift 3
@@ -288,6 +318,8 @@ pre_pr_parity::dispatch() {
     silent-revert) pre_pr_parity::run_silent_revert "$root" "$mb" ;;
     selection-audit) pre_pr_parity::run_selection_audit "$root" "$@" ;;
     plan-test-lanes) pre_pr_parity::run_plan_test_lanes "$root" "$mb" ;;
+    claude-config-dir) pre_pr_parity::run_claude_config_dir "$root" ;;
+    exec-bit) pre_pr_parity::run_exec_bit "$@" ;;
     *) return 2 ;;
   esac
 }

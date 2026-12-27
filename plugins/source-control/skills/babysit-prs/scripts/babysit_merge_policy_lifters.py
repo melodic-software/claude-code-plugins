@@ -40,6 +40,7 @@ class _CarriedLiftersRequest:
     humans: Collection[int]
     hold_paths: Sequence[str] | None = None
     floor: Floor = field(kw_only=True)
+    carry_refuses: Sequence[str] = field(default=(), kw_only=True)
 
 
 @dataclass
@@ -76,6 +77,7 @@ class _LiftEvalContext:
     changed: Any
     hold_paths: Sequence[str] | None
     floor: Floor
+    carry_refuses: Sequence[str] = ()
 
 
 def _read_dismissed_reviews(
@@ -172,6 +174,7 @@ def _lift_carries(ctx: _LiftEvalContext, lifted: str, dismissal: str | None) -> 
         trees=trees,
         floor=ctx.floor,
         diffs=diffs,
+        carry_refuses=ctx.carry_refuses,
     )
     if carries(merges=merges, merge_diffs=merge_diffs):
         return True
@@ -215,6 +218,7 @@ def carried_lifters(*args: Any, **kwargs: Any) -> list[str]:
             json_object(now_pr).get("changed_files"),
             req.hold_paths,
             req.floor,
+            req.carry_refuses,
         )
         for login, lifted, dismissal in lifts:
             if lifted == sha:

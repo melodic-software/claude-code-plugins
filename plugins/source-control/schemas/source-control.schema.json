@@ -252,6 +252,19 @@
       "items": { "type": "string", "minLength": 1 },
       "description": "Repository-relative files that record the approved runner labels. /source-control:babysit-prs routes a wrong organization-owned runs-on label to them. Unset: the repository's own CI documentation."
     },
+    "corpus_trigger_patterns": {
+      "type": "array",
+      "description": "Repository-specific file globs whose changes trigger full-corpus CI, warned about by /source-control:pull-request prep alongside the built-in manifest and lockfile defaults. Each entry names a fnmatch glob pattern and a short reason.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["pattern", "reason"],
+        "properties": {
+          "pattern": { "type": "string", "minLength": 1 },
+          "reason": { "type": "string", "minLength": 1 }
+        }
+      }
+    },
     "trusted_actors_source": {
       "enum": ["repository", "standards"],
       "default": "repository",

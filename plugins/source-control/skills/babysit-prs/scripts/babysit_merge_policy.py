@@ -568,6 +568,10 @@ from babysit_merge_policy_yaml import _read_concern_values as _read_concern_valu
 from babysit_merge_policy_yaml import _reader_lines as _reader_lines
 from babysit_merge_policy_yaml import _records_below as _records_below
 from babysit_merge_policy_yaml import _shared_bash as _shared_bash
+from babysit_merge_policy_yaml import carry_refuses_in as carry_refuses_in
+from babysit_merge_policy_yaml import (
+    corpus_trigger_patterns_in as corpus_trigger_patterns_in,
+)
 from babysit_merge_policy_yaml import floor_paths_in as floor_paths_in
 from babysit_merge_policy_yaml import resolve_bash as resolve_bash
 from babysit_merge_policy_yaml import yaml_records as yaml_records
@@ -603,6 +607,7 @@ CARRY_REFUSES: tuple[str, ...] = (
     ".github/actions/**",
     ".github/scripts/**",
     ".github/standards/**",
+    "config/pr-pipeline.yaml",
     "docs/conventions/pr-pipeline/**",
     "schemas/pr-pipeline/**",
     "scripts/**",
@@ -610,38 +615,6 @@ CARRY_REFUSES: tuple[str, ...] = (
     "plugins/source-control/skills/babysit-prs/scripts/**",
     "plugins/source-control/lib/merge-holds.mjs",
     "plugins/source-control/lib/hold-path-classes.json",
-    "plugins/performance/scripts/**",
-    "plugins/harness-ops/skills/inventory/scripts/**",
-    "plugins/ai-briefing/skills/generate/scripts/**",
-    "plugins/harness-config/skills/audit-permission-state/scripts/**",
-    "plugins/knowledge/skills/course-digest/scripts/**",
-    "plugins/knowledge/skills/video-digest/scripts/**",
-    "plugins/skill-quality/scripts/**",
     "plugins/source-control/scripts/**",
-    "plugins/testing/skills/check-visual-parity/scripts/**",
-    "plugins/testing/skills/run-e2e/scripts/**",
-    "plugins/testing/scripts/**",
-    ".github/recurring-schedule.json",
-    ".github/standards-sync-review-exempt.json",
-    "docs/upstream/**",
-    "plugins/evals/skills/validate/scripts/**",
-    "plugins/evals/skills/plugin-eval/scripts/**",
-    "plugins/testing/evals/browser-probe/**",
-    "plugins/work-items/scripts/**",
-    "plugins/work-items/tools/work-item-tracker/**",
-    "plugins/harness-ops/skills/changelog/scripts/**",
-    "plugins/instruction-placement/scripts/**",
-    "plugins/app-control/scripts/**",
-    "plugins/formal-verification/scripts/**",
-    "plugins/formal-verification/lib/**",
-    "plugins/formal-verification/defaults.json",
-    "plugins/formal-verification/schemas/**",
-    "plugins/code-metrics/scripts/**",
-    "plugins/code-metrics/skills/audit/scripts/**",
-    "plugins/work-items/skills/triage/scripts/**",
-    "plugins/work-items/skills/triage/schemas/**",
-    "plugins/guardrails/git-hooks/reference-verify.sh",
-    "plugins/bash-format/git-hooks/lint-full.sh",
-    "plugins/code-tidying/git-hooks/comment-lint-ci.sh",
 )
 # END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py

@@ -573,6 +573,11 @@
               "items": { "type": "string", "minLength": 1 },
               "description": "Globs a lane-merged diff may not touch. Empty: the pr-merge lane denies no path."
             },
+            "carry-refuses": {
+              "type": "array",
+              "items": { "type": "string", "minLength": 1 },
+              "description": "Repository-specific globs beyond the built-in VCS/CI defaults whose changes refuse to carry an earlier trusted approval across later pushes."
+            },
             "max-changed-lines": {
               "type": "integer",
               "minimum": 1,

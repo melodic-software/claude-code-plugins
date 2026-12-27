@@ -10,7 +10,7 @@ cm_report_root() {
   if [[ "$seg" == code-metrics || "$seg" == code-metrics-* ]]; then
     printf '%s/reports\n' "$CLAUDE_PLUGIN_DATA"
   else
-    printf '%s/.claude/plugins/data/code-metrics/reports\n' "${HOME:-.}"
+    printf '%s/plugins/data/code-metrics/reports\n' "${CLAUDE_CONFIG_DIR:-${HOME:-.}/.claude}"
   fi
 }
 

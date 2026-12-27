@@ -188,7 +188,8 @@ if scope_empty; then
       config_probe="$CONFIG has no fleet.root or fleet.repo entry"
     else
       home_dir="${HOME:-${USERPROFILE:-}}"
-      config_probe="${PROJECT_DIR:+$PROJECT_DIR/.claude/repo-fleet-hygiene.conf, }${home_dir}/.claude/repo-fleet-hygiene.conf: neither exists"
+      cfg_dir="${CLAUDE_CONFIG_DIR:-${home_dir:+$home_dir/.claude}}"
+      config_probe="${PROJECT_DIR:+$PROJECT_DIR/.claude/repo-fleet-hygiene.conf, }${cfg_dir%/}/repo-fleet-hygiene.conf: neither exists"
     fi
     cat >&2 <<EOF
 Error: no scope resolved. Probed, in order:

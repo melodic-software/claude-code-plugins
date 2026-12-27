@@ -66,6 +66,7 @@ class PipelineConfig:
     dependabot_majors: str = "hold"
     high_path_floor: bool = False
     floor_paths: FloorRows = ()
+    carry_refuses: tuple[str, ...] = ()
     path_holds: bool = False
     pin_hold: bool = False
     vouch_provenance_hold: bool = False
