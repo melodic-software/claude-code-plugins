@@ -3,7 +3,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendGithubKeyValues, appendStepSummary } from "./github-io.ts";
+import { appendSummary, setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const NO_RESULT_CLASSES: ReadonlySet<string> = new Set([
   "rate-limit",
@@ -155,13 +155,13 @@ export function main(
   if (!outcome.ok) {
     process.stdout.write(`::error::${outcome.message}\n`);
     if (!NO_RESULT_CLASSES.has(env.LEG_CLASS ?? "")) {
-      appendGithubKeyValues(env.GITHUB_OUTPUT, { result: "failed" });
+      setOutputs({ result: "failed" }, env.GITHUB_OUTPUT, { singleLine: true });
     }
     return 1;
   }
   process.stdout.write(`::notice::${outcome.message}\n`);
-  appendStepSummary(env.GITHUB_STEP_SUMMARY, outcome.message);
-  appendGithubKeyValues(env.GITHUB_OUTPUT, { result: "passed" });
+  appendSummary(outcome.message, env.GITHUB_STEP_SUMMARY);
+  setOutputs({ result: "passed" }, env.GITHUB_OUTPUT, { singleLine: true });
   return 0;
 }
 

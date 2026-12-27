@@ -2,13 +2,12 @@ import { readFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendGithubKeyValues } from "./github-io.ts";
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { readLatestClaudeCodeRelease } from "./npm-latest-release.ts";
 
 const SEMVER_RE = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$/;
 const TRACKED_VERSION_RE =
   /Last audited upstream state:\*\*\s+changelog through `([0-9]+\.[0-9]+\.[0-9]+)`/;
-export const NPM_LATEST_URL = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
-const FETCH_TIMEOUT_MS = 15_000;
 
 export interface PreflightResult {
   readonly proceed: boolean;
@@ -57,25 +56,17 @@ export async function evaluatePreflight(
     };
   }
 
-  let latest = "";
-  try {
-    const response = await fetchImpl(NPM_LATEST_URL, {
-      signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-    });
-    if (!response.ok) {
-      return {
-        proceed: true,
-        message: `::notice::preflight fetch failed (npm=HTTP ${String(response.status)}); proceeding to select-release`,
-      };
-    }
-    const payload = (await response.json()) as { version?: unknown };
-    latest = typeof payload.version === "string" ? payload.version : "";
-  } catch {
+  const release = await readLatestClaudeCodeRelease(fetchImpl);
+  if (!release.ok) {
     return {
       proceed: true,
-      message: "::notice::preflight fetch failed (npm=error); proceeding to select-release",
+      message:
+        release.reason === "http"
+          ? `::notice::preflight fetch failed (npm=HTTP ${String(release.status)}); proceeding to select-release`
+          : "::notice::preflight fetch failed (npm=error); proceeding to select-release",
     };
   }
+  const latest = release.version;
 
   const tracked = parseTrackedVersion(ledgerText);
   if (!SEMVER_RE.test(latest) || !SEMVER_RE.test(tracked)) {
@@ -106,9 +97,13 @@ export async function main(
   if (result.message) {
     process.stdout.write(`${result.message}\n`);
   }
-  appendGithubKeyValues(env.GITHUB_OUTPUT, {
-    proceed: result.proceed ? "true" : "false",
-  });
+  setOutputs(
+    {
+      proceed: result.proceed ? "true" : "false",
+    },
+    env.GITHUB_OUTPUT,
+    { singleLine: true },
+  );
   return 0;
 }
 

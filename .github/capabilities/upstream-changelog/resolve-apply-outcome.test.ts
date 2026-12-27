@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/upstream-changelog/resolve-apply-outcome.ts .github/capabilities/upstream-changelog/github-io.ts .github/workflows/upstream-apply-changelog.yml
+// test-scope: .github/capabilities/upstream-changelog/resolve-apply-outcome.ts .github/scripts/lib/step-runtime.mjs .github/workflows/upstream-apply-changelog.yml
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

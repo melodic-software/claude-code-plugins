@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/upstream-changelog/hash-scan-output.ts .github/capabilities/upstream-changelog/github-io.ts .github/workflows/_upstream-apply-changelog-scan.yml
+// test-scope: .github/capabilities/upstream-changelog/hash-scan-output.ts .github/scripts/lib/step-runtime.mjs .github/workflows/_upstream-apply-changelog-scan.yml
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";

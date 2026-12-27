@@ -16,7 +16,8 @@ function uniqueDelimiter(value) {
   return delimiter;
 }
 
-function formatOutputs(entries) {
+function formatOutputs(entries, options = {}) {
+  const { singleLine = false } = options ?? {};
   const lines = [];
   for (const [key, rawValue] of Object.entries(entries)) {
     if (rawValue === undefined || rawValue === null) continue;
@@ -25,6 +26,9 @@ function formatOutputs(entries) {
     }
     const value = String(rawValue);
     if (value.includes("\n") || value.includes("\r")) {
+      if (singleLine) {
+        throw new Error(`Multiline value not permitted for GitHub output key ${key}`);
+      }
       const delimiter = uniqueDelimiter(value);
       lines.push(`${key}<<${delimiter}\n${value}\n${delimiter}`);
     } else {
@@ -72,7 +76,8 @@ export function parseKeyValueLines(text) {
 
 export function setOutputs(entries, ...rest) {
   const outputPath = rest.length > 0 ? rest[0] : process.env.GITHUB_OUTPUT;
-  const payload = formatOutputs(entries);
+  const options = rest.length > 1 ? rest[1] : undefined;
+  const payload = formatOutputs(entries, options);
   if (payload && outputPath) {
     appendFileSync(outputPath, payload, "utf8");
   }

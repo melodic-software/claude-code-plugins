@@ -3,7 +3,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendGithubKeyValues } from "./github-io.ts";
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const DEFAULT_DAILY_CAP = 3;
 
@@ -63,7 +63,7 @@ export function prepareGate(
 
   const configPath = env.LANES_CONFIG || ".github/automation-lanes.json";
   const dailyCap = resolveDailyCap(readLanesConfig(configPath));
-  appendGithubKeyValues(env.GITHUB_ENV, { DAILY_CAP: String(dailyCap) });
+  setOutputs({ DAILY_CAP: String(dailyCap) }, env.GITHUB_ENV, { singleLine: true });
   return dailyCap;
 }
 

@@ -1,7 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendStepSummary } from "./github-io.ts";
+import { appendSummary } from "../../scripts/lib/step-runtime.mjs";
 
 export interface HandoffNotice {
   readonly level: "warning" | "notice";
@@ -33,7 +33,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
   const notice = formatHandoffNotice(env);
   if (!notice) return 0;
   process.stdout.write(`::${notice.level}::${notice.line}\n`);
-  appendStepSummary(env.GITHUB_STEP_SUMMARY, notice.line);
+  appendSummary(notice.line, env.GITHUB_STEP_SUMMARY);
   return 0;
 }
 
