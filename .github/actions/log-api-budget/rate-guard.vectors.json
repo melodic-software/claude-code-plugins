@@ -6,51 +6,128 @@
       "input": {
         "url": "https://api.github.com/repos/o/r/pulls/1",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "API rate limit exceeded for installation ID 1." }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "API rate limit exceeded for installation ID 1."
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792751600, "pool": "core" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792751600,
+        "pool": "core"
+      }
     },
     {
       "name": "primary 429 on graphql: remaining 0 stops the graphql resource",
       "input": {
         "url": "https://api.github.com/graphql",
         "status": 429,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792750000", "x-ratelimit-resource": "graphql" },
-        "body": { "message": "API rate limit exceeded" }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792750000",
+          "x-ratelimit-resource": "graphql"
+        },
+        "body": {
+          "message": "API rate limit exceeded"
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792750000, "pool": "graphql" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792750000,
+        "pool": "graphql"
+      }
     },
     {
       "name": "200 with remaining 0: the next call would be refused, so stop now",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792749000", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792749000",
+          "x-ratelimit-resource": "core"
+        },
         "body": []
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792749000, "pool": "core" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792749000,
+        "pool": "core"
+      }
     },
     {
       "name": "secondary 403 with retry-after stops every pool for retry-after seconds",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues/1/comments",
         "status": 403,
-        "headers": { "retry-after": "120", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again." }
+        "headers": {
+          "retry-after": "120",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+        }
       },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748120, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748120,
+        "pool": "*"
+      }
     },
     {
       "name": "429 with retry-after and no message",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 429, "headers": { "retry-after": "30" }, "body": "" },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748030, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 429,
+        "headers": {
+          "retry-after": "30"
+        },
+        "body": ""
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748030,
+        "pool": "*"
+      },
       "server_error": false
     },
     {
       "name": "retry-after on any status is honored",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 503, "headers": { "retry-after": "5" }, "body": "" },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748005, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 503,
+        "headers": {
+          "retry-after": "5"
+        },
+        "body": ""
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748005,
+        "pool": "*"
+      },
       "server_error": true
     },
     {
@@ -58,255 +135,635 @@
       "input": {
         "url": "https://api.github.com/repos/o/r/issues",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "You have exceeded a secondary rate limit." }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "You have exceeded a secondary rate limit."
+        }
       },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792748060, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792748060,
+        "pool": "*"
+      }
     },
     {
       "name": "secondary 403 with remaining 0 still stops every pool, until x-ratelimit-reset",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "You have exceeded a secondary rate limit." }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "You have exceeded a secondary rate limit."
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792751600, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792751600,
+        "pool": "*"
+      }
     },
     {
       "name": "primary rate-limit 403 with no headers stops every pool for an hour, past any primary reset",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 403, "headers": {}, "body": "{\"message\":\"API rate limit exceeded for installation ID 1.\"}" },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792751600, "pool": "*" }
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 403,
+        "headers": {},
+        "body": "{\"message\":\"API rate limit exceeded for installation ID 1.\"}"
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792751600,
+        "pool": "*"
+      }
     },
     {
       "name": "both retry-after and an exhausted window: the later time wins",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 403,
-        "headers": { "retry-after": "60", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "API rate limit exceeded" }
+        "headers": {
+          "retry-after": "60",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "API rate limit exceeded"
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792751600, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792751600,
+        "pool": "*"
+      }
     },
     {
       "name": "graphql 200 with errors type RATE_LIMITED stops graphql until the reset",
       "input": {
         "url": "https://api.github.com/graphql",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792750000", "x-ratelimit-resource": "graphql" },
-        "body": { "data": null, "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded for installation ID 1." }] }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792750000",
+          "x-ratelimit-resource": "graphql"
+        },
+        "body": {
+          "data": null,
+          "errors": [
+            {
+              "type": "RATE_LIMITED",
+              "message": "API rate limit exceeded for installation ID 1."
+            }
+          ]
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792750000, "pool": "graphql" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792750000,
+        "pool": "graphql"
+      }
     },
     {
       "name": "graphql RATE_LIMITED with no headers: graphql pool from the url, for an hour",
-      "input": { "url": "https://api.github.com/graphql", "status": 200, "headers": {}, "body": { "errors": [{ "type": "RATE_LIMITED" }] } },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792751600, "pool": "graphql" }
+      "input": {
+        "url": "https://api.github.com/graphql",
+        "status": 200,
+        "headers": {},
+        "body": {
+          "errors": [
+            {
+              "type": "RATE_LIMITED"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792751600,
+        "pool": "graphql"
+      }
     },
     {
       "name": "graphql 200 with a secondary-limit message and no type stops every pool for the minute",
       "input": {
         "url": "https://api.github.com/graphql",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "graphql" },
-        "body": { "errors": [{ "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again." }] }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "graphql"
+        },
+        "body": {
+          "errors": [
+            {
+              "message": "You have exceeded a secondary rate limit. Please wait a few minutes before you try again."
+            }
+          ]
+        }
       },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792748060, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792748060,
+        "pool": "*"
+      }
     },
     {
       "name": "graphql 403 with a secondary-limit message and retry-after",
       "input": {
         "url": "https://api.github.com/graphql",
         "status": 403,
-        "headers": { "retry-after": "90" },
-        "body": { "errors": [{ "message": "You have exceeded a secondary rate limit." }] }
+        "headers": {
+          "retry-after": "90"
+        },
+        "body": {
+          "errors": [
+            {
+              "message": "You have exceeded a secondary rate limit."
+            }
+          ]
+        }
       },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748090, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748090,
+        "pool": "*"
+      }
     },
     {
       "name": "graphql 200 with an unrelated error does not latch",
       "input": {
         "url": "https://api.github.com/graphql",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "graphql" },
-        "body": { "data": { "repository": null }, "errors": [{ "type": "NOT_FOUND", "message": "Could not resolve to a Repository with the name 'o/x'." }] }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "graphql"
+        },
+        "body": {
+          "data": {
+            "repository": null
+          },
+          "errors": [
+            {
+              "type": "NOT_FOUND",
+              "message": "Could not resolve to a Repository with the name 'o/x'."
+            }
+          ]
+        }
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "a REST 200 whose errors mention a rate limit is not a signal",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000" },
-        "body": { "errors": [{ "message": "rate limit" }] }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000"
+        },
+        "body": {
+          "errors": [
+            {
+              "message": "rate limit"
+            }
+          ]
+        }
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "403 Resource not accessible is a refusal, not a rate limit",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues/1/labels",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "Resource not accessible by integration" }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "Resource not accessible by integration"
+        }
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "rate-limit words on a 404 are not a signal",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 404, "headers": {}, "body": { "message": "rate limit docs not found" } },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 404,
+        "headers": {},
+        "body": {
+          "message": "rate limit docs not found"
+        }
+      },
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "200 at 9% remaining is low headroom",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "450", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "450",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": true, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": true,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "200 at exactly 10% remaining is not yet low",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "500", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "500",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "200 at 11% remaining is not low",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "550", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "550",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "200 with no rate-limit headers is neither latched nor low",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 200, "headers": {}, "body": {} },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 200,
+        "headers": {},
+        "body": {}
+      },
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "a 429 with no headers and no message stops every pool for an hour",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 429, "headers": {}, "body": "" },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792751600, "pool": "*" }
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 429,
+        "headers": {},
+        "body": ""
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792751600,
+        "pool": "*"
+      }
     },
     {
       "name": "a 429 with headroom left and an unrelated message still stops every pool",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 429,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "Too many requests" }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "Too many requests"
+        }
       },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792751600, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792751600,
+        "pool": "*"
+      }
     },
     {
       "name": "abuse detection 403 is a secondary limit: every pool for the documented minute",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
-        "body": { "message": "You have triggered an abuse detection mechanism. Please wait a few minutes before you try again." }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "You have triggered an abuse detection mechanism. Please wait a few minutes before you try again."
+        }
       },
-      "expect": { "latched": true, "low": false, "reset_source": "fallback", "reset": 1792748060, "pool": "*" }
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "fallback",
+        "reset": 1792748060,
+        "pool": "*"
+      }
     },
     {
       "name": "remaining 0 with a reset already past stops the resource for the documented minute",
       "input": {
         "url": "https://api.github.com/repos/o/r/pulls/1",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792747990", "x-ratelimit-resource": "core" },
-        "body": { "message": "API rate limit exceeded for installation ID 1." }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792747990",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "API rate limit exceeded for installation ID 1."
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "fallback", "reset": 1792748060, "pool": "core" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "fallback",
+        "reset": 1792748060,
+        "pool": "core"
+      }
     },
     {
       "name": "remaining 0 with an unparsable reset stops the resource for an hour, past any primary reset",
       "input": {
         "url": "https://api.github.com/repos/o/r/pulls/1",
         "status": 403,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "soon", "x-ratelimit-resource": "core" },
-        "body": { "message": "API rate limit exceeded for installation ID 1." }
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "soon",
+          "x-ratelimit-resource": "core"
+        },
+        "body": {
+          "message": "API rate limit exceeded for installation ID 1."
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "fallback", "reset": 1792751600, "pool": "core" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "fallback",
+        "reset": 1792751600,
+        "pool": "core"
+      }
     },
     {
       "name": "search remaining 0 stops only the search pool",
       "input": {
         "url": "https://api.github.com/search/issues?q=x",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "30", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792748040" },
-        "body": { "items": [] }
+        "headers": {
+          "x-ratelimit-limit": "30",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792748040"
+        },
+        "body": {
+          "items": []
+        }
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792748040, "pool": "search" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792748040,
+        "pool": "search"
+      }
     },
     {
       "name": "a retry-after that would put the reset past 12 digits stops at the largest 12-digit second",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 429, "headers": { "retry-after": "999999999999" }, "body": {} },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 999999999999, "pool": "*" }
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 429,
+        "headers": {
+          "retry-after": "999999999999"
+        },
+        "body": {}
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 999999999999,
+        "pool": "*"
+      }
     },
     {
       "name": "a header limit of 5000: 950 used leaves 4050, over the read floor of 500",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4050", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4050",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "a header limit of 5000: 500 left is at the read floor, not under it",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "500", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "500",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "a header limit of 5000: 499 left is under the read floor of 500, low but no stop",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "499", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "499",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": true, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": true,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "a header limit of 500: 40 left is under its read floor of 50",
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "500", "x-ratelimit-remaining": "40", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "500",
+          "x-ratelimit-remaining": "40",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": {}
       },
-      "expect": { "latched": false, "low": true, "reset_source": null, "reset": null, "pool": null }
+      "expect": {
+        "latched": false,
+        "low": true,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      }
     },
     {
       "name": "a 200 with header remaining 0 stops the resource until x-ratelimit-reset",
       "input": {
         "url": "https://api.github.com/repos/o/r/issues",
         "status": 200,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792749000", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792749000",
+          "x-ratelimit-resource": "core"
+        },
         "body": []
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792749000, "pool": "core" }
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792749000,
+        "pool": "core"
+      }
     },
     {
       "name": "a 502 with retry-after alone holds every pool for retry-after seconds, as a server error",
-      "input": { "url": "https://api.github.com/repos/o/r/pulls/1", "status": 502, "headers": { "retry-after": "5" }, "body": "" },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748005, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/repos/o/r/pulls/1",
+        "status": 502,
+        "headers": {
+          "retry-after": "5"
+        },
+        "body": ""
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748005,
+        "pool": "*"
+      },
       "server_error": true
     },
     {
@@ -314,10 +771,22 @@
       "input": {
         "url": "https://api.github.com/repos/o/r/pulls/1",
         "status": 504,
-        "headers": { "retry-after": "30", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "retry-after": "30",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": "<html><body>Gateway Timeout</body></html>"
       },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748030, "pool": "*" },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748030,
+        "pool": "*"
+      },
       "server_error": true
     },
     {
@@ -325,34 +794,107 @@
       "input": {
         "url": "https://api.github.com/repos/o/r/pulls/1",
         "status": 503,
-        "headers": { "retry-after": "5", "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "0", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "retry-after": "5",
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "0",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": ""
       },
-      "expect": { "latched": true, "low": true, "reset_source": "x-ratelimit-reset", "reset": 1792751600, "pool": "*" },
+      "expect": {
+        "latched": true,
+        "low": true,
+        "reset_source": "x-ratelimit-reset",
+        "reset": 1792751600,
+        "pool": "*"
+      },
       "server_error": false
     },
     {
       "name": "a 503 with retry-after whose message names a secondary rate limit is a rate limit",
-      "input": { "url": "https://api.github.com/repos/o/r/issues/1/comments", "status": 503, "headers": { "retry-after": "60" }, "body": { "message": "You have exceeded a secondary rate limit." } },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748060, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/repos/o/r/issues/1/comments",
+        "status": 503,
+        "headers": {
+          "retry-after": "60"
+        },
+        "body": {
+          "message": "You have exceeded a secondary rate limit."
+        }
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748060,
+        "pool": "*"
+      },
       "server_error": false
     },
     {
       "name": "a 503 with retry-after whose message names a primary rate limit is a rate limit",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 503, "headers": { "retry-after": "60" }, "body": "{\"message\":\"API rate limit exceeded for installation ID 1.\"}" },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748060, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 503,
+        "headers": {
+          "retry-after": "60"
+        },
+        "body": "{\"message\":\"API rate limit exceeded for installation ID 1.\"}"
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748060,
+        "pool": "*"
+      },
       "server_error": false
     },
     {
       "name": "a graphql 502 with retry-after and a RATE_LIMITED error is a rate limit",
-      "input": { "url": "https://api.github.com/graphql", "status": 502, "headers": { "retry-after": "60" }, "body": { "errors": [{ "type": "RATE_LIMITED", "message": "API rate limit exceeded for installation ID 1." }] } },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748060, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/graphql",
+        "status": 502,
+        "headers": {
+          "retry-after": "60"
+        },
+        "body": {
+          "errors": [
+            {
+              "type": "RATE_LIMITED",
+              "message": "API rate limit exceeded for installation ID 1."
+            }
+          ]
+        }
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748060,
+        "pool": "*"
+      },
       "server_error": false
     },
     {
       "name": "a 403 with retry-after and no message is a rate limit",
-      "input": { "url": "https://api.github.com/repos/o/r", "status": 403, "headers": { "retry-after": "60" }, "body": "" },
-      "expect": { "latched": true, "low": false, "reset_source": "retry-after", "reset": 1792748060, "pool": "*" },
+      "input": {
+        "url": "https://api.github.com/repos/o/r",
+        "status": 403,
+        "headers": {
+          "retry-after": "60"
+        },
+        "body": ""
+      },
+      "expect": {
+        "latched": true,
+        "low": false,
+        "reset_source": "retry-after",
+        "reset": 1792748060,
+        "pool": "*"
+      },
       "server_error": false
     },
     {
@@ -360,224 +902,22 @@
       "input": {
         "url": "https://api.github.com/repos/o/r",
         "status": 503,
-        "headers": { "x-ratelimit-limit": "5000", "x-ratelimit-remaining": "4000", "x-ratelimit-reset": "1792751600", "x-ratelimit-resource": "core" },
+        "headers": {
+          "x-ratelimit-limit": "5000",
+          "x-ratelimit-remaining": "4000",
+          "x-ratelimit-reset": "1792751600",
+          "x-ratelimit-resource": "core"
+        },
         "body": ""
       },
-      "expect": { "latched": false, "low": false, "reset_source": null, "reset": null, "pool": null },
+      "expect": {
+        "latched": false,
+        "low": false,
+        "reset_source": null,
+        "reset": null,
+        "pool": null
+      },
       "server_error": false
     }
-  ],
-  "stop_files": [
-    {
-      "name": "one pool's stop holds that pool only",
-      "text": "core 1792751600\n",
-      "until": { "core": 1792751600, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "a * stop holds every pool, and the later of two stops wins",
-      "text": "* 1792748060\ncore 1792749000\ncore 1792751600\ngraphql 1792748030\n",
-      "until": { "core": 1792751600, "graphql": 1792748060, "search": 1792748060, "code_search": 1792748060 }
-    },
-    {
-      "name": "a stop already past holds nothing",
-      "text": "core 1792747000\n* 1792748000\n",
-      "until": { "core": null, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "a last line with no newline is skipped, and blank lines are skipped",
-      "text": "\n\ncore 1792751600\nsearch 1792751600",
-      "until": { "core": 1792751600, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "every line not shaped `<pool> <1-12 digits>` is skipped",
-      "text": "core 99999999999x\n* abc\ncore 1e12\nCORE 1792751600\ncore  1792751600\n core 1792751600\ncore 1792751600 \ncore 1792751600 extra\ncore\t1792751600\ncore 1234567890123\ncore-x 1792751600\n",
-      "until": { "core": null, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "a carriage return ends no line: a CRLF line, and one with a stray CR, are skipped",
-      "text": "core 1792751600\r\ncore 1\rgraphql 1792751600\n",
-      "until": { "core": null, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "a short write's fragment spoils only the line it merges into",
-      "text": "core 17927graphql 1792751600\n* 1792748060\ncode_search 1792751600\n",
-      "until": { "core": 1792748060, "graphql": 1792748060, "search": 1792748060, "code_search": 1792751600 }
-    },
-    {
-      "name": "an empty file holds nothing",
-      "text": "",
-      "until": { "core": null, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "a stop until now holds nothing; one a second later holds",
-      "text": "core 1792748000\ngraphql 1792748001\n",
-      "until": { "core": null, "graphql": 1792748001, "search": null, "code_search": null }
-    },
-    {
-      "name": "a past * stop leaves a pool's own stop holding",
-      "text": "* 1792747000\ncore 1792751600\n",
-      "until": { "core": 1792751600, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "search and code_search are separate pools",
-      "text": "search 1792751600\ncode_search 1792749000\n",
-      "until": { "core": null, "graphql": null, "search": 1792751600, "code_search": 1792749000 }
-    },
-    {
-      "name": "digits outside ASCII are not digits: Arabic-Indic, fullwidth, and one among ASCII digits",
-      "text": "core ١٧٩٢٧٥١٦٠٠\ngraphql １７９２７５１６００\nsearch 179275160٠\nsearch 1792749000\n",
-      "until": { "core": null, "graphql": null, "search": 1792749000, "code_search": null }
-    }
-  ],
-  "stop_causes": [
-    {
-      "name": "a server error hold's stop with its cause line reads as a server error for every pool it holds",
-      "stop": "* 1792748120\n",
-      "cause": "* 1792748120 server-503\n",
-      "server": { "core": 503, "graphql": 503 }
-    },
-    {
-      "name": "a stop with no cause file reads as a rate limit",
-      "stop": "* 1792748120\n",
-      "cause": null,
-      "server": { "core": null, "graphql": null }
-    },
-    {
-      "name": "a rate limit's cause line reads as a rate limit",
-      "stop": "core 1792751600\n",
-      "cause": "core 1792751600 limit\n",
-      "server": { "core": null, "graphql": null }
-    },
-    {
-      "name": "a stop with no cause line beside another's reads as a rate limit, and the later stop decides",
-      "stop": "core 1792751600\n* 1792748120\n",
-      "cause": "* 1792748120 server-502\n",
-      "server": { "core": null, "graphql": 502 }
-    },
-    {
-      "name": "a stop ending the same second as a server error hold, with no cause line of its own, reads as a rate limit for the pools it holds",
-      "stop": "core 1792748120\n* 1792748120\n",
-      "cause": "* 1792748120 server-503\n",
-      "server": { "core": null, "graphql": 503 }
-    },
-    {
-      "name": "a rate limit and a server error hold ending the same second read as a rate limit",
-      "stop": "* 1792748120\n* 1792748120\n",
-      "cause": "* 1792748120 server-503\n* 1792748120 limit\n",
-      "server": { "core": null, "graphql": null }
-    },
-    {
-      "name": "a cause line for another pool, or for a stop that has passed, counts for nothing",
-      "stop": "core 1792748120\n",
-      "cause": "graphql 1792748120 server-503\n* 1792747000 server-503\n",
-      "server": { "core": null, "graphql": null }
-    },
-    {
-      "name": "a cause line not shaped `<pool> <1-12 digits> limit|server-5xx`, or with no newline, counts for nothing",
-      "stop": "* 1792748120\n",
-      "cause": "* 1792748120 server-403\n* 1792748120 server-5xx\n* 1792748120  server-503\n* 1792748120 server-503\r\n* 1792748120 server-503",
-      "server": { "core": null, "graphql": null }
-    }
-  ],
-  "stop_file_errors": [
-    {
-      "name": "a missing stop file holds nothing",
-      "error": "ENOENT",
-      "layout": "missing",
-      "until": { "core": null, "graphql": null, "search": null, "code_search": null }
-    },
-    {
-      "name": "a stop file without read permission holds every pool until the largest 12-digit second",
-      "error": "EACCES",
-      "layout": "stop-unreadable",
-      "until": { "core": 999999999999, "graphql": 999999999999, "search": 999999999999, "code_search": 999999999999 }
-    },
-    {
-      "name": "a directory where the stop file goes holds every pool until the largest 12-digit second",
-      "error": "EISDIR",
-      "layout": "stop-is-directory",
-      "until": { "core": 999999999999, "graphql": 999999999999, "search": 999999999999, "code_search": 999999999999 }
-    },
-    {
-      "name": "a file where the stop file's directory goes holds every pool until the largest 12-digit second",
-      "error": "ENOTDIR",
-      "layout": "api-budget-is-file",
-      "until": { "core": 999999999999, "graphql": 999999999999, "search": 999999999999, "code_search": 999999999999 }
-    },
-    {
-      "name": "a stop file in a directory without search permission holds every pool until the largest 12-digit second",
-      "error": "EACCES",
-      "layout": "api-budget-unsearchable",
-      "until": { "core": 999999999999, "graphql": 999999999999, "search": 999999999999, "code_search": 999999999999 }
-    }
-  ]
-,
-  "stderr_patterns": {
-    "limit": { "pattern": "rate limit|RATE_LIMITED|abuse detection|HTTP 429", "ignore_case": true },
-    "gh_limit": { "pattern": "rate limit|RATE_LIMITED|abuse detection|\\(HTTP 429\\)", "ignore_case": true },
-    "named_limit": { "pattern": "rate limit|RATE_LIMITED", "ignore_case": true },
-    "secondary": { "pattern": "secondary rate limit|abuse detection", "ignore_case": true },
-    "guard_line": { "pattern": "no call to it before|was not sent: GitHub", "ignore_case": false },
-    "server_error": { "pattern": "returned error: 5[0-9]{2}|HTTP 5[0-9]{2}", "ignore_case": false }
-  },
-  "stderr": [
-    { "name": "gh: a primary limit", "text": "gh: API rate limit exceeded for installation ID 1. (HTTP 403)", "matches": ["limit", "gh_limit", "named_limit", "message"] },
-    { "name": "gh: a primary limit with GitHub's support and terms text (run 39906176584)", "text": "gh: API rate limit exceeded for installation. If you reach out to GitHub Support for help, please include the request ID 8000:1DF2D:1EE39F:657D15:6ADAF110 and timestamp 2026-10-23 05:30:57 UTC. For more on scraping GitHub and how it may affect your rights, please review our Terms of Service (https://docs.github.com/en/site-policy/github-terms/github-terms-of-service) (HTTP 403)", "matches": ["limit", "gh_limit", "named_limit", "message"] },
-    { "name": "gh: a secondary limit", "text": "gh: You have exceeded a secondary rate limit. (HTTP 403)", "matches": ["limit", "gh_limit", "named_limit", "secondary", "message"] },
-    { "name": "gh: abuse detection, the secondary limit's older wording", "text": "gh: You have triggered an abuse detection mechanism. (HTTP 403)", "matches": ["limit", "gh_limit", "secondary", "message"] },
-    { "name": "gh: a 429 whose message names no limit", "text": "gh: Too Many Requests (HTTP 429)", "matches": ["limit", "gh_limit"] },
-    { "name": "a bare HTTP 429 with no gh parentheses: api_budget_pass's gh_limit does not read it as a limit", "text": "HTTP 429", "matches": ["limit"] },
-    { "name": "the GraphQL error type alone", "text": "RATE_LIMITED", "matches": ["limit", "gh_limit", "named_limit"] },
-    { "name": "a 502", "text": "HTTP 502: Bad Gateway", "matches": ["server_error"] },
-    { "name": "a 503", "text": "HTTP 503: unavailable", "matches": ["server_error"] },
-    { "name": "no connection", "text": "error connecting to api.github.com", "matches": [] },
-    { "name": "a cut-off body", "text": "unexpected end of JSON input", "matches": [] },
-    { "name": "a client timeout: pr-require-checks.yml's network list does not read it", "text": "Get \"https://api.github.com/repos/o/r/pulls/7\": net/http: request canceled (Client.Timeout exceeded while awaiting headers)", "matches": [] },
-    { "name": "git's 5xx", "text": "fatal: unable to access 'https://github.com/o/r/': The requested URL returned error: 503", "matches": ["server_error"] },
-    { "name": "a 404", "text": "gh: Not Found (HTTP 404)", "matches": [] },
-    { "name": "the guard's refusal on a rate limit", "text": "::error::'gh api x' was not sent: GitHub's core API rate limit holds until 2026-11-04T05:00:00Z", "matches": ["limit", "gh_limit", "named_limit", "guard_line", "message"] },
-    { "name": "the guard's stop line on a rate limit, then gh's own line", "text": "::error::'gh api x' hit GitHub's core API rate limit: no call to it before 2033-05-18T03:33:25Z (x-ratelimit-reset); the call returns 1\ngh: API rate limit exceeded (HTTP 403)", "matches": ["limit", "gh_limit", "named_limit", "guard_line", "message"] },
-    { "name": "the guard's stop line on a server error hold: transient by its text alone, a rate limit once its stop is read", "text": "::error title=GitHub server error::'gh api x' got a GitHub server error, HTTP 503 with a Retry-After: no call to it before 2026-11-04T05:00:00Z (retry-after); the call returns 1", "matches": ["guard_line", "server_error"] },
-    { "name": "the guard's refusal on a server error hold", "text": "::error title=GitHub server error::'gh api x' was not sent: GitHub answered HTTP 503 with a Retry-After; no call to it before 2026-11-04T05:00:00Z", "matches": ["guard_line", "server_error"] },
-    { "name": "the guard's refusal after a stop it could not record", "text": "::error::'gh api x' was not sent: GitHub's core API stop could not be recorded, so this step sends no further call", "matches": ["guard_line"] }
-  ],
-  "routes": [
-    { "url": "https://api.github.com/repos/melodic-software/claude-code-plugins/issues/42/comments?per_page=100&page=2", "route": "repos/{repo}/issues/{n}/comments", "absent": ["melodic","claude-code-plugins","per_page","page=2"] },
-    { "url": "repos/{owner}/{repo}/pulls/7/files", "route": "repos/{repo}/pulls/{n}/files", "absent": ["{owner}"] },
-    { "url": "/repos/o/r/commits/0123456789abcdef0123456789abcdef01234567/check-runs", "route": "repos/{repo}/commits/{sha}/check-runs", "absent": ["0123456789abcdef"] },
-    { "url": "repos/o/r/actions/runs/39931677333/attempts/2/jobs", "route": "repos/{repo}/actions/runs/{n}/attempts/{n}/jobs", "absent": ["39931677333"] },
-    { "url": "https://api.github.com/graphql", "route": "graphql", "absent": [] },
-    { "url": "https://ghe.example/api/graphql", "route": "graphql", "absent": ["ghe.example"] },
-    { "url": "https://ghe.example/api/v3/repos/o/r/labels/needs-human", "route": "repos/{repo}/labels/{x}", "absent": ["ghe.example","needs-human"] },
-    { "url": "user/github_pat_abc", "route": "user/{x}", "absent": ["github_pat_abc"] },
-    { "url": "repos/o/r/git/ref/heads/feature/fix-it", "route": "repos/{repo}/git/ref/{x}/{x}/{x}", "absent": ["feature","fix-it"] },
-    { "url": "repos/o/r/branches/main/protection", "route": "repos/{repo}/branches/{x}/protection", "absent": ["main"] },
-    { "url": "users/SomeLogin/repos", "route": "users/{x}/repos", "absent": ["SomeLogin"] },
-    { "url": "repos/o/r/actions/workflows/pr-verify.yml/runs", "route": "repos/{repo}/actions/workflows/pr-verify.yml/runs", "absent": ["o/r"] },
-    { "url": "repos/o/r/actions/workflows/deploy.yaml", "route": "repos/{repo}/actions/workflows/deploy.yaml", "absent": ["o/r"] },
-    { "url": "repos/o/r/actions/workflows/161335/dispatches", "route": "repos/{repo}/actions/workflows/{n}/dispatches", "absent": ["161335"] },
-    { "url": "repos/o/r/actions/workflows/Secret%20Name.yml/runs", "route": "repos/{repo}/actions/workflows/{x}/runs", "absent": ["Secret","Name"] },
-    { "url": "repos/o/r/actions/workflows/build.sh/runs", "route": "repos/{repo}/actions/workflows/{x}/runs", "absent": ["build.sh"] },
-    { "url": "repos/o/r/actions/workflows/release-generate-dependabot-changelog-fragments.yml/dispatches", "route": "repos/{repo}/actions/workflows/{x}/dispatches", "absent": ["dependabot"] },
-    { "url": "repos/o/r/contents/.github/workflows/ci.yml", "route": "repos/{repo}/contents/{x}/{x}/{x}", "absent": ["ci.yml",".github"] },
-    { "url": "repos/o/r/issues/1/comments#frag", "route": "repos/{repo}/issues/{n}/comments", "absent": ["frag"] },
-    { "url": "repos/o/r/hello world", "route": "repos/{repo}/{x}", "absent": ["hello"] },
-    { "url": "/repos/o/r/rules/branches/stale-feature-name", "route": "repos/{repo}/rules/branches/{x}", "absent": ["stale-feature-name"] },
-    { "url": "repos/o/r/branches/feat/secret-topic/protection", "route": "repos/{repo}/branches/{x}/{x}/protection", "absent": ["feat","secret-topic"] },
-    { "url": "repos/o/r/commits/release-candidate/status", "route": "repos/{repo}/commits/{x}/status", "absent": ["release-candidate"] },
-    { "url": "repos/o/r/git/trees/main?recursive=1", "route": "repos/{repo}/git/trees/{x}", "absent": ["main","recursive"] },
-    { "url": "repos/o/r/labels/area/ci", "route": "repos/{repo}/labels/{x}/{x}", "absent": ["area","ci"] },
-    { "url": "repos/o/r/actions/runners/build-box-seven", "route": "repos/{repo}/actions/{x}/{x}", "absent": ["runners","build-box-seven"] },
-    { "url": "repos/someowner", "route": "repos/{x}", "absent": ["someowner"] },
-    { "url": "applications/Iv1abcdef/token", "route": "{x}/{x}/{x}", "absent": ["applications","Iv1abcdef","token"] },
-    { "url": "https://github.com/someowner/somerepo/pull/5", "route": "other", "absent": ["someowner","somerepo","github.com"] },
-    { "url": "https://uploads.github.com/repos/o/r/releases/9/assets?name=secret-asset.zip", "route": "repos/{repo}/releases/{n}/{x}", "absent": ["secret-asset","assets"] },
-    { "url": "rate_limit", "route": "rate_limit", "absent": [] },
-    { "url": "", "route": "other", "absent": [] },
-    { "url": "https://api.github.com/", "route": "other", "absent": [] },
-    { "url": "repos/o/r/issues/issues/issues/issues/issues/issues/issues/issues/issues/issues/issues/issues/comments", "route": "other", "absent": [] },
-    { "url": "repos/o/r/commits/ABCDEF0123/statuses", "route": "repos/{repo}/commits/{sha}/statuses", "absent": ["ABCDEF0123"] },
-    { "url": "repos/o/r/actions/workflows/pr-require-checks.yml/runs?event=workflow_dispatch&branch=main&per_page=20", "route": "repos/{repo}/actions/workflows/pr-require-checks.yml/runs", "absent": ["event","main","per_page"] },
-    { "url": "repos/o/r/merge-async", "route": "repos/{repo}/{x}", "absent": ["merge-async"] }
   ]
 }

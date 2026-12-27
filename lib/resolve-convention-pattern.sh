@@ -371,16 +371,60 @@ read_shipped() {
   [ -n "$value" ] || check_neutral_key subject_pattern
 }
 
+origin_slug() {
+  os_url="$(rcp_git_clean -C "$1" config --get remote.origin.url 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+  os_url="${os_url%/}"
+  os_url="${os_url%.git}"
+  os_owner=""
+  os_repo=""
+  case "$os_url" in
+    *://*)
+      os_rest="${os_url#*://}"
+      case "$os_rest" in
+        */*/*)
+          os_path="${os_rest#*/}"
+          os_repo="${os_path##*/}"
+          os_parent="${os_path%/*}"
+          os_owner="${os_parent##*/}"
+          ;;
+        *) ;;
+      esac
+      ;;
+    *:*/*)
+      os_path="${os_url#*:}"
+      case "$os_path" in
+        */*)
+          os_repo="${os_path##*/}"
+          os_parent="${os_path%/*}"
+          os_owner="${os_parent##*/}"
+          ;;
+        *) ;;
+      esac
+      ;;
+    /*/*)
+      os_repo="${os_url##*/}"
+      os_parent="${os_url%/*}"
+      os_owner="${os_parent##*/}"
+      ;;
+    *) ;;
+  esac
+  if [ -n "$os_owner" ] && [ -n "$os_repo" ]; then
+    printf '%s/%s' "$os_owner" "$os_repo"
+  fi
+}
+
 NO_CHECKOUT=""
 read_beside_script() {
   beside="../../${SHIPPED_NEUTRAL#components/}"
   [ -f "$self_dir/$beside" ] || return 0
   if ! tracked="$(rcp_git_clean -C "$self_dir" ls-files --full-name -- "$beside" 2>/dev/null)"; then
-    NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of melodic-software/standards. Not a fix: adding the convention file here."
+    NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of the standards repository. Not a fix: adding the convention file here."
   elif [ "$tracked" = "$SHIPPED_NEUTRAL" ]; then
-    read_shipped "$self_dir/$beside" melodic-software/standards
+    beside_repo="$(origin_slug "$self_dir")"
+    [ -n "$beside_repo" ] || beside_repo="the standards repository"
+    read_shipped "$self_dir/$beside" "$beside_repo"
   else
-    NO_CHECKOUT="enforcement disabled: git does not track the convention file beside this script as $SHIPPED_NEUTRAL, so it was not read. Fix: run the script from a checkout of melodic-software/standards. Not a fix: adding the file here."
+    NO_CHECKOUT="enforcement disabled: git does not track the convention file beside this script as $SHIPPED_NEUTRAL, so it was not read. Fix: run the script from a checkout of the standards repository. Not a fix: adding the file here."
   fi
 }
 
