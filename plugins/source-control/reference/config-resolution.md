@@ -48,9 +48,12 @@ org baseline per key, `local-value` and
 **Organization baseline (`source-control.org.yaml`).** A repository declaring a standards repository
 (`conventions.standardsRepository` in `automation.json`, else `standards_repository` in
 `source-control.yaml`; `none` or `false` opts out) inherits org defaults from
-`docs/conventions/source-control.org.yaml` in that standards repository (`pr_body_required_sections`,
-`babysit_loop_*`). Local `config/source-control.yaml` or `docs/conventions/source-control.yaml`
-overrides org keys selectively, and personal `source-control.local.yaml` wins over both.
+`docs/conventions/source-control.org.yaml` in that standards repository (`pr_body_required_sections`
+and non-merge loop defaults `babysit_loop_stop_mode`, `babysit_loop_tier`,
+`babysit_loop_grace_window_minutes`; `babysit_loop_merge` and loop adoption stay bound exclusively
+to the target repository's own tracked YAML). Local `config/source-control.yaml` or
+`docs/conventions/source-control.yaml` overrides org keys selectively, and personal
+`source-control.local.yaml` wins over both.
 
 **Team-layer home of the loop-lane and babysit-prs keys.** Every `babysit_loop_*` key and the seven
 babysit-prs repository-policy keys take their team value from the same YAML only, with the same

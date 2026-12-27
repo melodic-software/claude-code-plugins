@@ -50,7 +50,11 @@ tracked adoption (below). Two readers apply this order:
   `skills/babysit-prs/scripts/babysit_repo_config.py loop-keys <owner/repo>` prints the four values
   as JSON, each with the layer that supplied it (`config/source-control.yaml`,
   `docs/conventions/source-control.yaml`, `<standards_repository>:docs/conventions/source-control.org.yaml`,
-  or `default`), and whether the YAML or org baseline carries any `babysit_loop_*` key (`adopted`). It reads no
+  or `default`), and whether the target repository's own tracked YAML carries any `babysit_loop_*`
+  key (`adopted`). Org inheritance applies only to non-merge loop defaults (`babysit_loop_stop_mode`,
+  `babysit_loop_tier`, `babysit_loop_grace_window_minutes`); `babysit_loop_merge` and `adopted`
+  remain bound exclusively to the target repository's tracked YAML so the org layer never raises
+  merge authority. It reads no
   working tree. It exits 1 when the YAML cannot be fetched, is rejected, names one of the four keys
   without a scalar value, or holds a value outside the table below. The lane then treats the team
   layer as unreadable, which keeps merges `human-only`. The other nine keys have no script reader:

@@ -650,17 +650,25 @@ class LoopKeyTests(YamlCase):
             }
         ).install(self)
         inherited = rc.resolve_loop_keys("o/r")
-        self.assertTrue(inherited.adopted)
+        self.assertFalse(inherited.adopted)
         self.assertEqual(
             dict(inherited.values),
             {
                 "babysit_loop_stop_mode": "standing",
                 "babysit_loop_tier": "worker",
-                "babysit_loop_merge": "c3-autonomous",
+                "babysit_loop_merge": "human-only",
                 "babysit_loop_grace_window_minutes": "30",
             },
         )
-        self.assertEqual(set(inherited.sources.values()), {org_source})
+        self.assertEqual(
+            dict(inherited.sources),
+            {
+                "babysit_loop_stop_mode": org_source,
+                "babysit_loop_tier": org_source,
+                "babysit_loop_merge": rc.DEFAULT_LAYER,
+                "babysit_loop_grace_window_minutes": org_source,
+            },
+        )
 
         RepoConfigFake(
             {
@@ -683,6 +691,24 @@ class LoopKeyTests(YamlCase):
         self.assertEqual(overridden.sources["babysit_loop_tier"], org_source)
         self.assertEqual(overridden.values["babysit_loop_stop_mode"], "standing")
         self.assertEqual(overridden.values["babysit_loop_grace_window_minutes"], "30")
+
+        RepoConfigFake(
+            {
+                "o/r": {
+                    rc.AUTOMATION_CONFIG_PATH: json.dumps(
+                        {"conventions": {"standardsRepository": "acme/standards"}}
+                    ),
+                },
+                "acme/standards": {
+                    rc.ORG_CONFIG_PATH: "babysit_loop_tier: invalid\n",
+                },
+            }
+        ).install(self)
+        with self.assertRaisesRegex(
+            rc.RepoConfigError,
+            f"acme/standards: .* in {rc.ORG_CONFIG_PATH} on the default branch",
+        ):
+            rc.resolve_loop_keys("o/r")
 
         RepoConfigFake(
             {

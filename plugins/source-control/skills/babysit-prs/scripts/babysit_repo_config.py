@@ -73,6 +73,7 @@ LOOP_KEYS: dict[str, tuple[str, ...] | None] = {
     "babysit_loop_grace_window_minutes": None,
 }
 LOOP_MERGE = "babysit_loop_merge"
+ORG_INHERITABLE_LOOP_KEYS = tuple(key for key in LOOP_KEYS if key != LOOP_MERGE)
 LOOP_PREFIX = "babysit_loop_"
 LOOP_YAML_KEY_RE = re.compile(rf"^{LOOP_PREFIX}\w+[ \t]*:", re.M)
 LOOP_DEFAULTS = {
@@ -401,17 +402,25 @@ class LoopConfig:
     adopted: bool
 
 
-def _loop_value(key: str, value: str, owner_repo: str) -> str:
+def _loop_value(
+    key: str,
+    value: str,
+    owner_repo: str,
+    path: str = YAML_CONFIG_PATHS[0],
+) -> str:
     allowed = LOOP_KEYS[key]
     if allowed is None:
         if not re.fullmatch(r"[1-9][0-9]*", value):
             problem = fix_text(
                 f"{key} {value!r} is not a positive integer",
                 f"write such a number, in digits with no leading zero, for {key}",
+                path=path,
             )
             raise RepoConfigError(f"{owner_repo}: {problem}")
     elif value not in allowed:
-        raise RepoConfigError(f"{owner_repo}: {choice_text(key, value, allowed)}")
+        raise RepoConfigError(
+            f"{owner_repo}: {choice_text(key, value, allowed, path=path)}"
+        )
     return value
 
 
@@ -503,14 +512,14 @@ def _apply_org_loop_keys(
     values: dict[str, str],
     sources: dict[str, str],
     gh_runner: GhRunner | None = None,
-) -> bool:
+) -> None:
     standards_repo = _resolve_standards_repository(owner_repo, yaml_found, gh_runner)
     if standards_repo is None:
-        return False
+        return
     org_text = _fetch_file(standards_repo, ORG_CONFIG_PATH, gh_runner)
     if org_text is None:
-        return False
-    org_keys = [(key, False) for key in LOOP_KEYS]
+        return
+    org_keys = [(key, False) for key in ORG_INHERITABLE_LOOP_KEYS]
     org_found = _shared_yaml_values(org_text, org_keys)
     if org_found is None:
         refused = _shared_yaml_refusal(org_text, org_keys)
@@ -518,20 +527,19 @@ def _apply_org_loop_keys(
             f"{standards_repo}: {subset_text(refused, path=ORG_CONFIG_PATH)}"
         )
     org_source = f"{standards_repo}:{ORG_CONFIG_PATH}"
-    adopted = False
-    for key in LOOP_KEYS:
+    for key in ORG_INHERITABLE_LOOP_KEYS:
         if key in values:
             continue
         items = org_found.get(key) or []
         if items:
-            values[key] = _loop_value(key, items[0], standards_repo)
+            values[key] = _loop_value(
+                key, items[0], standards_repo, path=ORG_CONFIG_PATH
+            )
             sources[key] = org_source
-            adopted = True
         elif yaml_writes(org_text, key):
             raise RepoConfigError(
                 f"{standards_repo}: {scalar_text(key, path=ORG_CONFIG_PATH)}"
             )
-    return adopted
 
 
 def resolve_loop_keys(
@@ -555,17 +563,15 @@ def resolve_loop_keys(
         for key in LOOP_KEYS:
             items = found.get(key) or []
             if items:
-                values[key] = _loop_value(key, items[0], owner_repo)
+                values[key] = _loop_value(key, items[0], owner_repo, path=yaml_path)
                 sources[key] = yaml_path
             elif yaml_writes(yaml_text, key):
                 raise RepoConfigError(
                     f"{owner_repo}: {scalar_text(key, path=yaml_path)}"
                 )
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
-    if len(values) < len(LOOP_KEYS) and _apply_org_loop_keys(
-        owner_repo, yaml_found, values, sources, gh_runner
-    ):
-        adopted = True
+    if any(key not in values for key in ORG_INHERITABLE_LOOP_KEYS):
+        _apply_org_loop_keys(owner_repo, yaml_found, values, sources, gh_runner)
     defaults = {
         **LOOP_DEFAULTS,
         LOOP_MERGE: "c2-mechanical" if adopted else "human-only",
