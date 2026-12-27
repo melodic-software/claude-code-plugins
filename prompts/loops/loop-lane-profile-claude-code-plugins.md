@@ -9,8 +9,8 @@ Filled variable values and launch guide for the templates in [`loop-lane-prompts
 - [Launching](#launching)
   - [Worker lane](#worker-lane)
   - [Merge lane](#merge-lane)
-  - [Attended queue, melo-desk-001](#attended-queue-melo-desk-001)
-  - [Parked-decision burn-down, melo-desk-001, after the queue drains](#parked-decision-burn-down-melo-desk-001-after-the-queue-drains)
+  - [Attended queue, desktop-host](#attended-queue-desktop-host)
+  - [Parked-decision burn-down, desktop-host, after the queue drains](#parked-decision-burn-down-desktop-host-after-the-queue-drains)
 
 ## Variable values
 
@@ -22,7 +22,7 @@ Filled instance as of 2026-12-21:
 | `{{TIER}}` | `autopilot` |
 | `{{STOP}}` | `--drain` |
 | `{{MERGE}}` | `--merge human-only` (see [Merge lane](#merge-lane)) |
-| `{{SHARD}}` | one of three predicates, see [Attended queue](#attended-queue-melo-desk-001) |
+| `{{SHARD}}` | one of three predicates, see [Attended queue](#attended-queue-desktop-host) |
 
 ## Reference spokes
 
@@ -43,7 +43,7 @@ Fill [2. Merge lane](loop-lane-prompts.md#2-merge-lane) with `{{REPO}}`, `{{TIER
 
 Keep `--merge human-only` until telemetry meets the babysit-loop promotion-evidence predicate ([`profile-claude-code-plugins-rungs.md`](profile-claude-code-plugins-rungs.md#merge-override)).
 
-### Attended queue, melo-desk-001
+### Attended queue, desktop-host
 
 Fill [3. Attended queue](loop-lane-prompts.md#3-attended-queue) with `{{REPO}}` and one non-overlapping `{{SHARD}}` per terminal (each in its own worktree, never sharing a directory):
 
@@ -53,6 +53,6 @@ Fill [3. Attended queue](loop-lane-prompts.md#3-attended-queue) with `{{REPO}}` 
 
 No fourth floater: overlapping buckets cause two terminals to mutate the same row.
 
-### Parked-decision burn-down, melo-desk-001, after the queue drains
+### Parked-decision burn-down, desktop-host, after the queue drains
 
 Fill [3b](loop-lane-prompts.md#3b-parked-decision-burn-down-attended-on-demand) with `{{REPO}}` (same checkout as the attended queue, or its own worktree standalone).

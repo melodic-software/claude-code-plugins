@@ -171,7 +171,7 @@ Every shipped hook row, except the shell-form rows named under "Scope", is exec 
   non-blocking, so the guard then enforces nothing (the
   [philosophy Hooks row](../../docs/plugin-philosophy.md#component-stances)), unless the row sets
   `"onFailure": "block"` on Claude Code 2.1.295 or later
-  ([`onFailure` probes](#onfailure-probes-melo-desk-001-2026-10-29); the rows that set it are under
+  ([`onFailure` probes](#onfailure-probes-desktop-host-2026-10-29); the rows that set it are under
   [Which rows set `onFailure: "block"`](#which-rows-set-onfailure-block)). With node present and bash
   unresolvable, the launcher exits 1: a non-blocking hook error and not a guard block, and the guard
   script does not run ([The `exec-bash.mjs` launcher](#the-exec-bashmjs-launcher)).
@@ -219,11 +219,11 @@ Exit codes: a launcher failure (no bash, a spawn error, wrong usage, a child kil
 exits 1 after one stderr line and writes nothing to stdout, so Claude Code reports a hook error, not
 a guard block. A guard's own exit 2 passes through.
 
-### Launcher A/B (melo-lap-001, 2026-10-01)
+### Launcher A/B (laptop-host, 2026-10-01)
 
 Setup:
 
-- **Host:** melo-lap-001 (Windows 11, Git Bash 5.3.15, Node 24.21.0) on AC and idle.
+- **Host:** laptop-host (Windows 11, Git Bash 5.3.15, Node 24.21.0) on AC and idle.
 - **Harness:** the dotfiles fan-out harness (sha256
   `e1bbebb90ebf4f49b0d765b98aab69d109b33299245effc58c3872f2290c12b4`) with `--runs 3`, against
   plugins at `b7c8a6221`.
@@ -267,7 +267,7 @@ The absolute times come from a one-plugin config with the harness's synthetic pa
 cannot be compared with the reference figures above. The difference between the arms is the
 measurement.
 
-### `onFailure` probes (melo-desk-001, 2026-10-29)
+### `onFailure` probes (desktop-host, 2026-10-29)
 
 These probes answer [#6755](https://github.com/melodic-software/claude-code-plugins/issues/6755)'s
 older-client question and its missing-interpreter question
@@ -305,7 +305,7 @@ On a `command` hook, these count as failures: a hook that cannot start, an exit 
 or 2, a hook that reaches its `timeout`, or JSON output that does not parse or fails validation.
 With `"block"` set, a failure does what exit 2 does on that event, and on `PreToolUse` that blocks
 the call. Exit 2 blocks either way. The key needs Claude Code 2.1.295 or later; an older client
-loads the row and ignores it ([`onFailure` probes](#onfailure-probes-melo-desk-001-2026-10-29)).
+loads the row and ignores it ([`onFailure` probes](#onfailure-probes-desktop-host-2026-10-29)).
 
 - **Pointer:** [hooks: Block the action when a hook fails](https://code.claude.com/docs/en/hooks#block-the-action-when-a-hook-fails).
 - **As of:** 2026-10-30.
@@ -368,7 +368,7 @@ call stalled on a host without `timeout` (stock macOS). Its false positives
 [#6627](https://github.com/melodic-software/claude-code-plugins/issues/6627)) are exit-2 denials,
 which `onFailure` does not affect.
 
-### Adopted-row probes (melo-desk-001, 2026-10-31)
+### Adopted-row probes (desktop-host, 2026-10-31)
 
 These probes check each row above against its shipped `hooks.json`
 ([#9989](https://github.com/melodic-software/claude-code-plugins/issues/9989)). Each session runs
@@ -533,7 +533,7 @@ Hook, statusline, and Bash-tool spawns add to a Windows kernel Token-object leak
 spawn differs by binary and by host, so this doc states no rate. The section "The host-level floor:
 a kernel Token-object leak" of `/harness-ops:audit-performance`'s known performance issues
 owns the reference host's per-binary measurements, sources, and recheck triggers.
-[#4372](https://github.com/melodic-software/claude-code-plugins/issues/4372) holds the melo-lap-001
+[#4372](https://github.com/melodic-software/claude-code-plugins/issues/4372) holds the laptop-host
 rows, and [#4373](https://github.com/melodic-software/claude-code-plugins/issues/4373) tracks
 per-hook fan-out reduction. The leak does not relax the budget (Rule 2).
 
