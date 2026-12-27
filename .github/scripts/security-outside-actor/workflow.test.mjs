@@ -14,6 +14,12 @@ const text = readFileSync(
 const wf = workflowText(text);
 const unlabelCondition = wf.jobIf("apply-on-unlabel");
 const labelCondition = wf.jobIf("label-outside-actor");
+const labelJobConditions = [
+  labelCondition,
+  wf.jobIf("label-outside-actor-issue"),
+  wf.jobIf("label-outside-actor-comment"),
+  wf.jobIf("label-outside-actor-review"),
+];
 
 const REPOSITORY = "melodic-software/claude-code-plugins";
 const runsJob =
@@ -21,7 +27,11 @@ const runsJob =
   (event, eventName = event.pull_request ? "pull_request_target" : "issues") =>
     admits(condition, { github: { event, repository: REPOSITORY, event_name: eventName } });
 const runsUnlabel = runsJob(unlabelCondition);
-const runsLabel = runsJob(labelCondition);
+const runsLabel = (event, eventName = event.pull_request ? "pull_request_target" : "issues") => {
+  const matched = labelJobConditions.filter((cond) => runsJob(cond)(event, eventName));
+  assert.ok(matched.length <= 1, `at most one label job may match ${eventName}/${event.action}`);
+  return matched.length === 1;
+};
 const runsAny = (event) => runsUnlabel(event) || runsLabel(event);
 
 test("the five triggers and their types, unlabeled included where the label can be removed", () => {
@@ -138,7 +148,7 @@ test("removing security: outside-actor starts apply-on-unlabel for any sender; r
   }
 });
 
-test("non-Bot events across all five triggers reach the reusable workflow, where flag.mjs filters OWNER/MEMBER same-author activity", async () => {
+test("job-level gates skip OWNER/MEMBER same-author non-fork no-ops before allocating a runner and preserve every flag.mjs outside-actor case", async () => {
   const owner = { id: 1, type: "User" };
   const member = { id: 2, type: "User" };
   const outsider = { id: 3, type: "User" };
@@ -150,14 +160,15 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
     runsLabel(event, eventName) && mod.shouldProcessEvent(eventName, event, REPOSITORY);
 
   assert.equal(
-    effective(
+    runsLabel(
       { action: "opened", sender: owner, issue: { user: owner, author_association: "OWNER" } },
       "issues",
     ),
     false,
+    "OWNER opening own issue skips before runner boot",
   );
   assert.equal(
-    effective(
+    runsLabel(
       {
         action: "created",
         sender: member,
@@ -167,6 +178,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
       "issue_comment",
     ),
     false,
+    "MEMBER commenting on outsider issue skips before runner boot",
   );
   assert.equal(
     effective(
@@ -181,7 +193,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
     true,
   );
   assert.equal(
-    effective(
+    runsLabel(
       {
         action: "submitted",
         sender: owner,
@@ -191,6 +203,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
       "pull_request_review",
     ),
     false,
+    "OWNER reviewing outsider PR skips before runner boot",
   );
   assert.equal(
     effective(
@@ -205,7 +218,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
     true,
   );
   assert.equal(
-    effective(
+    runsLabel(
       {
         action: "created",
         sender: owner,
@@ -215,6 +228,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
       "pull_request_review_comment",
     ),
     false,
+    "OWNER review comment skips before runner boot",
   );
   assert.equal(
     effective(
@@ -229,7 +243,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
     true,
   );
   assert.equal(
-    effective(
+    runsLabel(
       {
         action: "synchronize",
         sender: owner,
@@ -238,6 +252,7 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
       "pull_request_target",
     ),
     false,
+    "OWNER pushing to own branch PR skips before runner boot",
   );
   assert.equal(
     runsLabel(
@@ -267,6 +282,57 @@ test("non-Bot events across all five triggers reach the reusable workflow, where
       "issues",
     ),
     true,
+  );
+  assert.equal(
+    effective(
+      {
+        action: "edited",
+        sender: member,
+        issue: { user: owner, author_association: "OWNER" },
+        comment: { user: owner, author_association: "OWNER" },
+      },
+      "issue_comment",
+    ),
+    true,
+    "cross-sender edit of OWNER issue comment reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
+        action: "edited",
+        sender: member,
+        pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } },
+        comment: { user: owner, author_association: "OWNER" },
+      },
+      "pull_request_review_comment",
+    ),
+    true,
+    "cross-sender edit of OWNER review comment reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
+        action: "edited",
+        sender: member,
+        pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } },
+        review: { user: owner, author_association: "OWNER" },
+      },
+      "pull_request_review",
+    ),
+    true,
+    "cross-sender edit of OWNER PR review reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
+        action: "synchronize",
+        sender: member,
+        pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } },
+      },
+      "pull_request_target",
+    ),
+    true,
+    "cross-sender push to OWNER same-repo PR reaches flag.mjs",
   );
   assert.equal(
     effective(

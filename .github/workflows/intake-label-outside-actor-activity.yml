@@ -34,13 +34,76 @@ jobs:
       needs-human-label: needs-human
 
   label-outside-actor:
-    name: Label Outside Actor
+    name: Label Outside Actor (Pull Request)
     cache-mode: none
     if: >-
-      github.event.action != 'unlabeled'
-      && (github.event.sender.type != 'Bot'
-        || (github.event_name == 'pull_request_target'
-          && github.event.pull_request.head.repo.full_name != github.repository))
+      github.event_name == 'pull_request_target'
+      && github.event.action != 'unlabeled'
+      && (github.event.pull_request.head.repo.full_name != github.repository
+        || (github.event.sender.type != 'Bot'
+          && (!contains(',OWNER,MEMBER,', format(',{0},', github.event.pull_request.author_association))
+            || github.event.sender.id != github.event.pull_request.user.id)))
+    concurrency:
+      group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: false
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    with:
+      label-name: 'security: outside-actor'
+      needs-human-label: needs-human
+
+  label-outside-actor-issue:
+    name: Label Outside Actor (Issue)
+    cache-mode: none
+    if: >-
+      github.event_name == 'issues'
+      && github.event.action != 'unlabeled'
+      && github.event.sender.type != 'Bot'
+      && (!contains(',OWNER,MEMBER,', format(',{0},', github.event.issue.author_association))
+        || github.event.sender.id != github.event.issue.user.id)
+    concurrency:
+      group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: false
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    with:
+      label-name: 'security: outside-actor'
+      needs-human-label: needs-human
+
+  label-outside-actor-comment:
+    name: Label Outside Actor (Comment)
+    cache-mode: none
+    if: >-
+      contains(',issue_comment,pull_request_review_comment,', format(',{0},', github.event_name))
+      && github.event.sender.type != 'Bot'
+      && (!contains(',OWNER,MEMBER,', format(',{0},', github.event.comment.author_association))
+        || github.event.sender.id != github.event.comment.user.id)
+    concurrency:
+      group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
+      cancel-in-progress: false
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    permissions:
+      contents: read
+      issues: write
+      pull-requests: write
+    with:
+      label-name: 'security: outside-actor'
+      needs-human-label: needs-human
+
+  label-outside-actor-review:
+    name: Label Outside Actor (Review)
+    cache-mode: none
+    if: >-
+      github.event_name == 'pull_request_review'
+      && github.event.sender.type != 'Bot'
+      && (!contains(',OWNER,MEMBER,', format(',{0},', github.event.review.author_association))
+        || github.event.sender.id != github.event.review.user.id)
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
