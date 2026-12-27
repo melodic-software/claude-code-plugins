@@ -27,8 +27,15 @@ if [[ ! "$event" =~ ^[a-z_]+$ ]]; then
 fi
 
 endpoint="repos/${GITHUB_REPOSITORY}/actions/workflows/${WORKFLOW_FILE}/runs?branch=${branch}&event=${event}&status=success&per_page=1"
-last_sha="$(gh api "$endpoint" --jq '.workflow_runs[0].head_sha // ""' 2>/dev/null || true)"
+if ! last_sha="$(gh api "$endpoint" --jq '.workflow_runs[0].head_sha // ""')"; then
+  last_sha=""
+  echo "::warning::check-commit-delta: run lookup failed; running."
+fi
 last_sha="${last_sha//$'\r'/}"
+if [[ -n "$last_sha" && ! "$last_sha" =~ ^[0-9a-f]{40}$ ]]; then
+  echo "::warning::check-commit-delta: unexpected head_sha from lookup; running."
+  last_sha=""
+fi
 
 if [[ -n "$last_sha" && "$last_sha" == "$GITHUB_SHA" ]]; then
   should_run="false"

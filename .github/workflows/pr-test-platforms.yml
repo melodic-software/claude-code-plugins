@@ -77,7 +77,7 @@ jobs:
   test-windows:
     name: Test Windows
     needs: [select-tests-windows]
-    if: ${{ needs.select-tests-windows.outputs.run-windows == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests-windows.result == 'success' && needs.select-tests-windows.outputs.run-windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
     strategy:
@@ -126,7 +126,7 @@ jobs:
   test-macos-planning-shared:
     name: Test macOS Planning Shared
     needs: [select-tests-windows]
-    if: ${{ needs.select-tests-windows.outputs.run-macos == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests-windows.result == 'success' && needs.select-tests-windows.outputs.run-macos == 'true' }}
     runs-on: macos-26
     timeout-minutes: 32
     cache-mode: none

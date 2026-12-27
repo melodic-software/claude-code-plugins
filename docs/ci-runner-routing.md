@@ -70,13 +70,17 @@ aggregate, as an informational platform lane. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
 advisory lane was setting the number. Its `on.paths` filter lists the platform-test
-workflow, its `.github/actions/run-platform-lane/**` action, `.github/requirements-ci.txt`, `.python-version`, and the
+workflow, its `.github/actions/check-commit-delta/**` and
+`.github/actions/run-platform-lane/**` actions, `.github/requirements-ci.txt`,
+`.python-version`, and the
 top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside those paths
 starts no Windows or macOS run. Inside a run, its `select-tests-windows` job runs the same planner over the same
 diff, and a Windows step runs only when the change selects its suite
 (`scripts/test-windows-plan.txt`), counting no changed path that
-`scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 UTC), a
-dispatch, and a change to that workflow run every step. The
+`scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 UTC) skips
+the platform lanes via `check-delta` when `main` has not moved since the last
+passing scheduled run, while a dispatch, a change to that workflow, or a
+schedule run after `main` moves runs every step. The
 metadata checks (Conventional Commits title,
 `do-not-merge` label, issue linkage) run in the separate `PR Check Contract` job of
 `.github/workflows/pr-check-contract.yml`, which also runs when a pull request is

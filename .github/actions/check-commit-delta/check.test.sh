@@ -17,10 +17,13 @@ mkdir -p "$tmp/bin"
 cat >"$tmp/bin/gh" <<'SH'
 #!/usr/bin/env bash
 printf '%s\n' "$*" >"${FAKE_GH_ARGS:?}"
+if [[ -n "${FAKE_GH_OUT:-}" ]]; then
+  printf '%s\n' "$FAKE_GH_OUT"
+fi
 if [[ "${FAKE_GH_EXIT:-0}" -ne 0 ]]; then
+  echo "gh: HTTP 500" >&2
   exit "${FAKE_GH_EXIT}"
 fi
-printf '%s\n' "${FAKE_GH_OUT:-}"
 SH
 chmod +x "$tmp/bin/gh"
 
@@ -71,11 +74,18 @@ else
   fail "missing prior run failed (rc=$case_rc, out=$case_outputs)"
 fi
 
-run_case "$sha_b" "" 1
-if [[ "$case_rc" -eq 0 && "$case_outputs" == $'should-run=true\nlast-sha=' ]]; then
-  ok "gh api error fails open with should-run=true"
+run_case "$sha_b" $'{\n  "message": "API rate limit exceeded"\n}' 1
+if [[ "$case_rc" -eq 0 && "$case_outputs" == $'should-run=true\nlast-sha=' && "$case_stdout" == *"::warning::check-commit-delta: run lookup failed; running."* ]]; then
+  ok "gh api error with multi-line JSON body fails open with empty last-sha"
 else
-  fail "gh api error failed (rc=$case_rc, out=$case_outputs)"
+  fail "gh api error failed (rc=$case_rc, out=$case_outputs, stdout=$case_stdout)"
+fi
+
+run_case "$sha_b" "not-a-sha" 0
+if [[ "$case_rc" -eq 0 && "$case_outputs" == $'should-run=true\nlast-sha=' && "$case_stdout" == *"::warning::check-commit-delta: unexpected head_sha from lookup; running."* ]]; then
+  ok "unexpected non-SHA response fails open with empty last-sha"
+else
+  fail "unexpected non-SHA response failed (rc=$case_rc, out=$case_outputs, stdout=$case_stdout)"
 fi
 
 run_case "$sha_b" "$sha_a" 0 "../escape.yml"
@@ -87,10 +97,12 @@ fi
 
 if grep -q 'uses: \$/\.github/actions/check-commit-delta' "$WORKFLOW" &&
   grep -q 'workflow: pr-test-platforms\.yml' "$WORKFLOW" &&
-  grep -q "github\.event_name != 'schedule' || needs\.check-delta\.outputs\.should-run == 'true'" "$WORKFLOW"; then
-  ok "live: pr-test-platforms.yml guards scheduled runs with check-commit-delta while keeping dispatch unconditional"
+  grep -q "github\.event_name != 'schedule' || needs\.check-delta\.outputs\.should-run == 'true'" "$WORKFLOW" &&
+  grep -Fq "!cancelled() && needs.select-tests-windows.result == 'success' && needs.select-tests-windows.outputs.run-windows == 'true'" "$WORKFLOW" &&
+  grep -Fq "!cancelled() && needs.select-tests-windows.result == 'success' && needs.select-tests-windows.outputs.run-macos == 'true'" "$WORKFLOW"; then
+  ok "live: pr-test-platforms.yml guards scheduled runs with check-commit-delta and keeps downstream platform lanes running when check-delta is skipped"
 else
-  fail "live: pr-test-platforms.yml does not wire check-commit-delta as expected"
+  fail "live: pr-test-platforms.yml does not wire check-commit-delta and downstream guards as expected"
 fi
 
 test_harness::report
