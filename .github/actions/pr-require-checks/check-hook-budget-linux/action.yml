@@ -32,7 +32,10 @@ runs:
     id: pip_cache
     if: steps.budget_scope.outputs.need_tools == 'true'
     uses: actions/cache/restore@v6
-    with: { path: '~/.cache/pip', key: 'pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(''.python-version'', ''.github/requirements-ci.txt'') }}', restore-keys: 'pip-${{ runner.os }}-${{ runner.arch }}-' }
+    with:
+      path: ~/.cache/pip
+      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the pinned YAML reader
     if: steps.budget_scope.outputs.need_tools == 'true'
     shell: bash
@@ -56,7 +59,10 @@ runs:
   - name: Restore the npm cache for the git hooks
     if: steps.budget_scope.outputs.need_tools == 'true'
     uses: actions/cache/restore@v6
-    with: { path: '~/.npm', key: 'npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(''.node-version'', ''package-lock.json'') }}', restore-keys: 'npm-${{ runner.os }}-${{ runner.arch }}-' }
+    with:
+      path: ~/.npm
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the locked biome and markdownlint-cli2 for the git hooks
     if: steps.budget_scope.outputs.need_tools == 'true'
     shell: bash

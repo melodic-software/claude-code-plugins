@@ -45,11 +45,7 @@ jobs:
       - id: run
         uses: $/.github/actions/pr-require-checks/select-tests
         with: { lanes-app-sender-id: '${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}', automation-lanes-enabled: '${{ vars.AUTOMATION_LANES_ENABLED }}', automation-lanes-repo-enabled: '${{ vars.AUTOMATION_LANES_REPO_ENABLED }}' }
-      - name: Log the API budget at the end
-        if: always() && github.event_name != 'merge_group'
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token, outside: "${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}" }
+      - { name: Log the API budget at the end, if: "always() && github.event_name != 'merge_group'", timeout-minutes: 1, uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main, with: { mode: report, tokens: github-token, outside: "${{ github.event_name == 'pull_request' && 'detect-changes:pulls/files' || '' }}" } }
   lint-repo:
     name: Lint Repo
     needs: [select-tests]
@@ -201,17 +197,18 @@ jobs:
       fail-fast: false
       matrix:
         partition: ${{ fromJSON(needs.select-tests.outputs.bash_partitions || '["none"]') }}
-    env: { PARTITION: '${{ matrix.partition }}', PLAN: '${{ needs.select-tests.outputs.bash_plan }}', PARTITION_NEEDS: '${{ needs.select-tests.outputs.bash_needs }}', HYBRID_SKIP_PY: '${{ needs.select-tests.outputs.bash_hybrid_skip_py }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
+    env:
+      PARTITION: ${{ matrix.partition }}
+      PLAN: ${{ needs.select-tests.outputs.bash_plan }}
+      PARTITION_NEEDS: ${{ needs.select-tests.outputs.bash_needs }}
+      HYBRID_SKIP_PY: ${{ needs.select-tests.outputs.bash_hybrid_skip_py }}
+      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/test-bash
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
+      - { name: Log the API budget at the end, if: always(), timeout-minutes: 1, uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main, with: { mode: report, tokens: github-token } }
   verify-test-scope:
     name: Verify Test Scope
     needs: [select-tests]
@@ -235,11 +232,7 @@ jobs:
         with:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/verify-scope
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
+      - { name: Log the API budget at the end, if: always(), timeout-minutes: 1, uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main, with: { mode: report, tokens: github-token } }
   test-python:
     name: Test Python (${{ matrix.partition }})
     needs: [select-tests]
@@ -251,7 +244,11 @@ jobs:
       fail-fast: false
       matrix:
         partition: ${{ fromJSON(needs.select-tests.outputs.python_partitions || '["none"]') }}
-    env: { PARTITION: '${{ matrix.partition }}', PLAN: '${{ needs.select-tests.outputs.python_plan }}', PARTITION_NEEDS: '${{ needs.select-tests.outputs.python_needs }}', BROWSER_CACHE_KEY: '${{ needs.select-tests.outputs.playwright_cache_key }}' }
+    env:
+      PARTITION: ${{ matrix.partition }}
+      PLAN: ${{ needs.select-tests.outputs.python_plan }}
+      PARTITION_NEEDS: ${{ needs.select-tests.outputs.python_needs }}
+      BROWSER_CACHE_KEY: ${{ needs.select-tests.outputs.playwright_cache_key }}
     steps:
       - uses: actions/checkout@v7
         with:

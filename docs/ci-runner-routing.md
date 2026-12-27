@@ -14,9 +14,14 @@ This repository is public and cannot read the organization role variables, so
 every role falls back to `ubuntu-24.04` here, which is free for public
 repositories. A job on another platform names its GitHub-hosted machine:
 `ubuntu-24.04-arm`, `windows-2025` or `macos-26`. Several selection, lint and
-test jobs in `.github/workflows/pr-require-checks.yml` run on `ubuntu-24.04-arm`. The
-`check-hook-budget-windows` job in `.github/workflows/pr-require-checks.yml`
-times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
+test jobs in `.github/workflows/pr-require-checks.yml` run on `ubuntu-24.04-arm`. The `check-hook-budget-linux` job in `.github/workflows/pr-require-checks.yml`
+runs the Linux git-hook time budget and excluded pre-commit hook jobs on
+`ubuntu-24.04-arm` and gates `ci-status`. The `check-hook-budget-windows` job
+in `.github/workflows/pr-require-checks.yml` times the git hooks in Git Bash on
+`windows-2025` and gates `ci-status` on weekly `schedule` and manual
+`workflow_dispatch` runs; on pull requests, the Windows git-hook time budget
+runs informationally as `check-hook-budget-windows-pr` in
+`.github/workflows/pr-test-platforms.yml`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
 workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
 informational `test-macos-planning-shared` job runs `macos-26`. Both run one job per lane
@@ -70,17 +75,19 @@ aggregate, as an informational platform lane. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
 advisory lane was setting the number. Its `on.paths` filter lists the platform-test
-workflow, its `.github/actions/check-commit-delta/**` and
-`.github/actions/run-platform-lane/**` actions, `.github/requirements-ci.txt`,
-`.python-version`, and the
+workflow, `.github/actions/check-commit-delta/**`, `.github/actions/run-platform-lane/**`,
+`.github/actions/pr-require-checks/check-hook-budget-windows/**`,
+`.github/scripts/pr-require-checks/run-hook-time-budget.sh`,
+`.github/requirements-ci.txt`, `.python-version`, `lefthook.yml`, `.lefthook/**`, and the
 top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside those paths
 starts no Windows or macOS run. Inside a run, its `select-tests-windows` job runs the same planner over the same
 diff, and a Windows step runs only when the change selects its suite
 (`scripts/test-windows-plan.txt`), counting no changed path that
-`scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 UTC) skips
-the platform lanes via `check-delta` when `main` has not moved since the last
-passing scheduled run, while a dispatch, a change to that workflow, or a
-schedule run after `main` moves runs every step. The
+`scripts/test-windows-inert-paths.txt` lists. On pull requests, `check-hook-budget-windows-pr`
+reports Windows hook timings when the budget applies. At 09:17 UTC, `check-delta` skips
+the platform lanes if `main` has not moved since the last passing scheduled run.
+A dispatch, a change to the workflow, or a scheduled run after `main` moves runs
+every platform test step. The
 metadata checks (Conventional Commits title,
 `do-not-merge` label, issue linkage) run in the separate `PR Check Contract` job of
 `.github/workflows/pr-check-contract.yml`, which also runs when a pull request is
@@ -106,7 +113,10 @@ hygiene, the CI configuration, the docs conventions); `lint-shell` runs
 ShellCheck (4-way sharded as `1/4..4/4` on whole-tree or large diffs, single `1/1` shard on small
 PR diffs) and the gates that read shell source; `check-plugins` holds the
 plugin manifests, changelogs, hook declarations, the counter ceilings and the
-shared-library bump checks; `check-catalog` holds the plugin checks that read
+shared-library bump checks; `check-hook-budget-linux` holds the Linux git-hook
+time budget and excluded pre-commit hook jobs, split from `check-plugins` so
+non-hook pull requests skip those tool installs and hook timing runs in parallel;
+`check-catalog` holds the plugin checks that read
 the root npm install (`claude plugin validate` and the rendered-view HTML
 assets) with the shared-library copy and declared-prerequisite gates beside
 them, split from `check-plugins` to keep each under its 3-minute work budget;

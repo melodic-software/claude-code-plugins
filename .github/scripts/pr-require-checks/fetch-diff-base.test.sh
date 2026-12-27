@@ -73,10 +73,12 @@ git clone -q --depth=1 --branch main "file://$origin_repo" "$sched_clone"
   cd "$sched_clone"
   EVENT_NAME=schedule bash "$SCRIPT"
 )
-if [[ "$(git -C "$sched_clone" rev-parse --is-shallow-repository)" == "true" ]]; then
-  ok "schedule event is a no-op and keeps shallow clone untouched"
+want_parent="$(git -C "$origin_repo" rev-parse main^1)"
+got_parent="$(git -C "$sched_clone" rev-parse --verify HEAD^1 2>/dev/null || true)"
+if [[ "$got_parent" == "$want_parent" && "$(git -C "$sched_clone" rev-parse --is-shallow-repository)" == "true" ]]; then
+  ok "schedule event fetches HEAD^1 while keeping clone shallow"
 else
-  fail "schedule event unexpectedly unshallowed repository"
+  fail "schedule event parent/shallow check failed: parent='$got_parent' want='$want_parent' shallow='$(git -C "$sched_clone" rev-parse --is-shallow-repository)'"
 fi
 
 git -C "$origin_repo" checkout -q --detach main
@@ -100,6 +102,20 @@ if [[ "$detached_mb" == "$main_tip" ]]; then
   ok "detached refs/pull/1/merge depth=1 checkout resolves merge-base with origin/main"
 else
   fail "detached merge-base mismatch: got '$detached_mb', want '$main_tip'"
+fi
+
+broken_clone="$TMP/broken-clone"
+git clone -q --depth=1 --branch feature "file://$origin_repo" "$broken_clone"
+git -C "$broken_clone" remote set-url origin "file://$TMP/does-not-exist"
+broken_rc=0
+broken_err="$(
+  cd "$broken_clone"
+  EVENT_NAME=pull_request BASE_REF=main bash "$SCRIPT" 2>&1
+)" || broken_rc=$?
+if [[ "$broken_rc" -ne 0 && "$broken_err" == *"::error::"* && "$broken_err" == *"origin/main"* ]]; then
+  ok "unreachable remote exits non-zero and emits ::error:: naming target ref"
+else
+  fail "unreachable remote should fail loudly (rc=$broken_rc): $broken_err"
 fi
 
 test_harness::report
