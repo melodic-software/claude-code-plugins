@@ -26,9 +26,11 @@ data.
   not served.
 - **Port.** Needs the owner's attestation. Refused (400 `bad-field`, field `port`) on the session's
   own ports and on a port that answers the session-bridge ping as a control listener does. Checked
-  again on every start and restart, and once nothing listens on the port the entry ends (`failed`),
-  so whatever binds it next never inherits the address. Only the tunnel is the plugin's: Stop, `share.sh stop` and
-  `live-stop` never stop that server, and `share.sh` says it keeps running.
+  again on every start and restart, and once nothing listens on the port the entry ends (`failed`).
+  Because the port is polled once a second, a server swapped onto that port between checks is not
+  caught and stays exposed through the tunnel; press Stop before reusing a tunneled port. Only the
+  tunnel is the plugin's: Stop, `share.sh stop` and `live-stop` never stop that server, and
+  `share.sh` says it keeps running.
 - **Records.** `<data_dir>/.shared-live/<id>.json` (0600, the folder 0700): the tunnel's pid, url,
   port, marker and process start, as the session record holds them, plus `server` for the static
   server; on an end, `endedAt` and `reason`. The session tunnel's `.shared-tunnel.json` is unchanged.

@@ -176,7 +176,7 @@ class are unchanged. Reviewed as a delta; the base records and the shim delta st
   written.
 
 **Verdict: ACCEPT.** The new surface is in-process code with the user's permissions, which
-ADR 0052 adopts for every mod. Its reach here is bounded: no `tool.check`, one bundled helper per
+ADR 0052 adopts for Claude-Code-native UI and telemetry mods under capability governance. Its reach here is bounded: no `tool.check`, one bundled helper per
 write, the same files in the same directories. Readers keep the base record's rules: the contract
 files are untrusted data, the writer is not authenticated, and no zone or rate-limit verdict
 drives a security decision.
