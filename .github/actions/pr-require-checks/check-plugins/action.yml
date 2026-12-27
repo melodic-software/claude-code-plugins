@@ -131,6 +131,10 @@ runs:
     if: inputs.run-tests == 'true'
     shell: bash
     run: scripts/check-plugin-imports.sh
+  - name: Install pinned shfmt
+    if: inputs.run-tests == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+    with: { install-only: 'true' }
   - name: Check performance counter ceilings
     if: inputs.run-tests == 'true'
     env:
