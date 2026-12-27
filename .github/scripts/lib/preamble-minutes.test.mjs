@@ -9,27 +9,45 @@ import { expandOptionsJson } from "./workflow-text.mjs";
 const { parse } = ciDepsRequire()("yaml");
 const dir = new URL("../../workflows/", import.meta.url);
 
-function checkStepPreambleMinutes(file, jobId, step) {
+function checkStepTimeoutMinutes(file, jobId, job, step) {
   const inputs = step.with ? expandOptionsJson(step.with) : {};
-  const leg = inputs["leg-timeout-minutes"];
+  const leg = inputs["leg-timeout-minutes"] ?? step.env?.AUTOMATION_INVOKE_TIMEOUT_MINUTES;
   if (leg === undefined) return false;
   const where = `${file}#${jobId} "${step.name}"`;
+  const legMinutes = Number(String(leg).trim());
+  assert.ok(
+    Number.isInteger(legMinutes) && legMinutes > 0,
+    `${where}: positive integer timeout minutes (got ${leg})`,
+  );
+  const stepMinutes = Number(step["timeout-minutes"]);
+  const jobMinutes = Number(job["timeout-minutes"]);
+  assert.ok(
+    Number.isInteger(stepMinutes) && legMinutes < stepMinutes,
+    `${where}: leg timeout (${legMinutes}m) must be shorter than step timeout (${stepMinutes}m)`,
+  );
+  if (Number.isInteger(jobMinutes)) {
+    assert.ok(
+      stepMinutes < jobMinutes,
+      `${where}: step timeout (${stepMinutes}m) must be shorter than job timeout (${jobMinutes}m)`,
+    );
+  }
   const preamble = String(inputs.preamble ?? "").trimEnd();
-  assert.ok(preamble, `${where}: no preamble`);
-  const stated = [...preamble.matchAll(/\bturns and (\d+) minutes?\b/g)].map((match) => match[1]);
-  assert.deepEqual(stated, [String(leg)], `${where}: preamble timeout minutes`);
+  if (preamble) {
+    const stated = [...preamble.matchAll(/\bturns and (\d+) minutes?\b/g)].map((match) => match[1]);
+    assert.deepEqual(stated, [String(legMinutes)], `${where}: preamble timeout minutes`);
+  }
   return true;
 }
 
-test("a Claude step with leg-timeout-minutes states the same minutes in its preamble", () => {
+test("every adapter step's internal timeout fits strictly inside its step and job timeout", () => {
   let checked = 0;
   for (const file of readdirSync(dir).filter((name) => /\.ya?ml$/.test(name))) {
     const workflow = parse(readFileSync(new URL(file, dir), "utf8"));
     for (const [id, job] of Object.entries(workflow.jobs ?? {})) {
       for (const step of job.steps ?? []) {
-        if (checkStepPreambleMinutes(file, id, step)) checked++;
+        if (checkStepTimeoutMinutes(file, id, job, step)) checked++;
       }
     }
   }
-  assert.ok(checked > 0, "no step sets leg-timeout-minutes");
+  assert.ok(checked >= 2, `expected at least 2 adapter timeout steps, found ${checked}`);
 });

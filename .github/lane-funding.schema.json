@@ -44,7 +44,7 @@
         },
         "keyed": {
           "type": "boolean",
-          "description": "Whether the role holds an API key. True only when one of its lanes runs on run-claude-cli, or it has no lane yet."
+          "description": "Whether the role holds an API key. True only when one of its lanes runs on run-automation-core (or legacy run-claude-cli), or it has no lane yet."
         },
         "category": { "enum": ["review", "issue", "intake", "pr-pipeline", "maintenance", "evals"] },
         "lanes": {
@@ -74,8 +74,8 @@
           "description": "The file name under .github/workflows/."
         },
         "launcher": {
-          "enum": ["run-claude-cli", "claude-code-action", "claude-cli"],
-          "description": "What runs Claude for the job: ci-workflows' run-claude-cli action, anthropics/claude-code-action, or the claude CLI called from a run step. Only run-claude-cli takes an API key."
+          "enum": ["run-automation-core", "run-claude-cli", "claude-code-action", "claude-cli"],
+          "description": "What runs Claude for the job: ci-workflows' run-automation-core action, legacy run-claude-cli, anthropics/claude-code-action, or the claude CLI called from a run step."
         },
         "triggers": {
           "type": "array",

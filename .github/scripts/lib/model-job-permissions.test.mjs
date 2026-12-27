@@ -9,8 +9,11 @@ const { parse } = ciDepsRequire()("yaml");
 
 const LAUNCHER =
   /^(melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli|anthropics\/claude-code-action)@/;
+const ADAPTER = /^melodic-software\/ci-workflows\/\.github\/actions\/run-automation-core@/;
 const runsModel = (step) =>
   LAUNCHER.test(String(step.uses ?? "")) ||
+  (ADAPTER.test(String(step.uses ?? "")) &&
+    String(step.with?.command ?? "").trim() === "invoke-agent-adapter") ||
   /\bclaude\s+(-p|--print|plugin eval)\b/.test(String(step.run ?? ""));
 const MODEL_SECRET = /claude[-_](api[-_]key|code[-_]oauth[-_]token)$/i;
 const OFF = [undefined, "", false, "false"];
@@ -78,9 +81,11 @@ function modelJobViolations(workflow, expand = (step) => [step], callerSecrets =
 
 const rulesOf = (violations) => violations.map((v) => v.split(": ")[1]);
 
+const expr = (body) => `$${`{{ ${body} }}`}`;
 const LAUNCH = {
-  uses: "melodic-software/ci-workflows/.github/actions/run-claude-cli@abc",
-  with: { "api-key": "${{ secrets.X_CLAUDE_API_KEY }}" },
+  uses: "melodic-software/ci-workflows/.github/actions/run-automation-core@abc",
+  env: { ISSUE_LANE_CLAUDE_API_KEY: expr("secrets.X_CLAUDE_API_KEY") },
+  with: { command: "invoke-agent-adapter" },
 };
 const NODE = { uses: "actions/setup-node@abc", with: { "package-manager-cache": false } };
 const flow = (job = {}, top = {}) => ({
@@ -146,11 +151,15 @@ const CASES = {
     ["write credential"],
   ],
   "a github_token input to the model": [
-    flow({ steps: [{ ...LAUNCH, with: { github_token: "${{ github.token }}" } }] }),
+    flow({
+      steps: [{ ...LAUNCH, with: { ...LAUNCH.with, github_token: expr("github.token") } }],
+    }),
     ["write credential"],
   ],
   "a github-token input to the model": [
-    flow({ steps: [{ ...LAUNCH, with: { "github-token": "${{ github.token }}" } }] }),
+    flow({
+      steps: [{ ...LAUNCH, with: { ...LAUNCH.with, "github-token": expr("github.token") } }],
+    }),
     ["write credential"],
   ],
   "actions/cache": [withStep({ uses: "actions/cache@abc" }), ["dependency cache"]],
@@ -179,7 +188,14 @@ for (const [name, [workflow, rules, expand]] of Object.entries(CASES)) {
 
 test("model job rules: workflow_call secret passes only when every caller passes a Claude model secret", () => {
   const leg = flow({
-    steps: [NODE, { uses: LAUNCH.uses, with: { "api-key": "${{ secrets.credential }}" } }],
+    steps: [
+      NODE,
+      {
+        uses: LAUNCH.uses,
+        env: { ISSUE_LANE_CLAUDE_API_KEY: expr("secrets.credential") },
+        with: LAUNCH.with,
+      },
+    ],
   });
   assert.deepEqual(
     modelJobViolations(

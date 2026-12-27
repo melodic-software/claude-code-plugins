@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/capabilities/upstream-changelog/github-io.ts
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* scripts/plugin-bundles.d/contracts.txt .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/capabilities/upstream-changelog/github-io.ts
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, } from "node:crypto";
@@ -399,7 +399,7 @@ test("a leg that ran writes a start record on success and on any failure it does
   for (const [job, legKind] of LEGS) {
     assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outcome": "success", "steps.run.outputs.handoff": "false" })), true, `${job} success`);
     for (const cls of ["other", "timeout", "max-turns", "auth"]) {
-      assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outputs.lane-class": cls, "steps.run.outputs.handoff": "false" })), true, `${job} ${cls}`);
+      assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outputs.failure-class": cls, "steps.run.outputs.handoff": "false" })), true, `${job} ${cls}`);
     }
   }
 });
@@ -423,11 +423,11 @@ test("each leg's model step times out before the job does, so a timed-out leg st
   const runStep = legWf.stepNamed("apply-changelog", "Run the changelog apply");
   const run = runStep.text;
   const step = minutes(run, 8);
-  const legMinutes = Number(runStep.inputs["leg-timeout-minutes"]);
+  const legMinutes = Number(String(runStep.env.AUTOMATION_INVOKE_TIMEOUT_MINUTES ?? "").replace(/^["']|["']$/g, ""));
   assert.ok(legMinutes < step && step <= jobMinutes - 5, `leg ${legMinutes}, step ${step}, job ${jobMinutes}`);
   assert.match(run, /^ {8}continue-on-error: true$/m);
   for (const [job, legKind] of LEGS) {
-    assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outcome": "failure", "steps.run.outputs.lane-class": "timeout" })), true, job);
+    assert.equal(evalIf(startWriteExpr, leg({ "inputs.leg": legKind, "steps.run.outcome": "failure", "steps.run.outputs.failure-class": "timeout" })), true, job);
   }
 });
 
@@ -1109,7 +1109,7 @@ test("record-failure job records max-turns and non-transient failures with 30-da
     });
     return readFileSync(out, "utf8");
   };
-  for (const transient of ["rate-limit", "overloaded", "credit-stop", "auth"]) {
+  for (const transient of ["rate-limit", "overloaded", "credit-stop", "auth", "install-failed"]) {
     assert.match(execClassify(transient), /^record-failure=false$/m, transient);
   }
   assert.match(execClassify("max-turns"), /^record-failure=true\nfailure-suffix=-max-turns$/m);

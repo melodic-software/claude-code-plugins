@@ -152,7 +152,7 @@ floor would pass it and drop the rest. Every pull, failed or not, ends with a
 ## What `pull-outcomes` takes
 
 It lists the completed runs of each workflow in `LANE_WORKFLOWS` (`pull.mjs`): those that run
-`publish-stage-telemetry` or `run-claude-cli`, a ci-workflows lane reusable, or a local reusable that
+`publish-stage-telemetry` or `run-automation-core`, a ci-workflows lane reusable, or a local reusable that
 does. `pull-outcomes.test.mjs` fails when that list and the workflows differ. Each workflow keeps a
 cursor in the state's `outcomes.cursors`: the creation time of its oldest run not yet read (30 days
 back on the first run). A pass first reads each workflow's recent runs, from the previous pass's

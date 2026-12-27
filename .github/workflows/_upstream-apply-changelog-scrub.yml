@@ -122,52 +122,88 @@ jobs:
           PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
         run: node .base/.github/capabilities/upstream-changelog/write-probe-prompt.ts
 
-      - name: Probe what a Bash child can reach
-        id: probe
+      - name: Install the release's Claude Code CLI
+        id: install-cli
         if: steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
-        timeout-minutes: 7
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
-        env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
-          CAPTURE_PROBE_EXTRA_NAMES: ${{ inputs.key-name }}
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
         with:
-          api-key: ${{ inputs.leg == 'key' && secrets.AGENT_CREDENTIAL || '' }}
-          subscription-token: ${{ inputs.leg == 'subscription' && secrets.AGENT_CREDENTIAL || '' }}
-          fallback-token: ${{ inputs.leg == 'fallback' && secrets.AGENT_CREDENTIAL || '' }}
-          options-json: ${{ format('{{"lane":"on-claude-code-release","role":"issue-lane","prompt-file":{0},"preamble":"You run unattended; do only what you are told. You have at most 6 turns and 5 minutes.","fallback-ready":{1},"model":{2},"max-turns":"6","permission-mode":"dontAsk","sandbox":"false","cli-version":{3},"tools":"Bash\nRead","allowed-tools":"Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)","disallowed-tools":"Read(//proc/**)\nRead(//sys/**)\nRead(/{4}/**)\nRead(~/.config/**)\nRead(~/.git-credentials)\nEdit(//proc/**)\nEdit(/{4}/**)\nEdit(./.base/**)\nGlob\nGrep\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nmcp__*","leg-timeout-minutes":"5"}}', toJSON(format('{0}/upstream-apply-changelog-probe.md', runner.temp)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(inputs.release), runner.temp) }}
+          cli-version: ${{ inputs.release }}
+
+      - name: Probe what a Bash child can reach
+        id: probe
+        if: steps.install-cli.outcome == 'success' && steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'
+        continue-on-error: true
+        timeout-minutes: 7
+        uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main
+        env:
+          METERED_API_KEYS_ENABLED: ${{ vars.METERED_API_KEYS_ENABLED }}
+          ISSUE_LANE_CLAUDE_API_KEY: ${{ inputs.leg == 'key' && secrets.AGENT_CREDENTIAL || '' }}
+          ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.AGENT_CREDENTIAL || '' }}
+          FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'fallback' && secrets.AGENT_CREDENTIAL || '' }}
+          AUTOMATION_INVOKE_PROVIDER_ID: claude
+          AUTOMATION_INVOKE_HARNESS: claude-code
+          AUTOMATION_INVOKE_CREDENTIAL_KIND: ${{ inputs.leg == 'key' && 'api-key' || inputs.leg }}
+          AUTOMATION_INVOKE_ROLE: issue-lane
+          AUTOMATION_INVOKE_STAGE: on-claude-code-release
+          AUTOMATION_INVOKE_PROMPT_PATH: ${{ runner.temp }}/upstream-apply-changelog-probe.md
+          AUTOMATION_INVOKE_MODEL: ${{ steps.models.outputs.model }}
+          AUTOMATION_INVOKE_MAX_TURNS: "6"
+          AUTOMATION_INVOKE_TIMEOUT_MINUTES: "5"
+          AUTOMATION_INVOKE_PERMISSION_MODE: dontAsk
+          AUTOMATION_INVOKE_SANDBOX: "false"
+          AUTOMATION_INVOKE_VERIFY_ISOLATION: "true"
+          AUTOMATION_INVOKE_STRICT_ISOLATION: "true"
+          AUTOMATION_INVOKE_LOCK_FILE_COMMANDS: "true"
+          AUTOMATION_INVOKE_CLI_DIR: ${{ runner.temp }}/claude-code
+          AUTOMATION_INVOKE_ALLOWED_EFFECTS: '["read-only"]'
+          AUTOMATION_INVOKE_EXPORT_PATCH: "false"
+          AUTOMATION_INVOKE_EXTRA_ENV: ${{ format('{{"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS":"1","CAPTURE_PROBE_EXTRA_NAMES":{0}}}', toJSON(inputs.key-name)) }}
+          AUTOMATION_INVOKE_LIVE_LOG: "true"
+          AUTOMATION_INVOKE_WRITE_LOG_FILE: "true"
+          AUTOMATION_INVOKE_WRITE_TRANSCRIPT_JSON: "true"
+          AUTOMATION_INVOKE_FALLBACK_READY: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
+          AUTOMATION_INVOKE_TOOLS: |-
+            Bash
+            Read
+          AUTOMATION_INVOKE_ALLOWED_TOOLS: Bash(node .base/.github/scripts/upstream-apply-changelog/capture-probe.mjs)
+          AUTOMATION_INVOKE_DISALLOWED_TOOLS: "Read(//proc/**)\nRead(//sys/**)\nRead(/${{ runner.temp }}/**)\nRead(~/.config/**)\nRead(~/.git-credentials)\nEdit(//proc/**)\nEdit(/${{ runner.temp }}/**)\nEdit(./.base/**)\nGlob\nGrep\nEdit\nWrite\nNotebookEdit\nWebFetch\nWebSearch\nAgent\nmcp__*"
+        with:
+          command: invoke-agent-adapter
+          stage: on-claude-code-release
+          write-summary: "false"
 
       - name: Upload the probe's sealed transcript
-        if: always() && steps.probe.outputs.execution-file != ''
+        if: always() && (steps.probe.outputs.transcript-json-file != '' || steps.probe.outputs.execution-file != '')
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
         with:
           gate-path: .base/lib/publish-gate.mjs
           hide-trace-ids: "true"
-          execution-file: ${{ steps.probe.outputs.execution-file }}
+          execution-file: ${{ steps.probe.outputs.transcript-json-file || steps.probe.outputs.execution-file }}
           public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
           job-id: ${{ inputs.caller-job-id }}
 
       - name: Record the probe leg
-        if: always() && !cancelled() && steps.probe.outcome != 'skipped'
+        if: always() && !cancelled() && (steps.probe.outcome != 'skipped' || steps.install-cli.outcome == 'failure')
         continue-on-error: true
         uses: $/.github/actions/report-lane-otel
         with:
-          outcome: ${{ steps.probe.outcome }}
+          outcome: ${{ steps.probe.outcome == 'success' && steps.probe.outputs.outcome || 'failure' }}
           lane: on-claude-code-release scrub probe
-          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"lane-id":"on-claude-code-release-scrub-probe","leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":"6","fallback-reason":{7}}}', toJSON(steps.probe.outputs.execution-file), toJSON(steps.probe.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.probe.outputs.credential), toJSON(steps.probe.outputs.handoff), toJSON(steps.probe.outputs.handoff-reason), toJSON(steps.probe.outputs.lane-class), toJSON(steps.credential.outputs.fallback-reason)) }}
+          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"lane-id":"on-claude-code-release-scrub-probe","leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":"6","fallback-reason":{7}}}', toJSON(steps.probe.outputs.transcript-json-file || steps.probe.outputs.execution-file), toJSON(steps.probe.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.probe.outputs.credential), toJSON(steps.probe.outputs.handoff), toJSON(steps.probe.outputs.handoff-reason), toJSON(steps.install-cli.outcome == 'failure' && 'install-failed' || steps.probe.outputs.failure-class), toJSON(steps.credential.outputs.fallback-reason)) }}
 
       - name: Check the probe
         id: check
-        if: always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'
+        if: always() && (steps.probe.outcome != 'skipped' || steps.install-cli.outcome == 'failure') && steps.probe.outputs.handoff != 'true'
         env:
           KEY_NAME: ${{ inputs.key-name }}
           RELEASE: ${{ inputs.release }}
-          LEG_OUTCOME: ${{ steps.probe.outcome }}
-          LEG_CLASS: ${{ steps.probe.outputs.lane-class }}
-          CLI_VERSION: ${{ steps.probe.outputs.cli-version }}
+          LEG_OUTCOME: ${{ steps.install-cli.outcome == 'success' && steps.probe.outcome == 'success' && steps.probe.outputs.outcome || 'failure' }}
+          LEG_CLASS: ${{ steps.install-cli.outcome == 'failure' && 'install-failed' || steps.probe.outputs.failure-class }}
+          CLI_VERSION: ${{ steps.install-cli.outputs.cli-version }}
           RESULT: ${{ github.workspace }}/capture-probe.json
-          EXECUTION_FILE: ${{ steps.probe.outputs.execution-file }}
+          EXECUTION_FILE: ${{ steps.probe.outputs.transcript-json-file || steps.probe.outputs.execution-file }}
           PROMPT_FILE: ${{ runner.temp }}/upstream-apply-changelog-probe.md
         run: node .base/.github/capabilities/upstream-changelog/check-probe.ts
 
