@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/file-demotion-issues.yml .github/scripts/post-merge-demotion-alert/close-cleared-records.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/handoff.bash
+// test-scope: .github/workflows/file-demotion-issues.yml .github/scripts/post-merge-demotion-alert/close-cleared-records.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/scripts/post-merge-demotion-alert/handoff.bash .github/capabilities/demotion-revert/record-matcher.ts .github/capabilities/demotion-revert/record-renderer.ts
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -15,6 +15,14 @@ const SOURCES = {
   "handoff.bash": readFileSync(HANDOFF, "utf8"),
   "file-demotion-issue.sh": readFileSync(
     new URL("./file-demotion-issue.sh", import.meta.url),
+    "utf8",
+  ),
+  "record-matcher.ts": readFileSync(
+    new URL("../../capabilities/demotion-revert/record-matcher.ts", import.meta.url),
+    "utf8",
+  ),
+  "record-renderer.ts": readFileSync(
+    new URL("../../capabilities/demotion-revert/record-renderer.ts", import.meta.url),
     "utf8",
   ),
   "close-cleared-records.sh": readFileSync(
@@ -46,9 +54,9 @@ test("each non-record vector parses to null", () => {
 test("every whole record marker the workflow, its filing script and handoff.bash write parses as a record", () => {
   const sha = VECTORS.markers[0].sha;
   const written = Object.entries(SOURCES).flatMap(([file, text]) =>
-    [...text.matchAll(/<!-- ([a-z-]+) sha=\$\{?\w+\}? signal=(\$\{?\w+\}?|[a-z-]+) -->/g)].map(
-      (m) => ({ file, ...m }),
-    ),
+    [
+      ...text.matchAll(/<!-- ([a-z-]+) sha=\$\{?[\w.]+\}? signal=(\$\{?[\w.]+\}?|[a-z-]+) -->/g),
+    ].map((m) => ({ file, ...m })),
   );
   assert.ok(
     KINDS.every((kind) => written.some((m) => m[1] === kind)),
@@ -57,7 +65,7 @@ test("every whole record marker the workflow, its filing script and handoff.bash
   for (const m of written) {
     for (const signal of m[2].startsWith("$") ? SIGNALS : [m[2]]) {
       const line = m[0]
-        .replace(/sha=\$\{?\w+\}?/, `sha=${sha}`)
+        .replace(/sha=\$\{?[\w.]+\}?/, `sha=${sha}`)
         .replace(/signal=\S+/, `signal=${signal}`);
       assert.deepEqual(parseRecordMarker(line), { kind: m[1], sha, signal }, `${m.file}: ${m[0]}`);
     }

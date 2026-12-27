@@ -1,6 +1,6 @@
 // test-scope: .github/workflows/*.yml
 // test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
-// test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh
+// test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/capabilities/demotion-revert/issue-publisher.ts
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -138,11 +138,14 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     );
     const script = readFileSync(repoUrl(rel), "utf8");
     const at = script.indexOf(selfWrap);
-    assert.ok(
-      at > 0 && at < script.search(/^[^#\n]*\bgh api\b/m),
-      `${rel} wraps gh before its first call`,
-    );
+    const firstCall = script.search(/^[^#\n]*\b(?:gh api|exec node)\b/m);
+    assert.ok(at > 0 && at < firstCall, `${rel} wraps gh before its first call`);
   }
+  const publisher = readFileSync(
+    repoUrl(".github/capabilities/demotion-revert/issue-publisher.ts"),
+    "utf8",
+  );
+  assert.match(publisher, /\bapi_budget_wrap_gh\b/, "issue-publisher.ts wraps gh under API budget");
 });
 
 test("each job that holds the job token and calls no guarded client ends with the log-api-budget step", () => {

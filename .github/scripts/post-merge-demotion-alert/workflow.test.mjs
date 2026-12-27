@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/package.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/post-merge-demotion-alert/label-reverted.sh
+// test-scope: .github/capabilities/package.json .github/capabilities/demotion-revert/run-revert-filer.ts .github/capabilities/demotion-revert/run-gate.ts .github/capabilities/demotion-revert/github-records.ts .github/capabilities/demotion-revert/record-renderer.ts .github/scripts/post-merge-demotion-alert/label-reverted.sh
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -7,6 +7,7 @@ import path from "node:path";
 import process from "node:process";
 import { test } from "node:test";
 
+import { evaluateRunGate } from "../../capabilities/demotion-revert/run-gate.ts";
 import {
   ALLOWED_WORKFLOW_EVENTS,
   evaluateDemotionTrigger,
@@ -21,6 +22,18 @@ const filer = readFileSync(new URL("./file-demotion-issue.sh", import.meta.url),
 const closerScript = readFileSync(new URL("./close-cleared-records.sh", import.meta.url), "utf8");
 const revertFilerScript = readFileSync(
   new URL("../../capabilities/demotion-revert/run-revert-filer.ts", import.meta.url),
+  "utf8",
+);
+const runGateScript = readFileSync(
+  new URL("../../capabilities/demotion-revert/run-gate.ts", import.meta.url),
+  "utf8",
+);
+const githubRecordsScript = readFileSync(
+  new URL("../../capabilities/demotion-revert/github-records.ts", import.meta.url),
+  "utf8",
+);
+const recordRendererScript = readFileSync(
+  new URL("../../capabilities/demotion-revert/record-renderer.ts", import.meta.url),
   "utf8",
 );
 const alert = text.slice(
@@ -91,16 +104,10 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     step,
     /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/,
   );
-  const body = /\nset -e\n([\s\S]*?)\nnewly=''\n/.exec(filer);
-  assert.ok(body, "the file step's early exits end at newly=''");
-  const script = body[1];
+  assert.match(filer, /run-revert-filer\.ts" demotion/);
 
-  const stepLabels = [...script.matchAll(/^\s+"?([\w|: -]+)"?\)/gm)].flatMap((m) =>
-    m[1].split("|").map((s) => s.trim()),
-  );
   const pairs = new Set([
     ...ALLOWED_WORKFLOW_EVENTS,
-    ...stepLabels.filter((label) => label.includes(":")),
     "PR Require Checks:pull_request",
     "PR Require Checks:merge_group",
     "Post Merge Detect Silent Revert:schedule",
@@ -108,7 +115,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
   ]);
   const conclusions = new Set([
     ...RED_CONCLUSIONS,
-    ...stepLabels.filter((label) => /^[a-z_]+$/.test(label)),
+    "action_required",
     "success",
     "neutral",
     "skipped",
@@ -130,41 +137,22 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
       }
     }
   }
-  const driver = [
-    `step() {\n${script}\n}`,
-    "while IFS=$'\\t' read -r RUN_WORKFLOW RUN_EVENT RUN_CONCLUSION RUN_ATTEMPT RUN_BRANCH RUN_REPO; do",
-    "  export RUN_WORKFLOW RUN_EVENT RUN_CONCLUSION RUN_ATTEMPT RUN_BRANCH RUN_REPO",
-    "  ( step >/dev/null 2>&1; exit 42 )",
-    "  case $? in 42) echo acts ;; 0) echo exits ;; *) echo error ;; esac",
-    "done",
-  ].join("\n");
-  const input = `${cases.map((c) => [c.name, c.event, c.conclusion, c.attempt, c.branch, c.repo].join("\t")).join("\n")}\n`;
-  const home = mkdtempSync(path.join(tmpdir(), "demotion-alert-gh-"));
-  writeFileSync(
-    path.join(home, "gh"),
-    "#!/bin/sh\necho 'To get started with GitHub CLI, please run:  gh auth login' >&2\nexit 4\n",
-  );
-  chmodSync(path.join(home, "gh"), 0o755);
-  let out;
-  try {
-    out = spawnSync("bash", ["-c", driver], {
-      input,
-      encoding: "utf8",
-      env: {
-        PATH: `${home}${path.delimiter}${process.env.PATH}`,
-        HOME: home,
-        EVENT_NAME: "workflow_run",
-        GITHUB_REPOSITORY: "o/r",
-        RUN_SHA: "0123456789abcdef0123456789abcdef01234567",
-      },
+  const sha = "0123456789abcdef0123456789abcdef01234567";
+  const acted = cases.map((c) => {
+    const decision = evaluateRunGate({
+      workflow: c.name,
+      event: c.event,
+      conclusion: c.conclusion,
+      attempt: String(c.attempt),
+      branch: c.branch,
+      repo: c.repo,
+      targetRepo: "o/r",
+      sha,
+      eventName: "workflow_run",
     });
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
-  assert.equal(out.status, 0, out.stderr);
-  const acted = out.stdout.trim().split("\n");
-  assert.equal(acted.length, cases.length);
-  assert.ok(!acted.includes("error"), "every case is well formed for the step");
+    assert.notEqual(decision.outcome, "error", "every case is well formed for the step");
+    return decision.outcome === "proceed" ? "acts" : "exits";
+  });
   const mismatches = cases.filter((c, i) => {
     const trustedPair =
       (c.name === "Post Merge Detect Silent Revert" && c.event === "push") ||
@@ -521,21 +509,19 @@ test("close-cleared runs on the 4-hour schedule on main and on a close dispatch,
 });
 
 test("load_records and close-cleared extract agentIdentity identically", () => {
-  const lines = (pattern) =>
-    `${filer}\n${closerScript}`
-      .split("\n")
-      .filter((line) => line.includes(pattern))
-      .map((line) => line.trim());
-  const queries = lines("jq -r '.agentIdentity // \"\"'");
-  assert.equal(queries.length, 2, "one extraction in each place");
-  assert.equal(queries[0].replace(/configured_identity/, "identity"), queries[1]);
-  const checks = lines("=~ ^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\\[bot\\]$ ]]");
-  assert.equal(checks.length, 2, "one login check in each shell script");
-  assert.equal(checks[0].replace(/lane_filer/, "identity"), checks[1]);
+  assert.match(closerScript, /jq -r '\.agentIdentity \/\/ ""'/);
+  assert.match(closerScript, /=~ \^\[A-Za-z0-9\]\+\(-\[A-Za-z0-9\]\+\)\*\\\[bot\\\]\$ \]\]/);
   assert.match(
-    revertFilerScript,
+    githubRecordsScript,
+    /contents\/\.github\/automation-lanes\.json\?ref=main/,
+    "github-records reads automation-lanes.json from main",
+  );
+  assert.match(githubRecordsScript, /doc\.agentIdentity/, "github-records extracts agentIdentity");
+  assert.match(
+    runGateScript,
     /BOT_LOGIN_PATTERN = \/\^\[A-Za-z0-9\]\+\(-\[A-Za-z0-9\]\+\)\*\\\[bot\\\]\$\/u/,
   );
+  assert.match(revertFilerScript, /export \{ BOT_LOGIN_PATTERN \}/);
 });
 
 test("file-revert uses plain verb-first title, body marker, and recurring label", () => {
@@ -547,9 +533,9 @@ test("file-revert uses plain verb-first title, body marker, and recurring label"
   assert.match(revertJob, /run-revert-filer\.ts file/);
   assert.match(revertFilerScript, /\^Re-land or confirm the revert/);
   assert.doesNotMatch(revertFilerScript, /Post-merge revert/);
-  assert.match(revertFilerScript, /"labels\[\]=recurring"/);
-  assert.match(filer, /revert-title=Re-land or confirm the revert/);
-  assert.doesNotMatch(filer, /Post-merge revert/);
+  assert.match(revertFilerScript, /labels: \["recurring"\]/);
+  assert.match(recordRendererScript, /Re-land or confirm the revert/);
+  assert.doesNotMatch(recordRendererScript, /Post-merge revert/);
 });
 
 test("read-failed-run.sh verifies workflow_run metadata when automation lanes are disabled", () => {

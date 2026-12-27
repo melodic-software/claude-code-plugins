@@ -1,13 +1,15 @@
-import { execFileSync, spawnSync } from "node:child_process";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
+import { readFilerRecords } from "./github-records.ts";
+import { createIssue, setIssueFields } from "./issue-publisher.ts";
+import { buildFilerLogins, collectListedRevertCommits } from "./record-matcher.ts";
+import { recordMarker } from "./record-renderer.ts";
+import { runDemotionFiler } from "./run-demotion-filer.ts";
+import { BOT_LOGIN_PATTERN, SHA40_PATTERN } from "./run-gate.ts";
 
-export const BOT_LOGIN_PATTERN = /^[A-Za-z0-9]+(-[A-Za-z0-9]+)*\[bot\]$/u;
-const SHA40_PATTERN = /^[0-9a-f]{40}$/u;
-const WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status
-const PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority
+export { BOT_LOGIN_PATTERN };
 
 export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
@@ -31,7 +33,7 @@ export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
     "u",
   );
   const firstBodyLine = revertBody.split("\n")[0] ?? "";
-  const expectedMarker = `<!-- babysit-merge-demotion sha=${runSha} signal=revert -->`;
+  const expectedMarker = recordMarker("babysit-merge-demotion", runSha, "revert");
   if (
     revertCommits.length === 0 ||
     !titleRe.test(revertTitle) ||
@@ -45,51 +47,26 @@ export function validateRevertHandoff(env: NodeJS.ProcessEnv): number {
   return 0;
 }
 
-function fetchListedRevertCommits(
-  repo: string,
-  filers: readonly string[],
-  env: NodeJS.ProcessEnv,
-): Set<string> {
-  const listed = new Set<string>();
-  const jqFilter =
-    '.[] | select(.pull_request == null) | (.body // "") | sub("^\\\\s+"; "") | select(split("\\n")[0] | startswith("<!-- babysit-merge-demotion ") and contains(" signal=revert ")) | split("\\n")[] | capture("^- Revert commit: \\u0060(?<c>[0-9a-f]{40})\\u0060").c';
-  for (const filer of filers) {
-    const res = spawnSync(
-      "gh",
-      [
-        "api",
-        "--paginate",
-        `repos/${repo}/issues?state=all&creator=${filer}&per_page=100`,
-        "--jq",
-        jqFilter,
-      ],
-      { encoding: "utf8", env },
-    );
-    if (res.status !== 0) {
-      process.stdout.write(
-        `::warning::could not read ${filer}'s records: filing without that re-check\n`,
-      );
-      continue;
-    }
-    for (const token of (res.stdout ?? "").split(/\s+/u).filter(Boolean)) {
-      listed.add(token);
-    }
-  }
-  return listed;
-}
-
 export function checkExistingRevertRecords(env: NodeJS.ProcessEnv): number {
   const runSha = env.RUN_SHA ?? "";
   const repo = env.GITHUB_REPOSITORY ?? "";
   const revertFiler = env.REVERT_FILER ?? "";
   const commits = (env.REVERT_COMMITS ?? "").trim().split(/\s+/u).filter(Boolean);
 
-  const filers = ["github-actions%5Bbot%5D"];
-  if (BOT_LOGIN_PATTERN.test(revertFiler)) {
-    filers.push(`${revertFiler.replace(/\[bot\]$/u, "")}%5Bbot%5D`);
+  const { filers } = buildFilerLogins(revertFiler);
+  const allRecords = [];
+  for (const filer of filers) {
+    const res = readFilerRecords(repo, filer, env);
+    if (!res.ok) {
+      process.stdout.write(
+        `::warning::could not read ${filer}'s records: filing without that re-check\n`,
+      );
+      continue;
+    }
+    allRecords.push(...res.records);
   }
 
-  const listed = fetchListedRevertCommits(repo, filers, env);
+  const listed = collectListedRevertCommits(allRecords);
   const hasFresh = commits.some((c) => !listed.has(c));
   if (!hasFresh) {
     process.stdout.write(
@@ -106,63 +83,34 @@ export function fileRevertDemotionIssue(env: NodeJS.ProcessEnv): number {
   const revertTitle = env.REVERT_TITLE ?? "";
   const revertBody = env.REVERT_BODY ?? "";
 
-  const filedRes = spawnSync(
-    "gh",
-    [
-      "api",
-      "-X",
-      "POST",
-      `repos/${repo}/issues`,
-      "-f",
-      "type=Bug",
-      "-f",
-      "labels[]=recurring",
-      "-f",
-      `title=${revertTitle}`,
-      "-f",
-      `body=${revertBody}`,
-      "--jq",
-      '"\\(.number) \\(.type.name // "")"',
-    ],
-    { encoding: "utf8", env },
-  );
-  const filed = filedRes.status === 0 ? (filedRes.stdout ?? "").trim() : "";
-  const spaceIdx = filed.indexOf(" ");
-  const record = spaceIdx === -1 ? filed : filed.slice(0, spaceIdx);
-  const issueType = spaceIdx === -1 ? "" : filed.slice(spaceIdx + 1).trim();
+  const created = createIssue({
+    repo,
+    type: "Bug",
+    labels: ["recurring"],
+    title: revertTitle,
+    body: revertBody,
+    env,
+  });
 
-  if (!/^[1-9][0-9]*$/u.test(record)) {
+  if (!created.ok) {
     process.stdout.write("::error::the revert demotion issue was not filed\n");
     return 1;
   }
-  if (issueType !== "Bug") {
-    process.stdout.write(`::warning::revert record #${record} came back without Issue Type Bug\n`);
+  if (created.returnedType !== "Bug") {
+    process.stdout.write(
+      `::warning::revert record #${created.number} came back without Issue Type Bug\n`,
+    );
   }
 
-  const payload = JSON.stringify({
-    issue_field_values: [
-      { field_id: WORK_STATUS_FIELD_ID, value: "needs-triage" },
-      { field_id: PRIORITY_FIELD_ID, value: "critical" },
-    ],
+  const fieldsOk = setIssueFields({
+    repo,
+    issueNumber: created.number,
+    fields: { workStatus: "needs-triage", priority: "critical" },
+    env,
   });
-  try {
-    execFileSync(
-      "gh",
-      [
-        "api",
-        "-X",
-        "POST",
-        `repos/${repo}/issues/${record}/issue-field-values`,
-        "-H",
-        "X-GitHub-Api-Version: 2026-03-10",
-        "--input",
-        "-",
-      ],
-      { input: payload, stdio: ["pipe", "ignore", "inherit"], env },
-    );
-  } catch {
+  if (!fieldsOk) {
     process.stdout.write(
-      `::error::revert record #${record} was filed without Work status needs-triage\n`,
+      `::error::revert record #${created.number} was filed without Work status needs-triage\n`,
     );
     return 1;
   }
@@ -179,6 +127,15 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = checkExistingRevertRecords(process.env);
   } else if (cmd === "file") {
     process.exitCode = fileRevertDemotionIssue(process.env);
+  } else if (cmd === "demotion") {
+    runDemotionFiler(process.env)
+      .then((code) => {
+        process.exitCode = code;
+      })
+      .catch((error) => {
+        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
+        process.exitCode = 1;
+      });
   } else {
     throw new Error(`Unknown run-revert-filer subcommand '${cmd}'`);
   }

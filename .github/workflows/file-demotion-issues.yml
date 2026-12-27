@@ -238,6 +238,7 @@ jobs:
           sparse-checkout: |
             /.node-version
             /.github/capabilities/demotion-revert/
+            /.github/scripts/lib/org-issue-fields.ts
             /.github/scripts/lib/step-runtime.mjs
           sparse-checkout-cone-mode: false
       - name: Set up Node
