@@ -10,10 +10,18 @@ mkdir -p "$out_dir"
 : >"$out_dir/verdicts.tsv"
 : >"$out_dir/gaps.tsv"
 
+part_dirs=()
+if [[ -f "$parts_dir/meta.json" ]]; then
+  part_dirs=("$parts_dir")
+else
+  for d in "$parts_dir"/selection-audit-*; do
+    [[ -d "$d" ]] && part_dirs+=("$d")
+  done
+fi
+
 first_meta=""
 part_count=0
-for d in "$parts_dir"/selection-audit-*; do
-  [[ -d "$d" ]] || continue
+for d in "${part_dirs[@]}"; do
   part_count=$((part_count + 1))
   if [[ -f "$d/suites.tsv" ]]; then
     cat "$d/suites.tsv" >>"$out_dir/suites.tsv"
