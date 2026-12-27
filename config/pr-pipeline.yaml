@@ -202,7 +202,13 @@ merge:
         class: trust
       - glob: ".github/scripts/lib/retry-core.mjs"
         class: trust
+      - glob: ".github/scripts/lib/standards-github-api-client/**"
+        class: trust
       - glob: ".github/scripts/lib/trusted-actors.mjs"
+        class: trust
+      - glob: ".github/scripts/lib/trusted-actors-core.mjs"
+        class: trust
+      - glob: ".github/scripts/pr-pipeline/dependabot-policy-core.mjs"
         class: trust
       - glob: ".github/scripts/lib/lane-config.mjs"
         class: trust
