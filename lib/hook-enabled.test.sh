@@ -316,6 +316,10 @@ printf 'demo_enabled: false\n' | tee "$work/home/docs/conventions/demo.yaml" >"$
 check "a project root at HOME reads no repository layer" 0 "" CLAUDE_PROJECT_DIR="$work/home" -- demo demo_enabled true
 check "a project root above HOME reads no repository layer" 0 "" CLAUDE_PROJECT_DIR="$work" HOME="$work/home" -- demo demo_enabled true
 
+guard "root / above POSIX HOME reads no repository layer" 0 /var/tmp/home /
+guard "repeated root /// above POSIX HOME reads no repository layer" 0 /var/tmp/home ///
+guard "root / above Windows HOME reads no repository layer" 0 "D:\\Code\\me" /
+guard "root / with unset HOME reads repository layer" 1 "" /
 guard "a Windows project root at HOME reads no repository layer" 0 /d/Code/me "D:\\Code\\me\\"
 guard "a Windows drive root above HOME reads no repository layer" 0 /d/Code/me "D:\\"
 guard "a Windows project root below HOME reads its repository layer" 1 /d/Code/me "D:\\Code\\me\\Proj"
@@ -368,6 +372,76 @@ NODE
   done <"$install_rows"
   if ((install_count == 0)); then
     echo "FAIL: install-path fixture: no cases read" >&2
+    fails=1
+  fi
+
+  conv_rows="$work/conv-rows"
+  node --input-type=module - "$HERE/convention-home.fixtures.mjs" >"$conv_rows" <<'NODE'
+import { pathToFileURL } from "node:url";
+const { SCAN_CASES, SHIM_CASES, NO_REPO_LAYER_CASES } = await import(pathToFileURL(process.argv[2]).href);
+const out = [];
+for (const c of SCAN_CASES) {
+  out.push("scan", c.name, c.text, c.state, c.token, c.home ?? "", c.resolvedHome ?? "");
+}
+for (const c of SHIM_CASES) {
+  out.push("shim", c.name, c.text, String(Number(c.isShim)), "", "", "");
+}
+for (const c of NO_REPO_LAYER_CASES) {
+  out.push("guard", c.name, c.root, c.home, String(Number(c.expected)), "", "");
+}
+process.stdout.write(out.map((f) => `${f}\0`).join(""));
+NODE
+  conv_idx=0
+  while IFS= read -r -d '' kind && IFS= read -r -d '' fx_name && IFS= read -r -d '' a && IFS= read -r -d '' b && IFS= read -r -d '' c && IFS= read -r -d '' d && IFS= read -r -d '' e; do
+    conv_idx=$((conv_idx + 1))
+    case "$kind" in
+      scan)
+        fx_repo="$work/conv-scan-$conv_idx"
+        mkdir -p "$fx_repo/docs/conventions"
+        [[ -z "$d" ]] || mkdir -p "$fx_repo/$d"
+        printf '%s' "$a" >"$fx_repo/AGENTS.md"
+        got="$(bash -c '
+          . "$1" || exit 2
+          st="" tok="" home="" rc=0
+          hook_enabled::_scan_conv_doc_to st tok "$2/AGENTS.md"
+          hook_enabled::_resolve_convention_home_to home "$2" || rc=$?
+          printf "%s\t%s\t%s\t%s" "$st" "$tok" "$rc" "$home"
+        ' _ "$HERE/hook-enabled.sh" "$fx_repo")"
+        want_rc=3
+        [[ -n "$e" ]] && want_rc=0
+        want="$b"$'\t'"$c"$'\t'"$want_rc"$'\t'"$e"
+        if [[ "$got" == "$want" ]]; then
+          echo "PASS: convention-home scan fixture: $fx_name"
+        else
+          echo "FAIL: convention-home scan fixture: $fx_name (got '$got', want '$want')" >&2
+          fails=1
+        fi
+        ;;
+      shim)
+        fx_shim="$work/conv-shim-$conv_idx.md"
+        printf '%s' "$a" >"$fx_shim"
+        got=0
+        bash -c '. "$1" && hook_enabled::_is_pure_agents_shim "$2"' _ "$HERE/hook-enabled.sh" "$fx_shim" && got=1
+        if [[ "$got" == "$b" ]]; then
+          echo "PASS: convention-home shim fixture: $fx_name"
+        else
+          echo "FAIL: convention-home shim fixture: $fx_name (got $got, want $b)" >&2
+          fails=1
+        fi
+        ;;
+      guard)
+        want_rc=1
+        [[ "$c" == "1" ]] && want_rc=0
+        guard "shared no-repo-layer fixture: $fx_name" "$want_rc" "$b" "$a"
+        ;;
+      *)
+        echo "FAIL: convention-home fixture: unknown kind '$kind'" >&2
+        fails=1
+        ;;
+    esac
+  done <"$conv_rows"
+  if ((conv_idx == 0)); then
+    echo "FAIL: convention-home fixture: no cases read" >&2
     fails=1
   fi
 fi

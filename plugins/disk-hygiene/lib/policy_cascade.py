@@ -8,7 +8,7 @@ import re
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
-from typing import Any
+from typing import Any, cast
 
 import engine_grammar
 import hint_conditions
@@ -26,6 +26,7 @@ CONVENTION_HOME_MARKERS = (
     "<!-- BEGIN GENERATED: convention-home -->",
     "<!-- END GENERATED: convention-home -->",
 )
+CONVENTION_HOME_MAX_LINE = 4096
 CONVENTION_HOME_SEGMENT = re.compile(r"[A-Za-z0-9._-]+")
 TIERS = engine_grammar.TIERS
 HINT_ENTRY_TYPES = ("file", "directory", "link", "other")
@@ -271,42 +272,169 @@ def is_virtual_disk_name(name: str, *, baseline_path: Path = BASELINE_POLICY) ->
     )
 
 
-def _pointer_token(text: str) -> str | None:
+def _trim_convention_line(raw: str) -> str:
+    line = raw[:-1] if raw.endswith("\r") else raw
+    if len(line) > CONVENTION_HOME_MAX_LINE:
+        line = line[:CONVENTION_HOME_MAX_LINE]
+    if line.startswith("\ufeff"):
+        line = line[1:]
+    return line.strip()
+
+
+def is_pure_agents_shim(text: str) -> bool:
+    seen = False
+    for raw in text.split("\n"):
+        trimmed = _trim_convention_line(raw)
+        if not trimmed:
+            continue
+        if trimmed != "@AGENTS.md":
+            return False
+        seen = True
+    return seen
+
+
+def _classify_convention_scan(
+    in_region: bool, regions: int, pointers: int, declined: bool, token: str
+) -> tuple[str, str]:
+    if in_region:
+        return ("unterminated", "")
+    if regions == 0:
+        return ("none", "")
+    if declined and pointers > 0:
+        return ("mixed", "")
+    if declined:
+        return ("declined", "")
+    if pointers == 0:
+        return ("empty", "")
+    return ("one", token) if pointers == 1 else ("many", "")
+
+
+def scan_convention_home(text: str) -> tuple[str, str]:
     begin, end = CONVENTION_HOME_MARKERS
-    token = None
     in_region = False
-    for line in text.splitlines():
-        marker = line.strip()
-        if marker == begin:
+    regions = 0
+    pointers = 0
+    declined = False
+    token = ""
+    for raw in text.split("\n"):
+        line = raw[:-1] if raw.endswith("\r") else raw
+        line = line[:CONVENTION_HOME_MAX_LINE]
+        trimmed = _trim_convention_line(line)
+        if trimmed == begin:
+            if in_region:
+                return ("nested", "")
             in_region = True
-        elif marker == end and in_region:
-            return token or ""
-        elif in_region and token is None:
-            match = re.search(r"`([^`]*)`", line)
-            if match:
-                token = match.group(1)
+            regions += 1
+        elif trimmed == end:
+            in_region = False
+        elif in_region and trimmed == "declined":
+            declined = True
+        elif in_region:
+            first_tick = line.find("`")
+            second_tick = line.find("`", first_tick + 1) if first_tick >= 0 else -1
+            if second_tick > first_tick:
+                pointers += 1
+                if pointers == 1:
+                    token = line[first_tick + 1 : second_tick]
+    return _classify_convention_scan(in_region, regions, pointers, declined, token)
+
+
+def is_valid_convention_home(token: str) -> bool:
+    if not token or token.startswith(("/", "~")) or "\\" in token or ":" in token:
+        return False
+    cleaned = token.rstrip("/")
+    if not cleaned:
+        return False
+    return all(
+        segment
+        and CONVENTION_HOME_SEGMENT.fullmatch(segment)
+        and segment not in (".", "..")
+        and segment.rstrip(".").casefold() != ".git"
+        for segment in cleaned.split("/")
+    )
+
+
+def _verify_convention_home_dir(project_dir: Path, token: str) -> Path | None:
+    if not is_valid_convention_home(token):
+        return None
+    segments = token.rstrip("/").split("/")
+    target = project_dir.joinpath(*segments)
+    if not target.is_dir() or target.is_symlink():
+        return None
+    try:
+        resolved_target = target.resolve()
+        resolved_root = project_dir.resolve()
+    except (OSError, RuntimeError):
+        return None
+    if resolved_target != resolved_root.joinpath(*segments):
+        return None
+    return target
+
+
+def _automation_convention_home(project_dir: Path) -> tuple[bool, Path | None]:
+    auto_file = project_dir / "automation.json"
+    if not auto_file.is_file() or auto_file.is_symlink():
+        return (False, None)
+    try:
+        loaded: object = json.loads(auto_file.read_text(encoding="utf-8-sig"))
+    except (OSError, UnicodeError, json.JSONDecodeError):
+        return (False, None)
+    if not isinstance(loaded, dict):
+        return (False, None)
+    doc = cast(dict[object, object], loaded)
+    conv_obj: object = doc.get("conventions")
+    if not isinstance(conv_obj, dict):
+        return (False, None)
+    conventions = cast(dict[object, object], conv_obj)
+    if "home" not in conventions:
+        return (False, None)
+    raw: object = conventions["home"]
+    if raw is None:
+        return (False, None)
+    if not isinstance(raw, str):
+        return (True, None)
+    return (True, _verify_convention_home_dir(project_dir, raw))
+
+
+def _read_doc_text(path: Path) -> str | None:
+    if not path.is_file():
+        return None
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeError):
+        return None
+
+
+def _scan_docs_convention_home(project_dir: Path) -> tuple[str, str]:
+    agents_path = project_dir / "AGENTS.md"
+    claude_path = project_dir / "CLAUDE.md"
+    agents_text = _read_doc_text(agents_path)
+    claude_text = _read_doc_text(claude_path)
+    if (
+        agents_text is not None
+        and claude_text is not None
+        and same_file(agents_path, claude_path)
+    ):
+        claude_text = None
+    if agents_text is not None:
+        agents_scan = scan_convention_home(agents_text)
+        if agents_scan[0] != "none":
+            return agents_scan
+    if claude_text is not None and not is_pure_agents_shim(claude_text):
+        return scan_convention_home(claude_text)
+    return ("none", "")
+
+
+def convention_home(project_dir: Path) -> Path | None:
+    bound, auto_home = _automation_convention_home(project_dir)
+    if bound:
+        return auto_home
+    state, token = _scan_docs_convention_home(project_dir)
+    if state in ("none", "empty"):
+        return project_dir.joinpath(*DEFAULT_CONVENTION_HOME)
+    if state == "one":
+        return _verify_convention_home_dir(project_dir, token)
     return None
-
-
-def convention_home(project_dir: Path) -> Path:
-    for name in ("AGENTS.md", "CLAUDE.md"):
-        try:
-            text = (project_dir / name).read_text(encoding="utf-8-sig")
-        except (OSError, UnicodeError):
-            continue
-        token = _pointer_token(text)
-        if token is None:
-            continue
-        segments = token.rstrip("/").split("/")
-        if token and all(
-            CONVENTION_HOME_SEGMENT.fullmatch(segment)
-            and segment not in (".", "..")
-            and segment.rstrip(".").casefold() != ".git"
-            for segment in segments
-        ):
-            return project_dir.joinpath(*segments)
-        break
-    return project_dir.joinpath(*DEFAULT_CONVENTION_HOME)
 
 
 def user_policy_path(raw: str | None, warnings: list[str]) -> Path | None:
@@ -357,19 +485,25 @@ def standing_policy_paths(
         )
     if project_dir is not None:
         conv_home = convention_home(project_dir)
-        for name in (TEAM_POLICY_NAME, PERSONAL_POLICY_NAME):
-            candidate = conv_home / name
-            if candidate.is_file():
-                layers.append(candidate)
+        if conv_home is not None:
+            for name in (TEAM_POLICY_NAME, PERSONAL_POLICY_NAME):
+                candidate = conv_home / name
+                if candidate.is_file():
+                    layers.append(candidate)
         old_project = project_dir / ".claude" / "disk-hygiene.json"
         if (
             old_project.is_file()
             and not same_file(old_user, old_project)
             and not (user is not None and same_file(user, old_project))
         ):
+            target_hint = (
+                project_dir.joinpath(*DEFAULT_CONVENTION_HOME, TEAM_POLICY_NAME)
+                if conv_home is None
+                else conv_home / TEAM_POLICY_NAME
+            )
             warnings.append(
                 f"retired policy file {old_project} is not read; protections in it no longer apply "
-                f"(move entries you still want to {conv_home / TEAM_POLICY_NAME} and remove the old file)"
+                f"(move entries you still want to {target_hint} and remove the old file)"
             )
     unique: dict[Path, Path] = {}
     for path in layers:
@@ -381,6 +515,8 @@ def repository_policy_paths(project_dir: Path | None) -> set[Path]:
     if project_dir is None:
         return set()
     home = convention_home(project_dir)
+    if home is None:
+        return set()
     return {
         path.resolve()
         for path in (

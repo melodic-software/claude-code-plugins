@@ -195,6 +195,63 @@ class PolicyCascadeTests(unittest.TestCase):
         self.assertEqual(1, len(warnings))
         self.assertIn(f"names {missing}, which is not a file", warnings[0])
 
+    def test_convention_home_prefers_automation_json_over_agents_md(self) -> None:
+        (self.project / "config").mkdir(parents=True)
+        (self.project / "legacy").mkdir(parents=True)
+        (self.project / "automation.json").write_text(
+            json.dumps({"conventions": {"home": "config"}}), encoding="utf-8"
+        )
+        (self.project / "AGENTS.md").write_text(
+            "<!-- BEGIN GENERATED: convention-home -->\n"
+            "Live in `legacy`.\n"
+            "<!-- END GENERATED: convention-home -->\n",
+            encoding="utf-8",
+        )
+        team_file = self.project / "config" / "disk-hygiene.yaml"
+        team_file.write_text(
+            'version: 1\nadditional_protected_path_globs:\n  - "from-auto/**"\n',
+            encoding="utf-8",
+        )
+        (self.project / "legacy" / "disk-hygiene.yaml").write_text(
+            'version: 1\nadditional_protected_path_globs:\n  - "from-legacy/**"\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            self.project / "config", policy_cascade.convention_home(self.project)
+        )
+        policy = self._load()
+        self.assertEqual(["from-auto/**"], policy["additional_protected_path_globs"])
+
+    def test_convention_home_fails_closed_on_malformed_or_declined_regions(
+        self,
+    ) -> None:
+        (self.project / "docs" / "conventions").mkdir(parents=True)
+        (self.project / "docs" / "conventions" / "disk-hygiene.yaml").write_text(
+            'version: 1\nadditional_protected_path_globs:\n  - "fallback/**"\n',
+            encoding="utf-8",
+        )
+        begin = "<!-- BEGIN GENERATED: convention-home -->"
+        end = "<!-- END GENERATED: convention-home -->"
+        cases = {
+            "declined": f"{begin}\ndeclined\n{end}\n",
+            "mixed": f"{begin}\ndeclined\n`docs/conventions`\n{end}\n",
+            "many": f"{begin}\n`docs/conventions`\n`other`\n{end}\n",
+            "nested": f"{begin}\n{begin}\n`docs/conventions`\n{end}\n{end}\n",
+            "unterminated": f"{begin}\n`docs/conventions`\n",
+            "invalid-path": f"{begin}\n`../outside`\n{end}\n",
+            "missing-dir": f"{begin}\n`no-such-dir`\n{end}\n",
+        }
+        for label, content in cases.items():
+            with self.subTest(label=label):
+                (self.project / "AGENTS.md").write_text(content, encoding="utf-8")
+                self.assertIsNone(policy_cascade.convention_home(self.project))
+                self.assertEqual(
+                    set(), policy_cascade.repository_policy_paths(self.project)
+                )
+                policy = self._load()
+                self.assertEqual(["baseline"], policy["policy_sources"])
+                self.assertEqual([], policy["additional_protected_path_globs"])
+
 
 if __name__ == "__main__":
     unittest.main()
