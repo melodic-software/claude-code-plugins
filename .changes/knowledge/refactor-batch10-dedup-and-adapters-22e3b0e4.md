@@ -1,6 +1,9 @@
 ---
-bump: none
+bump: patch
 ---
 
-Consolidate shared plugin-root/branding helpers, deduplicate scripts,
-and route work-items GitHub CLI calls through the shared adapter.
+### Changed
+
+- Deduplicated `course-digest` and `video-digest` `setup-deps.mjs`
+  entrypoints onto `vendor/node-launcher/setup-deps-entry.mjs` and
+  consolidated plugin-root and branding option helpers.

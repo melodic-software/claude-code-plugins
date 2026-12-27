@@ -4,7 +4,7 @@ set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ADAPTER="$SCRIPT_DIR/github-adapter.sh"
-# shellcheck source=gh-seam-test-helpers.sh
+# shellcheck source=lib/gh-seam-test-helpers.sh
 source "$SCRIPT_DIR/gh-seam-test-helpers.sh"
 
 TMP="$(mktemp -d)"

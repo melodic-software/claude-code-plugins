@@ -5,7 +5,7 @@ readonly _WI_GITHUB_ADAPTER_LOADED=1
 
 _wi_gh_adapter_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _wi_gh_adapter_plugin_root="${_wi_gh_adapter_dir%/lib}"
-# shellcheck source=plugins/work-items/lib/gh.sh
+# shellcheck source=lib/gh.sh
 source "$_wi_gh_adapter_plugin_root/lib/gh.sh"
 
 wi_gh_present() {
