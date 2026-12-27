@@ -593,9 +593,9 @@ test('zones.json: an extra threshold gets its approach line and its line once pe
   ])
 })
 
-test('shipped bands, 1000000 window: 26% stays light; 31% announces moderate, never heavy; 51% announces heavy', async ($, on) => {
+test('shipped bands, 1000000 window: 26% nears moderate; 31% announces moderate; 51% announces heavy', async ($, on) => {
   const { w } = world(on, { window: 1_000_000 })
-  expect(await walk($, w, [5, 26, 31, 51])).toEqual([[], [], [crossing('moderate')], [crossing('heavy')]])
+  expect(await walk($, w, [5, 26, 31, 51])).toEqual([[], [approach('light', 'moderate')], [crossing('moderate')], [crossing('heavy')]])
 })
 
 test('compaction window: the shipped edges apply unscaled to the percentage of a lowered window', async ($, on) => {
