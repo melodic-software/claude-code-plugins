@@ -24,7 +24,7 @@ hook::read_supports_fractional_timeout() {
 
 hook::resolve_read_timeout_to() {
   local __hu_dest="$1"
-  local __hu_t="${CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT:-2}"
+  local __hu_t="${HOOK_STDIN_READ_TIMEOUT:-${CLAUDE_PLUGIN_OPTION_STDIN_READ_TIMEOUT:-2}}"
   local __hu_micros=0
   if [[ "$__hu_t" != "2" ]]; then
     if ! hook::_micros_to __hu_micros "$__hu_t" || ((__hu_micros < HOOK_STDIN_READ_TIMEOUT_MIN_MICROS)) ||

@@ -156,10 +156,13 @@ checks_push_ranges() {
     [[ "$lsha" =~ $zero ]] && continue
     if ! [[ "$rsha" =~ $zero ]]; then
       if git cat-file -e "$rsha^{commit}" 2>/dev/null; then
-        printf '%s %s\n' "$rsha" "$lsha"
-        continue
+        if git merge-base --is-ancestor "$rsha" "$lsha" 2>/dev/null; then
+          printf '%s %s\n' "$rsha" "$lsha"
+          continue
+        fi
+      else
+        printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
       fi
-      printf 'NOTICE: %s is not in this clone, so %s is checked from its merge-base with the default branch; fetch to check against the remote.\n' "$rsha" "$lref" >&2
     fi
     if ((! head_known)); then
       head="${CHECKS_PUSH_HEAD-$(checks_remote_head "$remote")}"
@@ -309,7 +312,7 @@ checks_added_ranges() {
 checks_intersect_ranges() {
   awk -F '\t' -v OFS='\t' '
     NR == FNR { n++; f[n] = $1; s[n] = $2 + 0; e[n] = $3 + 0; next }
-    { for (i = 1; i <= n; i++) if (f[i] == $1) {
+    { for (i = 1; i <= n; i++) if ((f[i] "") == ($1 "")) {
         lo = ($2 + 0 > s[i]) ? $2 + 0 : s[i]; hi = ($3 + 0 < e[i]) ? $3 + 0 : e[i]
         if (lo <= hi) print $1, lo, hi } }' "$1" "$2"
 }
