@@ -40,8 +40,8 @@ floor (exit 4,
 [ADR 0107](../../docs/adr/0107-scan-every-media-upload-and-online-voice-request-against-a-fixed-floor.md)).
 It writes contact sheets, splits videos over `upload_limit_mb` at chapter starts without
 recompressing, and writes `manifest.json` with SHA-256 digests of every publishable file. The
-shared media code is [`lib/media-render`](../../lib/media-render), vendored here
-([ADR 0103](../../docs/adr/0103-write-the-shared-media-library-in-python-with-ffmpeg-by-subprocess.md)).
+shared media code is [`lib/media-render`](../../lib/media-render/README.md), assembled into this
+plugin via `dist` ([ADR 0156](../../docs/adr/0156-assemble-plugins-on-dist-branch-via-git-subdir.md)).
 
 Videos are views. They are written to the directory the user names or to
 `${CLAUDE_PLUGIN_DATA}/videos/<slug>/`, never inside a

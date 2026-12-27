@@ -1,26 +1,15 @@
 # Read guidance from the repositories that publish it, as an advisory index beside standards
 
-Interviews, design, planning and review should weigh a team's engineering positions without treating
-them as rules. A repository publishes its positions in its own guidance folder, and the standards
-reader prints them as a second index that ranks below every standard. The `engineering-guidance`
-plugin ships only the skills that load, add and check guidance. This keeps advice apart from the
-rules that review enforces, and lets a position change without a plugin release.
+Design, planning, and review stages need a team's engineering judgment without confusing advice for enforceable rules. Publishing repositories therefore keep advisory positions in their own guidance folder, and the shared standards reader exposes them as a separate index ranked below every standard. The `engineering-guidance` plugin ships no content of its own, providing only skills to load, add, and check guidance so positions evolve without plugin releases.
 
 ## Considered options
 
-- **Ship a concept catalog in the plugin.** This was the first design. The copy drifts from its
-  official sources, every curation change needs a release, and a long list with no reason to apply
-  it gives agents nothing to act on.
-- **Ship a plugin that carries one team's positions.** Plugins here must work for any consumer, and
-  the standards contract has no layer that a plugin contributes.
-- **Put guidance rows in the standards index.** Review would lose the line between binding and
-  advisory.
-- **Use a separate guidance repository and reader.** The standards reader already does this work.
-- **Read every subscribed repository live.** Any owner's next commit would steer the subscriber's
-  agents, so a repository whose owner is not trusted must be pinned to a commit.
-- **Load guidance only on request.** The stages that need it most would have to remember to ask.
+- **Bundle a concept catalog in the plugin**: the earlier design drifted from upstream sources, required a release for every curation edit, and gave agents an unactionable list.
+- **Ship one team's positions inside a plugin**: marketplace plugins must remain consumer-agnostic, and the standards contract has no plugin-contributed layer.
+- **Merge guidance rows into the standards index**: blurs the boundary between advisory judgment and rules that review enforces.
+- **Build a separate guidance repository and reader**: duplicates the subscription and confinement work the standards reader already performs.
 
 ## Consequences
 
-- The plugin alone loads nothing: a repository the person reads must publish guidance.
-- To bind, a position must move into the publishing repository's standards.
+- The plugin loads nothing on its own; at least one subscribed or current repository must publish guidance.
+- Promoting an advisory position into an enforceable rule requires moving it into the publishing repository's standards.

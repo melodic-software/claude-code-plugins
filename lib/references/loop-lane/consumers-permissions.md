@@ -17,8 +17,8 @@ lane runs in.
   2.1.304 in [run 39723040443](https://github.com/melodic-software/claude-code-plugins/actions/runs/39723040443/job/119640730523)
   and a local probe at 2.1.326, 2026-11-17). The scrub stays on, so no CI lane runs in auto
   mode. Recheck when a Claude Code release changes how the scrub sets the permission mode. All
-  run under the hardening in
-  [ADR 0049](../../../docs/adr/0049-run-ci-lanes-on-github-hosted-runners-under-trigger-and-token-hardening.md),
+  run under the provider-hosted CI lane hardening in the
+  [isolation ladder](../../../plugins/autonomy/reference/guardrails/isolation-ladder.md#ci-lanes-on-provider-hosted-runners),
   which also covers the untrusted-text risk for them.
 - **`--permission-prompts none`.** A host run on 2026-10-28 (Claude Code 2.1.312,
   the denial probe record of `/session-flow:continue-in-background`)
