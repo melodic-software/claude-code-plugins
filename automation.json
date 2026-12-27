@@ -163,12 +163,6 @@
       "enabled": true
     },
     "merge-risk": {
-      "enabled": true,
-      "mode": "tiered",
-      "escalateOn": [
-        "security-path",
-        "billing"
-      ],
       "semanticClassifier": {
         "enabled": true
       }
@@ -177,9 +171,6 @@
       "enabled": true
     },
     "work-admission": {
-      "enabled": true
-    },
-    "telemetry-analysis": {
       "enabled": true
     },
     "mutation-testing": {
@@ -209,17 +200,13 @@
   },
   "workAdmission": {
     "lowWater": 10,
-    "highWater": 25,
-    "bypassTags": []
+    "highWater": 25
   },
   "simplification": {
     "cadence": {
       "threshold": 15
     },
     "everyMerges": 15
-  },
-  "telemetry": {
-    "sink": "jsonl-artifact"
   },
   "capabilities": {
     "upstream-apply-changelog": {

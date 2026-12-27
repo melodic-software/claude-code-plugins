@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/hooks/hooks.json config/source-control.yaml
+# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/lib/github-post/github-post-body.sh plugins/guardrails/hooks/hooks.json config/source-control.yaml lib/automation-conventions.sh lib/automation-conventions-query.jq lib/automation-conventions-query.mjs lib/standards-checkout.sh
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -313,6 +313,53 @@ git -C "$CFG_ONLY" add config/source-control.yaml
 git -C "$CFG_ONLY" -c user.name=t -c user.email=t@t commit -q -m init
 deny "config/-only repo enforces pr_body_required_sections" "gh pr create --title t --body $(q "$NOFIX")" "$CFG_ONLY" 'Missing a "## Fix" section'
 pass "config/-only repo passes compliant body" "gh pr create --title t --body $(q "$GOOD")" "$CFG_ONLY"
+
+seed_org_standards() {
+  local repo="$1" org_yaml="$2"
+  local std="$repo/.git/info/lefthook-remotes/standards-main"
+  mkdir -p "$std/docs/conventions"
+  git -C "$std" init -q
+  git -C "$std" remote add origin https://github.com/acme/standards.git
+  printf '%s\n' "$org_yaml" >"$std/docs/conventions/source-control.org.yaml"
+  git -C "$std" add docs/conventions/source-control.org.yaml
+  git -C "$std" -c user.name=t -c user.email=t@t commit -q -m init
+}
+
+ORG_YAML=$'pr_body_required_sections:\n  - Summary\n  - Fix'
+
+ORG_AUTO=$(mkrepo org_auto "")
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$ORG_AUTO/automation.json"
+git -C "$ORG_AUTO" add automation.json
+seed_org_standards "$ORG_AUTO" "$ORG_YAML"
+deny "org baseline via automation.json enforces pr_body_required_sections with no local source-control.yaml" "gh pr create --title t --body $(q "$NOFIX")" "$ORG_AUTO" 'Missing a "## Fix" section'
+pass "org baseline via automation.json passes compliant body" "gh pr create --title t --body $(q "$GOOD")" "$ORG_AUTO"
+
+ORG_SC=$(mkrepo org_sc $'standards_repository: acme/standards\npr_open_state: ready')
+seed_org_standards "$ORG_SC" "$ORG_YAML"
+deny "org baseline via standards_repository in source-control.yaml enforces pr_body_required_sections" "gh pr create --title t --body $(q "$NOFIX")" "$ORG_SC" 'Missing a "## Fix" section'
+pass "org baseline via standards_repository passes compliant body" "gh pr create --title t --body $(q "$GOOD")" "$ORG_SC"
+
+ORG_OVER=$(mkrepo org_over $'standards_repository: acme/standards\npr_body_required_sections:\n  - Summary')
+seed_org_standards "$ORG_OVER" "$ORG_YAML"
+pass "local source-control.yaml overrides org pr_body_required_sections selectively" "gh pr create --title t --body $(q "$NOFIX")" "$ORG_OVER"
+
+ORG_NONE=$(mkrepo org_none $'standards_repository: acme/standards\npr_body_required_sections: none')
+seed_org_standards "$ORG_NONE" "$ORG_YAML"
+pass "local pr_body_required_sections: none disables org baseline" "gh pr create --title t --body $(q "$NOFIX")" "$ORG_NONE"
+
+ORG_OPT_OUT=$(mkrepo org_opt_out $'standards_repository: acme/standards')
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"none"}}\n' >"$ORG_OPT_OUT/automation.json"
+git -C "$ORG_OPT_OUT" add automation.json
+seed_org_standards "$ORG_OPT_OUT" "$ORG_YAML"
+pass "automation.json standardsRepository: none suppresses org baseline lookup" "gh pr create --title t --body $(q "$NOFIX")" "$ORG_OPT_OUT"
+
+ORG_MISSING=$(mkrepo org_missing "")
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$ORG_MISSING/automation.json"
+git -C "$ORG_MISSING" add automation.json
+RC=0
+OUT=$(bash "$HOOK" <<<"$(payload "gh pr create --title t --body $(q "$NOFIX")" "$ORG_MISSING")" 2>&1) || RC=$?
+assert_eq "missing standards checkout stays non-blocking (exit 0)" "0" "$RC"
+assert_contains "missing standards checkout surfaces STANDARDS_PROBLEM on stderr" "$OUT" "no checkout of acme/standards"
 
 time_judged() {
   local t0 t1 ms

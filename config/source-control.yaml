@@ -5,19 +5,8 @@ sync_stale_base: false
 pre_ready:
   - step: verify
     enabled: false
-dialect: posix-ere
-subject_pattern: '^((build|chore|ci|docs|feat|fix|perf|refactor|revert|security|style|test)(\(.+\))?!?: .+|Merge .+|Revert ".+)'
-pr_title_pattern: "Same as `subject_pattern`."
 pr_body_attribution: none
-pr_body_required_sections:
-  - Summary
-  - Fix
-  - Verification
-  - Related
-babysit_loop_stop_mode: standing
-babysit_loop_tier: worker
 babysit_loop_merge: c2-mechanical
-babysit_loop_grace_window_minutes: 30
 worktree_review_publish_mode: ready
 linkage_gate_uses_pattern: '\.github/actions/pr-require-checks/(check-contract|check-pr-contract|report-ci-status)([@[:space:]]|$)'
 runner_policy_paths:

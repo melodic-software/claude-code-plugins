@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: lib/automation-conventions.sh lib/automation-conventions-query.jq lib/automation-conventions-query.mjs lib/standards-checkout.sh
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -690,6 +691,72 @@ assert_wayfind_refuses "$WLOOSE" 5 "a root outside a git work tree"
 
 (unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$WREPO" bash "$DISPATCHER" wayfind-labels --bogus >/dev/null 2>&1)
 assert_eq "wayfind-labels takes no arguments → exit 2" "2" "$?"
+
+seed_wit_org_standards() {
+  local repo="$1"
+  local std="$repo/.git/info/lefthook-remotes/standards-main"
+  mkdir -p "$std/docs/conventions"
+  git -C "$std" init -q
+  git -C "$std" remote add origin https://github.com/acme/standards.git
+  cat >"$std/docs/conventions/work-items.org.yaml" <<'YAML'
+tracker:
+  schema_version: "1.0"
+  provider: "github"
+  config:
+    lease_ttl_hours: 24
+YAML
+  git -C "$std" add docs/conventions/work-items.org.yaml
+  git -C "$std" -c user.name=t -c user.email=t@t commit -q -m init
+}
+
+ORG_ONLY="$(yaml_repo org-only-binding)"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$ORG_ONLY/automation.json"
+seed_wit_org_standards "$ORG_ONLY"
+ORG_FOUND="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$ORG_ONLY" wit_find_binding)"
+assert_contains "work-items org baseline resolves when no local work-items.yaml exists" "$ORG_FOUND" "work-items.org.yaml"
+(
+  unset WORK_ITEM_TRACKER_BINDING
+  export CLAUDE_PROJECT_DIR="$ORG_ONLY"
+  wit_read_binding "$ORG_FOUND"
+  printf '%s|%s\n' "$WIT_PROVIDER" "$WIT_LEASE_TTL_HOURS"
+) >"$TEST_TMPDIR/org-only.out"
+assert_eq "org baseline supplies provider and lease_ttl_hours" "github|24" "$(<"$TEST_TMPDIR/org-only.out")"
+
+ORG_LOCAL_OVERRIDE="$(yaml_repo org-local-override)"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$ORG_LOCAL_OVERRIDE/automation.json"
+seed_wit_org_standards "$ORG_LOCAL_OVERRIDE"
+write_binding "$ORG_LOCAL_OVERRIDE/$HOME_YAML" 'tracker:
+  config:
+    lease_ttl_hours: 48
+    merge_hold_labels:
+      - do-not-merge'
+LOCAL_FOUND="$(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$ORG_LOCAL_OVERRIDE" wit_find_binding)"
+assert_eq "local work-items.yaml wins as primary binding path" "$ORG_LOCAL_OVERRIDE/$HOME_YAML" "$LOCAL_FOUND"
+(
+  unset WORK_ITEM_TRACKER_BINDING
+  export CLAUDE_PROJECT_DIR="$ORG_LOCAL_OVERRIDE"
+  wit_read_binding "$LOCAL_FOUND"
+  printf '%s|%s\n' "$WIT_PROVIDER" "$WIT_LEASE_TTL_HOURS"
+) >"$TEST_TMPDIR/org-override.out"
+assert_eq "local work-items.yaml overrides lease_ttl_hours while inheriting provider and schema_version from org" "github|48" "$(<"$TEST_TMPDIR/org-override.out")"
+
+write_binding "$ORG_LOCAL_OVERRIDE/docs/conventions/work-items.local.yaml" 'tracker:
+  config:
+    lease_ttl_hours: 72'
+(
+  unset WORK_ITEM_TRACKER_BINDING
+  export CLAUDE_PROJECT_DIR="$ORG_LOCAL_OVERRIDE"
+  wit_read_binding "$LOCAL_FOUND"
+  printf '%s|%s\n' "$WIT_PROVIDER" "$WIT_LEASE_TTL_HOURS"
+) >"$TEST_TMPDIR/org-personal.out"
+assert_eq "personal work-items.local.yaml overrides team and org layers" "github|72" "$(<"$TEST_TMPDIR/org-personal.out")"
+
+ORG_OPTOUT="$(yaml_repo org-optout-binding)"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"none"}}\n' >"$ORG_OPTOUT/automation.json"
+write_binding "$ORG_OPTOUT/docs/conventions/source-control.yaml" 'standards_repository: acme/standards'
+seed_wit_org_standards "$ORG_OPTOUT"
+(unset WORK_ITEM_TRACKER_BINDING && CLAUDE_PROJECT_DIR="$ORG_OPTOUT" wit_find_binding >/dev/null 2>&1)
+assert_eq "automation.json standardsRepository: none suppresses work-items org inheritance" "1" "$?"
 
 if command -v check-jsonschema >/dev/null 2>&1; then
   PLUGIN_DIR="$SCRIPT_DIR"

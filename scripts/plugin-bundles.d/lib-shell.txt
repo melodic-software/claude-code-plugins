@@ -173,10 +173,12 @@ lib/resolve-convention-pattern.sh plugins/source-control/lib/resolve-convention-
 lib/standards-checkout.sh plugins/guardrails/hooks/standards-checkout.sh
 lib/standards-checkout.sh plugins/guardrails/lib/standards-checkout.sh
 lib/standards-checkout.sh plugins/source-control/lib/standards-checkout.sh
+lib/standards-checkout.sh plugins/work-items/lib/standards-checkout.sh
 lib/automation-conventions.sh plugins/guardrails/hooks/automation-conventions.sh
 lib/automation-conventions.sh plugins/source-control/lib/automation-conventions.sh
 lib/automation-conventions.sh plugins/source-control/lefthook/lib/automation-conventions.sh
 lib/automation-conventions.sh plugins/guardrails/lib/automation-conventions.sh
+lib/automation-conventions.sh plugins/work-items/lib/automation-conventions.sh
 lib/spawn_noise.py plugins/harness-ops/lib/spawn_noise.py
 lib/spawn_noise.py plugins/performance/lib/spawn_noise.py
 lib/install-python-deps.sh plugins/animation/hooks/install-python-deps.sh

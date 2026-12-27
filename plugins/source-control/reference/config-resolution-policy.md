@@ -42,13 +42,19 @@ reader rejects stops the lookup instead of falling back. Any `babysit_loop_*` ke
 tracked adoption (below). Two readers apply this order:
 
 - The local checkout, when it is the target repository: `lib/convention-key.sh layer <root> <key>`
-  names the team layer (`yaml` or `none`) and `value` prints the YAML value. A file
+  names the layer (`yaml`, `org`, or `none`) and `value` prints the team YAML value or falls back
+  per key to `docs/conventions/source-control.org.yaml` in `standards_repository`. A file
   counts only when git tracks it (`git ls-files --error-unmatch <path>`), and a value outside the
   table below is reported and makes the team layer unreadable, as on the remote path.
 - The target repository's default branch, through the contents API with no `ref`:
   `skills/babysit-prs/scripts/babysit_repo_config.py loop-keys <owner/repo>` prints the four values
-  as JSON, each with the layer that supplied it (`docs/conventions/source-control.yaml` or
-  `default`), and whether the YAML carries any `babysit_loop_*` key (`adopted`). It reads no
+  as JSON, each with the layer that supplied it (`config/source-control.yaml`,
+  `docs/conventions/source-control.yaml`, `<standards_repository>:docs/conventions/source-control.org.yaml`,
+  or `default`), and whether the target repository's own tracked YAML carries any `babysit_loop_*`
+  key (`adopted`). Org inheritance applies only to non-merge loop defaults (`babysit_loop_stop_mode`,
+  `babysit_loop_tier`, `babysit_loop_grace_window_minutes`); `babysit_loop_merge` and `adopted`
+  remain bound exclusively to the target repository's tracked YAML so the org layer never raises
+  merge authority. It reads no
   working tree. It exits 1 when the YAML cannot be fetched, is rejected, names one of the four keys
   without a scalar value, or holds a value outside the table below. The lane then treats the team
   layer as unreadable, which keeps merges `human-only`. The other nine keys have no script reader:

@@ -35,10 +35,7 @@ workflows:
         - 'actions/setup-python@v7'
         - 'actions/upload-artifact@v7'
         - 'melodic-software/ci-workflows@main'
-    '.github/workflows/maintenance-bump-pinned-versions.yml':
-        - 'actions/checkout@v7'
-        - 'actions/create-github-app-token@v3'
-        - 'melodic-software/ci-workflows@main'
+    '.github/workflows/maintenance-bump-pinned-versions.yml': []
     '.github/workflows/maintenance-check-links-online.yml': []
     '.github/workflows/maintenance-delete-stale-branches.yml': []
     '.github/workflows/maintenance-file-dead-links.yml': []

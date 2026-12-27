@@ -83,10 +83,6 @@ test("rawFetches finds a fetch that never reaches the guard however the file imp
 
 const CALL = "a global fetch( call";
 const UNGUARDED = {
-  ".github/scripts/maintenance-reconcile-lost-runs/component-status.mjs": {
-    reason: "the status pages, not the API",
-    found: [CALL],
-  },
   ".github/actions/check-kill-switch/check-kill-switch.mjs": {
     reason:
       "reads only /rate_limit, which no pool counts (https://docs.github.com/en/rest/rate-limit/rate-limit), to decide the start gate",
