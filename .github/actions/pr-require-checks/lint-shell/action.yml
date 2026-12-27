@@ -51,7 +51,7 @@ runs:
       ref: ${{ env.STANDARDS_COMMIT || 'main' }}
   - name: Run shell hygiene gates
     id: shell_hygiene
-    if: inputs.shard == '1/1' || startsWith(inputs.shard, '1/')
+    if: startsWith(inputs.shard, '1/')
     continue-on-error: true
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
@@ -59,7 +59,7 @@ runs:
     run: bash scripts/run-lint-shell-hygiene.sh
   - name: Gate changed shell and skill-md files for GNU-only constructs
     id: shell_portability
-    if: inputs.shard == '1/1' || startsWith(inputs.shard, '1/')
+    if: startsWith(inputs.shard, '1/')
     continue-on-error: true
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
@@ -80,7 +80,7 @@ runs:
       options-json: ${{ format('{{"files-from":{0},"standards-ref":{1}}}', toJSON(steps.changed_shell.outputs.files-from), toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || 'main')) }}
   - name: Lint changed shell scripts over 2,000 lines with dataflow analysis
     id: lint_full
-    if: inputs.shard == '1/1' || startsWith(inputs.shard, '1/')
+    if: startsWith(inputs.shard, '1/')
     continue-on-error: true
     env:
       DIFF_BASE: ${{ inputs.lane-base }}
@@ -95,9 +95,9 @@ runs:
       JOB_STATUS: ${{ job.status }}
       STEP_LOG_CHECKS: shellcheck
       CHECK_RESULTS: |
-        shell-hygiene=${{ !(inputs.shard == '1/1' || startsWith(inputs.shard, '1/')) && 'success' || steps.shell_hygiene.outcome }}
-        shell-portability-lint=${{ !(inputs.shard == '1/1' || startsWith(inputs.shard, '1/')) && 'success' || steps.shell_portability.outcome }}
+        shell-hygiene=${{ !startsWith(inputs.shard, '1/') && 'success' || steps.shell_hygiene.outcome }}
+        shell-portability-lint=${{ !startsWith(inputs.shard, '1/') && 'success' || steps.shell_portability.outcome }}
         shellcheck=${{ steps.shellcheck.outcome }}
-        lint-full=${{ !(inputs.shard == '1/1' || startsWith(inputs.shard, '1/')) && 'success' || steps.lint_full.outcome }}
+        lint-full=${{ !startsWith(inputs.shard, '1/') && 'success' || steps.lint_full.outcome }}
     shell: bash
     run: scripts/aggregate-hygiene-results.sh

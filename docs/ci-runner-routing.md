@@ -40,8 +40,9 @@ App identifier. Each reusable workflow from `melodic-software/ci-workflows` is
 called at `@main` and has an approved contract in
 [`components/runner-policy/policy.json`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/policy.json)
 of `melodic-software/standards`, which `PR Run Checks` (`check-workflow-policies`)
-reads at the run's standards commit. No call passes a machine: each shared job
-names its own role.
+reads at the run's standards commit. No call passes a machine: a caller may pass
+a runner role (for example `PR Run Checks` passes `BUILD`), or leave each shared
+job to its own role.
 
 ## Routing and failure behavior
 
@@ -131,7 +132,7 @@ diff-scoped step diffs against it:
   and an earlier passing pull-request run already tested the identical commit tree on the same base
   commit. When it reuses that pass, `select-tests`, `pr-run-checks`, and the downstream workload
   lanes skip while `ci-status` still runs (enforcing the hold, kill-switch, and review-verdict
-  checks and accepting the skipped workload lanes via `earlier-pass-json` because the reused run
+  checks and accepting the skipped workload lanes via `earlier-pass-job` because the reused run
   already passed `pr-run-checks` and every required lane); `check-plugins` also enforces
   `CHANGELOG_PARITY_COLLISIONS` as blocking on `pull_request` whenever `QUEUE_REUSE_ENABLED` is
   `'true'`, and `--check-release` runs on the `release/plugins` pull request. When reuse does not

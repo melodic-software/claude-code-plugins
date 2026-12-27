@@ -16,6 +16,7 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent))
 
 import babysit_merge_policy as policy
 import babysit_postmerge as pm
+import babysit_postmerge_models as models
 
 VECTORS = json.loads(
     (
@@ -129,24 +130,24 @@ class FailingChecks(unittest.TestCase):
 
     def test_check_key_collapses_lint_shell_shards_only(self) -> None:
         self.assertEqual(
-            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+            models.check_key("Lint Shell (2/4): shellcheck failed"),
             "lint-shell: shellcheck failed",
         )
         self.assertEqual(
-            pm.check_key("Lint Shell (3/4): shellcheck failed"),
-            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+            models.check_key("Lint Shell (3/4): shellcheck failed"),
+            models.check_key("Lint Shell (2/4): shellcheck failed"),
         )
         self.assertEqual(
-            pm.check_key("Lint Shell: shellcheck failed"),
-            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+            models.check_key("Lint Shell: shellcheck failed"),
+            models.check_key("Lint Shell (2/4): shellcheck failed"),
         )
         self.assertEqual(
-            pm.check_key("lint-shell (2/4): shellcheck failed"),
-            pm.check_key("Lint Shell (2/4): shellcheck failed"),
+            models.check_key("lint-shell (2/4): shellcheck failed"),
+            models.check_key("Lint Shell (2/4): shellcheck failed"),
         )
-        self.assertEqual(pm.check_key("Test Bash (3)"), "test-bash (3)")
+        self.assertEqual(models.check_key("Test Bash (3)"), "test-bash (3)")
         self.assertEqual(
-            pm.check_key("Test Python (planning)"), "test-python (planning)"
+            models.check_key("Test Python (planning)"), "test-python (planning)"
         )
 
 
