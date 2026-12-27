@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { fetchAtPin, importAtPin } from "../lib/ci-workflows-at-pin.mjs";
+import { CONTRACT_SOURCES, fetchAtPin, importAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { admits } from "../lib/gate-expression.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
@@ -155,7 +155,11 @@ test("job-level gates skip OWNER/MEMBER same-author non-fork no-ops before alloc
   const ownRepo = { full_name: REPOSITORY };
   const forkRepo = { full_name: "stranger/claude-code-plugins" };
 
-  const mod = await importAtPin("main", ".github/actions/label-outside-actor/flag.mjs");
+  const mod = await importAtPin(
+    "main",
+    ".github/actions/label-outside-actor/flag.mjs",
+    CONTRACT_SOURCES,
+  );
   const effective = (event, eventName) =>
     runsLabel(event, eventName) && mod.shouldProcessEvent(eventName, event, REPOSITORY);
 
@@ -368,7 +372,11 @@ test("upstream ci-workflows reusable preserves per-item concurrency, no PR check
   const [reusableText, flagText, trust] = await Promise.all([
     fetchAtPin("main", ".github/workflows/intake-label-outside-actor-activity.yml"),
     fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs"),
-    importAtPin("main", ".github/actions/check-trusted-trigger/trusted-actors.mjs"),
+    importAtPin(
+      "main",
+      ".github/actions/check-trusted-trigger/trusted-actors.mjs",
+      CONTRACT_SOURCES,
+    ),
   ]);
   assert.match(
     reusableText,

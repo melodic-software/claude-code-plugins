@@ -67,7 +67,6 @@ const FIXTURES = {
 };
 
 const COLUMNS = ["loadTrustedList"];
-const U = 2 ** 60;
 const RECORDED_ON_MAIN = {
   missing: ["!Error"],
   "not-json": ["!SyntaxError"],
