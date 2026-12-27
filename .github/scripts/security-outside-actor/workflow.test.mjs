@@ -356,7 +356,7 @@ test("intake-label-outside-actor-activity delegates to ci-workflows reusable wit
   assert.doesNotMatch(text, /fromJSON\(/);
   assert.doesNotMatch(
     text,
-    /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli/,
+    /secrets\.|id-token|request-lane-token|create-github-app-token|claude-code-action|run-claude-cli|invoke-agent-adapter/,
   );
   const forkRead = "github.event.pull_request.head.repo.full_name != github.repository";
   assert.equal(text.split(forkRead).length, 2, "the fork test appears once");

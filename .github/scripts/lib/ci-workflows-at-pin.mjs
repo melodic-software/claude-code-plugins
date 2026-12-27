@@ -1,10 +1,8 @@
 import { execFileSync } from "node:child_process";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
-  readFileSync,
   renameSync,
   rmSync,
   utimesSync,
@@ -12,29 +10,19 @@ import {
 } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const CONTRACT = ".github/actions/run-claude-cli/contract.cjs";
-export const CONTRACT_FILES = ".github/actions/run-claude-cli/contract-files.txt";
-export const contractFiles = (manifest) =>
-  manifest
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
+export const CONTRACT = ".github/actions/run-automation-core/handoff-contract.cjs";
+export const CONTRACT_SOURCES = [
+  "package.json",
+  "packages/automation-core",
+  ".github/actions",
+  ".github/scripts",
+];
 
 export function loadContract(root) {
-  const dir = mkdtempSync(join(tmpdir(), "eval-handoff-contract-"));
-  try {
-    writeFileSync(join(dir, "package.json"), '{"type":"commonjs"}\n');
-    for (const path of contractFiles(readFileSync(join(root, CONTRACT_FILES), "utf8"))) {
-      mkdirSync(dirname(join(dir, path)), { recursive: true });
-      copyFileSync(join(root, path), join(dir, path));
-    }
-    return createRequire(join(dir, "package.json"))(`./${CONTRACT}`);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
+  return createRequire(join(root, "package.json"))(`./${CONTRACT}`);
 }
 
 const REMOTE = "https://github.com/melodic-software/ci-workflows.git";
@@ -135,20 +123,13 @@ export async function importAtPin(ref, path, sources = [".github/actions"]) {
   return import(pathToFileURL(join(root, path)).href);
 }
 
-export async function contractFilesAtPin(pin) {
-  return contractFiles(await fetchAtPin(pin, CONTRACT_FILES));
-}
-
 export async function contractAtPin(pin) {
+  const sha = commitOf(pin);
   const root = mkdtempSync(join(tmpdir(), "ci-workflows-at-pin-"));
   try {
-    const write = (path, text) => {
-      mkdirSync(dirname(join(root, path)), { recursive: true });
-      writeFileSync(join(root, path), text);
-    };
-    const manifest = await fetchAtPin(pin, CONTRACT_FILES);
-    write(CONTRACT_FILES, manifest);
-    for (const path of contractFiles(manifest)) write(path, await fetchAtPin(pin, path));
+    const archive = join(root, "contract.tar");
+    git(pinned(sha), "archive", "--format=tar", `--output=${archive}`, sha, ...CONTRACT_SOURCES);
+    execFileSync("tar", ["-xf", archive, "-C", root]);
     return loadContract(root);
   } finally {
     rmSync(root, { recursive: true, force: true });

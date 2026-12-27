@@ -634,7 +634,7 @@ test("LEG_RESULT omits usage when no valid integer token counts exist", () => {
   ]);
 });
 
-test("LOCAL_CLASSIFIER matches pinned ci-workflows run-claude-cli contract on SPEND_LIMIT, rejected(401/402/403), LIMITED, and CLEAN", async () => {
+test("LOCAL_CLASSIFIER matches pinned ci-workflows run-automation-core handoff contract on SPEND_LIMIT, rejected(401/402/403), LIMITED, and CLEAN", async () => {
   const legWorkflow = readFileSync(
     new URL("../../workflows/pr-run-plugin-evals-leg.yml", import.meta.url),
     "utf8",

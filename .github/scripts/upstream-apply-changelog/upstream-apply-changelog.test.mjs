@@ -423,7 +423,7 @@ test("each leg's model step times out before the job does, so a timed-out leg st
   const runStep = legWf.stepNamed("apply-changelog", "Run the changelog apply");
   const run = runStep.text;
   const step = minutes(run, 8);
-  const legMinutes = Number(runStep.inputs["leg-timeout-minutes"]);
+  const legMinutes = Number(String(runStep.env.AUTOMATION_INVOKE_TIMEOUT_MINUTES ?? "").replace(/^["']|["']$/g, ""));
   assert.ok(legMinutes < step && step <= jobMinutes - 5, `leg ${legMinutes}, step ${step}, job ${jobMinutes}`);
   assert.match(run, /^ {8}continue-on-error: true$/m);
   for (const [job, legKind] of LEGS) {

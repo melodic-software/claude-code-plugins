@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -eo pipefail
-: "${MODEL:=}" "${RELEASE:=}" "${STAGE:=}" "${RUNNER_TEMP:=}"
+: "${MODEL:=}" "${MAX_TURNS:=}" "${RELEASE:=}" "${STAGE:=}" "${RUNNER_TEMP:=}"
 
 [[ -n "$MODEL" ]] || {
-  echo "::error::the apply-changelog slot resolved no model, which run-claude-cli cannot pass"
+  echo "::error::the apply-changelog slot resolved no model, which invoke-agent-adapter cannot pass"
   exit 1
 }
 printf '.lane/\n' >>.git/info/exclude
@@ -18,6 +18,8 @@ chmod -R a-w .lane/plugins
 started_at="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 deadline_at="$(node -e 'process.stdout.write(new Date(Date.now() + 70 * 60_000).toISOString().slice(0, 19) + "Z")' 2>/dev/null || true)"
 cat >"$RUNNER_TEMP/upstream-apply-changelog-prompt.md" <<PROMPT
+You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question.${MAX_TURNS:+ You have at most ${MAX_TURNS} turns and 70 minutes.}
+
 Run the Skill tool with skill \`harness-ops:changelog\` and arguments \`apply --ci --unattended $RELEASE\`.
 Your memory directory is .work/, the default the skill resolves to when no project
 instruction names another: write ci-plan.json under it, as the skill's ci mode says. Edit no

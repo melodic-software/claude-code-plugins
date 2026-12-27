@@ -24,7 +24,7 @@ const KEY_STEPS = [
 const jobsUsing = (wf, text) =>
   wf.ids.filter((id) => wf.job(id).includes(text)).map((id) => [wf, id]);
 const MODEL_JOBS = [APPLY_LEG, SCRUB_LEG, EVALS, EVAL_LEG].flatMap((wf) =>
-  jobsUsing(wf, "/actions/run-claude-cli@"),
+  jobsUsing(wf, "command: invoke-agent-adapter"),
 );
 const KILL_STEPS = [
   [RELEASE_CHECKS, "select-release"],

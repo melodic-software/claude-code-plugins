@@ -65,7 +65,7 @@
           "kyle-*-ubuntu-24.04-x64",
           "kyle-*-ubuntu-24.04-x64-*"
         ],
-        "model_leg_actions": ["run-claude-cli"],
+        "model_leg_actions": ["run-automation-core"],
         "issue_status_app_login": "melodic-automation-lanes[bot]"
       }
     }

@@ -106,14 +106,17 @@ test("the scrub probe runs on each credential a model leg may use, after the sam
     assert.match(releaseWf.job(job), new RegExp(`^ {6}key-name: ${name}$`, "m"), job);
   }
   const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
-  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
+  assert.match(
+    probe,
+    /^ {10}AUTOMATION_INVOKE_EXTRA_ENV: .*"CAPTURE_PROBE_EXTRA_NAMES":\{0\}[\s\S]*toJSON\(inputs\.key-name\)/m,
+  );
   assert.match(
     scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text,
     /^ {10}KEY_NAME: \$\{\{ inputs\.key-name \}\}$/m,
   );
   assert.equal(
     ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text),
-    "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'",
+    "always() && (steps.probe.outcome != 'skipped' || steps.install-cli.outcome == 'failure') && steps.probe.outputs.handoff != 'true'",
   );
   assert.match(
     releaseWf.jobIf("verify-env-scrub-subscription"),
@@ -125,30 +128,54 @@ test("the scrub probe runs on each credential a model leg may use, after the sam
   );
 });
 
-test("the key reaches the probe's run-claude-cli step alone, and that step runs the release's CLI after isolation", () => {
+test("the key reaches the probe's invoke-agent-adapter step alone, and that step runs the release's CLI after isolation", () => {
   const callerJob = releaseWf.job(PROBE_JOB);
   assert.deepEqual(callerJob.match(/secrets\.[^\n]*/g), ["secrets.ISSUE_LANE_CLAUDE_API_KEY }}"]);
+  const installStepName = "Install the release's Claude Code CLI";
+  const installCli = scrubWf.stepNamed(PROBE_JOB, installStepName).text;
+  assert.match(
+    installCli,
+    /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/install-claude-code@main\b/m,
+  );
+  assert.match(installCli, /^ {10}cli-version: \$\{\{ inputs\.release \}\}$/m);
+  assert.match(installCli, /^ {8}continue-on-error: true$/m);
   const probe = scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text;
   assert.match(
     probe,
-    /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-claude-cli@main\b/m,
+    /^ {8}uses: melodic-software\/ci-workflows\/\.github\/actions\/run-automation-core@main\b/m,
+  );
+  assert.match(probe, /^ {10}command: invoke-agent-adapter$/m);
+  assert.match(
+    probe,
+    /^ {10}ISSUE_LANE_CLAUDE_API_KEY: \$\{\{ inputs\.leg == 'key' && secrets\.AGENT_CREDENTIAL \|\| '' \}\}$/m,
   );
   assert.match(
     probe,
-    /^ {10}api-key: \$\{\{ inputs\.leg == 'key' && secrets\.AGENT_CREDENTIAL \|\| '' \}\}$/m,
+    /^ {10}METERED_API_KEYS_ENABLED: \$\{\{ vars\.METERED_API_KEYS_ENABLED \}\}$/m,
   );
-  assert.match(probe, /"cli-version":\{3\}[\s\S]*toJSON\(inputs\.release\)/);
-  assert.match(probe, /^ {10}CAPTURE_PROBE_EXTRA_NAMES: \$\{\{ inputs\.key-name \}\}$/m);
-  assert.match(probe, /"permission-mode":"dontAsk"/);
+  assert.match(
+    probe,
+    /^ {10}AUTOMATION_INVOKE_EXTRA_ENV: .*"CAPTURE_PROBE_EXTRA_NAMES":\{0\}[\s\S]*toJSON\(inputs\.key-name\)/m,
+  );
+  assert.match(probe, /^ {10}AUTOMATION_INVOKE_PERMISSION_MODE: dontAsk$/m);
+  assert.match(probe, /^ {10}AUTOMATION_INVOKE_VERIFY_ISOLATION: "true"$/m);
+  assert.match(probe, /^ {10}AUTOMATION_INVOKE_STRICT_ISOLATION: "true"$/m);
+  assert.match(probe, /^ {10}AUTOMATION_INVOKE_LOCK_FILE_COMMANDS: "true"$/m);
+  assert.match(probe, /^ {10}AUTOMATION_INVOKE_WRITE_TRANSCRIPT_JSON: "true"$/m);
   assert.match(probe, /^ {8}continue-on-error: true$/m);
   assert.match(
     probe,
-    /"allowed-tools":"Bash\(node \.base\/\.github\/scripts\/upstream-apply-changelog\/capture-probe\.mjs\)"/,
+    /^ {10}AUTOMATION_INVOKE_ALLOWED_TOOLS: Bash\(node \.base\/\.github\/scripts\/upstream-apply-changelog\/capture-probe\.mjs\)$/m,
   );
-  for (const rule of ["Read(//proc/**)", "Read(/{4}/**)", "Edit", "Write", "Agent"]) {
+  for (const rule of [
+    "Read(//proc/**)",
+    `Read(/$${"{{ runner.temp }}"}/**)`,
+    "Edit",
+    "Write",
+    "Agent",
+  ]) {
     assert.ok(probe.includes(rule), rule);
   }
-  assert.match(probe, /,\s*runner\.temp\)/);
   const isolate = scrubWf.stepNamed(PROBE_JOB, "Isolate the runner").text;
   assert.match(
     isolate,
@@ -161,6 +188,7 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
     "Check the kill switch",
     "Apply the Claude managed settings",
     "Isolate the runner",
+    installStepName,
     PROBE_STEP,
     CHECK_STEP,
   ].map(scrubIndex);
@@ -188,13 +216,19 @@ test("the key reaches the probe's run-claude-cli step alone, and that step runs 
     );
   }
   assert.equal(
-    ifOf(scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text),
+    ifOf(scrubWf.stepNamed(PROBE_JOB, installStepName).text),
     "steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'",
   );
   assert.equal(
-    ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text),
-    "always() && steps.probe.outcome != 'skipped' && steps.probe.outputs.handoff != 'true'",
+    ifOf(scrubWf.stepNamed(PROBE_JOB, PROBE_STEP).text),
+    "steps.install-cli.outcome == 'success' && steps.models.outcome == 'success' && steps.credential.outputs.present == 'true'",
   );
+  assert.equal(
+    ifOf(scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text),
+    "always() && (steps.probe.outcome != 'skipped' || steps.install-cli.outcome == 'failure') && steps.probe.outputs.handoff != 'true'",
+  );
+  const check = scrubWf.stepNamed(PROBE_JOB, CHECK_STEP).text;
+  assert.match(check, /^ {10}CLI_VERSION: \$\{\{ steps\.install-cli\.outputs\.cli-version \}\}$/m);
 });
 
 test("the check names the release and hit names on every failure, never a value, and a pass records the release", (t) => {

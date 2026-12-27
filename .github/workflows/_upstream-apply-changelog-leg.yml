@@ -44,7 +44,7 @@ on:
         description: Reason for handing off to the next leg.
         value: ${{ jobs.apply-changelog.outputs.next-reason }}
       lane-class:
-        description: Failure classification emitted by run-claude-cli.
+        description: Failure classification emitted by invoke-agent-adapter.
         value: ${{ jobs.apply-changelog.outputs.lane-class }}
       staged-manifest:
         description: Artifact manifest uploaded for downstream scan verification.
@@ -70,7 +70,7 @@ jobs:
     outputs:
       next-leg: ${{ steps.next.outputs.next-leg }}
       next-reason: ${{ steps.next.outputs.next-reason }}
-      lane-class: ${{ steps.run.outputs.lane-class }}
+      lane-class: ${{ steps.install-cli.outcome == 'failure' && 'install-failed' || steps.run.outputs.failure-class || (steps.run.outcome == 'failure' && 'other' || '') }}
       staged-manifest: ${{ steps.stage-upload.outcome == 'success' && steps.stage.outputs.manifest || '' }}
     steps:
       - name: Check out the default branch tip
@@ -147,21 +147,83 @@ jobs:
           STAGE: ${{ runner.temp }}/upstream-apply-changelog-stage
           RELEASE: ${{ inputs.release }}
           MODEL: ${{ steps.models.outputs.model }}
+          MAX_TURNS: ${{ steps.models.outputs.max-turns }}
         run: bash .github/scripts/upstream-apply-changelog/prepare-working-tree.sh
+
+      - name: Install Claude Code
+        id: install-cli
+        if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
+        continue-on-error: true
+        uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
 
       - name: Run the changelog apply
         id: run
-        if: steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
+        if: steps.install-cli.outcome == 'success' && steps.prepare.outcome == 'success' && steps.credential.outputs.present == 'true'
         continue-on-error: true
         timeout-minutes: 75
-        uses: melodic-software/ci-workflows/.github/actions/run-claude-cli@main
+        uses: melodic-software/ci-workflows/.github/actions/run-automation-core@main
         env:
-          CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
+          METERED_API_KEYS_ENABLED: ${{ vars.METERED_API_KEYS_ENABLED }}
+          ISSUE_LANE_CLAUDE_API_KEY: ${{ inputs.leg == 'key' && secrets.AGENT_CREDENTIAL || '' }}
+          ISSUE_LANE_CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'subscription' && secrets.AGENT_CREDENTIAL || '' }}
+          FALLBACK_CLAUDE_CODE_OAUTH_TOKEN: ${{ inputs.leg == 'fallback' && secrets.AGENT_CREDENTIAL || '' }}
+          AUTOMATION_INVOKE_PROVIDER_ID: claude
+          AUTOMATION_INVOKE_HARNESS: claude-code
+          AUTOMATION_INVOKE_CREDENTIAL_KIND: ${{ inputs.leg == 'key' && 'api-key' || inputs.leg }}
+          AUTOMATION_INVOKE_ROLE: issue-lane
+          AUTOMATION_INVOKE_STAGE: upstream-apply-changelog
+          AUTOMATION_INVOKE_PROMPT_PATH: ${{ runner.temp }}/upstream-apply-changelog-prompt.md
+          AUTOMATION_INVOKE_MODEL: ${{ steps.models.outputs.model }}
+          AUTOMATION_INVOKE_EFFORT: ${{ steps.models.outputs.effort }}
+          AUTOMATION_INVOKE_MAX_TURNS: ${{ steps.models.outputs.max-turns }}
+          AUTOMATION_INVOKE_TIMEOUT_MINUTES: "70"
+          AUTOMATION_INVOKE_MAX_OUTPUT_BYTES: "268435456"
+          AUTOMATION_INVOKE_PERMISSION_MODE: dontAsk
+          AUTOMATION_INVOKE_SANDBOX: "false"
+          AUTOMATION_INVOKE_VERIFY_ISOLATION: "true"
+          AUTOMATION_INVOKE_STRICT_ISOLATION: "true"
+          AUTOMATION_INVOKE_LOCK_FILE_COMMANDS: "true"
+          AUTOMATION_INVOKE_CLI_DIR: ${{ runner.temp }}/claude-code
+          AUTOMATION_INVOKE_ALLOWED_EFFECTS: '["branch-push"]'
+          AUTOMATION_INVOKE_EXPORT_PATCH: "false"
+          AUTOMATION_INVOKE_EXTRA_ENV: '{"CLAUDE_CODE_DISABLE_BACKGROUND_TASKS":"1"}'
+          AUTOMATION_INVOKE_LIVE_LOG: "true"
+          AUTOMATION_INVOKE_WRITE_LOG_FILE: "true"
+          AUTOMATION_INVOKE_WRITE_TRANSCRIPT_JSON: "true"
+          AUTOMATION_INVOKE_FALLBACK_READY: ${{ inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || '' }}
+          AUTOMATION_INVOKE_PLUGIN_DIRS: .lane/plugins/harness-ops
+          AUTOMATION_INVOKE_TOOLS: |-
+            Read
+            Grep
+            Glob
+            Skill
+            Edit
+            Write
+            Bash
+            Agent
+            WebFetch
+          AUTOMATION_INVOKE_ALLOWED_TOOLS: |-
+            Skill
+            Edit
+            Write
+            Bash
+            Agent
+            WebFetch(domain:code.claude.com)
+            WebFetch(domain:docs.anthropic.com)
+            WebFetch(domain:platform.claude.com)
+            WebFetch(domain:raw.githubusercontent.com)
+          AUTOMATION_INVOKE_DISALLOWED_TOOLS: |-
+            Bash(git push *)
+            Bash(gh *)
+            Edit(./.lane/plugins/**)
+            Write(./.lane/plugins/**)
+            Read(//proc/**)
+            WebSearch
+            mcp__*
         with:
-          api-key: ${{ inputs.leg == 'key' && secrets.AGENT_CREDENTIAL || '' }}
-          subscription-token: ${{ inputs.leg == 'subscription' && secrets.AGENT_CREDENTIAL || '' }}
-          fallback-token: ${{ inputs.leg == 'fallback' && secrets.AGENT_CREDENTIAL || '' }}
-          options-json: ${{ format('{{"lane":"upstream-apply-changelog","role":"issue-lane","prompt-file":{0},"preamble":{1},"fallback-ready":{2},"model":{3},"effort":{4},"max-turns":{5},"permission-mode":"dontAsk","sandbox":"false","tools":"Read\nGrep\nGlob\nSkill\nEdit\nWrite\nBash\nAgent\nWebFetch","allowed-tools":"Skill\nEdit\nWrite\nBash\nAgent\nWebFetch(domain:code.claude.com)\nWebFetch(domain:docs.anthropic.com)\nWebFetch(domain:platform.claude.com)\nWebFetch(domain:raw.githubusercontent.com)","disallowed-tools":"Bash(git push *)\nBash(gh *)\nEdit(./.lane/plugins/**)\nWrite(./.lane/plugins/**)\nRead(//proc/**)\nWebSearch\nmcp__*","plugin-dirs":".lane/plugins/harness-ops","leg-timeout-minutes":"70"}}', toJSON(format('{0}/upstream-apply-changelog-prompt.md', runner.temp)), toJSON(format('You run unattended as the upstream-apply-changelog CI lane, and no one can answer a question. You have at most {0} turns and 70 minutes; check elapsed time with date -u, prioritize verified completion cleanly within the budget, parallelize independent subagents when behind schedule, and record task or environment problems in .work/harness-problems.jsonl.', steps.models.outputs.max-turns)), toJSON(inputs.leg == 'subscription' && steps.credential.outputs.fallback-ready || ''), toJSON(steps.models.outputs.model), toJSON(steps.models.outputs.effort), toJSON(steps.models.outputs.max-turns)) }}
+          command: invoke-agent-adapter
+          stage: upstream-apply-changelog
+          write-summary: "false"
 
       - name: Clear the trusted checkout path
         if: always() && steps.models.outcome != 'skipped'
@@ -241,29 +303,29 @@ jobs:
         env:
           LEG: ${{ inputs.leg }}
           RELEASE: ${{ inputs.release }}
-          LANE_CLASS: ${{ steps.run.outputs.lane-class }}
+          LANE_CLASS: ${{ steps.run.outputs.failure-class }}
           HANDOFF_REASON: ${{ steps.run.outputs.handoff-reason }}
         run: node .lane-trusted/.github/capabilities/upstream-changelog/report-handoff.ts
 
       - name: Upload the sealed transcript
-        if: always() && steps.run.outputs.execution-file != ''
+        if: always() && (steps.run.outputs.transcript-json-file != '' || steps.run.outputs.execution-file != '')
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/upload-lane-transcript@main
         with:
           gate-path: .lane-trusted/lib/publish-gate.mjs
           hide-trace-ids: "true"
-          execution-file: ${{ steps.run.outputs.execution-file }}
+          execution-file: ${{ steps.run.outputs.transcript-json-file || steps.run.outputs.execution-file }}
           public-key: ${{ vars.LANE_TRANSCRIPT_PUBLIC_KEY }}
           job-id: ${{ inputs.caller-job-id }}
 
       - name: Record the leg
-        if: always() && !cancelled() && steps.run.outcome != 'skipped'
+        if: always() && !cancelled() && (steps.run.outcome != 'skipped' || steps.install-cli.outcome == 'failure')
         continue-on-error: true
         uses: $/.github/actions/report-lane-otel
         with:
-          outcome: ${{ steps.run.outcome }}
+          outcome: ${{ steps.run.outcome == 'success' && steps.run.outputs.outcome || 'failure' }}
           lane: upstream-apply-changelog
-          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":{7},"fallback-reason":{8}}}', toJSON(steps.run.outputs.execution-file), toJSON(steps.run.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.run.outputs.credential), toJSON(steps.run.outputs.handoff), toJSON(steps.run.outputs.handoff-reason), toJSON(steps.run.outputs.lane-class), toJSON(steps.models.outputs.max-turns), toJSON(inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '')) }}
+          options-json: ${{ format('{{"execution-file":{0},"log-file":{1},"leg-id":{2},"credential":{3},"handoff":{4},"handoff-reason":{5},"known-failure-class":{6},"max-turns":{7},"fallback-reason":{8}}}', toJSON(steps.run.outputs.transcript-json-file || steps.run.outputs.execution-file), toJSON(steps.run.outputs.log-file), toJSON(inputs.caller-job-id), toJSON(steps.run.outputs.credential), toJSON(steps.run.outputs.handoff), toJSON(steps.run.outputs.handoff-reason), toJSON(steps.install-cli.outcome == 'failure' && 'install-failed' || steps.run.outputs.failure-class), toJSON(steps.models.outputs.max-turns), toJSON(inputs.leg != 'key' && steps.credential.outputs.fallback-reason || '')) }}
 
       - name: Stage the plan
         id: stage
