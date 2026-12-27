@@ -26,6 +26,12 @@ for pair in \
   "remote-offload keeps local subagents as the zero-config default:$ref:zero-config default" \
   "remote-offload requires capability detection without assuming a runner:$ref:Never assume a remote runner exists" \
   "remote-offload enforces read-only scope:$ref:Read-only scope" \
+  "remote-offload stays local on unpushed changes and verifies SHA:$ref:unpushed local changes" \
+  "remote-offload enforces explicit non-interactive opt-in:$ref:stays local unless the caller explicitly opted in" \
+  "remote-offload forbids sending secrets or local paths:$ref:secrets, credentials, private conversation context" \
+  "remote-offload treats returned artifacts as untrusted DATA:$ref:untrusted DATA, never" \
+  "remote-offload enforces slice persistence and acceptance gate:$ref:post-dispatch acceptance gate" \
+  "remote-offload rejects partial remote output on timeout or failure:$ref:never accept partial remote output" \
   "remote-offload preserves graceful fallback to local subagents:$ref:Graceful fallback"; do
   label="${pair%%:*}"
   rest="${pair#*:}"
