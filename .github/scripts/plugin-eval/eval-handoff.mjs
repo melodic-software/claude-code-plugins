@@ -5,57 +5,34 @@ import { dirname, isAbsolute, join } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  classifyFailure,
+  creditStopResetsAt,
+  extractMessagesUsage,
+  isCreditStop,
+  mergeUsage,
+  parseJsonLines,
+  readUsageObject,
+  USAGE_KEYS,
+} from "../lib/claude-execution-log.mjs";
+
+export { extractMessagesUsage, isCreditStop, USAGE_KEYS };
+
 const LEGS = { key: "api-key", subscription: "subscription", fallback: "fallback" };
 const AUTH_FAILED_STATUS = 401;
 const STOP_CLASSES = ["credit-stop", "auth", "rate-limit", "overloaded"];
 const LIMIT_MASKED_CLASSES = new Set(["timeout", "other"]);
-const CREDIT_STOP_STATUSES = new Set([400, 402, 429]);
-const CREDIT_STOP_ERRORS = new Set(["billing_error", "rate_limit", "invalid_request"]);
-const CREDIT_STOP_PHRASES = [
-  /credit balance is too low/iu,
-  /you have reached your specified (?:workspace )?api usage limits/iu,
-  /you have reached your api usage limits/iu,
-  /enforced_spend_limit_reached/u,
-];
-const REGAIN_ACCESS = /regain access on (\d{4}-\d{2}-\d{2}) at (\d{2}):(\d{2}) UTC/u;
-const ERROR_TYPE_ALLOWLIST = [
-  ["authentication_error", "auth"],
-  ["billing_error", "auth"],
-  ["permission_error", "auth"],
-  ["rate_limit_error", "rate-limit"],
-  ["overloaded_error", "overloaded"],
-  ["timeout_error", "overloaded"],
-  ["api_error", "overloaded"],
-];
 
 const isTrue = (value) => typeof value === "boolean" && value;
 const isFalse = (value) => typeof value === "boolean" && !value;
 const isNonNegInt = (value) =>
   typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
-export const USAGE_KEYS = [
-  ["input", ["input", "input_tokens", "inputTokens"]],
-  ["output", ["output", "output_tokens", "outputTokens"]],
-  [
-    "cacheRead",
-    ["cacheRead", "cache_read_input_tokens", "cacheReadInputTokens", "cacheReadTokens"],
-  ],
-  [
-    "cacheCreation",
-    [
-      "cacheCreation",
-      "cache_creation_input_tokens",
-      "cacheCreationInputTokens",
-      "cacheCreationTokens",
-    ],
-  ],
-];
 const RESULT_USAGE_FIELDS = [
   ["input", "input_tokens"],
   ["output", "output_tokens"],
   ["cacheRead", "cache_read_input_tokens"],
   ["cacheCreation", "cache_creation_input_tokens"],
 ];
-const toStringLikeJq = (value) => (typeof value === "string" ? value : JSON.stringify(value));
 const isoSeconds = (date) =>
   Number.isNaN(date.getTime()) ? null : date.toISOString().replace(/\.000Z$/u, "Z");
 const isoFromEpoch = (value) =>
@@ -64,56 +41,7 @@ const isoFromEpoch = (value) =>
     : null;
 
 export function linesToMessages(text) {
-  const messages = [];
-  for (const line of String(text ?? "").split("\n")) {
-    if (line.trim() === "") continue;
-    try {
-      messages.push(JSON.parse(line));
-    } catch {}
-  }
-  return messages;
-}
-
-function cliOnlyRun(messages) {
-  const result = messages.findLast((m) => m?.type === "result");
-  if (!isTrue(result?.is_error)) return null;
-  const assistants = messages.filter((m) => m?.type === "assistant");
-  const content = assistants.flatMap((m) =>
-    Array.isArray(m.message?.content) ? m.message.content : [],
-  );
-  if (content.some((block) => block?.type === "tool_use")) return null;
-  if (assistants.some((m) => typeof m.error !== "string")) return null;
-  const outputTokens = result.usage?.output_tokens;
-  if (outputTokens !== undefined && outputTokens !== 0) return null;
-  return { result, assistants, content };
-}
-
-function creditStopText(messages) {
-  const run = cliOnlyRun(messages);
-  if (run === null) return null;
-  const { result, assistants } = run;
-  const status = result.api_error_status;
-  if (status === 403 || assistants.some((m) => m.api_error_status === 403)) return null;
-  const statusMatches = typeof status === "number" && CREDIT_STOP_STATUSES.has(status);
-  const errorMatches = assistants.some((m) => CREDIT_STOP_ERRORS.has(m.error));
-  if (!statusMatches && !errorMatches) return null;
-  const text = [
-    typeof result.result === "string" ? result.result : "",
-    ...(Array.isArray(result.errors) ? result.errors : []).map(toStringLikeJq),
-    ...run.content.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")),
-  ].join("\n");
-  return CREDIT_STOP_PHRASES.some((phrase) => phrase.test(text)) ? text : null;
-}
-
-export function isCreditStop(messages, { exitCode = null } = {}) {
-  if (!Array.isArray(messages) || exitCode === 0) return false;
-  return creditStopText(messages) !== null;
-}
-
-function creditStopResetsAt(messages) {
-  const text = Array.isArray(messages) ? creditStopText(messages) : null;
-  const match = text === null ? null : REGAIN_ACCESS.exec(text);
-  return match ? isoSeconds(new Date(`${match[1]}T${match[2]}:${match[3]}:00Z`)) : null;
+  return parseJsonLines(text, { objectsOnly: false });
 }
 
 function limitStopResetsAt(messages) {
@@ -135,38 +63,6 @@ function rejectionInForce(messages) {
   );
 }
 
-function classFromStatus(status) {
-  if (status === 401 || status === 402 || status === 403) return "auth";
-  if (status === 429) return "rate-limit";
-  if (status >= 500 && status < 600) return "overloaded";
-  return "other";
-}
-
-function classifyFailure(
-  messages,
-  { timedOut = false, maxTurns = "", detectCreditStop = false, exitCode = null },
-) {
-  const last = messages.at(-1);
-  if (last === undefined || last === null) return timedOut ? "timeout" : "other";
-  if (timedOut) return "timeout";
-  if (detectCreditStop && isCreditStop(messages, { exitCode })) return "credit-stop";
-  if (typeof last.api_error_status === "number") return classFromStatus(last.api_error_status);
-  if (
-    last.subtype === "error_max_turns" ||
-    (last.subtype === "success" &&
-      /^\d{1,6}$/u.test(maxTurns) &&
-      Number.isInteger(last.num_turns) &&
-      last.num_turns > Number(maxTurns))
-  ) {
-    return "max-turns";
-  }
-  const text = (Array.isArray(last.errors) ? last.errors : []).map(toStringLikeJq).join("\n");
-  for (const [errorType, failureClass] of ERROR_TYPE_ALLOWLIST) {
-    if (text.includes(`"type":"${errorType}"`)) return failureClass;
-  }
-  return "other";
-}
-
 export function judgeLeg({
   leg,
   executionFile,
@@ -175,24 +71,21 @@ export function judgeLeg({
   maxTurns = "",
   limitResets = null,
 }) {
-  const parsed = executionFile && existsSync(executionFile) ? readJson(executionFile) : null;
+  const exists = Boolean(executionFile && existsSync(executionFile));
+  const parsed = exists ? readJson(executionFile) : null;
   const messages = Array.isArray(parsed) ? parsed : [];
   if (limitResets !== null) return { failureClass: "rate-limit", resets: limitResets, messages };
   const result = messages.findLast((m) => m?.type === "result");
   if (!timedOut && exitCode === 0 && result && isFalse(result.is_error)) {
     return { failureClass: "", resets: null, messages };
   }
-  let failureClass =
-    executionFile && existsSync(executionFile)
-      ? classifyFailure(messages, {
-          timedOut,
-          maxTurns,
-          detectCreditStop: leg.leg === "api-key",
-          exitCode,
-        })
-      : timedOut
-        ? "timeout"
-        : "no-execution";
+  let failureClass = classifyFailure(messages, {
+    exists,
+    timedOut,
+    maxTurns,
+    detectCreditStop: leg.leg === "api-key",
+    exitCode,
+  });
   if (failureClass === "credit-stop") {
     return { failureClass, resets: creditStopResetsAt(messages), messages };
   }
@@ -241,58 +134,6 @@ export function erroredTraces(result, base) {
       traces.push(isAbsolute(path) ? path : join(base, path));
   }
   return traces;
-}
-
-function readUsageObject(source) {
-  if (!source || typeof source !== "object" || Array.isArray(source)) return null;
-  const out = {};
-  let found = false;
-  for (const [canonical, aliases] of USAGE_KEYS) {
-    for (const alias of aliases) {
-      if (!Object.hasOwn(source, alias)) continue;
-      if (isNonNegInt(source[alias])) {
-        out[canonical] = source[alias];
-        found = true;
-      }
-      break;
-    }
-  }
-  return found ? out : null;
-}
-
-function mergeUsage(target, source) {
-  if (!source) return false;
-  let merged = false;
-  for (const [key] of USAGE_KEYS) {
-    if (!isNonNegInt(source[key])) continue;
-    target[key] = (target[key] ?? 0) + source[key];
-    merged = true;
-  }
-  return merged;
-}
-
-function addModelUsage(target, modelUsage) {
-  if (!modelUsage || typeof modelUsage !== "object" || Array.isArray(modelUsage)) return false;
-  let sawModel = false;
-  for (const entry of Object.values(modelUsage)) {
-    if (mergeUsage(target, readUsageObject(entry))) sawModel = true;
-  }
-  return sawModel;
-}
-
-export function extractMessagesUsage(messages) {
-  if (!Array.isArray(messages)) return null;
-  const total = {};
-  const lastResult = messages.findLast((m) => m?.type === "result");
-  if (addModelUsage(total, lastResult?.modelUsage)) return total;
-  if (mergeUsage(total, readUsageObject(lastResult?.usage))) return total;
-  let sawAssistant = false;
-  for (const m of messages) {
-    if (m?.type === "assistant" && mergeUsage(total, readUsageObject(m.message?.usage))) {
-      sawAssistant = true;
-    }
-  }
-  return sawAssistant ? total : null;
 }
 
 function resolveTracePath(raw, base) {

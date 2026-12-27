@@ -5,11 +5,18 @@ import { basename, dirname, isAbsolute, join, resolve } from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
-import { collectRuns, readJson, USAGE_KEYS } from "./eval-handoff.mjs";
+import {
+  extractMessagesUsage,
+  extractModels,
+  extractStopReason,
+  mergeUsage,
+  parseExecutionMessages,
+  sanitizeClosedToken,
+} from "../lib/claude-execution-log.mjs";
+import { collectRuns, readJson } from "./eval-handoff.mjs";
 
 const OUTCOMES = new Set(["success", "failure", "timeout", "skip", "cancellation"]);
 const EFFORT_LEVELS = new Set(["low", "medium", "high", "xhigh", "max", "unset", "default"]);
-const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
 const TASK_RESULTS = new Map([
   ["skip", "skipped"],
   ["cancellation", "cancelled"],
@@ -44,12 +51,6 @@ function parseOptionalBool(raw) {
   return null;
 }
 
-function sanitizeClosedToken(raw) {
-  if (typeof raw !== "string") return "";
-  const trimmed = raw.trim();
-  return CLOSED_TOKEN_PATTERN.test(trimmed) ? trimmed : "";
-}
-
 export function sanitizeEffort(raw) {
   if (typeof raw !== "string") return "";
   const trimmed = raw.trim();
@@ -79,72 +80,6 @@ function sha256Hex(input, length) {
   return /^0+$/.test(hex) ? `${"0".repeat(length - 1)}1` : hex;
 }
 
-function parseJsonLines(text) {
-  const entries = [];
-  for (const rawLine of text.split("\n")) {
-    const trimmed = rawLine.trim();
-    if (!trimmed) continue;
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (parsed && typeof parsed === "object") entries.push(parsed);
-    } catch {}
-  }
-  return entries;
-}
-
-function addModelUsage(target, modelUsage, models) {
-  if (!modelUsage || typeof modelUsage !== "object" || Array.isArray(modelUsage)) return false;
-  let added = false;
-  for (const name of Object.keys(modelUsage).sort((a, b) => a.localeCompare(b))) {
-    const trimmed = name.trim();
-    if (trimmed) models.push(trimmed);
-    if (addUsageObj(target, modelUsage[name])) added = true;
-  }
-  return added;
-}
-
-function extractTraceStopReason(lastResult, lastAssistant) {
-  const subtype =
-    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success"
-      ? lastResult.subtype
-      : "";
-  for (const candidate of [lastResult?.stop_reason, lastAssistant?.message?.stop_reason, subtype]) {
-    const clean = sanitizeClosedToken(candidate);
-    if (clean) return clean;
-  }
-  return "";
-}
-
-function scanTraceEntries(entries) {
-  const models = [];
-  let lastResult = null;
-  let lastAssistant = null;
-  const assistantUsage = emptyUsage();
-  let sawAssistantUsage = false;
-  for (const entry of entries) {
-    if (
-      entry.type === "system" &&
-      entry.subtype === "init" &&
-      typeof entry.model === "string" &&
-      entry.model.trim()
-    ) {
-      models.push(entry.model.trim());
-    } else if (entry.type === "result") {
-      lastResult = entry;
-    } else if (entry.type === "assistant") {
-      lastAssistant = entry;
-      if (
-        entry.message?.usage &&
-        typeof entry.message.usage === "object" &&
-        addUsageObj(assistantUsage, entry.message.usage)
-      ) {
-        sawAssistantUsage = true;
-      }
-    }
-  }
-  return { models, lastResult, lastAssistant, assistantUsage, sawAssistantUsage };
-}
-
 function readTraceStats(tracePath) {
   const usage = emptyUsage();
   let text;
@@ -153,18 +88,12 @@ function readTraceStats(tracePath) {
   } catch {
     return { usage, hasUsage: false, models: [], stopReason: "" };
   }
-  const { models, lastResult, lastAssistant, assistantUsage, sawAssistantUsage } = scanTraceEntries(
-    parseJsonLines(text),
-  );
-  const stopReason = extractTraceStopReason(lastResult, lastAssistant);
-  if (
-    lastResult &&
-    (addModelUsage(usage, lastResult.modelUsage, models) || addUsageObj(usage, lastResult.usage))
-  ) {
-    return { usage, hasUsage: true, models, stopReason };
-  }
-  if (sawAssistantUsage) return { usage: assistantUsage, hasUsage: true, models, stopReason };
-  return { usage, hasUsage: false, models, stopReason };
+  const entries = parseExecutionMessages(text);
+  const models = extractModels(entries, { order: "init-first", sortModelUsage: true });
+  const stopReason = extractStopReason(entries);
+  const extracted = extractMessagesUsage(entries, { round: true });
+  const hasUsage = extracted !== null && mergeUsage(usage, extracted, { round: true });
+  return { usage, hasUsage, models, stopReason };
 }
 
 function pickResultFile(dir) {
@@ -200,27 +129,13 @@ function normalizeOutcome(raw) {
   return OUTCOMES.has(value) ? value : "failure";
 }
 
-function addUsageObj(target, source) {
-  if (!source || typeof source !== "object") return false;
-  let added = false;
-  for (const [key, aliases] of USAGE_KEYS) {
-    const value = nonNegInt(
-      aliases.map((alias) => source[alias]).find((entry) => entry !== undefined && entry !== null),
-    );
-    if (value === null) continue;
-    target[key] += value;
-    added = true;
-  }
-  return added;
-}
-
 function readRunTrace(run, baseDir, needUsage, usage, modelSet) {
   const rawTrace = typeof run?.tracePath === "string" ? run.tracePath.trim() : "";
   if (!rawTrace) return "";
   const tracePath = isAbsolute(rawTrace) ? rawTrace : resolve(baseDir, rawTrace);
   if (!existsSync(tracePath)) return "";
   const stats = readTraceStats(tracePath);
-  if (needUsage && stats.hasUsage) addUsageObj(usage, stats.usage);
+  if (needUsage && stats.hasUsage) mergeUsage(usage, stats.usage, { round: true });
   for (const m of stats.models) modelSet.add(m);
   return stats.stopReason;
 }
@@ -256,7 +171,7 @@ function summarizeResultRuns({ runs, baseDir, docHasUsage, usage, modelSet }) {
     runDurationMsSum += (nonNegNumber(run?.durationSeconds) ?? 0) * 1000;
     const t = nonNegInt(run?.turns);
     if (t !== null) runTurns = (runTurns ?? 0) + t;
-    const runHasUsage = !docHasUsage && addUsageObj(usage, run?.usage);
+    const runHasUsage = !docHasUsage && mergeUsage(usage, run?.usage, { round: true });
     const traceStop = readRunTrace(run, baseDir, !docHasUsage && !runHasUsage, usage, modelSet);
     stopReason = pickStopReason(stopReason, traceStop);
   }
@@ -271,7 +186,7 @@ function summarizeResultFile(filePath, usage, modelSet) {
   const docCost = nonNegNumber(doc.costUsd);
   const docDuration = nonNegNumber(doc.durationSeconds);
   const caseMaxTurns = collectCaseMaxTurns(doc);
-  const docHasUsage = addUsageObj(usage, doc.usage);
+  const docHasUsage = mergeUsage(usage, doc.usage, { round: true });
   addTrimmedModel(modelSet, doc.suite?.modelOverride);
   addTrimmedModel(modelSet, doc.suite?.judgeModel);
   const { runCostSum, runDurationMsSum, runTurns, stopReason } = summarizeResultRuns({
