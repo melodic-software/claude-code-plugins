@@ -297,6 +297,39 @@ class ImportCycleCheckerTest(unittest.TestCase):
         code, out, err = run_checker(member_calls_ignored, "--no-allowlist")
         self.assertEqual(code, 0, out + err)
 
+    def test_comment_before_call_argument_and_second_arg_string_handling(self) -> None:
+        comment_before_dynamic_import = {
+            "plugins/demo/a.ts": (
+                'export const load = () => import(/* webpackChunkName: "b" */ "./b.js");'
+            ),
+            "plugins/demo/b.ts": 'import { load } from "./a.js";\nexport const run = load;',
+        }
+        code, _out, err = run_checker(comment_before_dynamic_import, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+        comment_before_require = {
+            "plugins/demo/a.cjs": (
+                'const b = require(/* dependency */ "./b.cjs");\nmodule.exports = { b };'
+            ),
+            "plugins/demo/b.cjs": 'const a = require("./a.cjs");\nmodule.exports = { a };',
+        }
+        code, _out, err = run_checker(comment_before_require, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.cjs", err)
+        self.assertIn("plugins/demo/b.cjs", err)
+
+        second_arg_not_specifier = {
+            "plugins/demo/a.ts": (
+                "declare function require(flag: boolean, label: string): string;\n"
+                'export const value = require(true, "./b.js");'
+            ),
+            "plugins/demo/b.ts": 'import { value } from "./a.js";\nexport const copy = value;',
+        }
+        code, out, err = run_checker(second_arg_not_specifier, "--no-allowlist")
+        self.assertEqual(code, 0, out + err)
+
     def test_missing_tree_sitter_fails_closed_with_exit_2(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

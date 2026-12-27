@@ -49,10 +49,10 @@ JS_BASE_IMPORT_QUERY = """
 (export_statement source: (string) @spec)
 (call_expression
   function: (import)
-  arguments: (arguments . [(string) (template_string)] @spec))
+  arguments: (arguments) @call_args)
 (call_expression
   function: (identifier) @fn
-  arguments: (arguments . [(string) (template_string)] @spec)
+  arguments: (arguments) @call_args
   (#eq? @fn "require"))
 """
 TS_EXTRA_IMPORT_QUERY = "(import_require_clause source: (string) @spec)\n"
@@ -423,13 +423,25 @@ def _decode_js_string_node(node: _TSNode) -> str | None:
     return "".join(parts)
 
 
+def _first_argument_node(args_node: _TSNode) -> _TSNode | None:
+    for child in args_node.named_children:
+        if child.type != "comment":
+            return child
+    return None
+
+
 def _extract_js_specifiers(raw: bytes, language_key: str) -> list[str]:
     parser, query, api = _get_js_parser(language_key)
     tree = parser.parse(raw)
     cursor = api.query_cursor(query)
     specs: list[str] = []
     for _pattern_idx, captures in cursor.matches(tree.root_node):
-        for spec_node in captures.get("spec", ()):
+        candidates = list(captures.get("spec", ()))
+        for args_node in captures.get("call_args", ()):
+            first_arg = _first_argument_node(args_node)
+            if first_arg is not None:
+                candidates.append(first_arg)
+        for spec_node in candidates:
             spec = _decode_js_string_node(spec_node)
             if spec is not None and spec.startswith("."):
                 specs.append(spec)
