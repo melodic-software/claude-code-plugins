@@ -4,7 +4,7 @@ on:
   schedule:
     - cron: '23 4 * * *'
   workflow_run:
-    workflows: [On Pull Request Merge]
+    workflows: [Post Merge Detect Silent Revert]
     types: [completed]
     branches: [main]
   workflow_dispatch:
@@ -24,7 +24,9 @@ jobs:
       vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && (github.event_name == 'workflow_dispatch'
-        || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'))
+        || (github.event_name == 'workflow_run'
+          && github.event.workflow_run.conclusion == 'success'
+          && github.event.workflow_run.event == 'push'))
     concurrency:
       group: on-work-admission-verify
       cancel-in-progress: true
@@ -35,7 +37,7 @@ jobs:
       issues: read
     uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
     with:
-      options-json: '{"trusted-workflow-run-path":".github/workflows/on-pull-request-merge.yml","trusted-workflow-run-job":"Merge Pull Request"}'
+      options-json: '{"trusted-workflow-run-path":".github/workflows/post-merge-detect-silent-revert.yml","trusted-workflow-run-job":"Silent-Revert Canary","trusted-workflow-run-events":"push"}'
 
   admit-work-items:
     name: Admit Work Items
