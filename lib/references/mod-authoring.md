@@ -4,7 +4,8 @@ Owner doc for **how a plugin in this marketplace ships a mod**: a hooks module o
 that Claude Code calls in its own process. Anthropic owns the mods API and its docs; this doc points
 at them and keeps only the facts about this repository, or found by its probes, that they do not
 state. [ADR 0052](../../docs/adr/0052-adopt-claude-code-mods.md) records why mods are
-adopted with no local limits, the risk accepted, and the rule for converting a plugin.
+adopted for Claude-Code-native UI and telemetry surfaces under capability governance, the risk
+accepted, and the rule for converting a plugin.
 
 ## Boundary
 

@@ -76,7 +76,7 @@ autonomy tier is non-conforming.
 ## CI lanes on provider-hosted runners
 
 A CI lane on a runner the CI provider hosts may run unattended without default-deny egress while
-all five of these conditions hold (this marketplace records the decision as ADR 0049):
+all five of these conditions hold:
 
 1. **Trusted actors only.** Only text from the operator and trusted bots reaches the lane prompt,
    checked per item against one centrally managed trusted-actor list.
@@ -88,6 +88,13 @@ all five of these conditions hold (this marketplace records the decision as ADR 
 4. **A kill switch.** One org-level switch stops every lane without a code change; a switch the
    lane cannot read counts as off.
 5. **Fresh runner per job.** No state carries from one job to the next.
+
+**Accepted risks and reconsideration trigger.** Filtering text by its author does not cover web
+pages, CI logs, or untrusted text quoted by a trusted bot; lanes accept that risk and treat such
+text as data. A steered lane can still send out whatever it can read because provider-hosted
+runners do not enforce default-deny outbound egress. Reconsider the CI provider's native Layer 7
+egress firewall for hosted runners at general availability, since it removes the reason for this
+exception.
 
 A lane that fails any one condition is held to `L2`. A self-operated runner, a local lane and
 every other surface keep `L2`, except a local path a dated [owner exemption](#local-lanes) covers

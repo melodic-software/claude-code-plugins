@@ -1,31 +1,14 @@
-# Let plugins ship Claude Code mods, with no local limit on what a mod may do
+# Adopt Claude Code mods for native UI and telemetry surfaces under capability governance
 
-Some plugins need session events, context beside a tool result, or their own place in the
-interface. They used to get these through a status-line script that wrote files for hooks to read
-back. A mod, a hooks module that Claude Code runs inside its own process, does it natively, so any
-plugin may ship one and use every capability Claude Code gives it.
-
-We accept the cost: mods are not sandboxed. Even where Claude Code's
-[built-in guard](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default)
-loads, a mod's own file, program and tool calls can skip permission rules and `PreToolUse` hooks.
-Where the guard is absent, an installed mod can also approve many of Claude's calls that `deny`
-rules, `ask` rules or `PreToolUse` hooks would stop.
+Plugins drawing interface elements, attaching context beside tool results, or reacting to session events previously wrote files from status-line scripts for settings hooks. We adopt Claude Code mods (in-process hook modules) for those Claude-Code-native UI and telemetry surfaces, replacing that workaround while barring guardrails and action policy from becoming Claude-Code-only mods. Because mods run unsandboxed in-process and bypass permission rules and `PreToolUse` hooks, this record rescinds the earlier "no local limit" waiver in favor of explicit capability governance.
 
 ## Considered options
 
-- **Local scope rules** (no unfiltered `tool.call` hook, no network calls, guards kept as settings
-  hooks, each mod in its own plugin): each forbids something Claude Code permits, and keeping guards
-  as settings hooks would have kept the status-line workaround.
-- **Keep the settings hook running beside the mod as a fallback**: two live copies of one behavior
-  can disagree.
-- **Wait until every early-access warning is gone**: a README in the upstream source still had one,
-  but the published docs did not and mods were already on by default.
+- **Allow mods with no local limits**: the earlier policy; waiving limits solely because Claude Code permits them conflicts with our MCP egress and `bin/` gates and exposes non-managed users.
+- **Convert guardrails to mods**: locks safety enforcement to Claude Code instead of staying harness-agnostic.
+- **Keep a settings hook beside a mod**: two live copies drift apart.
 
 ## Consequences
 
-- The guard loads only on a machine with managed settings or a `managed-mcp.json` file, or in a
-  session signed in to a Team or Enterprise plan. Anywhere else, this marketplace's own guard hooks
-  stop a call by Claude only if no installed mod approves it. Nowhere can they be relied on to stop
-  a call a mod makes itself.
-- A plugin converts to a mod only when the mod matches every behavior it replaces, and the old hook
-  goes in the same change. Behavior that must work with mods off stays a settings hook.
+- Claude Code's [built-in guard](https://code.claude.com/docs/en/plugins/mods/admin#know-what-happens-by-default) loads only under managed settings, `managed-mcp.json`, or Team/Enterprise plans; individual and API-key users have no built-in guard against mod-approved tool calls.
+- A follow-up gates mod capabilities, egress, and `tool.call` overrides in CI over `claude plugin validate`; behavior needed with mods off stays a settings hook, and conversions drop the old hook together.
