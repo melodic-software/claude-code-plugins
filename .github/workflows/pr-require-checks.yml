@@ -288,11 +288,7 @@ jobs:
           persist-credentials: false
       - name: Check every test for tests that cannot fail
         run: scripts/check-cant-fail-scan.sh
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
+      - { name: Log the API budget at the end, if: always(), timeout-minutes: 1, uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main, with: { mode: report, tokens: github-token } }
   check-hook-budget-windows:
     name: Check Hook Budget Windows
     needs: [select-tests]
@@ -308,11 +304,7 @@ jobs:
           persist-credentials: false
       - uses: $/.github/actions/pr-require-checks/check-hook-budget-windows
         with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}' }
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
+      - { name: Log the API budget at the end, if: always(), timeout-minutes: 1, uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main, with: { mode: report, tokens: github-token } }
   ci-status:
     name: CI Status
     needs:
@@ -441,7 +433,14 @@ jobs:
       - name: Resolve merge-group hold options
         id: hold_options
         if: github.event_name == 'merge_group'
-        env: { GH_TOKEN: '${{ github.token }}', BASE_SHA: '${{ github.event.merge_group.base_sha }}', BASE_CONFIG: '${{ steps.base_config.outcome == ''success'' && format(''{0}/base-config'', github.workspace) || '''' }}', BASE_DIR: '${{ github.workspace }}/.base', STANDARDS_DIR: '${{ steps.standards.outputs.path }}', AUTOMATION_LANES_ENABLED: '${{ vars.AUTOMATION_LANES_ENABLED }}', AUTOMATION_LANES_REPO_ENABLED: '${{ vars.AUTOMATION_LANES_REPO_ENABLED }}' }
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.merge_group.base_sha }}
+          BASE_CONFIG: ${{ steps.base_config.outcome == 'success' && format('{0}/base-config', github.workspace) || '' }}
+          BASE_DIR: ${{ github.workspace }}/.base
+          STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+          AUTOMATION_LANES_ENABLED: ${{ vars.AUTOMATION_LANES_ENABLED }}
+          AUTOMATION_LANES_REPO_ENABLED: ${{ vars.AUTOMATION_LANES_REPO_ENABLED }}
         run: node "${BASE_DIR:?BASE_DIR is required}/.github/scripts/pr-require-checks/resolve-queue-hold-options.mjs"
       - name: Fail a queued pull request carrying a hold label
         id: queue_holds
