@@ -286,6 +286,57 @@ test("job-level gates skip OWNER/MEMBER same-author non-fork no-ops before alloc
   assert.equal(
     effective(
       {
+        action: "edited",
+        sender: member,
+        issue: { user: owner, author_association: "OWNER" },
+        comment: { user: owner, author_association: "OWNER" },
+      },
+      "issue_comment",
+    ),
+    true,
+    "cross-sender edit of OWNER issue comment reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
+        action: "edited",
+        sender: member,
+        pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } },
+        comment: { user: owner, author_association: "OWNER" },
+      },
+      "pull_request_review_comment",
+    ),
+    true,
+    "cross-sender edit of OWNER review comment reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
+        action: "edited",
+        sender: member,
+        pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } },
+        review: { user: owner, author_association: "OWNER" },
+      },
+      "pull_request_review",
+    ),
+    true,
+    "cross-sender edit of OWNER PR review reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
+        action: "synchronize",
+        sender: member,
+        pull_request: { user: owner, author_association: "OWNER", head: { repo: ownRepo } },
+      },
+      "pull_request_target",
+    ),
+    true,
+    "cross-sender push to OWNER same-repo PR reaches flag.mjs",
+  );
+  assert.equal(
+    effective(
+      {
         action: "opened",
         sender: outsider,
         issue: { user: outsider, author_association: "COLLABORATOR" },
