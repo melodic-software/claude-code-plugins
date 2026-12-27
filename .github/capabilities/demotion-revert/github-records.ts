@@ -21,6 +21,15 @@ function parseJsonLines<T>(text: string): T[] {
   return items;
 }
 
+const FILER_RECORDS_JQ = [
+  '.[] | select(.pull_request == null) | ((.body // "") | sub("^[\\t\\n\\f\\r ]+"; "") | split("\\n")[0] | sub("[\\t\\n\\f\\r ]+$"; "")) as $first |',
+  'select(($first | startswith("<!-- babysit-merge-demotion ")) or ($first | startswith("<!-- post-merge-failure ")) or ($first | startswith("<!-- post-merge-fix "))) |',
+  '{ number, state, state_reason, body: ([ $first, ((.body // "") | split("\\n")[] | select(startswith("- Failing run: ") or startswith("- Revert commit: ") or startswith("<!-- lift-content v1 "))) ] | join("\\n")) } | tojson',
+].join(" ");
+
+const ISSUE_COMMENTS_JQ =
+  ".[] | { user: { login: (.user.login // null) }, body: (.body // null) } | tojson";
+
 export function readFilerRecords(
   repo: string,
   filer: string,
@@ -33,7 +42,7 @@ export function readFilerRecords(
       "--paginate",
       `repos/${repo}/issues?state=all&creator=${filer}&per_page=100`,
       "--jq",
-      ".[] | tojson",
+      FILER_RECORDS_JQ,
     ],
     { env },
   );
@@ -86,7 +95,7 @@ export function readIssueComments(
       "--paginate",
       `repos/${repo}/issues/${issueNumber}/comments?per_page=100`,
       "--jq",
-      ".[] | tojson",
+      ISSUE_COMMENTS_JQ,
     ],
     { env },
   );

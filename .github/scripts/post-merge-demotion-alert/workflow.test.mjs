@@ -104,7 +104,7 @@ test("the alert's job if admits exactly the workflow_run events the file step ac
     step,
     /^\n {6}- name: [^\n]*\n(?: {8}[^\n]*\n)*? {8}run: bash \.base\/\.github\/scripts\/post-merge-demotion-alert\/file-demotion-issue\.sh\n/,
   );
-  assert.match(filer, /run-revert-filer\.ts" demotion/);
+  assert.match(filer, /run-demotion-filer\.ts"/);
 
   const pairs = new Set([
     ...ALLOWED_WORKFLOW_EVENTS,

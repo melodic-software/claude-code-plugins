@@ -4,6 +4,9 @@ import { type GhRunner, runGhCommand } from "./issue-publisher.ts";
 import { SHA40_PATTERN } from "./run-gate.ts";
 
 const SUBJECT_PR_STRICT = /\(#([1-9][0-9]*)\)$/u;
+const PREVIOUS_PUSH_RUNS_JQ =
+  "{ workflow_runs: [(.workflow_runs // [])[] | { head_branch, head_sha, created_at }] }";
+const SUBPROCESS_MAX_BUFFER = 32 * 1024 * 1024;
 
 export interface PushRangeResult {
   readonly pushed: readonly string[];
@@ -62,6 +65,8 @@ function fetchPreviousPushSha(
     [
       "api",
       `repos/${options.repo}/actions/workflows/${options.workflowId}/runs?event=push&branch=main&created=%3C${options.runCreated}&per_page=20`,
+      "--jq",
+      PREVIOUS_PUSH_RUNS_JQ,
     ],
     { env: options.env },
   );
@@ -160,6 +165,8 @@ export function runLiftTool(
   const res = spawnSync("python3", [tool, subcommand, "--repo-dir", ".base", ...commits], {
     encoding: "utf8",
     env: childEnv,
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
   });
+  if (res.stderr) process.stderr.write(res.stderr);
   return res.status === 0 ? (res.stdout ?? "").replace(/\n$/u, "") : "";
 }

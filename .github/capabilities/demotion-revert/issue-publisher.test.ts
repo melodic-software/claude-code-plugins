@@ -1,12 +1,15 @@
-// test-scope: .github/capabilities/demotion-revert/issue-publisher.ts .github/scripts/lib/org-issue-fields.ts .github/capabilities/demotion-revert/run-gate.ts .github/scripts/lib/step-runtime.mjs
+// test-scope: .github/capabilities/demotion-revert/issue-publisher.ts .github/scripts/lib/org-issue-fields.ts .github/scripts/lib/package.json .github/capabilities/demotion-revert/run-gate.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
+import { chmodSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 
 import {
   ISSUE_FIELDS_API_VERSION,
   ORG_ISSUE_FIELD_IDS,
 } from "../../scripts/lib/org-issue-fields.ts";
-import { createIssue, type GhRunner, setIssueFields } from "./issue-publisher.ts";
+import { createIssue, type GhRunner, runGhCommand, setIssueFields } from "./issue-publisher.ts";
 
 test("createIssue builds gh args with type, labels, title, and body", () => {
   const seen: (readonly string[])[] = [];
@@ -93,4 +96,22 @@ test("setIssueFields does not retry when only workStatus and priority are sent",
   });
   assert.equal(ok, false);
   assert.equal(calls, 1);
+});
+
+test("runGhCommand handles paginated stdout exceeding Node's 1 MiB default maxBuffer", (t) => {
+  const dir = mkdtempSync(path.join(tmpdir(), "gh-maxbuf-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const stub = path.join(dir, "gh");
+  writeFileSync(
+    stub,
+    `#!/usr/bin/env bash\npython3 -c 'import sys; sys.stdout.write("x" * (2 * 1024 * 1024))'\n`,
+    "utf8",
+  );
+  chmodSync(stub, 0o755);
+
+  const res = runGhCommand(["api", "repos/o/r/issues"], {
+    env: { ...process.env, PATH: `${dir}:${process.env.PATH ?? ""}`, RUNNER_TEMP: "" },
+  });
+  assert.equal(res.status, 0);
+  assert.equal(res.stdout.length, 2 * 1024 * 1024);
 });

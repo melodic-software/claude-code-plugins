@@ -3,7 +3,7 @@ import { ACTIONS_BOT_LOGIN, BOT_LOGIN_PATTERN, type DemotionSignal } from "./run
 const AGAIN_PREFIX = "The post-merge check found this failure again: ";
 const MAX_FIX_ISSUES = 5;
 
-const REVERT_COMMIT_LINE_PATTERN = /^- Revert commit: `([0-9a-f]{40})`$/u;
+const REVERT_COMMIT_LINE_PATTERN = /^- Revert commit: `([0-9a-f]{40})`[\t\r ]*$/u;
 const FIX_CHECK_CHARSET_PATTERN = /^[A-Za-z0-9][- A-Za-z0-9._:,/()]{0,99}$/u;
 const MUTED_FIX_REASONS = new Set(["not_planned", "duplicate"]);
 

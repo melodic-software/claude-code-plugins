@@ -10,6 +10,8 @@ import {
 import { isMainModule } from "../../scripts/lib/step-runtime.mjs";
 import { POSITIVE_INT_PATTERN } from "./run-gate.ts";
 
+const GH_MAX_BUFFER = 32 * 1024 * 1024;
+
 export interface GhRunOptions {
   readonly env?: NodeJS.ProcessEnv | undefined;
   readonly input?: string | undefined;
@@ -65,16 +67,24 @@ export function runGhCommand(args: readonly string[], options: GhRunOptions = {}
             budgetToken,
             ...args,
           ],
-          { encoding: "utf8", env, input: options.input },
+          { encoding: "utf8", env, input: options.input, maxBuffer: GH_MAX_BUFFER },
         )
-      : spawnSync("gh", [...args], { encoding: "utf8", env, input: options.input });
+      : spawnSync("gh", [...args], {
+          encoding: "utf8",
+          env,
+          input: options.input,
+          maxBuffer: GH_MAX_BUFFER,
+        });
 
   const stderr = res.stderr ?? "";
   if (stderr) {
     process.stderr.write(stderr);
   }
+  if (res.error) {
+    process.stderr.write(`::error::gh subprocess error: ${res.error.message}\n`);
+  }
   return {
-    status: res.status ?? 1,
+    status: res.error ? 1 : (res.status ?? 1),
     stdout: res.stdout ?? "",
     stderr,
   };

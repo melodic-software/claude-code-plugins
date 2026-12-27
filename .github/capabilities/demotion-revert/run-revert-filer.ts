@@ -6,7 +6,6 @@ import { readFilerRecords } from "./github-records.ts";
 import { createIssue, setIssueFields } from "./issue-publisher.ts";
 import { buildFilerLogins, collectListedRevertCommits } from "./record-matcher.ts";
 import { recordMarker } from "./record-renderer.ts";
-import { runDemotionFiler } from "./run-demotion-filer.ts";
 import { BOT_LOGIN_PATTERN, SHA40_PATTERN } from "./run-gate.ts";
 
 export { BOT_LOGIN_PATTERN };
@@ -127,15 +126,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     process.exitCode = checkExistingRevertRecords(process.env);
   } else if (cmd === "file") {
     process.exitCode = fileRevertDemotionIssue(process.env);
-  } else if (cmd === "demotion") {
-    runDemotionFiler(process.env)
-      .then((code) => {
-        process.exitCode = code;
-      })
-      .catch((error) => {
-        process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-        process.exitCode = 1;
-      });
   } else {
     throw new Error(`Unknown run-revert-filer subcommand '${cmd}'`);
   }

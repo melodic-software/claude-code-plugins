@@ -53,6 +53,14 @@ test("parseIssueRecord, collectListedRevertCommits, and findMatchingRecord match
   assert.ok(revertRec);
   assert.deepEqual([...collectListedRevertCommits([rec, revertRec])], [REV]);
 
+  const crlfRevertRec = parseIssueRecord({
+    number: 51,
+    state: "open",
+    body: `<!-- babysit-merge-demotion sha=${SHA} signal=revert -->\r\n\r\n- Revert commit: \`${REV}\`\r\n`,
+  });
+  assert.ok(crlfRevertRec);
+  assert.deepEqual([...collectListedRevertCommits([crlfRevertRec])], [REV]);
+
   assert.equal(
     findMatchingRecord([rec], { sha: SHA, signal: "schedule", runUrl: RUN_URL })?.number,
     41,

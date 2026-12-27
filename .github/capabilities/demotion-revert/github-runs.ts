@@ -12,6 +12,14 @@ import type {
   MergeQueueRateLimit,
 } from "./range-attribution.ts";
 
+const SUBPROCESS_MAX_BUFFER = 32 * 1024 * 1024;
+const BASELINE_RUNS_JQ =
+  "{ workflow_runs: [(.workflow_runs // [])[] | { id, run_attempt, conclusion, head_branch, head_sha, created_at }] }";
+const GREEN_RUNS_JQ =
+  "{ workflow_runs: [(.workflow_runs // [])[] | { event, head_branch, head_sha, created_at }] }";
+const COMPARE_PAGE_JQ =
+  '{ total_commits, commits: [(.commits // [])[] | { sha, parents: [(.parents // [])[0] | select(. != null) | { sha }], author: (if .author then { login: .author.login } else null end), commit: { message: ((.commit.message // "") | split("\\n")[0]) } }] }';
+
 export interface SuiteJudgeResult {
   readonly exitCode: number;
   readonly rawOutput: string;
@@ -98,8 +106,9 @@ export function fetchNewerGreen(options: FetchNewerGreenOptions): NewerGreenResu
       options.runCreated,
       options.runSha,
     ],
-    { encoding: "utf8", env: options.env },
+    { encoding: "utf8", env: options.env, maxBuffer: SUBPROCESS_MAX_BUFFER },
   );
+  if (res.stderr) process.stderr.write(res.stderr);
   if (res.status !== 0) return null;
   const line = (res.stdout ?? "").trim();
   if (!line) return null;
@@ -119,7 +128,11 @@ export function readFailingChecks(
     String(attempt),
   ];
   if (baseline) args.push("--baseline");
-  const res = spawnSync(process.execPath, args, { encoding: "utf8", env });
+  const res = spawnSync(process.execPath, args, {
+    encoding: "utf8",
+    env,
+    maxBuffer: SUBPROCESS_MAX_BUFFER,
+  });
   if (res.stderr) process.stderr.write(res.stderr);
   if (res.status !== 0) {
     throw new Error(`failing-checks.mjs exited ${res.status}`);
@@ -177,6 +190,8 @@ export function fetchBaselineRun(options: FetchBaselineRunOptions): BaselineRunI
     [
       "api",
       `repos/${options.repo}/actions/workflows/${options.workflowId}/runs?event=${options.runEvent}&branch=main&status=completed&created=%3C${options.runCreated}&per_page=20`,
+      "--jq",
+      BASELINE_RUNS_JQ,
     ],
     { env: options.env },
   );
@@ -225,8 +240,9 @@ export function runSuiteJudge(options: {
         keptFile,
         "--file-quarantine",
       ],
-      { encoding: "utf8", env: options.env },
+      { encoding: "utf8", env: options.env, maxBuffer: SUBPROCESS_MAX_BUFFER },
     );
+    if (res.stderr) process.stderr.write(res.stderr);
     const rawOutput = (res.stdout ?? "").replace(/\n$/u, "");
     let quarantineIssues: number[] = [];
     let demoting: string[] = [];
@@ -268,6 +284,8 @@ export function fetchGreenRuns(
     [
       "api",
       `repos/${repo}/actions/workflows/${workflowId}/runs?branch=main&status=success&created=%3C${runCreated}&per_page=100`,
+      "--jq",
+      GREEN_RUNS_JQ,
     ],
     { env },
   );
@@ -297,6 +315,8 @@ export function fetchComparePage(
     [
       "api",
       `repos/${options.repo}/compare/${options.base}...${options.headSha}?per_page=100&page=${options.page}`,
+      "--jq",
+      COMPARE_PAGE_JQ,
     ],
     { env: options.env },
   );
