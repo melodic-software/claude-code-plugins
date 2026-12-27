@@ -31,7 +31,8 @@ hook_enabled::_posix_to() {
     hook_enabled::_map_to __he_drive "${BASH_REMATCH[1]}" "$_HOOK_ENABLED_UPPER" "$_HOOK_ENABLED_LOWER"
     __he_p="/$__he_drive${BASH_REMATCH[2]-}"
   fi
-  printf -v "$1" '%s' "${__he_p%/}"
+  while [[ "$__he_p" == */ && "$__he_p" != "/" ]]; do __he_p="${__he_p%/}"; done
+  printf -v "$1" '%s' "$__he_p"
 }
 
 hook_enabled::_drop() {
@@ -217,12 +218,19 @@ hook_enabled::_managed_value_to() {
   return "$__he_have"
 }
 
+readonly _HOOK_ENABLED_CONV_BEGIN='<!-- BEGIN GENERATED: convention-home -->'
+readonly _HOOK_ENABLED_CONV_END='<!-- END GENERATED: convention-home -->'
+
 hook_enabled::_no_repository_layer() {
   local root home
   hook_enabled::_posix_to root "$1"
   hook_enabled::_posix_to home "${HOME:-}"
   [[ -z "$root" ]] && return 0
   [[ -n "$home" ]] || return 1
+  if [[ "$root" == "/" ]]; then
+    [[ "$home" == /* ]]
+    return
+  fi
   [[ "$root" == "$home" || "$home/" == "$root/"* ]]
 }
 
@@ -253,8 +261,92 @@ hook_enabled::_valid_home() {
   return 0
 }
 
+hook_enabled::_verify_home_dir() {
+  local root="${1%/}" home_dir="$2" real_root real_target
+  [[ -d "$root/$home_dir" ]] || return 1
+  real_root="$(CDPATH='' cd -- "${root:-/}" 2>/dev/null && pwd -P)" || return 1
+  real_target="$(CDPATH='' cd -- "$root/$home_dir" 2>/dev/null && pwd -P)" || return 1
+  [[ "$real_target" == "${real_root%/}/$home_dir" ]]
+}
+
+hook_enabled::_trim_conv_to() {
+  local __he_tr_s="${2%$'\r'}"
+  __he_tr_s="${__he_tr_s:0:4096}"
+  __he_tr_s="${__he_tr_s#$'\xEF\xBB\xBF'}"
+  __he_tr_s="${__he_tr_s#"${__he_tr_s%%[![:space:]]*}"}"
+  __he_tr_s="${__he_tr_s%"${__he_tr_s##*[![:space:]]}"}"
+  printf -v "$1" '%s' "$__he_tr_s"
+}
+
+hook_enabled::_is_pure_agents_shim() {
+  local line trimmed seen=0
+  while IFS= read -r line || [[ -n "$line" ]]; do
+    hook_enabled::_trim_conv_to trimmed "$line"
+    [[ -z "$trimmed" ]] && continue
+    [[ "$trimmed" == "@AGENTS.md" ]] || return 1
+    seen=1
+  done <"$1"
+  ((seen))
+}
+
+hook_enabled::_scan_conv_doc_to() {
+  local __he_sc_file="$3" __he_sc_line __he_sc_trimmed __he_sc_rest __he_sc_tok=""
+  local __he_sc_in=0 __he_sc_regions=0 __he_sc_ptrs=0 __he_sc_decl=0 __he_sc_st="none"
+  while IFS= read -r __he_sc_line || [[ -n "$__he_sc_line" ]]; do
+    __he_sc_line="${__he_sc_line%$'\r'}"
+    __he_sc_line="${__he_sc_line:0:4096}"
+    hook_enabled::_trim_conv_to __he_sc_trimmed "$__he_sc_line"
+    if [[ "$__he_sc_trimmed" == "$_HOOK_ENABLED_CONV_BEGIN" ]]; then
+      if ((__he_sc_in)); then
+        printf -v "$1" '%s' "nested"
+        printf -v "$2" '%s' ""
+        return 0
+      fi
+      __he_sc_in=1
+      __he_sc_regions=$((__he_sc_regions + 1))
+      continue
+    elif [[ "$__he_sc_trimmed" == "$_HOOK_ENABLED_CONV_END" ]]; then
+      __he_sc_in=0
+      continue
+    fi
+    ((__he_sc_in)) || continue
+    if [[ "$__he_sc_trimmed" == "declined" ]]; then
+      __he_sc_decl=1
+      continue
+    fi
+    if [[ "$__he_sc_line" == *\`*\`* ]]; then
+      __he_sc_ptrs=$((__he_sc_ptrs + 1))
+      if ((__he_sc_ptrs == 1)); then
+        __he_sc_rest="${__he_sc_line#*\`}"
+        __he_sc_tok="${__he_sc_rest%%\`*}"
+      fi
+    fi
+  done <"$__he_sc_file"
+  if ((__he_sc_in)); then
+    __he_sc_st="unterminated"
+  elif ((__he_sc_regions == 0)); then
+    __he_sc_st="none"
+  elif ((__he_sc_decl && __he_sc_ptrs > 0)); then
+    __he_sc_st="mixed"
+  elif ((__he_sc_decl)); then
+    __he_sc_st="declined"
+  elif ((__he_sc_ptrs == 0)); then
+    __he_sc_st="empty"
+  elif ((__he_sc_ptrs == 1)); then
+    __he_sc_st="one"
+  else
+    __he_sc_st="many"
+  fi
+  printf -v "$1" '%s' "$__he_sc_st"
+  if [[ "$__he_sc_st" == "one" ]]; then
+    printf -v "$2" '%s' "$__he_sc_tok"
+  else
+    printf -v "$2" '%s' ""
+  fi
+}
+
 hook_enabled::_automation_home_to() {
-  local __he_root="${2%/}" __he_auto __he_text="" __he_raw __he_val __he_real_root __he_real_target
+  local __he_root="${2%/}" __he_auto __he_text="" __he_raw __he_val
   printf -v "$1" '%s' ""
   __he_auto="$__he_root/automation.json"
   [[ ! -L "$__he_auto" && -f "$__he_auto" && -r "$__he_auto" ]] || return 1
@@ -263,10 +355,10 @@ hook_enabled::_automation_home_to() {
   if command -v jq >/dev/null 2>&1; then
     { __he_raw="$(jq -r 'if (type == "object") and (.conventions | type == "object") and (.conventions | has("home")) then (if .conventions.home == null then "none:" elif (.conventions.home | type) == "string" then "one:" + .conventions.home else "invalid:" end) else "none:" end' "$__he_auto")"; } 2>/dev/null || return 1
   elif command -v node >/dev/null 2>&1; then
-    { __he_raw="$(node -e 'const d=JSON.parse(require("node:fs").readFileSync(0,"utf8"));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;const h=c&&typeof c==="object"&&!Array.isArray(c)&&Object.hasOwn(c,"home")?c.home:null;console.log(h===null?"none:":typeof h==="string"?"one:"+h:"invalid:")' <"$__he_auto")"; } 2>/dev/null || return 1
+    { __he_raw="$(node -e 'const d=JSON.parse(require("node:fs").readFileSync(0,"utf8").replace(/^\uFEFF/,""));const c=d&&typeof d==="object"&&!Array.isArray(d)?d.conventions:null;const h=c&&typeof c==="object"&&!Array.isArray(c)&&Object.hasOwn(c,"home")?c.home:null;console.log(h===null?"none:":typeof h==="string"?"one:"+h:"invalid:")' <"$__he_auto")"; } 2>/dev/null || return 1
   elif command -v python3 >/dev/null 2>&1; then
     { __he_raw="$(python3 -I -c 'import json,sys
-d=json.load(sys.stdin.buffer)
+d=json.loads(sys.stdin.buffer.read().decode("utf-8-sig"))
 c=d.get("conventions") if isinstance(d,dict) else None
 h=c.get("home") if isinstance(c,dict) else None
 print("none:" if h is None else "one:"+h if isinstance(h,str) else "invalid:")' <"$__he_auto")"; } 2>/dev/null || return 1
@@ -283,12 +375,41 @@ print("none:" if h is None else "one:"+h if isinstance(h,str) else "invalid:")' 
   esac
   hook_enabled::_valid_home "$__he_val" || return 3
   while [[ "$__he_val" == */ ]]; do __he_val="${__he_val%/}"; done
-  [[ -d "$__he_root/$__he_val" ]] || return 3
-  __he_real_root="$(CDPATH='' cd -- "$__he_root" 2>/dev/null && pwd -P)" || return 3
-  __he_real_target="$(CDPATH='' cd -- "$__he_root/$__he_val" 2>/dev/null && pwd -P)" || return 3
-  [[ "$__he_real_target" == "${__he_real_root%/}/$__he_val" ]] || return 3
+  hook_enabled::_verify_home_dir "$__he_root" "$__he_val" || return 3
   printf -v "$1" '%s' "$__he_val"
   return 0
+}
+
+hook_enabled::_resolve_convention_home_to() {
+  local __he_root="${2%/}" __he_rc=0 __he_agents="" __he_claude="" __he_state="none" __he_tok=""
+  printf -v "$1" '%s' ""
+  hook_enabled::_automation_home_to "$1" "$__he_root" || __he_rc=$?
+  ((__he_rc != 1)) && return "$__he_rc"
+  [[ -f "$__he_root/AGENTS.md" && -r "$__he_root/AGENTS.md" ]] && __he_agents="$__he_root/AGENTS.md"
+  [[ -f "$__he_root/CLAUDE.md" && -r "$__he_root/CLAUDE.md" ]] && __he_claude="$__he_root/CLAUDE.md"
+  if [[ -n "$__he_agents" && -n "$__he_claude" && "$__he_agents" -ef "$__he_claude" ]]; then
+    __he_claude=""
+  fi
+  if [[ -n "$__he_agents" ]]; then
+    hook_enabled::_scan_conv_doc_to __he_state __he_tok "$__he_agents"
+  fi
+  if [[ "$__he_state" == "none" && -n "$__he_claude" ]] && ! hook_enabled::_is_pure_agents_shim "$__he_claude"; then
+    hook_enabled::_scan_conv_doc_to __he_state __he_tok "$__he_claude"
+  fi
+  case "$__he_state" in
+    none | empty)
+      printf -v "$1" '%s' "docs/conventions"
+      return 0
+      ;;
+    one)
+      hook_enabled::_valid_home "$__he_tok" || return 3
+      while [[ "$__he_tok" == */ ]]; do __he_tok="${__he_tok%/}"; done
+      hook_enabled::_verify_home_dir "$__he_root" "$__he_tok" || return 3
+      printf -v "$1" '%s' "$__he_tok"
+      return 0
+      ;;
+    *) return 3 ;;
+  esac
 }
 
 hook_enabled::resolve() {
@@ -375,7 +496,7 @@ hook_enabled::resolve() {
   if ! hook_enabled::_no_repository_layer "$root"; then
     if ((! home_given)); then
       auto_rc=0
-      hook_enabled::_automation_home_to auto_home "$root" || auto_rc=$?
+      hook_enabled::_resolve_convention_home_to auto_home "$root" || auto_rc=$?
       if ((auto_rc == 0)); then
         home="$auto_home"
       elif ((auto_rc == 3)); then

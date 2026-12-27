@@ -49,3 +49,52 @@ def test_parses_quotes_and_unindented_lists(tmp_path: Path) -> None:
         config.write_text(text, encoding="utf-8")
         parsed = convention_home.read_session_flow_yaml(tmp_path / "repo", tmp_path)
         assert parsed["dirs"] == expected
+
+
+def test_malformed_and_declined_regions_do_not_fall_back_to_default_home(
+    tmp_path: Path,
+) -> None:
+    repo = tmp_path / "repo"
+    (repo / "docs" / "conventions").mkdir(parents=True)
+    (repo / "docs" / "conventions" / "session-flow.yaml").write_text(
+        "extra_concern_dirs: [fallback]\n", encoding="utf-8"
+    )
+    begin = "<!-- BEGIN GENERATED: convention-home -->"
+    end = "<!-- END GENERATED: convention-home -->"
+    malformed = [
+        f"{begin}\ndeclined\n`docs/conventions`\n{end}\n",
+        f"{begin}\n`docs/conventions`\n`team/rules`\n{end}\n",
+        f"{begin}\n`docs/conventions`\n{end}\n{begin}\n`team/rules`\n{end}\n",
+        f"{begin}\n{begin}\n`docs/conventions`\n{end}\n{end}\n",
+        f"{begin}\n`docs/conventions`\n",
+        f"{begin}\n`../outside`\n{end}\n",
+        f"{begin}\n``\n{end}\n",
+    ]
+    for content in malformed:
+        (repo / "AGENTS.md").write_text(content, encoding="utf-8")
+        assert convention_home.convention_home_dir(repo) is None
+        assert (
+            convention_home.convention_home_dir(
+                repo, when_declined=repo / convention_home.DEFAULT_HOME
+            )
+            is None
+        )
+
+    (repo / "AGENTS.md").write_text(f"{begin}\ndeclined\n{end}\n", encoding="utf-8")
+    assert convention_home.convention_home_dir(repo) is None
+    assert (
+        convention_home.convention_home_dir(
+            repo, when_declined=repo / convention_home.DEFAULT_HOME
+        )
+        == repo / convention_home.DEFAULT_HOME
+    )
+
+
+def test_bom_claude_shim_is_ignored(tmp_path: Path) -> None:
+    repo = tmp_path / "repo"
+    (repo / "docs" / "conventions").mkdir(parents=True)
+    (repo / "CLAUDE.md").write_text("\ufeff@AGENTS.md\n", encoding="utf-8")
+    assert convention_home.is_pure_agents_shim("\ufeff@AGENTS.md\n") is True
+    assert (
+        convention_home.convention_home_dir(repo) == repo / convention_home.DEFAULT_HOME
+    )

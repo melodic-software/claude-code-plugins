@@ -42,7 +42,8 @@ function toPosix(raw: string): string {
   let p = raw.replaceAll("\\", "/");
   const drive = /^([A-Za-z]):(\/.*)?$/.exec(p);
   if (drive && drive[1]) p = `/${drive[1].toLowerCase()}${drive[2] ?? ""}`;
-  return p.length > 1 ? p.replace(/\/+$/, "") : p;
+  if (/^\/+$/.test(p)) return "/";
+  return p.replace(/\/+$/, "");
 }
 
 export function isNoRepositoryLayer(root: string, homeDir: string): boolean {
@@ -323,7 +324,7 @@ async function readAutomationConventionHome(
   if (typeof text !== "string") return { state: "none", token: "" };
   let doc: unknown;
   try {
-    doc = JSON.parse(text);
+    doc = JSON.parse(text.replace(/^\uFEFF/, ""));
   } catch {
     return { state: "none", token: "" };
   }
