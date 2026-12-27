@@ -1,17 +1,18 @@
 import { paginate } from "../../scripts/lib/github-client.mjs";
+import {
+  buildIssueFieldValuesPayload,
+  ISSUE_FIELDS_API_VERSION,
+  ORG_ISSUE_FIELD_IDS,
+} from "../../scripts/lib/org-issue-fields.ts";
 import { errorMessage } from "../../scripts/lib/step-runtime.mjs";
 import type { BlockerIssuePolicy } from "./config.ts";
 import type { GitHubAdapterConfig, GitHubClient } from "./github-queue-reader.ts";
 import { resolveGitHubClient, splitRepository } from "./github-queue-reader.ts";
 
-const DEFAULT_WORK_STATUS_FIELD_ID = 48484079; // magic-id: allow GitHub org issue field ID for Work status (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-const DEFAULT_PRIORITY_FIELD_ID = 49622037; // magic-id: allow GitHub org issue field ID for Priority (https://github.com/melodic-software/standards/blob/main/components/no-magic-ids/check-no-magic-ids.mjs)
-
 const CREATOR_LOGIN = "github-actions[bot]";
 const TRIAGE_WORKFLOW = "on-issue-triage.yml";
 const MAX_ISSUE_PAGES = 20;
 const DEFAULT_BRANCH = "main";
-const ISSUE_FIELDS_API_VERSION = "2026-03-10";
 const MUTED_STATE_REASONS = new Set(["not_planned", "duplicate"]);
 
 export interface BlockerIssuePublisherConfig extends GitHubAdapterConfig {
@@ -193,12 +194,10 @@ async function applyIssueFields(
     await rt.github(
       "POST",
       `${rt.repoPath}/issues/${issueNumber}/issue-field-values`,
-      {
-        issue_field_values: [
-          { field_id: rt.workStatusFieldId, value: policy.workStatus },
-          { field_id: rt.priorityFieldId, value: policy.priority },
-        ],
-      },
+      buildIssueFieldValuesPayload(
+        { workStatus: policy.workStatus, priority: policy.priority },
+        { workStatusFieldId: rt.workStatusFieldId, priorityFieldId: rt.priorityFieldId },
+      ),
       { "X-GitHub-Api-Version": ISSUE_FIELDS_API_VERSION },
     );
   } catch (error) {
@@ -431,8 +430,8 @@ export function createBlockerIssuePublisher(config: BlockerIssuePublisherConfig)
     repoPath: `/repos/${owner}/${repo}`,
     github: resolveGitHubClient(config),
     defaultBranch: config.defaultBranch ?? DEFAULT_BRANCH,
-    workStatusFieldId: config.workStatusFieldId ?? DEFAULT_WORK_STATUS_FIELD_ID,
-    priorityFieldId: config.priorityFieldId ?? DEFAULT_PRIORITY_FIELD_ID,
+    workStatusFieldId: config.workStatusFieldId ?? ORG_ISSUE_FIELD_IDS.workStatus,
+    priorityFieldId: config.priorityFieldId ?? ORG_ISSUE_FIELD_IDS.priority,
   };
 
   return Object.freeze({

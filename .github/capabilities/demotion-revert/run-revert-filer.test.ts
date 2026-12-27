@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/scripts/lib/step-runtime.mjs
+// test-scope: .github/capabilities/demotion-revert/run-revert-filer.ts .github/capabilities/demotion-revert/run-demotion-filer.ts .github/capabilities/demotion-revert/confirm-and-judge.ts .github/capabilities/demotion-revert/record-reconciler.ts .github/capabilities/demotion-revert/git-push-reader.ts .github/capabilities/demotion-revert/github-records.ts .github/capabilities/demotion-revert/github-runs.ts .github/capabilities/demotion-revert/issue-publisher.ts .github/capabilities/demotion-revert/record-matcher.ts .github/capabilities/demotion-revert/record-renderer.ts .github/capabilities/demotion-revert/revert-parser.ts .github/capabilities/demotion-revert/range-attribution.ts .github/capabilities/demotion-revert/run-gate.ts .github/scripts/lib/org-issue-fields.ts .github/scripts/lib/package.json .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

@@ -9,32 +9,22 @@ fix_name_ok() {
   [[ "$1" =~ $fix_charset && "$1" != *babysit-merge-demotion* && "$1" != *post-merge-failure* ]]
 }
 
-file_issue() {
-  local type="$1" filed
-  shift
-  filed="$(gh api -X POST "repos/$GITHUB_REPOSITORY/issues" -f type="$type" "$@" \
-    --jq '"\(.number) \(.type.name // "")"')" || return 1
-  if [[ "${filed#* }" != "$type" ]]; then
-    echo "::warning::#${filed%% *} came back without Issue Type $type" >&2
-  fi
-  printf '%s\n' "${filed%% *}"
+_handoff_publisher() {
+  local dir
+  dir="$(cd -P -- "${BASH_SOURCE[0]%/*}" && pwd)"
+  printf '%s/../../capabilities/demotion-revert/issue-publisher.ts\n' "$dir"
 }
 
-post_fields() {
-  local issue="$1"
+file_issue() {
+  local type="$1"
   shift
-  jq -n '[[48484079, 49622037, 15462270, 48625720, 48625721], $ARGS.positional] | transpose
-    | map(select(.[1] != null) | {field_id: .[0], value: .[1]}) | {issue_field_values: .}' --args "$@" |
-    gh api -X POST "repos/$GITHUB_REPOSITORY/issues/$issue/issue-field-values" \
-      -H 'X-GitHub-Api-Version: 2026-03-10' --input - >/dev/null
+  node "$(_handoff_publisher)" file-issue "$type" "$@"
 }
 
 set_fields() {
   local issue="$1"
   shift
-  post_fields "$issue" "$@" && return
-  (($# > 2)) || return 1
-  post_fields "$issue" "$1" "$2" "${3^}" "${4^}" "${5^}"
+  node "$(_handoff_publisher)" set-fields "$issue" "$@"
 }
 
 mark_undelivered() {

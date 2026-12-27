@@ -52,6 +52,9 @@ const SCRIPT = /(?:^|[\s"'])(?:\.base\/)?((?:\.github\/)?scripts\/[\w./-]+\.(?:s
 const WRAP = /\bapi_budget_wrap_gh\b/;
 const BASH_RUN = /\bbash +(?:\.base\/)?((?:\.github\/)?scripts\/[\w./-]+\.(?:sh|bash))\b/g;
 const NODE_SCRIPT = /(?:^|[\s;&|(])node +(?:\.base\/|\.lane-trusted\/)?([\w./-]+\.mjs)\b/gm;
+const EXEC_NODE_TS = /\bexec\s+node\s+"\$script_dir\/([^"]+\.(?:mjs|ts))"/g;
+const SPAWNED_NODE_SCRIPT = /["'](?:\.base\/|\.lane-trusted\/)?([\w./-]+\.mjs)["']/g;
+const TS_RELATIVE_IMPORT = /\bfrom\s+["'](\.[^"']+\.(?:mjs|ts))["']/g;
 const CHILD_PROCESS = /["'](?:node:)?child_process["']/;
 const NODE_GH = /["'`]gh["'`]\s*[,)]/g;
 const ENV_SCRIPT =
@@ -120,17 +123,38 @@ const detector = ({ read, exists }) => {
     }
     return { counted, uncounted };
   };
-  const nodeScriptsOf = (step) =>
-    [
-      ...[step.run ?? "", ...[...(step.run ?? "").matchAll(BASH_RUN)].map(([, path]) => read(path))]
-        .join("\n")
-        .matchAll(NODE_SCRIPT),
-    ]
-      .map(([, path]) => path)
-      .filter((path) => {
-        const { counted, uncounted } = nodeGh(path);
-        return counted + uncounted > 0;
-      });
+  const spawnedNodeScriptsFromTs = (entryPaths) => {
+    const found = [];
+    const seen = new Set();
+    const queue = [...entryPaths];
+    for (let i = 0; i < queue.length; i += 1) {
+      const current = queue[i];
+      if (!current || seen.has(current) || !exists(current)) continue;
+      seen.add(current);
+      const text = read(current);
+      const imports = [...text.matchAll(TS_RELATIVE_IMPORT)].map(([, rel]) =>
+        join(dirname(current), rel),
+      );
+      queue.push(...imports);
+      const spawned = [...text.matchAll(SPAWNED_NODE_SCRIPT)].map(([, ref]) => ref).filter(exists);
+      found.push(...spawned);
+    }
+    return found;
+  };
+  const nodeScriptsOf = (step) => {
+    const bashPaths = [...(step.run ?? "").matchAll(BASH_RUN)].map(([, path]) => path);
+    const direct = [step.run ?? "", ...bashPaths.map((path) => read(path))]
+      .join("\n")
+      .matchAll(NODE_SCRIPT);
+    const tsEntries = bashPaths.flatMap((shPath) =>
+      [...read(shPath).matchAll(EXEC_NODE_TS)].map(([, rel]) => join(dirname(shPath), rel)),
+    );
+    const roots = [...[...direct].map(([, path]) => path), ...spawnedNodeScriptsFromTs(tsEntries)];
+    return [...new Set(roots)].filter((path) => {
+      const { counted, uncounted } = nodeGh(path);
+      return counted + uncounted > 0;
+    });
+  };
   const stepCallsGitHub = (step) =>
     Boolean(actionOf(step)) ||
     GH_CALL.test(step.run ?? "") ||
