@@ -1,0 +1,920 @@
+{
+  "capturedWith": "Claude Code 2.1.358",
+  "command": "claude plugin validate --json --strict <assembled plugin>",
+  "reports": {
+    "context-budget": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/context-budget/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/context-budget/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "session.end",
+                  "prompt.submit",
+                  "command.run",
+                  "session.measure",
+                  "ui.render"
+                ],
+                "calls": [
+                  "command.register",
+                  "env.get",
+                  "fs.read",
+                  "fs.stat",
+                  "session.root",
+                  "session.surfaces",
+                  "session.usage",
+                  "settings.read",
+                  "state.get",
+                  "state.set",
+                  "ui.close",
+                  "ui.log",
+                  "ui.open",
+                  "ui.panes",
+                  "ui.resolve",
+                  "ui.toast"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.end",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "command.run",
+                  "matcher": {
+                    "has": {
+                      "command": {
+                        "is": "context-budget"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "session.measure",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "Pane"
+                      },
+                      "requestId": {
+                        "is": "context-budget-live"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AbovePrompt"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "context-usage": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/context-usage/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/context-usage/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "session.end",
+                  "session.compact",
+                  "prompt.submit",
+                  "session.measure",
+                  "turn.start",
+                  "turn.complete",
+                  "command.run",
+                  "ui.render",
+                  "tool.call"
+                ],
+                "calls": [
+                  "clock.after",
+                  "clock.every",
+                  "clock.now",
+                  "command.register",
+                  "command.run",
+                  "env.get",
+                  "fs.exists",
+                  "fs.list",
+                  "fs.read",
+                  "fs.remove",
+                  "fs.rename",
+                  "fs.stat",
+                  "fs.write",
+                  "process.run",
+                  "prompt.read",
+                  "prompt.suggest",
+                  "session.id",
+                  "session.root",
+                  "session.surfaces",
+                  "session.turns",
+                  "session.usage",
+                  "session.version",
+                  "tool.list",
+                  "tool.register",
+                  "ui.invalidate",
+                  "ui.log",
+                  "ui.resolve",
+                  "ui.toast"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.end",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.compact",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.measure",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.complete",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "command.run",
+                  "matcher": {
+                    "has": {
+                      "command": {
+                        "is": "context-usage"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AbovePrompt"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "tool.call",
+                  "matcher": {
+                    "has": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "desktop-notification": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/desktop-notification/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/desktop-notification/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.ts",
+              "uses": {
+                "events": [
+                  "ui.toast"
+                ],
+                "calls": [
+                  "ui.notify"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "ui.toast",
+                  "matcher": {
+                    "has": {}
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.ts"
+          }
+        ]
+      }
+    },
+    "display-redaction": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/display-redaction/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/display-redaction/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "ui.render",
+                  "session.start",
+                  "session.end",
+                  "command.run"
+                ],
+                "calls": [
+                  "command.register",
+                  "env.get",
+                  "fs.read",
+                  "fs.stat",
+                  "session.root",
+                  "settings.read",
+                  "state.get",
+                  "state.set",
+                  "ui.log",
+                  "ui.resolve"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AssistantMessage"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "UserMessage"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "CommandOutput"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "ToolUse"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "ToolResult"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AskUserQuestion"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "InfoNotice"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "session.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.end",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "command.run",
+                  "matcher": {
+                    "has": {
+                      "command": {
+                        "is": "display-redaction"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "rate-limits": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/rate-limits/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/rate-limits/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "session.end",
+                  "session.compact",
+                  "session.measure",
+                  "turn.step",
+                  "prompt.submit",
+                  "turn.start",
+                  "turn.complete",
+                  "tool.call",
+                  "command.run",
+                  "ui.render"
+                ],
+                "calls": [
+                  "clock.every",
+                  "clock.now",
+                  "command.register",
+                  "command.run",
+                  "env.get",
+                  "fs.read",
+                  "fs.stat",
+                  "process.run",
+                  "prompt.read",
+                  "prompt.suggest",
+                  "session.id",
+                  "session.surfaces",
+                  "session.turns",
+                  "session.usage",
+                  "tool.register",
+                  "ui.invalidate",
+                  "ui.log",
+                  "ui.resolve",
+                  "ui.toast"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.end",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.compact",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.measure",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.step",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.complete",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "tool.call",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "command.run",
+                  "matcher": {
+                    "has": {
+                      "command": {
+                        "is": "rate-limits"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AbovePrompt"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "session-flow": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/session-flow/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/session-flow/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "session.start",
+                  "command.run",
+                  "session.end",
+                  "turn.start",
+                  "tool.call",
+                  "turn.step",
+                  "turn.complete",
+                  "tool.run",
+                  "session.measure",
+                  "session.compact",
+                  "prompt.submit",
+                  "ui.render"
+                ],
+                "calls": [
+                  "clock.after",
+                  "clock.now",
+                  "command.register",
+                  "env.get",
+                  "fs.exists",
+                  "fs.list",
+                  "fs.read",
+                  "fs.stat",
+                  "fs.write",
+                  "model.fork",
+                  "process.hookEnv",
+                  "process.run",
+                  "prompt.fill",
+                  "prompt.submit",
+                  "session.append",
+                  "session.id",
+                  "session.info",
+                  "session.redact",
+                  "store.delete",
+                  "store.get",
+                  "store.keys",
+                  "store.set",
+                  "turn.abort",
+                  "ui.invalidate",
+                  "ui.resolve",
+                  "ui.toast"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "session.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "command.run",
+                  "matcher": {
+                    "has": {
+                      "command": {
+                        "is": "observer"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "session.end",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "tool.call",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.step",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.complete",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "tool.run",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.measure",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.compact",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "prompt.submit",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AbovePrompt"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    },
+    "themes": {
+      "success": true,
+      "manifest": {
+        "file": "/checkout/plugins/themes/.claude-plugin/plugin.json",
+        "modules": []
+      },
+      "contents": [
+        {
+          "file": "/checkout/plugins/themes/hooks/hooks.json",
+          "modules": [
+            {
+              "module": "./register.tsx",
+              "uses": {
+                "events": [
+                  "turn.start",
+                  "turn.complete",
+                  "session.stop",
+                  "session.measure",
+                  "session.detach",
+                  "session.attach",
+                  "session.end",
+                  "session.start",
+                  "theme.clear",
+                  "theme.set",
+                  "ui.render",
+                  "ui.pointer",
+                  "command.run"
+                ],
+                "calls": [
+                  "audio.play",
+                  "clock.after",
+                  "clock.now",
+                  "command.register",
+                  "env.get",
+                  "fs.exists",
+                  "fs.read",
+                  "fs.stat",
+                  "process.close",
+                  "process.open",
+                  "process.read",
+                  "process.run",
+                  "process.send",
+                  "process.spawn",
+                  "session.id",
+                  "session.info",
+                  "session.root",
+                  "session.surfaces",
+                  "settings.read",
+                  "state.get",
+                  "state.set",
+                  "store.get",
+                  "store.set",
+                  "theme.clear",
+                  "theme.set",
+                  "ui.invalidate",
+                  "ui.log",
+                  "ui.place",
+                  "ui.resolve",
+                  "ui.toast"
+                ]
+              },
+              "hooks": [
+                {
+                  "pattern": "turn.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "turn.complete",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.stop",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.measure",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.detach",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.attach",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.end",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.start",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "session.attach",
+                  "matcher": {
+                    "has": {
+                      "surface": {
+                        "is": "desktop"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "session.detach",
+                  "matcher": {
+                    "has": {
+                      "surface": {
+                        "is": "desktop"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "theme.clear",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "theme.set",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "Backdrop"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.pointer",
+                  "matcher": {
+                    "has": {}
+                  }
+                },
+                {
+                  "pattern": "command.run",
+                  "matcher": {
+                    "has": {
+                      "command": {
+                        "is": "bedroom"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "Placed"
+                      }
+                    }
+                  }
+                },
+                {
+                  "pattern": "ui.render",
+                  "matcher": {
+                    "has": {
+                      "component": {
+                        "is": "AbovePrompt"
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "provides": {
+        "modules": [
+          {
+            "path": "hooks/register.tsx"
+          }
+        ]
+      }
+    }
+  }
+}

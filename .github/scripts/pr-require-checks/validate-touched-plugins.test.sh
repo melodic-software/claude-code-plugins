@@ -98,4 +98,34 @@ else
   bad "propagates validator failure" "rc=$rc"
 fi
 
+gate_files=("$ROOT"/scripts/plugin-mod-gate/*)
+unlisted=''
+for file in "${gate_files[@]}"; do
+  case "$file" in
+    *.test.*) ;;
+    *) grep -qxF "  ${file#"$ROOT/"}" "$SCRIPT" || unlisted+="${file#"$ROOT/"} " ;;
+  esac
+done
+if [[ -f "${gate_files[0]}" && -z "$unlisted" ]]; then
+  ok "every mod gate file is a full-validation input"
+else
+  bad "every mod gate file is a full-validation input" "missing from full_inputs: ${unlisted:-the gate directory}"
+fi
+
+init_repo "$TMP/r3"
+(
+  cd "$TMP/r3" || exit 1
+  mkdir -p scripts/plugin-mod-gate
+  printf '{}\n' >scripts/plugin-mod-gate/mod-policy.json
+  git add scripts/plugin-mod-gate/mod-policy.json
+  git commit -q -m policy
+  DIFF_BASE="$(cat "$TMP/base")" bash "$SCRIPT" scripts/validate-plugins.sh
+)
+rc=$?
+if [[ "$rc" -eq 0 ]] && grep -qxF 'FULL' "$TMP/args.txt"; then
+  ok "runs full validation when the mod policy changed"
+else
+  bad "runs full validation when the mod policy changed" "rc=$rc args=$(cat "$TMP/args.txt")"
+fi
+
 test_harness::report

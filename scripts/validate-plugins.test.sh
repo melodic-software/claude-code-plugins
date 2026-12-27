@@ -114,4 +114,73 @@ for limit in 1 3; do
   fi
 done
 
+gated="$TMP_ROOT/gated"
+mkdir -p "$gated/scripts/plugin-mod-gate" "$gated/plugins/"{plain,ui/hooks,guardrails/hooks}
+cp "$SCRIPT" "$gated/scripts/"
+cp "$ROOT/scripts/plugin-mod-gate/"{check-mod-capabilities,check-mod-declarations,mod-capabilities,mod-declarations,mod-policy}.mjs \
+  "$gated/scripts/plugin-mod-gate/"
+: >"$gated/scripts/check-publisher-token-alignment.sh"
+echo 'exit 0' >"$gated/scripts/test-plugin-mods.sh"
+cat >"$gated/scripts/plugin-mod-gate/mod-policy.json" <<'JSON'
+{
+  "restricted": [{ "capability": "network egress", "calls": ["http.*"], "hooks": ["http.*"] }],
+  "guardPlugins": ["guardrails"],
+  "settingsGuardEvents": ["PreToolUse"],
+  "mods": {}
+}
+JSON
+echo '{"modules":["./register.ts"]}' >"$gated/plugins/ui/hooks/hooks.json"
+echo '{}' >"$gated/plugins/guardrails/hooks/hooks.json"
+write_stub node <<STUB
+#!/usr/bin/env bash
+case "\$1" in
+  */plugin-mod-gate/*) exec "$(command -v node)" "\$@" ;;
+  */plugin-validate-report.mjs) [[ "\$(cat)" == '{'* ]] ;;
+  *) ;;
+esac
+STUB
+write_stub claude <<'STUB'
+#!/usr/bin/env bash
+echo "claude $*" >>"$LOG"
+[[ "$REPORT" == text ]] && { echo "plain text"; exit 0; }
+printf '{"manifest":{"file":"/r/.claude-plugin/plugin.json"},"contents":[{"file":"/r/hooks/hooks.json","modules":[{"module":"./register.ts","uses":{"calls":[%s],"events":[]},"hooks":[]}]}]}\n' "$REPORT"
+STUB
+run_gated() {
+  : >"$TMP_ROOT/calls"
+  run_stubbed LOG="$TMP_ROOT/calls" REPORT="$1" bash "$gated/scripts/validate-plugins.sh" --only "$2"
+}
+
+run_gated '"ui.toast"' plain
+if [[ $rc == 0 ]] && grep -q 'plugins/ui/' "$TMP_ROOT/calls"; then
+  ok "a mod is validated even when --only names another plugin"
+else
+  fail "--only must still validate every mod, got rc=$rc: $out"
+fi
+run_gated '"http.fetch"' ui
+if [[ $rc == 1 && "$out" == *'add "http.fetch" to mods.ui.calls'* ]]; then
+  ok "an unapproved mod capability fails the run and names the fix"
+else
+  fail "an unapproved capability must fail the run, got rc=$rc: $out"
+fi
+run_gated text ui
+if [[ $rc == 1 && "$out" == *"ui: "*"returned no JSON report"* ]]; then
+  ok "a mod plugin without a JSON report fails though text validation passes"
+else
+  fail "a mod plugin must not fall back to text, got rc=$rc: $out"
+fi
+echo '{}' >"$gated/plugins/ui/hooks/hooks.json"
+run_gated text plain
+if [[ $rc == 0 && "$out" == *"falling back to text"* ]]; then
+  ok "a plugin without a mod still falls back to text"
+else
+  fail "a plugin without a mod should fall back to text, got rc=$rc: $out"
+fi
+echo '{"modules":["./register.ts"]}' >"$gated/plugins/guardrails/hooks/hooks.json"
+run_gated '' plain
+if [[ $rc == 1 && "$out" == *"guardrails: a guard plugin may not declare"* && ! -s "$TMP_ROOT/calls" ]]; then
+  ok "a guard plugin that declares modules fails before the claude CLI is needed"
+else
+  fail "a guard plugin must fail without the CLI, got rc=$rc: $out"
+fi
+
 test_harness::report

@@ -1,0 +1,62 @@
+{
+  "restricted": [
+    {
+      "capability": "network egress",
+      "calls": ["http.*", "mcp.*"],
+      "hooks": ["http.*", "mcp.*"]
+    },
+    {
+      "capability": "subprocess execution",
+      "calls": ["process.*"],
+      "hooks": ["process.*"]
+    },
+    {
+      "capability": "tool-call or permission override",
+      "calls": ["tool.call"],
+      "hooks": [
+        "tool.call",
+        "tool.check",
+        "tool.judge",
+        "tool.run",
+        "settings.read",
+        "classic.PreToolUse",
+        "classic.PermissionRequest"
+      ]
+    }
+  ],
+  "guardPlugins": ["guardrails", "testing-hooks"],
+  "settingsGuardEvents": ["PreToolUse", "PermissionRequest"],
+  "mods": {
+    "context-usage": {
+      "calls": ["process.run"],
+      "hooks": ["tool.call"],
+      "settingsGuards": [],
+      "reason": "Runs its own node helper, answers its own status tool, and adds a context line beside tool results."
+    },
+    "rate-limits": {
+      "calls": ["process.run"],
+      "hooks": ["tool.call"],
+      "settingsGuards": [],
+      "reason": "Runs its own node snapshot writer and answers its own status tool."
+    },
+    "session-flow": {
+      "calls": ["process.hookEnv", "process.run"],
+      "hooks": ["tool.call", "tool.run"],
+      "settingsGuards": ["PermissionRequest", "PreToolUse"],
+      "reason": "Runs node and git for session telemetry; its narrow Bash deny is grandfathered by ADR 0052, and its guards stay settings hooks."
+    },
+    "themes": {
+      "calls": [
+        "process.close",
+        "process.open",
+        "process.read",
+        "process.run",
+        "process.send",
+        "process.spawn"
+      ],
+      "hooks": [],
+      "settingsGuards": [],
+      "reason": "Starts and drives the platform audio player for theme sounds."
+    }
+  }
+}

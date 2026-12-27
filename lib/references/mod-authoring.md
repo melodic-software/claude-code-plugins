@@ -167,6 +167,21 @@ messages before debugging the mod.
 - **Recheck trigger**: the `engines` row changes the version that reads it or what happens outside
   the range.
 
+## The mod gate
+
+[`mod-policy.json`](../../scripts/plugin-mod-gate/mod-policy.json) holds what a mod may not do
+without review, what each plugin is approved for, and the guard plugins that may not ship a mod.
+`scripts/validate-plugins.sh` enforces it, and each failure names its fix. A reviewer approves an
+exact name with a `reason`; an approval nothing uses fails too.
+
+The gate reads the report's `modules[].uses` and `hooks[]` fields, not the `hooks:` and `calls:`
+prose lines. Declare `modules` only in `hooks/hooks.json`: `validate` reports success and no modules
+for one declared inline in `plugin.json`, so the gate fails it.
+
+- **As of**: 2026-12-27, Claude Code 2.1.358.
+- **Recheck trigger**: the gate reports that those fields are missing, or a release adds a `$`
+  method or event that reaches the network, starts a program, or decides a tool call.
+
 ## Before relying on `$.process` or `session.start`
 
 A mod that starts programs or restores state at session start reads the `process` doc comment and

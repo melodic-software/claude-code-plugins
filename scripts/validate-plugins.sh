@@ -53,6 +53,8 @@ else
   fi
 fi
 bash "$SCRIPT_DIR/check-publisher-token-alignment.sh" || exit 1
+MOD_POLICY="$SCRIPT_DIR/plugin-mod-gate/mod-policy.json"
+mod_plugins="$(node "$SCRIPT_DIR/plugin-mod-gate/check-mod-declarations.mjs" plugins "$MOD_POLICY")" || exit 1
 node "$SCRIPT_DIR/generate-marketplace.mjs" --check || exit 1
 node "$SCRIPT_DIR/generate-catalog.mjs" --check || exit 1
 if { cmp -s "$SCRIPT_DIR/cheatsheet-config.mjs" scripts/cheatsheet-config.mjs &&
@@ -73,15 +75,20 @@ render_validate() {
   errfile="$(mktemp)"
   json="$(claude plugin validate --json "$@" "$dir" 2>"$errfile")"
   status=$?
+  local rel_dir="$dir" name="" gate_rc=0
+  if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
+    rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
+  fi
+  if [[ "$rel_dir" == plugins/*/ ]]; then
+    name="${rel_dir#plugins/}"
+    name="${name%/}"
+    printf '%s' "$json" | node "$SCRIPT_DIR/plugin-mod-gate/check-mod-capabilities.mjs" \
+      "$name" "$dir" "$MOD_POLICY" || gate_rc=1
+  fi
   if rendered="$(printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-report.mjs")"; then
     printf '%s\n' "$rendered"
-    local rel_dir="$dir"
-    if [[ -n "${ASSEMBLED_ROOT:-}" && "$rel_dir" == "$ASSEMBLED_ROOT/"* ]]; then
-      rel_dir="${rel_dir#"$ASSEMBLED_ROOT/"}"
-    fi
-    if [[ "$rel_dir" == plugins/*/ ]]; then
-      local name="${rel_dir#plugins/}" exempt_rc=0
-      name="${name%/}"
+    if [[ -n "$name" ]]; then
+      local exempt_rc=0
       printf '%s' "$json" | node "$SCRIPT_DIR/plugin-validate-exempt.mjs" "$name" \
         "$SCRIPT_DIR/plugin-validate-exemptions.json" || exempt_rc=$?
       case "$exempt_rc" in
@@ -100,6 +107,7 @@ render_validate() {
     status=$?
   fi
   rm -f "$errfile"
+  ((gate_rc == 0)) || return 1
   return "$status"
 }
 
@@ -154,8 +162,16 @@ if runs_checked_code "claude plugin test (mods)"; then
   fi
 fi
 
+add_mods_that_shared_sources_can_change() {
+  local name
+  while IFS= read -r name; do
+    [[ -z "$name" || " ${only[*]-} " == *" plugins/$name/ "* ]] || only+=("plugins/$name/")
+  done <<<"$mod_plugins"
+}
+
 dirs=(plugins/*/)
 if ((limited)); then
+  ((foreign)) || add_mods_that_shared_sources_can_change
   dirs=(${only[@]+"${only[@]}"})
   echo "Per-plugin pass limited to ${#only[@]} plugin(s): ${only[*]:-none}"
 fi

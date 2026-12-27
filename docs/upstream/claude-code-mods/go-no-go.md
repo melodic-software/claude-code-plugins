@@ -521,9 +521,10 @@ Record the run whatever the outcome. A run that is not written down gets re-deri
   verdict hold. If a re-derivation changes either, rewrite the record, or replace it with a new one
   and delete it.
 
-**Guard conversion is barred by ADR 0052, not a criterion.** ADR 0052 narrows mods to
-Claude-Code-native UI and telemetry surfaces and keeps guardrails out of Claude-Code-only mods
-(behavior that must run with mods off stays a settings hook, and UI/telemetry conversions must
+**Guard conversion is barred by ADR 0052, not a criterion**, and the
+[mod gate](../../../lib/references/mod-authoring.md#the-mod-gate) enforces the bar in CI.
+ADR 0052 narrows mods to Claude-Code-native UI and telemetry surfaces and keeps guardrails out of
+Claude-Code-only mods (behavior that must run with mods off stays a settings hook, and UI/telemetry conversions must
 match every replaced behavior). Passing criteria says a consumer who installs one of this repository's
 plugins gets a working mod, which is a distribution question. Whether a *guard*, a hook whose whole
 job is to refuse, is as strong as a mod is answered by that parity check. A guard written as a mod

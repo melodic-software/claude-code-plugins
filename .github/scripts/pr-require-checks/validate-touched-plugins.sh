@@ -11,6 +11,12 @@ full_inputs=(
   scripts/plugin-validate-report.mjs
   scripts/plugin-validate-exempt.mjs
   scripts/plugin-validate-exemptions.json
+  scripts/plugin-mod-gate/check-mod-capabilities.mjs
+  scripts/plugin-mod-gate/check-mod-declarations.mjs
+  scripts/plugin-mod-gate/mod-capabilities.mjs
+  scripts/plugin-mod-gate/mod-declarations.mjs
+  scripts/plugin-mod-gate/mod-policy.json
+  scripts/plugin-mod-gate/mod-policy.mjs
   package.json
   package-lock.json
 )
