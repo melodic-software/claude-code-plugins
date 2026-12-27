@@ -32,6 +32,9 @@ outputs:
   run_shell:
     description: Forwarded output `run_shell`.
     value: ${{ github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,') }}
+  shell_partitions:
+    description: Forwarded output `shell_partitions`.
+    value: ${{ steps.shell_shards.outputs.partitions }}
   run_check_tests:
     description: Forwarded output `run_check_tests`.
     value: ${{ steps.base.outputs.ref == '' }}
@@ -213,6 +216,13 @@ runs:
           **/agents/**
           **/SKILL.md
           plugins/**
+  - name: Plan the shell lint partitions
+    id: shell_shards
+    if: github.event.pull_request.draft != true && !contains(steps.match.outputs.skipped, ',lint_shell,')
+    env:
+      DIFF_BASE: ${{ steps.base.outputs.ref }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/plan-shell-shards.sh
   - name: Set up Python for the comment-only check
     if: steps.base.outputs.ref != '' && github.event.pull_request.draft != true && steps.detect.outputs.docs_only != 'true'
     uses: actions/setup-python@v7

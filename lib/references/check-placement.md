@@ -47,8 +47,10 @@ and what reaches the model.
    Blocking guards that stop a tool call are a separate class and are not counted here.
 7. **CI never skips a check because a local hook reported a pass.** A hook can be missing,
    skipped or stale on any author's machine, so CI re-runs every check on the change.
-8. **The daily full-tree CI run stays** as the backstop for what scoping to the change
-   misses (`.github/workflows/pr-require-checks.yml`, `schedule`).
+8. **The weekly full-tree CI run stays** as the backstop for what scoping to the change
+   misses (`.github/workflows/pr-require-checks.yml`, weekly Monday 09:17 UTC `schedule`,
+   plus on-demand `workflow_dispatch` full runs whenever a wider sweep or tighter demotion
+   attribution window is needed).
    On a pull request, the Lint Repo gates listed with their CI times in
    [`scripts/lib/merge-group-diff.sh`](../../scripts/lib/merge-group-diff.sh) (over 2 s each)
    look only at the change: `vocabulary` reads the changed files, and the others run when one of

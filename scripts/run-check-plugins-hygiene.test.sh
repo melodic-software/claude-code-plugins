@@ -176,6 +176,13 @@ else
   bad "the per-PR gates compare with DIFF_BASE on pull_request, with advisory collisions for the bump gate" "rc=$rc log=$(cat "$base_log") out=$out"
 fi
 
+out="$(per_pr_gates GITHUB_EVENT_NAME=pull_request QUEUE_REUSE_ENABLED=true DIFF_BASE=some-base)" && rc=0 || rc=$?
+if [[ "$rc" -eq 0 && "$(<"$base_log")" == $'check-changelog-parity.sh --check-bump some-base collisions=unset\ncheck-changelog-fragments.sh --check-required some-base collisions=unset\ncheck-vendor-version-bump.sh --check-bump some-base collisions=unset' ]]; then
+  ok "the per-PR bump gate enforces blocking collisions on pull_request when QUEUE_REUSE_ENABLED=true"
+else
+  bad "the per-PR bump gate enforces blocking collisions on pull_request when QUEUE_REUSE_ENABLED=true" "rc=$rc log=$(cat "$base_log") out=$out"
+fi
+
 out="$(per_pr_gates GITHUB_EVENT_NAME=merge_group QUEUED_PR=failure DIFF_BASE="$mg_base")" && rc=0 || rc=$?
 if [[ "$rc" -ne 0 && ! -s "$base_log" && "$(grep -c '^::error::The queued pull request could not be resolved; refusing to pass the ' <<<"$out")" -eq 3 ]]; then
   ok "the per-PR gates refuse an unresolved queued pull request"

@@ -40,8 +40,9 @@ App identifier. Each reusable workflow from `melodic-software/ci-workflows` is
 called at `@main` and has an approved contract in
 [`components/runner-policy/policy.json`](https://github.com/melodic-software/standards/blob/main/components/runner-policy/policy.json)
 of `melodic-software/standards`, which `PR Run Checks` (`check-workflow-policies`)
-reads at the run's standards commit. No call passes a machine: each shared job
-names its own role.
+reads at the run's standards commit. No call passes a machine: a caller may pass
+a runner role (for example `PR Run Checks` passes `BUILD`), or leave each shared
+job to its own role.
 
 ## Routing and failure behavior
 
@@ -59,7 +60,12 @@ On a draft pull request every lane but
 draft run lints and tests nothing, and its `ci-status` fails: the `Aggregate lane results`
 step sets `draft: refuse`, and the `Note a draft` step says how to clear it. Marking the
 pull request ready starts a new run with the full checks on the same SHA. A merge through
-the queue also waits for the merge-group run, which runs every lane. `test-windows` is deliberately outside that
+the queue also waits for the merge-group run: when `vars.QUEUE_REUSE_ENABLED` is `'true'` and
+`check-earlier-pass` finds a passing pull-request run for the identical commit tree and base commit,
+`select-tests`, `pr-run-checks`, and the downstream workload lanes are skipped while `ci-status`
+reuses that earlier pass (which already passed `pr-run-checks` and every required lane) and still
+enforces the hold, kill-switch, and pull-request review verdict checks; otherwise the merge-group
+run executes `pr-run-checks` and every affected lane. `test-windows` is deliberately outside that
 aggregate, as an informational platform lane. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
@@ -93,7 +99,8 @@ Workflow, job and step names follow the org naming lint
 which `lint-repo` runs. The gate job `ci-status` shows as
 `CI Status`, the check the ci-gate ruleset requires. `lint-repo` lints the repository as a whole (text
 hygiene, the CI configuration, the docs conventions); `lint-shell` runs
-ShellCheck and the gates that read shell source; `check-plugins` holds the
+ShellCheck (4-way sharded as `1/4..4/4` on whole-tree or large diffs, single `1/1` shard on small
+PR diffs) and the gates that read shell source; `check-plugins` holds the
 plugin manifests, changelogs, hook declarations, the counter ceilings and the
 shared-library bump checks; `check-catalog` holds the plugin checks that read
 the root npm install (`claude plugin validate` and the rendered-view HTML
@@ -121,17 +128,23 @@ diff-scoped step diffs against it:
   selection (`scripts/affected-tests.sh`), and ShellCheck lints the changed
   shell files plus every shell file that names a changed library, directly or
   through another (`scripts/select-shell-lint-files.sh`).
-- **Merge group:** the queue's base commit
-  (`github.event.merge_group.base_sha`), so the lanes run what the group's own
-  diff selects, as on its pull request. A release group is scoped the same way;
-  the `--check-release` gate step still runs on every merge-group commit. The queue merges a commit only after
-  this run passed on it, so main's commits carry its checks. The
-  detect-changes groups read only a pull request's files and report true here;
-  the check-25 scan diffs its own inputs instead.
+- **Merge group:** `check-earlier-pass` first checks whether `vars.QUEUE_REUSE_ENABLED` is `'true'`
+  and an earlier passing pull-request run already tested the identical commit tree on the same base
+  commit. When it reuses that pass, `select-tests`, `pr-run-checks`, and the downstream workload
+  lanes skip while `ci-status` still runs (enforcing the hold, kill-switch, and review-verdict
+  checks and accepting the skipped workload lanes via `earlier-pass-job` because the reused run
+  already passed `pr-run-checks` and every required lane); `check-plugins` also enforces
+  `CHANGELOG_PARITY_COLLISIONS` as blocking on `pull_request` whenever `QUEUE_REUSE_ENABLED` is
+  `'true'`, and `--check-release` runs on the `release/plugins` pull request. When reuse does not
+  apply (disabled, or `main` moved), `pr-run-checks`, `select-tests`, and every affected lane run
+  fresh against `github.event.merge_group.base_sha`, including `--check-release` on a release merge
+  group. The queue merges a commit only after this run passes on it, so main's commits carry its
+  checks. The detect-changes groups read only a pull request's files and report true here; the
+  check-25 scan diffs its own inputs instead.
 - **Push to `main`:** no run, in `pr-require-checks.yml` or
   `pr-test-platforms.yml`. Commits normally reach `main` through the merge queue,
   whose merge-group run already tested that SHA.
-- **Schedule (09:17 UTC) and dispatch:** the whole tree. That means
+- **Weekly schedule (Monday 09:17 UTC) and dispatch:** the whole tree. That means
   the full contract corpus, the whole-repository ShellCheck, and the check-25
   scan over every skill. This run catches what a diff cannot show: a suite that
   asserts against the live tree, or a dependency the selector does not see.

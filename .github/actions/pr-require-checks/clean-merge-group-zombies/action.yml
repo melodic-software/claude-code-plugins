@@ -1,0 +1,15 @@
+name: Clean Merge Group Zombies
+description: Cancel superseded merge-group runs and report API budget usage.
+runs:
+  using: composite
+  steps:
+  - name: Cancel superseded merge-group runs
+    uses: melodic-software/ci-workflows/.github/actions/clean-merge-group-zombies@main
+    with:
+      target-workflow: pr-require-checks.yml
+  - name: Log the API budget at the end
+    if: always()
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+    with:
+      mode: report
+      tokens: github-token

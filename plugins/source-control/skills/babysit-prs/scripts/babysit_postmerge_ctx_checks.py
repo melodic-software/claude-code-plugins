@@ -18,7 +18,11 @@ from babysit_postmerge_constants import (
     SUITE_STEPS,
     UNATTRIBUTABLE_GATES,
 )
-from babysit_postmerge_models import PostMergeReadError, Run
+from babysit_postmerge_models import (
+    PostMergeReadError,
+    Run,
+    collapse_sharded_job_name,
+)
 from babysit_util import json_object
 
 
@@ -132,7 +136,7 @@ class _ContextChecksMixin:
             unknown: set[str] = set()
             gates_read = True
             for job in jobs:
-                name = str(job.get("name") or "")
+                name = collapse_sharded_job_name(str(job.get("name") or ""))
                 if name in policy.GATE_NAMES and len(jobs) > 1:
                     continue
                 by_name[name] = job

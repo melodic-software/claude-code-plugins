@@ -42,6 +42,44 @@ test("a run tested before the rename names its checks as one tested after it doe
   assert.deepEqual(failingChecks([job(1, "other-job", "failure")]), ["other-job"]);
 });
 
+test("sharded Lint Shell partitions collapse to Lint Shell so moving a failure across shards stays baseline-stable", () => {
+  const shellcheck = {
+    10: [{ annotation_level: "failure", title: "shellcheck failed" }],
+    11: [{ annotation_level: "failure", title: "shellcheck failed" }],
+    12: [{ annotation_level: "failure", title: "shellcheck failed" }],
+  };
+  const shard2 = failingChecks(
+    [job(10, "Lint Shell (2/4)", "failure", ["Aggregate hygiene results"])],
+    shellcheck,
+  );
+  const shard3 = failingChecks(
+    [job(11, "Lint Shell (3/4)", "failure", ["Aggregate hygiene results"])],
+    shellcheck,
+  );
+  const unsharded = failingChecks(
+    [job(12, "Lint Shell", "failure", ["Aggregate hygiene results"])],
+    shellcheck,
+  );
+  const preRename = failingChecks(
+    [job(10, "lint-shell (2/4)", "failure", ["Aggregate hygiene results"])],
+    shellcheck,
+  );
+  assert.deepEqual(shard2, ["Lint Shell: shellcheck failed"]);
+  assert.deepEqual(shard3, shard2);
+  assert.deepEqual(unsharded, shard2);
+  assert.deepEqual(preRename, shard2);
+  assert.deepEqual(
+    failingChecks(
+      [
+        job(10, "Lint Shell (2/4)", "failure", ["Aggregate hygiene results"]),
+        job(11, "Lint Shell (3/4)", "failure", ["Aggregate hygiene results"]),
+      ],
+      shellcheck,
+    ),
+    ["Lint Shell: shellcheck failed"],
+  );
+});
+
 const RETIRED_RENAMED_JOBS = new Set(["lint-repo-tree"]);
 
 test("each renamed job maps to its pr-require-checks.yml display name", () => {

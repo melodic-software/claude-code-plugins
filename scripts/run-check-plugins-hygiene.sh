@@ -67,7 +67,9 @@ run_against_pr_base() {
 
 gate_changelog_parity_bump() {
   local -a check=(scripts/check-changelog-parity.sh --check-bump)
-  [[ "${GITHUB_EVENT_NAME:-}" == merge_group ]] || check=(env CHANGELOG_PARITY_COLLISIONS=advisory "${check[@]}")
+  if [[ "${GITHUB_EVENT_NAME:-}" != merge_group && "${QUEUE_REUSE_ENABLED:-}" != true ]]; then
+    check=(env CHANGELOG_PARITY_COLLISIONS=advisory "${check[@]}")
+  fi
   run_against_pr_base "the bump gate without knowing whether it is the release" "${check[@]}"
 }
 

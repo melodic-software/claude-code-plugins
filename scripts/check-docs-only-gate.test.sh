@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-run-checks.yml .github/actions/pr-require-checks/*/action.yml
+# test-scope: .github/workflows/pr-require-checks.yml .github/workflows/_pr-run-checks.yml .github/actions/pr-require-checks/*/action.yml scripts/lane-coverage-step-opt-outs.txt
 set -uo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -70,6 +70,7 @@ jobs:
       run_hook_budget_windows: ${{ steps.detect.outputs.docs_only != 'true' && github.event.pull_request.draft != true && steps.hook_budget_scope.outputs.applies != 'false' }}
       lane_base: ${{ steps.base.outputs.ref }}
       standards_sha: ${{ steps.standards.outputs.sha }}
+      shell_partitions: ${{ steps.shell_shards.outputs.partitions }}
       bash_partitions: ${{ steps.plan.outputs.bash_partitions }}
       bash_plan: ${{ steps.plan.outputs.bash_plan }}
       bash_needs: ${{ steps.plan.outputs.bash_needs }}

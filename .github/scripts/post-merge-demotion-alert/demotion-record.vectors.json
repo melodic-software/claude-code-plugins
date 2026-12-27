@@ -97,6 +97,24 @@
       "annotations": { "7": [{ "annotation_level": "failure", "title": "shellcheck failed" }] },
       "expect": ["Lint Repo", "Lint Repo: shellcheck failed"],
       "expect_baseline": ["Lint Repo: shellcheck failed"]
+    },
+    {
+      "name": "sharded Lint Shell partitions collapse to Lint Shell across shard moves",
+      "jobs": [
+        { "id": 10, "name": "Lint Shell (2/4)", "conclusion": "failure", "steps": [{ "name": "Aggregate hygiene results", "conclusion": "failure" }] },
+        { "id": 11, "name": "Lint Shell (3/4)", "conclusion": "failure", "steps": [{ "name": "Aggregate hygiene results", "conclusion": "failure" }] }
+      ],
+      "annotations": {
+        "10": [{ "annotation_level": "failure", "title": "shellcheck failed" }],
+        "11": [{ "annotation_level": "failure", "title": "shellcheck failed" }]
+      },
+      "expect": ["Lint Shell: shellcheck failed"]
+    },
+    {
+      "name": "a sharded Lint Shell non-aggregator failure collapses to Lint Shell",
+      "jobs": [{ "id": 12, "name": "Lint Shell (2/4)", "conclusion": "failure", "steps": [{ "name": "Run shell hygiene gates", "conclusion": "failure" }] }],
+      "annotations": {},
+      "expect": ["Lint Shell"]
     }
   ]
 }

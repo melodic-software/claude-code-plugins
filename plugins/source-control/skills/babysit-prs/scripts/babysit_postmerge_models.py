@@ -56,10 +56,27 @@ def is_gate_suite(suite: str) -> bool:
     return suite.startswith(GATE_SUITE_PREFIXES)
 
 
+_SHARD_COLLAPSED_KEYS = frozenset({"lint-shell"})
+
+
+def collapse_sharded_job_name(name: str) -> str:
+    head, paren, tail = name.partition(" (")
+    if (
+        paren
+        and tail.endswith(")")
+        and head.lower().replace(" ", "-") in _SHARD_COLLAPSED_KEYS
+    ):
+        return head
+    return name
+
+
 def check_key(check: str) -> str:
     job, colon, gate = check.partition(": ")
     name, paren, leg = job.partition(" (")
-    return f"{name.lower().replace(' ', '-')}{paren}{leg}{colon}{gate}"
+    norm = name.lower().replace(" ", "-")
+    if norm in _SHARD_COLLAPSED_KEYS and paren and leg.endswith(")"):
+        return f"{norm}{colon}{gate}"
+    return f"{norm}{paren}{leg}{colon}{gate}"
 
 
 def _split_repo(repo: str) -> tuple[str, str]:
@@ -332,6 +349,7 @@ __all__ = [
     "_stamp",
     "_time",
     "check_key",
+    "collapse_sharded_job_name",
     "demotion_marker",
     "is_gate_suite",
     "quarantine_marker",

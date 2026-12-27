@@ -8,7 +8,7 @@ until a production repository exists. The rules each lane follows live
 in [the PR pipeline contract](pr-pipeline.md) and `config/pr-pipeline.yaml`;
 this map only places the tasks.
 
-This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-24, every
+This map is a point-in-time snapshot, written by hand. **As of**: 2026-12-27, every
 `.github/workflows/*.yml` file has a row, named in its Task cell or its Shape cell, and every
 plugin in `.claude-plugin/marketplace.json` is listed once under [Plugins](#plugins). Required CI
 runs `scripts/check-lifecycle-map.sh --check` to enforce that file and plugin parity, except that a
@@ -81,8 +81,8 @@ pass by hand, read-only, when the backlog has grown.
 
 | Task | Shape | Component | Model | Trigger | Inputs | Outputs | Work per run | Skill use |
 |---|---|---|---|---|---|---|---|---|
-| Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group`; schedule; `workflow_dispatch` | PR diff, labels, title and linkage; `automation.json`; repository files | check runs via `run-checks.yml` in `melodic-software/ci-workflows` plus repo checks (via `.github/actions/pr-require-checks/*`) and required `CI Status`; `ci-lanes` status | 2500+ runs, median 7.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
-| PR shared checks (`_pr-run-checks.yml`) | step in `pr-require-checks.yml` | runner | no | called by `pr-require-checks.yml` | `automation.json` and PR diff | shared static analysis and policy ratchet check results via `ci-workflows/run-checks.yml` | no runs of its own: it runs inside `pr-require-checks.yml` | none: no model |
+| Required CI (`pr-require-checks.yml`) | own run | runner | no | `pull_request` events; `merge_group` (with `detect-earlier-pass` reuse); weekly schedule; `workflow_dispatch` | PR diff, labels, title and linkage; `automation.json`; repository files | check runs via `run-checks.yml` in `melodic-software/ci-workflows` plus repo checks (via `.github/actions/pr-require-checks/*`, 4-way sharded whole-tree `lint-shell`, parallel `check-skills`) and required `CI Status`; `ci-lanes` status | 2500+ runs, median 7.8 min per run; no lane-outcome record (Actions runs API) | none: no model |
+| PR shared checks (`_pr-run-checks.yml`) | step in `pr-require-checks.yml` | runner | no | called by `pr-require-checks.yml` | `automation.json` and PR diff | shared static analysis and policy ratchet check results via `ci-workflows/run-checks.yml` (`runner-role: BUILD`) | no runs of its own: it runs inside `pr-require-checks.yml` | none: no model |
 | PR contract check (`pr-check-contract.yml`) | own run | runner | no | `pull_request` (`opened`, `synchronize`, `reopened`, `ready_for_review`, `edited`, `labeled`, `unlabeled`); `merge_group` | PR title, body, labels, and PR template | peer `PR Check Contract` check (enforces title, body sections, hold label, and issue linkage); issue-linkage comment on failure | no runs yet | none: no model |
 | Dependency vulnerability scan (`pr-scan-dependencies.yml`) | own run | runner | no | `schedule` (weekly); `workflow_dispatch` (PR-time OSV-Scanner runs in `pr-require-checks.yml` via `run-checks.yml`) | repository dependency manifests and lockfiles | enforcing OSV-Scanner check run (`fail-on-vuln: true`) | no runs yet | none: no model |
 | Windows and macOS tests (`pr-test-platforms.yml`) | own run | runner | no | `pull_request` events; schedule; `workflow_dispatch` | PR diff; Windows test plan | informational job checks | 2500+ runs, median 1.5 min per run; no lane-outcome record (Actions runs API) | none: no model |
