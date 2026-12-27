@@ -42,7 +42,12 @@ TRACKER="${CLAUDE_PLUGIN_ROOT}/tools/work-item-tracker/work-item-tracker.sh"
 "$TRACKER" <verb>
 ```
 
-`<project root>` is the literal path [Project root](#project-root) resolves. The executable
+`<project root>` is the literal path [Project root](#project-root) resolves. When a repository
+declares a standards repository (`conventions.standardsRepository` in `automation.json`, else
+`standards_repository` in `<home>/source-control.yaml`; `none` or `false` opts out), the seam
+inherits the organization tracker baseline from `docs/conventions/work-items.org.yaml` in that
+standards repository, with local `<home>/work-items.yaml` deep-merging and overriding keys
+selectively (and personal `<home>/work-items.local.yaml` overriding on top). The executable
 snippets in each action resolve `"$TRACKER"` that way, then invoke it. Three entry
 invariants are checked before an invocation's first verb. The first two, `jq` and the seam script,
 have **no recovery path**, so each stops with its remediation rather than failing mid-action. The

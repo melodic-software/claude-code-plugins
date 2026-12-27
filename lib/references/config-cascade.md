@@ -49,7 +49,9 @@ merges with it: a list key concatenates org entries first, each entry once, unle
 that the team list replaces it; a scalar key is per-key override, or a policy floor in a declared
 direction the team file may only tighten. The personal
 layer and `userConfig` keep the rules the row states for them. A surface that does not declare the
-org layer never reads the file. Its reader is `code-tidying` (`comment-policy`). The readers of the
+org layer never reads the file. Its readers include `code-tidying` (`comment-policy`),
+`source-control` / `guardrails` (`docs/conventions/source-control.org.yaml` in `standards_repository`),
+and `work-items` (`docs/conventions/work-items.org.yaml` in `standards_repository`). The readers of the
 ecosystem records take their org layer from the standards repository only, never from a copy
 ([ecosystem-commands contract](ecosystem-commands.md#org-layer)).
 
@@ -869,7 +871,7 @@ cover the other keys.
 | `architecture` (`adr`) | prose only | `/architecture:adr` resolves `<home>` with the plugin's `lib/resolve-convention-home.sh` and skips both file layers when it exits 5 (the root is `$HOME`, an ancestor of it, or not a git work tree); no reader script |
 | `architecture` (`improve`) | prose only | `/architecture:improve` resolves `<home>` in its skill text and passes `improve-settings.mjs` `--no-config` when no home resolves, so both file layers are skipped; the script does not classify the root itself |
 | `improvement` | prose only | `/improvement:find` and `/improvement:setup` read the layers in skill text, anchored at `git rev-parse --show-toplevel`, and skip the team and personal override layers when that root is `$HOME`, an ancestor of it, or not a git working tree; no reader script |
-| `plugin-quality`, `architecture`, `authoring-formats` | not yet | each plugin's `lib/resolve-convention-home.sh`: `--root`, else the git toplevel of `CLAUDE_PROJECT_DIR` (of the current directory when that is unset), else that directory itself; team-only via pointer line, no user-global layer to collide with |
+| `plugin-quality`, `architecture`, `authoring-formats` | not yet | each plugin's `lib/resolve-convention-home.sh`: `--root`, else the git toplevel of `AGENT_WORKSPACE_DIR`, else `CLAUDE_PROJECT_DIR` (of the current directory when both are unset), else that directory itself; team-only via pointer line, no user-global layer to collide with |
 | `ai-briefing`, `code-tidying` | prose only | team-only surfaces read by model-run skills |
 | `code-tidying` (`comment_lint*`, `doc_*`, `comment_posture`, `comment_keep_list`, `class_c_max_lines`) | implements (inline) | `scripts/comment-settings.sh`: the git toplevel of the directory it is given, else of the current directory; `lib/resolve-convention-home.sh` classifies the root, and the org, team and personal override files are skipped when it is `$HOME`, an ancestor of it, or not a git working tree |
 | `code-tidying` (`tidy_max_open`) | implements (inline) | `skills/tidy/scripts/tidy-setting.sh`: the git toplevel of `CLAUDE_PROJECT_DIR`, else of the current directory; `lib/resolve-convention-home.sh` classifies the root, and the team layer is skipped when it is `$HOME`, an ancestor of it, or not a git working tree |

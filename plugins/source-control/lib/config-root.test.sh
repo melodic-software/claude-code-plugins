@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: lib/automation-conventions.sh lib/automation-conventions-query.jq lib/automation-conventions-query.mjs lib/standards-checkout.sh
 
 set -uo pipefail
 
@@ -195,6 +196,45 @@ assert_eq "CLI value prints the YAML scalar" none "$(bash "$KEYLIB" value "$KROO
 out="$(bash "$KEYLIB" bogus 2>&1)"
 assert_exit "CLI: an unknown subcommand exits 2" 2 "$?"
 assert_contains "CLI: an unknown subcommand prints usage" "$out" "usage: bash convention-key.sh"
+
+ORG_REPO="$TEST_TMPDIR/org-key-repo"
+mkdir -p "$ORG_REPO/docs/conventions"
+git init -q "$ORG_REPO"
+STD_REMOTE="$ORG_REPO/.git/info/lefthook-remotes/standards-main"
+mkdir -p "$STD_REMOTE/docs/conventions"
+git -C "$STD_REMOTE" init -q
+git -C "$STD_REMOTE" remote add origin https://github.com/acme/standards.git
+printf '%s\n' \
+  'babysit_loop_stop_mode: standing' \
+  'babysit_loop_tier: worker' \
+  'babysit_loop_merge: c3-autonomous' \
+  'pr_body_required_sections:' \
+  '  - Summary' \
+  '  - Fix' >"$STD_REMOTE/docs/conventions/source-control.org.yaml"
+git -C "$STD_REMOTE" add docs/conventions/source-control.org.yaml
+git -C "$STD_REMOTE" -c user.name=t -c user.email=t@t commit -q -m init
+
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$ORG_REPO/automation.json"
+assert_eq "org layer supplies key when no local source-control.yaml exists" org \
+  "$(convention_key_layer "$ORG_REPO" babysit_loop_tier)"
+assert_eq "org layer scalar value is inherited via automation.json" worker \
+  "$(convention_key_yaml_value "$ORG_REPO" babysit_loop_tier)"
+assert_eq "org layer list value is inherited via automation.json" $'Summary\nFix' \
+  "$(convention_key_yaml_list "$ORG_REPO" pr_body_required_sections)"
+
+printf '%s\n' 'babysit_loop_merge: c2-mechanical' 'pr_body_required_sections: none' >"$ORG_REPO/docs/conventions/source-control.yaml"
+assert_eq "local yaml wins over org layer for overridden scalar" yaml \
+  "$(convention_key_layer "$ORG_REPO" babysit_loop_merge)"
+assert_eq "local scalar overrides org scalar selectively" c2-mechanical \
+  "$(convention_key_yaml_value "$ORG_REPO" babysit_loop_merge)"
+assert_eq "unset local key still inherits from org layer" worker \
+  "$(convention_key_yaml_value "$ORG_REPO" babysit_loop_tier)"
+assert_eq "local scalar none suppresses org list inheritance" "" \
+  "$(convention_key_yaml_list "$ORG_REPO" pr_body_required_sections)"
+
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"none"}}\n' >"$ORG_REPO/automation.json"
+assert_eq "automation.json standardsRepository: none suppresses org inheritance" none \
+  "$(convention_key_layer "$ORG_REPO" babysit_loop_tier)"
 
 printf '\nResults: %d passed, %d failed, %d skipped\n' "$((CASE_NUM - FAILED))" "$FAILED" "$SKIP_CASES"
 [[ $FAILED -eq 0 ]] || exit 1

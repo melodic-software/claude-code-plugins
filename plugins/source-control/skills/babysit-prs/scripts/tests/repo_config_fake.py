@@ -48,8 +48,13 @@ class RepoConfigFake:
             if value == NOT_FOUND and repo in self.yaml:
                 return http_error(NOT_FOUND)
             return subprocess.CompletedProcess([], 0, "[]", "")
+        allowed_paths = (
+            *rc.YAML_CONFIG_PATHS,
+            rc.AUTOMATION_CONFIG_PATH,
+            rc.ORG_CONFIG_PATH,
+        )
         matched = next(
-            (p for p in rc.YAML_CONFIG_PATHS if args[1].endswith(f"/contents/{p}")),
+            (p for p in allowed_paths if args[1].endswith(f"/contents/{p}")),
             None,
         )
         if matched is None:
@@ -59,6 +64,8 @@ class RepoConfigFake:
             if isinstance(entry, int):
                 return http_error(entry)
             return file_response(entry)
+        if matched not in rc.YAML_CONFIG_PATHS:
+            return http_error(NOT_FOUND)
         if isinstance(value, int):
             return http_error(value)
         return file_response(value)

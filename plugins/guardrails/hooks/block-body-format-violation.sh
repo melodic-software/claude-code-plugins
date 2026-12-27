@@ -240,7 +240,7 @@ if ! { [[ -f "$_BFV_ROOT/config/source-control.yaml" ]] && _bfv_git ls-files --e
 fi
 [[ -f "$_BFV_ROOT/$_BFV_LOCAL_REL" ]] || [[ ! -f "$_BFV_ROOT/docs/conventions/source-control.local.yaml" ]] || _BFV_LOCAL_REL="docs/conventions/source-control.local.yaml"
 
-[[ -f "$_BFV_ROOT/$_BFV_TEAM_REL" || -f "$_BFV_ROOT/$_BFV_LOCAL_REL" ]] || exit 0
+[[ -f "$_BFV_ROOT/$_BFV_TEAM_REL" || -f "$_BFV_ROOT/$_BFV_LOCAL_REL" || -f "$_BFV_ROOT/automation.json" ]] || exit 0
 
 _bfv_origin=$(_bfv_git remote get-url origin 2>/dev/null) || _bfv_origin=""
 _bfv_slug_to _BFV_SELF "$_bfv_origin" || _BFV_SELF=""
@@ -271,16 +271,58 @@ _bfv_records_to() {
 
 _bfv_records_to _BFV_TEAM "$_BFV_TEAM_REL" team || true
 _bfv_records_to _BFV_LOCAL "$_BFV_LOCAL_REL" local || true
-[[ -n "$_BFV_TEAM$_BFV_LOCAL" ]] || exit 0
+
+_BFV_ORG=""
+_BFV_ORG_REL=""
+_bfv_load_org() {
+  local std_repo="" ac_rc=1 rec org_file
+  if [[ -f "$_BFV_ROOT/automation.json" && -f "$_HOOK_SELF/automation-conventions.sh" ]] &&
+    _bfv_git ls-files --error-unmatch -- automation.json >/dev/null 2>&1; then
+    AUTOMATION_CONVENTIONS_DIR="$_HOOK_SELF"
+    # shellcheck source=automation-conventions.sh
+    source "$_HOOK_SELF/automation-conventions.sh"
+    std_repo="$(automation_conventions_get_line "$_BFV_ROOT/automation.json" conventions.standardsRepository)" && ac_rc=0 || ac_rc=$?
+    if ((ac_rc == 0)); then
+      [[ "${std_repo,,}" != none && "${std_repo,,}" != false ]] || return 0
+    else
+      std_repo=""
+    fi
+  fi
+  if [[ -z "$std_repo" && "$_BFV_TEAM" == *$'\n'standards_repository$'\t'* ]]; then
+    rec="${_BFV_TEAM#*$'\n'standards_repository$'\t'}"
+    std_repo="${rec%%$'\n'*}"
+    [[ "${std_repo,,}" != none && "${std_repo,,}" != false ]] || return 0
+  fi
+  [[ "$std_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || return 0
+  [[ -f "$_HOOK_SELF/standards-checkout.sh" ]] || return 0
+  # shellcheck source=standards-checkout.sh
+  source "$_HOOK_SELF/standards-checkout.sh"
+  find_standards_checkout "$_BFV_ROOT" "$std_repo" "docs/conventions/source-control.org.yaml" || return 0
+  org_file="$STANDARDS_CHECKOUT/docs/conventions/source-control.org.yaml"
+  [[ -f "$org_file" ]] || return 0
+  if ! _BFV_ORG=$(LC_ALL=C awk -v STRICT=1 -f "$_HOOK_SELF/yaml-subset.awk" <"$org_file" 2>/dev/null); then
+    _bfv_note "$std_repo:docs/conventions/source-control.org.yaml does not parse; it is not read."
+    _BFV_ORG=""
+    return 0
+  fi
+  _BFV_ORG=$'\n'"$_BFV_ORG"$'\n'
+  _BFV_ORG_REL="$std_repo:docs/conventions/source-control.org.yaml"
+}
+_bfv_load_org
+[[ -n "$_BFV_ORG$_BFV_TEAM$_BFV_LOCAL" ]] || exit 0
 
 _bfv_key() {
   local rec layer rel
   _BFV_VAL=()
   _BFV_LAYER=""
-  for layer in LOCAL TEAM; do
+  for layer in LOCAL TEAM ORG; do
     local -n __bfv_r="_BFV_$layer"
-    rel="$_BFV_TEAM_REL"
-    [[ "$layer" == LOCAL ]] && rel="$_BFV_LOCAL_REL"
+    case "$layer" in
+      LOCAL) rel="$_BFV_LOCAL_REL" ;;
+      TEAM) rel="$_BFV_TEAM_REL" ;;
+      ORG) rel="$_BFV_ORG_REL" ;;
+      *) rel="" ;;
+    esac
     if [[ "$__bfv_r" == *$'\n'"$1"$'\t'* ]]; then
       rec="${__bfv_r#*$'\n'"$1"$'\t'}"
       _BFV_VAL=("${rec%%$'\n'*}")
@@ -407,10 +449,14 @@ _bfv_issue_kinds() {
   local key=issue_body_required_sections layer rel line rest kind idx bad=0
   _BFV_KINDS=()
   declare -gA _BFV_KIND_HEADS=()
-  for layer in LOCAL TEAM; do
+  for layer in LOCAL TEAM ORG; do
     local -n __bfv_k="_BFV_$layer"
-    rel="$_BFV_TEAM_REL"
-    [[ "$layer" == LOCAL ]] && rel="$_BFV_LOCAL_REL"
+    case "$layer" in
+      LOCAL) rel="$_BFV_LOCAL_REL" ;;
+      TEAM) rel="$_BFV_TEAM_REL" ;;
+      ORG) rel="$_BFV_ORG_REL" ;;
+      *) rel="" ;;
+    esac
     if [[ "$__bfv_k" == *$'\n'"$key"$'\t'* ]]; then
       rest="${__bfv_k#*$'\n'"$key"$'\t'}"
       rest="${rest%%$'\n'*}"

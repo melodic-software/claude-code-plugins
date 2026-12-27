@@ -8,7 +8,10 @@ source "$_WIT_BINDING_LIB_DIR/labels.sh"
 
 WIT_YAML_PARSER="${_WIT_BINDING_LIB_DIR%/*/*/*}/skills/triage/scripts/yaml-subset.awk"
 WIT_HOME_RESOLVER="${_WIT_BINDING_LIB_DIR%/*/*/*}/lib/resolve-convention-home.sh"
+WIT_STANDARDS_CHECKOUT="${_WIT_BINDING_LIB_DIR%/*/*/*}/lib/standards-checkout.sh"
+WIT_AUTOMATION_CONVENTIONS="${_WIT_BINDING_LIB_DIR%/*/*/*}/lib/automation-conventions.sh"
 readonly WIT_DEFAULT_CONVENTION_HOME="docs/conventions"
+readonly WIT_ORG_BINDING_REL="docs/conventions/work-items.org.yaml"
 readonly WIT_LEGACY_BINDING=".work-item-tracker.json"
 readonly WIT_YAML_EMPTY_SEQ=$'\002[]'
 readonly WIT_YAML_NULL=$'\002null'
@@ -117,19 +120,70 @@ wit_yaml_binding_json() {
   printf '%s\n' "$json"
 }
 
+wit_standards_repository() {
+  local root="$1" home="${2:-}" repo="" rc=1 sc candidate records
+  if [[ -f "$root/automation.json" && -f "$WIT_AUTOMATION_CONVENTIONS" ]]; then
+    repo="$(
+      export AUTOMATION_CONVENTIONS_DIR="${WIT_AUTOMATION_CONVENTIONS%/*}"
+      # shellcheck source=/dev/null
+      source "$WIT_AUTOMATION_CONVENTIONS"
+      automation_conventions_get_line "$root/automation.json" conventions.standardsRepository
+    )" && rc=0 || rc=$?
+    if ((rc == 0)); then
+      [[ "${repo,,}" != none && "${repo,,}" != false ]] || return 1
+      printf '%s\n' "$repo"
+      return 0
+    fi
+  fi
+  for candidate in ${home:+"$home/source-control.yaml"} config/source-control.yaml docs/conventions/source-control.yaml; do
+    sc="$root/$candidate"
+    [[ -f "$sc" ]] || continue
+    records="$(wit_yaml_records "$sc" 2>/dev/null)" || continue
+    repo="$(awk -F '\t' '$1 == "standards_repository" && !seen++ { print substr($0, length($1) + 2) }' <<<"$records")"
+    if [[ -n "$repo" ]]; then
+      [[ "${repo,,}" != none && "${repo,,}" != false ]] || return 1
+      printf '%s\n' "$repo"
+      return 0
+    fi
+  done
+  return 1
+}
+
+wit_find_org_binding() {
+  local root="$1" home="${2:-}" org_repo org_file
+  [[ -f "$WIT_STANDARDS_CHECKOUT" ]] || return 1
+  org_repo="$(wit_standards_repository "$root" "$home")" || return 1
+  [[ "$org_repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]] || return 1
+  org_file="$(
+    # shellcheck source=/dev/null
+    source "$WIT_STANDARDS_CHECKOUT"
+    if find_standards_checkout "$root" "$org_repo" "$WIT_ORG_BINDING_REL"; then
+      # shellcheck disable=SC2154 # false-positive: STANDARDS_CHECKOUT is set by find_standards_checkout in sourced standards-checkout.sh
+      printf '%s/%s\n' "$STANDARDS_CHECKOUT" "$WIT_ORG_BINDING_REL"
+    fi
+  )"
+  [[ -n "$org_file" && -f "$org_file" ]] || return 1
+  wit_yaml_has_binding "$org_file" || return 1
+  printf '%s\n' "$org_file"
+}
+
 wit_find_binding() {
   if [[ -n "${WORK_ITEM_TRACKER_BINDING:-}" ]]; then
     [[ -f "$WORK_ITEM_TRACKER_BINDING" ]] || return 1
     printf '%s\n' "$WORK_ITEM_TRACKER_BINDING"
     return 0
   fi
-  local root home yaml
+  local root home yaml org_yaml
   root="$(wit_project_root)" || return 1
   [[ -n "$root" ]] || return 1
   if home="$(wit_convention_home "$root")"; then
     yaml="$root/$home/work-items.yaml"
     if [[ -f "$yaml" ]] && wit_yaml_has_binding "$yaml"; then
       printf '%s\n' "$yaml"
+      return 0
+    fi
+    if org_yaml="$(wit_find_org_binding "$root" "$home")"; then
+      printf '%s\n' "$org_yaml"
       return 0
     fi
   fi
@@ -175,7 +229,14 @@ wit_no_binding_reason() {
 readonly WIT_OVERRIDE_ALLOWED_PATHS='[["config","lease_ttl_hours"],["config","lease_ttl_minutes"],["config","jira","auth_email"],["config","jira","auth_env"],["config","linear","auth_env"],["config","gitea","auth_env"],["docs"]]'
 
 wit_override_path() {
-  local dir name=".work-item-tracker.local.json"
+  local dir name=".work-item-tracker.local.json" root home
+  if [[ "$1" == *.org.yaml ]]; then
+    root="$(wit_project_root 2>/dev/null)" || return 1
+    [[ -n "$root" ]] || return 1
+    home="$(wit_convention_home "$root" 2>/dev/null)" || return 1
+    printf '%s/%s/work-items.local.yaml\n' "$root" "$home"
+    return 0
+  fi
   [[ "$1" == *.yaml ]] && name="work-items.local.yaml"
   dir="$(cd "$(dirname "$1")" && pwd)" || return 1
   printf '%s\n' "$dir/$name"
@@ -197,8 +258,16 @@ wit_binding_layer_json() {
 }
 
 wit_effective_binding_json() {
-  local path="$1" team override override_json bad
+  local path="$1" team override override_json bad root home org_path org_json
   team="$(wit_binding_layer_json "$path")" || return 1
+  if [[ -z "${WORK_ITEM_TRACKER_BINDING:-}" && "$path" == *.yaml && "$path" != *.org.yaml ]]; then
+    if root="$(wit_project_root 2>/dev/null)" && [[ -n "$root" && "$path" == "$root"/* ]] &&
+      home="$(wit_convention_home "$root" 2>/dev/null)" &&
+      org_path="$(wit_find_org_binding "$root" "$home" 2>/dev/null)"; then
+      org_json="$(wit_binding_layer_json "$org_path")" || return 1
+      team="$(jq -c -s '.[0] * .[1]' <<<"$org_json"$'\n'"$team")" || return 1
+    fi
+  fi
   if ! override="$(wit_find_override "$path")"; then
     printf '%s\n' "$team"
     return 0
@@ -295,7 +364,9 @@ wit_invalid() {
 wit_storage_root() {
   local root
   root="$(wit_project_root 2>/dev/null)"
-  if [[ "$1" == *.yaml && -n "$root" && "$1" == "$root"/* ]]; then
+  if [[ "$1" == *.org.yaml && -n "$root" ]]; then
+    printf '%s\n' "$root"
+  elif [[ "$1" == *.yaml && -n "$root" && "$1" == "$root"/* ]]; then
     printf '%s\n' "$root"
   else
     (cd "$(dirname "$1")" && pwd)

@@ -487,7 +487,14 @@ class LoopKeyTests(YamlCase):
             },
         )
         self.assertTrue(loop.adopted)
-        self.assertEqual(gh.calls, [YAML_CALL])
+        self.assertEqual(
+            gh.calls,
+            [
+                YAML_CALL,
+                ["api", f"repos/o/r/contents/{rc.AUTOMATION_CONFIG_PATH}"],
+                ["api", "repos/o/r/contents"],
+            ],
+        )
 
     def test_a_repo_with_only_the_retired_file_resolves_to_the_defaults(
         self,
@@ -620,6 +627,78 @@ class LoopKeyTests(YamlCase):
         ).install(self)
         with self.assertRaises(rc.RepoConfigError):
             rc.resolve_loop_keys("o/r")
+
+    def test_org_baseline_inheritance_and_selective_local_override(self) -> None:
+        from repo_config_fake import RepoConfigFake
+
+        org_yaml = (
+            "babysit_loop_stop_mode: standing\n"
+            "babysit_loop_tier: worker\n"
+            "babysit_loop_merge: c3-autonomous\n"
+            "babysit_loop_grace_window_minutes: 30\n"
+        )
+        org_source = f"acme/standards:{rc.ORG_CONFIG_PATH}"
+
+        RepoConfigFake(
+            {
+                "o/r": {
+                    rc.AUTOMATION_CONFIG_PATH: json.dumps(
+                        {"conventions": {"standardsRepository": "acme/standards"}}
+                    ),
+                },
+                "acme/standards": {rc.ORG_CONFIG_PATH: org_yaml},
+            }
+        ).install(self)
+        inherited = rc.resolve_loop_keys("o/r")
+        self.assertTrue(inherited.adopted)
+        self.assertEqual(
+            dict(inherited.values),
+            {
+                "babysit_loop_stop_mode": "standing",
+                "babysit_loop_tier": "worker",
+                "babysit_loop_merge": "c3-autonomous",
+                "babysit_loop_grace_window_minutes": "30",
+            },
+        )
+        self.assertEqual(set(inherited.sources.values()), {org_source})
+
+        RepoConfigFake(
+            {
+                "o/r": {
+                    rc.YAML_CONFIG_PATHS[0]: (
+                        "standards_repository: acme/standards\n"
+                        "babysit_loop_merge: c2-mechanical\n"
+                    ),
+                },
+                "acme/standards": {rc.ORG_CONFIG_PATH: org_yaml},
+            }
+        ).install(self)
+        overridden = rc.resolve_loop_keys("o/r")
+        self.assertTrue(overridden.adopted)
+        self.assertEqual(overridden.values["babysit_loop_merge"], "c2-mechanical")
+        self.assertEqual(
+            overridden.sources["babysit_loop_merge"], rc.YAML_CONFIG_PATHS[0]
+        )
+        self.assertEqual(overridden.values["babysit_loop_tier"], "worker")
+        self.assertEqual(overridden.sources["babysit_loop_tier"], org_source)
+        self.assertEqual(overridden.values["babysit_loop_stop_mode"], "standing")
+        self.assertEqual(overridden.values["babysit_loop_grace_window_minutes"], "30")
+
+        RepoConfigFake(
+            {
+                "o/r": {
+                    rc.AUTOMATION_CONFIG_PATH: json.dumps(
+                        {"conventions": {"standardsRepository": "none"}}
+                    ),
+                    rc.YAML_CONFIG_PATHS[0]: "standards_repository: acme/standards\n",
+                },
+                "acme/standards": {rc.ORG_CONFIG_PATH: org_yaml},
+            }
+        ).install(self)
+        opted_out = rc.resolve_loop_keys("o/r")
+        self.assertFalse(opted_out.adopted)
+        self.assertEqual(opted_out.values["babysit_loop_merge"], "human-only")
+        self.assertEqual(set(opted_out.sources.values()), {rc.DEFAULT_LAYER})
 
 
 if __name__ == "__main__":

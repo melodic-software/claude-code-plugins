@@ -35,11 +35,22 @@ The retired team file `.claude/source-control.md` is not read; `/source-control:
 it when it is still tracked. A YAML the shared reader rejects stops the lookup for that key instead
 of falling back to a lower layer. The personal override is
 `docs/conventions/source-control.local.yaml`, the same keys in the same YAML shape. Every resolver
-reports the layer that supplied a value: `docs/conventions/source-control.yaml`, the personal
+reports the layer that supplied a value: `docs/conventions/source-control.yaml`, the org baseline
+`<standards_repository>:docs/conventions/source-control.org.yaml` (when `conventions.standardsRepository`
+in `automation.json`, else `standards_repository` in `source-control.yaml`, names a standards
+repository), the personal
 override, `userConfig`, or the default. `lib/convention-key.sh` is the reader (`layer ROOT KEY`
-prints `yaml` or `none`; `value` and `list` print the team YAML value, `local-value` and
+prints `yaml`, `org`, or `none`; `value` and `list` print the team YAML value or fall back to the
+org baseline per key, `local-value` and
 `local-list` the personal YAML value), and `parse-branch-issue.sh --explain` prints the layer for
 `branch_issue_pattern`.
+
+**Organization baseline (`source-control.org.yaml`).** A repository declaring a standards repository
+(`conventions.standardsRepository` in `automation.json`, else `standards_repository` in
+`source-control.yaml`; `none` or `false` opts out) inherits org defaults from
+`docs/conventions/source-control.org.yaml` in that standards repository (`pr_body_required_sections`,
+`babysit_loop_*`). Local `config/source-control.yaml` or `docs/conventions/source-control.yaml`
+overrides org keys selectively, and personal `source-control.local.yaml` wins over both.
 
 **Team-layer home of the loop-lane and babysit-prs keys.** Every `babysit_loop_*` key and the seven
 babysit-prs repository-policy keys take their team value from the same YAML only, with the same

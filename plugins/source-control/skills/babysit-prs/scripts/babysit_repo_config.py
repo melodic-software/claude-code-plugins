@@ -16,6 +16,9 @@ from babysit_util import is_json_object
 
 YAML_CONFIG_PATH = "docs/conventions/source-control.yaml"
 YAML_CONFIG_PATHS = ("config/source-control.yaml", YAML_CONFIG_PATH)
+ORG_CONFIG_PATH = "docs/conventions/source-control.org.yaml"
+AUTOMATION_CONFIG_PATH = "automation.json"
+STANDARDS_REPO_KEY = "standards_repository"
 
 UNION_KEYS = (
     "babysit_merge_block_labels",
@@ -440,6 +443,97 @@ def _policy_yaml_values(
     return _shared_yaml_values(text, keys, keep_slash=True)
 
 
+def _parse_standards_repository_value(value: object) -> tuple[bool, str | None]:
+    if isinstance(value, bool):
+        return (False, None) if value else (True, None)
+    if not isinstance(value, str):
+        return (False, None)
+    cleaned = value.strip()
+    if not cleaned:
+        return (False, None)
+    if cleaned.casefold() in {"none", "false"}:
+        return (True, None)
+    owner, _, name = cleaned.partition("/")
+    if is_owner_repo_pair(owner, name):
+        return (True, cleaned)
+    return (False, None)
+
+
+def _standards_repository_from_automation(text: str) -> tuple[bool, str | None]:
+    try:
+        payload = json.loads(text)
+    except ValueError:
+        return (False, None)
+    if not is_json_object(payload):
+        return (False, None)
+    conventions = payload.get("conventions")
+    if not is_json_object(conventions) or "standardsRepository" not in conventions:
+        return (False, None)
+    return _parse_standards_repository_value(conventions["standardsRepository"])
+
+
+def _standards_repository_from_yaml(
+    found: Mapping[str, list[str]] | None,
+) -> str | None:
+    if not found:
+        return None
+    items = found.get(STANDARDS_REPO_KEY) or []
+    if not items:
+        return None
+    declared, repo = _parse_standards_repository_value(items[0])
+    return repo if declared else None
+
+
+def _resolve_standards_repository(
+    owner_repo: str,
+    yaml_found: Mapping[str, list[str]] | None,
+    gh_runner: GhRunner | None = None,
+) -> str | None:
+    automation_text = _fetch_file(owner_repo, AUTOMATION_CONFIG_PATH, gh_runner)
+    if automation_text is not None:
+        declared, repo = _standards_repository_from_automation(automation_text)
+        if declared:
+            return repo
+    return _standards_repository_from_yaml(yaml_found)
+
+
+def _apply_org_loop_keys(
+    owner_repo: str,
+    yaml_found: Mapping[str, list[str]] | None,
+    values: dict[str, str],
+    sources: dict[str, str],
+    gh_runner: GhRunner | None = None,
+) -> bool:
+    standards_repo = _resolve_standards_repository(owner_repo, yaml_found, gh_runner)
+    if standards_repo is None:
+        return False
+    org_text = _fetch_file(standards_repo, ORG_CONFIG_PATH, gh_runner)
+    if org_text is None:
+        return False
+    org_keys = [(key, False) for key in LOOP_KEYS]
+    org_found = _shared_yaml_values(org_text, org_keys)
+    if org_found is None:
+        refused = _shared_yaml_refusal(org_text, org_keys)
+        raise RepoConfigError(
+            f"{standards_repo}: {subset_text(refused, path=ORG_CONFIG_PATH)}"
+        )
+    org_source = f"{standards_repo}:{ORG_CONFIG_PATH}"
+    adopted = False
+    for key in LOOP_KEYS:
+        if key in values:
+            continue
+        items = org_found.get(key) or []
+        if items:
+            values[key] = _loop_value(key, items[0], standards_repo)
+            sources[key] = org_source
+            adopted = True
+        elif yaml_writes(org_text, key):
+            raise RepoConfigError(
+                f"{standards_repo}: {scalar_text(key, path=ORG_CONFIG_PATH)}"
+            )
+    return adopted
+
+
 def resolve_loop_keys(
     owner_repo: str,
     gh_runner: GhRunner | None = None,
@@ -447,15 +541,17 @@ def resolve_loop_keys(
     values: dict[str, str] = {}
     sources: dict[str, str] = {}
     adopted = False
+    yaml_found: Mapping[str, list[str]] | None = None
     yaml_text, yaml_path = _fetch_config_file(owner_repo, gh_runner)
     if yaml_text is not None:
-        keys = [(key, False) for key in LOOP_KEYS]
+        keys = [(key, False) for key in LOOP_KEYS] + [(STANDARDS_REPO_KEY, False)]
         found = _shared_yaml_values(yaml_text, keys)
         if found is None:
             refused = _shared_yaml_refusal(yaml_text, keys)
             raise RepoConfigError(
                 f"{owner_repo}: {subset_text(refused, path=yaml_path)}"
             )
+        yaml_found = found
         for key in LOOP_KEYS:
             items = found.get(key) or []
             if items:
@@ -466,6 +562,10 @@ def resolve_loop_keys(
                     f"{owner_repo}: {scalar_text(key, path=yaml_path)}"
                 )
         adopted = bool(values or LOOP_YAML_KEY_RE.search(yaml_text))
+    if len(values) < len(LOOP_KEYS) and _apply_org_loop_keys(
+        owner_repo, yaml_found, values, sources, gh_runner
+    ):
+        adopted = True
     defaults = {
         **LOOP_DEFAULTS,
         LOOP_MERGE: "c2-mechanical" if adopted else "human-only",
