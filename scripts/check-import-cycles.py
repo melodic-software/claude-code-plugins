@@ -10,12 +10,14 @@ from __future__ import annotations
 import argparse
 import ast
 import os
-import re
 import sys
 from collections import defaultdict
-from collections.abc import Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from concurrent.futures import ProcessPoolExecutor
+from importlib import import_module
 from pathlib import Path
+from types import ModuleType
+from typing import NamedTuple, Protocol, cast
 
 DEFAULT_SCAN_DIRS = ("plugins", "lib")
 
@@ -25,73 +27,98 @@ ALLOWLISTED_PREFIXES: dict[str, str] = {
 
 SKIP_DIR_NAMES = frozenset({"node_modules", "__pycache__", ".venv", "venv", ".git"})
 SKIP_EVAL_DIRS = frozenset({"fixtures", "fixture", "long-tasks"})
-JS_EXTENSIONS = (".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs")
+JS_LANGUAGE_BY_SUFFIX: dict[str, str] = {
+    ".ts": "typescript",
+    ".mts": "typescript",
+    ".cts": "typescript",
+    ".tsx": "tsx",
+    ".js": "javascript",
+    ".jsx": "javascript",
+    ".mjs": "javascript",
+    ".cjs": "javascript",
+}
+JS_EXTENSIONS = tuple(JS_LANGUAGE_BY_SUFFIX)
 JS_EXTENSION_MAP: dict[str, tuple[str, ...]] = {
     ".js": (".ts", ".tsx", ".js", ".jsx"),
     ".jsx": (".tsx", ".jsx", ".ts", ".js"),
     ".mjs": (".mts", ".mjs"),
     ".cjs": (".cts", ".cjs"),
 }
-JS_LEX_RE = re.compile(
-    r"""(?P<comment>//[^\n]*|/\*[\s\S]*?\*/)"""
-    r"""|(?P<str>'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*")"""
-    r"""|(?P<tpl_open>`(?:\\.|[^`\\$]|\$(?!\{))*\$\{)"""
-    r"""|(?P<tpl_full>`(?:\\.|[^`\\$]|\$(?!\{))*`)"""
-    r"""|(?P<arrow>=>)"""
-    r"""|(?P<id>[A-Za-z_$][A-Za-z0-9_$]*)"""
-    r"""|(?P<num>[0-9]+(?:\.[0-9]+)?)"""
-    r"""|(?P<punct>[(){}\[\];,.:=!&|^+\-*~<>?%])"""
-    r"""|(?P<slash>/)"""
+JS_BASE_IMPORT_QUERY = """
+(import_statement source: (string) @spec)
+(export_statement source: (string) @spec)
+(call_expression
+  function: (import)
+  arguments: (arguments . [(string) (template_string)] @spec))
+(call_expression
+  function: (identifier) @fn
+  arguments: (arguments . [(string) (template_string)] @spec)
+  (#eq? @fn "require"))
+"""
+TS_EXTRA_IMPORT_QUERY = "(import_require_clause source: (string) @spec)\n"
+JS_PREFILTER_TOKENS = (b"import", b"export", b"require")
+JS_PARSER_PACKAGES = (
+    "tree-sitter",
+    "tree-sitter-typescript",
+    "tree-sitter-javascript",
 )
-JS_TPL_TAIL_RE = re.compile(r"""(?:\\.|[^`\\$]|\$(?!\{))*(?P<end>\$\{|`)""")
-JS_DECL_KEYWORDS = frozenset(
-    {"const", "let", "var", "function", "class", "default", "interface", "enum"}
-)
-JS_REGEX_PREFIX_PUNCT = frozenset(
-    {
-        "(",
-        "[",
-        "{",
-        ",",
-        ";",
-        ":",
-        "=",
-        "!",
-        "?",
-        "&",
-        "|",
-        "^",
-        "+",
-        "-",
-        "*",
-        "/",
-        "%",
-        "~",
-        "<",
-        ">",
-        "=>",
-    }
-)
-JS_REGEX_PREFIX_KEYWORDS = frozenset(
-    {
-        "return",
-        "case",
-        "throw",
-        "in",
-        "of",
-        "typeof",
-        "void",
-        "delete",
-        "new",
-        "else",
-        "do",
-        "yield",
-        "await",
-        "instanceof",
-        "export",
-        "default",
-    }
-)
+JS_ESCAPE_MAP: dict[str, str] = {
+    "\\n": "\n",
+    "\\r": "\r",
+    "\\t": "\t",
+    "\\\\": "\\",
+    "\\/": "/",
+    "\\'": "'",
+    '\\"': '"',
+    "\\`": "`",
+}
+
+
+class _TSNode(Protocol):
+    @property
+    def type(self) -> str: ...
+
+    @property
+    def text(self) -> bytes | None: ...
+
+    @property
+    def named_children(self) -> Sequence[_TSNode]: ...
+
+
+class _TSTree(Protocol):
+    @property
+    def root_node(self) -> _TSNode: ...
+
+
+class _TSParser(Protocol):
+    def parse(self, source: bytes) -> _TSTree: ...
+
+
+class _TSQuery(Protocol):
+    pass
+
+
+class _TSQueryCursor(Protocol):
+    def matches(
+        self, node: _TSNode
+    ) -> Sequence[tuple[int, Mapping[str, Sequence[_TSNode]]]]: ...
+
+
+class _TreeSitterApi(NamedTuple):
+    language: Callable[[object], object]
+    parser: Callable[[object], _TSParser]
+    query: Callable[[object, str], _TSQuery]
+    query_cursor: Callable[[_TSQuery], _TSQueryCursor]
+    language_typescript: Callable[[], object]
+    language_tsx: Callable[[], object]
+    language_javascript: Callable[[], object]
+
+
+_JS_PARSERS: dict[str, tuple[_TSParser, _TSQuery, _TreeSitterApi]] = {}
+
+
+class ParserUnavailableError(RuntimeError):
+    """Raised when the pinned tree-sitter JS/TS parser packages cannot be loaded."""
 
 
 def collect_source_files(
@@ -298,185 +325,123 @@ def build_python_graph(py_files: list[Path], root: Path) -> dict[Path, set[Path]
     return graph
 
 
-def _can_precede_regex(tokens: list[tuple[str, str]]) -> bool:
-    if not tokens:
-        return True
-    kind, val = tokens[-1]
-    if kind == "ID":
-        return val in JS_REGEX_PREFIX_KEYWORDS
-    if kind == "P":
-        return val in JS_REGEX_PREFIX_PUNCT
-    return False
+def _require_attr(module: ModuleType, name: str) -> object:
+    return cast(object, getattr(module, name))
 
 
-def _consume_regex_literal(text: str, pos: int) -> int | None:
-    i = pos
-    n = len(text)
-    in_class = False
-    while i < n:
-        ch = text[i]
-        if ch in ("\n", "\r"):
+def _load_tree_sitter_api() -> _TreeSitterApi:
+    try:
+        ts_mod = import_module("tree_sitter")
+        ts_grammar_mod = import_module("tree_sitter_typescript")
+        js_grammar_mod = import_module("tree_sitter_javascript")
+        return _TreeSitterApi(
+            language=cast(
+                Callable[[object], object], _require_attr(ts_mod, "Language")
+            ),
+            parser=cast(Callable[[object], _TSParser], _require_attr(ts_mod, "Parser")),
+            query=cast(
+                Callable[[object, str], _TSQuery], _require_attr(ts_mod, "Query")
+            ),
+            query_cursor=cast(
+                Callable[[_TSQuery], _TSQueryCursor],
+                _require_attr(ts_mod, "QueryCursor"),
+            ),
+            language_typescript=cast(
+                Callable[[], object],
+                _require_attr(ts_grammar_mod, "language_typescript"),
+            ),
+            language_tsx=cast(
+                Callable[[], object], _require_attr(ts_grammar_mod, "language_tsx")
+            ),
+            language_javascript=cast(
+                Callable[[], object], _require_attr(js_grammar_mod, "language")
+            ),
+        )
+    except (AttributeError, ImportError, ModuleNotFoundError) as exc:
+        pkgs = ", ".join(JS_PARSER_PACKAGES)
+        raise ParserUnavailableError(
+            f"JS/TS import cycle analysis requires {pkgs} "
+            "(pinned in .github/requirements-ci.txt; run bash scripts/setup-env.sh)."
+        ) from exc
+
+
+def _verify_js_parsers_available() -> None:
+    _load_tree_sitter_api()
+
+
+def _reset_js_worker_parsers() -> None:
+    _JS_PARSERS.clear()
+
+
+def _get_js_parser(language_key: str) -> tuple[_TSParser, _TSQuery, _TreeSitterApi]:
+    cached = _JS_PARSERS.get(language_key)
+    if cached is not None:
+        return cached
+    api = _load_tree_sitter_api()
+
+    if language_key == "typescript":
+        lang = api.language(api.language_typescript())
+        query_source = JS_BASE_IMPORT_QUERY + TS_EXTRA_IMPORT_QUERY
+    elif language_key == "tsx":
+        lang = api.language(api.language_tsx())
+        query_source = JS_BASE_IMPORT_QUERY + TS_EXTRA_IMPORT_QUERY
+    else:
+        lang = api.language(api.language_javascript())
+        query_source = JS_BASE_IMPORT_QUERY
+
+    bundle = (api.parser(lang), api.query(lang, query_source), api)
+    _JS_PARSERS[language_key] = bundle
+    return bundle
+
+
+def _decode_js_escape(raw: str) -> str:
+    mapped = JS_ESCAPE_MAP.get(raw)
+    if mapped is not None:
+        return mapped
+    if len(raw) == 2 and raw[0] == "\\":
+        return raw[1]
+    return raw
+
+
+def _decode_js_string_node(node: _TSNode) -> str | None:
+    if node.type not in ("string", "template_string"):
+        return None
+    parts: list[str] = []
+    for child in node.named_children:
+        if child.type == "template_substitution":
             return None
-        if ch == "\\":
-            if i + 1 >= n or text[i + 1] in ("\n", "\r"):
-                return None
-            i += 2
-            continue
-        if ch == "[":
-            in_class = True
-        elif ch == "]" and in_class:
-            in_class = False
-        elif ch == "/" and not in_class:
-            i += 1
-            while i < n and text[i].isalpha():
-                i += 1
-            return i
-        i += 1
-    return None
+        raw_bytes = child.text
+        if raw_bytes is None:
+            return None
+        text = raw_bytes.decode("utf-8", errors="replace")
+        if child.type == "string_fragment":
+            parts.append(text)
+        elif child.type == "escape_sequence":
+            parts.append(_decode_js_escape(text))
+        else:
+            return None
+    return "".join(parts)
 
 
-def _consume_template_tail(
-    text: str, pos: int, tpl_depths: list[int], brace_depth: int
-) -> tuple[int, bool]:
-    tail = JS_TPL_TAIL_RE.match(text, pos)
-    if tail is None:
-        return len(text), True
-    if tail.group("end") == "${":
-        tpl_depths.append(brace_depth)
-        return tail.end(), False
-    return tail.end(), True
-
-
-def _lex_simple_token(kind: str | None, raw: str) -> tuple[str, str] | None:
-    if kind == "str":
-        return ("STR", raw[1:-1])
-    if kind == "id":
-        return ("ID", raw)
-    if kind == "tpl_full":
-        return ("TPL", "")
-    if kind == "num":
-        return ("NUM", raw)
-    if kind == "arrow":
-        return ("P", "=>")
-    return None
-
-
-def _tokenize_js(text: str) -> list[tuple[str, str]]:
-    tokens: list[tuple[str, str]] = []
-    tpl_depths: list[int] = []
-    brace_depth = 0
-    pos = 0
-    length = len(text)
-    while pos < length:
-        match = JS_LEX_RE.search(text, pos)
-        if match is None:
-            break
-        pos = match.end()
-        kind = match.lastgroup
-        if kind == "comment":
-            continue
-        if kind == "slash":
-            regex_end = (
-                _consume_regex_literal(text, pos)
-                if _can_precede_regex(tokens)
-                else None
-            )
-            if regex_end is None:
-                tokens.append(("P", "/"))
-            else:
-                pos = regex_end
-                tokens.append(("REGEX", ""))
-            continue
-        if kind == "tpl_open":
-            tpl_depths.append(brace_depth)
-            tokens.append(("TPL", ""))
-            continue
-        simple = _lex_simple_token(kind, match.group(0))
-        if simple is not None:
-            tokens.append(simple)
-            continue
-        ch = match.group(0)
-        if ch == "{":
-            brace_depth += 1
-        elif ch == "}":
-            if tpl_depths and tpl_depths[-1] == brace_depth:
-                tpl_depths.pop()
-                pos, closed = _consume_template_tail(text, pos, tpl_depths, brace_depth)
-                if closed:
-                    tokens.append(("TPL", ""))
-                continue
-            brace_depth = max(0, brace_depth - 1)
-        tokens.append(("P", ch))
-    return tokens
-
-
-def _is_clause_stopper(kind: str, val: str, depth: int) -> bool:
-    if kind == "ID":
-        return depth == 0 and val in JS_DECL_KEYWORDS
-    if kind == "P":
-        return val not in ("{", "}", ",", "*")
-    return not (kind == "STR" and depth > 0)
-
-
-def _scan_clause_from(
-    tokens: list[tuple[str, str]], idx: int
-) -> tuple[str | None, int]:
-    depth = 0
-    n = len(tokens)
-    while idx < n:
-        kind, val = tokens[idx]
-        if kind == "P" and val == "{":
-            depth += 1
-        elif kind == "P" and val == "}":
-            depth -= 1
-            if depth < 0:
-                return None, idx
-        elif depth == 0 and kind == "ID" and val == "from":
-            if idx + 1 < n and tokens[idx + 1][0] == "STR":
-                return tokens[idx + 1][1], idx + 2
-            return None, idx + 1
-        elif _is_clause_stopper(kind, val, depth):
-            return None, idx
-        idx += 1
-    return None, idx
-
-
-def _extract_js_specifiers(text: str) -> list[str]:
-    tokens = _tokenize_js(text)
+def _extract_js_specifiers(raw: bytes, language_key: str) -> list[str]:
+    parser, query, api = _get_js_parser(language_key)
+    tree = parser.parse(raw)
+    cursor = api.query_cursor(query)
     specs: list[str] = []
-    n = len(tokens)
-    i = 0
-    while i < n:
-        kind, val = tokens[i]
-        is_member = i > 0 and tokens[i - 1] == ("P", ".")
-        if kind != "ID" or is_member:
-            i += 1
-            continue
-        if (
-            val in ("require", "import")
-            and i + 3 < n
-            and tokens[i + 1] == ("P", "(")
-            and tokens[i + 2][0] == "STR"
-            and tokens[i + 3] in (("P", ")"), ("P", ","))
-        ):
-            spec = tokens[i + 2][1]
-            if spec.startswith("."):
+    for _pattern_idx, captures in cursor.matches(tree.root_node):
+        for spec_node in captures.get("spec", ()):
+            spec = _decode_js_string_node(spec_node)
+            if spec is not None and spec.startswith("."):
                 specs.append(spec)
-            i += 4
-            continue
-        if val == "import" and i + 1 < n and tokens[i + 1][0] == "STR":
-            spec = tokens[i + 1][1]
-            if spec.startswith("."):
-                specs.append(spec)
-            i += 2
-            continue
-        if val in ("import", "export"):
-            spec, i = _scan_clause_from(tokens, i + 1)
-            if spec and spec.startswith("."):
-                specs.append(spec)
-            continue
-        i += 1
     return specs
+
+
+def _parse_js_imports(src: Path) -> tuple[Path, list[str]]:
+    raw = src.read_bytes()
+    if not any(token in raw for token in JS_PREFILTER_TOKENS):
+        return src, []
+    language_key = JS_LANGUAGE_BY_SUFFIX[src.suffix]
+    return src, _extract_js_specifiers(raw, language_key)
 
 
 def _norm_relative(parent: Path, spec: str) -> Path:
@@ -512,16 +477,19 @@ def _resolve_js_import(src: Path, spec: str, tracked: set[Path]) -> Path | None:
 
 def build_js_graph(js_files: list[Path]) -> dict[Path, set[Path]]:
     graph: dict[Path, set[Path]] = defaultdict(set)
+    if not js_files:
+        return graph
+    _verify_js_parsers_available()
     tracked = set(js_files)
-    for src in js_files:
-        raw_text = src.read_text(encoding="utf-8", errors="replace")
-        if (
-            "import" not in raw_text
-            and "export" not in raw_text
-            and "require" not in raw_text
-        ):
-            continue
-        for spec in _extract_js_specifiers(raw_text):
+    workers = _worker_count(len(js_files))
+    if workers > 1:
+        with ProcessPoolExecutor(workers, initializer=_reset_js_worker_parsers) as pool:
+            parsed = list(pool.map(_parse_js_imports, js_files, chunksize=32))
+    else:
+        parsed = [_parse_js_imports(src) for src in js_files]
+
+    for src, specs in parsed:
+        for spec in specs:
             target = _resolve_js_import(src, spec, tracked)
             if target is not None:
                 graph[src].add(target)
@@ -665,9 +633,13 @@ def main(argv: list[str] | None = None) -> int:
     else:
         allowlist = None
 
-    unallowlisted, stale_allowlist = evaluate_cycles(
-        root, scan_dirs=scan_dirs, allowlist=allowlist
-    )
+    try:
+        unallowlisted, stale_allowlist = evaluate_cycles(
+            root, scan_dirs=scan_dirs, allowlist=allowlist
+        )
+    except ParserUnavailableError as exc:
+        print(f"check-import-cycles: {exc}", file=sys.stderr)
+        return 2
 
     for lang, members in unallowlisted:
         print(

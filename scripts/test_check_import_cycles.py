@@ -184,6 +184,144 @@ class ImportCycleCheckerTest(unittest.TestCase):
         self.assertIn("STALE ALLOWLIST ENTRY", err)
         self.assertIn("plugins/legacy/", err)
 
+    def test_postfix_operator_division_before_dynamic_import_detects_cycle(
+        self,
+    ) -> None:
+        postfix_inc = {
+            "plugins/demo/a.ts": (
+                "export async function ratio(n: number) {\n"
+                '  return n++ / (await import("./b.js")).scale;\n'
+                "}"
+            ),
+            "plugins/demo/b.ts": (
+                "import { ratio } from './a.js';\nexport const scale = ratio ? 2 : 1;"
+            ),
+        }
+        code, _out, err = run_checker(postfix_inc, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("IMPORT CYCLE (js/ts", err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+        postfix_dec = {
+            "plugins/demo/a.ts": (
+                "export async function ratio(n: number) {\n"
+                '  return n-- / (await import("./b.js")).scale;\n'
+                "}"
+            ),
+            "plugins/demo/b.ts": (
+                "import { ratio } from './a.js';\nexport const scale = ratio ? 2 : 1;"
+            ),
+        }
+        code, _out, err = run_checker(postfix_dec, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+        call_division = {
+            "plugins/demo/a.ts": (
+                "const fn = (x: number) => x;\n"
+                "export async function ratio(x: number) {\n"
+                '  return fn(x) / (await import("./b.js")).scale;\n'
+                "}"
+            ),
+            "plugins/demo/b.ts": (
+                "import { ratio } from './a.js';\nexport const scale = ratio ? 2 : 1;"
+            ),
+        }
+        code, _out, err = run_checker(call_division, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+    def test_statement_closing_paren_regex_does_not_trigger_false_cycle(self) -> None:
+        files = {
+            "plugins/demo/a.ts": (
+                "export function check(x: boolean) {\n"
+                '  if (x) /import("./b.js")/;\n'
+                '  if (x) /import("\\.\\/b\\.js")/;\n'
+                "  return 1;\n"
+                "}"
+            ),
+            "plugins/demo/b.ts": "import { check } from './a.js';\nexport const y = check(true);",
+        }
+        code, out, err = run_checker(files, "--no-allowlist")
+        self.assertEqual(code, 0, out + err)
+
+    def test_export_star_require_dynamic_import_and_import_equals_detect_cycles(
+        self,
+    ) -> None:
+        export_star = {
+            "plugins/demo/a.ts": 'export * from "./b.js";\nexport const a = 1;',
+            "plugins/demo/b.ts": 'import { a } from "./a.js";\nexport const b = a;',
+        }
+        code, _out, err = run_checker(export_star, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+        cjs_require = {
+            "plugins/demo/a.cjs": 'const b = require("./b.cjs");\nmodule.exports = { b };',
+            "plugins/demo/b.cjs": 'const a = require("./a.cjs");\nmodule.exports = { a };',
+        }
+        code, _out, err = run_checker(cjs_require, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.cjs", err)
+        self.assertIn("plugins/demo/b.cjs", err)
+
+        dynamic_import = {
+            "plugins/demo/a.mjs": 'export const load = () => import("./b.mjs");',
+            "plugins/demo/b.mjs": 'import { load } from "./a.mjs";\nexport const run = load;',
+        }
+        code, _out, err = run_checker(dynamic_import, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.mjs", err)
+        self.assertIn("plugins/demo/b.mjs", err)
+
+        import_equals = {
+            "plugins/demo/a.ts": 'import b = require("./b.js");\nexport const x = b;',
+            "plugins/demo/b.ts": 'import { x } from "./a.js";\nexport const y = x;',
+        }
+        code, _out, err = run_checker(import_equals, "--no-allowlist")
+        self.assertEqual(code, 1, err)
+        self.assertIn("plugins/demo/a.ts", err)
+        self.assertIn("plugins/demo/b.ts", err)
+
+        member_calls_ignored = {
+            "plugins/demo/a.ts": (
+                "const obj = { require: (p: string) => p, import: (p: string) => p };\n"
+                'export const x = obj.require("./b.js") + obj.import("./b.js");'
+            ),
+            "plugins/demo/b.ts": 'import { x } from "./a.js";\nexport const y = x;',
+        }
+        code, out, err = run_checker(member_calls_ignored, "--no-allowlist")
+        self.assertEqual(code, 0, out + err)
+
+    def test_missing_tree_sitter_fails_closed_with_exit_2(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            target = root / "plugins/demo/a.ts"
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text("export const x = 1;\n", encoding="utf-8")
+            probe = (
+                "import importlib.util, sys; "
+                "sys.modules['tree_sitter'] = None; "
+                f"spec = importlib.util.spec_from_file_location('cic', {str(GATE)!r}); "
+                "assert spec and spec.loader; "
+                "mod = importlib.util.module_from_spec(spec); "
+                "spec.loader.exec_module(mod); "
+                f"sys.exit(mod.main(['--root', {str(root)!r}, '--no-allowlist']))"
+            )
+            result = subprocess.run(
+                [sys.executable, "-c", probe],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+            self.assertIn("tree-sitter", result.stderr)
+            self.assertIn("requirements-ci.txt", result.stderr)
+
 
 if __name__ == "__main__":
     unittest.main()
