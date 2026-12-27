@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/upstream-changelog/select-unchecked-release.ts .github/capabilities/upstream-changelog/preflight.ts .github/capabilities/upstream-changelog/github-io.ts .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/actions/log-api-budget/rate-guard.mjs .github/scripts/lib/step-runtime.mjs .github/scripts/lib/workflow-text.mjs .github/scripts/pr-merge/merge-holds.mjs
+// test-scope: .github/capabilities/upstream-changelog/select-unchecked-release.ts .github/capabilities/upstream-changelog/npm-latest-release.ts .github/scripts/upstream-apply-changelog/upstream-apply-changelog.mjs .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/actions/log-api-budget/rate-guard.mjs .github/scripts/lib/step-runtime.mjs .github/scripts/lib/workflow-text.mjs .github/scripts/pr-merge/merge-holds.mjs
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -106,6 +106,11 @@ test("a read that fails stops the run and starts no check", async () => {
     };
     for (const deps of [
       { fetchImpl: npm("", 503) },
+      {
+        fetchImpl: async () => {
+          throw new Error("network unreachable");
+        },
+      },
       { fetchImpl: npm("next") },
       { fetchImpl: npm(RELEASE), listArtifacts },
     ]) {

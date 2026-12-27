@@ -1,11 +1,11 @@
-// test-scope: .github/capabilities/upstream-changelog/prepare-gate.ts .github/capabilities/upstream-changelog/github-io.ts .github/workflows/_upstream-apply-changelog-select.yml
+// test-scope: .github/capabilities/upstream-changelog/prepare-gate.ts .github/scripts/lib/step-runtime.mjs .github/workflows/_upstream-apply-changelog-select.yml
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
-import { appendGithubKeyValues } from "./github-io.ts";
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import { prepareGate, resolveDailyCap } from "./prepare-gate.ts";
 
 test("resolveDailyCap reads configured daily-cap and falls back to 3", () => {
@@ -68,23 +68,23 @@ test("prepareGate skips changelog-status on workflow_dispatch", (t) => {
   assert.equal(readFileSync(envFile, "utf8"), "DAILY_CAP=3\n");
 });
 
-test("appendGithubKeyValues rejects multiline values and invalid key names", (t) => {
+test("setOutputs with singleLine rejects multiline values and invalid key names", (t) => {
   const dir = mkdtempSync(path.join(tmpdir(), "uac-io-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const outFile = path.join(dir, "gh-out");
   writeFileSync(outFile, "");
 
   assert.throws(
-    () => appendGithubKeyValues(outFile, { DAILY_CAP: "3\nINJECTED=1" }),
+    () => setOutputs({ DAILY_CAP: "3\nINJECTED=1" }, outFile, { singleLine: true }),
     /Multiline value/,
   );
   assert.throws(
-    () => appendGithubKeyValues(outFile, { DAILY_CAP: "3\rINJECTED=1" }),
+    () => setOutputs({ DAILY_CAP: "3\rINJECTED=1" }, outFile, { singleLine: true }),
     /Multiline value/,
   );
   assert.throws(
-    () => appendGithubKeyValues(outFile, { "BAD KEY": "1" }),
-    /Invalid GitHub key name/,
+    () => setOutputs({ "BAD KEY": "1" }, outFile, { singleLine: true }),
+    /Invalid GitHub output key/,
   );
   assert.equal(readFileSync(outFile, "utf8"), "");
 });

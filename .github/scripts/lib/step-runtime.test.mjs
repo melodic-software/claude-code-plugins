@@ -107,6 +107,27 @@ test("setOutputs rejects invalid output key names", () => {
   assert.throws(() => setOutputs({ "bad\nkey": "x" }, ""), /Invalid GitHub output key/);
 });
 
+test("setOutputs rejects multiline values when singleLine is true without writing", () => {
+  const dir = tempDir("step-runtime-singleline-");
+  try {
+    const outFile = path.join(dir, "output");
+    writeFileSync(outFile, "");
+    assert.throws(
+      () => setOutputs({ DAILY_CAP: "3\nINJECTED=1" }, outFile, { singleLine: true }),
+      /Multiline value not permitted/,
+    );
+    assert.throws(
+      () => setOutputs({ DAILY_CAP: "3\rINJECTED=1" }, outFile, { singleLine: true }),
+      /Multiline value not permitted/,
+    );
+    assert.equal(readFileSync(outFile, "utf8"), "");
+    assert.equal(setOutputs({ DAILY_CAP: "3" }, outFile, { singleLine: true }), "DAILY_CAP=3\n");
+    assert.equal(readFileSync(outFile, "utf8"), "DAILY_CAP=3\n");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
 test("appendSummary appends markdown, ensures trailing newline, and tolerates unset path", () => {
   const dir = tempDir("step-runtime-summary-");
   const prev = process.env.GITHUB_STEP_SUMMARY;

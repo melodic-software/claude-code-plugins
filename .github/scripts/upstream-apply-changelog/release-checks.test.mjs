@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/capabilities/upstream-changelog/check-probe.ts .github/capabilities/upstream-changelog/github-io.ts
+// test-scope: .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-scrub.yml .github/workflows/_upstream-apply-changelog-native.yml .github/capabilities/upstream-changelog/check-probe.ts .github/scripts/lib/step-runtime.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -240,16 +240,18 @@ test("the check names the release and hit names on every failure, never a value,
   const dir = mkdtempSync(join(tmpdir(), "scrub-probe-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const scripts = join(dir, ".base/.github/scripts/upstream-apply-changelog");
+  const libDir = join(dir, ".base/.github/scripts/lib");
   const capDir = join(dir, ".base/.github/capabilities/upstream-changelog");
   mkdirSync(scripts, { recursive: true });
+  mkdirSync(libDir, { recursive: true });
   mkdirSync(capDir, { recursive: true });
   writeFileSync(
     join(scripts, "capture-probe.mjs"),
     readFileSync(new URL("./capture-probe.mjs", import.meta.url)),
   );
   writeFileSync(
-    join(capDir, "github-io.ts"),
-    readFileSync(new URL("../../capabilities/upstream-changelog/github-io.ts", import.meta.url)),
+    join(libDir, "step-runtime.mjs"),
+    readFileSync(new URL("../lib/step-runtime.mjs", import.meta.url)),
   );
   writeFileSync(
     join(capDir, "check-probe.ts"),

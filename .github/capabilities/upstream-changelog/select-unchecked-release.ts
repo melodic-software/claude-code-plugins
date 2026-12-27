@@ -1,16 +1,14 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 import {
   api,
   FAILURE_STRIKE_LIMIT,
   RELEASE,
   validMainArtifacts,
 } from "../../scripts/upstream-apply-changelog/upstream-apply-changelog.mjs";
-import { appendGithubKeyValues } from "./github-io.ts";
-import { NPM_LATEST_URL } from "./preflight.ts";
-
-const FETCH_TIMEOUT_MS = 15_000;
+import { readLatestClaudeCodeRelease } from "./npm-latest-release.ts";
 
 export interface SelectDeps {
   readonly fetchImpl?: typeof fetch;
@@ -25,14 +23,14 @@ export interface Selection {
 }
 
 async function latestRelease(fetchImpl: typeof fetch): Promise<string> {
-  const response = await fetchImpl(NPM_LATEST_URL, {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-  if (!response.ok) {
-    throw new Error(`npm answered ${String(response.status)} for the latest release`);
+  const result = await readLatestClaudeCodeRelease(fetchImpl);
+  if (!result.ok) {
+    if (result.reason === "http") {
+      throw new Error(`npm answered ${String(result.status)} for the latest release`);
+    }
+    throw result.error instanceof Error ? result.error : new Error(String(result.error));
   }
-  const { version } = (await response.json()) as { version?: unknown };
-  return typeof version === "string" ? version : "";
+  return result.version;
 }
 
 export async function selectRelease(
@@ -85,12 +83,16 @@ export async function main(
   try {
     const { scrub, flags, release, message } = await selectRelease(env, deps);
     process.stdout.write(`${message}\n`);
-    appendGithubKeyValues(env.GITHUB_OUTPUT, {
-      proceed: String(scrub || flags),
-      release,
-      scrub: String(scrub),
-      flags: String(flags),
-    });
+    setOutputs(
+      {
+        proceed: String(scrub || flags),
+        release,
+        scrub: String(scrub),
+        flags: String(flags),
+      },
+      env.GITHUB_OUTPUT,
+      { singleLine: true },
+    );
     return 0;
   } catch (error) {
     const text = error instanceof Error ? error.message : String(error);

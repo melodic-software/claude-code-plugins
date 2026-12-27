@@ -4,7 +4,7 @@ import path from "node:path";
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendGithubKeyValues } from "./github-io.ts";
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 function sha256File(filePath: string): string {
   return createHash("sha256").update(readFileSync(filePath)).digest("hex");
@@ -20,7 +20,7 @@ export function main(env: Readonly<Record<string, string | undefined>> = process
     process.stderr.write("OUT is required\n");
     return 1;
   }
-  appendGithubKeyValues(env.GITHUB_OUTPUT, hashScanOutput(outDir));
+  setOutputs(hashScanOutput(outDir), env.GITHUB_OUTPUT, { singleLine: true });
   return 0;
 }
 

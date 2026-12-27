@@ -1,7 +1,7 @@
 import process from "node:process";
 import { pathToFileURL } from "node:url";
 
-import { appendGithubKeyValues } from "./github-io.ts";
+import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const TRANSIENT_CLASSES = new Set([
   "rate-limit",
@@ -60,14 +60,18 @@ export function resolveApplyOutcome(
 
 export function main(env: Readonly<Record<string, string | undefined>> = process.env): number {
   const outcome = resolveApplyOutcome(env);
-  appendGithubKeyValues(env.GITHUB_OUTPUT, {
-    "any-ran": outcome.anyRan ? "true" : "false",
-    "staged-manifest": outcome.stagedManifest,
-    "staged-artifact": outcome.stagedArtifact,
-    "lane-class": outcome.laneClass,
-    "record-failure": outcome.recordFailure ? "true" : "false",
-    "failure-suffix": outcome.failureSuffix,
-  });
+  setOutputs(
+    {
+      "any-ran": outcome.anyRan ? "true" : "false",
+      "staged-manifest": outcome.stagedManifest,
+      "staged-artifact": outcome.stagedArtifact,
+      "lane-class": outcome.laneClass,
+      "record-failure": outcome.recordFailure ? "true" : "false",
+      "failure-suffix": outcome.failureSuffix,
+    },
+    env.GITHUB_OUTPUT,
+    { singleLine: true },
+  );
   return 0;
 }
 
