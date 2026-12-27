@@ -1,0 +1,43 @@
+name: Check Commit Delta
+description: >-
+  Check whether the target branch has moved since the last successful run of a
+  workflow for a given event so scheduled runs skip redundant work when HEAD is
+  unchanged.
+
+inputs:
+  workflow:
+    description: Workflow filename (for example `pr-test-platforms.yml`).
+    required: true
+  branch:
+    description: Branch name to query for previous successful runs.
+    required: false
+    default: main
+  event:
+    description: Trigger event name to filter previous runs.
+    required: false
+    default: schedule
+  token:
+    description: "GitHub token with `actions: read` permission."
+    required: false
+    default: ${{ github.token }}
+
+outputs:
+  should-run:
+    description: "`true` when HEAD differs from the last successful run or cannot be compared; `false` when unchanged."
+    value: ${{ steps.delta.outputs.should-run }}
+  last-sha:
+    description: Head SHA of the last successful matching run, or empty when none was found.
+    value: ${{ steps.delta.outputs.last-sha }}
+
+runs:
+  using: composite
+  steps:
+    - name: Check whether target branch moved since last successful run
+      id: delta
+      shell: bash
+      env:
+        GH_TOKEN: ${{ inputs.token }}
+        WORKFLOW_FILE: ${{ inputs.workflow }}
+        TARGET_BRANCH: ${{ inputs.branch }}
+        TARGET_EVENT: ${{ inputs.event }}
+      run: bash "$GITHUB_ACTION_PATH/check.sh"

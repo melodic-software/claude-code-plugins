@@ -8,6 +8,7 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - '.github/workflows/pr-test-platforms.yml'
+      - '.github/actions/check-commit-delta/**'
       - '.github/actions/run-platform-lane/**'
       - '.github/requirements-ci.txt'
       - '.python-version'
@@ -23,9 +24,27 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  check-delta:
+    name: Check Commit Delta
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
+    timeout-minutes: 5
+    cache-mode: none
+    permissions:
+      actions: read
+    outputs:
+      should-run: ${{ steps.delta.outputs.should-run }}
+    steps:
+      - name: Check whether main moved since last successful run
+        id: delta
+        uses: $/.github/actions/check-commit-delta
+        with:
+          workflow: pr-test-platforms.yml
+
   select-tests-windows:
     name: Select Tests Windows
-    if: ${{ github.event.pull_request.draft != true }}
+    needs: [check-delta]
+    if: ${{ !cancelled() && github.event.pull_request.draft != true && (github.event_name != 'schedule' || needs.check-delta.outputs.should-run == 'true') }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     cache-mode: none
@@ -73,23 +92,24 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
-      - name: Install pinned shfmt
-        uses: melodic-software/ci-workflows/.github/actions/shfmt@main
-        with:
-          install-only: 'true'
-      - name: Install pinned gitleaks
-        uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
-        with:
-          install-only: 'true'
+      - parallel:
+          - name: Set up Python
+            uses: actions/setup-python@v7
+            with:
+              python-version-file: .python-version
+          - name: Set up Node
+            uses: actions/setup-node@v7
+            with:
+              node-version-file: .node-version
+              package-manager-cache: false
+          - name: Install pinned shfmt
+            uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+            with:
+              install-only: 'true'
+          - name: Install pinned gitleaks
+            uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+            with:
+              install-only: 'true'
       - name: Run selected Windows lane steps
         uses: $/.github/actions/run-platform-lane
         with:
@@ -119,15 +139,16 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version-file: .python-version
-      - name: Set up Node
-        uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          package-manager-cache: false
+      - parallel:
+          - name: Set up Python
+            uses: actions/setup-python@v7
+            with:
+              python-version-file: .python-version
+          - name: Set up Node
+            uses: actions/setup-node@v7
+            with:
+              node-version-file: .node-version
+              package-manager-cache: false
       - name: Run selected macOS lane steps
         uses: $/.github/actions/run-platform-lane
         with:
