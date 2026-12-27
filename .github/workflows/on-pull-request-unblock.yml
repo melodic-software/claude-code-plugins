@@ -133,6 +133,7 @@ jobs:
       checks: read
       contents: read
       id-token: write
+      pull-requests: read
     uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
     with:
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
