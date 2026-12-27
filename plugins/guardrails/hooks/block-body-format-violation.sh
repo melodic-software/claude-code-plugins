@@ -297,7 +297,10 @@ _bfv_load_org() {
   [[ -f "$_HOOK_SELF/standards-checkout.sh" ]] || return 0
   # shellcheck source=standards-checkout.sh
   source "$_HOOK_SELF/standards-checkout.sh"
-  find_standards_checkout "$_BFV_ROOT" "$std_repo" "docs/conventions/source-control.org.yaml" || return 0
+  if ! find_standards_checkout "$_BFV_ROOT" "$std_repo" "docs/conventions/source-control.org.yaml"; then
+    [[ -z "${STANDARDS_PROBLEM:-}" ]] || _bfv_note "$STANDARDS_PROBLEM"
+    return 0
+  fi
   org_file="$STANDARDS_CHECKOUT/docs/conventions/source-control.org.yaml"
   [[ -f "$org_file" ]] || return 0
   if ! _BFV_ORG=$(LC_ALL=C awk -v STRICT=1 -f "$_HOOK_SELF/yaml-subset.awk" <"$org_file" 2>/dev/null); then

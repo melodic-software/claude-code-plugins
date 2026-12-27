@@ -353,6 +353,14 @@ git -C "$ORG_OPT_OUT" add automation.json
 seed_org_standards "$ORG_OPT_OUT" "$ORG_YAML"
 pass "automation.json standardsRepository: none suppresses org baseline lookup" "gh pr create --title t --body $(q "$NOFIX")" "$ORG_OPT_OUT"
 
+ORG_MISSING=$(mkrepo org_missing "")
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$ORG_MISSING/automation.json"
+git -C "$ORG_MISSING" add automation.json
+RC=0
+OUT=$(bash "$HOOK" <<<"$(payload "gh pr create --title t --body $(q "$NOFIX")" "$ORG_MISSING")" 2>&1) || RC=$?
+assert_eq "missing standards checkout stays non-blocking (exit 0)" "0" "$RC"
+assert_contains "missing standards checkout surfaces STANDARDS_PROBLEM on stderr" "$OUT" "no checkout of acme/standards"
+
 time_judged() {
   local t0 t1 ms
   t0=${EPOCHREALTIME/./}

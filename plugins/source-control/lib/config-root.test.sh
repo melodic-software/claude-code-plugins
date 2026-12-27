@@ -208,6 +208,8 @@ printf '%s\n' \
   'babysit_loop_stop_mode: standing' \
   'babysit_loop_tier: worker' \
   'babysit_loop_merge: c3-autonomous' \
+  'babysit_loop_trusted_internal_bot_logins:' \
+  '  - bot[bot]' \
   'pr_body_required_sections:' \
   '  - Summary' \
   '  - Fix' >"$STD_REMOTE/docs/conventions/source-control.org.yaml"
@@ -221,6 +223,18 @@ assert_eq "org layer scalar value is inherited via automation.json" worker \
   "$(convention_key_yaml_value "$ORG_REPO" babysit_loop_tier)"
 assert_eq "org layer list value is inherited via automation.json" $'Summary\nFix' \
   "$(convention_key_yaml_list "$ORG_REPO" pr_body_required_sections)"
+assert_eq "org-value CLI reads org baseline scalar directly" worker \
+  "$(bash "$KEYLIB" org-value "$ORG_REPO" babysit_loop_tier)"
+assert_eq "org-list CLI reads org baseline list directly" $'Summary\nFix' \
+  "$(bash "$KEYLIB" org-list "$ORG_REPO" pr_body_required_sections)"
+assert_eq "babysit_loop_merge is never inherited from org layer" none \
+  "$(convention_key_layer "$ORG_REPO" babysit_loop_merge)"
+assert_eq "babysit_loop_merge yields empty value when only org file sets it" "" \
+  "$(convention_key_yaml_value "$ORG_REPO" babysit_loop_merge)"
+assert_eq "babysit_loop_trusted_internal_bot_logins is never inherited from org layer" none \
+  "$(convention_key_layer "$ORG_REPO" babysit_loop_trusted_internal_bot_logins)"
+assert_eq "babysit_loop_trusted_internal_bot_logins yields empty list when only org file sets it" "" \
+  "$(convention_key_yaml_list "$ORG_REPO" babysit_loop_trusted_internal_bot_logins)"
 
 printf '%s\n' 'babysit_loop_merge: c2-mechanical' 'pr_body_required_sections: none' >"$ORG_REPO/docs/conventions/source-control.yaml"
 assert_eq "local yaml wins over org layer for overridden scalar" yaml \
@@ -235,6 +249,13 @@ assert_eq "local scalar none suppresses org list inheritance" "" \
 printf '{"schemaVersion":1,"conventions":{"standardsRepository":"none"}}\n' >"$ORG_REPO/automation.json"
 assert_eq "automation.json standardsRepository: none suppresses org inheritance" none \
   "$(convention_key_layer "$ORG_REPO" babysit_loop_tier)"
+
+MISSING_STD_REPO="$TEST_TMPDIR/missing-std-repo"
+mkdir -p "$MISSING_STD_REPO"
+git init -q "$MISSING_STD_REPO"
+printf '{"schemaVersion":1,"conventions":{"standardsRepository":"acme/standards"}}\n' >"$MISSING_STD_REPO/automation.json"
+missing_err="$(convention_key_layer "$MISSING_STD_REPO" babysit_loop_tier 2>&1 >/dev/null)"
+assert_contains "missing standards checkout surfaces STANDARDS_PROBLEM on stderr" "$missing_err" "no checkout of acme/standards"
 
 printf '\nResults: %d passed, %d failed, %d skipped\n' "$((CASE_NUM - FAILED))" "$FAILED" "$SKIP_CASES"
 [[ $FAILED -eq 0 ]] || exit 1
