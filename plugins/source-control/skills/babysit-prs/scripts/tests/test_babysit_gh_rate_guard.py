@@ -29,7 +29,17 @@ REPO_ROOT = SCRIPTS.parents[4]
 VECTORS = (
     REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-guard.vectors.json"
 )
+CLI_VECTORS = (
+    REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-guard-cli.vectors.json"
+)
 RATE_LIMITS = REPO_ROOT / ".github" / "actions" / "log-api-budget" / "rate-limits.json"
+
+
+def load_vectors() -> dict[str, Any]:
+    merged = json.loads(VECTORS.read_text(encoding="utf-8"))
+    if CLI_VECTORS.is_file():
+        merged.update(json.loads(CLI_VECTORS.read_text(encoding="utf-8")))
+    return merged
 
 
 def file_default(field: str, pool: str = "lanes-app") -> float:
@@ -91,7 +101,7 @@ class SharedServerErrorVectors(unittest.TestCase):
 
 class SharedStopCauses(unittest.TestCase):
     def test_every_stop_causes_vector(self) -> None:
-        table = json.loads(VECTORS.read_text(encoding="utf-8"))
+        table = load_vectors()
         for vector in table["stop_causes"]:
             with self.subTest(vector["name"]), tempfile.TemporaryDirectory() as tmp:
                 budget = pathlib.Path(tmp, "api-budget")
@@ -719,7 +729,7 @@ class TheJobStopFile(GuardCase):
         self.stop_file.write_bytes(text.encode("utf-8"))
 
     def test_every_stop_file_vector_in_the_shared_file(self) -> None:
-        table = json.loads(VECTORS.read_text(encoding="utf-8"))
+        table = load_vectors()
         self.assertGreaterEqual(len(table["stop_files"]), 7)
         for vector in table["stop_files"]:
             with self.subTest(vector["name"]):
@@ -817,7 +827,7 @@ class TheJobStopFile(GuardCase):
             self.fail(f"no layout {layout}")
 
     def test_every_stop_file_error_vector_in_the_shared_file(self) -> None:
-        table = json.loads(VECTORS.read_text(encoding="utf-8"))
+        table = load_vectors()
         self.assertGreaterEqual(len(table["stop_file_errors"]), 5)
         for vector in table["stop_file_errors"]:
             with (

@@ -1,6 +1,14 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { makeStopFileError, POOL_URLS, untilByPool, withEnv } from "./api-budget.fixtures.mjs";
@@ -12,7 +20,11 @@ import { workflowText } from "../../scripts/lib/workflow-text.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
-const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
+const CLI_VECTORS_URL = new URL("./rate-guard-cli.vectors.json", import.meta.url);
+const VECTORS = {
+  ...JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")),
+  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
+};
 const NOW = VECTORS.vector_now * 1000;
 const ROOT = process.getuid?.() === 0;
 const READ_FLOOR = apiLimits()["github-token"]["read-floor"];

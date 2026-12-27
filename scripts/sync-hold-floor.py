@@ -153,6 +153,7 @@ def unheld_rows() -> list[str]:
         elif (
             "*" not in glob
             and glob not in WHOLE_FILES
+            and glob not in PENDING_SYNCED_FILES
             and glob not in bundled
             and not glob.startswith(".github/workflows/")
             and not (ROOT / glob).is_file()
@@ -422,6 +423,12 @@ WHOLE_FILES: dict[str, Callable[[], str]] = {
     HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
     PLUGIN_HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
 }
+PENDING_SYNCED_FILES = frozenset(
+    {
+        ".github/actions/log-api-budget/rate-limits.mjs",
+        ".github/actions/log-api-budget/rate-limit-classify.mjs",
+    }
+)
 BLOCKS = {
     PIPELINE: {GATE_WORKFLOWS: gate_workflow_rows},
     MERGE_HOLDS: {

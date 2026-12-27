@@ -304,21 +304,20 @@ class ApiBudgetTests(unittest.TestCase):
         )
 
 
-VECTORS = json.loads(
-    (
-        pathlib.Path(__file__).resolve().parents[6]
-        / ".github"
-        / "actions"
-        / "log-api-budget"
-        / "rate-guard.vectors.json"
-    ).read_text(encoding="utf-8")
-)
-RATE_GUARD = (
+_BUDGET_DIR = (
     pathlib.Path(__file__).resolve().parents[6]
     / ".github"
     / "actions"
     / "log-api-budget"
-    / "rate-guard.mjs"
+)
+_CLI_VECTORS = _BUDGET_DIR / "rate-guard-cli.vectors.json"
+_VECTORS_PATH = (
+    _CLI_VECTORS if _CLI_VECTORS.is_file() else _BUDGET_DIR / "rate-guard.vectors.json"
+)
+VECTORS = json.loads(_VECTORS_PATH.read_text(encoding="utf-8"))
+_CLASSIFY_PATH = _BUDGET_DIR / "rate-limit-classify.mjs"
+RATE_GUARD = (
+    _CLASSIFY_PATH if _CLASSIFY_PATH.is_file() else _BUDGET_DIR / "rate-guard.mjs"
 ).read_text(encoding="utf-8")
 
 
