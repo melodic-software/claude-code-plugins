@@ -1,5 +1,8 @@
 # Melodic Software Claude Code plugins
 
+> **Frozen since 27 December 2026.** Only security fixes and fixes to files that other repositories
+> read are welcome. What is unused is removed after 26 January 2027.
+
 A public [Claude Code](https://code.claude.com/docs) plugin marketplace of reusable, repo-agnostic
 skills, hooks, and agents. Each plugin works in any repository, and consumers customize it without
 editing the plugin itself.
