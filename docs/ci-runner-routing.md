@@ -61,9 +61,10 @@ step sets `draft: refuse`, and the `Note a draft` step says how to clear it. Mar
 pull request ready starts a new run with the full checks on the same SHA. A merge through
 the queue also waits for the merge-group run: when `vars.QUEUE_REUSE_ENABLED` is `'true'` and
 `check-earlier-pass` finds a passing pull-request run for the identical commit tree and base commit,
-`select-tests` and its downstream lanes are skipped while `ci-status` reuses that pass (still
-requiring `pr-run-checks` and the pull-request review verdict); otherwise the merge-group run
-executes every affected lane. `test-windows` is deliberately outside that
+`select-tests`, `pr-run-checks`, and the downstream workload lanes are skipped while `ci-status`
+reuses that earlier pass (which already passed `pr-run-checks` and every required lane) and still
+enforces the hold, kill-switch, and pull-request review verdict checks; otherwise the merge-group
+run executes `pr-run-checks` and every affected lane. `test-windows` is deliberately outside that
 aggregate, as an informational platform lane. It runs in
 its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
@@ -128,16 +129,17 @@ diff-scoped step diffs against it:
   through another (`scripts/select-shell-lint-files.sh`).
 - **Merge group:** `check-earlier-pass` first checks whether `vars.QUEUE_REUSE_ENABLED` is `'true'`
   and an earlier passing pull-request run already tested the identical commit tree on the same base
-  commit. When it reuses that pass, `select-tests` and the downstream workload lanes skip while
-  `pr-run-checks` and `ci-status` (including the review verdict check) still run; this stays
-  zero-weakening because `check-plugins` enforces `CHANGELOG_PARITY_COLLISIONS` as blocking on
-  `pull_request` whenever `QUEUE_REUSE_ENABLED` is `'true'` and `--check-release` runs on the
-  `release/plugins` pull request. When reuse does not apply (disabled, or `main` moved), `select-tests`
-  resolves the queue's base commit (`github.event.merge_group.base_sha`), so the lanes run what the
-  group's own diff selects, including `--check-release` on a release merge group. The queue merges a
-  commit only after this run passes on it, so main's commits carry its checks. The detect-changes
-  groups read only a pull request's files and report true here; the check-25 scan diffs its own
-  inputs instead.
+  commit. When it reuses that pass, `select-tests`, `pr-run-checks`, and the downstream workload
+  lanes skip while `ci-status` still runs (enforcing the hold, kill-switch, and review-verdict
+  checks and accepting the skipped workload lanes via `earlier-pass-json` because the reused run
+  already passed `pr-run-checks` and every required lane); `check-plugins` also enforces
+  `CHANGELOG_PARITY_COLLISIONS` as blocking on `pull_request` whenever `QUEUE_REUSE_ENABLED` is
+  `'true'`, and `--check-release` runs on the `release/plugins` pull request. When reuse does not
+  apply (disabled, or `main` moved), `pr-run-checks`, `select-tests`, and every affected lane run
+  fresh against `github.event.merge_group.base_sha`, including `--check-release` on a release merge
+  group. The queue merges a commit only after this run passes on it, so main's commits carry its
+  checks. The detect-changes groups read only a pull request's files and report true here; the
+  check-25 scan diffs its own inputs instead.
 - **Push to `main`:** no run, in `pr-require-checks.yml` or
   `pr-test-platforms.yml`. Commits normally reach `main` through the merge queue,
   whose merge-group run already tested that SHA.

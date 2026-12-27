@@ -44,7 +44,7 @@ fi
   FAIL_SELECT=1 DIFF_BASE="abc" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
 )
 rc=$?
-if [[ "$rc" -eq 0 ]] && [[ "$(sed -n 's/^files-from=//p' "$TMP/out")" == '' ]]; then
+if [[ "$rc" -eq 0 && "$(cat "$TMP/out")" == 'files-from=' ]]; then
   ok "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails"
 else
   bad "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails" "rc=$rc out=$(cat "$TMP/out")"
