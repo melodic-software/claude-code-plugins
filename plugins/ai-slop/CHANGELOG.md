@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.13] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+
 ## [0.25.12] - 2026-12-26
 
 ### Changed

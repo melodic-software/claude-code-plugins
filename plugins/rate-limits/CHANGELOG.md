@@ -3,6 +3,12 @@
 All notable changes to the `rate-limits` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [6.0.10] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/hook-stdin.sh`.
+
 ## [6.0.9] - 2026-12-26
 
 ### Changed
