@@ -3,10 +3,19 @@ import path from "node:path";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 
+import {
+  classifyFailure,
+  extractModels as extractMessageModels,
+  extractMessagesUsage,
+  extractStopReason,
+  parseExecutionMessages,
+  readUsageObject,
+  sanitizeClosedToken,
+  USAGE_KEYS,
+} from "../../scripts/lib/claude-execution-log.mjs";
 import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 
 const MODEL_PATTERN = /^[\w.:@[\]-]{1,100}$/u;
-const CLOSED_TOKEN_PATTERN = /^[a-z0-9][a-z0-9_:-]{0,63}$/iu;
 const SAFE_CREDENTIAL_PATTERN = /^[A-Z][A-Z0-9_]{0,99}$/u;
 const SECRET_VALUE_PREFIXES = [
   /^sk-/iu,
@@ -17,21 +26,6 @@ const SECRET_VALUE_PREFIXES = [
   /^eyJ/u,
 ];
 const MAX_MODELS = 8;
-const ERROR_TYPE_ALLOWLIST = [
-  ["authentication_error", "auth"],
-  ["billing_error", "auth"],
-  ["permission_error", "auth"],
-  ["rate_limit_error", "rate-limit"],
-  ["overloaded_error", "overloaded"],
-  ["timeout_error", "overloaded"],
-  ["api_error", "overloaded"],
-];
-
-function sanitizeToken(raw) {
-  if (typeof raw !== "string") return "";
-  const trimmed = raw.trim();
-  return CLOSED_TOKEN_PATTERN.test(trimmed) ? trimmed : "";
-}
 
 function sanitizeCredential(raw) {
   if (typeof raw !== "string") return "";
@@ -87,45 +81,26 @@ function nonNegFloatString(raw) {
   return "";
 }
 
-function parseJsonlEntries(text) {
-  const entries = [];
-  for (const line of text.split("\n")) {
-    const trimmed = line.trim();
-    if (!trimmed) continue;
-    try {
-      const parsed = JSON.parse(trimmed);
-      if (parsed && typeof parsed === "object") entries.push(parsed);
-    } catch {}
-  }
-  return entries;
-}
-
 function readExecutionMessages(filePath) {
   const target = String(filePath ?? "").trim();
   if (!target || !existsSync(target)) return { exists: false, messages: [] };
   let text;
   try {
-    text = readFileSync(target, "utf8").trim();
+    text = readFileSync(target, "utf8");
   } catch {
     return { exists: true, messages: [] };
   }
-  if (!text) return { exists: true, messages: [] };
-  try {
-    const parsed = JSON.parse(text);
-    if (Array.isArray(parsed)) return { exists: true, messages: parsed };
-    if (parsed && typeof parsed === "object") return { exists: true, messages: [parsed] };
-  } catch {}
-  return { exists: true, messages: parseJsonlEntries(text) };
+  return { exists: true, messages: parseExecutionMessages(text) };
 }
 
-function extractUsageFields(usage) {
-  if (!usage || typeof usage !== "object" || Array.isArray(usage)) return {};
-  return {
-    input: nonNegSafeIntString(usage.input_tokens ?? usage.input),
-    output: nonNegSafeIntString(usage.output_tokens ?? usage.output),
-    cacheRead: nonNegSafeIntString(usage.cache_read_input_tokens ?? usage.cacheRead),
-    cacheCreation: nonNegSafeIntString(usage.cache_creation_input_tokens ?? usage.cacheCreation),
-  };
+function formatUsageStrings(usage) {
+  if (!usage) return {};
+  const out = {};
+  for (const [key] of USAGE_KEYS) {
+    const value = nonNegSafeIntString(usage[key]);
+    if (value !== "") out[key] = value;
+  }
+  return out;
 }
 
 function readLogUsage(logFilePath) {
@@ -134,7 +109,7 @@ function readLogUsage(logFilePath) {
   try {
     const lines = readFileSync(target, "utf8").trim().split("\n");
     const last = JSON.parse(lines.at(-1));
-    return extractUsageFields(last?.usage);
+    return formatUsageStrings(readUsageObject(last?.usage));
   } catch {
     return {};
   }
@@ -145,79 +120,26 @@ function uniqueModels(names) {
   return [...new Set(matching)].slice(0, MAX_MODELS);
 }
 
-function collectModels(messages, lastResult) {
-  const modelUsage = lastResult?.modelUsage;
-  const used =
-    modelUsage && typeof modelUsage === "object" && !Array.isArray(modelUsage)
-      ? Object.keys(modelUsage)
-      : [];
-  const inits = messages.filter(
-    (msg) => msg?.type === "system" && msg.subtype === "init" && typeof msg.model === "string",
-  );
-  return uniqueModels([...used, ...inits.map((msg) => msg.model)]);
-}
-
-function pickStopReason(lastResult, lastAssistant) {
-  const subtype =
-    typeof lastResult?.subtype === "string" && lastResult.subtype !== "success"
-      ? lastResult.subtype
-      : "";
-  for (const candidate of [lastResult?.stop_reason, lastAssistant?.message?.stop_reason, subtype]) {
-    const clean = sanitizeToken(candidate);
-    if (clean) return clean;
-  }
-  return "";
-}
-
 function extractFromMessages(messages) {
   const lastResult = messages.findLast((msg) => msg?.type === "result") ?? null;
-  const lastAssistant = messages.findLast((msg) => msg?.type === "assistant") ?? null;
   return {
     turns: nonNegIntString(lastResult?.num_turns),
-    models: collectModels(messages, lastResult),
-    stopReason: pickStopReason(lastResult, lastAssistant),
+    models: uniqueModels(extractMessageModels(messages, { order: "usage-first" })),
+    stopReason: extractStopReason(messages),
     durationMs: nonNegSafeIntString(lastResult?.duration_ms),
     costUsd: nonNegFloatString(lastResult?.total_cost_usd),
-    usage: extractUsageFields(lastResult?.usage),
+    usage: formatUsageStrings(extractMessagesUsage(messages)),
   };
 }
 
-function classFromStatus(status) {
-  if (status === 401 || status === 402 || status === 403) return "auth";
-  if (status === 429) return "rate-limit";
-  if (status >= 500 && status < 600) return "overloaded";
-  return "other";
-}
-
-function isMaxTurnsExceeded(last, maxTurns) {
-  if (last.subtype === "error_max_turns") return true;
-  if (last.subtype !== "success" || !/^\d{1,6}$/u.test(maxTurns)) return false;
-  return Number.isInteger(last.num_turns) && last.num_turns > Number(maxTurns);
-}
-
-function matchErrorType(last) {
-  const text = (Array.isArray(last.errors) ? last.errors : [])
-    .map((value) => (typeof value === "string" ? value : JSON.stringify(value)))
-    .join("\n");
-  for (const [errorType, failureClass] of ERROR_TYPE_ALLOWLIST) {
-    if (text.includes(`"type":"${errorType}"`)) return failureClass;
-  }
-  return "other";
-}
-
-function classifyFailure({ exists, messages }, maxTurns = "") {
-  if (!exists) return "no-execution";
-  const last = messages.at(-1);
-  if (!last || typeof last !== "object") return "other";
-  if (typeof last.api_error_status === "number") return classFromStatus(last.api_error_status);
-  if (isMaxTurnsExceeded(last, maxTurns)) return "max-turns";
-  return matchErrorType(last);
-}
-
 function resolveFailureClass(env, execution, taskResult) {
-  const explicit = sanitizeToken(env.KNOWN_FAILURE_CLASS);
+  const explicit = sanitizeClosedToken(env.KNOWN_FAILURE_CLASS);
   if (explicit || taskResult !== "failure") return explicit;
-  return classifyFailure(execution, String(env.MAX_TURNS ?? "").trim());
+  return classifyFailure(execution.messages, {
+    exists: execution.exists,
+    maxTurns: String(env.MAX_TURNS ?? "").trim(),
+    detectCreditStop: false,
+  });
 }
 
 function extractModels(explicitModels, messageModels) {
@@ -294,8 +216,8 @@ export function extractTelemetryMeta(rawEnv) {
     "task-result": taskResult,
     "failure-class": failureClass,
     handoff: sanitizeBoolString(env.HANDOFF),
-    "handoff-reason": sanitizeToken(env.HANDOFF_REASON),
-    "fallback-reason": sanitizeToken(env.FALLBACK_REASON),
+    "handoff-reason": sanitizeClosedToken(env.HANDOFF_REASON),
+    "fallback-reason": sanitizeClosedToken(env.FALLBACK_REASON),
     "stop-reason": fromMessages.stopReason,
     credential: sanitizeCredential(env.CREDENTIAL),
     turns: nonNegIntString(env.TURNS_INPUT) || fromMessages.turns,

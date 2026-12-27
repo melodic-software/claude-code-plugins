@@ -1,4 +1,4 @@
-// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl scripts/plugin-bundles/package.json
+// test-scope: .github/actions/report-lane-otel/action.yml .github/actions/report-lane-otel/extract.mjs .github/scripts/lib/claude-execution-log.mjs .github/scripts/lib/claude-execution-log.fixtures.mjs .github/workflows/upstream-apply-changelog.yml .github/workflows/on-claude-code-release.yml .github/workflows/_upstream-apply-changelog-leg.yml .github/workflows/_upstream-apply-changelog-scrub.yml plugins/session-flow/skills/running-retro/scripts/fixtures/claude-p-result.json plugins/source-control/scripts/fixtures/worktree-review-lane/judge-result-release.json plugins/evals/skills/plugin-eval/scripts/fixtures/run-validity/traces/IF6xuu.jsonl scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -6,6 +6,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { SPEND_LIMIT_MESSAGES } from "../../scripts/lib/claude-execution-log.fixtures.mjs";
 import { repoUrl, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { readOutputs } from "../check-kill-switch/fixtures/read-outputs.mjs";
 import { extractTelemetryMeta } from "./extract.mjs";
@@ -74,10 +75,10 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
     "max-turns": "",
     models: "claude-haiku-5-5,claude-opus-5-5",
     "duration-ms": "1855",
-    "input-tokens": "2",
-    "output-tokens": "4",
-    "cache-read-tokens": "0",
-    "cache-creation-tokens": "98015",
+    "input-tokens": "4",
+    "output-tokens": "680",
+    "cache-read-tokens": "4544",
+    "cache-creation-tokens": "100030",
     "cost-usd": "0.019605200000000003",
     "artifact-name": "automation-otel-on-mutation-tests-generate-subscription-2",
     "file-stem": "on-mutation-tests-generate-subscription-2",
@@ -93,10 +94,35 @@ test("extracts turns, models, usage, cost, duration, stop-reason, credential, an
   });
   assert.equal(jsonlMeta.turns, "3");
   assert.equal(jsonlMeta.models, "claude-opus-5-5");
+  assert.equal(jsonlMeta["input-tokens"], "2");
+  assert.equal(jsonlMeta["output-tokens"], "17");
+  assert.equal(jsonlMeta["cache-read-tokens"], "6696");
+  assert.equal(jsonlMeta["cache-creation-tokens"], "414");
   assert.equal(
     jsonlMeta["artifact-name"],
     "automation-otel-on-scan-architecture-find-candidates-1",
   );
+});
+
+test("lane telemetry leaves credit-stop classification to KNOWN_FAILURE_CLASS rather than inferring it from execution messages", () => {
+  const work = tempDir("report-lane-otel-credit-stop-");
+  const execFile = join(work, "spend-limit.json");
+  writeFileSync(execFile, JSON.stringify(SPEND_LIMIT_MESSAGES));
+
+  const inferred = extractTelemetryMeta({
+    EXECUTION_FILE: execFile,
+    LANE: "upstream-apply-changelog",
+    OUTCOME: "failure",
+  });
+  assert.equal(inferred["failure-class"], "other");
+
+  const explicit = extractTelemetryMeta({
+    EXECUTION_FILE: execFile,
+    LANE: "upstream-apply-changelog",
+    OUTCOME: "failure",
+    KNOWN_FAILURE_CLASS: "credit-stop",
+  });
+  assert.equal(explicit["failure-class"], "credit-stop");
 });
 
 test("drops secret-like credential values, prefers log-file usage, and classifies failure classes across status, max-turns, and error types", () => {
