@@ -569,6 +569,9 @@ from babysit_merge_policy_yaml import _reader_lines as _reader_lines
 from babysit_merge_policy_yaml import _records_below as _records_below
 from babysit_merge_policy_yaml import _shared_bash as _shared_bash
 from babysit_merge_policy_yaml import carry_refuses_in as carry_refuses_in
+from babysit_merge_policy_yaml import (
+    corpus_trigger_patterns_in as corpus_trigger_patterns_in,
+)
 from babysit_merge_policy_yaml import floor_paths_in as floor_paths_in
 from babysit_merge_policy_yaml import resolve_bash as resolve_bash
 from babysit_merge_policy_yaml import yaml_records as yaml_records

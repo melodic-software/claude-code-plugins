@@ -3,8 +3,9 @@
 import { spawnSync } from "node:child_process";
 import { join } from "node:path";
 
+const shellQuote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 const SELF = process.env.CLAUDE_CONFIG_DIR
-  ? join(process.env.CLAUDE_CONFIG_DIR, "context-usage", "cache-line.mjs")
+  ? shellQuote(join(process.env.CLAUDE_CONFIG_DIR, "context-usage", "cache-line.mjs"))
   : "~/.claude/context-usage/cache-line.mjs";
 const ESC = "\u001b[";
 const paint = (color, text, on) => (on ? `${ESC}${color}m${text}${ESC}0m` : text);
@@ -53,8 +54,6 @@ function cacheLine(payload, color) {
   }
   return `cache ${parts.join(" · ")}`;
 }
-
-const shellQuote = (s) => `'${s.replaceAll("'", "'\\''")}'`;
 
 function wire(settingsText) {
   let settings = {};

@@ -122,7 +122,7 @@ check "--after still prints the existing output when the payload is not JSON" \
   'kept' \
   --after 'echo kept'
 
-wire() { printf '%s' "$1" | node "$SUT" --wire 2>/dev/null; }
+wire() { printf '%s' "$1" | env -u CLAUDE_CONFIG_DIR node "$SUT" --wire 2>/dev/null; }
 
 out="$(wire '{}')"
 if [[ "$(jq -r '.statusLine.command' <<<"$out")" == 'node ~/.claude/context-usage/cache-line.mjs' &&
@@ -130,6 +130,27 @@ if [[ "$(jq -r '.statusLine.command' <<<"$out")" == 'node ~/.claude/context-usag
   pass "--wire with no statusLine prints the bare segment command"
 else
   fail "--wire bare: $out"
+fi
+
+weird_dir='/tmp/claude config/$(echo pwned)'
+out="$(printf '{}' | CLAUDE_CONFIG_DIR="$weird_dir" node "$SUT" --wire 2>/dev/null)"
+cmd="$(jq -r '.statusLine.command' <<<"$out")"
+parsed_script="$(sh -c "set -- $cmd; printf '%s' \"\$2\"")"
+if [[ "$cmd" == "node '/tmp/claude config/\$(echo pwned)/context-usage/cache-line.mjs'" &&
+  "$parsed_script" == "$weird_dir/context-usage/cache-line.mjs" ]]; then
+  pass "--wire shell-quotes CLAUDE_CONFIG_DIR with spaces and \$(...) without expanding it"
+else
+  fail "--wire custom CLAUDE_CONFIG_DIR: cmd=[$cmd] parsed=[$parsed_script]"
+fi
+
+out="$(printf '{"statusLine":{"type":"command","command":"echo hi"}}' | CLAUDE_CONFIG_DIR="$weird_dir" node "$SUT" --wire 2>/dev/null)"
+cmd="$(jq -r '.statusLine.command' <<<"$out")"
+parsed_script="$(sh -c "set -- $cmd; printf '%s' \"\$2\"")"
+parsed_after="$(sh -c "set -- $cmd; printf '%s' \"\$4\"")"
+if [[ "$parsed_script" == "$weird_dir/context-usage/cache-line.mjs" && "$parsed_after" == "echo hi" ]]; then
+  pass "--wire shell-quotes CLAUDE_CONFIG_DIR when wrapping an existing command"
+else
+  fail "--wire custom CLAUDE_CONFIG_DIR --after: cmd=[$cmd] script=[$parsed_script] after=[$parsed_after]"
 fi
 
 tricky=$'bash -c \'echo "it\'\\\'\'s $(date) (x)"\''

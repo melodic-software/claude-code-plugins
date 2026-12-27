@@ -130,6 +130,38 @@ assert_not_contains "pr-checks fixture does not emit corpus-trigger" "$out" "cor
 assert_contains ".python-version emits corpus-trigger" "$out" "corpus-trigger .python-version:"
 assert_contains "package.json emits corpus-trigger" "$out" "corpus-trigger package.json:"
 
+branch corpus-trigger-flush-and-comments
+write config/source-control.yaml \
+  "corpus_trigger_patterns: # trailing comment on section key" \
+  '- pattern: "tools/custom-*.py" # trailing comment on pattern' \
+  '  reason: "custom tool triggers full corpus" # trailing comment on reason' \
+  "- pattern: 'docs/hash # name.txt' # hash inside single quotes" \
+  '  reason: "hash pattern triggers full corpus"'
+commit flush-config
+g checkout -q -b corpus-trigger-flush-child
+write scripts/plan-test-lanes.sh "plan"
+write tools/custom-check.py "pass"
+write "docs/hash # name.txt" "hi"
+commit flush-changes
+out=$(bash "$SCRIPT" --dir "$REPO" --base corpus-trigger-flush-and-comments)
+assert_exit "flush-indent and trailing-comment corpus config exits 0" 0 "$?"
+assert_contains "flush-indent list item matches configured pattern" "$out" "corpus-trigger tools/custom-check.py: custom tool triggers full corpus"
+assert_contains "quoted value preserves hash while stripping trailing comment" "$out" "corpus-trigger docs/hash # name.txt: hash pattern triggers full corpus"
+
+branch corpus-trigger-bad-yaml
+write config/source-control.yaml \
+  "corpus_trigger_patterns:" \
+  '  - [unclosed'
+commit bad-source-control-yaml
+g checkout -q -b corpus-trigger-bad-yaml-child
+write scripts/plan-test-lanes.sh "plan"
+write .python-version "3.12"
+commit bad-yaml-changes
+out=$(bash "$SCRIPT" --dir "$REPO" --base corpus-trigger-bad-yaml)
+assert_exit "unparsable source-control.yaml still exits 0" 0 "$?"
+assert_contains "unparsable source-control.yaml emits a diagnostic note" "$out" "note: config/source-control.yaml could not be parsed"
+assert_contains "built-in corpus triggers still match on parse error" "$out" "corpus-trigger .python-version:"
+
 REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/scripts/plan-test-lanes.sh" ]]; then
   parity_out=$(
@@ -157,7 +189,11 @@ sibling_defaults = [pat for pat in defaults if pat.startswith("plugins/")]
 if sibling_defaults:
     print(f"SIBLING DEFAULTS: {sibling_defaults}")
     sys.exit(1)
-configured = {pat for pat, _ in mod.configured_corpus_triggers(repo_root=repo_root)}
+patterns, notes = mod.configured_corpus_triggers(repo_root=repo_root)
+if notes:
+    print(f"CONFIG NOTES: {notes}")
+    sys.exit(1)
+configured = {pat for pat, _ in patterns}
 actual = defaults | configured
 if actual != expected:
     print(f"MISMATCH actual={sorted(actual)} expected={sorted(expected)}")

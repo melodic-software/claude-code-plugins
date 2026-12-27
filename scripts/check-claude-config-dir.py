@@ -32,10 +32,14 @@ EXCLUDED_PARTS = frozenset(
 EXCLUDED_NAMES = frozenset({"conftest.py", "test-helpers.sh"})
 
 EXEMPT_FILES: dict[str, str] = {
+    "plugins/context-usage/hooks/post-compact-mark.sh": "published fixed-path context-usage reader contract (~/.claude/context-usage/context/<sid>.compacted)",
     "plugins/disk-hygiene/lib/install_authority.py": "security boundary: trusted_config_dir derives from the OS account profile home, not env vars",
     "plugins/disk-hygiene/lib/policy_cascade.py": "retired-path warning for legacy ~/.claude/disk-hygiene.json",
     "plugins/guardrails/hooks/block-root-delete-target-judge.sh": "guardrail matcher protecting ~/.claude from root deletion",
     "plugins/harness-config/skills/setup/scripts/wsl-profile.sh": "emits Windows-side WSL deny rules for /mnt/<drive>/Users/<user>/.claude/**",
+    "plugins/rate-limits/hooks/levels.ts": "published fixed-path rate-limits reader contract (~/.claude/rate-limits/)",
+    "plugins/rate-limits/hooks/record-rate-limit-stop.sh": "published fixed-path rate-limits reader contract (~/.claude/rate-limits/)",
+    "plugins/rate-limits/hooks/register.tsx": "published fixed-path rate-limits reader contract (~/.claude/rate-limits/)",
     "plugins/source-control/skills/pull-request/scripts/parse-branch-issue.sh": "retired-path warning for legacy ~/.claude/source-control.md",
 }
 

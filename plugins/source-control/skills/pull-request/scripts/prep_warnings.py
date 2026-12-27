@@ -64,7 +64,7 @@ def eval_home(path: str) -> str | None:
 
 
 def skill_cuts(found: dict[str, tuple[str, int]]) -> list[str]:
-    lines = []
+    lines: list[str] = []
     for path, (status, removed) in sorted(found.items()):
         home = eval_home(path)
         if home is None or status == "A" or removed == 0:
@@ -87,12 +87,14 @@ def floor_at(base: str) -> tuple[risk.Floor, list[str]]:
             break
         except GitError:
             continue
-    if text is None:
-        return risk.floor_for(), []
-    try:
-        return risk.floor_for(policy.floor_paths_in(text)), []
-    except (risk.FloorRowError, policy.PolicyReadError) as exc:
-        return risk.floor_for(), [f"note: {exc}; only the built-in floor is matched"]
+    notes: list[str] = []
+    if text is not None:
+        try:
+            return risk.floor_for(policy.floor_paths_in(text)), []
+        except (risk.FloorRowError, policy.PolicyReadError):
+            exc = sys.exc_info()[1]
+            notes = [f"note: {exc}; only the built-in floor is matched"]
+    return risk.floor_for(), notes
 
 
 def protected_paths(
@@ -138,67 +140,42 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def _unquote_yaml_scalar(raw: str) -> str:
-    value = raw.strip()
-    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
-        return value[1:-1]
-    return value
-
-
 def parse_corpus_trigger_patterns(text: str) -> tuple[tuple[str, str], ...]:
-    in_section = False
-    section_indent = 0
-    rows: list[dict[str, str]] = []
-    for raw_line in text.splitlines():
-        stripped = raw_line.strip()
-        if not stripped or stripped.startswith("#"):
-            continue
-        indent = len(raw_line) - len(raw_line.lstrip(" "))
-        if not in_section:
-            if stripped == "corpus_trigger_patterns:":
-                in_section = True
-                section_indent = indent
-            continue
-        if indent <= section_indent:
-            break
-        item = stripped
-        if item.startswith("- "):
-            rows.append({})
-            item = item[2:].strip()
-        if not rows or ":" not in item:
-            continue
-        key, _, rest = item.partition(":")
-        key = key.strip()
-        if key in ("pattern", "reason"):
-            rows[-1][key] = _unquote_yaml_scalar(rest)
-    result: list[tuple[str, str]] = []
-    for row in rows:
-        pattern = row.get("pattern", "").strip()
-        reason = row.get("reason", "").strip()
-        if pattern and reason:
-            result.append((pattern, reason))
-    return tuple(result)
+    return policy.corpus_trigger_patterns_in(text)
 
 
 def configured_corpus_triggers(
     base: str | None = None, repo_root: Path | None = None
-) -> tuple[tuple[str, str], ...]:
+) -> tuple[tuple[tuple[str, str], ...], list[str]]:
     text: str | None = None
+    source: str | None = None
     for rel in SOURCE_CONTROL_CONFIG_PATHS:
-        if base is not None:
+        if base is None:
+            candidate = (repo_root or Path.cwd()) / rel
+            if candidate.is_file():
+                try:
+                    text = candidate.read_text(encoding="utf-8")
+                    source = rel
+                    break
+                except OSError:
+                    continue
+        else:
             try:
                 text = git("show", f"{base}:{rel}")
+                source = rel
                 break
             except GitError:
                 continue
-        candidate = (repo_root or Path.cwd()) / rel
-        if candidate.is_file():
-            try:
-                text = candidate.read_text(encoding="utf-8")
-                break
-            except OSError:
-                continue
-    return () if text is None else parse_corpus_trigger_patterns(text)
+    if text is None:
+        return (), []
+    try:
+        return parse_corpus_trigger_patterns(text), []
+    except policy.PolicyReadError:
+        exc = sys.exc_info()[1]
+        return (), [
+            f"note: {source} could not be parsed ({exc});"
+            " only built-in corpus trigger patterns are matched"
+        ]
 
 
 def corpus_triggers(
@@ -231,9 +208,10 @@ def main(argv: list[str] | None = None) -> int:
         print(f"prep-warnings: {exc}", file=sys.stderr)
         return 2
     floor, notes = floor_at(args.base)
-    extra_triggers = configured_corpus_triggers(args.base)
+    extra_triggers, trigger_notes = configured_corpus_triggers(args.base)
     for line in [
         *notes,
+        *trigger_notes,
         *skill_cuts(found),
         *protected_paths(list(found), args.denied_path, floor),
         *(

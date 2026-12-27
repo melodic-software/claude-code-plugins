@@ -4,8 +4,7 @@ export type Tiers = [number, number, number];
 export const DEFAULT_TIERS: Tiers = [50, 75, 90];
 export const LEVELS_FILE = "levels.json";
 
-export const contractFile = (home: string, file: string, configDir?: string) =>
-  `${(configDir || `${home}/.claude`).replace(/\/+$/, "")}/rate-limits/${file}`;
+export const contractFile = (home: string, file: string) => `${home}/.claude/rate-limits/${file}`;
 
 export const validTiers = (value: unknown): value is Tiers =>
   Array.isArray(value) &&
@@ -15,11 +14,8 @@ export const validTiers = (value: unknown): value is Tiers =>
   value[1] < value[2];
 
 export async function readTiers($: EngineInterface, home: string | undefined): Promise<Tiers> {
-  const configDir = await $.env.get("CLAUDE_CONFIG_DIR");
-  if (!configDir && !home) return DEFAULT_TIERS;
-  const text = await $.fs
-    .read(contractFile(home ?? "", LEVELS_FILE, configDir))
-    .catch(() => undefined);
+  if (!home) return DEFAULT_TIERS;
+  const text = await $.fs.read(contractFile(home, LEVELS_FILE)).catch(() => undefined);
   if (typeof text !== "string") return DEFAULT_TIERS;
   try {
     const tiers = (JSON.parse(text) as { tiers?: unknown }).tiers;

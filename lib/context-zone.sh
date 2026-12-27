@@ -9,10 +9,9 @@ unknown() {
 sid="${1:-}"
 [[ "$sid" =~ ^[A-Za-z0-9_-]{1,128}$ ]] || unknown
 command -v jq >/dev/null 2>&1 || unknown
-cfg_dir="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
-[[ -n "$cfg_dir" ]] || unknown
+[[ -n "${HOME:-}" ]] || unknown
 
-snap="${cfg_dir%/}/context-usage/context/$sid.json"
+snap="$HOME/.claude/context-usage/context/$sid.json"
 [[ -r "$snap" ]] || unknown
 
 # printf %(fmt)T needs bash 4.2; on 3.2 printf fails and the clock falls back to date:

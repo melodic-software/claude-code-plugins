@@ -684,19 +684,15 @@ capture run "$r"
 assert_eq "standards: a checkout of another repository with the same folder name is not read" "1||yes" \
   "$rc|$out|$(grep -q 'holds another repository' "$ERR" && echo yes)"
 other="$(newrepo "")" || exit 2
-git -C "$other" remote add origin "https://github.com/other-org/standards.git"
 ship "$other" "$(sp '^ENV: .+')"
 standards "$r"
 STANDARDS_DIR="$other" capture run "$r"
-assert_eq "standards: STANDARDS_DIR pointing to another origin does not stand in for acme/rules" "0|^STD-[0-9]+: .+|" "$STD"
-acme_std="$(newrepo "")" || exit 2
-git -C "$acme_std" remote add origin "https://github.com/acme-corp/standards.git"
-ship "$acme_std" "$(sp '^ACME-[0-9]+: .+')"
-r="$(newrepo "standards_repository: acme-corp/standards")" || exit 2
-STANDARDS_DIR="$acme_std" capture run "$r"
-assert_eq "standards: STANDARDS_DIR is honored for any configured standards_repository (acme-corp/standards)" "0|^ACME-[0-9]+: .+|" "$STD"
-git -C "$acme_std" rm -q --cached "$SHIPPED"
-STANDARDS_DIR="$acme_std" capture run "$r"
+assert_eq "standards: STANDARDS_DIR does not stand in for another repository" "0|^STD-[0-9]+: .+|" "$STD"
+r="$(newrepo "standards_repository: melodic-software/standards")" || exit 2
+STANDARDS_DIR="$other" capture run "$r"
+assert_eq "standards: STANDARDS_DIR is the checkout of melodic-software/standards" "0|^ENV: .+|" "$STD"
+git -C "$other" rm -q --cached "$SHIPPED"
+STANDARDS_DIR="$other" capture run "$r"
 assert_eq "standards: a file that git does not track in STANDARDS_DIR is reported with its fix" "1||yes" \
   "$rc|$out|$(grep -q "git does not track $SHIPPED there. Fix: delete that file.*Not a fix" "$ERR" && echo yes)"
 STANDARDS_DIR="$TEST_TMPDIR/absent" capture run "$r"

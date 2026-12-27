@@ -34,7 +34,8 @@ need_value() {
 }
 
 REPO_ROOT=""
-HOME_DIR="${CODE_METRICS_HOME:-${HOME:-/}}"
+DEFAULT_HOME="${HOME:-/}"
+HOME_DIR="${CODE_METRICS_HOME:-$DEFAULT_HOME}"
 USER_OPTION="${CODE_METRICS_USER_FILE:-}"
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -140,7 +141,11 @@ rm -f "$user_warn"
 team_file="$REPO_ROOT/config/code-metrics.yaml"
 [[ -f "$team_file" ]] || team_file="$REPO_ROOT/docs/conventions/code-metrics.yaml"
 retired_file="$REPO_ROOT/.claude/code-metrics.yaml"
-user_claude_dir="${CLAUDE_CONFIG_DIR:-$HOME_DIR/.claude}"
+if [[ -n "${CLAUDE_CONFIG_DIR:-}" && "$HOME_DIR" == "$DEFAULT_HOME" ]]; then
+  user_claude_dir="$CLAUDE_CONFIG_DIR"
+else
+  user_claude_dir="$HOME_DIR/.claude"
+fi
 if [[ -f "$retired_file" && ! "$retired_file" -ef "${user_claude_dir%/}/code-metrics.yaml" ]]; then
   if [[ -f "$team_file" ]]; then
     row WARN "layer team location" "$retired_file is the retired team file and is not read; delete it"

@@ -30,11 +30,10 @@ if [[ "$INPUT" =~ \"trigger\"[[:space:]]*:[[:space:]]*\"(manual|auto)\" ]]; then
   TRIGGER="${BASH_REMATCH[1]}"
 fi
 
-CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
-[[ -n "$CONFIG_DIR" ]] || exit 0
-CTX_DIR="${CONFIG_DIR%/}/context-usage/context"
+[[ -n "${HOME:-}" ]] || exit 0
+CTX_DIR="$HOME/.claude/context-usage/context"
 [[ -d "$CTX_DIR" ]] || mkdir -p "$CTX_DIR" 2>/dev/null || exit 0
-chmod 700 "${CONFIG_DIR%/}/context-usage" "$CTX_DIR" 2>/dev/null || true
+chmod 700 "$HOME/.claude/context-usage" "$CTX_DIR" 2>/dev/null || true
 umask 077
 
 ts=""

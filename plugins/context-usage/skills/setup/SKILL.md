@@ -115,10 +115,7 @@ to start on some hosts because the path is too long, while reading a named file 
    name (`smart_max_*`, `acceptable_max_*`, or `smart`, `acceptable` or `dumb` under `actions`) is
    INFO: read as its new name; remediation `apply`, which renames it. The module
    resolves zones from the live session, so a machine with no snapshot files still gets lines.
-6. **Cache-line copy** (INFO only). When `~/.claude/context-usage/cache-line.mjs` exists, compare
-   it byte for byte with `${CLAUDE_PLUGIN_ROOT}/scripts/cache-line.mjs`: identical → INFO current;
-   different → INFO stale, remediation `apply cache-line`. Absent → INFO not installed, which is
-   the default and never a defect.
+6. **Cache-line copy** (INFO only). When `${CLAUDE_CONFIG_DIR:-~/.claude}/context-usage/cache-line.mjs` exists, compare it byte for byte with `${CLAUDE_PLUGIN_ROOT}/scripts/cache-line.mjs`: identical → INFO current; different → INFO stale (remediation `apply cache-line`); absent → INFO not installed (default).
 7. **Option posture**. Report every option, each as its own row with the value substituted below
    and what that value does. Never collapse them into one "active" status: a plugin that is
    enabled while its hook option is false, or whose lines are off, is the exact state an operator is
@@ -211,16 +208,16 @@ when the operator confirms. The `defaults` argument changes only how a present f
 `apply` never touches `settings.json`, the snapshot directory, or anything in
 `~/.claude/context-usage/` other than `zones.json`.
 
-## `apply cache-line` (writes only `~/.claude/context-usage/cache-line.mjs`, on explicit request)
+## `apply cache-line` (writes only `<config>/context-usage/cache-line.mjs`, on explicit request)
 
-Places the optional prompt-cache status-line segment at a fixed path this plugin owns, so the
-operator's status line never depends on where the installed plugin's files live. Pointer: for
-where those files live, see
-<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>.
+Places the optional prompt-cache status-line segment at `<config>/context-usage/cache-line.mjs`
+(where `<config>` is `${CLAUDE_CONFIG_DIR:-~/.claude}`), so the status line never depends on the
+installed plugin path (see
+<https://code.claude.com/docs/en/plugins/manifest-reference#where-each-variable-resolves>).
 
 1. **Copy** `${CLAUDE_PLUGIN_ROOT}/scripts/cache-line.mjs` to
-   `~/.claude/context-usage/cache-line.mjs`, creating the directory if needed. When the target is
-   already byte-identical, write nothing and say so.
+   `<config>/context-usage/cache-line.mjs`, creating the directory if needed. When already
+   byte-identical, write nothing and say so.
 2. **Find the `statusLine` in effect.** Read (read-only) every settings file that can set it and
    take the one that wins by Claude Code's settings precedence; name that file to the operator. When
    the winner is managed settings, stop: the operator cannot change it, so report that and print no
@@ -262,4 +259,4 @@ or drop the bare segment, first. Readers then read `unknown` and take their cons
 - Install `jq`, `node` or any system package.
 - Write to the snapshot directory `~/.claude/context-usage/context/`; the module owns those files.
 - Write anywhere outside `~/.claude/context-usage/zones.json` and, on `apply cache-line` only,
-  `~/.claude/context-usage/cache-line.mjs`, including the sibling `rate-limits` directory.
+  `<config>/context-usage/cache-line.mjs`, including the sibling `rate-limits` directory.

@@ -97,6 +97,12 @@ printf 'size:\n  file_lines: 430\n' >"$home_repo/.claude/code-metrics.yaml"
 out="$(check "$home_repo" "$home_repo")"
 assert_row "a home-root old user-global file is not read" "$out" "reference file_lines +1000 \(layer: bundled default\)"
 assert_no_row "a home-root user-global file is not called retired" "$out" "layer team location"
+out="$(CLAUDE_CONFIG_DIR="$WORK/custom-claude" check "$home_repo" "$home_repo")"
+assert_no_row "explicit --home still ignores CLAUDE_CONFIG_DIR for retired check" "$out" "layer team location"
+out="$(HOME="$home_repo" CLAUDE_CONFIG_DIR="$WORK/custom-claude" bash "$SCRIPT" --repo-root "$home_repo")"
+assert_row "default HOME with relocated CLAUDE_CONFIG_DIR flags repo .claude file as retired" "$out" "WARN  layer team location"
+out="$(HOME="$home_repo" CLAUDE_CONFIG_DIR="$home_repo/.claude" bash "$SCRIPT" --repo-root "$home_repo")"
+assert_no_row "default HOME with matching CLAUDE_CONFIG_DIR does not flag user file as retired" "$out" "layer team location"
 
 (cd "$repo" && git rm -q --cached docs/conventions/code-metrics.yaml && git commit -q -m untrack)
 printf 'docs/conventions/code-metrics.yaml\n' >"$repo/.gitignore"

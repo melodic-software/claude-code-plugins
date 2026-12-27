@@ -495,11 +495,10 @@ async function statusText($: EngineInterface, st: State, cfg: Config) {
     return `${name} window: ${limit.percentUsed}% used, ${modelVerdict(levelOf(limit.percentUsed, cfg), cfg)}${reset}`;
   });
   const home = await homeDir($);
-  const configDir = await $.env.get("CLAUDE_CONFIG_DIR");
   const snapshot = !cfg.writes
     ? "off (rate_limits_enabled is false)"
-    : configDir || home
-      ? contractFile(home ?? "", SNAPSHOT_FILE, configDir)
+    : home
+      ? contractFile(home, SNAPSHOT_FILE)
       : "no home directory to write under";
   const spend = spendOf(st);
   return [
@@ -619,11 +618,10 @@ async function writeSnapshot(
 ) {
   if (!cfg.writes || st.origin?.kind === "task-notification" || st.reading === undefined) return;
   const home = await homeDir($);
-  const configDir = await $.env.get("CLAUDE_CONFIG_DIR");
-  if (!configDir && !home) return;
-  const target = contractFile(home ?? "", SNAPSHOT_FILE, configDir);
+  if (!home) return;
+  const target = contractFile(home, SNAPSHOT_FILE);
   const [now, sessionId] = await Promise.all([$.clock.now(), $.session.id()]);
-  const email = home ? await accountEmail($, st, home) : undefined;
+  const email = await accountEmail($, st, home);
   const body = snapshotBody(isoSeconds(now), sessionId, st.reading, email);
   const sig = JSON.stringify({ ...body, captured_at: undefined });
   if (
