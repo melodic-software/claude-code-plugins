@@ -3,6 +3,12 @@
 All notable changes to the `domain-driven-design` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.12.6] - 2026-12-27
+
+### Changed
+
+- Align the fallback glossary entry example in `context/glossary-contract.md` with heading-based entries (`## Invoice`) for GitHub anchor compatibility.
+
 ## [0.12.5] - 2026-12-26
 
 ### Changed
