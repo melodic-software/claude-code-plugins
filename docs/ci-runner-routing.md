@@ -131,7 +131,7 @@ diff-scoped step diffs against it:
 - **Push to `main`:** no run, in `pr-require-checks.yml` or
   `pr-test-platforms.yml`. Commits normally reach `main` through the merge queue,
   whose merge-group run already tested that SHA.
-- **Schedule (09:17 UTC) and dispatch:** the whole tree. That means
+- **Weekly schedule (Monday 09:17 UTC) and dispatch:** the whole tree. That means
   the full contract corpus, the whole-repository ShellCheck, and the check-25
   scan over every skill. This run catches what a diff cannot show: a suite that
   asserts against the live tree, or a dependency the selector does not see.

@@ -67,18 +67,11 @@ if ((use_assembled == 1)); then
   mv "$mapped" "$list"
 fi
 
-shard_empty="false"
 if ((shard_total > 1)); then
   sharded="${list}.shard-${shard_idx}-of-${shard_total}"
   awk -v idx="$shard_idx" -v total="$shard_total" '((NR - 1) % total) + 1 == idx' "$list" >"$sharded"
   mv "$sharded" "$list"
-  if [[ ! -s "$list" ]]; then
-    shard_empty="true"
-  fi
 fi
 
 [[ -s "$list" ]] || list=''
-{
-  printf 'files-from=%s\n' "$list"
-  printf 'empty=%s\n' "$shard_empty"
-} >>"${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"
+printf 'files-from=%s\n' "$list" >>"${GITHUB_OUTPUT:?GITHUB_OUTPUT is required}"

@@ -27,11 +27,16 @@ export const RENAMED_JOBS = Object.freeze({
   "check-hook-budget-windows": "Check Hook Budget Windows",
 });
 const JOB_NAME = /^([a-z-]+)( \(.*\))?$/;
+const SHARD_COLLAPSED_JOBS = new Set(["Lint Shell"]);
 const checkName = (name) => {
-  const match = JOB_NAME.exec(String(name));
-  return match !== null && Object.hasOwn(RENAMED_JOBS, match[1])
-    ? `${RENAMED_JOBS[match[1]]}${match[2] ?? ""}`
-    : name;
+  const raw = String(name);
+  const match = JOB_NAME.exec(raw);
+  const display =
+    match !== null && Object.hasOwn(RENAMED_JOBS, match[1])
+      ? `${RENAMED_JOBS[match[1]]}${match[2] ?? ""}`
+      : raw;
+  const collapsed = /^(.+) \([^)]+\)$/.exec(display);
+  return collapsed !== null && SHARD_COLLAPSED_JOBS.has(collapsed[1]) ? collapsed[1] : display;
 };
 
 function checksForFailedJob(job, annotations, baseline) {
