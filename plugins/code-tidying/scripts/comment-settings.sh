@@ -13,7 +13,7 @@ REQUIRED_KEYS=" comment_lint comment_posture "
 TIGHTEN_KEYS="${REQUIRED_KEYS}doc_scope doc_max_lines "
 LINT_KEYS="${TIGHTEN_KEYS}class_c_max_lines "
 ORG_FILE=comment-policy.org.yaml
-NAME_REPOSITORY="name the repository that holds the organization's comment policy, such as melodic-software/standards"
+NAME_REPOSITORY="name the repository that holds the organization's comment policy as <owner>/<repo>"
 SHIPPED_ORG="components/comment-policy/$ORG_FILE"
 AUTOMATION_FILE=automation.json
 OPT_IN_FILE=source-control.yaml
@@ -50,14 +50,15 @@ A repository whose <home>/source-control.yaml sets
 standards_repository: <owner>/<repo> takes that repository's
 components/comment-policy/comment-policy.org.yaml as its org layer, named as <file> in the
 output. Its own <home>/comment-policy.org.yaml is then not read, and one that differs is named
-on stderr. A script run from melodic-software/standards reads the file beside it for that name.
-Any other case reads the checkout that lefthook keeps in the clone
-(<git common dir>/info/lefthook-remotes/<repo>-main) when its origin is that repository; for
-melodic-software/standards, $STANDARDS_DIR goes first. Nothing is fetched here: when that file
-is not found, the repository's own <home>/comment-policy.org.yaml is read; without one,
-comment_lint and comment_posture get an invalid line that says why. They get it too, and that own
-file is not read, when git does not track the file there or cannot read the folder as a checkout. A checkout of
-melodic-software/standards that gives no valid value for the two is an error (exit 3).
+on stderr. A script run from a checkout of that standards repository reads the file beside it.
+Any other case reads $STANDARDS_DIR (when its origin or declared standards repository matches,
+or neither is set) or the checkout that lefthook keeps in the clone (<git common dir>/info/lefthook-remotes/<repo>-main) when its
+origin is that repository. Nothing is fetched here: when no checkout of that repository is
+found, the repository's own <home>/comment-policy.org.yaml is read; without one,
+comment_lint and comment_posture get an invalid line that says why. A checkout of the named
+standards repository (beside the script, in $STANDARDS_DIR, or in lefthook-remotes) that lacks
+the file, gives no valid value for the two, or where git does not track the file or cannot read
+the folder as a checkout, is an error (exit 3).
 The other keys are read from <home>/code-tidying.yaml and
 <home>/code-tidying.local.yaml.
 
@@ -110,8 +111,8 @@ A comment-policy.yaml or comment-policy.local.yaml that does not parse and names
 policy key gets no such line: stderr names it once, with the fix.
 A layer that does not apply (no git working tree, a root that is $HOME or an
 ancestor of it, a broken pointer) prints every key as unset with that reason. The
-caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when the
-baseline of melodic-software/standards applies and gives no valid comment_lint and comment_posture,
+caller resolves userConfig and the defaults. Exit 2 on a usage error, 3 when a checkout of the
+named standards repository applies and gives no valid comment_lint and comment_posture,
 4 when automation.json, a setting in it or a comment_lint level cannot be read, as described above.
 EOF
 }
@@ -330,7 +331,7 @@ read_automation() {
       ;;
     *)
       auto_problem="$3 was not read, because automation-conventions.sh beside comment-settings.sh ended with status $auto_rc"
-      auto_fix="copy comment-settings.sh and every automation-conventions file from one commit of melodic-software/standards"
+      auto_fix="copy comment-settings.sh and every automation-conventions file from one commit of the standards repository"
       ;;
   esac
 }
@@ -457,7 +458,7 @@ read_automation_repository() {
 }
 
 resolve_named_org() {
-  local line repo="" dir auto_rc=1 find_rc=0
+  local line repo="" repo_lower="" dir auto_rc=1 find_rc=0
   if ((${#AUTOMATION_COPIES[@]})); then
     read_automation_repository
     repo="$auto_value"
@@ -477,22 +478,30 @@ resolve_named_org() {
     fi
     return 0
   fi
-  shopt -s nocasematch
-  if [[ "$repo" == melodic-software/standards && "$HERE" == */components/lefthook/comment-lint ]]; then
-    ORG_REQUIRED=1
-    repo=melodic-software/standards
-    dir="${HERE%/*/*/*}"
+  repo_lower="$(printf '%s' "$repo" | tr '[:upper:]' '[:lower:]')"
+  # shellcheck source=../lib/standards-checkout.sh
+  source "$LIB/standards-checkout.sh" || exit 3
+  if [[ "$HERE" == */components/lefthook/comment-lint ]]; then
+    STANDARDS_REPOSITORY="$repo_lower"
+    STANDARDS_PROBLEM=""
+    STANDARDS_CHECKOUT="${HERE%/*/*/*}"
+    sc_name="$repo_lower"
+    if is_standards_checkout; then
+      ORG_REQUIRED=1
+      repo="$repo_lower"
+      dir="$STANDARDS_CHECKOUT"
+      if [[ -f "$dir/$SHIPPED_ORG" ]] && ! require_tracked_in_checkout "$SHIPPED_ORG"; then
+        ORG_MISSING="not read: $STANDARDS_PROBLEM"
+      fi
+    fi
   fi
-  shopt -u nocasematch
   if [[ -z "$ORG_REQUIRED" ]]; then
-    # shellcheck source=../lib/standards-checkout.sh
-    source "$LIB/standards-checkout.sh" || exit 3
     find_standards_checkout "$root" "$repo" "$SHIPPED_ORG" || find_rc=$?
     ((find_rc != 1)) || [[ ! -f "$ORG_PATH" ]] || return 0
     repo="$STANDARDS_REPOSITORY"
     dir="$STANDARDS_CHECKOUT"
     ORG_MISSING="${STANDARDS_PROBLEM:+not read: $STANDARDS_PROBLEM}"
-    [[ "$repo" != melodic-software/standards || ! (-n "${STANDARDS_DIR:-}" || -d "$dir") ]] || ORG_REQUIRED=1
+    [[ (-n "${STANDARDS_DIR:-}" && "$dir" == "$STANDARDS_DIR") || -d "$dir" ]] && ORG_REQUIRED=1
   fi
   if [[ -z "$list_key" && -f "$ORG_PATH" ]] &&
     ! cmp -s <(tr -d '\r' <"$ORG_PATH") <(tr -d '\r' <"$dir/$SHIPPED_ORG" 2>/dev/null); then
@@ -561,7 +570,7 @@ explain_unparsed() {
   fi
   if [[ "$error" == "$1" ]]; then
     FILE_PARSE_PROBLEM[slot]="could not be parsed, because awk did not run yaml-subset.awk"
-    FILE_PARSE_FIX[slot]="install awk, and copy comment-settings.sh and yaml-subset.awk from one commit of melodic-software/standards"
+    FILE_PARSE_FIX[slot]="install awk, and copy comment-settings.sh and yaml-subset.awk from one commit of the standards repository"
     return 0
   fi
   FILE_PARSE_PROBLEM[slot]="does not parse at line ${error%%$'\t'*}: ${error#*$'\t'}"
@@ -750,8 +759,8 @@ if [[ -n "$ORG_REQUIRED" ]]; then
     read_layer "$ORG" "$key"
     if [[ -z "$val" ]]; then
       if [[ -z "$ORG_MISSING" ]]; then
-        printf -v bad '%s is missing, unreadable, does not parse or sets no valid %s. Fix: check out components/comment-policy of melodic-software/standards again. Not a fix: removing standards_repository, or adding a local %s.' \
-          "$ORG_PATH" "$key" "$ORG_FILE"
+        printf -v bad '%s is missing, unreadable, does not parse or sets no valid %s. Fix: check out components/comment-policy of %s again. Not a fix: removing standards_repository, or adding a local %s.' \
+          "$ORG_PATH" "$key" "${ORG%%:*}" "$ORG_FILE"
       fi
       printf 'comment-settings: %s takes the comment policy from %s, so no setting was read: %s\n' "$OPT_IN_SRC" "$ORG" "$bad" >&2
       exit 3
