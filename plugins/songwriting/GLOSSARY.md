@@ -1,6 +1,6 @@
 # Songwriting glossary
 
-The language of one context: writing lyrics with the songwriting plugin. If a skill or a page disagrees with an entry, report it.
+The language of one context: writing lyrics with the songwriting plugin. `Avoid:` marks names we rejected: use the entry's name instead. If a skill or a page disagrees with an entry, report it.
 
 ## Box
 
@@ -14,13 +14,13 @@ A stressed syllable in a place where the melody, or the verse you are matching, 
 
 A place where the structure makes the listener notice the words most: above all the first and last line of a section, but also the start and end of a single line, and any line that surprises by being shorter, longer or extra.
 
-Also called: hot spot
+Avoid: hot spot
 
 ## Recolor
 
 To give a chorus, refrain or title a new meaning through what is sung before it, while its own words stay the same. If its words change, that is a rewrite.
 
-Also called: repaint
+Avoid: repaint
 
 ## Refrain
 

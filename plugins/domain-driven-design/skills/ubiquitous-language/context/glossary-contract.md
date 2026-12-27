@@ -10,7 +10,7 @@ fallback when the repository provides no entry convention:
 
 Terms the billing team uses. Avoid marks words we rejected; use the chosen term or verb instead.
 
-**Invoice**
+## Invoice
 
 A request for payment issued to a customer after delivery.
 
