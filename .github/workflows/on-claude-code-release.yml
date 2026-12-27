@@ -28,7 +28,7 @@ jobs:
     name: Report Refused Trigger
     needs: verify-trigger
     if: needs.verify-trigger.outputs.trigger-trusted != '' && github.run_attempt == '1'
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
@@ -41,7 +41,7 @@ jobs:
     name: Select Release
     needs: verify-trigger
     if: needs.verify-trigger.outputs.proceed == 'true'
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 10
     cache-mode: none
     permissions: { actions: read, contents: read }
@@ -195,7 +195,7 @@ jobs:
     name: File New Model Issues
     needs: [select-release, check-release-surfaces]
     if: ${{ !cancelled() && needs.check-release-surfaces.outputs.models != '' && github.run_attempt == '1' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: { contents: read, issues: write }
@@ -238,7 +238,7 @@ jobs:
     name: Record Result
     needs: [select-release, verify-env-scrub, verify-env-scrub-subscription, verify-env-scrub-fallback, check-release-surfaces]
     if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1' }}
-    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5
     cache-mode: none
     permissions: {}

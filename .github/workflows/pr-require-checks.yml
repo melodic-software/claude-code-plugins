@@ -13,7 +13,7 @@ jobs:
     name: Clean Merge Group Zombies
     if: github.event_name == 'merge_group'
     continue-on-error: true
-    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-24.04' }}
+    runs-on: ${{ vars.RUNNER_ROLE_HOSTED_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 3
     cache-mode: none
     permissions: { actions: write, contents: read }
@@ -24,6 +24,7 @@ jobs:
     if: ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'merge_group' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 3
+    cache-mode: none
     permissions: { actions: read, contents: read, pull-requests: read }
     outputs: { run-url: '${{ steps.run.outputs.run-url }}', reused: '${{ steps.run.outputs.reused }}' }
     steps:
