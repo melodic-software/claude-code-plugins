@@ -2,7 +2,7 @@
 
 import fs from 'node:fs'
 import path from 'node:path'
-import { DATE_RE, ID_RE, READ_STATES, WORK_TYPES } from './lib/common.mjs'
+import { DATE_RE, ID_RE, READ_STATES, WORK_TYPES } from './lib/route-domain.mjs'
 import { buildVerdicts, parseBoardPage } from './lib/board-parser.mjs'
 
 function die(msg) {

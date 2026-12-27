@@ -1,4 +1,4 @@
-import { smooth } from "./dom-utils.js";
+import { smooth } from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initSurfaces(ctx) {

@@ -320,4 +320,42 @@ for spoke_trigger in plugins/demo/reference/guide.md scripts/spoke-size-exemptio
   rm -f "$repo/$spoke_trigger"
 done
 
+repo="$TMP/glossary-and-suffixes"
+make_repo "$repo"
+mkdir -p "$repo/scripts" "$TMP/std-glossary/components/glossary-policy"
+cp "$SELF_DIR/check-banned-suffixes.mjs" "$repo/scripts/"
+: >"$repo/scripts/banned-suffix-baseline.txt"
+cat >"$TMP/std-glossary/components/glossary-policy/check-glossaries.mjs" <<'JS'
+process.exit(process.env.STUB_GLOSSARY_FAIL === "1" ? 1 : 0);
+JS
+git_test_config "$repo" add scripts
+git_test_config "$repo" commit -q -m "chore: seed suffix and glossary checks"
+git_test_config "$repo" update-ref refs/remotes/origin/main HEAD
+
+printf '# Glossary\n' >"$repo/GLOSSARY.md"
+list_out="$(cd "$repo" && STANDARDS_DIR="$TMP/std-glossary" bash "$SCRIPT" --base origin/main --list 2>&1)"
+if [[ "$list_out" == *"glossary-policy"* ]]; then
+  ok "--list selects glossary-policy when GLOSSARY.md changes"
+else
+  fail "GLOSSARY.md should select glossary-policy: $list_out"
+fi
+rc=0
+out="$(cd "$repo" && STANDARDS_DIR="$TMP/std-glossary" STUB_GLOSSARY_FAIL=1 PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  glossary-policy"* ]]; then
+  ok "pre-pr-check runs glossary-policy and fails when check-glossaries.mjs exits 1"
+else
+  fail "glossary-policy failure unexpected (rc=$rc): $out"
+fi
+rm -f "$repo/GLOSSARY.md"
+
+printf 'export const x = 1;\n' >"$repo/scripts/bad-helper.mjs"
+rc=0
+out="$(cd "$repo" && PATH="$stub:$PATH" bash "$SCRIPT" --base origin/main 2>&1)" || rc=$?
+if ((rc == 1)) && [[ "$out" == *"FAIL  banned-suffixes"* && "$out" == *"bad-helper.mjs"* ]]; then
+  ok "pre-pr-check runs banned-suffixes and blocks new banned noise-word files"
+else
+  fail "banned-suffixes failure unexpected (rc=$rc): $out"
+fi
+rm -f "$repo/scripts/bad-helper.mjs"
+
 test_harness::report

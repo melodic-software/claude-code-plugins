@@ -1,4 +1,4 @@
-import { AV, CONFIRM_OTHER, isSentStatus, plural, setKids } from "./dom-utils.js";
+import { AV, CONFIRM_OTHER, isSentStatus, plural, setKids } from "./dom.js";
 
 export function createState(ctx) {
   const { Core, E, OTHER, btn, root } = ctx;

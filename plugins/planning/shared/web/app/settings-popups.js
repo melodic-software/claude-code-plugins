@@ -1,4 +1,4 @@
-import { plural, sync, TIERS } from "./dom-utils.js";
+import { plural, sync, TIERS } from "./dom.js";
 import { icon } from "./icons.js";
 import { qrSvg } from "./qr.js";
 

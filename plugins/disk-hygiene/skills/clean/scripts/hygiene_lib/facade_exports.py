@@ -4,7 +4,7 @@ from typing import Any
 
 from hygiene_lib import (
     advisory,
-    cli_handlers,
+    cli_commands,
     cli_scan,
     constants,
     handles,
@@ -55,7 +55,7 @@ _EXPORT_GROUPS: tuple[tuple[Any, tuple[str, ...]], ...] = (
         ),
     ),
     (
-        cli_handlers,
+        cli_commands,
         (
             "handle_catalog_command",
             "handle_handoff_verify_command",

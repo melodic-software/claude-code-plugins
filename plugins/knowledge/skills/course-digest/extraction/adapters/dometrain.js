@@ -1,6 +1,7 @@
 import { fail, ok, timed } from "@melodic/video-digestion/shared/result";
 import { writeStdout } from "@melodic/video-digestion/shared/terminal";
 
+import { courseBaseUrl } from "../extraction-io.js";
 import { login as clerkLogin } from "../lib/auth/clerk.js";
 import { loginOrPromptManual } from "../lib/auth/manual-login.js";
 import { fetchMetaTags } from "../lib/meta-tags.js";
@@ -10,7 +11,6 @@ import {
   DESCRIPTION_META_SELECTOR,
   TRANSCRIPT_PANEL_SELECTOR,
 } from "../lib/playwright-selectors.js";
-import { courseBaseUrl } from "../utils.js";
 
 const LOADING_TRANSCRIPT_PREFIX = /^Loading transcript\s*/m;
 const NO_TRANSCRIPT_SUFFIX = /No transcript available for this lesson\.\s*$/m;

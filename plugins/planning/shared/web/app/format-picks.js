@@ -1,4 +1,4 @@
-import { RESULTS_HINT, resetFor, sync } from "./dom-utils.js";
+import { RESULTS_HINT, resetFor, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initFormatPicks(ctx) {

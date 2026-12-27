@@ -56,7 +56,7 @@ APP_MODULES = (
     "chat.js",
     "compare-view.js",
     "crypto.js",
-    "dom-utils.js",
+    "dom.js",
     "events.js",
     "feedback.js",
     "focus-view.js",
@@ -100,9 +100,9 @@ STATIC = {
 }
 PAGE_CSP = "default-src 'self'; img-src 'self' data:; frame-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
 TOKENS_FILE = HERE.parent / "reference" / "html-tokens.css"
-_BRANDING_PATH = HERE.parent / "lib" / "branding_helper.py"
+_BRANDING_PATH = HERE.parent / "lib" / "branding.py"
 _BRANDING_SPEC = (
-    importlib.util.spec_from_file_location("planning_branding_helper", _BRANDING_PATH)
+    importlib.util.spec_from_file_location("planning_branding", _BRANDING_PATH)
     if _BRANDING_PATH.is_file()
     else None
 )

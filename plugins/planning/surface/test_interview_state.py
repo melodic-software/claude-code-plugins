@@ -15,8 +15,8 @@ sys.addaudithook(lambda event, args: event == "open" and opened.append(str(args[
 sys.path.insert(0, sys.argv[1])
 importlib.import_module(sys.argv[2])
 found = {"interview_server", "session_bridge", "http.server"} & set(sys.modules)
-if any("branding_helper" in path for path in opened):
-    found.add("branding_helper")
+if any("branding" in path for path in opened):
+    found.add("branding")
 print(*sorted(found))
 """
 
@@ -48,7 +48,7 @@ class TestImportsWithoutTheServer(unittest.TestCase):
     def test_the_probe_names_what_the_server_loads(self) -> None:
         self.assertEqual(
             server_modules_loaded_by("interview_server"),
-            "branding_helper http.server interview_server session_bridge",
+            "branding http.server interview_server session_bridge",
         )
 
 

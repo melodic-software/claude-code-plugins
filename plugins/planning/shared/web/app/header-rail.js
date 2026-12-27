@@ -6,7 +6,7 @@ import {
   sendLabel,
   sync,
   WORKING_SHOWN_AFTER,
-} from "./dom-utils.js";
+} from "./dom.js";
 import { icon } from "./icons.js";
 
 const MENU = [

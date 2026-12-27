@@ -9,7 +9,7 @@ import {
   setKids,
   smooth,
   sync,
-} from "./dom-utils.js";
+} from "./dom.js";
 import { icon } from "./icons.js";
 
 const kindLabel = (kind) => KIND_LABEL[kind] || "Research";

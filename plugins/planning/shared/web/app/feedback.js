@@ -1,4 +1,4 @@
-import { scrollInto, seenBand } from "./dom-utils.js";
+import { scrollInto, seenBand } from "./dom.js";
 
 export function initFeedback(ctx) {
   const { Core, E, root, ui, phone, coarse, on, btn, ibtn, setRich } = ctx;

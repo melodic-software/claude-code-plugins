@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { createLogger } from "@melodic/video-digestion/shared/logger";
 import { isMainModule } from "@melodic/video-digestion/shared/main-module";
 
+import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./extraction-io.js";
 import {
   checkMetadata,
   checkRegression,
@@ -14,7 +15,6 @@ import {
   PASS,
   WARN,
 } from "./lib/validators.js";
-import { loadCourseDir, parseCliArgs, resolveLogLevel, writeJson } from "./utils.js";
 
 function summarize(checks) {
   const count = (severity) => checks.filter((c) => c.severity === severity).length;

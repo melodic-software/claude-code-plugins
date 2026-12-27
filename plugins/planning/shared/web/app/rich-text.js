@@ -1,4 +1,4 @@
-import { AV, revealIn } from "./dom-utils.js";
+import { AV, revealIn } from "./dom.js";
 
 const MQ = /(?:^|[^\p{L}\p{N}])@([^\s@][^@\n]{0,39}|)$/u;
 
