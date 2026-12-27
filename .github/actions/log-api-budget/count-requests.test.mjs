@@ -228,6 +228,7 @@ const runStep = (script) => {
     GH_TOKEN: "own",
     API_BUDGET_TOKEN: "github-token",
     API_BUDGET_OVERRIDE_TOKEN: "lanes-app",
+    API_BUDGET_FORMAT: "notice",
   };
   try {
     const step = spawnSync(process.execPath, ["--input-type=module", "-e", STEP_CALLS], {

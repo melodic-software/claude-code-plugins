@@ -1,7 +1,7 @@
 // test-scope: .github/*.bash .github/*.sh .github/workflows/*.yml .github/actions/*/action.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -9,9 +9,11 @@ import { fileURLToPath } from "node:url";
 import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
 import { SIGNALS } from "./rate-guard.mjs";
 
-const VECTORS = JSON.parse(
-  readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"),
-);
+const CLI_VECTORS_URL = new URL("./rate-guard-cli.vectors.json", import.meta.url);
+const VECTORS = {
+  ...JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")),
+  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
+};
 const FAMILIES = VECTORS.stderr_patterns;
 const GITHUB_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const RELEVANT = /rate limit|RATE_LIMITED|429|was not sent|no call to it|HTTP 5/i;

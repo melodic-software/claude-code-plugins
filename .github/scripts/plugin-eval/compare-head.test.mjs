@@ -17,12 +17,19 @@ const CAPTURED_HEADERS = readFileSync(
   new URL("fixtures/captured-pull-200.headers", import.meta.url),
   "utf8",
 );
-const VECTORS = JSON.parse(
-  readFileSync(
-    new URL("../../actions/log-api-budget/rate-guard.vectors.json", import.meta.url),
-    "utf8",
-  ),
+const CLI_VECTORS_URL = new URL(
+  "../../actions/log-api-budget/rate-guard-cli.vectors.json",
+  import.meta.url,
 );
+const VECTORS = {
+  ...JSON.parse(
+    readFileSync(
+      new URL("../../actions/log-api-budget/rate-guard.vectors.json", import.meta.url),
+      "utf8",
+    ),
+  ),
+  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
+};
 const REPO = PULL.head.repo.full_name;
 const HEAD = PULL.head.sha;
 const API_BUDGET = await apiBudgetEnv();

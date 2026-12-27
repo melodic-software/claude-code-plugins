@@ -164,6 +164,8 @@
   [".github/source-control-settings.json", "trust"],
   [".github/verify-legacy-fails.json", "trust"],
   [".github/actions/log-api-budget/rate-guard.mjs", "gate"],
+  [".github/actions/log-api-budget/rate-limits.mjs", "gate"],
+  [".github/actions/log-api-budget/rate-limit-classify.mjs", "gate"],
   [".github/actions/log-api-budget/api-budget.bash", "gate"],
   [".github/actions/log-api-budget/rate-limits.json", "gate"],
   [".github/scripts/pr-merge/merge-holds.mjs", "trust"],

@@ -1,6 +1,6 @@
 // test-scope: .github/actions/log-api-budget/api-budget.bash .github/actions/log-api-budget/rate-guard.mjs .github/actions/log-api-budget/rate-guard.vectors.json scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 
@@ -16,9 +16,11 @@ import {
 import { createRateLimitLatch } from "./rate-guard.mjs";
 
 const ROOT = process.getuid?.() === 0;
-const VECTORS = JSON.parse(
-  readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"),
-);
+const CLI_VECTORS_URL = new URL("./rate-guard-cli.vectors.json", import.meta.url);
+const VECTORS = {
+  ...JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")),
+  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
+};
 const bash = bashWith(await apiBudgetLibrary());
 
 const latchAt = (dir, now, log = () => {}) =>

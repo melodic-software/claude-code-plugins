@@ -11,7 +11,11 @@ import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 
 const ROOT = process.getuid?.() === 0;
-const VECTORS = JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8"));
+const CLI_VECTORS_URL = new URL("./rate-guard-cli.vectors.json", import.meta.url);
+const VECTORS = {
+  ...JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")),
+  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
+};
 const bash = bashWith(await apiBudgetLibrary());
 
 const WHERE = "workflow=.github/workflows/pr-require-checks.yml job=ci-status run=39931677333 attempt=2";
