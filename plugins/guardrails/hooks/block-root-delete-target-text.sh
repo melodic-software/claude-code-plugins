@@ -12,7 +12,6 @@ source "$_RDT_DIR/quoted-text.sh" || exit 70
 [[ -v HOOK_SEG_WORD_QUOTED ]] || HOOK_SEG_WORD_QUOTED=()
 
 RDT_TX_MAX_LINES=256
-# shellcheck disable=SC2016 # false-positive: the pattern matches a literal $HOME
 RDT_TX_HOME='(~|\$HOME|\$\{HOME\})'
 RDT_TX_TOP="^($RDT_TX_HOME(/\\*?)?|/+\\*?|/+(etc|usr|bin|sbin|lib|lib64|var|opt|home|root|boot|dev|proc|sys|srv|mnt|media|run|private|users|system|library|applications)(/\\*?)?|[a-z]:/*\\*?)\$"
 

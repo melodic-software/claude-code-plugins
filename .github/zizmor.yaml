@@ -19,7 +19,3 @@ rules:
       - on-simplify-code.yml:6
       # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
       - on-triage-explore.yml:4
-      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
-      - on-work-admission.yml:6
-      # outside-limit: zizmor does not read guards; verify-trigger accepts only runs of main in this repository: https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/check-trusted-trigger/trusted-workflow-run.mjs
-      - on-work-implement.yml:6

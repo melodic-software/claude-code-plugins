@@ -70,7 +70,6 @@ hook_config_pair() {
 CONFIG_SECTIONS_ERE='^(core|hook|include|init|sequence|diff|merge|filter|credential|gpg|pager|alias|remote|uploadpack|protocol|trailer|mergetool|difftool|browser|man|guitool|gc|interactive|imap|instaweb|help|web|sendemail|submodule|url)(\.|$)'
 JUDGING_EMPTY=0
 SEG_WORDS=()
-# shellcheck disable=SC2034 # false-positive: read by block-no-verify.sh and block-no-verify-scope.sh
 HOME_REPOINT=0 SEG_HOME_REPOINT=0 TMPDIR_REPOINT=0 SEG_TMPDIR_REPOINT=0
 # shellcheck disable=SC2034 # false-positive: filled by shell_c_words_to for block-no-verify.sh
 SHELL_C_WORDS=()
@@ -591,7 +590,6 @@ copy_family_check() {
     fi
   done
   if [[ "$TOOL_NAME" != PowerShell && ("$cmd" == cp || "$cmd" == rsync) && "${BNV_SCRIPT:-$COMMAND}" == *'$'* ]] && ((! JUDGING_EMPTY)) && ((${#ops[@]} > 0)) && source_scope; then
-    # shellcheck disable=SC2034 # false-positive: read by copy_sources_taint_git in block-no-verify-scope.sh
     local -a COPY_ARGS=("${args[@]}")
     copy_sources_taint_git "$cmd" "${blanket:+1}" "${ops[@]:0:${#ops[@]}-((${#ops[@]} > 1 && ${#tdir} == 0) ? 1 : 0)}"
   fi

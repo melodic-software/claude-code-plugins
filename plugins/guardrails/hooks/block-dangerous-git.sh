@@ -285,7 +285,7 @@ may_run_git() {
   return 1
 }
 
-# shellcheck disable=SC1003,SC2329 # false-positive: '\' is a literal backslash, not a quote escape; hook::_c_locale calls it by name
+# shellcheck disable=SC1003 # false-positive: '\' is a literal backslash, not a quote escape
 heredoc_body_to() {
   local -n _hb_out="$1"
   local _hb_start _hb_end _hb_quoted _hb_text
@@ -300,7 +300,6 @@ heredoc_body_to() {
     _hb_text="${_hb_text//'\`'/'`'}"
     _hb_text="${_hb_text//$'\x01'/'\'}"
   fi
-  # shellcheck disable=SC2034 # false-positive: a nameref to the caller's variable
   _hb_out=$_hb_text
 }
 
@@ -360,7 +359,6 @@ check_lifted_text() {
   HOOK_EFFECTIVE_BASE="$outer_base"
 }
 
-# shellcheck disable=SC2153,SC2329 # false-positive: the parse callback, which hook::bash_parse_segments sets HOOK_SEG_* for and calls by name
 check_parsed_segment() {
   local seg_stdin="" seg_text="" j k name
   for j in ${HOOK_SEG_REDIR_OP[@]+"${!HOOK_SEG_REDIR_OP[@]}"}; do
@@ -408,7 +406,6 @@ check_parsed_segment() {
   check_segment "$@"
 }
 
-# shellcheck disable=SC2329 # false-positive: called from check_segment, which the parse callback reaches
 check_launched_text() {
   local kind="$HOOK_GIT_RESOLVED_TEXT_KIND" launched_base dir k=1 opts=1
   local -a cw=() dirs=()
@@ -424,7 +421,6 @@ check_launched_text() {
   if [[ "$kind" == eval ]] && may_run_git "$HOOK_GIT_RESOLVED_TEXT"; then
     HOOK_SHELL_VARS_STALE=""
     check_lifted_text "$HOOK_GIT_RESOLVED_TEXT" "$launched_base" 0 "${seg[@]}"
-    # shellcheck disable=SC2034 # false-positive: read by hook::shell_vars_note
     HOOK_SHELL_VARS_STALE=1
     return 0
   fi

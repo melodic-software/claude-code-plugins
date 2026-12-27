@@ -273,7 +273,6 @@ rdt_ln_same() {
 
 RDT_LN_KERNEL_LINK_LIMIT=40
 
-# shellcheck disable=SC2154 # false-positive: groups and walked belong to rdt_ln_follow
 rdt_ln_walk() {
   local cur="$1" rest="$2" hops="$3" glob="$4" c i j more dir
   rdt_deadline
@@ -313,7 +312,6 @@ rdt_ln_walk() {
   rdt_ln_emit "$cur" "$glob"
 }
 
-# shellcheck disable=SC2154 # false-positive: rest, hops and glob belong to rdt_ln_walk, which calls this
 rdt_ln_through() {
   local dir="$1" group="$2" name="$3" s
   rdt_ln_sources "$group"
@@ -326,7 +324,7 @@ rdt_ln_through() {
   done
 }
 
-# shellcheck disable=SC2034,SC2154 # false-positive: k and slash belong to rdt_ln_follow, RDT_P_AS is read by judge.sh
+# shellcheck disable=SC2034 # false-positive: RDT_P_AS is read by judge.sh
 rdt_ln_emit() {
   local p="${1:-/}" q=3 norm own="$RDT_LN_OWNER"
   while [[ "$p" =~ ${own}[A-Za-z0-9_]+ ]]; do p="${p/"${BASH_REMATCH[0]}"/}"; done

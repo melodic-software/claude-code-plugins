@@ -269,7 +269,6 @@ env_assign_check() {
       if [[ "${2:-}" == segment ]]; then
         SEG_HOME_REPOINT=1
       else
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify-install.sh and block-no-verify-scope.sh
         HOME_REPOINT=1
       fi
       return 0
@@ -278,7 +277,6 @@ env_assign_check() {
       if [[ "${2:-}" == segment ]]; then
         SEG_TMPDIR_REPOINT=1
       else
-        # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
         TMPDIR_REPOINT=1
       fi
       return 0
@@ -507,7 +505,6 @@ check_segment() {
   shell_c_words_to SHELL_C_WORDS "$@"
   if hook::shell_c_operand "${SHELL_C_WORDS[@]}"; then
     local INHERIT_REPOINT=$((${INHERIT_REPOINT:-0} || HOME_REPOINT || SEG_HOME_REPOINT))
-    # shellcheck disable=SC2034 # false-positive: read by block-no-verify-scope.sh
     local INHERIT_TMPDIR_REPOINT=$((${INHERIT_TMPDIR_REPOINT:-0} || TMPDIR_REPOINT || SEG_TMPDIR_REPOINT))
     local -A _next_hm=()
     local _hk
@@ -539,7 +536,6 @@ check_segment() {
     done
     local SKIP_ENV_CARRY="$_next_skip" SKIP_ENV_SHELL="$_next_skip" SKIP_EXPORTED=$_next_skip_exp ALLEXPORT=0
     local BNV_OUTER_EXPANDED=${BNV_OUTER_EXPANDED:-0} _sc_idx
-    # shellcheck disable=SC2154 # false-positive: set by hook::shell_c_operand in hook-shell-words.sh
     for ((_sc_idx = SHELL_C_SHIFT; _sc_idx < ${#w[@]}; _sc_idx++)); do
       if [[ "${w[_sc_idx]}" == "$HOOK_SHELL_C_OPERAND" ]] && ((${HOOK_SEG_WORD_EXPANDS[_sc_idx]:-0})); then
         BNV_OUTER_EXPANDED=1

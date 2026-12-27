@@ -194,7 +194,6 @@ hook::shell_c_operand() {
   fi
   ((i < n)) || return 1
   HOOK_SHELL_C_OPERAND="${w[i]}"
-  # shellcheck disable=SC2034 # false-positive: read by hook-bash-parse.sh
   HOOK_SHELL_C_ZSH=$mode
   return 0
 }

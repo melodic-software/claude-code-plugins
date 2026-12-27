@@ -662,7 +662,6 @@ unknown_part_matches_scratch() {
       IFS=
       set +f
       shopt -s nullglob dotglob
-      # shellcheck disable=SC2086 # false-positive: the unquoted part is the glob
       for hit in "$dir"$glob; do [[ ! -d "$hit" && ! -L "$hit" ]] || printf '%s\0' "$hit"; done
     )
     for hit in ${hits[@]+"${hits[@]}"}; do

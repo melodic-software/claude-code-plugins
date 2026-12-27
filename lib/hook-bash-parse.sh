@@ -77,7 +77,6 @@ hook::bash_binding() {
   done < <([[ "$__hb_out" != *$'\x02'$'\n'* ]] || printf '%s\n' "${__hb_out#*$'\x02'$'\n'}")
   __hb_out=${__hb_out%%$'\n\x02'*}
   mapfile -t HOOK_BIND_VALUES <<<"$__hb_out"
-  # shellcheck disable=SC2034 # false-positive: read by the guards that source this file
   HOOK_BIND_KIND=${HOOK_BIND_VALUES[0]}
   HOOK_BIND_VALUES=("${HOOK_BIND_VALUES[@]:1}")
   if [[ "$HOOK_BIND_KIND" == risky ]]; then

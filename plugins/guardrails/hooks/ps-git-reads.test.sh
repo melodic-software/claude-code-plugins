@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/lib/powershell/ps-command.sh plugins/guardrails/lib/powershell/ps-git-reads.sh plugins/guardrails/hooks/block-dangerous-git.sh plugins/guardrails/hooks/block-no-verify.sh
-# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

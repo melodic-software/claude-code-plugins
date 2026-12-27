@@ -297,7 +297,6 @@ rdt_is_opaque_del_words() {
   esac
 }
 
-# shellcheck disable=SC2329 # false-positive: invoked via callback name by hook::bash_parse_segments
 rdt_mi_seg() {
   local idx=${#_rdt_mi_safe[@]} w
   local safe=0 del=0
