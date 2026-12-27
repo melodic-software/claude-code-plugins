@@ -226,6 +226,10 @@ merge:
         class: trust
       - glob: ".github/actions/log-api-budget/rate-guard.mjs"
         class: gate
+      - glob: ".github/actions/log-api-budget/rate-limits.mjs"
+        class: gate
+      - glob: ".github/actions/log-api-budget/rate-limit-classify.mjs"
+        class: gate
       - glob: ".github/actions/log-api-budget/api-budget.bash"
         class: gate
       - glob: ".github/actions/log-api-budget/rate-limits.json"

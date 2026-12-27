@@ -3,6 +3,12 @@
 All notable changes to the `themes` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.8.14] - 2026-12-27
+
+### Changed
+
+- Move `Look` and `Stop` types into `hooks/bedroom/scene/lib.ts` (re-exported from `sky.ts`) to remove the circular type import between `lib.ts` and `sky.ts`.
+
 ## [0.8.13] - 2026-12-26
 
 ### Changed

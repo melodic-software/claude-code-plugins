@@ -303,6 +303,8 @@ const LANE_PATHS = [
 const REST_CLIENT_PATHS = [
   ".github/scripts/lib/github-rest.mjs",
   ".github/actions/log-api-budget/rate-guard.mjs",
+  ".github/actions/log-api-budget/rate-limits.mjs",
+  ".github/actions/log-api-budget/rate-limit-classify.mjs",
 ];
 
 function sparseCheckoutEntries(steps, at) {

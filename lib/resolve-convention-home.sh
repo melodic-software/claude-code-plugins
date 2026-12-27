@@ -35,7 +35,7 @@ inside the `<!-- BEGIN GENERATED: convention-home -->` region of AGENTS.md
 Usage:
   resolve-convention-home.sh [--root <repo>] [--ref <ref>] [--explain] [--help] [-]
 
-  --root <repo>  repository root (default: git toplevel of CLAUDE_PROJECT_DIR, else cwd)
+  --root <repo>  repository root (default: git toplevel of AGENT_WORKSPACE_DIR or CLAUDE_PROJECT_DIR, else cwd)
   --ref <ref>    read the files as committed at <ref> (40-hex id or origin/<name>)
   -              read the AGENTS.md text from stdin (not with --root or --ref)
   --explain      write the file, region, and token used to stderr
@@ -119,7 +119,7 @@ if [[ $STDIN_MODE -eq 0 ]]; then
   if [[ $HAS_ROOT -eq 1 ]]; then
     ROOT="$ROOT_ARG"
   else
-    START="${CLAUDE_PROJECT_DIR:-$PWD}"
+    START="${AGENT_WORKSPACE_DIR:-${CLAUDE_PROJECT_DIR:-$PWD}}"
     ROOT="$(git -C "$START" rev-parse --show-toplevel 2>/dev/null | tr -d '\r')"
     [[ -n "$ROOT" ]] || ROOT="$START"
   fi
