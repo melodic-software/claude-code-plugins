@@ -2,7 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { NPM_LATEST_URL, readLatestClaudeCodeRelease } from "./npm-latest-release.ts";
+import { readLatestClaudeCodeRelease } from "./npm-latest-release.ts";
+
+const EXPECTED_NPM_LATEST_URL = "https://registry.npmjs.org/@anthropic-ai/claude-code/latest";
 
 test("readLatestClaudeCodeRelease fetches NPM_LATEST_URL with timeout signal and decodes string version", async () => {
   let seenUrl: string | URL | Request | undefined;
@@ -15,7 +17,7 @@ test("readLatestClaudeCodeRelease fetches NPM_LATEST_URL with timeout signal and
 
   const result = await readLatestClaudeCodeRelease(fetchImpl);
   assert.deepEqual(result, { ok: true, version: "2.1.350" });
-  assert.equal(seenUrl, NPM_LATEST_URL);
+  assert.equal(seenUrl, EXPECTED_NPM_LATEST_URL);
   assert.ok(seenSignal instanceof AbortSignal);
 });
 
