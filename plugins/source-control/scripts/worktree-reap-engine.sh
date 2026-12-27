@@ -24,8 +24,9 @@ usage() {
 Usage: $PROG [--dry-run] [--root DIR]... [--reap-after-hours N] [--gone-after-hours N] [--idle-minutes N] [--log FILE | --no-log] [--no-pr-proof] [--no-cache]
        $PROG --report [RUN-FILE] [--log FILE]
 
-Removes a linked worktree under configured roots, and its branch if fully merged,
-only when every guard holds: after one \`git fetch --prune\` per repository the
+Removes a linked worktree under configured roots (depth 1 or 2), and its branch
+if fully merged or proven landed after writing its recovery ref, only when every
+guard holds: after one \`git fetch --prune\` per repository the
 branch's upstream is [gone] and its last commit is older than --gone-after-hours
 (default 1), or the branch has no remote of its own and both the worktree and
 its last commit are older than --reap-after-hours (default 48); landed-work.sh
@@ -463,8 +464,16 @@ for r in "${roots[@]}"; do
     repos["$repo_root"]=1
   done < <(
     shopt -s nullglob
-    for gf in "$r"/*/.git "$r"/.[!.]*/.git; do
-      printf '%s\0' "$gf"
+    for d in "$r"/* "$r"/.[!.]*; do
+      [[ -d "$d" && ! -L "$d" ]] || continue
+      if [[ -e "$d/.git" || -L "$d/.git" ]]; then
+        printf '%s\0' "$d/.git"
+        continue
+      fi
+      for gf in "$d"/*/.git "$d"/.[!.]*/.git; do
+        [[ ! -L "${gf%/.git}" ]] || continue
+        printf '%s\0' "$gf"
+      done
     done
   )
 done
