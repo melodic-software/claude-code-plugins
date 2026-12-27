@@ -1,0 +1,33 @@
+name: Check Earlier Pass
+description: Detect whether a merge-group run can reuse an earlier passing PR check run on the exact same tree.
+outputs:
+  run-url:
+    description: URL of the earlier passing PR check run, or empty if all lanes must run.
+    value: ${{ steps.earlier.outputs.run-url }}
+  reused:
+    description: '`true` when an earlier passing PR check run can be reused.'
+    value: ${{ steps.earlier.outputs.run-url != '' }}
+runs:
+  using: composite
+  steps:
+  - name: Detect a pass of the same checks on the same files
+    id: earlier
+    continue-on-error: true
+    uses: melodic-software/ci-workflows/.github/actions/detect-earlier-pass@main
+    with:
+      skippable-jobs: |
+        Clean Merge Group Zombies
+        Check Earlier Pass
+        Lint Shell
+        Test Bash
+        Verify Test Scope
+        Test Python
+        Test Node
+        Check Tests
+        Check Hook Budget Windows
+  - name: Log the API budget at the end
+    if: always()
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+    with:
+      mode: report
+      tokens: github-token

@@ -80,7 +80,7 @@ if (JSON.stringify(needsStatusKeys) !== JSON.stringify(ciNeeds)) {
   process.exit(1);
 }
 for (const [k, expr] of Object.entries(parsed["needs-status"])) {
-  const want = `toJSON(needs.${k}.result)`;
+  const want = k === parsed["earlier-pass-job"] ? `toJSON(needs.${k})` : `toJSON(needs.${k}.result)`;
   if (expr !== want) { console.error(`needs-status[${k}] = ${expr}, want ${want}`); process.exit(1); }
 }
 for (const [k, expr] of Object.entries(parsed["scope-outputs"])) {

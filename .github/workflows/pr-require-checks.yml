@@ -1,5 +1,8 @@
 name: PR Require Checks
-on: { workflow_dispatch: {}, schedule: [{ cron: '17 9 * * *' }], pull_request: { types: [opened, synchronize, reopened, ready_for_review] }, merge_group: { types: [checks_requested] } }
+run-name: >-
+  ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'pull_request'
+  && format('{0}: {1}', github.sha, github.workflow) || '' }}
+on: { workflow_dispatch: {}, schedule: [{ cron: '17 9 * * 1' }], pull_request: { types: [opened, synchronize, reopened, ready_for_review] }, merge_group: { types: [checks_requested] } }
 permissions: { contents: read }
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
@@ -15,20 +18,29 @@ jobs:
     cache-mode: none
     permissions: { actions: write, contents: read }
     steps:
-      - name: Cancel superseded merge-group runs
-        uses: melodic-software/ci-workflows/.github/actions/clean-merge-group-zombies@main
-        with: { target-workflow: pr-require-checks.yml }
-      - name: Log the API budget at the end
-        if: always()
-        timeout-minutes: 1
-        uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-        with: { mode: report, tokens: github-token }
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, sparse-checkout: .github/actions/pr-require-checks/clean-merge-group-zombies }
+      - uses: $/.github/actions/pr-require-checks/clean-merge-group-zombies
+  check-earlier-pass:
+    name: Check Earlier Pass
+    if: ${{ vars.QUEUE_REUSE_ENABLED == 'true' && github.event_name == 'merge_group' }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 3
+    permissions: { actions: read, contents: read, pull-requests: read }
+    outputs: { run-url: '${{ steps.run.outputs.run-url }}', reused: '${{ steps.run.outputs.reused }}' }
+    steps:
+      - uses: actions/checkout@v7
+        with: { persist-credentials: false, sparse-checkout: .github/actions/pr-require-checks/check-earlier-pass }
+      - id: run
+        uses: $/.github/actions/pr-require-checks/check-earlier-pass
   select-tests:
     name: Select Tests
+    needs: [check-earlier-pass]
+    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 12
     permissions: { contents: read, pull-requests: read, statuses: read }
-    outputs: { run_full: '${{ steps.run.outputs.run_full }}', run_tests: '${{ steps.run.outputs.run_tests }}', run_bash: '${{ steps.run.outputs.run_bash }}', run_python: '${{ steps.run.outputs.run_python }}', run_node: '${{ steps.run.outputs.run_node }}', run_shell: '${{ steps.run.outputs.run_shell }}', run_check_tests: '${{ steps.run.outputs.run_check_tests }}', run_selection: '${{ steps.run.outputs.run_selection }}', run_workflows: '${{ steps.run.outputs.run_workflows }}', run_skill_checker: '${{ steps.run.outputs.run_skill_checker }}', run_manifests: '${{ steps.run.outputs.run_manifests }}', run_hook_budget_windows: '${{ steps.run.outputs.run_hook_budget_windows }}', lane_base: '${{ steps.run.outputs.lane_base }}', bash_partitions: '${{ steps.run.outputs.bash_partitions }}', bash_plan: '${{ steps.run.outputs.bash_plan }}', bash_needs: '${{ steps.run.outputs.bash_needs }}', bash_hybrid_skip_py: '${{ steps.run.outputs.bash_hybrid_skip_py }}', python_partitions: '${{ steps.run.outputs.python_partitions }}', python_plan: '${{ steps.run.outputs.python_plan }}', python_needs: '${{ steps.run.outputs.python_needs }}', node_partitions: '${{ steps.run.outputs.node_partitions }}', node_plan: '${{ steps.run.outputs.node_plan }}', selection_suites: '${{ steps.run.outputs.selection_suites }}', selection_partitions: '${{ steps.run.outputs.selection_partitions }}', selection_needs: '${{ steps.run.outputs.selection_needs }}', playwright_cache_key: '${{ steps.run.outputs.playwright_cache_key }}', standards_sha: '${{ steps.run.outputs.standards_sha }}' }
+    outputs: { run_full: '${{ steps.run.outputs.run_full }}', run_tests: '${{ steps.run.outputs.run_tests }}', run_bash: '${{ steps.run.outputs.run_bash }}', run_python: '${{ steps.run.outputs.run_python }}', run_node: '${{ steps.run.outputs.run_node }}', run_shell: '${{ steps.run.outputs.run_shell }}', shell_partitions: '${{ steps.run.outputs.shell_partitions }}', run_check_tests: '${{ steps.run.outputs.run_check_tests }}', run_selection: '${{ steps.run.outputs.run_selection }}', run_workflows: '${{ steps.run.outputs.run_workflows }}', run_skill_checker: '${{ steps.run.outputs.run_skill_checker }}', run_manifests: '${{ steps.run.outputs.run_manifests }}', run_hook_budget_windows: '${{ steps.run.outputs.run_hook_budget_windows }}', lane_base: '${{ steps.run.outputs.lane_base }}', bash_partitions: '${{ steps.run.outputs.bash_partitions }}', bash_plan: '${{ steps.run.outputs.bash_plan }}', bash_needs: '${{ steps.run.outputs.bash_needs }}', bash_hybrid_skip_py: '${{ steps.run.outputs.bash_hybrid_skip_py }}', python_partitions: '${{ steps.run.outputs.python_partitions }}', python_plan: '${{ steps.run.outputs.python_plan }}', python_needs: '${{ steps.run.outputs.python_needs }}', node_partitions: '${{ steps.run.outputs.node_partitions }}', node_plan: '${{ steps.run.outputs.node_plan }}', selection_suites: '${{ steps.run.outputs.selection_suites }}', selection_partitions: '${{ steps.run.outputs.selection_partitions }}', selection_needs: '${{ steps.run.outputs.selection_needs }}', playwright_cache_key: '${{ steps.run.outputs.playwright_cache_key }}', standards_sha: '${{ steps.run.outputs.standards_sha }}' }
     steps:
       - uses: actions/checkout@v7
         with:
@@ -62,16 +74,21 @@ jobs:
         with: { mode: report, tokens: github-token }
   pr-run-checks:
     name: PR Run Checks
-    if: ${{ github.event.pull_request.draft != true }}
+    needs: [check-earlier-pass]
+    if: ${{ !cancelled() && needs.check-earlier-pass.outputs.reused != 'true' && github.event.pull_request.draft != true }}
     permissions: { contents: read, pull-requests: read }
     uses: $/.github/workflows/_pr-run-checks.yml
   lint-shell:
-    name: Lint Shell
+    name: Lint Shell (${{ matrix.shard }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_shell == 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 20
     permissions: { contents: read, checks: read }
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: ${{ fromJSON(needs.select-tests.outputs.shell_partitions || '["1/1"]') }}
     env:
       STANDARDS_COMMIT: ${{ needs.select-tests.outputs.standards_sha }}
     steps:
@@ -82,6 +99,7 @@ jobs:
         with:
           lane-base: ${{ needs.select-tests.outputs.lane_base }}
           standards-sha: ${{ needs.select-tests.outputs.standards_sha }}
+          shard: ${{ matrix.shard }}
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
@@ -154,12 +172,8 @@ jobs:
         with:
           persist-credentials: false
       - name: Check skills
-        if: needs.select-tests.outputs.run_tests == 'true'
         uses: $/.github/actions/pr-require-checks/check-skills
         with: { lane-base: '${{ needs.select-tests.outputs.lane_base }}', run-skill-checker: '${{ needs.select-tests.outputs.run_skill_checker }}', run-tests: '${{ needs.select-tests.outputs.run_tests }}' }
-      - name: Report not applicable to a docs-only diff
-        if: needs.select-tests.outputs.run_tests == 'false'
-        run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the skill, eval, and portability checks cannot be affected — reporting success."
       - name: Log the API budget at the end
         if: always()
         timeout-minutes: 1
@@ -169,7 +183,7 @@ jobs:
     name: Test Bash (${{ matrix.partition }})
     needs: [select-tests]
     if: ${{ github.event.pull_request.draft != true && needs.select-tests.outputs.run_bash == 'true' }}
-    runs-on: ${{ vars.RUNNER_ROLE_BUILD || 'ubuntu-24.04' }}
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions: { contents: read }
     strategy:
@@ -301,6 +315,7 @@ jobs:
   ci-status:
     name: CI Status
     needs:
+      - check-earlier-pass
       - select-tests
       - lint-repo
       - pr-run-checks
@@ -455,7 +470,7 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/pr-require-checks/report-ci-status@main
         with:
           draft: refuse
-          options-json: ${{ format('{{"treat-skipped-as":{0},"needs-status":{{"select-tests":{1},"lint-repo":{2},"pr-run-checks":{3},"lint-shell":{4},"check-plugins":{5},"check-catalog":{6},"check-skills":{7},"test-bash":{8},"verify-test-scope":{9},"test-python":{10},"test-node":{11},"check-tests":{12},"check-hook-budget-windows":{13}}},"scope-outputs":{{"run_shell":{14},"run_bash":{15},"run_python":{16},"run_node":{17},"run_check_tests":{18},"run_selection":{19},"run_hook_budget_windows":{20}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
+          options-json: ${{ format('{{"treat-skipped-as":{0},"earlier-pass-job":"check-earlier-pass","needs-status":{{"check-earlier-pass":{1},"select-tests":{2},"lint-repo":{3},"pr-run-checks":{4},"lint-shell":{5},"check-plugins":{6},"check-catalog":{7},"check-skills":{8},"test-bash":{9},"verify-test-scope":{10},"test-python":{11},"test-node":{12},"check-tests":{13},"check-hook-budget-windows":{14}}},"scope-outputs":{{"run_shell":{15},"run_bash":{16},"run_python":{17},"run_node":{18},"run_check_tests":{19},"run_selection":{20},"run_hook_budget_windows":{21}}},"scope-map":{{"lint-shell":"run_shell","test-bash":"run_bash","test-python":"run_python","test-node":"run_node","check-tests":"run_check_tests","verify-test-scope":"run_selection","check-hook-budget-windows":"run_hook_budget_windows"}}}}', toJSON(github.event.pull_request.draft && 'pass' || 'fail'), toJSON(needs.check-earlier-pass), toJSON(needs.select-tests.result), toJSON(needs.lint-repo.result), toJSON(needs.pr-run-checks.result), toJSON(needs.lint-shell.result), toJSON(needs.check-plugins.result), toJSON(needs.check-catalog.result), toJSON(needs.check-skills.result), toJSON(needs.test-bash.result), toJSON(needs.verify-test-scope.result), toJSON(needs.test-python.result), toJSON(needs.test-node.result), toJSON(needs.check-tests.result), toJSON(needs.check-hook-budget-windows.result), toJSON(needs.select-tests.outputs.run_shell), toJSON(needs.select-tests.outputs.run_bash), toJSON(needs.select-tests.outputs.run_python), toJSON(needs.select-tests.outputs.run_node), toJSON(needs.select-tests.outputs.run_check_tests), toJSON(needs.select-tests.outputs.run_selection), toJSON(needs.select-tests.outputs.run_hook_budget_windows)) }}
       - name: Resolve review verdict options
         id: verdict_options
         if: ${{ !cancelled() && (github.event_name == 'pull_request' || github.event_name == 'merge_group') && github.event.pull_request.draft != true }}

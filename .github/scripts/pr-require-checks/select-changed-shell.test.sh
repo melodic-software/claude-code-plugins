@@ -44,7 +44,7 @@ fi
   FAIL_SELECT=1 DIFF_BASE="abc" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/out" bash "$SCRIPT"
 )
 rc=$?
-if [[ "$rc" -eq 0 ]] && [[ "$(cat "$TMP/out")" == 'files-from=' ]]; then
+if [[ "$rc" -eq 0 ]] && [[ "$(sed -n 's/^files-from=//p' "$TMP/out")" == '' ]]; then
   ok "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails"
 else
   bad "outputs no list, so the whole tree is linted, when select-shell-lint-files.sh fails" "rc=$rc out=$(cat "$TMP/out")"
@@ -112,6 +112,62 @@ if [[ "$rc" -eq 0 && -f "$list" ]] &&
   ok "assembled whole-tree fallback expands all tracked shell and extensionless scripts"
 else
   bad "assembled whole-tree fallback" "rc=$rc list=$(cat "$list" 2>/dev/null)"
+fi
+
+mkdir -p "$TMP/sharded/scripts/lib"
+cp "$ROOT/scripts/lib/shell-portability-scope.sh" "$TMP/sharded/scripts/lib/"
+for n in 1 2 3 4 5 6; do
+  printf '#!/usr/bin/env bash\necho %s\n' "$n" >"$TMP/sharded/scripts/s${n}.sh"
+done
+cat >"$TMP/sharded/scripts/select-shell-lint-files.sh" <<'EOF'
+#!/usr/bin/env bash
+exit 0
+EOF
+chmod +x "$TMP/sharded/scripts/select-shell-lint-files.sh"
+(
+  unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+  git init -q -b main "$TMP/sharded"
+  git -C "$TMP/sharded" add scripts
+  git -C "$TMP/sharded" -c user.name=t -c user.email=t@example.invalid -c commit.gpgsign=false commit -q -m init --no-verify
+)
+
+: >"$TMP/union.txt"
+shard_counts_ok=1
+for idx in 1 2 3 4; do
+  mkdir -p "$TMP/shard-run-$idx"
+  : >"$TMP/shard-out-$idx"
+  (
+    cd "$TMP/sharded" || exit 1
+    SHELL_SHARD="$idx/4" DIFF_BASE="" RUNNER_TEMP="$TMP/shard-run-$idx" GITHUB_OUTPUT="$TMP/shard-out-$idx" bash "$SCRIPT"
+  )
+  rc=$?
+  slist="$(sed -n 's/^files-from=//p' "$TMP/shard-out-$idx")"
+  if [[ "$rc" -ne 0 || ! -s "$slist" ]]; then
+    shard_counts_ok=0
+  else
+    cat "$slist" >>"$TMP/union.txt"
+  fi
+done
+expected_total=$(git -C "$TMP/sharded" ls-files -- '*.sh' | wc -l)
+union_total=$(wc -l <"$TMP/union.txt")
+union_unique=$(LC_ALL=C sort -u "$TMP/union.txt" | wc -l)
+if [[ "$shard_counts_ok" -eq 1 && "$union_total" -eq "$expected_total" && "$union_unique" -eq "$expected_total" ]]; then
+  ok "SHELL_SHARD partitions whole-tree shell corpus disjointly across 4 shards"
+else
+  bad "SHELL_SHARD 4-way partition" "ok=$shard_counts_ok expected=$expected_total total=$union_total unique=$union_unique"
+fi
+
+: >"$TMP/bad-shard-out"
+(
+  cd "$TMP/sharded" || exit 1
+  SHELL_SHARD="5/4" RUNNER_TEMP="$TMP" GITHUB_OUTPUT="$TMP/bad-shard-out" bash "$SCRIPT" 2>/dev/null
+)
+rc=$?
+if [[ "$rc" -eq 2 ]]; then
+  ok "invalid SHELL_SHARD fails closed with exit 2"
+else
+  bad "invalid SHELL_SHARD fails closed" "rc=$rc"
 fi
 
 test_harness::report
