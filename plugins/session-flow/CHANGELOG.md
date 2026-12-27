@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.16.8] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+
 ## [11.16.7] - 2026-12-27
 
 ### Changed

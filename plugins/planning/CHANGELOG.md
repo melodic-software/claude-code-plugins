@@ -3,6 +3,12 @@
 All notable changes to the `planning` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.12.8] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+
 ## [8.12.7] - 2026-12-27
 
 ### Changed

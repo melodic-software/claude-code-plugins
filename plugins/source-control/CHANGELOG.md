@@ -3,6 +3,12 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.0.4] - 2026-12-27
+
+### Changed
+
+- Align hold-floor path classes and API rate-guard test readers for split `rate-limits.mjs`, `rate-limit-classify.mjs`, and `rate-guard-cli.vectors.json` modules synced from `standards`.
+
 ## [23.0.3] - 2026-12-27
 
 ### Fixed

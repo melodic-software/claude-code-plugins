@@ -1,5 +1,11 @@
 # Changelog: docs-hygiene plugin
 
+## [6.0.8] - 2026-12-27
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/resolve-convention-home.sh`.
+
 ## [6.0.7] - 2026-12-26
 
 ### Changed
