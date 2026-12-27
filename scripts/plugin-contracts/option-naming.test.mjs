@@ -140,7 +140,7 @@ describe("checkOptionNaming", () => {
           },
         },
       },
-      catalog: [{ name: "alpha", displayName: "Alpha" }],
+      catalog: [{ name: "alpha", displayName: "Alpha" }, { name: "clean" }],
       extraFiles: {
         "plugins/alpha/skills/run/SKILL.md": "---\n---\nNo option rendered here.\n",
         "plugins/alpha/skills/run/reference/extra.md": "Uses ${user_config.shared_key}.\n",
@@ -153,6 +153,7 @@ describe("checkOptionNaming", () => {
       assert.ok(
         res.failures.some((m) => m.includes('plugin entry "alpha" must not set displayName')),
       );
+      assert.ok(!res.failures.some((m) => m.includes('plugin entry "clean"')));
       assert.ok(
         res.failures.some(
           (m) =>
