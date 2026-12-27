@@ -397,3 +397,4 @@ four-part records live in [reference/native-deep-research.md](reference/native-d
 
 - `discipline.md`. Source tiers, recency, falsification, broad-topic, effort, fan-out, corpus enum, fallback, read-only `gh`
 - `discipline-protocols.md`. Primary-source protocol, doc-index, red flags, calibration, single-publisher, joint inference, failures
+- [`remote-offload.md`](${CLAUDE_PLUGIN_ROOT}/reference/remote-offload.md). Optional remote offload when a host or project delegation capability is configured (local subagents remain the default)

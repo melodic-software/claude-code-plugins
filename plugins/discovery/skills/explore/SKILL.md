@@ -183,7 +183,7 @@ This file is the authoritative stage summary, a fresh session must be able to re
 
 **`EXPLORE.md` is always an index**, at every size, not only past an overflow threshold. It carries a task restatement, a one-line abstract per sidecar copied verbatim from that sidecar's header, a section → file + anchor table, a `## Code references` listing with its `coverage:` and staleness-check lines, and the closing Next-stage-handoff naming what external research (`/discovery:research`) or planning needs. The 7-point Output format's content lives in sibling `EXPLORE-<section>.md` sidecars in the same directory, each opening with a machine-readable YAML header so a consumer can grep headers and read exactly one file. Schema, the `repos:` commit pin, and the two load-bearing placement rules. Sidecars stay inside `<memory_dir>/<slug>/`, and `EXPLORE.md` stays the entry point: [`${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md`](${CLAUDE_PLUGIN_ROOT}/skills/research/context/artifact-shape.md).
 
-**Sidecar bodies match their length to what the section needs**: cover the substance, with no filler sections, redundant summaries, or boilerplate. The index's one-line abstracts and the outcome gate's specifics are the floor.
+**Sidecar bodies match their length to what the section needs**: cover the substance without filler, redundant summaries, or boilerplate; the index abstracts and outcome-gate specifics are the floor.
 
 **Sidecar filenames are keyed on the section, not the scope**, a run has one scope and many sections, so a scope-keyed name gives every sidecar the same filename and later sections overwrite earlier ones. Use the same stable id the header's `section` field and the index anchor carry.
 
@@ -222,6 +222,7 @@ The four-part records live in [reference/native-explore.md](reference/native-exp
 
 - Reconstruct historical design rationale: /discovery:trace-intent.
 - Surface user unknown-unknowns first: /discovery:blindspot.
+- Offload broad read-only runs when remote delegation is configured: [`remote-offload.md`](${CLAUDE_PLUGIN_ROOT}/reference/remote-offload.md).
 
 ## Gotchas
 
@@ -232,6 +233,6 @@ The four-part records live in [reference/native-explore.md](reference/native-exp
 
 ## What this skill does not do
 
-- **Does not research externally**. That's `/discovery:research`. This skill reads local code, git, and file system only
-- **Does not make changes**. It explores. Execution is a separate step
-- **Does not make decisions**. It presents what is. The planning step decides what should be
+- **Does not research externally**. Use `/discovery:research`. Local code, git, and file system only
+- **Does not make changes**. Execution is a separate step
+- **Does not make decisions**. Planning decides what should be
