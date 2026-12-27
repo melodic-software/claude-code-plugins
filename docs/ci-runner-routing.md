@@ -77,6 +77,7 @@ longest job in the run: time-to-green is measured to the run's completion, so an
 advisory lane was setting the number. Its `on.paths` filter lists the platform-test
 workflow, `.github/actions/check-commit-delta/**`, `.github/actions/run-platform-lane/**`,
 `.github/actions/pr-require-checks/check-hook-budget-windows/**`,
+`.github/scripts/pr-require-checks/fetch-diff-base.sh`,
 `.github/scripts/pr-require-checks/run-hook-time-budget.sh`,
 `.github/requirements-ci.txt`, `.python-version`, `lefthook.yml`, `.lefthook/**`, and the
 top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside those paths
@@ -114,8 +115,9 @@ ShellCheck (4-way sharded as `1/4..4/4` on whole-tree or large diffs, single `1/
 PR diffs) and the gates that read shell source; `check-plugins` holds the
 plugin manifests, changelogs, hook declarations, the counter ceilings and the
 shared-library bump checks; `check-hook-budget-linux` holds the Linux git-hook
-time budget and excluded pre-commit hook jobs, split from `check-plugins` so
-non-hook pull requests skip those tool installs and hook timing runs in parallel;
+time budget and excluded pre-commit hook jobs. It runs in parallel with `check-plugins`
+and skips tool setup only when the budget and plugin hooks are out of scope and
+`lefthook.yml` has no pre-commit exclusions.
 `check-catalog` holds the plugin checks that read
 the root npm install (`claude plugin validate` and the rendered-view HTML
 assets) with the shared-library copy and declared-prerequisite gates beside

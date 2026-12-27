@@ -11,6 +11,7 @@ on:
       - '.github/actions/check-commit-delta/**'
       - '.github/actions/run-platform-lane/**'
       - '.github/actions/pr-require-checks/check-hook-budget-windows/**'
+      - '.github/scripts/pr-require-checks/fetch-diff-base.sh'
       - '.github/scripts/pr-require-checks/run-hook-time-budget.sh'
       - '.github/requirements-ci.txt'
       - '.python-version'
@@ -146,7 +147,7 @@ jobs:
   check-hook-budget-windows-pr:
     name: Check Hook Budget Windows (PR Report)
     needs: [select-tests-windows]
-    if: ${{ github.event_name == 'pull_request' && needs.select-tests-windows.outputs.run-hook-budget-windows == 'true' }}
+    if: ${{ !cancelled() && needs.select-tests-windows.result == 'success' && github.event_name == 'pull_request' && needs.select-tests-windows.outputs.run-hook-budget-windows == 'true' }}
     runs-on: windows-2025
     timeout-minutes: 20
     defaults:
