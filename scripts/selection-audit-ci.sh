@@ -44,7 +44,12 @@ mkdir -p "$out_dir" || exit 2
 
 read -ra suites <<<"${SUITES_INPUT:-}"
 explicit_suites=false
-shard="$(($(date -u +%s) / 86400 % 7))/7"
+day_idx="$(($(date -u +%s) / 86400 % 7))"
+if [[ -n "${SUBSHARD:-}" && -n "${SUBSHARD_TOTAL:-}" ]]; then
+  shard="$((day_idx * SUBSHARD_TOTAL + SUBSHARD))/$((7 * SUBSHARD_TOTAL))"
+else
+  shard="${day_idx}/7"
+fi
 if ((${#suites[@]} > 0)); then
   explicit_suites=true
   shard="0/1"

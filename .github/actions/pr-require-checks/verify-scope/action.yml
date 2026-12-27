@@ -23,7 +23,11 @@ runs:
   - name: Load the API budget library
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
   - name: Fetch base
-    uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+    env:
+      FETCH_TOKEN: ${{ github.token }}
+      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
   - name: Set up Node
     uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
     with:

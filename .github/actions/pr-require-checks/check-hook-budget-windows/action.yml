@@ -10,6 +10,13 @@ runs:
   steps:
   - name: Load the API budget library
     uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+  - name: Fetch base
+    env:
+      FETCH_TOKEN: ${{ github.token }}
+      LANE_BASE: ${{ inputs.lane-base }}
+      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
   - name: Set up Python
     uses: actions/setup-python@v7
     with:
@@ -58,6 +65,13 @@ runs:
     with:
       path: ~/.cache/ci-tools
       key: ${{ steps.tools_cache.outputs.cache-primary-key }}
+  - name: Restore the npm cache
+    id: npm_cache
+    uses: actions/cache/restore@v6
+    with:
+      path: ~/.npm
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
   - name: Install the node hook tools
     env:
       npm_config_audit: 'false'
@@ -66,6 +80,12 @@ runs:
       npm_config_globalconfig: ${{ github.workspace }}/.github/npm-fetch.npmrc
     shell: bash
     run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
+  - name: Save the npm cache
+    if: github.ref == 'refs/heads/main' && steps.npm_cache.outcome == 'success' && steps.npm_cache.outputs.cache-hit != 'true'
+    uses: actions/cache/save@v6
+    with:
+      path: ~/.npm
+      key: ${{ steps.npm_cache.outputs.cache-primary-key }}
   - name: Check out the standards commit the hooks come from
     id: standards
     uses: melodic-software/ci-workflows/.github/actions/download-standards@main

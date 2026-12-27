@@ -140,7 +140,11 @@ runs:
       if [[ -n "${RULES:-}" && -s "$RULES/api-budget.bash" ]] && . "$RULES/api-budget.bash"; then api_budget_wrap_gh github-token; trap 'api_budget_emit github-token; api_budget_emit_calls github-token' EXIT; fi
       . .github/scripts/pr-require-checks/check-early-queue-holds.sh
   - name: Fetch base
-    uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+    env:
+      FETCH_TOKEN: ${{ github.token }}
+      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
   - name: Resolve the diff base
     id: base
     uses: melodic-software/ci-workflows/.github/actions/resolve-diff-base@main
@@ -162,7 +166,7 @@ runs:
     env:
       DIFF_BASE: ${{ steps.base.outputs.ref }}
     shell: bash
-    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only
+    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh --scope-only --schedule-only
   - name: Match the changed files against the filter groups
     id: match
     continue-on-error: true
