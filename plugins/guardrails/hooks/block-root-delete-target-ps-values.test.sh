@@ -1,6 +1,5 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/hooks/block-root-delete-target.sh plugins/guardrails/hooks/block-root-delete-target-ps-values.sh plugins/guardrails/hooks/block-root-delete-target-ps-cmdlets.sh plugins/guardrails/hooks/block-root-delete-target-ps-shells.sh plugins/guardrails/hooks/block-root-delete-target-ps-walk.sh
-# shellcheck disable=SC1003 # false-positive: a backslash in a command string is literal text
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TEST_TMPDIR="$(mktemp -d)" || exit 2

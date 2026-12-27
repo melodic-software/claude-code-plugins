@@ -1,5 +1,5 @@
 # shellcheck shell=bash
-# shellcheck disable=SC2034,SC2154 # false-positive: the sourcing guard reads GHPOST_CODE and sets GHPOST_COMMAND; github-post-body.sh sets GHPOST_BODY_*
+# shellcheck disable=SC2154 # false-positive: the sourcing guard sets GHPOST_COMMAND; github-post-body.sh sets GHPOST_BODY_*
 
 [[ -n "${_GUARDRAILS_GHPOST_PATHS_LOADED:-}" ]] && return 0
 _GUARDRAILS_GHPOST_PATHS_LOADED=1

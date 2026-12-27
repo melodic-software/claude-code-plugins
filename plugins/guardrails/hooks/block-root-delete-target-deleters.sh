@@ -41,7 +41,6 @@ rdt_outside_git_folder() {
   done
 }
 
-# shellcheck disable=SC2034 # false-positive: RDT_FIND_PATS and RDT_FIND_Z are read by own-folders.sh and bash-feeds.sh
 rdt_find_by_name() {
   local j not=0 named=0 every=1 acted=0 depth=0 begun=0 group_not=0 outer_named=0 outer_every=1 p0=0 nonz=0 eoo=0 start="$2" pattern
   local -a pats=()

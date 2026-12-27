@@ -280,7 +280,6 @@ rdt_worktrees() {
   return 0
 }
 
-# shellcheck disable=SC2154 # false-positive: k, targets and tx belong to rdt_judge_pending, which calls this
 rdt_allowed() {
   RDT_WHY=""
   rdt_in_roots "$@" && return 0
@@ -414,7 +413,6 @@ rdt_worktree_git_to() {
   return "$__wg_rc"
 }
 
-# shellcheck disable=SC2034 # false-positive: RDT_PROT is read by rdt_judge_pending in judge.sh, RDT_FORCED_RM by messages.sh
 rdt_protected() {
   local c="$1" real="$2" deep="$3" pat="$4" link="$5" p rest i t intmp free=0
   RDT_PROT=""

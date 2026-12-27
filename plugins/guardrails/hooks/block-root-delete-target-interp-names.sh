@@ -20,7 +20,7 @@ RDT_NM_AS='import[^;]*[^A-Za-z0-9_$](system|popen|run|call|Popen|check_[a-z]+|ge
 
 RDT_NM_FEED='((^|[^A-Za-z0-9_])(input[[:space:]]*=|(communicate|execvp?e?|execlp?e?|(posix_)?spawn[a-z]*|create_subprocess_[a-z]+)[[:space:]]*\())(.*)$'
 
-# shellcheck disable=SC2034,SC2154 # false-positive: rdt_ix_soft is read by rdt_block and rdt_scan_body; ix_v and ix_k belong to rdt_ix_code
+# shellcheck disable=SC2154 # false-positive: ix_v and ix_k belong to rdt_ix_code
 rdt_ix_strings() {
   local k t="$ix_m" rdt_ix_soft=1 lead=$'^([[:space:],[b]|\001s([0-9]+)\002)' interp_re="" interp_hard=""
   local -i i
@@ -112,7 +112,6 @@ rdt_ix_interp_holes() {
   done
 }
 
-# shellcheck disable=SC2154 # false-positive: lang and ix_v belong to rdt_ix_code
 rdt_ix_starts_shell() {
   local t="$ix_m" k run any shell='^(/usr)?(/bin/)?(bash|sh|zsh|dash|ksh|mksh|ash|yash|csh|tcsh|rbash|fish)$'
   case "$lang" in
@@ -297,7 +296,6 @@ rdt_ix_ascii_only() {
   [[ ! "$1" =~ $re ]]
 }
 
-# shellcheck disable=SC2154 # false-positive: lang, ix_cm, ix_v belong to rdt_ix_code
 rdt_ix_js_regex_safe() {
   [[ "$lang" == js ]] || return 0
   local is="$RDT_NM_HEAD${1}$RDT_NM_TAIL" dyn="$2" js_with="$3" m="$4" sv

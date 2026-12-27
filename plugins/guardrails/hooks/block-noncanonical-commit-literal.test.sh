@@ -7,7 +7,6 @@ trap 'rm -rf "$TEST_TMPDIR"' EXIT
 # shellcheck source=guardrails-test-helpers.sh
 source "$HOOK_DIR/guardrails-test-helpers.sh"
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
-# shellcheck disable=SC2034 # false-positive: read by expect_command
 GUARD_UNDER_TEST="$HOOK_DIR/block-noncanonical-commit.sh"
 
 NL=$'\n'

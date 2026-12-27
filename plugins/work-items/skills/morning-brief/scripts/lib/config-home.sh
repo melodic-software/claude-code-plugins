@@ -1,6 +1,5 @@
 # shellcheck shell=bash
 
-# shellcheck disable=SC2034 # false-positive: read by morning-brief.sh after sourcing
 PIPELINE_PATH_READ="config/pr-pipeline.yaml"
 
 config_home() {
@@ -34,7 +33,6 @@ config_layer() {
     printf 'morning-brief: %s is a symlink; that layer is skipped\n' "$file" >&2
     return 0
   fi
-  # shellcheck disable=SC2154 # false-positive: PLUGIN_ROOT is set by morning-brief.sh before sourcing
   if ! out="$(awk -f "$PLUGIN_ROOT/lib/yaml-subset.awk" "$file" 2>/dev/null)"; then
     msg="$(cut -f2- <<<"$out" | tr '\t' ' ')"
     [[ "$msg" == *[[:cntrl:]]* ]] && printf -v msg '%q' "$msg"

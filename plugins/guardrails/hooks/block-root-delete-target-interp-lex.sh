@@ -208,7 +208,6 @@ rdt_ix_slice() {
   done
 }
 
-# shellcheck disable=SC2034 # false-positive: ix_m is read by rdt_ix_code in interp-eval.sh
 rdt_ix_lex() {
   local src="$1" r="" out="" at=0 ch re pfx raw kind mode ip tq cl apos="'" dq='"' bt='`' ce='*/'
   local -i ix_bdepth=0
