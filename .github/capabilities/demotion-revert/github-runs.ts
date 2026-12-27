@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import process from "node:process";
 
-import { type GhRunner, runGhCommand } from "./issue-publisher.ts";
+import { type GhRunner, runGhCommand, runWrappedBash } from "./issue-publisher.ts";
 import type {
   CompareCommit,
   GreenRunCandidate,
@@ -94,23 +94,13 @@ export interface FetchNewerGreenOptions {
 }
 
 export function fetchNewerGreen(options: FetchNewerGreenOptions): NewerGreenResult | null {
-  const res = spawnSync(
-    "bash",
-    [
-      "-c",
-      '. .base/.github/scripts/post-merge-demotion-alert/newer-green.bash && newer_green_of "$1" "$2" "$3" "$4" "$5"',
-      "newer-green",
-      options.repo,
-      options.workflowId,
-      options.runId,
-      options.runCreated,
-      options.runSha,
-    ],
-    { encoding: "utf8", env: options.env, maxBuffer: SUBPROCESS_MAX_BUFFER },
+  const res = runWrappedBash(
+    '. .base/.github/scripts/post-merge-demotion-alert/newer-green.bash && newer_green_of "$1" "$2" "$3" "$4" "$5"',
+    [options.repo, options.workflowId, options.runId, options.runCreated, options.runSha],
+    { env: options.env },
   );
-  if (res.stderr) process.stderr.write(res.stderr);
   if (res.status !== 0) return null;
-  const line = (res.stdout ?? "").trim();
+  const line = res.stdout.trim();
   if (!line) return null;
   const [id = "", sha = ""] = line.split("\t");
   return id && sha ? { id, sha } : null;

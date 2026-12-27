@@ -49,7 +49,11 @@ export interface SetIssueFieldsOptions {
   readonly runGh?: GhRunner | undefined;
 }
 
-export function runGhCommand(args: readonly string[], options: GhRunOptions = {}): GhRunResult {
+export function runWrappedBash(
+  script: string,
+  args: readonly string[],
+  options: GhRunOptions = {},
+): GhRunResult {
   const env = options.env ?? process.env;
   const budgetScript = env.API_BUDGET_SCRIPT ?? "";
   const budgetToken = env.API_BUDGET_TOKEN ?? "";
@@ -61,7 +65,7 @@ export function runGhCommand(args: readonly string[], options: GhRunOptions = {}
           "bash",
           [
             "-c",
-            '. "$1" 2>/dev/null && api_budget_wrap_gh "$2"; shift 2; gh "$@"',
+            `. "$1" 2>/dev/null && api_budget_wrap_gh "$2"; shift 2; ${script}`,
             "gh",
             budgetScript,
             budgetToken,
@@ -69,12 +73,43 @@ export function runGhCommand(args: readonly string[], options: GhRunOptions = {}
           ],
           { encoding: "utf8", env, input: options.input, maxBuffer: GH_MAX_BUFFER },
         )
-      : spawnSync("gh", [...args], {
+      : spawnSync("bash", ["-c", script, "gh", ...args], {
           encoding: "utf8",
           env,
           input: options.input,
           maxBuffer: GH_MAX_BUFFER,
         });
+
+  const stderr = res.stderr ?? "";
+  if (stderr) {
+    process.stderr.write(stderr);
+  }
+  if (res.error) {
+    process.stderr.write(`::error::bash subprocess error: ${res.error.message}\n`);
+  }
+  return {
+    status: res.error ? 1 : (res.status ?? 1),
+    stdout: res.stdout ?? "",
+    stderr,
+  };
+}
+
+export function runGhCommand(args: readonly string[], options: GhRunOptions = {}): GhRunResult {
+  const env = options.env ?? process.env;
+  const budgetScript = env.API_BUDGET_SCRIPT ?? "";
+  const budgetToken = env.API_BUDGET_TOKEN ?? "";
+  const runnerTemp = env.RUNNER_TEMP ?? "";
+
+  if (runnerTemp && budgetScript && budgetToken) {
+    return runWrappedBash('gh "$@"', args, options);
+  }
+
+  const res = spawnSync("gh", [...args], {
+    encoding: "utf8",
+    env,
+    input: options.input,
+    maxBuffer: GH_MAX_BUFFER,
+  });
 
   const stderr = res.stderr ?? "";
   if (stderr) {

@@ -1,6 +1,6 @@
 // test-scope: .github/workflows/*.yml
 // test-scope: .github/actions/log-api-budget/action.yml .github/actions/log-api-budget/api-budget.bash scripts/plugin-bundles/package.json
-// test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/capabilities/demotion-revert/issue-publisher.ts
+// test-scope: .github/scripts/post-merge-demotion-alert/read-failed-run.sh .github/scripts/post-merge-demotion-alert/file-demotion-issue.sh .github/capabilities/demotion-revert/issue-publisher.ts .github/capabilities/demotion-revert/github-runs.ts
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
@@ -146,6 +146,8 @@ test("each shell step in the file-demotion-issue job that calls gh wraps it firs
     "utf8",
   );
   assert.match(publisher, /\bapi_budget_wrap_gh\b/, "issue-publisher.ts wraps gh under API budget");
+  const runs = readFileSync(repoUrl(".github/capabilities/demotion-revert/github-runs.ts"), "utf8");
+  assert.match(runs, /\brunWrappedBash\b/, "github-runs.ts runs newer-green under API budget");
 });
 
 test("each job that holds the job token and calls no guarded client ends with the log-api-budget step", () => {
