@@ -88,7 +88,7 @@ if [[ -n "$DATE" && ! "$DATE" =~ ^[0-9]{4}-[0-9]{2}-[0-9]{2}$ ]]; then
   exit 2
 fi
 [[ -z "$DATE" ]] && DATE="$(date +%F)"
-[[ -z "$CLAUDE_JSON" ]] && CLAUDE_JSON="${HOME:-}/.claude.json"
+[[ -z "$CLAUDE_JSON" ]] && CLAUDE_JSON="${CLAUDE_CONFIG_DIR:-${HOME:-}}/.claude.json"
 [[ -z "$PROJECT" ]] && PROJECT="${CLAUDE_PROJECT_DIR:-$PWD}"
 [[ -z "$MCP_JSON" ]] && MCP_JSON="${PROJECT%/}/.mcp.json"
 if [[ -z "$MANAGED_DIR" ]]; then

@@ -85,7 +85,7 @@ fi
 # shellcheck source=plugins/harness-ops/lib/plugin-data.sh
 source "$PLUGIN_ROOT/lib/plugin-data.sh"
 DATA_DIR="$(own_plugin_data_dir)" ||
-  DATA_DIR="$HOME/.claude/plugins/data/harness-ops"
+  DATA_DIR="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/data/harness-ops"
 COMPONENT_DIR="$DATA_DIR/reports"
 REPORT_DIR="$COMPONENT_DIR/$STATE_KEY"
 

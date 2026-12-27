@@ -3,7 +3,8 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 
 export function resolveAuthDir() {
-  const base = process.env.CLAUDE_PLUGIN_DATA || join(homedir(), ".claude", "course-digest");
+  const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude");
+  const base = process.env.CLAUDE_PLUGIN_DATA || join(claudeConfigDir, "course-digest");
   const dir = join(base, "auth");
   mkdirSync(dir, { recursive: true });
   return dir;

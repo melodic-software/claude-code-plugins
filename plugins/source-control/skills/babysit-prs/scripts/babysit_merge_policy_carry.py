@@ -21,6 +21,7 @@ def ungated_since(
     *,
     floor: Floor,
     diff: Any = None,
+    carry_refuses: Sequence[str] = (),
 ) -> bool:
     return bool(
         _cli.merge_holds_eval(
@@ -30,6 +31,7 @@ def ungated_since(
                 "holdPaths": None if hold_paths is None else list(hold_paths),
                 "diff": diff,
                 "floor": list(floor.all),
+                "carryRefuses": list(carry_refuses),
             },
         )
     )
@@ -49,6 +51,7 @@ class _ApprovalCarryRequest:
     floor: Floor = field(kw_only=True)
     diffs: Any = field(default=None, kw_only=True)
     merge_diffs: Any = field(default=None, kw_only=True)
+    carry_refuses: Sequence[str] = field(default=(), kw_only=True)
 
 
 def approval_carry(*args: Any, **kwargs: Any) -> bool:
@@ -71,6 +74,7 @@ def approval_carry(*args: Any, **kwargs: Any) -> bool:
                     req.merge_diffs if is_json_array(req.merge_diffs) else None
                 ),
                 "floor": list(req.floor.all),
+                "carryRefuses": list(req.carry_refuses),
             },
         )
     )

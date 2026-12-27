@@ -499,10 +499,18 @@ class TheCopiesAreGenerated(unittest.TestCase):
         else:
             self.assertEqual(bundled, canonical)
         self.assertEqual(
-            (policy.MERGE_HOLDS.parent / "hold-path-classes.json").read_text(
-                encoding="utf-8"
+            json.loads(
+                (policy.MERGE_HOLDS.parent / "hold-path-classes.json").read_text(
+                    encoding="utf-8"
+                )
             ),
-            (MODULE.parent / "hold-path-classes.json").read_text(encoding="utf-8"),
+            [[g, c] for g, c in risk.FLOOR_CLASSES],
+        )
+        self.assertEqual(
+            json.loads(
+                (MODULE.parent / "hold-path-classes.json").read_text(encoding="utf-8")
+            ),
+            [[g, c] for g, c in FLOOR.classes],
         )
 
     def test_mutating_any_schema_hold_switch_default_fails_check_naming_switch(
@@ -712,9 +720,20 @@ def loaded_closure() -> tuple[str, ...]:
 
 
 class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
+    def test_builtin_carry_refuses_has_no_sibling_plugin_paths(self) -> None:
+        siblings = [
+            g
+            for g in policy.CARRY_REFUSES
+            if g.startswith("plugins/") and not g.startswith("plugins/source-control/")
+        ]
+        self.assertEqual(siblings, [])
+
     def test_every_file_a_hold_path_loads_is_covered_by_floor_or_carry_refuses(
         self,
     ) -> None:
+        repo_carry_refuses = policy.carry_refuses_in(
+            (ROOT / "config/pr-pipeline.yaml").read_text(encoding="utf-8")
+        )
         files = loaded_closure()
         for name in (
             "babysit_merge_holds_cli.py",
@@ -727,16 +746,27 @@ class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
         for path in files:
             with self.subTest(path):
                 self.assertTrue(
-                    matches((*FLOOR.all, *policy.CARRY_REFUSES), path),
+                    matches(
+                        (*FLOOR.all, *policy.CARRY_REFUSES, *repo_carry_refuses), path
+                    ),
                     f"{path} is loaded by a hold path but neither held nor in CARRY_REFUSES",
                 )
 
     @needs_node
     def test_every_file_a_hold_path_loads_stops_the_carry(self) -> None:
+        repo_carry_refuses = policy.carry_refuses_in(
+            (ROOT / "config/pr-pipeline.yaml").read_text(encoding="utf-8")
+        )
         for path in loaded_closure():
             with self.subTest(path):
                 self.assertFalse(
-                    policy.ungated_since(_pushed([path]), [], floor=FLOOR), path
+                    policy.ungated_since(
+                        _pushed([path]),
+                        [],
+                        floor=FLOOR,
+                        carry_refuses=repo_carry_refuses,
+                    ),
+                    path,
                 )
 
     @needs_node
@@ -745,6 +775,18 @@ class TheCarryRefusesWhatHoldPathsLoad(unittest.TestCase):
         self.assertFalse(policy.ungated_since(_pushed([path]), [], floor=FLOOR))
         self.assertTrue(
             policy.ungated_since(_pushed([path]), [], floor=risk.floor_for())
+        )
+        custom = "custom-org/tool/script.py"
+        self.assertTrue(
+            policy.ungated_since(_pushed([custom]), [], floor=risk.floor_for())
+        )
+        self.assertFalse(
+            policy.ungated_since(
+                _pushed([custom]),
+                [],
+                floor=risk.floor_for(),
+                carry_refuses=("custom-org/**",),
+            )
         )
 
 

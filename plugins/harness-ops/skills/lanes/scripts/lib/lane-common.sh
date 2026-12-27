@@ -21,7 +21,7 @@ require_jq() {
 resolve_data_dir() {
   local base="$DATA_DIR_OVERRIDE"
   if [[ -z "$base" ]]; then
-    base="$(own_plugin_data_dir)" || base="$HOME/.claude/plugins/data/harness-ops"
+    base="$(own_plugin_data_dir)" || base="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/data/harness-ops"
   fi
   printf '%s/lanes' "${base%/}"
 }

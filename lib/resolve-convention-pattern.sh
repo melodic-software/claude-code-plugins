@@ -372,15 +372,40 @@ read_shipped() {
 }
 
 NO_CHECKOUT=""
+beside_repo_name() {
+  br_url="$(rcp_git_clean -C "$self_dir" config --get remote.origin.url 2>/dev/null | tr -d '\r')" || br_url=""
+  br_url="${br_url%/}"
+  br_url="${br_url%.git}"
+  case "$br_url" in
+    *://*/*/*) br_repo="${br_url#"${br_url%/*/*}/"}" ;;
+    *:*/*) br_repo="${br_url#*:}" ;;
+    *) br_repo="" ;;
+  esac
+  case "$br_repo" in
+    ?*/?*) printf '%s' "$br_repo" ;;
+    *)
+      automation_lookup standards_repository
+      if [ "$HAS" -eq 0 ]; then
+        lookup "$YAML_RECORDS" standards_repository
+      fi
+      case "$VAL" in
+        ?*/?*) printf '%s' "$VAL" ;;
+        *) printf '%s' "the standards repository" ;;
+      esac
+      ;;
+  esac
+}
+
 read_beside_script() {
   beside="../../${SHIPPED_NEUTRAL#components/}"
   [ -f "$self_dir/$beside" ] || return 0
+  rb_repo="$(beside_repo_name)"
   if ! tracked="$(rcp_git_clean -C "$self_dir" ls-files --full-name -- "$beside" 2>/dev/null)"; then
-    NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of melodic-software/standards. Not a fix: adding the convention file here."
+    NO_CHECKOUT="enforcement disabled: git cannot read a checkout around this script. Fix: run git -C $self_dir status and correct what it reports; if it finds no repository, use a checkout of $rb_repo. Not a fix: adding the convention file here."
   elif [ "$tracked" = "$SHIPPED_NEUTRAL" ]; then
-    read_shipped "$self_dir/$beside" melodic-software/standards
+    read_shipped "$self_dir/$beside" "$rb_repo"
   else
-    NO_CHECKOUT="enforcement disabled: git does not track the convention file beside this script as $SHIPPED_NEUTRAL, so it was not read. Fix: run the script from a checkout of melodic-software/standards. Not a fix: adding the file here."
+    NO_CHECKOUT="enforcement disabled: git does not track the convention file beside this script as $SHIPPED_NEUTRAL, so it was not read. Fix: run the script from a checkout of $rb_repo. Not a fix: adding the file here."
   fi
 }
 

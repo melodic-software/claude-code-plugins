@@ -251,12 +251,13 @@ load_report() {
     need_root_add=1
     LOAD_NOTE="${LOAD_NOTE:-$may_not}"
   fi
+  local user_cfg="${CLAUDE_CONFIG_DIR:-${HOME:+${HOME%/}/.claude}}"
   d="$ROOT"
   while [[ "$d" != / && -n "$d" ]]; do
     d="${d%/*}"
     [[ -n "$d" ]] || d=/
     for f in "${d%/}/CLAUDE.md" "${d%/}/.claude/CLAUDE.md" "${d%/}/CLAUDE.local.md"; do
-      [[ -n "${HOME:-}" && "$f" == "${HOME%/}/.claude/CLAUDE.md" ]] && continue
+      [[ -n "$user_cfg" && "$f" == "${user_cfg%/}/CLAUDE.md" ]] && continue
       if [[ -e "$f" ]]; then
         printf 'load: may-not-load %s\n' "$f"
         need_root_add=1

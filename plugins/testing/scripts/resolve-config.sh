@@ -240,8 +240,8 @@ TEAM_DOCS="${CONV_HOME:+$ROOT/$CONV_HOME/testing.md}"
 PERSONAL="${CONV_HOME:+$ROOT/$CONV_HOME/testing.local.yaml}"
 
 warn_retired() {
-  local seen=() f prev dup
-  for f in "${ROOT:+$ROOT/.claude/testing.yaml}" "${ROOT:+$ROOT/.claude/testing.local.yaml}" "${HOME:+$HOME/.claude/testing.yaml}"; do
+  local seen=() f prev dup user_cfg="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
+  for f in "${ROOT:+$ROOT/.claude/testing.yaml}" "${ROOT:+$ROOT/.claude/testing.local.yaml}" "${user_cfg:+${user_cfg%/}/testing.yaml}"; do
     [[ -n "$f" && -f "$f" ]] || continue
     dup=0
     for prev in ${seen[@]+"${seen[@]}"}; do

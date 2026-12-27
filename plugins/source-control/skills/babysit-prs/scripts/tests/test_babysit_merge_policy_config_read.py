@@ -624,6 +624,7 @@ merge:
     high-path-floor: true
     path-holds: true
     denied-paths: [".github/**"]
+    carry-refuses: ["custom/**"]
     floor-paths:
       - glob: "docs/**"
         class: gate

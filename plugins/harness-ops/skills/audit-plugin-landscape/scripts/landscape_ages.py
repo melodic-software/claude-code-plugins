@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -207,7 +208,10 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 2
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--plugins-dir", default=str(Path.home() / ".claude" / "plugins"))
+    default_plugins = (
+        Path(os.environ.get("CLAUDE_CONFIG_DIR") or Path.home() / ".claude") / "plugins"
+    )
+    ap.add_argument("--plugins-dir", default=str(default_plugins))
     ap.add_argument("--today", help="YYYY-MM-DD override, for reproducible runs")
     args = ap.parse_args(argv)
     base = Path(args.plugins_dir)

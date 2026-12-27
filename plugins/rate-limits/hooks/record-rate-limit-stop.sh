@@ -19,8 +19,9 @@ if [[ "$INPUT" =~ \"session_id\"[[:space:]]*:[[:space:]]*\"(([^\"\\]|\\.)*)\" ]]
   SESSION="${BASH_REMATCH[1]}"
 fi
 
-[[ -n "${HOME:-}" ]] || exit 0
-CONTRACT_DIR="$HOME/.claude/rate-limits"
+CONFIG_DIR="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
+[[ -n "$CONFIG_DIR" ]] || exit 0
+CONTRACT_DIR="${CONFIG_DIR%/}/rate-limits"
 EVENTS="$CONTRACT_DIR/stop-events.jsonl"
 mkdir -p "$CONTRACT_DIR" 2>/dev/null || exit 0
 chmod 700 "$CONTRACT_DIR" 2>/dev/null || true

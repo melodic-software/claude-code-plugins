@@ -52,7 +52,7 @@ set_opt() {
   esac
 }
 
-INSTALLED_JSON="${MACHINE_BEHAVIOR_INSTALLED_JSON:-$HOME/.claude/plugins/installed_plugins.json}"
+INSTALLED_JSON="${MACHINE_BEHAVIOR_INSTALLED_JSON:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json}"
 
 REPO=""
 MAX_WORKTREES=50

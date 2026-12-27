@@ -158,6 +158,39 @@ merge:
     majors: review
   diff-check:
     denied-paths: []
+    carry-refuses:
+      - ".github/recurring-schedule.json"
+      - ".github/standards-sync-review-exempt.json"
+      - "docs/upstream/**"
+      - "plugins/performance/scripts/**"
+      - "plugins/harness-ops/skills/inventory/scripts/**"
+      - "plugins/ai-briefing/skills/generate/scripts/**"
+      - "plugins/harness-config/skills/audit-permission-state/scripts/**"
+      - "plugins/knowledge/skills/course-digest/scripts/**"
+      - "plugins/knowledge/skills/video-digest/scripts/**"
+      - "plugins/skill-quality/scripts/**"
+      - "plugins/testing/skills/check-visual-parity/scripts/**"
+      - "plugins/testing/skills/run-e2e/scripts/**"
+      - "plugins/testing/scripts/**"
+      - "plugins/evals/skills/validate/scripts/**"
+      - "plugins/evals/skills/plugin-eval/scripts/**"
+      - "plugins/testing/evals/browser-probe/**"
+      - "plugins/work-items/scripts/**"
+      - "plugins/work-items/tools/work-item-tracker/**"
+      - "plugins/harness-ops/skills/changelog/scripts/**"
+      - "plugins/instruction-placement/scripts/**"
+      - "plugins/app-control/scripts/**"
+      - "plugins/formal-verification/scripts/**"
+      - "plugins/formal-verification/lib/**"
+      - "plugins/formal-verification/defaults.json"
+      - "plugins/formal-verification/schemas/**"
+      - "plugins/code-metrics/scripts/**"
+      - "plugins/code-metrics/skills/audit/scripts/**"
+      - "plugins/work-items/skills/triage/scripts/**"
+      - "plugins/work-items/skills/triage/schemas/**"
+      - "plugins/guardrails/git-hooks/reference-verify.sh"
+      - "plugins/bash-format/git-hooks/lint-full.sh"
+      - "plugins/code-tidying/git-hooks/comment-lint-ci.sh"
     high-path-floor: false
     path-holds: false
     floor-paths:

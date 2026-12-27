@@ -102,6 +102,7 @@ def lane_risk_refusal(*args: Any, **kwargs: Any) -> tuple[str, bool, bool] | Non
                     trusted,
                     list(req.config.denied_paths),
                     floor=req.config.floor,
+                    carry_refuses=req.config.carry_refuses,
                 )
             )
         except (mp.PolicyReadError, RuntimeError, ValueError, OSError):

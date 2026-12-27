@@ -1690,7 +1690,7 @@ stranded_bookmark_path() {
     if [[ "$seg" == work-items || "$seg" == work-items-* ]]; then
       base="$CLAUDE_PLUGIN_DATA"
     else
-      base="${HOME:-}/.claude/plugins/data/work-items"
+      base="${CLAUDE_CONFIG_DIR:-${HOME:-}/.claude}/plugins/data/work-items"
     fi
   fi
   key="$(printf '%s' "$REPO" | tr '[:upper:]' '[:lower:]')"

@@ -707,23 +707,24 @@ export function approvalCarry(then, now, from, inBase, ...rest) {
   let diffs = null;
   let mergeDiffs = null;
   let floor = null;
+  let carryRefuses = null;
   if (
     rest.length === 1 &&
     rest[0] &&
     typeof rest[0] === "object" &&
-    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0] || "floor" in rest[0])
+    ("merges" in rest[0] || "based" in rest[0] || "holdPaths" in rest[0] || "diffs" in rest[0] || "floor" in rest[0] || "carryRefuses" in rest[0])
   ) {
-    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null } = rest[0]);
+    ({ merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null, carryRefuses = null } = rest[0]);
   } else {
-    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null] = rest;
+    [merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null, carryRefuses = null] = rest;
   }
   const pushed = (commits) => dismissal === null || (commits ?? []).some((c) => c?.sha === dismissal);
   const merged = baseMergesOnly(then, now, from, new Set(inBase)) && pushed(newCommits(then, now)) && (sameNetChange(then, now, diffs) || exactBaseCarry(merges, based, trees, mergeDiffs));
-  return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null, floor) && pushed(listedCommits(merges)));
+  return merged || (holdPaths !== undefined && ungatedSince(merges, holdPaths, mergeDiffs?.[0] ?? null, floor, carryRefuses) && pushed(listedCommits(merges)));
 }
 
 // BEGIN carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/lib/carry-refuses.json
-export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "docs/conventions/pr-pipeline/**", "schemas/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/source-control/lib/merge-holds.mjs", "plugins/source-control/lib/hold-path-classes.json", "plugins/performance/scripts/**", "plugins/harness-ops/skills/inventory/scripts/**", "plugins/ai-briefing/skills/generate/scripts/**", "plugins/harness-config/skills/audit-permission-state/scripts/**", "plugins/knowledge/skills/course-digest/scripts/**", "plugins/knowledge/skills/video-digest/scripts/**", "plugins/skill-quality/scripts/**", "plugins/source-control/scripts/**", "plugins/testing/skills/check-visual-parity/scripts/**", "plugins/testing/skills/run-e2e/scripts/**", "plugins/testing/scripts/**", ".github/recurring-schedule.json", ".github/standards-sync-review-exempt.json", "docs/upstream/**", "plugins/evals/skills/validate/scripts/**", "plugins/evals/skills/plugin-eval/scripts/**", "plugins/testing/evals/browser-probe/**", "plugins/work-items/scripts/**", "plugins/work-items/tools/work-item-tracker/**", "plugins/harness-ops/skills/changelog/scripts/**", "plugins/instruction-placement/scripts/**", "plugins/app-control/scripts/**", "plugins/formal-verification/scripts/**", "plugins/formal-verification/lib/**", "plugins/formal-verification/defaults.json", "plugins/formal-verification/schemas/**", "plugins/code-metrics/scripts/**", "plugins/code-metrics/skills/audit/scripts/**", "plugins/work-items/skills/triage/scripts/**", "plugins/work-items/skills/triage/schemas/**", "plugins/guardrails/git-hooks/reference-verify.sh", "plugins/bash-format/git-hooks/lint-full.sh", "plugins/code-tidying/git-hooks/comment-lint-ci.sh"]);
+export const CARRY_REFUSES = Object.freeze([".github/workflows/**", ".github/actions/**", ".github/scripts/**", ".github/standards/**", "config/pr-pipeline.yaml", "docs/conventions/pr-pipeline/**", "schemas/pr-pipeline/**", "scripts/**", "lib/**", "plugins/source-control/skills/babysit-prs/scripts/**", "plugins/source-control/lib/merge-holds.mjs", "plugins/source-control/lib/hold-path-classes.json", "plugins/source-control/scripts/**"]);
 // END carry-refuses CARRY_REFUSES: https://github.com/melodic-software/claude-code-plugins/blob/main/scripts/sync-hold-floor.py
 
 const matchesHoldGlob = (path, glob) => {
@@ -732,19 +733,18 @@ const matchesHoldGlob = (path, glob) => {
   return candidates.some((each) => matchesHoldPath(path, each));
 };
 
-export function ungatedSince(merges, holdPaths, diff = null, floor = null) {
+export function ungatedSince(merges, holdPaths, diff = null, floor = null, carryRefuses = null) {
   const listed = merges?.files;
   if (merges?.status !== "ahead" || merges.behind_by !== 0 || listedCommits(merges) === null || !Array.isArray(listed)) return false;
   const files = listed.length >= COMPARE_FILES ? diffFiles(diff) : listed;
   if (files !== listed && !diffCovers(merges, files)) return false;
   if (!files.every((f) => typeof f?.filename === "string")) return false;
   const paths = files.flatMap((f) => [f.filename, ...(typeof f.previous_filename === "string" ? [f.previous_filename] : [])]);
+  const refuses = Array.isArray(carryRefuses) ? [...CARRY_REFUSES, ...carryRefuses] : CARRY_REFUSES;
   if (Array.isArray(floor)) {
-    if (!Array.isArray(holdPaths)) return false;
-    const globs = [...floor, ...holdPaths, ...CARRY_REFUSES];
-    return !paths.some((path) => globs.some((glob) => matchesHoldGlob(path, glob)));
+    return Array.isArray(holdPaths) && !paths.some((path) => [...floor, ...holdPaths, ...refuses].some((glob) => matchesHoldGlob(path, glob)));
   }
-  const loaded = [...REVIEW_FLOOR, ...CARRY_REFUSES].map(undot);
+  const loaded = [...REVIEW_FLOOR, ...refuses].map(undot);
   return Array.isArray(holdPaths) && pathHold(paths, holdPaths) === null && !paths.some((path) => matchesFolded(undot(path), loaded));
 }
 
@@ -1491,18 +1491,9 @@ const EVAL_OPS = Object.freeze({
   "base-merge-carry": ({ then, now, start, inBase = [], diffs = null, changed }) =>
     baseMergeCarry(then, now, start, { inBase: asArray(inBase), diffs, changed: changed === null ? undefined : changed }),
   "exact-base-carry": ({ merges, based, trees = null, diffs = null }) => exactBaseCarry(merges, based, trees, diffs),
-  "ungated-since": ({ merges, holdPaths, diff = null, floor = null }) => ungatedSince(merges, holdPaths, diff, floor),
-  "approval-carry": ({ then, now, start, inBase = [], merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null }) =>
-    approvalCarry(then, now, start, asArray(inBase), {
-      merges,
-      based,
-      dismissal,
-      trees,
-      holdPaths: holdPaths === null ? undefined : holdPaths,
-      diffs,
-      mergeDiffs,
-      floor,
-    }),
+  "ungated-since": ({ merges, holdPaths, diff = null, floor = null, carryRefuses = null }) => ungatedSince(merges, holdPaths, diff, floor, carryRefuses),
+  "approval-carry": ({ then, now, start, inBase = [], merges, based, dismissal = null, trees = null, holdPaths, diffs = null, mergeDiffs = null, floor = null, carryRefuses = null }) =>
+    approvalCarry(then, now, start, asArray(inBase), { merges, based, dismissal, trees, holdPaths: holdPaths === null ? undefined : holdPaths, diffs, mergeDiffs, floor, carryRefuses }),
   "names-pull": ({ text, number }) => namesPull(text, number),
   "decision-gaps": ({ body }) => decisionGaps(body),
   "decision-links": ({ body, repo }) => extractDecisionLinks(body, repo),

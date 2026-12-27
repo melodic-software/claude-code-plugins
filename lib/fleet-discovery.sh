@@ -48,8 +48,9 @@ fleet_resolve_config() {
     FLEET_CONFIG_SOURCE="project"
   else
     home_dir="${HOME:-${USERPROFILE:-}}"
-    if [[ -n "$home_dir" && -f "$home_dir/.claude/repo-fleet-hygiene.conf" ]]; then
-      FLEET_CONFIG_FILE="$home_dir/.claude/repo-fleet-hygiene.conf"
+    cfg_dir="${CLAUDE_CONFIG_DIR:-${home_dir:+$home_dir/.claude}}"
+    if [[ -n "$cfg_dir" && -f "${cfg_dir%/}/repo-fleet-hygiene.conf" ]]; then
+      FLEET_CONFIG_FILE="${cfg_dir%/}/repo-fleet-hygiene.conf"
       # shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
       FLEET_CONFIG_SOURCE="user-global"
     fi

@@ -22,9 +22,10 @@ if builtin pushd "$script_src_dir/../../.." >/dev/null 2>&1; then
   builtin popd >/dev/null 2>&1 || true
 fi
 
-INSTALLED_JSON="${FLEET_STATE_INSTALLED_JSON:-$HOME/.claude/plugins/installed_plugins.json}"
-MARKETPLACES_JSON="${FLEET_STATE_MARKETPLACES_JSON:-$HOME/.claude/plugins/known_marketplaces.json}"
-USER_SETTINGS="${FLEET_STATE_USER_SETTINGS:-$HOME/.claude/settings.json}"
+CLAUDE_CONFIG_ROOT="${CLAUDE_CONFIG_DIR:-$HOME/.claude}"
+INSTALLED_JSON="${FLEET_STATE_INSTALLED_JSON:-${CLAUDE_CONFIG_ROOT%/}/plugins/installed_plugins.json}"
+MARKETPLACES_JSON="${FLEET_STATE_MARKETPLACES_JSON:-${CLAUDE_CONFIG_ROOT%/}/plugins/known_marketplaces.json}"
+USER_SETTINGS="${FLEET_STATE_USER_SETTINGS:-${CLAUDE_CONFIG_ROOT%/}/settings.json}"
 
 if [[ $# -eq 1 && "$1" == --fingerprint ]]; then
   fp_root="${CLAUDE_PROJECT_DIR:-}"

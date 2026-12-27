@@ -16,9 +16,10 @@ cant_fail_count_config_layers() {
     tc_region="${tc_region#*\`}"
     tc_files+=("$cfg_root/${tc_region%%\`*}"/testing{.yaml,.md,.local.yaml})
   done
+  local user_cfg="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
   for f in "${tc_files[@]}" \
     "$cfg_root/.claude/testing.yaml" "$cfg_root/.claude/testing.local.yaml" \
-    "${HOME:+$HOME/.claude/testing.yaml}"; do
+    "${user_cfg:+${user_cfg%/}/testing.yaml}"; do
     [[ -n "$f" && -f "$f" ]] && tc_layers=$((tc_layers + 1))
   done
   printf '%s' "$tc_layers"

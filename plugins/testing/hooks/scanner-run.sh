@@ -16,14 +16,16 @@ testing::fields() {
 }
 
 testing::data_dir() {
-  local rest
+  local rest cfg_dir
   DATA="${CLAUDE_PLUGIN_DATA:-}"
   [[ -z "$DATA" ]] || return 0
   DATA="${XDG_STATE_HOME:-${HOME:-}/.local/state}/claude-testing"
+  cfg_dir="${CLAUDE_CONFIG_DIR:-${HOME:+$HOME/.claude}}"
+  cfg_dir="${cfg_dir%/}"
   rest="$(cd "$HOOK_DIR/.." && pwd)"
-  rest="${rest#"${HOME:-}"/.claude/plugins/cache/}"
+  rest="${rest#"$cfg_dir"/plugins/cache/}"
   if [[ "$rest" =~ ^([^/]+)/(testing(-hooks)?)/[^/]+$ ]]; then
-    DATA="${HOME:-}/.claude/plugins/data/${BASH_REMATCH[2]}-${BASH_REMATCH[1]//[^A-Za-z0-9_-]/-}"
+    DATA="$cfg_dir/plugins/data/${BASH_REMATCH[2]}-${BASH_REMATCH[1]//[^A-Za-z0-9_-]/-}"
   fi
 }
 

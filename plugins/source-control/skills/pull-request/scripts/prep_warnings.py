@@ -7,6 +7,7 @@ import fnmatch
 import shutil
 import subprocess
 import sys
+from collections.abc import Sequence
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "babysit-prs" / "scripts"))
@@ -121,67 +122,15 @@ def protected_paths(
 
 
 LANE_PLANNER = Path("scripts/plan-test-lanes.sh")
+SOURCE_CONTROL_CONFIG_PATHS: tuple[str, ...] = (
+    "config/source-control.yaml",
+    "docs/conventions/source-control.yaml",
+)
 CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
-    (
-        ".github/workflows/pr-require-checks.yml",
-        "pr-require-checks workflow triggers whole-corpus CI",
-    ),
-    (
-        ".github/actions/pr-require-checks/select-tests/action.yml",
-        "select-tests action triggers whole-corpus CI",
-    ),
-    (
-        ".github/capabilities/pr-checks/plan-test-lanes.ts",
-        "plan-test-lanes capability triggers whole-corpus CI",
-    ),
-    (
-        ".github/actions/pr-require-checks/test-bash/action.yml",
-        "test-bash action triggers the full Bash corpus",
-    ),
-    (
-        ".github/capabilities/pr-checks/run-bash-partition.ts",
-        "run-bash-partition capability triggers the full Bash corpus",
-    ),
-    (
-        ".github/actions/pr-require-checks/test-python/action.yml",
-        "test-python action triggers the full Python corpus",
-    ),
-    (
-        ".github/actions/pr-require-checks/test-node/action.yml",
-        "test-node action triggers the full Node corpus",
-    ),
-    (
-        ".github/capabilities/pr-checks/run-outside-node-packages.ts",
-        "run-outside-node-packages capability triggers the full Node corpus",
-    ),
-    (
-        ".github/capabilities/pr-checks/install-partition-toolchains.ts",
-        "install-partition-toolchains triggers full Bash and Python corpora",
-    ),
-    (
-        ".github/capabilities/pr-checks/resolve-partition-flags.ts",
-        "resolve-partition-flags triggers full Bash and Python corpora",
-    ),
     (".python-version", "Python version pin triggers the full Python corpus"),
     ("pyproject.toml", "Python project config triggers the full Python corpus"),
     ("uv.lock", "Python lockfile triggers the full Python corpus"),
     ("requirements*.txt", "Python requirements file triggers the full Python corpus"),
-    (
-        ".github/requirements-ci*.txt",
-        "CI Python requirements pin triggers the full Python corpus",
-    ),
-    (
-        "plugins/animation/requirements.txt",
-        "animation Python requirements pin triggers the full Python corpus",
-    ),
-    (
-        "plugins/playwright/skills/demo-video/requirements.txt",
-        "demo-video Python requirements pin triggers the full Python corpus",
-    ),
-    (
-        "lib/media-render/requirements.txt",
-        "media-render Python requirements pin triggers the full Python corpus",
-    ),
     (".node-version", "Node version pin triggers the full Node corpus"),
     (".npmrc", "root npm settings trigger the full Node corpus"),
     ("package.json", "root Node manifest triggers the full Node corpus"),
@@ -189,13 +138,79 @@ CORPUS_TRIGGER_PATTERNS: tuple[tuple[str, str], ...] = (
 )
 
 
-def corpus_triggers(paths: list[str]) -> list[str]:
+def _unquote_yaml_scalar(raw: str) -> str:
+    value = raw.strip()
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in ("'", '"'):
+        return value[1:-1]
+    return value
+
+
+def parse_corpus_trigger_patterns(text: str) -> tuple[tuple[str, str], ...]:
+    in_section = False
+    section_indent = 0
+    rows: list[dict[str, str]] = []
+    for raw_line in text.splitlines():
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(raw_line) - len(raw_line.lstrip(" "))
+        if not in_section:
+            if stripped == "corpus_trigger_patterns:":
+                in_section = True
+                section_indent = indent
+            continue
+        if indent <= section_indent:
+            break
+        item = stripped
+        if item.startswith("- "):
+            rows.append({})
+            item = item[2:].strip()
+        if not rows or ":" not in item:
+            continue
+        key, _, rest = item.partition(":")
+        key = key.strip()
+        if key in ("pattern", "reason"):
+            rows[-1][key] = _unquote_yaml_scalar(rest)
+    result: list[tuple[str, str]] = []
+    for row in rows:
+        pattern = row.get("pattern", "").strip()
+        reason = row.get("reason", "").strip()
+        if pattern and reason:
+            result.append((pattern, reason))
+    return tuple(result)
+
+
+def configured_corpus_triggers(
+    base: str | None = None, repo_root: Path | None = None
+) -> tuple[tuple[str, str], ...]:
+    text: str | None = None
+    for rel in SOURCE_CONTROL_CONFIG_PATHS:
+        if base is not None:
+            try:
+                text = git("show", f"{base}:{rel}")
+                break
+            except GitError:
+                continue
+        candidate = (repo_root or Path.cwd()) / rel
+        if candidate.is_file():
+            try:
+                text = candidate.read_text(encoding="utf-8")
+                break
+            except OSError:
+                continue
+    return () if text is None else parse_corpus_trigger_patterns(text)
+
+
+def corpus_triggers(
+    paths: list[str], extra_patterns: Sequence[tuple[str, str]] = ()
+) -> list[str]:
+    patterns = (*CORPUS_TRIGGER_PATTERNS, *extra_patterns)
     lines: list[str] = []
     for path in sorted(paths):
         normalized = path.replace("\\", "/")
         while normalized.startswith("./"):
             normalized = normalized[2:]
-        for pattern, reason in CORPUS_TRIGGER_PATTERNS:
+        for pattern, reason in patterns:
             if fnmatch.fnmatchcase(normalized, pattern):
                 lines.append(
                     f"corpus-trigger {path}: {reason}; prefer a minimal standalone PR"
@@ -216,11 +231,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"prep-warnings: {exc}", file=sys.stderr)
         return 2
     floor, notes = floor_at(args.base)
+    extra_triggers = configured_corpus_triggers(args.base)
     for line in [
         *notes,
         *skill_cuts(found),
         *protected_paths(list(found), args.denied_path, floor),
-        *(corpus_triggers(list(found)) if LANE_PLANNER.is_file() else []),
+        *(
+            corpus_triggers(list(found), extra_triggers)
+            if LANE_PLANNER.is_file()
+            else []
+        ),
     ]:
         print(line)
     return 0

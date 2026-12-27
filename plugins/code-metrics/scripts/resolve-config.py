@@ -256,10 +256,15 @@ def ecosystem_layer_paths(
     org_records: dict[str, str],
     warnings: list[str],
 ) -> list[tuple[str, str]]:
+    env_cfg = os.environ.get("CLAUDE_CONFIG_DIR")
+    default_home = os.environ.get("HOME") or str(Path.home())
+    user_config_dir = (
+        Path(env_cfg) if env_cfg and home == default_home else Path(home) / ".claude"
+    )
     paths = [
         (
             "user-global",
-            str(Path(home) / ".claude" / "ecosystems" / f"{language}.yaml"),
+            str(user_config_dir / "ecosystems" / f"{language}.yaml"),
         ),
     ]
     if language in org_records:
@@ -626,7 +631,7 @@ def main(argv: list[str]) -> int:
     )
     parser.add_argument(
         "--home",
-        default=os.environ.get("HOME") or str(Path.home()),
+        default=None,
         help="folder of the user's own files (default: $HOME)",
     )
     parser.add_argument(
@@ -673,6 +678,7 @@ def main(argv: list[str]) -> int:
         return 2
     root = (args.repo_root or repo_root()).replace("\\", "/")
     warnings: list[str] = []
+    home = args.home or os.environ.get("HOME") or str(Path.home())
     if args.layers:
         layer_files = [(LAYER_NAMES[i], path) for i, path in enumerate(args.layers)]
         for _, path in layer_files:
@@ -683,12 +689,10 @@ def main(argv: list[str]) -> int:
                 )
                 return 2
     else:
-        layer_files = surface_layer_paths(args.home, root, warnings, args.user_file)
+        layer_files = surface_layer_paths(home, root, warnings, args.user_file)
 
     def discovered(language: str) -> list[tuple[str, str]]:
-        return ecosystem_layer_paths(
-            args.home, root, language, args.org_records, warnings
-        )
+        return ecosystem_layer_paths(home, root, language, args.org_records, warnings)
 
     ecosystem_paths = None if args.layers else discovered
     try:

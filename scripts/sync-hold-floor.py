@@ -70,15 +70,22 @@ def config_rows() -> tuple[tuple[str, str, bool], ...]:
     )
 
 
+class FloorResult(Protocol):
+    classes: tuple[tuple[str, str], ...]
+
+
 class PathRules(Protocol):
     def glob_match(self, glob: str, path: str, /) -> bool: ...
+    def floor_for(
+        self, rows: tuple[tuple[str, str, bool], ...] = (), /
+    ) -> FloorResult: ...
 
 
 PATH_RULES = cast(PathRules, diff_risk)
 
 
 def held_classes() -> tuple[tuple[str, str], ...]:
-    return cast(tuple[tuple[str, str], ...], diff_risk.floor_for(config_rows()).classes)
+    return PATH_RULES.floor_for(config_rows()).classes
 
 
 def undelivered_workflows() -> list[str]:
@@ -411,6 +418,14 @@ def render_hold_path_classes_json() -> str:
     return "[\n" + ",\n".join(rows) + "\n]\n"
 
 
+def render_builtin_hold_path_classes_json() -> str:
+    rows = [
+        f"  [{json.dumps(g)}, {json.dumps(c)}]"
+        for g, c in PATH_RULES.floor_for().classes
+    ]
+    return "[\n" + ",\n".join(rows) + "\n]\n"
+
+
 MERGE_HOLDS = ".github/scripts/pr-merge/merge-holds.mjs"
 HOLD_PATH_CLASSES_JSON = ".github/scripts/pr-merge/hold-path-classes.json"
 PLUGIN_HOLD_PATH_CLASSES_JSON = "plugins/source-control/lib/hold-path-classes.json"
@@ -420,7 +435,7 @@ BABYSIT_TYPES = (
 MERGE_READINESS = "lib/merge-readiness.sh"
 WHOLE_FILES: dict[str, Callable[[], str]] = {
     HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
-    PLUGIN_HOLD_PATH_CLASSES_JSON: render_hold_path_classes_json,
+    PLUGIN_HOLD_PATH_CLASSES_JSON: render_builtin_hold_path_classes_json,
 }
 BLOCKS = {
     PIPELINE: {GATE_WORKFLOWS: gate_workflow_rows},

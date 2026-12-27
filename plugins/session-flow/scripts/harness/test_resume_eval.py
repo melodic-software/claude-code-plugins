@@ -1,4 +1,4 @@
-# test-scope: plugins/session-flow/evals/re-*/resume-eval.json plugins/session-flow/scripts/harness/fixtures/claude-auth-status-*.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
+# test-scope: lib/claude_config_dir.py plugins/session-flow/evals/re-*/resume-eval.json plugins/session-flow/scripts/harness/fixtures/claude-auth-status-*.json plugins/source-control/hooks/hooks.json plugins/guardrails/hooks/hooks.json plugins/themes/hooks/hooks.json plugins/fleet/hooks/hooks.json
 
 import contextlib
 import errno
@@ -663,7 +663,7 @@ def test_settings_disable_the_installed_plugin_and_sandbox_the_network():
         plugin_configs={"planning@inline": {"options": {"x": True}}},
         writable=["/r/run"],
     )
-    assert doc["enabledPlugins"] == {"session-flow@melodic-software": False}
+    assert doc["enabledPlugins"] == {"session-flow": False}
     assert doc["sandbox"] == {
         "enabled": True,
         "autoAllowBashIfSandboxed": True,
@@ -2487,11 +2487,11 @@ def test_base_from_before_the_move_is_refused(tmp_path):
 
 def test_run_settings_carry_the_base_plugins_with_session_flow_off():
     doc = resume_eval.run_settings(
-        None, [], {"a@m": True, "session-flow@melodic-software": True}
+        None, [], {"a@m": True, "session-flow@acme-marketplace": True}
     )
     assert doc["enabledPlugins"] == {
         "a@m": True,
-        "session-flow@melodic-software": False,
+        "session-flow@acme-marketplace": False,
     }
 
 

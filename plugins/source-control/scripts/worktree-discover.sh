@@ -101,8 +101,10 @@ FLEET_CONFIG_ROOTS=()
 FLEET_CONFIG_REPOS=()
 [[ "$project_dir" == '${'* ]] && project_dir=""
 conf=""
+user_home="${HOME:-${USERPROFILE:-}}"
+user_cfg="${CLAUDE_CONFIG_DIR:-${user_home:+${user_home}/.claude}}"
 for f in ${project_dir:+"$project_dir/.claude/repo-fleet-hygiene.conf"} \
-  "${HOME:-${USERPROFILE:-}}/.claude/repo-fleet-hygiene.conf"; do
+  ${user_cfg:+"${user_cfg%/}/repo-fleet-hygiene.conf"}; do
   [[ -f "$f" ]] && conf="$f" && break
 done
 if [[ -n "$conf" ]]; then

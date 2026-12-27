@@ -97,6 +97,16 @@ assert_exit "a branch touching neither exits 0" 0 "$?"
 assert_silent "a branch touching neither prints nothing" "$out"
 
 branch corpus-trigger-workflow
+write config/source-control.yaml \
+  "corpus_trigger_patterns:" \
+  '  - pattern: ".github/workflows/pr-require-checks.yml"' \
+  '    reason: "pr-require-checks workflow triggers whole-corpus CI"' \
+  '  - pattern: ".github/actions/pr-require-checks/select-tests/action.yml"' \
+  '    reason: "select-tests action triggers whole-corpus CI"' \
+  '  - pattern: ".github/capabilities/pr-checks/plan-test-lanes.ts"' \
+  '    reason: "plan-test-lanes capability triggers whole-corpus CI"'
+commit corpus-config
+g checkout -q -b corpus-trigger-workflow-child
 write .github/workflows/pr-require-checks.yml "name: PR Require Checks"
 write .github/workflows/pr-scan-dependencies.yml "name: PR Scan Dependencies"
 write .github/actions/pr-require-checks/select-tests/action.yml "name: Select Tests"
@@ -106,10 +116,10 @@ write .github/capabilities/pr-checks/fixtures/run-50739154248-needs.json "{}"
 write .python-version "3.12"
 write package.json '{"name":"repo"}'
 commit corpus-triggers
-assert_not_contains "a repository without the lane planner gets no corpus-trigger" "$(run)" "corpus-trigger"
+assert_not_contains "a repository without the lane planner gets no corpus-trigger" "$(bash "$SCRIPT" --dir "$REPO" --base corpus-trigger-workflow)" "corpus-trigger"
 write scripts/plan-test-lanes.sh "plan"
 commit lane-planner
-out=$(run)
+out=$(bash "$SCRIPT" --dir "$REPO" --base corpus-trigger-workflow)
 assert_exit "corpus triggers still exit 0" 0 "$?"
 assert_contains "pr-require-checks workflow edit emits corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-require-checks.yml:"
 assert_not_contains "unrelated workflow does not emit corpus-trigger" "$out" "corpus-trigger .github/workflows/pr-scan-dependencies.yml:"
@@ -123,12 +133,13 @@ assert_contains "package.json emits corpus-trigger" "$out" "corpus-trigger packa
 REPO_ROOT="$(git -C "$SCRIPT_DIR" rev-parse --show-toplevel 2>/dev/null || true)"
 if [[ -n "$REPO_ROOT" && -f "$REPO_ROOT/scripts/plan-test-lanes.sh" ]]; then
   parity_out=$(
-    babysit_python - "$SCRIPT_DIR/prep_warnings.py" "$REPO_ROOT/scripts/plan-test-lanes.sh" <<'PY'
-import importlib.util, re, sys
+    babysit_python - "$SCRIPT_DIR/prep_warnings.py" "$REPO_ROOT/scripts/plan-test-lanes.sh" "$REPO_ROOT" <<'PY'
+import importlib.util, pathlib, re, sys
 spec = importlib.util.spec_from_file_location("prep_warnings", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 plan_text = open(sys.argv[2], encoding="utf-8").read()
+repo_root = pathlib.Path(sys.argv[3])
 expected = set()
 lines = plan_text.splitlines()
 for idx, line in enumerate(lines):
@@ -141,14 +152,20 @@ for idx, line in enumerate(lines):
     if m_multi and idx + 1 < len(lines) and re.match(r"^[ \t]*(whole(?:_bash|_python|_node)?=1|python_pin=1|node_pin=1)(?![A-Za-z0-9_])", lines[idx + 1]):
         for pat in m_multi.group(1).split("|"):
             expected.add(pat.strip())
-actual = {pat for pat, _ in mod.CORPUS_TRIGGER_PATTERNS}
+defaults = {pat for pat, _ in mod.CORPUS_TRIGGER_PATTERNS}
+sibling_defaults = [pat for pat in defaults if pat.startswith("plugins/")]
+if sibling_defaults:
+    print(f"SIBLING DEFAULTS: {sibling_defaults}")
+    sys.exit(1)
+configured = {pat for pat, _ in mod.configured_corpus_triggers(repo_root=repo_root)}
+actual = defaults | configured
 if actual != expected:
     print(f"MISMATCH actual={sorted(actual)} expected={sorted(expected)}")
     sys.exit(1)
 print(f"OK {len(actual)}")
 PY
   )
-  assert_exit "CORPUS_TRIGGER_PATTERNS matches scripts/plan-test-lanes.sh case arms" 0 "$?"
+  assert_exit "CORPUS_TRIGGER_PATTERNS + repo config matches scripts/plan-test-lanes.sh case arms" 0 "$?"
   assert_contains "parity reports matching pattern count" "$parity_out" "OK 22"
 fi
 

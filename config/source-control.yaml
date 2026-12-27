@@ -22,6 +22,35 @@ worktree_review_publish_mode: ready
 linkage_gate_uses_pattern: '\.github/actions/pr-require-checks/(check-contract|check-pr-contract|report-ci-status)([@[:space:]]|$)'
 runner_policy_paths:
   - docs/ci-runner-routing.md
+corpus_trigger_patterns:
+  - pattern: ".github/workflows/pr-require-checks.yml"
+    reason: "pr-require-checks workflow triggers whole-corpus CI"
+  - pattern: ".github/actions/pr-require-checks/select-tests/action.yml"
+    reason: "select-tests action triggers whole-corpus CI"
+  - pattern: ".github/capabilities/pr-checks/plan-test-lanes.ts"
+    reason: "plan-test-lanes capability triggers whole-corpus CI"
+  - pattern: ".github/actions/pr-require-checks/test-bash/action.yml"
+    reason: "test-bash action triggers the full Bash corpus"
+  - pattern: ".github/capabilities/pr-checks/run-bash-partition.ts"
+    reason: "run-bash-partition capability triggers the full Bash corpus"
+  - pattern: ".github/actions/pr-require-checks/test-python/action.yml"
+    reason: "test-python action triggers the full Python corpus"
+  - pattern: ".github/actions/pr-require-checks/test-node/action.yml"
+    reason: "test-node action triggers the full Node corpus"
+  - pattern: ".github/capabilities/pr-checks/run-outside-node-packages.ts"
+    reason: "run-outside-node-packages capability triggers the full Node corpus"
+  - pattern: ".github/capabilities/pr-checks/install-partition-toolchains.ts"
+    reason: "install-partition-toolchains triggers full Bash and Python corpora"
+  - pattern: ".github/capabilities/pr-checks/resolve-partition-flags.ts"
+    reason: "resolve-partition-flags triggers full Bash and Python corpora"
+  - pattern: ".github/requirements-ci*.txt"
+    reason: "CI Python requirements pin triggers the full Python corpus"
+  - pattern: "plugins/animation/requirements.txt"
+    reason: "animation Python requirements pin triggers the full Python corpus"
+  - pattern: "plugins/playwright/skills/demo-video/requirements.txt"
+    reason: "demo-video Python requirements pin triggers the full Python corpus"
+  - pattern: "lib/media-render/requirements.txt"
+    reason: "media-render Python requirements pin triggers the full Python corpus"
 trusted_actors_source: standards
 standards_repository: melodic-software/standards
 org_settings_repo: melodic-software/github-iac

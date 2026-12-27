@@ -2,7 +2,7 @@
 set -euo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
 
-installed=${REPO_SWEEP_INSTALLED_PLUGINS:-$HOME/.claude/plugins/installed_plugins.json}
+installed=${REPO_SWEEP_INSTALLED_PLUGINS:-${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/installed_plugins.json}
 main=""
 if common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null); then
   main=$(dirname "$common")

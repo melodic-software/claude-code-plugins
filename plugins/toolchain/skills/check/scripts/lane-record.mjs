@@ -722,7 +722,8 @@ function outRefusal(repo, out) {
     return { usage: `the directory of ${out} does not exist` };
   }
   const target = resolve(parent, basename(out));
-  const homeRecords = resolve(homedir(), ".claude", "ecosystems");
+  const claudeConfigDir = process.env.CLAUDE_CONFIG_DIR || resolve(homedir(), ".claude");
+  const homeRecords = resolve(claudeConfigDir, "ecosystems");
   const roots = [repo, gitToplevel(parent)].filter(Boolean);
   const inRecords = roots.some((root) => RECORDS_FOLDER.test(toPosix(relative(root, target))));
   const inHome = [homeRecords, realAncestor(homeRecords)].some((dir) => {

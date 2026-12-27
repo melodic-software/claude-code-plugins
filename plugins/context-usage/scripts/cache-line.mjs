@@ -1,8 +1,11 @@
 #!/usr/bin/env node
 
 import { spawnSync } from "node:child_process";
+import { join } from "node:path";
 
-const SELF = "~/.claude/context-usage/cache-line.mjs";
+const SELF = process.env.CLAUDE_CONFIG_DIR
+  ? join(process.env.CLAUDE_CONFIG_DIR, "context-usage", "cache-line.mjs")
+  : "~/.claude/context-usage/cache-line.mjs";
 const ESC = "\u001b[";
 const paint = (color, text, on) => (on ? `${ESC}${color}m${text}${ESC}0m` : text);
 // biome-ignore lint/suspicious/noControlCharactersInRegex: false-positive: stripping them is the point

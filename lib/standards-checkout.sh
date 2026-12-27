@@ -3,11 +3,15 @@ find_standards_checkout() {
   STANDARDS_REPOSITORY="$2"
   STANDARDS_PROBLEM=""
   sc_name="$(printf '%s' "$2" | tr '[:upper:]' '[:lower:]')"
-  [ "$sc_name" != melodic-software/standards ] || STANDARDS_REPOSITORY="$sc_name"
-  if [ "$sc_name" = melodic-software/standards ] && [ -n "${STANDARDS_DIR:-}" ]; then
+  if [ -n "${STANDARDS_DIR:-}" ]; then
     STANDARDS_CHECKOUT="$STANDARDS_DIR"
-    [ -f "$STANDARDS_CHECKOUT/$3" ] ||
-      standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
+    sc_dir_url="$(git config --file "$STANDARDS_CHECKOUT/.git/config" --get remote.origin.url 2>/dev/null | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+    if [ -z "$sc_dir_url" ] || is_standards_checkout; then
+      [ -f "$STANDARDS_CHECKOUT/$3" ] ||
+        standards_problem "STANDARDS_DIR holds no $3" "set it to a checkout of $STANDARDS_REPOSITORY, or unset it"
+    else
+      find_lefthook_checkout "$1" "$3"
+    fi
   else
     find_lefthook_checkout "$1" "$3"
   fi

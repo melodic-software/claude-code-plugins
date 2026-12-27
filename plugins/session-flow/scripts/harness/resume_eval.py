@@ -55,6 +55,7 @@ from harness_telemetry import (
     with_effort_settings,
 )
 from plugin_eval_result import write_report
+from plugin_settings import disabled_session_flow_plugins
 from seeded_transcript import (
     render_history,
     transcript_dir,
@@ -199,10 +200,7 @@ def run_settings(
     denials: list[str] | tuple[str, ...] = (),
 ) -> dict[str, Any]:
     doc: dict = {
-        "enabledPlugins": {
-            **(enabled_plugins or {}),
-            "session-flow@melodic-software": False,
-        },
+        "enabledPlugins": disabled_session_flow_plugins(enabled_plugins),
         "sandbox": {
             "enabled": True,
             "autoAllowBashIfSandboxed": True,
