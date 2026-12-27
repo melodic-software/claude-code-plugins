@@ -7,7 +7,7 @@ const GITHUB_ACCEPT_JSON = "application/vnd.github+json";
 export const CREDENTIAL_SHAPES = Object.freeze([
   [
     "GitHub token",
-    /\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/,
+    /(?:(?<=\\[nrt])|\b)(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[0-9A-Za-z]{36,}|github_pat_[0-9A-Za-z_]{22,})/,
   ],
   ["Anthropic key", /sk-ant-[A-Za-z0-9_-]{20,}/],
 ]);

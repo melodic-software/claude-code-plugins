@@ -113,6 +113,14 @@ test("failedAnswer and responseDetail scrub exact token, GitHub tokens, and Anth
   assert.equal(detailSuffix(new GitHubError(502, "GET /x")), "");
 });
 
+test("failedAnswer scrubs a token right after an escaped line break or tab", async () => {
+  const token = `ghs_${"A".repeat(36)}`;
+  for (const separator of ["\\n", "\\r", "\\t"]) {
+    const answer = new Response(`log${separator}${token}`, { status: 502 });
+    assert.doesNotMatch(await failedAnswer(answer), new RegExp(token), separator);
+  }
+});
+
 test("all three clients throw GitHubError with status and redacted detail, and isFault classifies errors from all of them", async (t) => {
   const secret = `ghs_${"S".repeat(36)}`;
   const pat = `github_pat_${"p".repeat(24)}`;
