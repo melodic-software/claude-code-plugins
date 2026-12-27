@@ -19,6 +19,7 @@ import {
   checkManifestPlatformRules,
 } from "./plugin-contracts/manifests-and-catalog.mjs";
 import { checkOptionNaming } from "./plugin-contracts/option-naming.mjs";
+import { checkOptionUsage } from "./plugin-contracts/option-usage.mjs";
 import {
   checkAiBriefingAndProseOptions,
   checkAutonomyPlugin,
@@ -38,6 +39,7 @@ const RULES = Object.freeze([
   checkAgentsAndReturnContract,
   checkArgumentHints,
   checkOptionNaming,
+  checkOptionUsage,
   checkHookEnablementAndKeying,
   checkManifestPlatformRules,
   checkSkillDescriptions,

@@ -20,8 +20,7 @@ the base and head manifests:
   confirms, limits or costs something) is a security finding whatever the pull request says.
 - **A field gains or changes `options`:** the pull request names the client version floor that
   raises. No named floor is a finding.
-- **A new field** has the default a user who never opens settings should get, and code in the
-  plugin reads the key. A key nothing reads is a finding. Search the changed plugin's files for it.
+- **A new field** has the default a user who never opens settings should get.
 - **The bump level** in the changelog fragment (`bump:` in `.changes/<plugin>/`) matches the change
   under [Semantic Versioning](https://semver.org/#summary). A level below the change's is a finding.
 - **The `description`, `keywords` and marketplace entry** describe what ships after this change. A

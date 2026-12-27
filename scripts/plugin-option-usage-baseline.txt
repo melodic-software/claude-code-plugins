@@ -1,0 +1,13 @@
+# userConfig keys that were already declared without an active reader when the
+# option-usage check of validate-plugin-contracts.mjs landed.
+#
+# The rule: scripts/plugin-contracts/option-usage.mjs. A row exempts one
+# pre-existing unread userConfig key while it awaits wiring or retirement.
+#
+# The list can only SHRINK: the validator FAILs on a row whose key is now read
+# by plugin code/skills or is no longer declared (remove the row).
+# Never add a row here to quiet a failure: wire the option or remove it.
+#
+# Format: `<plugin>/<key>`
+autonomy/verification_lens_pool
+autonomy/visual_narration_enabled

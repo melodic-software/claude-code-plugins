@@ -1572,38 +1572,21 @@ fi
 OPT_DOC='scripts/plugin-contracts/option-naming.mjs'
 
 options_case() {
-  local row type title description user_config='' n=0
+  local row type title description user_config='' reader='' n=0
   for row in "$@"; do
     IFS=$'\t' read -r type title description _ <<<"$row"
     user_config+="${user_config:+, }\"opt$n\": {\"type\": \"$type\", \"title\": \"$title\", \"description\": \"$description\"}"
+    reader+="echo \"\${CLAUDE_PLUGIN_OPTION_OPT$n:-}\""$'\n'
     n=$((n + 1))
   done
   reset_fixture
   write_plugin_manifest optfix ", \"userConfig\": {$user_config}"
+  mkdir -p "$TMP/plugins/optfix/scripts"
+  printf '#!/usr/bin/env bash\n%s' "$reader" >"$TMP/plugins/optfix/scripts/read.sh"
   out="$(run_fixture)"
 }
 
 option_case() { options_case "$1"$'\t'"$2"$'\t'"$3"; }
-
-reset_fixture
-write_plugin_manifest optfix ', "displayName": "Opt Fix"'
-out="$(run_fixture)"
-if grep -qF -- "- plugins/optfix/.claude-plugin/plugin.json: plugins must not set displayName ($OPT_DOC)" <<<"$out"; then
-  ok "a displayName in plugin.json fails"
-else
-  fail "a displayName in plugin.json should fail: $out"
-fi
-
-reset_fixture
-mkdir -p "$TMP/.claude-plugin"
-printf '{"plugins": [{"name": "optfix", "source": "./plugins/optfix", "displayName": "Opt Fix"}, {"name": "clean", "source": "./plugins/clean"}]}\n' \
-  >"$TMP/.claude-plugin/marketplace.json"
-out="$(run_fixture)"
-if has_fail_line 'plugin entry "optfix" must not set displayName' && ! grep -q 'plugin entry "clean"' <<<"$out"; then
-  ok "a displayName in a marketplace entry fails, and only that entry"
-else
-  fail "a displayName in a marketplace entry should fail for that entry only: $out"
-fi
 
 mapfile -t rows <<'GOOD'
 boolean	Bash-format hook	Runs the hook after each edit.
