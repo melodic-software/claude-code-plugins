@@ -29,7 +29,7 @@ mid-work.
 
 **Non-item harness and environment problems use the sibling defect sink, not item escalations.**
 Missing scripts, broken credentials, silent tool failures, hook misbehavior, or environment
-mismatches that do not belong to one work item are appended via `lib/report-harness-problem.sh`
+mismatches that do not belong to one work item are appended via the bundled `lib/report-harness-problem.sh` helper
 (local lane-problems directory `<UTC-stamp>-<lane>.json`, `loop-lane/harness-problems@1` /
 `harness-problem.v1`, secret-redacted, newest-20 pruned) rather than dropped to stdout or
 misfiled as backlog blockers.

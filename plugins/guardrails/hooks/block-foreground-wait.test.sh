@@ -209,14 +209,14 @@ guard_matchers() {
     ([.command // ""] + (.args // [])) | map(tostring) | join(" ") | contains(" block-foreground-wait.sh"))) | .matcher' \
     "$HOOK_DIR/hooks.json" | sort | paste -sd ' ' -
 }
-assert_eq "hooks.json runs the guard on PreToolUse through Bash|PowerShell and Monitor" "Bash|PowerShell Monitor" \
+assert_eq "hooks.json runs the guard on PreToolUse only through Bash|Monitor" "Bash|Monitor" \
   "$(guard_matchers PreToolUse)"
 assert_eq "hooks.json runs the guard on injected skill commands" "Bash|PowerShell" \
   "$(guard_matchers PreSkillShellCommand)"
 assert_eq "plugin.json declares the kill switch, default on" "true" \
   "$(jq -r '.userConfig.block_foreground_wait_enabled.default' "$HOOK_DIR/../.claude-plugin/plugin.json")"
 
-BM_CMD=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Monitor" and (.hooks[0].shell == "bash")) | .hooks[0].command' "$HOOK_DIR/hooks.json")
+BM_CMD=$(jq -r '.hooks.PreToolUse[] | select(.matcher == "Bash|Monitor") | .hooks[0].command' "$HOOK_DIR/hooks.json")
 BM_FAKE_ROOT="$TEST_TMPDIR/fake-root"
 mkdir -p "$BM_FAKE_ROOT/hooks"
 cat >"$BM_FAKE_ROOT/hooks/run-guards.sh" <<'EOF'

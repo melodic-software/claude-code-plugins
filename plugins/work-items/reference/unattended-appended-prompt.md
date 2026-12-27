@@ -25,14 +25,14 @@ On a Claude Fable 5 model:
 
 For every unattended run (all models):
 
-- **Time budget and pacing:** When the launch prompt or environment states a wall-clock deadline
-  (`started_at`, `deadline_at`, remaining minutes) or `max_turns` budget, check elapsed time
-  (`date -u`) between major stages. Prioritize verified completion within the budget rather than
-  rushing or cutting checks short; parallelize independent subagents when behind schedule.
+- **Time budget and pacing:** When the launch prompt or environment states a wall-clock deadline or
+  cycle budget, check elapsed time (`date -u`) between major stages. Prioritize verified completion
+  within the budget rather than rushing or cutting checks short; parallelize independent subagents
+  when behind schedule.
 - **Harness problem reporting:** Nobody is watching stdout. When you hit a task or environment
   problem outside a single backlog item (missing file or script, broken credential, silent tool
-  failure returning empty output without an error, hook misbehavior, or env mismatch), record a
-  sanitized entry via `lib/report-harness-problem.sh` (writing `.claude/lane-problems/<stamp>-<lane>.json`
-  with `loop-lane/harness-problems@1` and `harness-problem.v1` fields, optionally bridged to
-  findings-buffer, or the sink path named in your launch prompt) rather than absorbing it silently.
+  failure returning empty output without an error, hook misbehavior, or env mismatch), append a
+  concise entry to the run's harness-problem sink (`.claude/lane-problems/<stamp>-<lane>.json`
+  carrying `{"harnessProblems": [...]}` for loop lanes, or the path named in your launch prompt)
+  rather than absorbing it silently.
   With no sink named, list each one under a `Problems` heading in the final report.

@@ -171,9 +171,9 @@ while IFS= read -r row; do
       [[ "$cmd" == 'set -- --closed '* ]] || fail "$matcher shell row does not pass --closed first: $cmd"
       [[ "$cmd" == *'RUN_GUARDS_VERDICT'* ]] || fail "$matcher shell row lacks RUN_GUARDS_VERDICT check: $cmd"
       jq -e '.onFailure == "block"' <<<"$row" >/dev/null || fail "$matcher shell row lacks onFailure=block"
-    elif [[ "$matcher" == "Monitor" ]]; then
-      [[ "$cmd" == *'run-guards.sh" --closed '* ]] || fail "Monitor shell row does not pass --closed first: $cmd"
-      [[ "$cmd" == *' block-foreground-wait.sh'* ]] || fail "Monitor shell row does not run block-foreground-wait.sh: $cmd"
+    elif [[ "$matcher" == "Bash|Monitor" ]]; then
+      [[ "$cmd" == *'run-guards.sh" --closed '* ]] || fail "Bash|Monitor shell row does not pass --closed first: $cmd"
+      [[ "$cmd" == *' block-foreground-wait.sh'* ]] || fail "Bash|Monitor shell row does not run block-foreground-wait.sh: $cmd"
     else
       fail "unexpected shell-form row matcher: $matcher"
     fi

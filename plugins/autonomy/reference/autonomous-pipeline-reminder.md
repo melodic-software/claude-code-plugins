@@ -73,7 +73,7 @@ verification finishes cleanly within the budget rather than rushing or cutting c
 Harness problem reporting: non-item environment or harness defects (missing script, broken
 credential, silent tool failure returning empty output without an error, hook misbehavior,
 or env mismatch) are not backlog blockers and must not vanish into unread stdout. Append a
-redacted record through `lib/report-harness-problem.sh` (writing the local lane-problems
+redacted record through the bundled `lib/report-harness-problem.sh` helper (writing the local lane-problems
 directory in `loop-lane/harness-problems@1` / `harness-problem.v1` shape, or the sink named
 in your launch brief) and report the non-zero count in your summary.
 

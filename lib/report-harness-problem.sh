@@ -145,13 +145,39 @@ append_line_atomic() {
   fi
 }
 
+next_seq_for_stamp() {
+  local dir="$1" stamp="$2" lane="$3" max=0 f base rest n
+  shopt -s nullglob
+  for f in "$dir/${stamp}-"*"-${lane}.json"; do
+    base="${f##*/}"
+    rest="${base#"${stamp}-"}"
+    rest="${rest%"-${lane}.json"}"
+    if [[ "$rest" =~ ^[0-9]+$ ]]; then
+      n=$((10#$rest))
+      ((n > max)) && max=$n
+    fi
+  done
+  shopt -u nullglob
+  printf '%d\n' $((max + 1))
+}
+
 prune_lane_files() {
   local dir="$1" lane="$2" keep="$3"
-  local files=() f
+  local files=() f base stem
   while IFS= read -r f; do
     [[ -n "$f" ]] && files+=("$f")
   done < <(
-    find "$dir" -maxdepth 1 -type f -name "*-${lane}.json" -printf '%f\n' 2>/dev/null | sort -r
+    shopt -s nullglob
+    for f in "$dir"/*-"${lane}.json"; do
+      [[ -f "$f" && ! -L "$f" ]] || continue
+      base="${f##*/}"
+      stem="${base%"-${lane}.json"}"
+      if [[ "$stem" =~ ^([0-9]{8}T[0-9]{6}Z)-([0-9]+)$ ]]; then
+        printf '%s-%010d\t%s\n' "${BASH_REMATCH[1]}" "$((10#${BASH_REMATCH[2]}))" "$base"
+      else
+        printf '%s-0000000000\t%s\n' "$stem" "$base"
+      fi
+    done | LC_ALL=C sort -r | cut -f2-
   )
   local count="${#files[@]}" i
   if ((count <= keep)); then
@@ -160,6 +186,31 @@ prune_lane_files() {
   for ((i = keep; i < count; i++)); do
     rm -f -- "$dir/${files[i]}"
   done
+}
+
+claim_and_prune_lane_file() {
+  local dir="$1" stamp="$2" lane="$3" keep="$4" payload="$5" tmp="$6"
+  local seq target
+  seq="$(next_seq_for_stamp "$dir" "$stamp" "$lane")"
+  while :; do
+    target="$dir/${stamp}-$(printf '%04d' "$seq")-${lane}.json"
+    if ln "$tmp" "$target" 2>/dev/null; then
+      rm -f -- "$tmp"
+      break
+    fi
+    if [[ ! -e "$target" ]]; then
+      if (
+        set -o noclobber
+        printf '%s\n' "$payload" >"$target"
+      ) 2>/dev/null; then
+        rm -f -- "$tmp"
+        break
+      fi
+    fi
+    seq=$((seq + 1))
+  done
+  prune_lane_files "$dir" "$lane" "$keep"
+  printf '%s\n' "$target"
 }
 
 cmd_append() {
@@ -327,19 +378,21 @@ cmd_append() {
   mkdir -p "$problems_dir"
   ensure_exclude_entry "$common"
 
-  local target="$problems_dir/${stamp}-${lane}.json"
-  local seq=1
-  while [[ -e "$target" ]]; do
-    target="$problems_dir/${stamp}-$(printf '%02d' "$seq")-${lane}.json"
-    seq=$((seq + 1))
-  done
-
-  local tmp
+  local tmp lockfile target
   tmp="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")"
   printf '%s\n' "$payload" >"$tmp"
-  mv -f "$tmp" "$target"
-
-  prune_lane_files "$problems_dir" "$lane" "$keep"
+  lockfile="$problems_dir/.lock"
+  ensure_not_symlink "$lockfile"
+  if command -v flock >/dev/null 2>&1; then
+    target="$(
+      {
+        flock -x 9
+        claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp"
+      } 9>"$lockfile"
+    )"
+  else
+    target="$(claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp")"
+  fi
 
   if [[ -n "$jsonl_out" ]]; then
     append_line_atomic "$jsonl_out" "$problem_obj"

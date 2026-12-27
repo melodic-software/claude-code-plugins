@@ -677,3 +677,20 @@ test('every model-mode call names a plugin agent whose tools exclude Agent and S
   assert.equal(review(calls).filter(c => c.opts.label.startsWith('model:')).length, 2, 'the model leaves ran')
   assertWithholdsAgentAndSkill(calls)
 })
+
+test('inheriting tier-2 leaves honor verifier.fanout role routing while staying off the frontier', async () => {
+  const opusRoles = { verifier: { fanout: { model: 'opus', effort: 'high' } } }
+  const { calls: opusCalls } = await run({ ...BUNDLED, diffBase: 'abc', slices: ['a.md'], roles: opusRoles })
+  for (const label of ['doc-drift-detector', 'slice:a.md']) {
+    const c = opusCalls.find(x => x.opts.label === label)
+    assert.equal(c.opts.model, 'opus', `${label} takes opus from roles.verifier.fanout`)
+    assert.equal(c.opts.effort, 'high', `${label} takes high effort from roles.verifier.fanout`)
+  }
+  const frontierRoles = { verifier: { fanout: { model: 'fable', effort: 'medium' } } }
+  const { calls: clampedCalls } = await run({ ...BUNDLED, diffBase: 'abc', slices: ['a.md'], roles: frontierRoles })
+  for (const label of ['doc-drift-detector', 'slice:a.md']) {
+    const c = clampedCalls.find(x => x.opts.label === label)
+    assert.equal(c.opts.model, 'sonnet', `${label} clamps frontier fable to sonnet`)
+    assert.equal(c.opts.effort, 'medium', `${label} keeps routed effort`)
+  }
+})

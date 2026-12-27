@@ -150,6 +150,42 @@ rc=0
 bash "$HELPER" --root "$SYM_REPO" --lane work-loop --kind missing_file --summary "blocked" >/dev/null 2>&1 || rc=$?
 assert_eq "refuses symlinked lane-problems dir" "1" "$rc"
 
+CONC_REPO="$TEST_TMPDIR/conc-repo"
+mkdir -p "$CONC_REPO"
+pids=()
+for i in $(seq 1 12); do
+  bash "$HELPER" --root "$CONC_REPO" --lane work-loop --kind silent_tool_failure --summary "concurrent-${i}" >/dev/null &
+  pids+=("$!")
+done
+conc_rc=0
+for pid in "${pids[@]}"; do
+  wait "$pid" || conc_rc=1
+done
+assert_eq "12 concurrent appends all succeed" "0" "$conc_rc"
+conc_count="$(find "$CONC_REPO/.claude/lane-problems" -maxdepth 1 -type f -name '*-work-loop.json' | wc -l | tr -d ' ')"
+assert_eq "12 concurrent same-second appends preserve all 12 files" "12" "$conc_count"
+
+SEQ_REPO="$TEST_TMPDIR/seq-repo"
+mkdir -p "$SEQ_REPO"
+FAKE_BIN="$TEST_TMPDIR/fake-bin"
+mkdir -p "$FAKE_BIN"
+cat >"$FAKE_BIN/date" <<'EOF'
+#!/usr/bin/env bash
+if [[ "${1:-}" == "-u" && "${2:-}" == "+%Y-%m-%dT%H:%M:%SZ" ]]; then
+  echo "2026-12-27T12:00:00Z"
+elif [[ "${1:-}" == "-u" && "${2:-}" == "+%Y%m%dT%H%M%SZ" ]]; then
+  echo "20261227T120000Z"
+else
+  exec /bin/date "$@"
+fi
+EOF
+chmod +x "$FAKE_BIN/date"
+for i in 1 2 3 4; do
+  PATH="$FAKE_BIN:$PATH" bash "$HELPER" --root "$SEQ_REPO" --lane work-loop --kind missing_file --summary "same-sec-${i}" --keep 2 >/dev/null
+done
+seq_summaries="$(bash "$HELPER" read --root "$SEQ_REPO" --lane work-loop | jq -r '.summary' | tr '\n' ',')"
+assert_eq "same-second --keep 2 retains newest records 3 and 4 in order" "same-sec-3,same-sec-4," "$seq_summaries"
+
 echo
 echo "PASS=$PASS FAIL=$FAIL"
 [[ "$FAIL" -eq 0 ]]
