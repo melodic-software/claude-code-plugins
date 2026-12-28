@@ -135,6 +135,18 @@ function context(opts) {
   };
 }
 
+function repositoryWriteProblem(layers, product, use) {
+  const modeKey = `${product}.uses.${use}.mode`;
+  for (const layer of layers) {
+    if (layer.name !== "team" && layer.name !== "local") continue;
+    if (layer.state === "invalid")
+      return `invalid ${layer.name} configuration. Fix the file or use --mode read-only`;
+    if (layer.error_keys.includes(modeKey))
+      return `invalid ${layer.name} setting for ${modeKey}. Choose read-only or write`;
+  }
+  return null;
+}
+
 export function setup(opts) {
   const ctx = context(opts);
   let record;
@@ -161,7 +173,8 @@ export function setup(opts) {
     config,
     binaryPath: user.binaryPath,
     unsandboxed: user.unsandboxed,
-    writeProblem: user.writeProblem,
+    writeProblem:
+      user.writeProblem ?? repositoryWriteProblem(config.layers, record.product, opts.use),
     settings: config.values[record.product] ?? {},
     notices: config.errors.map((e) => `config: ${e}`),
     announced: [],

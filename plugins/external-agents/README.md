@@ -139,7 +139,11 @@ symbolic links to them, even before a grant exists.
 If the runner cannot list `managed-settings.d` or read and parse operator settings, it refuses
 write runs for both CLIs with exit `2` before launch. An invalid mode such as
 `"antigravity_uses_task_mode": "yes"` blocks writes for that use even if repository YAML
-requests `write`. Fix the settings or use `--mode read-only` to continue without writes.
+requests `write`.
+
+Malformed team or personal YAML also blocks writes for both CLIs with exit `2` before launch.
+An invalid mode in either file, such as `mode: readonly`, blocks writes only for the affected
+CLI and use. Fix the configuration or use `--mode read-only` to continue without writes.
 
 ### Antigravity auto mode
 

@@ -58,6 +58,31 @@ describe("write fences and extra writable directories", () => {
     assert.deepEqual(w.calls(), [], "the CLI is never started");
   }
 
+  async function assertWriteRefused(team, options, reason) {
+    const w = world({ envelope: { status: "SUCCESS", response: "done" } }, { team });
+    const opts = agyOpts(w, {
+      use: "task",
+      prompt: "fix it",
+      operatorSettings: operatorSettings(options),
+    });
+    refusedBeforeStart(w, await run(opts), reason);
+    const read = await run({ ...opts, mode: "read-only" });
+    assert.equal(read.code, 0, read.stdout);
+    assert.equal(read.job.mode, "read-only");
+  }
+
+  test("a team mode typo over operator read-only refuses writes before launch", async () => {
+    await assertWriteRefused(
+      readOnly.replace("read-only", "readonly"),
+      { antigravity_uses_task_mode: "read-only" },
+      /team.*antigravity\.uses\.task\.mode/,
+    );
+  });
+
+  test("malformed team YAML refuses default writes but allows read-only runs", async () => {
+    await assertWriteRefused("schema: 1\nantigravity: [\n", {}, /team/);
+  });
+
   test("codex passes each --add-dir as its own --add-dir argument, records them, and status prints them with the fence", async () => {
     const w = world({ stdout: clean, final: "done" });
     const [a, b] = dirs(w, "shared-a", "shared-b");
