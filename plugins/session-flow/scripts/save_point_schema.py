@@ -301,7 +301,9 @@ SECRET_SHAPES: tuple[tuple[re.Pattern[str], str], ...] = (
     (re.compile(r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}"), "API key"),
     (
         re.compile(
-            (SCRIPTS_DIR / "github-token.regex").read_text(encoding="utf-8").strip()
+            (SCRIPTS_DIR / "github-token-pattern.txt")
+            .read_text(encoding="utf-8")
+            .strip()
         ),
         "GitHub token",
     ),

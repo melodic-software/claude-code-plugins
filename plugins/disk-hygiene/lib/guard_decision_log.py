@@ -47,7 +47,7 @@ _SECRET_SHAPES: tuple[re.Pattern[str], ...] = (
     re.compile(r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}"),
     re.compile(
         Path(__file__)
-        .with_name("github-token.regex")
+        .with_name("github-token-pattern.txt")
         .read_text(encoding="utf-8")
         .strip()
     ),

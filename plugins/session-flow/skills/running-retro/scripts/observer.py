@@ -638,7 +638,7 @@ _REDACTIONS: tuple[tuple[re.Pattern, str], ...] = (
     (re.compile(r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}"), "<REDACTED: API key>"),
     (
         re.compile(
-            (_SCRIPTS / "github-token.regex").read_text(encoding="utf-8").strip()
+            (_SCRIPTS / "github-token-pattern.txt").read_text(encoding="utf-8").strip()
         ),
         "<REDACTED: GitHub token>",
     ),
