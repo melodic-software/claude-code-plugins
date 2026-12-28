@@ -90,29 +90,36 @@ function usage() {
   ].join("\n");
 }
 
-function parseCliArgs(argv) {
-  let rootDir = process.cwd();
-  let baselineOverride = null;
-  let showHelp = false;
-  for (let i = 0; i < argv.length; i += 1) {
-    const arg = argv[i];
-    if (arg === "--help" || arg === "-h") {
-      showHelp = true;
-      continue;
-    }
-    if (arg === "--check") continue;
-    if (arg === "--root" || arg === "--baseline") {
-      if (i + 1 >= argv.length) {
-        return { error: `check-banned-suffixes: ${arg} requires a value\n` };
-      }
-      const resolved = path.resolve(argv[++i]);
-      if (arg === "--root") rootDir = resolved;
-      else baselineOverride = resolved;
-      continue;
-    }
-    return { error: `check-banned-suffixes: unknown option: ${arg}\n` };
+const VALUE_FLAG_KEYS = new Map([
+  ["--root", "rootDir"],
+  ["--baseline", "baselineOverride"],
+]);
+
+function applyCliArg(arg, nextArg, state) {
+  if (arg === "--help" || arg === "-h") {
+    state.showHelp = true;
+    return { consumed: 0 };
   }
-  return { rootDir, baselineOverride, showHelp, error: null };
+  if (arg === "--check") return { consumed: 0 };
+  const key = VALUE_FLAG_KEYS.get(arg);
+  if (key) {
+    if (nextArg === undefined) {
+      return { error: `check-banned-suffixes: ${arg} requires a value\n` };
+    }
+    state[key] = path.resolve(nextArg);
+    return { consumed: 1 };
+  }
+  return { error: `check-banned-suffixes: unknown option: ${arg}\n` };
+}
+
+function parseCliArgs(argv) {
+  const state = { rootDir: process.cwd(), baselineOverride: null, showHelp: false };
+  for (let i = 0; i < argv.length; i += 1) {
+    const step = applyCliArg(argv[i], argv[i + 1], state);
+    if (step.error) return { error: step.error };
+    i += step.consumed;
+  }
+  return { ...state, error: null };
 }
 
 export function main(argv, { stdout = process.stdout, stderr = process.stderr } = {}) {
