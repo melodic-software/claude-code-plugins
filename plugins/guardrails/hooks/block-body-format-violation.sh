@@ -107,14 +107,13 @@ _bfv_body_flag() {
   local i end=${#GHPOST_TEXTS[@]} w
   _BFV_KIND="" _BFV_VAL="" _BFV_GIVEN=0
   for ((i = 0; i < end; i++)); do
+    [[ "${GHPOST_TEXT_ROLE[i]}" == opt ]] || continue
     w="${GHPOST_TEXTS[i]}"
     case "$w" in
       --body | -b) _BFV_KIND=word _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" _BFV_GIVEN=$((i + 1 < end)) ;;
       --body=*) _BFV_KIND=word _BFV_VAL="${w#--body=}" _BFV_GIVEN=1 ;;
-      -b?*) _BFV_KIND=word _BFV_VAL="${w#-b}" ;;
       --body-file | -F) _BFV_KIND=file _BFV_VAL="${GHPOST_TEXTS[i + 1]-}" ;;
       --body-file=*) _BFV_KIND=file _BFV_VAL="${w#--body-file=}" ;;
-      -F?*) _BFV_KIND=file _BFV_VAL="${w#-F}" ;;
       *) continue ;;
     esac
     return 0
@@ -187,20 +186,23 @@ _bfv_bash() {
   _BFV_FORM="${form#gh-}"
   _BFV_HD="${GHPOST_SEG_HD[k]-}"
   GHPOST_TEXTS=("${GHPOST_TEXTS[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
-  local r="${GHPOST_SEG_REPO[k]-}" re_repo='(^|[[:space:]])(-R|--repo)(=|[[:space:]]+)?([^[:space:];&|)]+)'
-  [[ -z "$r" && " ${GHPOST_TEXTS[*]} " =~ $re_repo ]] && r="${BASH_REMATCH[4]}"
+  GHPOST_TEXT_ROLE=("${GHPOST_TEXT_ROLE[@]:GHPOST_SEG_START[k]:GHPOST_SEG_LEN[k]}")
+  local i w u r="${GHPOST_SEG_REPO[k]-}" re_url='^https?://[^/[:space:]]+/([^/[:space:]]+/[^/[:space:]]+)/pull/[0-9]+/?([?#].*)?$'
+  for ((i = 0; i < ${#GHPOST_TEXTS[@]}; i++)); do
+    [[ "${GHPOST_TEXT_ROLE[i]}" == opt ]] || continue
+    case "${GHPOST_TEXTS[i]}" in
+      -R | --repo) r="${GHPOST_TEXTS[i + 1]-}" ;;
+      --repo=*) r="${GHPOST_TEXTS[i]#--repo=}" ;;
+      *) ;;
+    esac
+  done
   if [[ -n "$r" ]]; then
     r="${r//[\"\']/}"
     _bfv_slug_to _BFV_TARGET "$r" || exit 0
   fi
-  local i w u re_url='^https?://[^/[:space:]]+/([^/[:space:]]+/[^/[:space:]]+)/pull/[0-9]+/?([?#].*)?$'
   for ((i = 0; i < ${#GHPOST_TEXTS[@]}; i++)); do
     w="${GHPOST_TEXTS[i]}"
-    [[ "$w" =~ $re_url ]] || continue
-    case "${GHPOST_TEXTS[i - 1]-}" in
-      -b | --body | -t | --title) continue ;;
-      *) ;;
-    esac
+    [[ "${GHPOST_TEXT_ROLE[i]}" == pos && "$w" =~ $re_url ]] || continue
     _bfv_slug_to u "${BASH_REMATCH[1]}" || exit 0
     [[ -z "$_BFV_TARGET" || "$_BFV_TARGET" == "$u" ]] || exit 0
     _BFV_TARGET="$u"

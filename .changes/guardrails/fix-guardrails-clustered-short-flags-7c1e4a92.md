@@ -4,7 +4,10 @@ bump: patch
 
 ### Fixed
 
-- Read clustered `gh` short flags the way `gh` does, so `gh pr review 1 -cF-`,
-  `gh pr create -dF body.md` and their siblings are scanned like `-c -F -` and
-  `-d -F body.md`. The GitHub post guards skipped those body files and stdin
-  bodies before.
+- Read `gh` short flags the way `gh` does, so `gh pr review 1 -cF-`,
+  `gh pr create -dF body.md`, `-F=body.md` and `-b"text"` are scanned like
+  `-c -F -`, `-d -F body.md`, `-F body.md` and `-b "text"`. The GitHub post
+  guards skipped some of those bodies before.
+- Stop reading a flag's value, or a word after `--`, as another flag. A title
+  such as `-Freport.md` no longer counts as a body file, and `-R other/repo`
+  inside a body no longer turns off the body format check.

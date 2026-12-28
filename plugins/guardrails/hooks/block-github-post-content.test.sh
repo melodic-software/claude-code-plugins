@@ -385,7 +385,7 @@ EOF" path
 deny "clustered -dfF- heredoc holding a secret" "gh pr create -dfF- <<'EOF'
 note $TOK
 EOF" secret
-deny "clustered -eF- heredoc holding a secret" "gh pr comment 1 -eF- <<'EOF'
+deny "conservative parse of -eF-, which gh rejects as mutually exclusive" "gh pr comment 1 -eF- <<'EOF'
 note $TOK
 EOF" secret
 while IFS='|' read -r kind command; do
@@ -399,11 +399,15 @@ path|gh pr review 1 -cF=path.md
 path|gh pr review 1 -rF path.md
 secret|gh pr create -dF secret.md
 path|gh pr new -dfFpath.md
-path|gh issue comment 1 -ewF path.md
 path|gh issue create -t t -wF path.md
 path|gh api repos/o/r/issues/1/comments -iF body=@path.md
 path|gh pr create --title -- -dF path.md
+path|gh pr create -t -bok -Fpath.md
+path|gh api repos/o/r/issues/1/comments -iF=body=@path.md
+path|gh api -iX=POST repos/o/r/issues/1/comments -Fbody=@path.md
+path|gh pr-artifact publish 42 -F=path.md
 CASES
+deny "conservative parse of -ewF, which gh rejects as mutually exclusive" "gh issue comment 1 -ewF path.md" path
 CBF="/ho""me/alice/body.md"
 for command in "gh pr review 1 -cF $CBF" "gh pr review 1 -cF$CBF" "gh pr create -dF $CBF" "gh pr create -dfF$CBF"; do
   quiet "home-dir operand of a clustered body file: $command" "$command"
@@ -422,13 +426,29 @@ gh pr create --body ok --title -dFpath.md
 gh pr create -b ok -dt -dFpath.md
 gh pr review 1 -cb ok -- -cF path.md
 gh pr review 1 -cb ok -- -F path.md
+gh pr create -dt -Fpath.md -b ok
+gh pr create -t -Fsecret.md -b ok
+gh release create v1 -dt -Fpath.md -n ok
+gh pr-artifact publish 42 -b -Fpath.md
+gh api repos/o/r/issues/1/comments -f -Fbody=@path.md
+gh api repos/o/r/issues/1/comments -- -Fbody=@path.md
+gh api -- -Fbody=@path.md
 CASES
+quiet "clustered -iX=GET sends no post" "gh api -iX=GET repos/o/r/issues -f q=$TOK"
+deny "clustered -iX=POST with an attached field" "gh api -iX=POST repos/o/r/issues -f=body=$TOK" secret
+quiet "a reason spelled -c is not a closing comment" "gh issue close 1 -r '-c $TOK'"
+for command in "gh pr review 1 -F=plain.md" "gh pr review 1 -cF=plain.md" "gh pr review 1 -cFplain.md"; do
+  quiet "joined attach after an attached body file: $command" "$command --attach=$AHP/shot.png"
+done
+deny "joined attach after --" "gh pr comment 1 -b ok -- x --attach=$AHP/shot.png" path
 deny "a home path in the inline body of -bF" "gh pr review 1 -c '-bF see $CBF'" path
 for command in 'gh pr review 1 -F/srv/my-private-repo/body.md' 'gh pr review 1 -cF/srv/my-private-repo/body.md'; do
   priv_quiet "a blocked term only in the attached body-file path: $command" "$command"
 done
 priv_deny "clustered -cF body file beside a public -R" "gh pr review 1 -cF priv.md -R org/public-repo" term
 priv_quiet "clustered -cF body file beside a private -R" "gh pr review 1 -cF priv.md -R org/my-private-repo"
+priv_quiet "clustered -cR= private target" "gh pr review 1 -cR=org/my-private-repo -b 'See my-private-repo'"
+priv_deny "a -R after -- is not the target" "gh pr comment -b 'See my-private-repo' -- -Rorg/my-private-repo" term
 priv_quiet "clustered -cR private target" "gh pr review 1 -cR org/my-private-repo -b 'See my-private-repo'"
 
 expect "kill switch false disables the guard" 0 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 1 --body '$TOK'")" \

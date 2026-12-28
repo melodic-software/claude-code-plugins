@@ -63,7 +63,35 @@ def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | 
 def stdout_file: (.Op | IN(">", ">>", ">|")) and (fd // "1") == "1";
 def write_target: [.Redirs[] | select(stdout_file) | .Word] | if length == 1 then .[0] else null end;
 def write_only_redirs: all(.Redirs[]?; .Hdoc != null or fd == "2" or stdout_file);
-def reads_stdin_gh: words as $w | ($w[0] == "gh" or ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))) and any($w[1:][]; . == null or . == "-" or . == "/dev/stdin" or . == "/dev/fd/0" or test("^(-[^-=bBHmnqRtTX]*F|--body-file|--notes-file|--input)=?(-|/dev/stdin|/dev/fd/0)$"));
+def names_stdin: test("^(?:[^=]*=@)?(?:-|/dev/stdin|/dev/fd/0)$");
+def gh_call: .[1] as $group
+  | if $group == "api" then {form: "gh-api", args: .[2:]}
+    else .[2:] | until(.[0] | IN("-R", "--repo") | not; .[2:])
+      | if .[0] // "" | test("^(?:-R|--repo=).") then .[1:] else . end
+      | {form: "gh-\($group)-\(.[0])", args: .[1:]} end;
+def file_operands($form; $values):
+  reduce .[] as $a ({files: []};
+    if .next then (if .next == "file" then .files += [$a] else . end) | .next = null
+    elif .ended or $a == "-" or ($a | startswith("-") | not) then .files += [$a | select(contains("=") | not)]
+    elif $a == "--" then .ended = true
+    elif $a | startswith("--") then
+      if $a | test("^--(?:body-file|notes-file|input|field)=") then .files += [$a | sub("^[^=]*="; "")]
+      elif $a | IN("--body-file", "--notes-file", "--input", "--field") then .next = "file"
+      elif ($a | test($long_values)) or ($a == "--comment" and ($form | test("-(?:close|reopen)$"))) then .next = "other"
+      else . end
+    else ([$a | capture("(?s)^-[A-Za-z]*?(?<flag>[" + $values + "])=?(?<val>.*)$")][0]) as $short # portability-ok: jq Oniguruma regex, not GNU grep or sed
+      | if $short == null then .
+        elif $short.val == "" then .next = (if $short.flag == "F" then "file" else "other" end)
+        elif $short.flag == "F" then .files += [$short.val]
+        else . end
+    end)
+  | .files[];
+def reads_stdin_gh: decoded_words as $w
+  | ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))
+    and (any($w[1:][]; . == null) or ($w | gh_call | .form as $form
+      | ([$short_values | split(" ")[] | split(":") | select(.[0] as $re | $form | test($re)) | .[1]][0]) as $values
+      | if $values == null then any($w[1:][]; test("^(?:-[A-Za-z]*F|--(?:body-file|notes-file|input))?=?(?:-|/dev/stdin|/dev/fd/0)$"))
+        else any(.args | file_operands($form; $values); names_stdin) end));
 def is_procsub: (.Parts | length) > 0 and all(.Parts[]; .Type == "ProcSubst");
 def ambiguous_input_redir:
   any(.Redirs[]?; input_redir and (.Word | (is_procsub | not) and (lit == null or has_unquoted_glob)));

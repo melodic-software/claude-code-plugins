@@ -132,11 +132,39 @@ gh pr review 1 -cF/dev/fd/0
 gh pr review 1 -cF=-
 gh pr create -dF-
 gh pr create -dfF-
-gh pr comment 1 -eF-
+gh pr -R o/r review 1 -cF-
+gh pr create -t -F- -F -
+gh pr create -t -- -F-
+gh release create v1 -t t -F=-
+gh pr-artifact publish 42 -F-
+gh api repos/o/r/issues -iF=body=@-
+gh api repos/o/r/issues --input=-
 CASES
-for post in 'gh pr review 1 -cFplain.md' 'gh pr review 1 -bF-' 'gh pr review 1 -cbF-'; do
-  passes "$(post_after_write note1.md "$post")"
-done
+conservative_parse_of_flags_gh_rejects_together='gh pr comment 1 -eF-'
+refused "$(post_after_write note1.md "$conservative_parse_of_flags_gh_rejects_together")"
+# Why: the unreadable other.md forces the heredoc scan, so only reads_stdin_gh decides the verdict.
+stdin_probe() { post_after_write note1.md "$1; $body_post other.md"; }
+refused "$(stdin_probe 'gh pr review 1 -cF-')"
+refused "$(stdin_probe 'gh gist create -')"
+while IFS= read -r post; do
+  passes "$(stdin_probe "$post")"
+done <<'CASES'
+gh pr review 1 -cFplain.md
+gh pr review 1 -bF-
+gh pr review 1 -cbF-
+gh pr review 1 -cFF-
+gh pr close 1 -cF-
+gh pr reopen 1 --comment -F-
+gh issue close 1 -rF-
+gh pr create -t t -lF- -F plain.md
+gh pr create -t -F- -F plain.md
+gh pr create -dt - -F plain.md
+gh pr -R o/r create --title -F- -F plain.md
+gh pr create -t t -b ok -- -F-
+gh release create v1 -nF-
+gh api repos/o/r/issues -H -F- -f title=t
+gh api -- -Fbody=@-
+CASES
 for redirect in '<' '<>'; do
   refused "$(post_after_write note1.md "cat $redirect note?.md > out.md; $body_post out.md")"
   passes "$(post_after_write note1.md "cat $redirect 'note?.md' > out.md; $body_post out.md")"

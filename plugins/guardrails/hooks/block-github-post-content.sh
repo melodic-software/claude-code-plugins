@@ -152,8 +152,6 @@ _bgpc_extract_repo_slug_to() {
   __bgpc_slug_out=""
   case "$raw" in
     --repo=*) raw="${raw#--repo=}" ;;
-    -R=*) raw="${raw#-R=}" ;;
-    -R?*) raw="${raw#-R}" ;;
     *) ;;
   esac
   [[ "$raw" == *[\$\`]* || "$raw" == *'/..'* || "$raw" == *'../'* || "$raw" == *'/./'* ]] && return 0
@@ -396,6 +394,11 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_pos_target_seen=0
       fi
       _bgpc_form="${GHPOST_SEG_FORM[_bgpc_seg]:-$GHPOST_POST}"
+      case "${GHPOST_TEXT_ROLE[_bgpc_widx]}" in
+        pos) _bgpc_opt="" ;;
+        val) _bgpc_opt=- ;;
+        *) _bgpc_opt="$_bgpc_t" ;;
+      esac
       ((_bgpc_widx++))
       for _bgpc_f in ${GHPOST_FILES[@]+"${GHPOST_FILES[@]}"}; do
         case "$_bgpc_t" in
@@ -443,7 +446,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             esac
             ;;
           gh-api)
-            case "$_bgpc_t" in
+            case "$_bgpc_opt" in
               -f | --raw-field | -F | --field)
                 _bgpc_expect_content_val=1
                 ;;
@@ -464,20 +467,19 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             esac
             ;;
           *)
-            case "$_bgpc_t" in
+            case "$_bgpc_opt" in
               -b | --body | -t | --title | -n | --notes)
                 _bgpc_expect_content_val=1
                 ;;
               -c | --comment)
                 [[ "$_bgpc_form" =~ -(close|reopen)$ ]] && _bgpc_expect_content_val=1
                 ;;
-              -b?* | --body=* | -t?* | --title=* | -n?* | --notes=* | --comment=*) ;;
               -R | --repo)
                 _bgpc_skip_repo_val=1
                 _bgpc_is_target_arg=1
                 _bgpc_seg_had_target=1
                 ;;
-              -R?* | --repo=*)
+              --repo=*)
                 _bgpc_is_target_arg=1
                 _bgpc_record_seg_target "$_bgpc_t"
                 ;;

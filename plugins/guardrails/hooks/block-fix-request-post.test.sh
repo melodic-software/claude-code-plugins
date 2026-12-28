@@ -89,6 +89,8 @@ mcp() {
 
 deny "gh pr comment --body" "gh pr comment 12 --body \"$P\""
 deny "gh pr comment -b, mixed case, trailing period" "gh pr comment 12 -b 'pr-fix LANE: Please fix this finding.'"
+deny "gh pr comment -b with the value attached" "gh pr comment 12 -b'$P'"
+deny "gh pr comment -b= with the value attached" "gh pr comment 12 -b='$P'"
 deny "gh pr comment --body=" "gh pr comment 12 --body=\"$P\""
 deny "gh pr review --comment --body" "gh pr review 12 --comment --body \"$P\""
 deny "gh issue comment, second line" "gh issue comment 5 --body \$'Thanks.\\n$P'"
