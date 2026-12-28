@@ -62,3 +62,7 @@ plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh
 # Part d of the shared page's browser suites holds ui_snappy's millisecond limits and
 # ui_telemetry's one-second dead-tap wait, which other suites' browsers slow past their windows.
 plugins/planning/shared/tests/ui-d.test.sh
+
+# Its page waits have fixed limits. It failed in 4 of 8 runs that shared a 4-vCPU runner
+# with the other browser suites (2026-12-27/28), and in none that did not.
+plugins/planning/shared/tests/ui-a.test.sh
