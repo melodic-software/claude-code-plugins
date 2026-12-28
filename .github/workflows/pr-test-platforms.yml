@@ -184,16 +184,15 @@ jobs:
         uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - parallel:
-          - name: Set up Python
-            uses: actions/setup-python@v7
-            with:
-              python-version-file: .python-version
-          - name: Set up Node
-            uses: actions/setup-node@v7
-            with:
-              node-version-file: .node-version
-              package-manager-cache: false
+      - name: Set up Node
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          package-manager-cache: false
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version-file: .python-version
       - name: Run selected macOS lane steps
         uses: $/.github/actions/run-platform-lane
         with:
