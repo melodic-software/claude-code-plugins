@@ -26,7 +26,7 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
 
   resolve-unblock:
     name: Resolve Unblock
@@ -139,7 +139,7 @@ jobs:
       contents: read
       id-token: write
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/unblock-pull-request.yml@v1
     with:
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       pr-number: ${{ needs.resolve-unblock.outputs['pr-number'] }}

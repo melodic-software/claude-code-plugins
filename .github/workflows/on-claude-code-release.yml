@@ -20,7 +20,7 @@ jobs:
     if: github.ref == 'refs/heads/main'
     cache-mode: none
     permissions: { actions: read, contents: read, issues: read }
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
     with:
       options-json: ${{ format('{{"allow-schedule":{0}}}', toJSON(github.run_attempt == '1')) }}
 

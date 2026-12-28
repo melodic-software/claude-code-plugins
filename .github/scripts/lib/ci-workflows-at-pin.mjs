@@ -13,18 +13,6 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-const LOCK = ".github/workflows/actions.lock";
-const LOCKED_COMMIT =
-  /^ {4}'melodic-software\/ci-workflows@main':\n(?: {8}.*\n)*? {8}commit: 'sha1-([0-9a-f]{40})'$/m;
-
-export function lockedCommit(lock) {
-  const [, commit] = LOCKED_COMMIT.exec(lock) ?? [];
-  if (commit) return commit;
-  throw new Error(
-    `${LOCK} names no commit for melodic-software/ci-workflows@main, so this suite cannot load the code it takes from there. Fix: run \`git checkout origin/main -- ${LOCK}\`, then \`gh actions-lock --no-narrow --no-interactive\`, and commit the lock file. Not a fix: a commit written into this script, or a copy of that code.`,
-  );
-}
-
 const CONTRACT = ".github/actions/run-automation-core/handoff-contract.cjs";
 const CONTRACT_SOURCES = [
   "package.json",
@@ -41,7 +29,11 @@ const REMOTE = "https://github.com/melodic-software/ci-workflows.git";
 const CACHE = join(tmpdir(), "ci-workflows-at-pin");
 const ATTEMPTS = 3;
 const PIN = /^[0-9a-f]{40}$/;
-let mainTip;
+const NAMED_REFS = Object.freeze({
+  main: "refs/heads/main",
+  v1: "refs/tags/v1",
+});
+const resolvedRefs = new Map();
 
 const LOCAL = new Set(
   execFileSync("git", ["rev-parse", "--local-env-vars"], { encoding: "utf8" })
@@ -77,18 +69,28 @@ function retried(what, run) {
 
 function commitOf(ref) {
   if (PIN.test(ref)) return ref;
-  if (ref !== "main")
-    throw new Error(`ci-workflows ref is neither main nor a full commit sha: ${ref}`);
-  mainTip ??= retried("git ls-remote of ci-workflows main", () => {
-    const sha = execFileSync("git", ["ls-remote", REMOTE, "refs/heads/main"], {
-      encoding: "utf8",
-      env: ENV,
-      stdio: ["ignore", "pipe", "pipe"],
-    }).split("\t")[0];
-    if (!PIN.test(sha)) throw new Error(`no main tip in: ${sha}`);
-    return sha;
-  });
-  return mainTip;
+  const gitRef = NAMED_REFS[ref];
+  if (!gitRef)
+    throw new Error(`ci-workflows ref is neither main, v1, nor a full commit sha: ${ref}`);
+  if (!resolvedRefs.has(ref)) {
+    const targets = gitRef.startsWith("refs/tags/") ? [gitRef, `${gitRef}^{}`] : [gitRef];
+    const sha = retried(`git ls-remote of ci-workflows ${ref}`, () => {
+      const lines = execFileSync("git", ["ls-remote", REMOTE, ...targets], {
+        encoding: "utf8",
+        env: ENV,
+        stdio: ["ignore", "pipe", "pipe"],
+      })
+        .trim()
+        .split("\n")
+        .filter(Boolean);
+      const peeled = lines.find((line) => line.endsWith(`${gitRef}^{}`));
+      const selected = (peeled ?? lines[0] ?? "").split("\t")[0];
+      if (!PIN.test(selected)) throw new Error(`no ${ref} tip in: ${selected}`);
+      return selected;
+    });
+    resolvedRefs.set(ref, sha);
+  }
+  return resolvedRefs.get(ref);
 }
 
 function pinned(pin) {

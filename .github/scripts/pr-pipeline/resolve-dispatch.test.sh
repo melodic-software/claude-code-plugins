@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/resolve-dispatch.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl config/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
+# test-scope: .github/scripts/pr-pipeline/resolve-merge.sh .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/judged-draft.jq .github/scripts/pr-pipeline/resolve-dispatch.test.sh .github/scripts/pr-pipeline/fixtures/*.json .github/scripts/pr-pipeline/fixtures/*.jsonl config/pr-pipeline.yaml .github/scripts/lib/fixtures/trusted-actors.json
 set -uo pipefail
 unset RUNNER_TEMP GITHUB_RUN_ID GITHUB_WORKFLOW_REF
 
@@ -31,6 +31,7 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 case "$endpoint" in
+  graphql) cat "$MOCK_GQL_FILE" ;;
   repos/*/commits/*/pulls*) cat "$MOCK_COMMIT_PULLS_FILE" ;;
   repos/*/pulls/*) cat "$MOCK_PR_FILE" ;;
   repos/*/actions/runs/*/rerun-failed-jobs)
@@ -95,6 +96,14 @@ run_resolve_merge() {
   local out="$TMP_ROOT/out.txt"
   : >"$out"
   PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/resolve-merge.sh" >/dev/null 2>"$RESOLVE_STDERR"
+  cat "$RESOLVE_STDERR" >&2
+  cat "$out"
+}
+
+run_resolve_unblock() {
+  local out="$TMP_ROOT/out.txt"
+  : >"$out"
+  PATH="$TMP_ROOT/bin:$PATH" GITHUB_REPOSITORY="$REPO" GITHUB_OUTPUT="$out" TRUSTED_ACTORS_FILE="$TRUSTED_ACTORS_FIXTURE" PIPELINE_CONFIG_FILE="$PIPELINE_CFG" "$@" bash "$SELF_DIR/resolve-unblock.sh" >/dev/null 2>"$RESOLVE_STDERR"
   cat "$RESOLVE_STDERR" >&2
   cat "$out"
 }
@@ -338,5 +347,31 @@ if [[ -s "$RERUN_LOG" ]]; then
 else
   ok "merge does not trigger rerun-failed-jobs when workflow_dispatch telemetry baseRef mismatches"
 fi
+
+DISPATCH_RUN_V1="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1","ref":"refs/tags/v1"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1","ref":"refs/tags/v1"}]' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-v1.json)"
+res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_V1" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge proceeds for verified workflow_dispatch review run referencing @v1 with refs/tags/v1"
+assert_has "$res" "pipeline-outcome=pass" "merge resolves pass for verified workflow_dispatch review run referencing @v1"
+
+DISPATCH_RUN_V1_MISMATCH="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1","ref":"refs/heads/main"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1","ref":"refs/tags/v1"}]' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-v1-mismatch.json)"
+res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_V1_MISMATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run when @v1 path disagrees with refs/heads/main"
+
+UNBLOCK_SHA="$(jq -r '.head.sha' "$FIX_DIR/pr-21065.json")"
+UNBLOCK_RUN_ID="$(jq -r '.id' "$FIX_DIR/workflow-run-47405314875.json")"
+GQL_UNBLOCK_UNRESOLVED="$(jq '.data.repository.pullRequest.author.databaseId = 153232337 | .data.repository.pullRequest.files.nodes = [{"path":"plugins/example/README.md"}] | .data.repository.pullRequest.latestOpinionatedReviews = {"pageInfo":{"hasNextPage":false},"nodes":[]} | .data.repository.pullRequest.reviewThreads.nodes = [{"isResolved":false,"comments":{"nodes":[{"author":{"__typename":"Bot","databaseId":199175422}}]}}]' "$FIX_DIR/gql-pr-21065.json" | write_json gql-unblock-unresolved.json)"
+UNBLOCK_RUN_V1="$(jq '.conclusion = "success" | .referenced_workflows[0].path = "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1" | .referenced_workflows[0].ref = "refs/tags/v1"' "$FIX_DIR/workflow-run-47405314875.json" | write_json unblock-run-v1.json)"
+UNBLOCK_RUN_V1_MISMATCH="$(jq '.referenced_workflows[0].ref = "refs/heads/main"' "$UNBLOCK_RUN_V1" | write_json unblock-run-v1-mismatch.json)"
+ZIP_UNBLOCK_PASS="$(make_zip "$FIX_DIR/telemetry-49929971609.jsonl" unblock-telemetry-pass.zip)"
+
+res="$(run_resolve_unblock env MOCK_GQL_FILE="$GQL_UNBLOCK_UNRESOLVED" MOCK_RUN_FILE="$UNBLOCK_RUN_V1" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$FIX_DIR/artifacts-47405314875.json" MOCK_ARTIFACT_ZIP_FILE="$ZIP_UNBLOCK_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$UNBLOCK_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$UNBLOCK_SHA" WR_PR_NUMBER=21065)"
+assert_has "$res" "proceed=true" "unblock accepts trusted @v1 review run with matching refs/tags/v1"
+
+res="$(run_resolve_unblock env MOCK_GQL_FILE="$GQL_UNBLOCK_UNRESOLVED" MOCK_RUN_FILE="$UNBLOCK_RUN_V1_MISMATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_ARTIFACTS_FILE="$FIX_DIR/artifacts-47405314875.json" MOCK_ARTIFACT_ZIP_FILE="$ZIP_UNBLOCK_PASS" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$UNBLOCK_RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_EVENT=pull_request WR_CONCLUSION=success WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$UNBLOCK_SHA" WR_PR_NUMBER=21065)"
+assert_only "$res" "proceed=false" "unblock rejects @v1 review run whose ref disagrees (refs/heads/main)"
 
 test_harness::report

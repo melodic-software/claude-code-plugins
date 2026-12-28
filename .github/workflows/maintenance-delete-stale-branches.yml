@@ -24,7 +24,7 @@ jobs:
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-delete-stale-branches.yml@v1
     permissions:
       contents: write
       issues: read

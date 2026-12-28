@@ -574,10 +574,10 @@ const GATES = {
   },
 };
 
-test("bespoke workflows gate entry triggers via verify-trigger.yml@main", () => {
+test("bespoke workflows gate entry triggers via verify-trigger.yml@v1", () => {
   for (const file of ["on-claude-code-release.yml", "upstream-apply-changelog.yml", "file-demotion-issues.yml"]) {
     const text = readFileSync(path.join(WORKFLOWS, file), "utf8");
-    assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main/, file);
+    assert.match(text, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@v1/, file);
   }
 });
 

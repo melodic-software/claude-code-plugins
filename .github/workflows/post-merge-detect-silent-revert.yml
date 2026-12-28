@@ -16,7 +16,7 @@ jobs:
   detect-silent-revert:
     name: Silent-Revert Canary
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/post-merge-detect-silent-revert.yml@v1
     permissions:
       contents: read
     with:

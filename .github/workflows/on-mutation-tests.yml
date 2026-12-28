@@ -37,7 +37,7 @@ jobs:
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions: { actions: read, contents: read, issues: read }
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
 
   run-mutation-tests:
     name: Run Mutation Tests
@@ -50,7 +50,7 @@ jobs:
       needs.verify-trigger.outputs.proceed == 'true')
     cache-mode: none
     permissions: { contents: read, id-token: write, issues: write }
-    uses: melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/run-mutation-tests.yml@v1
     with:
       head-sha: ${{ inputs['head-sha'] || '' }}
       options-json: ${{ format('{{"base-sha":{0},"partition":{1},"role":"automations","config-path":"automation.json","broker-url":{2},"broker-audience":{3},"traceparent":{4}}}', toJSON(inputs['base-sha'] || ''), toJSON(inputs.partition || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}

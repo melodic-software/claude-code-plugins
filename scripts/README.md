@@ -159,8 +159,9 @@ checkout.
 
 1. Read the ref from the `run-checks.yml` line of `.github/workflows/_pr-run-checks.yml`, and the
    `:(exclude)...` pathspecs from `checks.runChecks.machineSpecificPathsExclude` in `automation.json`.
-2. Fetch `ci-workflows` and check it out at that ref:
-   `git -C <ci-workflows-checkout> switch --detach origin/<ref>` (or add a worktree at it).
+2. Fetch `ci-workflows` at that ref and detach at it (works for branches and tags):
+   `git -C <ci-workflows-checkout> fetch origin <ref> && git -C <ci-workflows-checkout> switch --detach FETCH_HEAD`
+   (or add a worktree at `FETCH_HEAD`).
 3. From the repository root, run the row's command with `EXTENSIONS` set to the action's default,
    `*.cs *.csproj *.json *.jsonc *.js *.jsx *.md *.props *.ps1 *.psm1 *.py *.sh *.slnx *.targets *.tmpl *.toml *.ts *.tsx *.yaml *.yml`,
    and `EXCLUDE` set to those pathspecs.

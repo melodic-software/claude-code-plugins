@@ -17,7 +17,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
 const REVIEW_RESOLVER =
-  "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main";
+  "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1";
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
 const EMPTY_QUEUE = {
@@ -156,7 +156,7 @@ test("resolves pull_request options without sticky verdict bot login/id and with
   assert.equal(res.options["wait-budget-seconds"], 240);
   assert.equal(
     res.options["referenced-review-workflow"],
-    "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main",
+    "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1",
   );
   assert.equal(res.options["referenced-verify-workflow"], REVIEW_RESOLVER);
   assert.deepEqual(

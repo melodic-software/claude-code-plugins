@@ -35,7 +35,7 @@ jobs:
       actions: read
       contents: read
       issues: read
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
     with:
       options-json: '{"trusted-workflow-run-path":".github/workflows/post-merge-detect-silent-revert.yml","trusted-workflow-run-job":"Silent-Revert Canary","trusted-workflow-run-events":"push"}'
 
@@ -55,7 +55,7 @@ jobs:
       contents: read
       id-token: write
       issues: write
-    uses: melodic-software/ci-workflows/.github/workflows/admit-work-items.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/admit-work-items.yml@v1
     with:
       issue-number: ${{ inputs['issue-number'] || '' }}
       options-json: ${{ format('{{"config-path":"automation.json","broker-url":{0},"broker-audience":{1},"traceparent":{2}}}', toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
