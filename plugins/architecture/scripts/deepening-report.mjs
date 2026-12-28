@@ -14,9 +14,9 @@ export const BANDS = [
   ["Speculative", "speculative", "badge-speculative"],
 ];
 const BAND_MEANING = {
-  Strong: "passes the deletion test (a maintainer who found the module gone would rebuild it much the same way) and the two-adapter rule (a seam earns its place only with two real adapters, typically production and test); its signal was reproduced unless marked unverified",
+  Strong: "passes the deletion test (a maintainer who found the module gone would rebuild it much the same way) and the two-adapter rule (a seam earns its place with two real adapters, typically production and test, or at a boundary known to be volatile); its signal was reproduced unless marked unverified",
   "Worth exploring": "likely worth doing; the evidence does not yet carry Strong",
-  Speculative: "rests on judgment, or on a seam with only one adapter",
+  Speculative: "rests on judgment, or on a seam with only one adapter over a stable dependency",
 };
 const CATEGORY_MEANING = {
   "in-process": "a test calls the deepened module directly; no I/O, nothing to substitute",

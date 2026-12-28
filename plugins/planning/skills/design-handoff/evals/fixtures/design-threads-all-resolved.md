@@ -32,8 +32,7 @@ Principles applied: DIP puts the domain in charge of the `IPaymentGateway` port;
 hiding keeps provider refund semantics inside each adapter.
 Generalize now or wait: the Brief's `Variation intent: second variant = known` line (a third provider is
 contracted) settles it: generalize now, isolating what varies behind the port.
-Rationale: the Variation intent line is the user's answer, so the port is built now rather than on the
-third occurrence.
+Rationale: the Variation intent line is the user's answer, so the port is built now.
 
 ## Thread 6: Lifecycle and reversibility. RESOLVED
 

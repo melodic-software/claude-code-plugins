@@ -107,7 +107,8 @@ Which style a repository follows is its own decision, read from its standards
 ## Checks
 
 - **Two-adapter check.** Before adding a seam, name both adapters that will plug into it, usually a
-  production one and a test one. If only one can be named, the seam is speculation and stays out.
+  production one and a test one. If only one can be named, the seam is speculation and stays out,
+  unless the boundary is known to be volatile, such as a vendor or an engine.
 - **Testing check.** A test is one more caller, so it uses the interface and nothing behind it.
   When a test can only be written by reaching past the interface, take that as evidence the module
   is cut in the wrong place.

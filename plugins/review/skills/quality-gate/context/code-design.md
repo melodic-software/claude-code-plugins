@@ -44,7 +44,7 @@ Markdown means Markdown prose files; code is every other changed file.
 |---|---|---|---|---|---|
 | Introduced repetition | Duplicated Code | The diff adds a copy of a fact (a constant, list, schema or rule) or of logic that already exists in the diff or the codebase | CRITICAL when the cascade rule holds, else SUGGESTION | SUGGESTION | SUGGESTION |
 | Change amplification | Shotgun Surgery | One logical change in the diff had to edit several sites in step, in code or Markdown; a copy the diff chose to add is Introduced repetition | IMPORTANT | IMPORTANT | IMPORTANT |
-| Unearned abstraction | Speculative Generality | An interface, parameter, hook or layer with one user and no second variant the change names | SUGGESTION | SUGGESTION | SUGGESTION |
+| Unearned abstraction | Speculative Generality | An interface, parameter, hook or layer nobody can name a use for; a reusable unit in its shared home is not flagged for having one caller | SUGGESTION | SUGGESTION | SUGGESTION |
 
 ### The cascade rule
 

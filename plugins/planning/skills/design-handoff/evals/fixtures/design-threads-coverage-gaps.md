@@ -34,8 +34,8 @@ fixing the encoding].
 
 Principles applied: SRP keeps the query apart from the writer; YAGNI rules out a pluggable format
 layer.
-Generalize now or wait: the Brief's `Variation intent: second variant = speculative` line settles it: wait
-for the third occurrence and keep the CSV writer specific.
+Generalize now or wait: the Brief's `Variation intent: second variant = speculative` line settles it:
+build no format option and keep the CSV writer's contract free of its first caller's details.
 Rationale: no second export format is planned, so an abstraction now would have one implementation.
 
 ## Thread 7: Lifecycle and reversibility. RESOLVED
