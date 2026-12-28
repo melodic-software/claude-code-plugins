@@ -368,12 +368,7 @@ test("hooks.json pre-filter forwards a wildcard path into the installed plugin, 
     mkdirSync(join(installed, "hooks"), { recursive: true });
     mkdirSync(join(installed, "lib"), { recursive: true });
     mkdirSync(project);
-    for (const rel of [
-      "hooks/hooks.json",
-      "hooks/own-folder-gate.mjs",
-      "lib/hook-enabled.mjs",
-      "lib/hook-telemetry.mjs",
-    ])
+    for (const rel of ["hooks/hooks.json", "hooks/own-folder-gate.mjs", "lib/hook-enabled.mjs"])
       cpSync(join(PLUGIN_ROOT, rel), join(installed, rel));
     const hooks = JSON.parse(readFileSync(join(installed, "hooks", "hooks.json"), "utf8"));
     const input = JSON.stringify({
