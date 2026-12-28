@@ -14,6 +14,53 @@ MSYS `/tmp` path the Bun worker cannot open), and bake forward slashes into ever
 literal so `\A`, `\L`, and `\T` are not eaten as escapes. `<P>` in a TypeScript listing stands for
 that directory, written as a literal by substitution.
 
+## The load probe
+
+E1, E4 and the Desktop procedure build on this probe. First run
+`mkdir -p "$P/mod/.claude-plugin" "$P/mod/hooks" "$P/markers" "$P/work" "$P/out"`.
+
+`$P/mod/.claude-plugin/plugin.json`:
+
+```json
+{
+  "name": "go-no-go-probe",
+  "version": "0.0.1",
+  "description": "Writes a marker file from a session.start hooks-module hook",
+  "author": { "name": "go-no-go" }
+}
+```
+
+`$P/mod/hooks/hooks.json`:
+
+```json
+{ "description": "Load probe", "modules": ["./register.ts"] }
+```
+
+`$P/mod/hooks/register.ts`. The marker path **must be a string literal**: the engine reads `$` and
+the module source before loading, so a path computed at run time makes the module refuse to load.
+Write the constant by substitution, then append the body from a quoted heredoc so `$.fs.write` and
+`($, e, next)` stay literal:
+
+```sh
+printf "const MARKER = '%s/markers/loaded.txt';\n" "$P" > "$P/mod/hooks/register.ts"
+cat >> "$P/mod/hooks/register.ts" <<'EOF'
+
+export function register(on: any) {
+  on('session.start', async ($: any, e: any, next: any) => {
+    await $.fs.write(MARKER, 'go-no-go-probe session.start ' + new Date().toISOString() + '\n');
+    return next(e);
+  });
+}
+EOF
+```
+
+A hooks module cannot reach `node:fs`; `$.fs.write` is the only channel that leaves evidence. An
+agent running this inside this repository will find the `guardrails` plugin refusing shell
+file-writes, so create the three files with the editor or the Write tool instead, same content.
+
+Two standing mechanics: `--debug-file` **appends**, so use a fresh filename per run; and
+`go-no-go-probe` is the grep anchor, appearing in every engine line as `go-no-go-probe@inline`.
+
 Standing caveat, true of the original run and of any rerun: a machine with its own classic hooks and
 plugins is **not** a clean room. Each experiment is therefore a paired arm-versus-control on the same
 machine, and the control is what the result is read against.
@@ -23,7 +70,7 @@ machine, and the control is what the result is read against.
 Question: with a single `hooks/hooks.json` carrying both a classic settings-format `hooks` block and
 a `modules` entry, do both layers fire?
 
-Build a second probe under `$P/e1/`, laid out like the criterion-1 probe with `plugin.json` named
+Build a second probe under `$P/e1/`, laid out like the load probe with `plugin.json` named
 `e1-both`. Three more files.
 
 `$P/e1/hooks/marker.js`: the classic arm's writer. A **module** cannot reach `node:fs`, which is
@@ -36,7 +83,7 @@ fs.writeFileSync(path.join(__dirname, '..', '..', 'markers', process.argv[2] + '
   process.argv[2] + ' ' + new Date().toISOString() + '\n');
 ```
 
-`$P/e1/hooks/register.ts`: the module arm, built by the same substitution as the criterion-1 probe
+`$P/e1/hooks/register.ts`: the module arm, built by the same substitution as the load probe
 (`printf "const DIR = '%s/markers';\n" "$P" > …`, then the body appended from a quoted heredoc):
 
 ```ts
@@ -115,7 +162,7 @@ close that issue; the interactive case is untested and remains open.
 
 ## E2: does a passthrough Bash `tool.call` hook break worktree isolation?
 
-This is the second half of criterion 3. Run it whenever
+Run it whenever
 [#92533](https://github.com/anthropics/claude-code/issues/92533) changes state, and never against a
 real repository.
 
@@ -239,7 +286,7 @@ Record whether `claude-code-plugins/` exists and what it contains.
 Question: what does `validate` do with the variable set and unset, with two `modules` entries, and
 with both `hooks` and `modules` in one file?
 
-Fixtures: the criterion-1 probe (`modules` only), the E1 probe (`hooks` **and** `modules`), and a
+Fixtures: the load probe (`modules` only), the E1 probe (`hooks` **and** `modules`), and a
 two-entry fixture whose `hooks.json` is:
 
 ```json
@@ -265,7 +312,7 @@ for d in mod e1 fx-two; do
 done
 ```
 
-Baseline, re-confirmed on 2026-09-19 with the criterion-1 probe and a two-entry fixture. A
+Baseline, re-confirmed on 2026-09-19 with the load probe and a two-entry fixture. A
 single-module plugin, both arms byte-identical:
 
 ```text
@@ -496,7 +543,7 @@ effect, so treat the `bash` number as an order of magnitude.
 
 Question: on 2.1.288, with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` unset, does a mod that draws a band,
 adds a command and registers a tool load and work in `-p` and in an interactive terminal? This is
-the criterion-1 evidence for the 2026-10-02 run and the first look at the
+the load evidence for the 2026-10-02 run and the first look at the
 [#5777](https://github.com/melodic-software/claude-code-plugins/issues/5777) pilot. Linux under
 WSL2; the spike stayed machine-local and shipped nothing.
 
@@ -676,7 +723,7 @@ Desktop, and setting it in `~/.claude/settings.json` is a user-scope change.
 
 The procedure, by hand:
 
-1. Build the criterion-1 probe mod, then wrap it in a throwaway local marketplace: a sibling
+1. Build the load probe mod, then wrap it in a throwaway local marketplace: a sibling
    directory holding `.claude-plugin/marketplace.json` with a `name`, an `owner`, and one `plugins`
    entry naming the probe by relative path. Confirm both pass `claude plugin validate`.
 2. Install it at user scope from a normal terminal, and confirm it is listed and enabled:

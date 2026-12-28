@@ -21,6 +21,12 @@ Selection rules:
   R5/R6 sync-*.sh manifests and copies; R7 plugins/autonomy/reference/ -> contract validator;
   R8 declared scope in leading header comments: `# test-scope: <glob>...` (or `// test-scope:` in JS/TS);
   R9 .test.sh wrapper for sibling JS/TS suites; R10 package.json dependency/subpath importers (needs jq).
+A mention is a file's name as a whole path token. Comment-only lines and shell redirect targets don't count.
+A name that several files share, a one-word name, README.md, SKILL.md, AGENTS.md, CLAUDE.md, index.md and
+index.ts count only when the path leads to that one file; $ROOT/<path> and $DIR/<name> don't. plugin.json,
+marketplace.json, hooks.json, settings.json, package.json, package-lock.json, CHANGELOG.md and LICENSE never
+count. A suite that reads such a file declares it (R8). A test-scope glob without a match fails the run that
+changes its suite.
 Exit: 0 selected or nothing to do; 1 an unmapped file or a failing suite; 2 usage or a broken
 derivation; 3 --run also selected suites outside shell it did not run; 4 --unmapped-corpus met an
 unmapped file.

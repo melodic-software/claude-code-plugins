@@ -442,12 +442,6 @@ adopt it either: at a home or non-repo root it falls back to the start directory
 basis (`start directory (repository root is the home directory)`) instead of reporting the layer as
 not applicable, because the local settings file it reports is read from the start directory in that case.
 
-Runtime values resolve in order: declared config first; if absent, infer from repository evidence
-and persist only after operator confirmation; if uninferable, ask and offer to persist; otherwise
-use a safe generic default. Multi-plugin tracked config uses a concern-named folder
-(`.claude/<concern>/`) rather than a plugin name, and audience-variant config places named profile
-subfolders beside the default profile at the folder root.
-
 ### Per-layer verification verdicts
 
 The same tracked/ignored question produces opposite correct answers per layer, so a single shared
