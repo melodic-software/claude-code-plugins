@@ -18,6 +18,9 @@ _sd="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 . "$_sd/lib/lane-io.sh"
 # shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-config.sh
 . "$_sd/lib/lane-config.sh"
+# shellcheck source=plugins/harness-ops/skills/lanes/scripts/lib/lane-status.sh
+. "$_sd/lib/lane-status.sh"
+PROBLEM_READER="${_sd%/*/*/*}/lib/report-harness-problem.sh"
 unset _sd
 
 jq() { command jq "$@" | tr -d '\r'; }
@@ -1124,19 +1127,6 @@ _stop_one() {
   esac
 }
 
-_status_one() {
-  local sid state="stopped"
-  sid="$(running_session_id "$LANE_NAME")"
-  [[ -n "$sid" ]] && state="running"
-  local pflag=""
-  [[ -f "$LANE_PROMPT_PATH" ]] || pflag=" [prompt MISSING]"
-  printf '  %-12s %-8s %-8s %-8s %s%s\n' \
-    "$LANE_NAME" "${LANE_MODEL:-–}" "${LANE_EFFORT:-–}" "$state" "${sid:-–}" "$pflag"
-  peek_execution_target
-  resolve_lane_target "$LANE_STAGE"
-  print_lane_mods "$LANE_SETTINGS" "$LANE_TARGET"
-}
-
 warn_effort_env_override() {
   [[ -n "${CLAUDE_CODE_EFFORT_LEVEL:-}" ]] || return 0
   warn "CLAUDE_CODE_EFFORT_LEVEL=$CLAUDE_CODE_EFFORT_LEVEL is set and every lane inherits it; it may override lane --effort values and agent effort pins, so those may not hold"
@@ -1165,13 +1155,6 @@ action_restart() {
 action_stop() {
   info "== lanes: stop$(lane_scope) =="
   for_each_lane _stop_one
-}
-
-action_status() {
-  info "== lanes: status =="
-  probe_machine_mods
-  printf '  %-12s %-8s %-8s %-8s %s\n' "LANE" "MODEL" "EFFORT" "STATE" "SESSION"
-  for_each_lane _status_one
 }
 
 RUN_ONCE_LOCK=""

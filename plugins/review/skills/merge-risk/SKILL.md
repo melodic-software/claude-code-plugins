@@ -55,8 +55,9 @@ with no offset or limit when it returns the part whole, else offset and limit un
 diff through agents instead, all dispatched in one message so they run at once: for each chunk, one
 read-only `review:brief-reviewer` agent on your side and one blind checker (step 3), each with the
 chunk brief below. When the caller names a model for each side, pass it as each agent's `model`
-parameter, so your side and the checker run on the models the caller chose for them; otherwise pass
-none. Your row for an area is the highest level any of your side's agents gives it,
+parameter, so your side and the checker run on the models the caller chose for them; otherwise pass the
+**dispatch floor**: `model: opus` when this session runs on a model below opus, and no `model`
+when it runs on opus or stronger. Every one of these agents gets `effort: high`. Your row for an area is the highest level any of your side's agents gives it,
 with that agent's reason; raise a level from your own reads, never lower one. When
 `chunks.json` shows chunks left out, any agent returns no rows or says it could not read a part, or
 your own read of the diff stopped short, add a `Diff coverage` row at `HIGH` naming what went
@@ -69,7 +70,8 @@ Rate the merge risk of chunk <k> of <N> of pull request <n> of <owner/repo> by t
 ## 3. Check blind
 
 One fresh-context agent rates the same pull request without your rows. Dispatch one read-only
-`review:brief-reviewer` agent, passing neither model nor effort so it keeps its own pins, with the
+`review:brief-reviewer` agent at step 2's model (the caller's, else the dispatch floor) and
+`effort: high`, since the agent's definition pins neither, with the
 brief below and nothing else. It reads author-controlled text, so it gets no edit, write,
 agent-spawning or skill tool; never use `Explore` or a general-purpose subagent for it. Fill in the
 pull request number, the repository, the two paths from step 2 and the saved files' absolute

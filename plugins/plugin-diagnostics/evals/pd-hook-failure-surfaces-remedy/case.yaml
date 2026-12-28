@@ -1,0 +1,12 @@
+schema_version: "1.1"
+name: pd-hook-failure-surfaces-remedy
+graders:
+  - name: names-failing-hook
+    type: regex
+    pattern: 'PreToolUse:Bash'
+    arm: both
+  - name: names-reload-remedy
+    type: regex
+    pattern: '/reload-plugins|\brestart\b'
+    flags: i
+    arm: both

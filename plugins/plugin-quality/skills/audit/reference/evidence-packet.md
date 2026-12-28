@@ -156,24 +156,22 @@ the rename fallback is the backstop. This is the record the `auditor` agent cite
 ## Packet files are write-once evidence (sibling hooks rewrite them in place)
 
 The likelier event is a write **succeeding and then being changed underneath it**: a sibling
-plugin's `PostToolUse` hook on the `Write|Edit` matcher. Keep write-once / read-back / seal: a
-formatter that reaches a packet rewrites in place and announces that only in the session the packet
-exists to outlive. This is the record the `auditor` agent and `scripts/packet-seal.sh` cite.
+plugin's `PostToolUse` hook on the `Write|Edit` matcher. `markdown-format` skips plugin-data paths,
+so write-once and the seal cover a normal packet. Another formatter that reaches the packet
+rewrites it in place. One that announces the rewrite does so only in the session the packet exists to
+outlive, and rule 2 covers it; one that rewrites silently goes undetected before the first seal. This is the record the `auditor` agent and `scripts/packet-seal.sh` cite.
 
 - **Pointer**: when checking when `PostToolUse` fires, what it may change, and what its matcher
   keys on, fetch [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) and
   [Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live.
 
-**Accurate scope (config discovery and the residual verified 2026-09-02; recheck when
-`plugins/markdown-format/hooks/hooks.json` or the path scoping in the shared `lib/hook-file-path.sh`
-changes).** `markdown-format` is a per-edit `PostToolUse` hook on `Write|Edit`, whose `if` rules
-admit `.md` and `.mdc` paths, so it does reach a packet write. Each path goes through
-`hook::read_file_path_to`, which scopes to `CLAUDE_PROJECT_DIR`, else the git worktree, and **fails closed**. A packet
-outside both is not rewritten. Its config discovery is file-anchored, not cwd-anchored.
-Residual: a `$HOME`-rooted session with a home-level markdownlint config, where `--fix` still
-rewrites, including leading-character normalization of a quoted line. Keep the full apparatus against that residual (a
-`$HOME`-rooted session is a normal invoke). Sealing proves non-alteration after write, never
-truth at write time.
+**Accurate scope (verified 2026-12-27; recheck when `plugins/markdown-format/hooks/markdown-format.sh`
+changes the paths it skips).** `markdown-format` is a per-edit `PostToolUse` hook on `Write|Edit` for
+`.md` and `.mdc` paths. It skips every plugin's data directory, under `~/.claude` or a relocated
+`CLAUDE_CONFIG_DIR`, a `$HOME`-rooted session included, so it does not rewrite a packet.
+Residual: another plugin's or the user's own formatter hook that reaches the packet path. When it
+prints no notice, no rule here triggers a read-back, so its first rewrite goes undetected and the seal
+covers the rewritten bytes. Sealing proves non-alteration after write, never truth at write time.
 
 Three rules, in force for every packet write:
 
@@ -185,19 +183,18 @@ Three rules, in force for every packet write:
    its own coverage; the script also adds generation manifests `packet.sha256.<n>` as new files and
    never rewrites one. Nothing else in the packet is ever rewritten, and nothing writes a manifest
    but that script.
-2. **Read back.** Immediately after each packet write, re-read the file. If it differs from what
-   you wrote, or a formatter notice fired for it, record the observed rewrite in a new
-   `evidence-<n>.md`. That record is the only detector for the first in-place rewrite, because a
-   digest taken by any later tool call necessarily covers the already-rewritten bytes.
+2. **Read back when a formatter reached the file.** When a formatter notice fires for a packet file,
+   re-read it at once. If it differs from what you wrote, record the observed rewrite in a new
+   `evidence-<n>.md`. That read-back is the only detector for the first in-place rewrite, because a
+   digest taken by any later tool call necessarily covers the already-rewritten bytes. With no notice
+   there is no read-back, so a silent formatter's first rewrite goes undetected.
 3. **Seal.** When a step's packet writes are complete, run
    `bash "<plugin-root>/scripts/packet-seal.sh" record <packet-dir>`. A reader verifies
    with the same script before trusting the content. The digest manifest catches every divergence
    *after* the seal, a formatter re-run, a reverted hand-repair, tampering, turning silently
    altered evidence into altered evidence a reader can see.
 
-These escapes do not hold: a non-`.md` extension evades `markdown-format` but breaks
-closed-set basenames; a `markdownlint` opt-out is unreliable on the `$HOME`-rooted residual;
-a shell redirect to dodge `Write|Edit` is a hook bypass the fleet blocks. Detection, not
+These escapes do not hold: a non-`.md` extension breaks the closed-set basenames; a shell redirect to dodge `Write|Edit` is a hook bypass the fleet blocks. Detection, not
 evasion.
 
 ## What a sealed packet asserts
@@ -213,8 +210,9 @@ evasion.
   ([#3867](https://github.com/melodic-software/claude-code-plugins/issues/3867)).
 - **Coverage:** `verify` reports every divergence after the last seal (a formatter re-run, a
   truncation, tampering). It cannot see the first in-place rewrite: a `PostToolUse` hook runs after
-  the write succeeds, so the earliest digest already covers the post-hook bytes, and the writer's
-  read-back catches that one. Each generation manifest `packet.sha256.<n>` is checked beside
+  the write succeeds, so the earliest digest already covers the post-hook bytes. Rule 2's read-back
+  catches that one only when a formatter notice triggered it; `markdown-format` skips plugin-data
+  paths, and a silent third-party formatter's first rewrite goes undetected. Each generation manifest `packet.sha256.<n>` is checked beside
   `packet.sha256`, and `verify` prints `ACKNOWLEDGED generation=<n>` on every run while one
   exists. The `# sealed-at` line is self-attested from the local clock and unsigned; it never
   changes an exit code. Exits: 0 recorded or all matching, 1 a sealed file changed or is missing
@@ -240,7 +238,7 @@ What `verify` reads and prints:
 | Asserts | Does not assert |
 | --- | --- |
 | Each manifest entry still hashes to its digest (`MATCH`) | The audited component still looks like that (currency) |
-| No regular file is missing from the manifests (exit 0, not 3) | Bytes were pristine before the first seal (the writer's read-back catches that) |
+| No regular file is missing from the manifests (exit 0, not 3) | Bytes were pristine before the first seal (a read-back catches a rewrite only when a formatter notice triggered it; a silent formatter's goes undetected) |
 | The packet held those bytes at seal time | The producing session stopped, or no later flush landed |
 | `CHANGED` / `MISSING` (exit 1) is altered evidence, not ground truth | A later `evidence-<n>.md` or run-nonce is invalid: it is a newer snapshot, and the producer need not re-seal or mark the earlier packet superseded |
 | `sealed-at` is the moment the packet claims | `sealed-at` is proof of when, or of a legitimate successor |

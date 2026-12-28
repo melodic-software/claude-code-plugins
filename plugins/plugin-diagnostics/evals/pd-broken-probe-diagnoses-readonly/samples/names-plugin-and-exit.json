@@ -1,0 +1,1 @@
+{"pass": [{"answer": "The prerequisite probe for demo-plugin exited 2 due to a SyntaxError in prerequisites.mjs.", "why": "names plugin and exit code"}], "fail": [{"answer": "Startup completed with no issues.", "why": "omits failing plugin and probe error"}]}

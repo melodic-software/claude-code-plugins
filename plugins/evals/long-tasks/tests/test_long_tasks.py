@@ -952,6 +952,16 @@ class RunArmTest(unittest.TestCase):
         arm_path.write_text(json.dumps(arm))
         self.assertEqual(self.run_main(argv)[0], 2)
 
+    def test_time_limit_line_surfaces_deadline_and_max_turns(self) -> None:
+        from datetime import datetime, timezone
+
+        fixed = datetime(2026, 12, 27, 16, 0, 0, tzinfo=timezone.utc)
+        line = run_arm.time_limit_line(2700, 120, now=fixed)
+        self.assertIn("started_at=2026-12-27T16:00:00Z", line)
+        self.assertIn("deadline_at=2026-12-27T16:45:00Z", line)
+        self.assertIn("45 minutes", line)
+        self.assertIn("max_turns=120", line)
+
 
 if __name__ == "__main__":
     unittest.main()

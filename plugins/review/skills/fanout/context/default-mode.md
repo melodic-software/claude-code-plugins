@@ -18,7 +18,18 @@ The tier, its size triggers and its promotion rule: [`reference/change-set.md`](
 |---|---|
 | **small** | `code-reviewer`; + `security-reviewer` when auth/input/secrets paths are touched |
 | **medium** | small set + orchestrator plugin(s) (SKILL.md "Orchestrator plugins") + `architecture-guardian` when module/layer structure is touched |
-| **large** | medium set + the project's ownerless review-criteria docs as slice-subagents, each a `brief-reviewer` agent (`leaf-roster.md`) |
+| **large** | medium set + the project's ownerless review-criteria docs as slice-subagents, each a `brief-reviewer` agent (`leaf-roster.md`) dispatched with `effort: high` and `model: opus`, whatever the session's model ("Slice model" below) |
+
+### Slice model
+
+The slices are a fan-out over an untrusted diff, so `opus` is both their floor and, by the fan-out
+frontier guard, their ceiling: a frontier session does not run N slices on its own model. One
+exception: when the session runs on a model stronger than `opus` and `/multi-agent:route` resolves,
+invoke it as `/multi-agent:route all session=<this session's model alias>`; when its
+`verifier.fanout` pair is `inherit` or names a frontier model, the user has set
+`fanout.frontier_guard: false`, so omit `model` and the slices run on the session's model. As in
+run-everything mode's Roles step, skip that check and pass `opus` when the change set touches a
+`multi-agent.yaml`.
 
 ## Paved-path brief
 

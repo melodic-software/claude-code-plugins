@@ -2,9 +2,19 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep, win32 } from "node:path";
+import { delimiter, join, relative, sep, win32 } from "node:path";
 import { test } from "node:test";
 
 import { decide, PLUGIN_ROOT } from "./own-folder-gate.mjs";
@@ -284,5 +294,107 @@ test("the hook process denies through PreToolUse JSON and stays quiet when its o
     );
   } finally {
     rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test("hooks.json pre-filter skips ordinary calls without spawning node and still denies plugin-folder calls", () => {
+  const hooks = JSON.parse(readFileSync(join(PLUGIN_ROOT, "hooks", "hooks.json"), "utf8"));
+  const cmd = hooks.hooks.PreToolUse[0].hooks[0].command;
+  const project = mkdtempSync(join(tmpdir(), "own-folder-prefilter-"));
+  try {
+    const runShell = (command, extraEnv = {}) =>
+      spawnSync("bash", ["-c", cmd], {
+        input: JSON.stringify({
+          hook_event_name: "PreToolUse",
+          tool_name: "Bash",
+          cwd: project,
+          tool_input: { command },
+        }),
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          CLAUDE_PLUGIN_ROOT: PLUGIN_ROOT,
+          CLAUDE_PROJECT_DIR: project,
+          CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED: "",
+          ...extraEnv,
+        },
+      });
+    const stubBin = join(project, "stub-bin");
+    const marker = join(project, "node-ran");
+    mkdirSync(stubBin);
+    writeFileSync(join(stubBin, "node"), '#!/bin/sh\n: >"$NODE_STUB_MARKER"\nexit 99\n');
+    chmodSync(join(stubBin, "node"), 0o755);
+    const stubbed = {
+      PATH: `${stubBin}${delimiter}${process.env.PATH}`,
+      NODE_STUB_MARKER: marker,
+    };
+    const benign = runShell("git status", stubbed);
+    assert.equal(benign.status, 0);
+    assert.equal(benign.stdout, "");
+    assert.equal(existsSync(marker), false, "the pre-filter started node for git status");
+    assert.equal(runShell(`ls "${PLUGIN_ROOT}/skills"`, stubbed).status, 99);
+    assert.equal(existsSync(marker), true, "the stub is the node a plugin-folder call starts");
+    for (const command of [
+      "cd ~/.claude/plugins && cat */*/plan*/*/README.md",
+      "ls /srv/cfg/plugins/*/*/plan*/*/skills",
+      "ls plugins/*/*/plan*/*/skills",
+      "dir D:\\cfg\\.claude\\plugins",
+      "dir D:\\cfg\\plugins\\*",
+    ])
+      assert.equal(runShell(command, stubbed).status, 99, `${command} reaches the gate`);
+    for (const command of ["ls ~/claude-code-plugins/docs", "cat plugins.json"])
+      assert.equal(runShell(command, stubbed).status, 0, `${command} starts no node`);
+    const denied = runShell(`ls "${PLUGIN_ROOT}/skills"`);
+    assert.equal(denied.status, 0);
+    const out = JSON.parse(denied.stdout).hookSpecificOutput;
+    assert.equal(out.permissionDecision, "deny");
+    assert.match(out.permissionDecisionReason, DENIED);
+    const disabled = runShell(`ls "${PLUGIN_ROOT}/skills"`, {
+      CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED: "false",
+    });
+    assert.equal(disabled.status, 0);
+    assert.equal(disabled.stdout, "");
+  } finally {
+    rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test("hooks.json pre-filter forwards a wildcard path into the installed plugin, and the gate denies it", () => {
+  const home = mkdtempSync(join(tmpdir(), "own-folder-wildcard-"));
+  try {
+    const installed = join(home, ".claude", "plugins", "cache", "mkt", "planning", "1.0.0");
+    const project = join(home, "project");
+    mkdirSync(join(installed, "skills"), { recursive: true });
+    mkdirSync(join(installed, "hooks"), { recursive: true });
+    mkdirSync(join(installed, "lib"), { recursive: true });
+    mkdirSync(project);
+    for (const rel of ["hooks/hooks.json", "hooks/own-folder-gate.mjs", "lib/hook-enabled.mjs"])
+      cpSync(join(PLUGIN_ROOT, rel), join(installed, rel));
+    const hooks = JSON.parse(readFileSync(join(installed, "hooks", "hooks.json"), "utf8"));
+    const input = JSON.stringify({
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      cwd: project,
+      tool_input: { command: "ls ~/.claude/plugins/*/*/plan*/*/skills" },
+    });
+    assert.doesNotMatch(input, /planning|CLAUDE_PLUGIN_ROOT|plugins\/cache/i);
+    const run = spawnSync("bash", ["-c", hooks.hooks.PreToolUse[0].hooks[0].command], {
+      input,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        CLAUDE_PLUGIN_ROOT: installed,
+        CLAUDE_PROJECT_DIR: project,
+        CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED: "",
+      },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const out = JSON.parse(run.stdout).hookSpecificOutput;
+    assert.equal(out.permissionDecision, "deny");
+    assert.match(out.permissionDecisionReason, DENIED);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

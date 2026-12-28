@@ -225,9 +225,9 @@ that produced the work under review. Running the step inline in the main thread,
 conversation fork, satisfies neither property ([what a fork inherits](https://code.claude.com/docs/en/sub-agents#how-forks-differ-from-other-subagents));
 any other dispatch mechanism must supply both.
 
-The `auditor` definition pins `model: opus`. Its verdict is consequential, so it runs at the
-session's capability tier or above: when this session's model resolves above `opus`, pass the session's
-own model as the per-call `model`, in the form that parameter's schema accepts. Any per-call `model` you pass is `opus` or stronger. Which model a dispatch gets: [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model).
+The `auditor` definition inherits this session's model. Its verdict is consequential and it reads
+untrusted plugin content, so it runs on `opus` or stronger: when this session runs on a model below
+`opus`, pass `model: opus` on the call; on `opus` or stronger, pass no `model`. Which model a dispatch gets: [subagents: choose a model](https://code.claude.com/docs/en/sub-agents#choose-a-model).
 
 ### Step 3. Persist-check, then blindspot + candidate findings (subagent output → user)
 
@@ -255,9 +255,8 @@ name taken from `evidence.md`):
   the exact marker `agents/auditor.md` mandates, and carries the complete findings inline in
   place of the summary). Persist it yourself, immediately on receipt, before any other work:
   write the returned findings verbatim into the packet as `audit-notes.md`, falling back to
-  `audit-data.md` under the same guardrail, exactly as the `auditor` would have, then **read it
-  back**, because a backstop write is a packet write like any other and the formatters do not
-  distinguish them. Then record the provenance in a new `evidence-<n>.md`: the grounded findings
+  `audit-data.md` under the same guardrail, exactly as the `auditor` would have; a backstop write is a packet write like any
+  other, so rule 2 of `reference/evidence-packet.md` ("Read back") covers it. Then record the provenance in a new `evidence-<n>.md`: the grounded findings
   entered the packet via this backstop, a marker-matched subagent return, with no independent
   confirmation a write was attempted and refused, so a later reader can weight them accordingly.
   **Seal once, last, after every write this step makes**, the findings, the provenance, and any

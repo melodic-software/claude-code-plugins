@@ -141,6 +141,11 @@ if (DIVERSITY === 'model') {
 }
 const vf = passed.verifier && passed.verifier.fanout
 const FANOUT_MODEL_EFFORT = vf && EFFORTS.includes(vf.effort) ? vf.effort : 'medium'
+const TIER2_FLOOR = { model: 'opus', effort: 'high' }
+function tier2Route(routed) {
+  return { model: TIER2_FLOOR.model, effort: isVariant(routed) ? routed.effort : TIER2_FLOOR.effort }
+}
+const TIER2_ROUTE = tier2Route(vf)
 
 function opts(variant) {
   return variant.model === 'inherit' ? { effort: variant.effort } : { model: variant.model, effort: variant.effort }
@@ -227,11 +232,12 @@ if (DIVERSITY === 'model') {
   const leafPrompt = leaf => FINDINGS_PATHS[leaf.label]
     ? agentPrompt(leaf.label) + '\n\nFindings path: ' + FINDINGS_PATHS[leaf.label]
     : agentPrompt(leaf.label)
-  const named = leaf => () => agentRetry(leafPrompt(leaf), { agentType: leaf.agentType, label: leaf.label, phase: 'Review' })
-  const t1 = await inWaves(TIER1.map(named), MAX_CONCURRENT)
-  const t2a = await inWaves(TIER2_AGENTS.map(named), MAX_CONCURRENT)
+  const named = (leaf, extra = {}) => () => agentRetry(leafPrompt(leaf), { agentType: leaf.agentType, label: leaf.label, phase: 'Review', ...extra })
+  const tier2Opts = opts(TIER2_ROUTE)
+  const t1 = await inWaves(TIER1.map(leaf => named(leaf)), MAX_CONCURRENT)
+  const t2a = await inWaves(TIER2_AGENTS.map(leaf => named(leaf, tier2Opts)), MAX_CONCURRENT)
   const t2s = await inWaves(TIER2_SLICES.map(leaf => () =>
-    agentRetry(slicePrompt(leaf.slice), { agentType: SLICE_AGENT, label: leaf.label, phase: 'Review' })
+    agentRetry(slicePrompt(leaf.slice), { agentType: SLICE_AGENT, label: leaf.label, phase: 'Review', ...tier2Opts })
   ), MAX_CONCURRENT)
   roster = [...TIER1, ...TIER2_AGENTS, ...TIER2_SLICES]
   outputs = [...t1, ...t2a, ...t2s]
@@ -322,7 +328,7 @@ return {
   findingsPaths: DIVERSITY === 'lens' ? FINDINGS_PATHS : {},
   nulls,
   ran: roster.map(l => l.label),
-  roles: { extract: EXTRACT },
+  roles: { extract: EXTRACT, ...(DIVERSITY === 'lens' ? { tier2: TIER2_ROUTE } : {}) },
   loosened: { source: 'bundled', path: LOOSENED },
   diversity: DIVERSITY,
   ...(DIVERSITY === 'model' ? { fanoutModels: FANOUT_MODELS } : {}),
