@@ -1,5 +1,7 @@
 ---
-bump: none
+bump: patch
 ---
 
-Drop a pointer to a deleted page from the vendor README; no behavior change.
+### Changed
+
+- The vendor README no longer points to a deleted page.
