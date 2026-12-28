@@ -224,6 +224,14 @@
     "everyMerges": 15
   },
   "capabilities": {
+    "ad-hoc-agent": {
+      "enabled": true,
+      "allowedEffects": [
+        "read-only",
+        "branch-push",
+        "pull-request-write"
+      ]
+    },
     "upstream-apply-changelog": {
       "allowedEffects": [
         "read-only",

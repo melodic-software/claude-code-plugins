@@ -66,6 +66,7 @@ const DIFF_PARTITIONS = Array.from({ length: 12 }, (_, i) => `p${String(i + 1).p
 export const TRANSCRIPT_JOB_IDS = {
   "on-claude-code-release.yml": legs("verify-env-scrub"),
   "upstream-apply-changelog.yml": legs("apply-changelog"),
+  "ci-workflows/ad-hoc-agent.yml": [...stageLegs("ad-hoc"), ...stageLegs("ad-hoc-draft")],
   "ci-workflows/explore.yml": stageLegs("exploration"),
   "ci-workflows/implement-work-item.yml": stageLegs("work-implementation"),
   "ci-workflows/research.yml": stageLegs("research"),
@@ -80,6 +81,7 @@ export const TRANSCRIPT_JOB_IDS = {
 export const ATTEMPTS = 3;
 
 export const TRANSCRIPT_CALLERS = {
+  "ci-workflows/ad-hoc-agent.yml": ["on-ad-hoc-agent.yml"],
   "ci-workflows/explore.yml": ["on-command-label.yml", "on-triage-explore.yml"],
   "ci-workflows/implement-work-item.yml": ["on-work-implement.yml"],
   "ci-workflows/research.yml": ["on-command-label.yml", "on-triage-explore.yml"],
@@ -106,6 +108,7 @@ for (const [key, ids] of Object.entries(TRANSCRIPT_JOB_IDS)) {
 export const TRANSCRIPT_NAMES = [...SOURCES.keys()];
 
 export const LANE_WORKFLOWS = [
+  "on-ad-hoc-agent.yml",
   "on-claude-code-release.yml",
   "on-command-label.yml",
   "on-issue-triage.yml",
