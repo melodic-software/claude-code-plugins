@@ -33,7 +33,7 @@ morning_brief:
     - "https://github.com/melodic-software/ci-workflows/blob/main/.github/actions/publish-stage-telemetry/action.yml"
     - "https://github.com/melodic-software/ci-workflows/blob/main/packages/automation-core/src/shared/agent-execution/failure-classifier.ts"
     - "https://github.com/melodic-software/ci-workflows/blob/main/schemas/v1/lifecycle-event.schema.json"
-    - "https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md#fields"
+    - "https://github.com/melodic-software/ci-workflows/blob/main/schemas/lane-outcome.v1.schema.json"
 tracker:
   schema_version: "1.0"
   provider: "github"

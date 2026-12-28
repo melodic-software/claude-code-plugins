@@ -1,6 +1,6 @@
 # Lane output format
 
-The **lane output format** is the shared shape for what a lane posts: a concise human summary plus a machine-readable `lane-outcome` JSON line where supported ([`.github/scripts/lib/lane-outcome.mjs` L1](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/lib/lane-outcome.mjs#L1)), defined by [`ci-workflows` `docs/lane-outcome.md`](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md).
+The **lane output format** is the shared shape for what a lane posts: a concise human summary plus a machine-readable `lane-outcome` JSON line where supported ([`.github/scripts/lib/lane-outcome.mjs` L1](https://github.com/melodic-software/claude-code-plugins/blob/a8974fef5986e05c7c43ac645179431434052ce6/.github/scripts/lib/lane-outcome.mjs#L1)), defined by [`ci-workflows` `schemas/lane-outcome.v1.schema.json`](https://github.com/melodic-software/ci-workflows/blob/main/schemas/lane-outcome.v1.schema.json).
 
 Posting rules and overlap protections live in [`posting-lanes.md`](posting-lanes.md).
 
@@ -21,7 +21,7 @@ Human-text rules across all surfaces:
 
 - State results and meaning, not step-by-step narration.
 - Print the verdict once per surface.
-- Stay public-safe (no secrets, token prefixes, emails, hostnames or machine paths; [public safety](https://github.com/melodic-software/ci-workflows/blob/main/docs/lane-outcome.md#public-safety)).
+- Stay public-safe (no secrets, token prefixes, emails, hostnames or machine paths; [public safety](https://github.com/melodic-software/ci-workflows/blob/main/docs/adr/0011-record-lane-outcomes-on-check-runs-with-public-safe-fields.md)).
 - Use plain American English and no emoji.
 
 ## Surface specifications

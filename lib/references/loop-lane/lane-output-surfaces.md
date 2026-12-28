@@ -31,7 +31,7 @@ GitHub limits: [REST API, issue comments](https://docs.github.com/en/rest/issues
 - `output.summary`: repeat the verdict line only if truncated in `output.title`, then bullets.
 - `output.text`: records first, then a blank line, then detail.
 
-**Record**: first line of `output.text` (`lane-outcome <json>`), defined by `ci-workflows` `docs/lane-outcome.md` and read in this repository by `.github/scripts/lib/lane-outcome.mjs`. Readers parse that line rather than annotations.
+**Record**: first line of `output.text` (`lane-outcome <json>`), defined by `ci-workflows` `schemas/lane-outcome.v1.schema.json` and read in this repository by `.github/scripts/lib/lane-outcome.mjs`. Readers parse that line rather than annotations.
 
 GitHub limits: [REST API, check runs](https://docs.github.com/en/rest/checks/runs).
 
