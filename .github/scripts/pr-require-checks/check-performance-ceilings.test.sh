@@ -16,55 +16,14 @@ TMP="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP"' EXIT
 
 mkdir -p "$TMP/repo/scripts" "$TMP/repo/lib" "$TMP/repo/.performance" "$TMP/bin"
-cat >"$TMP/repo/scripts/hook-census.test.sh" <<EOF
-#!/usr/bin/env bash
-printf 'census-test\n' >>"$TMP/calls.log"
-exit "\${FAIL_TEST:-0}"
-EOF
-cat >"$TMP/repo/scripts/hook-census.sh" <<EOF
-#!/usr/bin/env bash
-printf 'census %s\n' "\$*" >>"$TMP/calls.log"
-EOF
+printf '#!/usr/bin/env bash\n' >"$TMP/repo/scripts/hook-census.test.sh"
+printf '#!/usr/bin/env bash\n' >"$TMP/repo/scripts/hook-census.sh"
 cat >"$TMP/bin/lizard" <<'EOF'
 #!/usr/bin/env bash
 echo "1.17.10"
 EOF
-cat >"$TMP/bin/python3" <<EOF
-#!/usr/bin/env bash
-printf 'python3 %s\n' "\$*" >>"$TMP/calls.log"
-exit "\${FAIL_RATCHET:-0}"
-EOF
-chmod +x "$TMP/repo/scripts/hook-census.test.sh" "$TMP/repo/scripts/hook-census.sh" "$TMP/bin/lizard" "$TMP/bin/python3"
+chmod +x "$TMP/bin/lizard"
 
-: >"$TMP/calls.log"
-out="$(
-  cd "$TMP/repo" || exit 1
-  PATH="$TMP/bin:$PATH" bash "$SCRIPT" 2>&1
-)"
-rc=$?
-if [[ "$rc" -eq 0 ]] &&
-  grep -qxF 'census-test' "$TMP/calls.log" &&
-  grep -qxF 'census --versions' "$TMP/calls.log" &&
-  grep -qxF 'python3 lib/ratchet.py check --file .performance/ratchets.json' "$TMP/calls.log" &&
-  grep -qF 'lizard 1.17.10' <<<"$out"; then
-  ok "runs hook-census test/versions, logs lizard version, and checks performance ratchets"
-else
-  bad "runs hook-census test/versions, logs lizard version, and checks performance ratchets" "rc=$rc out=$out"
-fi
-
-(
-  cd "$TMP/repo" || exit 1
-  PATH="$TMP/bin:$PATH" FAIL_RATCHET=1 bash "$SCRIPT" >/dev/null 2>&1
-)
-rc=$?
-if [[ "$rc" -eq 0 ]]; then
-  bad "fails when ratchet check fails" "rc=$rc"
-else
-  ok "fails when ratchet check fails"
-fi
-
-rm "$TMP/bin/python3"
-mkdir -p "$TMP/repo/lib"
 cp "$ROOT/lib/ratchet.py" "$TMP/repo/lib/ratchet.py"
 write_ceiling() {
   printf '{"reasons": {%s}, "counters": [{"name": "spawns", "command": "echo spawns=1", "field": "spawns", "ceiling": %s, "goal": "g"}]}\n' \

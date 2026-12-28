@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # test-scope: plugins/evals/skills/*/SKILL.md plugins/evals/skills/validate/scripts/empty-bunfig.toml
 # test-scope: plugins/evals/evals/*
-# test-scope: plugins/evals/scripts/case_skills.py
+# test-scope: plugins/evals/scripts/case_skills.py plugins/evals/skills/validate/scripts/node_gate.py
 # test-scope: plugins/evals/scripts/case_covers.py .github/standards/tsconfig/tsconfig.json tsconfig.json
 
 import importlib.util

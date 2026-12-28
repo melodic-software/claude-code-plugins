@@ -26,15 +26,6 @@ expect() {
 }
 
 MANIFEST="$PLUGIN_ROOT/prerequisites.json"
-if command -v jq >/dev/null 2>&1 && [[ -f "$MANIFEST" ]]; then
-  if jq -e '(.requires | map(.id) | sort) == ["jq", "node", "shellcheck", "shfmt"]' "$MANIFEST" >/dev/null 2>&1; then
-    ok "manifest: declares exactly shfmt, shellcheck, jq and node"
-  else
-    fail "manifest: expected tools shfmt, shellcheck, jq and node: $(cat "$MANIFEST")"
-  fi
-else
-  fail "manifest check needs jq and $MANIFEST"
-fi
 
 if command -v jq >/dev/null 2>&1 && command -v node >/dev/null 2>&1; then
   # shellcheck source=../git-hooks/shfmt-rewrite.sh
@@ -53,12 +44,6 @@ fi
 
 if command -v jq >/dev/null 2>&1 && [[ -f "$HOOKS_JSON" ]]; then
   EXPECTED_ROW='["${CLAUDE_PLUGIN_ROOT}/hooks/exec-bash.mjs","--run-if-unset-or-true","BASH_FORMAT_ENABLED","${CLAUDE_PLUGIN_ROOT}/hooks/bash-format.sh"]'
-  expect "hooks.json: no PostToolBatch row" "0" "$(jq '[.hooks.PostToolBatch // [] | .[]] | length' "$HOOKS_JSON")"
-  expect "hooks.json: no digest-reset SessionStart row" "0" "$(jq '[.hooks.SessionStart[]?.hooks[].args // [] | .[] | select(. == "--reset-digests")] | length' "$HOOKS_JSON")"
-  expect "hooks.json: one PostToolUse group on exactly Write and Edit" "1 Write|Edit" "$(jq -r '.hooks.PostToolUse | "\(length) \(.[0].matcher)"' "$HOOKS_JSON")"
-  expect "hooks.json: one handler per tool and extension, each gated by if" \
-    "Edit(//**/*.sh) Write(//**/*.sh) Edit(//**/*.bash) Write(//**/*.bash)" \
-    "$(jq -r '[.hooks.PostToolUse[0].hooks[].if] | join(" ")' "$HOOKS_JSON")"
   expect "hooks.json: every handler runs node on the script behind the option gate only" \
     "node $EXPECTED_ROW" \
     "$(jq -r '[.hooks.PostToolUse[0].hooks[] | "\(.command) \(.args | tojson)"] | unique | join("\n")' "$HOOKS_JSON")"

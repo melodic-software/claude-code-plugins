@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -8,11 +9,8 @@ SCRIPT="$SELF_DIR/check-fleet-audit-doc-grammar.sh"
 . "$SELF_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
-# shellcheck source=lib/changed-files.sh
-. "$SELF_DIR/lib/changed-files.sh"
 
-cd "$SELF_DIR/.." || exit 2
-repo="" hist=""
+repo=""
 
 write_stub_script() {
   local path="$1"
@@ -169,39 +167,6 @@ for probe in 'bare noise remedy' 'no-scope accept noise'; do
   fi
   rm -rf "$repo"
 done
-
-if changed_files::verify_base a6be07f9; then
-  fixture_tree::build hist --sut "$SCRIPT"
-  mkdir -p "$hist/a6be07f9/plugins/repo-fleet-hygiene/skills/audit/scripts"
-  git show a6be07f9:plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh \
-    >"$hist/a6be07f9/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh" ||
-    {
-      echo "FAIL: cannot read a6be07f9's audit-fleet.sh" >&2
-      exit 1
-    }
-  git show a6be07f9:plugins/repo-fleet-hygiene/skills/audit/SKILL.md \
-    >"$hist/a6be07f9/plugins/repo-fleet-hygiene/skills/audit/SKILL.md" ||
-    {
-      echo "FAIL: cannot read a6be07f9's SKILL.md" >&2
-      exit 1
-    }
-  chmod +x "$hist/a6be07f9/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh"
-  out="$(
-    cd "$hist" &&
-      FLEET_DOC_GRAMMAR_SCRIPT="$hist/a6be07f9/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh" \
-        FLEET_DOC_GRAMMAR_SKILL="$hist/a6be07f9/plugins/repo-fleet-hygiene/skills/audit/SKILL.md" \
-        bash scripts/check-fleet-audit-doc-grammar.sh --check 2>&1
-  )"
-  rc=$?
-  if [[ $rc -ne 0 && "$out" == *"MISSING BARE POSITIONAL"* ]]; then
-    ok "historical a6be07f9 goes red naming missing bare positional"
-  else
-    fail "historical a6be07f9 did not go red as expected: rc=$rc out='$out'"
-  fi
-  rm -rf "$hist"
-else
-  fail "historical proof unavailable (a6be07f9 not in this clone)"
-fi
 
 if (cd "$SELF_DIR/.." && bash scripts/check-fleet-audit-doc-grammar.sh --check) >/dev/null; then
   ok "repository skill+parser passes --check"

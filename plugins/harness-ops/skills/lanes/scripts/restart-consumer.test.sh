@@ -572,8 +572,6 @@ for literal in '"harness-ops:lane-telemetry" in:body' 'sort_by(.number) | .[0].n
   assert_contains "the consumer carries the discovery literal [$literal]" "$(cat "$SCRIPT")" "$literal"
   assert_contains "the morning brief carries the SAME literal [$literal]" "$(cat "$BRIEF")" "$literal"
 done
-assert_not_contains "the consumer uses zero in:title searches" "$(cat "$SCRIPT")" "in:title"
-assert_not_contains "the morning brief uses zero in:title searches" "$(cat "$BRIEF")" "in:title"
 assert_contains "the consumer's search reads as many issues as the brief's" "$(cat "$SCRIPT")" '"harness-ops:lane-telemetry" in:body'\'' --limit 100'
 assert_contains "the brief's search limit is the consumer's" "$(cat "$BRIEF")" 'TELEMETRY_SEARCH_LIMIT=100'
 

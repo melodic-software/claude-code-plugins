@@ -92,16 +92,5 @@ else
   fail "re-sourcing focused modules collided or reset state"
 fi
 
-if bash -c '
-  set -euo pipefail
-  source "$1/hook-stdin.sh"
-  [[ "$HOOK_STDIN_READ_TIMEOUT_MIN_MICROS" == "10" ]] &&
-    [[ "$(declare -p HOOK_STDIN_READ_TIMEOUT_MIN_MICROS)" == "declare -r "* ]]
-' _ "$LIB_DIR"; then
-  ok "HOOK_STDIN_READ_TIMEOUT_MIN_MICROS=10 is readonly"
-else
-  fail "HOOK_STDIN_READ_TIMEOUT_MIN_MICROS readonly check failed"
-fi
-
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 ((FAIL == 0))

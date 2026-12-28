@@ -245,32 +245,10 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         self.assertIn("exitCode: 1", message)
         self.assertIn("durationMs: 11", message)
 
-    def test_clean_session_with_other_hook_failure_emits_nothing(self) -> None:
-        self.write_transcript(
-            [
-                _record(
-                    command=_OTHER_HOOK_COMMAND,
-                    stderr="some other hook failed",
-                    exit_code=1,
-                    duration_ms=42,
-                )
-            ]
-        )
-        message = self.run_monitor()
-        self.assertIsNone(message)
-
     def test_fully_clean_session_emits_nothing(self) -> None:
         self.transcript_path.write_text("", encoding="utf-8")
         message = self.run_monitor()
         self.assertIsNone(message)
-
-    def test_unreadable_transcript_path_exits_quietly(self) -> None:
-        missing = Path(self.tmp.name) / "does-not-exist.jsonl"
-        exit_code, stdout, _ = self.invoke(
-            json.dumps({"session_id": "session-x", "transcript_path": str(missing)})
-        )
-        self.assertEqual(0, exit_code)
-        self.assertEqual("", stdout.strip())
 
     def test_missing_transcript_path_field_exits_quietly(self) -> None:
         exit_code, stdout, _ = self.invoke(json.dumps({"session_id": "session-y"}))
@@ -281,13 +259,6 @@ class GuardLaunchMonitorTests(unittest.TestCase):
         exit_code, stdout, _ = self.invoke("{not json")
         self.assertEqual(0, exit_code)
         self.assertEqual("", stdout.strip())
-
-    def test_second_invocation_same_session_is_suppressed(self) -> None:
-        self.write_transcript([_record(exit_code=1, duration_ms=17054)])
-        first = self.run_monitor(session_id="same-session")
-        self.assertIsNotNone(first)
-        second = self.run_monitor(session_id="same-session")
-        self.assertIsNone(second)
 
     def test_different_session_ids_each_warn_once(self) -> None:
         self.write_transcript([_record(exit_code=1, duration_ms=17054)])

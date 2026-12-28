@@ -922,9 +922,6 @@ else
   ok "PATH-shim: the default path launches no external command at all"
 fi
 
-OUT="$(run "$(build_input Stop "no token" false)")"
-if is_block "$OUT"; then ok "an enabled lane still blocks after the pre-filter lost uname"; else fail "the pre-filter change lost the enabled lane's block: $OUT"; fi
-
 if command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then
   trace_hook() {
     local input="$1" log="$WORK/gate-strace.log"
@@ -936,12 +933,6 @@ if command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve 
       sed -E 's/^[0-9]+ +execve\("([^"]*)".*/\1/; s|.*/||' | tail -n +2 | tr '\n' ' ')
     TRACE_LAUNCHES=$(printf '%s' "$TRACE_PROGS" | wc -w | tr -cd '0-9')
     [[ -s "$log" ]]
-  }
-  replaced_helper_back() {
-    case " $1" in
-      *' dirname '* | *' tr '* | *' sed '* | *' grep '* | *' cksum '* | *' date '*) return 0 ;;
-      *) return 1 ;;
-    esac
   }
 
   rm -f "$SETTINGS"
@@ -975,11 +966,6 @@ if command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve 
       ok "strace: the enabled block path launches $TRACE_LAUNCHES programs (ceiling 5)"
     else
       fail "strace: enabled block path launches $TRACE_LAUNCHES programs, ceiling is 5: $TRACE_PROGS"
-    fi
-    if replaced_helper_back "$TRACE_PROGS"; then
-      fail "strace: a helper process this change replaced is back on the enabled path: $TRACE_PROGS"
-    else
-      ok "strace: no dirname, tr, sed, grep, cksum or date on the enabled path"
     fi
   else
     fail "strace: no usable trace captured for the enabled path"

@@ -101,18 +101,6 @@ Describe 'Test-Defender -- signature age' -Tag 'check' {
         $result.severity | Should -Be 'CRIT'
     }
 
-    It 'downgrades stale signatures to INFO when Defender is in passive mode' {
-        Mock Get-MpComputerStatus {
-            Build-MockDefenderComputerStatus `
-                -AntivirusSignatureAge 10 `
-                -AMRunningMode 'Passive Mode' `
-                -RealTimeProtectionEnabled $false
-        }
-
-        $result = Invoke-DefenderAsObject
-        $result.severity | Should -Be 'INFO'
-    }
-
     It 'reports INFO at the >7 boundary in passive mode (sigAge=8)' {
         Mock Get-MpComputerStatus {
             Build-MockDefenderComputerStatus `

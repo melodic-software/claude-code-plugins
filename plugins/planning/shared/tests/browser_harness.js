@@ -61,6 +61,20 @@ async function upOnSparePort(run) {
     }
   }
 }
+const STOP_SIGNALS = ["SIGHUP", "SIGINT", "SIGTERM"];
+const SIGNAL_EXIT_BASE = 128;
+function onceBeforeExit(cleanup) {
+  let ran = false;
+  const run = () => {
+    if (ran) return;
+    ran = true;
+    cleanup();
+  };
+  process.on("exit", run);
+  for (const signal of STOP_SIGNALS)
+    process.once(signal, () => process.exit(SIGNAL_EXIT_BASE + os.constants.signals[signal]));
+  return run;
+}
 const guestKey = (dir) =>
   JSON.parse(fs.readFileSync(path.join(dir, "state.json"), "utf8")).session.guestKey;
 const joinKeys = new Map();
@@ -124,13 +138,16 @@ function suite(name) {
     results.push(
       `${pass ? "PASS" : "FAIL"} ${what}${detail !== undefined && !pass ? `  [${detail}]` : ""}`,
     );
-  function finish() {
+  const stopServers = onceBeforeExit(() => {
     for (const d of dirs) {
       try {
         share(d, "stop");
       } catch {}
     }
     fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  function finish() {
+    stopServers();
     for (const line of results) console.log(line);
     const failed = results.filter((l) => !l.startsWith("PASS")).length;
     console.log(`${name}: ${results.length - failed} passed, ${failed} failed`);

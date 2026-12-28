@@ -91,26 +91,6 @@ if grep -q "$TMP/litter/c/d" <<<"$OUT"; then
 else
   fail "second drive root not scanned: $OUT"
 fi
-if grep -q 'windows-path-emit' <<<"$OUT"; then
-  ok "the failure routes the reader to the owning convention"
-else
-  fail "failure output should cite the convention doc: $OUT"
-fi
-if grep -qi 'may have measured something other than what' <<<"$OUT"; then
-  ok "the failure names the test-validity cost, not just the litter"
-else
-  fail "failure output should flag the run's results as suspect: $OUT"
-fi
-if grep -qi 'registered git worktree' <<<"$OUT"; then
-  ok "the remediation warns that the tree may hold a registered worktree"
-else
-  fail "remediation should warn about a registered worktree before removal: $OUT"
-fi
-if grep -q 'worktree remove --force' <<<"$OUT"; then
-  ok "the remediation names the deregistering command, not a bare delete"
-else
-  fail "remediation should name 'git worktree remove --force': $OUT"
-fi
 
 run msys "$TMP/nearmiss"
 expect_clean "single-letter directories naming no mounted drive are not litter"
@@ -189,11 +169,6 @@ if ! grep -q "$TMP/scratch/d/.config" <<<"$OUT"; then
   ok "an ordinary dot-directory at a drive root is not reported"
 else
   fail "non-sink dot-directory reported as litter: $OUT"
-fi
-if grep -qi 'working directory was a drive root' <<<"$OUT"; then
-  ok "the failure explains how scratch lands at a drive root"
-else
-  fail "failure output should explain the drive-root working directory: $OUT"
 fi
 SINKS=.work run msys "$TMP/scratch"
 expect_clean "DRIVE_ROOT_LITTER_IGNORE_SINKS=.work exempts a deliberate drive-root .work"

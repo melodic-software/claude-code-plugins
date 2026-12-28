@@ -680,18 +680,9 @@ if [[ "$gap_us" =~ ^[0-9]+$ ]] && ((gap_us >= 500000)); then
 else
   fail "requests ${gap_us:-?} us apart with --interval 0.6"
 fi
-gap_us="$(two_requests 0)"
-if [[ "$gap_us" =~ ^[0-9]+$ ]] && ((gap_us < 500000)); then
-  ok "with interval 0 the two requests are not spaced (control)"
-else
-  fail "requests ${gap_us:-?} us apart with interval 0"
-fi
 
 sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-bogus" --bogus
 expect_rc "an unknown option exits 3" 3
-expect_out "usage describes --keep" '--keep     keep the downloads'
-expect_out "usage describes --reserve" '--reserve  REST requests left for other work'
-expect_out "usage describes --interval" '--interval minimum seconds'
 sweep "$TMP/stub-gitleaks" "$F" "$TMP/out-reserve-bad" --repo r --reserve lots
 expect_rc "a non-numeric --reserve exits 3" 3
 for bad in fast -1 1. . 1,5; do

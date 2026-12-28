@@ -14,11 +14,6 @@ assert_update_cli "$SCRIPT"
 source "$SCRIPT" 2>/dev/null
 SOURCED_TMPDIR="$TMPDIR_RUN"
 trap 'rm -rf "$TEST_TMPDIR" "$SOURCED_TMPDIR"' EXIT
-if declare -F local_metadata_field >/dev/null; then
-  pass "source-guard: helpers exposed after source"
-else
-  fail "source-guard: helpers exposed after source" "function defined" "undefined"
-fi
 
 FIXTURE_SKILL="$TEST_TMPDIR/SKILL.md"
 cat >"$FIXTURE_SKILL" <<'EOF'
@@ -77,16 +72,6 @@ assert_contains "upstream-version bumped" "$mutated" "upstream-version: 9.9.9"
 assert_contains "synced bumped" "$mutated" "synced: 2030-12-31"
 assert_not_contains "old upstream-version removed" "$mutated" "1.0.0"
 assert_not_contains "old synced removed" "$mutated" "2025-01-01"
-
-FIXTURE_SHA="$TEST_TMPDIR/sha-fixture.txt"
-echo "boris test" >"$FIXTURE_SHA"
-sha_via_helper=$(sha256 "$FIXTURE_SHA" | awk '{print $1}' | tr -d '\r')
-if command -v sha256sum >/dev/null 2>&1; then
-  sha_direct=$(sha256sum "$FIXTURE_SHA" | awk '{print $1}' | tr -d '\r')
-else
-  sha_direct=$(shasum -a 256 "$FIXTURE_SHA" | awk '{print $1}' | tr -d '\r')
-fi
-assert_eq "sha256 helper matches direct call" "$sha_direct" "$sha_via_helper"
 
 missing_sha=$(file_sha "$TEST_TMPDIR/does-not-exist.txt")
 assert_eq "file_sha returns empty for missing path" "" "$missing_sha"

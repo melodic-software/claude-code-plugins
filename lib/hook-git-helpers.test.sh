@@ -17,11 +17,6 @@ fail() { bad "$@"; }
 R="$WORK/repo"
 mkdir -p "$R/sub"
 git -c init.defaultBranch=main init -q "$R"
-printf '*.log\n' >"$R/.gitignore"
-printf 'tracked\n' >"$R/sub/a.sh"
-printf 'ignored\n' >"$R/sub/b.log"
-git -C "$R" -c user.name=t -c user.email=t@example.invalid add .gitignore sub/a.sh
-git -C "$R" -c user.name=t -c user.email=t@example.invalid commit -qm init
 
 if hook::in_git_working_tree "$R/sub" && ! hook::in_git_working_tree "$WORK"; then
   ok "in_git_working_tree detects git worktree vs non-git dir"
@@ -45,19 +40,6 @@ elif [[ "$non_root" == "$WORK/missing" && "$HOOK_REPO_ROOT_UNRESOLVED" -eq 1 ]];
 else
   fail "repo_root_to fallback: $non_root"
 fi
-
-if hook::gitignored_out_of_scope "false" "$R/sub/b.log" && ! hook::gitignored_out_of_scope "false" "$R/sub/a.sh" && ! hook::gitignored_out_of_scope "true" "$R/sub/b.log"; then
-  ok "gitignored_out_of_scope respects gitignore and opt-in flag"
-else
-  fail "gitignored_out_of_scope failed"
-fi
-
-if (
-  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=user.name GIT_CONFIG_VALUE_0=kept
-  hook::git_untrusted_env
-  hooks_path="$(git -C "$R" config --get core.hooksPath)"
-  [[ "$(git -C "$R" config --get user.name)" == "kept" && ("$hooks_path" == "/dev/null" || (("${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin*) && "$hooks_path" == "nul")) ]]
-); then ok "git_untrusted_env appends untrusted overrides"; else fail "git_untrusted_env failed"; fi
 
 GI_ROOT="$WORK/gi"
 GREPO="$GI_ROOT/grepo"

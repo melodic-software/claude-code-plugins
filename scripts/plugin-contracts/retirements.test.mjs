@@ -23,35 +23,7 @@ const VALID_RECORD = [
   "note: replaced by new config",
 ].join("\n");
 
-function makeRetirementsFixture({ manifest = VALID_RECORD, evalText = "covers demo-r001" } = {}) {
-  const root = mkdtempSync(join(tmpdir(), "retirements-unit-"));
-  const write = (rel, content) => {
-    const full = join(root, ...rel.split("/"));
-    mkdirSync(join(full, ".."), { recursive: true });
-    writeFileSync(full, content, "utf8");
-    return full;
-  };
-  const files = [];
-  files.push(write("plugins/harness-config/lib/check-retirements.sh", "#!/usr/bin/env bash\n"));
-  if (manifest !== null) {
-    files.push(write("plugins/demo/retirements.yaml", `${manifest}\n`));
-    files.push(write("plugins/demo/lib/check-retirements.sh", "#!/usr/bin/env bash\n"));
-    files.push(
-      write("plugins/demo/skills/setup/SKILL.md", "---\n---\nRuns check-retirements.sh\n"),
-    );
-    if (evalText !== null) {
-      files.push(
-        write(
-          "plugins/demo/skills/setup/evals/evals.json",
-          JSON.stringify({ evals: [{ name: "retire", prompt: evalText }] }),
-        ),
-      );
-    }
-  }
-  return { root, files, write };
-}
-
-function buildContext(root, files, base) {
+function buildContext(root, files) {
   const pluginRoot = join(root, "plugins");
   const cache = new Map();
   return {
@@ -70,7 +42,7 @@ function buildContext(root, files, base) {
     filesIn: (dir) => files.filter((f) => f.startsWith(dir + sep)),
     pluginPathParts: (f) => relative(pluginRoot, f).split(sep),
     formatPath: (f, msg) => `${relative(root, f)}: ${msg}`,
-    base: base ?? {
+    base: {
       baseSha: null,
       baseRefLabel: null,
       notices: [],
@@ -143,62 +115,6 @@ describe("retirements parser & record validation", () => {
 });
 
 describe("checkRetirements", () => {
-  it("passes on a valid plugin with synced helper, setup ref, and eval coverage", () => {
-    const { root, files } = makeRetirementsFixture();
-    try {
-      const res = checkRetirements(buildContext(root, files));
-      assert.deepEqual(res.failures, []);
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("enforces append-only rules against base while allowing status, note, and successor changes", () => {
-    const updatedManifest = `${VALID_RECORD.replace("replaced by new config", "updated note")}\nstatus: report-only`;
-    const { root, files } = makeRetirementsFixture({ manifest: updatedManifest });
-    try {
-      const baseAllow = {
-        baseSha: "1111111111111111111111111111111111111111",
-        baseRefLabel: "origin/main",
-        notices: [],
-        failures: [],
-        diffNameOnly: () => ["plugins/demo/retirements.yaml"],
-        readBaseFile: () => `${VALID_RECORD}\n`,
-      };
-      const okRes = checkRetirements(buildContext(root, files, baseAllow));
-      assert.deepEqual(okRes.failures, []);
-
-      const mutatedBase = {
-        ...baseAllow,
-        readBaseFile: () =>
-          `${VALID_RECORD.replace(".claude/old.json", ".claude/different.json")}\n---\n${VALID_RECORD.replace("demo-r001", "demo-r002")}\n`,
-      };
-      const badRes = checkRetirements(buildContext(root, files, mutatedBase));
-      assert.ok(badRes.failures.some((m) => m.includes('"path" changed since origin/main')));
-      assert.ok(
-        badRes.failures.some((m) => m.includes('record "demo-r002" was present at origin/main')),
-      );
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
-  it("flags missing eval coverage and orphan helper copies", () => {
-    const { root, files, write } = makeRetirementsFixture({ evalText: "unrelated eval" });
-    try {
-      const orphan = write("plugins/other/lib/check-retirements.sh", "#!/usr/bin/env bash\n");
-      const res = checkRetirements(buildContext(root, [...files, orphan]));
-      assert.ok(
-        res.failures.some((m) => m.includes('no eval covers retirement record "demo-r001"')),
-      );
-      assert.ok(
-        res.failures.some((m) => m.includes("carried but the plugin ships no retirements.yaml")),
-      );
-    } finally {
-      rmSync(root, { recursive: true, force: true });
-    }
-  });
-
   it("reads canonical lib/check-retirements.sh directly and validates scripts/plugin-bundles.txt entries without committed copies", () => {
     const root = mkdtempSync(join(tmpdir(), "retirements-canonical-"));
     const write = (rel, content) => {

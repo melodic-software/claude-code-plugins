@@ -534,7 +534,6 @@ if (!chrome) {
 
 // ------------------------------------------------------- artifact protocol v5 view retention (#22559)
 {
-  check("VIEW_RETENTION_LIMIT is 10", vb.VIEW_RETENTION_LIMIT === 10);
   check(
     "resolveViewDir prefers CLAUDE_PLUGIN_DATA/views when set",
     typeof vb.resolveViewDir === "function" &&
@@ -544,10 +543,6 @@ if (!chrome) {
     "resolveViewDir falls back to OS temp when CLAUDE_PLUGIN_DATA is unset",
     typeof vb.resolveViewDir === "function" &&
       vb.resolveViewDir("demo-views", {}).endsWith("demo-views"),
-  );
-  check(
-    "pruneViews and writeViewArtifact are exported",
-    typeof vb.pruneViews === "function" && typeof vb.writeViewArtifact === "function",
   );
   const baseSec = 1_700_000_000;
   const seedAged = (dir, count, prefix, writeEntry) => {

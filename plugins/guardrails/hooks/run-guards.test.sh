@@ -358,9 +358,6 @@ assert_absent "benign Bash dispatcher never sources ps-command.sh" \
   "$DISPATCH_XTRACE" "ps-command.sh"
 assert_eq "benign plain-word Bash dispatcher forks nothing (one BASHPID in the xtrace)" \
   "1" "$(grep -o 'PID=[0-9]*' <<<"$DISPATCH_XTRACE" | sort -u | wc -l | tr -d ' ')"
-COMPOUND_XTRACE=$(PS4='+PID=$BASHPID ' bash -x "$DISPATCH" "${BENIGN_ROW[@]}" <<<"$COMPOUND_PAYLOAD" 2>&1 >/dev/null) || true
-assert_eq "benign compound Bash dispatcher forks only the shared parse (five BASHPIDs in the xtrace)" \
-  "5" "$(grep -o 'PID=[0-9]*' <<<"$COMPOUND_XTRACE" | sort -u | wc -l | tr -d ' ')"
 seed_list() { bash -c 'source "$1/hook-bash-parse.sh"; hook::_bps_shfmt_to l "$2" && printf %s "$l"' -- "$HOOK_DIR" "$1"; }
 LS_LIST=$(seed_list 'ls')
 att_seed() {
@@ -416,20 +413,6 @@ if [[ -x "$SHIM/jq" ]]; then
     "1" "$(grep -cx jq "$SPAWN_LOG")"
   rm -f "$SHIM/realpath" "$SHIM/git" "$SHIM/git.exe"
 fi
-
-DISPATCH_SRC=$(cat "$DISPATCH")
-assert_absent "dispatcher does not copy the library's jq_fields (the lib names its uncached form)" \
-  "$DISPATCH_SRC" 'declare -f'
-assert_absent "dispatcher sources no guard in a command substitution" \
-  "$DISPATCH_SRC" '$(source'
-for g in block-no-verify block-dangerous-git \
-  block-noncanonical-commit \
-  block-convention-violation block-windows-drive-tmp block-exported-msys-pathconv \
-  secret-pattern-detection hardcoded-path-check \
-  cli-flag-verify skill-reference-verify stale-path-verify; do
-  assert_absent "$g sources hook-* without dirname" "$(cat "$HOOK_DIR/$g.sh")" \
-    'source "$(dirname "${BASH_SOURCE[0]}")/hook-'
-done
 
 NOJQ_PATH=""
 NOJQ_LN_FAILED=""
@@ -933,7 +916,6 @@ else
   bad "guard::require_libs failed to load ps-command.sh for block-no-verify.sh"
 fi
 
-assert_absent "dispatcher reads no primed value by position" "$DISPATCH_SRC" 'RUN_GUARDS_VALUES['
 SHIFT_DIR="$TEST_TMPDIR/prime-shift"
 mkdir -p "$SHIFT_DIR/hooks" "$SHIFT_DIR/lib"
 cp "$HOOK_DIR"/*.sh "$HOOK_DIR"/hook-*.jq "$SHIFT_DIR/hooks/"

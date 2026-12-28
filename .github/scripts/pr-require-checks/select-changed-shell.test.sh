@@ -119,6 +119,11 @@ cp "$ROOT/scripts/lib/shell-portability-scope.sh" "$TMP/sharded/scripts/lib/"
 for n in 1 2 3 4 5 6; do
   printf '#!/usr/bin/env bash\necho %s\n' "$n" >"$TMP/sharded/scripts/s${n}.sh"
 done
+heavy=scripts/heavy.sh
+{
+  printf '#!/usr/bin/env bash\n'
+  yes 'echo heavy' | head -n 50
+} >"$TMP/sharded/$heavy"
 cat >"$TMP/sharded/scripts/select-shell-lint-files.sh" <<'EOF'
 #!/usr/bin/env bash
 exit 0
@@ -134,6 +139,7 @@ chmod +x "$TMP/sharded/scripts/select-shell-lint-files.sh"
 
 : >"$TMP/union.txt"
 shard_counts_ok=1
+heavy_shard=""
 for idx in 1 2 3 4; do
   mkdir -p "$TMP/shard-run-$idx"
   : >"$TMP/shard-out-$idx"
@@ -147,6 +153,7 @@ for idx in 1 2 3 4; do
     shard_counts_ok=0
   else
     cat "$slist" >>"$TMP/union.txt"
+    grep -qxF "$heavy" "$slist" && heavy_shard="$(cat "$slist")"
   fi
 done
 expected_total=$(git -C "$TMP/sharded" ls-files -- '*.sh' | wc -l)
@@ -156,6 +163,12 @@ if [[ "$shard_counts_ok" -eq 1 && "$union_total" -eq "$expected_total" && "$unio
   ok "SHELL_SHARD partitions whole-tree shell corpus disjointly across 4 shards"
 else
   bad "SHELL_SHARD 4-way partition" "ok=$shard_counts_ok expected=$expected_total total=$union_total unique=$union_unique"
+fi
+
+if [[ "$heavy_shard" == "$heavy" ]]; then
+  ok "a script with more lines than the rest together gets a shard of its own"
+else
+  bad "a script with more lines than the rest together gets a shard of its own" "shard=$heavy_shard"
 fi
 
 : >"$TMP/bad-shard-out"

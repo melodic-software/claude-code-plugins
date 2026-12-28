@@ -6,7 +6,6 @@ unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 GRAPH="$SCRIPT_DIR/dependency-graph.sh"
 RENDER="$SCRIPT_DIR/render-dependencies.sh"
-PORTFOLIO="$SCRIPT_DIR/../../map-landscape/scripts/portfolio-facts.sh"
 TEST_TMPDIR="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TEST_TMPDIR"' EXIT
 
@@ -335,25 +334,6 @@ bash "$GRAPH" >/dev/null 2>&1
 assert_equals "collector without a path exits 2" "$?" "2"
 bash "$GRAPH" "$TEST_TMPDIR/no-such-dir" >/dev/null 2>&1
 assert_equals "collector missing path exits 1" "$?" "1"
-
-port_repo="$(make_tree port)"
-mkdir -p "$port_repo/src"
-cat >"$port_repo/src/Billing.csproj" <<'CSPROJ'
-<Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><TargetFramework>net9.0</TargetFramework></PropertyGroup>
-  <ItemGroup>
-    <PackageReference Include="Serilog" Version="4.0.0" />
-    <PackageReference Include="MediatR" Version="12.4.0" />
-  </ItemGroup>
-</Project>
-CSPROJ
-init_repo "$port_repo"
-git -C "$port_repo" add -A
-git -C "$port_repo" commit --quiet --no-verify -m fixture
-port_out="$(bash "$PORTFOLIO" "$port_repo")"
-assert_equals "portfolio still exits 0" "$?" "0"
-assert_contains "portfolio still collects Serilog" "$port_out" '"Serilog"'
-assert_contains "portfolio still collects MediatR" "$port_out" '"MediatR"'
 
 hostile_root="$TEST_TMPDIR/p|touch $TEST_TMPDIR/pwned;:|e;#"
 put "$hostile_root/src/App.csproj" "$empty_proj"

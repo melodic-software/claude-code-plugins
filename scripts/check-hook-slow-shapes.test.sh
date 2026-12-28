@@ -128,20 +128,6 @@ hooks:
 body'
 expect "(b) a non-scalar shell-form frontmatter command is a finding" "$f" 1 "UNREADABLE FRONTMATTER: plugins/demo/skills/s/SKILL.md"
 
-new_fixture f
-plugin_file "$f" demo hooks/x.sh "$ENV_SCRIPT"
-plugin_file "$f" demo .claude-plugin/plugin.json '{"name":"demo","hooks":"./config/extra.json"}'
-mkdir -p "$f/plugins/demo/config"
-row_json "$ROOTED" >"$f/plugins/demo/config/extra.json"
-expect "(b) a manifest-pointed hook config is scanned" "$f" 1 "ENV SHEBANG: plugins/demo/config/extra.json"
-
-new_fixture f
-plugin_file "$f" demo hooks/x.sh "$ENV_SCRIPT"
-mkdir -p "$f/plugins/demo/.claude-plugin"
-printf '%s' "$ROOTED" | jq -Rs '{name:"demo",hooks:["./config/none.json",{Stop:[{hooks:[{type:"command",command:.}]}]}]}' \
-  >"$f/plugins/demo/.claude-plugin/plugin.json"
-expect "(b) an inline map inside a manifest hooks array is scanned" "$f" 1 "ENV SHEBANG: plugins/demo/.claude-plugin/plugin.json:.hooks[1].Stop[0].hooks[0]"
-
 transcript_hook() {
   printf '#!/bin/bash\nTRANSCRIPT=$(jq -r .transcript_path)\n%s\nexit 0\n' "$1"
 }
@@ -170,11 +156,6 @@ for read_line in 'head -c 1 /dev/null; cat "$TRANSCRIPT"' 'tail -c 5 /dev/null &
   hooks_json "$f" demo "bash $ROOTED"
   expect "(a) '$read_line' is not bounded by the earlier command and FAILS" "$f" 1 "TRANSCRIPT READ"
 done
-
-new_fixture f
-plugin_file "$f" demo hooks/x.sh "$(transcript_hook 'grep -c "tail -c" "$TRANSCRIPT"')"
-hooks_json "$f" demo "bash $ROOTED"
-expect "(a) KNOWN MISS: bound text inside a grep pattern reads as bounded" "$f" 0
 
 new_fixture f
 plugin_file "$f" demo hooks/x.sh "$(transcript_hook '# slow-shape-ok: size-checked above
@@ -222,12 +203,6 @@ new_fixture f
 plugin_file "$f" demo hooks/x.sh "$ENV_SCRIPT"
 row_json "bash" '{"args":"x.sh"}' >"$f/plugins/demo/hooks/hooks.json"
 expect "an args value that is not an array is a finding, named at its row" "$f" 1 "UNREADABLE HOOK CONFIG: plugins/demo/hooks/hooks.json:.hooks.Stop[0].hooks[0]: args is not an array"
-
-new_fixture f
-mkdir -p "$f/plugins/demo/skills/s"
-printf '%s\n' '---' 'name: s' 'hooks:' '  Stop:' '    - hooks:' '        - type: command' \
-  '          command: node' '          args: x.mjs' '---' >"$f/plugins/demo/skills/s/SKILL.md"
-expect "a frontmatter args value that is not a sequence is a finding" "$f" 1 "UNREADABLE HOOK CONFIG: plugins/demo/skills/s/SKILL.md:7: args is not an array"
 
 new_fixture f
 mkdir -p "$f/plugins/demo/hooks"

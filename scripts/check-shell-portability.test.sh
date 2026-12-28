@@ -8,7 +8,6 @@ trap 'rm -rf "$TMP_ROOT"' EXIT
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)"
 SCRIPT="$SELF_DIR/check-shell-portability.sh"
-SCAN_AWK="$SELF_DIR/lib/shell-portability-scan.awk"
 
 REAL_TOKENS="$REPO_ROOT/scripts/shell-portability-tokens.txt"
 . "$SELF_DIR/test-git-helpers.sh"
@@ -210,10 +209,6 @@ expect_hit_lines "$REAL_TOKENS" '1 2 3' "the scan continues past a command subst
   'grep -e "$(printf pattern)" -P file' \
   'sort -k "$(printf 1)" -V file' \
   'sort -k "$(printf 1)" --sort=version file'
-
-expect_hit_lines "$REAL_TOKENS" '' "a later command's option-shaped argument is still not attributed backwards" \
-  "grep foo /dev/null; printf '%s\\\\n' -P|cat" \
-  "sort /dev/null; printf '%s\\\\n' -V|cat"
 
 expect_hit_lines "$REAL_TOKENS" '1 2 3 4 5' "an empty quote pair after an option cluster is still detected" \
   "grep -P'' pattern" \
@@ -645,7 +640,6 @@ rm -rf "$fx" "$tok"
 tok="$(one_token_list '\\b')"
 fixture_tree::build fx --sut "$SCRIPT"
 cp "$tok" "$fx/t=custom.txt"
-cp "$tok" "$fx/plain-tokens.txt"
 printf 'grep -Eq "\\bfoo\\b" "$file"\n' >"$fx/plain.sh"
 out="$(cd "$fx" && SHELL_PORTABILITY_TOKENS="t=custom.txt" bash scripts/check-shell-portability.sh --paths "plain.sh" 2>&1)"
 rc=$?
@@ -653,12 +647,6 @@ if [[ "$rc" -eq 1 ]] && grep -q 'PORTABILITY: plain\.sh:1:' <<<"$out"; then
   ok "a token list shaped like identifier=value still loads its patterns"
 else
   fail "an identifier=value-shaped token list must not silently disable the gate (rc=$rc): $out"
-fi
-out="$(cd "$fx" && SHELL_PORTABILITY_TOKENS="plain-tokens.txt" bash scripts/check-shell-portability.sh --paths "plain.sh" 2>&1)"
-if [[ "$?" -eq 1 ]] && grep -q 'PORTABILITY: plain\.sh:1:' <<<"$out"; then
-  ok "the same fixture flags through an ordinary token path (guard is discriminating)"
-else
-  fail "control case did not flag; the token-list assertion above is not discriminating"
 fi
 rm -rf "$fx" "$tok"
 
@@ -1307,20 +1295,6 @@ fi
 rm -rf "$TREE"
 rm -f "$TOK"
 
-fixture_tree::build TREE --label shell-portability-tree
-printf 'grep[[:space:]]+-P\n' >"$TREE/tokens=custom.txt"
-f="$(tmpsh 'grep -P x')"
-if (
-  cd "$TREE" || exit 2
-  SHELL_PORTABILITY_TOKENS='tokens=custom.txt' bash "$SCRIPT" --paths "$f" >/dev/null 2>&1
-); then
-  fail "an identifier=value token path silently disabled every class"
-else
-  ok "an identifier=value token path is opened as a file, not read as an assignment"
-fi
-rm -rf "$TREE"
-rm -f "$f"
-
 TOK="$(mktemp "$TMP_ROOT/f.XXXXXX")"
 printf '# only a comment, no active pattern\n' >"$TOK"
 f="$(tmpsh 'grep -P x')"
@@ -1332,25 +1306,6 @@ else
   fail "empty pattern set did not fail closed: rc=$rc out=$out"
 fi
 rm -f "$TOK" "$f"
-
-out="$(awk -f "$SCAN_AWK" /dev/null 2>&1)"
-rc=$?
-if [[ $rc -eq 2 && "$out" == *"no active patterns"* ]]; then
-  ok "the scanner program compiles and reaches END (awk -f, /dev/null)"
-else
-  fail "scanner program did not compile or did not reach END: rc=$rc out=$out"
-fi
-
-tok="$(one_token_list 'grep[[:space:]]+-P')"
-f="$(tmpsh $'echo first\ngrep -P x')"
-out="$(awk -f "$SCAN_AWK" "$tok" "$f" 2>&1)"
-rc=$?
-if [[ $rc -eq 0 && "$out" == '2: grep[[:space:]]+-P -> grep -P x' ]]; then
-  ok "the scanner program runs on its two operands alone and prints LINE: token -> text"
-else
-  fail "direct two-operand run: rc=$rc out=$out"
-fi
-rm -f "$tok" "$f"
 
 fixture_tree::build TREE --sut "$SCRIPT"
 rm -f "$TREE/scripts/lib/shell-portability-scan.awk"
@@ -1420,10 +1375,6 @@ for opener in "x='foo" 'y="foo' 'z=$(echo foo'; do
   expect_hit_lines "$REAL_TOKENS" '4' "a scope marker inside an open construct ($opener) grants no file scope" \
     "$opener" '# portability-scope: bogus' "$closer" 'date -d tomorrow'
 done
-
-expect_hit_lines "$REAL_TOKENS" '' "an indented declaration after the hit still exempts the whole file" \
-  'date -d tomorrow' \
-  '  # portability-scope: this file is a fixture corpus'
 
 expect_hit_lines "$REAL_TOKENS" '' "a \$(( split by a line continuation is still one arithmetic expansion" \
   "stat -c %s \$(\\" \

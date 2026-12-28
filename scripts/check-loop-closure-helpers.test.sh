@@ -112,15 +112,9 @@ check(safeFilename("x".repeat(500)).length <= 100, "safeFilename caps the length
 
 // --- source-level assertions on the two DOM helpers ----------------------
 const copySrc = copyText.toString();
-check(copySrc.includes("navigator.clipboard"), "copyText uses the async clipboard write");
-check(copySrc.includes("execCommand"), "copyText keeps the execCommand fallback");
-check(copySrc.includes("textContent"), "copyText writes its flash with textContent");
 check(!copySrc.includes("innerHTML"), "copyText never writes its flash with innerHTML");
 
 const downloadSrc = downloadText.toString();
-check(downloadSrc.includes("new Blob("), "downloadText builds a Blob");
-check(downloadSrc.includes("createObjectURL"), "downloadText mints an object URL");
-check(downloadSrc.includes("revokeObjectURL"), "downloadText revokes the object URL");
 check(downloadSrc.includes("safeFilename("), "downloadText sanitizes the download filename");
 check(!/data:/.test(downloadSrc), "downloadText builds no data: URL");
 

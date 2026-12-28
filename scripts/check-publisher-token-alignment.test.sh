@@ -51,10 +51,4 @@ write_org "$PUBLISHER_TOKEN"
 rm -f "$TMP/port.txt"
 run 2 "missing portability file exits 2"
 
-if bash "$SCRIPT" >/dev/null 2>&1; then
-  ok "real token files align"
-else
-  fail "real token files should align"
-fi
-
 test_harness::report

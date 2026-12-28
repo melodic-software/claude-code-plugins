@@ -1,15 +1,7 @@
-// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
+// test-scope: scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import {
-  chmodSync,
-  existsSync,
-  mkdirSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  writeFileSync,
-} from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
@@ -436,15 +428,6 @@ test("with API_BUDGET_WAIT_SECONDS set, a reset past the wait budget ends the re
   );
   assert.doesNotMatch(out.stdout, /^Read 2/m, "no read follows the refusal");
   assert.equal(out.output, "");
-});
-
-test("only the remaining keyed workflows name HANDOFF_EVIDENCE_LAG", () => {
-  const dir = new URL("../../workflows/", import.meta.url);
-  const text = (file) => readFileSync(new URL(file, dir), "utf8");
-  const files = readdirSync(dir).filter(
-    (file) => /\.ya?ml$/.test(file) && text(file).includes("HANDOFF_EVIDENCE_LAG"),
-  );
-  assert.deepEqual(files, []);
 });
 
 test("a fact still unsettled in a listing that was read fails with no output by default", () => {

@@ -512,7 +512,8 @@ async function main() {
     for (let i = 0; i < 6; i++) await po.keyboard.press("Tab");
     ok(
       "  Open from it gives the Inbox page the screen: chat closed, the top bar live, Tab inside the page",
-      await po.evaluate(
+      await until(
+        po,
         () =>
           document.querySelector(".vf-chat").hidden &&
           !document.querySelector(".vf-top").inert &&

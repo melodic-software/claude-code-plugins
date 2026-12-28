@@ -132,6 +132,15 @@ plan -- plugins/a/a.sh plugins/d/d.sh plugins/f/f.sh plugins/g/g.sh plugins/h/h.
 is "$(key bash_plan)" '{"a":["plugins/a/a.test.sh","plugins/d/d.test.sh","plugins/f/f.test.sh","plugins/g/g.test.sh","plugins/h/h.test.sh"]}'
 check "a short suite rides on the longest suite's partition when that partition still ends with it" $?
 
+printf '%s\n' "plugins/a/a.test.sh 5" "plugins/b/b.test.sh 40" "plugins/c/c.test.sh 10" "plugins/d/d.test.sh 10" \
+  "plugins/e/e.test.sh 20" "plugins/f/f.test.sh 10" "plugins/g/g.test.sh 180" "plugins/h/h.test.sh 30" \
+  "plugins/animation/anim.test.sh 90" "plugins/speech/sp.test.sh 30" \
+  "plugins/harness-ops/skills/inventory/inv.test.sh 10" >"$repo/scripts/suite-seconds.txt"
+plan -- plugins/{a/a,b/b,c/c,d/d,e/e,f/f,g/g,h/h,animation/anim,speech/sp,harness-ops/skills/inventory/inv}.test.sh
+restore_seconds
+is "$(key bash_partitions | jq 'length')" 2 && is "$(suites bash | wc -l | tr -d ' ')" 11
+check "the plan takes the shortest critical path of any partition count, though the budget's count ends later" $?
+
 many=()
 for i in $(seq -w 1 79); do
   mk "plugins/n/n$i.test.sh" "true"

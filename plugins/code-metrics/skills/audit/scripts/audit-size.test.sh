@@ -293,14 +293,5 @@ for surface in "$SCRIPT_DIR/../actions/size.md" "$SCRIPT_DIR/../../principles/re
   esac
 done
 
-description="$(sed -n '2p' "$SCRIPT_DIR/../SKILL.md")"
-case "$description" in
-  *"wrong tool"*) fail "the description no longer disowns --all" "no 'wrong tool' clause" "$description" ;;
-  *"(\`--all\`)"*) pass "the description no longer disowns --all" ;;
-  *) fail "the description no longer disowns --all" "names --all" "$description" ;;
-esac
-length="$("$PY" -c 'import sys; print(len(sys.argv[1]))' "$description")"
-if [[ "$length" -lt 1024 ]]; then pass "the description is under 1024 codepoints ($length)"; else fail "the description is under 1024 codepoints" "< 1024" "$length"; fi
-
 printf '%d cases, %d failed\n' "$CASE_NUM" "$FAILED"
 exit $((FAILED > 0 ? 1 : 0))

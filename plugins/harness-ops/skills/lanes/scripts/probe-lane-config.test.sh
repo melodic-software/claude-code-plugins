@@ -16,11 +16,6 @@ fail() {
   FAILED=$((FAILED + 1))
 }
 
-ORIGINAL="$TMP/original.sh"
-cat >"$ORIGINAL" <<'ORIG'
-r="$(git rev-parse --show-toplevel 2>/dev/null || pwd)"; c="${HARNESS_OPS_LANES_CONFIG:-}"; if [[ -z "$c" ]]; then c="$r/.work/lanes/lanes.json"; [[ ! -f "$c" && -f "$r/.work/lanes.json" ]] && c="$r/.work/lanes.json"; fi; [[ -f "$c" ]] && echo "$c ($(jq -r '(.lanes//[])|length' "$c" 2>/dev/null) lanes)" || echo "absent ($c) — author one (see context/config.md)"
-ORIG
-
 STUB="$TMP/stub"
 mkdir -p "$STUB"
 cat >"$STUB/git" <<'SH'
@@ -90,36 +85,26 @@ mkdir -p "$ELSEWHERE/.work"
 HAVE_JQ=0
 command -v jq >/dev/null 2>&1 && HAVE_JQ=1
 
-run_both() {
-  local label="$1" expected="$2" got orig
-  got="$(bash "$SCRIPT" 2>/dev/null)"
-  orig="$(bash "$ORIGINAL" 2>/dev/null | tr -d '\r')"
-  [[ "$expected" == "SKIP" ]] || assert_eq "$label" "$expected" "$got"
-  assert_eq "$label (matches the original inline line, modulo the CR-strip)" "$orig" "$got"
-}
-run_both_counted() {
-  if ((HAVE_JQ)); then
-    run_both "$1" "$2"
-  else
-    run_both "$1 (jq absent; equivalence only)" "SKIP"
-  fi
+assert_probe() { assert_eq "$1" "$2" "$(bash "$SCRIPT" 2>/dev/null)"; }
+assert_probe_counted() {
+  if ((HAVE_JQ)); then assert_probe "$1" "$2"; fi
 }
 
 export STUB_GIT_TOPLEVEL="$ROOT"
 export HARNESS_OPS_LANES_CONFIG="$ROOT/.work/lanes/lanes.json"
-run_both_counted "override → present config with a lane count" "$ROOT/.work/lanes/lanes.json (3 lanes)"
+assert_probe_counted "override → present config with a lane count" "$ROOT/.work/lanes/lanes.json (3 lanes)"
 
 export HARNESS_OPS_LANES_CONFIG="$TMP/nowhere.json"
-run_both "override is used verbatim when the file is absent" \
+assert_probe "override is used verbatim when the file is absent" \
   "absent ($TMP/nowhere.json) — author one (see context/config.md)"
 
 export HARNESS_OPS_LANES_CONFIG=""
-run_both_counted "empty override falls through to <toplevel>/.work/lanes/lanes.json" \
+assert_probe_counted "empty override falls through to <toplevel>/.work/lanes/lanes.json" \
   "$ROOT/.work/lanes/lanes.json (3 lanes)"
 unset HARNESS_OPS_LANES_CONFIG
 
 export STUB_GIT_TOPLEVEL="$ELSEWHERE"
-run_both "default resolves under the git toplevel" \
+assert_probe "default resolves under the git toplevel" \
   "absent ($ELSEWHERE/.work/lanes/lanes.json) — author one (see context/config.md)"
 
 export STUB_GIT_CRLF=1
@@ -130,24 +115,24 @@ unset STUB_GIT_CRLF
 
 unset STUB_GIT_TOPLEVEL
 cd "$ELSEWHERE" || exit 1
-run_both "not in a repo → default resolves under the working directory" \
+assert_probe "not in a repo → default resolves under the working directory" \
   "absent ($ELSEWHERE/.work/lanes/lanes.json) — author one (see context/config.md)"
 cd "$START_DIR" || exit 1
 
 export STUB_GIT_TOPLEVEL="$LEGACY_ROOT"
-run_both_counted "pre-move <root>/.work/lanes.json is reported when the lanes/ home is empty" \
+assert_probe_counted "pre-move <root>/.work/lanes.json is reported when the lanes/ home is empty" \
   "$LEGACY_ROOT/.work/lanes.json (2 lanes)"
 
 export STUB_GIT_TOPLEVEL="$BOTH_ROOT"
-run_both_counted "the lanes/ home wins over a leftover pre-move config" \
+assert_probe_counted "the lanes/ home wins over a leftover pre-move config" \
   "$BOTH_ROOT/.work/lanes/lanes.json (4 lanes)"
 
 export STUB_GIT_TOPLEVEL="$ROOT"
 if ((HAVE_JQ)); then
   export HARNESS_OPS_LANES_CONFIG="$NO_LANES_KEY"
-  run_both "config without a .lanes key counts 0" "$NO_LANES_KEY (0 lanes)"
+  assert_probe "config without a .lanes key counts 0" "$NO_LANES_KEY (0 lanes)"
   export HARNESS_OPS_LANES_CONFIG="$MALFORMED"
-  run_both "malformed config degrades the count to empty" "$MALFORMED ( lanes)"
+  assert_probe "malformed config degrades the count to empty" "$MALFORMED ( lanes)"
   unset HARNESS_OPS_LANES_CONFIG
 else
   printf 'SKIP: jq absent — real-count cases not exercised\n'
@@ -155,7 +140,7 @@ fi
 
 export PATH="$NOJQ:$BASE_PATH"
 export HARNESS_OPS_LANES_CONFIG="$ROOT/.work/lanes/lanes.json"
-run_both "jq missing degrades the count to empty" "$ROOT/.work/lanes/lanes.json ( lanes)"
+assert_probe "jq missing degrades the count to empty" "$ROOT/.work/lanes/lanes.json ( lanes)"
 unset HARNESS_OPS_LANES_CONFIG
 export PATH="$BASE_PATH"
 

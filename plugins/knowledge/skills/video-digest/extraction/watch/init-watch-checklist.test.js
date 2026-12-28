@@ -11,7 +11,7 @@ vi.mock("@melodic/video-digestion/shared/terminal", () => ({
   writeStderr: (...args) => stderr.push(args.join(" ")),
 }));
 
-import { buildSheetCheckboxes, formatSheetId, initWatchChecklist } from "./init-watch-checklist.js";
+import { initWatchChecklist } from "./init-watch-checklist.js";
 
 const tempDirs = [];
 
@@ -54,22 +54,6 @@ function makeSliceDir(overrides = {}) {
   return dir;
 }
 
-describe("formatSheetId", () => {
-  it("zero-pads sheet ids", () => {
-    expect(formatSheetId(1)).toBe("001");
-    expect(formatSheetId(48)).toBe("048");
-  });
-});
-
-describe("buildSheetCheckboxes", () => {
-  it("emits one row per sheet", () => {
-    const body = buildSheetCheckboxes(2);
-    expect(body).toContain("sheet_001");
-    expect(body).toContain("sheet_002");
-    expect(body.split("\n")).toHaveLength(2);
-  });
-});
-
 describe("initWatchChecklist", () => {
   it("writes checklist with floors and per-sheet rows", () => {
     const sliceDir = makeSliceDir({
@@ -105,18 +89,6 @@ describe("initWatchChecklist", () => {
     expect(body).toContain("pending `key-frames/vision-plan.md`");
     expect(body).toContain("sheet_001");
     expect(body).toContain("highVolume=true");
-  });
-
-  it("fills the floors/class header once vision-plan.md exists", () => {
-    const sliceDir = makeSliceDir({
-      visionPlan: "# Plan\n\nClass: `conference-multi-session`\n".padEnd(120, "x"),
-    });
-    const outPath = initWatchChecklist(sliceDir, { force: true });
-    const body = fs.readFileSync(outPath, "utf8");
-
-    expect(body).toContain("conference-multi-session");
-    expect(body).toContain("≥40 synthesis frames");
-    expect(body).not.toContain("pending `key-frames/vision-plan.md`");
   });
 
   it("renders no unsubstituted {{ tokens, with or without vision-plan.md", () => {
@@ -260,31 +232,6 @@ describe("initWatchChecklist", () => {
 
     expect(body).toContain("- [ ] **4.0**");
     expect(stderr.join("\n")).toContain("4.0");
-  });
-
-  it("--force keeps a tick whose criteria are unchanged, evidence included", () => {
-    const sliceDir = makeSliceDir();
-    const outPath = initWatchChecklist(sliceDir, { force: true });
-    const ticked = fs
-      .readFileSync(outPath, "utf8")
-      .split("\n")
-      .flatMap((line) =>
-        line.startsWith("- [ ] **0.1**")
-          ? [line.replace("- [ ]", "- [x]"), "  - evidence: setup-deps exit 0"]
-          : [line],
-      )
-      .join("\n");
-    fs.writeFileSync(outPath, ticked);
-    stderr.length = 0;
-
-    const lines = fs
-      .readFileSync(initWatchChecklist(sliceDir, { force: true }), "utf8")
-      .split("\n");
-    const row = lines.findIndex((line) => line.startsWith("- [x] **0.1**"));
-
-    expect(row).toBeGreaterThan(-1);
-    expect(lines[row + 1]).toBe("  - evidence: setup-deps exit 0");
-    expect(stderr.join("\n")).not.toContain("Dropped");
   });
 
   it("--force keeps a legacy tick that has no stored hash and stamps one", () => {

@@ -108,8 +108,8 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
   pw() { (cd "$tmp" && TMPDIR="$tmp/b" playwright-cli -s="$session" "$@"); } # prereq-ok: test-only, run by the surface-*.test.sh suites
   finish() {
     pw close >/dev/null 2>&1
-    for xd in "$d" "$c" "$e" "$j" "$g" "${pg:-}" "${sd:-}" "$tmp/x9" "$tmp/x10"; do
-      [[ ! -d "$xd" ]] || bash "$here/round.sh" --dir "$xd" stop >/dev/null 2>&1
+    for env_file in "$tmp"/*/.interview-session.env; do
+      [[ ! -f "$env_file" ]] || bash "$here/round.sh" --dir "${env_file%/*}" stop >/dev/null 2>&1
     done
     case "$tmp" in
       */iv-surface.*) rm -rf -- "$tmp" ;;
@@ -117,6 +117,7 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     esac
   }
   trap finish EXIT
+  trap 'exit 1' HUP INT TERM
   script_path() { if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi; }
   py=$(command -v python3 || command -v python)
   unhandled() { "$py" "$here/round.py" --dir "${1:-$c}" status | sed -n 's/^ *#\([0-9][0-9]*\) .*/\1/p' | tr '\n' ' '; }
@@ -157,10 +158,13 @@ if command -v playwright-cli >/dev/null 2>&1; then # prereq-ok: test-only, run b
     run_code "$tmp/$stem.js" "$tmp/$stem.out"
   }
   if [[ "$part" == journey || "$part" == main || "$part" == page ]]; then
-    PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 pw open >/dev/null 2>&1
+    opened=$(PLAYWRIGHT_MCP_TIMEOUT_SETTLE=0 pw open 2>&1)
   else
-    pw open >/dev/null 2>&1
-  fi
+    opened=$(pw open 2>&1)
+  fi || {
+    echo "FAIL: playwright-cli could not open a browser: $opened"
+    exit 1
+  }
 
   group_ab() {
     mkdir -p "$d"

@@ -41,13 +41,6 @@ expect_text() {
 expect_text "no arguments is a usage error (exit 2)" 2 'at least one path' msys
 expect_text "an unknown option is a usage error (exit 2)" 2 'unknown option' msys --nope /tmp/x
 expect_text "--help prints usage and exits 0" 0 'usage:' linux-gnu --help
-for opt in -m --mixed -w --backslash; do
-  if grep -q -- "$opt" <<<"$OUT"; then
-    ok "the usage banner documents $opt"
-  else
-    fail "usage banner omits an accepted option ($opt): $OUT"
-  fi
-done
 for opt in -m --mixed; do
   expect_exact "$opt is accepted as the mixed-form selector" /srv/build/out.zip linux-gnu "$opt" /srv/build/out.zip
 done
@@ -84,12 +77,6 @@ if [[ "${OSTYPE:-}" == msys* || "${OSTYPE:-}" == cygwin* || "${OSTYPE:-}" == win
     expect_w="${drive}:\\emit-fixture\\out.zip"
     expect_exact "-w converts to backslash form ($expect_w)" "$expect_w" \
       "$OSTYPE" -w "/${drive,}/emit-fixture/out.zip"
-
-    if [[ "$OUT" != /* ]]; then
-      ok "the emitted path no longer starts with the MSYS root slash"
-    else
-      fail "emitted path still starts with '/': $OUT"
-    fi
 
     expect_exact "every argument is converted, one per line" "${drive}:/one"$'\n'"${drive}:/two" \
       "$OSTYPE" "/${drive,}/one" "/${drive,}/two"

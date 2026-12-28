@@ -46,8 +46,11 @@ command -v node >/dev/null || {
   echo "SKIP: node is not on PATH"
   exit 0
 }
-default_jobs=2
-[[ -n ${CI:-} ]] && default_jobs=6
+default_jobs=2 most_ci_jobs=6
+if [[ -n ${CI:-} ]]; then
+  default_jobs=$(nproc 2>/dev/null || sysctl -n hw.ncpu 2>/dev/null || echo "$default_jobs")
+  ((default_jobs <= most_ci_jobs)) || default_jobs=$most_ci_jobs
+fi
 max=${UI_JOBS:-$default_jobs}
 [[ $max =~ ^[1-9][0-9]*$ ]] || {
   echo "UI_JOBS must be a whole number above 0, not: $max" >&2
@@ -55,12 +58,24 @@ max=${UI_JOBS:-$default_jobs}
 }
 SERIAL=" ui_snappy.js ui_telemetry.js "
 out=$(mktemp -d)
-trap 'rm -rf "${out:?}"' EXIT
+stop_suites() {
+  local -a running=()
+  mapfile -t running < <(jobs -pr)
+  if ((${#running[@]} > 0)); then
+    kill "${running[@]}" 2>/dev/null
+    wait
+  fi
+}
+trap 'stop_suites; rm -rf "${out:?}"' EXIT
+trap 'exit 1' HUP INT TERM
 mkdir "$out/t"
 export TMPDIR="$out/t"
 run() {
-  local t0=$SECONDS
-  node "$here/$1" >"$out/$1.log" 2>&1
+  local t0=$SECONDS suite_pid
+  node "$here/$1" >"$out/$1.log" 2>&1 &
+  suite_pid=$!
+  trap 'kill "$suite_pid" 2>/dev/null; wait "$suite_pid"; exit 1' TERM
+  wait "$suite_pid"
   echo $? >"$out/$1.rc"
   echo $((SECONDS - t0)) >"$out/$1.s"
 }
@@ -75,7 +90,11 @@ for s in "${order[@]}"; do
   run "$s" &
 done
 wait
-for s in "${suites[@]}"; do [[ $SERIAL == *" $s "* ]] && run "$s"; done
+for s in "${suites[@]}"; do
+  [[ $SERIAL == *" $s "* ]] || continue
+  run "$s" &
+  wait $!
+done
 failed=()
 for s in "${suites[@]}"; do
   echo "== $s $(cat "$out/$s.s" 2>/dev/null)s"
@@ -87,6 +106,7 @@ for s in "${suites[@]}"; do
   fi
 done
 echo "slowest: $(for s in "${suites[@]}"; do echo "$(cat "$out/$s.s" 2>/dev/null) $s"; done | sort -k1,1nr | awk 'NR <= 3 { printf "%s%s %ss", (NR > 1 ? ", " : ""), $2, $1 }')"
-((${#failed[@]} == 0)) && exit 0
-echo "FAIL: ${failed[*]}" >&2
-exit 1
+((${#failed[@]} == 0)) || {
+  echo "FAIL: ${failed[*]}" >&2
+  exit 1
+}

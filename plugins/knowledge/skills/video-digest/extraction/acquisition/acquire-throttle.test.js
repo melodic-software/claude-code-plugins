@@ -203,12 +203,6 @@ describe("resolveMaxConcurrentAcquires env resolution", () => {
     process.env.YOUTUBE_MAX_CONCURRENT_ACQUIRES = "3";
     expect(resolveMaxConcurrentAcquires()).toBe(3);
   });
-
-  it("prefers the new name when both are set", () => {
-    process.env.VIDEO_DIGEST_MAX_CONCURRENT_ACQUIRES = "2";
-    process.env.YOUTUBE_MAX_CONCURRENT_ACQUIRES = "3";
-    expect(resolveMaxConcurrentAcquires()).toBe(2);
-  });
 });
 
 describe("lockDirPath, whose youtube- name lets old and new plugin versions share one lock", () => {

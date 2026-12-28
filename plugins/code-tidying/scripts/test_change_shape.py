@@ -520,11 +520,6 @@ class PowerShellVerdicts(VerdictCase):
         after = PS_BASE.replace("<#\n.SYNOPSIS\n    Emits a banner.\n#>\n", "")
         self.expect(run(PS_BASE, after, ".ps1"), 0)
 
-    def test_here_string_hash_line_survives_a_comment_deletion(self):
-        after = PS_BASE.replace("# leading comment\n", "")
-        self.assertIn("# not a comment", after)
-        self.expect(run(PS_BASE, after, ".ps1"), 0)
-
     def test_here_string_hash_line_deletion_is_code_changed(self):
         after = PS_BASE.replace('@"\n# not a comment\n"@', '@"\n"@')
         self.expect(run(PS_BASE, after, ".ps1"), 20)

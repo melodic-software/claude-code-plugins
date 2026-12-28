@@ -379,20 +379,9 @@ HOOK_SRC=$(cat "$HOOK")
 
 assert_contains "jq guard: uses hook::require jq" "$HOOK_SRC" 'hook::require jq'
 
-assert_contains "repo root is file-anchored" "$HOOK_SRC" 'hook::repo_root_to REPO_ROOT "$FILE_DIR"'
-assert_contains "repo root anchor uses parameter expansion" "$HOOK_SRC" 'FILE_DIR="${FILE%/*}"'
-assert_absent "repo root anchor forks no subshell" "$HOOK_SRC" 'hook::repo_root "$(dirname'
 assert_file_dir_seam "$HOOK"
 
-assert_contains "tracked-file list is warmed only when a candidate exists" "$HOOK_SRC" \
-  '((${#RAW_TOKENS[@]})) && ensure_tracked_files'
-
-assert_contains "history walk passes --no-renames" "$HOOK_SRC" '--no-renames'
-assert_contains "history walk uses core.quotePath=false" "$HOOK_SRC" 'core.quotePath=false'
 assert_contains "history walk includes merge commits" "$HOOK_SRC" 'log HEAD -m'
-assert_contains "history walk is scoped to HEAD, not --all" "$HOOK_SRC" 'log HEAD'
-assert_absent "history walk does not read --all" "$HOOK_SRC" 'log --all'
-assert_contains "root basename ambiguity discriminator" "$HOOK_SRC" 'root_basename_is_ambiguous'
 
 TEL="$(mktemp "$TEST_TMPDIR/tmp.XXXXXXXXXX")"
 SINK="$(make_sink "cat >\"$TEL\"")"

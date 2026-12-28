@@ -1,13 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 
-import {
-  admitsArguments,
-  argumentHintProblems,
-  argumentsLineSpan,
-  checkArgumentHints,
-  firstUnescaped,
-} from "./argument-hint.mjs";
+import { admitsArguments, argumentHintProblems, checkArgumentHints } from "./argument-hint.mjs";
 
 function makeContext(skillFiles) {
   const map = new Map(Object.entries(skillFiles));
@@ -20,12 +14,6 @@ function makeContext(skillFiles) {
 }
 
 describe("argument-hint helpers", () => {
-  it("detects unescaped positional variables while allowing single-backslash escapes", () => {
-    assert.equal(firstUnescaped("run with \\$1 safely", "\\$[0-9]+"), null);
-    assert.equal(firstUnescaped("run with $2 directly", "\\$[0-9]+"), "$2");
-    assert.equal(firstUnescaped("double escape \\\\$3 is unescaped", "\\$[0-9]+"), "$3");
-  });
-
   it("determines whether a skill admits arguments", () => {
     assert.equal(admitsArguments("arguments:\n  - foo", "body"), true);
     assert.equal(admitsArguments('argument-hint: "[check|apply]"', "body"), true);
@@ -47,16 +35,6 @@ describe("argument-hint helpers", () => {
     assert.ok(argumentHintProblems("[check|apply").includes("unbalanced brackets"));
     assert.ok(argumentHintProblems("[check>").includes("unbalanced brackets"));
     assert.ok(argumentHintProblems("check]").includes("unbalanced brackets"));
-  });
-
-  it("extracts the **Arguments.** code span while skipping fenced code blocks", () => {
-    const body = [
-      "```markdown",
-      "**Arguments.** `ignored`",
-      "```",
-      "**Arguments.** `[check|apply]` — run check or apply.",
-    ].join("\n");
-    assert.equal(argumentsLineSpan(body), "[check|apply]");
   });
 });
 

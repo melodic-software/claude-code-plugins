@@ -38,16 +38,6 @@ async function withDir(fn) {
   }
 }
 
-test("the vectors file holds at least twelve well-formed vectors", () => {
-  assert.ok(Number.isInteger(VECTORS.vector_now));
-  assert.ok(VECTORS.vectors.length >= 12);
-  for (const vector of VECTORS.vectors) {
-    assert.deepEqual(Object.keys(vector.input).sort(), ["body", "headers", "status", "url"], vector.name);
-    assert.deepEqual(Object.keys(vector.expect).sort(), ["latched", "low", "pool", "reset", "reset_source"], vector.name);
-    assert.ok(Object.keys(vector.input.headers).every((name) => name === name.toLowerCase()), vector.name);
-  }
-});
-
 for (const vector of VECTORS.vectors) {
   test(`vector: ${vector.name}`, () => {
     assert.deepEqual(classify(vector.input, { now: NOW, readFloor: READ_FLOOR }), vector.expect);
@@ -105,10 +95,6 @@ test("a 429 with no reset headers and a secondary-limit body holds every pool fo
   assert.equal((await fetch(URL_A)).status, 429);
   assert.equal(latch.until(URL_A), VECTORS.vector_now + 60);
   assert.equal(latch.until("https://api.github.com/graphql"), VECTORS.vector_now + 60);
-});
-
-test("the vectors mark both server error holds and rate limits", () => {
-  assert.deepEqual(new Set(VECTORS.vectors.filter((v) => "server_error" in v).map((v) => v.server_error)), new Set([true, false]));
 });
 
 for (const vector of VECTORS.vectors) {

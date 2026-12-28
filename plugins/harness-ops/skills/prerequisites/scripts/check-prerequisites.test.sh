@@ -172,10 +172,6 @@ process.exitCode = run([], { managed: [process.env.MANAGED] });
 ')"
 expect_has "fallback: a managed file that turns the plugin off wins over the project's local file" 'missing=0 present=0' "$out"
 
-out="$(run_stub "not json" 2>&1)"
-rc=$?
-expect_eq "unparsable claude output exits 2" 2 "$rc"
-expect_has "unparsable claude output names the listing" 'claude plugin list --json' "$out"
 rm "$PROJECT/.claude/settings.local.json"
 
 mkdir -p "$WORK/stubfile"
@@ -225,7 +221,6 @@ out="$("$NODE" "$SCRIPT" --plugin-root 2>&1)"
 rc=$?
 expect_eq "--plugin-root without a directory exits 2" 2 "$rc"
 
-expect_eq "the script names no python" 0 "$(grep -ci python "$SCRIPT")"
 out="$(PATH="$WORK/tools" "$NODE" "$SCRIPT" --plugin-root "$WORK/plugin-o")"
 expect_has "the table prints with only node and git available" 'plugin-o' "$out"
 

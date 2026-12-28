@@ -1,6 +1,6 @@
 # The part of each ui_*.js beside this file: one "<suite> <part>" per line, and ui-<part>.test.sh runs the
 # part through ui-run.sh, which fails when a ui_*.js is in no part or in two. A part is one letter. The parts
-# are balanced on their estimated wall from ui-timings.txt at 6 jobs: ui_presence leads part a, ui_layout and
+# are balanced on their estimated wall from ui-timings.txt at one job per CPU, 6 at most: ui_presence leads part a, ui_layout and
 # ui_layout_keyboard part b, ui_presence_dots part c, and the SERIAL suites (ui_snappy, ui_telemetry) make
 # part d alone, since a part runs them one after the other once its other suites end, and the suites
 # ui-timings.txt does not list are spread across the three, most in part a, whose ui_presence outlasts the rest

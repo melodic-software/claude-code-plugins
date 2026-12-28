@@ -17,7 +17,7 @@ const spacedLower = (text) =>
     .replace(/[-\s]+/g, " ")
     .trim();
 
-export function optionTitleProblems(plugin, option) {
+function optionTitleProblems(plugin, option) {
   const { title, type } = option;
   const problems = [];
   const words = title
@@ -38,7 +38,7 @@ export function optionTitleProblems(plugin, option) {
   return problems;
 }
 
-export function optionDescriptionProblems(description) {
+function optionDescriptionProblems(description) {
   const problems = [];
   const length = [...description].length;
   if (length > DESCRIPTION_BUDGET) {

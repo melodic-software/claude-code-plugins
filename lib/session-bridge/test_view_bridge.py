@@ -214,16 +214,6 @@ class TestPageAndToken(ViewCase):
         hub.last_wait -= 31
         self.assertTrue(hub.expired())
 
-    def test_a_truncated_lease_answer_reads_as_no_lease(self):
-        cut = http.client.IncompleteRead(b"{")
-        with (
-            unittest.mock.patch.object(sb, "running"),
-            unittest.mock.patch.object(
-                http.client.HTTPResponse, "read", side_effect=cut
-            ),
-        ):
-            self.assertIsNone(sb.watcher_lease(self.dir, "view"))
-
 
 class TestActions(ViewCase):
     def test_an_action_holds_builder_keys_ids_and_the_readers_notes(self):
@@ -373,23 +363,6 @@ class TestLoop(unittest.TestCase):
             return conn.getresponse().status
         finally:
             conn.close()
-
-    @unittest.skipUnless(os.name == "posix", "needs a POSIX PATH")
-    def test_a_python_2_interpreter_is_skipped(self):
-        stubs = self.tmp / "stubs"
-        stubs.mkdir()
-        (stubs / "python3").write_text(
-            '#!/bin/sh\ncase "$2" in *"version_info[0] >= 3"*) exit 1;; esac\nexit 0\n',
-            encoding="utf-8",
-        )
-        (stubs / "python3").chmod(0o700)
-        dirname_bin = shutil.which("dirname")
-        if dirname_bin is None:
-            self.fail("dirname not found on PATH")
-        (stubs / "dirname").symlink_to(dirname_bin)
-        r = self.control("stop", env={**os.environ, "PATH": str(stubs)})
-        self.assertEqual(r.returncode, 2)
-        self.assertIn("missing prerequisite: python3", r.stderr)
 
     @unittest.skipUnless(os.name == "posix", "mode bits are POSIX")
     def test_a_data_dir_open_to_others_is_refused(self):

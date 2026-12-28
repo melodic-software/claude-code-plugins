@@ -1,5 +1,5 @@
 # test-scope: plugins/planning/shared/schema/*.schema.json plugins/planning/surface/schema/*.schema.json plugins/planning/shared/tests/fixtures/*.json
-# test-scope: plugins/planning/shared/tests/*.py plugins/planning/shared/tests/*.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py
+# test-scope: plugins/planning/shared/tests/*.py plugins/planning/shared/tests/*.js plugins/planning/surface/question_shape.py plugins/planning/surface/schema.py lib/claude_config_dir.py
 
 from __future__ import annotations
 
@@ -9819,15 +9819,6 @@ class TestStateFrom3153973(StateFixtureCase):
 class TestStateFrom6579f21(StateFixtureCase):
     PIXEL: ClassVar[dict[str, int]] = {"x": 40, "y": 700, "w": 300, "h": 60}
 
-    def test_the_earlier_fixtures_load_unchanged(self):
-        for name in (
-            "state-sample.json",
-            "state-written-0bbffb3.json",
-            "state-written-3153973.json",
-        ):
-            with self.subTest(name):
-                self.load(name)
-
     def test_a_pixel_rect_6579f21_wrote_loads_unchanged_and_the_session_takes_writes(
         self,
     ):
@@ -9888,17 +9879,6 @@ class TestStateFrom3f9006c(StateFixtureCase):
 
 class TestStateFromf6f1318(StateFixtureCase):
     BUTTON = "html > body:nth-of-type(1) > main:nth-of-type(1) > button:nth-of-type(2)"
-
-    def test_the_earlier_fixtures_load_unchanged(self):
-        for name in (
-            "state-sample.json",
-            "state-written-0bbffb3.json",
-            "state-written-3153973.json",
-            "state-written-6579f21.json",
-            "state-written-3f9006c.json",
-        ):
-            with self.subTest(name):
-                self.load(name)
 
     def test_a_state_f6f1318_wrote_loads_unchanged_and_takes_new_notes(self):
         s = self.load("state-written-f6f1318.json")

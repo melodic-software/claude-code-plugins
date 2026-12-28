@@ -37,6 +37,25 @@ list_whole_tree() {
   LC_ALL=C sort -u "$dest" -o "$dest"
 }
 
+shard_by_lines() {
+  local from="$1" idx="$2" total="$3" lines_list="$1.lines"
+  tr '\n' '\0' <"$from" | xargs -0 grep -cH '' -- >"$lines_list" || :
+  awk '
+    FILENAME == ARGV[1] { at = match($0, /:[0-9]+$/); lines[substr($0, 1, at - 1)] = substr($0, at + 1); next }
+    { print lines[$0] + 1 "\t" $0 }
+  ' "$lines_list" "$from" |
+    LC_ALL=C sort -t $'\t' -k1,1nr -k2,2 |
+    awk -F '\t' -v idx="$idx" -v total="$total" '
+      {
+        lightest = 1
+        for (s = 2; s <= total; s++) if (load[s] + 0 < load[lightest] + 0) lightest = s
+        load[lightest] += $1
+        if (lightest == idx) print $2
+      }
+    '
+  rm -f "$lines_list"
+}
+
 scripts/select-shell-lint-files.sh "${DIFF_BASE:-}" >"$list" || : >"$list"
 
 use_assembled=0
@@ -69,7 +88,7 @@ fi
 
 if ((shard_total > 1)); then
   sharded="${list}.shard-${shard_idx}-of-${shard_total}"
-  awk -v idx="$shard_idx" -v total="$shard_total" '((NR - 1) % total) + 1 == idx' "$list" >"$sharded"
+  shard_by_lines "$list" "$shard_idx" "$shard_total" >"$sharded"
   mv "$sharded" "$list"
 fi
 

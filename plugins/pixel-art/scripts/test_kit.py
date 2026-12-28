@@ -1,3 +1,4 @@
+# test-scope: plugins/pixel-art/examples/*
 import json
 import pathlib
 import sys
