@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json
+# test-scope: scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/* scripts/assemble-plugins.sh package.json
 set -uo pipefail
 
 unset GITHUB_EVENT_NAME MERGE_GROUP_BASE_SHA CHANGELOG_PR_HEAD CHANGELOG_HEAD_REF \
