@@ -18,6 +18,9 @@ external-agents run antigravity --use <task|investigate> --prompt-file <file> [-
   grant for `--unsandboxed`, or a relative or missing directory causes a refusal before launch
   (exit `2`). For a started job, `external-agents status <job>` prints the run's `fence:`
   (`sandbox` or `unsandboxed auto`) and `add_dirs:`.
+- **Uncommitted `.agents/` files stop the run.** A run, resume or review is refused before launch (exit
+  `2`) while `.agents/` in the workspace has untracked, ignored or modified files. Relay the file
+  the refusal names and let the user decide whether to commit, stash or remove it.
 - **Pick the use from the request.** Use `--use task --mode write` for edits and
   `--use investigate --mode read-only` for questions. The configured `antigravity.uses.<use>.mode`
   sets both default and ceiling. Tasks default to write and investigations to read-only.

@@ -136,6 +136,16 @@ path overlaps the operator's Claude Code configuration directory or a managed
 settings directory. This includes parent directories, subdirectories and
 symbolic links to them, even before a grant exists.
 
+Every command that starts a CLI (`run`, `review`, `models`, `update` and `usage`) refuses with
+exit `2` when the executable it found, or a link to it, is inside the workspace, such as
+`node_modules/.bin/codex` on `PATH`. The workspace is the current directory up to the Git root, or
+the current directory alone outside Git. Install the CLI elsewhere, or run from another directory.
+
+`run` and `review` also refuse with exit `2` when the workspace has uncommitted agent configuration:
+untracked, ignored or modified files in `.agents/` (agy) or `.codex/` (Codex), or in the files
+their links lead to. The CLI can load hooks and MCP servers from there. Commit, stash or remove the
+files first. Outside a Git repository, any such directory is refused.
+
 If the runner cannot list `managed-settings.d` or read and parse operator settings, it refuses
 write runs for both CLIs with exit `2` before launch. An invalid mode such as
 `"antigravity_uses_task_mode": "yes"` blocks writes for that use even if repository YAML

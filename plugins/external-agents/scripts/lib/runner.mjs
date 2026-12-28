@@ -15,11 +15,14 @@ import { binaryCandidates, binarySetting, resolveBinary, unavailableMessage } fr
 import { blockedBy, closeBreaker, openBreaker, readBreaker } from "./breaker.mjs";
 import {
   binaryNames,
+  binaryWorkspaceProblem,
   binaryWriteProblem,
   conventionHome,
   loadConfig,
   operatorUserConfig,
   pluginRoot,
+  repoConfigDirs,
+  repoConfigProblem,
   workspaceDirectories,
 } from "./config.mjs";
 import { jobFolder, listJobs, newJobId, pruneJobs, readJob, repoKey, writeJob } from "./jobs.mjs";
@@ -293,7 +296,7 @@ export function guardValues(record, binary, values, promptInArgv) {
   }
 }
 
-export function pickBinary({ ctx, record, binaryPath: chosen }) {
+export function pickBinary({ ctx, record, workspace, binaryPath: chosen }) {
   if (ctx.binary) return { binary: ctx.binary, missing: null };
   const fileName =
     chosen &&
@@ -304,9 +307,10 @@ export function pickBinary({ ctx, record, binaryPath: chosen }) {
     );
   }
   const found = resolveBinary(record, { binaryPath: chosen, env: ctx.env });
-  return found.path
-    ? { binary: { path: found.path, args: [], shell: found.shell }, missing: null }
-    : { binary: null, missing: found };
+  if (!found.path) return { binary: null, missing: found };
+  const problem = binaryWorkspaceProblem(workspace, found.path);
+  if (problem) throw refuse(problem);
+  return { binary: { path: found.path, args: [], shell: found.shell }, missing: null };
 }
 
 function trip(ctx, record, config, { failureClass, reason, resetAt = null }) {
@@ -330,7 +334,7 @@ function checkWritePaths(state, executable, addDirs) {
   const problem = binaryWriteProblem(workspace, addDirs, executable);
   if (problem) throw refuse(problem);
   for (const prefix of record.review?.config_paths ?? []) {
-    if (workspace.some((dir) => existsSync(join(dir, prefix))))
+    if (repoConfigDirs(workspace, prefix).length)
       announce(
         state,
         `the workspace contains ${prefix} for repo-local ${record.product} configuration (hooks and MCP servers)`,
@@ -371,6 +375,8 @@ async function launch(state, plan) {
     promptInArgv && plan.prompt !== null,
   );
 
+  const configProblem = repoConfigProblem(state.workspace, record.review?.config_paths);
+  if (configProblem) throw refuse(configProblem);
   if (plan.mode === "write") checkWritePaths(state, binary.path, plan.addDirs);
   const login =
     record.login_status && query(binary, record.login_status.args, { env: ctx.env, cwd: ctx.cwd });

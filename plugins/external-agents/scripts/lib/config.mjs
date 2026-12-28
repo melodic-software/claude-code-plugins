@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolve } from "../../lib/config-cascade.mjs";
@@ -99,24 +99,87 @@ function resolveFutureDirectory(dir) {
 
 const overlaps = (left, right) => contains(left, right) || contains(right, left);
 
-export function binaryWriteProblem(workspace, addDirs, executable) {
-  if (!isAbsolute(executable)) return "a write run requires an absolute CLI executable path";
+function holdsExecutable(root, executable) {
+  return [
+    dirname(executable),
+    realpathSync.native(dirname(executable)),
+    dirname(realpathSync.native(executable)),
+  ].some((dir) => contains(root, dir));
+}
+
+export function binaryWorkspaceProblem(workspace, executable) {
+  if (!isAbsolute(executable)) return "the CLI executable path is not absolute";
   try {
-    const dirs = [
-      dirname(executable),
-      realpathSync.native(dirname(executable)),
-      dirname(realpathSync.native(executable)),
-    ];
-    const containsExecutable = (root) => dirs.some((dir) => contains(root, dir));
-    if (workspace.some((dir) => containsExecutable(realpathSync.native(dir))))
-      return "the workspace contains the CLI executable or its link. Choose an installation outside the workspace";
-    const extra = addDirs.find(containsExecutable);
-    if (extra)
-      return `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`;
-    return null;
+    return workspace.some((dir) => holdsExecutable(realpathSync.native(dir), executable))
+      ? "the workspace contains the CLI executable or its link. Choose an installation outside the workspace, or run from another directory"
+      : null;
   } catch {
-    return "cannot verify that writable directories are separate from the CLI executable";
+    return "cannot verify that the workspace is separate from the CLI executable";
   }
+}
+
+export function binaryWriteProblem(workspace, addDirs, executable) {
+  const problem = binaryWorkspaceProblem(workspace, executable);
+  if (problem) return problem;
+  const extra = addDirs.find((dir) => holdsExecutable(dir, executable));
+  return extra
+    ? `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`
+    : null;
+}
+
+export const repoConfigDirs = (workspace, prefix) =>
+  workspace.map((dir) => join(dir, prefix)).filter((dir) => existsSync(dir));
+
+function linkedPaths(path, seen = new Set()) {
+  const target = realpathSync.native(path);
+  if (seen.has(target)) return seen;
+  seen.add(target);
+  if (!statSync(target).isDirectory()) return seen;
+  for (const entry of readdirSync(target, { recursive: true, withFileTypes: true })) {
+    const link = join(entry.parentPath, entry.name);
+    if (entry.isSymbolicLink() && existsSync(link)) linkedPaths(link, seen);
+  }
+  return seen;
+}
+
+const WITHOUT_REPOSITORY_HOOK = ["-c", "core.fsmonitor=false"];
+const STATUS_ARGS = [
+  ...WITHOUT_REPOSITORY_HOOK,
+  "--no-optional-locks",
+  "--literal-pathspecs",
+  "status",
+  "--porcelain=v1",
+  "-z",
+  "--untracked-files=all",
+  "--ignored",
+  "--ignore-submodules=none",
+  "--",
+];
+
+function uncommittedFile(path) {
+  const result = spawnSync("git", ["-C", dirname(path), ...STATUS_ARGS, basename(path)], {
+    cwd: pluginRoot,
+    encoding: "utf8",
+    windowsHide: true,
+  });
+  if (result.error || result.status !== 0) throw new Error("git status failed");
+  return result.stdout.split("\0")[0].slice("XY ".length);
+}
+
+export function repoConfigProblem(workspace, prefixes = []) {
+  for (const prefix of prefixes) {
+    for (const dir of repoConfigDirs(workspace, prefix)) {
+      try {
+        const own = join(realpathSync.native(dirname(dir)), basename(dir));
+        const file = [...new Set([own, ...linkedPaths(own)])].map(uncommittedFile).find(Boolean);
+        if (file)
+          return `the workspace has uncommitted configuration in ${prefix} (${JSON.stringify(file)}), and the CLI can load hooks and MCP servers from there. Commit, stash or remove untracked, ignored and modified files, then run again`;
+      } catch {
+        return `cannot verify that the configuration in ${prefix} is committed, and the CLI can load hooks and MCP servers from there. Remove it, or run from a Git repository where it is committed`;
+      }
+    }
+  }
+  return null;
 }
 
 function writeConflict(workspace, addDirs, userSettings, managedFiles, candidates) {

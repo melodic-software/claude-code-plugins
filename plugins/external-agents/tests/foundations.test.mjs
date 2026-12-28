@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 
 import { resolveBinary, unavailableMessage } from "../scripts/lib/binary.mjs";
 import {
+  binaryWorkspaceProblem,
   loadConfig,
   operatorUserConfig,
   pluginRoot,
@@ -34,6 +35,25 @@ const dir = (...parts) => {
   mkdirSync(path, { recursive: true });
   return path;
 };
+
+describe("workspace containment of the CLI executable", () => {
+  const workspace = [dir("containment", "workspace")];
+  const outside = dir("containment", "outside");
+
+  test("an installed executable outside the workspace is no problem", () => {
+    const executable = join(outside, "codex");
+    writeFileSync(executable, "");
+    assert.equal(binaryWorkspaceProblem(workspace, executable), null);
+  });
+
+  test("a path that cannot be resolved is a problem", () => {
+    assert.match(binaryWorkspaceProblem(workspace, join(outside, "missing")), /cannot verify/);
+  });
+
+  test("a relative path is a problem", () => {
+    assert.match(binaryWorkspaceProblem(workspace, "codex"), /absolute/);
+  });
+});
 
 describe("config", () => {
   test("bundled defaults match the defaults the schema documents", () => {

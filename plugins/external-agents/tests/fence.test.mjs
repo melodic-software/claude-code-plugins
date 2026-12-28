@@ -1,12 +1,15 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { delimiter, dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
 import { OptionsError } from "../lib/plugin-options.mjs";
 import { operatorUserConfig } from "../scripts/lib/config.mjs";
+import { models } from "../scripts/lib/models.mjs";
 import { HOLD_RULE, review, run, status, timeLimitLine } from "../scripts/lib/runner.mjs";
+import { update } from "../scripts/lib/update.mjs";
+import { usage } from "../scripts/lib/usage.mjs";
 import {
   agyOpts,
   assertNoBypass,
@@ -15,6 +18,7 @@ import {
   cliArgs,
   cliEnv,
   fakeAgy,
+  fakeCodex,
   fakeLauncher,
   gitRepo,
   launched,
@@ -27,6 +31,33 @@ import {
 
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
+
+const posixOnly = { skip: process.platform === "win32" };
+const PRODUCTS = [
+  { product: "codex", name: "codex", fake: fakeCodex, config: ".codex/config.toml" },
+  { product: "antigravity", name: "agy", fake: fakeAgy, config: ".agents/config.json" },
+];
+const answers = {
+  envelope: { status: "SUCCESS", response: "done" },
+  stdout: clean,
+  final: "done",
+  app_server: { exit: 1 },
+};
+const optsFor = (w, { product }, extra) => ({
+  ...(product === "antigravity" ? agyOpts(w) : w.opts),
+  ...extra,
+});
+const LAUNCHES = {
+  "an investigation": (opts) => run({ ...opts, use: "investigate", prompt: "why?" }),
+  "a read-only task": (opts) => run({ ...opts, use: "task", mode: "read-only", prompt: "why?" }),
+  "a write task": (opts) => run({ ...opts, use: "task", prompt: "fix it" }),
+  "a review": (opts) => review({ ...opts, base: "main" }),
+};
+function refusedBeforeStart(w, got, pattern) {
+  assert.equal(got.code, 2, got.stdout);
+  assert.match(got.stdout, pattern);
+  assert.deepEqual(w.calls(), [], "the CLI is never started");
+}
 
 const readOnly = "schema: 1\nantigravity:\n  uses:\n    task:\n      mode: read-only\n";
 
@@ -55,12 +86,6 @@ describe("write fences and extra writable directories", () => {
     });
   const AUTO_FALLBACK =
     "warning: --mode auto is not available for this account; continuing in the default mode.\n";
-  function refusedBeforeStart(w, got, pattern) {
-    assert.equal(got.code, 2, got.stdout);
-    assert.match(got.stdout, pattern);
-    assert.deepEqual(w.calls(), [], "the CLI is never started");
-  }
-
   const ok = { envelope: { status: "SUCCESS", response: "done" } };
   async function assertWriteRefused(w, options, reason) {
     const opts = agyOpts(w, {
@@ -460,6 +485,195 @@ describe("write fences and extra writable directories", () => {
     assert.equal(onReview.status, 2);
     assert.equal(onReview.stdout, "codex: failed (review: unknown option --add-dir)\n");
   });
+});
+
+describe("a workspace executable on PATH", () => {
+  const offline = async () => {
+    throw new Error("offline");
+  };
+  const COMMANDS = {
+    ...LAUNCHES,
+    update: (opts) => update({ ...opts, fetch: offline, readPage: offline }),
+    models,
+    usage,
+  };
+  const outside = (w, folder) => join(dirname(w.cwd), folder);
+  const link = (target, folder, name) => {
+    mkdirSync(folder, { recursive: true });
+    symlinkSync(target, join(folder, name));
+    return folder;
+  };
+  const inWorkspace = (w) => join(w.cwd, "node_modules", ".bin");
+  const plantFile = (w, { name, fake }) => dirname(fakeLauncher(inWorkspace(w), name, fake));
+  const LINKED_PLANTS = {
+    "a workspace link to a file outside": (w, { name, fake }) =>
+      link(fakeLauncher(outside(w, "real"), name, fake), inWorkspace(w), name),
+    "an outside link to a workspace file": (w, { name, fake }) =>
+      link(fakeLauncher(inWorkspace(w), name, fake), outside(w, "links"), name),
+    "an outside folder link to a workspace folder": (w, { name, fake }) =>
+      join(
+        link(dirname(fakeLauncher(inWorkspace(w), name, fake)), outside(w, "links"), "bin"),
+        "bin",
+      ),
+  };
+  function lookup(w, cli, plant) {
+    const system = dirname(fakeLauncher(outside(w, "system"), cli.name, cli.fake));
+    const path = [plant?.(w, cli), system].filter(Boolean).join(delimiter);
+    const env = { ...withoutInstalledCLIs(w), PATH: `${path}${delimiter}${process.env.PATH}` };
+    return optsFor(w, cli, { binary: undefined, env: { ...env, Path: env.PATH } });
+  }
+
+  for (const cli of PRODUCTS) {
+    async function assertRefused(plant, command) {
+      const w = world(answers);
+      gitRepo(w.cwd);
+      refusedBeforeStart(w, await command(lookup(w, cli, plant)), /workspace.*executable/);
+    }
+
+    for (const [name, command] of Object.entries(COMMANDS))
+      test(`${cli.name}: ${name} refuses a workspace file ahead of the installed CLI`, () =>
+        assertRefused(plantFile, command));
+
+    for (const [shape, plant] of Object.entries(LINKED_PLANTS))
+      test(`${cli.name}: an investigation refuses ${shape}`, posixOnly, () =>
+        assertRefused(plant, LAUNCHES["an investigation"]),
+      );
+
+    test(`${cli.name}: an executable outside the workspace runs read-only`, posixOnly, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd);
+      const got = await LAUNCHES["an investigation"](lookup(w, cli));
+      assert.equal(got.code, 0, got.stdout);
+      assert.equal(got.job.argv[0], join(outside(w, "system"), cli.name));
+    });
+  }
+});
+
+describe("uncommitted repo-local agent configuration", () => {
+  const git = (w, ...args) => execFileSync("git", ["-C", w.cwd, ...args], { stdio: "ignore" });
+  const put = (w, path, text) => {
+    mkdirSync(dirname(join(w.cwd, path)), { recursive: true });
+    writeFileSync(join(w.cwd, path), text);
+  };
+  const committed = ({ config }) => ({ [config]: "", [join(dirname(config), "kept")]: "" });
+  const linkIn = (w, target, path) => {
+    mkdirSync(dirname(join(w.cwd, path)), { recursive: true });
+    symlinkSync(target, join(w.cwd, path));
+  };
+  const commitAll = (w) => {
+    git(w, "add", "-A");
+    git(w, "-c", "user.email=t@example.com", "-c", "user.name=t", "commit", "-q", "-m", "links");
+  };
+  const folderOf = ({ config }) => dirname(config);
+  const plantUntracked = (w, cli) => {
+    gitRepo(w.cwd);
+    put(w, cli.config, "planted");
+  };
+  const STATES = {
+    "untracked beside committed files": (w, cli) => {
+      gitRepo(w.cwd, committed(cli));
+      put(w, join(folderOf(cli), "planted"), "planted");
+    },
+    "untracked between the working directory and the Git root": (w, cli) => {
+      gitRepo(w.cwd);
+      put(w, join("docs", cli.config), "planted");
+    },
+    "hidden by a planted .gitignore": (w, cli) => {
+      gitRepo(w.cwd, committed(cli));
+      put(w, join(folderOf(cli), "planted"), "planted");
+      put(w, join(folderOf(cli), ".gitignore"), "*\n");
+    },
+    modified: (w, cli) => {
+      gitRepo(w.cwd, committed(cli));
+      put(w, cli.config, "changed");
+    },
+    staged: (w, cli) => {
+      gitRepo(w.cwd, committed(cli));
+      put(w, cli.config, "changed");
+      git(w, "add", cli.config);
+    },
+    deleted: (w, cli) => {
+      gitRepo(w.cwd, committed(cli));
+      rmSync(join(w.cwd, cli.config));
+    },
+  };
+  const LINKED_STATES = {
+    "an untracked folder link": (w, cli) => {
+      gitRepo(w.cwd, { "shared/hooks": "" });
+      linkIn(w, "shared", folderOf(cli));
+    },
+    "modified behind a committed folder link": (w, cli) => {
+      gitRepo(w.cwd, { "shared/hooks": "" });
+      linkIn(w, "shared", folderOf(cli));
+      commitAll(w);
+      put(w, "shared/hooks", "changed");
+    },
+    "untracked behind a committed link inside the folder": (w, cli) => {
+      gitRepo(w.cwd, { ...committed(cli), "shared/hooks": "" });
+      linkIn(w, "../shared", join(folderOf(cli), "skills"));
+      commitAll(w);
+      put(w, "shared/planted", "planted");
+    },
+  };
+  const refusal = ({ config }) =>
+    new RegExp(`${folderOf({ config }).replace(".", "\\.")}/.*Commit, stash or remove`);
+  const inDocs = (w, cli) => optsFor(w, cli, { cwd: join(w.cwd, "docs", "conventions") });
+
+  for (const cli of PRODUCTS) {
+    async function assertRefused(arrange, launch) {
+      const w = world(answers);
+      arrange(w, cli);
+      refusedBeforeStart(w, await launch(inDocs(w, cli)), refusal(cli));
+    }
+
+    for (const [name, launch] of Object.entries(LAUNCHES))
+      test(`${cli.name}: ${name} refuses untracked configuration`, () =>
+        assertRefused(plantUntracked, launch));
+
+    for (const [states, options] of [
+      [STATES, {}],
+      [LINKED_STATES, posixOnly],
+    ])
+      for (const [state, arrange] of Object.entries(states))
+        test(`${cli.name}: an investigation refuses configuration that is ${state}`, options, () =>
+          assertRefused(arrange, LAUNCHES["an investigation"]),
+        );
+
+    test(`${cli.name}: configuration outside a Git repository is refused before launch`, async () => {
+      const w = world(answers);
+      put(w, cli.config, "planted");
+      for (const name of ["an investigation", "a write task"])
+        refusedBeforeStart(w, await LAUNCHES[name](optsFor(w, cli)), /cannot verify.*committed/);
+    });
+
+    test(`${cli.name}: committed configuration runs read-only without a notice`, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd, committed(cli));
+      put(w, "notes.txt", "an unrelated untracked file");
+      const got = await LAUNCHES["an investigation"](optsFor(w, cli));
+      assert.equal(got.code, 0, got.stdout);
+      assert.deepEqual(got.job.notices, []);
+    });
+
+    test(`${cli.name}: committed links to committed files run read-only`, posixOnly, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd, { ...committed(cli), "shared/hooks": "" });
+      linkIn(w, "../shared", join(folderOf(cli), "skills"));
+      linkIn(w, "missing", join(folderOf(cli), "dangling"));
+      commitAll(w);
+      const got = await LAUNCHES["an investigation"](optsFor(w, cli));
+      assert.equal(got.code, 0, got.stdout);
+    });
+
+    test(`${cli.name}: a dirty repository without configuration runs read-only`, async () => {
+      const w = world(answers);
+      gitRepo(w.cwd);
+      put(w, "a.txt", "changed");
+      const got = await LAUNCHES["an investigation"](optsFor(w, cli));
+      assert.equal(got.code, 0, got.stdout);
+      assert.deepEqual(got.job.notices, []);
+    });
+  }
 });
 
 describe("the antigravity_uses_task_mode userConfig option", () => {
