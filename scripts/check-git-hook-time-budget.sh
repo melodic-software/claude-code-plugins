@@ -537,6 +537,9 @@ write_fixture() {
   write_file .github/workflows/eleven.yml '      - run: echo "value %d of %d"' $'name: Fixture\non: push\npermissions: {}\njobs:\n  list:\n    runs-on: ubuntu-24.04\n    timeout-minutes: 5\n    steps:'
   write_file image/Dockerfile 'LABEL item%d="entry-%d"' 'FROM scratch'
   write_file src/twelve.jq '  "entry-%d", %d,' $'def entry($item): "item-\\($item)";\n[' $'  0\n] | entry(length)'
+  write_file config/thirteen.toml 'key_%d = "item-%d"' ''
+  write_file src/fourteen.gd 'var value_%d := "item-%d"' $'extends Node\n'
+  write_file src/fifteen.sql "INSERT INTO items (id, name) VALUES (%d, 'item-%d');" ''
 }
 no_match="GIT HOOK TIME BUDGET: no fixture file matches this entry's glob"
 

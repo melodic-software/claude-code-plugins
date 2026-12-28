@@ -5,8 +5,13 @@ shopt -s inherit_errexit
 actions="${API_BUDGET_SCRIPT:?API_BUDGET_SCRIPT is required: run setup-api-budget first}"
 actions="${actions%/*}/.."
 analysis="$actions/check-static-analysis"
+ESTATE_ACTION="$actions/check-estate-extras/action.yml"
 ACTIONLINT_WINDOWS_VERSION="1.17.1"
 ACTIONLINT_WINDOWS_AMD64_SHA256="7a0e1a2466029df6b57e0e2690951a05339d05155fb7a4be80a8b14dc81586b8"
+SQRUFF_WINDOWS_VERSION="0.45.0"
+SQRUFF_WINDOWS_AMD64_SHA256="19700c9ca083354080b998287db06a067a44aea884361e7779f16be23d20fc37"
+# Why: ci-workflows has no gdtoolkit pin yet.
+GDTOOLKIT_VERSION="4.8.0"
 
 read_pin() {
   local tool=$1 file=$2 expression=$3 version
@@ -33,6 +38,39 @@ install_wheel() {
   require_version "$tool" "$version"
 }
 
+read_static_pin() {
+  local tool=$1 key=${1^^}
+  read_pin "$tool" "$analysis/tools/$tool.mjs" 's/^const PINNED_'"${key//-/_}"'_VERSION = "\(.*\)";$/\1/p'
+}
+
+read_sqruff_checksum() {
+  local arch=$1 expression=$2 checksum
+  checksum="$(sed -n "$expression" "$ESTATE_ACTION")"
+  [[ "$checksum" =~ ^[0-9a-f]{64}$ ]] || {
+    echo "::error::install-hook-linters.sh: $ESTATE_ACTION holds no valid sqruff $arch SHA-256. Fix: read the checksum from where ci-workflows pins it. Not a fix: an unchecked download." >&2
+    exit 1
+  }
+  printf '%s' "$checksum"
+}
+
+install_sqruff() {
+  local version releases release sha256 sha256_arm64
+  version="$(read_pin sqruff "$ESTATE_ACTION" '/^  sqruff-version:/,/^  [a-z]/s/^    default: //p')"
+  releases="https://github.com/quarylabs/sqruff/releases/download/v$version"
+  if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
+    require_windows_pin sqruff "$version" "$SQRUFF_WINDOWS_VERSION"
+    install_windows_release sqruff "$version" "$releases" sqruff-windows-x86_64.zip "sha256:$SQRUFF_WINDOWS_AMD64_SHA256"
+    return
+  fi
+  sha256="$(read_sqruff_checksum X64 '/^  sqruff-sha256:/,/^  [a-z]/s/^    default: //p')"
+  sha256_arm64="$(read_sqruff_checksum ARM64 's/^        SQRUFF_SHA256_ARM64: //p')"
+  release="$releases/sqruff-linux"
+  URL="$release-x86_64-musl.tar.gz" SHA256="$sha256" \
+    URL_ARM64="$release-aarch64-musl.tar.gz" SHA256_ARM64="$sha256_arm64" \
+    BIN=sqruff ARCHIVE_MEMBER=sqruff bash "$actions/_shared/install-release.sh"
+  require_version "${RUNNER_TEMP:?RUNNER_TEMP is required}/ci-workflows/bin/sqruff" "$version"
+}
+
 install_windows_release() {
   local tool=$1 version=$2 release=$3 asset=$4 checksum_spec=$5 bin work
   bin="${RUNNER_TEMP:?RUNNER_TEMP is required}/$tool-bin"
@@ -57,6 +95,14 @@ install_windows_release() {
   echo "$bin" >>"${GITHUB_PATH:?GITHUB_PATH is required}"
 }
 
+require_windows_pin() {
+  local tool=$1 version=$2 pinned=$3 prefix="${1^^}_WINDOWS"
+  [[ "$version" == "$pinned" ]] || {
+    echo "::error::install-hook-linters.sh: $tool pin is $version, but Windows SHA-256 is pinned for $pinned. Fix: update ${prefix}_VERSION and ${prefix}_AMD64_SHA256 together. Not a fix: skipping verification." >&2
+    exit 1
+  }
+}
+
 require_windows() {
   [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]] || {
     echo "::error::install-hook-linters.sh: $1 is installed here on Windows only. Fix: use the ci-workflows action $1 on this runner. Not a fix: a second download here." >&2
@@ -74,14 +120,16 @@ for tool in "$@"; do
       version="$(read_action_pin zizmor)"
       install_wheel zizmor zizmor "$version"
       ;;
-    yamllint)
-      version="$(read_pin yamllint "$analysis/tools/yamllint.mjs" 's/^const PINNED_YAMLLINT_VERSION = "\(.*\)";$/\1/p')"
-      install_wheel yamllint yamllint "$version"
+    yamllint | tombi)
+      version="$(read_static_pin "$tool")"
+      install_wheel "$tool" "$tool" "$version"
       ;;
     ast-grep)
-      version="$(read_pin ast-grep "$analysis/tools/ast-grep.mjs" 's/^const PINNED_AST_GREP_VERSION = "\(.*\)";$/\1/p')"
-      install_wheel ast-grep ast-grep-cli "$version"
+      version="$(read_static_pin "$tool")"
+      install_wheel "$tool" ast-grep-cli "$version"
       ;;
+    gdtoolkit) install_wheel gdformat "$tool" "$GDTOOLKIT_VERSION" ;;
+    sqruff) install_sqruff ;;
     hadolint)
       if [[ "${RUNNER_OS:?RUNNER_OS is required}" == Windows ]]; then
         version="$(read_pin hadolint "$analysis/install-hadolint.sh" 's/^version="\(.*\)"$/\1/p')"
@@ -94,10 +142,7 @@ for tool in "$@"; do
     actionlint)
       require_windows actionlint
       version="$(read_action_pin actionlint)"
-      if [[ "$version" != "$ACTIONLINT_WINDOWS_VERSION" ]]; then
-        echo "::error::install-hook-linters.sh: actionlint pin is $version, but Windows SHA-256 is pinned for $ACTIONLINT_WINDOWS_VERSION. Fix: update ACTIONLINT_WINDOWS_VERSION and ACTIONLINT_WINDOWS_AMD64_SHA256 together." >&2
-        exit 1
-      fi
+      require_windows_pin actionlint "$version" "$ACTIONLINT_WINDOWS_VERSION"
       install_windows_release actionlint "$version" "https://github.com/kjanat/actionlint/releases/download/v$version" \
         "actionlint_${version}_windows_amd64.zip" "sha256:$ACTIONLINT_WINDOWS_AMD64_SHA256"
       ;;

@@ -174,10 +174,39 @@ cat >"$std_dir/.lefthook/pre-commit/standards-settings.sh" <<'SH'
 #!/bin/sh
 git show HEAD:automation.json | grep -q "$(cat .git/info/lefthook-remotes/standards/settings)"
 SH
+LARGE_FIXTURE_LINES=10000
+language_hooks=()
+add_language_hooks() {
+  local extension=$1 entry
+  shift
+  cat >"$std_dir/.lefthook/pre-commit/check-$extension.sh"
+  for entry in "$@"; do
+    language_hooks+=("$entry")
+    cat >>"$std_dir/components/lefthook/format-grouped.yaml" <<YAML
+          - name: $entry
+            script: check-$extension.sh
+            runner: sh
+            args: "{staged_files}"
+            glob:
+              - "*.$extension"
+              - "**/*.$extension"
+YAML
+  done
+}
+add_language_hooks toml standards-format-toml standards-lint-toml <<SH
+[ "\$1" = config/thirteen.toml ] && [ "\$(tail -n 1 "\$1")" = 'key_$LARGE_FIXTURE_LINES = "item-$LARGE_FIXTURE_LINES"' ]
+SH
+add_language_hooks gd standards-format-gdscript standards-lint-gdscript <<SH
+[ "\$1" = src/fourteen.gd ] && [ "\$(head -n 1 "\$1")" = 'extends Node' ] &&
+  [ "\$(tail -n 1 "\$1")" = 'var value_$LARGE_FIXTURE_LINES := "item-$LARGE_FIXTURE_LINES"' ]
+SH
+add_language_hooks sql standards-lint-sql <<SH
+[ "\$1" = src/fifteen.sql ] && [ "\$(tail -n 1 "\$1")" = "INSERT INTO items (id, name) VALUES ($LARGE_FIXTURE_LINES, 'item-$LARGE_FIXTURE_LINES');" ]
+SH
 timed_new_entries() {
   local what=$1 entry
-  STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force --sizes 10000 --budget-ms $((9000 * x))
-  for entry in standards-dockerfile standards-jq standards-settings; do
+  STANDARDS_DIR="$std_dir" ci_gate --root "$r" --force --sizes "$LARGE_FIXTURE_LINES" --budget-ms $((9000 * x))
+  for entry in standards-dockerfile standards-jq standards-settings "${language_hooks[@]}"; do
     if ((rc == 0)) && grep -qE "^  $entry +[0-9.]+ s .* exit 0$" <<<"$out"; then
       ok "$entry is timed on the largest fixture, $what"
     else
