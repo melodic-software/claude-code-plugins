@@ -373,10 +373,12 @@ class TheNativeHoldsCoverTheGate(unittest.TestCase):
         self.assertIn(".github/scripts/lib/github-client.mjs", files)
         self.assertIn(".github/scripts/lib/trusted-actors.mjs", files)
         self.assertIn(".github/scripts/lib/pipeline-libraries.mjs", files)
-        self.assertIn("shared-files.json", files)
-        self.assertIn("shared-files.mjs", files)
         self._assert_held_as_floor_high(
-            [".github/actions/log-api-budget/rate-limits.json"]
+            [
+                ".github/actions/log-api-budget/rate-limits.json",
+                "shared-files.json",
+                "shared-files.mjs",
+            ]
         )
         self._assert_held_as_floor_high(files)
 

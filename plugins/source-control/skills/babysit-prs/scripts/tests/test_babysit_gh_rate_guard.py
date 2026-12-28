@@ -25,9 +25,8 @@ import babysit_verify_evidence as verify_evidence
 from gh_transport_fake import GhTransportCase, head
 
 SCRIPTS = pathlib.Path(__file__).resolve().parent.parent
-REPO_ROOT = SCRIPTS.parents[4]
-if REPO_ROOT.name == "test-root" and REPO_ROOT.parent.name == ".dist":
-    REPO_ROOT = REPO_ROOT.parents[1]
+_TREE = SCRIPTS.parents[4]
+REPO_ROOT = _TREE.parents[1] if _TREE.parts[-2:] == (".dist", "test-root") else _TREE
 BUDGET_DIR = REPO_ROOT / ".shared-files/ci-workflows/.github/actions/setup-api-budget"
 VECTORS = BUDGET_DIR / "rate-guard.vectors.json"
 CLI_VECTORS = BUDGET_DIR / "rate-guard-cli.vectors.json"

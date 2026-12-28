@@ -76,6 +76,20 @@ test("a sparse checkout prepares once at the base pin and rejects changed bytes"
   assert.match(result.stderr, /Could not prepare ci-workflows/);
 });
 
+test("a fetch that fails once is tried again", () => {
+  const { run } = sparseBase(
+    `import { existsSync, writeFileSync } from "node:fs";
+if (!existsSync("tried")) {
+  writeFileSync("tried", "");
+  process.exit(1);
+}
+${copyHome.replace('import { readFileSync } from "node:fs";', 'const { readFileSync } = await import("node:fs");')}`,
+  );
+  const result = run(guard);
+  assert.equal(result.status, 0, result.stderr);
+  assert.equal(result.stderr, "preparing base\npreparing base\n");
+});
+
 test("a failed fetch stops the merge policy even if it wrote matching bytes", () => {
   const { run } = sparseBase(`${copyHome}\nprocess.exitCode = 1;`);
   const result = run(policy);

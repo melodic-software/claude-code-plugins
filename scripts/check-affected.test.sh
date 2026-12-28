@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: shared-files.json scripts/plugin-mod-gate/*.mjs scripts/plugin-bundles/*.ts scripts/plugin-bundles.d/contracts.txt
+# test-scope: scripts/plugin-mod-gate/*.mjs scripts/plugin-bundles/*.ts scripts/plugin-bundles.d/contracts.txt
 set -uo pipefail
 
 SELF_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)" || exit 2
@@ -290,9 +290,16 @@ check "a patterns file the base pins elsewhere is fetched at the base's pin" \
   '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 
-check "the workflow uses run-checks at main" 'grep -qF "run-checks.yml@main" "$SELF_DIR/../.github/workflows/_pr-run-checks.yml"'
-composite="$SELF_DIR/../.shared-files/ci-workflows/.github/actions/check-machine-paths"
-check "the composite at the pin is fetched" '[[ -s "$composite/action.yml" && -s "$composite/check-machine-specific-paths.sh" && -s "$composite/machine-path-patterns.sh" && -s "$composite/../_shared/workflow-command.sh" ]]'
+pin="$(grep -oE 'run-checks\.yml@main' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
+pin="${pin#*@}"
+composite="$tmp/actions/check-machine-paths"
+mkdir -p "$composite" "$tmp/actions/_shared"
+fetch_ok=1
+for f in check-machine-paths/{action.yml,check-machine-specific-paths.sh,machine-path-patterns.sh} _shared/workflow-command.sh; do
+  node --input-type=module -e 'const m = await import(process.argv[1]); process.stdout.write(await m.fetchAtPin(process.argv[2], process.argv[3]));' \
+    "$SELF_DIR/../.github/scripts/lib/ci-workflows-at-pin.mjs" "$pin" ".github/actions/$f" >"$tmp/actions/$f" || fetch_ok=0
+done
+if ((fetch_ok)); then ok "the composite at the pin is fetched"; else bad "the composite at the pin is fetched" "pin=$pin"; fi
 pinned_types="$(awk '/^  extensions:/ { on = 1; next } on && /^  [a-z]/ { exit } on && /^    default: >-/ { d = 1; next } on && d && /^      / { sub(/^ +/, ""); printf "%s%s", s, $0; s = " " }' "$composite/action.yml")"
 local_types="$(sed -n "s/^machine_paths_default_types='\(.*\)'$/\1/p" "$SELF_DIR/check-affected.sh")"
 if [[ -n "$pinned_types" && "$pinned_types" == "$local_types" ]]; then

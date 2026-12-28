@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/on-pull-request-unblock.yml .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs .github/scripts/pr-pipeline/dependabot-policy-core.mjs .github/scripts/pr-pipeline/fixtures/gql-pr-21065.json .github/scripts/lib/fixtures/trusted-actors.json scripts/ci-deps/package.json
+// test-scope: .github/workflows/on-pull-request-unblock.yml .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/dependabot-policy.mjs shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/scripts/pr-pipeline/fixtures/gql-pr-21065.json .github/scripts/lib/fixtures/trusted-actors.json scripts/ci-deps/package.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";

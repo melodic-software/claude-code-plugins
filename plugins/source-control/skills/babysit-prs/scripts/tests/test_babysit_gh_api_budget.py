@@ -304,9 +304,8 @@ class ApiBudgetTests(unittest.TestCase):
         )
 
 
-_ROOT = pathlib.Path(__file__).resolve().parents[6]
-if _ROOT.name == "test-root" and _ROOT.parent.name == ".dist":
-    _ROOT = _ROOT.parents[1]
+_TREE = pathlib.Path(__file__).resolve().parents[6]
+_ROOT = _TREE.parents[1] if _TREE.parts[-2:] == (".dist", "test-root") else _TREE
 _BUDGET_DIR = _ROOT / ".shared-files/ci-workflows/.github/actions/setup-api-budget"
 VECTORS = json.loads(
     (_BUDGET_DIR / "rate-guard-cli.vectors.json").read_text(encoding="utf-8")

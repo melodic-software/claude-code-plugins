@@ -120,6 +120,11 @@ function pinned(pin) {
   }
 }
 
+export async function fetchAtPin(ref, path) {
+  const sha = commitOf(ref);
+  return git(pinned(sha), "show", `${sha}:${path}`);
+}
+
 export async function importAtPin(ref, path, sources = CONTRACT_SOURCES) {
   const sha = commitOf(ref);
   const root = mkdtempSync(join(tmpdir(), "ci-workflows-module-"));

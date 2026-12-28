@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 
 import { projectedLeft } from "./projection.mjs";
 
-const RATE_GUARD = "../log-api-budget/rate-guard.mjs";
 const print = (line) => process.stdout.write(`${line}\n`);
 
 export const clean = (text) => String(text).replace(/[\r\n%:]/g, " ");
@@ -138,7 +137,7 @@ function resolveDeferHorizon(entry, minutes, job) {
 }
 
 export async function deferGate({ rateLimits, minutes = "", job = "", log = print } = {}) {
-  const { apiLimits } = await import(RATE_GUARD);
+  const { apiLimits } = await import("../log-api-budget/rate-guard.mjs");
   try {
     const entry = apiLimits({ defaultsPath: rateLimits })["github-token"];
     const share = entry?.["defer-project"];
@@ -171,7 +170,7 @@ export function paceDecision(reading, share, now) {
 }
 
 async function paceLimits(defaultsPath, log) {
-  const { apiLimitsOrBuiltIn } = await import(RATE_GUARD);
+  const { apiLimitsOrBuiltIn } = await import("../log-api-budget/rate-guard.mjs");
   return apiLimitsOrBuiltIn({ defaultsPath, log })["github-token"];
 }
 
@@ -179,7 +178,8 @@ export function budgetPolicy({ defaultsPath, log = print } = {}) {
   const setups = new Map();
   const load = {
     start: async ({ project = false } = {}) => {
-      const path = defaultsPath ?? (await import(RATE_GUARD)).RATE_LIMITS;
+      const { RATE_LIMITS } = await import("../log-api-budget/rate-guard.mjs");
+      const path = defaultsPath ?? RATE_LIMITS;
       const share = startGateShare(path, log);
       return share
         ? {
