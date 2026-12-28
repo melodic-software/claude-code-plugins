@@ -1,28 +1,32 @@
-// test-scope: .github/workflows/on-pull-request-unblock.yml scripts/ci-deps/package.json
+// test-scope: .github/workflows/on-pull-request-unblock.yml .github/scripts/pr-pipeline/resolve-unblock.sh .github/scripts/pr-pipeline/lib-verdict.sh .github/scripts/pr-pipeline/fixtures/gql-pr-21065.json .github/scripts/lib/fixtures/trusted-actors.json scripts/ci-deps/package.json
 import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import { admits, evaluate } from "./gate-expression.mjs";
-import { ciDepsRequire, REPO_ROOT_URL } from "./github-test-helpers.mjs";
+import { ciDepsRequire, REPO_ROOT_URL, tempDir } from "./github-test-helpers.mjs";
 
 const { parse } = ciDepsRequire()("yaml");
 
 const WORKFLOW = ".github/workflows/on-pull-request-unblock.yml";
 const source = readFileSync(new URL(WORKFLOW, REPO_ROOT_URL), "utf8");
-const { jobs } = parse(source.replaceAll(/\['([\w-]+)'\]/g, ".$1"));
+const { jobs, on } = parse(source.replaceAll(/\['([\w-]+)'\]/g, ".$1"));
 const unblock = jobs["unblock-pull-request"];
 const SWITCHES_ON = { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" };
 const ELIGIBLE = { proceed: "true", "pr-number": "7" };
 
 const dispatch = { event_name: "workflow_dispatch", ref: "refs/heads/main", event: {} };
-const finishedRun = (conclusion) => ({
+const CHECKS = "PR Require Checks";
+const REVIEW = "On Pull Request Review";
+const finishedRun = (name, conclusion, event = "pull_request") => ({
   event_name: "workflow_run",
   ref: "refs/heads/main",
-  event: { workflow_run: { conclusion } },
+  event: { workflow_run: { name, conclusion, event } },
 });
 
-const unblockCall = ({
+const runWorkflow = ({
   github,
   vars = SWITCHES_ON,
   verdict = "",
@@ -34,10 +38,12 @@ const unblockCall = ({
   const verifies = starts("verify-trigger", {}, "success");
   const needs = { "verify-trigger": { outputs: { proceed: verifies ? verdict : "" } } };
   const status = verifies && !failed ? "success" : "failure";
-  needs["resolve-unblock"] = { outputs: starts("resolve-unblock", needs, status) ? resolved : {} };
-  return starts("unblock-pull-request", needs, status)
+  const resolves = starts("resolve-unblock", needs, status);
+  needs["resolve-unblock"] = { outputs: resolves ? resolved : {} };
+  const call = starts("unblock-pull-request", needs, status)
     ? `called with ${evaluate(unblock.with["verify-proceed"], { needs })}`
     : "not called";
+  return { resolves, call };
 };
 
 const VERDICT = `\${{ needs.verify-trigger.outputs.proceed || 'false' }}`;
@@ -52,7 +58,7 @@ const FINISHED_RUN =
   "a finished run calls the unblock workflow with 'false', although verify-trigger is skipped (hence !cancelled()), and only with both lane switches on, a listed conclusion and an eligible pull request";
 
 const expectCall = (expected, rule, run) => {
-  const actual = unblockCall(run);
+  const { call: actual } = runWorkflow(run);
   assert.equal(
     actual,
     expected,
@@ -68,6 +74,7 @@ test("the unblock call waits for the verdict of verify-trigger and passes it on"
 });
 
 test("a manual run calls the unblock workflow only with an accepted verdict", () => {
+  assert.equal(runWorkflow({ github: dispatch, verdict: "true" }).resolves, true);
   expectCall("called with true", MANUAL_RUN, { github: dispatch, verdict: "true" });
   expectCall("not called", MANUAL_RUN, { github: dispatch, verdict: "false" });
   expectCall("not called", MANUAL_RUN, { github: dispatch, failed: true });
@@ -87,16 +94,40 @@ test("a manual run whose verification is skipped does not call the unblock workf
   }
 });
 
-test("a finished run of a pull request still calls the unblock workflow, with no manual verdict", () => {
-  for (const conclusion of ["success", "failure"])
-    expectCall("called with false", FINISHED_RUN, { github: finishedRun(conclusion) });
-});
+for (const event of ["pull_request", "merge_group"]) {
+  for (const [conclusion, resolves] of [
+    ["success", false],
+    ["failure", true],
+    ["timed_out", true],
+    ["action_required", true],
+    ["startup_failure", true],
+    ["cancelled", false],
+  ]) {
+    test(`${CHECKS} ${event} ${conclusion} ${resolves ? "starts" : "skips"} the resolver`, () => {
+      assert.ok(on.workflow_run.workflows.includes(CHECKS));
+      const github = finishedRun(CHECKS, conclusion, event);
+      assert.equal(runWorkflow({ github }).resolves, resolves);
+    });
+  }
+}
+
+for (const github of [
+  finishedRun(REVIEW, "success"),
+  finishedRun(REVIEW, "failure"),
+  finishedRun("On Review Signal", "success", "pull_request_review"),
+]) {
+  const { name, conclusion } = github.event.workflow_run;
+  test(`${name} ${conclusion} starts the resolver without a manual verdict`, () => {
+    assert.ok(on.workflow_run.workflows.includes(name));
+    expectCall("called with false", FINISHED_RUN, { github });
+  });
+}
 
 test("a finished run calls nothing while a switch is off, or without an eligible pull request", () => {
-  const github = finishedRun("failure");
+  const github = finishedRun(CHECKS, "failure");
   for (const name of Object.keys(SWITCHES_ON))
     expectCall("not called", FINISHED_RUN, { github, vars: { ...SWITCHES_ON, [name]: "false" } });
-  expectCall("not called", FINISHED_RUN, { github: finishedRun("cancelled") });
+  expectCall("not called", FINISHED_RUN, { github: finishedRun(REVIEW, "cancelled") });
   expectCall("not called", FINISHED_RUN, {
     github,
     resolved: { proceed: "false", "pr-number": "7" },
@@ -106,3 +137,44 @@ test("a finished run calls nothing while a switch is off, or without an eligible
     resolved: { proceed: "true", "pr-number": "" },
   });
 });
+
+for (const [reason, change] of [
+  ["is draft", (pr) => Object.assign(pr, { isDraft: true })],
+  ["author is not trusted", (pr) => Object.assign(pr.author, { databaseId: null })],
+  ["carries a hold label", (pr) => pr.labels.nodes.push({ name: "security: outside-actor" })],
+]) {
+  test(`the resolver rejects the PR when it reports "${reason}"`, () => {
+    const read = (path) => JSON.parse(readFileSync(new URL(path, REPO_ROOT_URL), "utf8"));
+    const actors = ".github/scripts/lib/fixtures/trusted-actors.json";
+    const response = read(".github/scripts/pr-pipeline/fixtures/gql-pr-21065.json");
+    const pr = response.data.repository.pullRequest;
+    pr.author.databaseId = read(actors).actors[0].id;
+    pr.files.nodes = [];
+    change(pr);
+    const output = join(tempDir("unblock-"), "output");
+    const log = execFileSync(
+      "bash",
+      [
+        "-c",
+        'gh() { [[ "$2" == graphql ]] && cat; }; source "$0"',
+        ".github/scripts/pr-pipeline/resolve-unblock.sh",
+      ],
+      {
+        cwd: REPO_ROOT_URL,
+        encoding: "utf8",
+        input: JSON.stringify(response),
+        env: {
+          PATH: process.env.PATH,
+          HOME: process.env.HOME,
+          GITHUB_OUTPUT: output,
+          GITHUB_REPOSITORY: pr.baseRepository.nameWithOwner,
+          TRUSTED_ACTORS_FILE: actors,
+          EVENT_NAME: dispatch.event_name,
+          INPUT_PR: ELIGIBLE["pr-number"],
+        },
+      },
+    );
+    assert.ok(log.includes(reason), log);
+    assert.equal(readFileSync(output, "utf8").trim(), "proceed=false");
+  });
+}
