@@ -25,7 +25,7 @@ ghpost::_read_paths() {
       *) ;;
     esac
   done < <(printf '%s' "$GHPOST_COMMAND" | ${to[@]+"${to[@]}"} "$sh" -ln bash --to-json 2>/dev/null |
-    ${to[@]+"${to[@]}"} jq -j --arg command "$GHPOST_COMMAND" -f "$_GHPOST_PATHS_JQ" 2>/dev/null)
+    ${to[@]+"${to[@]}"} jq -j --arg command "$GHPOST_COMMAND" --arg short_values "$_GHPOST_SHORT_VALUES" --arg long_values "$_GHPOST_LONG_VALUE_RE" -f "$_GHPOST_PATHS_JQ" 2>/dev/null)
 }
 
 ghpost::only_shown() {

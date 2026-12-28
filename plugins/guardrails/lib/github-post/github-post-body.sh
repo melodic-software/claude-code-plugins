@@ -5,6 +5,8 @@
 _GUARDRAILS_GHPOST_LOADED=1
 
 GHPOST_MAX_READ=1048576
+_GHPOST_LONG_VALUE_RE='^--((add|remove)-(assignee|blocked-by|blocking|label|project|reviewer|sub-issue)|after|app|assignee|attach|author|author-email|base|blocked-by|blocking|body|body-file|cache|category|commit|desc|discussion-category|duplicate-of|field|head|header|hostname|input|issue|jq|json|label|limit|match-head-commit|mention|method|milestone|name|notes|notes-file|notes-start-tag|order|parent|pr|preview|project|raw-field|reason|recover|repo|restore-version|reviewer|search|sort|state|subject|tag|target|template|title|type)$'
+_GHPOST_SHORT_VALUES='^gh-(pr|issue|discussion|release)-(list|ls)$:ABFHLORSaclmqst ^gh-release-:FRnt ^gh-discussion-:FRbclt ^gh-(issue-artifact$|pr-artifact-):FRb ^gh-(pr|issue)-(create|new)$:BFHRTablmprt ^gh-(pr|issue)-edit$:BFRbmt ^gh-(pr|issue)-(close|reopen)$:Rcr ^gh-(pr|issue)-(comment|review)$:FRb ^gh-pr-(merge|revert)$:AFRbt ^gh-api$:FHXfpqt'
 
 ghpost::read_to() {
   local -n __ghp_dest="$1"
@@ -25,6 +27,7 @@ ghpost::read_to() {
 ghpost::reset() {
   GHPOST_POST=""
   GHPOST_TEXTS=()
+  GHPOST_TEXT_ROLE=()
   GHPOST_ATTACH=()
   GHPOST_FILES=()
   GHPOST_STDIN=0
@@ -165,135 +168,151 @@ ghpost::is_mutation() {
   ((GHPOST_STDIN)) && [[ "${GHPOST_COMMAND,,}" == *mutation* ]]
 }
 
-ghpost::gh_body() {
-  local a
+# Invariant: GHPOST_ARG_ROLE names each GHPOST_ARGV entry opt, val or pos, and no short opt entry carries its value.
+ghpost::_split_shorts() {
+  local form="$1" values="" w entry run lead takes
+  shift
+  GHPOST_ARGV=()
+  GHPOST_ARG_ROLE=()
+  for entry in $_GHPOST_SHORT_VALUES; do
+    [[ "$form" =~ ${entry%:*} ]] && values="${entry##*:}" && break
+  done
+  if [[ -z "$values" ]]; then
+    GHPOST_ARGV=("$@")
+    return 0
+  fi
   while (($#)); do
-    a="$1"
+    w="$1"
     shift
-    case "$a" in
-      -F | --body-file) ghpost::file_operand "${1-}" && shift ;;
-      --body-file=*) ghpost::file_operand "${a#--body-file=}" ;;
-      -F?*) ghpost::file_operand "${a#-F}" ;;
+    takes=0
+    case "$w" in
+      --)
+        ghpost::_arg opt "$w"
+        for w in "$@"; do ghpost::_arg pos "$w"; done
+        return 0
+        ;;
+      --*)
+        ghpost::_arg opt "$w"
+        [[ "$w" =~ $_GHPOST_LONG_VALUE_RE || ("$w" == --comment && "$form" =~ -(close|reopen)$) ]] && takes=1
+        ;;
+      -?*)
+        run=""
+        [[ "$w" =~ ^-([A-Za-z]+) ]] && run="${BASH_REMATCH[1]}"
+        lead="${run%%["$values"]*}"
+        if [[ "$lead" == "$run" ]]; then
+          ghpost::_arg opt "$w"
+          continue
+        fi
+        [[ -n "$lead" ]] && ghpost::_arg opt "-$lead"
+        w="${w:${#lead}+1}"
+        ghpost::_arg opt "-${w:0:1}"
+        w="${w:1}"
+        [[ "$w" == =?* ]] && w="${w#=}"
+        if [[ -n "$w" ]]; then ghpost::_arg val "$w"; else takes=1; fi
+        ;;
+      *) ghpost::_arg pos "$w" ;;
+    esac
+    ((takes && $#)) && ghpost::_arg val "$1" && shift
+  done
+  return 0
+}
+
+ghpost::_arg() {
+  GHPOST_ARG_ROLE+=("$1")
+  GHPOST_ARGV+=("$2")
+}
+
+ghpost::gh_body() {
+  local i
+  for i in "${!GHPOST_ARGV[@]}"; do
+    [[ "${GHPOST_ARG_ROLE[i]}" == opt ]] || continue
+    case "${GHPOST_ARGV[i]}" in
+      -F | --body-file) ghpost::file_operand "${GHPOST_ARGV[i + 1]-}" ;;
+      --body-file=*) ghpost::file_operand "${GHPOST_ARGV[i]#--body-file=}" ;;
       *) ;;
     esac
   done
 }
 
 ghpost::gh_has_comment() {
-  local a
-  for a in "$@"; do
-    [[ "$a" == --comment || "$a" == --comment=* || "$a" =~ ^-[a-z]*c ]] && return 0
+  local i
+  for i in "${!GHPOST_ARGV[@]}"; do
+    [[ "${GHPOST_ARG_ROLE[i]}" == opt && "${GHPOST_ARGV[i]}" =~ ^(-c|--comment(=.*)?)$ ]] && return 0
   done
   return 1
 }
 
 ghpost::gh_release() {
-  local a opt pos=0 text=0 flags=1
+  local i a role pos=0 text=0
   GHPOST_WORDS=()
-  while (($#)); do
-    a="$1"
-    shift
-    if ((flags)); then
-      opt="$a"
-      [[ "$opt" =~ ^-[dp]+([nFtR].*)$ ]] && opt="-${BASH_REMATCH[1]}"
-      case "$opt" in
-        --) flags=0 ;;
-        -F | --notes-file) ghpost::file_operand "${1-}" && text=1 ;;
-        --notes-file=*) ghpost::file_operand "${opt#--notes-file=}" && text=1 ;;
-        -F?*) ghpost::file_operand "${opt#-F}" && text=1 ;;
-        -n* | -t* | --notes | --notes=* | --title | --title=*) text=1 ;;
+  GHPOST_WORD_ROLE=()
+  for i in "${!GHPOST_ARGV[@]}"; do
+    a="${GHPOST_ARGV[i]}"
+    role="${GHPOST_ARG_ROLE[i]}"
+    if [[ "$role" == opt ]]; then
+      case "$a" in
+        -F | --notes-file) ghpost::file_operand "${GHPOST_ARGV[i + 1]-}" && text=1 ;;
+        --notes-file=*) ghpost::file_operand "${a#--notes-file=}" && text=1 ;;
+        -n | -t | --notes | --notes=* | --title | --title=*) text=1 ;;
         *) ;;
       esac
-      if [[ "$a" == -* ]]; then
-        GHPOST_WORDS+=("$a")
-        case "$opt" in
-          -F | --notes-file | -n | --notes | -t | --title | -R | --repo | --target | --discussion-category | --notes-start-tag)
-            (($#)) && GHPOST_WORDS+=("$1") && shift
-            ;;
-          *) ;;
-        esac
-        continue
-      fi
-    fi
-    if ((pos++)); then
+    elif [[ "$role" == pos ]] && ((pos++)); then
       text=1
       if [[ "$GHPOST_TOOL" != PowerShell ]] && ghpost::_literal_operand "$a"; then
         GHPOST_ATTACH+=("$a")
-      else
-        GHPOST_WORDS+=("$a")
+        continue
       fi
-    else
-      GHPOST_WORDS+=("$a")
     fi
+    GHPOST_WORDS+=("$a")
+    GHPOST_WORD_ROLE+=("$role")
   done
   ((text))
 }
 
 ghpost::gh_artifact_body() {
-  local a pos=0 flags=1
-  while (($#)); do
-    a="$1"
-    shift
-    if ((flags)); then
-      case "$a" in
-        --) flags=0 && continue ;;
-        -F | --body-file) ghpost::file_operand "${1-}" && shift && continue ;;
-        --body-file=*) ghpost::file_operand "${a#--body-file=}" && continue ;;
-        -F?*) ghpost::file_operand "${a#-F}" && continue ;;
-        -R | --repo | -b | --body | --name | --commit | --type | --restore-version | --attach | --pr | --issue)
-          (($#)) && shift
-          continue
-          ;;
-        -*) continue ;;
-        *) ;;
-      esac
-    fi
-    if ((pos >= 1)) && [[ ! "$a" =~ ^[0-9]+$ && ! "$a" =~ ^https?:// ]]; then
-      ghpost::file_operand "${a%%#*}"
-    fi
-    ((++pos))
+  local i a pos=0
+  for ((i = ${1:-0}; i < ${#GHPOST_ARGV[@]}; i++)); do
+    a="${GHPOST_ARGV[i]}"
+    case "${GHPOST_ARG_ROLE[i]}:$a" in
+      opt:-F | opt:--body-file) ghpost::file_operand "${GHPOST_ARGV[i + 1]-}" ;;
+      opt:--body-file=*) ghpost::file_operand "${a#--body-file=}" ;;
+      pos:*)
+        if ((pos >= 1)) && [[ ! "$a" =~ ^[0-9]+$ && ! "$a" =~ ^https?:// ]]; then
+          ghpost::file_operand "${a%%#*}"
+        fi
+        ((++pos))
+        ;;
+      *) ;;
+    esac
   done
 }
 
 ghpost::gh_api() {
-  local a v method="" endpoint="" writes=0 mark=${#GHPOST_FILES[@]} stdin0=$GHPOST_STDIN
+  local i a v method="" endpoint="" writes=0 mark=${#GHPOST_FILES[@]} stdin0=$GHPOST_STDIN
   local -a vals=()
-  while (($#)); do
-    a="$1"
-    shift
-    v=""
+  for i in "${!GHPOST_ARGV[@]}"; do
+    a="${GHPOST_ARGV[i]}"
+    if [[ "${GHPOST_ARG_ROLE[i]}" == pos && -z "$endpoint" ]]; then endpoint="$a"; fi
+    [[ "${GHPOST_ARG_ROLE[i]}" == opt ]] || continue
+    v="${GHPOST_ARGV[i + 1]-}"
+    [[ "$a" == --*=* ]] && v="${a#*=}"
     case "$a" in
-      -X | --method) method="${1-}" && shift && continue ;;
-      --method=*) method="${a#--method=}" && continue ;;
-      -X?*) method="${a#-X}" && continue ;;
-      -F | --field) v="${1-}" && shift ;;
-      --field=*) v="${a#--field=}" ;;
-      -F?*) v="${a#-F}" ;;
-      -f | --raw-field)
-        vals+=("${1-}")
-        shift
+      -X | --method | --method=*) method="$v" ;;
+      -F | --field | --field=*)
         writes=1
-        continue
+        vals+=("$v")
+        ghpost::at_operand "${v#*=}"
         ;;
-      --raw-field=*) vals+=("${a#--raw-field=}") && writes=1 && continue ;;
-      -f?*) vals+=("${a#-f}") && writes=1 && continue ;;
-      --input)
-        ghpost::file_operand "${1-}"
-        shift
+      -f | --raw-field | --raw-field=*)
         writes=1
-        continue
+        vals+=("$v")
         ;;
-      --input=*) ghpost::file_operand "${a#--input=}" && writes=1 && continue ;;
-      -H | --header | -q | --jq | -t | --template | --hostname | --cache | -p | --preview) shift && continue ;;
-      -*) continue ;;
-      *)
-        [[ -z "$endpoint" ]] && endpoint="$a"
-        continue
+      --input | --input=*)
+        writes=1
+        ghpost::file_operand "$v"
         ;;
+      *) ;;
     esac
-    writes=1
-    vals+=("$v")
-    ghpost::at_operand "${v#*=}"
   done
   case "${method^^}" in
     "") ;;
@@ -395,7 +414,8 @@ ghpost::_literal_operand() {
 }
 
 ghpost::segment() {
-  local j cmd form="" seg_repo="" words=0
+  local j cmd form="" seg_repo=""
+  local -a roles=()
   ghpost::_heredoc_tie "$@"
   for ((j = 0; j < ${#HOOK_SEG_REDIR_OP[@]}; j++)); do
     ((${HOOK_SEG_REDIR_OPAQUE[j]:-0})) && continue
@@ -470,60 +490,81 @@ ghpost::segment() {
           done
           case "${1-}" in
             --repo=*) seg_repo="${1#--repo=}" && shift ;;
-            -R?*) seg_repo="${1#-R}" && shift ;;
+            -R?*)
+              seg_repo="${1#-R}"
+              seg_repo="${seg_repo#=}"
+              shift
+              ;;
             *) ;;
           esac
+          if (($#)); then
+            ghpost::_split_shorts "gh-$group-$1" "${@:2}"
+            set -- "$1" ${GHPOST_ARGV[@]+"${GHPOST_ARGV[@]}"}
+            roles=(pos ${GHPOST_ARG_ROLE[@]+"${GHPOST_ARG_ROLE[@]}"})
+          fi
           case "$group:${1-}" in
             pr:comment | pr:review | pr:create | pr:new | pr:edit | issue:comment | issue:create | issue:new | issue:edit | discussion:comment | discussion:create | discussion:edit)
               form="gh-$group-$1"
-              ghpost::gh_body "${@:2}"
+              ghpost::gh_body
               ;;
             pr:close | pr:reopen | issue:close | issue:reopen)
-              ghpost::gh_has_comment "${@:2}" && form="gh-$group-$1"
+              ghpost::gh_has_comment && form="gh-$group-$1"
               ;;
             release:create | release:new | release:edit)
-              ghpost::gh_release "${@:2}" && form="gh-release-$1" words=1
+              if ghpost::gh_release; then
+                form="gh-release-$1"
+                set -- "$1" ${GHPOST_WORDS[@]+"${GHPOST_WORDS[@]}"}
+                roles=(pos ${GHPOST_WORD_ROLE[@]+"${GHPOST_WORD_ROLE[@]}"})
+              fi
               ;;
             issue:artifact)
               case "${2-}" in
                 create | new | edit)
                   form="gh-issue-artifact-$2"
-                  ghpost::gh_artifact_body "${@:3}"
+                  ghpost::gh_artifact_body 1
                   ;;
                 *) ;;
               esac
               ;;
             pr-artifact:publish | pr-artifact:edit)
               form="gh-pr-artifact-$1"
-              ghpost::gh_artifact_body "${@:2}"
+              ghpost::gh_artifact_body
               ;;
             *) ;;
           esac
           ;;
-        api) ghpost::gh_api "${@:2}" && form="gh-api" ;;
+        api)
+          ghpost::_split_shorts gh-api "${@:2}"
+          set -- "$1" ${GHPOST_ARGV[@]+"${GHPOST_ARGV[@]}"}
+          roles=(pos ${GHPOST_ARG_ROLE[@]+"${GHPOST_ARG_ROLE[@]}"})
+          ghpost::gh_api && form="gh-api"
+          ;;
         *) ;;
       esac
       ;;
-    gh_pr_artifact_publish)
+    gh_pr_artifact_publish | gh_issue_artifact_publish)
       form="gh-pr-artifact-publish"
-      ghpost::gh_artifact_body "$@"
-      ;;
-    gh_issue_artifact_publish)
-      form="gh-issue-artifact-create"
-      ghpost::gh_artifact_body "$@"
+      ghpost::_split_shorts "$form" "$@"
+      set -- ${GHPOST_ARGV[@]+"${GHPOST_ARGV[@]}"}
+      roles=(${GHPOST_ARG_ROLE[@]+"${GHPOST_ARG_ROLE[@]}"})
+      ghpost::gh_artifact_body
+      [[ "$cmd" == gh_issue_artifact_publish ]] && form="gh-issue-artifact-create"
       ;;
     curl) ghpost::curl "$@" && form="curl" ;;
     *) ;;
   esac
   [[ -n "$form" ]] || return 0
-  ((words)) && set -- "$1" ${GHPOST_WORDS[@]+"${GHPOST_WORDS[@]}"}
   [[ -n "$GHPOST_POST" ]] || GHPOST_POST="$form"
-  local w rest skip=0 attach=0 prev="" before cap=0 seg_start=${#GHPOST_TEXTS[@]}
+  local w role rest skip=0 attach=0 prev="" prev_role="" before before_role i=0 cap=0 seg_start=${#GHPOST_TEXTS[@]}
   local re_sub='(\$\(|`)(cat[[:space:]]+|<[[:space:]]*)([^)`]*)'
   [[ "$GHPOST_TOOL" != PowerShell ]] && [[ "$form" == gh-pr-* || "$form" == gh-issue-* || "$form" == gh-discussion-* ]] && cap=1
   for w in "$@"; do
+    role="${roles[i]-opt}"
+    i=$((i + 1))
     before="$prev"
+    before_role="$prev_role"
     prev="$w"
+    prev_role="$role"
     [[ "$w" == *'$'* ]] && GHPOST_SUBST=1
     rest="$w"
     while [[ "$rest" =~ $re_sub ]]; do
@@ -536,7 +577,7 @@ ghpost::segment() {
       skip=0
       continue
     fi
-    if [[ "$form" == curl || "$form" == gh-api ]]; then
+    if [[ "$role" == opt && ("$form" == curl || "$form" == gh-api) ]]; then
       case "$w" in
         -H | --header)
           skip=1
@@ -553,7 +594,7 @@ ghpost::segment() {
           GHPOST_ATTACH+=("$w")
           continue
         fi
-      elif [[ "$before" != -* || "$before" == - || "$before" == *=* ]]; then
+      elif [[ "$role" == opt && ("$before_role" != opt || "$before" == *=*) ]]; then
         case "$w" in
           --attach) attach=1 ;;
           --attach=*)
@@ -567,6 +608,7 @@ ghpost::segment() {
       fi
     fi
     GHPOST_TEXTS+=("$w")
+    GHPOST_TEXT_ROLE+=("$role")
   done
   GHPOST_SEG_FORM+=("$form")
   GHPOST_SEG_START+=("$seg_start")

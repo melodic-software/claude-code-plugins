@@ -122,6 +122,92 @@ refused "$(post_after_write body.md "cat < bo\dy.md > out.md; $body_post out.md"
 refused "$(post_after_write note1.md 'gh release create v1 -dF- < note?.md')"
 refused "$(post_after_write note1.md 'gh release create v1 -dF-')"
 passes "$(post_after_write note1.md 'gh release create v1 -dFplain.md')"
+while IFS= read -r post; do
+  refused "$(post_after_write note1.md "$post")"
+done <<'CASES'
+gh pr review 1 -cF-
+gh pr review 1 -aF-
+gh pr review 1 -cF/dev/stdin
+gh pr review 1 -cF/dev/fd/0
+gh pr review 1 -cF=-
+gh pr create -dF-
+gh pr create -dfF-
+gh pr -R o/r review 1 -cF-
+gh pr create -t -F- -F -
+gh pr create -t -- -F-
+gh release create v1 -t t -F=-
+gh pr-artifact publish 42 -F-
+gh api repos/o/r/issues -iF=body=@-
+gh api repos/o/r/issues --input=-
+CASES
+conservative_parse_of_flags_gh_rejects_together='gh pr comment 1 -eF-'
+refused "$(post_after_write note1.md "$conservative_parse_of_flags_gh_rejects_together")"
+# Why: the unreadable other.md forces the heredoc scan, so only reads_stdin_gh decides the verdict.
+stdin_probe() { post_after_write note1.md "$1; $body_post other.md"; }
+refused "$(stdin_probe 'gh pr review 1 -cF-')"
+while IFS= read -r post; do
+  refused "$(stdin_probe "$post")"
+done <<'CASES'
+gh gist create -
+gh gist create -- -
+gh gist create --desc -- -F-
+gh gist create -dl -
+gh pr merge 1 -sdF-
+gh pr merge 1 --subject ok -sdF-
+gh pr merge 1 -m -F-
+gh pr list -l bug -F-
+gh pr list -l= -F-
+gh pr list -dl bug -F-
+gh pr list -dl= -F-
+gh pr revert 1 -dF-
+gh pr create -dt= -dF-
+gh pr create -t= -F -
+gh api repos/o/r/issues --field body=@-
+gh api repos/o/r/issues -f title=t -F=body=@/dev/stdin
+CASES
+while IFS= read -r post; do
+  passes "$(stdin_probe "$post")"
+done <<'CASES'
+gh pr review 1 -cFplain.md
+gh pr review 1 -bF-
+gh pr review 1 -cbF-
+gh pr review 1 -cFF-
+gh pr close 1 -cF-
+gh pr reopen 1 --comment -F-
+gh issue close 1 -rF-
+gh pr create -t t -lF- -F plain.md
+gh pr create -t -F- -F plain.md
+gh pr create -dt - -F plain.md
+gh pr -R o/r create -dt -F- -F plain.md
+gh pr create -t t -b ok -- -F-
+gh release create v1 -nF-
+gh api repos/o/r/issues -H -F- -f title=t
+gh api -- -Fbody=@-
+gh api repos/o/r/issues --input body=@-
+gh gist create -- -bF-
+gh gist create -- -F-
+gh pr list --search '-bF-'
+gh pr list --label -F-
+gh pr merge 1 -sbF-
+gh pr merge 1 --subject -sdF- -b ok
+gh pr merge 1 --match-head-commit -F- --author-email -F- -b ok
+gh pr list -l -F-
+gh pr list -dl -F-
+gh pr -R o/r ls -dwS -F-
+gh issue list -wm -F-
+gh discussion list -wS -F-
+gh release list -O -F-
+gh gist create --desc - plain.md
+gh pr list --search -F-
+gh pr list -S -F- -L -F- -s -F- -A -F- -a -F- -B -F- -H -F- -q -F- -t -F- -R -F-
+gh issue list -m -F-
+gh pr list --state -F- --limit -F- --author -F- --json -F- --jq -F- --template -F- --app -F-
+gh issue list --milestone -F- --mention -F-
+gh discussion list --after -F- --order -F- --sort -F-
+gh pr create -t Title -F=report=@-
+gh issue create -t Title --body-file report=@/dev/stdin
+gh release create v1 -F report=@-
+CASES
 for redirect in '<' '<>'; do
   refused "$(post_after_write note1.md "cat $redirect note?.md > out.md; $body_post out.md")"
   passes "$(post_after_write note1.md "cat $redirect 'note?.md' > out.md; $body_post out.md")"
