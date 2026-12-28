@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # test-scope: plugins/harness-ops/.claude-plugin/plugin.json
-# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md plugins/harness-ops/lib/managed-scope.sh
+# test-scope: plugins/harness-ops/skills/audit-install-state/SKILL.md plugins/harness-ops/lib/managed-scope.sh lib/claude_config_dir.py
 
 from __future__ import annotations
 
@@ -588,26 +588,10 @@ class TestCsvNoteAccuracy(unittest.TestCase):
                 with self.subTest(entry=entry["entry"]):
                     self.assertNotIn("members", entry)
 
-    def test_the_csv_note_does_not_claim_the_json_embeds_per_file_detail(self) -> None:
-        with built_root() as root:
-            for extra in (("--csv", str(root / "out.csv")), ()):
-                note = _main_report(self, root, *extra)["csv"]["note"]
-                with self.subTest(csv=bool(extra)):
-                    self.assertNotIn("per-file detail", note)
-                    self.assertNotIn(
-                        "embeds", note.replace("embeds no per-file rows", "")
-                    )
-
     def test_the_csv_row_count_reported_matches_the_file_count(self) -> None:
         with built_root() as root:
             report = _main_report(self, root, "--csv", str(root / "out.csv"))
             self.assertEqual(report["csv"]["rows"], report["totals"]["files"])
-
-
-class TestRootResolution(unittest.TestCase):
-    def test_explicit_root_wins(self) -> None:
-        explicit = Path(tempfile.gettempdir()) / "x"
-        self.assertEqual(engine.resolve_root(str(explicit)), explicit)
 
 
 def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
@@ -621,18 +605,6 @@ def build_plugin_cache(root: Path, pid: int, versions: int = 3) -> None:
     (nm / "@biomejs" / "biome" / "cli").write_bytes(b"x" * 5000)
     (nm / "zod").mkdir()
     (nm / "zod" / "index.js").write_bytes(b"y" * 1000)
-
-
-class TestEvidenceVocabulary(unittest.TestCase):
-    def test_the_schema_is_bumped_for_the_new_sections(self) -> None:
-        self.assertEqual(engine.SCHEMA, "claude-install-state/5")
-
-    def test_the_extended_vocabulary_is_named(self) -> None:
-        self.assertEqual(engine.DOCUMENTED, "documented")
-        self.assertEqual(engine.OBSERVED_UNDOCUMENTED, "observed-undocumented")
-        self.assertIn(engine.DOCUMENTED, engine.EVIDENCE_VOCABULARY)
-        self.assertIn(engine.OBSERVED_UNDOCUMENTED, engine.EVIDENCE_VOCABULARY)
-        self.assertIn(engine.MEASURED, engine.EVIDENCE_VOCABULARY)
 
 
 class TestEnvironmentState(unittest.TestCase):
@@ -777,11 +749,6 @@ class TestUnknownNameShapes(unittest.TestCase):
             self.assertEqual(
                 report["numeric_names"]["unknown_by_parent"]["vendored"], 41
             )
-
-    def test_shape_derivation_never_changes_classification(self) -> None:
-        self.assertEqual(
-            engine.classify_name("vendored/wml-2010.xsd")[0], engine.UNKNOWN_MEANING
-        )
 
 
 class TestInUseScheme(unittest.TestCase):

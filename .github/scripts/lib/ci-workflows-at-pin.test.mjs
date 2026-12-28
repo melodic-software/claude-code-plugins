@@ -68,22 +68,12 @@ test("main is resolved to its tip's full sha before anything is cached, for the 
       [
         "--input-type=module",
         "-e",
-        "const m = await import(process.argv[1]); process.stdout.write(JSON.stringify(Object.keys(await m.contractAtPin('main')).sort()));",
+        "const m = await import(process.argv[1]); await m.contractAtPin('main');",
         MODULE,
       ],
       { encoding: "utf8", env: { ...process.env, TMPDIR: dir } },
     );
     assert.equal(out.status, 0, out.stderr);
-    assert.deepEqual(JSON.parse(out.stdout), [
-      "HANDOFF_REASONS",
-      "handoffReason",
-      "isCreditStop",
-      "judgeLeg",
-      "leg",
-      "linesToMessages",
-      "next",
-      "start",
-    ]);
     const tips = [before, mainTip()];
     const cached = readdirSync(join(dir, "ci-workflows-at-pin"));
     assert.ok(

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { test } from "node:test";
 
 import { droppedSocket, tempDir } from "./github-test-helpers.mjs";
-import { isGraphQLRead, retryFetch } from "./retry-fetch.mjs";
+import { retryFetch } from "./retry-fetch.mjs";
 
 const dropped = () => droppedSocket({ message: "Bearer ghs_secret" });
 
@@ -188,50 +188,6 @@ test("a write is sent once unless the caller marks it safeToResend, which never 
   );
   assert.equal(h.sent.length, 3);
   assert.equal("safeToResend" in h.sent[2].init, false);
-});
-
-test("a GraphQL query is sent again; a mutation, or a query document holding one, is not", async () => {
-  const body = (query) => JSON.stringify({ query });
-  const h = harness([dropped(), 200, dropped(), 200, dropped(), dropped()]);
-  assert.equal(
-    (
-      await h.send("https://api/graphql", {
-        method: "POST",
-        body: body("query($n: Int!) { repository { id } }"),
-      })
-    ).status,
-    200,
-  );
-  assert.equal(
-    (
-      await h.send("https://api/graphql", {
-        method: "POST",
-        body: body("# note\n{ viewer { login } }"),
-      })
-    ).status,
-    200,
-  );
-  assert.equal(h.sent.length, 4);
-  await assert.rejects(
-    h.send("https://api/graphql", {
-      method: "POST",
-      body: body("mutation { addStar(input: {}) { clientMutationId } }"),
-    }),
-    TypeError,
-  );
-  await assert.rejects(
-    h.send("https://api/graphql", { method: "POST", body: body("query A { x } mutation B { y }") }),
-    TypeError,
-  );
-  assert.equal(h.sent.length, 6);
-});
-
-test("a mutation after a # inside a string is still a write", () => {
-  const init = {
-    method: "POST",
-    body: JSON.stringify({ query: 'query A { x(s: "#") } mutation B { y }' }),
-  };
-  assert.equal(isGraphQLRead("https://api/graphql", init), false);
 });
 
 test("a retry line names the error and its cause code, never its message", async () => {

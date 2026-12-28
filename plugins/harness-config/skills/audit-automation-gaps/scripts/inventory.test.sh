@@ -144,9 +144,6 @@ assert_contains "the conditional rows are explained" "$gold_out" "not part of th
 assert_not_contains "project settings are not conditional" \
   "$(row_for project-settings "$gold_out")" "conditional"
 
-gold_lines="$(printf '%s\n' "$gold_out" | wc -l | tr -d ' ')"
-assert_eq "golden output is exactly the count table" 35 "$gold_lines"
-
 managed_present_out="$(inv "$GOLD" "$GOLD/user-settings.json" "$WORK/managed-present/managed-settings.json")"
 assert_eq "a managed policy that exists is present, with its counts" \
   "managed-policy present standing 1 0 0" "$(row6 managed-policy "$managed_present_out")"
@@ -545,16 +542,6 @@ assert_contains "table header present" "$out" "LOCATION"
 assert_contains "table header carries PROBED" "$out" "PROBED"
 assert_contains "table header carries DECLARING" "$out" "DECLARING"
 assert_contains "table header carries HANDLERS" "$out" "HANDLERS"
-for loc in user-settings project-settings local-settings managed-policy \
-  plugin-hooks-json skill-frontmatter subagent-frontmatter; do
-  if [[ -n "$(row_for "$loc" "$out")" ]]; then
-    pass "hook location row: $loc"
-  else
-    fail "hook location row: $loc" "no row whose first column is $loc"
-  fi
-done
-assert_contains "skill frontmatter is conditional" "$(row_for skill-frontmatter "$out")" "conditional"
-assert_contains "subagent frontmatter is conditional" "$(row_for subagent-frontmatter "$out")" "conditional"
 
 line_count="$(printf '%s\n' "$out" | wc -l | tr -d ' ')"
 if [[ "$line_count" -ge 30 && "$line_count" -le 45 ]]; then

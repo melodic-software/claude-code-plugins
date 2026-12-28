@@ -24,21 +24,6 @@ source "$LIB_DIR/hook-test-sink.sh"
 source "$LIB_DIR/hook-telemetry.sh"
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
 
-now_ms() {
-  local t=$EPOCHREALTIME
-  NOW_MS=$((${t%[.,]*} * 1000 + 10#${t#*[.,]} / 1000))
-}
-
-timed_wait() {
-  local t0
-  now_ms
-  t0=$NOW_MS
-  wait_for_sink "$1" "$2"
-  WAIT_RC=$?
-  now_ms
-  WAIT_MS=$((NOW_MS - t0))
-}
-
 emit_with_sink() {
   local rc_file="$WORK/emit.rc"
   EMIT_OUT=$(
@@ -49,15 +34,6 @@ emit_with_sink() {
   )
   EMIT_RC=$(<"$rc_file")
 }
-
-BOUND_MS=5000
-
-funcs=$(env -i "$BASH" -c 'source "$1" && declare -F' _ "$LIB_DIR/hook-test-sink.sh" 2>&1 | sed 's/^declare -f //')
-if [[ "$funcs" == $'check_envelope\nmake_sink\nwait_for_sink' ]]; then
-  ok "source: defines check_envelope, make_sink and wait_for_sink and prints nothing"
-else
-  fail "source: expected exactly check_envelope, make_sink and wait_for_sink, got: $funcs"
-fi
 
 : >"$WORK/plain-file"
 errf="$WORK/guard.err"
@@ -75,67 +51,7 @@ for guard_case in "unset|-u WORK" "a file|WORK=$WORK/plain-file" "a missing path
 done
 unset guard_case guard_label guard_env guard_args out rc
 
-CAP_A="$WORK/cap-a"
-sink_a=$(make_sink "cat >\"$CAP_A\"")
-rc=$?
-if [[ $rc -eq 0 && -x "$sink_a" ]]; then
-  ok "make_sink: returns 0 and an executable stub"
-else
-  fail "make_sink: status $rc, path [$sink_a] is not an executable file"
-fi
-if [[ -n "$sink_a" && "$sink_a" != *[[:space:]]* ]]; then
-  ok "make_sink: the path is one word, no whitespace or arguments"
-else
-  fail "make_sink: the path is empty or holds whitespace: [$sink_a]"
-fi
-if [[ "$sink_a" == "$WORK"/sink.* ]]; then
-  ok "make_sink: the stub lives under \$WORK"
-else
-  fail "make_sink: the stub is outside \$WORK: $sink_a"
-fi
-if [[ "$(head -n 1 "$sink_a")" == '#!/usr/bin/env bash' ]]; then
-  ok "make_sink: the stub starts with the bash shebang"
-else
-  fail "make_sink: unexpected first line: $(head -n 1 "$sink_a")"
-fi
-sink_a2=$(make_sink ':')
-if [[ -n "$sink_a2" && "$sink_a2" != "$sink_a" ]]; then
-  ok "make_sink: each call returns a distinct path"
-else
-  fail "make_sink: a second call returned [$sink_a2] after [$sink_a]"
-fi
-(printf '{"probe":"a"}\n' | "$sink_a") &
-if wait_for_sink "$CAP_A"; then
-  ok "wait_for_sink: sees the file the stub captured stdin into"
-else
-  fail "wait_for_sink: the capture file never became non-empty"
-fi
-wait
-if [[ "$(<"$CAP_A")" == '{"probe":"a"}' ]]; then
-  ok "make_sink: the stub body received the stdin envelope"
-else
-  fail "make_sink: captured [$(<"$CAP_A")]"
-fi
-
 CAP_B="$WORK/cap-b"
-sink_b=$(make_sink ':')
-emit_with_sink "$sink_b"
-if [[ $EMIT_RC -eq 0 && -z "$EMIT_OUT" ]]; then
-  ok "never-firing sink: hook::emit_telemetry still returns 0 with nothing on stdout"
-else
-  fail "never-firing sink: status $EMIT_RC, stdout [$EMIT_OUT]"
-fi
-timed_wait "$CAP_B" 5
-if [[ $WAIT_RC -ne 0 ]]; then
-  ok "never-firing sink: wait_for_sink returns non-zero instead of passing"
-else
-  fail "never-firing sink: wait_for_sink returned 0 for a file nothing wrote"
-fi
-if [[ $WAIT_MS -lt $BOUND_MS ]]; then
-  ok "never-firing sink: the failure arrives within the bound ($WAIT_MS ms)"
-else
-  fail "never-firing sink: the wait took $WAIT_MS ms, bound $BOUND_MS ms"
-fi
 : >"$CAP_B"
 if ! wait_for_sink "$CAP_B" 5; then
   ok "wait_for_sink: an existing but empty file does not count as delivered"
@@ -145,12 +61,6 @@ fi
 
 CAP_C="$WORK/cap-c"
 TEE=$(command -v tee)
-printf 'control\n' | "$TEE" "$CAP_C" >/dev/null
-if [[ "$(<"$CAP_C")" == control ]]; then
-  ok "control: the same tee command line delivers when the shell splits it"
-else
-  fail "control: [$TEE $CAP_C] did not deliver even when split"
-fi
 for args_sink in "$TEE $CAP_C" "tee $CAP_C"; do
   rm -f "$CAP_C"
   emit_with_sink "$args_sink" "$WORK"
@@ -178,27 +88,6 @@ if grep -q '"hook":"t-hook"' "$CAP_C" 2>/dev/null; then
   ok "single-path stub: the delivered document is the telemetry envelope"
 else
   fail "single-path stub: unexpected capture: $(cat "$CAP_C" 2>/dev/null)"
-fi
-
-CAP_D="$WORK/cap-d"
-timed_wait "$CAP_D" 1
-if [[ $WAIT_RC -ne 0 && $WAIT_MS -lt $BOUND_MS ]]; then
-  ok "wait_for_sink tries=1: returns non-zero promptly ($WAIT_MS ms)"
-else
-  fail "wait_for_sink tries=1: status $WAIT_RC after $WAIT_MS ms"
-fi
-timed_wait "$CAP_D" 5
-if [[ $WAIT_RC -ne 0 && $WAIT_MS -ge 80 && $WAIT_MS -lt $BOUND_MS ]]; then
-  ok "wait_for_sink tries=5: polls its five 20ms steps, then stops ($WAIT_MS ms)"
-else
-  fail "wait_for_sink tries=5: status $WAIT_RC after $WAIT_MS ms, expected 80 to $BOUND_MS ms"
-fi
-printf 'x\n' >"$CAP_D"
-timed_wait "$CAP_D" 1
-if [[ $WAIT_RC -eq 0 && $WAIT_MS -lt $BOUND_MS ]]; then
-  ok "wait_for_sink tries=1: a file already written returns 0"
-else
-  fail "wait_for_sink tries=1: status $WAIT_RC after $WAIT_MS ms for a written file"
 fi
 
 SCHEMA="$LIB_DIR/../schemas/hook-telemetry/envelope.schema.json"

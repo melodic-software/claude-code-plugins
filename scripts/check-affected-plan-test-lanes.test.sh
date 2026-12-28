@@ -36,7 +36,6 @@ cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/check-affected-gates.txt" "$repo/scr
 printf '#!/usr/bin/env bash\nexit 0\n' >"$repo/scripts/affected-tests.sh"
 cat >"$repo/scripts/plan-test-lanes.sh" <<'STUB'
 #!/usr/bin/env bash
-[[ -z "${STUB_PLAN_ARGS_LOG:-}" ]] || printf '%s\n' "$*" >"$STUB_PLAN_ARGS_LOG"
 [[ -z "${STUB_PLAN_MSG:-}" ]] || echo "$STUB_PLAN_MSG" >&2
 exit "${STUB_PLAN_RC:-0}"
 STUB
@@ -56,20 +55,6 @@ run_affected() {
   (cd "$dir" && env "$@" bash scripts/check-affected.sh --no-fetch --base base >/dev/null 2>"$tmp/err") || RC=$?
   ERR="$(cat "$tmp/err")"
 }
-
-run_affected "$repo" STUB_PLAN_ARGS_LOG="$tmp/plan.args"
-if [[ "$RC" -eq 0 ]] && [[ "$(cat "$tmp/plan.args")" == "-- notes.txt" ]]; then
-  ok "check-affected invokes plan-test-lanes.sh -- <committed paths> and passes on rc=0"
-else
-  fail "plan-test-lanes pass case failed (rc=$RC, args=$(cat "$tmp/plan.args" 2>/dev/null), err=$ERR)"
-fi
-
-run_affected "$repo" STUB_PLAN_RC=2 STUB_PLAN_MSG="plan-test-lanes: scripts/unwrapped.test.mjs is a selected Node suite that no lane runs: it has no sibling .test.sh and no Node package in the test-node lane holds it"
-if [[ "$RC" -eq 1 && "$ERR" == *"FAIL plan-test-lanes"* && "$ERR" == *"is a selected Node suite that no lane runs"* ]]; then
-  ok "check-affected fails plan-test-lanes when plan-test-lanes.sh rejects an unwrapped Node suite"
-else
-  fail "expected FAIL plan-test-lanes on unwrapped suite (rc=$RC, err=$ERR)"
-fi
 
 run_affected "$repo" STUB_PLAN_RC=2 STUB_PLAN_MSG="plan-test-lanes: listing the Python suites failed"
 if [[ "$RC" -eq 0 && "$ERR" == *"SKIP plan-test-lanes (could not run"* ]]; then

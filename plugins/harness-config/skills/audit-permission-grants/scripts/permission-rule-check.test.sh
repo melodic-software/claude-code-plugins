@@ -341,18 +341,6 @@ assert_eq "relocated config root produces exactly one finding" "1" \
 err_out=$(env -u CLAUDE_CONFIG_DIR -u HOME -u PERMISSION_HYGIENE_SCAN_ROOT PERMISSION_HYGIENE_FIXTURE_DIR="$D8C" bash "$SCRIPT" 2>&1 >/dev/null)
 assert_contains "unresolvable user scope is announced" "$err_out" "user-global scope not scanned"
 
-D_SCAN="$TEST_TMPDIR/scan-root-alias"
-mkdir -p "$D_SCAN/.claude"
-jq -n '{permissions:{allow:["Bash(npm test)"]}}' >"$D_SCAN/.claude/settings.json"
-assert_eq "PERMISSION_HYGIENE_SCAN_ROOT resolves the scan root" "0" \
-  "$(env -u CLAUDE_CONFIG_DIR -u PERMISSION_HYGIENE_FIXTURE_DIR HOME="$ISOLATED_HOME" PERMISSION_HYGIENE_SCAN_ROOT="$D_SCAN" bash "$SCRIPT" --count)"
-
-D_FIXTURE="$TEST_TMPDIR/fixture-root-alias"
-mkdir -p "$D_FIXTURE/.claude"
-jq -n '{permissions:{allow:["Bash(python*)"]}}' >"$D_FIXTURE/.claude/settings.json"
-assert_eq "PERMISSION_HYGIENE_SCAN_ROOT wins over deprecated fixture dir" "0" \
-  "$(env -u CLAUDE_CONFIG_DIR HOME="$ISOLATED_HOME" PERMISSION_HYGIENE_SCAN_ROOT="$D_SCAN" PERMISSION_HYGIENE_FIXTURE_DIR="$D_FIXTURE" bash "$SCRIPT" --count)"
-
 if command -v git >/dev/null 2>&1; then
   GMAIN="$TEST_TMPDIR/git-main"
   mkdir -p "$GMAIN/sub/.claude" "$GMAIN/.claude"

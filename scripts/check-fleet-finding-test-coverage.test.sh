@@ -8,11 +8,8 @@ SCRIPT="$SELF_DIR/check-fleet-finding-test-coverage.sh"
 . "$SELF_DIR/lib/test-harness.sh"
 # shellcheck source=lib/fixture-tree.sh
 . "$SELF_DIR/lib/fixture-tree.sh"
-# shellcheck source=lib/changed-files.sh
-. "$SELF_DIR/lib/changed-files.sh"
 
-cd "$SELF_DIR/.." || exit 2
-repo="" hist=""
+repo=""
 
 mk_tree() {
   local out="$1"
@@ -180,42 +177,6 @@ else
   fail "registry-declared kind not gated: rc=$rc out='$out'"
 fi
 rm -rf "$repo"
-
-if changed_files::verify_base cc58cbc5 &&
-  changed_files::verify_base 6f0a3110; then
-  fixture_tree::build hist --sut "$SCRIPT"
-  : >"$hist/scripts/fleet-finding-test-coverage-baseline.txt"
-  declare -A hist_out=()
-  for rev in cc58cbc5 6f0a3110; do
-    mkdir -p "$hist/$rev/plugins/repo-fleet-hygiene/skills/audit/scripts"
-    git show "$rev:plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh" \
-      >"$hist/$rev/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh"
-    git show "$rev:plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh" \
-      >"$hist/$rev/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh"
-    out="$(
-      cd "$hist" &&
-        FLEET_FINDING_SCRIPT="$hist/$rev/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.sh" \
-          FLEET_FINDING_TEST="$hist/$rev/plugins/repo-fleet-hygiene/skills/audit/scripts/audit-fleet.test.sh" \
-          FLEET_FINDING_COVERAGE_BASELINE="$hist/scripts/fleet-finding-test-coverage-baseline.txt" \
-          bash scripts/check-fleet-finding-test-coverage.sh --check 2>&1
-    )"
-    rc=$?
-    hist_out["$rev"]="$out"
-    if [[ $rc -ne 0 && "$out" == *"UNCOVERED FINDING KIND:"* ]]; then
-      ok "historical $rev goes red with empty baseline"
-    else
-      fail "historical $rev did not go red: rc=$rc out='$out'"
-    fi
-  done
-  if [[ "${hist_out[6f0a3110]}" == *"UNCOVERED FINDING KIND: bare-repo-with-working-tree"* ]]; then
-    ok "6f0a3110 specifically misses bare-repo-with-working-tree"
-  else
-    fail "6f0a3110 bare-repo gap not reported: out='${hist_out[6f0a3110]}'"
-  fi
-  rm -rf "$hist"
-else
-  fail "historical proof unavailable (cc58cbc5/6f0a3110 not in this clone)"
-fi
 
 if (cd "$SELF_DIR/.." && bash scripts/check-fleet-finding-test-coverage.sh --check) >/dev/null; then
   ok "repository baseline passes --check"

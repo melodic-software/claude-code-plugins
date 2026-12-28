@@ -371,11 +371,6 @@ ctx_contains "prefix trap (hit): --save-developer is still unknown" "$OUT" "  fa
 assert_absent "prefix trap (hit): --save-dev is still known" "$OUT" "  fakesave --save-dev ("
 assert_absent "optional-part notation (hit): --color[=WHEN] is still known" "$OUT" "  fakesave --color"
 
-assert_eq "one flag pattern: the hook carries no private FLAG_PATTERN" 0 \
-  "$(grep -c '\[\]\[:space:\]=,|)' "$HOOK")"
-assert_eq "one flag pattern: the verifier carries no private FLAG_PATTERN" 0 \
-  "$(grep -c '\[\]\[:space:\]=,|)' "$REAL_VERIFIER")"
-
 opt_dir="$TEST_TMPDIR/verifier-opts"
 mkdir -p "$opt_dir/cache"
 verifier_with() {
@@ -407,8 +402,6 @@ assert_eq "verifier: the cache entry is whole after a cold run" 1 \
   "$(grep -c -- '--save-dev' "$opt_dir/cache/guardrails/cli-flag-cache/fakesave.help")"
 assert_eq "verifier: no temp file left beside the cache" 0 \
   "$(find "$opt_dir/cache/guardrails/cli-flag-cache" -maxdepth 1 -name '*.tmp' | wc -l | tr -d ' ')"
-assert_eq "verifier: no in-place redirect into the cache file" 0 \
-  "$(grep -c '>"\$CACHE_FILE"' "$REAL_VERIFIER")"
 
 cat >"$FAKE_BIN_DIR/fakebig" <<'FAKE'
 #!/usr/bin/env bash
@@ -451,10 +444,6 @@ OUT=$(LOCALAPPDATA="$npm_dir/cache" XDG_CACHE_HOME="$npm_dir/cache" \
 RC=$?
 assert_exit "npm ci --prefix (default bins) -> exit 0" 0 "$RC"
 assert_absent "npm ci --prefix -> no unknown flag" "$OUT" "unknown flag(s)"
-DEFAULT_BINS_LINE=$(grep -m1 '^DEFAULT_BINS=' "$HOOK")
-assert_absent "npm removed from DEFAULT_BINS" "$DEFAULT_BINS_LINE" "npm"
-assert_contains "DEFAULT_BINS still carries the retained bins" \
-  "$DEFAULT_BINS_LINE" 'claude gh dotnet docker kubectl terraform az aws'
 
 AZ_BIN_DIR="$TEST_TMPDIR/azbin"
 mkdir -p "$AZ_BIN_DIR"

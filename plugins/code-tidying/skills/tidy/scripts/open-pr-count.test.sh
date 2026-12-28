@@ -122,12 +122,6 @@ printf 'tidy_max_open: 1\n' >"$repo/team/rules/code-tidying.yaml"
 out="$(run_at "$repo" count1)"
 assert_contains "the bound home is read" "$out" "Throttle active: yes"
 
-repo="$(new_repo retired docs/conventions)"
-printf 'upkeep_max_open: 1\n' >"$repo/docs/conventions/code-tidying.yaml"
-out="$(run_at "$repo" count2)"
-assert_contains "retired upkeep_max_open is ignored (falls to default)" "$out" "Throttle limit: 3, default"
-assert_contains "retired upkeep_max_open does not throttle at 2" "$out" "Throttle active: no"
-
 tidy_out=$(bash "$SCRIPT_DIR/tidy-setting.sh" upkeep_max_open 2>&1)
 rc=$?
 assert_exit "tidy-setting.sh rejects retired upkeep_max_open" 2 "$rc"

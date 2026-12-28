@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: .github/scripts/release-publish-plugins/write-release-commit.sh .github/workflows/release-publish-plugins.yml
+# test-scope: .github/scripts/release-publish-plugins/write-release-commit.sh
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL=/dev/null
@@ -7,19 +7,12 @@ export GIT_CONFIG_NOSYSTEM=1
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 SCRIPT="$ROOT/.github/scripts/release-publish-plugins/write-release-commit.sh"
-WORKFLOW="$ROOT/.github/workflows/release-publish-plugins.yml"
 
 # shellcheck source=scripts/lib/test-harness.sh
 . "$ROOT/scripts/lib/test-harness.sh"
 
 TMP_ROOT="$(mktemp -d)" || exit 2
 trap 'rm -rf "$TMP_ROOT"' EXIT
-
-if grep -qF 'run: bash .github/scripts/release-publish-plugins/write-release-commit.sh' "$WORKFLOW"; then
-  ok "workflow invokes write-release-commit.sh"
-else
-  fail "workflow does not invoke write-release-commit.sh"
-fi
 
 REPO="$TMP_ROOT/repo"
 BIN="$TMP_ROOT/bin"

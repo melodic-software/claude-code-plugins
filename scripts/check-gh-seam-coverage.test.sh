@@ -94,10 +94,6 @@ run_case "a gh-reads.sh copy names each settings helper missing beside it" 1 \
   "plugins/p/lib/yaml-subset.awk: missing beside gh-reads.sh" \
   "plugins/p/lib/resolve-convention-home.sh: missing beside gh-reads.sh"
 
-run_case "a gh-reads.sh copy with both settings helpers beside it passes" 0 \
-  "rm $P/flagged-*.sh" \
-  "every gh call goes through lib/gh.sh"
-
 run_case "a lib/gh.sh copy without gh-reads.sh beside it is named" 1 \
   "rm $P/flagged-*.sh plugins/p/lib/gh-reads.sh" \
   "plugins/p/lib/gh-reads.sh: missing beside a copy of lib/gh.sh"

@@ -206,23 +206,6 @@ assert_contains "drive path: written on Windows" "$out" "wrote: $drive_file (use
 out="$(cd "$T/drive" && OSTYPE=msys run drive check --user-file "$drive_file" session=opus)"
 assert_contains "drive path: check reads it on Windows" "$out" '"layer":"user-config","path":"'"$drive_file"'","state":"read"'
 
-fixture oldignored
-mkdir -p "$T/oldignored/home/.claude" "$T/oldignored/repo/.claude"
-printf 'schema: 1\nroles:\n  worker:\n    effort: high\n' >"$T/oldignored/home/.claude/multi-agent.yaml"
-printf 'schema: 1\nroles:\n  worker:\n    model: sonnet\n' >"$T/oldignored/repo/.claude/multi-agent.local.yaml"
-out="$(run oldignored check session=opus)"
-assert_contains "check: old files are not read and bundled defaults apply" "$out" '"source":{"model":"bundled","effort":"bundled"}'
-assert_lacks "check: no old-path warning row" "$out" 'old path'
-assert_eq "check: no stderr warning for old files" "" "$(cat "$T/oldignored.err")"
-out="$(run oldignored apply --layer local --write roles.worker.effort=low)"
-assert_eq "local apply succeeds even when an old personal file exists" 0 "$?"
-assert_contains "local apply writes the canonical path" "$out" "wrote: $T/oldignored/repo/docs/conventions/multi-agent.local.yaml (local layer)"
-out="$(run oldignored apply --layer user --write --user-file "$T/oldignored/role-map.yaml" roles.worker.effort=low)"
-assert_eq "user apply succeeds even when an old user file exists" 0 "$?"
-assert_contains "user apply writes the option file" "$out" "wrote: $T/oldignored/role-map.yaml (user layer)"
-run oldignored apply --migrate >/dev/null
-assert_eq "--migrate is no longer accepted" 2 "$?"
-
 mkdir -p "$T/homeroot"
 git -C "$T/homeroot" init -q
 "$SUT" apply --root "$T/homeroot" --home "$T/homeroot" --layer local roles.worker.effort=low >/dev/null 2>"$T/homeroot.err"

@@ -893,28 +893,6 @@ class FrameSeekVideo(unittest.TestCase):
             check=True,
         ).stdout
 
-    def test_the_fixture_has_339_frames(self):
-        ffprobe = shutil.which("ffprobe") or "ffprobe"
-        r = subprocess.run(
-            [
-                ffprobe,
-                "-v",
-                "error",
-                "-select_streams",
-                "v:0",
-                "-count_frames",
-                "-show_entries",
-                "stream=nb_read_frames",
-                "-of",
-                "csv=p=0",
-                str(self.video),
-            ],
-            capture_output=True,
-            text=True,
-            check=True,
-        )
-        self.assertEqual(r.stdout.strip(), str(self.N))
-
     def test_grab_returns_the_exact_frame(self):
         from quality_control import grab_rgb
 

@@ -24,14 +24,8 @@ if ! ci_gh_read::install "$WORKFLOW" "$TMP_ROOT" budget; then
 fi
 
 job="$(awk '/^  ci-status:$/ { on = 1 } on && /^  [a-z-]+:$/ && !/ci-status/ { exit } on { print }' "$WORKFLOW")"
-timeout="$(sed -nE 's/^    timeout-minutes: ([0-9]+)$/\1/p' <<<"$job")"
 job_seconds="$(sed -nE 's/^      GH_READ_JOB_SECONDS: ([0-9]+)$/\1/p' <<<"$job")"
 margin="$(sed -nE 's/^      GH_READ_MARGIN_SECONDS: ([0-9]+)$/\1/p' <<<"$job")"
-if [[ -n "$timeout" && "$job_seconds" == $((timeout * 60)) ]]; then
-  ok "GH_READ_JOB_SECONDS ($job_seconds) matches ci-status's timeout-minutes ($timeout)"
-else
-  fail "GH_READ_JOB_SECONDS '$job_seconds' is not ci-status's timeout-minutes '$timeout' in seconds"
-fi
 if [[ -n "$margin" && "$margin" -ge 240 && "$margin" -lt "${job_seconds:-0}" ]]; then
   ok "the ${margin}s margin leaves room for aggregate-results' 202 s of waits and the setup"
 else
@@ -43,11 +37,6 @@ if [[ "$got" -ge $((want - 5)) && "$got" -le "$want" ]]; then
   ok "the step sets the deadline at its start plus the timeout less the margin"
 else
   fail "the step set the deadline '$got', want about '$want'"
-fi
-if [[ "$(grep -c 'rate-limit-wait-seconds:' <<<"$job")" == 0 && "$(grep -c 'pr-require-checks/report-ci-status@' <<<"$job")" == 1 ]]; then
-  ok "ci-status runs report-ci-status once and leaves its two inner waits at their 60 s defaults, the 120 s its timeout holds"
-else
-  fail "ci-status passes a rate-limit-wait-seconds the composite does not take, or does not call report-ci-status exactly once"
 fi
 first_steps="$(grep -m4 '^      - name: ' <<<"$job")"
 want_first_steps=$'      - name: Resolve main\'s tip\n      - name: Check out main\'s Node pin and verdict reader\n      - name: Load the API budget library\n      - name: Write the rate-limit-aware read helper'

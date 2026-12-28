@@ -161,15 +161,6 @@ describe("buildYtDlpArgs", () => {
     expect(args).toEqual(["--cookies", "/tmp/legacy-cookies.txt"]);
   });
 
-  it("prefers the new spelling when both old and new are set", () => {
-    const args = resolveYtDlpAuthArgs({
-      VIDEO_DIGEST_YT_DLP_COOKIES_FILE: "/tmp/new-cookies.txt",
-      YOUTUBE_YT_DLP_COOKIES_FILE: "/tmp/legacy-cookies.txt",
-      VIDEO_DIGEST_YT_DLP_JS_RUNTIMES: "off",
-    });
-    expect(args).toEqual(["--cookies", "/tmp/new-cookies.txt"]);
-  });
-
   it("auth override wins over env for browser cookies", () => {
     const args = resolveYtDlpAuthArgs(
       { VIDEO_DIGEST_YT_DLP_COOKIES_FROM_BROWSER: "chrome" },

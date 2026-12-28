@@ -125,9 +125,3 @@ test("each call waits for the pace before it fetches", async (t) => {
   await budgetedClient(ENV, { pace: async () => order.push("pace") })("GET", "/a");
   assert.deepEqual(order, ["pace", "fetch"]);
 });
-
-test("fetch is read at call time, so a stub set after the client is built answers", async (t) => {
-  const call = budgetedClient(ENV);
-  stubFetch(t, () => Response.json({ late: true }));
-  assert.deepEqual(await call("GET", "/a"), { late: true });
-});

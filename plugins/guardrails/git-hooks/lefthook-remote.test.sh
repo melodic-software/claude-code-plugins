@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # test-scope: plugins/guardrails/git-hooks/lefthook-remote.yml plugins/guardrails/git-hooks/entries.json plugins/guardrails/lib/git-hooks/install.mjs plugins/guardrails/git-hooks/commit-msg-convention.sh plugins/guardrails/git-hooks/pre-commit-content.sh plugins/guardrails/git-hooks/pre-push-content.sh plugins/guardrails/git-hooks/content-scan.sh plugins/guardrails/git-hooks/gitleaks-scan.sh plugins/guardrails/git-hooks/gitleaks-content.toml plugins/guardrails/hooks/block-no-verify.sh .lefthook/*/guardrails-* .lefthook/remote-entry.sh lefthook-remote.yml plugins/*/git-hooks/lefthook-remote.yml lib/git-hooks/lefthook-remote-harness.sh .github/scripts/pr-require-checks/install-lefthook.sh
-# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/prerequisites.json plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh
+# test-scope: plugins/guardrails/.claude-plugin/plugin.json plugins/guardrails/prerequisites.json plugins/guardrails/hooks/hook-path.sh plugins/guardrails/hooks/resolve-convention-pattern.sh plugins/guardrails/lib/path-detection/hardcoded-path-patterns.sh plugins/guardrails/lib/path-detection/machine-path-patterns.sh plugins/guardrails/lib/secret-detection/secret-patterns.sh lib/automation-conventions-query.jq lib/automation-conventions-query.mjs lib/automation-conventions.sh lib/standards-checkout.sh plugins/guardrails/git-hooks/commit-ranges.awk plugins/guardrails/git-hooks/non-reindent-ranges.awk plugins/guardrails/git-hooks/push-destination.sh
 set -uo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 _repo_root="$HERE"
@@ -57,17 +57,11 @@ git -C "$REPO" rm -q --cached notes.md
 rm "$REPO/notes.md"
 
 if command -v jq >/dev/null 2>&1; then
-  mkdir -p "$REPO/plugins/alpha/.claude-plugin" "$REPO/plugins/alpha/skills/setup"
-  printf '{"name":"alpha","version":"0.1.0"}\n' >"$REPO/plugins/alpha/.claude-plugin/plugin.json"
-  : >"$REPO/plugins/alpha/skills/setup/SKILL.md"
-  git -C "$REPO" add plugins
-  lr_commit "ABC-3: plugin"
-  git -C "$REPO" push -q origin main >/dev/null 2>&1
-  printf 'Run `/alpha:missing`.\n' >"$REPO/NOTES.md"
-  git -C "$REPO" add NOTES.md
-  lr_commit "ABC-4: cite"
+  printf 'clean\n' >"$REPO/clean.md"
+  git -C "$REPO" add clean.md
+  lr_commit "ABC-4: clean"
   lr_push
-  lr_expect_pass "pre-push: an unresolved skill reference does not block, since reference-verify left pre-push"
+  lr_expect_pass "pre-push: a clean commit passes"
   printf 'b\ntoken=ghp_%s\n' "$(printf 'B%.0s' {1..36})" >"$REPO/later.md"
   git -C "$REPO" add later.md
   git -C "$REPO" commit -q --no-verify -m "ABC-5: later" >/dev/null 2>&1

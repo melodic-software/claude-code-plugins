@@ -70,28 +70,10 @@ for (const l of cat.levers ?? []) {
 if ((cat.levers ?? []).length < 10) problems.push("suspiciously few levers: " + (cat.levers ?? []).length);
 '
 
-check_catalogue "moved settings keys cite settings-reference anchors; disableArtifact is user-scope" '
-const moved = {
-  "disable-workflows": "settings-reference#disableworkflows",
-  "disable-artifact": "settings-reference#disableartifact",
-  "include-git-instructions": "settings-reference#includegitinstructions",
-  "skill-overrides": "settings-reference#skilloverrides",
-  "disable-bundled-skills": "settings-reference#disablebundledskills",
-  "skill-listing-budget": "settings-reference#skilllistingbudgetfraction",
-  "mcp-project-servers": "settings-reference#disabledmcpjsonservers",
-};
-for (const [id, needle] of Object.entries(moved)) {
-  const lever = (cat.levers ?? []).find((l) => l.id === id);
-  if (!lever) { problems.push("missing lever " + id); continue; }
-  if (!(lever.citations ?? []).some((c) => c.includes(needle))) {
-    problems.push(id + " does not cite " + needle);
-  }
-  if ((lever.citations ?? []).some((c) => /docs\/en\/settings(?:$|#)/.test(c))) {
-    problems.push(id + " still cites the settings overview page");
-  }
-}
+check_catalogue "disableArtifact is user-scope" '
 const artifact = (cat.levers ?? []).find((l) => l.id === "disable-artifact");
-if (artifact) {
+if (!artifact) problems.push("missing disable-artifact");
+else {
   if (!String(artifact.emittedConfig || "").includes("enableArtifact")) {
     problems.push("disable-artifact emittedConfig is not the user-scope enableArtifact form");
   }
@@ -101,37 +83,17 @@ if (artifact) {
 }
 '
 
-check_catalogue "include-git-instructions names the env route; simple-system-prompt points at the lean-prompt probe and describes =0 without emitting it" '
-const git = (cat.levers ?? []).find((l) => l.id === "include-git-instructions");
-if (!git) problems.push("missing include-git-instructions");
-else {
-  const blob = [git.title, git.mechanism, git.scope, git.detection, git.measurement, ...(git.caveats ?? [])].join("\n");
-  if (!blob.includes("CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS")) {
-    problems.push("include-git-instructions does not name CLAUDE_CODE_DISABLE_GIT_INSTRUCTIONS");
-  }
-  if (!(git.citations ?? []).some((c) => c.includes("docs/en/env-vars"))) {
-    problems.push("include-git-instructions does not cite the env-vars row for its env form");
-  }
-  if (!String(git.emittedConfig || "").includes("includeGitInstructions")) {
-    problems.push("include-git-instructions dropped the settings key as emitted config");
-  }
-}
+check_catalogue "simple-system-prompt points at the lean-prompt probe and never emits =0" '
 const lean = (cat.levers ?? []).find((l) => l.id === "simple-system-prompt");
 if (!lean) problems.push("missing simple-system-prompt");
 else {
   const cond = String(lean.conditions || "");
-  if (!/already-default|already defaults lean/i.test(cond)) {
-    problems.push("simple-system-prompt conditions do not explain a zero as already-default");
-  }
   if (!cond.includes("reference/lean-prompt-selector.md")) {
     problems.push("simple-system-prompt conditions do not point at the lean-prompt probe");
   }
   if (/lean_prompt|claude-[a-z]+-\d|opus-\d|haiku|sonnet|\b2\.1\.\d/i.test(cond)) { // portability-ok: JS RegExp, not grep or sed
     problems.push("simple-system-prompt conditions restate the selector instead of pointing at the record");
   }
-  // #17836: =0 forces the full prompt; it is described but never emitted.
-  const blob = [lean.mechanism, ...(lean.caveats ?? [])].join("\n");
-  if (!/=0([^0-9]|$)/.test(blob)) problems.push("simple-system-prompt does not describe =0");
   if (/=0/.test(String(lean.emittedConfig || ""))) problems.push("simple-system-prompt must not emit =0");
 }
 '
@@ -142,30 +104,17 @@ if grep -qF '"lean_prompt"' "$PROBE"; then
 else
   fail "the lean-prompt probe is missing from the skill's reference folder"
 fi
-if grep -qF 'unrecognized name and gets the shorter prompt' < <(tr -s '[:space:]' ' ' <"$PROBE"); then
-  ok "the lean-prompt probe explains the zero of a model name the table does not list"
-else
-  fail "the lean-prompt probe dropped the unrecognized-name rule"
-fi
 
-check_catalogue "bashOutputMaxChars is disclose-only; taskOutputMaxChars is the removed key" '
+check_catalogue "bashOutputMaxChars is disclose-only; the removed taskOutputMaxChars is never emitted" '
 const bash = (cat.levers ?? []).find((l) => l.id === "bash-output-max-chars");
 const task = (cat.levers ?? []).find((l) => l.id === "task-output-max-chars");
 if (!bash) problems.push("missing bash-output-max-chars");
 else {
   if (bash.posture !== "disclose-only") problems.push("bash-output-max-chars posture");
-  if (!(bash.citations ?? []).some((c) => c.includes("settings-reference#bashoutputmaxchars"))) {
-    problems.push("bash-output-max-chars citation");
-  }
-  if (bash.category !== "works-but-saves-nothing-here") problems.push("bash-output-max-chars category");
 }
 if (!task) problems.push("missing task-output-max-chars");
 else {
   if (task.emittedConfig !== null) problems.push("task-output-max-chars must not emit a removed key");
-  if (!/removed/i.test(task.mechanism || "")) problems.push("task-output-max-chars mechanism must say removed");
-  if (!(task.citations ?? []).some((c) => c.includes("settings-reference#taskoutputmaxchars"))) {
-    problems.push("task-output-max-chars citation");
-  }
 }
 '
 

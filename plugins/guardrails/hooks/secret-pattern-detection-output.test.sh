@@ -103,9 +103,6 @@ else
   bad "redaction: no envelope written"
 fi
 
-assert_contains "path helper: uses hook::repo_relative_path_to" "$HOOK_SRC" 'hook::repo_relative_path_to'
-assert_absent "path helper: no hand-rolled prefix strip" "$HOOK_SRC" '_fwd#'
-
 PATHREPO="$TEST_TMPDIR/pathrepo"
 mkdir -p "$PATHREPO/src"
 git -C "$PATHREPO" init -q

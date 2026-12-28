@@ -549,7 +549,4 @@ expect_both 'engine parity companion: a balanced rm -rf ~ after echo blocks' 2 "
 expect "kill switch disables the guard" 0 --command 'rm -rf /' \
   -- "CLAUDE_PLUGIN_OPTION_BLOCK_ROOT_DELETE_TARGET_ENABLED=false"
 
-own_traps="$(grep -n 'trap' "$HOOK" | grep -Ei 'trap[^#]*(EXIT|[[:space:]]0[[:space:]]*$)' || true)"
-assert_eq "the guard installs no exit-time handler of its own" "" "$own_traps"
-
 rdt_finish

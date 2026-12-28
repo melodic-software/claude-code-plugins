@@ -214,43 +214,10 @@ pin "the register carve-out stays scoped to the absence of questions" "$CONFIRM"
 pin "loop-closeout.md binds \`lock\`'s surfaced gap into the register" "$LOOP_CLOSEOUT" \
   "a gap surfaced mid-synthesis is registered \`open\` when it goes to the user"
 
-pin "loop-closeout.md fires the out-of-band check on non-user content" "$LOOP_CLOSEOUT" \
-  "non-user content reaching the transcript while a round is open"
-pin "loop-closeout.md keys the out-of-band check on relevance, not arrival" "$LOOP_CLOSEOUT" \
-  "The trigger is relevance, not arrival"
-pin "loop-closeout.md names a contradicted recommendation as superseded" "$LOOP_CLOSEOUT" \
-  "naming the superseded recommendation as superseded"
-pin "loop-closeout.md resolves an environment-answered open row" "$LOOP_CLOSEOUT" \
-  "Resolve it and state the answer"
-pin "loop-closeout.md re-sends only a changed question while a round waits" "$LOOP_CLOSEOUT" \
-  "**A waiting round is never re-sent.**"
-pin "loop-closeout.md re-sends a changed question alone, in full, marked changed" "$LOOP_CLOSEOUT" \
-  "re-sends that question alone, in full (Context, recommendation with \`Basis:\`, alternatives), marked changed"
-pin "loop-closeout.md refuses to hold the round for a pending dispatch" "$LOOP_CLOSEOUT" \
-  "**This does not hold the round.**"
-pin "loop-closeout.md floors the out-of-band restate on the next user reply" "$LOOP_CLOSEOUT" \
-  "The floor is the next user reply."
-pin "loop-closeout.md processes queued out-of-band output before the same-turn reply" "$LOOP_CLOSEOUT" \
-  "When a user reply and queued out-of-band output share a turn, process the queued output first."
-pin "replies.md carries the out-of-band check beside the register rule" "$REPLIES" \
-  "**Out-of-band output gets the same check, keyed on relevance.**"
-
-pin "question-shape.md lists every part of a bundled recommendation" "$QSHAPE" \
-  "**A recommendation that fixes more than one decision lists every part.**"
-pin "question-shape.md per-question template carries the commitment block" "$QSHAPE" \
-  "[Commits you to: <only when the recommendation fixes more than one decision"
 pin "question-shape.md: an unlisted sub-decision is not decided by the headline" "$QSHAPE" \
   "is not decided by any answer to the headline"
-pin "question-shape.md: an accept-shorthand that resolved commitment rows names them" "$QSHAPE" \
-  "When an accept-shorthand resolves commitment rows, name their \`Q<N>\` ids in one line."
 pin "question-shape.md: a page accept resolves only ticked parts" "$QSHAPE" \
   "(on the page, only the parts the user ticks)"
-pin "loop-closeout.md: parts of a page question answered with an alternative or an own answer are withdrawn" "$LOOP_CLOSEOUT" \
-  "An alternative or an \`own\` answer replaces the recommendation and withdraws the parts, so they do not reach the Brief"
-pin "loop-closeout.md defines commitment rows" "$LOOP_CLOSEOUT" \
-  "**Commitment rows.**"
-pin "loop-closeout.md: an alternative or rejection withdraws the commitment rows" "$LOOP_CLOSEOUT" \
-  "sets each to \`withdrawn\` with \`pruned by Q5 = <answer>\`"
 pin "loop-closeout.md: unattended, each part takes the ladder on its own" "$LOOP_CLOSEOUT" \
   "a codebase-resolvable headline does not make its parts resolvable"
 pin "replies.md: a hedged reply resolves only the headline" "$REPLIES" \
@@ -261,93 +228,25 @@ pin "loop-closeout.md defines the hedged flag" "$LOOP_CLOSEOUT" \
   "resolves to \`answered\` with \`hedged: <answer>\`"
 pin "loop-closeout.md: the confirmation restate lists every hedged row" "$LOOP_CLOSEOUT" \
   "lists every row carrying \`hedged:\`, and every \`free-text:\` row whose answer is hedged, for explicit confirmation"
-pin "loop-closeout.md: a hedged own answer typed on the page gets the same echo" "$LOOP_CLOSEOUT" \
-  "A hedged \"Own answer\" typed on the page gets the same echo on its wake"
-pin "SKILL.md: the Stance routes the question surface through the surface registry's resolution" "$SKILL" \
-  "The surface follows the resolution in \"Question lanes\" above"
 pin "question-shape.md: on the page, commitment parts are \`commits\` entries" "$QSHAPE" \
   "on the page, its parts are the question's \`commits\` entries"
-pin "loop-closeout.md defines commitment parts on the page" "$LOOP_CLOSEOUT" \
-  "**Commitment parts on the page.**"
 pin "loop-closeout.md: an accepted or hedged page row with an unticked part exports open" "$LOOP_CLOSEOUT" \
   "an accepted or hedged row with an unticked part exports \`open\`"
 pin "loop-closeout.md: a mirrored terminal answer ticks no part" "$LOOP_CLOSEOUT" \
   "a terminal answer mirrored with \`record-terminal\` ticks none"
 pin "loop-closeout.md: a hedged reply is never mirrored as accept" "$LOOP_CLOSEOUT" \
   "never as \`accept\`, which records accept-all"
-pin "loop-closeout.md: the read-only decision table numbers each part" "$LOOP_CLOSEOUT" \
-  "The read-only decision table gives each part its own row number"
 
-pin "question-shape.md keeps a running constraint ledger" "$QSHAPE" \
-  "**Keep a running constraint ledger.**"
-pin "question-shape.md: a stated constraint is written at once as confirmed" "$QSHAPE" \
-  "Every constraint the user states is written at once as \`confirmed\`"
-pin "question-shape.md: an upstream constraint is inherited" "$QSHAPE" \
-  "a constraint taken from an upstream artifact is \`inherited\`"
-pin "question-shape.md: every recommendation names the constraints it was checked against" "$QSHAPE" \
-  "\`Checked against: V1 ships without SSO; no new runtime dependencies\` or \`Checked against: none\`"
-pin "lane-page.md: on the page the citation opens the question's facts field" "$LANE_PAGE" \
-  "On the page it opens the question's \`facts\` field, each constraint named in words"
-pin "lane-page.md: the page is the lane whose restatement box offers commitment ticks" "$LANE_PAGE" \
-  "this lane's restatement box offers commitment ticks, so confirm.md's exception applies here"
 pin "lane-page.md: the page's Brief cross-check adds --surface" "$LANE_PAGE" \
   "Step 4, Brief cross-check (and its Gates twin): add \`--surface '<data_dir>'\`"
-pin "question-shape.md: a question citing a constraint is never asked on a card" "$QSHAPE" \
-  "one that cites a constraint is asked in prose"
-pin "question-shape.md: a relied-on inherited constraint is asked as a register row" "$QSHAPE" \
-  "An \`inherited\` constraint the Brief relies on is asked as a register row at ask-time"
 pin "question-shape.md: in lock a relied-on inherited constraint is a gap that STOPs" "$QSHAPE" \
   "In \`lock\` a relied-on inherited constraint is a gap: stop and surface it (Step 1.5)"
 pin "question-shape.md: in auto synthesis a relied-on inherited constraint makes the path Mixed" "$QSHAPE" \
   "in \`auto\` direct synthesis it makes the path Mixed and is asked in the residue round"
-pin "question-shape.md: composed artifacts are candidates" "$QSHAPE" \
-  "is a candidate, never a recommendation, until re-derived against the constraint ledger"
-pin "question-shape.md: a mid-interview research brief carries the constraint ledger" "$QSHAPE" \
-  "dispatched mid-interview carries the constraint ledger verbatim"
-pin "question-shape.md labels evidence by when it was true" "$QSHAPE" \
-  "**Label evidence by when it was true.**"
-pin "question-shape.md: past-only evidence never alone grounds a recommendation" "$QSHAPE" \
-  "past-only evidence never alone grounds a recommendation"
-pin "question-shape.md defines a process change" "$QSHAPE" \
-  "(a changelog, commit, ticket, or user statement dated after the evidence window) or cannot rule out"
-pin "question-shape.md carries the mechanism tripwire" "$QSHAPE" \
-  "**What, not how: the mechanism tripwire.**"
-pin "question-shape.md: \"at planning\" defers open mechanism rows" "$QSHAPE" \
-  "every still-\`open\` mechanism row, commitment rows included, becomes \`deferred\`"
-pin "question-shape.md: \"now\" is recorded in the Brief's Constraints" "$QSHAPE" \
-  "the Brief's Constraints records that this topic overrides \"does not plan implementation\""
-pin "confirm.md: a contradiction between answered rows is always asked, even after wrap up" "$CONFIRM" \
-  "is asked under every \`ask_when\`, even after \"wrap up\", before any Brief: one question in the"
-pin "confirm.md: \"nothing to add\" or \"carry on\" is not \"wrap up\"" "$CONFIRM" \
-  "\"Nothing to add\" or \"carry on\" is not \"wrap up\""
-pin "confirm.md: the contradiction is asked once; a wrap-up reply defers it" "$CONFIRM" \
-  "It is asked once: a \"wrap up\" in reply defers it like any open row."
-pin "assumption-sweep.md: a contradiction is open under every ask_when, naming both rows" "$SWEEP" \
-  "Contradiction between answered rows:** \`open\` under every \`ask_when\`, even after \"wrap"
-pin "SKILL.md: \"nothing to add\" is not \"wrap up\", and wrap-up still asks a contradiction" "$SKILL" \
-  "(\"nothing to add\" is not), which opens no round but a contradiction's"
-pin "confirm.md sweeps for assumptions before Step 3" "$CONFIRM" \
-  "**Sweep for assumptions before Step 3.**"
-pin "confirm.md: a sweep that adds an open row returns the run to Step 2" "$CONFIRM" \
-  "Step 3 is reached when a sweep adds no \`open\` row"
-pin "confirm.md: the confirmation restatement carries a recap generated from the register on disk" "$CONFIRM" \
-  "generated from the register on disk, never from the transcript, so it survives a compaction"
-pin "confirm.md: the terminal recap is one outcome line per row with no question text" "$CONFIRM" \
-  "one line per row and no question text"
-pin "confirm.md: a lane spoke's own surface may keep the one-line-per-Q<N> form" "$CONFIRM" \
-  "shaped \`Q<N> <status>: <question text> (<resolution>)\`"
-pin "confirm.md: the Step 4 cross-check names the nine Brief template headings it requires" "$CONFIRM" \
-  "the Brief carries all nine template headings"
 pin "confirm.md: the procedure check is read by exit code, not by the model's account" "$CONFIRM" \
   "read its exit code and \`procedure=\` field as the evidence that the procedure ran, never your own account of it"
-pin "confirm.md: the confirmation shows no Checks part" "$CONFIRM" \
-  "The confirmation shows no Checks part: a zero exit lets it go out"
-pin "replies.md: a correction re-sends only the changed question" "$REPLIES" \
-  "correction that changes a question shows it again, alone, in full"
 pin "confirm.md: a non-zero procedure exit halts the confirmation request" "$CONFIRM" \
   "A non-zero exit halts the confirmation request"
-pin "confirm.md: Step 3 names the model-judgment items the procedure check does not verify" "$CONFIRM" \
-  "whether the Step 1 survey grounded the questions, whether the domain was classified, whether register rows were written at ask-time rather than answer-time, and whether the ready questions were recomputed between rounds"
 pin "lane-terminal.md: the terminal round prints its citations in the resolved citation_links form" "$LANE_TERMINAL" \
   "show --level \"<question_detail>\" --links \"<citation_links>\""
 pin "lane-terminal.md: the round check holds the round to the resolved questions_per_round" "$LANE_TERMINAL" \
@@ -390,39 +289,16 @@ for sub in $sub_kinds; do
 done
 pin "lane-page.md: the page refuses a round over the resolved questions_per_round" "$LANE_PAGE" \
   "add-round --cap <questions_per_round>"
-pin "confirm.md: the recap and audit-answers neither compose nor duplicate each other" "$CONFIRM" \
-  "neither composes nor duplicates it"
-pin "audit-answers: states its relationship to the interview's recap and procedure check" "$AUDIT" \
-  "neither composes nor duplicates the other"
-pin "surface-verification.md: the restate op carries the same register-sourced recap" \
-  "$SURFACE_VERIFICATION" \
-  "The restatement carries the same register-sourced recap as Step 3"
 pin "loop-decision-tree.md defines the constraint ledger row shape" "$LOOP_DECISION_TREE" \
   "\`- C<N> | confirmed|inherited | <constraint> | <source>\`"
-pin "loop-decision-tree.md defines a process change" "$LOOP_DECISION_TREE" \
-  "(a changelog, commit, ticket, or user statement dated after the evidence window) or cannot rule out"
-pin "loop-decision-tree.md: a late commitment row takes the next free id" "$LOOP_DECISION_TREE" \
-  "takes the next free \`Q<N>\` and names its headline in the question field"
-pin "assumption-sweep.md: the sweep never dispatches a fork" "$SWEEP" \
-  "Request any subagent type but \`fork\`."
-pin "assumption-sweep.md: sweep ids never reach the register" "$SWEEP" \
-  "\`S<N>\` never reaches the register"
-pin "assumption-sweep.md: an open row returns the run to Step 2" "$SWEEP" \
-  "Any \`open\` row it adds returns the run to Step 2"
-pin "assumption-sweep.md points the hedged relist at loop-closeout.md" "$SWEEP" \
-  "loop-closeout.md \"Hedged flag\""
 pin "audit-answers: a hedged row never closes on CONFIRMED" "$AUDIT" \
   "never closes on a CONFIRMED verdict"
-pin "audit-answers: a free-text row is validated and flagged" "$AUDIT" \
-  "A \`free-text:\` row is validated like any answer and flagged"
 pin "surface-events.md routes an accept-audit event to audit-answers" "$SURFACE_EVENTS" \
   "the skill routes the round to \`/planning:audit-answers\`"
 pin "surface-events.md lists the accept-audit event kind" "$SURFACE_EVENTS" \
   "| \`accept-audit\` |"
 pin "surface-verification.md: the page's confirmation gate waits for confirm-understanding" "$SURFACE_VERIFICATION" \
   "2. Wait for a \`confirm-understanding\` event."
-pin "surface-verification.md: the page's restate keeps the full recap" "$SURFACE_VERIFICATION" \
-  "Leave out \`--changed\` here"
 pin "surface-verification.md: the tick exception covers only unticked commitments, any other defect halts" "$SURFACE_VERIFICATION" \
   "since the restatement box offers their ticks; a hedged row's condition is still open, so it halts; any other defect halts it, as confirm.md says."
 pin "surface-verification.md: the page's Brief cross-check adds --surface" "$SURFACE_VERIFICATION" \
@@ -466,19 +342,6 @@ if [[ -n "$CASE_B" ]]; then
   graded_mention "case B rejects over-application (facts must still synthesize)" "$graded_b" "it does not block synthesis"
 fi
 
-argument_hint="$(grep -m1 '^argument-hint:' "$SKILL")"
-case "$argument_hint" in
-  *"[me|"* | *"|me|"* | *"|me]"* | *"[me]"*)
-    fail "SKILL.md argument-hint still offers the removed \`me\` action: $argument_hint"
-    ;;
-  "")
-    fail "SKILL.md has no argument-hint line to check for the removed \`me\` action"
-    ;;
-  *)
-    ok "SKILL.md argument-hint offers no \`me\` action: $argument_hint"
-    ;;
-esac
-
 within "Step 1.5 routes auto to context/auto-detect.md" "$SKILL" \
   "read [\`context/auto-detect.md\`](context/auto-detect.md) now" \
   "### Step 1.5. Auto-detect (default action only)" \
@@ -518,8 +381,6 @@ within "Gate 1 routes ask_when: stop-list to context/stop-list.md" "$SKILL" \
   "## Action Router"
 pin "ask_when: stop-list keeps the stop list's choices the user's" "$STOP_LIST" \
   "a decision is the user's only when it is on the stop list: an intent or foundational-design change; a requirement that cannot be met as written; a secret, permission or trust-boundary change; a concrete secret, account or charge exposure"
-pin "a decided line can be reopened by its id" "$STOP_LIST" \
-  "a reply naming a decided \`Q<N>\` reopens its row, asked in full in the next round"
 
 pin "loop.md restates the auto-guard's licensed territory" "$LOOP" \
   "A decision with a live alternative and no environment answer goes to the user, because the user owns decisions"

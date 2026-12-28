@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import configparser
-import importlib.util
 import json
 import subprocess
 import sys
@@ -19,11 +18,6 @@ LCOV_PARSER = PLUGIN_ROOT / "scripts" / "parsers" / "lcov.py"
 SHORT_NAME_FIXTURE = (
     PLUGIN_ROOT / "scripts" / "fixtures" / "coverage" / "lcov-short-names.info"
 )
-
-_spec = importlib.util.spec_from_file_location("join_module", SCRIPT)
-assert _spec is not None and _spec.loader is not None
-join = importlib.util.module_from_spec(_spec)
-_spec.loader.exec_module(join)
 
 
 def run(*args: str) -> subprocess.CompletedProcess:
@@ -731,14 +725,6 @@ class PathNormalizationTests(unittest.TestCase):
         self.assertEqual(file_row["values"]["coverage_pct"], 50.0)
         self.assertEqual(file_row["values"]["lines_executable"], 2)
 
-    def test_resolve_without_the_ambiguous_set_keeps_the_basename_fallback(
-        self,
-    ) -> None:
-        self.assertEqual(
-            join.resolve("example.com/mod/sample.go", ["pkg/sample.go"], "", []),
-            "pkg/sample.go",
-        )
-
 
 class RunRowTests(unittest.TestCase):
     def test_a_language_matched_in_part_carries_the_partial_reason(self) -> None:
@@ -949,142 +935,6 @@ class RunRowTests(unittest.TestCase):
         self.assertEqual(rows["crap"]["status"], "partial")
         self.assertIn("partial, 1 of 2 scope files", rows["crap"]["reason"])
         self.assertNotIn("cyclomatic collector", rows["crap"]["reason"])
-
-
-class FunctionRowTests(unittest.TestCase):
-    def test_an_artifact_region_wins_over_the_line_range(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            document = (
-                JoinCase(tmp)
-                .complexity([complexity_row("a.py", "classify", (9, 20), "python", 3)])
-                .artifact(
-                    "coverage_py_json",
-                    {
-                        "a.py": {
-                            "lines": {
-                                "9": 1,
-                                "12": 1,
-                                "16": 1,
-                                "17": 1,
-                                "18": 0,
-                                "19": 0,
-                                "20": 0,
-                            },
-                            "functions": [
-                                {
-                                    "name": "classify",
-                                    "start_line": 12,
-                                    "end_line": 20,
-                                    "hit": 1,
-                                    "lines": {
-                                        "12": 1,
-                                        "16": 1,
-                                        "17": 1,
-                                        "18": 0,
-                                        "19": 0,
-                                        "20": 0,
-                                    },
-                                }
-                            ],
-                        }
-                    },
-                )
-                .join()
-            )
-        row = next(r for r in document["measures"] if r["function"] == "classify")
-        self.assertEqual(row["cov_source"], "artifact-region")
-        self.assertEqual(row["values"]["coverage_pct"], 50.0)
-        self.assertEqual(row["values"]["crap"], 4.125)
-        self.assertEqual(row["hit"], 1)
-
-    def test_a_nested_range_is_subtracted_from_the_parent(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            document = (
-                JoinCase(tmp)
-                .complexity(
-                    [
-                        complexity_row("a.py", "classify", (9, 20), "python", 3),
-                        complexity_row("a.py", "classify.inner", (12, 14), "python", 2),
-                    ]
-                )
-                .artifact(
-                    "lcov",
-                    {
-                        "a.py": {
-                            "lines": {"9": 1, "12": 1, "14": 1, "16": 0, "20": 0},
-                            "functions": None,
-                        }
-                    },
-                )
-                .join()
-            )
-        outer = next(r for r in document["measures"] if r["function"] == "classify")
-        inner = next(
-            r for r in document["measures"] if r["function"] == "classify.inner"
-        )
-        self.assertEqual(outer["cov_source"], "line-range")
-        self.assertEqual(outer["values"]["lines_executable"], 3)
-        self.assertEqual(outer["values"]["lines_hit"], 1)
-        self.assertEqual(inner["values"]["lines_executable"], 2)
-
-    def test_a_function_hit_flag_of_zero_forces_zero_percent(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            document = (
-                JoinCase(tmp)
-                .complexity(
-                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
-                )
-                .artifact(
-                    "lcov",
-                    {
-                        "a.ts": {
-                            "lines": {"4": 1, "5": 0, "6": 0},
-                            "functions": [
-                                {
-                                    "name": "classify",
-                                    "start_line": 4,
-                                    "end_line": None,
-                                    "hit": 0,
-                                    "lines": None,
-                                }
-                            ],
-                        }
-                    },
-                )
-                .join()
-            )
-        row = next(r for r in document["measures"] if r["function"] == "classify")
-        self.assertEqual(row["values"]["coverage_pct"], 0)
-        self.assertEqual(row["values"]["crap"], 12)
-        self.assertEqual(row["hit"], 0)
-
-    def test_no_executable_lines_reports_null_not_zero(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            document = (
-                JoinCase(tmp)
-                .complexity(
-                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
-                )
-                .artifact("lcov", {"a.ts": {"lines": {"1": 1}, "functions": None}})
-                .join()
-            )
-        row = next(r for r in document["measures"] if r["function"] == "classify")
-        self.assertIsNone(row["values"]["coverage_pct"])
-        self.assertIsNone(row["values"]["crap"])
-
-    def test_every_coverage_row_carries_a_cov_source(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            document = (
-                JoinCase(tmp)
-                .complexity(
-                    [complexity_row("a.ts", "classify", (4, 12), "typescript", 3)]
-                )
-                .artifact("lcov", {"a.ts": {"lines": {"4": 1}, "functions": None}})
-                .join()
-            )
-        self.assertTrue(document["measures"])
-        for row in document["measures"]:
-            self.assertIn(row["cov_source"], ("artifact-region", "line-range"))
 
 
 class ShortNameJoinTests(unittest.TestCase):

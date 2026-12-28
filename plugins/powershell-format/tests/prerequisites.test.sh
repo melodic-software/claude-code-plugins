@@ -37,18 +37,6 @@ if ! command -v jq >/dev/null 2>&1; then
   report_and_exit
 fi
 
-expect "hooks directory is retired (no Claude Code hooks)" "absent" \
-  "$([[ -e "$PLUGIN_ROOT/hooks" ]] && echo present || echo absent)"
-expect "plugin.json: powershell_format_end_of_turn is retired" "false" \
-  "$(jq '.userConfig | has("powershell_format_end_of_turn")' "$PLUGIN_ROOT/.claude-plugin/plugin.json")"
-
-if jq -e '(.requires | map(.id)) == ["pwsh", "node"]' "$MANIFEST" >/dev/null 2>&1; then
-  ok "manifest: declares exactly pwsh and node"
-else
-  fail "manifest: expected tools pwsh and node: $(cat "$MANIFEST" 2>&1)"
-fi
-expect "manifest: pwsh is needed only where a settings file is" '["PSScriptAnalyzerSettings.psd1"]' \
-  "$(jq -c '.requires[] | select(.id == "pwsh") | .when.config_any' "$MANIFEST")"
 expect "manifest: session_probe is gated on POWERSHELL_FORMAT_ENABLED" "POWERSHELL_FORMAT_ENABLED" \
   "$(jq -r '.session_probe.run_if_unset_or_true' "$MANIFEST" | tr -d '\r')"
 

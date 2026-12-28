@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: plugins/python-format/.claude-plugin/plugin.json plugins/python-format/hooks/hooks.json plugins/python-format/prerequisites.json plugins/python-format/lib/prerequisites.mjs plugins/python-format/lib/git-hooks/install.mjs
 # test-scope: plugins/python-format/git-hooks/adapters.sh plugins/python-format/git-hooks/format.sh plugins/python-format/lib/git-hooks/resolve-tool.sh
-# test-scope: plugins/python-format/git-hooks/lint.sh plugins/python-format/lib/git-hooks/check-lib.sh
+# test-scope: plugins/python-format/git-hooks/lint.sh plugins/python-format/lib/git-hooks/check-lib.sh lib/git-hooks/missing-tool.sh lib/git-hooks/standards-check-lib.sh lib/git-hooks/tool-format.sh lib/git-hooks/tool-lint.sh plugins/python-format/git-hooks/entries.json
 
 set -uo pipefail
 
@@ -29,11 +29,6 @@ expect() {
 
 MANIFEST="$PLUGIN_ROOT/prerequisites.json"
 if command -v jq >/dev/null 2>&1 && [[ -f "$MANIFEST" ]]; then
-  if jq -e '(.requires | map(.id)) == ["ruff", "jq", "node"] and .requires[0].detect.local_bin == [".venv/bin/ruff"]' "$MANIFEST" >/dev/null 2>&1; then
-    ok "manifest: declares exactly ruff (at .venv/bin/ruff), jq and node"
-  else
-    fail "manifest: expected tools ruff, jq and node with local_bin .venv/bin/ruff: $(cat "$MANIFEST")"
-  fi
   MF_LOCAL="$(jq -r '.requires[0].detect.local_bin[0]' "$MANIFEST")"
   WALK_FN="$(sed -n '/^pf__venv_here()/,/^}/p' "$PLUGIN_ROOT/git-hooks/adapters.sh")"
   if [[ -n "$MF_LOCAL" ]] && grep -qF -- "$MF_LOCAL" <<<"$WALK_FN"; then

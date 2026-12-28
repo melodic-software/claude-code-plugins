@@ -17,14 +17,11 @@ const dropped = () => droppedSocket({ message: "Bearer ghs_secret" });
 const quietLatch = () =>
   createRateLimitLatch({ log: () => {}, fail: () => {}, limits: () => ({}), stopFile: null });
 
-test("retry-fetch and github-client import shared predicates from retry-core and retryApi is removed", () => {
-  assert.equal(retryFetchModule.isGraphQLRead, isGraphQLRead);
+test("retry-fetch and github-client re-export retry-core's failure predicate, label and resend marker", () => {
   assert.equal(retryFetchModule.networkError, networkFailure);
-  assert.equal(githubClient.graphqlQuery, isGraphQLRead);
   assert.equal(githubClient.networkFailure, networkFailure);
   assert.equal(githubClient.errorLabel, errorLabel);
   assert.equal(githubClient.RESEND_ONCE, RESEND_ONCE);
-  assert.equal("retryApi" in retryFetchModule, false);
 });
 
 test("networkFailure and errorLabel classify failures without leaking error messages", () => {

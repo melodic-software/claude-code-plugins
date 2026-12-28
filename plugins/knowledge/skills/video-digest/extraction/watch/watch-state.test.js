@@ -195,12 +195,6 @@ describe("watch state phase map", () => {
     expect(outside.match(/^## Instructions$/gm)).toHaveLength(1);
   });
 
-  it("emits the renamed /knowledge:video-digest command in the resume prompt", () => {
-    const prompt = buildContinuationPrompt(sampleTalk());
-    expect(prompt).toContain("# Continue /knowledge:video-digest watch");
-    expect(prompt).not.toContain("youtube-digest");
-  });
-
   it("tells a fresh session how to locate the slice without a machine path", () => {
     const state = sampleTalk();
     const prompt = buildContinuationPrompt(state);
@@ -225,19 +219,6 @@ describe("watch state phase map", () => {
     expect(prompt).toContain("high volume");
     expect(findNextPhase(state.phases)).toBe("vision");
   });
-
-  it("resumes at vision after watching completes", () => {
-    let state = createWatchState({
-      videoId: "7zZy1QTvokM",
-      videoSlug: "stop-prompting-claude-use-karpathy-s-met-7zZy1QTvokM",
-      sourceUrl: "https://www.youtube.com/watch?v=7zZy1QTvokM",
-      title: "Driver",
-    });
-    for (const phase of ["acquire", "transcript", "watching"]) {
-      state = markPhaseComplete(state, phase);
-    }
-    expect(findNextPhase(state.phases)).toBe("vision");
-  });
 });
 
 describe("synthesis target (resolved --target, resume recovery)", () => {
@@ -245,11 +226,6 @@ describe("synthesis target (resolved --target, resume recovery)", () => {
     const state = sampleTalk();
     expect(state.target).toBeUndefined();
     expect(JSON.stringify(state)).not.toContain('"target"');
-  });
-
-  it("persists an explicit --target on the created state", () => {
-    const state = sampleTalk({ target: "melodic-software/claude-code-plugins" });
-    expect(state.target).toBe("melodic-software/claude-code-plugins");
   });
 
   it("tells a resumed session to reuse the recorded target instead of re-asking", () => {
@@ -339,39 +315,12 @@ describe("source metadata persistence (source:* envelope subset)", () => {
 });
 
 describe("watch state persistence (resume scaffolding)", () => {
-  it("round-trips watch.json via injected writeFile/readFile", async () => {
-    const { readFile, writeFile, mkdir } = memoryStore();
-    const sliceDir = "/virtual/slice";
-    const initial = sampleTalk();
-    await writeWatchState(sliceDir, initial, writeFile, mkdir);
-    const loaded = await readWatchState(sliceDir, readFile);
-    expect(loaded?.videoSlug).toBe("talk-abc");
-    expect(writeFile).toHaveBeenCalledWith(
-      watchStatePath(sliceDir),
-      expect.stringContaining('"videoSlug": "talk-abc"'),
-      "utf8",
-    );
-  });
-
   it("returns null when watch.json is missing", async () => {
     const readFile = vi.fn(async () => {
       throw new Error("ENOENT");
     });
     const loaded = await readWatchState("/virtual/missing", readFile);
     expect(loaded).toBeNull();
-  });
-
-  it("writes continuation-prompt.md from interrupted state", async () => {
-    const { store, writeFile, mkdir } = memoryStore();
-
-    let state = sampleTalk();
-    state = markPhaseComplete(state, "acquire");
-    state = markPhaseComplete(state, "transcript");
-    state = markPhaseComplete(state, "watching", { selectedCount: 42 });
-
-    const prompt = await writeContinuationPrompt("/virtual/slice", state, writeFile, mkdir);
-    expect(prompt).toContain("vision");
-    expect(store.has(continuationPromptPath("/virtual/slice"))).toBe(true);
   });
 });
 

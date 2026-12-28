@@ -1,9 +1,9 @@
 import { recordFailure } from "../../actions/log-api-budget/rate-guard.mjs";
-import { isGraphQLRead, networkFailure, retryRequest } from "./retry-core.mjs";
+import { networkFailure, retryRequest } from "./retry-core.mjs";
 
 const RETRY_CAPS_MS = [4000, 8000];
 
-export { isGraphQLRead, networkFailure as networkError, recordFailure };
+export { networkFailure as networkError, recordFailure };
 
 export function retryFetch(fetchImpl, options = {}) {
   const { sleep, random, log, now, failureDir } = options;

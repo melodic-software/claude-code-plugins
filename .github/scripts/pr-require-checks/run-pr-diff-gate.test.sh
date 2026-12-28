@@ -36,14 +36,6 @@ else
   bad "pull_request forwards extra flags and appends DIFF_BASE" "rc=$rc args=$(cat "$TMP/gate-args.txt" 2>/dev/null)"
 fi
 
-GITHUB_EVENT_NAME="merge_group" DIFF_BASE="0123456789abcdef0123456789abcdef01234567" bash "$SCRIPT" "$TMP/gate.sh" --check-bump
-rc=$?
-if [[ "$rc" -eq 0 && "$(cat "$TMP/gate-args.txt")" == "--check-bump 0123456789abcdef0123456789abcdef01234567" ]]; then
-  ok "merge_group forwards extra flags and appends DIFF_BASE SHA"
-else
-  bad "merge_group forwards extra flags and appends DIFF_BASE SHA" "rc=$rc args=$(cat "$TMP/gate-args.txt" 2>/dev/null)"
-fi
-
 GITHUB_EVENT_NAME="pull_request" DIFF_BASE="origin/main" GATE_RC=3 bash "$SCRIPT" "$TMP/gate.sh" >/dev/null 2>&1
 rc=$?
 if [[ "$rc" -eq 3 ]]; then

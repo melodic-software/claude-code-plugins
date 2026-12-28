@@ -653,7 +653,8 @@ async function main() {
     ok(
       "  opened from More, the Inbox page leaves the More tab's aria-expanded false",
       (await until(bo, () => !document.querySelector(".vf-inboxpage").hidden)) &&
-        (await bo.evaluate(
+        (await until(
+          bo,
           () =>
             [...document.querySelectorAll(".vf-tab")]
               .find((b) => b.textContent.includes("More"))

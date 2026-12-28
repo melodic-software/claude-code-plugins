@@ -12,7 +12,7 @@ function backslashesBefore(text, index) {
   return count;
 }
 
-export function firstUnescaped(text, pattern) {
+function firstUnescaped(text, pattern) {
   const re = new RegExp(pattern, "g");
   for (const match of text.matchAll(re)) {
     if (backslashesBefore(text, match.index) !== 1) return match[0];
@@ -103,7 +103,7 @@ export function argumentHintProblems(value) {
   return problems;
 }
 
-export function argumentsLineSpan(text) {
+function argumentsLineSpan(text) {
   let fence = null;
   for (const line of text.split(/\r?\n/)) {
     const marker = /^ {0,3}(`{3,}|~{3,})/.exec(line)?.[1];

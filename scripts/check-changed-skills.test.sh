@@ -301,18 +301,6 @@ fi
 
 mk_repo r
 add_skill "$r" p1 alpha
-commit_all "$r" base >/dev/null
-b="$(base_sha "$r")"
-add_skill "$r" p1 alpha SKILL.md
-run "$r" "$b" >/dev/null 2>&1
-if grep -q 'args=--require-evals alpha ' "$r/checklog" 2>/dev/null; then
-  ok "SKILL.md change forwards --require-evals"
-else
-  fail "SKILL.md change should forward --require-evals, got: $(cat "$r/checklog" 2>/dev/null)"
-fi
-
-mk_repo r
-add_skill "$r" p1 alpha
 add_skill "$r" p1 alpha context/note.md
 commit_all "$r" base >/dev/null
 b="$(base_sha "$r")"

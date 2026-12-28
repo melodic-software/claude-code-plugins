@@ -98,13 +98,4 @@ describe("deprecated YOUTUBE_-prefixed cookie config still reaches the auth lane
       browserCookieFallbackProfiles({ YOUTUBE_YT_DLP_COOKIES_FROM_BROWSER: "firefox" }),
     ).toEqual(["firefox"]);
   });
-
-  it("the new spelling wins when both are set", () => {
-    expect(
-      browserCookieFallbackProfiles({
-        VIDEO_DIGEST_YT_DLP_COOKIES_FROM_BROWSER: "edge",
-        YOUTUBE_YT_DLP_COOKIES_FROM_BROWSER: "firefox",
-      }),
-    ).toEqual(["edge"]);
-  });
 });

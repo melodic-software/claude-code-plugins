@@ -1985,10 +1985,6 @@ class AnchorTests(unittest.TestCase):
         out = rendered(doc)
         self.assertIn(f"Paths are relative to the repository root `{root}`.", out)
 
-    def test_an_unknown_kind_is_a_usage_error(self) -> None:
-        result = run("anchor", "--root", "/r", "--kind", "scan", stdin="{}")
-        self.assertEqual(result.returncode, 2)
-
     def test_windows_relpath_compares_components_case_insensitively(self) -> None:
         spec = importlib.util.spec_from_file_location(
             "pathglob_case_test", SCRIPT_DIR / "pathglob.py"

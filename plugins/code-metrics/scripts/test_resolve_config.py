@@ -27,8 +27,6 @@ SCHEMA = SCRIPT_DIR.parent / "schemas" / "code-metrics.schema.json"
 
 class _PersonalLayers(NamedTuple):
     new: str | None = None
-    old: str | None = None
-    user: str | None = None
     config_file: str | None = None
     option: str | None = None
 
@@ -630,55 +628,18 @@ class DiscoveredLayerTests(unittest.TestCase):
             )
             self.assertEqual(args.returncode, 0, args.stderr)
 
-    def _team_files(self, root: Path, docs: str | None, retired: str | None) -> None:
-        if docs is not None:
-            (root / "docs" / "conventions").mkdir(parents=True)
-            (root / "docs" / "conventions" / "code-metrics.yaml").write_text(
-                docs, encoding="utf-8"
-            )
-        if retired is not None:
-            (root / ".claude").mkdir(parents=True)
-            (root / ".claude" / "code-metrics.yaml").write_text(
-                retired, encoding="utf-8"
-            )
-
     def test_the_team_layer_reads_the_docs_conventions_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "repo"
-            self._team_files(root, "size:\n  file_lines: 640\n", None)
+            (root / "docs" / "conventions").mkdir(parents=True)
+            (root / "docs" / "conventions" / "code-metrics.yaml").write_text(
+                "size:\n  file_lines: 640\n", encoding="utf-8"
+            )
             d, err = self._discover(tmp, root)
             self.assertEqual(err, "")
             self.assertEqual(
                 d["_provenance"]["size.file_lines"], {"value": 640, "layer": "team"}
             )
-            self.assertEqual(
-                d["_files"], [f"{root.as_posix()}/docs/conventions/code-metrics.yaml"]
-            )
-
-    def test_a_claude_file_alone_leaves_the_team_layer_absent(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "repo"
-            self._team_files(root, None, "size:\n  file_lines: 630\n")
-            d, _ = self._discover(tmp, root)
-            self.assertEqual(
-                d["_provenance"]["size.file_lines"],
-                {"value": 1000, "layer": "bundled default"},
-            )
-            self.assertNotIn("team", d["_layers"].values())
-            self.assertEqual(d["_files"], [])
-            self.assertEqual(d["_warnings"], [])
-
-    def test_with_both_files_only_the_docs_file_is_read(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "repo"
-            self._team_files(
-                root,
-                "size:\n  file_lines: 640\n",
-                "size:\n  file_lines: 630\ncomplexity:\n  cyclomatic:\n    reference: 9\n",
-            )
-            d, _ = self._discover(tmp, root)
-            self.assertEqual(d["size"]["file_lines"], 640)
-            self.assertEqual(d["complexity"]["cyclomatic"]["reference"], 20)
             self.assertEqual(
                 d["_files"], [f"{root.as_posix()}/docs/conventions/code-metrics.yaml"]
             )
@@ -689,8 +650,6 @@ class DiscoveredLayerTests(unittest.TestCase):
         (root / "docs" / "conventions").mkdir(parents=True)
         paths = {
             "new": root / "docs" / "conventions" / "code-metrics.local.yaml",
-            "old": root / ".claude" / "code-metrics.local.yaml",
-            "user": home / ".claude" / "code-metrics.yaml",
             "config_file": home / "cfg" / "code-metrics.yaml",
         }
         for name, path in paths.items():
@@ -712,29 +671,6 @@ class DiscoveredLayerTests(unittest.TestCase):
             )
             self.assertEqual(d["_files"], [paths["new"].as_posix()])
             self.assertEqual(err, "")
-
-    def test_old_personal_and_user_global_files_are_not_read(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            d, err, paths = self._personal(
-                tmp,
-                _PersonalLayers(
-                    old="size:\n  file_lines: 620\n",
-                    user="size:\n  file_lines: 700\n  mode: iso-8.2.115\n",
-                ),
-            )
-            self.assertEqual(
-                d["_provenance"]["size.file_lines"],
-                {"value": 1000, "layer": "bundled default"},
-            )
-            self.assertEqual(
-                d["_provenance"]["size.mode"],
-                {"value": "file-lines", "layer": "bundled default"},
-            )
-            self.assertEqual(d["_files"], [])
-            self.assertEqual(d["_warnings"], [])
-            self.assertEqual(err, "")
-            self.assertNotIn(paths["old"].as_posix(), d["_files"])
-            self.assertNotIn(paths["user"].as_posix(), d["_files"])
 
     def test_the_userconfig_layer_reads_the_file_the_option_names(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

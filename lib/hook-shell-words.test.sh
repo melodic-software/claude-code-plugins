@@ -55,9 +55,6 @@ for es_case in \
     fail "extract_bash_subject_to [$es_to] vs print [$es_print] want [$es_want] for $es_tool|$es_cmd"
   fi
 done
-es_to=""
-hook::extract_bash_subject_to es_to Bash 'TOKEN="a b" curl x'
-if [[ "$es_to" == Bash ]]; then ok "subject: a quoted assignment value never reaches the subject"; else fail "subject leaked: $es_to"; fi
 printf -v es_cmd '%*s' 40000 ''
 es_to=$(
   ulimit -t 10 2>/dev/null

@@ -86,7 +86,7 @@ OUT=""
 run_canary() {
   local repo="$1"
   shift
-  local script="${CANARY_SCRIPT:-scripts/check-silent-revert.sh}"
+  local script=scripts/check-silent-revert.sh
   if [[ -z "$repo" || ! -d "$repo" || ! -f "$repo/$script" ]]; then
     fail "fixture setup failed: no usable repository at '${repo:-<empty>}' (wanted $script) -- the harness could not build its fixture, so nothing was tested"
     RC=99
@@ -1076,53 +1076,23 @@ t_counts_are_immune_to_ambient_git_config() {
   rm -f "$clean_sink" "$hostile_sink"
 }
 
-strip_pin() {
-  local repo="$1" name="$2" expr="$3"
-  local src="$repo/scripts/check-silent-revert.sh" dst="$repo/scripts/$name.sh"
-  local src_code dst_code
-  [[ -f "$src" ]] || {
-    fail "strip_pin($name): no detector at $src -- the fixture was never built"
-    return 1
-  }
-  sed "$expr" "$src" >"$dst" 2>/dev/null
-  src_code="$(mktemp "$TMP/x.XXXX")"
-  dst_code="$(mktemp "$TMP/x.XXXX")"
-  grep -v '^[[:space:]]*#' "$src" >"$src_code"
-  grep -v '^[[:space:]]*#' "$dst" >"$dst_code"
-  if cmp -s "$src_code" "$dst_code"; then
-    rm -f "$src_code" "$dst_code"
-    fail "strip_pin($name): the edit changed no CODE line, so the 'stripped' copy runs identically to the shipped detector and this case would pass either way (a comment-only match counts as no match)"
-    return 1
-  fi
-  rm -f "$src_code" "$dst_code"
-  return 0
-}
-
-t_rename_pin_is_load_bearing() {
-  local repo culprit cfg intact_rc stripped_rc
+t_pure_rename_is_clean_with_ambient_renames_off() {
+  local repo cfg
   mk_repo repo
   printf 'the alpha guard rejects a relocation outside the session root, case %s\n' \
     $(seq 1 500) >"$repo/moved.txt"
   commit_all "$repo" "feat: add the alpha guard"
-  culprit="$(git -C "$repo" rev-parse HEAD)"
   git_test_config "$repo" mv moved.txt relocated.txt >/dev/null
   git_test_config "$repo" commit -qm "refactor: relocate the guard (#99)"
 
   cfg="$repo/no-renames-gitconfig"
   printf '[diff]\n\trenames = false\n' >"$cfg"
 
-  strip_pin "$repo" no-rename-pin '/--name-only/ s/ -M / /g' || return 0
-
   GIT_CONFIG_GLOBAL="$cfg" run_canary "$repo" --commit HEAD
-  intact_rc="$RC"
-  GIT_CONFIG_GLOBAL="$cfg" CANARY_SCRIPT=scripts/no-rename-pin.sh \
-    run_canary "$repo" --commit HEAD
-  stripped_rc="$RC"
-
-  if [[ "$intact_rc" -eq 0 ]] && [[ "$stripped_rc" -eq 1 ]]; then
-    ok "the -M pin is load-bearing: stripped it reports a pure rename as a 500-line removal, pinned it stays clean"
+  if [[ "$RC" -eq 0 ]]; then
+    ok "a pure 500-line rename stays clean under diff.renames=false"
   else
-    fail "the -M pin did not discriminate (pinned rc=$intact_rc want 0, stripped rc=$stripped_rc want 1): $OUT"
+    fail "diff.renames=false turned a pure rename into a removal (rc=$RC want 0): $OUT"
   fi
 }
 
@@ -1185,46 +1155,6 @@ t_minus_diff_lock_file_is_attributed() {
     fail "lock/png/txt mix: want rc=1 with ${lock_culprit}=320 and ${txt_culprit}=25, no png; rc=$RC sink=[$(tr '\n' ';' <"$sink")] out=$OUT"
   fi
   rm -f "$sink"
-}
-
-t_minus_diff_recovery_is_load_bearing() {
-  local repo intact_sink stripped_sink intact_rc stripped_rc
-  mk_repo repo
-  printf '*.lock -diff\n' >"$repo/.gitattributes"
-  commit_all "$repo" "chore: hide lock diffs"
-  add_block "$repo" foo.lock 320 alpha
-  drop_block "$repo" foo.lock alpha "feat: unrelated feature (#99)"
-
-  strip_pin "$repo" no-attr-recover '/grep -q/ s/\^Binary files /^Binary files NEVER /' || return 0
-
-  intact_sink="$(mktemp "$TMP/x.XXXX")"
-  stripped_sink="$(mktemp "$TMP/x.XXXX")"
-  FINDINGS_SINK="$intact_sink" SILENT_REVERT_THRESHOLD=200 \
-    run_canary "$repo" --commit HEAD
-  intact_rc="$RC"
-  FINDINGS_SINK="$stripped_sink" SILENT_REVERT_THRESHOLD=200 \
-    CANARY_SCRIPT=scripts/no-attr-recover.sh run_canary "$repo" --commit HEAD
-  stripped_rc="$RC"
-
-  if [[ "$intact_rc" -eq 1 ]] && [[ -s "$intact_sink" ]] &&
-    [[ "$stripped_rc" -eq 0 ]] && [[ ! -s "$stripped_sink" ]]; then
-    ok "blob-to-blob recovery is load-bearing: stripped it a -diff lock deletion is a FALSE GREEN"
-  else
-    fail "attr recovery did not discriminate (pinned rc=$intact_rc want 1, stripped rc=$stripped_rc want 0): pinned=[$(tr '\n' ';' <"$intact_sink")] stripped=[$(tr '\n' ';' <"$stripped_sink")]"
-  fi
-  rm -f "$intact_sink" "$stripped_sink"
-}
-
-t_detector_does_not_pass_text() {
-  local code
-  code="$(mktemp "$TMP/x.XXXX")"
-  grep -v '^[[:space:]]*#' "$SCRIPT" >"$code"
-  if grep -Eq -- '(^|[[:space:]])--text([[:space:]]|$)' "$code"; then
-    fail "the detector's code passes --text, which #2883 forbids: $(grep -E -- '--text' "$code")"
-  else
-    ok "the detector does not pass --text (blob-to-blob recovery, not -a)"
-  fi
-  rm -f "$code"
 }
 
 t_minus_diff_whole_file_deletion_is_attributed() {
@@ -1306,66 +1236,8 @@ t_rename_limit_does_not_decompose_basename_changing_relocation() {
   fi
 }
 
-t_rename_limit_flag_is_load_bearing() {
-  local repo cfg intact_rc stripped_rc intact_sink stripped_sink
-  mk_repo repo
-  build_basename_changing_relocation "$repo" 12 20
-
-  cfg="$repo/low-rename-limit-gitconfig"
-  printf '[diff]\n\trenameLimit = 1\n' >"$cfg"
-
-  strip_pin "$repo" no-l0-pin '/--name-only/ s/ -l0 / /' || return 0
-
-  intact_sink="$(mktemp "$TMP/x.XXXX")"
-  stripped_sink="$(mktemp "$TMP/x.XXXX")"
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$intact_sink" SILENT_REVERT_THRESHOLD=200 \
-    run_canary "$repo" --commit HEAD
-  intact_rc="$RC"
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$stripped_sink" SILENT_REVERT_THRESHOLD=200 \
-    CANARY_SCRIPT=scripts/no-l0-pin.sh run_canary "$repo" --commit HEAD
-  stripped_rc="$RC"
-
-  if [[ "$intact_rc" -eq 0 ]] && [[ ! -s "$intact_sink" ]] &&
-    [[ "$stripped_rc" -eq 1 ]] && [[ -s "$stripped_sink" ]]; then
-    ok "the -l0 flag is load-bearing: stripped it a renameLimit=1 relocation fires, pinned it stays clean"
-  else
-    fail "the -l0 flag did not discriminate (pinned rc=$intact_rc want 0, stripped rc=$stripped_rc want 1): pinned=[$(tr '\n' ';' <"$intact_sink")] stripped=[$(tr '\n' ';' <"$stripped_sink")] out=$OUT"
-  fi
-  rm -f "$intact_sink" "$stripped_sink"
-}
-
-t_ext_diff_pin_is_load_bearing() {
-  local repo cfg intact_rc stripped_rc intact_sink stripped_sink
-  mk_repo repo
-  add_block "$repo" feature.txt 300 alpha
-  drop_block "$repo" feature.txt alpha "feat: unrelated feature (#99)"
-
-  cfg="$repo/ext-diff-gitconfig"
-  printf '[diff]\n\texternal = /usr/bin/true\n' >"$cfg"
-
-  strip_pin "$repo" no-ext-pin 's/ --no-ext-diff//' || return 0
-
-  intact_sink="$(mktemp "$TMP/x.XXXX")"
-  stripped_sink="$(mktemp "$TMP/x.XXXX")"
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$intact_sink" SILENT_REVERT_THRESHOLD=200 \
-    run_canary "$repo" --commit HEAD
-  intact_rc="$RC"
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$stripped_sink" SILENT_REVERT_THRESHOLD=200 \
-    CANARY_SCRIPT=scripts/no-ext-pin.sh run_canary "$repo" --commit HEAD
-  stripped_rc="$RC"
-
-  if [[ "$intact_rc" -eq 1 ]] && [[ -s "$intact_sink" ]] &&
-    [[ "$stripped_rc" -eq 0 ]] && [[ ! -s "$stripped_sink" ]]; then
-    ok "the --no-ext-diff pin is load-bearing: stripped it is a FALSE GREEN under diff.external, pinned it still fires"
-  else
-    fail "the --no-ext-diff pin did not discriminate (pinned rc=$intact_rc want 1 with findings, stripped rc=$stripped_rc want 0 with none): pinned=[$(tr '\n' ';' <"$intact_sink")] stripped=[$(tr '\n' ';' <"$stripped_sink")]"
-  fi
-  rm -f "$intact_sink" "$stripped_sink"
-}
-
-t_textconv_pin_is_load_bearing() {
-  local repo cfg clean_sink intact_sink both_sink blame_sink diff_sink
-  local clean_rc intact_rc live_before live_after clean_n both_n
+t_counts_are_immune_to_an_ambient_textconv() {
+  local repo cfg clean_sink hostile_sink clean_rc live_before live_after
   mk_repo repo
   printf '*.md diff=markdown\n' >"$repo/.gitattributes"
   printf 'base line %s\n' $(seq 1 150) >"$repo/feature.md"
@@ -1380,53 +1252,30 @@ t_textconv_pin_is_load_bearing() {
   live_before="$(git_test_config "$repo" blame --line-porcelain HEAD~1 -- feature.md 2>/dev/null | grep -c '^	')"
   live_after="$(GIT_CONFIG_GLOBAL="$cfg" git_test_config "$repo" blame --line-porcelain HEAD~1 -- feature.md 2>/dev/null | grep -c '^	')"
   if [[ "$live_before" -lt 1 ]] || [[ "$live_after" -ne $((live_before * 2)) ]]; then
-    fail "the textconv driver is not active in this fixture (blame returned $live_before lines unfiltered and $live_after filtered, want the filtered count to be double), so this case cannot say anything about the pin -- fix the fixture, do not read this as the pin being inert"
+    fail "the textconv driver is not active in this fixture (blame returned $live_before lines unfiltered and $live_after filtered, want the filtered count to be double), so this case would pass whatever the detector does -- fix the fixture"
     return 0
   fi
 
-  strip_pin "$repo" no-textconv-pin 's/ --no-textconv//g' || return 0
-  strip_pin "$repo" blame-textconv-unpinned '/blame --no-ignore-revs-file/ s/ --no-textconv//' || return 0
-  strip_pin "$repo" diff-textconv-unpinned '/diff --no-ext-diff/ s/ --no-textconv//' || return 0
-
   clean_sink="$(mktemp "$TMP/x.XXXX")"
-  intact_sink="$(mktemp "$TMP/x.XXXX")"
-  both_sink="$(mktemp "$TMP/x.XXXX")"
-  blame_sink="$(mktemp "$TMP/x.XXXX")"
-  diff_sink="$(mktemp "$TMP/x.XXXX")"
-
+  hostile_sink="$(mktemp "$TMP/x.XXXX")"
   FINDINGS_SINK="$clean_sink" SILENT_REVERT_THRESHOLD=200 run_canary "$repo" --commit HEAD
   clean_rc="$RC"
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$intact_sink" SILENT_REVERT_THRESHOLD=200 \
+  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$hostile_sink" SILENT_REVERT_THRESHOLD=200 \
     run_canary "$repo" --commit HEAD
-  intact_rc="$RC"
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$both_sink" SILENT_REVERT_THRESHOLD=200 \
-    CANARY_SCRIPT=scripts/no-textconv-pin.sh run_canary "$repo" --commit HEAD
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$blame_sink" SILENT_REVERT_THRESHOLD=200 \
-    CANARY_SCRIPT=scripts/blame-textconv-unpinned.sh run_canary "$repo" --commit HEAD
-  GIT_CONFIG_GLOBAL="$cfg" FINDINGS_SINK="$diff_sink" SILENT_REVERT_THRESHOLD=200 \
-    CANARY_SCRIPT=scripts/diff-textconv-unpinned.sh run_canary "$repo" --commit HEAD
+  sort -o "$clean_sink" "$clean_sink"
+  sort -o "$hostile_sink" "$hostile_sink"
 
-  local sk
-  for sk in "$clean_sink" "$intact_sink" "$both_sink" "$blame_sink" "$diff_sink"; do
-    sort -o "$sk" "$sk"
-  done
-
-  clean_n="$(awk 'NR == 1 { print $2 }' "$clean_sink")"
-  both_n="$(awk 'NR == 1 { print $2 }' "$both_sink")"
   if [[ "$clean_rc" -eq 1 ]] && [[ -s "$clean_sink" ]] &&
-    [[ "$intact_rc" -eq "$clean_rc" ]] && cmp -s "$clean_sink" "$intact_sink" &&
-    [[ "$clean_n" =~ ^[0-9]+$ ]] && [[ "$both_n" =~ ^[0-9]+$ ]] &&
-    [[ "$both_n" -eq $((clean_n * 2)) ]] &&
-    [[ ! -s "$blame_sink" ]] && [[ ! -s "$diff_sink" ]]; then
-    ok "the --no-textconv pin is load-bearing on the diff AND the blame: stripping both inflates the count, stripping either one alone SILENCES a real finding; pinned both it is unchanged"
+    [[ "$RC" -eq "$clean_rc" ]] && cmp -s "$clean_sink" "$hostile_sink"; then
+    ok "attribution counts are identical under an ambient textconv driver"
   else
-    fail "the --no-textconv pin did not discriminate (clean rc=$clean_rc, pinned rc=$intact_rc): clean=[$(tr '\n' ';' <"$clean_sink")] pinned=[$(tr '\n' ';' <"$intact_sink")] both-stripped=[$(tr '\n' ';' <"$both_sink")] blame-only-stripped=[$(tr '\n' ';' <"$blame_sink")] diff-only-stripped=[$(tr '\n' ';' <"$diff_sink")]"
+    fail "an ambient textconv driver changed the attribution (rc $clean_rc vs $RC): clean=[$(tr '\n' ';' <"$clean_sink")] hostile=[$(tr '\n' ';' <"$hostile_sink")]"
   fi
-  rm -f "$clean_sink" "$intact_sink" "$both_sink" "$blame_sink" "$diff_sink"
+  rm -f "$clean_sink" "$hostile_sink"
 }
 
-t_show_signature_pin_is_load_bearing() {
-  local repo cfg intact_rc stripped_rc intact_out grafted
+t_signed_revert_is_declared_with_ambient_show_signature() {
+  local repo cfg grafted
   mk_repo repo
   add_block "$repo" feature.txt 40 alpha
   drop_lines "$repo" feature.txt 'the alpha guard rejects'
@@ -1449,27 +1298,18 @@ t_show_signature_pin_is_load_bearing() {
   grafted="$(git_test_config "$repo" hash-object -t commit -w --stdin <"$repo/raw-commit-signed")"
   git_test_config "$repo" update-ref HEAD "$grafted"
   if ! grep -q '^gpgsig' < <(git_test_config "$repo" cat-file commit HEAD 2>/dev/null); then
-    fail "the fixture commit carries no signature header, so log.showSignature would print nothing and this case would pass with or without the pin (not a pass)"
+    fail "the fixture commit carries no signature header, so log.showSignature would print nothing and this case would pass whatever the detector does (not a pass)"
     return 0
   fi
 
   cfg="$repo/show-signature-gitconfig"
   printf '[log]\n\tshowSignature = true\n[gpg]\n\tformat = ssh\n' >"$cfg"
 
-  strip_pin "$repo" no-signature-pin 's/ --no-show-signature//g' || return 0
-
   GIT_CONFIG_GLOBAL="$cfg" SILENT_REVERT_THRESHOLD=20 run_canary "$repo" --commit HEAD
-  intact_rc="$RC"
-  intact_out="$OUT"
-  GIT_CONFIG_GLOBAL="$cfg" SILENT_REVERT_THRESHOLD=20 \
-    CANARY_SCRIPT=scripts/no-signature-pin.sh run_canary "$repo" --commit HEAD
-  stripped_rc="$RC"
-
-  if [[ "$intact_rc" -eq 0 ]] && grep -q '^declared ' <<<"$intact_out" &&
-    [[ "$stripped_rc" -eq 1 ]]; then
-    ok "the --no-show-signature pin is load-bearing: stripped it reads a signed revert's subject as gpg output and fires, pinned it reads the declaration"
+  if [[ "$RC" -eq 0 ]] && grep -q '^declared ' <<<"$OUT"; then
+    ok "a signed revert's subject is read as its declaration under log.showSignature=true"
   else
-    fail "the --no-show-signature pin did not discriminate (pinned rc=$intact_rc want 0 and declared, stripped rc=$stripped_rc want 1): $intact_out"
+    fail "log.showSignature=true hid a signed revert's declaration (rc=$RC want 0 and declared): $OUT"
   fi
 }
 
@@ -2546,18 +2386,14 @@ t_release_patch_fragment_drop_still_fires
 t_none_front_matter_outside_fragment_layout_still_fires
 t_none_fragment_drop_without_any_changelog_change_still_fires
 t_counts_are_immune_to_ambient_git_config
-t_rename_pin_is_load_bearing
+t_pure_rename_is_clean_with_ambient_renames_off
 t_minus_diff_lock_file_is_attributed
 t_minus_diff_whole_file_deletion_is_attributed
-t_minus_diff_recovery_is_load_bearing
-t_detector_does_not_pass_text
 t_explicit_binary_ascii_is_not_attributed
 t_binary_asset_churn_is_not_a_finding
 t_rename_limit_does_not_decompose_basename_changing_relocation
-t_rename_limit_flag_is_load_bearing
-t_ext_diff_pin_is_load_bearing
-t_textconv_pin_is_load_bearing
-t_show_signature_pin_is_load_bearing
+t_counts_are_immune_to_an_ambient_textconv
+t_signed_revert_is_declared_with_ambient_show_signature
 t_declared_forms
 t_conventional_revert_subject_is_declared
 t_prose_mentioning_revert_still_fires

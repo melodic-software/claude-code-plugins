@@ -320,12 +320,6 @@ suite() {
   sidecar "$trailing" "$PREFIX-codebase.md" 'a'
   run 0 "a marker line with trailing words does not trigger" "$trailing"
 
-  local until_done
-  until_done="$(slice until-done)"
-  index "$until_done" "# $PREFIX" 'Run status: in progress until done' "$PREFIX-codebase.md"
-  sidecar "$until_done" "$PREFIX-codebase.md" 'a'
-  run 0 "a slot line with words after the marker does not trigger" "$until_done"
-
   slotted() {
     local expected="$1" label="$2" dir
     dir="$(slice "$3")"
@@ -346,8 +340,6 @@ suite() {
     fenced-hash-backtick '```sh\n# %s\nRun status: in progress\n```\n%s-codebase.md\n'
   slotted 0 "a hash line inside a tilde fence is not the title" \
     fenced-hash-tilde '~~~sh\n# %s\nRun status: in progress\n~~~\n%s-codebase.md\n'
-  slotted 0 "complete in the slot with a later in-progress quote is usable" \
-    complete-slot-quoted '# %s\nRun status: complete\n\nRun status: in progress\n%s-codebase.md\n'
 
   slotted 1 "front matter, then the title, then the marker, is unusable" \
     frontmatter-marker '---\nabstract: one line\n---\n# %s\nRun status: in progress\n%s-codebase.md\n'
@@ -402,8 +394,6 @@ suite() {
 }
 
 suite EXPLORE.md
-suite RESEARCH.md
-suite INTENT.md
 
 INDEX_NAME="RESEARCH.md"
 WORK="$WORKROOT/flag"

@@ -61,19 +61,6 @@ Describe 'Merge-CatalogOverlay' {
             $out[0].cadence | Should -Be 'monthly'
         }
 
-        It 'supports deprecation with a reason' {
-            $overlay = [pscustomobject]@{
-                checks = @([pscustomobject]@{
-                        id                 = 'disk-space'
-                        deprecated         = $true
-                        deprecation_reason = 'meaningless on this host'
-                    })
-            }
-            $out = Merge-CatalogOverlay -BaseChecks @((Build-BaseEntry)) -Overlay $overlay
-            $out[0].deprecated | Should -BeTrue
-            $out[0].deprecation_reason | Should -Be 'meaningless on this host'
-        }
-
         It 'does not mutate the caller-supplied base entry' {
             $base = Build-BaseEntry
             $overlay = [pscustomobject]@{

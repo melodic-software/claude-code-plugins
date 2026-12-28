@@ -48,11 +48,6 @@ Describe 'Assert-CatalogEntry' -Tag 'lib' {
             $entry = Build-ValidEntry -Overrides @{ cadence = 'monthly' }
             Assert-CatalogEntry $entry | Should -BeTrue
         }
-
-        It 'accepts the config category (declared-configuration drift checks)' {
-            $entry = Build-ValidEntry -Overrides @{ category = 'config' }
-            Assert-CatalogEntry $entry | Should -BeTrue
-        }
     }
 
     Context 'invalid entries' {

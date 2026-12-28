@@ -682,32 +682,15 @@ for uval in 'i/path' 'k/path' 's/path'; do
   assert_contains "P7b: Unicode re.IGNORECASE finds unicode.md for $uval" "$U_PRE" $'\tunicode.md\t1\t'
 done
 
-FAST_CHECK=$(python3 -c '
-import contextlib, importlib.util, io, sys
+PRE_CHECK=$(python3 -c '
+import importlib.util, pathlib, sys
 spec = importlib.util.spec_from_file_location("value_sites", sys.argv[1])
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
-cmds = []
-read_files = []
-orig_popen = mod.subprocess.Popen
-orig_read = mod.read
-def wrapped_popen(cmd, *a, **kw):
-    cmds.append(list(cmd))
-    return orig_popen(cmd, *a, **kw)
-def wrapped_read(root, rel):
-    read_files.append(rel)
-    return orig_read(root, rel)
-mod.subprocess.Popen = wrapped_popen
-mod.read = wrapped_read
-with contextlib.redirect_stdout(io.StringIO()):
-    rc = mod.main(["find", "--old", r"D:\data\cfg", "--root", sys.argv[2]])
-assert rc == 0, rc
-assert any("grep" in c and "-P" in c for c in cmds), cmds
-assert "docs/unrelated.md" not in read_files, read_files
-assert "README.md" in read_files, read_files
-print("ok")
+kept = mod.prefilter_candidates(pathlib.Path(sys.argv[2]), [], [("exact", r"D:\data\cfg")])
+print("README.md" in kept, "docs/unrelated.md" in kept)
 ' "$SCRIPT" "$ROOT")
-assert_eq "P8: default find uses git-grep PCRE pre-filter and skips reading non-matching tracked files" "ok" "$FAST_CHECK"
+assert_eq "P8: the pre-filter keeps a file holding the value and drops one that does not" "True False" "$PRE_CHECK"
 
 JOUT=$(vs find --old 'D:\data\cfg' --root "$ROOT" --format json)
 assert_exit "J1: --format json exits 0 when sites found" 0 $?

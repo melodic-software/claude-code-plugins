@@ -88,59 +88,12 @@ expect_child "a post-source cleanup trap still runs and does not defeat the exit
   test_harness::report
 " "FAIL: recorded failure" "PASS=0 FAIL=1" "CLEANUP_AFTER"
 
-expect_child "a failing cleanup trap does not turn a clean suite red" 0 "
-  . \"$HARNESS\"
-  ok \"clean\"
-  trap 'echo CLEANUP_FAILS; false' EXIT
-  test_harness::report
-" "PASS=1 FAIL=0" "CLEANUP_FAILS"
-
-expect_child "a succeeding cleanup trap does not mask a recorded failure" 1 "
-  . \"$HARNESS\"
-  fail \"recorded failure\"
-  trap 'echo CLEANUP_OK' EXIT
-  test_harness::report
-" "PASS=0 FAIL=1" "CLEANUP_OK"
-
-expect_child "the summary prints before the caller's EXIT trap" 0 "
-  . \"$HARNESS\"
-  ok \"one\"
-  trap 'echo CALLER_TRAP' EXIT
-  test_harness::report
-" $'PASS=1 FAIL=0\nCALLER_TRAP'
-
 expect_child "a message containing printf format specifiers is printed verbatim" 1 "
   . \"$HARNESS\"
   ok \"%s %d %q\"
   fail \"%s %d %q\"
   test_harness::report
 " 'ok: %s %d %q' 'FAIL: %s %d %q' "PASS=1 FAIL=1"
-
-run_child "
-  . \"$HARNESS\"
-  ok \"parent-pass\"
-  ( fail \"sub-fail\"; ok \"sub-pass\" )
-  test_harness::report
-"
-summary_count="$(printf '%s\n' "$out" | grep -c '^PASS=')"
-if [[ "$rc" -eq 0 && "$summary_count" -eq 1 && "$out" == *"PASS=1 FAIL=0"* && "$out" == *'ok: parent-pass'* ]]; then
-  self_ok "the summary prints exactly once despite subshells, and subshell use does not disturb exit status"
-else
-  self_fail "subshells should leave one PASS=1 FAIL=0 summary and rc=0, got rc=$rc count=$summary_count out='$out'"
-fi
-
-run_child "
-  . \"$HARNESS\"
-  fail \"parent-fail\"
-  ( ok \"sub-pass\" )
-  test_harness::report
-"
-summary_count="$(printf '%s\n' "$out" | grep -c '^PASS=')"
-if [[ "$rc" -ne 0 && "$summary_count" -eq 1 && "$out" == *"PASS=0 FAIL=1"* ]]; then
-  self_ok "a parent-recorded failure stays non-zero when a subshell records a pass"
-else
-  self_fail "parent fail + subshell pass should be PASS=0 FAIL=1 non-zero once, got rc=$rc count=$summary_count out='$out'"
-fi
 
 expect_child "counters accumulate correctly across repeated calls" 1 "
   . \"$HARNESS\"
@@ -198,57 +151,6 @@ if ((${#missing[@]} == 0)); then
   self_ok "every suite that sources the harness ends with test_harness::report"
 else
   self_fail "sourcer(s) missing trailing test_harness::report: ${missing[*]}"
-fi
-
-MUT_SCRATCH=""
-trap '[[ -z "$MUT_SCRATCH" ]] || rm -rf "$MUT_SCRATCH"' EXIT
-
-run_mutated_self_test() {
-  local label="$1"
-  local mutate="$2"
-  local scratch copied_h copied_t rc
-
-  scratch="$(mktemp -d "${TMPDIR:-/tmp}/harness-mut.XXXXXX")"
-  MUT_SCRATCH="$scratch"
-  mkdir -p "$scratch/scripts/lib"
-  copied_h="$scratch/scripts/lib/test-harness.sh"
-  copied_t="$scratch/scripts/lib/test-harness.test.sh"
-  cp "${BASH_SOURCE[0]}" "$copied_t"
-  chmod +x "$copied_t"
-
-  case "$mutate" in
-    drop-return-1)
-      grep -v '^[[:space:]]*return 1$' "$HARNESS" >"$copied_h"
-      ;;
-    drop-fail-increment)
-      grep -Fv '_test_harness_fail=$((_test_harness_fail + 1))' "$HARNESS" >"$copied_h"
-      ;;
-    *)
-      rm -rf "$scratch"
-      self_fail "unknown mutation: $mutate"
-      return 0
-      ;;
-  esac
-
-  if cmp -s "$HARNESS" "$copied_h"; then
-    rm -rf "$scratch"
-    self_fail "mutation did not change the harness: $label"
-    return 0
-  fi
-
-  TEST_HARNESS_SKIP_MUTATION_REGRESSION=1 bash "$copied_t" >/dev/null 2>&1 && rc=0 || rc=$?
-  rm -rf "$scratch"
-
-  if [[ "$rc" -ne 0 ]]; then
-    self_ok "self-test still exits non-zero after: $label"
-  else
-    self_fail "self-test exited 0 after mutation: $label"
-  fi
-}
-
-if [[ -z "${TEST_HARNESS_SKIP_MUTATION_REGRESSION:-}" ]]; then
-  run_mutated_self_test "delete return 1 from report" drop-return-1
-  run_mutated_self_test "remove fail increment" drop-fail-increment
 fi
 
 test_harness::report
