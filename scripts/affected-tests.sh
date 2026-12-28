@@ -28,7 +28,7 @@ MANIFEST_BASENAMES=" plugin.json marketplace.json hooks.json settings.json packa
 MANIFEST_BASENAMES+="CHANGELOG.md LICENSE "
 
 usage() {
-  cat "${BASH_SOURCE[0]%/*}/lib/affected-tests-help.txt"
+  cat "$SCRIPT_DIR/lib/affected-tests-help.txt"
 }
 
 base_ref=""
