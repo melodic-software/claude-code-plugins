@@ -4,6 +4,8 @@ import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { admits } from "../lib/gate-expression.mjs";
+import { workflowText } from "../lib/workflow-text.mjs";
 import { evaluateMergeTrigger, loadSelfMergingAppIds } from "./check-merge-trigger.mjs";
 
 function findRepoRoot(startUrl) {
@@ -28,6 +30,16 @@ const CAPTURED_PR = JSON.parse(
 const CAPTURED_RUN = JSON.parse(
   readFileSync(new URL("./fixtures/workflow-run-sample.json", import.meta.url), "utf8"),
 );
+
+const RESOLVE_MERGE_IF = workflowText(
+  readFileSync(new URL("../../workflows/on-pull-request-merge.yml", import.meta.url), "utf8"),
+).jobIf("resolve-merge");
+const CHECKS = { name: "PR Require Checks", path: ".github/workflows/pr-require-checks.yml" };
+const QUEUE_REUSE_CHECKS = { ...CHECKS, name: `${CAPTURED_RUN.head_sha}: ${CHECKS.name}` };
+const REVIEW = {
+  name: "On Pull Request Review",
+  path: ".github/workflows/on-pull-request-review.yml",
+};
 
 const REPO = CAPTURED_PR.head.repo.full_name;
 const REPO_ID = String(CAPTURED_PR.head.repo.id);
@@ -158,44 +170,70 @@ test("pull_request_target admits same-repo non-draft Dependabot PRs without do-n
   );
 });
 
-test("workflow_run filters PR Require Checks and sets download-standards for Dependabot/checks success", () => {
-  assert.deepEqual(
-    evaluateMergeTrigger({
-      eventName: "workflow_run",
-      ref: "refs/heads/main",
-      repository: REPO,
-      repositoryId: REPO_ID,
-      event: {
-        workflow_run: workflowRunWith({
-          name: "PR Require Checks",
-          path: ".github/workflows/pr-require-checks.yml",
-          event: "pull_request",
-          conclusion: "success",
-          head_branch: "dependabot/pip/ruff",
-        }),
-      },
-    }),
-    { proceed: "true", "download-standards": "true" },
-  );
-  assert.deepEqual(
-    evaluateMergeTrigger({
-      eventName: "workflow_run",
-      ref: "refs/heads/main",
-      repository: REPO,
-      repositoryId: REPO_ID,
-      event: {
-        workflow_run: workflowRunWith({
-          name: "PR Require Checks",
-          path: ".github/workflows/pr-require-checks.yml",
-          event: "pull_request",
-          conclusion: "success",
-          head_branch: "feat/regular-pr",
-        }),
-      },
-    }),
-    { proceed: "false", "download-standards": "false" },
+function startsResolver(event_name, event) {
+  return admits(RESOLVE_MERGE_IF, {
+    github: { event_name, event },
+    vars: { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" },
+  });
+}
+
+test("resolve-merge admits direct triggers without a workflow_run", () => {
+  assert.equal(startsResolver("workflow_dispatch", {}), true);
+  assert.equal(
+    startsResolver("pull_request_target", { pull_request: { user: { login: "dependabot[bot]" } } }),
+    true,
   );
 });
+
+function evaluateRun(workflow_run) {
+  return evaluateMergeTrigger({
+    eventName: "workflow_run",
+    ref: "refs/heads/main",
+    repository: REPO,
+    repositoryId: REPO_ID,
+    event: { workflow_run },
+  });
+}
+
+const SKIP = { proceed: "false", "download-standards": "false" };
+const PROCEED = { proceed: "true", "download-standards": "false" };
+const WITH_STANDARDS = { proceed: "true", "download-standards": "true" };
+const regular = "feat/regular-pr";
+const dependabot = "dependabot/pip/ruff";
+for (const [workflow, head_branch, conclusion, expected] of [
+  [CHECKS, regular, "success", SKIP],
+  [CHECKS, dependabot, "success", WITH_STANDARDS],
+  [CHECKS, dependabot, "failure", PROCEED],
+  [QUEUE_REUSE_CHECKS, regular, "success", SKIP],
+  [QUEUE_REUSE_CHECKS, dependabot, "success", WITH_STANDARDS],
+  [QUEUE_REUSE_CHECKS, regular, "failure", PROCEED],
+  [REVIEW, regular, "success", PROCEED],
+  [REVIEW, dependabot, "success", WITH_STANDARDS],
+]) {
+  const proceed = expected.proceed === "true";
+  const label = `${workflow.name} pull_request ${conclusion} on ${head_branch}`;
+  const run = workflowRunWith({ ...workflow, event: "pull_request", conclusion, head_branch });
+  test(`resolve-merge ${proceed ? "starts" : "skips"} for ${label}`, () => {
+    assert.equal(startsResolver("workflow_run", { workflow_run: run }), proceed);
+  });
+  test(`merge trigger ${proceed ? "proceeds" : "skips"} for ${label}`, () => {
+    assert.deepEqual(evaluateRun(run), expected);
+  });
+}
+
+for (const workflow of [CHECKS, QUEUE_REUSE_CHECKS]) {
+  for (const conclusion of ["success", "failure"]) {
+    test(`merge trigger skips ${workflow.name} merge_group ${conclusion}`, () => {
+      const run = workflowRunWith({
+        ...workflow,
+        event: "merge_group",
+        head_branch: `gh-readonly-queue/main/pr-${CAPTURED_PR.number}-${CAPTURED_RUN.head_sha}`,
+        conclusion,
+      });
+      assert.deepEqual(evaluateRun(run), SKIP);
+    });
+  }
+}
 
 test("pull_request_target rejects drafts, forks, non-hold unlabels, non-release bot branches, and sender mismatches", () => {
   const dependabotSender = { ...CAPTURED_PR.user, id: DEPENDABOT_ID, login: "dependabot[bot]" };
@@ -321,104 +359,32 @@ test("pull_request_target rejects drafts, forks, non-hold unlabels, non-release 
   );
 });
 
-test("workflow_run handles ignored conclusions, disallowed events, PR Require Checks failure, and On Pull Request Review paths", () => {
+test("merge trigger skips ignored review conclusions and disallowed events", () => {
   for (const conclusion of ["skipped", "cancelled", "neutral"]) {
     assert.deepEqual(
-      evaluateMergeTrigger({
-        eventName: "workflow_run",
-        ref: "refs/heads/main",
-        repository: REPO,
-        repositoryId: REPO_ID,
-        event: {
-          workflow_run: workflowRunWith({
-            name: "On Pull Request Review",
-            path: ".github/workflows/on-pull-request-review.yml",
-            event: "pull_request_target",
-            conclusion,
-          }),
-        },
-      }),
-      { proceed: "false", "download-standards": "false" },
+      evaluateRun(workflowRunWith({ ...REVIEW, event: "pull_request_target", conclusion })),
+      SKIP,
       `ignored conclusion ${conclusion}`,
     );
   }
-
   assert.deepEqual(
-    evaluateMergeTrigger({
-      eventName: "workflow_run",
-      ref: "refs/heads/main",
-      repository: REPO,
-      repositoryId: REPO_ID,
-      event: {
-        workflow_run: workflowRunWith({
-          name: "On Pull Request Review",
-          path: ".github/workflows/on-pull-request-review.yml",
-          event: "schedule",
-          conclusion: "success",
-        }),
-      },
-    }),
-    { proceed: "false", "download-standards": "false" },
+    evaluateRun(workflowRunWith({ ...REVIEW, event: "schedule", conclusion: "success" })),
+    SKIP,
     "disallowed workflow_run event",
   );
+});
 
-  assert.deepEqual(
-    evaluateMergeTrigger({
-      eventName: "workflow_run",
-      ref: "refs/heads/main",
-      repository: REPO,
-      repositoryId: REPO_ID,
-      event: {
-        workflow_run: workflowRunWith({
-          name: "PR Require Checks",
-          path: ".github/workflows/pr-require-checks.yml",
-          event: "pull_request",
-          conclusion: "failure",
-          head_branch: "dependabot/pip/ruff",
-        }),
-      },
-    }),
-    { proceed: "true", "download-standards": "false" },
-    "PR Require Checks failure proceeds without downloading standards so resolve-merge can reconcile state",
-  );
-
-  assert.deepEqual(
-    evaluateMergeTrigger({
-      eventName: "workflow_run",
-      ref: "refs/heads/main",
-      repository: REPO,
-      repositoryId: REPO_ID,
-      event: {
-        workflow_run: workflowRunWith({
-          name: "On Pull Request Review",
-          path: ".github/workflows/on-pull-request-review.yml",
-          event: "pull_request_target",
-          conclusion: "success",
-          head_branch: "feat/human-pr",
-        }),
-      },
-    }),
-    { proceed: "true", "download-standards": "false" },
-    "On Pull Request Review completion on human branch proceeds without standards download",
-  );
-
-  assert.deepEqual(
-    evaluateMergeTrigger({
-      eventName: "workflow_run",
-      ref: "refs/heads/main",
-      repository: REPO,
-      repositoryId: REPO_ID,
-      event: {
-        workflow_run: workflowRunWith({
-          name: "On Pull Request Review",
-          path: ".github/workflows/on-pull-request-review.yml",
-          event: "pull_request_target",
-          conclusion: "success",
-          head_branch: "dependabot/pip/ruff",
-        }),
-      },
-    }),
-    { proceed: "true", "download-standards": "true" },
-    "On Pull Request Review completion on Dependabot branch proceeds and downloads standards",
-  );
+test("pull_request_target review success downloads standards only for Dependabot", () => {
+  for (const [head_branch, expected] of [
+    [regular, PROCEED],
+    [dependabot, WITH_STANDARDS],
+  ]) {
+    const run = workflowRunWith({
+      ...REVIEW,
+      event: "pull_request_target",
+      conclusion: "success",
+      head_branch,
+    });
+    assert.deepEqual(evaluateRun(run), expected);
+  }
 });
