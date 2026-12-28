@@ -30,6 +30,9 @@ external-agents run codex --use <task|investigate> --prompt-file <file> [--mode 
   `$XDG_CACHE_HOME/uv` or `$HOME/.cache/uv` (`%LOCALAPPDATA%\uv\cache` on Windows), outside the
   sandbox. A task that runs `uv` or `uvx` should say in the prompt to set `UV_CACHE_DIR` to a
   directory under the temp directory ([uv: Caching](https://docs.astral.sh/uv/concepts/cache/)).
+- **Uncommitted `.codex/` files stop a run, resume or review** before launch (exit `2`). Relay the
+  file and the fix the refusal names, and let the user decide
+  ([states and fixes](../../../README.md#uncommitted-agent-configuration)).
 - **Pick the use from the request.** `task` when Codex should change files; `investigate` when it
   should only read and answer. The use's configured mode (`codex.uses.<use>.mode`, bundled values
   in the plugin's `defaults.json`) is both the default and the ceiling. Pass `--mode read-only` to

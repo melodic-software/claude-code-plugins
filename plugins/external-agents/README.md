@@ -69,7 +69,9 @@ only for its version.
 `external-agents usage <product>` prints one JSON object reporting current plan usage remaining,
 running one call outside delegated runs and never printing account ids, emails or plan names. Exit
 `0` when `status` is `ok`, `4` when `unavailable` (missing CLI, timeout, exit code 2 or unparsable
-output), and `2` for an unknown product.
+output), and `2` for a refusal: an unknown product or a CLI executable the runner refuses, such as
+one [inside the workspace](#configuration). Both refusals still print the JSON object, with
+`status` `unavailable` and the cause in `reason`.
 
 | Field | Meaning |
 |---|---|
@@ -135,6 +137,31 @@ For both CLIs, the runner refuses writes if the workspace or any `--add-dir`
 path overlaps the operator's Claude Code configuration directory or a managed
 settings directory. This includes parent directories, subdirectories and
 symbolic links to them, even before a grant exists.
+
+Every command that starts a CLI (`run`, `review`, `models`, `update` and `usage`) refuses with
+exit `2` when the executable it found, or a link to it, is inside the workspace, such as
+`node_modules/.bin/codex` on `PATH`. The workspace is the current directory up to the Git root, or
+the current directory alone outside Git. Install the CLI elsewhere, or run from another directory.
+
+### Uncommitted agent configuration
+
+`run` and `review` also refuse with exit `2` when the workspace has uncommitted agent configuration:
+untracked, ignored or modified files in `.agents/` (agy) or `.codex/` (Codex), or in the files
+their links lead to. The CLI can load hooks and MCP servers from there. The refusal names the first
+such file and its state:
+
+| State | What to do |
+|---|---|
+| untracked | Commit it, stash it with `git stash push -u` (plain `git stash` leaves it in place), or remove it. |
+| ignored | Stage it with `git add -f` and commit it, or remove it. `git stash push -u` leaves it in place. |
+| modified | Commit, stash or restore it. |
+
+A link may lead to another Git checkout. The linked file or folder must then be committed there;
+unrelated files in that checkout are not checked. A checkout inside the workspace must also be
+committed in the workspace repository, as a submodule is. When Git cannot confirm that the files
+are committed, such as outside a Git repository, the run is refused and the message gives the cause.
+
+### Invalid settings
 
 If the runner cannot list `managed-settings.d` or read and parse operator settings, it refuses
 write runs for both CLIs with exit `2` before launch. An invalid mode such as

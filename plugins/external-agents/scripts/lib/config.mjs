@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
-import { lstatSync, readdirSync, readFileSync, realpathSync } from "node:fs";
-import { dirname, isAbsolute, join, relative, sep } from "node:path";
+import { existsSync, lstatSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { resolve } from "../../lib/config-cascade.mjs";
@@ -10,6 +10,7 @@ import {
   readOperatorOptions,
   resolveInstall,
 } from "../../lib/plugin-options.mjs";
+import { runGit, withoutRepositoryOverrides } from "./git.mjs";
 
 export const pluginRoot = join(
   dirname(realpathSync.native(fileURLToPath(import.meta.url))),
@@ -30,17 +31,7 @@ const OPERATOR_ONLY = new Map([
 const UNVERIFIED = "cannot verify that the settings file is untracked";
 
 function trackedFiles(dir, gitDir, path) {
-  const git = (...args) =>
-    spawnSync(
-      "git",
-      ["-C", dir, "--git-dir", gitDir, "--work-tree", dir, "--literal-pathspecs", ...args],
-      {
-        cwd: pluginRoot,
-        env: { ...process.env, GIT_INDEX_FILE: undefined },
-        encoding: "utf8",
-        windowsHide: true,
-      },
-    );
+  const git = (...args) => runGit(dir, ["--git-dir", gitDir, "--work-tree", dir, ...args]);
   const file = relative(dir, path);
   const result = git("ls-files", "--with-tree=HEAD", "--", file);
   if (result.error || result.status !== 128) return result;
@@ -99,23 +90,145 @@ function resolveFutureDirectory(dir) {
 
 const overlaps = (left, right) => contains(left, right) || contains(right, left);
 
-export function binaryWriteProblem(workspace, addDirs, executable) {
-  if (!isAbsolute(executable)) return "a write run requires an absolute CLI executable path";
+export function binaryWorkspaceProblem(workspace, executable, addDirs = []) {
+  if (!isAbsolute(executable)) return "the CLI executable path is not absolute";
   try {
-    const dirs = [
-      dirname(executable),
-      realpathSync.native(dirname(executable)),
-      dirname(realpathSync.native(executable)),
-    ];
-    const containsExecutable = (root) => dirs.some((dir) => contains(root, dir));
-    if (workspace.some((dir) => containsExecutable(realpathSync.native(dir))))
-      return "the workspace contains the CLI executable or its link. Choose an installation outside the workspace";
-    const extra = addDirs.find(containsExecutable);
-    if (extra)
-      return `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`;
-    return null;
+    const folder = dirname(executable);
+    const folders = [folder, realpathSync.native(folder), dirname(realpathSync.native(executable))];
+    const holdsExecutable = (root) => folders.some((dir) => contains(root, dir));
+    if (workspace.some((dir) => holdsExecutable(realpathSync.native(dir))))
+      return "the workspace contains the CLI executable or its link. Choose an installation outside the workspace, or run from another directory";
+    const extra = addDirs.find(holdsExecutable);
+    return extra
+      ? `--add-dir ${JSON.stringify(extra)} contains the CLI executable or its link. Choose a separate directory for writes`
+      : null;
   } catch {
-    return "cannot verify that writable directories are separate from the CLI executable";
+    return "cannot verify that the workspace is separate from the CLI executable";
+  }
+}
+
+export const repoConfigDirs = (workspace, prefix) =>
+  workspace.map((dir) => join(dir, prefix)).filter((dir) => existsSync(dir));
+
+function linkedPaths(path, seen = new Set()) {
+  const target = realpathSync.native(path);
+  if (seen.has(target)) return seen;
+  seen.add(target);
+  if (statSync(target).isDirectory()) followLinks(target, seen);
+  return seen;
+}
+
+function followLinks(dir, seen) {
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    if (entry.name === ".git") continue;
+    const path = join(dir, entry.name);
+    if (entry.isDirectory()) followLinks(path, seen);
+    else if (entry.isSymbolicLink() && existsSync(path)) linkedPaths(path, seen);
+  }
+}
+
+const STATUS_ARGS = [
+  "status",
+  "--porcelain=v1",
+  "-z",
+  "--untracked-files=all",
+  "--ignored",
+  "--ignore-submodules=none",
+  "--",
+];
+const MAX_CAUSE_LENGTH = 200;
+
+function firstLine(text) {
+  const lines = text.trim().split(/[\r\n]+/);
+  const line = lines.find((entry) => entry.startsWith("fatal:")) ?? lines[0];
+  return line.replace(/\p{Cc}/gu, " ").slice(0, MAX_CAUSE_LENGTH);
+}
+
+function gitFailure(path, { error, stderr, status }) {
+  const cause = error?.message ?? (firstLine(stderr) || `exit ${status}`);
+  return new Error(`${cause}, in ${JSON.stringify(path)}`);
+}
+
+function topLevelOf(dir) {
+  const result = runGit(dir, ["rev-parse", "--show-toplevel"]);
+  if (result.error || result.status !== 0) throw gitFailure(dir, result);
+  return realpathSync.native(result.stdout.replace(/\r?\n$/, ""));
+}
+
+const unverifiedConfig = (prefix, error) =>
+  new Error(
+    `cannot verify that the configuration in ${prefix} is committed (${firstLine(error.message)}), and the CLI can load hooks and MCP servers from there. Fix the cause, or remove the configuration. It must be committed in a Git repository`,
+  );
+
+function pathspecsByRepository(workspace, prefixes) {
+  const repositories = new Map();
+  const topLevels = new Map();
+  const topLevel = (dir) => {
+    if (!topLevels.has(dir)) topLevels.set(dir, topLevelOf(dir));
+    return topLevels.get(dir);
+  };
+  const add = (prefix, path, dir, workspaceRoot) => {
+    const root = topLevel(dir);
+    if (!contains(root, path))
+      throw new Error(`${JSON.stringify(path)} is outside its Git work tree`);
+    const pathspecs = repositories.get(root) ?? new Map();
+    repositories.set(root, pathspecs);
+    const pathspec = relative(root, path).split(sep).join("/") || ".";
+    if (pathspecs.has(pathspec)) return;
+    pathspecs.set(pathspec, prefix);
+    const mustBeCommittedInWorkspace = root !== workspaceRoot && contains(workspaceRoot, root);
+    if (mustBeCommittedInWorkspace) add(prefix, root, dirname(root), workspaceRoot);
+  };
+  const seen = new Set();
+  const addConfigDir = (prefix, configDir) => {
+    const parent = realpathSync.native(dirname(configDir));
+    const entry = join(parent, basename(configDir));
+    const workspaceRoot = topLevel(parent);
+    add(prefix, entry, parent, workspaceRoot);
+    for (const path of linkedPaths(entry, seen))
+      add(prefix, path, statSync(path).isDirectory() ? path : dirname(path), workspaceRoot);
+  };
+  for (const prefix of prefixes) {
+    try {
+      for (const configDir of repoConfigDirs(workspace, prefix)) addConfigDir(prefix, configDir);
+    } catch (error) {
+      throw unverifiedConfig(prefix, error);
+    }
+  }
+  return repositories;
+}
+
+function firstUncommitted(workspace, prefixes) {
+  for (const [root, pathspecs] of pathspecsByRepository(workspace, prefixes)) {
+    const result = runGit(root, [...STATUS_ARGS, ...pathspecs.keys()]);
+    const [entry] = (result.stdout ?? "").split("\0");
+    const [[, firstPrefix]] = pathspecs;
+    if (entry) {
+      const path = entry.slice("XY ".length);
+      const covers = ([pathspec]) => pathspec === "." || `${path}/`.startsWith(`${pathspec}/`);
+      const [, prefix] = [...pathspecs].find(covers) ?? [null, firstPrefix];
+      return { code: entry.slice(0, 2), file: join(root, path), prefix };
+    }
+    if (result.error || result.status !== 0)
+      throw unverifiedConfig(firstPrefix, gitFailure(root, result));
+  }
+  return null;
+}
+
+const UNCOMMITTED_STATES = {
+  "??": { state: "untracked", fix: "Commit it, stash it with git stash push -u, or remove it" },
+  "!!": { state: "ignored", fix: "Stage it with git add -f and commit it, or remove it" },
+};
+const MODIFIED = { state: "modified", fix: "Commit, stash or restore it" };
+
+export function repoConfigProblem(workspace, prefixes = []) {
+  try {
+    const found = firstUncommitted(workspace, prefixes);
+    if (!found) return null;
+    const { state, fix } = UNCOMMITTED_STATES[found.code] ?? MODIFIED;
+    return `the workspace has uncommitted configuration in ${found.prefix} (${state}: ${JSON.stringify(found.file)}), and the CLI can load hooks and MCP servers from there. ${fix}, then run again`;
+  } catch (error) {
+    return error.message;
   }
 }
 
@@ -229,6 +342,7 @@ export function conventionHome(
 ) {
   const done = spawnSync("bash", [helper, "--root", projectRoot], {
     cwd: pluginRoot,
+    env: withoutRepositoryOverrides(),
     encoding: "utf8",
     timeout: 15_000,
     windowsHide: true,
