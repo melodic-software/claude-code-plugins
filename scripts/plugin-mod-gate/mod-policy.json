@@ -33,7 +33,16 @@
     },
     {
       "capability": "tool-call or policy decision override",
-      "calls": ["tool.call", "agent.call"],
+      "calls": [
+        "tool.call",
+        "agent.call",
+        "env.set",
+        "env.delete",
+        "config.*",
+        "settings.write",
+        "plugin.*",
+        "vcs.*"
+      ],
       "hooks": [
         "tool.call",
         "tool.check",
@@ -41,6 +50,8 @@
         "tool.run",
         "settings.read",
         "config.set",
+        "env.set",
+        "env.delete",
         "prompt.submit",
         "session.append",
         "session.compact",
