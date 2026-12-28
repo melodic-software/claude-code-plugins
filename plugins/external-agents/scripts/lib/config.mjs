@@ -25,53 +25,89 @@ const MODE_OPTIONS = USER_OPTIONS.filter((key) => key.endsWith("_mode"));
 const UNSANDBOXED_OPTIONS = new Map([["antigravity", "antigravity_unsandboxed_enabled"]]);
 const UNVERIFIED = "cannot verify that the settings file is untracked";
 
+function trackedFiles(dir, gitDir, path) {
+  const git = (...args) =>
+    spawnSync(
+      "git",
+      ["-C", dir, "--git-dir", gitDir, "--work-tree", dir, "--literal-pathspecs", ...args],
+      {
+        cwd: pluginRoot,
+        env: { ...process.env, GIT_INDEX_FILE: undefined },
+        encoding: "utf8",
+        windowsHide: true,
+      },
+    );
+  const file = relative(dir, path);
+  const result = git("ls-files", "--with-tree=HEAD", "--", file);
+  if (result.error || result.status !== 128) return result;
+
+  const head = git("symbolic-ref", "--quiet", "--no-recurse", "HEAD");
+  if (head.error || head.status !== 0 || !head.stdout.startsWith("refs/heads/")) return result;
+  const branch = git("show-ref", "--exists", head.stdout.trimEnd());
+  if (branch.error || branch.status !== 2) return result;
+  return git("ls-files", "--", file);
+}
+
+function hasGitMetadata(gitDir) {
+  const entry = lstatSync(gitDir, { throwIfNoEntry: false });
+  return entry && (!entry.isDirectory() || readdirSync(gitDir).length > 0);
+}
+
 function trackingProblem(path) {
   for (let dir = dirname(path); ; dir = dirname(dir)) {
-    const gitDir = join(dir, ".git");
-    const entry = lstatSync(gitDir, { throwIfNoEntry: false });
-    if (entry && (!entry.isDirectory() || readdirSync(gitDir).length)) {
-      const result = spawnSync(
-        "git",
-        [
-          "-C",
-          dir,
-          "--git-dir",
-          gitDir,
-          "--work-tree",
-          dir,
-          "--literal-pathspecs",
-          "ls-files",
-          "--with-tree=HEAD",
-          "--",
-          relative(dir, path),
-        ],
-        {
-          cwd: pluginRoot,
-          env: { ...process.env, GIT_INDEX_FILE: undefined },
-          encoding: "utf8",
-          windowsHide: true,
-        },
-      );
-      if (result.error || result.status !== 0) return UNVERIFIED;
-      if (result.stdout) return "comes from a file tracked by git";
+    const unverified = `${UNVERIFIED} in ${dir}. Check Git access and repair HEAD or the index before retrying`;
+    try {
+      const gitDir = join(dir, ".git");
+      if (hasGitMetadata(gitDir)) {
+        const result = trackedFiles(dir, gitDir, path);
+        if (result.error || result.status !== 0) return unverified;
+        if (result.stdout) return "comes from a file tracked by git";
+      }
+    } catch {
+      return unverified;
     }
     if (dirname(dir) === dir) return null;
   }
 }
 
-function sourceProblem(file, workspace = []) {
+function contains(root, path) {
+  const rel = relative(root, path);
+  return !isAbsolute(rel) && rel !== ".." && !rel.startsWith(`..${sep}`);
+}
+
+function resolveFutureDirectory(dir) {
+  let parent = dir;
+  while (parent !== dirname(parent) && !lstatSync(parent, { throwIfNoEntry: false }))
+    parent = dirname(parent);
+  return join(realpathSync.native(parent), relative(parent, dir));
+}
+
+function writeConflict(workspace, addDirs, userSettings, managedFiles) {
+  try {
+    const dirs = new Set(managedFiles.map(dirname));
+    if (userSettings) dirs.add(dirname(userSettings));
+    if (managedFiles.length) dirs.add(join(dirname(managedFiles[0]), "managed-settings.d"));
+    const protectedDirs = [...dirs].map(resolveFutureDirectory);
+    const overlaps = (path) =>
+      protectedDirs.some((root) => contains(path, root) || contains(root, path));
+    const extra = addDirs.find(overlaps);
+    if (extra)
+      return `--add-dir ${JSON.stringify(extra)} overlaps an operator configuration directory. Choose a separate directory for writes`;
+    if (workspace.some((dir) => overlaps(realpathSync.native(dir))))
+      return "the workspace overlaps an operator configuration directory. Use --mode read-only or choose a separate workspace";
+    return null;
+  } catch {
+    return "cannot verify that writable directories are separate from operator settings";
+  }
+}
+
+function sourceProblem(file) {
   try {
     const stat = lstatSync(file);
     if (!stat.isFile() || stat.nlink !== 1) return "requires a regular settings file without links";
-    const path = realpathSync.native(file);
-    for (const root of workspace) {
-      const rel = relative(realpathSync.native(root), path);
-      if (!isAbsolute(rel) && !rel.startsWith(`..${sep}`) && rel !== "..")
-        return "requires settings outside the workspace";
-    }
-    return trackingProblem(path);
+    return trackingProblem(realpathSync.native(file));
   } catch {
-    return UNVERIFIED;
+    return `${UNVERIFIED} at ${file}. Check file permissions and retry`;
   }
 }
 
@@ -79,29 +115,33 @@ export function operatorUserConfig({
   install = resolveInstall(pluginRoot),
   managed = managedSettingsFiles,
   product,
-  workspace,
+  workspace = [],
+  addDirs = [],
 } = {}) {
   const option = UNSANDBOXED_OPTIONS.get(product);
   const unsandboxed = { option, enabled: false };
   let userConfig;
+  let problem = null;
+  let writeProblem = "cannot locate managed settings to check writable directories";
   try {
     const files = managed();
+    writeProblem = writeConflict(workspace, addDirs, install.userSettings, files);
     const modes = readOperatorOptions(install, files, MODE_OPTIONS);
     userConfig = Object.fromEntries(Object.entries(modes).map(([key, { value }]) => [key, value]));
     if (USER_OPTIONS.includes(option)) {
       const grant = readOperatorOptions(install, files, [option], { booleans: true })[option];
-      if (grant?.value === "true" && workspace?.length) {
-        const why = sourceProblem(grant.file, workspace);
-        if (why) return { userConfig, unsandboxed, problem: `${option} ${why}; ignored` };
-        unsandboxed.enabled = true;
+      if (grant?.value === "true" && workspace.length) {
+        const why = writeProblem || sourceProblem(grant.file);
+        if (why) problem = `${option} ${why}; ignored`;
+        else unsandboxed.enabled = true;
       }
     }
-    return { userConfig, unsandboxed, problem: null };
   } catch (error) {
     if (!(error instanceof OptionsError)) throw error;
     const ignored = userConfig ? `${option} ignored` : "the userConfig layer is not read";
-    return { userConfig: userConfig ?? {}, unsandboxed, problem: `${error.message}; ${ignored}` };
+    problem = `${error.message}; ${ignored}`;
   }
+  return { userConfig: userConfig ?? {}, unsandboxed, problem, writeProblem };
 }
 
 const HELPER_FAIL = 3;

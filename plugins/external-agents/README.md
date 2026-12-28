@@ -123,16 +123,20 @@ plugin options below, for example in `pluginConfigs` in your user `settings.json
 The command reads user and managed settings directly. Bash receives no
 `CLAUDE_PLUGIN_OPTION_*` variables. Managed settings override user settings. Team and personal
 YAML override these **modes**. Only a plugin cache install locates your user settings file.
-A `--plugin-dir` copy reads managed settings only. The options picker needs Claude Code
-v2.1.271 or later.
+A `--plugin-dir` copy reads managed settings only. The options picker requires
+Claude Code v2.1.271 or later. An earlier release cannot load the plugin.
+
+For both CLIs, the runner refuses writes if the workspace or any `--add-dir`
+path overlaps the operator's Claude Code configuration directory or a managed
+settings directory. This includes parent directories, subdirectories and
+symbolic links to them, even before a grant exists.
 
 ### Antigravity auto mode
 
 To permit `--unsandboxed auto` on write runs, set `"antigravity_unsandboxed_enabled": true` in
 the plugin's `options` above in untracked user or managed settings outside the workspace. This
 applies across repositories. Neither team YAML nor a gitignored `.local.yaml` can grant or
-revoke it. Keep settings in a regular file without symbolic or hard links and outside any
-directory you pass with `--add-dir`.
+revoke it. Keep settings in a regular file without symbolic or hard links.
 
 Even with permission, each run or resume uses the terminal sandbox unless you pass the flag.
 Auto mode can allow commands to reach host files and the network beyond the listed directories.

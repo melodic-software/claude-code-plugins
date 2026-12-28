@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
@@ -33,7 +33,7 @@ describe("write fences and extra writable directories", () => {
     names.map((name) => {
       const dir = join(dirname(w.cwd), name);
       mkdirSync(dir, { recursive: true });
-      return dir;
+      return realpathSync.native(dir);
     });
   const folderOf = (w, job) => join(w.dataDir, "jobs", "no-repo", job.id);
   const settingsOf = (w, job) =>

@@ -4,6 +4,7 @@ import {
   existsSync,
   openSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeFileSync,
@@ -146,7 +147,8 @@ export function setup(opts) {
   const bound = conventionHome(projectRoot);
   const user = operatorUserConfig({
     ...opts.operatorSettings,
-    workspace: [projectRoot, ...(opts.addDirs ?? [])],
+    workspace: projectRoot === ctx.cwd ? [ctx.cwd] : [ctx.cwd, projectRoot],
+    addDirs: opts.addDirs,
     product: record.product,
   });
   const config = loadConfig({ projectRoot, home: bound.home, userConfig: user.userConfig });
@@ -157,6 +159,7 @@ export function setup(opts) {
     record,
     config,
     unsandboxed: user.unsandboxed,
+    writeProblem: user.writeProblem,
     settings: config.values[record.product] ?? {},
     notices: config.errors.map((e) => `config: ${e}`),
     announced: [],
@@ -173,12 +176,13 @@ function modeFor(record, settings, use, requested, notices) {
   return requested === "read-only" ? "read-only" : ceiling;
 }
 
-function checkAddDirs(dirs) {
-  for (const dir of dirs) {
-    if (!isAbsolute(dir)) throw refuse(`--add-dir ${JSON.stringify(dir)} is not an absolute path`);
-    if (!existsSync(dir) || !statSync(dir).isDirectory())
-      throw refuse(`--add-dir ${JSON.stringify(dir)} is not an existing directory`);
-  }
+function resolveAddDir(dir) {
+  if (!isAbsolute(dir)) throw refuse(`--add-dir ${JSON.stringify(dir)} is not an absolute path`);
+  try {
+    const path = realpathSync.native(dir);
+    if (statSync(path).isDirectory()) return path;
+  } catch {}
+  throw refuse(`--add-dir ${JSON.stringify(dir)} is not an existing directory`);
 }
 
 function fenceFor({ record, unsandboxed: grant }, opts, { mode, command }) {
@@ -597,9 +601,8 @@ export async function run(opts) {
     if (opts.mode !== undefined && !MODES.includes(opts.mode))
       throw refuse(`--mode takes ${MODES.join(" or ")}`);
     if (!opts.prompt?.trim()) throw refuse("no prompt was given");
-    const addDirs = opts.addDirs ?? [];
-    checkAddDirs(addDirs);
-    state = setup(opts);
+    const addDirs = (opts.addDirs ?? []).map(resolveAddDir);
+    state = setup({ ...opts, addDirs });
     const { ctx, record } = state;
     let thread = null;
     if (opts.resume !== undefined || opts.last) {
@@ -619,6 +622,7 @@ export async function run(opts) {
     const mode = modeFor(record, state.settings, opts.use, opts.mode, state.notices);
     const command = thread ? "resume" : "run";
     const { spec, fence } = fenceFor(state, opts, { mode, command });
+    if (mode === "write" && state.writeProblem) throw refuse(state.writeProblem);
     const { job, message } = await launch(state, {
       use: opts.use,
       mode,

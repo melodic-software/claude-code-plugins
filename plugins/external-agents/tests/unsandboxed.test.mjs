@@ -1,6 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { linkSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import {
+  linkSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { describe, test } from "node:test";
 
@@ -147,6 +154,98 @@ describe("operator permission for --unsandboxed", () => {
     await denied(world(ok), { operatorSettings: settings, addDirs });
   });
 
+  test("a sandboxed task cannot use --add-dir to authorize its next run", async () => {
+    const w = world(ok);
+    const settings = operatorSettings({});
+    const root = dirname(settings.install.userSettings);
+    const first = await run(
+      task(w, { operatorSettings: settings, unsandboxed: undefined, addDirs: [root] }),
+    );
+    if (first.code === 0) operatorSettings(grant, root);
+    const second = await run(task(w, { operatorSettings: settings }));
+    assert.deepEqual([first.code, second.code], [2, 2]);
+    assert.match(first.stdout, /--add-dir.*operator/);
+    assert.match(second.stdout, /--unsandboxed.*antigravity_unsandboxed_enabled/);
+    assert.deepEqual(w.calls(), []);
+  });
+
+  test("--add-dir protects the config tree and managed settings even before files exist", async () => {
+    const w = world(ok);
+    const parent = dirname(w.cwd);
+    const root = join(parent, "config");
+    const cache = join(root, "plugins", "cache");
+    const alias = join(parent, "alias");
+    const managed = join(parent, "managed");
+    const sibling = join(parent, "config-other");
+    mkdirSync(cache, { recursive: true });
+    symlinkSync(root, alias, "junction");
+    mkdirSync(managed);
+    mkdirSync(sibling);
+    const settings = {
+      install: {
+        pluginId: null,
+        name: "external-agents",
+        userSettings: join(root, "settings.json"),
+      },
+      managed: () => [join(managed, "policy", "managed-settings.json")],
+    };
+    const opts = task(w, { operatorSettings: settings, unsandboxed: undefined });
+    for (const dir of [parent, cache, alias, managed]) {
+      const got = await run({ ...opts, addDirs: [sibling, dir] });
+      assert.equal(got.code, 2, dir);
+      assert.match(got.stdout, /--add-dir.*operator/);
+    }
+    assert.deepEqual(w.calls(), []);
+    const safeAlias = join(parent, "shared");
+    symlinkSync(sibling, safeAlias, "junction");
+    const allowed = await run({ ...opts, addDirs: [safeAlias] });
+    assert.equal(allowed.job.fence, "sandbox");
+    assert.ok(cliArgs(allowed.job).includes(realpathSync.native(sibling)));
+  });
+
+  test("Codex cannot write the config root or an empty linked managed drop-in directory", async () => {
+    const w = world();
+    const settings = operatorSettings(grant);
+    const managed = dirname(operatorSettings({}).install.userSettings);
+    const dropins = join(dirname(w.cwd), "policies");
+    mkdirSync(dropins);
+    symlinkSync(dropins, join(managed, "managed-settings.d"), "junction");
+    const opts = {
+      ...w.opts,
+      operatorSettings: { ...settings, managed: () => [join(managed, "managed-settings.json")] },
+      use: "task",
+      prompt: "fix it",
+    };
+    for (const dir of [dirname(settings.install.userSettings), managed, dropins]) {
+      const got = await run({ ...opts, addDirs: [dir] });
+      assert.equal(got.code, 2, dir);
+      assert.match(got.stdout, /--add-dir.*operator/);
+    }
+    assert.deepEqual(w.calls(), []);
+  });
+
+  test("a workspace containing operator settings allows read-only tasks only", async () => {
+    const w = world(ok);
+    const opts = task(w, { operatorSettings: operatorSettings({}, w.cwd), unsandboxed: undefined });
+    const got = await run(opts);
+    assert.equal(got.code, 2, got.stdout);
+    assert.match(got.stdout, /workspace.*operator/);
+    assert.deepEqual(w.calls(), []);
+    const read = await run({ ...opts, mode: "read-only" });
+    assert.equal(read.job.mode, "read-only");
+  });
+
+  test("a different Git work tree cannot hide the CLI's writable working directory", async () => {
+    const w = world(ok);
+    execFileSync("git", ["-C", w.cwd, "init", "-q"]);
+    execFileSync("git", ["-C", w.cwd, "config", "core.worktree", w.dataDir]);
+    const opts = task(w, { operatorSettings: operatorSettings({}, w.cwd), unsandboxed: undefined });
+    const got = await run(opts);
+    assert.equal(got.code, 2, got.stdout);
+    assert.match(got.stdout, /workspace.*operator/);
+    assert.deepEqual(w.calls(), []);
+  });
+
   test("a settings file inside the workspace cannot grant auto even if untracked", async () => {
     const w = world(ok);
     gitRepo(w.cwd);
@@ -185,6 +284,35 @@ describe("operator permission for --unsandboxed", () => {
     assert.deepEqual(w.calls(), []);
   });
 
+  test("before the first commit only untracked settings and binary_path are accepted", async () => {
+    const w = world(ok, { local: "schema: 1\nantigravity:\n  binary_path: /tmp/agy\n" });
+    const settings = operatorSettings(grant);
+    const root = dirname(settings.install.userSettings);
+    for (const dir of [w.cwd, root]) execFileSync("git", ["-C", dir, "init", "-q"]);
+    const config = () => loadConfig({ projectRoot: w.cwd });
+    assert.equal(config().values.antigravity.binary_path, "/tmp/agy");
+    const got = await run(task(w, { operatorSettings: settings }));
+    assert.equal(got.code, 0, got.stdout + got.stderr);
+    assert.equal(got.job.fence, "unsandboxed auto");
+
+    execFileSync("git", ["-C", w.cwd, "add", "docs/conventions/external-agents.local.yaml"]);
+    execFileSync("git", ["-C", root, "add", "settings.json"]);
+    assert.equal(config().values.antigravity.binary_path, undefined);
+    assert.match(config().errors.join("\n"), /binary_path.*tracked by git/);
+    assert.match((await denied(w, { operatorSettings: settings })).stderr, /tracked by git/);
+  });
+
+  test("a missing HEAD object is not an unborn branch", async () => {
+    const w = world(ok);
+    const settings = operatorSettings(grant);
+    const root = dirname(settings.install.userSettings);
+    execFileSync("git", ["-C", root, "init", "-q"]);
+    writeFileSync(join(root, ".git", "HEAD"), `${"1".repeat(40)}\n`);
+    const got = await denied(w, { operatorSettings: settings });
+    assert.match(got.stderr, /verify.*repair/i);
+    assert.ok(got.stderr.includes(realpathSync.native(root)), got.stderr);
+  });
+
   test("a broken Git index fails closed for both a grant and binary_path", async () => {
     const w = world(ok, { local: "schema: 1\nantigravity:\n  binary_path: /tmp/agy\n" });
     const settings = operatorSettings(grant);
@@ -194,7 +322,8 @@ describe("operator permission for --unsandboxed", () => {
     }
     const config = loadConfig({ projectRoot: w.cwd });
     assert.equal(config.values.antigravity.binary_path, undefined);
-    assert.match(config.errors.join("\n"), /binary_path.*verify/);
+    assert.match(config.errors.join("\n"), /binary_path.*verify.*repair/i);
+    assert.ok(config.errors.join("\n").includes(realpathSync.native(w.cwd)));
     assert.match(
       (await denied(w, { operatorSettings: settings })).stderr,
       /unsandboxed_enabled.*verify/,
