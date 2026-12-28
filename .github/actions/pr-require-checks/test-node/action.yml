@@ -69,9 +69,9 @@ runs:
   - name: Typecheck
     shell: bash
     run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm run typecheck
-  - name: Install root Node deps for capability tests
+  - name: Install root Node dependencies
     shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh .github/capabilities npm ci --ignore-scripts
+    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --any .github/capabilities .github/scripts/pr-merge -- npm ci --ignore-scripts
   - name: Test the other Node packages
     shell: bash
     run: node .github/capabilities/pr-checks/run-outside-node-packages.ts
