@@ -17,13 +17,21 @@ const unblock = jobs["unblock-pull-request"];
 const SWITCHES_ON = { AUTOMATION_LANES_ENABLED: "true", AUTOMATION_LANES_REPO_ENABLED: "true" };
 const ELIGIBLE = { proceed: "true", "pr-number": "7" };
 
-const dispatch = { event_name: "workflow_dispatch", ref: "refs/heads/main", event: {} };
-const CHECKS = "PR Require Checks";
-const REVIEW = "On Pull Request Review";
-const finishedRun = (name, conclusion, event = "pull_request") => ({
+const MAIN_REF = "refs/heads/main";
+const PULL_REQUEST = "pull_request";
+const MERGE_SHA = "0123456789abcdef0123456789abcdef01234567";
+const dispatch = { event_name: "workflow_dispatch", ref: MAIN_REF, event: {} };
+const CHECKS = { name: "PR Require Checks", path: ".github/workflows/pr-require-checks.yml" };
+const QUEUE_REUSE_CHECKS = { ...CHECKS, name: `${MERGE_SHA}: ${CHECKS.name}` };
+const REVIEW = {
+  name: "On Pull Request Review",
+  path: ".github/workflows/on-pull-request-review.yml",
+};
+const REVIEW_SIGNAL = { name: "On Review Signal", path: ".github/workflows/on-review-signal.yml" };
+const finishedRun = ({ name, path }, conclusion, event = PULL_REQUEST) => ({
   event_name: "workflow_run",
-  ref: "refs/heads/main",
-  event: { workflow_run: { name, conclusion, event } },
+  ref: MAIN_REF,
+  event: { workflow_run: { name, path, conclusion, event } },
 });
 
 const runWorkflow = ({
@@ -94,7 +102,11 @@ test("a manual run whose verification is skipped does not call the unblock workf
   }
 });
 
-for (const event of ["pull_request", "merge_group"]) {
+for (const [event, workflow] of [
+  [PULL_REQUEST, QUEUE_REUSE_CHECKS],
+  [PULL_REQUEST, CHECKS],
+  ["merge_group", CHECKS],
+]) {
   for (const [conclusion, resolves] of [
     ["success", false],
     ["failure", true],
@@ -103,9 +115,9 @@ for (const event of ["pull_request", "merge_group"]) {
     ["startup_failure", true],
     ["cancelled", false],
   ]) {
-    test(`${CHECKS} ${event} ${conclusion} ${resolves ? "starts" : "skips"} the resolver`, () => {
-      assert.ok(on.workflow_run.workflows.includes(CHECKS));
-      const github = finishedRun(CHECKS, conclusion, event);
+    test(`${workflow.name} ${event} ${conclusion} ${resolves ? "starts" : "skips"} the resolver`, () => {
+      assert.ok(on.workflow_run.workflows.includes(CHECKS.name));
+      const github = finishedRun(workflow, conclusion, event);
       assert.equal(runWorkflow({ github }).resolves, resolves);
     });
   }
@@ -114,7 +126,7 @@ for (const event of ["pull_request", "merge_group"]) {
 for (const github of [
   finishedRun(REVIEW, "success"),
   finishedRun(REVIEW, "failure"),
-  finishedRun("On Review Signal", "success", "pull_request_review"),
+  finishedRun(REVIEW_SIGNAL, "success", "pull_request_review"),
 ]) {
   const { name, conclusion } = github.event.workflow_run;
   test(`${name} ${conclusion} starts the resolver without a manual verdict`, () => {

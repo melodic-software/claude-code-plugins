@@ -36,7 +36,7 @@ jobs:
       && (needs.verify-trigger.outputs.proceed == 'true'
         || (vars.AUTOMATION_LANES_ENABLED == 'true'
           && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
-          && (github.event.workflow_run.name != 'PR Require Checks'
+          && (github.event.workflow_run.path != '.github/workflows/pr-require-checks.yml'
             || github.event.workflow_run.conclusion != 'success')
           && contains(',success,failure,timed_out,action_required,startup_failure,', format(',{0},', github.event.workflow_run.conclusion))))
     concurrency:
