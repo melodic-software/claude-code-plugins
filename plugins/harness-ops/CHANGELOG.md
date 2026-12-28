@@ -3,6 +3,22 @@
 All notable changes to the `harness-ops` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [16.0.7] - 2026-12-28
+
+### Changed
+
+- Wire unattended harness-problem reporting (`lib/report-harness-problem.sh read`) into `/harness-ops:observability`, which reads only lane and category counts, and print a `problems:` count for each lane with recorded problems in `/harness-ops:lanes status`.
+
+### Fixed
+
+- `lib/report-harness-problem.sh` gives each report its own `obs_id`, so two runs that report the same problem both stay in the findings buffer, and writes a lane file whole or not at all, leaving no `.tmp.*` file when the write fails.
+- `lib/report-harness-problem.sh` redacts credential flags (`--token <value>`, `--password <value>`, `--api-key <value>`), `Authorization: token` headers, Hugging Face, PyPI and Slack app tokens, and Slack webhook URLs.
+- `lib/report-harness-problem.sh` lets only one writer hold its lock directory where neither `flock` nor perl is available and `mkdir` reports success to two racing callers, as uutils coreutils does.
+
+### Security
+
+- The publish gate now also catches a GitHub token that directly follows an escaped line break or tab (`\n`, `\r`, `\t`), as in JSON logs.
+
 ## [16.0.6] - 2026-12-27
 
 ### Changed
@@ -8541,7 +8557,7 @@ CLI behavior added or changed below was verified on **Claude Code 2.1.240**.
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.31.13]

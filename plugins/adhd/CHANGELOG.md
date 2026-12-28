@@ -3,6 +3,12 @@
 All notable changes to the `adhd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.5.6] - 2026-12-28
+
+### Changed
+
+- Replace hardcoded model snapshot IDs in `shape` with behavior-conditioned wording and fold the redundant `## Pre-send check` ritual into Rule 10.
+
 ## [1.5.5] - 2026-12-26
 
 ### Changed

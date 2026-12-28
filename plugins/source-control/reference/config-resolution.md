@@ -15,8 +15,7 @@ read by `/source-control:babysit-prs`. Every consumer reads this one document; n
 layering rules, and the layers and per-key merge below govern the first two families. The
 repository-policy keys resolve per target repository under their own section.
 
-Implements the tracked-rich-config extensibility contract in
-[`docs/migration-playbook.md`](https://raw.githubusercontent.com/melodic-software/claude-code-plugins/main/docs/migration-playbook.md).
+Implements the four-layer settings cascade (plugin default, `userConfig`, team YAML, and gitignored personal `.local.yaml`).
 
 ## Companion spoke
 

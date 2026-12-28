@@ -3,6 +3,12 @@
 All notable changes to the `visualization` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.9.8] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/config-cascade.mjs`, `lib/publish-gate.mjs`.
+
 ## [2.9.7] - 2026-12-26
 
 ### Changed
@@ -1366,7 +1372,7 @@ All notable changes to the `visualization` plugin are documented here. Format fo
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.2.1]

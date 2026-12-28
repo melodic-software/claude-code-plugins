@@ -91,7 +91,7 @@ commit outside Claude Code and reads no toggle.
 3. **`node`.** The pre-computed `node` row. FAIL if absent: every hook row launches through
    `node hooks/exec-bash.mjs`, so without node the hooks do not start and nothing is enforced.
    The row reflects Bash's PATH, while Claude Code resolves the hook's `node` from its own
-   environment (`docs/formatter-path-probes.md`), so a PASS here does not establish that hooks
+   environment (not the interactive shell's profile), so a PASS here does not establish that hooks
    launch. If hooks fail to start despite a PASS, report hook availability as unestablished.
 4. **`goimports` binary.** The pre-computed `goimports` row (the hook resolves PATH only, no
    `.venv`-style per-repo convention). Report the resolved path and `goimports -h`'s first line

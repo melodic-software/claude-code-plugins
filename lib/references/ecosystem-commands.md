@@ -387,10 +387,10 @@ change. The demotion path is designed in.
 This contract is versioned in git history. Additive schema changes are minor; breaking changes are
 major, carry a migration note in their pull request, and re-trigger the
 consuming plugins' version bumps (the plugin `version` is the only update-delivery vehicle, per
-`docs/migration-playbook.md` "Version pinning and update delivery").
+`docs/adr/0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md`).
 
 ## Named readers
 
 - `schemas/ecosystem-commands/{ecosystem,ecosystem-override}.schema.json`
-- `lib/references/{check-placement,config-cascade,ecosystem-resolution-overview,enforcement-ladder}.md`, `docs/migration-playbook.md`
+- `lib/references/{check-placement,config-cascade,ecosystem-resolution-overview,enforcement-ladder}.md`
 - `plugins/toolchain/{README.md,reference/resolution-ladder.md}`, `plugins/code-metrics/reference/config.md`, `plugins/verification/skills/confirm/context/stage1-mechanical.md`

@@ -3,6 +3,12 @@
 All notable changes to the `repo-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.21] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/hook-bash-parse.sh`, `lib/hook-shell-words.sh`.
+
 ## [2.0.20] - 2026-12-27
 
 ### Changed
@@ -1870,7 +1876,7 @@ All notable changes to the `repo-hygiene` plugin are documented here. Format fol
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [Unreleased]

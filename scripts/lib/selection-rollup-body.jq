@@ -39,11 +39,11 @@ def all_rows:
 + (if $display_omitted > 0 then "\n\n_+\($display_omitted) more gap(s) omitted from the table above to stay under the issue body limit._" else "" end)
 + (if $persisted_overflow then "\n\n_Note: gap tracking overflowed the body limit on a run; auto-close is paused until a complete `0/1` audit passes with zero budget skips._" else "" end)
 + "\n\n## Proposed work\n\n"
-+ "Declare each genuine dependency in a `# test-scope:` header on the suite (rule R8 in `docs/ci-runner-routing.md#selection-rules`), "
++ "Declare each genuine dependency in a leading `# test-scope: <glob>...` (or `// test-scope:`) header comment on the suite (rule R8; run `scripts/affected-tests.sh --help`), "
 + "or fix the test if it mutated a tracked file during parallel runs.\n\n"
 + "## Acceptance criteria\n\n"
 + "- [ ] Every suite listed above passes the test-selection audit with zero undeclared file reads so this rollup closes automatically.\n\n"
 + "## References\n\n"
-+ "- Rule R8: `docs/ci-runner-routing.md#selection-rules`\n"
++ "- Rule R8 (`# test-scope:` header): run `scripts/affected-tests.sh --help`\n"
 + (if ($updated_run | length) > 0 then "- Latest run: \($updated_run)\n" else "" end)
 + "\n\($state_prefix)\({suites: $persisted_suites, overflow: $persisted_overflow} | tojson)\($state_suffix)\n"

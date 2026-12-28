@@ -190,7 +190,7 @@ render_closed_body() {
     + "## Acceptance criteria\n\n"
     + "- [x] All tracked suites passed the test-selection audit with zero undeclared file reads.\n\n"
     + "## References\n\n"
-    + "- Rule R8: `docs/ci-runner-routing.md#selection-rules`\n"
+    + "- Rule R8 (`# test-scope:` header): run `scripts/affected-tests.sh --help`\n"
     + (if ($run_url | length) > 0 then "- Latest run: \($run_url)\n" else "" end)
     + "\n\($state_prefix){\"suites\":{},\"overflow\":false}\($state_suffix)\n"
   ' >"$WORK_DIR/closed-body.md"

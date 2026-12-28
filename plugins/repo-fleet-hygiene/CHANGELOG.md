@@ -3,6 +3,12 @@
 All notable changes to `repo-fleet-hygiene` are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.28.69] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/audit/scripts/audit-fleet.test.sh`.
+
 ## [0.28.68] - 2026-12-27
 
 ### Changed

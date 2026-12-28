@@ -3,6 +3,12 @@
 All notable changes to the `docs-naming` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.11.16] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `scripts/resolve-config.test.sh`, `skills/realign-file-names/scripts/apply-rename.test.sh`.
+
 ## [0.11.15] - 2026-12-27
 
 ### Changed

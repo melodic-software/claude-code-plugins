@@ -192,8 +192,7 @@ owns the trigger's meaning (too-big + fog, both, not either alone).
 | External-evidence item | `/discovery:research` (if enabled) | `research`-typed items route here |
 
 Pre-implementation order (blindspot → brainstorm/prototype → interview, calling a PRD when product
-intent is unsettled and escalating here when it outgrows one session → reference port → design → plan → decompose): the workflow section of
-`docs/finding-your-unknowns.md` in the marketplace repository.
+intent is unsettled and escalating here when it outgrows one session → reference port → design → plan → decompose): owned by `/session-flow:workflow` (if enabled).
 
 ## What this skill does not do
 

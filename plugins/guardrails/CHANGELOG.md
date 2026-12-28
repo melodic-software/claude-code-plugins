@@ -3,6 +3,14 @@
 All notable changes to the `guardrails` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [10.6.1] - 2026-12-28
+
+### Security
+
+- Scan heredocs for machine-specific paths when unquoted `gh` arguments can
+  expand to local files or shell functions can redirect Python errors into a
+  GitHub post. (#24251)
+
 ## [10.6.0] - 2026-12-27
 
 ### Added
@@ -5835,7 +5843,7 @@ Not released as its own version; see 0.38.0.
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.28.21]

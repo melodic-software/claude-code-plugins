@@ -14,3 +14,4 @@ An installed plugin sees only its own directory, so it must carry any shared cod
 - `dist` is never force-pushed because marketplace entries pin its commits; tests and local use assemble plugins first.
 - Claude Code [cannot read `plugin.json`](https://code.claude.com/docs/en/plugins/marketplace-reference#display-fields) from `git-subdir` before install, so marketplace entries repeat display metadata.
 - Shared-file edits need no [changelog fragment](0048-release-plugins-from-changelog-fragments-through-a-bot-maintained-release-pr.md); releases auto-bump changed plugins (including rollbacks).
+- Marketplace entries keep default `strict: true` (omitted), use no `renames`, `command` or `headersHelper`, and are not listed in `claude-community`; review checks this. An `archive` entry needs a `sha256` pin, which `scripts/validate-plugin-contracts.mjs` enforces.

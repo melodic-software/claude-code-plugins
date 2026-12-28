@@ -5,6 +5,13 @@ All notable changes to the `plugin-quality` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.9] - 2026-12-28
+
+### Changed
+
+- Switch `auditor` from `model: opus` to `model: inherit`. `/plugin-quality:audit` passes `model: opus` when the session runs on a weaker model, so an audit still runs at `opus` or stronger and a stronger session is not capped.
+- Read a packet file back only when a formatter notice fires for it, since `markdown-format` now skips plugin data paths. The packet contract says that a silent third-party formatter's first rewrite goes undetected.
+
 ## [1.1.8] - 2026-12-27
 
 ### Changed

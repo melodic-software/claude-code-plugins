@@ -3,6 +3,16 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.15] - 2026-12-28
+
+### Fixed
+
+- Align `policy_cascade.convention_home` with the shared convention-home
+  contract: prefer `automation.json#conventions.home` ahead of `AGENTS.md` and
+  `CLAUDE.md`, ignore pure `@AGENTS.md` shims, verify non-symlink target
+  directories, and fail closed on malformed or declined regions instead of
+  falling back to `docs/conventions`.
+
 ## [4.0.14] - 2026-12-26
 
 ### Changed
@@ -3137,7 +3147,7 @@ This version was never released on its own: its change shipped in 0.28.6, togeth
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.17.6]

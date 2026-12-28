@@ -13,7 +13,6 @@ C4Context
   Enterprise_Boundary(b0, "melodic-software") {
     System(melodic_software__github, ".github", "not checked out here")
     System(melodic_software_architecture, "architecture", "not checked out here")
-    System(melodic_software_automation_core, "automation-core", "not checked out here")
     System(melodic_software_ci_workflows, "ci-workflows", "not checked out here")
     System(melodic_software_claude_code_account_rotation, "claude-code-account-rotation", "not checked out here")
     System(melodic_software_claude_code_plugins, "claude-code-plugins", "python, >=3.12")
@@ -28,41 +27,21 @@ C4Context
   System_Ext(cursor_plugins, "cursor/plugins", "not checked out here")
   System_Ext(cli_cli, "cli/cli", "not checked out here")
 
-  Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (75)")
+  Rel(melodic_software_claude_code_plugins, anthropics_claude_code, "cites (74)")
   Rel(melodic_software_claude_code_plugins, cli_cli, "cites (31)")
   Rel(melodic_software_claude_code_plugins, cursor_plugins, "cites (33)")
   Rel(melodic_software_claude_code_plugins, melodic_software__github, "cites (4)")
   Rel(melodic_software_claude_code_plugins, melodic_software_architecture, "cites (3)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_automation_core, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "cites (415)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_account_rotation, "cites (1)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_code_plugins_ci, "cites (3)")
   Rel(melodic_software_claude_code_plugins, melodic_software_claude_lane_sandbox, "cites (1)")
-  Rel(melodic_software_claude_code_plugins, melodic_software_mcp_servers, "cites (31)")
+  Rel(melodic_software_claude_code_plugins, melodic_software_mcp_servers, "cites (30)")
   Rel(melodic_software_claude_code_plugins, melodic_software_standards, "cites (253)")
   Rel(melodic_software_claude_code_plugins, actions_cache, "uses-workflow (50)")
   Rel(melodic_software_claude_code_plugins, actions_checkout, "uses-workflow (64)")
   Rel(melodic_software_claude_code_plugins, melodic_software_ci_workflows, "uses-workflow (281)")
 ```
 
-195 external repositories are referenced but not drawn; the record carries
+194 external repositories are referenced but not drawn; the record carries
 every one of them.
-
-## Annotations
-
-Everything above is extracted. Everything here is annotation: the extractor reports
-that a repository is referenced and how, never what it is for. Edit this file
-freely; the renderer appends it and never overwrites it.
-
-| System | What it is for |
-|---|---|
-| `claude-code-plugins` | This repository. The plugin marketplace and its skills. |
-| `ci-workflows` | The reusable workflows and composite actions every lane here calls. |
-| `standards` | The engineering conventions this repository restates and defers to. |
-| `anthropics/claude-code` | The CLI these plugins target. External, read-only. |
-| `actions/checkout` | The GitHub Action that checks a repository out in the jobs that need its files. External, read-only. |
-
-The `cites` counts dwarf every other edge type because this repository is mostly
-prose about tooling. A high `cites` count means the two repositories talk about
-each other, not that one runs on the other. `uses-workflow` is the edge that
-carries a real runtime dependency.

@@ -9,8 +9,6 @@ pr_body_attribution: none
 babysit_loop_merge: c2-mechanical
 worktree_review_publish_mode: ready
 linkage_gate_uses_pattern: '\.github/actions/pr-require-checks/(check-contract|check-pr-contract|report-ci-status)([@[:space:]]|$)'
-runner_policy_paths:
-  - docs/ci-runner-routing.md
 corpus_trigger_patterns:
   - pattern: ".github/workflows/pr-require-checks.yml"
     reason: "pr-require-checks workflow triggers whole-corpus CI"
