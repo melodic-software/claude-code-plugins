@@ -3,6 +3,18 @@
 All notable changes to the `work-items` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [23.1.1] - 2026-12-28
+
+### Changed
+
+- Wire `lib/report-harness-problem.sh` into two skills: `/work-items:work-loop` records harness problems with it, passing the detail through a quoted heredoc so the shell never expands it, and `/work-items:attend-queue` lists them with its `read` command.
+
+### Fixed
+
+- `lib/report-harness-problem.sh` gives each report its own `obs_id`, so two runs that report the same problem both stay in the findings buffer, and writes a lane file whole or not at all, leaving no `.tmp.*` file when the write fails.
+- `lib/report-harness-problem.sh` redacts credential flags (`--token <value>`, `--password <value>`, `--api-key <value>`), `Authorization: token` headers, Hugging Face, PyPI and Slack app tokens, and Slack webhook URLs.
+- `lib/report-harness-problem.sh` lets only one writer hold its lock directory where neither `flock` nor perl is available and `mkdir` reports success to two racing callers, as uutils coreutils does.
+
 ## [23.1.0] - 2026-12-27
 
 ### Added

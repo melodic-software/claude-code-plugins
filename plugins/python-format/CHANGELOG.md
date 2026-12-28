@@ -3,6 +3,12 @@
 All notable changes to the `python-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.17] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for updated shared source(s): `lib/git-hooks/tool-format.sh`, `lib/git-hooks/tool-lint.sh`.
+
 ## [5.2.16] - 2026-12-27
 
 ### Changed

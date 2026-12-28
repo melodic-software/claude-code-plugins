@@ -5,6 +5,12 @@ All notable changes to the `context-usage` plugin.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project
 adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [9.0.10] - 2026-12-28
+
+### Changed
+
+- Raise the 1M-window `light_max_tokens` ceiling in `hooks/zone-defaults.ts` from `128_000` to `300_000` tokens, a declared judgment: 128K is 12.8% of a 1M window, so sessions read `moderate` far below the 500K `heavy` edge. `reference/reader-contract.md` records the reason and its worked example uses the new edges.
+
 ## [9.0.9] - 2026-12-27
 
 ### Changed

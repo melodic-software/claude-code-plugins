@@ -5,6 +5,12 @@ All notable changes to the `harness-config` plugin are documented here. Format f
 
 Versions 0.51.8 to 0.51.9 and 0.51.11 to 0.51.14 were reserved by parallel branches and never released.
 
+## [7.16.0] - 2026-12-28
+
+### Changed
+
+- Compute the four deterministic cross-lane set checks (`overlaps`, `suppressionContradictions`, `unreadableMismatches`, `splitGroups`) directly inside `audit-pass` assembly (`assemble_findings.py`), avoiding redundant post-assembly LLM verification when lanes self-verified cleanly.
+
 ## [7.15.2] - 2026-12-27
 
 ### Changed

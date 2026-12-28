@@ -3,6 +3,14 @@
 All notable changes to the `corrections` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.12.17] - 2026-12-28
+
+### Changed
+
+- Document the harness-problem reporter as a direct writer to the findings buffer's `local-file` storage in `tools/findings-buffer/CONTRACT.md`.
+
+- Document in `tools/findings-buffer/CONTRACT.md` which credential shapes the harness-problem reporter redacts and that its `obs_id` names one report.
+
 ## [1.12.16] - 2026-12-27
 
 ### Changed

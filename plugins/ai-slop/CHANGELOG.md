@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.25.14] - 2026-12-28
+
+### Changed
+
+- Remove the two-read author-context self-audit ritual in `audit` and `rewrite-guide.md` before deterministic `detect.sh` and fresh-context semantic-diff verification.
+
 ## [0.25.13] - 2026-12-27
 
 ### Changed

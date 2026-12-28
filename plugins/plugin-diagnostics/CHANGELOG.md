@@ -3,6 +3,22 @@
 All notable changes to the `plugin-diagnostics` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [1.1.13] - 2026-12-28
+
+### Changed
+
+- Save each hook failure the `Stop` audit detects as a redacted `harness-problem.v1` record in `${CLAUDE_PLUGIN_DATA}/hook-failure-audit/failures-<YYYYMMDD>.jsonl` (newest 200 per day, 7 days), written by the bundled `lib/report-harness-problem.sh`. Secrets are redacted from the hook command and stderr before either is cut, in the record and in the warning.
+- Report a crashing prerequisite probe from `prerequisites-fleet.mjs`, quoting the error line rather than the path and source line Node prints first, and add initial `evals/` coverage.
+
+### Fixed
+
+- The `Stop` audit saves one record per failed hook, each with its own hook name, exit status and stderr, instead of one record that joined them all and was cut at 300 characters.
+- A crashing prerequisite probe's notice names its error line even when that line arrives after a large block of stderr or is split across two reads.
+
+- `lib/report-harness-problem.sh` gives each report its own `obs_id`, so two runs that report the same problem both stay in the findings buffer, and writes a lane file whole or not at all, leaving no `.tmp.*` file when the write fails.
+- `lib/report-harness-problem.sh` redacts credential flags (`--token <value>`, `--password <value>`, `--api-key <value>`), `Authorization: token` headers, Hugging Face, PyPI and Slack app tokens, and Slack webhook URLs.
+- `lib/report-harness-problem.sh` lets only one writer hold its lock directory where neither `flock` nor perl is available and `mkdir` reports success to two racing callers, as uutils coreutils does.
+
 ## [1.1.12] - 2026-12-27
 
 ### Changed

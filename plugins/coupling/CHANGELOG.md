@@ -3,6 +3,12 @@
 All notable changes to the `coupling` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [2.0.5] - 2026-12-28
+
+### Changed
+
+- Fold the retired `## Composition` section in `reduce` into `## Related` and remove its entry from `scripts/skill-prose-rules-baseline.txt`.
+
 ## [2.0.4] - 2026-12-27
 
 ### Changed

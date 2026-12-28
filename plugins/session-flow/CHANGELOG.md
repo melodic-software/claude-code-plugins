@@ -1,5 +1,21 @@
 # Changelog: session-flow plugin
 
+## [11.17.0] - 2026-12-28
+
+### Changed
+
+- Default `observer_step_check` to `false` (configurable opt-in) to avoid automatic mid-turn conversation forks when `observer_enabled` is turned on; document that live checks require enabling a trigger option and that interactive sessions without live checks fall through to billed catch-up analysis (`observer_analysis_enabled`).
+- Inject elapsed and remaining time against `report_by` into `scripts/away.py` `Stop` and `UserPromptSubmit` hook messages.
+- Prune `[ ]` reply self-checklists in `running-retro`, `continue-in-background`, and `handoff` in favor of deterministic `save_point.py` / ledger verification.
+
+### Fixed
+
+- Align `convention_home.py` with the shared convention-home contract: fail
+  closed on malformed regions (nested, unterminated, mixed, or multiple
+  pointers across one or more regions) and invalid or empty pointers instead of
+  falling back to `docs/conventions`, strip BOM on `@AGENTS.md` shims, and
+  verify target directories resolve cleanly under the repository root.
+
 ## [11.16.9] - 2026-12-27
 
 ### Changed

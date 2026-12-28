@@ -4,6 +4,24 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [4.1.0] - 2026-12-28
+
+### Added
+
+- `video-digest`: VibeVoice as a speech engine for the `asr` transcript strategy, used ahead of faster-whisper on a machine with a 24 GB CUDA GPU. Its transcripts name each speaker.
+- `video-digest`: `transcript <url> --transcript-strategy asr` downloads only the audio track and transcribes it, where the action was captions-only before.
+- `video-digest`: `--speech-terms <file>` gives VibeVoice the names and jargon to expect.
+
+### Changed
+
+- Deduplicated `course-digest` and `video-digest` `setup-deps.mjs`
+  entrypoints onto `vendor/node-launcher/setup-deps-entry.mjs` and
+  consolidated plugin-root and branding option helpers.
+
+- Align interactive `docpage-digest` degraded-verifier fallback with `docpage-digest-batch.js` (single Verifier A with explicit degradation note instead of a redundant same-vendor Verifier B) and scope correction sweeps to systematic defect classes.
+
+- `video-digest`: transcript output names the speech model in `asrModel`, and reports `audioDownloaded` beside `videoDownloaded`.
+
 ## [4.0.5] - 2026-12-27
 
 ### Changed
