@@ -15,6 +15,7 @@ morning_brief:
   anomaly_alert: daily-cost-anomaly
   expiry_days: 30
   lane_workflows:
+    - on-ad-hoc-agent.yml
     - on-issue-triage.yml
     - on-triage-explore.yml
     - on-work-implement.yml
