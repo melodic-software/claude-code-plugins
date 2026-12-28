@@ -6,8 +6,9 @@ import path from "node:path";
 import { describe, it } from "node:test";
 
 import { createNodeFsPort } from "./adapters.ts";
-import { assemblePlugins, checkBundles, sharedSources } from "./assembler.ts";
+import { assemblePlugins, checkBundles } from "./assembler.ts";
 import type { FileStat, FsPort } from "./ports.ts";
+import { sharedSources } from "./shared-sources.ts";
 
 interface MemEntry {
   readonly kind: "file" | "symlink";

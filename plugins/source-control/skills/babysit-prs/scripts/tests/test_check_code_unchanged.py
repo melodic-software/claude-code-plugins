@@ -7,6 +7,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from itertools import pairwise
 from typing import ClassVar
 from unittest import mock
 
@@ -70,6 +71,9 @@ class CheckCodeUnchanged(unittest.TestCase):
             ),
             ("alias", "package.json"),
             ("parser", "shared-files.json"),
+            ("starter", "shared-files.mjs"),
+            ("prepare", "scripts/prepare-shared-files.sh"),
+            ("linker", "scripts/plugin-bundles/link-library.ts"),
             ("wrapper", "lib/parse-concern-value.sh"),
         ):
             file = cls.root / path
@@ -115,10 +119,13 @@ class CheckCodeUnchanged(unittest.TestCase):
         self.assertFalse(self.unchanged(self.commits["scripts"], "config"))
 
     def test_a_change_to_the_config_parser_refuses(self) -> None:
-        self.assertFalse(self.unchanged(self.commits["tests"], "parser"))
+        steps = ("tests", "alias", "parser", "starter", "prepare", "linker")
+        for kept, changed in pairwise(steps):
+            with self.subTest(changed):
+                self.assertFalse(self.unchanged(self.commits[kept], changed))
 
     def test_a_change_to_the_config_parser_wrapper_refuses(self) -> None:
-        self.assertFalse(self.unchanged(self.commits["parser"], "wrapper"))
+        self.assertFalse(self.unchanged(self.commits["linker"], "wrapper"))
 
     def commit_config(self, text: str) -> str:
         (self.root / "docs/conventions/pr-pipeline.yaml").write_bytes(

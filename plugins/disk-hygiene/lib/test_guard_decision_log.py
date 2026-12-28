@@ -114,6 +114,27 @@ class GuardDecisionLogTests(unittest.TestCase):
         self.assertEqual(decision_log.SCHEMA_VERSION, entry["schema_version"])
         self.assertTrue(entry["timestamp"].endswith("Z"), entry["timestamp"])
 
+    def test_a_missing_or_broken_token_pattern_keeps_the_guard_and_hides_all_text(
+        self,
+    ) -> None:
+        source = LIB_DIR / "guard_decision_log.py"
+        for broken in (None, b"(", b"\xff"):
+            with self.subTest(broken), tempfile.TemporaryDirectory() as install:
+                copy = Path(install) / source.name
+                copy.write_bytes(source.read_bytes())
+                if broken is not None:
+                    copy.with_name("github-token-pattern.txt").write_bytes(broken)
+                spec = importlib.util.spec_from_file_location("damaged_log", copy)
+                assert spec and spec.loader
+                damaged = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(damaged)
+                entry = damaged.build_record(
+                    damaged.DecisionFields(
+                        hook="h", decision="deny", rule="r", command="ls\nghp_x"
+                    )
+                )
+                self.assertEqual(damaged.REDACTED, entry["command"])
+
     def test_records_append_one_line_each(self) -> None:
         self.write_one(decision="allow")
         self.write_one(decision="deny")

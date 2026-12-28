@@ -170,6 +170,11 @@ A clone opts one entry back in by setting its own key to `false`:
 `git config --local checks.<plugin>.<entry>.declined false`. Installing the entry over a global
 decline sets that for you.
 
+## Remote entries need Node
+
+The first run of a remote entry fetches shared files. It needs Node 24 or newer on `PATH` and access
+to GitHub, and it stops the commit or push without them.
+
 ## CI stays the enforcement point
 
 A git hook runs on the author's machine, and anyone can get past it: `git commit --no-verify`

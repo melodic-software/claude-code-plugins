@@ -2,9 +2,10 @@ import { existsSync } from "node:fs";
 import { join } from "node:path";
 
 import { createNodeFsPort } from "../plugin-bundles/adapters.ts";
-import { loadBundleManifest, sharedSources } from "../plugin-bundles/assembler.ts";
+import { loadBundleManifest } from "../plugin-bundles/assembler.ts";
 import { PRIMARY_MANIFEST_DIR } from "../plugin-bundles/bundle-manifest.ts";
 import { listAllBundleManifestFiles } from "../plugin-bundles/manifest-files.ts";
+import { sharedSources } from "../plugin-bundles/shared-sources.ts";
 import { emptyResult, escapeRegExp } from "./context.mjs";
 
 const MARKETPLACE_REL = ".claude-plugin/marketplace.json";

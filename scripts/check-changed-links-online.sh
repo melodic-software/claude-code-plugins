@@ -17,7 +17,7 @@ if [[ $# -ne 1 || -z $1 ]]; then
 fi
 base=$1
 prepare="${BASH_SOURCE[0]%/*}/prepare-shared-files.sh"
-if [[ -f "$prepare" ]]; then sh "$prepare"; fi
+if [[ -f "$prepare" ]]; then sh "$prepare" || exit 2; fi
 lychee=${LYCHEE:-lychee}
 if ! command -v "$lychee" >/dev/null 2>&1; then
   echo "$me: lychee not found ($lychee)" >&2

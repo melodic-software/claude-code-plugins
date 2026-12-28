@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 
 import { createNodeFsPort } from "./adapters.ts";
-import { sharedSources } from "./assembler.ts";
+import { sharedSources } from "./shared-sources.ts";
 
 // Why: shell and AWK consumers on main look up siblings relative to the sourcing script.
 for (const [alias, source] of sharedSources(createNodeFsPort("."))) {

@@ -277,6 +277,9 @@ CHECK_CODE_PATHS = (
 )
 
 CHECK_CODE_OPTIONAL_PATHS = (
+    "shared-files.mjs",
+    "scripts/prepare-shared-files.sh",
+    "scripts/plugin-bundles/link-library.ts",
     "lib/yaml-subset.awk",
     "plugins/source-control/lib/yaml-subset.awk",
     "plugins/source-control/lib/parse-concern-value.sh",

@@ -4,14 +4,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { createNodeFsPort, createNodeGitPort } from "./adapters.ts";
-import {
-  assemblePlugins,
-  checkBundles,
-  DEFAULT_OUT_DIR,
-  loadBundleManifest,
-  sharedSources,
-} from "./assembler.ts";
+import { assemblePlugins, checkBundles, DEFAULT_OUT_DIR, loadBundleManifest } from "./assembler.ts";
 import { renderPrintManifest } from "./bundle-manifest.ts";
+import { sharedSources } from "./shared-sources.ts";
 
 export interface CliIo {
   readonly stdout: (text: string) => void;

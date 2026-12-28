@@ -2,7 +2,6 @@ import path from "node:path";
 
 import type { BundleEntry, BundleManifest, BundlePart } from "./bundle-manifest.ts";
 import {
-  assertSafeRelativePath,
   expandBundleManifestWithParts,
   FALLBACK_MANIFEST_PATH,
   PLUGIN_NAME_RE,
@@ -17,6 +16,8 @@ import {
   resolvePrimaryManifestPaths,
 } from "./bundle-manifest.ts";
 import type { FsPort, GitPort } from "./ports.ts";
+import { assertRegularFileNoSymlink, hasSymlinkSegment } from "./regular-file.ts";
+import { sharedSources } from "./shared-sources.ts";
 
 export const DEFAULT_OUT_DIR = ".dist";
 
@@ -70,19 +71,6 @@ function compareCodePoints(a: string, b: string): number {
   return 0;
 }
 
-function hasSymlinkSegment(fs: FsPort, relPath: string): boolean {
-  const segments = relPath.split("/").filter(Boolean);
-  let current = "";
-  for (const segment of segments) {
-    current = current ? `${current}/${segment}` : segment;
-    const stat = fs.lstat(current);
-    if (stat?.isSymbolicLink) {
-      return true;
-    }
-  }
-  return false;
-}
-
 export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): string {
   const trimmed = rawOutDir.trim();
   if (trimmed.length === 0) {
@@ -112,13 +100,6 @@ export function normalizeAndValidateOutDir(rawOutDir: string, fs: FsPort): strin
     throw new Error(`outDir "${rawOutDir}" contains a symbolic link segment`);
   }
   return normalized;
-}
-
-function assertRegularFileNoSymlink(fs: FsPort, relPath: string): void {
-  const stat = fs.lstat(relPath);
-  if (stat === null || stat.isSymbolicLink || !stat.isFile || hasSymlinkSegment(fs, relPath)) {
-    throw new Error(`${relPath} is not a regular file inside the checkout (no symbolic link)`);
-  }
 }
 
 function isStandardManifestPath(manifestPath: string): boolean {
@@ -195,28 +176,6 @@ function expandExplicitManifestSelection(
     return files;
   }
   return [explicitManifestPath];
-}
-
-export function sharedSources(fs: FsPort): ReadonlyMap<string, string> {
-  const file = "package.json";
-  const aliases = new Map<string, string>();
-  if (!fs.exists(file)) return aliases;
-  assertRegularFileNoSymlink(fs, file);
-  const { imports } = JSON.parse(fs.readTextFile(file));
-  for (const [key, target] of Object.entries(imports ?? {})) {
-    if (
-      !key.startsWith("#lib/") ||
-      typeof target !== "string" ||
-      !target.startsWith("./.shared-files/")
-    )
-      continue;
-    const name = key.slice(1);
-    const source = target.slice(2);
-    assertSafeRelativePath(name, "alias", file, 1);
-    assertSafeRelativePath(source, "source", file, 1);
-    aliases.set(name, source);
-  }
-  return aliases;
 }
 
 function loadManifestFiles(
