@@ -15,5 +15,5 @@ bump: patch
 - Decide whether `gh` reads a body from standard input the way `gh` does:
   `-t=` takes no further word, `key=@-` counts only for `gh api` fields, and
   words after `--` are text for every `gh` command. The value of a flag such as
-  `--subject`, `--search` or `-l` is text too, so `gh pr list -l -F-` no longer
-  counts as a read from standard input.
+  `--subject`, `--search` or `-l` is text too, so `gh pr list -l -F-` and
+  `gh pr list -dl -F-` no longer count as a read from standard input.

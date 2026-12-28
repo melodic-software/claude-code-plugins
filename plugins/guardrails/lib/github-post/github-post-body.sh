@@ -5,8 +5,8 @@
 _GUARDRAILS_GHPOST_LOADED=1
 
 GHPOST_MAX_READ=1048576
-_GHPOST_LONG_VALUE_RE='^--((add|remove)-(assignee|blocked-by|blocking|label|project|reviewer|sub-issue)|after|app|assignee|attach|author|author-email|base|blocked-by|blocking|body|body-file|cache|category|commit|discussion-category|duplicate-of|field|head|header|hostname|input|issue|jq|json|label|limit|match-head-commit|mention|method|milestone|name|notes|notes-file|notes-start-tag|order|parent|pr|preview|project|raw-field|reason|recover|repo|restore-version|reviewer|search|sort|state|subject|tag|target|template|title|type)$'
-_GHPOST_SHORT_VALUES='^gh-release-:FRnt ^gh-discussion-:FRbclt ^gh-(issue-artifact$|pr-artifact-):FRb ^gh-(pr|issue)-(create|new)$:BFHRTablmprt ^gh-(pr|issue)-edit$:BFRbmt ^gh-(pr|issue)-(close|reopen)$:Rcr ^gh-(pr|issue)-(comment|review)$:FRb ^gh-pr-(merge|revert)$:AFRbt ^gh-api$:FHXfpqt'
+_GHPOST_LONG_VALUE_RE='^--((add|remove)-(assignee|blocked-by|blocking|label|project|reviewer|sub-issue)|after|app|assignee|attach|author|author-email|base|blocked-by|blocking|body|body-file|cache|category|commit|desc|discussion-category|duplicate-of|field|head|header|hostname|input|issue|jq|json|label|limit|match-head-commit|mention|method|milestone|name|notes|notes-file|notes-start-tag|order|parent|pr|preview|project|raw-field|reason|recover|repo|restore-version|reviewer|search|sort|state|subject|tag|target|template|title|type)$'
+_GHPOST_SHORT_VALUES='^gh-(pr|issue|discussion|release)-(list|ls)$:ABFHLORSaclmqst ^gh-release-:FRnt ^gh-discussion-:FRbclt ^gh-(issue-artifact$|pr-artifact-):FRb ^gh-(pr|issue)-(create|new)$:BFHRTablmprt ^gh-(pr|issue)-edit$:BFRbmt ^gh-(pr|issue)-(close|reopen)$:Rcr ^gh-(pr|issue)-(comment|review)$:FRb ^gh-pr-(merge|revert)$:AFRbt ^gh-api$:FHXfpqt'
 
 ghpost::read_to() {
   local -n __ghp_dest="$1"

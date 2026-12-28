@@ -150,12 +150,15 @@ while IFS= read -r post; do
 done <<'CASES'
 gh gist create -
 gh gist create -- -
-gh gist create --title -- -F-
+gh gist create --desc -- -F-
+gh gist create -dl -
 gh pr merge 1 -sdF-
 gh pr merge 1 --subject ok -sdF-
 gh pr merge 1 -m -F-
 gh pr list -l bug -F-
 gh pr list -l= -F-
+gh pr list -dl bug -F-
+gh pr list -dl= -F-
 gh pr revert 1 -dF-
 gh pr create -dt= -dF-
 gh pr create -t= -F -
@@ -175,7 +178,7 @@ gh issue close 1 -rF-
 gh pr create -t t -lF- -F plain.md
 gh pr create -t -F- -F plain.md
 gh pr create -dt - -F plain.md
-gh pr -R o/r create --title -F- -F plain.md
+gh pr -R o/r create -dt -F- -F plain.md
 gh pr create -t t -b ok -- -F-
 gh release create v1 -nF-
 gh api repos/o/r/issues -H -F- -f title=t
@@ -189,6 +192,12 @@ gh pr merge 1 -sbF-
 gh pr merge 1 --subject -sdF- -b ok
 gh pr merge 1 --match-head-commit -F- --author-email -F- -b ok
 gh pr list -l -F-
+gh pr list -dl -F-
+gh pr -R o/r ls -dwS -F-
+gh issue list -wm -F-
+gh discussion list -wS -F-
+gh release list -O -F-
+gh gist create --desc - plain.md
 gh pr list --search -F-
 gh pr list -S -F- -L -F- -s -F- -A -F- -a -F- -B -F- -H -F- -q -F- -t -F- -R -F-
 gh issue list -m -F-
