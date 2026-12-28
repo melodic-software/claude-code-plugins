@@ -5,12 +5,7 @@ import { fileURLToPath } from "node:url";
 
 import { applyBranding } from "../lib/html-branding.mjs";
 import { escapeHtml } from "../lib/html-escape.mjs";
-import {
-  managedSettingsFiles,
-  OptionsError,
-  readOperatorOptions,
-  resolveInstall,
-} from "../lib/plugin-options.mjs";
+import { readBrandingOption } from "../lib/plugin-options.mjs";
 import { publishGate } from "../lib/publish-gate.mjs";
 import {
   buildView,
@@ -32,31 +27,6 @@ import { findRoot, gateExplicit, resolveBranding, resolveMedium } from "../lib/v
 export const PRODUCER = "planning";
 const PLUGIN_ROOT = resolve(fileURLToPath(new URL("../", import.meta.url)));
 const TOKENS_PATH = fileURLToPath(new URL("../reference/html-tokens.css", import.meta.url));
-
-const readBrandingOption = (flagValue, env = process.env) => {
-  if (typeof flagValue === "string" && flagValue !== "" && !/^\$\{user_config\./.test(flagValue)) {
-    return flagValue;
-  }
-  if (env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    const install = resolveInstall(PLUGIN_ROOT);
-    const userSettings =
-      install.userSettings ??
-      (env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, "settings.json") : null);
-    return (
-      readOperatorOptions({ ...install, userSettings }, managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      console.error(`notice: branding userConfig: ${err.message}`);
-      return null;
-    }
-    throw err;
-  }
-};
 
 const noticeLines = (branding) => (branding?.notices ?? []).map((n) => `notice: ${n.text}`);
 
@@ -234,7 +204,10 @@ function main(argv, env = process.env) {
     const record = readFileSync(flags["--record"] ?? 0, "utf8");
     const root = findRoot();
     const branding = resolveBranding({
-      userConfig: readBrandingOption(flags["--branding-option"], env),
+      userConfig: readBrandingOption(PLUGIN_ROOT, flags["--branding-option"], {
+        env,
+        fallbackToConfigDir: true,
+      }),
       projectRoot: root,
       teamRef: flags["--team-ref"] ?? null,
     });

@@ -86,9 +86,9 @@ PAGE_CSP = (
     "form-action 'none'; base-uri 'none'"
 )
 SHARED_WEB = HERE.parent / "shared" / "web"
-_BRANDING_PATH = HERE.parent / "lib" / "branding_helper.py"
+_BRANDING_PATH = HERE.parent / "lib" / "branding.py"
 _BRANDING_SPEC = (
-    importlib.util.spec_from_file_location("planning_branding_helper", _BRANDING_PATH)
+    importlib.util.spec_from_file_location("planning_branding", _BRANDING_PATH)
     if _BRANDING_PATH.is_file()
     else None
 )

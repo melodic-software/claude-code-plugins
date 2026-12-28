@@ -16,7 +16,7 @@ A file the caller or the user writes, one entry per item:
 - `blocked-by` (optional): ids of other entries in this list the item waits for.
 - `spec` (optional): the item's decision text, such as a tracker item's body as the caller read it.
   It informs the work and never binds the way a plan's `## Design` excerpt does; only `targets` and
-  `acceptance` bind. The brief carries it in place of the Design excerpt (Dispatch cadence item 12)
+  `acceptance` bind. The brief carries it in place of the Design excerpt (brief item 1.6, Design & Structure)
   inside the untrusted-data fence below, and says `Design: none` when it is absent.
 - `branch` and `model` (optional): the item's branch name and its routing row's `Model` value.
   Without `branch`, the name is `item/<slug>`, where `<slug>` is the id lowercased with every
@@ -78,8 +78,8 @@ An item is **ready** when every blocker has resolved. Blockers come from three s
   branch> <base>` succeeds. The ancestor check misses a squash or rebase merge, so a caller that
   lands that way says so. A `blocked-by` id that is no longer in the list counts as landed: the
   caller removes what it landed before it invokes again.
-- **Shared targets.** Two items whose targets overlap cannot share a wave (Dispatch cadence item
-  1.1), and two branches cut from one base that write one path collide at integration. The later
+- **Shared targets.** Two items whose targets overlap cannot share a wave (brief item
+  1.1, Explicit scope fence), and two branches cut from one base that write one path collide at integration. The later
   entry in list order is blocked by the earlier one, and that edge resolves the way a declared
   edge does.
 

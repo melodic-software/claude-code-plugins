@@ -23,9 +23,9 @@ workflow_gates() {
     done
   fi
   {
-    awk -v jobs='lint-repo lint-shell check-plugins check-skills' '
+    awk -v jobs='lint-repo lint-shell check-plugins check-hook-budget-linux check-skills' '
       BEGIN { n = split(jobs, a, " "); for (i = 1; i <= n; i++) want[a[i]] = 1 }
-      FNR == 1 { injobs = 0; on = (FILENAME ~ /\/(lint-repo|lint-shell|check-plugins|check-skills)\/action\.yml$/) }
+      FNR == 1 { injobs = 0; on = (FILENAME ~ /\/(lint-repo|lint-shell|check-plugins|check-hook-budget-linux|check-skills)\/action\.yml$/) }
       /^[^ #]/ { if (FILENAME !~ /\/action\.yml$/) { injobs = ($0 ~ /^jobs:/); } next }
       injobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ { name = $1; sub(/:$/, "", name); on = (name in want); next }
       on && /^ +[a-z0-9-]+=\$\{\{/ { g = $1; sub(/=.*/, "", g); print g }

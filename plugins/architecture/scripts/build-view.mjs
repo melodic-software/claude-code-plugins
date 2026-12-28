@@ -1,16 +1,11 @@
 #!/usr/bin/env node
 import { readFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { basename, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { applyBranding } from "../lib/html-branding.mjs";
 import { escapeHtml } from "../lib/html-escape.mjs";
-import {
-  managedSettingsFiles,
-  OptionsError,
-  readOperatorOptions,
-  resolveInstall,
-} from "../lib/plugin-options.mjs";
+import { readBrandingOption } from "../lib/plugin-options.mjs";
 import {
   buildView,
   resolveViewDir,
@@ -50,32 +45,6 @@ const applyTemplateBranding = (template, { tokensCss, branding }) => {
     branded = branded.replace(from, () => to);
   }
   return branded;
-};
-
-const readBrandingOption = (flagValue) => {
-  const { env } = process;
-  if (typeof flagValue === "string" && flagValue !== "" && !/^\$\{user_config\./.test(flagValue)) {
-    return flagValue;
-  }
-  if (env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    const install = resolveInstall(PLUGIN_ROOT);
-    const userSettings =
-      install.userSettings ??
-      (env.CLAUDE_CONFIG_DIR ? join(env.CLAUDE_CONFIG_DIR, "settings.json") : null);
-    return (
-      readOperatorOptions({ ...install, userSettings }, managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      console.error(`notice: branding userConfig: ${err.message}`);
-      return null;
-    }
-    throw err;
-  }
 };
 
 const TITLES = {
@@ -200,7 +169,9 @@ try {
   if (kind !== "deepening" && (!isObject(record) || record.schema_version !== 1))
     throw new RecordError("the record is not a schema_version 1 record");
   const branding = resolveBranding({
-    userConfig: readBrandingOption(flags["--branding-option"]),
+    userConfig: readBrandingOption(PLUGIN_ROOT, flags["--branding-option"], {
+      fallbackToConfigDir: true,
+    }),
     projectRoot: findRoot(),
     teamRef: flags["--team-ref"] ?? null,
   });

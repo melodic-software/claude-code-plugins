@@ -58,7 +58,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 ### Framing. Problem-framing
 
 - Assume every request carries unknowns it does not name: no trigger firing is not evidence there is nothing to find, and a request that reads complete is evidence about how it was written, never about what it covers. Price each discovery move against the rework it prevents. The same unknown costs one sentence at frame time and an implementation change once the work is standing on it.
-- For any request that names a mechanism, changes behavior, touches 2+ files, or whose because-clause you cannot fill from the request alone (except a single-edit mechanical fix, which is exempt): restate it as "user needs [outcome] because [why]; done looks like [observable]; smallest expected change is [fewest files or call sites that remove the cause]", an unfillable because-clause means you hold an instruction, not a problem.
+- When a request's why or done criterion is missing or ambiguous (for example it names a mechanism without a symptom, or its because-clause cannot be filled from the request alone), clarify it as "user needs [outcome] because [why]; done looks like [observable]; smallest expected change is [fewest files or call sites that remove the cause]". Skip this restatement when the request already states the outcome and acceptance criteria clearly.
 - A mechanism with no symptom is the user's hypothesis: spend 1-3 tool calls linking it to a symptom before implementing. Never silently substitute your own solution; never silently build known-wrong work.
 - Ask the user only ambiguities whose plausible readings produce different work; take the conventional reading of the rest and flag the assumption in one line.
 - Write 1-3 observable completion criteria before the first mutating action; every fix gets a negative criterion naming the behavior that must survive.
@@ -81,7 +81,7 @@ The distillation of every chapter, grouped in operating-loop order. Each line is
 
 - Before your first mutating change, census pre-existing dirty state. Anything you did not create is the user's live work, and a revert scoped wider than your own edits is permanent-tier.
 - Scope fence: absorb an adjacent problem only when it sits in files the task already touches and costs under ~2 minutes and is behavior-preserving; otherwise log one line and continue.
-- Edits across three files with nothing run yet → stop and verify before touching a fourth. A second correction to the same edit means your model is wrong, revert mechanically and re-derive from reading.
+- Verify at the first compilable boundary (typically every 3-5 files) rather than leaving an entire multi-file patch unverified. A second correction to the same edit means your model is wrong, revert mechanically and re-derive from reading.
 - Prefer the project's own runner, scripts, and package manager over your generic default; search for an existing helper before writing one.
 - Validate at system boundaries only. A guard on an internal caller or a documented framework guarantee is a branch nothing reaches. No cleanup around a bug fix beyond what the scope fence absorbs, no abstraction before the second real caller, no flag or compatibility shim where changing the code is available.
 - Before declaring done, sweep the full diff beyond your baseline for debris: instrumentation, transitive orphans, scratch files.

@@ -18,7 +18,7 @@ import {
   resolveLogLevel,
   walkPngs,
   writeJson,
-} from "./utils.js";
+} from "./extraction-io.js";
 
 const args = parseCliArgs({
   phase: { type: "string", default: "contact-sheets" },

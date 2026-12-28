@@ -1,4 +1,4 @@
-import { AV, answerLine, assetUrl, ctxBadge, plural, ring, smooth, sync } from "./dom-utils.js";
+import { AV, answerLine, assetUrl, ctxBadge, plural, ring, smooth, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initCardsComposer(ctx) {

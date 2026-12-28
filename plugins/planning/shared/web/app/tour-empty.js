@@ -1,4 +1,4 @@
-import { AV, plural, smooth } from "./dom-utils.js";
+import { AV, plural, smooth } from "./dom.js";
 
 export function initTourEmpty(ctx) {
   const {

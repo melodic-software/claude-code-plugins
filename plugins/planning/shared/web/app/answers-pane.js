@@ -1,4 +1,4 @@
-import { AV, resetFor, sync } from "./dom-utils.js";
+import { AV, resetFor, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initAnswersPane(ctx) {

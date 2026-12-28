@@ -9,7 +9,7 @@ import {
   REP_WORD,
   setKids,
   sync,
-} from "./dom-utils.js";
+} from "./dom.js";
 
 export function initProposalsReports(ctx) {
   const {

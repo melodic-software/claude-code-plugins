@@ -33,11 +33,11 @@ collision check reads them to tell a resume from a slug collision.
 - [ ] Phase 4: Dual verification: pin-manifest written once every digest unit is complete
       (dispatched agents returned, inline units written); standing gates (`check-fences-exact.py`, `check-snippets.py`, `check-prose-terms.py`,
       `check-sources-parity.py`, and `check-html-rows.py` when digests carry `**FN.**` rows
-      quoted from `source.html`) PASS; Verifier A (same-vendor) +
+      quoted from `source.html`) PASS; Verifier A (same-vendor) and, when available,
       Verifier B (cross-vendor) verdicts in `verification/` (append-only; each arm states the
       hashes it audited and one verdict, PASS / PASS-WITH-FINDINGS / FAIL / BLOCKED, done only on
-      PASS or PASS-WITH-FINDINGS from both arms; degraded fallback / death-ladder recorded, never silent;
-      under verification `light` or `off`, ticked after the pin and gates with
+      PASS or PASS-WITH-FINDINGS from every arm that ran, with any fallback or death-ladder step recorded.
+      Under verification `light` or `off`, ticked after the pin and gates with
       `verification: skipped (<level>)`, and the slice stays unverified)
   - Verifier A effort (level and source; `requested <level>, unconfirmed` when the arm never
     confirmed it):
@@ -53,7 +53,8 @@ collision check reads them to tell a resume from a slug collision.
 ## Skip criteria
 
 - Phase 4 Verifier B: degrade per `context/dual-verification.md` only when the cross-vendor
-  verifier is genuinely unavailable; record reason in the verdict header
+  verifier is genuinely unavailable. Record `single-arm: cross-vendor arm unavailable` and the
+  reason in the verdict header and beside Verifier B's effort
 - Phase 3/4 subagent death or refusal: the ladder in `context/pipeline-hardening.md` (a
   concurrency refusal waits, then one more dispatch → retry window → inline-with-disclosure, never
   for a unit the profile maps to another model → degraded marker + re-run trigger); do not tick

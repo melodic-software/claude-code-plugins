@@ -39,7 +39,7 @@ const windowArgs = (dir) => ["--repo", dir, "--since", "2026-01-05", "--until", 
 
 test("pr-cycle-time.mjs routes every gh call through lib/gh-run.mjs and checks timeline pageInfo.hasPreviousPage", () => {
   const src = readFileSync(new URL("./pr-cycle-time.mjs", import.meta.url), "utf8");
-  assert.match(src, /import\(_pluginUrl\("lib\/gh-run\.mjs"\)\.href\)/);
+  assert.match(src, /import\(pluginUrl\("lib\/gh-run\.mjs"\)\.href\)/);
   assert.equal(/execFileSync\(\s*["']gh["']/.test(src), false);
   assert.match(src, /pageInfo \{ hasPreviousPage \}/);
   assert.equal(/timelineItems\.totalCount/.test(src), false);

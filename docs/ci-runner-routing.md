@@ -14,12 +14,20 @@ This repository is public and cannot read the organization role variables, so
 every role falls back to `ubuntu-24.04` here, which is free for public
 repositories. A job on another platform names its GitHub-hosted machine:
 `ubuntu-24.04-arm`, `windows-2025` or `macos-26`. Several selection, lint and
-test jobs in `.github/workflows/pr-require-checks.yml` run on `ubuntu-24.04-arm`. The
-`check-hook-budget-windows` job in `.github/workflows/pr-require-checks.yml`
-times the git hooks in Git Bash on `windows-2025` and gates `ci-status`.
+test jobs in `.github/workflows/pr-require-checks.yml` run on
+`ubuntu-24.04-arm`. The `check-hook-budget-linux` job in
+`.github/workflows/pr-require-checks.yml`
+runs the Linux git-hook time budget and excluded pre-commit hook jobs on
+`ubuntu-24.04-arm` and gates `ci-status`. The `check-hook-budget-windows` job
+in `.github/workflows/pr-require-checks.yml` times the git hooks in Git Bash on
+`windows-2025` and gates `ci-status` on weekly `schedule` and manual
+`workflow_dispatch` runs; on pull requests, the Windows git-hook time budget
+runs informationally as `check-hook-budget-windows-pr` in
+`.github/workflows/pr-test-platforms.yml`.
 The informational Windows lane `test-windows` runs `windows-2025` in its own
 workflow, `.github/workflows/pr-test-platforms.yml`, and that workflow's
-informational `test-macos-planning-shared` job runs `macos-26`. Both run one job per lane
+informational `test-macos-planning-shared`
+job runs `macos-26`. Both run one job per lane
 of `scripts/test-windows-plan.txt`. The organization's
 runner-policy engine refuses a governed fleet label here outright, reporting
 `public-self-hosted-routing`. There is no observer credential and no
@@ -47,66 +55,89 @@ job to its own role.
 ## Routing and failure behavior
 
 The `ci-status` required check depends on every **required** workload lane
-(the `needs:` list of the `ci-status` job in `.github/workflows/pr-require-checks.yml`) and requires
+(the `needs:` list of the `ci-status` job in
+`.github/workflows/pr-require-checks.yml`) and requires
 each result to be `success`, failing closed through execution
 (`!cancelled()`, never a success-guard, so a skipped lane cannot report
-success to branch protection). The one exception is an ordered skip: a lane the change gives
+success to branch protection). The one exception
+is an ordered skip: a lane the change gives
 no work skips as a job, and `ci-status` counts that skip as `success` only when
 `select-tests` succeeded and the `run_<row>` output that its `Aggregate lane results`
-step's `scope-map` in `options-json` maps to that lane is `false`; any other skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
+step's `scope-map` in `options-json` maps to that lane is `false`; any other
+skip stays red. The selection trace (`scripts/selection-audit.sh trace`) runs
 in `verify-test-scope`, partitioned by `selection_partitions` (`scope-1..scope-N`).
 On a draft pull request every lane but
-`select-tests` carries a draft gate (pinned by `scripts/check-docs-only-gate.sh`), so a
-draft run lints and tests nothing, and its `ci-status` fails: the `Aggregate lane results`
-step sets `draft: refuse`, and the `Note a draft` step says how to clear it. Marking the
-pull request ready starts a new run with the full checks on the same SHA. A merge through
-the queue also waits for the merge-group run: when `vars.QUEUE_REUSE_ENABLED` is `'true'` and
-`check-earlier-pass` finds a passing pull-request run for the identical commit tree and base commit,
-`select-tests`, `pr-run-checks`, and the downstream workload lanes are skipped while `ci-status`
-reuses that earlier pass (which already passed `pr-run-checks` and every required lane) and still
-enforces the hold, kill-switch, and pull-request review verdict checks; otherwise the merge-group
-run executes `pr-run-checks` and every affected lane. `test-windows` is deliberately outside that
+`select-tests` carries a draft gate (pinned by
+`scripts/check-docs-only-gate.sh`), so a draft run lints and tests nothing, and
+its `ci-status` fails: the `Aggregate lane results` step sets `draft: refuse`,
+and the `Note a draft` step says how to clear it. Marking the pull request ready
+starts a new run with the full checks on the same SHA. A merge through the queue
+also waits for the merge-group run: when `vars.QUEUE_REUSE_ENABLED` is `'true'`
+and `check-earlier-pass` finds a passing pull-request run for the identical
+commit tree and base commit, `select-tests`, `pr-run-checks`, and the downstream
+workload lanes are skipped while `ci-status` reuses that earlier pass (which
+already passed `pr-run-checks` and every required lane) and still enforces the
+hold, kill-switch, and pull-request review verdict checks; otherwise the
+merge-group run executes `pr-run-checks` and every affected lane. `test-windows`
+is deliberately outside that
 aggregate, as an informational platform lane. It runs in
-its own workflow because nothing gates on it and, inside `pr-require-checks.yml`, it was the
+its own workflow because nothing gates on it and, inside
+`pr-require-checks.yml`, it was the
 longest job in the run: time-to-green is measured to the run's completion, so an
 advisory lane was setting the number. Its `on.paths` filter lists the platform-test
-workflow, its `.github/actions/check-commit-delta/**` and
-`.github/actions/run-platform-lane/**` actions, `.github/requirements-ci.txt`,
-`.python-version`, and the
-top-level `scripts/**`, `lib/**`, and `plugins/**` trees, so a diff outside those paths
-starts no Windows or macOS run. Inside a run, its `select-tests-windows` job runs the same planner over the same
+workflow, `.github/actions/check-commit-delta/**`, `.github/actions/run-platform-lane/**`,
+`.github/actions/pr-require-checks/check-hook-budget-windows/**`,
+`.github/scripts/pr-require-checks/fetch-diff-base.sh`,
+`.github/scripts/pr-require-checks/run-hook-time-budget.sh`,
+`.github/requirements-ci.txt`, `.python-version`, `lefthook.yml`,
+`.lefthook/**`, and the top-level `scripts/**`, `lib/**`, and `plugins/**`
+trees, so a diff outside those paths starts no Windows or macOS run. Inside a
+run, its `select-tests-windows` job runs the same planner over the same
 diff, and a Windows step runs only when the change selects its suite
 (`scripts/test-windows-plan.txt`), counting no changed path that
-`scripts/test-windows-inert-paths.txt` lists; a schedule run (09:17 UTC) skips
-the platform lanes via `check-delta` when `main` has not moved since the last
-passing scheduled run, while a dispatch, a change to that workflow, or a
-schedule run after `main` moves runs every step. The
+`scripts/test-windows-inert-paths.txt` lists. On pull requests, `check-hook-budget-windows-pr`
+reports Windows hook timings when
+the budget applies. At 09:17 UTC, `check-delta` skips
+the platform lanes if `main` has not moved since the last passing scheduled run.
+A dispatch, a change to the workflow, or a scheduled run after `main` moves runs
+every platform test step. The
 metadata checks (Conventional Commits title,
-`do-not-merge` label, issue linkage) run in the separate `PR Check Contract` job of
+`do-not-merge` label, issue linkage) run
+in the separate `PR Check Contract` job of
 `.github/workflows/pr-check-contract.yml`, which also runs when a pull request is
 edited, labeled or unlabeled. Fork pull requests receive no secrets and
 no automated review, by design.
 
 On a ready pull request and in the merge group, `ci-status` also requires a passing
 Review Pull Request verdict (`Review Pull Request / Publish Pipeline Verdict` from
-`.github/workflows/on-pull-request-review.yml`) on the head, in its `Require review pull request
-verdict on this head` step, through `melodic-software/ci-workflows`'s shared `require-review-verdict` action configured from main's tip. The
+`.github/workflows/on-pull-request-review.yml`) on the head, in its
+`Require review pull request verdict on this head` step, through
+`melodic-software/ci-workflows`'s shared `require-review-verdict` action
+configured from main's tip. The
 script fails closed for a fork head and accepts no verdict from another head.
-It also accepts no verdict from a review that recorded another base branch than the pull request's
-(the merge group's in the queue), so a retargeted pull request waits for a new review of its head. Without a `do-not-merge`
-hold, closing and reopening the pull request, or adding and then removing that label, starts one.
-A Dependabot pull request that the Dependabot policy classifies as auto-tier and a verified release
+It also accepts no verdict from a review that recorded another base branch than
+the pull request's (the merge group's in the queue), so a retargeted pull
+request waits for a new review of its head. Without a `do-not-merge` hold,
+closing and reopening the pull request, or adding and then removing that label,
+starts one. A Dependabot pull request that the Dependabot policy classifies as
+auto-tier and a verified release
 pull request need no review, but their newest finished one still counts.
 
 Workflow, job and step names follow the org naming lint
 ([github-actions-conventions](https://github.com/melodic-software/standards/blob/main/components/github-actions-conventions/README.md)),
 which `lint-repo` runs. The gate job `ci-status` shows as
-`CI Status`, the check the ci-gate ruleset requires. `lint-repo` lints the repository as a whole (text
+`CI Status`, the check the ci-gate ruleset requires. `lint-repo` lints the
+repository as a whole (text
 hygiene, the CI configuration, the docs conventions); `lint-shell` runs
-ShellCheck (4-way sharded as `1/4..4/4` on whole-tree or large diffs, single `1/1` shard on small
+ShellCheck (4-way sharded as `1/4..4/4` on whole-tree or large diffs, single
+`1/1` shard on small
 PR diffs) and the gates that read shell source; `check-plugins` holds the
 plugin manifests, changelogs, hook declarations, the counter ceilings and the
-shared-library bump checks; `check-catalog` holds the plugin checks that read
+shared-library bump checks; `check-hook-budget-linux` holds the Linux git-hook
+time budget and excluded pre-commit hook jobs. It runs in parallel with `check-plugins`
+and skips tool setup only when the budget and plugin hooks are out of scope and
+`lefthook.yml` has no pre-commit exclusions.
+`check-catalog` holds the plugin checks that read
 the root npm install (`claude plugin validate` and the rendered-view HTML
 assets) with the shared-library copy and declared-prerequisite gates beside
 them, split from `check-plugins` to keep each under its 3-minute work budget;
@@ -132,18 +163,22 @@ diff-scoped step diffs against it:
   selection (`scripts/affected-tests.sh`), and ShellCheck lints the changed
   shell files plus every shell file that names a changed library, directly or
   through another (`scripts/select-shell-lint-files.sh`).
-- **Merge group:** `check-earlier-pass` first checks whether `vars.QUEUE_REUSE_ENABLED` is `'true'`
-  and an earlier passing pull-request run already tested the identical commit tree on the same base
-  commit. When it reuses that pass, `select-tests`, `pr-run-checks`, and the downstream workload
-  lanes skip while `ci-status` still runs (enforcing the hold, kill-switch, and review-verdict
-  checks and accepting the skipped workload lanes via `earlier-pass-job` because the reused run
-  already passed `pr-run-checks` and every required lane); `check-plugins` also enforces
-  `CHANGELOG_PARITY_COLLISIONS` as blocking on `pull_request` whenever `QUEUE_REUSE_ENABLED` is
-  `'true'`, and `--check-release` runs on the `release/plugins` pull request. When reuse does not
-  apply (disabled, or `main` moved), `pr-run-checks`, `select-tests`, and every affected lane run
-  fresh against `github.event.merge_group.base_sha`, including `--check-release` on a release merge
-  group. The queue merges a commit only after this run passes on it, so main's commits carry its
-  checks. The detect-changes groups read only a pull request's files and report true here; the
+- **Merge group:** `check-earlier-pass` first checks whether
+  `vars.QUEUE_REUSE_ENABLED` is `'true'` and an earlier passing pull-request run
+  already tested the identical commit tree on the same base commit. When it
+  reuses that pass, `select-tests`, `pr-run-checks`, and the downstream workload
+  lanes skip while `ci-status` still runs (enforcing the hold, kill-switch, and
+  review-verdict checks and accepting the skipped workload lanes via
+  `earlier-pass-job` because the reused run already passed `pr-run-checks` and
+  every required lane); `check-plugins` also enforces
+  `CHANGELOG_PARITY_COLLISIONS` as blocking on `pull_request` whenever
+  `QUEUE_REUSE_ENABLED` is `'true'`, and `--check-release` runs on the
+  `release/plugins` pull request. When reuse does not apply (disabled, or `main`
+  moved), `pr-run-checks`, `select-tests`, and every affected lane run fresh
+  against `github.event.merge_group.base_sha`, including `--check-release` on a
+  release merge group. The queue merges a commit only after this run passes on
+  it, so main's commits carry its checks. The detect-changes groups read only a
+  pull request's files and report true here; the
   check-25 scan diffs its own inputs instead.
 - **Push to `main`:** no run, in `pr-require-checks.yml` or
   `pr-test-platforms.yml`. Commits normally reach `main` through the merge queue,
@@ -160,11 +195,12 @@ diff touched (a set's `files` entries resolve anywhere in it), `claude plugin
 validate` runs for the touched plugins, the manifest and workflow schemas run
 when their filter group matched, and the skill-count, eval-coverage and
 fixture-isolation scans skip when none of their inputs changed. Each falls back
-to the whole tree when there is no diff base or `pr-require-checks.yml` changed, and the
+to the whole tree when there is no diff base
+or `pr-require-checks.yml` changed, and the
 scheduled run scans everything. Replayed on 20 recent pull requests, every
 skipped or narrowed scan landed on a whole-tree success. Rule 8 of
-[check placement](../lib/references/check-placement.md) says which Lint Repo gates are scoped this
-way.
+[check placement](../lib/references/check-placement.md) says which Lint Repo
+gates are scoped this way.
 
 `select-tests` also plans the test lanes, once, with `scripts/plan-test-lanes.sh`:
 each selected suite goes to the lane of its ecosystem (a Node suite with a
@@ -179,7 +215,8 @@ An UNMAPPED code file adds the whole corpus of its language; unmapped data adds
 nothing, since no suite reads it, and is still counted. A Python pin runs every
 Python suite, a Node pin every Node package, and a change to
 `.github/workflows/pr-require-checks.yml`, the `select-tests` action or
-`.github/capabilities/pr-checks/plan-test-lanes.ts` runs every suite of every lane. A
+`.github/capabilities/pr-checks/plan-test-lanes.ts`
+runs every suite of every lane. A
 test lane's own action or runner file runs only that lane's whole corpus, and
 `install-partition-toolchains.ts` or `resolve-partition-flags.ts` in
 `.github/capabilities/pr-checks/` runs the whole Bash and Python corpora. Keep
@@ -296,7 +333,8 @@ A basename two or more files carry, the structural docs (`README.md`,
 specific file only when the mention resolves to it. So does a one-word basename,
 one with no `.`, `-` or `_` (`git`, `CODEOWNERS`), because lines that have
 nothing to do with the file hold the same word. Any mention from the file's
-own directory resolves. A bare name resolves from a directory above the file when no other
+own directory resolves. A bare name resolves
+from a directory above the file when no other
 file of that name sits below that directory (`FIXTURES / "questions.json"`),
 and never otherwise. A path resolves when it ends in the shortest suffix of the
 file's path, two components or more, that no other file of that name ends in,
@@ -333,7 +371,8 @@ wheel and SHA-256 in `.github/requirements-ci.txt`, and Dependabot tracks both
 dependency roots. CI consumes those manifests with `npm ci` and hash-required
 `pip`, never mutable global installs.
 
-Locally, lint Python through `scripts/run-ruff.sh`, never a bare `ruff` on `PATH`; it runs
+Locally, lint Python through `scripts/run-ruff.sh`,
+never a bare `ruff` on `PATH`; it runs
 the version pinned in `.github/requirements-ci.txt`.
 
 ## Time-to-green

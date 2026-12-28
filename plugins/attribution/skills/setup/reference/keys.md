@@ -18,13 +18,13 @@ separation:
   min_span_words: 15
 stamp_expiry_days: 180
 trigger_less_stamp_check: false
-judge_samples: 3
+judge_samples: 1
 gates:
   fix_precision_bar: 0.95
   report_recall_floor: 0.8
   min_n_per_class: 10
 accuracy:
-  nomination_passes: 2
+  nomination_passes: 1
   judge_lens_diversity: true
   review_agents: 1
   deep_research_on_exhaustion: false
@@ -40,7 +40,7 @@ accuracy:
   quote-stripping. Raising both narrows what can become fix-eligible.
 - **`stamp_expiry_days`**: the verification-stamp window.
 - **`trigger_less_stamp_check`**: off by default. See below.
-- **`judge_samples`**: panel size, floor 3 for anything that could become fix-eligible.
+- **`judge_samples`**: panel size (default 1 under `standard` for report-only rows; raised to 3 for fix-eligible edits, relay-eligible `restated-fact` panels, or `strict`).
 - **`gates`**: bind fix-mode eligibility and release readiness only. **They never filter what
   the report shows.** Lowering a gate does not hide findings and raising one does not surface
   more; that separation is deliberate.

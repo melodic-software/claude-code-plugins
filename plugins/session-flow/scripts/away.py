@@ -344,7 +344,7 @@ COMMANDS: dict[str, Callable[[argparse.Namespace, Paths], int]] = {
 class Hook(NamedTuple):
     payload: dict[str, Any]
     paths: Paths
-    state: dict
+    state: dict[str, Any]
 
     @property
     def status(self) -> Status:
@@ -416,8 +416,50 @@ def _block(reason: str) -> dict:
     return {"decision": "block", "reason": reason}
 
 
+def _format_duration(seconds: float) -> str:
+    total_minutes = int(max(0.0, seconds) // 60)
+    hours, minutes = divmod(total_minutes, 60)
+    if hours:
+        return f"{hours}h{minutes:02d}m"
+    if minutes:
+        return f"{minutes}m"
+    return "<1m"
+
+
+def time_context(
+    started_raw: object, due_raw: object, now: datetime | None = None
+) -> str:
+    current = (now or datetime.now().astimezone()).astimezone()
+    bits: list[str] = []
+    if isinstance(started_raw, str) and started_raw.strip():
+        try:
+            started_dt = parse_instant(started_raw)
+            elapsed = max(0.0, (current - started_dt).total_seconds())
+            bits.append(f"Elapsed: {_format_duration(elapsed)}")
+        except ValueError:
+            pass
+    if isinstance(due_raw, str) and due_raw.strip():
+        try:
+            due_dt = parse_instant(due_raw)
+            remaining = (due_dt - current).total_seconds()
+            if remaining >= 0:
+                bits.append(
+                    f"remaining until report_by ({due_raw}): {_format_duration(remaining)}"
+                )
+            else:
+                bits.append(
+                    f"past report_by ({due_raw}) by {_format_duration(-remaining)}"
+                )
+        except ValueError:
+            pass
+    return "; ".join(bits) + "." if bits else ""
+
+
 def _stop_block_reason(state: dict[str, Any], paths: Paths, result: Any) -> str:
     parts = ["Away mode: the work is not finished."]
+    timing = time_context(state.get("started"), state.get("report_by"))
+    if timing:
+        parts.append(timing)
     if result.open_items:
         shown = "; ".join(result.open_items[:LIST_LIMIT])
         more = (
@@ -508,8 +550,10 @@ def on_user_prompt_submit(hook: Hook) -> dict | None:
                 hook.paths, lambda current: current.update(transcript_path=transcript)
             )
         due = state.get("report_by") or "when the person is back"
+        timing = time_context(state.get("started"), state.get("report_by"))
+        timing_part = f" {timing}" if timing else ""
         text = (
-            f"Away mode is on for this session: report due {due}, report at {state['report_path']}. "
+            f"Away mode is on for this session: report due {due}, report at {state['report_path']}.{timing_part} "
             f"Re-read {hook.paths.rules} if the away rules are not in context. "
             f"Run `{hook.command} end {hook.target}` only when this message reads as the person "
             "being back: subagent reports, /loop and cron prompts and other sessions' messages also arrive here."

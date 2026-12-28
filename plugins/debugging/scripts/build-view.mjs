@@ -4,12 +4,7 @@ import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import { escapeHtml } from "../lib/html-escape.mjs";
-import {
-  managedSettingsFiles,
-  OptionsError,
-  readOperatorOptions,
-  resolveInstall,
-} from "../lib/plugin-options.mjs";
+import { readBrandingOption } from "../lib/plugin-options.mjs";
 import {
   buildView,
   resolveViewDir,
@@ -27,31 +22,6 @@ const BRAND_CSS = [
   ".rv-brand-mark { display: inline-block; width: 1.5rem; height: 1.5rem; background-size: contain; background-repeat: no-repeat; background-position: center; }",
   ".rv-brand-label { font-family: var(--sans); font-weight: 600; font-size: 0.95rem; color: var(--fg); }",
 ].join("\n");
-
-function readBrandingOption(explicitOption) {
-  if (
-    typeof explicitOption === "string" &&
-    explicitOption !== "" &&
-    !/^\$\{user_config\./.test(explicitOption)
-  ) {
-    return explicitOption;
-  }
-  if (process.env.CLAUDE_PLUGIN_OPTION_BRANDING) {
-    return process.env.CLAUDE_PLUGIN_OPTION_BRANDING;
-  }
-  try {
-    return (
-      readOperatorOptions(resolveInstall(PLUGIN_ROOT), managedSettingsFiles(), ["branding"])
-        .branding?.value ?? null
-    );
-  } catch (err) {
-    if (err instanceof OptionsError) {
-      process.stderr.write(`notice: branding userConfig: ${err.message}\n`);
-      return null;
-    }
-    throw err;
-  }
-}
 
 function applyBranding(template, tokensCss, branding) {
   const tokens = tokensCss
@@ -115,7 +85,7 @@ try {
   if (failures.length > 0) throw new ViewBuildError(failures);
   const tokensCss = readFileSync(fileURLToPath(new URL(TOKENS, import.meta.url)), "utf8");
   const branding = resolveBranding({
-    userConfig: readBrandingOption(brandingOption),
+    userConfig: readBrandingOption(PLUGIN_ROOT, brandingOption),
     projectRoot: findRoot(),
   });
   for (const notice of branding.notices) {

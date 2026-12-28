@@ -7,7 +7,7 @@ export const meta = {
     { title: 'Fetch', detail: 'one docs-fetcher per selected source reads it fresh and raw' },
     { title: 'Read', detail: 'one reader per selected source, from its raw slice' },
     { title: 'Consolidate', detail: 'one agent merges read claims into distinct load-bearing claims' },
-    { title: 'Verify', detail: 'independent skeptics try to refute each claim; a claim survives on a majority' },
+    { title: 'Verify', detail: 'independent skeptic(s) try to refute each claim (default 1 under standard; 3 under strict or args.skeptics); a claim survives on a majority' },
     { title: 'Critique', detail: 'one completeness critic' },
     { title: 'Synthesize', detail: 'one synthesizer writes the structured findings' },
   ],
@@ -44,7 +44,11 @@ const DEFAULT_ANGLES = [
 const ANGLE_CAP = 8
 const READ_CAP = 12
 const CLAIM_CAP = 15
-const SKEPTICS = 3
+const SKEPTICS = Number.isInteger(input.skeptics)
+  ? Math.min(5, Math.max(1, input.skeptics))
+  : input.verification === 'strict'
+    ? 3
+    : 1
 const MAJORITY = Math.floor(SKEPTICS / 2) + 1
 
 function isPublicUrl(u) {

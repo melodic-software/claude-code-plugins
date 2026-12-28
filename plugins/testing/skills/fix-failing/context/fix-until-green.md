@@ -27,8 +27,11 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
    fallbacks then apply.
 5. **Verification level.** Run the `read-verification.sh` command SKILL.md gives and copy its `verification:` line into the report
    ([levels](https://github.com/melodic-software/claude-code-plugins/blob/main/lib/references/verification-level.md)).
-   Under `standard` and `strict` pass `finalVerify: true`; under `light` and `off` pass
-   `finalVerify: false`. Deterministic changed-file/HEAD checks, the cumulative-diff weakening review, and the base re-run run at every level.
+   Under `strict` pass `finalVerify: true` to re-run the test command inside the final verifier; under
+   `standard`, `light`, and `off` pass `finalVerify: false` (or omit it, as the workflow defaults it to
+   `false`) to skip the redundant command re-run after `run:N` already passed on the same tree.
+   Deterministic changed-file/HEAD checks, the cumulative-diff weakening review, and the base re-run
+   run at every level.
 
 ## Launch
 
@@ -41,7 +44,7 @@ Offer it; launch only on the user's yes. The run edits the working tree and comm
 | `maxRounds` | Fix rounds, default 3, clamped to 1-5. |
 | `maxConcurrent` | Fixer wave size, default 2, clamped to 1-16. |
 | `roles` | The route output above, or omitted. |
-| `finalVerify` | Set by step 5 (the workflow defaults it to true when omitted): after a green run that dispatched any fixer, one final verifier re-runs the command in addition to reviewing the whole diff for test weakening. When `false`, the extra command re-run is skipped while the cumulative-diff weakening review (whenever any fixer was dispatched) and the base re-run still run. |
+| `finalVerify` | Set by step 5 (defaults to `false` when omitted): when `true` (`strict`), after a green run that dispatched any fixer, the final verifier re-runs the command in addition to reviewing the whole diff for test weakening. When `false` (default under `standard`/`light`/`off`), the redundant command re-run is skipped while the cumulative-diff weakening review (whenever any fixer was dispatched) and the base re-run still run. |
 
 For an unattended or lane run, keep `maxRounds` and `maxConcurrent` at their defaults: which runs
 pause at a usage limit is upstream's rule; see

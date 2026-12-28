@@ -1,0 +1,122 @@
+name: Check Hook Budget Linux
+description: Verify local git hook time budgets and excluded pre-commit hook jobs on Linux.
+inputs:
+  lane-base: { description: 'Forwarded input `lane-base`.', required: false, default: '' }
+  standards-sha: { description: 'Forwarded input `standards-sha`.', required: false, default: '' }
+  run-tests: { description: 'Forwarded input `run-tests`.', required: false, default: 'true' }
+runs:
+  using: composite
+  steps:
+  - name: Load the API budget library
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+  - name: Fetch base
+    if: inputs.run-tests == 'true'
+    env:
+      FETCH_TOKEN: ${{ github.token }}
+      LANE_BASE: ${{ inputs.lane-base }}
+      MERGE_GROUP_BASE_SHA: ${{ github.event.merge_group.base_sha }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
+  - name: Decide whether the Linux git-hook time budget or plugin hook jobs apply
+    id: budget_scope
+    if: inputs.run-tests == 'true'
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/resolve-linux-hook-budget-scope.sh
+  - name: Set up Python
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: actions/setup-python@v7
+    with: { python-version-file: .python-version }
+  - name: Restore the pip cache
+    id: pip_cache
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: actions/cache/restore@v6
+    with:
+      path: ~/.cache/pip
+      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
+  - name: Install the pinned YAML reader
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
+  - name: Set up Node
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+    with: { node-version-file: .node-version }
+  - name: Install pinned shfmt
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+    with: { install-only: 'true' }
+  - name: Install pinned gitleaks
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
+    with: { install-only: 'true' }
+  - name: Install pinned typos for the git hooks
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/typos@main
+    with: { options-json: '{"config":"_typos.toml","paths":"lefthook-remote.yml","annotations":"false"}' }
+  - name: Restore the npm cache for the git hooks
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: actions/cache/restore@v6
+    with:
+      path: ~/.npm
+      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+  - name: Install the locked biome and markdownlint-cli2 for the git hooks
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/install-root-node-tools.sh --add-path
+  - name: Check out the standards commit the hooks' tool configs come from
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    id: standards
+    uses: melodic-software/ci-workflows/.github/actions/download-standards@main
+    with: { ref: '${{ env.STANDARDS_COMMIT || ''main'' }}' }
+  - name: Install the pinned editorconfig-checker for the git hooks
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/editorconfig-checker@main
+    with: { install-only: 'true' }
+  - name: Install the pinned actionlint for the git hooks
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/actionlint@main
+    with: { options-json: '{"paths":".github/workflows/on-pull-request-review.yml","color":"false"}' }
+  - name: Install the linters of the shared git hooks at the versions ci-workflows pins
+    if: steps.budget_scope.outputs.need_tools == 'true'
+    shell: bash
+    run: bash .github/scripts/pr-require-checks/install-hook-linters.sh zizmor yamllint ast-grep hadolint
+  - name: Verify every git hook stays within its time budget
+    id: git_hook_time_budget
+    if: inputs.run-tests == 'true'
+    continue-on-error: true
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
+      STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+    shell: bash scripts/run-hygiene-gate.sh git-hook-time-budget {0}
+    run: bash .github/scripts/pr-require-checks/run-hook-time-budget.sh
+  - name: Install and verify the pinned ShellCheck for the plugin git hooks
+    if: steps.budget_scope.outputs.plugin_hooks == 'true'
+    uses: melodic-software/ci-workflows/.github/actions/shellcheck@main
+    with: { options-json: '${{ format(''{{"files":"scripts/check-excluded-hook-jobs.sh","standards-ref":{0}}}'', toJSON(steps.standards.outputs.sha || env.STANDARDS_COMMIT || ''main'')) }}' }
+  - name: Run the pre-commit jobs a local commit leaves to CI
+    if: inputs.run-tests == 'true'
+    env:
+      DIFF_BASE: ${{ inputs.lane-base }}
+      STANDARDS_DIR: ${{ steps.standards.outputs.path }}
+    shell: bash
+    run: scripts/check-excluded-hook-jobs.sh HEAD "${DIFF_BASE:-HEAD^1}"
+  - name: Report not applicable to a docs-only diff
+    if: inputs.run-tests == 'false'
+    shell: bash
+    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); git-hook time budgets and excluded hook jobs cannot be affected — reporting success."
+  - name: Aggregate hygiene results
+    if: always()
+    env:
+      JOB_STATUS: ${{ job.status }}
+      CHECK_RESULTS: |
+        git-hook-time-budget=${{ inputs.run-tests == 'false' && 'success' || steps.git_hook_time_budget.outcome }}
+    shell: bash
+    run: scripts/aggregate-hygiene-results.sh
+  - name: Log the API budget at the end
+    if: always()
+    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+    with: { mode: report, tokens: github-token }

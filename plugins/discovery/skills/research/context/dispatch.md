@@ -470,9 +470,9 @@ with `Run status: in progress` as the
 first non-blank line after the level-1 title heading (the first line starting with a single `#`
 and a space, outside a code fence), and replaces it only in its final write. The
 gate reads only that slot, so it refuses a stopped run's index and ignores a quoted marker
-elsewhere. In the payload, the agent emits its block early and keeps it current, marked
-`status: truncated` until the run finishes, and a dispatch that returns no payload is treated as
-truncated-without-warning.
+elsewhere. A turn-limit stop leaves the disk marker in progress, possibly without a payload.
+The worker emits one payload on return. It sets `status: truncated` only for blocked input,
+missing preload or an explicit stop.
 
 **In both cases the parent takes the ladder above in order: resume first where the agent is still
 live, then decide about the slice from what the resume returns.** The resume is what tells you

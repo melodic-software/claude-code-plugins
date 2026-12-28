@@ -1,5 +1,5 @@
 import { gifToggle, sizeTxt } from "./crypto.js";
-import { assetUrl, domainOf, markRect, newTab, resetFor, sync } from "./dom-utils.js";
+import { assetUrl, domainOf, markRect, newTab, resetFor, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 const ATT_STAT = {

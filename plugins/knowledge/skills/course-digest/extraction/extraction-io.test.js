@@ -14,7 +14,7 @@ import {
   parseDuration,
   resolveLogLevel,
   writeJson,
-} from "./utils.js";
+} from "./extraction-io.js";
 
 describe("lessonDirName", () => {
   it("should generate zero-padded kebab-case directory name", () => {

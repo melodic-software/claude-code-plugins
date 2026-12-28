@@ -710,7 +710,7 @@ test('gate-replied after a timeout records timeout', () => {
 const stepAt = (s: State, index: number, o: Record<string, unknown>, main = true) => step(s, { kind: 'step', main, turnId: 't1', index }, opts(o))
 
 test('step emits a step check only on multiples of observer_step_every', () => {
-  const o = { observer_step_every: 3 }
+  const o = { observer_step_check: true, observer_step_every: 3 }
   for (const index of [1, 2, 4, 5]) expect(stepAt(on(), index, o).effects).toEqual([])
   for (const index of [3, 6, 9]) expect(stepAt(on(), index, o).effects).toEqual([{ kind: 'check', trigger: 'step', turnId: 't1', step: index }])
 })
@@ -721,9 +721,10 @@ test('step records the index of a main step as lastStep', () => {
 })
 
 test('step emits no check with step checks off, the observer off or a non-main step', () => {
+  expect(stepAt(on(), 3, { observer_step_every: 3 }).effects).toEqual([])
   expect(stepAt(on(), 3, { observer_step_every: 3, observer_step_check: false }).effects).toEqual([])
-  expect(stepAt(on({ on: false }), 3, { observer_step_every: 3 }).effects).toEqual([])
-  expect(stepAt(on(), 3, { observer_step_every: 3 }, false).effects).toEqual([])
+  expect(stepAt(on({ on: false }), 3, { observer_step_check: true, observer_step_every: 3 }).effects).toEqual([])
+  expect(stepAt(on(), 3, { observer_step_check: true, observer_step_every: 3 }, false).effects).toEqual([])
 })
 
 test('tool-called with a change tool sets changed only with change check on and a main call', () => {

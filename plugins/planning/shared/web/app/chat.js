@@ -1,4 +1,4 @@
-import { AV, after, mark, ring, smooth, sync } from "./dom-utils.js";
+import { AV, after, mark, ring, smooth, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 const EARLIER_PX = 300;

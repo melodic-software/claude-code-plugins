@@ -1,4 +1,4 @@
-import { setKids } from "./dom-utils.js";
+import { setKids } from "./dom.js";
 
 const REV_WORD = {
   waiting: "Waiting",

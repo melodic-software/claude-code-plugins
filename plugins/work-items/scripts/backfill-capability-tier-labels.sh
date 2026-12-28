@@ -6,8 +6,8 @@ shopt -s inherit_errexit 2>/dev/null || true
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 # shellcheck source=lib/legacy-frontier-tier-signal.sh
 source "$SCRIPT_DIR/lib/legacy-frontier-tier-signal.sh"
-# shellcheck source=../lib/gh.sh
-source "$SCRIPT_DIR/../lib/gh.sh"
+# shellcheck source=../lib/github-adapter.sh
+source "$SCRIPT_DIR/../lib/github-adapter.sh"
 
 CAPABILITY_TIER_LABEL='capability-tier: frontier'
 MODE="${1:-}"
@@ -44,11 +44,11 @@ done
 
 repo_args=()
 if [[ -n "$REPO" ]]; then
-  repo_args=(-R "$REPO")
+  repo_args=(--repo "$REPO")
 fi
 
 require_gh() {
-  gh_present || {
+  wi_gh_present || {
     echo "ERROR: gh required for backfill" >&2
     exit 1
   }
@@ -61,16 +61,14 @@ require_gh() {
 label_exists_in_repo() {
   require_gh
   local labels
-  labels="$(gh label list ${repo_args[@]+"${repo_args[@]}"} --limit 200 --json name)" || exit
+  labels="$(wi_gh_list_repo_labels ${repo_args[@]+"${repo_args[@]}"} --limit 200)" || exit
   jq -e --arg want "$CAPABILITY_TIER_LABEL" '[.[] | .name] | index($want) != null' <<<"$labels" >/dev/null
 }
 
 list_open_items_without_label_json() {
   require_gh
   local items
-  items="$(gh issue list ${repo_args[@]+"${repo_args[@]}"} --state open \
-    --json number,title,body,labels \
-    --limit 1000 | tr -d '\r')" || return
+  items="$(wi_gh_list_open_issues ${repo_args[@]+"${repo_args[@]}"} --limit 1000)" || return
 
   jq -c --arg label "$CAPABILITY_TIER_LABEL" '
     [.[] |
@@ -133,7 +131,7 @@ case "$MODE" in
       esac
     fi
     for number in "${candidates[@]}"; do
-      gh issue edit "$number" ${repo_args[@]+"${repo_args[@]}"} --add-label "$CAPABILITY_TIER_LABEL"
+      wi_gh_add_issue_label "$number" "$CAPABILITY_TIER_LABEL" ${repo_args[@]+"${repo_args[@]}"}
       echo "Applied $CAPABILITY_TIER_LABEL to #$number"
     done
     ;;

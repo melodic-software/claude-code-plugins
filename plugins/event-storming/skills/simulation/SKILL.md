@@ -104,19 +104,19 @@ as the missing prerequisite (offer `--process-model` first).
 
 `--simulate` executes the full agentic EventStorming cycle following Brandolini's "transition funnel": Big Picture discovers bounded contexts, then the user selects which to explore deeper (Process Modeling → Design-Level). The hub frames the flow and the interactive-progression contract; execution detail lives in the spokes.
 
-**Required reading before execution:**
+**Stage-loaded reading (load each file when its stage starts):**
 
-1. `@./reference/agentic-simulation.md` (personas, corrections, Steps 1-5), `@./reference/board-orchestration.md` (Big Picture rounds, setup, lifecycle), `@./reference/simulation-formats-and-modes.md` (PM/DL, BDUF gate, placement, modes)
-2. `@./reference/simulation-evaluation.md` (rubric, chapter index, pre-flight checklist)
-3. For `--evaluate`: `@./reference/iteration-workflow.md` (evaluation meta-process)
-4. `${CLAUDE_PLUGIN_DATA}/` ("Cross-run state": prior metrics, if any)
+1. Setup & Big Picture: `@./reference/agentic-simulation.md`, `@./reference/board-orchestration.md`, `${CLAUDE_PLUGIN_DATA}/`
+2. Process Modeling & Design-Level: `@./reference/simulation-formats-and-modes.md`
+3. Scoring & Evaluation: `@./reference/simulation-evaluation.md`
+4. For `--evaluate`: `@./reference/iteration-workflow.md`
 
 **Flow:**
 
 1. **Setup.** Backend choice and `check_available` (per "Board backend" above; markdown runs it just before the first board write, per "Where markdown boards go"), domain research (3+ web-research searches. Perplexity MCP if present, else `WebSearch`; default domain "Developer Conference"), persona setup (4-7 personas, three-zone DEEP/GRAY/PRETEND knowledge, 5 shared focal moments). Session lifecycle (ID, dirs, teardown) and preflight detail: `@./reference/board-orchestration.md` "Session lifecycle".
 2. **Big Picture** (always first). Run every workshop phase in order (Chaotic Exploration → Enforce Timeline → People & Systems → Explicit Walk-through → Reverse Narrative → [optional] Add the Money / Value Exploration → Problems & Opportunities → Arrow Voting → Wrapping Up) per `@./reference/board-orchestration.md` "Round-Based Orchestration", taking a `snapshot` at each transition where the backend offers one; then run the post-workshop visual check (Ch. 9) and have the board scored against the Big Picture rubric in a fresh context (`simulation-evaluation.md` "How to Run an Evaluation", step 3).
 3. **Post-workshop analysis + interactive progression.** Run bounded-context discovery (architect's homework, not a workshop phase. See `--discover-bcs` below), present the arrow-voting winner and discovered BCs, then use AskUserQuestion to let the user pick the next BC to Process Model, then Design-Level, repeating per BC. **Never auto-advance formats. The user chooses each step.**
-4. **Evaluation & codification.** Have all boards scored against the full rubric in a fresh context (`simulation-evaluation.md` "How to Run an Evaluation", step 3); the context that ran the simulation never scores it. Then compare against the `${CLAUDE_PLUGIN_DATA}/history.jsonl` baselines, run the retrospective protocol (`@./reference/simulation-evaluation.md`), update the run-state store with version metrics / board references / findings, present the version comparison, and offer to delete old boards, each confirmed by name.
+4. **Evaluation & codification.** Reuse stage rubric scores for unchanged boards; score in a fresh context (`simulation-evaluation.md` "How to Run an Evaluation", step 3) only modified or unscored boards (never self-score). Compare against `${CLAUDE_PLUGIN_DATA}/history.jsonl` baselines, run the retrospective (`@./reference/simulation-evaluation.md`), update the run-state store, present version comparison, and offer to delete old boards by name.
 
 Throughout, maintain an **exploration map** (the Big Picture board, all BCs explored + unexplored, per-BC Process Modeling and Design-Level boards) with `set_exploration_map` on the Big Picture board and in the run-state store (`${CLAUDE_PLUGIN_DATA}/history.jsonl`).
 

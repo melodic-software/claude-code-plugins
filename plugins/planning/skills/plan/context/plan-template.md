@@ -307,7 +307,7 @@ Each agent gets an explicit ALLOWED whitelist + FORBIDDEN deny-list:
 
 **Each agent reports at end:** work items completed + per-criterion Sanity Check verdict + actual LOC delta.
 
-**Divergence escalation:** every worker brief carries the clause `/implementation:implement-dispatch` owns, its worker-brief item 2, quoted from there. This template keeps no copy.
+**Divergence escalation:** quote `/implementation:implement-dispatch` brief item 1.1 (Explicit scope fence & divergence-escalation clause) in every worker brief. This template keeps no copy.
 
 ### Sequential fallback (document inline)
 
@@ -341,7 +341,7 @@ The mark records what the plan found and reads no setting; whether marked phases
 attempts is decided at dispatch, by `/implementation:implement-dispatch`.
 
 - **Main-session:** judgment-heavy, tightly coupled to conversation context, or requires user interaction
-- **Sub-agent worker:** mechanical, file-disjoint volume work that returns a summary; every worker row implies a dispatch brief carrying the scope fence + the divergence-escalation clause (`/implementation:implement-dispatch` brief item 2)
+- **Sub-agent worker:** mechanical, file-disjoint volume work that returns a summary; every worker row requires `/implementation:implement-dispatch` brief item 1.1 (Explicit scope fence & divergence-escalation clause)
 
 The `Model` column decides which implementer agent a worker row dispatches to:
 

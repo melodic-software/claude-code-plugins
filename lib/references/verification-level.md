@@ -96,10 +96,10 @@ runs at every level.
 |---|---|
 | `/verification:confirm` | the fresh-context verifier for the Stage 2 verdict ("Independence of the verdict"); under `light` a person's own request still dispatches it |
 | `/implementation:implement-dispatch` | the phase verifier and the post-phase source commit verifier (Gates, Phase boundaries) |
-| `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim, and turns off the direct answer that research and trace-intent give to a question about one documented fact or reason; the deep tier's skeptic panel (`research-sweep`) is not governed |
+| `/discovery:research`, `/discovery:explore`, `/discovery:trace-intent` | the sibling verifier (parent contract, "The sibling verifier, stated once"); `strict` widens research's grading to every row and claim, and turns off the direct answer that research and trace-intent give to a question about one documented fact or reason; `research-sweep` defaults to 1 skeptic under `standard` and 3 under `strict` |
 | every `/discipline` corrector on the shared method but `/discipline:scrutinize-dont-coast` | the fresh-context confirmation of a clean audit on critical work (shared method, step 2), the fresh-context re-derivation (step 3) and the fan-out tiers' dispatch; `strict` takes do-your-research's fan-out tier on every run |
 | `/education:quiz-me` | the fresh-context answer-key pass |
-| `/planning:plan` | the plan-reviewer dispatch in Step 3; `strict` dispatches it for every plan, which `plan_stress_test`'s `auto` otherwise skips on LOW plans; under `light` and `off` the user's own request for a plan review or stress-test still dispatches it |
+| `/planning:plan` | `strict` runs both Step 3 and Step 4. Under `light` and `off`, Step 3 requires an explicit review request. Under `auto`, HIGH/CRITICAL plans and stress-test requests go to Step 4 alone unless `strict` applies |
 | `/session-flow:orchestrate`, `/session-flow:workflow`, `/session-flow:retro` | imperative 3's completion check in a primed session; pre-PR step 7's fresh-context completion check (defects and outcome on the final diff), with `strict` adding step 2's fresh-context reviewer, without which Stage 10 is not done under `strict`; retro's single-pass analysis under `retro_lenses: 1` |
 | `/harness-config:audit-automation-gaps` | where the refusal gate (2.3), the product, runs: a fresh context under `standard` and `strict`, the main session under `light`, which says so in the report; and the Phase 4 step 5 reviewer |
 | `/harness-config:audit-instructions` | the Phase C verifiers (per lane, B2 and I33) |
@@ -108,7 +108,7 @@ runs at every level.
 | `/bugs:scan` | the Step 4 gate, the product: `light` reports candidates as `unverified` |
 | `/mutation-testing:audit` | the Phase 4 survivor classification, the product: `light` sorts the survivors in the main session and labels each one `unverified`; one it would call equivalent or arid stays unclassified |
 | `/testing:cleanup` | the Cannot-fail-only mode's step 2 skeptic: `light` clears no row, so that mode deletes nothing |
-| `/testing:fix-failing` | the `fix-until-green` workflow's final command re-run (`finalVerify`): `light` skips it; the cumulative-diff weakening review and the base re-run run at every level |
+| `/testing:fix-failing` | the `fix-until-green` workflow's final command re-run (`finalVerify`): only `strict` runs it (`standard`, `light`, and `off` skip it); the cumulative-diff weakening review and the base re-run run at every level |
 | `/debugging:debug` | the fresh-context outcome verifier when no outcome-verification capability is used |
 | `/implementation:implement` | the one fresh-context verifier at completion, or per phase when opted in (item 1 of the ritual) |
 | `/docs-hygiene:audit-derivability` | the empirical spot-test and the keep-sample (Classification method) |
@@ -117,7 +117,7 @@ runs at every level.
 | `/code-tidying:batch-simplify` | the per-group refutation verifier (Phase 6, "The verification level") |
 | `/code-tidying:tidy` | the Phase G step 2 fresh-context reviewer for scope creep and unlinted conventions; `strict` adds accidental behavior change; the Phase F build, test and lint gate runs at every level |
 | `/ai-slop:audit` | the fix flow's semantic-diff subagent |
-| `/attribution:audit` | the review pass, the refutation pass, and the fix flow's semantic-diff subagent; not the judges |
+| `/attribution:audit` | `off` skips judges. `light` and `standard` default to 1 for report-only rows, with a floor of 3 for potential fixes and relay-eligible `restated-fact` candidates. `strict` runs 3. Only `standard` and `strict` run review, refutation and fix-mode semantic-diff checks where applicable. `strict` forces review even at zero configured reviewers |
 | `/explainer-video:produce` | the fresh-context frame judge on the delivery render: `light` reports the frames as not independently judged |
 | `/animation:produce` | the step 9 fresh-context film reviewer and its SHIP gate: `light` delivers the film reported as not independently judged; the pack check and the builder's 1:1 read run at every level |
 | `/knowledge:video-digest` | the 9.4 vision fidelity spot-check: `light` reports the slice structural complete only |

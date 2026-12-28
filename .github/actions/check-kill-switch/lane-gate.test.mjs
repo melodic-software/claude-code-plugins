@@ -292,12 +292,15 @@ function* gateJobs(counts = () => true) {
 const KILL_SWITCH_PATHS = [
   ".github/scripts/lib/github-request-core.mjs",
   ".github/scripts/lib/retry-core.mjs",
+  ".github/scripts/lib/standards-github-api-client/github-request-core.mjs",
+  ".github/scripts/lib/standards-github-api-client/retry-core.mjs",
 ];
 const LANE_PATHS = [
   ".github/automation-lanes.json",
   ".github/scripts/lib/lane-config.mjs",
   ".github/scripts/lib/step-runtime.mjs",
   ".github/scripts/lib/github-client.mjs",
+  ".github/scripts/lib/standards-github-api-client/github-client-core.mjs",
   ...KILL_SWITCH_PATHS,
 ];
 const REST_CLIENT_PATHS = [

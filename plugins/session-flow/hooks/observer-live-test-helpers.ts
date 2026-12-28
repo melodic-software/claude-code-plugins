@@ -10,7 +10,7 @@ import {
 
 import { addItems, peerInitial, peerKey } from "./observer-peers.js";
 
-const ON = { options: { observer_enabled: true } };
+const ON = { options: { observer_enabled: true, observer_step_check: true } };
 export const test = (name: string, ...rest: [TestBody] | [TestOptions, TestBody]) =>
   rest.length === 1
     ? kitTest(name, ON, rest[0])

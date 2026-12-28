@@ -1,4 +1,4 @@
-import { FILTERS, PURPOSE, sync } from "./dom-utils.js";
+import { FILTERS, PURPOSE, sync } from "./dom.js";
 import { icon } from "./icons.js";
 
 export function initFocusView(ctx) {
