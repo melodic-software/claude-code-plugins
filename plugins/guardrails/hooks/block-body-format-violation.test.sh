@@ -107,6 +107,15 @@ printf '%s\n' 'No related issue: a test' '' '## Summary' 'Why.' '' '## Fix' 'Wha
 pass "this repository's format leaves a Loosened checks section with no linked issue to review" "gh pr create --title t --body-file loosened-no-issue.md" "$OWNCFG"
 deny "--body-file, a section missing" "gh pr create --title t --body-file nofix.md" "$FULL" 'Missing a "## Fix" section'
 deny "-F, a section missing" "gh pr create --title t -F $FULL/nofix.md" "$FULL" 'Missing a "## Fix" section'
+for flag in '-dF nofix.md' '-dFnofix.md' '-dfF nofix.md'; do
+  deny "clustered $flag, a section missing" "gh pr create --title t $flag" "$FULL" 'Missing a "## Fix" section'
+done
+deny "clustered -dF- with a heredoc, a section missing" "gh pr create -t t -dF- <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF" "$FULL" 'Missing a "## Fix" section'
+deny "clustered -db, a section missing" "gh pr create -t t -db $(q "$NOFIX")" "$FULL" 'Missing a "## Fix" section'
+pass "clustered -dF, compliant" "gh pr create --title t -dF good.md" "$FULL"
+pass "clustered -dR naming another repository" "gh pr create -dR other/repo -t t -b $(q "$NOFIX")" "$FULL"
+pass "a clustered body file after --" "gh pr create -t t -- -dF nofix.md" "$FULL"
+deny "-bF attaches an inline body, not a body file" "gh pr create -t t -bFgood.md" "$FULL" 'Missing a "## Summary" section'
 pass "--body-file, a file the command writes first" "printf x > nofix.md && gh pr create --title t --body-file nofix.md" "$FULL"
 pass '--body "$(cat <<EOF)", compliant' "gh pr create --title t --body \"\$(cat <<'EOF'"$'\n'"$GOOD"$'\n'"EOF"$'\n'")\"" "$FULL"
 deny '--body "$(cat <<EOF)", a section missing' "gh pr create --title t --body \"\$(cat <<'EOF'"$'\n'"$NOFIX"$'\n'"EOF"$'\n'")\"" "$FULL" 'Missing a "## Fix" section'

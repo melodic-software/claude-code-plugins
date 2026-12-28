@@ -122,6 +122,21 @@ refused "$(post_after_write body.md "cat < bo\dy.md > out.md; $body_post out.md"
 refused "$(post_after_write note1.md 'gh release create v1 -dF- < note?.md')"
 refused "$(post_after_write note1.md 'gh release create v1 -dF-')"
 passes "$(post_after_write note1.md 'gh release create v1 -dFplain.md')"
+while IFS= read -r post; do
+  refused "$(post_after_write note1.md "$post")"
+done <<'CASES'
+gh pr review 1 -cF-
+gh pr review 1 -aF-
+gh pr review 1 -cF/dev/stdin
+gh pr review 1 -cF/dev/fd/0
+gh pr review 1 -cF=-
+gh pr create -dF-
+gh pr create -dfF-
+gh pr comment 1 -eF-
+CASES
+for post in 'gh pr review 1 -cFplain.md' 'gh pr review 1 -bF-' 'gh pr review 1 -cbF-'; do
+  passes "$(post_after_write note1.md "$post")"
+done
 for redirect in '<' '<>'; do
   refused "$(post_after_write note1.md "cat $redirect note?.md > out.md; $body_post out.md")"
   passes "$(post_after_write note1.md "cat $redirect 'note?.md' > out.md; $body_post out.md")"

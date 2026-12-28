@@ -417,7 +417,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_expect_content_val=0
       elif ((_bgpc_skip_noncontent_val)); then
         _bgpc_skip_noncontent_val=0
-        if [[ "$_bgpc_t" == -R || "$_bgpc_t" == -R?* || "$_bgpc_t" == --repo || "$_bgpc_t" == --repo=* || "$_bgpc_t" =~ ^-[dfwace]+R ]]; then
+        if [[ "$_bgpc_t" == -R || "$_bgpc_t" == -R?* || "$_bgpc_t" == --repo || "$_bgpc_t" == --repo=* ]]; then
           _bgpc_seg_had_target=1
           _bgpc_seg_unparsable_target=1
         fi
@@ -464,15 +464,11 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
             esac
             ;;
           *)
-            _bgpc_opt="$_bgpc_t"
-            if [[ "$_bgpc_form" == gh-release-* && "$_bgpc_opt" =~ ^-[dp]+([nFtR].*)$ ]]; then
-              _bgpc_opt="-${BASH_REMATCH[1]}"
-            fi
-            case "$_bgpc_opt" in
+            case "$_bgpc_t" in
               -b | --body | -t | --title | -n | --notes)
                 _bgpc_expect_content_val=1
                 ;;
-              --comment)
+              -c | --comment)
                 [[ "$_bgpc_form" =~ -(close|reopen)$ ]] && _bgpc_expect_content_val=1
                 ;;
               -b?* | --body=* | -t?* | --title=* | -n?* | --notes=* | --comment=*) ;;
@@ -483,7 +479,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
                 ;;
               -R?* | --repo=*)
                 _bgpc_is_target_arg=1
-                _bgpc_record_seg_target "$_bgpc_opt"
+                _bgpc_record_seg_target "$_bgpc_t"
                 ;;
               -F | --body-file | --notes-file | --notes-start-tag | --target | --discussion-category | -B | --base | -H | --head | -l | --label | -m | --milestone | --project | --template)
                 _bgpc_skip_noncontent_val=1
@@ -494,19 +490,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
               -a | --assignee | -r | --reviewer)
                 [[ "$_bgpc_form" == gh-pr-review ]] || _bgpc_skip_noncontent_val=1
                 ;;
-              -*)
-                if [[ "$_bgpc_form" =~ -(close|reopen)$ && "$_bgpc_t" =~ ^-[a-z]*c(.*)$ ]]; then
-                  [[ -z "${BASH_REMATCH[1]}" ]] && _bgpc_expect_content_val=1
-                elif [[ "$_bgpc_t" =~ ^-[dfwace]+R(.*)$ ]]; then
-                  _bgpc_is_target_arg=1
-                  if [[ -z "${BASH_REMATCH[1]}" ]]; then
-                    _bgpc_skip_repo_val=1
-                    _bgpc_seg_had_target=1
-                  else
-                    _bgpc_record_seg_target "-R${BASH_REMATCH[1]}"
-                  fi
-                fi
-                ;;
+              -*) ;;
               *)
                 if [[ "$_bgpc_form" != gh-release-* ]]; then
                   if [[ "$_bgpc_t" =~ $_bgpc_re_gh_url ]]; then

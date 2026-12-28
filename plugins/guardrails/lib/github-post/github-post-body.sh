@@ -5,6 +5,7 @@
 _GUARDRAILS_GHPOST_LOADED=1
 
 GHPOST_MAX_READ=1048576
+_GHPOST_LONG_VALUE_RE='^--((add|remove)-(assignee|blocked-by|blocking|label|project|reviewer|sub-issue)|assignee|attach|base|blocked-by|blocking|body|body-file|cache|category|discussion-category|duplicate-of|field|head|header|hostname|input|jq|label|method|milestone|notes|notes-file|notes-start-tag|parent|preview|project|raw-field|reason|recover|repo|reviewer|tag|target|template|title|type)$'
 
 ghpost::read_to() {
   local -n __ghp_dest="$1"
@@ -165,6 +166,52 @@ ghpost::is_mutation() {
   ((GHPOST_STDIN)) && [[ "${GHPOST_COMMAND,,}" == *mutation* ]]
 }
 
+# Invariant: after this, every word before "--" carries at most one value-taking short flag, and it leads the word.
+ghpost::_split_shorts() {
+  local form="$1" values w run lead
+  shift
+  GHPOST_ARGV=()
+  GHPOST_OPTC=$#
+  case "$form" in
+    gh-release-*) values=FRnt ;;
+    gh-discussion-*) values=FRbclt ;;
+    gh-*-create | gh-*-new) values=BFHRTablmprt ;;
+    gh-*-edit) values=BFRbmt ;;
+    gh-*-close | gh-*-reopen) values=Rcr ;;
+    gh-*-comment | gh-*-review) values=FRb ;;
+    gh-api) values=FHXfpqt ;;
+    *)
+      GHPOST_ARGV=("$@")
+      return 0
+      ;;
+  esac
+  while (($#)); do
+    w="$1"
+    shift
+    if [[ "$w" == -- ]]; then
+      GHPOST_OPTC=${#GHPOST_ARGV[@]}
+      GHPOST_ARGV+=("$w" "$@")
+      return 0
+    fi
+    if [[ "$w" =~ ^-([A-Za-z]+) ]]; then
+      run="${BASH_REMATCH[1]}"
+      lead="${run%%["$values"]*}"
+      if [[ -n "$lead" && "$lead" != "$run" ]]; then
+        GHPOST_ARGV+=("-$lead")
+        w="-${w:${#lead}+1}"
+      fi
+      [[ "$w" == -F=?* ]] && w="-F${w#-F=}"
+      GHPOST_ARGV+=("$w")
+      [[ "$lead" != "$run" && ${#w} -eq 2 ]] || continue
+    else
+      GHPOST_ARGV+=("$w")
+      [[ "$w" =~ $_GHPOST_LONG_VALUE_RE || ("$w" == --comment && "$form" =~ -(close|reopen)$) ]] || continue
+    fi
+    (($#)) && GHPOST_ARGV+=("$1") && shift
+  done
+  GHPOST_OPTC=${#GHPOST_ARGV[@]}
+}
+
 ghpost::gh_body() {
   local a
   while (($#)); do
@@ -182,31 +229,29 @@ ghpost::gh_body() {
 ghpost::gh_has_comment() {
   local a
   for a in "$@"; do
-    [[ "$a" == --comment || "$a" == --comment=* || "$a" =~ ^-[a-z]*c ]] && return 0
+    [[ "$a" == --comment || "$a" == --comment=* || "$a" == -c* ]] && return 0
   done
   return 1
 }
 
 ghpost::gh_release() {
-  local a opt pos=0 text=0 flags=1
+  local a pos=0 text=0 flags=1
   GHPOST_WORDS=()
   while (($#)); do
     a="$1"
     shift
     if ((flags)); then
-      opt="$a"
-      [[ "$opt" =~ ^-[dp]+([nFtR].*)$ ]] && opt="-${BASH_REMATCH[1]}"
-      case "$opt" in
+      case "$a" in
         --) flags=0 ;;
         -F | --notes-file) ghpost::file_operand "${1-}" && text=1 ;;
-        --notes-file=*) ghpost::file_operand "${opt#--notes-file=}" && text=1 ;;
-        -F?*) ghpost::file_operand "${opt#-F}" && text=1 ;;
+        --notes-file=*) ghpost::file_operand "${a#--notes-file=}" && text=1 ;;
+        -F?*) ghpost::file_operand "${a#-F}" && text=1 ;;
         -n* | -t* | --notes | --notes=* | --title | --title=*) text=1 ;;
         *) ;;
       esac
       if [[ "$a" == -* ]]; then
         GHPOST_WORDS+=("$a")
-        case "$opt" in
+        case "$a" in
           -F | --notes-file | -n | --notes | -t | --title | -R | --repo | --target | --discussion-category | --notes-start-tag)
             (($#)) && GHPOST_WORDS+=("$1") && shift
             ;;
@@ -473,13 +518,17 @@ ghpost::segment() {
             -R?*) seg_repo="${1#-R}" && shift ;;
             *) ;;
           esac
+          if (($#)); then
+            ghpost::_split_shorts "gh-$group-$1" "${@:2}"
+            set -- "$1" ${GHPOST_ARGV[@]+"${GHPOST_ARGV[@]}"}
+          fi
           case "$group:${1-}" in
             pr:comment | pr:review | pr:create | pr:new | pr:edit | issue:comment | issue:create | issue:new | issue:edit | discussion:comment | discussion:create | discussion:edit)
               form="gh-$group-$1"
-              ghpost::gh_body "${@:2}"
+              ghpost::gh_body "${@:2:GHPOST_OPTC}"
               ;;
             pr:close | pr:reopen | issue:close | issue:reopen)
-              ghpost::gh_has_comment "${@:2}" && form="gh-$group-$1"
+              ghpost::gh_has_comment "${@:2:GHPOST_OPTC}" && form="gh-$group-$1"
               ;;
             release:create | release:new | release:edit)
               ghpost::gh_release "${@:2}" && form="gh-release-$1" words=1
@@ -500,7 +549,11 @@ ghpost::segment() {
             *) ;;
           esac
           ;;
-        api) ghpost::gh_api "${@:2}" && form="gh-api" ;;
+        api)
+          ghpost::_split_shorts gh-api "${@:2}"
+          set -- "$1" ${GHPOST_ARGV[@]+"${GHPOST_ARGV[@]}"}
+          ghpost::gh_api "${@:2}" && form="gh-api"
+          ;;
         *) ;;
       esac
       ;;

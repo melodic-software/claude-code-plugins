@@ -63,7 +63,7 @@ def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | 
 def stdout_file: (.Op | IN(">", ">>", ">|")) and (fd // "1") == "1";
 def write_target: [.Redirs[] | select(stdout_file) | .Word] | if length == 1 then .[0] else null end;
 def write_only_redirs: all(.Redirs[]?; .Hdoc != null or fd == "2" or stdout_file);
-def reads_stdin_gh: words as $w | ($w[0] == "gh" or ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))) and any($w[1:][]; . == null or . == "-" or . == "/dev/stdin" or . == "/dev/fd/0" or test("^(-[dp]*F|--body-file|--notes-file|--input)=?(-|/dev/stdin|/dev/fd/0)$"));
+def reads_stdin_gh: words as $w | ($w[0] == "gh" or ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))) and any($w[1:][]; . == null or . == "-" or . == "/dev/stdin" or . == "/dev/fd/0" or test("^(-[^-=bBHmnqRtTX]*F|--body-file|--notes-file|--input)=?(-|/dev/stdin|/dev/fd/0)$"));
 def is_procsub: (.Parts | length) > 0 and all(.Parts[]; .Type == "ProcSubst");
 def ambiguous_input_redir:
   any(.Redirs[]?; input_redir and (.Word | (is_procsub | not) and (lit == null or has_unquoted_glob)));
