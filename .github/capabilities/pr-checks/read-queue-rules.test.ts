@@ -1,4 +1,4 @@
-// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts .github/actions/log-api-budget/api-budget.bash .github/scripts/lib/step-runtime.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json
+// test-scope: .github/capabilities/pr-checks/read-queue-rules.ts .github/actions/log-api-budget/api-budget.bash .github/scripts/lib/step-runtime.mjs .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json .github/scripts/pr-merge/fixtures/rule-bundle-manifests.json
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import {
@@ -6,12 +6,13 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, relative } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -28,6 +29,16 @@ process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const HOLD_PATH_CLASSES = fileURLToPath(
   new URL("../../scripts/pr-merge/hold-path-classes.json", import.meta.url),
+);
+const MANIFEST_CASES: readonly {
+  readonly name: string;
+  readonly manifest: string;
+  readonly files: readonly string[] | null;
+}[] = JSON.parse(
+  readFileSync(
+    new URL("../../scripts/pr-merge/fixtures/rule-bundle-manifests.json", import.meta.url),
+    "utf8",
+  ),
 );
 const API_BUDGET = fileURLToPath(
   new URL("../../actions/log-api-budget/api-budget.bash", import.meta.url),
@@ -60,9 +71,14 @@ test("readQueueRules warns and returns ok=false on invalid SHA", () => {
   });
 });
 
+const EXECUTABLE = "100755";
+const SYMLINK = "120000";
+const SUBMODULE = "160000";
+
 function seedQueueRepo(
   dir: string,
   files: Record<string, string | null>,
+  modes: Record<string, string> = {},
 ): { baseSha: string; clone: string } {
   const gitEnv = {
     PATH: process.env.PATH,
@@ -84,7 +100,7 @@ function seedQueueRepo(
   for (const [rel, content] of Object.entries(files)) {
     const dest = join(seed, rel);
     if (content === null) {
-      rmSync(dest);
+      rmSync(dest, { recursive: true });
       continue;
     }
     mkdirSync(join(dest, ".."), { recursive: true });
@@ -92,6 +108,20 @@ function seedQueueRepo(
   }
   execFileSync("git", ["init", "-q", "-b", "main", seed], { env: gitEnv });
   execFileSync("git", ["-C", seed, "add", "-A"], { env: gitEnv });
+  for (const [path, mode] of Object.entries(modes)) {
+    const object =
+      mode === SUBMODULE
+        ? "1".repeat(40)
+        : execFileSync("git", ["-C", seed, "rev-parse", `:${path}`], {
+            env: gitEnv,
+            encoding: "utf8",
+          }).trim();
+    execFileSync(
+      "git",
+      ["-C", seed, "update-index", "--add", "--cacheinfo", `${mode},${object},${path}`],
+      { env: gitEnv },
+    );
+  }
   execFileSync("git", ["-C", seed, "-c", "commit.gpgsign=false", "commit", "-q", "-m", "base"], {
     env: gitEnv,
   });
@@ -134,11 +164,18 @@ test("readQueueRules extracts merge-holds, api-budget, tracker.json, and pin-hol
   });
 });
 
-function readSeeded(dir: string, files: Record<string, string | null>, prManifest?: string) {
-  const { baseSha, clone } = seedQueueRepo(dir, files);
-  if (prManifest !== undefined) {
-    writeFileSync(join(clone, RULE_BUNDLE_MANIFEST), prManifest);
-  }
+interface SeededRead {
+  readonly modes?: Record<string, string>;
+  readonly editClone?: (clone: string) => void;
+}
+
+function readSeeded(
+  dir: string,
+  files: Record<string, string | null>,
+  { modes, editClone }: SeededRead = {},
+) {
+  const { baseSha, clone } = seedQueueRepo(dir, files, modes);
+  editClone?.(clone);
   const logs: string[] = [];
   const res = readQueueRules({
     baseSha,
@@ -148,6 +185,21 @@ function readSeeded(dir: string, files: Record<string, string | null>, prManifes
     log: (line) => logs.push(line),
   });
   return { baseSha, res, logs };
+}
+
+function assertUnreadable({ baseSha, res, logs }: ReturnType<typeof readSeeded>): void {
+  assert.equal(res.ok, false);
+  assert.equal(existsSync(res.dir), false);
+  assert.deepEqual(logs, [
+    `::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`,
+  ]);
+}
+
+function corruptObject(clone: string, spec: string): void {
+  const object = execFileSync("git", ["-C", clone, "rev-parse", spec], { encoding: "utf8" }).trim();
+  const path = join(clone, ".git/objects", object.slice(0, 2), object.slice(2));
+  rmSync(path);
+  writeFileSync(path, "corrupt");
 }
 
 const RULE_MODULE = 'export const from = "base";\n';
@@ -160,7 +212,13 @@ test("the base commit's manifest picks the rule files, not the pull request's", 
         [RULE_BUNDLE_MANIFEST]: JSON.stringify(["merge-holds.mjs", "rules/base.mjs"]),
         [`${RULE_BUNDLE_DIR}/rules/base.mjs`]: RULE_MODULE,
       },
-      JSON.stringify(["hold-path-classes.json"]),
+      {
+        editClone: (clone) =>
+          writeFileSync(
+            join(clone, RULE_BUNDLE_MANIFEST),
+            JSON.stringify(["hold-path-classes.json"]),
+          ),
+      },
     );
     assert.equal(res.ok, true);
     assert.equal(readFileSync(join(res.dir, "rules/base.mjs"), "utf8"), RULE_MODULE);
@@ -173,6 +231,7 @@ test("a base commit older than the manifest gives its two rule files", () => {
   withTempDir((dir) => {
     const { res } = readSeeded(dir, {
       [RULE_BUNDLE_MANIFEST]: null,
+      [`${RULE_BUNDLE_DIR}/merge-holds`]: null,
       [`${RULE_BUNDLE_DIR}/merge-holds.mjs`]: RULE_MODULE,
     });
     assert.equal(res.ok, true);
@@ -182,25 +241,121 @@ test("a base commit older than the manifest gives its two rule files", () => {
   });
 });
 
-for (const [name, manifest] of [
-  ["is not JSON", "merge-holds.mjs\n"],
-  ["is empty", "[]"],
-  ["is not a list", '{"files":["merge-holds.mjs"]}'],
-  ["leaves the rule folder", '["merge-holds.mjs","../lib/lane-vocabulary.mjs"]'],
-  ["names an absolute path", '["/etc/hostname"]'],
-  ["names a file the base lacks", '["merge-holds.mjs","absent.mjs"]'],
-] as const) {
-  test(`no rules are read when the base commit's manifest ${name}`, () => {
+const DEEP_RULE = `${RULE_BUNDLE_DIR}/rules/deep.mjs`;
+
+for (const { name, manifest, files } of MANIFEST_CASES) {
+  const outcome = files === null ? "no rules are read" : "the listed files are read";
+  test(`${outcome} when the base commit's manifest ${name}`, () => {
     withTempDir((dir) => {
-      const { baseSha, res, logs } = readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: manifest });
-      assert.equal(res.ok, false);
-      assert.equal(existsSync(res.dir), false);
-      assert.deepEqual(logs, [
-        `::warning::the base commit '${baseSha}' could not be read; ci-status judges the holds.`,
-      ]);
+      const read = readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: manifest, [DEEP_RULE]: RULE_MODULE });
+      if (files === null) {
+        assertUnreadable(read);
+        return;
+      }
+      assert.equal(read.res.ok, true);
+      const written = readdirSync(read.res.dir, { recursive: true, withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name !== "api-budget.bash")
+        .map((entry) => relative(read.res.dir, join(entry.parentPath, entry.name)));
+      assert.deepEqual(new Set(written), new Set(files));
     });
   });
 }
+
+test("no rules are read when the base commit lacks a file its manifest lists", () => {
+  withTempDir((dir) => {
+    assertUnreadable(
+      readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: '["merge-holds.mjs","absent.mjs"]' }),
+    );
+  });
+});
+
+test("no rules are read when the base commit has the split modules but no manifest", () => {
+  withTempDir((dir) => {
+    assertUnreadable(readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: null }));
+  });
+});
+
+for (const [name, path] of [
+  ["manifest", RULE_BUNDLE_MANIFEST],
+  ["rule folder", RULE_BUNDLE_DIR],
+  ["listed rule file", `${RULE_BUNDLE_DIR}/merge-holds/cli.mjs`],
+] as const) {
+  test(`no rules are read when the base commit's ${name} is unreadable`, () => {
+    withTempDir((dir) => {
+      assertUnreadable(
+        readSeeded(dir, {}, { editClone: (clone) => corruptObject(clone, `HEAD:${path}`) }),
+      );
+    });
+  });
+}
+
+test("no rules are read when config/ is unreadable, whatever docs/conventions/ says", () => {
+  withTempDir((dir) => {
+    const yaml = "merge:\n  pin-hold: true\n";
+    assertUnreadable(
+      readSeeded(
+        dir,
+        { "config/pr-pipeline.yaml": yaml, "docs/conventions/pr-pipeline.yaml": `${yaml}# old\n` },
+        { editClone: (clone) => corruptObject(clone, "HEAD:config/pr-pipeline.yaml") },
+      ),
+    );
+  });
+});
+
+const LISTS_DEEP_RULE = JSON.stringify(["merge-holds.mjs", "rules/deep.mjs"]);
+
+for (const [kind, mode] of [
+  ["symlink", SYMLINK],
+  ["submodule", SUBMODULE],
+] as const) {
+  for (const [name, path] of [
+    ["manifest", RULE_BUNDLE_MANIFEST],
+    ["listed rule file", DEEP_RULE],
+  ] as const) {
+    test(`no rules are read when the base commit's ${name} is a ${kind}`, () => {
+      withTempDir((dir) => {
+        assertUnreadable(
+          readSeeded(
+            dir,
+            { [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE, [DEEP_RULE]: RULE_MODULE },
+            { modes: { [path]: mode } },
+          ),
+        );
+      });
+    });
+  }
+}
+
+test("no rules are read when the base commit's manifest is a directory", () => {
+  withTempDir((dir) => {
+    assertUnreadable(
+      readSeeded(dir, { [RULE_BUNDLE_MANIFEST]: null, [`${RULE_BUNDLE_MANIFEST}/a.json`]: "[]" }),
+    );
+  });
+});
+
+test("no rules are read when the base commit's listed rule file is a directory", () => {
+  withTempDir((dir) => {
+    assertUnreadable(
+      readSeeded(dir, {
+        [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE,
+        [`${DEEP_RULE}/a.mjs`]: RULE_MODULE,
+      }),
+    );
+  });
+});
+
+test("an executable manifest and rule file are read as regular files", () => {
+  withTempDir((dir) => {
+    const { res } = readSeeded(
+      dir,
+      { [RULE_BUNDLE_MANIFEST]: LISTS_DEEP_RULE, [DEEP_RULE]: RULE_MODULE },
+      { modes: { [RULE_BUNDLE_MANIFEST]: EXECUTABLE, [DEEP_RULE]: EXECUTABLE } },
+    );
+    assert.equal(res.ok, true);
+    assert.equal(readFileSync(join(res.dir, "rules/deep.mjs"), "utf8"), RULE_MODULE);
+  });
+});
 
 test("readQueueRules falls back to docs/conventions/ when config/ is absent", () => {
   withTempDir((dir) => {

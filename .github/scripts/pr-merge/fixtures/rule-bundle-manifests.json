@@ -1,0 +1,137 @@
+[
+  {
+    "name": "lists only the entrypoint",
+    "manifest": "[\"merge-holds.mjs\"]",
+    "files": [
+      "merge-holds.mjs"
+    ]
+  },
+  {
+    "name": "escapes a slash and spans lines",
+    "manifest": "[\n  \"merge-holds.mjs\",\r\n\t\"rules\\u002fdeep.mjs\"\n]\n",
+    "files": [
+      "merge-holds.mjs",
+      "rules/deep.mjs"
+    ]
+  },
+  {
+    "name": "is an empty document",
+    "manifest": "",
+    "files": null
+  },
+  {
+    "name": "is not JSON",
+    "manifest": "merge-holds.mjs\n",
+    "files": null
+  },
+  {
+    "name": "is not a list",
+    "manifest": "{\"files\":[\"merge-holds.mjs\"]}",
+    "files": null
+  },
+  {
+    "name": "is null",
+    "manifest": "null",
+    "files": null
+  },
+  {
+    "name": "is empty",
+    "manifest": "[]",
+    "files": null
+  },
+  {
+    "name": "holds two lists",
+    "manifest": "[\"merge-holds.mjs\"]\n[\"hold-path-classes.json\"]\n",
+    "files": null
+  },
+  {
+    "name": "repeats the whole list",
+    "manifest": "[\"merge-holds.mjs\"][\"merge-holds.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "has text after the list",
+    "manifest": "[\"merge-holds.mjs\"] merge-holds.mjs",
+    "files": null
+  },
+  {
+    "name": "starts with a byte order mark",
+    "manifest": "\ufeff[\"merge-holds.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "lists a number",
+    "manifest": "[\"merge-holds.mjs\",1]",
+    "files": null
+  },
+  {
+    "name": "nests a list",
+    "manifest": "[\"merge-holds.mjs\",[\"rules/deep.mjs\"]]",
+    "files": null
+  },
+  {
+    "name": "lists an empty path",
+    "manifest": "[\"merge-holds.mjs\",\"\"]",
+    "files": null
+  },
+  {
+    "name": "leaves the rule folder",
+    "manifest": "[\"merge-holds.mjs\",\"../lib/lane-vocabulary.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "climbs inside a path",
+    "manifest": "[\"merge-holds.mjs\",\"rules/../hold-path-classes.json\"]",
+    "files": null
+  },
+  {
+    "name": "names an absolute path",
+    "manifest": "[\"merge-holds.mjs\",\"/etc/hostname\"]",
+    "files": null
+  },
+  {
+    "name": "starts a path with a dot segment",
+    "manifest": "[\"merge-holds.mjs\",\"./rules/deep.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "doubles a slash",
+    "manifest": "[\"merge-holds.mjs\",\"rules//deep.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "ends a path with a slash",
+    "manifest": "[\"merge-holds.mjs\",\"rules/\"]",
+    "files": null
+  },
+  {
+    "name": "joins two paths with a newline",
+    "manifest": "[\"merge-holds.mjs\",\"hold-path-classes.json\\nrules/deep.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "ends a path with a newline",
+    "manifest": "[\"merge-holds.mjs\",\"rules/deep.mjs\\n\"]",
+    "files": null
+  },
+  {
+    "name": "hides a climb after a newline",
+    "manifest": "[\"merge-holds.mjs\",\"rules/deep.mjs\\n../merge-holds.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "omits the entrypoint",
+    "manifest": "[\"hold-path-classes.json\"]",
+    "files": null
+  },
+  {
+    "name": "repeats the entrypoint",
+    "manifest": "[\"merge-holds.mjs\",\"merge-holds.mjs\"]",
+    "files": null
+  },
+  {
+    "name": "repeats another file",
+    "manifest": "[\"merge-holds.mjs\",\"rules/deep.mjs\",\"rules/deep.mjs\"]",
+    "files": null
+  }
+]

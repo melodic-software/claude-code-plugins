@@ -9,8 +9,11 @@ import { setOutputs } from "../../scripts/lib/step-runtime.mjs";
 const SHA40_RE = /^[0-9a-f]{40}$/u;
 const RULE_BUNDLE_DIR = ".github/scripts/pr-merge";
 const RULE_BUNDLE_MANIFEST = `${RULE_BUNDLE_DIR}/rule-bundle.json`;
+const RULE_ENTRYPOINT = "merge-holds.mjs";
+const RULE_MODULE_DIR = `${RULE_BUNDLE_DIR}/merge-holds`;
 const RULE_FILE_RE = /^[\w-][\w.-]*(?:\/[\w-][\w.-]*)*$/u;
-const PRE_MANIFEST_RULE_FILES: readonly string[] = ["merge-holds.mjs", "hold-path-classes.json"];
+const PRE_MANIFEST_RULE_FILES: readonly string[] = [RULE_ENTRYPOINT, "hold-path-classes.json"];
+const REGULAR_FILE_ENTRY_RE = /^100(?:644|755) blob ([0-9a-f]+)\t/u;
 
 export interface ReadQueueRulesOptions {
   readonly baseSha: string;
@@ -25,43 +28,98 @@ export interface ReadQueueRulesResult {
   readonly dir: string;
 }
 
-function gitShow(cwd: string, spec: string): string | null {
-  const res = spawnSync("git", ["show", spec], {
-    cwd,
-    encoding: "utf8",
-    maxBuffer: 16 * 1024 * 1024,
-  });
-  return res.status === 0 ? res.stdout : null;
+interface BaseCommit {
+  readonly cwd: string;
+  readonly sha: string;
 }
 
-function parseRuleFiles(manifest: string): readonly string[] | null {
+interface BaseRules {
+  readonly ruleBundle: ReadonlyMap<string, string>;
+  readonly apiBudget: string;
+  readonly workItemsYaml: string | null;
+  readonly pipelineYaml: string | null;
+}
+
+class UnreadableBaseError extends Error {}
+
+function git(cwd: string, args: readonly string[]): string {
+  const res = spawnSync("git", args, { cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024 });
+  if (res.status !== 0) {
+    throw new UnreadableBaseError(`git ${args.join(" ")} failed: ${res.stderr}`);
+  }
+  return res.stdout;
+}
+
+function treeEntry(base: BaseCommit, path: string): string | null {
+  return git(base.cwd, ["ls-tree", "--full-tree", base.sha, "--", path]) || null;
+}
+
+function readIfPresent(base: BaseCommit, path: string): string | null {
+  const entry = treeEntry(base, path);
+  if (entry === null) {
+    return null;
+  }
+  const blob = REGULAR_FILE_ENTRY_RE.exec(entry)?.[1];
+  if (blob === undefined) {
+    throw new UnreadableBaseError(`${path} is not a regular file`);
+  }
+  return git(base.cwd, ["cat-file", "blob", blob]);
+}
+
+function readRequired(base: BaseCommit, path: string): string {
+  const content = readIfPresent(base, path);
+  if (content === null) {
+    throw new UnreadableBaseError(`${path} is missing`);
+  }
+  return content;
+}
+
+function isRuleFileList(value: unknown): value is readonly string[] {
+  return (
+    Array.isArray(value) &&
+    value.every((file) => typeof file === "string" && RULE_FILE_RE.test(file)) &&
+    value.includes(RULE_ENTRYPOINT) &&
+    new Set(value).size === value.length
+  );
+}
+
+function parseRuleFiles(manifest: string): readonly string[] {
+  let files: unknown;
   try {
-    const files: unknown = JSON.parse(manifest);
-    const listed =
-      Array.isArray(files) &&
-      files.length > 0 &&
-      files.every((file) => typeof file === "string" && RULE_FILE_RE.test(file));
-    return listed ? files : null;
-  } catch {
-    return null;
+    files = JSON.parse(manifest);
+  } catch (cause) {
+    throw new UnreadableBaseError(`${RULE_BUNDLE_MANIFEST} is not JSON`, { cause });
   }
+  if (!isRuleFileList(files)) {
+    throw new UnreadableBaseError(`${RULE_BUNDLE_MANIFEST} does not list the rule files`);
+  }
+  return files;
 }
 
-function readRuleBundle(cwd: string, baseSha: string): ReadonlyMap<string, string> | null {
-  const manifest = gitShow(cwd, `${baseSha}:${RULE_BUNDLE_MANIFEST}`);
-  const files = manifest === null ? PRE_MANIFEST_RULE_FILES : parseRuleFiles(manifest);
-  if (files === null) {
-    return null;
+function listRuleFiles(base: BaseCommit): readonly string[] {
+  const manifest = readIfPresent(base, RULE_BUNDLE_MANIFEST);
+  if (manifest !== null) {
+    return parseRuleFiles(manifest);
   }
-  const bundle = new Map<string, string>();
-  for (const file of files) {
-    const content = gitShow(cwd, `${baseSha}:${RULE_BUNDLE_DIR}/${file}`);
-    if (content === null) {
-      return null;
-    }
-    bundle.set(file, content);
+  if (treeEntry(base, RULE_MODULE_DIR) !== null) {
+    throw new UnreadableBaseError(`${RULE_MODULE_DIR} exists without ${RULE_BUNDLE_MANIFEST}`);
   }
-  return bundle;
+  return PRE_MANIFEST_RULE_FILES;
+}
+
+function readBaseRules(base: BaseCommit): BaseRules {
+  return {
+    ruleBundle: new Map(
+      listRuleFiles(base).map((file) => [file, readRequired(base, `${RULE_BUNDLE_DIR}/${file}`)]),
+    ),
+    apiBudget: readRequired(base, ".github/actions/log-api-budget/api-budget.bash"),
+    workItemsYaml:
+      readIfPresent(base, "config/work-items.yaml") ??
+      readIfPresent(base, "docs/conventions/work-items.yaml"),
+    pipelineYaml:
+      readIfPresent(base, "config/pr-pipeline.yaml") ??
+      readIfPresent(base, "docs/conventions/pr-pipeline.yaml"),
+  };
 }
 
 function yqToJson(yamlPath: string, expr: string): string | null {
@@ -129,11 +187,16 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     return unreadable();
   }
 
-  const ruleBundle = readRuleBundle(cwd, baseSha);
-  const apiBudget = gitShow(cwd, `${baseSha}:.github/actions/log-api-budget/api-budget.bash`);
-  if (ruleBundle === null || apiBudget === null) {
-    return unreadable();
+  let rules: BaseRules;
+  try {
+    rules = readBaseRules({ cwd, sha: baseSha });
+  } catch (error) {
+    if (error instanceof UnreadableBaseError) {
+      return unreadable();
+    }
+    throw error;
   }
+  const { ruleBundle, apiBudget, workItemsYaml, pipelineYaml } = rules;
 
   mkdirSync(dir, { recursive: true });
   for (const [file, content] of ruleBundle) {
@@ -143,9 +206,6 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
   }
   writeFileSync(join(dir, "api-budget.bash"), apiBudget);
 
-  const workItemsYaml =
-    gitShow(cwd, `${baseSha}:config/work-items.yaml`) ??
-    gitShow(cwd, `${baseSha}:docs/conventions/work-items.yaml`);
   if (workItemsYaml !== null) {
     const workItemsPath = join(dir, "work-items.yaml");
     writeFileSync(workItemsPath, workItemsYaml);
@@ -153,9 +213,6 @@ export function readQueueRules(options: ReadQueueRulesOptions): ReadQueueRulesRe
     writeFileSync(join(dir, "tracker.json"), trackerJson ?? "unreadable\n");
   }
 
-  const pipelineYaml =
-    gitShow(cwd, `${baseSha}:config/pr-pipeline.yaml`) ??
-    gitShow(cwd, `${baseSha}:docs/conventions/pr-pipeline.yaml`);
   if (pipelineYaml !== null) {
     writePipelineSwitches(dir, pipelineYaml);
   }

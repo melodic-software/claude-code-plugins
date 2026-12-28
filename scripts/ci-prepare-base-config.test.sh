@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/ci-prepare-base-config.sh .github/workflows/pr-require-checks.yml
+# test-scope: scripts/ci-prepare-base-config.sh .github/workflows/pr-require-checks.yml .github/scripts/pr-merge/fixtures/rule-bundle-manifests.json
 set -uo pipefail
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -77,38 +77,130 @@ printf 'export const ok = true;\n' >"$RULES_REPO/$RULE_DIR/merge-holds.mjs"
 printf 'export const deep = true;\n' >"$RULES_REPO/$RULE_DIR/rules/deep.mjs"
 printf '[]\n' >"$RULES_REPO/$RULE_DIR/hold-path-classes.json"
 
-commit_manifest() {
-  printf '%s\n' "$1" >"$RULES_REPO/$RULE_DIR/rule-bundle.json"
-  git_test_config "$RULES_REPO" add -A
-  git_test_config "$RULES_REPO" commit -qm "manifest"
+commit_rules() {
+  git_test_config "$RULES_REPO" commit -q --allow-empty -m "rules"
   git_test_config "$RULES_REPO" rev-parse HEAD
+}
+
+commit_manifest() {
+  printf '%s' "$1" >"$RULES_REPO/$RULE_DIR/rule-bundle.json"
+  git_test_config "$RULES_REPO" add -A
+  commit_rules
+}
+
+prepare_rules() {
+  rm -rf "${TARGET_RULES:?}"
+  out="$(BASE_DIR="$RULES_REPO" BASE_SHA="$1" TARGET_DIR="$TARGET_RULES" bash "$SUT" 2>&1)" && rc=0 || rc=$?
+  copied="$(cd "$TARGET_RULES/$RULE_DIR" 2>/dev/null && find . -type f | LC_ALL=C sort | paste -sd' ')"
+}
+
+expect_refusal() {
+  if [[ "$rc" -eq 1 && "$out" == *"$2"* ]]; then
+    ok "fails when the base commit's $1"
+  else
+    fail "$1: rc=$rc copied='$copied' out='$out'"
+  fi
 }
 
 manifest_sha="$(commit_manifest '["merge-holds.mjs","rules/deep.mjs"]')"
 printf '["hold-path-classes.json"]\n' >"$RULES_REPO/$RULE_DIR/rule-bundle.json"
 TARGET_RULES="$TMP_ROOT/base-config-rules"
-out="$(BASE_DIR="$RULES_REPO" BASE_SHA="$manifest_sha" TARGET_DIR="$TARGET_RULES" bash "$SUT" 2>&1)" && rc=0 || rc=$?
-copied="$(cd "$TARGET_RULES/$RULE_DIR" 2>/dev/null && find . -type f | LC_ALL=C sort | paste -sd' ')"
+prepare_rules "$manifest_sha"
 if [[ "$rc" -eq 0 && "$copied" == "./merge-holds.mjs ./rules/deep.mjs" ]]; then
   ok "copies exactly the rule files the manifest at BASE_SHA lists, whatever the checkout's manifest says"
 else
   fail "manifest copy: rc=$rc copied='$copied' out='$out'"
 fi
 
-while IFS=$'\t' read -r label manifest want; do
-  bad_sha="$(commit_manifest "$manifest")"
-  out="$(BASE_DIR="$RULES_REPO" BASE_SHA="$bad_sha" TARGET_DIR="$TMP_ROOT/base-config-bad" bash "$SUT" 2>&1)" && rc=0 || rc=$?
-  if [[ "$rc" -eq 1 && "$out" == *"$want"* ]]; then
-    ok "fails when the base commit's manifest $label"
+NOT_A_LIST='does not list the merge-hold rule files'
+MANIFEST_CASES="$ROOT/$RULE_DIR/fixtures/rule-bundle-manifests.json"
+cases=0
+while IFS=$'\t' read -r label files manifest64; do
+  cases=$((cases + 1))
+  base64 -d <<<"$manifest64" >"$RULES_REPO/$RULE_DIR/rule-bundle.json"
+  git_test_config "$RULES_REPO" add -A
+  prepare_rules "$(commit_rules)"
+  if [[ "$files" == refused ]]; then
+    expect_refusal "manifest $label" "$NOT_A_LIST"
+  elif [[ "$rc" -eq 0 && "$copied" == "$files" ]]; then
+    ok "copies the listed files when the base commit's manifest $label"
   else
-    fail "manifest $label: rc=$rc out='$out'"
+    fail "manifest $label: rc=$rc copied='$copied' out='$out'"
   fi
-done <<'EOF'
-is not JSON	merge-holds.mjs	does not list the merge-hold rule files
-is empty	[]	does not list the merge-hold rule files
-leaves the rule folder	["merge-holds.mjs","../lib/x.mjs"]	does not list the merge-hold rule files
-names a file the base lacks	["merge-holds.mjs","absent.mjs"]	'.github/scripts/pr-merge/absent.mjs' is missing at
-EOF
+done < <(jq -r '.[] | [.name, (if .files then (.files | sort | map("./" + .) | join(" ")) else "refused" end), (.manifest | @base64)] | @tsv' "$MANIFEST_CASES")
+if [[ "$cases" -gt 0 && "$cases" -eq "$(jq length "$MANIFEST_CASES")" ]]; then
+  ok "runs every shared manifest case"
+else
+  fail "ran $cases shared manifest cases"
+fi
+
+prepare_rules "$(commit_manifest '["merge-holds.mjs","absent.mjs"]')"
+expect_refusal "manifest names a file it lacks" "'$RULE_DIR/absent.mjs' is missing at"
+
+set_mode() {
+  local object
+  object="$(git_test_config "$RULES_REPO" rev-parse ":$2")"
+  [[ "$1" != 160000 ]] || object="$(git_test_config "$RULES_REPO" rev-parse HEAD)"
+  git_test_config "$RULES_REPO" update-index --add --cacheinfo "$1,$object,$2"
+}
+
+LISTS_DEEP='["merge-holds.mjs","rules/deep.mjs"]'
+for path in rule-bundle.json rules/deep.mjs; do
+  for mode in 120000 160000; do
+    commit_manifest "$LISTS_DEEP" >/dev/null
+    set_mode "$mode" "$RULE_DIR/$path"
+    prepare_rules "$(commit_rules)"
+    expect_refusal "$path has mode $mode" "'$RULE_DIR/$path' at"
+  done
+done
+
+commit_manifest "$LISTS_DEEP" >/dev/null
+set_mode 100755 "$RULE_DIR/rule-bundle.json"
+set_mode 100755 "$RULE_DIR/rules/deep.mjs"
+prepare_rules "$(commit_rules)"
+if [[ "$rc" -eq 0 && "$copied" == "./merge-holds.mjs ./rules/deep.mjs" ]]; then
+  ok "copies an executable manifest's executable rule file"
+else
+  fail "executable files: rc=$rc copied='$copied' out='$out'"
+fi
+
+prepare_rules "$(commit_manifest '["merge-holds.mjs","rules"]')"
+expect_refusal "listed rule file is a directory" "'$RULE_DIR/rules' at"
+
+remove_manifest() {
+  rm -rf "${RULES_REPO:?}/${RULE_DIR:?}/rule-bundle.json"
+}
+
+remove_manifest
+mkdir "$RULES_REPO/$RULE_DIR/rule-bundle.json"
+printf '[]' >"$RULES_REPO/$RULE_DIR/rule-bundle.json/a.json"
+git_test_config "$RULES_REPO" add -A
+prepare_rules "$(commit_rules)"
+expect_refusal "manifest is a directory" "'$RULE_DIR/rule-bundle.json' at"
+
+remove_manifest
+mkdir "$RULES_REPO/$RULE_DIR/merge-holds"
+printf 'export const cli = true;\n' >"$RULES_REPO/$RULE_DIR/merge-holds/cli.mjs"
+git_test_config "$RULES_REPO" add -A
+prepare_rules "$(commit_rules)"
+expect_refusal "split modules have no manifest" "exists at"
+
+prepare_without_object() {
+  local sha="$1" path="$2" object file
+  object="$(git_test_config "$RULES_REPO" rev-parse "$sha:$path")"
+  file="$RULES_REPO/.git/objects/${object:0:2}/${object:2}"
+  mv "$file" "$TMP_ROOT/intact-object"
+  prepare_rules "$sha"
+  mv "$TMP_ROOT/intact-object" "$file"
+}
+
+intact_sha="$(commit_manifest '["merge-holds.mjs","merge-holds/cli.mjs"]')"
+prepare_without_object "$intact_sha" "$RULE_DIR/rule-bundle.json"
+expect_refusal "manifest is unreadable" "'$RULE_DIR/rule-bundle.json' could not be read at"
+prepare_without_object "$intact_sha" "$RULE_DIR"
+expect_refusal "rule folder is unreadable" "'$RULE_DIR/rule-bundle.json' could not be inspected at"
+prepare_without_object "$intact_sha" "$RULE_DIR/merge-holds/cli.mjs"
+expect_refusal "listed rule file is unreadable" "'$RULE_DIR/merge-holds/cli.mjs' could not be read at"
 
 if grep -q 'stub-token' "$BASE/.git/config"; then
   fail "GH_TOKEN leaked into .base/.git/config"

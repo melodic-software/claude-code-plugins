@@ -1,9 +1,19 @@
-// test-scope: .github/scripts/pr-merge/rule-bundle.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles.d/*.txt plugins/source-control/lib/hold-path-classes.json scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/package.json
+// test-scope: .github/scripts/pr-merge/rule-bundle.json .github/scripts/pr-merge/merge-holds.mjs .github/scripts/pr-merge/merge-holds/*.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles.d/*.txt plugins/source-control/lib/hold-path-classes.json scripts/plugin-bundles/bundle-manifest.ts scripts/plugin-bundles/manifest-files.ts scripts/plugin-bundles/package.json package.json
 import assert from "node:assert/strict";
 import { existsSync, readFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { join, posix } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
+
+import {
+  isCallExpression,
+  isExportDeclaration,
+  isImportDeclaration,
+  isNewExpression,
+  isStringLiteralLikeNode,
+} from "typescript/ast/is";
+import { API } from "typescript/sync";
 
 import { REPO_ROOT, repoPath } from "../lib/github-repo-root.mjs";
 import { tempDir } from "../lib/github-test-helpers.mjs";
@@ -21,36 +31,89 @@ const { listAllBundleManifestFiles } = await importScript("manifest-files.ts");
 
 const ENTRYPOINT = "merge-holds.mjs";
 const PLUGIN_LIB = "plugins/source-control/lib";
-const RELATIVE_LOAD = /(?:\bfrom\s*|\bimport\s*\(?\s*|\bnew\s+URL\(\s*)["'](\.{1,2}\/[^"']+)["']/g;
+const CROSS_PLUGIN_MANIFEST = "scripts/plugin-bundles.d/cross-plugin.txt";
+const SCRIPT_FILE = /\.[cm]?js$/;
+const RELATIVE_SPECIFIER = /^\.{1,2}\//;
+const MODULE_URL = "import.meta.url";
+const LOAD_CALLS = new Set([
+  "import",
+  "import.defer",
+  "import.source",
+  "import.meta.resolve",
+  "require",
+  "require.resolve",
+]);
 
 const readRule = (file) => readFileSync(repoPath(`${RULE_BUNDLE_DIR}/${file}`), "utf8");
 
-function loadedBy(entrypoint, read) {
-  const loaded = new Set([entrypoint]);
-  for (const file of loaded) {
-    if (!file.endsWith(".mjs")) continue;
-    for (const [, specifier] of read(file).matchAll(RELATIVE_LOAD)) {
-      loaded.add(posix.join(posix.dirname(file), specifier));
-    }
+function loadArgument(node, source) {
+  if (isImportDeclaration(node) || isExportDeclaration(node)) return node.moduleSpecifier;
+  if (isCallExpression(node)) {
+    return LOAD_CALLS.has(node.expression.getText(source)) ? node.arguments[0] : undefined;
   }
-  return [...loaded];
+  const readsModuleUrl =
+    isNewExpression(node) &&
+    node.expression.getText(source) === "URL" &&
+    node.arguments?.[1]?.getText(source) === MODULE_URL;
+  return readsModuleUrl ? node.arguments[0] : undefined;
+}
+
+function specifiersIn(source, declared) {
+  const specifiers = [];
+  const visit = (node) => {
+    const argument = loadArgument(node, source);
+    if (argument !== undefined) {
+      const targets = isStringLiteralLikeNode(argument)
+        ? [argument.text]
+        : declared[argument.getText(source)];
+      assert.ok(
+        targets,
+        `${source.fileName} loads ${argument.getText(source)}, which only runs can resolve: load a literal path or declare its targets`,
+      );
+      specifiers.push(...targets);
+    }
+    node.forEachChild(visit);
+  };
+  visit(source);
+  return specifiers;
+}
+
+function loadedBy(entrypoint, read, declared = {}) {
+  const parser = new API();
+  try {
+    const loaded = new Set([entrypoint]);
+    for (const file of loaded) {
+      if (!SCRIPT_FILE.test(file)) continue;
+      const { sourceFile } = parser.createSourceFile(`/${file}`, read(file));
+      for (const specifier of specifiersIn(sourceFile, declared[file] ?? {})) {
+        if (isBuiltin(specifier)) continue;
+        assert.match(specifier, RELATIVE_SPECIFIER, `${file} loads a package a copy cannot reach`);
+        loaded.add(posix.join(posix.dirname(file), specifier));
+      }
+    }
+    return [...loaded];
+  } finally {
+    parser.close();
+  }
 }
 
 const omitted = (loaded, held) => loaded.filter((file) => !held(file));
 
+const pluginPair = (file) => `${RULE_BUNDLE_DIR}/${file} ${PLUGIN_LIB}/${file}`;
+
+function notMappedOnce(files, manifest) {
+  const pairs = manifest.split("\n").map((line) =>
+    line
+      .replace(/(?:^|\s)#.*$/, "")
+      .trim()
+      .split(/\s+/)
+      .join(" "),
+  );
+  return files.filter((file) => pairs.filter((pair) => pair === pluginPair(file)).length !== 1);
+}
+
 const LOADED = loadedBy(ENTRYPOINT, readRule);
-const BUNDLED = new Map(
-  listAllBundleManifestFiles(REPO_ROOT).flatMap((path) =>
-    parseBundleManifest(readFileSync(repoPath(path), "utf8"), path).entries.map((entry) => [
-      entry.destination,
-      entry.canonical,
-    ]),
-  ),
-);
-const inPlugin = (file) =>
-  file.endsWith(".mjs")
-    ? BUNDLED.get(`${PLUGIN_LIB}/${file}`) === `${RULE_BUNDLE_DIR}/${file}`
-    : existsSync(repoPath(`${PLUGIN_LIB}/${file}`));
+const LOADED_SCRIPTS = LOADED.filter((file) => SCRIPT_FILE.test(file));
 
 test("the load scan follows every relative module, however deep and however it is loaded", () => {
   const files = {
@@ -75,6 +138,74 @@ test("the load scan follows every relative module, however deep and however it i
   );
 });
 
+for (const [name, source, target] of [
+  ["a template-literal import", "await import(`./b.mjs`);", "b.mjs"],
+  ["an import behind a comment", 'await import(/* lazy */ "./b.mjs");', "b.mjs"],
+  ["a deferred import", "const later = () => import('./b.mjs');", "b.mjs"],
+  ["a namespace re-export", 'export * as b from/* all */"./b.mjs";', "b.mjs"],
+  ["a string-named re-export", 'export { "b c" as d } from\n// next\n"./b.mjs";', "b.mjs"],
+  ["an escaped specifier", 'import "./\\u0062.mjs";', "b.mjs"],
+  ["an attributed import", 'import b from "./b.json" with { type: "json" };', "b.json"],
+  ["a template-literal file URL", "new URL(`./b.json`, import.meta.url);", "b.json"],
+  ["a phased import", 'import.defer("./b.mjs");', "b.mjs"],
+  ["a resolved path", 'import.meta.resolve("./b.mjs");', "b.mjs"],
+]) {
+  test(`the load scan finds ${name}`, () => {
+    const files = { "a.mjs": source, "b.mjs": "" };
+    assert.deepEqual(
+      loadedBy("a.mjs", (file) => files[file]),
+      ["a.mjs", target],
+    );
+  });
+}
+
+test("the load scan follows .js and .cjs files", () => {
+  const files = {
+    "a.mjs": 'import "./b.js";',
+    "b.js": 'import "./c.cjs";',
+    "c.cjs": 'require("./d.cjs");\nrequire("node:fs");\n',
+    "d.cjs": "",
+  };
+  assert.deepEqual(
+    loadedBy("a.mjs", (file) => files[file]),
+    ["a.mjs", "b.js", "c.cjs", "d.cjs"],
+  );
+});
+
+test("the load scan ignores imports inside comments and strings", () => {
+  const source = `// import "./b.mjs";
+/** @type {import("./c.mjs").C} */
+const text = 'import "./d.mjs"';
+`;
+  assert.deepEqual(
+    loadedBy("a.mjs", () => source),
+    ["a.mjs"],
+  );
+});
+
+for (const [name, expression] of [
+  ["a variable", "name"],
+  ["a template with a substitution", `\`./\${name}.mjs\``],
+  ["a concatenation", '"./" + name'],
+]) {
+  test(`the load scan rejects an import of ${name} unless its targets are declared`, () => {
+    const files = { "a.mjs": `await import(${expression});`, "b.mjs": "" };
+    const read = (file) => files[file];
+    assert.throws(() => loadedBy("a.mjs", read), /declare its targets/);
+    assert.deepEqual(loadedBy("a.mjs", read, { "a.mjs": { [expression]: ["./b.mjs"] } }), [
+      "a.mjs",
+      "b.mjs",
+    ]);
+  });
+}
+
+test("the load scan rejects a package import", () => {
+  assert.throws(
+    () => loadedBy("a.mjs", () => 'const yaml = () => import("yaml");'),
+    /a copy cannot reach/,
+  );
+});
+
 test("the rule-bundle manifest lists exactly what merge-holds.mjs loads", () => {
   assert.deepEqual(
     omitted(LOADED, (file) => RULE_BUNDLE_FILES.includes(file)),
@@ -88,11 +219,37 @@ test("the rule-bundle manifest lists exactly what merge-holds.mjs loads", () => 
   );
 });
 
-test("the source-control plugin carries every file merge-holds.mjs loads", () => {
+test("the plugin map check wants each source and destination pair exactly once", () => {
+  const pair = pluginPair(ENTRYPOINT);
+  const elsewhere = `${RULE_BUNDLE_DIR}/${ENTRYPOINT} plugins/review/lib/${ENTRYPOINT}`;
+  assert.deepEqual(notMappedOnce([ENTRYPOINT], `# rules\n${pair} # entrypoint\n`), []);
+  for (const manifest of ["", `# ${pair}\n`, `${elsewhere}\n`, `${pair}\n${pair}\n`]) {
+    assert.deepEqual(notMappedOnce([ENTRYPOINT], manifest), [ENTRYPOINT], manifest);
+  }
+});
+
+test("cross-plugin.txt maps every script merge-holds.mjs loads into source-control once", () => {
   assert.deepEqual(
-    omitted(LOADED, inPlugin),
+    notMappedOnce(LOADED_SCRIPTS, readFileSync(repoPath(CROSS_PLUGIN_MANIFEST), "utf8")),
     [],
-    `map each file into ${PLUGIN_LIB} in scripts/plugin-bundles.d/cross-plugin.txt`,
+    `map each file into ${PLUGIN_LIB} exactly once in ${CROSS_PLUGIN_MANIFEST}`,
+  );
+});
+
+test("no other bundle manifest maps a file onto a source-control rule script", () => {
+  const destinations = new Set(LOADED_SCRIPTS.map((file) => `${PLUGIN_LIB}/${file}`));
+  const mappedElsewhere = listAllBundleManifestFiles(REPO_ROOT)
+    .filter((path) => path !== CROSS_PLUGIN_MANIFEST)
+    .flatMap((path) => parseBundleManifest(readFileSync(repoPath(path), "utf8"), path).entries)
+    .filter((entry) => destinations.has(entry.destination));
+  assert.deepEqual(mappedElsewhere, []);
+});
+
+test("source-control ships the data files merge-holds.mjs loads", () => {
+  const data = LOADED.filter((file) => !SCRIPT_FILE.test(file));
+  assert.deepEqual(
+    omitted(data, (file) => existsSync(repoPath(`${PLUGIN_LIB}/${file}`))),
+    [],
   );
 });
 
