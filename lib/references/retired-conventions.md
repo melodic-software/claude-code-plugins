@@ -9,8 +9,7 @@ deterministic helper, so every setup skill detects and cleans the same way inste
 detecting its own leftovers in setup prose that drifts.
 
 This directory is the source of truth: `README.md` (the contract), `CHANGELOG.md` (version history).
-The migration playbook has a section for it (`docs/migration-playbook.md` § Retired conventions) and the
-plugin philosophy makes the declaration mandatory (`docs/plugin-philosophy.md`, "Retirement
+The plugin philosophy makes the declaration mandatory (`docs/plugin-philosophy.md`, "Retirement
 declaration is mandatory").
 
 ## Boundary: this contract owns the mechanism, never the decision to retire
@@ -350,4 +349,4 @@ a consumer reports an artifact no installed plugin's manifest explains.
 
 - `lib/check-retirements.sh`, `scripts/plugin-contracts/retirements*.mjs`
 - `lib/references/plugin-reconfiguration.md` (shared-copied to 31 plugins' `reference/plugin-reconfiguration.md`)
-- `plugins/improvement/skills/setup/SKILL.md`, `lib/references/config-cascade.md`, `docs/migration-playbook.md`, `docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`
+- `plugins/improvement/skills/setup/SKILL.md`, `lib/references/config-cascade.md`, `docs/adr/0075-resolve-plugin-settings-through-one-four-layer-cascade-and-a-bound-convention-home.md`

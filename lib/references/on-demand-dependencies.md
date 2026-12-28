@@ -230,5 +230,5 @@ Each row is a verification record: re-read its basis before acting on it.
 ## Named readers
 
 - `lib/pydeps.py` (shared-copied to `animation`, `explainer-video`, `speech`)
-- `docs/contracts/prerequisites/README.md`, `docs/migration-playbook.md`
+- `docs/contracts/prerequisites/README.md`
 - `plugins/app-control/reference/control-skill-driver.md`, `plugins/speech/README.md`, `plugins/testing/skills/check-visual-parity/SKILL.md`

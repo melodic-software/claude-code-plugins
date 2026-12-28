@@ -21,7 +21,6 @@
 - [Authoritative references](#authoritative-references)
 
 This is the durable design policy for plugins in this marketplace. The
-[migration playbook](migration-playbook.md) applies it to migration and release work; the
 [plugin artifact protocol](plugin-artifact-protocol.md) defines the shared artifact contract used by
 lifecycle plugins.
 
@@ -130,6 +129,11 @@ Pointer: for when to use a plugin rather than standalone configuration, see
 <https://code.claude.com/docs/en/plugins/overview#decide-whether-you-need-a-plugin>. Namespaced
 skill invocations are part of that isolation, not an implementation detail.
 
+Package one plugin per cohesive concern: `plugins/<name>` stays flat, and categories live only in
+`marketplace.json`. Split a skill only on distinct discovery intent, never per subcommand (each skill
+adds an always-loaded listing line), and prove trigger continuity with routing evals. A plugin
+sourced upstream ships an update or drift check.
+
 ### Hardcoded consumer specifics
 
 The rule is the first paragraph of [Design boundary](#design-boundary): no runtime dependence on one
@@ -231,8 +235,8 @@ between alternatives the skill itself weighs (`reuse-or-replace`).
 `/name:name` doubling is a naming defect, not an idiom: one of the two names is failing at its job,
 the namespace not naming the domain or the skill not naming its action. Fix it by, in preference
 order: rename the skill to its real action verb; rename the plugin to its domain noun; decompose,
-when the single skill hides distinct discovery intents (the split rule in the migration playbook's
-[Organization](migration-playbook.md#organization-one-plugin-per-cohesive-concern) section). Two
+when the single skill hides distinct discovery intents (the split rule in
+[Design boundary](#design-boundary)). Two
 echoes are honest naming, not doubling, and are accepted: **root-echo**, where the domain's core
 action shares the domain's root word (`implementation:implement`, `code-tidying:tidy`,
 `work-items:work`), and **wrapper-echo**, the single-skill vendor-CLI wrapper exception below
@@ -386,7 +390,7 @@ obliges re-deriving a row.
 | [GitHub Enterprise Server](https://code.claude.com/docs/en/github-enterprise-server#plugin-marketplaces-on-ghes) | Decline | Does not fail gate 1 by subject: it is a real plugin-distribution surface, and the only page in this run that names one. It fails on need. Nothing in this repo documents a GHES-hosted mirror or fork of this marketplace, and no README anywhere ships a full-git-URL install path, the form GHES requires. Every install path a plugin README gives is `owner/repo` shorthand (`github`, being marketplace-agnostic, uses the placeholder `<marketplace-owner>/<marketplace-repo>`), which we treat as resolving to github.com, correct for this marketplace, and the one place the finding could bite: a consumer redistributing the `github` plugin from a GHES-hosted marketplace would follow that README and silently resolve to github.com instead of their own host. Otherwise the GHES-specific obligations land on a consumer running their own instance, not on this marketplace: full git URL, `extraKnownMarketplaces` pre-registration, `hostPattern` allowlisting. | This repo documents a GHES-hosted mirror or fork, or any README gains an install path that is not `owner/repo` shorthand, a full git URL being the form that means a non-github.com host is in play. Also fires if `plugins/github/README.md` starts naming a concrete GHES-hosted marketplace. | 2026-08-10 |
 | [Ultrareview](https://code.claude.com/docs/en/ultrareview#run-ultrareview-non-interactively), [pricing](https://code.claude.com/docs/en/ultrareview#pricing-and-free-runs) | Decline | Fails gate 1 for automated dispatch. Re-derived 2026-10-01 after the prior trigger fired (a non-interactive entry point now exists): each run is metered, and we read the page as treating the person who starts a run as the one consenting to its billing, so no skill may launch one on its own, and a person stays free to run it. Owner rule, 2026-12-02: run it by hand only, within the free runs, never as a routine step. Nor is `review:fanout` a custom rebuild of it that Native-first would retire: fanout normalizes many in-session finding producers into one ranked report, where this is one consented cloud run. | The page lets a run that Claude starts count as consent to its billing, or runs stop being metered. | 2026-10-01 |
 | [Chrome](https://code.claude.com/docs/en/chrome) | Decline | Fails gate 1: a consumer-installed browser integration the platform ships itself, so a plugin has nothing to declare here and must not rebuild automation the platform already ships. Recorded rather than dismissed because the page only *looked* cited: the repo's sole reference is a `docs/en/browser` URL that now returns 404, inside `plugins/playbooks/skills/boris/vendor/upstream-skill.md`, a verbatim upstream baseline kept for drift detection, which is why it is deliberately not hand-edited here. | A plugin proposes shipping browser automation, or `/playbooks:update` refreshes the boris baseline and the stale slug persists. | 2026-08-10 |
-| [Mods](https://code.claude.com/docs/en/plugins/mods/overview) | Adopt | A mod is a plugin whose hooks run as functions inside Claude Code. Adopted for Claude-Code-native UI and telemetry surfaces under capability governance in [ADR 0052](adr/0052-adopt-claude-code-mods.md), enforced in CI by the [mod gate](../lib/references/mod-authoring.md#the-mod-gate), replacing a 2026-09-19 Defer. Re-derived 2026-10-02 at Claude Code 2.1.288: the official docs now cover mods, with no early-access warning on any of the ten pages, and mods are on by default, so two of the three gate-2 reasons are gone. One of the original five go criteria still fails as written and no longer gates: the instability line remains in `mods/README.md` and the 2.1.288 types header, rechecked on every pin bump. [#92533](https://github.com/anthropics/claude-code/issues/92533) was closed as completed on 2026-11-15 ("Fixed in Claude Code 2.1.288"), and the Windows reproduction (E2) no longer reproduces at 2.1.334, so criterion 3 holds ([go-no-go.md](upstream/claude-code-mods/go-no-go.md#criterion-3-run-2026-12-01-holds)). | Any pull request bumping the `@anthropic-ai/claude-code` pin, which runs the quick check in [go-no-go.md](upstream/claude-code-mods/go-no-go.md); a docs page under `plugins/mods/` adds an early-access or "without notice" warning; #92533 is reopened. | 2026-12-01 |
+| [Mods](https://code.claude.com/docs/en/plugins/mods/overview) | Adopt | A mod is a plugin whose hooks run as functions inside Claude Code. Adopted for Claude-Code-native UI and telemetry surfaces under capability governance in [ADR 0052](adr/0052-adopt-claude-code-mods.md), enforced in CI by the [mod gate](../lib/references/mod-authoring.md#the-mod-gate), replacing a 2026-09-19 Defer. Re-derived 2026-10-02 at Claude Code 2.1.288: the official docs now cover mods, with no early-access warning on any of the ten pages, and mods are on by default, so two of the three gate-2 reasons are gone. One of the original five go criteria still fails as written and no longer gates: the instability line remains in `mods/README.md` and the 2.1.288 types header, rechecked on every pin bump. [#92533](https://github.com/anthropics/claude-code/issues/92533) was closed as completed on 2026-11-15 ("Fixed in Claude Code 2.1.288"), and the Windows reproduction (E2) no longer reproduces at 2.1.334, so criterion 3 holds ([experiments.md](upstream/claude-code-mods/experiments.md#e2-does-a-passthrough-bash-toolcall-hook-break-worktree-isolation), 2026-12-01). | Any pull request bumping the `@anthropic-ai/claude-code` pin (verify a test mod loads with `CLAUDE_CODE_ENABLE_FUNCTION_HOOKS` unset, `plugins/mods/` docs add no early-access or "without notice" warning, and #92533 stays closed); a docs page under `plugins/mods/` adds an early-access or "without notice" warning; #92533 is reopened. | 2026-12-01 |
 | [Checkpointing: bash changes](https://code.claude.com/docs/en/checkpointing#bash-command-changes-not-tracked), [subagent edits](https://code.claude.com/docs/en/checkpointing#subagent-edits-not-restored) | Decline | Nothing to adopt, and the reason is the outcome: `/rewind` cannot be a mutating skill's undo story, because checkpoints do not cover bash-command changes or the edits of most subagents. The restored carve-out is narrow, covering only a `context: fork` skill running in the foreground, so a skill that mutates through a shell script or a background worker states a git-based rollback and never leans on `/rewind`. | The limitations section drops either the bash-command or the subagent exclusion. | 2026-08-10 |
 
 ## Component stances
@@ -404,7 +408,7 @@ obliges re-deriving a row.
 | [Agents](https://code.claude.com/docs/en/plugins/components#frontmatter-fields-in-plugin-agents) | Adopt on need | Plugin agents do not support `hooks`, `mcpServers`, or `permissionMode` (security restriction). Design within that limit rather than working around it. | 2026-07-17 |
 | [Workflows](https://code.claude.com/docs/en/workflows#distribute-a-workflow-in-a-plugin) | Adopt on need | Native and not experimental: a script in `workflows/`, or wherever the `workflows` manifest field points (that field replaces the default scan), runs as a plugin-namespaced `/plugin:name` command. Availability, not maturity, is the constraint: plan gating and the user and organization off switches are upstream's, listed at [Turn workflows off](https://code.claude.com/docs/en/workflows#turn-workflows-off); so, as with `bin/`, never make a workflow the only path to a capability. Not "Wait": several plugins ship one (`plugins/*/workflows/`). For example, `/review:fanout run-everything` launches review's `fanout-sweep`, which keeps a main-thread fallback. Scripts follow the [workflow authoring convention](#workflow-authoring-convention). | 2026-10-02 |
 | [Hooks](https://code.claude.com/docs/en/hooks) | Adopt on need | A plugin hook config carries no `${user_config.*}` token: an unset defaulted token drops the whole hook entry, so `scripts/check-hook-userconfig-argv.sh` rejects it. Read the `CLAUDE_PLUGIN_OPTION_<KEY>` mirror instead ([hook-config-delivery](../lib/references/hook-config-delivery.md)). On Windows, exec form launches an executable file (a `.exe`, for example) directly with the `args` array and no shell, so a shebang script or a `.cmd`/`.bat` shim is not a `command`, and neither is a bare `bash`, `sh`, `python`, or `python3` (a failed launch is non-blocking, so a guard then enforces nothing, unless its row sets `"onFailure": "block"`; see [hook budget](../lib/references/hook-budget.md#which-rows-set-onfailure-block)). Shell form with `"shell": "bash"` stays legal; every plugin hook row uses exec form, `"command": "node"` with the script path in `args`, except harness-ops' node-notice SessionStart row (shell form with no `shell` field, so it runs under bash, or under PowerShell on Windows without Git Bash; [prerequisites convention](../lib/references/prerequisites.md#hook-notices)) and the harness-ops hook-failure-audit Stop row (shell form with `"shell": "bash"`), because they must work when `node` is missing, and each `SessionStart` row that needs `node`, which runs `lib/node-or-skip.sh` in the node-notice row's shape so it exits 0 when `node` is missing ([prerequisites convention](../lib/references/prerequisites.md#hook-notices)), and the discovery and multi-agent docs-fetcher `Bash` gate rows (shell form with `"shell": "bash"`), whose front check starts `node` only for a payload that names a fetcher agent ([hook budget](../lib/references/hook-budget.md#which-rows-set-onfailure-block)). `node` must be on `PATH`, and we do not assume a Claude Code install brings it (pointers: [Exec form and shell form](https://code.claude.com/docs/en/hooks#exec-form-and-shell-form), [Install with npm](https://code.claude.com/docs/en/setup#install-with-npm)). We treat a hook that cannot start as a guard that enforced nothing, with the transcript notice as the only signal (pointer: [Other exit codes](https://code.claude.com/docs/en/hooks#other-exit-codes)). `scripts/check-hook-exec-form.sh` rejects a bare name other than `node`. `scripts/check-exec-form-windows-probe.sh` rejects a script path used as `command`; its non-Windows skip does not authorize converting `.sh` rows. The record is [Windows exec-form probe](#windows-exec-form-probe). Mods, the in-process hook form, are adopted in [ADR 0052](adr/0052-adopt-claude-code-mods.md) for Claude-Code-native UI and telemetry surfaces under capability governance, while guardrails stay out of mods and settings hooks stay where behavior must run with mods off. See the mods row under [Recorded gate runs](#recorded-gate-runs). Text a hook or mod sends Claude or the user follows [hook-observability](../lib/references/hook-observability.md#text-a-hook-adds-for-the-model-frequency-and-phrasing). | 2026-10-03 |
-| [MCP servers](https://code.claude.com/docs/en/mcp) | Adopt on need | Clears the plugin-acceptance security review for egress and trust delegation. Also the only component type that can cost a consumer their prompt cache: every other kind only appends to the request, while enabling or disabling a plugin that provides an MCP server forces a full re-read whenever the server's tools load into the prefix instead of being deferred by tool search (pointer: [actions that invalidate the cache](https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache)). | 2026-08-10 |
+| [MCP servers](https://code.claude.com/docs/en/mcp) | Adopt on need | Clears the [plugin-acceptance security review](../lib/references/plugin-security-review.md) for egress and trust delegation. Also the only component type that can cost a consumer their prompt cache: every other kind only appends to the request, while enabling or disabling a plugin that provides an MCP server forces a full re-read whenever the server's tools load into the prefix instead of being deferred by tool search (pointer: [actions that invalidate the cache](https://code.claude.com/docs/en/prompt-caching#actions-that-invalidate-the-cache)). Because plugin MCP servers auto-connect (and stdio servers spawn) on every session where the plugin is enabled, no plugin ships an MCP server when it can degrade without one or use a CLI; any plugin that does ship a credentialed external MCP server sets `defaultEnabled: false` in its `marketplace.json` entry (the contract check refuses the key in `plugin.json`), passes `sensitive: true` secrets via `env` (stdio) or `headers` (HTTP/SSE/WS), wraps `npx` in `cmd /c` on Windows, and addresses sibling plugin MCP tools as `mcp__plugin_<plugin>_<server>__<tool>`. | 2026-08-10 |
 | [LSP servers](https://code.claude.com/docs/en/plugins/components#lsp-servers) | Adopt on need | Consumer must have the language-server binary; declare the prerequisite per the failure-behavior rules. Set [`diagnostics: false`](https://code.claude.com/docs/en/plugins/manifest-reference) on each server: the default pushes errors to the agent after every edit, and checks here report in a git hook or CI. | 2026-12-24 |
 | [Output styles](https://code.claude.com/docs/en/plugins/components#themes-and-output-styles) | Adopt on need | No additional constraints. | 2026-07-17 |
 | [`bin/`](https://code.claude.com/docs/en/plugins/components#executables) | Decline | claude.ai organization plugin sync rejects a plugin with a top-level `bin/` (#5850), and `scripts/check-plugin-manifest-presence.sh` fails any plugin that adds one. Put executables under `scripts/` and invoke them via `${CLAUDE_PLUGIN_ROOT}/scripts/`. Bare-name invocation was never dependable either: `PATH` delivery is per-session and can silently fail ([anthropics/claude-code#68066](https://github.com/anthropics/claude-code/issues/68066)), and a `bash "…/x"` invocation does not match a `Bash(x:*)` allow rule. One exception: `external-agents` ships its public command in `bin/`, the gate exempts it by name, and organization sync skips that plugin ([ADR 0117](adr/0117-replace-the-official-codex-plugin-with-one-external-agents-plugin-and-a-skill-per-cli.md)). Another plugin that wants `bin/` needs its own record. | 2026-11-21 |
@@ -532,10 +536,9 @@ documented hand-edit, migrates to `userConfig` with the schema used honestly:
   [plugin-reconfiguration convention](../lib/references/plugin-reconfiguration.md), which owns
   the rerun behavior, its caveats, and the verified-version record; and
 - for any `sensitive: true` option, the plugin's README documents `/plugin configure
-  <plugin>@<marketplace>` as the rotation/clear path (see
-  [`docs/extensibility-contract-smoke-tests.md`](extensibility-contract-smoke-tests.md) Test E:
-  plugin identity is always marketplace-qualified; the bare name alone is not a documented command
-  under a same-name, two-marketplace install). This is the only way to change or blank a sensitive
+  <plugin>@<marketplace>` as the rotation/clear path (plugin identity is always
+  marketplace-qualified; the bare name alone is not a documented command under a same-name,
+  two-marketplace install). This is the only way to change or blank a sensitive
   value after initial enable. The `/mcp` server menu's "Clear authentication" is OAuth-only and
   silently no-ops for a plugin using static `userConfig`-substituted headers, and `/plugin`'s own
   detail view carries no reconfigure entry once a required value is already set. Targetless prose
@@ -711,13 +714,8 @@ the write. The stored value read in-session is current; it is the behavior that 
 
 Two mechanisms are offered across the fleet as the reason the two diverge: that a `${user_config.*}`
 value is substituted into skill content at load, and that a hook's `CLAUDE_PLUGIN_OPTION_*` mirror
-comes from an environment fixed at session start. Both timings are **untested here**.
-[Smoke-test D](extensibility-contract-smoke-tests.md) records the rendered *result* in skill content
-on Claude Code 2.1.212, not when substitution happens; smoke-test B records only a negative on
-2.1.207, that a skill-spawned Bash subprocess receives no mirror at all, and sources the
-agent-content half of that substitution to upstream spec rather than to an observation. The rule does not
-rest on either: a fresh-session re-check is correct whichever way they resolve, which is why it is
-the prescription and they are only the explanation.
+comes from an environment fixed at session start. Neither is verified here, and a fresh-session
+re-check is right either way. Never store setup state in `${CLAUDE_PLUGIN_ROOT}`: updates replace it.
 
 Setup is one **plugin-level** `setup` skill, never a per-skill setup action. Setup granularity
 follows install granularity: a plugin installs and is configured as a unit, and its configuration
@@ -762,7 +760,7 @@ window is bounded by that surface's retirement record. `reset` decomposes to tea
 a file it no longer reads, a gitignore line it no longer recommends, or a directory it renamed, appends
 a record to its `retirements.yaml` in the same PR, so setup `check` detects the leftover in every
 consumer repo and `apply` offers the gated cleanup (owner:
-`lib/references/retired-conventions.md`; the migration playbook names the contract).
+`lib/references/retired-conventions.md`).
 Bespoke detection prose in a setup skill is the drift this replaces; a retirement without a record
 is a defect.
 
@@ -1018,7 +1016,9 @@ It is a distinct axis because a host can withhold the plugin system itself rathe
 capability, and where no plugin loads there is no portable path for one to owe. Host-surface absence
 is therefore neither a plugin defect nor a boundary a plugin may declare: the OS rule above governs
 the three operating systems, and a plugin answers for its behavior on every host that loads it,
-never for the hosts that do not.
+never for the hosts that do not. No Cursor-specific files ship. Cursor ignores hook events, tool
+matchers and frontmatter tool restrictions that it does not map, so these never guard secrets,
+tokens, accounts, or billing.
 
 ## Evidence and validation
 
@@ -1122,7 +1122,7 @@ security carve-out below overrides every row of the rubric.
 
 Model-capability claims never relax the security posture. Current models resist prompt injection
 better than earlier ones, but not completely;
-the plugin-acceptance security review's deny-by-default stance on egress and trust delegation is policy, not a model-era
+the [plugin-acceptance security review](../lib/references/plugin-security-review.md)'s deny-by-default stance on egress and trust delegation is policy, not a model-era
 workaround, and stays regardless of model generation.
 
 The complementary task-design doctrine says to describe the task, guardrails, and exit criteria,

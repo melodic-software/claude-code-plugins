@@ -27,7 +27,7 @@ mk_repo() {
   printf 'seed\n' >"$dir/README.md"
   printf 'seed\n' >"$dir/docs/plugin-artifact-protocol.md"
   printf 'seed\n' >"$dir/docs/catalog-taxonomy.md"
-  printf 'seed\n' >"$dir/docs/migration-playbook.md"
+  printf 'seed\n' >"$dir/docs/plugin-philosophy.md"
   printf 'seed\n' >"$dir/plugins/p1/skills/alpha/SKILL.md"
   printf 'seed\n' >"$dir/plugins/miro/index.ts"
   printf 'seed\n' >"$dir/.github/workflows/pr-require-checks.yml"
@@ -73,7 +73,7 @@ assert_flag "docs/catalog-taxonomy.md (catalog reads it)" false "docs/catalog-ta
 assert_flag "docs/skill-cheat-sheet.md (cheat-sheet --check reads it)" false "docs/skill-cheat-sheet.md"
 assert_flag "docs/catalog.md (catalog --check reads it)" false "docs/catalog.md"
 
-assert_flag "non-allowlisted docs/ file" false "docs/migration-playbook.md"
+assert_flag "non-allowlisted docs/ file" false "docs/plugin-philosophy.md"
 assert_flag "plugin SKILL.md is code" false "plugins/p1/skills/alpha/SKILL.md"
 assert_flag "plugin source" false "plugins/miro/index.ts"
 assert_flag "scripts/ change" false "scripts/run-plugin-tests.sh"

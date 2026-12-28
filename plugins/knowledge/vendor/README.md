@@ -21,5 +21,4 @@ Only runtime source is vendored, each with the `node:test` suite that covers it;
 This is the single authoring source. There is only one committed copy, so there is
 nothing to byte-drift. Editing the shared source obligates a plugin `version` bump
 (the update cache key), the discipline that replaces the byte-drift gate used for
-the multi-copy shared shell lib. See the migration playbook's "Shared code across
-plugins" decision record.
+the multi-copy shared shell lib.

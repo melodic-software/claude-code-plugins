@@ -28,7 +28,7 @@ case "$rc" in
       END {
         for (i = 1; i <= n; i++) {
           s = order[i]
-          printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line of the suite (rule R8, docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
+          printf "::error file=%s,title=Undeclared suite reads::%s reads %d file(s) whose change does not select it: %s. Declare each in a leading # test-scope: <glob>... (or // test-scope:) header comment on the suite (rule R8; see scripts/affected-tests.sh --help).\n", s, s, count[s], reads[s]
         }
       }' "$RUNNER_TEMP/selection-audit/gaps.tsv"
     awk -F'\t' '$2 == "not-traced" { printf "::error file=%s,title=Suite not traced::%s was not traced inside the budget, so it is not checked.\n", $1, $1 }' \

@@ -2,14 +2,11 @@
 
 Each claude.ai account gets one pasted stub that fetches the shared setup script in `melodic-software/standards`
 ([`cloud-environment`](https://github.com/melodic-software/standards/blob/main/components/cloud-environment/setup.sh));
-the [per-account steps](cloud-bootstrap-part2-accounts.md) link the stub. Mechanics live in
-[docs/cloud-sessions.md](../docs/cloud-sessions.md); fleet inventory lives in
-[docs/cloud-fleet-setup.md](../docs/cloud-fleet-setup.md).
+the [per-account steps](cloud-bootstrap-part2-accounts.md) link the stub.
 
 ## Why this layout
 
-The setup script installs toolchains only, no plugins and no repository bootstrap script
-([docs/cloud-sessions.md](../docs/cloud-sessions.md)).
+The setup script installs toolchains only, no plugins and no repository bootstrap script.
 
 Publishing a component change does not invalidate built account caches; trigger a rebuild per
 [Environment caching](https://code.claude.com/docs/en/cloud-environments#environment-caching).

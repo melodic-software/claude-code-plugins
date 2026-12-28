@@ -111,7 +111,7 @@ case "$rc" in
         END {
           for (i = 1; i <= n; i++) {
             s = order[i]
-            printf "::warning file=%s,title=Test-selection gap::%s reads %d file(s) whose change does not select it: %s. Declare each in a test-scope line (docs/ci-runner-routing.md#selection-rules).\n", s, s, count[s], reads[s]
+            printf "::warning file=%s,title=Test-selection gap::%s reads %d file(s) whose change does not select it: %s. Declare each in a leading # test-scope: <glob>... (or // test-scope:) header comment on the suite (see scripts/affected-tests.sh --help).\n", s, s, count[s], reads[s]
           }
         }' "$out_dir/gaps.tsv"
     else

@@ -22,8 +22,7 @@ goes: the run settles the problem and the user's intent, and hands both forward.
 
 Opening a fresh session on a rough problem with a brainstorm is a citable practice, not a detour:
 the cheapest→ambitious spread is the cheapest artifact that surfaces criteria the user only
-recognizes when seen (rationale and sources: `docs/finding-your-unknowns.md` in the marketplace
-repository).
+recognizes when seen.
 
 Distinct neighbors: `/planning:design` Phase 1 decomposes the problem space within a design task
 already chosen; a proactive architecture-friction scan (e.g. `/architecture:improve` (if enabled))
