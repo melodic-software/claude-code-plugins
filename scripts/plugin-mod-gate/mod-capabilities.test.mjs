@@ -25,6 +25,9 @@ function policyApproving(approval) {
   );
 }
 
+const recapture = (plugin, failures) =>
+  `${failures.join("\n")}\nThis test reads a capture, not the plugin. If the uses of ${plugin} changed, first recapture reports.${plugin} in scripts/fixtures/plugin-mod-gate/shipped-mods.json with the "command" recorded in that file, keeping its /checkout paths.`;
+
 describe("shipped mods", () => {
   it("covers the seven shipped mods", () => {
     assert.equal(Object.keys(shipped).length, 7);
@@ -43,7 +46,7 @@ describe("shipped mods", () => {
         report,
         policy: livePolicy,
       });
-      assert.deepEqual(result.failures, []);
+      assert.deepEqual(result.failures, [], recapture(plugin, result.failures));
       assert.equal(result.isMod, true);
     });
   }
@@ -67,6 +70,10 @@ describe("unapproved capabilities", () => {
     ["session.compact", "model turn"],
     ["tool.call", "tool-call or policy decision override"],
     ["agent.call", "tool-call or policy decision override"],
+    ["fs.write", "file mutation"],
+    ["fs.rename", "file mutation"],
+    ["fs.remove", "file mutation"],
+    ["fs.copy", "file mutation"],
   ];
   for (const [name, capability] of rejectedCalls) {
     it(`rejects a $.${name} call and names the fix`, () => {
@@ -98,6 +105,11 @@ describe("unapproved capabilities", () => {
     "model.complete",
     "http.fetch",
     "process.spawn",
+    "fs.write",
+    "fs.rename",
+    "fs.remove",
+    "fs.copy",
+    "fs.*",
   ];
   for (const name of rejectedHooks) {
     it(`rejects a hook on ${name}`, () => {
@@ -109,7 +121,7 @@ describe("unapproved capabilities", () => {
 
   it("passes calls and hooks that nothing restricts, with no policy entry", () => {
     const report = reportOf({
-      calls: ["ui.toast", "tool.register", "tool.list", "settings.read"],
+      calls: ["ui.toast", "tool.register", "tool.list", "settings.read", "fs.read", "fs.stat"],
       events: ["ui.render", "session.start", "tool.describe"],
     });
     assert.deepEqual(check(report).failures, []);

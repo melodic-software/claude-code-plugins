@@ -26,10 +26,10 @@ else
 fi
 
 printf '# comment only\n' >"$TMP_ROOT/scripts/shared-copies.txt"
-if ! plugin_bundle_manifests::has_entries "$TMP_ROOT"; then
-  ok "a comment-only legacy manifest is not active"
-else
+if plugin_bundle_manifests::has_entries "$TMP_ROOT"; then
   fail "a comment-only legacy manifest must not be active"
+else
+  ok "a comment-only legacy manifest is not active"
 fi
 printf 'lib/l.sh plugins/legacy/lib/l.sh\n' >"$TMP_ROOT/scripts/shared-copies.txt"
 if plugin_bundle_manifests::has_entries "$TMP_ROOT" && [[ "$(plugin_bundle_manifests::list "$TMP_ROOT")" != *shared-copies.txt* ]]; then

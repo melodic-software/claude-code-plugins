@@ -667,6 +667,23 @@ run_copy COPY_STUB_RC=0 -- --base base
 check "a copy run elsewhere skips the contract step when the branch changes the validator's suite" \
   '[[ $RC == 0 && $ERR == *"SKIP validate-plugins: contract-validator (the branch changes the validator"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_contracts"
+
+mkdir -p "$tools/scripts/plugin-mod-gate" "$repo/scripts/plugin-mod-gate" "$repo/plugins/demo/hooks"
+printf 'console.error("copy of the mod gate judged the branch");\nprocess.exit(1);\n' \
+  >"$tools/scripts/plugin-mod-gate/check-mod-declarations.mjs"
+printf '{"modules": ["./register.ts"]}\n' >"$repo/plugins/demo/hooks/hooks.json"
+printf '// suite\n' >"$repo/scripts/plugin-mod-gate/mod-policy.test.mjs"
+commit_all "$repo" mod
+run_copy COPY_STUB_RC=0 -- --base base
+check "a copy run elsewhere runs its own mod gate on a branch that changes only a mod and a gate test" \
+  '[[ $RC == 1 && $ERR == *"FAIL mod-declarations"* && $ERR == *"copy of the mod gate judged the branch"* ]]'
+printf '{"mods": {"demo": {}}}\n' >"$repo/scripts/plugin-mod-gate/mod-policy.json"
+commit_all "$repo" mod-policy
+run_copy COPY_STUB_RC=0 -- --base base
+check "a copy run elsewhere skips the mod gate and validate-plugins, naming why, when the branch changes the gate" \
+  '[[ $RC == 0 && $ERR == *"SKIP mod-declarations (the branch changes the mod gate; CI runs the branch'"'"'s copy)"* && $ERR == *"SKIP validate-plugins (the branch changes the mod gate; CI runs the branch'"'"'s copy)"* && $ERR != *"copy of the mod gate"* && $ERR != *"copy of validate-plugins"* ]]'
+git_test_config "$repo" reset -q --hard "$pre_contracts"
+rm -rf "$tools/scripts/plugin-mod-gate"
 rm -f "$tools/scripts/validate-plugins.sh"
 validator_files_regex="$(sed -nE "s/.*grep -qxE '(scripts[^']*validate-plugin-contracts[^']*)' <<<\"\\\$all_raw\".*/\1/p" "$SELF_DIR/check-affected.sh")"
 validator_files_unlisted=()

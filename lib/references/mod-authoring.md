@@ -174,10 +174,11 @@ messages before debugging the mod.
 This section is the one explanation of that policy; the file is its data.
 
 - **Restricted uses** (`restricted`): `$` calls, hooks and hosts that reach the network, start a
-  program, start a model turn, or override a tool call or policy decision. Model calls count as network
-  use, because they send the session's content on its credentials. The `$.prompt.submit`,
-  `$.command.run` and `$.session.compact` calls start a model turn or can; the `reason` of a mod that
-  makes one says what sets it off. A call and a hook of the same name are approved apart: a
+  program, change files, start a model turn, or override a tool call or policy decision. Model calls
+  count as network use, because they send the session's content on its credentials. Changing files is
+  `fs.write`, `fs.rename`, `fs.remove` and `fs.copy`; reading them is unrestricted. The
+  `$.prompt.submit`, `$.command.run` and `$.session.compact` calls start a model turn or can; the
+  `reason` of a mod that makes one says what sets it off. A call and a hook of the same name are approved apart: a
   `command.run` hook answers the mod's own command and is unrestricted. `audio.play` of the plugin's
   own file is unrestricted; with a URL, the host it names is not, and a host `validate` cannot read is
   `unresolved:audio.play`.
@@ -205,9 +206,14 @@ inline in `plugin.json`, so the gate fails it.
 - **Pointer**: for the events that can block, see
   [hooks: exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event);
   for handler types and their required fields, see
-  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields); for
+  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields); for the
+  handler types each event runs, see
+  [hooks: prompt-based hooks](https://code.claude.com/docs/en/hooks#prompt-based-hooks) and
+  [hooks: response schema](https://code.claude.com/docs/en/hooks#response-schema); for
   background handlers, see
   [hooks: run hooks in the background](https://code.claude.com/docs/en/hooks#run-hooks-in-the-background);
+  for the `$.fs` methods, see the
+  [mods type declarations](https://github.com/anthropics/claude-code/blob/main/mods/types/claude-code.d.ts);
   for the report, see
   [CLI reference: JSON validation report](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report);
   for calls that start a turn, see

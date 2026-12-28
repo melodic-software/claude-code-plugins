@@ -15,8 +15,6 @@ const HANDLER_FIELDS = Object.freeze({
 
 const DIRECT = Object.freeze(["command", "http", "mcp_tool"]);
 const DIRECT_OR_MODEL = Object.freeze([...DIRECT, "prompt", "agent"]);
-// https://code.claude.com/docs/en/hooks#prompt-based-hooks lists the types each event runs, and
-// https://code.claude.com/docs/en/hooks#response-schema says a PermissionRequest prompt cannot deny.
 const GUARD_HANDLERS = Object.freeze({
   ConfigChange: DIRECT,
   Elicitation: DIRECT,
@@ -79,8 +77,6 @@ function modulesOf({ file, base, config }, problems) {
   return modules.map((path) => ({ file, path: posix.normalize(posix.join(base, path)) }));
 }
 
-// https://code.claude.com/docs/en/hooks#run-hooks-in-the-background says these handlers cannot block,
-// and that only command handlers have the fields.
 const runsInBackground = ({ type, async, asyncRewake }) =>
   type === "command" && (async === true || asyncRewake === true);
 
