@@ -800,6 +800,8 @@ elif [[ -n "$mod_gate_skip" ]]; then
   skip validate-plugins "$mod_gate_skip"
 elif ! command -v claude >/dev/null 2>&1; then
   skip validate-plugins "claude CLI not installed"
+elif ((foreign && ! snapshot)) && [[ -f shared-files.json && ! -d .shared-files ]]; then
+  skip validate-plugins "the checked tree has no .shared-files; --uncommitted supplies them when both shared-files.json match"
 else
   contracts_skip=
   if ((foreign && ! snapshot)) && grep -qxE 'scripts/(validate-plugin-contracts\.(mjs|test\.sh)|plugin-contracts/[^/]+\.mjs|sync-shared-plugin-options\.mjs|lib/sharded-baseline\.mjs)' <<<"$all_raw"; then

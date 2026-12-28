@@ -3,6 +3,18 @@
 All notable changes to the `autonomy` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [7.0.9] - 2026-12-28
+
+### Changed
+
+- Surface wall-clock deadline budgets (`started_at`, `deadline_at`, `budget_minutes`, `max_turns`) and add non-item harness problem reporting to `reference/autonomous-pipeline-reminder.md` and `reference/runner/escalation.md`.
+
+### Fixed
+
+- `lib/report-harness-problem.sh` gives each report its own `obs_id`, so two runs that report the same problem both stay in the findings buffer, and writes a lane file whole or not at all, leaving no `.tmp.*` file when the write fails.
+- `lib/report-harness-problem.sh` redacts credential flags (`--token <value>`, `--password <value>`, `--api-key <value>`), `Authorization: token` headers, Hugging Face, PyPI and Slack app tokens, and Slack webhook URLs.
+- `lib/report-harness-problem.sh` lets only one writer hold its lock directory where neither `flock` nor perl is available and `mkdir` reports success to two racing callers, as uutils coreutils does.
+
 ## [7.0.8] - 2026-12-27
 
 ### Changed
@@ -2387,7 +2399,7 @@ All notable changes to the `autonomy` plugin are documented here. Format follows
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.16.11]

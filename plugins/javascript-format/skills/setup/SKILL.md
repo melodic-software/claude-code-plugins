@@ -133,8 +133,7 @@ the toggle on while an entry is installed (step 8 reports it as a `tool` line be
 7. **Node.js.** Run `command -v node` via Bash. FAIL when absent: every hook launch goes
    through `node hooks/exec-bash.mjs`, so a missing `node` is a hook launch error, not a skip
    notice. Bash's `PATH` can differ from the one Claude Code resolves hook commands with (a
-   shell initializer such as nvm may add Node only to Bash; see
-   `docs/formatter-path-probes.md`), so a PASS means Node is on Bash's `PATH` only. Say
+   shell initializer such as nvm may add Node only to Bash), so a PASS means Node is on Bash's `PATH` only. Say
    so, and report INFO that hook availability is not established when the hooks still fail
    to start.
 8. **Git pre-commit entries.** Run `node "${CLAUDE_PLUGIN_ROOT}/lib/git-hooks/install.mjs" verify`

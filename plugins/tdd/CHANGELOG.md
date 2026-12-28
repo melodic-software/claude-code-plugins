@@ -3,6 +3,12 @@
 All notable changes to the `tdd` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.6.18] - 2026-12-28
+
+### Changed
+
+- Qualify the `principles` Quick Decision Guide `"Test before or after?"` rule with the legacy characterization-pin exception.
+
 ## [0.6.17] - 2026-12-23
 
 ### Changed

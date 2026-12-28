@@ -635,5 +635,5 @@ names for it; 3.0 s. Those scripts' dataflow checks (SC2218, SC2319, SC2320 and 
 ## Named readers
 
 - `lib/git-hooks/git-hook-decisions.md` (and synced `plugins/*/skills/setup/reference/git-hook-decisions.md`)
-- `docs/plugin-philosophy.md`, `docs/ci-runner-routing.md`, `docs/formatter-path-probes.md`
+- `docs/plugin-philosophy.md`
 - `plugins/guardrails/skills/setup/SKILL.md`, `plugins/harness-config/skills/audit-automation-gaps/SKILL.md`, `plugins/toolchain/README.md`

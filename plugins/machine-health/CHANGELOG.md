@@ -3,6 +3,12 @@
 All notable changes to the `machine-health` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.3] - 2026-12-28
+
+### Changed
+
+- Export `MACHINE_HEALTH_STARTED_AT_UTC`, `MACHINE_HEALTH_DEADLINE_UTC`, and `MACHINE_HEALTH_TIMEOUT_SECONDS` from `monthly-run.ps1` and check remaining time in `/machine-health:audit` before web research.
+
 ## [0.33.2] - 2026-12-26
 
 ### Changed
@@ -1813,7 +1819,7 @@ All notable changes to the `machine-health` plugin are documented here. Format f
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.9.0]

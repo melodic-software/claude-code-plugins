@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/package.json
+# test-scope: scripts/lib/plugin-bundle-manifests.sh scripts/plugin-bundles/* scripts/assemble-plugins.sh package.json
 set -uo pipefail
 
 unset GITHUB_EVENT_NAME MERGE_GROUP_BASE_SHA CHANGELOG_PR_HEAD CHANGELOG_HEAD_REF \
@@ -236,6 +236,30 @@ git_test_config "$f" checkout -qb feat/x
 printf '{\n  "name": "alpha",\n  "version": "1.0.0",\n  "description": "new"\n}\n' >"$f/plugins/alpha/.claude-plugin/plugin.json"
 commit "$f" describe
 expect "--check-required treats a manifest edit beyond version as shipped" 1 "MISSING FRAGMENT" "$f" --check-required main
+
+base_fixture f alpha
+cp -R "$SELF_DIR/assemble-plugins.sh" "$SELF_DIR/plugin-bundles" "$f/scripts/"
+cp "$SELF_DIR/../package.json" "$f/"
+mkdir "$f/scripts/plugin-bundles.d"
+printf '.shared-files/standards/a.md plugins/alpha/skills/a.md\n' >"$f/scripts/plugin-bundles.d/standards.txt"
+printf '{}\n' >"$f/shared-files.json"
+printf 'v1\n' >"$f/plugins/alpha/skills/b.md"
+commit "$f" bundled
+git_test_config "$f" branch -qf main
+git_test_config "$f" checkout -qb feat/fetch
+rm "$f/plugins/alpha/skills/a.md"
+commit "$f" fetched
+expect "--check-required accepts a deleted file that is assembled from a fetched source" 0 "has a fragment" "$f" --check-required main
+git_test_config "$f" checkout -qb newer-main main
+printf '\n' >>"$f/package.json"
+commit "$f" newer-package
+git_test_config "$f" checkout -qb merged
+git_test_config "$f" merge -q --no-ff --no-edit feat/fetch
+expect "--check-required reads the fetched sources of a merge result whose base has a newer package.json" 0 "has a fragment" "$f" --check-required newer-main
+git_test_config "$f" checkout -q feat/fetch
+rm "$f/plugins/alpha/skills/b.md"
+commit "$f" dropped
+expect "--check-required asks for a fragment when a deleted file has no fetched source" 1 "MISSING FRAGMENT" "$f" --check-required main
 
 base_fixture f alpha
 git_test_config "$f" checkout -qb feat/x

@@ -3,6 +3,14 @@
 All notable changes to the `multi-agent` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [8.1.0] - 2026-12-28
+
+### Changed
+
+- Default `drift-audit.js` skeptic panel to `1` independent skeptic under `standard` (opt up to `3` via `verification: strict` or `args.skeptics`).
+
+- Raise `board-reader` `maxTurns` from `4` to `8` so raw-page fallback reads complete reliably without hitting the runaway guard.
+
 ## [8.0.7] - 2026-12-27
 
 ### Changed

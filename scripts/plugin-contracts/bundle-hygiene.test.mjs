@@ -71,6 +71,13 @@ describe("checkBundleHygiene", () => {
       assert.deepEqual(checkBundleHygiene(buildCtx(root)).failures, []);
       write("scripts/plugin-bundles.txt", `${script} ${plugin}/${script}`);
       assert.equal(checkBundleHygiene(buildCtx(root)).failures.length, 1);
+
+      const fetched = ".shared-files/other-folder/run.sh";
+      const imports = { [`#${alias}`]: `./${source}`, [`#${script}`]: `./${fetched}` };
+      write("package.json", JSON.stringify({ imports }));
+      write(fetched, "awk -f task.awk");
+      rmSync(join(root, script));
+      assert.equal(checkBundleHygiene(buildCtx(root)).failures.length, 1);
     } finally {
       rmSync(root, { recursive: true, force: true });
     }

@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 test("a published hook fetches before assembly, preserves stdin and reuses its assembled script", (t) => {
   const consumer = fs.mkdtempSync(path.join(os.tmpdir(), "remote-hook-"));
   t.after(() => fs.rmSync(consumer, { recursive: true, force: true }));
@@ -71,4 +74,33 @@ test("a published hook fetches before assembly, preserves stdin and reuses its a
   const warm = run();
   assert.equal(warm.status, 0, warm.stderr);
   assert.equal(warm.stdout, message);
+});
+
+test("a changed import replaces the link this repository made, but no other file", (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "link-library-"));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const alias = "lib/check.sh";
+  const link = (source: string) => {
+    const file = path.join(root, ".shared-files", source);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, source);
+    const imports = { [`#${alias}`]: `./.shared-files/${source}` };
+    fs.writeFileSync(path.join(root, "package.json"), JSON.stringify({ imports }));
+    const script = path.join(import.meta.dirname, "link-library.ts");
+    return spawnSync(process.execPath, [script], { cwd: root, encoding: "utf8" });
+  };
+  spawnSync("git", ["init", "-q", root]);
+  fs.writeFileSync(path.join(root, ".gitignore"), `/${alias}\n`);
+  for (const source of ["old/check.sh", "new/check.sh", "new/check.sh"]) {
+    const { status, stderr } = link(source);
+    assert.equal(status, 0, stderr);
+    assert.equal(fs.readFileSync(path.join(root, alias), "utf8"), source);
+  }
+  fs.rmSync(path.join(root, alias));
+  fs.writeFileSync(path.join(root, ".gitignore"), "");
+  fs.writeFileSync(path.join(root, alias), "mine");
+  const refused = link("new/check.sh");
+  assert.equal(refused.status, 1);
+  assert.match(refused.stderr, /Move the existing file aside/u);
+  assert.equal(fs.readFileSync(path.join(root, alias), "utf8"), "mine");
 });

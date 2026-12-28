@@ -118,7 +118,7 @@ class GuardDecisionLogTests(unittest.TestCase):
         self,
     ) -> None:
         source = LIB_DIR / "guard_decision_log.py"
-        for broken in (None, b"(", b"\xff"):
+        for broken in (None, b"(", b"\xff", b"", b"\n", b"x?"):
             with self.subTest(broken), tempfile.TemporaryDirectory() as install:
                 copy = Path(install) / source.name
                 copy.write_bytes(source.read_bytes())

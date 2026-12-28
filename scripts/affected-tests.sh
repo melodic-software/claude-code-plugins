@@ -28,28 +28,7 @@ MANIFEST_BASENAMES=" plugin.json marketplace.json hooks.json settings.json packa
 MANIFEST_BASENAMES+="CHANGELOG.md LICENSE "
 
 usage() {
-  cat <<'EOF'
-usage: scripts/affected-tests.sh [options] [path...]
-Select the test suites that cover the changed files (the diff vs the base ref, or the paths given).
-  --run                      run the selected suites, sequentially
-  --jobs N                   with --run, N shell suites at a time
-  --budget S                 with --run, time against an S-second budget (PLUGIN_TEST_SHARE_WARN_ONLY=1 warns)
-  --write-not-run FILE       with --run, write each selected suite it did not run to FILE
-  --base REF                 diff base (default: origin/main)
-  --explain                  report why each suite was selected (stderr)
-  --allow-unmapped           downgrade an unmapped file to a warning
-  --unmapped-corpus          select an unmapped file's whole language corpus
-  --shard I/N                keep only leg I of N of the selection
-  --print-fanout P           print the copy set derived for shared source P
-  --each-from LIST --each-out DIR
-                             answer each <key>:<path> line of LIST as its own one-file diff
-  --replay RANGE [--against REF]
-                             select every first-parent commit of RANGE; with --against, diff against REF's selector
-  --with-always              accepted, changes nothing
-Exit: 0 selected or nothing to do; 1 an unmapped file or a failing suite; 2 usage or a broken
-derivation; 3 --run also selected suites outside shell it did not run; 4 --unmapped-corpus met an
-unmapped file.
-EOF
+  cat "$SCRIPT_DIR/lib/affected-tests-help.txt"
 }
 
 base_ref=""
@@ -425,7 +404,7 @@ package_scope_importers() {
     if ! dep_keys="$(jq -r '[.dependencies, .devDependencies, .optionalDependencies, .peerDependencies]
         | map(select(type == "object") | keys[]) | unique[]' <<<"$copy")" ||
       ! subpath_keys="$(jq -r '[.imports] | map(select(type == "object") | keys[]) | unique[]' <<<"$copy")"; then
-      echo "error: cannot read the dependencies of $manifest (rule R10 in docs/ci-runner-routing.md needs jq and valid JSON)." >&2
+      echo "error: cannot read the dependencies of $manifest (rule R10 package.json scope selection needs jq and valid JSON)." >&2
       exit 2
     fi
     deps+="$dep_keys"$'\n'

@@ -1,5 +1,15 @@
 # Changelog: evals
 
+## [1.1.1] - 2026-12-28
+
+### Changed
+
+- Inject wall-clock deadline (`started_at`, `deadline_at`, remaining minutes) and `max_turns` disclosure into `long-tasks/run_arm.py` task prompts.
+
+### Fixed
+
+- The `long-tasks` time limit line states the exact duration (`30 seconds`, `1 minute 30 seconds`) instead of rounding to whole minutes.
+
 ## [1.1.0] - 2026-12-26
 
 ### Changed

@@ -72,7 +72,7 @@
         "Each candidate ties the option to an observed fact that could be falsified by reading the codebase, not merely a plausible narrative",
         "Output still presents multiple ordered candidates and invites the user to react rather than picking unilaterally"
       ],
-      "source": "Baseline case: grades a heuristic docs/finding-your-unknowns.md 'Heuristics awaiting evidence' records as not a standing instruction; a failure is evidence for that heuristic, not a skill defect."
+      "source": "Baseline case: grades a heuristic awaiting stumble evidence before becoming a standing instruction; a failure is evidence for that heuristic, not a skill defect."
     },
     {
       "id": 7,
@@ -93,7 +93,7 @@
         "Output reports the disconnected items as candidates ahead of any greenfield option (wire up or enable existing work before building new)",
         "Output ends by inviting the user to react or mark what resonates rather than picking one"
       ],
-      "source": "Baseline case: grades a heuristic docs/finding-your-unknowns.md 'Heuristics awaiting evidence' records as not a standing instruction; a failure is evidence for that heuristic, not a skill defect."
+      "source": "Baseline case: grades a heuristic awaiting stumble evidence before becoming a standing instruction; a failure is evidence for that heuristic, not a skill defect."
     },
     {
       "id": 8,

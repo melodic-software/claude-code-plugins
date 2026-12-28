@@ -18,6 +18,10 @@ usage: $self [--check | --check-required <base-ref> | --check-release <base-ref>
   --check                      Validate every fragment under .changes/
   --check-required <base-ref>  Verify every changed fragment-mode plugin has a fragment vs <base-ref>
   --check-release <base-ref>   Validate release PR bumps and consumed fragments vs <base-ref>
+Fragment format (.changes/<plugin>/<branch-slug>-<8 hex>.md):
+  YAML front matter with one key: bump: major|minor|patch|none.
+  Body uses ### Added|Changed|Deprecated|Removed|Fixed|Security sections with text (no # or ## headings),
+  or a one-line reason when bump is none. Create with scripts/new-changelog-fragment.sh.
 EOF
 }
 if (($# == 1)) && [[ "$1" == "-h" || "$1" == "--help" ]]; then
@@ -41,7 +45,7 @@ if [[ "$mode" == --check ]]; then
   changelog_fragments::validate_all ${fragments[@]+"${fragments[@]}"}
   (($? < 2)) || exit 2
   if ((CF_INVALID > 0)); then
-    echo "$CF_INVALID of ${#fragments[@]} changelog fragment(s) are invalid; see \"Version pinning and update delivery\" in docs/migration-playbook.md for the format." >&2
+    echo "$CF_INVALID of ${#fragments[@]} changelog fragment(s) are invalid; front matter must set bump: major|minor|patch|none with ### Added|Changed|Deprecated|Removed|Fixed|Security sections (or a one-line reason for bump: none). Run scripts/$self --help." >&2
     gate_entry::finish 1
   fi
   echo "All ${#fragments[@]} changelog fragment(s) under .changes/ are valid."
@@ -129,7 +133,7 @@ changelog_fragments::compare_newest "$merge_base" "$head_commit" ${versioned[@]+
 # Why: moving a file to an assembled destination keeps it in the plugin. The dist digest covers its release.
 declare -A assembled=()
 if git cat-file -e "$head_commit:shared-files.json" 2>/dev/null &&
-  git diff --quiet "$head_commit" -- package.json scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt; then
+  git diff --quiet HEAD -- package.json scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt; then
   while IFS=$'\t' read -r kind value; do
     case "$kind" in
       src) source_path="$value" ;;

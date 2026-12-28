@@ -201,9 +201,7 @@ are refused.
 **Provenance.** `scripts/detect.mjs --config` prints every resolved value with the layer that
 supplied it, and `/user-interface:setup check` shows them as a table. A `userConfig` provenance on
 a `css_*` option does not prove you set it: a `default` declared in `plugin.json` can reach a skill
-as if it were stored (probe record:
-[`docs/extensibility-contract-smoke-tests.md`](https://github.com/melodic-software/claude-code-plugins/blob/main/docs/extensibility-contract-smoke-tests.md),
-Test D).
+as if it were stored.
 
 **Changing a value.** `/user-interface:setup apply <key>=<value>` writes the team file;
 `--local` writes the personal file, adding `<home>/*.local.*` to `.gitignore`. Set a `css_*` option through `/config` or the routes under Options below.

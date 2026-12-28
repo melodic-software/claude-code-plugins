@@ -254,7 +254,7 @@ bump; a new value, key or reader row is a minor bump; wording alone is a patch.
 
 ## Named readers
 
-- `docs/cloud-sessions.md`, `lib/references/workspace-environment.md`
+- `lib/references/workspace-environment.md`
 - `plugins/autonomy/reference/trigger-dispatch.md`
 - `plugins/harness-ops/skills/lanes/` (`SKILL.md`, `context/config.md`, `context/restart-consumer.md`)
 - `plugins/session-flow/skills/orchestrate/SKILL.md`

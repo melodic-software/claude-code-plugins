@@ -3,6 +3,12 @@
 All notable changes to the `instruction-placement` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.11] - 2026-12-28
+
+### Changed
+
+- Replace the hardcoded model snapshot ID in `realign/context/agent-review.md` with calibration-conditioned wording referencing `/multi-agent:route` and `effort-calibration.md`.
+
 ## [4.0.10] - 2026-12-27
 
 ### Changed

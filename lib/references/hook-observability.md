@@ -279,8 +279,7 @@ carrying the exact text sent, so the debug log holds what the model read.
 
 - **Not a diagnosis of host-level `PostToolUse` dispatch failure.** When every matching
   `PostToolUse` ends `hook_cancelled` and no formatter runs, the three surfaces above never
-  emit. [`docs/formatter-path-probes.md`](../../docs/formatter-path-probes.md) holds the status and
-  the recheck for that case, filed as
+  emit. That case is tracked in
   [#3549](https://github.com/melodic-software/claude-code-plugins/issues/3549). This convention
   does not grow a timeout or a substitute channel for a hook that never ran.
 - **Not a new telemetry schema.** The envelope shape is `hook-telemetry`'s concern; this doc only

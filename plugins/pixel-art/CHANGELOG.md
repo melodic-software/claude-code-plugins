@@ -3,6 +3,12 @@
 All notable changes to the `pixel-art` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.7.60] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `scripts/backends.test.sh`, `scripts/test_examples.py`, `scripts/test_kit.py`, `scripts/test_tools.py`.
+
 ## [0.7.59] - 2026-12-26
 
 ### Changed

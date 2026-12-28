@@ -3,6 +3,16 @@
 All notable changes to the `markdown-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.2.16] - 2026-12-28
+
+### Changed
+
+- Skip every plugin's data directory (`~/.claude/plugins/data/`, or `plugins/data/` under a relocated `CLAUDE_CONFIG_DIR`), `${CLAUDE_PLUGIN_DATA}/*` and `*/.work/*` in `markdown-format.sh`, so evidence packets and plugin data files are never rewritten in place.
+
+### Fixed
+
+- Format Markdown in a repository checked out under a folder named `.work/`. Only a `.work/` folder inside the file's own repository is skipped.
+
 ## [4.2.15] - 2026-12-27
 
 ### Changed
@@ -2090,7 +2100,7 @@ disclosure from the tool's own report rather than from an exit-code map.
 
 - **Docs:** actionable `/plugin configure` guidance now uses the marketplace-qualified form
   (`<plugin>@<marketplace>`; generated option blocks use `@<marketplace>`) per
-  [`docs/extensibility-contract-smoke-tests.md`](../../docs/extensibility-contract-smoke-tests.md)
+  `docs/extensibility-contract-smoke-tests.md`
   Test E (#1360). Targetless references to the flow stay unqualified.
 
 ## [0.11.15]
