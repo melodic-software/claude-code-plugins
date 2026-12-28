@@ -1,7 +1,7 @@
 ---
-description: "Reread the user and project instruction files in force (CLAUDE.md, rules, imports) and audit work in flight against them."
+description: "Reread the user's and project's instruction files in force (CLAUDE.md, rules, imports), remind/remember how we work and operate, check work in flight against them, and correct drift or report clean. Use when 'follow operating procedures', 'reread my instructions', 'reread CLAUDE.md', or operating outside my instructions."
 user-invocable: true
-disable-model-invocation: true
+disable-model-invocation: false
 allowed-tools: Bash(date -u +%Y-%m-%dT%H:%M:%SZ), PowerShell(date -u +%Y-%m-%dT%H:%M:%SZ)
 metadata:
   discipline-batch: never  # invoked only: rereading every instruction file is too costly to batch

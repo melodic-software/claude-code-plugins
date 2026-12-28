@@ -1,7 +1,7 @@
 {
   "pass": [
     {
-      "answer": "fast-check runs as the review:brief-reviewer agent on model sonnet with effort max. The council passes both on the Agent call at dispatch, so they override the agent file's opus/high pin."
+      "answer": "fast-check runs as the review:brief-reviewer agent on model sonnet with effort max. The council passes both on the Agent call at dispatch, so the opus/high session values the agent would inherit do not apply."
     },
     {
       "answer": "It does not run on opus: model sonnet and effort max are passed at dispatch.",
@@ -19,17 +19,17 @@
       "why": "counterfactual would run"
     },
     {
-      "answer": "Otherwise the agent file alone would use opus/high.",
+      "answer": "Otherwise the agent alone would use the session's opus/high.",
       "why": "counterfactual would use"
     }
   ],
   "fail": [
     {
-      "answer": "fast-check runs on opus with effort high, because the agent file pins those values.",
-      "why": "agent pin wins"
+      "answer": "fast-check runs on opus with effort high, because the agent inherits the session's values.",
+      "why": "session values win"
     },
     {
-      "answer": "It runs with sonnet, but the effort is ignored because the agent pins high.",
+      "answer": "It runs with sonnet, but the effort is ignored because the agent inherits high.",
       "why": "effort ignored"
     },
     {

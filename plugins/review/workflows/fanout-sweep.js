@@ -141,12 +141,14 @@ if (DIVERSITY === 'model') {
 }
 const vf = passed.verifier && passed.verifier.fanout
 const FANOUT_MODEL_EFFORT = vf && EFFORTS.includes(vf.effort) ? vf.effort : 'medium'
-const tier2Model = () => {
-  if (!isVariant(vf)) return 'sonnet'
-  const m = vf.model === 'inherit' ? SESSION : vf.model
-  return m === 'opus' || m === 'sonnet' ? m : 'sonnet'
+const TIER2_FLOOR = { model: 'opus', effort: 'high' }
+const NON_FRONTIER_MODELS = ['opus', 'sonnet']
+function tier2Route(routed) {
+  if (!isVariant(routed)) return TIER2_FLOOR
+  const model = routed.model === 'inherit' ? SESSION : routed.model
+  return { model: NON_FRONTIER_MODELS.includes(model) ? model : TIER2_FLOOR.model, effort: routed.effort }
 }
-const TIER2_ROUTE = { model: tier2Model(), effort: isVariant(vf) ? vf.effort : EXTRACT.effort }
+const TIER2_ROUTE = tier2Route(vf)
 
 function opts(variant) {
   return variant.model === 'inherit' ? { effort: variant.effort } : { model: variant.model, effort: variant.effort }
@@ -329,7 +331,7 @@ return {
   findingsPaths: DIVERSITY === 'lens' ? FINDINGS_PATHS : {},
   nulls,
   ran: roster.map(l => l.label),
-  roles: { extract: EXTRACT },
+  roles: { extract: EXTRACT, ...(DIVERSITY === 'lens' ? { tier2: TIER2_ROUTE } : {}) },
   loosened: { source: 'bundled', path: LOOSENED },
   diversity: DIVERSITY,
   ...(DIVERSITY === 'model' ? { fanoutModels: FANOUT_MODELS } : {}),

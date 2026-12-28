@@ -1,7 +1,7 @@
 ---
-description: "Re-anchor tool, library, and approach selection to fit the problem from first principles rather than habit, availability, or incumbency."
+description: "Re-anchor picking/choosing right tool for the job (library, what framework, language, dependency, approach) for problem, not habit, defaulted incumbency, or always reaching for X; evaluate options, should we build or use X, right approach choice. Use when 'pick for the problem', 'which library should we use', 'choose a dependency', build-vs-buy."
 user-invocable: true
-disable-model-invocation: true
+disable-model-invocation: false
 metadata:
   discipline-batch: situational  # only at a tool/library/approach selection point
   discipline-batch-rank: 80

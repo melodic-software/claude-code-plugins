@@ -1,7 +1,7 @@
 ---
-description: "Re-anchor skill-use discipline: map the task to available session skills, invoke fitting skills instead of reinventing, and audit missed skills."
+description: "Re-anchor using available session skills: check and map the task to the skill listing, invoke the fitting skill instead of reinventing it, name skill when delegating, and audit for a skill that should have fired. Use when 'use your skills', 'you have a skill for that', 'you skipped the skill', did you check your skills, or set skill-use posture."
 user-invocable: true
-disable-model-invocation: true
+disable-model-invocation: false
 metadata:
   discipline-batch: core  # every session carries a skill listing to act on
   discipline-batch-rank: 10

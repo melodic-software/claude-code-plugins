@@ -156,24 +156,21 @@ the rename fallback is the backstop. This is the record the `auditor` agent cite
 ## Packet files are write-once evidence (sibling hooks rewrite them in place)
 
 The likelier event is a write **succeeding and then being changed underneath it**: a sibling
-plugin's `PostToolUse` hook on the `Write|Edit` matcher. Keep write-once / read-back / seal: a
-formatter that reaches a packet rewrites in place and announces that only in the session the packet
+plugin's `PostToolUse` hook on the `Write|Edit` matcher. `markdown-format` skips plugin-data paths,
+so write-once and the seal cover a normal packet and the read-back is the fallback for another
+formatter. Such a formatter rewrites in place and announces that only in the session the packet
 exists to outlive. This is the record the `auditor` agent and `scripts/packet-seal.sh` cite.
 
 - **Pointer**: when checking when `PostToolUse` fires, what it may change, and what its matcher
   keys on, fetch [PostToolUse](https://code.claude.com/docs/en/hooks#posttooluse) and
   [Matcher patterns](https://code.claude.com/docs/en/hooks#matcher-patterns) live.
 
-**Accurate scope (config discovery and the residual verified 2026-09-02; recheck when
-`plugins/markdown-format/hooks/hooks.json` or the path scoping in the shared `lib/hook-file-path.sh`
-changes).** `markdown-format` is a per-edit `PostToolUse` hook on `Write|Edit`, whose `if` rules
-admit `.md` and `.mdc` paths, so it does reach a packet write. Each path goes through
-`hook::read_file_path_to`, which scopes to `CLAUDE_PROJECT_DIR`, else the git worktree, and **fails closed**. A packet
-outside both is not rewritten. Its config discovery is file-anchored, not cwd-anchored.
-Residual: a `$HOME`-rooted session with a home-level markdownlint config, where `--fix` still
-rewrites, including leading-character normalization of a quoted line. Keep the full apparatus against that residual (a
-`$HOME`-rooted session is a normal invoke). Sealing proves non-alteration after write, never
-truth at write time.
+**Accurate scope (verified 2026-12-27; recheck when `plugins/markdown-format/hooks/markdown-format.sh`
+changes the paths it skips).** `markdown-format` is a per-edit `PostToolUse` hook on `Write|Edit` for
+`.md` and `.mdc` paths. It skips every plugin's data directory, under `~/.claude` or a relocated
+`CLAUDE_CONFIG_DIR`, a `$HOME`-rooted session included, so it does not rewrite a packet.
+Residual: another plugin's or the user's own formatter hook that reaches the packet path. Sealing
+proves non-alteration after write, never truth at write time.
 
 Three rules, in force for every packet write:
 
@@ -185,8 +182,8 @@ Three rules, in force for every packet write:
    its own coverage; the script also adds generation manifests `packet.sha256.<n>` as new files and
    never rewrites one. Nothing else in the packet is ever rewritten, and nothing writes a manifest
    but that script.
-2. **Read back.** Immediately after each packet write, re-read the file. If it differs from what
-   you wrote, or a formatter notice fired for it, record the observed rewrite in a new
+2. **Read back when a formatter reached the file.** When a formatter notice fires for a packet file,
+   re-read it at once. If it differs from what you wrote, record the observed rewrite in a new
    `evidence-<n>.md`. That record is the only detector for the first in-place rewrite, because a
    digest taken by any later tool call necessarily covers the already-rewritten bytes.
 3. **Seal.** When a step's packet writes are complete, run
@@ -195,9 +192,7 @@ Three rules, in force for every packet write:
    *after* the seal, a formatter re-run, a reverted hand-repair, tampering, turning silently
    altered evidence into altered evidence a reader can see.
 
-These escapes do not hold: a non-`.md` extension evades `markdown-format` but breaks
-closed-set basenames; a `markdownlint` opt-out is unreliable on the `$HOME`-rooted residual;
-a shell redirect to dodge `Write|Edit` is a hook bypass the fleet blocks. Detection, not
+These escapes do not hold: a non-`.md` extension breaks the closed-set basenames; a shell redirect to dodge `Write|Edit` is a hook bypass the fleet blocks. Detection, not
 evasion.
 
 ## What a sealed packet asserts

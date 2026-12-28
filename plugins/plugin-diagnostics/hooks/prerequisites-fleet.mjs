@@ -15,6 +15,9 @@ import {
 import { loadManifest } from "../lib/prerequisites.mjs";
 
 const CHILD_TIMEOUT_MS = 10_000;
+const STDERR_CAPTURE_CHARS = 2048;
+const NOTICE_DETAIL_CHARS = 160;
+const ERROR_LINE = /^\w*Error\b.*:/;
 const OWN_ROOT = path.dirname(path.dirname(realpathSync(fileURLToPath(import.meta.url))));
 
 export function configDir(ownRoot, env) {
@@ -88,12 +91,14 @@ function pluginLabel(root) {
 }
 
 function cleanStderr(raw) {
+  const text = String(raw || "");
+  const source = text.split(/\r?\n/).find((line) => ERROR_LINE.test(line)) ?? text;
   let out = "";
-  for (const ch of String(raw || "")) {
+  for (const ch of source) {
     const code = ch.charCodeAt(0);
     out += code < 0x20 || code === 0x7f ? " " : ch;
   }
-  return out.replace(/\s+/g, " ").trim().slice(0, 160);
+  return out.replace(/\s+/g, " ").trim().slice(0, NOTICE_DETAIL_CHARS);
 }
 
 function parseSystemMessages(stdout) {
@@ -136,7 +141,7 @@ function runProbe({ root, env }, input) {
       out += chunk;
     });
     child.stderr.on("data", (chunk) => {
-      if (err.length < 512) err += chunk;
+      if (err.length < STDERR_CAPTURE_CHARS) err += chunk;
     });
     child.on("error", (e) => {
       resolve([

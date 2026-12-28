@@ -18,7 +18,7 @@ The tier, its size triggers and its promotion rule: [`reference/change-set.md`](
 |---|---|
 | **small** | `code-reviewer`; + `security-reviewer` when auth/input/secrets paths are touched |
 | **medium** | small set + orchestrator plugin(s) (SKILL.md "Orchestrator plugins") + `architecture-guardian` when module/layer structure is touched |
-| **large** | medium set + the project's ownerless review-criteria docs as slice-subagents, each a `brief-reviewer` agent (`leaf-roster.md`) |
+| **large** | medium set + the project's ownerless review-criteria docs as slice-subagents, each a `brief-reviewer` agent (`leaf-roster.md`) dispatched with `effort: high`, and `model: opus` when the session runs on a model below opus |
 
 ## Paved-path brief
 

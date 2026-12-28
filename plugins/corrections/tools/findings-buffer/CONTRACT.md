@@ -96,9 +96,18 @@ only an adapter that keeps rows on the machine until routing to a hosted sink ex
 |---|---|
 | `local-file` | `findings-buffer/findings.jsonl` under the git common directory (`git rev-parse --path-format=absolute --git-common-dir`), created on first append. Every worktree of one clone shares that directory, and git tracks nothing in it, so rows never reach a commit. `read.sh` also returns the rows of `.work/buffer/findings.jsonl` under the current worktree's root, where appends stored them before; `buffer.sh read` drops a repeat `obs_id`. Both verbs refuse (exit `2`, nothing stored) when `findings-buffer`, the lock or `findings.jsonl` is a symlink; `read.sh` skips the old file, with a note on stderr, when `.work`, `.work/buffer` or the old `findings.jsonl` is; `append.sh` also refuses when the buffer resolves outside the git common directory. Appends take an exclusive lock, held across worktrees, so concurrent calls never interleave or lose a row: `flock` on `findings-buffer/.lock`; where `flock` is absent (macOS), perl's `flock` on the same file when perl calls flock(2) itself (`$Config{d_flock}`); where neither is available, a `findings-buffer/.lockdir` directory holding the holder's pid. A flock(2) lock ends when every process holding it has exited, so an appender killed with SIGKILL holds up no later append. The holder removes the `.lockdir` directory on exit, and on HUP, INT or TERM, while its pid file still holds the holder's pid. That directory has no automatic takeover: on a host with neither, an appender killed with SIGKILL (or a power loss) leaves it behind, and every later append exits `1` naming it (at once when its pid is no longer running) until an operator removes it. Needs `jq`. Exits `3` outside a git repository or without `jq`. |
 
+### Direct writer
+
+`lib/report-harness-problem.sh --bridge-findings-buffer` appends to the `local-file` storage without
+`buffer.sh`, because the plugins that bundle it do not ship this one. It takes the same lock in the
+same order, refuses the same symlinks, redacts with its own patterns, and holds a row to the 2048-byte
+cap, setting `"truncated": true` when it trims. Its rows carry `kind: "harness-problem"` and hold the
+record under `problem`. A repository bound to another adapter still reads them, since `buffer.sh read`
+includes the `local-file` rows.
+
 ## Core
 
-Callers use `buffer.sh`, not an adapter:
+Other callers use `buffer.sh`, not an adapter:
 
 - `buffer.sh append < rows.jsonl` redacts each row's string values with the vendored gitleaks rules
   (`lib/redact.py`), caps the row at 2048 bytes (the longest strings are trimmed, then large arrays

@@ -385,6 +385,15 @@ fire "$(payload Write "$REPO_EX/custom-data/pkt/evidence.md")" \
   CLAUDE_PLUGIN_DATA="$REPO_EX/custom-data" >/dev/null
 expect_file "files under CLAUDE_PLUGIN_DATA are left untouched" "$NO_NL" \
   "$REPO_EX/custom-data/pkt/evidence.md"
+mkdir -p "$REPO_EX/moved-config/plugins/data/plugin-quality-mkt/pkt"
+MOVED_PACKET="$REPO_EX/moved-config/plugins/data/plugin-quality-mkt/pkt/evidence.md"
+printf '%s' "$NO_NL" >"$MOVED_PACKET"
+fire "$(payload Write "$MOVED_PACKET")" CLAUDE_CONFIG_DIR="$REPO_EX/moved-config/" >/dev/null
+expect_file "another plugin's data under a relocated CLAUDE_CONFIG_DIR is left untouched" "$NO_NL" "$MOVED_PACKET"
+printf '%s' "$NO_NL" >"$REPO_EX/moved-config/notes.md"
+fire "$(payload Write "$REPO_EX/moved-config/notes.md")" CLAUDE_CONFIG_DIR="$REPO_EX/moved-config" >/dev/null
+expect_file "a file under CLAUDE_CONFIG_DIR outside plugins/data is still formatted" "$FIXED" \
+  "$REPO_EX/moved-config/notes.md"
 
 CENSUS="$REPO_ROOT/scripts/hook-census.sh"
 if [[ -f "$CENSUS" ]] && command -v strace >/dev/null 2>&1 && strace -qq -o /dev/null -e trace=execve true 2>/dev/null; then

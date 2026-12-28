@@ -23,14 +23,14 @@ terminal outcome, carried in the structured-output envelope's `outcome` field
 | `cap-exceeded` | a turn, budget, or wall-clock cap bounded the drain before completion |
 
 **Surface deadlines before enforcing `cap-exceeded`.** Whenever the runner enforces a wall-clock
-timeout or turn cap, inject `started_at`, `deadline_at`, remaining minutes, and `max_turns` into
+timeout or turn cap, inject `started_at`, `deadline_at`, `budget_minutes`, and `max_turns` into
 the launch prompt so the agent can pace verification cleanly rather than hitting a hidden limit
 mid-work.
 
 **Non-item harness and environment problems use the sibling defect sink, not item escalations.**
 Missing scripts, broken credentials, silent tool failures, hook misbehavior, or environment
 mismatches that do not belong to one work item are appended via the bundled `lib/report-harness-problem.sh` helper
-(local lane-problems directory `<UTC-stamp>-<lane>.json`, `loop-lane/harness-problems@1` /
+(local lane-problems directory `<UTC-stamp>-<NNNN>-<lane>.json`, `loop-lane/harness-problems@1` /
 `harness-problem.v1`, secret-redacted, newest-20 pruned) rather than dropped to stdout or
 misfiled as backlog blockers.
 

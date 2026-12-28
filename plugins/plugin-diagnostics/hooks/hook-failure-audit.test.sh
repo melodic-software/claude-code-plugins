@@ -740,26 +740,49 @@ printf '%s' '{"session_id":"s","transcript_path":"/no/such.jsonl","hook_event_na
 assert_exit "the registered command line runs the hook and exits 0" 0 "$row_rc"
 
 DATA_FLOG="$TEST_TMPDIR/data-flog"
+FLOG_DIR="$DATA_FLOG/hook-failure-audit"
 T_FLOG="$TEST_TMPDIR/flog.jsonl"
-make_transcript "$T_FLOG"
-run_hook "$T_FLOG" "$DATA_FLOG" >/dev/null
-FLOG="$DATA_FLOG/hook-failure-audit/failures.jsonl"
-if [[ -f "$FLOG" ]]; then
-  ok "fallback JSONL failures.jsonl written when HOOK_TELEMETRY_SINK is unset"
-  assert_eq "failures.jsonl records harness-problem.v1 schema" "harness-problem.v1" \
-    "$(jq -r '.schema' "$FLOG" | head -n 1)"
-  assert_eq "failures.jsonl records silentFailure true" "true" \
-    "$(jq -r '.silentFailure' "$FLOG" | head -n 1)"
+flog_failure() {
+  jq -cn --arg command "$1" --arg stderr "$2" '{type: "attachment", attachment: {
+    type: "hook_non_blocking_error", hookName: "PreToolUse:Bash", hookEvent: "PreToolUse",
+    stderr: $stderr, exitCode: 1, command: $command}}' >"$T_FLOG"
+  run_hook "$T_FLOG" "$DATA_FLOG" CLAUDE_PROJECT_DIR=/work/widgets >/dev/null
+}
+flog_file() { find "$FLOG_DIR" -name 'failures-*.jsonl'; }
+
+flog_failure "guard-first.sh" "curl: denied, token=hunter2hunter2 for https://bot:s3cretpw@example.com"
+FLOG="$(flog_file)"
+assert_eq "a failure is saved in today's dated file" "1" "$(printf '%s\n' "$FLOG" | grep -cE 'failures-[0-9]{8}\.jsonl$')"
+assert_eq "the record carries the full harness-problem.v1 fields" \
+  '["harness-problem.v1","other","hook_misbehavior","PreToolUse:Bash",true,"test-session","Stop","hook-failure-audit","widgets"]' \
+  "$(jq -c '[.schema, .category, .kind, .tool, .silentFailure, .runId, .stage, .lane, .repo]' "$FLOG")"
+assert_eq "the record carries a UTC time" "1" "$(jq -r '.recordedAt' "$FLOG" | grep -cE '^[0-9-]{10}T[0-9:]{8}Z$')"
+assert_contains "the record names the hook command" "$(<"$FLOG")" "guard-first.sh"
+assert_absent "an assigned token is redacted" "$(<"$FLOG")" "hunter2"
+assert_absent "a URL password is redacted" "$(<"$FLOG")" "s3cretpw"
+if ((${#FLOG} > 0 && $(jq -r '.summary | length' "$FLOG") <= 300)); then
+  ok "the summary is at most 300 characters"
 else
-  bad "fallback JSONL failures.jsonl missing after detected failure"
+  bad "the summary exceeds 300 characters"
+fi
+
+for ((i = 0; i < 205; i++)); do printf '{"old":%d}\n' "$i"; done >"$FLOG"
+flog_failure "guard-second.sh" "boom"
+assert_eq "the dated file keeps the newest 200 records" "200" "$(wc -l <"$FLOG" | tr -d ' ')"
+assert_contains "the newest record survives the trim" "$(tail -n 1 "$FLOG")" "guard-second.sh"
+
+touch -t 202001010000 "$FLOG_DIR/failures-20200101.jsonl"
+rm -f "$FLOG_DIR"/.pruned-*
+run_hook "$T_CLEAN" "$DATA_FLOG" >/dev/null
+if [[ ! -e "$FLOG_DIR/failures-20200101.jsonl" && -e "$FLOG" ]]; then
+  ok "the 7-day prune drops an old dated file and keeps today's"
+else
+  bad "the 7-day prune left the wrong dated files"
 fi
 
 DATA_FLOG_CLEAN="$TEST_TMPDIR/data-flog-clean"
 run_hook "$T_CLEAN" "$DATA_FLOG_CLEAN" >/dev/null
-if [[ -e "$DATA_FLOG_CLEAN/hook-failure-audit/failures.jsonl" ]]; then
-  bad "clean transcript unexpectedly created failures.jsonl"
-else
-  ok "clean transcript does not create failures.jsonl"
-fi
+assert_eq "a clean transcript saves no failure record" "" \
+  "$(find "$DATA_FLOG_CLEAN" -name 'failures-*.jsonl')"
 
 report

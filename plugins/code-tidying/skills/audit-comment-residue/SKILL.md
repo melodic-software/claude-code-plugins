@@ -1,8 +1,8 @@
 ---
-description: "Read-only alias for /code-tidying:remove-comments audit: flags comment residue (history narration, session notes, stale ticket links) without edits."
+description: "Read-only classifier: flags residue in code comments (history narration, plan or session references, conversational asides, ticket/PR back-references, origin notes, workarounds with no link or removal condition). No edits. Use when: 'audit code comments' or report chat/ticket comments on commit/review. Not for edits: /code-tidying:remove-comments."
 argument-hint: "[audit] [--added-since <base>] [target] [--repo <repo> ...]"
 user-invocable: true
-disable-model-invocation: true
+disable-model-invocation: false
 allowed-tools: ["Skill"]
 metadata:
   workflow-stage: review

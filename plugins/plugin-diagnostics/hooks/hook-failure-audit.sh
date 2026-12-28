@@ -230,33 +230,20 @@ fi
 
 DATA=$(jq -cn --arg session_id "$SESSION_ID" --argjson new "$NEW" --argjson total "${TOTAL:-0}" \
   '{subjects: ([$new[].hookName] | unique), total: $total} + (if $session_id == "" then {} else {session_id: $session_id} end)')
+HOOK_NAMES=$(jq -r '.subjects | join(", ")' <<<"$DATA")
 hook::emit_telemetry "hook-failure-audit" "Stop" "error" \
   "$START" "$DATA" "${CLAUDE_PROJECT_DIR:-}"
 
-if [[ -n "$MARKER_DIR" && ! -L "$MARKER_DIR" ]]; then
-  FAILURES_LOG="$MARKER_DIR/failures.jsonl"
-  if [[ ! -L "$FAILURES_LOG" ]]; then
-    NOW_UTC=""
-    printf -v NOW_UTC '%(%Y-%m-%dT%H:%M:%SZ)T' -1 2>/dev/null || NOW_UTC="$(date -u +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || true)"
-    RECORD=$(jq -cn \
-      --arg recordedAt "$NOW_UTC" \
-      --arg session_id "$SESSION_ID" \
-      --arg detail "$DETAIL" \
-      --argjson new "$NEW" \
-      --argjson total "${TOTAL:-0}" \
-      '{
-        schema: "harness-problem.v1",
-        category: "silent-failure",
-        tool: "hook-failure-audit",
-        silentFailure: true,
-        summary: ($detail | .[0:300]),
-        subjects: ([$new[].hookName] | unique),
-        total: $total,
-        recordedAt: $recordedAt
-      } + (if $session_id == "" then {} else {session_id: $session_id} end)' 2>/dev/null) || RECORD=""
-    if [[ -n "$RECORD" ]]; then
-      printf '%s\n' "$RECORD" >>"$FAILURES_LOG" 2>/dev/null || :
-    fi
+REPORTER="$HOOK_DIR/../lib/report-harness-problem.sh"
+FAILURE_RECORDS_PER_DAY=200
+if [[ -n "$MARKER_DIR" && -n "$TODAY" ]]; then
+  PROJECT_NAME="${CLAUDE_PROJECT_DIR:-}"
+  PROJECT_NAME="${PROJECT_NAME%/}"
+  if ! printf '%s' "$DETAIL" | bash "$REPORTER" \
+    --lane hook-failure-audit --kind hook_misbehavior --silent-failure --tool "$HOOK_NAMES" \
+    --repo "${PROJECT_NAME##*/}" --run-id "$SESSION_ID" --stage Stop --summary-stdin --no-lane-file \
+    --jsonl-out "$MARKER_DIR/failures-$TODAY.jsonl" --jsonl-max-lines "$FAILURE_RECORDS_PER_DAY" >/dev/null 2>&1; then
+    echo "plugin-diagnostics hook-failure-audit: could not save the failure record" >&2
   fi
 fi
 

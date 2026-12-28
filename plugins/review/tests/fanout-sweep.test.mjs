@@ -131,7 +131,8 @@ test('every fan-out (Review stage) agent pins a non-frontier model, or its call 
 })
 
 test('named agents that pin effort pass neither model nor effort; an inheriting unpinned one passes the route', async () => {
-  const roles = { retrieval: { single: { model: 'sonnet', effort: 'low' } } }
+  const low = { model: 'sonnet', effort: 'low' }
+  const roles = { retrieval: { single: low }, verifier: { fanout: low } }
   const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], roles })
   assert.ok(calls.length > 0, 'expected fanout calls')
   let pinnedCount = 0
@@ -678,19 +679,35 @@ test('every model-mode call names a plugin agent whose tools exclude Agent and S
   assertWithholdsAgentAndSkill(calls)
 })
 
-test('inheriting tier-2 leaves honor verifier.fanout role routing while staying off the frontier', async () => {
-  const opusRoles = { verifier: { fanout: { model: 'opus', effort: 'high' } } }
-  const { calls: opusCalls } = await run({ ...BUNDLED, diffBase: 'abc', slices: ['a.md'], roles: opusRoles })
-  for (const label of ['doc-drift-detector', 'slice:a.md']) {
-    const c = opusCalls.find(x => x.opts.label === label)
-    assert.equal(c.opts.model, 'opus', `${label} takes opus from roles.verifier.fanout`)
-    assert.equal(c.opts.effort, 'high', `${label} takes high effort from roles.verifier.fanout`)
-  }
-  const frontierRoles = { verifier: { fanout: { model: 'fable', effort: 'medium' } } }
-  const { calls: clampedCalls } = await run({ ...BUNDLED, diffBase: 'abc', slices: ['a.md'], roles: frontierRoles })
-  for (const label of ['doc-drift-detector', 'slice:a.md']) {
-    const c = clampedCalls.find(x => x.opts.label === label)
-    assert.equal(c.opts.model, 'sonnet', `${label} clamps frontier fable to sonnet`)
-    assert.equal(c.opts.effort, 'medium', `${label} keeps routed effort`)
-  }
+const tier2Case = async (args) => {
+  const { result, calls } = await run({ ...BUNDLED, diffBase: 'abc', slices: ['a.md'], ...args })
+  const routes = ['doc-drift-detector', 'slice:a.md'].map(label => {
+    const { model, effort } = calls.find(c => c.opts.label === label).opts
+    return { model, effort }
+  })
+  return { result, routes }
+}
+const verifierRoute = (model, effort) => ({ roles: { verifier: { fanout: { model, effort } } } })
+
+for (const [name, args, route] of [
+  ['no roles: the opus floor at high', {}, { model: 'opus', effort: 'high' }],
+  ['an invalid verifier route: the opus floor at high', verifierRoute('opus', 'huge'), { model: 'opus', effort: 'high' }],
+  ['a sonnet verifier route is honored', verifierRoute('sonnet', 'low'), { model: 'sonnet', effort: 'low' }],
+  ['an opus verifier route is honored', verifierRoute('opus', 'high'), { model: 'opus', effort: 'high' }],
+  ['a fable verifier route clamps to opus at its effort', verifierRoute('fable', 'medium'), { model: 'opus', effort: 'medium' }],
+  ['a best verifier route clamps to opus at its effort', verifierRoute('best', 'medium'), { model: 'opus', effort: 'medium' }],
+  ['inherit takes the session model', { ...verifierRoute('inherit', 'low'), session: 'sonnet' }, { model: 'sonnet', effort: 'low' }],
+  ['inherit with an unknown session model takes opus', verifierRoute('inherit', 'low'), { model: 'opus', effort: 'low' }],
+]) {
+  test(`tier-2 route, ${name}`, async () => {
+    const { result, routes } = await tier2Case(args)
+    assert.deepEqual(routes, [route, route])
+    assert.deepEqual(result.roles.tier2, route)
+  })
+}
+
+test('model diversity runs no tier-2 leaf, so it returns no tier-2 route', async () => {
+  const { result } = await run({ ...BUNDLED, diffBase: 'abc', roles: OPUS_SONNET_ROLES, diversity: 'model' })
+  assert.equal(result.diversity, 'model')
+  assert.equal('tier2' in result.roles, false)
 })

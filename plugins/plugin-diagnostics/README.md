@@ -93,10 +93,16 @@ there is still unmeasured for this row, so its spawn-equivalents (hook wall
 divided by the same-run S) are still owed.
 
 The audit also emits the [hook-telemetry envelope](../../lib/references/hook-telemetry.md) as
-`hook-failure-audit` (when `HOOK_TELEMETRY_SINK` names a sink) and appends a compact
-`harness-problem.v1` record to `${CLAUDE_PLUGIN_DATA}/hook-failure-audit/failures.jsonl` whenever
-unsurfaced hook failures are detected, so single-turn `-p` and scheduled runs never lose failure
-diagnostics even when no telemetry sink is wired.
+`hook-failure-audit` (when `HOOK_TELEMETRY_SINK` names a sink) and saves each detected failure as one
+`harness-problem.v1` record in `${CLAUDE_PLUGIN_DATA}/hook-failure-audit/failures-<YYYYMMDD>.jsonl`, so a
+single-turn `-p` or scheduled run leaves a record even with no telemetry sink. The bundled
+`lib/report-harness-problem.sh` writes it: secrets are redacted before the summary is cut to 300
+characters, `repo` holds the project folder's name, and each day's file keeps its newest 200 records. Files
+older than 7 days are deleted. To read them:
+
+```bash
+bash "<plugin-root>/lib/report-harness-problem.sh" read --diagnostics-dir "<plugin-data>/hook-failure-audit"
+```
 
 When a plugin's prerequisite probe crashes or exits non-zero without emitting a notice,
 `prerequisites-fleet.mjs` surfaces a diagnostic `systemMessage` naming the failing plugin and its

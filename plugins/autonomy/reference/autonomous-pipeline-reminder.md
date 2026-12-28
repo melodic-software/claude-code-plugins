@@ -67,7 +67,7 @@ person who launched you can supply. If you are blocked, say what you are blocked
 what you already tried. That message is the whole value of the stop.
 
 Time budget and pacing: when the launch brief provides `started_at`, `deadline_at`,
-remaining minutes, or `max_turns`, check `date -u` between major steps and pace work so
+`budget_minutes`, or `max_turns`, check `date -u` between major steps and pace work so
 verification finishes cleanly within the budget rather than rushing or cutting checks short.
 
 Harness problem reporting: non-item environment or harness defects (missing script, broken

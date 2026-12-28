@@ -4,7 +4,7 @@ description: "Fresh-context deep-audit specialist for the plugin-quality audit w
 skills:
   - plugin-quality:report
 tools: "Read, Grep, Glob, WebFetch, Bash, Write"
-model: inherit # reason: honors the caller's session tier instead of capping frontier sessions at opus
+model: inherit # reason: /plugin-quality:audit passes the opus floor, so a frontier session is not capped at opus
 effort: high
 ---
 
@@ -18,9 +18,10 @@ point (what each kind starts with:
 Everything you need arrives in your dispatch prompt: the evidence-packet path, the audit target (`<plugin>[:<component>]`), and the
 component-type lens file path(s) to apply.
 
-**Model and effort pin.** This agent returns an audit verdict, so it inherits the caller's model
-(`model: inherit`) and pins `effort: high`, the model-config row the pointer below names, on a
-model at least as capable as the one that produced the work it checks.
+**Model and effort pin.** This agent returns an audit verdict, so it runs on `opus` or
+stronger and pins `effort: high`, the model-config row the pointer below names. The definition
+inherits the session's model, and `/plugin-quality:audit` passes `model: opus` when the session runs
+below that.
 
 - **Pointer:** the `high` row of
   [model config: choose an effort level](https://code.claude.com/docs/en/model-config#choose-an-effort-level);
@@ -70,7 +71,8 @@ all. The record for that absence is the section `#report-file-write-guardrail-pa
 `${CLAUDE_PLUGIN_ROOT}/skills/audit/reference/evidence-packet.md`.
 
 **Packet files are write-once evidence.** Never edit a packet file after it lands (a correction is
-a new file such as `audit-notes-2.md` or `evidence-<n>.md`), and when your packet writes are done,
+a new file such as `audit-notes-2.md` or `evidence-<n>.md`), re-read a file only when a formatter
+notice fires for it ("Read back" in `evidence-packet.md`), and when your packet writes are done,
 run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/packet-seal.sh" record <packet-dir>` so a later reader can
 detect any divergence after the seal. Write-once is a discipline you observe, not a lock. If you
 re-check a packet claim about mutable state (settings, permissions, a live file) and live state now

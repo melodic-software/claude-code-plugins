@@ -124,7 +124,7 @@ reader takes every value from the file, never from this example.
   "bands": {
     "light_max_used_percentage": 50,
     "moderate_max_used_percentage": 75,
-    "light_max_tokens": 128000,
+    "light_max_tokens": 200000,
     "moderate_max_tokens": 300000
   }
 }
@@ -132,8 +132,8 @@ reader takes every value from the file, never from this example.
 
 In the example, `used_percentage` is 60000 of 400000. The token edges are each band's percentage
 of the 400000-token basis, held under the 1000000 class row's caps and one token under the
-threshold: the light edge is the class cap (below 50% of the basis), and the moderate edge is 75%
-of the basis (below the class cap), so `heavy` arrives before auto-compaction. Under the full
+threshold: the light edge is 50% of the basis and the moderate edge is 75% of it, both below the
+class caps, so `heavy` arrives before auto-compaction. Under the full
 window the same class row would publish its own moderate cap with no change anywhere.
 
 **The published zone (public consumer contract).** `zone`, `evidence_degraded` and `bands` let a
@@ -353,10 +353,14 @@ is retrieval and graph traversal, not agentic work, and no study we found links 
 agentic task quality. We read two such sources, both at the pointer below, and set the 1M-class
 caps by two rules:
 
-- The `light` cap is the last benchmark length at which current-model scores were still near
-  their best when we set it.
+- The `light` cap is our judgment, not a benchmark length. It was 128000, the last length at which
+  retrieval scores were still near their best, but that is 12.8% of a 1M window, so sessions read
+  `moderate` far below the point where the `heavy` advice applies. At 300000 the two caps sit at 30%
+  and 50% of the window. The retrieval scores had already dropped by that length, so a reader whose
+  work is long-context recall should lower the cap in `zones.json`. The 200K row and the percentage
+  bands did not change.
 - The `moderate` cap sits below the first MRCR length at which both Claude rows scored under one
-  half. Between the two caps, scores sag without a measured cliff, so a reading there is
+  half. Below it, scores sag without a measured cliff, so a reading between the two caps is
   `moderate`, not `heavy`; a lower `moderate` cap would read `heavy` early in a 1M window with no
   evidence for current models or agentic work.
 

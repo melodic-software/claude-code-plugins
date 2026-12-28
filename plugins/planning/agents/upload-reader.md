@@ -39,8 +39,9 @@ or "none">
 Not read: <anything skipped and why; or "nothing">
 ```
 
-**Model and effort.** We inherit the session's model (`model: inherit`) so frontier sessions are not
-capped at `opus`, and pin `medium` effort to bound one upload's read; no upstream page sets either.
+**Model and effort.** You run at `opus` or stronger so you hold up against text trying to steer you:
+the definition inherits the session's model, and the shared lane passes `model: opus` when the session
+runs below that. `medium` effort bounds one file's read. No upstream page sets either.
 The Read-only cage is what contains an obeyed plant; this framing is what keeps it from being obeyed.
 
 - **Pointer:** for how a `tools` list withholds tools from a subagent, see

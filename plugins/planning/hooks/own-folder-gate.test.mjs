@@ -2,9 +2,18 @@
 
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, sep, win32 } from "node:path";
+import { delimiter, join, relative, sep, win32 } from "node:path";
 import { test } from "node:test";
 
 import { decide, PLUGIN_ROOT } from "./own-folder-gate.mjs";
@@ -309,9 +318,21 @@ test("hooks.json pre-filter skips ordinary calls without spawning node and still
           ...extraEnv,
         },
       });
-    const benign = runShell("git status", { PATH: "/usr/bin:/bin" });
+    const stubBin = join(project, "stub-bin");
+    const marker = join(project, "node-ran");
+    mkdirSync(stubBin);
+    writeFileSync(join(stubBin, "node"), '#!/bin/sh\n: >"$NODE_STUB_MARKER"\nexit 99\n');
+    chmodSync(join(stubBin, "node"), 0o755);
+    const stubbed = {
+      PATH: `${stubBin}${delimiter}${process.env.PATH}`,
+      NODE_STUB_MARKER: marker,
+    };
+    const benign = runShell("git status", stubbed);
     assert.equal(benign.status, 0);
     assert.equal(benign.stdout, "");
+    assert.equal(existsSync(marker), false, "the pre-filter started node for git status");
+    assert.equal(runShell(`ls "${PLUGIN_ROOT}/skills"`, stubbed).status, 99);
+    assert.equal(existsSync(marker), true, "the stub is the node a plugin-folder call starts");
     const denied = runShell(`ls "${PLUGIN_ROOT}/skills"`);
     assert.equal(denied.status, 0);
     const out = JSON.parse(denied.stdout).hookSpecificOutput;

@@ -2,15 +2,40 @@
 set -euo pipefail
 shopt -s inherit_errexit
 
+readonly PROBLEM_SCHEMA="harness-problem.v1"
+readonly LANE_FILE_SCHEMA="loop-lane/harness-problems@1"
+readonly BUFFER_KIND="harness-problem"
+readonly ACCEPTED_KINDS="missing_file, broken_credential, silent_tool_failure, hook_misbehavior, env_mismatch, timeout, other"
+readonly LANE_MAX_CHARS=64
+readonly SUMMARY_MAX_CHARS=300
+readonly FIELD_MAX_CHARS=120
+readonly STAGE_MAX_CHARS=80
+readonly SUMMARY_READ_MAX_BYTES=65536
+readonly BUFFER_ROW_MAX_BYTES=2048
+readonly LOCK_MAX_TRIES=600
+readonly LOCK_RETRY_SECONDS=0.05
+readonly DEFAULT_KEEP_FILES=20
+
 usage() {
-  cat >&2 <<'EOF'
+  cat >&2 <<USAGE
 usage:
-  report-harness-problem.sh [append] --lane <lane> --kind <kind> --summary <detail>
+  report-harness-problem.sh [append] --lane <lane> --kind <kind>
+      (--summary-stdin | --summary-file <path> | --summary <detail>)
       [--tool <path-or-tool>] [--repo <owner/repo>] [--run-id <id>] [--stage <stage>]
-      [--silent-failure] [--root <dir>] [--jsonl-out <path>] [--bridge-findings-buffer]
-      [--keep <N>]
-  report-harness-problem.sh read [--root <dir>] [--lane <lane>]
-EOF
+      [--silent-failure] [--root <dir>] [--keep <N>] [--bridge-findings-buffer]
+      [--jsonl-out <path> [--jsonl-max-lines <N>] [--no-lane-file]]
+  report-harness-problem.sh read [--root <dir>] [--lane <lane>] [--diagnostics-dir <dir>]
+
+  <kind>   one of: $ACCEPTED_KINDS
+  <lane>   letters, digits, dot, underscore or hyphen, at most $LANE_MAX_CHARS characters
+  Pass free text through --summary-stdin with a quoted heredoc (<<'EOF'), or --summary-file,
+  so the shell never expands it. --summary - also reads stdin.
+USAGE
+  exit 2
+}
+
+die_usage() {
+  echo "report-harness-problem: $1" >&2
   exit 2
 }
 
@@ -28,7 +53,7 @@ kind_to_category() {
     network-sandbox) echo "network-sandbox" ;;
     timeout) echo "timeout" ;;
     hook_misbehavior | other) echo "other" ;;
-    *) return 1 ;;
+    *) ;;
   esac
 }
 
@@ -47,20 +72,23 @@ category_to_loop_kind() {
 }
 
 redact_and_cap() {
-  local raw="$1" max_len="${2:-300}"
+  local raw="$1" max_len="$2"
   jq -rn --arg s "$raw" --argjson cap "$max_len" '
     $s
     | gsub("[\u0000-\u001f\u007f]"; " ")
     | gsub("[[:space:]]+"; " ")
     | sub("^ "; "") | sub(" $"; "")
-    | gsub("-----BEGIN [A-Z0-9 ]+PRIVATE KEY-----.*"; "[REDACTED]")
+    | gsub("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*"; "[REDACTED]")
     | gsub("github_pat_[A-Za-z0-9_]{16,}"; "[REDACTED]")
-    | gsub("gh[pousr]_[A-Za-z0-9_]{16,}"; "[REDACTED]")
+    | gsub("gh[pousr]_[A-Za-z0-9._-]{16,}"; "[REDACTED]")
     | gsub("sk-(ant-)?[A-Za-z0-9_-]{16,}"; "[REDACTED]")
+    | gsub("xox[abeprs]-[A-Za-z0-9-]{10,}"; "[REDACTED]")
     | gsub("AIza[A-Za-z0-9_-]{20,}"; "[REDACTED]")
-    | gsub("AKIA[0-9A-Z]{16}"; "[REDACTED]")
+    | gsub("(AKIA|ASIA)[0-9A-Z]{16}"; "[REDACTED]")
+    | gsub("eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"; "[REDACTED]")
+    | gsub("://[^[:space:]/:@]*:[^[:space:]@]+@"; "://[REDACTED]@")
     | gsub("(?i)(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}"; "[REDACTED]")
-    | gsub("(?i)(token|secret|password|passwd|api[_-]?key|access[_-]?token|auth[_-]?token|client[_-]?secret)[[:space:]]*[:=][[:space:]]*[^[:space:],;]+"; "[REDACTED]")
+    | gsub("(?i)(token|secret|password|passwd|(api|access|private)[_-]?key)([_-][A-Za-z0-9_-]+)?[\\\\\"\u0027]*[[:space:]]*[:=][[:space:]]*(\"(\\\\.|[^\"\\\\])*\"?|\u0027[^\u0027]*\u0027?|[^[:space:],;]+)"; "[REDACTED]")
     | if length > $cap then .[:($cap - 3)] + "..." else . end
   '
 }
@@ -92,6 +120,13 @@ git_common_dir_for() {
   if [[ -n "$common" && -d "$common" ]]; then
     printf '%s\n' "$common"
   fi
+}
+
+read_summary() {
+  {
+    head -c "$SUMMARY_READ_MAX_BYTES"
+    cat >/dev/null
+  } | tr -d '\000'
 }
 
 ensure_not_symlink() {
@@ -127,22 +162,82 @@ sha16() {
   fi
 }
 
-append_line_atomic() {
-  local target="$1" line="$2" parent lockfile
-  parent="$(dirname "$target")"
-  ensure_not_symlink "$parent"
-  mkdir -p "$parent"
-  ensure_not_symlink "$target"
-  lockfile="$parent/.lock"
+take_lock_dir() {
+  local lockdir="$1" tries=0 holder=""
+  until mkdir "$lockdir" 2>/dev/null; do
+    holder="$(cat "$lockdir/pid" 2>/dev/null || true)"
+    if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
+      echo "report-harness-problem: lock $lockdir is stale (holder pid $holder is not running); remove it and retry" >&2
+      return 1
+    fi
+    tries=$((tries + 1))
+    if ((tries > LOCK_MAX_TRIES)); then
+      echo "report-harness-problem: could not take the lock $lockdir (holder pid ${holder:-unknown})" >&2
+      return 1
+    fi
+    sleep "$LOCK_RETRY_SECONDS"
+  done
+}
+
+with_dir_lock() {
+  local dir="$1"
+  shift
+  local lockfile="$dir/.lock" lockdir="$dir/.lockdir"
   ensure_not_symlink "$lockfile"
+  ensure_not_symlink "$lockdir"
   if command -v flock >/dev/null 2>&1; then
     (
       flock -x 9
-      printf '%s\n' "$line" >>"$target"
-    ) 9>"$lockfile"
+      "$@"
+    ) 9>>"$lockfile"
+  elif perl -MConfig -MFcntl=:flock -e 'exit !$Config{d_flock}' >/dev/null 2>&1; then
+    (
+      perl -MFcntl=:flock -e 'open(my $fh, ">>&=", 9) or exit 1; flock($fh, LOCK_EX) or exit 1'
+      "$@"
+    ) 9>>"$lockfile"
   else
-    printf '%s\n' "$line" >>"$target"
+    (
+      take_lock_dir "$lockdir"
+      trap 'rm -rf "$lockdir"' EXIT
+      trap 'exit 1' HUP INT TERM
+      printf '%s\n' "$$" >"$lockdir/pid"
+      "$@"
+    )
   fi
+}
+
+write_line() {
+  local target="$1" line="$2" max_lines="$3" tmp
+  ensure_not_symlink "$target"
+  printf '%s\n' "$line" >>"$target"
+  [[ -n "$max_lines" ]] || return 0
+  (($(wc -l <"$target") > max_lines)) || return 0
+  tmp="$(mktemp "$(dirname "$target")/.tmp.trim.XXXXXX")"
+  if tail -n "$max_lines" "$target" >"$tmp" && mv -f "$tmp" "$target"; then
+    return 0
+  fi
+  rm -f -- "$tmp"
+  return 1
+}
+
+append_line_atomic() {
+  local target="$1" line="$2" max_lines="${3:-}" parent
+  parent="$(dirname "$target")"
+  ensure_not_symlink "$parent"
+  mkdir -p "$parent"
+  with_dir_lock "$parent" write_line "$target" "$line" "$max_lines"
+}
+
+cap_buffer_row() {
+  jq -cn --argjson row "$1" --argjson cap "$BUFFER_ROW_MAX_BYTES" '
+    def fits: (tojson | utf8bytelength) <= $cap;
+    def shrink_longest:
+      (.problem | to_entries | map(select(.value | type == "string"))
+        | max_by(.value | utf8bytelength).key) as $key
+      | .problem[$key] |= .[:(length * 3 / 4 | floor)];
+    $row
+    | if fits then . else .truncated = true | until(fits; shrink_longest) end
+  '
 }
 
 next_seq_for_stamp() {
@@ -172,11 +267,8 @@ prune_lane_files() {
       [[ -f "$f" && ! -L "$f" ]] || continue
       base="${f##*/}"
       stem="${base%"-${lane}.json"}"
-      if [[ "$stem" =~ ^([0-9]{8}T[0-9]{6}Z)-([0-9]+)$ ]]; then
-        printf '%s-%010d\t%s\n' "${BASH_REMATCH[1]}" "$((10#${BASH_REMATCH[2]}))" "$base"
-      else
-        printf '%s-0000000000\t%s\n' "$stem" "$base"
-      fi
+      [[ "$stem" =~ ^([0-9]{8}T[0-9]{6}Z)(-([0-9]+))?$ ]] || continue
+      printf '%s-%010d\t%s\n' "${BASH_REMATCH[1]}" "$((10#${BASH_REMATCH[3]:-0}))" "$base"
     done | LC_ALL=C sort -r | cut -f2-
   )
   local count="${#files[@]}" i
@@ -195,27 +287,44 @@ claim_and_prune_lane_file() {
   while :; do
     target="$dir/${stamp}-$(printf '%04d' "$seq")-${lane}.json"
     if ln "$tmp" "$target" 2>/dev/null; then
-      rm -f -- "$tmp"
       break
     fi
+    if (
+      set -o noclobber
+      : >"$target"
+    ) 2>/dev/null; then
+      printf '%s\n' "$payload" >"$target" && break
+      rm -f -- "$target"
+    fi
     if [[ ! -e "$target" ]]; then
-      if (
-        set -o noclobber
-        printf '%s\n' "$payload" >"$target"
-      ) 2>/dev/null; then
-        rm -f -- "$tmp"
-        break
-      fi
+      rm -f -- "$tmp"
+      echo "report-harness-problem: could not write $target" >&2
+      return 1
     fi
     seq=$((seq + 1))
   done
+  rm -f -- "$tmp"
   prune_lane_files "$dir" "$lane" "$keep"
   printf '%s\n' "$target"
 }
 
+write_lane_file() {
+  local root="$1" common="$2" lane="$3" stamp="$4" keep="$5" payload="$6" tmp
+  local claude_dir="$root/.claude"
+  local problems_dir="$claude_dir/lane-problems"
+  ensure_not_symlink "$claude_dir"
+  ensure_not_symlink "$problems_dir"
+  mkdir -p "$problems_dir"
+  ensure_exclude_entry "$common"
+  tmp="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")"
+  printf '%s\n' "$payload" >"$tmp"
+  with_dir_lock "$problems_dir" claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp"
+}
+
 cmd_append() {
-  local lane="" kind="" summary="" tool="unknown" repo="" run_id="" stage=""
-  local silent_failure="false" root_arg="" jsonl_out="" bridge_buffer="false" keep="20"
+  local lane="" kind="" summary="" summary_file="" summary_sources=0
+  local tool="unknown" repo="" run_id="" stage="" silent_failure="false" root_arg=""
+  local jsonl_out="" jsonl_max_lines="" lane_file="true" bridge_buffer="false" keep="$DEFAULT_KEEP_FILES"
 
   while (($# > 0)); do
     case "$1" in
@@ -231,7 +340,23 @@ cmd_append() {
         ;;
       --summary)
         (($# >= 2)) || usage
-        summary="$2"
+        if [[ "$2" == "-" ]]; then
+          summary="$(read_summary)"
+        else
+          summary="$2"
+        fi
+        summary_sources=$((summary_sources + 1))
+        shift 2
+        ;;
+      --summary-stdin)
+        summary="$(read_summary)"
+        summary_sources=$((summary_sources + 1))
+        shift
+        ;;
+      --summary-file)
+        (($# >= 2)) || usage
+        summary_file="$2"
+        summary_sources=$((summary_sources + 1))
         shift 2
         ;;
       --tool)
@@ -268,6 +393,15 @@ cmd_append() {
         jsonl_out="$2"
         shift 2
         ;;
+      --jsonl-max-lines)
+        (($# >= 2)) || usage
+        jsonl_max_lines="$2"
+        shift 2
+        ;;
+      --no-lane-file)
+        lane_file="false"
+        shift
+        ;;
       --bridge-findings-buffer)
         bridge_buffer="true"
         shift
@@ -285,43 +419,42 @@ cmd_append() {
     esac
   done
 
+  ((summary_sources <= 1)) || die_usage "pass one of --summary, --summary-stdin or --summary-file"
+  if [[ -n "$summary_file" ]]; then
+    ensure_not_symlink "$summary_file"
+    [[ -f "$summary_file" ]] || die_usage "--summary-file does not exist: $summary_file"
+    summary="$(read_summary <"$summary_file")"
+  fi
   [[ -n "$lane" && -n "$kind" && -n "$summary" ]] || usage
   if [[ ! "$lane" =~ ^[A-Za-z0-9._-]+$ || "$lane" == "." || "$lane" == ".." ]]; then
-    echo "report-harness-problem: invalid --lane: $lane" >&2
-    exit 2
+    die_usage "invalid --lane: $lane"
   fi
-  if [[ ! "$keep" =~ ^[1-9][0-9]*$ ]]; then
-    echo "report-harness-problem: --keep must be a positive integer: $keep" >&2
-    exit 2
+  ((${#lane} <= LANE_MAX_CHARS)) || die_usage "--lane is longer than $LANE_MAX_CHARS characters"
+  [[ "$keep" =~ ^[1-9][0-9]*$ ]] || die_usage "--keep must be a positive integer: $keep"
+  [[ -z "$jsonl_max_lines" || "$jsonl_max_lines" =~ ^[1-9][0-9]*$ ]] ||
+    die_usage "--jsonl-max-lines must be a positive integer: $jsonl_max_lines"
+  if [[ -z "$jsonl_out" && ("$lane_file" == "false" || -n "$jsonl_max_lines") ]]; then
+    die_usage "--no-lane-file and --jsonl-max-lines need --jsonl-out"
   fi
 
   local category="" loop_kind=""
-  set +e
   category="$(kind_to_category "$kind")"
-  local cat_rc=$?
-  set -e
-  if ((cat_rc != 0)); then
-    echo "report-harness-problem: unsupported --kind: $kind" >&2
-    exit 2
-  fi
+  [[ -n "$category" ]] || die_usage "unsupported --kind: $kind (accepted: $ACCEPTED_KINDS)"
   loop_kind="$(category_to_loop_kind "$kind")"
   if [[ "$category" == "silent-failure" ]]; then
     silent_failure="true"
   fi
 
   local clean_summary clean_tool clean_repo clean_run_id clean_stage
-  clean_summary="$(redact_and_cap "$summary" 300)"
-  [[ -n "$clean_summary" ]] || {
-    echo "report-harness-problem: --summary is empty after sanitization" >&2
-    exit 2
-  }
-  clean_tool="$(redact_and_cap "$tool" 120)"
-  clean_repo="$(redact_and_cap "$repo" 120)"
-  clean_run_id="$(redact_and_cap "$run_id" 120)"
-  clean_stage="$(redact_and_cap "$stage" 80)"
+  clean_summary="$(redact_and_cap "$summary" "$SUMMARY_MAX_CHARS")"
+  [[ -n "$clean_summary" ]] || die_usage "the summary is empty after sanitization"
+  clean_tool="$(redact_and_cap "$tool" "$FIELD_MAX_CHARS")"
+  clean_repo="$(redact_and_cap "$repo" "$FIELD_MAX_CHARS")"
+  clean_run_id="$(redact_and_cap "$run_id" "$FIELD_MAX_CHARS")"
+  clean_stage="$(redact_and_cap "$stage" "$STAGE_MAX_CHARS")"
 
   local flat_entry
-  flat_entry="$(redact_and_cap "${loop_kind}: ${clean_summary}" 300)"
+  flat_entry="$(redact_and_cap "${loop_kind}: ${clean_summary}" "$SUMMARY_MAX_CHARS")"
 
   local root common now_iso stamp
   root="$(resolve_root "$root_arg")"
@@ -331,6 +464,7 @@ cmd_append() {
 
   local problem_obj
   problem_obj="$(jq -cn \
+    --arg schema "$PROBLEM_SCHEMA" \
     --arg category "$category" \
     --arg kind "$loop_kind" \
     --arg tool "$clean_tool" \
@@ -342,7 +476,7 @@ cmd_append() {
     --arg lane "$lane" \
     --arg repo "$clean_repo" \
     '{
-      schema: "harness-problem.v1",
+      schema: $schema,
       category: $category,
       kind: $kind,
       tool: $tool,
@@ -357,13 +491,14 @@ cmd_append() {
 
   local payload
   payload="$(jq -cn \
+    --arg schema "$LANE_FILE_SCHEMA" \
     --arg lane "$lane" \
     --arg repo "$clean_repo" \
     --arg written_at "$now_iso" \
     --arg flat "$flat_entry" \
     --argjson problem "$problem_obj" \
     '{
-      schema: "loop-lane/harness-problems@1",
+      schema: $schema,
       lane: $lane,
       repo: $repo,
       written_at: $written_at,
@@ -371,31 +506,13 @@ cmd_append() {
       problems: [$problem]
     }')"
 
-  local claude_dir="$root/.claude"
-  local problems_dir="$claude_dir/lane-problems"
-  ensure_not_symlink "$claude_dir"
-  ensure_not_symlink "$problems_dir"
-  mkdir -p "$problems_dir"
-  ensure_exclude_entry "$common"
-
-  local tmp lockfile target
-  tmp="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")"
-  printf '%s\n' "$payload" >"$tmp"
-  lockfile="$problems_dir/.lock"
-  ensure_not_symlink "$lockfile"
-  if command -v flock >/dev/null 2>&1; then
-    target="$(
-      {
-        flock -x 9
-        claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp"
-      } 9>"$lockfile"
-    )"
-  else
-    target="$(claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp")"
+  local target="$jsonl_out"
+  if [[ "$lane_file" == "true" ]]; then
+    target="$(write_lane_file "$root" "$common" "$lane" "$stamp" "$keep" "$payload")"
   fi
 
   if [[ -n "$jsonl_out" ]]; then
-    append_line_atomic "$jsonl_out" "$problem_obj"
+    append_line_atomic "$jsonl_out" "$problem_obj" "$jsonl_max_lines"
   fi
 
   if [[ "$bridge_buffer" == "true" && -n "$common" ]]; then
@@ -407,16 +524,87 @@ cmd_append() {
       --arg obs_id "$obs_id" \
       --arg ts "$now_iso" \
       --arg producer "report-harness-problem/${lane}" \
+      --arg kind "$BUFFER_KIND" \
       --argjson problem "$problem_obj" \
-      '{obs_id: $obs_id, ts: $ts, producer: $producer, kind: "harness-problem", problem: $problem}')"
-    append_line_atomic "$fb_file" "$fb_row"
+      '{obs_id: $obs_id, ts: $ts, producer: $producer, kind: $kind, problem: $problem}')"
+    append_line_atomic "$fb_file" "$(cap_buffer_row "$fb_row")"
   fi
 
   printf '%s\n' "$target"
 }
 
+read_lane_rows() {
+  local dir="$1" lane_filter="$2" f
+  [[ -d "$dir" && ! -L "$dir" ]] || return 0
+  while IFS= read -r f; do
+    [[ -n "$f" && -f "$f" && ! -L "$f" ]] || continue
+    jq -c --arg schema "$PROBLEM_SCHEMA" --arg source "lane-problems" --arg file "$f" --arg lf "$lane_filter" '
+      select($lf == "" or .lane == $lf)
+      | if (.problems | type == "array") and (.problems | length > 0) then
+          .problems[] | . + {source: $source, file: $file}
+        else
+          . as $doc
+          | (.harnessProblems // [])[]
+          | {
+              schema: $schema,
+              category: "other",
+              kind: "other",
+              tool: "unknown",
+              silentFailure: false,
+              summary: .,
+              runId: "",
+              stage: "",
+              lane: ($doc.lane // "unknown"),
+              repo: ($doc.repo // ""),
+              recordedAt: ($doc.written_at // ""),
+              source: $source,
+              file: $file
+            }
+        end
+    ' "$f" 2>/dev/null || true
+  done < <(find "$dir" -maxdepth 1 -type f -name '*.json' 2>/dev/null | sort)
+}
+
+read_buffer_rows() {
+  local dir="$1" lane_filter="$2" lane_rows="$3" file="$1/findings.jsonl"
+  [[ -f "$file" && ! -L "$file" && ! -L "$dir" ]] || return 0
+  {
+    printf '%s\n' "$lane_rows"
+    cat "$file"
+  } | jq -cRn --arg kind "$BUFFER_KIND" --arg source "findings-buffer" --arg file "$file" --arg lf "$lane_filter" '
+    def slot: [.lane, .recordedAt, .category] | tojson;
+    def carries($bridged; $cut):
+      tostring | if $cut then startswith($bridged | tostring) else . == ($bridged | tostring) end;
+    foreach (inputs | fromjson? | objects) as $row ({seen: {}};
+      .out = null
+      | if $row.kind == $kind and ($row.problem | type) == "object" then
+          $row.problem as $p
+          | ($row.truncated == true) as $cut
+          | if any(.seen[$p | slot][]?;
+              (.tool | carries($p.tool; $cut)) and (.summary | carries($p.summary; $cut)))
+            then . else .out = $p + {source: $source, file: $file, obs_id: $row.obs_id} end
+        elif $row.source == "lane-problems" then
+          .seen[$row | slot] += [$row | {tool, summary}]
+        else . end;
+      .out | select(. != null and ($lf == "" or .lane == $lf)))
+  ' 2>/dev/null || true
+}
+
+read_diagnostics_rows() {
+  local dir="$1" lane_filter="$2" f
+  [[ -d "$dir" && ! -L "$dir" ]] || return 0
+  while IFS= read -r f; do
+    [[ -n "$f" && ! -L "$f" ]] || continue
+    jq -cR --arg schema "$PROBLEM_SCHEMA" --arg source "plugin-diagnostics" --arg file "$f" --arg lf "$lane_filter" '
+      fromjson? | objects
+      | select(.schema == $schema and ($lf == "" or .lane == $lf))
+      | . + {source: $source, file: $file}
+    ' "$f" 2>/dev/null || true
+  done < <(find "$dir" -maxdepth 1 -type f -name 'failures-*.jsonl' 2>/dev/null | sort)
+}
+
 cmd_read() {
-  local root_arg="" lane_filter=""
+  local root_arg="" lane_filter="" diagnostics_dir=""
   while (($# > 0)); do
     case "$1" in
       --root)
@@ -427,6 +615,11 @@ cmd_read() {
       --lane)
         (($# >= 2)) || usage
         lane_filter="$2"
+        shift 2
+        ;;
+      --diagnostics-dir)
+        (($# >= 2)) || usage
+        diagnostics_dir="$2"
         shift 2
         ;;
       -h | --help) usage ;;
@@ -451,68 +644,11 @@ cmd_read() {
     worktrees=("$root")
   fi
 
-  local f
-  for wt in "${worktrees[@]}"; do
-    local dir="$wt/.claude/lane-problems"
-    [[ -d "$dir" && ! -L "$dir" ]] || continue
-    while IFS= read -r f; do
-      [[ -n "$f" && -f "$f" && ! -L "$f" ]] || continue
-      jq -c --arg source "lane-problems" --arg file "$f" --arg lf "$lane_filter" '
-        select($lf == "" or .lane == $lf)
-        | if (.problems | type == "array") and (.problems | length > 0) then
-            .problems[] | . + {source: $source, file: $file}
-          else
-            . as $doc
-            | (.harnessProblems // [])[]
-            | {
-                schema: "harness-problem.v1",
-                category: "other",
-                kind: "other",
-                tool: "unknown",
-                silentFailure: false,
-                summary: .,
-                runId: "",
-                stage: "",
-                lane: ($doc.lane // "unknown"),
-                repo: ($doc.repo // ""),
-                recordedAt: ($doc.written_at // ""),
-                source: $source,
-                file: $file
-              }
-          end
-      ' "$f" 2>/dev/null || true
-    done < <(find "$dir" -maxdepth 1 -type f -name '*.json' 2>/dev/null | sort)
-  done
-
-  if [[ -n "$common" ]]; then
-    local fb_file="$common/findings-buffer/findings.jsonl"
-    if [[ -f "$fb_file" && ! -L "$fb_file" && ! -L "$common/findings-buffer" ]]; then
-      jq -c --arg source "findings-buffer" --arg file "$fb_file" --arg lf "$lane_filter" '
-        if (.kind? == "harness-problem") and (.problem | type == "object") then
-          select($lf == "" or .problem.lane == $lf)
-          | .problem + {source: $source, file: $file, obs_id: .obs_id}
-        else
-          select($lf == "")
-          | {
-              schema: "harness-problem.v1",
-              category: "other",
-              kind: (.kind // "finding"),
-              tool: (.producer // "findings-buffer"),
-              silentFailure: false,
-              summary: (.summary // .note // .message // (. | tostring) | .[0:300]),
-              runId: "",
-              stage: "",
-              lane: (.producer // "findings-buffer"),
-              repo: (.repo // ""),
-              recordedAt: (.ts // ""),
-              source: $source,
-              file: $file,
-              obs_id: (.obs_id // "")
-            }
-        end
-      ' "$fb_file" 2>/dev/null || true
-    fi
-  fi
+  local lane_rows=""
+  lane_rows="$(for wt in "${worktrees[@]}"; do read_lane_rows "$wt/.claude/lane-problems" "$lane_filter"; done)"
+  [[ -z "$lane_rows" ]] || printf '%s\n' "$lane_rows"
+  [[ -z "$common" ]] || read_buffer_rows "$common/findings-buffer" "$lane_filter" "$lane_rows"
+  [[ -z "$diagnostics_dir" ]] || read_diagnostics_rows "$diagnostics_dir" "$lane_filter"
 }
 
 main() {

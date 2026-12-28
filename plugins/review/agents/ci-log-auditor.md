@@ -2,7 +2,7 @@
 name: ci-log-auditor
 description: "CI run auditor, read-only over the reviewed code by instruction. Detects masked failures, silently-skipped jobs, suspicious 'success' steps, performance outliers, retry loops, and stderr drift, issues not raised as ##[error] markers. Use for 'audit run X', 'thorough CI review', 'why did this pass when something looks off', or after a green run the user doubts."
 tools: "Read, Grep, Glob, Bash"
-model: inherit # reason: inherits the session tier and caller routing instead of capping frontier sessions at opus
+model: opus
 effort: high
 maxTurns: 80
 memory: user

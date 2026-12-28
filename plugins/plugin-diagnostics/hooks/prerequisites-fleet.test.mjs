@@ -286,4 +286,23 @@ describe("prerequisites-fleet", {
       /plugin-diagnostics: prerequisite probe for broken exited 2: boom syntax\./,
     );
   });
+
+  test("a crash notice names the error, not the path and source line Node prints first", async () => {
+    const f = fleet({ plugins: [{ name: "thrower", sessionProbe: {} }] });
+    const nodeCrash = [
+      `file:///${"long-cache-path/".repeat(40)}prerequisites.mjs:12`,
+      `  throw new TypeError("boom"); // ${"x".repeat(200)}`,
+      "        ^",
+      "",
+      "TypeError: boom",
+      "    at main (prerequisites.mjs:12:9)",
+    ].join("\n");
+    writeFileSync(
+      path.join(f.rootOf("thrower"), "lib", "prerequisites.mjs"),
+      `process.stderr.write(${JSON.stringify(nodeCrash)}); process.exitCode = 1;\n`,
+    );
+    const message = await f.run("crash-2");
+    assert.match(message, /probe for thrower exited 1: TypeError: boom\./);
+    assert.doesNotMatch(message, /long-cache-path/);
+  });
 });
