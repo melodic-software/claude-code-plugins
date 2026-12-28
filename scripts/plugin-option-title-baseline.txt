@@ -42,7 +42,6 @@ instruction-placement/breadth_max Over-broad glob ceiling (percent)
 javascript-format/javascript_format_enabled Format JS/TS/JSON after edits
 knowledge/yt_dlp_js_runtimes JavaScript runtime for yt-dlp
 knowledge/max_concurrent_acquires Concurrent video acquisitions
-knowledge/asr_python Python interpreter for faster-whisper
 planning/questions_per_round Interview questions per round
 planning/use_ask_user_question AskUserQuestion question rounds
 planning/use_emoji_question_markers Interview question emoji anchors

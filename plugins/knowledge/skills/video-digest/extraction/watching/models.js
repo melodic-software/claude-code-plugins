@@ -26,6 +26,7 @@
  * @property {number} startSec
  * @property {number} endSec
  * @property {string} text
+ * @property {number} [speaker]
  */
 
 /**

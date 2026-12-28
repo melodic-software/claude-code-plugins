@@ -192,7 +192,7 @@ export function primaryEntry(envelope) {
 /**
  * @typedef {Object} AcquireContext
  * @property {string} workDir
- * @property {'full'|'transcript'} mode
+ * @property {'full'|'audio-only'|'transcript'} mode
  * @property {string|null} [captionWaitDeadline]
  * @property {import('../lib/time-range.js').TimeRange|null} [timeRange]
  * @property {boolean} [skipCaptionWait]

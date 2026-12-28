@@ -2,7 +2,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   acquireYouTubeMedia,
@@ -147,6 +147,32 @@ describe("acquireYouTubeMedia", () => {
       expect(result.data?.caption).toBeNull();
       expect(result.data?.artifacts.videoPath).toBe(`${workDir}/7zZy1QTvokM.mp4`);
     }
+  });
+
+  it("takes audio alone, in one pass, in audio-only mode", async () => {
+    const workDir = "/tmp/fake-work";
+    const spawn = vi.fn(spawnOk);
+    const acquire = (files) =>
+      acquireYouTubeMedia(
+        DRIVER_WATCH_URL,
+        { workDir, mode: "audio-only", videoId: DRIVER_VIDEO_ID },
+        {
+          ...NO_THROTTLE,
+          spawn,
+          listFiles: async () => files,
+          readFile: async () => JSON.stringify({ id: "7zZy1QTvokM", title: "Driver Video" }),
+        },
+      );
+    const info = `${workDir}/7zZy1QTvokM.info.json`;
+
+    const result = await acquire([`${workDir}/7zZy1QTvokM.m4a`, info]);
+    expect(result.success).toBe(true);
+    expect(result.data?.artifacts.videoPath).toBe(`${workDir}/7zZy1QTvokM.m4a`);
+    expect(result.data?.caption).toBeNull();
+    expect(spawn).toHaveBeenCalledTimes(1);
+
+    const missing = await acquire([info]);
+    expect(missing.success).toBe(false);
   });
 
   it("bounds only the video-only pass to the download section in full mode", async () => {

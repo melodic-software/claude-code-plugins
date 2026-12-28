@@ -147,6 +147,8 @@ export async function listWorkDirFiles(dir) {
   return files;
 }
 
+const MEDIA_FILE = /\.(?:mp4|mkv|webm|m4a|mp3|ogg|opus)$/;
+
 /**
  * @param {string[]} files
  * @param {string} videoId
@@ -158,7 +160,7 @@ export function resolveMediaArtifacts(files, videoId) {
     files.find((filePath) => filePath.endsWith(".info.json")) ??
     files.find((filePath) => filePath.includes(videoId) && filePath.endsWith(".json")) ??
     "";
-  const videoPath = files.find((filePath) => /\.(?:mp4|mkv|webm)$/.test(filePath)) ?? "";
+  const videoPath = files.find((filePath) => MEDIA_FILE.test(filePath)) ?? "";
 
   return { videoPath, captionPaths, metadataPath };
 }
@@ -375,7 +377,8 @@ export async function acquireYouTubeMedia(
     }
   }
 
-  const captionOptional = mode === "full" && Boolean(artifacts.videoPath);
+  const needsMedia = mode === "full" || mode === "audio-only";
+  const captionOptional = needsMedia && Boolean(artifacts.videoPath);
 
   if (!captionResult.success) {
     const captionWait = await readCaptionWait(artifacts.metadataPath, readFile, {
@@ -405,8 +408,10 @@ export async function acquireYouTubeMedia(
     return failVideo("yt-dlp did not write info JSON");
   }
 
-  if (mode === "full" && !artifacts.videoPath) {
-    return failVideo("yt-dlp did not download video file");
+  if (needsMedia && !artifacts.videoPath) {
+    return failVideo(
+      `yt-dlp did not download ${mode === "audio-only" ? "an audio" : "video"} file`,
+    );
   }
 
   if (mode === "transcript" && artifacts.videoPath) {

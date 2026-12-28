@@ -1,4 +1,5 @@
 import { TRANSCRIPT_STRATEGIES } from "../adapters/adapter-contract.js";
+import { SPEECH_ENGINE_LABELS } from "./speech-engines.js";
 
 /** @import { TranscriptStrategy } from '../adapters/adapter-contract.js' */
 
@@ -38,25 +39,17 @@ export function parseTranscriptStrategyOverride(argv) {
   return { ok: true, override: value };
 }
 
-/**
- * @param {boolean} mediaAvailable
- * @returns {string}
- */
-function asrBlockedReason(mediaAvailable) {
-  if (!mediaAvailable) {
-    return "the ASR rung needs the media file, which this mode did not download (run the watch action for an ASR transcript)";
-  }
-  return "the optional ASR capability (faster-whisper) is not installed — install the documented optional prerequisite to enable the ASR rung";
-}
+const MEDIA_MISSING_REASON = "the ASR rung needs the media file, and this run downloaded none";
+const ENGINE_MISSING_REASON = `the optional ASR capability (${SPEECH_ENGINE_LABELS}) is not available — install a documented optional prerequisite to enable the ASR rung`;
 
 /**
- * @param {boolean} mediaAvailable
+ * @param {string} asrBlockedReason
  * @returns {TranscriptPlan}
  */
-function noTranscriptPlan(mediaAvailable) {
+function noTranscriptPlan(asrBlockedReason) {
   return {
     strategy: null,
-    degradation: `no captions were selected and ${asrBlockedReason(mediaAvailable)} — digest proceeds without a transcript`,
+    degradation: `no captions were selected and ${asrBlockedReason} — digest proceeds without a transcript`,
   };
 }
 
@@ -93,14 +86,15 @@ export function resolveTranscriptStrategy({
     if (asrRunnable) {
       return { strategy: "asr", degradation: null };
     }
+    const blockedReason = asrAvailable ? MEDIA_MISSING_REASON : ENGINE_MISSING_REASON;
     if (captionPresent) {
       const fallback = adapterDefault === "asr" ? "captions" : adapterDefault;
       return {
         strategy: fallback,
-        degradation: `transcript strategy "asr" could not run (${asrBlockedReason(mediaAvailable)}); fell back to "${fallback}" over the selected caption`,
+        degradation: `transcript strategy "asr" could not run (${blockedReason}); fell back to "${fallback}" over the selected caption`,
       };
     }
-    return noTranscriptPlan(mediaAvailable);
+    return noTranscriptPlan(blockedReason);
   }
 
   if (captionPresent) {
@@ -117,5 +111,5 @@ export function resolveTranscriptStrategy({
   if (asrRunnable) {
     return { strategy: "asr", degradation: null };
   }
-  return noTranscriptPlan(mediaAvailable);
+  return noTranscriptPlan(mediaAvailable ? ENGINE_MISSING_REASON : MEDIA_MISSING_REASON);
 }

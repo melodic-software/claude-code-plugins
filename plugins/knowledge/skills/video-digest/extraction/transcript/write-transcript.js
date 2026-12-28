@@ -26,6 +26,34 @@ function countParagraphs(transcript) {
 /** @typedef {{ startSec: number, endSec: number, text: string }} WatchCue */
 
 /**
+ * Starts a paragraph at every change of speaker and names the speaker once per turn.
+ * @param {readonly import('../watching/models.js').TranscriptCue[]} cues
+ * @returns {string}
+ */
+export function formatSpokenTranscript(cues) {
+  /** @type {import('../watching/models.js').TranscriptCue[][]} */
+  const turns = [];
+  for (const cue of cues) {
+    const turn = turns.at(-1);
+    if (turn && turn[0].speaker === cue.speaker) turn.push(cue);
+    else turns.push([cue]);
+  }
+  return turns
+    .map((turn) => {
+      const text = formatTranscript(turn);
+      const { speaker } = turn[0];
+      return speaker === undefined
+        ? text
+        : text.replace(
+            PARAGRAPH_STAMP,
+            (_, stamp, body) => `${stamp}Speaker ${speaker + 1}: ${body}`,
+          );
+    })
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+/**
  * @param {WatchCue} cue
  * @returns {WatchCue}
  */
@@ -245,6 +273,7 @@ export function transcriptFilename(entryIndex, primaryEntryIndex) {
  * @property {boolean} cleanedAutoCaptions
  * @property {TranscriptStrategy} strategy
  * @property {number} repairedTermCount
+ * @property {string} [asrModel]
  */
 
 /**
@@ -272,6 +301,7 @@ export function transcriptFilename(entryIndex, primaryEntryIndex) {
  * @param {TranscriptStrategy} [options.transcriptStrategy]
  * @param {TranscriptStrategy|null} [options.strategyOverride]
  * @param {readonly HarvestedLink[]} [options.harvestedLinks]
+ * @param {readonly string[]} [options.speechTerms]
  * @param {import('../lib/time-range.js').TimeRange|null} [options.timeRange]
  * @param {object} [io]
  * @param {typeof fs.readFile} [io.readFile]
@@ -290,6 +320,7 @@ export async function writeEnvelopeTranscriptArtifacts(
     transcriptStrategy = "captions",
     strategyOverride = null,
     harvestedLinks = [],
+    speechTerms = [],
     timeRange = null,
   },
   {
@@ -333,12 +364,14 @@ export async function writeEnvelopeTranscriptArtifacts(
       continue;
     }
 
-    /** @type {{ transcript: string, sourceCues: WatchCue[], cueCount: number, paragraphCount: number, cleanedAutoCaptions: boolean, repairedTermCount: number }} */
+    /** @type {{ transcript: string, sourceCues: WatchCue[], cueCount: number, paragraphCount: number, cleanedAutoCaptions: boolean, repairedTermCount: number, asrModel?: string }} */
     let built;
     if (plan.strategy === "asr") {
       const asr = await runAsr({
         mediaPath: entry.mediaPath,
         python: /** @type {string} */ (asrDetection?.python),
+        engine: /** @type {import('./speech-engines.js').SpeechEngine} */ (asrDetection?.engine),
+        termHints: speechTerms,
       });
       if (!asr.success || !asr.cues) {
         entryDegradations.push({
@@ -348,8 +381,11 @@ export async function writeEnvelopeTranscriptArtifacts(
         continue;
       }
       const asrCues = timeRange ? cuesInVideoTime(asr.cues, timeRange.fromSec) : asr.cues;
-      const repaired = repairCues(asrCues, repairLexicon);
-      const transcript = formatTranscript(repaired.cues);
+      const repaired = repairCues(
+        asrCues,
+        asrDetection?.engine?.takesTermHints ? [] : repairLexicon,
+      );
+      const transcript = formatSpokenTranscript(repaired.cues);
       built = {
         transcript,
         sourceCues: asrCues.map(toWatchCue),
@@ -357,6 +393,7 @@ export async function writeEnvelopeTranscriptArtifacts(
         paragraphCount: countParagraphs(transcript),
         cleanedAutoCaptions: false,
         repairedTermCount: repaired.replacementCount,
+        ...(asr.model ? { asrModel: asr.model } : {}),
       };
     } else {
       const caption = /** @type {NonNullable<typeof entry.caption>} */ (entry.caption);
@@ -387,6 +424,7 @@ export async function writeEnvelopeTranscriptArtifacts(
       cleanedAutoCaptions: built.cleanedAutoCaptions,
       strategy: plan.strategy,
       repairedTermCount: built.repairedTermCount,
+      ...(built.asrModel ? { asrModel: built.asrModel } : {}),
     });
   }
 

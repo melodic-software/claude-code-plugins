@@ -31,6 +31,7 @@ import {
 import { resolveWorkRoot } from "../lib/work-root.js";
 import { detectAsrCapability } from "../transcript/asr-transcribe.js";
 import { deriveVideoSlug, resolveWorkSliceDir } from "../transcript/derive-video-slug.js";
+import { parseSpeechTerms } from "../transcript/speech-terms.js";
 import { parseTranscriptStrategyOverride } from "../transcript/transcript-strategy.js";
 import { writeEnvelopeTranscriptArtifacts } from "../transcript/write-transcript.js";
 import { parseMaxFrameGapSecOverride } from "../watching/compute-coverage-plan.js";
@@ -80,7 +81,7 @@ export async function runWatchCli(argv) {
   const url = argv[2];
   if (!url || url.startsWith("--")) {
     writeStderr(
-      "Usage: node watch/run-watch.js <video-url> [--skip-research] [--target <repo|corpus-only>]... [--recover <slice-dir>]",
+      "Usage: node watch/run-watch.js <video-url> [--skip-research] [--speech-terms <file>] [--target <repo|corpus-only>]... [--recover <slice-dir>]",
     );
     return 1;
   }
@@ -107,6 +108,11 @@ export async function runWatchCli(argv) {
   const strategyArg = parseTranscriptStrategyOverride(argv);
   if (!strategyArg.ok) {
     writeStderr(strategyArg.error);
+    return 1;
+  }
+  const termsArg = await parseSpeechTerms(argv);
+  if (!termsArg.ok) {
+    writeStderr(termsArg.error);
     return 1;
   }
   const maxFrameGapArg = parseMaxFrameGapSecOverride(argv);
@@ -165,6 +171,7 @@ export async function runWatchCli(argv) {
       target,
       targets,
       strategyArg,
+      speechTerms: termsArg.terms,
       maxFrameGapSec,
       captionWaitDeadline,
       timeRange,
@@ -250,6 +257,7 @@ function trackChildren(temp) {
  *   skipResearch: boolean,
  *   target: string|undefined,
  *   targets: string[]|undefined,
+ *   speechTerms: string[],
  *   strategyArg: { override: import('../adapters/adapter-contract.js').TranscriptStrategy | null },
  *   maxFrameGapSec: number|undefined,
  *   captionWaitDeadline: string|null,
@@ -264,6 +272,7 @@ async function watchUrl({
   target,
   targets,
   strategyArg,
+  speechTerms,
   maxFrameGapSec,
   captionWaitDeadline,
   timeRange,
@@ -377,6 +386,7 @@ async function watchUrl({
       sliceKey,
       transcriptStrategy: adapter.transcriptStrategy,
       strategyOverride: strategyArg.override,
+      speechTerms,
       harvestedLinks,
       timeRange,
     },
