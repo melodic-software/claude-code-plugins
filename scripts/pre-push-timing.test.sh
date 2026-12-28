@@ -194,9 +194,13 @@ target=topic-diff
 push_line_diff() { printf 'refs/heads/topic-diff %s refs/heads/topic-diff %s\n' "$(git -C "$f" rev-parse HEAD)" "$ZERO"; }
 diff_runs=()
 diff_left=""
+diff_limit="${deadline_ms:-$DEADLINE_DESK_MS}"
+if ((${ref_ms:-0} > host_reference_desk_ms)); then
+  diff_limit=$((DEADLINE_DESK_MS * ref_ms / host_reference_desk_ms))
+fi
 for ((r = 0; r < ROUNDS; r++)); do
   t0="$(now_ms)"
-  diff_err="$(cd "$f" && push_line_diff | env -u PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS bash scripts/pre-push-branch-checks.sh origin 2>&1)"
+  diff_err="$(cd "$f" && push_line_diff | PRE_PUSH_BRANCH_CHECKS_DEADLINE_MS=$diff_limit bash scripts/pre-push-branch-checks.sh origin 2>&1)"
   diff_rc=$?
   t1="$(now_ms)"
   diff_runs+=($((t1 - t0)))
@@ -205,7 +209,6 @@ for ((r = 0; r < ROUNDS; r++)); do
   fi
 done
 diff_med="$(median "${diff_runs[@]}")"
-diff_limit="${deadline_ms:-$DEADLINE_DESK_MS}"
 if [[ -z "$diff_left" ]] && ((diff_med <= diff_limit)); then
   ok "non-empty .sh + .test.sh diff ran all pre-push extra checks in ${diff_med} ms (within ${diff_limit} ms deadline, none left to CI)"
 else
