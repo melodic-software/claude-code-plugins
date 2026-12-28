@@ -9,7 +9,7 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../.." && pwd)"
 . "$ROOT/scripts/lib/suite-toolchains.sh"
 
 SUITES="${SUITES:-[]}"
-PER_SHARD="${PER_SHARD:-8}"
+PER_SHARD="${PER_SHARD:-4}"
 MAX_SHARDS="${MAX_SHARDS:-16}"
 SECONDS_LIST="${SECONDS_LIST:-$ROOT/scripts/suite-seconds.txt}"
 OUT="${GITHUB_OUTPUT:-}"

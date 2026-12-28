@@ -126,14 +126,17 @@ shards_for() {
   GITHUB_OUTPUT="$TMP_ROOT/shards.out" bash -e "$TMP_ROOT/shards.sh" >/dev/null 2>&1 &&
     sed -n 's/^list=//p' "$TMP_ROOT/shards.out" | jq -c '[length, .[0], .[-1]]'
 }
-shard_plan=""
-for count in 1 3 8 9 128 129 197 2400; do shard_plan+="$count:$(shards_for "$count") "; done
-want_plan='1:[1,"scope-1","scope-1"] 3:[1,"scope-1","scope-1"] 8:[1,"scope-1","scope-1"] 9:[2,"scope-1","scope-2"] 128:[16,"scope-1","scope-16"] 129:[16,"scope-1","scope-16"] 197:[16,"scope-1","scope-16"] 2400:[16,"scope-1","scope-16"] '
-if [[ "$shard_plan" == "$want_plan" ]]; then
-  ok "select-tests plans one semantic partition per 8 listed suites, at most 16 partitions"
-else
-  fail "the partition step planned [$shard_plan], want [$want_plan]"
-fi
+for sample in 1:1 3:1 4:1 5:2 8:2 9:3 17:5 24:6 60:15 64:16 65:16 128:16 129:16 197:16 2400:16; do
+  count="${sample%:*}"
+  partitions="${sample#*:}"
+  want_plan="[$partitions,\"scope-1\",\"scope-$partitions\"]"
+  shard_plan="$(shards_for "$count")"
+  if [[ "$shard_plan" == "$want_plan" ]]; then
+    ok "select-tests plans $partitions scope partition(s) for $count listed suites"
+  else
+    fail "for $count suites the partition step planned $shard_plan, want $want_plan"
+  fi
+done
 for line in '      TRACE_PARTITIONS: ${{ needs.select-tests.outputs.selection_partitions }}' \
   '        partition: ${{ fromJSON(needs.select-tests.outputs.selection_partitions || '\''["none"]'\'') }}'; do
   if grep -qxF -- "$line" "$WORKFLOW"; then ok "verify-test-scope carries '$line'"; else fail "verify-test-scope lost '$line'"; fi
