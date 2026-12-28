@@ -63,26 +63,30 @@ def parent_of($p): . as $d | ($d == "." or $d == "./" or ($p | startswith(($d | 
 def stdout_file: (.Op | IN(">", ">>", ">|")) and (fd // "1") == "1";
 def write_target: [.Redirs[] | select(stdout_file) | .Word] | if length == 1 then .[0] else null end;
 def write_only_redirs: all(.Redirs[]?; .Hdoc != null or fd == "2" or stdout_file);
-def names_stdin: test("^(?:[^=]*=@)?(?:-|/dev/stdin|/dev/fd/0)$");
+def names_stdin: IN("-", "/dev/stdin", "/dev/fd/0");
 def gh_call: .[1] as $group
   | if $group == "api" then {form: "gh-api", args: .[2:]}
     else .[2:] | until(.[0] | IN("-R", "--repo") | not; .[2:])
       | if .[0] // "" | test("^(?:-R|--repo=).") then .[1:] else . end
       | {form: "gh-\($group)-\(.[0])", args: .[1:]} end;
 def file_operands($form; $values):
-  reduce .[] as $a ({files: []};
-    if .next then (if .next == "file" then .files += [$a] else . end) | .next = null
-    elif .ended or $a == "-" or ($a | startswith("-") | not) then .files += [$a | select(contains("=") | not)]
+  def field_file: if $form == "gh-api" then sub("^[^=]*=@"; "") else . end;
+  (if $values == null then "^-" else "^-[A-Za-z]*?" end + "(?<flag>[" + ($values // "F") + "])(?:=(?=.))?(?<val>.*)$") as $short_flag # portability-ok: jq Oniguruma regex, not GNU grep or sed
+  | reduce .[] as $a ({files: []};
+    if .next then (if .next == "file" then .files += [$a] elif .next == "field" then .files += [$a | field_file] else . end) | .next = null
+    elif .ended or $a == "-" or ($a | startswith("-") | not) then .files += [$a]
     elif $a == "--" then .ended = true
     elif $a | startswith("--") then
-      if $a | test("^--(?:body-file|notes-file|input|field)=") then .files += [$a | sub("^[^=]*="; "")]
-      elif $a | IN("--body-file", "--notes-file", "--input", "--field") then .next = "file"
+      if $a | test("^--(?:body-file|notes-file|input)=") then .files += [$a | sub("^[^=]*="; "")]
+      elif $a | startswith("--field=") then .files += [$a[8:] | field_file]
+      elif $a | IN("--body-file", "--notes-file", "--input") then .next = "file"
+      elif $a == "--field" then .next = "field"
       elif ($a | test($long_values)) or ($a == "--comment" and ($form | test("-(?:close|reopen)$"))) then .next = "other"
       else . end
-    else ([$a | capture("(?s)^-[A-Za-z]*?(?<flag>[" + $values + "])=?(?<val>.*)$")][0]) as $short # portability-ok: jq Oniguruma regex, not GNU grep or sed
+    else ([$a | capture("(?s)" + $short_flag)][0]) as $short
       | if $short == null then .
-        elif $short.val == "" then .next = (if $short.flag == "F" then "file" else "other" end)
-        elif $short.flag == "F" then .files += [$short.val]
+        elif $short.val == "" then .next = (if $short.flag == "F" then "field" else "other" end)
+        elif $short.flag == "F" then .files += [$short.val | field_file]
         else . end
     end)
   | .files[];
@@ -90,8 +94,7 @@ def reads_stdin_gh: decoded_words as $w
   | ($w[0] | type == "string" and test("^(.*/)?gh(\\.exe)?$"))
     and (any($w[1:][]; . == null) or ($w | gh_call | .form as $form
       | ([$short_values | split(" ")[] | split(":") | select(.[0] as $re | $form | test($re)) | .[1]][0]) as $values
-      | if $values == null then any($w[1:][]; test("^(?:-[A-Za-z]*F|--(?:body-file|notes-file|input))?=?(?:-|/dev/stdin|/dev/fd/0)$"))
-        else any(.args | file_operands($form; $values); names_stdin) end));
+      | any((if $values == null then $w[1:] else .args end) | file_operands($form; $values); names_stdin)));
 def is_procsub: (.Parts | length) > 0 and all(.Parts[]; .Type == "ProcSubst");
 def ambiguous_input_redir:
   any(.Redirs[]?; input_redir and (.Word | (is_procsub | not) and (lit == null or has_unquoted_glob)));

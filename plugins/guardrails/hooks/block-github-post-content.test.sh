@@ -450,6 +450,19 @@ priv_quiet "clustered -cF body file beside a private -R" "gh pr review 1 -cF pri
 priv_quiet "clustered -cR= private target" "gh pr review 1 -cR=org/my-private-repo -b 'See my-private-repo'"
 priv_deny "a -R after -- is not the target" "gh pr comment -b 'See my-private-repo' -- -Rorg/my-private-repo" term
 priv_quiet "clustered -cR private target" "gh pr review 1 -cR org/my-private-repo -b 'See my-private-repo'"
+for command in "-dl=-Release" "-l -Release" "--label -Release" "-l --repo=x"; do
+  priv_quiet "a label spelled like -R keeps the private target: $command" "gh pr create -R org/my-private-repo $command -t Title -b my-private-repo"
+  priv_deny "a label spelled like -R keeps the public target: $command" "gh pr create -R org/public-repo $command -t Title -b my-private-repo" term
+done
+priv_deny "a label is not a private target" "gh pr create -l -Rorg/my-private-repo -t Title -b my-private-repo" term
+deny "a bare -t= takes no further word, so -dF is a body file" "gh pr create -dt= -dF secret.md" secret
+beside_local_note() { printf "cat > note.md <<'E'\nsee %s\nE\n%s; gh pr edit 5 --body-file other.md" "$HOME_PATH" "$1"; }
+for command in "gh pr create -dt= -dF-" "gh api repos/o/r/issues -F body=@-" "gh gist create -"; do
+  deny "reads stdin, so the local note is scanned: $command" "$(beside_local_note "$command")" path
+done
+for command in "gh gist create -- -bF-" "gh pr list --search '-bF-'" "gh pr create -t Title -F=report=@-"; do
+  quiet "reads no stdin, so the local note stays local: $command" "$(beside_local_note "$command")"
+done
 
 expect "kill switch false disables the guard" 0 --hook "$HOOK" --payload "$(payload Bash "gh pr comment 1 --body '$TOK'")" \
   -- CLAUDE_PLUGIN_OPTION_BLOCK_GITHUB_POST_CONTENT_ENABLED=false

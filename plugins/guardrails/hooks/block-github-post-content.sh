@@ -420,7 +420,7 @@ for _bgpc_i in "${!GHPOST_BODY[@]}"; do
         _bgpc_expect_content_val=0
       elif ((_bgpc_skip_noncontent_val)); then
         _bgpc_skip_noncontent_val=0
-        if [[ "$_bgpc_t" == -R || "$_bgpc_t" == -R?* || "$_bgpc_t" == --repo || "$_bgpc_t" == --repo=* ]]; then
+        if [[ "$_bgpc_opt" == -R* || "$_bgpc_opt" == --repo || "$_bgpc_opt" == --repo=* ]]; then
           _bgpc_seg_had_target=1
           _bgpc_seg_unparsable_target=1
         fi

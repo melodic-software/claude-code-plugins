@@ -145,7 +145,19 @@ refused "$(post_after_write note1.md "$conservative_parse_of_flags_gh_rejects_to
 # Why: the unreadable other.md forces the heredoc scan, so only reads_stdin_gh decides the verdict.
 stdin_probe() { post_after_write note1.md "$1; $body_post other.md"; }
 refused "$(stdin_probe 'gh pr review 1 -cF-')"
-refused "$(stdin_probe 'gh gist create -')"
+while IFS= read -r post; do
+  refused "$(stdin_probe "$post")"
+done <<'CASES'
+gh gist create -
+gh gist create -- -
+gh gist create --title -- -F-
+gh pr merge 1 -sdF-
+gh pr revert 1 -dF-
+gh pr create -dt= -dF-
+gh pr create -t= -F -
+gh api repos/o/r/issues --field body=@-
+gh api repos/o/r/issues -f title=t -F=body=@/dev/stdin
+CASES
 while IFS= read -r post; do
   passes "$(stdin_probe "$post")"
 done <<'CASES'
@@ -164,6 +176,15 @@ gh pr create -t t -b ok -- -F-
 gh release create v1 -nF-
 gh api repos/o/r/issues -H -F- -f title=t
 gh api -- -Fbody=@-
+gh api repos/o/r/issues --input body=@-
+gh gist create -- -bF-
+gh gist create -- -F-
+gh pr list --search '-bF-'
+gh pr list --label -F-
+gh pr merge 1 -sbF-
+gh pr create -t Title -F=report=@-
+gh issue create -t Title --body-file report=@/dev/stdin
+gh release create v1 -F report=@-
 CASES
 for redirect in '<' '<>'; do
   refused "$(post_after_write note1.md "cat $redirect note?.md > out.md; $body_post out.md")"

@@ -6,7 +6,7 @@ _GUARDRAILS_GHPOST_LOADED=1
 
 GHPOST_MAX_READ=1048576
 _GHPOST_LONG_VALUE_RE='^--((add|remove)-(assignee|blocked-by|blocking|label|project|reviewer|sub-issue)|assignee|attach|base|blocked-by|blocking|body|body-file|cache|category|commit|discussion-category|duplicate-of|field|head|header|hostname|input|issue|jq|label|method|milestone|name|notes|notes-file|notes-start-tag|parent|pr|preview|project|raw-field|reason|recover|repo|restore-version|reviewer|tag|target|template|title|type)$'
-_GHPOST_SHORT_VALUES='^gh-release-:FRnt ^gh-discussion-:FRbclt ^gh-(issue-artifact$|pr-artifact-):FRb ^gh-(pr|issue)-(create|new)$:BFHRTablmprt ^gh-(pr|issue)-edit$:BFRbmt ^gh-(pr|issue)-(close|reopen)$:Rcr ^gh-(pr|issue)-(comment|review)$:FRb ^gh-api$:FHXfpqt'
+_GHPOST_SHORT_VALUES='^gh-release-:FRnt ^gh-discussion-:FRbclt ^gh-(issue-artifact$|pr-artifact-):FRb ^gh-(pr|issue)-(create|new)$:BFHRTablmprt ^gh-(pr|issue)-edit$:BFRbmt ^gh-(pr|issue)-(close|reopen)$:Rcr ^gh-(pr|issue)-(comment|review)$:FRb ^gh-pr-(merge|revert)$:AFRbt ^gh-api$:FHXfpqt'
 
 ghpost::read_to() {
   local -n __ghp_dest="$1"

@@ -10,4 +10,8 @@ bump: patch
   guards skipped some of those bodies before.
 - Stop reading a flag's value, or a word after `--`, as another flag. A title
   such as `-Freport.md` no longer counts as a body file, and `-R other/repo`
-  inside a body no longer turns off the body format check.
+  inside a body no longer turns off the body format check. A label such as
+  `-Release` no longer hides a private `-R` target from the blocked-term check.
+- Decide whether `gh` reads a body from standard input the way `gh` does:
+  `-t=` takes no further word, `key=@-` counts only for `gh api` fields, and
+  words after `--` are text for every `gh` command.
