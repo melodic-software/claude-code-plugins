@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
+        "sha": "2f4c91378c443aee2598714f1db0212b50eb5d83"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.14.0",
+      "version": "8.14.1",
       "category": "design",
       "tags": [
         "planning",
