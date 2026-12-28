@@ -87,6 +87,7 @@ workflows:
         - 'actions/cache@v6'
         - 'actions/checkout@v7'
         - 'actions/setup-go@v7'
+        - 'actions/setup-node@v7'
         - 'actions/setup-python@v7'
         - 'actions/upload-artifact@v7'
         - 'melodic-software/ci-workflows@main'
