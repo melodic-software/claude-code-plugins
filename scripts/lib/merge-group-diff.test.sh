@@ -79,12 +79,12 @@ while read -r want event base gate pattern label; do
 done <<EOF
 1,1 pull_request $base_sha $slow_gate ^plugins/alpha/ a slow gate runs on pull_request when its input changed
 1,0 pull_request $base_sha $slow_gate ^plugins/beta/ a slow gate is skipped on pull_request when no input changed
-1,1 pull_request $base_sha adr-numbers ^plugins/beta/ a fast gate runs on pull_request when no input changed
+1,1 pull_request $base_sha docs-naming ^plugins/beta/ a fast gate runs on pull_request when no input changed
 0,1 pull_request $no_commit $slow_gate ^plugins/beta/ a slow gate runs on pull_request when the diff cannot be read
 0,1 pull_request none $slow_gate ^plugins/beta/ a slow gate runs on pull_request when the base is missing
 0,1 schedule $base_sha $slow_gate ^plugins/beta/ a slow gate runs on schedule
 0,1 workflow_dispatch $base_sha $slow_gate ^plugins/beta/ a slow gate runs on workflow_dispatch
-1,0 merge_group $base_sha adr-numbers ^plugins/beta/ a fast gate is skipped on merge_group when no input changed
+1,0 merge_group $base_sha docs-naming ^plugins/beta/ a fast gate is skipped on merge_group when no input changed
 EOF
 
 expect_state "mg_diff fails closed when DIFF_BASE is unresolvable on merge_group" '0 1' \

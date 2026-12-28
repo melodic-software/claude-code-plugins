@@ -277,8 +277,8 @@ LOG
   fi
 
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS='' \
-    aggregate_results $'adr-numbers=failure\n')
-  [[ "$out" == '::error title=adr-numbers failed::Hygiene check adr-numbers finished with outcome: failure (no captured output).' ]] ||
+    aggregate_results $'docs-naming=failure\n')
+  [[ "$out" == '::error title=docs-naming failed::Hygiene check docs-naming finished with outcome: failure (no captured output).' ]] ||
     fail "a failure with no output file must fall back, got: $out"
 
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS='' \
@@ -311,11 +311,11 @@ LOG
 [{"path":".github","start_line":73,"annotation_level":"failure","title":"","message":"Process completed with exit code 1."},
  {"path":".github","start_line":20,"annotation_level":"notice","title":"","message":"Declined: only the release pull request and the merge queue release plugins."},
  {"path":".github","start_line":49,"annotation_level":"failure","title":"markdown failed","message":"Hygiene check finished with outcome: failure. This gate runs as a composite action, so its output is not captured here; see the step log."},
- {"path":"docs/adr/0001-x.md","start_line":1,"annotation_level":"failure","title":"","message":"ADR number 0001 is used twice"}]
+ {"path":"docs/Bad_Name.md","start_line":1,"annotation_level":"failure","title":"","message":"basename is not lower-kebab-case"}]
 [{"path":"plugins/knowledge/skills/docpage-digest/SKILL.md","start_line":172,"annotation_level":"failure","title":"","message":"Lists should be surrounded by blank lines [Context: \"- **Pointer**: <https://code.c...\"]"},
  {"path":"plugins/ai-briefing/skills/generate/scripts/source-bookmarks.sh","start_line":0,"annotation_level":"failure","title":"","message":"plugins/ai-briefing/skills/generate/scripts/source-bookmarks.sh has a shebang but git index mode is 100644"}]
 JSON
-  printf '::error file=docs/adr/0001-x.md,line=1::ADR number 0001 is used twice\n' >"$tmp/out/adr-numbers.log"
+  printf '::error file=docs/Bad_Name.md,line=1::basename is not lower-kebab-case\n' >"$tmp/out/docs-naming.log"
   local -a api=("GH_CALLS=$tmp/gh-calls" "GH_FIXTURE=$tmp/annotations.json" "PATH=$tmp/bin:$PATH" RUNNER_TEMP=)
   : >"$tmp/gh-calls"
   : >"$summary"
@@ -327,7 +327,7 @@ JSON
     fail "a composite gate must quote an annotation with its path and line, got: $out"
   [[ "$out" == *'%0Aplugins/ai-briefing/skills/generate/scripts/source-bookmarks.sh: plugins/ai-briefing/skills/generate/scripts/source-bookmarks.sh has a shebang but git index mode is 100644' ]] ||
     fail "an annotation at line 0 must carry its path alone, got: $out"
-  [[ "$out" != *'Process completed'* && "$out" != *Declined* && "$out" != *'ADR number'* && "$out" != *'see the step log'* ]] ||
+  [[ "$out" != *'Process completed'* && "$out" != *Declined* && "$out" != *'basename is not lower-kebab-case'* && "$out" != *'see the step log'* ]] ||
     fail "a composite gate must quote neither runner, notice, run-gate nor aggregate annotations, got: $out"
   [[ "$(cat "$tmp/gh-calls")" == *'repos/o/r/check-runs/117510416627/annotations'* ]] ||
     fail "the annotations must come from this job's check run, got: $(cat "$tmp/gh-calls")"
@@ -363,15 +363,15 @@ JSON
     fail "no check run id must fall back without calling the API, got: $out"
 
   out=$(HYGIENE_OUTPUT_DIR='' RUNNER_TEMP='' GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS='' \
-    aggregate_results $'adr-numbers=failure\n')
+    aggregate_results $'docs-naming=failure\n')
   [[ "$out" == *'(no captured output).' ]] ||
     fail "no configured output directory must fall back, got: $out"
 
   : >"$summary"
   local rc=0
   out=$(HYGIENE_OUTPUT_DIR=$tmp/out GITHUB_STEP_SUMMARY=$summary STEP_LOG_CHECKS='' JOB_STATUS='' \
-    aggregate_results $'adr-numbers=failure\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
-  if [[ "$rc" -ne 1 || "$out" != *'title=adr-numbers failed'* || "$out" == *'git-hook-time-budget'* ]] ||
+    aggregate_results $'docs-naming=failure\ngit-hook-time-budget=skipped\n' 2>/dev/null) || rc=$?
+  if [[ "$rc" -ne 1 || "$out" != *'title=docs-naming failed'* || "$out" == *'git-hook-time-budget'* ]] ||
     grep -q 'git-hook-time-budget' "$summary"; then
     fail "a skipped check alongside a real failure must not emit a secondary error, got rc=$rc out=$out"
   fi
