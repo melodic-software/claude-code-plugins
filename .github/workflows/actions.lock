@@ -49,6 +49,7 @@ workflows:
         - 'actions/checkout@v7'
         - 'melodic-software/ci-workflows@main'
     '.github/workflows/maintenance-scan-codeql.yml': []
+    '.github/workflows/on-ad-hoc-agent.yml': []
     '.github/workflows/on-claude-code-release.yml':
         - 'actions/checkout@v7'
         - 'actions/upload-artifact@v7'

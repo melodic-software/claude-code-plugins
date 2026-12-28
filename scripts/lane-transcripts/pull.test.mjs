@@ -315,6 +315,12 @@ test("the transcript list covers every diff partition and leg of a review stage,
   assert.deepEqual(parseArtifactName("lane-transcript-code-review-p03-primary-2"), { jobId: "code-review-p03-primary", attempt: 2 });
 });
 
+test("the transcript list covers ad-hoc and ad-hoc-draft legs for on-ad-hoc-agent.yml", () => {
+  const adHoc = TRANSCRIPT_JOB_IDS["ci-workflows/ad-hoc-agent.yml"];
+  assert.deepEqual(adHoc, ["ad-hoc-p01-primary", "ad-hoc-p01-fallback", "ad-hoc-draft-p01-primary", "ad-hoc-draft-p01-fallback"]);
+  assert.ok(RUN_WORKFLOWS.includes("on-ad-hoc-agent.yml"));
+});
+
 test("a pull where every transcript fails to open for the key fails, so the stale alert can fire", () => {
   const { privateText } = generate();
   const other = generate();

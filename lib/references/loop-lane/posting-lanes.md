@@ -9,6 +9,7 @@ Record for the loop-lane [confirm-then-record pattern](README.md#confirm-then-re
 | Lane (workflow) | External writes | Mark |
 | --- | --- | --- |
 | `on-*` (callers of `ci-workflows` reusable workflows) | each job's `permissions:` in its file (issue labels/comments, pushes, PR reviews/comments, merge) | concurrency: each file's per-PR, per-issue or repo-wide group ([Concurrency](../pr-pipeline.md#concurrency)) |
+| `on-ad-hoc-agent` (standards-synced caller of `ci-workflows/ad-hoc-agent.yml`) | verified branches and PRs via OIDC broker in `draft-pr`/`pr` modes | concurrency: enforced inside `ci-workflows/.github/workflows/ad-hoc-agent.yml` (`ad-hoc-lane-<capability>-<base-branch>` for `draft-pr`/`pr`, `ad-hoc-lane-<capability>-<run_id>` for `readonly`/`verify`, `cancel-in-progress: false`) |
 | `pr-check-contract` | linkage comment | concurrency: per PR, `cancel-in-progress: false` |
 | `pr-require-checks` | cancels superseded merge-group runs (`clean-merge-group-zombies` job) | uncovered; [details](posting-lanes-details.md#pr-require-checks) |
 | `release-generate-dependabot-changelog-fragments` | fragment commit | concurrency: `dependabot-fragments` |

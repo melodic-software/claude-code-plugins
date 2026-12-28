@@ -258,6 +258,7 @@
   [".github/workflows/file-demotion-issues.yml", "gate"],
   [".github/workflows/maintenance-bump-pinned-versions.yml", "gate"],
   [".github/workflows/maintenance-monitor-signals.yml", "gate"],
+  [".github/workflows/on-ad-hoc-agent.yml", "gate"],
   [".github/workflows/on-claude-code-release.yml", "gate"],
   [".github/workflows/on-command-label.yml", "gate"],
   [".github/workflows/on-issue-triage.yml", "gate"],
