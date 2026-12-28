@@ -91,7 +91,7 @@ to add them.
 
 | Path | Holds |
 |---|---|
-| [`docs/plugin-philosophy.md`](docs/plugin-philosophy.md) | Design policy, naming, component stances, extensibility, setup contract, and convention registry. A new plugin passes the [security review](docs/adr/0158-review-every-new-trust-surface-of-a-plugin.md). Iterate locally with `claude --plugin-dir ./plugins/<name>` (or `./plugins`), `/reload-plugins`, and `claude plugin validate` |
+| [`docs/plugin-philosophy.md`](docs/plugin-philosophy.md) | Design policy, naming, component stances, extensibility, setup contract, and convention registry. A new plugin passes the [security review](lib/references/plugin-security-review.md). Iterate locally with `claude --plugin-dir ./plugins/<name>` (or `./plugins`), `/reload-plugins`, and `claude plugin validate` |
 | [`scripts/README.md`](scripts/README.md) | Validating a change before you push: affected tests, local forms of CI gates, the check-script contract |
 | [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's), [`REVIEW.md`](REVIEW.md) (what this repository adds, read by CI reviews) and [`docs/review/`](docs/review/README.md) | Review criteria |
 | [`docs/official-docs.md`](docs/official-docs.md) | Where to find the official Claude Code docs, and how to cite them |

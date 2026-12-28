@@ -1,4 +1,4 @@
-# Review every new trust surface of a plugin, and deny by default
+# Plugin security review
 
 A plugin runs with its user's rights and updates itself. Every new plugin, and every version that adds a trust surface, therefore passes this security review. A surface that can't be justified is refused.
 
@@ -25,3 +25,7 @@ A new trust surface re-opens every row. The [full reviews up to 2026-12-27](http
 | `wizard` | 2026-08-09 | A person approves the stages, the agent never runs the generated script, the library stops without a terminal, `open_url` takes `https` only, and the `.env` and `gh` writes are hardened | Weakening any of these five |
 | `formal-verification` | 2026-11-15 | Two typed downloads with checksums; upstream code at a pinned commit | A lane or job that runs the model checker, new people who may open pull requests, a new download source |
 | `songwriting` | 2026-12-15 | Sends only the query text to `api.datamuse.com` | Sending the optional key, a new host, changed terms of Datamuse |
+
+## Named readers
+
+- `docs/plugin-philosophy.md`, `README.md`
