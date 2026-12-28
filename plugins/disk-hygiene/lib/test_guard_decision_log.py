@@ -175,9 +175,10 @@ class GuardDecisionLogTests(unittest.TestCase):
                 token = prefix + stateless_jwt(header)
                 with self.subTest(header=header[:20], prefix=prefix):
                     self.assertGreater(len(token), 500)
-                    record = redacted_record(f"echo {token} x")
-                    command = record["command"]
-                    self.assertEqual(f"echo {decision_log.REDACTED} x", command)
+                    for start in ("echo ", r"line\n", r"line\r", r"line\t"):
+                        record = redacted_record(f"{start}{token} x")
+                        command = record["command"]
+                        self.assertEqual(f"{start}{decision_log.REDACTED} x", command)
                     for fragment in (FAKE_PAYLOAD[:12], FAKE_SIGNATURE[-12:]):
                         self.assertNotIn(fragment, command)
 

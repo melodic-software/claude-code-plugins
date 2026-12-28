@@ -206,6 +206,24 @@ describe("checkBundles", () => {
 });
 
 describe("assemblePlugins", () => {
+  it("resolves a shared source and its renamed companion before copying into a standalone plugin", () => {
+    const fs = seedFixture();
+    const source = ".shared-files/home/hooks";
+    const helper = "lib/helper.sh";
+    const part = "lib/renamed.sh";
+    const output = ".dist/plugins/alpha/scripts";
+    const imports = { [`#${helper}`]: `./${source}/entry.sh`, [`#${part}`]: `./${source}/part.sh` };
+    fs.addFile("package.json", JSON.stringify({ imports }))
+      .addFile("scripts/plugin-bundle-parts.txt", `${helper} ${part}`)
+      .addFile(`${source}/entry.sh`, "from home", 0o755)
+      .addFile(`${source}/part.sh`, "companion");
+    fs.files.delete(helper);
+    assemblePlugins(fs);
+    assert.equal(fs.readTextFile(`${output}/helper.sh`), "from home");
+    assert.equal(fs.readTextFile(`${output}/renamed.sh`), "companion");
+    assert.equal(fs.lstat(`${output}/helper.sh`)?.mode, 0o755);
+  });
+
   it("materializes source + mapped canonicals into .dist/plugins/<name>/ preserving +x bits", () => {
     const fs = seedFixture();
     const result = assemblePlugins(fs);

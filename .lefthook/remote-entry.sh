@@ -80,7 +80,7 @@ assemble_remote_plugin() {
   if [ -n "$_head" ] && [ "$_is_lefthook_remote" -eq 0 ] && command -v git >/dev/null 2>&1; then
     _dirty=$(
       unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_COMMON_DIR GIT_PREFIX GIT_OBJECT_DIRECTORY
-      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts scripts/plugin-bundles.txt scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt scripts/shared-copy-parts.txt 2>/dev/null || true
+      git -C "$_root" status --porcelain -- "plugins/$_plugin" lib docs/contracts package.json shared-files.json shared-files.mjs scripts/prepare-shared-files.sh scripts/plugin-bundles.txt scripts/plugin-bundles.d scripts/plugin-bundle-parts.txt scripts/shared-copy-parts.txt 2>/dev/null || true
     )
     if [ -n "$_dirty" ]; then
       _head=""
@@ -118,6 +118,7 @@ assemble_remote_plugin() {
   if [ "$_has_bundle" -eq 0 ]; then
     return 0
   fi
+  if [ -f "$_root/scripts/prepare-shared-files.sh" ]; then sh "$_root/scripts/prepare-shared-files.sh" || return 1; fi
   mkdir -p "$_stage_parent" || return 1
   _stage="$_stage_parent/.${_plugin}.$$"
   rm -rf "$_stage"

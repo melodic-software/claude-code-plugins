@@ -1111,7 +1111,7 @@ if venv_bin=$(pytest_python::venv_bin); then
 fi
 
 failed=0
-if [[ ${#runnable[@]} -gt 0 ]] && [[ "$jobs" -gt 1 || -n "$budget" ]]; then
+if [[ ${#runnable[@]} -gt 0 ]] && [[ "$jobs" -gt 1 || -n "$budget" || -f "$SCRIPT_DIR/prepare-shared-files.sh" ]]; then
   echo "Running ${#runnable[@]} selected shell suite(s) across up to $jobs job(s)${budget:+ within a ${budget}s budget}." >&2
   list="$WORK_DIR/selection.txt"
   printf '%s\n' "${runnable[@]}" >"$list"

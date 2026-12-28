@@ -269,7 +269,8 @@ if ((! force)); then
   (cd "$ROOT" && gate_entry::require_base "$base" "GIT HOOK TIME BUDGET: base $base is not a commit in this clone.")
   records="$(mktemp)" || exit 2
   trap 'rm -f "$records"' EXIT
-  watched=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list" "$ci_list" .github/actions/pr-require-checks/check-hook-budget-linux/action.yml .github/actions/pr-require-checks/check-hook-budget-windows/action.yml .github/scripts/pr-require-checks/resolve-linux-hook-budget-scope.sh .github/scripts/pr-require-checks/run-hook-time-budget.sh)
+  mapfile -t watched < <(plugin_hook_assets::inputs)
+  watched+=(lefthook.yml '.lefthook/*' 'plugins/*/git-hooks/*' scripts/check-git-hook-time-budget.sh scripts/git-hook-budget-exempt.txt "$over_list" "$ci_list" .github/actions/pr-require-checks/check-hook-budget-linux/action.yml .github/actions/pr-require-checks/check-hook-budget-windows/action.yml .github/scripts/pr-require-checks/resolve-linux-hook-budget-scope.sh .github/scripts/pr-require-checks/run-hook-time-budget.sh)
   for c in "${configs[@]:1}"; do
     plugin="${c%/git-hooks/*}"
     [[ "$plugin" != "$c" ]] || continue

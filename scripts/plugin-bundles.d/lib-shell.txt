@@ -746,3 +746,5 @@ lib/report-harness-problem.sh plugins/fleet/lib/report-harness-problem.sh
 lib/report-harness-problem.sh plugins/harness-ops/lib/report-harness-problem.sh
 lib/report-harness-problem.sh plugins/plugin-diagnostics/lib/report-harness-problem.sh
 lib/report-harness-problem.sh plugins/work-items/lib/report-harness-problem.sh
+lib/github-token.regex plugins/disk-hygiene/lib/github-token.regex
+lib/github-token.regex plugins/session-flow/scripts/github-token.regex

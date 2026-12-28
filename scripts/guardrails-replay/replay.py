@@ -16,6 +16,7 @@ import io
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tarfile
@@ -33,6 +34,8 @@ OUT = REPO / ".work/guardrails-replay"
 MADE_UP = HERE / "made-up-calls.jsonl"
 IMAGE = "guardrails-replay-box"
 SOURCES = ("lib", "scripts/*.txt", "docs/contracts", "plugins/guardrails")
+PIN = "shared-files.json"
+BUNDLE_INPUTS = (PIN, "package.json")
 TOOLS = re.compile(
     "Bash|PowerShell|Write|Edit|NotebookEdit|Monitor|Artifact|mcp__.+", re.DOTALL
 )
@@ -58,13 +61,41 @@ def output(*argv: str | Path, sent: bytes | None = None) -> bytes:
     return done.stdout
 
 
+def prepare_build(work: Path) -> None:
+    if not (work / PIN).exists():
+        return
+    # Invariant: a replay never executes the build's launcher or downloads a tool it chose.
+    manifest = json.loads((work / PIN).read_bytes())
+    trusted = json.loads((REPO / PIN).read_bytes())
+    output("git", "init", "-q", "--template=", work)
+    output("git", "-C", work, "add", "-f", "plugins/guardrails")
+    if manifest == trusted:
+        output("sh", REPO / "scripts/prepare-shared-files.sh")
+        for home in trusted["homes"]:
+            shutil.copytree(REPO / home["to"], work / home["to"])
+        return
+    if any(
+        home["repository"] != trusted["tool"]["repository"]
+        for home in manifest["homes"]
+    ):
+        raise ValueError(
+            "Replay requires a trusted shared-files tool and standards home"
+        )
+    manifest["tool"] = trusted["tool"]
+    (work / PIN).write_text(json.dumps(manifest))
+    (work / ".gitignore").write_text("/.shared-files/\n")
+    launcher = "shared-files.mjs"
+    shutil.copyfile(REPO / launcher, work / launcher)
+    output("node", work / launcher)
+
+
 def build_folder(build: str, work: Path) -> Path:
     given = Path(build)
     if (given / "hooks/run-guards.sh").exists():
         return given
     if given.is_dir():
         listed = ("git", "-C", given, "ls-files", "-coz", "--exclude-standard")
-        names = output(*listed, "--", *SOURCES).decode().split("\0")
+        names = output(*listed, "--", *SOURCES, *BUNDLE_INPUTS).decode().split("\0")
         packed = io.BytesIO()
         with tarfile.open(fileobj=packed, mode="w") as tar:
             for name in filter(None, names):
@@ -72,11 +103,27 @@ def build_folder(build: str, work: Path) -> Path:
                     tar.add(given / name, name)
         source = packed.getvalue()
     else:
+        inputs = (
+            output(
+                "git",
+                "-C",
+                REPO,
+                "ls-tree",
+                "--name-only",
+                "--end-of-options",
+                build,
+                "--",
+                *BUNDLE_INPUTS,
+            )
+            .decode()
+            .splitlines()
+        )
         source = output(
-            "git", "-C", REPO, "archive", "--end-of-options", build, *SOURCES
+            "git", "-C", REPO, "archive", "--end-of-options", build, *SOURCES, *inputs
         )
     with tarfile.open(fileobj=io.BytesIO(source)) as tar:
         tar.extractall(work, filter="data")
+    prepare_build(work)
     assemble = ["bash", REPO / "scripts/assemble-plugins.sh", "--plugin", "guardrails"]
     output(*assemble, "--out-dir", "out", "--root", work)
     return work / "out/plugins/guardrails"

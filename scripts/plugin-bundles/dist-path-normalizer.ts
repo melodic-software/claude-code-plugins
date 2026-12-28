@@ -115,7 +115,8 @@ export const normalizeDistPath = (
   if (inner === null) {
     return relPath;
   }
-  return destinationToCanonical.get(inner) ?? inner;
+  const source = destinationToCanonical.get(inner) ?? inner;
+  return source.startsWith(".shared-files/") ? "shared-files.json" : source;
 };
 
 export const normalizeReadPaths = (

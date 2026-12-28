@@ -6,6 +6,7 @@ SCRIPT_SRC="${BASH_SOURCE[0]}"
 [[ "$SCRIPT_SRC" == */* ]] || SCRIPT_SRC="./$SCRIPT_SRC"
 SCRIPT_DIR="$(cd "${SCRIPT_SRC%/*}" && pwd)" || exit 2
 cd "$SCRIPT_DIR/.." || exit 2
+if [[ -f "scripts/prepare-shared-files.sh" ]]; then sh "scripts/prepare-shared-files.sh" || exit 2; fi
 
 case "${1:-}" in
   '' | --check) ;;

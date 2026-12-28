@@ -2,6 +2,7 @@ import path from "node:path";
 
 import type { BundleEntry, BundleManifest, BundlePart } from "./bundle-manifest.ts";
 import {
+  assertSafeRelativePath,
   expandBundleManifestWithParts,
   FALLBACK_MANIFEST_PATH,
   PLUGIN_NAME_RE,
@@ -196,6 +197,28 @@ function expandExplicitManifestSelection(
   return [explicitManifestPath];
 }
 
+export function sharedSources(fs: FsPort): ReadonlyMap<string, string> {
+  const file = "package.json";
+  const aliases = new Map<string, string>();
+  if (!fs.exists(file)) return aliases;
+  assertRegularFileNoSymlink(fs, file);
+  const { imports } = JSON.parse(fs.readTextFile(file));
+  for (const [key, target] of Object.entries(imports ?? {})) {
+    if (
+      !key.startsWith("#lib/") ||
+      typeof target !== "string" ||
+      !target.startsWith("./.shared-files/")
+    )
+      continue;
+    const name = key.slice(1);
+    const source = target.slice(2);
+    assertSafeRelativePath(name, "alias", file, 1);
+    assertSafeRelativePath(source, "source", file, 1);
+    aliases.set(name, source);
+  }
+  return aliases;
+}
+
 function loadManifestFiles(
   fs: FsPort,
   manifestPaths: readonly string[],
@@ -216,7 +239,7 @@ function loadManifestFiles(
     parts,
     partsPath ?? manifestPath,
     manifestPath,
-    { allowUnusedParts },
+    { allowUnusedParts, aliases: sharedSources(fs) },
   );
   return { manifestPath, partsPath, manifest };
 }

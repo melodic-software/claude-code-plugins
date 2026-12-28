@@ -4,7 +4,13 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 
 import { createNodeFsPort, createNodeGitPort } from "./adapters.ts";
-import { assemblePlugins, checkBundles, DEFAULT_OUT_DIR, loadBundleManifest } from "./assembler.ts";
+import {
+  assemblePlugins,
+  checkBundles,
+  DEFAULT_OUT_DIR,
+  loadBundleManifest,
+  sharedSources,
+} from "./assembler.ts";
 import { renderPrintManifest } from "./bundle-manifest.ts";
 
 export interface CliIo {
@@ -175,6 +181,7 @@ function executeAction(mode: Exclude<Mode, "help">, parsed: ParsedArgs, io: CliI
   switch (mode) {
     case "print-manifest": {
       const { manifest } = loadBundleManifest(fsPort, parsed.manifestPath, parsed.partsPath);
+      for (const alias of sharedSources(fsPort).keys()) io.stdout(`alias\t${alias}\n`);
       io.stdout(renderPrintManifest(manifest));
       return 0;
     }

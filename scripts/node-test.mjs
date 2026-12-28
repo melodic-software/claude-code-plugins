@@ -27,6 +27,11 @@ export function main(args) {
     console.error(error.message);
     return 2;
   }
+  const prepare = fileURLToPath(new URL("./prepare-shared-files.sh", import.meta.url));
+  if (existsSync(prepare)) {
+    const setup = spawnSync("sh", [prepare], { stdio: "inherit" });
+    if (setup.status !== 0) return setup.status ?? 1;
+  }
   const run = spawnSync(process.execPath, ["--test", ...cap, ...args], { stdio: "inherit" });
   if (run.error) {
     console.error(`node-test: ${run.error.message}`);

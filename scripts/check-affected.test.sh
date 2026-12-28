@@ -19,7 +19,8 @@ git_init_test_repo "$repo" || exit 2
 cp "$SELF_DIR/check-affected.sh" "$SELF_DIR/shellcheck-scripts.sh" "$repo/scripts/"
 patterns_lib=plugins/guardrails/lib/path-detection/machine-path-patterns.sh
 mkdir -p "$repo/${patterns_lib%/*}"
-cp "$SELF_DIR/../$patterns_lib" "$repo/$patterns_lib"
+pattern_source="$(bash "$SELF_DIR/ensure-assembled-plugins.sh" --resolve "$patterns_lib")" || exit 2
+cp "$pattern_source" "$repo/$patterns_lib"
 write_check_stubs "$repo/scripts" setup-env
 printf '#!/usr/bin/env bash\necho "check-changed-skills ran: $* skip-script-tests=${CHECK_SKILL_SKIP_SCRIPT_TESTS-unset} deadline=${PLUGIN_TEST_DEADLINE-unset}" >&2\n[[ -z "${STUB_SKILL_SKIP_LINE:-}" ]] || echo "$STUB_SKILL_SKIP_LINE"\nexit "${STUB_CHECK_CHANGED_SKILLS:-0}"\n' \
   >"$repo/scripts/check-changed-skills.sh"
@@ -283,7 +284,7 @@ if [[ -n "$pinned_types" && "$pinned_types" == "$local_types" ]]; then
 else
   bad "machine_paths_default_types is the composite's extensions default" "pinned '$pinned_types' local '$local_types'"
 fi
-if cmp -s "$composite/machine-path-patterns.sh" "$SELF_DIR/../$patterns_lib"; then
+if cmp -s "$composite/machine-path-patterns.sh" "$pattern_source"; then
   ok "the guardrails patterns file is the composite's"
 else
   bad "the guardrails patterns file is the composite's"

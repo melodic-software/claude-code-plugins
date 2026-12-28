@@ -378,6 +378,7 @@ function finalizeManifest(state: ManifestBuilderState): BundleManifest {
 }
 
 export interface ExpandManifestOptions {
+  readonly aliases?: ReadonlyMap<string, string>;
   readonly allowUnusedParts?: boolean;
 }
 
@@ -398,17 +399,22 @@ export function expandBundleManifestWithParts(
     canonicalSet: new Set(),
   };
   const baseCanonicals = new Set<string>();
+  const source = (name: string) => options.aliases?.get(name) ?? name;
 
   for (const entry of entries) {
     baseCanonicals.add(entry.canonical);
-    registerManifestEntry(state, entry, manifestSourceLabel);
+    registerManifestEntry(
+      state,
+      { ...entry, canonical: source(entry.canonical) },
+      manifestSourceLabel,
+    );
     const companionParts = partsByCanonical.get(entry.canonical) ?? [];
     for (const partRow of companionParts) {
       const partBase = posixBasename(partRow.part);
       const destination = joinDirAndBase(posixDirname(entry.destination), partBase);
       const pluginRelPath = joinDirAndBase(posixDirname(entry.pluginRelPath), partBase);
       const partEntry: BundleEntry = Object.freeze({
-        canonical: partRow.part,
+        canonical: source(partRow.part),
         destination,
         plugin: entry.plugin,
         pluginRelPath,

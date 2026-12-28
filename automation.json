@@ -145,22 +145,9 @@
       }
     }
   },
-  "x-freeze": {
-    "reason": "owner-keep: the owner froze this repository on 27 December 2026, so the lanes that start new work are off in stages: https://github.com/melodic-software/claude-code-plugins/blob/main/README.md"
-  },
   "stages": {
     "checks": {
       "enabled": true
-    },
-    "code-review": {
-      "escalateOn": [
-        "findings"
-      ]
-    },
-    "security-review": {
-      "escalateOn": [
-        "findings"
-      ]
     },
     "spec-verify": {
       "enabled": true
@@ -175,18 +162,6 @@
     },
     "work-admission": {
       "enabled": true
-    },
-    "work-implementation": {
-      "enabled": false
-    },
-    "code-simplification": {
-      "enabled": false
-    },
-    "code-tidying": {
-      "enabled": false
-    },
-    "architecture-scanning": {
-      "enabled": false
     },
     "mutation-testing": {
       "setupCommand": "bash scripts/setup-env.sh",

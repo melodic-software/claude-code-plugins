@@ -36,6 +36,7 @@ Exit 0 when all selected checks pass (or nothing changed), 1 when any check fail
 EOF
 }
 
+if [[ -f "$SCRIPT_DIR/prepare-shared-files.sh" ]]; then sh "$SCRIPT_DIR/prepare-shared-files.sh" || exit 2; fi
 base="origin/main"
 base_set=0
 staged=0
@@ -539,7 +540,7 @@ fi
 if ((need_bidi)) && has_standard "components/bidi-unicode/check-bidi-unicode.mjs"; then
   register_check "bidi-unicode" "node <standards>/components/bidi-unicode/check-bidi-unicode.mjs --root ."
 fi
-if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
+if ((need_code_comment)) && [[ -f "$ROOT/plugins/code-tidying/git-hooks/entries.json" || -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint.sh" ]]; then
   register_check "comment-lint" "sh plugins/code-tidying/git-hooks/comment-lint.sh --worktree"
 fi
 if ((need_docs_naming)) && [[ -f "$ROOT/scripts/check-docs-naming.sh" ]]; then
@@ -825,7 +826,7 @@ run_one() {
         STANDARDS_DIR="$std_dir" sh "$cl_script" || rc=$?
       else
         {
-          if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "$ROOT/plugins/code-tidying/git-hooks/comment-lint-ci.sh" ]]; then
+          if [[ -n "$mb" && "$(git rev-parse HEAD 2>/dev/null)" != "$mb" && -f "${cl_script%.sh}-ci.sh" ]]; then
             cl_ci_script="$(resolve_plugin_script "plugins/code-tidying/git-hooks/comment-lint-ci.sh")" || return 2
             STANDARDS_DIR="$std_dir" bash "$cl_ci_script" HEAD "$mb"
           fi &&

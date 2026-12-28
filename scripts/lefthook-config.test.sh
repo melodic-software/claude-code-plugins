@@ -33,10 +33,12 @@ else
 fi
 
 local_jobs="$(grep -E '^[[:space:]]+- name:' "$CONFIG" | sed -E 's/^[[:space:]]+- name:[[:space:]]*//' | tr '\n' ' ')"
-if [[ "$local_jobs" == "branch-checks " ]] && grep -q 'run: scripts/pre-push-branch-checks.sh' "$CONFIG"; then
-  ok "lefthook.yml's only own job is the pre-push branch-checks job"
+if [[ "$local_jobs" == "prepare-shared-files branch-checks " ]] &&
+  grep -q 'run: sh scripts/prepare-shared-files.sh' "$CONFIG" &&
+  grep -q 'run: scripts/pre-push-branch-checks.sh' "$CONFIG"; then
+  ok "lefthook.yml prepares shared files and runs branch checks"
 else
-  fail "lefthook.yml's own jobs must be exactly branch-checks running scripts/pre-push-branch-checks.sh, got: $local_jobs"
+  fail "lefthook.yml's own jobs must prepare shared files and run branch checks, got: $local_jobs"
 fi
 
 if ! grep -q 'standards-pre-push-content' "$CONFIG" && ! grep -q 'guardrails-remote-pre-push-content' "$CONFIG"; then

@@ -1,8 +1,5 @@
 # Melodic Software Claude Code plugins
 
-> **Frozen since 27 December 2026.** Only security fixes, and fixes to plugins that the owner uses or
-> to files that other repositories read, are welcome. What is unused is removed after 26 January 2027.
-
 A public [Claude Code](https://code.claude.com/docs) plugin marketplace of reusable, repo-agnostic
 skills, hooks, and agents. Each plugin works in any repository, and consumers customize it without
 editing the plugin itself.
@@ -77,7 +74,8 @@ to add them.
 | [`scripts/README.md`](scripts/README.md) | Validating a change before you push: affected tests, local forms of CI gates, the check-script contract |
 | [`REVIEW.md`](https://github.com/melodic-software/standards/blob/main/REVIEW.md) (the organization's), [`REVIEW.md`](REVIEW.md) (what this repository adds, read by CI reviews) and [`docs/review/`](docs/review/README.md) | Review criteria |
 | [`docs/official-docs.md`](docs/official-docs.md) | Where to find the official Claude Code docs, and how to cite them |
-| `lib/` | The shared helper files. `scripts/sync-shared-copies.sh` copies each one listed in `scripts/shared-copies.txt` into the plugins that use it, with the modules `scripts/shared-copy-parts.txt` lists for it, and CI rejects a copy that differs, so edit `lib/`, never a copy |
+| [`shared-files.json`](shared-files.json) | The standards commit and paths used by [the fetcher](https://github.com/melodic-software/standards/tree/main/components/shared-files). Run `sh scripts/prepare-shared-files.sh` for a local checkout. |
+| `lib/` and [`scripts/plugin-bundles.d/`](scripts/plugin-bundles.d/) | Edit local helpers in `lib/`. The assembler puts local and fetched helpers into complete plugins on `dist`. |
 | `prompts/` | Launch-prompt templates to fill in and paste into a session |
 | `.github/` | Workflows and the policy files they read |
 

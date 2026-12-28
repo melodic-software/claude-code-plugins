@@ -16,7 +16,14 @@ beside them. This page covers running them before you push.
 bash scripts/setup-env.sh
 ```
 
-It installs the test dependencies, and the git hooks when one is missing
+Setup fetches the pinned sources in `shared-files.json` and links the shell helpers in `lib/`.
+For just that step, run `sh scripts/prepare-shared-files.sh` with Git and Node 24 or newer.
+The first run needs access to standards. Later runs reuse the ignored `.shared-files/` checkout.
+To update it, follow the [fetcher instructions](https://github.com/melodic-software/standards/tree/main/components/shared-files).
+Edit destinations in `scripts/plugin-bundles.d/` and root helper aliases in `package.json` imports.
+Run `npm test -- path/to/test` for a single plugin test. Assembly and published hooks prepare their own inputs.
+
+Setup also installs the test dependencies, and the git hooks when one is missing
 ([shared hooks: setup on a fresh clone](https://github.com/melodic-software/standards/blob/main/components/lefthook/README.md#setup-on-a-fresh-clone)).
 
 ## Validate a change
@@ -131,7 +138,7 @@ Every gate below has a local form.
 | `policy-ratchets` | `node <standards>/components/policy-ratchets/check-policy-ratchets.mjs --root . --base-ref origin/main --files <paths>` | Zero-dep CLI from cached `standards`; wired automatically into `scripts/pre-pr-check.sh` and `scripts/check-affected.sh`. |
 | `PR Check Contract` | `scripts/check-pr-contract-local.sh --title "<title>" --body-file <path>` | Runs cached `pr-convention-policy.mjs`, `check-body-sections.sh --contract`, `ci-squash-header-lines.sh` and `ci-follow-ups-marker.sh`. |
 
-`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, the copy of the patterns file the composite sources, with the `machineSpecificPathsExclude` pathspecs of the branch's `automation.json` that leave out nothing `origin/main` scans. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
+`scripts/check-affected.sh` runs the rows that apply to a diff, `typos`, `machine-specific-paths`, `plugin-options-docs`, `changelog-parity`, `comment-hygiene`, `vocabulary` and `markdown` among them, and prints `CI only: <gate>` for every hygiene gate it leaves to CI, the whole-repo scanners included. Its `machine-specific-paths` check repeats the composite's scan and exemptions over `plugins/guardrails/lib/path-detection/machine-path-patterns.sh`, assembled from the same standards component as the composite, with the `machineSpecificPathsExclude` pathspecs of the branch's `automation.json` that leave out nothing `origin/main` scans. `scripts/check-affected-gates.txt` lists each gate and how it is covered.
 `scripts/aggregate-hygiene-results.sh` consumes CI step outcomes; it does not run the gates.
 
 - **Claim:** every row of the mapping table is a local command; `machine-specific-paths` runs the

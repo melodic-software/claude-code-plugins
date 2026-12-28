@@ -1,5 +1,10 @@
 # shellcheck shell=bash
 
+plugin_hook_assets::inputs() {
+  printf '%s\n' package.json shared-files.json shared-files.mjs scripts/prepare-shared-files.sh \
+    scripts/plugin-bundles.d/standards.txt scripts/plugin-bundle-parts.txt scripts/plugin-bundles/link-library.ts
+}
+
 plugin_hook_assets::list() {
   jq -js '
     if length != 1 or (.[0].entries | type) != "array" then error("invalid hook entries")

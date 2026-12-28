@@ -12,6 +12,12 @@ register_sync_block() {
     echo "       Teach scripts/affected-tests.sh the new manifest shape; do not hardcode a copy list." >&2
     exit 2
   fi
+  if [[ "$src" == .shared-files/* ]]; then
+    local input
+    for input in shared-files.json shared-files.mjs package.json; do
+      SYNC_SCRIPT_SRC["$input"]+="$src"$'\n'
+    done
+  fi
   SYNC_SCRIPT_SRC["$script"]+="$src"$'\n'
   if [[ -z "$patterns" ]]; then
     SYNC_SRC_COPIES["$src"]="${SYNC_SRC_COPIES[$src]:-}"
@@ -76,6 +82,10 @@ build_sync_map() {
         value="${line#*$'\t'}"
       fi
       case "$kind" in
+        alias)
+          local pin=shared-files.json
+          SYNC_SRC_COPIES["$pin"]+="$value"$'\n'
+          ;;
         src)
           block_src+=("$value")
           block_patterns+=("")

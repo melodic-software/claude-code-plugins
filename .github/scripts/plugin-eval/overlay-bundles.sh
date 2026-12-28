@@ -20,6 +20,7 @@ overlay_plugin_bundles() {
     )
   fi
   [[ ${#manifests[@]} -gt 0 ]] || return 0
+  if [[ -f "$bundle_root/scripts/prepare-shared-files.sh" ]]; then sh "$bundle_root/scripts/prepare-shared-files.sh" || return 1; fi
   local canon dest sub
   while IFS=$'\t' read -r canon dest; do
     [[ -n "$canon" && -n "$dest" ]] || continue

@@ -54,6 +54,28 @@ describe("checkBundleHygiene", () => {
     }
   });
 
+  it("matches a shell helper's sibling program through its shared import", () => {
+    const { root, write } = makeFixture();
+    try {
+      const alias = "lib/task.awk";
+      const source = ".shared-files/home/parse.awk";
+      const script = "lib/run.sh";
+      const plugin = "plugins/alpha";
+      write("package.json", JSON.stringify({ imports: { [`#${alias}`]: `./${source}` } }));
+      write(script, "awk -f task.awk");
+      write(source, "{print}");
+      write(
+        "scripts/plugin-bundles.txt",
+        `${script} ${plugin}/${script}\n${alias} ${plugin}/${alias}`,
+      );
+      assert.deepEqual(checkBundleHygiene(buildCtx(root)).failures, []);
+      write("scripts/plugin-bundles.txt", `${script} ${plugin}/${script}`);
+      assert.equal(checkBundleHygiene(buildCtx(root)).failures.length, 1);
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("fails when a committed bundle copy exists or a canonical source is missing", () => {
     const { root, write } = makeFixture();
     try {

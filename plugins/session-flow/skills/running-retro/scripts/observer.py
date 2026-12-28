@@ -637,7 +637,9 @@ _REDACTIONS: tuple[tuple[re.Pattern, str], ...] = (
     ),
     (re.compile(r"\b(?:sk|rk|pk)-[A-Za-z0-9_-]{16,}"), "<REDACTED: API key>"),
     (
-        re.compile(r"\b(?:ghs_[A-Za-z0-9._-]{36,}|gh[pousr]_[A-Za-z0-9]{20,})"),
+        re.compile(
+            (_SCRIPTS / "github-token.regex").read_text(encoding="utf-8").strip()
+        ),
         "<REDACTED: GitHub token>",
     ),
     (re.compile(r"\bxox[baprs]-[A-Za-z0-9-]{10,}"), "<REDACTED: Slack token>"),

@@ -62,11 +62,18 @@ for entries in "$ROOT"/plugins/*/git-hooks/entries.json; do
   }
   for asset in "${assets[@]}"; do hook_asset["${plugin%/git-hooks/entries.json}/$asset"]=1; done
 done
+mapfile -t hook_inputs < <(plugin_hook_assets::inputs)
 while IFS= read -r -d '' f; do
   [[ -z "${hook_asset[$f]:-}" ]] || {
     hook_change=true
     break
   }
+  for input in "${hook_inputs[@]}"; do
+    if [[ "$f" == "$input" ]]; then
+      hook_change=true
+      break 2
+    fi
+  done
   case "$f" in
     plugins/*/git-hooks/* | lib/git-hooks/* | .lefthook/* | "$plugin_list" | scripts/check-excluded-hook-jobs.sh)
       hook_change=true
