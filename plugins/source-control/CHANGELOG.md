@@ -3,12 +3,6 @@
 All notable changes to the `source-control` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
-## [23.1.2] - 2026-12-28
-
-### Fixed
-
-- `babysit-prs` sends a Dependabot update to review when the policy lists `*` for its ecosystem and folder, and matches .NET SDK updates to their `dotnet-sdk` entries. It merged both on a green check alone.
-
 ## [23.1.1] - 2026-12-28
 
 ### Changed
