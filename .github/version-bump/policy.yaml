@@ -89,3 +89,22 @@ tools:
     fields:
       - path: {regex: '^ACTIONLINT_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
         digest: {asset: 'actionlint_{version}_windows_amd64.zip'}
+
+  gdtoolkit:
+    class: third-party
+    line: minor
+    file: .github/scripts/pr-require-checks/install-hook-linters.sh
+    version: {regex: '^GDTOOLKIT_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
+    source: {type: pypi, package: gdtoolkit}
+
+  sqruff:
+    class: third-party
+    line: minor
+    file: .github/scripts/pr-require-checks/install-hook-linters.sh
+    version: {regex: '^SQRUFF_WINDOWS_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
+    source: {type: github-release, repo: quarylabs/sqruff, tagPrefix: v}
+    verify:
+      note: sha256 from the .sha256 file quarylabs/sqruff publishes beside the archive
+    fields:
+      - path: {regex: '^SQRUFF_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
+        digest: {url: 'https://github.com/quarylabs/sqruff/releases/download/v{version}/sqruff-windows-x86_64.zip.sha256'}
