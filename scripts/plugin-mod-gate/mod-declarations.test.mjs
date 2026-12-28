@@ -247,6 +247,38 @@ describe("handler types that cannot refuse on an event are no guard", () => {
   });
 });
 
+describe("background command handlers are no guard", () => {
+  const NO_GUARD = /guardrails: no settings hook on a guard event is left/;
+  const guardedBy = (...handlers) =>
+    failuresOf({ guardrails: { [HOOKS]: settingsHook("Stop", handlers) } });
+
+  for (const field of ["async", "asyncRewake"]) {
+    const background = { ...COMMAND, [field]: true };
+    it(`counts no command handler with ${field}: true`, () => {
+      assertOneFailure(guardedBy(background), NO_GUARD);
+    });
+    it(`counts a command handler with ${field}: false`, () => {
+      assert.deepEqual(guardedBy({ ...COMMAND, [field]: false }), []);
+    });
+    it(`counts a blocking handler beside one with ${field}: true`, () => {
+      assert.deepEqual(guardedBy(background, COMMAND), []);
+    });
+    it(`counts an http handler with ${field}: true, a field only command handlers have`, () => {
+      assert.deepEqual(guardedBy({ type: "http", url: "https://example.com", [field]: true }), []);
+    });
+    it(`leaves an unlisted plugin alone whose only hook has ${field}: true`, () => {
+      assert.deepEqual(failuresOf({ audit: { [HOOKS]: settingsHook("Stop", [background]) } }), []);
+    });
+    it(`calls an approval stale when the hook left has ${field}: true`, () => {
+      const both = { ...MODULE, ...settingsHook("Stop", [background]) };
+      assertOneFailure(
+        failuresOf({ ui: { [HOOKS]: both } }, approval(["Stop"])),
+        /ui: stale approval: no Stop settings hook is left/,
+      );
+    });
+  }
+});
+
 describe("mods beside settings guards", () => {
   for (const event of ["PreToolUse", "Stop"]) {
     const both = { [HOOKS]: { ...MODULE, ...settingsHook(event) } };

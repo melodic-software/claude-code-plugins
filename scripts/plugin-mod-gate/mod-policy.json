@@ -52,7 +52,6 @@
     "guardrails",
     "multi-agent",
     "planning",
-    "plugin-diagnostics",
     "review",
     "source-control",
     "testing-hooks",

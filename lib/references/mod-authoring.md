@@ -189,7 +189,8 @@ This section is the one explanation of that policy; the file is its data.
   settings hook. A plugin that gains such a hook must be listed, and one that loses its last must be
   unlisted by a reviewer. A mod plugin that keeps such hooks lists their events under
   `settingsGuards`. Only a handler with its required fields, of a type that can refuse
-  on that event, counts as a hook.
+  on that event, counts as a hook; a command handler with `async` or `asyncRewake` set to `true` runs
+  in the background and cannot refuse, so it does not.
 
 The gate reads each plugin as shipped, with its bundled files: when any bundle manifest, the legacy
 `scripts/shared-copies.txt` included, has an entry, every plugin is validated from the assembled tree,
@@ -204,8 +205,10 @@ inline in `plugin.json`, so the gate fails it.
 - **Pointer**: for the events that can block, see
   [hooks: exit code 2 behavior per event](https://code.claude.com/docs/en/hooks#exit-code-2-behavior-per-event);
   for handler types and their required fields, see
-  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields); for the
-  report, see
+  [hooks: hook handler fields](https://code.claude.com/docs/en/hooks#hook-handler-fields); for
+  background handlers, see
+  [hooks: run hooks in the background](https://code.claude.com/docs/en/hooks#run-hooks-in-the-background);
+  for the report, see
   [CLI reference: JSON validation report](https://code.claude.com/docs/en/plugins/cli-reference#json-validation-report);
   for calls that start a turn, see
   [api: start a turn from a background job](https://code.claude.com/docs/en/plugins/mods/api#start-a-turn-from-a-background-job).

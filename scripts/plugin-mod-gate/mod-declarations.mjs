@@ -79,9 +79,15 @@ function modulesOf({ file, base, config }, problems) {
   return modules.map((path) => ({ file, path: posix.normalize(posix.join(base, path)) }));
 }
 
+// https://code.claude.com/docs/en/hooks#run-hooks-in-the-background says these handlers cannot block,
+// and that only command handlers have the fields.
+const runsInBackground = ({ type, async, asyncRewake }) =>
+  type === "command" && (async === true || asyncRewake === true);
+
 function canGuard(event, handler) {
   return (
     isRecord(handler) &&
+    !runsInBackground(handler) &&
     GUARD_HANDLERS[event].includes(handler.type) &&
     HANDLER_FIELDS[handler.type].every((field) => isText(handler[field]))
   );
