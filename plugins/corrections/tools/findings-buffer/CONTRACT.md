@@ -101,8 +101,13 @@ only an adapter that keeps rows on the machine until routing to a hosted sink ex
 `lib/report-harness-problem.sh --bridge-findings-buffer` appends to the `local-file` storage without
 `buffer.sh`, because the plugins that bundle it do not ship this one. It takes the same lock in the
 same order, refuses the same symlinks, redacts with its own patterns, and holds a row to the 2048-byte
-cap, setting `"truncated": true` when it trims. Its rows carry `kind: "harness-problem"` and hold the
-record under `problem`. A repository bound to another adapter still reads them, since `buffer.sh read`
+cap, setting `"truncated": true` when it trims. Those patterns are a hand-kept subset of the gitleaks
+rules `buffer.sh` runs (common token prefixes, Slack webhooks, `Authorization` headers, credential
+assignments and credential flags such as `--token <value>`), so a credential shape outside them is
+stored as written. Its rows carry `kind: "harness-problem"` and hold the
+record under `problem`. Its `obs_id` is 16 hex characters that identify one report, not its text, and
+the record repeats it: two runs that report the same problem keep two rows, and the reporter's `read`
+matches a row to its lane file by it. A repository bound to another adapter still reads them, since `buffer.sh read`
 includes the `local-file` rows.
 
 ## Core

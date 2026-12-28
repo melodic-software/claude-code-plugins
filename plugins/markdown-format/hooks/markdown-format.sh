@@ -45,11 +45,12 @@ while IFS= read -r path; do
   hook::json_escape_to escaped "$path"
   hook::read_file_path_to file "{\"tool_input\":{\"file_path\":\"$escaped\"}}" || continue
   [[ "$file" == */.githooks/* ]] && continue
-  [[ "$file" == */.claude/plugins/data/* || "$file" == */.work/* || "$file" == "$PLUGIN_DATA_ROOT"/* ]] && continue
+  [[ "$file" == */.claude/plugins/data/* || "$file" == "$PLUGIN_DATA_ROOT"/* ]] && continue
   [[ -n "${CLAUDE_PLUGIN_DATA:-}" && "$file" == "${CLAUDE_PLUGIN_DATA%/}"/* ]] && continue
   hook::dirname_to dir "$file"
   hook::repo_root_to root "$dir" || :
   [[ -d "$root" ]] || continue
+  [[ "/${file#"${root%/}"/}" == */.work/* ]] && continue
   hook::gitignored_out_of_scope "${CLAUDE_PLUGIN_OPTION_MARKDOWN_FORMAT_LINT_GITIGNORED:-false}" "$file" && continue
   ROOTS+=("$root")
   FILES+=("$file")

@@ -141,9 +141,12 @@ if (DIVERSITY === 'model') {
 }
 const vf = passed.verifier && passed.verifier.fanout
 const FANOUT_MODEL_EFFORT = vf && EFFORTS.includes(vf.effort) ? vf.effort : 'medium'
-const TIER2_FLOOR = { model: 'opus', effort: 'high' }
+const TIER2_MODEL = 'opus'
+const TIER2_DEFAULT_EFFORT = 'high'
+const TIER2_MIN_EFFORT = 'medium'
 function tier2Route(routed) {
-  return { model: TIER2_FLOOR.model, effort: isVariant(routed) ? routed.effort : TIER2_FLOOR.effort }
+  const effort = isVariant(routed) ? routed.effort : TIER2_DEFAULT_EFFORT
+  return { model: TIER2_MODEL, effort: EFFORTS.indexOf(effort) < EFFORTS.indexOf(TIER2_MIN_EFFORT) ? TIER2_MIN_EFFORT : effort }
 }
 const TIER2_ROUTE = tier2Route(vf)
 

@@ -381,6 +381,20 @@ expect_file "files under */.claude/plugins/data/* are left untouched" "$NO_NL" \
 fire "$(payload Write "$REPO_EX/.work/task/notes.md")" >/dev/null
 expect_file "files under */.work/* are left untouched" "$NO_NL" \
   "$REPO_EX/.work/task/notes.md"
+mkdir -p "$REPO_EX/docs/.work"
+printf '%s' "$NO_NL" >"$REPO_EX/docs/.work/notes.md"
+fire "$(payload Write "$REPO_EX/docs/.work/notes.md")" >/dev/null
+expect_file "a .work folder below the repository root is left untouched too" "$NO_NL" "$REPO_EX/docs/.work/notes.md"
+REPO_NESTED="$WORK/outer/.work/nested-repo"
+mkdir -p "$REPO_NESTED"
+new_md_repo "$REPO_NESTED"
+mkdir -p "$REPO_NESTED/.work"
+printf '%s' "$NO_NL" >"$REPO_NESTED/tracked.md"
+printf '%s' "$NO_NL" >"$REPO_NESTED/.work/scratch.md"
+git -C "$REPO_NESTED" add tracked.md
+fire "$(payload Edit "$REPO_NESTED/tracked.md" "$REPO_NESTED/.work/scratch.md")" >/dev/null
+expect_file "a tracked file in a repository checked out under .work/ is formatted" "$FIXED" "$REPO_NESTED/tracked.md"
+expect_file "that repository's own .work/ is left untouched" "$NO_NL" "$REPO_NESTED/.work/scratch.md"
 fire "$(payload Write "$REPO_EX/custom-data/pkt/evidence.md")" \
   CLAUDE_PLUGIN_DATA="$REPO_EX/custom-data" >/dev/null
 expect_file "files under CLAUDE_PLUGIN_DATA are left untouched" "$NO_NL" \

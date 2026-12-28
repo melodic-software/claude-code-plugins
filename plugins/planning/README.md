@@ -72,9 +72,14 @@ themselves. Every skill also works standalone.
   reached through a glob, a variable other than `CLAUDE_PLUGIN_ROOT` or `HOME`, or command
   substitution, or a command fed to an interpreter through a heredoc, is not matched. From a working directory inside the folder, only a `cd` or `pushd`
   out of it passes.
-- **Cost.** Exec-form `node` with no `if`, so every Bash, Glob and Grep call costs k = 1 process,
-  measured 1 with strace on WSL2 Ubuntu (`.performance/ratchets.json`). No wall-clock figure in S
-  has been taken.
+- **Pre-filter and cost.** The hook row is shell-form `bash`: before it starts `node`, a filter made
+  only of shell builtins (no fork) reads the payload and exits when it names none of `planning`,
+  `CLAUDE_PLUGIN_ROOT`, the plugin's root path, `.claude/plugins`, or a path through a `plugins/`
+  folder. So an ordinary Bash, Glob or Grep call costs k = 1 process, that `bash`, measured 1 with
+  strace on WSL2 Ubuntu (`.performance/ratchets.json`), and only a call the filter lets through also
+  starts `node` on `own-folder-gate.mjs`, which decides. A wildcard that hides the `plugins` segment
+  itself (`~/.claude/p*/...`) is missed by the filter, so that call is not denied. No wall-clock
+  figure in S has been taken.
 - **Tested in.** Unit and process tests on Linux; Windows path forms are tested through
   `path.win32`, and a live Windows session has not been verified.
 - An installed mod can stop this hook from running, and can approve a call it blocked.

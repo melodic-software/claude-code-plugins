@@ -2,7 +2,7 @@
 name: go-faster-sweeper
 description: "Runs the /performance:go-faster sweep in a fresh context: checks each area of the development process, writes every finding through findings.py into the run directory it is handed, and returns the report path. Read-only toward the repository and settings. Written for /performance:go-faster."
 tools: "Read, Grep, Glob, Bash, WebFetch, Skill"
-model: inherit # reason: inherits the session tier instead of capping frontier sessions at opus
+model: inherit # reason: an opus pin would cap frontier sessions; /performance:go-faster passes opus below opus
 effort: medium
 maxTurns: 100
 ---

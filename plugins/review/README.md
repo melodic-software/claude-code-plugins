@@ -16,7 +16,7 @@ severity-ranked, deduplicated findings report, and the other review skills liste
 | `architecture-guardian` | Dependency direction, boundary integrity, pattern compliance |
 | `doc-drift-detector` | Documentation that no longer matches the code. Stale, missing, aspirational |
 | `ci-log-auditor` | GitHub Actions run audit. Masked failures, skipped jobs, suspicious successes, perf outliers |
-| `brief-reviewer` | Runs the review brief it is dispatched with: quality-gate slice, downstream, spec, close-out and restatement work, fanout criteria slices, and the explain-change risk-map check. Its tools exclude `Agent` and `Skill`, so it cannot fan out |
+| `brief-reviewer` | Runs the review brief it is dispatched with: quality-gate slice, downstream, spec, close-out and restatement work, fanout criteria slices, and the explain-change risk-map check. Its tools exclude `Agent` and `Skill`, so it cannot fan out; inherits the model and pins `effort: high`, which a caller's own `effort` replaces |
 | `stage-normalizer` | Fanout findings pipeline Stage 0 (extraction) and Stage 3 (dedup). Holds `Read` only, because it reads untrusted reviewer output; inherits the model so role routing applies |
 | `lane-verifier` | Hunter or verifier subagent for the CI lane `/review:security-review`, and a fan-out model of the `fanout-sweep` workflow. Its tools exclude `Agent` and `Skill`, so it cannot re-invoke the lane's skill; inherits the model and pins no effort, so the lane's choice holds |
 | `finding-prover` | Refute gate of the findings pipeline's proof stage (`reproduce_findings`): tries to explain one finding away and, failing that, proposes a check. Holds `Read`, `Grep` and `Glob` only, so it runs nothing |
@@ -166,7 +166,7 @@ an Artifact.
   (default 4), `diversity`, `session` and `findingsPaths`. `roles` is the map `/multi-agent:route all`
   prints, and it routes two things. `retrieval.single` sets the extractor's model and effort, `sonnet`
   at `medium` without it. `verifier.fanout` sets the effort of the tier-2 leaves
-  (`doc-drift-detector` and every criteria slice), `high` without it; their model is always `opus`,
+  (`doc-drift-detector` and every criteria slice), `high` without it and never below `medium`; their model is always `opus`,
   since a routed model below `opus` is raised to it and a frontier one is lowered to it. The three
   tier-1 reviewers (`security-reviewer`, `architecture-guardian` and `code-reviewer`) keep the model
   and effort pinned in their own definitions.

@@ -305,4 +305,49 @@ describe("prerequisites-fleet", {
     assert.match(message, /probe for thrower exited 1: TypeError: boom\./);
     assert.doesNotMatch(message, /long-cache-path/);
   });
+
+  for (const [label, chunks, detail] of [
+    [
+      "an error line after more stderr than the capture holds",
+      [`${"noise ".repeat(20)}\n`.repeat(100), "TypeError: late\n"],
+      "TypeError: late",
+    ],
+    [
+      "an error line split across chunks",
+      ["warming up\nTypeEr", "ror: spl", "it here\n    at main\n"],
+      "TypeError: split here",
+    ],
+    [
+      "an error line before more stack than the capture holds",
+      ["RangeError: early\n", "    at frame (file.mjs:1:1)\n".repeat(400)],
+      "RangeError: early",
+    ],
+  ]) {
+    test(`a crash notice names ${label}`, async () => {
+      const f = fleet({ plugins: [{ name: "chunky", sessionProbe: {} }] });
+      writeFileSync(
+        path.join(f.rootOf("chunky"), "lib", "prerequisites.mjs"),
+        `for (const chunk of ${JSON.stringify(chunks)}) {
+          await new Promise((done) => process.stderr.write(chunk, done));
+          await new Promise((done) => setTimeout(done, 50));
+        }
+        process.exitCode = 1;\n`,
+      );
+      assert.equal(
+        await f.run("chunks"),
+        `plugin-diagnostics: prerequisite probe for chunky exited 1: ${detail}.`,
+      );
+    });
+  }
+
+  test("stderr with no error line is reported by its end, in at most 160 characters", async () => {
+    const f = fleet({ plugins: [{ name: "wordy", sessionProbe: {} }] });
+    writeFileSync(
+      path.join(f.rootOf("wordy"), "lib", "prerequisites.mjs"),
+      'process.stderr.write("x".repeat(9000) + "\\n" + "y ".repeat(3000) + "\\nlast words\\n"); process.exitCode = 1;\n',
+    );
+    const [, detail] = /exited 1: (.*)\.$/.exec(await f.run("wordy-1"));
+    assert.ok(detail.endsWith("y last words"), detail);
+    assert.ok(detail.length <= 160, String(detail.length));
+  });
 });

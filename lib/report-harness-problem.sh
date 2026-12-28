@@ -15,6 +15,9 @@ readonly BUFFER_ROW_MAX_BYTES=2048
 readonly LOCK_MAX_TRIES=600
 readonly LOCK_RETRY_SECONDS=0.05
 readonly DEFAULT_KEEP_FILES=20
+LIB_DIR=.
+[[ "${BASH_SOURCE[0]}" != */* ]] || LIB_DIR="${BASH_SOURCE[0]%/*}"
+readonly LIB_DIR
 
 usage() {
   cat >&2 <<USAGE
@@ -72,33 +75,10 @@ category_to_loop_kind() {
   esac
 }
 
-readonly REDACT_DEF='
-  def redact:
-    gsub("[\u0000-\u001f\u007f]"; " ")
-    | gsub("[[:space:]]+"; " ")
-    | sub("^ "; "") | sub(" $"; "")
-    | gsub("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*"; "[REDACTED]")
-    | gsub("github_pat_[A-Za-z0-9_]{16,}"; "[REDACTED]")
-    | gsub("gh[pousr]_[A-Za-z0-9._-]{16,}"; "[REDACTED]")
-    | gsub("sk-(ant-)?[A-Za-z0-9_-]{16,}"; "[REDACTED]")
-    | gsub("xox[abeprs]-[A-Za-z0-9-]{10,}"; "[REDACTED]")
-    | gsub("AIza[A-Za-z0-9_-]{20,}"; "[REDACTED]")
-    | gsub("(AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}"; "[REDACTED]")
-    | gsub("glpat-[A-Za-z0-9_-]{16,}"; "[REDACTED]")
-    | gsub("npm_[A-Za-z0-9]{20,}"; "[REDACTED]")
-    | gsub("[sr]k_(test|live|prod)_[A-Za-z0-9]{10,}"; "[REDACTED]")
-    | gsub("eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"; "[REDACTED]")
-    | gsub("://[^[:space:]/:@]*:[^[:space:]@]+@"; "://[REDACTED]@")
-    | gsub("://(?!\\[)[^[:space:]/:@]*:(?!/|[0-9]{1,5}([^A-Za-z0-9]|$))[^[:space:]@]+$"; "://[REDACTED]")
-    | gsub("(?i)(?<![A-Za-z0-9_])authorization[\\\\\"\u0027]*[[:space:]]*[:=][[:space:]]*[\\\\\"\u0027]*(bearer|basic)[[:space:]]+[^[:space:]\"\u0027,;]+"; "[REDACTED]")
-    | gsub("(?i)(?<![A-Za-z0-9_])(bearer|basic)[[:space:]]+(?=[A-Za-z0-9._~+/=-]{8})(?=[A-Za-z0-9._~+/=-]*([0-9=]|(?-i:[a-z][A-Z])|[A-Za-z]{20}))[A-Za-z0-9._~+/=-]+"; "[REDACTED]")
-    | gsub("(?i)(?<![A-Za-z0-9_])bearer[[:space:]]+(?=[A-Za-z0-9._~+/=-]{8})[A-Za-z0-9]+[._~+/-]+[A-Za-z0-9][A-Za-z0-9._~+/=-]*"; "[REDACTED]")
-    | gsub("(?i)(token|secret|password|passwd|(api|access|private)[_-]?key)([_-][A-Za-z0-9_-]+)?[\\\\\"\u0027]*[[:space:]]*[:=][[:space:]]*(\"(\\\\.|[^\"\\\\])*\"?|\u0027[^\u0027]*\u0027?|[^[:space:],;]+)"; "[REDACTED]");
-'
-
 redact_and_cap() {
   local raw="$1" max_len="$2"
-  jq -rn --arg s "$raw" --argjson cap "$max_len" "$REDACT_DEF"'
+  jq -rn -L "$LIB_DIR" --arg s "$raw" --argjson cap "$max_len" '
+    include "report-harness-problem-redact";
     $s
     | redact
     | if length > $cap then .[:($cap - 3)] + "..." else . end
@@ -107,7 +87,7 @@ redact_and_cap() {
 
 cmd_redact_json() {
   (($# == 0)) || usage
-  jq -c "$REDACT_DEF"' walk(if type == "string" then redact else . end)'
+  jq -c -L "$LIB_DIR" 'include "report-harness-problem-redact"; walk(if type == "string" then redact else . end)'
 }
 
 resolve_root() {
@@ -175,13 +155,26 @@ sha16() {
   elif command -v shasum >/dev/null 2>&1; then
     printf '%s' "$1" | shasum -a 256 | cut -c1-16
   else
-    jq -rn --arg s "$1" '$s | @base64 | gsub("[^A-Za-z0-9]"; "") | .[0:16]'
+    jq -rn --arg s "$1" '
+      def hash($m): reduce ($s | explode[]) as $c (7; (. * $m + $c) % 4294967296);
+      def hex8: . as $n | [range(8) | (($n / pow(16; 7 - .)) | floor) % 16 | . as $d | "0123456789abcdef" | .[$d:$d + 1]] | join("");
+      (hash(31) | hex8) + (hash(65599) | hex8)
+    '
   fi
 }
 
 take_lock_dir() {
   local lockdir="$1" tries=0 holder=""
-  until mkdir "$lockdir" 2>/dev/null; do
+  while :; do
+    if mkdir "$lockdir" 2>/dev/null; then
+      if (
+        set -o noclobber
+        printf '%s\n' "$$" >"$lockdir/pid"
+      ) 2>/dev/null; then
+        return 0
+      fi
+      rmdir "$lockdir" 2>/dev/null || true
+    fi
     holder="$(cat "$lockdir/pid" 2>/dev/null || true)"
     if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null &&
       [[ "$(cat "$lockdir/pid" 2>/dev/null || true)" == "$holder" ]]; then
@@ -216,9 +209,8 @@ with_dir_lock() {
   else
     (
       take_lock_dir "$lockdir"
-      trap 'rm -rf "$lockdir"' EXIT
+      trap 'rm -f -- "$lockdir/pid"; rmdir "$lockdir" 2>/dev/null || :' EXIT
       trap 'exit 1' HUP INT TERM
-      printf '%s\n' "$$" >"$lockdir/pid" || exit 1
       "$@"
     )
   fi
@@ -299,25 +291,20 @@ prune_lane_files() {
 }
 
 claim_and_prune_lane_file() {
-  local dir="$1" stamp="$2" lane="$3" keep="$4" payload="$5" tmp="$6"
+  local dir="$1" stamp="$2" lane="$3" keep="$4" tmp="$5"
   local seq target
   seq="$(next_seq_for_stamp "$dir" "$stamp" "$lane")"
   while :; do
     target="$dir/${stamp}-$(printf '%04d' "$seq")-${lane}.json"
-    if ln "$tmp" "$target" 2>/dev/null; then
-      break
-    fi
-    if (
-      set -o noclobber
-      : >"$target"
-    ) 2>/dev/null; then
-      printf '%s\n' "$payload" >"$target" && break
-      rm -f -- "$target"
-    fi
-    if [[ ! -e "$target" ]]; then
-      rm -f -- "$tmp"
-      echo "report-harness-problem: could not write $target" >&2
-      return 1
+    if [[ ! -e "$target" && ! -L "$target" ]]; then
+      if ln "$tmp" "$target" 2>/dev/null ||
+        { mv -n "$tmp" "$target" 2>/dev/null && [[ ! -e "$tmp" ]]; }; then
+        break
+      fi
+      if [[ ! -e "$target" ]]; then
+        echo "report-harness-problem: could not write $target" >&2
+        return 1
+      fi
     fi
     seq=$((seq + 1))
   done
@@ -329,16 +316,18 @@ claim_and_prune_lane_file() {
 write_lane_file() {
   # Bash before 4.4 clears errexit in "$(...)": https://tiswww.case.edu/php/chet/bash/CHANGES
   set -e
-  local root="$1" common="$2" lane="$3" stamp="$4" keep="$5" payload="$6" tmp
+  local root="$1" common="$2" lane="$3" stamp="$4" keep="$5" payload="$6"
   local claude_dir="$root/.claude"
   local problems_dir="$claude_dir/lane-problems"
   ensure_not_symlink "$claude_dir"
   ensure_not_symlink "$problems_dir"
   mkdir -p "$problems_dir" || return 1
   ensure_exclude_entry "$common"
-  tmp="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")" || return 1
-  printf '%s\n' "$payload" >"$tmp" || return 1
-  with_dir_lock "$problems_dir" claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp"
+  pending_file="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")" || return 1
+  trap 'rm -f -- "$pending_file"' EXIT
+  trap 'exit 1' HUP INT TERM
+  printf '%s\n' "$payload" >"$pending_file" || return 1
+  with_dir_lock "$problems_dir" claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$pending_file"
 }
 
 cmd_append() {
@@ -482,9 +471,13 @@ cmd_append() {
   now_iso="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
   stamp="$(date -u +%Y%m%dT%H%M%SZ)"
 
+  local obs_id unique_part="$$-${RANDOM}-${RANDOM}"
+  obs_id="$(sha16 "${lane}|${now_iso}|${unique_part}|${clean_run_id}|${category}|${clean_tool}|${clean_summary}")"
+
   local problem_obj
   problem_obj="$(jq -cn \
     --arg schema "$PROBLEM_SCHEMA" \
+    --arg obs_id "$obs_id" \
     --arg category "$category" \
     --arg kind "$loop_kind" \
     --arg tool "$clean_tool" \
@@ -497,6 +490,7 @@ cmd_append() {
     --arg repo "$clean_repo" \
     '{
       schema: $schema,
+      obs_id: $obs_id,
       category: $category,
       kind: $kind,
       tool: $tool,
@@ -538,8 +532,7 @@ cmd_append() {
   if [[ "$bridge_buffer" == "true" && -n "$common" ]]; then
     local fb_dir="$common/findings-buffer"
     local fb_file="$fb_dir/findings.jsonl"
-    local obs_id fb_row
-    obs_id="$(sha16 "${lane}|${category}|${clean_tool}|${clean_summary}")"
+    local fb_row
     fb_row="$(jq -cn \
       --arg obs_id "$obs_id" \
       --arg ts "$now_iso" \
@@ -596,16 +589,19 @@ read_buffer_rows() {
     def slot: [.lane, .recordedAt, .category] | tojson;
     def carries($bridged; $cut):
       tostring | if $cut then startswith($bridged | tostring) else . == ($bridged | tostring) end;
-    foreach (inputs | fromjson? | objects) as $row ({seen: {}};
+    foreach (inputs | fromjson? | objects) as $row ({ids: {}, unnumbered: {}};
       .out = null
       | if $row.kind == $kind and ($row.problem | type) == "object" then
           $row.problem as $p
           | ($row.truncated == true) as $cut
-          | if any(.seen[$p | slot][]?;
-              (.tool | carries($p.tool; $cut)) and (.summary | carries($p.summary; $cut)))
+          | if ($p.obs_id | type) == "string" and .ids[$p.obs_id] then .
+            elif any(.unnumbered[$p | slot][]?;
+              (.runId | carries($p.runId; $cut)) and (.tool | carries($p.tool; $cut))
+              and (.summary | carries($p.summary; $cut)))
             then . else .out = $p + {source: $source, file: $file, obs_id: $row.obs_id} end
         elif $row.source == "lane-problems" then
-          .seen[$row | slot] += [$row | {tool, summary}]
+          if ($row.obs_id | type) == "string" then .ids[$row.obs_id] = true
+          else .unnumbered[$row | slot] += [$row | {runId, tool, summary}] end
         else . end;
       .out | select(. != null and ($lf == "" or .lane == $lf)))
   ' 2>/dev/null || true

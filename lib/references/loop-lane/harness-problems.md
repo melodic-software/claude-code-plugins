@@ -14,10 +14,10 @@ Item and PR escalations (role label + machine-marked comment + `.claude/lane-esc
   EOF
   ```
 
-  - `--summary-file <path>` reads the detail from a file written with the Write tool instead (a symlink or missing file is refused). Optional: `--tool <path-or-tool>`, `--repo <owner/repo>`, `--run-id <id>`, `--stage <stage>`, `--keep <N>`, `--jsonl-out <path>`. `--help` prints the full usage.
+  - `--summary-file <path>` reads the detail from a file written with the Write tool instead (a symlink or missing file is refused). Optional: `--tool <path-or-tool>`, `--root <checkout>` (when the lane runs outside the target repository), `--repo <owner/repo>`, `--run-id <id>`, `--stage <stage>`, `--keep <N>`, `--jsonl-out <path>`. `--help` prints the full usage.
   - Enforces schema alignment (`loop-lane/harness-problems@1` + structured `harness-problem.v1` entries), scrubs credentials and control characters, caps entries at `<=300` characters and `<lane>` at 64, writes atomically (refusing symlinks), registers `/.claude/lane-problems/` in `$(git rev-parse --git-common-dir)/info/exclude`, and retains the newest 20 files per lane.
 - **Path:** `.claude/lane-problems/<UTC-stamp>-<NNNN>-<lane>.json` (stamp `YYYYMMDDTHHMMSSZ`; `<NNNN>` is a zero-padded sequence within that second), optionally bridged to `<git-common-dir>/findings-buffer/findings.jsonl` (`--bridge-findings-buffer`). A record written by hand, where the helper is unavailable, may omit `-<NNNN>`.
-- **Unified reader:** `report-harness-problem.sh read [--root <dir>] [--lane <lane>] [--diagnostics-dir <dir>]` aggregates `.claude/lane-problems/*.json` across every worktree of the clone with the `harness-problem` rows of `<git-common-dir>/findings-buffer/findings.jsonl`, and emits a bridged problem once. The buffer's other rows (codify notes, scanner findings) are not harness problems and are skipped. `--diagnostics-dir` adds the `failures-*.jsonl` files of plugin-diagnostics.
+- **Unified reader:** `report-harness-problem.sh read [--root <dir>] [--lane <lane>] [--diagnostics-dir <dir>]` aggregates `.claude/lane-problems/*.json` across every worktree of the clone with the `harness-problem` rows of `<git-common-dir>/findings-buffer/findings.jsonl`, and emits a bridged problem once, matched by `obs_id`, so the same problem reported by two runs is two entries. The buffer's other rows (codify notes, scanner findings) are not harness problems and are skipped. `--diagnostics-dir` adds the `failures-*.jsonl` files of plugin-diagnostics.
 - **Schema** (aligned with `melodic-software/ci-workflows` `run-result.v1.json` `harnessProblems` and `harness-problem.v1`: max 10 concise entries, <=300 characters each, control characters stripped):
 
 ```json
@@ -32,6 +32,7 @@ Item and PR escalations (role label + machine-marked comment + `.claude/lane-esc
   "problems": [
     {
       "schema": "harness-problem.v1",
+      "obs_id": "<16 hex characters naming this report>",
       "category": "tool-missing|network-sandbox|auth-credential|silent-failure|checkout-drift|timeout|other",
       "kind": "<kind>",
       "tool": "<path or tool>",

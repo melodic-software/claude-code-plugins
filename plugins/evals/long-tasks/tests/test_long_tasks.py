@@ -962,6 +962,16 @@ class RunArmTest(unittest.TestCase):
         self.assertIn("45 minutes", line)
         self.assertIn("max_turns=120", line)
 
+    def test_time_limit_line_states_the_exact_duration(self) -> None:
+        for seconds, text in [
+            (1, "1 second"),
+            (30, "30 seconds"),
+            (60, "1 minute"),
+            (90, "1 minute 30 seconds"),
+            (150, "2 minutes 30 seconds"),
+        ]:
+            self.assertIn(f"({text}, max_turns=5)", run_arm.time_limit_line(seconds, 5))
+
 
 if __name__ == "__main__":
     unittest.main()
