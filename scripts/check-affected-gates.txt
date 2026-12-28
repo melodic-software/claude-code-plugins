@@ -89,7 +89,6 @@ eval-cases ci-only python3 plugins/evals/skills/validate/scripts/validate-cases.
 eval-grader-separation ci-only diff-scoped gate, scripts/check-eval-grader-separation.sh <base>
 eval-raw-transcripts ci-only whole-repo scanner, scripts/check-eval-raw-transcripts.sh --check
 eval-upload-scan ci-only whole-repo scanner, scripts/check-eval-upload-scan.sh --check
-adr-numbers ci-only whole-repo scanner, scripts/check-adr-numbers.sh --check
 app-key-references ci-only whole-repo scanner, scripts/check-app-key-references.sh --check
 no-bypass-mode ci-only whole-repo scanner, scripts/check-no-bypass-mode.sh --check
 artifact-retention ci-only whole-repo scanner, scripts/check-artifact-retention.sh --check

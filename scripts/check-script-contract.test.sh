@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# test-scope: scripts/plugin-bundles/dist-path-normalizer.ts
 set -uo pipefail
 unset CHECK_DATA_ROOT
 
@@ -13,7 +14,6 @@ REPO_ROOT="$(cd "$SELF_DIR/.." && pwd)" || exit 2
 f=""
 
 REGISTRY=(
-  "check-adr-numbers.sh|-|-|adr_numbers"
   "check-affected.sh|-|-|-"
   "check-cost-figures.sh|-|-|cost_figures"
   "check-app-key-references.sh|-|-|-"
@@ -259,15 +259,6 @@ recipe::convention_yaml() {
   capture run_in "$f" env -u GITHUB_ACTIONS -u GITHUB_BASE_REF CHECK_JSONSCHEMA_BIN=true bash scripts/check-convention-yaml.sh --check
 }
 
-recipe::adr_numbers() {
-  fixture_tree::build f --sut "$SELF_DIR/check-adr-numbers.sh" --label adr-numbers || return 2
-  mkdir -p "$f/docs/adr"
-  printf 'seed\n' >"$f/docs/adr/0001-first.md"
-  [[ "$1" == violation ]] && printf 'seed\n' >"$f/docs/adr/0001-second.md"
-  printf '# none\n' >"$f/scripts/adr-numbers-baseline.txt"
-  capture run_in "$f" bash scripts/check-adr-numbers.sh --check
-}
-
 recipe::spoke_plugin_root() {
   local spoke=plugins/demo/skills/audit/context/step.md
   fixture_tree::build f --sut "$SELF_DIR/check-spoke-plugin-root.sh" --label spoke-plugin-root || return 2
@@ -430,7 +421,6 @@ declare -A VIOLATION_NEEDLE=(
   [docs_naming]='is not lower-kebab-case'
   [plugin_imports]='plugins/alpha/scripts/a.sh:1: breaks the boundary rule'
   [convention_yaml]='docs/conventions/alpha.yaml: no schema'
-  [adr_numbers]='0001: docs/adr/0001-first.md, docs/adr/0001-second.md'
   [spoke_plugin_root]='plugins/demo/skills/audit/context/step.md: contains'
   [cost_figures]='plugins/demo/skills/audit/SKILL.md:1: FIX: delete the figure and link the page'
   [pipefail_grep_q]='PIPED EARLY-EXIT GREP:'

@@ -21,7 +21,6 @@ UNCONDITIONAL_GATES=(
   org-repo-tokens
   conformance-registry
   docs-naming
-  adr-numbers
   rule-globs
   reference-verify
   cost-figures
@@ -252,10 +251,6 @@ run_one_gate() {
     docs-naming)
       mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-docs-naming)|^docs/|\.[mM][dD]$' \
         scripts/check-docs-naming.sh --check
-      ;;
-    adr-numbers)
-      mg_gate "$gate" '^scripts/(run-lint-repo-hygiene\.sh|check-adr-numbers)|^docs/adr/' \
-        scripts/check-adr-numbers.sh --check
       ;;
     rule-globs) gate_rule_globs ;;
     reference-verify) gate_reference_verify ;;

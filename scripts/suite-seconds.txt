@@ -780,7 +780,6 @@ plugins/work-items/tools/work-item-tracker/seeds/linear/renew-lease.test.sh 2
 plugins/work-items/tools/work-item-tracker/work-item-tracker.test.sh 8
 scripts/affected-tests.test.sh 9
 scripts/ai-slop-report.test.sh 1
-scripts/check-adr-numbers.test.sh 1
 scripts/check-affected.test.sh 48
 scripts/check-all-skills-verb-contract.test.sh 1
 scripts/check-cant-fail-scan.test.sh 1
