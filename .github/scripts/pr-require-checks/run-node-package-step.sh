@@ -6,14 +6,35 @@ if [[ "${1:-}" == "--dir" ]]; then
   dir="${2:?missing --dir argument}"
   shift 2
 fi
-pkg="${1:?missing package path}"
+
+if [[ "${1:-}" == "--any" ]]; then
+  shift
+  candidates=()
+  while (($#)) && [[ "$1" != "--" ]]; do
+    candidates+=("${1:?missing package path}")
+    shift
+  done
+  if ((${#candidates[@]} == 0 || $# == 0)); then
+    echo "::error::expected --any PACKAGE... -- COMMAND..." >&2
+    exit 2
+  fi
+else
+  candidates=("${1:?missing package path}")
+fi
 shift
 if [[ "$#" -eq 0 ]]; then
   echo "::error::run-node-package-step.sh requires a command" >&2
   exit 2
 fi
 
-[[ " ${PACKAGES:-} " == *" $pkg "* ]] || exit 0
+pkg=""
+for candidate in "${candidates[@]}"; do
+  if [[ " ${PACKAGES:-} " == *" $candidate "* ]]; then
+    pkg="$candidate"
+    break
+  fi
+done
+[[ -n "$pkg" ]] || exit 0
 
 assembled_active=0
 assembled_root=".dist/test-root"
