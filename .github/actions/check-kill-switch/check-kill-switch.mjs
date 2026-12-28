@@ -184,10 +184,8 @@ export function writeOutputs(outputs, outputPath = process.env.GITHUB_OUTPUT) {
 
 async function waitBudget(value, log) {
   if (!value) return 0;
+  const { SERVER_RETRY_BUDGET_MS, waitBudgetMs } = await import("../log-api-budget/rate-guard.mjs");
   try {
-    const { SERVER_RETRY_BUDGET_MS, waitBudgetMs } = await import(
-      "../log-api-budget/rate-guard.mjs"
-    );
     const ms = waitBudgetMs(value);
     return ms > SERVER_RETRY_BUDGET_MS ? ms : 0;
   } catch (error) {
@@ -299,7 +297,7 @@ async function evaluateLaneGate(env, lane, { call, now, log }) {
   const { cause, ...counted } = await lane.gate.laneGate({
     settings: lane.settings,
     force: lane.force,
-    call: call ?? (reads ? await laneCall(env).catch(() => null) : null),
+    call: call ?? (reads ? await laneCall(env) : null),
     repository: env.REPOSITORY,
     workflow: `${env.LANE}.yml`,
     doneJob: env.DONE_JOB || "",
@@ -364,7 +362,7 @@ export async function main(
   {
     fetchImpl = fetch,
     now = Date.now,
-    log = (line) => console.log(line),
+    log = (line) => process.stdout.write(`${line}\n`),
     rateLimits,
     sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
     call,
@@ -401,7 +399,7 @@ export async function main(
 
 if (import.meta.url === pathToFileURL(process.argv[1] ?? "").href) {
   main().catch((error) => {
-    console.log(`::error title=check-kill-switch::${clean(error?.message ?? error)}`);
+    process.stdout.write(`::error title=check-kill-switch::${clean(error?.message ?? error)}\n`);
     process.exitCode = 1;
   });
 }

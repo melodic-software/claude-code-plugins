@@ -1,4 +1,4 @@
-// test-scope: scripts/plugin-bundles/package.json
+// test-scope: shared-files.json .github/scripts/lib/pipeline-libraries.mjs scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -71,7 +71,7 @@ function run(
     chmodSync(join(bin, "gh"), 0o755);
     writeFileSync(
       join(bin, "node"),
-      `#!/usr/bin/env bash\n[[ $* != *createRateLimitLatch* ]] || echo latch >>"${dir}/latches"\nexec "${process.execPath}" "$@"\n`,
+      `#!/usr/bin/env bash\n[[ $* != *createRateLimitLatch* ]] || echo latch >>"${dir}/latches"\n[[ -z \${FAIL_GUARD:-} ]] || exit 1\nexec "${process.execPath}" "$@"\n`,
     );
     chmodSync(join(bin, "node"), 0o755);
     if (draw !== undefined) {
@@ -377,6 +377,18 @@ const LANE_POSTED = {
   conclusion: "success",
   steps: [{ name: "Post the check run", conclusion: "success" }],
 };
+
+test("a rate guard load error fails even a caller that holds on an ordinary refusal", () => {
+  const out = run([limitedUntil(Math.floor(Date.now() / 1000) + 90)], "0", {
+    calls: "fix-docs",
+    runnerTemp: true,
+    env: { API_BUDGET_WAIT_SECONDS: "60", FAIL_GUARD: "1" },
+  });
+  assert.equal(out.latches, 1);
+  assert.equal(out.status, 1);
+  assert.match(out.stderr, /rate guard/);
+  assert.equal(out.output, "");
+});
 
 test("with API_BUDGET_WAIT_SECONDS set, a read the rate limit refused waits for the reset and reads again", () => {
   const reset = Math.floor(Date.now() / 1000) + 2;

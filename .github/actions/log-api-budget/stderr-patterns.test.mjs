@@ -1,19 +1,15 @@
-// test-scope: .github/*.bash .github/*.sh .github/workflows/*.yml .github/actions/*/action.yml scripts/plugin-bundles/package.json
+// test-scope: shared-files.json .github/scripts/lib/pipeline-libraries.mjs .github/*.bash .github/*.sh .github/workflows/*.yml .github/actions/*/action.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
 import { apiBudgetLibrary } from "../../scripts/lib/api-budget-library.mjs";
-import { SIGNALS } from "./rate-guard.mjs";
+import { budgetFile } from "../../scripts/lib/pipeline-libraries.mjs";
 
-const CLI_VECTORS_URL = new URL("./rate-guard-cli.vectors.json", import.meta.url);
-const VECTORS = {
-  ...JSON.parse(readFileSync(new URL("./rate-guard.vectors.json", import.meta.url), "utf8")),
-  ...(existsSync(CLI_VECTORS_URL) ? JSON.parse(readFileSync(CLI_VECTORS_URL, "utf8")) : {}),
-};
+const VECTORS = JSON.parse(readFileSync(budgetFile("rate-guard-cli.vectors.json"), "utf8"));
 const FAMILIES = VECTORS.stderr_patterns;
 const GITHUB_DIR = fileURLToPath(new URL("../..", import.meta.url));
 const RELEVANT = /rate limit|RATE_LIMITED|429|was not sent|no call to it|HTTP 5/i;
@@ -91,7 +87,7 @@ const grepMatches = ({ pattern, ignore_case }, text) => {
   return run.status === 0;
 };
 
-test("every stderr grep under .github for a rate limit, a guard line or a 5xx is one of rate-guard.vectors.json's stderr_patterns, flags included", () => {
+test("every stderr grep under .github for a rate limit, a guard line or a 5xx is one of rate-guard-cli.vectors.json's stderr_patterns, flags included", () => {
   for (const file of [
     relative(GITHUB_DIR, LIBRARY),
     "scripts/pr-require-checks/rate-stop.bash",
@@ -132,20 +128,5 @@ test("each stderr_patterns family matches exactly the stderr vectors that list i
     for (const [family, spec] of Object.entries(FAMILIES)) {
       assert.equal(grepMatches(spec, text), matches.includes(family), `${name}: ${family}`);
     }
-  }
-});
-
-test("rate-guard.mjs's SIGNALS read each stderr vector as its message and secondary families say", () => {
-  for (const { name, text, matches } of VECTORS.stderr) {
-    assert.equal(
-      SIGNALS.message.test(text),
-      matches.includes("message"),
-      `${name}: SIGNALS.message`,
-    );
-    assert.equal(
-      SIGNALS.secondary.test(text),
-      matches.includes("secondary"),
-      `${name}: SIGNALS.secondary`,
-    );
   }
 });

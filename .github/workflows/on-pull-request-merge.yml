@@ -66,6 +66,10 @@ jobs:
           persist-credentials: false
           sparse-checkout: |
             /automation.json
+            /.gitignore
+            /shared-files.json
+            /shared-files.mjs
+            /.github/scripts/lib/pipeline-libraries.mjs
             /.github/actions/log-api-budget/
             /.github/scripts/pr-pipeline/
             /config/pr-pipeline.yaml

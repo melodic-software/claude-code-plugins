@@ -1,4 +1,4 @@
-// test-scope: .github/workflows/*.yml scripts/plugin-bundles/package.json
+// test-scope: shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -11,11 +11,11 @@ import { readOutputs } from "./fixtures/read-outputs.mjs";
 import { tempDir } from "../../scripts/lib/github-test-helpers.mjs";
 import { admits } from "../../scripts/lib/gate-expression.mjs";
 import { expandOptionsJson, workflowText } from "../../scripts/lib/workflow-text.mjs";
-import { WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
+import { RATE_LIMITS, WAIT_BUDGET_SECONDS } from "../log-api-budget/rate-guard.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./check-kill-switch.mjs", import.meta.url));
 const WORKFLOWS = fileURLToPath(new URL("../../workflows/", import.meta.url));
-const SHIPPED_LIMITS = fileURLToPath(new URL("../log-api-budget/rate-limits.json", import.meta.url));
+const SHIPPED_LIMITS = fileURLToPath(RATE_LIMITS);
 
 const NOW_MS = Date.parse("2026-11-11T12:00:00Z");
 const NOW_S = NOW_MS / 1000;
@@ -30,7 +30,7 @@ function runCli(env, script = SCRIPT) {
       env: { PATH: process.env.PATH, GITHUB_OUTPUT: outputPath, ...env },
       encoding: "utf8",
     });
-    return { status: result.status, stdout: result.stdout, outputs: readOutputs(readFileSync(outputPath, "utf8")) };
+    return { status: result.status, stdout: result.stdout, stderr: result.stderr, outputs: readOutputs(readFileSync(outputPath, "utf8")) };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -190,7 +190,7 @@ test("a value in the answer cannot start a workflow command", async () => {
   const { fetchImpl } = recordingFetch(rateLimitResponse({ headers }));
   const { line } = await checkBudget({ token: "t", share: 0.1, now: NOW_S, fetchImpl });
   assert.equal(line.split("::").length, 3, "the notice's own two :: only");
-  assert.match(line, /resource=core 0A  error  x$/);
+  assert.match(line, /resource=core 0A {2}error {2}x$/);
 });
 
 async function runMain(env, answer, { rateLimits, nowMs = NOW_MS } = {}) {
@@ -780,26 +780,17 @@ test("the budget-stop reading of a step condition", () => {
   assert.equal(falseOnBudget("inputs.a == '' && (inputs.b == '' || steps.kill.outputs.proceed == 'true')", skipped), false, "a parenthesized disjunction may hold");
 });
 
-test("every budget job checks out log-api-budget beside the gate", () => {
+test("every budget job checks out the gate and its pin at the trusted base before running it", () => {
   const jobs = budgetJobs();
-  assert.ok(jobs.length > 0, "at least one budget job exists");
+  assert.ok(jobs.length > 0);
+  const action = readFileSync(new URL("./action.yml", import.meta.url), "utf8");
+  assert.match(action, /node "\$GITHUB_WORKSPACE\/\.base\/\.github\/actions\/check-kill-switch\/check-kill-switch\.mjs"/);
   for (const { file, job, steps } of jobs) {
-    const gate = steps.find((step) => KILL_STEP.test(step));
-    if (/uses:\s*\$\/\.github\/actions\/check-kill-switch\b/.test(gate)) {
-      continue;
-    }
-    const root = /uses:\s*\.\/(.*?)\.github\/actions\/check-kill-switch/.exec(gate)?.[1]?.replace(/\/$/, "") ?? "";
-    const checkout = steps.find((step) => /uses: actions\/checkout@/.test(step) && (/^ {10}path: (.*)$/m.exec(step)?.[1]?.trim() ?? "") === root);
-    assert.ok(checkout, `${file} ${job}: a checkout at "${root}" holds the gate`);
-    const sparse = /^ {10}sparse-checkout: \|\n((?: {12}.*\n?)+)/m.exec(checkout)?.[1];
-    if (sparse === undefined) {
-      continue;
-    }
-    const covers = sparse
-      .split("\n")
-      .map((entry) => entry.trim().replace(/^\//, "").replace(/\/\**$/, ""))
-      .some((entry) => entry && ".github/actions/log-api-budget/".startsWith(`${entry}/`));
-    assert.ok(covers, `${file} ${job}: its sparse checkout lists .github/actions/log-api-budget/`);
+    const before = steps.slice(0, steps.findIndex((step) => KILL_STEP.test(step)));
+    const base = before.find((step) => /uses: actions\/checkout@/.test(step) && /^ {10}path: \.base$/m.test(step));
+    assert.ok(base, `${file} ${job} needs .base`);
+    assert.match(base, /ref: \$\{\{ (?:github\.sha|inputs\.base-sha|needs\.select-release\.outputs\.base-sha) \}\}/);
+    assert.doesNotMatch(base, /sparse-checkout:/);
   }
 });
 
@@ -869,21 +860,20 @@ test("CLI start gate without a token reads no budget, warns and proceeds", () =>
   assert.match(stdout, /::warning title=start-gate::no token/);
 });
 
-test("CLI start gate in a checkout without log-api-budget warns, reads no budget and proceeds", () => {
+test("a missing pipeline library cannot let a start or defer gate pass", () => {
   const dir = tempDir("kill-switch-sparse-");
   try {
-    const script = path.join(dir, "check-kill-switch", "check-kill-switch.mjs");
-    mkdirSync(path.dirname(script));
-    copyFileSync(SCRIPT, script);
-    for (const name of ["budget-policy.mjs", "projection.mjs", "stop-record.mjs"]) copyFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)), path.join(dir, "check-kill-switch", name));
-    const { status, stdout, outputs } = runCli({ ...START, BUDGET_TOKEN: "t" }, script);
-    assert.equal(status, 0);
-    assert.match(stdout, /::warning title=start-gate::rate-limits\.json gave no start-gate share \(ENOENT\)/);
-    assert.deepEqual(outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" });
-    const deferring = runCli({ ...DEFER, BUDGET_TOKEN: "t" }, script);
-    assert.equal(deferring.status, 0);
-    assert.match(deferring.stdout, /::warning title=defer-gate::the defer gate could not be set up \(/);
-    assert.deepEqual(deferring.outputs, { proceed: "true", reason: "ok", cause: "ok", reset: "" });
+    const script = path.join(dir, ".github/actions/check-kill-switch/check-kill-switch.mjs");
+    mkdirSync(path.dirname(script), { recursive: true });
+    for (const name of ["check-kill-switch.mjs", "budget-policy.mjs", "projection.mjs", "stop-record.mjs"]) {
+      copyFileSync(fileURLToPath(new URL(`./${name}`, import.meta.url)), path.join(path.dirname(script), name));
+    }
+    for (const options of [START, DEFER]) {
+      const { status, stdout, stderr, outputs } = runCli({ ...options, BUDGET_TOKEN: "t" }, script);
+      assert.equal(status, 1);
+      assert.match(stdout + stderr, /rate-guard|pipeline-libraries|shared-files/);
+      assert.deepEqual(outputs, {});
+    }
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

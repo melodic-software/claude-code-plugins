@@ -1,11 +1,9 @@
 import { createHash } from "node:crypto";
 
-import {
-  loadTrustedList,
-  readRawTrustedActors,
-  STANDARDS_LIST_PATH,
-  trustedListPath,
-} from "./trusted-actors-core.mjs";
+import { pipelineFile } from "./pipeline-libraries.mjs";
+
+const { loadTrustedList, readRawTrustedActors, STANDARDS_LIST_PATH, trustedListPath } =
+  await import(pipelineFile(".github/scripts/trusted-actors/trusted-actors-core.mjs"));
 
 export const STANDARDS_REPOSITORY = "melodic-software/standards";
 export { loadTrustedList, readRawTrustedActors, STANDARDS_LIST_PATH, trustedListPath };

@@ -1,5 +1,7 @@
-import * as rateGuard from "../../actions/log-api-budget/rate-guard.mjs";
-import {
+import { rateGuard } from "../../actions/log-api-budget/rate-guard.mjs";
+import { pipelineFile } from "./pipeline-libraries.mjs";
+
+const {
   ATTEMPT_TIMEOUT_MS,
   brokenText,
   createRetryCore,
@@ -7,7 +9,7 @@ import {
   isGraphQLRead,
   networkFailure,
   RESEND_ONCE,
-} from "./standards-github-api-client/retry-core.mjs";
+} = await import(pipelineFile(".github/scripts/github-api-client/retry-core.mjs"));
 
 const { retryRequest } = createRetryCore(rateGuard);
 

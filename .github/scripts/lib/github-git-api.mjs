@@ -1,7 +1,7 @@
-import { CREDENTIAL_SHAPES, failedAnswer, requestGitHub } from "./github-request-core.mjs";
+import { failedAnswer, requestGitHub } from "./github-request-core.mjs";
 import { retryFetch } from "./retry-fetch.mjs";
 
-export { CREDENTIAL_SHAPES, failedAnswer };
+export { failedAnswer };
 
 export function createGitHubApi({ token, repository, apiUrl, fetch: rawFetch, sleep }) {
   if (typeof rawFetch !== "function") {

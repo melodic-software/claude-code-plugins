@@ -10,7 +10,7 @@ With `budget: "true"` and both switches proceeding, the gate makes one GET /rate
 `token` and reads the core pool from the `x-ratelimit-limit`, `-remaining` and `-reset` headers,
 or from the body's `resources.core` when a header is missing. It stops the lane while remaining
 is under github-token's `start-gate` share of the limit and the reset is still ahead. The share
-is read from [`rate-limits.json`](../log-api-budget/rate-limits.json) alone (0.1); no
+comes from the ci-workflows `rate-limits.json` pinned by [shared-files.json](../../../shared-files.json). No
 `pr-pipeline.yaml` field overrides it. A share of 0 turns the read off. A refused read (403, 429,
 a `retry-after` header, or `x-ratelimit-remaining: 0`) stops the lane with cause `budget`, since
 more calls would be refused too; its reset is `x-ratelimit-reset`, else now plus `retry-after`,
@@ -120,9 +120,8 @@ and publishes after a model turn (including the gate inside `setup-maintenance-w
 plugin evals, which a person or a pull request starts.
 
 No workflow passes `project`, `defer` or `wait-seconds` today; the inputs stay for a gate that
-needs them. A budget stop ends the run neutral: a notice, no failed step. A job that sets
-`budget: "true"` or `defer: "true"` checks out fully or lists `.github/actions/log-api-budget/` in
-its sparse checkout, where the values are read.
+needs them. A budget stop ends the run neutral: a notice, no failed step. The gate runs from the trusted
+`.base` checkout. A failure to prepare the pinned libraries fails the job without a proceed output.
 
 [`check-kill-switch.test.mjs`](check-kill-switch.test.mjs) classifies every gate in
 `.github/workflows`, including the one `setup-maintenance-write` runs, as a start or a switch gate

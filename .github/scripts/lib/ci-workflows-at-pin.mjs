@@ -13,15 +13,27 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 
-export const CONTRACT = ".github/actions/run-automation-core/handoff-contract.cjs";
-export const CONTRACT_SOURCES = [
+const LOCK = ".github/workflows/actions.lock";
+const LOCKED_COMMIT =
+  /^ {4}'melodic-software\/ci-workflows@main':\n(?: {8}.*\n)*? {8}commit: 'sha1-([0-9a-f]{40})'$/m;
+
+export function lockedCommit(lock) {
+  const [, commit] = LOCKED_COMMIT.exec(lock) ?? [];
+  if (commit) return commit;
+  throw new Error(
+    `${LOCK} names no commit for melodic-software/ci-workflows@main, so this suite cannot load the code it takes from there. Fix: run \`git checkout origin/main -- ${LOCK}\`, then \`gh actions-lock --no-narrow --no-interactive\`, and commit the lock file. Not a fix: a commit written into this script, or a copy of that code.`,
+  );
+}
+
+const CONTRACT = ".github/actions/run-automation-core/handoff-contract.cjs";
+const CONTRACT_SOURCES = [
   "package.json",
   "packages/automation-core",
   ".github/actions",
   ".github/scripts",
 ];
 
-export function loadContract(root) {
+function loadContract(root) {
   return createRequire(join(root, "package.json"))(`./${CONTRACT}`);
 }
 
@@ -106,11 +118,6 @@ function pinned(pin) {
     rmSync(work, { recursive: true, force: true });
     throw error;
   }
-}
-
-export async function fetchAtPin(ref, path) {
-  const sha = commitOf(ref);
-  return git(pinned(sha), "show", `${sha}:${path}`);
 }
 
 export async function importAtPin(ref, path, sources = CONTRACT_SOURCES) {

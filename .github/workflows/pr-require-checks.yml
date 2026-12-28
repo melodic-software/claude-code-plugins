@@ -347,12 +347,11 @@ jobs:
           sparse-checkout: |
             /.node-version
             /automation.json
+            /.gitignore
+            /shared-files.json
+            /shared-files.mjs
             /.github
             /.github/actions/log-api-budget/api-budget.bash
-            /.github/actions/log-api-budget/rate-guard.mjs
-            /.github/actions/log-api-budget/rate-limits.mjs
-            /.github/actions/log-api-budget/rate-limit-classify.mjs
-            /.github/actions/log-api-budget/rate-limits.json
             /.github/scripts/pr-require-checks/ci-gh-read.sh
             /scripts
             /lib

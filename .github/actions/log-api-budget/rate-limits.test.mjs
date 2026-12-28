@@ -1,85 +1,22 @@
 import assert from "node:assert/strict";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { repoUrl, tempDir } from "../../scripts/lib/github-test-helpers.mjs";
-import { apiLimits, FILE_ONLY_FIELDS } from "./rate-guard.mjs";
+import { repoUrl } from "../../scripts/lib/github-test-helpers.mjs";
+import { FILE_ONLY_FIELDS, RATE_LIMITS } from "./rate-guard.mjs";
 
 const SCHEMA_PATH = repoUrl("schemas/pr-pipeline/pr-pipeline.schema.json");
 
-async function withDir(fn) {
-  const dir = tempDir("rate-limits-");
-  try {
-    return await fn(dir);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
-  }
-}
+test("the source-control plugin's checkout defaults agree with the pinned rate guard", () => {
+  assert.deepEqual(
+    JSON.parse(readFileSync(new URL("./rate-limits.json", import.meta.url), "utf8")),
+    JSON.parse(readFileSync(RATE_LIMITS, "utf8")),
+  );
+});
 
-const DEFAULTS_PATH = new URL("./rate-limits.json", import.meta.url);
-
-test("defaults come from rate-limits.json: a changed default changes the module's", () =>
-  withDir((dir) => {
-    const defaults = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
-    const live = apiLimits({ defaultsPath: DEFAULTS_PATH });
-    defaults["lanes-app"]["read-floor"] = 0.25;
-    defaults["content-creation"]["per-minute"] = 7;
-    const path = join(dir, "rate-limits.json");
-    writeFileSync(path, JSON.stringify(defaults));
-    const changed = apiLimits({ defaultsPath: path });
-    assert.equal(changed["lanes-app"]["read-floor"], 0.25);
-    assert.notEqual(live["lanes-app"]["read-floor"], 0.25);
-    assert.equal(changed["content-creation"]["per-minute"], 7);
-    assert.deepEqual(changed["github-token"], live["github-token"]);
-  }));
-
-test("a missing or invalid rate-limits.json throws, so the latch warns that the floor is unchecked", () =>
-  withDir((dir) => {
-    const valid = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
-    const edits = {
-      "not JSON": "{",
-      "not an object": "[]",
-      "a pool missing": JSON.stringify({ ...valid, graphql: undefined }),
-      "an unknown pool": JSON.stringify({ ...valid, search: valid.graphql }),
-      "a share missing": JSON.stringify({
-        ...valid,
-        "lanes-app": { ...valid["lanes-app"], "read-floor": undefined },
-      }),
-      "a share past 1": JSON.stringify({
-        ...valid,
-        "lanes-app": { ...valid["lanes-app"], "read-floor": 1.5 },
-      }),
-      "a share as text": JSON.stringify({
-        ...valid,
-        "lanes-app": { ...valid["lanes-app"], breaker: "0.2" },
-      }),
-      "a plan of 0": JSON.stringify({ ...valid, graphql: { ...valid.graphql, plan: 0 } }),
-      "a limit-cap, a field no pool takes": JSON.stringify({
-        ...valid,
-        "github-token": { ...valid["github-token"], "limit-cap": 1000 },
-      }),
-      "per-minute off content-creation": JSON.stringify({
-        ...valid,
-        "owner-token": { ...valid["owner-token"], "per-minute": 80 },
-      }),
-      "a per-hour of 0": JSON.stringify({
-        ...valid,
-        "content-creation": { ...valid["content-creation"], "per-hour": 0 },
-      }),
-      "an unknown field": JSON.stringify({ ...valid, graphql: { ...valid.graphql, floor: 0.1 } }),
-    };
-    assert.throws(() => apiLimits({ defaultsPath: join(dir, "missing.json") }), "missing");
-    for (const [name, text] of Object.entries(edits)) {
-      const path = join(dir, "rate-limits.json");
-      writeFileSync(path, text);
-      assert.throws(() => apiLimits({ defaultsPath: path }), name);
-    }
-  }));
-
-test("the schema states no limits.api default: rate-limits.json holds the only copy, for the schema's pools and fields", () => {
+test("the schema states no limits.api default: the pinned rate-limits.json defines the schema's pools and fields", () => {
   const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
-  const defaults = JSON.parse(readFileSync(DEFAULTS_PATH, "utf8"));
+  const defaults = JSON.parse(readFileSync(RATE_LIMITS, "utf8"));
   const entries = schema.properties.limits.properties.api.properties;
   const pools = [schema.$defs["api-pool"], schema.$defs["api-content-pool"]];
   for (const [name, entry] of Object.entries(entries)) {
@@ -90,7 +27,7 @@ test("the schema states no limits.api default: rate-limits.json holds the only c
       assert.equal("default" in property, false, field);
     }
   }
-  assert.deepEqual(Object.keys(defaults).sort(), Object.keys(entries).sort());
+  assert.deepEqual(new Set(Object.keys(defaults)), new Set(Object.keys(entries)));
   for (const [name, fields] of Object.entries(defaults)) {
     const allowed = [
       ...Object.keys(

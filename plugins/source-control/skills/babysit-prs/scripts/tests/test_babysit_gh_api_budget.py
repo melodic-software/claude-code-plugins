@@ -1,4 +1,4 @@
-# test-scope: plugins/source-control/lib/parse-concern-value.sh .github/actions/log-api-budget/rate-guard.mjs
+# test-scope: shared-files.json plugins/source-control/lib/parse-concern-value.sh .github/actions/log-api-budget/rate-guard.mjs
 
 from __future__ import annotations
 
@@ -304,21 +304,14 @@ class ApiBudgetTests(unittest.TestCase):
         )
 
 
-_BUDGET_DIR = (
-    pathlib.Path(__file__).resolve().parents[6]
-    / ".github"
-    / "actions"
-    / "log-api-budget"
+_ROOT = pathlib.Path(__file__).resolve().parents[6]
+if _ROOT.name == "test-root" and _ROOT.parent.name == ".dist":
+    _ROOT = _ROOT.parents[1]
+_BUDGET_DIR = _ROOT / ".shared-files/ci-workflows/.github/actions/setup-api-budget"
+VECTORS = json.loads(
+    (_BUDGET_DIR / "rate-guard-cli.vectors.json").read_text(encoding="utf-8")
 )
-_CLI_VECTORS = _BUDGET_DIR / "rate-guard-cli.vectors.json"
-_VECTORS_PATH = (
-    _CLI_VECTORS if _CLI_VECTORS.is_file() else _BUDGET_DIR / "rate-guard.vectors.json"
-)
-VECTORS = json.loads(_VECTORS_PATH.read_text(encoding="utf-8"))
-_LIMITS_PATH = _BUDGET_DIR / "rate-limits.mjs"
-RATE_GUARD = (
-    _LIMITS_PATH if _LIMITS_PATH.is_file() else _BUDGET_DIR / "rate-guard.mjs"
-).read_text(encoding="utf-8")
+RATE_GUARD = (_BUDGET_DIR / "rate-limits.mjs").read_text(encoding="utf-8")
 
 
 class ApiRouteTests(unittest.TestCase):

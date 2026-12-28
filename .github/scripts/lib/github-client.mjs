@@ -1,24 +1,22 @@
-import * as rateGuard from "../../actions/log-api-budget/rate-guard.mjs";
-import {
-  COMMIT_PULLS_QUERY,
-  commitPullsFromGraphQL,
-  createGitHubClientFactory,
-  ETAG,
-  graphQLReader,
-} from "./standards-github-api-client/github-client-core.mjs";
+import { rateGuard } from "../../actions/log-api-budget/rate-guard.mjs";
 import {
   detailSuffix,
   GitHubError,
   isFault,
   paginate,
   responseDetail,
-} from "./standards-github-api-client/github-request-core.mjs";
+} from "./github-request-core.mjs";
+import { pipelineFile } from "./pipeline-libraries.mjs";
 import {
   errorLabel,
   isGraphQLRead as graphqlQuery,
   networkFailure,
   RESEND_ONCE,
-} from "./standards-github-api-client/retry-core.mjs";
+} from "./retry-core.mjs";
+
+const { commitPullsFromGraphQL, createGitHubClientFactory, ETAG, graphQLReader } = await import(
+  pipelineFile(".github/scripts/github-api-client/github-client-core.mjs")
+);
 
 const { commitPulls, createGitHub, retryServerErrors } = createGitHubClientFactory({
   rateGuard,
@@ -26,7 +24,6 @@ const { commitPulls, createGitHub, retryServerErrors } = createGitHubClientFacto
 });
 
 export {
-  COMMIT_PULLS_QUERY,
   commitPulls,
   commitPullsFromGraphQL,
   createGitHub,

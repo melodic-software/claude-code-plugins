@@ -1,4 +1,4 @@
-// test-scope: .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml scripts/plugin-bundles/package.json
+// test-scope: shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs .github/automation-lanes.json scripts/ci-deps/package.json .github/workflows/*.yml scripts/plugin-bundles/package.json
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -292,22 +292,21 @@ function* gateJobs(counts = () => true) {
 const KILL_SWITCH_PATHS = [
   ".github/scripts/lib/github-request-core.mjs",
   ".github/scripts/lib/retry-core.mjs",
-  ".github/scripts/lib/standards-github-api-client/github-request-core.mjs",
-  ".github/scripts/lib/standards-github-api-client/retry-core.mjs",
+  ".github/scripts/lib/pipeline-libraries.mjs",
+  ".gitignore",
+  "shared-files.json",
+  "shared-files.mjs",
 ];
 const LANE_PATHS = [
   ".github/automation-lanes.json",
   ".github/scripts/lib/lane-config.mjs",
   ".github/scripts/lib/step-runtime.mjs",
   ".github/scripts/lib/github-client.mjs",
-  ".github/scripts/lib/standards-github-api-client/github-client-core.mjs",
   ...KILL_SWITCH_PATHS,
 ];
 const REST_CLIENT_PATHS = [
   ".github/scripts/lib/github-rest.mjs",
   ".github/actions/log-api-budget/rate-guard.mjs",
-  ".github/actions/log-api-budget/rate-limits.mjs",
-  ".github/actions/log-api-budget/rate-limit-classify.mjs",
 ];
 
 function sparseCheckoutEntries(steps, at) {
@@ -386,7 +385,7 @@ test("every job whose gate reads a lane block checks out what it reads", () => {
 
 const LANE_GATES = {
   "on-claude-code-release.yml select-release": "on-claude-code-release",
-  "pr-run-plugin-evals-leg.yml run-eval": "${{ inputs.lane-block }}",
+  "pr-run-plugin-evals-leg.yml run-eval": `\${{ inputs.lane-block }}`,
   "pr-run-plugin-evals.yml compare-prepare": "pr-run-plugin-evals",
   "_upstream-apply-changelog-select.yml select-release": "upstream-apply-changelog",
 };
@@ -495,7 +494,7 @@ test("a lane's own block stops only that lane", async () => {
 });
 
 test("a gate counting open-kind all holds pull-requests read, since the issues listing returns a pull request only to a token that may read it", () => {
-  const lanesOf = { "${{ inputs.lane-block }}": ["pr-run-plugin-evals"] };
+  const lanesOf = { [LANE_GATES["pr-run-plugin-evals-leg.yml run-eval"]]: ["pr-run-plugin-evals"] };
   const needing = [];
   for (const [at, lane] of Object.entries(LANE_GATES)) {
     if (!(lanesOf[lane] ?? [lane]).some((id) => CONFIG.lanes[id]?.["open-kind"] === "all"))

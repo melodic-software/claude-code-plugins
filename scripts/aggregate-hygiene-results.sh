@@ -335,7 +335,7 @@ JSON
     fail "the job summary must list a composite gate's annotations, got: $(cat "$summary")"
 
   mkdir -p "$tmp/runner"
-  api_budget_library::export "$tmp" || fail "the API budget library must download at the ci-workflows commit that .github/workflows/actions.lock names"
+  api_budget_library::export "$tmp" || fail "the API budget library must match the ci-workflows pin in shared-files.json"
   env "${api[@]}" "RUNNER_TEMP=$tmp/runner" "HYGIENE_OUTPUT_DIR=$tmp/out" GITHUB_STEP_SUMMARY='' STEP_LOG_CHECKS=markdown \
     GITHUB_REPOSITORY=o/r CHECK_RUN_ID=1 GH_TOKEN=t CHECK_RESULTS=$'markdown=failure\n' bash "$self" >/dev/null
   [[ "$(cat "$tmp/runner/api-budget/github-token" 2>/dev/null)" == "request {x}" ]] ||

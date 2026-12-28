@@ -2,8 +2,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
-import { CONTRACT_SOURCES, fetchAtPin, importAtPin } from "../lib/ci-workflows-at-pin.mjs";
 import { admits } from "../lib/gate-expression.mjs";
+import { pipelineFile } from "../lib/pipeline-libraries.mjs";
 import { workflowText } from "../lib/workflow-text.mjs";
 import { OUTSIDE_ACTOR_LABEL } from "../pr-merge/merge-holds.mjs";
 
@@ -155,11 +155,7 @@ test("job-level gates skip OWNER/MEMBER same-author non-fork no-ops before alloc
   const ownRepo = { full_name: REPOSITORY };
   const forkRepo = { full_name: "stranger/claude-code-plugins" };
 
-  const mod = await importAtPin(
-    "main",
-    ".github/actions/label-outside-actor/flag.mjs",
-    CONTRACT_SOURCES,
-  );
+  const mod = await import(pipelineFile(".github/actions/label-outside-actor/flag.mjs"));
   const effective = (event, eventName) =>
     runsLabel(event, eventName) && mod.shouldProcessEvent(eventName, event, REPOSITORY);
 
@@ -369,15 +365,17 @@ test("intake-label-outside-actor-activity delegates to ci-workflows reusable wit
 });
 
 test("upstream ci-workflows reusable preserves per-item concurrency, no PR checkout, and fail-closed trusted-actor enforcement", async () => {
-  const [reusableText, flagText, trust] = await Promise.all([
-    fetchAtPin("main", ".github/workflows/intake-label-outside-actor-activity.yml"),
-    fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs"),
-    importAtPin(
-      "main",
-      ".github/actions/check-trusted-trigger/trusted-actors.mjs",
-      CONTRACT_SOURCES,
-    ),
-  ]);
+  const reusableText = readFileSync(
+    pipelineFile(".github/workflows/intake-label-outside-actor-activity.yml"),
+    "utf8",
+  );
+  const flagText = readFileSync(
+    pipelineFile(".github/actions/label-outside-actor/flag.mjs"),
+    "utf8",
+  );
+  const trust = await import(
+    pipelineFile(".github/actions/check-trusted-trigger/trusted-actors.mjs")
+  );
   assert.match(
     reusableText,
     /group: security-outside-actor-\$\{\{ github\.event\.issue\.number \|\| github\.event\.pull_request\.number \}\}/,
