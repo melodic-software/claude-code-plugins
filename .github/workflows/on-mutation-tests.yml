@@ -2,24 +2,24 @@ name: On Mutation Tests
 
 on:
   schedule:
-    - cron: '17 6 * * *'
+    - cron: "17 6 * * *"
   workflow_dispatch:
     inputs:
       base-sha:
         description: Optional base commit SHA bounding the diff for mutation testing.
         required: false
         type: string
-        default: ''
+        default: ""
       head-sha:
         description: Optional head commit SHA bounding the diff for mutation testing.
         required: false
         type: string
-        default: ''
+        default: ""
       partition:
         description: Optional partition filter.
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions: {}
 

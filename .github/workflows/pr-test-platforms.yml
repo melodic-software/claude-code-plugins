@@ -3,23 +3,23 @@ name: PR Test Platforms
 on:
   workflow_dispatch:
   schedule:
-    - cron: '17 9 * * *'
+    - cron: "17 9 * * *"
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/pr-test-platforms.yml'
-      - '.github/actions/check-commit-delta/**'
-      - '.github/actions/run-platform-lane/**'
-      - '.github/actions/pr-require-checks/check-hook-budget-windows/**'
-      - '.github/scripts/pr-require-checks/fetch-diff-base.sh'
-      - '.github/scripts/pr-require-checks/run-hook-time-budget.sh'
-      - '.github/requirements-ci.txt'
-      - '.python-version'
-      - 'lefthook.yml'
-      - '.lefthook/**'
-      - 'scripts/**'
-      - 'lib/**'
-      - 'plugins/**'
+      - ".github/workflows/pr-test-platforms.yml"
+      - ".github/actions/check-commit-delta/**"
+      - ".github/actions/run-platform-lane/**"
+      - ".github/actions/pr-require-checks/check-hook-budget-windows/**"
+      - ".github/scripts/pr-require-checks/fetch-diff-base.sh"
+      - ".github/scripts/pr-require-checks/run-hook-time-budget.sh"
+      - ".github/requirements-ci.txt"
+      - ".python-version"
+      - "lefthook.yml"
+      - ".lefthook/**"
+      - "scripts/**"
+      - "lib/**"
+      - "plugins/**"
 
 permissions:
   contents: read
@@ -126,11 +126,11 @@ jobs:
       - name: Install pinned shfmt
         uses: melodic-software/ci-workflows/.github/actions/shfmt@main
         with:
-          install-only: 'true'
+          install-only: "true"
       - name: Install pinned gitleaks
         uses: melodic-software/ci-workflows/.github/actions/gitleaks@main
         with:
-          install-only: 'true'
+          install-only: "true"
       - name: Run selected Windows lane steps
         uses: $/.github/actions/run-platform-lane
         with:

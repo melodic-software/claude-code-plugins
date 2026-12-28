@@ -8,101 +8,105 @@ inputs:
   plan:
     description: Forwarded input `plan`.
     required: false
-    default: '{}'
+    default: "{}"
   needs:
     description: Forwarded input `needs`.
     required: false
-    default: '{}'
+    default: "{}"
   playwright-cache-key:
     description: Forwarded input `playwright-cache-key`.
     required: false
-    default: ''
+    default: ""
 runs:
   using: composite
   steps:
-  - name: Fetch base
-    env: { FETCH_TOKEN: '${{ github.token }}', MERGE_GROUP_BASE_SHA: '${{ github.event.merge_group.base_sha }}' }
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
-  - name: Set up Node
-    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
-  - name: Resolve this partition's toolchain flags
-    id: partition_flags
-    shell: bash
-    run: node .github/capabilities/pr-checks/resolve-partition-flags.ts
-  - name: Restore the npm cache
-    id: npm_cache
-    uses: actions/cache/restore@v6
-    with:
-      path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
-      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
-  - name: Set up Python
-    uses: actions/setup-python@v7
-    with:
-      python-version-file: .python-version
-  - name: Restore the pip cache
-    id: pip_cache
-    uses: actions/cache/restore@v6
-    with:
-      path: ~/.cache/pip
-      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
-      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
-  - name: Restore the pinned ffmpeg download
-    id: ffmpeg_cache
-    if: steps.partition_flags.outputs.needs_ffmpeg == 'true'
-    uses: $/.github/actions/setup-ci-tools-cache
-    with:
-      toolset: ffmpeg
-  - name: Restore the Playwright browser
-    id: playwright_cache
-    if: steps.partition_flags.outputs.needs_playwright == 'true'
-    uses: actions/cache/restore@v6
-    with:
-      path: ~/.cache/ms-playwright
-      key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
-  - name: Install Claude Code
-    uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
-  - name: Install locked plugin test toolchains
-    id: toolchains
-    env:
-      PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
-    shell: bash
-    run: node .github/capabilities/pr-checks/install-partition-toolchains.ts python
-  - name: Save the pinned ffmpeg download
-    if: github.ref == 'refs/heads/main' && steps.partition_flags.outputs.needs_ffmpeg == 'true' && steps.ffmpeg_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: ~/.cache/ci-tools-ffmpeg
-      key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
-  - name: Save the npm cache
-    if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: ~/.npm
-      key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-  - name: Save the pip cache
-    if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: ~/.cache/pip
-      key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-  - name: Save the Playwright browser
-    if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: ~/.cache/ms-playwright
-      key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
-  - name: Run this partition's Python suites
-    env:
-      ANIMATION_REQUIRE_DEPS: '1'
-      MEDIA_RENDER_REQUIRE_DEPS: '1'
-      EXPLAINER_VIDEO_REQUIRE_DEPS: '1'
-      SPEECH_REQUIRE_DEPS: '1'
-      DEMO_VIDEO_REQUIRE_DEPS: '1'
-      CODE_TIDYING_REQUIRE_TREE_SITTER: '1'
-      PLUGIN_TEST_REQUIRE_NODE: '1'
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-python-partition.sh
+    - name: Fetch base
+      env:
+        {
+          FETCH_TOKEN: "${{ github.token }}",
+          MERGE_GROUP_BASE_SHA: "${{ github.event.merge_group.base_sha }}",
+        }
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/fetch-diff-base.sh
+    - name: Set up Node
+      uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+      with:
+        node-version-file: .node-version
+    - name: Resolve this partition's toolchain flags
+      id: partition_flags
+      shell: bash
+      run: node .github/capabilities/pr-checks/resolve-partition-flags.ts
+    - name: Restore the npm cache
+      id: npm_cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json') }}
+        restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+    - name: Set up Python
+      uses: actions/setup-python@v7
+      with:
+        python-version-file: .python-version
+    - name: Restore the pip cache
+      id: pip_cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt', 'plugins/animation/requirements.txt') }}
+        restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the pinned ffmpeg download
+      id: ffmpeg_cache
+      if: steps.partition_flags.outputs.needs_ffmpeg == 'true'
+      uses: $/.github/actions/setup-ci-tools-cache
+      with:
+        toolset: ffmpeg
+    - name: Restore the Playwright browser
+      id: playwright_cache
+      if: steps.partition_flags.outputs.needs_playwright == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ env.BROWSER_CACHE_KEY }}-${{ runner.arch }}
+    - name: Install Claude Code
+      uses: melodic-software/ci-workflows/.github/actions/install-claude-code@main
+    - name: Install locked plugin test toolchains
+      id: toolchains
+      env:
+        PLAYWRIGHT_CACHE_HIT: ${{ steps.playwright_cache.outputs.cache-hit }}
+      shell: bash
+      run: node .github/capabilities/pr-checks/install-partition-toolchains.ts python
+    - name: Save the pinned ffmpeg download
+      if: github.ref == 'refs/heads/main' && steps.partition_flags.outputs.needs_ffmpeg == 'true' && steps.ffmpeg_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/ci-tools-ffmpeg
+        key: ${{ steps.ffmpeg_cache.outputs.cache-primary-key }}
+    - name: Save the npm cache
+      if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.npm
+        key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+    - name: Save the pip cache
+      if: github.ref == 'refs/heads/main' && steps.pip_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/pip
+        key: ${{ steps.pip_cache.outputs.cache-primary-key }}
+    - name: Save the Playwright browser
+      if: github.ref == 'refs/heads/main' && steps.playwright_cache.outputs.cache-hit != 'true' && steps.toolchains.outputs.browser_downloaded == 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.playwright_cache.outputs.cache-primary-key }}
+    - name: Run this partition's Python suites
+      env:
+        ANIMATION_REQUIRE_DEPS: "1"
+        MEDIA_RENDER_REQUIRE_DEPS: "1"
+        EXPLAINER_VIDEO_REQUIRE_DEPS: "1"
+        SPEECH_REQUIRE_DEPS: "1"
+        DEMO_VIDEO_REQUIRE_DEPS: "1"
+        CODE_TIDYING_REQUIRE_TREE_SITTER: "1"
+        PLUGIN_TEST_REQUIRE_NODE: "1"
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-python-partition.sh

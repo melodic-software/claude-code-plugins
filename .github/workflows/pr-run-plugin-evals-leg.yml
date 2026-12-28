@@ -3,13 +3,42 @@ name: PR Run Plugin Evals Leg
 on:
   workflow_call:
     inputs:
-      mode: { description: "suite runs pr-run-plugin-evals; pass runs _measure-skill-edit-pass.", required: true, type: string }
+      mode:
+        {
+          description: "suite runs pr-run-plugin-evals; pass runs _measure-skill-edit-pass.",
+          required: true,
+          type: string,
+        }
       leg: { description: "Credential leg (key or subscription).", required: true, type: string }
-      lane: { description: "Lane name recorded in lane-outcome records.", required: true, type: string }
-      lane-block: { description: "Lane id whose lanes.<id> block stops the leg before its model step.", required: false, type: string, default: "" }
-      base-sha: { description: "Default branch commit checked out into .base.", required: true, type: string }
-      options-json: { description: "Optional JSON object carrying consolidated leg options.", required: false, type: string, default: "{}" }
-      leg-options-json: { description: "Optional JSON object carrying per-leg handoff and credit-gate options.", required: false, type: string, default: "{}" }
+      lane:
+        { description: "Lane name recorded in lane-outcome records.", required: true, type: string }
+      lane-block:
+        {
+          description: "Lane id whose lanes.<id> block stops the leg before its model step.",
+          required: false,
+          type: string,
+          default: "",
+        }
+      base-sha:
+        {
+          description: "Default branch commit checked out into .base.",
+          required: true,
+          type: string,
+        }
+      options-json:
+        {
+          description: "Optional JSON object carrying consolidated leg options.",
+          required: false,
+          type: string,
+          default: "{}",
+        }
+      leg-options-json:
+        {
+          description: "Optional JSON object carrying per-leg handoff and credit-gate options.",
+          required: false,
+          type: string,
+          default: "{}",
+        }
     secrets:
       credential:
         required: false

@@ -35,7 +35,13 @@ jobs:
     steps:
       - name: Report or clear the refusal
         uses: $/.github/actions/report-refused-trigger
-        with: { workflow: on-claude-code-release, refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: new Claude Code releases are not checked }
+        with:
+          {
+            workflow: on-claude-code-release,
+            refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}",
+            reason: "${{ needs.verify-trigger.outputs.reason }}",
+            impact: new Claude Code releases are not checked,
+          }
 
   select-release:
     name: Select Release
@@ -236,7 +242,14 @@ jobs:
 
   record-result:
     name: Record Result
-    needs: [select-release, verify-env-scrub, verify-env-scrub-subscription, verify-env-scrub-fallback, check-release-surfaces]
+    needs:
+      [
+        select-release,
+        verify-env-scrub,
+        verify-env-scrub-subscription,
+        verify-env-scrub-fallback,
+        check-release-surfaces,
+      ]
     if: ${{ !cancelled() && needs.select-release.outputs.proceed == 'true' && github.run_attempt == '1' }}
     runs-on: ${{ vars.RUNNER_ROLE_LIGHT || 'ubuntu-slim' }}
     timeout-minutes: 5

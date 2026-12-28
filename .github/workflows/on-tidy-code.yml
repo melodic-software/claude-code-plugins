@@ -2,19 +2,19 @@ name: On Tidy Code
 
 on:
   schedule:
-    - cron: '27 5 * * *'
+    - cron: "27 5 * * *"
   workflow_dispatch:
     inputs:
       scope:
         description: Optional code-tidying scope override.
         required: false
         type: string
-        default: ''
+        default: ""
       targets:
         description: Optional comma-separated target directories or paths.
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions: {}
 

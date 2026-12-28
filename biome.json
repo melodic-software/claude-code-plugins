@@ -10,6 +10,7 @@
   "files": {
     "includes": [
       "**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}",
+      "{.github,config,schemas}/**/*.{yml,yaml}",
       "!!.git",
       "!!.work",
       "!!.claude/worktrees",

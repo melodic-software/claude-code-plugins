@@ -2,14 +2,14 @@ name: On Scan Architecture
 
 on:
   schedule:
-    - cron: '41 7 * * *'
+    - cron: "41 7 * * *"
   workflow_dispatch:
     inputs:
       partition:
         description: Optional partition filter.
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions: {}
 

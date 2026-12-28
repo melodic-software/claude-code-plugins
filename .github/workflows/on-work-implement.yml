@@ -13,7 +13,7 @@ on:
         description: Optional explicit issue number; blank allocates next eligible WIP slot.
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions: {}
 

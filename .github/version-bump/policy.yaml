@@ -11,15 +11,15 @@ tools:
     class: third-party
     line: minor
     file: .github/scripts/pr-require-checks/install-lefthook.sh
-    version: {regex: '^LEFTHOOK_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'}
-    source: {type: github-release, repo: evilmartians/lefthook, tagPrefix: v}
+    version: { regex: '^LEFTHOOK_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$' }
+    source: { type: github-release, repo: evilmartians/lefthook, tagPrefix: v }
     verify:
-      checksums: {asset: lefthook_checksums.txt, algo: sha256}
+      checksums: { asset: lefthook_checksums.txt, algo: sha256 }
     fields:
-      - path: {regex: '^LEFTHOOK_SHA256_X64=([0-9a-f]{64})$'}
-        digest: {asset: 'lefthook_{version}_Linux_x86_64'}
-      - path: {regex: '^LEFTHOOK_SHA256_ARM64=([0-9a-f]{64})$'}
-        digest: {asset: 'lefthook_{version}_Linux_arm64'}
+      - path: { regex: "^LEFTHOOK_SHA256_X64=([0-9a-f]{64})$" }
+        digest: { asset: "lefthook_{version}_Linux_x86_64" }
+      - path: { regex: "^LEFTHOOK_SHA256_ARM64=([0-9a-f]{64})$" }
+        digest: { asset: "lefthook_{version}_Linux_arm64" }
 
   go:
     class: third-party
@@ -27,15 +27,15 @@ tools:
     group: go-toolchain
     line: major
     file: .github/scripts/lib/install-pinned-goimports.sh
-    version: {regex: '^GO_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'}
-    source: {type: go-dev}
+    version: { regex: '^GO_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$' }
+    source: { type: go-dev }
     verify:
       note: sha256 from the .sha256 file go.dev publishes beside the archive
     fields:
-      - path: {regex: '^GO_SHA256_X64=([0-9a-f]{64})$'}
-        digest: {url: 'https://dl.google.com/go/go{version}.linux-amd64.tar.gz.sha256'}
-      - path: {regex: '^GO_SHA256_ARM64=([0-9a-f]{64})$'}
-        digest: {url: 'https://dl.google.com/go/go{version}.linux-arm64.tar.gz.sha256'}
+      - path: { regex: "^GO_SHA256_X64=([0-9a-f]{64})$" }
+        digest: { url: "https://dl.google.com/go/go{version}.linux-amd64.tar.gz.sha256" }
+      - path: { regex: "^GO_SHA256_ARM64=([0-9a-f]{64})$" }
+        digest: { url: "https://dl.google.com/go/go{version}.linux-arm64.tar.gz.sha256" }
 
   goimports:
     class: third-party
@@ -43,68 +43,71 @@ tools:
     group: go-toolchain
     line: any-minor
     file: .github/scripts/lib/install-pinned-goimports.sh
-    version: {regex: '^GOIMPORTS_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$'}
-    source: {type: goproxy, package: golang.org/x/tools}
+    version: { regex: '^GOIMPORTS_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$' }
+    source: { type: goproxy, package: golang.org/x/tools }
 
   duckdb:
     class: third-party
     line: major
     file: .github/scripts/lib/install-pinned-duckdb.sh
-    version: {regex: '^DUCKDB_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$'}
-    source: {type: github-release, repo: duckdb/duckdb, tagPrefix: v}
+    version: { regex: '^DUCKDB_VERSION=v([0-9]+\.[0-9]+\.[0-9]+)$' }
+    source: { type: github-release, repo: duckdb/duckdb, tagPrefix: v }
     verify:
       unverified: duckdb/duckdb publishes no checksum file; the digest is of the archive GitHub serves after the cooldown.
     fields:
-      - path: {regex: '^DUCKDB_SHA256_X64=([0-9a-f]{64})$'}
-        digest: {assetFile: duckdb_cli-linux-amd64.gz}
-      - path: {regex: '^DUCKDB_SHA256_ARM64=([0-9a-f]{64})$'}
-        digest: {assetFile: duckdb_cli-linux-arm64.gz}
+      - path: { regex: "^DUCKDB_SHA256_X64=([0-9a-f]{64})$" }
+        digest: { assetFile: duckdb_cli-linux-amd64.gz }
+      - path: { regex: "^DUCKDB_SHA256_ARM64=([0-9a-f]{64})$" }
+        digest: { assetFile: duckdb_cli-linux-arm64.gz }
 
   shellcheck:
     class: third-party
     line: major
     file: scripts/setup-env.sh
-    version: {regex: '^shellcheck_version=([0-9]+\.[0-9]+\.[0-9]+)$'}
-    source: {type: github-release, repo: koalaman/shellcheck, tagPrefix: v}
+    version: { regex: '^shellcheck_version=([0-9]+\.[0-9]+\.[0-9]+)$' }
+    source: { type: github-release, repo: koalaman/shellcheck, tagPrefix: v }
     verify:
       unverified: koalaman/shellcheck publishes no checksum or signature; the digest is of the archive GitHub serves after the cooldown.
     fields:
-      - path: {regex: '^shellcheck_sha256=([0-9a-f]{64})$'}
-        digest: {assetFile: 'shellcheck-v{version}.linux.x86_64.tar.gz'}
+      - path: { regex: "^shellcheck_sha256=([0-9a-f]{64})$" }
+        digest: { assetFile: "shellcheck-v{version}.linux.x86_64.tar.gz" }
       - file: .github/scripts/pr-require-checks/install-windows-hook-tools.sh
-        path: {regex: '^SHELLCHECK_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$'}
-        template: '{version}'
+        path: { regex: '^SHELLCHECK_VERSION=([0-9]+\.[0-9]+\.[0-9]+)$' }
+        template: "{version}"
       - file: .github/scripts/pr-require-checks/install-windows-hook-tools.sh
-        path: {regex: '^SHELLCHECK_SHA256="([0-9a-f]{64})"$'}
-        digest: {assetFile: 'shellcheck-v{version}.zip'}
+        path: { regex: '^SHELLCHECK_SHA256="([0-9a-f]{64})"$' }
+        digest: { assetFile: "shellcheck-v{version}.zip" }
 
   actionlint:
     class: third-party
     line: minor
     file: .github/scripts/pr-require-checks/install-hook-linters.sh
-    version: {regex: '^ACTIONLINT_WINDOWS_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
-    source: {type: github-release, repo: kjanat/actionlint, tagPrefix: v}
+    version: { regex: '^ACTIONLINT_WINDOWS_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$' }
+    source: { type: github-release, repo: kjanat/actionlint, tagPrefix: v }
     verify:
-      checksums: {asset: 'actionlint_{version}_checksums.txt', algo: sha256}
+      checksums: { asset: "actionlint_{version}_checksums.txt", algo: sha256 }
     fields:
-      - path: {regex: '^ACTIONLINT_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
-        digest: {asset: 'actionlint_{version}_windows_amd64.zip'}
+      - path: { regex: '^ACTIONLINT_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$' }
+        digest: { asset: "actionlint_{version}_windows_amd64.zip" }
 
   gdtoolkit:
     class: third-party
     line: minor
     file: .github/scripts/pr-require-checks/install-hook-linters.sh
-    version: {regex: '^GDTOOLKIT_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
-    source: {type: pypi, package: gdtoolkit}
+    version: { regex: '^GDTOOLKIT_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$' }
+    source: { type: pypi, package: gdtoolkit }
 
   sqruff:
     class: third-party
     line: minor
     file: .github/scripts/pr-require-checks/install-hook-linters.sh
-    version: {regex: '^SQRUFF_WINDOWS_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$'}
-    source: {type: github-release, repo: quarylabs/sqruff, tagPrefix: v}
+    version: { regex: '^SQRUFF_WINDOWS_VERSION="([0-9]+\.[0-9]+\.[0-9]+)"$' }
+    source: { type: github-release, repo: quarylabs/sqruff, tagPrefix: v }
     verify:
       note: sha256 from the .sha256 file quarylabs/sqruff publishes beside the archive
     fields:
-      - path: {regex: '^SQRUFF_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$'}
-        digest: {url: 'https://github.com/quarylabs/sqruff/releases/download/v{version}/sqruff-windows-x86_64.zip.sha256'}
+      - path: { regex: '^SQRUFF_WINDOWS_AMD64_SHA256="([0-9a-f]{64})"$' }
+        digest:
+          {
+            url: "https://github.com/quarylabs/sqruff/releases/download/v{version}/sqruff-windows-x86_64.zip.sha256",
+          }

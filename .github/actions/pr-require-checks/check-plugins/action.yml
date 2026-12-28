@@ -4,19 +4,19 @@ inputs:
   lane-base:
     description: Forwarded input `lane-base`.
     required: false
-    default: ''
+    default: ""
   standards-sha:
     description: Forwarded input `standards-sha`.
     required: false
-    default: ''
+    default: ""
   run-manifests:
     description: Forwarded input `run-manifests`.
     required: false
-    default: 'true'
+    default: "true"
   run-tests:
     description: Forwarded input `run-tests`.
     required: false
-    default: 'true'
+    default: "true"
 outputs:
   queued-pr-waited:
     description: Forwarded output `queued-pr-waited`.
@@ -24,138 +24,138 @@ outputs:
 runs:
   using: composite
   steps:
-  - name: Load the API budget library
-    uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
-  - name: Fetch base
-    if: inputs.run-tests == 'true'
-    uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
-  - name: Set up Python
-    if: inputs.run-tests == 'true'
-    uses: actions/setup-python@v7
-    with:
-      python-version-file: .python-version
-  - name: Restore the pip cache
-    id: pip_cache
-    if: inputs.run-tests == 'true'
-    uses: actions/cache/restore@v6
-    with:
-      path: ~/.cache/pip
-      key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
-      restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
-  - name: Set up Node
-    if: inputs.run-tests == 'true'
-    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
-  - name: Install the pinned YAML reader
-    if: inputs.run-tests == 'true'
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
-  - name: Save the pip cache
-    if: github.ref == 'refs/heads/main' && steps.pip_cache.outcome == 'success' && steps.pip_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: ~/.cache/pip
-      key: ${{ steps.pip_cache.outputs.cache-primary-key }}
-  - name: Check plugin hook configs for bare userConfig argv tokens
-    id: userconfig_argv
-    if: inputs.run-tests == 'true'
-    continue-on-error: true
-    shell: bash scripts/run-hygiene-gate.sh userconfig-argv {0}
-    run: scripts/check-hook-userconfig-argv.sh
-  - name: Check every catalog entry resolves to a present, name-matching plugin manifest, and no plugin but external-agents has a top-level bin/
-    id: plugin_manifest_presence
-    if: inputs.run-tests == 'true'
-    continue-on-error: true
-    shell: bash scripts/run-hygiene-gate.sh plugin-manifest-presence {0}
-    run: scripts/check-plugin-manifest-presence.sh
-  - name: Resolve the queued pull request
-    id: queued_pr
-    if: github.event_name == 'merge_group'
-    continue-on-error: true
-    env:
-      QUEUE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
-      GH_TOKEN: ${{ github.token }}
-      QUEUED_PR_WAIT_SECONDS: 600
-    shell: bash scripts/run-hygiene-gate.sh queued-pr {0}
-    run: |
-      bash .github/scripts/pr-require-checks/resolve-queued-pr.sh
-  - name: Run plugin and changelog hygiene gates
-    id: plugins_hygiene
-    if: inputs.run-tests == 'true'
-    continue-on-error: true
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-      CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
-      CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
-      CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
-      GH_TOKEN: ${{ github.token }}
-      QUEUED_PR: ${{ steps.queued_pr.outcome }}
-    shell: bash scripts/run-hygiene-gate.sh plugins-hygiene {0}
-    run: bash scripts/run-check-plugins-hygiene.sh
-  - name: Validate marketplace manifest
-    id: marketplace_schema
-    if: inputs.run-manifests == 'true'
-    continue-on-error: true
-    shell: bash scripts/run-hygiene-gate.sh marketplace-schema {0}
-    run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-marketplace.json .claude-plugin/marketplace.json
-  - name: Validate plugin manifests
-    id: plugin_schema
-    if: inputs.run-manifests == 'true'
-    continue-on-error: true
-    shell: bash scripts/run-hygiene-gate.sh plugin-schema {0}
-    run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-plugin-manifest.json plugins/*/.claude-plugin/plugin.json
-  - name: Detect duplicate keys in plugin/marketplace manifests
-    id: duplicate_keys
-    if: inputs.run-manifests == 'true'
-    continue-on-error: true
-    shell: bash scripts/run-hygiene-gate.sh manifest-duplicate-keys {0}
-    run: python3 scripts/check-manifest-duplicate-keys.py
-  - name: Verify carrying plugins bumped when a generated copy's canonical changed
-    if: inputs.run-tests == 'true'
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/sync-shared-copies.sh --check-bump
-  - name: Verify contract, changelog, and carrying plugins bumped together
-    if: inputs.run-tests == 'true'
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/check-standards-contract-bump.sh
-  - name: Check for unregistered or drifted cross-plugin source clusters
-    if: inputs.run-tests == 'true'
-    shell: bash
-    run: scripts/check-cross-plugin-source-drift.sh --check
-  - name: Check that no plugin loads a file from a sibling plugin
-    if: inputs.run-tests == 'true'
-    shell: bash
-    run: scripts/check-plugin-imports.sh
-  - name: Install pinned shfmt
-    if: inputs.run-tests == 'true'
-    uses: melodic-software/ci-workflows/.github/actions/shfmt@main
-    with: { install-only: 'true' }
-  - name: Check performance counter ceilings
-    if: inputs.run-tests == 'true'
-    env:
-      DIFF_BASE: ${{ inputs.lane-base }}
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
-  - name: Report not applicable to a docs-only diff
-    if: inputs.run-tests == 'false'
-    shell: bash
-    run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the manifest schemas and duplicate-key detector, the shared-library bump checks, the cross-plugin drift check and the counter ceilings cannot be affected — reporting success."
-  - name: Aggregate hygiene results
-    if: always()
-    env:
-      JOB_STATUS: ${{ job.status }}
-      CHECK_RESULTS: |
-        userconfig-argv=${{ inputs.run-tests == 'false' && 'success' || steps.userconfig_argv.outcome }}
-        plugin-manifest-presence=${{ inputs.run-tests == 'false' && 'success' || steps.plugin_manifest_presence.outcome }}
-        queued-pr=${{ github.event_name != 'merge_group' && 'success' || steps.queued_pr.outcome }}
-        plugins-hygiene=${{ inputs.run-tests == 'false' && 'success' || steps.plugins_hygiene.outcome }}
-        marketplace-schema=${{ inputs.run-manifests == 'false' && 'success' || steps.marketplace_schema.outcome }}
-        plugin-schema=${{ inputs.run-manifests == 'false' && 'success' || steps.plugin_schema.outcome }}
-        manifest-duplicate-keys=${{ inputs.run-manifests == 'false' && 'success' || steps.duplicate_keys.outcome }}
-    shell: bash
-    run: scripts/aggregate-hygiene-results.sh
+    - name: Load the API budget library
+      uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
+    - name: Fetch base
+      if: inputs.run-tests == 'true'
+      uses: melodic-software/ci-workflows/.github/actions/download-full-history@main
+    - name: Set up Python
+      if: inputs.run-tests == 'true'
+      uses: actions/setup-python@v7
+      with:
+        python-version-file: .python-version
+    - name: Restore the pip cache
+      id: pip_cache
+      if: inputs.run-tests == 'true'
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/pip
+        key: pip-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.python-version', '.github/requirements-ci.txt') }}
+        restore-keys: pip-${{ runner.os }}-${{ runner.arch }}-
+    - name: Set up Node
+      if: inputs.run-tests == 'true'
+      uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+      with:
+        node-version-file: .node-version
+    - name: Install the pinned YAML reader
+      if: inputs.run-tests == 'true'
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/install-ci-requirements.sh
+    - name: Save the pip cache
+      if: github.ref == 'refs/heads/main' && steps.pip_cache.outcome == 'success' && steps.pip_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/pip
+        key: ${{ steps.pip_cache.outputs.cache-primary-key }}
+    - name: Check plugin hook configs for bare userConfig argv tokens
+      id: userconfig_argv
+      if: inputs.run-tests == 'true'
+      continue-on-error: true
+      shell: bash scripts/run-hygiene-gate.sh userconfig-argv {0}
+      run: scripts/check-hook-userconfig-argv.sh
+    - name: Check every catalog entry resolves to a present, name-matching plugin manifest, and no plugin but external-agents has a top-level bin/
+      id: plugin_manifest_presence
+      if: inputs.run-tests == 'true'
+      continue-on-error: true
+      shell: bash scripts/run-hygiene-gate.sh plugin-manifest-presence {0}
+      run: scripts/check-plugin-manifest-presence.sh
+    - name: Resolve the queued pull request
+      id: queued_pr
+      if: github.event_name == 'merge_group'
+      continue-on-error: true
+      env:
+        QUEUE_HEAD_REF: ${{ github.event.merge_group.head_ref }}
+        GH_TOKEN: ${{ github.token }}
+        QUEUED_PR_WAIT_SECONDS: 600
+      shell: bash scripts/run-hygiene-gate.sh queued-pr {0}
+      run: |
+        bash .github/scripts/pr-require-checks/resolve-queued-pr.sh
+    - name: Run plugin and changelog hygiene gates
+      id: plugins_hygiene
+      if: inputs.run-tests == 'true'
+      continue-on-error: true
+      env:
+        DIFF_BASE: ${{ inputs.lane-base }}
+        CHANGELOG_HEAD_REF: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.head_ref || github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+        CHANGELOG_PR_AUTHOR: ${{ github.event_name == 'merge_group' && steps.queued_pr.outputs.author || github.event.pull_request.user.login }}
+        CHANGELOG_PR_HEAD: ${{ steps.queued_pr.outputs.head_sha }}
+        GH_TOKEN: ${{ github.token }}
+        QUEUED_PR: ${{ steps.queued_pr.outcome }}
+      shell: bash scripts/run-hygiene-gate.sh plugins-hygiene {0}
+      run: bash scripts/run-check-plugins-hygiene.sh
+    - name: Validate marketplace manifest
+      id: marketplace_schema
+      if: inputs.run-manifests == 'true'
+      continue-on-error: true
+      shell: bash scripts/run-hygiene-gate.sh marketplace-schema {0}
+      run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-marketplace.json .claude-plugin/marketplace.json
+    - name: Validate plugin manifests
+      id: plugin_schema
+      if: inputs.run-manifests == 'true'
+      continue-on-error: true
+      shell: bash scripts/run-hygiene-gate.sh plugin-schema {0}
+      run: check-jsonschema --schemafile https://json.schemastore.org/claude-code-plugin-manifest.json plugins/*/.claude-plugin/plugin.json
+    - name: Detect duplicate keys in plugin/marketplace manifests
+      id: duplicate_keys
+      if: inputs.run-manifests == 'true'
+      continue-on-error: true
+      shell: bash scripts/run-hygiene-gate.sh manifest-duplicate-keys {0}
+      run: python3 scripts/check-manifest-duplicate-keys.py
+    - name: Verify carrying plugins bumped when a generated copy's canonical changed
+      if: inputs.run-tests == 'true'
+      env:
+        DIFF_BASE: ${{ inputs.lane-base }}
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/sync-shared-copies.sh --check-bump
+    - name: Verify contract, changelog, and carrying plugins bumped together
+      if: inputs.run-tests == 'true'
+      env:
+        DIFF_BASE: ${{ inputs.lane-base }}
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-pr-diff-gate.sh scripts/check-standards-contract-bump.sh
+    - name: Check for unregistered or drifted cross-plugin source clusters
+      if: inputs.run-tests == 'true'
+      shell: bash
+      run: scripts/check-cross-plugin-source-drift.sh --check
+    - name: Check that no plugin loads a file from a sibling plugin
+      if: inputs.run-tests == 'true'
+      shell: bash
+      run: scripts/check-plugin-imports.sh
+    - name: Install pinned shfmt
+      if: inputs.run-tests == 'true'
+      uses: melodic-software/ci-workflows/.github/actions/shfmt@main
+      with: { install-only: "true" }
+    - name: Check performance counter ceilings
+      if: inputs.run-tests == 'true'
+      env:
+        DIFF_BASE: ${{ inputs.lane-base }}
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/check-performance-ceilings.sh
+    - name: Report not applicable to a docs-only diff
+      if: inputs.run-tests == 'false'
+      shell: bash
+      run: echo "The diff is within the docs-only allowlist (scripts/docs-only-paths.txt); the manifest schemas and duplicate-key detector, the shared-library bump checks, the cross-plugin drift check and the counter ceilings cannot be affected — reporting success."
+    - name: Aggregate hygiene results
+      if: always()
+      env:
+        JOB_STATUS: ${{ job.status }}
+        CHECK_RESULTS: |
+          userconfig-argv=${{ inputs.run-tests == 'false' && 'success' || steps.userconfig_argv.outcome }}
+          plugin-manifest-presence=${{ inputs.run-tests == 'false' && 'success' || steps.plugin_manifest_presence.outcome }}
+          queued-pr=${{ github.event_name != 'merge_group' && 'success' || steps.queued_pr.outcome }}
+          plugins-hygiene=${{ inputs.run-tests == 'false' && 'success' || steps.plugins_hygiene.outcome }}
+          marketplace-schema=${{ inputs.run-manifests == 'false' && 'success' || steps.marketplace_schema.outcome }}
+          plugin-schema=${{ inputs.run-manifests == 'false' && 'success' || steps.plugin_schema.outcome }}
+          manifest-duplicate-keys=${{ inputs.run-manifests == 'false' && 'success' || steps.duplicate_keys.outcome }}
+      shell: bash
+      run: scripts/aggregate-hygiene-results.sh

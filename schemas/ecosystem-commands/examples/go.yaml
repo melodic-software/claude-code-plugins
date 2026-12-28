@@ -1,11 +1,12 @@
-globs: ["*.go", "go.mod", "go.sum", "*.proto", "buf.gen.yaml", "buf.yaml", "buf.work.yaml", "buf.lock"]
+globs:
+  ["*.go", "go.mod", "go.sum", "*.proto", "buf.gen.yaml", "buf.yaml", "buf.work.yaml", "buf.lock"]
 project-discovery: ["go.mod"]
 build-cmd: "go build ./..."
 test-cmd: "go test ./..."
 check-cmd: "golangci-lint run ./..."
 fix-cmd: "gofmt -w <files>"
 code-fix-cmd: "golangci-lint run --fix <files>"
-opt-in: ".golangci.yml, .golangci.yaml, .golangci.toml, or .golangci.json present (walked from the changed file up to the repo root) — otherwise golangci-lint applies its own unconfigured \"standard\" linter preset unconditionally"
+opt-in: '.golangci.yml, .golangci.yaml, .golangci.toml, or .golangci.json present (walked from the changed file up to the repo root) — otherwise golangci-lint applies its own unconfigured "standard" linter preset unconditionally'
 install-hint: "Install golangci-lint: https://golangci-lint.run/docs/welcome/install/ | Go toolchain: https://go.dev/dl/ | Buf CLI (needed by the proto-gen-freshness gate below): https://buf.build/docs/cli/installation/"
 gates:
   - name: go-mod-tidy-drift
@@ -13,8 +14,9 @@ gates:
     trigger-globs: ["go.mod", "go.sum", "*.go"]
     remediation: "Run go mod tidy and commit the updated go.mod/go.sum. (go mod tidy -diff requires Go 1.23+; an older toolchain rejects the flag, so the gate reports skip rather than drift.)"
   - name: proto-gen-freshness
-    cmd: "test -z \"$(git status --porcelain -uno -- '*.pb.go' '*.pb.gw.go')\" && buf generate --clean && test -z \"$(git status --porcelain -- '*.pb.go' '*.pb.gw.go')\""
-    trigger-globs: ["*.proto", "buf.gen.yaml", "buf.yaml", "buf.work.yaml", "buf.lock", "*.pb.go", "*.pb.gw.go"]
+    cmd: 'test -z "$(git status --porcelain -uno -- ''*.pb.go'' ''*.pb.gw.go'')" && buf generate --clean && test -z "$(git status --porcelain -- ''*.pb.go'' ''*.pb.gw.go'')"'
+    trigger-globs:
+      ["*.proto", "buf.gen.yaml", "buf.yaml", "buf.work.yaml", "buf.lock", "*.pb.go", "*.pb.gw.go"]
     run-from: repo-root
     remediation: "Two distinct failures. (1) Refused before generating: tracked generated output has uncommitted changes, and buf generate --clean would overwrite them — commit or discard them, then re-run. (2) Failed after generating: the committed output is stale — run buf generate --clean from the repo root and commit every resulting change to every buf.gen.yaml-configured plugin's output (this example's *.pb.go and grpc-gateway's *.pb.gw.go — extend to match this repo's plugins), modified, newly generated, and deleted (an output whose .proto is gone). `git status --short -- '*.pb.go' '*.pb.gw.go'` lists what either case is reporting, its first column the index and its second the working tree (extend the same way)."
-notes: "govulncheck is intentionally not a rung-4 default (per the epic brief's \"optional\" framing) — add it as a consumer-local gate via docs/conventions/ecosystems/go.local.yaml if desired."
+notes: 'govulncheck is intentionally not a rung-4 default (per the epic brief''s "optional" framing) — add it as a consumer-local gate via docs/conventions/ecosystems/go.local.yaml if desired.'

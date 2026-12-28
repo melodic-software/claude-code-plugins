@@ -30,7 +30,7 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      label-name: 'security: outside-actor'
+      label-name: "security: outside-actor"
       needs-human-label: needs-human
 
   label-outside-actor:
@@ -52,7 +52,7 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      label-name: 'security: outside-actor'
+      label-name: "security: outside-actor"
       needs-human-label: needs-human
 
   label-outside-actor-issue:
@@ -73,7 +73,7 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      label-name: 'security: outside-actor'
+      label-name: "security: outside-actor"
       needs-human-label: needs-human
 
   label-outside-actor-comment:
@@ -93,7 +93,7 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      label-name: 'security: outside-actor'
+      label-name: "security: outside-actor"
       needs-human-label: needs-human
 
   label-outside-actor-review:
@@ -113,5 +113,5 @@ jobs:
       issues: write
       pull-requests: write
     with:
-      label-name: 'security: outside-actor'
+      label-name: "security: outside-actor"
       needs-human-label: needs-human

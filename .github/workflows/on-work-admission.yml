@@ -2,7 +2,7 @@ name: On Work Admission
 
 on:
   schedule:
-    - cron: '23 4 * * *'
+    - cron: "23 4 * * *"
   workflow_run:
     workflows: [Post Merge Detect Silent Revert]
     types: [completed]
@@ -13,7 +13,7 @@ on:
         description: Optional issue number to admit; blank evaluates all eligible candidates.
         required: false
         type: string
-        default: ''
+        default: ""
 
 permissions: {}
 

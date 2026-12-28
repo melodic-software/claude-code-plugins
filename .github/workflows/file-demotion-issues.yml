@@ -6,7 +6,7 @@ on:
     types: [completed]
     branches: [main]
   schedule:
-    - cron: '13 */4 * * *'
+    - cron: "13 */4 * * *"
   workflow_dispatch:
     inputs:
       run-id:
@@ -21,7 +21,7 @@ on:
         description: "'true' only closes the records main has cleared"
         required: false
         type: string
-        default: ''
+        default: ""
 permissions: {}
 env:
   BABYSIT_VERIFY_LEGACY_FAILS: ${{ github.workspace }}/.base/.github/verify-legacy-fails.json
@@ -64,7 +64,14 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Evaluate demotion trigger
         id: resolve
-        env: { EVENT_NAME: "${{ github.event_name }}", GITHUB_REF: "${{ github.ref }}", REPOSITORY: "${{ github.repository }}", CLOSE_CLEARED: "${{ inputs.close-cleared }}", WORKFLOW_RUN_JSON: "${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}" }
+        env:
+          {
+            EVENT_NAME: "${{ github.event_name }}",
+            GITHUB_REF: "${{ github.ref }}",
+            REPOSITORY: "${{ github.repository }}",
+            CLOSE_CLEARED: "${{ inputs.close-cleared }}",
+            WORKFLOW_RUN_JSON: "${{ github.event_name == 'workflow_run' && toJSON(github.event.workflow_run) || '' }}",
+          }
         run: node .base/.github/scripts/post-merge-demotion-alert/resolve-trigger.mjs
 
   verify-trigger:
@@ -85,11 +92,19 @@ jobs:
     timeout-minutes: 5
     cache-mode: none
     permissions: { issues: write }
-    concurrency: { group: report-refused-trigger-file-demotion-issues, cancel-in-progress: false, queue: max }
+    concurrency:
+      { group: report-refused-trigger-file-demotion-issues, cancel-in-progress: false, queue: max }
     steps:
       - name: Report the refused run
         uses: $/.github/actions/report-refused-trigger
-        with: { workflow: file-demotion-issues, refused: "true", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: nobody is told when a check on main fails, missed-run: "${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.html_url || '' }}" }
+        with:
+          {
+            workflow: file-demotion-issues,
+            refused: "true",
+            reason: "${{ needs.verify-trigger.outputs.reason }}",
+            impact: nobody is told when a check on main fails,
+            missed-run: "${{ github.event.workflow_run.conclusion != 'success' && github.event.workflow_run.html_url || '' }}",
+          }
 
   file-demotion-issue:
     name: File Demotion Issue
@@ -126,7 +141,13 @@ jobs:
         with: { branch: main }
       - name: Check out the default branch tip
         uses: actions/checkout@v7
-        with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, fetch-depth: 0, persist-credentials: false }
+        with:
+          {
+            ref: "${{ steps.tip.outputs.sha }}",
+            path: .base,
+            fetch-depth: 0,
+            persist-credentials: false,
+          }
       - name: Set up Node
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with: { node-version-file: .base/.node-version }
@@ -135,18 +156,54 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/download-standards@main
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-        with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
+        with:
+          {
+            drop-in-file: .base/.github/source-control-settings.json,
+            drop-in-name: 50-source-control,
+          }
 
       - name: Load the API budget library
         uses: melodic-software/ci-workflows/.github/actions/setup-api-budget@main
       - name: Read the failed run
         id: run
-        env: { GH_TOKEN: "${{ github.token }}", EVENT_NAME: "${{ github.event_name }}", INPUT_RUN_ID: "${{ inputs.run-id }}", INPUT_HEAD_SHA: "${{ inputs.head-sha }}", ACTOR_ID: "${{ github.actor_id }}", TRIGGERING_ACTOR: "${{ github.triggering_actor }}", APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}", TRUSTED_ACTORS_PATH: "${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json", TRUST_LANES_DISABLED: "${{ needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled' }}", CURRENT_RUN_ID: "${{ github.run_id }}", CURRENT_RUN_ATTEMPT: "${{ github.run_attempt }}", RUN_PATH: "${{ github.event.workflow_run.path }}", RUN_WORKFLOW: "${{ github.event.workflow_run.name }}", RUN_EVENT: "${{ github.event.workflow_run.event }}", RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}", RUN_BRANCH: "${{ github.event.workflow_run.head_branch }}", RUN_REPO: "${{ github.event.workflow_run.head_repository.full_name }}", RUN_SHA: "${{ github.event.workflow_run.head_sha }}", RUN_URL: "${{ github.event.workflow_run.html_url }}", RUN_ID: "${{ github.event.workflow_run.id }}", RUN_WORKFLOW_ID: "${{ github.event.workflow_run.workflow_id }}", RUN_CREATED: "${{ github.event.workflow_run.created_at }}", RUN_ATTEMPT: "${{ github.event.workflow_run.run_attempt }}", RUN_TRIGGERING_ACTOR: "${{ github.event.workflow_run.triggering_actor.login }}", RUN_COMMIT_MESSAGE: "${{ github.event.workflow_run.head_commit.message }}" }
+        env:
+          {
+            GH_TOKEN: "${{ github.token }}",
+            EVENT_NAME: "${{ github.event_name }}",
+            INPUT_RUN_ID: "${{ inputs.run-id }}",
+            INPUT_HEAD_SHA: "${{ inputs.head-sha }}",
+            ACTOR_ID: "${{ github.actor_id }}",
+            TRIGGERING_ACTOR: "${{ github.triggering_actor }}",
+            APP_SENDER_ID: "${{ vars.AUTOMATION_LANES_APP_SENDER_ID }}",
+            TRUSTED_ACTORS_PATH: "${{ steps.standards.outputs.path }}/components/trusted-actors/trusted-actors.json",
+            TRUST_LANES_DISABLED: "${{ needs.verify-trigger.outputs.proceed != 'true' && needs.verify-trigger.outputs.reason == 'automation-lanes-disabled' }}",
+            CURRENT_RUN_ID: "${{ github.run_id }}",
+            CURRENT_RUN_ATTEMPT: "${{ github.run_attempt }}",
+            RUN_PATH: "${{ github.event.workflow_run.path }}",
+            RUN_WORKFLOW: "${{ github.event.workflow_run.name }}",
+            RUN_EVENT: "${{ github.event.workflow_run.event }}",
+            RUN_CONCLUSION: "${{ github.event.workflow_run.conclusion }}",
+            RUN_BRANCH: "${{ github.event.workflow_run.head_branch }}",
+            RUN_REPO: "${{ github.event.workflow_run.head_repository.full_name }}",
+            RUN_SHA: "${{ github.event.workflow_run.head_sha }}",
+            RUN_URL: "${{ github.event.workflow_run.html_url }}",
+            RUN_ID: "${{ github.event.workflow_run.id }}",
+            RUN_WORKFLOW_ID: "${{ github.event.workflow_run.workflow_id }}",
+            RUN_CREATED: "${{ github.event.workflow_run.created_at }}",
+            RUN_ATTEMPT: "${{ github.event.workflow_run.run_attempt }}",
+            RUN_TRIGGERING_ACTOR: "${{ github.event.workflow_run.triggering_actor.login }}",
+            RUN_COMMIT_MESSAGE: "${{ github.event.workflow_run.head_commit.message }}",
+          }
         run: bash .base/.github/scripts/post-merge-demotion-alert/read-failed-run.sh
       - name: Close this account's refused-trigger issue
         continue-on-error: true
         uses: melodic-software/ci-workflows/.github/actions/report-failure-issue@main
-        with: { key: "refused-trigger:file-demotion-issues:${{ github.triggering_actor }}", failed: "false", labels: recurring }
+        with:
+          {
+            key: "refused-trigger:file-demotion-issues:${{ github.triggering_actor }}",
+            failed: "false",
+            labels: recurring,
+          }
 
       - name: Retry undelivered hand-offs to intake triage
         id: retry
@@ -208,7 +265,11 @@ jobs:
           sparse-checkout-cone-mode: false
       - name: Label the reverted pull requests
         timeout-minutes: 5
-        env: { GH_TOKEN: "${{ github.token }}", REVERTED_PRS: "${{ needs.file-demotion-issue.outputs.reverted-prs }}" }
+        env:
+          {
+            GH_TOKEN: "${{ github.token }}",
+            REVERTED_PRS: "${{ needs.file-demotion-issue.outputs.reverted-prs }}",
+          }
         run: bash .base/.github/scripts/post-merge-demotion-alert/label-reverted.sh
       - name: Log the API budget at the end
         if: always()
@@ -249,15 +310,33 @@ jobs:
         uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
         with: { node-version-file: .base/.node-version }
       - name: Validate the revert hand-off
-        env: { RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}", REVERT_TITLE: "${{ needs.file-demotion-issue.outputs.revert-title }}", REVERT_BODY: "${{ needs.file-demotion-issue.outputs.revert-body }}", REVERT_COMMITS: "${{ needs.file-demotion-issue.outputs.revert-commits }}" }
+        env:
+          {
+            RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}",
+            REVERT_TITLE: "${{ needs.file-demotion-issue.outputs.revert-title }}",
+            REVERT_BODY: "${{ needs.file-demotion-issue.outputs.revert-body }}",
+            REVERT_COMMITS: "${{ needs.file-demotion-issue.outputs.revert-commits }}",
+          }
         run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts validate
       - name: Check existing revert records
         id: check
-        env: { GH_TOKEN: "${{ github.token }}", RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}", REVERT_COMMITS: "${{ needs.file-demotion-issue.outputs.revert-commits }}", REVERT_FILER: "${{ needs.file-demotion-issue.outputs.revert-filer }}" }
+        env:
+          {
+            GH_TOKEN: "${{ github.token }}",
+            RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}",
+            REVERT_COMMITS: "${{ needs.file-demotion-issue.outputs.revert-commits }}",
+            REVERT_FILER: "${{ needs.file-demotion-issue.outputs.revert-filer }}",
+          }
         run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts check
       - name: File the revert demotion issue
         if: steps.check.outputs.already-listed != 'true'
-        env: { GH_TOKEN: "${{ github.token }}", RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}", REVERT_TITLE: "${{ needs.file-demotion-issue.outputs.revert-title }}", REVERT_BODY: "${{ needs.file-demotion-issue.outputs.revert-body }}" }
+        env:
+          {
+            GH_TOKEN: "${{ github.token }}",
+            RUN_SHA: "${{ needs.file-demotion-issue.outputs.sha }}",
+            REVERT_TITLE: "${{ needs.file-demotion-issue.outputs.revert-title }}",
+            REVERT_BODY: "${{ needs.file-demotion-issue.outputs.revert-body }}",
+          }
         run: node .base/.github/capabilities/demotion-revert/run-revert-filer.ts file
 
   close-cleared:
@@ -289,7 +368,11 @@ jobs:
         with: { ref: "${{ steps.tip.outputs.sha }}", path: .base, persist-credentials: false }
       - name: Write the source-control trust settings
         uses: melodic-software/ci-workflows/.github/actions/apply-claude-managed-settings@main
-        with: { drop-in-file: .base/.github/source-control-settings.json, drop-in-name: 50-source-control }
+        with:
+          {
+            drop-in-file: .base/.github/source-control-settings.json,
+            drop-in-name: 50-source-control,
+          }
       - name: Download standards
         id: standards
         if: needs.verify-trigger.outputs.reason == 'automation-lanes-disabled'

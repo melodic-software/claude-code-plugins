@@ -9,4 +9,4 @@ extend:
     assertion:
       calls: ['self\.refused(_ops)?[[:space:]]*\(']
   bash-harness:
-    delegation: ['gate_test::run_suite']
+    delegation: ["gate_test::run_suite"]

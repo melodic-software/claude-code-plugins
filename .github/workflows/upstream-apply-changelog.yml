@@ -69,7 +69,13 @@ jobs:
     steps:
       - name: Report or clear the refusal
         uses: $/.github/actions/report-refused-trigger
-        with: { workflow: upstream-apply-changelog, refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}", reason: "${{ needs.verify-trigger.outputs.reason }}", impact: new Claude Code releases are not taken in }
+        with:
+          {
+            workflow: upstream-apply-changelog,
+            refused: "${{ needs.verify-trigger.outputs.trigger-trusted == 'false' }}",
+            reason: "${{ needs.verify-trigger.outputs.reason }}",
+            impact: new Claude Code releases are not taken in,
+          }
 
   select-release:
     name: Select Release

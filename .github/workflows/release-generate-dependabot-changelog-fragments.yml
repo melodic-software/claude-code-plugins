@@ -4,12 +4,12 @@ on:
   push:
     branches: [main]
     paths:
-      - 'plugins/**/package.json'
-      - 'plugins/**/package-lock.json'
-      - 'plugins/**/requirements*.txt'
-      - 'plugins/**/requirements*.in'
+      - "plugins/**/package.json"
+      - "plugins/**/package-lock.json"
+      - "plugins/**/requirements*.txt"
+      - "plugins/**/requirements*.in"
   schedule:
-    - cron: '23 7 * * *'
+    - cron: "23 7 * * *"
   workflow_dispatch:
 
 permissions: {}

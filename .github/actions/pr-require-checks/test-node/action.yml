@@ -8,87 +8,87 @@ inputs:
   plan:
     description: Forwarded input `plan`.
     required: false
-    default: '{}'
+    default: "{}"
 runs:
   using: composite
   steps:
-  - name: Read this partition's packages
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/read-node-partition-packages.sh
-  - name: Set up Node
-    uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
-    with:
-      node-version-file: .node-version
-  - name: Assemble plugins for bundle-mode tests
-    shell: bash
-    run: bash scripts/ensure-assembled-plugins.sh --from-words "${PACKAGES:-}"
-  - name: Restore the npm cache
-    id: npm_cache
-    uses: actions/cache/restore@v6
-    with:
-      path: ~/.npm
-      key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
-      restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
-  - name: Restore the ci-workflows pin cache
-    id: pin_cache
-    uses: actions/cache/restore@v6
-    with:
-      path: /tmp/ci-workflows-at-pin
-      key: ci-workflows-at-pin-${{ runner.arch }}-${{ github.run_id }}
-      restore-keys: ci-workflows-at-pin-${{ runner.arch }}-
-  - name: Rebuild each restored ci-workflows pin from its checked objects
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/rebuild-ci-workflows-pins.sh
-  - name: Install dependencies
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh install
-  - name: Typecheck
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh build
-  - name: Test
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh test
-  - name: Install dependencies
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh install
-  - name: Test
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh test
-  - name: Install dependencies
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh install
-  - name: Typecheck
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh build
-  - name: Test
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
-  - name: Install dependencies
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm ci --ignore-scripts
-  - name: Typecheck
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm run typecheck
-  - name: Install root Node dependencies
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --any .github/capabilities .github/scripts/pr-merge -- npm ci --ignore-scripts
-  - name: Test the other Node packages
-    shell: bash
-    run: node .github/capabilities/pr-checks/run-outside-node-packages.ts
-  - name: Save the npm cache
-    if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: ~/.npm
-      key: ${{ steps.npm_cache.outputs.cache-primary-key }}
-  - name: Keep the 20 newest ci-workflows pins
-    id: pins
-    if: github.ref == 'refs/heads/main'
-    shell: bash
-    run: bash .github/scripts/pr-require-checks/prune-ci-workflows-pins.sh
-  - name: Save the ci-workflows pin cache
-    if: steps.pins.outputs.new == 'true'
-    uses: actions/cache/save@v6
-    with:
-      path: /tmp/ci-workflows-at-pin
-      key: ${{ steps.pin_cache.outputs.cache-primary-key }}
+    - name: Read this partition's packages
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/read-node-partition-packages.sh
+    - name: Set up Node
+      uses: melodic-software/ci-workflows/.github/actions/setup-pinned-node@main
+      with:
+        node-version-file: .node-version
+    - name: Assemble plugins for bundle-mode tests
+      shell: bash
+      run: bash scripts/ensure-assembled-plugins.sh --from-words "${PACKAGES:-}"
+    - name: Restore the npm cache
+      id: npm_cache
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.npm
+        key: npm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('.node-version', 'package-lock.json', 'plugins/ai-briefing/skills/generate/output/build/package-lock.json', 'plugins/knowledge/skills/video-digest/extraction/package-lock.json', 'plugins/knowledge/skills/course-digest/extraction/package-lock.json', 'plugins/formal-verification/skills/chart/scripts/package-lock.json', 'scripts/ci-deps/package-lock.json') }}
+        restore-keys: npm-${{ runner.os }}-${{ runner.arch }}-
+    - name: Restore the ci-workflows pin cache
+      id: pin_cache
+      uses: actions/cache/restore@v6
+      with:
+        path: /tmp/ci-workflows-at-pin
+        key: ci-workflows-at-pin-${{ runner.arch }}-${{ github.run_id }}
+        restore-keys: ci-workflows-at-pin-${{ runner.arch }}-
+    - name: Rebuild each restored ci-workflows pin from its checked objects
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/rebuild-ci-workflows-pins.sh
+    - name: Install dependencies
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh install
+    - name: Typecheck
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh build
+    - name: Test
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/video-digest/extraction bash plugins/knowledge/skills/video-digest/scripts/run-tests.sh test
+    - name: Install dependencies
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh install
+    - name: Test
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/ai-briefing/skills/generate/output/build bash plugins/ai-briefing/skills/generate/scripts/run-tests.sh test
+    - name: Install dependencies
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh install
+    - name: Typecheck
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh build
+    - name: Test
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh plugins/knowledge/skills/course-digest/extraction bash plugins/knowledge/skills/course-digest/scripts/run-tests.sh test
+    - name: Install dependencies
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm ci --ignore-scripts
+    - name: Typecheck
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --dir plugins/formal-verification/skills/chart/scripts plugins/formal-verification/skills/chart/scripts npm run typecheck
+    - name: Install root Node dependencies
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/run-node-package-step.sh --any .github/capabilities .github/scripts/pr-merge -- npm ci --ignore-scripts
+    - name: Test the other Node packages
+      shell: bash
+      run: node .github/capabilities/pr-checks/run-outside-node-packages.ts
+    - name: Save the npm cache
+      if: github.ref == 'refs/heads/main' && steps.npm_cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.npm
+        key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+    - name: Keep the 20 newest ci-workflows pins
+      id: pins
+      if: github.ref == 'refs/heads/main'
+      shell: bash
+      run: bash .github/scripts/pr-require-checks/prune-ci-workflows-pins.sh
+    - name: Save the ci-workflows pin cache
+      if: steps.pins.outputs.new == 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: /tmp/ci-workflows-at-pin
+        key: ${{ steps.pin_cache.outputs.cache-primary-key }}

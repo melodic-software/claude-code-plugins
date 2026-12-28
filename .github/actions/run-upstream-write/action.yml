@@ -5,7 +5,11 @@ inputs:
   release: { description: "Claude Code release version being processed.", required: true }
   base-sha: { description: "Default branch commit SHA checked out into .base.", required: true }
 outputs:
-  done: { description: "Whether publish marked the release done.", value: "${{ steps.write.outputs.done }}" }
+  done:
+    {
+      description: "Whether publish marked the release done.",
+      value: "${{ steps.write.outputs.done }}",
+    }
 runs:
   using: composite
   steps:
