@@ -4,6 +4,12 @@ All notable changes to the `knowledge` plugin are recorded here. The `version` i
 `.claude-plugin/plugin.json` is the delivery vehicle. A consumer receives a change
 only after that version increases.
 
+## [4.1.1] - 2026-12-28
+
+### Changed
+
+- The vendor README no longer points to a deleted page.
+
 ## [4.1.0] - 2026-12-28
 
 ### Added

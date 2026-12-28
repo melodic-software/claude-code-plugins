@@ -3,6 +3,14 @@
 All notable changes to the `disk-hygiene` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [4.0.16] - 2026-12-28
+
+### Fixed
+
+- Redact GitHub tokens immediately after escaped line breaks and tabs in guard decision logs.
+
+- Keep the destructive-command guard running when its token pattern file is missing or unreadable. The decision log then hides all command text.
+
 ## [4.0.15] - 2026-12-28
 
 ### Fixed

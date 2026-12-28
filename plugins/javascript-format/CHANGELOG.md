@@ -3,6 +3,12 @@
 All notable changes to the `javascript-format` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [5.2.18] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `skills/setup/SKILL.md`.
+
 ## [5.2.17] - 2026-12-28
 
 ### Changed

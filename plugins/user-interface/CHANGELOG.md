@@ -3,6 +3,12 @@
 All notable changes to the `user-interface` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [0.33.12] - 2026-12-28
+
+### Changed
+
+- Rebuilt plugin bundle for changed assembled file(s): `README.md`, `skills/setup/SKILL.md`.
+
 ## [0.33.11] - 2026-12-28
 
 ### Changed

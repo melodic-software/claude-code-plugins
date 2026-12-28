@@ -1,5 +1,11 @@
 # Changelog: session-flow plugin
 
+## [11.17.1] - 2026-12-28
+
+### Fixed
+
+- Detect GitHub tokens immediately after escaped line breaks and tabs in save points and redact them in retrospective notes.
+
 ## [11.17.0] - 2026-12-28
 
 ### Changed

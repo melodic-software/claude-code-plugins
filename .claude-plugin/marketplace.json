@@ -113,7 +113,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/javascript-format",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Formats JavaScript, TypeScript, JSX and JSON with Biome after each Write or Edit and at git pre-commit, and reports Biome lint findings at commit, only where a biome.json governs the file; formatting and linting are separate, no lint fix runs, and hooks never run an ecosystem record's command.",
       "author": {
@@ -131,7 +131,7 @@
         "linter",
         "hook"
       ],
-      "version": "5.2.17",
+      "version": "5.2.18",
       "category": "development",
       "tags": [
         "biome",
@@ -250,7 +250,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/go-format",
         "ref": "dist",
-        "sha": "ee5e0a7d7e3f0e16d447d59d515828e3c42c8318"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Formats Go with goimports after each Write or Edit and at git pre-commit, skipping generated files, with no consumer-config gate; formatting and import ordering only, no import added or removed, and hooks never run an ecosystem record's command.",
       "author": {
@@ -265,7 +265,7 @@
         "formatter",
         "hook"
       ],
-      "version": "4.1.14",
+      "version": "4.1.15",
       "category": "development",
       "tags": [
         "go",
@@ -441,7 +441,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/guardrails",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "25 toggleable guards. Blocks: secrets, machine paths, hook bypass, force-push, reset --hard, open-review merges, cross-domain paths, PR-fix requests, PR body format, drive /tmp, MSYS_NO_PATHCONV, cd && git, foreground waits, PR polls, unsafe rm -r, expanding commit -m, off-pattern titles, loopback Artifacts; opt-in, remote exec, semicolon chains, credential reads, main-checkout edits. Asks: settings writes. Warns: cache walks. Git hooks: commits, secrets, paths, CLI flags, skill/path refs.",
       "author": {
@@ -461,7 +461,7 @@
         "pull-request",
         "hook"
       ],
-      "version": "10.6.1",
+      "version": "10.6.2",
       "category": "security",
       "tags": [
         "guard",
@@ -708,7 +708,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/knowledge",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Ingests external knowledge into synthesized artifacts: distill (a book or an author's web corpus into attributed reference files), video-digest (one YouTube or X video into repo applicability), course-digest (Dometrain and Teachable courses), docpage-digest (docs pages into verified slices, batches by workflow), and map-corpus (a docs corpus into an approved docpage-digest queue). setup sets where artifacts land.",
       "author": {
@@ -742,7 +742,7 @@
         "synthesis",
         "ingest"
       ],
-      "version": "4.1.0",
+      "version": "4.1.1",
       "category": "discovery",
       "tags": [
         "knowledge",
@@ -1343,7 +1343,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/code-tidying",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Code tidying and comment hygiene. tidy hunts a rotated focus area for Beck-style tidyings and ships one PR. batch-simplify sweeps a branch, time window, or repo. tidy-diff tidies a change's lines before commit. remove-comments removes comments that do not earn their keep under a posture (none, necessary, explanatory). audit-comment-residue flags comment residue read-only. audit-dead-code finds dead code with knip, vulture, gopls, and grep. setup scaffolds tidy focus areas.",
       "author": {
@@ -1363,7 +1363,7 @@
         "dead-code",
         "skill"
       ],
-      "version": "3.1.6",
+      "version": "3.1.7",
       "category": "maintenance",
       "tags": [
         "tidy",
@@ -1421,7 +1421,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/session-flow",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Session lifecycle: workflow (next stage), handoff (save-point, resume prompt), continue-in-background, keep-going (resume after a stall), find-handoff, clean-stop, retro and running-retro, audit-sessions, audit-friction, orient (where the session stands), orchestrate, reanchor (verify assumptions), reconcile (retire finished work), recommend-skills, tidy-work (.work tiers), step-away (run unattended, report on return), go-with-recommendations (accept after an evidence check), check, setup.",
       "author": {
@@ -1455,7 +1455,7 @@
         "skill",
         "retro"
       ],
-      "version": "11.17.0",
+      "version": "11.17.1",
       "category": "workflow",
       "tags": [
         "workflow",
@@ -2160,7 +2160,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/source-control",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Git and GitHub delivery: /commit (convention-checked subject, Co-authored-by trailer, surgical staging), /pull-request (prep, create, conflict resolution, CI monitoring, review triage, merge, CI logs), /babysit-prs (safe-by-default PR fleet loop, opt-in worker and autopilot tiers), /babysit-loop (merge lane; merge is human until the repo adopts it), /worktree, /check, and /setup (layered source-control convention config; Conventional Commits by default).",
       "author": {
@@ -2182,7 +2182,7 @@
         "delivery",
         "skill"
       ],
-      "version": "23.1.1",
+      "version": "23.1.2",
       "category": "development",
       "tags": [
         "git",
@@ -2206,7 +2206,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/planning",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Pre-implementation planning pipeline: chart a too-big, foggy effort as a map of decision items, diverge on candidate approaches, lock product intent and the engineering contract, route resolved domain language to the domain-driven-design glossary steward, explore the design space, stress-test adversarially, and produce a structured implementation plan with an approval gate, with an opt-in multi-angle plan panel workflow (/planning:plan-panel).",
       "author": {
@@ -2242,7 +2242,7 @@
         "ubiquitous-language",
         "glossary"
       ],
-      "version": "8.13.0",
+      "version": "8.14.0",
       "category": "design",
       "tags": [
         "planning",
@@ -2436,7 +2436,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/implementation",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Disciplined implementation stage: execute approved plans inline (`/implementation:implement`) or via orchestrated worker subagents (`/implementation:implement-dispatch`) with incremental validation, TDD-by-default cadence, green-checkpoint commits, scope-fence drift detection, and divergence detection that routes back to planning. Build/test/lint, testing, and outcome verification live in the companion `toolchain`, `testing`, and `verification` plugins, invoked when installed.",
       "author": {
@@ -2455,7 +2455,7 @@
         "dispatch",
         "incremental"
       ],
-      "version": "1.6.0",
+      "version": "1.6.1",
       "category": "development",
       "tags": [
         "implementation",
@@ -3037,7 +3037,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/disk-hygiene",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Context-aware disk hygiene for arbitrary directory trees: inventories orphaned and temporary artifacts, classifies evidence into review tiers, and offers exact-path cleanup only after a fresh safety preview and explicit per-tier approval. The target is read-only by default; OS-managed paths, links and mount points, VCS-tracked content without the complete checkout evidence bundle, changed entries, and live-handle uncertainty fail closed.",
       "author": {
@@ -3055,7 +3055,7 @@
         "skill",
         "maintenance"
       ],
-      "version": "4.0.15",
+      "version": "4.0.16",
       "category": "maintenance",
       "tags": [
         "disk",
@@ -3162,7 +3162,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/machine-health",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Workstation health audit: OS-specific checks (disk, OS updates, security posture, CISA KEV correlation) run from a versioned catalog with trend-aware severity, approval-gated remediations, and dated markdown reports. Windows fully implemented; macOS/Linux scaffolded (report UNKNOWN and stop). Machine state persists in the plugin data directory; the report directory and check catalog are configurable.",
       "author": {
@@ -3181,7 +3181,7 @@
         "cisa-kev",
         "skill"
       ],
-      "version": "0.33.3",
+      "version": "0.33.4",
       "category": "operations",
       "tags": [
         "machine-health",
@@ -3435,7 +3435,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/x",
         "ref": "dist",
-        "sha": "9af2b4bce1556fdf3ed695bdcd859c8391f50cf5"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Read X (formerly Twitter) posts, note tweets, and X Articles as Markdown without an X API key, via a documented fallback ladder over third-party converters: xtomd.com for single posts and articles, Thread Reader App for unrolled reply chains, plus a dated list of other services for replies and media. A pasted X link becomes readable content instead of a login wall.",
       "author": {
@@ -3451,7 +3451,7 @@
         "content-extraction",
         "skill"
       ],
-      "version": "0.4.42",
+      "version": "0.4.43",
       "category": "discovery",
       "tags": [
         "x",
@@ -3671,7 +3671,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/improvement",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Find and make improvements to anything, from one method to a whole feature. find ranks evidence-cited candidates by value-to-effort and hands the pick to planning; improve ships one improvement, measured against the repo's standards and, when the focus asks for it, current upstream guidance, as one small draft PR. Both run unattended on a schedule.",
       "author": {
@@ -3689,7 +3689,7 @@
         "skill",
         "audit"
       ],
-      "version": "1.5.13",
+      "version": "1.5.14",
       "category": "quality",
       "tags": [
         "improvement",
@@ -3879,7 +3879,7 @@
         "url": "https://github.com/melodic-software/claude-code-plugins.git",
         "path": "plugins/user-interface",
         "ref": "dist",
-        "sha": "1c735123f56c07d73bc36b4cbd5337ac07a0671a"
+        "sha": "035eed7e8f1df70bc8c21325075a06d297e177dd"
       },
       "description": "Front door for interface design: terminal and CLI output, TUIs, prompt themes, Claude Code mods, web and app UI. design detects the project's own design system and the design tools installed, routes each concern to the best present source with the project first, and supplies its own guidance where nothing covers the concern. audit reviews interface code read-only by concern; glossary is a reverse term lookup. Terminal guidance is its own contribution.",
       "author": {
@@ -3898,7 +3898,7 @@
         "routing",
         "skill"
       ],
-      "version": "0.33.11",
+      "version": "0.33.12",
       "category": "presentation",
       "tags": [
         "user-interface",

@@ -3,6 +3,12 @@
 All notable changes to the `code-tidying` plugin are documented here. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); this plugin uses semantic versioning.
 
+## [3.1.7] - 2026-12-28
+
+### Fixed
+
+- Setup points a CI step that fetches the comment lint at the `dist` branch, which holds the assembled script.
+
 ## [3.1.6] - 2026-12-28
 
 ### Changed
