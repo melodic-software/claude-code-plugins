@@ -6,6 +6,7 @@ import { loadBundleManifest } from "../plugin-bundles/assembler.ts";
 import { assertSafeRelativePath, resolveManifestPaths } from "../plugin-bundles/bundle-manifest.ts";
 
 export const PLUGIN_MANIFEST = ".claude-plugin/plugin.json";
+export const MARKETPLACE_MANIFEST = ".claude-plugin/marketplace.json";
 
 const MISSING = new Set(["ENOENT", "ENOTDIR"]);
 

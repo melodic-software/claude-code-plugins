@@ -195,7 +195,8 @@ This section is the one explanation of that policy; the file is its data.
 
 The gate reads each plugin as shipped, with its bundled files: when any bundle manifest, the legacy
 `scripts/shared-copies.txt` included, has an entry, every plugin is validated from the assembled tree,
-and one missing there fails. It refuses a hooks file outside the plugin or behind a symbolic link. The
+and one missing there fails. It refuses a hooks file outside the plugin or behind a symbolic link, and
+a `hooks` field on a `.claude-plugin/marketplace.json` entry, which the plugin checks do not read. The
 guard checks need no `claude`, so `scripts/check-affected.sh` runs them on every change without it.
 From `claude plugin validate --json` it reads the `modules[].uses` and `hooks[]` fields, not the
 `hooks:` and `calls:` prose lines. A missing, malformed or failed report fails the

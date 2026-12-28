@@ -6,7 +6,12 @@ import { dirname, join } from "node:path";
 import { after, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { declarationFailures, modPlugins, readPluginTree } from "./mod-declarations.mjs";
+import {
+  declarationFailures,
+  marketplaceFailures,
+  modPlugins,
+  readPluginTree,
+} from "./mod-declarations.mjs";
 import { loadPolicy } from "./mod-policy.mjs";
 
 const policyFile = fileURLToPath(new URL("./mod-policy.json", import.meta.url));
@@ -18,6 +23,7 @@ after(() => rmSync(scratch, { recursive: true, force: true }));
 
 const MANIFEST = ".claude-plugin/plugin.json";
 const HOOKS = "hooks/hooks.json";
+const MARKETPLACE = ".claude-plugin/marketplace.json";
 const SECRET = "hunter2-do-not-print";
 const MODULE = { modules: ["./register.ts"] };
 const COMMAND = { type: "command", command: "guard.sh" };
@@ -393,6 +399,78 @@ describe("declarations", () => {
   });
 });
 
+describe("marketplace entries", () => {
+  const entry = { name: "ui", source: "./plugins/ui" };
+  const failuresWith = (marketplace) =>
+    marketplaceFailures(treeOf({}, { [MARKETPLACE]: marketplace }));
+
+  for (const [label, hooks] of [
+    ["an inline hooks.modules object", MODULE],
+    ["a hooks path string", "./hooks/extra.json"],
+    ["an inline guard hook", GUARD_HOOK],
+    ["a null hooks field", null],
+  ]) {
+    it(`fails an entry with ${label}`, () => {
+      assertOneFailure(
+        failuresWith({ plugins: [{ name: "clean" }, { ...entry, hooks }] }),
+        /marketplace\.json: entry "ui" has a `hooks` field.*move it to the plugin's hooks\/hooks\.json/,
+      );
+    });
+  }
+
+  it("names an entry without a name by its position", () => {
+    assertOneFailure(
+      failuresWith({ plugins: [entry, { hooks: MODULE }] }),
+      /entry 1 has a `hooks`/,
+    );
+  });
+
+  it("passes entries without a hooks field", () => {
+    assert.deepEqual(failuresWith({ plugins: [entry] }), []);
+  });
+
+  it("passes a repository without a marketplace", () => {
+    assert.deepEqual(marketplaceFailures(treeOf({})), []);
+  });
+
+  for (const [label, marketplace] of [
+    ["no plugins", {}],
+    ["plugins that is no list", { plugins: { ui: { hooks: MODULE } } }],
+    ["an entry that is no object", { plugins: [entry, "ui"] }],
+    ["null as its content", "null"],
+  ]) {
+    it(`fails a marketplace with ${label}`, () => {
+      assertOneFailure(failuresWith(marketplace), /`plugins` is not a list of objects/);
+    });
+  }
+
+  const linked = (target, link) => {
+    const root = treeOf({}, { "outside/marketplace.json": SECRET, "secret.json": SECRET });
+    mkdirSync(dirname(join(root, link)), { recursive: true });
+    symlinkSync(join(root, target), join(root, link));
+    return root;
+  };
+  const escaping = () => {
+    const root = treeOf({});
+    symlinkSync(join(linked("secret.json", "link"), "outside"), join(root, ".claude-plugin"));
+    return root;
+  };
+  for (const [label, root, reason] of [
+    ["malformed JSON", treeOf({}, { [MARKETPLACE]: SECRET }), /it is not valid JSON/],
+    ["a directory", treeOf({}, { [`${MARKETPLACE}/keep`]: "" }), /not a regular file/],
+    ["a linked file", linked("secret.json", MARKETPLACE), /through a symbolic link/],
+    ["a dangling link", linked("nowhere", MARKETPLACE), /through a symbolic link/],
+    ["a linked folder", linked("outside", ".claude-plugin"), /through a symbolic link/],
+    ["a folder linked from outside the repository", escaping(), /through a symbolic link/],
+  ]) {
+    it(`refuses ${label} and quotes none of its content`, () => {
+      const failures = marketplaceFailures(root);
+      assertOneFailure(failures, reason);
+      assert.equal(failures[0].includes(SECRET), false);
+    });
+  }
+});
+
 describe("check-mod-declarations.mjs", () => {
   const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
 
@@ -408,6 +486,13 @@ describe("check-mod-declarations.mjs", () => {
     assert.equal(status, 1);
     assert.equal(stdout, "guardrails\n");
     assert.match(stderr, /guardrails: a guard plugin may not declare/);
+  });
+
+  it("exits 1 on a marketplace entry with hooks", () => {
+    const root = treeOf({}, { [MARKETPLACE]: { plugins: [{ name: "ui", hooks: MODULE }] } });
+    const { status, stderr } = run(root, policyFile);
+    assert.equal(status, 1);
+    assert.match(stderr, /entry "ui" has a `hooks` field/);
   });
 
   it("exits 2 when the policy cannot be read", () => {

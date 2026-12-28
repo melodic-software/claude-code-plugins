@@ -1,7 +1,12 @@
 import { posix } from "node:path";
 
 import { approvalFor, isRecord, isStringList } from "./mod-policy.mjs";
-import { effectivePlugins, PLUGIN_MANIFEST } from "./plugin-files.mjs";
+import {
+  effectivePlugins,
+  MARKETPLACE_MANIFEST,
+  PLUGIN_MANIFEST,
+  pluginFiles,
+} from "./plugin-files.mjs";
 
 const DEFAULT_HOOKS_FILE = "hooks/hooks.json";
 const PLUGIN_ROOT_PREFIX = /^\$\{CLAUDE_PLUGIN_ROOT\}\//;
@@ -125,6 +130,30 @@ export function readPluginTree(root) {
           }
         : readDeclarations(files),
     ]),
+  );
+}
+
+export function marketplaceFailures(root) {
+  const files = pluginFiles(root);
+  if (!files.has(MARKETPLACE_MANIFEST)) return [];
+  let plugins;
+  try {
+    plugins = files.readJson(MARKETPLACE_MANIFEST)?.plugins;
+  } catch (error) {
+    return [
+      `${MARKETPLACE_MANIFEST} cannot be read, so the hooks of its entries are unknown: ${error.message}; make it a regular JSON file inside the repository`,
+    ];
+  }
+  if (!Array.isArray(plugins) || !plugins.every(isRecord))
+    return [
+      `${MARKETPLACE_MANIFEST}: \`plugins\` is not a list of objects, so the hooks of its entries are unknown; make each entry an object in that list`,
+    ];
+  return plugins.flatMap((entry, index) =>
+    Object.hasOwn(entry, "hooks")
+      ? [
+          `${MARKETPLACE_MANIFEST}: entry ${JSON.stringify(entry.name ?? index)} has a \`hooks\` field, which the plugin checks do not read; move it to the plugin's ${DEFAULT_HOOKS_FILE}`,
+        ]
+      : [],
   );
 }
 

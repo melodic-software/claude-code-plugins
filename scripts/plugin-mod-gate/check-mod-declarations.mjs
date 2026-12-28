@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-import { declarationFailures, modPlugins, readPluginTree } from "./mod-declarations.mjs";
+import {
+  declarationFailures,
+  marketplaceFailures,
+  modPlugins,
+  readPluginTree,
+} from "./mod-declarations.mjs";
 import { loadPolicy } from "./mod-policy.mjs";
 
 const [root, policyFile] = process.argv.slice(2);
@@ -10,7 +15,10 @@ if (!root || !policyFile) {
 
 try {
   const tree = readPluginTree(root);
-  const failures = declarationFailures(tree, loadPolicy(policyFile));
+  const failures = [
+    ...marketplaceFailures(root),
+    ...declarationFailures(tree, loadPolicy(policyFile)),
+  ];
   for (const line of failures) process.stderr.write(`mod gate: ${line} (${policyFile})\n`);
   for (const plugin of modPlugins(tree)) process.stdout.write(`${plugin}\n`);
   process.exitCode = failures.length ? 1 : 0;
