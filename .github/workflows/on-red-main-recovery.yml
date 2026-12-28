@@ -41,7 +41,7 @@ jobs:
       contents: read
       issues: read
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
     with:
       run-when-disabled: false
 
@@ -64,7 +64,7 @@ jobs:
       id-token: write
       issues: write
       pull-requests: write
-    uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/recover-red-main.yml@v1
     with:
       verify-proceed: ${{ needs.verify-trigger.outputs.proceed || 'false' }}
       run-id: ${{ format('{0}', inputs['run-id'] || github.event.workflow_run.id || '') }}

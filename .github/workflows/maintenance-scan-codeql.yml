@@ -25,6 +25,6 @@ jobs:
       contents: read
       security-events: write
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-scan-codeql.yml@v1
     with:
       force: ${{ inputs.force || false }}

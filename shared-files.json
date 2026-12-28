@@ -1,13 +1,13 @@
 {
   "tool": {
     "repository": "https://github.com/melodic-software/standards",
-    "commit": "453a10f9abbd261bc1bd8b6f51fcbaf98ddeac26",
+    "commit": "77f476bc8e503af5ea30c042b8fc39b4e1a565a4",
     "path": "components/shared-files/fetch-shared-files.mjs"
   },
   "homes": [
     {
       "repository": "https://github.com/melodic-software/standards",
-      "commit": "453a10f9abbd261bc1bd8b6f51fcbaf98ddeac26",
+      "commit": "77f476bc8e503af5ea30c042b8fc39b4e1a565a4",
       "to": ".shared-files/standards",
       "paths": [
         "components/issue-body-contract/contract.json",

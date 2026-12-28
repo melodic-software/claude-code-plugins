@@ -78,7 +78,7 @@ jobs:
       id-token: write
       issues: read
       pull-requests: read
-    uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/ad-hoc-agent.yml@v1
     with:
       capability: ${{ inputs.capability || 'custom' }}
       mode: ${{ inputs.mode || 'readonly' }}
