@@ -1,7 +1,8 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, realpathSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, posix, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import { approvalFor, isRecord, isStringList } from "./mod-policy.mjs";
 import {
@@ -14,6 +15,7 @@ import {
 const DEFAULT_HOOKS_FILE = "hooks/hooks.json";
 const PLUGIN_ROOT_PREFIX = /^\$\{CLAUDE_PLUGIN_ROOT\}\//;
 const REPOSITORY_URL = "https://github.com/melodic-software/claude-code-plugins.git";
+const VALIDATOR_ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const RELEASE_REF = "dist";
 const RELEASE_BRANCH = `refs/heads/${RELEASE_REF}`;
 const RELEASE_TRACKING_REF = `refs/remotes/origin/${RELEASE_REF}`;
@@ -23,6 +25,7 @@ const UNSHALLOW_RELEASE = `\`git fetch --unshallow origin ${RELEASE_REFSPEC}\``;
 const COMMIT_SHA = /^[0-9a-f]{40}$/;
 const OFFLINE_VARIABLE = "MOD_GATE_OFFLINE";
 const GIT_TIMEOUT_MS = 20_000;
+const FETCH_RETRY_DELAY_MS = 250;
 const GIT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
 const GIT_SAFE_CONFIG = ["core.hooksPath=/dev/null", "core.fsmonitor=false"];
 const FETCH_SAFE_CONFIG = ["protocol.ext.allow=never", "protocol.file.allow=never"];
@@ -181,7 +184,7 @@ const whereOf = (nameOrIndex) => `${MARKETPLACE_MANIFEST}: entry ${JSON.stringif
 function runGit({ dir, flags }, args, { config = [], input = "" } = {}) {
   const inherited = Object.entries(process.env).filter(([name]) => !REPOSITORY_VARIABLES.has(name));
   const settings = [...GIT_SAFE_CONFIG, ...config].flatMap((setting) => ["-c", setting]);
-  const { status, stdout } = spawnSync("git", [...settings, ...flags, ...args], {
+  const { status, stdout, stderr, error } = spawnSync("git", [...settings, ...flags, ...args], {
     cwd: dir,
     encoding: "utf8",
     input,
@@ -194,36 +197,71 @@ function runGit({ dir, flags }, args, { config = [], input = "" } = {}) {
       GIT_TERMINAL_PROMPT: "0",
     },
   });
-  return status === 0 ? stdout.trimEnd() : null;
+  const ok = status === 0 && !error;
+  return { ok, status, stdout: stdout?.trimEnd() ?? "", stderr: stderr?.trim() ?? "", error };
+}
+
+function failureCause({ status, stderr, error }) {
+  const [diagnostic] = stderr.split(/\p{Cc}/u);
+  return (error?.code ?? (diagnostic || `git ended with status ${status}`))
+    .replace(/'?[a-z][a-z0-9+.-]*:\/\/\S+/gi, "<url>")
+    .replace(/\b(?:gh[a-z]|github_pat)_\w+/g, "<token>");
 }
 
 function checkoutAt(root) {
   const dir = realpathSync(root);
   const checkout = { dir, flags: ["-c", "safe.bareRepository=explicit"] };
   const facts = runGit(checkout, ["rev-parse", "--show-toplevel", "--is-shallow-repository"]);
-  const [top, shallow] = facts?.split("\n") ?? [];
+  const [top, shallow] = facts.ok ? facts.stdout.split("\n") : [];
   return top && resolve(top) === dir ? { ...checkout, isShallow: shallow === "true" } : null;
 }
 
 function releaseTip(repository) {
   for (const ref of [RELEASE_TRACKING_REF, RELEASE_BRANCH]) {
     const tip = runGit(repository, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
-    if (tip) return tip;
+    if (tip.ok) return tip.stdout;
   }
   return null;
+}
+
+const originUrl = (checkout) => runGit(checkout, ["remote", "get-url", "origin"]).stdout;
+
+function objectsDirectory(checkout) {
+  const args = ["rev-parse", "--path-format=absolute", "--git-path", "objects"];
+  return realpathSync(runGit(checkout, args).stdout);
+}
+
+function borrowsObjectsOf(lender, borrower) {
+  try {
+    const [lent, own] = [lender, borrower].map(objectsDirectory);
+    return readFileSync(join(own, "info/alternates"), "utf8")
+      .split("\n")
+      .map((line) => resolve(own, line))
+      .some((path) => existsSync(path) && realpathSync(path) === lent);
+  } catch {
+    return false;
+  }
+}
+
+function releaseCheckout(checkout) {
+  if (releaseTip(checkout) || originUrl(checkout)) return checkout;
+  const validator = checkoutAt(VALIDATOR_ROOT);
+  return validator && borrowsObjectsOf(validator, checkout) ? validator : checkout;
 }
 
 function objectTypes(repository, pins) {
   if (!pins.length) return [];
   const input = pins.map(({ source }) => `${source.sha}:${source.path}\n`).join("");
-  return runGit(repository, ["cat-file", "--batch-check=%(objecttype)"], { input })?.split("\n");
+  const args = ["cat-file", "--batch-check=%(objecttype)"];
+  const { ok, stdout } = runGit(repository, args, { input });
+  return ok ? stdout.split("\n") : null;
 }
 
 function unpublishedPins(repository, pins, hint = "") {
   const tip = releaseTip(repository);
   const history = tip && runGit(repository, ["rev-list", tip]);
-  if (!history) return null;
-  const published = new Set(history.split("\n"));
+  if (!history?.ok) return null;
+  const published = new Set(history.stdout.split("\n"));
   const reachable = pins.filter(({ source }) => published.has(source.sha));
   const types = objectTypes(repository, reachable);
   if (!types) return null;
@@ -241,20 +279,30 @@ function unpublishedPins(repository, pins, hint = "") {
 
 function mayFetchRelease(checkout, allowRemoteFetch) {
   if (!allowRemoteFetch || process.env[OFFLINE_VARIABLE] === "1") return false;
-  const withoutSuffix = (url) => url?.replace(/(?:\.git)?\/?$/, "");
-  const origin = runGit(checkout, ["remote", "get-url", "origin"]);
-  return withoutSuffix(origin) === withoutSuffix(REPOSITORY_URL);
+  const withoutSuffix = (url) => url.replace(/(?:\.git)?\/?$/, "");
+  return withoutSuffix(originUrl(checkout)) === withoutSuffix(REPOSITORY_URL);
+}
+
+function fetchRelease(repository) {
+  const init = runGit(repository, ["init", "--quiet", "--bare", "--template="]);
+  if (!init.ok) return init;
+  const options = ["--quiet", "--no-tags", "--no-auto-maintenance", "--filter=blob:none"];
+  const args = ["fetch", ...options, REPOSITORY_URL, `${RELEASE_BRANCH}:${RELEASE_BRANCH}`];
+  const attempt = () => runGit(repository, args, { config: FETCH_SAFE_CONFIG });
+  const first = attempt();
+  if (first.ok) return first;
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, FETCH_RETRY_DELAY_MS);
+  return attempt();
 }
 
 function unpublishedOnRemote(pins) {
   const dir = mkdtempSync(join(tmpdir(), "mod-gate-dist-"));
   const repository = { dir, flags: [`--git-dir=${dir}`] };
-  const fetch = ["fetch", "--quiet", "--no-tags", "--no-auto-maintenance", "--filter=blob:none"];
-  const refspec = `${RELEASE_BRANCH}:${RELEASE_BRANCH}`;
   try {
-    runGit(repository, ["init", "--quiet", "--bare", "--template="]);
-    runGit(repository, [...fetch, REPOSITORY_URL, refspec], { config: FETCH_SAFE_CONFIG });
-    return unpublishedPins(repository, pins);
+    const fetched = fetchRelease(repository);
+    if (!fetched.ok) return { cause: failureCause(fetched) };
+    const failures = unpublishedPins(repository, pins);
+    return failures ? { failures } : { cause: `its ${RELEASE_REF} history is unreadable` };
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
@@ -263,22 +311,24 @@ function unpublishedOnRemote(pins) {
 function pinFailures(root, pins, { allowRemoteFetch = true } = {}) {
   if (!pins.length) return [];
   const unresolved = `${MARKETPLACE_MANIFEST}: the git-subdir \`sha\` pins cannot be checked against ${RELEASE_REF}:`;
-  const checkout = checkoutAt(root);
-  if (!checkout)
+  const checked = checkoutAt(root);
+  if (!checked)
     return [
       `${unresolved} the checked directory is not the top of a readable git repository; run the check in a clone of ${REPOSITORY_URL} after ${FETCH_RELEASE}`,
     ];
+  const checkout = releaseCheckout(checked);
   const hint = checkout.isShallow
     ? `; the local ${RELEASE_REF} history is shallow, so ${UNSHALLOW_RELEASE} may supply the commit`
     : `, or run ${FETCH_RELEASE} if the local ${RELEASE_REF} is behind`;
   const local = unpublishedPins(checkout, pins, hint);
   if (local?.length === 0) return [];
-  const remote = mayFetchRelease(checkout, allowRemoteFetch) ? unpublishedOnRemote(pins) : null;
+  const unverified = local ?? [
+    `${unresolved} the checkout has no ${RELEASE_REF} ref and none was fetched from ${REPOSITORY_URL}; run ${FETCH_RELEASE}`,
+  ];
+  if (!mayFetchRelease(checkout, allowRemoteFetch)) return unverified;
+  const { failures, cause } = unpublishedOnRemote(pins);
   return (
-    remote ??
-    local ?? [
-      `${unresolved} the checkout has no ${RELEASE_REF} ref and none was fetched from ${REPOSITORY_URL}; run ${FETCH_RELEASE}`,
-    ]
+    failures ?? unverified.map((line) => `${line}; fetching ${REPOSITORY_URL} failed: ${cause}`)
   );
 }
 

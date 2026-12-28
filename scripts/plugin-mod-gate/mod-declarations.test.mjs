@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn, spawnSync } from "node:child_process";
 import {
+  cpSync,
   mkdirSync,
   mkdtempSync,
   readdirSync,
@@ -12,7 +13,7 @@ import {
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { after, before, describe, it } from "node:test";
+import { after, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -23,13 +24,15 @@ import {
 } from "./mod-declarations.mjs";
 import { loadPolicy } from "./mod-policy.mjs";
 
-for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE"])
+for (const name of ["GIT_DIR", "GIT_WORK_TREE", "GIT_CONFIG", "GIT_INDEX_FILE", "MOD_GATE_OFFLINE"])
   delete process.env[name];
 process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
 process.env.GIT_CONFIG_NOSYSTEM = "1";
 
 const policyFile = fileURLToPath(new URL("./mod-policy.json", import.meta.url));
-const cli = fileURLToPath(new URL("./check-mod-declarations.mjs", import.meta.url));
+const repositoryRoot = fileURLToPath(new URL("../..", import.meta.url));
+const CLI = "scripts/plugin-mod-gate/check-mod-declarations.mjs";
+const cli = join(repositoryRoot, CLI);
 const livePolicy = loadPolicy(policyFile);
 
 const scratch = mkdtempSync(join(tmpdir(), "mod-declarations-"));
@@ -110,6 +113,29 @@ const pinTo = (sha) => ({
 function pinnedIn(root, sha) {
   write(root, { [MARKETPLACE]: { plugins: [{ name: "ui", source: pinTo(sha) }] } });
   return root;
+}
+
+function withPolicy(root) {
+  const file = join(root, "mod-policy.json");
+  write(root, { "mod-policy.json": policy });
+  return [root, file];
+}
+const runOffline = (script, ...args) =>
+  spawnSync(process.execPath, [script, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, MOD_GATE_OFFLINE: "1" },
+  });
+function assertClean({ error, signal, status, stderr }) {
+  assert.equal(error, undefined);
+  assert.equal(signal, null);
+  assert.equal(stderr, "");
+  assert.equal(status, 0);
+}
+function assertOneViolation({ error, signal, status, stderr }, message) {
+  assert.equal(error, undefined);
+  assert.equal(signal, null);
+  assertOneFailure(stderr.trimEnd().split("\n"), message);
+  assert.equal(status, 1);
 }
 
 const failuresAt = (root, overrides = {}) =>
@@ -606,6 +632,27 @@ describe("git-subdir pins", () => {
     assert.deepEqual(failuresPinning(root, published), []);
   });
 
+  describe("with both origin/dist and a local dist branch", () => {
+    const diverged = (ahead, behind) => {
+      const { root, published } = releaseTree();
+      const newer = git(root, "commit-tree", `${published}^{tree}`, "-p", published, "-m", "newer");
+      git(root, "update-ref", ahead, newer);
+      git(root, "update-ref", behind, published);
+      return failuresPinning(root, newer);
+    };
+
+    it("passes a commit only origin/dist holds", () => {
+      assert.deepEqual(diverged("refs/remotes/origin/dist", "refs/heads/dist"), []);
+    });
+
+    it("fails a commit only the local branch holds, because origin/dist is read first", () => {
+      assertOneFailure(
+        diverged("refs/heads/dist", "refs/remotes/origin/dist"),
+        /not reachable from dist/,
+      );
+    });
+  });
+
   for (const [label, sha] of [
     ["of main", release.unreviewed],
     ["that does not exist", ABSENT],
@@ -677,14 +724,86 @@ describe("git-subdir pins", () => {
   });
 });
 
+describe("git-subdir pins in a check-affected.sh --uncommitted snapshot", () => {
+  const withGate = (checkout) => {
+    for (const folder of ["scripts/plugin-mod-gate", "scripts/plugin-bundles"])
+      cpSync(join(repositoryRoot, folder), join(checkout, folder), { recursive: true });
+    return checkout;
+  };
+  const main = releaseTree();
+  const worktree = join(scratch, "worktree");
+  git(main.root, "worktree", "add", "--quiet", "--detach", worktree, "main");
+  withGate(main.root);
+  withGate(worktree);
+  const other = releaseTree();
+
+  const snapshotOf = ({ root, unreviewed }, sha) => {
+    const snapshot = mkdtempSync(join(scratch, "snapshot-"));
+    git(snapshot, "init", "--quiet", "--template=");
+    write(snapshot, {
+      ".git/objects/info/alternates": `${snapshot}/gone\n${join(root, ".git/objects")}\n`,
+    });
+    git(snapshot, "checkout", "--quiet", "--detach", unreviewed);
+    return pinnedIn(snapshot, sha);
+  };
+  const check = (validator, snapshot) => runOffline(join(validator, CLI), ...withPolicy(snapshot));
+
+  for (const [label, validator] of [
+    ["the validator's checkout", main.root],
+    ["the validator's linked worktree", worktree],
+  ]) {
+    it(`passes a published commit in a snapshot of ${label}`, () => {
+      assertClean(check(validator, snapshotOf(main, main.published)));
+    });
+
+    it(`fails an unreviewed commit in a snapshot of ${label}`, () => {
+      assertOneViolation(
+        check(validator, snapshotOf(main, main.unreviewed)),
+        /entry "ui" .* not reachable from dist/,
+      );
+    });
+  }
+
+  it("lends no dist to a snapshot of another repository", () => {
+    assertOneViolation(
+      check(main.root, snapshotOf(other, main.published)),
+      /the checkout has no dist ref/,
+    );
+  });
+
+  it("lends no dist to a repository without alternates", () => {
+    const { root } = gitTree();
+    assertOneViolation(
+      check(main.root, pinnedIn(root, main.published)),
+      /the checkout has no dist ref/,
+    );
+  });
+
+  it("lends no dist to a snapshot that has its own origin", () => {
+    const snapshot = snapshotOf(main, main.published);
+    git(snapshot, "remote", "add", "origin", other.root);
+    assertOneViolation(check(main.root, snapshot), /the checkout has no dist ref/);
+  });
+});
+
 describe("git-subdir pins in a checkout without dist history", () => {
   const temp = join(scratch, "temp");
-  let env;
+  let config;
   let server;
+  let fetches;
+  let outages;
+  beforeEach(() => {
+    fetches = 0;
+    outages = 0;
+  });
 
   before(async () => {
     git(release.root, "update-server-info");
     server = createServer(({ url }, response) => {
+      if (url.includes("/info/refs")) {
+        fetches += 1;
+        if (fetches <= outages) return response.writeHead(503).end();
+      }
       try {
         const { pathname } = new URL(url, "http://localhost");
         response.end(readFileSync(join(release.root, ".git", pathname)));
@@ -693,13 +812,12 @@ describe("git-subdir pins in a checkout without dist history", () => {
       }
     });
     await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-    const config = join(scratch, "gitconfig");
+    config = join(scratch, "gitconfig");
     writeFileSync(
       config,
       `[url "http://127.0.0.1:${server.address().port}/"]\n\tinsteadOf = ${REPOSITORY}.git\n`,
     );
     mkdirSync(temp);
-    env = { ...process.env, GIT_CONFIG_GLOBAL: config, NO_PROXY: "127.0.0.1", TMPDIR: temp };
   });
   after(() => server.close());
 
@@ -714,19 +832,36 @@ describe("git-subdir pins in a checkout without dist history", () => {
     git(root, "remote", "set-url", "origin", REPOSITORY);
     return root;
   };
-  const check = async (root, sha, extra = {}) => {
+  const envFor = ({ offline = false, gitConfig = config }) => {
+    const env = {
+      ...process.env,
+      GIT_CONFIG_GLOBAL: gitConfig,
+      NO_PROXY: "127.0.0.1",
+      TMPDIR: temp,
+    };
+    delete env.MOD_GATE_OFFLINE;
+    return offline ? { ...env, MOD_GATE_OFFLINE: "1" } : env;
+  };
+  const check = async (root, sha, options = {}) => {
     const refs = git(root, "for-each-ref");
-    const child = spawn(process.execPath, [cli, pinnedIn(root, sha), policyFile], {
-      env: { ...env, ...extra },
+    const child = spawn(process.execPath, [cli, ...withPolicy(pinnedIn(root, sha))], {
+      env: envFor(options),
+      timeout: 60_000,
     });
-    let stderr = "";
-    child.stderr.setEncoding("utf8").on("data", (chunk) => {
-      stderr += chunk;
+    const result = { stdout: "", stderr: "" };
+    for (const stream of ["stdout", "stderr"])
+      child[stream].setEncoding("utf8").on("data", (chunk) => {
+        result[stream] += chunk;
+      });
+    child.on("error", (error) => {
+      result.error = error;
     });
-    await new Promise((resolve) => child.on("close", resolve));
+    await new Promise((resolve) => {
+      child.on("close", (status, signal) => resolve(Object.assign(result, { status, signal })));
+    });
     assert.equal(git(root, "for-each-ref"), refs);
     assert.deepEqual(readdirSync(temp), []);
-    return stderr.split("\n").filter((line) => line.includes(MARKETPLACE));
+    return result;
   };
 
   for (const [label, checkout] of [
@@ -734,39 +869,72 @@ describe("git-subdir pins in a checkout without dist history", () => {
     ["a shallow dist", shallowCheckout],
   ]) {
     it(`passes a published commit with ${label}, leaving refs and temp files alone`, async () => {
-      assert.deepEqual(await check(checkout(), release.published), []);
+      assertClean(await check(checkout(), release.published));
+      assert.equal(fetches, 1);
     });
 
     it(`fails an unreviewed commit with ${label}`, async () => {
-      assertOneFailure(await check(checkout(), release.unreviewed), /not reachable from dist/);
+      assertOneViolation(await check(checkout(), release.unreviewed), /not reachable from dist/);
     });
 
     it(`fails with ${label} under MOD_GATE_OFFLINE=1`, async () => {
-      assertOneFailure(
-        await check(checkout(), release.published, { MOD_GATE_OFFLINE: "1" }),
+      assertOneViolation(
+        await check(checkout(), release.published, { offline: true }),
         /git fetch (--unshallow )?origin dist/,
       );
+      assert.equal(fetches, 0);
     });
   }
 
-  it("fails when the fetch fails", async () => {
-    const gone = { GIT_CONFIG_GLOBAL: join(scratch, "gone") };
-    writeFileSync(
-      gone.GIT_CONFIG_GLOBAL,
-      `[url "http://127.0.0.1:1/"]\n\tinsteadOf = ${REPOSITORY}.git\n`,
-    );
-    assertOneFailure(await check(ownCheckout(), release.published, gone), /git fetch origin dist/);
+  it("passes when the second fetch succeeds", async () => {
+    outages = 1;
+    assertClean(await check(ownCheckout(), release.published));
+    assert.equal(fetches, 2);
+  });
+
+  for (const [label, checkout] of [
+    ["no dist ref", ownCheckout],
+    ["a shallow dist", shallowCheckout],
+  ]) {
+    it(`fails with ${label} after two failed fetches and gives the cause`, async () => {
+      outages = Number.POSITIVE_INFINITY;
+      assertOneViolation(
+        await check(checkout(), release.published),
+        /git fetch (--unshallow )?origin dist.*fetching .* failed: fatal: .*503/,
+      );
+      assert.equal(fetches, 2);
+    });
+  }
+
+  it("prints no secret of the URL a failed fetch used", async () => {
+    const gitConfig = join(scratch, "gone");
+    const url = `http://user:${SECRET}@127.0.0.1:1/${SECRET}/`;
+    writeFileSync(gitConfig, `[url "${url}"]\n\tinsteadOf = ${REPOSITORY}.git\n`);
+    const result = await check(ownCheckout(), release.published, { gitConfig });
+    assertOneViolation(result, /failed: fatal: unable to access <url>/);
+    assert.equal(result.stderr.includes(SECRET), false);
   });
 });
 
 describe("check-mod-declarations.mjs", () => {
-  const run = (...args) => spawnSync(process.execPath, [cli, ...args], { encoding: "utf8" });
+  const run = (...args) => runOffline(cli, ...args);
+  const hasDist = ["refs/remotes/origin/dist", "refs/heads/dist"].some(
+    (ref) =>
+      spawnSync("git", ["rev-parse", "--verify", "--quiet", ref], { cwd: repositoryRoot })
+        .status === 0,
+  );
 
-  it("passes this repository", () => {
-    const root = fileURLToPath(new URL("../..", import.meta.url));
-    const { status, stderr } = run(root, policyFile);
-    assert.equal(stderr, "");
-    assert.equal(status, 0);
+  it("finds no declaration failure in this repository", () => {
+    assert.deepEqual(declarationFailures(readPluginTree(repositoryRoot), livePolicy), []);
+  });
+
+  it("passes this repository", { skip: !hasDist && "this checkout has no dist ref" }, () => {
+    assertClean(run(repositoryRoot, policyFile));
+  });
+
+  it("passes a repository whose local dist holds the pinned commit", () => {
+    const { root, published } = releaseTree();
+    assertClean(run(...withPolicy(pinnedIn(root, published))));
   });
 
   it("exits 1 on a violation and still lists the mods", () => {
