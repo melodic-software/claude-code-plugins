@@ -1799,7 +1799,7 @@ test("security: outside-actor is a hold label of its own, beside the human-gated
   assert.equal(holdsModule.OUTSIDE_ACTOR_LABEL, "security: outside-actor");
   assert.ok(holdsModule.MERGE_HOLD_LABELS.includes(holdsModule.OUTSIDE_ACTOR_LABEL), holdsModule.MERGE_HOLD_LABELS.join(", "));
   const wf = readFileSync(new URL("../../workflows/intake-label-outside-actor-activity.yml", import.meta.url), "utf8");
-  assert.match(wf, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/);
+  assert.match(wf, /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@v1/);
   assert.ok(wf.includes(`label-name: '${holdsModule.OUTSIDE_ACTOR_LABEL}'`), "caller must pass OUTSIDE_ACTOR_LABEL explicitly");
   assert.match(wf, /^permissions: \{\}$/m);
   assert.doesNotMatch(wf, /contents:\s*write/);

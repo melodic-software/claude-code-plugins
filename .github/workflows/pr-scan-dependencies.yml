@@ -18,6 +18,6 @@ jobs:
     cache-mode: none
     permissions:
       contents: read
-    uses: melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/pr-scan-dependencies.yml@v1
     with:
       fail-on-vuln: true

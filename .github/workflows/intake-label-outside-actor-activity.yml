@@ -24,7 +24,7 @@ jobs:
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@v1
     permissions:
       contents: read
       issues: write
@@ -46,7 +46,7 @@ jobs:
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@v1
     permissions:
       contents: read
       issues: write
@@ -67,7 +67,7 @@ jobs:
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@v1
     permissions:
       contents: read
       issues: write
@@ -87,7 +87,7 @@ jobs:
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@v1
     permissions:
       contents: read
       issues: write
@@ -107,7 +107,7 @@ jobs:
     concurrency:
       group: intake-label-outside-actor-${{ github.event.issue.number || github.event.pull_request.number || github.run_id }}
       cancel-in-progress: false
-    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/intake-label-outside-actor-activity.yml@v1
     permissions:
       contents: read
       issues: write

@@ -1,13 +1,22 @@
 # shellcheck shell=bash
 
-TRUSTED_REVIEW_RUN_FILTER='
-  .path == ".github/workflows/on-pull-request-review.yml"
-  and .head_sha == $sha
-  and .head_repository.full_name == $repo
-  and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
-  and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == $pr))
-  and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-'
+set_trusted_workflow_jq_predicate() {
+  printf -v "$1" 'any(.referenced_workflows // [] | .[]; (.path == "melodic-software/ci-workflows/.github/workflows/%s@v1" and .ref == "refs/tags/v1") or (.path == "melodic-software/ci-workflows/.github/workflows/%s@main" and .ref == "refs/heads/main"))' "$2" "$2"
+}
+
+TRUSTED_REVIEW_WORKFLOW_PREDICATE=""
+TRUSTED_RESOLVER_WORKFLOW_PREDICATE=""
+set_trusted_workflow_jq_predicate TRUSTED_REVIEW_WORKFLOW_PREDICATE "review-pull-request.yml"
+set_trusted_workflow_jq_predicate TRUSTED_RESOLVER_WORKFLOW_PREDICATE "pr-review-resolve-trigger.yml"
+
+TRUSTED_REVIEW_RUN_FILTER="
+  .path == \".github/workflows/on-pull-request-review.yml\"
+  and .head_sha == \$sha
+  and .head_repository.full_name == \$repo
+  and (.event == \"pull_request\" or .event == \"pull_request_target\" or .event == \"workflow_dispatch\")
+  and (((.pull_requests // []) | length == 0) or any(.pull_requests // [] | .[]; .number == \$pr))
+  and $TRUSTED_REVIEW_WORKFLOW_PREDICATE
+"
 # shellcheck disable=SC2034 # false-positive: read by the scripts that source this file
 COMPLETED_REVIEW_RUN_FILTER=".status == \"completed\" and .conclusion != \"skipped\" and $TRUSTED_REVIEW_RUN_FILTER"
 
@@ -272,19 +281,19 @@ dispatch_verify_context_head() {
 
 dispatch_filter_trusted_run() {
   local raw_run="$1" wr_sha="$2" repo="$3"
-  jq -c --arg wr_sha "$wr_sha" --arg repo "$repo" '
+  jq -c --arg wr_sha "$wr_sha" --arg repo "$repo" "
     select(
-      .path == ".github/workflows/on-pull-request-review.yml"
-      and .event == "workflow_dispatch"
-      and .head_branch == "main"
-      and .head_sha == $wr_sha
-      and .head_repository.full_name == $repo
-      and .status == "completed"
-      and .conclusion != "skipped"
+      .path == \".github/workflows/on-pull-request-review.yml\"
+      and .event == \"workflow_dispatch\"
+      and .head_branch == \"main\"
+      and .head_sha == \$wr_sha
+      and .head_repository.full_name == \$repo
+      and .status == \"completed\"
+      and .conclusion != \"skipped\"
       and (((.pull_requests // []) | length) == 0)
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main" and .ref == "refs/heads/main")
-    ) // {}' <<<"$raw_run" 2>/dev/null || printf '{}'
+      and $TRUSTED_REVIEW_WORKFLOW_PREDICATE
+      and $TRUSTED_RESOLVER_WORKFLOW_PREDICATE
+    ) // {}" <<<"$raw_run" 2>/dev/null || printf '{}'
 }
 
 dispatch_verify_actor() {

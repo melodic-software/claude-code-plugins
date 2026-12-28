@@ -290,7 +290,7 @@ check "a patterns file the base pins elsewhere is fetched at the base's pin" \
   '[[ $RC == 1 && $ERR == *"FAIL machine-specific-paths"* && $ERR == *"Linux user path: settings.json:1:"* ]]'
 git_test_config "$repo" reset -q --hard "$pre_paths"
 
-pin="$(grep -oE 'run-checks\.yml@main' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
+pin="$(grep -oE 'run-checks\.yml@(main|v1)' "$SELF_DIR/../.github/workflows/_pr-run-checks.yml")"
 pin="${pin#*@}"
 composite="$tmp/actions/check-machine-paths"
 mkdir -p "$composite" "$tmp/actions/_shared"

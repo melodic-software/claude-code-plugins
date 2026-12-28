@@ -19,7 +19,7 @@ jobs:
       && vars.AUTOMATION_LANES_ENABLED == 'true'
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/maintenance-file-recurring-issues.yml@v1
     permissions:
       contents: read
       issues: write

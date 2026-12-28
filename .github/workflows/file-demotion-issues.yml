@@ -73,7 +73,7 @@ jobs:
     if: needs.resolve-trigger.outputs.verify == 'true'
     permissions: { actions: read, contents: read, issues: read }
     cache-mode: none
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
     with:
       options-json: ${{ format('{{"bot-sender-ids":{0},"trusted-workflow-run-path":{1},"trusted-workflow-run-conclusions":{2},"trusted-workflow-run-events":{3}}}', toJSON(needs.resolve-trigger.outputs.bot-sender-ids), toJSON(needs.resolve-trigger.outputs.trusted-path), toJSON(needs.resolve-trigger.outputs.trusted-conclusions), toJSON(needs.resolve-trigger.outputs.trusted-events)) }}
 

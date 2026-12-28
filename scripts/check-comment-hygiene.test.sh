@@ -198,4 +198,13 @@ check "no pin-rev is a usage error" '[[ $RC == 2 && $ERR == *"usage:"* ]]'
 run -- no-such-rev src/bad.py
 check "an unreadable pin-rev exits 2" '[[ $RC == 2 && $ERR == *"cannot read .github/workflows/_pr-run-checks.yml at no-such-rev"* ]]'
 
+mkdir -p "$tmp/raw/v1/.github/actions/check-comment-markers"
+cp "$action_dir/action.yml" "$action_dir/comment-hygiene-patterns.sh" "$tmp/raw/v1/.github/actions/check-comment-markers/"
+settings v1 ':(exclude)vendor/**'
+git_test_config "$repo" commit -q -am "pin v1"
+run -- HEAD src/bad.py
+check "v1 pin fetches from v1 raw path and fails on banned comment" \
+  '[[ $RC == 1 && $ERR == *"src/bad.py:2:marker:BANNED"* ]]'
+git_test_config "$repo" reset -q --hard base
+
 test_harness::report

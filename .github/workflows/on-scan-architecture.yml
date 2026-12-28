@@ -27,7 +27,7 @@ jobs:
       vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
     cache-mode: none
     permissions: { actions: read, contents: read, issues: read }
-    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@v1
 
   scan-architecture:
     name: Scan Architecture
@@ -40,7 +40,7 @@ jobs:
       needs.verify-trigger.outputs.proceed == 'true')
     cache-mode: none
     permissions: { contents: read, id-token: write, issues: write }
-    uses: melodic-software/ci-workflows/.github/workflows/scan-architecture.yml@main
+    uses: melodic-software/ci-workflows/.github/workflows/scan-architecture.yml@v1
     with:
       options-json: ${{ format('{{"partition":{0},"role":"automations","config-path":"automation.json","broker-url":{1},"broker-audience":{2},"traceparent":{3}}}', toJSON(inputs.partition || ''), toJSON(vars.LANES_BROKER_URL), toJSON(vars.LANES_BROKER_AUDIENCE), toJSON(needs.verify-trigger.outputs.traceparent)) }}
     secrets:

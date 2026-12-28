@@ -266,12 +266,12 @@ if [[ "$event" == "workflow_run" ]]; then
       esac
     fi
     if [[ "$wr_run_path" == ".github/workflows/on-pull-request-review.yml" && "$wr_run_id" =~ ^[1-9][0-9]*$ ]]; then
-      run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" '
-        select(.path == ".github/workflows/on-pull-request-review.yml"
-          and .head_sha == $sha
-          and .head_repository.full_name == $repo
-          and (.event == "pull_request" or .event == "pull_request_target" or .event == "workflow_dispatch")
-          and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")) // {}')"
+      run_json="$(gh api "repos/$repo/actions/runs/$wr_run_id" | jq -c --arg sha "$wr_head_sha" --arg repo "$repo" "
+        select(.path == \".github/workflows/on-pull-request-review.yml\"
+          and .head_sha == \$sha
+          and .head_repository.full_name == \$repo
+          and (.event == \"pull_request\" or .event == \"pull_request_target\" or .event == \"workflow_dispatch\")
+          and $TRUSTED_REVIEW_WORKFLOW_PREDICATE) // {}")"
       [[ "$run_json" != "{}" && -n "$run_json" ]] || skip "workflow_run $wr_run_id failed trusted on-pull-request-review verification"
       wr_run_attempt="$(jq -r '.run_attempt // 1' <<<"$run_json")"
       wr_suite_id="$(jq -r '.check_suite_id // empty' <<<"$run_json")"

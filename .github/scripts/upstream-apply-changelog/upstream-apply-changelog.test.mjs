@@ -1,4 +1,4 @@
-// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* scripts/plugin-bundles.d/contracts.txt .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/scripts/lib/step-runtime.mjs
+// test-scope: scripts/sync-credential-legs.mjs scripts/credential-legs/* scripts/plugin-bundles.d/contracts.txt .github/scripts/upstream-apply-changelog/fixtures/api-run-dispatcher-artifacts.json .github/capabilities/package.json plugins/harness-ops/skills/changelog/scripts/changelog-status.sh lib/opt-value.sh plugins/harness-ops/skills/changelog/evals/fixtures/* .github/scripts/lib/step-runtime.mjs .github/scripts/pr-merge/hold-path-classes.json scripts/plugin-bundles/adapters.ts scripts/plugin-bundles/link-library.ts scripts/plugin-bundles/regular-file.ts scripts/plugin-bundles/shared-sources.ts
 import assert from "node:assert/strict";
 import { execFile, execFileSync, spawnSync } from "node:child_process";
 import { createHash, } from "node:crypto";
@@ -1126,7 +1126,7 @@ test("schedule, workflow_dispatch, and re-runs gate through ci-workflows verify-
   const trigger = jobOf("verify-trigger");
   assert.match(trigger, /^ {4}needs: check-latest-release$/m);
   assert.doesNotMatch(trigger, /github\.run_attempt != '1'/);
-  assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@main$/m);
+  assert.match(trigger, /^ {4}uses: melodic-software\/ci-workflows\/\.github\/workflows\/verify-trigger\.yml@v1$/m);
   assert.match(trigger, /^ {6}options-json: \$\{\{ format\('\{\{"allow-schedule":\{0\}\}\}', toJSON\(github\.run_attempt == '1'\)\) \}\}$/m);
   const gate = jobOf("select-release");
   assert.match(gate, /^ {4}needs: \[check-latest-release, verify-trigger\]$/m);

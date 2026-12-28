@@ -24,8 +24,8 @@ cd "$top" || exit 2
 
 if [[ -n "${CHECK_COMMENT_HYGIENE_PIN-}" ]]; then
   sha="$CHECK_COMMENT_HYGIENE_PIN"
-  [[ "$sha" =~ ^([0-9a-f]{40}|main)$ ]] || {
-    echo "comment-hygiene: CHECK_COMMENT_HYGIENE_PIN is neither main nor a 40-character SHA: $sha" >&2
+  [[ "$sha" =~ ^([0-9a-f]{40}|main|v1)$ ]] || {
+    echo "comment-hygiene: CHECK_COMMENT_HYGIENE_PIN is neither main, v1, nor a 40-character SHA: $sha" >&2
     exit 2
   }
 else
@@ -33,10 +33,10 @@ else
     echo "comment-hygiene: cannot read $WORKFLOW at $pin_rev" >&2
     exit 2
   }
-  sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/workflows/run-checks\.yml@([0-9a-f]{40}|main).*#\1#p' <<<"$pinned")"
+  sha="$(sed -nE 's#.*uses:[[:space:]]*melodic-software/ci-workflows/\.github/workflows/run-checks\.yml@([0-9a-f]{40}|main|v1).*#\1#p' <<<"$pinned")"
   sha="${sha%%$'\n'*}"
   [[ -n "$sha" ]] || {
-    echo "comment-hygiene: no run-checks.yml uses line at main or a SHA in $WORKFLOW at $pin_rev. Fix: restore that line there. Not a fix: naming a ref in CHECK_COMMENT_HYGIENE_PIN." >&2
+    echo "comment-hygiene: no run-checks.yml uses line at main, v1, or a SHA in $WORKFLOW at $pin_rev. Fix: restore that line there. Not a fix: naming a ref in CHECK_COMMENT_HYGIENE_PIN." >&2
     exit 2
   }
 fi

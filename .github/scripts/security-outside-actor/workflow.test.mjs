@@ -13,6 +13,7 @@ const text = readFileSync(
   "utf8",
 );
 const wf = workflowText(text);
+const CALLER_REF = /intake-label-outside-actor-activity\.yml@(main|v1)/u.exec(text)?.[1] ?? "v1";
 const unlabelCondition = wf.jobIf("apply-on-unlabel");
 const labelCondition = wf.jobIf("label-outside-actor");
 const labelJobConditions = [
@@ -156,7 +157,7 @@ test("job-level gates skip OWNER/MEMBER same-author non-fork no-ops before alloc
   const ownRepo = { full_name: REPOSITORY };
   const forkRepo = { full_name: "stranger/claude-code-plugins" };
 
-  const mod = await importAtPin("main", ".github/actions/label-outside-actor/flag.mjs");
+  const mod = await importAtPin(CALLER_REF, ".github/actions/label-outside-actor/flag.mjs");
   const effective = (event, eventName) =>
     runsLabel(event, eventName) && mod.shouldProcessEvent(eventName, event, REPOSITORY);
 
@@ -352,7 +353,7 @@ test("intake-label-outside-actor-activity delegates to ci-workflows reusable wit
   assert.match(text, /\npermissions: \{\}\n/);
   assert.match(
     text,
-    /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@main/,
+    /uses: melodic-software\/ci-workflows\/\.github\/workflows\/intake-label-outside-actor-activity\.yml@v1/,
   );
   assert.doesNotMatch(text, /fromJSON\(/);
   assert.doesNotMatch(
@@ -367,9 +368,9 @@ test("intake-label-outside-actor-activity delegates to ci-workflows reusable wit
 
 test("upstream ci-workflows reusable preserves per-item concurrency, no PR checkout, and fail-closed trusted-actor enforcement", async () => {
   const [reusableText, flagText, trust] = await Promise.all([
-    fetchAtPin("main", ".github/workflows/intake-label-outside-actor-activity.yml"),
-    fetchAtPin("main", ".github/actions/label-outside-actor/flag.mjs"),
-    importAtPin("main", ".github/actions/check-trusted-trigger/trusted-actors.mjs"),
+    fetchAtPin(CALLER_REF, ".github/workflows/intake-label-outside-actor-activity.yml"),
+    fetchAtPin(CALLER_REF, ".github/actions/label-outside-actor/flag.mjs"),
+    importAtPin(CALLER_REF, ".github/actions/check-trusted-trigger/trusted-actors.mjs"),
   ]);
   assert.match(
     reusableText,

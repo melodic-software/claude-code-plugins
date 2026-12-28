@@ -17,9 +17,9 @@ const DEPENDABOT_LOGIN = "dependabot[bot]";
 const DEPENDABOT_GRAPHQL_LOGIN = "dependabot";
 
 const REFERENCED_REVIEW_WORKFLOW =
-  "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main";
+  "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1";
 const REFERENCED_VERIFY_WORKFLOW =
-  "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main";
+  "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1";
 
 const STANDARDS_SYNC_EXEMPTIONS_FILE = ".github/standards-sync-review-exempt.json";
 

@@ -339,4 +339,15 @@ else
   ok "merge does not trigger rerun-failed-jobs when workflow_dispatch telemetry baseRef mismatches"
 fi
 
+DISPATCH_RUN_V1="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1","ref":"refs/tags/v1"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1","ref":"refs/tags/v1"}]' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-v1.json)"
+res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_V1" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+assert_has "$res" "proceed=true" "merge proceeds for verified workflow_dispatch review run referencing @v1 with refs/tags/v1"
+assert_has "$res" "pipeline-outcome=pass" "merge resolves pass for verified workflow_dispatch review run referencing @v1"
+
+DISPATCH_RUN_V1_MISMATCH="$(jq '.referenced_workflows = [{"path":"melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@v1","ref":"refs/heads/main"},{"path":"melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@v1","ref":"refs/tags/v1"}]' "$DISPATCH_RUN_MAIN" | write_json dispatch-run-v1-mismatch.json)"
+res="$(run_resolve_merge env MOCK_COMMIT_PULLS_FILE="$COMMIT_PULLS_EMPTY" MOCK_PR_FILE="$PR_DISPATCH" MOCK_RUN_FILE="$DISPATCH_RUN_V1_MISMATCH" MOCK_JOBS_FILE="$JOBS_PASS" MOCK_CHECKS_FILE="$CHECKS_PASS" MOCK_VERIFY_CHECKS_FILE="$VERIFY_CHECKS_PASS" MOCK_ARTIFACTS_FILE="$ARTIFACTS_DISPATCH" MOCK_ARTIFACT_ZIP_FILE="$ZIP_PASS" MOCK_CTX_ARTIFACT_ID="$CTX_ARTIFACT_ID" MOCK_CTX_ARTIFACT_ZIP_FILE="$ZIP_CTX_VALID" \
+  EVENT_NAME=workflow_run WR_RUN_ID="$RUN_ID" WR_RUN_PATH=.github/workflows/on-pull-request-review.yml WR_HEAD_REPO="$REPO" WR_HEAD_SHA="$MAIN_TIP_SHA" WR_PR_NUMBER="" WR_CONCLUSION=success)"
+assert_only "$res" "proceed=false" "merge skips workflow_dispatch review run when @v1 path disagrees with refs/heads/main"
+
 test_harness::report

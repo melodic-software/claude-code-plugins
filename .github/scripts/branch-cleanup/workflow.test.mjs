@@ -11,7 +11,7 @@ test("maintenance-delete-stale-branches delegates to ci-workflows reusable with 
   assert.match(text, /\npermissions: \{\}\n/);
   assert.match(
     text,
-    /uses: melodic-software\/ci-workflows\/\.github\/workflows\/maintenance-delete-stale-branches\.yml@main/,
+    /uses: melodic-software\/ci-workflows\/\.github\/workflows\/maintenance-delete-stale-branches\.yml@v1/,
   );
   assert.match(text, /github\.ref == 'refs\/heads\/main'/);
   assert.match(text, /vars\.AUTOMATION_LANES_ENABLED == 'true'/);
