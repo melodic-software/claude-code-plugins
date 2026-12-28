@@ -16,6 +16,7 @@ import { dirname, join } from "node:path";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 
+import { collectLocalImportClosure, runtimeImports } from "../lib/local-import-closure.mjs";
 import {
   declarationFailures,
   marketplaceFailures,
@@ -745,18 +746,7 @@ describe("git-subdir pins", () => {
 });
 
 describe("git-subdir pins in a check-affected.sh --uncommitted snapshot", () => {
-  const RUNTIME_IMPORT =
-    /^(?:import|export)\s+(?!type\b)(?:[^"';]*?\bfrom\s+)?["'](\.{1,2}\/[^"']+)["']/gm;
-  const runtimeFilesOf = (entry) => {
-    const files = new Set([entry]);
-    for (const file of files) {
-      const source = readFileSync(join(repositoryRoot, file), "utf8");
-      for (const [, specifier] of source.matchAll(RUNTIME_IMPORT))
-        files.add(join(dirname(file), specifier));
-    }
-    return files;
-  };
-  const gateFiles = runtimeFilesOf(CLI);
+  const gateFiles = collectLocalImportClosure(repositoryRoot, CLI, runtimeImports);
   const withGate = (checkout) => {
     for (const file of gateFiles) {
       const target = join(checkout, file);
