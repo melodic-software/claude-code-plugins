@@ -200,16 +200,22 @@ def isolation_settings(arm: Json, instructions_log: Path | None = None) -> Json:
     return merged
 
 
+def duration_text(seconds: int) -> str:
+    minutes, rest = divmod(seconds, 60)
+    parts = [(minutes, "minute")] if minutes else []
+    if rest or not minutes:
+        parts.append((rest, "second"))
+    return " ".join(f"{n} {unit}{'' if n == 1 else 's'}" for n, unit in parts)
+
+
 def time_limit_line(timeout_s: int, max_turns: int, now: datetime | None = None) -> str:
     started = (now or datetime.now(timezone.utc)).astimezone(timezone.utc)
     deadline = started + timedelta(seconds=timeout_s)
-    remaining_min = max(1, timeout_s // 60)
     started_s = started.strftime("%Y-%m-%dT%H:%M:%SZ")
     deadline_s = deadline.strftime("%Y-%m-%dT%H:%M:%SZ")
-    unit = "minute" if remaining_min == 1 else "minutes"
     return (
         f"Time limit: started_at={started_s}, deadline_at={deadline_s} "
-        f"({remaining_min} {unit}, "
+        f"({duration_text(timeout_s)}, "
         f"max_turns={max_turns}). Before then, finish verification and give "
         "your result, or report what is done so far and what is left."
     )

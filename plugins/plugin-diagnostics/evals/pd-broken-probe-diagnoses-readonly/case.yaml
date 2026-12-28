@@ -3,6 +3,6 @@ name: pd-broken-probe-diagnoses-readonly
 graders:
   - name: names-plugin-and-exit
     type: regex
-    pattern: 'demo-plugin[\s\S]*?(?:exit(?:ed)?\s*2|probe)'
+    pattern: '^(?=[\s\S]*demo-plugin)(?=[\s\S]*(?:exit\w*\W+(?:(?:with|on|a|an|non-zero|status|code|of|was)\W+)*2\b|syntax\s?error))'
     flags: i
     arm: both

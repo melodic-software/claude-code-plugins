@@ -13,8 +13,9 @@ models, so it passes `model: opus` in every session.
 | Agent | Where the floor is enforced |
 |---|---|
 | `plugin-quality:auditor` | `/plugin-quality:audit` step 2 |
+| `performance:go-faster-sweeper` | `/performance:go-faster` step 3 |
 | `planning:upload-reader` | `/planning:interview`'s shared lane, Trust section |
-| `review:brief-reviewer` | `/review:merge-risk`, when its caller names no model; `/review:fanout`'s default mode, on every slice; `tier2Route` in `plugins/review/workflows/fanout-sweep.js`, which raises any model below `opus` |
+| `review:brief-reviewer` | `/review:merge-risk`, when its caller names no model; `/review:fanout`'s default mode, on every slice; `tier2Route` in `plugins/review/workflows/fanout-sweep.js`, which raises any model below `opus`, and an effort of `low` to `medium` |
 | `review:doc-drift-detector` | `tier2Route`, the same way |
 | `review:ci-log-auditor` | Its definition, which pins `model: opus`: it reads untrusted CI logs with Bash, and no skill dispatches it, so no site can hold the floor |
 
@@ -24,7 +25,7 @@ On these routes the agent can run on a model below `opus`:
 
 - `/review:council` passes the `model` of each configured member to `brief-reviewer`, whatever it is.
 - `/review:quality-gate` passes no `model` to `brief-reviewer`, so it runs on the session's. Its
-  briefs still fence untrusted text and frame it as data.
+  briefs still fence untrusted text and frame it as data, and the definition pins `effort: high`.
 - `/review:merge-risk`, when its caller names a model for each side, passes the caller's models.
 - An agent above whose definition says `inherit`, started directly rather than by its site, runs on
   the session's model. The usual case is `@review:doc-drift-detector`.

@@ -89,17 +89,23 @@ until one of those exits rather than finishing.
 > path in the target repository:
 >
 > ```bash
-> bash "<helper>" --lane babysit-loop --repo "{{REPO}}" --kind <kind> --bridge-findings-buffer --summary-stdin <<'EOF'
+> bash "<helper>" --root "<target-repo-checkout>" --lane babysit-loop --repo "{{REPO}}" --kind <kind> --bridge-findings-buffer --summary-stdin <<'EOF'
 > <what failed, in your own words>
 > EOF
 > ```
+>
+> `<target-repo-checkout>` is the absolute path of a local checkout of
+> `{{REPO}}`. This lane may run from any directory, and without `--root` the
+> record lands in the directory it runs from, where the target repository's
+> readers never look. With no local checkout, leave `--root` out and name the
+> printed path in the cycle report.
 >
 > `<kind>` is one of `missing_file`, `broken_credential`,
 > `silent_tool_failure`, `hook_misbehavior`, `env_mismatch`, `timeout`, `other`
 > (a stale snapshot is `other`). Keep the heredoc quoted and paraphrase: never
 > put raw tool output, or detail in a double-quoted argument, on the command
 > line. Without the helper, write
-> `.claude/lane-problems/<UTC-stamp>-babysit-loop.json` with the Write tool, no
+> `<target-repo-checkout>/.claude/lane-problems/<UTC-stamp>-babysit-loop.json` with the Write tool, no
 > secrets in it, carrying
 > `{"schema":"loop-lane/harness-problems@1","lane":"babysit-loop","repo":"{{REPO}}","written_at":"<UTC>","harnessProblems":["<kind>: <detail>"]}`
 > capped at 10 entries, <=300 chars each. Mention the count in the cycle

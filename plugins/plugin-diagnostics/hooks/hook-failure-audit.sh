@@ -183,21 +183,21 @@ NEW=$(printf '%s' "$SUMMARY" | jq -c --arg warned "$WARNED" '
 
 NO_STDERR_PLACEHOLDER='Failed with non-blocking status code: No stderr output'
 
-DETAIL=$(jq -rn --argjson new "$NEW" --arg ph "$NO_STDERR_PLACEHOLDER" '
-  [$new[] |
-    (if (.stderr == "" or .stderr == $ph) then "(none — hook produced no stderr)"
-     else .stderr end) as $err |
-    (if .exitCode == null then "?" else (.exitCode|tostring) end) as $ec |
+DESCRIBE='
+  def err: if (.stderr == "" or .stderr == $ph) then "(none — hook produced no stderr)" else .stderr end;
+  def ec: if .exitCode == null then "?" else (.exitCode|tostring) end;
+  def kind:
     ([{n: .launchCount, label: "launch failure"},
       {n: .staleCount, label: "stale config: registered script missing from disk"},
       {n: .ambiguousCount,
        label: "ambiguous: exit 126/127 with no exec-failure signature"},
       {n: .completedCount, label: "completed non-zero exit"}]
      | map(select(.n > 0))) as $classes |
-    (if ($classes | length) == 1 then $classes[0].label
-     else ($classes | map("\(.n) \(.label)") | join(" + ")) end) as $kind |
-    "\(.hookName) [\(.command)] (\(.count)x; \($kind); exit \($ec); last stderr: \($err))"
-  ] | join("; ")')
+    if ($classes | length) == 1 then $classes[0].label
+    else ($classes | map("\(.n) \(.label)") | join(" + ")) end;'
+
+DETAIL=$(jq -rn --argjson new "$NEW" --arg ph "$NO_STDERR_PLACEHOLDER" "$DESCRIBE"'
+  [$new[] | "\(.hookName) [\(.command)] (\(.count)x; \(kind); exit \(ec); last stderr: \(err))"] | join("; ")')
 
 read -r TOTAL HAS_LAUNCH HAS_AMBIGUOUS HAS_COMPLETED HAS_STALE < <(jq -rn --argjson new "$NEW" '
   [([$new[].count]                 | add),
@@ -238,7 +238,6 @@ fi
 
 DATA=$(jq -cn --arg session_id "$SESSION_ID" --argjson new "$NEW" --argjson total "${TOTAL:-0}" \
   '{subjects: ([$new[].hookName] | unique), total: $total} + (if $session_id == "" then {} else {session_id: $session_id} end)')
-HOOK_NAMES=$(jq -r '.subjects | join(", ")' <<<"$DATA")
 hook::emit_telemetry "hook-failure-audit" "Stop" "error" \
   "$START" "$DATA" "${CLAUDE_PROJECT_DIR:-}"
 
@@ -246,12 +245,21 @@ FAILURE_RECORDS_PER_DAY=200
 if [[ -n "$MARKER_DIR" && -n "$TODAY" ]]; then
   PROJECT_NAME="${CLAUDE_PROJECT_DIR:-}"
   PROJECT_NAME="${PROJECT_NAME%/}"
-  if [[ "$IS_REDACTED" != "true" ]] || ! printf '%s' "$DETAIL" | bash "$REPORTER" \
-    --lane hook-failure-audit --kind hook_misbehavior --silent-failure --tool "$HOOK_NAMES" \
-    --repo "${PROJECT_NAME##*/}" --run-id "$SESSION_ID" --stage Stop --summary-stdin --no-lane-file \
-    --jsonl-out "$MARKER_DIR/failures-$TODAY.jsonl" --jsonl-max-lines "$FAILURE_RECORDS_PER_DAY" >/dev/null 2>&1; then
-    echo "plugin-diagnostics hook-failure-audit: could not save the failure record" >&2
+  UNSAVED=0
+  if [[ "$IS_REDACTED" == "true" ]]; then
+    while IFS= read -r FAILED_HOOK && IFS= read -r FAILURE; do
+      printf '%s' "${FAILURE%$'\r'}" | bash "$REPORTER" \
+        --lane hook-failure-audit --kind hook_misbehavior --silent-failure --tool "${FAILED_HOOK%$'\r'}" \
+        --repo "${PROJECT_NAME##*/}" --run-id "$SESSION_ID" --stage Stop --summary-stdin --no-lane-file \
+        --jsonl-out "$MARKER_DIR/failures-$TODAY.jsonl" --jsonl-max-lines "$FAILURE_RECORDS_PER_DAY" >/dev/null 2>&1 ||
+        UNSAVED=1
+    done < <(jq -rn --argjson new "$NEW" --arg ph "$NO_STDERR_PLACEHOLDER" --argjson max "$FAILURE_RECORDS_PER_DAY" \
+      "$DESCRIBE"'$new[-$max:][] | .hookName, "exit \(ec); \(kind); \(.count)x; [\(.command)]; last stderr: \(err)"')
+  else
+    UNSAVED=1
   fi
+  ((UNSAVED == 0)) ||
+    echo "plugin-diagnostics hook-failure-audit: could not save the failure record" >&2
 fi
 
 exit 0

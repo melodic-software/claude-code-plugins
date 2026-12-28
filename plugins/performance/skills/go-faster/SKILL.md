@@ -99,7 +99,8 @@ adopt-now, becomes an adopt-now item only when the sweeper's report lists it; ac
 It prints `RUN`; exit 3 is `write-denied`: release the lock (Step 4) and report its `cannot write`
 line. Dispatch the `performance:go-faster-sweeper` agent with a prompt carrying `PY`,
 `ROOT` (`${CLAUDE_PLUGIN_ROOT}`), `RUN`, `DATA`, `SESSION`, `TRANSCRIPT`, `MODE` and `EVIDENCE`,
-each on its own line. The sweeper's last
+each on its own line. Pass `model: opus` when this session runs on a model below opus, no `model`
+otherwise, and never an `effort`: the sweeper reads untrusted CI and transcript text. Its last
 step writes the report through the publish redactor (`lib/publish.py`'s `publisher`):
 `"<PY>" "${CLAUDE_PLUGIN_ROOT}/scripts/findings.py" finish --run "<RUN>" --sources-file '${user_config.transcript_sources_file}' --redact-identifiers '${user_config.redact_identifiers}'`. `MODE` is `unattended` when the caller passed `--unattended`, else `attended`;
 `--mode` takes the same value. The flag itself reaches neither `findings.py` nor the sweeper.

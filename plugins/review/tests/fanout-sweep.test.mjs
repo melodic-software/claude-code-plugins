@@ -103,6 +103,11 @@ test('every slice runs as review:brief-reviewer and the extractor as review:stag
 const agentsDir = join(here, '..', 'agents')
 const frontmatter = type => readFileSync(join(agentsDir, type.replace(/^review:/, '') + '.md'), 'utf8').split('\n---')[0]
 
+const modelPin = type => {
+  const pin = /^model:\s*([^\s#]+)/m.exec(frontmatter(type))
+  return pin && pin[1] !== 'inherit' ? pin[1] : null
+}
+
 const assertWithholdsAgentAndSkill = calls => {
   for (const c of calls) {
     assert.match(c.opts.agentType || '', /^review:/, `${c.opts.label} names an agent`)
@@ -124,30 +129,38 @@ test('every fan-out (Review stage) agent pins a non-frontier model, or its call 
   const fanout = review(calls)
   assert.equal(fanout.length, 6)
   for (const c of fanout) {
-    const pinned = /^model:\s*([^\s#]+)/m.exec(frontmatter(c.opts.agentType))
-    const model = pinned && pinned[1] !== 'inherit' ? pinned[1] : c.opts.model
+    const model = modelPin(c.opts.agentType) || c.opts.model
     assert.ok(NON_FRONTIER.includes(model), `${c.opts.label} runs on ${model}, not a non-frontier model`)
   }
 })
 
-test('named agents that pin effort pass neither model nor effort; an inheriting unpinned one passes the route', async () => {
+test('agents that pin a model pass neither model nor effort; an inheriting one passes its route, whatever effort it pins', async () => {
   const low = { model: 'sonnet', effort: 'low' }
   const roles = { retrieval: { single: low }, verifier: { fanout: low } }
   const { calls } = await run({ ...BUNDLED, diffBase: 'origin/main', slices: ['a.md'], roles })
   assert.ok(calls.length > 0, 'expected fanout calls')
-  let pinnedCount = 0
-  let routedCount = 0
+  const pinned = []
+  const routed = {}
   for (const c of calls) {
-    if (/^effort:/m.test(frontmatter(c.opts.agentType))) {
-      pinnedCount += 1
+    if (modelPin(c.opts.agentType)) {
+      pinned.push(c.opts.label)
+      assert.match(frontmatter(c.opts.agentType), /^effort:/m, `${c.opts.label} pins an effort too`)
       assert.ok(!('model' in c.opts) && !('effort' in c.opts), `${c.opts.label} keeps its pins`)
     } else {
-      routedCount += 1
-      assert.equal(c.opts.effort, 'low', `${c.opts.label} passes the routed effort`)
+      routed[c.opts.label] = { model: c.opts.model, effort: c.opts.effort }
     }
   }
-  assert.ok(pinnedCount > 0, 'expected at least one effort-pinned agent')
-  assert.ok(routedCount > 0, 'expected at least one unpinned routed agent')
+  assert.deepEqual(pinned, ['security-reviewer', 'architecture-guardian', 'code-reviewer'])
+  assert.deepEqual(routed, {
+    'doc-drift-detector': { model: 'opus', effort: 'medium' },
+    'slice:a.md': { model: 'opus', effort: 'medium' },
+    'stage0-extract': low,
+  })
+})
+
+test('brief-reviewer inherits the model and pins high effort for callers that pass none', () => {
+  assert.equal(modelPin('review:brief-reviewer'), null)
+  assert.match(frontmatter('review:brief-reviewer'), /^effort: high$/m)
 })
 
 test('roster, diff base in prompts, and the returned shape', async () => {
@@ -692,14 +705,17 @@ const verifierRoute = (model, effort) => ({ roles: { verifier: { fanout: { model
 for (const [name, args, route] of [
   ['no roles: the opus floor at high', {}, { model: 'opus', effort: 'high' }],
   ['an invalid verifier route: the opus floor at high', verifierRoute('opus', 'huge'), { model: 'opus', effort: 'high' }],
-  ['an explicit sonnet verifier route is raised to opus at its effort', verifierRoute('sonnet', 'low'), { model: 'opus', effort: 'low' }],
+  ['a sonnet verifier route at low is raised to opus at medium', verifierRoute('sonnet', 'low'), { model: 'opus', effort: 'medium' }],
+  ['a sonnet verifier route is raised to opus at its effort', verifierRoute('sonnet', 'high'), { model: 'opus', effort: 'high' }],
+  ['an effort above high is honored', verifierRoute('opus', 'xhigh'), { model: 'opus', effort: 'xhigh' }],
+  ['max effort is honored', verifierRoute('opus', 'max'), { model: 'opus', effort: 'max' }],
   ['an opus verifier route is honored', verifierRoute('opus', 'high'), { model: 'opus', effort: 'high' }],
   ['a fable verifier route clamps to opus at its effort', verifierRoute('fable', 'medium'), { model: 'opus', effort: 'medium' }],
   ['a best verifier route clamps to opus at its effort', verifierRoute('best', 'medium'), { model: 'opus', effort: 'medium' }],
-  ['inherit under a sonnet session is raised to opus at its effort', { ...verifierRoute('inherit', 'low'), session: 'sonnet' }, { model: 'opus', effort: 'low' }],
-  ['inherit under an opus session is opus', { ...verifierRoute('inherit', 'low'), session: 'opus' }, { model: 'opus', effort: 'low' }],
+  ['inherit under a sonnet session is raised to opus at its effort', { ...verifierRoute('inherit', 'medium'), session: 'sonnet' }, { model: 'opus', effort: 'medium' }],
+  ['inherit at low under an opus session is opus at medium', { ...verifierRoute('inherit', 'low'), session: 'opus' }, { model: 'opus', effort: 'medium' }],
   ['inherit under a frontier session clamps to opus', { ...verifierRoute('inherit', 'medium'), session: 'fable' }, { model: 'opus', effort: 'medium' }],
-  ['inherit with an unknown session model takes opus', verifierRoute('inherit', 'low'), { model: 'opus', effort: 'low' }],
+  ['inherit with an unknown session model takes opus', verifierRoute('inherit', 'high'), { model: 'opus', effort: 'high' }],
 ]) {
   test(`tier-2 route, ${name}`, async () => {
     const { result, routes } = await tier2Case(args)

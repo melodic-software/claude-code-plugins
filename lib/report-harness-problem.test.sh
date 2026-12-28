@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: lib/report-harness-problem.sh
+# test-scope: lib/report-harness-problem.sh lib/report-harness-problem-redact.jq
 set -euo pipefail
 shopt -s inherit_errexit 2>/dev/null || true
 
@@ -150,10 +150,25 @@ assert_redacts "bare Basic value" "probe failed Basic dXNlcjpwYXNz" "dXNlcjpwYXN
 assert_redacts "Bearer JWT head" "probe failed Bearer eyJhbGciOiJIUzI1NiJ9" "eyJhbGciOi"
 assert_redacts "Bearer value with a digit" "probe failed Bearer tok_1234567890" "tok_1234567890"
 assert_redacts "Bearer value with a separator" "probe failed Bearer open-sesame-please" "sesame"
+cli_val="fixture_val_${filler:0:8}"
+assert_redacts "Authorization: token header" "probe failed Authorization: token $cli_val" "$cli_val"
+assert_redacts "--password flag" "probe failed mysql --pass""word $cli_val" "$cli_val"
+assert_redacts "--token flag" "probe failed gh --tok""en $cli_val" "$cli_val"
+assert_redacts "--api-key flag with a quoted value" "probe failed cli --api-""key 'open $filler sesame'" "sesame"
+assert_redacts "--client-secret flag" "probe failed cli --client-""secret ab,cd;ef" "cd;ef"
+assert_redacts "single-dash -auth-token flag" "probe failed cli -auth-""token $cli_val" "$cli_val"
+assert_eq "a flag keeps its name and the text after its value" "gh --token [REDACTED] exited 1" \
+  "$(redacted_summary <<<"gh --tok""en $cli_val exited 1")"
+assert_redacts "bare Hugging Face token" "probe failed hf_""$filler" "$filler"
+assert_redacts "bare Slack app token" "probe failed xapp""-1-A0123-$filler" "$filler"
+assert_redacts "bare PyPI token" "probe failed pypi""-AgEIcHlwaS5vcmc$filler" "$filler"
+assert_redacts "Slack webhook URL" "probe failed https://hooks.slack.com/services/T00/B00/XXXX" "T00/B00/XXXX"
 assert_redacts "URL userinfo cut before the @" "probe failed https://deploy:$filler" "$filler"
 for prose in "basic validation failed" "bearer credentials expired" "Basic Authentication failed." \
   "the bearer credentials." "npm_config_registry is unset" "nothing listens on http://localhost:8080" \
-  "see https://example.com:8443/status" "cannot open file://C:/srv/x"; do
+  "see https://example.com:8443/status" "cannot open file://C:/srv/x" "token bucket full" \
+  "the password policy changed" "ran with --token-count 5" "the refresh-token expired early" "mkdir -p build/out" \
+  "see https://slack.com/services/list"; do
   assert_eq "ordinary prose is unchanged: $prose" "$prose" "$(redacted_summary <<<"$prose")"
 done
 assert_eq "redact-json redacts strings at any depth and keeps the other values" \
@@ -277,6 +292,32 @@ fi
 assert_eq "a truncated bridged row is emitted once" "1" \
   "$(bash "$HELPER" read --root "$REPO" --lane wide-lane | wc -l | tr -d ' ')"
 
+RUNS_REPO="$TEST_TMPDIR/runs-repo"
+mkdir -p "$RUNS_REPO"
+git -C "$RUNS_REPO" init -q
+runs_buffer="$RUNS_REPO/.git/findings-buffer/findings.jsonl"
+for run in run-a run-b run-b; do
+  bash "$HELPER" --root "$RUNS_REPO" --lane work-loop --kind timeout --tool gh --run-id "$run" --summary "same problem" \
+    --bridge-findings-buffer >/dev/null
+done
+runs_read() { bash "$HELPER" read --root "$RUNS_REPO" | jq -r "[.source, .runId] | join(\" \")" | sort | tr '\n' ','; }
+assert_eq "every report of the same problem gets its own 16-hex obs_id" "3" \
+  "$(jq -r '.obs_id' "$runs_buffer" | grep -E '^[0-9a-f]{16}$' | sort -u | wc -l | tr -d ' ')"
+assert_eq "the lane files carry the obs_ids of their bridged rows" "$(jq -r '.obs_id' "$runs_buffer" | sort)" \
+  "$(cat "$RUNS_REPO/.claude/lane-problems/"*.json | jq -r '.problems[0].obs_id' | sort)"
+assert_eq "each run is read once while its lane file exists" \
+  "lane-problems run-a,lane-problems run-b,lane-problems run-b," "$(runs_read)"
+run_a_file="$(grep -l run-a "$RUNS_REPO/.claude/lane-problems/"*.json)"
+rm -f -- "$run_a_file"
+assert_eq "a run whose lane file is gone is read from the buffer beside the other runs" \
+  "findings-buffer run-a,lane-problems run-b,lane-problems run-b," "$(runs_read)"
+for lane_file in "$RUNS_REPO/.claude/lane-problems/"*.json; do
+  jq -c 'del(.problems[].obs_id)' "$lane_file" >"$TEST_TMPDIR/older.json"
+  cp "$TEST_TMPDIR/older.json" "$lane_file"
+done
+assert_eq "an older lane file without obs_id still matches its bridged row, and only its own run's" \
+  "findings-buffer run-a,lane-problems run-b,lane-problems run-b," "$(runs_read)"
+
 DIAG_DIR="$TEST_TMPDIR/diagnostics"
 mkdir -p "$DIAG_DIR"
 for i in 1 2 3 4; do
@@ -294,10 +335,11 @@ link_tools() {
   shift
   mkdir -p "$dir"
   for tool in "$@"; do
-    real="$(command -v "$tool")" && ln -s "$real" "$dir/$tool"
+    real="$(command -v "$tool")" || continue
+    ln -s "$real" "$dir/$tool"
   done
 }
-CORE_TOOLS=(bash jq git mkdir mktemp ln rm mv cat head tail tr wc grep date dirname basename find sort cut sleep env sha256sum)
+CORE_TOOLS=(bash jq git mkdir rmdir mktemp ln rm mv cat head tail tr wc grep date dirname basename find sort cut sleep env sha256sum)
 concurrent_appends() {
   local label="$1" bin="$2" repo="$3" i pid rc=0 pids=()
   mkdir -p "$repo"
@@ -314,9 +356,21 @@ concurrent_appends() {
   assert_eq "$label: no bridged row is lost" "6" \
     "$(jq -r '.problem.summary' "$repo/.git/findings-buffer/findings.jsonl" | sort -u | wc -l | tr -d ' ')"
 }
-link_tools "$TEST_TMPDIR/mkdir-bin" "${CORE_TOOLS[@]}"
+link_tools "$TEST_TMPDIR/mkdir-bin" "${CORE_TOOLS[@]}" no-such-optional-tool
+link_tools "$TEST_TMPDIR/nosha-bin" "${CORE_TOOLS[@]}"
+rm -f "$TEST_TMPDIR/nosha-bin/sha256sum"
+concurrent_appends "no sha tool" "$TEST_TMPDIR/nosha-bin" "$TEST_TMPDIR/nosha-repo"
+assert_eq "without a sha tool the obs_ids are still distinct 16-hex values" "6" \
+  "$(jq -r '.obs_id' "$TEST_TMPDIR/nosha-repo/.git/findings-buffer/findings.jsonl" | grep -E '^[0-9a-f]{16}$' | sort -u | wc -l | tr -d ' ')"
 MKDIR_REPO="$TEST_TMPDIR/mkdir-repo"
 concurrent_appends "mkdir lock" "$TEST_TMPDIR/mkdir-bin" "$MKDIR_REPO"
+link_tools "$TEST_TMPDIR/lax-mkdir-bin" "${CORE_TOOLS[@]}"
+rm -f "$TEST_TMPDIR/lax-mkdir-bin/mkdir"
+printf '#!/bin/sh\n"%s" "$@" 2>/dev/null || [ -d "$1" ] || [ -d "$2" ]\n' "$(command -v mkdir)" >"$TEST_TMPDIR/lax-mkdir-bin/mkdir"
+chmod +x "$TEST_TMPDIR/lax-mkdir-bin/mkdir"
+concurrent_appends "a mkdir that succeeds on an existing directory" "$TEST_TMPDIR/lax-mkdir-bin" "$TEST_TMPDIR/lax-mkdir-repo"
+assert_eq "a mkdir that succeeds on an existing directory: every lane file is kept" "6" \
+  "$(find "$TEST_TMPDIR/lax-mkdir-repo/.claude/lane-problems" -name '*.json' | wc -l | tr -d ' ')"
 if [[ -e "$MKDIR_REPO/.git/findings-buffer/.lockdir" ]]; then
   fail "the lock directory is left behind"
 else
@@ -336,6 +390,38 @@ stale_err="$(PATH="$TEST_TMPDIR/mkdir-bin" bash "$HELPER" --root "$MKDIR_REPO" -
   --summary x --bridge-findings-buffer 2>&1 >/dev/null)" || rc=$?
 assert_eq "a stale lock directory fails the append" "1" "$rc"
 assert_contains "a stale lock directory is named" "$stale_err" "is stale"
+
+temp_files() { find "$1/.claude/lane-problems" -name '.tmp.*' | wc -l | tr -d ' '; }
+mkdir "$MKDIR_REPO/.claude/lane-problems/.lockdir"
+printf '%s\n' "$dead_pid" >"$MKDIR_REPO/.claude/lane-problems/.lockdir/pid"
+rc=0
+PATH="$TEST_TMPDIR/mkdir-bin" bash "$HELPER" --root "$MKDIR_REPO" --lane work-loop --kind other --summary x \
+  >/dev/null 2>&1 || rc=$?
+assert_eq "a stale lane-problems lock fails the append" "1" "$rc"
+assert_eq "a failed lock directory leaves no temporary file" "0" "$(temp_files "$MKDIR_REPO")"
+LOCKLINK_REPO="$TEST_TMPDIR/locklink-repo"
+mkdir -p "$LOCKLINK_REPO/.claude/lane-problems"
+ln -s "$TEST_TMPDIR/elsewhere" "$LOCKLINK_REPO/.claude/lane-problems/.lock"
+assert_eq "a symlinked lock file leaves no temporary file" "1 0" \
+  "$(rc=0 && { bash "$HELPER" --root "$LOCKLINK_REPO" --lane work-loop --kind other --summary x >/dev/null 2>&1 || rc=$?; } &&
+    echo "$rc $(temp_files "$LOCKLINK_REPO")")"
+
+link_tools "$TEST_TMPDIR/nolink-bin" "${CORE_TOOLS[@]}"
+rm -f "$TEST_TMPDIR/nolink-bin/ln"
+printf '#!/bin/sh\nexit 1\n' >"$TEST_TMPDIR/nolink-bin/ln"
+chmod +x "$TEST_TMPDIR/nolink-bin/ln"
+NOLINK_REPO="$TEST_TMPDIR/nolink-repo"
+concurrent_appends "no hard links" "$TEST_TMPDIR/nolink-bin" "$NOLINK_REPO"
+assert_eq "without hard links every lane file is complete" "6" \
+  "$(cat "$NOLINK_REPO/.claude/lane-problems/"*.json | jq -r '.problems[0].summary' | sort -u | wc -l | tr -d ' ')"
+assert_eq "without hard links no temporary file is left" "0" "$(temp_files "$NOLINK_REPO")"
+rm -f "$TEST_TMPDIR/nolink-bin/mv"
+cp "$TEST_TMPDIR/nolink-bin/ln" "$TEST_TMPDIR/nolink-bin/mv"
+rc=0
+PATH="$TEST_TMPDIR/nolink-bin" bash "$HELPER" --root "$NOLINK_REPO" --lane other-lane --kind other --summary x \
+  >/dev/null 2>&1 || rc=$?
+assert_eq "a claim that can neither link nor move fails and leaves no file" "1 0" \
+  "$rc $(find "$NOLINK_REPO/.claude/lane-problems" -name '*other-lane*' | wc -l | tr -d ' ')"
 
 NOCLAIM_REPO="$TEST_TMPDIR/noclaim-repo"
 mkdir -p "$NOCLAIM_REPO" "$TEST_TMPDIR/noclaim-bin"
@@ -378,6 +464,7 @@ for tool in mktemp flock; do
     >/dev/null 2>&1 || rc=$?
   assert_eq "without inherit_errexit a failed $tool fails the append" "1" "$rc"
   assert_eq "a failed $tool leaves no record" "$before" "$(old_count)"
+  assert_eq "a failed $tool leaves no temporary file" "0" "$(temp_files "$OLD_REPO")"
 done
 
 SYM_REPO="$TEST_TMPDIR/sym-repo"

@@ -90,15 +90,40 @@ function pluginLabel(root) {
   return path.basename(root);
 }
 
-function cleanStderr(raw) {
-  const text = String(raw || "");
-  const source = text.split(/\r?\n/).find((line) => ERROR_LINE.test(line)) ?? text;
+function oneLine(raw) {
   let out = "";
-  for (const ch of source) {
+  for (const ch of raw) {
     const code = ch.charCodeAt(0);
     out += code < 0x20 || code === 0x7f ? " " : ch;
   }
-  return out.replace(/\s+/g, " ").trim().slice(0, NOTICE_DETAIL_CHARS);
+  return out.replace(/\s+/g, " ").trim();
+}
+
+function captureErrorLineAndTail() {
+  let line = "";
+  let errorLine = "";
+  let tail = "";
+  const endLine = () => {
+    if (!errorLine && ERROR_LINE.test(line)) errorLine = line;
+    tail = `${tail}${line}\n`.slice(-STDERR_CAPTURE_CHARS);
+    line = "";
+  };
+  return {
+    add(chunk) {
+      const [rest, ...lines] = chunk.split("\n");
+      line = (line + rest).slice(0, STDERR_CAPTURE_CHARS);
+      for (const next of lines) {
+        endLine();
+        line = next.slice(0, STDERR_CAPTURE_CHARS);
+      }
+    },
+    detail() {
+      endLine();
+      return errorLine
+        ? oneLine(errorLine).slice(0, NOTICE_DETAIL_CHARS)
+        : oneLine(tail).slice(-NOTICE_DETAIL_CHARS).trim();
+    },
+  };
 }
 
 function parseSystemMessages(stdout) {
@@ -112,12 +137,11 @@ function parseSystemMessages(stdout) {
   return messages;
 }
 
-function failureNotice(label, code, signal, err) {
+function failureNotice(label, code, signal, detail) {
   if (signal) {
     return `plugin-diagnostics: prerequisite probe for ${label} stopped on ${signal} (timeout or signal).`;
   }
   if (code !== 0) {
-    const detail = cleanStderr(err);
     return `plugin-diagnostics: prerequisite probe for ${label} exited ${code}${detail ? `: ${detail}` : ""}.`;
   }
   return null;
@@ -136,13 +160,12 @@ function runProbe({ root, env }, input) {
       },
     );
     let out = "";
-    let err = "";
+    const stderr = captureErrorLineAndTail();
     child.stdout.on("data", (chunk) => {
       out += chunk;
     });
-    child.stderr.on("data", (chunk) => {
-      if (err.length < STDERR_CAPTURE_CHARS) err += chunk;
-    });
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", stderr.add);
     child.on("error", (e) => {
       resolve([
         `plugin-diagnostics: prerequisite probe failed to launch for ${label} (${e.code || e.message}).`,
@@ -151,7 +174,7 @@ function runProbe({ root, env }, input) {
     child.on("close", (code, signal) => {
       const messages = parseSystemMessages(out);
       if (messages.length === 0) {
-        const notice = failureNotice(label, code, signal, err);
+        const notice = failureNotice(label, code, signal, stderr.detail());
         if (notice) messages.push(notice);
       }
       resolve(messages);
@@ -191,7 +214,7 @@ if (
 ) {
   const input = process.stdin.isTTY ? "" : readFileSync(0, "utf8");
   const message = await main({ input }).catch((err) => {
-    const detail = cleanStderr(err?.message || String(err));
+    const detail = oneLine(err?.message || String(err)).slice(0, NOTICE_DETAIL_CHARS);
     return `plugin-diagnostics: prerequisites-fleet failed (${detail || "unknown error"}).`;
   });
   if (message) process.stdout.write(`${JSON.stringify({ systemMessage: message })}\n`);

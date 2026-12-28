@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# test-scope: plugins/plugin-diagnostics/hooks/hooks.json
+# test-scope: plugins/plugin-diagnostics/hooks/hooks.json lib/report-harness-problem-redact.jq
 set -uo pipefail
 
 HOOK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -796,6 +796,28 @@ for ((i = 0; i < 205; i++)); do printf '{"old":%d}\n' "$i"; done >"$FLOG"
 flog_failure "guard-second.sh" "boom"
 assert_eq "the dated file keeps the newest 200 records" "200" "$(wc -l <"$FLOG" | tr -d ' ')"
 assert_contains "the newest record survives the trim" "$(tail -n 1 "$FLOG")" "guard-second.sh"
+
+T_MULTI="$TEST_TMPDIR/multi.jsonl"
+MULTI_PAD="$(printf 'm%.0s' {1..100})"
+{
+  custom_record "PreToolUse:Bash" "guard-alpha.sh" "alpha broke $MULTI_PAD end-alpha" 3 8
+  custom_record "PostToolUse:Edit" "format-beta.sh" "beta broke $MULTI_PAD end-beta" 4 8
+  custom_record "Stop" "check-gamma.sh" "gamma broke $MULTI_PAD end-gamma" 5 8
+} >"$T_MULTI"
+DATA_MULTI="$TEST_TMPDIR/data-multi"
+OUT_MULTI="$(run_hook "$T_MULTI" "$DATA_MULTI")"
+MULTI_LOG="$(find "$DATA_MULTI/hook-failure-audit" -name 'failures-*.jsonl')"
+assert_eq "three failures in one turn still print one message" "1" "$(grep -c systemMessage <<<"$OUT_MULTI")"
+assert_eq "three failures in one turn save three records" "3" "$(wc -l <"$MULTI_LOG" | tr -d ' ')"
+while read -r tool code name script; do
+  assert_eq "the $name record is whole and names its own hook, exit status and stderr" \
+    "exit $code; completed non-zero exit; 1x; [$script]; last stderr: $name broke $MULTI_PAD end-$name" \
+    "$(jq -r --arg tool "$tool" 'select(.tool == $tool) | .summary' "$MULTI_LOG")"
+done <<'EOF'
+PreToolUse:Bash 3 alpha guard-alpha.sh
+PostToolUse:Edit 4 beta format-beta.sh
+Stop 5 gamma check-gamma.sh
+EOF
 
 touch -t 202001010000 "$FLOG_DIR/failures-20200101.jsonl"
 rm -f "$FLOG_DIR"/.pruned-*
