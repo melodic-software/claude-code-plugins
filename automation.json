@@ -149,6 +149,16 @@
     "checks": {
       "enabled": true
     },
+    "code-review": {
+      "escalateOn": [
+        "findings"
+      ]
+    },
+    "security-review": {
+      "escalateOn": [
+        "findings"
+      ]
+    },
     "spec-verify": {
       "enabled": true
     },

@@ -1,3 +1,4 @@
+exclude_path = ["(^|/)\\.shared-files/"]
 remap = [
   'file://(.+)/plugins/(?:bugs|work\-items)/reference/issue\-body\-contract\.json(#.*)?$ file://${1}/.shared-files/standards/components/issue-body-contract/contract.json${2}',
   'file://(.+)/plugins/code\-tidying/git\-hooks/requirements\.txt(#.*)?$ file://${1}/.shared-files/standards/components/lefthook/comment-lint/requirements.txt${2}',

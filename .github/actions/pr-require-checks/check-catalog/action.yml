@@ -53,6 +53,10 @@ runs:
     with:
       path: ~/.npm
       key: ${{ steps.npm_cache.outputs.cache-primary-key }}
+  - name: Fetch the shared files
+    if: inputs.run-tests == 'true'
+    shell: bash
+    run: sh scripts/prepare-shared-files.sh
   - name: Check rendered-view HTML assets
     if: inputs.run-tests == 'true'
     shell: bash
