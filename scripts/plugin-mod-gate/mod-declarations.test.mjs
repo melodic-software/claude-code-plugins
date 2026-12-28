@@ -188,6 +188,65 @@ describe("empty and invalid handlers are no guard", () => {
   }
 });
 
+describe("handler types that cannot refuse on an event are no guard", () => {
+  const complete = {
+    command: COMMAND,
+    http: { type: "http", url: "https://example.com" },
+    mcp_tool: { type: "mcp_tool", server: "s", tool: "t" },
+    prompt: { type: "prompt", prompt: "Is this safe?" },
+    agent: { type: "agent", prompt: "Check that the tests pass" },
+  };
+  const withoutModelHandlers = [
+    "ConfigChange",
+    "Elicitation",
+    "ElicitationResult",
+    "PermissionRequest",
+    "PreCompact",
+    "PreModelSwitch",
+    "PreSkillShellCommand",
+    "WorktreeCreate",
+    "WorktreeRemove",
+  ];
+  const guardWith = (event, types) =>
+    failuresOf({
+      guardrails: {
+        [HOOKS]: settingsHook(
+          event,
+          types.map((type) => complete[type]),
+        ),
+      },
+    });
+
+  for (const event of livePolicy.settingsGuardEvents) {
+    const inert = withoutModelHandlers.includes(event) ? ["prompt", "agent"] : [];
+    for (const type of inert) {
+      it(`counts no ${type} handler on ${event}`, () => {
+        assertOneFailure(
+          guardWith(event, [type]),
+          /guardrails: no settings hook on a guard event is left/,
+        );
+      });
+    }
+    for (const type of Object.keys(complete).filter((name) => !inert.includes(name))) {
+      it(`counts a ${type} handler on ${event}`, () => {
+        assert.deepEqual(guardWith(event, [type]), []);
+      });
+    }
+  }
+
+  it("calls an approval stale when only an unsupported handler is left", () => {
+    const both = { ...MODULE, ...settingsHook("PreCompact", [complete.agent]) };
+    assertOneFailure(
+      failuresOf({ ui: { [HOOKS]: both } }, approval(["PreCompact"])),
+      /ui: stale approval: no PreCompact settings hook is left/,
+    );
+  });
+
+  it("counts a supported handler beside an unsupported one", () => {
+    assert.deepEqual(guardWith("PreCompact", ["prompt", "command"]), []);
+  });
+});
+
 describe("mods beside settings guards", () => {
   for (const event of ["PreToolUse", "Stop"]) {
     const both = { [HOOKS]: { ...MODULE, ...settingsHook(event) } };

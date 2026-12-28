@@ -188,7 +188,8 @@ This section is the one explanation of that policy; the file is its data.
   action (`settingsGuardEvents`). They may not ship a mod, even when the change also removes the
   settings hook. A plugin that gains such a hook must be listed, and one that loses its last must be
   unlisted by a reviewer. A mod plugin that keeps such hooks lists their events under
-  `settingsGuards`. Only a handler of a documented type with its required fields counts as a hook.
+  `settingsGuards`. Only a handler with its required fields, of a type that can refuse
+  on that event, counts as a hook.
 
 The gate reads each plugin as shipped, with its bundled files: when any bundle manifest, the legacy
 `scripts/shared-copies.txt` included, has an entry, every plugin is validated from the assembled tree,

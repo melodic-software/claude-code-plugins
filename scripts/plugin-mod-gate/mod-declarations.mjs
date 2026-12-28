@@ -13,6 +13,31 @@ const HANDLER_FIELDS = Object.freeze({
   mcp_tool: ["server", "tool"],
 });
 
+const DIRECT = Object.freeze(["command", "http", "mcp_tool"]);
+const DIRECT_OR_MODEL = Object.freeze([...DIRECT, "prompt", "agent"]);
+// https://code.claude.com/docs/en/hooks#prompt-based-hooks lists the types each event runs, and
+// https://code.claude.com/docs/en/hooks#response-schema says a PermissionRequest prompt cannot deny.
+const GUARD_HANDLERS = Object.freeze({
+  ConfigChange: DIRECT,
+  Elicitation: DIRECT,
+  ElicitationResult: DIRECT,
+  PermissionRequest: DIRECT,
+  PostToolBatch: DIRECT_OR_MODEL,
+  PreCompact: DIRECT,
+  PreModelSwitch: DIRECT,
+  PreSkillShellCommand: DIRECT,
+  PreToolUse: DIRECT_OR_MODEL,
+  Stop: DIRECT_OR_MODEL,
+  SubagentStop: DIRECT_OR_MODEL,
+  TaskCompleted: DIRECT_OR_MODEL,
+  TaskCreated: DIRECT_OR_MODEL,
+  TeammateIdle: DIRECT_OR_MODEL,
+  UserPromptExpansion: DIRECT_OR_MODEL,
+  UserPromptSubmit: DIRECT_OR_MODEL,
+  WorktreeCreate: DIRECT,
+  WorktreeRemove: DIRECT,
+});
+
 const isText = (value) => typeof value === "string" && value.trim() !== "";
 
 function readSource(files, file, problems) {
@@ -54,21 +79,23 @@ function modulesOf({ file, base, config }, problems) {
   return modules.map((path) => ({ file, path: posix.normalize(posix.join(base, path)) }));
 }
 
-function isHandler(handler) {
+function canGuard(event, handler) {
   return (
     isRecord(handler) &&
-    isText(handler.type) &&
-    Object.hasOwn(HANDLER_FIELDS, handler.type) &&
+    GUARD_HANDLERS[event].includes(handler.type) &&
     HANDLER_FIELDS[handler.type].every((field) => isText(handler[field]))
   );
 }
 
-function handledEvents({ config }) {
+function guardedEvents({ config }) {
   const events = isRecord(config?.hooks) ? config.hooks : (config ?? {});
-  return Object.keys(events).filter(
+  return Object.keys(GUARD_HANDLERS).filter(
     (event) =>
       Array.isArray(events[event]) &&
-      events[event].some((group) => Array.isArray(group?.hooks) && group.hooks.some(isHandler)),
+      events[event].some(
+        (group) =>
+          Array.isArray(group?.hooks) && group.hooks.some((handler) => canGuard(event, handler)),
+      ),
   );
 }
 
@@ -79,7 +106,7 @@ export function readDeclarations(files) {
     sources.unshift(hooksFileSource(files, DEFAULT_HOOKS_FILE, problems));
   return {
     modules: sources.flatMap((source) => modulesOf(source, problems)),
-    settingsEvents: new Set(sources.flatMap(handledEvents)),
+    settingsEvents: new Set(sources.flatMap(guardedEvents)),
     problems,
   };
 }
