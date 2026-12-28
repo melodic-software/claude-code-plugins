@@ -1,4 +1,7 @@
-import { posix } from "node:path";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, realpathSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, posix, resolve } from "node:path";
 
 import { approvalFor, isRecord, isStringList } from "./mod-policy.mjs";
 import {
@@ -12,6 +15,28 @@ const DEFAULT_HOOKS_FILE = "hooks/hooks.json";
 const PLUGIN_ROOT_PREFIX = /^\$\{CLAUDE_PLUGIN_ROOT\}\//;
 const REPOSITORY_URL = "https://github.com/melodic-software/claude-code-plugins.git";
 const RELEASE_REF = "dist";
+const RELEASE_BRANCH = `refs/heads/${RELEASE_REF}`;
+const RELEASE_TRACKING_REF = `refs/remotes/origin/${RELEASE_REF}`;
+const RELEASE_REFSPEC = `${RELEASE_REF}:${RELEASE_TRACKING_REF}`;
+const FETCH_RELEASE = `\`git fetch origin ${RELEASE_REFSPEC}\``;
+const UNSHALLOW_RELEASE = `\`git fetch --unshallow origin ${RELEASE_REFSPEC}\``;
+const COMMIT_SHA = /^[0-9a-f]{40}$/;
+const OFFLINE_VARIABLE = "MOD_GATE_OFFLINE";
+const GIT_TIMEOUT_MS = 20_000;
+const GIT_MAX_OUTPUT_BYTES = 64 * 1024 * 1024;
+const GIT_SAFE_CONFIG = ["core.hooksPath=/dev/null", "core.fsmonitor=false"];
+const FETCH_SAFE_CONFIG = ["protocol.ext.allow=never", "protocol.file.allow=never"];
+const REPOSITORY_VARIABLES = new Set([
+  "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+  "GIT_COMMON_DIR",
+  "GIT_DIR",
+  "GIT_GRAFT_FILE",
+  "GIT_INDEX_FILE",
+  "GIT_NAMESPACE",
+  "GIT_OBJECT_DIRECTORY",
+  "GIT_SHALLOW_FILE",
+  "GIT_WORK_TREE",
+]);
 const PLUGIN_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const HANDLER_FIELDS = Object.freeze({
   command: ["command"],
@@ -149,12 +174,124 @@ function sourcePath(source) {
 const resolvesToOwnPlugin = ({ name, source }) =>
   typeof name === "string" && PLUGIN_NAME.test(name) && sourcePath(source) === `plugins/${name}`;
 
+const isPin = (entry) => isRecord(entry.source) && resolvesToOwnPlugin(entry);
+const hasCommitSha = ({ source: { sha } }) => typeof sha === "string" && COMMIT_SHA.test(sha);
+const whereOf = (nameOrIndex) => `${MARKETPLACE_MANIFEST}: entry ${JSON.stringify(nameOrIndex)}`;
+
+function runGit({ dir, flags }, args, { config = [], input = "" } = {}) {
+  const inherited = Object.entries(process.env).filter(([name]) => !REPOSITORY_VARIABLES.has(name));
+  const settings = [...GIT_SAFE_CONFIG, ...config].flatMap((setting) => ["-c", setting]);
+  const { status, stdout } = spawnSync("git", [...settings, ...flags, ...args], {
+    cwd: dir,
+    encoding: "utf8",
+    input,
+    timeout: GIT_TIMEOUT_MS,
+    maxBuffer: GIT_MAX_OUTPUT_BYTES,
+    env: {
+      ...Object.fromEntries(inherited),
+      GIT_CEILING_DIRECTORIES: dirname(dir),
+      GIT_NO_LAZY_FETCH: "1",
+      GIT_TERMINAL_PROMPT: "0",
+    },
+  });
+  return status === 0 ? stdout.trimEnd() : null;
+}
+
+function checkoutAt(root) {
+  const dir = realpathSync(root);
+  const checkout = { dir, flags: ["-c", "safe.bareRepository=explicit"] };
+  const facts = runGit(checkout, ["rev-parse", "--show-toplevel", "--is-shallow-repository"]);
+  const [top, shallow] = facts?.split("\n") ?? [];
+  return top && resolve(top) === dir ? { ...checkout, isShallow: shallow === "true" } : null;
+}
+
+function releaseTip(repository) {
+  for (const ref of [RELEASE_TRACKING_REF, RELEASE_BRANCH]) {
+    const tip = runGit(repository, ["rev-parse", "--verify", "--quiet", `${ref}^{commit}`]);
+    if (tip) return tip;
+  }
+  return null;
+}
+
+function objectTypes(repository, pins) {
+  if (!pins.length) return [];
+  const input = pins.map(({ source }) => `${source.sha}:${source.path}\n`).join("");
+  return runGit(repository, ["cat-file", "--batch-check=%(objecttype)"], { input })?.split("\n");
+}
+
+function unpublishedPins(repository, pins, hint = "") {
+  const tip = releaseTip(repository);
+  const history = tip && runGit(repository, ["rev-list", tip]);
+  if (!history) return null;
+  const published = new Set(history.split("\n"));
+  const reachable = pins.filter(({ source }) => published.has(source.sha));
+  const types = objectTypes(repository, reachable);
+  if (!types) return null;
+  const typeOf = new Map(reachable.map((pin, index) => [pin, types[index]]));
+  return pins
+    .filter((pin) => typeOf.get(pin) !== "tree")
+    .map((pin) => {
+      const { sha, path } = pin.source;
+      const fault = typeOf.has(pin)
+        ? `has no directory ${path}`
+        : `is not reachable from ${RELEASE_REF}`;
+      return `${whereOf(pin.name)} pins \`sha\` ${sha}, which ${fault}; pin a commit on ${RELEASE_REF} that holds ${path}${hint}`;
+    });
+}
+
+function mayFetchRelease(checkout, allowRemoteFetch) {
+  if (!allowRemoteFetch || process.env[OFFLINE_VARIABLE] === "1") return false;
+  const withoutSuffix = (url) => url?.replace(/(?:\.git)?\/?$/, "");
+  const origin = runGit(checkout, ["remote", "get-url", "origin"]);
+  return withoutSuffix(origin) === withoutSuffix(REPOSITORY_URL);
+}
+
+function unpublishedOnRemote(pins) {
+  const dir = mkdtempSync(join(tmpdir(), "mod-gate-dist-"));
+  const repository = { dir, flags: [`--git-dir=${dir}`] };
+  const fetch = ["fetch", "--quiet", "--no-tags", "--no-auto-maintenance", "--filter=blob:none"];
+  const refspec = `${RELEASE_BRANCH}:${RELEASE_BRANCH}`;
+  try {
+    runGit(repository, ["init", "--quiet", "--bare", "--template="]);
+    runGit(repository, [...fetch, REPOSITORY_URL, refspec], { config: FETCH_SAFE_CONFIG });
+    return unpublishedPins(repository, pins);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
+function pinFailures(root, pins, { allowRemoteFetch = true } = {}) {
+  if (!pins.length) return [];
+  const unresolved = `${MARKETPLACE_MANIFEST}: the git-subdir \`sha\` pins cannot be checked against ${RELEASE_REF}:`;
+  const checkout = checkoutAt(root);
+  if (!checkout)
+    return [
+      `${unresolved} the checked directory is not the top of a readable git repository; run the check in a clone of ${REPOSITORY_URL} after ${FETCH_RELEASE}`,
+    ];
+  const hint = checkout.isShallow
+    ? `; the local ${RELEASE_REF} history is shallow, so ${UNSHALLOW_RELEASE} may supply the commit`
+    : `, or run ${FETCH_RELEASE} if the local ${RELEASE_REF} is behind`;
+  const local = unpublishedPins(checkout, pins, hint);
+  if (local?.length === 0) return [];
+  const remote = mayFetchRelease(checkout, allowRemoteFetch) ? unpublishedOnRemote(pins) : null;
+  return (
+    remote ??
+    local ?? [
+      `${unresolved} the checkout has no ${RELEASE_REF} ref and none was fetched from ${REPOSITORY_URL}; run ${FETCH_RELEASE}`,
+    ]
+  );
+}
+
 function entryFailures(entry, index) {
-  const where = `${MARKETPLACE_MANIFEST}: entry ${JSON.stringify(entry.name ?? index)}`;
+  const where = whereOf(entry.name ?? index);
   const failures = [];
   if (!resolvesToOwnPlugin(entry))
     failures.push(
       `${where} has a \`source\` that does not resolve to plugins/<its name>, the only place the plugin checks read; use "./plugins/<name>", or a git-subdir of ${REPOSITORY_URL} at ref ${RELEASE_REF} with path "plugins/<name>"`,
+    );
+  if (isPin(entry) && !hasCommitSha(entry))
+    failures.push(
+      `${where} has no valid \`sha\`, so its content is not pinned; set it to the 40-character lowercase hex SHA of a commit on ${RELEASE_REF}`,
     );
   if (Object.hasOwn(entry, "hooks"))
     failures.push(
@@ -163,7 +300,7 @@ function entryFailures(entry, index) {
   return failures;
 }
 
-export function marketplaceFailures(root) {
+export function marketplaceFailures(root, options) {
   const files = pluginFiles(root);
   if (!files.has(MARKETPLACE_MANIFEST)) return [];
   let plugins;
@@ -178,7 +315,8 @@ export function marketplaceFailures(root) {
     return [
       `${MARKETPLACE_MANIFEST}: \`plugins\` is not a list of objects, so the hooks of its entries are unknown; make each entry an object in that list`,
     ];
-  return plugins.flatMap(entryFailures);
+  const pins = plugins.filter((entry) => isPin(entry) && hasCommitSha(entry));
+  return [...plugins.flatMap(entryFailures), ...pinFailures(root, pins, options)];
 }
 
 export function modPlugins(tree) {
