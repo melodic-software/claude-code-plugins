@@ -23,6 +23,8 @@ const { parse: parseYamlSubset } = await import(
   pathToFileURL(join(findRepoRoot(import.meta.url), "lib", "yaml-subset.mjs")).href
 );
 
+const PR_REQUIRE_CHECKS_PATH = ".github/workflows/pr-require-checks.yml";
+const ON_PR_REVIEW_PATH = ".github/workflows/on-pull-request-review.yml";
 const IGNORED_CONCLUSIONS = new Set(["skipped", "cancelled", "neutral"]);
 const ALLOWED_WORKFLOW_RUN_EVENTS = new Set([
   "pull_request",
@@ -79,7 +81,7 @@ function isEligibleWorkflowRun(wr, repository) {
   }
   if (IGNORED_CONCLUSIONS.has(String(wr.conclusion ?? ""))) return false;
   if (!ALLOWED_WORKFLOW_RUN_EVENTS.has(String(wr.event ?? ""))) return false;
-  if (wr.name !== "PR Require Checks") return true;
+  if (wr.path !== PR_REQUIRE_CHECKS_PATH) return true;
   const isDependabotBranch = String(wr.head_branch ?? "").startsWith("dependabot");
   return (
     wr.event === "pull_request" &&
@@ -91,10 +93,8 @@ function evaluateWorkflowRun(wr, repository) {
   if (!isEligibleWorkflowRun(wr, repository)) return { ...SKIP };
   const isDependabotBranch = String(wr.head_branch ?? "").startsWith("dependabot");
   const downloadStandards =
-    (wr.path === ".github/workflows/pr-require-checks.yml" && wr.conclusion === "success") ||
-    (wr.path === ".github/workflows/on-pull-request-review.yml" &&
-      wr.conclusion === "success" &&
-      isDependabotBranch);
+    wr.conclusion === "success" &&
+    (wr.path === PR_REQUIRE_CHECKS_PATH || (wr.path === ON_PR_REVIEW_PATH && isDependabotBranch));
   return {
     proceed: "true",
     "download-standards": downloadStandards ? "true" : "false",

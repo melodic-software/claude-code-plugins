@@ -24,7 +24,7 @@ jobs:
       && vars.AUTOMATION_LANES_REPO_ENABLED == 'true'
       && contains(',,dependabot[bot],', format(',{0},', github.event.pull_request.user.login))
       && contains(',,success,failure,', format(',{0},', github.event.workflow_run.conclusion))
-      && (github.event.workflow_run.name != 'PR Require Checks'
+      && (github.event.workflow_run.path != '.github/workflows/pr-require-checks.yml'
         || github.event.workflow_run.conclusion == 'failure'
         || startsWith(github.event.workflow_run.head_branch, 'dependabot'))
     concurrency:
