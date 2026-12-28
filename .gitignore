@@ -50,7 +50,6 @@ plugins/*/scripts/fixtures/**/obj/
 /lib/automation-conventions-query.jq
 /lib/automation-conventions-query.mjs
 /lib/automation-conventions.sh
-/lib/gh.sh
 /lib/git-hooks/changed-ranges.awk
 /lib/git-hooks/missing-tool.sh
 /lib/git-hooks/nul-blob-paths.awk

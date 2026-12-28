@@ -18,7 +18,6 @@
     "#lib/automation-conventions-query.jq": "./.shared-files/standards/components/lefthook/lib/automation-conventions-query.jq",
     "#lib/automation-conventions-query.mjs": "./.shared-files/standards/components/lefthook/lib/automation-conventions-query.mjs",
     "#lib/automation-conventions.sh": "./.shared-files/standards/components/lefthook/lib/automation-conventions.sh",
-    "#lib/gh.sh": "./.shared-files/standards/components/worktree-reap/lib/gh.sh",
     "#lib/git-hooks/changed-ranges.awk": "./.shared-files/standards/components/lefthook/lib/changed-ranges.awk",
     "#lib/git-hooks/missing-tool.sh": "./.shared-files/standards/components/lefthook/lib/missing-tool.sh",
     "#lib/git-hooks/nul-blob-paths.awk": "./.shared-files/standards/components/lefthook/lib/nul-blob-paths.awk",
