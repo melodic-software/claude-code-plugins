@@ -1,4 +1,4 @@
-// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs
+// test-scope: .github/scripts/pr-require-checks/resolve-review-verdict-options.mjs .github/scripts/pr-require-checks/merge-group-exit.mjs .github/standards-sync-review-exempt.json .github/workflows/pr-require-checks.yml .github/workflows/on-pull-request-review.yml .github/scripts/pr-pipeline/dependabot-policy.mjs automation.json scripts/ci-deps/package.json scripts/plugin-bundles/package.json shared-files.json shared-files.mjs .github/scripts/lib/pipeline-libraries.mjs
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
@@ -16,6 +16,8 @@ const { parse } = ciDepsRequire()("yaml");
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "../../..");
 const WORKFLOW = path.join(ROOT, ".github/workflows/pr-require-checks.yml");
+const REVIEW_RESOLVER =
+  "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main";
 const REPO = "melodic-software/claude-code-plugins";
 const SHA = "c".repeat(40);
 const EMPTY_QUEUE = {
@@ -109,6 +111,20 @@ function makeDependabotPayload({
   };
 }
 
+test("manual review dispatch uses the resolver for verification and trace propagation", () => {
+  const caller = path.join(ROOT, ".github/workflows/on-pull-request-review.yml");
+  const { jobs } = parse(readFileSync(caller, "utf8"));
+  const resolver = jobs["resolve-review-trigger"];
+  const review = jobs["review-pull-request"];
+  assert.equal(jobs["verify-trigger"], undefined);
+  assert.equal(resolver.uses, REVIEW_RESOLVER);
+  assert.equal(resolver.needs, undefined);
+  assert.equal(resolver.with["verify-proceed"], undefined);
+  assert.deepEqual(resolver.permissions, { actions: "read", "pull-requests": "read" });
+  assert.deepEqual(review.needs, ["resolve-review-trigger"]);
+  assert.match(review.with["options-json"], /needs\.resolve-review-trigger\.outputs\.traceparent/u);
+});
+
 test("resolves pull_request options without sticky verdict bot login/id and with release/sync exempt-bots", async () => {
   const standardsDir = seedStandards();
   const res = await resolveReviewVerdictOptions(
@@ -142,10 +158,7 @@ test("resolves pull_request options without sticky verdict bot login/id and with
     res.options["referenced-review-workflow"],
     "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main",
   );
-  assert.equal(
-    res.options["referenced-verify-workflow"],
-    "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main",
-  );
+  assert.equal(res.options["referenced-verify-workflow"], REVIEW_RESOLVER);
   assert.deepEqual(
     res.options["exempt-bots"].map((b) => b.login),
     ["melodic-release[bot]", "melodic-standards-sync[bot]"],

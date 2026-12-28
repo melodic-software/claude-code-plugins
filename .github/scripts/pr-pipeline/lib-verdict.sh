@@ -242,14 +242,16 @@ dispatch_extract_unique_review_pr() {
 
 dispatch_verify_trigger_check() {
   local repo="$1" suite_id="$2" checks_json="" checks_rc=0 conclusion="missing"
+  local check_name="Resolve Review Trigger / Resolve Dispatch Review" encoded_name
   [[ "$suite_id" =~ ^[1-9][0-9]*$ ]] || return 1
+  encoded_name="$(jq -rn --arg name "$check_name" '$name | @uri')"
   set +e
-  checks_json="$(gh api "repos/$repo/check-suites/$suite_id/check-runs?check_name=Verify%20Trigger%20%2F%20Verify%20Trigger&per_page=20" 2>/dev/null)"
+  checks_json="$(gh api "repos/$repo/check-suites/$suite_id/check-runs?check_name=$encoded_name&per_page=20" 2>/dev/null)"
   checks_rc=$?
   set -e
   [[ "$checks_rc" -eq 0 && -n "$checks_json" ]] || return 1
-  conclusion="$(jq -r '
-    [.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == "Verify Trigger / Verify Trigger" and .status == "completed")]
+  conclusion="$(jq -r --arg name "$check_name" '
+    [.check_runs // [] | .[] | select(.app.slug == "github-actions" and .name == $name and .status == "completed")]
     | sort_by(.id) | last | .conclusion // "missing"' <<<"$checks_json" 2>/dev/null || printf 'missing\n')"
   [[ "$conclusion" == "success" ]]
 }
@@ -281,7 +283,7 @@ dispatch_filter_trusted_run() {
       and .conclusion != "skipped"
       and (((.pull_requests // []) | length) == 0)
       and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/review-pull-request.yml@main" and .ref == "refs/heads/main")
-      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/verify-trigger.yml@main" and .ref == "refs/heads/main")
+      and any(.referenced_workflows // [] | .[]; .path == "melodic-software/ci-workflows/.github/workflows/pr-review-resolve-trigger.yml@main" and .ref == "refs/heads/main")
     ) // {}' <<<"$raw_run" 2>/dev/null || printf '{}'
 }
 
