@@ -5,6 +5,9 @@ import os from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
+process.env.GIT_CONFIG_GLOBAL ??= "/dev/null";
+process.env.GIT_CONFIG_NOSYSTEM = "1";
+
 test("a published hook fetches before assembly, preserves stdin and reuses its assembled script", (t) => {
   const consumer = fs.mkdtempSync(path.join(os.tmpdir(), "remote-hook-"));
   t.after(() => fs.rmSync(consumer, { recursive: true, force: true }));
