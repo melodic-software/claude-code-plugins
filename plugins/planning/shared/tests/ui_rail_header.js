@@ -374,6 +374,8 @@ async function main() {
       "  and Copy link on that page settles it at once",
       (await host.waitForTimeout(100).then(again)) === 0,
     );
+    // Why: a poll still inside the route at browser.close() rejects and ends the process.
+    await host.unrouteAll({ behavior: "ignoreErrors" });
 
     const errs = rec.errors.filter((m) => !/Failed to load resource/.test(m));
     ok("no page error", errs.length === 0, errs.slice(0, 3).join(" | "));
