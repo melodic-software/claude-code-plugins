@@ -74,7 +74,9 @@ all. The record for that absence is the section `#report-file-write-guardrail-pa
 a new file such as `audit-notes-2.md` or `evidence-<n>.md`), re-read a file only when a formatter
 notice fires for it ("Read back" in `evidence-packet.md`), and when your packet writes are done,
 run `bash "${CLAUDE_PLUGIN_ROOT}/scripts/packet-seal.sh" record <packet-dir>` so a later reader can
-detect any divergence after the seal. Write-once is a discipline you observe, not a lock. If you
+detect any divergence after the seal. `markdown-format` skips plugin-data paths; a third-party
+formatter that rewrites a file with no notice goes undetected before the seal, so never claim the
+sealed bytes are the ones you wrote unless you read them back. Write-once is a discipline you observe, not a lock. If you
 re-check a packet claim about mutable state (settings, permissions, a live file) and live state now
 contradicts it, do not publish a correction: raise a timeline question naming the file and that you
 re-checked later. What an Edit of a sealed file costs and what a seal asserts:

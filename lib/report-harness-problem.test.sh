@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # test-scope: lib/report-harness-problem.sh
 set -euo pipefail
-shopt -s inherit_errexit
+shopt -s inherit_errexit 2>/dev/null || true
 
 unset GIT_DIR GIT_WORK_TREE GIT_CONFIG
 export GIT_CONFIG_GLOBAL="${GIT_CONFIG_GLOBAL:-/dev/null}" GIT_CONFIG_NOSYSTEM=1
@@ -136,6 +136,33 @@ assert_redacts "AWS temporary key id" "probe failed AS""IAZX9QW7ER5TY3UI1O" "ZX9
 assert_redacts "URL userinfo" "probe failed https://deploy:$filler@example.com/repo" "$filler"
 assert_contains "URL userinfo redaction keeps the host" \
   "$(redacted_summary <<<"probe failed https://deploy:$filler@example.com/repo")" "@example.com/repo"
+assert_redacts "bare GitLab token" "probe failed glpat""-$filler" "$filler"
+assert_redacts "bare npm token" "probe failed npm""_$filler$filler" "$filler"
+for prefix in sk_live sk_test rk_live rk_test sk_prod; do
+  assert_redacts "bare Stripe $prefix key" "probe failed ${prefix}_$filler" "$filler"
+done
+for prefix in ABIA ACCA; do
+  assert_redacts "AWS $prefix key id" "probe failed ${prefix}ZX9QW7ER5TY3UI1O" "ZX9QW7ER5TY3UI1O"
+done
+assert_redacts "Authorization: Basic header" "probe failed Authorization: Basic dXNlcjpwYXNz" "dXNlcjpwYXNz"
+assert_redacts "Authorization header with a plain-word value" "probe failed authorization: bearer opensesame" "opensesame"
+assert_redacts "bare Basic value" "probe failed Basic dXNlcjpwYXNz" "dXNlcjpwYXNz"
+assert_redacts "Bearer JWT head" "probe failed Bearer eyJhbGciOiJIUzI1NiJ9" "eyJhbGciOi"
+assert_redacts "Bearer value with a digit" "probe failed Bearer tok_1234567890" "tok_1234567890"
+assert_redacts "Bearer value with a separator" "probe failed Bearer open-sesame-please" "sesame"
+assert_redacts "URL userinfo cut before the @" "probe failed https://deploy:$filler" "$filler"
+for prose in "basic validation failed" "bearer credentials expired" "Basic Authentication failed." \
+  "the bearer credentials." "npm_config_registry is unset" "nothing listens on http://localhost:8080" \
+  "see https://example.com:8443/status" "cannot open file://C:/srv/x"; do
+  assert_eq "ordinary prose is unchanged: $prose" "$prose" "$(redacted_summary <<<"$prose")"
+done
+assert_eq "redact-json redacts strings at any depth and keeps the other values" \
+  '[{"a":"x https://[REDACTED]@h","n":3,"b":[null,"ok"]}]' \
+  "$(printf '[{"a":"x https://u:%s@h","n":3,"b":[null,"ok"]}]' "$filler" | bash "$HELPER" redact-json)"
+rc=0
+printf 'not json' | bash "$HELPER" redact-json >/dev/null 2>&1 || rc=$?
+assert_eq "redact-json fails on invalid JSON" "yes" "$( ((rc != 0)) && echo yes || echo no)"
+
 assert_eq "ordinary text is left alone" "3 tokens over https://example.com:8080/a" \
   "$(redacted_summary <<<"3 tokens over https://example.com:8080/a")"
 
@@ -323,6 +350,35 @@ noclaim_err="$(PATH="$TEST_TMPDIR/noclaim-bin:$PATH" bash "$HELPER" --root "$NOC
   --kind other --summary x 2>&1 >/dev/null)" || rc=$?
 assert_eq "a claim that fails without a name collision exits non-zero" "1" "$rc"
 assert_contains "a failed claim names the file" "$noclaim_err" "could not write"
+
+newer_syntax='(declare|local|typeset|readonly)[[:space:]]+-[A-Za-z]*[An]|\$\{[A-Za-z_][^}]*(,|\^)\}|mapfile|readarray|EPOCH(REALTIME|SECONDS)|%\([^)]*\)T|&>>|\|&|coproc|;;&|\$\{[^}]*@[A-Za-z]\}'
+assert_eq "the helper uses no syntax newer than Bash 3.2" "" "$(grep -nE "$newer_syntax" "$HELPER" || true)"
+assert_eq "inherit_errexit is optional" "shopt -s inherit_errexit 2>/dev/null || true" "$(grep 'inherit_errexit' "$HELPER")"
+cat >"$TEST_TMPDIR/no-inherit-errexit.env" <<'EOF'
+shopt() {
+  [[ "$*" != *inherit_errexit* ]] || return 1
+  builtin shopt "$@"
+}
+EOF
+OLD_BASH_HELPER=(env "BASH_ENV=$TEST_TMPDIR/no-inherit-errexit.env" bash "$HELPER")
+OLD_REPO="$TEST_TMPDIR/old-bash-repo"
+mkdir -p "$OLD_REPO"
+git -C "$OLD_REPO" init -q
+old_out="$("${OLD_BASH_HELPER[@]}" --root "$OLD_REPO" --lane work-loop --kind other --summary "old bash" --bridge-findings-buffer)" || old_out=/dev/null
+assert_eq "without inherit_errexit an append still writes its record" "old bash" "$(jq -r '.problems[0].summary' "$old_out")"
+assert_eq "without inherit_errexit read returns it" "old bash" "$("${OLD_BASH_HELPER[@]}" read --root "$OLD_REPO" | jq -r '.summary')"
+old_count() { find "$OLD_REPO/.claude/lane-problems" -name '*.json' | wc -l | tr -d ' '; }
+for tool in mktemp flock; do
+  mkdir -p "$TEST_TMPDIR/broken-$tool"
+  printf '#!/usr/bin/env bash\nexit 1\n' >"$TEST_TMPDIR/broken-$tool/$tool"
+  chmod +x "$TEST_TMPDIR/broken-$tool/$tool"
+  before="$(old_count)"
+  rc=0
+  PATH="$TEST_TMPDIR/broken-$tool:$PATH" "${OLD_BASH_HELPER[@]}" --root "$OLD_REPO" --lane work-loop --kind other --summary x \
+    >/dev/null 2>&1 || rc=$?
+  assert_eq "without inherit_errexit a failed $tool fails the append" "1" "$rc"
+  assert_eq "a failed $tool leaves no record" "$before" "$(old_count)"
+done
 
 SYM_REPO="$TEST_TMPDIR/sym-repo"
 mkdir -p "$SYM_REPO/.claude" "$TEST_TMPDIR/outside"

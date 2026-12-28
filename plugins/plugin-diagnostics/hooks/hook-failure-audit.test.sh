@@ -766,6 +766,32 @@ else
   bad "the summary exceeds 300 characters"
 fi
 
+straddle_url="https://user:secretpass@example.com/x"
+stderr_pad="$(printf 'e%.0s' {1..140})"
+command_pad="$(printf 'c%.0s' {1..98})"
+assert_eq "the fixture's character 160 falls inside the stderr URL password" "https://user:secret" \
+  "$(cut -c142-160 <<<"$stderr_pad $straddle_url")"
+assert_eq "the fixture's character 120 falls inside the command URL password" "https://user:secretpa" \
+  "$(cut -c100-120 <<<"$command_pad $straddle_url")"
+flog_failure "$command_pad $straddle_url" "$stderr_pad $straddle_url"
+STRADDLE_RECORD="$(tail -n 1 "$FLOG")"
+assert_contains "the straddling failure is saved" "$STRADDLE_RECORD" "$command_pad"
+assert_contains "the redaction leaves its marker" "$STRADDLE_RECORD" "https://[REDACTED]"
+assert_absent "a URL password straddling the cuts is in none of the hook's saved files" \
+  "$(cat "$FLOG_DIR"/*)" "user:secret"
+flog_failure "guard-long.sh" "password=$(printf 'p%.0s' {1..4064}) $straddle_url"
+assert_contains "an oversized stderr is saved" "$(tail -n 1 "$FLOG")" "guard-long.sh"
+assert_absent "a URL password straddling the field bound is in none of the saved files" \
+  "$(cat "$FLOG_DIR"/*)" "user:secret"
+
+NO_REDACT="$TEST_TMPDIR/no-redact"
+mkdir -p "$NO_REDACT/hooks" "$NO_REDACT/lib"
+cp "$HOOK" "$HOOK_DIR"/hook-{json,output,stdin,telemetry}.sh "$HOOK_DIR/hook-failure-summary.jq" "$NO_REDACT/hooks/"
+printf '#!/usr/bin/env bash\n[[ "$1" != redact-json ]]\n' >"$NO_REDACT/lib/report-harness-problem.sh"
+OUT_NOREDACT="$(HOOK="$NO_REDACT/hooks/hook-failure-audit.sh" run_hook "$T_FLOG" "$TEST_TMPDIR/data-noredact")"
+assert_contains "a failed redaction still warns" "$OUT_NOREDACT" "guard-long.sh"
+assert_contains "a failed redaction saves no record and says so" "$OUT_NOREDACT" "could not save the failure record"
+
 for ((i = 0; i < 205; i++)); do printf '{"old":%d}\n' "$i"; done >"$FLOG"
 flog_failure "guard-second.sh" "boom"
 assert_eq "the dated file keeps the newest 200 records" "200" "$(wc -l <"$FLOG" | tr -d ' ')"

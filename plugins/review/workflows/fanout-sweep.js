@@ -142,11 +142,8 @@ if (DIVERSITY === 'model') {
 const vf = passed.verifier && passed.verifier.fanout
 const FANOUT_MODEL_EFFORT = vf && EFFORTS.includes(vf.effort) ? vf.effort : 'medium'
 const TIER2_FLOOR = { model: 'opus', effort: 'high' }
-const NON_FRONTIER_MODELS = ['opus', 'sonnet']
 function tier2Route(routed) {
-  if (!isVariant(routed)) return TIER2_FLOOR
-  const model = routed.model === 'inherit' ? SESSION : routed.model
-  return { model: NON_FRONTIER_MODELS.includes(model) ? model : TIER2_FLOOR.model, effort: routed.effort }
+  return { model: TIER2_FLOOR.model, effort: isVariant(routed) ? routed.effort : TIER2_FLOOR.effort }
 }
 const TIER2_ROUTE = tier2Route(vf)
 

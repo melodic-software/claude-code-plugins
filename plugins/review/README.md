@@ -164,9 +164,12 @@ an Artifact.
   lines), `spec` (the issue text the change resolves), `loosenedSection` (the pull request body's
   `## Loosened checks` section), `slices`, `roles`, `maxConcurrent`
   (default 4), `diversity`, `session` and `findingsPaths`. `roles` is the map `/multi-agent:route all`
-  prints; only the extractor is routed, and without it a built-in fallback runs the extractor on
-  `sonnet` at `medium`. The reviewer agents, slices included, keep the model and effort pinned in
-  their own definitions.
+  prints, and it routes two things. `retrieval.single` sets the extractor's model and effort, `sonnet`
+  at `medium` without it. `verifier.fanout` sets the effort of the tier-2 leaves
+  (`doc-drift-detector` and every criteria slice), `high` without it; their model is always `opus`,
+  since a routed model below `opus` is raised to it and a frontier one is lowered to it. The three
+  tier-1 reviewers (`security-reviewer`, `architecture-guardian` and `code-reviewer`) keep the model
+  and effort pinned in their own definitions.
 
 ## Review pipelines
 

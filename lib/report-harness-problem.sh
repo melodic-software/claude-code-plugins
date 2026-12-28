@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
-shopt -s inherit_errexit
+shopt -s inherit_errexit 2>/dev/null || true
 
 readonly PROBLEM_SCHEMA="harness-problem.v1"
 readonly LANE_FILE_SCHEMA="loop-lane/harness-problems@1"
@@ -25,6 +25,7 @@ usage:
       [--silent-failure] [--root <dir>] [--keep <N>] [--bridge-findings-buffer]
       [--jsonl-out <path> [--jsonl-max-lines <N>] [--no-lane-file]]
   report-harness-problem.sh read [--root <dir>] [--lane <lane>] [--diagnostics-dir <dir>]
+  report-harness-problem.sh redact-json   redact every string of the JSON on stdin, without a cap
 
   <kind>   one of: $ACCEPTED_KINDS
   <lane>   letters, digits, dot, underscore or hyphen, at most $LANE_MAX_CHARS characters
@@ -71,11 +72,9 @@ category_to_loop_kind() {
   esac
 }
 
-redact_and_cap() {
-  local raw="$1" max_len="$2"
-  jq -rn --arg s "$raw" --argjson cap "$max_len" '
-    $s
-    | gsub("[\u0000-\u001f\u007f]"; " ")
+readonly REDACT_DEF='
+  def redact:
+    gsub("[\u0000-\u001f\u007f]"; " ")
     | gsub("[[:space:]]+"; " ")
     | sub("^ "; "") | sub(" $"; "")
     | gsub("-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----.*"; "[REDACTED]")
@@ -84,13 +83,31 @@ redact_and_cap() {
     | gsub("sk-(ant-)?[A-Za-z0-9_-]{16,}"; "[REDACTED]")
     | gsub("xox[abeprs]-[A-Za-z0-9-]{10,}"; "[REDACTED]")
     | gsub("AIza[A-Za-z0-9_-]{20,}"; "[REDACTED]")
-    | gsub("(AKIA|ASIA)[0-9A-Z]{16}"; "[REDACTED]")
+    | gsub("(AKIA|ASIA|ABIA|ACCA)[0-9A-Z]{16}"; "[REDACTED]")
+    | gsub("glpat-[A-Za-z0-9_-]{16,}"; "[REDACTED]")
+    | gsub("npm_[A-Za-z0-9]{20,}"; "[REDACTED]")
+    | gsub("[sr]k_(test|live|prod)_[A-Za-z0-9]{10,}"; "[REDACTED]")
     | gsub("eyJ[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}\\.[A-Za-z0-9_-]{8,}"; "[REDACTED]")
     | gsub("://[^[:space:]/:@]*:[^[:space:]@]+@"; "://[REDACTED]@")
-    | gsub("(?i)(Bearer|Basic)[[:space:]]+[A-Za-z0-9._~+/=-]{8,}"; "[REDACTED]")
-    | gsub("(?i)(token|secret|password|passwd|(api|access|private)[_-]?key)([_-][A-Za-z0-9_-]+)?[\\\\\"\u0027]*[[:space:]]*[:=][[:space:]]*(\"(\\\\.|[^\"\\\\])*\"?|\u0027[^\u0027]*\u0027?|[^[:space:],;]+)"; "[REDACTED]")
+    | gsub("://(?!\\[)[^[:space:]/:@]*:(?!/|[0-9]{1,5}([^A-Za-z0-9]|$))[^[:space:]@]+$"; "://[REDACTED]")
+    | gsub("(?i)(?<![A-Za-z0-9_])authorization[\\\\\"\u0027]*[[:space:]]*[:=][[:space:]]*[\\\\\"\u0027]*(bearer|basic)[[:space:]]+[^[:space:]\"\u0027,;]+"; "[REDACTED]")
+    | gsub("(?i)(?<![A-Za-z0-9_])(bearer|basic)[[:space:]]+(?=[A-Za-z0-9._~+/=-]{8})(?=[A-Za-z0-9._~+/=-]*([0-9=]|(?-i:[a-z][A-Z])|[A-Za-z]{20}))[A-Za-z0-9._~+/=-]+"; "[REDACTED]")
+    | gsub("(?i)(?<![A-Za-z0-9_])bearer[[:space:]]+(?=[A-Za-z0-9._~+/=-]{8})[A-Za-z0-9]+[._~+/-]+[A-Za-z0-9][A-Za-z0-9._~+/=-]*"; "[REDACTED]")
+    | gsub("(?i)(token|secret|password|passwd|(api|access|private)[_-]?key)([_-][A-Za-z0-9_-]+)?[\\\\\"\u0027]*[[:space:]]*[:=][[:space:]]*(\"(\\\\.|[^\"\\\\])*\"?|\u0027[^\u0027]*\u0027?|[^[:space:],;]+)"; "[REDACTED]");
+'
+
+redact_and_cap() {
+  local raw="$1" max_len="$2"
+  jq -rn --arg s "$raw" --argjson cap "$max_len" "$REDACT_DEF"'
+    $s
+    | redact
     | if length > $cap then .[:($cap - 3)] + "..." else . end
   '
+}
+
+cmd_redact_json() {
+  (($# == 0)) || usage
+  jq -c "$REDACT_DEF"' walk(if type == "string" then redact else . end)'
 }
 
 resolve_root() {
@@ -100,7 +117,7 @@ resolve_root() {
       echo "report-harness-problem: root directory does not exist: $given" >&2
       exit 2
     }
-    (cd "$given" && pwd -P)
+    (cd "$given" && pwd -P) || return 1
     return 0
   fi
   local top=""
@@ -166,7 +183,8 @@ take_lock_dir() {
   local lockdir="$1" tries=0 holder=""
   until mkdir "$lockdir" 2>/dev/null; do
     holder="$(cat "$lockdir/pid" 2>/dev/null || true)"
-    if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null; then
+    if [[ -n "$holder" ]] && ! kill -0 "$holder" 2>/dev/null &&
+      [[ "$(cat "$lockdir/pid" 2>/dev/null || true)" == "$holder" ]]; then
       echo "report-harness-problem: lock $lockdir is stale (holder pid $holder is not running); remove it and retry" >&2
       return 1
     fi
@@ -187,12 +205,12 @@ with_dir_lock() {
   ensure_not_symlink "$lockdir"
   if command -v flock >/dev/null 2>&1; then
     (
-      flock -x 9
+      flock -x 9 || exit 1
       "$@"
     ) 9>>"$lockfile"
   elif perl -MConfig -MFcntl=:flock -e 'exit !$Config{d_flock}' >/dev/null 2>&1; then
     (
-      perl -MFcntl=:flock -e 'open(my $fh, ">>&=", 9) or exit 1; flock($fh, LOCK_EX) or exit 1'
+      perl -MFcntl=:flock -e 'open(my $fh, ">>&=", 9) or exit 1; flock($fh, LOCK_EX) or exit 1' || exit 1
       "$@"
     ) 9>>"$lockfile"
   else
@@ -200,7 +218,7 @@ with_dir_lock() {
       take_lock_dir "$lockdir"
       trap 'rm -rf "$lockdir"' EXIT
       trap 'exit 1' HUP INT TERM
-      printf '%s\n' "$$" >"$lockdir/pid"
+      printf '%s\n' "$$" >"$lockdir/pid" || exit 1
       "$@"
     )
   fi
@@ -209,10 +227,10 @@ with_dir_lock() {
 write_line() {
   local target="$1" line="$2" max_lines="$3" tmp
   ensure_not_symlink "$target"
-  printf '%s\n' "$line" >>"$target"
+  printf '%s\n' "$line" >>"$target" || return 1
   [[ -n "$max_lines" ]] || return 0
   (($(wc -l <"$target") > max_lines)) || return 0
-  tmp="$(mktemp "$(dirname "$target")/.tmp.trim.XXXXXX")"
+  tmp="$(mktemp "$(dirname "$target")/.tmp.trim.XXXXXX")" || return 1
   if tail -n "$max_lines" "$target" >"$tmp" && mv -f "$tmp" "$target"; then
     return 0
   fi
@@ -276,7 +294,7 @@ prune_lane_files() {
     return 0
   fi
   for ((i = keep; i < count; i++)); do
-    rm -f -- "$dir/${files[i]}"
+    rm -f -- "$dir/${files[i]}" || return 1
   done
 }
 
@@ -309,15 +327,17 @@ claim_and_prune_lane_file() {
 }
 
 write_lane_file() {
+  # Bash before 4.4 clears errexit in "$(...)": https://tiswww.case.edu/php/chet/bash/CHANGES
+  set -e
   local root="$1" common="$2" lane="$3" stamp="$4" keep="$5" payload="$6" tmp
   local claude_dir="$root/.claude"
   local problems_dir="$claude_dir/lane-problems"
   ensure_not_symlink "$claude_dir"
   ensure_not_symlink "$problems_dir"
-  mkdir -p "$problems_dir"
+  mkdir -p "$problems_dir" || return 1
   ensure_exclude_entry "$common"
-  tmp="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")"
-  printf '%s\n' "$payload" >"$tmp"
+  tmp="$(mktemp "$problems_dir/.tmp.${lane}.XXXXXX")" || return 1
+  printf '%s\n' "$payload" >"$tmp" || return 1
   with_dir_lock "$problems_dir" claim_and_prune_lane_file "$problems_dir" "$stamp" "$lane" "$keep" "$payload" "$tmp"
 }
 
@@ -527,7 +547,8 @@ cmd_append() {
       --arg kind "$BUFFER_KIND" \
       --argjson problem "$problem_obj" \
       '{obs_id: $obs_id, ts: $ts, producer: $producer, kind: $kind, problem: $problem}')"
-    append_line_atomic "$fb_file" "$(cap_buffer_row "$fb_row")"
+    fb_row="$(cap_buffer_row "$fb_row")"
+    append_line_atomic "$fb_file" "$fb_row"
   fi
 
   printf '%s\n' "$target"
@@ -661,6 +682,10 @@ main() {
     read)
       shift
       cmd_read "$@"
+      ;;
+    redact-json)
+      shift
+      cmd_redact_json "$@"
       ;;
     -h | --help)
       usage

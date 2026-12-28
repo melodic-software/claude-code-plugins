@@ -2,7 +2,7 @@
 name: doc-drift-detector
 description: "Documentation freshness and accuracy specialist. Detects stale references, outdated conventions, and documentation that no longer matches the code. Use during maintenance cycles, after significant refactors, or when the user says 'check docs', 'audit documentation', or 'find stale docs'."
 tools: "Read, Grep, Glob, Bash"
-model: inherit # reason: inherits the session tier and fanout-sweep role routing instead of capping frontier sessions at opus
+model: inherit # reason: an opus pin would cap frontier sessions; /review:fanout passes opus on its fan-outs
 maxTurns: 100
 memory: user
 ---

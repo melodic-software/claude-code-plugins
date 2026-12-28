@@ -353,12 +353,12 @@ is retrieval and graph traversal, not agentic work, and no study we found links 
 agentic task quality. We read two such sources, both at the pointer below, and set the 1M-class
 caps by two rules:
 
-- The `light` cap is our judgment, not a benchmark length. It was 128000, the last length at which
-  retrieval scores were still near their best, but that is 12.8% of a 1M window, so sessions read
-  `moderate` far below the point where the `heavy` advice applies. At 300000 the two caps sit at 30%
-  and 50% of the window. The retrieval scores had already dropped by that length, so a reader whose
-  work is long-context recall should lower the cap in `zones.json`. The 200K row and the percentage
-  bands did not change.
+- The `light` cap is our judgment, not a benchmark length. It was once the last length at which
+  retrieval scores were still near their best, 128K, which is early in a 1M window, so sessions read
+  `moderate` far below the point where the `heavy` advice applies. We raised it so that `moderate`
+  starts closer to the `heavy` edge. Retrieval scores have already dropped by the raised cap, so a
+  reader whose work is long-context recall should lower it in `zones.json`. The 200K row and the
+  percentage bands did not change.
 - The `moderate` cap sits below the first MRCR length at which both Claude rows scored under one
   half. Below it, scores sag without a measured cliff, so a reading between the two caps is
   `moderate`, not `heavy`; a lower `moderate` cap would read `heavy` early in a 1M window with no

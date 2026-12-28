@@ -160,6 +160,14 @@ SUMMARY=$(printf '%s' "$RECORDS" |
 [[ -n "$SUMMARY" ]] || exit 0
 [[ "$SUMMARY" != "[]" ]] || dispose_and_exit
 
+REPORTER="$HOOK_DIR/../lib/report-harness-problem.sh"
+IS_REDACTED=true
+if REDACTED=$(printf '%s' "$SUMMARY" | bash "$REPORTER" redact-json 2>/dev/null) && [[ -n "$REDACTED" ]]; then
+  SUMMARY="$REDACTED"
+else
+  IS_REDACTED=false
+fi
+
 MARKER=""
 WARNED=""
 if [[ -n "$MARKER_DIR" ]]; then
@@ -167,9 +175,9 @@ if [[ -n "$MARKER_DIR" ]]; then
   [[ -f "$MARKER" ]] && { WARNED=$(<"$MARKER"); } 2>/dev/null
 fi
 
-NEW=$(jq -cn --argjson summary "$SUMMARY" --arg warned "$WARNED" '
+NEW=$(printf '%s' "$SUMMARY" | jq -c --arg warned "$WARNED" '
   ($warned | split("\n") | map(rtrimstr("\r")) | map(select(length > 0))) as $seen
-  | [$summary[] | select((.hookName + "	" + .command) as $k | $seen | index($k) | not)]')
+  | [.[] | .command |= .[0:120] | .stderr |= .[0:160] | select((.hookName + "	" + .command) as $k | $seen | index($k) | not)]')
 [[ -n "$NEW" ]] || exit 0
 [[ "$NEW" != "[]" ]] || dispose_and_exit
 
@@ -234,12 +242,11 @@ HOOK_NAMES=$(jq -r '.subjects | join(", ")' <<<"$DATA")
 hook::emit_telemetry "hook-failure-audit" "Stop" "error" \
   "$START" "$DATA" "${CLAUDE_PROJECT_DIR:-}"
 
-REPORTER="$HOOK_DIR/../lib/report-harness-problem.sh"
 FAILURE_RECORDS_PER_DAY=200
 if [[ -n "$MARKER_DIR" && -n "$TODAY" ]]; then
   PROJECT_NAME="${CLAUDE_PROJECT_DIR:-}"
   PROJECT_NAME="${PROJECT_NAME%/}"
-  if ! printf '%s' "$DETAIL" | bash "$REPORTER" \
+  if [[ "$IS_REDACTED" != "true" ]] || ! printf '%s' "$DETAIL" | bash "$REPORTER" \
     --lane hook-failure-audit --kind hook_misbehavior --silent-failure --tool "$HOOK_NAMES" \
     --repo "${PROJECT_NAME##*/}" --run-id "$SESSION_ID" --stage Stop --summary-stdin --no-lane-file \
     --jsonl-out "$MARKER_DIR/failures-$TODAY.jsonl" --jsonl-max-lines "$FAILURE_RECORDS_PER_DAY" >/dev/null 2>&1; then

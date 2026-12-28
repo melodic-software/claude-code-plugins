@@ -692,11 +692,13 @@ const verifierRoute = (model, effort) => ({ roles: { verifier: { fanout: { model
 for (const [name, args, route] of [
   ['no roles: the opus floor at high', {}, { model: 'opus', effort: 'high' }],
   ['an invalid verifier route: the opus floor at high', verifierRoute('opus', 'huge'), { model: 'opus', effort: 'high' }],
-  ['a sonnet verifier route is honored', verifierRoute('sonnet', 'low'), { model: 'sonnet', effort: 'low' }],
+  ['an explicit sonnet verifier route is raised to opus at its effort', verifierRoute('sonnet', 'low'), { model: 'opus', effort: 'low' }],
   ['an opus verifier route is honored', verifierRoute('opus', 'high'), { model: 'opus', effort: 'high' }],
   ['a fable verifier route clamps to opus at its effort', verifierRoute('fable', 'medium'), { model: 'opus', effort: 'medium' }],
   ['a best verifier route clamps to opus at its effort', verifierRoute('best', 'medium'), { model: 'opus', effort: 'medium' }],
-  ['inherit takes the session model', { ...verifierRoute('inherit', 'low'), session: 'sonnet' }, { model: 'sonnet', effort: 'low' }],
+  ['inherit under a sonnet session is raised to opus at its effort', { ...verifierRoute('inherit', 'low'), session: 'sonnet' }, { model: 'opus', effort: 'low' }],
+  ['inherit under an opus session is opus', { ...verifierRoute('inherit', 'low'), session: 'opus' }, { model: 'opus', effort: 'low' }],
+  ['inherit under a frontier session clamps to opus', { ...verifierRoute('inherit', 'medium'), session: 'fable' }, { model: 'opus', effort: 'medium' }],
   ['inherit with an unknown session model takes opus', verifierRoute('inherit', 'low'), { model: 'opus', effort: 'low' }],
 ]) {
   test(`tier-2 route, ${name}`, async () => {

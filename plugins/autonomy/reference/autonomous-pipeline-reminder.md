@@ -72,10 +72,10 @@ verification finishes cleanly within the budget rather than rushing or cutting c
 
 Harness problem reporting: non-item environment or harness defects (missing script, broken
 credential, silent tool failure returning empty output without an error, hook misbehavior,
-or env mismatch) are not backlog blockers and must not vanish into unread stdout. Append a
-redacted record through the bundled `lib/report-harness-problem.sh` helper (writing the local lane-problems
-directory in `loop-lane/harness-problems@1` / `harness-problem.v1` shape, or the sink named
-in your launch brief) and report the non-zero count in your summary.
+or env mismatch) are not backlog blockers and must not vanish into unread stdout. Record each
+one, with secrets redacted, through the helper or sink your launch brief names, and report the
+non-zero count in your final summary. When the brief names neither, list each problem in that
+summary under a `Problems` heading.
 
 Recovering is part of the work: retry after an error, and go find the information you
 are missing, rather than ending the turn to report either one. Recovering stops at
@@ -85,6 +85,13 @@ blocked you, and reach the goal by another path you are allowed to take. A long 
 a reason to stop. Length says nothing about whether the goal is met; keep working until
 it is, or until a mechanism the pipeline owns tells you to hand off.
 ```
+
+**Fill in the harness-problem sink.** The block names no path, because it cannot know what the
+target pipeline has installed. In the launch brief, name the helper or sink the run should write to.
+Where this plugin is installed on the machine that runs the pipeline, that can be its bundled
+helper, `lib/report-harness-problem.sh` under this plugin's root, given as the absolute path on that
+machine. It redacts secrets and writes the `loop-lane/harness-problems@1` record itself. With no
+helper or sink named, the run lists the problems in its final summary.
 
 ## Where it applies, and where it does not
 

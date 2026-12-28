@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import {
   chmodSync,
+  cpSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
@@ -333,6 +334,16 @@ test("hooks.json pre-filter skips ordinary calls without spawning node and still
     assert.equal(existsSync(marker), false, "the pre-filter started node for git status");
     assert.equal(runShell(`ls "${PLUGIN_ROOT}/skills"`, stubbed).status, 99);
     assert.equal(existsSync(marker), true, "the stub is the node a plugin-folder call starts");
+    for (const command of [
+      "cd ~/.claude/plugins && cat */*/plan*/*/README.md",
+      "ls /srv/cfg/plugins/*/*/plan*/*/skills",
+      "ls plugins/*/*/plan*/*/skills",
+      "dir D:\\cfg\\.claude\\plugins",
+      "dir D:\\cfg\\plugins\\*",
+    ])
+      assert.equal(runShell(command, stubbed).status, 99, `${command} reaches the gate`);
+    for (const command of ["ls ~/claude-code-plugins/docs", "cat plugins.json"])
+      assert.equal(runShell(command, stubbed).status, 0, `${command} starts no node`);
     const denied = runShell(`ls "${PLUGIN_ROOT}/skills"`);
     assert.equal(denied.status, 0);
     const out = JSON.parse(denied.stdout).hookSpecificOutput;
@@ -345,5 +356,43 @@ test("hooks.json pre-filter skips ordinary calls without spawning node and still
     assert.equal(disabled.stdout, "");
   } finally {
     rmSync(project, { recursive: true, force: true });
+  }
+});
+
+test("hooks.json pre-filter forwards a wildcard path into the installed plugin, and the gate denies it", () => {
+  const home = mkdtempSync(join(tmpdir(), "own-folder-wildcard-"));
+  try {
+    const installed = join(home, ".claude", "plugins", "cache", "mkt", "planning", "1.0.0");
+    const project = join(home, "project");
+    mkdirSync(join(installed, "skills"), { recursive: true });
+    mkdirSync(project);
+    for (const dir of ["hooks", "lib"])
+      cpSync(join(PLUGIN_ROOT, dir), join(installed, dir), { recursive: true });
+    const hooks = JSON.parse(readFileSync(join(installed, "hooks", "hooks.json"), "utf8"));
+    const input = JSON.stringify({
+      hook_event_name: "PreToolUse",
+      tool_name: "Bash",
+      cwd: project,
+      tool_input: { command: "ls ~/.claude/plugins/*/*/plan*/*/skills" },
+    });
+    assert.doesNotMatch(input, /planning|CLAUDE_PLUGIN_ROOT|plugins\/cache/i);
+    const run = spawnSync("bash", ["-c", hooks.hooks.PreToolUse[0].hooks[0].command], {
+      input,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        CLAUDE_PLUGIN_ROOT: installed,
+        CLAUDE_PROJECT_DIR: project,
+        CLAUDE_PLUGIN_OPTION_OWN_FOLDER_GATE_ENABLED: "",
+      },
+    });
+    assert.equal(run.status, 0, run.stderr);
+    const out = JSON.parse(run.stdout).hookSpecificOutput;
+    assert.equal(out.permissionDecision, "deny");
+    assert.match(out.permissionDecisionReason, DENIED);
+  } finally {
+    rmSync(home, { recursive: true, force: true });
   }
 });

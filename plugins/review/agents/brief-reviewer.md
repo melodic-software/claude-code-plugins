@@ -2,7 +2,7 @@
 name: brief-reviewer
 description: "Read-only reviewer that runs exactly the review brief it is dispatched with: a per-concern criteria slice, a downstream blast-radius search, a spec comparison, a restatement batch, or a pull request risk-map check. Written for /review:quality-gate (slice, code-design, downstream, spec, close-out and restatement modes), /review:fanout and the /review:fanout-sweep workflow (criteria slices), /review:council (council members), and /review:merge-risk (chunk raters and the blind checker, including when /review:explain-change runs it)."
 tools: "Read, Grep, Glob, Bash"
-model: inherit # reason: inherits the session tier and fanout-sweep role routing instead of capping frontier sessions at opus
+model: inherit # reason: an opus pin would cap frontier sessions; /review:fanout passes opus on its fan-outs
 maxTurns: 100
 ---
 

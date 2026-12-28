@@ -1,3 +1,5 @@
+def whole_words($max):
+  if length > $max then .[:$max] | sub("[^[:space:]]*$"; "...") else . end;
 def stale:
   ((.stderr // "") | sub("[\\r\\n]+$"; "")) as $e
   | (.command // "") as $c
@@ -14,7 +16,7 @@ def stale:
   | select(.type? == "attachment") | .attachment
   | select(.type? == "hook_non_blocking_error")
   | {hookName: (.hookName // "unknown"),
-     command: ((.command // "") | .[0:120]),
+     command: (.command // ""),
      exitCode: (.exitCode // null),
      class: (if ((.stderr // "")
                  | test("execvpe|execve\\(|exec format error|executing hook command: Executable not found in \\$PATH"; "i"))
@@ -22,13 +24,13 @@ def stale:
              elif stale then "stale"
              elif (.exitCode == 126 or .exitCode == 127) then "ambiguous"
              else "completed" end),
-     stderr: ((.stderr // "") | .[0:160])}
+     stderr: (.stderr // "")}
 ]
-| group_by(.hookName + "	" + .command)
-| map({hookName: .[0].hookName, command: .[0].command,
+| group_by(.hookName + "	" + .command[0:120])
+| map({hookName: .[0].hookName, command: (.[0].command | whole_words(4096)),
        count: length,
        launchCount: (map(select(.class == "launch")) | length),
        staleCount: (map(select(.class == "stale")) | length),
        ambiguousCount: (map(select(.class == "ambiguous")) | length),
        completedCount: (map(select(.class == "completed")) | length),
-       exitCode: last.exitCode, stderr: last.stderr})
+       exitCode: last.exitCode, stderr: (last.stderr | whole_words(4096))})
